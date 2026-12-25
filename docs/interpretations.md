@@ -93,7 +93,7 @@ and others start from symmetry or from not knowing which branch one is in. Wheth
 \frac{dy}{dt} = \frac{\hbar}{m}\,\mathrm{Im}\,\frac{\partial_y \psi}{\psi}
 ```
 
-Three things follow for this experiment, and the lab's tests check them:
+Three things follow for this experiment. They are [proved in Lean](proofs.md#a-pilot-wave), and the lab's tests check them:
 
 - **Paths never meet.** Each place has one velocity at each moment, so two paths that met would be one.
 - **None crosses the middle.** With both slits open the wave is its own mirror image, so the velocity is 0 on the line between the slits. A dot in the upper half came through the upper slit [1, 9].

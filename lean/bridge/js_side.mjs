@@ -6,6 +6,8 @@ const [script, wasm] = process.argv.slice(2);
 const code = await import(pathToFileURL(script).href);
 const qm = wasm ? await code.load(readFileSync(wasm)) : code;
 const { Fluid, fastestFading, longestStep, steadyGains } = wasm ? {} : await import(new URL("fluid.js", pathToFileURL(script)).href); // only the demo has these
+const part = (name) => (wasm ? {} : import(new URL(`../demos/parts/${name}.js`, pathToFileURL(script)).href)); // the labs' own code, once
+const [collapse, slits, gravity, clock] = [await part("collapse"), await part("slit-paths"), await part("gravity"), await part("clock-schemes")];
 const jobs = JSON.parse(readFileSync(0, "utf8"));
 const c = (p) => ({ re: Float64Array.from(p[0]), im: Float64Array.from(p[1]) });
 const out = (p) => [Array.from(p.re), Array.from(p.im)];
@@ -59,6 +61,30 @@ const does = {
     const { sound, vortical, pressure } = gas.spectra(), whole = gas.energies();
     const all = [...sound, ...vortical, ...pressure, whole.sound, whole.vortical, whole.pressure];
     return [all, all.map(() => 0)];
+  },
+  collapse: ({ apart, radius, rc, flight }) => {
+    if (wasm) return null;
+    const all = apart.map((d) => (flight ? collapse.meanShare : collapse.share)(d, radius, rc));
+    return [all, all.map(() => 0)];
+  },
+  slits: ({ set, at, t, from }) => {
+    if (wasm) return null;
+    const wave = new slits.SlitWave(set), time = t * wave.end;
+    const all = [...at.map((y) => wave.velocity(y, time)), ...from.map((y) => wave.starts.below(y)), ...from.map((y) => wave.lands.below(wave.path(y).at(-1)[1]))];
+    const psi = wave.psi(Float64Array.from(at), time);
+    return [[...all, ...psi.re], [...all.map(() => 0), ...psi.im]];
+  },
+  gravity: ({ phases, keep, lost }) => {
+    if (wasm) return null;
+    const rho = gravity.pairOf(phases, keep), phase = gravity.joint(phases);
+    const all = [gravity.entanglement(rho), gravity.known(phase, keep), +gravity.entangles(phase, lost), phase];
+    return [[...rho.re, ...all], [...rho.im, ...all.map(() => 0)]];
+  },
+  clock: ({ n, upper, lead, squeeze, x, beat, slip, apart }) => {
+    if (wasm) return null;
+    const each = clock.rates(n), one = clock.overlap(lead, { upper, each }), ion = clock.SCHEMES.ion({ squeeze, trap: 20 }), three = clock.SCHEMES.three({ apart });
+    const all = [...each, ion.overlap(x / (2 * Math.PI * ion.turns)).re, clock.ofThree(beat, slip), three.turns, three.beat];
+    return [[one.re, ...all], [one.im, ...all.map(() => 0)]];
   },
 };
 console.log(JSON.stringify(jobs.map(([name, args]) => does[name](args))));

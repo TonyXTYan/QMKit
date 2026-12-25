@@ -1,6 +1,6 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor`, the quantum fluid of `fluid` and `js/fluid.js`, and the search for the levels of `solve1d.eigen` claim. Nothing else in QMKit
+Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor`, the quantum fluid of `fluid` and `js/fluid.js`, the search for the levels of `solve1d.eigen`, and the four labs on interpretations, collapse, gravity and clocks claim. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
@@ -45,6 +45,18 @@ Everything is about the formulas, in exact arithmetic except for the levels, wit
 | **With every operation rounded**, and pivots that overflow, the count lies between the levels below $\lambda - \delta$ and those below $\lambda + \delta$. For the matrix of the code $\delta$ is about $10^{-16}$ of the range that its levels can lie in | `Levels.sturmCount_between` | the same |
 | So no level is left out: the $i$-th number of the list is within $\delta + (i + 1)w$ of the $i$-th level, $w$ the width at which the halving ends, which is the last digit | `Levels.lowest_exact`, `Levels.lowest_rounded` | `solve1d.eigen` and `lattice` in JavaScript and Rust |
 | Flow along $k$, flow across it and quantum pressure add up to the kinetic energy, where $\psi$ is not 0 and for the slopes that are put in | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
+| The slit lab's wave solves the free Schrödinger equation. Along each path of the pilot wave the share of $\lvert\psi\rvert^2$ below the particle stays the same, so the paths land where Born's rule puts the dots | `SlitPaths.wave_moves`, `SlitPaths.share_kept` | the interpretations lab |
+| Two paths never meet, and behind slits placed like mirror images none crosses the middle | `SlitPaths.never_meet`, `SlitPaths.middle_kept` | the same |
+| From the double commutator of CSL to the loss of a body moved by $\Delta$: the sum over pairs with $e^{-s^2/4r_C^2} - e^{-(s-\Delta)^2/4r_C^2}$, factors of $\pi$ and 2 included | `Collapse.double_commutator`, `Collapse.loss_shifted`, `Collapse.loss_point` | the collapse lab |
+| That loss is never negative, and never more than for a point of the same mass | `Collapse.loss_nonneg`, `Collapse.loss_le_point` | the same |
+| Its mean over directions, and for a point its mean over a flight | `Collapse.directions`, `Collapse.directions_close`, `Collapse.flight_mean` | `share`, `meanShare` |
+| Two masses joined by gravity: twice the size of what comes out negative in the partial transpose is $\max\big(0, g\lvert\sin(\Phi/2)\rvert - (1 - g^2)/2\big)$, for any four phases | `Gravity.turned_ge`, `Gravity.turned_least` | `entanglement`, `known` |
+| Where that is above 0 the pair is no mixture of states in which each mass has its own, so it is entangled | `Gravity.entangled` | the same |
+| It is above 0 where $`\lvert\sin(\Phi/2)\rvert > \sinh\gamma t`$: never if $\gamma$ is at least half the rate of $\Phi$, and from the start if it is less | `Gravity.entangles_iff`, `Gravity.never`, `Gravity.soon` | `entangles`, `verdict` |
+| A clock of two levels in two places: its contrast, when it is first gone, and that with uneven levels it never is | `Clock.part_sq`, `Clock.half_part`, `Clock.not_before`, `Clock.part_ge` | the clock lab |
+| With many parts at the lab's rates the fringe never comes back whole | `Clock.overlap_whole`, `Clock.rates_irrational`, `Clock.never_whole` | `overlap`, `rates` |
+| The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
+| Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
 
 ## What is not
 
@@ -69,6 +81,11 @@ Everything is about the formulas, in exact arithmetic except for the levels, wit
 - **2D and masked error bounds.** `strang_error` covers any two bounded generators whose exponentials, and that of their sum, never lengthen a vector, but only the 1D loop without a mask is tied
   to it, and the vector potential's inner splitting has no bound yet.
 
+- **The path integrator of the pilot wave.** `share_kept` is about exact solutions of the guiding equation, and takes it for granted that there is one. How well the lab's steps follow it is tested: the share at the end of a path is that at its start to better than $10^{-8}$.
+- **How often two points of a ball lie $s$ apart.** That formula has no proof. `bridge/compare.py` holds the lab's loss for a ball against the proved sum over pairs, for a ball made of 768 weighted points. The limits that experiments set have no proof either.
+- **That what is left at `known` $\le 0$ is not entangled.** For two such systems a partial transpose with nothing negative means that, a known theorem of Horodecki, which is not proved here. That the number is the concurrence is not proved either, only that it is what `entanglement` works out.
+- **The clocks' physics.** The redshifts are to first order in $1/c^2$, and `Clock.lean` starts from them. That two squeezed clouds overlap by the paper's formula, the photon's pulse, and what the lasers do to a falling or a travelling clock are not in it.
+
 The error bound shows the order for certain, and is a useful number only for smooth potentials or coarse grids: it is about
 7 to 16 times the worst case on small 1D examples, and says nothing for the tunnelling lab's wall (bound 23, true error 0.002).
 
@@ -85,6 +102,8 @@ example, or when it holds its answer for too long.
 In `lowest`, which finds levels and states in JavaScript and Rust, the levels were right and two kinds of state were wrong. Where two levels differ by less than about $10^{-12}$, as in two wells with a high wall between them, both got the same
 state, or two that overlap. And where a level is on the diagonal of the matrix to the last bit, as the middle one of an empty box with 3 points, its state was not a number, because a pivot of 0 made numbers too large to square.
 Each level now starts its search from another place and is kept apart from those just below it, and that pivot is replaced by one of the size of the rounding.
+
+In the four labs on interpretations, collapse, gravity and clocks, no mistake. The story of the clock with many parts says that its hands hardly ever all meet again. With the lab's rates that is never.
 
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on $dt$ from $k_x$
 alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
@@ -124,7 +143,8 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 10 | Transfer matrix: $R + T = 1$, $t$ from $\det M = 1$ | the scattering curves | $R$ is computed on its own, so tests would see it |
 | 11 | Shor: the first good convergent is the order | one lab | exact integers, checked against brute force |
 | 12 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |
-| 13 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
+| 13 | The four labs on interpretations, collapse, gravity and clocks | one each | a factor of 2 in a rate of loss, or paths that miss their dots by a little, look right. **Done**, but for the items above |
+| 14 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
 
 [`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) and
 [`physlib_QuantumOptics`](https://github.com/TonyXTYan/physlib_QuantumOptics) prove many of the closed forms, among them the wells, barriers, Rabi

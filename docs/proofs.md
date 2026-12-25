@@ -2,7 +2,7 @@
 
 Many of the formulas QMKit computes are theorems in two other libraries, checked by [Lean](https://lean-lang.org): [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics) and [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
 
-A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the filter, the watched step and the search for energy levels, is in [`lean/`](../lean/README.md).
+A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the filter, the watched step, the search for energy levels, and four of the labs, is in [`lean/`](../lean/README.md).
 
 The links lead to one fixed version of each library, the one these pages were compared with. Lean accepts every proof in it without `sorry` and without axioms beyond its three standard ones.
 
@@ -153,3 +153,43 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 - **With a camera:** the gains of `steadyGains` are those at which the filter for a wave that is looked at every $\tau$ stands still, in light of any strength, as long as there is some light and some noise and $\omega\tau$ is no multiple of $\pi$ (`steadyGains_rest`). But for new noise, what the filter has wrong dies out as $\rho^j$ over $j$ looks with a $\rho < 1$: both eigenvalues of what a look does to it have the size $\rho$ (`error_shrinks`). That is so in the long run, and from one look to the next it may grow. So the loop with a camera cools a wave up to the same $\Gamma$ as one that knows the rate (`camera_loop`). For a camera that looks all the time each wave is the watched oscillator of [`feedback`](small-systems.md#steering-an-oscillator) (`camera_gains`).
 
 That no other gains do better is a known theorem about Kalman filters and is not proved here. Sound that fades, the loop that looks now and then and the camera are about the equation of a small wave, $\ddot n = -\omega^2 n - k^2 V$. That it follows from the Gross–Pitaevskii equation is [derived with SymPy](../tests/symbolic/fluid.py), not proved. So are the budget between large and small scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
+
+## A pilot wave
+
+For [four stories of one double slit](interpretations.md#pilot-wave), in [`SlitPaths.lean`](../lean/QMKitChecks/SlitPaths.lean). $\hbar$ and $m$ are 1. The wave is one free Gaussian behind each open slit, and it solves the Schrödinger equation (`wave_moves`).
+
+- **The dots agree:** along a path, the share of $|\psi|^2$ below the particle never changes (`share_kept`). The other three stories put a dot where that share is a random number $u$, and the pilot wave starts its particle where it is $u$ at the slits. So both land on the same place.
+- **Paths never meet** (`never_meet`), and with two slits placed like mirror images none crosses the middle (`middle_kept`).
+
+The proofs take it for granted that a path exists, and say nothing about the steps in which the lab follows it. Those are tested.
+
+## A collapse
+
+For [quantum mechanics or collapse](collapse.md), in [`Collapse.lean`](../lean/QMKitChecks/Collapse.lean).
+
+- **The rate:** the double commutator of the master equation, with its integral over space, gives a body that is moved by $\Delta$ the rate $\Gamma(\Delta)$ of the page, for any set of masses and with the right factors of $\pi$ and 2 (`double_commutator`, `loss_shifted`). For a single point that is $`\lambda m^2(1 - e^{-\Delta^2/4r_C^2})`$ (`loss_point`).
+- **Never more than for a point:** no body loses its fringes faster than a point of the same mass, and none gets them back (`loss_le_point`, `loss_nonneg`).
+- **Over a flight:** the mean for a point is $1 - \frac{\sqrt\pi}2\frac{\operatorname{erf}x}x$ (`flight_mean`).
+
+The formula for how often two points of a ball lie $s$ apart is not proved but tested, and so are the limits.
+
+## Two masses and gravity
+
+For [entangled by gravity](gravity-entanglement.md#four-ways-four-phases), in [`Gravity.lean`](../lean/QMKitChecks/Gravity.lean).
+
+- **How much:** with four phases of any size and a share $g$ of the coherence left to each mass, the lowest eigenvalue of the partial transpose gives $`g|\sin(\Phi/2)| - (1 - g^2)/2`$, wherever that is above 0 (`turned_ge`, `turned_least`).
+- **It is entanglement:** no mixture of states in which each mass has a state of its own gets there (`entangled`).
+- **A race:** if $\gamma$ is at least half the rate of $\Phi$, the pair never gets there, however long it is held (`never`). If it is less, it does so from the very start (`soon`).
+
+That a pair which does not get there is not entangled is a known theorem for two such systems, and not proved here.
+
+## One clock, several times
+
+For [the clock lab](interference.md#a-clock-at-two-heights), in [`Clock.lean`](../lean/QMKitChecks/Clock.lean).
+
+- **Two levels:** $V = |\cos(\pi f\Delta\tau)|$ (`half_part`), first gone after half a turn and not before (`gone_at_half`, `not_before`). With a chance $u$ of the upper level it never gets below $|1 - 2u|$ (`part_ge`).
+- **Many parts:** the fringe is whole again only when all hands have made whole turns (`overlap_whole`). With the lab's rates, two parts are enough for that never to happen (`never_whole`).
+- **The squeezed ion:** the formula of the page is the size of the paper's $`(\cosh^2 r - e^{2ix}\sinh^2 r)^{-1/2}`$ (`squeezed`). It never gets below $1/\sqrt{\cosh 2r}$ (`squeezed_least`), and it is 1 again at $x = \pi$ and not before (`squeezed_again`, `squeezed_between`).
+- **Three places:** the chance $P$ as one beat for each pair (`three_places`), the swelling $`|\cos(\pi\Delta f\,t)|`$ (`beats`), and $\Delta f$ from the potential of a round Earth (`bend`).
+
+The proofs start from redshifts to first order in $1/c^2$. The photon, the falling clock and the twins are not covered.

@@ -88,6 +88,7 @@ that goes is disputed, because it takes for granted that gravity is a go-between
 ## How it was checked
 
 - The state against a master equation stepped in time, in 24 cases with and without loss: entanglement, $S$, contrast and witness agree to $`5\times10^{-7}`$.
+- The condition for entanglement, and that it is never met if $\gamma$ is at least half the rate of $\Phi$: [proved in Lean](proofs.md#two-masses-and-gravity).
 - The concurrence and the condition for it, with SymPy, and against the partial transpose in `tests/js/demos/gravity-entanglement.test.mjs`.
 - The phases of the 2017 proposal and the 157 µm of the Casimir force, against the papers.
 
