@@ -56,6 +56,7 @@ import QMKitChecks.GridJump
 import QMKitChecks.GridState
 import QMKitChecks.Harmonics
 import QMKitChecks.Hills
+import QMKitChecks.Hofstadter
 import QMKitChecks.HomLines
 import QMKitChecks.Hunts
 import QMKitChecks.HydrogenWaves

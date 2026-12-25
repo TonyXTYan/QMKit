@@ -60,6 +60,7 @@ step "2D steps on the GPU";             node tests/js/webgpu.test.mjs   # on a G
 step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/bridge/compare.py
 step "Feedback, derived with SymPy";    "$venv/bin/python" tests/symbolic/monitor.py; "$venv/bin/python" tests/symbolic/feedback.py
 step "Quantum fluid, derived with SymPy"; "$venv/bin/python" tests/symbolic/fluid.py
+step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
 step "Standard Model, derived with SymPy"; "$venv/bin/python" tests/symbolic/standard-model.py
 step "Benchmark: all tracks agree";     "$venv/bin/python" tools/bench.py run --tracks "python,js,wasm,rust,rust-python${WEBGPU_MODULE:+,webgpu}" --rounds 1 --repeats 1 --warmups 0 --min-ms 0
 step "CPU and GPU benchmark";           tools/build_wasm.sh demos/gpu/wasm; QMKIT_STRICT=1 node tests/js/gpu-page.test.mjs
@@ -100,7 +101,7 @@ fi
 
 if part wolfram; then
 step "Wolfram paclet"
-if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/standard-model.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
+if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/hofstadter.wls; wolframscript -file tests/symbolic/standard-model.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
 else skip Wolfram "there is no wolframscript with a licence on this machine"; fi
 fi
 

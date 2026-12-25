@@ -210,6 +210,16 @@ For [`lindblad.monitor`](small-systems.md#watched-all-the-time) and [`feedback`]
 
 They start from the equations for the means and the variances. That those follow from the master equation is [derived with SymPy](../tests/symbolic/feedback.py), not proved, and so is [the order of a step](../tests/symbolic/monitor.py).
 
+## Hofstadter butterfly
+
+For [the lab](hofstadter.md). These proofs are in the repository, in [`Hofstadter.lean`](../lean/QMKitChecks/Hofstadter.lean). $J$ and the distance between sites are 1.
+
+- **The hop:** the hop back has the conjugate phase, and so has a hop in the opposite field (`hop_conj`).
+- **No field:** the energies lie in $[-4, 4]$ (`square_bound`).
+- **Half a quantum in each square:** the determinant for a cell of two rows gives $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ (`half_flux_char`), so $|E| \le 2\sqrt2$ (`half_flux_bound`).
+- **The number of the large gap:** at $p/q$ in lowest terms with $q > 2$, $p = qs + pt$ with $|t| < q/2$ has only $t = 1$ (`main_gap`). That this $t$ is the Chern number is taken from Thouless and others.
+- **The speed of an edge state:** it is at most 2 (`speed_bound`).
+
 ## Levels that change, chains and errors
 
 - **A power series that knows when to stop:** `levels`, `hubbard`, `spin`, `lindblad` and `bragg` add up an exponential and stop when two terms are small. What is left out is then below the last term times a known factor, for any matrix (`left_out` in [`Series.lean`](../lean/QMKitChecks/Series.lean)).
