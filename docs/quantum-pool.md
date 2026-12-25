@@ -30,7 +30,7 @@ A look picks one branch by its chance, and a place for every ball in it. One loo
 
 - **When the balls stop,** as it is set at first: a moment after the stop the table looks by itself, so that you can strike again. This is a rule of the game and not physics. Friction that stops a ball does not measure it in the model. The odds are those of any look.
 - **When you press Look:** the balls stay spread out for as long as you like.
-- **All the time:** every 0.05 of time a noise reads each ball's place, with a variance $`V = D^2/8\lambda\,dt`$ for a ball's width $D$ and a rate $\lambda$. Branches are weighed by how well they fit, by which Born's rule stays exact, waves are narrowed as a Kalman filter does it, and velocities get kicks of variance $\hbar^2/4V$. This is [continuous spontaneous localisation](collapse.md) for distances below its length $r_C$, beyond which its rate would stop growing. After the stop it speeds up.
+- **All the time:** every 0.05 of time a noise reads each ball's place, with a variance $`V = D^2/8\lambda\,dt`$ for a ball's width $D$ and a rate $\lambda$. Branches are weighed by how well they fit, which on average leaves each its chance, as Born's rule asks. Those left with less than a millionth are then dropped. Waves are narrowed as a Kalman filter does it, and velocities get kicks of variance $\hbar^2/4V$. This is [continuous spontaneous localisation](collapse.md) for distances below its length $r_C$, beyond which its rate would stop growing. After the stop it speeds up.
 
 A strong collapse is not the classical table. The balls are then in one place, but the strike is no surer. In 30 tries with three balls it gave the shot of the classical switch once, at any rate.
 
@@ -53,6 +53,7 @@ The table says what odds you beat: the chance that a look would have found the m
 | Balls that lie close together | their waves would overlap, so beams that start inside another ball are moved out. In a rack that shifts some chances by up to 3 points in every run | the mean of the same runs |
 | Waves that stay clear | one that passes three of its spreads away from a ball or a pocket is let past whole. Less than 0.15% of it would have touched. A resting ball's own wave never drops it into a pocket either, which matters only right beside one | [a proof](proofs.md#quantum-pool) for the first |
 | Cushions | each beam is reflected, with no fringes in front. They move no chance by more than $e^{-d^2/2\sigma^2}$, with $d$ the distance of the wave's middle | [a proof](proofs.md#quantum-pool) |
+| Branches dropped by the collapse | those below a millionth, at every tick. In a whole shot they come to 0.02% to 0.07% of the chance, and on average over the readings no event is off by more than that | [a proof](proofs.md#quantum-pool) for one tick, and 5 to 40 shots each with 1, 3 and 6 balls to hit |
 | Heating by the collapse | a resting ball moves 0.10, 0.12, 0.15 and 0.20 of a ball on average at the rates 0.5, 1, 2 and 5, with $\hbar = 0.015$ | [worked out](../tests/symbolic/pool.py), and 1,500 runs each |
 
 How much of the chance goes in a wrong direction when two balls hit each other, by steps of 30° and of 5° in the direction in which they part. "Half" and "graze" are aimed 1.2 and 2.1 beside the middle, at the speed 5, with the widths that the lab gives its waves:
@@ -76,7 +77,7 @@ It keeps what entanglement does to the places of the balls, which is what pointi
 
 ## What is proved
 
-[In Lean](proofs.md#quantum-pool): the hits, the flight of a wave and its image at a cushion, that beams are spread as the wave is whenever it is cut, that thinning and the collapse leave every chance right on average, and the bounds in the table above. [SymPy](../tests/symbolic/pool.py) derives the formulas once more from the Schrödinger equation and works out the exact waves, and [the Wolfram Language](../tests/symbolic/pool.wls) finds most of them by other routes.
+[In Lean](proofs.md#quantum-pool): the hits, the flight of a wave and its image at a cushion, that beams are spread as the wave is whenever it is cut, that thinning and the collapse, up to the branches it drops, leave every chance right on average, and the bounds in the table above. [SymPy](../tests/symbolic/pool.py) derives the formulas once more from the Schrödinger equation and works out the exact waves, and [the Wolfram Language](../tests/symbolic/pool.wls) finds most of them by other routes.
 
 That balls hit as hard discs do, and that friction leaves no trace in a wave, are assumptions. The friction of the film is each ball's speed divided by the time that is left, the same for all.
 

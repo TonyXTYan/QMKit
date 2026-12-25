@@ -18,6 +18,7 @@ import QMKitChecks.Pool
   and exactly as many are kept as there is room for. `room_right` : the weight they are given is above that of each of them, and no more than that of any
   branch that is kept for certain.
 * `weigh_mean`, `weigh_whole` : **a reading leaves the odds as they were on average**, whatever is read: Born's rule for the collapse.
+  `drop_small` : the code then drops branches below a millionth. That moves no chance by more than the weight that is dropped.
 * `read_bayes`, `read_square`, `read_code` : the gain and the spreads after a reading are those of Bayes' rule for places and velocities, but for the kick, which is in
   `PoolWaves.lean`.
 * `given_spread` : the velocity that `given` draws for a ball at a chosen place has the spread that is left there.
@@ -289,6 +290,39 @@ theorem weigh_mean (hw : ∀ i ∈ s, 0 ≤ w i) (hl : ∀ i ∈ s, ∀ r, 0 ≤
     · rw [weigh, mul_div_cancel₀ _ h]
   simp_rw [e]
   rw [integral_const_mul, h1 i hi, mul_one]
+
+omit [MeasurableSpace Ω] in
+/-- **What the cut after a reading costs.** The branches of `s` that are not in `t` are dropped and the rest are scaled up to add up to 1 again. No event `A` changes its chance by
+more than the weight that is dropped, which is at most the limit `least` for each branch. -/
+theorem drop_small [DecidableEq κ] {t A : Finset κ} {least : ℝ} (ht : t ⊆ s) (hA : A ⊆ s) (hw : ∀ i ∈ s, 0 ≤ w i) (h1 : ∑ i ∈ s, w i = 1) (hp : 0 < ∑ i ∈ t, w i)
+    (hl : ∀ i ∈ s \ t, w i ≤ least) :
+    |∑ i ∈ A ∩ t, w i / ∑ j ∈ t, w j - ∑ i ∈ A, w i| ≤ ∑ i ∈ s \ t, w i ∧ ∑ i ∈ s \ t, w i ≤ (s \ t).card * least := by
+  refine ⟨?_, by simpa using Finset.sum_le_card_nsmul _ _ _ hl⟩
+  have whole : ∑ i ∈ s \ t, w i + ∑ i ∈ t, w i = 1 := by rw [Finset.sum_sdiff ht, h1]
+  have split : ∑ i ∈ A ∩ t, w i + ∑ i ∈ A \ t, w i = ∑ i ∈ A, w i := Finset.sum_inter_add_sum_sdiff A t w
+  have a0 : 0 ≤ ∑ i ∈ A ∩ t, w i := Finset.sum_nonneg fun i hi => hw i (hA (Finset.mem_inter.1 hi).1)
+  have a1 : ∑ i ∈ A ∩ t, w i ≤ ∑ i ∈ t, w i := Finset.sum_le_sum_of_subset_of_nonneg Finset.inter_subset_right fun i hi _ => hw i (ht hi)
+  have b0 : 0 ≤ ∑ i ∈ A \ t, w i := Finset.sum_nonneg fun i hi => hw i (hA (Finset.mem_sdiff.1 hi).1)
+  have b1 : ∑ i ∈ A \ t, w i ≤ ∑ i ∈ s \ t, w i :=
+    Finset.sum_le_sum_of_subset_of_nonneg (Finset.sdiff_subset_sdiff hA subset_rfl) fun i hi _ => hw i (Finset.mem_sdiff.1 hi).1
+  rw [← Finset.sum_div, ← split]
+  set a := ∑ i ∈ A ∩ t, w i
+  set b := ∑ i ∈ A \ t, w i
+  set k := ∑ i ∈ t, w i
+  set d := ∑ i ∈ s \ t, w i
+  have q1 : a / k ≤ 1 := (div_le_one hp).2 a1
+  have q0 : 0 ≤ a / k := div_nonneg a0 hp.le
+  have e : a / k - (a + b) = a / k * d - b := by
+    have : a = a / k * k := (div_mul_cancel₀ a hp.ne').symm
+    have hk : k = 1 - d := by linarith
+    calc a / k - (a + b) = a / k - (a / k * k + b) := by rw [← this]
+      _ = a / k * (1 - k) - b := by ring
+      _ = _ := by rw [show 1 - k = d by linarith]
+  have d0 : 0 ≤ d := b0.trans b1
+  rw [e, abs_le]
+  constructor
+  · linarith [mul_nonneg q0 d0]
+  · linarith [mul_le_of_le_one_left d0 q1]
 
 end weigh
 

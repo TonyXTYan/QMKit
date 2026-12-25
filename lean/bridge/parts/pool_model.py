@@ -87,6 +87,12 @@ def told(c, H, V): return c - gain(c, H, V) @ H @ c
 def like(e, S): return np.exp(-e @ np.linalg.inv(S) @ e / 2) / np.sqrt(np.linalg.det(S))      # the last term of read_square, without the 2 pi
 
 
+def drop(ws, least=1e-6):
+    """`drop_small`: which branches stay after a reading, and with what weights."""
+    stay = ws > least
+    return stay, ws[stay] / ws[stay].sum()
+
+
 # --- PoolWaves.lean
 
 
