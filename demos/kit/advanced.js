@@ -100,7 +100,7 @@ export function advanced(view, parent) {
   const it = part(parent, "advanced", "Advanced", (box) => {
     if (own.length) {
       const mine = make("div", "", box);
-      make("h3", "", mine, "This demo's own");
+      make("h3", "", mine, "This lab's own");
       controls(view, mine, { advanced: true });
       button(mine, "Back to the usual values", () => view.set(Object.fromEntries(own.map(([name, p]) => [name, p.value]))));
     }

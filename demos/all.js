@@ -51,12 +51,13 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, scars, blochOscillations, cat, qubitDecoherence, hydrogen,
+  tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, calmCondensate, quantumFluid, feedbackCooling, sternGerlach, squeezing, teleportation,
+  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
   densityMatrix, numberStates,
+  quantumFluid, scars,
   bragg, superposedBragg,
 ];
 demos.forEach(know);

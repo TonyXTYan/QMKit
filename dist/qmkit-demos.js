@@ -1,4 +1,4 @@
-// QMKit's demos as one plain script: window.QMKitDemos, and TeXCast components on a TeXCast deck.
+// QMKit's labs as one plain script: window.QMKitDemos, and TeXCast components on a TeXCast deck.
 // Made by tools/bundle.mjs from demos/bundle.js. Change that, not this.
 //
 // MIT License
@@ -6666,7 +6666,8 @@ const workers = (names) => choice("Worked out by", [["auto", "Automatic"], ...na
 const KINDS = {
   educational: ["Educational", "Watch an effect happen, change what causes it, and read how it is worked out."],
   games: ["Games and sandboxes", "Throw, trap, sculpt and catch a wavefunction."],
-  utilities: ["Utilities", "Calculators for the lab, and a check of your graphics card."],
+  research: ["Research", "Questions from the research literature that have no ready formula, worked out in real units. Each says which model it solves, what it was checked against and where it stops."],
+  utilities: ["Utilities", "Calculators for an experiment, and a check of your graphics card."],
 };
 
 /** Whether a time means the same from one setting to the next, so that a run can stay at it. A game's does not, where a hand decides what happens. */
@@ -6679,23 +6680,24 @@ const STORY = Symbol("story");
 function define(demo) {
   const { backends = ["js", "rust"] } = demo;
   for (const need of ["name", "title", "params", "clock", "simulate", "pictures"]) {
-    if (!demo[need]) throw new TypeError(`demo ${demo.name ?? "with no name"}: it needs ${need}`);
+    if (!demo[need]) throw new TypeError(`lab ${demo.name ?? "with no name"}: it needs ${need}`);
   }
   if (demo.kind !== undefined && !Object.hasOwn(KINDS, demo.kind)) {
-    throw new TypeError(`demo ${demo.name}: its kind can be ${Object.keys(KINDS).join(", ")}, not "${demo.kind}"`);
+    throw new TypeError(`lab ${demo.name}: its kind can be ${Object.keys(KINDS).join(", ")}, not "${demo.kind}"`);
   }
-  if (!demo.pictures.stage) throw new TypeError(`demo ${demo.name}: one of its pictures must be called stage`);
+  if ((demo.kind === "research") !== Boolean(demo.model)) throw new TypeError(`lab ${demo.name}: \`model\`, what it solves and what that leaves out, is for the kind "research", which needs it`);
+  if (!demo.pictures.stage) throw new TypeError(`lab ${demo.name}: one of its pictures must be called stage`);
   for (const [name, p] of Object.entries(demo.params)) {
-    if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
+    if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`lab ${demo.name}: ${name} cannot start at ${p.value}`);
   }
   for (const [name, { group }] of Object.entries(demo.params)) {
-    if (group && !demo.groups?.some(([id]) => id === group)) throw new TypeError(`demo ${demo.name}: ${name} is in a group called ${group}, which is not one of its groups`);
+    if (group && !demo.groups?.some(([id]) => id === group)) throw new TypeError(`lab ${demo.name}: ${name} is in a group called ${group}, which is not one of its groups`);
   }
   const { sound, notes = [] } = demo;
   if (sound?.hear && (!sound.says || demo.params.sound)) {
-    throw new TypeError(`demo ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
+    throw new TypeError(`lab ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
   }
-  if (demo.params.backend) throw new TypeError(`demo ${demo.name}: what works it out is a setting that every demo has, so none of its own can be called backend`);
+  if (demo.params.backend) throw new TypeError(`lab ${demo.name}: what works it out is a setting that every lab has, so none of its own can be called backend`);
   return Object.freeze({
     kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo, backends,
     params: backends.length > 1 ? { ...demo.params, backend: workers(Object.keys(WORKERS).filter((id) => backends.includes(id))) } : demo.params,
@@ -6705,7 +6707,7 @@ function define(demo) {
 
 function settleOne(demo, name, given) {
   const p = demo.params[name];
-  const wrong = (why) => new RangeError(`demo ${demo.name}: ${name} ${why}`);
+  const wrong = (why) => new RangeError(`lab ${demo.name}: ${name} ${why}`);
   if (!p) throw wrong(`is not one of its settings, which are ${Object.keys(demo.params).join(", ")}`);
   if (p.kind === "range") {
     const v = Number(given);
@@ -16045,7 +16047,7 @@ const it_ = define({
   notes: [
     ["What is computed", "The time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on 32,768 points, with ħ and the mass set to 1. Hills and hollows are its potential, and painting changes that at once. The edges absorb, as if the table went on for ever."],
     ["Look and Find it", "Look asks one question: is the particle in this soft spot? Yes keeps the part of the wave inside it, and no keeps the rest. Find it asks where the particle is, to within 0.6 units, and takes the answer from |ψ|². Both change the wave exactly as the rules of measurement say."],
-    ["Several throws", "A second throw does not add a second particle. It adds another way for the same particle to have been thrown, and all chances are scaled to add up to 1 again. In a lab that would take a beam splitter before the table."],
+    ["Several throws", "A second throw does not add a second particle. It adds another way for the same particle to have been thrown, and all chances are scaled to add up to 1 again. In a real laboratory that would take a beam splitter before the table."],
     ["Colour and shade", "Colour is the phase of ψ. Brightness follows |ψ|, and opens up a little as the wave thins out. Grey is the ground, lit from the upper left, on a scale that flattens the highest hills."],
   ],
 });
@@ -19256,7 +19258,7 @@ function prepare(grid, scene) {
     // The coherent zero-phase spectrum is inverse transformed, not a painted initial Gaussian.
     const { width, height, values } = portrait;
     const left = Math.floor((grid.nx-width)/2), bottom = Math.floor((grid.ny-height)/2);
-    if (left < 0 || bottom < 0) throw new RangeError("portrait requires the demo sampling grid");
+    if (left < 0 || bottom < 0) throw new RangeError("portrait requires the lab's sampling grid");
     for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
       re[(x+left)*grid.ny + (height-1-y+bottom)] = sqrt(values[y*width+x]/255);
     }
@@ -23569,7 +23571,7 @@ const it_ = define({
     ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin n/2, which is what one ball can show. A cat from pole to pole then loses its stripes n² times as fast as one qubit loses its phase. If each qubit had noise of its own it would be n times, but the state would leave this one spin, so that is not here."],
     ["The superposition remaining", "How large the coherence between the cat's two places is, ⟨a|ρ|b⟩, against the start. The diagonal of ρ is left out, because it only says how likely each number of ones is. So it begins at 100% and goes to 0 when the qubits all end in 0, or when nothing but those chances is left."],
     ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is 1/(n+1). One hue is above zero and the opposite one below. The white arrow is the average direction."],
-    ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as in the cat state demo."],
+    ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as for the cat state."],
   ],
 });
 
@@ -30033,7 +30035,9 @@ const it_ = define({
   name: "quantum-fluid",
   title: "A quantum fluid under control",
   tab: "Quantum fluid",
+  kind: "research",
   line: "Stir a flat box of rubidium, take its sound out and keep the vortices.",
+  model: "One wave for all the atoms, by the Gross–Pitaevskii equation in a plane. It has no atoms outside the condensate and no correlations between atoms.",
   shape: "desk",
   thumb: { from: 0, to: 24, seconds: 6, width: 680 },
   groups: [["fluid", "Fluid"], ["stir", "Stir"], ["loop", "Loop"], ["camera", "Camera"], ["view", "View"]],
@@ -30161,6 +30165,8 @@ const it_ = define({
     ["Does energy climb to larger scales?", "The chart of the energy between scales, under View, measures it. The flow is smoothed over each length, and the stresses that the smoothing hides show how much energy the smaller whirls hand up. Vortices that start in groups of one sign do hand energy up, for tens of milliseconds, as the groups merge. Vortices strewn at random pass it up at one moment and down at another. Under steady stirring a little climbs past the distance between the paddles, about a hundredth of what the beams put in, and the beams feed the large scales directly about as strongly. Worked out ahead in boxes up to 300 µm wide, until the large scales no longer grew, it climbs to about three times the distance between the paddles and hardly further, however wide the box. The paddles shed vortices of both signs side by side, and these do not gather into larger whirls. So this is no inverse cascade, which would hand on the same energy over a wide range of scales. The guide in the documentation has the numbers."],
     ["A warm cloud instead", "A gas of warm atoms around the fluid also damps sound, at all lengths alike, in the usual simple model of a damped Gross–Pitaevskii equation. It rubs on vortices too: for the same damping of sound, a pair closes in at least six times as fast as with the loop."],
     ["How it is worked out", "Split steps on 256 × 256 points about a healing length apart, or fewer for a small box and 512 × 512 for a large one, by JavaScript, Rust or a graphics card, whichever turns out fastest. Vortices are places that the phase winds around once. One is followed from look to look, and counts as made or lost only if it lasts. Without colour the picture is what a camera would see, with its contrast raised."],
+    ["Checks", "The steps, the spectra and the flow of energy between scales agree with a program written apart from this one. Sound swings at Bogoliubov's frequency and fades at the rate the loop is asked for, a pair of vortices moves as fast as its formula says, and energy and atoms are kept when nothing acts on them. What becomes of the energy under stirring comes from these simulations alone, and has not been held against a measurement."],
+    ["Where it stops being right", "One wave stands for all atoms, so none are outside the condensate, none are lost, and no two are correlated. The third direction is left out, which is safe as long as the squeeze is strong against the push of the atoms. The warm cloud is a friction, with no motion of its own. So a real fluid at the same settings will differ, most of all a warm one."],
   ],
 });
 
@@ -30300,7 +30306,7 @@ const metres = (v) => v.toFixed(2).replace("-", "−");
 const it_ = define({
   name: "reference-frames",
   title: "Reference frames",
-  line: "Seen from a particle in two places, the lab is what is in two places.",
+  line: "Seen from a particle in two places, the laboratory is what is in two places.",
   thumb: { from: 0, to: 3, seconds: 8, fade: 0, width: 520 },
   params: {
     state: choice("The state, as the lab puts it", [["split", "A in two places"], ["together", "A and B two places, together"], ["both", "Each in two places"]], "split"),
@@ -31140,8 +31146,9 @@ const it_ = define({
   shape: "tall",
   title: "Quantum scars",
   tab: "Scars",
-  kind: "educational",
+  kind: "research",
   line: "In a chaotic stadium, some states gather along the few paths that repeat.",
+  model: "One electron between hard walls, in its lowest 500 states. It has no second electron, and no soft or rough edges.",
   thumb: { from: 0, to: 28.494, seconds: 8, fade: 0, width: 520 }, // once round for the ball
   params: {
     shape: choice("Box", [["stadium", "Stadium"], ["circle", "Circle"]], "stadium"),
@@ -31226,6 +31233,8 @@ const it_ = define({
     ["The blurred picture", `A state is a standing wave, so it is all peaks and gaps, half a wavelength apart. Blurring its density over ${BLUR} of a wavelength takes those out and leaves where the state is. Nothing else is done to it. Hide the dashed path to judge for yourself.`],
     ["The circle", "A circle has the same round wall and no chaos: the turning of a ball about the middle never changes. A state then has a definite amount of turning too, |L|, though not a direction: the ones here are standing waves, made of equal parts that go round each way. One with little turning reaches the middle, and lies along every diameter. So its chart has high dots too, for a plain reason."],
     ["Size and time", "The box is 12 nm long, about the size of a quantum dot, and the clock counts femtoseconds. Real walls are not infinitely high, so real levels lie a little lower. The ball has the speed that goes with the wavelength, ħk/m."],
+    ["Checks", "In the circle the levels are the zeros of Bessel functions, with none missing and none twice. In the stadium there are as many as Weyl's law says, all the way up, and the lowest agree to about a hundredth with those found on a grid. Every state that was tried vanishes at the walls to within 3% of its usual size. The strongest scars do lie where a wave comes back in step."],
+    ["Where it stops being right", "One electron, with no second one to push on it, between walls that are smooth and infinitely hard. A real quantum dot has soft and uneven edges, which shift its levels and can move a scar from one to another. The levels named here belong to this shape and size, and are not those of a device."],
     ["Where to read more", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for scars. E. Vergini and M. Saraceno, Physical Review E 52, 2204 (1995), for the method. Leonid Bunimovich proved in the 1970s that the stadium is chaotic."],
   ],
 });
@@ -33476,7 +33485,7 @@ const it_ = define({
     };
   },
   notes: [
-    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian H/ħ = [[0, P/2, 0], [P/2, Δ, S/2], [0, S/2, δ]]. P and S are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on δ=0 is proportional to S|1⟩ − P|3⟩. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation. The three colours tell the states apart. They are not phases, as colours are in the other demos."],
+    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian H/ħ = [[0, P/2, 0], [P/2, Δ, S/2], [0, S/2, δ]]. P and S are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on δ=0 is proportional to S|1⟩ − P|3⟩. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation. The three colours tell the states apart. They are not phases, as colours are in the other labs."],
     ["Rules and limits", "Your contract succeeds only if numerical final fidelity, peak intermediate population, time and peak coupling meet its specified limits. The score is a game metric, not a measured physical observable. The relay is an internal atomic state; no spatial flight, real hardware, spontaneous decay, or photon-counting model is included. The dimensionless time τ sets the reciprocal frequency unit; translate to an experiment only with calibrated Rabi frequencies."],
   ],
 });
@@ -35393,12 +35402,13 @@ const zeno = m_demos_zeno_js.default;
 const { know } = m_demos_kit_known_js;
 
 const demos = [
-  tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, scars, blochOscillations, cat, qubitDecoherence, hydrogen,
+  tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, calmCondensate, quantumFluid, feedbackCooling, sternGerlach, squeezing, teleportation,
+  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
   densityMatrix, numberStates,
+  quantumFluid, scars,
   bragg, superposedBragg,
 ];
 demos.forEach(know);
@@ -36249,7 +36259,7 @@ const sized = ({ width = 1920, height = 1080 }) => [width, height].map((v) => {
 class Easel {
   constructor(demo, { picture = "stage", points, theme = DEFAULT, yaw = null, pitch = null, above = 0, ...size }) {
     this.picture = demo.pictures[picture];
-    if (!this.picture) throw new RangeError(`demo ${demo.name}: its pictures are ${Object.keys(demo.pictures).join(", ")}, not "${picture}"`);
+    if (!this.picture) throw new RangeError(`lab ${demo.name}: its pictures are ${Object.keys(demo.pictures).join(", ")}, not "${picture}"`);
     const [width, height] = sized(size);
     this.theme = themeOf(theme);
     // Laid out so that the shorter side is 540 points long: words then have about the size they have on a page.
@@ -36295,7 +36305,7 @@ const png = (canvas) => new Promise((done, fail) => canvas.toBlob((blob) => (blo
 
 /** One frame, `shown`, as a PNG picture `width` by `height` pixels in a Blob. `points` is how many points wide it is laid out: fewer make its words larger. */
 async function picture(demo, shown, options = {}) {
-  if (!shown) throw new Error(`demo ${demo.name}: there is nothing to see yet`);
+  if (!shown) throw new Error(`lab ${demo.name}: there is nothing to see yet`);
   const easel = new Easel(demo, options);
   try {
     return await png(easel.draw(shown));
@@ -36637,7 +36647,7 @@ class Shown {
   #size = "";
   constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
     const picture = view.demo.pictures[name];
-    if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
+    if (!picture) throw new RangeError(`lab ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
     Object.assign(this, { view, picture, units, hands, dirty: true, keep: {}, room: 0, head: 0 });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
@@ -37166,7 +37176,7 @@ class View {
   }
   async #begun() {
     await this.settled();
-    if (!this.shown) throw new Error(`demo ${this.demo.name}: the view was destroyed before it had a picture`);
+    if (!this.shown) throw new Error(`lab ${this.demo.name}: the view was destroyed before it had a picture`);
   }
   get #pictured() {
     return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
@@ -37597,7 +37607,7 @@ function read(demo, search) {
     try {
       kept[name] = settle(demo, { [name]: value }, {})[name];
     } catch (e) {
-      wrong.push(e.message.replace(`demo ${demo.name}: `, ""));
+      wrong.push(e.message.replace(`lab ${demo.name}: `, ""));
     }
   }
   const options = {
@@ -38038,7 +38048,7 @@ function advanced(view, parent) {
   const it = part(parent, "advanced", "Advanced", (box) => {
     if (own.length) {
       const mine = make("div", "", box);
-      make("h3", "", mine, "This demo's own");
+      make("h3", "", mine, "This lab's own");
       controls(view, mine, { advanced: true });
       button(mine, "Back to the usual values", () => view.set(Object.fromEntries(own.map(([name, p]) => [name, p.value]))));
     }
@@ -38460,7 +38470,7 @@ const { component, register } = m_demos_texcast_js;
 /** A demo by its name, or a demo of your own as `define` gives it. */
 const pick = (it) => {
   const demo = typeof it === "string" ? find(it) : it;
-  if (!demo) throw new RangeError(`no demo called "${it}": there are ${demos.map((d) => d.name).join(", ")}`);
+  if (!demo) throw new RangeError(`no lab called "${it}": there are ${demos.map((d) => d.name).join(", ")}`);
   return demo;
 };
 const mount = (element, demo, options) => mountDemo(element, pick(demo), options);

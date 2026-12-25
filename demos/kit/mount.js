@@ -43,7 +43,7 @@ class Shown {
   #size = "";
   constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
     const picture = view.demo.pictures[name];
-    if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
+    if (!picture) throw new RangeError(`lab ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
     Object.assign(this, { view, picture, units, hands, dirty: true, keep: {}, room: 0, head: 0 });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
@@ -572,7 +572,7 @@ export class View {
   }
   async #begun() {
     await this.settled();
-    if (!this.shown) throw new Error(`demo ${this.demo.name}: the view was destroyed before it had a picture`);
+    if (!this.shown) throw new Error(`lab ${this.demo.name}: the view was destroyed before it had a picture`);
   }
   get #pictured() {
     return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);

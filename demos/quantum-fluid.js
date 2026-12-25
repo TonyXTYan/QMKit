@@ -29,7 +29,9 @@ export default define({
   name: "quantum-fluid",
   title: "A quantum fluid under control",
   tab: "Quantum fluid",
+  kind: "research",
   line: "Stir a flat box of rubidium, take its sound out and keep the vortices.",
+  model: "One wave for all the atoms, by the Gross–Pitaevskii equation in a plane. It has no atoms outside the condensate and no correlations between atoms.",
   shape: "desk",
   thumb: { from: 0, to: 24, seconds: 6, width: 680 },
   groups: [["fluid", "Fluid"], ["stir", "Stir"], ["loop", "Loop"], ["camera", "Camera"], ["view", "View"]],
@@ -157,6 +159,8 @@ export default define({
     ["Does energy climb to larger scales?", "The chart of the energy between scales, under View, measures it. The flow is smoothed over each length, and the stresses that the smoothing hides show how much energy the smaller whirls hand up. Vortices that start in groups of one sign do hand energy up, for tens of milliseconds, as the groups merge. Vortices strewn at random pass it up at one moment and down at another. Under steady stirring a little climbs past the distance between the paddles, about a hundredth of what the beams put in, and the beams feed the large scales directly about as strongly. Worked out ahead in boxes up to 300 µm wide, until the large scales no longer grew, it climbs to about three times the distance between the paddles and hardly further, however wide the box. The paddles shed vortices of both signs side by side, and these do not gather into larger whirls. So this is no inverse cascade, which would hand on the same energy over a wide range of scales. The guide in the documentation has the numbers."],
     ["A warm cloud instead", "A gas of warm atoms around the fluid also damps sound, at all lengths alike, in the usual simple model of a damped Gross–Pitaevskii equation. It rubs on vortices too: for the same damping of sound, a pair closes in at least six times as fast as with the loop."],
     ["How it is worked out", "Split steps on 256 × 256 points about a healing length apart, or fewer for a small box and 512 × 512 for a large one, by JavaScript, Rust or a graphics card, whichever turns out fastest. Vortices are places that the phase winds around once. One is followed from look to look, and counts as made or lost only if it lasts. Without colour the picture is what a camera would see, with its contrast raised."],
+    ["Checks", "The steps, the spectra and the flow of energy between scales agree with a program written apart from this one. Sound swings at Bogoliubov's frequency and fades at the rate the loop is asked for, a pair of vortices moves as fast as its formula says, and energy and atoms are kept when nothing acts on them. What becomes of the energy under stirring comes from these simulations alone, and has not been held against a measurement."],
+    ["Where it stops being right", "One wave stands for all atoms, so none are outside the condensate, none are lost, and no two are correlated. The third direction is left out, which is safe as long as the squeeze is strong against the push of the atoms. The warm cloud is a friction, with no motion of its own. So a real fluid at the same settings will differ, most of all a warm one."],
   ],
 });
 

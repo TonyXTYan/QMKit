@@ -30,7 +30,7 @@ const sized = ({ width = 1920, height = 1080 }) => [width, height].map((v) => {
 class Easel {
   constructor(demo, { picture = "stage", points, theme = DEFAULT, yaw = null, pitch = null, above = 0, ...size }) {
     this.picture = demo.pictures[picture];
-    if (!this.picture) throw new RangeError(`demo ${demo.name}: its pictures are ${Object.keys(demo.pictures).join(", ")}, not "${picture}"`);
+    if (!this.picture) throw new RangeError(`lab ${demo.name}: its pictures are ${Object.keys(demo.pictures).join(", ")}, not "${picture}"`);
     const [width, height] = sized(size);
     this.theme = themeOf(theme);
     // Laid out so that the shorter side is 540 points long: words then have about the size they have on a page.
@@ -76,7 +76,7 @@ const png = (canvas) => new Promise((done, fail) => canvas.toBlob((blob) => (blo
 
 /** One frame, `shown`, as a PNG picture `width` by `height` pixels in a Blob. `points` is how many points wide it is laid out: fewer make its words larger. */
 export async function picture(demo, shown, options = {}) {
-  if (!shown) throw new Error(`demo ${demo.name}: there is nothing to see yet`);
+  if (!shown) throw new Error(`lab ${demo.name}: there is nothing to see yet`);
   const easel = new Easel(demo, options);
   try {
     return await png(easel.draw(shown));
