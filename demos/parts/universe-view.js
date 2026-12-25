@@ -537,7 +537,7 @@ function equation(c, state) {
 export function draw(c, given) {
   const state = { ...given, hues: huesOf(given) };
   const { h, w, room = 0, hues, theme } = state;
-  if (hues?.key.length) drawKey(c, 14, h - room - keyHigh(state), w - 24, hues, theme);
+  if (hues && keyHigh(state)) drawKey(c, 14, h - room - keyHigh(state), w - 24, hues, theme);
   ({ balance: stage, forces: strengths, lagrangian: equation })[state.params.show](c, state);
 }
 export const chart = (c, state) => strengths(c, { ...state, hues: huesOf(state), keyless: true, hands: false, keep: {} });

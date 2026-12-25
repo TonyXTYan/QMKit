@@ -378,6 +378,15 @@ test("what a scheme can't tell stays grey", () => {
   assert.deepEqual(hues("particles", U.removeForce(ours, "Y"), "q"), Array(6).fill(matter[0]));
   const more = U.addForce(ours, "SU(3)");
   assert.equal(hues("particles", U.change(more.universe, "eᶜ", { [more.name]: "3" }), "eᶜ"), null, "a force of which nothing is known");
+  // A weak triplet without hypercharge has the charges of leptons, and is none. Nor is what our lepton doublet would be at another charge, nor something in two doublets.
+  const triplet = U.add(ours, { weak: "3" }).universe;
+  assert.deepEqual([hues("particles", triplet, "ψ₁"), hues("charge", triplet, "ψ₁")], [null, [steps[2], bar, steps[2]]]);
+  assert.equal(hues("particles", U.change(ours, "ℓ", { Y: "3/2" }), "ℓ"), null);
+  assert.equal(hues("particles", U.add(U.universe("mirror"), { L: "2", R: "2" }).universe, "ψ₁"), null);
+  assert.equal(hues("particles", U.add(U.universe("georgi"), { one: "24" }).universe, "ψ₁"), null);
+  // Next to nothing is not nothing.
+  const tiny = U.change(ours, "eᶜ", { Y: "1/1000000000000" });
+  assert.deepEqual([hues("particles", tiny, "eᶜ"), hues("charge", tiny, "eᶜ")], [null, [steps[0]]]);
   assert.equal(huesOf({ params: { colours: "plain", show: "balance" }, frame: U.judge(ours), theme: themes.dark }), null);
 });
 test("a scheme shows in every picture and both styles with its key, and only then is there a colour", () => {
@@ -396,6 +405,18 @@ test("a scheme shows in every picture and both styles with its key, and only the
     for (const hue of here) assert.ok(key.some(([it]) => it === hue), `${what}: a colour without a word`);
     if (id !== "empty") assert.ok(here.some((hue) => svg.split(hue).length > 2), `${what}: only the key has a colour`);
     assert.ok(keyHigh(state) < 0.16 * h, what);
+  }
+});
+
+test("in a small picture the key gives way, and what is left is as large as without colours", () => {
+  for (const [colours] of SCHEMES.slice(1)) for (const show of ["balance", "forces", "lagrangian"]) for (const [w, h] of [[120, 120], [240, 135], [320, 120], [320, 180], [480, 270], [390, 300]]) {
+    const small = (scheme) => { const it = make({ colours: scheme, show }); it.seek(30); return { frame: it.frame, params: it.params, t: 30, w, h, theme: themes.dark, keep: {}, hands: true, still: false, head: 0, room: 50, ratio: 1 }; };
+    const [mine, bare] = [small(colours), small("plain")];
+    const what = `${colours}, ${show}, ${w} × ${h}`;
+    const high = keyHigh(mine);
+    assert.ok(high === 0 || h - 50 - high >= 160, `${what}: ${high}`);
+    if (!high) assert.deepEqual([layout(mine), charted(mine).size], [layout(bare), charted(bare).size], what);
+    demo.pictures.stage.still(new Recorder("t"), mine);
   }
 });
 
