@@ -294,6 +294,7 @@ export default define({
     bins: choice("Distances to sort the pairs into", [[10, "10"], [20, "20"], [40, "40"]], BINS, { advanced: true, whole: true, note: "Narrower ones follow the curves better, with fewer pairs in each." }),
   },
   presets: { "A bigger source": { size: 18 }, "Blurred away": { blur: 400 }, "Condense the helium-4": { four: "condensate", rate: 10 } },
+  shape: "tall",
   clock: { unit: "shots", step: 1, pace: (p) => p.rate, most: 2 },
   still: 60.9,
   heavy: true,

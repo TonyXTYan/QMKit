@@ -11,6 +11,8 @@ export const make = (tag, name, parent, text) => {
 };
 /** Sets a text only where it changed, so that a selection in it survives. */
 export const put = (e, text) => e.textContent !== text && (e.textContent = text);
+/** Whether somebody is typing in a field, which then keeps what they have so far. It may have been moved to another window. */
+export const typing = (field) => (field.ownerDocument ?? document).activeElement === field;
 
 const tidy = (v) => String(+v.toPrecision(5));
 /** A field for a number, with its unit after it. */
@@ -129,7 +131,7 @@ export function controls(view, parent, { advanced = false } = {}) {
       const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
       if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
       if (output) output.value = p.text(v, view.params);
-      else if (document.activeElement !== field) field.value = tidy(v);
+      else if (!typing(field)) field.value = tidy(v);
       if (+input.value !== to(v)) input.value = to(v);
       input.disabled = off();
       if (field) field.disabled = off();
@@ -226,7 +228,7 @@ function staying(view, form) {
   const show = () => {
     const held = view.probing !== null;
     if (on.checked !== held) on.checked = held;
-    if (document.activeElement !== field) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
+    if (!typing(field)) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
     const short = held && now() > view.end * view.real * (1 + 1e-9);
     put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
       : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");

@@ -158,7 +158,7 @@ test("the style sheets have a value for every variable they use, in every style"
   for (const [file, more] of [["demos/style.css", ""], ["tools/docs/style.css", printed]]) {
     const css = sheet(join(root, file)) + more;
     const used = new Set([...css.matchAll(/var\(--([\w-]+)\)/g)].map((m) => m[1]));
-    const shared = /:root \{([^}]*)\}/.exec(css)[1];
+    const shared = [...css.matchAll(/^:root \{([^}]*)\}/gm)].map((m) => m[1]).join("");
     for (const name of Object.keys(themes)) {
       const its = new RegExp(`\\[data-theme="${name}"\\] \\{([^}]*)\\}`).exec(css)[1];
       for (const v of used) assert.ok(`${shared}${its}`.includes(`--${v}: `), `${file}: --${v} in ${name}`);

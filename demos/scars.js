@@ -463,6 +463,7 @@ const nextOf = ({ orbit, level }) => ({ level: next(STRONGEST[orbit], level) });
 
 export default define({
   name: "scars",
+  shape: "tall",
   title: "Quantum scars",
   tab: "Scars",
   kind: "educational",
