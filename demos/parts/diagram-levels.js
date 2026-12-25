@@ -2,7 +2,7 @@
 // The rate is that of the whole reaction, with all diagrams that have the same lines outside, because that is the one that means something. Nothing here draws.
 
 import { FERMIONS, PARTICLES, anti, kindOf, reaction as written, vertexOf } from "./standard-model.js";
-import { CUT, crossSection, fitting, peaked, reactionOf, threshold, total, width } from "./feynman.js";
+import { CUT, crossSection, endless, fitting, peaked, reactionOf, threshold, total, width } from "./feynman.js";
 import { running } from "./rates.js";
 import { boardFor, join, loose, reachOut, read, solve } from "./feynman-sandbox.js";
 
@@ -138,6 +138,7 @@ export function standing(board, level) {
   const it = { ins, outs, name: written(ins, [...outs].sort((a, b) => order(a) - order(b))) };
   if (outs.length === 1) return { ...it, state: "one" };
   if (outs.length > (ins.length === 1 ? 3 : 2)) return { ...it, state: "many" };
+  if (endless(it)) return { ...it, state: "soft" };
   return { ...it, state: hits(level, outs) ? "made" : "other", index: is.index, reaction: is.reaction };
 }
 /** The board with its loose lines drawn out to the right side, in the order of `heights`: { "v1:2": y }. The lines that this adds come after the board's own. */

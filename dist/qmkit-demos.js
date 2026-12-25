@@ -37500,7 +37500,8 @@ function amplitudes(reaction, momenta, k, { pure = -1, only = null } = {}) {
 
 /**
  * The parts of |ℳ|², summed over helicities and colours that go out and averaged over those that come in: a square table whose entry i, j is what diagrams i and j make
- * together. The sum of the whole table is |ℳ|², and that of some rows and the same columns what those diagrams alone would give.
+ * together. The sum of the whole table is |ℳ|², and that of some rows and the same columns what those diagrams alone would give. `only` picks helicities for some of the outer
+ * lines, as in `amplitudes`: the average is then over those of them that come in.
  */
 function squared(reaction, momenta, k, options) {
   const { ins, diagrams, colours } = reaction;
@@ -37516,7 +37517,7 @@ function squared(reaction, momenta, k, options) {
     }
   }
   // Neutrinos come with one helicity, so there is nothing to average over.
-  const share = ins.reduce((s, code, i) => s * (options?.only?.[i] ? 1 : helicities(code).length) * kindOf(code).colours, 1);
+  const share = ins.reduce((s, code, i) => s * max(helicities(code).filter((h) => options?.only?.[i]?.includes(h) ?? true).length, 1) * kindOf(code).colours, 1);
   for (let i = 0; i < out.length; i++) out[i] /= share;
   return out;
 }
@@ -37656,6 +37657,29 @@ function crossSection(reaction, E, k, { cut = 1, points = 16, ...options } = {})
   return same > 1 ? out.map((v) => v / same) : out;
 }
 
+/**
+ * Whether a decay into three sends out light or a gluon. The softer that is, the more often it happens, without end, and only together with loops, or with a least energy that a
+ * detector sees, is there a number. The lab has neither, so such a decay has no `width`.
+ */
+const endless = ({ ins, outs }) => ins.length === 1 && outs.length > 2 && outs.some((c) => c === "A" || c === "g");
+/** Of three that come out, the two that a line inside can really turn into, and that line: { order, inner }, or the order as it is. */
+function real(reaction, M) {
+  const [, ...m] = masses(reaction);
+  let best = { order: [0, 1, 2], inner: null };
+  const walk = (node) => {
+    if (!node.vertex) return;
+    const outside = node.set & 1 ? ~(node.set >> 1) & 7 : node.set >> 1; // bit 0 is the one that falls apart, and the last never stands in a set
+    const pair = [0, 1, 2].filter((i) => outside & (1 << i));
+    const inner = kindOf(node.code);
+    if (pair.length === 2 && inner.width) {
+      const [third] = [0, 1, 2].filter((i) => !pair.includes(i));
+      if (inner.mass > m[pair[0]] + m[pair[1]] && inner.mass < M - m[third] && !(best.inner?.mass >= inner.mass)) best = { order: [...pair, third], inner };
+    }
+    node.parts.forEach(walk);
+  };
+  reaction.diagrams.forEach((d) => d.terms.forEach(walk));
+  return best;
+}
 /** The rate of a decay in GeV, as a table over the diagrams: into two, or into three. */
 function width(reaction, k, { points = 16, ...options } = {}) {
   const [M, ...m] = masses(reaction);
@@ -37667,22 +37691,32 @@ function width(reaction, k, { points = 16, ...options } = {}) {
     const out = squared(reaction, [[M, 0, 0, 0], [Math.hypot(p, m[0]), 0, 0, p], [Math.hypot(p, m[1]), 0, 0, -p]], k, options);
     return out.map((v) => (v * p) / (8 * PI * M * M * same));
   }
-  // Three: over the Dalitz plot, the squared masses of the pairs 1 2 and 2 3. Without a preferred spin nothing else matters.
+  // Three: over the Dalitz plot, the squared mass s of a pair and the angle in it. Without a preferred spin nothing else matters. If a line inside can be real, its pair is taken,
+  // with steps that are even in arctan((s − m²)/mΓ).
   const out = new Float64Array(n * n);
   if (M <= m[0] + m[1] + m[2]) return out;
+  if (endless(reaction)) throw new RangeError(`${reaction.ins} into ${reaction.outs.join(" ")}: how often it happens has no bound, the softer the light the more. Ask \`endless\` first`);
   const { x, w } = gauss(points);
-  const [low, high] = [(m[0] + m[1]) ** 2, (M - m[2]) ** 2];
+  const { order, inner } = real(reaction, M);
+  const [a, b, d] = order.map((i) => m[i]);
+  const place = [0, 1, 2].map((i) => order.indexOf(i));
+  const [low, high] = [(a + b) ** 2, (M - d) ** 2];
+  const [mid, thin] = inner ? [inner.mass ** 2, inner.mass * inner.width] : [0, 0];
+  const [from, to] = inner ? [low, high].map((s) => Math.atan((s - mid) / thin)) : [low, high];
   for (let i = 0; i < points; i++) {
-    const s12 = (low + high) / 2 + ((high - low) / 2) * x[i];
+    const u = (from + to) / 2 + ((to - from) / 2) * x[i];
+    const s12 = inner ? mid + thin * Math.tan(u) : u;
+    const step = (((to - from) / 2) * w[i]) * (inner ? ((s12 - mid) ** 2 + thin ** 2) / thin : 1);
     const r = sqrt(s12);
-    const [q, p3] = [momentum(r, m[0], m[1]), momentum(M, r, m[2])];
+    const [q, p3] = [momentum(r, a, b), momentum(M, r, d)];
     const boost = [Math.hypot(p3, r) / r, p3 / r]; // the pair moves along +z, the third along −z
     for (let j = 0; j < points; j++) {
       const [c, s] = [x[j], sqrt(1 - x[j] ** 2)];
       const move = (E, z, t) => [boost[0] * E + boost[1] * z, t, 0, boost[0] * z + boost[1] * E];
-      const part = squared(reaction, [[M, 0, 0, 0], move(Math.hypot(q, m[0]), q * c, q * s), move(Math.hypot(q, m[1]), -q * c, -q * s), [Math.hypot(p3, m[2]), 0, 0, -p3]], k, options);
+      const three = [move(Math.hypot(q, a), q * c, q * s), move(Math.hypot(q, b), -q * c, -q * s), [Math.hypot(p3, d), 0, 0, -p3]];
+      const part = squared(reaction, [[M, 0, 0, 0], ...place.map((i) => three[i])], k, options);
       // dΓ = |ℳ|² q p₃ /(8 (2π)³ M² ) d√s₁₂ d cos θ, which is the usual formula in s₁₂ and s₂₃
-      const weight = (((high - low) / 2) * w[i] * w[j] * q * p3) / (2 * r * 8 * (2 * PI) ** 3 * M * M * same) ;
+      const weight = (step * w[j] * q * p3) / (2 * r * 8 * (2 * PI) ** 3 * M * M * same);
       for (let l = 0; l < out.length; l++) out[l] += weight * part[l];
     }
   }
@@ -37702,7 +37736,7 @@ function fitting(reaction, E, run = null) {
   const k = strengths(light ? "slow" : matter && !inner.includes("W") ? "pole" : "weak", max(E, 1));
   return { ...k, gs: sqrt(4 * PI * strong(max(E, 1))), run: k.scheme === "pole" ? run : null, widths: !kinds.some((x) => ["W", "Z"].includes(x)) };
 }
-return { vertexFor, reactionOf, helicities, amplitudes, squared, arrows, total, momentum, collide, threshold, angular, gauss, integral, peaked, CUT, crossSection, width, fitting };
+return { vertexFor, reactionOf, helicities, amplitudes, squared, arrows, total, momentum, collide, threshold, angular, gauss, integral, peaked, CUT, crossSection, endless, width, fitting };
 })();
 
 // demos/parts/rates.js
@@ -38418,7 +38452,7 @@ const m_demos_parts_diagram_levels_js = (() => {
 // The rate is that of the whole reaction, with all diagrams that have the same lines outside, because that is the one that means something. Nothing here draws.
 
 const { FERMIONS, PARTICLES, anti, kindOf, reaction: written, vertexOf } = m_demos_parts_standard_model_js;
-const { CUT, crossSection, fitting, peaked, reactionOf, threshold, total, width } = m_demos_parts_feynman_js;
+const { CUT, crossSection, endless, fitting, peaked, reactionOf, threshold, total, width } = m_demos_parts_feynman_js;
 const { running } = m_demos_parts_rates_js;
 const { boardFor, join, loose, reachOut, read, solve } = m_demos_parts_feynman_sandbox_js;
 
@@ -38554,6 +38588,7 @@ function standing(board, level) {
   const it = { ins, outs, name: written(ins, [...outs].sort((a, b) => order(a) - order(b))) };
   if (outs.length === 1) return { ...it, state: "one" };
   if (outs.length > (ins.length === 1 ? 3 : 2)) return { ...it, state: "many" };
+  if (endless(it)) return { ...it, state: "soft" };
   return { ...it, state: hits(level, outs) ? "made" : "other", index: is.index, reaction: is.reaction };
 }
 /** The board with its loose lines drawn out to the right side, in the order of `heights`: { "v1:2": y }. The lines that this adds come after the board's own. */
@@ -38792,13 +38827,18 @@ function equationOf(board, side = () => "out") {
   const lineAt = new Map(inner.flatMap((l) => [[key(l.from), l], [key(l.to), l]]));
   const done = is.complete && n.pieces === 1 && is.why !== "nothing";
   // An index for each end of a line of spin 1, a colour for each gluon
-  const names = [[...INDICES], [...COLOURS]];
+  const used = [0, 0];
+  const next = (which) => { // the letters in turn, and then again with a stroke, and with two
+    const list = [INDICES, COLOURS][which];
+    const i = used[which]++;
+    return list[i % list.length] + "′".repeat(Math.floor(i / list.length));
+  };
   const [index, colour] = [new Map(), new Map()];
-  const indexAt = (end) => index.get(key(end)) ?? (index.set(key(end), names[0].shift() ?? "ω"), index.get(key(end)));
+  const indexAt = (end) => index.get(key(end)) ?? (index.set(key(end), next(0)), index.get(key(end)));
   const colourAt = (end) => {
     const l = lineAt.get(key(end));
     const name = l ? key(l.from) : key(end);
-    return colour.get(name) ?? (colour.set(name, names[1].shift() ?? "z"), colour.get(name));
+    return colour.get(name) ?? (colour.set(name, next(1)), colour.get(name));
   };
   const enters = (end) => { // the momentum that enters by this line
     const o = at.get(key(end));
@@ -38825,7 +38865,7 @@ function equationOf(board, side = () => "out") {
       const x = all.map((e, i) => (isVector(line[i]) ? indexAt(e) : ""));
       const a = all.filter((_, i) => line[i] === "g").map(colourAt);
       const three = ["WWA", "WWZ", "ggg"].includes(kind[id]);
-      bosonRule(kind[id], x, three ? all.map(enters).join(", ") : "", a, kind[id] === "gggg" ? names[1].shift() ?? "z" : "").forEach((text) => put(text, { vertex: id }));
+      bosonRule(kind[id], x, three ? all.map(enters).join(", ") : "", a, kind[id] === "gggg" ? next(1) : "").forEach((text) => put(text, { vertex: id }));
     }
     const ends = mine.flatMap((v) => got[v].map((code, i) => [code, [v, i]])).filter(([code]) => !isMatter(code));
     for (const [code, end] of ends) {
@@ -39244,7 +39284,7 @@ const measured = (c, word, size) => (c.measureText("i").width === c.measureText(
  * `most`. Returns its width. `quiet` only measures.
  */
 function formula(c, text, x, y, { size = 16, colour, align = "center", most = Infinity, quiet = false } = {}) {
-  const parts = text.match(/[_^][\p{L}\d]+|cos|sin|Tr|with|h\.c\.|\p{L}\u0304?|\s+|[^\p{L}\s_^]+/gu);
+  const parts = text.match(/[_^][\p{L}\d′]+|cos|sin|Tr|with|h\.c\.|\p{L}\u0304?|\s+|[^\p{L}\s_^]+/gu);
   const set = (s, draw) => {
     let at = align === "center" ? x - draw / 2 : x;
     let last = [0, 0, ""]; // where an upper or a lower index began and ended, so that the other can stand over it
@@ -40667,7 +40707,7 @@ const { STORY, choice, chosen, define, range, several } = m_demos_kit_define_js;
 const { signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { FERMIONS, MH, MW, MZ, PARTICLES, VERTICES, VEV, kindOf, nameOf, particle, reaction: written, strengthOf, strengths, vertexOf } = m_demos_parts_standard_model_js;
-const { CUT, crossSection, fitting, peaked, reactionOf, squared, collide, threshold, total, width } = m_demos_parts_feynman_js;
+const { CUT, crossSection, endless, fitting, peaked, reactionOf, squared, collide, threshold, total, width } = m_demos_parts_feynman_js;
 const { DECAYS, MEASURED, MOMENT, alphaAt, running } = m_demos_parts_rates_js;
 const { GOALS, boardFor, counts, cut, goalOf, join, laidOut, moved, reachOut, read, solve, turn, without } = m_demos_parts_feynman_sandbox_js;
 const { OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, goalArrows, lightArrows, lightCurve, momentGaps, moment, namesIn, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf } = m_demos_parts_collisions_js;
@@ -40704,7 +40744,7 @@ function worth(reaction, E) {
     const { ins, outs } = reaction;
     const k = fitting(reaction, E ?? kindOf(ins[0]).mass, running);
     const at = threshold(reaction);
-    if (ins.length === 1) numbers.set(name, outs.length > 3 || kindOf(ins[0]).mass <= at && at !== kindOf(ins[0]).mass ? null : { width: width(reaction, k) });
+    if (ins.length === 1) numbers.set(name, outs.length > 3 || (at === kindOf(ins[0]).mass && endless(reaction)) ? null : { width: width(reaction, k) }); // all 0 if it is too light
     else if (outs.length !== 2 || E <= at) numbers.set(name, null);
     else {
       const cut = peaked(reaction, E) ? CUT : 1;
@@ -41352,6 +41392,7 @@ function tellFree(f, key) {
   else if (is.why === "nothing") story = "Lines that point left come in, and lines that point right go out. This has only one of the two, so nothing can become of it by itself. Move a vertex to the other side.";
   else if (is.why === "loop") story = `${is.loops === 1 ? "A loop." : `${is.loops} loops.`} What goes round can have any energy at all, and all of them count, so working it out means an integral. The lab does that for a few, under Processes.`;
   else if (is.why === "many") story = "So many lines on the outside are fine as a diagram, but the lab works out no number for it.";
+  else if (reaction && !it && endless(is)) story = `${name}, one of ${is.of} diagrams without loops. The softer the ${is.outs.includes("A") ? "light" : "gluon"} that goes out, the more often this happens, without end. Only loops put a bound to it, or a least energy that a detector can see, so the lab gives no rate.`;
   else if (never) story = `Every vertex is allowed, but ${name} does not happen: there is not enough mass on the left to make what is on the right.`;
   else if (is.ins.length + is.outs.length === 3 && is.ins.length === 2) story = `Allowed, but energy and momentum cannot both be kept unless the energy is just right. Such a piece is part of a larger diagram.`;
   else story = `${name}, one of ${is.of === 1 ? "one diagram" : `${is.of} diagrams`} without loops. Press the end of a loose arrow to make it another particle.`;
@@ -41380,6 +41421,7 @@ function tellLevel(f, p) {
   else if (state === "loop") story = "Right at every vertex, but with a loop. Such a diagram is a small correction to simpler ones, so do without.";
   else if (state === "one") story = `So far only ${article(outs[0])}. ${ins.length === 2 ? "Energy and momentum cannot both be kept by one thing alone, so it has to become something else at once." : "It has to go on."}`;
   else if (state === "many") story = "This makes more than the lab can count here. Try it with fewer vertices.";
+  else if (state === "soft") story = `${name} is right at every vertex, but it sends out ${outs.includes("A") ? "light" : "a gluon"}. The softer that is, the more often it happens, and only loops put a bound to it. Do without.`;
   else if (state === "other") story = `${name} is right at every vertex, but there ${level.twice ? "are not two Higgs bosons" : `is no ${target}`} in it.${outs.some((c) => kindOf(c).spin === 1 / 2) && FERMIONS.includes(level.make) ? " Press the end of a line to make it another particle." : ""}`;
   else if (!rate) story = level.span && f.E ? `Drawn right, but there is not enough energy. What comes out weighs ${energy(outs.reduce((s, c) => s + kindOf(c).mass, 0))} together.` : `Drawn right, but it does not happen: what comes out weighs more than what was there.`;
   else if (stars === 3) story = level.won;
@@ -41664,7 +41706,7 @@ const it_ = define({
     ["Two of them hold on", "Yukawa's thought of 1935: what is passed across lives on borrowed energy mc², and gets no further than about ħ/mc. The pull then falls as exp(−r/λ) on top of what light would do, and only that factor is drawn. The pion is the lightest thing that can cross, so it reaches furthest. The part of the pull that holds most of a nucleus together is shorter, and takes two pions or heavier things."],
     ["What was checked", "The amplitudes were held against the formulas in textbooks for muon pairs, Compton scattering, Bhabha scattering, a quark pair into two gluons and gluons on gluons, and agree to many digits. The Z peak is 1,983 pb, as its measured widths say. The muon lasts 2.19 µs, measured 2.197. A Z falls apart into e⁻e⁺ at a rate of 83.4 MeV, measured 84.0. With all diagrams, W pairs fall with energy, and photon or gluon by gluon the symmetry holds to 15 digits."],
     ["W pairs and the measurement", "The points are those of OPAL, one of the four experiments at LEP (European Physical Journal C 52, 767, 2007). The lab's curve is above them by 10 to 25%, more so near the start. That is mostly light sent out by the electrons before they meet, which takes away energy, and at the very start the W's short life, which lets a pair be made slightly early. Calculations with both agree with the points."],
-    ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],
+    ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The small chart has one Z in every direction, so each event is in it twice, once for each Z, while the rate counts it once. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],
     ["The charge that runs", "Loops of electrons, muons and taus are worked out at one loop. What quarks add is taken from measured rates of e⁻e⁺ into hadrons (Burkhardt and Pietrzyk, Physical Review D 84, 037502, 2011), each stretch of energy put at one place, which is good to some 5% of it at 1 GeV and better above. The curve is for a photon that is passed across, whose momentum squared is negative. At the mass of the Z the sum is 1/α = 128.96."],
     ["The electron as a magnet", "a is by how much the electron's magnetism exceeds what Dirac's equation says. The numbers for each loop are those of Schwinger, Petermann and Sommerfield, Laporta and Remiddi, and Laporta. The fifth is Volkov's of 2024: an older value was 14% too large, and its authors have since corrected it. The measurement is by Fan and others (Physical Review Letters 130, 071801, 2023). The value of α used here leans partly on that same measurement. Measured with rubidium and with caesium atoms instead, which disagree slightly with each other, α gives agreement to about one part in a billion."],
     ["Hadrons", "R is worked out with massless quarks, each from the energy where the lightest hadrons with it can be made, and with what gluons add up to third order in α_s. Real data have towers of narrow peaks just below each step, at the ψ and the Υ, which this leaves out."],

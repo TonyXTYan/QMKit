@@ -44,6 +44,7 @@ iℳ_1 = \bar v(p_2)\,(ie\gamma^\mu)\,u(p_1)\;\frac{-ig_{\mu\nu}}{q^2}\;\bar u(p
 - **Each piece belongs to something.** Point at a factor, or press it, and its line or vertex lights up on the board, with its term in the Lagrangian. It works the other way round too.
 - **Matter** is written against its arrow, with a spinor at each end. $T^a$ acts on the colour of a quark, which is not written out.
 - **Momenta.** $`p_1, p_2, \dots`$ are those of the outer lines as they are, first those that come in. $q$ runs along the arrow of matter. The three momenta in $\Gamma$ run into the vertex, so one that goes out has a minus sign.
+- **Indices.** Each end of a line of spin 1 has a letter of its own. Very large diagrams use up the letters, and go on with $\mu'$, $\nu'$ and so on.
 - **Loose ends** have no factor, so their index stays open. Outer lines that are not joined yet stand pale at the end.
 - **A sign in front** is there if two alike have changed places against the first diagram of the same reaction. The sign of a whole reaction means nothing.
 - **A width**, $`+\,im\Gamma`$, stands below the stroke for a line that can be nearly real, wherever the lab's numbers have it. Which $e$ and which $`\sin^2\theta`$ go in is [told below](#which-numbers-go-in).
@@ -174,7 +175,8 @@ A relative sign is easy to get wrong here, and a wrong one shows: with $`-ie\,\G
 2. **One number each.** Spinors and polarisation vectors for each choice of helicities go through the rules and propagators as matrices. Masses are kept. Swapping two fermions changes the sign.
 3. **Colours.** The matrices $`T^a`$ and the numbers $`f^{abc}`$ are written out and summed over all colours.
 4. **The sum, squared.** For diagrams $i$ and $j$ the lab keeps $`\sum ℳ_iℳ_j^*`$ over helicities and colours. Leaving a diagram out leaves out a row and a column. What is left adds up to $`|\sumℳ_i|^2`$ over those that stay.
-5. **Angles.** The integral goes in steps that get finer towards the angle where a line inside is nearly real.
+5. **Angles.** The integral goes in steps that get finer towards the angle where a line inside is nearly real. Two alike in the end count once in $\sigma$, but the chart against the angle shows either of them, so its sum over all directions is twice $\sigma$.
+6. **Three in the end.** The rate of a decay is an integral over the mass of a pair and an angle in it. Where a line inside can be real, as the $W$ in $`t \to b\,e^+\nu_e`$, its pair is taken, with steps that get finer around its mass.
 
 The arrows in the lab are $`ℳ_i`$ for one choice of helicities, turned together so that the first points to the right.
 
@@ -250,6 +252,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 - Three quark lines are a drawing. What holds them together is not worked out, and the numbers for it are measured ones. The dipole is good to some percent, up to a few GeV.
 - Neutrinos have no mass, so they do not mix. The phase in the mixing of quarks is there, but matter and antimatter differ by it only where a loop takes part, or two ways with different quarks end in the same place.
 - The board takes any diagram, but the lab works out rates only for two in and two out, and for decays into two or three.
+- A decay into three that sends out light or a gluon, like $`Z \to e^-e^+\gamma`$, has no rate here. The softer the light, the more often it happens, without end. Only with loops, or a least energy that a detector sees, is there a number. `endless` in `feynman.js` says for which decays that is so.
 
 ## The code
 

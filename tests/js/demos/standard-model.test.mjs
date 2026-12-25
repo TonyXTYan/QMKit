@@ -7,10 +7,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import demo, { gauge, worth } from "../../../demos/standard-model.js";
 import { ALPHA, CKM, FERMIONS, GF, MH, MW, MZ, PARTICLES, PB, VERTICES, anti, balance, charges, colourless, kindOf, particle, strengths, strong } from "../../../demos/parts/standard-model.js";
-import { amplitudes, angular, arrows, collide, crossSection, fitting, integral, reactionOf, squared, total, width } from "../../../demos/parts/feynman.js";
+import { amplitudes, angular, arrows, collide, crossSection, endless, fitting, helicities, integral, reactionOf, squared, total, width } from "../../../demos/parts/feynman.js";
 import { DECAYS, MEASURED, MOMENT, alphaAt, decays, hadronic, hadrons, lightLoops, loop, moment, running, toFermions, toGluons, toPhotons } from "../../../demos/parts/rates.js";
 import { GOALS, boardFor, counts, goalOf, join, laidOut, reachOut, read, solve, turn } from "../../../demos/parts/feynman-sandbox.js";
-import { LEVELS, STARS, drawnOut, hits, levelOf, rateOf, standing, starsFor, startOf } from "../../../demos/parts/diagram-levels.js";
+import { LEVELS, STARS, aim, drawnOut, hits, levelOf, rateOf, standing, starsFor, startOf } from "../../../demos/parts/diagram-levels.js";
 import { OPAL, PROCESSES, REACTIONS, arrowsOf, byAngle, cardsOf, curves, namesOf, rate, ratio } from "../../../demos/parts/collisions.js";
 import { drawBoard, geometry, under } from "../../../demos/parts/diagram-picture.js";
 import { LAGRANGIAN, equationOf } from "../../../demos/parts/diagram-equation.js";
@@ -833,5 +833,77 @@ test("a scheme shows in every view and both styles with its key, and leaves room
     assert.ok(high > 0.8 * h - 20 && y + high + keyHigh(scheme, w) <= h, what);
     if (view !== "sandbox" || !state.keep.sheet) continue;
     assert.equal(new Set(state.keep.sheet.filter(([, of]) => of.vertex).map(([, of]) => of.vertex)).size, 2, `${what}: all of the equation is there`);
+  }
+});
+
+// --- found in review -------------------------------------------------------------------------------------------------------------
+test("a decay that sends out light has no rate, and says so", () => {
+  for (const [a, ...outs] of [["Z", "e", "e~", "A"], ["Z", "u", "u~", "g"], ["W+", "e~", "ve", "A"], ["t", "b", "W+", "A"], ["H", "b", "b~", "g"]]) {
+    const r = reactionOf([a], outs);
+    assert.ok(r.diagrams.length && endless(r), `${a} → ${outs}`);
+    assert.throws(() => width(r, strengths("W")), /no bound/);
+    assert.equal(worth(r, null), null);
+  }
+  for (const [a, ...outs] of [["Z", "e", "e~"], ["m", "vm", "e", "ve~"], ["t", "b", "W+"]]) assert.ok(!endless(reactionOf([a], outs)));
+  assert.equal(endless(reactionOf(["e", "A"], ["e", "A"])), false, "two that meet are another matter");
+  // Too heavy to happen at all is 0, and not without end
+  assert.equal(total(worth(reactionOf(["H"], ["W+", "W-", "A"]), null).width), 0);
+  // On the free board and in a level
+  const r = reactionOf(["Z"], ["e", "e~", "A"]);
+  const params = { ...new Run(demo, { view: "sandbox", goal: "free" }).params };
+  const is = { ins: r.ins, outs: r.outs, of: 2, index: 0, complete: true, vertices: 2, loops: 0, inner: 1 };
+  const said = demo.tell({ mine: true, is, note: "" }, params);
+  assert.match(said.story, /Only loops put a bound to it/);
+  assert.ok(said.rows.every(([name, v]) => !/together|alone/.test(name) || v === null));
+  const level = levelOf("quick");
+  const model = demo.simulate({ ...new Run(demo, { view: "levels", level: "quick" }).params });
+  model.feed(level.from.findIndex(([a]) => a === "Z"));
+  const board = { ...model.board, vertices: [{ id: "v1", kind: "ffZ", x: 0.3, y: 0.5 }, { id: "v2", kind: "ffA", x: 0.6, y: 0.4 }], joins: [[[model.board.ports[0].id, 0], ["v1", 2]], [["v1", 1], ["v2", 0]]] };
+  assert.equal(standing(aim(board, level), level).state, "soft");
+});
+test("a decay by way of a line that can be real: steps do not matter, and it is the product of the two", () => {
+  const k = fitting(reactionOf(["t"], ["b", "W+"]), particle("t").mass);
+  const parts = total(width(reactionOf(["t"], ["b", "W+"]), k)) * (total(width(reactionOf(["W+"], ["e~", "ve"]), k)) / particle("W").width);
+  for (const outs of [["b", "e~", "ve"], ["e~", "b", "ve"], ["ve", "e~", "b"]]) {
+    const r = reactionOf(["t"], outs);
+    const [few, many] = [16, 64].map((points) => total(width(r, fitting(r, particle("t").mass), { points })));
+    near(few, many, 1e-3, `${outs}`);
+    near(many, parts, 0.03, "a W is made, and then falls apart");
+  }
+});
+test("picking all helicities that come in is the same as picking none", () => {
+  for (const [ins, outs] of [[["e", "e~"], ["m", "m~"]], [["e", "A"], ["e", "A"]], [["ve", "e"], ["ve", "e"]], [["u", "u~"], ["g", "g"]]]) {
+    const r = reactionOf(ins, outs);
+    const k = fitting(r, 150);
+    const at = collide(r, 150, 1.1);
+    const whole = total(squared(r, at, k));
+    const all = ins.map((c) => helicities(c));
+    near(total(squared(r, at, k, { only: all })), whole, 1e-12);
+    // and the average of the single ones
+    const single = all[0].flatMap((a) => all[1].map((b) => total(squared(r, at, k, { only: [[a], [b]] }))));
+    near(single.reduce((a, b) => a + b) / single.length, whole, 1e-12);
+    if (all[0].length > 1) near(all[0].reduce((s, a) => s + total(squared(r, at, k, { only: [[a]] })), 0) / all[0].length, whole, 1e-12);
+  }
+});
+test("an equation never runs out of letters: each index stands at one end, or at the two that it joins", () => {
+  const chain = (kind, n, [left, right]) => ({
+    ports: [], pins: {}, vertices: Array.from({ length: n }, (_, i) => ({ id: `v${i + 1}`, kind, x: (i + 1) / (n + 1), y: 0.5 })),
+    joins: Array.from({ length: n - 1 }, (_, i) => [[`v${i + 1}`, right], [`v${i + 2}`, left]]),
+  });
+  for (const [kind, legs, side] of [["ggg", 3, [0, 2]], ["gggg", 4, [0, 3]]]) for (const n of [2, 5, 6, 12]) {
+    const e = equationOf(chain(kind, n, side), ([id, i]) => (id === "v1" && i !== side[1] ? "in" : "out"));
+    assert.ok(e.done, `${n} × ${kind}`);
+    const all = e.pieces.map((p) => `${p.text ?? p.top} `).join("").replaceAll("g_s", "");
+    const letters = (set) => {
+      const seen = new Map();
+      for (const [, group] of all.matchAll(/[_^]([\p{L}′]+)/gu)) for (const [one] of group.matchAll(/\p{L}′*/gu)) if (set.test(one)) seen.set(one, (seen.get(one) ?? 0) + 1);
+      return seen;
+    };
+    const lorentz = letters(/^[α-ω]/u);
+    assert.equal(lorentz.size, legs * n, `${n} × ${kind}: a letter for each end`);
+    if (kind === "ggg") assert.ok([...lorentz.values()].every((v) => v === 2), `${[...lorentz]}`);
+    const colours = letters(/^[a-z]/);
+    // One for each gluon, and with four lines one more inside each vertex
+    assert.equal(colours.size, legs * n - (n - 1) + (kind === "gggg" ? n : 0), `${n} × ${kind}: a colour for each gluon`);
   }
 });
