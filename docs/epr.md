@@ -48,6 +48,16 @@ The product is 1/2 only at $q = 1$, where the two particles are not entangled. I
 
 ## What the pictures show
 
+**The waves at the top.** Before I is measured, neither particle has a wave function of its own. Each is a grey cloud that says where it may be. In it are a few of the waves that the pair is a sum of, as in the paper's equation (7): $e^{ipx_1}$ in the one cloud goes with $e^{-ipx_2}$ in the other, so both have the same length.
+
+A measurement of I is a projection. If I is found at $a$, or with the momentum $p$, then II is left with
+
+```math
+\psi(x_2) \propto \Psi(a, x_2) \qquad\text{or}\qquad \psi(x_2) \propto \int \Psi(x_1, x_2)\,e^{-ipx_1}\,dx_1,
+```
+
+and $a$ or $p$ comes with the chance $\int|\cdot|^2dx_2$ of that, which is Born's rule. The first is a spike, a Gaussian as narrow as $\Delta x$. The second is a Gaussian as wide as II's cloud was, with a ripple $`e^{-ipx_2}`$: the larger the momentum, the shorter the ripple. The curve is the real part and its colour the phase. If II is left with no single wave function, as after a reading with an error, the wave in the cloud is $\rho(x, \bar x)$, its density matrix out from the middle, which is shorter than the cloud. How the waves spread in flight is left out.
+
 **II in phase space.** The grey cloud is the Wigner function of II, given what is known at that moment.
 
 - **Before I is measured** it is wide both ways. II has no wave function of its own.

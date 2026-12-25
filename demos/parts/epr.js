@@ -113,7 +113,7 @@ export class Pairs {
     const found = Object.fromEntries(BOTH.map((of) => [of, { n: tally[of].n, left: tally[of].n ? Math.sqrt(tally[of].sum / tally[of].n) : null }]));
     const product = tally.x.n && tally.p.n ? found.x.left * found.p.left : null;
     return {
-      t, going: shown === now ? Math.min(Math.max(t - now.n, 0), 1) : 1, state, found, crossed, counted: tally.x.n + tally.p.n + crossed,
+      t, going: shown === now ? Math.min(Math.max(t - now.n, 0), 1) : 1, standing: shown !== now, state, found, crossed, counted: tally.x.n + tally.p.n + crossed,
       product, sigma: product && product * Math.sqrt(1 / (2 * tally.x.n) + 1 / (2 * tally.p.n)),
       pair: { ...shown }, recent: { x: recent.x.slice(), p: recent.p.slice() },
     };

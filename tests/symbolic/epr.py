@@ -63,6 +63,18 @@ check("with q = exp(-2r) it is 1/(2 cosh 2r), as for light squeezed in two modes
 check("the best guess is x1/k and -p1/k with k = (1 + q^2)/(1 - q^2)", rho[0, 1] / rho[0, 0] - (1 - q**2) / (1 + q**2), sigma[0, 1] / sigma[0, 0] + (1 - q**2) / (1 + q**2))
 check("each reading leaves II in one wave function of least uncertainty", left(rho) * sigma[1, 1] - R(1, 4), left(sigma) * rho[1, 1] - R(1, 4))
 
+# What a projection leaves II with: psi at x1 = X, or its overlap with exp(i p x1).
+found = lambda f, middle, width: f - (-((x2 - middle) ** 2) / (4 * width))
+at = sp.expand(found(psi.subs(x1, X), X * (1 - q**2) / (1 + q**2), left(rho)))
+check("x1 = X leaves a Gaussian round the best guess, as narrow as x2 is known", sp.diff(at, x2))
+turn, _ = over(psi - I * p * x1, x1)
+check("p1 = p leaves one as wide as the cloud was, with a ripple of the best guess for p2", sp.diff(turn + x2**2 / (4 * rho[1, 1]) + I * p * (1 - q**2) / (1 + q**2) * x2, x2))
+# A state of one particle whose Wigner function is a hill round (0, p) with the variances u and v: its density matrix from the middle out.
+u, v, y = sp.symbols("u v y", positive=True)
+matrix, _ = over(-((y / 2) ** 2) / (2 * u) - (p1 - p) ** 2 / (2 * v) + I * p1 * y, p1)
+check("rho(y, 0) is exp(-y^2/8u - v y^2/2 + i p y)", matrix - (-(y**2) / (8 * u) - v * y**2 / 2 + I * p * y))
+check("which is the wave function where u v = 1/4", matrix.subs(v, 1 / (4 * u)) - (-(y**2) / (4 * u) + I * p * y))
+
 # The Wigner function of the pair is a hill, nowhere negative, so it can be read as odds for values of x1, x2, p1 and p2.
 moved = lambda way: psi.subs({x1: x1 + way * y1, x2: x2 + way * y2}, simultaneous=True)
 wigner, height = over(moved(1) + moved(-1) + 2 * I * (p1 * y1 + p2 * y2), y1, y2)
