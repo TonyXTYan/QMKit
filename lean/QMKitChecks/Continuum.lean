@@ -2,14 +2,17 @@
 QMKit's `evolve1d` against the Schrödinger equation on a ring, not only against the grid's own.
 -/
 import QMKitChecks.StepError
+import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.SmoothSeries
+import Mathlib.Analysis.Complex.RealDeriv
 import Mathlib.Analysis.InnerProductSpace.Calculus
+import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 /-!
 # The time step against the Schrödinger equation
 
 A grid is periodic, so what it stands for is a ring of length `L`. A wave on it is a Fourier series, `ψ(t, x) = Σ_k c_k(t) e^{ik dk x}` over all whole `k` (`wave`).
-The grid keeps `n` of these waves, those from `-n/2` up to `n/2`, and takes every other one for the one of them that looks the same at its points (`alias`).
+The grid keeps `n` of these waves, those from `-n/2` up to `n/2`, and takes every other one for the one of them that looks the same at its points (`seen`).
 
 * `grid_kinetic` : for the waves it keeps, the kinetic energy of the grid is right, without error. What it gets wrong at a point is at most
   `ħ²dk²/2m Σ k² |c_k|` over the waves that it does not keep.
@@ -33,24 +36,24 @@ namespace Grid
 variable (g : Grid)
 
 /-- The wave number `k` as the grid sees it. -/
-def alias (n : ℕ) (k : ℤ) : ℤ := freq n (k % n).toNat
+def seen (n : ℕ) (k : ℤ) : ℤ := freq n (k % n).toNat
 
-lemma alias_eq {n : ℕ} (hn : 0 < n) (k : ℤ) : (n : ℤ) ∣ k - alias n k ∧ |alias n k| ≤ |k| ∧ (-((n / 2 : ℕ) : ℤ) ≤ k → k < n - (n / 2 : ℕ) → alias n k = k) := by
+lemma seen_eq {n : ℕ} (hn : 0 < n) (k : ℤ) : (n : ℤ) ∣ k - seen n k ∧ |seen n k| ≤ |k| ∧ (-((n / 2 : ℕ) : ℤ) ≤ k → k < n - (n / 2 : ℕ) → seen n k = k) := by
   have hn' : (n : ℤ) ≠ 0 := by omega
   have h0 := Int.emod_nonneg k hn'
   have h1 := Int.emod_lt_of_pos k (b := n) (by omega)
   have hlt : (k % n).toNat < n := by omega
-  have hd : (n : ℤ) ∣ k - alias n k := by
+  have hd : (n : ℤ) ∣ k - seen n k := by
     have h2 : (n : ℤ) ∣ k - k % n := Int.dvd_self_sub_emod
-    unfold alias freq
+    unfold seen freq
     split_ifs with h
     · rwa [Int.toNat_of_nonneg h0]
     · rw [Int.toNat_of_nonneg h0, show k - (k % n - n) = k - k % n + n by ring]; exact dvd_add h2 (dvd_refl _)
   obtain ⟨hl, hu⟩ := freq_mem hlt
-  change -((n / 2 : ℕ) : ℤ) ≤ alias n k at hl
-  change alias n k < _ at hu
+  change -((n / 2 : ℕ) : ℤ) ≤ seen n k at hl
+  change seen n k < _ at hu
   obtain ⟨q, hq⟩ := hd
-  have hq' : k = alias n k + n * q := by linarith
+  have hq' : k = seen n k + n * q := by linarith
   refine ⟨⟨q, hq⟩, ?_, fun h2 h3 => ?_⟩
   · rcases lt_trichotomy q 0 with h | h | h
     · have : (n : ℤ) * q ≤ -n := by nlinarith
@@ -137,10 +140,10 @@ lemma summable_weight {w : ℤ → ℝ} {C : ℝ} (hw : ∀ k, |w k| ≤ C * (k 
 theorem wave_curve {m ħ : ℝ} (hm : m ≠ 0) (hħ : ħ ≠ 0) :
     ∃ s : ℝ → ℂ, ∀ x, HasDerivAt (g.wave c) (s x) x ∧ HasDerivAt s (-(2 * m / ħ ^ 2 : ℝ) * g.kin m ħ c x) x := by
   have d0 : ∀ (k : ℤ) (x : ℝ), HasDerivAt (g.mode k) (I * ((k * g.dk : ℝ) : ℂ) * g.mode k x) x := fun k x => by
-    have h1 : HasDerivAt (fun u : ℝ => (u : ℂ)) 1 x := by have := (hasDerivAt_id' x).ofReal_comp; rwa [ofReal_one] at this
+    have h1 : HasDerivAt (fun u : ℝ => (u : ℂ)) 1 x := by have := HasDerivAt.ofReal_comp (hasDerivAt_id' x); rwa [ofReal_one] at this
     have h2 := h1.const_mul (I * ((k * g.dk : ℝ) : ℂ))
     rw [mul_one] at h2
-    have h3 := HasDerivAt.comp (h := fun u : ℝ => I * ((k * g.dk : ℝ) : ℂ) * (u : ℂ)) (h₂ := Complex.exp) x (hasDerivAt_exp _) h2
+    have h3 := HasDerivAt.comp (h := fun u : ℝ => I * ((k * g.dk : ℝ) : ℂ) * (u : ℂ)) (h₂ := Complex.exp) x (Complex.hasDerivAt_exp _) h2
     refine h3.congr_deriv ?_
     rw [mode]; ring
   have n1 : ∀ k : ℤ, ‖(I * ((k * g.dk : ℝ) : ℂ))‖ = |(k : ℝ)| * g.dk := fun k => by
@@ -168,7 +171,7 @@ theorem wave_curve {m ħ : ℝ} (hm : m ≠ 0) (hħ : ħ ≠ 0) :
       push_cast
       field_simp
       linear_combination (c k * k ^ 2 * g.dk ^ 2 * g.mode k x) * I_sq
-    · rw [norm_mul, norm_mul, norm_mul, n1, mode_norm, mul_one]
+    · rw [norm_mul, norm_mul, n1, norm_mul, n1, mode_norm, mul_one]
       refine le_of_eq ?_
       rw [← sq_abs (k : ℝ)]; ring
     · refine Summable.of_norm_bounded (g := fun k : ℤ => g.dk * ((k : ℝ) ^ 2 * ‖c k‖)) (hc.mul_left _) fun k => ?_
@@ -182,43 +185,43 @@ theorem grid_kinetic {m : ℝ} (hm : 0 < m) (ħ : ℝ) (j : Fin g.n) :
       ≤ ħ ^ 2 * g.dk ^ 2 / (2 * m) * ∑' k, lost g.n c k := by
   set M := idftM g.n * diagonal (fun b : Fin g.n => ((ħ ^ 2 * (freq g.n b * g.dk) ^ 2 / (2 * m) : ℝ) : ℂ)) * dftM g.n with hM
   let E : ℤ → ℝ := fun k => ħ ^ 2 * (k * g.dk) ^ 2 / (2 * m)
-  have one : ∀ k : ℤ, ∑ i, M j i * g.mode k (g.x i) = (E (alias g.n k) : ℂ) * g.mode k (g.x j) := fun k => by
-    have := congrFun (g.kinetic_mode (fun b : Fin g.n => ħ ^ 2 * (freq g.n b * g.dk) ^ 2 / (2 * m)) k (E (alias g.n k)) fun b hb => by
-      simp only [E, alias]; rw [← hb, Int.toNat_natCast]) j
+  have one : ∀ k : ℤ, ∑ i, M j i * g.mode k (g.x i) = (E (seen g.n k) : ℂ) * g.mode k (g.x j) := fun k => by
+    have := congrFun (g.kinetic_mode (fun b : Fin g.n => ħ ^ 2 * (freq g.n b * g.dk) ^ 2 / (2 * m)) k (E (seen g.n k)) fun b hb => by
+      simp only [E, seen]; rw [← hb, Int.toNat_natCast]) j
     exact this
-  have hCw : ∀ k : ℤ, |E (alias g.n k)| ≤ ħ ^ 2 * g.dk ^ 2 / (2 * m) * (k : ℝ) ^ 2 := fun k => by
-    have h1 : ((alias g.n k : ℤ) : ℝ) ^ 2 ≤ (k : ℝ) ^ 2 := by
-      have := sq_le_sq.mpr (alias_eq g.n_pos k).2.1
+  have hCw : ∀ k : ℤ, |E (seen g.n k)| ≤ ħ ^ 2 * g.dk ^ 2 / (2 * m) * (k : ℝ) ^ 2 := fun k => by
+    have h1 : ((seen g.n k : ℤ) : ℝ) ^ 2 ≤ (k : ℝ) ^ 2 := by
+      have := sq_le_sq.mpr (seen_eq g.n_pos k).2.1
       exact_mod_cast this
     have h2 : 0 ≤ ħ ^ 2 * g.dk ^ 2 / (2 * m) := by positivity
     rw [abs_of_nonneg (by simp only [E]; positivity)]
-    calc E (alias g.n k) = ħ ^ 2 * g.dk ^ 2 / (2 * m) * ((alias g.n k : ℤ) : ℝ) ^ 2 := by simp only [E]; ring
+    calc E (seen g.n k) = ħ ^ 2 * g.dk ^ 2 / (2 * m) * ((seen g.n k : ℤ) : ℝ) ^ 2 := by simp only [E]; ring
       _ ≤ _ := mul_le_mul_of_nonneg_left h1 h2
   have hCk : ∀ k : ℤ, |E k| ≤ ħ ^ 2 * g.dk ^ 2 / (2 * m) * (k : ℝ) ^ 2 := fun k => by
     rw [abs_of_nonneg (by simp only [E]; positivity)]; simp only [E]; exact le_of_eq (by ring)
   have s1 := g.summable_weight hc hCw (g.x j)
   have s2 := g.summable_weight hc hCk (g.x j)
-  have e : (M *ᵥ fun j => g.wave c (g.x j)) j = ∑' k : ℤ, (E (alias g.n k) : ℂ) * (c k * g.mode k (g.x j)) := by
+  have e : (M *ᵥ fun j => g.wave c (g.x j)) j = ∑' k : ℤ, (E (seen g.n k) : ℂ) * (c k * g.mode k (g.x j)) := by
     simp only [mulVec, dotProduct, wave]
     have : ∀ i, M j i * ∑' k, c k * g.mode k (g.x i) = ∑' k, M j i * (c k * g.mode k (g.x i)) := fun i => tsum_mul_left.symm
     simp only [this]
     rw [← Summable.tsum_finsetSum fun i _ => (g.summable_wave hc (g.x i)).mul_left _]
     refine tsum_congr fun k => ?_
-    rw [show (E (alias g.n k) : ℂ) * (c k * g.mode k (g.x j)) = c k * ((E (alias g.n k) : ℂ) * g.mode k (g.x j)) by ring, ← one k, Finset.mul_sum]
+    rw [show (E (seen g.n k) : ℂ) * (c k * g.mode k (g.x j)) = c k * ((E (seen g.n k) : ℂ) * g.mode k (g.x j)) by ring, ← one k, Finset.mul_sum]
     exact Finset.sum_congr rfl fun i _ => by ring
   have hl : Summable fun k => lost g.n c k := Summable.of_nonneg_of_le (lost_nonneg _ _) (lost_le _ _) hc
   rw [e, kin, ← s1.tsum_sub s2, ← tsum_mul_left]
   refine tsum_of_norm_bounded (hl.mul_left _).hasSum fun k => ?_
   rw [← sub_mul, norm_mul, norm_mul, mode_norm, mul_one, ← ofReal_sub, norm_real, Real.norm_eq_abs, lost]
   split_ifs with h
-  · rw [(alias_eq g.n_pos k).2.2 h.1 h.2, sub_self, abs_zero, zero_mul, mul_zero]
+  · rw [(seen_eq g.n_pos k).2.2 h.1 h.2, sub_self, abs_zero, zero_mul, mul_zero]
   · have h1 := hCw k
-    have h3 : 0 ≤ E (alias g.n k) := by simp only [E]; positivity
+    have h3 : 0 ≤ E (seen g.n k) := by simp only [E]; positivity
     have h4 : 0 ≤ E k := by simp only [E]; positivity
     have h5 := hCk k
     rw [abs_of_nonneg h3] at h1
     rw [abs_of_nonneg h4] at h5
-    have : |E (alias g.n k) - E k| ≤ ħ ^ 2 * g.dk ^ 2 / (2 * m) * (k : ℝ) ^ 2 := abs_le.mpr ⟨by linarith, by linarith⟩
+    have : |E (seen g.n k) - E k| ≤ ħ ^ 2 * g.dk ^ 2 / (2 * m) * (k : ℝ) ^ 2 := abs_le.mpr ⟨by linarith, by linarith⟩
     calc _ ≤ ħ ^ 2 * g.dk ^ 2 / (2 * m) * (k : ℝ) ^ 2 * ‖c k‖ := mul_le_mul_of_nonneg_right this (norm_nonneg _)
       _ = _ := by ring
 
@@ -259,7 +262,7 @@ theorem drift {L : Matrix ι ι ℂ} (hL : Strang.Contractive L) {u r : ℝ → 
     calc _ ≤ 1 * len (r s) := mul_le_mul_of_nonneg_right (hL _ (by linarith [hs.2])) (Real.sqrt_nonneg _)
       _ ≤ ε := by rw [one_mul]; exact hr s hs.1 hs.2
   have := (convex_Icc (0 : ℝ) T).norm_image_sub_le_of_norm_hasDerivWithin_le (f := W) (f' := W') (C := ε)
-    (fun s hs => (hW s hs.1 hs.2).hasDerivWithinAt) hb ⟨le_rfl, hT⟩ ⟨hT, le_rfl⟩
+    (fun s (hs : s ∈ Set.Icc 0 T) => (hW s hs.1 hs.2).hasDerivWithinAt) hb ⟨le_rfl, hT⟩ ⟨hT, le_rfl⟩
   rw [sub_zero, Real.norm_eq_abs, abs_of_nonneg hT, mul_comm] at this
   rw [len_eq_norm]
   refine (le_of_eq ?_).trans this

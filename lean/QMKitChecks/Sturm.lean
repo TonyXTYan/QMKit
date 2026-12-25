@@ -135,10 +135,11 @@ lemma exists_turns {S c : ℝ} {V : ℝ → ℝ} {a b : ℝ} (hV : Stepwise V a 
       · exact continuousOn_const.add (cq.mul continuousOn_const)
       · rw [Real.norm_eq_abs, turn]
         refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
-        · rw [abs_mul, abs_of_nonneg (sq_nonneg _)]; exact mul_le_of_le_one_right (abs_nonneg _) (Real.cos_sq_le_one _)
-        · rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
+        · rw [abs_mul, abs_sq]; exact mul_le_of_le_one_right (abs_nonneg _) (Real.cos_sq_le_one _)
+        · rw [abs_mul, abs_sq]
           exact (mul_le_of_le_one_right (abs_nonneg _) (Real.sin_sq_le_one _)).trans (hB u hu)
-      · simp [hab]
+      · simp only [sub_self, max_eq_left (sub_nonneg.mpr hab), NNReal.coe_zero, sub_zero]
+        exact le_of_eq rfl
     obtain ⟨θ, h0, hθ⟩ := hpl.exists_eq_forall_mem_Icc_hasDerivWithinAt₀
     refine ⟨θ, h0, fun u hu => (hθ u hu).continuousWithinAt, fun u hu => ?_⟩
     have h1 : turn S c V E u (θ u) = turn S c f E u (θ u) := by rw [turn, turn, h u hu]
@@ -343,9 +344,7 @@ theorem exists_state {L c v B : ℝ} (hL : 0 < L) (hc : 0 < c) {V : ℝ → ℝ}
                                            linarith
     have := intermediate_value_Icc hle (end_cont hS0.ne' hc.ne' hV h0 hΘ).continuousOn
     exact this ⟨a1.trans (by nlinarith [show (0 : ℝ) ≤ i * Real.pi by positivity]), a2⟩
-  set θ := Θ E
-  have hθ := hΘ E
-  have h00 : θ 0 = 0 := h0 E
+  obtain ⟨θ, hθ, h00, hE⟩ : ∃ θ, Turns S c V E 0 L θ ∧ θ 0 = 0 ∧ θ L = (i + 1) * Real.pi := ⟨Θ E, hΘ E, h0 E, hE⟩
   obtain ⟨r, hr, hψ⟩ := state_of_turns hS0 hc hV hθ h00 (by rw [hE]; exact_mod_cast Real.sin_nat_mul_pi (i + 1))
   obtain ⟨δ, hδ, up⟩ := climbs hS0 hV hθ
   -- one zero for each multiple of `π` on the way
@@ -394,7 +393,7 @@ theorem exists_state {L c v B : ℝ} (hL : 0 < L) (hc : 0 < c) {V : ℝ → ℝ}
           exact_mod_cast pos_of_mul_pos_left h3 hπ.le
         have m2 : m < i + 1 := by
           by_contra! h
-          have := up (i + 1) u hu L ⟨hL.le, le_rfl⟩ u1.le (by rw [← hm]; gcongr; exact_mod_cast h)
+          have := up (i + 1) u hu L ⟨hL.le, le_rfl⟩ u1.le (by rw [← hm]; gcongr)
           rw [hE] at this
           push_cast at this
           nlinarith [mul_pos hδ (sub_pos.mpr u1)]

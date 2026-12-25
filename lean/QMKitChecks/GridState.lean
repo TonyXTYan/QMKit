@@ -24,11 +24,16 @@ open Matrix Set MeasureTheory QMKitChecks.Levels
 section shares
 variable {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ} (hA : A.IsHermitian)
 
-/-- Where the level `i` stands among the matrix's own directions. -/
-noncomputable def slot (n : ℕ) : Fin n ≃ Fin n :=
-  (Fin.revPerm.trans (finCongr (Fintype.card_fin n).symm)).trans (Fintype.equivOfCardEq (Fintype.card_fin _) : Fin (Fintype.card (Fin n)) ≃ Fin n)
+/-- The order in which Mathlib keeps a matrix's directions. -/
+noncomputable def places (n : ℕ) : Fin (Fintype.card (Fin n)) ≃ Fin n := Fintype.equivOfCardEq (Fintype.card_fin _)
 
-lemma eigenvalues_slot (i : Fin n) : hA.eigenvalues (slot n i) = level hA i := by simp [slot, level, Matrix.IsHermitian.eigenvalues]
+/-- Where the level `i` stands among the matrix's own directions. -/
+noncomputable def slot (n : ℕ) : Fin n ≃ Fin n := (Fin.revPerm.trans (finCongr (Fintype.card_fin n).symm)).trans (places n)
+
+lemma eigenvalues_slot (i : Fin n) : hA.eigenvalues (slot n i) = level hA i := by
+  have h1 : ∀ k, hA.eigenvalues k = hA.eigenvalues₀ ((places n).symm k) := fun _ => rfl
+  have h2 : slot n i = places n (Fin.cast (Fintype.card_fin n).symm i.rev) := rfl
+  rw [h1, h2, Equiv.symm_apply_apply]; rfl
 
 /-- How much of the state `i` is in `x`. -/
 noncomputable def share (x : Fin n → ℝ) (i : Fin n) : ℝ := along hA x (slot n i)
@@ -135,6 +140,7 @@ end shares
 
 /-! ### Second differences -/
 
+set_option maxHeartbeats 1000000 in
 /-- **How far a second difference is from the second derivative** `q`. If the two values of `q` a step `s` to either side add up to `b + a s²`, up to
 `D s^m`, then `ψ(x + h) + ψ(x - h) - 2 ψ(x)` is `b h² / 2 + a h⁴ / 12` up to `D h^(m + 2) / (m + 1)(m + 2)`. Mostly `b` is `2 q(x)`. -/
 lemma second_difference {L x h a b D : ℝ} {m : ℕ} (hh : 0 ≤ h) (h0 : 0 ≤ x - h) (h1 : x + h ≤ L) {ψ ψ' q : ℝ → ℝ}
@@ -177,7 +183,7 @@ lemma second_difference {L x h a b D : ℝ} {m : ℕ} (hh : 0 ≤ h) (h0 : 0 ≤
   · exact (Real.norm_eq_abs _).symm.trans_le this
   · exact (((((right d1 s hs).add (left d1 s hs)).sub_const (2 * ψ x)).sub ((((pow' 1 s).const_mul b).div_const 2).hasDerivWithinAt)).sub
       (((pow' 3 s).const_mul a).div_const 12).hasDerivWithinAt).congr_deriv (by push_cast; ring)
-  · simp; ring_nf; simp
+  · simp; ring_nf
   · exact ((((pow' (m + 1) s).const_mul D).div_const _).congr_deriv (by push_cast; field_simp; ring)).hasDerivWithinAt
 
 /-- Where a function has a second derivative of the size `K` at most, two steps `s` to either side move the mean by `K s²` at most, counted twice. -/
@@ -297,7 +303,7 @@ theorem grid_state {h c E D g : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ �
   set d := (y - ((√h • x) ⬝ᵥ y) • √h • x) ⬝ᵥ (y - ((√h • x) ⬝ᵥ y) • √h • x)
   have e2 : r ⬝ᵥ r ≤ n * (c * D * h ^ 2 / 12) ^ 2 := by
     simp only [dotProduct]
-    refine (Finset.sum_le_sum fun j _ => ?_).trans_eq (by simp; rfl)
+    refine (Finset.sum_le_sum (g := fun _ => (c * D * h ^ 2 / 12) ^ 2) fun j _ => ?_).trans_eq (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
     have := pow_le_pow_left₀ (abs_nonneg _) (hr j) 2
     rw [sq_abs, sq] at this
     exact this

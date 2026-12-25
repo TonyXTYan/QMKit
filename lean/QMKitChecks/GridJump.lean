@@ -88,7 +88,7 @@ lemma jump_sum {s : ℝ} {j : ℕ} (hj : j ≤ n) {σ : ℝ} (hσ : σ ∈ Ico (
     (after_int s _ _).mul_continuousOn (joined_cont _ _ _).continuousOn
   have s0 : (j : ℝ) * h ≤ s := by rw [hs]; nlinarith [mul_nonneg hσ.1 hh.le]
   have s1 : s < (j + 1 : ℕ) * h := by rw [hs]; push_cast; nlinarith [mul_pos (sub_pos.mpr hσ.2) hh]
-  rw [← integral_joined hh (after_int s _ _) p0 p1, ← integral_cells fun k hk => ij.mono_set (hus k hk)]
+  rw [← integral_joined (after_int s _ _) p0 p1, ← integral_cells fun k hk => ij.mono_set (hus k hk)]
   have line : ∀ k : ℕ, ∀ a b, ∫ u in a..b, (p k * (k + 1 - u / h) + p (k + 1) * (u / h - k))
       = (p k * (k + 1) - p (k + 1) * k) * (b - a) + (p (k + 1) - p k) / h * (b ^ 2 - a ^ 2) / 2 := fun k a b => by
     rw [intervalIntegral.integral_congr (g := fun u => (p k * (k + 1) - p (k + 1) * k) + (p (k + 1) - p k) / h * u + 0 * u ^ 2) fun u _ => by ring, integral_quad]
@@ -109,9 +109,10 @@ lemma jump_sum {s : ℝ} {j : ℕ} (hj : j ≤ n) {σ : ℝ} (hσ : σ ∈ Ico (
       have hu2 : uIcc s ((k + 1 : ℕ) * h) ⊆ uIcc ((k : ℝ) * h) ((k + 1 : ℕ) * h) := by
         rw [uIcc_of_le s1.le, uIcc_of_le (cell_le hh k)]; exact Icc_subset_Icc s0 le_rfl
       rw [← intervalIntegral.integral_add_adjacent_intervals ((ij.mono_set (hus k hk)).mono_set hu1) ((ij.mono_set (hus k hk)).mono_set hu2),
-        intervalIntegral.integral_congr_Ioo_of_le (g := fun _ => 0) s0 (fun u hu => by simp [after, not_le.mpr hu.2]),
-        intervalIntegral.integral_congr (g := fun u => p k * (k + 1 - u / h) + p (k + 1) * (u / h - k)) fun u hu => ?_, line, hs]
-      · simp only [intervalIntegral.integral_zero]; push_cast; field_simp; ring
+        intervalIntegral.integral_congr_Ioo_of_le (f := fun u => after s u * joined h (n + 1) p u) (g := fun _ => 0) s0 (fun u hu => by simp [after, not_le.mpr hu.2]),
+        intervalIntegral.integral_zero, intervalIntegral.integral_congr (a := s) (f := fun u => after s u * joined h (n + 1) p u)
+          (g := fun u => p k * (k + 1 - u / h) + p (k + 1) * (u / h - k)) fun u hu => ?_, line, hs]
+      · push_cast; field_simp; ring
       · rw [uIcc_of_le s1.le] at hu
         simp only [after, ite_eq_left hu.1, one_mul]
         exact joined_cell hh hk p ⟨s0.trans hu.1, hu.2⟩
@@ -154,7 +155,9 @@ lemma jump_low {s θ : ℝ} (hs : s ∈ Ioo 0 ((n + 1 : ℕ) * h)) (hθ : θ ∈
   have hP0 : 0 ≤ P := (hp 0).trans (hP 0 (by omega))
   have hR0 : 0 ≤ R := (abs_nonneg _).trans (hR 0 (by omega))
   rcases jump_place hh hs θ with ⟨j, hj, σ, hσ, hsj, ho⟩ | ⟨j, hj, hsj, ho⟩
-  · rw [shift, jump_sum hh hj ⟨hσ.1.le, hσ.2⟩ hsj p0 p1, Finset.sum_congr rfl fun k _ => by rw [seen_between hh hσ hsj k, ite_mul, one_mul, zero_mul], ho,
+  · have e : ∑ k ∈ Finset.range (n + 1), seen s θ ((k : ℕ) * h) * p k = ∑ k ∈ Finset.range (n + 1), if j < k then p k else 0 :=
+      Finset.sum_congr rfl fun k _ => by rw [seen_between hh hσ hsj k, ite_mul, one_mul, zero_mul]
+    rw [shift, e, jump_sum hh hj ⟨hσ.1.le, hσ.2⟩ hsj p0 p1, ho,
       show ∀ X Y : ℝ, h * (X + Y) - h * X = h * Y by intros; ring, abs_mul, abs_of_pos hh]
     refine mul_le_mul_of_nonneg_left (le_min ?_ ?_) hh.le
     · have a1 := hp j; have a2 := hp (j + 1); have a3 := hP j (by omega); have a4 := hP (j + 1) (by omega)
@@ -179,9 +182,11 @@ lemma jump_low {s θ : ℝ} (hs : s ∈ Ioo 0 ((n + 1 : ℕ) * h)) (hθ : θ ∈
         · rw [abs_mul, abs_of_nonneg (by positivity)]
           have : (1 - σ) ^ 2 / 2 ≤ 1 / 8 := by nlinarith [hσ.2]
           exact (mul_le_mul this a5 (abs_nonneg _) (by norm_num)).trans_eq (by ring)
-  · rw [shift, jump_sum hh (j := j + 1) (σ := 0) (by omega) ⟨le_rfl, one_pos⟩ (by rw [hsj]; push_cast; ring) p0 p1,
-      Finset.sum_congr rfl fun k _ => by rw [seen_at hh hsj k, add_mul, ite_mul, ite_mul, one_mul, zero_mul], ho, Finset.sum_add_distrib,
-      Finset.sum_ite_eq' _ (j + 1), ite_eq_left (Finset.mem_range.mpr (by omega)),
+  · have e : ∑ k ∈ Finset.range (n + 1), seen s θ ((k : ℕ) * h) * p k = (∑ k ∈ Finset.range (n + 1), if j + 1 < k then p k else 0) + θ * p (j + 1) := by
+      rw [Finset.sum_congr rfl (g := fun k => (if j + 1 < k then p k else 0) + if k = j + 1 then θ * p k else 0) fun k _ => by
+          rw [seen_at hh hsj k, add_mul, ite_mul, ite_mul, one_mul, zero_mul],
+        Finset.sum_add_distrib, Finset.sum_ite_eq' _ (j + 1), ite_eq_left (Finset.mem_range.mpr (by omega))]
+    rw [shift, e, jump_sum hh (j := j + 1) (σ := 0) (by omega) ⟨le_rfl, one_pos⟩ (by rw [hsj]; push_cast; ring) p0 p1, ho,
       show ∀ X Y : ℝ, h * (X + ((1 - 0) ^ 2 * Y - 0 ^ 2 * p (j + 1 + 1)) / 2) - h * (X + θ * Y) = h * -((θ - 1 / 2) * Y) by intros; ring,
       abs_mul, abs_of_pos hh]
     have a1 := hp (j + 1); have a3 := hP (j + 1) (by omega)
@@ -192,6 +197,7 @@ lemma jump_low {s θ : ℝ} (hs : s ∈ Ioo 0 ((n + 1 : ℕ) * h)) (hθ : θ ∈
     have : |θ - 1 / 2| ≤ 1 / 2 := by rw [abs_le]; constructor <;> linarith [hθ.1, hθ.2]
     nlinarith
 
+omit hh in
 /-- A grid vector of an energy up to `c k²` is nowhere large, and changes little from one point to the next. -/
 lemma vector_small {κ : ℝ} (hκ : 0 < κ) {y : ℕ → ℝ} (y0 : y 0 = 0) (y1 : y (n + 1) = 0)
     (hS : ∑ j ∈ Finset.range (n + 1), (y (j + 1) - y j) ^ 2 ≤ κ ^ 2 * ∑ j ∈ Finset.range n, y (j + 1) ^ 2) :
@@ -331,7 +337,7 @@ lemma jump_shape {s θ : ℝ} (hs : s ∈ Ioo 0 ((n + 1 : ℕ) * h)) (hθ : θ �
     · rw [hsj]; nlinarith [hσ.2]
     · rw [hsj]; push_cast; nlinarith [hσ.1]
     · have := (in_cell hh ⟨hu.1, hu.2.trans s1.le⟩).1; rw [one_div, inv_mul_eq_div]; linarith
-    · have := (in_cell hh ⟨s0.le.trans hu.1, hu.2⟩).2; rw [neg_one_div, neg_mul, one_div, inv_mul_eq_div]; linarith
+    · have := (in_cell hh ⟨s0.le.trans hu.1, hu.2⟩).2; rw [show (j : ℝ) + 1 + -1 / h * u = j + 1 - u / h by ring]; linarith
     · rw [lin, lin, ho, hsj]; push_cast; field_simp; ring
     · rw [lin, lin, hsj]; push_cast; field_simp; nlinarith [hσ.1, hσ.2, mul_nonneg hσ.1.le (sub_nonneg.mpr hσ.2.le)]
     · obtain ⟨k, hk, huk⟩ := pick hu
@@ -340,17 +346,17 @@ lemma jump_shape {s θ : ℝ} (hs : s ∈ Ioo 0 ((n + 1 : ℕ) * h)) (hθ : θ �
       have ends : ∀ {a b : ℕ}, a ≤ b → (a : ℝ) * h ≤ b * h := fun hab => mul_le_mul_of_nonneg_right (by exact_mod_cast hab) hh.le
       rcases lt_trichotomy k j with h1 | rfl | h1
       · have hu1 : u ≤ j * h := huk.2.trans (ends h1)
-        rw [ite_eq_right (by omega), ite_eq_right (by omega), after, ite_eq_right (not_le.mpr (hu1.trans_lt s0)), ite_eq_right (fun h => absurd h.1 (not_le.mpr (hu1.trans_lt s0)))]
+        rw [ite_eq_right (by omega), ite_eq_right (by omega), after, ite_eq_right (not_le.mpr (hu1.trans_lt s0)), ite_eq_right (fun h : u ∈ Icc s _ => absurd h.1 (not_le.mpr (hu1.trans_lt s0)))]
         split_ifs with h2
         · have : u = j * h := le_antisymm hu1 h2.1
           rw [this]; field_simp; ring
         · ring
       · rw [ite_eq_right (by omega), ite_eq_left (by omega), after]
         rcases lt_or_ge u s with h2 | h2
-        · rw [ite_eq_right (not_le.mpr h2), ite_eq_left ⟨huk.1, h2⟩, ite_eq_right (fun h => absurd h.1 (not_le.mpr h2))]; ring
-        · rw [ite_eq_left h2, ite_eq_right (fun h => absurd h.2 (not_lt.mpr h2)), ite_eq_left ⟨h2, huk.2⟩]; ring
+        · rw [ite_eq_right (not_le.mpr h2), ite_eq_left ⟨huk.1, h2⟩, ite_eq_right (fun h : u ∈ Icc s _ => absurd h.1 (not_le.mpr h2))]; ring
+        · rw [ite_eq_left h2, ite_eq_right (fun h : u ∈ Ico _ s => absurd h.2 (not_lt.mpr h2)), ite_eq_left ⟨h2, huk.2⟩]; ring
       · have hu1 : ((j + 1 : ℕ) : ℝ) * h ≤ u := (ends h1).trans huk.1
-        rw [ite_eq_left h1, ite_eq_left (by omega), after, ite_eq_left (s1.le.trans hu1), ite_eq_right (fun h => absurd h.2 (not_lt.mpr (s1.le.trans hu1)))]
+        rw [ite_eq_left h1, ite_eq_left (by omega), after, ite_eq_left (s1.le.trans hu1), ite_eq_right (fun h : u ∈ Ico _ s => absurd h.2 (not_lt.mpr (s1.le.trans hu1)))]
         split_ifs with h2
         · have : u = (j + 1 : ℕ) * h := le_antisymm h2.2 hu1
           rw [this]; push_cast; field_simp; ring
@@ -375,15 +381,15 @@ lemma jump_shape {s θ : ℝ} (hs : s ∈ Ioo 0 ((n + 1 : ℕ) * h)) (hθ : θ �
       rcases lt_trichotomy k j with h1 | rfl | h1
       · have hu1 : u ≤ j * h := huk.2.trans (ends h1)
         rw [ite_eq_right (show ¬ j + 1 < k by omega), ite_eq_right (show ¬ k = j + 1 by omega), ite_eq_right (show ¬ j + 1 < k + 1 by omega),
-          ite_eq_right (show ¬ k + 1 = j + 1 by omega), after, ite_eq_right (not_le.mpr (hu1.trans_lt p0)), ite_eq_right (fun h => absurd h.1 (not_le.mpr (hu1.trans_lt p0)))]
+          ite_eq_right (show ¬ k + 1 = j + 1 by omega), after, ite_eq_right (not_le.mpr (hu1.trans_lt p0)), ite_eq_right (fun h : u ∈ Icc s _ => absurd h.1 (not_le.mpr (hu1.trans_lt p0)))]
         split_ifs with h2
         · have : u = j * h := le_antisymm hu1 h2.1
           rw [this]; field_simp; ring
         · ring
       · rw [ite_eq_right (show ¬ k + 1 < k by omega), ite_eq_right (show ¬ k = k + 1 by omega), ite_eq_right (show ¬ k + 1 < k + 1 by omega), ite_eq_left rfl, after]
         rcases (huk.2.trans_eq hsj.symm).lt_or_eq with h2 | h2
-        · rw [ite_eq_right (not_le.mpr h2), ite_eq_left ⟨huk.1, h2⟩, ite_eq_right (fun h => absurd h.1 (not_le.mpr h2))]; ring
-        · rw [ite_eq_left h2.ge, ite_eq_right (fun h => absurd h.2 (not_lt.mpr h2.ge)), ite_eq_left ⟨h2.ge, h2.le.trans p1.le⟩, h2, hsj]
+        · rw [ite_eq_right (not_le.mpr h2), ite_eq_left ⟨huk.1, h2⟩, ite_eq_right (fun h : u ∈ Icc s _ => absurd h.1 (not_le.mpr h2))]; ring
+        · rw [ite_eq_left h2.ge, ite_eq_right (fun h : u ∈ Ico _ s => absurd h.2 (not_lt.mpr h2.ge)), ite_eq_left ⟨h2.ge, h2.le.trans p1.le⟩, h2, hsj]
           push_cast; field_simp; ring
       · have hu1 : s ≤ u := hsj ▸ (ends (show j + 1 ≤ k by omega)).trans huk.1
         rw [after, ite_eq_left hu1, ite_eq_right (fun h : u ∈ Ico _ s => absurd h.2 (not_lt.mpr hu1))]
@@ -431,14 +437,14 @@ lemma jump_high {s θ : ℝ} (hs : s ∈ Ioo 0 ((n + 1 : ℕ) * h)) (hθ : θ �
     · ring
     · have hu' : u ∈ Icc 0 ((n + 1 : ℕ) * h) := ⟨((hs.1.le.trans sq).trans hu.1.le), hu.2.le⟩
       simp only [shape u hu']
-      rw [ite_eq_right (fun h => absurd h.2 (not_lt.mpr (sq.trans hu.1.le))), ite_eq_right (fun h => absurd h.2 (not_le.mpr hu.1))]; ring
+      rw [ite_eq_right (fun h : u ∈ Ico _ s => absurd h.2 (not_lt.mpr (sq.trans hu.1.le))), ite_eq_right (fun h => absurd h.2 (not_le.mpr hu.1))]; ring
     · simp only [shape u (sub2 (Ioo_subset_Icc_self hu))]
-      rw [ite_eq_right (fun h => absurd h.2 (not_lt.mpr hu.1.le)), ite_eq_left (Ioo_subset_Icc_self hu)]; ring
+      rw [ite_eq_right (fun h : u ∈ Ico _ s => absurd h.2 (not_lt.mpr hu.1.le)), ite_eq_left (Ioo_subset_Icc_self hu)]; ring
     · simp only [shape u (sub1 (Ioo_subset_Icc_self hu))]
-      rw [ite_eq_left ⟨hu.1.le, hu.2⟩, ite_eq_right (fun h => absurd h.1 (not_le.mpr hu.2))]; ring
+      rw [ite_eq_left ⟨hu.1.le, hu.2⟩, ite_eq_right (fun h : u ∈ Icc s _ => absurd h.1 (not_le.mpr hu.2))]; ring
     · have hu' : u ∈ Icc 0 ((n + 1 : ℕ) * h) := ⟨hu.1.le, hu.2.le.trans (ps.trans hs.2.le)⟩
       simp only [shape u hu']
-      rw [ite_eq_right (fun h => absurd h.1 (not_le.mpr hu.2)), ite_eq_right (fun h => absurd h.1 (not_le.mpr (hu.2.trans_le ps)))]; ring
+      rw [ite_eq_right (fun h : u ∈ Ico p _ => absurd h.1 (not_le.mpr hu.2)), ite_eq_right (fun h : u ∈ Icc s _ => absurd h.1 (not_le.mpr (hu.2.trans_le ps)))]; ring
   rw [key]
   -- an average with a weight that is not negative
   have side : ∀ {a b x y F₁ F₂ : ℝ}, a ≤ b → ContinuousOn (fun u => f u * (x + y * u)) (Icc a b) → (∀ u ∈ Icc a b, 0 ≤ x + y * u) → (∀ u ∈ Icc a b, F₁ ≤ f u ∧ f u ≤ F₂) →
@@ -528,7 +534,7 @@ theorem grid_error_jumps {h c E v M k : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ}
       rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)] at h1
       have h2 : c * ∑ j ∈ Finset.range (n + 1), (y (j + 1) - y j) ^ 2 ≤ c * ((k * h) ^ 2 * ∑ j ∈ Finset.range n, y (j + 1) ^ 2) := by linarith
       exact le_of_mul_le_mul_left h2 hc
-    obtain ⟨hP, hR⟩ := vector_small hh hκ y0 y1 hS
+    obtain ⟨hP, hR⟩ := vector_small hκ y0 y1 hS
     set Q := ∑ j ∈ Finset.range n, y (j + 1) ^ 2 with hQ
     have hQ0 : 0 ≤ Q := Finset.sum_nonneg fun _ _ => sq_nonneg _
     have hat_int : ∀ j ∈ Finset.range n, y (j + 1) ^ 2 * ∫ u in 0..L, stepped W J s u * hat h (j + 1) u

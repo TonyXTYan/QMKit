@@ -2,6 +2,7 @@
 The error of QMKit's `evolve2d`: in two dimensions, with a vector potential, and with an absorbing edge.
 -/
 import QMKitChecks.StepError
+import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Star
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.LinearAlgebra.Matrix.Kronecker
@@ -23,7 +24,7 @@ The last one needs what `contractive_of_loses` shows: a potential that only abso
 namespace QMKitChecks
 
 open Complex Finset Matrix
-open scoped Real Matrix.Norms.L2Operator Kronecker
+open scoped Real ComplexConjugate Matrix.Norms.L2Operator Kronecker
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
@@ -44,6 +45,7 @@ lemma contractive_of_len {X : Matrix ι ι ℂ} (h : ∀ t : ℝ, 0 ≤ t → �
   rw [one_mul]
   exact this
 
+omit [DecidableEq ι] in
 /-- `Σ|Mφ|²` as a form of `M^* M`. -/
 lemma sumSq_mulVec (M : Matrix ι ι ℂ) (φ : ι → ℂ) : sumSq (M *ᵥ φ) = (star φ ⬝ᵥ ((star M * M) *ᵥ φ)).re := by
   rw [← mulVec_mulVec, star_eq_conjTranspose, dotProduct_mulVec, ← star_mulVec, dotProduct, re_sum, sumSq]
@@ -67,7 +69,7 @@ lemma contractive_of_loses {L : Matrix ι ι ℂ} (h : ∀ φ : ι → ℂ, (sta
     congr 1; noncomm_ring
   have hle : ∀ s : ℝ, form (star (NormedSpace.exp (s • L)) * (star L + L) * NormedSpace.exp (s • L)) ≤ 0 := fun s => by
     have := h (NormedSpace.exp (s • L) *ᵥ φ)
-    rw [star_mulVec, ← star_eq_conjTranspose, ← dotProduct_mulVec, mulVec_mulVec, mulVec_mulVec, ← mul_assoc] at this
+    rw [star_mulVec, ← star_eq_conjTranspose, ← dotProduct_mulVec, mulVec_mulVec, mulVec_mulVec] at this
     exact this
   have mono : Antitone fun s : ℝ => form (star (NormedSpace.exp (s • L)) * NormedSpace.exp (s • L)) :=
     antitone_of_deriv_nonpos (fun s => (hd s).differentiableAt) fun s => by rw [(hd s).deriv]; exact hle s
@@ -77,7 +79,8 @@ lemma contractive_of_loses {L : Matrix ι ι ℂ} (h : ∀ φ : ι → ℂ, (sta
   refine Real.sqrt_le_sqrt (this.trans (le_of_eq ?_))
   have := sumSq_mulVec (1 : Matrix ι ι ℂ) φ
   rw [star_one, one_mul, one_mulVec] at this
-  exact this.symm
+  change (star φ ⬝ᵥ ((1 : Matrix ι ι ℂ) *ᵥ φ)).re = _
+  rw [one_mulVec]; exact this.symm
 
 /-! ### The loop with any kinetic map -/
 
@@ -222,11 +225,11 @@ lemma genD_contractive (u : ι → ℝ) {γ : ι → ℝ} (hγ : ∀ j, 0 ≤ γ
   refine contractive_of_loses fun φ => ?_
   have e : star (genD u γ + B) + (genD u γ + B) = diagonal fun j => ((-(2 * γ j) : ℝ) : ℂ) := by
     have hd : star (diagonal fun j => (γ j : ℂ)) = diagonal fun j => (γ j : ℂ) := by
-      rw [star_eq_conjTranspose, diagonal_conjTranspose]; congr 1; funext j; simp
+      rw [star_eq_conjTranspose, diagonal_conjTranspose]; congr 1
     rw [star_add, hB, genD, star_sub, star_genX, hd]
     calc _ = -(diagonal fun j => (γ j : ℂ)) - diagonal fun j => (γ j : ℂ) := by abel
       _ = _ := by
-        rw [← diagonal_neg, diagonal_sub]; congr 1; funext j; push_cast; ring
+        rw [diagonal_neg, diagonal_sub]; congr 1; funext j; push_cast; ring
   rw [e, dotProduct, re_sum]
   refine Finset.sum_nonpos fun j _ => ?_
   rw [mulVec_diagonal, Pi.star_apply, star_def, show conj (φ j) * (((-(2 * γ j) : ℝ) : ℂ) * φ j) = ((-(2 * γ j) : ℝ) : ℂ) * (conj (φ j) * φ j) by ring,
@@ -255,7 +258,7 @@ theorem masked_error (u : ι → ℝ) {γ : ι → ℝ} (hγ : ∀ j, 0 ≤ γ j
   have short : ∀ χ χ' : ι → ℂ, len (scale r χ - scale r χ') ≤ len (χ - χ') := fun χ χ' => by
     refine Real.sqrt_le_sqrt (Finset.sum_le_sum fun j _ => ?_)
     rw [Pi.sub_apply, scale, scale, ← mul_sub, map_mul, normSq_ofReal, Pi.sub_apply]
-    have := mul_le_one₀ (hr j).2 (hr j).1 (hr j).2
+    have : r j * r j ≤ 1 := by nlinarith [(hr j).1, (hr j).2]
     exact mul_le_of_le_one_left (normSq_nonneg _) this
   refine (short _ _).trans ?_
   rw [← sub_mulVec]

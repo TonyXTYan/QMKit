@@ -120,9 +120,9 @@ lemma sum_steps (Y : ℕ → ℝ) (h0 : Y 0 = 0) (m : ℕ) : ∑ j ∈ Finset.ra
 noncomputable def grid (V : ℝ → ℝ) (c h : ℝ) (n : ℕ) : Matrix (Fin n) (Fin n) ℝ :=
   chain (fun i => V ((i + 1 : ℕ) * h) + 2 * (c / h ^ 2)) (fun _ => -(c / h ^ 2)) n
 
-lemma grid_symm (V : ℝ → ℝ) (c h : ℝ) (n : ℕ) : (grid U c h n).IsHermitian := chain_symm _ _ n
+lemma grid_symm (V : ℝ → ℝ) (c h : ℝ) (n : ℕ) : (grid V c h n).IsHermitian := chain_symm _ _ n
 
-lemma grid_form (V : ℝ → ℝ) (c h : ℝ) {n : ℕ} (x : Fin n → ℝ) : x ⬝ᵥ grid U c h n *ᵥ x
+lemma grid_form (V : ℝ → ℝ) (c h : ℝ) {n : ℕ} (x : Fin n → ℝ) : x ⬝ᵥ grid V c h n *ᵥ x
     = c / h ^ 2 * ∑ j ∈ Finset.range (n + 1), (wall x (j + 1) - wall x j) ^ 2
       + ∑ j ∈ Finset.range n, V ((j + 1 : ℕ) * h) * wall x (j + 1) ^ 2 := by
   rw [grid, dot_chain, sum_steps _ rfl, wall_end, mul_add, Finset.mul_sum, zero_pow two_ne_zero, mul_zero, add_zero, ← Finset.sum_add_distrib]
@@ -278,6 +278,7 @@ lemma hat_mean {N j : ℕ} (hj : j + 1 < N) : ∫ u in 0..(N * h), u * hat h (j 
     integral_quad, integral_quad]
   push_cast; field_simp; ring
 
+omit hh in
 /-- Only the values beside the walls count, if `y` is 0 at the walls. -/
 lemma integral_joined {f : ℝ → ℝ} {n : ℕ} (hf : IntervalIntegrable f volume 0 ((n + 1 : ℕ) * h)) {y : ℕ → ℝ} (h0 : y 0 = 0) (h1 : y (n + 1) = 0) :
     ∫ u in 0..((n + 1 : ℕ) * h), f u * joined h (n + 1) y u
@@ -343,7 +344,7 @@ lemma hat_potential {V : ℝ → ℝ} {M : ℝ} {N j : ℕ} (hV : ContinuousOn V
 /-- The straight line between two points of `V` is at most `M h² / 8` above it. -/
 lemma chord_potential {V : ℝ → ℝ} {M : ℝ} (hM0 : 0 ≤ M) {N j : ℕ} (hM : ConcaveOn ℝ (Icc 0 (N * h)) fun u => V u - M / 2 * u ^ 2)
     (hj : j < N) {u : ℝ} (hu : u ∈ Icc (j * h) ((j + 1 : ℕ) * h)) :
-    V (j * h) * (j + 1 - u / h) + V ((j + 1 : ℕ) * h) * (u / h - j) ≤ V u + b := by
+    V (j * h) * (j + 1 - u / h) + V ((j + 1 : ℕ) * h) * (u / h - j) ≤ V u + M * h ^ 2 / 8 := by
   obtain ⟨h1, h2⟩ := in_cell hh hu
   have := hM.2 (cell_sub hh hj ⟨le_rfl, cell_le hh j⟩) (cell_sub hh hj ⟨cell_le hh j, le_rfl⟩)
     (sub_nonneg.mpr h2) (sub_nonneg.mpr h1) (by ring)
@@ -657,7 +658,7 @@ theorem mean_norm (hφ : Wave ((n + 1 : ℕ) * h) φ g) : (∫ u in 0..((n + 1 :
   rw [Finset.sum_sub_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
     integral_cells fun j hj => ((hφ.cont.fun_pow 2).intervalIntegrable_of_Icc hL).mono_set (hus j hj),
     integral_cells fun j hj => hφ.sq.mono_set (hus j hj),
-    integral_cells fun j hj => (c1.intervalIntegrable_of_Icc hL).mono_set (hus j hj), integral_joined hh (hφ.cont.intervalIntegrable_of_Icc hL) y0 y1] at this
+    integral_cells fun j hj => (c1.intervalIntegrable_of_Icc hL).mono_set (hus j hj), integral_joined (hφ.cont.intervalIntegrable_of_Icc hL) y0 y1] at this
   have h2 : ∑ j ∈ Finset.range (n + 1), h * (y j ^ 2 + y (j + 1) ^ 2) / 2 = h * ∑ j ∈ Finset.range n, y (j + 1) ^ 2 := by
     simp only [mul_add, add_div, Finset.sum_add_distrib]
     rw [Finset.sum_range_succ', Finset.sum_range_succ _ n, y0, y1, Finset.mul_sum, zero_pow two_ne_zero, mul_zero, zero_div, add_zero,
@@ -703,14 +704,14 @@ theorem mean_potential (hφ : Wave ((n + 1 : ℕ) * h) φ g) {U : ℕ → ℝ} (
     rw [div_le_iff₀ hh]; linarith
   rw [Finset.mul_sum]
   refine (Finset.sum_le_sum h1).trans ?_
-  rw [← integral_joined hh ((hφ.cont.fun_pow 2).intervalIntegrable_of_Icc hL) y0 y1]
+  rw [← integral_joined ((hφ.cont.fun_pow 2).intervalIntegrable_of_Icc hL) y0 y1]
   exact intervalIntegral.integral_mono_on hL (((hφ.cont.fun_pow 2).fun_mul (joined_cont _ _ _).continuousOn).intervalIntegrable_of_Icc hL)
     (((hφ.cont.fun_pow 2).fun_mul (joined_cont _ _ _).continuousOn).intervalIntegrable_of_Icc hL) fun u _ =>
       mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun j hj => mul_le_mul_of_nonneg_right (hy j (by have := Finset.mem_range.mp hj; omega)) (hat_nonneg _ _ _)) (sq_nonneg _)
 
 /-- Joined by straight lines, the values of `V` are nowhere more than `M h² / 8` above it. -/
 lemma joined_le {V : ℝ → ℝ} {M : ℝ} (hM0 : 0 ≤ M) (hM : ConcaveOn ℝ (Icc 0 ((n + 1 : ℕ) * h)) fun u => V u - M / 2 * u ^ 2) {u : ℝ}
-    (hu : u ∈ Icc 0 ((n + 1 : ℕ) * h)) : joined h (n + 1) (fun j => V (j * h)) u ≤ V u + b := by
+    (hu : u ∈ Icc 0 ((n + 1 : ℕ) * h)) : joined h (n + 1) (fun j => V (j * h)) u ≤ V u + M * h ^ 2 / 8 := by
   obtain ⟨j, hj, huj⟩ := in_some_cell hh hu
   rw [joined_cell hh hj _ huj]
   exact chord_potential hh hM0 hM hj huj
@@ -1053,7 +1054,7 @@ lemma line_energy {V : ℝ → ℝ} {v E : ℝ} (hV : Mild ((n + 1 : ℕ) * h) V
     nlinarith
   have h1 := Finset.sum_le_sum cell
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, integral_cells i1, integral_cells i2,
-    integral_joined hh cW (y := fun j => y j ^ 2) (by simp [y0]) (by simp [y1])] at h1
+    integral_joined cW (y := fun j => y j ^ 2) (by simp [y0]) (by simp [y1])] at h1
   refine h1.trans_eq ?_
   congr 1
   refine Finset.sum_congr rfl fun j hj => ?_
@@ -1291,7 +1292,7 @@ lemma piece_energy (hc : c ≠ 0) (hV : Mild L V) {k : ℕ} (hk : k ≤ m) :
         have a1 : IntervalIntegrable (fun u => ψ' u * ψ' u) volume 0 L := (hψ.cont'.mul hψ.cont').intervalIntegrable_of_Icc hL
         have a2 := ((hV.int.sub (intervalIntegrable_const (c := E))).div_const c).mul_continuousOn (g := fun u => ψ u * ψ u)
           (by rw [uIcc_of_le hL]; exact hψ.cont.mul hψ.cont)
-        exact ((a1.add a2).const_mul c).congr fun u _ => by simp only [Pi.sub_apply]; ring
+        exact ((a1.add a2).const_mul c).congr fun u _ => by ring
       rw [intervalIntegral.integral_congr_Ioo_of_le (g := fun u => c * (ψ' u * ψ' u + ψ u * ((V u - E) / c * ψ u))) hlt.le fun u hu => ?_]
       · rw [intervalIntegral.integral_eq_sub_of_hasDeriv_right_of_le (f := fun u => c * (ψ u * ψ' u)) hlt.le
           ((continuousOn_const.fun_mul (hψ.cont.mul hψ.cont')).mono hsub) (fun u hu => ?_) (cd.mono_set (hus hlt.le a.1 b.2)),
@@ -1333,7 +1334,7 @@ lemma pieces_wave (a : Fin (m + 1) → ℝ) :
     rw [h1]
     exact IntervalIntegrable.sum Finset.univ fun k _ => (hw k).sq.const_mul _
 
-omit hψ in
+omit hz hψ in
 lemma pieces_norm' (f : Fin (m + 1) → ℝ → ℝ) (a : Fin (m + 1) → ℝ) (hf : ∀ j k, j ≠ k → ∀ u, f j u * f k u = 0)
     (hi : ∀ k, IntervalIntegrable (fun u => f k u ^ 2) volume 0 L) : ∫ u in 0..L, (∑ k, a k * f k u) ^ 2 = ∑ k, a k ^ 2 * ∫ u in 0..L, f k u ^ 2 := by
   rw [intervalIntegral.integral_congr fun u _ => sq_sum a (fun k => f k u) fun j k hjk => hf j k hjk u,
@@ -1364,7 +1365,7 @@ lemma pieces_energy (hc : c ≠ 0) (hV : Mild L V) (a : Fin (m + 1) → ℝ) :
     simp only [h1]
     rw [intervalIntegral.integral_finsetSum fun k _ => (hV.mul hz.pos.le ((piece_cont hz hψ (hk k)).fun_pow 2).continuousOn).const_mul _]
     exact Finset.sum_congr rfl fun k _ => intervalIntegral.integral_const_mul _ _
-  rw [pieces_norm hz hψ, eV, pieces_norm' hz (fun k : Fin (m + 1) => pieceSlope ψ' z k) a
+  rw [pieces_norm hz hψ, eV, pieces_norm' (fun k : Fin (m + 1) => pieceSlope ψ' z k) a
     (fun j k hjk u => (pieces_apart (ψ := ψ) hz (hk j) (hk k) (fun h => hjk (Fin.ext h)) u).2) (fun k => (piece_wave hz hψ (hk k)).sq),
     Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun k _ => ?_
@@ -1617,7 +1618,7 @@ theorem more_zeros {L c E E' : ℝ} (hL : 0 < L) (hc : 0 < c) {V ψ ψ' χ χ' :
     linarith
   rw [h4] at h1
   have h5 := (mul_nonneg_iff_of_pos_right h3).mp h1
-  have := (div_nonneg_iff_of_pos_right hc).mp h5
+  rw [le_div_iff₀ hc, zero_mul] at h5
   linarith
 
 /-! ### The empty box, exactly -/

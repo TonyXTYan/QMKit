@@ -1,6 +1,7 @@
 /-
 The arithmetic round Shor's algorithm in `shor`: from a reading to the period, and from the period to a factor.
 -/
+import Mathlib.Algebra.Order.Floor.Semifield
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.DiophantineApproximation.Basic
 
@@ -22,10 +23,10 @@ namespace QMKitChecks.Shor
 
 /-- The loop in `shor.convergents`: `a / b` is still to be done, and `p1 / q1` was the last fraction. -/
 def loop (N : ℕ) (p0 q0 p1 q1 a b : ℕ) : List (ℕ × ℕ) :=
-  if h : b = 0 then [] else
+  if _h : b = 0 then [] else
     if N ≤ a / b * q1 + q0 then [] else (a / b * p1 + p0, a / b * q1 + q0) :: loop N p1 q1 (a / b * p1 + p0) (a / b * q1 + q0) b (a % b)
 termination_by b
-decreasing_by exact Nat.mod_lt _ (Nat.pos_of_ne_zero h)
+decreasing_by exact Nat.mod_lt _ (Nat.pos_of_ne_zero _h)
 
 /-- `shor.convergents` for the reading `c` of a register with `Q` states. -/
 def convergents (N c Q : ℕ) : List (ℕ × ℕ) := loop N 0 1 1 0 c Q
@@ -63,7 +64,7 @@ lemma loop_convergent (N : ℕ) (b : ℕ) : ∀ a p0 q0 p1 q1 : ℕ, b ≠ 0 →
     intro a p0 q0 p1 q1 hb hdet hq k X Y
     have hb' : 0 < b := Nat.pos_of_ne_zero hb
     set n := a / b with hn
-    have hfl : ⌊(a : ℝ) / b⌋ = (n : ℤ) := by rw [hn]; exact_mod_cast Int.floor_natCast_div_natCast a b
+    have hfl : ⌊(a : ℝ) / b⌋ = (n : ℤ) := by rw [hn, ← Int.natCast_floor_eq_floor (by positivity), Nat.floor_div_eq_div]
     -- the fraction that this turn writes down is in lowest terms
     have hcop : Nat.Coprime (n * p1 + p0) (n * q1 + q0) := by
       rw [← Nat.isCoprime_iff_coprime]
@@ -71,7 +72,7 @@ lemma loop_convergent (N : ℕ) (b : ℕ) : ∀ a p0 q0 p1 q1 : ℕ, b ≠ 0 →
       · exact ⟨-q1, p1, by push_cast; linear_combination h⟩
       · exact ⟨q1, -p1, by push_cast; linear_combination -h⟩
     have hden : ∀ Z : ℚ, Z = ((n * p1 + p0 : ℕ) : ℤ) / ((n * q1 + q0 : ℕ) : ℤ) → Z.den = n * q1 + q0 := fun Z hZ => by
-      have := Rat.den_div_eq_of_coprime (a := ((n * p1 + p0 : ℕ) : ℤ)) (b := ((n * q1 + q0 : ℕ) : ℤ)) (by exact_mod_cast hq) (by simpa using hcop)
+      have := Rat.den_div_eq_of_coprime (a := ((n * p1 + p0 : ℕ) : ℤ)) (b := ((n * q1 + q0 : ℕ) : ℤ)) (by exact_mod_cast hq) (by rw [Int.natAbs_natCast, Int.natAbs_natCast]; exact hcop)
       rw [hZ]; exact_mod_cast this
     have here : X = n → n * q1 + q0 ≤ Y.den ∧ (Y.den < N → ∃ p, (p, Y.den) ∈ loop N p0 q0 p1 q1 a b) := fun hX => by
       have hY : Y.den = n * q1 + q0 := hden Y (by simp only [Y, hX]; push_cast; ring)
@@ -103,7 +104,7 @@ lemma loop_convergent (N : ℕ) (b : ℕ) : ∀ a p0 q0 p1 q1 : ℕ, b ≠ 0 →
         simp only at next
         have hX : X = n + (((b : ℝ) / (a % b : ℕ)).convergent k)⁻¹ := by
           simp only [X, Real.convergent_succ, hfl]
-          have : (Int.fract ((a : ℝ) / b))⁻¹ = (b : ℝ) / (a % b : ℕ) := by rw [Int.fract_natCast_div_natCast_eq, inv_div]
+          have : (Int.fract ((a : ℝ) / b))⁻¹ = (b : ℝ) / (a % b : ℕ) := by rw [Int.fract_div_natCast_eq_div_natCast_mod, inv_div]
           rw [this]; push_cast; rfl
         have hpos : 0 < ((b : ℝ) / (a % b : ℕ)).convergent k := by
           refine convergent_pos k ?_
@@ -149,7 +150,7 @@ lemma loop_sorted (N : ℕ) (b : ℕ) : ∀ a p0 q0 p1 q1 : ℕ, (b ≠ 0 → 0 
 
 lemma pow_mod_iff {a N : ℕ} (hN : 2 ≤ N) (q : ℕ) : a ^ q % N = 1 ↔ (a : ZMod N) ^ q = 1 := by
   have h1 : 1 % N = 1 := Nat.mod_eq_of_lt (by omega)
-  rw [← Nat.cast_pow, ← Nat.cast_one, ZMod.natCast_eq_natCast_iff, Nat.ModEq, h1]
+  rw [← Nat.cast_pow, show (1 : ZMod N) = ((1 : ℕ) : ZMod N) by simp, ZMod.natCast_eq_natCast_iff, Nat.ModEq, h1]
 
 /-- **What comes out is 0 or a multiple of the period**, whatever the reading was. -/
 theorem period_multiple {a N : ℕ} (hN : 2 ≤ N) (c Q : ℕ) : orderOf (a : ZMod N) ∣ period a N c Q := by
@@ -178,7 +179,8 @@ theorem period_found {a N c Q k : ℕ} (hN : 2 ≤ N) (ha : Nat.Coprime a N) (hQ
   set y : ℚ := ((k : ℤ) : ℚ) / ((r : ℤ) : ℚ) with hy
   have hyd : y.den = r := by
     have := Rat.den_div_eq_of_coprime (a := (k : ℤ)) (b := (r : ℤ)) (by exact_mod_cast hr0) (by simpa using hk)
-    exact_mod_cast this
+    rw [← hy] at this
+    exact Int.natCast_inj.mp this
   obtain ⟨m, hm⟩ : ∃ m, y = ((c : ℝ) / Q).convergent m := by
     refine Real.exists_rat_eq_convergent ?_
     rw [hyd]
@@ -236,7 +238,7 @@ theorem factor_found {a N : ℕ} (hN : 2 ≤ N) (he : 2 ∣ orderOf (a : ZMod N)
     · exact h2
     interval_cases h
     · rw [← sq1] at ne1
-      exact absurd sq1 (by simp only [Nat.cast_zero]; haveI : Fact (1 < N) := ⟨by omega⟩; simp)
+      exact absurd sq1 (by simp only [Nat.cast_zero]; have : Fact (1 < N) := ⟨by omega⟩; simp)
     · simp at ne1
   refine ⟨?_, ?_⟩
   · -- if they had none, `N` would divide `h + 1`
