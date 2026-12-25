@@ -55,6 +55,7 @@ export const CONTENTS = [
   ]],
   ["Single demos", [
     ["quantum-fluid", "docs/quantum-fluid.md", "A quantum fluid"],
+    ["collapse", "docs/collapse.md", "Quantum or collapse"],
     ["fourier-flight", "docs/fourier-flight.md", "Fourier flight"],
     ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier"],
     ["topological-conveyor", "docs/topological-conveyor.md", "Topological conveyor"],
