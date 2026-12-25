@@ -67,6 +67,24 @@ test("the product is q/(1 + q²), and 1/2 only without entanglement", () => {
   assert.ok(pair({ dx: 0.25, dp: 0.25, error: 0.47 }).product < LEAST && pair({ dx: 0.25, dp: 0.25, error: 0.48 }).product > LEAST);
 });
 
+test("an error of the detectors widens the readings, and not the state of II before it is measured", () => {
+  const it = pair({ dx: 1, dp: 1, error: 1 }); // not entangled, so a reading on I changes nothing
+  for (const of of ["x", "p"]) {
+    near(it[of].size, Math.sqrt(1.5), 1e-12);
+    near(it[of].true.size, Math.SQRT1_2, 1e-12);
+    near(it[of].true.known, Math.SQRT1_2, 1e-12);
+  }
+  // By Bayes's rule: II's place given a reading of 0.7 with an error of 0.4, summed over where I was.
+  const [dx, dp, error] = [0.25, 0.4, 0.4];
+  const state = pair({ dx, dp, error });
+  const x = line(700, 12);
+  const odds = x.map((b) => x.reduce((s, a) => s + Math.exp(-((a - b) ** 2) / (2 * dx * dx) - (dp * dp * (a + b) ** 2) / 2 - (0.7 - a) ** 2 / (2 * error * error)), 0));
+  const [mean, spread] = hill(x, odds.map((v) => [Math.sqrt(v), 0]));
+  near(mean, state.x.slope * 0.7, 1e-9);
+  near(spread, state.x.true.known, 1e-9);
+  near(state.x.left, Math.hypot(state.x.true.known, error), 1e-12);
+});
+
 test("a long run finds these widths, with and without errors, and for pairs that only start together", () => {
   for (const params of [{}, { dx: 0.8, dp: 0.15 }, { error: 0.4 }, { source: "classical" }]) {
     const { found, state, product, sigma } = run(params, 60000);

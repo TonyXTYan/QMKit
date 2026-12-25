@@ -15,7 +15,8 @@ const other = (of) => (of === "x" ? "p" : "x");
 
 /**
  * What the readings on a pair tell, for x and p each: `size`, the spread of one particle's; `slope`, what II's should be for each unit of what I's was found
- * to be; `left`, how far II's then still strays from that; `true` are the same without the detectors' error. `product` is Δx·Δp of the two predictions.
+ * to be; `left`, how far II's then still strays from that. `true` are the same without the detectors' error, and in it `known` is how wide II itself is
+ * after a reading on I that has its error: what is not measured has none. `product` is Δx·Δp of the two predictions.
  * `dx` is the spread of x₂ − x₁ − x₀, `dp` that of p₁ + p₂, and `error` that of each reading.
  */
 export function pair({ source = "entangled", dx, dp, error = 0 }) {
@@ -26,7 +27,7 @@ export function pair({ source = "entangled", dx, dp, error = 0 }) {
     const read = v + error * error;
     out[of] = {
       size: Math.sqrt(read), slope: cov / read, left: Math.sqrt(read - (cov * cov) / read),
-      true: { size: Math.sqrt(v), slope: cov / v, left: Math.sqrt(v - (cov * cov) / v) },
+      true: { size: Math.sqrt(v), slope: cov / v, left: Math.sqrt(v - (cov * cov) / v), known: Math.sqrt(v - (cov * cov) / read) },
     };
   });
   return { ...out, error, product: out.x.left * out.p.left, apart: made.product };

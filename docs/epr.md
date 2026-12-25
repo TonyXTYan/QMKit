@@ -85,7 +85,7 @@ Bell showed in 1964 what the argument's own premise costs. If nothing done at I 
 - The product of two errors, its limit of 1/2, and the picture in phase space came later.
 - The state is taken as it is when the particles are measured. Free flight would shear it: $x_2 - x_1$ gets less sharp with time, and a mixture of $x$ and $p$ takes its place.
 - "Only close together" is not in the paper. It is two separate packets round one centre that chance has picked, as in `ghost.classical`. Position still tells of position, but the product is above 1/2.
-- The detectors can be given an error $\varepsilon$, which adds $\varepsilon^2$ to the variance of every reading. At spreads of 0.25 the product reaches 1/2 at $\varepsilon = 0.476$.
+- The detectors can be given an error $\varepsilon$, which adds $\varepsilon^2$ to the variance of every reading. The cloud of II is drawn as it is before II is measured, so only the error on I widens it. At spreads of 0.25 the product reaches 1/2 at $\varepsilon = 0.476$.
 
 ## How it was checked
 

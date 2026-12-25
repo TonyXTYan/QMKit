@@ -19472,7 +19472,8 @@ const other = (of) => (of === "x" ? "p" : "x");
 
 /**
  * What the readings on a pair tell, for x and p each: `size`, the spread of one particle's; `slope`, what II's should be for each unit of what I's was found
- * to be; `left`, how far II's then still strays from that; `true` are the same without the detectors' error. `product` is Δx·Δp of the two predictions.
+ * to be; `left`, how far II's then still strays from that. `true` are the same without the detectors' error, and in it `known` is how wide II itself is
+ * after a reading on I that has its error: what is not measured has none. `product` is Δx·Δp of the two predictions.
  * `dx` is the spread of x₂ − x₁ − x₀, `dp` that of p₁ + p₂, and `error` that of each reading.
  */
 function pair({ source = "entangled", dx, dp, error = 0 }) {
@@ -19483,7 +19484,7 @@ function pair({ source = "entangled", dx, dp, error = 0 }) {
     const read = v + error * error;
     out[of] = {
       size: Math.sqrt(read), slope: cov / read, left: Math.sqrt(read - (cov * cov) / read),
-      true: { size: Math.sqrt(v), slope: cov / v, left: Math.sqrt(v - (cov * cov) / v) },
+      true: { size: Math.sqrt(v), slope: cov / v, left: Math.sqrt(v - (cov * cov) / v), known: Math.sqrt(v - (cov * cov) / read) },
     };
   });
   return { ...out, error, product: out.x.left * out.p.left, apart: made.product };
@@ -19622,7 +19623,7 @@ const it_ = define({
     source: choice("The pairs are", [["entangled", "Entangled"], ["classical", "Only close together"]], "entangled"),
     dx: spread("Spread of the distance, x₂ − x₁"),
     dp: spread("Spread of the total momentum, p₁ + p₂", { when: entangled }),
-    error: range("Error of each reading", [0, 1, 0.05], 0, { advanced: true, text: (v) => v.toFixed(2), note: "The standard error of every detector, in the units of the picture, for position and momentum alike. With the spreads at 0.25, the two predictions together stop beating a wave function at an error of about 0.5." }),
+    error: range("Error of each reading", [0, 1, 0.05], 0, { advanced: true, text: (v) => v.toFixed(2), note: "The standard error of every detector, in the units of the picture, for position and momentum alike. The square counts the errors on both sides. The cloud, which is II before it is measured, only has that of the reading on I. With the spreads at 0.25, the two predictions together stop beating a wave function at an error of about 0.5." }),
   },
   presets: {
     "Nearly the paper's own state": { source: "entangled", dx: 0.15, dp: 0.15 },
@@ -19743,16 +19744,16 @@ function fly(c, { frame: { going, pair: { first, second } }, theme, w }, { gutte
 
 /** What is known of II at this moment: the middle and the spread of its cloud, for x and p. */
 function known({ going, state, pair: { first } }) {
-  const wide = { x: [0, state.x.size], p: [0, state.p.size] };
+  const wide = { x: [0, state.x.true.size], p: [0, state.p.true.size] };
   if (!first) return wide;
   const { of, told } = first;
   const s = Math.min((going - PASS.first) / SOFTLY, 1);
   const ease = s * s * (3 - 2 * s);
-  return { ...wide, [of]: [told * ease, state[of].size + (state[of].left - state[of].size) * ease] };
+  return { ...wide, [of]: [told * ease, wide[of][1] + (state[of].true.known - wide[of][1]) * ease] };
 }
 
 function phaseSpace(c, { frame, params, theme, keep, w }, { state: [x0, y0, side], small }) {
-  const { state, pair: { first, second, values } } = frame;
+  const { state, pair: { first, second, values, off } } = frame;
   const carried = !quantum(params);
   const reach = Math.max(2.4, 2.7 * Math.max(state.x.size, state.p.size));
   const px = (v) => x0 + ((v + reach) / (2 * reach)) * side;
@@ -19790,7 +19791,7 @@ function phaseSpace(c, { frame, params, theme, keep, w }, { state: [x0, y0, side
   if (carried && first) {
     // With values of its own, what the other question would have told is as settled, though nobody asked.
     const of = first.of === "x" ? "p" : "x";
-    band(of, state[of].true.slope * values[of][0], state[of].left, [3, 5]);
+    band(of, state[of].slope * (values[of][0] + off[0]), state[of].left, [3, 5]);
   }
   if (second) {
     const line = second.of === "x" ? [[px(second.value), y0], [px(second.value), y0 + side]] : [[x0, py(second.value)], [x0 + side, py(second.value)]];
@@ -19814,7 +19815,7 @@ function phaseSpace(c, { frame, params, theme, keep, w }, { state: [x0, y0, side
 
 /** Δx against Δp for what can be known of II, with the curve that no wave function can go below. */
 function plane(c, { state, found, pair: { first }, product, sigma }, params, theme, { plane: [x0, y0, side] }) {
-  const reach = 1.22 * Math.max(state.x.size, state.p.size);
+  const reach = 1.22 * Math.max(state.x.size, state.p.size); // with room for errors
   const px = (v) => x0 + (Math.min(v, reach) / reach) * side;
   const py = (v) => y0 + side - (Math.min(v, reach) / reach) * side;
   const curve = Array.from({ length: 81 }, (_, i) => {
@@ -19833,9 +19834,10 @@ function plane(c, { state, found, pair: { first }, product, sigma }, params, the
   const ticks = even(0, reach, side < 200 ? 3 : 5);
   axes(c, theme, [x0, y0, side, side], { bottom: { at: px, ticks, name: "Δx of II" }, left: { at: py, ticks, name: "Δp of II" } });
 
-  const corner = [px(state.x.left), py(state.p.left)];
-  const after = { x: [px(state.x.left), py(state.p.size)], p: [px(state.x.size), py(state.p.left)] };
-  const before = [px(state.x.size), py(state.p.size)];
+  const [{ true: x }, { true: p }] = [state.x, state.p];
+  const corner = [px(x.known), py(p.known)];
+  const after = { x: [px(x.known), py(p.size)], p: [px(x.size), py(p.known)] };
+  const before = [px(x.size), py(p.size)];
   polyline(c, [after.x, corner, after.p], theme.rule, 1, [3, 4]);
   const mark = ([x, y], words, on, [dx, dy], align = "left") => {
     disc(c, x, y, on ? 6 : 4, on ? theme.strong : theme.paper, on ? theme.strong : theme.soft, 1.5);
@@ -19844,7 +19846,7 @@ function plane(c, { state, found, pair: { first }, product, sigma }, params, the
     c.fillText(words, x + dx, y + dy);
   };
   const short = side < 260;
-  const idle = state.p.left > 0.95 * state.p.size; // the momentum of I tells nothing, so two of the marks are one, and the other two as well
+  const idle = p.known > 0.95 * p.size && x.known < 0.8 * x.size; // the momentum of I tells nothing, so two of the marks are one, and the other two as well
   const crowded = !idle && before[0] - corner[0] < 0.4 * side; // four marks in one place
   const few = crowded || side < 200; // then only what is known now has its name
   const names = idle ? ["", short ? "" : "x₁ known", "p₁ known, or nothing"]
@@ -19854,7 +19856,7 @@ function plane(c, { state, found, pair: { first }, product, sigma }, params, the
   mark(after.x, names[1], first?.of === "x", crowded ? [edge - after.x[0], -14] : [10, 18], crowded ? "right" : "left");
   mark(after.p, names[2], first?.of === "p" || (idle && !first), [edge - after.p[0], idle ? 22 : crowded ? 22 : short ? -14 : -26], "right");
   // The two predictions together, as they turned out.
-  const seen = product ? [px(found.x.left), py(found.p.left)] : corner;
+  const seen = product ? [px(found.x.left), py(found.p.left)] : [px(state.x.left), py(state.p.left)];
   if (product) {
     const [ex, ep] = BOTH.map((of) => found[of].left / Math.sqrt(2 * found[of].n));
     polyline(c, [[px(Math.max(found.x.left - ex, 0)), seen[1]], [px(found.x.left + ex), seen[1]]], theme.strong, 2);
