@@ -21,7 +21,7 @@ What is taken for granted, and nothing else:
 | **The Higgs field** may be taken as $(0, (v + H)/\sqrt2)$ everywhere. Then $m_W = gv/2$, $m_Z = m_W/\cos\theta$, the photon stays without a mass, and electric charge is the only generator that leaves the vacuum alone | `Electroweak.unitary_gauge`, `Electroweak.kinetic_eq`, `Electroweak.potential_eq`, `Electroweak.unbroken` |
 | **Charges.** Photon and Z meet matter with $Q$ and $T_3 - Q\sin^2\theta$, and the lab's four strengths fit this Lagrangian exactly | `Electroweak.coupling_eq`, `Electroweak.charges_fit`, `Electroweak.strengths_fit` |
 | **Masses and mixing of the quarks.** Any two Yukawa matrices can be turned into masses $\ge 0$ and one unitary matrix at the W. Photon, Z, gluon and Higgs change no flavour | `Mixing.exists_masses`, `Mixing.quark_masses`, `Mixing.lepton_masses`, `Mixing.neutral_stays` |
-| **The lab's mixing matrix** is a product of three rotations, so its rows and columns are orthonormal, and real, which leaves out the phase that treats matter and antimatter differently | `Mixing.ckm_eq_turns`, `Mixing.ckm_orthogonal` |
+| **The lab's mixing matrix** is a product of three rotations with a phase in one of them, so its rows and columns are orthonormal. The number that tells matter from antimatter goes with the sine of that phase, and no choice of phases for the quarks takes it away | `Mixing.ckm_eq_turns`, `Mixing.ckm_orthogonal`, `Mixing.ckm_phase`, `Mixing.phase_stays` |
 | **There are nineteen vertices.** In fields that have a mass and a charge the electroweak Lagrangian is the free part plus exactly sixteen terms, and three more have gluons | `WeakVertices.lagrangian_eq`, `Gluons.split`, `Gluons.quark_split` |
 | **The rule of each** is $i$ times its term, signs and factors for alike lines included, and is what `meet` in the code works out, whichever line leaves | `Rules.three_cubic`, `Rules.four_quartic`, `WeakVertices.rule_WWA`, `WeakVertices.rule_ffW`, `WeakVertices.rule_HHHH`, `WeakVertices.meetThree_fits`, `WeakVertices.meetFour_fits`, `Gluons.three_rule`, `Gluons.four_rule`, `Gluons.quark_gluon` |
 | **Outer lines.** The lab's spinors solve Dirac's equation, its polarisations are transverse, and their sums are $\not p \pm m$ and $-g^{\mu\nu} + p^\mu p^\nu/m^2$ | `Spinors.outer_dirac`, `Spinors.u_sum`, `Spinors.v_sum`, `Polarisation.massive_sum`, `Polarisation.light_sum` |
@@ -68,7 +68,4 @@ The formulas with loops are taken from the integral on: the shift of the charge 
 
 ## What turned up
 
-No mistake in the rules, the signs, the colours or the formulas for rates. Two things to know:
-
-- The lab gives a W inside a diagram its full width at any energy, also far below its mass, where it could hardly decay. That takes 0.07% off the rate of the muon's decay.
-- Without the phase in the mixing matrix $\lvert V_{td}\rvert$ comes out as 0.0058. Its measured value is about 0.0086.
+No mistake in the rules, the signs, the colours or the formulas for rates. One small thing to know: the lab gives a W inside a diagram its full width at any energy, also far below its mass, where it could hardly decay. That takes 0.07% off the rate of the muon's decay.
