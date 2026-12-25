@@ -16,11 +16,14 @@ const follow = (view, show) => {
 export function words(view, parent, { heading = "h2" } = {}) {
   const box = make("div", "words", parent);
   make(heading, "", box, view.demo.title);
-  for (const text of view.demo.words) {
+  tell(view, box, view.demo.words);
+  return box;
+}
+function tell(view, box, all) {
+  for (const text of all) {
     const p = make("p", "", box, text === STORY ? "" : text);
     if (text === STORY) follow(view, () => put(p, view.caption));
   }
-  return box;
 }
 
 /** The result in large, a chart where there is one, the time where it can be chosen, and a list of figures. */
@@ -98,38 +101,35 @@ export function numbers(view, parent) {
 
 /**
  * All three side by side, and under them two parts that start out closed: more to set and to read, and pictures and films to save. `heading`
- * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out. For a demo of the shape "desk" they stand one above the
- * other, for a column beside the picture, and everything else goes in a box of its own under the two.
+ * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out. With `column: true`, as a demo of the shape
+ * "desk" has it by itself, they stand one above the other for a column beside the picture, the settings first: the title, for a
+ * game how it is played, the settings and the figures. The words and the two parts go in a box of their own under that.
  */
-export function panel(view, parent, { more = true, ...options } = {}) {
+export function panel(view, parent, { more = true, column = view.demo.shape === "desk", ...options } = {}) {
   const box = make("div", "panel", parent);
-  if (view.demo.shape === "desk") return desk(view, box, parent, more, options);
+  if (column) return stacked(view, box, parent, more, options);
   words(view, box, options);
   controls(view, box);
   numbers(view, box);
-  if (more) {
-    const under = make("div", "more", box);
-    advanced(view, under);
-    saving(view, under);
-  }
+  if (more) both(view, make("div", "more", box));
   return box;
 }
+function both(view, under) {
+  advanced(view, under);
+  saving(view, under);
+}
 
-function desk(view, box, parent, more, { heading = "h2" }) {
+function stacked(view, box, parent, more, { heading = "h2" }) {
   const { demo } = view;
-  make(heading, "", box, demo.title);
+  box.className = `panel column${demo.groups ? " grouped" : ""}`;
+  make(heading, "", make("div", "title", box), demo.title);
+  const [first, ...rest] = demo.words;
+  const how = demo.kind === "games" && first !== STORY; // how it is played has to be known before anything is set
+  if (how) make("p", "how", box, first);
   controls(view, box);
   numbers(view, box);
-  const story = make("p", "story", box);
-  follow(view, () => put(story, view.caption));
   const under = make("div", "under", parent);
-  const again = make("p", "story", under); // where the column is too short for it, the style sheet shows this one
-  follow(view, () => put(again, view.caption));
-  for (const text of demo.words) if (text !== STORY) make("p", "", under, text);
-  if (more) {
-    const parts = make("div", "more", under);
-    advanced(view, parts);
-    saving(view, parts);
-  }
+  tell(view, make("div", "words", under), how ? rest : demo.words);
+  if (more) both(view, make("div", "more", under));
   return box;
 }

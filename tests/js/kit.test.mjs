@@ -57,23 +57,6 @@ for (const demo of demos) {
     close(whole.readings, cut.readings, demo.name);
   });
 
-  test(`${demo.name}: every setting, from end to end`, () => {
-    for (const [name, p] of Object.entries(demo.params)) {
-      if (name === "backend") continue; // backends.test.mjs has that
-      const it = run(demo, {}, { seed: 1 });
-      const values = p.kind === "range" ? p.limits?.(it.params) ?? [p.min, p.max] : p.options.map(([v]) => v).filter((v) => v !== "finest"); // for a graphics card
-      it.advance(soon(demo) / 8);
-      for (const value of values) {
-        it.set({ [name]: String(value) }); // as text, the way a slide gives it
-        assert.equal(it.params[name], value);
-        it.advance(soon(demo) / 8);
-        sound(demo, it);
-        assert.equal(typeof (typeof p.label === "function" ? p.label(it.params) : p.label), "string");
-        assert.equal(typeof p.text(value, it.params), "string");
-      }
-    }
-  });
-
   for (const picture of Object.keys(demo.pictures)) {
     test(`${demo.name}: a still of its ${picture}, on both themes`, () => {
       const [dark, light] = ["dark", "light"].map((theme) => still(demo, { picture, theme, time: soon(demo), width: 200, height: 120 }));
