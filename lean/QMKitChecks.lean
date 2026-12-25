@@ -136,6 +136,11 @@ import QMKitChecks.SpinTurn
 import QMKitChecks.SpinTwist
 import QMKitChecks.Spinors
 import QMKitChecks.SplitStep
+import QMKitChecks.StandardFields
+import QMKitChecks.StandardLagrangian
+import QMKitChecks.StandardRules
+import QMKitChecks.StandardTheory
+import QMKitChecks.StandardTravel
 import QMKitChecks.Steady
 import QMKitChecks.SteadyCount
 import QMKitChecks.StepBounds
