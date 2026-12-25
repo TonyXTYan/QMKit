@@ -460,5 +460,6 @@ The other pages draw, and call what is above.
 - That pulling at a density matrix comes to rest. The lab stops after 600 rounds, and close to an entry of one half it can still be 0.02 from the nearest matrix.
 - Weyl's law for the number of levels, Rellich's formula for a norm on the wall, and how nearly the scaling of a billiard's states holds.
 - For `epr.js`, how far a prediction from one particle of a pair is off for the other, and that the Wigner function gives the odds of every pair of readings. SymPy derives both from the wave function.
+- `pool.js`: nothing is proved about it yet. Its hits, its odds and its collapse are tested, against ordinary balls and against the Schrödinger equation for two of them.
 - For `harper.js`, that the momenta enter the polynomial of $q$ rows only as a constant, and that the number of a gap is its Chern number. SymPy shows the first up to $q = 5$, and the second is tested against the Berry curvature. For `hofstadter.js`, the error of a step.
 - The contour by which `decay.js` works out an exponential, the opening book of noughts and crosses, and the search's own quick ways to settle a loop. Tests hold them against another route.

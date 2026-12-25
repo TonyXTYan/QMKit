@@ -32471,6 +32471,1533 @@ const it_ = define({
 return { default: it_, TIME, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, given, lightName, strength, message };
 })();
 
+// demos/parts/pool.js
+const m_demos_parts_pool_js = (() => {
+// A pool table on which every ball is a wave from the moment the cue ball is struck. No drawing here.
+//
+// Nobody can put seven balls in two dimensions on a grid, so this takes a short cut. The state is a sum of branches, and in each branch every ball has a
+// state of its own: a Gaussian wave, which moves by formula, for as long as it has met nothing, and after that a thin beam. Where two balls may meet, their
+// waves are cut into thin beams, each pair of which hits or misses as balls do, and both recoil. So their places are linked, as those of entangled balls are: which branch it is says
+// where every one of them is. Branches are added as chances and not as waves. docs/quantum-pool.md says what that leaves out, with sizes.
+//
+// All balls weigh 1 and have the same radius. The middle of one meets another at two radii, and a cushion at one. Speeds are those of a table without
+// friction. That a shot slows down and stops is only the film slowing: with friction in proportion to speed, on every ball alike, nothing changes but the clock.
+
+const { normal } = m_demos_parts_table_js;
+
+const { PI, abs, cos, exp, hypot, log, max, min, round, sin, sqrt } = Math;
+
+const POOL = {
+  half: [16.8, 7.8], // where the middle of a ball can be. The cushions are a radius further out
+  ball: 1.2, run: 8, fastest: 6,
+  pockets: [[-16.8, -7.8, 2.4], [0, -8.4, 2.1], [16.8, -7.8, 2.4], [-16.8, 7.8, 2.4], [0, 8.4, 2.1], [16.8, 7.8, 2.4]], // place, and how near a middle drops in
+  reach: 3, // spreads: a wave whose middle is further off than that from a touch does not count as a meeting
+  first: 400, later: 10, // beams that a meeting cuts a pair of waves into, and one wave that a beam meets
+  most: 1200, // branches at once
+  tick: 0.05, // between two looks of the collapse
+};
+const TOUCH = 2 * POOL.ball; // from middle to middle when two balls touch
+const [HX, HY] = POOL.half;
+const SLOW = 0.4;
+
+// --- classical balls ---------------------------------------------------------------------------------------------------------------------
+/** When a point at (x, y) with velocity (vx, vy) first comes within `r` of the origin, or Infinity. One that is inside already and goes further in does so now. */
+function meets(x, y, vx, vy, r) {
+  const b = x * vx + y * vy;
+  if (b >= 0) return Infinity;
+  const c = x * x + y * y - r * r;
+  if (c <= 0) return 0;
+  const d = b * b - (vx * vx + vy * vy) * c;
+  return d < 0 ? Infinity : c / (-b + sqrt(d));
+}
+/** Two equal balls that touch exchange what they have of their speeds along the line between their middles. */
+function knock(a, b) {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const d = hypot(dx, dy) || 1;
+  const w = ((a.vx - b.vx) * dx + (a.vy - b.vy) * dy) / d;
+  a.vx -= (w * dx) / d;
+  a.vy -= (w * dy) / d;
+  b.vx += (w * dx) / d;
+  b.vy += (w * dy) / d;
+}
+const toRail = (x, v, h) => (v > 0 ? max((h - x) / v, 0) : v < 0 ? max((-h - x) / v, 0) : Infinity);
+/**
+ * An ordinary table: moves balls `{ x, y, vx, vy }` on by `time`, from one meeting to the next, with nothing lost. A ball whose `in` is a number has
+ * dropped into that pocket. `tell(kind, ball, other, left)` hears of each "ball", "rail" and "pocket".
+ */
+function roll(balls, time, tell = () => {}) {
+  const { pockets } = POOL;
+  for (let left = time, guard = 0; left > 0 && guard < 5000; guard++) {
+    let [first, act] = [left, null];
+    const live = balls.filter((b) => b.in === undefined);
+    for (let i = 0; i < live.length; i++) {
+      const a = live[i];
+      if (a.vx || a.vy) {
+        const [tx, ty] = [toRail(a.x, a.vx, HX), toRail(a.y, a.vy, HY)];
+        if (tx < first) [first, act] = [tx, ["rail", a, 0]];
+        if (ty < first) [first, act] = [ty, ["rail", a, 1]];
+        for (let p = 0; p < pockets.length; p++) {
+          const t = meets(a.x - pockets[p][0], a.y - pockets[p][1], a.vx, a.vy, pockets[p][2]);
+          if (t < first) [first, act] = [t, ["pocket", a, p]];
+        }
+      }
+      for (let j = i + 1; j < live.length; j++) {
+        const b = live[j];
+        const t = meets(a.x - b.x, a.y - b.y, a.vx - b.vx, a.vy - b.vy, TOUCH);
+        if (t < first) [first, act] = [t, ["ball", a, b]];
+      }
+    }
+    for (const b of live) {
+      b.x += b.vx * first;
+      b.y += b.vy * first;
+    }
+    left -= first;
+    if (!act) return;
+    const [kind, a, other] = act;
+    if (kind === "rail") a[other ? "vy" : "vx"] *= -1;
+    else if (kind === "pocket") Object.assign(a, { in: other, vx: 0, vy: 0 });
+    else knock(a, other);
+    tell(kind, a, other, left);
+  }
+}
+
+// --- waves and beams -----------------------------------------------------------------------------------------------------------------------
+// A ball in a branch is { x, y, vx, vy, c }, with c the 4 × 4 table of ⟨δa δb⟩ for a, b in x, y, vx, vy, row by row, while it is a wave, and without c once
+// it is a beam. It is never changed, only replaced, so branches share the balls that are the same in both. One in a pocket is { in, x, y }.
+/** The spreads after a free flight of `t`: exact for a wave, too. */
+function spreads(c, t) {
+  const o = c.slice();
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) o[4 * i + j] += t * c[4 * (i + 2) + j];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) o[4 * i + j] += t * o[4 * i + j + 2];
+  return o;
+}
+/** A ball `t` later, if it meets nothing. */
+const later = (b, t) => (b.in !== undefined || !t ? b : { x: b.x + b.vx * t, y: b.y + b.vy * t, vx: b.vx, vy: b.vy, c: b.c && spreads(b.c, t) });
+/** The smallest Gaussian that Heisenberg allows: `sigma` wide, or [along, across] the way it goes, with ħ/2σ of velocity each way. */
+function wave({ x, y, vx = 0, vy = 0 }, sigma, hbar) {
+  const [a, b] = [sigma].flat().length === 2 ? sigma : [sigma, sigma];
+  const v = hypot(vx, vy);
+  const [e, f] = v ? [vx / v, vy / v] : [1, 0];
+  const c = new Float64Array(16);
+  const put = (at, along, across) => {
+    c[at] = along * e * e + across * f * f;
+    c[at + 5] = along * f * f + across * e * e;
+    c[at + 1] = c[at + 4] = (along - across) * e * f;
+  };
+  put(0, a * a, b * b);
+  put(10, (hbar / (2 * a)) ** 2, (hbar / (2 * b)) ** 2);
+  return { x, y, vx, vy, c };
+}
+/** What a resting ball is made: of all waves, the one that is narrowest when the shot is over, because it widens by no more than √2 meanwhile. */
+const resting = (hbar, time = POOL.run) => sqrt((hbar * time) / 2);
+
+/** The rows of a triangle T with T Tᵀ = c, to make offsets with the spreads of `c` out of four standard normal numbers. */
+function roots(c) {
+  const T = new Float64Array(16);
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j <= i; j++) {
+      let s = c[4 * i + j];
+      for (let k = 0; k < j; k++) s -= T[4 * i + k] * T[4 * j + k];
+      T[4 * i + j] = i === j ? sqrt(max(s, 0)) : T[5 * j] > 1e-9 ? s / T[5 * j] : 0;
+    }
+  }
+  return T;
+}
+/** The beam of a wave that four standard normal numbers stand for. For a Gaussian wave places and velocities have a joint chance, its Wigner function. */
+function beam(b, T, z) {
+  const d = [0, 0, 0, 0];
+  for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) d[i] += T[4 * i + j] * z[j];
+  return { x: b.x + d[0], y: b.y + d[1], vx: b.vx + d[2], vy: b.vy + d[3] };
+}
+/** `n` points of a cube of `dim` dimensions, more even than by chance, as standard normal numbers. */
+function evenly(n, dim, random) {
+  let g = 1.5;
+  for (let i = 0; i < 40; i++) g = (1 + g) ** (1 / (dim + 1));
+  const start = Array.from({ length: dim }, random);
+  return Array.from({ length: n }, (_, k) => {
+    const u = start.map((s, d) => (s + (k + 1) * g ** -(d + 1)) % 1);
+    const z = [];
+    for (let d = 0; d < dim; d += 2) {
+      const r = sqrt(-2 * log(1 - u[d]));
+      z.push(r * cos(2 * PI * u[d + 1]), r * sin(2 * PI * u[d + 1]));
+    }
+    return z;
+  });
+}
+
+// --- a shot --------------------------------------------------------------------------------------------------------------------------------
+let ids = 0;
+/** One shot in all its branches. `balls` are where they lie, the first of them the cue ball; `v` is how it is struck, and `sigma` how sharp its place is. */
+class Branches {
+  t = 0;
+  hits = 0;
+  constructor({ balls, v, sigma, hbar, rate = 0, random, most = POOL.most, rest = resting(hbar), run = POOL.run }) {
+    Object.assign(this, { hbar, rate, random, most, run, n: balls.length, lot: 0 });
+    const start = balls.map((b, i) => (b.in !== undefined ? { in: b.in, x: b.x, y: b.y } : i === 0 ? wave({ ...b, vx: v[0], vy: v[1] }, sigma, hbar) : wave({ x: b.x, y: b.y }, rest, hbar)));
+    // `w` is its chance, and `many` how many branches it stands for once some have been drawn out of many.
+    this.list = [{ w: 1, many: 1, t: 0, balls: start, next: null, last: -1 }];
+    this.events = [];
+    this.ticks = 0;
+  }
+  get count() {
+    return this.list.length;
+  }
+  /** How many branches there would be if none had been dropped: an estimate that is right on average. */
+  get full() {
+    return this.list.reduce((s, b) => s + b.many, 0);
+  }
+  /** Goes on to the time `t`, in whole ticks, so that the same shot comes out however the time is cut into frames. */
+  to(t) {
+    const goal = Math.floor(min(t, this.run) / POOL.tick + 1e-6);
+    while (this.ticks < goal) {
+      this.t = ++this.ticks * POOL.tick;
+      this.#roll(this.t);
+      if (this.rate) this.collapse(POOL.tick);
+    }
+  }
+  /** What happens next in a branch, if nothing else does: [time, kind, ball, other]. "cut" is a meeting of waves that have to be made beams first. */
+  #next({ balls, t }) {
+    let first = [Infinity];
+    const { pockets } = POOL;
+    const n = balls.length;
+    for (let i = 0; i < n; i++) {
+      const a = balls[i];
+      if (a.in !== undefined) continue;
+      // A wave as good as at rest is left alone: the collapse nudges it, and its cushion is no more than a turning point.
+      const moves = a.c ? hypot(a.vx, a.vy) > SLOW : a.vx || a.vy;
+      if (!moves && a.c) {
+        const at = t + min(toRail(a.x, a.vx, HX), toRail(a.y, a.vy, HY));
+        if (at < first[0]) first = [at, "rail", i, toRail(a.x, a.vx, HX) < toRail(a.y, a.vy, HY) ? 0 : 1];
+      }
+      if (moves) {
+        const [tx, ty] = [toRail(a.x, a.vx, HX), toRail(a.y, a.vy, HY)];
+        // A wave is cut before any of it can reach the cushion.
+        const spare = a.c ? 0.5 : 0;
+        const at = t + max(min(tx, ty) - spare, 0);
+        if (at < first[0]) first = a.c ? [at, "cut", i, null] : [at, "rail", i, tx < ty ? 0 : 1];
+        for (let p = 0; p < pockets.length; p++) {
+          const [x, y, r] = pockets[p];
+          const at = t + (a.c ? near(a, POCKETS[p], r) : meets(a.x - x, a.y - y, a.vx, a.vy, r));
+          if (at < first[0]) first = [at, a.c ? "cut" : "pocket", i, a.c ? null : p];
+        }
+      }
+      for (let j = i + 1; j < n; j++) {
+        const b = balls[j];
+        if (b.in !== undefined || (a.c && b.c && !moves && hypot(b.vx, b.vy) <= SLOW)) continue; // two that rest do not meet
+        const at = t + (a.c || b.c ? near(a, b, TOUCH) : meets(a.x - b.x, a.y - b.y, a.vx - b.vx, a.vy - b.vy, TOUCH));
+        if (at < first[0]) first = [at, a.c || b.c ? "cut" : "ball", i, j];
+      }
+    }
+    return first;
+  }
+  #roll(goal) {
+    const out = [];
+    // All branches take their next step before any takes another, so that those drawn from are at about the same depth.
+    for (let todo = this.list; todo.length;) {
+      const made = [];
+      for (const it of todo) {
+        it.next ??= this.#next(it);
+        if (it.next[0] >= goal) out.push(it);
+        else made.push(...this.#do(it));
+      }
+      todo = made;
+      if (todo.length + out.length <= this.most) continue;
+      const all = this.#thin([...out.map((b) => [b, true]), ...made.map((b) => [b, false])]);
+      out.length = 0;
+      todo = [];
+      for (const [b, ready] of all) (ready ? out : todo).push(b);
+    }
+    this.list = out;
+  }
+  /** Keeps `most` branches or fewer: the likely ones, and of the others some by lot, which then stand for the rest. All chances stay right on average. */
+  #thin(list) {
+    const goal = round(0.9 * this.most);
+    if (list.length <= goal) return list;
+    const w = list.map(([b]) => b.w).sort((a, b) => b - a);
+    let rest = w.reduce((a, b) => a + b, 0);
+    let k = 0;
+    while (k < goal - 1 && w[k] * (goal - k) >= rest) rest -= w[k++];
+    const least = rest / (goal - k);
+    let u = this.random() * least;
+    const out = [];
+    for (const it of list) {
+      const [b] = it;
+      if (b.w >= least) {
+        out.push(it);
+        continue;
+      }
+      u -= b.w;
+      if (u >= 0) {
+        this.lot += b.w;
+        continue;
+      }
+      u += least;
+      b.many *= least / b.w;
+      b.w = least;
+      out.push(it);
+    }
+    return out;
+  }
+  #at(it, t) {
+    if (t <= it.t) return;
+    const dt = t - it.t;
+    it.balls = it.balls.map((b) => this.#later(b, it.t, dt));
+    it.t = t;
+  }
+  #cache = new WeakMap();
+  /** `later`, once for all the branches that share a ball. */
+  #later(b, t, dt) {
+    if (b.in !== undefined) return b;
+    const was = this.#cache.get(b);
+    if (was && was[0] === dt) return was[1];
+    const now = later(b, dt);
+    this.#cache.set(b, [dt, now]);
+    return now;
+  }
+  #with(it, w, changes) {
+    const balls = it.balls.slice();
+    for (const [i, b] of changes) balls[i] = b;
+    return { w, many: it.many, t: it.t, balls, next: null, last: -1 };
+  }
+  #do(it) {
+    const [t, kind, i, j] = it.next;
+    this.#at(it, t);
+    it.next = null;
+    const { balls } = it;
+    const a = { ...balls[i] };
+    if (kind === "cut") {
+      const both = [i, j].filter((k) => k !== null && balls[k].c);
+      const many = both.length === 2 || j === null ? POOL.first : POOL.later;
+      const T = both.map((k) => roots(balls[k].c));
+      return evenly(many, 4 * both.length, this.random).map((z) => {
+        const one = this.#with(it, it.w / many, both.map((k, m) => [k, settled(beam(balls[k], T[m], z.slice(4 * m)))]));
+        clear(one.balls, both);
+        return one;
+      });
+    }
+    if (kind === "rail") {
+      a[j ? "vy" : "vx"] *= -1;
+      if (a.c) a.c = a.c.map((v, q) => ((q >> 2) % 2 === j) !== (q % 2 === j) ? -v : v);
+      it.balls[i] = a;
+    } else if (kind === "pocket") it.balls[i] = this.#drop(j);
+    else {
+      const b = { ...balls[j] };
+      // Three balls that are jammed into each other would go on for ever, so after many hits at one moment a pair is let through.
+      it.jam = t - it.last < 1e-7 ? (it.jam ?? 0) + 1 : 0;
+      it.last = t;
+      if (it.jam > 40) {
+        const d = hypot(b.x - a.x, b.y - a.y) || 1;
+        const by = (TOUCH + 0.02 - d) / 2 / d;
+        const [dx, dy] = [(b.x - a.x) * by, (b.y - a.y) * by];
+        Object.assign(a, { x: a.x - dx, y: a.y - dy });
+        Object.assign(b, { x: b.x + dx, y: b.y + dy });
+      }
+      knock(a, b);
+      this.hits += it.w;
+      this.events.push({ kind: "hit", t, w: it.w, x: (a.x + b.x) / 2, speed: hypot(b.vx - balls[j].vx, b.vy - balls[j].vy) });
+      it.balls[i] = a;
+      it.balls[j] = b;
+    }
+    return [it];
+  }
+  #in = POOL.pockets.map(([x, y], p) => ({ in: p, x, y }));
+  #drop(p) {
+    return this.#in[p];
+  }
+  /** Brings every branch to the time now, so that all can be compared. */
+  now() {
+    for (const it of this.list) this.#at(it, this.t);
+    return this.list;
+  }
+  /**
+   * The collapse, over a short time: a noise reads every ball's place, weakly. What it reads makes branches that agree with it likelier, pulls each wave a
+   * little towards it and narrows it, and kicks its velocity as ħ demands. Two places a ball apart lose their coherence at `rate`.
+   */
+  collapse(dt, rate = this.rate) {
+    const { random, hbar, n } = this;
+    const list = this.now();
+    const V = (TOUCH * TOUCH) / (8 * rate * dt); // the variance of what is read
+    const root = sqrt(V);
+    for (let i = 0; i < n; i++) {
+      if (list.every((it) => it.balls[i].in !== undefined && it.balls[i] === list[0].balls[i])) continue;
+      let u = random();
+      const { balls } = list.find((it) => (u -= it.w) < 0) ?? list[0];
+      const real = balls[i];
+      let [x, y] = [real.x, real.y];
+      if (real.c) {
+        const [p, q] = drawn(real.c, random);
+        x += p;
+        y += q;
+      }
+      x += root * normal(random);
+      y += root * normal(random);
+      const done = new Map();
+      let all = 0;
+      for (const it of list) {
+        const b = it.balls[i];
+        if (!done.has(b)) done.set(b, read(b, x, y, V, hbar, random));
+        const [like, now] = done.get(b);
+        it.w *= like;
+        if (now !== b) {
+          it.balls[i] = now;
+          it.next = null;
+        }
+        all += it.w;
+      }
+      for (const it of list) it.w /= all;
+    }
+    const kept = list.filter((it) => it.w > 1e-6);
+    const all = kept.reduce((s, it) => s + it.w, 0);
+    for (const it of kept) it.w /= all;
+    this.list = kept;
+  }
+  /** Somebody looks: one branch, with its chance, and in it a place and a velocity for every ball, drawn together. All of them are settled by the one look. */
+  look() {
+    const { random } = this;
+    const list = this.now();
+    let u = random();
+    const it = list.find((b) => (u -= b.w) < 0) ?? list.at(-1);
+    return { chance: it.w, balls: apart(this.#places(it)) };
+  }
+  /** A place for every ball of a branch, and the velocity that goes with it. */
+  #places({ balls }) {
+    return balls.map((b) => (b.in !== undefined ? { ...b } : settled(b.c ? beam(b, roots(b.c), normals(this.random)) : b)));
+  }
+  /**
+   * Not a look but a cheat: of all that a look at this ball could find, somebody picks one, so this is post-selection and no measurement. `at` is a place
+   * [x, y], or a pocket's number. The ball is then there, and a branch is drawn by its chance given that, so the others lie as they would have. `chance` is
+   * what a look had of finding the ball there: its middle within a ball's radius, before balls that lie in each other are moved apart. Gives null if that is hardly ever.
+   */
+  choose(ball, at, least = 0.004) {
+    const { random } = this;
+    const list = this.now();
+    const place = typeof at === "number" ? null : at;
+    const fits = new Map(); // for each of the ball's states, its share within a radius, and its weight
+    const fit = (b) => (place ? fitting(b, ...place) : b.in === at ? [1, 1] : [0, 0]);
+    let [chance, all] = [0, 0];
+    for (const it of list) {
+      const b = it.balls[ball];
+      if (!fits.has(b)) fits.set(b, fit(b));
+      const [share, like] = fits.get(b);
+      chance += it.w * share;
+      all += it.w * like;
+    }
+    if (chance < least || !(all > 0)) return null;
+    let u = random() * all;
+    const it = list.find((it) => (u -= it.w * fits.get(it.balls[ball])[1]) < 0) ?? list.find((it) => fits.get(it.balls[ball])[1] > 0);
+    const balls = this.#places(it);
+    if (place) balls[ball] = given(it.balls[ball], place, random);
+    return { chance, balls: apart(balls, ball) };
+  }
+  /** The chance that a ball is in a pocket: for each ball, one number for each pocket. */
+  potted() {
+    const out = Array.from({ length: this.n }, () => new Float64Array(POOL.pockets.length));
+    for (const { w, balls } of this.list) balls.forEach((b, i) => b.in !== undefined && (out[i][b.in] += w));
+    return out;
+  }
+  /** Bytes that the branches take: a ball that several share counts once. */
+  bytes() {
+    const seen = new Set();
+    for (const { balls } of this.list) for (const b of balls) seen.add(b);
+    return { shared: [...seen].reduce((s, b) => s + 32 + (b.c ? 128 : 0), 0) + this.list.length * (24 + 8 * this.n), balls: seen.size };
+  }
+  /** The mean momentum and energy of everything on the table, widths included, with what went into the pockets left out. */
+  totals() {
+    const sum = [0, 0, 0, 0];
+    for (const { w, balls } of this.now()) for (const b of balls) {
+      if (b.in !== undefined) continue;
+      sum[0] += w * b.vx;
+      sum[1] += w * b.vy;
+      sum[2] += (w * (b.vx * b.vx + b.vy * b.vy)) / 2;
+      if (b.c) sum[3] += (w * (b.c[10] + b.c[15])) / 2;
+    }
+    return { px: sum[0], py: sum[1], moving: sum[2], width: sum[3] };
+  }
+}
+const POCKETS = POOL.pockets.map(([x, y]) => ({ x, y, vx: 0, vy: 0 }));
+/** The spread of a ball's place along (ex, ey) after a time. */
+const wide = ({ c }, ex, ey, t) => {
+  if (!c) return 0;
+  const f = [ex, ey, ex * t, ey * t];
+  let s = 0;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) s += f[i] * f[j] * c[4 * i + j];
+  return s;
+};
+/** When two of which one at least is a wave have to be cut: a little before any of it can touch, or Infinity if it stays out of reach. */
+function near(a, b, r) {
+  const [rx, ry, wx, wy] = [a.x - b.x, a.y - b.y, a.vx - b.vx, a.vy - b.vy];
+  const w2 = wx * wx + wy * wy;
+  const rw = rx * wx + ry * wy;
+  if (w2 < 1e-6 || rw >= 0) return Infinity;
+  const w = sqrt(w2);
+  const level = -rw / w2;
+  const off = abs(rx * wy - ry * wx) / w;
+  if (level < 100 && off > r + 6) return Infinity;
+  const across = sqrt(wide(a, -wy / w, wx / w, level) + wide(b, -wy / w, wx / w, level));
+  if (off > r + POOL.reach * across) return Infinity;
+  const long = sqrt(wide(a, wx / w, wy / w, level) + wide(b, wx / w, wy / w, level));
+  return max(level - (r + 2.5 * long) / w, 0);
+}
+/** Beams `fresh` out of waves that reached into another ball: no ball is inside another, so they are moved out, as little as it takes. */
+function clear(balls, fresh) {
+  for (let turn = 0; turn < 12; turn++) {
+    let clean = true;
+    for (const i of fresh) {
+      const p = balls[i];
+      for (let j = 0; j < balls.length; j++) {
+        const q = balls[j];
+        if (j === i || q.in !== undefined || q.c) continue;
+        const [dx, dy] = [p.x - q.x, p.y - q.y];
+        const d = hypot(dx, dy) || 1e-9;
+        if (d >= TOUCH) continue;
+        clean = false;
+        const by = (TOUCH + 0.005 - d) / d / (fresh.includes(j) ? 2 : 1);
+        p.x += dx * by;
+        p.y += dy * by;
+        if (fresh.includes(j)) {
+          q.x -= dx * by;
+          q.y -= dy * by;
+        }
+      }
+    }
+    if (clean) return;
+  }
+}
+/** A place back on the table, for one beyond a cushion. */
+const fold = (x, h) => (x > h ? max(2 * h - x, -h) : x < -h ? min(-2 * h - x, h) : x);
+/** Two numbers with the spreads of a place. */
+function drawn(c, random) {
+  const a = sqrt(max(c[0], 0));
+  const b = a ? c[1] / a : 0;
+  const [p, q] = [normal(random), normal(random)];
+  return [a * p, b * p + sqrt(max(c[5] - b * b, 0)) * q];
+}
+const normals = (random) => [0, 0, 0, 0].map(() => normal(random));
+/** A beam on the table: what is beyond a cushion has been reflected there. */
+function settled({ x, y, vx, vy }) {
+  const [p, q] = [fold(x, HX), fold(y, HY)];
+  return { x: p, y: q, vx: p === x ? vx : -vx, vy: q === y ? vy : -vy };
+}
+/**
+ * How well a ball goes with a place: the share of its chance that a look finds within a ball's radius of it, and the weight of that share, in which what is
+ * nearer counts more, by a Gaussian a third of the radius wide. All or nothing for a beam, and for a wave a sum over the places a look can find.
+ */
+function fitting(b, x, y) {
+  if (b.in !== undefined) return [0, 0];
+  const r2 = POOL.ball ** 2;
+  if (!b.c) {
+    const d2 = (fold(b.x, HX) - x) ** 2 + (fold(b.y, HY) - y) ** 2;
+    return d2 < r2 ? [1, exp((-4.5 * d2) / r2)] : [0, 0];
+  }
+  const a = sqrt(b.c[0]);
+  const k = b.c[1] / a;
+  const d = sqrt(max(b.c[5] - k * k, 0));
+  let [some, weight, all] = [0, 0, 0];
+  for (let p = -4; p < 4.1; p += 0.2) for (let q = -4; q < 4.1; q += 0.2) {
+    const v = exp(-(p * p + q * q) / 2);
+    all += v;
+    const d2 = (fold(b.x + a * p, HX) - x) ** 2 + (fold(b.y + k * p + d * q, HY) - y) ** 2;
+    if (d2 >= r2) continue;
+    some += v;
+    weight += v * exp((-4.5 * d2) / r2);
+  }
+  return [some / all, weight / all];
+}
+/** The ball at a place where somebody wants it, with a velocity that goes with it there. */
+function given(b, [x, y], random) {
+  if (!b.c) return { ...settled(b), x, y };
+  const { c } = b;
+  const det = c[0] * c[5] - c[1] ** 2;
+  // It may have got there by way of a cushion, so each of its images has a chance.
+  const images = [x, 2 * HX - x, -2 * HX - x].flatMap((p) => [y, 2 * HY - y, -2 * HY - y].map((q) => {
+    const [dx, dy] = [p - b.x, q - b.y];
+    return [p, q, (c[5] * dx * dx - 2 * c[1] * dx * dy + c[0] * dy * dy) / (2 * det)];
+  }));
+  const least = min(...images.map(([, , e]) => e));
+  let u = random() * images.reduce((s, [, , e]) => s + exp(least - e), 0);
+  const [p, q] = images.find(([, , e]) => (u -= exp(least - e)) < 0) ?? images.find(([, , e]) => e === least);
+  // Any beam of the wave, moved there, with the change of velocity that its spreads link to such a move.
+  const z = beam(b, roots(c), normals(random));
+  const [dx, dy] = [p - z.x, q - z.y];
+  const [g, h] = [(c[5] * dx - c[1] * dy) / det, (c[0] * dy - c[1] * dx) / det];
+  const [vx, vy] = [z.vx + c[8] * g + c[9] * h, z.vy + c[12] * g + c[13] * h];
+  return { x, y, vx: p === x ? vx : -vx, vy: q === y ? vy : -vy };
+}
+/** How likely a wave makes a reading (x, y) of variance V, and the wave after it. */
+function read(b, x, y, V, hbar, random) {
+  if (b.in !== undefined) return [exp(-((b.x - x) ** 2 + (b.y - y) ** 2) / (2 * V)) / V, b];
+  const { c } = b;
+  if (!c) {
+    const kick = hbar / (2 * sqrt(V));
+    return [exp(-((b.x - x) ** 2 + (b.y - y) ** 2) / (2 * V)) / V, { x: b.x, y: b.y, vx: b.vx + kick * normal(random), vy: b.vy + kick * normal(random) }];
+  }
+  const [p, q, s] = [c[0] + V, c[5] + V, c[1]];
+  const det = p * q - s * s;
+  const [dx, dy] = [x - b.x, y - b.y];
+  const like = exp(-(q * dx * dx - 2 * s * dx * dy + p * dy * dy) / (2 * det)) / sqrt(det);
+  const gain = [0, 1, 2, 3].map((i) => [(c[4 * i] * q - c[4 * i + 1] * s) / det, (c[4 * i + 1] * p - c[4 * i] * s) / det]);
+  const after = new Float64Array(16);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) after[4 * i + j] = c[4 * i + j] - gain[i][0] * c[j] - gain[i][1] * c[4 + j];
+  after[10] += (hbar * hbar) / (4 * V);
+  after[15] += (hbar * hbar) / (4 * V);
+  const add = gain.map(([g, h]) => g * dx + h * dy);
+  return [like, { x: min(max(b.x + add[0], -HX), HX), y: min(max(b.y + add[1], -HY), HY), vx: b.vx + add[2], vy: b.vy + add[3], c: after }];
+}
+/** Moves balls that lie in each other apart, as little as it takes. The one numbered `fixed` stays where it is. */
+function apart(balls, fixed = -1) {
+  for (let turn = 0; turn < 60; turn++) {
+    let clean = true;
+    for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+      const [a, b] = [balls[i], balls[j]];
+      if (a.in !== undefined || b.in !== undefined) continue;
+      const [dx, dy] = [b.x - a.x, b.y - a.y];
+      const d = hypot(dx, dy);
+      if (d >= TOUCH + 0.01) continue;
+      clean = false;
+      const [ux, uy] = d > 1e-6 ? [dx / d, dy / d] : [1, 0];
+      const by = TOUCH + 0.02 - d;
+      const [p, q] = i === fixed ? [0, by] : j === fixed ? [by, 0] : [by / 2, by / 2];
+      a.x = min(max(a.x - p * ux, -HX), HX);
+      a.y = min(max(a.y - p * uy, -HY), HY);
+      b.x = min(max(b.x + q * ux, -HX), HX);
+      b.y = min(max(b.y + q * uy, -HY), HY);
+    }
+    if (clean) break;
+  }
+  return balls;
+}
+/** The same shot on an ordinary table, from exactly where the balls lie or, with `random`, from a place and velocity drawn from their waves. */
+function classical({ balls, v, sigma, hbar, rest = resting(hbar), random = null }) {
+  return balls.map((b, i) => {
+    if (b.in !== undefined) return { ...b };
+    const it = i ? wave(b, rest, hbar) : wave({ ...b, vx: v[0], vy: v[1] }, sigma, hbar);
+    if (!random) return { x: it.x, y: it.y, vx: it.vx, vy: it.vy };
+    const [p, q] = drawn(it.c, random);
+    const [r, s] = drawn(Float64Array.from([it.c[10], it.c[11], 0, 0, 0, it.c[15]]), random);
+    return { x: it.x + p, y: it.y + q, vx: it.vx + r, vy: it.vy + s };
+  });
+}
+return { POOL, TOUCH, meets, knock, roll, spreads, later, wave, resting, Branches, fold, fitting, apart, classical };
+})();
+
+// demos/pool.js
+const m_demos_pool_js = (() => {
+// Quantum pool: strike the cue ball, and every ball on the table is a wave until somebody looks, or until the collapse has seen to it. The physics is in
+// parts/pool.js. Here are the game, the hands and the picture.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { disc, pixels, polyline } = m_demos_kit_draw_js;
+const { inTurn } = m_demos_kit_effects_js;
+const { lay } = m_demos_kit_field_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { level } = m_demos_kit_plain_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { Branches, POOL, TOUCH, apart, fold, knock, later, meets, roll, fitting } = m_demos_parts_pool_js;
+
+const { PI, atan2, cos, exp, floor, hypot, max, min, sin, sqrt } = Math;
+const [HX, HY] = POOL.half;
+const SPOT = [-9, 0];
+const GAP = 2.55; // between middles in a rack: they do not quite touch, as waves need a little room
+const ROW = (GAP * sqrt(3)) / 2;
+const triangle = (x, rows) => Array.from({ length: rows }, (_, r) => Array.from({ length: r + 1 }, (_, k) => [x + r * ROW, (r / 2 - k) * GAP])).flat();
+/** What lies on the table to begin with, and how many shots a careful computer needed on average at the usual setting. */
+const RACKS = {
+  one: { words: "One ball", balls: [[7, 2.5]], par: 1.3, show: [5.6, 0.25] },
+  three: { words: "Three balls", balls: triangle(5, 2), par: 3, show: [6, 0.3] },
+  six: { words: "Six balls", balls: triangle(4, 3), par: 5, show: [6, 0.25] },
+};
+const FILM = { pace: 2.6, wait: 1.4, long: (2 * POOL.run) / 2.6 }; // units of time a second at the strike, seconds a result stands or a pause lasts, seconds a shot lasts
+/** Where the film of a shot is after `s` seconds: it slows down evenly and stops. */
+const film = (s) => (s >= FILM.long ? POOL.run : FILM.pace * (s - (s * s) / (2 * FILM.long)));
+
+/** How wide the cue ball's wave is at the strike. */
+const sharpness = ({ hbar, grip }) => grip * sqrt(hbar);
+
+/** The collapse rate, 0 unless the clouds are to collapse all the time. */
+const rateOf = ({ settle, rate }) => (settle === "rate" ? rate : 0);
+
+/** The table with its clock, in seconds, the shot that is on it, and the count. Until somebody plays, it shows a shot of its own, over and over. */
+class Pool {
+  t = 0;
+  constructor(params, { random }) {
+    Object.assign(this, { random, params, show: true, told: 0, knocks: 0 });
+    this.#rack();
+    this.#strike(RACKS[params.rack].show);
+  }
+  #rack() {
+    this.balls = [SPOT, ...RACKS[this.params.rack].balls].map(([x, y]) => ({ x, y }));
+    Object.assign(this, { shots: 0, cheats: 0, refused: -9, phase: "aim", since: 0, event: null, last: null, kept: null, wave: null, real: null, point: null, asked: -1, held: false, peak: 0 });
+  }
+  get left() {
+    return this.balls.filter((b, i) => i && b.in === undefined).length;
+  }
+  /** A shot from the hand. The first one racks the balls again and starts the count. */
+  strike(vx, vy) {
+    if (this.show) {
+      this.#rack();
+      this.show = false;
+    }
+    if (this.phase === "done") this.#settle();
+    if (this.phase !== "aim" || !this.left) return;
+    this.shots++;
+    this.last = { balls: this.balls.map((b) => ({ ...b })), v: [vx, vy] };
+    this.#strike([vx, vy]);
+  }
+  /** The last shot once more, as the settings are now. It changes nothing in the game. */
+  replay() {
+    if (this.show || !this.last || this.phase === "run" || this.phase === "wait") return;
+    if (this.phase === "done") this.#settle();
+    this.kept ??= this.balls;
+    this.balls = this.last.balls.map((b) => ({ ...b }));
+    this.#strike(this.last.v);
+  }
+  #strike(v) {
+    const { balls, params, random } = this;
+    Object.assign(this, { phase: "run", since: 0, event: null, v, point: null, asked: -1, held: false, peak: 0, hits: 0 });
+    this.told++;
+    this.wave = this.real = null;
+    if (params.mode === "classical") {
+      this.real = balls.map((b, i) => ({ ...b, vx: i ? 0 : v[0], vy: i ? 0 : v[1] }));
+      this.ticks = 0;
+    } else this.wave = new Branches({ balls, v, sigma: sharpness(params), hbar: params.hbar, rate: rateOf(params), random, most: params.beams });
+  }
+  /** Somebody looks. If the balls still roll, they go on from there as on an ordinary table. */
+  look() {
+    if (!this.wave || (this.phase !== "run" && this.phase !== "wait")) return;
+    const { chance, balls } = this.wave.look();
+    this.#settled({ kind: "looked", chance, from: this.wave.count }, balls);
+  }
+  /**
+   * The cheat, where it is switched on: the ball meant at a place is there, whatever its chance was. In the mouth of a pocket it is the likeliest ball in
+   * that pocket, and of those rather a coloured one. Where there is hardly any chance nothing happens, and the table says so.
+   */
+  cheat(x, y) {
+    if (this.params.cheat !== "on" || !this.wave || (this.phase !== "run" && this.phase !== "wait")) return;
+    const { wave } = this;
+    const from = wave.count;
+    let [ball, at] = [-1, [min(max(x, -HX), HX), min(max(y, -HY), HY)]];
+    const hole = POOL.pockets.findIndex(([a, b, r]) => hypot(x - a, y - b) < 0.86 * r);
+    if (hole >= 0) {
+      const in_ = wave.potted().map((all, i) => (this.balls[i].in === undefined ? all[hole] : 0));
+      const best = in_.indexOf(max(...in_.slice(1)), 1);
+      [ball, at] = [in_[best] > 0.004 ? best : 0, hole];
+    } else ball = pick(wave.now(), wave.n, at, this.asked)?.ball ?? -1;
+    const made = ball >= 0 && wave.choose(ball, at);
+    this.point = null;
+    this.held = false;
+    if (!made) {
+      this.refused = this.t;
+      return;
+    }
+    if (!this.show && !this.kept) this.cheats++;
+    this.#settled({ kind: "cheat", chance: made.chance, from, ball, hole }, made.balls);
+  }
+  #settled(event, balls) {
+    this.event = { ...event, at: this.t };
+    this.told++;
+    this.real = balls.map((b) => (b.in !== undefined ? { ...b, vx: 0, vy: 0 } : b));
+    this.ticks = this.wave.ticks;
+    this.wave = null;
+    this.point = null;
+    if (this.phase === "wait") this.#done();
+  }
+  #done() {
+    this.phase = "done";
+    this.since = 0;
+    this.told++;
+    const was = this.balls;
+    this.balls = apart(this.real.map((b) => (b.in !== undefined ? { in: b.in, x: b.x, y: b.y } : { x: b.x, y: b.y })));
+    this.real = null;
+    const fell = this.balls.map((b, i) => i).filter((i) => this.balls[i].in !== undefined && was[i].in === undefined);
+    this.result = { fell: fell.filter(Boolean), scratch: fell.includes(0) };
+    if (this.result.scratch && !this.kept && !this.show) this.shots++;
+  }
+  /** Ready for the next shot: the cue ball back on its spot if it had dropped, and after a replay everything as it was. */
+  #settle() {
+    if (this.phase !== "done") return;
+    this.phase = "aim";
+    if (this.kept) {
+      this.balls = this.kept;
+      this.kept = null;
+      this.event = null;
+    } else if (this.balls[0].in !== undefined) {
+      this.balls[0] = { x: SPOT[0], y: SPOT[1] };
+      apart(this.balls);
+    }
+  }
+  /**
+   * What if this ball were there? The others then show where they would be. Nobody looks, so it changes nothing, but it puts off the collapse at the end
+   * of a shot for as long as a finger is down, `held`, and for a pause after that.
+   */
+  ask(x, y, held = false) {
+    this.point = x === undefined ? null : [x, y];
+    if (!this.point) this.asked = -1;
+    this.held = held && this.point !== null;
+    if (this.phase === "wait" && this.point && pick(this.wave.now(), this.wave.n, this.point, this.asked)) this.rest = FILM.wait;
+  }
+  advance(by) {
+    this.t += by;
+    for (let left = by; left > 1e-9;) {
+      if (this.phase === "aim") return;
+      if (this.phase === "wait") {
+        const alone = !this.wave.rate && (this.show || this.params.settle !== "look") && !this.held; // whether the clouds collapse after a pause
+        const go = alone ? min(left, this.rest) : left;
+        this.since += go;
+        left -= go;
+        if (this.wave.rate) this.#finish();
+        else if (alone && (this.rest -= go) < 1e-9) this.look();
+        continue;
+      }
+      const whole = this.phase === "run" ? FILM.long : FILM.wait;
+      const go = min(left, whole - this.since);
+      this.since += go;
+      left -= go;
+      if (this.phase === "run") this.#film();
+      if (this.since < whole - 1e-9) continue;
+      if (this.phase === "run") {
+        if (this.real) this.#done();
+        else {
+          this.phase = "wait";
+          this.since = 0;
+          this.rest = FILM.wait;
+          this.finished = 0;
+        }
+      } else if (this.show) {
+        this.#rack();
+        this.#strike(RACKS[this.params.rack].show);
+      } else this.#settle();
+    }
+  }
+  #film() {
+    const t = film(this.since);
+    if (this.wave) {
+      const before = this.wave.hits;
+      this.wave.to(t);
+      this.knocks += this.wave.hits - before;
+      this.peak = max(this.peak, this.wave.count);
+      return;
+    }
+    const goal = floor(t / POOL.tick + 1e-6);
+    for (; this.ticks < goal; this.ticks++) roll(this.real, POOL.tick, (kind) => (this.knocks += kind === "ball" ? 1 : 0));
+  }
+  /** The film has stopped, and the collapse goes on, faster and faster, until one branch is all but alone. */
+  #finish() {
+    const { wave } = this;
+    const goal = floor(this.since / 0.05 + 1e-6);
+    for (; this.finished < goal && this.phase === "wait"; this.finished++) {
+      wave.collapse(POOL.tick, wave.rate * 1.12 ** this.finished);
+      if (wave.list.reduce((m, b) => max(m, b.w), 0) > 0.98 || this.finished > 90) this.look();
+    }
+  }
+  set(params, changed) {
+    const was = this.params;
+    this.params = params;
+    if (changed.includes("rack")) {
+      this.#rack();
+      if (this.show) this.#strike(RACKS[params.rack].show);
+    } else if (this.show) {
+      if (changed.length) {
+        this.#rack();
+        this.#strike(RACKS[params.rack].show);
+      }
+    } else if (params.mode !== was.mode && this.last) {
+      // The same shot the other way.
+      if (this.phase === "run" || this.phase === "wait") {
+        this.balls = this.last.balls.map((b) => ({ ...b }));
+        this.#strike(this.last.v);
+      } else this.replay();
+    } else if (this.wave && rateOf(params) !== rateOf(was)) this.wave.rate = rateOf(params);
+    return true;
+  }
+  again() {
+    this.show = false;
+    this.#rack();
+  }
+  frame() {
+    const { phase, params, event, shots, show, since, wave, real, told, knocks, kept, result, left, hits, cheats } = this;
+    const out = { phase, event, shots, show, since, told, knocks, left, hits, replay: Boolean(kept), result: phase === "done" ? result : null, again: Boolean(this.last), n: this.balls.length, hbar: params.hbar, cheats, cheat: params.cheat === "on", refused: this.t - this.refused < 1.8 };
+    out.extent = { x0: -POOL.half[0] - POOL.ball, x1: POOL.half[0] + POOL.ball, y0: -POOL.half[1] - POOL.ball, y1: POOL.half[1] + POOL.ball };
+    // The physics goes in ticks, and slower and slower as the film does. So that the picture moves in every frame, it is drawn between two ticks.
+    const on = phase === "run" ? max(film(since) - (wave ?? this).ticks * POOL.tick, 0) : 0;
+    if (!wave) {
+      let balls = real ?? this.balls;
+      if (real && on) roll((balls = real.map((b) => ({ ...b }))), on);
+      out.balls = balls.map(({ x, y, in: p }) => ({ x, y, p }));
+      return out;
+    }
+    // While nothing moves the same clouds serve again.
+    const key = `${wave.ticks} ${on} ${this.finished ?? 0} ${phase} ${this.point}`;
+    if (this.seen?.wave !== wave || this.seen.key !== key) this.seen = { wave, key, ...clouds(wave, on, this.point, this.asked) };
+    const { sure, potted, peaks, asked } = this.seen;
+    this.asked = asked?.ball ?? -1;
+    if (this.sized?.list !== wave.list) this.sized = { list: wave.list, bytes: wave.bytes().shared, full: wave.full };
+    const { bytes, full } = this.sized;
+    const [map, ghost] = [this.seen.map, this.seen.ghost].map((all) => all?.map((m) => m?.slice() ?? null) ?? null);
+    return {
+      ...out, balls: sure, map, ghost, spare: [...map, ...(ghost ?? [])].filter(Boolean), potted, peaks, asked, branches: wave.count, full, bytes,
+      rate: wave.rate, point: this.point, alone: params.settle === "stop",
+    };
+  }
+}
+
+// --- clouds ----------------------------------------------------------------------------------------------------------------------------------
+/** Points of a round Gaussian of width 1, each with its share. */
+const ROUND = (() => {
+  const all = [];
+  for (let p = -7; p <= 7; p++) for (let q = -7; q <= 7; q++) if (p * p + q * q < 52) all.push([p / 2.4, q / 2.4, exp(-(p * p + q * q) / 11.52)]);
+  const sum = all.reduce((s, [, , v]) => s + v, 0);
+  return all.map(([p, q, v]) => [p, q, v / sum]);
+})();
+const MAP = { w: 240, h: 120, cell: 0.15 }; // the whole table, from cushion to cushion
+/** Which ball somebody means who points at a place, and its chance to be there: the likeliest, but the one of a moment ago unless another is clearly likelier. */
+function pick(list, n, [x, y], was) {
+  const chance = new Float64Array(n);
+  const waves = new Map(); // a wave is spread out itself, and many branches share it
+  for (const { w, balls } of list) for (let i = 0; i < n; i++) {
+    const b = balls[i];
+    if (b.c) {
+      if (!waves.has(b)) waves.set(b, fitting(b, x, y)[0]);
+      chance[i] += w * waves.get(b);
+    } else if (b.in === undefined && (b.x - x) ** 2 + (b.y - y) ** 2 < POOL.ball ** 2) chance[i] += w;
+  }
+  let ball = chance.indexOf(max(...chance));
+  if (was >= 0 && chance[was] > 0.6 * chance[ball]) ball = was;
+  return chance[ball] > 0.004 ? { ball, chance: chance[ball] } : null;
+}
+/** The balls of a branch a little later, less than a tick. Of what happens meanwhile only its next hit counts, and a cushion by `fold`. */
+function soon({ balls, next }, now, on) {
+  if (!on || next?.[1] !== "ball" || next[0] >= now + on) return balls;
+  const [t, , i, j] = next;
+  const out = balls.slice();
+  const [a, b] = [i, j].map((k) => ({ ...balls[k] }));
+  // To the hit, and then as far back from it with the new velocities: from there both go on by the same step as the others.
+  for (const one of [a, b]) {
+    one.x += one.vx * (t - now);
+    one.y += one.vy * (t - now);
+  }
+  knock(a, b);
+  for (const one of [a, b]) {
+    one.x -= one.vx * (t - now);
+    one.y -= one.vy * (t - now);
+  }
+  out[i] = a;
+  out[j] = b;
+  return out;
+}
+/**
+ * How likely each spot is covered by each ball, a time `on` after the last tick: its places in all branches, each as large as a ball. A ball that is in
+ * one place in all of them comes back in `sure`. With a `point`, only the branches count in which the ball meant is there; `ghost` is then how likely it
+ * was with all of them. `potted` is how each stands with the pockets, and `peaks` where each is likeliest.
+ */
+function clouds(wave, on, point, was) {
+  const list = wave.now();
+  const { n } = wave;
+  const all = list.map((it) => soon(it, wave.t, on));
+  const near = (x, y) => (fold(x, HX) - point[0]) ** 2 + (fold(y, HY) - point[1]) ** 2 < POOL.ball ** 2;
+  const waves = new Map();
+  const there = (b) => {
+    if (b.in !== undefined) return 0;
+    if (!b.c) return near(b.x + b.vx * on, b.y + b.vy * on) ? 1 : 0;
+    if (!waves.has(b)) waves.set(b, fitting(later(b, on), ...point)[0]);
+    return waves.get(b);
+  };
+  const asked = point && pick(list, n, point, was);
+  let weight = null;
+  if (asked) {
+    weight = list.map((it, m) => it.w * there(all[m][asked.ball]));
+    asked.chance = weight.reduce((a, b) => a + b, 0);
+    if (asked.chance > 0.002) weight = weight.map((w) => w / asked.chance);
+    else weight = null;
+  }
+  const [whole, part] = [new Float64Array(list.length), new Float64Array(list.length)];
+  const map = [];
+  const sure = [];
+  const peaks = [];
+  const ghost = weight ? [] : null;
+  const potted = Array.from({ length: n }, () => POOL.pockets.map(() => 0));
+  for (let i = 0; i < n; i++) {
+    // Many branches share a ball, so each is drawn once, with the chances of all of them.
+    const seen = new Map();
+    for (let m = 0; m < list.length; m++) {
+      const b = all[m][i];
+      let k = seen.get(b);
+      if (k === undefined) {
+        seen.set(b, (k = seen.size));
+        whole[k] = part[k] = 0;
+      }
+      whole[k] += list[m].w;
+      if (weight) part[k] += weight[m];
+    }
+    if (seen.size === 1) {
+      const [only] = seen.keys();
+      if (only.in !== undefined) potted[i][only.in] = 1;
+      if (!only.c) {
+        sure.push({ x: fold(only.x + only.vx * on, HX), y: fold(only.y + only.vy * on, HY), p: only.in });
+        for (const list of [map, peaks, ghost]) list?.push(null);
+        continue;
+      }
+    }
+    sure.push(null);
+    EDGES.fill(0);
+    if (weight) PART.fill(0);
+    for (const [b, m] of seen) {
+      const [v, u] = [whole[m], part[m]];
+      if (b.in !== undefined) {
+        potted[i][b.in] += weight ? u : v;
+        continue;
+      }
+      if (!b.c) {
+        stamp(fold(b.x + b.vx * on, HX), fold(b.y + b.vy * on, HY), v, EDGES, u, PART);
+        continue;
+      }
+      // A wave, as points on its own axes.
+      const { x, y, c } = later(b, on);
+      const a = sqrt(c[0]);
+      const k = c[1] / a;
+      const d = sqrt(max(c[5] - k * k, 0));
+      const spots = ROUND.map(([p, q, part]) => [x + a * p, y + k * p + d * q, part]);
+      // Of the wave of the ball meant, only the part that is there.
+      const meant = u && i === asked.ball ? spots.map(([x, y, part]) => (near(x, y) ? part : 0)) : null;
+      const all = meant?.reduce((s, v) => s + v, 0) || 0;
+      spots.forEach(([x, y, part], m) => stamp(fold(x, HX), fold(y, HY), v * part, EDGES, all ? (u * meant[m]) / all : u * part, PART));
+    }
+    const [one, peak] = added(weight ? PART : EDGES);
+    map.push(one);
+    peaks.push(peak);
+    ghost?.push(added(EDGES)[0]);
+  }
+  return { map, ghost, sure, potted, peaks, asked: weight ? asked : null };
+}
+const EDGES = new Float64Array((MAP.w + 1) * MAP.h);
+const PART = new Float64Array((MAP.w + 1) * MAP.h);
+/** A ball at (x, y) with the chance `v`: in each row only where it begins and where it ends, each shared between two cells. The same into `other` with `u`. */
+function stamp(x, y, v, edges, u, other) {
+  const { h, cell } = MAP;
+  const wide = MAP.w + 1;
+  const p = (x + 18) / cell;
+  const q = (y + 9) / cell - 0.5;
+  const r = POOL.ball / cell;
+  const last = min(floor(q + r), h - 1);
+  for (let j = max(Math.ceil(q - r), 0), row = j * wide; j <= last; j++, row += wide) {
+    const half = sqrt(r * r - (j - q) * (j - q));
+    const a = p - half;
+    const b = p + half;
+    const k = a | 0;
+    const l = b | 0;
+    const f = a - k;
+    const g = b - l;
+    if (v) {
+      edges[row + k] += v - v * f;
+      edges[row + k + 1] += v * f;
+      edges[row + l] -= v - v * g;
+      edges[row + l + 1] -= v * g;
+    }
+    if (u) {
+      other[row + k] += u - u * f;
+      other[row + k + 1] += u * f;
+      other[row + l] -= u - u * g;
+      other[row + l + 1] -= u * g;
+    }
+  }
+}
+/** The chances from their edges, and the largest of them with its place. */
+function added(edges) {
+  const { w, h, cell } = MAP;
+  const out = new Float32Array(w * h);
+  let [best, at] = [0, 0];
+  for (let j = 0, q = 0, e = 0; j < h; j++, e++) {
+    let sum = 0;
+    for (let i = 0; i < w; i++, q++, e++) {
+      sum += edges[e];
+      if (sum < 1e-9) continue;
+      out[q] = sum;
+      if (sum > best) [best, at] = [sum, q];
+    }
+  }
+  return [out, best ? [best, ((at % w) + 0.5) * cell - 18, (floor(at / w) + 0.5) * cell - 9] : null];
+}
+
+// --- hands -------------------------------------------------------------------------------------------------------------------------------------
+const PULL = 0.5;
+/** The strike for a line from the cue ball to a place: the longer, the harder. */
+const struck = ([x, y], [a, b]) => {
+  const long = hypot(a - x, b - y);
+  const v = long < 1.4 ? 0 : min(PULL * long, POOL.fastest);
+  return [(v * (a - x)) / (long || 1), (v * (b - y)) / (long || 1)];
+};
+const cueOf = ({ show, balls }) => (show ? SPOT : balls[0]?.p === undefined && balls[0] ? [balls[0].x, balls[0].y] : SPOT);
+const ready = ({ show, phase, left }) => show || (left > 0 && (phase === "aim" || phase === "done"));
+const spread = ({ frame: { phase, show } }) => !show && (phase === "wait" || phase === "run");
+const hand = {
+  down(p, state, view) {
+    const { frame, keep } = state;
+    const on = lay(frame.extent, state);
+    if (!on.inside(p.x, p.y)) return false;
+    if (spread(state)) {
+      if (frame.map) view.act("ask", ...on.find(p.x, p.y), Boolean(p.touch || frame.cheat));
+      keep.asks = true;
+      return true;
+    }
+    if (!ready(frame) || frame.replay) return frame.replay;
+    keep.draft = on.find(p.x, p.y);
+    return true;
+  },
+  move(p, state, view) {
+    const { frame, keep } = state;
+    const on = lay(frame.extent, state);
+    if (keep.asks && frame.map) view.act("ask", ...on.find(p.x, p.y), Boolean(p.touch || frame.cheat));
+    else if (keep.draft) keep.draft = on.find(p.x, p.y);
+    return true;
+  },
+  up(p, state, view) {
+    const { frame, keep } = state;
+    const { draft } = keep;
+    keep.draft = null;
+    if (keep.asks) {
+      keep.asks = false;
+      const on = p && lay(frame.extent, state);
+      if (frame.cheat && frame.map && on?.inside(p.x, p.y)) view.act("cheat", ...on.find(p.x, p.y));
+      else if (p?.touch) view.act("ask");
+      return true;
+    }
+    if (!draft) return true;
+    const v = struck(cueOf(frame), draft);
+    if (v[0] || v[1]) {
+      view.act("strike", ...v);
+      // The mouse is still over the table, so from now on it asks.
+      const on = p && !p.touch && lay(frame.extent, state);
+      if (on && on.inside(p.x, p.y)) view.act("ask", ...on.find(p.x, p.y));
+      view.play();
+    }
+    return true;
+  },
+  cancel(p, { keep }, view) {
+    if (keep.asks) view?.act("ask");
+    keep.draft = null;
+    keep.asks = false;
+    return true;
+  },
+  over(p, state, view) {
+    if (!spread(state) || !state.frame.map) return true;
+    const on = lay(state.frame.extent, state);
+    if (on.inside(p.x, p.y)) view.act("ask", ...on.find(p.x, p.y));
+    return true;
+  },
+  leave(p, { frame, keep }, view) {
+    if (frame.point) view.act("ask");
+    keep.draft = null;
+    return true;
+  },
+  /** Arrow keys turn and lengthen the line, Enter strikes, and with the balls spread out Enter looks. */
+  key(key, state, view) {
+    const { frame, keep } = state;
+    if (spread(state)) {
+      if (key !== "Enter" && key !== " ") return false;
+      view.act("look");
+      return true;
+    }
+    if (!ready(frame) || frame.replay) return false;
+    const at = cueOf(frame);
+    const line = keep.draft ?? [at[0] + 8, at[1]];
+    let [long, way] = [hypot(line[0] - at[0], line[1] - at[1]), atan2(line[1] - at[1], line[0] - at[0])];
+    if (key === "ArrowLeft") way += 0.02;
+    else if (key === "ArrowRight") way -= 0.02;
+    else if (key === "ArrowUp") long = min(long + 0.5, POOL.fastest / PULL);
+    else if (key === "ArrowDown") long = max(long - 0.5, 1.5);
+    else if (key === "Escape") return this.cancel(null, { keep }, null);
+    else if ((key === "Enter" || key === " ") && keep.draft) return this.up(null, state, view);
+    else return false;
+    keep.draft = [at[0] + long * cos(way), at[1] + long * sin(way)];
+    return true;
+  },
+};
+
+// --- the picture -------------------------------------------------------------------------------------------------------------------------------
+/** The balls' colours tell them apart and are no phases, which the notes say. The cue ball has none. */
+const TURNS = [0, 0.62, 0.3, 0.12, 0.8, 0.45, 0];
+const tint = TURNS.map((u) => phaseColour(cos(2 * PI * u), sin(2 * PI * u)));
+const colour = (i, theme) => (i ? css(tint[i]) : theme.strong);
+
+function ball(c, on, theme, i, x, y, veil = 1) {
+  const [u, v] = on.put(x, y);
+  const r = POOL.ball * on.k;
+  c.globalAlpha = veil;
+  disc(c, u, v, r - 0.75, i ? colour(i, theme) : theme.light ? theme.paper : theme.strong, i ? null : theme.ink, 1.5);
+  if (i) {
+    disc(c, u, v, 0.52 * r, theme.paper);
+    number(c, theme, i, u, v, r);
+  }
+  c.globalAlpha = 1;
+}
+function number(c, theme, i, u, v, r) {
+  const font = c.font;
+  c.font = font.replace(/[\d.]+px/, `${max(0.72 * r, 7).toFixed(1)}px`);
+  c.fillStyle = theme.ink;
+  c.textAlign = "center";
+  c.fillText(String(i), u, v + 0.26 * r);
+  c.font = font;
+}
+
+const FINE = 65535;
+/** What is drawn for a chance of k/FINE. Small chances are drawn stronger than they are, or nobody would see them. */
+const strong = [0.52, 0.42].map((power) => Float32Array.from({ length: FINE + 1 }, (_, k) => (k / FINE) ** power));
+const GHOST = 0.3; // how strong the clouds of all branches stay while somebody points
+/** The clouds, over the cloth. */
+function haze(c, { frame: { map, ghost }, theme, keep }, on) {
+  const { w, h } = MAP;
+  const { turned } = on;
+  const [width, height] = turned ? [h, w] : [w, h];
+  const white = theme.light ? [0.02, 0.02, 0.025] : [1, 1, 1];
+  const [r0, g0, b0] = theme.ground.map((v) => (theme.light ? v * 0.93 : v + 0.008));
+  const table = strong[theme.light ? 1 : 0];
+  const none = [r0, g0, b0].map((v) => level(min(v, 1)));
+  const light = (keep.light ??= new Float32Array(4 * w * h)).fill(0);
+  map.forEach((m, k) => {
+    if (!m) return;
+    const [tr, tg, tb] = k ? tint[k] : white;
+    const back = ghost?.[k];
+    for (let q = 0, p = 0; q < m.length; q++, p += 4) {
+      let a = m[q] ? table[min(m[q] * FINE + 0.5, FINE) | 0] : 0;
+      if (back?.[q]) a = max(a, GHOST * table[min(back[q] * FINE + 0.5, FINE) | 0]);
+      if (!a) continue;
+      light[p] += a * tr;
+      light[p + 1] += a * tg;
+      light[p + 2] += a * tb;
+      light[p + 3] += a;
+    }
+  });
+  pixels(c, {
+    width, height, at: on.at, keep: (keep.sheet ??= {}),
+    fill: (out) => {
+      for (let j = 0, q = 0; j < h; j++) {
+        for (let i = 0; i < w; i++, q += 4) {
+          const p = 4 * (turned ? (w - 1 - i) * width + (h - 1 - j) : (h - 1 - j) * width + i);
+          const all = light[q + 3];
+          if (!all) {
+            out[p] = none[0];
+            out[p + 1] = none[1];
+            out[p + 2] = none[2];
+            out[p + 3] = 255;
+            continue;
+          }
+          const s = all > 1 ? 1 / all : 1;
+          const rest = all > 1 ? 0 : 1 - all;
+          out[p] = level(min(light[q] * s + rest * r0, 1));
+          out[p + 1] = level(min(light[q + 1] * s + rest * g0, 1));
+          out[p + 2] = level(min(light[q + 2] * s + rest * b0, 1));
+          out[p + 3] = 255;
+        }
+      }
+    },
+  });
+}
+
+function draw(c, state) {
+  const { frame, params, theme, keep } = state;
+  const { balls, map, phase, since, potted, result } = frame;
+  const on = lay(frame.extent, state);
+  const k = on.k;
+  if (map) haze(c, state, on);
+  else {
+    c.fillStyle = theme.well;
+    c.fillRect(...on.at);
+  }
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 2;
+  c.strokeRect(...on.at);
+  c.save();
+  c.beginPath();
+  c.rect(...on.at);
+  c.clip();
+  POOL.pockets.forEach(([x, y, r]) => {
+    // A ball drops when its middle gets within r, so the hole is drawn so large that a ball there would hang over its edge.
+    const [u, v] = on.put(x * 1.045, y * 1.06);
+    disc(c, u, v, 0.86 * r * k, theme.light ? theme.ink : theme.paper, theme.rule, 1.5);
+  });
+  c.restore();
+  balls.forEach((b, i) => {
+    if (b && b.p === undefined) ball(c, on, theme, i, b.x, b.y);
+  });
+  if (map) labels(c, state, on);
+  if (potted) tags(c, on, theme, potted);
+  if (phase === "done" && since < 0.7 && frame.event) balls.forEach((b) => {
+    if (!b) return;
+    const [u, v] = on.put(b.x, b.y);
+    disc(c, u, v, k * (POOL.ball + 2.4 * since), null, theme.veil(max(0.8 - 1.2 * since, 0)), 2);
+  });
+  if (map && frame.asked) links(c, on, theme, frame);
+  if (!state.still) status(c, on, theme, frame);
+  if (ready(frame) && !frame.show && !frame.replay && !keep.draft) {
+    // Whose turn it is: the cue ball wears a ring.
+    const [u, v] = on.put(...cueOf(frame));
+    disc(c, u, v, (POOL.ball + 0.45) * k, null, theme.strong, 2);
+  }
+  if (result?.scratch) say(c, on, theme, "The cue ball dropped: one shot more");
+  else if (phase === "done" && !frame.left && !frame.show && !frame.replay) say(c, on, theme, `Cleared in ${frame.shots}${frame.cheats ? `, with ${frame.cheats} ${frame.cheats === 1 ? "cheat" : "cheats"}` : ""}`);
+  if (keep.draft && ready(frame)) guide(c, on, theme, frame, params, keep.draft);
+}
+function say(c, on, theme, words) {
+  const [left, top, wide, tall] = on.at;
+  const long = c.measureText(words).width + 24;
+  c.fillStyle = theme.sheer(0.75);
+  c.fillRect(left + wide / 2 - long / 2, top + tall / 2 - 16, long, 28);
+  c.fillStyle = theme.ink;
+  c.textAlign = "center";
+  c.fillText(words, left + wide / 2, top + tall / 2 + 4);
+}
+/** Its number on every cloud that is mostly in one place. */
+function labels(c, { frame: { peaks }, theme }, on) {
+  peaks.forEach((peak, i) => {
+    if (!peak || !i || peak[0] < 0.4) return;
+    const [u, v] = on.put(peak[1], peak[2]);
+    c.globalAlpha = min(peak[0], 1);
+    disc(c, u, v, 0.52 * POOL.ball * on.k, theme.paper);
+    number(c, theme, i, u, v, POOL.ball * on.k);
+    c.globalAlpha = 1;
+  });
+}
+/** From the place somebody points at, a line to where each of the others would most likely be, the stronger the surer that is. */
+function links(c, on, theme, { point, asked, peaks, balls, n }) {
+  const from = on.put(...point);
+  for (let i = 0; i < n; i++) {
+    if (i === asked.ball) continue;
+    const [sure, x, y] = peaks[i] ?? (balls[i]?.p === undefined && balls[i] ? [1, balls[i].x, balls[i].y] : [0]);
+    if (sure < 0.12) continue;
+    c.globalAlpha = min(0.25 + 0.75 * sure, 1);
+    polyline(c, [from, on.put(x, y)], i ? colour(i, theme) : theme.strong, 1.5, [5, 4]);
+  }
+  c.globalAlpha = 1;
+  disc(c, ...from, POOL.ball * on.k, null, asked.ball ? colour(asked.ball, theme) : theme.strong, 2.5);
+}
+/** What the cheat has done, with the odds against it. */
+const beat = ({ chance, ball, hole }) => {
+  const who = ball ? `Ball ${ball}` : "The cue ball";
+  const odds = chance > 0.95 ? "almost sure anyway" : `a ${(100 * chance).toFixed(chance < 0.095 ? 1 : 0)}% chance, 1 in ${(1 / chance).toFixed(chance > 0.1 ? 1 : 0)}`;
+  return `Post-selected: ${who.toLowerCase()} ${hole >= 0 ? "in that pocket" : "there"} was ${odds}`;
+};
+/** One line on the table, mostly at the lower cushion: what it waits for. */
+function status(c, on, theme, frame) {
+  const { show, replay, phase, map, asked, alone, rate, left, event, refused, cheat } = frame;
+  let words = "";
+  if (refused && map) words = "Hardly any chance of a ball there: pick a brighter spot";
+  else if (event?.kind === "cheat" && (phase === "run" || phase === "done")) words = beat(event);
+  else if (show) words = "Press and pull to strike";
+  else if (map && asked) words = `If ${asked.ball ? `ball ${asked.ball}` : "the cue ball"} is here (${(100 * asked.chance).toFixed(asked.chance < 0.095 ? 1 : 0)}%), this is how the others lie`;
+  else if (map && phase === "wait") words = rate ? "Collapsing…" : alone ? "Stopped, about to collapse…" : "Press Look, then strike again";
+  else if (map) words = cheat ? "Cheat: press where a ball shall be" : "Point anywhere to see how the balls are linked";
+  else if (!replay && left && ready(frame)) words = "Your shot: press and pull";
+  if (!words) return;
+  const [a, top, wide, tall] = on.at;
+  const long = c.measureText(words).width + 16;
+  // Not over a ball that lies still.
+  const r = POOL.ball * on.k;
+  const free = (share) => !frame.balls.some((b) => {
+    if (!b || b.p !== undefined || phase === "run") return false;
+    const [u, v] = on.put(b.x, b.y);
+    return Math.abs(v - top - share * tall) < r + 12 && Math.abs(u - a - wide / 2) < r + long / 2;
+  });
+  const y = top + ([0.82, 0.18, 0.66, 0.34].find(free) ?? 0.82) * tall;
+  c.fillStyle = theme.sheer(0.7);
+  c.fillRect(a + wide / 2 - long / 2, y - 14, long, 21);
+  c.fillStyle = theme.ink;
+  c.textAlign = "center";
+  c.fillText(words, a + wide / 2, y + 1);
+}
+/** At each pocket the balls that may be in it, the likeliest first, each with its chance. */
+function tags(c, on, theme, potted) {
+  const [left, top, wide, tall] = on.at;
+  const r = min(max(0.42 * on.k, 6.5), 11);
+  const step = 2 * r + 5;
+  POOL.pockets.forEach(([x, y], p) => {
+    const some = potted.map((chance, i) => [chance[p], i]).filter(([v]) => v > 0.015).sort((a, b) => b[0] - a[0]).slice(0, 3);
+    if (!some.length) return;
+    const [u, v] = on.put(x, y);
+    // Next to the pocket, inside the table.
+    const box = [2 * r + 38, some.length * step];
+    const a = min(max(u - box[0] / 2, left + 5), left + wide - box[0] - 5);
+    const b = min(max(v - box[1] / 2, top + 5), top + tall - box[1] - 3);
+    c.fillStyle = theme.sheer(0.72);
+    c.fillRect(a - 2, b - 2, box[0] + 4, box[1] + 1);
+    some.forEach(([chance, i], m) => {
+      const y = b + m * step + r + 1;
+      disc(c, a + r + 1, y, r, i ? colour(i, theme) : theme.light ? theme.paper : theme.strong, i ? null : theme.ink, 1);
+      if (i) number(c, theme.light ? { ink: theme.strong } : { ink: theme.paper }, i, a + r + 1, y, 1.25 * r);
+      c.fillStyle = theme.ink;
+      c.textAlign = "left";
+      c.fillText(`${(100 * chance).toFixed(0)}%`, a + 2 * r + 5, y + 4);
+    });
+  });
+}
+/** The line of a shot up to the first ball it would meet on an ordinary table, that ball's way, and how uncertain the cue ball's own way is. */
+function guide(c, on, theme, frame, params, to) {
+  const at = cueOf(frame);
+  const v = struck(at, to);
+  const speed = hypot(...v);
+  const [x, y] = on.put(...at);
+  disc(c, x, y, POOL.ball * on.k, theme.veil(0.12), theme.veil(0.9), 1.5);
+  if (!speed) return;
+  const u = [v[0] / speed, v[1] / speed];
+  const others = frame.show ? RACKS[params.rack].balls.map(([x, y]) => ({ x, y })) : frame.balls.slice(1).filter((b) => b.p === undefined);
+  let [first, target] = [Infinity, null];
+  for (const b of others) {
+    const t = meets(at[0] - b.x, at[1] - b.y, ...u, TOUCH);
+    if (t < first) [first, target] = [t, b];
+  }
+  const rail = min(...[0, 1].map((i) => (u[i] ? ((u[i] > 0 ? POOL.half[i] : -POOL.half[i]) - at[i]) / u[i] : Infinity)));
+  const long = max(min(first, rail), 0);
+  const end = [at[0] + u[0] * long, at[1] + u[1] * long];
+  if (params.mode === "quantum") {
+    // Two spreads each way, of where the cue ball's middle will be.
+    const s = sharpness(params);
+    const drift = params.hbar / (2 * s * speed);
+    const sides = [1, -1].map((side) => Array.from({ length: 9 }, (_, m) => {
+      const l = (long * m) / 8;
+      const w = 2 * side * hypot(s, drift * l);
+      return on.put(at[0] + u[0] * l - u[1] * w, at[1] + u[1] * l + u[0] * w);
+    }));
+    c.beginPath();
+    [...sides[0], ...sides[1].reverse()].forEach(([a, b], m) => (m ? c.lineTo(a, b) : c.moveTo(a, b)));
+    c.closePath();
+    c.fillStyle = theme.veil(0.16);
+    c.fill();
+  }
+  polyline(c, [[x, y], on.put(...end)], theme.strong, 1.5);
+  if (target && first <= rail) {
+    disc(c, ...on.put(...end), POOL.ball * on.k, null, theme.veil(0.8), 1.25);
+    const [nx, ny] = [(target.x - end[0]) / TOUCH, (target.y - end[1]) / TOUCH];
+    const part = (nx * u[0] + ny * u[1]) * speed;
+    polyline(c, [on.put(target.x, target.y), on.put(target.x + nx * part * 1.1, target.y + ny * part * 1.1)], theme.veil(0.8), 1.5, [5, 4]);
+  }
+  c.fillStyle = theme.ink;
+  c.textAlign = "center";
+  const [a, b] = on.put(at[0], at[1]);
+  c.fillText(`${((100 * speed) / POOL.fastest).toFixed(0)}% power`, a, b - POOL.ball * on.k - 8);
+}
+
+/** For each ball, the chance that it is in a pocket. */
+function bars(c, { frame, theme, w, h }) {
+  const { potted, balls, n } = frame;
+  const row = min((h - 6) / n, 26);
+  c.textAlign = "left";
+  for (let i = 0; i < n; i++) {
+    const y = 3 + i * row;
+    const p = potted ? potted[i].reduce((a, b) => a + b, 0) : balls[i]?.p !== undefined ? 1 : 0;
+    c.fillStyle = theme.soft;
+    c.fillText(i ? `Ball ${i}` : "Cue", 0, y + 0.68 * row);
+    c.fillStyle = theme.trough;
+    c.fillRect(48, y + 0.2 * row, w - 100, 0.6 * row);
+    c.fillStyle = i ? colour(i, theme) : theme.strong;
+    c.fillRect(48, y + 0.2 * row, (w - 100) * p, 0.6 * row);
+    c.fillStyle = theme.ink;
+    c.fillText(`${(100 * p).toFixed(0)}%`, w - 44, y + 0.68 * row);
+  }
+}
+
+const many = (v) => (v < 1e4 ? String(Math.round(v)) : `${(v / 10 ** floor(Math.log10(v))).toFixed(0)}×10${String(floor(Math.log10(v))).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])}`);
+const angle = ({ hbar, grip }, speed = POOL.fastest) => ((hbar / (2 * sharpness({ hbar, grip }) * speed)) * 180) / PI;
+const names = (list) => (list.length === 1 ? `Ball ${list[0]}` : `Balls ${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
+const it_ = define({
+  name: "pool",
+  title: "Quantum pool",
+  tab: "Pool",
+  shape: "full",
+  kind: "games",
+  line: "Strike the cue ball, and every ball is in many places until you look.",
+  thumb: { from: 0, to: 9, seconds: 6, width: 520, params: { rack: "six" } },
+  modes: "mode",
+  params: {
+    mode: choice("The table", [["quantum", "Quantum"], ["classical", "Classical"]], "quantum"),
+    rack: choice("Balls", Object.entries(RACKS).map(([name, { words }]) => [name, words]), "three"),
+    hbar: range("How quantum", [0.003, 0.1, 0.001], 0.015, { log: true, text: (v) => `ħ = ${v.toFixed(3)}`, off: ({ mode }) => mode === "classical" }),
+    grip: range("The strike: sharp in angle, or in place", [0.4, 2.5, 0.1], 1, {
+      off: ({ mode }) => mode === "classical",
+      text: (v, p) => `place ±${((100 * sharpness({ ...p, grip: v })) / TOUCH).toFixed(0)}% of a ball, angle ±${angle({ ...p, grip: v }).toFixed(1)}°`,
+    }),
+    settle: choice("The clouds collapse", [["stop", "When the balls stop"], ["look", "When you press Look"], ["rate", "All the time"]], "stop", { off: ({ mode }) => mode === "classical" }),
+    rate: range("Collapse rate", [0.1, 5, 0.1], 1, { text: (v) => v.toFixed(1), off: ({ mode, settle }) => mode === "classical" || settle !== "rate" }),
+    cheat: choice("Cheat mode", [["off", "Off"], ["on", "Press to choose"]], "off", { off: ({ mode }) => mode === "classical" }),
+    beams: choice("Branches at most", [[300, "300"], [1200, "1,200"], [4000, "4,000"]], 1200, { advanced: true, whole: true, note: "With more of them than this, some are drawn by lot and stand for the rest." }),
+  },
+  clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
+  still: 4.4,
+  heavy: true,
+  backends: ["js"],
+  simulate: (params, { random }) => new Pool(params, { random }),
+  readings: ({ shots, left, branches = 1, bytes = 0 }) => ({ shots, left, branches, bytes }),
+  again: { label: "Rack again", act: "again", play: false },
+  buttons: [
+    { label: "Look", act: "look", main: true, off: ({ map, show }) => !map || show },
+    { label: "Same shot again", act: "replay", play: true, off: ({ again, phase, show }) => !again || show || phase === "run" || phase === "wait" },
+  ],
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "A pool table from above. Press and pull: the cue ball is struck towards your pointer. With the keyboard, left and right arrow keys turn the line, up and down change the power, Enter strikes, and Enter again looks. While the balls roll, pointing at the table shows how the balls are linked.",
+    }),
+    chart: canvas(bars, { label: "For each ball, the chance that it is in a pocket" }),
+  },
+  sound: {
+    says: "A knock for each hit, softer the less likely it is. Rising notes for every ball that turns out to have dropped, and one low note if the cue ball did.",
+    hear: ({ frame }, { frame: was }) => {
+      const notes = [];
+      const more = frame.knocks - was.knocks;
+      if (more > 0.02) notes.push({ body: "knock", pitch: 560, seconds: 0.09, loud: 0.34 * min(sqrt(more), 1) });
+      if (frame.phase === "done" && was.phase !== "done" && frame.result) {
+        if (frame.result.fell.length) notes.push(...inTurn([523, 659, 784, 1047, 1319, 1568].slice(0, frame.result.fell.length + 1), { loud: 0.18, seconds: 0.5 }));
+        if (frame.result.scratch) notes.push({ body: "knock", pitch: 130, seconds: 0.5, loud: 0.34 });
+      }
+      return notes;
+    },
+  },
+  words: [
+    "Press on the table and pull: the cue ball is struck towards your pointer, and the longer the line, the harder. Pot every ball in as few shots as you can.",
+    STORY,
+    "While the balls are spread out, point at the table, or press on it with a finger. A ball that may be there is ringed, and the others, and the chances at the pockets, show how it would stand if it were. This link between their places is what entanglement leaves in them. All else stays as a faint cloud.",
+  ],
+  tell: ({ cheats, show, phase, shots, left, branches, full, bytes, event, result, replay, map, rate, alone, again }, { mode, rack }) => {
+    const { par } = RACKS[rack];
+    const start = show ? "This is a show shot. Pull on the table to play. " : replay ? "The last shot once more. It does not count. " : "";
+    let story;
+    if (phase === "aim") story = shots ? `${left} left after ${shots} ${shots === 1 ? "shot" : "shots"}.${left ? " Your shot." : ""}` : "The balls lie where they lie, as on any table, until you strike.";
+    else if (phase === "done") {
+      const got = result.fell.length ? `${names(result.fell)} dropped.` : "Nothing dropped.";
+      story = `${got}${result.scratch ? " So did the cue ball, which costs a shot." : ""}${event?.kind === "cheat" ? ` ${beat(event)}.` : event ? ` That was one of ${event.from.toLocaleString("en-AU")} branches.` : ""}${!left && !show && !replay ? ` Cleared in ${shots}${cheats ? `, with ${cheats} ${cheats === 1 ? "cheat" : "cheats"}` : ""}. A careful computer needs ${par} on average.` : ""}`;
+    } else if (!map) story = event?.kind === "cheat" ? `${beat(event)}. From there on it is an ordinary table.` : event ? "Somebody has looked, so from there on it is an ordinary table." : "An ordinary table: every ball is in one place.";
+    else if (phase === "run") story = rate ? "Every ball is a wave, and the collapse is picking one branch out of many." : "Every ball is a wave. Each hit has gone every way it can.";
+    else story = rate ? "The balls have stopped, and the collapse settles which branch it was." : alone ? "The balls have stopped, in all these places at once. In a moment they collapse to one. Point at a cloud to put that off." : "The balls have stopped, in all these places at once. Press Look, and they are in one. Then you can strike again.";
+    return {
+      story: start + story,
+      figure: map ? [many(full), "ways the shot has gone"] : [String(shots), shots === 1 ? "shot" : "shots"],
+      key: "Bars: the chance that each ball is in a pocket.",
+      rows: [
+        ["Shots", show ? "–" : `${shots}, with ${left} left`],
+        ...(cheats ? [["Cheats", String(cheats)]] : []),
+        ["Branches kept", map ? `${branches.toLocaleString("en-AU")}, in ${(bytes / 1024).toFixed(0)} kB` : "1"],
+        ["Table", mode === "classical" ? "classical" : rate ? `quantum, collapse rate ${rate}` : "quantum"],
+        ...(again && !show ? [["To compare", "switch the table, and the last shot plays the other way"]] : []),
+      ],
+    };
+  },
+  notes: [
+    ["What is computed", "At the strike every ball becomes a Gaussian wave. The cue ball's has the width you chose, and Heisenberg then sets how sure its angle and speed can be. Such a wave moves and widens by an exact formula. Before a hit the two waves are cut into 400 pairs of thin beams, and later ones into 10 for each beam. Each pair hits or misses as balls do, and both recoil, so in every branch momentum and energy are kept exactly. A branch says where all the balls are, so to find one of them tells of the others."],
+    ["Balls at rest", "A ball with no speed at all would be spread over the whole table. A sharp place would make it fly apart. So each resting ball gets the width √(ħT/2), T being the length of a shot: of all waves it is the narrowest at the end. At ħ = 0.015 that is a tenth of a ball, and it grows by less than half during the shot. So a resting ball has a small speed spread and still looks like a ball."],
+    ["Limit: branches do not interfere", "They are added as chances, not as waves. After a hit that is nearly right, since the other ball's recoil tells the branches apart. What is lost is the fringes and the bending of waves round a ball. So with no fringes the odds here are the same as for ordinary pool with an unsure strike: 60,000 such shots gave the same odds to within 3 or 4 points. What is quantum here is the limit on how sure a strike can be."],
+    ["Limit: what is left of entanglement", "Two waves that hit each other end up entangled, as each recoils from the other. The branches keep the link between the balls' places, which is what you see when you point. They do not keep the phases between branches, and without those a mixture of ordinary balls has the same links. So the table shows what entanglement does to places, but nothing on it could prove that the balls are entangled, as a Bell test does."],
+    ["Limit: how good a hit is", "Two balls that meet were also worked out with the Schrödinger equation on a grid, at ħ = 0.1 and 0.3. The angles agree to 94–97% for square and half-ball hits, and to 84% for a graze, where the real wave bends round the edge by up to 30°. In the exact answer half of all scattering is the shadow, a narrow cone straight ahead. The beams have a sharp shadow without that cone."],
+    ["Limit: how many branches", "A break of six balls has about 40 million branches. At most 1,200 are kept. The rest are not dropped but drawn by lot, and those drawn carry the weight of the others. So no chance is lost, but rare outcomes are rough: a chance shown is usually off by up to 2 points, and by 4 at worst."],
+    ["Limit: racks, cushions and pockets", "Waves of balls that lie close together would overlap. Beams that start inside another ball are moved out. Cushions reflect each beam, with no fringes in front of them. A pocket holds a ball without telling anybody, so a ball can be both in it and on the table until the look."],
+    ["How a shot ends", "Friction is put in by hand: the film slows down evenly and stops after 6 seconds, for the waves and for ordinary balls alike. Nothing in quantum mechanics brings a wave to rest like that. If you look while they roll, they go on from there as ordinary balls."],
+    ["The collapse at the end is a rule of the game", "As it is set at first, the clouds collapse by themselves shortly after the balls have stopped, so that you can strike again. That is not physics: friction that stops a ball does not measure it here. It is the same as pressing Look, with the same odds. A look also gives each ball a velocity, drawn together with its place, but leaves out the kick that so sharp a look would really give. You can also leave it to the button, and then the balls stay spread out for as long as you like."],
+    ["Cheat mode is not a measurement", "Nobody can choose what a measurement finds. Here you can: press a spot in a cloud, or a pocket, and the ball meant there is there. The others then fall into place as they would have, had a look found that ball there, for they are drawn from the branches that go with it. In a laboratory the same thing takes many tries, of which all but the wanted ones are thrown away, and it is called post-selection. The odds shown are the chance that a look would have found the middle of that ball within a ball's radius of the spot, or found it in that pocket. Below 0.4% nothing happens."],
+    ["The collapse all the time", "A random noise then reads every ball's place, weakly and all the time, as in the theory of continuous spontaneous localisation. It favours the branches that agree with what it read, so the odds stay the same, and one branch wins. Two places a ball apart lose their coherence at the rate shown. Left out is the theory's length r_C, beyond which its rate stops growing. The noise also warms the balls: at rate 5 a resting one drifts by a quarter of a ball in a shot. After the film has stopped, the collapse speeds up so that you need not wait."],
+    ["A strong collapse is not the classical table", "It makes the balls be in one place, but it does not make your strike surer. You get one ordinary shot out of many. In 30 tries with three balls it was the shot that the classical switch gives only once, at any rate. So both are here."],
+    ["Colours", "Here a colour tells a ball, and not a phase as in the other labs. Small chances are drawn brighter than they are."],
+    ["Real balls", "A real pool ball is about 10²⁹ times too heavy for any of this. Here ħ is turned up by that much."],
+  ],
+});
+return { default: it_, RACKS, film, sharpness, Pool, struck };
+})();
+
 // js/fluid.js
 const m_js_fluid_js = (() => {
 // A two-dimensional quantum fluid in a box with flat bottom and steep walls, with beams that stir it and a loop that cools it or feeds it at the
@@ -40934,6 +42461,7 @@ const noughts = m_demos_noughts_js.default;
 const numberStates = m_demos_number_states_js.default;
 const pathIntegral = m_demos_path_integral_js.default;
 const periodic = m_demos_periodic_js.default;
+const pool = m_demos_pool_js.default;
 const quantumFluid = m_demos_quantum_fluid_js.default;
 const qubitDecoherence = m_demos_qubit_decoherence_js.default;
 const referenceFrames = m_demos_reference_frames_js.default;
@@ -40959,7 +42487,7 @@ const demos = [
   bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
+  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool,
   densityMatrix, numberStates,
   quantumFluid, scars,
   bragg, superposedBragg,
