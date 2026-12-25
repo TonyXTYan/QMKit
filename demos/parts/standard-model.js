@@ -53,8 +53,14 @@ export const nameOf = (code) => PLAIN[code] ?? (code.endsWith("~") ? kindOf(code
 export const reaction = (ins, outs) => `${ins.map(nameOf).join(" ")} → ${outs.map(nameOf).join(" ")}`;
 
 // --- how quarks mix -------------------------------------------------------------------------------------------------------------
-/** Sizes of the CKM matrix. Its one phase, which tells matter from antimatter, is left out. */
-export const CKM = Object.freeze({ ud: 0.97435, us: 0.22501, ub: 0.003732, cd: 0.22487, cs: 0.97349, cb: 0.04183, td: 0.00858, ts: 0.04111, tb: 0.999118 });
+/** Real CKM matrix with the measured angles and no CP phase. Two entries are negative, so the rows stay orthogonal. */
+const CKM_S12 = 0.22501, CKM_S23 = 0.04183, CKM_S13 = 0.003732;
+const CKM_C12 = Math.sqrt(1 - CKM_S12 ** 2), CKM_C23 = Math.sqrt(1 - CKM_S23 ** 2), CKM_C13 = Math.sqrt(1 - CKM_S13 ** 2);
+export const CKM = Object.freeze({
+  ud: CKM_C12 * CKM_C13, us: CKM_S12 * CKM_C13, ub: CKM_S13,
+  cd: -CKM_S12 * CKM_C23 - CKM_C12 * CKM_S23 * CKM_S13, cs: CKM_C12 * CKM_C23 - CKM_S12 * CKM_S23 * CKM_S13, cb: CKM_S23 * CKM_C13,
+  td: CKM_S12 * CKM_S23 - CKM_C12 * CKM_C23 * CKM_S13, ts: -CKM_C12 * CKM_S23 - CKM_S12 * CKM_C23 * CKM_S13, tb: CKM_C23 * CKM_C13,
+});
 export const mixing = (up, down) => (kindOf(up).kind === "quark" ? CKM[`${up}${down}`] : 1);
 
 // --- the vertices ---------------------------------------------------------------------------------------------------------------

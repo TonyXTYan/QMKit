@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import demo, { gauge, worth } from "../../../demos/standard-model.js";
-import { ALPHA, FERMIONS, GF, MH, MW, MZ, PARTICLES, PB, VERTICES, anti, balance, charges, colourless, kindOf, particle, strengths, strong } from "../../../demos/parts/standard-model.js";
+import { ALPHA, CKM, FERMIONS, GF, MH, MW, MZ, PARTICLES, PB, VERTICES, anti, balance, charges, colourless, kindOf, particle, strengths, strong } from "../../../demos/parts/standard-model.js";
 import { amplitudes, angular, arrows, collide, crossSection, fitting, integral, reactionOf, squared, total, width } from "../../../demos/parts/feynman.js";
 import { DECAYS, MEASURED, MOMENT, alphaAt, decays, hadronic, hadrons, lightLoops, loop, moment, running, toFermions, toGluons, toPhotons } from "../../../demos/parts/rates.js";
 import { GOALS, boardFor, counts, goalOf, join, laidOut, reachOut, read, solve, turn } from "../../../demos/parts/feynman-sandbox.js";
@@ -379,7 +379,7 @@ test("lines of a diagram that is laid out stay apart at every vertex", () => {
 test("every setting of every view draws and tells something sound", () => {
   const settings = [
     ...GOALS.map((g) => ({ goal: g.id })), { goal: "free" }, ...PROCESSES.map(([id]) => ({ view: "processes", process: id })), { view: "processes", process: "bosons", diagrams: "2+3+4+5+6+7" },
-    { view: "processes", process: "pairs", diagrams: "none" }, ...VERTICES.flatMap((v) => (v.legs[0] === "in" ? FERMIONS.map((f) => ({ view: "vertices", vertex: v.id, matter: f })) : [{ view: "vertices", vertex: v.id }])),
+    { view: "processes", process: "pairs", diagrams: "none" }, { view: "processes", process: "hadrons", diagrams: "none" }, ...VERTICES.flatMap((v) => (v.legs[0] === "in" ? FERMIONS.map((f) => ({ view: "vertices", vertex: v.id, matter: f })) : [{ view: "vertices", vertex: v.id }])),
     ...PARTICLES.map((p) => ({ view: "particles", particle: p.id })), ...Object.values(demo.presets),
   ];
   for (const more of settings) {
@@ -405,6 +405,25 @@ test("curves that are drawn finer go through their points and never past them", 
   const c = new Recorder("t-");
   drawBoard(c, geometry(laidOut(reactionOf(["e", "e~"], ["m", "m~"]), 0), [0, 0, 300, 200]), themes.dark);
   assert.match(c.svg(300, 200, { title: "", paper: themes.dark.paper }), /<path/);
+});
+
+test("quark mixing stays unitary, and mixed W pairs cancel at high energy", () => {
+  const row = CKM.ud * CKM.cd + CKM.us * CKM.cs + CKM.ub * CKM.cb;
+  assert.ok(Math.abs(row) < 1e-12, `first two CKM rows have dot product ${row}`);
+  const r = reactionOf(["u", "c~"], ["W+", "W-"]);
+  const m2 = total(squared(r, collide(r, 5000, Math.PI / 2), fitting(r, 5000), { only: [[-1], [1], [0], [0]] }));
+  assert.ok(Math.abs(m2) < 1e-8, `mixed-flavour W pairs at 5 TeV gave |M|² = ${m2}`);
+});
+
+test("hadrons with both switches off, and a join that reuses an end", () => {
+  const empty = ratio(91.1879, [false, false]);
+  assert.equal(empty.R, null);
+  assert.equal(empty.total, 0);
+  assert.equal(empty.muons, 0);
+  const board = laidOut(reactionOf(["e", "e~"], ["m", "m~"]), 0);
+  const again = join(board, ...board.joins[0]);
+  assert.equal(again.board, undefined);
+  assert.match(again.why, /already joined/);
 });
 
 test("the sandbox's sums are those of the core", () => {

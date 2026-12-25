@@ -22,7 +22,7 @@ the small chart adds their arrows end to end, and the table says what those foun
 A line is named by the particle that runs along it into the vertex, and an electron that leaves counts as a positron that enters. Then electric charge, the number of quarks, the number of leptons and colour all add up to nothing at every vertex. The lab's list has 74 ways to fill the
 nineteen vertices, and all of them do.
 
-So the sandbox has nothing else to check. Whatever is put together from these vertices keeps the same things from end to end, with loops or without. Both statements are [proved in Lean](proofs.md#the-standard-model-lab).
+[Lean](proofs.md#the-standard-model-lab) proves that charge, quark number and the lepton number of each generation are kept at every filling, and so from end to end of any diagram whose joins pair opposite ends. Colour is checked on the same list of fillings; the Lean proof does not cover the colour tensors. The sandbox still has to refuse a join that reuses an end already taken.
 
 ## The rules
 

@@ -287,7 +287,7 @@ function ratioChart(c, box, theme, x, on, { R }) {
   const now = on[0] && on[1] ? both : on[0] ? light : on[1] ? z : [];
   chart(c, box, theme, {
     x: { from: 2, to: 400, log: true, plain: true, name: "energy √s (GeV)" }, y: { from: 0, to: 24, name: "R, hadrons for each pair of muons" },
-    curves: [{ points: light, colour: theme.bar, width: 1.2, name: "photon alone" }, { points: now, colour: theme.strong, width: 2.4, name: on.every(Boolean) ? "photon and Z" : null }], mark: x, value: R,
+    curves: [{ points: light, colour: theme.bar, width: 1.2, name: "photon alone" }, { points: now, colour: theme.strong, width: 2.4, name: on.every(Boolean) ? "photon and Z" : null }], mark: x, value: R ?? 0,
   });
 }
 function chargeChart(c, box, theme, x, on) {
@@ -507,6 +507,14 @@ function tellProcess(f, p) {
   }
   const story = STORIES[id](f, p);
   if (id === "hadrons") {
+    if (f.R == null) {
+      return {
+        story: "With both the photon and the Z left out, there are no muon pairs to divide by, so R is not defined.",
+        figure: ["none", "R needs a muon pair in the denominator"],
+        key: "Turn the photon or the Z back on to count hadrons against muon pairs.",
+        rows: [["Quarks that take part", f.open.join(", ")], ["All hadrons", amount(0)], ["Muon pairs", amount(0)]],
+      };
+    }
     return {
       story, figure: [three(f.R), `R at ${energy(f.x)}`], key: `${press} Steps are where a new kind of quark can first make a hadron. The sharp peaks that hadrons have there are left out.`,
       rows: [["Quarks that take part", f.open.join(", ")], ["The strong force adds", percent(f.more - 1)], ["All hadrons", amount(f.total)], ["Muon pairs", amount(f.muons)]],

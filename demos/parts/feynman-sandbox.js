@@ -100,6 +100,8 @@ export function join(board, a, b) {
   const [A, B] = [legOf(board, a), legOf(board, b)];
   if (A.port && B.port) return { why: "These two would pass each other by. Put a vertex between them." };
   if (a[0] === b[0]) return { why: "A line does not go back to where it came from. Such a loop only shifts masses, and this board leaves it out." };
+  const taken = (end) => board.joins.some(([x, y]) => (x[0] === end[0] && x[1] === end[1]) || (y[0] === end[0] && y[1] === end[1]));
+  if (taken(a) || taken(b)) return { why: "That end is already joined. A line has only two ends." };
   const next = { ...board, joins: [...board.joins, [a, b]] };
   if (solve(next)) return { board: next };
   const loosePins = { ...next, pins: {} };
