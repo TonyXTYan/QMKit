@@ -28,7 +28,7 @@ const everything = Object.values(pages).join("\n");
 
 const NAMES = join(root, "tests/docs/public-names.json");
 const now = Object.fromEntries(demos.map((d) => [d.name, ({
-  ...Object.fromEntries(Object.keys(d.former ?? {}).map((k) => [k, "number"])), ...Object.fromEntries(Object.entries(d.params).map(([k, p]) => [k, p.kind === "range" ? "number" : p.options.map(([v]) => v)])),
+  ...Object.fromEntries(Object.entries(d.former ?? {}).map(([k, was]) => [k, typeof was === "function" ? "number" : Object.keys(was)])), ...Object.fromEntries(Object.entries(d.params).map(([k, p]) => [k, p.kind === "range" ? "number" : p.options.map(([v]) => v)])),
 })]));
 const line = (settings) => `{ ${Object.entries(settings).map(([k, v]) => `"${k}": ${JSON.stringify(v)}`).join(", ")} }`;
 if (process.argv.includes("--write")) {

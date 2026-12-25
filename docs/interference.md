@@ -77,6 +77,22 @@ abs(qm.Paths.mean_arrow(20, 1))                   # 0.03125  one part in 32
 Abs[PathsMeanArrow[20, 1]]                        (* 1/32 *)
 ```
 
+With slits in the way, let one of the $K$ kinks be on the wall, drawn evenly over the slits, and the others zigzag at random before and after it. The extra action splits into that of the path with this one kink and those of the two zigzags. So the mean arrow is the one-kink sum over the slits times a factor known beforehand, $(1 - is)^{-(K-1)/2}$, and with that factor taken out the pattern on the screen is the exact one. [The lab](https://tonyxtyan.github.io/QMKit/embed/path-integral/?sum=many&wall=two) draws it out of the paths as they come.
+
+### Why the integral settles and a random sum hardly does
+
+For any number of kinks the sum over all paths is a definite number, and with more kinks it tends to the exact one. The free particle hides this, because it is exact from the start. Put the particle in a trap $\tfrac12\omega^2x^2$ (here $m = 1$), cut the time $t$ into $N$ slices of $\varepsilon = t/N$, and take half of the potential at each end of a slice. All integrals over the kinks are Gaussian, and give
+
+```math
+K_N(b, a) = \frac{1}{\sqrt{2\pi i\hbar B_N}} \exp\frac{i}{\hbar B_N}\left[\frac{A_N}{2}(a^2 + b^2) - ab\right]
+```
+
+with $A_N = \cos N\varphi$, $`B_N = \varepsilon \sin N\varphi / \sin\varphi`$ and $`\cos\varphi = 1 - \varepsilon^2\omega^2/2`$. They tend to $\cos\omega t$ and $\sin(\omega t)/\omega$ with an error that falls as $1/N^2$. The lab shows this as [exact slices](https://tonyxtyan.github.io/QMKit/embed/path-integral/?sum=slices).
+
+What a random sum adds is the scatter of chance, $1/\sqrt n$ after $n$ paths. The mean arrow has to stand out from it, and for $s = 1$ that takes some $9 \cdot 2^{K/2}$ paths for three times the scatter. So it settles for any number of kinks, only ever later, and in the limit never. The lab's [infinite kinks](https://tonyxtyan.github.io/QMKit/embed/path-integral/?sum=infinite) are a picture of that limit, cut off at 1,023 kinks to be drawn, and no calculation of it.
+
+In [imaginary time](https://tonyxtyan.github.io/QMKit/embed/path-integral/?sum=many&imaginary=yes&wall=two), $t = -i\tau$, the arrow becomes the weight $e^{-S/\hbar}$. Paths can then be drawn as often as their weights say, and nothing cancels: the number of paths needed does not depend on the number of kinks. But the sum is then the kernel of diffusion and not the amplitude. Through two slits it is the sum of two hills, without fringes.
+
 ## A record of the path
 
 `eraser` · [lab](https://tonyxtyan.github.io/QMKit/demo/eraser/)
