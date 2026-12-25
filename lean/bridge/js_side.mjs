@@ -27,6 +27,10 @@ const does = {
     const { energies } = qm.solve1d.eigen({ V: Float64Array.from(V), grid: qm.Grid.dirichlet({ n, xMin: -end, xMax: end }), m, hbar, count });
     return [Array.from(energies), Array.from(energies, () => 0)];
   },
+  shoot: ({ n, end, V, m, hbar, E }) => {
+    const { psi, mismatch } = qm.solve1d.shoot({ V: Float64Array.from(V), grid: qm.Grid.dirichlet({ n, xMin: -end, xMax: end }), E, m, hbar });
+    return [[...psi, mismatch], [...psi, 0].map(() => 0)];
+  },
   opening: ({ t1, t2, m, hbar, a, b, y0, y1 }) => { const z = qm.paths.kinked({ t1, t2, m, hbar }).opening(a, b, y0, y1); return [z.re, z.im]; },
   feedback: ({ setting, gain, stiffness, dt, start, record, force }) => {
     const atom = qm.feedback.oscillator(setting), usual = atom.control({ gain }), other = atom.control({ gain, stiffness });

@@ -156,9 +156,9 @@ That no other gains do better is a known theorem about Kalman filters and is not
 
 ## Energy levels on a grid
 
-For [`solve1d.eigen`](states.md#any-potential), which finds the levels of a matrix, not those of the Schrödinger equation. How far apart the two can be is proved in [`GridError.lean`](../lean/QMKitChecks/GridError.lean).
+For [`solve1d.eigen`](states.md#any-potential), which finds the levels of a matrix, not those of the Schrödinger equation. How far apart the two can be is proved in [`GridError.lean`](../lean/QMKitChecks/GridError.lean), and in the files named below.
 
-- **Which level is which:** a true state with $i$ zeros between the walls belongs to the level of the grid that has $i$ levels below it. States with more zeros never have less energy (`more_zeros`).
+- **Which level is which:** for every $i$ there is a true state with $i$ zeros between the walls, one and no more, and the more zeros it has the more energy (`exists_state`, `one_state`, `more_zeros_lt` in [`Sturm.lean`](../lean/QMKitChecks/Sturm.lean)). It belongs to the level of the grid that has $i$ levels below it. $V$ may jump finitely many times.
 - **How far off it is:** let $V$ be continuous, nowhere below $V_\text{min}$, and $V''$ nowhere above $`V''_\text{max} \ge 0`$ between the walls. Then (`grid_error`)
 
 ```math
@@ -171,7 +171,27 @@ with $`\kappa = m(E - V_\text{min})\,dx^2/3\hbar^2`$. The left side holds on eve
 
 On fine grids the levels are too low, by half of what the left side allows in the empty box, a fifth of it for the lowest levels of an oscillator, and a fortieth for the lowest pair of the [double well](states.md#any-potential).
 
-A potential with a jump, such as a finite well, has no largest $V''$ and is not covered. That there is a true state for each number of zeros is Sturm's theorem, and not proved here. The states on the grid have no bound yet, nor has `solve1d.shoot`, which uses Numerov's rule.
+- **Where $V$ jumps,** as in a finite well, there is no largest $V''$, and the grid does not know where between two points the jump is. Each jump of the height $J$ adds to both sides at most (`grid_levels` in [`GridJump.lean`](../lean/QMKitChecks/GridJump.lean))
+
+```math
+|J|\,\min\left(\frac q2,\ |\delta|\,q + q^{3/2}\right), \qquad q = \frac{dx}{\hbar}\sqrt{2m(E - V_\text{min})}
+```
+
+$`\delta\,dx`$ is how far the jump is from the middle between two points. If a point is right at the jump, $\delta = 0$ means that $V$ there is the mean of both sides. So a jump costs $dx$, but only $dx^{3/2}$ where $\delta = 0$, and simulations show $dx^2$ there.
+
+- **The states:** let $D$ be the largest $|\psi''''|$, $L$ the distance of the walls and $g$ how far all other levels of the grid are from $E$. Then the state $\varphi$ of the grid is the true one up to a factor $a$ and an error (`grid_state` in [`GridState.lean`](../lean/QMKitChecks/GridState.lean))
+
+```math
+\sqrt{\sum_j\,\big|\psi(x_j) - a\,\varphi_j\big|^2\,dx}\ \le\ \sqrt L\,\frac{\hbar^2 D\,dx^2}{24\,m\,g}
+```
+
+- **Shooting:** the energies at which `mismatch` is 0 are the levels of a symmetric matrix too (`mismatch_zero` in [`Numerov.lean`](../lean/QMKitChecks/Numerov.lean)). That leaves out an $E$ that is exactly $`6\hbar^2/m\,dx^2`$ below $V$ at some point, where the rule divides by 0. No level is that low on a grid with $`m\,dx^2(V_\text{max} - V_\text{min}) < 6\hbar^2`$. If the sixth derivative of $\psi$ is nowhere larger than $K$, one of them is this close to $E$ (`numerov_near`), for a $\psi$ whose squares add up to $1/dx$ on the grid:
+
+```math
+|E_\text{shoot} - E| \le \frac{7\,\hbar^2 K \sqrt L}{960\,m}\,dx^4
+```
+
+With a jump in $V$ neither of the last two applies.
 
 ## A pilot wave
 

@@ -269,6 +269,63 @@ def trueLevels(waves, c, L, count, basis=120):
     return np.linalg.eigvalsh(H)[:count]
 
 
+# Sturm.lean, GridJump.lean, GridState.lean and Numerov.lean -------------------------------------------------------------------
+
+def off(h, s, theta):
+    share = s / h - np.floor(s / h)
+    return theta - .5 if share == 0 else share - .5
+
+
+def miss(kappa, delta): return min(kappa / 2, abs(delta) * kappa + kappa * kappa**.5)
+def seen(s, theta, x): return np.where(s < x, 1., np.where(x == s, theta, 0.))
+def sampled(W, jumps, x): return W + sum(J * seen(s, theta, x) for J, s, theta in jumps)
+
+
+def gridLevels(E, v, M_, c, h, jumps):
+    """`grid_levels`: the lowest and the highest that the grid can put a level whose true energy is E. `jumps` holds the height, the place and the share of each."""
+    K, share = E - v, (E - v) * h * h / (6 * c)
+    a = M_ * h * h / 8 + sum(abs(J) * miss((K / c)**.5 * h, off(h, s, theta)) for J, s, theta in jumps)
+    return E - (a + K * share), E + (a + K * share) / (1 - share) if share < 1 else np.inf
+
+
+def trueStates(waves, jumps, c, L, count, basis=120):
+    """Levels and states between walls at 0 and L in sum A cos(p pi x / L) with jumps, and no grid: every element between two sine waves is exact. The states are
+    rows of weights of sqrt(2/L) sin(k pi x / L)."""
+    k = np.arange(1, basis + 1)
+    H = np.diag(c * (k * np.pi / L) ** 2)
+    for p, A in waves:
+        H += A / 2 * ((abs(k[:, None] - k) == p).astype(float) - (k[:, None] + k == p))
+    up = lambda q, s: np.where(q == 0, L - s, -np.sin(q * np.pi * s / L) * L / (np.pi * np.where(q == 0, 1, q)))        # the integral of cos(q pi x / L) from s to L
+    for J, s, _ in jumps:
+        H += J / L * (up(k[:, None] - k, s) - up(k[:, None] + k, s))
+    E, a = np.linalg.eigh(H)
+    return E[:count], a.T[:count]
+
+
+def curved(a, L, x, times):
+    """The derivative number 2 `times` of such a state at the places x."""
+    k = np.arange(1, len(a) + 1) * np.pi / L
+    a = np.where(abs(a) > 1e-13, a, 0)                                       # the rest is rounding, which k to a high power would blow up
+    return (2 / L)**.5 * np.sin(np.multiply.outer(x, k)) @ (a * (-k * k)**times)
+
+
+def gridState(D, g, c, h, L): return L**.5 * c * D * h * h / (12 * g)
+def numerovNear(K, c, h, L): return 7 / 480 * c * K * h**4 * L**.5
+
+
+def shoot(h, g):
+    psi = [0., h]
+    for j in range(len(g) - 2):
+        psi.append((2 * (1 + 5 * g[j + 1]) * psi[j + 1] - (1 - g[j]) * psi[j]) / (1 - g[j + 2]))
+    return np.array(psi)
+
+
+def numerov(v, c, h):
+    n = len(v)
+    bend = 2 * np.eye(n) - np.eye(n, k=1) - np.eye(n, k=-1)
+    return c / h**2 * bend @ np.linalg.inv(np.eye(n) - bend / 12) + np.diag(v)
+
+
 # Monitor.lean -----------------------------------------------------------------------------------------------------------------
 
 # Collapse.lean, SlitPaths.lean, Gravity.lean and Clock.lean: the labs' own formulas
