@@ -130,7 +130,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `examples/texcast/` | three labs on TeXCast slides |
 | `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/`, and into Markdown for programs. `docs/notes/` has the design and plans, which are not pages |
 | `tests/` | one Python suite and one JavaScript suite (`library.test.mjs`), each run against both of its implementations. `tests/js/demos/` has a file for each lab, the rest of `tests/js/` what all labs share and the site |
-| `lean/` | Lean proofs about the time stepper, the momentum grid, the path integral, feedback, the watched step and the quantum fluid, and a check that the code computes what they prove |
+| `lean/` | Lean proofs about the time stepper, the momentum grid, the path integral, feedback, the watched step, the quantum fluid and the search for energy levels, and a check that the code computes what they prove |
 | `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
 | `benchmarks/cross/` | the same work timed in every implementation, by `tools/bench.py`, which also compares two runs |
 | `tools/` | the builds, `bench.py` and `check_all.sh` |

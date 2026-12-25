@@ -599,6 +599,27 @@ for (const name of wanted) {
     fw.boundStates().forEach((s, i) => assert.ok(Math.abs(rf.energies[i] - s.E) < 0.05));
   });
 
+  test(`${name}: every level has a state of its own, however close the next one is`, () => {
+    const own = (n, V, count) => {
+      const grid = qm.Grid.dirichlet({ n, xMin: -5, xMax: 5 });
+      const { energies, states } = qm.solve1d.eigen({ V: Float64Array.from(grid.x, V), grid, count });
+      states.forEach((a, i) =>
+        states.slice(0, i + 1).forEach((b, k) => {
+          const overlap = a.reduce((sum, v, j) => sum + v * b[j], 0) * grid.dx;
+          assert.ok(Math.abs(overlap - (i === k)) < 1e-12, `${n} points: states ${k} and ${i} have the overlap ${overlap}`);
+        }));
+      return energies;
+    };
+    // Two wells with a wall between them. Its left and right states differ by less than rounding from a height of about 200.
+    for (const wall of [100, 400, 1e4]) {
+      const [a, b] = own(199, (x) => (Math.abs(x) < 1 ? wall : 0), 6);
+      assert.ok(b - a >= 0 && b - a < 1e-12);
+    }
+    own(299, (x) => ((((x + 5) * 10) | 0) % 10 < 3 ? 1e4 : 0), 20); // and ten in a row
+    // The middle level of an empty box falls on the diagonal of the matrix to the last bit.
+    for (const n of [1, 2, 3, 4, 5, 7, 40, 41]) own(n, () => 0, n);
+  });
+
   test(`${name}: eigenstates on a plane, between walls of any shape`, () => {
     // In a box from one end of the grid to the other, the stencil has levels in closed form.
     for (const [n, length] of [[[24, 24], [3, 3]], [[20, 60], [1, 4]], [[5, 4], [1, 1]]]) {

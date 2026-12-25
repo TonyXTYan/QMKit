@@ -213,7 +213,7 @@ On a Dirichlet grid, with `V` sampled on `grid.x`:
 
 * `solve1d.eigen(V, grid, m=1, hbar=1, count=5)`: the lowest `count` eigenpairs of the three-point
   finite-difference Hamiltonian. Returns `{energies, states}`; each state is real, $`\sum\psi^2\,dx = 1`$, and its first
-  value larger than $10^{-6}$ of its maximum magnitude is positive. (That matches $\sin(n\pi x/L)$ in the infinite well,
+  value larger than $10^{-6}$ of its maximum magnitude is positive. The states are orthogonal to each other, also where two levels agree to the last digit. (That matches $\sin(n\pi x/L)$ in the infinite well,
   but the oscillator's odd Hermite functions start negative on the left, so they come out with the opposite sign.)
 * `solve1d.shoot(V, grid, E, m=1, hbar=1)`: Numerov integration from the left wall with $\psi(x_\text{min}) = 0$ and unit
   slope. Returns `{psi, mismatch}`: `psi` on `grid.x` and `mismatch` $= \psi(x_\text{max})$, which crosses zero at each
