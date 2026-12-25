@@ -21,6 +21,8 @@ Everything is about the formulas, in exact arithmetic except for the search for 
 | What is left plus what `absorbed` holds is constant, for any real mask | `books_close`, `absorbed_density` | `evolve2d` |
 | One Strang step is within $dt^3\big(\lVert[A,[A,B]]\rVert/24 + \lVert[B,[A,B]]\rVert/12\big)$ of $e^{dt(A+B)}$, and $N$ steps within $N$ times that | `Strang.strang_error`, `Strang.strang_global_error` | any split step |
 | The same for the 1D loop itself against $e^{-iHt/\hbar}$, $H$ the grid's Hamiltonian | `strang_mulVec`, `Grid.evolve1d_error` | `evolve1d` |
+| The same for the 2D loop, for the one with a vector potential, whose two splittings add up, and for one with a mask $w = e^{-\gamma dt} > 0$, which is the potential $-i\hbar\gamma$ | `evolve2d_error`, `evolve2d_error_field`, `masked_error`, `masked_error_inside` | `evolve2d`, `evolve1d` with a mask |
+| **The 1D loop against the Schrödinger equation** on a ring as long as the grid. To the error of the step comes $`t\,\frac{\hbar\,dk^2}{2m}\,\varepsilon\sqrt n`$, with $\varepsilon$ the largest that $\sum k^2\lvert c_k\rvert$ gets over the Fourier coefficients $c_k$ which the grid does not keep. The kinetic energy of all others is exact | `Grid.evolve1d_continuum`, `Grid.samples_error`, `Grid.grid_kinetic`, `Grid.wave_curve` | `evolve1d` |
 | No two momenta on a 2D grid can be coupled by a resonance of the step when $dt \cdot E_\text{max}/\hbar < 2\pi$, $E_\text{max}$ taken over both axes | `no_step_resonance` | the choice of $dt$ in the site's labs |
 | Kinks up to $R$ either side of the straight path miss the propagator by at most $(2/\pi) \texttt{zone}/R$ of its size | `Paths.fresnel`, `Paths.kinks_error` | the path-integral lab |
 | `variances` stand still under the filter, nothing else with $\texttt{xx} \ge 0$ does, uncertainty allows them, and `purity` is their $\hbar/2\sqrt{\det}$ | `Atom.settled`, `Atom.settled_unique`, `Atom.settled_physical`, `Atom.purity_eq` | `feedback.oscillator` |
@@ -32,6 +34,7 @@ Everything is about the formulas, in exact arithmetic except for the search for 
 | A step of any length turns a state that uncertainty allows into one that it allows, so a run is never refused half way | `Atom.after_physical` | `stepper` |
 | $ℒ - \tfrac12 \sum ℬ^2$ is $\rho\to G\rho + \rho G^\dagger + \sum(1 - \eta)L\rho L^\dagger$ with the `G` of the code, and a jump without its middle is the same equation | `Monitor.split_eq`, `Monitor.middle_out`, `Monitor.middle_tells` | `lindblad.monitor` |
 | Whatever the records say and however long the step is, a density matrix comes out as one, and its trace is never 0 | `Monitor.step_state` | the same |
+| **The mean of a step** over its records, each with the chance that the step itself gives it, is the master equation's to within a constant times $dt^3$. These chances add up to 1 to the same order, not exactly. It is a Strang step with the parts $ℒ - \tfrac12ℬ^2$ and $\tfrac12ℬ^2$. For one watched jump beside any number that are not | `Monitor.mean_step`, `Monitor.mean_step_error`, `Monitor.chances_whole`, `Monitor.mean_raw`, `Monitor.gauss_exp` | the same |
 | With nothing missed a pure state stays pure, and the step done on $\psi$ is the same step | `Monitor.step_pure` | the same |
 | A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `evolve2d` with `g`, `js/fluid.js` |
 | The fluid at rest stays calm if $`\hbar(\pi^2/dx^2 + \pi^2/dy^2)\,dt/2m + 2\arctan(g n_0\,dt/\hbar) < \pi`$, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep`, and `longest_step` of `fluid.gas` |
@@ -80,7 +83,7 @@ Everything is about the formulas, in exact arithmetic except for the search for 
   give $\pm\infty$ beyond some size. That double precision is like that is the standard's promise, and an assumption here.
 - **Rounding in the states.** `inverse_iteration` is in exact arithmetic, and says nothing where the start has no share of the wanted state. Tests hold the states against each other. Python and Julia find levels and states with LAPACK. The proofs about counting and rounding do not cover that. Those about the grid do, but for LAPACK's own rounding, because the matrix is the same.
 - **Other people's fast transforms.** The proofs are about the ones in `js/qmkit.js`. Rust uses `rustfft`, Python NumPy's, Julia FFTW and the graphics card a radix 2 of its own. That these give the same sum is tested.
-- **The continuum**, but for the levels. `evolve1d_error` compares with the exact evolution of the grid, not with the Schrödinger equation on a line.
+- **That a solution of the Schrödinger equation is smooth enough.** `evolve1d_continuum` takes one whose Fourier coefficients fall off as given. That a smooth potential keeps them so is known, and not proved here. In 2D the loop is compared with the exact evolution of the grid only.
 - **Levels where $V$ has a corner that points down**, or no largest $V''$ for another reason than a jump, such as $1/x$. A corner that points up is fine.
 - **The states where $V$ jumps, and Numerov's rule there.** `grid_state` needs a $\psi$ with four derivatives and `numerov_near` one with six. With a jump Numerov's levels are no better than those of `eigen`. Which level of the rule is the one near $E$ is known where the levels lie further apart than the errors (`numerov_level`).
 - **That a jump halfway between two points costs only $dx^2$.** It does in every example tried, and $dx^{3/2}$ is what is proved.
@@ -89,13 +92,12 @@ Everything is about the formulas, in exact arithmetic except for the search for 
   averages of $x^2$, $p^2$ and $xp$ of the estimates stand still, by those equations. That the filter's equation has a solution is taken for granted.
 - **That the spectra hold all the energy of a state on the grid.** `flow_and_pressure` is about one place where $\psi\ne 0$, and any slope there. The code gives the shortest wave of the grid, two points long, no slope, but its
   full $k^2$ in a step and in `energy`. So $\psi = (-1)^i$ has kinetic energy and empty spectra. The rings also stop at the edge of the grid and leave out its corners. In a fluid that the grid resolves neither holds much: 0.4% of the kinetic energy for two vortices and some sound on 64 × 64 points.
-- **How far off a step of `monitor` is.** SymPy finds the order of the mean error on small systems with fractions for entries, and nothing bounds its size.
+- **How far off a single run of `monitor` is, and its mean with several watched jumps.** `mean_step` is about one. The code draws its record from a normal law, whose mean and spread are those of the step's own chances but for a power of $dt$. What that adds is not bounded. SymPy finds the order of the mean error on small systems with fractions for entries.
 - **From the Gross–Pitaevskii equation to sound.** `FluidLoop.lean` starts from $\ddot n = -\omega^2n - k^2V$ for a small wave, and `ripple` is the step for one. SymPy derives both.
   Nothing bounds what waves of a finite height add to that. That the equations have a solution is taken for granted, and the loop has no greatest depth here.
 - **That the camera's gains are the best.** `Camera.lean` shows that they let the filter stand still and that its errors die out. That a Kalman filter beats every other is a known theorem,
   not proved here. Nor is that the filter gets to these gains from any start: `cool` uses them from the first look on. The blur of the camera and the least gain that `memory` sets are not in it.
-- **2D and masked error bounds.** `strang_error` covers any two bounded generators whose exponentials, and that of their sum, never lengthen a vector, but only the 1D loop without a mask is tied
-  to it, and the vector potential's inner splitting has no bound yet.
+- **A mask that is 0, and the loop with $g$.** `masked_error` needs $w > 0$ everywhere. The equation with $g\lvert\psi\rvert^2$ is not linear, and its step has no bound here.
 
 - **The path integrator of the pilot wave.** `share_kept` is about exact solutions of the guiding equation, and takes it for granted that there is one. How well the lab's steps follow it is tested: the share at the end of a path is that at its start to better than $10^{-8}$.
 - **How often two points of a ball lie $s$ apart.** That formula has no proof. `bridge/compare.py` holds the lab's loss for a ball against the proved sum over pairs, for a ball made of 768 weighted points. The limits that experiments set have no proof either.
@@ -152,11 +154,11 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 
 | | Algorithm | Shared by | Why there |
 |---|---|---|---|
-| 1 | Split step, 1D and 2D: merged loop, mask, gauge | tunnelling, both slit labs, sandbox, bowling, golf, catch, Bloch oscillations | a wrong half step or gauge still looks like a wave. **Done**, but for the last item above |
+| 1 | Split step, 1D and 2D: merged loop, mask, gauge | tunnelling, both slit labs, sandbox, bowling, golf, catch, Bloch oscillations | a wrong half step or gauge still looks like a wave. **Done**, but for the items above |
 | 2 | Momentum axis and bin order | the same, and every momentum picture | off by one bin or by 1% is invisible. **Done** |
 | 3 | Time-step choice | the same | a resonance is faint and passes for diffraction. **Criterion done** |
 | 4 | Path-integral cut-off | one lab | the error falls so slowly that it is easy to quote too small. **Done** |
-| 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two labs | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the order of the step |
+| 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two labs | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the error of a single run |
 | 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, `fluid`, one lab | both look fine until something boils. **Done** for small waves, with a camera too |
 | 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list. **Done**, with rounding |
 | 8 | Finite-well brackets hold exactly one root each | `wells` | the same. **Done** in `physlib_QuantumMechanics`: [one level on each quarter wave](../docs/proofs.md#the-finite-well), and how many there are |

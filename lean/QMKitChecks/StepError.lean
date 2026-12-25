@@ -18,8 +18,9 @@ import Mathlib.Analysis.Normed.Module.FiniteDimension
   `‖ψ_code - e^{-iH N dt/ħ} ψ‖ ≤ N dt³ (‖[A,[A,B]]‖/24 + ‖[B,[A,B]]‖/12) ‖ψ‖`, with
   `A = -iV/ħ` and `B = -iT/ħ`.
 
-This compares with the exact evolution *of the grid*. How well the grid stands for the continuum is
-another question, and floating-point rounding is not modelled.
+This compares with the exact evolution *of the grid*. `StepBounds.lean` has the loop in two
+dimensions, with a vector potential and with a mask, and `Continuum.lean` compares with the Schrödinger equation
+itself. Floating-point rounding is not modelled.
 -/
 
 namespace QMKitChecks
@@ -29,23 +30,27 @@ open scoped Real Matrix.Norms.L2Operator
 
 section Instances
 
-variable {n : ℕ}
+variable {n : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- The operator norm on matrices, seen over the reals and the rationals. -/
-noncomputable local instance : NormedAlgebra ℝ (Matrix (Fin n) (Fin n) ℂ) :=
-  { (inferInstance : Algebra ℝ (Matrix (Fin n) (Fin n) ℂ)) with
+/-- The operator norm on matrices, seen over the reals. -/
+@[instance_reducible] noncomputable def matrixReal : NormedAlgebra ℝ (Matrix ι ι ℂ) :=
+  { (inferInstance : Algebra ℝ (Matrix ι ι ℂ)) with
     norm_smul_le := fun r M => by
       have h : r • M = (r : ℂ) • M := by ext i j; simp
       rw [h, norm_smul]; simp }
 
-noncomputable local instance : NormedAlgebra ℚ (Matrix (Fin n) (Fin n) ℂ) :=
-  { (inferInstance : Algebra ℚ (Matrix (Fin n) (Fin n) ℂ)) with
+/-- And over the rationals. -/
+@[instance_reducible] noncomputable def matrixRat : NormedAlgebra ℚ (Matrix ι ι ℂ) :=
+  { (inferInstance : Algebra ℚ (Matrix ι ι ℂ)) with
     norm_smul_le := fun r M => by
       have h : r • M = (r : ℂ) • M := by ext i j; simp [Rat.smul_def]
       rw [h, norm_smul, ← Rat.norm_cast_real, Real.norm_eq_abs]
       simp }
 
-local instance : CompleteSpace (Matrix (Fin n) (Fin n) ℂ) := FiniteDimensional.completeSpace ℂ _
+omit [DecidableEq ι] in
+lemma matrixComplete : CompleteSpace (Matrix ι ι ℂ) := FiniteDimensional.completeSpace ℂ _
+
+attribute [local instance] matrixReal matrixRat matrixComplete
 
 /-- The matrix of `dft`. -/
 noncomputable def dftM (n : ℕ) : Matrix (Fin n) (Fin n) ℂ :=
@@ -65,7 +70,8 @@ lemma idftM_mulVec (X : Fin n → ℂ) : idftM n *ᵥ X = idft X := by
   simp only [mulVec, dotProduct, idftM, of_apply, idft, Finset.mul_sum]
   exact Finset.sum_congr rfl fun m _ => by ring
 
-lemma ext_mulVec {M N : Matrix (Fin n) (Fin n) ℂ} (h : ∀ x, M *ᵥ x = N *ᵥ x) : M = N :=
+omit [DecidableEq ι] in
+lemma ext_mulVec {M N : Matrix ι ι ℂ} (h : ∀ x, M *ᵥ x = N *ᵥ x) : M = N :=
   Matrix.mulVec_injective (funext h)
 
 lemma idftM_mul_dftM : idftM n * dftM n = 1 := ext_mulVec fun x => by
@@ -74,19 +80,44 @@ lemma idftM_mul_dftM : idftM n * dftM n = 1 := ext_mulVec fun x => by
 lemma dftM_mul_idftM : dftM n * idftM n = 1 := ext_mulVec fun x => by
   rw [← mulVec_mulVec, idftM_mulVec, dftM_mulVec, dft_idft, one_mulVec]
 
-/-- The transform as an invertible matrix. -/
-noncomputable def dftU (n : ℕ) : (Matrix (Fin n) (Fin n) ℂ)ˣ :=
-  ⟨dftM n, idftM n, dftM_mul_idftM, idftM_mul_dftM⟩
+/-- A transform and its inverse: `F` and `G` undo each other, and `F` turns lengths into `√c` times as much. -/
+structure Transform (F G : Matrix ι ι ℂ) (c : ℝ) : Prop where
+  fwd : F * G = 1
+  back : G * F = 1
+  star : Fᴴ = (c : ℂ) • G
+
+/-- One transform after another. -/
+lemma Transform.mul {F G F' G' : Matrix ι ι ℂ} {c c' : ℝ} (h : Transform F G c) (h' : Transform F' G' c') : Transform (F' * F) (G * G') (c * c') where
+  fwd := by rw [mul_assoc, ← mul_assoc F, h.fwd, one_mul, h'.fwd]
+  back := by rw [mul_assoc, ← mul_assoc G', h'.back, one_mul, h.back]
+  star := by rw [conjTranspose_mul, h.star, h'.star, smul_mul_smul_comm]; push_cast; rfl
+
+/-- `dft` is one, with `c = n`. -/
+lemma dft_transform (n : ℕ) : Transform (dftM n) (idftM n) n where
+  fwd := dftM_mul_idftM
+  back := idftM_mul_dftM
+  star := by
+    ext j m
+    have hn : (n : ℂ) ≠ 0 := by exact_mod_cast (Fin.pos j).ne'
+    rw [Matrix.smul_apply, conjTranspose_apply]
+    simp only [dftM, idftM, of_apply, smul_eq_mul, star_def, ofReal_natCast]
+    rw [← exp_conj, ← mul_assoc, mul_one_div_cancel hn, one_mul]
+    congr 1
+    simp only [map_neg, map_div₀, map_mul, conj_I, conj_ofReal, map_natCast, map_ofNat]
+    ring
 
 /-- Multiplication by `-iu` at each point. -/
-noncomputable def genX (u : Fin n → ℝ) : Matrix (Fin n) (Fin n) ℂ :=
+noncomputable def genX (u : ι → ℝ) : Matrix ι ι ℂ :=
   diagonal fun j => ((-u j : ℝ) : ℂ) * I
 
-/-- Multiplication by `-iu` in each momentum bin. -/
-noncomputable def genK (u : Fin n → ℝ) : Matrix (Fin n) (Fin n) ℂ :=
-  idftM n * genX u * dftM n
+/-- Multiplication by `-iu` in each bin of a transform. -/
+noncomputable def genT (F G : Matrix ι ι ℂ) (u : ι → ℝ) : Matrix ι ι ℂ :=
+  G * genX u * F
 
-lemma exp_genX (u : Fin n → ℝ) (t : ℝ) :
+/-- Multiplication by `-iu` in each momentum bin. -/
+noncomputable def genK (u : Fin n → ℝ) : Matrix (Fin n) (Fin n) ℂ := genT (dftM n) (idftM n) u
+
+lemma exp_genX (u : ι → ℝ) (t : ℝ) :
     NormedSpace.exp (t • genX u) = diagonal fun j => exp (((-(t * u j) : ℝ) : ℂ) * I) := by
   have : t • genX u = diagonal fun j => ((-(t * u j) : ℝ) : ℂ) * I := by
     rw [genX, ← diagonal_smul]
@@ -99,51 +130,50 @@ lemma exp_genX (u : Fin n → ℝ) (t : ℝ) :
   funext j
   rw [Pi.coe_exp, ← Complex.exp_eq_exp_ℂ]
 
-lemma exp_genX_mulVec (u : Fin n → ℝ) (t : ℝ) (ψ : Fin n → ℂ) :
+lemma exp_genX_mulVec (u : ι → ℝ) (t : ℝ) (ψ : ι → ℂ) :
     NormedSpace.exp (t • genX u) *ᵥ ψ = turn (fun j => -(t * u j)) ψ := by
   funext j
   rw [exp_genX, mulVec_diagonal]
   rfl
 
-lemma exp_genK (u : Fin n → ℝ) (t : ℝ) :
-    NormedSpace.exp (t • genK u) = idftM n * NormedSpace.exp (t • genX u) * dftM n := by
-  have h : t • genK u = ((dftU n)⁻¹ : (Matrix (Fin n) (Fin n) ℂ)ˣ) * (t • genX u) * dftU n := by
-    show t • (idftM n * genX u * dftM n) = idftM n * (t • genX u) * dftM n
+lemma exp_genT {F G : Matrix ι ι ℂ} {c : ℝ} (h : Transform F G c) (u : ι → ℝ) (t : ℝ) :
+    NormedSpace.exp (t • genT F G u) = G * NormedSpace.exp (t • genX u) * F := by
+  let U : (Matrix ι ι ℂ)ˣ := ⟨F, G, h.fwd, h.back⟩
+  have e : t • genT F G u = (U⁻¹ : (Matrix ι ι ℂ)ˣ) * (t • genX u) * U := by
+    show t • (G * genX u * F) = G * (t • genX u) * F
     rw [mul_smul_comm, smul_mul_assoc]
-  rw [h, Matrix.exp_units_conj']
+  rw [e, Matrix.exp_units_conj']
   rfl
+
+lemma exp_genT_mulVec {F G : Matrix ι ι ℂ} {c : ℝ} (h : Transform F G c) (u : ι → ℝ) (t : ℝ) (ψ : ι → ℂ) :
+    NormedSpace.exp (t • genT F G u) *ᵥ ψ = G *ᵥ turn (fun j => -(t * u j)) (F *ᵥ ψ) := by
+  rw [exp_genT h, ← mulVec_mulVec, ← mulVec_mulVec, exp_genX_mulVec]
 
 lemma exp_genK_mulVec (u : Fin n → ℝ) (t : ℝ) (ψ : Fin n → ℂ) :
     NormedSpace.exp (t • genK u) *ᵥ ψ = turnBins (fun j => -(t * u j)) ψ := by
-  rw [exp_genK, ← mulVec_mulVec, ← mulVec_mulVec, dftM_mulVec, exp_genX_mulVec, idftM_mulVec]
+  rw [genK, exp_genT_mulVec (dft_transform n), dftM_mulVec, idftM_mulVec]
   rfl
 
-lemma star_genX (u : Fin n → ℝ) : star (genX u) = -genX u := by
+omit [Fintype ι] in
+lemma star_genX (u : ι → ℝ) : star (genX u) = -genX u := by
   rw [star_eq_conjTranspose, genX, diagonal_conjTranspose, Matrix.diagonal_neg]
   congr 1
   funext j
   simp only [Pi.star_apply, star_def, map_mul, conj_ofReal, conj_I]
   ring
 
-lemma star_genK (u : Fin n → ℝ) : star (genK u) = -genK u := by
-  have hF : (dftM n)ᴴ = (n : ℂ) • idftM n := by
-    ext j m
-    have hn : (n : ℂ) ≠ 0 := by exact_mod_cast (Fin.pos j).ne'
-    rw [Matrix.smul_apply, conjTranspose_apply]
-    simp only [dftM, idftM, of_apply, smul_eq_mul, star_def]
-    rw [← exp_conj, ← mul_assoc, mul_one_div_cancel hn, one_mul]
-    congr 1
-    simp only [map_neg, map_div₀, map_mul, conj_I, conj_ofReal, map_natCast, map_ofNat]
-    ring
-  have hG : (n : ℂ) • (idftM n)ᴴ = dftM n := by
-    rw [← conjTranspose_conjTranspose (dftM n), hF, conjTranspose_smul]
+lemma star_genT {F G : Matrix ι ι ℂ} {c : ℝ} (h : Transform F G c) (u : ι → ℝ) : star (genT F G u) = -genT F G u := by
+  have hG : (c : ℂ) • Gᴴ = F := by
+    rw [← conjTranspose_conjTranspose F, h.star, conjTranspose_smul]
     simp
-  rw [star_eq_conjTranspose, genK, conjTranspose_mul, conjTranspose_mul, hF,
+  rw [star_eq_conjTranspose, genT, conjTranspose_mul, conjTranspose_mul, h.star,
     ← star_eq_conjTranspose (genX u), star_genX]
-  calc (n : ℂ) • idftM n * (-genX u * (idftM n)ᴴ)
-      = idftM n * (-genX u) * ((n : ℂ) • (idftM n)ᴴ) := by
+  calc (c : ℂ) • G * (-genX u * Gᴴ)
+      = G * (-genX u) * ((c : ℂ) • Gᴴ) := by
         rw [smul_mul_assoc, mul_smul_comm, mul_assoc]
-    _ = -(idftM n * genX u * dftM n) := by rw [hG, mul_neg, neg_mul]
+    _ = -(G * genX u * F) := by rw [hG, mul_neg, neg_mul]
+
+lemma star_genK (u : Fin n → ℝ) : star (genK u) = -genK u := star_genT (dft_transform n) u
 
 /-- **The Strang step of the two generators is the step of the code.** -/
 theorem strang_mulVec (u v : Fin n → ℝ) (t : ℝ) (ψ : Fin n → ℂ) :
@@ -154,13 +184,14 @@ theorem strang_mulVec (u v : Fin n → ℝ) (t : ℝ) (ψ : Fin n → ℂ) :
   rfl
 
 /-- The Euclidean length of a state, `√Σ|ψ|²`. -/
-noncomputable def len (ψ : Fin n → ℂ) : ℝ := √(sumSq ψ)
+noncomputable def len (ψ : ι → ℂ) : ℝ := √(sumSq ψ)
 
-lemma len_eq_norm (ψ : Fin n → ℂ) : len ψ = ‖WithLp.toLp 2 ψ‖ := by
+omit [DecidableEq ι] in
+lemma len_eq_norm (ψ : ι → ℂ) : len ψ = ‖WithLp.toLp 2 ψ‖ := by
   rw [len, EuclideanSpace.norm_eq]
   simp only [sumSq, normSq_eq_norm_sq]
 
-lemma len_mulVec_le (M : Matrix (Fin n) (Fin n) ℂ) (ψ : Fin n → ℂ) :
+lemma len_mulVec_le (M : Matrix ι ι ℂ) (ψ : ι → ℂ) :
     len (M *ᵥ ψ) ≤ ‖M‖ * len ψ := by
   rw [len_eq_norm, len_eq_norm]
   exact Matrix.l2_opNorm_mulVec M (WithLp.toLp 2 ψ)
@@ -209,7 +240,7 @@ theorem generators_add (V : Fin g.n → ℝ) (m : ℝ) {ħ : ℝ} (hħ : ħ ≠ 
     genX (fun j => V j / ħ) + genK (fun b : Fin g.n => ħ * (freq g.n b * g.dk) ^ 2 / (2 * m))
       = (-(I / ħ)) • g.hamiltonian V m ħ := by
   have hħ' : (ħ : ℂ) ≠ 0 := by exact_mod_cast hħ
-  rw [hamiltonian, smul_add, genK, ← smul_mul_assoc, ← mul_smul_comm]
+  rw [hamiltonian, smul_add, genK, genT, ← smul_mul_assoc, ← mul_smul_comm]
   congr 1
   · rw [genX, ← diagonal_smul]
     congr 1

@@ -427,6 +427,11 @@ def flow(G, J):
 
 
 def watchedStep(H, looks, dt, hbar, rho):
+    out = raw(H, looks, dt, hbar, rho)
+    return out / np.trace(out)
+
+
+def raw(H, looks, dt, hbar, rho):
     """`looks` holds the jump, the efficiency and the record of each. The middles go first, as in `middle_out`."""
     n, bare = len(H), []
     for L, eta, y in looks:
@@ -441,5 +446,19 @@ def watchedStep(H, looks, dt, hbar, rho):
     out = half @ rho.ravel()
     for K in [K / 2 for K in kicks[:-1]] + kicks[-1:] + [K / 2 for K in kicks[:-1]][::-1]:
         out = exponential(K) @ out
-    out = (half @ out).reshape(n, n)
-    return out / np.trace(out)
+    return (half @ out).reshape(n, n)
+
+
+# Strang.lean, StepError.lean, StepBounds.lean, Continuum.lean and MeanStep.lean: how far off a step is
+def norm(M): return np.linalg.norm(M, 2)
+def commutator(A, B): return A @ B - B @ A
+def size(A, B, norm=norm): return norm(commutator(A, commutator(A, B))) / 24 + norm(commutator(B, commutator(A, B))) / 12
+
+
+def matrixOf(K, shape):
+    """The matrix of a linear map on waves of this shape."""
+    one = np.eye(int(np.prod(shape)))
+    return np.array([np.ravel(K(e.reshape(shape).astype(complex))) for e in one]).T
+
+
+def genA(L, v, forth, back): return lambda f: turn(L, back(-1j * v * forth(turn(-L, f))))        # genAx and genAy
