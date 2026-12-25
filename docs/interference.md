@@ -364,3 +364,44 @@ FramesPurity[seen]                                (* 0.354 *)
 ```
 
 A purity of 1/2 would be two sharp places. It is lower because A is a little blurred in each of them, and hands that blur to all it sees. Superposition and entanglement depend on who looks. The distances, and their probabilities, do not.
+
+### A clock at two heights
+
+[the same demo, with `part=clock`](https://tonyxtyan.github.io/QMKit/embed/reference-frames/?part=clock)
+
+A clock is a frame for time, and it can be in two places as well. Gravity makes a clock that is higher by $\Delta h$ run faster by the share $g \Delta h / c^2$. So one that is held for a time $T$ at two heights at once gets entangled with its own height:
+
+```math
+\frac{1}{\sqrt 2} \Big( |\text{low}\rangle |\tau\rangle + e^{i \varphi} |\text{high}\rangle |\tau + \Delta\tau\rangle \Big),
+\qquad \Delta\tau = \frac{g \Delta h}{c^2} T
+```
+
+When the two paths are joined, the contrast of the fringe is how much the two clocks still look alike, $V = |\langle \tau | \tau + \Delta\tau \rangle|$. For two levels at a frequency $f$, half in each, that is
+
+```math
+V = |\cos(\pi f \Delta\tau)|
+```
+
+It is gone once the hands point opposite ways, and back once they meet again. What a look at the clock could tell about its height is $D = \sqrt{1 - V^2}$. This is the proposal of [Zych, Costa, Pikovski and Brukner (2011)](https://arxiv.org/abs/1105.4531). The moves up and down are taken to be alike on both paths, and to cancel.
+
+Two phases are easily mixed up here:
+
+- **The whole atom's phase**, $m g \Delta h T / \hbar$, moves the fringe. For strontium at 10 m it turns 21 billion times a second. A potential in flat space, with one time for all, gives the same phase, so by itself it is no sign of slowed time.
+- **The clock's lead**, $f \Delta\tau$, is 0.47 of a turn in that second, and it takes the contrast. In other words, a level that is higher by $E$ is heavier by $E/c^2$, so its phase runs a little faster. Each level keeps a whole fringe, and the two slide out of step.
+
+What ticks sets how high and how long it has to be. The first fading needs $`\Delta h \, T = c^2 / 2 g f`$:
+
+| Clock | $f$ | First gone at |
+|---|---|---|
+| Strontium, ¹S₀ to ³P₀ | 429 THz | 10.7 m × s |
+| Helium, 2³S₁ to 2¹S₀ | 193 THz | 23.8 m × s, but the upper level lives for 20 ms |
+| Thorium-229, its nucleus | 2020 THz | 2.27 m × s |
+| Caesium, its microwave line | 9.19 GHz | 498,000 m × s |
+
+Atoms have been in two places [54 cm apart for about a second](https://www.doi.org/10.1038/NATURE16155), and [for 70 s](https://arxiv.org/abs/2210.07289) at a far smaller distance. The fading itself has so far been [imitated with magnetic fields](https://arxiv.org/abs/1505.05765) in place of gravity. The clock has to be held. In a uniform field, the arms of an ordinary atom interferometer whose atoms fall freely [gain no such lead](https://arxiv.org/abs/1905.09102), unless the atoms change level on the way.
+
+**Fading for good.** With many parts, each at a rate of its own, $V$ is a product with one factor for each part. It falls like a bell curve, and in practice never comes back. [Pikovski, Zych, Costa and Brukner (2015)](https://arxiv.org/abs/1311.1095) work that out for the heat in a whole object. Whether it explains why large things look classical has been disputed. [Bonder, Okon and Sudarsky](https://arxiv.org/abs/1507.05320) object that a lab falling with the object has no gravity to blame. [The authors' answer](https://arxiv.org/abs/1508.03296) is that a lab that is held up, like one in a rocket, does see the time differ. In the demo the parts' rates are spread evenly between a half and one and a half times the clock's, and all start half in each level.
+
+**Is it quantum gravity?** No. The field is a fixed, weak one from general relativity, and only the clock is quantum. A uniform push does the same, so not even curved space comes in. A fringe that fades this way would show that one clock can live through two amounts of time at once. Whether gravity itself can be in two states at once is another question.
+
+**The clock as the frame.** By its own account the clock shows one time, and it is the lab that is at two heights with a clock that shows two times. "Seen from" in the demo swaps the two accounts, to first order in $g \Delta h / c^2$ and for an ideal clock. That is a relabelling, like the jump above. The fringe is what the lab measures, so it is the same in both. [Castro-Ruiz, Giacomini, Belenchia and Brukner (2020)](https://arxiv.org/abs/1908.10165) work out such changes of frame for clocks that also pull on one another, which this does not do.

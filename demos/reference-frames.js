@@ -1,10 +1,12 @@
 // Two particles and a laboratory, described from the lab, then from one particle, then from the other. The state is only relabelled.
+// Its other part is a clock held at two heights at once: parts/held-clock.js.
 
 import { qm } from "./kit/qm.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
+import * as held from "./parts/held-clock.js";
 
 const GRID = { n: 160, length: 20 }; // of the state itself, on which every number is worked out
 const VIEW = 6; // half the width of the pictures
@@ -102,6 +104,9 @@ export class Frames {
 
 const WHO = ["the lab", "A", "B"];
 const AXES = [["A", "B"], ["B", "lab"], ["lab", "A"]];
+const jump = (p) => p.part !== "clock";
+const clock = (p) => p.part === "clock";
+const jumped = ({ at, terms, distance }) => ({ frame: at, schmidtLab: terms[0], schmidtA: terms[1], schmidtB: terms[2], distanceLab: distance[0].mean, distanceA: distance[1].mean });
 const metres = (v) => v.toFixed(2).replace("-", "−");
 
 export default define({
@@ -110,26 +115,35 @@ export default define({
   line: "Seen from a particle in two places, the lab is what is in two places.",
   thumb: { from: 0, to: 3, seconds: 8, fade: 0, width: 520 },
   params: {
-    state: choice("The state, as the lab puts it", [["split", "A in two places"], ["together", "A and B two places, together"], ["both", "Each in two places"]], "split"),
-    separation: range("Between the two places", [1, 4, 0.1], 3, { text: (v) => v.toFixed(1) }),
-    phase: range("Phase between them", [0, 360, 5], 120, { text: (v) => `${Math.round(v)}°` }),
-    sharp: range("Spread of A round each place", [0.12, 0.5, 0.01], 0.13, { text: (v) => v.toFixed(2) }),
-    wide: range("Spread of B round each place", [0.12, 0.5, 0.01], 0.3, { text: (v) => v.toFixed(2) }),
-    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { advanced: true, whole: true, log: true, text: count }),
+    part: choice("What to look at", [["jump", "Whose place is zero"], ["clock", "A clock at two heights"]], "jump"),
+    state: choice("The state, as the lab puts it", [["split", "A in two places"], ["together", "A and B two places, together"], ["both", "Each in two places"]], "split", { when: jump }),
+    separation: range("Between the two places", [1, 4, 0.1], 3, { when: jump, text: (v) => v.toFixed(1) }),
+    phase: range("Phase between them", [0, 360, 5], 120, { when: jump, text: (v) => `${Math.round(v)}°` }),
+    sharp: range("Spread of A round each place", [0.12, 0.5, 0.01], 0.13, { when: jump, text: (v) => v.toFixed(2) }),
+    wide: range("Spread of B round each place", [0.12, 0.5, 0.01], 0.3, { when: jump, text: (v) => v.toFixed(2) }),
+    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { when: jump, advanced: true, whole: true, log: true, text: count }),
+    seen: choice("Seen from", [["lab", "The lab"], ["clock", "The clock"]], "lab", { when: clock, look: true }),
+    tick: choice("What ticks", Object.entries(held.CLOCKS).map(([id, { name }]) => [id, name]), "strontium", { when: clock }),
+    height: range("From one height to the other", [0.1, 100, 0.1], 10, { when: clock, log: true, exact: true, unit: "m", text: (v) => `${+v.toPrecision(3)} m` }),
+    clocks: range("Ticking parts in it", [1, 1000, 1], 1, { when: clock, whole: true, log: true, text: count }),
+    upper: range("Share in the upper level", [0, 100, 1], 50, { when: clock, advanced: true, text: (v) => `${Math.round(v)}%`, note: "Half in each level is a hand that is as sharp as two levels allow. All in one level is no clock at all." }),
+    gravity: range("Gravity", [0, 25, 0.01], 9.81, { when: clock, advanced: true, exact: true, unit: "m/s²", text: (v) => `${v.toFixed(2)} m/s²`, note: "9.81 on Earth, 1.62 on the Moon. A rocket that pushes this hard does the same." }),
   },
-  clock: { unit: "jumps", end: 3, rest: 0, pace: () => 0.3 },
+  clock: { unit: "jumps or seconds", end: 3, rest: 0, pace: (p, run) => (clock(p) ? run.end / 16 : 0.3) },
   still: 1.2,
-  scrub: { label: "Jump: lab, A, B, lab", step: 0.01, text: (t) => `${WHO[Math.round(eased(t)) % 3]}'s view` },
-  simulate: (p, { random }) => new Frames(p, { random }),
-  readings: ({ at, terms, distance }) => ({ frame: at, schmidtLab: terms[0], schmidtA: terms[1], schmidtB: terms[2], distanceLab: distance[0].mean, distanceA: distance[1].mean }),
+  scrub: { label: "How far along", step: 0.001, text: (t, p) => (clock(p) ? `held for ${t.toFixed(2)} s` : `${WHO[Math.round(eased(t)) % 3]}'s view`) },
+  simulate: (p, { random }) => (clock(p) ? new held.HeldClock(p) : new Frames(p, { random })),
+  readings: (frame) => (frame.part === "clock" ? held.readings(frame) : jumped(frame)),
 
   pictures: {
-    stage: canvas(draw, { label: "On the left the joint wavefunction of the two bodies being described. On the right the same three bodies on a line, seen from the lab, from A and from B." }),
-    chart: canvas(chart, { label: "Distance from A to B, measured in the lab and measured by A" }),
+    stage: canvas((c, state) => (state.frame.part === "clock" ? held.draw : draw)(c, state), { label: "On the left the joint wavefunction of the two bodies being described. On the right the same three bodies on a line, seen from the lab, from A and from B. Or a clock at two heights, the stripes it makes, and their contrast against time." }),
+    chart: canvas((c, state) => (state.frame.part === "clock" ? held.chart : chart)(c, state), { label: "Distance from A to B, measured in the lab and measured by A. Or the fringe of the clock at two heights" }),
   },
 
-  words: [STORY, "Only distances between bodies mean anything here, so A may call itself the origin just as well as the lab may. If A is in two places for the lab, then the lab is in two places for A."],
-  tell: ({ at, resting, terms, distance, s }, p) => {
+  words: [STORY, "Only distances between bodies mean anything here, so A may call itself the origin just as well as the lab may. If A is in two places for the lab, then the lab is in two places for A.", "A clock is a frame for time. Held at two heights at once, it lives through two amounts of time, because gravity makes the lower one run slow."],
+  tell: (frame, p) => {
+    if (frame.part === "clock") return held.tell(frame, p);
+    const { terms, distance, s } = frame;
     const { samples } = p;
     const near = Math.round(s) % 3;
     const k = terms[near];
@@ -163,8 +177,9 @@ export default define({
   },
   notes: [
     ["The jump", "From the lab to A, the state ψ(x_A, x_B) becomes ψ(−q_lab, q_B − q_lab), where q is a position as A gives it. This is the transformation of Giacomini, Castro-Ruiz and Brukner, Nature Communications 10, 494 (2019), and it keeps every probability. Three jumps lead back to the start. The slide in between is only there for the eye to follow."],
-    ["What it assumes", "Only distances matter, along one line and at one moment. Each body can carry a frame without taking up space, and only position is handed over: no velocity, no turning, no clocks. The lab is treated as a quantum body like the others."],
+    ["What the jump assumes", "Only distances matter, along one line and at one moment. Each body can carry a frame without taking up space, and only position is handed over: no velocity, no turning, no clocks. The lab is treated as a quantum body like the others."],
     ["Entangled terms", "This is one over the purity of either body, which counts the products needed to write the state. Entanglement is a statement about a split into two parts, and the lab splits the world into A and B, while A splits it into B and the lab. A frame that is itself a little spread out passes its spread on to all it sees, so the counts are not whole numbers."],
+    ...held.notes,
   ],
 });
 
