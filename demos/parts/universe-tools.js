@@ -192,7 +192,7 @@ function numbers(parent) {
   let was = "";
   return ({ fields, conditions, forces, meet, scales }) => {
     const sized = (name) => `${forceOf(name).short}${(scales?.[name]?.text ?? "1") === "1" ? "" : ` × ${scales[name].text}`}`;
-    const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), forces]);
+    const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), conditions, forces, meet, scales]);
     if (key === was) return;
     was = key;
     table(a, ["", ...forces.map((f) => f.short), "states", "copies"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies)]));

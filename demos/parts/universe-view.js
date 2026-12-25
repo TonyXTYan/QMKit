@@ -406,13 +406,15 @@ function strengths(c, state, mini = false) {
   frame.lines.forEach(({ name, points }, k) => {
     const lit = keep.pull?.name === name || keep.over === name;
     polyline(c, points.map(([l, v]) => [on.x(l), on.y(v * by(name))]), lit ? theme.strong : theme.ink, lit ? 3 : small ? 1.5 : 2, DASHES[k % DASHES.length]);
+    const [l, v] = points.at(-1);
+    if (l < top && v * by(name) > 0.02 * high) for (const s of [-4, 4]) polyline(c, [[on.x(l) - 4, on.y(v * by(name)) - s], [on.x(l) + 4, on.y(v * by(name)) + s]], theme.strong, 1.5); // it ends here
   });
   c.restore();
   // Each line's name at its right end, moved apart where they would cover each other.
   const ends = frame.lines.map(({ name, points }) => {
     const inner = points.map(([l, v]) => [l, v * by(name)]);
     const cut = at(inner, top);
-    if (cut > 0 && cut <= high) return { name, px: x + a + 6, py: on.y(cut), away: "left" };
+    if (inner.at(-1)[0] >= top && cut > 0 && cut <= high) return { name, px: x + a + 6, py: on.y(cut), away: "left" };
     return { name, ...leaves(inner, on, frame.at) };
   });
   const side = ends.filter((e) => e.away === "left").sort((p, q) => p.py - q.py);

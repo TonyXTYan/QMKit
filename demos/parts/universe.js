@@ -130,7 +130,7 @@ export const UNIVERSES = {
   },
   ten: {
     words: "A family as one particle, SO(10)",
-    about: "One force and one field for each family: the 15 states of our matter, and one more that would be a right-handed neutrino. For this symmetry there is no scale that could tip.",
+    about: "One force and one field for each family: the 15 states of our matter, and one more that would be a right-handed neutrino. For this symmetry there is no scale that could tip. Everyone writes SO(10), though a 16 strictly needs its double cover, Spin(10).",
     make: (n) => ({ name: "SO(10)", group: { one: "SO(10)" }, fermions: { F: { one: "16", copies: n } }, scalars: { H: { one: "10" } }, start: { at: 1e16, inverse: { one: 40 } } }),
   },
   empty: {
@@ -386,6 +386,7 @@ export const WEIGHS = {
 /** Everything that the pictures and the panel say about a universe, as plain data. */
 export function judge(u, { top = 19 } = {}) {
   const t = theory(u);
+  top = Math.max(top, Math.ceil(log10(u.start.at)) + 1); // the strengths where they start are always on the chart
   const { free, conditions } = anomalies(t);
   const b = beta(t);
   const alpha = Object.fromEntries(Object.entries(u.start.inverse).map(([name, v]) => [name, 1 / v]));
@@ -416,11 +417,13 @@ export function judge(u, { top = 19 } = {}) {
   })).filter(Boolean);
   const kinks = [...new Set([...t.fermions, ...t.scalars].map((f) => f.mass).filter((m) => m > 0))].map(log10);
   const low = log10(u.start.at) - 4;
-  const lines = forces.map(({ name }) => ({
-    name, points: [low, log10(u.start.at), ...kinks.filter((k) => k > low && k < top + 1), top + 1].sort((x, y) => x - y).map((l) => [l, r.inverse(10 ** l)[name]]),
-  }));
+  // Past a pole there is no such force. Two U(1)s that leak into each other end together, where neither line has come down to 0.
+  const lines = forces.map(({ name, strong, landau }) => {
+    const [from, to] = [Math.max(low, strong ?? -Infinity), Math.min(top + 1, landau ?? Infinity)];
+    return { name, points: [from, log10(u.start.at), ...kinks.filter((k) => k > from && k < to), to].sort((x, y) => x - y).map((l) => [l, r.inverse(10 ** l)[name]]) };
+  });
   return {
-    name: u.name, free, forces, scales, meet, lines, at: log10(u.start.at), top,
+    name: u.name, free, forces, scales, meet, lines, at: log10(u.start.at), top, mixed: r.poles.some((p) => p.factor.includes(",") && p.log10 < top),
     fields: [...t.fermions.map((f) => field(f, true)), ...t.scalars.map((f) => field(f, false))],
     states: t.fermions.reduce((s, f) => s + f.dim * f.copies, 0),
     paired: paired(t),

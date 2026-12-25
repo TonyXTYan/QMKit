@@ -41174,7 +41174,7 @@ const UNIVERSES = {
   },
   ten: {
     words: "A family as one particle, SO(10)",
-    about: "One force and one field for each family: the 15 states of our matter, and one more that would be a right-handed neutrino. For this symmetry there is no scale that could tip.",
+    about: "One force and one field for each family: the 15 states of our matter, and one more that would be a right-handed neutrino. For this symmetry there is no scale that could tip. Everyone writes SO(10), though a 16 strictly needs its double cover, Spin(10).",
     make: (n) => ({ name: "SO(10)", group: { one: "SO(10)" }, fermions: { F: { one: "16", copies: n } }, scalars: { H: { one: "10" } }, start: { at: 1e16, inverse: { one: 40 } } }),
   },
   empty: {
@@ -41430,6 +41430,7 @@ const WEIGHS = {
 /** Everything that the pictures and the panel say about a universe, as plain data. */
 function judge(u, { top = 19 } = {}) {
   const t = theory(u);
+  top = Math.max(top, Math.ceil(log10(u.start.at)) + 1); // the strengths where they start are always on the chart
   const { free, conditions } = anomalies(t);
   const b = beta(t);
   const alpha = Object.fromEntries(Object.entries(u.start.inverse).map(([name, v]) => [name, 1 / v]));
@@ -41460,11 +41461,13 @@ function judge(u, { top = 19 } = {}) {
   })).filter(Boolean);
   const kinks = [...new Set([...t.fermions, ...t.scalars].map((f) => f.mass).filter((m) => m > 0))].map(log10);
   const low = log10(u.start.at) - 4;
-  const lines = forces.map(({ name }) => ({
-    name, points: [low, log10(u.start.at), ...kinks.filter((k) => k > low && k < top + 1), top + 1].sort((x, y) => x - y).map((l) => [l, r.inverse(10 ** l)[name]]),
-  }));
+  // Past a pole there is no such force. Two U(1)s that leak into each other end together, where neither line has come down to 0.
+  const lines = forces.map(({ name, strong, landau }) => {
+    const [from, to] = [Math.max(low, strong ?? -Infinity), Math.min(top + 1, landau ?? Infinity)];
+    return { name, points: [from, log10(u.start.at), ...kinks.filter((k) => k > from && k < to), to].sort((x, y) => x - y).map((l) => [l, r.inverse(10 ** l)[name]]) };
+  });
   return {
-    name: u.name, free, forces, scales, meet, lines, at: log10(u.start.at), top,
+    name: u.name, free, forces, scales, meet, lines, at: log10(u.start.at), top, mixed: r.poles.some((p) => p.factor.includes(",") && p.log10 < top),
     fields: [...t.fermions.map((f) => field(f, true)), ...t.scalars.map((f) => field(f, false))],
     states: t.fermions.reduce((s, f) => s + f.dim * f.copies, 0),
     paired: paired(t),
@@ -41990,13 +41993,15 @@ function strengths(c, state, mini = false) {
   frame.lines.forEach(({ name, points }, k) => {
     const lit = keep.pull?.name === name || keep.over === name;
     polyline(c, points.map(([l, v]) => [on.x(l), on.y(v * by(name))]), lit ? theme.strong : theme.ink, lit ? 3 : small ? 1.5 : 2, DASHES[k % DASHES.length]);
+    const [l, v] = points.at(-1);
+    if (l < top && v * by(name) > 0.02 * high) for (const s of [-4, 4]) polyline(c, [[on.x(l) - 4, on.y(v * by(name)) - s], [on.x(l) + 4, on.y(v * by(name)) + s]], theme.strong, 1.5); // it ends here
   });
   c.restore();
   // Each line's name at its right end, moved apart where they would cover each other.
   const ends = frame.lines.map(({ name, points }) => {
     const inner = points.map(([l, v]) => [l, v * by(name)]);
     const cut = at(inner, top);
-    if (cut > 0 && cut <= high) return { name, px: x + a + 6, py: on.y(cut), away: "left" };
+    if (inner.at(-1)[0] >= top && cut > 0 && cut <= high) return { name, px: x + a + 6, py: on.y(cut), away: "left" };
     return { name, ...leaves(inner, on, frame.at) };
   });
   const side = ends.filter((e) => e.away === "left").sort((p, q) => p.py - q.py);
@@ -42676,7 +42681,7 @@ function numbers(parent) {
   let was = "";
   return ({ fields, conditions, forces, meet, scales }) => {
     const sized = (name) => `${forceOf(name).short}${(scales?.[name]?.text ?? "1") === "1" ? "" : ` × ${scales[name].text}`}`;
-    const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), forces]);
+    const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), conditions, forces, meet, scales]);
     if (key === was) return;
     was = key;
     table(a, ["", ...forces.map((f) => f.short), "states", "copies"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies)]));
@@ -43076,7 +43081,7 @@ const it_ = define({
     show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"]], "balance", { look: true }),
     universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe),
     families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, note: "Copies of each kind of matter. Nobody knows why ours has three." }),
-    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as the rest, and none of this can be trusted." }),
+    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as the rest, and none of this can be trusted. The chart always reaches past the energy where the forces start." }),
     charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
       look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes 1/α three fifths as large. It counts only where the matter could be part of such a force.",
     }),
@@ -43108,7 +43113,7 @@ const it_ = define({
   },
 
   words: [
-    "Pull a particle up or down to change its charge. Drag new ones in from the tray, and drag one onto the tray to take it out. When every pair of scales is level, the universe can exist.",
+    "Pull a particle up or down to change its charge. Drag new ones in from the tray, and drag one onto the tray to take it out. When every pair of scales is level, the forces and the matter go together.",
     STORY,
     "Forces and matter don't go together as they please. For each force the quantum theory has conditions that all kinds of matter must meet between them, or its chances no longer add up to 100%. Our own list looks odd, with charges such as 1/6 and −2/3, and it meets every one of them.",
     "What you build here is a quantum field theory, the kind that physicists write down: a list of symmetries and of fields. “Lagrangian” shows it in their language.",
@@ -43123,7 +43128,7 @@ const it_ = define({
       if (f.coming) return "Particle by particle, a universe comes together. Each one tips some scales, and only all of them together leave every scale level.";
       if (field && f.touched) return `${says.short}. ${tipped.length ? `${says.why} ` : ""}${described(field, f)}`;
       if (scale) return `${WEIGHS[scale.kind](scale.factors)} ${scale.shares.length ? `Here: ${listed(scale.shares.map((s) => `${s.field} ${s.text}`))}. ` : "Nothing here feels it. "}${scale.kind === "global" ? `${scale.sum}, which is ${scale.ok ? "even" : "odd"}.` : `Together ${scale.sum}.`}`;
-      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker. " : ""}${f.meet.length ? "Where two lines cross, two forces are equally strong." : ""}`;
+      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker. " : ""}${f.meet.length ? "Where two lines cross, two forces are equally strong." : ""}${f.mixed ? " The charges of this matter join two U(1)s, so both lines end at the cross, together and before they reach 0." : ""}`;
       if (p.show === "lagrangian") return "One line for each force and one for each particle. All that is above follows from it. Tap a line to pick its particle.";
       return `${says.short}. ${says.why}${f.touched ? "" : ` ${UNIVERSES[p.universe].about}`}`;
     };
@@ -43146,7 +43151,7 @@ const it_ = define({
     ["Why these charges?", "Take away the leptons and try to level the scales again. With the quarks fixed there is hardly any choice: one pair with the charge −1/2 and one lone particle with +1. That is why an atom of hydrogen is neutral. The quarks know nothing of the electron, but the scales tie the two together."],
     ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order 1/α is a straight line against the logarithm of energy, and b in the figures is its slope, times 2π and turned over. In our universe the three lines come close to each other and miss."],
     ["What is made up", "The strengths of our three forces are measured, at the mass of the Z boson. Those of a new force are a guess, and so are the starting points of the theories at high energies, which are what our own forces would have there. Pull at them."],
-    ["Physics or story", "“Can't exist” means: not as a quantum theory with just these fields and forces. A very heavy particle that is missing from the list could still save it, and people who find such a list look for one. “Holds together” means only that. Whether such a universe has atoms, stars or anybody in it is not worked out here."],
+    ["Physics or story", "“Can't exist” means: not as a quantum theory with just these fields and forces. A very heavy particle that is missing from the list could still save it, and people who find such a list look for one. “Holds together” means that every scale shown here is level, not that a full theory has been proved to exist. Whether such a universe has atoms, stars or anybody in it is not worked out here."],
     ["What is left out", "Masses, and what matter and scalars do to each other. The Lagrangian names those terms and doesn't list them. Forces that break, as our weak force does at 246 GeV, run on here as if they didn't. Lines are to first order (one loop), so where they cross is good to a factor of ten or so. Where a line nears 0 the force is strong, and nothing here holds any more."],
   ],
   tools: bench,

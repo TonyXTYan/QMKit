@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { $, parse, run as pass, settle } from "../page.mjs";
 import * as U from "../../../demos/parts/universe.js";
 import { anomalies, beta, run as flow, theory } from "../../../js/gauge.js";
-import { draw, hand, layout, places, scaled } from "../../../demos/parts/universe-view.js";
+import { charted, draw, hand, layout, places, scaled } from "../../../demos/parts/universe-view.js";
 import demo from "../../../demos/universe.js";
 import { mount, run } from "../../../demos/index.js";
 
@@ -172,6 +172,26 @@ test("a right-handed field of a file is shown and pulled as its left-handed anti
   assert.equal(it.frame.fields.find((f) => f.id === "e").charges.Y.text, "−5/6");
 });
 
+test("two U(1)s that leak into each other end at the pole of their matrix, and nothing is drawn beyond it", () => {
+  const f = U.judge(U.opened('{"group":{"Y":"U(1)","X":"U(1)"},"fermions":{"a":{"Y":1,"X":1},"b":{"Y":-1,"X":-1}},"start":{"at":1,"inverse":{"Y":1,"X":1}}}'));
+  assert.equal(f.mixed, true);
+  for (const { points } of f.lines) {
+    near(points.at(-1)[0], (3 * Math.PI) / 4 / Math.LN10, 1e-9, "b = 4/3 for each and between them, so the matrix 1 − t(1 1; 1 1) is singular at half the way to 0");
+    near(points.at(-1)[1], 0.5, 1e-9);
+  }
+  assert.equal(U.judge(U.universe("ours")).mixed, false);
+});
+
+test("the chart has room for the start in every preset, wherever it is told to end", () => {
+  for (const universe of Object.keys(U.UNIVERSES)) for (const top of [4, 12, 45]) {
+    const b = bench({ universe, top, show: "forces" });
+    const on = charted({ ...b.state(), params: b.it.params });
+    assert.ok(on.top >= b.it.frame.at + 1 && on.low < b.it.frame.at, `${universe} ${top}`);
+    for (const { points } of on.lines) for (const [l, v] of points) assert.ok(Number.isFinite(on.x(l)) && Number.isFinite(on.y(v)), `${universe} ${top}`);
+    assert.ok(on.x(on.top) > on.x(b.it.frame.at));
+  }
+});
+
 test("with the charges as written, no meeting with a U(1) is marked", () => {
   const words = (params) => {
     const said = [];
@@ -323,6 +343,13 @@ test("the controls on the site follow the universe and change it", async () => {
   await view.settled?.();
   demo.tools(view, $("own"));
   const own = $("own");
+  own.querySelectorAll("details").forEach((d) => { d.open = true; (d.listeners.toggle ?? []).forEach((f) => f({})); });
+  view.set({ top: 19 });
+  pass(0.5);
+  assert.match(own.textContent, /strong = weak.*equal at/s);
+  view.set({ top: 10 });
+  pass(0.5);
+  assert.doesNotMatch(own.textContent, /equal at/, "the lines meet beyond the end of the chart");
   const press = (words) => { const b = [...own.querySelectorAll("button")].find((e) => e.textContent === words); assert.ok(b, `no button ${words}`); b.listeners.click.forEach((f) => f({ currentTarget: b, preventDefault() {} })); };
   press("Add a scalar");
   pass(0.5);

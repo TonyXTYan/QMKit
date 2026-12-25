@@ -315,7 +315,7 @@ export default define({
     show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"]], "balance", { look: true }),
     universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe),
     families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, note: "Copies of each kind of matter. Nobody knows why ours has three." }),
-    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as the rest, and none of this can be trusted." }),
+    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as the rest, and none of this can be trusted. The chart always reaches past the energy where the forces start." }),
     charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
       look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes 1/α three fifths as large. It counts only where the matter could be part of such a force.",
     }),
@@ -347,7 +347,7 @@ export default define({
   },
 
   words: [
-    "Pull a particle up or down to change its charge. Drag new ones in from the tray, and drag one onto the tray to take it out. When every pair of scales is level, the universe can exist.",
+    "Pull a particle up or down to change its charge. Drag new ones in from the tray, and drag one onto the tray to take it out. When every pair of scales is level, the forces and the matter go together.",
     STORY,
     "Forces and matter don't go together as they please. For each force the quantum theory has conditions that all kinds of matter must meet between them, or its chances no longer add up to 100%. Our own list looks odd, with charges such as 1/6 and −2/3, and it meets every one of them.",
     "What you build here is a quantum field theory, the kind that physicists write down: a list of symmetries and of fields. “Lagrangian” shows it in their language.",
@@ -362,7 +362,7 @@ export default define({
       if (f.coming) return "Particle by particle, a universe comes together. Each one tips some scales, and only all of them together leave every scale level.";
       if (field && f.touched) return `${says.short}. ${tipped.length ? `${says.why} ` : ""}${described(field, f)}`;
       if (scale) return `${WEIGHS[scale.kind](scale.factors)} ${scale.shares.length ? `Here: ${listed(scale.shares.map((s) => `${s.field} ${s.text}`))}. ` : "Nothing here feels it. "}${scale.kind === "global" ? `${scale.sum}, which is ${scale.ok ? "even" : "odd"}.` : `Together ${scale.sum}.`}`;
-      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker. " : ""}${f.meet.length ? "Where two lines cross, two forces are equally strong." : ""}`;
+      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker. " : ""}${f.meet.length ? "Where two lines cross, two forces are equally strong." : ""}${f.mixed ? " The charges of this matter join two U(1)s, so both lines end at the cross, together and before they reach 0." : ""}`;
       if (p.show === "lagrangian") return "One line for each force and one for each particle. All that is above follows from it. Tap a line to pick its particle.";
       return `${says.short}. ${says.why}${f.touched ? "" : ` ${UNIVERSES[p.universe].about}`}`;
     };
@@ -385,7 +385,7 @@ export default define({
     ["Why these charges?", "Take away the leptons and try to level the scales again. With the quarks fixed there is hardly any choice: one pair with the charge −1/2 and one lone particle with +1. That is why an atom of hydrogen is neutral. The quarks know nothing of the electron, but the scales tie the two together."],
     ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order 1/α is a straight line against the logarithm of energy, and b in the figures is its slope, times 2π and turned over. In our universe the three lines come close to each other and miss."],
     ["What is made up", "The strengths of our three forces are measured, at the mass of the Z boson. Those of a new force are a guess, and so are the starting points of the theories at high energies, which are what our own forces would have there. Pull at them."],
-    ["Physics or story", "“Can't exist” means: not as a quantum theory with just these fields and forces. A very heavy particle that is missing from the list could still save it, and people who find such a list look for one. “Holds together” means only that. Whether such a universe has atoms, stars or anybody in it is not worked out here."],
+    ["Physics or story", "“Can't exist” means: not as a quantum theory with just these fields and forces. A very heavy particle that is missing from the list could still save it, and people who find such a list look for one. “Holds together” means that every scale shown here is level, not that a full theory has been proved to exist. Whether such a universe has atoms, stars or anybody in it is not worked out here."],
     ["What is left out", "Masses, and what matter and scalars do to each other. The Lagrangian names those terms and doesn't list them. Forces that break, as our weak force does at 246 GeV, run on here as if they didn't. Lines are to first order (one loop), so where they cross is good to a factor of ten or so. Where a line nears 0 the force is strong, and nothing here holds any more."],
   ],
   tools: bench,

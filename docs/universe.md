@@ -67,6 +67,8 @@ and $b$ follows from the particles that you chose. Pull at a point to change whe
 - **Falling to 0 on the right:** the coupling becomes infinite at high energies, and the theory needs something new before that.
 - **Where they meet:** the size of a U(1) charge is a matter of taste until something fixes it. If the matter could be part of one bigger force, that fixes it, and the lab uses that size: $\tfrac35$ of $1/\alpha_Y$ for ours. "Strength of a U(1)" under Advanced goes back to the charges as written, and then no meeting with a U(1) is marked.
 
+- **Two U(1)s:** if some matter has both charges, the two leak into each other, and $1/\alpha$ is a table with an entry for the mixing. The two lines are its diagonal, for the charges as you wrote them. The theory ends where the table is no longer positive, which comes before either line is at 0. Both lines stop there, at a cross. What the mixing itself is, [the module](gauge.md#how-strong-are-its-forces) gives. It starts from 0 here.
+
 **Where the numbers come from.** For our three forces they are measured, at the mass of the Z boson, 91.1879 GeV: $\alpha_s = 0.118$, $\sin^2\theta = 0.2312$ and $1/\alpha = 127.95$ in the MS-bar scheme ([Particle Data Group, 2026](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-standard-model.pdf); the last is $1/\alpha(0) = 137.036$ less the running given there). The other universes start as follows.
 
 | Universe | Its forces start at | Their strengths are |
@@ -100,7 +102,7 @@ The third picture writes the theory down as physicists do, with a line for each 
 | Left and right alike | a second weak force for right-handed matter | yes |
 | Leptons as a fourth colour | Pati and Salam, 1974: SU(4) × SU(2) × SU(2) | yes |
 | All three forces in one | Georgi and Glashow, 1974: SU(5) | yes |
-| A family as one particle | SO(10) with a 16 for each family | yes |
+| A family as one particle | SO(10), strictly Spin(10), with a 16 for each family | yes |
 | An empty universe | our three forces and nothing else | there is nothing to weigh |
 
 ## For research
