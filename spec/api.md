@@ -85,7 +85,7 @@ Methods:
 * `to_k(psi)` and `from_k(phi)`: the discrete version of the symmetric transform (conventions, section 3). Unitary
   with the measures: $`\sum|\phi|^2\,dk = \sum|\psi|^2\,dx`$ exactly, with no correction factor. Periodic grids only.
 * `coverage(a, b)`: the indicator function of `[a, b]` sampled for walls and slits, so that $`\sum \texttt{coverage}\cdot f\,dx`$ is
-  $`\int_a^b f\,dx`$ to third order in `dx` wherever the edges fall between grid points (a sharp or cell-averaged wall is only
+  $`\int_a^b f\,dx`$ to third order in `dx` wherever the edges fall between grid points, if they are two points or more from the ends of the grid (a sharp or cell-averaged wall is only
   second order, which shifts a tunnelling probability by several per cent at a few points per wavelength). With
   $h_s$ the hat weight of cell $j + s$, it is $(14h_0 - h_{-1} - h_{+1})/12$. It is 1 inside, 0 outside, and overshoots by up to
   about 0.05 in a wide wall (0.09 in one only two cells wide) next to an edge. The interval must lie inside the grid.
@@ -201,7 +201,7 @@ with those members.
 | Member | Value |
 |---|---|
 | `coeffs`, `probabilities` | the (normalised) $c_n$ and $\lvert c_n\rvert^2$ |
-| `mean_energy`, `delta_energy` | $\sum\lvert c_n\rvert^2E_n$, $\sqrt{\langle E^2\rangle - \langle E\rangle^2}$ |
+| `mean_energy`, `delta_energy` | $\sum\lvert c_n\rvert^2E_n$, $\sqrt{\langle E^2\rangle - \langle E\rangle^2}$, a mean and a spread if the $\lvert c_n\rvert^2$ add up to 1 |
 | `psi(x, t=0)`, `density(x, t=0)` | $\sum c_n \psi_n(x) e^{-iE_nt/\hbar}$ and its modulus squared |
 | `psi_map(x, t)` | $\Psi(x_i, t_r)$ for arrays of both, one row per time: shape `(len(t), len(x))` in Python, flat `{re, im}` with element `r·len(x) + i` in JavaScript |
 | `mean_x(t)` | $\sum c_m^* c_n x_{mn} e^{i(E_m-E_n)t/\hbar}$ (needs `basis.x_matrix`) |
@@ -906,7 +906,7 @@ goes around the steps: walls, vortices to start with, what the energy is made of
 | `flux(psi, scales, V=None, loop=None)` | `{held, up, pressure, beams, loop}`, each one number for each of the `scales`. For a $K$, density and momentum are smoothed with $e^{-k^2/2K^2}$ to $\bar n$, $\bar j$; `held` is the energy $\int\bar j^2/2m\bar n$ of the smooth motion, and the other four add up to its rate of change: what smaller scales hand `up` through the stresses, the `pressure` where the smooth flow spreads, and the forces of the potentials `V` (`beams`) and `loop` |
 | `loop(rate, time, most=∞, delay=0)` | a loop: see below |
 | `imprint(psi, vortices, side)` | $\psi$ with vortices put in, each with its flow between four walls `side` apart and a hole of the right slope in the middle |
-| `settle(psi, V, time)` | $\psi$ after about that long in imaginary time, in steps of $0.2\hbar/\texttt{mu}$, which takes out what does not belong. Vortices stay for a while |
+| `settle(psi, V, time)` | $\psi$ after about that long in imaginary time, in steps of about $0.2\hbar/\texttt{mu}$, which takes out what does not belong. Vortices stay for a while |
 
 A loop has one member, `look(density)`, for every `time`: it gives the potential to add from then until the next look. That is, for each wave, $2m\Gamma(k)/(\texttt{density}\cdot k^2)$ times the change since the last look over
 `time`, and then no deeper than `most`, either way. The sound then fades as $e^{-\Gamma t}$, and grows where `rate`, the function $\Gamma(k)$ or a number, is below 0. A wave gets at most half its `fastest_fading`, whatever `rate` says.

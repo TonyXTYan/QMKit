@@ -120,12 +120,27 @@ function averageT(packet, barrier) {
   const lo = Math.max(packet.k0 - 7 * s, 1e-3);
   const n = 1200;
   const dk = (packet.k0 + 7 * s - lo) / n;
-  const k = Float64Array.from({ length: n }, (_, i) => lo + (i + 0.5) * dk);
-  const phi = packet.phi(k);
+  const at = (k) => {
+    const { T, t } = barrier.solve(k ** 2 / 2);
+    const phi = packet.phi(k);
+    return { k, t, share: (phi.re ** 2 + phi.im ** 2) * T };
+  };
+  // Between two walls a resonance can be far narrower than dk. Its share would be missed, but not the half turn that t makes across it.
+  const between = (a, b) => {
+    const turn = Math.abs(Math.atan2(b.t.im * a.t.re - b.t.re * a.t.im, b.t.re * a.t.re + b.t.im * a.t.im));
+    if (turn < TURN || b.k - a.k < 1e-13 * b.k) return ((a.share + b.share) / 2) * (b.k - a.k);
+    const middle = at((a.k + b.k) / 2);
+    return between(a, middle) + between(middle, b);
+  };
   let total = 0;
-  for (let i = 0; i < n; i++) total += (phi.re[i] ** 2 + phi.im[i] ** 2) * barrier.solve(k[i] ** 2 / 2).T;
-  return total * dk;
+  for (let i = 1, last = at(lo); i <= n; i++) {
+    const next = at(lo + i * dk);
+    total += between(last, next);
+    last = next;
+  }
+  return total;
 }
+const TURN = 0.03; // how far t may turn between two wave numbers, in radians
 
 // --- tunnelling ----------------------------------------------------------------------------------------------------------
 // dt stays below 4π/k_max² (k_max = π/dx): above that, split-step couples the packet to grid waves with 2π/dt more energy,

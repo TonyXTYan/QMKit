@@ -23,8 +23,8 @@ import QMKitChecks.Frames
   differ by one whole turn for each unit of flux.
 
 The error of the short steps during a pulse has no bound here. Against steps 16 times shorter it was at most 0.0006 over the ranges of the lab's sliders. Nor is
-`averageT` held to the integral it stands for. It is a sum over 1200 wave numbers, and behind two thick walls far apart it can miss a narrow resonance or count
-one too often, by up to 0.005 in what comes through.
+`averageT` held to the integral it stands for. It is a sum over 1200 wave numbers, and more where the phase of `t` turns, as it does by half a turn across a narrow
+resonance.
 -/
 
 open Real

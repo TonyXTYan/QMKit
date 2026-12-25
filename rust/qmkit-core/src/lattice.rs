@@ -8,6 +8,8 @@ use crate::{invalid, positive, Result, C64};
 
 /// Plane waves k + 2πj/d with |j| up to this.
 const WAVES: usize = 12;
+/// As a share of the zone: rounding must not put −π/d at the other edge, where its plane waves are numbered one further on.
+const EDGE: f64 = 1e-9;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Optical {
@@ -52,7 +54,7 @@ impl Optical {
     /// Wavenumbers of the plane waves, with the lowest `count` energies and amplitudes at one crystal momentum.
     fn solve(&self, k: f64, count: usize) -> (Vec<f64>, Eigen) {
         let g = 2.0 * PI / self.d;
-        let k = k - g * (k / g + 0.5).floor(); // into −π/d ≤ k < π/d
+        let k = k - g * (k / g + 0.5 + EDGE).floor(); // into −π/d ≤ k < π/d
         let q: Vec<f64> = (0..=2 * WAVES)
             .map(|j| k + g * (j as f64 - WAVES as f64))
             .collect();

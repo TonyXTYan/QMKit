@@ -4,8 +4,9 @@
 
 waves = Range[-12, 12];
 
+(* The 10^-9 keeps rounding from putting -Pi/d at the other edge of the zone, where its plane waves are numbered one further on. *)
 (* The lowest `count` levels at one crystal momentum: the wavenumbers of the plane waves, the energies, and the states in rows. *)
-fold[p_, k_] := With[{G = N[2 Pi/p["d"]]}, k - G Floor[k/G + 1/2]]
+fold[p_, k_] := With[{G = N[2 Pi/p["d"]]}, k - G Floor[k/G + 1/2 + 1.*^-9]]
 bands[p_, k_, count_] := Module[{q = fold[p, k] + waves N[2 Pi/p["d"]], found, order},
   found = Eigensystem[DiagonalMatrix[(p["hbar"] q)^2/(2 p["m"]) + p["depth"]/2] - N[p["depth"]]/4 (DiagonalMatrix[ConstantArray[1., 24], 1] + DiagonalMatrix[ConstantArray[1., 24], -1])];
   order = Take[Ordering[First[found]], count];

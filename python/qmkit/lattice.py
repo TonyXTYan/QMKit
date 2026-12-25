@@ -7,6 +7,7 @@ import numpy as np
 from ._check import positive
 
 WAVES = 12                                         # plane waves k + 2πj/d with |j| up to this
+EDGE = 1e-9                                        # as a share of the zone: rounding must not put −π/d at the other edge, where its plane waves are numbered one further on
 
 
 class Optical:
@@ -27,7 +28,7 @@ class Optical:
     def _solve(self, k):
         """Energies and plane-wave amplitudes, lowest band first, at one crystal momentum."""
         G = 2 * math.pi / self.d
-        k = k - G * math.floor(k / G + 0.5)        # into −π/d ≤ k < π/d
+        k = k - G * math.floor(k / G + 0.5 + EDGE)  # into −π/d ≤ k < π/d
         q = k + G * np.arange(-WAVES, WAVES + 1)
         t = self.depth / 4
         H = np.diag((self.hbar * q) ** 2 / (2 * self.m) + self.depth / 2) - t * np.eye(q.size, k=1) - t * np.eye(q.size, k=-1)

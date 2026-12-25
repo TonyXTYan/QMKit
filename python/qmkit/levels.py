@@ -130,12 +130,18 @@ def follow(H, values):
         return np.linalg.eigh(hermitian(H(x), "H"))
 
     def go(a, here, b, there, close):
-        w, u, clear = _line_up(here[1], *there, close)
-        middle = (a + b) / 2
-        if clear >= CLEAR and _keeps_order(here[0], w, close) or not min(a, b) < middle < max(a, b):
-            return w, u
-        # Two of them may have met on the way, or only come near each other: look closer.
-        return go(middle, go(a, here, middle, at(middle), close), b, there, close)
+        # The places still ahead, the nearest last. H may jump, and only numbers with none between them end the search then: a thousand halvings.
+        ahead = [(b, there)]
+        while ahead:
+            b, there = ahead[-1]
+            w, u, clear = _line_up(here[1], *there, close)
+            middle = (a + b) / 2
+            if clear >= CLEAR and _keeps_order(here[0], w, close) or not min(a, b) < middle < max(a, b):
+                a, here = b, (w, u)
+                ahead.pop()
+            else:  # two of them may have met on the way, or only come near each other: look closer
+                ahead.append((middle, at(middle)))
+        return here
 
     w, u = at(places[0])
     u = _fix_phase(u)

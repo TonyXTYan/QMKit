@@ -100,6 +100,22 @@ def test_finite_well_states(qm, V0, a, m, hbar):
     assert energies == sorted(energies)
 
 
+def test_finite_well_that_hardly_holds(qm):
+    # E is then −2(V0 a)² for m = ħ = 1, far smaller than V0: it has to keep its digits.
+    for V0 in (1e-4, 1e-8, 1e-12, 1e-16, 1e-20):
+        w = qm.wells.finite(V0, 1.0)
+        assert w.count == 1 and w.energy(1) == pytest.approx(-2 * V0**2, rel=4 * V0 + 1e-13)
+        assert w.psi(1, 0.0) == pytest.approx(math.sqrt(2 * V0), rel=4 * V0 + 1e-13)
+
+
+def test_finite_well_where_a_level_just_fits(qm):
+    # The root is then a quarter turn or more to the last digit, where a tangent may have either sign.
+    for quarters in range(1, 7):
+        for more in (0, 1e-16, 2.3e-16, 1e-15, 1e-12):
+            w = qm.wells.finite((quarters * math.pi / 2) ** 2 / 2 * (1 + more), 1.0)
+            assert all(s["kappa"] > 0 and s["E"] < 0 for s in w.bound_states()) and np.all(np.isfinite(w.psi(w.count, np.array([0.0, 0.5, 4.0]))))
+
+
 def test_finite_well_psi_normalised_and_orthogonal(qm):
     w = qm.wells.finite(20.0, 1.0)
     d = qm.Grid.dirichlet(60000, -80.0, 80.0)   # the top state is barely bound: κ ≈ 0.23
@@ -1007,6 +1023,18 @@ def test_lattice_bands(qm):
         assert g.norm(psi) == pytest.approx(1) and l.populations(psi, g, 3)[band] == pytest.approx(1, abs=1e-12)
     m = g.moments(l.packet(g, 1.3 * 4, 3.0))
     assert m["mean"] == pytest.approx(5.2, abs=1e-9) and m["sigma"] == pytest.approx(3.0, rel=0.02)
+
+
+def test_lattice_at_the_edge_of_the_zone(qm):
+    # The lowest crystal momentum of an even number of cells is −π/d. Rounding must not take it for +π/d, whose plane waves have other numbers.
+    # A packet so wide that it has this momentum alone is then a state of the lattice, with the energy of the band there.
+    for d in (0.35, 0.7, 1.0, 1.1, 1.7):
+        for cells in (2, 6, 8, 10, 12, 18, 20):
+            l, g = qm.lattice.optical(10 * (math.pi / d) ** 2 / 2, d), qm.Grid.periodic(32 * cells, cells * d)
+            psi = l.packet(g, 0.0, 3 * cells * d, math.pi / d)
+            moved = g.from_k(g.to_k(psi) * g.k**2 / 2) + l.potential(g.x) * psi
+            assert g.norm(moved - l.energy(math.pi / d) * psi) < 1e-9 * l.depth, (d, cells)
+            assert np.max(np.abs(l.populations(psi, g, 3) - [1, 0, 0])) < 1e-12, (d, cells)
 
 
 @pytest.mark.parametrize("push", [0.1, 0.3, 1.0])
@@ -1972,6 +2000,15 @@ def test_levels_along_a_line(qm):
     for at, w, u in zip(x[::20], out["values"][::20], out["vectors"][::20]):
         assert np.max(np.abs(H(at) @ u - u * w)) < 1e-12 and np.max(np.abs(u.conj().T @ u - np.eye(5))) < 1e-12
     assert np.min(np.sum(out["vectors"][1:].conj() * out["vectors"][:-1], axis=1).real) > 0.5
+    # A matrix that jumps, at 0 of all places, where numbers can get as close as they like.
+    jump = qm.levels.follow(lambda x: np.diag([0.0, 1.0]) if x <= 0 else np.full((2, 2), 0.5), [-1.0, 0.0, 1.0])
+    assert np.max(np.abs(np.sort(jump["values"]) - [0, 1])) < 1e-12
+    # Places of any size: the last step is no reason to look less closely at the first.
+    far = qm.levels.follow(lambda x: [[x, 0.1], [0.1, -x]], [-1.0, 1.0, 1e16])
+    assert np.max(np.abs(far["values"][1] - math.hypot(1, 0.1) * np.array([-1, 1]))) < 1e-12
+    for wide in (1e14, 1e16, 1e300):  # nor is the size of a step
+        far = qm.levels.follow(lambda x: [[math.tanh(x), 0.1], [0.1, -math.tanh(x)]], [-1.0, wide])
+        assert np.max(np.abs(far["values"][1] - math.hypot(1, 0.1) * np.array([-1, 1]))) < 1e-12
     # Equal at the start: what they are just after it tells them apart, and they do not jump.
     out = qm.levels.follow(lambda x: x * np.array([[0, 1, 0], [1, 0, 0], [0, 0, 0.5]]), [0.0, 0.5, 1.0])
     assert np.max(np.abs(out["values"][-1] - [-1, 0.5, 1])) < 1e-12 and np.max(np.abs(out["vectors"][-1] - out["vectors"][0])) < 1e-9

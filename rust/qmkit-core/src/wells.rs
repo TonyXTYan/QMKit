@@ -138,8 +138,16 @@ impl FiniteWell {
             .enumerate()
             .map(|(i, (g, parity))| {
                 let l = g / a;
-                let e = (hbar * l) * (hbar * l) / (2.0 * m) - v0;
-                let kappa = (-2.0 * m * e).max(0.0).sqrt() / hbar;
+                let mut e = (hbar * l) * (hbar * l) / (2.0 * m) - v0;
+                let mut kappa = (-2.0 * m * e).max(0.0).sqrt() / hbar;
+                if kappa < l {
+                    // Near the top of the well e is what is left of two numbers that nearly cancel. The slope at the wall says it to all digits.
+                    kappa = match parity {
+                        Parity::Even => (l * g.tan()).abs(),
+                        Parity::Odd => (l / g.tan()).abs(),
+                    };
+                    e = -(hbar * kappa) * (hbar * kappa) / (2.0 * m);
+                }
                 BoundState {
                     n: i + 1,
                     parity,
