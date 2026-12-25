@@ -750,7 +750,7 @@ test("the sheet stands beside the board or under it, and pointing at a piece fin
     model.move(board.vertices[0].id, board.vertices[0].x, board.vertices[0].y, [600, 300]);
     const state = { frame: model.frame(), params, t: 0.2, w, h, theme: themes.light, keep: {}, hands: true, still: false, head: 0, room: 0, ratio: 1 };
     const it = sandboxPlaces(state);
-    assert.ok(it.paper[0] >= 0 && it.paper[0] + it.paper[2] <= w && it.paper[1] + it.paper[3] <= it.tray[1] && it.board[2] > 0.5 * min(w, 700) && it.board[3] > 80, `${w} × ${h}: ${it.board}`);
+    assert.ok(it.paper[0] >= 0 && it.paper[0] + it.paper[2] <= w && it.paper[1] + it.paper[3] <= it.tray[1] && it.board[2] > 0.5 * min(w, 700) && it.board[3] > 100, `${w} × ${h}: ${it.board}`);
     demo.pictures.stage.draw?.(new Recorder("t"), state);
     demo.pictures.stage.still(new Recorder("t"), state);
     const { sheet } = state.keep;
