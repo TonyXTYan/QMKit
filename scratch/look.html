@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum mechanics or collapse · QMKit demos</title>
+<meta name="description" content="Do heavy things stop interfering? Collapse against quantum mechanics.">
+<meta name="theme-color" content="#000000">
+<script>(function dress(papers, usual, key) {
+const root = document.documentElement;
+const names = Object.keys(papers);
+const kept = () => {
+try {
+return localStorage.getItem(key);
+} catch {
+return null;
+}
+};
+const wear = (name) => {
+const [was, now] = [root.dataset.theme, names.includes(name) ? name : usual];
+if (was === now) return;
+root.dataset.theme = now;
+document.querySelector('meta[name="theme-color"]').content = papers[now];
+if (was) dispatchEvent(new CustomEvent("qmkit-theme", { detail: now }));
+};
+wear(kept());
+document.addEventListener("click", ({ target }) => {
+if (!target.closest(".look")) return;
+wear(names[(names.indexOf(root.dataset.theme) + 1) % names.length]);
+try {
+localStorage.setItem(key, root.dataset.theme);
+} catch { /* as above */ }
+});
+addEventListener("storage", (e) => e.key === key && wear(e.newValue));
+addEventListener("pageshow", (e) => e.persisted && wear(kept() ?? root.dataset.theme));
+})({"dark":"#000000","light":"#ffffff"}, "dark", "qmkit-theme");</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../demos/style.css">
+</head>
+<body data-demo="collapse">
+
+<a class="skip" href="#demo">Skip to the demo</a>
+<div class="head">
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../scars/">Scars</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../qubit-decoherence/">Qubit decoherence</a>
+<a href="../collapse/" aria-current="page">Collapse</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../jaynes-cummings/">Jaynes–Cummings</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../calm-condensate/">Calming</a>
+<a href="../quantum-fluid/">Quantum fluid</a>
+<a href="../feedback-cooling/">Feedback cooling</a>
+<a href="../stern-gerlach/">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/">Eigenstates</a>
+<a href="../fourier-flight/">Fourier flight</a>
+<a href="../bowling/">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/">Interferometer</a>
+<a href="../stirap-courier/">Quantum Courier</a>
+<a href="../topological-conveyor/">Topological conveyor</a>
+<a href="../noughts/">Noughts and crosses</a>
+<a href="../starlight/">Name that star</a>
+<a href="../periodic/">Periodic table</a>
+<a href="../density-matrix/">Density matrix</a>
+<a href="../number-states/">Number states</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Superposed Bragg pulses</a>
+</nav>
+<button class="look" type="button" aria-label="Switch between dark and light" title="Switch between dark and light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
+</div>
+
+<main id="demo" tabindex="-1">
+<section class="demo"></section>
+<p class="use failed" role="alert" hidden>Quantum mechanics or collapse did not load. Reload the page to try again.</p>
+<p class="use"><a href="../../docs/settings/#collapse">Put this demo in your own page or slides</a></p>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>The model</h3><p>CSL with a coupling to mass. A body of mass m, in u, that is in two places Δ apart loses its coherence at the rate λm²[1 − exp(−Δ²/4r_C²)] while it is small against r_C. The paths move apart evenly and come back, so for a flight of time T the contrast is left at exp(−λm²T[1 − √π erf(x)/2x]) with x = Δ/2r_C. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls.</p></div>
+<div><h3>Mass and size</h3><p>While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as m². Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as m. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still.</p></div>
+<div><h3>Collapse or ordinary decoherence?</h3><p>Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass and no longer with the distance once that is past r_C. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out.</p></div>
+<div><h3>What each line rules out</h3><p>Most are at 95% confidence. LISA Pathfinder's put all the noise that it measured down to collapse, and those from heat and rubidium are what their authors allow at most. Fringes test the collapse itself: 7,000-atom sodium clusters (Nature 649, 866, 2026) and rubidium atoms 3 mm apart (arXiv:2605.26860, a preprint). The others look for its side effect, a random push on everything: LISA Pathfinder's cubes in free fall (New Journal of Physics 20, 083022, and arXiv:2501.08971 for their rotation), a layered weight on a cold cantilever (Physical Review Letters 125, 100404), a cloud of atoms at 50 pK (Physica A 462, 764), metals near absolute zero that do not warm up (Physical Review A 97, 052119), and X-rays that pushed charges would give off (XENONnT, arXiv:2506.05507). Read on 25 December 2026. LIGO's and other pendulums' limits lie above LISA Pathfinder's all over this map.</p></div>
+<div><h3>White or not</h3><p>The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about 10¹⁰ Hz. X-rays listen near 10¹⁸ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as 1/(1 + f²/f_c²). The published treatment of molecules in a beam holds for cutoffs well over 10¹³ Hz.</p></div>
+<div><h3>What else could change them</h3><p>A noise field with a temperature of its own would also take energy away. If it is cold, that weakens the limits from heat and from pushes. Those from fringes change only if it is far colder than the 1 K that is usually proposed. That variant is not drawn.</p></div>
+<div><h3>Two proposals</h3><p>The dot is the first proposal, λ = 10⁻¹⁶ a second at r_C = 100 nm, from Ghirardi, Rimini and Weber (1986). The bars are Adler's (2007), 10⁻⁸ at 100 nm and 10⁻⁶ at 1 µm, each good to a hundred times either way: strong enough for a photograph's silver grains to collapse as they form.</p></div>
+<div><h3>The grey floor</h3><p>Under it the theory would miss its purpose: a disc of graphene 10 µm in radius, just large enough to see, could be in two places 10 µm apart for longer than the 10 ms an eye takes. That criterion is from Toroš, Gasbarri and Bassi (Physics Letters A 381, 3921). Another one moves the floor by some powers of ten, so it is not a limit like the others.</p></div>
+<div><h3>How it is worked out</h3><p>The lines are not traced from the papers' figures. Each is worked out from the number that the experiment measured, with the shape and density of its test mass, and agrees with the published curve to within what can be read off it. The colour here is not a phase, as it is elsewhere on this site.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Quantum mechanics or collapse: Do heavy things stop interfering? Collapse against quantum mechanics. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module">
+import { place } from "../demos/page.js";
+import demo from "../demos/collapse.js";
+place(demo, document.querySelector(".demo"));
+</script>
+</body>
+</html>
