@@ -38908,6 +38908,257 @@ function equationOf(board, side = () => "out") {
 return { LAGRANGIAN, freeOf, termsOf, equationOf };
 })();
 
+// demos/parts/loops.js
+const m_demos_parts_loops_js = (() => {
+// The electron's magnetism, a = (g − 2)/2, loop by loop: all diagrams with a given number of loops, how many there are, and what each of the seven with two loops gives.
+// Nothing here draws. Terms are in units of (α/π)ⁿ for n loops.
+//
+// A diagram is an electron line with vertices 0 to `line` − 1 on it, closed electron loops with the vertices that follow, `rings` of them each, and `to`, the other end of the photon at
+// each vertex. The photon of the magnet comes in at the vertex `at`, where `to` is −1.
+
+const { PI, log, log10, max, min } = Math;
+const ZETA3 = 1.2020569031595942;
+
+// --- all diagrams ---------------------------------------------------------------------------------------------------------------
+/** Ways to write `n` as a sum of even numbers, the largest first. */
+function evens(n, most = n) {
+  if (!n) return [[]];
+  const all = [];
+  for (let k = min(n, most); k >= 2; k -= 2) for (const rest of evens(n - k, k)) all.push([k, ...rest]);
+  return all;
+}
+const orders = (list) => (list.length < 2 ? [list] : list.flatMap((v, i) => orders([...list.slice(0, i), ...list.slice(i + 1)]).map((o) => [v, ...o])));
+/** Ways to name the vertices of the closed loops that change nothing: turn each round, and swap those of equal size. Not the one with the magnet's photon. */
+function namings(line, rings, fixed) {
+  const first = rings.map((_, i) => line + rings.slice(0, i).reduce((a, b) => a + b, 0));
+  const whole = line + rings.reduce((a, b) => a + b, 0);
+  const swaps = orders(rings.map((_, i) => i)).filter((o) => o.every((j, i) => rings[i] === rings[j] && (i !== fixed || j === i)));
+  const all = [];
+  for (const o of swaps) {
+    const turn = (i, name) => {
+      if (i === rings.length) return void all.push(name.slice());
+      for (let s = 0; s < (i === fixed ? 1 : rings[i]); s++) {
+        for (let k = 0; k < rings[i]; k++) name[first[i] + k] = first[o[i]] + ((k + s) % rings[i]);
+        turn(i + 1, name);
+      }
+    };
+    turn(0, Array.from({ length: whole }, (_, i) => i));
+  }
+  return all.slice(1); // the first changes no name
+}
+/** Whether a diagram stays in one piece whichever single line is cut. Otherwise it is made of smaller ones, or belongs to the electron or photon that comes in. */
+function whole(line, rings, to) {
+  const n = to.length;
+  const ends = [];
+  for (let i = 0; i + 1 < line; i++) ends.push([i, i + 1]);
+  let from = line;
+  for (const k of rings) {
+    for (let i = 0; i < k; i++) ends.push([from + i, from + ((i + 1) % k)]);
+    from += k;
+  }
+  for (let i = 0; i < n; i++) if (to[i] > i) ends.push([i, to[i]]);
+  const full = (1 << n) - 1;
+  for (let cut = 0; cut < ends.length; cut++) {
+    let seen = 1;
+    for (let before = 0; before !== seen;) {
+      before = seen;
+      for (let e = 0; e < ends.length; e++) {
+        if (e === cut) continue;
+        const both = (1 << ends[e][0]) | (1 << ends[e][1]);
+        if (seen & both) seen |= both;
+      }
+    }
+    if (seen !== full) return false;
+  }
+  return true;
+}
+const kept = new Map();
+/**
+ * All diagrams of the electron's magnetism with `n` loops, those without a closed electron loop first. Left out are those that fall in two when one line is cut, and those with an odd
+ * number of photons on a closed loop: the same loop run the other way takes away what they give (Furry's theorem). Two ways round a closed loop are two diagrams.
+ */
+function diagrams(n) {
+  if (kept.has(n)) return kept.get(n);
+  const all = [];
+  for (let line = 2 * n + 1; line >= 3; line -= 2) {
+    for (const rings of evens(2 * n + 1 - line)) {
+      const places = Array.from({ length: line }, (_, i) => [i, -1]);
+      let from = line;
+      rings.forEach((k, i) => {
+        if (rings.indexOf(k) === i) places.push([from, i]);
+        from += k;
+      });
+      for (const [at, fixed] of places) {
+        const others = rings.length ? namings(line, rings, fixed) : [];
+        const to = new Int8Array(2 * n + 1).fill(-2);
+        to[at] = -1;
+        const smallest = () => others.every((name) => {
+          for (let i = 0; i < to.length; i++) {
+            const it = to[name[i]];
+            const d = (it < 0 ? it : name.indexOf(it)) - to[i];
+            if (d) return d > 0;
+          }
+          return true;
+        });
+        const join = (i) => {
+          while (i < to.length && to[i] !== -2) i++;
+          if (i === to.length) {
+            if (whole(line, rings, to) && smallest()) all.push({ line, rings, at, to: to.slice() });
+            return;
+          }
+          for (let j = i + 1; j < to.length; j++) {
+            if (to[j] !== -2) continue;
+            [to[i], to[j]] = [j, i];
+            join(i + 1);
+            [to[i], to[j]] = [-2, -2];
+          }
+        };
+        join(0);
+      }
+    }
+  }
+  kept.set(n, all);
+  return all;
+}
+/** A diagram in letters, one for each photon in the order of the electron line, and · for the magnet's: "ab·ab". What is on closed loops follows in brackets. */
+function spelled({ line, rings, at, to }) {
+  const names = {};
+  let next = 0;
+  const text = Array.from(to, (j, i) => (i === at ? "·" : (names[i] ??= names[j] = "abcdefgh"[next++])));
+  let from = line;
+  return text.slice(0, line).join("") + rings.map((k) => `(${text.slice(from, (from += k)).join("")})`).join("");
+}
+
+/**
+ * Which diagram of its number of loops this is, whatever its vertices are called: { n, index }, or null if it is none of them. `rings` are lists of vertices, in the way the electron
+ * goes round, `along` those on the electron line, and `mate` gives the vertex at the other end of a photon, or null for the magnet's.
+ */
+function among({ along, rings, mate }) {
+  const magnet = (ring) => ring.findIndex((v) => mate.get(v) === null);
+  const sorted = rings.map((r) => (magnet(r) > 0 ? [...r.slice(magnet(r)), ...r.slice(0, magnet(r))] : r)).sort((a, b) => b.length - a.length || magnet(b) - magnet(a));
+  const all = [...along, ...sorted.flat()];
+  const n = (all.length - 1) / 2;
+  if (!Number.isInteger(n) || n < 1 || n > 5 || rings.some((r) => r.length % 2)) return null;
+  const place = new Map(all.map((v, i) => [v, i]));
+  const to = all.map((v) => (mate.get(v) === null ? -1 : place.get(mate.get(v))));
+  const fixed = sorted.findIndex((r) => magnet(r) === 0);
+  const same = (d, name) => d.to.every((j, i) => (to[name[i]] < 0 ? j === -1 : j === name.indexOf(to[name[i]])));
+  const names = [all.map((_, i) => i), ...(sorted.length ? namings(along.length, sorted.map((r) => r.length), fixed) : [])];
+  const index = diagrams(n).findIndex((d) => d.line === along.length && d.rings.join() === sorted.map((r) => r.length).join() && names.some((name) => same(d, name)));
+  return index < 0 ? null : { n, index };
+}
+
+// --- how many -------------------------------------------------------------------------------------------------------------------
+const FAR = 120;
+/**
+ * How many there are with 1, 2, … loops, without drawing them. In a world without space or time every diagram counts 1, and the sum over all of them is an integral over one number A
+ * (Cvitanović, Lautrup and Pearson, 1978): with ⟨·⟩ the mean over a normal A, closed loops bring 1/√(1 − xA²) and the electron line 1/(1 − xA²). What is left of ⟨A²(1 − xA²)^(−3/2)⟩
+ * after the lines outside have been taken off, S twice and D once, are the diagrams wanted here.
+ */
+const COUNTS = (() => {
+  const n = FAR + 1;
+  // The mean of A^(2k + more) (1 − xA²)^(−half/2), as a series in x
+  const mean = (half, more) => {
+    const out = [more ? 1 : 1];
+    for (let k = 1; k <= n; k++) out.push((out[k - 1] * (half / 2 + k - 1) * (2 * k - 1 + more)) / k);
+    return out;
+  };
+  const times = (a, b) => a.map((_, k) => a.slice(0, k + 1).reduce((s, v, i) => s + v * b[k - i], 0));
+  const over = (a, b) => {
+    const q = [];
+    for (let k = 0; k < a.length; k++) q.push(a[k] - q.reduce((s, v, i) => s + v * b[k - i], 0));
+    return q;
+  };
+  const none = mean(1, 0);
+  const S = over(mean(3, 0), none);
+  const D = over(mean(1, 2), none);
+  return over(over(over(mean(3, 2), none), times(S, S)), D);
+})();
+/** The number of diagrams with n loops: a whole number, exact up to 13 loops. */
+const count = (n) => Math.round(COUNTS[n]);
+const TEND = COUNTS[FAR] / COUNTS[FAR - 1] - 2 * FAR; // each further loop brings 2n + this times as many
+/** The logarithm to base 10 of that number, for any n. */
+const digits = (n) => {
+  let v = log10(COUNTS[min(n, FAR)]);
+  for (let k = FAR + 1; k <= n; k++) v += log10(2 * k + TEND);
+  return v;
+};
+/** From how many loops on there are so many more diagrams with each that a factor α/π for one more loop no longer makes up for it. */
+const turning = (alpha) => {
+  const each = PI / alpha;
+  for (let n = 1; n < FAR; n++) if (COUNTS[n + 1] / COUNTS[n] >= each) return n;
+  return Math.ceil((each - TEND) / 2) - 1;
+};
+
+// --- the seven with two loops ---------------------------------------------------------------------------------------------------
+/** The kinds among them, with what each gives: in the gauge ξ (1 is Feynman's, 0 Landau's) and with a mass lent to the photon, L = ln(m/λ), once charge and mass are the measured ones. */
+const KINDS = Object.freeze({
+  crossed: { name: "crossed", value: (xi) => (6 + 13 * PI ** 2 - 30 * PI ** 2 * log(2) + 45 * ZETA3) / 36 - ((1 - xi) * (12 + PI ** 2)) / 36 - (1 - xi) ** 2 / 16 },
+  ladder: { name: "ladder", value: (xi) => (33 + 8 * PI ** 2) / 144 + ((1 - xi) * (12 + PI ** 2)) / 36 + (1 - xi) ** 2 / 16 },
+  corner: { name: "corner", value: (xi, L) => (-201 + 4 * PI ** 2 + 24 * PI ** 2 * log(2) - 36 * ZETA3) / 144 - ((1 - xi) * (21 - 2 * PI ** 2)) / 144 + ((3 - xi) * L) / 4 },
+  self: { name: "on the line", value: (xi, L) => (33 - 4 * PI ** 2) / 144 + ((1 - xi) * (21 - 2 * PI ** 2)) / 144 - ((3 - xi) * L) / 4 },
+  pair: { name: "with a pair", value: () => 119 / 36 - PI ** 2 / 3 },
+});
+const SPELT = { "ab·ab": "crossed", "ab·ba": "ladder", "aba·b": "corner", "a·bab": "corner", "abb·a": "self", "a·bba": "self", "a·b(ab)": "pair" };
+const kindOfTwo = (diagram) => SPELT[spelled(diagram)];
+/** The seven in the order in which the lab shows them. */
+const SEVEN = Object.freeze(["ab·ab", "ab·ba", "aba·b", "a·bab", "abb·a", "a·bba", "a·b(ab)"].map((s) => ({ diagram: diagrams(2).find((d) => spelled(d) === s), kind: SPELT[s] })));
+/** What each of the seven gives, times (α/π)². */
+const seven = (xi = 1, lent = 1e-3) => SEVEN.map(({ kind }) => KINDS[kind].value(xi, -log(lent)));
+/** What they give together: Petermann's and Sommerfield's number of 1957. */
+const TWO = 197 / 144 + PI ** 2 / 12 + (3 * ZETA3) / 4 - (PI ** 2 * log(2)) / 2;
+return { diagrams, spelled, among, count, digits, turning, KINDS, kindOfTwo, SEVEN, seven, TWO };
+})();
+
+// demos/parts/lagrangian.js
+const m_demos_parts_lagrangian_js = (() => {
+// Which terms of the Lagrangian are at work in the views that have no board to draw on. Nothing here draws: see lagrangian-view.js.
+
+const { FERMIONS, VERTICES, kindOf } = m_demos_parts_standard_model_js;
+const { LAGRANGIAN, freeOf, termsOf } = m_demos_parts_diagram_equation_js;
+const { count } = m_demos_parts_loops_js;
+
+const once = (list) => [...new Set(list)];
+const ordered = (ids) => LAGRANGIAN.map((t) => t.id).filter((id) => ids.includes(id));
+const boards = new WeakMap(); // the cards of a process stay the same, and to solve one takes a moment
+function termsOn(board) {
+  if (!boards.has(board)) boards.set(board, termsOf(board));
+  return boards.get(board);
+}
+/** The terms that one particle has a part in: how it travels, and all that it may meet. */
+const termsWith = (id) => ordered([freeOf(id), ...VERTICES.filter((v) => v.lines.some((l) => l.some((code) => kindOf(code).id === id))).map((v) => v.id)]);
+const GLUE = ["g", "f", "ffg", "ggg", "gggg"];
+
+/** What a view needs of the Lagrangian: { now, had, matter, note }, as plain data. `had` is what is there as well but not what the view is about, and `names` says how particles are called. */
+function needed({ view, loops, event, vertex, particle }, frame, names) {
+  if (view === "processes") {
+    const on = frame.cards.filter((_, i) => frame.on[i]).map(termsOn);
+    const all = frame.cards.map(termsOn);
+    const n = on.length;
+    return {
+      now: ordered(once(on.flatMap((o) => o.terms))), had: ordered(once(all.flatMap((o) => o.terms))), matter: once(on.flatMap((o) => o.matter)),
+      note: !n ? "No diagram is left, so nothing is needed." : n === 1 ? "What this diagram needs is bright." : "What these diagrams need is bright. Point at one to see its own part.",
+    };
+  }
+  if (view === "loops") return { now: ordered(["A", "f", "ffA"]), had: [], matter: ["e"], note: loops > 1 ? `Three terms are enough for all ${count(loops).toLocaleString("en-AU")} diagrams.` : "Three terms are enough, here and for any number of loops." };
+  if (view === "nucleons") {
+    if (event === "pion") return { now: ordered(GLUE), had: [], matter: ["u", "d"], note: "The strong force alone. What it does between quarks also holds a proton to a neutron." };
+    const [now, matter] = event === "hit" ? [["A", "f", "ffA"], ["e", "u", "d"]] : [["W", "f", "ffW"], ["d", "u", "e", "ve"]];
+    return { now: ordered(now), had: ordered(GLUE), matter, note: "What happens here is bright. Paler is the strong force, which holds the quarks together all the while." };
+  }
+  if (view === "vertices") {
+    const ids = frame.line.map((code) => kindOf(code).id);
+    return { now: ordered(once([vertex, ...frame.line.map(freeOf)])), had: [], matter: once(ids.filter((id) => FERMIONS.includes(id))), note: "Each vertex is one term, and each of its lines has one that says how it travels. Press a term to see its vertex." };
+  }
+  if (view === "particles") {
+    const now = termsWith(particle);
+    return { now, had: [], matter: FERMIONS.includes(particle) ? [particle] : [], note: `All that the ${names[particle]} has a part in: how it travels, and ${now.length - 1} of the ${VERTICES.length} ways to meet.` };
+  }
+  return null;
+}
+return { termsOn, termsWith, needed };
+})();
+
 // demos/parts/diagram-picture.js
 const m_demos_parts_diagram_picture_js = (() => {
 // How a board of feynman-sandbox.js looks: where its lines run, what is under a finger, and the drawing itself, large with loose ends or as small as a stamp.
@@ -39248,166 +39499,6 @@ const sidesOf = (geo) => Object.fromEntries(geo.ends.filter((e) => !e.port).map(
 return { lettered, along, runners, strand, geometry, under, formula, letters, drawBoard, drawKey, drawVertex, sidesOf };
 })();
 
-// demos/parts/nucleons.js
-const m_demos_parts_nucleons_js = (() => {
-// Protons and neutrons as three quarks: which lines run where in four things that happen to them, and the numbers that go with each. No diagram gives how three quarks hold together, so
-// what that does to a number is measured: the strength g_A, the magnetic moments, and how the charge is spread. Nothing here draws.
-
-const { ALPHA, CKM, GF, particle } = m_demos_parts_standard_model_js;
-
-const { PI, cos, exp, hypot, max, sin, sqrt } = Math;
-const HBAR = 6.582119569e-22; // MeV s
-const HC = 197.3269804; // MeV fm
-const ME = particle("e").mass * 1e3;
-const G = GF * 1e-6; // MeV⁻²
-const UD = hypot(...CKM.ud);
-
-/** Masses in MeV, moments in units of eħ/2m_p, the axial strength, the neutron's life in s with its error, the proton's radius in fm (Particle Data Group and CODATA). */
-const PROTON = 938.27209;
-const GAP = 1.29333;
-const AXIAL = 1.2753;
-const MOMENTS = Object.freeze({ p: 2.792847, n: -1.913043 });
-const LIFE = [878.4, 0.5];
-const RADIUS = 0.841;
-const PION = 139.5704;
-
-// --- a neutron falls apart ------------------------------------------------------------------------------------------------------
-/** What light sent out and taken back adds to the rate, as worked out by Czarnecki, Marciano and Sirlin (2019), and the part of it that a caught neutrino shares. */
-const LOOPS = 1.03947;
-const INNER = 1.02467;
-/** By how much the proton's charge pulls the electron back, at a total energy E. */
-const pull = (E, p) => {
-  const x = (2 * PI * ALPHA * E) / p;
-  return x / (1 - exp(-x));
-};
-/** How the electron shares the energy: dΓ/dT in 1/(s MeV) at a kinetic energy T, for a neutron heavier than a proton by `gap`. */
-function betaAt(T, gap = GAP, axial = AXIAL) {
-  const E = T + ME;
-  const left = gap - E;
-  if (T <= 0 || left <= 0) return 0;
-  const p = sqrt(E * E - ME * ME);
-  return ((G * UD) ** 2 * (1 + 3 * axial * axial) * LOOPS * pull(E, p) * p * E * left * left) / (2 * PI ** 3) / HBAR;
-}
-/** Decays in a second. The mean life is one over it. */
-function betaRate(gap = GAP, axial = AXIAL) {
-  const top = gap - ME;
-  if (top <= 0) return 0;
-  // In u with T = top u², which is smooth at the lower end: Simpson's rule.
-  const n = 200;
-  const f = (u) => betaAt(top * u * u, gap, axial) * 2 * top * u;
-  let sum = 0;
-  for (let i = 1; i < n; i++) sum += (i % 2 ? 4 : 2) * f(i / n);
-  return sum / (3 * n);
-}
-
-// --- a proton catches an antineutrino -------------------------------------------------------------------------------------------
-/** The least energy that does it, in MeV. */
-const CATCH = ((PROTON + GAP + ME) ** 2 - PROTON ** 2) / (2 * PROTON);
-/** The area that a proton shows an antineutrino of E MeV, in cm². The last factor is the recoil, to first order (Vogel and Beacom, 1999). */
-function caught(E, axial = AXIAL) {
-  const out = E - GAP;
-  if (E < CATCH || out <= ME) return 0;
-  return (((G * UD) ** 2 * (1 + 3 * axial * axial) * INNER * out * sqrt(out * out - ME * ME)) / PI) * (HC * 1e-13) ** 2 * (1 - (7 * E) / PROTON);
-}
-/** Antineutrinos from uranium-235 for each fission and MeV (Huber and Schwetz, 2004, to second order), good from 2 to 8 MeV. */
-const reactor = (E) => exp(0.904 - 0.184 * E - 0.0878 * E * E);
-
-// --- an electron meets a nucleon ------------------------------------------------------------------------------------------------
-/** What E GeV of electron gives at an angle: the photon's Q² in GeV², and the share of its energy that the electron keeps. */
-function passed(E, theta) {
-  const keeps = 1 / (1 + ((E * 1e3) / PROTON) * (1 - cos(theta)));
-  return { keeps, Q2: 2 * E * E * keeps * (1 - cos(theta)) };
-}
-/** How much of the charge and of the magnetism answers a photon of Q²: Hofstadter's dipole, and for the neutron's charge Galster's shape. */
-function forms(Q2, who) {
-  const dipole = (1 + Q2 / 0.71) ** -2;
-  const tau = Q2 / (4 * (PROTON * 1e-3) ** 2);
-  if (who === "point") return { charge: 1, magnet: 1, tau };
-  return { charge: who === "p" ? dipole : (-MOMENTS.n * tau * dipole) / (1 + 5.6 * tau), magnet: MOMENTS[who] * dipole, tau };
-}
-/** dσ/dΩ in barn for an electron of E GeV on a nucleon at rest: Rosenbluth's formula. */
-function thrown(E, theta, who = "p") {
-  const { keeps, Q2 } = passed(E, theta);
-  const { charge, magnet, tau } = forms(Q2, who);
-  const [s, c] = [sin(theta / 2) ** 2, cos(theta / 2) ** 2];
-  const mott = ((ALPHA * HC * 1e-3) ** 2 / (4 * E * E * s * s)) * keeps * 0.01; // fm² to barn
-  return mott * (((charge ** 2 + tau * magnet ** 2) / (1 + tau)) * c + 2 * tau * magnet ** 2 * s);
-}
-/** How finely such a photon sees, ħ/Q in fm. */
-const grain = (Q2) => (HC * 1e-3) / sqrt(max(Q2, 1e-12));
-
-// --- two of them pull on each other ---------------------------------------------------------------------------------------------
-/** How far something of m MeV reaches when it is passed across: ħ/mc in fm. That was Yukawa's thought of 1935. */
-const reach = (m) => HC / m;
-/** What is left at r fm of the pull that a carrier without mass would have. */
-const left = (r, m) => exp(-r / reach(m));
-
-// --- which line runs where ------------------------------------------------------------------------------------------------------
-const FLAT = [0.62, 0.74, 0.86];
-/** Quarks that nothing happens to, from side to side. */
-const by = (codes, ys) => codes.map((code, i) => ({ code, path: [[0, ys[i]], [1, ys[i]]], ends: [code, code] }));
-const HIT = 0.47;
-/**
- * The pictures. Each has `lines` with a `path` of [x, y] from 0 to 1, time running to the right, and `ends` with the names at both sides; `spots` where lines meet; `groups`, the
- * nucleons, as [name, side, top, bottom]; and `holds`, places between two quarks where gluons are drawn.
- */
-function quarkLines(event, { struck = 1, target = "p" } = {}) {
-  const holds = [[0.1, 0], [0.24, 1], [0.76, 1], [0.9, 0]].map(([x, i]) => [x, FLAT[i], FLAT[i + 1]]);
-  const groups = (a, b) => [[a, 0, FLAT[0], FLAT[2]], [b, 1, FLAT[0], FLAT[2]]];
-  if (event === "beta") {
-    const [turn, meet] = [[0.36, FLAT[0]], [0.6, 0.33]];
-    return {
-      lines: [
-        { code: "d", path: [[0, FLAT[0]], turn], ends: ["d", null] }, { code: "u", path: [turn, [1, FLAT[0]]], ends: [null, "u"] }, ...by(["u", "d"], FLAT.slice(1)),
-        { code: "W-", path: [turn, meet], name: "W⁻" }, { code: "e", path: [meet, [1, 0.12]], ends: [null, "e"] }, { code: "ve~", path: [meet, [1, 0.38]], ends: [null, "ve~"] },
-      ], spots: [turn, meet], groups: groups("n", "p"), holds,
-    };
-  }
-  if (event === "catch") {
-    const [turn, meet] = [[HIT, FLAT[0]], [HIT, 0.26]];
-    return {
-      lines: [
-        { code: "u", path: [[0, FLAT[0]], turn], ends: ["u", null] }, { code: "d", path: [turn, [1, FLAT[0]]], ends: [null, "d"] }, ...by(["u", "d"], FLAT.slice(1)),
-        { code: "ve~", path: [[0, 0.12], meet], ends: ["ve~", null] }, { code: "e~", path: [meet, [1, 0.12]], ends: [null, "e~"] }, { code: "W+", path: [turn, meet], name: "W" },
-      ], spots: [turn, meet], groups: groups("p", "n"), holds,
-    };
-  }
-  if (event === "hit") {
-    const codes = target === "p" ? ["u", "u", "d"] : ["u", "d", "d"];
-    const [spot, meet] = [[HIT, FLAT[struck - 1]], [HIT, 0.24]];
-    return {
-      lines: [...by(codes, FLAT), { code: "e", path: [[0, 0.12], meet], ends: ["e", null] }, { code: "e", path: [meet, [1, 0.12]], ends: [null, "e"] }, { code: "A", path: [meet, spot], name: "γ" }],
-      spots: [spot, meet], groups: groups(target, target), holds,
-    };
-  }
-  const [top, low] = [[0.08, 0.18, 0.28], [0.72, 0.82, 0.92]];
-  return {
-    lines: [
-      ...by(["u", "d"], top.slice(0, 2)), ...by(["u", "d"], low.slice(1)),
-      { code: "u", path: [[0, top[2]], [0.34, top[2]], [0.45, 0.38], [0.45, 0.6], [0.58, low[0]], [1, low[0]]], ends: ["u", "u"] },
-      { code: "d", path: [[0, low[0]], [0.42, low[0]], [0.55, 0.6], [0.55, 0.38], [0.66, top[2]], [1, top[2]]], ends: ["d", "d"] },
-    ],
-    spots: [], groups: [["p", 0, top[0], top[2]], ["n", 1, top[0], top[2]], ["n", 0, low[0], low[2]], ["p", 1, low[0], low[2]]], pair: ["π⁺", 0.5, 0.5],
-    holds: [[0.1, top[0], top[1]], [0.22, top[1], top[2]], [0.88, top[0], top[1]], [0.78, top[1], top[2]], [0.1, low[1], low[2]], [0.22, low[0], low[1]], [0.88, low[1], low[2]], [0.78, low[0], low[1]]],
-  };
-}
-/** The charges of a nucleon's quarks, in the order of the picture. A photon meets each of them, and the three arrows add up. */
-const quarksOf = (who) => (who === "p" ? ["u", "u", "d"] : ["u", "d", "d"]);
-/** The four things that happen. */
-const EVENTS = Object.freeze([["beta", "A neutron falls apart"], ["catch", "A proton catches an antineutrino"], ["hit", "An electron looks inside"], ["pion", "Two of them hold on"]]);
-/** Where the curve of a decay is highest. */
-const peakOf = (f, from, to, n = 400) => {
-  let best = [from, 0];
-  for (let i = 0; i <= n; i++) {
-    const x = from + ((to - from) * i) / n;
-    if (f(x) > best[1]) best = [x, f(x)];
-  }
-  return best;
-};
-const waterLightYears = (area) => (area ? 1 / (6.69e22 * area) / 9.4607e17 : Infinity);
-return { PROTON, GAP, AXIAL, MOMENTS, LIFE, RADIUS, PION, betaAt, betaRate, CATCH, caught, reactor, passed, forms, thrown, grain, reach, left, quarkLines, quarksOf, EVENTS, peakOf, waterLightYears };
-})();
-
 // demos/parts/equation-sheet.js
 const m_demos_parts_equation_sheet_js = (() => {
 // The equation of the diagram on the board, and the Lagrangian that grows with it, beside the board or under it. The words come from diagram-equation.js. Each piece belongs
@@ -39528,12 +39619,8 @@ function text(c, s, x, y, wide, colour, { size = 12, most = 9, quiet = false } =
   return min(rows.length, most) * 1.35 * size;
 }
 
-/**
- * Draws the sheet into `box`. `lit` is from `alike`, `terms` and `matter` what has been used so far, `now` the terms on the board at this moment, and `page` which of the two a
- * strip shows. Returns the places that can be pressed: [[box, of], …], where `of` is a piece, a term, or { page }.
- */
-function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation" }) {
-  const places = [];
+/** What writes rows of formulas and headings, and notes in `places` where each piece stands. */
+function pen(c, theme, lit, places) {
   const put = ({ rows, size }, left, top, colourOf, floor) => {
     let at = top;
     for (const row of rows) {
@@ -39562,9 +39649,21 @@ function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, no
     if (more) c.fillText(more, left + wide + 8, top);
     return wide + (more ? 8 + c.measureText(more).width : 0);
   };
+  return { put, head };
+}
+/** The whole Lagrangian as pieces to write, with the kinds of matter that ψ stands for. */
+const allTerms = (matter) => [{ text: "ℒ =", of: null }, ...LAGRANGIAN.map(({ id, term }, i) => ({ text: `${i ? (term.startsWith("−") ? "− " : "+ ") : ""}${i ? term.replace(/^−/, "") : term}${id === "f" && matter.length ? `  (ψ = ${matter.map((f) => nameOf(f).replace("⁻", "")).join(", ")})` : ""}`, of: { term: id } }))];
+
+/**
+ * Draws the sheet into `box`. `lit` is from `alike`, `terms` and `matter` what has been used so far, `now` the terms on the board at this moment, and `page` which of the two a
+ * strip shows. Returns the places that can be pressed: [[box, of], …], where `of` is a piece, a term, or { page }.
+ */
+function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation" }) {
+  const places = [];
+  const { put, head } = pen(c, theme, lit, places);
   const [left, wide] = [x + 12, w - 24];
   const have = new Set([...terms, ...now]);
-  const items = [{ text: "ℒ =", of: null }, ...LAGRANGIAN.map(({ id, term }, i) => ({ text: `${i ? (term.startsWith("−") ? "− " : "+ ") : ""}${i ? term.replace(/^−/, "") : term}${id === "f" && matter.length ? `  (ψ = ${matter.map((f) => nameOf(f).replace("⁻", "")).join(", ")})` : ""}`, of: { term: id } }))];
+  const items = allTerms(matter);
   const tone = (it) => (!it.of ? theme.ink : now.includes(it.of.term) ? theme.ink : have.has(it.of.term) ? theme.soft : theme.rule);
   const count = `${have.size} of ${LAGRANGIAN.length} terms${have.size === LAGRANGIAN.length ? ": all of the Standard Model" : ""}`;
   const pieces = e ? [{ text: leadOf(e), of: null }, ...e.pieces.map((p) => ({ ...p, tight: true }))] : [];
@@ -39603,7 +39702,39 @@ function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, no
   if (low) text(c, note, left, y + h - 7, wide, theme.soft, { size: 11, most: 1 });
   return places;
 }
-return { sheetPlace, alike, equationFor, drawSheet };
+
+/**
+ * The Lagrangian by itself, for the views that have no board. `now` are the terms needed there and `had` others with a part in it, `note` is one line about them. Beside a
+ * picture and when `open` it is the whole of it, and in a strip only what is needed. Returns places as `drawSheet` does.
+ */
+function drawTerms(c, [x, y, w, h], theme, { lit, now, had, matter, note, beside, open }) {
+  const places = [];
+  const { put, head } = pen(c, theme, lit, places);
+  const [left, wide] = [x + 12, w - 24];
+  const count = `${now.length} of ${LAGRANGIAN.length} terms`;
+  const tone = (it) => (!it.of || now.includes(it.of.term) ? theme.ink : had.includes(it.of.term) ? theme.soft : theme.rule);
+  const all = allTerms(matter);
+  if (beside) {
+    head("The Lagrangian", left, y + 20, true, count);
+    const top = y + 38 + text(c, note, left, y + 40, wide, theme.soft);
+    put(fitted(c, all, [wide, y + h - top - 4], [17, 7]), left, top, tone, y + h);
+    return places;
+  }
+  head("Lagrangian", left, y + 16, true, count);
+  c.textAlign = "right";
+  c.fillText(open ? "close" : "all of it", x + w - 12, y + 16);
+  c.textAlign = "left";
+  places.push([[x, y, w, 24], { page: open ? "closed" : "open" }]);
+  if (open) {
+    const top = y + 24 + text(c, note, left, y + 36, wide, theme.soft);
+    put(fitted(c, all, [wide, y + h - top - 4], [16, 6.5]), left, top, tone, y + h);
+    return places;
+  }
+  const items = all.filter((it) => !it.of || now.includes(it.of.term));
+  put(fitted(c, items.map((it, i) => (i === 1 ? { ...it, text: it.text.replace(/^\+ /, "") } : it)), [wide, h - 24], [15, 6.5]), left, y + 22, tone, y + h);
+  return places;
+}
+return { sheetPlace, alike, equationFor, drawSheet, drawTerms };
 })();
 
 // demos/parts/standard-model-view.js
@@ -39618,6 +39749,7 @@ const { moved, reachOut } = m_demos_parts_feynman_sandbox_js;
 const { LEVELS, dock, levelOf } = m_demos_parts_diagram_levels_js;
 const { drawBoard, drawVertex, formula, geometry, lettered, letters, runners, sidesOf, strand, under } = m_demos_parts_diagram_picture_js;
 const { termsOf } = m_demos_parts_diagram_equation_js;
+const { termsOn, termsWith } = m_demos_parts_lagrangian_js;
 const { alike, drawSheet, equationFor, sheetPlace } = m_demos_parts_equation_sheet_js;
 
 const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
@@ -39955,8 +40087,9 @@ function processes(c, state) {
   frame.cards.forEach((board, i) => {
     const box = cardAt(i, it);
     const on = frame.on[i];
-    c.strokeStyle = on ? theme.rule : theme.line;
-    c.lineWidth = 1;
+    const has = hasTerm(state, () => termsOn(board).terms);
+    c.strokeStyle = has ? theme.strong : on ? theme.rule : theme.line;
+    c.lineWidth = has ? 1.8 : 1;
     c.strokeRect(...box);
     const size = clamp(min(box[2] / 210, box[3] / 130)) * 0.4 + 0.42;
     const label = frame.captions?.[i];
@@ -40121,7 +40254,7 @@ function vertices(c, state) {
   for (const [name, x, y] of it.titles ?? []) words(c, name, x, y, theme.soft, { size: it.wide ? 12 : 11 });
   for (const [id, [x, y, w, h]] of it.cells) {
     const on = id === params.vertex;
-    c.strokeStyle = on ? theme.strong : theme.line;
+    c.strokeStyle = on || hasTerm(state, () => [id]) ? theme.strong : theme.line;
     c.lineWidth = on ? 1.6 : 1;
     c.strokeRect(x, y, w, h);
     const named = h > 62;
@@ -40208,7 +40341,7 @@ function particles(c, state) {
       c.fillStyle = theme.well;
       c.fillRect(x, y, w, h);
     }
-    c.strokeStyle = on ? theme.strong : lit ? theme.soft : theme.line;
+    c.strokeStyle = on || hasTerm(state, () => termsWith(id)) ? theme.strong : lit ? theme.soft : theme.line;
     c.lineWidth = on ? 2 : 1;
     c.strokeRect(x, y, w, h);
     const colour = lit ? theme.ink : theme.bar;
@@ -40268,6 +40401,21 @@ function masses(c, { params, w, h, theme }) {
 /** The large picture. `state.plot(c, box, theme)` draws the chart of the second view. */
 function draw(c, state) {
   ({ sandbox, levels: sandbox, processes, vertices, particles })[state.params.view](c, state);
+}
+
+/** Whether the term of the Lagrangian that is pointed at is among those of a thing. */
+const hasTerm = ({ keep }, terms) => Boolean(keep.over?.term) && terms().includes(keep.over.term);
+/** The terms of the card, tile or particle at a point, as { terms }, or null. */
+function pointed(p, state) {
+  const { view } = state.params;
+  const hit = (cells) => cells.find(([, box]) => inside(p, box))?.[0];
+  if (view === "processes") {
+    const it = processPlaces(state);
+    const card = state.frame.cards.find((_, i) => inside(p, cardAt(i, it)));
+    return card ? { terms: termsOn(card).terms } : null;
+  }
+  const id = view === "vertices" ? hit(galleryPlaces(state).cells) : view === "particles" ? hit(tablePlaces(state).cells) : null;
+  return id ? { terms: view === "vertices" ? [id] : termsWith(id) } : null;
 }
 
 const press = {
@@ -40344,12 +40492,12 @@ const hand = {
   /** A mouse that only passes over: what it points at lights up with all that belongs to it. */
   over(p, state) {
     const { keep, frame } = state;
-    if (state.params.view !== "sandbox" || !frame.equation) return false;
+    if (!frame.equation) return false;
     const it = sandboxPlaces(state);
     let on = it.paper ? onSheet(p, keep) : null;
     if (on?.page) on = null;
     else if (!on && it.paper && !keep.covered && inside(p, it.board)) {
-      const what = under(geometry(frame.board, it.field), p.x, p.y);
+      const what = under(geometry(frame.shown ?? frame.board, it.field), p.x, p.y);
       if (what) on = what.vertex ? { vertex: what.vertex } : what.end ? { end: what.end } : { line: what.line };
     } else if (!on && it.paper && cellAt(p, it)) on = { term: cellAt(p, it) };
     if (JSON.stringify(on) === JSON.stringify(keep.over ?? null)) return false;
@@ -40413,7 +40561,244 @@ const hand = {
     return true;
   },
 };
-return { inside, words, room, sandboxPlaces, beamPlaces, mapPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, hand };
+return { inside, words, room, sandboxPlaces, beamPlaces, mapPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, pointed, hand };
+})();
+
+// demos/parts/lagrangian-view.js
+const m_demos_parts_lagrangian_view_js = (() => {
+// The Lagrangian in the views that have no board to draw on: where it stands beside or under the picture, and what a hand does there. lagrangian.js says what is lit. The sandbox and the levels have
+// it on their sheet, which grows with the drawing: see equation-sheet.js.
+
+const { FERMIONS, VERTICES, kindOf, vertexOf } = m_demos_parts_standard_model_js;
+const { alike, drawTerms } = m_demos_parts_equation_sheet_js;
+const { inside, room } = m_demos_parts_standard_model_view_js;
+
+const { max, min } = Math;
+
+/** The room that is left to the picture, as a state of its own, and where the sheet stands: { inner, box, beside }. `box` is null if there is no room for it. */
+function besides(state) {
+  const [x, y, w, h] = room(state);
+  if (!state.frame.lagrangian) return { inner: state, box: null };
+  if (w >= 900 && h >= 330) {
+    const wide = min(max(0.31 * w, 300), 460);
+    return { inner: { ...state, w: state.w - wide }, box: [x + w - wide + 2, y, wide - 10, h], beside: true };
+  }
+  const high = min(max(0.15 * h, 44), 96);
+  if (h - high - 6 < 300) return { inner: state, box: null };
+  return { inner: { ...state, room: (state.room || 0) + high + 6 }, box: [x + 8, y + h - high, w - 16, high], beside: false };
+}
+const isOpen = (state) => state.keep.open === state.params.view;
+
+/** Draws a view with `picture(c, state)` in the room that is left to it, and the Lagrangian beside it. */
+function withTerms(c, state, picture) {
+  const { inner, box, beside } = besides(state);
+  const { keep, theme } = state;
+  if (!box) {
+    keep.sheet = null;
+    return picture(c, state);
+  }
+  const open = !beside && isOpen(state);
+  if (!open) picture(c, inner);
+  const [x, y, w, h] = room(state);
+  const place = open ? [x + 8, y, w - 16, h] : box;
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.strokeRect(...place);
+  const over = keep.over ?? {};
+  const lit = { ...alike(null), terms: new Set(over.terms ?? (over.term ? [over.term] : [])) };
+  keep.sheet = drawTerms(c, place, theme, { ...state.frame.lagrangian, lit, beside, open });
+  return undefined;
+}
+/** The hand of such a view, from its own: a press on a term shows its vertex or its particle, and pointing at one lights up what has it. `pointed(p, state)` gives the terms of a thing. */
+function termsHand(own, pointed) {
+  const on = (p, state) => [...(state.keep.sheet ?? [])].reverse().find(([box]) => inside(p, box))?.[1] ?? null;
+  const covers = (p, state) => {
+    const { box, beside } = besides(state);
+    return box && (inside(p, box) || (!beside && isOpen(state)));
+  };
+  return {
+    down(p, state, view) {
+      if (!covers(p, state)) return own(p, besides(state).inner, view);
+      const of = on(p, state);
+      if (of?.page) state.keep.open = of.page === "open" ? state.params.view : null;
+      else if (["A", "g", "W", "Z", "H"].includes(of?.term)) view.set({ view: "particles", particle: of.term });
+      else if (VERTICES.some((v) => v.id === of?.term)) {
+        const fits = FERMIONS.includes(state.params.particle) && state.params.view === "particles" && vertexOf(of.term).lines.some((l) => l.some((code) => kindOf(code).id === state.params.particle));
+        view.set({ view: "vertices", vertex: of.term, ...(fits ? { matter: state.params.particle } : {}) });
+      }
+      return true;
+    },
+    over(p, state) {
+      const { keep } = state;
+      const of = covers(p, state) ? on(p, state) : null;
+      const now = of?.term ? { term: of.term } : state.frame.lagrangian && !covers(p, state) ? pointed(p, besides(state).inner) : null;
+      if (JSON.stringify(now ?? null) === JSON.stringify(keep.over ?? null)) return false;
+      keep.over = now ?? null;
+      return true;
+    },
+  };
+}
+return { besides, withTerms, termsHand };
+})();
+
+// demos/parts/nucleons.js
+const m_demos_parts_nucleons_js = (() => {
+// Protons and neutrons as three quarks: which lines run where in four things that happen to them, and the numbers that go with each. No diagram gives how three quarks hold together, so
+// what that does to a number is measured: the strength g_A, the magnetic moments, and how the charge is spread. Nothing here draws.
+
+const { ALPHA, CKM, GF, particle } = m_demos_parts_standard_model_js;
+
+const { PI, cos, exp, hypot, max, sin, sqrt } = Math;
+const HBAR = 6.582119569e-22; // MeV s
+const HC = 197.3269804; // MeV fm
+const ME = particle("e").mass * 1e3;
+const G = GF * 1e-6; // MeV⁻²
+const UD = hypot(...CKM.ud);
+
+/** Masses in MeV, moments in units of eħ/2m_p, the axial strength, the neutron's life in s with its error, the proton's radius in fm (Particle Data Group and CODATA). */
+const PROTON = 938.27209;
+const GAP = 1.29333;
+const AXIAL = 1.2753;
+const MOMENTS = Object.freeze({ p: 2.792847, n: -1.913043 });
+const LIFE = [878.4, 0.5];
+const RADIUS = 0.841;
+const PION = 139.5704;
+
+// --- a neutron falls apart ------------------------------------------------------------------------------------------------------
+/** What light sent out and taken back adds to the rate, as worked out by Czarnecki, Marciano and Sirlin (2019), and the part of it that a caught neutrino shares. */
+const LOOPS = 1.03947;
+const INNER = 1.02467;
+/** By how much the proton's charge pulls the electron back, at a total energy E. */
+const pull = (E, p) => {
+  const x = (2 * PI * ALPHA * E) / p;
+  return x / (1 - exp(-x));
+};
+/** How the electron shares the energy: dΓ/dT in 1/(s MeV) at a kinetic energy T, for a neutron heavier than a proton by `gap`. */
+function betaAt(T, gap = GAP, axial = AXIAL) {
+  const E = T + ME;
+  const left = gap - E;
+  if (T <= 0 || left <= 0) return 0;
+  const p = sqrt(E * E - ME * ME);
+  return ((G * UD) ** 2 * (1 + 3 * axial * axial) * LOOPS * pull(E, p) * p * E * left * left) / (2 * PI ** 3) / HBAR;
+}
+/** Decays in a second. The mean life is one over it. */
+function betaRate(gap = GAP, axial = AXIAL) {
+  const top = gap - ME;
+  if (top <= 0) return 0;
+  // In u with T = top u², which is smooth at the lower end: Simpson's rule.
+  const n = 200;
+  const f = (u) => betaAt(top * u * u, gap, axial) * 2 * top * u;
+  let sum = 0;
+  for (let i = 1; i < n; i++) sum += (i % 2 ? 4 : 2) * f(i / n);
+  return sum / (3 * n);
+}
+
+// --- a proton catches an antineutrino -------------------------------------------------------------------------------------------
+/** The least energy that does it, in MeV. */
+const CATCH = ((PROTON + GAP + ME) ** 2 - PROTON ** 2) / (2 * PROTON);
+/** The area that a proton shows an antineutrino of E MeV, in cm². The last factor is the recoil, to first order (Vogel and Beacom, 1999). */
+function caught(E, axial = AXIAL) {
+  const out = E - GAP;
+  if (E < CATCH || out <= ME) return 0;
+  return (((G * UD) ** 2 * (1 + 3 * axial * axial) * INNER * out * sqrt(out * out - ME * ME)) / PI) * (HC * 1e-13) ** 2 * (1 - (7 * E) / PROTON);
+}
+/** Antineutrinos from uranium-235 for each fission and MeV (Huber and Schwetz, 2004, to second order), good from 2 to 8 MeV. */
+const reactor = (E) => exp(0.904 - 0.184 * E - 0.0878 * E * E);
+
+// --- an electron meets a nucleon ------------------------------------------------------------------------------------------------
+/** What E GeV of electron gives at an angle: the photon's Q² in GeV², and the share of its energy that the electron keeps. */
+function passed(E, theta) {
+  const keeps = 1 / (1 + ((E * 1e3) / PROTON) * (1 - cos(theta)));
+  return { keeps, Q2: 2 * E * E * keeps * (1 - cos(theta)) };
+}
+/** How much of the charge and of the magnetism answers a photon of Q²: Hofstadter's dipole, and for the neutron's charge Galster's shape. */
+function forms(Q2, who) {
+  const dipole = (1 + Q2 / 0.71) ** -2;
+  const tau = Q2 / (4 * (PROTON * 1e-3) ** 2);
+  if (who === "point") return { charge: 1, magnet: 1, tau };
+  return { charge: who === "p" ? dipole : (-MOMENTS.n * tau * dipole) / (1 + 5.6 * tau), magnet: MOMENTS[who] * dipole, tau };
+}
+/** dσ/dΩ in barn for an electron of E GeV on a nucleon at rest: Rosenbluth's formula. */
+function thrown(E, theta, who = "p") {
+  const { keeps, Q2 } = passed(E, theta);
+  const { charge, magnet, tau } = forms(Q2, who);
+  const [s, c] = [sin(theta / 2) ** 2, cos(theta / 2) ** 2];
+  const mott = ((ALPHA * HC * 1e-3) ** 2 / (4 * E * E * s * s)) * keeps * 0.01; // fm² to barn
+  return mott * (((charge ** 2 + tau * magnet ** 2) / (1 + tau)) * c + 2 * tau * magnet ** 2 * s);
+}
+/** How finely such a photon sees, ħ/Q in fm. */
+const grain = (Q2) => (HC * 1e-3) / sqrt(max(Q2, 1e-12));
+
+// --- two of them pull on each other ---------------------------------------------------------------------------------------------
+/** How far something of m MeV reaches when it is passed across: ħ/mc in fm. That was Yukawa's thought of 1935. */
+const reach = (m) => HC / m;
+/** What is left at r fm of the pull that a carrier without mass would have. */
+const left = (r, m) => exp(-r / reach(m));
+
+// --- which line runs where ------------------------------------------------------------------------------------------------------
+const FLAT = [0.62, 0.74, 0.86];
+/** Quarks that nothing happens to, from side to side. */
+const by = (codes, ys) => codes.map((code, i) => ({ code, path: [[0, ys[i]], [1, ys[i]]], ends: [code, code] }));
+const HIT = 0.47;
+/**
+ * The pictures. Each has `lines` with a `path` of [x, y] from 0 to 1, time running to the right, and `ends` with the names at both sides; `spots` where lines meet; `groups`, the
+ * nucleons, as [name, side, top, bottom]; and `holds`, places between two quarks where gluons are drawn.
+ */
+function quarkLines(event, { struck = 1, target = "p" } = {}) {
+  const holds = [[0.1, 0], [0.24, 1], [0.76, 1], [0.9, 0]].map(([x, i]) => [x, FLAT[i], FLAT[i + 1]]);
+  const groups = (a, b) => [[a, 0, FLAT[0], FLAT[2]], [b, 1, FLAT[0], FLAT[2]]];
+  if (event === "beta") {
+    const [turn, meet] = [[0.36, FLAT[0]], [0.6, 0.33]];
+    return {
+      lines: [
+        { code: "d", path: [[0, FLAT[0]], turn], ends: ["d", null] }, { code: "u", path: [turn, [1, FLAT[0]]], ends: [null, "u"] }, ...by(["u", "d"], FLAT.slice(1)),
+        { code: "W-", path: [turn, meet], name: "W⁻" }, { code: "e", path: [meet, [1, 0.12]], ends: [null, "e"] }, { code: "ve~", path: [meet, [1, 0.38]], ends: [null, "ve~"] },
+      ], spots: [turn, meet], groups: groups("n", "p"), holds,
+    };
+  }
+  if (event === "catch") {
+    const [turn, meet] = [[HIT, FLAT[0]], [HIT, 0.26]];
+    return {
+      lines: [
+        { code: "u", path: [[0, FLAT[0]], turn], ends: ["u", null] }, { code: "d", path: [turn, [1, FLAT[0]]], ends: [null, "d"] }, ...by(["u", "d"], FLAT.slice(1)),
+        { code: "ve~", path: [[0, 0.12], meet], ends: ["ve~", null] }, { code: "e~", path: [meet, [1, 0.12]], ends: [null, "e~"] }, { code: "W+", path: [turn, meet], name: "W" },
+      ], spots: [turn, meet], groups: groups("p", "n"), holds,
+    };
+  }
+  if (event === "hit") {
+    const codes = target === "p" ? ["u", "u", "d"] : ["u", "d", "d"];
+    const [spot, meet] = [[HIT, FLAT[struck - 1]], [HIT, 0.24]];
+    return {
+      lines: [...by(codes, FLAT), { code: "e", path: [[0, 0.12], meet], ends: ["e", null] }, { code: "e", path: [meet, [1, 0.12]], ends: [null, "e"] }, { code: "A", path: [meet, spot], name: "γ" }],
+      spots: [spot, meet], groups: groups(target, target), holds,
+    };
+  }
+  const [top, low] = [[0.08, 0.18, 0.28], [0.72, 0.82, 0.92]];
+  return {
+    lines: [
+      ...by(["u", "d"], top.slice(0, 2)), ...by(["u", "d"], low.slice(1)),
+      { code: "u", path: [[0, top[2]], [0.34, top[2]], [0.45, 0.38], [0.45, 0.6], [0.58, low[0]], [1, low[0]]], ends: ["u", "u"] },
+      { code: "d", path: [[0, low[0]], [0.42, low[0]], [0.55, 0.6], [0.55, 0.38], [0.66, top[2]], [1, top[2]]], ends: ["d", "d"] },
+    ],
+    spots: [], groups: [["p", 0, top[0], top[2]], ["n", 1, top[0], top[2]], ["n", 0, low[0], low[2]], ["p", 1, low[0], low[2]]], pair: ["π⁺", 0.5, 0.5],
+    holds: [[0.1, top[0], top[1]], [0.22, top[1], top[2]], [0.88, top[0], top[1]], [0.78, top[1], top[2]], [0.1, low[1], low[2]], [0.22, low[0], low[1]], [0.88, low[1], low[2]], [0.78, low[0], low[1]]],
+  };
+}
+/** The charges of a nucleon's quarks, in the order of the picture. A photon meets each of them, and the three arrows add up. */
+const quarksOf = (who) => (who === "p" ? ["u", "u", "d"] : ["u", "d", "d"]);
+/** The four things that happen. */
+const EVENTS = Object.freeze([["beta", "A neutron falls apart"], ["catch", "A proton catches an antineutrino"], ["hit", "An electron looks inside"], ["pion", "Two of them hold on"]]);
+/** Where the curve of a decay is highest. */
+const peakOf = (f, from, to, n = 400) => {
+  let best = [from, 0];
+  for (let i = 0; i <= n; i++) {
+    const x = from + ((to - from) * i) / n;
+    if (f(x) > best[1]) best = [x, f(x)];
+  }
+  return best;
+};
+const waterLightYears = (area) => (area ? 1 / (6.69e22 * area) / 9.4607e17 : Infinity);
+return { PROTON, GAP, AXIAL, MOMENTS, LIFE, RADIUS, PION, betaAt, betaRate, CATCH, caught, reactor, passed, forms, thrown, grain, reach, left, quarkLines, quarksOf, EVENTS, peakOf, waterLightYears };
 })();
 
 // demos/parts/nucleon-view.js
@@ -40527,208 +40912,6 @@ function pressNucleons(p, state, view) {
   return true;
 }
 return { nucleonPlaces, nucleons, pressNucleons };
-})();
-
-// demos/parts/loops.js
-const m_demos_parts_loops_js = (() => {
-// The electron's magnetism, a = (g − 2)/2, loop by loop: all diagrams with a given number of loops, how many there are, and what each of the seven with two loops gives.
-// Nothing here draws. Terms are in units of (α/π)ⁿ for n loops.
-//
-// A diagram is an electron line with vertices 0 to `line` − 1 on it, closed electron loops with the vertices that follow, `rings` of them each, and `to`, the other end of the photon at
-// each vertex. The photon of the magnet comes in at the vertex `at`, where `to` is −1.
-
-const { PI, log, log10, max, min } = Math;
-const ZETA3 = 1.2020569031595942;
-
-// --- all diagrams ---------------------------------------------------------------------------------------------------------------
-/** Ways to write `n` as a sum of even numbers, the largest first. */
-function evens(n, most = n) {
-  if (!n) return [[]];
-  const all = [];
-  for (let k = min(n, most); k >= 2; k -= 2) for (const rest of evens(n - k, k)) all.push([k, ...rest]);
-  return all;
-}
-const orders = (list) => (list.length < 2 ? [list] : list.flatMap((v, i) => orders([...list.slice(0, i), ...list.slice(i + 1)]).map((o) => [v, ...o])));
-/** Ways to name the vertices of the closed loops that change nothing: turn each round, and swap those of equal size. Not the one with the magnet's photon. */
-function namings(line, rings, fixed) {
-  const first = rings.map((_, i) => line + rings.slice(0, i).reduce((a, b) => a + b, 0));
-  const whole = line + rings.reduce((a, b) => a + b, 0);
-  const swaps = orders(rings.map((_, i) => i)).filter((o) => o.every((j, i) => rings[i] === rings[j] && (i !== fixed || j === i)));
-  const all = [];
-  for (const o of swaps) {
-    const turn = (i, name) => {
-      if (i === rings.length) return void all.push(name.slice());
-      for (let s = 0; s < (i === fixed ? 1 : rings[i]); s++) {
-        for (let k = 0; k < rings[i]; k++) name[first[i] + k] = first[o[i]] + ((k + s) % rings[i]);
-        turn(i + 1, name);
-      }
-    };
-    turn(0, Array.from({ length: whole }, (_, i) => i));
-  }
-  return all.slice(1); // the first changes no name
-}
-/** Whether a diagram stays in one piece whichever single line is cut. Otherwise it is made of smaller ones, or belongs to the electron or photon that comes in. */
-function whole(line, rings, to) {
-  const n = to.length;
-  const ends = [];
-  for (let i = 0; i + 1 < line; i++) ends.push([i, i + 1]);
-  let from = line;
-  for (const k of rings) {
-    for (let i = 0; i < k; i++) ends.push([from + i, from + ((i + 1) % k)]);
-    from += k;
-  }
-  for (let i = 0; i < n; i++) if (to[i] > i) ends.push([i, to[i]]);
-  const full = (1 << n) - 1;
-  for (let cut = 0; cut < ends.length; cut++) {
-    let seen = 1;
-    for (let before = 0; before !== seen;) {
-      before = seen;
-      for (let e = 0; e < ends.length; e++) {
-        if (e === cut) continue;
-        const both = (1 << ends[e][0]) | (1 << ends[e][1]);
-        if (seen & both) seen |= both;
-      }
-    }
-    if (seen !== full) return false;
-  }
-  return true;
-}
-const kept = new Map();
-/**
- * All diagrams of the electron's magnetism with `n` loops, those without a closed electron loop first. Left out are those that fall in two when one line is cut, and those with an odd
- * number of photons on a closed loop: the same loop run the other way takes away what they give (Furry's theorem). Two ways round a closed loop are two diagrams.
- */
-function diagrams(n) {
-  if (kept.has(n)) return kept.get(n);
-  const all = [];
-  for (let line = 2 * n + 1; line >= 3; line -= 2) {
-    for (const rings of evens(2 * n + 1 - line)) {
-      const places = Array.from({ length: line }, (_, i) => [i, -1]);
-      let from = line;
-      rings.forEach((k, i) => {
-        if (rings.indexOf(k) === i) places.push([from, i]);
-        from += k;
-      });
-      for (const [at, fixed] of places) {
-        const others = rings.length ? namings(line, rings, fixed) : [];
-        const to = new Int8Array(2 * n + 1).fill(-2);
-        to[at] = -1;
-        const smallest = () => others.every((name) => {
-          for (let i = 0; i < to.length; i++) {
-            const it = to[name[i]];
-            const d = (it < 0 ? it : name.indexOf(it)) - to[i];
-            if (d) return d > 0;
-          }
-          return true;
-        });
-        const join = (i) => {
-          while (i < to.length && to[i] !== -2) i++;
-          if (i === to.length) {
-            if (whole(line, rings, to) && smallest()) all.push({ line, rings, at, to: to.slice() });
-            return;
-          }
-          for (let j = i + 1; j < to.length; j++) {
-            if (to[j] !== -2) continue;
-            [to[i], to[j]] = [j, i];
-            join(i + 1);
-            [to[i], to[j]] = [-2, -2];
-          }
-        };
-        join(0);
-      }
-    }
-  }
-  kept.set(n, all);
-  return all;
-}
-/** A diagram in letters, one for each photon in the order of the electron line, and · for the magnet's: "ab·ab". What is on closed loops follows in brackets. */
-function spelled({ line, rings, at, to }) {
-  const names = {};
-  let next = 0;
-  const text = Array.from(to, (j, i) => (i === at ? "·" : (names[i] ??= names[j] = "abcdefgh"[next++])));
-  let from = line;
-  return text.slice(0, line).join("") + rings.map((k) => `(${text.slice(from, (from += k)).join("")})`).join("");
-}
-
-/**
- * Which diagram of its number of loops this is, whatever its vertices are called: { n, index }, or null if it is none of them. `rings` are lists of vertices, in the way the electron
- * goes round, `along` those on the electron line, and `mate` gives the vertex at the other end of a photon, or null for the magnet's.
- */
-function among({ along, rings, mate }) {
-  const magnet = (ring) => ring.findIndex((v) => mate.get(v) === null);
-  const sorted = rings.map((r) => (magnet(r) > 0 ? [...r.slice(magnet(r)), ...r.slice(0, magnet(r))] : r)).sort((a, b) => b.length - a.length || magnet(b) - magnet(a));
-  const all = [...along, ...sorted.flat()];
-  const n = (all.length - 1) / 2;
-  if (!Number.isInteger(n) || n < 1 || n > 5 || rings.some((r) => r.length % 2)) return null;
-  const place = new Map(all.map((v, i) => [v, i]));
-  const to = all.map((v) => (mate.get(v) === null ? -1 : place.get(mate.get(v))));
-  const fixed = sorted.findIndex((r) => magnet(r) === 0);
-  const same = (d, name) => d.to.every((j, i) => (to[name[i]] < 0 ? j === -1 : j === name.indexOf(to[name[i]])));
-  const names = [all.map((_, i) => i), ...(sorted.length ? namings(along.length, sorted.map((r) => r.length), fixed) : [])];
-  const index = diagrams(n).findIndex((d) => d.line === along.length && d.rings.join() === sorted.map((r) => r.length).join() && names.some((name) => same(d, name)));
-  return index < 0 ? null : { n, index };
-}
-
-// --- how many -------------------------------------------------------------------------------------------------------------------
-const FAR = 120;
-/**
- * How many there are with 1, 2, … loops, without drawing them. In a world without space or time every diagram counts 1, and the sum over all of them is an integral over one number A
- * (Cvitanović, Lautrup and Pearson, 1978): with ⟨·⟩ the mean over a normal A, closed loops bring 1/√(1 − xA²) and the electron line 1/(1 − xA²). What is left of ⟨A²(1 − xA²)^(−3/2)⟩
- * after the lines outside have been taken off, S twice and D once, are the diagrams wanted here.
- */
-const COUNTS = (() => {
-  const n = FAR + 1;
-  // The mean of A^(2k + more) (1 − xA²)^(−half/2), as a series in x
-  const mean = (half, more) => {
-    const out = [more ? 1 : 1];
-    for (let k = 1; k <= n; k++) out.push((out[k - 1] * (half / 2 + k - 1) * (2 * k - 1 + more)) / k);
-    return out;
-  };
-  const times = (a, b) => a.map((_, k) => a.slice(0, k + 1).reduce((s, v, i) => s + v * b[k - i], 0));
-  const over = (a, b) => {
-    const q = [];
-    for (let k = 0; k < a.length; k++) q.push(a[k] - q.reduce((s, v, i) => s + v * b[k - i], 0));
-    return q;
-  };
-  const none = mean(1, 0);
-  const S = over(mean(3, 0), none);
-  const D = over(mean(1, 2), none);
-  return over(over(over(mean(3, 2), none), times(S, S)), D);
-})();
-/** The number of diagrams with n loops: a whole number, exact up to 13 loops. */
-const count = (n) => Math.round(COUNTS[n]);
-const TEND = COUNTS[FAR] / COUNTS[FAR - 1] - 2 * FAR; // each further loop brings 2n + this times as many
-/** The logarithm to base 10 of that number, for any n. */
-const digits = (n) => {
-  let v = log10(COUNTS[min(n, FAR)]);
-  for (let k = FAR + 1; k <= n; k++) v += log10(2 * k + TEND);
-  return v;
-};
-/** From how many loops on there are so many more diagrams with each that a factor α/π for one more loop no longer makes up for it. */
-const turning = (alpha) => {
-  const each = PI / alpha;
-  for (let n = 1; n < FAR; n++) if (COUNTS[n + 1] / COUNTS[n] >= each) return n;
-  return Math.ceil((each - TEND) / 2) - 1;
-};
-
-// --- the seven with two loops ---------------------------------------------------------------------------------------------------
-/** The kinds among them, with what each gives: in the gauge ξ (1 is Feynman's, 0 Landau's) and with a mass lent to the photon, L = ln(m/λ), once charge and mass are the measured ones. */
-const KINDS = Object.freeze({
-  crossed: { name: "crossed", value: (xi) => (6 + 13 * PI ** 2 - 30 * PI ** 2 * log(2) + 45 * ZETA3) / 36 - ((1 - xi) * (12 + PI ** 2)) / 36 - (1 - xi) ** 2 / 16 },
-  ladder: { name: "ladder", value: (xi) => (33 + 8 * PI ** 2) / 144 + ((1 - xi) * (12 + PI ** 2)) / 36 + (1 - xi) ** 2 / 16 },
-  corner: { name: "corner", value: (xi, L) => (-201 + 4 * PI ** 2 + 24 * PI ** 2 * log(2) - 36 * ZETA3) / 144 - ((1 - xi) * (21 - 2 * PI ** 2)) / 144 + ((3 - xi) * L) / 4 },
-  self: { name: "on the line", value: (xi, L) => (33 - 4 * PI ** 2) / 144 + ((1 - xi) * (21 - 2 * PI ** 2)) / 144 - ((3 - xi) * L) / 4 },
-  pair: { name: "with a pair", value: () => 119 / 36 - PI ** 2 / 3 },
-});
-const SPELT = { "ab·ab": "crossed", "ab·ba": "ladder", "aba·b": "corner", "a·bab": "corner", "abb·a": "self", "a·bba": "self", "a·b(ab)": "pair" };
-const kindOfTwo = (diagram) => SPELT[spelled(diagram)];
-/** The seven in the order in which the lab shows them. */
-const SEVEN = Object.freeze(["ab·ab", "ab·ba", "aba·b", "a·bab", "abb·a", "a·bba", "a·b(ab)"].map((s) => ({ diagram: diagrams(2).find((d) => spelled(d) === s), kind: SPELT[s] })));
-/** What each of the seven gives, times (α/π)². */
-const seven = (xi = 1, lent = 1e-3) => SEVEN.map(({ kind }) => KINDS[kind].value(xi, -log(lent)));
-/** What they give together: Petermann's and Sommerfield's number of 1957. */
-const TWO = 197 / 144 + PI ** 2 / 12 + (3 * ZETA3) / 4 - (PI ** 2 * log(2)) / 2;
-return { diagrams, spelled, among, count, digits, turning, KINDS, kindOfTwo, SEVEN, seven, TWO };
 })();
 
 // demos/parts/loops-view.js
@@ -41306,12 +41489,14 @@ const { GOALS, boardFor, counts, cut, goalOf, join, laidOut, moved, reachOut, re
 const { OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, goalArrows, lightArrows, lightCurve, momentGaps, moment, namesIn, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf } = m_demos_parts_collisions_js;
 const { LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, startOf } = m_demos_parts_diagram_levels_js;
 const { termsOf } = m_demos_parts_diagram_equation_js;
+const { needed } = m_demos_parts_lagrangian_js;
+const { termsHand, withTerms } = m_demos_parts_lagrangian_view_js;
 const { drawKey, geometry, sidesOf } = m_demos_parts_diagram_picture_js;
 const { AXIAL, CATCH, EVENTS, GAP, LIFE, MOMENTS, PION, RADIUS, betaAt, betaRate, caught, forms, grain, left, passed, peakOf, quarkLines, quarksOf, reach, reactor, thrown, waterLightYears } = m_demos_parts_nucleons_js;
 const { nucleons, pressNucleons } = m_demos_parts_nucleon_view_js;
 const { gaugeText, loopsFrame, magnetOn, softText, tellLoops, tellMagnet } = m_demos_parts_loops_told_js;
 const { loopsSmall, loopsView, pressLoops } = m_demos_parts_loops_view_js;
-const { NAMES, chain, chart, climb, draw, hand, masses, massOf, ofParticle, smooth, words } = m_demos_parts_standard_model_view_js;
+const { NAMES, chain, chart, climb, draw, hand, pointed, masses, massOf, ofParticle, smooth, words } = m_demos_parts_standard_model_view_js;
 
 const { PI, abs, hypot, max, min } = Math;
 const HBAR = 6.582119569e-25; // GeV s
@@ -41385,7 +41570,7 @@ class Model {
   since = 0; // when this number of loops came up, for the wall of diagrams
   picked = null; // and the one picked there
   won = {}; // the best of each level: { stars, share, name, E }
-  used = { terms: [], matter: [] }; // of the Lagrangian, in all that was put together in the sandbox
+  used = { terms: [], matter: [] }; // of the Lagrangian, in all that was put together in the sandbox and the levels
   constructor(params) {
     this.params = params;
     this.#open();
@@ -41435,11 +41620,9 @@ class Model {
   #turnTo(board, note = "") {
     this.past.push(this.board);
     Object.assign(this, { board, note });
+    const now = termsOf(board);
+    this.used = Object.fromEntries(Object.entries(this.used).map(([k, had]) => [k, [...new Set([...had, ...now[k]])]]));
     if (this.level) this.#weigh();
-    else {
-      const now = termsOf(board);
-      this.used = Object.fromEntries(Object.entries(this.used).map(([k, had]) => [k, [...new Set([...had, ...now[k]])]]));
-    }
     if (!this.goal) return;
     const is = read(board);
     if (!is.complete) return;
@@ -41603,6 +41786,7 @@ class Model {
     else if (ready) shown = drawnOut(board, Object.fromEntries(geometry(board, [0, 0, this.size[0] + 68, this.size[1]]).ends.map((e) => [e.end.join(":"), e.tip[1]])));
     const { state, rate = 0, share = 0, stars = 0, ins, outs, name = null, index = null, E = null } = is;
     return {
+      equation: this.params.equation === "on", used: this.used,
       level: { index: i + 1, id: level.id, name: level.name }, target: level.show ?? (level.make === "W" ? "W+" : level.make), twice: Boolean(level.twice), beams: level.from, beam, parts: level.parts, steps: STARS, slots: 0, stamps: [], found: [], given: [],
       board, shown, sides: null, state: this.script ? "shown" : state, ins, outs, name, index, E, rate, share, stars, read: rate ? rateIn(level, rate) : "Not enough energy",
       won: this.won[level.id] ?? null, all: this.won, trace: [...this.trace].map(([n, seen]) => [n, [...seen].sort((a, b) => a[0] - b[0])]),
@@ -41613,11 +41797,8 @@ class Model {
     const { view, vertex, matter } = this.params;
     if (view === "levels") return this.#level();
     if (view === "sandbox") return this.#sandbox();
-    if (view === "processes") return process(this.params);
-    if (view === "nucleons") return nucleon(this.params);
-    if (view === "loops") return loopsFrame(this.params, max(this.t - this.since, 0), this.picked);
-    if (view === "vertices") return { line: lineOf(vertex, matter) };
-    return {};
+    const frame = view === "processes" ? process(this.params) : view === "nucleons" ? nucleon(this.params) : view === "loops" ? loopsFrame(this.params, max(this.t - this.since, 0), this.picked) : view === "vertices" ? { line: lineOf(vertex, matter) } : {};
+    return this.params.equation === "on" ? { ...frame, lagrangian: needed(this.params, frame, NAMES) } : frame;
   }
 }
 const rateIn = (level, v) => (level.span ? amount(v) : `once in ${lasting(HBAR / v)}`);
@@ -42208,6 +42389,8 @@ const during = (...ids) => ({ view, event }) => view === "nucleons" && ids.inclu
 const twoLoops = ({ view, loops }) => view === "loops" && loops === 2;
 const slow = REACTIONS.compton.span;
 
+const DRAWN = ["sandbox", "levels"]; // the views with a board, whose sheet has the equation too
+const beside = termsHand((p, state, view) => ({ nucleons: pressNucleons, loops: pressLoops }[state.params.view] ?? hand.down)(p, state, view), pointed);
 const it_ = define({
   name: "standard-model",
   title: "Standard Model Feynman diagrams",
@@ -42221,7 +42404,7 @@ const it_ = define({
   params: {
     view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["loops", "Loops"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox", { brings: (id) => (id === "loops" ? { loops: 2 } : {}) }),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", { when: (p) => p.view === "sandbox" }),
-    equation: choice("Equation and Lagrangian", [["on", "Show"], ["off", "Hide"]], "on", { look: true, when: (p) => p.view === "sandbox" }),
+    equation: choice("Equation and Lagrangian", [["on", "Show"], ["off", "Hide"]], "on", { look: true }),
     level: choice("Level", LEVELS.map((l, i) => [l.id, `${i + 1}. ${l.name}`]), LEVELS[0].id, { when: (p) => p.view === "levels", brings: (id) => ({ tune: levelOf(id).start ?? 40 }) }),
     tune: range("Energy of the two together", [0.001, 3000, 0.00001], LEVELS[0].start, {
       log: true, exact: true, unit: "GeV", text: tuned, when: (p) => p.view === "levels" && levelOf(p.level).span !== null, limits: ({ level }) => levelOf(level).span ?? [20, 300],
@@ -42288,9 +42471,14 @@ const it_ = define({
     return { found: f.found.length, diagrams: f.slots || f.is.of, loops: f.is?.loops ?? 0, vertices: f.board.vertices.length };
   },
   pictures: {
-    stage: canvas((c, state) => ({ nucleons, loops: loopsView }[state.params.view] ?? draw)(c, { ...state, plot: (c, box, theme) => (state.params.view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) }), {
-      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
-      hand: { ...hand, down: (p, state, view) => ({ nucleons: pressNucleons, loops: pressLoops }[state.params.view] ?? hand.down)(p, state, view) },
+    stage: canvas((c, state) => {
+      const { view } = state.params;
+      const whole = { ...state, plot: (c, box, theme) => (view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) };
+      if (DRAWN.includes(view)) draw(c, whole);
+      else withTerms(c, whole, { nucleons, loops: loopsView }[view] ?? draw);
+    }, {
+      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up, and in the other views the Lagrangian with the terms that count there. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
+      hand: { ...hand, down: (p, state, view) => (DRAWN.includes(state.params.view) ? hand : beside).down(p, state, view), over: (p, state) => (DRAWN.includes(state.params.view) ? hand : beside).over(p, state) },
     }),
     chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },
@@ -42304,7 +42492,7 @@ const it_ = define({
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
     ["The equation beside the diagram", "It is written as you draw. An outer line gives a spinor or a polarisation, a vertex its rule, a line inside a propagator, and matter is written against its arrow. A loose end has no factor yet, so its index stays open. Two diagrams in which two alike have changed places differ in sign, and that stands in front. A loop is an integral over its momentum: the lab writes it with its signs and with how often it counts, 1/2 for two gluons that can change places, but does not work it out from there. This equation is of the one diagram on the board, and the rate needs the sum of all of them. Tests read these equations sign by sign, and all come to the lab's numbers to 13 digits."],
-    ["The Lagrangian", "All 25 terms of it, once the Higgs field has settled: six say how each kind of particle travels, and nineteen what may meet what. Those that the diagram needs are bright, those that you have used before are paler. i times a term, with a wave put in for each field, is the rule of its vertex. A W, Z or F with two indices is made of slopes, as the electric and magnetic field are of A. For light and gluons the last part of the first term is a choice of gauge, and no rate depends on it. Neutrinos have no mass here, and the ghosts that gluon loops need are left out, as are terms that only count in empty space."],
+    ["The Lagrangian", "All 25 terms of it, once the Higgs field has settled: six say how each kind of particle travels, and nineteen what may meet what. Those that the diagram needs are bright, those that you have used before are paler. It stands in every view: point at a term to see what has it, and press one to see its vertex. All 12,672 diagrams with five loops come from three of the terms. i times a term, with a wave put in for each field, is the rule of its vertex. A W, Z or F with two indices is made of slopes, as the electric and magnetic field are of A. For light and gluons the last part of the first term is a choice of gauge, and no rate depends on it. Neutrinos have no mass here, and the ghosts that gluon loops need are left out, as are terms that only count in empty space."],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
     ["What may meet what", "The tray has every vertex of the Standard Model, nineteen if one counts by kind. Lines join if they are the same particle, with the arrows of matter in line. Nothing else needs checking, because every vertex by itself keeps electric charge, colour, and the numbers of quarks and of leptons. In the sandbox quarks mix as they do in nature, so a W can turn u into d, s or b."],
     ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other."],

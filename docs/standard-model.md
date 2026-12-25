@@ -37,7 +37,7 @@ iℳ_1 = \bar v(p_2)\,(ie\gamma^\mu)\,u(p_1)\;\frac{-ig_{\mu\nu}}{q^2}\;\bar u(p
 - **Loops** are written as integrals over $`\ell`$, with $-1$ for each closed line of matter and $1/S$ if inner lines can change places in $S$ ways. No number is worked out for them. A loop of gluons also needs ghosts, which the lab leaves out.
 - **One diagram is not the rate.** The equation is of the one on the board. The lab adds all diagrams of the reaction and then squares.
 
-The Lagrangian has 25 terms once the Higgs field has settled at $v$. Those that the diagram needs are bright, and those that you have used before stay lit more faintly. Six say how each kind of particle travels:
+The Lagrangian has 25 terms once the Higgs field has settled at $v$. Those that the diagram needs are bright, and those that you have used before stay lit more faintly. The levels have the equation and the Lagrangian too, and every other view has the Lagrangian beside it or, on a phone, under it: a process lights the terms of the diagrams that count, a particle all that it has a part in, and the 12,672 diagrams with five loops need three terms. Point at a term to see what has it, and press one to see its vertex. Six say how each kind of particle travels:
 
 ```math
 \begin{aligned}
@@ -280,6 +280,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 ## Where it stops
 
 - Tree diagrams are the lowest order. They are off by some percent, and those with gluons by half or more.
+- An unstable particle inside a diagram has its whole measured width as soon as $q^2 > 0$. It should fade far below the mass, as there is less to fall apart into. For the muon's decay by way of a $W$ this makes the rate too small by $`(\Gamma_W/m_W)^2`$, 0.07%. At the peaks it changes nothing.
 - Light sent out by the beams is left out. At the top of the $Z$ it takes away about a quarter.
 - Quarks and gluons come out as if they were free. The peaks of $`\psi`$ and $`\Upsilon`$ are not in $R$.
 - Three quark lines are a drawing. What holds them together is not worked out, and the numbers for it are measured ones. The dipole is good to some percent, up to a few GeV.
@@ -297,6 +298,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/rates.js` | loops, $R$, and the decays of the Higgs |
 | `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
 | `demos/parts/diagram-equation.js` | the equation of a board, piece by piece, and the Lagrangian |
+| `demos/parts/lagrangian.js`, `lagrangian-view.js` | which of its terms the views without a board need, and where it stands there |
 | `demos/parts/equation-sheet.js` | the sheet that shows them |
 | `demos/parts/diagram-picture.js` | drawing a board or a vertex, large or as a stamp |
 | `demos/parts/collisions.js` | the ten processes |

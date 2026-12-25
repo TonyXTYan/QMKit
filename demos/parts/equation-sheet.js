@@ -116,12 +116,8 @@ function text(c, s, x, y, wide, colour, { size = 12, most = 9, quiet = false } =
   return min(rows.length, most) * 1.35 * size;
 }
 
-/**
- * Draws the sheet into `box`. `lit` is from `alike`, `terms` and `matter` what has been used so far, `now` the terms on the board at this moment, and `page` which of the two a
- * strip shows. Returns the places that can be pressed: [[box, of], …], where `of` is a piece, a term, or { page }.
- */
-export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation" }) {
-  const places = [];
+/** What writes rows of formulas and headings, and notes in `places` where each piece stands. */
+function pen(c, theme, lit, places) {
   const put = ({ rows, size }, left, top, colourOf, floor) => {
     let at = top;
     for (const row of rows) {
@@ -150,9 +146,21 @@ export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, mat
     if (more) c.fillText(more, left + wide + 8, top);
     return wide + (more ? 8 + c.measureText(more).width : 0);
   };
+  return { put, head };
+}
+/** The whole Lagrangian as pieces to write, with the kinds of matter that ψ stands for. */
+const allTerms = (matter) => [{ text: "ℒ =", of: null }, ...LAGRANGIAN.map(({ id, term }, i) => ({ text: `${i ? (term.startsWith("−") ? "− " : "+ ") : ""}${i ? term.replace(/^−/, "") : term}${id === "f" && matter.length ? `  (ψ = ${matter.map((f) => nameOf(f).replace("⁻", "")).join(", ")})` : ""}`, of: { term: id } }))];
+
+/**
+ * Draws the sheet into `box`. `lit` is from `alike`, `terms` and `matter` what has been used so far, `now` the terms on the board at this moment, and `page` which of the two a
+ * strip shows. Returns the places that can be pressed: [[box, of], …], where `of` is a piece, a term, or { page }.
+ */
+export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation" }) {
+  const places = [];
+  const { put, head } = pen(c, theme, lit, places);
   const [left, wide] = [x + 12, w - 24];
   const have = new Set([...terms, ...now]);
-  const items = [{ text: "ℒ =", of: null }, ...LAGRANGIAN.map(({ id, term }, i) => ({ text: `${i ? (term.startsWith("−") ? "− " : "+ ") : ""}${i ? term.replace(/^−/, "") : term}${id === "f" && matter.length ? `  (ψ = ${matter.map((f) => nameOf(f).replace("⁻", "")).join(", ")})` : ""}`, of: { term: id } }))];
+  const items = allTerms(matter);
   const tone = (it) => (!it.of ? theme.ink : now.includes(it.of.term) ? theme.ink : have.has(it.of.term) ? theme.soft : theme.rule);
   const count = `${have.size} of ${LAGRANGIAN.length} terms${have.size === LAGRANGIAN.length ? ": all of the Standard Model" : ""}`;
   const pieces = e ? [{ text: leadOf(e), of: null }, ...e.pieces.map((p) => ({ ...p, tight: true }))] : [];
@@ -189,5 +197,37 @@ export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, mat
   const low = note ? 17 : 0;
   put(fitted(c, row, [wide, h - 30 - low], [16, 8]), left, y + 25, (it) => (it.soft ? theme.soft : shade(it)), y + h - low);
   if (low) text(c, note, left, y + h - 7, wide, theme.soft, { size: 11, most: 1 });
+  return places;
+}
+
+/**
+ * The Lagrangian by itself, for the views that have no board. `now` are the terms needed there and `had` others with a part in it, `note` is one line about them. Beside a
+ * picture and when `open` it is the whole of it, and in a strip only what is needed. Returns places as `drawSheet` does.
+ */
+export function drawTerms(c, [x, y, w, h], theme, { lit, now, had, matter, note, beside, open }) {
+  const places = [];
+  const { put, head } = pen(c, theme, lit, places);
+  const [left, wide] = [x + 12, w - 24];
+  const count = `${now.length} of ${LAGRANGIAN.length} terms`;
+  const tone = (it) => (!it.of || now.includes(it.of.term) ? theme.ink : had.includes(it.of.term) ? theme.soft : theme.rule);
+  const all = allTerms(matter);
+  if (beside) {
+    head("The Lagrangian", left, y + 20, true, count);
+    const top = y + 38 + text(c, note, left, y + 40, wide, theme.soft);
+    put(fitted(c, all, [wide, y + h - top - 4], [17, 7]), left, top, tone, y + h);
+    return places;
+  }
+  head("Lagrangian", left, y + 16, true, count);
+  c.textAlign = "right";
+  c.fillText(open ? "close" : "all of it", x + w - 12, y + 16);
+  c.textAlign = "left";
+  places.push([[x, y, w, 24], { page: open ? "closed" : "open" }]);
+  if (open) {
+    const top = y + 24 + text(c, note, left, y + 36, wide, theme.soft);
+    put(fitted(c, all, [wide, y + h - top - 4], [16, 6.5]), left, top, tone, y + h);
+    return places;
+  }
+  const items = all.filter((it) => !it.of || now.includes(it.of.term));
+  put(fitted(c, items.map((it, i) => (i === 1 ? { ...it, text: it.text.replace(/^\+ /, "") } : it)), [wide, h - 24], [15, 6.5]), left, y + 22, tone, y + h);
   return places;
 }

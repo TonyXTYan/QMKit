@@ -22,8 +22,9 @@ the turns is one matrix `V` with the W.
 * `quark_masses` : for any two Yukawa matrices, all of this at once, with a unitary `V = U_u† U_d` in front of the W.
 * `lepton_masses` : with no mass for the neutrinos their fields may turn along with the charged leptons, and `V = 1`, which is what `mixing` in the code says.
 * `mixing_unitary`, `cancel_down`, `cancel_up` : `V` is unitary, so `Σ_u V*_ud V_us = 0` for two different quarks. This is why loops with a W hardly change flavour either.
-* `ckm` : the table `CKM` of the code, entry by entry. `ckm_eq_turns` : it is a product of three plane rotations, and `ckm_orthogonal`, `ckm_orthogonal'` : so its rows and its
-  columns are orthonormal for any three angles, and `ckm_cancel` : the cancellation holds for the code's entries.
+* `ckm` : the table `CKM` of the code, entry by entry. `ckm_eq_turns` : it is a product of three plane rotations with a phase in one of them, and `ckm_orthogonal`,
+  `ckm_orthogonal'` : so its rows and its columns are orthonormal for any three angles and any phase, and `ckm_cancel` : the cancellation holds for the code's entries.
+* `ckm_phase`, `phase_stays` : the number that tells matter from antimatter is in proportion to the sine of that phase, and no choice of phases for the quarks takes it away.
 * `bar_turn` : `ψ̄ = ψ†γ⁰` turns with the conjugate matrix and takes the other projector, which is what the statements above put in for it.
 -/
 
@@ -229,62 +230,91 @@ theorem bar_turn_right (U : Matrix (Fin 3) (Fin 3) ℂ) (ψ : Fin 3 → Spin →
 
 /-! ### The table in the code -/
 
-/-- `CKM` in `standard-model.js`, rows u, c, t and columns d, s, b, from the sines and cosines of the three angles. -/
-def ckm (s12 c12 s23 c23 s13 c13 : ℝ) : Matrix (Fin 3) (Fin 3) ℝ :=
-  !![c12 * c13, s12 * c13, s13;
-     -s12 * c23 - c12 * s23 * s13, c12 * c23 - s12 * s23 * s13, s23 * c13;
-     s12 * s23 - c12 * c23 * s13, -c12 * s23 - s12 * c23 * s13, c23 * c13]
+open ComplexConjugate in
+/-- `CKM` in `standard-model.js`, rows u, c, t and columns d, s, b, from the sines and cosines of the three angles and `z = e^{iδ}` with the phase `δ`. The code writes each entry as a real
+and an imaginary part. -/
+def ckm (s12 c12 s23 c23 s13 c13 : ℝ) (z : ℂ) : Matrix (Fin 3) (Fin 3) ℂ :=
+  !![c12 * c13, s12 * c13, s13 * conj z;
+     -s12 * c23 - c12 * s23 * s13 * z, c12 * c23 - s12 * s23 * s13 * z, s23 * c13;
+     s12 * s23 - c12 * c23 * s13 * z, -c12 * s23 - s12 * c23 * s13 * z, c23 * c13]
 
-/-- It is a rotation of generations 1 and 2, then of 1 and 3, then of 2 and 3. -/
-theorem ckm_eq_turns (s12 c12 s23 c23 s13 c13 : ℝ) :
-    ckm s12 c12 s23 c23 s13 c13 = !![1, 0, 0; 0, c23, s23; 0, -s23, c23] * !![c13, 0, s13; 0, 1, 0; -s13, 0, c13] * !![c12, s12, 0; -s12, c12, 0; 0, 0, 1] := by
+open ComplexConjugate in
+/-- It is a rotation of generations 1 and 2, then one of 1 and 3 with the phase in it, then one of 2 and 3. -/
+theorem ckm_eq_turns (s12 c12 s23 c23 s13 c13 : ℝ) (z : ℂ) :
+    ckm s12 c12 s23 c23 s13 c13 z
+      = !![1, 0, 0; 0, (c23 : ℂ), s23; 0, -s23, c23] * !![(c13 : ℂ), 0, s13 * conj z; 0, 1, 0; -s13 * z, 0, c13] * !![(c12 : ℂ), s12, 0; -s12, c12, 0; 0, 0, 1] := by
   ext i j
   fin_cases i <;> fin_cases j <;> simp [ckm, Matrix.mul_apply, Fin.sum_univ_three] <;> ring
 
-variable {s12 c12 s23 c23 s13 c13 : ℝ}
+variable {s12 c12 s23 c23 s13 c13 : ℝ} {z : ℂ}
 
-/-- The columns are orthonormal, whatever the angles are. -/
-theorem ckm_orthogonal (h12 : s12 ^ 2 + c12 ^ 2 = 1) (h23 : s23 ^ 2 + c23 ^ 2 = 1) (h13 : s13 ^ 2 + c13 ^ 2 = 1) :
-    (ckm s12 c12 s23 c23 s13 c13)ᵀ * ckm s12 c12 s23 c23 s13 c13 = 1 := by
-  have t : ∀ {s c : ℝ}, s ^ 2 + c ^ 2 = 1 → s * s + c * c = 1 := fun h => by linarith
-  have a : !![(1 : ℝ), 0, 0; 0, c23, s23; 0, -s23, c23]ᵀ * !![1, 0, 0; 0, c23, s23; 0, -s23, c23] = 1 := by
-    ext i j; fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_three] <;> first | ring1 | linarith [t h23]
-  have b : !![c13, 0, s13; 0, (1 : ℝ), 0; -s13, 0, c13]ᵀ * !![c13, 0, s13; 0, 1, 0; -s13, 0, c13] = 1 := by
-    ext i j; fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_three] <;> first | ring1 | linarith [t h13]
-  have c : !![c12, s12, 0; -s12, c12, 0; 0, 0, (1 : ℝ)]ᵀ * !![c12, s12, 0; -s12, c12, 0; 0, 0, 1] = 1 := by
-    ext i j; fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_three] <;> first | ring1 | linarith [t h12]
-  rw [ckm_eq_turns, transpose_mul, transpose_mul]
-  generalize !![(1 : ℝ), 0, 0; 0, c23, s23; 0, -s23, c23] = A at *
-  generalize !![c13, 0, s13; 0, (1 : ℝ), 0; -s13, 0, c13] = B at *
-  generalize !![c12, s12, 0; -s12, c12, 0; 0, 0, (1 : ℝ)] = C at *
-  calc Cᵀ * (Bᵀ * Aᵀ) * (A * B * C) = Cᵀ * (Bᵀ * (Aᵀ * A) * B) * C := by simp only [Matrix.mul_assoc]
+open ComplexConjugate in
+/-- The columns are orthonormal, whatever the angles and the phase are. -/
+theorem ckm_orthogonal (h12 : s12 ^ 2 + c12 ^ 2 = 1) (h23 : s23 ^ 2 + c23 ^ 2 = 1) (h13 : s13 ^ 2 + c13 ^ 2 = 1) (hz : conj z * z = 1) :
+    (ckm s12 c12 s23 c23 s13 c13 z)ᴴ * ckm s12 c12 s23 c23 s13 c13 z = 1 := by
+  have t : ∀ {s c : ℝ}, s ^ 2 + c ^ 2 = 1 → (s : ℂ) * s + c * c = 1 := fun h => by rw [← sq, ← sq]; exact_mod_cast h
+  have a : (!![1, 0, 0; 0, (c23 : ℂ), s23; 0, -s23, c23])ᴴ * !![1, 0, 0; 0, (c23 : ℂ), s23; 0, -s23, c23] = 1 := by
+    ext i j; fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_three] <;> first | ring1 | linear_combination t h23
+  have b : (!![(c13 : ℂ), 0, s13 * conj z; 0, 1, 0; -s13 * z, 0, c13])ᴴ * !![(c13 : ℂ), 0, s13 * conj z; 0, 1, 0; -s13 * z, 0, c13] = 1 := by
+    ext i j; fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_three] <;> first | ring1 | linear_combination t h13 + (s13 : ℂ) * s13 * hz
+  have c : (!![(c12 : ℂ), s12, 0; -s12, c12, 0; 0, 0, 1])ᴴ * !![(c12 : ℂ), s12, 0; -s12, c12, 0; 0, 0, 1] = 1 := by
+    ext i j; fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_three] <;> first | ring1 | linear_combination t h12
+  rw [ckm_eq_turns, conjTranspose_mul, conjTranspose_mul]
+  generalize !![1, 0, 0; 0, (c23 : ℂ), s23; 0, -s23, c23] = A at *
+  generalize !![(c13 : ℂ), 0, s13 * conj z; 0, 1, 0; -s13 * z, 0, c13] = B at *
+  generalize !![(c12 : ℂ), s12, 0; -s12, c12, 0; 0, 0, 1] = C at *
+  calc Cᴴ * (Bᴴ * Aᴴ) * (A * B * C) = Cᴴ * (Bᴴ * (Aᴴ * A) * B) * C := by simp only [Matrix.mul_assoc]
     _ = 1 := by rw [a, Matrix.mul_one, b, Matrix.mul_one, c]
 
+open ComplexConjugate in
 /-- And so are the rows. -/
-theorem ckm_orthogonal' (h12 : s12 ^ 2 + c12 ^ 2 = 1) (h23 : s23 ^ 2 + c23 ^ 2 = 1) (h13 : s13 ^ 2 + c13 ^ 2 = 1) :
-    ckm s12 c12 s23 c23 s13 c13 * (ckm s12 c12 s23 c23 s13 c13)ᵀ = 1 :=
-  mul_eq_one_comm.1 (ckm_orthogonal h12 h23 h13)
+theorem ckm_orthogonal' (h12 : s12 ^ 2 + c12 ^ 2 = 1) (h23 : s23 ^ 2 + c23 ^ 2 = 1) (h13 : s13 ^ 2 + c13 ^ 2 = 1) (hz : conj z * z = 1) :
+    ckm s12 c12 s23 c23 s13 c13 z * (ckm s12 c12 s23 c23 s13 c13 z)ᴴ = 1 :=
+  mul_eq_one_comm.1 (ckm_orthogonal h12 h23 h13 hz)
 
-/-- The table as the code fills it, each cosine from its sine, with the measured angles. -/
-noncomputable def codeCkm : Matrix (Fin 3) (Fin 3) ℝ :=
-  ckm 0.22501 (√(1 - 0.22501 ^ 2)) 0.04183 (√(1 - 0.04183 ^ 2)) 0.003732 (√(1 - 0.003732 ^ 2))
+open ComplexConjugate in
+/-- What tells matter from antimatter: `Im(V_us V_cb V_ub* V_cs*) = s₁₂c₁₂ s₂₃c₂₃ s₁₃c₁₃² sin δ`, Jarlskog's number. Without the phase it is 0. -/
+theorem ckm_phase (s12 c12 s23 c23 s13 c13 : ℝ) (z : ℂ) : let V := ckm s12 c12 s23 c23 s13 c13 z
+    (V 0 1 * V 1 2 * conj (V 0 2) * conj (V 1 1)).im = s12 * c12 * s23 * c23 * s13 * c13 ^ 2 * z.im := by
+  intro V
+  have e : V 0 1 * V 1 2 * conj (V 0 2) * conj (V 1 1)
+      = ((s12 * c12 * s23 * c23 * s13 * c13 ^ 2 : ℝ) : ℂ) * z - ((s12 ^ 2 * s23 ^ 2 * s13 ^ 2 * c13 ^ 2 * Complex.normSq z : ℝ) : ℂ) := by
+    simp only [V, ckm, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val, map_sub, map_mul, Complex.conj_ofReal, Complex.conj_conj]
+    push_cast
+    rw [← Complex.mul_conj]
+    ring
+  rw [e, Complex.sub_im, Complex.im_ofReal_mul, Complex.ofReal_im, sub_zero]
 
-theorem codeCkm_orthogonal : codeCkmᵀ * codeCkm = 1 ∧ codeCkm * codeCkmᵀ = 1 := by
+open ComplexConjugate in
+/-- And no choice of phases for the quark fields changes it, for any mixing matrix. -/
+theorem phase_stays (V : Matrix (Fin 3) (Fin 3) ℂ) (α β : Fin 3 → ℂ) (hα : ∀ i, conj (α i) * α i = 1) (hβ : ∀ i, conj (β i) * β i = 1) (i j k l : Fin 3) :
+    let U := fun i j => conj (α i) * V i j * β j
+    U i j * U k l * conj (U i l) * conj (U k j) = V i j * V k l * conj (V i l) * conj (V k j) := by
+  intro U
+  simp only [U, map_mul, Complex.conj_conj]
+  linear_combination (V i j * V k l * conj (V i l) * conj (V k j)) * ((conj (α k) * α k) * (conj (β j) * β j) * (conj (β l) * β l) * hα i
+    + (conj (β j) * β j) * (conj (β l) * β l) * hα k + (conj (β l) * β l) * hβ j + hβ l)
+
+/-- The table as the code fills it, each cosine from its sine, with the measured angles and the measured phase. -/
+noncomputable def codeCkm : Matrix (Fin 3) (Fin 3) ℂ :=
+  ckm 0.22501 (√(1 - 0.22501 ^ 2)) 0.04183 (√(1 - 0.04183 ^ 2)) 0.003732 (√(1 - 0.003732 ^ 2)) ⟨Real.cos 1.147, Real.sin 1.147⟩
+
+theorem codeCkm_orthogonal : codeCkmᴴ * codeCkm = 1 ∧ codeCkm * codeCkmᴴ = 1 := by
   have h : ∀ s : ℝ, s ^ 2 ≤ 1 → s ^ 2 + √(1 - s ^ 2) ^ 2 = 1 := fun s hs => by rw [Real.sq_sqrt (by linarith)]; ring
-  exact ⟨ckm_orthogonal (h _ (by norm_num)) (h _ (by norm_num)) (h _ (by norm_num)), ckm_orthogonal' (h _ (by norm_num)) (h _ (by norm_num)) (h _ (by norm_num))⟩
+  have e : (starRingEnd ℂ) ⟨Real.cos 1.147, Real.sin 1.147⟩ * ⟨Real.cos 1.147, Real.sin 1.147⟩ = 1 := by
+    apply Complex.ext
+    · simp [Complex.mul_re]; linear_combination Real.sin_sq_add_cos_sq 1.147
+    · simp [Complex.mul_im]; ring
+  exact ⟨ckm_orthogonal (h _ (by norm_num)) (h _ (by norm_num)) (h _ (by norm_num)) e, ckm_orthogonal' (h _ (by norm_num)) (h _ (by norm_num)) (h _ (by norm_num)) e⟩
 
-/-- `V_ud V_us + V_cd V_cs + V_td V_ts = 0` for the entries as they are in the code. -/
-theorem ckm_cancel : codeCkm 0 0 * codeCkm 0 1 + codeCkm 1 0 * codeCkm 1 1 + codeCkm 2 0 * codeCkm 2 1 = 0 := by
+open ComplexConjugate in
+/-- `V_ud* V_us + V_cd* V_cs + V_td* V_ts = 0` for the entries as they are in the code. -/
+theorem ckm_cancel : conj (codeCkm 0 0) * codeCkm 0 1 + conj (codeCkm 1 0) * codeCkm 1 1 + conj (codeCkm 2 0) * codeCkm 2 1 = 0 := by
   have := congrFun (congrFun codeCkm_orthogonal.1 0) 1
   simpa [Matrix.mul_apply, Fin.sum_univ_three] using this
 
-/-- Seen as a complex matrix, the table is one of the `V` that `quark_masses` can give. -/
-theorem codeCkm_unitary : codeCkm.map Complex.ofReal ∈ unitaryGroup (Fin 3) ℂ := by
-  rw [mem_unitaryGroup_iff']
-  have hs : star (codeCkm.map Complex.ofReal) = codeCkmᵀ.map Complex.ofReal := by ext i j; simp
-  rw [hs]
-  ext i j
-  have := congrArg Complex.ofReal (congrFun (congrFun codeCkm_orthogonal.1 i) j)
-  simpa [Matrix.mul_apply, Matrix.one_apply, apply_ite Complex.ofReal] using this
+/-- The table is one of the `V` that `quark_masses` can give. -/
+theorem codeCkm_unitary : codeCkm ∈ unitaryGroup (Fin 3) ℂ := by
+  rw [mem_unitaryGroup_iff']; exact codeCkm_orthogonal.1
 
 end QMKitChecks.Mixing

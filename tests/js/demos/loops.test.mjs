@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { SEVEN, TWO, count, diagrams, digits, kindOfTwo, seven, spelled, turning } from "../../../demos/parts/loops.js";
 import { MOMENT } from "../../../demos/parts/rates.js";
 import { TALL, gridFor, laid, loopPlaces, packed, pressLoops, risen, sevenPlaces } from "../../../demos/parts/loops-view.js";
+import { besides } from "../../../demos/parts/lagrangian-view.js";
 import { magnetOn, tellMagnet } from "../../../demos/parts/loops-told.js";
 import { EMPTY } from "../../../demos/parts/feynman-sandbox.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
@@ -156,7 +157,8 @@ test("the view: a press picks the number of loops, leaves one of the seven out, 
   const asked = [];
   const view = { set: (p) => asked.push(p), act: (...a) => asked.push(a) };
   const middle = ([x, y, w, h]) => ({ x: x + w / 2, y: y + h / 2 });
-  const it = loopPlaces(state);
+  const { inner } = besides(state); // what the Lagrangian leaves to it
+  const it = loopPlaces(inner);
   assert.ok(demo.pictures.stage.hand.down(middle(it.tabs[4]), state, view), "a press on the picture gets there");
   assert.deepEqual(asked.pop(), { loops: 5 });
   assert.ok(pressLoops(middle(sevenPlaces(it.main)[0]), state, view));
