@@ -1,6 +1,7 @@
 // Hofstadter butterfly and chiral edge states: a Harper–Hofstadter lattice in a uniform flux, with a packet that can be launched on an edge
 // or in the bulk, and sites that a hand can cut out. ħ = J = a = 1. Landau gauge A = (−B y, 0, 0), so a hop to the right at height y carries
-// the Peierls phase exp(−i 2π α y). For α > 0 the lowest gap has Chern number +1 and the edge current runs clockwise.
+// the Peierls phase exp(−i 2π α y). At α = +1/4 the lowest gap has Chern number +1 and the edge current runs clockwise; other fractions
+// can have another Chern number, and a flux with no certified gap launches a plain boundary packet instead.
 
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
@@ -225,8 +226,6 @@ export function butterfly() {
     for (let iy = 0; iy < 36; iy++) {
       const e = -2 * cos((2 * PI * ix) / 36) - 2 * cos((2 * PI * iy) / 36);
       add(0, e);
-      add(-0.5, e);
-      add(0.5, e);
     }
   }
   for (let q = 2; q <= 22; q++) {
@@ -340,6 +339,25 @@ export function ribbonStates(alpha, kx) {
   }).sort((a, b) => a.E - b.E);
 }
 
+/** Chern number of the gap above the lowest `r` bands at flux p/q, from the Diophantine equation r = q s + p t. */
+export function gapChern(p, q, r = 1) {
+  const sign = p < 0 ? -1 : 1;
+  p = abs(p);
+  for (let t = -Math.floor(q / 2); t <= Math.floor(q / 2); t++) {
+    if ((r - p * t) % q === 0) return sign * t;
+  }
+  return null;
+}
+
+/** Exact small-denominator flux, or null. The slider step is 0.01, so a hit is closer than half a step. */
+export function rationalFlux(alpha) {
+  const marks = [[1, 6], [1, 5], [1, 4], [1, 3], [2, 5], [1, 2]];
+  for (const [p, q] of marks) {
+    if (abs(abs(alpha) - p / q) < 0.005) return [alpha < 0 ? -p : p, q];
+  }
+  return null;
+}
+
 /** Lowest-gap top-edge state at this kx, or null if none is well localised there. */
 export function topEdgeMode(alpha, kx) {
   const gap = lowestGap(alpha);
@@ -352,43 +370,47 @@ export function topEdgeMode(alpha, kx) {
   return best;
 }
 
-/** Lowest gap of the infinite lattice, when α is close to a fraction with a small denominator. */
+/** Lowest gap of the infinite lattice at a certified rational flux. */
 export function lowestGap(alpha) {
-  const sign = alpha < 0 ? -1 : 1;
-  const a = abs(alpha);
-  for (const q of [2, 3, 4, 5, 6, 8]) {
-    if (abs(a - 1 / q) < 0.02 || (q === 3 && abs(a - 1 / 3) < 0.02) || (q === 6 && abs(a - 1 / 6) < 0.02)) {
-      const bands = bandEdges(1, q, 8);
-      if (bands.length >= 2 && bands[1][0] - bands[0][1] > 0.15) return [bands[0][1], bands[1][0], sign];
-    }
+  const rat = rationalFlux(alpha);
+  if (!rat || abs(rat[0]) === rat[1]) return null; // half flux has no gap
+  const bands = bandEdges(rat[0], rat[1], 8);
+  if (bands.length >= 2 && bands[1][0] - bands[0][1] > 0.15) {
+    return [bands[0][1], bands[1][0], gapChern(rat[0], rat[1], 1)];
   }
   return null;
 }
 
-/** Momentum and profile of a chiral packet on the top edge: localised, in the lowest gap, and moving the way the Chern number asks. */
+/** Hellmann–Feynman velocity of a ribbon state: ⟨∂H/∂kx⟩, which cannot exceed 2. */
+export function ribbonVelocity(alpha, kx, vec) {
+  let v = 0;
+  for (let y = 0; y < NY; y++) v += 2 * sin(kx - 2 * PI * alpha * y) * vec[y] * vec[y];
+  return v;
+}
+
+const boundaryProfile = () => Float64Array.from({ length: NY }, (_, y) => exp(-0.5 * ((NY - 1 - y) / 1.15) ** 2));
+
+/** A certified chiral edge packet, or a plain boundary packet when this flux has no validated gap state. */
 export function edgeLaunch(alpha) {
-  if (abs(alpha) < 0.04) {
-    const profile = Float64Array.from({ length: NY }, (_, y) => exp(-0.5 * ((NY - 1 - y) / 1.15) ** 2));
-    return { kx: 1.18, profile, E: 0, top: 1 };
+  const gap = lowestGap(alpha);
+  if (!gap) {
+    return { kx: alpha < 0 ? -1.18 : 1.18, profile: boundaryProfile(), E: 0, top: 1, vg: 0, chiral: false, chern: null };
   }
-  const want = alpha > 0 ? 1 : -1;
+  const want = Math.sign(gap[2]) || (alpha > 0 ? 1 : -1);
   let best = null;
   for (let j = 0; j < 64; j++) {
     const kx = -PI + (2 * PI * (j + 0.5)) / 64;
     const mode = topEdgeMode(alpha, kx);
-    if (!mode) continue;
-    const ahead = topEdgeMode(alpha, kx + 0.04);
-    const back = topEdgeMode(alpha, kx - 0.04);
-    const vg = ahead && back ? (ahead.E - back.E) / 0.08 : 0;
-    if (vg * want <= 0.05) continue;
-    const gap = lowestGap(alpha);
-    const centre = gap ? 0.5 * (gap[0] + gap[1]) : mode.E;
+    if (!mode || mode.top < 0.7) continue;
+    if (mode.E < gap[0] - 0.05 || mode.E > gap[1] + 0.05) continue;
+    const vg = ribbonVelocity(alpha, kx, mode.vec);
+    if (abs(vg) > 2 + 1e-9) continue;
+    if (vg * want <= 0.08) continue;
+    const centre = 0.5 * (gap[0] + gap[1]);
     const score = mode.top - 0.15 * abs(mode.E - centre) + 0.05 * abs(vg);
-    if (!best || score > best.score) best = { kx, profile: mode.vec, E: mode.E, top: mode.top, vg, score };
+    if (!best || score > best.score) best = { kx, profile: mode.vec, E: mode.E, top: mode.top, vg, score, chiral: true, chern: gap[2] };
   }
-  if (best) return best;
-  const profile = Float64Array.from({ length: NY }, (_, y) => exp(-0.5 * ((NY - 1 - y) / 1.15) ** 2));
-  return { kx: alpha < 0 ? -1.18 : 1.18, profile, E: 0, top: 1 };
+  return best ?? { kx: alpha < 0 ? -1.18 : 1.18, profile: boundaryProfile(), E: 0, top: 1, vg: 0, chiral: false, chern: gap[2] };
 }
 
 export function initWavepacket(re, im, mask, alpha, packet, width = SIGMA_X) {
@@ -396,8 +418,8 @@ export function initWavepacket(re, im, mask, alpha, packet, width = SIGMA_X) {
   im.fill(0);
   let n2 = 0;
   if (packet === "edge") {
-    const { kx, profile } = edgeLaunch(alpha);
-    const x0 = alpha < -0.02 ? 23 : 8;
+    const { kx, profile, vg } = edgeLaunch(alpha);
+    const x0 = vg < 0 || (vg === 0 && alpha < -0.02) ? 23 : 8;
     for (let y = 0; y < NY; y++) {
       for (let x = 0; x < NX; x++) {
         const idx = y * NX + x;
@@ -544,7 +566,7 @@ export function currents(re, im, mask, alpha) {
 }
 
 /** One step ψ ← exp(−i H Δt) ψ by a Chebyshev expansion of order 12. */
-export function chebyshevStep(re, im, mask, alpha, work) {
+export function chebyshevStep(re, im, mask, alpha, work, dir = 1) {
   const { t0Re, t0Im, t1Re, t1Im, t2Re, t2Im, outRe, outIm } = work;
   t0Re.set(re);
   t0Im.set(im);
@@ -553,7 +575,7 @@ export function chebyshevStep(re, im, mask, alpha, work) {
     outIm[i] = BESSEL[0] * t0Im[i];
   }
   applyH(t0Re, t0Im, t1Re, t1Im, mask, alpha, 1 / E_MAX);
-  const c1 = 2 * BESSEL[1];
+  const c1 = 2 * BESSEL[1] * dir;
   for (let i = 0; i < N_SITES; i++) {
     outRe[i] += c1 * t1Im[i];
     outIm[i] -= c1 * t1Re[i];
@@ -568,9 +590,9 @@ export function chebyshevStep(re, im, mask, alpha, work) {
     const ck = 2 * BESSEL[k];
     const mod = k & 3;
     if (mod === 0) for (let i = 0; i < N_SITES; i++) { outRe[i] += ck * cRe[i]; outIm[i] += ck * cIm[i]; }
-    else if (mod === 1) for (let i = 0; i < N_SITES; i++) { outRe[i] += ck * cIm[i]; outIm[i] -= ck * cRe[i]; }
+    else if (mod === 1) for (let i = 0; i < N_SITES; i++) { outRe[i] += dir * ck * cIm[i]; outIm[i] -= dir * ck * cRe[i]; }
     else if (mod === 2) for (let i = 0; i < N_SITES; i++) { outRe[i] -= ck * cRe[i]; outIm[i] -= ck * cIm[i]; }
-    else for (let i = 0; i < N_SITES; i++) { outRe[i] -= ck * cIm[i]; outIm[i] += ck * cRe[i]; }
+    else for (let i = 0; i < N_SITES; i++) { outRe[i] -= dir * ck * cIm[i]; outIm[i] += dir * ck * cRe[i]; }
     [aRe, bRe, cRe] = [bRe, cRe, aRe];
     [aIm, bIm, cIm] = [bIm, cIm, aIm];
   }
@@ -633,17 +655,20 @@ export class Hofstadter {
       for (const v of this.mask) live += v;
       if (live <= 1) return;
     }
+    if (!next) {
+      const held = this.re[idx] * this.re[idx] + this.im[idx] * this.im[idx];
+      const left = norm2(this.re, this.im, this.mask) - held;
+      if (left < 1e-6) return; // a cut that would leave almost no particle is refused
+    }
     this.mask[idx] = next;
     if (!next) {
       this.re[idx] = 0;
       this.im[idx] = 0;
       const n = norm2(this.re, this.im, this.mask);
-      if (n > 1e-14) {
-        const inv = 1 / sqrt(n);
-        for (let k = 0; k < N_SITES; k++) {
-          this.re[k] *= inv;
-          this.im[k] *= inv;
-        }
+      const inv = 1 / sqrt(n);
+      for (let k = 0; k < N_SITES; k++) {
+        this.re[k] *= inv;
+        this.im[k] *= inv;
       }
     }
   }
@@ -654,12 +679,13 @@ export class Hofstadter {
   frame() {
     const { re, im, mask, params, t } = this;
     const obs = observables(re, im, mask, params.flux);
-    const flow = params.view === "current" ? currents(re, im, mask, params.flux) : null;
+    const flow = currents(re, im, mask, params.flux);
     let peak = 1e-8;
     for (let i = 0; i < N_SITES; i++) if (mask[i]) peak = max(peak, re[i] * re[i] + im[i] * im[i]);
     return {
       t, re: re.slice(), im: im.slice(), mask: mask.slice(), peak, ...obs, jx: flow?.jx, jy: flow?.jy,
       carved: mask.reduce((s, v) => s + (v ? 0 : 1), 0),
+      launch: edgeLaunch(params.flux),
     };
   }
 }
@@ -942,36 +968,38 @@ export default define({
     "Press a site to cut it out of the lattice, or to put it back. Press the butterfly to choose the flux. The packet starts again whenever the flux, the packet or the lattice preset changes.",
   ],
   tell: (frame, params) => {
-    const chiral = abs(params.flux) >= 0.04;
-    const way = params.flux > 0 ? "clockwise" : "anticlockwise";
+    const launch = frame.launch ?? edgeLaunch(params.flux);
+    const way = launch.vg < 0 ? "to the left along the top" : "to the right along the top";
     const story = params.packet === "bulk"
-      ? "A packet in the bulk feels the magnetic field as cyclotron motion. It does not hug the edge, and its mean energy sits in a bulk band rather than in a gap."
-      : !chiral
-        ? "With no flux there is no gap and no chiral edge. The packet leaves the boundary, spreads into the lattice, and scatters from whatever stands in its way."
+      ? "A packet in the bulk feels the magnetic field as cyclotron motion. It is a Gaussian in the interior, not a state of one magnetic band, and its mean energy can lie in a gap even while the weight is spread over several bands."
+      : !launch.chiral
+        ? abs(params.flux) < 0.04
+          ? "With no flux there is no gap and no chiral edge. The packet leaves the boundary, spreads into the lattice, and scatters from whatever stands in its way."
+          : "This flux has no certified chiral edge state in the lab. The packet starts on the boundary, and it may leave that boundary or reverse."
         : params.lattice === "clean"
-          ? `The packet stays on the edge and runs ${way}. Watch it turn the corners: that is the chiral current of a Chern insulator.`
-          : `The packet stays on the edge, runs ${way}, and follows the walls of the cut. Little of it comes back: a gap with a Chern number has no channel that would carry it the other way.`;
+          ? `The packet stays on the edge and runs ${way}. Watch it turn the corners: that is the chiral current of a gap whose Chern number is ${signed(launch.chern, 0, "+")}.`
+          : `The packet stays on the edge, runs ${way}, and follows the walls of the cut. A gap with a Chern number has no channel that would carry it the other way along the same edge.`;
     return {
       story,
-      figure: [percent(frame.past), params.lattice === "clean" ? "past the middle of the lattice" : "past the cut, along the edge"],
+      figure: [percent(frame.past), params.flux < -0.02 ? "of the particle to the left of the cut" : "of the particle to the right of the cut"],
       rows: [
         ["Time", `${frame.t.toFixed(1)} ħ/J`],
         ["Flux α", fluxWords(params.flux)],
         ["Norm ‖ψ‖²", frame.norm.toFixed(8)],
         ["Mean energy ⟨E⟩ / J", signed(frame.energy, 3)],
         ["On the edge, within two sites", percent(frame.edge)],
-        ["Returned toward the start", percent(frame.back)],
+        [params.flux < -0.02 ? "To the right of the start" : "To the left of the start", percent(frame.back)],
         ["Sites cut out", String(frame.carved)],
       ],
     };
   },
   notes: [
-    ["What is computed", "The Harper–Hofstadter model on a 32 × 24 square lattice with hard walls. Each hop to the right at height y carries the Peierls phase exp(−i 2π α y), with α = Φ/Φ₀ the flux through one plaquette. The wave is stepped by a Chebyshev expansion of exp(−i H Δt) of order 12, with Δt = 0.15 ħ/J. An edge packet is built from the most localised top-edge eigenstate of a strip, at a momentum in the lowest gap whose group velocity has the chiral sign. The butterfly is the spectrum of the infinite lattice at every reduced fraction with denominator up to 22, sampled across the magnetic Brillouin zone."],
-    ["Chirality", "For α > 0 the lowest gap has Chern number +1, and the edge current runs clockwise: to the right along the top. Changing the sign of α leaves the butterfly as it was, because the spectrum is even in the flux, and reverses the current."],
-    ["Cutting a site", "A site that is cut out is gone from the Hamiltonian. If the wave was there, that amplitude is dropped and the rest is scaled back to norm 1, which is a projection, not a unitary step."],
+    ["What is computed", "The Harper–Hofstadter model on a 32 × 24 square lattice with hard walls. Each hop to the right at height y carries the Peierls phase exp(−i 2π α y), with α = Φ/Φ₀ the flux through one plaquette. The wave is stepped by a Chebyshev expansion of exp(−i H Δt) of order 12, with Δt = 0.15 ħ/J. At a certified flux — 1/6, 1/5, 1/4, 1/3 or 2/5, and the same with the sign reversed — an edge packet is built from a localised top-edge eigenstate of a strip, in the lowest gap, with Hellmann–Feynman velocity ⟨∂H/∂kx⟩. At any other flux the launch is a plain boundary packet. The butterfly is the spectrum of the infinite lattice at every reduced fraction with denominator up to 22, sampled across the magnetic Brillouin zone."],
+    ["Chirality", "The Chern number of a gap is fixed by the Diophantine equation of Thouless, Kohmoto, Nightingale and den Nijs. At α = +1/4 the lowest gap has Chern number +1, and the top-edge current runs to the right. At α = +2/5 that gap has Chern number −2, and the current runs the other way. Changing the sign of α leaves the butterfly as it was, because the spectrum is even in the flux, and reverses the current. The two readouts of place — how much of the particle is past the cut, and how much is still on the starting side — are populations on the lattice, not scattering probabilities."],
+    ["Cutting a site", "A site that is cut out is gone from the Hamiltonian. If the wave was there, that amplitude is dropped and the rest is scaled back to norm 1, which is a projection, not a unitary step. A cut that would leave less than a millionth of the particle is refused."],
     ["What is assumed", "One spinless particle, nearest-neighbour hops of strength J, a uniform flux, and open boundaries. ħ = J = a = 1."],
-    ["Checks", "The Hamiltonian is Hermitian, and the Chebyshev step keeps the norm to a few parts in 10¹⁴. At α = 1/4 the infinite-lattice bands reach ±2√2 and touch at E = 0. The butterfly is even in α. An edge packet at α = +1/4 runs to the right along the top and stays on the boundary when it meets a notch; the same launch at α = 0 leaves the edge and spreads. Reversing the flux reverses the motion."],
-    ["Where it stops being right", "Interactions, disorder, next-nearest hops and a lattice small enough that opposite edges hybridise are left out. On 32 × 24 the edge states of the lowest gap at α = 1/4, 1/3 and 1/6 are still well localised. At α = 1/2 the gap is closed, and there is no chiral edge state to launch."],
+    ["Checks", "The Hamiltonian is Hermitian, and the Chebyshev step keeps the norm to a few parts in 10¹⁴. A step forward and a step back return the wave. At α = 1/4 the infinite-lattice bands reach ±2√2 and touch at E = 0. At half flux the spectrum stays inside ±2√2. The butterfly is even in α. An edge packet at α = +1/4 runs to the right along the top and stays on the boundary when it meets a notch; the same launch at α = 0 leaves the edge and spreads. Reversing the flux reverses the motion. Every launched edge velocity stays within 2."],
+    ["Where it stops being right", "Interactions, disorder, next-nearest hops and a lattice small enough that opposite edges hybridise are left out. On 32 × 24 the edge states of the lowest gap at the certified fluxes are still well localised. At α = 1/2 the gap is closed, and there is no chiral edge state to launch. A bulk Gaussian is not projected onto one magnetic band."],
     ["Where to read more", "D. R. Hofstadter, Physical Review B 14, 2239 (1976), for the butterfly. D. J. Thouless, M. Kohmoto, M. P. Nightingale and M. den Nijs, Physical Review Letters 49, 405 (1982), for the Chern number of a gap. Y. Hatsugai, Physical Review Letters 71, 3697 (1993), for the edge states that fill it."],
   ],
 });

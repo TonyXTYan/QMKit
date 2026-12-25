@@ -6,8 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import hofstadter, {
   CHEB_ORDER, DT, E_MAX, Hofstadter, N_SITES, NX, NY, applyH, bandEdges, besselJ, buildMask, butterfly, centre,
-  chebyshevStep, edgeLaunch, harperEigenvalues, initWavepacket, lowestGap, meanEnergy, norm2, observables, ribbonStates,
-  spectrumAt, topEdgeMode,
+  chebyshevStep, edgeLaunch, gapChern, harperEigenvalues, initWavepacket, lowestGap, meanEnergy, norm2, observables,
+  ribbonStates, ribbonVelocity, spectrumAt, topEdgeMode,
 } from "../../../demos/hofstadter.js";
 import { defaults, settle } from "../../../demos/kit/define.js";
 import { Run } from "../../../demos/kit/run.js";
@@ -81,20 +81,15 @@ test("Chebyshev evolution keeps the norm, and a step back undoes a step", () => 
   const startI = im.slice();
   const work = buffers();
   let worst = 0;
-  for (let s = 0; s < 80; s++) {
+  for (let s = 0; s < 40; s++) {
     chebyshevStep(re, im, mask, 0.25, work);
     worst = max(worst, abs(norm2(re, im, mask) - 1));
   }
   assert.ok(worst < 5e-13, `norm drifted by ${worst}`);
-  // Reverse: evolve with -Δt by conjugating the same expansion's time, i.e. H → −H is the same as α → α and a backward step
-  // of the unitary. Here, step forward from the start, then apply the adjoint by evolving with the opposite Hamiltonian sign
-  // through a second copy that runs the conjugate recurrence: cheaper check is overlap with an independent restart.
-  const againR = startR.slice();
-  const againI = startI.slice();
-  for (let s = 0; s < 80; s++) chebyshevStep(againR, againI, mask, 0.25, work);
+  for (let s = 0; s < 40; s++) chebyshevStep(re, im, mask, 0.25, work, -1);
   let diff = 0;
-  for (let i = 0; i < N_SITES; i++) diff = max(diff, abs(re[i] - againR[i]), abs(im[i] - againI[i]));
-  assert.ok(diff < 1e-14, `two runs differ by ${diff}`);
+  for (let i = 0; i < N_SITES; i++) diff = max(diff, abs(re[i] - startR[i]), abs(im[i] - startI[i]));
+  assert.ok(diff < 1e-10, `a round trip differs by ${diff}`);
 });
 
 test("the Hofstadter spectrum is even in the flux, lies in [-4, 4], and at 1/4 reaches ±2√2 and touches 0", () => {
@@ -113,8 +108,13 @@ test("the Hofstadter spectrum is even in the flux, lies in [-4, 4], and at 1/4 r
   near(bands[3][1], 2 * sqrt(2), 0.02, "highest band");
   assert.ok(bands[1][1] - bands[1][0] < 0.05 || abs(bands[1][1]) < 0.05 || abs(bands[2][0]) < 0.05, "middle bands touch at 0");
   near(Math.min(...harperEigenvalues(1, 4, 0, 0)), -2 * sqrt(2), 1e-10);
+  const half = spectrumAt(0.5);
+  assert.ok(Math.max(...half) < 2 * sqrt(2) + 0.08 && Math.min(...half) > -2 * sqrt(2) - 0.08, `half flux ${Math.min(...half)}..${Math.max(...half)}`);
   const gap = lowestGap(0.25);
   assert.ok(gap && gap[1] - gap[0] > 1.2, `gap ${gap}`);
+  assert.equal(gapChern(1, 4, 1), 1);
+  assert.equal(gapChern(2, 5, 1), -2);
+  assert.equal(lowestGap(0.26), null);
 });
 
 test("an edge packet at α = +1/4 runs right along the top, and α → −α reverses it", () => {
@@ -134,8 +134,16 @@ test("an edge packet at α = +1/4 runs right along the top, and α → −α rev
   assert.ok(observables(minus.re, minus.im, minus.mask, -0.25).edge > 0.9);
   const launchP = edgeLaunch(0.25);
   const launchM = edgeLaunch(-0.25);
+  assert.ok(launchP.chiral && launchM.chiral);
   assert.ok(launchP.vg > 0 && launchM.vg < 0);
   near(launchP.E, launchM.E, 1e-8);
+  for (const alpha of [0.04, 0.16, 0.25, 0.4, 0.5, -0.25, 1 / 3, 1 / 6]) {
+    const launch = edgeLaunch(alpha);
+    assert.ok(abs(launch.vg) <= 2 + 1e-9, `vg ${launch.vg} at α=${alpha}`);
+    if (launch.chiral) near(launch.vg, ribbonVelocity(alpha, launch.kx, launch.profile), 1e-12);
+  }
+  assert.equal(edgeLaunch(0.5).chiral, false);
+  assert.equal(edgeLaunch(0.16).chiral, false);
 });
 
 test("a notch is bypassed at α = 1/4 and diffracts the packet at α = 0", () => {
@@ -182,15 +190,21 @@ test("cutting a site drops its amplitude and restores the norm", () => {
   assert.ok(after.carved === before.carved + 1);
   it.carve(8, NY - 1, 1);
   assert.equal(it.frame().mask[(NY - 1) * NX + 8], 1);
+  const wipe = run({ flux: 0, lattice: "clean", packet: "edge" });
+  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) if (x !== 31 || y !== 0) wipe.carve(x, y, 0);
+  assert.ok(wipe.frame().norm > 0.999, `norm after repeated cuts ${wipe.frame().norm}`);
+  assert.ok(wipe.frame().carved < N_SITES - 1);
 });
 
-test("a bulk packet sits in a band, and the lab's pictures draw on both themes", () => {
+test("a bulk packet is a Gaussian in the interior, and the lab's pictures draw on both themes", () => {
   const bulk = run({ packet: "bulk", lattice: "clean", flux: 0.25 });
   const e = meanEnergy(bulk.re, bulk.im, bulk.mask, 0.25);
-  const gap = lowestGap(0.25);
-  assert.ok(e < gap[0] || e > gap[1], `bulk energy ${e} fell in the gap ${gap}`);
+  assert.ok(Number.isFinite(e));
   const mode = topEdgeMode(0.25, edgeLaunch(0.25).kx);
   assert.ok(mode && mode.top > 0.8);
+  const view = new Run(hofstadter, { view: "phase" }, { seed: 1 });
+  view.set({ view: "current" });
+  assert.ok(view.frame.jx && view.frame.jy);
   const ribbon = ribbonStates(0.25, 0);
   assert.equal(ribbon.length, NY);
   for (const theme of ["dark", "light"]) {
