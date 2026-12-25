@@ -326,6 +326,40 @@ def numerov(v, c, h):
     return c / h**2 * bend @ np.linalg.inv(np.eye(n) - bend / 12) + np.diag(v)
 
 
+# Transfer.lean and Shor.lean --------------------------------------------------------------------------------------------------
+
+def region(q, d): return np.array([[np.cos(q * d), sincD(q, d)], [-q * q * sincD(q, d), np.cos(q * d)]])
+def sincD(q, d): return d if q == 0 else np.sin(q * d) / q
+
+
+def across(regions, k, kout):
+    """`refl` and `trans`: what comes back and what gets through. `regions` holds the wave number and the width of each, from the left."""
+    T = np.eye(2, dtype=complex)
+    for q, d in regions:
+        T = region(q, d) @ T                                                  # `total`
+    num = T[1, 0] + 1j * k * T[1, 1] - 1j * kout * T[0, 0] + kout * k * T[0, 1]
+    den = 1j * kout * T[0, 0] + kout * k * T[0, 1] - T[1, 0] + 1j * k * T[1, 1]
+    return num / den, 2j * k / den
+
+
+def convergents(N, c, Q):
+    """`loop`, from the start that `convergents` gives it."""
+    def loop(p0, q0, p1, q1, a, b):
+        if b == 0 or N <= a // b * q1 + q0:
+            return []
+        p, q = a // b * p1 + p0, a // b * q1 + q0
+        return [(p, q)] + loop(p1, q1, p, q, b, a % b)
+    return loop(0, 1, 1, 0, c, Q)
+
+
+def comb(Q, r, c, s, n):
+    """The right-hand side of `amplitude_eq`."""
+    return sum(np.exp(2j * np.pi * ((s + j * r) * c % Q) / Q) for j in range(n)) / np.sqrt(Q * n)
+
+
+def teeth(Q, r, s): return len(range(s, Q, r))
+
+
 # Monitor.lean -----------------------------------------------------------------------------------------------------------------
 
 # Collapse.lean, SlitPaths.lean, Gravity.lean and Clock.lean: the labs' own formulas

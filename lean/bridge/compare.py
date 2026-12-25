@@ -243,6 +243,53 @@ for n in (6, 12, 25, 50, 100):                                                  
             case(f"shoot n={n}", M.shoot(h, g)[1:], lambda qm: (lambda s: np.append(s["psi"], s["mismatch"]))(qm.solve1d.shoot(V, qm.Grid.dirichlet(n, -L / 2, L / 2), E, m, hb)),
                  ["shoot", dict(n=n, end=L / 2, V=V.tolist(), m=m, hbar=hb, E=E)], 1e-9 if E == between else 1e-5)   # at a level what rounding adds can grow behind the last hump
 
+for at in range(24):                                                                                 # steps, wells and barriers in a row
+    m, hb, edges = rng.uniform(.5, 2), rng.uniform(.5, 2), np.cumsum(rng.uniform(.1, .8, at % 5 + 1))
+    V = rng.uniform(-3, 9, len(edges) + 1)
+    V[0] = min(V[0], 2); E = V[0] + rng.uniform(.2, 5)
+    if at % 4 == 3 and len(V) > 2:
+        V[1] = E                                                                                     # a wave number of 0
+    q = np.sqrt(2 * m * (E - V) + 0j) / hb
+    far, x = np.diff(edges), np.sort(rng.uniform(edges[0] - 1, edges[-1] + 1, 9))
+    r, t = M.across(list(zip(q[1:-1], far)), q[0], q[-1])
+    onward = [np.array([1 + r, 1j * q[0] * (1 - r)])]                                                # `matching`: the wave and its slope at each edge
+    for a, d in zip(q[1:-1], far):
+        onward.append(M.region(a, d) @ onward[-1])
+    psi = [np.exp(1j * q[0] * (v - edges[0])) + r * np.exp(-1j * q[0] * (v - edges[0])) if v < edges[0] else t * np.exp(1j * q[-1] * (v - edges[-1])) if v >= edges[-1]
+           else (M.region(q[(i := np.searchsorted(edges, v, "right"))], v - edges[i - 1]) @ onward[i - 1])[0] for v in x]
+    T = q[-1].real / q[0].real * abs(t)**2
+    assert abs(abs(r)**2 + T - 1) < 1e-10                                                            # flux, all_back
+
+    def run(qm):
+        s = qm.scatter.piecewise(edges.tolist(), V.tolist(), m, hb).solve(E)
+        return [s.r, s.t, s.T, s.R, *s.psi(x)]
+
+    case("scatter", [r, t, T, abs(r)**2, *psi], run, ["scatter", dict(edges=edges.tolist(), V=V.tolist(), m=m, hbar=hb, E=E, x=x.tolist())], 1e-9)
+
+for N in (3, 9, 15, 21, 33, 35, 55, 91, 128, 187):                                                    # Shor's arithmetic, in whole numbers
+    a = next(b for b in rng.integers(2, N, 1000).tolist() if np.gcd(b, N) == 1)
+    qubits, r = next(t for t in range(1, 40) if 2**t >= N * N), next(e for e in range(1, N) if pow(a, e, N) == 1)
+    Q = 2**qubits
+    good = [(2 * k * Q + r) // (2 * r) for k in range(1, r + 1) if np.gcd(k, r) == 1][:4]              # next to k Q/r: period_found
+    readings = [c for c in good + rng.integers(0, Q, 4).tolist() if c < Q]
+    lists = [M.convergents(N, c, Q) for c in readings]
+    periods = [next((q for _, q in found if a**q % N == 1), 0) for found in lists]
+    assert all(p == r for p, c in zip(periods, readings) if c in good) and all(p % r == 0 for p in periods)     # period_found, period_multiple
+    half = a**(r // 2) % N
+    if r % 2 == 0 and half != N - 1:                                                                 # factor_found
+        assert 1 < np.gcd(half - 1, N) < N
+    exponent, one = int(rng.integers(0, 10**6)), [int(v) for v in rng.integers(0, min(r, Q), 2)]
+    combs = [M.comb(Q, r, c, s, M.teeth(Q, r, s)) for c in readings for s in one] if Q < 5000 else []
+    chances = [sum(M.teeth(Q, r, s) / Q * abs(M.comb(Q, r, c, s, M.teeth(Q, r, s)))**2 for s in range(r)) for c in readings] if Q < 5000 else []
+
+    def run(qm):
+        s, register = qm.shor, qm.shor.register(r, qubits)
+        return [s.qubits(N), s.order(a, N), s.power(a, exponent, N), *(v for c in readings for e in s.convergents(c, qubits, N) for v in e), *(s.period(c, qubits, a, N) for c in readings),
+                *([register.amplitude(c, o) for c in readings for o in one] + [register.probability(c) for c in readings] if Q < 5000 else [])]
+
+    case(f"shor N={N}", [qubits, r, pow(a, exponent, N), *(v for found in lists for e in found for v in e), *periods, *combs, *chances], run,
+         ["shor", dict(N=N, a=a, r=r, qubits=qubits, exponent=exponent, readings=readings, offsets=one if Q < 5000 else [])])
+
 # --- the labs' own formulas, which only the site's JavaScript has
 nodes = lambda n: np.polynomial.legendre.leggauss(n)
 (u, wu), (c, wc), f = nodes(8), nodes(8), 2 * np.pi * np.arange(12) / 12

@@ -10,6 +10,7 @@ Everything is about the formulas, in exact arithmetic except for the search for 
 | Statement | Lean | Used by |
 |---|---|---|
 | The transform inverts, and $\sum\lvert X\rvert^2 = n \sum\lvert x\rvert^2$; the inverse by conjugation is the inverse | `idft_dft`, `dft_idft`, `sumSq_dft`, `idft_eq_conj_dft_conj` | every grid |
+| The fast transforms of `js/qmkit.js` give that sum: radix 2, the transform along the rows of a 2D grid, which leaves its output in bit-reversed order, the way back from there, and Bluestein's for every other length. Two stages done in one are the two stages | `radix2_eq`, `down_eq`, `up_eq`, `up_down`, `fourDown_eq`, `fourUp_eq`, `bluestein_eq` | every grid in JavaScript |
 | The index arithmetic in `toK` and the one in `splitStep` give each FFT bin the same momentum, $n$ even or odd; every bin is read once | `freq_src`, `srcJS_eq_src`, `srcEquiv`, `freq_of_even`, `freq_mem` | every grid |
 | `toK` is $\phi(k_m) = \frac{dx}{\sqrt{2\pi}} \sum \psi_j e^{-ik_m x_j}$; `fromK` undoes it; $`\sum\lvert\phi\rvert^2\,dk = \sum\lvert\psi\rvert^2\,dx`$ | `Grid.toK_eq`, `Grid.fromK_toK`, `Grid.toK_parseval` | every grid |
 | With $V = 0$ the time step is exact for every plane wave on the grid | `Grid.kinetic_planeWave` | `evolve1d`, `evolve2d` |
@@ -51,6 +52,11 @@ Everything is about the formulas, in exact arithmetic except for the search for 
 | Each round of the inverse iteration makes the share of every other state smaller by $a/g$ against that of the wanted one, $a$ and $g$ the distances of the shift from its level and from the nearest of the others that are not taken out | `GridError.inverse_iteration` | `solve1d.eigen` in JavaScript and Rust |
 | **Numerov's rule.** `mismatch` is 0 exactly at the $n$ levels of a symmetric matrix, unless $V - E$ is exactly $`6\hbar^2/m\,dx^2`$ at some point, where the rule divides by 0. One of them is within $`\tfrac{7}{960}\,\hbar^2 K\,dx^4\sqrt L/m`$ of each true level, for a state normalised on the grid with $`\lvert\psi^{(6)}\rvert \le K`$. None is below the same level of `eigen`, and the values that the code makes up for $V$ at the walls change none | `GridError.mismatch_zero`, `GridError.numerov_near`, `GridError.numerov_level`, `GridError.numerov_ge`, `GridError.walls_do_not_count` | `solve1d.shoot` |
 | In an empty box the levels are $`(2\hbar^2/m\,dx^2)\sin^2\theta`$ with $\theta = (i + 1)\pi/2(n + 1)$: too low by a share between $\tfrac13\theta^2(1 - \tfrac{2}{15}\theta^2)$ and $\tfrac13\theta^2$ | `GridError.box_level`, `GridError.box_error`, `GridError.box_state` | the same |
+| `piecewise`: a region's matrix carries $\psi$ and $\psi'$ across, has the determinant 1, and is real where the wave number is imaginary too. The `r` and `t` of the code are the only ones for which neither jumps anywhere, and nothing is divided by 0 | `Transfer.region_solves`, `Transfer.total_good`, `Transfer.matching`, `Transfer.matching_unique`, `Transfer.den_ne` | `scatter`, the tunnelling lab |
+| $R + T = 1$ for any number of steps, wells and barriers in a row, and $R = 1$ if nothing can get out on the right | `Transfer.flux`, `Transfer.all_back` | the same |
+| `period` gives the period $r$ of the powers of $a$ if the reading is the whole number next to $kQ/r$, $k$ and $r$ have no common factor and $Q \ge N^2$. Whatever the reading, it gives 0 or a multiple of $r$ | `Shor.period_found`, `Shor.period_multiple`, `Shor.loop_convergent` | `shor` |
+| If $r$ is even and $a^{r/2}$ is not $-1$ modulo $N$, the first greatest common divisor in `factors` is a proper factor of $N$ | `Shor.factor_found` | the same |
+| The closed forms of `amplitude` and `probability` are the Fourier transform of the comb and its mean over all offsets, and `power` gives $a^e \bmod N$ | `Shor.comb_eq`, `Shor.amplitude_eq`, `Shor.probability_eq`, `Shor.power_eq` | the same |
 | Flow along $k$, flow across it and quantum pressure add up to the kinetic energy, where $\psi$ is not 0 and for the slopes that are put in | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
 | The slit lab's wave solves the free Schrödinger equation. Along each path of the pilot wave the share of $\lvert\psi\rvert^2$ below the particle stays the same, so the paths land where Born's rule puts the dots | `SlitPaths.wave_moves`, `SlitPaths.share_kept` | the interpretations lab |
 | Two paths never meet, and behind slits placed like mirror images none crosses the middle | `SlitPaths.never_meet`, `SlitPaths.middle_kept` | the same |
@@ -73,7 +79,7 @@ Everything is about the formulas, in exact arithmetic except for the search for 
 - **Rounding.** Real and complex numbers here are exact. The levels are the exception: there each operation may be off by a share $u$ and, where numbers underflow, by a little more, and may
   give $\pm\infty$ beyond some size. That double precision is like that is the standard's promise, and an assumption here.
 - **Rounding in the states.** `inverse_iteration` is in exact arithmetic, and says nothing where the start has no share of the wanted state. Tests hold the states against each other. Python and Julia find levels and states with LAPACK. The proofs about counting and rounding do not cover that. Those about the grid do, but for LAPACK's own rounding, because the matrix is the same.
-- **The fast transforms.** `dft` is the sum. That radix 2, radix 4 and Bluestein compute it is only tested.
+- **Other people's fast transforms.** The proofs are about the ones in `js/qmkit.js`. Rust uses `rustfft`, Python NumPy's, Julia FFTW and the graphics card a radix 2 of its own. That these give the same sum is tested.
 - **The continuum**, but for the levels. `evolve1d_error` compares with the exact evolution of the grid, not with the Schrödinger equation on a line.
 - **Levels where $V$ has a corner that points down**, or no largest $V''$ for another reason than a jump, such as $1/x$. A corner that points up is fine.
 - **The states where $V$ jumps, and Numerov's rule there.** `grid_state` needs a $\psi$ with four derivatives and `numerov_near` one with six. With a jump Numerov's levels are no better than those of `eigen`. Which level of the rule is the one near $E$ is known where the levels lie further apart than the errors (`numerov_level`).
@@ -155,9 +161,9 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list. **Done**, with rounding |
 | 8 | Finite-well brackets hold exactly one root each | `wells` | the same. **Done** in `physlib_QuantumMechanics`: [one level on each quarter wave](../docs/proofs.md#the-finite-well), and how many there are |
 | 9 | Three-point stencil and Numerov error | `solve1d` | a level does not show how good it is. **Done** for levels, with jumps too, for states and for Numerov's rule, but for the items above |
-| 10 | Transfer matrix: $R + T = 1$, $t$ from $\det M = 1$ | the scattering curves | $R$ is computed on its own, so tests would see it |
-| 11 | Shor: the first good convergent is the order | one lab | exact integers, checked against brute force |
-| 12 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |
+| 10 | Transfer matrix: $R + T = 1$, $t$ from $\det M = 1$ | the scattering curves | $R$ is computed on its own, so tests would see it. **Done** |
+| 11 | Shor: the first good convergent is the order | one lab | exact integers, checked against brute force. **Done**, with the register |
+| 12 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once. **Done** for JavaScript's own |
 | 13 | The four labs on interpretations, collapse, gravity and clocks | one each | a factor of 2 in a rate of loss, or paths that miss their dots by a little, look right. **Done**, but for the items above |
 | 14 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
 

@@ -10,8 +10,8 @@ import Mathlib.Basic.Complex.BigOperators
 # The unnormalised DFT, its inverse, and Parseval
 
 `dft` is the sum that `fft` in `js/qmkit.js` documents, `X_m = Σ_j x_j e^{-2πi jm/n}`, which is also
-NumPy's convention; `idft` carries the `1/n`. Nothing here is about *how* a fast transform gets the
-sum (radix 2, radix 4 and Bluestein are not modelled).
+NumPy's convention; `idft` carries the `1/n`. How a fast transform gets the
+sum is in `Fft.lean`.
 -/
 
 namespace QMKitChecks
