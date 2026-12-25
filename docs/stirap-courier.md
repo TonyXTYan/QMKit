@@ -1,6 +1,6 @@
 # Quantum Courier: a game of STIRAP
 
-[Quantum Courier](https://tonyxtyan.github.io/QMKit/demo/stirap-courier/) is a demo, and `js/stirap.js` the module under it. The game solves the
+[Quantum Courier](https://tonyxtyan.github.io/QMKit/demo/stirap-courier/) is a lab, and `js/stirap.js` the module under it. The game solves the
 equation below and is not an animation of it.
 `stirap.evolve()` integrates an ideal closed three-level Lambda system with real
 Gaussian pump and Stokes couplings. Use it without the UI:
@@ -44,7 +44,7 @@ transfers, not an experimental probability.
 ## Verification and scope
 `node --test tests/js/demos/stirap-courier.test.mjs` checks dark-state algebra, zero field,
 argument validation, DOP853 reference values, step convergence, actual
-success/failure and replay through the registered demo.
+success/failure and replay through the registered lab.
 The independent script `python tests/reference/stirap.py` uses SciPy's adaptive
 complex integrator, not the JS code. Example: Stokes-first at $`90\,\tau`$ gives
 99.9997939% final fidelity and about 2.64016% peak intermediate population;

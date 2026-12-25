@@ -54,7 +54,7 @@ export function read(demo, search) {
     try {
       kept[name] = settle(demo, { [name]: value }, {})[name];
     } catch (e) {
-      wrong.push(e.message.replace(`demo ${demo.name}: `, ""));
+      wrong.push(e.message.replace(`lab ${demo.name}: `, ""));
     }
   }
   const options = {

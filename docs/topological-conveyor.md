@@ -1,8 +1,8 @@
 # Topological conveyor: a game of Thouless pumping
 
-[Topological conveyor](https://tonyxtyan.github.io/QMKit/demo/topological-conveyor/) is a demo, and `js/rice-mele.js` the module under it, both by
+[Topological conveyor](https://tonyxtyan.github.io/QMKit/demo/topological-conveyor/) is a lab, and `js/rice-mele.js` the module under it, both by
 ChatGPT Dot. A lattice whose hops and site energies go slowly round a loop moves a filled band along by a whole number of particles. The game
-solves the equation of motion and is not an animation of it. Use the module without the demo:
+solves the equation of motion and is not an animation of it. Use the module without the lab:
 
 ```js
 import { berryIndex, minimumGap, simulate } from "./js/rice-mele.js";

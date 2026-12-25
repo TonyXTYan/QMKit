@@ -300,7 +300,7 @@ plot!(grid.x, V ./ 40)
 ListLinePlot[{Transpose[{grid["x"], Abs[psi]^2}], Transpose[{grid["x"], v/40}]}, PlotRange -> All, AxesLabel -> {"x"}]
 ```
 
-A demo runs in a notebook as a frame. It needs the network, and nothing else:
+A lab runs in a notebook as a frame. It needs the network, and nothing else:
 
 ```python
 from IPython.display import IFrame
@@ -340,7 +340,7 @@ This is a whole page. Save it next to `qmkit.js` and serve the folder, for examp
 </script>
 ```
 
-The finished demos need less than that. With [`dist/qmkit-demos.js`](../dist/qmkit-demos.js) loaded, one line puts a demo into any element that has a size:
+The labs of the site need less than that. With [`dist/qmkit-demos.js`](../dist/qmkit-demos.js) loaded, one line puts a lab into any element that has a size:
 
 ```js live
 QMKitDemos.mount(element, "tunnelling", { params: { height: 8 }, caption: true });

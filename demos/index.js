@@ -12,7 +12,7 @@ import { component, register } from "./texcast.js";
 /** A demo by its name, or a demo of your own as `define` gives it. */
 const pick = (it) => {
   const demo = typeof it === "string" ? find(it) : it;
-  if (!demo) throw new RangeError(`no demo called "${it}": there are ${demos.map((d) => d.name).join(", ")}`);
+  if (!demo) throw new RangeError(`no lab called "${it}": there are ${demos.map((d) => d.name).join(", ")}`);
   return demo;
 };
 export const mount = (element, demo, options) => mountDemo(element, pick(demo), options);

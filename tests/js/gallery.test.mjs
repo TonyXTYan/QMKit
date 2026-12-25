@@ -21,6 +21,7 @@ import { open as byName } from "../../demos/open.js";
 import { ahead } from "../../tools/ahead.mjs";
 import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
 import { fresh } from "../../tools/fresh.mjs";
+import { guideOf } from "../../tools/guides.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -69,7 +70,7 @@ const { place } = await import("../../demos/page.js");
 test("every demo's page runs its own demo and no other, with its title, notes and links to the rest", async () => {
   for (const demo of demos) {
     open(demo.name);
-    assert.equal(document.querySelector("title").textContent, `${demo.title} · QMKit demos`);
+    assert.equal(document.querySelector("title").textContent, `${demo.title} · QMKit labs`);
     assert.deepEqual(section(demo.name).querySelectorAll("h1").map((e) => e.textContent), [demo.title]);
     assert.equal(all().filter((e) => e.tag === "h1").length, 1);
     assert.equal(document.querySelectorAll(".columns h3").length, demo.notes.length);
@@ -447,11 +448,34 @@ test("the grid has a part for each kind that has a demo, and a link to it with t
 
 test("a kind is one of those there are, educational by itself, and never the old address of a demo", () => {
   assert.equal(bare().kind, "educational");
-  assert.throws(() => bare({ kind: "utility" }), /its kind can be educational, games, utilities, not "utility"/);
+  assert.throws(() => bare({ kind: "utility" }), /its kind can be educational, games, research, utilities, not "utility"/);
   assert.throws(() => bare({ kind: "toString" }), TypeError);
   for (const kind of Object.keys(KINDS)) {
     assert.ok(!NAMES.includes(kind), `#${kind} would lead to a demo`);
     assert.equal(sent(grid(), `#${kind}`), null);
+  }
+});
+
+test("a research lab names its model, and says what checks it and where it stops, and no other lab passes for one", () => {
+  const research = demos.filter((d) => d.kind === "research");
+  assert.deepEqual(research.map((d) => d.name), ["quantum-fluid", "scars"]);
+  for (const demo of research) {
+    for (const title of ["Checks", "Where it stops being right"]) assert.ok(demo.notes.some(([it]) => it === title), `${demo.name}: ${title}`);
+    assert.ok(page(demo).includes(`<a href="../#research">research labs</a>. ${demo.model}</p>`));
+  }
+  assert.deepEqual([...grid().matchAll(/<p class="model">/g)].length, research.length);
+  assert.throws(() => bare({ kind: "research" }), /`model`/);
+  assert.throws(() => bare({ model: "A guess." }), /`model`/);
+});
+
+test("where the site has its documentation, every lab's page leads to its part of it, or says that it is only the closest", () => {
+  for (const demo of demos) {
+    const [guide, settings] = [...page(demo, "../", "../../docs/").matchAll(/<p class="use">(.*?)<\/p>/gs)].flatMap(([, it]) => [...it.matchAll(/href="(.*?)"/g)].map((m) => m[1]));
+    const { to, near } = guideOf(demo.name);
+    assert.equal(guide, `../../docs/${to}`);
+    assert.equal(settings, `../../docs/settings/#${demo.name}`);
+    assert.equal(/Closest to this in the documentation/.test(page(demo, "../", "../../docs/")), near);
+    assert.doesNotMatch(page(demo), /class="use"><|class="use">[RC]/, "and without documentation there is no link to it");
   }
 });
 

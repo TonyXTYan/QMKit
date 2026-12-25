@@ -94,7 +94,7 @@ function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
 }
 
 const made = {
-  "dist/qmkit-demos.js": bundle("demos/bundle.js", "QMKitDemos", "QMKit's demos as one plain script: window.QMKitDemos, and TeXCast components on a TeXCast deck.", {
+  "dist/qmkit-demos.js": bundle("demos/bundle.js", "QMKitDemos", "QMKit's labs as one plain script: window.QMKitDemos, and TeXCast components on a TeXCast deck.", {
     swap: { "demos/kit/thread.js": THREAD, "demos/kit/where.js": WHERE, "demos/kit/later.js": LATER, "demos/open.js": OPEN }, also: ["demos/kit/worker.js"],
   }),
   "dist/qmkit.js": bundle("js/qmkit.js", "QMKit", "QMKit as one plain script: window.QMKit."),

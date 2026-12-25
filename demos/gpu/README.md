@@ -8,7 +8,7 @@ tools/build_wasm.sh demos/gpu/wasm && python3 -m http.server
 
 | On the page | Where | Precision | What it is |
 |---|---|---|---|
-| JavaScript | processor | double | `js/qmkit.js`, which the demos start with |
+| JavaScript | processor | double | `js/qmkit.js`, which the labs start with |
 | Rust, library | processor | double | `rust/qmkit-wasm`, in WebAssembly, which hands the wave over at every call |
 | Rust, kept | processor | double | `rust/qmkit-stepper`, the same Rust code holding its wave between calls |
 | Rust, kept, SIMD | processor | double | the same, with `rustfft`'s SIMD transforms |
@@ -17,28 +17,28 @@ tools/build_wasm.sh demos/gpu/wasm && python3 -m http.server
 
 ## Choosing what to run
 
-*Choose what to run* has the ways, the demos, the sizes of the grid, the steps to a picture and how carefully to time. The address of the page keeps the choice, so a link opens the same benchmark on another device:
+*Choose what to run* has the ways, the labs, the sizes of the grid, the steps to a picture and how carefully to time. The address of the page keeps the choice, so a link opens the same benchmark on another device:
 
 | In the address | What it can be |
 |---|---|
 | `backends` | `js`, `wasm`, `kept`, `simd`, `webgl`, `webgpu`. `js` always runs, because the others are held against it |
 | `demos` | `slit`, `ab`, `fluid`, or `none` |
 | `sizes` | `64`, `128`, `256`, `512`, `1024`, `2048`, or `none` |
-| `others` | `no` leaves out the calculations of the other demos |
-| `steps` | the steps to a picture, from 1 to 50. The demos take 2 |
+| `others` | `no` leaves out the calculations of the other labs |
+| `steps` | the steps to a picture, from 1 to 50. The labs take 2 |
 | `care` | `quick`, `usual` or `careful` |
 
 For example, `?backends=js,webgpu&demos=fluid&sizes=512,1024&others=no&care=careful`. What the address leaves out is as usual, and so is what it gets wrong.
 
-A saved run is a JSON file with every sample. Under *Compare with a saved run* its times stand below those of the present run, for two browsers, two devices or two versions. A time is found again only for the same size, demo and number of steps. What the two were made on is for the reader to mind: the page says where the file is from.
+A saved run is a JSON file with every sample. Under *Compare with a saved run* its times stand below those of the present run, for two browsers, two devices or two versions. A time is found again only for the same size, lab and number of steps. What the two were made on is for the reader to mind: the page says where the file is from.
 
 ## What is timed
 
-[`bench.js`](bench.js) times each in a long run, and picture by picture as a demo does: two steps unless chosen otherwise, and the wave back in the page. The two can give a different order, because handing the wave over costs time too. For the graphics card there is also a picture that is drawn there and never comes back. A new way is an entry in [`backends.js`](backends.js) and its name in the list of [`choice.js`](choice.js), which has the choice, the address and the file.
+[`bench.js`](bench.js) times each in a long run, and picture by picture as a lab does: two steps unless chosen otherwise, and the wave back in the page. The two can give a different order, because handing the wave over costs time too. For the graphics card there is also a picture that is drawn there and never comes back. A new way is an entry in [`backends.js`](backends.js) and its name in the list of [`choice.js`](choice.js), which has the choice, the address and the file.
 
-The other demos do other work, and [`kernels.js`](kernels.js) has eight of their calculations at the sizes they use, in JavaScript and Rust. They were picked by timing every call that the demos make to the library, at the start and while playing. A build of the whole library with SIMD was no faster at them, so it is not on the page.
+The other labs do other work, and [`kernels.js`](kernels.js) has eight of their calculations at the sizes they use, in JavaScript and Rust. They were picked by timing every call that the labs make to the library, at the start and while playing. A build of the whole library with SIMD was no faster at them, so it is not on the page.
 
-The third demo is the quantum fluid's opening scene: two steps with `g`, and a look of its loop between pictures, by [`fluid`](../../spec/api.md#fluid) of each version. WebGL 2 has no version of it.
+The third lab is the quantum fluid's opening scene: two steps with `g`, and a look of its loop between pictures, by [`fluid`](../../spec/api.md#fluid) of each version. WebGL 2 has no version of it.
 
 Left out: Rust in several threads, because the memory they share needs the headers of a cross-origin isolated page, which GitHub Pages does not send; `wgpu`, which ends in the same WebGPU; and Python and native Rust, which do not run in a page and are in [`benchmarks/solver`](../../benchmarks/solver/README.md).
 
@@ -94,7 +94,7 @@ version in C or C++.
 
 ## Accuracy
 
-Two demos from start to end, 920 steps on 256 × 256 points, against `js/qmkit.js` in double precision. Chrome and Safari gave the same figures on that Mac.
+Two labs from start to end, 920 steps on 256 × 256 points, against `js/qmkit.js` in double precision. Chrome and Safari gave the same figures on that Mac.
 
 | | Wave, against its peak | Clicks, against theirs | Probability gained or lost |
 |---|---|---|---|

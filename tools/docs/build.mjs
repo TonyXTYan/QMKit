@@ -48,12 +48,12 @@ export const CONTENTS = [
     ["quanta", "docs/quanta.md", "Counting quanta"],
     ["feedback", "docs/feedback.md", "Measurement and feedback"],
   ]],
-  ["Demos", [
+  ["Labs", [
     ["embed", "docs/embed.md", "In your own page or slides"],
-    ["settings", "docs/settings.md", "Every demo's settings"],
-    ["demos", "docs/demos.md", "Using and writing demos"],
+    ["settings", "docs/settings.md", "Every lab's settings"],
+    ["demos", "docs/demos.md", "Using and writing labs"],
   ]],
-  ["Single demos", [
+  ["Single labs", [
     ["quantum-fluid", "docs/quantum-fluid.md", "A quantum fluid"],
     ["fourier-flight", "docs/fourier-flight.md", "Fourier flight"],
     ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier"],
@@ -69,14 +69,16 @@ export const CONTENTS = [
     ["proofs", "docs/proofs.md", "Proofs in Lean"],
   ]],
 ];
-/** Headings that went to another page, by the page they were on: a link to the old place leads to the new one. */
+/** Headings that went to another page or got another name, by the page they were on: a link to the old place leads to the new one. */
 export const MOVED = {
+  demos: { "what-works-a-demo-out": "demos/#what-works-a-lab-out", "writing-a-demo": "demos/#writing-a-lab" },
+  "quantum-fluid": { "the-demo": "quantum-fluid/#the-lab", "what-works-the-demo-out": "quantum-fluid/#what-works-this-lab-out" },
   "small-systems": { "counting-quanta": "quanta/#light-in-a-mode", "an-atom-in-a-cavity": "quanta/#an-atom-in-a-cavity", "atoms-on-a-few-sites": "quanta/#atoms-on-a-few-sites" },
 };
 export const pages = CONTENTS.flatMap(([group, its]) => its.map(([slug, file, short]) => ({ group, slug, file, short })));
 
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const plain = (html) => html.replace(/<annotation[\s\S]*?<\/annotation>|<[^>]*>/g, "").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n))
+export const plain = (html) => html.replace(/<annotation[\s\S]*?<\/annotation>|<[^>]*>/g, "").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n))
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 /** The name GitHub gives a heading, so that a link with # works there and here. */
 export const anchor = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
@@ -160,7 +162,7 @@ export function markdown(page) {
 /** The list for programs that read: what there is, in the order of CONTENTS, with the first sentence and the parts of each page. `all` are the pages as `read` gives them. */
 export const llms = (all) => `# QMKit
 
-> Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook systems in closed form, small open systems, and a gallery of live demos. The same API in Python, JavaScript, Rust, Julia and the Wolfram Language.
+> Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook systems in closed form, small open systems, and a gallery of labs that run live in the browser. The same API in Python, JavaScript, Rust, Julia and the Wolfram Language.
 
 - Version 0.1.0. Nothing is on PyPI, npm or crates.io: [Getting started](${SITE}docs/start.md) says how to install it from the repository
 - Names are those of the [API](${SITE}docs/api.md), snake_case in Python and Julia, camelCase in JavaScript, and one symbol such as WellsInfinite in the Wolfram Language
@@ -175,7 +177,7 @@ ${CONTENTS.map(([group, its]) => `## ${group}\n\n${its.map(([slug]) => {
 
 ## Optional
 
-- [The demos](${SITE}): the gallery itself, one page for each demo at demo/NAME/
+- [The labs](${SITE}): the gallery itself, one page for each lab at demo/NAME/
 - [The code](${REPO}), with [AGENTS.md](${REPO}/blob/main/AGENTS.md) for whoever changes it
 `;
 
@@ -198,7 +200,7 @@ export function read(page) {
     if (href.startsWith(SITE)) {
       const to = href.slice(SITE.length);
       const demo = /^demo\/([\w-]+)\/$/.exec(to)?.[1];
-      if (demo && !existsSync(join(root, "demos", `${demo}.js`)) && !demoNames().includes(demo)) fail(`there is no demo at ${href}`);
+      if (demo && !existsSync(join(root, "demos", `${demo}.js`)) && !demoNames().includes(demo)) fail(`there is no lab at ${href}`);
       if (to.startsWith("docs/")) fail(`link to the file and not to ${href}`);
       return `${up}../${to}`;
     }
@@ -322,7 +324,7 @@ ${MOVED[page.slug] ? `<script>
 ` : ""}</head>
 <body>
 <a class="skip" href="#text">Skip to the text</a>
-<header><a class="home" href="${up}../">QMKit</a><a href="${up || "./"}">Documentation</a><a href="${up}../">Demos</a><a href="${REPO}">GitHub</a>${button}</header>
+<header><a class="home" href="${up}../">QMKit</a><a href="${up || "./"}">Documentation</a><a href="${up}../">Labs</a><a href="${REPO}">GitHub</a>${button}</header>
 <div class="page">
 <details class="menu" open><summary>All pages</summary><nav aria-label="Pages">
 ${menu(page.slug)}
