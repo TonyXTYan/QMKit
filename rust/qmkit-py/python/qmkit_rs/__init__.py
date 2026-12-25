@@ -1925,12 +1925,18 @@ class _Levels:
             v = _call("levels", 2, [[n, w, _parts(u)] for w, u in (old, new)], close)
             return v[0] == 1, (v[1:n + 1], _rows(v[n + 1:]))
 
-        def go(a, here, b, there, close, least):
-            sure, after = line_up(here, there, close)
-            middle = (a + b) / 2
-            if sure or abs(b - a) <= least or not min(a, b) < middle < max(a, b):
-                return after
-            return go(middle, go(a, here, middle, at(middle), close, least), b, there, close, least)
+        def go(a, here, b, there, close):
+            ahead = [(b, there)]
+            while ahead:
+                b, there = ahead[-1]
+                sure, after = line_up(here, there, close)
+                middle = (a + b) / 2
+                if sure or not min(a, b) < middle < max(a, b):
+                    a, here = b, after
+                    ahead.pop()
+                else:
+                    ahead.append((middle, at(middle)))
+            return here
 
         here = at(places[0])
         close, equal = near(here, here)
@@ -1939,8 +1945,7 @@ class _Levels:
         out = [here]
         for a, b in zip(places[:-1], places[1:]):
             there = at(b)
-            # H may jump, so there is an end to looking closer.
-            out.append(go(a, out[-1], b, there, near(out[-1], there)[0], 1e-15 * abs(b - a)))
+            out.append(go(a, out[-1], b, there, near(out[-1], there)[0]))
         return {"values": np.array([w for w, _ in out]), "vectors": np.array([u for _, u in out])}
 
 

@@ -121,12 +121,21 @@ its place in the list, and its state its phase, from one value to the next. Two 
 function follow(H, values)
     !isempty(values) && all(isfinite, values) || invalid("values must be finite numbers, one at least")
     at(v) = eigh(H(v))
-    function go(a, here, b, there, close, least)
-        next, sure = line_up(here, there, close)
-        middle = (a + b) / 2
-        (sure || abs(b - a) <= least || !(min(a, b) < middle < max(a, b))) && return next
-        # Two of them may have met on the way, or only come near each other: look closer.
-        return go(middle, go(a, here, middle, at(middle), close, least), b, there, close, least)
+    function go(a, here, b, there, close)
+        ahead = [(b, there)]    # the places still ahead, the nearest last
+        while !isempty(ahead)
+            to, then = ahead[end]
+            next, sure = line_up(here, then, close)
+            middle = (a + to) / 2
+            # H may jump, and only numbers with none between them end the search then: a thousand halvings.
+            if sure || !(min(a, to) < middle < max(a, to))
+                a, here = to, next
+                pop!(ahead)
+            else    # two of them may have met on the way, or only come near each other: look closer
+                push!(ahead, (middle, at(middle)))
+            end
+        end
+        return here
     end
     places = float.(collect(values))
     here = at(places[1])
@@ -138,7 +147,7 @@ function follow(H, values)
     out = [here]
     for (a, b) in zip(places, places[2:end])
         there = at(b)
-        push!(out, go(a, out[end], b, there, CLOSE * widest(out[end].values, there.values), 1e-15 * abs(b - a)))    # H may jump, so there is an end to looking closer
+        push!(out, go(a, out[end], b, there, CLOSE * widest(out[end].values, there.values)))
     end
     return (values = [o.values for o in out], vectors = [o.vectors for o in out])
 end

@@ -808,6 +808,9 @@ end
     jump = qm.Levels.follow(x -> x <= 0 ? [0 0; 0 1] : [0.5 0.5; 0.5 0.5], [-1, 0, 1]).values    # it jumps at 0, where numbers can get as close as they like
     @test all(v -> near(sort(v), [0, 1], 1e-12), jump)
     @test near(qm.Levels.follow(x -> [x 0.1; 0.1 -x], [-1, 1, 1e16]).values[2], [-hypot(1, 0.1), hypot(1, 0.1)], 1e-12)
+    for far in (1e14, 1e16, 1e300)                                       # nor is a wide step a reason to look less closely
+        @test near(qm.Levels.follow(x -> [tanh(x) 0.1; 0.1 -tanh(x)], [-1, far]).values[2], [-hypot(1, 0.1), hypot(1, 0.1)], 1e-12)
+    end
     turn = qm.Levels.follow(a -> [cos(a) sin(a); sin(a) -cos(a)], range(0, 2π, length = 9)).vectors
     @test near(turn[9], -turn[1], 1e-12)
     S = qm.Spin.matrices(2)

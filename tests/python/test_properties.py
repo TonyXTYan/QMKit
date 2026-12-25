@@ -2006,6 +2006,9 @@ def test_levels_along_a_line(qm):
     # Places of any size: the last step is no reason to look less closely at the first.
     far = qm.levels.follow(lambda x: [[x, 0.1], [0.1, -x]], [-1.0, 1.0, 1e16])
     assert np.max(np.abs(far["values"][1] - math.hypot(1, 0.1) * np.array([-1, 1]))) < 1e-12
+    for wide in (1e14, 1e16, 1e300):  # nor is the size of a step
+        far = qm.levels.follow(lambda x: [[math.tanh(x), 0.1], [0.1, -math.tanh(x)]], [-1.0, wide])
+        assert np.max(np.abs(far["values"][1] - math.hypot(1, 0.1) * np.array([-1, 1]))) < 1e-12
     # Equal at the start: what they are just after it tells them apart, and they do not jump.
     out = qm.levels.follow(lambda x: x * np.array([[0, 1, 0], [1, 0, 0], [0, 0, 0.5]]), [0.0, 0.5, 1.0])
     assert np.max(np.abs(out["values"][-1] - [-1, 0.5, 1])) < 1e-12 and np.max(np.abs(out["vectors"][-1] - out["vectors"][0])) < 1e-9

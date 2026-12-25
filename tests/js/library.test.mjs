@@ -1397,6 +1397,7 @@ for (const name of wanted) {
     const jump = levels.follow({ H: (x) => (x <= 0 ? [0, 0, 0, 1] : [0.5, 0.5, 0.5, 0.5]), values: [-1, 0, 1] }); // it jumps at 0, where numbers can get as close as they like
     for (const v of jump.values) near([...v].sort((a, b) => a - b), [0, 1], 0, 1e-12);
     near(levels.follow({ H: (x) => [x, 0.1, 0.1, -x], values: [-1, 1, 1e16] }).values[1], [-Math.hypot(1, 0.1), Math.hypot(1, 0.1)], 1e-12); // the last step is no reason to look less closely at the first
+    for (const far of [1e14, 1e16, 1e300]) near(levels.follow({ H: (x) => [Math.tanh(x), 0.1, 0.1, -Math.tanh(x)], values: [-1, far] }).values[1], [-Math.hypot(1, 0.1), Math.hypot(1, 0.1)], 1e-12); // nor is the size of a step
     const S = spin.matrices(2);
     const kept = levels.follow({ H: (x) => matrix.sum([[(x * x) / 2 - 2, S.z], [0.5, S.x]]), values: Array.from({ length: 81 }, (_, i) => i / 10 - 4) });
     kept.values.forEach((v, i) => near(v, [-2, -1, 0, 1, 2].map((q) => q * Math.hypot((i / 10 - 4) ** 2 / 2 - 2, 0.5)), 0, 1e-12));

@@ -71,16 +71,21 @@ define[LevelsFollow, {"H", "values"},
     at[v_] := spectrum[matrixAt[#H, v]];
     If[Not[VectorQ[#values, NumericQ]] || #values === {}, refuse["values must be a list of numbers, one at least"]];
     places = N[#values];
-    go[a_, from_, b_, there_, near_, least_] := Module[{next, sure, middle = (a + b)/2},
-      {next, sure} = lineUp[from, there, near];
-      If[sure || Abs[b - a] <= least || Not[Min[a, b] < middle < Max[a, b]], next,
-        (* Two of them may have met on the way, or only come near each other: look closer. *)
-        go[middle, go[a, from, middle, at[middle], near, least], b, there, near, least]]];
+    (* The places still ahead, the nearest first. H may jump, and only numbers with none between them end the search then. *)
+    go[start_, first_, b_, there_, near_] := Module[{a = start, from = first, ahead = {{b, there}}, next, sure, middle},
+      While[ahead =!= {},
+        {next, sure} = lineUp[from, ahead[[1, 2]], near];
+        middle = (a + ahead[[1, 1]])/2;
+        If[sure || Not[Min[a, ahead[[1, 1]]] < middle < Max[a, ahead[[1, 1]]]],
+          {a, from} = {ahead[[1, 1]], next}; ahead = Rest[ahead],
+          (* Two of them may have met on the way, or only come near each other: look closer. *)
+          PrependTo[ahead, {middle, at[middle]}]]];
+      from];
     here = at[First[places]];
     (* Equal at the start: what they are just after tells them apart. *)
     If[Length[places] > 1 && Min[Append[Differences[here[[1]]], Infinity]] <= closeBy Max[Abs[here[[1]]]],
       here = First[lineUp[at[places[[1]] + 10.^-4 (places[[2]] - places[[1]])], here, closeBy Max[Abs[here[[1]]]]]]];
     out = {here};
     Do[With[{there = at[places[[k]]]},
-      AppendTo[out, go[places[[k - 1]], Last[out], places[[k]], there, closeBy Max[Abs[Last[out][[1]]], Abs[there[[1]]]], 10.^-15 Abs[places[[k]] - places[[k - 1]]]]]] (* H may jump, so there is an end to looking closer *), {k, 2, Length[places]}];
+      AppendTo[out, go[places[[k - 1]], Last[out], places[[k]], there, closeBy Max[Abs[Last[out][[1]]], Abs[there[[1]]]]]]], {k, 2, Length[places]}];
     <|"values" -> out[[All, 1]], "vectors" -> Transpose /@ out[[All, 2]]|>] &]

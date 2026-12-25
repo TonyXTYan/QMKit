@@ -5696,13 +5696,18 @@ export const levels = Object.freeze({
     const places = Float64Array.from(values);
     if (!places.length || !places.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
     const at = (x) => hermitianEigen(hermitian(H(x), "H"));
-    const go = (a, here, b, there, close, least) => {
-      const next = lineUp(here.vectors, there, close);
-      if ((next.clear >= CLEAR && keepsOrder(here.values, next.values, close)) || Math.abs(b - a) <= least) return next;
-      // Two of them may have met on the way, or only come near each other: look closer.
-      const middle = (a + b) / 2;
-      if (!(Math.min(a, b) < middle && middle < Math.max(a, b))) return next;
-      return go(middle, go(a, here, middle, at(middle), close, least), b, there, close, least);
+    const go = (a, here, b, there, close) => {
+      // The places still ahead, the nearest last. H may jump, and only numbers with none between them end the search then: a thousand halvings.
+      for (const ahead = [[b, there]]; ahead.length; ) {
+        const [to, then] = ahead[ahead.length - 1];
+        const next = lineUp(here.vectors, then, close);
+        const middle = (a + to) / 2;
+        if ((next.clear >= CLEAR && keepsOrder(here.values, next.values, close)) || !(Math.min(a, to) < middle && middle < Math.max(a, to))) {
+          [a, here] = [to, next];
+          ahead.pop();
+        } else ahead.push([middle, at(middle)]); // Two of them may have met on the way, or only come near each other: look closer.
+      }
+      return here;
     };
     let here = at(places[0]);
     const close = CLOSE * widestLevel(here.values);
@@ -5713,9 +5718,7 @@ export const levels = Object.freeze({
     const out = [here];
     for (let i = 1; i < places.length; i++) {
       const there = at(places[i]);
-      // H may jump, so there is an end to looking closer.
-      const least = 1e-15 * Math.abs(places[i] - places[i - 1]);
-      out.push(go(places[i - 1], out[i - 1], places[i], there, CLOSE * widestLevel(out[i - 1].values, there.values), least));
+      out.push(go(places[i - 1], out[i - 1], places[i], there, CLOSE * widestLevel(out[i - 1].values, there.values)));
     }
     return { values: out.map((v) => v.values), vectors: out.map((v) => v.vectors) };
   },
