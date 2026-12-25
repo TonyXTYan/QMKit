@@ -74,6 +74,7 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | With many parts at the lab's rates the fringe never comes back whole | `Clock.overlap_whole`, `Clock.rates_irrational`, `Clock.never_whole` | `overlap`, `rates` |
 | The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
 | Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
+| On a square lattice in a field: the hop back is the conjugate, with no field the energies lie in $[-4, 4]$, at half a flux quantum $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ and so $\lvert E\rvert \le 2\sqrt2$, the large gap at every $p/q$ has $t = 1$, and no edge state is faster than 2 | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` | the Hofstadter lab |
 
 ## What is not
 
@@ -184,6 +185,7 @@ python3 lean/bridge/leading_term.py       # the error's first term is -[A,[A,B]]
 python3 tests/symbolic/feedback.py        # the formulas of `feedback`, from the master equation; needs SymPy
 python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; needs SymPy and NumPy
 python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; needs SymPy and NumPy
+python3 tests/symbolic/hofstadter.py      # the formulas of the Hofstadter lab; needs SymPy
 ```
 
 `bridge/model.py` is the Lean definitions written out in NumPy by hand, and so is each `_model.py` in `bridge/parts/`, which goes with the cases beside it. If a definition changes in one, change it in the other.

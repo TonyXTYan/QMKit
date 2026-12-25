@@ -438,6 +438,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `pins.js`, `table.js` | the score by the rules, the walls, and a look that moves no chance about | `Pins.score_game`, `Pins.knock_energy`, `TableLab.segment_least`, `TableLab.look_mean`, `TableLab.find_chance`, `TableLab.weigh_whole` |
 | `fluid-run.js`, `spectra.js`, `helium.js` | a grid and a step for which the fluid stays calm, colours that a screen can show, and the lattice of two beams | `FluidParts.lab_calm`, `FluidParts.density_for`, `LabWaves.light_shows`, `BestMoment.lattice_right`, `BestMoment.spins_right` |
 | `stern-gerlach.js`, `zeno.js` | every chain of magnets by its projectors, and a detector that misses by all its patterns | `SternGerlach.chain_right`, `SternGerlach.fly_right`, `Patchy.patchy_eq` |
+| `harper.js`, `hofstadter.js` | the hop in a field, the reach of the energies, the bands at half a flux quantum, the number of the large gap, and the most speed that an edge state has | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` |
 | `galton.js` | the walk of a wave down the pegs, and when it is the bell curve | `Galton.pure_chances`, `Galton.watched_bins`, `Galton.bell_only` |
 | `number-states.js` | what an answer teaches on average, and what leaks | `Photons.after_mean`, `Photons.worth_right`, `Photons.leaked_right`, `Photons.taken_mean` |
 | `hanbury-brown-twiss.js`, `hong-ou-mandel.js` | fermions are drawn with the chance of their determinant, and two other lines of light | `Fermions.slater`, `HomLines.square_right`, `HomLines.decay_right` |
@@ -459,4 +460,5 @@ The other pages draw, and call what is above.
 - That iterations arrive, where only their end is proved: the atoms' fields, Newton's steps to the zeros of a Legendre polynomial, and Jacobi's sweeps.
 - That pulling at a density matrix comes to rest. The lab stops after 600 rounds, and close to an entry of one half it can still be 0.02 from the nearest matrix.
 - Weyl's law for the number of levels, Rellich's formula for a norm on the wall, and how nearly the scaling of a billiard's states holds.
+- For `harper.js`, that the momenta enter the polynomial of $q$ rows only as a constant, and that the number of a gap is its Chern number. SymPy shows the first up to $q = 5$, and the second is tested against the Berry curvature. For `hofstadter.js`, the error of a step.
 - The contour by which `decay.js` works out an exponential, the opening book of noughts and crosses, and the search's own quick ways to settle a loop. Tests hold them against another route.

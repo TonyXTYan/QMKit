@@ -23,6 +23,7 @@ import golf from "./golf.js";
 import gravityEntanglement from "./gravity-entanglement.js";
 import grover from "./grover.js";
 import hanburyBrownTwiss from "./hanbury-brown-twiss.js";
+import hofstadter from "./hofstadter.js";
 import hongOuMandel from "./hong-ou-mandel.js";
 import hydrogen from "./hydrogen.js";
 import interferometer from "./interferometer.js";
@@ -54,7 +55,7 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
+  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
