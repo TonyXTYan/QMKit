@@ -8,7 +8,7 @@ import { lay } from "./kit/field.js";
 import { canvas } from "./kit/pictures.js";
 import { level } from "./kit/plain.js";
 import { css, phaseColour } from "./kit/colour.js";
-import { Branches, POOL, TOUCH, apart, fold, knock, later, meets, roll, share } from "./parts/pool.js";
+import { Branches, POOL, TOUCH, apart, fold, knock, later, meets, roll, fitting } from "./parts/pool.js";
 
 const { PI, atan2, cos, exp, floor, hypot, max, min, sin, sqrt } = Math;
 const [HX, HY] = POOL.half;
@@ -272,7 +272,7 @@ function pick(list, n, [x, y], was) {
   for (const { w, balls } of list) for (let i = 0; i < n; i++) {
     const b = balls[i];
     if (b.c) {
-      if (!waves.has(b)) waves.set(b, share(b, x, y));
+      if (!waves.has(b)) waves.set(b, fitting(b, x, y)[0]);
       chance[i] += w * waves.get(b);
     } else if (b.in === undefined && (b.x - x) ** 2 + (b.y - y) ** 2 < POOL.ball ** 2) chance[i] += w;
   }
@@ -314,7 +314,7 @@ function clouds(wave, on, point, was) {
   const there = (b) => {
     if (b.in !== undefined) return 0;
     if (!b.c) return near(b.x + b.vx * on, b.y + b.vy * on) ? 1 : 0;
-    if (!waves.has(b)) waves.set(b, share(later(b, on), ...point));
+    if (!waves.has(b)) waves.set(b, fitting(later(b, on), ...point)[0]);
     return waves.get(b);
   };
   const asked = point && pick(list, n, point, was);
@@ -700,7 +700,7 @@ function status(c, on, theme, frame) {
   else if (show) words = "Press and pull to strike";
   else if (map && asked) words = `If ${asked.ball ? `ball ${asked.ball}` : "the cue ball"} is here (${(100 * asked.chance).toFixed(asked.chance < 0.095 ? 1 : 0)}%), this is how the others lie`;
   else if (map && phase === "wait") words = rate ? "Collapsing…" : alone ? "Stopped, about to collapse…" : "Press Look, then strike again";
-  else if (map) words = cheat ? "Cheat: press where a ball shall be" : "Point anywhere to see the entanglement";
+  else if (map) words = cheat ? "Cheat: press where a ball shall be" : "Point anywhere to see how the balls are linked";
   else if (!replay && left && ready(frame)) words = "Your shot: press and pull";
   if (!words) return;
   const [a, top, wide, tall] = on.at;
@@ -848,7 +848,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "A pool table from above. Press and pull: the cue ball is struck towards your pointer. With the keyboard, left and right arrow keys turn the line, up and down change the power, Enter strikes, and Enter again looks. While the balls roll, pointing at the table shows the entanglement.",
+      label: "A pool table from above. Press and pull: the cue ball is struck towards your pointer. With the keyboard, left and right arrow keys turn the line, up and down change the power, Enter strikes, and Enter again looks. While the balls roll, pointing at the table shows how the balls are linked.",
     }),
     chart: canvas(bars, { label: "For each ball, the chance that it is in a pocket" }),
   },
@@ -868,7 +868,7 @@ export default define({
   words: [
     "Press on the table and pull: the cue ball is struck towards your pointer, and the longer the line, the harder. Pot every ball in as few shots as you can.",
     STORY,
-    "While the balls are spread out, point at the table, or press on it with a finger. A ball that may be there is ringed, and the others, and the chances at the pockets, show how it would stand if it were: that is their entanglement. All else stays as a faint cloud.",
+    "While the balls are spread out, point at the table, or press on it with a finger. A ball that may be there is ringed, and the others, and the chances at the pockets, show how it would stand if it were. This link between their places is what entanglement leaves in them. All else stays as a faint cloud.",
   ],
   tell: ({ cheats, show, phase, shots, left, branches, full, bytes, event, result, replay, map, rate, alone, again }, { mode, rack }) => {
     const { par } = RACKS[rack];
@@ -895,14 +895,15 @@ export default define({
     };
   },
   notes: [
-    ["What is computed", "At the strike every ball becomes a Gaussian wave. The cue ball's has the width you chose, and Heisenberg then sets how sure its angle and speed can be. Such a wave moves and widens by an exact formula. Before a hit the two waves are cut into 400 pairs of thin beams, and later ones into 10 for each beam. Each pair hits or misses as balls do, and both recoil, so in every branch momentum and energy are kept exactly. A branch says where all the balls are, and that is their entanglement."],
+    ["What is computed", "At the strike every ball becomes a Gaussian wave. The cue ball's has the width you chose, and Heisenberg then sets how sure its angle and speed can be. Such a wave moves and widens by an exact formula. Before a hit the two waves are cut into 400 pairs of thin beams, and later ones into 10 for each beam. Each pair hits or misses as balls do, and both recoil, so in every branch momentum and energy are kept exactly. A branch says where all the balls are, so to find one of them tells of the others."],
     ["Balls at rest", "A ball with no speed at all would be spread over the whole table. A sharp place would make it fly apart. So each resting ball gets the width √(ħT/2), T being the length of a shot: of all waves it is the narrowest at the end. At ħ = 0.015 that is a tenth of a ball, and it grows by less than half during the shot. So a resting ball has a small speed spread and still looks like a ball."],
-    ["Limit: branches do not interfere", "They are added as chances, not as waves. After a hit that is nearly right, since the other ball's recoil tells the branches apart. What is lost is the fringes and the bending of waves round a ball. So with no fringes the odds here are the same as for ordinary pool with an unsure strike: 60,000 such shots gave the same odds to within 3 or 4 points. Quantum are the limit on how sure a strike can be, the entanglement, and the look."],
+    ["Limit: branches do not interfere", "They are added as chances, not as waves. After a hit that is nearly right, since the other ball's recoil tells the branches apart. What is lost is the fringes and the bending of waves round a ball. So with no fringes the odds here are the same as for ordinary pool with an unsure strike: 60,000 such shots gave the same odds to within 3 or 4 points. What is quantum here is the limit on how sure a strike can be."],
+    ["Limit: what is left of entanglement", "Two waves that hit each other end up entangled, as each recoils from the other. The branches keep the link between the balls' places, which is what you see when you point. They do not keep the phases between branches, and without those a mixture of ordinary balls has the same links. So the table shows what entanglement does to places, but nothing on it could prove that the balls are entangled, as a Bell test does."],
     ["Limit: how good a hit is", "Two balls that meet were also worked out with the Schrödinger equation on a grid, at ħ = 0.1 and 0.3. The angles agree to 94–97% for square and half-ball hits, and to 84% for a graze, where the real wave bends round the edge by up to 30°. In the exact answer half of all scattering is the shadow, a narrow cone straight ahead. The beams have a sharp shadow without that cone."],
     ["Limit: how many branches", "A break of six balls has about 40 million branches. At most 1,200 are kept. The rest are not dropped but drawn by lot, and those drawn carry the weight of the others. So no chance is lost, but rare outcomes are rough: a chance shown is usually off by up to 2 points, and by 4 at worst."],
     ["Limit: racks, cushions and pockets", "Waves of balls that lie close together would overlap. Beams that start inside another ball are moved out. Cushions reflect each beam, with no fringes in front of them. A pocket holds a ball without telling anybody, so a ball can be both in it and on the table until the look."],
     ["How a shot ends", "Friction is put in by hand: the film slows down evenly and stops after 6 seconds, for the waves and for ordinary balls alike. Nothing in quantum mechanics brings a wave to rest like that. If you look while they roll, they go on from there as ordinary balls."],
-    ["The collapse at the end is a rule of the game", "As it is set at first, the clouds collapse by themselves shortly after the balls have stopped, so that you can strike again. That is not physics: friction that stops a ball does not measure it here. It is the same as pressing Look, with the same odds. You can also leave it to the button, and then the balls stay spread out for as long as you like."],
+    ["The collapse at the end is a rule of the game", "As it is set at first, the clouds collapse by themselves shortly after the balls have stopped, so that you can strike again. That is not physics: friction that stops a ball does not measure it here. It is the same as pressing Look, with the same odds. A look also gives each ball a velocity, drawn together with its place, but leaves out the kick that so sharp a look would really give. You can also leave it to the button, and then the balls stay spread out for as long as you like."],
     ["Cheat mode is not a measurement", "Nobody can choose what a measurement finds. Here you can: press a spot in a cloud, or a pocket, and the ball meant there is there. The others then fall into place as they would have, had a look found that ball there, for they are drawn from the branches that go with it. In a laboratory the same thing takes many tries, of which all but the wanted ones are thrown away, and it is called post-selection. The odds shown are the chance that a look would have found the middle of that ball within a ball's radius of the spot, or found it in that pocket. Below 0.4% nothing happens."],
     ["The collapse all the time", "A random noise then reads every ball's place, weakly and all the time, as in the theory of continuous spontaneous localisation. It favours the branches that agree with what it read, so the odds stay the same, and one branch wins. Two places a ball apart lose their coherence at the rate shown. Left out is the theory's length r_C, beyond which its rate stops growing. The noise also warms the balls: at rate 5 a resting one drifts by a quarter of a ball in a shot. After the film has stopped, the collapse speeds up so that you need not wait."],
     ["A strong collapse is not the classical table", "It makes the balls be in one place, but it does not make your strike surer. You get one ordinary shot out of many. In 30 tries with three balls it was the shot that the classical switch gives only once, at any rate. So both are here."],

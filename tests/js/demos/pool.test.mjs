@@ -271,6 +271,36 @@ test("the cheat's odds are those of a look, for a wave and for a pocket too", ()
   assert.deepEqual([game.phase, game.balls[ball].in, game.cheats], ["done", hole, 1]);
   near(game.event.chance, wanted, 1e-12);
 });
+test("near a cushion, too, the cheat's odds are those of a look", () => {
+  const it = new Branches({ balls: [{ x: 16.7, y: 0 }], v: [0, 0], sigma: 1.2, hbar: 0.1, random: randomFrom(7) });
+  const spot = [15.6, 0];
+  let found = 0;
+  for (let k = 0; k < 6000; k++) {
+    const [b] = it.look().balls;
+    found += Math.hypot(b.x - spot[0], b.y - spot[1]) < POOL.ball;
+  }
+  near(it.choose(0, spot).chance, found / 6000, 0.03);
+});
+test("a look draws the velocity together with the place, and the cheat the velocity that goes with its place", () => {
+  const shot = { balls: [{ x: -5, y: 0 }], v: [1, 0], sigma: 0.25, hbar: 0.1 };
+  const it = new Branches({ ...shot, random: randomFrom(9) });
+  const spread = (list) => {
+    const mean = sum(list) / list.length;
+    return [mean, Math.sqrt(sum(list.map((v) => (v - mean) ** 2)) / list.length)];
+  };
+  const looks = (n) => Array.from({ length: n }, () => it.look().balls[0]);
+  const [mean, wide] = spread(looks(3000).map((b) => b.vx));
+  near(mean, 1, 0.015);
+  near(wide, 0.2, 0.01, "ħ/2σ");
+  it.to(4);
+  // By now what is ahead is what was faster.
+  const { c, x } = it.now()[0].balls[0];
+  const all = looks(4000);
+  near(sum(all.map((b) => (b.x - x) * (b.vx - 1))) / all.length, c[2], 0.1 * c[2]);
+  const [fast, left] = spread(Array.from({ length: 2000 }, () => it.choose(0, [x + 0.8, 0]).balls[0].vx));
+  near(fast, 1 + (0.8 * c[2]) / c[0], 0.01);
+  near(left, Math.sqrt(c[10] - c[2] ** 2 / c[0]), 0.01);
+});
 test("a wave can be pointed at, and cheated with, away from its middle too", () => {
   const it = pool({ hbar: 0.1, grip: 2.5, settle: "look", cheat: "on" });
   it.strike(1, 0);

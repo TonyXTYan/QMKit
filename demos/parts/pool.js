@@ -2,7 +2,7 @@
 //
 // Nobody can put seven balls in two dimensions on a grid, so this takes a short cut. The state is a sum of branches, and in each branch every ball has a
 // state of its own: a Gaussian wave, which moves by formula, for as long as it has met nothing, and after that a thin beam. Where two balls may meet, their
-// waves are cut into thin beams, each pair of which hits or misses as balls do, and both recoil. So the balls end up entangled: which branch it is says
+// waves are cut into thin beams, each pair of which hits or misses as balls do, and both recoil. So their places are linked, as those of entangled balls are: which branch it is says
 // where every one of them is. Branches are added as chances and not as waves. docs/quantum-pool.md says what that leaves out, with sizes.
 //
 // All balls weigh 1 and have the same radius. The middle of one meets another at two radii, and a cushion at one. Speeds are those of a table without
@@ -376,7 +376,7 @@ export class Branches {
     for (const it of kept) it.w /= all;
     this.list = kept;
   }
-  /** Somebody looks: one branch, with its chance, and in it a place for every ball. All of them are settled by the one look. */
+  /** Somebody looks: one branch, with its chance, and in it a place and a velocity for every ball, drawn together. All of them are settled by the one look. */
   look() {
     const { random } = this;
     const list = this.now();
@@ -384,35 +384,21 @@ export class Branches {
     const it = list.find((b) => (u -= b.w) < 0) ?? list.at(-1);
     return { chance: it.w, balls: apart(this.#places(it)) };
   }
-  /** A place for every ball of a branch. */
+  /** A place for every ball of a branch, and the velocity that goes with it. */
   #places({ balls }) {
-    return balls.map((b) => {
-      if (b.in !== undefined) return { ...b };
-      const [p, q] = b.c ? drawn(b.c, this.random) : [0, 0];
-      return { x: fold(b.x + p, HX), y: fold(b.y + q, HY), vx: b.vx, vy: b.vy };
-    });
+    return balls.map((b) => (b.in !== undefined ? { ...b } : settled(b.c ? beam(b, roots(b.c), normals(this.random)) : b)));
   }
   /**
    * Not a look but a cheat: of all that a look at this ball could find, somebody picks one, so this is post-selection and no measurement. `at` is a place
    * [x, y], or a pocket's number. The ball is then there, and a branch is drawn by its chance given that, so the others lie as they would have. `chance` is
-   * what a look had of finding the ball there: its middle within a ball's radius. Gives null if that is hardly ever.
+   * what a look had of finding the ball there: its middle within a ball's radius, before balls that lie in each other are moved apart. Gives null if that is hardly ever.
    */
   choose(ball, at, least = 0.004) {
     const { random } = this;
     const list = this.now();
     const place = typeof at === "number" ? null : at;
-    const R = POOL.ball;
-    // How well each branch goes with it: the share of the ball that is within a radius, and how likely it is right at the place, read with a third of that.
-    const fits = new Map();
-    const fit = (b) => {
-      if (b.in !== undefined || !place) return b.in !== undefined && b.in === at ? [1, 1] : [0, 0];
-      const [dx, dy] = [place[0] - b.x, place[1] - b.y];
-      if (!b.c) return hypot(dx, dy) < R ? [1, exp((-4.5 * (dx * dx + dy * dy)) / (R * R))] : [0, 0];
-      const V = (R / 3) ** 2;
-      const [p, q, s] = [b.c[0] + V, b.c[5] + V, b.c[1]];
-      const det = p * q - s * s;
-      return [within(b.c, dx, dy, R), (V * exp(-(q * dx * dx - 2 * s * dx * dy + p * dy * dy) / (2 * det))) / sqrt(det)];
-    };
+    const fits = new Map(); // for each of the ball's states, its share within a radius, and its weight
+    const fit = (b) => (place ? fitting(b, ...place) : b.in === at ? [1, 1] : [0, 0]);
     let [chance, all] = [0, 0];
     for (const it of list) {
       const b = it.balls[ball];
@@ -425,15 +411,7 @@ export class Branches {
     let u = random() * all;
     const it = list.find((it) => (u -= it.w * fits.get(it.balls[ball])[1]) < 0) ?? list.find((it) => fits.get(it.balls[ball])[1] > 0);
     const balls = this.#places(it);
-    if (place) {
-      const b = it.balls[ball];
-      // A wave that turns out to be there also goes the way that belongs to that place.
-      const [dx, dy] = [place[0] - b.x, place[1] - b.y];
-      const det = b.c ? b.c[0] * b.c[5] - b.c[1] ** 2 : 0;
-      const [g, h] = det > 0 ? [(b.c[5] * dx - b.c[1] * dy) / det, (b.c[0] * dy - b.c[1] * dx) / det] : [0, 0];
-      const more = (k) => (b.c ? b.c[4 * k] * g + b.c[4 * k + 1] * h : 0);
-      balls[ball] = { x: place[0], y: place[1], vx: b.vx + more(2), vy: b.vy + more(3) };
-    }
+    if (place) balls[ball] = given(it.balls[ball], place, random);
     return { chance, balls: apart(balls, ball) };
   }
   /** The chance that a ball is in a pocket: for each ball, one number for each pocket. */
@@ -519,24 +497,56 @@ function drawn(c, random) {
   const [p, q] = [normal(random), normal(random)];
   return [a * p, b * p + sqrt(max(c[5] - b * b, 0)) * q];
 }
-/** The share of a ball's chance that is within `r` of a place: all or nothing for a beam, a part of it for a wave. */
-export function share(b, x, y, r = POOL.ball) {
-  if (b.in !== undefined) return 0;
-  const [dx, dy] = [x - b.x, y - b.y];
-  return b.c ? within(b.c, dx, dy, r) : hypot(dx, dy) < r ? 1 : 0;
+const normals = (random) => [0, 0, 0, 0].map(() => normal(random));
+/** A beam on the table: what is beyond a cushion has been reflected there. */
+function settled({ x, y, vx, vy }) {
+  const [p, q] = [fold(x, HX), fold(y, HY)];
+  return { x: p, y: q, vx: p === x ? vx : -vx, vy: q === y ? vy : -vy };
 }
-/** The same for a wave, and a place (dx, dy) away from its middle. */
-function within(c, dx, dy, r) {
-  const a = sqrt(c[0]);
-  const k = c[1] / a;
-  const d = sqrt(max(c[5] - k * k, 0));
-  let [some, all] = [0, 0];
-  for (let p = -20; p <= 20; p++) for (let q = -20; q <= 20; q++) {
-    const v = exp(-(p * p + q * q) / 50);
-    all += v;
-    if (hypot((a * p) / 5 - dx, (k * p) / 5 + (d * q) / 5 - dy) < r) some += v;
+/**
+ * How well a ball goes with a place: the share of its chance that a look finds within a ball's radius of it, and the weight of that share, in which what is
+ * nearer counts more, by a Gaussian a third of the radius wide. All or nothing for a beam, and for a wave a sum over the places a look can find.
+ */
+export function fitting(b, x, y) {
+  if (b.in !== undefined) return [0, 0];
+  const r2 = POOL.ball ** 2;
+  if (!b.c) {
+    const d2 = (fold(b.x, HX) - x) ** 2 + (fold(b.y, HY) - y) ** 2;
+    return d2 < r2 ? [1, exp((-4.5 * d2) / r2)] : [0, 0];
   }
-  return some / all;
+  const a = sqrt(b.c[0]);
+  const k = b.c[1] / a;
+  const d = sqrt(max(b.c[5] - k * k, 0));
+  let [some, weight, all] = [0, 0, 0];
+  for (let p = -4; p < 4.1; p += 0.2) for (let q = -4; q < 4.1; q += 0.2) {
+    const v = exp(-(p * p + q * q) / 2);
+    all += v;
+    const d2 = (fold(b.x + a * p, HX) - x) ** 2 + (fold(b.y + k * p + d * q, HY) - y) ** 2;
+    if (d2 >= r2) continue;
+    some += v;
+    weight += v * exp((-4.5 * d2) / r2);
+  }
+  return [some / all, weight / all];
+}
+/** The ball at a place where somebody wants it, with a velocity that goes with it there. */
+function given(b, [x, y], random) {
+  if (!b.c) return { ...settled(b), x, y };
+  const { c } = b;
+  const det = c[0] * c[5] - c[1] ** 2;
+  // It may have got there by way of a cushion, so each of its images has a chance.
+  const images = [x, 2 * HX - x, -2 * HX - x].flatMap((p) => [y, 2 * HY - y, -2 * HY - y].map((q) => {
+    const [dx, dy] = [p - b.x, q - b.y];
+    return [p, q, (c[5] * dx * dx - 2 * c[1] * dx * dy + c[0] * dy * dy) / (2 * det)];
+  }));
+  const least = min(...images.map(([, , e]) => e));
+  let u = random() * images.reduce((s, [, , e]) => s + exp(least - e), 0);
+  const [p, q] = images.find(([, , e]) => (u -= exp(least - e)) < 0) ?? images.find(([, , e]) => e === least);
+  // Any beam of the wave, moved there, with the change of velocity that its spreads link to such a move.
+  const z = beam(b, roots(c), normals(random));
+  const [dx, dy] = [p - z.x, q - z.y];
+  const [g, h] = [(c[5] * dx - c[1] * dy) / det, (c[0] * dy - c[1] * dx) / det];
+  const [vx, vy] = [z.vx + c[8] * g + c[9] * h, z.vy + c[12] * g + c[13] * h];
+  return { x, y, vx: p === x ? vx : -vx, vy: q === y ? vy : -vy };
 }
 /** How likely a wave makes a reading (x, y) of variance V, and the wave after it. */
 function read(b, x, y, V, hbar, random) {
