@@ -16370,6 +16370,956 @@ const it_ = define({
 return { default: it_, CHASE, jitter, worth, Chase };
 })();
 
+// demos/kit/axes.js
+const m_demos_kit_axes_js = (() => {
+// The frame of a chart: axes with ticks, numbers and names, and a legend. The curves are the caller's.
+
+const { polyline } = m_demos_kit_draw_js;
+
+/** The next of 1, 2, 5, 10, 20 … that is not below `v`, for the end of an axis that is not to change with every value. */
+function round(v) {
+  const p = 10 ** Math.floor(Math.log10(Math.max(v, 1e-12)));
+  return [1, 2, 5, 10].map((m) => m * p).find((x) => x >= v * (1 - 1e-9));
+}
+const plain = (v) => String(+v.toPrecision(6)).replace("-", "−");
+/** Even ticks from `a` to `b`, some four or five of them. */
+function even(a, b, most = 5) {
+  const step = round((b - a) / most);
+  const out = [];
+  for (let i = Math.ceil(a / step - 1e-9); i * step <= b + 1e-9 * step; i++) out.push([i * step, plain(i * step)]);
+  return out;
+}
+/** Even ticks from 0 to an end that `round` gave, with one at the end. */
+const upTo = (end) => {
+  const parts = Number(end.toExponential(0)[0]) === 2 ? 4 : 5;
+  return Array.from({ length: parts + 1 }, (_, i) => [(i * end) / parts, plain((i * end) / parts)]);
+};
+const UP = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"];
+const power = (n) => (n === 0 ? "1" : n === 1 ? "10" : `10${n < 0 ? "⁻" : ""}${[...String(Math.abs(n))].map((d) => UP[d]).join("")}`);
+/** Powers of ten from 10^a to 10^b. */
+const decades = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [10 ** (a + i), power(a + i)]);
+/** 1, 2 and 5 times powers of ten that lie between `a` and `b`. */
+function ratios(a, b) {
+  const out = [];
+  for (let e = Math.floor(Math.log10(a)); e <= Math.log10(b); e++) for (const m of [1, 2, 5]) if (m * 10 ** e >= a * 0.999 && m * 10 ** e <= b * 1.001) out.push([m * 10 ** e, plain(m * 10 ** e)]);
+  return out;
+}
+
+/**
+ * Draws a frame at [x, y, w, h] and the axes around it: `{ bottom, top, left, right }`, each `{ at, ticks, name, colour }`, where `at(v)` is where a value stands and
+ * `ticks` are `[value, words]`. Numbers that would run into each other are left out.
+ */
+function axes(c, theme, [x, y, w, h], { bottom, top, left, right }) {
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1;
+  c.strokeRect(x, y, w, h);
+  for (const [it, base, way] of [[bottom, y + h, 1], [top, y, -1]]) {
+    if (!it) continue;
+    c.fillStyle = it.colour ?? theme.soft;
+    let last = -Infinity;
+    for (const [v, words] of it.ticks) {
+      const at = it.at(v);
+      if (at < x - 0.5 || at > x + w + 0.5) continue;
+      polyline(c, [[at, base], [at, base - way * 4]], theme.rule, 1);
+      const wide = c.measureText(words).width;
+      const from = Math.min(Math.max(at - wide / 2, x - 6), x + w + 6 - wide);
+      if (from < last + 7) continue;
+      c.textAlign = "left";
+      c.fillText(words, from, way > 0 ? base + 13 : base - 5);
+      last = from + wide;
+    }
+    if (it.name) {
+      c.textAlign = "center";
+      c.fillText(it.name, x + w / 2, way > 0 ? base + 28 : base - 19);
+    }
+  }
+  for (const [it, base, way] of [[left, x, -1], [right, x + w, 1]]) {
+    if (!it) continue;
+    c.fillStyle = it.colour ?? theme.soft;
+    let last = Infinity;
+    let wide = 0;
+    for (const [v, words] of [...it.ticks].sort((a, b) => a[0] - b[0])) {
+      const at = it.at(v);
+      if (at < y - 0.5 || at > y + h + 0.5) continue;
+      polyline(c, [[base, at], [base - way * 4, at]], theme.rule, 1);
+      if (last - at < 13) continue;
+      c.textAlign = way < 0 ? "right" : "left";
+      c.fillText(words, base + way * 5, Math.max(at + 4, y + 8));
+      wide = Math.max(wide, c.measureText(words).width);
+      last = at;
+    }
+    if (it.name) {
+      c.save();
+      c.translate(base + way * (wide + 10) + (way > 0 ? 9 : 0), y + h / 2);
+      c.rotate(-Math.PI / 2);
+      c.textAlign = "center";
+      c.fillText(it.name, 0, 0);
+      c.restore();
+    }
+  }
+}
+
+/**
+ * A row of names along `y`, each with a piece of its line before it: `[words, colour, width, dash, off]`. Says where each stands, as `[x0, x1]`, so that a press can find
+ * it, and `null` for one that has no room.
+ */
+function legend(c, theme, list, [x, y, w]) {
+  c.textAlign = "left";
+  let at = x;
+  return list.map(([words, colour, wide = 2, dash = [], off = false]) => {
+    const long = 18 + c.measureText(words).width;
+    if (at + long > x + w) return null;
+    const from = at;
+    polyline(c, [[at, y - 4], [at + 14, y - 4]], off ? theme.line : colour, wide, dash);
+    c.fillStyle = off ? theme.rule : theme.ink;
+    c.fillText(words, at + 18, y);
+    at += long + 12;
+    return [from, from + long];
+  });
+}
+return { round, even, upTo, power, decades, ratios, axes, legend };
+})();
+
+// demos/parts/billiard.js
+const m_demos_parts_billiard_js = (() => {
+// The states of a particle between hard walls, high up as well as low down, for a box that is the same left to right and upside down.
+//
+// In a flat box a state is a sum of plane waves that all have its own wavenumber k, so only the wall has to be got right: a few waves for every
+// wavelength along it, and no grid. The waves that vanish on the wall are found for a whole window of k at once, by Vergini and Saraceno's
+// scaling method (Physical Review E 52, 2204, 1995). It rests on this: a state blown up by a hair is still a solution, one of slightly smaller k,
+// and is zero on a wall blown up by the same hair. So what a sum has on the wall, F, grows as the square of how far k is from the state's own, and
+// dF/dk over F says how far that is.
+//
+// The symmetry sorts the states into four classes, even or odd each way, so a quarter of the box is enough, with cosines or sines each way.
+
+const { qm } = m_demos_kit_qm_js;
+
+const { PI, abs, ceil, cos, max, min, sin, sqrt } = Math;
+const WINDOW = 0.4; // how wide a window of k is, times the box's reach: the error grows as the cube of the way to its edge
+const LOOSE = 0.05; // what a state may have on the wall, against its usual size inside. A true one has less than a hundredth
+const KEEP = 1e-13; // of the largest eigenvalue of F: below that a sum of waves is next to nothing everywhere, and says nothing
+const CLASSES = [["even", "even"], ["even", "odd"], ["odd", "even"], ["odd", "odd"]]; // left to right, and upside down
+
+/** Places and weights of the Gauss-Legendre rule of `n` points on 0 to 1. */
+function gauss(n) {
+  return Array.from({ length: n }, (_, i) => {
+    let x = cos((PI * (i + 0.75)) / (n + 0.5));
+    let slope = 1;
+    for (let turn = 0; turn < 8; turn++) {
+      let [p, before] = [1, 0];
+      for (let j = 1; j <= n; j++) [p, before] = [((2 * j - 1) * x * p - (j - 1) * before) / j, p];
+      slope = (n * (x * p - before)) / (x * x - 1);
+      x -= p / slope;
+    }
+    return [(1 - x) / 2, 1 / ((1 - x * x) * slope * slope)];
+  });
+}
+
+/** cos or sin of k·s for a wave that is even or odd, and its slope along s. */
+const wave = (parity, u) => (parity === "even" ? cos(u) : sin(u));
+const slope = (parity, u) => (parity === "even" ? -sin(u) : cos(u));
+
+/**
+ * One class of states with k from `k - half` to `k + half`. `wall(n)` gives points on the quarter's outer wall as [x, y, nx, ny, w]: a place, the way
+ * out, and a length of wall. Each state is { k, of, c }: its class, and what it has of each wave cos or sin(k x cos θ) · cos or sin(k y sin θ), with
+ * the directions θ evenly spread over the quarter, so that it is whole over the whole box.
+ */
+function near(wall, reach, of, k, half) {
+  const [px, py] = of;
+  const n = ceil((k * reach) / 2) + 6;
+  const points = wall(ceil(0.7 * k * reach) + 20);
+  const m = points.length;
+  const ways = Array.from({ length: n }, (_, i) => [cos(((i + 0.5) * PI) / (2 * n)), sin(((i + 0.5) * PI) / (2 * n))]);
+  // Each wave on the wall, and how it changes there as everything is blown up, both with the weight 1 / (r·n) that makes the states apart from each other.
+  const still = ways.map(() => new Float64Array(m));
+  const grows = ways.map(() => new Float64Array(m));
+  points.forEach(([x, y, nx, ny, w], q) => {
+    const root = sqrt(w / (x * nx + y * ny));
+    ways.forEach(([a, b], i) => {
+      const [u, v] = [k * x * a, k * y * b];
+      still[i][q] = root * wave(px, u) * wave(py, v);
+      grows[i][q] = (root / k) * (u * slope(px, u) * wave(py, v) + v * wave(px, u) * slope(py, v));
+    });
+  });
+  const dot = (a, b) => {
+    let sum = 0;
+    for (let q = 0; q < m; q++) sum += a[q] * b[q];
+    return sum;
+  };
+  const F = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) F[i * n + j] = F[j * n + i] = dot(still[i], still[j]);
+  const { values, vectors } = qm.matrix.eigh({ n, re: F, im: new Float64Array(n * n) });
+  // The sums of waves that count, each made so that it has 1 on the wall, and dF/dk between them.
+  const kept = Array.from(values.keys()).filter((i) => values[i] > KEEP * values[n - 1]);
+  const mixed = (rows, i) => {
+    const out = new Float64Array(m);
+    for (let j = 0; j < n; j++) {
+      const c = vectors.re[j * n + i] / sqrt(values[i]);
+      for (let q = 0; q < m; q++) out[q] += c * rows[j][q];
+    }
+    return out;
+  };
+  const [A, B] = [kept.map((i) => mixed(still, i)), kept.map((i) => mixed(grows, i))];
+  const s = kept.length;
+  const D = new Float64Array(s * s);
+  for (let i = 0; i < s; i++) for (let j = 0; j <= i; j++) D[i * s + j] = D[j * s + i] = dot(A[i], B[j]) + dot(B[i], A[j]);
+  const found = qm.matrix.eigh({ n: s, re: D, im: new Float64Array(s * s) });
+  const states = [];
+  for (let l = 0; l < s; l++) {
+    const off = -2 / found.values[l];
+    if (!(off >= -half && off < half)) continue;
+    const own = k + off;
+    const c = new Float64Array(n);
+    for (let i = 0; i < s; i++) {
+      const share = found.vectors.re[i * s + l] / sqrt(values[kept[i]]);
+      for (let j = 0; j < n; j++) c[j] += share * vectors.re[j * n + kept[i]];
+    }
+    // Rellich: ∫|ψ|² over the box is ∮ (r·n) (∂ψ/∂n)² / 2k² round its wall, here four times a quarter.
+    let [whole, on, long] = [0, 0, 0];
+    for (const [x, y, nx, ny, w] of points) {
+      let [d, psi] = [0, 0];
+      ways.forEach(([a, b], i) => {
+        const [u, v] = [own * x * a, own * y * b];
+        psi += c[i] * wave(px, u) * wave(py, v);
+        d += c[i] * own * (nx * a * slope(px, u) * wave(py, v) + ny * b * wave(px, u) * slope(py, v));
+      });
+      whole += (4 * w * (x * nx + y * ny) * d * d) / (2 * own * own);
+      on += w * psi * psi;
+      long += w;
+    }
+    // Whichever sign it came with, the first large part is made positive.
+    const most = c.reduce((m, v) => max(m, abs(v)), 0);
+    const lead = c.find((v) => abs(v) > 0.51 * most);
+    states.push({ k: own, of, loose: sqrt(on / long / whole), c: c.map((v) => v / (sqrt(whole) * (lead < 0 ? -1 : 1))) });
+  }
+  return states;
+}
+
+/** Whether two states of one class with nearly the same k are one state, found from two windows: by their values at a few places. */
+function same(a, b, spots) {
+  let [ab, aa, bb] = [0, 0, 0];
+  for (const [x, y] of spots) {
+    const [[u], [v]] = [paint(a, [x], [y]), paint(b, [x], [y])];
+    ab += u * v;
+    aa += u * u;
+    bb += v * v;
+  }
+  return abs(ab) > 0.98 * sqrt(aa * bb);
+}
+/**
+ * The lowest `count` states of the box whose quarter has the wall `wall(n)`, in the order of their k. `area` is the whole box's, and `reach` how far
+ * the wall is from the middle at most.
+ */
+function levels({ wall, reach, area }, count) {
+  const spots = wall(6).map(([x, y], i) => [x * (0.25 + 0.05 * i), y * (0.8 - 0.05 * i)]);
+  const out = [];
+  let last = []; // those of the window before
+  let half = 0;
+  // No box has a state below the lowest of a circle with as much room: Faber and Krahn.
+  for (let k = 0.99 * 2.404826 * sqrt(PI / area); out.length < count + 8; k += half) {
+    half = min(WINDOW / reach, 0.03 * k) / 2;
+    k += half;
+    // Neighbouring windows overlap, so that a state between two of them is not lost, and is then counted once.
+    const now = CLASSES.flatMap((of) => near(wall, reach, of, k, 1.04 * half)).filter(({ loose }) => loose * sqrt(area) < LOOSE);
+    out.push(...now.filter((it) => !last.some((was) => was.of === it.of && abs(was.k - it.k) < 0.2 * half && same(was, it, spots))));
+    last = now;
+    if (k > 4 * sqrt((4 * PI * count) / area) + 4) throw new Error("the box has too few states: its wall must be wrong");
+  }
+  // Twins, as a circle has, share a k but for rounding, and go by class.
+  return out.sort((a, b) => (abs(a.k - b.k) > 1e-7 ? a.k - b.k : CLASSES.indexOf(a.of) - CLASSES.indexOf(b.of))).slice(0, count);
+}
+
+/** A state at the places `x` by `y`, as rows along y. */
+function paint({ k, of: [px, py], c }, x, y, out = new Float64Array(x.length * y.length)) {
+  const n = c.length;
+  const [across, up] = [new Float64Array(x.length * n), new Float64Array(y.length * n)];
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [cos(((i + 0.5) * PI) / (2 * n)), sin(((i + 0.5) * PI) / (2 * n))];
+    for (let q = 0; q < x.length; q++) across[q * n + i] = c[i] * wave(px, k * x[q] * a);
+    for (let q = 0; q < y.length; q++) up[q * n + i] = wave(py, k * y[q] * b);
+  }
+  for (let p = 0, at = 0; p < x.length; p++) {
+    for (let q = 0; q < y.length; q++, at++) {
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += across[p * n + i] * up[q * n + i];
+      out[at] = sum;
+    }
+  }
+  return out;
+}
+return { CLASSES, gauss, levels, paint };
+})();
+
+// demos/parts/collapse.js
+const m_demos_parts_collapse_js = (() => {
+// Continuous spontaneous localisation (CSL): how fast a superposition of one body in two places loses its fringes, and what experiments
+// leave of the model's two numbers, the rate λ and the length r_C. SI units, and masses in atomic mass units.
+//
+// CSL adds to the Schrödinger equation a noise that is coupled to the smeared mass density. For the density matrix that means
+//
+//     dρ/dt = −i/ħ [H, ρ] − λ/(2 π^{3/2} r_C³ u²) ∫ d³z [M(z), [M(z), ρ]],     M(z) = Σ mₙ exp(−(z − xₙ)²/2r_C²).
+//
+// A body in two places Δ apart then loses its coherence at a rate Γ(Δ), and one on a spring feels a random force of strength ħ²η.
+// Both are worked out here for solid bodies, from their size and density. The atoms inside are smeared out, which is right for r_C well over 1 nm.
+
+const { gauss } = m_demos_parts_billiard_js;
+
+const { PI, abs, exp, expm1, hypot, log, max, min, sqrt } = Math;
+const U = 1.66053906892e-27; // kg
+const HBAR = 1.054571817e-34; // J s
+const ELECTRON = 5.48579909e-4; // u
+const KB = 1.380649e-23;
+const ROOT = sqrt(PI);
+
+/** The error function, by a sum in which nothing cancels. */
+function erf(x) {
+  const a = abs(x);
+  if (a >= 6) return Math.sign(x);
+  let term = a;
+  let sum = a;
+  for (let n = 1; term > 1e-17 * sum; n++) sum += term *= (2 * a * a) / (2 * n + 1);
+  return Math.sign(x) * min((2 / ROOT) * exp(-a * a) * sum, 1);
+}
+/** exp(x²) erfc(x) for x ≥ 0: from the integral of exp(−x²t²)/(1 + t²), which neither overflows nor cancels. */
+function erfcx(x) {
+  if (x < 2) return exp(x * x) * (1 - erf(x));
+  let down = 0; // Laplace's continued fraction
+  for (let k = 60; k > 0; k--) down = k / 2 / (x + down);
+  return 1 / (ROOT * (x + down));
+}
+
+// --- a body in two places -----------------------------------------------------------------------------------------------------------------
+/** The radius in metres of a ball of this mass, in u, and density, in kg/m³. */
+const radiusOf = (mass, density) => ((3 * mass * U) / (4 * PI * density)) ** (1 / 3);
+
+const FINE = gauss(20);
+const QUICK = gauss(10); // for curves and means, good to about a part in 10⁵
+function integral(from, to, f, rule = FINE) {
+  let sum = 0;
+  if (to > from) for (const [x, w] of rule) sum += w * f(from + (to - from) * x);
+  return sum * (to - from);
+}
+/** ln(sinh z / z) */
+const lnSinhc = (z) => (z < 0.02 ? (z * z) / 6 - z ** 4 / 180 : z + log(-expm1(-2 * z) / (2 * z)));
+/**
+ * Γ(Δ)/(λ m²) for a solid ball: the chance-like factor that is 1 for a point in two places far apart. It is ∫ p(s) [g(s) − g(s − Δ)] d³s, where p is how
+ * often two points of the ball are s apart and g = exp(−s²/4r_C²) how much of the noise they share.
+ */
+function share(apart, radius, rc, rule = FINE) {
+  const along = (from, to, f) => integral(from, to, f, rule);
+  const [a, d] = [radius / rc, apart / rc]; // everything in units of r_C
+  if (d === 0) return 0;
+  if (a < 1e-4) return -expm1((-d * d) / 4);
+  const p = (s) => { // 4πs² p(s), for 0 < s < 2a
+    const x = s / a;
+    return (3 * x * x * (1 - 0.75 * x + x ** 3 / 16)) / a;
+  };
+  if (d < 0.3) { // the two differ by little, so their difference is taken first
+    const f = (s) => -p(s) * exp((-s * s) / 4) * expm1((-d * d) / 4 + lnSinhc((s * d) / 2));
+    const end = min(2 * a, 13);
+    return along(0, end / 3, f) + along(end / 3, (2 * end) / 3, f) + along((2 * end) / 3, end, f);
+  }
+  const self = (s) => p(s) * exp((-s * s) / 4);
+  const other = (s) => (p(s) * (exp(-((s - d) ** 2) / 4) - exp(-((s + d) ** 2) / 4))) / (s * d);
+  const cut = (from, to, f) => {
+    const [x, y] = [max(from, 0), min(to, 2 * a)];
+    return along(x, (x + y) / 2, f) + along((x + y) / 2, y, f);
+  };
+  return cut(0, 4, self) + cut(4, 13, self) - cut(d - 13, d - 4, other) - cut(d - 4, d, other) - cut(d, d + 4, other) - cut(d + 4, d + 13, other);
+}
+/**
+ * The mean of `share` over a flight in which the two places move apart evenly, up to `apart`, and together again: the two arms of an interferometer. For a point it
+ * is 1 − (√π/2) erf(x)/x with x = Δ/2r_C.
+ */
+function meanShare(apart, radius, rc) {
+  if (radius / rc < 1e-4) {
+    const x = apart / (2 * rc);
+    return x < 0.05 ? x * x * (1 / 3 - x * x * (1 / 10 - (x * x) / 42)) : 1 - (ROOT * erf(x)) / (2 * x);
+  }
+  // It climbs over about r_C, then over the size of the ball, and past that it stays.
+  const flat = 2 * radius + 13 * rc;
+  const stops = [0, 3 * rc, 3 * rc + radius / 2, flat].map((v) => min(v, apart));
+  let sum = 0;
+  for (let i = 0; i < 3; i++) sum += integral(stops[i], stops[i + 1], (d) => share(d, radius, rc, QUICK), QUICK);
+  return (sum + max(apart - flat, 0) * share(max(apart, flat), radius, rc, QUICK)) / apart;
+}
+/**
+ * What the collapse takes from the fringes, −ln of the contrast, for a ball of `mass` u and `density` kg/m³ that is in two places up to `apart` for `time` seconds in all,
+ * per unit of λ. The contrast is exp(−λ · this).
+ */
+const perRate = ({ mass, density, apart, time, rc }) => mass * mass * time * meanShare(apart, radiusOf(mass, density), rc);
+
+/** Collisions a second with what gas is left, of nitrogen at 300 K, for a ball of this radius: each one tells where it was. `pressure` in mbar. */
+function collisions(radius, pressure, { gas = 28.0134, kelvin = 300 } = {}) {
+  const speed = sqrt((8 * KB * kelvin) / (PI * gas * U));
+  return (16 * PI * sqrt(2 * PI) * 100 * pressure * radius ** 2) / (sqrt(3) * speed * gas * U);
+}
+
+// --- a body that is shaken ----------------------------------------------------------------------------------------------------------------
+/** ∫∫ exp(−(y − y′)²/4r²) over a length L twice: how much of the noise on a face pulls together. */
+const face = (L, r) => 2 * r * (ROOT * L * erf(L / (2 * r)) + 2 * r * expm1(-(L * L) / (4 * r * r)));
+/**
+ * η/λ of the random force on a stack of plates along its axis: ħ²η is the strength of the force's noise, ⟨F(t)F(t′)⟩ = ħ²η δ(t − t′). The noise only pulls where the density
+ * changes, so it is a sum over the faces: `steps` lists each one's place in metres and the step in density there, in kg/m³. The plates are `sides[0]` by `sides[1]`.
+ */
+function shaking(steps, sides, rc) {
+  let sum = 0;
+  for (const [x, a] of steps) for (const [y, b] of steps) sum += a * b * exp(-((x - y) ** 2) / (4 * rc * rc));
+  return (sum * face(sides[0], rc) * face(sides[1], rc)) / U ** 2;
+}
+/** η of the torque on a cube about an axis through its middle against that of the force on it, times the side squared (arXiv:2501.08971, eq. 11). */
+function twist(b) { // b = side / r_C
+  const g = ROOT * b * erf(b / 2);
+  const [e, e2] = [exp((-b * b) / 4), exp((-b * b) / 2)];
+  const over = -2 * (b * b + 16) * e2 + e * (8 * (b * b + 8) - (b * b + 24) * g) - 6 * b * b - 3 * g * g + (b * b + 24) * g - 32;
+  return over / (6 * (1 - e) * b * b * (g - 2 + 2 * e));
+}
+
+// --- what experiments leave ---------------------------------------------------------------------------------------------------------------
+/** How much of the noise there is at a frequency in Hz when it fades above `cutoff`: 1 / (1 + (f/f_c)²), the usual choice. */
+const left = (hz, cutoff) => 1 / (1 + (hz / cutoff) ** 2);
+
+// Measured force noise is per Hz of positive frequencies, so that of one body is 2ħ²η. LISA Pathfinder gives half the difference of two bodies' forces, which has half of that.
+const CUBE = { side: 0.046, mass: 1.928 }; // of its test masses, in m and kg
+const cubeNoise = (rc) => {
+  const density = CUBE.mass / CUBE.side ** 3;
+  return HBAR ** 2 * shaking([[0, density], [CUBE.side, -density]], [CUBE.side, CUBE.side], rc);
+};
+/** 24 layers of tungsten oxide with 23 of silica between them, each 370 nm. */
+const LAYERS = Array.from({ length: 48 }, (_, i) => [370e-9 * i, i === 0 ? 7170 : i === 47 ? -7170 : i % 2 ? 2200 - 7170 : 7170 - 2200]);
+
+/** The record holder among clusters, and the exponent that its analysis allows: a classicalisation time of 2.84·10¹⁵ s for an electron, at ħ/σ_q = 10 nm. */
+const SODIUM = { mass: 172000, density: 970, time: (2 * 0.983) / 160 };
+SODIUM.apart = (2 * PI * HBAR * SODIUM.time) / 2 / (SODIUM.mass * U * 133e-9);
+const SODIUM_MOST = perRate({ ...SODIUM, rc: 10e-9 / sqrt(2) }) / (ELECTRON ** 2 * 2.84e15);
+/** The best of the atoms: rubidium, first-order Bragg pulses 250 ms apart. */
+const RUBIDIUM = { mass: 86.909, density: 1530, time: 0.5 };
+RUBIDIUM.apart = ((4 * PI) / 780.241e-9) * (HBAR / (RUBIDIUM.mass * U)) * 0.25;
+const RUBIDIUM_MOST = 1.27e-5 * RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, 1e-5);
+
+/** The highest frequency in XENONnT's search, 140 keV. It fitted the spectrum of white noise from 1 keV up to there, so for noise that fades its limit holds for certain only when all
+ *  of that range is taken to be as weak as this end. A fit of the faded spectrum itself would rule out more. */
+const XRAY = 140e3 / 4.135667696e-15;
+const HEAT = { limit: 3.1e-11 / 1e-14, sound: 3000 }; // s⁻¹ m⁻², and m/s in copper
+/** How much of the noise a crystal takes up as sound waves, whose wavelength is about r_C (arXiv:1805.10100, eq. 23). */
+function heard(rc, cutoff) {
+  const a = (2 * PI * cutoff * rc) / HEAT.sound;
+  return a > 60 ? 1 : (4 / 3) * a * a * (0.5 - a * a + ROOT * a ** 3 * erfcx(a));
+}
+
+/**
+ * The limits on λ, each as a function of r_C in metres and of the frequency in Hz above which the noise fades, Infinity for white noise, which matters
+ * only to those with `listens`: the others work at frequencies far below any likely cutoff. Each uses the paper's own measured number with the formulas above, so they can be a little off the published curves.
+ */
+const LIMITS = [
+  { id: "xray", name: "X-rays", listens: true, source: "XENONnT, arXiv:2506.05507v2, March 2026", most: (rc, cutoff = Infinity) => (3.7e-3 * rc * rc) / left(XRAY, cutoff) },
+  { id: "space", name: "LISA Pathfinder", source: "Carlesso et al. 2018 and arXiv:2501.08971, 2025",
+    most: (rc) => {
+      const noise = cubeNoise(rc);
+      return min(3.15e-30 / noise, 5.7e-34 / (noise * CUBE.side ** 2 * twist(CUBE.side / rc)));
+    } },
+  { id: "cantilever", name: "Cantilever", source: "Vinante et al., PRL 125, 100404 (2020)",
+    most: (rc) => 2.07e-36 / (2 * HBAR ** 2 * shaking(LAYERS, [113e-6, 82e-6], rc)) },
+  { id: "heat", name: "Heat", listens: true, source: "Adler and Vinante, PRA 97, 052119 (2018)", most: (rc, cutoff = Infinity) => (HEAT.limit * rc * rc) / heard(rc, cutoff) },
+  { id: "atoms", name: "Cold atoms", source: "Bilardello et al., Physica A 462, 764 (2016)", most: (rc) => 5e6 * rc * rc },
+  { id: "sodium", name: "Sodium clusters", source: "Pedalino et al., Nature 649, 866 (2026)", fringes: true, most: (rc) => SODIUM_MOST / perRate({ ...SODIUM, rc }) },
+  { id: "rubidium", name: "Rubidium", source: "Zhu et al., arXiv:2605.26860, May 2026, a preprint", fringes: true,
+    most: (rc) => RUBIDIUM_MOST / (RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, rc)) },
+];
+/** Which of them rule out this pair of numbers. */
+const ruledOut = ({ rate, rc, cutoff }) => LIMITS.filter(({ most }) => rate > most(rc, cutoff));
+
+/**
+ * Below this λ the model would no longer do what it was made for: a disc of graphene 10 µm in radius, just large enough to see, would stay in two places 10 µm apart for longer
+ * than the 10 ms that an eye takes. The criterion is that of Toroš, Gasbarri and Bassi (arXiv:1601.03672), and another one could move it by some powers of ten.
+ */
+function weakest(rc) {
+  const [radius, sheet, apart, blink] = [1e-5, 7.61e-7, 1e-5, 0.01]; // m, kg/m², m, s
+  const mass = (sheet * PI * radius ** 2) / U;
+  const x = radius / rc;
+  // ∫ p(s) exp(−s²/4r²) over pairs of points in a disc, by the angle at which they see its edge
+  const together = integral(0, min(2, 13 / x), (s) => (4 * s * (Math.acos(s / 2) - (s / 2) * sqrt(1 - (s * s) / 4)) * exp((-s * s * x * x) / 4)) / PI);
+  return 1 / (mass * mass * together * -expm1(-((apart / rc) ** 2) / 4) * blink);
+}
+
+/** Pairs of numbers that were proposed: [λ, r_C, powers of ten either way]. */
+const PROPOSED = { grw: [1e-16, 1e-7, 0], adler: [[1e-8, 1e-7, 2], [1e-6, 1e-6, 2]] };
+
+/** Where a particle lands across one fringe, from 0 to 1, for `u` even between 0 and 1: the share u of all of them land before it. The light is brightest in the middle. */
+function landing(u, contrast) {
+  // x − (C/2π) sin 2πx = u, which climbs all the way, so halving is safe where Newton's steps leave the bracket
+  let [a, b, x] = [0, 1, u];
+  for (let i = 0; i < 40; i++) {
+    const off = x - (contrast * Math.sin(2 * PI * x)) / (2 * PI) - u;
+    if (abs(off) < 1e-10) break;
+    if (off > 0) b = x;
+    else a = x;
+    const slope = 1 - contrast * Math.cos(2 * PI * x);
+    const next = x - off / slope;
+    x = next > a && next < b ? next : (a + b) / 2;
+  }
+  return x;
+}
+/** The contrast that `n` landings show, from the mean of exp(2πix), with its standard error. */
+function seen(places) {
+  const n = places.length;
+  if (!n) return { contrast: 0, error: 1 };
+  let [c, s] = [0, 0];
+  for (const x of places) {
+    c += Math.cos(2 * PI * x);
+    s += Math.sin(2 * PI * x);
+  }
+  return { contrast: min((2 * hypot(c, s)) / n, 1), error: sqrt(2 / n) };
+}
+/** About how many particles it takes to tell the contrast that they show from one that is known, by `sigmas` standard errors, if the fringes' place is known too. */
+const needed = (one, two, sigmas = 5) => (one === two ? Infinity : (sigmas ** 2 * (2 - min(one, two) ** 2)) / (one - two) ** 2);
+return { U, erf, erfcx, radiusOf, share, meanShare, perRate, collisions, shaking, twist, SODIUM, RUBIDIUM, LIMITS, ruledOut, weakest, PROPOSED, landing, seen, needed };
+})();
+
+// demos/collapse.js
+const m_demos_collapse_js = (() => {
+// Quantum mechanics beside a theory in which it breaks down: the same particles through the same interferometer, once as Schrödinger's equation has it and once with
+// the collapse of CSL, and a map of what experiments have left of that collapse. The physics is in parts/collapse.js.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, percent, polyline } = m_demos_kit_draw_js;
+const { axes, decades, power } = m_demos_kit_axes_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { LIMITS, PROPOSED, RUBIDIUM, SODIUM, collisions, landing, needed, perRate, radiusOf, ruledOut, seen, weakest } = m_demos_parts_collapse_js;
+
+const { abs, exp, log, log10, max, min, round } = Math;
+const FRINGES = 5; // on each screen
+const MOST = 3000; // particles
+const BARS = 12; // of the histogram, to a fringe
+const LEAST = 0.9; // of the contrast is left where this flight would just notice
+/** The map: powers of ten of r_C in metres and of λ in s⁻¹, and points along a line. */
+const MAP = { x: [-8, -2], y: [-20, -4], points: 73 };
+const ALONG = Array.from({ length: MAP.points }, (_, i) => MAP.x[0] + ((MAP.x[1] - MAP.x[0]) * i) / (MAP.points - 1));
+const CURVE = Array.from({ length: 97 }, (_, i) => 10 ** (i / 8)); // masses along the curve below, from 1 to 10¹² u
+
+// --- the run ------------------------------------------------------------------------------------------------------------------------------
+const cutoffOf = (p) => (p.noise === "white" ? Infinity : p.cutoff);
+const lines = new Map(); // of the limits, by the cutoff: they are the same for every run
+function limitsAt(cutoff) {
+  if (!lines.has(cutoff)) {
+    if (lines.size > 40) lines.clear();
+    const white = cutoff === Infinity ? null : limitsAt(Infinity);
+    lines.set(cutoff, LIMITS.map(({ id, most, listens }, i) => (white && !listens ? white[i] : { id, line: ALONG.map((x) => log10(most(10 ** x, cutoff))) })));
+  }
+  return lines.get(cutoff);
+}
+let floor = null;
+const floorLine = () => (floor ??= ALONG.map((x) => log10(weakest(10 ** x))));
+
+/** The settings with both lengths in metres. On their sliders they are in µm and nm. */
+const inMetres = (p) => ({ ...p, apart: p.apart / 1e6, rc: p.rc / 1e9 });
+const lossOf = (p) => perRate({ ...p, time: p.flight });
+/** What is left of the fringes, by the gas alone and with the collapse as well. */
+const contrasts = (settings) => left(inMetres(settings));
+function left(p) {
+  const gas = exp(-collisions(radiusOf(p.mass, p.density), p.gas) * p.flight);
+  return { quantum: gas, collapse: gas * exp(-p.rate * lossOf(p)) };
+}
+
+class Flights {
+  t = 0;
+  end = MOST;
+  draws = []; // for each particle: which fringe, how far up the screen, and its share of the way through a fringe
+  constructor(p, { random = Math.random } = {}) {
+    this.random = random;
+    this.set(p);
+  }
+  /** The particles that have landed keep their luck, so a change of settings moves each dot to where the same luck would have put it. */
+  set(settings) {
+    const p = inMetres(settings);
+    this.p = settings;
+    this.now = left(p);
+    this.places = { quantum: [], collapse: [] };
+    this.dots = { quantum: [], collapse: [] };
+    this.#land();
+    const radius = radiusOf(p.mass, p.density);
+    const [less, loss, more] = [0.97, 1, 1.03].map((by) => lossOf({ ...p, mass: p.mass * by }));
+    this.about = {
+      radius, loss, power: log(more / less) / log(1.03 / 0.97), hits: collisions(radius, p.gas) * p.flight,
+      notices: -log(LEAST) / loss, out: ruledOut({ rate: p.rate, rc: p.rc, cutoff: cutoffOf(p) }).map(({ id }) => id), weak: p.rate < weakest(p.rc),
+    };
+    const key = JSON.stringify([p.mass, p.density, p.apart, p.flight]);
+    if (key !== this.key) {
+      this.key = key;
+      this.reach = ALONG.map((x) => log10(-log(LEAST) / lossOf({ ...p, rc: 10 ** x })));
+    }
+    const others = JSON.stringify([p.density, p.apart, p.flight, p.rc]);
+    if (others !== this.others) {
+      this.others = others;
+      this.losses = CURVE.map((mass) => lossOf({ ...p, mass }));
+    }
+    this.curve = CURVE.map((mass, i) => {
+      const gas = exp(-collisions(radiusOf(mass, p.density), p.gas) * p.flight);
+      return [gas, gas * exp(-p.rate * this.losses[i])];
+    });
+    return true;
+  }
+  #land() {
+    const n = Math.floor(this.t + 1e-9);
+    while (this.draws.length < n) this.draws.push([Math.floor(this.random() * FRINGES), this.random(), this.random()]);
+    for (const [name, list] of Object.entries(this.places)) {
+      for (let i = list.length; i < n; i++) {
+        const [fringe, height, luck] = this.draws[i];
+        list.push(landing(luck, this.now[name]));
+        this.dots[name].push([fringe + list[i], height]);
+      }
+    }
+  }
+  advance(by) {
+    this.t += by;
+    this.#land();
+  }
+  frame() {
+    const n = this.places.quantum.length;
+    return {
+      n, ...this.about, contrast: this.now, seen: { quantum: seen(this.places.quantum), collapse: seen(this.places.collapse) },
+      dots: { quantum: this.dots.quantum.slice(), collapse: this.dots.collapse.slice() },
+      limits: limitsAt(cutoffOf(this.p)), floor: floorLine(), reach: this.reach, curve: this.curve,
+    };
+  }
+}
+
+// --- in words -----------------------------------------------------------------------------------------------------------------------------
+const digits = (v, n = 2) => String(+v.toPrecision(n));
+/** 3·10⁻¹⁷ */
+function sci(v, n = 2) {
+  if (v === 0) return "0";
+  let e = Math.floor(log10(v));
+  let m = +(v / 10 ** e).toPrecision(n);
+  if (m >= 10) [m, e] = [m / 10, e + 1];
+  return e >= -2 && e <= 3 ? digits(v, n) : m === 1 ? power(e) : `${m}·${power(e)}`;
+}
+const unitOf = (v, list) => {
+  const [size, name] = list.find(([size]) => v >= size * 0.9995) ?? list.at(-1);
+  return `${digits(v / size, 3)} ${name}`;
+};
+const long = (v) => unitOf(v, [[1, "m"], [1e-2, "cm"], [1e-3, "mm"], [1e-6, "µm"], [1e-9, "nm"]]);
+const lasts = (v) => unitOf(v, [[1, "s"], [1e-3, "ms"]]);
+const heavy = (v) => (v < 1e4 ? `${digits(v, 3)} u` : `${sci(v, 3)} u`);
+const often = (hz) => unitOf(hz, [[1e18, "EHz"], [1e15, "PHz"], [1e12, "THz"], [1e9, "GHz"]]);
+const THINGS = [
+  [1, "a hydrogen atom"], [4, "a helium atom"], [87, "a rubidium atom"], [720, "a molecule of C₆₀"], [64500, "a haemoglobin molecule"], [2.5e6, "a bacterium's ribosome"], [3.9e7, "a tobacco mosaic virus"],
+  [1.6e8, "a flu virus"], [6e11, "a gut bacterium"],
+];
+function like(mass) {
+  const after = THINGS.findIndex(([m]) => m > mass * 0.999);
+  const [a, b] = [THINGS[after - 1], after < 0 ? null : THINGS[after]];
+  const close = [a, b].filter(Boolean).find(([m]) => abs(log(m / mass)) < log(1.6));
+  if (close) return close[1];
+  return !b ? `more than ${THINGS.at(-1)[1]}` : `between ${a[1]} and ${b[1]}`;
+}
+const nameOf = (id) => LIMITS.find((it) => it.id === id).name;
+const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+/** The limits in the words of a sentence. */
+const SAID = { xray: "the search for X-rays", space: "LISA Pathfinder", cantilever: "the cantilever", heat: "the cold metals", atoms: "the cold atoms", sodium: "the sodium clusters", rubidium: "the rubidium atoms" };
+
+function story(f, p) {
+  const { quantum, collapse } = f.contrast;
+  const fringes = quantum < 0.05
+    ? `Each particle meets a molecule of gas about ${f.hits < 10 ? digits(f.hits) : count(round(min(f.hits, 1e12)))} times on the way, and that alone wipes out the fringes on both screens. Pump more of the gas out to see anything of the collapse.`
+    : collapse > 0.98 * quantum ? "The two screens look the same: for this mass and this flight, the collapse is too slow to matter. Raise the mass."
+      : collapse < 0.02 * quantum ? "Quantum mechanics keeps its fringes. The collapse has localised every particle on one path or the other, and only an even spread is left."
+        : "The same particles, with the same luck. Quantum mechanics keeps its fringes, and the collapse has blurred some of them away.";
+  const { out } = f;
+  const seenOut = out.filter((id) => id !== "xray");
+  const verdict = f.weak && !out.length ? "This collapse is so weak that a speck just large enough to see could stay in two places for longer than a blink, so it would not do what the theory was made for."
+    : !out.length ? "No experiment here rules this collapse out."
+      : !seenOut.length ? `Only ${SAID.xray} rules this collapse out${p.noise === "white" ? ", and only if its noise is white up to the frequencies of X-rays" : ""}.`
+        : `${list(out.map((id) => SAID[id])).replace(/^./, (c) => c.toUpperCase())} ${out.length > 1 || /s$/.test(SAID[out[0]]) ? "rule" : "rules"} this collapse out.`;
+  return `${fringes} ${verdict}`;
+}
+
+// --- the lab ------------------------------------------------------------------------------------------------------------------------------
+const flown = (it) => ({ mass: +it.mass.toPrecision(3), density: it.density, flight: +it.time.toPrecision(3), apart: +(it.apart * 1e6).toPrecision(3), gas: 1e-10 });
+const typed = { exact: true, log: true };
+
+const it_ = define({
+  name: "collapse",
+  title: "Quantum mechanics or collapse",
+  tab: "Collapse",
+  line: "Do heavy things stop interfering? Collapse against quantum mechanics.",
+  thumb: { from: 200, to: MOST, seconds: 6, hold: 1, width: 640, params: { mass: 9e7 } },
+  params: {
+    mass: range("Mass of each particle", [1, 1e12, 1], 1e8, { ...typed, text: heavy, unit: "u" }),
+    flight: range("Time in flight", [1e-3, 1000, 1e-3], 1, { ...typed, text: lasts, unit: "s" }),
+    apart: range("The two paths, apart by up to", [1e-3, 1e4, 1e-3], 1, { ...typed, text: (v) => long(v / 1e6), unit: "µm" }),
+    rate: range("Rate of the collapse, λ", [1e-20, 1e-4, 1e-20], 1e-16, { ...typed, text: (v) => `${sci(v)} a second`, unit: "s⁻¹" }),
+    rc: range("Length of the collapse, r_C", [10, 1e7, 1], 100, { ...typed, text: (v) => long(v / 1e9), unit: "nm" }),
+    noise: choice("The noise behind it", [["white", "White: every frequency alike"], ["cut", "Fades above a cutoff"]], "white"),
+    cutoff: range("Cutoff of the noise", [1e10, 1e20, 1e10], 1e12, { log: true, text: often, when: (p) => p.noise === "cut" }),
+    gas: range("Gas left in the chamber", [1e-17, 1e-6, 1e-17], 1e-15, { log: true, text: (v) => `${sci(v)} mbar` }),
+    density: range("Density of the particles", [500, 20000, 1], 2200, { advanced: true, ...typed, text: (v) => `${count(round(v))} kg/m³`, unit: "kg/m³", note: "Silica glass has 2,200. For a given mass it sets the size, which matters once a particle is larger than r_C." }),
+  },
+  presets: {
+    "The collapse as first proposed": { rate: 1e-16, rc: 100 },
+    "The stronger one, after Adler": { rate: 1e-8, rc: 100 },
+    "Rubidium atoms, flown in 2026": flown(RUBIDIUM),
+    "Sodium clusters, the record of 2026": flown(SODIUM),
+    "A glass bead, flown by nobody yet": { mass: 1e9, density: 2200, flight: 100, apart: 0.1, gas: 1e-17 },
+  },
+  clock: { unit: "particles", step: 100, pace: (_, run) => 80 + 0.12 * run.t, rest: null },
+  still: 1500,
+  shape: "tall",
+  backends: ["js"],
+  simulate: (p, { random }) => new Flights(p, { random }),
+  readings: ({ n, contrast, seen: { quantum, collapse }, loss, radius, power: grows, hits, notices, out }) => ({
+    n, quantum: contrast.quantum, collapse: contrast.collapse, seenQuantum: quantum.contrast, seenCollapse: collapse.contrast, error: collapse.error,
+    exponent: loss, radius, grows, hits, notices, ruledOutBy: out,
+  }),
+
+  pictures: {
+    stage: canvas(draw, {
+      label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with the parts that experiments have ruled out. A cross on the map marks the collapse in use. The arrow keys move it.",
+      hand: {
+        scroll: true,
+        down: (at, state, view) => pick(at, state, view),
+        move: (at, state, view) => pick(at, state, view, true),
+        key: (name, { params: p }, view) => {
+          const by = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowDown: [-1, 0], ArrowUp: [1, 0] }[name];
+          if (!by) return false;
+          view.set({ rate: near(p.rate * 10 ** (by[0] / 5)), rc: near(p.rc * 10 ** (by[1] / 10)) });
+        },
+      },
+    }),
+    chart: canvas(chart, { label: "What is left of the fringes against the mass of the particles, by quantum mechanics and with collapse" }),
+  },
+
+  words: [
+    STORY,
+    "Quantum mechanics has no size at which it stops. Theories of collapse add one: a faint noise everywhere, which picks one place for anything heavy enough. The best known is CSL, continuous spontaneous localisation. It makes other predictions than quantum mechanics, so experiments can find it or rule it out.",
+    "Many worlds and Copenhagen are not compared here, because they cannot be. They are two readings of the same equations and predict the same numbers in every experiment.",
+    "On the map, whatever lies above a line is ruled out by that experiment. Press on the map to try another collapse. The dashed line is what the flight on the left could still notice.",
+  ],
+  tell: (f, p) => {
+    const { quantum, collapse } = f.contrast;
+    const apart = needed(quantum, collapse);
+    const steep = Number.isFinite(f.power) ? f.power : 2;
+    return {
+      story: story(f, p),
+      figure: [percent(collapse), `contrast with collapse, ${percent(quantum)} without`],
+      key: "What is left of the fringes for particles from 1 to 10¹² u, on the same flight. Solid: quantum mechanics. Coloured: with collapse.",
+      rows: [
+        ["Ruled out by", f.out.length ? f.out.map(nameOf).join(", ") : "none of these"],
+        ["Seen in these particles", f.n < 20 ? "too few yet" : `${percent(f.seen.collapse.contrast)} with collapse, ${percent(f.seen.quantum.contrast)} without, ± ${(100 * f.seen.collapse.error).toFixed(1)}`],
+        ["Particles to notice the loss, 5σ", apart < 1e15 ? `about ${apart < 1e6 ? count(max(Number(apart.toPrecision(2)), 10)) : sci(apart)}` : "out of reach"],
+        ["Smallest λ this flight would notice", `${sci(f.notices)} a second`],
+        ["The loss grows with the mass as", `m${steep > 1.995 ? "²" : `^${steep.toFixed(2)}`}`],
+        ["About as heavy as", like(p.mass)],
+        ["Radius of a particle", long(f.radius)],
+        ["Hits by gas on the way", f.hits < 1e-3 ? "under 0.001" : f.hits < 1e3 ? digits(f.hits) : sci(f.hits)],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "CSL with a coupling to mass. A body of mass m, in u, that is in two places Δ apart loses its coherence at the rate λm²[1 − exp(−Δ²/4r_C²)] while it is small against r_C. The paths move apart evenly and come back, so for a flight of time T the contrast is left at exp(−λm²T[1 − √π erf(x)/2x]) with x = Δ/2r_C. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
+    ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as m². Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as m. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
+    ["Collapse or ordinary decoherence?", "Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass and no longer with the distance once that is past r_C. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out."],
+    ["What each line rules out", "Most are at 95% confidence. LISA Pathfinder's put all the noise that it measured down to collapse, and those from heat and rubidium are what their authors allow at most. Fringes test the collapse itself: 7,000-atom sodium clusters (Nature 649, 866, 2026) and rubidium atoms 3 mm apart (arXiv:2605.26860, a preprint). The others look for its side effect, a random push on everything: LISA Pathfinder's cubes in free fall (New Journal of Physics 20, 083022, and arXiv:2501.08971 for their rotation), a layered weight on a cold cantilever (Physical Review Letters 125, 100404), a cloud of atoms at 50 pK (Physica A 462, 764), metals near absolute zero that do not warm up (Physical Review A 97, 052119), and X-rays that pushed charges would give off (XENONnT, arXiv:2506.05507). Read on 25 December 2026. LIGO's and other pendulums' limits lie above LISA Pathfinder's all over this map."],
+    ["White or not", "The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about 10¹⁰ Hz. The search for X-rays listens from 2·10¹⁷ to 3·10¹⁹ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. For a cutoff up there its line is drawn on the safe side, as if all of that range were as faint as its upper end. A search for the faded spectrum itself would rule out more. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as 1/(1 + f²/f_c²). The published treatment of molecules in a beam holds for cutoffs well over 10¹³ Hz."],
+    ["What else could change them", "A noise field with a temperature of its own would also take energy away. If it is cold, that weakens the limits from heat and from pushes. Those from fringes change only if it is far colder than the 1 K that is usually proposed. That variant is not drawn."],
+    ["Two proposals", "The dot is the first proposal, λ = 10⁻¹⁶ a second at r_C = 100 nm, from Ghirardi, Rimini and Weber (1986). The bars are Adler's (2007), 10⁻⁸ at 100 nm and 10⁻⁶ at 1 µm, each good to a hundred times either way: strong enough for a photograph's silver grains to collapse as they form."],
+    ["The grey floor", "Under it the theory would miss its purpose: a disc of graphene 10 µm in radius, just large enough to see, could be in two places 10 µm apart for longer than the 10 ms an eye takes. That criterion is from Toroš, Gasbarri and Bassi (Physics Letters A 381, 3921). Another one moves the floor by some powers of ten, so it is not a limit like the others."],
+    ["How it is worked out", "The lines are not traced from the papers' figures. Each is worked out from the number that the experiment measured, with the shape and density of its test mass, and agrees with the published curve to within what can be read off it. The colour here is not a phase, as it is elsewhere on this site."],
+  ],
+});
+
+// --- the picture --------------------------------------------------------------------------------------------------------------------------
+const near = (v) => +v.toPrecision(2);
+/** Where the two screens and the map are. */
+function plan(w, h, room) {
+  const bottom = h - room - 8;
+  if (w >= 640 || w > 1.5 * h) {
+    const split = min(0.42 * w, 520);
+    const tall = (bottom - 14) / 2;
+    return {
+      screens: [0, 1].map((k) => ({ x: 14, y: 8 + k * (tall + 6), w: split - 22, h: tall - 4 })),
+      map: { x: split + 56, y: 14, w: w - split - 56 - 14, h: bottom - 14 - 34 }, small: w < 640,
+    };
+  }
+  const tall = 0.36 * bottom;
+  const wide = (w - 30) / 2;
+  return { screens: [0, 1].map((k) => ({ x: 10 + k * (wide + 10), y: 6, w: wide, h: tall })), map: { x: 54, y: tall + 26, w: w - 66, h: bottom - tall - 26 - 34 }, small: true };
+}
+const ups = ({ x, y, w, h }) => [
+  (v) => x + ((v - MAP.x[0]) / (MAP.x[1] - MAP.x[0])) * w,
+  (v) => y + h - ((v - MAP.y[0]) / (MAP.y[1] - MAP.y[0])) * h,
+];
+function pick({ x, y }, { w, h, room }, view, held = false) {
+  const { map: m } = plan(w, h, room);
+  const [u, v] = [(x - m.x) / m.w, (m.y + m.h - y) / m.h];
+  if (!held && !(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return false;
+  const inside = (s) => min(max(s, 0), 1);
+  view.set({ rc: near(10 ** (9 + MAP.x[0] + inside(u) * (MAP.x[1] - MAP.x[0]))), rate: near(10 ** (MAP.y[0] + inside(v) * (MAP.y[1] - MAP.y[0]))) });
+}
+
+function draw(c, state) {
+  const { frame: f, w, h, theme, room } = state;
+  const { screens, map, small } = plan(w, h, room);
+  const tint = theme.apart[1];
+  screen(c, screens[0], { theme, small, name: "Quantum mechanics", dots: f.dots.quantum, contrast: f.contrast.quantum, colour: theme.strong });
+  screen(c, screens[1], { theme, small, name: "With collapse", dots: f.dots.collapse, contrast: f.contrast.collapse, colour: tint });
+  drawMap(c, map, state, tint);
+}
+
+/** One screen: the dots, and under them how many landed where, with what is to be expected. */
+function screen(c, { x, y, w, h }, { theme, small, name, dots, contrast, colour }) {
+  if (h < 24) return;
+  c.font = `600 ${small ? 12 : 14}px ${SANS}`;
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillStyle = colour;
+  c.fillText(name, x, y + 13);
+  const top = y + 20;
+  const base = y + h - 2;
+  const middle = top + 0.56 * (base - top);
+  c.fillStyle = theme.well;
+  c.fillRect(x, top, w, middle - top);
+  const size = small ? 1.4 : 1.8;
+  c.fillStyle = theme.grain;
+  c.globalAlpha = dots.length > 1500 ? 0.75 : 0.9;
+  for (const [u, v] of dots) c.fillRect(x + (u / FRINGES) * (w - size), top + 2 + v * (middle - top - 4 - size), size, size);
+  c.globalAlpha = 1;
+  const bars = new Array(FRINGES * BARS).fill(0);
+  for (const [u] of dots) bars[min(Math.floor(u * BARS), bars.length - 1)]++;
+  const mean = max(dots.length / bars.length, 1e-9);
+  const up = (base - middle - 8) / 2.35; // the height of the mean
+  const wide = w / bars.length;
+  c.fillStyle = theme.line;
+  bars.forEach((n, i) => {
+    const tall = min(n / mean, 2.35) * up;
+    if (n) c.fillRect(x + i * wide + 0.5, base - tall, max(wide - 1, 0.5), tall);
+  });
+  polyline(c, [[x, base], [x + w, base]], theme.rule, 1);
+  polyline(c, Array.from({ length: 121 }, (_, i) => [x + (w * i) / 120, base - up * (1 - contrast * Math.cos((2 * Math.PI * FRINGES * i) / 120))]), colour, 2);
+}
+
+/** Where along its line each name stands, as a power of ten of r_C, whether above or below it, and how much room it needs. */
+const TAGS = {
+  xray: [-3.4, 1, 0], space: [-4.15, 1, 0], cantilever: [-6.05, 1, 1], heat: [-7.35, 1, 1], atoms: [-6.5, 1, 2], sodium: [-6.5, -1, 2], rubidium: [-3.55, 1, 1],
+};
+function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
+  if (m.w < 60 || m.h < 50) return;
+  const [X, Y] = ups(m);
+  const [left, right, top, bottom] = [m.x, m.x + m.w, m.y, m.y + m.h];
+  const clip = (y) => min(max(y, top), bottom);
+  const level = m.w > 430 && m.h > 300 ? 2 : m.w > 270 && m.h > 200 ? 1 : 0;
+  const points = (line) => ALONG.map((x, i) => [X(x), Y(line[i])]);
+  // What is ruled out, darker where more of them agree, and the floor.
+  const fill = (line, to, style) => {
+    c.beginPath();
+    c.moveTo(left, to);
+    points(line).forEach(([x, y]) => c.lineTo(x, clip(y)));
+    c.lineTo(right, to);
+    c.closePath();
+    c.fillStyle = style;
+    c.fill();
+  };
+  for (const { id, line } of f.limits) if (Math.min(...line) < MAP.y[1]) fill(line, top, theme.veil(id === "xray" ? 0.07 : 0.1));
+  fill(f.floor, bottom, theme.veil(0.05));
+  const drawn = (line, style, width, dash) => { // only what is inside the frame, cut where it crosses
+    let run = [];
+    const flush = () => {
+      if (run.length > 1) polyline(c, run, style, width, dash);
+      run = [];
+    };
+    const all = points(line);
+    all.forEach(([x, y], i) => {
+      const inside = y >= top && y <= bottom;
+      const before = all[i - 1];
+      if (before && (before[1] >= top && before[1] <= bottom) !== inside) {
+        const edge = min(before[1], y) < top ? top : bottom;
+        run.push([before[0] + ((x - before[0]) * (edge - before[1])) / (y - before[1]), edge]);
+        if (!inside) flush();
+      }
+      if (inside) run.push([x, y]);
+    });
+    flush();
+  };
+  c.font = `12px ${SANS}`;
+  axes(c, theme, [m.x, m.y, m.w, m.h], {
+    bottom: { at: (v) => X(log10(v)), ticks: decades(...MAP.x), name: "Length r_C, m" },
+    left: { at: (v) => Y(log10(v)), ticks: decades(...MAP.y).filter((_, i) => i % 4 === 0), name: "Rate λ, 1/s" },
+  });
+  const hit = new Set(f.out);
+  for (const { id, line } of f.limits) drawn(line, hit.has(id) ? theme.strong : theme.soft, hit.has(id) ? 2 : 1.25, LIMITS.find((it) => it.id === id).fringes ? [5, 3] : []);
+  drawn(f.floor, theme.rule, 1, [1, 4]);
+  drawn(f.reach, tint, 2, [7, 5]);
+
+  /** Words along a line, a little above it or below. */
+  const tag = (line, [at, side, need], words, style) => {
+    if (need > level) return;
+    const i = min(max(round(((at - MAP.x[0]) / (MAP.x[1] - MAP.x[0])) * (MAP.points - 1)), 1), MAP.points - 2);
+    const [x, y] = [X(ALONG[i]), Y(line[i])];
+    const long = c.measureText(words).width;
+    const turn = Math.atan2(Y(line[i + 1]) - Y(line[i - 1]), X(ALONG[i + 1]) - X(ALONG[i - 1]));
+    const [dx, dy] = [(Math.cos(turn) * long) / 2 + 6, (abs(Math.sin(turn)) * long) / 2 + 12];
+    if (x - dx < left || x + dx > right || y - dy < top || y + dy > bottom) return;
+    c.save();
+    c.translate(x, y);
+    c.rotate(turn);
+    c.fillStyle = style;
+    c.textAlign = "center";
+    c.fillText(words, 0, side > 0 ? -5 : 14);
+    c.restore();
+  };
+  for (const { id, line } of f.limits) tag(line, TAGS[id], nameOf(id), hit.has(id) ? theme.ink : theme.soft);
+  tag(f.reach, [-3.1, -1, 1], "this flight would notice", tint);
+  if (level > 0) {
+    c.textAlign = "center";
+    c.fillStyle = theme.soft;
+    c.fillText("too weak to matter", max(X(-7.1), left + 6 + c.measureText("too weak to matter").width / 2), Y(-19.4));
+    c.fillText("not ruled out", X(-4.9), Y(-17.6));
+  }
+
+  // What was proposed, and the collapse in use.
+  const [rate, rc] = PROPOSED.grw;
+  disc(c, X(log10(rc)), Y(log10(rate)), 3.5, theme.strong);
+  if (level > 0) {
+    const words = "first proposal";
+    const [x, y] = [X(log10(rc)) - 14 - c.measureText(words).width, Y(log10(rate))];
+    c.textAlign = "left";
+    c.fillStyle = theme.ink;
+    c.fillText(words, max(x, left + 5), x < left + 5 ? y - 15 : y + 4);
+  }
+  for (const [value, length, either] of PROPOSED.adler) {
+    const [x, y] = [X(log10(length)), log10(value)];
+    polyline(c, [[x, Y(y - either)], [x, Y(min(y + either, MAP.y[1]))]], theme.strong, 1.5);
+    disc(c, x, Y(y), 3, theme.strong);
+  }
+  if (level > 1) c.fillText("Adler", X(-6) + 7, Y(-5.4));
+  const [px, py] = [X(log10(p.rc) - 9), Y(log10(p.rate))];
+  for (const [style, width] of [[theme.paper, 6], [tint, 2.5]]) {
+    polyline(c, [[max(px - 11, left), py], [min(px + 11, right), py]], style, width);
+    polyline(c, [[px, max(py - 11, top)], [px, min(py + 11, bottom)]], style, width);
+  }
+}
+
+function chart(c, { frame: f, params: p, w, h, theme }) {
+  const base = h - 18;
+  const [x, y] = [(e) => 6 + (e / 12) * (w - 12), (v) => base - v * (base - 8)];
+  c.font = `12px ${SANS}`;
+  polyline(c, [[0, base], [w, base]], theme.rule, 1);
+  const at = log10(p.mass);
+  polyline(c, [[x(at), base], [x(at), 4]], theme.line, 1);
+  for (const [k, colour] of [[1, theme.apart[1]], [0, theme.strong]]) {
+    polyline(c, f.curve.map((it, i) => [x(i / 8), y(it[k])]), colour, 2);
+    disc(c, x(at), y(k ? f.contrast.collapse : f.contrast.quantum), 3.5, colour);
+  }
+  c.fillStyle = theme.soft;
+  c.textBaseline = "alphabetic";
+  for (const e of [0, 3, 6, 9, 12]) {
+    c.textAlign = e === 0 ? "left" : e === 12 ? "right" : "center";
+    c.fillText(e === 12 ? "10¹² u" : power(e), e === 0 ? 4 : e === 12 ? w - 4 : x(e), h - 4);
+  }
+}
+return { default: it_, MAP, contrasts, Flights, sci, plan };
+})();
+
 // demos/condensate.js
 const m_demos_condensate_js = (() => {
 // A cloud of metastable helium-4, cooled until it condenses, or let go to fly. The hill is what a camera beside the cloud would see. Only the
@@ -22693,6 +23643,654 @@ const it_ = define({
   ],
 });
 return { default: it_, BENCH, LEVELS, chsh, averaged, arrange, Puzzle };
+})();
+
+// demos/parts/slit-paths.js
+const m_demos_parts_slit_paths_js = (() => {
+// Two slits with soft edges, the wave behind them, and the paths that the pilot wave theory gives a particle in it. No drawing here.
+//
+// Natural units, ħ = m = 1. Along the way to the screen the wave is a plane wave, so every particle goes at the same speed v = k and is a
+// distance vt behind the slits at the time t. Along the screen it is one Gaussian for each open slit, free from t = 0 on, whose form is
+// exact. These are the slits of Philippidis, Dewdney and Hiley, Il Nuovo Cimento B 52, 15 (1979).
+
+const { qm } = m_demos_kit_qm_js;
+
+const POINTS = 6001; // of the tables of chance
+
+/** From the chance of being below y, to y and back: `density` at evenly spaced points from `from`, `step` apart. */
+class Chances {
+  constructor(density, from, step) {
+    const n = density.length;
+    const sums = new Float64Array(n);
+    const at = (i) => density[Math.min(Math.max(i, 0), n - 1)];
+    // The integral of the cubic through four neighbours, over the middle one of its three stretches.
+    for (let i = 1; i < n; i++) sums[i] = sums[i - 1] + (step / 24) * (13 * (at(i - 1) + at(i)) - at(i - 2) - at(i + 1));
+    Object.assign(this, { density, sums, from, step, total: sums[n - 1] });
+  }
+  below(y) {
+    const { density, sums, from, step, total } = this;
+    const at = Math.min(Math.max((y - from) / step, 0), sums.length - 1.000001);
+    const [i, s] = [Math.floor(at), at % 1];
+    const [a, b] = [density[i] * step, density[i + 1] * step];
+    const rise = sums[i + 1] - sums[i];
+    // Hermite: right in value and slope at both ends of the stretch.
+    return (sums[i] + a * s + (3 * rise - 2 * a - b) * s * s + (a + b - 2 * rise) * s ** 3) / total;
+  }
+  /** The y that a share u of the chance is below. */
+  place(u) {
+    const { sums, from, step, total } = this;
+    let [lo, hi] = [0, sums.length - 1];
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (sums[mid] <= u * total) lo = mid;
+      else hi = mid;
+    }
+    let [a, b] = [from + lo * step, from + hi * step];
+    for (let i = 0; i < 40; i++) {
+      const mid = (a + b) / 2;
+      if (this.below(mid) < u) a = mid;
+      else b = mid;
+    }
+    return (a + b) / 2;
+  }
+}
+
+class SlitWave {
+  /** `width` holds 95% of what one slit lets through, four of its standard deviations. `distance` is from the slits to the screen. */
+  constructor({ open = "both", separation = 7, width = 1.4, wave = 1.1, distance = 22 } = {}) {
+    this.k = (2 * Math.PI) / wave;
+    this.distance = distance;
+    this.sigma = width / 4;
+    this.end = distance / this.k; // when a particle is at the screen
+    this.centres = { both: [-separation / 2, separation / 2], upper: [separation / 2], lower: [-separation / 2] }[open];
+    this.slits = this.centres.map((c) => [c - width / 2, c + width / 2]);
+    this.packets = this.centres.map((x0) => qm.packets.freeGaussian({ sigma0: this.sigma, x0 }));
+    this.fringe = (wave * distance) / separation;
+    // Two slits that overlap do not add up to 1 by themselves.
+    this.size = 1;
+    this.starts = this.#chances(0);
+    this.size = 1 / Math.sqrt(this.starts.total);
+    this.lands = this.#chances(this.end);
+  }
+  #chances(t) {
+    const reach = Math.max(...this.centres.map(Math.abs)) + 9 * this.packets[0].sigma(t);
+    const step = (2 * reach) / (POINTS - 1);
+    return new Chances(this.density(Float64Array.from({ length: POINTS }, (_, i) => i * step - reach), t), -reach, step);
+  }
+  /** ψ along the screen at the places `y` at the time t. */
+  psi(y, t) {
+    const re = new Float64Array(y.length);
+    const im = new Float64Array(y.length);
+    for (const packet of this.packets) {
+      const one = packet.psi(y, t);
+      for (let i = 0; i < y.length; i++) {
+        re[i] += one.re[i] * this.size;
+        im[i] += one.im[i] * this.size;
+      }
+    }
+    return { re, im };
+  }
+  density(y, t) {
+    const { re, im } = this.psi(y, t);
+    return re.map((v, i) => v * v + im[i] * im[i]);
+  }
+  /**
+   * The velocity along the screen that the wave gives a particle at y: the guiding equation v = Im(ψ′/ψ). Each packet is a constant times
+   * exp(−a(y − c)²), with a = 1/(4σ² + 2it), so the slope needs no difference between neighbours.
+   */
+  velocity(y, t) {
+    const s = 4 * this.sigma ** 2;
+    const size = s * s + 4 * t * t;
+    const [a, b] = [s / size, (-2 * t) / size]; // the real and imaginary parts of a
+    const { centres } = this;
+    const near = Math.min(...centres.map((c) => (y - c) ** 2)); // taken out of every packet, so that none is 0 far away
+    let [re, im, dre, dim] = [0, 0, 0, 0];
+    for (const c of centres) {
+      const u = y - c;
+      const [r, turn] = [Math.exp(-a * (u * u - near)), -b * u * u];
+      const [p, q] = [r * Math.cos(turn), r * Math.sin(turn)];
+      re += p;
+      im += q;
+      dre -= 2 * u * (a * p - b * q);
+      dim -= 2 * u * (a * q + b * p);
+    }
+    return (dim * re - dre * im) / (re * re + im * im);
+  }
+  /**
+   * The path of a particle that starts at y: `[t, y]` pairs up to the screen, by Dormand and Prince's rule, which picks its own steps. They get short
+   * where a dark fringe is crossed.
+   */
+  path(y, { tolerance = 1e-8, longest = this.end / 90 } = {}) {
+    const f = (at, time) => this.velocity(at, time);
+    const out = [[0, y]];
+    let [t, h, k1] = [0, this.end / 400, f(y, 0)];
+    while (t < this.end) {
+      h = Math.min(h, longest, this.end - t);
+      const k2 = f(y + (h * k1) / 5, t + h / 5);
+      const k3 = f(y + h * ((3 * k1) / 40 + (9 * k2) / 40), t + (3 * h) / 10);
+      const k4 = f(y + h * ((44 * k1) / 45 - (56 * k2) / 15 + (32 * k3) / 9), t + (4 * h) / 5);
+      const k5 = f(y + h * ((19372 * k1) / 6561 - (25360 * k2) / 2187 + (64448 * k3) / 6561 - (212 * k4) / 729), t + (8 * h) / 9);
+      const k6 = f(y + h * ((9017 * k1) / 3168 - (355 * k2) / 33 + (46732 * k3) / 5247 + (49 * k4) / 176 - (5103 * k5) / 18656), t + h);
+      const next = y + h * ((35 * k1) / 384 + (500 * k3) / 1113 + (125 * k4) / 192 - (2187 * k5) / 6784 + (11 * k6) / 84);
+      const k7 = f(next, t + h);
+      const off = Math.abs(h * ((71 * k1) / 57600 - (71 * k3) / 16695 + (71 * k4) / 1920 - (17253 * k5) / 339200 + (22 * k6) / 525 - k7 / 40));
+      if (off <= tolerance || h < 1e-9 * this.end) {
+        t = this.end - t - h < 1e-12 * this.end ? this.end : t + h;
+        y = next;
+        k1 = k7;
+        out.push([t, y]);
+      }
+      h *= Math.min(Math.max(0.9 * (tolerance / Math.max(off, 1e-30)) ** 0.2, 0.2), 4);
+    }
+    return out;
+  }
+}
+return { SlitWave };
+})();
+
+// demos/interpretations.js
+const m_demos_interpretations_js = (() => {
+// One double slit, told in four ways side by side: Copenhagen, many worlds, pilot wave and QBism. The dots are drawn once, by Born's rule, and
+// all four pictures show that one list. What differs is what each says went on before a dot, and what the dot is.
+
+const { phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, SERIF, count, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { SlitWave } = m_demos_parts_slit_paths_js;
+
+/** Half of the screen, how far the picture goes in front of the slits, and for how many dots there is room on it. */
+const SCREEN = { reach: 12, before: 2.6, room: 2500, bins: 48 };
+const { reach: REACH, before: BEFORE, room: ROOM, bins: BINS } = SCREEN;
+/** A pass: the particle that is followed lands at `land`, and the others of the same pass one by one until `last`. */
+const PASS = { land: 0.6, last: 0.92 };
+const LENGTH = 1.7; // of the wave train that is drawn, as a standard deviation
+const NEAR = 1e-3; // how close to its dot a path has to end
+const TREE = 4; // landings that the tree of branches goes back
+const MAP = { columns: 230, rows: 150 }; // points of the picture of the wave
+
+const VIEWS = [["copenhagen", "Copenhagen"], ["many-worlds", "Many worlds"], ["pilot-wave", "Pilot wave"], ["qbism", "QBism"]];
+
+/** How many particles go in a pass, from 0 on: as many as asked for, or one at a time at first and then more and more. */
+const fired = (pass, rate) => (rate === "more" ? Math.min(400, pass < 3 ? 1 : Math.round(1.7 ** (pass - 2))) : Number(rate));
+
+class Stories {
+  t = 0;
+  end = Infinity;
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.rate = params.rate;
+    this.keep = Math.round(params.paths);
+    this.wave = new SlitWave(params);
+    const { starts, lands, end } = this.wave;
+    // Particles that miss the screen are left out, in all four stories alike.
+    this.within = [lands.below(-REACH), lands.below(REACH)];
+    const chance = this.within[1] - this.within[0];
+    const y = Float64Array.from({ length: 361 }, (_, i) => REACH * (i / 180 - 1));
+    this.curve = { y, p: this.wave.density(y, end).map((v) => v / lands.total / chance) };
+    this.share = (a, b) => (lands.below(b) - lands.below(a)) / chance;
+    this.starts = starts;
+    this.map = picture(this.wave);
+    this.clear();
+  }
+  /** What is known of a particle before it flies, all of it from one random number: see `draw`. */
+  #next() {
+    const { random, within: [a, b], wave } = this;
+    const u = a + (b - a) * random();
+    // Born's rule: the place with a share u of the chance below it. This is the dot, in all four stories.
+    return { u, y: wave.lands.place(u), across: random() };
+  }
+  /** Its path in the pilot wave. The start has the same share u of |ψ|² below it at the slits; where it ends is up to the guiding equation. */
+  #path(one) {
+    if (!one.path) {
+      one.path = this.wave.path(this.starts.place(one.u));
+      const off = Math.abs(one.path.at(-1)[1] - one.y);
+      this.checked++;
+      this.off = Math.max(this.off, off);
+      if (off < NEAR) this.met++;
+      if (this.wave.centres.length === 2 && one.path.some(([, y]) => y * one.path[0][1] < 0)) this.crossed++;
+    }
+    return one.path;
+  }
+  clear() {
+    this.t = 0;
+    this.pass = -1;
+    this.hits = 0;
+    this.dots = new Float32Array(2 * ROOM); // the newest, in a ring: place along the screen, and across it from 0 to 1, which means nothing
+    this.bins = new Array(BINS).fill(0);
+    this.paths = [];
+    this.tree = []; // the followed particles of the last passes
+    [this.checked, this.met, this.off, this.crossed] = [0, 0, 0, 0];
+    this.#begin();
+  }
+  #begin() {
+    this.pass++;
+    this.batch = Array.from({ length: fired(this.pass, this.rate) }, () => this.#next());
+    this.landed = 0;
+    this.#path(this.batch[0]);
+  }
+  /** When the i-th particle of a pass lands. */
+  #when(i) {
+    return PASS.land + ((PASS.last - PASS.land) * i) / this.batch.length;
+  }
+  #land(to) {
+    for (; this.landed < this.batch.length && this.#when(this.landed) <= to; this.landed++) {
+      const one = this.batch[this.landed];
+      this.dots.set([one.y, one.across], 2 * (this.hits % ROOM));
+      this.bins[Math.min(BINS - 1, Math.floor(((one.y + REACH) / (2 * REACH)) * BINS))]++;
+      if (this.paths.length < this.keep) this.paths.push(this.#path(one));
+      if (this.landed === 0) this.tree = [...this.tree, one.y].slice(-TREE - 2);
+      this.hits++;
+    }
+  }
+  advance(by) {
+    this.t += by;
+    const whole = Math.floor(this.t + 1e-9);
+    while (this.pass < whole) {
+      this.#land(1);
+      this.#begin();
+    }
+    this.#land(Math.max(this.t - whole, 0) + 1e-9);
+  }
+  set(now, changed) {
+    if (!changed.every((k) => k === "rate")) return false;
+    this.rate = now.rate; // from the next pass on
+    return true;
+  }
+  frame() {
+    const { wave, batch, hits, curve, map, share } = this;
+    const [{ path, y }] = batch; // the one that is followed
+    const phase = Math.min(Math.max(this.t - this.pass, 0), 1);
+    return {
+      pass: this.pass, phase, hits, across: batch[0].across, last: this.landed ? batch[this.landed - 1].y : null, now: { path, y }, landed: this.landed > 0,
+      dots: this.dots.slice(0, 2 * Math.min(hits, ROOM)), bins: this.bins.slice(), curve, map, paths: this.paths.slice(), tree: this.tree.slice(),
+      // The chance of each stretch of the screen, for branches as many as anyone likes: from place to place, 240 steps.
+      sums: this.sums ??= Float64Array.from({ length: 241 }, (_, i) => share(-REACH, REACH * (i / 120 - 1))),
+      slits: wave.slits, fringe: wave.fringe, distance: wave.distance, end: wave.end, k: wave.k,
+      checked: this.checked, met: this.met, off: this.off, crossed: this.crossed,
+    };
+  }
+}
+
+/** ψ between the slits and the screen, for a steady beam, at the places of a picture: its phase and its size, 1 at the brightest place of each column. */
+function picture(wave) {
+  const { columns, rows } = MAP;
+  const y = Float64Array.from({ length: rows }, (_, j) => REACH * (1 - (2 * j + 1) / rows));
+  const re = new Float32Array(columns * rows);
+  const im = new Float32Array(columns * rows);
+  const long = BEFORE + wave.distance;
+  for (let i = 0; i < columns; i++) {
+    const x = ((i + 0.5) / columns) * long - BEFORE;
+    // In front of the slits a plane wave comes in.
+    const psi = x < 0 ? { re: new Float64Array(rows).fill(0.55), im: new Float64Array(rows) } : wave.psi(y, x / wave.k);
+    let most = x < 0 ? 1 : 0;
+    if (x >= 0) for (let j = 0; j < rows; j++) most = Math.max(most, Math.hypot(psi.re[j], psi.im[j]));
+    const [c, s] = [Math.cos(wave.k * x) / most, Math.sin(wave.k * x) / most];
+    for (let j = 0; j < rows; j++) {
+      re[j * columns + i] = psi.re[j] * c - psi.im[j] * s;
+      im[j * columns + i] = psi.re[j] * s + psi.im[j] * c;
+    }
+  }
+  return { columns, rows, re, im };
+}
+
+const SAYS = {
+  copenhagen: ["A wave of chances is on its way.", "The chances have become one result."],
+  "many-worlds": ["One wave, and nothing besides.", "Every result, each in its own branch."],
+  "pilot-wave": ["The wave steers a particle.", "It lands where its start has led it."],
+  qbism: ["No wave out there, only an agent's bets.", "The agent sees the dot, and updates the bets."],
+};
+const STORIES = {
+  all: "Each particle lands once, and its dot is in all four pictures. They differ in what was there before the dot, and in what the dot means.",
+  copenhagen: "Between the slits and the screen there is a wave of chances, and asking for a path makes no sense. When the screen registers the particle there is one result, and nothing decided which. Textbooks say that the wave collapses. For Bohr it was a symbol to work out chances with, so nothing had to.",
+  "many-worlds": "The wave is all there is, and it never collapses. When it meets the screen, every place where the particle could land gets a branch of its own, with its own dot and someone who sees it. These dots are those of one branch. A thicker line is a branch with more weight.",
+  "pilot-wave": "The particle is always somewhere. It goes through one slit while its wave goes through both, and the wave steers it round the dark bands. Nobody can know more of the start than |ψ|² tells, so the end comes as a surprise. Starts spread as |ψ|² end up spread as |ψ|², which gives the same dots.",
+  qbism: "The wave is not in the room. It is what one agent expects to see, and Born's rule says how to keep such bets consistent. The dot is that agent's own experience, and seeing it changes the bets for this particle and nothing else in the room.",
+};
+
+const it_ = define({
+  name: "interpretations",
+  title: "Interpretations",
+  line: "One double slit told in four ways, and all four give the same dots.",
+  shape: "full",
+  thumb: { from: 6.2, to: 12.2, seconds: 8, width: 620 },
+  params: {
+    show: choice("Show", [["all", "All four"], ...VIEWS], "all", { look: true }),
+    rate: choice("Particles in each pass", [["more", "One, then more and more"], ["1", "1"], ["10", "10"], ["100", "100"], ["1000", "1,000"]], "more"),
+    open: choice("Slits open", [["both", "Both"], ["upper", "Upper"], ["lower", "Lower"]], "both"),
+    separation: range("Slit separation", [4, 10, 0.25], 7, { text: (v) => v.toFixed(2) }),
+    width: range("Slit width", [1, 3, 0.1], 1.4, { text: (v) => v.toFixed(1) }),
+    wave: range("Wavelength", [0.6, 1.6, 0.05], 1.1, { text: (v) => v.toFixed(2) }),
+    paths: range("Paths kept in the pilot wave", [0, 400, 10], 120, { advanced: true, whole: true, text: String, note: "Those of the first particles since the start. Each is worked out from the wave when its particle lands." }),
+    branches: range("Branches drawn in many worlds", [3, 25, 1], 9, { advanced: true, whole: true, look: true, text: String, note: "Into how many parts the picture cuts the screen. That is a choice for the eye: the theory gives every part its weight, but no number of worlds." }),
+  },
+  clock: { unit: "passes", step: 0.05, pace: () => 0.22 },
+  still: 9.45,
+  simulate: (p, { random }) => new Stories(p, { random }),
+  readings: ({ hits, fringe, off, crossed, checked }) => ({ hits, fringe, pathsChecked: checked, farthestOff: off, crossed }),
+  again: { label: "Clear the screen", act: "clear", play: false },
+  sound: {
+    says: "One drop for each dot, and only one, though four pictures show it. Its pitch is where on the screen the dot lands: low at the bottom, high at the top.",
+    hear: ({ frame, t }, was) => {
+      const before = was.frame.hits;
+      const fresh = Math.min(Math.max(frame.hits - before, 0), 12);
+      return Array.from({ length: fresh }, (_, i) => {
+        const at = frame.dots[2 * ((frame.hits - fresh + i) % ROOM)] / REACH;
+        return { body: "tick", pitch: 700 * 2 ** (1.4 * at), seconds: 0.09, loud: 0.22, t: was.t + ((t - was.t) * (i + 0.5)) / fresh };
+      });
+    },
+  },
+  pictures: {
+    stage: canvas(draw, {
+      label: "The same double slit in four pictures: Copenhagen, many worlds, pilot wave and QBism. The dots on the four screens are the same dots. A press on a picture shows it alone.",
+      scroll: "free",
+      hand: {
+        down: (p, { keep }) => {
+          keep.press = [p.x, p.y];
+          return "loose";
+        },
+        up: (p, state, view) => {
+          const { press } = state.keep;
+          state.keep.press = null;
+          if (!press || Math.hypot(p.x - press[0], p.y - press[1]) > 10) return;
+          if (state.params.show !== "all") return void view.set({ show: "all" });
+          const found = layout(state).panels.find(({ x, y, w, h }) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h);
+          if (found) view.set({ show: found.view });
+        },
+        cancel: (p, { keep }) => void (keep.press = null),
+      },
+    }),
+    chart: canvas(chart, { label: "The dots counted along the screen, with the chance they are drawn from as a line" }),
+  },
+  words: [STORY, "Nothing measured here can tell the four apart. Each has |ψ|² for the dots, and gets there by its own road."],
+  tell: ({ hits, fringe, met, crossed, checked }, { show, open }) => ({
+    story: STORIES[show],
+    figure: [count(hits), `${hits === 1 ? "dot" : "dots"}, the same in all four`],
+    key: "Bars count the dots along the screen. The line is |ψ|², the chance that they are drawn from in all four.",
+    rows: [
+      ["Fringe spacing, λL/d", open === "both" ? fringe.toFixed(1) : "one slit, no fringes"],
+      ["Pilot wave: paths that end on their dot", `${count(met)} of ${count(checked)}`],
+      ...(open === "both" ? [["Pilot wave: paths that cross the middle", crossed ? String(crossed) : "none"]] : []),
+    ],
+  }),
+  notes: [
+    ["Why the dots are the same", "Each particle gets one random number u from 0 to 1. Its dot is the place on the screen with a share u of |ψ|² below it, which is Born's rule. That one list of dots is in all four pictures. In three of them u stands for nothing that was there before. In the pilot wave it is the start: the place at the slits with a share u of |ψ|² below it. The path from there comes from the guiding equation alone, and it ends on the dot, to three decimals or better."],
+    ["Copenhagen", "This is a family of views and not one doctrine. Bohr took the wave as a symbol, so for him there was no real wave to collapse. Heisenberg did speak of a collapse, and von Neumann wrote it down as a rule. So the wave that goes out in the picture can be read as an event or as the end of a calculation. What the views share is that the experiment as a whole gives one result, and chances are all that can be said ahead of it."],
+    ["Many worlds", "After Everett. Branches come from decoherence: the screen and all around it take up a record of where the particle is, and the records no longer interfere. That happens gradually and has no sharp grain, so nobody can count the worlds. The picture cuts the screen into as many parts as you like, and only the weight of each part means something. Why weights should act as chances for whoever lives in a branch is argued over: there are derivations of Born's rule, by Deutsch and Wallace among others, and there are critics. The tree follows the first particle of each pass, along the branch that has the dots you see."],
+    ["Pilot wave", "After de Broglie and Bohm. The velocity is v = (ħ/m) Im(ψ′/ψ), with the ψ of the other pictures. Paths of one particle never meet, because each place has one velocity. The two halves of this experiment mirror each other, so no path crosses the middle, and a dot in the upper half came through the upper slit. The dots match if the starts are spread as |ψ|², which the theory takes as its equilibrium. The wave is not used up. For several entangled particles the velocity of each depends at once on where the others are, so the theory is openly nonlocal, as Bell's theorem demands of any theory of its kind."],
+    ["QBism", "After Fuchs, Mermin and Schack. A quantum state belongs to the agent who uses it and holds what that agent expects from their own actions. So the curve is in the agent's head, and none is drawn between slits and screen. Born's rule is advice on how bets have to fit together. A friend who has not looked yet still has the whole curve, and neither of the two is wrong."],
+    ["Can an experiment decide?", "Not this one. The four agree on every number here, as long as the starts in the pilot wave are spread as |ψ|². Average paths like these were measured with single photons in 2011 (Kocsis and others, Science 332, 1170). All four views predict that result too, so it is no evidence for one of them. Theories in which the wave really collapses, by a law of its own, are something else: they change the numbers, and experiments look for that."],
+    ["What it assumes", "One particle without spin, in natural units with ħ = m = 1. It flies to the screen at a steady speed, so the distance from the slits stands for the time, and only the spread along the screen is worked out, exactly. The slits have soft edges: 95% of what one lets through is within its width. Particles that miss the screen are left out. The wave comes past as a train, so that it can be seen to move, and each distance has its brightest place equally bright. Hue is phase. How far across the screen a dot stands means nothing."],
+  ],
+});
+
+/** Where things go: the four panels, or the one that is shown. */
+function layout({ w, h, room, params }) {
+  const gutter = w < 620 ? 12 : Math.min(40, 0.035 * w);
+  const head = w < 620 ? 40 : 58;
+  const bottom = h - 10 - (room ? room + 4 : 0);
+  // On a phone one under the other, unless that would leave them too low to read.
+  const stacked = w < 1.15 * (bottom - head) && bottom - head > 400;
+  const shown = params.show === "all" ? VIEWS : VIEWS.filter(([id]) => id === params.show);
+  const columns = shown.length === 1 || stacked ? 1 : 2;
+  const rows = shown.length / columns;
+  const gap = [columns === 2 ? Math.min(44, Math.max(14, 0.045 * w)) : 0, stacked ? 8 : 16];
+  const [wide, tall] = [(w - 2 * gutter - gap[0] * (columns - 1)) / columns, (bottom - head - gap[1] * (rows - 1)) / rows];
+  return {
+    gutter, head,
+    panels: shown.map(([view, title], i) => ({ view, title, x: gutter + (i % columns) * (wide + gap[0]), y: head + Math.floor(i / columns) * (tall + gap[1]), w: wide, h: tall })),
+  };
+}
+
+function draw(c, state) {
+  const { frame, theme, w } = state;
+  const { gutter, head, panels } = layout(state);
+  const small = w < 620;
+  const { hits } = frame;
+  // What it is all about, in large letters.
+  const words = hits === 0 ? "Four stories of one experiment" : hits === 1 ? "Four stories, the same dot" : `Four stories, the same ${count(hits)} dots`;
+  c.font = `${small ? 21 : 30}px ${SERIF}`;
+  c.fillStyle = theme.strong;
+  c.textAlign = "center";
+  c.fillText(words, w / 2, small ? 26 : 38, w - 2 * gutter);
+  c.textAlign = "left";
+  for (const panel of panels) story(c, state, panel, head);
+}
+
+/** One of the four: the flight from the slits, the screen, and to its right what this story says about the chances. */
+function story(c, { frame, params, theme, keep, still }, { view, title, x, y, w, h }) {
+  const { landed, phase, distance, slits, curve } = frame;
+  const title_ = 15;
+  const top = y + title_ + 7;
+  const tall = h - title_ - 7;
+  const strip = Math.min(Math.max(0.1 * w, 30), 64);
+  const aside = Math.min(0.29 * w, 260);
+  const field = { x, w: w - strip - aside };
+  const screen = x + field.w;
+  const px = (v) => x + ((v + BEFORE) / (distance + BEFORE)) * field.w;
+  const py = (v) => top + ((REACH - v) / (2 * REACH)) * tall;
+
+  c.font = `600 ${title_}px ${SANS}`;
+  c.fillStyle = theme.strong;
+  c.textBaseline = "alphabetic";
+  c.fillText(title, x, y + 11);
+  const named = c.measureText(title).width;
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  const says = SAYS[view][landed ? 1 : 0];
+  const apart = named * (still ? 1.2 : 1) + 12; // a still only guesses how wide words are
+  if (apart + c.measureText(says).width <= w) c.fillText(says, x + apart, y + 11);
+
+  const front = -BEFORE - 2 * LENGTH + (phase / PASS.land) * (distance + BEFORE + 2 * LENGTH); // where the middle of the wave train is
+  // In QBism there is no wave in the room. In Copenhagen it is gone with the result. In the other two it goes on.
+  if (view !== "qbism" && !(view === "copenhagen" && landed)) train(c, { frame, theme, keep: (keep.train ??= {}), front }, [x, top, field.w, tall]);
+
+  // The paths so far, then the one that is under way.
+  if (view === "pilot-wave") {
+    const at = ([t, v]) => [px((t / frame.end) * distance), py(v)];
+    const faint = Math.min(0.75, Math.max(0.3, 6 / Math.sqrt(frame.paths.length + 1)));
+    for (const path of frame.paths) polyline(c, path.map(at), theme.veil(0.8 * faint), field.w < 260 ? 0.65 : 0.9);
+    const gone = landed ? frame.now.path : [];
+    if (landed) polyline(c, gone.map(at), theme.strong, 1.8);
+    else if (front > 0) {
+      const t = (front / distance) * frame.end;
+      const i = frame.now.path.findIndex((p) => p[0] >= t);
+      const [a, b] = [frame.now.path[Math.max(i - 1, 0)], frame.now.path[Math.max(i, 0)]];
+      const s = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0;
+      const here = [t, a[1] + (b[1] - a[1]) * s];
+      polyline(c, [...frame.now.path.slice(0, Math.max(i, 1)), here].map(at), theme.strong, 1.8);
+      disc(c, ...at(here), 4.5, theme.strong, theme.paper, 1.5);
+    }
+  }
+
+  // The wall with its slits.
+  let from = -REACH;
+  c.fillStyle = theme.bar;
+  for (const [lo, hi] of [...slits, [REACH, REACH]]) {
+    c.fillRect(px(0) - 2, py(lo), 4, py(from) - py(lo));
+    from = hi;
+  }
+
+  // The screen, seen from the front. The dots are the same in every panel: this is one list, drawn by one line of code.
+  c.fillStyle = theme.well;
+  c.fillRect(screen, top, strip, tall);
+  polyline(c, [[screen, top], [screen, top + tall]], theme.rule, 1.5);
+  const { dots } = frame;
+  const size = Math.max(1.1, Math.min(3.2, 2.2 * Math.sqrt((strip * tall) / 9000) * (dots.length > 1200 ? 0.75 : 1)));
+  c.fillStyle = theme.grain;
+  const [first, room] = [still ? Math.max(0, dots.length - 2 * 900) : 0, strip - 6];
+  for (let i = first; i < dots.length; i += 2) c.fillRect(screen + 3 + dots[i + 1] * room - size / 2, py(dots[i]) - size / 2, size, size);
+  // The newest one, for a moment.
+  if (landed) {
+    const at = [screen + 3 + frame.across * room, py(frame.now.y)];
+    const s = Math.min((phase - PASS.land) / 0.12, 1);
+    if (s < 1) disc(c, ...at, 4 + 12 * s, null, theme.veil(1 - s), 2);
+    disc(c, ...at, 3.2, theme.strong);
+  }
+
+  const side = [screen + strip, top, aside, tall];
+  if (view === "many-worlds") tree(c, { frame, params, theme, py }, side);
+  else if (view === "pilot-wave") ends(c, { frame, theme, py }, side);
+  else chances(c, { curve, theme, py, frame, agent: view === "qbism" }, side);
+  if (view === "qbism") {
+    c.fillStyle = theme.soft;
+    c.font = `13px ${SANS}`;
+    c.textAlign = "center";
+    const lines = field.w > 270 ? ["No wave is drawn here.", "It is among the agent's expectations."] : tall < 60 || field.w < 125 ? ["No wave", "out here."] : ["No wave here.", "It is in what the", "agent expects."];
+    lines.forEach((line, i) => c.fillText(line, (px(0) + screen) / 2, top + tall / 2 + 17 * (i - (lines.length - 1) / 2) + 4));
+    c.textAlign = "left";
+  }
+}
+
+/** The wave between the slits and the screen, as a train on its way. It is the same picture in every panel that has it. */
+function train(c, { frame, theme, keep, front }, at) {
+  const { map: { columns, rows, re, im }, distance, k } = frame;
+  const { light, ground } = theme;
+  const t = front / k;
+  const [cos, sin] = [Math.cos((k * k * t) / 2), -Math.sin((k * k * t) / 2)];
+  const long = BEFORE + distance;
+  const sizes = Float32Array.from({ length: columns }, (_, i) => {
+    const x = ((i + 0.5) / columns) * long - BEFORE;
+    return Math.exp(-((x - front) ** 2) / (4 * LENGTH ** 2)) * (x < 0 ? 0.6 : 1);
+  });
+  pixels(c, {
+    width: columns, height: rows, at, keep, key: `${frame.pass} ${front} ${theme.name} ${k} ${distance} ${frame.slits}`,
+    fill: (out) => {
+      for (let j = 0, q = 0, p = 0; j < rows; j++) {
+        for (let i = 0; i < columns; i++, q++, p += 4) {
+          const glow = Math.min(1.15 * sizes[i] * Math.hypot(re[q], im[q]), 1);
+          const rgb = glow > 0.004 ? phaseColour(re[q] * cos - im[q] * sin, re[q] * sin + im[q] * cos) : [0, 0, 0];
+          for (let n = 0; n < 3; n++) {
+            const lit = ground[n] - glow * (ground[n] - rgb[n] * (light ? 0.8 : 1));
+            out[p + n] = 255 * (lit <= 0.0031308 ? 12.92 * lit : 1.055 * Math.min(lit, 1) ** (1 / 2.4) - 0.055);
+          }
+          out[p + 3] = 255;
+        }
+      }
+    },
+  });
+}
+
+/** The curve of chances beside the screen. With a result it is all at one place. For an agent it is in their head. */
+function chances(c, { curve, theme, py, frame, agent }, [x, y, w, h]) {
+  const { landed, now } = frame;
+  const head = agent ? Math.min(26, 0.24 * w) : 0;
+  const [left, wide] = [x + (agent ? 8 : 4), w - head - (agent ? 20 : 10)];
+  if (agent) {
+    bubble(c, [x + 4, y + 1, w - head - 6, h - 2], theme);
+    const r = Math.min(head * 0.36, 8.5);
+    const [hx, hy] = [x + w - r * 1.5, y + h - 2.8 * r];
+    disc(c, hx - 2.1 * r, hy - 1.7 * r, r * 0.34, theme.soft);
+    disc(c, hx - 1.2 * r, hy - 1.5 * r, r * 0.22, theme.soft);
+    disc(c, hx, hy, r, theme.ink);
+    c.beginPath();
+    c.arc(hx, y + h, 1.5 * r, Math.PI, 2 * Math.PI);
+    c.closePath();
+    c.fillStyle = theme.ink;
+    c.fill();
+  }
+  if (landed) {
+    polyline(c, [[left, py(now.y)], [left + wide, py(now.y)]], theme.strong, 3);
+    return;
+  }
+  hump(c, curve, theme, py, [left, wide], true);
+}
+function hump(c, { y, p }, theme, py, [left, wide], filled) {
+  const most = Math.max(...p);
+  const line = Array.from(y, (v, i) => [left + (p[i] / most) * wide, py(v)]);
+  if (filled) {
+    c.beginPath();
+    [[left, line[0][1]], ...line, [left, line.at(-1)[1]]].forEach(([a, b], i) => c[i ? "lineTo" : "moveTo"](a, b));
+    c.fillStyle = theme.veil(0.16);
+    c.fill();
+  }
+  polyline(c, line, theme.strong, 1.6);
+}
+function bubble(c, [x, y, w, h], theme) {
+  const r = Math.min(12, w / 4);
+  const quarter = Math.PI / 2;
+  c.beginPath();
+  c.arc(x + w - r, y + r, r, -quarter, 0);
+  c.arc(x + w - r, y + h - r, r, 0, quarter);
+  c.arc(x + r, y + h - r, r, quarter, 2 * quarter);
+  c.arc(x + r, y + r, r, 2 * quarter, 3 * quarter);
+  c.closePath();
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1.2;
+  c.stroke();
+}
+
+/** Where the paths have ended, as bars, with |ψ|² as a line. */
+function ends(c, { frame, theme, py }, [x, , w]) {
+  const { bins, hits, curve } = frame;
+  const [left, wide] = [x + 4, w - 10];
+  const most = Math.max(...curve.p);
+  const step = (2 * REACH) / BINS;
+  const enough = hits > 150; // fewer make no shape
+  const long = Math.max(most, ...(enough ? bins.map((n) => n / hits / step) : [0]));
+  if (enough) {
+    c.fillStyle = theme.bar;
+    bins.forEach((n, i) => {
+      const [a, b] = [py(-REACH + (i + 1) * step), py(-REACH + i * step)];
+      c.fillRect(left, a + 0.4, (n / hits / step / long) * wide, Math.max(b - a - 0.8, 0.6));
+    });
+  }
+  hump(c, curve, theme, py, [left, (wide * most) / long], false);
+}
+
+/** Every landing splits the branch it happens in. One fan for each of the last passes, along the branch with the dots that show. */
+function tree(c, { frame, params: { branches: n }, theme, py }, [x, y, w, h]) {
+  const { sums, tree: past, landed, phase } = frame;
+  const bands = Array.from({ length: n }, (_, i) => {
+    const [a, b] = [(240 * i) / n, (240 * (i + 1)) / n];
+    const at = (v) => sums[Math.floor(v)] + (sums[Math.min(Math.floor(v) + 1, 240)] - sums[Math.floor(v)]) * (v % 1);
+    return { y: REACH * ((a + b) / 240 - 1), weight: at(b) - at(a) };
+  });
+  const heaviest = Math.max(...bands.map((b) => b.weight));
+  const thick = (b) => 3.4 * (b.weight / heaviest);
+  const mine = (v) => Math.min(n - 1, Math.max(0, Math.floor(((v + REACH) / (2 * REACH)) * n)));
+  const column = (w - 10) / TREE;
+  const grown = landed ? Math.min((phase - PASS.land) / 0.16, 1) : 1;
+  const last = past.length - 1;
+  // The newest fan opens at the right edge, and what is older moves off to the left as it opens.
+  const right = past.length > TREE ? TREE + 1 - grown : past.length;
+  const at = (i) => x + 3 + (right - (last - i)) * column;
+  c.save();
+  c.beginPath();
+  c.rect(x + 1, y - 2, w, h + 4);
+  c.clip();
+  past.forEach((v, i) => {
+    const from = [at(i) - column, i ? py(bands[mine(past[i - 1])].y) : py(0)];
+    const s = i === last ? grown : 1;
+    const own = mine(v);
+    const end = (b) => [from[0] + column * s, from[1] + (py(b.y) - from[1]) * s];
+    const branch = (b, colour, wide) => {
+      const [ex, ey] = end(b);
+      polyline(c, [from, [ex, ey]], colour, wide);
+      // It splits as well at the next landing, and only the beginning of that is drawn. The newest have their own dot at the end.
+      if (i < last && colour !== theme.strong) for (const lean of [-1, 0, 1]) polyline(c, [[ex, ey], [ex + column * 0.24, ey + lean * column * 0.13]], theme.veil(0.3), Math.max(0.3, wide / 3));
+      if (i === last) disc(c, ex, ey, colour === theme.strong ? 3.2 : 1.8, colour);
+    };
+    bands.forEach((b, j) => j !== own && branch(b, theme.veil(0.4), Math.max(0.35, thick(b))));
+    branch(bands[own], theme.strong, Math.max(1.4, thick(bands[own])));
+  });
+  c.restore();
+}
+
+/** Bars for the dots, and as a line the chance that they are drawn from. */
+function chart(c, { frame, theme, w, h }) {
+  const { bins, hits, curve } = frame;
+  const step = (2 * REACH) / BINS;
+  const line = Array.from(curve.y, (v, i) => [((v + REACH) / (2 * REACH)) * w, curve.p[i] * step * Math.max(hits, 1)]);
+  const top = 1.06 * Math.max(...bins, ...line.map((p) => p[1]));
+  const y = (v) => h - 1 - (v / top) * (h - 4);
+  c.fillStyle = theme.rule;
+  c.fillRect(0, h - 1, w, 1);
+  c.fillStyle = theme.bar;
+  bins.forEach((n, i) => c.fillRect((i * w) / BINS + 0.5, y(n), w / BINS - 1, h - 1 - y(n)));
+  polyline(c, line.map(([x, v]) => [x, y(v)]), theme.strong, 2);
+}
+return { default: it_, SCREEN, PASS, VIEWS, fired, Stories };
 })();
 
 // demos/ion-gate.js
@@ -29368,116 +30966,6 @@ class Stirred {
 return { EVERY, PARTS, ROW, ANY, gridFor, densityFor, startOf, Stirred };
 })();
 
-// demos/kit/axes.js
-const m_demos_kit_axes_js = (() => {
-// The frame of a chart: axes with ticks, numbers and names, and a legend. The curves are the caller's.
-
-const { polyline } = m_demos_kit_draw_js;
-
-/** The next of 1, 2, 5, 10, 20 … that is not below `v`, for the end of an axis that is not to change with every value. */
-function round(v) {
-  const p = 10 ** Math.floor(Math.log10(Math.max(v, 1e-12)));
-  return [1, 2, 5, 10].map((m) => m * p).find((x) => x >= v * (1 - 1e-9));
-}
-const plain = (v) => String(+v.toPrecision(6)).replace("-", "−");
-/** Even ticks from `a` to `b`, some four or five of them. */
-function even(a, b, most = 5) {
-  const step = round((b - a) / most);
-  const out = [];
-  for (let i = Math.ceil(a / step - 1e-9); i * step <= b + 1e-9 * step; i++) out.push([i * step, plain(i * step)]);
-  return out;
-}
-/** Even ticks from 0 to an end that `round` gave, with one at the end. */
-const upTo = (end) => {
-  const parts = Number(end.toExponential(0)[0]) === 2 ? 4 : 5;
-  return Array.from({ length: parts + 1 }, (_, i) => [(i * end) / parts, plain((i * end) / parts)]);
-};
-const UP = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"];
-const power = (n) => (n === 0 ? "1" : n === 1 ? "10" : `10${n < 0 ? "⁻" : ""}${[...String(Math.abs(n))].map((d) => UP[d]).join("")}`);
-/** Powers of ten from 10^a to 10^b. */
-const decades = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [10 ** (a + i), power(a + i)]);
-/** 1, 2 and 5 times powers of ten that lie between `a` and `b`. */
-function ratios(a, b) {
-  const out = [];
-  for (let e = Math.floor(Math.log10(a)); e <= Math.log10(b); e++) for (const m of [1, 2, 5]) if (m * 10 ** e >= a * 0.999 && m * 10 ** e <= b * 1.001) out.push([m * 10 ** e, plain(m * 10 ** e)]);
-  return out;
-}
-
-/**
- * Draws a frame at [x, y, w, h] and the axes around it: `{ bottom, top, left, right }`, each `{ at, ticks, name, colour }`, where `at(v)` is where a value stands and
- * `ticks` are `[value, words]`. Numbers that would run into each other are left out.
- */
-function axes(c, theme, [x, y, w, h], { bottom, top, left, right }) {
-  c.strokeStyle = theme.rule;
-  c.lineWidth = 1;
-  c.strokeRect(x, y, w, h);
-  for (const [it, base, way] of [[bottom, y + h, 1], [top, y, -1]]) {
-    if (!it) continue;
-    c.fillStyle = it.colour ?? theme.soft;
-    let last = -Infinity;
-    for (const [v, words] of it.ticks) {
-      const at = it.at(v);
-      if (at < x - 0.5 || at > x + w + 0.5) continue;
-      polyline(c, [[at, base], [at, base - way * 4]], theme.rule, 1);
-      const wide = c.measureText(words).width;
-      const from = Math.min(Math.max(at - wide / 2, x - 6), x + w + 6 - wide);
-      if (from < last + 7) continue;
-      c.textAlign = "left";
-      c.fillText(words, from, way > 0 ? base + 13 : base - 5);
-      last = from + wide;
-    }
-    if (it.name) {
-      c.textAlign = "center";
-      c.fillText(it.name, x + w / 2, way > 0 ? base + 28 : base - 19);
-    }
-  }
-  for (const [it, base, way] of [[left, x, -1], [right, x + w, 1]]) {
-    if (!it) continue;
-    c.fillStyle = it.colour ?? theme.soft;
-    let last = Infinity;
-    let wide = 0;
-    for (const [v, words] of [...it.ticks].sort((a, b) => a[0] - b[0])) {
-      const at = it.at(v);
-      if (at < y - 0.5 || at > y + h + 0.5) continue;
-      polyline(c, [[base, at], [base - way * 4, at]], theme.rule, 1);
-      if (last - at < 13) continue;
-      c.textAlign = way < 0 ? "right" : "left";
-      c.fillText(words, base + way * 5, Math.max(at + 4, y + 8));
-      wide = Math.max(wide, c.measureText(words).width);
-      last = at;
-    }
-    if (it.name) {
-      c.save();
-      c.translate(base + way * (wide + 10) + (way > 0 ? 9 : 0), y + h / 2);
-      c.rotate(-Math.PI / 2);
-      c.textAlign = "center";
-      c.fillText(it.name, 0, 0);
-      c.restore();
-    }
-  }
-}
-
-/**
- * A row of names along `y`, each with a piece of its line before it: `[words, colour, width, dash, off]`. Says where each stands, as `[x0, x1]`, so that a press can find
- * it, and `null` for one that has no room.
- */
-function legend(c, theme, list, [x, y, w]) {
-  c.textAlign = "left";
-  let at = x;
-  return list.map(([words, colour, wide = 2, dash = [], off = false]) => {
-    const long = 18 + c.measureText(words).width;
-    if (at + long > x + w) return null;
-    const from = at;
-    polyline(c, [[at, y - 4], [at + 14, y - 4]], off ? theme.line : colour, wide, dash);
-    c.fillStyle = off ? theme.rule : theme.ink;
-    c.fillText(words, at + 18, y);
-    at += long + 12;
-    return [from, from + long];
-  });
-}
-return { round, even, upTo, power, decades, ratios, axes, legend };
-})();
-
 // demos/kit/maps.js
 const m_demos_kit_maps_js = (() => {
 // Colour maps for a picture of one number at each place, where hue is not wanted for a phase: ink on paper, and two that people know from elsewhere.
@@ -31234,176 +32722,6 @@ function chart(c, { frame, params, w, h, theme }) {
   polyline(c, [[0, h - 2], [w, h - 2]], theme.rule, 1);
 }
 return { default: it_, BINS, lumps, carry, eased, Frames };
-})();
-
-// demos/parts/billiard.js
-const m_demos_parts_billiard_js = (() => {
-// The states of a particle between hard walls, high up as well as low down, for a box that is the same left to right and upside down.
-//
-// In a flat box a state is a sum of plane waves that all have its own wavenumber k, so only the wall has to be got right: a few waves for every
-// wavelength along it, and no grid. The waves that vanish on the wall are found for a whole window of k at once, by Vergini and Saraceno's
-// scaling method (Physical Review E 52, 2204, 1995). It rests on this: a state blown up by a hair is still a solution, one of slightly smaller k,
-// and is zero on a wall blown up by the same hair. So what a sum has on the wall, F, grows as the square of how far k is from the state's own, and
-// dF/dk over F says how far that is.
-//
-// The symmetry sorts the states into four classes, even or odd each way, so a quarter of the box is enough, with cosines or sines each way.
-
-const { qm } = m_demos_kit_qm_js;
-
-const { PI, abs, ceil, cos, max, min, sin, sqrt } = Math;
-const WINDOW = 0.4; // how wide a window of k is, times the box's reach: the error grows as the cube of the way to its edge
-const LOOSE = 0.05; // what a state may have on the wall, against its usual size inside. A true one has less than a hundredth
-const KEEP = 1e-13; // of the largest eigenvalue of F: below that a sum of waves is next to nothing everywhere, and says nothing
-const CLASSES = [["even", "even"], ["even", "odd"], ["odd", "even"], ["odd", "odd"]]; // left to right, and upside down
-
-/** Places and weights of the Gauss-Legendre rule of `n` points on 0 to 1. */
-function gauss(n) {
-  return Array.from({ length: n }, (_, i) => {
-    let x = cos((PI * (i + 0.75)) / (n + 0.5));
-    let slope = 1;
-    for (let turn = 0; turn < 8; turn++) {
-      let [p, before] = [1, 0];
-      for (let j = 1; j <= n; j++) [p, before] = [((2 * j - 1) * x * p - (j - 1) * before) / j, p];
-      slope = (n * (x * p - before)) / (x * x - 1);
-      x -= p / slope;
-    }
-    return [(1 - x) / 2, 1 / ((1 - x * x) * slope * slope)];
-  });
-}
-
-/** cos or sin of k·s for a wave that is even or odd, and its slope along s. */
-const wave = (parity, u) => (parity === "even" ? cos(u) : sin(u));
-const slope = (parity, u) => (parity === "even" ? -sin(u) : cos(u));
-
-/**
- * One class of states with k from `k - half` to `k + half`. `wall(n)` gives points on the quarter's outer wall as [x, y, nx, ny, w]: a place, the way
- * out, and a length of wall. Each state is { k, of, c }: its class, and what it has of each wave cos or sin(k x cos θ) · cos or sin(k y sin θ), with
- * the directions θ evenly spread over the quarter, so that it is whole over the whole box.
- */
-function near(wall, reach, of, k, half) {
-  const [px, py] = of;
-  const n = ceil((k * reach) / 2) + 6;
-  const points = wall(ceil(0.7 * k * reach) + 20);
-  const m = points.length;
-  const ways = Array.from({ length: n }, (_, i) => [cos(((i + 0.5) * PI) / (2 * n)), sin(((i + 0.5) * PI) / (2 * n))]);
-  // Each wave on the wall, and how it changes there as everything is blown up, both with the weight 1 / (r·n) that makes the states apart from each other.
-  const still = ways.map(() => new Float64Array(m));
-  const grows = ways.map(() => new Float64Array(m));
-  points.forEach(([x, y, nx, ny, w], q) => {
-    const root = sqrt(w / (x * nx + y * ny));
-    ways.forEach(([a, b], i) => {
-      const [u, v] = [k * x * a, k * y * b];
-      still[i][q] = root * wave(px, u) * wave(py, v);
-      grows[i][q] = (root / k) * (u * slope(px, u) * wave(py, v) + v * wave(px, u) * slope(py, v));
-    });
-  });
-  const dot = (a, b) => {
-    let sum = 0;
-    for (let q = 0; q < m; q++) sum += a[q] * b[q];
-    return sum;
-  };
-  const F = new Float64Array(n * n);
-  for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) F[i * n + j] = F[j * n + i] = dot(still[i], still[j]);
-  const { values, vectors } = qm.matrix.eigh({ n, re: F, im: new Float64Array(n * n) });
-  // The sums of waves that count, each made so that it has 1 on the wall, and dF/dk between them.
-  const kept = Array.from(values.keys()).filter((i) => values[i] > KEEP * values[n - 1]);
-  const mixed = (rows, i) => {
-    const out = new Float64Array(m);
-    for (let j = 0; j < n; j++) {
-      const c = vectors.re[j * n + i] / sqrt(values[i]);
-      for (let q = 0; q < m; q++) out[q] += c * rows[j][q];
-    }
-    return out;
-  };
-  const [A, B] = [kept.map((i) => mixed(still, i)), kept.map((i) => mixed(grows, i))];
-  const s = kept.length;
-  const D = new Float64Array(s * s);
-  for (let i = 0; i < s; i++) for (let j = 0; j <= i; j++) D[i * s + j] = D[j * s + i] = dot(A[i], B[j]) + dot(B[i], A[j]);
-  const found = qm.matrix.eigh({ n: s, re: D, im: new Float64Array(s * s) });
-  const states = [];
-  for (let l = 0; l < s; l++) {
-    const off = -2 / found.values[l];
-    if (!(off >= -half && off < half)) continue;
-    const own = k + off;
-    const c = new Float64Array(n);
-    for (let i = 0; i < s; i++) {
-      const share = found.vectors.re[i * s + l] / sqrt(values[kept[i]]);
-      for (let j = 0; j < n; j++) c[j] += share * vectors.re[j * n + kept[i]];
-    }
-    // Rellich: ∫|ψ|² over the box is ∮ (r·n) (∂ψ/∂n)² / 2k² round its wall, here four times a quarter.
-    let [whole, on, long] = [0, 0, 0];
-    for (const [x, y, nx, ny, w] of points) {
-      let [d, psi] = [0, 0];
-      ways.forEach(([a, b], i) => {
-        const [u, v] = [own * x * a, own * y * b];
-        psi += c[i] * wave(px, u) * wave(py, v);
-        d += c[i] * own * (nx * a * slope(px, u) * wave(py, v) + ny * b * wave(px, u) * slope(py, v));
-      });
-      whole += (4 * w * (x * nx + y * ny) * d * d) / (2 * own * own);
-      on += w * psi * psi;
-      long += w;
-    }
-    // Whichever sign it came with, the first large part is made positive.
-    const most = c.reduce((m, v) => max(m, abs(v)), 0);
-    const lead = c.find((v) => abs(v) > 0.51 * most);
-    states.push({ k: own, of, loose: sqrt(on / long / whole), c: c.map((v) => v / (sqrt(whole) * (lead < 0 ? -1 : 1))) });
-  }
-  return states;
-}
-
-/** Whether two states of one class with nearly the same k are one state, found from two windows: by their values at a few places. */
-function same(a, b, spots) {
-  let [ab, aa, bb] = [0, 0, 0];
-  for (const [x, y] of spots) {
-    const [[u], [v]] = [paint(a, [x], [y]), paint(b, [x], [y])];
-    ab += u * v;
-    aa += u * u;
-    bb += v * v;
-  }
-  return abs(ab) > 0.98 * sqrt(aa * bb);
-}
-/**
- * The lowest `count` states of the box whose quarter has the wall `wall(n)`, in the order of their k. `area` is the whole box's, and `reach` how far
- * the wall is from the middle at most.
- */
-function levels({ wall, reach, area }, count) {
-  const spots = wall(6).map(([x, y], i) => [x * (0.25 + 0.05 * i), y * (0.8 - 0.05 * i)]);
-  const out = [];
-  let last = []; // those of the window before
-  let half = 0;
-  // No box has a state below the lowest of a circle with as much room: Faber and Krahn.
-  for (let k = 0.99 * 2.404826 * sqrt(PI / area); out.length < count + 8; k += half) {
-    half = min(WINDOW / reach, 0.03 * k) / 2;
-    k += half;
-    // Neighbouring windows overlap, so that a state between two of them is not lost, and is then counted once.
-    const now = CLASSES.flatMap((of) => near(wall, reach, of, k, 1.04 * half)).filter(({ loose }) => loose * sqrt(area) < LOOSE);
-    out.push(...now.filter((it) => !last.some((was) => was.of === it.of && abs(was.k - it.k) < 0.2 * half && same(was, it, spots))));
-    last = now;
-    if (k > 4 * sqrt((4 * PI * count) / area) + 4) throw new Error("the box has too few states: its wall must be wrong");
-  }
-  // Twins, as a circle has, share a k but for rounding, and go by class.
-  return out.sort((a, b) => (abs(a.k - b.k) > 1e-7 ? a.k - b.k : CLASSES.indexOf(a.of) - CLASSES.indexOf(b.of))).slice(0, count);
-}
-
-/** A state at the places `x` by `y`, as rows along y. */
-function paint({ k, of: [px, py], c }, x, y, out = new Float64Array(x.length * y.length)) {
-  const n = c.length;
-  const [across, up] = [new Float64Array(x.length * n), new Float64Array(y.length * n)];
-  for (let i = 0; i < n; i++) {
-    const [a, b] = [cos(((i + 0.5) * PI) / (2 * n)), sin(((i + 0.5) * PI) / (2 * n))];
-    for (let q = 0; q < x.length; q++) across[q * n + i] = c[i] * wave(px, k * x[q] * a);
-    for (let q = 0; q < y.length; q++) up[q * n + i] = wave(py, k * y[q] * b);
-  }
-  for (let p = 0, at = 0; p < x.length; p++) {
-    for (let q = 0; q < y.length; q++, at++) {
-      let sum = 0;
-      for (let i = 0; i < n; i++) sum += across[p * n + i] * up[q * n + i];
-      out[at] = sum;
-    }
-  }
-  return out;
-}
-return { CLASSES, gauss, levels, paint };
 })();
 
 // demos/scars.js
@@ -36089,6 +37407,7 @@ const calmCondensate = m_demos_calm_condensate_js.default;
 const carpet = m_demos_carpet_js.default;
 const cat = m_demos_cat_js.default;
 const catchElectron = m_demos_catch_js.default;
+const collapse = m_demos_collapse_js.default;
 const condensate = m_demos_condensate_js.default;
 const densityMatrix = m_demos_density_matrix_js.default;
 const eigenstates = m_demos_eigenstates_js.default;
@@ -36103,6 +37422,7 @@ const hanburyBrownTwiss = m_demos_hanbury_brown_twiss_js.default;
 const hongOuMandel = m_demos_hong_ou_mandel_js.default;
 const hydrogen = m_demos_hydrogen_js.default;
 const interferometer = m_demos_interferometer_js.default;
+const interpretations = m_demos_interpretations_js.default;
 const ionGate = m_demos_ion_gate_js.default;
 const jaynesCummings = m_demos_jaynes_cummings_js.default;
 const noughts = m_demos_noughts_js.default;
@@ -36130,7 +37450,7 @@ const zeno = m_demos_zeno_js.default;
 const { know } = m_demos_kit_known_js;
 
 const demos = [
-  tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
+  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
@@ -38444,7 +39764,12 @@ const make = (tag, name, parent, text) => {
 /** Sets a text only where it changed, so that a selection in it survives. */
 const put = (e, text) => e.textContent !== text && (e.textContent = text);
 
-const tidy = (v) => String(+v.toPrecision(5));
+/** A number as a field shows it. A long one goes by powers of ten, 1e8 for 100000000, or its box would cut it off. */
+const tidy = (v) => {
+  const kept = +v.toPrecision(5);
+  const [plain, short] = [String(kept), kept.toExponential().replace("e+", "e")];
+  return plain.length > 7 && short.length < plain.length ? short : plain;
+};
 /** A field for a number, with its unit after it. */
 function box(parent, p) {
   const wrap = make("span", "exact", parent);

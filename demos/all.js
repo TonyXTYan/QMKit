@@ -10,6 +10,7 @@ import calmCondensate from "./calm-condensate.js";
 import carpet from "./carpet.js";
 import cat from "./cat.js";
 import catchElectron from "./catch.js";
+import collapse from "./collapse.js";
 import condensate from "./condensate.js";
 import densityMatrix from "./density-matrix.js";
 import eigenstates from "./eigenstates.js";
@@ -24,6 +25,7 @@ import hanburyBrownTwiss from "./hanbury-brown-twiss.js";
 import hongOuMandel from "./hong-ou-mandel.js";
 import hydrogen from "./hydrogen.js";
 import interferometer from "./interferometer.js";
+import interpretations from "./interpretations.js";
 import ionGate from "./ion-gate.js";
 import jaynesCummings from "./jaynes-cummings.js";
 import noughts from "./noughts.js";
@@ -51,7 +53,7 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
+  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
