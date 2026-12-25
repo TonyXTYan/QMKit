@@ -9,6 +9,9 @@ import { $, parse, run as pass, settle } from "../page.mjs";
 import * as U from "../../../demos/parts/universe.js";
 import { anomalies, beta, run as flow, theory } from "../../../js/gauge.js";
 import { charted, draw, hand, layout, places, scaled } from "../../../demos/parts/universe-view.js";
+import { SCHEMES, huesOf, keyHigh, statesOf } from "../../../demos/parts/universe-colours.js";
+import { Recorder } from "../../../demos/kit/draw.js";
+import { themes } from "../../../demos/kit/style.js";
 import demo from "../../../demos/universe.js";
 import { mount, run } from "../../../demos/index.js";
 
@@ -324,14 +327,75 @@ test("keys do all that a hand does", () => {
   assert.equal(b.it.frame.universe.fermions.q, undefined);
 });
 test("nothing lies on top of anything else in any preset, on a laptop and on a phone", () => {
-  for (const id of Object.keys(U.UNIVERSES)) {
+  for (const id of Object.keys(U.UNIVERSES)) for (const colours of ["plain", "particles"]) {
     for (const [w, h] of [[1000, 700], [700, 560], [390, 560]]) {
-      const it = make({ universe: id });
+      const it = make({ universe: id, colours });
       it.seek(it.end);
-      const { at, size } = places({ frame: it.frame, keep: {}, w, h, head: 50, room: 50, hands: true });
+      const { at, size } = places({ frame: it.frame, params: it.params, keep: {}, w, h, head: 50, room: 50, hands: true });
       const all = Object.entries(at);
       for (const [a, [x, y]] of all) for (const [b, [u, v]] of all) if (a < b) assert.ok(Math.abs(x - u) >= size.w - 0.5 || Math.abs(y - v) >= size.h - 6, `${id} at ${w}: ${a} and ${b}`);
     }
+  }
+});
+
+// --- the colours ---------------------------------------------------------------------------------------------------------------------------
+const inside = (id, field, change = (u) => u) => { const j = U.judge(change(U.universe(id))); return statesOf(j.fields.find((f) => f.id === field), j.forces).map(({ colour, Q }) => `${colour ? "q" : "l"} ${Math.round(6 * Q)}`); };
+test("a family is the same matter in every universe that has it: quarks and leptons with their electric charges", () => {
+  // As left-handed fields and in sixths: u, d, their antiparticles, ν, e and e's antiparticle, and where there is one the antiparticle of a right-handed ν.
+  const ours = [...Array(3).fill("q 4"), ...Array(3).fill("q -2"), ...Array(3).fill("q -4"), ...Array(3).fill("q 2"), "l 0", "l -6", "l 6"].sort();
+  const all = (id) => { const j = U.judge(U.universe(id)); return j.fields.filter((f) => !f.scalar).flatMap((f) => statesOf(f, j.forces)).map(({ colour, Q }) => `${colour ? "q" : "l"} ${Math.round(6 * Q)}`).sort(); };
+  for (const id of ["ours", "extra", "georgi"]) assert.deepEqual(all(id), ours, id);
+  for (const id of ["neutrinos", "mirror", "patisalam", "ten"]) assert.deepEqual(all(id), [...ours, "l 0"].sort(), id);
+  assert.deepEqual(inside("ours", "ℓ"), ["l 0", "l -6"], "the neutrino is the upper one");
+  assert.deepEqual(inside("ours", "q"), ["q 4", "q 4", "q 4", "q -2", "q -2", "q -2"], "three colours side by side");
+  assert.deepEqual(inside("ours", "H"), ["l 6", "l 0"]);
+  assert.deepEqual(inside("georgi", "H"), ["q -2", "q -2", "q -2", "l 6", "l 0"], "the Higgs field is in it");
+  // With five colours a proton is three u and two d, and still has the charge of an electron the other way.
+  assert.deepEqual(["q", "ℓ"].map((id) => { const j = U.judge(U.universe("five")); return statesOf(j.fields.find((f) => f.id === id), j.forces); }).map((all) => (all.length > 2 ? 3 * all[0].Q + 2 * all[5].Q : -all[1].Q).toFixed(3)), ["1.000", "1.000"]);
+});
+test("in every representation the electric charges of SU(4), SU(5) and SO(10) add up to 0, and all states are there", () => {
+  for (const [id, force, reps] of [["patisalam", "four", ["4", "4bar", "6", "10", "15"]], ["georgi", "one", ["5", "5bar", "10", "10bar", "15", "24"]], ["ten", "one", ["10", "16", "16bar"]]]) {
+    for (const rep of reps) {
+      const j = U.judge(U.add(U.universe(id), { [force]: rep }).universe);
+      const f = j.fields.find((it) => it.id === "ψ₁");
+      const states = statesOf(f, j.forces);
+      assert.equal(states.length, f.dim, `${id} ${rep}`);
+      near(states.reduce((s, { Q }) => s + Q, 0), 0, 1e-9, `${id} ${rep}`);
+    }
+  }
+});
+test("what a scheme can't tell stays grey", () => {
+  const { matter, carriers, steps, bar } = themes.dark;
+  const hues = (colours, u, field) => { const frame = U.judge(u); const it = huesOf({ params: { colours, show: "balance" }, frame, theme: themes.dark }); return it.states(frame.fields.find((f) => f.id === field)); };
+  const ours = U.universe("ours");
+  assert.deepEqual(hues("particles", ours, "ℓ"), [matter[2], matter[1]]);
+  assert.deepEqual(hues("particles", ours, "H"), [carriers[3], carriers[3]]);
+  assert.deepEqual(hues("charge", ours, "q"), [...Array(3).fill(steps[1]), ...Array(3).fill(steps[0])]);
+  assert.deepEqual(hues("charge", ours, "ℓ"), [bar, steps[2]]);
+  assert.equal(hues("particles", U.change(ours, "eᶜ", { Y: "5/6" }), "eᶜ"), null, "no lepton of ours");
+  assert.deepEqual(hues("charge", U.change(ours, "eᶜ", { Y: "5/6" }), "eᶜ"), [steps[2]]);
+  assert.equal(hues("charge", U.removeForce(ours, "Y"), "q"), null, "no electric charge without hypercharge");
+  assert.deepEqual(hues("particles", U.removeForce(ours, "Y"), "q"), Array(6).fill(matter[0]));
+  const more = U.addForce(ours, "SU(3)");
+  assert.equal(hues("particles", U.change(more.universe, "eᶜ", { [more.name]: "3" }), "eᶜ"), null, "a force of which nothing is known");
+  assert.equal(huesOf({ params: { colours: "plain", show: "balance" }, frame: U.judge(ours), theme: themes.dark }), null);
+});
+test("a scheme shows in every picture and both styles with its key, and only then is there a colour", () => {
+  for (const [colours] of SCHEMES) for (const theme of Object.values(themes)) for (const show of ["balance", "forces", "lagrangian"]) for (const id of ["ours", "patisalam", "extra", "empty"]) for (const [w, h] of [[1100, 640], [360, 520]]) {
+    const it = make({ universe: id, colours, show });
+    it.seek(30);
+    const state = { frame: it.frame, params: it.params, t: 30, w, h, theme, keep: {}, hands: true, still: false, head: 0, room: 0, ratio: 1 };
+    const c = new Recorder("t");
+    demo.pictures.stage.still(c, state);
+    const svg = c.svg(w, h, { title: "t", paper: theme.paper });
+    const what = `${colours}, ${theme.name}, ${show}, ${id}, ${w} wide`;
+    const here = [...theme.matter, ...theme.carriers, ...theme.steps].filter((hue) => svg.includes(hue));
+    const key = huesOf(state)?.key ?? [];
+    if (!key.length) { assert.deepEqual(here, [], what); assert.equal(keyHigh(state), 0, what); continue; }
+    for (const [hue, name] of key) assert.ok(svg.includes(hue) && svg.includes(`>${name}<`), `${what}: ${name}`);
+    for (const hue of here) assert.ok(key.some(([it]) => it === hue), `${what}: a colour without a word`);
+    if (id !== "empty") assert.ok(here.some((hue) => svg.split(hue).length > 2), `${what}: only the key has a colour`);
+    assert.ok(keyHigh(state) < 0.16 * h, what);
   }
 });
 

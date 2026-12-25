@@ -14,6 +14,20 @@ It starts with our own universe. The physics comes from [`js/gauge.js`](../js/ga
 
 A particle is drawn as its states. The dots side by side are the states under the first force, such as the three colours of a quark, and those below each other the states under the others. Rings stand for a mirror-image representation, such as $\bar 3$. Squares in a dashed frame are scalars.
 
+### The colours
+
+"Colours" has three schemes, in the hues of the Standard Model lab, with a key under the picture. The lab starts without one. The colours are no phases.
+
+| Scheme | What has a colour |
+|---|---|
+| By particle | each state by what it is: quark, charged lepton, neutrino or scalar. In the Lagrangian and the chart also the forces |
+| By force | each force, in the chart and in the Lagrangian. A particle has a mark on its edge for each force that it feels, and a pair of scales one for each force that it is about |
+| By electric charge | each state, darker or lighter with the size of its charge |
+
+One particle can hold several kinds. In our universe $\ell$ is a neutrino above an electron. In SU(5) the $\bar 5$ is three antiquarks, an electron and a neutrino, and in SO(10) the 16 is a whole family. On the scales such a particle is striped, with as much of each colour as it has states of that kind, and in the Lagrangian the stripes are a line under its term.
+
+The electric charge is $T_3 + Y$, or $`T_{3L} + T_{3R} + \tfrac12(B - L)`$ where left and right are alike, and in the larger groups what that becomes there. This takes for granted that the forces break as ours do. Pull a lepton to another charge and it is no longer one of ours, so it turns grey. So does what feels a new force of more than one boson, because the lab can't know what that does to it. Copies are one particle here, so there is no scheme by generation.
+
 **A puzzle to begin with** is "Only quarks: find the rest". Three scales tip. Which two particles level them?
 
 ## What the scales weigh

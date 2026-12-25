@@ -9,6 +9,7 @@ import {
   UNIVERSES, WEIGHS, abelianOf, add, addForce, change, changeForce, families, fate, forceOf, judge, listed, mirrored, opened, readRep, remove, removeForce, simpleOf, strength, tray, universe, verdict,
 } from "./parts/universe.js";
 import { chart, draw, hand } from "./parts/universe-view.js";
+import { SCHEMES } from "./parts/universe-colours.js";
 import { bench } from "./parts/universe-tools.js";
 
 const { abs, cos, exp, floor, max, min, sign, sin, sqrt } = Math;
@@ -313,6 +314,7 @@ export default define({
   thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
   params: {
     show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"]], "balance", { look: true }),
+    colours: choice("Colours", SCHEMES, "plain", { look: true }),
     universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe),
     families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, note: "Copies of each kind of matter. Nobody knows why ours has three." }),
     top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as the rest, and none of this can be trusted. The chart always reaches past the energy where the forces start." }),
@@ -381,6 +383,7 @@ export default define({
     ["What the scales weigh", "A force acts on a quantum field through its bosons. Draw a triangle of matter with a boson at each corner: if the sum over all kinds of matter is not 0, the symmetry that the force rests on is broken by quantum physics, and chances no longer add up to 100%. This is called an anomaly. Each pair of scales is one such sum, with what counts as plus on one side and as minus on the other. The scales with gravity have two gravitons at the corners."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
+    ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has."],
     ["Everything left-handed", "All matter is written as left-handed fields. A right-handed electron appears as its antiparticle, eᶜ, which is left-handed and has the opposite charge. This is only a way of writing, but it makes one list of everything."],
     ["Why these charges?", "Take away the leptons and try to level the scales again. With the quarks fixed there is hardly any choice: one pair with the charge −1/2 and one lone particle with +1. That is why an atom of hydrogen is neutral. The quarks know nothing of the electron, but the scales tie the two together."],
     ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order 1/α is a straight line against the logarithm of energy, and b in the figures is its slope, times 2π and turned over. In our universe the three lines come close to each other and miss."],

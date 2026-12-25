@@ -364,6 +364,7 @@ What stays as it is in every style:
 - **Light itself:** the spectra in Name that star and the camera pictures in Ghost imaging are black where there is no light.
 - **A photograph:** Schrödinger's portrait in Fourier flight, and the maps beside it, stay dark on a light page, where they would be a negative.
 - **The headset:** the scenes are dark, because what they draw glows.
+- **Colour schemes:** Build your own universe can colour particles, forces and charges, from `matter`, `carriers` and `steps` in a style. They are no phases, the lab says so, and they are off to begin with.
 - **The grid:** its moving pictures are recordings on black.
 - **Frames:** a page under `embed/` goes by `?theme=` alone, whatever a reader has picked on the site, and is dark without it.
 

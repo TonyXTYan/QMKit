@@ -488,22 +488,22 @@ const barred = (id) => id.replace(/^./u, (ch) => ch + MACRON).normalize("NFC");
 /** A charge in front of a coupling. */
 const factor = ({ value, text }) => (abs(value) === 1 ? "" : `${text.replace(/^[+−]/u, "")} `);
 const flip = { "+": "−", "−": "+" };
-/** What D_μ does to a field, term by term. The signs are those of the Standard Model's lab. */
+/** What D_μ does to a field, piece by piece, each with the force that it comes from. The signs are those of the Standard Model's lab. */
 function covariant(field, forces) {
   const parts = forces.map((f) => {
     if (f.abelian) {
       const q = field.charges[f.name];
-      return q.value === 0 ? null : `${q.value > 0 ? f.sign : flip[f.sign]} i ${factor(q)}${f.coupling} ${f.boson}_μ`;
+      return q.value === 0 ? null : [`${q.value > 0 ? f.sign : flip[f.sign]} i ${factor(q)}${f.coupling} ${f.boson}_μ`, f.name];
     }
     const rep = field.reps.find((r) => r.force === f.name);
-    return rep && `${f.sign} i ${f.coupling} ${f.kind === "SU(2)" && rep.dim === 2 ? `½τ^${f.index}` : `T^${f.index}`} ${f.boson}^${f.index}_μ`;
+    return rep && [`${f.sign} i ${f.coupling} ${f.kind === "SU(2)" && rep.dim === 2 ? `½τ^${f.index}` : `T^${f.index}`} ${f.boson}^${f.index}_μ`, f.name];
   }).filter(Boolean);
-  return { parts, all: parts.length ? `(∂_μ ${parts.join(" ")})` : "∂_μ" };
+  return parts.length ? [["(∂_μ", null], ...parts.flatMap((p) => [[" ", null], p]), [")", null]] : [["∂_μ", null]];
 }
 /** What a field feels, as short as it goes: strong 3, left 2, B−L +1/3. */
 const feels = (f, forces) => forces.map((k) => (k.abelian ? f.charges[k.name].value !== 0 && `${k.short} ${f.charges[k.name].text}` : f.reps.filter((r) => r.force === k.name).map((r) => `${k.short} ${r.text}`)[0])).filter(Boolean).join(", ") || "feels nothing";
 /**
- * The Lagrangian as lines `{ math, words, field, force }`. In `math`, ^ and _ raise and lower the letter or the {…} behind them. Fermions are all left-handed. Terms between matter and
+ * The Lagrangian as lines `{ math, parts, words, field, force }`, where `parts` is the maths in pieces, each with the force that it is due to. In `math`, ^ and _ raise and lower the letter or the {…} behind them. Fermions are all left-handed. Terms between matter and
  * scalars, and the potential of the scalars, are named and not worked out.
  */
 export function lagrangian(j) {
@@ -513,11 +513,12 @@ export function lagrangian(j) {
   }));
   for (const f of j.fields) {
     if (!f.copies) continue;
-    const { all } = covariant(f, j.forces);
+    const derived = covariant(f, j.forces);
+    const around = (before, after) => { const parts = [[before, null], ...derived, [after, null]]; return { math: parts.map(([text]) => text).join(""), parts, field: f.id }; };
     const times = f.copies > 1 ? `${f.copies} copies` : "";
     lines.push(f.scalar
-      ? { math: f.real ? `+ ½ [${all} ${f.id}]²` : `+ |${all} ${f.id}|²`, field: f.id, words: [f.known ? capital(f.known) : `A scalar field, ${feels(f, j.forces)}`, times].filter(Boolean).join(", ") }
-      : { math: `+ i ${barred(f.id)} γ^μ ${all} ${f.id}`, field: f.id, words: [f.known ? capital(f.known) : capital(feels(f, j.forces)), times].filter(Boolean).join(", ") });
+      ? { ...(f.real ? around("+ ½ [", ` ${f.id}]²`) : around("+ |", ` ${f.id}|²`)), words: [f.known ? capital(f.known) : `A scalar field, ${feels(f, j.forces)}`, times].filter(Boolean).join(", ") }
+      : { ...around(`+ i ${barred(f.id)} γ^μ `, ` ${f.id}`), words: [f.known ? capital(f.known) : capital(feels(f, j.forces)), times].filter(Boolean).join(", ") });
   }
   if (j.fields.some((f) => f.scalar && f.copies)) {
     lines.push({ math: `− V(${j.fields.filter((f) => f.scalar && f.copies).map((f) => f.id).join(", ")})`, words: "How the scalars act on themselves: not worked out here" });

@@ -6246,11 +6246,16 @@ const DEFAULT = "dark";
  *   mid     the lesser of two bars     trough  what a bar fills           cover   how well a button on a picture hides it, from 0 to 1
  *   grain   single dots by the thousand        plate, opening             a sheet with holes, lit from behind
  *   apart   three hues for a picture that has to tell three things apart and says that they are no phases
+ *   matter, carriers   three hues and four more, for a picture that needs seven, those of one group further apart than the two groups are
+ *   steps   three steps of one hue, for how much there is of something, the most of it furthest from the paper
  */
 const usual = (light, { paper, ink, soft, bar, rule, line, well }) => ({
   text: ink, panel: well, code: line, mid: bar, trough: line, cover: light ? 0.7 : 0.55,
   grain: light ? rule : ink, plate: light ? soft : line, opening: light ? paper : soft,
   apart: light ? ["#166b9b", "#ae531b", "#187943"] : ["#67c5ed", "#ed9c65", "#71d9a1"],
+  matter: light ? ["#1d3c92", "#9c0c00", "#008576"] : ["#0696e3", "#d57809", "#2bd1b5"],
+  carriers: light ? ["#976b00", "#c04b79", "#7765c8", "#2c530e"] : ["#d0c415", "#e84f9a", "#c29bfe", "#499f25"],
+  steps: light ? ["#3a7fd6", "#1a50ac", "#0a2a80"] : ["#2b6fd0", "#5ba3f6", "#a4dcff"],
 });
 /** Linear light of what a 3D picture has besides its wave, and how strong colours, shadows and brightness are on its paper. */
 const depth = (light) => (light
@@ -41532,22 +41537,22 @@ const barred = (id) => id.replace(/^./u, (ch) => ch + MACRON).normalize("NFC");
 /** A charge in front of a coupling. */
 const factor = ({ value, text }) => (abs(value) === 1 ? "" : `${text.replace(/^[+−]/u, "")} `);
 const flip = { "+": "−", "−": "+" };
-/** What D_μ does to a field, term by term. The signs are those of the Standard Model's lab. */
+/** What D_μ does to a field, piece by piece, each with the force that it comes from. The signs are those of the Standard Model's lab. */
 function covariant(field, forces) {
   const parts = forces.map((f) => {
     if (f.abelian) {
       const q = field.charges[f.name];
-      return q.value === 0 ? null : `${q.value > 0 ? f.sign : flip[f.sign]} i ${factor(q)}${f.coupling} ${f.boson}_μ`;
+      return q.value === 0 ? null : [`${q.value > 0 ? f.sign : flip[f.sign]} i ${factor(q)}${f.coupling} ${f.boson}_μ`, f.name];
     }
     const rep = field.reps.find((r) => r.force === f.name);
-    return rep && `${f.sign} i ${f.coupling} ${f.kind === "SU(2)" && rep.dim === 2 ? `½τ^${f.index}` : `T^${f.index}`} ${f.boson}^${f.index}_μ`;
+    return rep && [`${f.sign} i ${f.coupling} ${f.kind === "SU(2)" && rep.dim === 2 ? `½τ^${f.index}` : `T^${f.index}`} ${f.boson}^${f.index}_μ`, f.name];
   }).filter(Boolean);
-  return { parts, all: parts.length ? `(∂_μ ${parts.join(" ")})` : "∂_μ" };
+  return parts.length ? [["(∂_μ", null], ...parts.flatMap((p) => [[" ", null], p]), [")", null]] : [["∂_μ", null]];
 }
 /** What a field feels, as short as it goes: strong 3, left 2, B−L +1/3. */
 const feels = (f, forces) => forces.map((k) => (k.abelian ? f.charges[k.name].value !== 0 && `${k.short} ${f.charges[k.name].text}` : f.reps.filter((r) => r.force === k.name).map((r) => `${k.short} ${r.text}`)[0])).filter(Boolean).join(", ") || "feels nothing";
 /**
- * The Lagrangian as lines `{ math, words, field, force }`. In `math`, ^ and _ raise and lower the letter or the {…} behind them. Fermions are all left-handed. Terms between matter and
+ * The Lagrangian as lines `{ math, parts, words, field, force }`, where `parts` is the maths in pieces, each with the force that it is due to. In `math`, ^ and _ raise and lower the letter or the {…} behind them. Fermions are all left-handed. Terms between matter and
  * scalars, and the potential of the scalars, are named and not worked out.
  */
 function lagrangian(j) {
@@ -41557,11 +41562,12 @@ function lagrangian(j) {
   }));
   for (const f of j.fields) {
     if (!f.copies) continue;
-    const { all } = covariant(f, j.forces);
+    const derived = covariant(f, j.forces);
+    const around = (before, after) => { const parts = [[before, null], ...derived, [after, null]]; return { math: parts.map(([text]) => text).join(""), parts, field: f.id }; };
     const times = f.copies > 1 ? `${f.copies} copies` : "";
     lines.push(f.scalar
-      ? { math: f.real ? `+ ½ [${all} ${f.id}]²` : `+ |${all} ${f.id}|²`, field: f.id, words: [f.known ? capital(f.known) : `A scalar field, ${feels(f, j.forces)}`, times].filter(Boolean).join(", ") }
-      : { math: `+ i ${barred(f.id)} γ^μ ${all} ${f.id}`, field: f.id, words: [f.known ? capital(f.known) : capital(feels(f, j.forces)), times].filter(Boolean).join(", ") });
+      ? { ...(f.real ? around("+ ½ [", ` ${f.id}]²`) : around("+ |", ` ${f.id}|²`)), words: [f.known ? capital(f.known) : `A scalar field, ${feels(f, j.forces)}`, times].filter(Boolean).join(", ") }
+      : { ...around(`+ i ${barred(f.id)} γ^μ `, ` ${f.id}`), words: [f.known ? capital(f.known) : capital(feels(f, j.forces)), times].filter(Boolean).join(", ") });
   }
   if (j.fields.some((f) => f.scalar && f.copies)) {
     lines.push({ math: `− V(${j.fields.filter((f) => f.scalar && f.copies).map((f) => f.id).join(", ")})`, words: "How the scalars act on themselves: not worked out here" });
@@ -41583,6 +41589,146 @@ function latex(j) {
 return { forceOf, listed, said, TODAY, UNIVERSES, universe, isU1, abelianOf, simpleOf, FIELDS, add, remove, change, mirrored, GROUPS, FORCES_MOST, addForce, removeForce, changeForce, families, strength, opened, file, smallest, choices, readRep, tray, known, WEIGHS, judge, number, verdict, scaleOf, fate, lagrangian, latex };
 })();
 
+// demos/parts/universe-colours.js
+const m_demos_parts_universe_colours_js = (() => {
+// The colour schemes of demos/universe.js, with the hues and the names of the Standard Model lab: what each state of a particle and each force is coloured by. The hues are in
+// kit/style.js, and here they are no phases. What a scheme can't tell stays grey.
+
+const { SANS, polyline } = m_demos_kit_draw_js;
+
+const { abs, ceil, min } = Math;
+/** The settings, each with its words. There is none by generation, as here all copies of a particle are one. */
+const SCHEMES = [["plain", "None"], ["particles", "By particle"], ["forces", "By force"], ["charge", "By electric charge"]];
+
+// --- what is inside a particle ----------------------------------------------------------------------------------------------------
+// A state is { colour, Q }: whether it has the three colours, 0 for none, 1 as a quark has them and 2 in another way, and its electric charge.
+const [NONE, QUARK, OTHER] = [0, 1, 2];
+const list = (n, colour, Q) => Array.from({ length: n }, () => ({ colour, Q }));
+const minus = (states) => states.map(({ colour, Q }) => ({ colour, Q: -Q }));
+const joined = (a, b, sign, both) => ({ colour: a.colour && b.colour ? both : a.colour || b.colour, Q: a.Q + sign * b.Q });
+/** The states of a representation of SU(N), from those of its smallest: two of them at once with or without order, or one and the mirror image of another. */
+function inside(base, dim, strong) {
+  const n = base.length;
+  if (dim === n) return base;
+  if (dim === (n * (n - 1)) / 2) return base.flatMap((a, i) => base.slice(0, i).map((b) => joined(a, b, 1, strong ? OTHER : QUARK)));
+  if (dim === (n * (n + 1)) / 2) return base.flatMap((a, i) => base.slice(0, i + 1).map((b) => joined(a, b, 1, OTHER)));
+  return dim === n * n - 1 ? base.flatMap((a) => base.map((b) => joined(a, b, -1, OTHER))).slice(0, -1) : null; // the last is one of those without a charge
+}
+/** Where our forces are in a larger one: three colours and a lepton in SU(4), and in SU(5) three colours and the two states that the weak force turns into each other. */
+const FOUR = [...list(3, QUARK, 1 / 6), ...list(1, NONE, -1 / 2)];
+const FIVE = [...list(3, QUARK, -1 / 3), ...list(1, NONE, 1), ...list(1, NONE, 0)];
+function carried({ name, kind }, { dim, barred }) {
+  const n = Number(kind.match(/^SU\((\d+)\)$/u)?.[1]);
+  const base = name === "colour" ? n > 2 && list(n, QUARK, 0) : name === "four" && n === 4 ? FOUR : name === "one" && n === 5 ? FIVE : null;
+  if (base) {
+    const states = inside(base, dim, name === "colour");
+    return states && barred ? minus(states) : states;
+  }
+  if (["weak", "L", "R"].includes(name) && n === 2) return Array.from({ length: dim }, (_, k) => ({ colour: NONE, Q: (dim - 1) / 2 - k }));
+  if (name !== "one" || kind !== "SO(10)") return null;
+  if (dim === 10) return [...FIVE, ...minus(FIVE)];
+  const family = [...inside(FIVE, 10), ...minus(FIVE), ...list(1, NONE, 0)];
+  return dim === 16 ? (barred ? minus(family) : family) : null;
+}
+/** What is to be added to these for the electric charge, or null where nothing says which of the charges it is: Q itself, T₃ + Y, or both T₃ and half of B − L. */
+function rest(field, forces) {
+  const has = (name, kind) => forces.some((f) => f.name === name && f.kind === kind);
+  const of = (name) => field.charges[name]?.value ?? 0;
+  if (!field.charges && forces.some((f) => f.abelian)) return null; // one that is still in the tray has no charge yet
+  if (has("Q", "U(1)")) return of("Q");
+  if (has("weak", "SU(2)") && has("Y", "U(1)")) return of("Y");
+  if (has("L", "SU(2)") && has("R", "SU(2)")) return has("BL", "U(1)") ? of("BL") / 2 : has("four", "SU(4)") ? 0 : null;
+  return has("one", "SU(5)") || has("one", "SO(10)") ? 0 : null;
+}
+/**
+ * The states of a field as { colour, Q }, those of the first force running fastest, as its dots are drawn. `colour` is null where a force has something that this doesn't know, and `Q`
+ * where nothing says what the electric charge is.
+ */
+function statesOf(field, forces) {
+  const more = rest(field, forces);
+  let all = [{ colour: NONE, Q: 0 }];
+  let sure = true;
+  for (const rep of field.reps) {
+    const own = carried(forces.find((f) => f.name === rep.force), rep);
+    if (!own) sure = false;
+    const those = own ?? list(rep.dim, NONE, 0);
+    all = those.length * all.length > 400 ? (sure = false, all) : those.flatMap((b) => all.map((a) => joined(a, b, 1, OTHER)));
+  }
+  // Rounded to the sixtieths that a hand can reach, so that 2/3 is 2/3 however it was added up.
+  return all.map(({ colour, Q }) => ({ colour: sure ? colour : null, Q: sure && more !== null ? Math.round((Q + more) * 5040) / 5040 : null }));
+}
+
+// --- the schemes -------------------------------------------------------------------------------------------------------------------
+const LIKE = { Y: 0, Q: 0, BL: 0, colour: 1, four: 1, weak: 2, L: 2, R: 2 }; // which force of ours each is, as a place in `carriers`
+/** The kind of matter as a place in `matter`, or null for what ours has not: something without colour and with half an electron's charge, say. */
+const kind = ({ colour, Q }) => (colour === QUARK ? 0 : colour !== NONE ? null : { 0: 2, 1: 1 }[Q === null ? "" : abs(Q)] ?? null);
+const third = (Q) => min(ceil(3 * abs(Q) - 1e-9), 3);
+/** The forces with their colours for the key. Those that share one are named together. */
+function forceKey(forces, hue, ink) {
+  const by = new Map();
+  for (const f of forces) by.set(hue(f.name) ?? ink, [...(by.get(hue(f.name) ?? ink) ?? []), f.short]);
+  return [...by].map(([colour, names]) => [colour, names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]]);
+}
+const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: ["h", "i", "j"], bar: "k", ink: "l" }; // to measure a key without a style
+/**
+ * A scheme in a style, for one of the three pictures, or null for none: `states(field)` the colour of each state or null for all, `force(name)` that of a force or null, `felt` whether
+ * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour.
+ */
+function huesOf({ params: { colours, show }, frame: { forces }, theme = PLAIN }) {
+  const { matter, carriers, steps, bar, ink } = theme;
+  const force = (name) => carriers[LIKE[name]] ?? null;
+  const states = (f, by) => { const all = statesOf(f, forces).map(by); return all.some((it) => it) ? all : null; };
+  const named = () => forceKey(forces, force, ink);
+  if (colours === "particles") {
+    const those = [[matter[0], "quarks"], [matter[1], "charged leptons"], [matter[2], "neutrinos"], [carriers[3], "scalars"]];
+    return { force, states: (f) => states(f, f.scalar ? () => carriers[3] : (s) => matter[kind(s)] ?? null), key: show === "forces" ? named() : show === "lagrangian" ? [...those, ...named()] : those };
+  }
+  if (colours === "forces") return { force, states: () => null, felt: true, key: named() };
+  if (colours !== "charge") return null;
+  return {
+    force: () => null, states: (f) => states(f, ({ Q }) => (Q === null ? null : [bar, ...steps][third(Q)])),
+    key: show === "forces" ? [] : [[bar, "no electric charge"], [steps[0], "up to ⅓"], [steps[1], "up to ⅔"], [steps[2], "1 (an electron's) or more"]],
+  };
+}
+/** The one colour that all states have, or null. */
+const single = (all) => (all?.every((it) => it && it === all[0]) ? all[0] : null);
+/** The states as stripes: [[colour or null, how many], …]. */
+function stripes(all) {
+  const by = new Map();
+  for (const it of all) by.set(it, (by.get(it) ?? 0) + 1);
+  return [...by];
+}
+
+// --- the key -----------------------------------------------------------------------------------------------------------------------
+const ROW = 17;
+/** The key in rows no wider than `wide`. The words are taken as wide as they can get, so that a still and a page agree. */
+function rowsOf(key, wide) {
+  let [x, row] = [0, 0];
+  return key.map(([colour, name]) => {
+    const w = 38 + 6.3 * name.length;
+    if (x && x + w > wide) [x, row] = [0, row + 1];
+    x += w;
+    return [colour, name, x - w, row];
+  });
+}
+/** How much height the key takes under a picture. */
+function keyHigh(state) {
+  const key = huesOf({ ...state, theme: undefined })?.key;
+  return key?.length ? ROW * (rowsOf(key, state.w - 24).at(-1)[3] + 1) + 6 : 0;
+}
+function drawKey(c, x, y, wide, { key }, theme) {
+  c.font = `11.5px ${SANS}`;
+  c.textAlign = "left";
+  for (const [colour, name, at, row] of rowsOf(key, wide)) {
+    const mid = y + ROW * (row + 0.5);
+    polyline(c, [[x + at, mid], [x + 16 + at, mid]], colour, 3);
+    c.fillStyle = theme.soft;
+    c.fillText(name, x + 22 + at, mid + 4);
+  }
+}
+return { SCHEMES, statesOf, huesOf, single, stripes, keyHigh, drawKey };
+})();
+
 // demos/parts/universe-view.js
 const m_demos_parts_universe_view_js = (() => {
 // The three pictures of demos/universe.js: the particles by their charge with a pair of scales for each condition, the strengths of the forces against energy, and the
@@ -41591,6 +41737,7 @@ const m_demos_parts_universe_view_js = (() => {
 const { axes, power } = m_demos_kit_axes_js;
 const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
 const { lagrangian, said, verdict } = m_demos_parts_universe_js;
+const { drawKey, huesOf, keyHigh, single, stripes } = m_demos_parts_universe_colours_js;
 const { Fraction } = m_js_gauge_js;
 
 const { PI, abs, ceil, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
@@ -41614,15 +41761,15 @@ function fitted(c, text, wide) {
   while (end > 1 && c.measureText(`${text.slice(0, end)}…`).width > wide) end--;
   return `${text.slice(0, end).trimEnd()}…`;
 }
-/** The states of a field as dots: those of the first force side by side, those of the others below each other. Rings for the mirror image of a representation. */
-function dots(c, { reps, scalar }, first, x, y, w, h, colour) {
+/** The states of a field as dots: those of the first force side by side, those of the others below each other. Rings for the mirror image of a representation. `hues` has a colour for each. */
+function dots(c, { reps, scalar }, first, x, y, w, h, ink, hues) {
   const across = reps.find((r) => r.force === first)?.dim ?? 1;
   const down = reps.filter((r) => r.force !== first).reduce((s, r) => s * r.dim, 1);
   let [cols, rows] = [across, down];
   if (down === 1 && across > 5) cols = across === 10 ? 5 : ceil(sqrt(across * 1.4)), rows = ceil(across / cols);
   if (across === 1 && down > 4) rows = ceil(sqrt(down)), cols = ceil(down / rows);
   if (cols > 9 || rows > 6) {
-    c.fillStyle = colour;
+    c.fillStyle = single(hues) ?? ink;
     c.font = `600 13px ${SANS}`;
     c.textAlign = "center";
     c.fillText(fitted(c, reps.map((r) => r.text).join("×"), w), x + w / 2, y + h / 2 + 5);
@@ -41634,6 +41781,7 @@ function dots(c, { reps, scalar }, first, x, y, w, h, colour) {
   let left = across * down;
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols && left > 0; i++, left--) {
+      const colour = hues?.[j * cols + i] ?? ink;
       const [px, py] = [x + w / 2 + (i - (cols - 1) / 2) * step, y + h / 2 + (j - (rows - 1) / 2) * step];
       if (scalar) {
         c.fillStyle = c.strokeStyle = colour;
@@ -41681,8 +41829,12 @@ function maths(c, text, x, y, size, ink) {
 }
 
 // --- where things are ------------------------------------------------------------------------------------------------------------
+/** What a picture leaves free at the bottom: what lies on it there, and the key of its colours. */
+const under = (state) => (state.room ?? 0) + (state.keyless ? 0 : keyHigh(state));
 /** The parts of the first picture: the particles, the tray under them, and the scales. */
-function layout({ frame, w, h, head = 0, room = 0, hands }) {
+function layout(state) {
+  const { frame, w, h, head = 0, hands } = state;
+  const room = under(state);
   const scales = frame.conditions.length;
   const [top, bottom] = [head + 6, h - room - (room && w < 600 ? 4 : 0) - 6];
   const high = bottom - top;
@@ -41772,14 +41924,20 @@ function scaled(state) {
 const inside = ([x, y, w, h], p, more = 0) => p.x >= x - more && p.y >= y - more && p.x <= x + w + more && p.y <= y + h + more;
 
 // --- the first picture -----------------------------------------------------------------------------------------------------------
-function chip(c, field, [x, y], size, first, { theme, lit, dim, held, words, age = 1 }) {
+/** A short line for each force that something is about, in the force's colour. */
+function marks(c, names, hues, theme, x, y) {
+  names.forEach((name, k) => { const px = x + (k - (names.length - 1) / 2) * 11; polyline(c, [[px - 4, y], [px + 4, y]], hues.force(name) ?? theme.ink, 3); });
+}
+const feltBy = (field) => [...field.reps.map((r) => r.force), ...Object.keys(field.charges ?? {}).filter((name) => field.charges[name].value !== 0)];
+function chip(c, field, [x, y], size, first, { theme, hues, lit, dim, held, words, age = 1 }) {
   const grow = held ? 1.08 : 0.4 + 0.6 * min(1, age);
   const [w, h] = [size.w * grow, size.h * grow];
   c.globalAlpha = dim ? 0.38 : min(1, max(age, 0.02));
   box(c, x - w / 2, y - h / 2, w, h, 8, theme.paper, lit ? theme.strong : theme.rule, lit ? 2 : 1.2, field.scalar ? [4, 3] : []);
   const ink = lit ? theme.strong : theme.ink;
-  const under = 15;
-  dots(c, field, first, x - w / 2 + 5, y - h / 2 + 3, w - 10, h - under - 4, ink);
+  const below = 15;
+  dots(c, field, first, x - w / 2 + 5, y - h / 2 + 3, w - 10, h - below - 4, ink, hues?.states(field));
+  if (hues?.felt) marks(c, feltBy(field), hues, theme, x, y - h / 2 + 0.5);
   c.textAlign = "center";
   c.font = `${field.scalar ? "italic " : ""}14px ${SERIF}`;
   c.fillStyle = ink;
@@ -41812,7 +41970,7 @@ function ticks(fields, axis, reach, high) {
 }
 
 function stage(c, state) {
-  const { frame, theme, keep, hands, w } = state;
+  const { frame, theme, hues, keep, hands, w } = state;
   const { fields, axis, picked, weighed, forces } = frame;
   const on = layout(state);
   const { at, size, reach, y: yOf } = places(state);
@@ -41862,7 +42020,7 @@ function stage(c, state) {
   for (const f of order) {
     const share = scale?.shares.find((s) => s.field === f.id);
     const spot = f.id === holding && keep.held.moved ? [keep.held.x, keep.held.y] : at[f.id];
-    chip(c, f, spot, size, first, { theme, lit: f.id === picked, held: f.id === holding, dim: Boolean(scale && !share && !f.scalar) || Boolean(scale && f.scalar), words: share?.text, age: f.age });
+    chip(c, f, spot, size, first, { theme, hues, lit: f.id === picked, held: f.id === holding, dim: Boolean(scale && !share && !f.scalar) || Boolean(scale && f.scalar), words: share?.text, age: f.age });
   }
   if (on.tray) {
     const [bx, by, bw, bh] = on.tray;
@@ -41884,7 +42042,7 @@ function stage(c, state) {
         const [x, y, a, b] = it.box;
         box(c, x, y, a, b, 7, keep.near === k ? theme.veil(0.12) : theme.paper, theme.rule, 1, it.scalar ? [4, 3] : []);
         const words = it.scalar ? "scalar" : !it.reps.length ? "alone" : it.twin ? forces.find((f) => f.name === it.reps[0].force).short : "";
-        dots(c, it, first, x + 4, y + 3, a - 8, b - (words ? 17 : 6), theme.ink);
+        dots(c, it, first, x + 4, y + 3, a - 8, b - (words ? 17 : 6), theme.ink, hues?.states(it));
         if (words) {
           c.textAlign = "center";
           c.font = `11px ${SANS}`;
@@ -41892,7 +42050,7 @@ function stage(c, state) {
           c.fillText(words, x + a / 2, y + b - 5);
         }
       });
-      if (keep.held?.tray !== undefined && keep.held.moved) chip(c, { ...trayed(state)[keep.held.tray], id: "" }, [keep.held.x, keep.held.y], size, first, { theme, lit: true, held: true });
+      if (keep.held?.tray !== undefined && keep.held.moved) chip(c, { ...trayed(state)[keep.held.tray], id: "" }, [keep.held.x, keep.held.y], size, first, { theme, hues, lit: true, held: true });
     }
   }
   const all = scaled(state);
@@ -41907,7 +42065,7 @@ function stage(c, state) {
 }
 
 /** One pair of scales with what lies on it. */
-function balance(c, it, { frame: { picked, weighed, tilt }, theme }) {
+function balance(c, it, { frame: { fields, picked, weighed, tilt }, theme, hues }) {
   const [x, y, w, h] = it.box;
   const chosen = it.id === weighed;
   if (chosen) box(c, x + 3, y + 2, w - 6, h - 4, 8, theme.well, theme.rule);
@@ -41916,6 +42074,7 @@ function balance(c, it, { frame: { picked, weighed, tilt }, theme }) {
   c.font = `${small ? 11 : 13}px ${SANS}`;
   c.fillStyle = it.ok ? theme.soft : theme.strong;
   c.fillText(fitted(c, it.label, w - 8), x + w / 2, y + (small ? 13 : 19));
+  if (hues?.felt) marks(c, [...new Set(it.factors)], hues, theme, x + w / 2, y + (small ? 19 : 27));
   const angle = tilt[it.id] ?? 0;
   const foot = y + h - (small ? 17 : 26);
   const arm = min(w * 0.33, 78, 1.1 * h);
@@ -41936,8 +42095,14 @@ function balance(c, it, { frame: { picked, weighed, tilt }, theme }) {
     for (const s of own) {
       const high = max((s.value / heavy) * most, 1.5);
       const mine = s.field === picked;
-      c.fillStyle = mine ? theme.strong : theme.bar;
-      c.fillRect(ex - wide / 2, base - high + 0.8, wide, max(high - 1, 0.8));
+      const all = hues?.states(fields.find((f) => f.id === s.field)) ?? [null];
+      let left = ex - wide / 2;
+      for (const [hue, n] of stripes(all)) { // as many parts of its width as it has states of a kind
+        c.fillStyle = hue ?? (mine ? theme.strong : theme.bar);
+        c.fillRect(left, base - high + 0.8, (wide * n) / all.length, max(high - 1, 0.8));
+        left += (wide * n) / all.length;
+      }
+      if (mine && all[0] !== null) box(c, ex - wide / 2, base - high + 0.8, wide, max(high - 1, 2), 1, null, theme.strong, 2);
       if (high > 12 && s.name !== "") {
         c.font = `12px ${SERIF}`;
         c.fillStyle = theme.paper;
@@ -41963,7 +42128,9 @@ function pairs({ value, shares }, side) {
 // --- the strengths of the forces -------------------------------------------------------------------------------------------------
 const DASHES = [[], [9, 5], [2, 4], [12, 4, 2, 4], [5, 3], [1, 6]];
 /** The chart's frame and what its axes stand for. */
-function charted({ frame, params, w, h, head = 0, room = 0 }) {
+function charted(state) {
+  const { frame, params, w, h, head = 0 } = state;
+  const room = under(state);
   const { lines, at, top } = frame;
   const small = h - head - room < 170;
   const size = small ? [34, head + 8, w - 34 - 46, h - head - room - 8 - 20] : [58, head + 26, w - 58 - 92, h - head - room - 26 - 48];
@@ -41974,8 +42141,8 @@ function charted({ frame, params, w, h, head = 0, room = 0 }) {
   const [x, y, a, b] = size;
   return { size, small, low, top, high, by, x: (l) => x + ((l - low) / (top - low)) * a, y: (v) => y + b - (v / high) * b, value: (py) => ((y + b - py) / b) * high, lines };
 }
-function strengths(c, state, mini = false) {
-  const { frame, theme, keep, hands } = state;
+function strengths(c, state) {
+  const { frame, theme, hues, keep, hands } = state;
   const on = charted(state);
   const { size: [x, y, a, b], small, low, top, high, by } = on;
   c.font = `${small ? 11 : 13}px ${SANS}`;
@@ -41992,7 +42159,7 @@ function strengths(c, state, mini = false) {
   if (!small) polyline(c, [[on.x(frame.at), y], [on.x(frame.at), y + b]], theme.line, 1, [3, 4]);
   frame.lines.forEach(({ name, points }, k) => {
     const lit = keep.pull?.name === name || keep.over === name;
-    polyline(c, points.map(([l, v]) => [on.x(l), on.y(v * by(name))]), lit ? theme.strong : theme.ink, lit ? 3 : small ? 1.5 : 2, DASHES[k % DASHES.length]);
+    polyline(c, points.map(([l, v]) => [on.x(l), on.y(v * by(name))]), hues?.force(name) ?? (lit ? theme.strong : theme.ink), lit ? 3 : small ? 1.5 : 2, DASHES[k % DASHES.length]);
     const [l, v] = points.at(-1);
     if (l < top && v * by(name) > 0.02 * high) for (const s of [-4, 4]) polyline(c, [[on.x(l) - 4, on.y(v * by(name)) - s], [on.x(l) + 4, on.y(v * by(name)) + s]], theme.strong, 1.5); // it ends here
   });
@@ -42009,7 +42176,7 @@ function strengths(c, state, mini = false) {
   c.font = `${small ? 11 : 13}px ${SANS}`;
   for (const e of ends) {
     c.textAlign = e.away;
-    c.fillStyle = theme.ink;
+    c.fillStyle = hues?.force(e.name) ?? theme.ink;
     c.fillText(fitted(c, frame.forces.find((f) => f.name === e.name).short, small ? 42 : 86), e.px, e.py + 4);
   }
   if (small) return;
@@ -42053,7 +42220,8 @@ function leaves(points, on, start) {
 // --- the Lagrangian -------------------------------------------------------------------------------------------------------------
 /** The lines of the Lagrangian with where each stands. */
 function written(c, state) {
-  const { frame, w, h, head = 0, room = 0 } = state;
+  const { frame, w, h, head = 0 } = state;
+  const room = under(state);
   const lines = lagrangian(frame);
   const [x, y, a, b] = [w < 520 ? 12 : 24, head + 8, w - (w < 520 ? 24 : 48), h - head - room - 16];
   const wide = max(...lines.map((l) => maths(c, l.math, 0, 0, 100, null))) / 100;
@@ -42069,7 +42237,7 @@ function written(c, state) {
   return { x, lead, size, column: beside ? x + lead + wide * size + 30 : null, right: x + a, lines: lines.map((l, k) => { const box = [x, py, a, rows[k] * size]; py += rows[k] * size; return { ...l, box }; }) };
 }
 function equation(c, state) {
-  const { theme, frame, keep } = state;
+  const { theme, hues, frame, keep } = state;
   const on = written(c, state);
   c.textAlign = "left";
   maths(c, "ℒ =", on.x, on.lines[0].box[1] + 1.15 * on.size, on.size, theme.strong);
@@ -42078,19 +42246,34 @@ function equation(c, state) {
     const lit = l.field && l.field === frame.picked;
     if (lit || (keep.line && keep.line === (l.field ?? l.force))) box(c, bx + on.lead - 6, by, bw - on.lead + 6, bh - 0.12 * on.size, 5, theme.well, lit ? theme.rule : null);
     c.textAlign = "left";
-    maths(c, l.math, bx + on.lead, by + 1.15 * on.size, on.size, lit ? theme.strong : theme.ink);
+    const ink = lit ? theme.strong : theme.ink;
+    const [mx, my] = [bx + on.lead, by + 1.15 * on.size];
+    const all = l.field && hues?.states(frame.fields.find((f) => f.id === l.field));
+    const own = l.force ? hues?.force(l.force) : single(all);
+    if (hues?.felt && l.parts) l.parts.reduce((px, [text, force]) => px + maths(c, text, px, my, on.size, hues.force(force) ?? ink), mx);
+    else {
+      const long = maths(c, l.math, mx, my, on.size, own ?? ink);
+      if (all && !own) stripes(all).reduce((px, [hue, n]) => { // several kinds in one: a line under it, with as much of each colour as it has of them
+        const to = px + (long * n) / all.length;
+        polyline(c, [[px, my + 0.42 * on.size], [to, my + 0.42 * on.size]], hue ?? theme.bar, max(1.5, 0.12 * on.size));
+        return to;
+      }, mx);
+    }
     if (!l.words) continue;
     c.font = `${clamp(on.size * 0.74, 8, 13)}px ${SANS}`;
     c.fillStyle = theme.soft;
     if (on.column) c.fillText(fitted(c, l.words, on.right - on.column), on.column, by + 1.1 * on.size);
-    else c.fillText(fitted(c, l.words, bw - on.lead - 0.4 * on.size), bx + on.lead + 0.4 * on.size, by + 2.12 * on.size);
+    else c.fillText(fitted(c, l.words, bw - on.lead - 0.4 * on.size), bx + on.lead + 0.4 * on.size, by + (all && !own ? 2.3 : 2.12) * on.size);
   }
 }
 
-function draw(c, state) {
+function draw(c, given) {
+  const state = { ...given, hues: huesOf(given) };
+  const { h, w, room = 0, hues, theme } = state;
+  if (hues?.key.length) drawKey(c, 14, h - room - keyHigh(state), w - 24, hues, theme);
   ({ balance: stage, forces: strengths, lagrangian: equation })[state.params.show](c, state);
 }
-const chart = (c, state) => strengths(c, { ...state, hands: false, keep: {} });
+const chart = (c, state) => strengths(c, { ...state, hues: huesOf(state), keyless: true, hands: false, keep: {} });
 
 // --- what a hand can do ----------------------------------------------------------------------------------------------------------
 let gestures = 0;
@@ -42775,6 +42958,7 @@ const { canvas } = m_demos_kit_pictures_js;
 const { Fraction, representation } = m_js_gauge_js;
 const { UNIVERSES, WEIGHS, abelianOf, add, addForce, change, changeForce, families, fate, forceOf, judge, listed, mirrored, opened, readRep, remove, removeForce, simpleOf, strength, tray, universe, verdict } = m_demos_parts_universe_js;
 const { chart, draw, hand } = m_demos_parts_universe_view_js;
+const { SCHEMES } = m_demos_parts_universe_colours_js;
 const { bench } = m_demos_parts_universe_tools_js;
 
 const { abs, cos, exp, floor, max, min, sign, sin, sqrt } = Math;
@@ -43079,6 +43263,7 @@ const it_ = define({
   thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
   params: {
     show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"]], "balance", { look: true }),
+    colours: choice("Colours", SCHEMES, "plain", { look: true }),
     universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe),
     families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, note: "Copies of each kind of matter. Nobody knows why ours has three." }),
     top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as the rest, and none of this can be trusted. The chart always reaches past the energy where the forces start." }),
@@ -43147,6 +43332,7 @@ const it_ = define({
     ["What the scales weigh", "A force acts on a quantum field through its bosons. Draw a triangle of matter with a boson at each corner: if the sum over all kinds of matter is not 0, the symmetry that the force rests on is broken by quantum physics, and chances no longer add up to 100%. This is called an anomaly. Each pair of scales is one such sum, with what counts as plus on one side and as minus on the other. The scales with gravity have two gravitons at the corners."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
+    ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has."],
     ["Everything left-handed", "All matter is written as left-handed fields. A right-handed electron appears as its antiparticle, eᶜ, which is left-handed and has the opposite charge. This is only a way of writing, but it makes one list of everything."],
     ["Why these charges?", "Take away the leptons and try to level the scales again. With the quarks fixed there is hardly any choice: one pair with the charge −1/2 and one lone particle with +1. That is why an atom of hydrogen is neutral. The quarks know nothing of the electron, but the scales tie the two together."],
     ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order 1/α is a straight line against the logarithm of energy, and b in the figures is its slope, times 2π and turned over. In our universe the three lines come close to each other and miss."],

@@ -4,6 +4,7 @@
 import { axes, power } from "../kit/axes.js";
 import { SANS, SERIF, disc, polyline } from "../kit/draw.js";
 import { lagrangian, said, verdict } from "./universe.js";
+import { drawKey, huesOf, keyHigh, single, stripes } from "./universe-colours.js";
 import { Fraction } from "../../js/gauge.js";
 
 const { PI, abs, ceil, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
@@ -27,15 +28,15 @@ function fitted(c, text, wide) {
   while (end > 1 && c.measureText(`${text.slice(0, end)}…`).width > wide) end--;
   return `${text.slice(0, end).trimEnd()}…`;
 }
-/** The states of a field as dots: those of the first force side by side, those of the others below each other. Rings for the mirror image of a representation. */
-function dots(c, { reps, scalar }, first, x, y, w, h, colour) {
+/** The states of a field as dots: those of the first force side by side, those of the others below each other. Rings for the mirror image of a representation. `hues` has a colour for each. */
+function dots(c, { reps, scalar }, first, x, y, w, h, ink, hues) {
   const across = reps.find((r) => r.force === first)?.dim ?? 1;
   const down = reps.filter((r) => r.force !== first).reduce((s, r) => s * r.dim, 1);
   let [cols, rows] = [across, down];
   if (down === 1 && across > 5) cols = across === 10 ? 5 : ceil(sqrt(across * 1.4)), rows = ceil(across / cols);
   if (across === 1 && down > 4) rows = ceil(sqrt(down)), cols = ceil(down / rows);
   if (cols > 9 || rows > 6) {
-    c.fillStyle = colour;
+    c.fillStyle = single(hues) ?? ink;
     c.font = `600 13px ${SANS}`;
     c.textAlign = "center";
     c.fillText(fitted(c, reps.map((r) => r.text).join("×"), w), x + w / 2, y + h / 2 + 5);
@@ -47,6 +48,7 @@ function dots(c, { reps, scalar }, first, x, y, w, h, colour) {
   let left = across * down;
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols && left > 0; i++, left--) {
+      const colour = hues?.[j * cols + i] ?? ink;
       const [px, py] = [x + w / 2 + (i - (cols - 1) / 2) * step, y + h / 2 + (j - (rows - 1) / 2) * step];
       if (scalar) {
         c.fillStyle = c.strokeStyle = colour;
@@ -94,8 +96,12 @@ function maths(c, text, x, y, size, ink) {
 }
 
 // --- where things are ------------------------------------------------------------------------------------------------------------
+/** What a picture leaves free at the bottom: what lies on it there, and the key of its colours. */
+const under = (state) => (state.room ?? 0) + (state.keyless ? 0 : keyHigh(state));
 /** The parts of the first picture: the particles, the tray under them, and the scales. */
-export function layout({ frame, w, h, head = 0, room = 0, hands }) {
+export function layout(state) {
+  const { frame, w, h, head = 0, hands } = state;
+  const room = under(state);
   const scales = frame.conditions.length;
   const [top, bottom] = [head + 6, h - room - (room && w < 600 ? 4 : 0) - 6];
   const high = bottom - top;
@@ -185,14 +191,20 @@ export function scaled(state) {
 const inside = ([x, y, w, h], p, more = 0) => p.x >= x - more && p.y >= y - more && p.x <= x + w + more && p.y <= y + h + more;
 
 // --- the first picture -----------------------------------------------------------------------------------------------------------
-function chip(c, field, [x, y], size, first, { theme, lit, dim, held, words, age = 1 }) {
+/** A short line for each force that something is about, in the force's colour. */
+function marks(c, names, hues, theme, x, y) {
+  names.forEach((name, k) => { const px = x + (k - (names.length - 1) / 2) * 11; polyline(c, [[px - 4, y], [px + 4, y]], hues.force(name) ?? theme.ink, 3); });
+}
+const feltBy = (field) => [...field.reps.map((r) => r.force), ...Object.keys(field.charges ?? {}).filter((name) => field.charges[name].value !== 0)];
+function chip(c, field, [x, y], size, first, { theme, hues, lit, dim, held, words, age = 1 }) {
   const grow = held ? 1.08 : 0.4 + 0.6 * min(1, age);
   const [w, h] = [size.w * grow, size.h * grow];
   c.globalAlpha = dim ? 0.38 : min(1, max(age, 0.02));
   box(c, x - w / 2, y - h / 2, w, h, 8, theme.paper, lit ? theme.strong : theme.rule, lit ? 2 : 1.2, field.scalar ? [4, 3] : []);
   const ink = lit ? theme.strong : theme.ink;
-  const under = 15;
-  dots(c, field, first, x - w / 2 + 5, y - h / 2 + 3, w - 10, h - under - 4, ink);
+  const below = 15;
+  dots(c, field, first, x - w / 2 + 5, y - h / 2 + 3, w - 10, h - below - 4, ink, hues?.states(field));
+  if (hues?.felt) marks(c, feltBy(field), hues, theme, x, y - h / 2 + 0.5);
   c.textAlign = "center";
   c.font = `${field.scalar ? "italic " : ""}14px ${SERIF}`;
   c.fillStyle = ink;
@@ -225,7 +237,7 @@ function ticks(fields, axis, reach, high) {
 }
 
 function stage(c, state) {
-  const { frame, theme, keep, hands, w } = state;
+  const { frame, theme, hues, keep, hands, w } = state;
   const { fields, axis, picked, weighed, forces } = frame;
   const on = layout(state);
   const { at, size, reach, y: yOf } = places(state);
@@ -275,7 +287,7 @@ function stage(c, state) {
   for (const f of order) {
     const share = scale?.shares.find((s) => s.field === f.id);
     const spot = f.id === holding && keep.held.moved ? [keep.held.x, keep.held.y] : at[f.id];
-    chip(c, f, spot, size, first, { theme, lit: f.id === picked, held: f.id === holding, dim: Boolean(scale && !share && !f.scalar) || Boolean(scale && f.scalar), words: share?.text, age: f.age });
+    chip(c, f, spot, size, first, { theme, hues, lit: f.id === picked, held: f.id === holding, dim: Boolean(scale && !share && !f.scalar) || Boolean(scale && f.scalar), words: share?.text, age: f.age });
   }
   if (on.tray) {
     const [bx, by, bw, bh] = on.tray;
@@ -297,7 +309,7 @@ function stage(c, state) {
         const [x, y, a, b] = it.box;
         box(c, x, y, a, b, 7, keep.near === k ? theme.veil(0.12) : theme.paper, theme.rule, 1, it.scalar ? [4, 3] : []);
         const words = it.scalar ? "scalar" : !it.reps.length ? "alone" : it.twin ? forces.find((f) => f.name === it.reps[0].force).short : "";
-        dots(c, it, first, x + 4, y + 3, a - 8, b - (words ? 17 : 6), theme.ink);
+        dots(c, it, first, x + 4, y + 3, a - 8, b - (words ? 17 : 6), theme.ink, hues?.states(it));
         if (words) {
           c.textAlign = "center";
           c.font = `11px ${SANS}`;
@@ -305,7 +317,7 @@ function stage(c, state) {
           c.fillText(words, x + a / 2, y + b - 5);
         }
       });
-      if (keep.held?.tray !== undefined && keep.held.moved) chip(c, { ...trayed(state)[keep.held.tray], id: "" }, [keep.held.x, keep.held.y], size, first, { theme, lit: true, held: true });
+      if (keep.held?.tray !== undefined && keep.held.moved) chip(c, { ...trayed(state)[keep.held.tray], id: "" }, [keep.held.x, keep.held.y], size, first, { theme, hues, lit: true, held: true });
     }
   }
   const all = scaled(state);
@@ -320,7 +332,7 @@ function stage(c, state) {
 }
 
 /** One pair of scales with what lies on it. */
-function balance(c, it, { frame: { picked, weighed, tilt }, theme }) {
+function balance(c, it, { frame: { fields, picked, weighed, tilt }, theme, hues }) {
   const [x, y, w, h] = it.box;
   const chosen = it.id === weighed;
   if (chosen) box(c, x + 3, y + 2, w - 6, h - 4, 8, theme.well, theme.rule);
@@ -329,6 +341,7 @@ function balance(c, it, { frame: { picked, weighed, tilt }, theme }) {
   c.font = `${small ? 11 : 13}px ${SANS}`;
   c.fillStyle = it.ok ? theme.soft : theme.strong;
   c.fillText(fitted(c, it.label, w - 8), x + w / 2, y + (small ? 13 : 19));
+  if (hues?.felt) marks(c, [...new Set(it.factors)], hues, theme, x + w / 2, y + (small ? 19 : 27));
   const angle = tilt[it.id] ?? 0;
   const foot = y + h - (small ? 17 : 26);
   const arm = min(w * 0.33, 78, 1.1 * h);
@@ -349,8 +362,14 @@ function balance(c, it, { frame: { picked, weighed, tilt }, theme }) {
     for (const s of own) {
       const high = max((s.value / heavy) * most, 1.5);
       const mine = s.field === picked;
-      c.fillStyle = mine ? theme.strong : theme.bar;
-      c.fillRect(ex - wide / 2, base - high + 0.8, wide, max(high - 1, 0.8));
+      const all = hues?.states(fields.find((f) => f.id === s.field)) ?? [null];
+      let left = ex - wide / 2;
+      for (const [hue, n] of stripes(all)) { // as many parts of its width as it has states of a kind
+        c.fillStyle = hue ?? (mine ? theme.strong : theme.bar);
+        c.fillRect(left, base - high + 0.8, (wide * n) / all.length, max(high - 1, 0.8));
+        left += (wide * n) / all.length;
+      }
+      if (mine && all[0] !== null) box(c, ex - wide / 2, base - high + 0.8, wide, max(high - 1, 2), 1, null, theme.strong, 2);
       if (high > 12 && s.name !== "") {
         c.font = `12px ${SERIF}`;
         c.fillStyle = theme.paper;
@@ -376,7 +395,9 @@ function pairs({ value, shares }, side) {
 // --- the strengths of the forces -------------------------------------------------------------------------------------------------
 const DASHES = [[], [9, 5], [2, 4], [12, 4, 2, 4], [5, 3], [1, 6]];
 /** The chart's frame and what its axes stand for. */
-export function charted({ frame, params, w, h, head = 0, room = 0 }) {
+export function charted(state) {
+  const { frame, params, w, h, head = 0 } = state;
+  const room = under(state);
   const { lines, at, top } = frame;
   const small = h - head - room < 170;
   const size = small ? [34, head + 8, w - 34 - 46, h - head - room - 8 - 20] : [58, head + 26, w - 58 - 92, h - head - room - 26 - 48];
@@ -387,8 +408,8 @@ export function charted({ frame, params, w, h, head = 0, room = 0 }) {
   const [x, y, a, b] = size;
   return { size, small, low, top, high, by, x: (l) => x + ((l - low) / (top - low)) * a, y: (v) => y + b - (v / high) * b, value: (py) => ((y + b - py) / b) * high, lines };
 }
-function strengths(c, state, mini = false) {
-  const { frame, theme, keep, hands } = state;
+function strengths(c, state) {
+  const { frame, theme, hues, keep, hands } = state;
   const on = charted(state);
   const { size: [x, y, a, b], small, low, top, high, by } = on;
   c.font = `${small ? 11 : 13}px ${SANS}`;
@@ -405,7 +426,7 @@ function strengths(c, state, mini = false) {
   if (!small) polyline(c, [[on.x(frame.at), y], [on.x(frame.at), y + b]], theme.line, 1, [3, 4]);
   frame.lines.forEach(({ name, points }, k) => {
     const lit = keep.pull?.name === name || keep.over === name;
-    polyline(c, points.map(([l, v]) => [on.x(l), on.y(v * by(name))]), lit ? theme.strong : theme.ink, lit ? 3 : small ? 1.5 : 2, DASHES[k % DASHES.length]);
+    polyline(c, points.map(([l, v]) => [on.x(l), on.y(v * by(name))]), hues?.force(name) ?? (lit ? theme.strong : theme.ink), lit ? 3 : small ? 1.5 : 2, DASHES[k % DASHES.length]);
     const [l, v] = points.at(-1);
     if (l < top && v * by(name) > 0.02 * high) for (const s of [-4, 4]) polyline(c, [[on.x(l) - 4, on.y(v * by(name)) - s], [on.x(l) + 4, on.y(v * by(name)) + s]], theme.strong, 1.5); // it ends here
   });
@@ -422,7 +443,7 @@ function strengths(c, state, mini = false) {
   c.font = `${small ? 11 : 13}px ${SANS}`;
   for (const e of ends) {
     c.textAlign = e.away;
-    c.fillStyle = theme.ink;
+    c.fillStyle = hues?.force(e.name) ?? theme.ink;
     c.fillText(fitted(c, frame.forces.find((f) => f.name === e.name).short, small ? 42 : 86), e.px, e.py + 4);
   }
   if (small) return;
@@ -466,7 +487,8 @@ function leaves(points, on, start) {
 // --- the Lagrangian -------------------------------------------------------------------------------------------------------------
 /** The lines of the Lagrangian with where each stands. */
 export function written(c, state) {
-  const { frame, w, h, head = 0, room = 0 } = state;
+  const { frame, w, h, head = 0 } = state;
+  const room = under(state);
   const lines = lagrangian(frame);
   const [x, y, a, b] = [w < 520 ? 12 : 24, head + 8, w - (w < 520 ? 24 : 48), h - head - room - 16];
   const wide = max(...lines.map((l) => maths(c, l.math, 0, 0, 100, null))) / 100;
@@ -482,7 +504,7 @@ export function written(c, state) {
   return { x, lead, size, column: beside ? x + lead + wide * size + 30 : null, right: x + a, lines: lines.map((l, k) => { const box = [x, py, a, rows[k] * size]; py += rows[k] * size; return { ...l, box }; }) };
 }
 function equation(c, state) {
-  const { theme, frame, keep } = state;
+  const { theme, hues, frame, keep } = state;
   const on = written(c, state);
   c.textAlign = "left";
   maths(c, "ℒ =", on.x, on.lines[0].box[1] + 1.15 * on.size, on.size, theme.strong);
@@ -491,19 +513,34 @@ function equation(c, state) {
     const lit = l.field && l.field === frame.picked;
     if (lit || (keep.line && keep.line === (l.field ?? l.force))) box(c, bx + on.lead - 6, by, bw - on.lead + 6, bh - 0.12 * on.size, 5, theme.well, lit ? theme.rule : null);
     c.textAlign = "left";
-    maths(c, l.math, bx + on.lead, by + 1.15 * on.size, on.size, lit ? theme.strong : theme.ink);
+    const ink = lit ? theme.strong : theme.ink;
+    const [mx, my] = [bx + on.lead, by + 1.15 * on.size];
+    const all = l.field && hues?.states(frame.fields.find((f) => f.id === l.field));
+    const own = l.force ? hues?.force(l.force) : single(all);
+    if (hues?.felt && l.parts) l.parts.reduce((px, [text, force]) => px + maths(c, text, px, my, on.size, hues.force(force) ?? ink), mx);
+    else {
+      const long = maths(c, l.math, mx, my, on.size, own ?? ink);
+      if (all && !own) stripes(all).reduce((px, [hue, n]) => { // several kinds in one: a line under it, with as much of each colour as it has of them
+        const to = px + (long * n) / all.length;
+        polyline(c, [[px, my + 0.42 * on.size], [to, my + 0.42 * on.size]], hue ?? theme.bar, max(1.5, 0.12 * on.size));
+        return to;
+      }, mx);
+    }
     if (!l.words) continue;
     c.font = `${clamp(on.size * 0.74, 8, 13)}px ${SANS}`;
     c.fillStyle = theme.soft;
     if (on.column) c.fillText(fitted(c, l.words, on.right - on.column), on.column, by + 1.1 * on.size);
-    else c.fillText(fitted(c, l.words, bw - on.lead - 0.4 * on.size), bx + on.lead + 0.4 * on.size, by + 2.12 * on.size);
+    else c.fillText(fitted(c, l.words, bw - on.lead - 0.4 * on.size), bx + on.lead + 0.4 * on.size, by + (all && !own ? 2.3 : 2.12) * on.size);
   }
 }
 
-export function draw(c, state) {
+export function draw(c, given) {
+  const state = { ...given, hues: huesOf(given) };
+  const { h, w, room = 0, hues, theme } = state;
+  if (hues?.key.length) drawKey(c, 14, h - room - keyHigh(state), w - 24, hues, theme);
   ({ balance: stage, forces: strengths, lagrangian: equation })[state.params.show](c, state);
 }
-export const chart = (c, state) => strengths(c, { ...state, hands: false, keep: {} });
+export const chart = (c, state) => strengths(c, { ...state, hues: huesOf(state), keyless: true, hands: false, keep: {} });
 
 // --- what a hand can do ----------------------------------------------------------------------------------------------------------
 let gestures = 0;
