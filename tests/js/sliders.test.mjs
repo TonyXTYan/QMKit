@@ -75,8 +75,8 @@ function sound(demo, run, about) {
 
 const applies = (p, params) => !p.off?.(params) && (!p.when || p.when(params));
 const ends = (p, params) => (p.kind === "range" ? p.limits?.(params) ?? [p.min, p.max] : p.kind === "choice" ? p.options.map(([v]) => v).filter((v) => v !== "finest") : ["none", ...p.options.map(([v]) => v)]);
-/** Where a demo has settings for a quick look, they do here, and so does a small box of fluid, whose grid is a small one. */
-const QUICK = { "quantum-fluid": { box: 30, healing: 0.8 } };
+/** Where a demo has settings for a quick look, they do here, and so do a small box of fluid, whose grid is a small one, and a short, weak pulse. */
+const QUICK = { "quantum-fluid": { box: 30, healing: 0.8 }, "superposed-bragg": { duration: 10, rabi: 1 }, bragg: { duration: 3 } };
 const quickly = (demo, name) => Object.fromEntries(Object.entries({ ...demo.clock.quick, ...QUICK[demo.name] }).filter(([k]) => k !== name));
 /** What a hand has to do first for some settings to count: those of a game count once it is played. */
 const PLAYED = {
