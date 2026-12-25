@@ -38078,6 +38078,46 @@ function course([x0, y0], [x1, y1], bend = 0) {
   for (let i = 1; i <= 12; i++) long += hypot(at(i / 12)[0] - at((i - 1) / 12)[0], at(i / 12)[1] - at((i - 1) / 12)[1]);
   return { at, long };
 }
+/** A line that runs smoothly through several points, with all corners rounded. */
+function along(points) {
+  if (points.length === 2) return Object.assign(course(...points), { straight: true });
+  const dense = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const [p, a, b, q] = [points[i - 2] ?? points[i - 1], points[i - 1], points[i], points[i + 1] ?? points[i]];
+    const reach = hypot(b[0] - a[0], b[1] - a[1]) / 3;
+    const [ta, tb] = [[p, b], [a, q]].map(([[x0, y0], [x1, y1]]) => [((x1 - x0) * reach) / (hypot(x1 - x0, y1 - y0) || 1), ((y1 - y0) * reach) / (hypot(x1 - x0, y1 - y0) || 1)]);
+    for (let k = 1; k <= 24; k++) {
+      const [u, v] = [k / 24, 1 - k / 24];
+      dense.push([0, 1].map((d) => v ** 3 * a[d] + 3 * v * v * u * (a[d] + ta[d]) + 3 * v * u * u * (b[d] - tb[d]) + u ** 3 * b[d]));
+    }
+  }
+  const far = [0];
+  for (let i = 1; i < dense.length; i++) far.push(far[i - 1] + hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  const long = far.at(-1);
+  const at = (u) => {
+    const i = max(1, min(dense.length - 1, far.findIndex((v) => v >= u * long)));
+    const [a, b] = [dense[i - 1], dense[i]];
+    const step = far[i] - far[i - 1] || 1;
+    const k = (u * long - far[i - 1]) / step;
+    return [a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1]), (b[0] - a[0]) / step, (b[1] - a[1]) / step];
+  };
+  return { at, long, steps: 200 };
+}
+/** What moves as time does: a point on each line where it crosses the upright line at x. */
+function runners(c, ways, x, theme) {
+  for (const { at } of ways) {
+    for (let i = 0, last = at(0); i < 40; i++) {
+      const next = at((i + 1) / 40);
+      if ((last[0] - x) * (next[0] - x) <= 0 && abs(next[0] - last[0]) > 0.3) {
+        const k = (x - last[0]) / (next[0] - last[0]);
+        const y = last[1] + k * (next[1] - last[1]);
+        disc(c, x, y, 7, theme.veil(0.18));
+        disc(c, x, y, 3.4, theme.strong);
+      }
+      last = next;
+    }
+  }
+}
 const shapes = { quark: "arrow", lepton: "arrow", neutrino: "arrow", photon: "wave", Z: "zigzag", W: "zigzag", gluon: "coil", higgs: "dash", any: "arrow" };
 
 /** One line: `kind` of particle, its course, how large everything is (1 on the board), and how far the waves on it have run, in turns. */
@@ -38086,7 +38126,7 @@ function strand(c, kind, way, colour, { size = 1, width = 1.7, phase = 0, back =
   const shape = shapes[kind];
   const wide = width * (size < 0.8 ? 0.8 : 1);
   if (shape === "arrow" || shape === "dash") {
-    const n = way.straight ? 1 : 24;
+    const n = way.straight ? 1 : way.steps ?? 24;
     polyline(c, Array.from({ length: n + 1 }, (_, i) => at(i / n).slice(0, 2)), colour, wide, shape === "dash" ? [5 * size, 4 * size] : []);
     if (shape === "dash" || long < 14 * size) return;
     const [x, y, tx, ty] = at(arrowAt);
@@ -38348,7 +38388,167 @@ function drawVertex(c, id, [x, y], long, theme, { line = null, size = 1, colour 
 
 /** Which loose lines of a free board come in: those that point left. */
 const sidesOf = (geo) => Object.fromEntries(geo.ends.filter((e) => !e.port).map((e) => [e.end.join(":"), e.left ? "in" : "out"]));
-return { lettered, geometry, under, formula, letters, drawBoard, drawKey, drawVertex, sidesOf };
+return { lettered, along, runners, strand, geometry, under, formula, letters, drawBoard, drawKey, drawVertex, sidesOf };
+})();
+
+// demos/parts/nucleons.js
+const m_demos_parts_nucleons_js = (() => {
+// Protons and neutrons as three quarks: which lines run where in four things that happen to them, and the numbers that go with each. No diagram gives how three quarks hold together, so
+// what that does to a number is measured: the strength g_A, the magnetic moments, and how the charge is spread. Nothing here draws.
+
+const { ALPHA, CKM, GF, particle } = m_demos_parts_standard_model_js;
+
+const { PI, cos, exp, hypot, max, sin, sqrt } = Math;
+const HBAR = 6.582119569e-22; // MeV s
+const HC = 197.3269804; // MeV fm
+const ME = particle("e").mass * 1e3;
+const G = GF * 1e-6; // MeV⁻²
+const UD = hypot(...CKM.ud);
+
+/** Masses in MeV, moments in units of eħ/2m_p, the axial strength, the neutron's life in s with its error, the proton's radius in fm (Particle Data Group and CODATA). */
+const PROTON = 938.27209;
+const GAP = 1.29333;
+const AXIAL = 1.2753;
+const MOMENTS = Object.freeze({ p: 2.792847, n: -1.913043 });
+const LIFE = [878.4, 0.5];
+const RADIUS = 0.841;
+const PION = 139.5704;
+
+// --- a neutron falls apart ------------------------------------------------------------------------------------------------------
+/** What light sent out and taken back adds to the rate, as worked out by Czarnecki, Marciano and Sirlin (2019), and the part of it that a caught neutrino shares. */
+const LOOPS = 1.03947;
+const INNER = 1.02467;
+/** By how much the proton's charge pulls the electron back, at a total energy E. */
+const pull = (E, p) => {
+  const x = (2 * PI * ALPHA * E) / p;
+  return x / (1 - exp(-x));
+};
+/** How the electron shares the energy: dΓ/dT in 1/(s MeV) at a kinetic energy T, for a neutron heavier than a proton by `gap`. */
+function betaAt(T, gap = GAP, axial = AXIAL) {
+  const E = T + ME;
+  const left = gap - E;
+  if (T <= 0 || left <= 0) return 0;
+  const p = sqrt(E * E - ME * ME);
+  return ((G * UD) ** 2 * (1 + 3 * axial * axial) * LOOPS * pull(E, p) * p * E * left * left) / (2 * PI ** 3) / HBAR;
+}
+/** Decays in a second. The mean life is one over it. */
+function betaRate(gap = GAP, axial = AXIAL) {
+  const top = gap - ME;
+  if (top <= 0) return 0;
+  // In u with T = top u², which is smooth at the lower end: Simpson's rule.
+  const n = 200;
+  const f = (u) => betaAt(top * u * u, gap, axial) * 2 * top * u;
+  let sum = 0;
+  for (let i = 1; i < n; i++) sum += (i % 2 ? 4 : 2) * f(i / n);
+  return sum / (3 * n);
+}
+
+// --- a proton catches an antineutrino -------------------------------------------------------------------------------------------
+/** The least energy that does it, in MeV. */
+const CATCH = ((PROTON + GAP + ME) ** 2 - PROTON ** 2) / (2 * PROTON);
+/** The area that a proton shows an antineutrino of E MeV, in cm². The last factor is the recoil, to first order (Vogel and Beacom, 1999). */
+function caught(E, axial = AXIAL) {
+  const out = E - GAP;
+  if (E < CATCH || out <= ME) return 0;
+  return (((G * UD) ** 2 * (1 + 3 * axial * axial) * INNER * out * sqrt(out * out - ME * ME)) / PI) * (HC * 1e-13) ** 2 * (1 - (7 * E) / PROTON);
+}
+/** Antineutrinos from uranium-235 for each fission and MeV (Huber and Schwetz, 2004, to second order), good from 2 to 8 MeV. */
+const reactor = (E) => exp(0.904 - 0.184 * E - 0.0878 * E * E);
+
+// --- an electron meets a nucleon ------------------------------------------------------------------------------------------------
+/** What E GeV of electron gives at an angle: the photon's Q² in GeV², and the share of its energy that the electron keeps. */
+function passed(E, theta) {
+  const keeps = 1 / (1 + ((E * 1e3) / PROTON) * (1 - cos(theta)));
+  return { keeps, Q2: 2 * E * E * keeps * (1 - cos(theta)) };
+}
+/** How much of the charge and of the magnetism answers a photon of Q²: Hofstadter's dipole, and for the neutron's charge Galster's shape. */
+function forms(Q2, who) {
+  const dipole = (1 + Q2 / 0.71) ** -2;
+  const tau = Q2 / (4 * (PROTON * 1e-3) ** 2);
+  if (who === "point") return { charge: 1, magnet: 1, tau };
+  return { charge: who === "p" ? dipole : (-MOMENTS.n * tau * dipole) / (1 + 5.6 * tau), magnet: MOMENTS[who] * dipole, tau };
+}
+/** dσ/dΩ in barn for an electron of E GeV on a nucleon at rest: Rosenbluth's formula. */
+function thrown(E, theta, who = "p") {
+  const { keeps, Q2 } = passed(E, theta);
+  const { charge, magnet, tau } = forms(Q2, who);
+  const [s, c] = [sin(theta / 2) ** 2, cos(theta / 2) ** 2];
+  const mott = ((ALPHA * HC * 1e-3) ** 2 / (4 * E * E * s * s)) * keeps * 0.01; // fm² to barn
+  return mott * (((charge ** 2 + tau * magnet ** 2) / (1 + tau)) * c + 2 * tau * magnet ** 2 * s);
+}
+/** How finely such a photon sees, ħ/Q in fm. */
+const grain = (Q2) => (HC * 1e-3) / sqrt(max(Q2, 1e-12));
+
+// --- two of them pull on each other ---------------------------------------------------------------------------------------------
+/** How far something of m MeV reaches when it is passed across: ħ/mc in fm. That was Yukawa's thought of 1935. */
+const reach = (m) => HC / m;
+/** What is left at r fm of the pull that a carrier without mass would have. */
+const left = (r, m) => exp(-r / reach(m));
+
+// --- which line runs where ------------------------------------------------------------------------------------------------------
+const FLAT = [0.62, 0.74, 0.86];
+/** Quarks that nothing happens to, from side to side. */
+const by = (codes, ys) => codes.map((code, i) => ({ code, path: [[0, ys[i]], [1, ys[i]]], ends: [code, code] }));
+const HIT = 0.47;
+/**
+ * The pictures. Each has `lines` with a `path` of [x, y] from 0 to 1, time running to the right, and `ends` with the names at both sides; `spots` where lines meet; `groups`, the
+ * nucleons, as [name, side, top, bottom]; and `holds`, places between two quarks where gluons are drawn.
+ */
+function quarkLines(event, { struck = 1, target = "p" } = {}) {
+  const holds = [[0.1, 0], [0.24, 1], [0.76, 1], [0.9, 0]].map(([x, i]) => [x, FLAT[i], FLAT[i + 1]]);
+  const groups = (a, b) => [[a, 0, FLAT[0], FLAT[2]], [b, 1, FLAT[0], FLAT[2]]];
+  if (event === "beta") {
+    const [turn, meet] = [[0.36, FLAT[0]], [0.6, 0.33]];
+    return {
+      lines: [
+        { code: "d", path: [[0, FLAT[0]], turn], ends: ["d", null] }, { code: "u", path: [turn, [1, FLAT[0]]], ends: [null, "u"] }, ...by(["u", "d"], FLAT.slice(1)),
+        { code: "W-", path: [turn, meet], name: "W⁻" }, { code: "e", path: [meet, [1, 0.12]], ends: [null, "e"] }, { code: "ve~", path: [meet, [1, 0.38]], ends: [null, "ve~"] },
+      ], spots: [turn, meet], groups: groups("n", "p"), holds,
+    };
+  }
+  if (event === "catch") {
+    const [turn, meet] = [[HIT, FLAT[0]], [HIT, 0.26]];
+    return {
+      lines: [
+        { code: "u", path: [[0, FLAT[0]], turn], ends: ["u", null] }, { code: "d", path: [turn, [1, FLAT[0]]], ends: [null, "d"] }, ...by(["u", "d"], FLAT.slice(1)),
+        { code: "ve~", path: [[0, 0.12], meet], ends: ["ve~", null] }, { code: "e~", path: [meet, [1, 0.12]], ends: [null, "e~"] }, { code: "W+", path: [turn, meet], name: "W" },
+      ], spots: [turn, meet], groups: groups("p", "n"), holds,
+    };
+  }
+  if (event === "hit") {
+    const codes = target === "p" ? ["u", "u", "d"] : ["u", "d", "d"];
+    const [spot, meet] = [[HIT, FLAT[struck - 1]], [HIT, 0.24]];
+    return {
+      lines: [...by(codes, FLAT), { code: "e", path: [[0, 0.12], meet], ends: ["e", null] }, { code: "e", path: [meet, [1, 0.12]], ends: [null, "e"] }, { code: "A", path: [meet, spot], name: "γ" }],
+      spots: [spot, meet], groups: groups(target, target), holds,
+    };
+  }
+  const [top, low] = [[0.08, 0.18, 0.28], [0.72, 0.82, 0.92]];
+  return {
+    lines: [
+      ...by(["u", "d"], top.slice(0, 2)), ...by(["u", "d"], low.slice(1)),
+      { code: "u", path: [[0, top[2]], [0.34, top[2]], [0.45, 0.38], [0.45, 0.6], [0.58, low[0]], [1, low[0]]], ends: ["u", "u"] },
+      { code: "d", path: [[0, low[0]], [0.42, low[0]], [0.55, 0.6], [0.55, 0.38], [0.66, top[2]], [1, top[2]]], ends: ["d", "d"] },
+    ],
+    spots: [], groups: [["p", 0, top[0], top[2]], ["n", 1, top[0], top[2]], ["n", 0, low[0], low[2]], ["p", 1, low[0], low[2]]], pair: ["π⁺", 0.5, 0.5],
+    holds: [[0.1, top[0], top[1]], [0.22, top[1], top[2]], [0.88, top[0], top[1]], [0.78, top[1], top[2]], [0.1, low[1], low[2]], [0.22, low[0], low[1]], [0.88, low[1], low[2]], [0.78, low[0], low[1]]],
+  };
+}
+/** The charges of a nucleon's quarks, in the order of the picture. A photon meets each of them, and the three arrows add up. */
+const quarksOf = (who) => (who === "p" ? ["u", "u", "d"] : ["u", "d", "d"]);
+/** The four things that happen. */
+const EVENTS = Object.freeze([["beta", "A neutron falls apart"], ["catch", "A proton catches an antineutrino"], ["hit", "An electron looks inside"], ["pion", "Two of them hold on"]]);
+/** Where the curve of a decay is highest. */
+const peakOf = (f, from, to, n = 400) => {
+  let best = [from, 0];
+  for (let i = 0; i <= n; i++) {
+    const x = from + ((to - from) * i) / n;
+    if (f(x) > best[1]) best = [x, f(x)];
+  }
+  return best;
+};
+const waterLightYears = (area) => (area ? 1 / (6.69e22 * area) / 9.4607e17 : Infinity);
+return { PROTON, GAP, AXIAL, MOMENTS, LIFE, RADIUS, PION, betaAt, betaRate, CATCH, caught, reactor, passed, forms, thrown, grain, reach, left, quarkLines, quarksOf, EVENTS, peakOf, waterLightYears };
 })();
 
 // demos/parts/standard-model-view.js
@@ -38358,10 +38558,10 @@ const m_demos_parts_standard_model_view_js = (() => {
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { axes, decades, even, legend, power, ratios } = m_demos_kit_axes_js;
 const { SANS, disc, polyline } = m_demos_kit_draw_js;
-const { FERMIONS, PARTICLES, SECTORS, VERTICES, charges, kindOf, vertexOf } = m_demos_parts_standard_model_js;
+const { FERMIONS, PARTICLES, VERTICES, charges, kindOf, vertexOf } = m_demos_parts_standard_model_js;
 const { moved, reachOut } = m_demos_parts_feynman_sandbox_js;
-const { dock, levelOf } = m_demos_parts_diagram_levels_js;
-const { drawBoard, drawVertex, formula, geometry, lettered, letters, sidesOf, under } = m_demos_parts_diagram_picture_js;
+const { LEVELS, dock, levelOf } = m_demos_parts_diagram_levels_js;
+const { drawBoard, drawVertex, formula, geometry, lettered, letters, runners, sidesOf, under } = m_demos_parts_diagram_picture_js;
 
 const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
 const clamp = (v) => min(max(v, 0), 1);
@@ -38403,9 +38603,9 @@ function sandboxPlaces(state) {
   const { slots, parts, level } = state.frame;
   const small = h < 280; // on a slide
   const kinds = parts ?? VERTICES.map((v) => v.id);
-  const across = min(kinds.length, small || w >= 830 ? 19 : w >= 430 ? 10 : 7);
+  const across = min(kinds.length, small ? 19 : w >= 430 ? 10 : 7);
   const rows = ceil(kinds.length / across);
-  const cell = [min((w - 16) / across, 110), small ? 24 : min(48, max(34, (0.34 * h) / rows))];
+  const cell = [min((w - 16) / across, 110), small ? 24 : min(w >= 830 ? 58 : 48, max(34, (0.34 * h) / rows))];
   const tray = [x + (w - across * cell[0]) / 2, y + h - rows * cell[1], across * cell[0], rows * cell[1]];
   const shelf = (slots || level) && !small ? min(64, 0.17 * h) : 0;
   const wide = slots ? min((w - 16) / slots, 1.55 * shelf + 8) : 0;
@@ -38426,6 +38626,11 @@ function sandbox(c, state) {
   const it = sandboxPlaces(state);
   const phase = still ? 0.2 : t * 0.7;
   if (frame.level && it.shelf[3]) heading(c, state, it);
+  if (frame.slots && it.shelf[3] && it.shelf[0] > 200) { // what is looked for, where there is room beside the stamps
+    words(c, frame.title, 10, it.shelf[1] + 0.42 * it.shelf[3], theme.ink, { size: 19 });
+    const n = frame.found.length + frame.given.length;
+    words(c, n < frame.slots ? `${n} of ${frame.slots} found` : frame.slots === 1 ? "found" : `all ${frame.slots} found`, 10, it.shelf[1] + 0.42 * it.shelf[3] + 20, theme.soft, { size: 13 });
+  }
   // The diagrams of this reaction, found or still to find
   for (let i = 0; i < frame.slots && it.shelf[3]; i++) {
     const [x, y, , h] = it.shelf;
@@ -38454,6 +38659,8 @@ function sandbox(c, state) {
   const geo = geometry(board, it.field);
   const glow = frame.done ? ease(min((t - frame.done.at) / 0.25, 1)) : 0;
   drawBoard(c, geo, theme, { phase, offered, sides: hold?.offer ? sidesOf(geo) : frame.sides, colour: glow > 0.5 ? theme.strong : theme.ink });
+  // Once a diagram is whole, what goes in runs through it, and again after a rest.
+  if ((frame.state === "made" || frame.done || frame.is?.complete) && !hold && !still) runners(c, geo.lines.map((l) => l.way), bx + bw * (((t - (frame.done?.at ?? 0)) % 3.2) / 1.6), theme);
   if (glow) for (const v of board.vertices) disc(c, ...geo.at[v.id], 4.5 + 9 * glow, null, theme.veil(0.8 * (1 - glow) + 0.15), 2);
   if (hold?.end) {
     const from = geo.ends.find((e) => e.end.join() === hold.end.join());
@@ -38462,7 +38669,8 @@ function sandbox(c, state) {
   }
   if (!board.vertices.length && !hold) {
     const [mx, my] = [bx + bw / 2, it.field[1] + it.field[3] / 2];
-    words(c, frame.slots || frame.level ? "Drag a vertex up here, to where the lines should meet" : "Drag vertices up here and join their ends", mx, my, theme.soft, { size: 14, align: "center" });
+    const rows = frame.slots || frame.level ? ["Drag a vertex up here,", "to where the lines should meet"] : ["Drag vertices up here", "and join their ends"];
+    (bw < 560 ? rows : [rows.join(" ")]).forEach((s, i, all) => words(c, s, mx, my + 20 * (i - (all.length - 1) / 2), theme.soft, { size: 14, align: "center" }));
   }
   if (frame.level && frame.state === "made") score(c, state, it);
   else if (frame.level && !frame.shown) { // what is to come out, where it will
@@ -38489,8 +38697,9 @@ function sandbox(c, state) {
     c.strokeRect(x + 1.5, y + 1.5, it.cell[0] - 3, it.cell[1] - 3);
     const long = min(0.34 * it.cell[0], 0.36 * it.cell[1] - 1);
     const high = it.cell[1] > 40;
-    drawVertex(c, v.id, [x + it.cell[0] / 2, y + it.cell[1] / 2 - (high ? 5 : 0)], high ? long * 0.92 : long, theme, { size: 0.42, colour: on ? theme.strong : theme.ink });
-    if (high) words(c, v.name, x + it.cell[0] / 2, y + it.cell[1] - 6, theme.soft, { size: 9.5, align: "center" });
+    const roomy = it.cell[1] > 52;
+    drawVertex(c, v.id, [x + it.cell[0] / 2, y + it.cell[1] / 2 - (roomy ? 7 : high ? 5 : 0)], high ? long * 0.92 : long, theme, { size: roomy ? 0.5 : 0.42, colour: on ? theme.strong : theme.ink });
+    if (high) words(c, v.name, x + it.cell[0] / 2, y + it.cell[1] - (roomy ? 7 : 6), theme.soft, { size: roomy ? 11 : 9.5, align: "center" });
   });
 }
 /** A star of five points about a middle. */
@@ -38515,15 +38724,33 @@ function beamPlaces(state) {
   const { beams } = state.frame;
   if (!high) return [];
   const [x, , w] = room(state);
-  const each = min((w - 16) / beams.length, 104);
+  const each = min((w - 16 - (w >= MAP ? 52 * LEVELS.length + 20 : 0)) / beams.length, 104);
   return beams.map((_, i) => [x + 8 + i * each, y + 24, each - 6, high - 24]);
+}
+/** From how wide a picture on all levels stand beside each other, to go from one to another. */
+const MAP = 830;
+function mapPlaces(state) {
+  const { shelf: [, y, , high] } = sandboxPlaces(state);
+  const [x, , w] = room(state);
+  return state.frame.level && high && w >= MAP ? LEVELS.map((l, i) => [l.id, [x + w - 8 - 52 * (LEVELS.length - i) + 4, y + 24, 48, high - 24]]) : [];
 }
 /** Above the board of a level: its name, its stars, and what may go in. */
 function heading(c, state, { shelf: [, y] }) {
   const { frame, theme, w } = state;
   words(c, `${frame.level.index}. ${frame.level.name}`, 9, y + 12, theme.ink, { size: 14, bold: true });
   const best = max(frame.stars, frame.won?.stars ?? 0);
-  for (let i = 0; i < 3; i++) star(c, w - 60 + i * 21, y + 8, 8, theme, i < best);
+  const all = mapPlaces(state);
+  if (!all.length) for (let i = 0; i < 3; i++) star(c, w - 60 + i * 21, y + 8, 8, theme, i < best);
+  else words(c, `${LEVELS.reduce((n, l) => n + (l.id === frame.level.id ? best : frame.all[l.id]?.stars ?? 0), 0)} of ${3 * LEVELS.length} stars`, w - 9, y + 12, theme.soft, { size: 12, align: "right" });
+  all.forEach(([id, [a, b, wide, high]], i) => {
+    const on = id === frame.level.id;
+    const got = on ? best : frame.all[id]?.stars ?? 0;
+    c.strokeStyle = on ? theme.strong : theme.line;
+    c.lineWidth = on ? 1.8 : 1;
+    c.strokeRect(a, b, wide, high);
+    words(c, String(i + 1), a + wide / 2, b + high / 2 + 1, on ? theme.strong : got ? theme.ink : theme.soft, { size: 14, align: "center", bold: on });
+    for (let k = 0; k < 3; k++) star(c, a + wide / 2 + 12 * (k - 1), b + high - 9, 4.2, theme, k < got);
+  });
   beamPlaces(state).forEach(([a, b, wide, high], i) => {
     const on = i === frame.beam;
     c.strokeStyle = on ? theme.strong : theme.line;
@@ -38578,7 +38805,8 @@ function climb(c, { frame, params, w, h, theme, level, text }) {
 }
 /** Along the foot of a level's board: the rate, and how far that is from the best there is. */
 function score(c, state, { board: [x, y, w, h], shelf }) {
-  const { frame, theme } = state;
+  const { frame, theme, t, still } = state;
+  const u = still || !frame.done ? 9 : t - frame.done.at;
   const [a, b, wide] = [x + 14, y + h - (shelf[3] ? 30 : 11), w - 28];
   words(c, frame.read, a, b - 9, theme.strong, { size: 15, bold: true });
   if (frame.rate) words(c, `${frame.share >= 0.995 ? "the best there is" : `${frame.share < 1e-4 ? "less than 0.01" : +(100 * frame.share).toPrecision(2)}% of the best`}`, a + wide, b - 9, theme.soft, { align: "right" });
@@ -38586,7 +38814,12 @@ function score(c, state, { board: [x, y, w, h], shelf }) {
   c.fillRect(a, b, wide, 6);
   c.fillStyle = theme.strong;
   c.fillRect(a, b, wide * clamp(frame.share), 6);
-  if (shelf[3]) [0, ...frame.steps].forEach((s, i) => star(c, a + max(wide * s, 6), b + 17, 5, theme, frame.stars > i));
+  // Each star that is reached springs up, one after the other.
+  if (shelf[3]) [0, ...frame.steps].forEach((s, i) => {
+    const v = u - 0.25 * i;
+    const on = frame.stars > i && v > 0;
+    star(c, a + max(wide * s, 7), b + 17, 6 * (on ? 1 + 1.6 * Math.exp(-5 * v) * abs(Math.cos(7 * v)) : 1), theme, on);
+  });
 }
 const trayCell = (id, { kinds, tray, cell, across }) => {
   const i = kinds.indexOf(id);
@@ -38754,27 +38987,49 @@ function chart(c, [x, y, w, h], theme, { x: across, y: up, curves, dots = [], ma
 }
 
 // --- the vertices ---------------------------------------------------------------------------------------------------------------
+const ofSector = (s, from = 0, to = 9) => VERTICES.filter((v) => v.sector === s).map((v) => v.id).slice(from, to);
+/** The vertices in rows of four or of seven, with a title over each kind. */
+const TILES = {
+  4: [[[ofSector("qcd"), "The strong force"], [ofSector("qed"), "Electromagnetism"]], [[ofSector("weak"), "The weak force on matter"], [ofSector("gauge", 0, 2), "Weak bosons among themselves"]], [[ofSector("gauge", 2)]], [[ofSector("higgs", 0, 4), "The Higgs field"]], [[ofSector("higgs", 4)]]],
+  7: [[[ofSector("weak"), "Weak force"], [ofSector("qcd"), "Strong force"], [ofSector("qed"), "Electromagnetism"]], [[ofSector("gauge"), "Weak bosons among themselves"]], [[ofSector("higgs"), "The Higgs field"]]],
+};
 function galleryPlaces(state) {
   const [x, y, w, h] = room(state);
   if (h < 300) return { cells: [], wide: false, sheet: [x + 8, y, w - 16, h] }; // no room for more than the one that is picked
   const wide = w > 1.15 * h && w >= 560;
-  const rows = Object.keys(SECTORS).map((s) => VERTICES.filter((v) => v.sector === s));
   const grid = wide ? [x + 8, y, 0.5 * w - 8, h] : [x + 8, y, w - 16, 0.5 * h];
-  const cell = [grid[2] / 7, (grid[3] - 5 * 15) / 5];
-  const cells = rows.flatMap((list, r) => list.map((v, i) => [v.id, [grid[0] + i * cell[0], grid[1] + r * (cell[1] + 15) + 14, cell[0] - 4, cell[1] - 2]]));
-  return { grid, cell, cells, wide, sheet: wide ? [x + 0.53 * w, y, 0.47 * w - 10, h] : [x + 8, y + 0.52 * h, w - 16, 0.48 * h] };
+  const rows = wide ? TILES[4] : TILES[7];
+  const cols = wide ? 4 : 7;
+  const heads = rows.map((row) => (row.some(([, name]) => name) ? 17 : 0));
+  const high = (grid[3] - heads.reduce((a, v) => a + v, 0)) / rows.length;
+  const cell = [grid[2] / cols, min(high, 1.1 * (grid[2] / cols) + 12)];
+  const cells = [];
+  const titles = [];
+  let top = grid[1];
+  rows.forEach((row, r) => {
+    let i = 0;
+    top += heads[r];
+    for (const [kinds, name] of row) {
+      if (name) titles.push([name, grid[0] + i * cell[0], top - 5]);
+      for (const id of kinds) cells.push([id, [grid[0] + i++ * cell[0], top, cell[0] - 5, cell[1] - 5]]);
+    }
+    top += cell[1];
+  });
+  return { grid, cells, titles, wide, sheet: wide ? [x + 0.53 * w, y, 0.47 * w - 10, h] : [x + 8, y + 0.52 * h, w - 16, 0.48 * h] };
 }
 function vertices(c, state) {
   const { frame, params, theme, t, still } = state;
   const it = galleryPlaces(state);
   const phase = still ? 0.2 : t * 0.7;
-  if (it.grid) Object.values(SECTORS).forEach((name, r) => words(c, name, it.grid[0], it.grid[1] + r * (it.cell[1] + 15) + 10, theme.soft, { size: 11 }));
+  for (const [name, x, y] of it.titles ?? []) words(c, name, x, y, theme.soft, { size: it.wide ? 12 : 11 });
   for (const [id, [x, y, w, h]] of it.cells) {
     const on = id === params.vertex;
     c.strokeStyle = on ? theme.strong : theme.line;
     c.lineWidth = on ? 1.6 : 1;
     c.strokeRect(x, y, w, h);
-    drawVertex(c, id, [x + w / 2, y + h / 2], min(0.36 * w, 0.38 * h), theme, { size: 0.42 + 0.2 * clamp((h - 40) / 40), colour: on ? theme.strong : theme.ink });
+    const named = h > 62;
+    drawVertex(c, id, [x + w / 2, y + h / 2 - (named ? 8 : 0)], min(0.34 * w, named ? 0.3 * h : 0.38 * h), theme, { size: 0.42 + 0.3 * clamp((h - 40) / 80), colour: on ? theme.strong : theme.ink });
+    if (named) words(c, vertexOf(id).name, x + w / 2, y + h - 8, on ? theme.ink : theme.soft, { size: w > 80 ? 12 : 10, align: "center" });
   }
   // The one that is picked, with what its lines carry
   const [x, y, w, h] = it.sheet;
@@ -38840,7 +39095,7 @@ function stampPlaces(state) {
   const [left, across] = wide ? [x, w] : [x + 0.44 * w, 0.56 * w];
   const cols = min(3, list.length);
   const rows = ceil(list.length / 3);
-  const cell = [across / 3, min((y + h - top) / rows, 96)];
+  const cell = [across / 3, min((y + h - top) / rows, wide ? 0.95 * (across / 3) : 96)];
   return list.map(([id, line], i) => [id, line, [left + (i % 3) * cell[0] + ((3 - cols) * cell[0]) / 2, top + floor(i / 3) * cell[1], cell[0] - 5, cell[1] - 5]]);
 }
 function particles(c, state) {
@@ -38859,7 +39114,7 @@ function particles(c, state) {
     c.strokeStyle = on ? theme.strong : lit ? theme.soft : theme.line;
     c.lineWidth = on ? 2 : 1;
     c.strokeRect(x, y, w, h);
-    const colour = lit ? theme.ink : theme.rule;
+    const colour = lit ? theme.ink : theme.bar;
     const big = min(30, 0.42 * h);
     lettered(c, p.spin === 1 / 2 && p.kind === "lepton" ? p.name : letters(id === "W" ? "W" : id), x + w / 2, y + h / 2 - (h > 52 ? 8 : 2), { size: big, colour: on ? theme.strong : colour });
     if (h > 52) words(c, massOf(p.mass), x + w / 2, y + h - 9, lit ? theme.soft : theme.rule, { size: min(11, 0.135 * w), align: "center" });
@@ -38920,6 +39175,11 @@ function draw(c, state) {
 
 const press = {
   levels(p, state, view) {
+    const there = mapPlaces(state).find(([, box]) => inside(p, box));
+    if (there) {
+      if (there[0] !== state.params.level) view.set({ level: there[0] });
+      return true;
+    }
     const beam = beamPlaces(state).findIndex((box) => inside(p, box));
     if (beam < 0) return press.sandbox(p, state, view);
     if (beam !== state.frame.beam) view.act("feed", beam);
@@ -39023,14 +39283,127 @@ const hand = {
     return true;
   },
 };
-return { sandboxPlaces, beamPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, hand };
+return { inside, words, room, sandboxPlaces, beamPlaces, mapPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, hand };
+})();
+
+// demos/parts/nucleon-view.js
+const m_demos_parts_nucleon_view_js = (() => {
+// The picture of protons and neutrons as three quark lines, in the Standard Model lab: what happens large, the four things to pick from along the top, and a chart under or beside it.
+
+const { disc, polyline } = m_demos_kit_draw_js;
+const { kindOf } = m_demos_parts_standard_model_js;
+const { along, lettered, letters, runners, strand } = m_demos_parts_diagram_picture_js;
+const { EVENTS, quarkLines } = m_demos_parts_nucleons_js;
+const { inside, room, words } = m_demos_parts_standard_model_view_js;
+
+const { max, min } = Math;
+const FULL = { n: "neutron", p: "proton" };
+
+/** Where things stand: the cards, the large picture and the chart. */
+function nucleonPlaces(state) {
+  const [x, y, w, h] = room(state);
+  const small = h < 300; // on a slide
+  const wide = w > 1.15 * h && (w >= 560 || small);
+  const n = EVENTS.length;
+  const high = small ? 0 : min(0.17 * h, w >= 560 ? 112 : 66);
+  const each = (w - 16) / n;
+  const cards = small ? [] : EVENTS.map((_, i) => [x + 8 + i * each, y, each - 6, high]);
+  const top = y + high + (small ? 0 : 12);
+  const left = h - (top - y);
+  if (small || (wide && left < 330)) return { cards, picture: [x, top, 0.56 * w, left], chart: [x + 0.57 * w, top, 0.43 * w - 6, left] };
+  const share = wide ? 0.6 : 0.52;
+  const broad = min(w - 8, 2.9 * share * left); // longer lines would only be flatter
+  return { cards, picture: [x + (w - broad) / 2, top, broad, share * left], chart: [x + 4, top + share * left + 4, w - 12, (1 - share) * left - 4] };
+}
+
+/** One of the pictures in a rectangle. Without `names` it is a stamp. */
+function lines(c, it, [x, y, w, h], theme, { names = true, phase = 0, front = null, colour = theme.ink } = {}) {
+  const roomy = w > 560;
+  const side = names ? (roomy ? 118 : 62) : 8;
+  const at = ([a, b]) => [x + side + a * (w - 2 * side), y + b * h];
+  const size = names ? 1 : 0.5;
+  // Gluons hold the quarks together all the time. They stand behind everything else.
+  if (names) for (const [a, from, to] of it.holds) strand(c, "gluon", along([at([a, from]), at([a, to])]), theme.rule, { size: 0.62, width: 1.4 });
+  const ways = [];
+  for (const { code, path, ends, name } of it.lines) {
+    const points = path.map(at);
+    const way = along(points);
+    const kind = kindOf(code).kind;
+    way.arrowAt = path.length > 2 ? 0.16 : path[0][0] === 0 && path[1][0] === 1 ? 0.5 : 0.55;
+    strand(c, kind, way, colour, { size, phase, back: code.endsWith("~"), width: 1.8 });
+    ways.push(way);
+    if (!names) continue;
+    const [p, q] = [points[0], points.at(-1)];
+    if (ends?.[0]) lettered(c, letters(ends[0]), p[0] - 9, p[1], { size: 17, colour, align: "right" });
+    if (ends?.[1]) lettered(c, letters(ends[1]), q[0] + 9, q[1], { size: 17, colour, align: "left" });
+    if (name) {
+      const [mx, my, , ty] = way.at(0.5);
+      lettered(c, name, mx + (ty * ty > 0.7 ? 20 : 15), my + (ty * ty > 0.7 ? 0 : 15), { size: 16, colour });
+    }
+  }
+  for (const spot of it.spots) disc(c, ...at(spot), names ? 4.5 : 2.3, colour);
+  if (!names) return;
+  for (const [id, end, from, to] of it.groups) {
+    const s = end ? 1 : -1;
+    const [px, a] = at([end, from]);
+    const b = at([end, to])[1];
+    const edge = px + s * 30;
+    polyline(c, [[edge - 5 * s, a - 9], [edge, a - 9], [edge, b + 9], [edge - 5 * s, b + 9]], theme.soft, 1.3);
+    if (roomy) words(c, FULL[id], edge + s * 9, (a + b) / 2 + 5, theme.strong, { size: 15, bold: true, align: end ? "left" : "right" });
+    else lettered(c, id, edge + s * 13, (a + b) / 2, { size: 19, colour: theme.strong });
+  }
+  if (it.pair) {
+    const [mx, my] = at(it.pair.slice(1));
+    const wide = 0.1 * (w - 2 * side);
+    polyline(c, [[mx + wide - 7, my - 0.13 * h], [mx + wide, my - 0.13 * h], [mx + wide, my + 0.1 * h], [mx + wide - 7, my + 0.1 * h]], theme.soft, 1.3);
+    lettered(c, it.pair[0], mx + wide + 18, my - 0.015 * h, { size: 18, colour: theme.strong });
+  }
+  if (front !== null) runners(c, ways, at([front, 0])[0], theme);
+}
+
+/** How long one run from left to right takes, and the rest after it, in seconds. */
+const RUN = [3.4, 0.7];
+function nucleons(c, state) {
+  const { frame, params, theme, t, still } = state;
+  const it = nucleonPlaces(state);
+  it.cards.forEach((box, i) => {
+    const [id, name] = EVENTS[i];
+    const on = id === params.event;
+    c.strokeStyle = on ? theme.strong : theme.line;
+    c.lineWidth = on ? 1.8 : 1;
+    c.strokeRect(...box);
+    const titled = box[2] > 190 && box[3] > 70;
+    lines(c, quarkLines(id), [box[0] + 2, box[1] + 5, box[2] - 4, box[3] - 10 - (titled ? 18 : 0)], theme, { names: false, colour: on ? theme.strong : theme.soft });
+    if (titled) words(c, name, box[0] + box[2] / 2, box[1] + box[3] - 8, on ? theme.ink : theme.soft, { size: 12, align: "center" });
+  });
+  const u = (t % (RUN[0] + RUN[1])) / RUN[0];
+  lines(c, frame.quarks, it.picture, theme, { phase: still ? 0.2 : 0.7 * t, front: still || u > 1 ? null : u });
+  if (it.chart[3] > 90) state.plot(c, it.chart, theme);
+}
+/** A press picks a card, or the quark that the photon goes to. */
+function pressNucleons(p, state, view) {
+  const it = nucleonPlaces(state);
+  const card = it.cards.findIndex((box) => inside(p, box));
+  if (card >= 0) {
+    view.set({ event: EVENTS[card][0] });
+    return true;
+  }
+  if (state.params.event !== "hit" || !inside(p, it.picture)) return false;
+  const [, y, , h] = it.picture;
+  const ys = quarkLines("hit").lines.slice(0, 3).map(({ path }) => y + path[0][1] * h);
+  const near = ys.map((v) => Math.abs(v - p.y));
+  if (min(...near) > max(16, 0.08 * h)) return false;
+  view.set({ struck: near.indexOf(min(...near)) + 1 });
+  return true;
+}
+return { nucleonPlaces, nucleons, pressNucleons };
 })();
 
 // demos/standard-model.js
 const m_demos_standard_model_js = (() => {
 // The Standard Model as a set of parts: seventeen particles, the vertices where they meet, and what the diagrams made of those add up to. Diagrams are put together by hand in the
 // sandbox, and the lab works out the amplitude of each. The physics is in demos/parts/: standard-model.js (particles and vertices), feynman.js (diagrams and amplitudes), rates.js
-// (loops, hadrons, the Higgs' decays), feynman-sandbox.js (the board) and collisions.js (the processes). standard-model-view.js draws it all.
+// (loops, hadrons, the Higgs' decays), nucleons.js (protons and neutrons), feynman-sandbox.js (the board) and collisions.js (the processes). standard-model-view.js draws it all.
 
 const { STORY, choice, chosen, define, range, several } = m_demos_kit_define_js;
 const { signed } = m_demos_kit_draw_js;
@@ -39042,7 +39415,9 @@ const { GOALS, boardFor, counts, cut, goalOf, join, laidOut, moved, reachOut, re
 const { OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, goalArrows, lightArrows, lightCurve, momentGaps, moment, namesIn, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf } = m_demos_parts_collisions_js;
 const { LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, startOf } = m_demos_parts_diagram_levels_js;
 const { drawKey, geometry, sidesOf } = m_demos_parts_diagram_picture_js;
-const { NAMES, chain, chart, climb, draw, hand, masses, massOf, ofParticle, smooth } = m_demos_parts_standard_model_view_js;
+const { AXIAL, CATCH, EVENTS, GAP, LIFE, MOMENTS, PION, RADIUS, betaAt, betaRate, caught, forms, grain, left, passed, peakOf, quarkLines, quarksOf, reach, reactor, thrown, waterLightYears } = m_demos_parts_nucleons_js;
+const { nucleons, pressNucleons } = m_demos_parts_nucleon_view_js;
+const { NAMES, chain, chart, climb, draw, hand, masses, massOf, ofParticle, smooth, words } = m_demos_parts_standard_model_view_js;
 
 const { PI, abs, hypot, max, min } = Math;
 const HBAR = 6.582119569e-25; // GeV s
@@ -39306,7 +39681,7 @@ class Model {
       delete is.reaction;
     }
     return {
-      board, sides, is, slots: free ? 0 : this.boards.length, stamps: free ? [] : this.boards, found: free ? [] : shown?.found ?? this.found, given: this.given, done: free ? null : shown?.done ?? this.done,
+      board, sides, is, title: free ? "" : written(this.goal.ins, this.goal.outs), slots: free ? 0 : this.boards.length, stamps: free ? [] : this.boards, found: free ? [] : shown?.found ?? this.found, given: this.given, done: free ? null : shown?.done ?? this.done,
       arrows: free ? null : goalArrows(this.goal), names: free ? null : namesIn(this.reaction),
       mine: this.mine, note: this.mine ? this.note : "", fly: this.fly, showing: Boolean(this.script), back: this.past.length > 0,
     };
@@ -39331,6 +39706,7 @@ class Model {
     if (view === "levels") return this.#level();
     if (view === "sandbox") return this.#sandbox();
     if (view === "processes") return process(this.params);
+    if (view === "nucleons") return nucleon(this.params);
     if (view === "vertices") return { line: lineOf(vertex, matter) };
     return {};
   }
@@ -39384,6 +39760,136 @@ function at(points, x) {
   const i = Math.min(Math.max(points.findIndex(([a]) => a >= x), 1), points.length - 1);
   const [[a, u], [b, v]] = [points[i - 1], points[i]];
   return u + ((v - u) * (x - a)) / (b - a || 1);
+}
+
+// --- protons and neutrons -------------------------------------------------------------------------------------------------------
+/** What a picture of three quark lines shows, and the numbers with it. */
+function nucleon({ event, gap, axial, neutrino, beam, angle, target, struck, carrier }) {
+  const base = { event, quarks: quarkLines(event, { struck, target }) };
+  if (event === "beta") {
+    const each = betaRate(gap, axial);
+    return { ...base, rate: each, life: each ? 1 / each : null, top: max(gap - 1e3 * particle("e").mass, 0) };
+  }
+  if (event === "catch") return { ...base, area: caught(neutrino, axial), water: neutrino > CATCH ? waterLightYears(caught(neutrino, axial)) : null };
+  if (event === "hit") {
+    const theta = (angle * PI) / 180;
+    const { Q2, keeps } = passed(beam, theta);
+    const charges = quarksOf(target).map((q) => particle(q).Q);
+    return { ...base, rate: thrown(beam, theta, target), point: thrown(beam, theta, "point"), Q2, keeps, grain: grain(Q2), charge: forms(Q2, target).charge, charges, sum: charges.reduce((a, b) => a + b, 0) };
+  }
+  return { ...base, reach: reach(carrier) };
+}
+/** Many points of a curve. */
+const curve = (f, from, to, n = 160) => Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n).map((x) => [x, f(x)]);
+const tens = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => 10 ** (from + i));
+function nucleonChart(c, box, theme, f, p) {
+  if (f.event === "beta") {
+    const to = max(1, 1.12 * f.top);
+    const at = (T) => (f.rate ? betaAt(T, p.gap, p.axial) / f.rate : 0);
+    const [, high] = f.rate ? peakOf(at, 0, f.top) : [0, 1];
+    chart(c, box, theme, {
+      x: { from: 0, to, name: "energy of the electron (MeV)" }, y: { from: 0, to: 1.25 * high, name: "electrons per MeV" },
+      curves: [{ points: f.rate ? curve(at, 0, f.top) : [], colour: theme.strong, width: 2.4, name: "electrons" }, { points: [[f.top, 0], [f.top, 1.05 * high]], colour: theme.soft, width: 1.5, dash: [5, 4], name: "if there were no neutrino" }],
+    });
+  } else if (f.event === "catch") {
+    const [low, high] = [1.5, 9];
+    const whole = (g) => {
+      const [, top] = peakOf(g, CATCH, high);
+      return curve((E) => g(E) / top, low, high).filter(([E]) => E >= CATCH);
+    };
+    const area = (E) => caught(E, p.axial);
+    const top = area(high);
+    chart(c, box, theme, {
+      x: { from: low, to: high, name: "energy of the antineutrino (MeV)" }, y: { from: 0, to: 1.2, name: "share of the highest" },
+      curves: [
+        { points: whole((E) => reactor(E) * area(E)), colour: theme.strong, width: 2.6, name: "caught" }, { points: curve((E) => reactor(E) / reactor(CATCH), CATCH, high), colour: theme.soft, width: 1.5, dash: [5, 4], name: "sent by a reactor" },
+        { points: curve((E) => area(E) / top, CATCH, high), colour: theme.bar, width: 1.5, name: "chance" },
+      ], mark: p.neutrino, value: area(p.neutrino) / top,
+    });
+  } else if (f.event === "hit") {
+    const at = (who) => curve((deg) => thrown(p.beam, (deg * PI) / 180, who), 8, 175, 90);
+    const lines = { point: at("point"), p: at("p"), n: at("n") };
+    const all = Object.values(lines).flat().map(([, v]) => v);
+    chart(c, box, theme, {
+      x: { from: 0, to: 180, name: "angle at which the electron leaves", ticks: [0, 45, 90, 135, 180].map((v) => [v, `${v}°`]) },
+      y: { from: 10 ** Math.floor(Math.log10(min(...all))), to: 10 ** Math.ceil(Math.log10(max(...all))), log: true, name: "dσ/dΩ (barn)" },
+      curves: [{ points: lines.point, colour: theme.soft, width: 1.5, dash: [5, 4], name: "a point with this charge" }, { points: lines[p.target === "p" ? "n" : "p"], colour: theme.line, width: 1.5 }, { points: lines[p.target], colour: theme.strong, width: 2.4, name: p.target === "p" ? "proton" : "neutron" }],
+      mark: p.angle, value: f.rate,
+    });
+  } else {
+    chart(c, box, theme, {
+      x: { from: 0, to: 5, name: "distance between the two (fm)" }, y: { from: 0, to: 1.15, name: "what is left of the pull" },
+      curves: [{ points: [[0, 1], [5, 1]], colour: theme.soft, width: 1.5, dash: [5, 4], name: "without mass, like light" }, { points: curve((r) => left(r, PION), 0, 5), colour: theme.bar, width: 1.4, name: abs(p.carrier - PION) > 1 ? "a pion" : null }, { points: curve((r) => left(r, p.carrier), 0, 5), colour: theme.strong, width: 2.4, name: `with ${energy(p.carrier * 1e-3)}` }],
+      mark: min(f.reach, 5), value: f.reach > 5 ? null : Math.exp(-1),
+    });
+  }
+}
+/** The small chart: how long a neutron lasts for each difference in mass, or how the charges of three quarks add up. */
+function nucleonSmall(c, { frame: f, params: p, w, h, theme }) {
+  if (f.event === "hit") return chain(c, [6, 6, w - 12, h - 12], { arrows: f.charges.map((q) => [q, 0]), names: quarksOf(p.target).map((q) => `${q} ${signedThird(particle(q).Q)}`), on: [true, true, true] }, theme, { title: false });
+  if (f.event !== "beta") return drawKey(c, w, h, theme);
+  const [from, to] = [0.55, 3];
+  const X = (v) => 10 + ((v - from) / (to - from)) * (w - 20);
+  const Y = (life) => 8 + ((9 - Math.log10(life)) / 9) * (h - 30);
+  for (const [life, name] of [[60, "a minute"], [86400, "a day"], [3.156e7, "a year"]]) {
+    c.fillStyle = theme.line;
+    c.fillRect(10, Y(life), w - 20, 1);
+    words(c, name, w - 10, Y(life) - 3, theme.soft, { size: 10, align: "right" });
+  }
+  c.beginPath();
+  curve((v) => 1 / betaRate(v, p.axial), from, to, 60).forEach(([v, life], i) => c[i ? "lineTo" : "moveTo"](X(v), Y(life)));
+  c.strokeStyle = theme.strong;
+  c.lineWidth = 2;
+  c.stroke();
+  if (f.life && p.gap >= from) {
+    c.beginPath();
+    c.arc(X(p.gap), Y(f.life), 4.5, 0, 2 * PI);
+    c.fillStyle = theme.strong;
+    c.fill();
+  }
+  words(c, "how long it lasts, against how much heavier it is", 10, h - 4, theme.soft, { size: 10.5 });
+  return undefined;
+}
+const signedThird = (q) => `${q > 0 ? "+" : "−"}${Math.round(3 * abs(q))}/3`;
+/** A time in the units that people use for it. */
+const span = (s) => (s < 120 ? `${three(s)} s` : s < 7200 ? `${three(s / 60)} minutes` : s < 172800 ? `${three(s / 3600)} hours` : s < 6.3e7 ? `${three(s / 86400)} days` : `${three(s / 3.156e7)} years`);
+const small = (v) => {
+  const n = Math.floor(Math.log10(v));
+  return `${(v / 10 ** n).toFixed(2)} × 10${raised(n)}`;
+};
+function tellNucleon(f, p) {
+  if (f.event === "beta") {
+    const true1 = abs(p.gap - GAP) < 0.002 && abs(p.axial - AXIAL) < 0.002;
+    return {
+      story: !f.life ? "Now a neutron is too light to become a proton and an electron. It lasts for ever, and it is hydrogen that would fall apart: its electron and proton would turn into a neutron. There would be no stars like ours and no water."
+        : true1 ? "One d quark turns into a u and lets go of a W, which becomes an electron and an antineutrino at once. The other two only watch. The neutron is a little heavier than the proton, by 1.293 MeV, and that little is all there is to share out."
+          : `With ${energy(p.gap * 1e-3)} to share out, a neutron would last ${span(f.life)}. The rate goes up with about the fifth power of the energy, so small changes matter: how much helium the Big Bang left depends on it.`,
+      figure: [f.life ? span(f.life) : "for ever", "is how long a neutron lasts by itself"], key: "The curve is how the electron comes out. If nothing but an electron and a proton came out, it would always have the energy of the dashed line. That it does not made Pauli think of the neutrino in 1930.",
+      rows: [["Measured", `${LIFE[0]} ± ${LIFE[1]} s`], ["Most that an electron gets", f.life ? energy(f.top * 1e-3) : null], ["Strength of the spins, g_A", three(p.axial)]],
+    };
+  }
+  if (f.event === "catch") {
+    return {
+      story: p.neutrino <= CATCH ? `Below ${three(CATCH)} MeV nothing happens: a neutron and a positron weigh more than what there is.` : "The same vertices as when a neutron falls apart, turned round in time. In 1956 Cowan and Reines saw it next to a reactor, and so found the neutrino. Most of those that are caught have about 4 MeV, because a reactor sends out few faster ones and slower ones are hard to catch.",
+      figure: [f.area ? `${small(f.area)} cm²` : "0", `is what a proton shows an antineutrino of ${three(p.neutrino)} MeV`], key: "Move the energy. All three curves are measured against their own highest value here.",
+      rows: [["Water that would stop half of them", f.water ? `${three(f.water * Math.LN2)} light years` : null], ["Least energy", `${three(CATCH)} MeV`]],
+    };
+  }
+  if (f.event === "hit") {
+    const who = p.target === "p" ? "proton" : "neutron";
+    return {
+      story: p.target === "p" ? "The photon can go to any of the three quarks, and nature adds the three arrows: ⅔ + ⅔ − ⅓ = 1, the charge of the proton. That holds from far away. The harder the hit, the less often all three stay together, and the curve falls below that of a point. In 1955 Hofstadter saw by this that a proton has a size."
+        : "⅔ − ⅓ − ⅓ = 0: from outside, a neutron has no charge. The electron meets it all the same, because the quarks in it go round and make it a magnet. A thing without parts and without charge could not be one.",
+      figure: [`${three(f.grain)} fm`, "is how fine this photon can see"], key: "Press a quark to send the photon there. The small chart adds the charges of the three. The faint curve is the other of the two nucleons.",
+      rows: [["dσ/dΩ", amount(f.rate * 1e12)], [`Against a point`, percent(f.rate / f.point)], ["Radius of the proton, measured", `${RADIUS} fm`], [`Magnet of the ${who}, measured`, `${signed(MOMENTS[p.target], 2, "+")} eħ/2m`], ["Energy that the electron keeps", percent(f.keeps)]],
+    };
+  }
+  return {
+    story: abs(p.carrier - PION) < 2 ? "A u and a d change places, and p and n with them. Between the two it looks as if a pion went across, a u with an anti-d. A pion has mass, so it does not get far. That is why nuclei hold together, and why two of them do not feel each other from further away."
+      : p.carrier < 5 ? "Something this light would reach from atom to atom, and all of chemistry would be different." : `If what is passed across had ${energy(p.carrier * 1e-3)}, the pull would reach ${three(f.reach)} fm. In 1935 Yukawa went the other way: from the size of nuclei he got the mass, and the pion was found in 1947.`,
+    figure: [`${three(f.reach)} fm`, "is how far the pull reaches"], key: "At the ring, 1/e of the pull is left. Closer than about 1 fm other things are passed across as well, and in the end the two push each other away.",
+    rows: [["Mass of the pion", "139.57 MeV"], ["Proton to proton in a nucleus", "about 1.8 fm"]],
+  };
 }
 
 const RANGE = {
@@ -39455,6 +39961,7 @@ function shareChart(c, box, theme, x, on) {
 /** The smaller picture under the large one. */
 function second(c, { frame, params, w, h, theme }) {
   if (params.view === "levels") return climb(c, { frame, params, w, h, theme, level: levelOf(params.level), text: (v) => rateIn(levelOf(params.level), v) });
+  if (params.view === "nucleons") return nucleonSmall(c, { frame, params, w, h, theme });
   if (params.view === "particles") return masses(c, { params, w, h, theme });
   if (params.view === "vertices" || (params.view === "sandbox" && !frame.found.length)) return drawKey(c, w, h, theme);
   if (params.view === "sandbox") {
@@ -39786,6 +40293,7 @@ const ABOUT = {
 
 const every = "1+2+3+4+5+6+7";
 const has = (...ids) => ({ view, process: id }) => view === "processes" && ids.includes(id);
+const during = (...ids) => ({ view, event }) => view === "nucleons" && ids.includes(event);
 const slow = REACTIONS.compton.span;
 
 const it_ = define({
@@ -39795,9 +40303,10 @@ const it_ = define({
   line: "Draw Feynman diagrams by hand, and see what each one adds to the sum.",
   shape: "full",
   modes: "view",
+  compact: true,
   thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
-    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
+    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", { when: (p) => p.view === "sandbox" }),
     level: choice("Level", LEVELS.map((l, i) => [l.id, `${i + 1}. ${l.name}`]), LEVELS[0].id, { when: (p) => p.view === "levels", brings: (id) => ({ tune: levelOf(id).start ?? 40 }) }),
     tune: range("Energy of the two together", [0.001, 3000, 0.00001], LEVELS[0].start, {
@@ -39810,13 +40319,21 @@ const it_ = define({
       log: true, exact: true, unit: "GeV", text: energy, when: has("muons", "hadrons", "bhabha", "pairs", "bosons"), limits: ({ process: id }) => REACTIONS[id]?.span ?? [2, 400],
     }),
     light: range("Energy of the light", [slow[0], slow[1], 0.0001], 0.5, { log: true, text: (v) => energy(v * 1e-3), when: has("compton") }),
-    angle: range("Angle that the arrows are for", [5, 175, 1], 60, { text: (v) => `${Math.round(v)}°`, when: has(...Object.keys(REACTIONS)) }),
+    angle: range((p) => (p.view === "nucleons" ? "Angle at which it leaves" : "Angle that the arrows are for"), [5, 175, 1], 60, { text: (v) => `${Math.round(v)}°`, when: (p) => has(...Object.keys(REACTIONS))(p) || during("hit")(p) }),
     carries: range("Momentum that the photon carries", [0.0005, 1000, 0.0001], MZ, { log: true, text: energy, when: has("charge") }),
     loops: range("Loops", [1, 5, 1], 1, { whole: true, when: has("moment") }),
     higgs: range("Mass of the Higgs", [100, 200, 0.01], MH, { exact: true, unit: "GeV", text: (v) => `${three(v)} GeV`, when: has("photons", "decays") }),
     diagrams: several("Diagrams that count", [1, 2, 3, 4, 5, 6, 7].map((n) => [String(n), String(n)]), every, {
       advanced: true, when: has("muons", "hadrons", "bhabha", "compton", "pairs", "bosons", "charge", "photons", "decays"), note: "In the order of the cards. Pressing a card does the same.",
     }),
+    event: choice("What happens", EVENTS.map((e) => [...e]), "beta", { when: (p) => p.view === "nucleons", brings: (id) => ({ angle: id === "hit" ? 90 : 60 }) }),
+    gap: range("How much heavier a neutron is", [0.2, 3, 0.001], GAP, { exact: true, unit: "MeV", text: (v) => `${three(v)} MeV`, when: during("beta") }),
+    neutrino: range("Energy of the antineutrino", [1.5, 9, 0.01], 4, { text: (v) => `${three(v)} MeV`, when: during("catch") }),
+    target: choice("What it meets", [["p", "A proton"], ["n", "A neutron"]], "p", { when: during("hit") }),
+    beam: range("Energy of the electron", [0.02, 5, 0.001], 0.55, { log: true, text: energy, when: during("hit") }),
+    struck: range("Quark that the photon goes to", [1, 3, 1], 1, { whole: true, look: true, when: during("hit"), advanced: true, note: "From the top. Pressing a quark does the same." }),
+    carrier: range("Mass of what is passed across", [1, 1000, 0.01], PION, { log: true, exact: true, unit: "MeV", text: (v) => energy(v * 1e-3), when: during("pion") }),
+    axial: range("How much the spins of the quarks count, g_A", [1, 1.667, 0.0001], AXIAL, { advanced: true, when: during("beta", "catch"), text: (v) => v.toFixed(3), note: "1 for a quark by itself, 5/3 for three quarks at rest, and 1.275 as measured." }),
     vertex: choice("Vertex", VERTICES.map((v) => [v.id, v.name]), "ffW", { when: (p) => p.view === "vertices" }),
     matter: choice("Matter in it", FERMIONS.map((f) => [f, NAMES[f]]), "e", { when: (p) => p.view === "vertices" && vertexOf(p.vertex).legs[0] === "in" }),
     particle: choice("Particle", PARTICLES.map((q) => [q.id, NAMES[q.id]]), "e", { when: (p) => p.view === "particles" }),
@@ -39828,6 +40345,7 @@ const it_ = define({
     "Best checked number": { view: "processes", process: "moment", loops: 5 },
     "Only gluons": { view: "sandbox", goal: "glue" },
     "Hit the needle": { view: "levels", level: "needle" },
+    "A neutron falls apart": { view: "nucleons", event: "beta" },
     "Draw anything": { view: "sandbox", goal: "free" },
   },
   buttons: [
@@ -39843,14 +40361,15 @@ const it_ = define({
   readings(f, p) {
     if (p.view === "levels") return { rate: f.rate, share: f.share, stars: f.stars, total: Object.values(f.all).reduce((s, w) => s + w.stars, 0) };
     if (p.view === "processes") return { x: f.x ?? p.loops, rate: f.value ?? f.R ?? f.shares?.[0], whole: f.whole ?? f.total ?? null };
+    if (p.view === "nucleons") return { value: f.life ?? f.area ?? f.rate ?? f.reach, reach: f.reach ?? null };
     if (p.view === "vertices") return { strength: strengthOf(p.vertex, f.line) };
     if (p.view === "particles") return { mass: particle(p.particle).mass, charge: particle(p.particle).Q };
     return { found: f.found.length, diagrams: f.slots || f.is.of, loops: f.is?.loops ?? 0, vertices: f.board.vertices.length };
   },
   pictures: {
-    stage: canvas((c, state) => draw(c, { ...state, plot: (c, box, theme) => plot(c, box, theme, state.frame, state.params) }), {
-      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all vertices of the Standard Model, and its seventeen particles.",
-      hand,
+    stage: canvas((c, state) => (state.params.view === "nucleons" ? nucleons : draw)(c, { ...state, plot: (c, box, theme) => (state.params.view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) }), {
+      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
+      hand: { ...hand, down: (p, state, view) => (state.params.view === "nucleons" ? pressNucleons : hand.down)(p, state, view) },
     }),
     chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },
@@ -39860,7 +40379,7 @@ const it_ = define({
     "The lab works these numbers out from the diagrams themselves, with nothing about any reaction put in beforehand.",
   ],
   tools: keeper,
-  tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
+  tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, nucleons: tellNucleon, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
@@ -39868,6 +40387,10 @@ const it_ = define({
     ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other."],
     ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about α/π, or α_s/π for gluons. The sandbox says when there is a loop and works out no number for it. Four processes have loops: there the lab uses the known results, and says from whom they are."],
     ["Numbers that go in", `Measured values are from the Particle Data Group, 2026: 1/α = 137.036, G_F = 1.16638 × 10⁻⁵ GeV⁻², α_s = 0.118 and the masses ${MW} GeV for W, ${MZ} for Z and ${MH} for the Higgs. Where W, Z or Higgs bosons come in or go out, all strengths follow from G_F and the masses, with sin²θ = 1 − m_W²/m_Z² = 0.223, because the diagrams cancel only if they fit exactly. For matter that meets through a photon or a Z the lab takes the measured sin²θ = 0.2315 and the charge that runs. For light on electrons it takes the charge at rest.`],
+    ["Protons and neutrons", "Each is drawn as three lines, one for each of its quarks, and a bracket says that they belong together. In truth there is a crowd of gluons and of pairs that come and go between them; the few pale coils only stand for that. No diagram gives how it all holds together, so what it does to a number is measured: how much the spins count (g_A), how strong a magnet each is, and how the charge is spread. The rest is worked out from the W and the photon as everywhere in this lab."],
+    ["A neutron's life", `The rate is G_F²|V_ud|²(1 + 3g_A²) times the room that electron and neutrino have, with the pull of the proton on the electron and 3.9% for light that is sent out and taken back (Czarnecki, Marciano and Sirlin, Physical Review D 100, 073008, 2019). It comes to ${Math.round(1 / betaRate())} s, against ${LIFE[0]} ± ${LIFE[1]} s as measured. Where the slider makes the neutron heavier or lighter, g_A and the rest stay as they are. The antineutrino that a proton catches has the same strengths, with the recoil to first order (Vogel and Beacom, Physical Review D 60, 053003, 1999). A reactor is taken as uranium-235 alone (Huber and Schwetz, Physical Review D 70, 053011, 2004).`],
+    ["What an electron sees in a proton", "The curves are Rosenbluth's formula. How much of the charge and of the magnet answers falls as (1 + Q²/0.71 GeV²)⁻², as Hofstadter found, which is good to some percent up to a few GeV. The charge inside a neutron follows Galster's fit. The three small arrows are the charges of the quarks, which add up like this only for a photon that is too coarse to tell them apart."],
+    ["Two of them hold on", "Yukawa's thought of 1935: what is passed across lives on borrowed energy mc², and gets no further than about ħ/mc. The pull then falls as exp(−r/λ) on top of what light would do, and only that factor is drawn. The pion is the lightest thing that can cross, so it reaches furthest. The part of the pull that holds most of a nucleus together is shorter, and takes two pions or heavier things."],
     ["What was checked", "The amplitudes were held against the formulas in textbooks for muon pairs, Compton scattering, Bhabha scattering, a quark pair into two gluons and gluons on gluons, and agree to many digits. The Z peak is 1,983 pb, as its measured widths say. The muon lasts 2.19 µs, measured 2.197. A Z falls apart into e⁻e⁺ at a rate of 83.4 MeV, measured 84.0. With all diagrams, W pairs fall with energy, and photon or gluon by gluon the symmetry holds to 15 digits."],
     ["W pairs and the measurement", "The points are those of OPAL, one of the four experiments at LEP (European Physical Journal C 52, 767, 2007). The lab's curve is above them by 10 to 25%, more so near the start. That is mostly light sent out by the electrons before they meet, which takes away energy, and at the very start the W's short life, which lets a pair be made slightly early. Calculations with both agree with the points."],
     ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],
@@ -46446,7 +46969,8 @@ let forms = 0;
 /**
  * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
  * with `advanced: true` they are the only ones. Where a demo has `groups`, each is a page of the form with a tab for it, and has all of its settings,
- * advanced or not. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
+ * advanced or not. Where a demo is `compact`, long choices and the presets are lists that open, the choice that already stands on the picture as `modes` is
+ * left out, and staying at a time is among the advanced ones. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
  */
 function controls(view, parent, { advanced = false } = {}) {
   const { demo } = view;
@@ -46454,7 +46978,8 @@ function controls(view, parent, { advanced = false } = {}) {
   const id = `qmkit${++forms}`;
   form.addEventListener("submit", (e) => e.preventDefault());
   const pages = demo.groups && !advanced ? tabs(demo, form, id) : null;
-  const rows = Object.entries(demo.params).filter(([, p]) => (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
+  const close = Boolean(pages) || Boolean(demo.compact);
+  const rows = Object.entries(demo.params).filter(([name, p]) => !(demo.compact && name === demo.modes) && (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
     const place = p.group ? pages[p.group] : form;
     const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
     const off = () => Boolean(p.off?.(view.params));
@@ -46483,7 +47008,7 @@ function controls(view, parent, { advanced = false } = {}) {
         for (const [input, value] of inputs) input.checked = now.includes(value);
       };
     }
-    if (p.kind === "choice" && pages && p.options.length > 3 && p.options.reduce((n, [, text]) => n + text.length, 0) > LONG) {
+    if (p.kind === "choice" && close && p.options.length > 3 && p.options.reduce((n, [, text]) => n + text.length, 0) > LONG) {
       const row = make("label", "field pick", place);
       const words = make("span", "", row);
       const pick = make("select", "", row);
@@ -46562,7 +47087,7 @@ function controls(view, parent, { advanced = false } = {}) {
     show();
   };
   const presets = advanced ? [] : Object.entries(demo.presets ?? {});
-  if (presets.length && pages) {
+  if (presets.length && close) {
     const pick = make("select", "presets");
     pick.setAttribute("aria-label", "Something to try");
     make("option", "", pick, "Something to try…").value = "";
@@ -46581,7 +47106,7 @@ function controls(view, parent, { advanced = false } = {}) {
       b.addEventListener("click", () => change(params));
     }
   }
-  if (!advanced && demo.clock && holds(demo)) rows.push(staying(view, form));
+  if (advanced === Boolean(demo.compact) && demo.clock && holds(demo)) rows.push(staying(view, form));
   show();
   view.on("frame", show);
   return form;

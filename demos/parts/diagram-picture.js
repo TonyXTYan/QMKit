@@ -23,15 +23,55 @@ function course([x0, y0], [x1, y1], bend = 0) {
   for (let i = 1; i <= 12; i++) long += hypot(at(i / 12)[0] - at((i - 1) / 12)[0], at(i / 12)[1] - at((i - 1) / 12)[1]);
   return { at, long };
 }
+/** A line that runs smoothly through several points, with all corners rounded. */
+export function along(points) {
+  if (points.length === 2) return Object.assign(course(...points), { straight: true });
+  const dense = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const [p, a, b, q] = [points[i - 2] ?? points[i - 1], points[i - 1], points[i], points[i + 1] ?? points[i]];
+    const reach = hypot(b[0] - a[0], b[1] - a[1]) / 3;
+    const [ta, tb] = [[p, b], [a, q]].map(([[x0, y0], [x1, y1]]) => [((x1 - x0) * reach) / (hypot(x1 - x0, y1 - y0) || 1), ((y1 - y0) * reach) / (hypot(x1 - x0, y1 - y0) || 1)]);
+    for (let k = 1; k <= 24; k++) {
+      const [u, v] = [k / 24, 1 - k / 24];
+      dense.push([0, 1].map((d) => v ** 3 * a[d] + 3 * v * v * u * (a[d] + ta[d]) + 3 * v * u * u * (b[d] - tb[d]) + u ** 3 * b[d]));
+    }
+  }
+  const far = [0];
+  for (let i = 1; i < dense.length; i++) far.push(far[i - 1] + hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  const long = far.at(-1);
+  const at = (u) => {
+    const i = max(1, min(dense.length - 1, far.findIndex((v) => v >= u * long)));
+    const [a, b] = [dense[i - 1], dense[i]];
+    const step = far[i] - far[i - 1] || 1;
+    const k = (u * long - far[i - 1]) / step;
+    return [a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1]), (b[0] - a[0]) / step, (b[1] - a[1]) / step];
+  };
+  return { at, long, steps: 200 };
+}
+/** What moves as time does: a point on each line where it crosses the upright line at x. */
+export function runners(c, ways, x, theme) {
+  for (const { at } of ways) {
+    for (let i = 0, last = at(0); i < 40; i++) {
+      const next = at((i + 1) / 40);
+      if ((last[0] - x) * (next[0] - x) <= 0 && abs(next[0] - last[0]) > 0.3) {
+        const k = (x - last[0]) / (next[0] - last[0]);
+        const y = last[1] + k * (next[1] - last[1]);
+        disc(c, x, y, 7, theme.veil(0.18));
+        disc(c, x, y, 3.4, theme.strong);
+      }
+      last = next;
+    }
+  }
+}
 const shapes = { quark: "arrow", lepton: "arrow", neutrino: "arrow", photon: "wave", Z: "zigzag", W: "zigzag", gluon: "coil", higgs: "dash", any: "arrow" };
 
 /** One line: `kind` of particle, its course, how large everything is (1 on the board), and how far the waves on it have run, in turns. */
-function strand(c, kind, way, colour, { size = 1, width = 1.7, phase = 0, back = false } = {}) {
+export function strand(c, kind, way, colour, { size = 1, width = 1.7, phase = 0, back = false } = {}) {
   const { at, long, arrowAt = 0.5 } = way;
   const shape = shapes[kind];
   const wide = width * (size < 0.8 ? 0.8 : 1);
   if (shape === "arrow" || shape === "dash") {
-    const n = way.straight ? 1 : 24;
+    const n = way.straight ? 1 : way.steps ?? 24;
     polyline(c, Array.from({ length: n + 1 }, (_, i) => at(i / n).slice(0, 2)), colour, wide, shape === "dash" ? [5 * size, 4 * size] : []);
     if (shape === "dash" || long < 14 * size) return;
     const [x, y, tx, ty] = at(arrowAt);

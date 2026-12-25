@@ -1,6 +1,6 @@
 // The Standard Model as a set of parts: seventeen particles, the vertices where they meet, and what the diagrams made of those add up to. Diagrams are put together by hand in the
 // sandbox, and the lab works out the amplitude of each. The physics is in demos/parts/: standard-model.js (particles and vertices), feynman.js (diagrams and amplitudes), rates.js
-// (loops, hadrons, the Higgs' decays), feynman-sandbox.js (the board) and collisions.js (the processes). standard-model-view.js draws it all.
+// (loops, hadrons, the Higgs' decays), nucleons.js (protons and neutrons), feynman-sandbox.js (the board) and collisions.js (the processes). standard-model-view.js draws it all.
 
 import { STORY, choice, chosen, define, range, several } from "./kit/define.js";
 import { signed } from "./kit/draw.js";
@@ -14,7 +14,11 @@ import {
 } from "./parts/collisions.js";
 import { LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, startOf } from "./parts/diagram-levels.js";
 import { drawKey, geometry, sidesOf } from "./parts/diagram-picture.js";
-import { NAMES, chain, chart, climb, draw, hand, masses, massOf, ofParticle, smooth } from "./parts/standard-model-view.js";
+import {
+  AXIAL, CATCH, EVENTS, GAP, LIFE, MOMENTS, PION, RADIUS, betaAt, betaRate, caught, forms, grain, left, passed, peakOf, quarkLines, quarksOf, reach, reactor, thrown, waterLightYears,
+} from "./parts/nucleons.js";
+import { nucleons, pressNucleons } from "./parts/nucleon-view.js";
+import { NAMES, chain, chart, climb, draw, hand, masses, massOf, ofParticle, smooth, words } from "./parts/standard-model-view.js";
 
 const { PI, abs, hypot, max, min } = Math;
 const HBAR = 6.582119569e-25; // GeV s
@@ -278,7 +282,7 @@ export class Model {
       delete is.reaction;
     }
     return {
-      board, sides, is, slots: free ? 0 : this.boards.length, stamps: free ? [] : this.boards, found: free ? [] : shown?.found ?? this.found, given: this.given, done: free ? null : shown?.done ?? this.done,
+      board, sides, is, title: free ? "" : written(this.goal.ins, this.goal.outs), slots: free ? 0 : this.boards.length, stamps: free ? [] : this.boards, found: free ? [] : shown?.found ?? this.found, given: this.given, done: free ? null : shown?.done ?? this.done,
       arrows: free ? null : goalArrows(this.goal), names: free ? null : namesIn(this.reaction),
       mine: this.mine, note: this.mine ? this.note : "", fly: this.fly, showing: Boolean(this.script), back: this.past.length > 0,
     };
@@ -303,6 +307,7 @@ export class Model {
     if (view === "levels") return this.#level();
     if (view === "sandbox") return this.#sandbox();
     if (view === "processes") return process(this.params);
+    if (view === "nucleons") return nucleon(this.params);
     if (view === "vertices") return { line: lineOf(vertex, matter) };
     return {};
   }
@@ -356,6 +361,136 @@ function at(points, x) {
   const i = Math.min(Math.max(points.findIndex(([a]) => a >= x), 1), points.length - 1);
   const [[a, u], [b, v]] = [points[i - 1], points[i]];
   return u + ((v - u) * (x - a)) / (b - a || 1);
+}
+
+// --- protons and neutrons -------------------------------------------------------------------------------------------------------
+/** What a picture of three quark lines shows, and the numbers with it. */
+function nucleon({ event, gap, axial, neutrino, beam, angle, target, struck, carrier }) {
+  const base = { event, quarks: quarkLines(event, { struck, target }) };
+  if (event === "beta") {
+    const each = betaRate(gap, axial);
+    return { ...base, rate: each, life: each ? 1 / each : null, top: max(gap - 1e3 * particle("e").mass, 0) };
+  }
+  if (event === "catch") return { ...base, area: caught(neutrino, axial), water: neutrino > CATCH ? waterLightYears(caught(neutrino, axial)) : null };
+  if (event === "hit") {
+    const theta = (angle * PI) / 180;
+    const { Q2, keeps } = passed(beam, theta);
+    const charges = quarksOf(target).map((q) => particle(q).Q);
+    return { ...base, rate: thrown(beam, theta, target), point: thrown(beam, theta, "point"), Q2, keeps, grain: grain(Q2), charge: forms(Q2, target).charge, charges, sum: charges.reduce((a, b) => a + b, 0) };
+  }
+  return { ...base, reach: reach(carrier) };
+}
+/** Many points of a curve. */
+const curve = (f, from, to, n = 160) => Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n).map((x) => [x, f(x)]);
+const tens = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => 10 ** (from + i));
+function nucleonChart(c, box, theme, f, p) {
+  if (f.event === "beta") {
+    const to = max(1, 1.12 * f.top);
+    const at = (T) => (f.rate ? betaAt(T, p.gap, p.axial) / f.rate : 0);
+    const [, high] = f.rate ? peakOf(at, 0, f.top) : [0, 1];
+    chart(c, box, theme, {
+      x: { from: 0, to, name: "energy of the electron (MeV)" }, y: { from: 0, to: 1.25 * high, name: "electrons per MeV" },
+      curves: [{ points: f.rate ? curve(at, 0, f.top) : [], colour: theme.strong, width: 2.4, name: "electrons" }, { points: [[f.top, 0], [f.top, 1.05 * high]], colour: theme.soft, width: 1.5, dash: [5, 4], name: "if there were no neutrino" }],
+    });
+  } else if (f.event === "catch") {
+    const [low, high] = [1.5, 9];
+    const whole = (g) => {
+      const [, top] = peakOf(g, CATCH, high);
+      return curve((E) => g(E) / top, low, high).filter(([E]) => E >= CATCH);
+    };
+    const area = (E) => caught(E, p.axial);
+    const top = area(high);
+    chart(c, box, theme, {
+      x: { from: low, to: high, name: "energy of the antineutrino (MeV)" }, y: { from: 0, to: 1.2, name: "share of the highest" },
+      curves: [
+        { points: whole((E) => reactor(E) * area(E)), colour: theme.strong, width: 2.6, name: "caught" }, { points: curve((E) => reactor(E) / reactor(CATCH), CATCH, high), colour: theme.soft, width: 1.5, dash: [5, 4], name: "sent by a reactor" },
+        { points: curve((E) => area(E) / top, CATCH, high), colour: theme.bar, width: 1.5, name: "chance" },
+      ], mark: p.neutrino, value: area(p.neutrino) / top,
+    });
+  } else if (f.event === "hit") {
+    const at = (who) => curve((deg) => thrown(p.beam, (deg * PI) / 180, who), 8, 175, 90);
+    const lines = { point: at("point"), p: at("p"), n: at("n") };
+    const all = Object.values(lines).flat().map(([, v]) => v);
+    chart(c, box, theme, {
+      x: { from: 0, to: 180, name: "angle at which the electron leaves", ticks: [0, 45, 90, 135, 180].map((v) => [v, `${v}°`]) },
+      y: { from: 10 ** Math.floor(Math.log10(min(...all))), to: 10 ** Math.ceil(Math.log10(max(...all))), log: true, name: "dσ/dΩ (barn)" },
+      curves: [{ points: lines.point, colour: theme.soft, width: 1.5, dash: [5, 4], name: "a point with this charge" }, { points: lines[p.target === "p" ? "n" : "p"], colour: theme.line, width: 1.5 }, { points: lines[p.target], colour: theme.strong, width: 2.4, name: p.target === "p" ? "proton" : "neutron" }],
+      mark: p.angle, value: f.rate,
+    });
+  } else {
+    chart(c, box, theme, {
+      x: { from: 0, to: 5, name: "distance between the two (fm)" }, y: { from: 0, to: 1.15, name: "what is left of the pull" },
+      curves: [{ points: [[0, 1], [5, 1]], colour: theme.soft, width: 1.5, dash: [5, 4], name: "without mass, like light" }, { points: curve((r) => left(r, PION), 0, 5), colour: theme.bar, width: 1.4, name: abs(p.carrier - PION) > 1 ? "a pion" : null }, { points: curve((r) => left(r, p.carrier), 0, 5), colour: theme.strong, width: 2.4, name: `with ${energy(p.carrier * 1e-3)}` }],
+      mark: min(f.reach, 5), value: f.reach > 5 ? null : Math.exp(-1),
+    });
+  }
+}
+/** The small chart: how long a neutron lasts for each difference in mass, or how the charges of three quarks add up. */
+function nucleonSmall(c, { frame: f, params: p, w, h, theme }) {
+  if (f.event === "hit") return chain(c, [6, 6, w - 12, h - 12], { arrows: f.charges.map((q) => [q, 0]), names: quarksOf(p.target).map((q) => `${q} ${signedThird(particle(q).Q)}`), on: [true, true, true] }, theme, { title: false });
+  if (f.event !== "beta") return drawKey(c, w, h, theme);
+  const [from, to] = [0.55, 3];
+  const X = (v) => 10 + ((v - from) / (to - from)) * (w - 20);
+  const Y = (life) => 8 + ((9 - Math.log10(life)) / 9) * (h - 30);
+  for (const [life, name] of [[60, "a minute"], [86400, "a day"], [3.156e7, "a year"]]) {
+    c.fillStyle = theme.line;
+    c.fillRect(10, Y(life), w - 20, 1);
+    words(c, name, w - 10, Y(life) - 3, theme.soft, { size: 10, align: "right" });
+  }
+  c.beginPath();
+  curve((v) => 1 / betaRate(v, p.axial), from, to, 60).forEach(([v, life], i) => c[i ? "lineTo" : "moveTo"](X(v), Y(life)));
+  c.strokeStyle = theme.strong;
+  c.lineWidth = 2;
+  c.stroke();
+  if (f.life && p.gap >= from) {
+    c.beginPath();
+    c.arc(X(p.gap), Y(f.life), 4.5, 0, 2 * PI);
+    c.fillStyle = theme.strong;
+    c.fill();
+  }
+  words(c, "how long it lasts, against how much heavier it is", 10, h - 4, theme.soft, { size: 10.5 });
+  return undefined;
+}
+const signedThird = (q) => `${q > 0 ? "+" : "−"}${Math.round(3 * abs(q))}/3`;
+/** A time in the units that people use for it. */
+const span = (s) => (s < 120 ? `${three(s)} s` : s < 7200 ? `${three(s / 60)} minutes` : s < 172800 ? `${three(s / 3600)} hours` : s < 6.3e7 ? `${three(s / 86400)} days` : `${three(s / 3.156e7)} years`);
+const small = (v) => {
+  const n = Math.floor(Math.log10(v));
+  return `${(v / 10 ** n).toFixed(2)} × 10${raised(n)}`;
+};
+function tellNucleon(f, p) {
+  if (f.event === "beta") {
+    const true1 = abs(p.gap - GAP) < 0.002 && abs(p.axial - AXIAL) < 0.002;
+    return {
+      story: !f.life ? "Now a neutron is too light to become a proton and an electron. It lasts for ever, and it is hydrogen that would fall apart: its electron and proton would turn into a neutron. There would be no stars like ours and no water."
+        : true1 ? "One d quark turns into a u and lets go of a W, which becomes an electron and an antineutrino at once. The other two only watch. The neutron is a little heavier than the proton, by 1.293 MeV, and that little is all there is to share out."
+          : `With ${energy(p.gap * 1e-3)} to share out, a neutron would last ${span(f.life)}. The rate goes up with about the fifth power of the energy, so small changes matter: how much helium the Big Bang left depends on it.`,
+      figure: [f.life ? span(f.life) : "for ever", "is how long a neutron lasts by itself"], key: "The curve is how the electron comes out. If nothing but an electron and a proton came out, it would always have the energy of the dashed line. That it does not made Pauli think of the neutrino in 1930.",
+      rows: [["Measured", `${LIFE[0]} ± ${LIFE[1]} s`], ["Most that an electron gets", f.life ? energy(f.top * 1e-3) : null], ["Strength of the spins, g_A", three(p.axial)]],
+    };
+  }
+  if (f.event === "catch") {
+    return {
+      story: p.neutrino <= CATCH ? `Below ${three(CATCH)} MeV nothing happens: a neutron and a positron weigh more than what there is.` : "The same vertices as when a neutron falls apart, turned round in time. In 1956 Cowan and Reines saw it next to a reactor, and so found the neutrino. Most of those that are caught have about 4 MeV, because a reactor sends out few faster ones and slower ones are hard to catch.",
+      figure: [f.area ? `${small(f.area)} cm²` : "0", `is what a proton shows an antineutrino of ${three(p.neutrino)} MeV`], key: "Move the energy. All three curves are measured against their own highest value here.",
+      rows: [["Water that would stop half of them", f.water ? `${three(f.water * Math.LN2)} light years` : null], ["Least energy", `${three(CATCH)} MeV`]],
+    };
+  }
+  if (f.event === "hit") {
+    const who = p.target === "p" ? "proton" : "neutron";
+    return {
+      story: p.target === "p" ? "The photon can go to any of the three quarks, and nature adds the three arrows: ⅔ + ⅔ − ⅓ = 1, the charge of the proton. That holds from far away. The harder the hit, the less often all three stay together, and the curve falls below that of a point. In 1955 Hofstadter saw by this that a proton has a size."
+        : "⅔ − ⅓ − ⅓ = 0: from outside, a neutron has no charge. The electron meets it all the same, because the quarks in it go round and make it a magnet. A thing without parts and without charge could not be one.",
+      figure: [`${three(f.grain)} fm`, "is how fine this photon can see"], key: "Press a quark to send the photon there. The small chart adds the charges of the three. The faint curve is the other of the two nucleons.",
+      rows: [["dσ/dΩ", amount(f.rate * 1e12)], [`Against a point`, percent(f.rate / f.point)], ["Radius of the proton, measured", `${RADIUS} fm`], [`Magnet of the ${who}, measured`, `${signed(MOMENTS[p.target], 2, "+")} eħ/2m`], ["Energy that the electron keeps", percent(f.keeps)]],
+    };
+  }
+  return {
+    story: abs(p.carrier - PION) < 2 ? "A u and a d change places, and p and n with them. Between the two it looks as if a pion went across, a u with an anti-d. A pion has mass, so it does not get far. That is why nuclei hold together, and why two of them do not feel each other from further away."
+      : p.carrier < 5 ? "Something this light would reach from atom to atom, and all of chemistry would be different." : `If what is passed across had ${energy(p.carrier * 1e-3)}, the pull would reach ${three(f.reach)} fm. In 1935 Yukawa went the other way: from the size of nuclei he got the mass, and the pion was found in 1947.`,
+    figure: [`${three(f.reach)} fm`, "is how far the pull reaches"], key: "At the ring, 1/e of the pull is left. Closer than about 1 fm other things are passed across as well, and in the end the two push each other away.",
+    rows: [["Mass of the pion", "139.57 MeV"], ["Proton to proton in a nucleus", "about 1.8 fm"]],
+  };
 }
 
 const RANGE = {
@@ -427,6 +562,7 @@ function shareChart(c, box, theme, x, on) {
 /** The smaller picture under the large one. */
 function second(c, { frame, params, w, h, theme }) {
   if (params.view === "levels") return climb(c, { frame, params, w, h, theme, level: levelOf(params.level), text: (v) => rateIn(levelOf(params.level), v) });
+  if (params.view === "nucleons") return nucleonSmall(c, { frame, params, w, h, theme });
   if (params.view === "particles") return masses(c, { params, w, h, theme });
   if (params.view === "vertices" || (params.view === "sandbox" && !frame.found.length)) return drawKey(c, w, h, theme);
   if (params.view === "sandbox") {
@@ -758,6 +894,7 @@ const ABOUT = {
 
 const every = "1+2+3+4+5+6+7";
 const has = (...ids) => ({ view, process: id }) => view === "processes" && ids.includes(id);
+const during = (...ids) => ({ view, event }) => view === "nucleons" && ids.includes(event);
 const slow = REACTIONS.compton.span;
 
 export default define({
@@ -767,9 +904,10 @@ export default define({
   line: "Draw Feynman diagrams by hand, and see what each one adds to the sum.",
   shape: "full",
   modes: "view",
+  compact: true,
   thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
-    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
+    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", { when: (p) => p.view === "sandbox" }),
     level: choice("Level", LEVELS.map((l, i) => [l.id, `${i + 1}. ${l.name}`]), LEVELS[0].id, { when: (p) => p.view === "levels", brings: (id) => ({ tune: levelOf(id).start ?? 40 }) }),
     tune: range("Energy of the two together", [0.001, 3000, 0.00001], LEVELS[0].start, {
@@ -782,13 +920,21 @@ export default define({
       log: true, exact: true, unit: "GeV", text: energy, when: has("muons", "hadrons", "bhabha", "pairs", "bosons"), limits: ({ process: id }) => REACTIONS[id]?.span ?? [2, 400],
     }),
     light: range("Energy of the light", [slow[0], slow[1], 0.0001], 0.5, { log: true, text: (v) => energy(v * 1e-3), when: has("compton") }),
-    angle: range("Angle that the arrows are for", [5, 175, 1], 60, { text: (v) => `${Math.round(v)}°`, when: has(...Object.keys(REACTIONS)) }),
+    angle: range((p) => (p.view === "nucleons" ? "Angle at which it leaves" : "Angle that the arrows are for"), [5, 175, 1], 60, { text: (v) => `${Math.round(v)}°`, when: (p) => has(...Object.keys(REACTIONS))(p) || during("hit")(p) }),
     carries: range("Momentum that the photon carries", [0.0005, 1000, 0.0001], MZ, { log: true, text: energy, when: has("charge") }),
     loops: range("Loops", [1, 5, 1], 1, { whole: true, when: has("moment") }),
     higgs: range("Mass of the Higgs", [100, 200, 0.01], MH, { exact: true, unit: "GeV", text: (v) => `${three(v)} GeV`, when: has("photons", "decays") }),
     diagrams: several("Diagrams that count", [1, 2, 3, 4, 5, 6, 7].map((n) => [String(n), String(n)]), every, {
       advanced: true, when: has("muons", "hadrons", "bhabha", "compton", "pairs", "bosons", "charge", "photons", "decays"), note: "In the order of the cards. Pressing a card does the same.",
     }),
+    event: choice("What happens", EVENTS.map((e) => [...e]), "beta", { when: (p) => p.view === "nucleons", brings: (id) => ({ angle: id === "hit" ? 90 : 60 }) }),
+    gap: range("How much heavier a neutron is", [0.2, 3, 0.001], GAP, { exact: true, unit: "MeV", text: (v) => `${three(v)} MeV`, when: during("beta") }),
+    neutrino: range("Energy of the antineutrino", [1.5, 9, 0.01], 4, { text: (v) => `${three(v)} MeV`, when: during("catch") }),
+    target: choice("What it meets", [["p", "A proton"], ["n", "A neutron"]], "p", { when: during("hit") }),
+    beam: range("Energy of the electron", [0.02, 5, 0.001], 0.55, { log: true, text: energy, when: during("hit") }),
+    struck: range("Quark that the photon goes to", [1, 3, 1], 1, { whole: true, look: true, when: during("hit"), advanced: true, note: "From the top. Pressing a quark does the same." }),
+    carrier: range("Mass of what is passed across", [1, 1000, 0.01], PION, { log: true, exact: true, unit: "MeV", text: (v) => energy(v * 1e-3), when: during("pion") }),
+    axial: range("How much the spins of the quarks count, g_A", [1, 1.667, 0.0001], AXIAL, { advanced: true, when: during("beta", "catch"), text: (v) => v.toFixed(3), note: "1 for a quark by itself, 5/3 for three quarks at rest, and 1.275 as measured." }),
     vertex: choice("Vertex", VERTICES.map((v) => [v.id, v.name]), "ffW", { when: (p) => p.view === "vertices" }),
     matter: choice("Matter in it", FERMIONS.map((f) => [f, NAMES[f]]), "e", { when: (p) => p.view === "vertices" && vertexOf(p.vertex).legs[0] === "in" }),
     particle: choice("Particle", PARTICLES.map((q) => [q.id, NAMES[q.id]]), "e", { when: (p) => p.view === "particles" }),
@@ -800,6 +946,7 @@ export default define({
     "Best checked number": { view: "processes", process: "moment", loops: 5 },
     "Only gluons": { view: "sandbox", goal: "glue" },
     "Hit the needle": { view: "levels", level: "needle" },
+    "A neutron falls apart": { view: "nucleons", event: "beta" },
     "Draw anything": { view: "sandbox", goal: "free" },
   },
   buttons: [
@@ -815,14 +962,15 @@ export default define({
   readings(f, p) {
     if (p.view === "levels") return { rate: f.rate, share: f.share, stars: f.stars, total: Object.values(f.all).reduce((s, w) => s + w.stars, 0) };
     if (p.view === "processes") return { x: f.x ?? p.loops, rate: f.value ?? f.R ?? f.shares?.[0], whole: f.whole ?? f.total ?? null };
+    if (p.view === "nucleons") return { value: f.life ?? f.area ?? f.rate ?? f.reach, reach: f.reach ?? null };
     if (p.view === "vertices") return { strength: strengthOf(p.vertex, f.line) };
     if (p.view === "particles") return { mass: particle(p.particle).mass, charge: particle(p.particle).Q };
     return { found: f.found.length, diagrams: f.slots || f.is.of, loops: f.is?.loops ?? 0, vertices: f.board.vertices.length };
   },
   pictures: {
-    stage: canvas((c, state) => draw(c, { ...state, plot: (c, box, theme) => plot(c, box, theme, state.frame, state.params) }), {
-      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all vertices of the Standard Model, and its seventeen particles.",
-      hand,
+    stage: canvas((c, state) => (state.params.view === "nucleons" ? nucleons : draw)(c, { ...state, plot: (c, box, theme) => (state.params.view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) }), {
+      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
+      hand: { ...hand, down: (p, state, view) => (state.params.view === "nucleons" ? pressNucleons : hand.down)(p, state, view) },
     }),
     chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },
@@ -832,7 +980,7 @@ export default define({
     "The lab works these numbers out from the diagrams themselves, with nothing about any reaction put in beforehand.",
   ],
   tools: keeper,
-  tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
+  tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, nucleons: tellNucleon, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
@@ -840,6 +988,10 @@ export default define({
     ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other."],
     ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about α/π, or α_s/π for gluons. The sandbox says when there is a loop and works out no number for it. Four processes have loops: there the lab uses the known results, and says from whom they are."],
     ["Numbers that go in", `Measured values are from the Particle Data Group, 2026: 1/α = 137.036, G_F = 1.16638 × 10⁻⁵ GeV⁻², α_s = 0.118 and the masses ${MW} GeV for W, ${MZ} for Z and ${MH} for the Higgs. Where W, Z or Higgs bosons come in or go out, all strengths follow from G_F and the masses, with sin²θ = 1 − m_W²/m_Z² = 0.223, because the diagrams cancel only if they fit exactly. For matter that meets through a photon or a Z the lab takes the measured sin²θ = 0.2315 and the charge that runs. For light on electrons it takes the charge at rest.`],
+    ["Protons and neutrons", "Each is drawn as three lines, one for each of its quarks, and a bracket says that they belong together. In truth there is a crowd of gluons and of pairs that come and go between them; the few pale coils only stand for that. No diagram gives how it all holds together, so what it does to a number is measured: how much the spins count (g_A), how strong a magnet each is, and how the charge is spread. The rest is worked out from the W and the photon as everywhere in this lab."],
+    ["A neutron's life", `The rate is G_F²|V_ud|²(1 + 3g_A²) times the room that electron and neutrino have, with the pull of the proton on the electron and 3.9% for light that is sent out and taken back (Czarnecki, Marciano and Sirlin, Physical Review D 100, 073008, 2019). It comes to ${Math.round(1 / betaRate())} s, against ${LIFE[0]} ± ${LIFE[1]} s as measured. Where the slider makes the neutron heavier or lighter, g_A and the rest stay as they are. The antineutrino that a proton catches has the same strengths, with the recoil to first order (Vogel and Beacom, Physical Review D 60, 053003, 1999). A reactor is taken as uranium-235 alone (Huber and Schwetz, Physical Review D 70, 053011, 2004).`],
+    ["What an electron sees in a proton", "The curves are Rosenbluth's formula. How much of the charge and of the magnet answers falls as (1 + Q²/0.71 GeV²)⁻², as Hofstadter found, which is good to some percent up to a few GeV. The charge inside a neutron follows Galster's fit. The three small arrows are the charges of the quarks, which add up like this only for a photon that is too coarse to tell them apart."],
+    ["Two of them hold on", "Yukawa's thought of 1935: what is passed across lives on borrowed energy mc², and gets no further than about ħ/mc. The pull then falls as exp(−r/λ) on top of what light would do, and only that factor is drawn. The pion is the lightest thing that can cross, so it reaches furthest. The part of the pull that holds most of a nucleus together is shorter, and takes two pions or heavier things."],
     ["What was checked", "The amplitudes were held against the formulas in textbooks for muon pairs, Compton scattering, Bhabha scattering, a quark pair into two gluons and gluons on gluons, and agree to many digits. The Z peak is 1,983 pb, as its measured widths say. The muon lasts 2.19 µs, measured 2.197. A Z falls apart into e⁻e⁺ at a rate of 83.4 MeV, measured 84.0. With all diagrams, W pairs fall with energy, and photon or gluon by gluon the symmetry holds to 15 digits."],
     ["W pairs and the measurement", "The points are those of OPAL, one of the four experiments at LEP (European Physical Journal C 52, 767, 2007). The lab's curve is above them by 10 to 25%, more so near the start. That is mostly light sent out by the electrons before they meet, which takes away energy, and at the very start the W's short life, which lets a pair be made slightly early. Calculations with both agree with the points."],
     ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],

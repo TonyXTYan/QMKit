@@ -13,7 +13,9 @@ import { GOALS, boardFor, counts, goalOf, join, laidOut, reachOut, read, solve, 
 import { LEVELS, STARS, drawnOut, hits, levelOf, rateOf, standing, starsFor, startOf } from "../../../demos/parts/diagram-levels.js";
 import { OPAL, PROCESSES, REACTIONS, arrowsOf, byAngle, cardsOf, curves, namesOf, rate, ratio } from "../../../demos/parts/collisions.js";
 import { drawBoard, geometry, under } from "../../../demos/parts/diagram-picture.js";
-import { sandboxPlaces, smooth } from "../../../demos/parts/standard-model-view.js";
+import { galleryPlaces, mapPlaces, sandboxPlaces, smooth } from "../../../demos/parts/standard-model-view.js";
+import * as nucleons from "../../../demos/parts/nucleons.js";
+import { nucleonPlaces } from "../../../demos/parts/nucleon-view.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { still } from "../../../demos/index.js";
 import { Run } from "../../../demos/kit/run.js";
@@ -21,6 +23,7 @@ import { Run } from "../../../demos/kit/run.js";
 const { PI, abs, cos, hypot, log, max, min, sin, sqrt } = Math;
 const near = (a, b, share, words = "") => assert.ok(abs(a - b) <= share * abs(b), `${words}: ${a}, wanted ${b} to ${share}`);
 const HBAR = 6.582119569e-25;
+const CKM_UD = 0.97435;
 const angle = 1.1;
 const mandelstam = (s) => [(-s / 2) * (1 - cos(angle)), (-s / 2) * (1 + cos(angle))];
 const weak = strengths("weak");
@@ -553,6 +556,112 @@ test("every level can be won with what is on its tray, and shows how", () => {
     assert.equal(drawnOut(board).ports.length, board.ports.length + run.frame.outs.length);
   }
   assert.equal(standing(startOf(levelOf("peak"), 0), levelOf("peak")).state, "empty");
+});
+
+test("a neutron lasts as long as measured, and what it shares out adds up", () => {
+  const { AXIAL, GAP, LIFE, betaAt, betaRate } = nucleons;
+  near(1 / betaRate(), LIFE[0], 0.003, "the neutron's life");
+  // The integral once more, by a plain sum over the electron's total energy and with Fermi's function written out.
+  const [me, n] = [0.51099895, 20000];
+  let f = 0;
+  for (let i = 0; i < n; i++) {
+    const E = me + ((GAP - me) * (i + 0.5)) / n;
+    const p = sqrt(E * E - me * me);
+    const x = (2 * PI * E) / 137.036 / p;
+    f += (x / (1 - Math.exp(-x))) * p * E * (GAP - E) ** 2 * ((GAP - me) / n);
+  }
+  near(f / me ** 5, 1.6887, 0.003, "the size of the room, as in the literature");
+  near(betaRate(), ((1.1663788e-11 ** 2 * CKM_UD ** 2 * (1 + 3 * AXIAL ** 2) * 1.03947) / (2 * PI ** 3) / (HBAR * 1e3)) * f, 1e-3, "the rate");
+  assert.equal(betaRate(0.5), 0);
+  assert.equal(betaAt(0.8), 0);
+  assert.ok(betaAt(0.4) > 0 && betaRate(1) < betaRate(1.2));
+  // Room for much more energy than the electron's mass: Sargent's rule of the fifth power.
+  near(Math.log2(betaRate(200) / betaRate(100)), 5, 0.01, "the fifth power");
+});
+
+test("a proton catches antineutrinos as Strumia and Vissani have it", () => {
+  const { CATCH, caught } = nucleons;
+  near(CATCH, 1.806, 1e-3, "the least energy");
+  assert.equal(caught(1.8), 0);
+  for (const E of [2.5, 3, 4, 5, 6, 8]) {
+    const [out, L] = [E - 1.293, log(E)];
+    near(caught(E), 1e-43 * out * sqrt(out * out - 0.511 ** 2) * E ** (-0.07056 + 0.02018 * L - 0.001953 * L ** 3), 0.01, `${E} MeV`);
+  }
+  const [at] = nucleons.peakOf((E) => nucleons.reactor(E) * caught(E), CATCH, 9);
+  assert.ok(at > 3.5 && at < 4, `most are caught at ${at} MeV`);
+});
+
+test("an electron on a proton: Mott's and Dirac's formulas without structure, and less with it", () => {
+  const { MOMENTS, forms, passed, thrown } = nucleons;
+  const M = 0.93827209;
+  for (const [E, deg] of [[0.02, 30], [0.55, 60], [2, 120]]) {
+    const theta = (deg * PI) / 180;
+    const [s, c] = [sin(theta / 2) ** 2, cos(theta / 2) ** 2];
+    const { Q2, keeps } = passed(E, theta);
+    near(Q2, 4 * E * E * keeps * s, 1e-12, "Q²");
+    near(E - keeps * E, Q2 / (2 * M), 1e-9, "what the proton takes"); // it was at rest and is as heavy afterwards
+    const mott = ((ALPHA * 0.1973269804) ** 2 * c * keeps) / (4 * E * E * s * s) / 100;
+    near(thrown(E, theta, "point"), mott * (1 + (Q2 / (2 * M * M)) * (s / c)), 1e-6, "Dirac's");
+    assert.ok(thrown(E, theta, "n") > 0 && forms(Q2, "p").charge < 1);
+  }
+  near(thrown(0.001, 0.5, "p"), thrown(0.001, 0.5, "point"), 1e-4, "from far away a proton is a point");
+  assert.ok(thrown(1, 2, "p") < 0.5 * thrown(1, 2, "point"));
+  assert.deepEqual([forms(0, "p").charge, forms(0, "p").magnet, forms(0, "n").magnet], [1, MOMENTS.p, MOMENTS.n]);
+  assert.ok(abs(forms(0, "n").charge) < 1e-12);
+  near(nucleons.reach(139.5704), 1.414, 1e-3, "how far a pion reaches");
+});
+
+test("quark lines keep charge at every point, and the quarks of each nucleon add up to its charge", () => {
+  const Q = { p: 1, n: 0 };
+  for (const [event] of nucleons.EVENTS) for (const target of ["p", "n"]) for (const struck of [1, 2, 3]) {
+    const it = nucleons.quarkLines(event, { target, struck });
+    // From left to right at any time, what is there has the same charge.
+    const ends = [0, 1].map((side) => it.lines.reduce((sum, l) => sum + (l.ends?.[side] ? charges(l.ends[side]).Q : 0), 0));
+    assert.ok(abs(ends[0] - ends[1]) < 1e-9, `${event}: ${ends}`);
+    for (const [name, side, top, low] of it.groups) {
+      const mine = it.lines.filter((l) => l.ends?.[side] && l.path.at(-side)[0] === side && l.path.at(-side)[1] >= top - 1e-9 && l.path.at(-side)[1] <= low + 1e-9);
+      assert.equal(mine.length, 3, `${event} ${name}`);
+      assert.ok(abs(mine.reduce((sum, l) => sum + charges(l.ends[side]).Q, 0) - Q[name]) < 1e-9, `${event}: ${name}`);
+      assert.deepEqual(mine.map((l) => l.ends[side]).sort(), nucleons.quarksOf(name).sort());
+    }
+    // Every spot is where lines meet, and what enters it adds up to nothing.
+    for (const [x, y] of it.spots) {
+      const at = (p) => hypot(p[0] - x, p[1] - y) < 1e-9;
+      const codes = it.lines.flatMap(({ code, path }) => [...(at(path.at(-1)) ? [code] : []), ...(at(path[0]) ? [anti(code)] : [])]);
+      if (codes.length === 3) assert.ok(abs(balance(codes).Q) < 1e-9 && balance(codes).B === 0 && balance(codes).L === 0, `${event}: ${codes}`);
+    }
+  }
+  const run = new Run(demo, { view: "nucleons", event: "hit" }, { seed: 1 });
+  near(run.frame.sum, 1, 1e-12, "a proton");
+  assert.ok(abs(new Run(demo, { view: "nucleons", event: "hit", target: "n" }, { seed: 1 }).frame.sum) < 1e-12);
+});
+
+test("a press picks an event, a quark or a level, and nothing stands outside the picture", () => {
+  const { hand } = demo.pictures.stage;
+  for (const [w, h] of [[990, 820], [700, 420], [390, 560], [560, 250]]) {
+    const run = new Run(demo, { view: "nucleons", event: "hit" }, { seed: 1 });
+    const state = { w, h, head: 50, room: 40, frame: run.frame, params: run.params, keep: {} };
+    const it = nucleonPlaces(state);
+    for (const [x, y, wide, high] of [...it.cards, it.picture, it.chart]) assert.ok(x >= 0 && y >= 50 && x + wide <= w && y + high <= h - 40 && wide > 0 && high > 0, `${w} × ${h}`);
+    const got = {};
+    const view = { set: (p) => Object.assign(got, p) };
+    if (it.cards.length) hand.down({ x: it.cards[3][0] + 9, y: it.cards[3][1] + 9 }, state, view);
+    const [x, y, wide, high] = it.picture;
+    hand.down({ x: x + wide / 2, y: y + 0.86 * high }, state, view);
+    assert.deepEqual(got, { ...(it.cards.length ? { event: "pion" } : {}), struck: 3 });
+    const gallery = galleryPlaces({ ...state, params: { view: "vertices", vertex: "ffW" } });
+    assert.equal(gallery.cells.length, h > 300 ? VERTICES.length : 0);
+    assert.equal(new Set(gallery.cells.map(([id]) => id)).size, gallery.cells.length);
+    for (const [id, [a, b, c, d]] of gallery.cells) assert.ok(a >= 0 && b >= 50 && a + c <= w && b + d <= h - 40 && c > 20 && d > 15, `${id} at ${w} × ${h}`);
+  }
+  const run = new Run(demo, { view: "levels" }, { seed: 1 });
+  const state = { w: 990, h: 820, head: 50, room: 40, frame: run.frame, params: run.params, keep: {} };
+  const map = mapPlaces(state);
+  assert.deepEqual(map.map(([id]) => id), LEVELS.map((l) => l.id));
+  let got = null;
+  hand.down({ x: map[4][1][0] + 5, y: map[4][1][1] + 5 }, state, { set: (p) => (got = p), act: () => assert.fail("nothing on the board") });
+  assert.deepEqual(got, { level: LEVELS[4].id });
+  assert.equal(mapPlaces({ ...state, w: 390 }).length, 0);
 });
 
 test("the sandbox's sums are those of the core", () => {

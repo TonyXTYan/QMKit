@@ -3,16 +3,16 @@
 import { css, phaseColour } from "../kit/colour.js";
 import { axes, decades, even, legend, power, ratios } from "../kit/axes.js";
 import { SANS, disc, polyline } from "../kit/draw.js";
-import { FERMIONS, PARTICLES, SECTORS, VERTICES, charges, kindOf, vertexOf } from "./standard-model.js";
+import { FERMIONS, PARTICLES, VERTICES, charges, kindOf, vertexOf } from "./standard-model.js";
 import { moved, reachOut } from "./feynman-sandbox.js";
-import { dock, levelOf } from "./diagram-levels.js";
-import { drawBoard, drawVertex, formula, geometry, lettered, letters, sidesOf, under } from "./diagram-picture.js";
+import { LEVELS, dock, levelOf } from "./diagram-levels.js";
+import { drawBoard, drawVertex, formula, geometry, lettered, letters, runners, sidesOf, under } from "./diagram-picture.js";
 
 const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
 const clamp = (v) => min(max(v, 0), 1);
 const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
-const inside = (p, [x, y, w, h]) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
-const words = (c, text, x, y, colour, { size = 12, align = "left", bold = false } = {}) => {
+export const inside = (p, [x, y, w, h]) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+export const words = (c, text, x, y, colour, { size = 12, align = "left", bold = false } = {}) => {
   c.font = `${bold ? "600 " : ""}${size}px ${SANS}`;
   c.fillStyle = colour;
   c.textAlign = align;
@@ -39,7 +39,7 @@ function lines(c, text, x, y, wide, colour, { size = 12, most = 9, lead = 1.4 } 
   return y + n * size * lead;
 }
 /** The part of the stage that no button covers. */
-const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 6, w, h - (head || 0) - (low || 0) - 12];
+export const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 6, w, h - (head || 0) - (low || 0) - 12];
 
 // --- the sandbox ----------------------------------------------------------------------------------------------------------------
 /** Where things stand in the sandbox: the diagrams found along the top, the board, and the tray of vertices along the bottom. */
@@ -48,9 +48,9 @@ export function sandboxPlaces(state) {
   const { slots, parts, level } = state.frame;
   const small = h < 280; // on a slide
   const kinds = parts ?? VERTICES.map((v) => v.id);
-  const across = min(kinds.length, small || w >= 830 ? 19 : w >= 430 ? 10 : 7);
+  const across = min(kinds.length, small ? 19 : w >= 430 ? 10 : 7);
   const rows = ceil(kinds.length / across);
-  const cell = [min((w - 16) / across, 110), small ? 24 : min(48, max(34, (0.34 * h) / rows))];
+  const cell = [min((w - 16) / across, 110), small ? 24 : min(w >= 830 ? 58 : 48, max(34, (0.34 * h) / rows))];
   const tray = [x + (w - across * cell[0]) / 2, y + h - rows * cell[1], across * cell[0], rows * cell[1]];
   const shelf = (slots || level) && !small ? min(64, 0.17 * h) : 0;
   const wide = slots ? min((w - 16) / slots, 1.55 * shelf + 8) : 0;
@@ -71,6 +71,11 @@ function sandbox(c, state) {
   const it = sandboxPlaces(state);
   const phase = still ? 0.2 : t * 0.7;
   if (frame.level && it.shelf[3]) heading(c, state, it);
+  if (frame.slots && it.shelf[3] && it.shelf[0] > 200) { // what is looked for, where there is room beside the stamps
+    words(c, frame.title, 10, it.shelf[1] + 0.42 * it.shelf[3], theme.ink, { size: 19 });
+    const n = frame.found.length + frame.given.length;
+    words(c, n < frame.slots ? `${n} of ${frame.slots} found` : frame.slots === 1 ? "found" : `all ${frame.slots} found`, 10, it.shelf[1] + 0.42 * it.shelf[3] + 20, theme.soft, { size: 13 });
+  }
   // The diagrams of this reaction, found or still to find
   for (let i = 0; i < frame.slots && it.shelf[3]; i++) {
     const [x, y, , h] = it.shelf;
@@ -99,6 +104,8 @@ function sandbox(c, state) {
   const geo = geometry(board, it.field);
   const glow = frame.done ? ease(min((t - frame.done.at) / 0.25, 1)) : 0;
   drawBoard(c, geo, theme, { phase, offered, sides: hold?.offer ? sidesOf(geo) : frame.sides, colour: glow > 0.5 ? theme.strong : theme.ink });
+  // Once a diagram is whole, what goes in runs through it, and again after a rest.
+  if ((frame.state === "made" || frame.done || frame.is?.complete) && !hold && !still) runners(c, geo.lines.map((l) => l.way), bx + bw * (((t - (frame.done?.at ?? 0)) % 3.2) / 1.6), theme);
   if (glow) for (const v of board.vertices) disc(c, ...geo.at[v.id], 4.5 + 9 * glow, null, theme.veil(0.8 * (1 - glow) + 0.15), 2);
   if (hold?.end) {
     const from = geo.ends.find((e) => e.end.join() === hold.end.join());
@@ -107,7 +114,8 @@ function sandbox(c, state) {
   }
   if (!board.vertices.length && !hold) {
     const [mx, my] = [bx + bw / 2, it.field[1] + it.field[3] / 2];
-    words(c, frame.slots || frame.level ? "Drag a vertex up here, to where the lines should meet" : "Drag vertices up here and join their ends", mx, my, theme.soft, { size: 14, align: "center" });
+    const rows = frame.slots || frame.level ? ["Drag a vertex up here,", "to where the lines should meet"] : ["Drag vertices up here", "and join their ends"];
+    (bw < 560 ? rows : [rows.join(" ")]).forEach((s, i, all) => words(c, s, mx, my + 20 * (i - (all.length - 1) / 2), theme.soft, { size: 14, align: "center" }));
   }
   if (frame.level && frame.state === "made") score(c, state, it);
   else if (frame.level && !frame.shown) { // what is to come out, where it will
@@ -134,8 +142,9 @@ function sandbox(c, state) {
     c.strokeRect(x + 1.5, y + 1.5, it.cell[0] - 3, it.cell[1] - 3);
     const long = min(0.34 * it.cell[0], 0.36 * it.cell[1] - 1);
     const high = it.cell[1] > 40;
-    drawVertex(c, v.id, [x + it.cell[0] / 2, y + it.cell[1] / 2 - (high ? 5 : 0)], high ? long * 0.92 : long, theme, { size: 0.42, colour: on ? theme.strong : theme.ink });
-    if (high) words(c, v.name, x + it.cell[0] / 2, y + it.cell[1] - 6, theme.soft, { size: 9.5, align: "center" });
+    const roomy = it.cell[1] > 52;
+    drawVertex(c, v.id, [x + it.cell[0] / 2, y + it.cell[1] / 2 - (roomy ? 7 : high ? 5 : 0)], high ? long * 0.92 : long, theme, { size: roomy ? 0.5 : 0.42, colour: on ? theme.strong : theme.ink });
+    if (high) words(c, v.name, x + it.cell[0] / 2, y + it.cell[1] - (roomy ? 7 : 6), theme.soft, { size: roomy ? 11 : 9.5, align: "center" });
   });
 }
 /** A star of five points about a middle. */
@@ -160,15 +169,33 @@ export function beamPlaces(state) {
   const { beams } = state.frame;
   if (!high) return [];
   const [x, , w] = room(state);
-  const each = min((w - 16) / beams.length, 104);
+  const each = min((w - 16 - (w >= MAP ? 52 * LEVELS.length + 20 : 0)) / beams.length, 104);
   return beams.map((_, i) => [x + 8 + i * each, y + 24, each - 6, high - 24]);
+}
+/** From how wide a picture on all levels stand beside each other, to go from one to another. */
+const MAP = 830;
+export function mapPlaces(state) {
+  const { shelf: [, y, , high] } = sandboxPlaces(state);
+  const [x, , w] = room(state);
+  return state.frame.level && high && w >= MAP ? LEVELS.map((l, i) => [l.id, [x + w - 8 - 52 * (LEVELS.length - i) + 4, y + 24, 48, high - 24]]) : [];
 }
 /** Above the board of a level: its name, its stars, and what may go in. */
 function heading(c, state, { shelf: [, y] }) {
   const { frame, theme, w } = state;
   words(c, `${frame.level.index}. ${frame.level.name}`, 9, y + 12, theme.ink, { size: 14, bold: true });
   const best = max(frame.stars, frame.won?.stars ?? 0);
-  for (let i = 0; i < 3; i++) star(c, w - 60 + i * 21, y + 8, 8, theme, i < best);
+  const all = mapPlaces(state);
+  if (!all.length) for (let i = 0; i < 3; i++) star(c, w - 60 + i * 21, y + 8, 8, theme, i < best);
+  else words(c, `${LEVELS.reduce((n, l) => n + (l.id === frame.level.id ? best : frame.all[l.id]?.stars ?? 0), 0)} of ${3 * LEVELS.length} stars`, w - 9, y + 12, theme.soft, { size: 12, align: "right" });
+  all.forEach(([id, [a, b, wide, high]], i) => {
+    const on = id === frame.level.id;
+    const got = on ? best : frame.all[id]?.stars ?? 0;
+    c.strokeStyle = on ? theme.strong : theme.line;
+    c.lineWidth = on ? 1.8 : 1;
+    c.strokeRect(a, b, wide, high);
+    words(c, String(i + 1), a + wide / 2, b + high / 2 + 1, on ? theme.strong : got ? theme.ink : theme.soft, { size: 14, align: "center", bold: on });
+    for (let k = 0; k < 3; k++) star(c, a + wide / 2 + 12 * (k - 1), b + high - 9, 4.2, theme, k < got);
+  });
   beamPlaces(state).forEach(([a, b, wide, high], i) => {
     const on = i === frame.beam;
     c.strokeStyle = on ? theme.strong : theme.line;
@@ -223,7 +250,8 @@ export function climb(c, { frame, params, w, h, theme, level, text }) {
 }
 /** Along the foot of a level's board: the rate, and how far that is from the best there is. */
 function score(c, state, { board: [x, y, w, h], shelf }) {
-  const { frame, theme } = state;
+  const { frame, theme, t, still } = state;
+  const u = still || !frame.done ? 9 : t - frame.done.at;
   const [a, b, wide] = [x + 14, y + h - (shelf[3] ? 30 : 11), w - 28];
   words(c, frame.read, a, b - 9, theme.strong, { size: 15, bold: true });
   if (frame.rate) words(c, `${frame.share >= 0.995 ? "the best there is" : `${frame.share < 1e-4 ? "less than 0.01" : +(100 * frame.share).toPrecision(2)}% of the best`}`, a + wide, b - 9, theme.soft, { align: "right" });
@@ -231,7 +259,12 @@ function score(c, state, { board: [x, y, w, h], shelf }) {
   c.fillRect(a, b, wide, 6);
   c.fillStyle = theme.strong;
   c.fillRect(a, b, wide * clamp(frame.share), 6);
-  if (shelf[3]) [0, ...frame.steps].forEach((s, i) => star(c, a + max(wide * s, 6), b + 17, 5, theme, frame.stars > i));
+  // Each star that is reached springs up, one after the other.
+  if (shelf[3]) [0, ...frame.steps].forEach((s, i) => {
+    const v = u - 0.25 * i;
+    const on = frame.stars > i && v > 0;
+    star(c, a + max(wide * s, 7), b + 17, 6 * (on ? 1 + 1.6 * Math.exp(-5 * v) * abs(Math.cos(7 * v)) : 1), theme, on);
+  });
 }
 const trayCell = (id, { kinds, tray, cell, across }) => {
   const i = kinds.indexOf(id);
@@ -399,27 +432,49 @@ export function chart(c, [x, y, w, h], theme, { x: across, y: up, curves, dots =
 }
 
 // --- the vertices ---------------------------------------------------------------------------------------------------------------
+const ofSector = (s, from = 0, to = 9) => VERTICES.filter((v) => v.sector === s).map((v) => v.id).slice(from, to);
+/** The vertices in rows of four or of seven, with a title over each kind. */
+const TILES = {
+  4: [[[ofSector("qcd"), "The strong force"], [ofSector("qed"), "Electromagnetism"]], [[ofSector("weak"), "The weak force on matter"], [ofSector("gauge", 0, 2), "Weak bosons among themselves"]], [[ofSector("gauge", 2)]], [[ofSector("higgs", 0, 4), "The Higgs field"]], [[ofSector("higgs", 4)]]],
+  7: [[[ofSector("weak"), "Weak force"], [ofSector("qcd"), "Strong force"], [ofSector("qed"), "Electromagnetism"]], [[ofSector("gauge"), "Weak bosons among themselves"]], [[ofSector("higgs"), "The Higgs field"]]],
+};
 export function galleryPlaces(state) {
   const [x, y, w, h] = room(state);
   if (h < 300) return { cells: [], wide: false, sheet: [x + 8, y, w - 16, h] }; // no room for more than the one that is picked
   const wide = w > 1.15 * h && w >= 560;
-  const rows = Object.keys(SECTORS).map((s) => VERTICES.filter((v) => v.sector === s));
   const grid = wide ? [x + 8, y, 0.5 * w - 8, h] : [x + 8, y, w - 16, 0.5 * h];
-  const cell = [grid[2] / 7, (grid[3] - 5 * 15) / 5];
-  const cells = rows.flatMap((list, r) => list.map((v, i) => [v.id, [grid[0] + i * cell[0], grid[1] + r * (cell[1] + 15) + 14, cell[0] - 4, cell[1] - 2]]));
-  return { grid, cell, cells, wide, sheet: wide ? [x + 0.53 * w, y, 0.47 * w - 10, h] : [x + 8, y + 0.52 * h, w - 16, 0.48 * h] };
+  const rows = wide ? TILES[4] : TILES[7];
+  const cols = wide ? 4 : 7;
+  const heads = rows.map((row) => (row.some(([, name]) => name) ? 17 : 0));
+  const high = (grid[3] - heads.reduce((a, v) => a + v, 0)) / rows.length;
+  const cell = [grid[2] / cols, min(high, 1.1 * (grid[2] / cols) + 12)];
+  const cells = [];
+  const titles = [];
+  let top = grid[1];
+  rows.forEach((row, r) => {
+    let i = 0;
+    top += heads[r];
+    for (const [kinds, name] of row) {
+      if (name) titles.push([name, grid[0] + i * cell[0], top - 5]);
+      for (const id of kinds) cells.push([id, [grid[0] + i++ * cell[0], top, cell[0] - 5, cell[1] - 5]]);
+    }
+    top += cell[1];
+  });
+  return { grid, cells, titles, wide, sheet: wide ? [x + 0.53 * w, y, 0.47 * w - 10, h] : [x + 8, y + 0.52 * h, w - 16, 0.48 * h] };
 }
 function vertices(c, state) {
   const { frame, params, theme, t, still } = state;
   const it = galleryPlaces(state);
   const phase = still ? 0.2 : t * 0.7;
-  if (it.grid) Object.values(SECTORS).forEach((name, r) => words(c, name, it.grid[0], it.grid[1] + r * (it.cell[1] + 15) + 10, theme.soft, { size: 11 }));
+  for (const [name, x, y] of it.titles ?? []) words(c, name, x, y, theme.soft, { size: it.wide ? 12 : 11 });
   for (const [id, [x, y, w, h]] of it.cells) {
     const on = id === params.vertex;
     c.strokeStyle = on ? theme.strong : theme.line;
     c.lineWidth = on ? 1.6 : 1;
     c.strokeRect(x, y, w, h);
-    drawVertex(c, id, [x + w / 2, y + h / 2], min(0.36 * w, 0.38 * h), theme, { size: 0.42 + 0.2 * clamp((h - 40) / 40), colour: on ? theme.strong : theme.ink });
+    const named = h > 62;
+    drawVertex(c, id, [x + w / 2, y + h / 2 - (named ? 8 : 0)], min(0.34 * w, named ? 0.3 * h : 0.38 * h), theme, { size: 0.42 + 0.3 * clamp((h - 40) / 80), colour: on ? theme.strong : theme.ink });
+    if (named) words(c, vertexOf(id).name, x + w / 2, y + h - 8, on ? theme.ink : theme.soft, { size: w > 80 ? 12 : 10, align: "center" });
   }
   // The one that is picked, with what its lines carry
   const [x, y, w, h] = it.sheet;
@@ -485,7 +540,7 @@ export function stampPlaces(state) {
   const [left, across] = wide ? [x, w] : [x + 0.44 * w, 0.56 * w];
   const cols = min(3, list.length);
   const rows = ceil(list.length / 3);
-  const cell = [across / 3, min((y + h - top) / rows, 96)];
+  const cell = [across / 3, min((y + h - top) / rows, wide ? 0.95 * (across / 3) : 96)];
   return list.map(([id, line], i) => [id, line, [left + (i % 3) * cell[0] + ((3 - cols) * cell[0]) / 2, top + floor(i / 3) * cell[1], cell[0] - 5, cell[1] - 5]]);
 }
 function particles(c, state) {
@@ -504,7 +559,7 @@ function particles(c, state) {
     c.strokeStyle = on ? theme.strong : lit ? theme.soft : theme.line;
     c.lineWidth = on ? 2 : 1;
     c.strokeRect(x, y, w, h);
-    const colour = lit ? theme.ink : theme.rule;
+    const colour = lit ? theme.ink : theme.bar;
     const big = min(30, 0.42 * h);
     lettered(c, p.spin === 1 / 2 && p.kind === "lepton" ? p.name : letters(id === "W" ? "W" : id), x + w / 2, y + h / 2 - (h > 52 ? 8 : 2), { size: big, colour: on ? theme.strong : colour });
     if (h > 52) words(c, massOf(p.mass), x + w / 2, y + h - 9, lit ? theme.soft : theme.rule, { size: min(11, 0.135 * w), align: "center" });
@@ -565,6 +620,11 @@ export function draw(c, state) {
 
 const press = {
   levels(p, state, view) {
+    const there = mapPlaces(state).find(([, box]) => inside(p, box));
+    if (there) {
+      if (there[0] !== state.params.level) view.set({ level: there[0] });
+      return true;
+    }
     const beam = beamPlaces(state).findIndex((box) => inside(p, box));
     if (beam < 0) return press.sandbox(p, state, view);
     if (beam !== state.frame.beam) view.act("feed", beam);

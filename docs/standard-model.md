@@ -10,6 +10,7 @@ This page has the rules with their signs, how the numbers come about, what they 
 | Sandbox | drag vertices from the tray onto the board. Lines that fit join by themselves. Find all diagrams of one of twelve reactions, or draw anything |
 | Levels | ten things to make, from two muons to a pair of Higgs bosons, with up to three stars each |
 | Processes | ten things that diagrams explain, from muon pairs at the top of the $Z$ to the decays of the Higgs. Press a diagram to leave it out |
+| Protons | protons and neutrons as three quark lines: a neutron falls apart, a proton catches an antineutrino, an electron looks inside, and two of them hold on to each other |
 | Vertices | all nineteen, with their rules, the terms of the Lagrangian behind them, and what their lines carry |
 | Particles | all seventeen, with their masses and the vertices they have |
 
@@ -31,6 +32,40 @@ The score is the rate of the whole reaction, with all diagrams that have the sam
 where the maximum runs over everything that can go in and come out, and over the energies of the level. Making the particle at all earns one star, 30% two, and 90% three. The tests find each maximum again by trying everything. In the second level something falls apart, and its rate $`\Gamma`$ takes the place of $`\sigma`$.
 
 The small chart keeps the rates seen so far. Stars stay in the browser from one visit to the next.
+
+### Protons and neutrons
+
+Each is three lines with a bracket round them. The pale coils between the lines stand for the gluons that hold them together, and no number comes from them. The lab takes what the strong force does from measurement: $`g_A = 1.2753`$, the magnetic moments, and how the charge is spread.
+
+**A neutron falls apart.** A $d$ turns into a $u$ and lets go of a $W$. With $`\Delta = m_n - m_p`$ and $`E_\nu = \Delta - E_e`$,
+
+```math
+\frac{1}{\tau} = \frac{G_F^2|V_{ud}|^2}{2\pi^3\hbar}\,(1 + 3g_A^2)(1 + \delta)\int_{m_e}^{\Delta} F(E_e)\,p_eE_eE_\nu^2\,dE_e, \qquad F = \frac{x}{1 - e^{-x}},\quad x = \frac{2\pi\alpha E_e}{p_e},
+```
+
+with $`\delta = 0.0395`$ for light that is sent out and taken back ([Czarnecki, Marciano and Sirlin](https://arxiv.org/abs/1907.06737)). This gives 877 s. Measured are 878.4 ± 0.5 s, and the error of $`g_A`$ alone allows for 1.5 s. The slider changes $`\Delta`$ and leaves the rest as it is. Below $`m_e`$ a neutron lasts for ever, and hydrogen does not.
+
+**A proton catches an antineutrino.** The same vertices, turned round:
+
+```math
+\sigma = \frac{G_F^2|V_{ud}|^2}{\pi}\,(1 + 3g_A^2)(1 + \delta_i)\,p_eE_e\left(1 - \frac{7E_\nu}{m_p}\right), \qquad E_e = E_\nu - \Delta,
+```
+
+with $`\delta_i = 0.0247`$ and the recoil to first order ([Vogel and Beacom](https://arxiv.org/abs/hep-ph/9903554)). A reactor's spectrum is that of uranium-235 alone ([Huber and Schwetz](https://arxiv.org/abs/hep-ph/0407026)).
+
+**An electron looks inside.** The curves are Rosenbluth's formula with Hofstadter's dipole $`(1 + Q^2/0.71\,\text{GeV}^2)^{-2}`$, and Galster's fit for the charge inside a neutron. The dashed curve is for a point with the charge of a proton and no magnetism beyond Dirac's.
+
+**Two of them hold on.** A $u$ and a $d$ change places, which between the two looks like a pion. What is passed across with mass $m$ reaches about $`\hbar/mc`$, 1.4 fm for a pion, and the chart is $`e^{-r/\lambda}`$ with that length.
+
+```js
+import { betaRate, caught, reach, thrown } from "./demos/parts/nucleons.js";
+
+1 / betaRate();                       // 877  s, how long a neutron lasts
+1 / betaRate(1.0);                    // 5410  s, if it were heavier than a proton by 1 MeV only
+caught(4);                            // 6.73e-43  cm², for 4 MeV
+thrown(0.55, Math.PI / 2, "p");       // 1.3e-8  barn, at 550 MeV and 90°
+reach(139.57);                        // 1.41  fm
+```
 
 ## What a vertex keeps
 
@@ -135,6 +170,7 @@ None of these share code with the lab.
 - **High energy.** For $`W^+W^- \to ZZ`$ with bosons that swing along their flight, one diagram grows as $`E^4`$. Without the Higgs, what is left tends to $`s/v^2`$. With it, it tends to how the parts of the Higgs field scatter that $W$ and $Z$ have taken up, to 0.2%.
 - **Measurements.** The muon lasts 2.19 µs, measured 2.197. A $Z$ goes into $`e^+e^-`$ at 83.4 MeV, measured 84.0. At the top of the $Z$ there are 20.75 hadronic events for each pair of muons, measured 20.77. $`1/\alpha`$ at the $Z$ is 128.96. The Higgs' shares are those of the
   [LHC Higgs working group](https://arxiv.org/abs/1610.07922) to 4% of each.
+- **Protons and neutrons.** The neutron's life is 877 s, measured 878.4. The area for an antineutrino agrees with the [Strumia and Vissani](https://arxiv.org/abs/astro-ph/0302055) formula to 1% from 2 to 8 MeV. Without structure Rosenbluth's formula goes over into Mott's and Dirac's.
 - **A second derivation.** [`standard-model.py`](../tests/symbolic/standard-model.py) gets the rules of $W$, $Z$, photon and Higgs from the Lagrangian with SymPy, and sums ten reactions over helicities with traces instead of spinors. Every interference between two diagrams comes out the same as in the lab, sign and all, to 14 digits. [`standard-model.wls`](../tests/symbolic/standard-model.wls) derives the textbook formulas in the Wolfram Language.
 - **Proofs** that vertices and diagrams keep what they must, and of three formulas of the code, are [in Lean](proofs.md#the-standard-model-lab).
 
@@ -145,6 +181,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 - Tree diagrams are the lowest order. They are off by some percent, and those with gluons by half or more.
 - Light sent out by the beams is left out. At the top of the $Z$ it takes away about a quarter.
 - Quarks and gluons come out as if they were free. The peaks of $`\psi`$ and $`\Upsilon`$ are not in $R$.
+- Three quark lines are a drawing. What holds them together is not worked out, and the numbers for it are measured ones. The dipole is good to some percent, up to a few GeV.
 - Neutrinos have no mass, so they do not mix. The phase in the mixing of quarks is there, but matter and antimatter differ by it only where a loop takes part, or two ways with different quarks end in the same place.
 - The board takes any diagram, but the lab works out rates only for two in and two out, and for decays into two or three.
 
@@ -159,6 +196,8 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
 | `demos/parts/diagram-picture.js` | drawing a board or a vertex, large or as a stamp |
 | `demos/parts/collisions.js` | the ten processes |
-| `demos/parts/standard-model-view.js` | the four pictures, and what a hand does |
+| `demos/parts/nucleons.js` | protons and neutrons: which quark line runs where, and the numbers |
+| `demos/parts/nucleon-view.js` | the picture of them |
+| `demos/parts/standard-model-view.js` | the other pictures, and what a hand does |
 
-The first five need nothing from the lab, so another page can use them to work out or draw diagrams of its own.
+All but the two pictures at the end need nothing from the lab, so another page can use them to work out or draw diagrams of its own.
