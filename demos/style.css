@@ -88,7 +88,10 @@ button { font: inherit; font-size: 15px; color: var(--ink); background: var(--ve
   .qmkit-buttons.qmkit-line { gap: 3px; }
   .qmkit-buttons.qmkit-line button:not(.qmkit-sound) { padding: 0 3px; font-size: 13px; }
 }
-@media (max-width: 410px) { .qmkit-buttons.qmkit-line button { font-size: 12px; } }
+@media (max-width: 410px) {
+  .qmkit-buttons.qmkit-line { left: 10px; right: 10px; }
+  .qmkit-buttons.qmkit-line button:not(.qmkit-sound) { padding: 0 2px; font-size: 12px; }
+}
 .qmkit-hint { right: var(--gutter); }
 button:disabled { opacity: 0.4; cursor: default; }
 button:hover, .qmkit-buttons button:hover { border-color: var(--strong); }
