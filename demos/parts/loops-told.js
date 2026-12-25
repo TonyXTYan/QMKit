@@ -49,7 +49,7 @@ export function tellLoops(f, p) {
     else if (!every && free(on)) story = `Without ${list(out)} the rest still gives the same in every gauge. So these hang together among themselves, but nature adds all seven.`;
     else if (!every) story = `Without ${list(out)} the sum moves with the gauge. A number that depends on how you write light down cannot be anything that happens, so nothing was measured that way.`;
     else if (abs(p.gauge - 3) < 0.02) story = "In this gauge soft photons do no harm, so the mass that was lent to the photon drops out of every single one. The sum is what it was.";
-    else story = "Seven diagrams. What each gives depends on how you choose to write light down, its gauge. What they give together does not. Move the gauge and watch: the grey lines swing about, and the sum stands still.";
+    else story = "Seven diagrams. What each gives depends on the gauge, one of the ways to write light down. What they give together does not. Move the gauge and watch: the grey lines swing about, and the sum stands still.";
     const [crossed, ladder, corner, , self, , pair] = f.each;
     return {
       story, figure: [fixed(sum, 6), every ? "times (α/π)², in every gauge" : `times (α/π)², in the gauge ξ = ${+p.gauge.toFixed(2)}`],
@@ -62,7 +62,7 @@ export function tellLoops(f, p) {
   const stories = [
     "One loop: the electron sends out a photon, meets the magnet and takes the photon back. Julian Schwinger worked it out in 1948, and it comes to α/2π. It makes the electron a stronger magnet by a little over one part in a thousand.",
     null, "72 diagrams with three loops, all of them on the wall. It took until 1996 to work every one out exactly.", "891 diagrams with four loops. Stefano Laporta spent some twenty years on them, and in 2017 had their sum to 1,100 digits.",
-    `12,672 diagrams with five loops, and every one is drawn here. Nobody has a formula for them. Computers add them up number by number, and together they shift the electron's magnetism by less than one part in ten trillion.`,
+    `12,672 diagrams with five loops, and every one is drawn here. Nobody has a formula for them. Computers add them up number by number, and together they change the electron's magnetism by four parts in ten trillion.`,
   ];
   let story = stories[loops - 1];
   if (!usual && p.strength < 1.2) story = `With electricity this strong a further loop no longer makes a term smaller, ${least < 4 ? `at the latest after ${least + 1}` : "as far as anyone has counted"}. More diagrams would only make the answer worse. For quarks and gluons at low energy it is like that.`;
