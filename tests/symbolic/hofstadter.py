@@ -24,9 +24,9 @@ kx, ky, alpha, y, J = sp.symbols("kx ky alpha y J", real=True)
 theta = 2 * pi * alpha * y
 
 # The hop to the right, and the hop back.
-hop = exp(-I * theta)
-check("the hop back is the conjugate of the hop there", hop * exp(I * theta) - 1, sp.conjugate(hop) - exp(I * theta))
-check("reversing the flux conjugates the hop", sp.conjugate(hop) - exp(-I * (-theta)))
+hop = exp(I * theta)
+check("the hop back is the conjugate of the hop there", hop * exp(-I * theta) - 1, sp.conjugate(hop) - exp(-I * theta))
+check("reversing the flux conjugates the hop", sp.conjugate(hop) - exp(I * (-theta)))
 
 # Square lattice, no flux: E = -2J (cos kx + cos ky).
 energy0 = -2 * J * (cos(kx) + cos(ky))
@@ -50,11 +50,15 @@ check("which is 2√2 at kx = ky = 0", E.subs({kx: 0, ky: 0}) - 2 * sqrt(2))
 onsite = -2 * cos(kx - theta)
 check("the slope of the on-site term in kx is 2 sin(kx − 2π α y)", sp.diff(onsite, kx) - 2 * sin(kx - theta))
 
-# Diophantine labels r = q s + p t of the first gap.
-check("at 1/4 the first gap has t = 1", 1 - (4 * 0 + 1 * 1))
-check("at 1/3 the first gap has t = 1", 1 - (3 * 0 + 1 * 1))
-check("at 1/6 the first gap has t = 1", 1 - (6 * 0 + 1 * 1))
-check("at 2/5 the first gap has t = −2", 1 - (5 * 1 + 2 * (-2)))
-check("at 33/100 the first gap would have t = −3", 1 - (100 * 1 + 33 * (-3)))
+# The gap with Chern number +1: at flux p/q it is the gap above band p, r = p = q s + p t with |t| ≤ q/2.
+check("at 1/4 the gap above band 1 has t = 1", 1 - (4 * 0 + 1 * 1))
+check("at 1/3 the gap above band 1 has t = 1", 1 - (3 * 0 + 1 * 1))
+check("at 1/6 the gap above band 1 has t = 1", 1 - (6 * 0 + 1 * 1))
+check("at 2/5 the gap above band 2 has t = 1", 2 - (5 * 0 + 2 * 1))
+check("at 33/100 the gap above band 33 has t = 1", 33 - (100 * 0 + 33 * 1))
+# The other solution of 1 = 4s + t, with t = −3, lies outside |t| ≤ 2.
+assert not (-2 <= -3 <= 2)
+passed += 1
+print("ok ", "t = −3 is outside the bound that picks t = 1 at 1/4")
 
 print(f"{passed} checks")

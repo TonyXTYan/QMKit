@@ -160,7 +160,7 @@ For [the Hofstadter lab](hofstadter.md). These proofs are in the repository, in 
 - **The hop:** the hop back is the conjugate of the hop there (`hop_conj`), so the two-site hop is Hermitian. Reversing the flux conjugates it (`flux_reversal`).
 - **No field:** the square-lattice energy lies in $[-4, 4]$ (`square_bound`).
 - **Half flux:** $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ (`half_flux_sq`), so $|E| \le 2\sqrt{2}$ (`half_flux_bound`).
-- **Gap labels:** the first gap has $t = 1$ at flux $1/4$ (`gap_quarter`) and $t = -2$ at flux $2/5$ (`gap_two_fifths`).
+- **Gap labels:** with $|t| \le q/2$, the gap above band $1$ at flux $1/4$ has $t = 1$ (`gap_quarter`), and the gap above band $2$ at flux $2/5$ has $t = 1$ (`gap_two_fifths`). The half-flux theorem is the cosine identity; the matrix is diagonalised with SymPy.
 - **The edge speed:** the slope of the ribbon on-site energy is at most 2 (`hellmann_bound`).
 
 The same identities are [derived with SymPy](../tests/symbolic/hofstadter.py).

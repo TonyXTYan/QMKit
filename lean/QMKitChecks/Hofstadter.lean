@@ -10,14 +10,15 @@ import Mathlib.Tactic.Ring
 /-!
 # Harper–Hofstadter hops and bounds
 
-`J` and the lattice spacing are 1. A hop to the right at height `y` carries the phase `exp (−i θ)`, with `θ = 2π α y`.
+`J` and the lattice spacing are 1. A hop to the right at height `y` carries the phase `exp (+i θ)`, with `θ = 2π α y`.
 
 * `hop_conj` : the hop back is the conjugate, so the two-site hop is Hermitian.
 * `flux_reversal` : reversing the flux conjugates that hop.
 * `square_bound` : the square-lattice energy `−2 cos kx − 2 cos ky` lies in `[−4, 4]`.
 * `half_flux_sq` : at half flux the energy squared is `4 (cos² kx + cos² ky)`.
 * `half_flux_bound` : so `|E| ≤ 2√2`.
-* `gap_quarter`, `gap_two_fifths` : the Diophantine labels of the first gap at `1/4` and at `2/5`.
+* `gap_quarter`, `gap_two_fifths` : with `|t| ≤ q/2`, the gap above band `p` at flux `p/q` has `t = 1`, at `1/4` and at `2/5`.
+* `half_flux_sq` is the cosine identity behind the half-flux energies. The matrix itself is in `tests/symbolic/hofstadter.py`.
 * `hellmann_bound` : the derivative of the ribbon on-site energy `−2 cos (kx − θ)` has size at most 2.
 -/
 
@@ -27,7 +28,7 @@ open Complex
 open scoped ComplexConjugate
 
 /-- The Peierls factor of a hop to the right. -/
-noncomputable def hop (θ : ℝ) : ℂ := cexp (-(θ : ℂ) * I)
+noncomputable def hop (θ : ℝ) : ℂ := cexp ((θ : ℂ) * I)
 
 theorem hop_conj (θ : ℝ) : conj (hop θ) = hop (-θ) := by
   simp [hop, ← exp_conj, map_mul, conj_ofReal, conj_I]
@@ -66,9 +67,11 @@ theorem half_flux_bound (kx ky : ℝ) :
     rw [show (8 : ℝ) = 4 * 2 by norm_num, Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 4), four]
   rwa [eight] at hs
 
-theorem gap_quarter : (1 : ℤ) = 4 * 0 + 1 * 1 := by norm_num
+theorem gap_quarter (s t : ℤ) (h : (1 : ℤ) = 4 * s + t) (lo : -2 ≤ t) (hi : t ≤ 2) : t = 1 := by
+  omega
 
-theorem gap_two_fifths : (1 : ℤ) = 5 * 1 + 2 * (-2) := by norm_num
+theorem gap_two_fifths (s t : ℤ) (h : (2 : ℤ) = 5 * s + 2 * t) (lo : -2 ≤ t) (hi : t ≤ 2) : t = 1 := by
+  omega
 
 theorem hellmann_bound (kx θ : ℝ) : |2 * Real.sin (kx - θ)| ≤ 2 := by
   have hs := Real.abs_sin_le_one (kx - θ)

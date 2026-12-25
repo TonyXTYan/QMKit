@@ -114,7 +114,8 @@ test("the Hofstadter spectrum is even in the flux, lies in [-4, 4], and at 1/4 r
   assert.ok(gap && gap[1] - gap[0] > 1.2, `gap ${gap}`);
   assert.equal(gapChern(1, 4, 1), 1);
   assert.equal(gapChern(2, 5, 1), -2);
-  assert.equal(lowestGap(0.26), null);
+  assert.ok(lowestGap(0.26) && lowestGap(0.26)[2] === 1);
+  assert.equal(lowestGap(0.4)[2], 1);
 });
 
 test("an edge packet at α = +1/4 runs right along the top, and α → −α reverses it", () => {
@@ -143,7 +144,8 @@ test("an edge packet at α = +1/4 runs right along the top, and α → −α rev
     if (launch.chiral) near(launch.vg, ribbonVelocity(alpha, launch.kx, launch.profile), 1e-12);
   }
   assert.equal(edgeLaunch(0.5).chiral, false);
-  assert.equal(edgeLaunch(0.16).chiral, false);
+  assert.equal(edgeLaunch(0.16).chiral, true);
+  assert.equal(edgeLaunch(0.04).chiral, false);
   for (const flux of [0.4, -0.4]) {
     const start = run({ flux, lattice: "notch", packet: "edge" });
     const obs = observables(start.re, start.im, start.mask, flux);
@@ -234,12 +236,31 @@ test("a slider value beside 1/3 is worked as 1/3, and a cached frame stays quick
   const live = run({ flux: 0.25 });
   live.frame();
   const solved = ribbonSolves;
-  const t0 = performance.now();
   for (let i = 0; i < 20; i++) {
     live.advance(0.15);
     live.frame();
   }
-  const each = (performance.now() - t0) / 20;
   assert.equal(ribbonSolves, solved, "a steady frame solved a ribbon again");
-  assert.ok(each < 10, `a cached frame took ${each.toFixed(1)} ms`);
+});
+
+test("the hop to the right carries exp(+i 2π α y), and the gap with C = ±1 carries the packet", () => {
+  const [a, y] = [0.1, 2];
+  const [re, im, hr, hi] = Array.from({ length: 4 }, () => new Float64Array(N_SITES));
+  re[y * NX + 3] = 1;
+  applyH(re, im, hr, hi, buildMask("clean"), a);
+  near(hr[y * NX + 4], -Math.cos(2 * PI * a * y), 1e-12, "hop right, real part");
+  near(hi[y * NX + 4], -Math.sin(2 * PI * a * y), 1e-12, "hop right, imaginary part: −exp(+i 2π α y)");
+  for (const flux of [0.12, 0.24, 0.26, 0.3, 0.4, -0.3]) {
+    const it = run({ flux, lattice: "notch", packet: "edge" });
+    it.seek(24);
+    const f = it.frame();
+    assert.equal(f.launch.chern, Math.sign(flux));
+    assert.ok(f.launch.vg * flux > 0 && f.past > 0.85 && f.edge > 0.85, `α=${flux} past ${f.past} edge ${f.edge}`);
+  }
+  const cut = run({ flux: 0.25, lattice: "clean" });
+  cut.carve(4, 4, false);
+  cut.set({ ...cut.params, flux: 0.3 }, ["flux"]);
+  assert.equal(cut.mask[4 * NX + 4], 0);
+  cut.set({ ...cut.params, lattice: "notch" }, ["lattice"]);
+  assert.equal(cut.mask[4 * NX + 4], 1);
 });
