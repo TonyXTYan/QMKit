@@ -201,6 +201,8 @@ dx^2\left(\frac{m\,(E - V_\text{min})^2}{3\hbar^2} + \frac{V''_\text{max}}{12}\r
 
 with the lowest $V$ and the largest $V''$ between the walls, or 0 if $V''$ is negative everywhere. For `ground(199)` that is 0.0006, and the energy is 0.0001 off. In an empty box the true error comes to half the bound. For the lowest pair of the double well above it is 40 times smaller, because $V''$ is largest at the walls, where the wave hardly is. On a grid of a few points a level can also come out too high, which has a bound of the same kind.
 
+Where $V$ jumps, a level is only as good as the place of the jump, which the grid does not know better than to $dx$. Take a well of depth 10 between $-1$ and $1$, with walls at $\pm4$ and points 0.05 apart. The points at $\pm1$ lie right on its edges. If they get the depth of the well, the lowest level is 0.034 too low. If they get the mean of both sides, $-5$, it is 0.0015 off, and that error falls as $dx^2$. Edges halfway between two points do as well. For a jump there is [a bound](proofs.md#energy-levels-on-a-grid) too.
+
 **Shooting** shows why energies are discrete. `solve1d.shoot` starts at the left wall with $\psi = 0$, integrates across at an energy of your choice, and returns by how much it misses the right wall. The miss changes sign at each level:
 
 ```python

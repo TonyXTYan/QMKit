@@ -12,6 +12,10 @@ import QMKitChecks.FluidLoop
 import QMKitChecks.Camera
 import QMKitChecks.Levels
 import QMKitChecks.GridError
+import QMKitChecks.Sturm
+import QMKitChecks.GridJump
+import QMKitChecks.GridState
+import QMKitChecks.Numerov
 import QMKitChecks.Collapse
 import QMKitChecks.SlitPaths
 import QMKitChecks.Gravity

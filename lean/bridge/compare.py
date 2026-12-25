@@ -199,6 +199,50 @@ for n in (1, 2, 3, 6, 9, 14, 30, 80, 200) * 2:                                  
     case(f"grid n={n} {'waves' if waves else 'empty'}", want, lambda qm: qm.solve1d.eigen(V, qm.Grid.dirichlet(n, -L / 2, L / 2), m, hb, count)["energies"],
          ["levels", dict(n=n, end=L / 2, V=V.tolist(), m=m, hbar=hb, count=count)])
 
+jumpy = []
+for n in (3, 9, 14, 30, 47, 80, 200) * 3:                                                          # wells with sharp walls: `grid_levels`
+    m, hb, L, count = rng.uniform(.5, 2), rng.uniform(.5, 2), rng.uniform(1, 6), min(n, 6)
+    c, x = hb * hb / (2 * m), qmkit.Grid.dirichlet(n, -L / 2, L / 2)
+    waves = [(p, rng.normal() * 10 / p**2) for p in range(1, 4)] if len(jumpy) % 3 == 2 else []
+    right = [(rng.uniform(1, n), rng.uniform(0, 1)) for _ in range(rng.integers(1, 4))]            # some of them right at a point of the grid, which holds any share of them
+    jumps = [(rng.normal() * 40, (int(at) if len(jumpy) % 2 else at) * L / (n + 1), share) for at, share in right]
+    X = np.arange(1, n + 1) * L / (n + 1)
+    V = M.sampled(sum((A * np.cos(p * np.pi * X / L) for p, A in waves), np.zeros(n)), jumps, X)
+    least, hollow = -sum(abs(A) for _, A in waves) + sum(min(J, 0) for J, _, _ in jumps), sum(abs(A) * (p * np.pi / L) ** 2 for p, A in waves)
+    true, t = M.trueStates(waves, jumps, c, L, count, 900)[0], c / x.dx**2
+    jumpy.append((len(rows), [M.gridLevels(E, least, hollow, c, L / (n + 1), jumps) for E in true], true, 1e-6 * (abs(true) - least)))    # what 900 waves leave out
+    case(f"levels with {len(jumps)} jumps n={n}", M.lowest(V + 2 * t, t, count)[0], lambda qm: qm.solve1d.eigen(V, qm.Grid.dirichlet(n, -L / 2, L / 2), m, hb, count)["energies"],
+         ["levels", dict(n=n, end=L / 2, V=V.tolist(), m=m, hbar=hb, count=count)])
+
+waves_off, numerov_off, turned, near_wave, near_numerov = 0, 0, [], 0.0, 0.0
+for n in (6, 12, 25, 50, 100):                                                                       # the states of the grid, and Numerov's rule
+    m, hb, L, count = rng.uniform(.5, 2), rng.uniform(.5, 2), rng.uniform(1, 6), 4
+    c, h, bumps = hb * hb / (2 * m), L / (n + 1), [(p, rng.normal() * 20 / p**2) for p in range(1, 5)]
+    X, fine = np.arange(1, n + 1) * h, np.linspace(0, L, 4001)
+    potential = lambda x: sum(A * np.cos(p * np.pi * x / L) for p, A in bumps)
+    V, (true, weights) = potential(X), M.trueStates(bumps, [], c, L, count)
+    every, levels_too = np.linalg.eigvalsh(np.diag(V + 2 * c / h**2) - c / h**2 * (np.eye(n, k=1) + np.eye(n, k=-1))), np.linalg.eigvalsh(M.numerov(V, c, h))
+    numerov_off += int(np.sum(levels_too < every - 1e-9 * (abs(every) + 4 * c / h**2)))             # numerov_ge
+    found = {}
+    for name, qm in modules.items():
+        found[name] = np.array(qm.solve1d.eigen(V, qm.Grid.dirichlet(n, -L / 2, L / 2), m, hb, count)["states"])
+    for i in range(count):
+        psi, others = M.curved(weights[i], L, X, 0), abs(np.delete(every, i) - true[i]).min()
+        if abs(every[i] - true[i]) < others:                                                        # grid_state asks for that
+            bound = M.gridState(abs(M.curved(weights[i], L, fine, 2)).max(), others, c, h, L)
+            for x in found.values():
+                lack = psi - h * (psi @ x[i]) * x[i]
+                near_wave = max(near_wave, (h * lack @ lack)**.5 / bound)
+        bound = M.numerovNear(abs(M.curved(weights[i], L, fine, 3)).max(), c, h, L) / (h * psi @ psi)**.5
+        near_numerov = max(near_numerov, abs(levels_too - true[i]).min() / (bound + 1e-12 * 4 * c / h**2))
+        between = levels_too[i] + rng.uniform(.3, .7) * (levels_too[i + 1] - levels_too[i])
+        for E in (between, levels_too[i] - 1e-6 * abs(c / L**2), levels_too[i] + 1e-6 * abs(c / L**2)):
+            g = h * h * (np.concatenate([V[:1], V, V[-1:]]) - E) / (12 * c)
+            if E != between:
+                turned.append(len(rows))
+            case(f"shoot n={n}", M.shoot(h, g)[1:], lambda qm: (lambda s: np.append(s["psi"], s["mismatch"]))(qm.solve1d.shoot(V, qm.Grid.dirichlet(n, -L / 2, L / 2), E, m, hb)),
+                 ["shoot", dict(n=n, end=L / 2, V=V.tolist(), m=m, hbar=hb, E=E)], 1e-9 if E == between else 1e-5)   # at a level what rounding adds can grow behind the last hump
+
 # --- the labs' own formulas, which only the site's JavaScript has
 nodes = lambda n: np.polynomial.legendre.leggauss(n)
 (u, wu), (c, wc), f = nodes(8), nodes(8), 2 * np.pi * np.arange(12) / 12
@@ -279,8 +323,15 @@ for at, E, least, hollow, c, h, n in grids:                                     
         outside += int(np.sum((values.real < low - digits) | (values.real > top + digits)))
         high += int(np.sum(values.real > E + digits))
         near = max(near, np.max((E - values.real) / (E - low))) if hollow else near
+for at, limits, true, digits in jumpy:                                                               # grid_levels
+    low, top = np.array(limits).T
+    for values in rows[at][2].values():
+        outside += int(np.sum((values.real < low - digits) | (values.real > top + digits)))
+for a, b in zip(turned[::2], turned[1::2], strict=True):                                              # mismatch_zero: a level of Numerov's matrix is where `mismatch` changes its sign
+    numerov_off += sum(rows[a][2][name][-1].real * rows[b][2][name][-1].real >= 0 for name in rows[a][2])
 print(f"{len(rows)} cases, {bad} differences. Largest relative error: " + ", ".join(f"{k} {v:.1e}" for k, v in worst.items()))
 print(f"Largest cut-off error of the path integral, as a share of the proved bound: {margin:.2f}")
 print(f"Levels out of place by more than the proved bound, by a count in fractions: {skipped}")
 print(f"Levels further from the true ones than the grid's proved bound: {outside}. The worst comes to {near:.2f} of it, and {high} are too high")
-sys.exit(1 if bad or margin > 1 or skipped or outside else 0)
+print(f"The grid's states and Numerov's levels come to {near_wave:.2f} and {near_numerov:.2f} of what is proved, and {numerov_off} of the levels are not where the rule turns")
+sys.exit(1 if bad or margin > 1 or skipped or outside or numerov_off or max(near_wave, near_numerov) > 1 else 0)
