@@ -52,7 +52,7 @@ The lab builds the wave from the states on that line alone: a sum over $k_x$ wit
 
 ## The bulk
 
-The other start is a round Gaussian away from the edges, $e^{-(u^2+v^2)/2w^2}\,e^{i\phi}$ with $u$ and $v$ counted from its middle at height $y_0$. Its momentum depends on the gauge, but what moves it is $\nabla\phi - q\mathbf A$. With
+The other start is a round Gaussian away from the edges, $`e^{-(u^2+v^2)/2w^2}\,e^{i\phi}`$ with $u$ and $v$ counted from its middle at height $y_0$. Its momentum depends on the gauge, but what moves it is $\nabla\phi - q\mathbf A$. With
 
 ```math
 \phi = u + 2\pi\alpha\left(y_0u + \tfrac12uv\right)
@@ -62,7 +62,7 @@ that is $(1, 0)$ in the middle, and the same at every height and every flux. Nea
 
 ## The steps in time
 
-$e^{-iH\,dt}$ is a sum of Chebyshev polynomials of $H/4.05$ up to the 12th, with Bessel functions as their weights. With $dt = 0.15$ what is left out is below $10^{-16}$. Sites that are cut out have no hops. A cut takes the part of the wave that was there and scales the rest back to 1, as a measurement that did not find the particle there would. It is not made if less than a thousandth of the wave would be left.
+$`e^{-iH\,dt}`$ is a sum of Chebyshev polynomials of $H/4.05$ up to the 12th, with Bessel functions as their weights. With $dt = 0.15$ what is left out is below $10^{-16}$. Sites that are cut out have no hops. A cut takes the part of the wave that was there and scales the rest back to 1, as a measurement that did not find the particle there would. It is not made if less than a thousandth of the wave would be left.
 
 The flux goes in hundredths, but 0.33 and 0.17 count as 1/3 and 1/6.
 
