@@ -223,11 +223,11 @@ const widthOf = (ch) => +(Object.entries(WIDTHS).find(([these]) => these.include
 /** How wide a word is. A still cannot measure, and there every letter seems equally wide, so the usual widths of a serif font take over. */
 const measured = (c, word, size) => (c.measureText("i").width === c.measureText("W").width ? size * [...word.normalize("NFC").replace(/\u0304/g, "")].reduce((s, ch) => s + widthOf(ch), 0) : c.measureText(word).width);
 /**
- * A formula on one line: letters in italics, `^` and `_` raise and lower the letters that follow, and `cos` and `sin` stand upright. It is made smaller if it is wider than
- * `most`. Returns its width.
+ * A formula on one line: letters in italics, `^` and `_` raise and lower the letters that follow, and `cos`, `sin`, `Tr` and `with` stand upright. It is made smaller if it is wider than
+ * `most`. Returns its width. `quiet` only measures.
  */
-export function formula(c, text, x, y, { size = 16, colour, align = "center", most = Infinity } = {}) {
-  const parts = text.match(/[_^][\p{L}\d]+|cos|sin|h\.c\.|\p{L}\u0304?|\s+|[^\p{L}\s_^]+/gu);
+export function formula(c, text, x, y, { size = 16, colour, align = "center", most = Infinity, quiet = false } = {}) {
+  const parts = text.match(/[_^][\p{L}\d]+|cos|sin|Tr|with|h\.c\.|\p{L}\u0304?|\s+|[^\p{L}\s_^]+/gu);
   const set = (s, draw) => {
     let at = align === "center" ? x - draw / 2 : x;
     let last = [0, 0, ""]; // where an upper or a lower index began and ended, so that the other can stand over it
@@ -235,7 +235,7 @@ export function formula(c, text, x, y, { size = 16, colour, align = "center", mo
       const kind = part[0];
       const low = kind === "_" || kind === "^";
       const word = low ? part.slice(1) : part;
-      c.font = `${/^\p{L}/u.test(word) && !/^(cos|sin|h\.c\.)$/.test(word) ? "italic " : ""}${low ? 0.68 * s : s}px ${SERIF}`;
+      c.font = `${/^\p{L}/u.test(word) && !/^(cos|sin|Tr|with|h\.c\.)$/.test(word) ? "italic " : ""}${low ? 0.68 * s : s}px ${SERIF}`;
       const wide = measured(c, word, low ? 0.68 * s : s);
       const from = low && last[2] && last[2] !== kind ? last[0] : at;
       if (draw !== null && word.trim()) c.fillText(word, from, y + (kind === "_" ? 0.24 * s : kind === "^" ? -0.36 * s : 0));
@@ -248,7 +248,7 @@ export function formula(c, text, x, y, { size = 16, colour, align = "center", mo
   c.textAlign = "left";
   const wide = set(size, null);
   const s = min(size, (size * most) / wide);
-  set(s, (wide * s) / size);
+  if (!quiet) set(s, (wide * s) / size);
   return (wide * s) / size;
 }
 /** A line's name for `lettered`. */

@@ -6,7 +6,9 @@ import { SANS, disc, polyline } from "../kit/draw.js";
 import { FERMIONS, PARTICLES, VERTICES, charges, kindOf, vertexOf } from "./standard-model.js";
 import { moved, reachOut } from "./feynman-sandbox.js";
 import { LEVELS, dock, levelOf } from "./diagram-levels.js";
-import { drawBoard, drawVertex, formula, geometry, lettered, letters, runners, sidesOf, under } from "./diagram-picture.js";
+import { drawBoard, drawVertex, formula, geometry, lettered, letters, runners, sidesOf, strand, under } from "./diagram-picture.js";
+import { termsOf } from "./diagram-equation.js";
+import { alike, drawSheet, equationFor, sheetPlace } from "./equation-sheet.js";
 
 const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
 const clamp = (v) => min(max(v, 0), 1);
@@ -55,8 +57,13 @@ export function sandboxPlaces(state) {
   const shelf = (slots || level) && !small ? min(64, 0.17 * h) : 0;
   const wide = slots ? min((w - 16) / slots, 1.55 * shelf + 8) : 0;
   const board = [x + 8, y + (shelf ? shelf + 8 : 0), w - 16, h - (shelf ? shelf + 8 : 0) - tray[3] - (small ? 6 : 14)];
+  // The equation stands beside the board, or in a strip under it, over the whole of it while the Lagrangian is open there.
+  const sheet = state.frame.equation ? sheetPlace([x, y, w, h], tray[3]) : null;
+  const paper = !sheet ? null : sheet.beside ? [board[0] + board[2] - sheet.wide, board[1], sheet.wide, board[3]] : [board[0], board[1] + board[3] - sheet.high, board[2], sheet.high];
+  if (sheet?.beside) board[2] -= sheet.wide + 8;
+  else if (sheet) board[3] -= sheet.high + 6;
   const foot = level ? (small ? 28 : 46) : 0; // for the score of a level
-  return { kinds, across, rows, cell, tray, shelf: [x + (w - slots * wide) / 2, y, slots * wide, shelf], wide, board, field: [board[0], board[1] + 10, board[2], board[3] - 20 - foot] };
+  return { kinds, across, rows, cell, tray, shelf: [x + (w - slots * wide) / 2, y, slots * wide, shelf], wide, board, paper, beside: Boolean(sheet?.beside), field: [board[0], board[1] + 10, board[2], board[3] - 20 - foot] };
 }
 const cellAt = (p, { kinds, tray, cell, across }) => {
   if (!inside(p, tray)) return null;
@@ -103,7 +110,10 @@ function sandbox(c, state) {
   }
   const geo = geometry(board, it.field);
   const glow = frame.done ? ease(min((t - frame.done.at) / 0.25, 1)) : 0;
+  const equation = it.paper ? equationFor(board, hold?.offer ? sidesOf(geo) : frame.sides ?? (board.ports.length ? null : sidesOf(geo))) : null;
+  const lit = alike(it.paper && !hold ? keep.over ?? keep.pick : null, geo);
   drawBoard(c, geo, theme, { phase, offered, sides: hold?.offer ? sidesOf(geo) : frame.sides, colour: glow > 0.5 ? theme.strong : theme.ink });
+  if (it.paper) labels(c, geo, equation, lit, theme, { phase, quiet: bw < 300 });
   // Once a diagram is whole, what goes in runs through it, and again after a rest.
   if ((frame.state === "made" || frame.done || frame.is?.complete) && !hold && !still) runners(c, geo.lines.map((l) => l.way), bx + bw * (((t - (frame.done?.at ?? 0)) % 3.2) / 1.6), theme);
   if (glow) for (const v of board.vertices) disc(c, ...geo.at[v.id], 4.5 + 9 * glow, null, theme.veil(0.8 * (1 - glow) + 0.15), 2);
@@ -133,10 +143,22 @@ function sandbox(c, state) {
     const cell = trayCell(frame.fly.kind, it);
     if (u < 1) drawVertex(c, frame.fly.kind, [bx + 34 + frame.fly.x * (bw - 68) + u * (cell[0] + it.cell[0] / 2 - bx - 34 - frame.fly.x * (bw - 68)), by + frame.fly.y * bh + u * (cell[1] + it.cell[1] / 2 - by - frame.fly.y * bh)], 34 - 16 * u, theme, { size: 0.8, colour: theme.soft });
   }
+  if (it.paper) {
+    const whole = !it.beside && keep.page === "lagrangian" && !hold;
+    const box = whole ? [bx, by, bw, it.paper[1] + it.paper[3] - by] : it.paper;
+    c.fillStyle = theme.paper;
+    c.fillRect(...box);
+    c.strokeStyle = theme.line;
+    c.lineWidth = 1;
+    c.strokeRect(...box);
+    const now = termsOf(board);
+    keep.sheet = drawSheet(c, box, theme, { equation, lit, terms: frame.used.terms, matter: [...new Set([...now.matter, ...frame.used.matter])], now: now.terms, beside: it.beside, page: whole ? "lagrangian" : "equation" });
+    keep.covered = whole;
+  } else Object.assign(keep, { sheet: null, covered: false });
   // The tray
   it.kinds.map(vertexOf).forEach((v) => {
     const [x, y] = trayCell(v.id, it);
-    const on = hold?.kind === v.id;
+    const on = hold?.kind === v.id || lit.terms.has(v.id);
     c.strokeStyle = on ? theme.strong : theme.line;
     c.lineWidth = 1;
     c.strokeRect(x + 1.5, y + 1.5, it.cell[0] - 3, it.cell[1] - 3);
@@ -147,6 +169,25 @@ function sandbox(c, state) {
     if (high) words(c, v.name, x + it.cell[0] / 2, y + it.cell[1] - (roomy ? 7 : 6), theme.soft, { size: roomy ? 11 : 9.5, align: "center" });
   });
 }
+/** On the board: the momentum of each line, as the equation names it, and what is lit. */
+function labels(c, geo, equation, lit, theme, { phase, quiet }) {
+  for (const l of geo.lines) if (lit.lines.has(l.n)) strand(c, kindOf(l.code).kind, l.way, theme.strong, { phase, back: l.code.endsWith("~"), width: 4 });
+  for (const v of lit.vertices) disc(c, ...geo.at[v], 11, null, theme.strong, 2);
+  if (!equation || quiet) return;
+  const name = (s, [x, y, tx, ty], off, on) => {
+    // On the other side of the line from the particle's own name
+    const [nx, ny] = ty * ty > 0.3 ? (ty > 0 ? [-ty, tx] : [ty, -tx]) : tx > 0 ? [-ty, tx] : [ty, -tx];
+    formula(c, s, x + off * nx, y + off * ny + 4, { size: 13, colour: on ? theme.strong : theme.soft });
+  };
+  for (const l of geo.lines) if (equation.momenta.lines[l.n]) name(equation.momenta.lines[l.n], l.way.at(l.outer ? 0.55 : 0.5), 17, lit.lines.has(l.n));
+  for (const e of geo.ends) {
+    const s = equation.momenta.ends[e.end.join(":")];
+    const [dx, dy] = [e.tip[0] - e.from[0], e.tip[1] - e.from[1]];
+    if (s) name(s, [(e.from[0] + e.tip[0]) / 2, (e.from[1] + e.tip[1]) / 2, dx / (hypot(dx, dy) || 1), dy / (hypot(dx, dy) || 1)], 15, lit.ends.has(e.end.join(":")));
+  }
+}
+/** What stands at a point of the sheet: a piece of the equation, a term, a page, or null. */
+const onSheet = (p, keep) => [...(keep.sheet ?? [])].reverse().find(([box]) => inside(p, box))?.[1] ?? null;
 /** A star of five points about a middle. */
 function star(c, x, y, r, theme, on) {
   c.beginPath();
@@ -632,6 +673,16 @@ const press = {
   },
   sandbox(p, state, view) {
     const it = sandboxPlaces(state);
+    const on = onSheet(p, state.keep);
+    if (on?.page) {
+      state.keep.page = on.page;
+      return true;
+    }
+    if (it.paper && (inside(p, it.paper) || (state.keep.covered && inside(p, it.board)))) {
+      state.keep.pick = on && JSON.stringify(on) !== JSON.stringify(state.keep.pick) ? on : null;
+      return true;
+    }
+    Object.assign(state.keep, { pick: null, over: null });
     if (!state.frame.mine) view.act("take");
     const kind = cellAt(p, it);
     if (kind) {
@@ -679,6 +730,26 @@ export const hand = {
   scroll: "free",
   cursor: "pointer",
   down: (p, state, view) => press[state.params.view](p, state, view),
+  /** A mouse that only passes over: what it points at lights up with all that belongs to it. */
+  over(p, state) {
+    const { keep, frame } = state;
+    if (state.params.view !== "sandbox" || !frame.equation) return false;
+    const it = sandboxPlaces(state);
+    let on = it.paper ? onSheet(p, keep) : null;
+    if (on?.page) on = null;
+    else if (!on && it.paper && !keep.covered && inside(p, it.board)) {
+      const what = under(geometry(frame.board, it.field), p.x, p.y);
+      if (what) on = what.vertex ? { vertex: what.vertex } : what.end ? { end: what.end } : { line: what.line };
+    } else if (!on && it.paper && cellAt(p, it)) on = { term: cellAt(p, it) };
+    if (JSON.stringify(on) === JSON.stringify(keep.over ?? null)) return false;
+    keep.over = on;
+    return true;
+  },
+  leave(p, state) {
+    if (!state.keep.over) return false;
+    state.keep.over = null;
+    return true;
+  },
   move(p, state) {
     const { hold } = state.keep;
     if (!hold) return false;
@@ -706,7 +777,10 @@ export const hand = {
     if (hold.kind) {
       if (home) view.act("put", hold.kind, spot.x, spot.y, size);
     } else if (hold.vertex) {
-      if (!hold.went) return true;
+      if (!hold.went) {
+        state.keep.pick = { vertex: hold.vertex };
+        return true;
+      }
       view.act(...(home ? ["move", hold.vertex, spot.x, spot.y, size] : ["remove", hold.vertex]));
     } else if (hold.end) {
       if (!hold.went) view.act("turn", hold.end);

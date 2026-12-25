@@ -14,6 +14,7 @@ import collapse from "./collapse.js";
 import condensate from "./condensate.js";
 import densityMatrix from "./density-matrix.js";
 import eigenstates from "./eigenstates.js";
+import epr from "./epr.js";
 import eraser from "./eraser.js";
 import feedbackCooling from "./feedback-cooling.js";
 import fourierFlight from "./fourier-flight.js";
@@ -57,7 +58,7 @@ import { know } from "./kit/known.js";
 
 export const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
-  bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
+  bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,

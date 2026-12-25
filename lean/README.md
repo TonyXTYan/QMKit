@@ -5,7 +5,7 @@ needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Ma
 
 ## What is proved
 
-These are the main statements about the time step, the grid, the solvers, feedback, the fluid and four labs. Those about the rest of the library are in [`coverage.md`](coverage.md). Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
+These are the main statements about the time step, the grid, the solvers, feedback, the fluid and four labs. Those about the rest of the library are in [`coverage.md`](coverage.md), and those about Feynman diagrams, from the symmetries up to the rates, in [`standard-model.md`](standard-model.md). Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
 
 | Statement | Lean | Used by |
 |---|---|---|
@@ -144,7 +144,7 @@ wide one, less than one part in ten million of the wave ends up at the spurious 
 
 ## Symbolic checks
 
-Six SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
+Eight SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
 
 - `feedback.py` starts from the master equation of a watched oscillator and derives every closed form of `feedback`: the filter, `variances`, `purity`, `control`
   and its price, `energy`, `floor`, their limits, and the integrals in `stepper`. It holds them against the library's own Python code, which it runs on symbols.
@@ -154,7 +154,7 @@ Six SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other t
   energy, sound and what the loop does to it, the limits on the step and on the loop, the camera's heat, noise and gains, the budget between scales, the spectra at any wave number, a
   vortex's spectrum, other ways to damp, and a vortex between round walls.
   `fluid.wls` does most of it once more in the Wolfram Language.
-- `standard-model.py` derives the rules of $W$, $Z$, photon and Higgs from the Lagrangian, and with them and traces of $\gamma$ matrices works out ten reactions of [the Standard Model lab](../docs/standard-model.md) a second time, every interference included. `standard-model.wls` derives the textbook formulas that the lab's own tests use.
+- `standard-model.py` derives the rules of $W$, $Z$, photon and Higgs from the Lagrangian, and with them and traces of $\gamma$ matrices works out ten reactions of [the Standard Model lab](../docs/standard-model.md) a second time, every interference included. `standard-model-equations.py` reads the equations and the Lagrangian that the lab writes beside a diagram, and works them out. `standard-model.wls` derives the textbook formulas that the lab's own tests use.
 - `two-loops.py` works out the seven diagrams of the electron's magnetism with two loops in any covariant gauge, from traces in $D$ dimensions and integration by parts, and counts the diagrams with up to 13 loops.
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
@@ -192,6 +192,7 @@ python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; need
 python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; needs SymPy and NumPy
 python3 tests/symbolic/hofstadter.py      # the formulas of the Hofstadter lab; needs SymPy
 python3 tests/symbolic/standard-model.py  # the diagrams of the Standard Model lab; needs SymPy, NumPy and Node
+python3 tests/symbolic/standard-model-equations.py  # the equations that it writes; needs NumPy and Node
 python3 tests/symbolic/two-loops.py       # the electron's magnetism with two loops; needs SymPy and Node
 ```
 

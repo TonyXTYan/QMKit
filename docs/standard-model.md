@@ -7,7 +7,7 @@ This page has the rules with their signs, how the numbers come about, what they 
 
 | View | What it shows |
 |---|---|
-| Sandbox | drag vertices from the tray onto the board. Lines that fit join by themselves. Find all diagrams of one of twelve reactions, or draw anything |
+| Sandbox | drag vertices from the tray onto the board. Lines that fit join by themselves. Find all diagrams of one of twelve reactions, or draw anything. The equation of the diagram and the Lagrangian behind it grow as you draw |
 | Levels | ten things to make, from two muons to a pair of Higgs bosons, with up to three stars each |
 | Processes | ten things that diagrams explain, from muon pairs at the top of the $Z$ to the decays of the Higgs. Press a diagram to leave it out |
 | Loops | the electron's magnetism from one loop to five: the seven diagrams with two loops and what each gives, then all 72, 891 and 12,672 with more |
@@ -19,6 +19,56 @@ Time runs from left to right. A line is matter if it has an arrow, a photon if i
 
 In the sandbox, pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. Two ends join if they are the same particle and its arrow runs on through both. If they do not, the lab says why. As diagrams are found,
 the small chart adds their arrows end to end, and the table says what those found so far would give by themselves.
+
+### The equation and the Lagrangian
+
+Beside the board, or under it on a phone, stands what the diagram says as an equation. It is written while you draw, also for a vertex that is still in your hand. For the photon's part in $`e^+e^- \to \mu^+\mu^-`$ it is
+
+```math
+iℳ_1 = \bar v(p_2)\,(ie\gamma^\mu)\,u(p_1)\;\frac{-ig_{\mu\nu}}{q^2}\;\bar u(p_3)\,(ie\gamma^\nu)\,v(p_4), \qquad q = p_1 + p_2.
+```
+
+- **Each piece belongs to something.** Point at a factor, or press it, and its line or vertex lights up on the board, with its term in the Lagrangian. It works the other way round too.
+- **Matter** is written against its arrow, with a spinor at each end. $T^a$ acts on the colour of a quark, which is not written out.
+- **Momenta.** $`p_1, p_2, \dots`$ are those of the outer lines as they are, first those that come in. $q$ runs along the arrow of matter. The three momenta in $\Gamma$ run into the vertex, so one that goes out has a minus sign.
+- **Loose ends** have no factor, so their index stays open. Outer lines that are not joined yet stand pale at the end.
+- **A sign in front** is there if two alike have changed places against the first diagram of the same reaction. The sign of a whole reaction means nothing.
+- **A width**, $`+\,im\Gamma`$, stands below the stroke for a line that can be nearly real, wherever the lab's numbers have it. Which $e$ and which $`\sin^2\theta`$ go in is [told below](#which-numbers-go-in).
+- **Loops** are written as integrals over $`\ell`$, with $-1$ for each closed line of matter and $1/S$ if inner lines can change places in $S$ ways. No number is worked out for them. A loop of gluons also needs ghosts, which the lab leaves out.
+- **One diagram is not the rate.** The equation is of the one on the board. The lab adds all diagrams of the reaction and then squares.
+
+The Lagrangian has 25 terms once the Higgs field has settled at $v$. Those that the diagram needs are bright, and those that you have used before stay lit more faintly. Six say how each kind of particle travels:
+
+```math
+\begin{aligned}
+ℒ_{\text{free}} = {}& -\tfrac14(\partial_\mu A_\nu - \partial_\nu A_\mu)^2 - \tfrac12(\partial^\mu A_\mu)^2 - \tfrac14(\partial_\mu G^a_\nu - \partial_\nu G^a_\mu)^2 - \tfrac12(\partial^\mu G^a_\mu)^2 + \sum_\psi\bar\psi(i\gamma^\mu\partial_\mu - m)\psi
+\\ & - \tfrac12W^+_{\mu\nu}W^{-\mu\nu} + m_W^2W^+_\mu W^{-\mu} - \tfrac14Z_{\mu\nu}Z^{\mu\nu} + \tfrac12m_Z^2Z_\mu Z^\mu + \tfrac12(\partial_\mu H)^2 - \tfrac12m_H^2H^2,
+\end{aligned}
+```
+
+where $`W^\pm_{\mu\nu} = \partial_\mu W^\pm_\nu - \partial_\nu W^\pm_\mu`$, and likewise for $Z$ and $F$. The other nineteen are one for each kind of vertex:
+
+```math
+\begin{aligned}
+ℒ_{\text{matter}} = {}& -eQ\,\bar\psi\gamma^\mu\psi A_\mu + g_s\,\bar q\gamma^\mu T^aq\,G^a_\mu - \frac{g}{\cos\theta}\bar\psi\gamma^\mu(T_3P_L - Q\sin^2\theta)\psi Z_\mu - \frac{g}{\sqrt2}\left(V\bar u\gamma^\mu P_Ld\,W^+_\mu + \text{h.c.}\right) - \frac mv\bar\psi\psi H,
+\\ ℒ_{\text{three}} = {}& ie\left[(W^+_{\mu\nu}W^{-\nu} - W^-_{\mu\nu}W^{+\nu})A^\mu - W^+_\mu W^-_\nu F^{\mu\nu}\right] + ig\cos\theta\left[(W^+_{\mu\nu}W^{-\nu} - W^-_{\mu\nu}W^{+\nu})Z^\mu - W^+_\mu W^-_\nu Z^{\mu\nu}\right] - g_sf^{abc}(\partial_\mu G^a_\nu)G^{b\mu}G^{c\nu},
+\\ ℒ_{\text{four}} = {}& -\tfrac14g_s^2f^{abe}f^{cde}G^a_\mu G^b_\nu G^{c\mu}G^{d\nu} + \tfrac12g^2\left[(W^+\!\cdot W^+)(W^-\!\cdot W^-) - (W^+\!\cdot W^-)^2\right] - g^2\cos^2\theta\left[(W^+\!\cdot W^-)(Z\cdot Z) - (W^+\!\cdot Z)(W^-\!\cdot Z)\right]
+\\ & - e^2\left[(W^+\!\cdot W^-)(A\cdot A) - (W^+\!\cdot A)(W^-\!\cdot A)\right] - eg\cos\theta\left[2(W^+\!\cdot W^-)(A\cdot Z) - (W^+\!\cdot A)(W^-\!\cdot Z) - (W^+\!\cdot Z)(W^-\!\cdot A)\right],
+\\ ℒ_{\text{Higgs}} = {}& \left(m_W^2W^+_\mu W^{-\mu} + \tfrac12m_Z^2Z_\mu Z^\mu\right)\left(\frac{2H}v + \frac{H^2}{v^2}\right) - \frac{m_H^2}{2v}H^3 - \frac{m_H^2}{8v^2}H^4.
+\end{aligned}
+```
+
+The two parts with $`(\partial\cdot A)^2`$ and $`(\partial\cdot G)^2`$ are a choice of gauge, Feynman's, and give light and gluons their propagator. No rate depends on them. $W$ and $Z$ are in unitary gauge.
+
+```js
+import { LAGRANGIAN, equationOf } from "./demos/parts/diagram-equation.js";
+import { laidOut } from "./demos/parts/feynman-sandbox.js";
+import { reactionOf as named } from "./demos/parts/feynman.js";
+
+const board = laidOut(named(["e", "e~"], ["m", "m~"]), 0);
+equationOf(board).pieces.map((p) => p.text ?? `${p.top} / ${p.low}`);   // v̄(p₂), (i e γ^μ), u(p₁), −i g_μν / q², …
+LAGRANGIAN.length;                                                      // 25
+```
 
 ### The levels
 
@@ -220,6 +270,7 @@ None of these share code with the lab.
   [LHC Higgs working group](https://arxiv.org/abs/1610.07922) to 4% of each.
 - **Protons and neutrons.** The neutron's life is 877 s, measured 878.4. The area for an antineutrino agrees with the [Strumia and Vissani](https://arxiv.org/abs/astro-ph/0302055) formula to 1% from 2 to 8 MeV. Without structure Rosenbluth's formula goes over into Mott's and Dirac's.
 - **A second derivation.** [`standard-model.py`](../tests/symbolic/standard-model.py) gets the rules of $W$, $Z$, photon and Higgs from the Lagrangian with SymPy, and sums ten reactions over helicities with traces instead of spinors. Every interference between two diagrams comes out the same as in the lab, sign and all, to 14 digits. [`standard-model.wls`](../tests/symbolic/standard-model.wls) derives the textbook formulas in the Wolfram Language.
+- **The equations that it writes.** [`standard-model-equations.py`](../tests/symbolic/standard-model-equations.py) reads the words on the screen, sign by sign and index by index, and works them out with other $\gamma$ matrices. In 29 reactions with all nineteen vertices, each of the 88 equations gives the number that the lab has for its diagram, to 13 digits. It also reads the 25 terms of the Lagrangian: $i$ times each of the nineteen is the rule of its vertex, and $i$ over each free one its propagator.
 - **The seven with two loops** are derived in [`two-loops.py`](../tests/symbolic/two-loops.py) from the rules above: traces in $D$ dimensions, integration by parts down to three integrals, and counterterms. It finds the sum to 9 digits in five gauges and with four masses for the photon. The ladder, the crossed one and the pair agree with Volkov's numerical values ([table 2](https://arxiv.org/abs/1507.06435)). He takes the infinities off the other four in another way, and their sum agrees.
 - **The numbers of diagrams** are counted in three ways: by finding all, by the formula with exact fractions, and against the literature up to ten loops.
 - **Proofs** that vertices and diagrams keep what they must, that the gauge drops out of the seven, and of three formulas of the code, are [in Lean](proofs.md#the-standard-model-lab).
@@ -245,6 +296,8 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/diagram-levels.js` | the levels, their best rates, and how a board stands in one |
 | `demos/parts/rates.js` | loops, $R$, and the decays of the Higgs |
 | `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
+| `demos/parts/diagram-equation.js` | the equation of a board, piece by piece, and the Lagrangian |
+| `demos/parts/equation-sheet.js` | the sheet that shows them |
 | `demos/parts/diagram-picture.js` | drawing a board or a vertex, large or as a stamp |
 | `demos/parts/collisions.js` | the ten processes |
 | `demos/parts/loops.js` | all diagrams with loops, how many there are, and what the seven of two loops give |
@@ -253,4 +306,4 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/nucleon-view.js` | the picture of them |
 | `demos/parts/standard-model-view.js` | the other pictures, and what a hand does |
 
-All but the two pictures at the end need nothing from the lab, so another page can use them to work out or draw diagrams of its own.
+All but the sheet and the two pictures at the end need nothing from the lab, so another page can use them to work out or draw diagrams of its own.
