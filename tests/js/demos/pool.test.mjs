@@ -11,7 +11,7 @@ import { mount, run } from "../../../demos/index.js";
 import { defaults } from "../../../demos/kit/define.js";
 import { lay } from "../../../demos/kit/field.js";
 import { randomFrom } from "../../../demos/kit/run.js";
-import { Branches, POOL, TOUCH, classical, later, resting, roll, wave } from "../../../demos/parts/pool.js";
+import { Branches, POOL, TOUCH, classical, later, resting, roll, wave, fold } from "../../../demos/parts/pool.js";
 import { soft } from "../../../demos/parts/table.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
@@ -270,6 +270,28 @@ test("the cheat's odds are those of a look, for a wave and for a pocket too", ()
   game.cheat(...POOL.pockets[hole].slice(0, 2));
   assert.deepEqual([game.phase, game.balls[ball].in, game.cheats], ["done", hole, 1]);
   near(game.event.chance, wanted, 1e-12);
+});
+test("a ball that lies at a cushion is hit as one there, with what is beyond the cushion reflected", () => {
+  const shot = { balls: [{ x: 0, y: 0 }, { x: 13.6, y: -7.75 }], v: [5, -2.7], sigma: Math.sqrt(0.05), hbar: 0.05 };
+  const random = randomFrom(5);
+  const inside = ({ x, y, vx, vy }) => {
+    const [p, q] = [fold(x, POOL.half[0]), fold(y, POOL.half[1])];
+    return { x: p, y: q, vx: p === x ? vx : -vx, vy: q === y ? vy : -vy };
+  };
+  const tries = 20000;
+  let wanted = 0;
+  for (let k = 0; k < tries; k++) {
+    const balls = classical({ ...shot, random }).map(inside);
+    roll(balls, POOL.run);
+    wanted += (balls[0].in !== undefined) / tries;
+  }
+  let got = 0;
+  for (let k = 0; k < 20; k++) {
+    const it = new Branches({ ...shot, random: randomFrom(k + 1) });
+    it.to(POOL.run);
+    got += sum([...it.potted()[0]]) / 20;
+  }
+  near(got, wanted, 0.012, "0.11 more if it is not reflected");
 });
 test("near a cushion, too, the cheat's odds are those of a look", () => {
   const it = new Branches({ balls: [{ x: 16.7, y: 0 }], v: [0, 0], sigma: 1.2, hbar: 0.1, random: randomFrom(7) });

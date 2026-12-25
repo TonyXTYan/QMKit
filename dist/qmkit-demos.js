@@ -32770,7 +32770,7 @@ class Branches {
       const many = both.length === 2 || j === null ? POOL.first : POOL.later;
       const T = both.map((k) => roots(balls[k].c));
       return evenly(many, 4 * both.length, this.random).map((z) => {
-        const one = this.#with(it, it.w / many, both.map((k, m) => [k, beam(balls[k], T[m], z.slice(4 * m))]));
+        const one = this.#with(it, it.w / many, both.map((k, m) => [k, settled(beam(balls[k], T[m], z.slice(4 * m)))]));
         clear(one.balls, both);
         return one;
       });
