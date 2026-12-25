@@ -40658,7 +40658,8 @@ const DIAGRAMS = {
 /** The most that a rank may be. Nothing breaks beyond it, but sums over roots grow with its square. */
 const RANK = 24;
 
-/** Which simple group a name means: SU(n), SO(n) or Spin(n), Sp(2n) with the even number in it, G2, F4, E6, E7, E8. Small ones that are the same group get one name. */
+/** Which simple group a name means: SU(n), SO(n) or Spin(n), Sp(2n) with the even number in it, G2, F4, E6, E7, E8. Small ones that are the same get one name.
+ * What is worked out depends on the Lie algebra alone, so a name stands for the largest group that has it: SO(10) is Spin(10) here and has the spinor 16, and SO(3) has the doublet of SU(2). */
 function named(name) {
   const [, kind, digits] = /^\s*(SU|SO|Spin|Sp|G|F|E)\s*\(?\s*(\d+)\s*\)?\s*$/iu.exec(name) ?? [];
   const n = Number(digits);
@@ -40920,8 +40921,9 @@ function beta(from, { above = Infinity } = {}) {
 }
 
 /**
- * Whether the fermions could be whole multiplets of one bigger simple group: then every factor has the same Σ T, and each U(1) charge a `scale` that makes Σ (q² · scale) the same too.
- * That scale is 3/5 for hypercharge. Needed, but not enough. Null if it can't be.
+ * Whether the fermions could be whole multiplets of one bigger simple group in which every factor sits with index 1, as SU(3) and SU(2) do in SU(5): then every factor has the same Σ T, and each U(1)
+ * charge a `scale` that makes Σ (q² · scale) the same too. That scale is 3/5 for hypercharge. Needed, but not enough. Null if it can't be. A factor can also sit in a bigger group with
+ * another index, as SU(2) does twice over in diag(U, U), and null doesn't rule that out.
  */
 function alike(from) {
   const { simple, abelian, fermions } = ready(from);
