@@ -55,7 +55,30 @@ with the dots that show: it ends at the height of the new dot, and splits there 
 **How to take it.** For Everett [4] all branches are equally actual. The lab cuts the screen into as many of them as you ask for, because the theory has no number of its own.
 Branches come from decoherence: the screen, the air and the light around take up a record of where the particle is, and the parts of the wave with different records stop interfering.
 That goes on gradually and has no finest grain, so how many branches there are is a question without an answer [5]. Weights are another matter. Each part has $|\psi|^2$ of its stretch, however it is cut. The picture shows
-the tree along one branch, for the first particle of each pass, since the whole of it would not fit anywhere.
+the tree along one branch, for the last dots, since the whole of it would not fit anywhere.
+
+**Other branches.** Shown alone, many worlds has more room. A press on the end of a branch follows that one. Its dot is then on all four screens, the pilot wave gets the path that leads there, and the agents of QBism learn from
+that dot in place of the other. The dots after it stay, because how one particle lands says nothing of the next. The arrow keys up and down do the same for the newest dot, and a button leads back to the dots that were drawn.
+
+**How Born's rule comes out.** The weight of a branch is the product of the weights $w_i$ of the stretches where its dots are,
+
+```math
+W = w_{i_1} w_{i_2} \cdots w_{i_N}
+```
+
+which shrinks with every dot, whichever branch it is. So one weight tells little, and all branches together tell more. Mark the stretches that have more than their even share of $|\psi|^2$. Say that $m$ of the $n$ stretches are marked and have $|\psi|^2 = p$ together.
+After $N$ dots, the branches with $k$ dots there weigh
+
+```math
+P(k) = \binom{N}{k}\, p^k (1-p)^{N-k}
+```
+
+together. This piles up at $k/N = p$, which is Born's rule, with a width of $\sqrt{p(1-p)/N}$. Branches whose dots break the rule are all still there, and their weight together goes to 0. That is the law of large numbers. The same branches
+counted one each give the same formula with $m/n$ in place of $p$. They pile up at the share of stretches that are marked, whatever $|\psi|^2$ is, and that share moves when the screen is cut in another way: set the number of branches under Advanced. No experiment finds it.
+
+This shows what the weights do. It does not show why a weight should be a chance, because $|\psi|^2$ went in at the start: that a small total weight may be neglected is just what has to be argued for. One way to put it is about not knowing where one is [6]. The dot has landed and nobody
+has looked yet. Then there is someone in every branch, who cannot say which one it is, and the numbers at the ends of the newest branches are the chances to give to each, if weight is what counts. A look leaves one of them. Whether the "if" can be derived is
+what the next paragraph is about.
 
 **What is said against it.** If every result happens, what does it mean that one is likelier? Deutsch and Wallace derive Born's rule from how a rational person in such a world would decide,
 and others start from symmetry or from not knowing which branch one is in. Whether any of these succeeds is argued over [6, 7]. The lab takes no side and shows a branch drawn by Born's rule.
@@ -148,6 +171,24 @@ three other ways, the first of them over the whole range of the sliders:
 | One slit, where the path is known in closed form: $`y - c`$ grows as the packet's width does | within $10^{-5}$ |
 
 It also checks that no two paths meet, that none crosses the middle, that 8,000 dots follow $|\psi|^2$, and that the four pictures draw the same dots in the same places.
+
+## The branches
+
+`demos/parts/branches.js` has the weights and the piles. With the `wave` from above:
+
+```js
+import { branch, pile, weigh, within } from "./demos/parts/branches.js";
+
+const [low, high] = [-12, 12].map((y) => wave.lands.below(y));    // the screen, and what misses it is left out
+const below = Array.from({ length: 241 }, (_, i) => (wave.lands.below(i / 10 - 12) - low) / (high - low));
+const weights = weigh(below, 9);                                  // of nine stretches, which add up to 1
+const { born, even } = branch(weights, new Int32Array(9));
+[born, even];                                          // 0.520224, 0.333333
+within(pile(100, born), 100, born, 0.1);               // 0.954202  the weight of the branches within 10 points of Born's rule
+within(pile(100, even), 100, born, 0.1);               // 0.027567  the same branches, counted one each
+```
+
+The tests compare the piles with a sum over every single branch, 6,561 of them for nine stretches and four dots, and they agree to $10^{-10}$.
 
 ## The bets
 
