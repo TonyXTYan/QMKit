@@ -401,7 +401,7 @@ function where(c, theme, box, p, keep, still) {
   const [mx, my] = [px(p.mass), py(p.gap)];
   const top = most(now.rate, now.lost);
   const when = top.time < 1e4 ? seconds(top.time) : `${times(top.time)} s`;
-  const words = now.why === null ? (top.value > 0.97 ? `fully entangled in ${when}` : top.value < 0.01 ? "hardly entangled" : `at most ${top.value.toFixed(2)}, after ${when}`) : now.why === "casimir" ? "not by gravity alone" : now.why === "gas" ? "never entangled" : "touching";
+  const words = now.why === null ? (top.value > 0.97 ? `fully entangled in ${when}` : top.value < 0.01 ? "hardly entangled" : `at most ${top.value.toFixed(2)}, after ${when}`) : now.why === "casimir" ? "not by gravity alone" : now.why === "gas" ? "never by gravity alone" : "touching";
   c.font = `13px ${SANS}`;
   const told = c.measureText(words).width;
   const right = mx + told + 20 > x + w;

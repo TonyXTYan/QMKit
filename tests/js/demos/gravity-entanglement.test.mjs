@@ -107,9 +107,29 @@ test("the second picture says what the first one does", () => {
     const f = frameOf({ mass, gap, split: 350, pressure: -14, casimir: "off", held: 1 }, 1);
     near(time * Math.abs(f.pull), Math.PI, 1e-9);
     if (why === "gas") assert.ok(f.gas >= Math.abs(f.pull) / 2);
-    else assert.ok(f.gas < Math.abs(f.pull) / 2);
-    if (why === null) assert.ok(gap > 107, "gravity cannot win below 107 µm");
+    if (why === null) assert.ok(f.gas < Math.abs(f.pull) / 2 && gap > 107, "gravity cannot win below 107 µm");
   }
+});
+
+test("the 2017 proposal has the vacuum that it names, right at the limit by this rate of hits, and a better one lets it show", () => {
+  const { "The 2017 proposal": named, "2017 in a better vacuum": better } = demo.presets;
+  assert.deepEqual([named.pressure, named.temperature, named.held], [-15, 0.15, 2.5]);
+  assert.deepEqual({ ...better, pressure: named.pressure }, named);
+  const [as, free] = [frameOf(named), frameOf(better)];
+  near(as.lost / (Math.abs(as.pull) / 2), 1.05, 0.03, "loss against its limit");
+  assert.equal(as.entangled, 0);
+  assert.match(demo.tell(as, named).story, /close call/);
+  near(free.entangled, 0.163, 0.002);
+});
+
+test("where the Casimir force can entangle them the second picture says so, however fast the gas is", () => {
+  const p = settle(demo, { mass: 10, split: 250, gap: 70, held: 0.1, temperature: 4, pressure: -13 });
+  const f = frameOf(p);
+  assert.ok(f.lost > Math.abs(f.pull) / 2, "gravity alone would lose");
+  near(f.entangled, 0.3876, 1e-3);
+  const at = { ...p, split: 250e-6, gap: 70e-6, mass: 1e-14, density: 1000 * p.density, pressure: 1e-13 };
+  assert.equal(verdict({ ...at, near: true }).why, "casimir");
+  assert.equal(verdict({ ...at, near: false }).why, "gas");
 });
 
 test("the most entanglement that the second picture promises is what the run reaches", () => {

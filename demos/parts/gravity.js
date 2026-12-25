@@ -100,7 +100,7 @@ export const both = (phase, keep, a, b) => (1 + keep * cos(phase / 2) * (cos(a) 
 
 /**
  * What stands in the way for two masses that come as near as `gap`, if gravity is a quantum link: `"touch"`, `"casimir"` where that force adds more than a tenth to what gravity does,
- * `"gas"` where coherence goes faster than entanglement comes, or null. `time` is how long gravity alone would take to
+ * `"gas"` where coherence goes faster than gravity alone could entangle them, or null. `time` is how long gravity alone would take to
  * entangle them fully if nothing were lost, and `rate` and `lost` are what `most` needs to say how far it gets.
  */
 export function verdict({ layout, split, gap, mass, density, eps, near, pressure, temperature, loss }) {
@@ -108,7 +108,8 @@ export function verdict({ layout, split, gap, mass, density, eps, near, pressure
   const r = distances({ layout, split, gap });
   const falls = abs(joint(r.map((v) => pull(mass, v))));
   const lost = hits({ pressure, temperature, size }) + loss;
-  const why = gap < 2.5 * size ? "touch" : lost >= falls / 2 ? "gas" : near && abs(joint(r.map((v) => casimir(size, eps, v)))) > falls / 10 ? "casimir" : null;
+  // Casimir comes before the gas: where that force is strong it can entangle the pair however fast the gas is, so "never" would be wrong there.
+  const why = gap < 2.5 * size ? "touch" : near && abs(joint(r.map((v) => casimir(size, eps, v)))) > falls / 10 ? "casimir" : lost >= falls / 2 ? "gas" : null;
   return { why, time: PI / falls, rate: falls, lost };
 }
 /** The most entanglement that a phase growing at `rate` reaches against a loss of coherence `lost`, and when: `{ value, time }`. */

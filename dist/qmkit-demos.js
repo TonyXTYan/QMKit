@@ -21484,7 +21484,7 @@ const both = (phase, keep, a, b) => (1 + keep * cos(phase / 2) * (cos(a) + cos(b
 
 /**
  * What stands in the way for two masses that come as near as `gap`, if gravity is a quantum link: `"touch"`, `"casimir"` where that force adds more than a tenth to what gravity does,
- * `"gas"` where coherence goes faster than entanglement comes, or null. `time` is how long gravity alone would take to
+ * `"gas"` where coherence goes faster than gravity alone could entangle them, or null. `time` is how long gravity alone would take to
  * entangle them fully if nothing were lost, and `rate` and `lost` are what `most` needs to say how far it gets.
  */
 function verdict({ layout, split, gap, mass, density, eps, near, pressure, temperature, loss }) {
@@ -21492,7 +21492,8 @@ function verdict({ layout, split, gap, mass, density, eps, near, pressure, tempe
   const r = distances({ layout, split, gap });
   const falls = abs(joint(r.map((v) => pull(mass, v))));
   const lost = hits({ pressure, temperature, size }) + loss;
-  const why = gap < 2.5 * size ? "touch" : lost >= falls / 2 ? "gas" : near && abs(joint(r.map((v) => casimir(size, eps, v)))) > falls / 10 ? "casimir" : null;
+  // Casimir comes before the gas: where that force is strong it can entangle the pair however fast the gas is, so "never" would be wrong there.
+  const why = gap < 2.5 * size ? "touch" : near && abs(joint(r.map((v) => casimir(size, eps, v)))) > falls / 10 ? "casimir" : lost >= falls / 2 ? "gas" : null;
   return { why, time: PI / falls, rate: falls, lost };
 }
 /** The most entanglement that a phase growing at `rate` reaches against a loss of coherence `lost`, and when: `{ value, time }`. */
@@ -21916,7 +21917,7 @@ function where(c, theme, box, p, keep, still) {
   const [mx, my] = [px(p.mass), py(p.gap)];
   const top = most(now.rate, now.lost);
   const when = top.time < 1e4 ? seconds(top.time) : `${times(top.time)} s`;
-  const words = now.why === null ? (top.value > 0.97 ? `fully entangled in ${when}` : top.value < 0.01 ? "hardly entangled" : `at most ${top.value.toFixed(2)}, after ${when}`) : now.why === "casimir" ? "not by gravity alone" : now.why === "gas" ? "never entangled" : "touching";
+  const words = now.why === null ? (top.value > 0.97 ? `fully entangled in ${when}` : top.value < 0.01 ? "hardly entangled" : `at most ${top.value.toFixed(2)}, after ${when}`) : now.why === "casimir" ? "not by gravity alone" : now.why === "gas" ? "never by gravity alone" : "touching";
   c.font = `13px ${SANS}`;
   const told = c.measureText(words).width;
   const right = mx + told + 20 > x + w;
@@ -22076,7 +22077,8 @@ const it_ = define({
   },
   presets: {
     "There and back": { ...PLAIN },
-    "The 2017 proposal": { ...PLAIN, mass: 10, split: 250, gap: 200, held: 2.5, temperature: 0.15 },
+    "The 2017 proposal": { ...PLAIN, mass: 10, split: 250, gap: 200, held: 2.5, temperature: 0.15, pressure: -15 },
+    "2017 in a better vacuum": { ...PLAIN, mass: 10, split: 250, gap: 200, held: 2.5, temperature: 0.15 },
     "Side by side": { ...PLAIN, layout: "beside" },
     "Too close": { ...PLAIN, mass: 10, split: 250, gap: 70, held: 0.6 },
     "Too much gas": { ...PLAIN, pressure: -13.8 },
@@ -22119,9 +22121,10 @@ const it_ = define({
       if (p.gravity !== "quantum" && f.entangled > 0.005) return "This gravity is classical and entangles nothing. What you see is the Casimir attraction, which is a quantum force at any distance. Move the masses apart and it is gone.";
       if (p.gravity === "mean") return "Each mass feels the pull of the other's average place. That is a phase of A alone and one of B alone, so the grid stays a grid and A's arrows never part. No entanglement, ever.";
       if (p.gravity === "measured") return "Here gravity finds out where each mass is and pushes the other one to fit. A's arrows still part, but finding out costs coherence, so they shrink and the map fades. Even the least it can cost is just enough to keep the pair from getting entangled.";
-      if (by > 1) return `The masses come so close that the Casimir attraction entangles them ${by > 20 ? "long before" : "faster than"} gravity does. This would say nothing about gravity.`;
+      if (by > 1 && f.lost < abs(f.rate) / 2) return `The masses come so close that the Casimir attraction entangles them ${by > 20 ? "long before" : "faster than"} gravity does. This would say nothing about gravity.`;
       if (start) return "Both masses have just been split. The bright spots stand in a grid: what A does has nothing to do with B.";
-      if (f.entangled === 0) return abs(f.pull) / 2 > f.lost ? "The gas has won. Too many atoms have hit a mass and found out where it was, and what was entangled is now only a mixture." : "The gas is faster than gravity. Atoms that hit a mass find out where it is before there is any entanglement.";
+      if (f.entangled === 0) return abs(f.pull) / 2 > f.lost ? "The gas has won. Too many atoms have hit a mass and found out where it was, and what was entangled is now only a mixture." 
+        : `The gas is faster than gravity. Atoms that hit a mass find out where it is before there is any entanglement.${f.lost < 1.5 * abs(f.pull) ? " It is a close call, though, and the rate of hits is only good to a factor of a few." : ""}`;
       if (f.entangled > 0.97) return "As entangled as two such masses can be. The map is a checkerboard, yet along its edges there are no fringes left: each mass by itself looks like pure chance, and only the two together have a pattern.";
       const turned = abs(f.phase) % (2 * PI); // where it is on its way there and back
       if (abs(f.phase) > PI && (turned > 1.2 * PI || turned < 0.1 * PI)) return f.contrast > 0.99 ? "The four phases agree again, up to what each mass has by itself, and the entanglement is gone. Hold them longer and it comes back." : "The phases have gone past the point where they differ most, and the checkerboard turns back into a grid.";
@@ -22146,8 +22149,8 @@ const it_ = define({
   },
   notes: [
     ["The proposal", "Bose and others, and Marletto and Vedral, put it forward in 2017 (Physical Review Letters 119, 240401 and 240402), after a thought of Feynman's from 1957. A way in which the masses are r apart turns at Gm²/ħr. What entangles is only the sum Φ = φ(near) + φ(far) − 2φ(between), because the rest is a phase of one mass alone. With no loss the concurrence is |sin(Φ/2)|."],
-    ["The numbers", "“The 2017 proposal” has two diamonds of 10⁻¹⁴ kg, 250 µm between a mass's places and 200 µm between the masses, for 2.5 s. By gravity alone that gives Φ = 0.31 and 0.16 of the most entanglement. “There and back” takes four times that mass a little further apart, so that it all happens within seconds. The masses and dials in the small picture are drawn far too large."],
-    ["Losing it", "Every helium atom that hits a mass tells where it is. If each mass keeps a share e^(−γt) of its coherence, the pair is entangled as long as |sin(Φ/2)| > sinh(γt), so γ must be below half the rate of Φ. The rate of hits is worked out for a hard ball, good to a factor of a few. By it, the 10⁻¹⁵ Pa and 0.15 K named in 2017 come out right at that limit for helium, so a real experiment wants better. Heat radiation is not in it."],
+    ["The numbers", "“The 2017 proposal” has two diamonds of 10⁻¹⁴ kg, 250 µm between a mass's places and 200 µm between the masses, for 2.5 s, in helium of 10⁻¹⁵ Pa and 0.15 K. By gravity alone that gives Φ = 0.31 and 0.16 of the most entanglement. With the rate of hits worked out here the gas just takes it all, but that rate is only good to a factor of a few, so this says that the vacuum is close to the limit and not that the experiment cannot work. “2017 in a better vacuum” has a hundredth of the gas, and there it shows. “There and back” takes four times that mass a little further apart, so that it all happens within seconds. The masses and dials in the small picture are drawn far too large."],
+    ["Losing it", "Every helium atom that hits a mass tells where it is. If each mass keeps a share e^(−γt) of its coherence, the pair is entangled as long as |sin(Φ/2)| > sinh(γt), so γ must be below half the rate of Φ. The rate of hits is worked out for a hard ball, good to a factor of a few. By it, the 10⁻¹⁵ Pa and 0.15 K named in 2017 come out right at that limit, so a real experiment wants better. Heat radiation is not in it."],
     ["Too close", "Any two bits of matter also attract by the Casimir–Polder force, which falls as 1/r⁷ and entangles as well. For diamonds of any size gravity is ten times stronger only from 157 µm on, and weaker below 107 µm. The formula holds for small balls far apart. A metal plate between the masses can block this force and lets them come closer (van de Kamp and others, Physical Review A 102, 062807)."],
     ["The map", "Each mass ends in an interferometer with two exits. The map has the chance that both take the upper one, ¼(1 + gc(cos α + cos β) + g² cos α cos β), for a phase α set at A and β at B, up to one and a half turns either way. Here c = cos(Φ/2), and g = e^(−γt) is the coherence that is left. Each dot is a pair whose two phases were set at random and that did take both. Colour is the phase of the amplitude, and it fades with the coherence. One could also think of two screens on which the masses land, but for grains this heavy the fringes there would be some 10⁻¹⁷ m apart after a second."],
     ["The arrows", "A's state is a point on a ball, and all that happens here is on its equator, drawn from above, with the phase running anticlockwise. The two thin arrows are A's state if B was found left or right, and the thick one is A with nothing known about B, which is halfway between their tips. Its length is the contrast of A's fringes."],
