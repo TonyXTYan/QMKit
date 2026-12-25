@@ -1,0 +1,390 @@
+// Build your own universe: choose its forces and its particles, and see at once whether it holds together. For every condition that a quantum theory of forces has to
+// meet there is a pair of scales. js/gauge.js works them out, demos/parts/universe.js has the presets and the words, demos/parts/universe-view.js the pictures and the
+// hand, demos/parts/universe-tools.js the controls that only the site has, and docs/universe.md what it all means.
+
+import { STORY, choice, define, range } from "./kit/define.js";
+import { canvas } from "./kit/pictures.js";
+import { Fraction, representation } from "../js/gauge.js";
+import {
+  UNIVERSES, WEIGHS, abelianOf, add, addForce, change, changeForce, families, fate, forceOf, judge, listed, mirrored, opened, readRep, remove, removeForce, simpleOf, strength, tray, universe, verdict,
+} from "./parts/universe.js";
+import { chart, draw, hand } from "./parts/universe-view.js";
+import { bench } from "./parts/universe-tools.js";
+
+const { abs, cos, exp, floor, max, min, sign, sin, sqrt } = Math;
+const TIP = 0.3; // radians, the most that a beam tips
+const [RATE, SWING] = [2.6, 7]; // how fast a beam comes to rest, and how fast it swings meanwhile, a second
+const CALM = 3; // seconds after which everything is at rest
+
+/** The least common multiple of the denominators of all charges, and of 6: the steps that a hand moves charges by. */
+function grainOf(u) {
+  let l = 1n;
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  for (const spec of [...Object.values(u.fermions), ...Object.values(u.scalars)]) for (const name of abelianOf(u)) { const { d } = Fraction.of(spec[name] ?? 0); l = (l * d) / gcd(l, d); }
+  return l === 1n || 6n % l === 0n ? 6 : Number(l) > 60 ? 60 : Number(l);
+}
+const rest = ({ ok, value, left, right, kind }) => (ok ? 0 : kind === "global" ? 0.6 * TIP : sign(value) * TIP * (0.35 + 0.65 * sqrt(abs(value) / (left + right))));
+
+export class Universe {
+  t = 0;
+  touched = false;
+  picked = null;
+  weighed = null;
+  refused = null;
+  past = [];
+  beams = new Map(); // of each pair of scales: where its beam was, how fast it moved, when, and where it goes
+  born = new Map(); // when each particle came
+  glide = new Map(); // where a particle was before its charge changed, and when
+  #known = null;
+  constructor(params) {
+    this.params = params;
+    this.full = universe(params.universe, params.families);
+    this.axis = abelianOf(this.full)[0] ?? null;
+    this.grain = grainOf(this.full);
+    this.now = { ...this.full, fermions: {}, scalars: {} };
+    this.#show();
+  }
+  /** What comes by itself, until a hand does something: the particles one after the other, and then one of them has its charge changed and put back. */
+  #show() {
+    const { full } = this;
+    const ids = [...Object.keys(full.fermions).map((id) => ["fermions", id]), ...Object.keys(full.scalars).map((id) => ["scalars", id])];
+    const gap = min(0.75, 4.4 / max(ids.length, 1));
+    this.script = ids.map(([kind, id], k) => ({ t: 0.5 + k * gap, do: () => { this.now = { ...this.now, [kind]: { ...this.now[kind], [id]: full[kind][id] } }; this.born.set(id, this.t); } }));
+    const all = 0.5 + ids.length * gap + 1.8;
+    this.end = all;
+    const id = Object.keys(full.fermions).at(-1);
+    if (id && this.axis && judge(full).free) {
+      const charge = Fraction.of(full.fermions[id][this.axis] ?? 0);
+      const to = (k) => () => { this.#from(id); this.now = change(full, id, { [this.axis]: String(charge.plus(`${k}/${this.grain}`)) }); this.picked = k ? id : null; };
+      this.script.push(...[-1, -2, -3].map((k, i) => ({ t: all + 0.3 * i, do: to(k) })), ...[-2, -1, 0].map((k, i) => ({ t: all + 3 + 0.3 * i, do: to(k) })));
+      this.end = all + 6.2;
+    }
+    this.#weigh();
+  }
+  #from(id) {
+    const spec = this.now.fermions[id] ?? this.now.scalars[id];
+    if (spec && this.axis) this.glide.set(id, { was: this.#seen(id, Number(Fraction.of(spec[this.axis] ?? 0))), at: this.t, axis: this.axis });
+  }
+  #seen(id, value) {
+    const g = this.glide.get(id);
+    return g && g.axis === this.axis ? value + (g.was - value) * exp(-14 * (this.t - g.at)) : value;
+  }
+  get judged() {
+    if (this.#known?.of !== this.now || this.#known.top !== this.params.top) this.#known = { of: this.now, top: this.params.top, is: judge(this.now, { top: this.params.top }) };
+    return this.#known.is;
+  }
+  /** Where a beam is, and how fast it moves: a swing that dies away. */
+  #beam({ from, speed, at, to }) {
+    const s = this.t - at;
+    const a = from - to;
+    const b = (speed + RATE * a) / SWING;
+    const e = exp(-RATE * s);
+    const [c, d] = [cos(SWING * s), sin(SWING * s)];
+    return [to + e * (a * c + b * d), e * ((b * SWING - RATE * a) * c - (a * SWING + RATE * b) * d)];
+  }
+  /** Lets every beam go to where it has to be now. */
+  #weigh() {
+    const before = this.beams;
+    this.beams = new Map(this.judged.conditions.map((q) => {
+      const was = before.get(q.id);
+      const to = rest(q);
+      if (was?.to === to) return [q.id, was];
+      const [from, speed] = was ? this.#beam(was) : [0, 0];
+      return [q.id, { from, speed, at: this.t, to }];
+    }));
+  }
+  advance(by) {
+    const to = this.t + by;
+    while (this.script.length && this.script[0].t <= to) {
+      const it = this.script.shift();
+      this.t = max(this.t, it.t);
+      it.do();
+      this.#weigh();
+    }
+    this.t = to;
+  }
+  set(params, changed) {
+    if (changed.includes("universe")) return false;
+    if (changed.includes("families")) {
+      if (this.touched) {
+        this.#keep("families");
+        this.now = this.full = families(this.full, this.params.families, params.families);
+      } else {
+        this.params = params;
+        this.full = universe(params.universe, params.families);
+        for (const kind of ["fermions", "scalars"]) this.now = { ...this.now, [kind]: Object.fromEntries(Object.keys(this.now[kind]).map((id) => [id, this.full[kind][id]])) };
+        this.script = [];
+        this.now = this.full;
+        this.picked = null;
+        for (const id of [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)]) if (!this.born.has(id)) this.born.set(id, this.t);
+      }
+      this.end = max(this.t + CALM, this.touched ? 0 : this.end);
+    }
+    this.params = params;
+    this.#weigh();
+    return true;
+  }
+
+  // --- what a hand can do -------------------------------------------------------------------------------------------------------
+  #begin() {
+    if (this.touched) return;
+    this.touched = true;
+    this.script = [];
+    if (this.now !== this.full) {
+      this.now = this.full;
+      this.picked = null;
+      for (const id of [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)]) if (!this.born.has(id)) this.born.set(id, this.t);
+    }
+  }
+  /** Notes where to go back to. Steps with the same `gesture`, as while a hand pulls, go back at once. */
+  #keep(gesture = null) {
+    if (gesture === null || this.gesture !== gesture) this.past.push({ universe: this.full, axis: this.axis, grain: this.grain });
+    if (this.past.length > 200) this.past.shift();
+    this.gesture = gesture;
+  }
+  /** Does something to the universe. What the engine refuses leaves it as it was, and is told. */
+  #do(make, gesture = null) {
+    this.#begin();
+    let next;
+    this.refused = null;
+    try {
+      next = make(this.full);
+      judge(next);
+    } catch (e) {
+      if (!/^gauge: /u.test(e.message)) throw e;
+      this.refused = e.message.replace("gauge: ", "");
+      return false;
+    }
+    this.#keep(gesture);
+    this.#take(next);
+    return true;
+  }
+  #take(next) {
+    this.now = this.full = next;
+    for (const id of [...Object.keys(next.fermions), ...Object.keys(next.scalars)]) if (!this.born.has(id)) this.born.set(id, this.t);
+    for (const id of this.born.keys()) if (!next.fermions[id] && !next.scalars[id]) this.born.delete(id);
+    if (this.picked && !next.fermions[this.picked] && !next.scalars[this.picked]) this.picked = null;
+    if (!abelianOf(next).includes(this.axis)) this.axis = abelianOf(next)[0] ?? null;
+    this.#weigh();
+    if (this.weighed && !this.beams.has(this.weighed)) this.weighed = null;
+    this.end = this.t + CALM;
+  }
+  pick(id) {
+    this.#begin();
+    this.#weigh();
+    this.picked = id;
+    this.refused = null;
+    if (id) this.weighed = null;
+    this.end = this.t + CALM;
+  }
+  weigh(id) {
+    this.#begin();
+    this.#weigh();
+    this.weighed = id;
+    this.refused = null;
+    if (id) this.picked = null;
+    this.end = this.t + CALM;
+  }
+  /** Another charge along the picture's height: the next one, or the one named. */
+  turnTo(name = null) {
+    this.#begin();
+    const all = abelianOf(this.full);
+    this.axis = name ?? all[(all.indexOf(this.axis) + 1) % all.length] ?? null;
+    this.#weigh();
+    this.end = this.t + CALM;
+  }
+  /** Puts in a particle, in as many copies as there are families if it is matter. One that is there already gets that many more. */
+  put(spec, scalar, charges = {}) {
+    const all = { ...spec, ...Object.fromEntries(Object.entries(charges).filter(([, v]) => v !== "0")) };
+    const kind = scalar ? "scalars" : "fermions";
+    const copies = scalar ? 1 : this.params.families;
+    let to;
+    const done = this.#do((u) => {
+      const alike = Object.entries(u[kind]).find(([, it]) => !it.mass && !it.real && it.hand !== "right" && same(u, it, all));
+      if (alike) return change(u, (to = alike[0]), { copies: (alike[1].copies ?? 1) + copies });
+      const next = add(u, copies === 1 ? all : { ...all, copies }, { scalar });
+      to = next.id;
+      return next.universe;
+    });
+    if (done) [this.picked, this.weighed] = [to, null];
+  }
+  drop(id) {
+    this.#do((u) => remove(u, id));
+  }
+  /** Another charge for a particle. */
+  move(id, name, charge, gesture = null) {
+    if (this.#do((u) => change(u, id, { [name]: Fraction.of(charge).zero ? null : charge }), gesture)) this.picked = id;
+  }
+  /** Anything else about a particle: a representation, how many copies, a mass. */
+  alter(id, what) {
+    if (this.#do((u) => change(u, id, what))) { this.picked = id; this.grain = max(this.grain, grainOf(this.full)); }
+  }
+  /** One step more or less of a charge, as a button or a key does it. */
+  nudge(id, name, by) {
+    const spec = this.full.fermions[id] ?? this.full.scalars[id];
+    if (spec) this.move(id, name, String(Fraction.of(spec[name] ?? 0).plus(`${by}/${this.grain}`)));
+  }
+  more(id, by) {
+    const spec = this.full.fermions[id] ?? this.full.scalars[id];
+    if (spec) this.alter(id, { copies: max(1, (spec.copies ?? 1) + by) });
+  }
+  /** The particle that could give this one a mass: everything about it is the other way round. */
+  partner(id) {
+    this.#do((u) => mirrored(u, id));
+  }
+  force(what, ...rest) {
+    let added = null;
+    const done = this.#do((u) => {
+      if (what === "remove") return removeForce(u, ...rest);
+      if (what === "change") return changeForce(u, ...rest);
+      const next = addForce(u, ...rest);
+      added = next.name;
+      return next.universe;
+    });
+    if (done && added && abelianOf(this.full).includes(added)) this.axis = added;
+  }
+  strength(name, inverse, gesture = null) {
+    this.#do((u) => strength(u, name, inverse), gesture);
+  }
+  /** A whole universe, from a file or from the last visit. */
+  load(text) {
+    this.#do(() => opened(text));
+    this.grain = grainOf(this.full);
+  }
+  undo() {
+    const was = this.past.pop();
+    this.gesture = null;
+    this.refused = null;
+    if (!was) return;
+    Object.assign(this, { axis: was.axis, grain: was.grain });
+    this.#take(was.universe);
+  }
+  /** Everything at rest at once, for a picture that stands still. */
+  settle() {
+    for (const [id, { to }] of this.beams) this.beams.set(id, { from: to, speed: 0, at: this.t, to });
+    this.glide.clear();
+    for (const id of this.born.keys()) this.born.set(id, -9);
+  }
+
+  /** What the tray holds, as the pictures need it. `twin` marks what looks like something else in there. */
+  #tray() {
+    const all = tray(this.now).map((it) => ({
+      ...it, reps: simpleOf(this.now).filter((name) => it.spec[name]).map((name) => { const text = readRep(this.now.group[name], it.spec[name]); return { force: name, dim: representation(this.now.group[name], it.spec[name]).dim, text, barred: /\u0304/u.test(text) }; }),
+    }));
+    const look = (it) => JSON.stringify([it.scalar, it.reps.map((r) => [r.dim, r.barred])]);
+    return all.map((it) => ({ ...it, twin: all.some((o) => o !== it && look(o) === look(it)) }));
+  }
+  frame() {
+    const j = this.judged;
+    const { axis } = this;
+    return {
+      ...j, axis, grain: this.grain, picked: this.picked, weighed: this.weighed, refused: this.refused, touched: this.touched, undone: this.past.length > 0,
+      fields: j.fields.map((f) => ({ ...f, age: 4 * (this.t - (this.born.get(f.id) ?? -9)), shown: axis ? { [axis]: this.#seen(f.id, f.charges[axis].value) } : null })),
+      tilt: Object.fromEntries([...this.beams].map(([id, beam]) => [id, this.#beam(beam)[0]])),
+      tray: this.#tray(), order: [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)],
+      universe: this.full, coming: this.now !== this.full && this.script.length > 0 && !this.touched,
+    };
+  }
+}
+/** Whether two fields are the same in all that forces feel. */
+function same(u, a, b) {
+  return Object.keys(u.group).every((name) => (abelianOf(u).includes(name) ? Fraction.of(a[name] ?? 0).is(b[name] ?? 0) : String(a[name] ?? "1") === String(b[name] ?? "1")));
+}
+
+const PLAIN = { universe: "ours", families: 3 };
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+/** What a picked particle is, in a sentence. */
+function described(f, frame) {
+  const feels = [...f.reps.map((r) => `the ${forceOf(r.force).words} as a ${r.text}`), ...Object.entries(f.charges).filter(([, q]) => q.value !== 0).map(([name, q]) => `${forceOf(name).words} with the charge ${q.text}`)];
+  const states = f.dim * f.copies;
+  return `${f.id}: ${f.known ? `in our universe this is ${f.known}. ` : ""}${f.scalar ? "A scalar, so no scale weighs it. " : ""}${feels.length ? `It feels ${listed(feels)}. ` : "It feels no force at all. "}${f.dim} state${f.dim === 1 ? "" : "s"}${f.copies === 1 ? "" : `, ${f.copies} times over, so ${states}`}.${frame.axis && !f.scalar ? " Pull it up or down for another charge." : ""}`;
+}
+
+export default define({
+  name: "universe",
+  title: "Build your own universe",
+  tab: "Your own universe",
+  kind: "games",
+  line: "Pick forces and particles, and see at once whether such a universe can exist.",
+  shape: "full",
+  modes: "show",
+  backends: ["js"],
+  thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
+  params: {
+    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"]], "balance", { look: true }),
+    universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe),
+    families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, note: "Copies of each kind of matter. Nobody knows why ours has three." }),
+    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as the rest, and none of this can be trusted." }),
+    charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
+      look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes 1/α three fifths as large. It counts only where the matter could be part of such a force.",
+    }),
+  },
+  presets: {
+    "Our universe": { ...PLAIN },
+    "Find the rest": { ...PLAIN, universe: "quarks" },
+    "No weak force": { ...PLAIN, universe: "gone" },
+    "Four colours": { ...PLAIN, universe: "four" },
+    "SU(5)": { ...PLAIN, universe: "georgi" },
+  },
+  clock: { unit: "s", pace: () => 1, step: 0.25, rest: null, hold: false },
+  still: (p) => 5.9 + (p.universe === "empty" ? -4 : 0),
+  simulate: (params) => new Universe(params),
+  readings: ({ free, conditions, forces, states }) => ({
+    possible: free ? 1 : 0, scales: conditions.length, tipped: conditions.filter((c) => !c.ok).length, states, ...Object.fromEntries(forces.map((f) => [`b_${f.name}`, f.slope])),
+  }),
+  buttons: [
+    { label: "Undo", act: "undo", off: ({ undone }) => !undone },
+  ],
+
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "Three pictures of one universe. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle. Arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
+    }),
+    chart: canvas(chart, { label: "The strength of each force against energy, as 1 over α" }),
+  },
+
+  words: [
+    "Pull a particle up or down to change its charge. Drag new ones in from the tray, and drag one onto the tray to take it out. When every pair of scales is level, the universe can exist.",
+    STORY,
+    "Forces and matter don't go together as they please. For each force the quantum theory has conditions that all kinds of matter must meet between them, or its chances no longer add up to 100%. Our own list looks odd, with charges such as 1/6 and −2/3, and it meets every one of them.",
+    "What you build here is a quantum field theory, the kind that physicists write down: a list of symmetries and of fields. “Lagrangian” shows it in their language.",
+  ],
+  tell: (f, p) => {
+    const says = verdict(f);
+    const tipped = f.conditions.filter((c) => !c.ok);
+    const field = f.fields.find((it) => it.id === f.picked);
+    const scale = f.conditions.find((c) => c.id === f.weighed);
+    const story = () => {
+      if (f.refused) return `That doesn't work: ${f.refused}.`;
+      if (f.coming) return "Particle by particle, a universe comes together. Each one tips some scales, and only all of them together leave every scale level.";
+      if (field && f.touched) return `${says.short}. ${tipped.length ? `${says.why} ` : ""}${described(field, f)}`;
+      if (scale) return `${WEIGHS[scale.kind](scale.factors)} ${scale.shares.length ? `Here: ${listed(scale.shares.map((s) => `${s.field} ${s.text}`))}. ` : "Nothing here feels it. "}${scale.kind === "global" ? `${scale.sum}, which is ${scale.ok ? "even" : "odd"}.` : `Together ${scale.sum}.`}`;
+      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker. " : ""}${f.meet.length ? "Where two lines cross, two forces are equally strong." : ""}`;
+      if (p.show === "lagrangian") return "One line for each force and one for each particle. All that is above follows from it. Tap a line to pick its particle.";
+      return `${says.short}. ${says.why}${f.touched ? "" : ` ${UNIVERSES[p.universe].about}`}`;
+    };
+    return {
+      story: story(),
+      figure: [f.conditions.length ? `${f.conditions.length - tipped.length} of ${f.conditions.length}` : "None", f.conditions.length ? `scale${f.conditions.length === 1 ? "" : "s"} level` : "scales, so none can tip"],
+      bar: { value: f.conditions.length ? 1 - tipped.length / f.conditions.length : 1, mark: null },
+      key: `1/α of each force against energy, from 10^${floor(f.at - 4 < 0 ? max(f.at - 4, -2) : f.at - 4)} to 10^${f.top} GeV. The lower a line, the stronger the force.`,
+      rows: [
+        ["States of matter", String(f.states)],
+        ...f.forces.map((it) => [`${capital(it.short)}, ${it.kind}`, `b = ${it.b}, ${fate(it)}`]),
+      ],
+    };
+  },
+  notes: [
+    ["What the scales weigh", "A force acts on a quantum field through its bosons. Draw a triangle of matter with a boson at each corner: if the sum over all kinds of matter is not 0, the symmetry that the force rests on is broken by quantum physics, and chances no longer add up to 100%. This is called an anomaly. Each pair of scales is one such sum, with what counts as plus on one side and as minus on the other. The scales with gravity have two gravitons at the corners."],
+    ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
+    ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
+    ["Everything left-handed", "All matter is written as left-handed fields. A right-handed electron appears as its antiparticle, eᶜ, which is left-handed and has the opposite charge. This is only a way of writing, but it makes one list of everything."],
+    ["Why these charges?", "Take away the leptons and try to level the scales again. With the quarks fixed there is hardly any choice: one pair with the charge −1/2 and one lone particle with +1. That is why an atom of hydrogen is neutral. The quarks know nothing of the electron, but the scales tie the two together."],
+    ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order 1/α is a straight line against the logarithm of energy, and b in the figures is its slope, times 2π and turned over. In our universe the three lines come close to each other and miss."],
+    ["What is made up", "The strengths of our three forces are measured, at the mass of the Z boson. Those of a new force are a guess, and so are the starting points of the theories at high energies, which are what our own forces would have there. Pull at them."],
+    ["Physics or story", "“Can't exist” means: not as a quantum theory with just these fields and forces. A very heavy particle that is missing from the list could still save it, and people who find such a list look for one. “Holds together” means only that. Whether such a universe has atoms, stars or anybody in it is not worked out here."],
+    ["What is left out", "Masses, and what matter and scalars do to each other. The Lagrangian names those terms and doesn't list them. Forces that break, as our weak force does at 246 GeV, run on here as if they didn't. Lines are to first order (one loop), so where they cross is good to a factor of ten or so. Where a line nears 0 the force is strong, and nothing here holds any more."],
+  ],
+  tools: bench,
+});

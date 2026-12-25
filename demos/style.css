@@ -175,6 +175,33 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
   .column .buttons button, .groups button, select { min-height: 44px; }
   select { font-size: 16px; }
 }
+/* Controls of a demo's own for a list of things, each with a few properties: the forces and particles of a universe. */
+.bench { display: grid; gap: 18px; }
+.bench h3 { margin: 0 0 8px; }
+.bench .rows { display: grid; gap: 8px; }
+.bench .line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; font-size: 14px; color: var(--soft); }
+.bench .rows .line { margin-top: 0; flex-wrap: nowrap; }
+.bench .name { flex: 1 1 0; min-width: 0; color: var(--ink); }
+.bench select { width: auto; flex: 0 1 auto; min-width: 0; min-height: 36px; }
+.bench button { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.bench .out-of, .bench .exact button { flex: none; width: 36px; padding: 0; }
+.bench .fixed { padding: 0 10px; color: var(--ink); }
+.bench .force { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.bench .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bench .chips button { min-width: 44px; font-family: var(--serif); font-size: 16px; }
+.bench .editor { margin-top: 10px; }
+.bench .exact input { width: 4.6em; height: 36px; padding: 0 6px; font: inherit; text-align: center; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); }
+.bench .exact output { min-width: 2.2em; text-align: center; color: var(--ink); }
+.bench [hidden] { display: none; }
+.bench .sheet { display: grid; gap: 20px; padding-bottom: 16px; }
+.bench .sideways { overflow-x: auto; }
+.bench .readings { font-size: 13px; }
+.bench .readings td, .bench .readings thead th { padding-right: 10px; text-align: left; overflow-wrap: normal; white-space: nowrap; }
+@media (pointer: coarse) {
+  .bench button, .bench select, .bench .exact input { min-height: 44px; }
+  .bench .out-of, .bench .exact button { width: 44px; }
+  .bench .exact input { font-size: 16px; }
+}
 .panel { padding: 24px var(--gutter) 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 28px clamp(28px, 4vw, 64px); max-width: 1500px; margin: 0 auto; align-items: start; }
 
 .controls { display: grid; gap: 10px; }

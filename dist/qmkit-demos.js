@@ -40085,6 +40085,2535 @@ const it_ = define({
 return { default: it_, MISSIONS, USUAL, counts, cyclesOf, evaluate, Conveyor };
 })();
 
+// js/gauge.js
+const m_js_gauge_js = (() => {
+// Gauge theories by the list: choose a group, fermions and scalars, and ask whether the quantum theory can exist (its anomalies) and how its couplings run (one loop).
+// Any product of simple groups and U(1)s, any representation. Everything but the running itself is exact, in fractions.
+// In JavaScript only: it stands beside qmkit.js and is no part of the library that every implementation has. docs/gauge.md says more.
+//
+//     import { theory, anomalies, beta, run } from "./gauge.js";
+//     const t = theory({ group: { colour: "SU(3)", Y: "U(1)" }, fermions: { q: { colour: "3", Y: "2/3" }, p: { colour: "3bar", Y: "-2/3" } } });
+//     anomalies(t).free; // true
+
+// --- fractions ------------------------------------------------------------------------------------------------------------------
+const size = (a) => (a < 0n ? -a : a);
+const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return size(a); };
+
+/** A fraction that is never rounded. `String(f)` is "-19/6", `Number(f)` the nearest number, and in JSON it is the string. */
+class Fraction {
+  constructor(n, d = 1n) {
+    if (d === 0n) throw new RangeError("gauge: a fraction with 0 below the line");
+    const g = gcd(n, d) * (d < 0n ? -1n : 1n);
+    this.n = n / g;
+    this.d = d / g;
+    Object.freeze(this);
+  }
+  /** From a whole number, a string such as "-1/6" or "0.5", or a fraction. Not from a number like 0.1666, which is not the sixth it looks like. */
+  static of(v) {
+    if (v instanceof Fraction) return v;
+    if (typeof v === "bigint") return new Fraction(v);
+    if (typeof v === "number" && Number.isSafeInteger(64 * v)) return new Fraction(BigInt(64 * v), 64n);
+    const [, sign, whole, digits = "", below = "1"] = /^\s*([-+−]?)(\d+)(?:\.(\d+)|\/(\d+))?\s*$/u.exec(typeof v === "string" ? v : "") ?? [];
+    if (whole === undefined) throw new TypeError(`gauge: write ${JSON.stringify(v)} as a whole number or as a string such as "1/6"`);
+    return new Fraction(BigInt(whole + digits) * (sign === "-" || sign === "−" ? -1n : 1n), BigInt(below) * 10n ** BigInt(digits.length));
+  }
+  plus(o) { const b = Fraction.of(o); return new Fraction(this.n * b.d + b.n * this.d, this.d * b.d); }
+  minus(o) { return this.plus(Fraction.of(o).times(-1)); }
+  times(o) { const b = Fraction.of(o); return new Fraction(this.n * b.n, this.d * b.d); }
+  over(o) { const b = Fraction.of(o); return new Fraction(this.n * b.d, this.d * b.n); }
+  is(o) { const b = Fraction.of(o); return this.n === b.n && this.d === b.d; }
+  get zero() { return this.n === 0n; }
+  valueOf() { return Number(this.n) / Number(this.d); }
+  toString() { return this.d === 1n ? `${this.n}` : `${this.n}/${this.d}`; }
+  toJSON() { return `${this}`; }
+}
+const F = Fraction.of;
+const ZERO = F(0);
+const total = (list) => list.reduce((s, v) => s.plus(v), ZERO);
+
+// --- simple groups --------------------------------------------------------------------------------------------------------------
+// By Dynkin's diagram. A[i][j] = 2(αᵢ, αⱼ)/(αⱼ, αⱼ), with Bourbaki's numbering, and long roots have the length √2.
+const links = (n) => Array.from({ length: n - 1 }, (_, i) => [i, i + 1]);
+const DIAGRAMS = {
+  A: (n) => ({ edges: links(n), half: [] }),
+  B: (n) => ({ edges: links(n), half: [n - 1] }),
+  C: (n) => ({ edges: links(n), half: Array.from({ length: n - 1 }, (_, i) => i) }),
+  D: (n) => ({ edges: [...links(n - 1), [n - 3, n - 1]], half: [] }),
+  E: (n) => ({ edges: [[0, 2], [1, 3], ...links(n).slice(2)], half: [] }),
+  F: () => ({ edges: links(4), half: [2, 3] }),
+  G: () => ({ edges: [[0, 1]], half: [0], short: F("2/3") }),
+};
+/** The most that a rank may be. Nothing breaks beyond it, but sums over roots grow with its square. */
+const RANK = 24;
+
+/** Which simple group a name means: SU(n), SO(n) or Spin(n), Sp(2n) with the even number in it, G2, F4, E6, E7, E8. Small ones that are the same group get one name. */
+function named(name) {
+  const [, kind, digits] = /^\s*(SU|SO|Spin|Sp|G|F|E)\s*\(?\s*(\d+)\s*\)?\s*$/iu.exec(name) ?? [];
+  const n = Number(digits);
+  const k = kind?.toUpperCase();
+  if (k === "SU" && n >= 2) return ["A", n - 1];
+  if (k === "SP" && n >= 2 && n % 2 === 0) return n === 2 ? ["A", 1] : ["C", n / 2];
+  if (k === "SO" || k === "SPIN") {
+    if (n === 3) return ["A", 1];
+    if (n === 5) return ["C", 2];
+    if (n === 6) return ["A", 3];
+    if (n >= 7) return n % 2 ? ["B", (n - 1) / 2] : ["D", n / 2];
+  }
+  if ((k === "G" && n === 2) || (k === "F" && n === 4) || (k === "E" && n >= 6 && n <= 8)) return [k, n];
+  throw new RangeError(`gauge: ${JSON.stringify(name)} is not U(1), SU(n), SO(n) with n = 3 or n > 4, Sp(2n), G2, F4, E6, E7 or E8`);
+}
+
+const groups = new Map();
+/** A simple group: its type and rank, how many gauge bosons it has (`dim`), and `adjoint`, the C₂ or index of the adjoint, which is n for SU(n). */
+function group(name) {
+  const [type, rank] = named(name);
+  if (rank > RANK) throw new RangeError(`gauge: ${name} has the rank ${rank}, and ${RANK} is the most`);
+  const key = type + rank;
+  if (groups.has(key)) return groups.get(key);
+  const { edges, half, short = F("1") } = DIAGRAMS[type](rank);
+  const each = Array.from({ length: rank }, (_, i) => i);
+  const square = each.map((i) => (half.includes(i) ? short : F(2))); // (αᵢ, αᵢ)
+  const cartan = each.map((i) => each.map((j) => (i === j ? 2 : 0)));
+  for (const [i, j] of edges) {
+    const long = Math.max(Number(square[i]), Number(square[j]));
+    cartan[i][j] = -Math.round(long / Number(square[j]));
+    cartan[j][i] = -Math.round(long / Number(square[i]));
+  }
+  // Every positive root, from the simple ones up: β + αⱼ is one if the string of roots through β along αⱼ goes on upwards.
+  const known = new Set();
+  let layer = each.map((i) => each.map((j) => (i === j ? 1 : 0)));
+  const roots = [];
+  while (layer.length) {
+    for (const r of layer) { known.add(`${r}`); roots.push(r); }
+    const next = new Map();
+    for (const r of layer) for (const j of each) {
+      let down = 0;
+      const low = [...r];
+      while ((low[j]--, known.has(`${low}`))) down++;
+      if (down - each.reduce((s, i) => s + r[i] * cartan[i][j], 0) > 0) { const up = r.with(j, r[j] + 1); next.set(`${up}`, up); }
+    }
+    layer = [...next.values()];
+  }
+  const weights = inverse(cartan); // ωᵢ = Σⱼ weights[i][j] αⱼ
+  const it = {
+    type, rank, dim: 2 * roots.length + rank, name: { A: `SU(${rank + 1})`, B: `SO(${2 * rank + 1})`, C: `Sp(${2 * rank})`, D: `SO(${2 * rank})` }[type] ?? key,
+    cartan, roots, square, gram: weights.map((row) => row.map((v, j) => v.times(square[j]).over(2))), // (ωᵢ, ωⱼ)
+    height: weights.map((row) => total(row)), // (ωᵢ, ρ∨)
+  };
+  const top = roots.at(-1);
+  it.highest = each.map((j) => top.reduce((s, v, i) => s + v * cartan[i][j], 0));
+  it.adjoint = casimir(it, it.highest);
+  groups.set(key, Object.freeze(it));
+  return it;
+}
+function inverse(matrix) {
+  const n = matrix.length;
+  const m = matrix.map((row, i) => [...row.map(F), ...row.map((_, j) => F(i === j ? 1 : 0))]);
+  for (let c = 0; c < n; c++) {
+    const p = m.findIndex((row, r) => r >= c && !row[c].zero);
+    [m[c], m[p]] = [m[p], m[c]];
+    m[c] = m[c].map((v) => v.over(m[c][c]));
+    for (let r = 0; r < n; r++) if (r !== c && !m[r][c].zero) { const by = m[r][c]; m[r] = m[r].map((v, k) => v.minus(m[c][k].times(by))); }
+  }
+  return m.map((row) => row.slice(n));
+}
+
+// --- representations ------------------------------------------------------------------------------------------------------------
+/** C₂ = (λ, λ + 2ρ)/2. */
+const casimir = (g, labels) => total(labels.flatMap((a, i) => (a ? labels.map((b, j) => g.gram[i][j].times(a * (b + 2))) : []))).over(2);
+/** Weyl's formula: the product over the positive roots of (λ + ρ, α)/(ρ, α). */
+function dimension(g, labels) {
+  let [up, down] = [1n, 1n];
+  for (const r of g.roots) {
+    let [a, b] = [ZERO, ZERO];
+    r.forEach((v, i) => { if (v) { a = a.plus(g.square[i].times(v * (labels[i] + 1))); b = b.plus(g.square[i].times(v)); } });
+    const f = a.over(b);
+    up *= f.n;
+    down *= f.d;
+  }
+  if (up / down > LARGE) throw new RangeError(`gauge: [${labels}] of ${g.name} has more than ${LARGE} states`);
+  return Number(up / down);
+}
+/** The most states that a field may have. Up to here every sum starts from whole numbers that JavaScript holds exactly. */
+const LARGE = 10n ** 12n;
+/** Σ (l + ρ)³ about the mean, over the rows l of the Young diagram of SU(n). */
+function cubes(labels) {
+  const n = labels.length + 1;
+  const row = Array.from({ length: n }, (_, k) => labels.slice(k).reduce((s, v) => s + v, 0) + n - 1 - k);
+  const mean = F(row.reduce((s, v) => s + v, 0)).over(n);
+  return total(row.map((v) => { const x = F(v).minus(mean); return x.times(x).times(x); }));
+}
+/** What the diagram's mirror makes of the labels, which is the conjugate representation. */
+const mirrored = ({ type, rank }, a) => (type === "A" ? a.toReversed() : type === "D" && rank % 2 ? a.with(-1, a.at(-2)).with(-2, a.at(-1)) : type === "E" && rank === 6 ? [a[5], a[1], a[4], a[3], a[2], a[0]] : a);
+
+/** All labels with this many states, for a name such as "10". Every label that grows makes more states. */
+function search(g, dim) {
+  if (g.rank === 1) return [[dim - 1]];
+  const found = [];
+  const walk = (labels, from) => {
+    const d = dimension(g, labels);
+    if (d === dim) found.push(labels);
+    if (d < dim) for (let i = from; i < g.rank; i++) walk(labels.with(i, labels[i] + 1), i);
+  };
+  walk(Array(g.rank).fill(0), 0);
+  return found;
+}
+/** Labels from a name: "1", "adj", a number of states such as "10", or "10bar" for the conjugate. For SU(n) the one without a bar is the one with fewer upper indices. */
+function labelsOf(g, name) {
+  if (Array.isArray(name)) {
+    if (name.length !== g.rank || !name.every((v) => Number.isInteger(v) && v >= 0 && v < 1e4)) throw new RangeError(`gauge: ${g.name} needs ${g.rank} labels, whole numbers from 0 up, not [${name}]`);
+    return name.map(Number);
+  }
+  const [, digits, bar] = /^\s*(\d+|adj)\s*(bar|\*)?\s*$/u.exec(String(name)) ?? [];
+  if (!digits) throw new RangeError(`gauge: ${JSON.stringify(name)} is no representation. Write the number of states, "10" or "10bar", "adj", or the Dynkin labels as a list`);
+  const flip = (labels) => (bar ? mirrored(g, labels) : labels);
+  if (digits === "adj") return [...g.highest];
+  const dim = Number(digits);
+  if (dim > 1e5) throw new RangeError(`gauge: write a representation with ${dim} states by its Dynkin labels`);
+  if (dim === 1) return Array(g.rank).fill(0);
+  if (g.type === "A") { // k lower indices, all alike or none alike
+    const unit = (i, by = 1) => Array(g.rank).fill(0).with(i, by);
+    const usual = [...Array.from({ length: Math.floor((g.rank + 1) / 2) }, (_, i) => unit(i)), unit(0, 2)].find((l) => dimension(g, l) === dim);
+    if (usual) return flip(usual);
+  }
+  const all = search(g, dim);
+  if (all.length === 1) return all[0];
+  if (g.type === "D" && g.rank % 2 && dim === 2 ** (g.rank - 1)) return flip(all.find((l) => l.at(-1) === 1 && l.reduce((s, v) => s + v) === 1)); // SO(10): 16 is [0,0,0,0,1]
+  if (g.type === "E" && dim === 27) return flip([1, 0, 0, 0, 0, 0]);
+  if (!all.length) throw new RangeError(`gauge: ${g.name} has no irreducible representation with ${dim} states`);
+  throw new RangeError(`gauge: ${g.name} has ${all.length} representations with ${dim} states. Write the Dynkin labels of one: ${all.map((l) => `[${l}]`).join(", ")}`);
+}
+
+/**
+ * An irreducible representation of a simple group, by name or Dynkin labels.
+ *   dim        how many states
+ *   index      T, with tr(tᵃtᵇ) = T δᵃᵇ, 1/2 for the smallest of SU(n)
+ *   cubic      A, with tr(tᵃ{tᵇ, tᶜ}) = A dᵃᵇᶜ/2, 1 for the smallest of SU(n). Only SU(n) from 3 up has it, for all others it is 0
+ *   casimir    C₂, with Σ tᵃtᵃ = C₂
+ *   kind       "real", "pseudoreal" or "complex"
+ */
+function representation(name, which) {
+  const g = typeof name === "string" ? group(name) : name;
+  const labels = labelsOf(g, which);
+  const dim = dimension(g, labels);
+  const c2 = casimir(g, labels);
+  const conjugate = mirrored(g, labels);
+  const cubic = g.type === "A" && g.rank > 1 ? cubes(labels).times(dim).over(cubes([1, ...Array(g.rank - 1).fill(0)]).times(g.rank + 1)) : ZERO;
+  const twice = total(labels.map((v, i) => g.height[i].times(2 * v)));
+  const kind = `${conjugate}` !== `${labels}` ? "complex" : Number(twice) % 2 ? "pseudoreal" : "real";
+  return { labels, dim, index: c2.times(dim).over(g.dim), cubic, casimir: c2, conjugate, kind };
+}
+
+// --- a theory -------------------------------------------------------------------------------------------------------------------
+const WORDS = new Set(["copies", "mass", "hand", "real"]);
+const U1 = /^\s*U\s*\(?\s*1\s*\)?\s*$/iu;
+
+/**
+ * A theory from a plain object, which is also its file format as JSON.
+ *   group      { name: "SU(3)", … }, each factor under a name of your own
+ *   fermions   { name: { factor: representation or charge, copies: 3, mass: 1000, hand: "right" }, … }. What is not said is a singlet, or the charge 0
+ *   scalars    the same, with real: true for a field without an antiparticle
+ * A fermion is one Weyl spinor, left-handed unless `hand` says otherwise. A `mass`, in the unit of the scales that are asked for later, means that the field counts only above it.
+ */
+function theory(model) {
+  const { name = "", group: factors, fermions = {}, scalars = {} } = model ?? {};
+  if (!factors || typeof factors !== "object" || Array.isArray(factors) || !Object.keys(factors).length) throw new TypeError("gauge: a theory needs a group, such as { colour: \"SU(3)\", Y: \"U(1)\" }");
+  const simple = [];
+  const abelian = [];
+  for (const [key, value] of Object.entries(factors)) {
+    if (WORDS.has(key) || !/^\p{L}/u.test(key)) throw new RangeError(`gauge: a factor of the group can't be called ${JSON.stringify(key)}`);
+    if (U1.test(value)) abelian.push(key);
+    else simple.push({ name: key, group: group(value) });
+  }
+  const field = (spin) => ([id, spec]) => {
+    for (const key of Object.keys(spec)) if (!WORDS.has(key) && !Object.hasOwn(factors, key)) throw new RangeError(`gauge: ${id} has a charge under ${JSON.stringify(key)}, which is not in the group`);
+    const { copies = 1, mass = 0, hand = "left", real = false } = spec;
+    if (!Number.isInteger(copies) || copies < 0) throw new RangeError(`gauge: ${id} needs a whole number of copies`);
+    if (!Number.isFinite(mass) || mass < 0) throw new RangeError(`gauge: the mass of ${id} has to be a number from 0 up`);
+    if (spin ? real !== false : hand !== "left") throw new RangeError(`gauge: ${id} is a ${spin ? "fermion, and only a scalar can be real" : "scalar, and only a fermion has a hand"}`);
+    if (hand !== "left" && hand !== "right") throw new RangeError(`gauge: ${id} is left- or right-handed`);
+    const turn = hand === "right"; // the antiparticle of a right-handed fermion is left-handed
+    const parts = simple.map(({ name: k, group: g }) => { const r = representation(g, spec[k] ?? "1"); return turn ? representation(g, r.conjugate) : r; });
+    const charges = abelian.map((k) => F(spec[k] ?? 0).times(turn ? -1 : 1));
+    const dim = parts.reduce((s, r) => s * r.dim, 1);
+    if (dim > LARGE) throw new RangeError(`gauge: ${id} has more than ${LARGE} states`);
+    const charged = charges.some((q) => !q.zero);
+    const kind = charged || parts.some((r) => r.kind === "complex") ? "complex" : parts.filter((r) => r.kind === "pseudoreal").length % 2 ? "pseudoreal" : "real";
+    if (real && kind !== "real") throw new RangeError(`gauge: ${id} can't be a real scalar, because its representation is ${kind}`);
+    return Object.freeze({ id, copies, mass, real, parts, charges, dim, kind });
+  };
+  const it = { name, simple, abelian, fermions: Object.entries(fermions).map(field(true)), scalars: Object.entries(scalars).map(field(false)), model };
+  const alone = massless(it);
+  if (alone.length) throw new RangeError(`gauge: ${alone.join(", ")} can't have ${alone.length > 1 ? "those masses" : "that mass"}: no mass term keeps the symmetry without a partner in the conjugate representation, with the same mass`);
+  return Object.freeze(it);
+}
+const keyOf = (field, flip = false) => JSON.stringify([field.parts.map((r) => (flip ? r.conjugate : r.labels)), field.charges.map((q) => (flip ? q.times(-1) : q))]);
+/** The fermions whose `mass` the symmetry forbids: mass terms join a representation with its conjugate, and a pseudoreal one, whose own mass term is 0, with a second copy. */
+function massless({ fermions }) {
+  const out = [];
+  for (const mass of new Set(fermions.filter((f) => f.mass && f.copies).map((f) => f.mass))) {
+    const here = fermions.filter((f) => f.mass === mass);
+    const count = (key) => here.filter((f) => keyOf(f) === key).reduce((s, f) => s + f.copies, 0);
+    for (const f of here) if (f.copies && (f.kind === "complex" ? count(keyOf(f)) !== count(keyOf(f, true)) : f.kind === "pseudoreal" && count(keyOf(f)) % 2)) out.push(f.id);
+  }
+  return out;
+}
+const ready = (t) => (t?.simple && t.abelian ? t : theory(t));
+
+// --- anomalies ------------------------------------------------------------------------------------------------------------------
+/**
+ * Whether the gauge symmetry survives in the quantum theory. Each condition is a sum over the left-handed fermions that has to be 0:
+ *   cubic      three bosons of one SU(n), n > 2: Σ A
+ *   mixed      two bosons of a simple group and one of a U(1): Σ T q
+ *   charges    three bosons of U(1)s, not all different ones necessarily: Σ q q′ q″
+ *   gravity    a U(1) boson and two gravitons: Σ q
+ *   global     Witten's: the number of doublets of SU(2), or of what stands for them in Sp(2n), has to be even: Σ 2T
+ * Each sum is over states, so a colour triplet counts three times in the others' conditions. `shares` says what each field brings.
+ * There are no others for these groups on ordinary (spin) spacetimes, as far as triangle diagrams and Witten's argument go.
+ */
+function anomalies(from) {
+  const { simple, abelian, fermions } = ready(from);
+  const conditions = [];
+  const add = (kind, factors, value) => {
+    const shares = fermions.map((f) => ({ field: f.id, value: value(f).times(f.copies) })).filter((s) => !s.value.zero);
+    const sum = total(shares.map((s) => s.value));
+    conditions.push({ kind, factors, sum, ok: kind === "global" ? sum.d === 1n && sum.n % 2n === 0n : sum.zero, shares });
+  };
+  const others = (f, i) => f.dim / f.parts[i].dim;
+  simple.forEach(({ name, group: g }, i) => {
+    if (g.type === "A" && g.rank > 1) add("cubic", [name], (f) => f.parts[i].cubic.times(others(f, i)));
+    if (g.type === "C" || (g.type === "A" && g.rank === 1)) add("global", [name], (f) => f.parts[i].index.times(2 * others(f, i)));
+    abelian.forEach((u, a) => add("mixed", [name, u], (f) => f.parts[i].index.times(f.charges[a]).times(others(f, i))));
+  });
+  abelian.forEach((u, a) => {
+    add("gravity", [u], (f) => f.charges[a].times(f.dim));
+    for (let b = a; b < abelian.length; b++) for (let c = b; c < abelian.length; c++) add("charges", [u, abelian[b], abelian[c]], (f) => f.charges[a].times(f.charges[b]).times(f.charges[c]).times(f.dim));
+  });
+  return { free: conditions.every((c) => c.ok), conditions };
+}
+
+// --- running --------------------------------------------------------------------------------------------------------------------
+/**
+ * The one-loop coefficients, dg/d ln μ = b g³/16π²: b = −11/3 C₂(adjoint) + 2/3 Σ T over Weyl fermions + 1/3 Σ T over complex scalars, half that for real ones.
+ * For U(1)s, where T is q², they are a table with b[u][v] from q_u q_v, because one U(1) can leak into another. `above` leaves out what is heavier.
+ */
+function beta(from, { above = Infinity } = {}) {
+  const { simple, abelian, fermions, scalars } = ready(from);
+  const all = [...fermions.map((f) => [f, F("2/3")]), ...scalars.map((f) => [f, F(f.real ? "1/6" : "1/3")])].filter(([f]) => f.mass <= above);
+  const sum = (value) => total(all.map(([f, w]) => value(f).times(w).times(f.copies)));
+  return {
+    simple: Object.fromEntries(simple.map(({ name, group: g }, i) => [name, g.adjoint.times("-11/3").plus(sum((f) => f.parts[i].index.times(f.dim / f.parts[i].dim)))])),
+    abelian: Object.fromEntries(abelian.map((u, a) => [u, Object.fromEntries(abelian.map((v, b) => [v, sum((f) => f.charges[a].times(f.charges[b]).times(f.dim))]))])),
+  };
+}
+
+/**
+ * Whether the fermions could be whole multiplets of one bigger simple group: then every factor has the same Σ T, and each U(1) charge a `scale` that makes Σ (q² · scale) the same too.
+ * That scale is 3/5 for hypercharge. Needed, but not enough. Null if it can't be.
+ */
+function alike(from) {
+  const { simple, abelian, fermions } = ready(from);
+  const sum = (value) => total(fermions.map((f) => value(f).times(f.copies)));
+  const indices = simple.map((_, i) => sum((f) => f.parts[i].index.times(f.dim / f.parts[i].dim)));
+  if (!indices.length || indices[0].zero || indices.some((v) => !v.is(indices[0]))) return null;
+  const crossed = (a, b) => sum((f) => f.charges[a].times(f.charges[b]).times(f.dim));
+  if (abelian.some((_, a) => crossed(a, a).zero || abelian.some((__, b) => b < a && !crossed(a, b).zero))) return null;
+  return { index: indices[0], scales: Object.fromEntries(abelian.map((u, a) => [u, indices[0].over(crossed(a, a))])) };
+}
+
+/**
+ * The couplings at every scale, to one loop. `alpha` gives α = g²/4π of each factor at the scale `at`, for the charges as they are written, and `mixing` what 1/α has between two U(1)s
+ * there, as { "Y,X": 0.1 }, 0 if left out. 1/α changes by −b/2π for each unit of ln μ, and b changes at the mass of each field.
+ *   inverse(mu)  1/α of each factor. Below 0 means that μ is beyond the scale where the coupling has become infinite, so that nothing here holds
+ *   poles        where that happens, as { factor, log10, above }: `above` is true for a Landau pole, false for a force that gets strong on the way down. U(1)s that leak
+ *                into each other have one together, called "Y,X", where the matrix 1/α stops being positive. That is before any entry on its diagonal is 0
+ * The whole group is taken to be unbroken all along.
+ */
+function run(from, { at, alpha }, { mixing = {} } = {}) {
+  const t = ready(from);
+  const start = {};
+  const slots = [...t.simple.map(({ name }) => [name]), ...t.abelian.flatMap((u, a) => t.abelian.slice(a).map((v) => (u === v ? [u] : [u, v])))];
+  if (!(at > 0) || !Number.isFinite(at)) throw new RangeError("gauge: `at` has to be a scale above 0");
+  for (const s of slots) {
+    const key = `${s}`;
+    if (s.length === 1 && !(alpha?.[key] > 0 && Number.isFinite(alpha[key]))) throw new RangeError(`gauge: alpha.${key} has to be a number above 0`);
+    start[key] = s.length === 1 ? 1 / alpha[key] : Number(mixing[key] ?? mixing[`${s.toReversed()}`] ?? 0);
+  }
+  const edges = [...new Set([...t.fermions, ...t.scalars].filter((f) => f.mass > 0 && f.copies).map((f) => f.mass))].sort((a, b) => a - b);
+  const slopes = [0, ...edges].map((m) => { const b = beta(t, { above: m }); return Object.fromEntries(slots.map((s) => [`${s}`, Number(s.length === 1 && s[0] in b.simple ? b.simple[s[0]] : b.abelian[s[0]][s.at(-1)])])); });
+  const logs = edges.map(Math.log);
+  /** ∫ b d ln μ from `at` to μ. */
+  const gathered = (key, to) => {
+    const [a, b] = [Math.log(at), to].sort((x, y) => x - y);
+    const s = slopes.reduce((sum, b1, k) => sum + b1[key] * Math.max(0, Math.min(b, logs[k] ?? Infinity) - Math.max(a, k ? logs[k - 1] : -Infinity)), 0);
+    return to < Math.log(at) ? -s : s;
+  };
+  const line = (key, ln) => start[key] - gathered(key, ln) / (2 * Math.PI);
+  const poles = [];
+  // From `at` up or down to the first place where a coupling is infinite: a number, or for U(1)s a matrix, that falls in straight pieces until it is 0 somewhere.
+  for (const names of [...t.simple.map(({ name }) => [name]), ...joined(t.abelian, (u, v) => start[`${u},${v}`] || slopes.some((b) => b[`${u},${v}`]))]) {
+    const table = (values) => names.map((u, i) => names.map((v, j) => values[i <= j ? (u === v ? u : `${u},${v}`) : `${v},${u}`]));
+    if (!positive(table(start))) throw new RangeError(`gauge: the mixing between ${names.join(" and ")} is too large for these couplings`);
+    for (const way of [1, -1]) {
+      let ln = Math.log(at);
+      let left = table(start);
+      for (let k = logs.filter((l) => (way > 0 ? l <= ln : l < ln)).length; k >= 0 && k < slopes.length; k += way) {
+        const end = way > 0 ? logs[k] ?? Infinity : k ? logs[k - 1] : -Infinity;
+        const fall = table(slopes[k]).map((row) => row.map((b) => (way * b) / (2 * Math.PI))); // for each unit of ln μ on the way
+        const there = Math.abs(end - ln);
+        const far = reach(left, fall);
+        if (far <= there && far < Infinity) { poles.push({ factor: names.join(), log10: (ln + way * far) / Math.LN10, above: way > 0 }); break; }
+        if (there < Infinity) left = left.map((row, i) => row.map((v, j) => v - fall[i][j] * there));
+        ln = end;
+      }
+    }
+  }
+  return {
+    theory: t, at, slopes: [0, ...edges].map((from_, k) => ({ from: from_, b: slopes[k] })), poles,
+    inverse: (mu) => Object.fromEntries(slots.map((s) => [`${s}`, line(`${s}`, Math.log(mu))])),
+  };
+}
+
+/** The names in groups, where two are together if something joins them, or joins both to a third. */
+function joined(names, linked) {
+  const out = [];
+  for (const name of names) {
+    const mine = out.filter((g) => g.some((o) => linked(o, name)));
+    const all = [...mine.flat(), name];
+    out.splice(0, out.length, ...out.filter((g) => !mine.includes(g)), names.filter((n) => all.includes(n)));
+  }
+  return out;
+}
+/** Whether a symmetric matrix has only eigenvalues above 0: whether its Cholesky factor exists. */
+function positive(matrix) {
+  const l = matrix.map(() => []);
+  return matrix.every((row, i) => {
+    for (let j = 0; j < i; j++) l[i][j] = (row[j] - l[j].slice(0, j).reduce((s, v, k) => s + v * l[i][k], 0)) / l[j][j];
+    const square = row[i] - l[i].reduce((s, v) => s + v * v, 0);
+    l[i][i] = Math.sqrt(square);
+    return square > 0;
+  });
+}
+/** The first t > 0 at which `m − t fall` is no longer positive, or Infinity. No later than where an entry on the diagonal is 0, and with one entry just there. */
+function reach(m, fall) {
+  let high = Math.min(...m.map((row, i) => (fall[i][i] > 0 ? row[i] / fall[i][i] : Infinity)));
+  if (m.length === 1 || high === Infinity) return high; // charges add up to a fall without negative eigenvalues, so with nothing on its diagonal it is 0
+  let low = 0;
+  for (let i = 0; i < 100 && low < high; i++) {
+    const t = (low + high) / 2;
+    if (t === low || t === high) break;
+    if (positive(m.map((row, a) => row.map((v, b) => v - t * fall[a][b])))) low = t; else high = t;
+  }
+  return high;
+}
+
+/**
+ * Where two couplings are equal, for a run and two of its factors, as { log10, inverse }, or null if nowhere between `low` and `high`, or only past a pole.
+ * `scales` multiplies the squares of U(1) charges, { Y: "3/5" } for hypercharge in SU(5).
+ */
+function crossing(r, one, two, { scales = {}, low = 1, high = 1e30 } = {}) {
+  const gap = (l) => { const v = r.inverse(10 ** l); return v[one] * Number(F(scales[one] ?? 1)) - v[two] * Number(F(scales[two] ?? 1)); };
+  const stops = [low, high, ...r.slopes.map((s) => s.from).filter((m) => m > low && m < high)].map(Math.log10).sort((a, b) => a - b);
+  for (let i = 1; i < stops.length; i++) { // straight between two stops
+    const [a, b] = [gap(stops[i - 1]), gap(stops[i])];
+    if (a * b > 0 || a === b) continue;
+    const l = stops[i - 1] + ((stops[i] - stops[i - 1]) * a) / (a - b);
+    const past = r.poles.some((p) => p.factor.split(",").some((f) => f === one || f === two) && (p.above ? l >= p.log10 : l <= p.log10));
+    if (!past) return { log10: l, inverse: r.inverse(10 ** l)[one] * Number(F(scales[one] ?? 1)) };
+  }
+  return null;
+}
+return { Fraction, group, representation, theory, anomalies, beta, alike, run, crossing };
+})();
+
+// demos/parts/universe.js
+const m_demos_parts_universe_js = (() => {
+// A universe as its list of forces and fields, what can be done to that list by hand, and what follows from it. js/gauge.js does the physics; this turns its fractions into
+// what a picture and a panel need, and knows the names and the presets. Nothing in here draws.
+//
+// A universe is a theory as js/gauge.js takes it, with a `start`: { at, inverse }, the scale in GeV at which each force has the strength 1/α.
+
+const { Fraction, alike, anomalies, beta, crossing, group, representation, run, theory } = m_js_gauge_js;
+
+const { PI, abs, log, log10 } = Math;
+
+// --- names ----------------------------------------------------------------------------------------------------------------------
+/** What the forces of the presets are called: in a sentence, in a list, and in the Lagrangian its boson, its coupling, its index and the sign in the covariant derivative. */
+const FORCES = {
+  colour: { words: "strong force", short: "strong", boson: "G", coupling: "g_s", index: "a", sign: "−" },
+  weak: { words: "weak force", short: "weak", boson: "W", coupling: "g", index: "i", sign: "+" },
+  Y: { words: "hypercharge", short: "Y", boson: "B", coupling: "g′", sign: "+" },
+  Q: { words: "electric force", short: "Q", boson: "A", coupling: "e", sign: "+" },
+  L: { words: "left-handed weak force", short: "left", boson: "L", coupling: "g_L", index: "i", sign: "+" },
+  R: { words: "right-handed weak force", short: "right", boson: "R", coupling: "g_R", index: "j", sign: "+" },
+  X: { words: "new force", short: "X", boson: "X", coupling: "g_X", sign: "+" },
+  BL: { words: "force of B − L", short: "B−L", boson: "X", coupling: "g_X", sign: "+" },
+  four: { words: "force of four colours", short: "four", boson: "G", coupling: "g_4", index: "a", sign: "−" },
+  one: { words: "one force", short: "one", boson: "A", coupling: "g", index: "a", sign: "−" },
+};
+const forceOf = (name) => (Object.hasOwn(FORCES, name) ? FORCES[name] : { words: `force ${name}`, short: name, boson: name, coupling: `g_${name}`, index: "a", sign: "−" });
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+/** A list in a sentence. */
+const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
+const minus = (text) => String(text).replace("-", "−");
+/** A fraction as it is read, with its sign where it is told to be a charge. */
+const said = (v, plus = false) => `${plus && Number(v) > 0 ? "+" : ""}${minus(v)}`;
+
+// --- the presets ----------------------------------------------------------------------------------------------------------------
+/** Strengths at the mass of the Z: α_s = 0.118, and 1/α = 127.95 with sin²θ = 0.2312, all in the MS-bar scheme (Particle Data Group, 2026; 1/α from its α(0) and Δα). */
+const TODAY = Object.freeze({ at: 91.1879, inverse: Object.freeze({ colour: 1 / 0.118, weak: 127.95 * 0.2312, Y: 127.95 * 0.7688 }) });
+const OURS = { colour: "SU(3)", weak: "SU(2)", Y: "U(1)" };
+const HIGGS = { H: { weak: "2", Y: "1/2" } };
+/** A generation of matter with N colours in place of three. The charges are then the only ones, up to a factor, that leave no anomaly for the same kinds of field. */
+const matter = (copies, N = 3) => ({
+  q: { colour: `${N}`, weak: "2", Y: `1/${2 * N}`, copies },
+  uᶜ: { colour: `${N}bar`, Y: `${-(N + 1)}/${2 * N}`, copies },
+  dᶜ: { colour: `${N}bar`, Y: `${N - 1}/${2 * N}`, copies },
+  ℓ: { weak: "2", Y: "-1/2", copies },
+  eᶜ: { Y: 1, copies },
+});
+const only = (all, names) => Object.fromEntries(names.map((name) => [name, all[name]]));
+const BL = { q: "1/3", uᶜ: "-1/3", dᶜ: "-1/3", ℓ: -1, eᶜ: 1 };
+const withX = (copies) => Object.fromEntries(Object.entries(matter(copies)).map(([id, spec]) => [id, { ...spec, X: BL[id] }]));
+
+/** Our own forces at another scale, one loop, everything in the Standard Model counted as light. */
+const oursAt = (at) => {
+  const by = log(at / TODAY.at) / (2 * PI);
+  return { colour: TODAY.inverse.colour + 7 * by, weak: TODAY.inverse.weak + (19 / 6) * by, Y: TODAY.inverse.Y - (41 / 6) * by };
+};
+const rounded = (inverse) => Object.fromEntries(Object.entries(inverse).map(([name, v]) => [name, +v.toFixed(1)]));
+/** With hypercharge made of two parts, 1/α of the one that is left follows from the others: Y = T₃ of the right-handed force + (B − L)/2. */
+const split = (at, BLshare) => {
+  const { colour, weak, Y } = oursAt(at);
+  return rounded({ colour, L: weak, R: weak, BL: BLshare * (Y - weak) });
+};
+
+/**
+ * The universes to start from: words for a list, and `make(families)`. `about` is a sentence or two on what is there to see.
+ * The strengths of forces that nobody has seen are made up, or are what ours would have at that scale.
+ */
+const UNIVERSES = {
+  ours: {
+    words: "Our universe",
+    about: "Five kinds of matter and a Higgs field, three times over. Every scale is level, and for these kinds of matter hardly any other charges would do that.",
+    make: (n) => ({ name: "Our universe", group: OURS, fermions: matter(n), scalars: HIGGS, start: TODAY }),
+  },
+  quarks: {
+    words: "Only quarks: find the rest",
+    about: "Quarks alone tip the scales. Which particles level them? Drag some in from the tray, and up or down to choose their charge.",
+    make: (n) => ({ name: "Only quarks", group: OURS, fermions: only(matter(n), ["q", "uᶜ", "dᶜ"]), scalars: HIGGS, start: TODAY }),
+  },
+  gone: {
+    words: "No weak force",
+    about: "Quarks and electrons that feel only the strong and the electric force. Each has a mirror partner here, so all scales are level by themselves. In 2006 physicists worked out how such a universe could still have stars and chemistry.",
+    make: (n) => ({
+      name: "No weak force", group: { colour: "SU(3)", Q: "U(1)" },
+      fermions: { u: { colour: "3", Q: "2/3", copies: n }, uᶜ: { colour: "3bar", Q: "-2/3", copies: n }, d: { colour: "3", Q: "-1/3", copies: n }, dᶜ: { colour: "3bar", Q: "1/3", copies: n }, e: { Q: -1, copies: n }, eᶜ: { Q: 1, copies: n } },
+      scalars: {}, start: { at: TODAY.at, inverse: { colour: TODAY.inverse.colour, Q: 127.95 } },
+    }),
+  },
+  four: {
+    words: "Four colours",
+    about: "Quarks with four colours, with charges to suit. All looks well but for one thing: with four colours and a lepton pair, a family counts five weak doublets, so an odd number of families is one too few or one too many. Try two or four families.",
+    make: (n) => ({ name: "Four colours", group: { ...OURS, colour: "SU(4)" }, fermions: matter(n, 4), scalars: HIGGS, start: TODAY }),
+  },
+  five: {
+    words: "Five colours",
+    about: "With five colours the weak doublets come in pairs again, for any number of families. A proton would be made of five quarks.",
+    make: (n) => ({ name: "Five colours", group: { ...OURS, colour: "SU(5)" }, fermions: matter(n, 5), scalars: HIGGS, start: TODAY }),
+  },
+  extra: {
+    words: "A fourth force: what is missing?",
+    about: "A new force X that feels quarks by 1/3 and leptons by 1, the other way for antimatter. Two scales tip. One more particle would level both, and it feels nothing but X.",
+    make: (n) => ({ name: "B − L, unfinished", group: { ...OURS, X: "U(1)" }, fermions: withX(n), scalars: HIGGS, start: { at: TODAY.at, inverse: { ...TODAY.inverse, X: 60 } } }),
+  },
+  neutrinos: {
+    words: "A fourth force, with neutrinos",
+    about: "The fourth force again, now with a right-handed neutrino in each family. That is a real idea for why neutrinos have mass, and experiments look for the X boson.",
+    make: (n) => ({ name: "B − L", group: { ...OURS, X: "U(1)" }, fermions: { ...withX(n), νᶜ: { X: 1, copies: n } }, scalars: { ...HIGGS, S: { X: 2 } }, start: { at: TODAY.at, inverse: { ...TODAY.inverse, X: 60 } } }),
+  },
+  mirror: {
+    words: "Left and right alike",
+    about: "The weak force of our universe feels only left-handed particles. Here a second one feels the right-handed ones, and nature treats both alike until something breaks it.",
+    make: (n) => ({
+      name: "Left-right symmetric", group: { colour: "SU(3)", L: "SU(2)", R: "SU(2)", BL: "U(1)" },
+      fermions: { q: { colour: "3", L: "2", BL: "1/3", copies: n }, qᶜ: { colour: "3bar", R: "2", BL: "-1/3", copies: n }, ℓ: { L: "2", BL: -1, copies: n }, ℓᶜ: { R: "2", BL: 1, copies: n } },
+      scalars: { Φ: { L: "2", R: "2" }, Δ: { R: "3", BL: 2 } }, start: { at: 1e10, inverse: split(1e10, 4) },
+    }),
+  },
+  patisalam: {
+    words: "Leptons as a fourth colour",
+    about: "Pati and Salam's idea of 1974. A quark in three colours and a lepton are one particle in four, so a whole family is just two fields.",
+    make: (n) => {
+      const { colour, weak, Y } = oursAt(1e14);
+      return {
+        name: "Pati–Salam", group: { four: "SU(4)", L: "SU(2)", R: "SU(2)" },
+        fermions: { ψ: { four: "4", L: "2", copies: n }, ψᶜ: { four: "4bar", R: "2", copies: n } },
+        scalars: { Φ: { L: "2", R: "2" }, Δ: { four: "10", R: "3" } }, start: { at: 1e14, inverse: rounded({ four: colour, L: weak, R: Y - (2 / 3) * colour }) },
+      };
+    },
+  },
+  georgi: {
+    words: "All three forces in one, SU(5)",
+    about: "Georgi and Glashow's idea of 1974. One force, and a family is two fields that balance each other: −1 + 1 = 0. A proton could then decay, which nobody has ever seen.",
+    make: (n) => ({ name: "SU(5)", group: { one: "SU(5)" }, fermions: { F: { one: "5bar", copies: n }, T: { one: "10", copies: n } }, scalars: { H: { one: "5" }, Σ: { one: "24", real: true } }, start: { at: 1e15, inverse: { one: 42 } } }),
+  },
+  ten: {
+    words: "A family as one particle, SO(10)",
+    about: "One force and one field for each family: the 15 states of our matter, and one more that would be a right-handed neutrino. For this symmetry there is no scale that could tip.",
+    make: (n) => ({ name: "SO(10)", group: { one: "SO(10)" }, fermions: { F: { one: "16", copies: n } }, scalars: { H: { one: "10" } }, start: { at: 1e16, inverse: { one: 40 } } }),
+  },
+  empty: {
+    words: "An empty universe",
+    about: "Our three forces and nothing for them to act on. The rest is up to you.",
+    make: () => ({ name: "A universe of my own", group: OURS, fermions: {}, scalars: {}, start: TODAY }),
+  },
+};
+const universe = (which, families = 3) => structuredClone(UNIVERSES[which].make(families));
+
+// --- what a hand can do to it. Each gives a new universe and leaves the old one alone --------------------------------------------
+const copy = (u) => structuredClone(u);
+const kindOf = (u, id) => (Object.hasOwn(u.fermions, id) ? "fermions" : Object.hasOwn(u.scalars, id) ? "scalars" : null);
+const need = (u, id) => kindOf(u, id) ?? (() => { throw new RangeError(`gauge: there is no field ${id}`); })();
+const isU1 = (name) => /^U\(1\)$/u.test(name);
+const abelianOf = (u) => Object.keys(u.group).filter((name) => isU1(u.group[name]));
+const simpleOf = (u) => Object.keys(u.group).filter((name) => !isU1(u.group[name]));
+const FIELDS = 30; // the most that a universe can have here
+const LOWER = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"];
+function newName(u, scalar) {
+  for (let k = 1; ; k++) {
+    const name = `${scalar ? "φ" : "ψ"}${[...String(k)].map((d) => LOWER[d]).join("")}`;
+    if (!kindOf(u, name)) return name;
+  }
+}
+
+/** Puts a field in: `spec` as in a theory, and whether it is a scalar. Says what it is called now. */
+function add(u, spec, { scalar = false, id = newName(u, scalar) } = {}) {
+  if (Object.keys(u.fermions).length + Object.keys(u.scalars).length >= FIELDS) throw new RangeError(`gauge: ${FIELDS} fields are the most there is room for`);
+  const out = copy(u);
+  out[scalar ? "scalars" : "fermions"][id] = { ...spec };
+  theory(out);
+  return { universe: out, id };
+}
+function remove(u, id) {
+  const out = copy(u);
+  delete out[need(u, id)][id];
+  return out;
+}
+/** Changes what a field is: its representation or charge under a force by the force's name, `copies`, or `mass`. What is given as null goes. */
+function change(u, id, what) {
+  const out = copy(u);
+  const spec = out[need(u, id)][id];
+  for (const [key, value] of Object.entries(what)) if (value === null) delete spec[key]; else spec[key] = value;
+  theory(out);
+  return out;
+}
+/** Adds a fermion's mirror partner: every representation conjugate, every charge the other way. The two could then have a mass together. */
+function mirrored(u, id) {
+  const kind = need(u, id);
+  if (kind === "scalars") throw new RangeError("gauge: a scalar has its antiparticle already");
+  const spec = u.fermions[id];
+  const other = Object.fromEntries(Object.entries(spec).filter(([key]) => key !== "copies").map(([key, v]) => {
+    if (!Object.hasOwn(u.group, key)) return [key, v];
+    if (isU1(u.group[key])) return [key, String(Fraction.of(v).times(-1))];
+    return [key, conjugateOf(u.group[key], v)];
+  }));
+  return add(u, { ...other, copies: spec.copies ?? 1 }).universe;
+}
+/** What a new force can be. */
+const GROUPS = ["U(1)", "SU(2)", "SU(3)", "SU(4)", "SU(5)", "SU(6)", "SU(7)", "SU(8)", "SO(7)", "SO(8)", "SO(9)", "SO(10)", "SO(11)", "SO(12)", "Sp(4)", "Sp(6)", "Sp(8)", "G2", "F4", "E6", "E7", "E8"];
+const FORCES_MOST = 6;
+function addForce(u, kind) {
+  const names = isU1(kind) ? ["Y", "X", "Z", "U", "V", "K"] : ["A", "C", "D", "E", "F", "M"];
+  if (Object.keys(u.group).length >= FORCES_MOST) throw new RangeError(`gauge: ${FORCES_MOST} forces are the most there is room for`);
+  const name = names.find((n) => !Object.hasOwn(u.group, n));
+  const out = copy(u);
+  out.group[name] = kind;
+  out.start.inverse[name] = 40;
+  return { universe: out, name };
+}
+/** Takes a force away. What carried it is then indifferent to it. */
+function removeForce(u, name) {
+  if (Object.keys(u.group).length < 2) throw new RangeError("gauge: a universe here needs a force");
+  const out = copy(u);
+  delete out.group[name];
+  delete out.start.inverse[name];
+  for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
+  return out;
+}
+/** Another group for a force. A field that had the smallest representation, or its mirror image, has the new one's; any other has to be chosen again. */
+function changeForce(u, name, kind) {
+  if (isU1(kind) !== isU1(u.group[name])) throw new RangeError("gauge: a U(1) counts charges and the others don't, so take the force away and add another");
+  const out = copy(u);
+  const old = u.group[name];
+  const labels = (which) => `${representation(old, which).labels}`;
+  const [plain, turned] = [smallest(old), conjugateOf(old, smallest(old))].map(labels);
+  out.group[name] = kind;
+  for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) {
+    if (!(name in spec)) continue;
+    const was = labels(spec[name]);
+    if (was === plain) spec[name] = smallest(kind);
+    else if (was === turned) spec[name] = conjugateOf(kind, smallest(kind));
+    else delete spec[name];
+    if (spec.real) delete spec.real;
+  }
+  theory(out);
+  return out;
+}
+/** The number of families: every fermion there were `from` of now has `to` copies. */
+function families(u, from, to) {
+  const out = copy(u);
+  for (const spec of Object.values(out.fermions)) if ((spec.copies ?? 1) === from) spec.copies = to;
+  return out;
+}
+/** 1/α of a force at the scale where the lines start. */
+function strength(u, name, inverse) {
+  const out = copy(u);
+  out.start.inverse[name] = Math.min(Math.max(inverse, 0.5), 200);
+  return out;
+}
+
+/** A universe from the text of a file, checked. */
+function opened(text) {
+  let given;
+  try {
+    given = JSON.parse(text);
+  } catch {
+    throw new TypeError("gauge: that isn't JSON");
+  }
+  const t = theory(given);
+  if (t.fermions.length + t.scalars.length > FIELDS || Object.keys(given.group).length > FORCES_MOST) throw new RangeError(`gauge: there is room for ${FORCES_MOST} forces and ${FIELDS} fields`);
+  for (const name of Object.keys(given.group)) if (isU1(given.group[name].replace(/\s/gu, "").replace(/^U1$/iu, "U(1)"))) given.group[name] = "U(1)";
+  const inverse = Object.fromEntries(Object.keys(given.group).map((name) => {
+    const v = Number(given.start?.inverse?.[name] ?? 40);
+    if (!(v > 0 && Number.isFinite(v))) throw new RangeError(`gauge: the strength of ${name} has to be a number above 0`);
+    return [name, v];
+  }));
+  const at = Number(given.start?.at ?? TODAY.at);
+  if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
+  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions: given.fermions ?? {}, scalars: given.scalars ?? {}, start: { at, inverse } };
+}
+const file = (u) => JSON.stringify(u, null, 2);
+
+// --- what there is to choose from -----------------------------------------------------------------------------------------------
+/** The smallest representation of a group, as a theory has it: its number of states, or its Dynkin labels where that would fit more than one. */
+const smallest = (kind) => choices(kind)[1][0];
+/** The mirror image of a representation, written the same way. */
+function conjugateOf(kind, which) {
+  const { conjugate } = representation(kind, which);
+  return choices(kind).find(([, , , labels]) => labels === `${conjugate}`)?.[0] ?? conjugate;
+}
+const bar = (n) => `${n}bar`;
+const CHOICES = new Map();
+/** Representations to pick from, the smallest first: as `[what to write, how it is read, states, Dynkin labels]`. Any other can be had from a file. */
+function choices(kind) {
+  if (!CHOICES.has(kind)) CHOICES.set(kind, listOf(kind));
+  return CHOICES.get(kind);
+}
+function listOf(kind) {
+  const g = group(kind);
+  const n = g.rank + 1;
+  const unit = (...at) => { const l = Array(g.rank).fill(0); for (const i of at) l[i < 0 ? g.rank + i : i] += 1; return l; };
+  const lists = {
+    A: g.rank === 1 ? [unit(0), unit(0, 0), unit(0, 0, 0)] : [unit(0), unit(-1), ...(n > 3 ? [unit(1), ...(n > 4 ? [unit(-2)] : [])] : []), unit(0, 0), unit(-1, -1), unit(0, -1)],
+    B: [unit(0), unit(-1), unit(1)], C: [unit(0), unit(1), unit(0, 0)], D: [unit(0), unit(-1), unit(-2), unit(1)],
+    G: [[1, 0], [0, 1]], F: [[0, 0, 0, 1], [1, 0, 0, 0]], E: g.rank === 6 ? ["27", "27bar", "78"] : g.rank === 7 ? ["56", "133"] : ["248"],
+  }[g.type];
+  const seen = new Set();
+  const out = [["1", "none", 1, `${representation(g, "1").labels}`]];
+  for (const l of lists) {
+    let r;
+    try { r = representation(g, l); } catch { continue; }
+    if (seen.has(`${r.labels}`)) continue;
+    seen.add(`${r.labels}`);
+    const text = numbered(g, r);
+    const alike = out.filter(([, t]) => t.replaceAll("′", "") === text).length; // three with 8 states in SO(8), two with 32 in SO(12)
+    out.push([named(g, r), text + "′".repeat(alike), r.dim, `${r.labels}`]);
+  }
+  return out;
+}
+/** What a representation can be written as: its number where that is enough, and otherwise its labels. */
+function named(g, r) {
+  for (const name of [`${r.dim}`, bar(r.dim)]) {
+    try { if (`${representation(g, name).labels}` === `${r.labels}`) return name; } catch { /* more than one has that number */ }
+  }
+  return r.labels;
+}
+const MACRON = "\u0304";
+/** How a representation is read: 3, 3̄, 8. */
+function readRep(kind, which) {
+  const r = which?.labels ? which : representation(kind, which);
+  if (r.dim === 1) return "1";
+  return choices(kind).find(([, , , labels]) => labels === `${r.labels}`)?.[1] ?? numbered(group(kind), r);
+}
+function numbered(g, r) {
+  const digits = String(r.dim);
+  // Which of a pair has the bar: the one whose number with "bar" is its name, or else the one whose labels lean to the right.
+  let barred = false;
+  if (`${r.conjugate}` !== `${r.labels}`) {
+    try { barred = `${representation(g, bar(r.dim)).labels}` === `${r.labels}`; } catch { barred = `${r.labels}` < `${r.conjugate}`; }
+  }
+  return barred ? [...digits].map((d) => d + MACRON).join("") : digits;
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** What lies in the tray for these forces: the simplest fields, as `{ spec, scalar }`. */
+function tray(u, most = 7) {
+  const simple = simpleOf(u);
+  const pair = (name) => { const s = smallest(u.group[name]); const m = conjugateOf(u.group[name], s); return same(s, m) ? [s] : [s, m]; };
+  const out = [];
+  const put = (spec, scalar = false) => { if (!out.some((it) => it.scalar === scalar && same(it.spec, spec))) out.push({ spec, scalar }); };
+  if (simple.length > 1) put({ [simple[0]]: pair(simple[0])[0], [simple[1]]: pair(simple[1])[0] });
+  for (const name of simple) for (const rep of pair(name)) put({ [name]: rep });
+  if (simple.length === 1) { // for one force alone a second kind of field, such as the 10 of SU(5)
+    const more = choices(u.group[simple[0]]).slice(1).filter(([w]) => !pair(simple[0]).includes(w));
+    for (const [w] of more.slice(0, 2)) put({ [simple[0]]: w });
+  }
+  if (abelianOf(u).length || !simple.length) put({});
+  const last = simple.at(-1);
+  const scalar = last ? { [simple.includes("weak") ? "weak" : last]: pair(simple.includes("weak") ? "weak" : last)[0] } : {};
+  return [...out.slice(0, most - 1), { spec: scalar, scalar: true }];
+}
+
+const KNOWN = [ // under the three forces of our universe, as left-handed fields
+  ["3", "2", "1/6", "left-handed quarks, up and down"], ["3bar", "1", "-2/3", "the antiparticle of a right-handed up quark"], ["3bar", "1", "1/3", "the antiparticle of a right-handed down quark"],
+  ["1", "2", "-1/2", "a neutrino and an electron, left-handed"], ["1", "1", "1", "the antiparticle of a right-handed electron"], ["1", "1", "0", "a right-handed neutrino's antiparticle: it feels none of the three"],
+];
+/** What a field would be in our universe, in words, or null. */
+function known(u, id) {
+  if (u.group.colour !== "SU(3)" || u.group.weak !== "SU(2)" || !("Y" in u.group) || simpleOf(u).length !== 2) return null;
+  const kind = kindOf(u, id);
+  const spec = u[kind]?.[id];
+  if (!spec) return null;
+  const is = (c, w, y) => String(spec.colour ?? "1") === c && String(spec.weak ?? "1") === w && Fraction.of(spec.Y ?? 0).is(y);
+  if (kind === "scalars") return is("1", "2", "1/2") || is("1", "2", "-1/2") ? "the Higgs field" : null;
+  return KNOWN.find(([c, w, y]) => is(c, w, y))?.[3] ?? null;
+}
+
+// --- what follows ---------------------------------------------------------------------------------------------------------------
+const POWERS = ["", "", "²", "³"];
+const whole = (name) => { const { short } = forceOf(name); return short.includes("−") ? `(${short})` : short; };
+const LABEL = {
+  cubic: ([a]) => `${whole(a)}³`,
+  mixed: ([a, b]) => `${whole(a)}² · ${whole(b)}`,
+  charges: (all) => [...new Set(all)].map((f) => `${whole(f)}${POWERS[all.filter((o) => o === f).length]}`).join(" · "),
+  gravity: ([a]) => `gravity² · ${whole(a)}`,
+  global: ([a]) => `${forceOf(a).short} pairs`,
+};
+/** What each kind of scale weighs, in a sentence. */
+const WEIGHS = {
+  cubic: ([a]) => `Three bosons of the ${forceOf(a).words} at the corners of a triangle of matter. Each field weighs its A, 1 for the smallest kind and −1 for its mirror image.`,
+  mixed: ([a, b]) => `Two bosons of the ${forceOf(a).words} and one of ${b === "Y" ? "hypercharge" : forceOf(b).short}. Each field that feels the ${forceOf(a).words} weighs its charge ${forceOf(b).short}.`,
+  charges: (all) => `Three bosons that feel charges. Each state weighs ${all.map((f) => forceOf(f).short).join(" × ")}.`,
+  gravity: ([a]) => `One boson and two gravitons. Each state weighs its charge ${forceOf(a).short}.`,
+  global: ([a]) => `Each doublet of the ${forceOf(a).words} counts once, and the number has to be even. No triangle shows this one: Witten found it in 1982.`,
+};
+
+/** Everything that the pictures and the panel say about a universe, as plain data. */
+function judge(u, { top = 19 } = {}) {
+  const t = theory(u);
+  const { free, conditions } = anomalies(t);
+  const b = beta(t);
+  const alpha = Object.fromEntries(Object.entries(u.start.inverse).map(([name, v]) => [name, 1 / v]));
+  const r = run(t, { at: u.start.at, alpha });
+  const [simple, abelian] = [t.simple.map((s) => s.name), t.abelian];
+  const bosons = Object.fromEntries(t.simple.map((s) => [s.name, s.group.dim]));
+  const field = (f, spin) => ({
+    id: f.id, scalar: !spin, copies: f.copies, mass: f.mass, dim: f.dim, kind: f.kind, real: f.real,
+    reps: f.parts.map((p, i) => ({ force: simple[i], dim: p.dim, text: readRep(u.group[simple[i]], p) })).map((p) => ({ ...p, barred: p.text.includes(MACRON) })).filter((p) => p.dim > 1),
+    charges: Object.fromEntries(abelian.map((name, i) => [name, { value: Number(f.charges[i]), text: said(f.charges[i], true) }])),
+    known: known(u, f.id),
+  });
+  const forces = [...simple, ...abelian].map((name) => {
+    const own = name in b.simple ? b.simple[name] : b.abelian[name][name];
+    const pole = (above) => r.poles.find((p) => p.above === above && p.factor.split(",").includes(name))?.log10 ?? null;
+    return {
+      name, ...forceOf(name), kind: u.group[name], abelian: abelian.includes(name), bosons: bosons[name] ?? 1,
+      inverse: u.start.inverse[name], b: said(own), slope: Number(own), strong: pole(false), landau: pole(true),
+    };
+  });
+  const grand = simple.length && t.fermions.length ? alike(t) : null;
+  const scales = grand ? Object.fromEntries(Object.entries(grand.scales).map(([name, v]) => [name, { value: Number(v), text: String(v) }])) : null;
+  const names = forces.map((f) => f.name);
+  const meet = names.flatMap((one, i) => names.slice(i + 1).map((two) => {
+    if (!scales && (abelian.includes(one) || abelian.includes(two))) return null; // the size of a charge is a matter of taste until something fixes it
+    const c = crossing(r, one, two, { scales: Object.fromEntries(Object.entries(scales ?? {}).map(([n, v]) => [n, v.text])), low: u.start.at, high: 10 ** top });
+    return c && { one, two, log10: c.log10, inverse: c.inverse };
+  })).filter(Boolean);
+  const kinks = [...new Set([...t.fermions, ...t.scalars].map((f) => f.mass).filter((m) => m > 0))].map(log10);
+  const low = log10(u.start.at) - 4;
+  const lines = forces.map(({ name }) => ({
+    name, points: [low, log10(u.start.at), ...kinks.filter((k) => k > low && k < top + 1), top + 1].sort((x, y) => x - y).map((l) => [l, r.inverse(10 ** l)[name]]),
+  }));
+  return {
+    name: u.name, free, forces, scales, meet, lines, at: log10(u.start.at), top,
+    fields: [...t.fermions.map((f) => field(f, true)), ...t.scalars.map((f) => field(f, false))],
+    states: t.fermions.reduce((s, f) => s + f.dim * f.copies, 0),
+    paired: paired(t),
+    conditions: conditions.map((c) => {
+      const shares = c.shares.map((s) => ({ field: s.field, value: Number(s.value), text: said(s.value, c.kind !== "global") }));
+      const side = (sign) => shares.filter((s) => s.value * sign > 0).reduce((s, { value }) => s + abs(value), 0);
+      return { id: [c.kind, ...c.factors].join(" "), kind: c.kind, factors: c.factors, label: LABEL[c.kind](c.factors), ok: c.ok, sum: said(c.sum, c.kind !== "global"), value: Number(c.sum), left: side(-1), right: side(1), shares };
+    }),
+  };
+}
+/** Whether every fermion has a partner with everything opposite, or is its own. Then all scales are level by themselves, and nothing keeps any of them from being very heavy. */
+function paired({ fermions }) {
+  const net = new Map();
+  for (const f of fermions) {
+    const key = (flip) => JSON.stringify([f.parts.map((r) => (flip ? r.conjugate : r.labels)), f.charges.map((q) => String(flip ? q.times(-1) : q))]);
+    const [mine, other] = [key(false), key(true)];
+    if (mine === other) {
+      if (f.kind === "pseudoreal") net.set(mine, ((net.get(mine) ?? 0) + f.copies) % 2);
+    } else if (mine < other) net.set(mine, (net.get(mine) ?? 0) + f.copies);
+    else net.set(other, (net.get(other) ?? 0) - f.copies);
+  }
+  return fermions.length > 0 && [...net.values()].every((v) => v === 0);
+}
+
+// --- in words -------------------------------------------------------------------------------------------------------------------
+const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const number = (n) => NUMBERS[n] ?? String(n);
+/** Why one scale tips. */
+function because({ kind, factors: [a, b], sum }) {
+  const f = forceOf(a).words;
+  if (kind === "global") return `the ${f} counts ${sum} doublets, and it can only have an even number`;
+  if (kind === "cubic") return `for the ${f} matter and its mirror image don't balance: ${sum} is left over`;
+  if (kind === "gravity") return `the charges ${forceOf(a).short} of all states add up to ${sum}, and gravity needs 0`;
+  if (kind === "mixed") return `the charges ${forceOf(b).short} of all that feels the ${f} leave ${sum}, and need 0`;
+  return `the charges, multiplied three at a time, add up to ${sum} and not to 0`;
+}
+/** The verdict in one line, and why. */
+function verdict(j) {
+  const tipped = j.conditions.filter((c) => !c.ok);
+  if (!j.fields.some((f) => !f.scalar && f.copies)) return { short: "Nothing here to go wrong", why: "There is no matter yet. Forces alone always hold together." };
+  if (!tipped.length) {
+    return { short: "This universe holds together", why: !j.conditions.length ? "For these forces there is no scale that could tip."
+      : j.paired ? "Every particle has a mirror partner, so each scale is level by itself. But then nothing keeps them light: the symmetry would let all of them be as heavy as you like."
+      : `${j.conditions.length === 1 ? "The one scale is" : j.conditions.length === 2 ? "Both scales are" : `All ${number(j.conditions.length)} scales are`} level, and not by mirror partners. So the symmetry also keeps ${j.fields.filter((f) => !f.scalar).length === 1 ? "this particle" : "at least some of these particles"} from having a mass of its own.` };
+  }
+  const first = tipped.find((c) => c.kind !== "charges") ?? tipped[0];
+  const more = tipped.length - 1;
+  return { short: "This universe can't exist", why: `${capital(because(first))}.${more ? ` ${capital(number(more))} more ${more === 1 ? "scale tips" : "scales tip"} too.` : ""}` };
+}
+const power = (l) => `10${[...String(Math.round(l))].map((d) => ({ "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" })[d]).join("")}`;
+const scaleOf = (l) => (l > -3.5 && l < 3.5 ? `${Number((10 ** l).toPrecision(1))} GeV` : `${power(l)} GeV`);
+/** What becomes of a force, from one loop. */
+function fate(f) {
+  const { slope, strong, landau } = f;
+  if (abs(slope) < 1e-12) return "the same at every energy";
+  if (slope < 0) return strong !== null && strong > -4 ? `strong below some ${scaleOf(strong)}` : "stronger at low energies";
+  return landau !== null && landau < 60 ? `infinite near ${scaleOf(landau)}` : "stronger at high energies";
+}
+
+// --- the Lagrangian -------------------------------------------------------------------------------------------------------------
+const barred = (id) => id.replace(/^./u, (ch) => ch + MACRON).normalize("NFC");
+/** A charge in front of a coupling. */
+const factor = ({ value, text }) => (abs(value) === 1 ? "" : `${text.replace(/^[+−]/u, "")} `);
+const flip = { "+": "−", "−": "+" };
+/** What D_μ does to a field, term by term. The signs are those of the Standard Model's lab. */
+function covariant(field, forces) {
+  const parts = forces.map((f) => {
+    if (f.abelian) {
+      const q = field.charges[f.name];
+      return q.value === 0 ? null : `${q.value > 0 ? f.sign : flip[f.sign]} i ${factor(q)}${f.coupling} ${f.boson}_μ`;
+    }
+    const rep = field.reps.find((r) => r.force === f.name);
+    return rep && `${f.sign} i ${f.coupling} ${f.kind === "SU(2)" && rep.dim === 2 ? `½τ^${f.index}` : `T^${f.index}`} ${f.boson}^${f.index}_μ`;
+  }).filter(Boolean);
+  return { parts, all: parts.length ? `(∂_μ ${parts.join(" ")})` : "∂_μ" };
+}
+/** What a field feels, as short as it goes: strong 3, left 2, B−L +1/3. */
+const feels = (f, forces) => forces.map((k) => (k.abelian ? f.charges[k.name].value !== 0 && `${k.short} ${f.charges[k.name].text}` : f.reps.filter((r) => r.force === k.name).map((r) => `${k.short} ${r.text}`)[0])).filter(Boolean).join(", ") || "feels nothing";
+/**
+ * The Lagrangian as lines `{ math, words, field, force }`. In `math`, ^ and _ raise and lower the letter or the {…} behind them. Fermions are all left-handed. Terms between matter and
+ * scalars, and the potential of the scalars, are named and not worked out.
+ */
+function lagrangian(j) {
+  const lines = j.forces.map((f) => ({
+    math: f.abelian ? `− ¼ ${f.boson}_{μν} ${f.boson}^{μν}` : `− ¼ ${f.boson}^${f.index}_{μν} ${f.boson}^{${f.index}μν}`, force: f.name,
+    words: f.abelian ? `${capital(f.words)}: one boson` : `${capital(f.words)}, ${f.kind}: ${f.bosons} bosons`,
+  }));
+  for (const f of j.fields) {
+    if (!f.copies) continue;
+    const { all } = covariant(f, j.forces);
+    const times = f.copies > 1 ? `${f.copies} copies` : "";
+    lines.push(f.scalar
+      ? { math: f.real ? `+ ½ [${all} ${f.id}]²` : `+ |${all} ${f.id}|²`, field: f.id, words: [f.known ? capital(f.known) : `A scalar field, ${feels(f, j.forces)}`, times].filter(Boolean).join(", ") }
+      : { math: `+ i ${barred(f.id)} γ^μ ${all} ${f.id}`, field: f.id, words: [f.known ? capital(f.known) : capital(feels(f, j.forces)), times].filter(Boolean).join(", ") });
+  }
+  if (j.fields.some((f) => f.scalar && f.copies)) {
+    lines.push({ math: `− V(${j.fields.filter((f) => f.scalar && f.copies).map((f) => f.id).join(", ")})`, words: "How the scalars act on themselves: not worked out here" });
+    if (j.fields.some((f) => !f.scalar && f.copies)) lines.push({ math: "− (y ψ ψ φ + h.c.)", words: "How scalars and matter meet: not worked out here" });
+  }
+  return lines;
+}
+const GREEK = { μ: "\\mu ", ν: "\\nu ", γ: "\\gamma", τ: "\\tau", ψ: "\\psi", φ: "\\phi", Φ: "\\Phi", Δ: "\\Delta", Σ: "\\Sigma", ℓ: "\\ell", "∂": "\\partial", "½": "\\tfrac12 ", "¼": "\\tfrac14 ", "−": "-", "′": "'", ᶜ: "^c", "²": "^2" };
+/** The same as LaTeX, to paste. */
+function latex(j) {
+  const line = ({ math }) => math.normalize("NFD")
+    .replace(new RegExp(`(.)${MACRON}`, "gu"), "\\bar{$1}")
+    .replace(/(\d+)\/(\d+)/gu, "\\tfrac{$1}{$2}")
+    .replace(/[₀-₉]+/gu, (d) => `_{${[...d].map((ch) => LOWER.indexOf(ch)).join("")}}`)
+    .replace("h.c.", "\\text{h.c.}")
+    .replace(/[μνγτψφΦΔΣℓ∂½¼−′ᶜ²]/gu, (ch) => GREEK[ch]).replace(/\s+/gu, " ").replace(/ \}/gu, "}");
+  return `\\begin{aligned}\n\\mathcal{L} ={}& ${lagrangian(j).map(line).join(" \\\\\n& ")}\n\\end{aligned}`;
+}
+return { forceOf, listed, said, TODAY, UNIVERSES, universe, isU1, abelianOf, simpleOf, FIELDS, add, remove, change, mirrored, GROUPS, FORCES_MOST, addForce, removeForce, changeForce, families, strength, opened, file, smallest, choices, readRep, tray, known, WEIGHS, judge, number, verdict, scaleOf, fate, lagrangian, latex };
+})();
+
+// demos/parts/universe-view.js
+const m_demos_parts_universe_view_js = (() => {
+// The three pictures of demos/universe.js: the particles by their charge with a pair of scales for each condition, the strengths of the forces against energy, and the
+// Lagrangian. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
+
+const { axes, power } = m_demos_kit_axes_js;
+const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
+const { lagrangian, said, verdict } = m_demos_parts_universe_js;
+const { Fraction } = m_js_gauge_js;
+
+const { PI, abs, ceil, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
+const clamp = (v, a, b) => min(max(v, a), b);
+
+// --- small things to draw -------------------------------------------------------------------------------------------------------
+function box(c, x, y, w, h, r, fill, edge, width = 1, dash = []) {
+  c.beginPath();
+  c.arc(x + r, y + r, r, PI, 1.5 * PI);
+  c.arc(x + w - r, y + r, r, 1.5 * PI, 2 * PI);
+  c.arc(x + w - r, y + h - r, r, 0, 0.5 * PI);
+  c.arc(x + r, y + h - r, r, 0.5 * PI, PI);
+  c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (edge) { c.strokeStyle = edge; c.lineWidth = width; c.setLineDash(dash); c.stroke(); c.setLineDash([]); }
+}
+/** Words cut to a width. */
+function fitted(c, text, wide) {
+  if (c.measureText(text).width <= wide) return text;
+  let end = text.length;
+  while (end > 1 && c.measureText(`${text.slice(0, end)}…`).width > wide) end--;
+  return `${text.slice(0, end).trimEnd()}…`;
+}
+/** The states of a field as dots: those of the first force side by side, those of the others below each other. Rings for the mirror image of a representation. */
+function dots(c, { reps, scalar }, first, x, y, w, h, colour) {
+  const across = reps.find((r) => r.force === first)?.dim ?? 1;
+  const down = reps.filter((r) => r.force !== first).reduce((s, r) => s * r.dim, 1);
+  let [cols, rows] = [across, down];
+  if (down === 1 && across > 5) cols = across === 10 ? 5 : ceil(sqrt(across * 1.4)), rows = ceil(across / cols);
+  if (across === 1 && down > 4) rows = ceil(sqrt(down)), cols = ceil(down / rows);
+  if (cols > 9 || rows > 6) {
+    c.fillStyle = colour;
+    c.font = `600 13px ${SANS}`;
+    c.textAlign = "center";
+    c.fillText(fitted(c, reps.map((r) => r.text).join("×"), w), x + w / 2, y + h / 2 + 5);
+    return;
+  }
+  const step = min(w / cols, h / rows, 11);
+  const r = clamp(step * 0.33, 1, 3.4);
+  const ring = (reps.find((p) => p.force === first) ?? reps[0])?.barred;
+  let left = across * down;
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols && left > 0; i++, left--) {
+      const [px, py] = [x + w / 2 + (i - (cols - 1) / 2) * step, y + h / 2 + (j - (rows - 1) / 2) * step];
+      if (scalar) {
+        c.fillStyle = c.strokeStyle = colour;
+        c.lineWidth = 1.2;
+        if (ring) c.strokeRect(px - r * 0.85, py - r * 0.85, 1.7 * r, 1.7 * r);
+        else c.fillRect(px - r * 0.85, py - r * 0.85, 1.7 * r, 1.7 * r);
+      } else if (ring) disc(c, px, py, r * 0.92, null, colour, 1.2);
+      else disc(c, px, py, r, colour);
+    }
+  }
+}
+const SLIM = { "|": 0.2, "′": 0.24, "(": 0.33, ")": 0.33, ".": 0.25, ",": 0.25, "/": 0.28, " ": 0.25, i: 0.28, j: 0.28, "½": 0.75, "¼": 0.75, "+": 0.68, "−": 0.68, "=": 0.68, W: 0.94, ℓ: 0.42, "\u0304": 0, ᶜ: 0.3 };
+/** How wide words are. A still has no letters to measure and takes all for equally wide, which is too rough for maths, so there each has its usual width in a serif. */
+function widthOf(c, text, size) {
+  if (c.measureText("iiii").width !== c.measureText("WWWW").width) return c.measureText(text).width;
+  return size * [...text].reduce((s, ch) => s + (SLIM[ch] ?? (/[A-Zℒ]/u.test(ch) ? 0.7 : 0.5)), 0);
+}
+/** A line of maths, in which ^ and _ raise and lower the letter or the {…} behind them. Gives its width; `ink` null only measures. */
+function maths(c, text, x, y, size, ink) {
+  const at = { x, up: x, down: x };
+  for (const part of text.match(/[\^_](?:\{[^}]*\}|.)|[^\^_]+/gu) ?? []) {
+    const key = { "^": "up", _: "down" }[part[0]];
+    const words = key ? part.slice(1).replace(/^\{|\}$/gu, "") : part;
+    const high = key ? 0.68 * size : size;
+    c.font = `${high}px ${SERIF}`;
+    if (!key) at.x = max(at.x, at.up, at.down);
+    const from = key ? at[key] : at.x;
+    const body = words.trimStart(); // an SVG drops a space at the start
+    if (ink && body) {
+      c.fillStyle = ink;
+      c.fillText(body, from + widthOf(c, " ", high) * (words.length - body.length), y + { up: -0.38, down: 0.2, undefined: 0 }[key] * size);
+    }
+    const to = from + widthOf(c, words, high);
+    if (key) at[key] = to; else at.x = at.up = at.down = to;
+  }
+  return max(at.x, at.up, at.down) - x;
+}
+
+// --- where things are ------------------------------------------------------------------------------------------------------------
+/** The parts of the first picture: the particles, the tray under them, and the scales. */
+function layout({ frame, w, h, head = 0, room = 0, hands }) {
+  const scales = frame.conditions.length;
+  const [top, bottom] = [head + 6, h - room - (room && w < 600 ? 4 : 0) - 6];
+  const high = bottom - top;
+  const title = w < 520 ? 26 : 34;
+  const beside = w > 1.2 * high && w >= 420;
+  const tray = hands ? (high < 330 ? 44 : 54) : 0;
+  if (beside) {
+    const wide = round(w * (w > 900 ? 0.56 : 0.52));
+    return { title: [12, top, w - 24, title], map: [12, top + title, wide - 20, high - title - tray - (tray && 8)], tray: tray ? [12, bottom - tray, wide - 20, tray] : null, scales: [wide + 6, top + title, w - wide - 18, high - title] };
+  }
+  const below = clamp((high - title - tray) * (scales > 6 ? 0.5 : 0.42), 90, 340);
+  return { title: [10, top, w - 20, title], map: [10, top + title, w - 20, high - title - below - tray - 14], tray: tray ? [10, bottom - below - tray - 6, w - 20, tray] : null, scales: [10, bottom - below, w - 20, below] };
+}
+const MARGIN = 40; // for the numbers of the axis
+/** The largest charge that the picture has room for. */
+const reachOf = (fields, axis) => (axis ? max(1, ...fields.map((f) => abs(f.charges[axis].value))) * 1.28 + 0.12 : 1);
+/** Where each particle stands, as { id: [x, y] } of its middle, and how large they are. */
+function places(state) {
+  const { frame: { fields, axis, order: ids, touched }, keep } = state;
+  const { map: [x, y, w, h] } = layout(state);
+  const n = max(ids.length, 1); // those that are still to come have their places already
+  if (!touched) keep.x = keep.dropped = null;
+  if (keep.dropped) { // what a hand has just put in stays where it was let go
+    const id = ids.find((it) => !keep.dropped.there.includes(it));
+    if (id) { (keep.x ??= {})[id] = keep.dropped.x; keep.dropped = null; }
+  }
+  const left = axis ? MARGIN : 0;
+  const size = { w: clamp((w - left) / n - 6, 38, 66), h: clamp(h / 6, 32, 50) };
+  const reach = keep.range ?? reachOf(fields, axis);
+  const at = (q) => y + h / 2 - (q / reach) * (h / 2 - 4);
+  const inner = w - left - size.w - 4;
+  const out = {};
+  if (!axis) {
+    const cols = max(1, min(n, floor((w + 6) / (size.w + 10))));
+    const rows = ceil(n / cols);
+    fields.forEach((f) => {
+      const k = ids.indexOf(f.id);
+      const own = floor(k / cols) === rows - 1 ? n - cols * (rows - 1) : cols;
+      out[f.id] = [x + w / 2 + ((k % cols) - (own - 1) / 2) * (size.w + 14), y + h / 2 + (floor(k / cols) - (rows - 1) / 2) * (size.h + 12)];
+    });
+  } else {
+    const cols = max(1, min(n, floor(inner / (size.w + 5)) + 1));
+    const taken = [];
+    const put = (f) => keep.x?.[f.id] !== undefined;
+    [...fields.filter(put), ...fields.filter((f) => !put(f))].forEach((f) => {
+      const k = ids.indexOf(f.id);
+      const py = clamp(at(f.shown?.[axis] ?? f.charges[axis].value), y + size.h / 2, y + h - size.h / 2);
+      const spot = (i) => x + left + size.w / 2 + 2 + (cols > 1 ? (i * inner) / (cols - 1) : inner / 2);
+      const wish = n > cols ? k % cols : k;
+      const order = Array.from({ length: cols }, (_, i) => (wish + i) % cols);
+      const gap = (i) => min(...taken.filter(([tx]) => abs(tx - spot(i)) < size.w).map(([, ty]) => abs(ty - py)), Infinity);
+      const best = order.find((i) => gap(i) >= size.h + 3) ?? order.reduce((a, b) => (gap(b) > gap(a) ? b : a));
+      const px = put(f) ? x + left + size.w / 2 + clamp(keep.x[f.id], 0, 1) * inner : spot(best);
+      taken.push([px, py]);
+      out[f.id] = [px, py];
+    });
+  }
+  return { at: out, size, reach, y: at, inner: [x + left + size.w / 2, inner], charge: (py) => (-(py - y - h / 2) / (h / 2 - 4)) * reach };
+}
+/** What lies in the tray, each as { …, box }. */
+function trayed(state) {
+  const { tray: area } = layout(state);
+  if (!area) return [];
+  const [x, y, w, h] = area;
+  const { tray } = state.frame;
+  const words = w > 430 ? 66 : 0;
+  const each = min((w - words) / tray.length, 74);
+  return tray.map((it, k) => ({ ...it, box: [x + words + k * each + 2, y + 3, each - 4, h - 6] }));
+}
+/** The pairs of scales, each as { …, box }. */
+function scaled(state) {
+  const { scales: [x, y, w, h] } = layout(state);
+  const all = state.frame.conditions;
+  if (!all.length) return [];
+  let best = null;
+  for (let cols = 1; cols <= 6; cols++) {
+    const rows = ceil(all.length / cols);
+    const [a, b] = [w / cols, h / rows];
+    const good = min(a / 1.35, b);
+    if (!best || good > best.good + 0.5) best = { good, cols, rows, a, b };
+  }
+  const { cols, a } = best;
+  const b = min(best.b, 210);
+  const from = y + max(0, (h - b * best.rows) / 2);
+  return all.map((it, k) => ({ ...it, box: [x + (k % cols) * a, from + floor(k / cols) * b, a, b] }));
+}
+const inside = ([x, y, w, h], p, more = 0) => p.x >= x - more && p.y >= y - more && p.x <= x + w + more && p.y <= y + h + more;
+
+// --- the first picture -----------------------------------------------------------------------------------------------------------
+function chip(c, field, [x, y], size, first, { theme, lit, dim, held, words, age = 1 }) {
+  const grow = held ? 1.08 : 0.4 + 0.6 * min(1, age);
+  const [w, h] = [size.w * grow, size.h * grow];
+  c.globalAlpha = dim ? 0.38 : min(1, max(age, 0.02));
+  box(c, x - w / 2, y - h / 2, w, h, 8, theme.paper, lit ? theme.strong : theme.rule, lit ? 2 : 1.2, field.scalar ? [4, 3] : []);
+  const ink = lit ? theme.strong : theme.ink;
+  const under = 15;
+  dots(c, field, first, x - w / 2 + 5, y - h / 2 + 3, w - 10, h - under - 4, ink);
+  c.textAlign = "center";
+  c.font = `${field.scalar ? "italic " : ""}14px ${SERIF}`;
+  c.fillStyle = ink;
+  const name = field.id ?? "";
+  const times = field.copies !== undefined && field.copies !== 1 ? `×${field.copies}` : "";
+  const a = c.measureText(name).width;
+  c.font = `11px ${SANS}`;
+  const b = times ? c.measureText(times).width + 3 : 0;
+  c.fillStyle = theme.soft;
+  if (times) c.fillText(times, x + a / 2 + 1.5, y + h / 2 - 5);
+  c.fillStyle = ink;
+  c.font = `${field.scalar ? "italic " : ""}14px ${SERIF}`;
+  c.fillText(name, x - b / 2, y + h / 2 - 5);
+  if (words) {
+    c.font = `600 12px ${SANS}`;
+    c.fillStyle = theme.strong;
+    c.fillText(words, x, y - h / 2 - 5);
+  }
+  c.globalAlpha = 1;
+}
+/** Numbers for the axis: the charges that are there, and the whole and half ones. */
+function ticks(fields, axis, reach, high) {
+  const near = 13 / (high / 2 / reach);
+  const out = [];
+  const put = (value, text, own) => { if (abs(value) < reach && !out.some((o) => abs(o.value - value) < (own ? 1e-9 : near))) out.push({ value, text, own }); };
+  for (const f of fields) if (!out.some((o) => abs(o.value - f.charges[axis].value) < near)) put(f.charges[axis].value, f.charges[axis].text, true);
+  const step = reach > 6 ? ceil(reach / 5) : reach > 2.4 ? 1 : 0.5;
+  for (let k = -ceil(reach / step); k <= reach / step; k++) put(k * step, step < 1 ? said(Fraction.of(`${k}/2`), true) : said(k, true), false);
+  return out;
+}
+
+function stage(c, state) {
+  const { frame, theme, keep, hands, w } = state;
+  const { fields, axis, picked, weighed, forces } = frame;
+  const on = layout(state);
+  const { at, size, reach, y: yOf } = places(state);
+  const first = forces.find((f) => !f.abelian)?.name;
+  // The verdict, over everything.
+  const { short } = verdict(frame);
+  const [tx, ty, tw, th] = on.title;
+  c.textAlign = "left";
+  const large = clamp(w / 30, 17, 25);
+  c.font = `${large}px ${SERIF}`;
+  c.fillStyle = theme.strong;
+  c.fillText(short, tx, ty + th - 10);
+  const tipped = frame.conditions.filter((q) => !q.ok).length;
+  const used = c.measureText(short).width;
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  const count = frame.conditions.length ? (tipped ? `${tipped} of ${frame.conditions.length} scales tip` : `${frame.conditions.length} of ${frame.conditions.length} scales level`) : "";
+  if (used + 24 + c.measureText(count).width < tw) c.fillText(count, tx + used + 16, ty + th - 11);
+
+  // The particles by their charge.
+  const [mx, my, mw, mh] = on.map;
+  box(c, mx, my, mw, mh, 8, theme.well, null);
+  c.font = `12px ${SANS}`;
+  if (axis) {
+    for (const { value, text, own } of ticks(fields, axis, reach, mh)) {
+      const py = yOf(value);
+      polyline(c, [[mx + MARGIN - 4, py], [mx + mw - 6, py]], value === 0 ? theme.rule : theme.line, value === 0 ? 1.4 : 1, own ? [] : [2, 5]);
+      c.textAlign = "right";
+      c.fillStyle = own ? theme.ink : theme.soft;
+      c.fillText(text, mx + MARGIN - 9, py + 4);
+    }
+    const force = forces.find((f) => f.name === axis);
+    c.textAlign = "left";
+    c.fillStyle = theme.soft;
+    const more = forces.filter((f) => f.abelian).length > 1 && hands;
+    c.fillText(`${more ? "↕ " : ""}charge ${force.short}${more ? " (tap for the next)" : ""}`, mx + 8, my + 15);
+  }
+  if (!fields.length) {
+    c.textAlign = "center";
+    c.fillStyle = theme.soft;
+    c.font = `14px ${SANS}`;
+    c.fillText(hands ? "Nothing here yet. Drag particles in from below." : "Nothing here yet", mx + mw / 2, my + mh / 2 - 10);
+  }
+  const scale = weighed && frame.conditions.find((q) => q.id === weighed);
+  const holding = keep.held?.id;
+  const order = [...fields].sort((a, b) => (a.id === picked || a.id === holding) - (b.id === picked || b.id === holding));
+  for (const f of order) {
+    const share = scale?.shares.find((s) => s.field === f.id);
+    const spot = f.id === holding && keep.held.moved ? [keep.held.x, keep.held.y] : at[f.id];
+    chip(c, f, spot, size, first, { theme, lit: f.id === picked, held: f.id === holding, dim: Boolean(scale && !share && !f.scalar) || Boolean(scale && f.scalar), words: share?.text, age: f.age });
+  }
+  if (on.tray) {
+    const [bx, by, bw, bh] = on.tray;
+    const out = keep.held?.id && keep.held.out;
+    box(c, bx, by, bw, bh, 8, out ? theme.veil(0.14) : null, out ? theme.strong : theme.line, 1, [5, 4]);
+    c.font = `12px ${SANS}`;
+    c.fillStyle = theme.soft;
+    if (keep.held?.id) {
+      c.textAlign = "center";
+      c.fillStyle = out ? theme.strong : theme.soft;
+      c.fillText("Drop it here to take it out", bx + bw / 2, by + bh / 2 + 4);
+    } else {
+      c.textAlign = "left";
+      if (bw > 430) {
+        c.fillText("Drag one", bx + 9, by + bh / 2 - 3);
+        c.fillText("in", bx + 9, by + bh / 2 + 12);
+      }
+      trayed(state).forEach((it, k) => {
+        const [x, y, a, b] = it.box;
+        box(c, x, y, a, b, 7, keep.near === k ? theme.veil(0.12) : theme.paper, theme.rule, 1, it.scalar ? [4, 3] : []);
+        const words = it.scalar ? "scalar" : !it.reps.length ? "alone" : it.twin ? forces.find((f) => f.name === it.reps[0].force).short : "";
+        dots(c, it, first, x + 4, y + 3, a - 8, b - (words ? 17 : 6), theme.ink);
+        if (words) {
+          c.textAlign = "center";
+          c.font = `11px ${SANS}`;
+          c.fillStyle = theme.soft;
+          c.fillText(words, x + a / 2, y + b - 5);
+        }
+      });
+      if (keep.held?.tray !== undefined && keep.held.moved) chip(c, { ...trayed(state)[keep.held.tray], id: "" }, [keep.held.x, keep.held.y], size, first, { theme, lit: true, held: true });
+    }
+  }
+  const all = scaled(state);
+  for (const it of all) balance(c, it, state, first);
+  if (!all.length) {
+    const [x, y, a, b] = on.scales;
+    c.textAlign = "center";
+    c.font = `14px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.fillText("No scale here could tip", x + a / 2, y + b / 2);
+  }
+}
+
+/** One pair of scales with what lies on it. */
+function balance(c, it, { frame: { picked, weighed, tilt }, theme }) {
+  const [x, y, w, h] = it.box;
+  const chosen = it.id === weighed;
+  if (chosen) box(c, x + 3, y + 2, w - 6, h - 4, 8, theme.well, theme.rule);
+  const small = h < 92;
+  c.textAlign = "center";
+  c.font = `${small ? 11 : 13}px ${SANS}`;
+  c.fillStyle = it.ok ? theme.soft : theme.strong;
+  c.fillText(fitted(c, it.label, w - 8), x + w / 2, y + (small ? 13 : 19));
+  const angle = tilt[it.id] ?? 0;
+  const foot = y + h - (small ? 17 : 26);
+  const arm = min(w * 0.33, 78, 1.1 * h);
+  const middle = [x + w / 2, foot - max(7, 0.17 * h)];
+  // The post and its foot.
+  polyline(c, [middle, [middle[0], foot]], theme.rule, 2);
+  polyline(c, [[middle[0] - arm * 0.35, foot], [middle[0] + arm * 0.35, foot]], theme.rule, 2);
+  const ends = [-1, 1].map((s) => [middle[0] + s * arm * cos(angle), middle[1] + s * arm * sin(angle)]);
+  polyline(c, ends, it.ok ? theme.ink : theme.strong, small ? 2 : 2.5);
+  disc(c, ...middle, small ? 2.5 : 3.5, theme.ink);
+  // What lies on each side, stacked, as high as it weighs.
+  const heavy = it.kind === "global" ? max(ceil(it.value / 2), 1) : max(it.left, it.right, 1e-9);
+  const most = middle[1] - y - (small ? 19 : 30) - arm * (small ? 0.12 : 0.2);
+  const wide = arm * (small ? 0.8 : 0.72);
+  ends.forEach(([ex, ey], side) => {
+    const own = it.kind === "global" ? pairs(it, side) : it.shares.filter((s) => (s.value > 0) === (side === 1)).map((s) => ({ ...s, value: abs(s.value) }));
+    let base = ey - 1.5;
+    for (const s of own) {
+      const high = max((s.value / heavy) * most, 1.5);
+      const mine = s.field === picked;
+      c.fillStyle = mine ? theme.strong : theme.bar;
+      c.fillRect(ex - wide / 2, base - high + 0.8, wide, max(high - 1, 0.8));
+      if (high > 12 && s.name !== "") {
+        c.font = `12px ${SERIF}`;
+        c.fillStyle = theme.paper;
+        c.textAlign = "center";
+        c.fillText(fitted(c, s.name ?? s.field, wide - 2), ex, base - high / 2 + 4);
+      }
+      base -= high;
+    }
+  });
+  c.textAlign = "center";
+  c.font = `${it.ok ? "" : "600 "}${small ? 11 : 13}px ${SANS}`;
+  c.fillStyle = it.ok ? theme.soft : theme.strong;
+  const sum = it.kind === "global" ? `${it.sum}: ${it.ok ? "even" : "odd"}` : it.ok ? "0" : it.sum;
+  c.fillText(sum, x + w / 2, y + h - (small ? 4 : 7));
+}
+/** Doublets dealt out to both sides in turn, so that only an odd one tips the beam. */
+function pairs({ value, shares }, side) {
+  const half = side === 1 ? ceil(value / 2) : floor(value / 2);
+  const all = shares.reduce((s, it) => s + it.value, 0) || 1;
+  return shares.map((s) => ({ field: s.field, value: (s.value * half) / all }));
+}
+
+// --- the strengths of the forces -------------------------------------------------------------------------------------------------
+const DASHES = [[], [9, 5], [2, 4], [12, 4, 2, 4], [5, 3], [1, 6]];
+/** The chart's frame and what its axes stand for. */
+function charted({ frame, params, w, h, head = 0, room = 0 }) {
+  const { lines, at, top } = frame;
+  const small = h - head - room < 170;
+  const size = small ? [34, head + 8, w - 34 - 46, h - head - room - 8 - 20] : [58, head + 26, w - 58 - 92, h - head - room - 26 - 48];
+  const low = at - 4 < 0 ? max(at - 4, -2) : at - 4;
+  const by = (name) => (params.charges !== "written" && frame.scales?.[name]?.value) || 1;
+  const starts = frame.forces.map((f) => f.inverse * by(f.name));
+  const high = clamp(ceil((max(...starts, 30) * 1.18) / 10) * 10, 40, 250);
+  const [x, y, a, b] = size;
+  return { size, small, low, top, high, by, x: (l) => x + ((l - low) / (top - low)) * a, y: (v) => y + b - (v / high) * b, value: (py) => ((y + b - py) / b) * high, lines };
+}
+function strengths(c, state, mini = false) {
+  const { frame, theme, keep, hands } = state;
+  const on = charted(state);
+  const { size: [x, y, a, b], small, low, top, high, by } = on;
+  c.font = `${small ? 11 : 13}px ${SANS}`;
+  const every = ceil((top - low) / (small ? 4 : 8));
+  const marks = [];
+  for (let l = ceil(low); l <= top; l++) if (l % every === 0) marks.push([l, power(l)]);
+  const up = high > 120 ? 40 : 20;
+  const levels = Array.from({ length: floor(high / up) + 1 }, (_, k) => [k * up, String(k * up)]);
+  axes(c, theme, on.size, { bottom: { at: on.x, ticks: marks, name: small ? null : "Energy in GeV" }, left: { at: on.y, ticks: levels, name: small ? null : "Weakness 1/α" } });
+  c.save();
+  c.beginPath();
+  c.rect(x, y, a, b);
+  c.clip();
+  if (!small) polyline(c, [[on.x(frame.at), y], [on.x(frame.at), y + b]], theme.line, 1, [3, 4]);
+  frame.lines.forEach(({ name, points }, k) => {
+    const lit = keep.pull?.name === name || keep.over === name;
+    polyline(c, points.map(([l, v]) => [on.x(l), on.y(v * by(name))]), lit ? theme.strong : theme.ink, lit ? 3 : small ? 1.5 : 2, DASHES[k % DASHES.length]);
+  });
+  c.restore();
+  // Each line's name at its right end, moved apart where they would cover each other.
+  const ends = frame.lines.map(({ name, points }) => {
+    const inner = points.map(([l, v]) => [l, v * by(name)]);
+    const cut = at(inner, top);
+    if (cut > 0 && cut <= high) return { name, px: x + a + 6, py: on.y(cut), away: "left" };
+    return { name, ...leaves(inner, on, frame.at) };
+  });
+  const side = ends.filter((e) => e.away === "left").sort((p, q) => p.py - q.py);
+  for (let i = 1; i < side.length; i++) side[i].py = max(side[i].py, side[i - 1].py + (small ? 11 : 15));
+  c.font = `${small ? 11 : 13}px ${SANS}`;
+  for (const e of ends) {
+    c.textAlign = e.away;
+    c.fillStyle = theme.ink;
+    c.fillText(fitted(c, frame.forces.find((f) => f.name === e.name).short, small ? 42 : 86), e.px, e.py + 4);
+  }
+  if (small) return;
+  for (const { log10, inverse } of frame.meet) if (inverse > 0 && inverse < high) disc(c, on.x(log10), on.y(inverse), 5, null, theme.strong, 1.5);
+  if (frame.meet.length) {
+    c.textAlign = "left";
+    c.font = `12px ${SANS}`;
+    c.fillStyle = theme.soft;
+    const three = frame.meet.map((m) => `${pairOf(frame, m)} at ${power(round(m.log10))} GeV`);
+    const one = frame.forces.length > 2 && frame.meet.length > 2 && max(...frame.meet.map((m) => m.log10)) - min(...frame.meet.map((m) => m.log10)) < 0.25;
+    c.fillText(fitted(c, one ? "They meet in one point" : `Equal: ${three.slice(0, 3).join(", ")}`, a), x, y - 9);
+  }
+  if (hands) {
+    for (const f of frame.forces) {
+      const v = f.inverse * by(f.name);
+      disc(c, on.x(frame.at), on.y(min(v, high)), keep.pull?.name === f.name ? 9 : 7, theme.paper, theme.strong, 2);
+    }
+  }
+  const scaled_ = frame.scales && state.params.charges !== "written" && Object.entries(frame.scales).filter(([, s]) => s.text !== "1");
+  if (scaled_?.length) {
+    c.font = `12px ${SANS}`;
+    c.textAlign = "right";
+    c.fillStyle = theme.soft;
+    c.fillText(scaled_.map(([n, s]) => `${frame.forces.find((f) => f.name === n).short}: 1/α × ${s.text}`).join(", "), x + a - 8, y + 16);
+  }
+}
+const pairOf = (frame, { one, two }) => [one, two].map((n) => frame.forces.find((f) => f.name === n).short).join(" and ");
+/** The height of a line made of straight pieces. */
+function at(points, l) {
+  const k = clamp(points.findIndex(([x]) => x >= l), 1, points.length - 1);
+  const [[a, v], [b, u]] = [points[k - 1], points[k]];
+  return a === b ? v : v + ((u - v) * (l - a)) / (b - a);
+}
+/** Where a line that ends above or below the picture has its name: beside its start. */
+function leaves(points, on, start) {
+  const v = clamp(at(points, start), on.high * 0.04, on.high * 0.95);
+  return { px: on.x(start) + 12, py: on.y(v) - 11, away: "start" };
+}
+
+// --- the Lagrangian -------------------------------------------------------------------------------------------------------------
+/** The lines of the Lagrangian with where each stands. */
+function written(c, state) {
+  const { frame, w, h, head = 0, room = 0 } = state;
+  const lines = lagrangian(frame);
+  const [x, y, a, b] = [w < 520 ? 12 : 24, head + 8, w - (w < 520 ? 24 : 48), h - head - room - 16];
+  const wide = max(...lines.map((l) => maths(c, l.math, 0, 0, 100, null))) / 100;
+  // The words stand beside the maths where there is room, and otherwise under it.
+  const beside = a > 760;
+  const least = beside ? 250 : 0;
+  const lead = clamp(a / 22, 24, 44);
+  const rows = lines.map((l) => (beside || !l.words ? 1.75 : 2.7));
+  const total = rows.reduce((s, v) => s + v, 0);
+  const size = clamp(min((a - lead - least - (beside ? 30 : 0)) / wide, b / total), 7, beside ? 19 : 21);
+  let py = y + max(0, (b - total * size) / 2);
+  return { x, lead, size, column: beside ? x + lead + wide * size + 30 : null, right: x + a, lines: lines.map((l, k) => { const box = [x, py, a, rows[k] * size]; py += rows[k] * size; return { ...l, box }; }) };
+}
+function equation(c, state) {
+  const { theme, frame, keep } = state;
+  const on = written(c, state);
+  c.textAlign = "left";
+  maths(c, "ℒ =", on.x, on.lines[0].box[1] + 1.15 * on.size, on.size, theme.strong);
+  for (const l of on.lines) {
+    const [bx, by, bw, bh] = l.box;
+    const lit = l.field && l.field === frame.picked;
+    if (lit || (keep.line && keep.line === (l.field ?? l.force))) box(c, bx + on.lead - 6, by, bw - on.lead + 6, bh - 0.12 * on.size, 5, theme.well, lit ? theme.rule : null);
+    c.textAlign = "left";
+    maths(c, l.math, bx + on.lead, by + 1.15 * on.size, on.size, lit ? theme.strong : theme.ink);
+    if (!l.words) continue;
+    c.font = `${clamp(on.size * 0.74, 8, 13)}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    if (on.column) c.fillText(fitted(c, l.words, on.right - on.column), on.column, by + 1.1 * on.size);
+    else c.fillText(fitted(c, l.words, bw - on.lead - on.size), bx + on.lead + on.size, by + 2.12 * on.size);
+  }
+}
+
+function draw(c, state) {
+  ({ balance: stage, forces: strengths, lagrangian: equation })[state.params.show](c, state);
+}
+const chart = (c, state) => strengths(c, { ...state, hands: false, keep: {} });
+
+// --- what a hand can do ----------------------------------------------------------------------------------------------------------
+let gestures = 0;
+/** What is done to it shows at once where time stands still. */
+const tell = (view, ...what) => { view.act(...what); if (!view.playing) view.act("settle"); };
+/** The charge at a height, on the steps that this universe counts in. */
+function snapped(charge, grain) {
+  return String(Fraction.of(`${round(charge * grain)}/${grain}`));
+}
+const chipAt = (state, p) => {
+  const { at, size } = places(state);
+  const hits = state.frame.fields.filter((f) => abs(p.x - at[f.id][0]) <= size.w / 2 + 3 && abs(p.y - at[f.id][1]) <= size.h / 2 + 3);
+  return hits.find((f) => f.id === state.frame.picked) ?? hits.at(-1);
+};
+const pointAt = (state, p) => {
+  const on = charted(state);
+  const reach = p.touch ? 30 : 18;
+  return state.frame.forces.map((f) => ({ name: f.name, by: on.by(f.name), far: hypot(p.x - on.x(state.frame.at), p.y - on.y(min(f.inverse * on.by(f.name), on.high))) })).filter((f) => f.far < reach).sort((a, b) => a.far - b.far)[0];
+};
+/** Which line of the Lagrangian is under a point. It is measured as `Recorder` does, near enough. */
+const rough = { font: "", measureText(text) { return { width: 0.5 * parseFloat(/([\d.]+)px/.exec(this.font)[1]) * [...text].length }; }, fillText() {} };
+const lineAt = (state, p) => written(rough, state).lines.find((l) => inside(l.box, p));
+
+const hand = {
+  scroll: "free",
+  cursor: "default",
+  down(p, state, view) {
+    const { frame, keep, params } = state;
+    if (params.show === "forces") {
+      const it = pointAt(state, p);
+      if (!it) return false;
+      keep.pull = { ...it, gesture: ++gestures };
+      return true;
+    }
+    if (params.show === "lagrangian") {
+      const l = lineAt(state, p);
+      if (l?.field) tell(view, "pick", l.field === frame.picked ? null : l.field);
+      return "loose";
+    }
+    const on = layout(state);
+    const field = chipAt(state, p);
+    if (field) {
+      const { at, reach } = places(state);
+      keep.range = reach;
+      keep.held = { id: field.id, from: [p.x, p.y], by: [at[field.id][0] - p.x, at[field.id][1] - p.y], x: p.x, y: p.y, gesture: ++gestures, moved: false, was: field.id === frame.picked };
+      tell(view, "pick", field.id);
+      return true;
+    }
+    const k = trayed(state).findIndex((it) => inside(it.box, p));
+    if (k >= 0) {
+      keep.held = { tray: k, from: [p.x, p.y], x: p.x, y: p.y, moved: false };
+      return true;
+    }
+    const scale = scaled(state).find((it) => inside(it.box, p));
+    if (scale) tell(view, "weigh", scale.id === frame.weighed ? null : scale.id);
+    else if (frame.axis && p.x < on.map[0] + 170 && p.y > on.map[1] && p.y < on.map[1] + 24) tell(view, "axis");
+    else tell(view, "pick", null);
+    return "loose";
+  },
+  move(p, state, view) {
+    const { frame, keep, params } = state;
+    if (params.show === "forces") {
+      if (keep.pull) tell(view, "strength", keep.pull.name, round((charted(state).value(p.y) / keep.pull.by) * 10) / 10, keep.pull.gesture);
+      return;
+    }
+    const { held } = keep;
+    if (!held) return;
+    if (!held.moved && hypot(p.x - held.from[0], p.y - held.from[1]) < 4) return;
+    held.moved = true;
+    const on = layout(state);
+    if (held.tray !== undefined) return void Object.assign(held, { x: p.x, y: p.y });
+    Object.assign(held, { x: p.x + held.by[0], y: p.y + held.by[1], out: Boolean(on.tray) && inside(on.tray, p, 4) });
+    const { inner: [x0, wide], charge } = places(state);
+    if (frame.axis) (keep.x ??= {})[held.id] = (held.x - x0) / max(wide, 1);
+    if (!frame.axis || held.out) return;
+    const text = snapped(clamp(charge(held.y), -keep.range, keep.range), frame.grain);
+    if (text !== held.last) tell(view, "move", held.id, frame.axis, (held.last = text), held.gesture);
+  },
+  up(p, state, view) {
+    const { frame, keep } = state;
+    const { held } = keep;
+    keep.held = keep.range = keep.pull = null;
+    if (!held) return;
+    if (held.id) {
+      if (held.moved && held.out) tell(view, "drop", held.id);
+      else if (!held.moved && held.was) tell(view, "pick", null);
+      return;
+    }
+    const it = frame.tray[held.tray];
+    const { map } = layout(state);
+    if (held.moved && !inside(map, p)) return;
+    const on = places(state);
+    const at = held.moved && frame.axis ? snapped(on.charge(p.y), frame.grain) : "0";
+    if (frame.axis) { // nothing else moves out of the way
+      const share = (px) => (px - on.inner[0]) / max(on.inner[1], 1);
+      for (const [id, [px]] of Object.entries(on.at)) (keep.x ??= {})[id] = share(px);
+      if (held.moved) keep.dropped = { x: share(p.x), there: frame.order };
+    }
+    tell(view, "put", it.spec, it.scalar, frame.axis ? { [frame.axis]: at } : {});
+  },
+  cancel(_, { keep }) {
+    keep.held = keep.range = keep.pull = null;
+  },
+  over(p, state) {
+    const { keep, params } = state;
+    const was = JSON.stringify([keep.near, keep.over, keep.line]);
+    keep.near = params.show === "balance" ? trayed(state).findIndex((it) => inside(it.box, p)) : -1;
+    keep.over = params.show === "forces" ? pointAt(state, p)?.name : undefined;
+    const l = params.show === "lagrangian" ? lineAt(state, p) : null;
+    keep.line = l?.field ?? l?.force;
+    return JSON.stringify([keep.near, keep.over, keep.line]) !== was;
+  },
+  leave(_, { keep }) {
+    keep.near = -1;
+    keep.over = keep.line = undefined;
+  },
+  /** Left and right go from particle to particle, up and down change the charge of the one that is picked, + and − how often it is there, and Delete takes it out. */
+  key(key, { frame, params }, view) {
+    if (params.show === "forces") return false;
+    const { fields, picked, axis, grain } = frame;
+    const k = fields.findIndex((f) => f.id === picked);
+    const field = fields[k];
+    if (key === "ArrowLeft" || key === "ArrowRight") {
+      if (!fields.length) return false;
+      const by = key === "ArrowLeft" ? -1 : 1;
+      tell(view, "pick", fields[k < 0 ? (by > 0 ? 0 : fields.length - 1) : (k + by + fields.length) % fields.length].id);
+      return true;
+    }
+    if (key === "Escape" && field) return tell(view, "pick", null), true;
+    if (!field) return false;
+    if ((key === "ArrowUp" || key === "ArrowDown") && axis) {
+      const now = Fraction.of(field.charges[axis].text.replace("−", "-").replace("+", ""));
+      tell(view, "move", field.id, axis, String(now.plus(`${key === "ArrowUp" ? 1 : -1}/${grain}`)), 0);
+      return true;
+    }
+    if (key === "+" || key === "=" || key === "-") return tell(view, "alter", field.id, { copies: max(1, field.copies + (key === "-" ? -1 : 1)) }), true;
+    if (key === "Delete" || key === "Backspace") return tell(view, "drop", field.id), true;
+    return false;
+  },
+};
+return { layout, places, scaled, charted, written, draw, chart, hand };
+})();
+
+// demos/kit/controls.js
+const m_demos_kit_controls_js = (() => {
+// A demo's settings as a form, and the small things that it shares with the rest of a panel.
+
+const { chosen, holds } = m_demos_kit_define_js;
+
+const make = (tag, name, parent, text) => {
+  const e = document.createElement(tag);
+  if (name) e.className = name;
+  if (text !== undefined) e.textContent = text;
+  parent?.append(e);
+  return e;
+};
+/** Sets a text only where it changed, so that a selection in it survives. */
+const put = (e, text) => e.textContent !== text && (e.textContent = text);
+/** Whether somebody is typing in a field, which then keeps what they have so far. It may have been moved to another window. */
+const typing = (field) => (field.ownerDocument ?? document).activeElement === field;
+
+/** A number as a field shows it. A long one goes by powers of ten, 1e8 for 100000000, or its box would cut it off. */
+const tidy = (v) => {
+  const kept = +v.toPrecision(5);
+  const [plain, short] = [String(kept), kept.toExponential().replace("e+", "e")];
+  return plain.length > 7 && short.length < plain.length ? short : plain;
+};
+/** A field for a number, with its unit after it. */
+function box(parent, p) {
+  const wrap = make("span", "exact", parent);
+  const field = make("input", "", wrap);
+  Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
+  if (p.unit) make("span", "", wrap, p.unit);
+  return field;
+}
+/** From how many letters on the words of a choice are a list that opens, and no row of buttons, in a panel that has little room. */
+const LONG = 45;
+let forms = 0;
+/**
+ * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
+ * with `advanced: true` they are the only ones. Where a demo has `groups`, each is a page of the form with a tab for it, and has all of its settings,
+ * advanced or not. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
+ */
+function controls(view, parent, { advanced = false } = {}) {
+  const { demo } = view;
+  const form = make("form", "controls", parent);
+  const id = `qmkit${++forms}`;
+  form.addEventListener("submit", (e) => e.preventDefault());
+  const pages = demo.groups && !advanced ? tabs(demo, form, id) : null;
+  const rows = Object.entries(demo.params).filter(([, p]) => (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
+    const place = p.group ? pages[p.group] : form;
+    const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
+    const off = () => Boolean(p.off?.(view.params));
+    const gone = () => Boolean(p.when && !p.when(view.params));
+    const note = (parent) => p.note && make("small", "", parent, p.note);
+    if (p.kind === "several") {
+      const set = make("fieldset", "choice several", place);
+      const legend = make("legend", "", set, label());
+      const inputs = p.options.map(([value, text]) => {
+        const l = make("label", "", set);
+        const input = Object.assign(make("input", "", l), { type: "checkbox", name: `${id}-${name}`, value });
+        input.dataset.param = name;
+        make("span", "", l, text);
+        input.addEventListener("input", () => {
+          const others = chosen(view.params[name]).filter((v) => v !== value);
+          change({ [name]: [...others, ...(input.checked ? [value] : [])].join("+") || "none" });
+        });
+        return [input, value];
+      });
+      note(set);
+      return () => {
+        put(legend, label());
+        set.disabled = off();
+        set.hidden = gone();
+        const now = chosen(view.params[name]);
+        for (const [input, value] of inputs) input.checked = now.includes(value);
+      };
+    }
+    if (p.kind === "choice" && pages && p.options.length > 3 && p.options.reduce((n, [, text]) => n + text.length, 0) > LONG) {
+      const row = make("label", "field pick", place);
+      const words = make("span", "", row);
+      const pick = make("select", "", row);
+      pick.dataset.param = name;
+      p.options.forEach(([, text], i) => (make("option", "", pick, text).value = String(i)));
+      note(row);
+      pick.addEventListener("change", () => change({ [name]: p.options[pick.value][0] }));
+      return () => {
+        put(words, label());
+        pick.disabled = off();
+        row.hidden = gone();
+        const now = String(p.options.findIndex(([value]) => value === view.params[name]));
+        if (pick.value !== now) pick.value = now;
+      };
+    }
+    if (p.kind === "choice") {
+      const set = make("fieldset", "choice", place);
+      const legend = make("legend", "", set, label());
+      const inputs = p.options.map(([value, text]) => {
+        const l = make("label", "", set);
+        const input = Object.assign(make("input", "", l), { type: "radio", name: `${id}-${name}`, value: String(value) });
+        input.dataset.param = name;
+        make("span", "", l, text);
+        input.addEventListener("input", () => change({ [name]: value }));
+        return [input, value];
+      });
+      note(set);
+      return () => {
+        put(legend, label());
+        set.disabled = off();
+        set.hidden = gone();
+        for (const [input, value] of inputs) input.checked = view.params[name] === value;
+      };
+    }
+    const row = make("label", "slide", place);
+    const words = make("span", "", row);
+    const field = p.exact ? box(row, p) : null;
+    const output = field ? null : make("output", "", row);
+    const input = make("input", "", row);
+    const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
+    Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
+    input.dataset.param = name;
+    note(row);
+    // On a slider that goes by ratios, three digits are as fine as a hand is.
+    const from = (s) => (p.log ? Math.min(Math.max(+(p.min * (p.max / p.min) ** (s / 1000)).toPrecision(3), p.min), p.max) : s);
+    const to = (v) => (p.log ? Math.round((1000 * Math.log(v / p.min)) / Math.log(p.max / p.min)) : v);
+    input.addEventListener("input", () => change({ [name]: from(+input.value) }));
+    if (field) {
+      field.dataset.exact = name;
+      field.addEventListener("change", () => {
+        const v = Number(field.value);
+        if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
+        field.value = tidy(view.params[name]);
+      });
+    }
+    return () => {
+      const v = view.params[name];
+      put(words, label());
+      // The label around them names the first of the two, which is what shows the value, so the slider has to be told its own name.
+      input.setAttribute("aria-label", label());
+      input.setAttribute("aria-valuetext", p.text(v, view.params));
+      const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
+      if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
+      if (output) output.value = p.text(v, view.params);
+      else if (!typing(field)) field.value = tidy(v);
+      if (+input.value !== to(v)) input.value = to(v);
+      input.disabled = off();
+      if (field) field.disabled = off();
+      row.hidden = gone();
+      row.classList.toggle("off", input.disabled);
+    };
+  });
+  const show = () => rows.forEach((f) => f());
+  const change = (params) => {
+    view.set(params);
+    show();
+  };
+  const presets = advanced ? [] : Object.entries(demo.presets ?? {});
+  if (presets.length && pages) {
+    const pick = make("select", "presets");
+    pick.setAttribute("aria-label", "Something to try");
+    make("option", "", pick, "Something to try…").value = "";
+    for (const [text] of presets) make("option", "", pick, text).value = text;
+    pick.addEventListener("change", () => demo.presets[pick.value] && change(demo.presets[pick.value]));
+    form.prepend(pick);
+    rows.push(() => { // it goes on naming a preset for as long as everything is as that has it
+      const now = presets.find(([, params]) => Object.entries(params).every(([k, v]) => view.params[k] === v))?.[0] ?? "";
+      if (pick.value !== now) pick.value = now;
+    });
+  } else if (presets.length) {
+    const row = make("div", "buttons inline", form);
+    for (const [text, params] of presets) {
+      const b = make("button", "", row, text);
+      b.type = "button";
+      b.addEventListener("click", () => change(params));
+    }
+  }
+  if (!advanced && demo.clock && holds(demo)) rows.push(staying(view, form));
+  show();
+  view.on("frame", show);
+  return form;
+}
+
+/** A row of tabs and a page for each of a demo's groups, of which one shows. The arrow keys go from tab to tab. */
+function tabs({ groups }, form, id) {
+  const row = make("div", "groups", form);
+  row.setAttribute("role", "tablist");
+  const all = groups.map(([group, words]) => {
+    const tab = make("button", "", row, words);
+    Object.assign(tab, { type: "button", id: `${id}-tab-${group}` });
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", `${id}-${group}`);
+    const page = make("div", "group", form);
+    page.id = `${id}-${group}`;
+    page.setAttribute("role", "tabpanel");
+    page.setAttribute("aria-labelledby", tab.id);
+    return { group, tab, page };
+  });
+  const open = (it) => {
+    for (const { tab, page } of all) {
+      const on = page === it.page;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      page.hidden = !on;
+    }
+  };
+  all.forEach((it, i) => {
+    it.tab.addEventListener("click", () => open(it));
+    it.tab.addEventListener("keydown", (e) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      const next = all[(i + by + all.length) % all.length];
+      open(next);
+      next.tab.focus();
+    });
+  });
+  open(all[0]);
+  return Object.fromEntries(all.map(({ group, page }) => [group, page]));
+}
+
+/** Whether the picture stays at one time whatever is set, and at which. */
+function staying(view, form) {
+  const { clock } = view.demo;
+  const row = make("div", "stay", form);
+  const label = make("label", "", row);
+  const on = Object.assign(make("input", "", label), { type: "checkbox" });
+  make("span", "", label, "Stay at t =");
+  const field = box(row, { min: 0, unit: clock.real?.unit ?? clock.unit });
+  field.setAttribute("aria-label", "The time to stay at");
+  const note = make("small", "", row);
+  note.setAttribute("role", "status");
+  const now = () => view.probing ?? view.t * (clock.real ? view.real : 1);
+  on.addEventListener("input", () => (view.probe(on.checked ? undefined : null), show()));
+  field.addEventListener("change", () => {
+    if (field.value !== "" && Number(field.value) >= 0) view.probe(Number(field.value), { real: true });
+    show();
+  });
+  const show = () => {
+    const held = view.probing !== null;
+    if (on.checked !== held) on.checked = held;
+    if (!typing(field)) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
+    const short = held && now() > view.end * view.real * (1 + 1e-9);
+    put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
+      : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
+  };
+  view.on("way", show);
+  view.on("play", show);
+  return show;
+}
+return { make, put, typing, controls };
+})();
+
+// demos/parts/universe-tools.js
+const m_demos_parts_universe_tools_js = (() => {
+// The controls of demos/universe.js that settings and buttons can't be: a row for each force and each particle, with everything about it to choose, the strengths of the forces,
+// and the numbers and the file for those who want them. Plain elements, in the site's own style. Only the site calls this, so it is also what keeps a universe over a reload.
+
+const { GROUPS, FORCES_MOST, FIELDS, abelianOf, choices, fate, file, forceOf, isU1, latex, simpleOf } = m_demos_parts_universe_js;
+const { make, put, typing } = m_demos_kit_controls_js;
+
+const SLOT = "qmkit-universe-made";
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+const nameOf = (name) => capital(forceOf(name).words);
+
+function button(parent, text, press, label) {
+  const b = make("button", "", parent, text);
+  b.type = "button";
+  if (label) b.setAttribute("aria-label", label);
+  b.addEventListener("click", press);
+  return b;
+}
+/** A list that opens. `options` are `[value, words]`; it is made anew only when they change. */
+function picker(parent, label, press) {
+  const e = make("select", "", parent);
+  e.setAttribute("aria-label", label);
+  let now = "";
+  e.addEventListener("change", () => press(e.value, e));
+  return (options, value) => {
+    const key = JSON.stringify(options);
+    if (key !== now) {
+      now = key;
+      e.replaceChildren(...options.map(([v, words]) => Object.assign(document.createElement("option"), { value: v, textContent: words })));
+    }
+    if (e.value !== value) e.value = value;
+  };
+}
+
+function bench(view, parent) {
+  parent.classList.add("bench");
+  const act = (...what) => { view.act(...what); if (!view.playing) view.act("settle"); };
+  const keep = keeper(act);
+
+  const forces = part(parent, "Forces");
+  const list = make("div", "rows", forces);
+  const more = make("div", "line", forces);
+  const kind = picker(more, "Kind of the new force", () => {});
+  kind(GROUPS.map((g) => [g, g === "U(1)" ? "U(1), like electric charge" : g]), "U(1)");
+  const adds = button(more, "Add a force", () => act("force", "add", more.querySelector("select").value));
+
+  const matter = part(parent, "Particles");
+  const chips = make("div", "chips", matter);
+  const editor = make("div", "rows editor", matter);
+  const lines = make("div", "line", matter);
+  button(lines, "Add matter", () => act("put", {}, false));
+  button(lines, "Add a scalar", () => act("put", {}, true));
+
+  const deep = make("details", "", parent);
+  make("summary", "", deep, "The numbers and the file");
+  const inner = make("div", "sheet", deep);
+  const show = [forceRows(list, act), chipRow(chips, act), fieldRows(editor, act), numbers(inner), filed(inner, view, act)];
+  const follow = () => {
+    const { frame } = view.shown;
+    adds.disabled = Object.keys(frame.universe.group).length >= FORCES_MOST;
+    for (const b of lines.children) b.disabled = Object.keys(frame.universe.fermions).length + Object.keys(frame.universe.scalars).length >= FIELDS;
+    for (const f of show.slice(0, 3)) f(frame);
+    if (deep.open) for (const f of show.slice(3)) f(frame);
+    keep(frame);
+  };
+  deep.addEventListener("toggle", () => view.shown && follow());
+  view.on("frame", follow);
+  if (view.shown) follow();
+}
+function part(parent, title) {
+  const e = make("section", "", parent);
+  make("h3", "", e, title);
+  return e;
+}
+
+/** A row for each force: its group, and how strong it is where the lines start. */
+function forceRows(parent, act) {
+  const rows = new Map();
+  let gesture = 0;
+  return ({ universe: { group, start }, forces }) => {
+    for (const [name, it] of rows) if (!Object.hasOwn(group, name)) { it.row.remove(); rows.delete(name); }
+    for (const [name, is] of Object.entries(group)) {
+      if (!rows.has(name)) {
+        const row = make("div", "force", parent);
+        const head = make("div", "line", row);
+        make("span", "name", head, nameOf(name));
+        const pick = isU1(is) ? null : picker(head, `Group of the ${forceOf(name).words}`, (v) => act("force", "change", name, v));
+        if (!pick) make("span", "fixed", head, is);
+        const out = button(head, "×", () => act("force", "remove", name), `Take away the ${forceOf(name).words}`);
+        out.className = "out-of";
+        const slide = make("label", "slide", row);
+        make("span", "", slide, "Weakness 1/α");
+        const said = make("output", "", slide);
+        const input = make("input", "", slide);
+        Object.assign(input, { type: "range", min: 1, max: 160, step: 0.1 });
+        input.setAttribute("aria-label", `1/α of the ${forceOf(name).words}`);
+        input.addEventListener("pointerdown", () => gesture++);
+        input.addEventListener("input", () => act("strength", name, +input.value, `slider ${name} ${gesture}`));
+        rows.set(name, { row, pick, input, said, out });
+      }
+      const { pick, input, said, out } = rows.get(name);
+      pick?.(GROUPS.filter((g) => !isU1(g)).concat(GROUPS.includes(is) ? [] : [is]).map((g) => [g, g]), is);
+      const v = start.inverse[name];
+      if (Math.abs(+input.value - v) > 0.05) input.value = v;
+      const own = forces.find((f) => f.name === name);
+      put(said, `${v.toFixed(1)}`);
+      input.setAttribute("aria-valuetext", `${v.toFixed(1)}${own ? `, ${fate(own)}` : ""}`);
+      out.disabled = Object.keys(group).length < 2;
+    }
+  };
+}
+
+/** A button for each particle, to pick it. */
+function chipRow(parent, act) {
+  let now = "";
+  return ({ universe: u, picked }) => {
+    const ids = [...Object.keys(u.fermions), ...Object.keys(u.scalars)];
+    if (now !== ids.join()) {
+      now = ids.join();
+      parent.replaceChildren();
+      for (const id of ids) button(parent, id, (e) => act("pick", e.currentTarget.getAttribute("aria-pressed") === "true" ? null : id), Object.hasOwn(u.scalars, id) ? `Scalar ${id}` : `Particle ${id}`).dataset.id = id;
+    }
+    for (const b of parent.children) b.setAttribute("aria-pressed", String(b.dataset.id === picked));
+  };
+}
+
+/** Everything about the particle that is picked. */
+function fieldRows(parent, act) {
+  let now = "";
+  let rows = [];
+  const hint = make("p", "key", parent, "Pick a particle to change what it feels.");
+  const box = make("div", "rows", parent);
+  return ({ universe: u, picked, touched }) => {
+    const spec = u.fermions[picked] ?? u.scalars[picked];
+    const own = touched && spec;
+    hint.hidden = Boolean(own);
+    box.hidden = !own;
+    if (!own) return;
+    const key = JSON.stringify([picked, u.group]);
+    if (key !== now) {
+      now = key;
+      box.replaceChildren();
+      rows = [];
+      const row = (words) => { const l = make("label", "line", box); make("span", "name", l, words); return l; };
+      for (const name of simpleOf(u)) {
+        const set = picker(row(nameOf(name)), `${picked} under the ${forceOf(name).words}`, (v) => act("alter", picked, { [name]: v === "1" ? null : v.startsWith("[") ? JSON.parse(v) : v }));
+        rows.push((s) => {
+          const all = choices(u.group[name]).map(([w, text]) => [typeof w === "string" ? w : JSON.stringify(w), w === "1" ? "doesn't feel it" : `as a ${text}`]);
+          const is = s[name] === undefined ? "1" : typeof s[name] === "string" ? s[name] : JSON.stringify(s[name]);
+          set(all.some(([w]) => w === is) ? all : [...all, [is, `as ${is}`]], is);
+        });
+      }
+      for (const name of abelianOf(u)) {
+        const l = row(`Charge ${forceOf(name).short}`);
+        const wrap = make("span", "exact", l);
+        const step = (k) => act("nudge", picked, name, k);
+        button(wrap, "−", (e) => (e.preventDefault(), step(-1)), `Less charge ${forceOf(name).short}`);
+        const field = make("input", "", wrap);
+        Object.assign(field, { type: "text", inputMode: "text", autocomplete: "off" });
+        field.setAttribute("aria-label", `Charge ${forceOf(name).short} of ${picked}, a whole number or a fraction such as 1/6`);
+        field.addEventListener("change", () => act("alter", picked, { [name]: field.value.trim().replace("−", "-").replace(/^\+/u, "") || "0" }));
+        button(wrap, "+", (e) => (e.preventDefault(), step(1)), `More charge ${forceOf(name).short}`);
+        rows.push((s) => { const v = String(s[name] ?? 0); if (!typing(field) && field.value !== v) field.value = v; });
+      }
+      const l = row("Copies");
+      const wrap = make("span", "exact", l);
+      button(wrap, "−", (e) => (e.preventDefault(), act("more", picked, -1)), "One copy less");
+      const n = make("output", "", wrap);
+      button(wrap, "+", (e) => (e.preventDefault(), act("more", picked, 1)), "One copy more");
+      rows.push((s) => put(n, String(s.copies ?? 1)));
+      const last = make("div", "line", box);
+      button(last, "Take it out", () => act("drop", picked));
+      button(last, "Add its mirror partner", () => act("partner", picked));
+    }
+    for (const f of rows) f(spec);
+  };
+}
+
+/** The table of charges, and every condition with what each particle brings. */
+function numbers(parent) {
+  const [a, b, c] = ["What each particle feels", "What each scale weighs", "One loop: dg/d ln μ = b g³/16π²"].map((title) => {
+    const e = make("div", "", parent);
+    make("h3", "", e, title);
+    return make("table", "readings", make("div", "sideways", e));
+  });
+  let was = "";
+  return ({ fields, conditions, forces, meet }) => {
+    const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), forces]);
+    if (key === was) return;
+    was = key;
+    table(a, ["", ...forces.map((f) => f.short), "states", "copies"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies)]));
+    table(b, ["", "sum", "from"], conditions.map((q) => [q.label, `${q.sum}${q.ok ? "" : q.kind === "global" ? ", odd" : ", not 0"}`, q.shares.map((s) => `${s.field} ${s.text}`).join(", ") || "nothing"]));
+    table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `10^${v.toFixed(1)} GeV`).join(", ") || "never"])
+      .concat(meet.map((m) => [`${forceOf(m.one).short} = ${forceOf(m.two).short}`, "", m.inverse.toFixed(1), `equal at 10^${m.log10.toFixed(1)} GeV`])));
+  };
+}
+function table(e, head, rows) {
+  e.replaceChildren();
+  const top = make("tr", "", make("thead", "", e));
+  for (const text of head) make("th", "", top, text).scope = "col";
+  const body = make("tbody", "", e);
+  for (const row of rows) {
+    const tr = make("tr", "", body);
+    row.forEach((text, k) => { const cell = make(k ? "td" : "th", "", tr, text); if (!k) cell.scope = "row"; });
+  }
+}
+
+/** The universe as text: to copy, to save, to change by hand and to open. */
+function filed(parent, view, act) {
+  const e = make("div", "", parent);
+  make("h3", "", e, "The universe as a file");
+  const text = make("textarea", "", e);
+  Object.assign(text, { rows: 9, spellcheck: false });
+  text.setAttribute("aria-label", "The universe as JSON");
+  const row = make("div", "line", e);
+  const said = make("p", "key", e, "");
+  said.setAttribute("role", "status");
+  const copy = (what, words) => async () => {
+    try {
+      await navigator.clipboard.writeText(what());
+      put(said, words);
+    } catch {
+      put(said, "This browser doesn't let a page copy. Select the text instead.");
+    }
+  };
+  const take = (words) => {
+    act("load", words);
+    view.settled().then(() => { const { refused } = view.shown.frame; put(said, refused ? `That can't be opened: ${refused}.` : "Opened."); });
+  };
+  button(row, "Use this text", () => take(text.value));
+  button(row, "Copy", copy(() => text.value, "Copied."));
+  button(row, "Save", () => {
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text.value], { type: "application/json" })), download: "universe.json" });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  const from = make("input", "", e);
+  Object.assign(from, { type: "file", accept: ".json,application/json", hidden: true });
+  from.addEventListener("change", async () => { const [it] = from.files; from.value = ""; if (it) take(it.size > 1e5 ? "" : await it.text()); });
+  button(row, "Open", () => from.click());
+  button(row, "Copy the Lagrangian (LaTeX)", copy(() => latex(view.shown.frame), "Copied, as LaTeX."));
+  let was = "";
+  return ({ universe }) => {
+    const now = file(universe);
+    if (now === was || typing(text)) return;
+    was = now;
+    text.value = now;
+  };
+}
+
+/** What was made by hand comes back after a reload, in this tab of the browser, unless a new start has been made since. */
+function keeper(act) {
+  let last = null;
+  try {
+    const was = JSON.parse(sessionStorage.getItem(SLOT) ?? "null");
+    if (was) act("load", JSON.stringify(was));
+  } catch { /* nothing is kept here */ }
+  return ({ touched, universe }) => {
+    const now = touched ? universe : null;
+    if (now === last) return;
+    last = now;
+    try {
+      if (now) sessionStorage.setItem(SLOT, JSON.stringify(now));
+      else sessionStorage.removeItem(SLOT);
+    } catch { /* as above */ }
+  };
+}
+return { bench };
+})();
+
+// demos/universe.js
+const m_demos_universe_js = (() => {
+// Build your own universe: choose its forces and its particles, and see at once whether it holds together. For every condition that a quantum theory of forces has to
+// meet there is a pair of scales. js/gauge.js works them out, demos/parts/universe.js has the presets and the words, demos/parts/universe-view.js the pictures and the
+// hand, demos/parts/universe-tools.js the controls that only the site has, and docs/universe.md what it all means.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { Fraction, representation } = m_js_gauge_js;
+const { UNIVERSES, WEIGHS, abelianOf, add, addForce, change, changeForce, families, fate, forceOf, judge, listed, mirrored, opened, readRep, remove, removeForce, simpleOf, strength, tray, universe, verdict } = m_demos_parts_universe_js;
+const { chart, draw, hand } = m_demos_parts_universe_view_js;
+const { bench } = m_demos_parts_universe_tools_js;
+
+const { abs, cos, exp, floor, max, min, sign, sin, sqrt } = Math;
+const TIP = 0.3; // radians, the most that a beam tips
+const [RATE, SWING] = [2.6, 7]; // how fast a beam comes to rest, and how fast it swings meanwhile, a second
+const CALM = 3; // seconds after which everything is at rest
+
+/** The least common multiple of the denominators of all charges, and of 6: the steps that a hand moves charges by. */
+function grainOf(u) {
+  let l = 1n;
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  for (const spec of [...Object.values(u.fermions), ...Object.values(u.scalars)]) for (const name of abelianOf(u)) { const { d } = Fraction.of(spec[name] ?? 0); l = (l * d) / gcd(l, d); }
+  return l === 1n || 6n % l === 0n ? 6 : Number(l) > 60 ? 60 : Number(l);
+}
+const rest = ({ ok, value, left, right, kind }) => (ok ? 0 : kind === "global" ? 0.6 * TIP : sign(value) * TIP * (0.35 + 0.65 * sqrt(abs(value) / (left + right))));
+
+class Universe {
+  t = 0;
+  touched = false;
+  picked = null;
+  weighed = null;
+  refused = null;
+  past = [];
+  beams = new Map(); // of each pair of scales: where its beam was, how fast it moved, when, and where it goes
+  born = new Map(); // when each particle came
+  glide = new Map(); // where a particle was before its charge changed, and when
+  #known = null;
+  constructor(params) {
+    this.params = params;
+    this.full = universe(params.universe, params.families);
+    this.axis = abelianOf(this.full)[0] ?? null;
+    this.grain = grainOf(this.full);
+    this.now = { ...this.full, fermions: {}, scalars: {} };
+    this.#show();
+  }
+  /** What comes by itself, until a hand does something: the particles one after the other, and then one of them has its charge changed and put back. */
+  #show() {
+    const { full } = this;
+    const ids = [...Object.keys(full.fermions).map((id) => ["fermions", id]), ...Object.keys(full.scalars).map((id) => ["scalars", id])];
+    const gap = min(0.75, 4.4 / max(ids.length, 1));
+    this.script = ids.map(([kind, id], k) => ({ t: 0.5 + k * gap, do: () => { this.now = { ...this.now, [kind]: { ...this.now[kind], [id]: full[kind][id] } }; this.born.set(id, this.t); } }));
+    const all = 0.5 + ids.length * gap + 1.8;
+    this.end = all;
+    const id = Object.keys(full.fermions).at(-1);
+    if (id && this.axis && judge(full).free) {
+      const charge = Fraction.of(full.fermions[id][this.axis] ?? 0);
+      const to = (k) => () => { this.#from(id); this.now = change(full, id, { [this.axis]: String(charge.plus(`${k}/${this.grain}`)) }); this.picked = k ? id : null; };
+      this.script.push(...[-1, -2, -3].map((k, i) => ({ t: all + 0.3 * i, do: to(k) })), ...[-2, -1, 0].map((k, i) => ({ t: all + 3 + 0.3 * i, do: to(k) })));
+      this.end = all + 6.2;
+    }
+    this.#weigh();
+  }
+  #from(id) {
+    const spec = this.now.fermions[id] ?? this.now.scalars[id];
+    if (spec && this.axis) this.glide.set(id, { was: this.#seen(id, Number(Fraction.of(spec[this.axis] ?? 0))), at: this.t, axis: this.axis });
+  }
+  #seen(id, value) {
+    const g = this.glide.get(id);
+    return g && g.axis === this.axis ? value + (g.was - value) * exp(-14 * (this.t - g.at)) : value;
+  }
+  get judged() {
+    if (this.#known?.of !== this.now || this.#known.top !== this.params.top) this.#known = { of: this.now, top: this.params.top, is: judge(this.now, { top: this.params.top }) };
+    return this.#known.is;
+  }
+  /** Where a beam is, and how fast it moves: a swing that dies away. */
+  #beam({ from, speed, at, to }) {
+    const s = this.t - at;
+    const a = from - to;
+    const b = (speed + RATE * a) / SWING;
+    const e = exp(-RATE * s);
+    const [c, d] = [cos(SWING * s), sin(SWING * s)];
+    return [to + e * (a * c + b * d), e * ((b * SWING - RATE * a) * c - (a * SWING + RATE * b) * d)];
+  }
+  /** Lets every beam go to where it has to be now. */
+  #weigh() {
+    const before = this.beams;
+    this.beams = new Map(this.judged.conditions.map((q) => {
+      const was = before.get(q.id);
+      const to = rest(q);
+      if (was?.to === to) return [q.id, was];
+      const [from, speed] = was ? this.#beam(was) : [0, 0];
+      return [q.id, { from, speed, at: this.t, to }];
+    }));
+  }
+  advance(by) {
+    const to = this.t + by;
+    while (this.script.length && this.script[0].t <= to) {
+      const it = this.script.shift();
+      this.t = max(this.t, it.t);
+      it.do();
+      this.#weigh();
+    }
+    this.t = to;
+  }
+  set(params, changed) {
+    if (changed.includes("universe")) return false;
+    if (changed.includes("families")) {
+      if (this.touched) {
+        this.#keep("families");
+        this.now = this.full = families(this.full, this.params.families, params.families);
+      } else {
+        this.params = params;
+        this.full = universe(params.universe, params.families);
+        for (const kind of ["fermions", "scalars"]) this.now = { ...this.now, [kind]: Object.fromEntries(Object.keys(this.now[kind]).map((id) => [id, this.full[kind][id]])) };
+        this.script = [];
+        this.now = this.full;
+        this.picked = null;
+        for (const id of [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)]) if (!this.born.has(id)) this.born.set(id, this.t);
+      }
+      this.end = max(this.t + CALM, this.touched ? 0 : this.end);
+    }
+    this.params = params;
+    this.#weigh();
+    return true;
+  }
+
+  // --- what a hand can do -------------------------------------------------------------------------------------------------------
+  #begin() {
+    if (this.touched) return;
+    this.touched = true;
+    this.script = [];
+    if (this.now !== this.full) {
+      this.now = this.full;
+      this.picked = null;
+      for (const id of [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)]) if (!this.born.has(id)) this.born.set(id, this.t);
+    }
+  }
+  /** Notes where to go back to. Steps with the same `gesture`, as while a hand pulls, go back at once. */
+  #keep(gesture = null) {
+    if (gesture === null || this.gesture !== gesture) this.past.push({ universe: this.full, axis: this.axis, grain: this.grain });
+    if (this.past.length > 200) this.past.shift();
+    this.gesture = gesture;
+  }
+  /** Does something to the universe. What the engine refuses leaves it as it was, and is told. */
+  #do(make, gesture = null) {
+    this.#begin();
+    let next;
+    this.refused = null;
+    try {
+      next = make(this.full);
+      judge(next);
+    } catch (e) {
+      if (!/^gauge: /u.test(e.message)) throw e;
+      this.refused = e.message.replace("gauge: ", "");
+      return false;
+    }
+    this.#keep(gesture);
+    this.#take(next);
+    return true;
+  }
+  #take(next) {
+    this.now = this.full = next;
+    for (const id of [...Object.keys(next.fermions), ...Object.keys(next.scalars)]) if (!this.born.has(id)) this.born.set(id, this.t);
+    for (const id of this.born.keys()) if (!next.fermions[id] && !next.scalars[id]) this.born.delete(id);
+    if (this.picked && !next.fermions[this.picked] && !next.scalars[this.picked]) this.picked = null;
+    if (!abelianOf(next).includes(this.axis)) this.axis = abelianOf(next)[0] ?? null;
+    this.#weigh();
+    if (this.weighed && !this.beams.has(this.weighed)) this.weighed = null;
+    this.end = this.t + CALM;
+  }
+  pick(id) {
+    this.#begin();
+    this.#weigh();
+    this.picked = id;
+    this.refused = null;
+    if (id) this.weighed = null;
+    this.end = this.t + CALM;
+  }
+  weigh(id) {
+    this.#begin();
+    this.#weigh();
+    this.weighed = id;
+    this.refused = null;
+    if (id) this.picked = null;
+    this.end = this.t + CALM;
+  }
+  /** Another charge along the picture's height: the next one, or the one named. */
+  turnTo(name = null) {
+    this.#begin();
+    const all = abelianOf(this.full);
+    this.axis = name ?? all[(all.indexOf(this.axis) + 1) % all.length] ?? null;
+    this.#weigh();
+    this.end = this.t + CALM;
+  }
+  /** Puts in a particle, in as many copies as there are families if it is matter. One that is there already gets that many more. */
+  put(spec, scalar, charges = {}) {
+    const all = { ...spec, ...Object.fromEntries(Object.entries(charges).filter(([, v]) => v !== "0")) };
+    const kind = scalar ? "scalars" : "fermions";
+    const copies = scalar ? 1 : this.params.families;
+    let to;
+    const done = this.#do((u) => {
+      const alike = Object.entries(u[kind]).find(([, it]) => !it.mass && !it.real && it.hand !== "right" && same(u, it, all));
+      if (alike) return change(u, (to = alike[0]), { copies: (alike[1].copies ?? 1) + copies });
+      const next = add(u, copies === 1 ? all : { ...all, copies }, { scalar });
+      to = next.id;
+      return next.universe;
+    });
+    if (done) [this.picked, this.weighed] = [to, null];
+  }
+  drop(id) {
+    this.#do((u) => remove(u, id));
+  }
+  /** Another charge for a particle. */
+  move(id, name, charge, gesture = null) {
+    if (this.#do((u) => change(u, id, { [name]: Fraction.of(charge).zero ? null : charge }), gesture)) this.picked = id;
+  }
+  /** Anything else about a particle: a representation, how many copies, a mass. */
+  alter(id, what) {
+    if (this.#do((u) => change(u, id, what))) { this.picked = id; this.grain = max(this.grain, grainOf(this.full)); }
+  }
+  /** One step more or less of a charge, as a button or a key does it. */
+  nudge(id, name, by) {
+    const spec = this.full.fermions[id] ?? this.full.scalars[id];
+    if (spec) this.move(id, name, String(Fraction.of(spec[name] ?? 0).plus(`${by}/${this.grain}`)));
+  }
+  more(id, by) {
+    const spec = this.full.fermions[id] ?? this.full.scalars[id];
+    if (spec) this.alter(id, { copies: max(1, (spec.copies ?? 1) + by) });
+  }
+  /** The particle that could give this one a mass: everything about it is the other way round. */
+  partner(id) {
+    this.#do((u) => mirrored(u, id));
+  }
+  force(what, ...rest) {
+    let added = null;
+    const done = this.#do((u) => {
+      if (what === "remove") return removeForce(u, ...rest);
+      if (what === "change") return changeForce(u, ...rest);
+      const next = addForce(u, ...rest);
+      added = next.name;
+      return next.universe;
+    });
+    if (done && added && abelianOf(this.full).includes(added)) this.axis = added;
+  }
+  strength(name, inverse, gesture = null) {
+    this.#do((u) => strength(u, name, inverse), gesture);
+  }
+  /** A whole universe, from a file or from the last visit. */
+  load(text) {
+    this.#do(() => opened(text));
+    this.grain = grainOf(this.full);
+  }
+  undo() {
+    const was = this.past.pop();
+    this.gesture = null;
+    this.refused = null;
+    if (!was) return;
+    Object.assign(this, { axis: was.axis, grain: was.grain });
+    this.#take(was.universe);
+  }
+  /** Everything at rest at once, for a picture that stands still. */
+  settle() {
+    for (const [id, { to }] of this.beams) this.beams.set(id, { from: to, speed: 0, at: this.t, to });
+    this.glide.clear();
+    for (const id of this.born.keys()) this.born.set(id, -9);
+  }
+
+  /** What the tray holds, as the pictures need it. `twin` marks what looks like something else in there. */
+  #tray() {
+    const all = tray(this.now).map((it) => ({
+      ...it, reps: simpleOf(this.now).filter((name) => it.spec[name]).map((name) => { const text = readRep(this.now.group[name], it.spec[name]); return { force: name, dim: representation(this.now.group[name], it.spec[name]).dim, text, barred: /\u0304/u.test(text) }; }),
+    }));
+    const look = (it) => JSON.stringify([it.scalar, it.reps.map((r) => [r.dim, r.barred])]);
+    return all.map((it) => ({ ...it, twin: all.some((o) => o !== it && look(o) === look(it)) }));
+  }
+  frame() {
+    const j = this.judged;
+    const { axis } = this;
+    return {
+      ...j, axis, grain: this.grain, picked: this.picked, weighed: this.weighed, refused: this.refused, touched: this.touched, undone: this.past.length > 0,
+      fields: j.fields.map((f) => ({ ...f, age: 4 * (this.t - (this.born.get(f.id) ?? -9)), shown: axis ? { [axis]: this.#seen(f.id, f.charges[axis].value) } : null })),
+      tilt: Object.fromEntries([...this.beams].map(([id, beam]) => [id, this.#beam(beam)[0]])),
+      tray: this.#tray(), order: [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)],
+      universe: this.full, coming: this.now !== this.full && this.script.length > 0 && !this.touched,
+    };
+  }
+}
+/** Whether two fields are the same in all that forces feel. */
+function same(u, a, b) {
+  return Object.keys(u.group).every((name) => (abelianOf(u).includes(name) ? Fraction.of(a[name] ?? 0).is(b[name] ?? 0) : String(a[name] ?? "1") === String(b[name] ?? "1")));
+}
+
+const PLAIN = { universe: "ours", families: 3 };
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+/** What a picked particle is, in a sentence. */
+function described(f, frame) {
+  const feels = [...f.reps.map((r) => `the ${forceOf(r.force).words} as a ${r.text}`), ...Object.entries(f.charges).filter(([, q]) => q.value !== 0).map(([name, q]) => `${forceOf(name).words} with the charge ${q.text}`)];
+  const states = f.dim * f.copies;
+  return `${f.id}: ${f.known ? `in our universe this is ${f.known}. ` : ""}${f.scalar ? "A scalar, so no scale weighs it. " : ""}${feels.length ? `It feels ${listed(feels)}. ` : "It feels no force at all. "}${f.dim} state${f.dim === 1 ? "" : "s"}${f.copies === 1 ? "" : `, ${f.copies} times over, so ${states}`}.${frame.axis && !f.scalar ? " Pull it up or down for another charge." : ""}`;
+}
+
+const it_ = define({
+  name: "universe",
+  title: "Build your own universe",
+  tab: "Your own universe",
+  kind: "games",
+  line: "Pick forces and particles, and see at once whether such a universe can exist.",
+  shape: "full",
+  modes: "show",
+  backends: ["js"],
+  thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
+  params: {
+    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"]], "balance", { look: true }),
+    universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe),
+    families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, note: "Copies of each kind of matter. Nobody knows why ours has three." }),
+    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as the rest, and none of this can be trusted." }),
+    charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
+      look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes 1/α three fifths as large. It counts only where the matter could be part of such a force.",
+    }),
+  },
+  presets: {
+    "Our universe": { ...PLAIN },
+    "Find the rest": { ...PLAIN, universe: "quarks" },
+    "No weak force": { ...PLAIN, universe: "gone" },
+    "Four colours": { ...PLAIN, universe: "four" },
+    "SU(5)": { ...PLAIN, universe: "georgi" },
+  },
+  clock: { unit: "s", pace: () => 1, step: 0.25, rest: null, hold: false },
+  still: (p) => 5.9 + (p.universe === "empty" ? -4 : 0),
+  simulate: (params) => new Universe(params),
+  readings: ({ free, conditions, forces, states }) => ({
+    possible: free ? 1 : 0, scales: conditions.length, tipped: conditions.filter((c) => !c.ok).length, states, ...Object.fromEntries(forces.map((f) => [`b_${f.name}`, f.slope])),
+  }),
+  buttons: [
+    { label: "Undo", act: "undo", off: ({ undone }) => !undone },
+  ],
+
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "Three pictures of one universe. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle. Arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
+    }),
+    chart: canvas(chart, { label: "The strength of each force against energy, as 1 over α" }),
+  },
+
+  words: [
+    "Pull a particle up or down to change its charge. Drag new ones in from the tray, and drag one onto the tray to take it out. When every pair of scales is level, the universe can exist.",
+    STORY,
+    "Forces and matter don't go together as they please. For each force the quantum theory has conditions that all kinds of matter must meet between them, or its chances no longer add up to 100%. Our own list looks odd, with charges such as 1/6 and −2/3, and it meets every one of them.",
+    "What you build here is a quantum field theory, the kind that physicists write down: a list of symmetries and of fields. “Lagrangian” shows it in their language.",
+  ],
+  tell: (f, p) => {
+    const says = verdict(f);
+    const tipped = f.conditions.filter((c) => !c.ok);
+    const field = f.fields.find((it) => it.id === f.picked);
+    const scale = f.conditions.find((c) => c.id === f.weighed);
+    const story = () => {
+      if (f.refused) return `That doesn't work: ${f.refused}.`;
+      if (f.coming) return "Particle by particle, a universe comes together. Each one tips some scales, and only all of them together leave every scale level.";
+      if (field && f.touched) return `${says.short}. ${tipped.length ? `${says.why} ` : ""}${described(field, f)}`;
+      if (scale) return `${WEIGHS[scale.kind](scale.factors)} ${scale.shares.length ? `Here: ${listed(scale.shares.map((s) => `${s.field} ${s.text}`))}. ` : "Nothing here feels it. "}${scale.kind === "global" ? `${scale.sum}, which is ${scale.ok ? "even" : "odd"}.` : `Together ${scale.sum}.`}`;
+      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker. " : ""}${f.meet.length ? "Where two lines cross, two forces are equally strong." : ""}`;
+      if (p.show === "lagrangian") return "One line for each force and one for each particle. All that is above follows from it. Tap a line to pick its particle.";
+      return `${says.short}. ${says.why}${f.touched ? "" : ` ${UNIVERSES[p.universe].about}`}`;
+    };
+    return {
+      story: story(),
+      figure: [f.conditions.length ? `${f.conditions.length - tipped.length} of ${f.conditions.length}` : "None", f.conditions.length ? `scale${f.conditions.length === 1 ? "" : "s"} level` : "scales, so none can tip"],
+      bar: { value: f.conditions.length ? 1 - tipped.length / f.conditions.length : 1, mark: null },
+      key: `1/α of each force against energy, from 10^${floor(f.at - 4 < 0 ? max(f.at - 4, -2) : f.at - 4)} to 10^${f.top} GeV. The lower a line, the stronger the force.`,
+      rows: [
+        ["States of matter", String(f.states)],
+        ...f.forces.map((it) => [`${capital(it.short)}, ${it.kind}`, `b = ${it.b}, ${fate(it)}`]),
+      ],
+    };
+  },
+  notes: [
+    ["What the scales weigh", "A force acts on a quantum field through its bosons. Draw a triangle of matter with a boson at each corner: if the sum over all kinds of matter is not 0, the symmetry that the force rests on is broken by quantum physics, and chances no longer add up to 100%. This is called an anomaly. Each pair of scales is one such sum, with what counts as plus on one side and as minus on the other. The scales with gravity have two gravitons at the corners."],
+    ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
+    ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
+    ["Everything left-handed", "All matter is written as left-handed fields. A right-handed electron appears as its antiparticle, eᶜ, which is left-handed and has the opposite charge. This is only a way of writing, but it makes one list of everything."],
+    ["Why these charges?", "Take away the leptons and try to level the scales again. With the quarks fixed there is hardly any choice: one pair with the charge −1/2 and one lone particle with +1. That is why an atom of hydrogen is neutral. The quarks know nothing of the electron, but the scales tie the two together."],
+    ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order 1/α is a straight line against the logarithm of energy, and b in the figures is its slope, times 2π and turned over. In our universe the three lines come close to each other and miss."],
+    ["What is made up", "The strengths of our three forces are measured, at the mass of the Z boson. Those of a new force are a guess, and so are the starting points of the theories at high energies, which are what our own forces would have there. Pull at them."],
+    ["Physics or story", "“Can't exist” means: not as a quantum theory with just these fields and forces. A very heavy particle that is missing from the list could still save it, and people who find such a list look for one. “Holds together” means only that. Whether such a universe has atoms, stars or anybody in it is not worked out here."],
+    ["What is left out", "Masses, and what matter and scalars do to each other. The Lagrangian names those terms and doesn't list them. Forces that break, as our weak force does at 246 GeV, run on here as if they didn't. Lines are to first order (one loop), so where they cross is good to a factor of ten or so. Where a line nears 0 the force is strong, and nothing here holds any more."],
+  ],
+  tools: bench,
+});
+return { default: it_, Universe };
+})();
+
 // demos/zeno.js
 const m_demos_zeno_js = (() => {
 // Many atoms at once, each asked at every look whether it is still where it started. In greys: only counts here.
@@ -40438,6 +42967,7 @@ const superposedBragg = m_demos_superposed_bragg_js.default;
 const teleportation = m_demos_teleportation_js.default;
 const topologicalConveyor = m_demos_topological_conveyor_js.default;
 const tunnelling = m_demos_tunnelling_js.default;
+const universe = m_demos_universe_js.default;
 const zeno = m_demos_zeno_js.default;
 const { know } = m_demos_kit_known_js;
 
@@ -40446,7 +42976,7 @@ const demos = [
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
+  sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
   densityMatrix, numberStates,
   quantumFluid, scars,
   bragg, superposedBragg,
@@ -42738,255 +45268,6 @@ function register(texcast = globalThis.TeXCast) {
   for (const demo of demos) texcast.component(`qmkit-${demo.name}`, component(demo));
 }
 return { component, register };
-})();
-
-// demos/kit/controls.js
-const m_demos_kit_controls_js = (() => {
-// A demo's settings as a form, and the small things that it shares with the rest of a panel.
-
-const { chosen, holds } = m_demos_kit_define_js;
-
-const make = (tag, name, parent, text) => {
-  const e = document.createElement(tag);
-  if (name) e.className = name;
-  if (text !== undefined) e.textContent = text;
-  parent?.append(e);
-  return e;
-};
-/** Sets a text only where it changed, so that a selection in it survives. */
-const put = (e, text) => e.textContent !== text && (e.textContent = text);
-/** Whether somebody is typing in a field, which then keeps what they have so far. It may have been moved to another window. */
-const typing = (field) => (field.ownerDocument ?? document).activeElement === field;
-
-/** A number as a field shows it. A long one goes by powers of ten, 1e8 for 100000000, or its box would cut it off. */
-const tidy = (v) => {
-  const kept = +v.toPrecision(5);
-  const [plain, short] = [String(kept), kept.toExponential().replace("e+", "e")];
-  return plain.length > 7 && short.length < plain.length ? short : plain;
-};
-/** A field for a number, with its unit after it. */
-function box(parent, p) {
-  const wrap = make("span", "exact", parent);
-  const field = make("input", "", wrap);
-  Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
-  if (p.unit) make("span", "", wrap, p.unit);
-  return field;
-}
-/** From how many letters on the words of a choice are a list that opens, and no row of buttons, in a panel that has little room. */
-const LONG = 45;
-let forms = 0;
-/**
- * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
- * with `advanced: true` they are the only ones. Where a demo has `groups`, each is a page of the form with a tab for it, and has all of its settings,
- * advanced or not. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
- */
-function controls(view, parent, { advanced = false } = {}) {
-  const { demo } = view;
-  const form = make("form", "controls", parent);
-  const id = `qmkit${++forms}`;
-  form.addEventListener("submit", (e) => e.preventDefault());
-  const pages = demo.groups && !advanced ? tabs(demo, form, id) : null;
-  const rows = Object.entries(demo.params).filter(([, p]) => (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
-    const place = p.group ? pages[p.group] : form;
-    const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
-    const off = () => Boolean(p.off?.(view.params));
-    const gone = () => Boolean(p.when && !p.when(view.params));
-    const note = (parent) => p.note && make("small", "", parent, p.note);
-    if (p.kind === "several") {
-      const set = make("fieldset", "choice several", place);
-      const legend = make("legend", "", set, label());
-      const inputs = p.options.map(([value, text]) => {
-        const l = make("label", "", set);
-        const input = Object.assign(make("input", "", l), { type: "checkbox", name: `${id}-${name}`, value });
-        input.dataset.param = name;
-        make("span", "", l, text);
-        input.addEventListener("input", () => {
-          const others = chosen(view.params[name]).filter((v) => v !== value);
-          change({ [name]: [...others, ...(input.checked ? [value] : [])].join("+") || "none" });
-        });
-        return [input, value];
-      });
-      note(set);
-      return () => {
-        put(legend, label());
-        set.disabled = off();
-        set.hidden = gone();
-        const now = chosen(view.params[name]);
-        for (const [input, value] of inputs) input.checked = now.includes(value);
-      };
-    }
-    if (p.kind === "choice" && pages && p.options.length > 3 && p.options.reduce((n, [, text]) => n + text.length, 0) > LONG) {
-      const row = make("label", "field pick", place);
-      const words = make("span", "", row);
-      const pick = make("select", "", row);
-      pick.dataset.param = name;
-      p.options.forEach(([, text], i) => (make("option", "", pick, text).value = String(i)));
-      note(row);
-      pick.addEventListener("change", () => change({ [name]: p.options[pick.value][0] }));
-      return () => {
-        put(words, label());
-        pick.disabled = off();
-        row.hidden = gone();
-        const now = String(p.options.findIndex(([value]) => value === view.params[name]));
-        if (pick.value !== now) pick.value = now;
-      };
-    }
-    if (p.kind === "choice") {
-      const set = make("fieldset", "choice", place);
-      const legend = make("legend", "", set, label());
-      const inputs = p.options.map(([value, text]) => {
-        const l = make("label", "", set);
-        const input = Object.assign(make("input", "", l), { type: "radio", name: `${id}-${name}`, value: String(value) });
-        input.dataset.param = name;
-        make("span", "", l, text);
-        input.addEventListener("input", () => change({ [name]: value }));
-        return [input, value];
-      });
-      note(set);
-      return () => {
-        put(legend, label());
-        set.disabled = off();
-        set.hidden = gone();
-        for (const [input, value] of inputs) input.checked = view.params[name] === value;
-      };
-    }
-    const row = make("label", "slide", place);
-    const words = make("span", "", row);
-    const field = p.exact ? box(row, p) : null;
-    const output = field ? null : make("output", "", row);
-    const input = make("input", "", row);
-    const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
-    Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
-    input.dataset.param = name;
-    note(row);
-    // On a slider that goes by ratios, three digits are as fine as a hand is.
-    const from = (s) => (p.log ? Math.min(Math.max(+(p.min * (p.max / p.min) ** (s / 1000)).toPrecision(3), p.min), p.max) : s);
-    const to = (v) => (p.log ? Math.round((1000 * Math.log(v / p.min)) / Math.log(p.max / p.min)) : v);
-    input.addEventListener("input", () => change({ [name]: from(+input.value) }));
-    if (field) {
-      field.dataset.exact = name;
-      field.addEventListener("change", () => {
-        const v = Number(field.value);
-        if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
-        field.value = tidy(view.params[name]);
-      });
-    }
-    return () => {
-      const v = view.params[name];
-      put(words, label());
-      // The label around them names the first of the two, which is what shows the value, so the slider has to be told its own name.
-      input.setAttribute("aria-label", label());
-      input.setAttribute("aria-valuetext", p.text(v, view.params));
-      const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
-      if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
-      if (output) output.value = p.text(v, view.params);
-      else if (!typing(field)) field.value = tidy(v);
-      if (+input.value !== to(v)) input.value = to(v);
-      input.disabled = off();
-      if (field) field.disabled = off();
-      row.hidden = gone();
-      row.classList.toggle("off", input.disabled);
-    };
-  });
-  const show = () => rows.forEach((f) => f());
-  const change = (params) => {
-    view.set(params);
-    show();
-  };
-  const presets = advanced ? [] : Object.entries(demo.presets ?? {});
-  if (presets.length && pages) {
-    const pick = make("select", "presets");
-    pick.setAttribute("aria-label", "Something to try");
-    make("option", "", pick, "Something to try…").value = "";
-    for (const [text] of presets) make("option", "", pick, text).value = text;
-    pick.addEventListener("change", () => demo.presets[pick.value] && change(demo.presets[pick.value]));
-    form.prepend(pick);
-    rows.push(() => { // it goes on naming a preset for as long as everything is as that has it
-      const now = presets.find(([, params]) => Object.entries(params).every(([k, v]) => view.params[k] === v))?.[0] ?? "";
-      if (pick.value !== now) pick.value = now;
-    });
-  } else if (presets.length) {
-    const row = make("div", "buttons inline", form);
-    for (const [text, params] of presets) {
-      const b = make("button", "", row, text);
-      b.type = "button";
-      b.addEventListener("click", () => change(params));
-    }
-  }
-  if (!advanced && demo.clock && holds(demo)) rows.push(staying(view, form));
-  show();
-  view.on("frame", show);
-  return form;
-}
-
-/** A row of tabs and a page for each of a demo's groups, of which one shows. The arrow keys go from tab to tab. */
-function tabs({ groups }, form, id) {
-  const row = make("div", "groups", form);
-  row.setAttribute("role", "tablist");
-  const all = groups.map(([group, words]) => {
-    const tab = make("button", "", row, words);
-    Object.assign(tab, { type: "button", id: `${id}-tab-${group}` });
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", `${id}-${group}`);
-    const page = make("div", "group", form);
-    page.id = `${id}-${group}`;
-    page.setAttribute("role", "tabpanel");
-    page.setAttribute("aria-labelledby", tab.id);
-    return { group, tab, page };
-  });
-  const open = (it) => {
-    for (const { tab, page } of all) {
-      const on = page === it.page;
-      tab.setAttribute("aria-selected", String(on));
-      tab.tabIndex = on ? 0 : -1;
-      page.hidden = !on;
-    }
-  };
-  all.forEach((it, i) => {
-    it.tab.addEventListener("click", () => open(it));
-    it.tab.addEventListener("keydown", (e) => {
-      const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-      if (!by) return;
-      e.preventDefault();
-      const next = all[(i + by + all.length) % all.length];
-      open(next);
-      next.tab.focus();
-    });
-  });
-  open(all[0]);
-  return Object.fromEntries(all.map(({ group, page }) => [group, page]));
-}
-
-/** Whether the picture stays at one time whatever is set, and at which. */
-function staying(view, form) {
-  const { clock } = view.demo;
-  const row = make("div", "stay", form);
-  const label = make("label", "", row);
-  const on = Object.assign(make("input", "", label), { type: "checkbox" });
-  make("span", "", label, "Stay at t =");
-  const field = box(row, { min: 0, unit: clock.real?.unit ?? clock.unit });
-  field.setAttribute("aria-label", "The time to stay at");
-  const note = make("small", "", row);
-  note.setAttribute("role", "status");
-  const now = () => view.probing ?? view.t * (clock.real ? view.real : 1);
-  on.addEventListener("input", () => (view.probe(on.checked ? undefined : null), show()));
-  field.addEventListener("change", () => {
-    if (field.value !== "" && Number(field.value) >= 0) view.probe(Number(field.value), { real: true });
-    show();
-  });
-  const show = () => {
-    const held = view.probing !== null;
-    if (on.checked !== held) on.checked = held;
-    if (!typing(field)) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
-    const short = held && now() > view.end * view.real * (1 + 1e-9);
-    put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
-      : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
-  };
-  view.on("way", show);
-  view.on("play", show);
-  return show;
-}
-return { make, put, typing, controls };
 })();
 
 // demos/kit/advanced.js

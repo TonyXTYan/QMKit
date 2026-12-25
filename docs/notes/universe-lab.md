@@ -1,6 +1,6 @@
 # A plan for the lab of universes
 
-A plan of 25 December 2026, by Claude. The aim is Tony's: a playground beyond the Standard Model, where you pick symmetries and particles, turn the constants, and see what universe comes out. There is a preset for ours and others for fun. High school students should enjoy it, and it should be of use to people who do research. Only the module under it exists so far, [`js/gauge.js`](../../js/gauge.js), with [its guide](../gauge.md).
+A plan of 25 December 2026, by Claude. The aim is Tony's: a playground beyond the Standard Model, where you pick symmetries and particles, turn the constants, and see what universe comes out. There is a preset for ours and others for fun. High school students should enjoy it, and it should be of use to people who do research. So far there are the module under it, [`js/gauge.js`](../../js/gauge.js) with [its guide](../gauge.md), and [a first lab](../universe.md).
 
 ## Two layers on one engine
 
@@ -33,7 +33,7 @@ The fun cases need care. "No weak force, so no atoms" would be wrong: such a uni
 ## In which order
 
 1. **The module.** Anomalies and one loop. Done, with its checks.
-2. **A first lab on that alone.** Balance a universe by hand: the quarks are there, find the leptons. Then the three lines, with the constants to turn. Presets: our universe, SU(5), Pati–Salam, left-right symmetric, $B - L$ with and without right-handed neutrinos, and no weak force. All of them are in [`gauge.json`](../../tests/reference/gauge.json) already, checked.
+2. **A first lab on that alone.** Done: [`demos/universe.js`](../../demos/universe.js), with [its guide](../universe.md). Balance a universe by hand: the quarks are there, find the leptons. Then the three lines, with the constants to turn. Presets: our universe, SU(5), Pati–Salam, left-right symmetric, $B - L$ with and without right-handed neutrinos, and no weak force. All of them are in [`gauge.json`](../../tests/reference/gauge.json) already, checked.
 3. **What the symmetry allows.** Singlets in a product of representations, by weights. From that the allowed masses and couplings, what is conserved by accident, and whether anything forbids the decay of the proton. To be tested on the Standard Model, where $B$ and $L$ come out, and on SU(5), where only $B - L$ does.
 4. **Breaking.** Choose the value of a scalar. What is left of the group, the charges after it, the masses of the bosons in units of the value. To be tested on the photon and $m_W/m_Z$, and on SU(5) falling to the Standard Model. Then runs that pass through a breaking, and the estimate for the proton.
 5. **Two loops** for the gauge couplings, whose formula is known for every theory. To be tested against published tables and [PyR@TE](https://arxiv.org/abs/2007.12700). A file that PyR@TE reads would go with it.

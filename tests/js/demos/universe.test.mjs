@@ -1,0 +1,296 @@
+// The lab of universes: its presets against the theories that are checked elsewhere, what a hand can do to one, the words against the numbers, and the page with its controls.
+//
+//     node tests/js/demos/universe.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { $, parse, run as pass, settle } from "../page.mjs";
+import * as U from "../../../demos/parts/universe.js";
+import { anomalies, beta, run as flow, theory } from "../../../js/gauge.js";
+import { hand, layout, places, scaled } from "../../../demos/parts/universe-view.js";
+import demo from "../../../demos/universe.js";
+import { mount, run } from "../../../demos/index.js";
+
+const near = (a, b, tol, what = "") => assert.ok(Math.abs(a - b) <= tol, `${what} ${a} is not ${b} to ${tol}`);
+const REFERENCE = JSON.parse(readFileSync(new URL("../../reference/gauge.json", import.meta.url), "utf8")).theories;
+const called = (name) => REFERENCE.find((it) => it.theory.name === name);
+const plain = (it) => JSON.parse(JSON.stringify(it));
+
+// --- the presets -------------------------------------------------------------------------------------------------------------------------
+test("a universe holds together or not as the checked theories do, and its forces run as theirs", () => {
+  const pairs = {
+    ours: "Standard Model", extra: "B-L without right-handed neutrinos", neutrinos: "Standard Model with B-L", georgi: "SU(5) of Georgi and Glashow", ten: "SO(10)",
+    patisalam: "Pati-Salam, small", gone: "no weak force: quarks and electrons with electric charge only", mirror: "left-right symmetric, bidoublet only",
+  };
+  for (const [id, name] of Object.entries(pairs)) {
+    const [mine, theirs] = [U.universe(id), called(name)];
+    assert.equal(U.judge(mine).free, theirs.want.free, id);
+    // The same matter, so without scalars the same coefficients, whatever the fields are called.
+    const bare = (t) => beta(theory({ ...plain(t), scalars: {} }));
+    const values = (b) => [...Object.values(b.simple), ...Object.entries(b.abelian).map(([k, row]) => row[k])].map(String).sort();
+    assert.deepEqual(values(bare(mine)), values(bare(theirs.theory)), id);
+  }
+  assert.deepEqual(Object.keys(U.UNIVERSES).filter((id) => !U.judge(U.universe(id)).free), ["quarks", "four", "extra"], "only these are meant to be broken");
+});
+
+test("the charges with N colours are free of anomalies up to Witten's, which wants an even number of doublets", () => {
+  for (const [id, colours] of [["ours", 3], ["four", 4], ["five", 5]]) {
+    for (let n = 1; n <= 9; n++) {
+      const { conditions } = anomalies(U.universe(id, n));
+      for (const c of conditions) assert.equal(c.ok, c.kind !== "global" || (n * (colours + 1)) % 2 === 0, `${id}, ${n} families: ${c.kind}`);
+    }
+  }
+});
+
+test("the strengths that our forces would have at other scales are those that the engine runs to", () => {
+  const { at, inverse } = U.TODAY;
+  const ours = flow(theory(U.universe("ours")), { at, alpha: Object.fromEntries(Object.entries(inverse).map(([k, v]) => [k, 1 / v])) });
+  const left = U.universe("mirror").start;
+  const there = ours.inverse(left.at);
+  near(left.inverse.colour, there.colour, 0.06);
+  near(left.inverse.L, there.weak, 0.06);
+  near(left.inverse.R + left.inverse.BL / 4, there.Y, 0.11, "Y = T₃ + (B − L)/2");
+  const four = U.universe("patisalam").start;
+  const up = ours.inverse(four.at);
+  near(four.inverse.four, up.colour, 0.06);
+  near(four.inverse.R + (2 / 3) * four.inverse.four, up.Y, 0.11, "and B − L is a part of the four colours");
+  near(inverse.weak, 1 / (1 / 127.95 / 0.2312), 1e-9);
+});
+
+// --- by hand -----------------------------------------------------------------------------------------------------------------------------
+const make = (params = {}) => run("universe", params, { seed: 1 });
+test("the puzzle: with the quarks given, a lepton pair and a lone particle level every scale, and nothing else of their kind does", () => {
+  const it = make({ universe: "quarks" });
+  it.act("put", { weak: "2" }, false, { Y: "-1/2" });
+  assert.equal(it.frame.free, false);
+  it.act("put", {}, false, { Y: "1" });
+  assert.equal(it.frame.free, true);
+  assert.match(U.verdict(it.frame).short, /holds together/);
+  const right = [];
+  for (let l = -12; l <= 12; l++) {
+    for (let e = -12; e <= 12; e++) {
+      const u = U.universe("quarks");
+      u.fermions.a = { weak: "2", Y: `${l}/6`, copies: 3 };
+      u.fermions.b = { Y: `${e}/6`, copies: 3 };
+      if (anomalies(u).free) right.push([l, e]);
+    }
+  }
+  assert.deepEqual(right, [[-3, 6]]);
+});
+
+test("what a hand does can be taken back, step by step, and a pull goes back at once", () => {
+  const it = make();
+  const start = it.frame.universe;
+  it.act("move", "eᶜ", "Y", "7/6", 1);
+  it.act("move", "eᶜ", "Y", "4/3", 1);
+  it.act("put", { colour: "8" }, false, {});
+  it.act("force", "add", "SU(2)");
+  it.act("force", "remove", "weak");
+  assert.equal(Object.keys(it.frame.universe.group).join(), "colour,Y,A");
+  assert.equal(it.frame.universe.fermions.q.weak, undefined, "nothing feels a force that is gone");
+  for (let k = 0; k < 3; k++) it.act("undo");
+  assert.equal(it.frame.universe.fermions.eᶜ.Y, "4/3");
+  it.act("undo");
+  assert.deepEqual(it.frame.universe, start);
+  assert.equal(it.frame.undone, false);
+  it.act("undo");
+  assert.deepEqual(it.frame.universe, start, "and there is nothing before the start");
+});
+
+test("what the engine refuses is told and changes nothing", () => {
+  const it = make();
+  const before = it.frame.universe;
+  for (const [what, says] of [[["alter", "q", { Y: "a sixth" }], /./], [["alter", "q", { colour: "4" }], /./], [["load", "{"], /JSON/], [["load", "{\"group\":{}}"], /group/], [["alter", "q", { copies: 0.5 }], /copies/], [["partner", "H"], /antiparticle/]]) {
+    it.act(...what);
+    assert.match(it.frame.refused, says, JSON.stringify(what));
+    assert.match(demo.tell(it.frame, it.params).story, /^That doesn't work: /);
+    assert.deepEqual(it.frame.universe, before);
+  }
+  it.act("move", "q", "Y", "1/3");
+  assert.equal(it.frame.refused, null);
+  for (let k = 0; k < 40; k++) it.act("put", {}, true, { Y: `${k + 1}/7` });
+  assert.match(it.frame.refused, /most there is room for/);
+});
+
+test("a mirror partner takes back whatever its particle does to the scales, for every kind there is to choose", () => {
+  for (const kind of U.GROUPS.filter((g) => !U.isU1(g))) {
+    for (const [rep] of U.choices(kind).slice(1)) {
+      const one = { name: "", group: { A: kind, Y: "U(1)" }, fermions: { a: { A: rep, Y: "2/7", copies: 3 } }, scalars: {}, start: { at: 100, inverse: { A: 30, Y: 60 } } };
+      const j = U.judge(U.mirrored(one, "a"));
+      assert.ok(j.free && j.paired, `${kind}: ${rep}`);
+      assert.equal(U.judge(one).free, false);
+    }
+  }
+});
+
+test("a force can become any other of its kind, and what felt it feels the new one", () => {
+  for (const kind of U.GROUPS.filter((g) => !U.isU1(g))) {
+    const u = U.changeForce(U.universe("ours"), "colour", kind);
+    const { fields } = U.judge(u);
+    const dim = U.choices(kind)[1][2];
+    assert.deepEqual(fields.slice(0, 3).map((f) => f.reps[0].dim), [dim, dim, dim], kind);
+    assert.equal(fields[1].reps[0].barred, U.choices(kind).some(([w]) => w === `${dim}bar`), kind);
+  }
+  assert.throws(() => U.changeForce(U.universe("ours"), "Y", "SU(2)"), /U\(1\)/);
+  assert.throws(() => U.removeForce(U.universe("georgi"), "one"), /needs a force/);
+});
+
+test("every representation on offer is read back as itself, and no two of a group are called alike", () => {
+  for (const kind of U.GROUPS.filter((g) => !U.isU1(g))) {
+    const all = U.choices(kind);
+    assert.equal(new Set(all.map(([, text]) => text)).size, all.length, kind);
+    for (const [write, text] of all.slice(1)) assert.equal(U.readRep(kind, write), text, `${kind} ${write}`);
+  }
+});
+
+test("a file gives the same universe back, and one without strengths gets some", () => {
+  for (const id of Object.keys(U.UNIVERSES)) assert.deepEqual(plain(U.opened(U.file(U.universe(id)))), plain(U.universe(id)), id);
+  for (const { theory: t } of REFERENCE) if (t.fermions && Object.keys(t.fermions).length + Object.keys(t.scalars ?? {}).length <= U.FIELDS) assert.ok(U.judge(U.opened(JSON.stringify(t))).forces.every((f) => f.inverse > 0));
+  assert.throws(() => U.opened('{"group":{"Y":"U(1)"},"start":{"inverse":{"Y":-3}}}'), /above 0/);
+});
+
+// --- the words and the pictures ----------------------------------------------------------------------------------------------------------
+test("the scales show the sums: level where one is 0, tipped to the heavier side, and what lies on them adds up", () => {
+  for (const id of Object.keys(U.UNIVERSES)) {
+    const it = make({ universe: id });
+    it.seek(it.end);
+    const { conditions, tilt } = it.frame;
+    for (const c of conditions) {
+      near(c.right - c.left, c.value, 1e-9, c.id);
+      if (c.kind === "global") assert.ok(c.ok ? Math.abs(tilt[c.id]) < 2e-3 : tilt[c.id] > 0.1, c.id);
+      else if (c.ok) near(tilt[c.id], 0, 2e-3, `${id} ${c.id}`);
+      else assert.equal(Math.sign(tilt[c.id]), Math.sign(c.value), c.id);
+    }
+  }
+});
+
+test("the beams move the same however time is cut up", () => {
+  const [a, b] = [make(), make()];
+  a.seek(9.3);
+  while (b.t < 9.3 - 1e-9) b.advance(Math.min(0.0371, 9.3 - b.t));
+  for (const [id, angle] of Object.entries(a.frame.tilt)) near(angle, b.frame.tilt[id], 1e-9, id);
+});
+
+test("the verdict says what is wrong, with the engine's number", () => {
+  const says = (u) => U.verdict(U.judge(u));
+  assert.match(says(U.universe("four")).why, /15 doublets/);
+  assert.match(says(U.universe("quarks")).why, /9 doublets.*[Tt]wo more/);
+  assert.match(says(U.universe("extra")).why, /−3/);
+  assert.match(says(U.universe("gone")).why, /mirror partner/);
+  assert.match(says(U.universe("ten")).why, /no scale/);
+  assert.match(says(U.universe("empty")).short, /Nothing/);
+  assert.equal(says(U.universe("four", 4)).short, says(U.universe("ours")).short);
+});
+
+test("the Lagrangian has a line for each force and field, with the signs of the Standard Model's lab", () => {
+  const lines = U.lagrangian(U.judge(U.universe("ours")));
+  const of = (id) => lines.find((l) => l.field === id).math.normalize("NFD");
+  assert.equal(of("q"), "+ i q̄ γ^μ (∂_μ − i g_s T^a G^a_μ + i g ½τ^i W^i_μ + i 1/6 g′ B_μ) q".normalize("NFD"));
+  assert.equal(of("uᶜ"), "+ i ūᶜ γ^μ (∂_μ − i g_s T^a G^a_μ − i 2/3 g′ B_μ) uᶜ".normalize("NFD"));
+  assert.equal(of("eᶜ"), "+ i ēᶜ γ^μ (∂_μ + i g′ B_μ) eᶜ".normalize("NFD"));
+  for (const id of Object.keys(U.UNIVERSES)) {
+    const j = U.judge(U.universe(id));
+    assert.equal(U.lagrangian(j).filter((l) => l.force || l.field).length, j.forces.length + j.fields.length);
+    const text = U.latex(j);
+    assert.doesNotMatch(text, /[^\x20-\x7e\n]/u, `${id}: LaTeX has no sign of its own left: ${text}`);
+    for (const [open, close] of ["{}", "()"]) assert.equal(text.split(open).length, text.split(close).length);
+  }
+});
+
+// --- a hand on the picture ------------------------------------------------------------------------------------------------------------------
+/** What a page gives a hand: a state and a view, with a run behind it. */
+function bench(params = {}, [w, h] = [960, 640]) {
+  const it = make(params);
+  it.seek(4);
+  const keep = {};
+  const view = { playing: true, act: (...what) => it.act(...what) };
+  const state = () => ({ frame: it.frame, params: it.params, keep, w, h, head: 50, room: 50, hands: true });
+  const drag = (from, to, touch = false) => {
+    const took = hand.down({ x: from[0], y: from[1], touch }, state(), view);
+    for (let k = 1; k <= 8; k++) hand.move({ x: from[0] + ((to[0] - from[0]) * k) / 8, y: from[1] + ((to[1] - from[1]) * k) / 8, touch }, state(), view);
+    hand.up({ x: to[0], y: to[1], touch }, state(), view);
+    return took;
+  };
+  return { it, state, drag, view, at: (id) => places(state()).at[id] };
+}
+test("a particle follows the hand in steps of its charge, and leaves the universe through the tray", () => {
+  for (const size of [[960, 640], [390, 540], [700, 900]]) {
+    const b = bench({}, size);
+    b.drag(b.at("eᶜ"), b.at("eᶜ")); // the first touch brings in all that was still on its way
+    const { y } = places(b.state());
+    const [x] = b.at("eᶜ");
+    assert.equal(b.drag(b.at("eᶜ"), [x, y(1 / 3)]), true);
+    assert.equal(b.it.frame.universe.fermions.eᶜ.Y, "1/3", `${size}`);
+    assert.equal(b.it.frame.free, false);
+    b.it.act("undo");
+    assert.equal(b.it.frame.free, true, "one pull is one step back");
+    const { tray: [tx, ty, tw, th] } = layout(b.state());
+    b.it.advance(3);
+    b.drag(b.at("dᶜ"), [tx + tw / 2, ty + th / 2]);
+    assert.equal(b.it.frame.universe.fermions.dᶜ, undefined);
+  }
+});
+test("what is dragged in from the tray gets the charge of the place where it is let go, and tapped scales explain themselves", () => {
+  const b = bench({ universe: "quarks" });
+  b.drag([5, 5], [5, 5]);
+  const { tray: [tx, ty, tw, th], map } = layout(b.state());
+  const items = b.it.frame.tray;
+  const k = items.findIndex((it) => !it.scalar && it.spec.weak && !it.spec.colour);
+  const each = Math.min((tw - 66) / items.length, 74);
+  b.drag([tx + 66 + (k + 0.5) * each, ty + th / 2], [map[0] + map[2] * 0.7, places(b.state()).y(-0.5)]);
+  assert.deepEqual(b.it.frame.universe.fermions["ψ₁"], { weak: "2", Y: "-1/2", copies: 3 });
+  b.it.advance(3);
+  const [px] = b.at("ψ₁");
+  near(px, map[0] + map[2] * 0.7, 12, "it stays where it was let go");
+  const scale = scaled(b.state()).find((it) => it.kind === "gravity");
+  b.drag([scale.box[0] + scale.box[2] / 2, scale.box[1] + scale.box[3] / 2], [scale.box[0] + scale.box[2] / 2, scale.box[1] + scale.box[3] / 2]);
+  assert.match(demo.tell(b.it.frame, b.it.params).story, /gravitons.*ψ₁ −3.*Together −3/);
+});
+test("keys do all that a hand does", () => {
+  const b = bench({ universe: "quarks" });
+  const key = (k) => hand.key(k, b.state(), b.view);
+  assert.equal(key("Delete"), false, "nothing is picked");
+  key("ArrowRight");
+  assert.equal(b.it.frame.picked, "q");
+  key("ArrowUp");
+  assert.equal(b.it.frame.universe.fermions.q.Y, "1/3");
+  key("-");
+  assert.equal(b.it.frame.universe.fermions.q.copies, 2);
+  key("Delete");
+  assert.equal(b.it.frame.universe.fermions.q, undefined);
+});
+test("nothing lies on top of anything else in any preset, on a laptop and on a phone", () => {
+  for (const id of Object.keys(U.UNIVERSES)) {
+    for (const [w, h] of [[1000, 700], [700, 560], [390, 560]]) {
+      const it = make({ universe: id });
+      it.seek(it.end);
+      const { at, size } = places({ frame: it.frame, keep: {}, w, h, head: 50, room: 50, hands: true });
+      const all = Object.entries(at);
+      for (const [a, [x, y]] of all) for (const [b, [u, v]] of all) if (a < b) assert.ok(Math.abs(x - u) >= size.w - 0.5 || Math.abs(y - v) >= size.h - 6, `${id} at ${w}: ${a} and ${b}`);
+    }
+  }
+});
+
+// --- through a page ------------------------------------------------------------------------------------------------------------------------
+test("the controls on the site follow the universe and change it", async () => {
+  parse('<!DOCTYPE html><div id="stage"></div><div id="own"></div>');
+  const view = mount($("stage"), demo, { buttons: true });
+  pass(0.5);
+  await view.settled?.();
+  demo.tools(view, $("own"));
+  const own = $("own");
+  const press = (words) => { const b = [...own.querySelectorAll("button")].find((e) => e.textContent === words); assert.ok(b, `no button ${words}`); b.listeners.click.forEach((f) => f({ currentTarget: b, preventDefault() {} })); };
+  press("Add a scalar");
+  pass(0.5);
+  assert.ok(view.shown.frame.universe.scalars["φ₁"]);
+  assert.equal(view.shown.frame.picked, "φ₁");
+  press("Take it out");
+  pass(0.5);
+  assert.equal(view.shown.frame.universe.scalars["φ₁"], undefined);
+  press("Add a force");
+  pass(0.5);
+  assert.equal(view.shown.frame.universe.group.X, "U(1)");
+  view.destroy();
+  settle?.();
+});

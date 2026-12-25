@@ -48,6 +48,7 @@ export const CONTENTS = [
     ["quanta", "docs/quanta.md", "Counting quanta"],
     ["feedback", "docs/feedback.md", "Measurement and feedback"],
     ["gauge", "docs/gauge.md", "Gauge theories"],
+    ["universe", "docs/universe.md", "Your own universe"],
   ]],
   ["Labs", [
     ["embed", "docs/embed.md", "In your own page or slides"],

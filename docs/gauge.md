@@ -2,7 +2,7 @@
 
 Choose a gauge group, fermions and scalars. `js/gauge.js` says whether such a universe can exist as a quantum theory, and how its forces change with energy. The group can be any product of simple groups and U(1)s, and the fields can be in any of its representations. Apart from the running itself everything is exact, in fractions.
 
-It is the first part of a lab in which you make a universe of your own. The lab is not there yet. The module works without it, in Node or on a page, and needs nothing else:
+It is what stands behind [the lab in which you build your own universe](universe.md). The module works without it, in Node or on a page, and needs nothing else:
 
 ```js
 import { alike, anomalies, beta, crossing, representation, run, theory } from "./js/gauge.js";
