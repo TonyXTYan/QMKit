@@ -19,6 +19,20 @@ Time runs from left to right. A line is matter if it has an arrow, a photon if i
 In the sandbox, pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. Two ends join if they are the same particle and its arrow runs on through both. If they do not, the lab says why. As diagrams are found,
 the small chart adds their arrows end to end, and the table says what those found so far would give by themselves.
 
+### The colours
+
+"Colours" has four schemes, for all views. Lines, vertices, and what belongs to them in the equation and the Lagrangian get the same one, and the key stands under the picture.
+
+| Scheme | What has a colour |
+|---|---|
+| By particle | quarks, charged leptons, neutrinos, photon, gluon, W and Z, Higgs |
+| By force | the photon, gluon, W and Z, and Higgs, and each vertex by the force that acts there |
+| By electric charge | every line, darker or lighter with the size of its charge: 0, ⅓, ⅔ or 1 |
+| By generation | matter of the first, second and third generation |
+
+Where a scheme says nothing about something, it stays as it was. A vertex with a Higgs line counts as the Higgs', and one of W, photon and Z together as weak. The colours are no phases: only the arrows that add up have a hue that means one. The lab starts without a scheme.
+Colours that can stand next to each other in a picture were picked to differ for people who see red and green alike too, those of particles and carriers less than those within each group, and there the shape of the line tells them apart.
+
 ### The equation and the Lagrangian
 
 Beside the board, or under it on a phone, stands what the diagram says as an equation. It is written while you draw, also for a vertex that is still in your hand. For the photon's part in $`e^+e^- \to \mu^+\mu^-`$ it is
@@ -248,6 +262,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
 | `demos/parts/diagram-equation.js` | the equation of a board, piece by piece, and the Lagrangian |
 | `demos/parts/equation-sheet.js` | the sheet that shows them |
+| `demos/parts/diagram-colours.js` | the colour schemes, and their key |
 | `demos/parts/diagram-picture.js` | drawing a board or a vertex, large or as a stamp |
 | `demos/parts/collisions.js` | the ten processes |
 | `demos/parts/nucleons.js` | protons and neutrons: which quark line runs where, and the numbers |

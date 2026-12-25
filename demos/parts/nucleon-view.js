@@ -3,8 +3,9 @@
 import { disc, polyline } from "../kit/draw.js";
 import { kindOf } from "./standard-model.js";
 import { along, lettered, letters, runners, strand } from "./diagram-picture.js";
+import { lineIn, vertexIn } from "./diagram-colours.js";
 import { EVENTS, quarkLines } from "./nucleons.js";
-import { inside, room, words } from "./standard-model-view.js";
+import { coloured, inside, room, words } from "./standard-model-view.js";
 
 const { max, min } = Math;
 const FULL = { n: "neutron", p: "proton" };
@@ -33,14 +34,14 @@ function lines(c, it, [x, y, w, h], theme, { names = true, phase = 0, front = nu
   const at = ([a, b]) => [x + side + a * (w - 2 * side), y + b * h];
   const size = names ? 1 : 0.5;
   // Gluons hold the quarks together all the time. They stand behind everything else.
-  if (names) for (const [a, from, to] of it.holds) strand(c, "gluon", along([at([a, from]), at([a, to])]), theme.rule, { size: 0.62, width: 1.4 });
+  if (names) for (const [a, from, to] of it.holds) strand(c, "gluon", along([at([a, from]), at([a, to])]), theme.hue ? lineIn(theme, theme.ink, "g") : theme.rule, { size: 0.62, width: 1.4 });
   const ways = [];
   for (const { code, path, ends, name } of it.lines) {
     const points = path.map(at);
     const way = along(points);
     const kind = kindOf(code).kind;
     way.arrowAt = path.length > 2 ? 0.16 : path[0][0] === 0 && path[1][0] === 1 ? 0.5 : 0.55;
-    strand(c, kind, way, colour, { size, phase, back: code.endsWith("~"), width: 1.8 });
+    strand(c, kind, way, lineIn(theme, colour, code), { size, phase, back: code.endsWith("~"), width: 1.8 });
     ways.push(way);
     if (!names) continue;
     const [p, q] = [points[0], points.at(-1)];
@@ -51,7 +52,7 @@ function lines(c, it, [x, y, w, h], theme, { names = true, phase = 0, front = nu
       lettered(c, name, mx + (ty * ty > 0.7 ? 20 : 15), my + (ty * ty > 0.7 ? 0 : 15), { size: 16, colour });
     }
   }
-  for (const spot of it.spots) disc(c, ...at(spot), names ? 4.5 : 2.3, colour);
+  for (const spot of it.spots) disc(c, ...at(spot), names ? 4.5 : 2.3, vertexIn(theme, colour, it.lines.some((l) => l.code === "A") ? "ffA" : "ffW"));
   if (!names) return;
   for (const [id, end, from, to] of it.groups) {
     const s = end ? 1 : -1;
@@ -73,7 +74,7 @@ function lines(c, it, [x, y, w, h], theme, { names = true, phase = 0, front = nu
 
 /** How long one run from left to right takes, and the rest after it, in seconds. */
 const RUN = [3.4, 0.7];
-export function nucleons(c, state) {
+export const nucleons = coloured((c, state) => {
   const { frame, params, theme, t, still } = state;
   const it = nucleonPlaces(state);
   it.cards.forEach((box, i) => {
@@ -89,7 +90,7 @@ export function nucleons(c, state) {
   const u = (t % (RUN[0] + RUN[1])) / RUN[0];
   lines(c, frame.quarks, it.picture, theme, { phase: still ? 0.2 : 0.7 * t, front: still || u > 1 ? null : u });
   if (it.chart[3] > 90) state.plot(c, it.chart, theme);
-}
+});
 /** A press picks a card, or the quark that the photon goes to. */
 export function pressNucleons(p, state, view) {
   const it = nucleonPlaces(state);

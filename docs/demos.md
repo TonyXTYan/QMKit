@@ -361,7 +361,7 @@ const warm = mount(element, "double-slit", { theme: cream });
 
 What stays as it is in every style:
 
-- **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. Quantum Courier has three hues that are none, `apart` in a style, and says so.
+- **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. Quantum Courier has three hues that are none, `apart` in a style, and says so. The Standard Model lab has colour schemes from `matter`, `carriers` and `steps`, which are off to begin with, and says so too.
 - **Light itself:** the spectra in Name that star and the camera pictures in Ghost imaging are black where there is no light.
 - **A photograph:** Schrödinger's portrait in Fourier flight, and the maps beside it, stay dark on a light page, where they would be a negative.
 - **The headset:** the scenes are dark, because what they draw glows.

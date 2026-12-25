@@ -5,6 +5,7 @@ import { SANS, polyline } from "../kit/draw.js";
 import { LAGRANGIAN, equationOf, freeOf } from "./diagram-equation.js";
 import { nameOf } from "./standard-model.js";
 import { formula } from "./diagram-picture.js";
+import { lineIn, termIn, vertexIn } from "./diagram-colours.js";
 
 const { max, min } = Math;
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -118,10 +119,17 @@ function text(c, s, x, y, wide, colour, { size = 12, most = 9, quiet = false } =
 
 /**
  * Draws the sheet into `box`. `lit` is from `alike`, `terms` and `matter` what has been used so far, `now` the terms on the board at this moment, and `page` which of the two a
- * strip shows. Returns the places that can be pressed: [[box, of], …], where `of` is a piece, a term, or { page }.
+ * strip shows. `geo` is the board as drawn, from which each piece has its colour if the theme is `tinted`. Returns the places that can be pressed: [[box, of], …], where `of` is a
+ * piece, a term, or { page }.
  */
-export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation" }) {
+export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation", geo = null }) {
   const places = [];
+  const hued = (of, colour) => {
+    if (!theme.hue || !of) return colour;
+    if (of.term) return termIn(theme, colour, of.term);
+    if (of.vertex) return vertexIn(theme, colour, geo?.board.vertices.find((v) => v.id === of.vertex)?.kind);
+    return lineIn(theme, colour, of.end ? geo?.ends.find((e) => same(e.end, of.end))?.code ?? geo?.lines.find((l) => same(l.a, of.end) || same(l.b, of.end))?.code : geo?.lines[of.line]?.code);
+  };
   const put = ({ rows, size }, left, top, colourOf, floor) => {
     let at = top;
     for (const row of rows) {
@@ -132,7 +140,7 @@ export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, mat
           c.fillStyle = theme.veil(0.16);
           c.fillRect(...box);
         }
-        write(c, it, left + dx, at + row.high / 2, wide, size, isLit(it.of, lit) ? theme.strong : colourOf(it));
+        write(c, it, left + dx, at + row.high / 2, wide, size, hued(it.of, isLit(it.of, lit) ? theme.strong : colourOf(it)));
         if (it.of) places.push([box, it.of]);
       }
       at += row.high;

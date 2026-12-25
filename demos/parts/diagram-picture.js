@@ -3,6 +3,7 @@
 import { SANS, SERIF, disc, polyline } from "../kit/draw.js";
 import { anti, kindOf, nameOf, vertexOf } from "./standard-model.js";
 import { portAt, solve } from "./feynman-sandbox.js";
+import { lineIn, lineOf, vertexIn } from "./diagram-colours.js";
 
 const { PI, abs, atan2, cos, hypot, max, min, round, sin } = Math;
 const TURN = 2 * PI;
@@ -262,7 +263,7 @@ const isPlain = (code) => !code.endsWith("~");
 
 /**
  * Draws a board. `colour` is that of its lines, `phase` runs the waves on. `loose: false` leaves out loose ends and `names: false` all names. The last `offered` joins are
- * drawn as not made yet. `sides` says of the loose lines of a board without ports which come in.
+ * drawn as not made yet. `sides` says of the loose lines of a board without ports which come in. A theme from `tinted` colours what is drawn in `ink` or `strong`; names stay as they are.
  */
 export function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names = true, loose = true, offered = 0, inner = true, sides = null } = {}) {
   const { size } = geo;
@@ -270,7 +271,7 @@ export function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names 
   for (const l of geo.lines) {
     const kind = kindOf(l.code).kind;
     // An arrow runs from a to b if what enters b is matter.
-    strand(c, kind, l.way, l.n >= first ? theme.soft : colour, { size, phase: phase, back: !isPlain(l.code), width: l.n >= first ? 1.3 : 1.7 });
+    strand(c, kind, l.way, l.n >= first ? theme.soft : lineIn(theme, colour, l.code), { size, phase: phase, back: !isPlain(l.code), width: l.n >= first ? 1.3 : 1.7 });
     if (names && inner && !l.outer) {
       const [x, y, tx, ty] = l.way.at(0.5);
       const off = (kind === "gluon" ? 19 : 16) * max(size, 0.72);
@@ -283,7 +284,7 @@ export function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names 
     for (const e of geo.ends) {
       const kind = e.code ? kindOf(e.code).kind : e.leg === "in" || e.leg === "out" ? "any" : e.leg === "W" ? "W" : kindOf(e.leg).kind;
       const into = e.port ? isPlain(e.code) : !(e.leg === "in" || (e.code && isPlain(e.code) && e.leg !== "out"));
-      strand(c, kind, Object.assign(course(e.from, e.tip), { straight: true }), e.port ? colour : theme.soft, { size, phase, back: !into });
+      strand(c, kind, Object.assign(course(e.from, e.tip), { straight: true }), e.port ? lineIn(theme, colour, e.code) : theme.soft, { size, phase, back: !into });
       disc(c, ...e.tip, 4.5 * size, theme.paper, theme.soft, 1.5);
     }
   }
@@ -301,34 +302,34 @@ export function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names 
       }
     }
   }
-  for (const v of geo.board.vertices) disc(c, ...geo.at[v.id], (size < 0.8 ? 2.4 : 4.5), colour);
+  for (const v of geo.board.vertices) disc(c, ...geo.at[v.id], (size < 0.8 ? 2.4 : 4.5), vertexIn(theme, colour, v.kind));
 }
 
 /** What each kind of line stands for, in a box w wide and h high. */
 export function drawKey(c, w, h, theme) {
-  const rows = [["quark", "matter, with its arrow"], ["photon", "photon"], ["W", "W and Z"], ["gluon", "gluon"], ["higgs", "Higgs"]];
+  const rows = [["quark", "matter, with its arrow", "u", "d", "e", "ve"], ["photon", "photon", "A"], ["W", "W and Z", "W+", "Z"], ["gluon", "gluon", "g"], ["higgs", "Higgs", "H"]];
   c.font = `12px ${SANS}`;
   c.textAlign = "left";
-  rows.forEach(([kind, name], i) => {
+  rows.forEach(([kind, name, ...codes], i) => {
     const y = ((i + 0.6) * h) / rows.length;
-    strand(c, kind, Object.assign(course([12, y], [72, y]), { straight: true }), theme.ink, { size: 0.9 });
+    strand(c, kind, Object.assign(course([12, y], [72, y]), { straight: true }), lineOf(theme, theme.ink, codes), { size: 0.9 });
     c.fillStyle = theme.soft;
     c.fillText(name, 86, y + 4);
   });
 }
-/** A vertex by itself, with its lines all round and, if `line` is given, their particles. */
-export function drawVertex(c, id, [x, y], long, theme, { line = null, size = 1, colour = theme.ink, phase = 0 } = {}) {
+/** A vertex by itself, with its lines all round and, if `line` is given, their particles. `codes` are those particles where there is no room to name them. */
+export function drawVertex(c, id, [x, y], long, theme, { line = null, codes: given = line, size = 1, colour = theme.ink, phase = 0 } = {}) {
   const { legs, lines } = vertexOf(id);
   const n = legs.length;
-  const codes = line ?? lines[0];
+  const codes = given ?? lines[0];
   legs.forEach((leg, i) => {
     const a = n === 4 ? [-0.75, 0.75, -0.25, 0.25][i] * PI : leg === "in" ? -0.75 * PI : leg === "out" ? 0.75 * PI : legs[0] === "in" || i === 2 ? 0 : [-0.72, 0.72][i] * PI;
     const tip = [x + long * cos(a), y + long * sin(a)];
     const kind = kindOf(codes[i]).kind;
-    strand(c, kind, Object.assign(course(tip, [x, y]), { straight: true }), colour, { size, phase, back: leg === "out" });
+    strand(c, kind, Object.assign(course(tip, [x, y]), { straight: true }), lineOf(theme, colour, (given ? [given] : lines).map((l) => l[i])), { size, phase, back: leg === "out" });
     if (line) lettered(c, letters(leg === "out" ? anti(codes[i]) : codes[i]), x + (long + 14) * cos(a), y + (long + 14) * sin(a), { size: 17, colour });
   });
-  disc(c, x, y, size < 0.8 ? 2.2 : 4.5, colour);
+  disc(c, x, y, size < 0.8 ? 2.2 : 4.5, vertexIn(theme, colour, id));
 }
 export { lettered };
 /** Which loose lines of a free board come in: those that point left. */
