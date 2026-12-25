@@ -118,7 +118,7 @@ The three forces of the Standard Model come close to each other and miss. With t
 
 - **The scale of a charge.** U(1) charges could all be twice as large with half the coupling. Inside a bigger simple group they are fixed, and `alike` finds the factor for their squares: $3/5$ for hypercharge. It gives `null` if the fermions can't be whole multiplets of such a group. That it gives a number doesn't mean that they are.
 - **Poles.** `poles` lists where a coupling becomes infinite. `above: false` marks a force that gets strong on the way down, as colour does. One loop gives that scale only as an order of magnitude.
-- **Two U(1)s** leak into each other, because a field with both charges joins them. `abelian` is therefore a table, and `inverse` has an entry such as `"Y,X"`. The matrix $1/\alpha$ still runs in straight lines.
+- **Two U(1)s** leak into each other, because a field with both charges joins them. `abelian` is therefore a table, and `inverse` has an entry such as `"Y,X"`. The matrix $1/\alpha$ still runs in straight lines, and they have one pole together, `"Y,X"`: where the matrix is no longer positive. That comes before either would have its own.
 
 ## What it was checked against
 

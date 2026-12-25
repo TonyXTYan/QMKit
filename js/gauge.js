@@ -336,7 +336,8 @@ export function alike(from) {
  * The couplings at every scale, to one loop. `alpha` gives α = g²/4π of each factor at the scale `at`, for the charges as they are written, and `mixing` what 1/α has between two U(1)s
  * there, as { "Y,X": 0.1 }, 0 if left out. 1/α changes by −b/2π for each unit of ln μ, and b changes at the mass of each field.
  *   inverse(mu)  1/α of each factor. Below 0 means that μ is beyond the scale where the coupling has become infinite, so that nothing here holds
- *   poles        where that happens, as { factor, log10, above }: `above` is true for a Landau pole, false for a force that gets strong on the way down
+ *   poles        where that happens, as { factor, log10, above }: `above` is true for a Landau pole, false for a force that gets strong on the way down. U(1)s that leak
+ *                into each other have one together, called "Y,X", where the matrix 1/α stops being positive. That is before any entry on its diagonal is 0
  * The whole group is taken to be unbroken all along.
  */
 export function run(from, { at, alpha }, { mixing = {} } = {}) {
@@ -360,22 +361,61 @@ export function run(from, { at, alpha }, { mixing = {} } = {}) {
   };
   const line = (key, ln) => start[key] - gathered(key, ln) / (2 * Math.PI);
   const poles = [];
-  for (const [key] of slots.filter((s) => s.length === 1)) for (const way of [1, -1]) {
-    let ln = Math.log(at);
-    let left = start[key];
-    for (let k = logs.filter((l) => (way > 0 ? l <= ln : l < ln)).length; k >= 0 && k < slopes.length; k += way) {
-      const end = way > 0 ? logs[k] ?? Infinity : k ? logs[k - 1] : -Infinity;
-      const fall = (way * slopes[k][key]) / (2 * Math.PI); // how much 1/α falls for each unit of ln μ on the way
-      const there = Math.abs(end - ln);
-      if (fall > 0 && left <= fall * there) { poles.push({ factor: key, log10: (ln + (way * left) / fall) / Math.LN10, above: way > 0 }); break; }
-      if (there < Infinity) left -= fall * there;
-      ln = end;
+  // From `at` up or down to the first place where a coupling is infinite: a number, or for U(1)s a matrix, that falls in straight pieces until it is 0 somewhere.
+  for (const names of [...t.simple.map(({ name }) => [name]), ...joined(t.abelian, (u, v) => start[`${u},${v}`] || slopes.some((b) => b[`${u},${v}`]))]) {
+    const table = (values) => names.map((u, i) => names.map((v, j) => values[i <= j ? (u === v ? u : `${u},${v}`) : `${v},${u}`]));
+    if (!positive(table(start))) throw new RangeError(`gauge: the mixing between ${names.join(" and ")} is too large for these couplings`);
+    for (const way of [1, -1]) {
+      let ln = Math.log(at);
+      let left = table(start);
+      for (let k = logs.filter((l) => (way > 0 ? l <= ln : l < ln)).length; k >= 0 && k < slopes.length; k += way) {
+        const end = way > 0 ? logs[k] ?? Infinity : k ? logs[k - 1] : -Infinity;
+        const fall = table(slopes[k]).map((row) => row.map((b) => (way * b) / (2 * Math.PI))); // for each unit of ln μ on the way
+        const there = Math.abs(end - ln);
+        const far = reach(left, fall);
+        if (far <= there && far < Infinity) { poles.push({ factor: names.join(), log10: (ln + way * far) / Math.LN10, above: way > 0 }); break; }
+        if (there < Infinity) left = left.map((row, i) => row.map((v, j) => v - fall[i][j] * there));
+        ln = end;
+      }
     }
   }
   return {
     theory: t, at, slopes: [0, ...edges].map((from_, k) => ({ from: from_, b: slopes[k] })), poles,
     inverse: (mu) => Object.fromEntries(slots.map((s) => [`${s}`, line(`${s}`, Math.log(mu))])),
   };
+}
+
+/** The names in groups, where two are together if something joins them, or joins both to a third. */
+function joined(names, linked) {
+  const out = [];
+  for (const name of names) {
+    const mine = out.filter((g) => g.some((o) => linked(o, name)));
+    const all = [...mine.flat(), name];
+    out.splice(0, out.length, ...out.filter((g) => !mine.includes(g)), names.filter((n) => all.includes(n)));
+  }
+  return out;
+}
+/** Whether a symmetric matrix has only eigenvalues above 0: whether its Cholesky factor exists. */
+function positive(matrix) {
+  const l = matrix.map(() => []);
+  return matrix.every((row, i) => {
+    for (let j = 0; j < i; j++) l[i][j] = (row[j] - l[j].slice(0, j).reduce((s, v, k) => s + v * l[i][k], 0)) / l[j][j];
+    const square = row[i] - l[i].reduce((s, v) => s + v * v, 0);
+    l[i][i] = Math.sqrt(square);
+    return square > 0;
+  });
+}
+/** The first t > 0 at which `m − t fall` is no longer positive, or Infinity. No later than where an entry on the diagonal is 0, and with one entry just there. */
+function reach(m, fall) {
+  let high = Math.min(...m.map((row, i) => (fall[i][i] > 0 ? row[i] / fall[i][i] : Infinity)));
+  if (m.length === 1 || high === Infinity) return high; // charges add up to a fall without negative eigenvalues, so with nothing on its diagonal it is 0
+  let low = 0;
+  for (let i = 0; i < 100 && low < high; i++) {
+    const t = (low + high) / 2;
+    if (t === low || t === high) break;
+    if (positive(m.map((row, a) => row.map((v, b) => v - t * fall[a][b])))) low = t; else high = t;
+  }
+  return high;
 }
 
 /**
@@ -389,8 +429,8 @@ export function crossing(r, one, two, { scales = {}, low = 1, high = 1e30 } = {}
     const [a, b] = [gap(stops[i - 1]), gap(stops[i])];
     if (a * b > 0 || a === b) continue;
     const l = stops[i - 1] + ((stops[i] - stops[i - 1]) * a) / (a - b);
-    const inverse = r.inverse(10 ** l)[one] * Number(F(scales[one] ?? 1));
-    if (inverse > 0) return { log10: l, inverse };
+    const past = r.poles.some((p) => p.factor.split(",").some((f) => f === one || f === two) && (p.above ? l >= p.log10 : l <= p.log10));
+    if (!past) return { log10: l, inverse: r.inverse(10 ** l)[one] * Number(F(scales[one] ?? 1)) };
   }
   return null;
 }

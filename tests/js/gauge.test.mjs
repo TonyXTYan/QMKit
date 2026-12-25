@@ -156,6 +156,26 @@ test("two U(1)s leak into each other, and another choice of charges is the same 
   for (const [k, v] of Object.entries(want)) near(s.inverse(1e9)[k], v, 1e-9, k);
 });
 
+test("U(1)s that leak have their pole together, before either would have its own", () => {
+  // Two fermions with both charges: b is 4/3 in every entry, and (1, 1) falls twice as fast as either charge alone.
+  const pair = { group: { A: "U(1)", B: "U(1)", C: "U(1)" }, fermions: { a: { A: 1, B: 1 }, b: { A: -1, B: -1 }, c: { C: "1/2" }, d: { C: "-1/2" } } };
+  const { poles } = run(pair, { at: 1, alpha: { A: 0.1, B: 0.1, C: 0.1 } });
+  assert.deepEqual(poles.map((p) => [p.factor, p.above]), [["A,B", true], ["C", true]]);
+  near(poles[0].log10, (10 * 2 * Math.PI) / (8 / 3) / Math.LN10, 1e-9);
+  near(poles[1].log10, (10 * 2 * Math.PI) / (1 / 3) / Math.LN10, 1e-9);
+  assert.equal(crossing(run(pair, { at: 1, alpha: { A: 0.1, B: 0.1, C: 1 / 4.5 } }), "A", "C"), null, "they would be equal at 10^15, past the pole of A and B");
+  // The pole doesn't care which combinations of the charges the U(1)s are named after: B − A in place of B, as in the test above.
+  const turned = { group: { A: "U(1)", Z: "U(1)" }, fermions: { a: { A: 1 }, b: { A: -1 } } };
+  near(run(turned, { at: 1, alpha: { A: 0.1, Z: 0.05 } }, { mixing: { "A,Z": -10 } }).poles[0].log10, poles[0].log10, 1e-9);
+  // A mass on the way: the pole is where the smallest eigenvalue, followed by hand through both stretches, is 0.
+  const heavy = { ...pair, fermions: { ...pair.fermions, e: { A: 1, mass: 1e4 }, f: { A: -1, mass: 1e4 } } };
+  const r = run(heavy, { at: 1, alpha: { A: 0.1, B: 0.1, C: 0.1 } });
+  const v = r.inverse(10 ** r.poles[0].log10);
+  near(v.A * v.B - v["A,B"] ** 2, 0, 1e-8);
+  assert.ok(v.A > 0 && v.B > 0 && r.poles[0].log10 < poles[0].log10);
+  assert.throws(() => run(pair, { at: 1, alpha: { A: 0.1, B: 0.1, C: 0.1 } }, { mixing: { "A,B": 10.1 } }), /mixing between A and B is too large/);
+});
+
 test("what is refused, with a reason", () => {
   const refuse = (more, words) => assert.throws(() => theory({ ...sm, ...more }), words);
   refuse({ group: null }, /needs a group/);

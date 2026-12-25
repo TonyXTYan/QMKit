@@ -22,3 +22,6 @@ def cases(case, rng, qmkit, modules, wave, split):
         case(f"poles {n}", [(2 * np.pi / abs(v) * u) * np.sign(v) for u, v in zip(a, b)], None, ["poles", dict(gen=gen, higgs=higgs, a=a.tolist())])      # pole
         i = 3 / 5 * a[2]; L = (i - a[1]) * 2 * np.pi / (3 / 5 * b[2] - b[1]) if b[1] < 3 / 5 * b[2] else 0
         case(f"crossing {n}", [L, M.straight(a[1], b[1], L)], None, ["meeting", dict(gen=gen, higgs=higgs, a=a.tolist(), none=bool(L == 0))])
+    for n in range(8):                                                                                          # mixed_iff and mixed_pole: two U(1)s
+        q = rng.integers(-3, 4, (3, 2)); q[0] = [1, 2]; b = 4 / 3 * q.T @ q; h = rng.uniform(5, 40, 2); c = rng.uniform(-.6, .6) * np.sqrt(h[0] * h[1]); H = np.array([[h[0], c], [c, h[1]]])
+        case(f"two U(1)s {n}", [M.together(H, b), *M.straight(H, b, 2.5)[np.triu_indices(2)]], None, ["leaking", dict(q=q.tolist(), h=h.tolist(), c=float(c))])

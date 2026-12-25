@@ -23,6 +23,7 @@ that is at one loop here comes from this picture (Nielsen 1981), not from diagra
 * `solves` : and there is such a solution, as long as that number is above 0.
 * `pole` : for `b > 0` no solution gets as far as `2π/(b α)` units up, where `1/α` would be 0.
 * `mixed_iff` : for any number of U(1)s, the matrix `G = g gᵀ` obeys `dG/dl = G B G` exactly if its inverse changes by `−B`. So the straight lines of `run`, `mixing` included, are right.
+* `mixed_pole`, `squares` : that matrix stays positive up to one place, their common pole, which comes no later than a 0 on its diagonal.
 * `meet_iff` : three lines meet exactly if `(a₂ − a₃)(b₁ − b₂) = (a₁ − a₂)(b₂ − b₃)`.
 * `whole_multiplets` : fields that add the same to all three coefficients, as whole multiplets of SU(5) do, move neither the test nor the scale where they meet, only the coupling there.
 * `weak_angle` : where the couplings meet with the scale 3/5 for hypercharge, `sin²θ = 3/8`.
@@ -150,6 +151,33 @@ theorem mixed_iff {U : Type*} [Fintype U] [DecidableEq U] {G H : ℝ → Matrix 
     have : G l * (-B * G l + H l * G') = 0 := by rw [key, Matrix.mul_zero]
     rw [Matrix.mul_add, ← Matrix.mul_assoc (G l) (H l), inv', Matrix.one_mul, Matrix.neg_mul, Matrix.mul_neg, ← Matrix.mul_assoc] at this
     exact (eq_neg_of_add_eq_zero_right this).trans (neg_neg _)
+
+open Matrix in
+/-- **Where several U(1)s have their pole.** `H` is the matrix `1/α` at the start and falls by `l • B`. Couplings are finite, and energies positive, only while it is positive definite. `B` comes from the
+squares `(Σ q y)²` of charges, so `0 ≤ y B y`. Then it is positive up to one place and never again after it, and that place comes no later than a 0 on the diagonal. So the code can look for it by halving. -/
+theorem mixed_pole {U : Type*} [Fintype U] [DecidableEq U] {H B : Matrix U U ℝ} (hB : ∀ y, 0 ≤ y ⬝ᵥ B *ᵥ y) {l : ℝ} (pos : ∀ y, y ≠ 0 → 0 < y ⬝ᵥ (H - l • B) *ᵥ y) :
+    (∀ l' ≤ l, ∀ y, y ≠ 0 → 0 < y ⬝ᵥ (H - l' • B) *ᵥ y) ∧ ∀ i, 0 < H i i - l * B i i := by
+  have split (m : ℝ) (y : U → ℝ) : y ⬝ᵥ (H - m • B) *ᵥ y = y ⬝ᵥ H *ᵥ y - m * (y ⬝ᵥ B *ᵥ y) := by
+    rw [sub_mulVec, smul_mulVec, dotProduct_sub, dotProduct_smul, smul_eq_mul]
+  constructor
+  · intro l' hl y hy
+    have h := pos y hy
+    rw [split] at h ⊢
+    nlinarith [mul_le_mul_of_nonneg_right hl (hB y)]
+  · intro i
+    have h := pos (Pi.single i 1) (by simp)
+    simpa [split, single_one_dotProduct, mulVec_single_one] using h
+
+/-- And `B` is of that kind: a sum over fields, with weights `w ≥ 0`, of the squares of what they feel. -/
+theorem squares {U F : Type*} [Fintype U] [Fintype F] (w : F → ℝ) (hw : ∀ f, 0 ≤ w f) (q : F → U → ℝ) (y : U → ℝ) : 0 ≤ ∑ a, y a * ∑ b, (∑ f, w f * (q f a * q f b)) * y b := by
+  have : ∑ a, y a * ∑ b, (∑ f, w f * (q f a * q f b)) * y b = ∑ f, w f * (∑ a, q f a * y a) ^ 2 := by
+    simp only [Finset.mul_sum, Finset.sum_mul, sq]
+    rw [Finset.sum_congr rfl fun a _ => Finset.sum_comm, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun f _ => ?_
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by ring
+  rw [this]
+  exact Finset.sum_nonneg fun f _ => mul_nonneg (hw f) (sq_nonneg _)
 
 /-! ## Unification -/
 

@@ -34,6 +34,12 @@ export default () => ({
   },
   running: (set) => { const r = start(set); return real([...list(beta(r.theory, { above: 0 })), ...list(beta(r.theory)), ...at(r, -3), ...at(r, set.l)]); },
   poles: (set) => { const { poles } = start(set); return real(NAMES.map((k) => poles.find((p) => p.factor === k).log10 * Math.LN10)); },
+  leaking: ({ q, h, c }) => {
+    const fermions = Object.fromEntries(q.flatMap(([y, z], i) => [[`l${i}`, { Y: y, Z: z }], [`r${i}`, { Y: -y, Z: -z }]]));
+    const r = run({ group: { Y: "U(1)", Z: "U(1)" }, fermions }, { at: 1, alpha: { Y: 1 / h[0], Z: 1 / h[1] } }, { mixing: { "Y,Z": c } });
+    const v = r.inverse(Math.exp(2.5));
+    return real([r.poles[0].log10 * Math.LN10, v.Y, v["Y,Z"], v.Z]);
+  },
   meeting: (set) => {
     const it = set.none ? null : crossing(start(set), "Y", "weak", { scales: { Y: "3/5" }, low: 1e-300, high: 1e300 });
     return real(it ? [it.log10 * Math.LN10, it.inverse] : [0, set.a[1]]);

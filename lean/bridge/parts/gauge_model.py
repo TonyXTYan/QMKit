@@ -40,3 +40,8 @@ def beta(adjoint, fermions, scalars):
 def straight(inverse, b, l):
     """GaugeRunning.straight."""
     return inverse - b / (2 * np.pi) * l
+
+
+def together(H, B):
+    """GaugeRunning.mixed_pole: how far H − l B/2π stays positive, from the largest eigenvalue of H⁻¹B."""
+    return 2 * np.pi / np.max(np.linalg.eigvals(np.linalg.solve(H, B)).real)
