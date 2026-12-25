@@ -83,6 +83,11 @@ dd { text-align: right; }
 .qmkit-buttons button { font: inherit; font-size: 15px; background: var(--veil); border: 1px solid var(--edge); }
 button { font: inherit; font-size: 15px; color: var(--ink); background: var(--veil); border: 1px solid var(--edge); border-radius: var(--corner); min-height: 44px; padding: 0 16px; cursor: pointer; }
 .qmkit-buttons .qmkit-sound { padding: 0; }
+.qmkit-buttons.qmkit-line { flex-wrap: nowrap; }
+@media (max-width: 560px) {
+  .qmkit-buttons.qmkit-line { gap: 4px; }
+  .qmkit-buttons.qmkit-line button { padding: 0 5px; font-size: 13px; }
+}
 .qmkit-hint { right: var(--gutter); }
 button:disabled { opacity: 0.4; cursor: default; }
 button:hover, .qmkit-buttons button:hover { border-color: var(--strong); }

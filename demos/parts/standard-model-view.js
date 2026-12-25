@@ -39,7 +39,7 @@ function lines(c, text, x, y, wide, colour, { size = 12, most = 9, lead = 1.4 } 
   return y + n * size * lead;
 }
 /** The part of the stage that no button covers. */
-export const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 6, w, h - (head || 0) - (low || 0) - 12];
+export const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20];
 
 // --- the sandbox ----------------------------------------------------------------------------------------------------------------
 /** Where things stand in the sandbox: the diagrams found along the top, the board, and the tray of vertices along the bottom. */

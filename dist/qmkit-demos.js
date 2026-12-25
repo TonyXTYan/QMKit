@@ -38594,7 +38594,7 @@ function lines(c, text, x, y, wide, colour, { size = 12, most = 9, lead = 1.4 } 
   return y + n * size * lead;
 }
 /** The part of the stage that no button covers. */
-const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 6, w, h - (head || 0) - (low || 0) - 12];
+const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20];
 
 // --- the sandbox ----------------------------------------------------------------------------------------------------------------
 /** Where things stand in the sandbox: the diagrams found along the top, the board, and the tray of vertices along the bottom. */
@@ -40304,6 +40304,7 @@ const it_ = define({
   shape: "full",
   modes: "view",
   compact: true,
+  again: { label: "Restart" },
   thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
     view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
@@ -40349,7 +40350,7 @@ const it_ = define({
     "Draw anything": { view: "sandbox", goal: "free" },
   },
   buttons: [
-    { label: "Show me one", act: "show", when: (p) => p.view === "levels" || (p.view === "sandbox" && p.goal !== "free"), off: (f) => f.showing || (!f.level && f.mine && f.found.length + f.given.length >= f.slots), play: true },
+    { label: "Show me", act: "show", when: (p) => p.view === "levels" || (p.view === "sandbox" && p.goal !== "free"), off: (f) => f.showing || (!f.level && f.mine && f.found.length + f.given.length >= f.slots), play: true },
     { label: "Undo", act: "back", when: (p) => p.view === "sandbox" || p.view === "levels", off: (f) => !f.back },
     { label: "Clear", act: "clear", when: (p) => p.view === "sandbox" || p.view === "levels", off: (f) => f.mine && !f.board?.vertices.length },
     { label: "Next level", when: (p) => p.view === "levels" && p.level !== LEVELS.at(-1).id, set: ({ level }) => ({ level: LEVELS[LEVELS.findIndex((l) => l.id === level) + 1].id }) },
@@ -45854,6 +45855,9 @@ const STYLE = `
 :where(.qmkit-buttons) { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 :where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px ${PLAIN}; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
 :where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
+:where(.qmkit-buttons.qmkit-line) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+:where(.qmkit-line button) { flex: none; white-space: nowrap; }
+@media (max-width: 560px) { :where(.qmkit-buttons.qmkit-line) { gap: 4px; } :where(.qmkit-line button) { flex: 1 0 auto; padding: 0 5px; font-size: 13px; } }
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -46612,7 +46616,8 @@ class View {
 /** The buttons a demo has, on its picture. */
 function buttons(view, box, signal, heard) {
   const { demo } = view;
-  const row = make("div", "qmkit-buttons", box);
+  const line = view.demo.compact ? " qmkit-line" : ""; // always one row, which scrolls sideways if it has to
+  const row = make("div", `qmkit-buttons${line}`, box);
   const add = (text, press, parent = row) => {
     const b = make("button", "", parent, text);
     b.type = "button";
@@ -46622,7 +46627,7 @@ function buttons(view, box, signal, heard) {
   let top = null;
   const bar = () => {
     if (!top) {
-      top = make("div", "qmkit-buttons qmkit-tools", box);
+      top = make("div", `qmkit-buttons qmkit-tools${line}`, box);
       top.setAttribute("role", "group");
       top.setAttribute("aria-label", demo.params[demo.modes].label);
     }
