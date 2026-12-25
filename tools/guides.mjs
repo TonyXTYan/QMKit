@@ -5,6 +5,7 @@
 const own = {
   tunnelling: ["start/#the-same-barrier-met-by-a-wave-packet", "The same barrier, met by a wave packet"],
   "double-slit": ["evolution/#two-dimensions", "Two dimensions"],
+  interpretations: ["interpretations/", "Four stories of one double slit"],
   "path-integral": ["interference/#every-path-adds-an-arrow", "Every path adds an arrow"],
   "aharonov-bohm": ["evolution/#a-magnetic-field", "A magnetic field"],
   carpet: ["states/#adding-states-up", "Adding states up"],

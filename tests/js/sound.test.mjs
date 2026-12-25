@@ -312,6 +312,6 @@ test("a slide is silent unless it asks for sound, and a picture for print takes 
 });
 
 test("each sounding demo says in its notes what is heard", () => {
-  assert.equal(sounding.length, 18);
+  assert.equal(sounding.length, 19);
   for (const demo of sounding) assert.deepEqual(demo.notes.at(-1), ["What you hear", demo.sound.says], demo.name);
 });
