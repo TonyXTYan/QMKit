@@ -25,7 +25,7 @@ factor `(M z at x - M z at y)²`, and what is left of the coherence goes down at
 * `flight_mean` : over a flight in which the paths move apart evenly and come back, the point's `1 - e^{-Δ²/4r²}` has the mean
   `1 - (√π/2) erf x / x`, `x = Δ/2r`, which is `meanShare`.
 
-Not here: how often two points of a ball lie `s` apart, for which the tests hold `share` against an integral over `k`, and the limits set by experiments.
+How often two points of a ball lie `s` apart is in `BallPairs.lean`. Not here: the limits set by experiments.
 -/
 
 namespace QMKitChecks.Collapse

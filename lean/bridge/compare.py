@@ -8,10 +8,12 @@ It runs the Python and JavaScript tracks as they stand in the repository, and th
 the module `qmkit_rs`, if this Python has it, and the WebAssembly file. `tools/check_all.sh` builds both and sets
 QMKIT_STRICT=1, with which a missing one is an error. Another copy of QMKit can be given as the argument.
 """
+import importlib
 import json
 import os
 import subprocess
 import sys
+import zlib
 from fractions import Fraction
 
 import numpy as np
@@ -384,6 +386,12 @@ for n in (1, 2, 5, 40):
     want = [np.prod([M.clockPart(a["upper"], turn * r * a["lead"]) for r in each]), *each, M.clouds(a["squeeze"], a["x"]),
             M.ofThree(turn * a["beat"], turn * (2 * a["beat"] + a["slip"])), float(2 * up[1] - up[2]), float(up[1])]
     case(f"clock n={n}", want, None, ["clock", a])
+
+sys.path.insert(0, os.path.join(here, "parts"))                                                      # what is newer: for each group its definitions, its cases and its calls
+for name in sorted(f[:-3] for f in os.listdir(os.path.join(here, "parts")) if f.endswith(".py") and not f.endswith("_model.py")):
+    own = np.random.default_rng([20261225, zlib.crc32(name.encode())])                               # so that one group does not move the others
+    named = lambda label, want, py, js, scale=None, name=name: case(label, want, py, [f"{name}.{js[0]}", js[1]], scale)
+    importlib.import_module(name).cases(named, own, qmkit, modules, lambda shape, own=own: own.normal(size=shape) + 1j * own.normal(size=shape), split)
 
 for name, files in scripts.items():
     out = subprocess.run(["node", os.path.join(here, "js_side.mjs"), *(os.path.join(root, f) for f in files)], input=json.dumps(jobs),

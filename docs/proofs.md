@@ -2,7 +2,7 @@
 
 Many of the formulas QMKit computes are theorems in two other libraries, checked by [Lean](https://lean-lang.org): [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics) and [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
 
-A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the fast transforms, the filter, the watched step, the search for energy levels and how far the grid moves them, and four of the labs, is in [`lean/`](../lean/README.md).
+A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms is in [`lean/`](../lean/README.md), and [a list of all functions](../lean/coverage.md) says what is proved about each.
 
 The links lead to one fixed version of each library, the one these pages were compared with. Lean accepts every proof in it without `sorry` and without axioms beyond its three standard ones.
 
@@ -21,6 +21,8 @@ For [its bound states](states.md#the-finite-well). The theorems put the zero of 
 
 - **Conditions:** $(la)^2 + (\kappa a)^2 = \gamma_0^2$ ([`circle_condition`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L47)), $\kappa = l\tan la$ for even states ([`even_matching`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L55)) and $\kappa = -l\cot la$ for odd ones ([`odd_matching`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L73)).
 - **Number of states:** one on each quarter wave that starts below $\gamma_0$ ([`exists_unique_level`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L183)), $\lceil 2\gamma_0/\pi\rceil$ in all ([`ncard_levels`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L264)), and never fewer than one ([`one_le_ncard_levels`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L294)).
+
+What `wells.finite` does itself is in [`FiniteWell.lean`](../lean/QMKitChecks/FiniteWell.lean): it goes through just as many brackets as there are states (`count_eq`), each holds one root, and the halving ends within the last bracket's width of it (`found`, `halving`). The wave that comes out solves the equation, walls included, with $\int\psi^2dx = 1$ (`solves`, `norm_one`).
 
 ## Steps, barriers and wells
 
@@ -41,12 +43,15 @@ For `wells.harmonic` in the [API](../spec/api.md#wells). $\xi$ there is $x_0$.
 - **Spreads:** $\sigma_x^2 = x_0^2(n + \tfrac12)$ ([`integral_x_sq`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/OscillatorLevels.lean#L296)) and $\sigma_p^2 = (\hbar/x_0)^2(n + \tfrac12)$ ([`integral_deriv_sq`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/OscillatorLevels.lean#L315)).
 - **Matrix elements of $x$:** $x_0\sqrt{(n+1)/2}$ between neighbours ([`integral_x_succ`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/OscillatorLevels.lean#L235)) and 0 for all other pairs ([`integral_x_eq_zero`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/OscillatorLevels.lean#L241)).
 
+QMKit works out $\psi_n$ by a recurrence. For every $n$ it gives a solution of the equation with $E = (n + \tfrac12)\hbar\omega$, normalised and orthogonal to all others (`solves`, `overlap` in [`Oscillator.lean`](../lean/QMKitChecks/Oscillator.lean)).
+
 ## Hydrogen
 
 For [the atom](states.md#hydrogen), in Bohr radii.
 
 - **Mean radius:** $\langle r\rangle = (3n^2 - l(l+1))/2$ ([`mean_radius`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/ThreeDimensions/HydrogenRadial.lean#L217)). The theorem starts from a wave that solves the radial equation with the energy $E_n$. It does not derive the levels.
-- **From 2p to 1s:** the matrix element of $z$ is $`4!\,(2/3)^5/\sqrt{18} = 0.7449`$ ([`dipole_one_two`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/ThreeDimensions/HydrogenRadial.lean#L378)). The theorem does the integral over $r$ and takes the factor $1/\sqrt3$ from the angles as given.
+- **From 2p to 1s:** the matrix element of $z$ is $`4!\,(2/3)^5/\sqrt{18} = 0.7449`$ ([`dipole_one_two`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/ThreeDimensions/HydrogenRadial.lean#L378)). The theorem does the integral over $r$ and takes the factor $1/\sqrt3$ from the angles as given. For all states that factor is in the repository, in [`Harmonics.lean`](../lean/QMKitChecks/Harmonics.lean): the closed forms in `position_matrix` are the integrals of $x/r$, $y/r$ and $z/r$ over the sphere (`position`).
+- **The waves:** the two recurrences of QMKit solve the radial equation and Legendre's, for all $n$, $l$ and $m$, normalised and orthogonal (`solves`, `overlap` in [`HydrogenWaves.lean`](../lean/QMKitChecks/HydrogenWaves.lean) and [`Harmonics.lean`](../lean/QMKitChecks/Harmonics.lean)). That there are no other levels is not proved.
 
 ## The free packet
 
@@ -56,12 +61,16 @@ For `packets.free_gaussian`, as [Conventions](../spec/conventions.md#5-time-depe
 - **In $k$:** the transform is the one Conventions gives ([`spectrum_packet`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/GaussianPacket.lean#L160)), so the weight is a Gaussian round $k_0$ with the width $1/2\sigma_0$ ([`norm_sq_spectrum`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/GaussianPacket.lean#L197)).
 - **Least spread:** no wave has $\sigma_x\sigma_k$ below $\tfrac12$ ([`position_momentum`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Uncertainty.lean#L183)), and only Gaussians reach it ([`eq_gaussian_of_minimum`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Uncertainty.lean#L193)). Both ask for a wave with a slope everywhere, and that the averages exist.
 
+In [`Closed.lean`](../lean/QMKitChecks/Closed.lean) the transform and the density are proved for every start $x_0$ and every time (`packet_transform`, `packet_density`), and so are the transform and the series of a [box](../spec/api.md#fourier) (`box_phi`, `box_series`).
+
 ## Evolution in time
 
 For [the exponential](evolution.md) that the time step stands in for, and [the phase of an energy state](states.md#adding-states-up).
 
 - **The exponential:** every solution of $`i\hbar\,\partial_t\psi = H\psi`$ is $e^{-iHt/\hbar}\psi(0)$ ([`eq_evol_of_hasDerivAt`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L123)), and it keeps the norm where $H$ is self-adjoint ([`norm_evol_apply`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L174)). $H$ has to be bounded, as it is on a grid. On the whole line $p^2/2m$ is not, and that case is not covered.
 - **Energy states:** the factor in time is $e^{-iEt/\hbar}$ ([`separated_time`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/ProbabilityFlow.lean#L483)), on a line too.
+
+- **Sums of them:** `mean_energy`, `delta_energy` and `mean_x` of a normalised superposition are the means of $`i\hbar\,\partial_t`$ and $x$ at any time, and two levels beat with the period $2\pi\hbar/|E_m - E_n|$ (`mean_energy`, `delta_energy`, `mean_x`, `beat` in [`Closed.lean`](../lean/QMKitChecks/Closed.lean)).
 
 How far QMKit's own loop is from that is proved in the repository, in [`StepError.lean`](../lean/QMKitChecks/StepError.lean), [`StepBounds.lean`](../lean/QMKitChecks/StepBounds.lean) and [`Continuum.lean`](../lean/QMKitChecks/Continuum.lean). With $A = -iV/\hbar$, $B = -iT/\hbar$ and $[A, B] = AB - BA$:
 
@@ -139,7 +148,16 @@ The theorems are about bosons, whose colour, time and polarisation take finitely
 
 ## A spin one half
 
-For [`spin.rotation`](atoms.md#a-big-spin) with $j = \tfrac12$: a spin that is up stays up along an axis tilted by $\theta$ with the chance $\cos^2(\theta/2)$ ([`prob_up_of_z_up`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L291)), and one that is down is found up with the chance $\sin^2(\theta/2)$ ([`prob_up_of_z_down`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L295)). Larger spins are not covered.
+For [`spin.rotation`](atoms.md#a-big-spin) with $j = \tfrac12$: a spin that is up stays up along an axis tilted by $\theta$ with the chance $\cos^2(\theta/2)$ ([`prob_up_of_z_up`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L291)), and one that is down is found up with the chance $\sin^2(\theta/2)$ ([`prob_up_of_z_down`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L295)).
+
+## Larger spins and number states
+
+For [`spin`](atoms.md#a-big-spin) and `fock` in the [API](../spec/api.md#fock). These proofs are in the repository.
+
+- **Turning:** the matrices of `spin.matrices` have the right commutators and $J^2 = j(j + 1)$ (`x_y`, `whole_spin` in [`SpinTurn.lean`](../lean/QMKitChecks/SpinTurn.lean)). `spin.rotation`, which adds one spin of a half after the other, is $e^{-i\theta J_y}$ (`rotation_eq`).
+- **Squeezing:** the closed forms of `spin.twist` for the mean, the least and the most spread, for any number of spins and any angle (`twist_eq` in [`SpinTwist.lean`](../lean/QMKitChecks/SpinTwist.lean)), and `spin.squeezing` for any state (`squeezing_eq`).
+- **The picture on the sphere:** the multipoles of `spin.kernel` solve their difference equation up to the last place and are orthonormal, and the kernel adds up to 1 (`solves`, `orthonormal`, `kernel_sum` in [`SpinKernel.lean`](../lean/QMKitChecks/SpinKernel.lean)).
+- **Number states:** the matrices of `fock` commute or anticommute as they must, for any number of modes. The loops for coherent states give the closed forms, and `lost` is the weight that was cut off. The beam splitter is exact for as many quanta as fit (`modes_commute`, `anticommute`, `coherent_eq`, `lost_tail`, `split_exact` in [`Fock.lean`](../lean/QMKitChecks/Fock.lean)).
 
 ## Watching and steering
 
@@ -220,7 +238,9 @@ For [four stories of one double slit](interpretations.md#pilot-wave), in [`SlitP
 - **The dots agree:** along a path, the share of $|\psi|^2$ below the particle never changes (`share_kept`). The other three stories put a dot where that share is a random number $u$, and the pilot wave starts its particle where it is $u$ at the slits. So both land on the same place.
 - **Paths never meet** (`never_meet`), and with two slits placed like mirror images none crosses the middle (`middle_kept`).
 
-The proofs take it for granted that a path exists, and say nothing about the steps in which the lab follows it. Those are tested.
+- **The paths are there:** $\psi$ is 0 nowhere behind the slits, so the dark fringes are never quite dark (`two_never_dark` in [`SlitExist.lean`](../lean/QMKitChecks/SlitExist.lean)). From every start there is one path, and only one, for all times (`path_exists`, `path_unique`). It ends where the lab's table of chance says (`end_of_path`).
+
+The proofs say nothing about the steps in which the lab follows a path. Those are tested.
 
 ## A collapse
 
@@ -230,7 +250,9 @@ For [quantum mechanics or collapse](collapse.md), in [`Collapse.lean`](../lean/Q
 - **Never more than for a point:** no body loses its fringes faster than a point of the same mass, and none gets them back (`loss_le_point`, `loss_nonneg`).
 - **Over a flight:** the mean for a point is $1 - \frac{\sqrt\pi}2\frac{\operatorname{erf}x}x$ (`flight_mean`).
 
-The formula for how often two points of a ball lie $s$ apart is not proved but tested, and so are the limits.
+- **A solid ball:** two points of a ball of radius $R$ lie $s$ apart as often as the page says, so the loss is $\lambda m^2$ times the integral that the lab works out (`mean_apart`, `loss_ball` in [`BallPairs.lean`](../lean/QMKitChecks/BallPairs.lean)).
+
+That the lab's sum for that integral has points enough is tested. The limits set by experiments are no matter for a proof.
 
 ## Two masses and gravity
 
@@ -240,7 +262,7 @@ For [entangled by gravity](gravity-entanglement.md#four-ways-four-phases), in [`
 - **It is entanglement:** no mixture of states in which each mass has a state of its own gets there (`entangled`).
 - **A race:** if $\gamma$ is at least half the rate of $\Phi$, the pair never gets there, however long it is held (`never`). If it is less, it does so from the very start (`soon`).
 
-That a pair which does not get there is not entangled is a known theorem for two such systems, and not proved here.
+- **It is all of it:** the number is the pair's concurrence, and a pair that does not get above 0 is a mixture of states in which each mass has its own, so it is not entangled (`conc_ge`, `conc_reached`, `not_entangled` in [`Concurrence.lean`](../lean/QMKitChecks/Concurrence.lean)).
 
 ## One clock, several times
 
@@ -251,4 +273,9 @@ For [the clock lab](interference.md#a-clock-at-two-heights), in [`Clock.lean`](.
 - **The squeezed ion:** the formula of the page is the size of the paper's $`(\cosh^2 r - e^{2ix}\sinh^2 r)^{-1/2}`$ (`squeezed`). It never gets below $1/\sqrt{\cosh 2r}$ (`squeezed_least`), and it is 1 again at $x = \pi$ and not before (`squeezed_again`, `squeezed_between`).
 - **Three places:** the chance $P$ as one beat for each pair (`three_places`), the swelling $`|\cos(\pi\Delta f\,t)|`$ (`beats`), and $\Delta f$ from the potential of a round Earth (`bend`).
 
-The proofs start from redshifts to first order in $1/c^2$. The photon, the falling clock and the twins are not covered.
+- **The clouds themselves:** two squeezed clouds that have turned by angles $x$ apart overlap by that formula, from the wave of the ion in its trap (`cloud_moves`, `clouds_overlap` in [`Clouds.lean`](../lean/QMKitChecks/Clouds.lean)).
+- **A late pulse:** two pulses of light $\delta$ apart overlap by $e^{-\delta^2/w^2}$, with $w$ the full width of the intensity at $1/e$ (`late_pulse`, `pulse_width` in [`ClockSchemes.lean`](../lean/QMKitChecks/ClockSchemes.lean)).
+- **A clock that falls:** what stays is $`g\,\Delta z/c^2`$ times the time from the start of the clock to the top of the flight, so nothing if it is started at the top (`falling_total`, `falling_zero`).
+- **Twins:** the clock's lead follows from the proper times of both paths, and is gone when both have travelled in turn (`twin_lead`, `twin_home`).
+
+The proofs start from redshifts to first order in $1/c^2$.
