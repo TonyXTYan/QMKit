@@ -1,11 +1,11 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor`, the quantum fluid of `fluid` and `js/fluid.js`, the search for the levels of `solve1d.eigen` and how far the grid moves them, the four labs on interpretations, collapse, gravity and clocks, and the Hofstadter lab claim. Nothing else in QMKit
+Lean 4 proofs about the algorithms of QMKit: that a recurrence, a loop, a search or a sum gives what it is meant to give, and how far off it can be. [`coverage.md`](coverage.md) goes through the library function by function. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
 
-Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
+These are the main statements about the time step, the grid, the solvers, feedback, the fluid and four labs. Those about the rest of the library are in [`coverage.md`](coverage.md). Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
 
 | Statement | Lean | Used by |
 |---|---|---|
@@ -68,12 +68,13 @@ Everything is about the formulas, in exact arithmetic except for the search for 
 | Its mean over directions, and for a point its mean over a flight | `Collapse.directions`, `Collapse.directions_close`, `Collapse.flight_mean` | `share`, `meanShare` |
 | Two masses joined by gravity: twice the size of what comes out negative in the partial transpose is $\max\big(0, g\lvert\sin(\Phi/2)\rvert - (1 - g^2)/2\big)$, for any four phases | `Gravity.turned_ge`, `Gravity.turned_least` | `entanglement`, `known` |
 | Where that is above 0 the pair is no mixture of states in which each mass has its own, so it is entangled | `Gravity.entangled` | the same |
+| That number is the pair's concurrence: the least mean over all ways to mix the pair from pure states. Where it is 0 the pair is such a mixture, so it is not entangled | `Gravity.conc_ge`, `Gravity.conc_reached`, `Gravity.not_entangled` | the same |
 | It is above 0 where $`\lvert\sin(\Phi/2)\rvert > \sinh\gamma t`$: never if $\gamma$ is at least half the rate of $\Phi$, and from the start if it is less | `Gravity.entangles_iff`, `Gravity.never`, `Gravity.soon` | `entangles`, `verdict` |
 | A clock of two levels in two places: its contrast, when it is first gone, and that with uneven levels it never is | `Clock.part_sq`, `Clock.half_part`, `Clock.not_before`, `Clock.part_ge` | the clock lab |
 | With many parts at the lab's rates the fringe never comes back whole | `Clock.overlap_whole`, `Clock.rates_irrational`, `Clock.never_whole` | `overlap`, `rates` |
 | The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
-| The Hofstadter hop back is the conjugate, reversing the flux conjugates it, the square lattice lies in $[-4, 4]$, half flux has $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ and $\lvert E\rvert \le 2\sqrt{2}$, and with $\lvert t\rvert \le q/2$ the gap above band $p$ has $t = 1$ at $1/4$ and at $2/5$ | `Hofstadter.hop_conj`, `Hofstadter.flux_reversal`, `Hofstadter.square_bound`, `Hofstadter.half_flux_sq`, `Hofstadter.half_flux_bound`, `Hofstadter.gap_quarter`, `Hofstadter.gap_two_fifths` | the Hofstadter lab |
 | Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
+| The Hofstadter hop back is the conjugate, reversing the flux conjugates it, the square lattice lies in $[-4, 4]$, half flux has $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ and $\lvert E\rvert \le 2\sqrt{2}$, and with $\lvert t\rvert \le q/2$ the gap above band $p$ has $t = 1$ at $1/4$ and at $2/5$ | `Hofstadter.hop_conj`, `Hofstadter.flux_reversal`, `Hofstadter.square_bound`, `Hofstadter.half_flux_sq`, `Hofstadter.half_flux_bound`, `Hofstadter.gap_quarter`, `Hofstadter.gap_two_fifths` | the Hofstadter lab |
 
 ## What is not
 
@@ -91,19 +92,16 @@ Everything is about the formulas, in exact arithmetic except for the search for 
 - **From the master equation to the filter.** That a watched oscillator stays Gaussian, and that its means and variances obey the equations
   that `Feedback.lean` starts from, needs Itô's calculus, which Mathlib does not have yet. SymPy derives it instead. "Holds a steady state" means here that the
   averages of $x^2$, $p^2$ and $xp$ of the estimates stand still, by those equations. That the filter's equation has a solution is taken for granted.
-- **That the spectra hold all the energy of a state on the grid.** `flow_and_pressure` is about one place where $\psi\ne 0$, and any slope there. The code gives the shortest wave of the grid, two points long, no slope, but its
-  full $k^2$ in a step and in `energy`. So $\psi = (-1)^i$ has kinetic energy and empty spectra. The rings also stop at the edge of the grid and leave out its corners. In a fluid that the grid resolves neither holds much: 0.4% of the kinetic energy for two vortices and some sound on 64 × 64 points.
+- **That the spectra hold all the energy of a state on the grid.** They do not, and `Rings.rings_miss` says exactly what is missing: the waves two points long, which have no slope on the grid but their full $k^2$ in a step and in `energy`, the corners beyond the last ring, and the slopes at points where $\psi$ is exactly 0.
+  In a fluid that the grid resolves neither holds much: 0.4% of the kinetic energy for two vortices and some sound on 64 × 64 points.
 - **How far off a single run of `monitor` is, and its mean with several watched jumps.** `mean_step` is about one. The code draws its record from a normal law, whose mean and spread are those of the step's own chances but for a power of $dt$. What that adds is not bounded. SymPy finds the order of the mean error on small systems with fractions for entries.
-- **From the Gross–Pitaevskii equation to sound.** `FluidLoop.lean` starts from $\ddot n = -\omega^2n - k^2V$ for a small wave, and `ripple` is the step for one. SymPy derives both.
-  Nothing bounds what waves of a finite height add to that. That the equations have a solution is taken for granted, and the loop has no greatest depth here.
-- **That the camera's gains are the best.** `Camera.lean` shows that they let the filter stand still and that its errors die out. That a Kalman filter beats every other is a known theorem,
-  not proved here. Nor is that the filter gets to these gains from any start: `cool` uses them from the first look on. The blur of the camera and the least gain that `memory` sets are not in it.
+- **How long sound stays linear.** That a small wave of the Gross–Pitaevskii equation obeys $\ddot n = -\omega^2n - k^2V$, from which `FluidLoop.lean` starts, is proved, with a bound on what the equation does besides at one moment (`SmallWaves.sound`, `SmallWaves.rest_le`, `SmallWaves.step_slope`). How long a solution stays near such a wave is not.
+  That the equations have a solution is taken for granted, and the loop has no greatest depth here.
+- **The camera's gains with a blur.** No filter of its kind has less wrong in the long run than the one with `steadyGains`, and the best one gets there from every start (`BestGains.best_le`, `BestGains.gains_settle`). The blur of the camera and the least gain that `memory` sets are not in it.
 - **A mask that is 0, and the loop with $g$.** `masked_error` needs $w > 0$ everywhere. The equation with $g\lvert\psi\rvert^2$ is not linear, and its step has no bound here.
-
-- **The path integrator of the pilot wave.** `share_kept` is about exact solutions of the guiding equation, and takes it for granted that there is one. How well the lab's steps follow it is tested: the share at the end of a path is that at its start to better than $10^{-8}$.
-- **How often two points of a ball lie $s$ apart.** That formula has no proof. `bridge/compare.py` holds the lab's loss for a ball against the proved sum over pairs, for a ball made of 768 weighted points. The limits that experiments set have no proof either.
-- **That what is left at `known` $\le 0$ is not entangled.** For two such systems a partial transpose with nothing negative means that, a known theorem of Horodecki, which is not proved here. That the number is the concurrence is not proved either, only that it is what `entanglement` works out.
-- **The clocks' physics.** The redshifts are to first order in $1/c^2$, and `Clock.lean` starts from them. That two squeezed clouds overlap by the paper's formula, the photon's pulse, and what the lasers do to a falling or a travelling clock are not in it.
+- **The path integrator of the pilot wave.** There is exactly one path from each start (`SlitPaths.path_exists`, `SlitPaths.path_unique`), and the lab's tables of chance say where it ends. How well the lab's steps follow it is tested: the share at the end of a path is that at its start to better than $10^{-8}$.
+- **The sum behind `share` for a ball.** The integral that it adds up is proved, for every body and for the ball (`Collapse.loss_ball`). That 10 or 20 points on each stretch are enough is tested. The limits that experiments set have no proof.
+- **The clocks' physics.** The redshifts are to first order in $1/c^2$, and the proofs start from them. What the lasers do to the phase of a falling atom itself is not in them.
 
 The error bound shows the order for certain, and is a useful number only for smooth potentials or coarse grids: it is about
 7 to 16 times the worst case on small 1D examples, and says nothing for the tunnelling lab's wall (bound 23, true error 0.002).
@@ -149,26 +147,9 @@ Three SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
 
-## Ranking
+## Coverage
 
-By what a proof buys: easy to get wrong, hard to see in a picture, shared by many labs.
-
-| | Algorithm | Shared by | Why there |
-|---|---|---|---|
-| 1 | Split step, 1D and 2D: merged loop, mask, gauge | tunnelling, both slit labs, sandbox, bowling, golf, catch, Bloch oscillations | a wrong half step or gauge still looks like a wave. **Done**, but for the items above |
-| 2 | Momentum axis and bin order | the same, and every momentum picture | off by one bin or by 1% is invisible. **Done** |
-| 3 | Time-step choice | the same | a resonance is faint and passes for diffraction. **Criterion done** |
-| 4 | Path-integral cut-off | one lab | the error falls so slowly that it is easy to quote too small. **Done** |
-| 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two labs | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the error of a single run |
-| 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, `fluid`, one lab | both look fine until something boils. **Done** for small waves, with a camera too |
-| 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list. **Done**, with rounding |
-| 8 | Finite-well brackets hold exactly one root each | `wells` | the same. **Done** in `physlib_QuantumMechanics`: [one level on each quarter wave](../docs/proofs.md#the-finite-well), and how many there are |
-| 9 | Three-point stencil and Numerov error | `solve1d` | a level does not show how good it is. **Done** for levels, with jumps too, for states and for Numerov's rule, but for the items above |
-| 10 | Transfer matrix: $R + T = 1$, $t$ from $\det M = 1$ | the scattering curves | $R$ is computed on its own, so tests would see it. **Done** |
-| 11 | Shor: the first good convergent is the order | one lab | exact integers, checked against brute force. **Done**, with the register |
-| 12 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once. **Done** for JavaScript's own |
-| 13 | The four labs on interpretations, collapse, gravity and clocks | one each | a factor of 2 in a rate of loss, or paths that miss their dots by a little, look right. **Done**, but for the items above |
-| 14 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
+[`coverage.md`](coverage.md) lists the functions of the library with what is proved about each, where, and what is open.
 
 [`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) and
 [`physlib_QuantumOptics`](https://github.com/TonyXTYan/physlib_QuantumOptics) prove many of the closed forms, among them the wells, barriers, Rabi
@@ -198,4 +179,4 @@ python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; n
 python3 tests/symbolic/hofstadter.py      # the formulas of the Hofstadter lab; needs SymPy
 ```
 
-`bridge/model.py` is the Lean definitions written out in NumPy by hand. If a definition changes in one, change it in the other.
+`bridge/model.py` is the Lean definitions written out in NumPy by hand, and so is each `_model.py` in `bridge/parts/`, which goes with the cases beside it. If a definition changes in one, change it in the other.

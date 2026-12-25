@@ -13,8 +13,8 @@ A hand is measured in turns, as there.
   after half a turn of the two clouds and not before.
 * `three_places`, `beats`, `bend` : the chance as one beat for each pair, how the beats of the two neighbours add up, and the difference between the two steps up.
 
-Not here: that a squeezed cloud's overlap is the paper's formula, the photon's pulse, the sizes of the redshifts, which are to first order in `1/c²`, and the lasers of the falling and the
-travelling clock.
+The clouds of the squeezed ion are in `Clouds.lean`, and the photon's pulse, the falling clock and the twins in `ClockSchemes.lean`. Not here: the sizes of the redshifts, which are to first
+order in `1/c²`.
 -/
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
