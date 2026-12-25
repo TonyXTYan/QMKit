@@ -9,11 +9,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { $, parse, run as pass, settle as watch } from "./page.mjs";
 import { demos } from "../../demos/all.js";
 import { mount } from "../../demos/index.js";
 import { controls } from "../../demos/kit/controls.js";
-import { chosen, defaults, settle } from "../../demos/kit/define.js";
+import { chosen, defaults, holds, settle } from "../../demos/kit/define.js";
 import { draw } from "../../demos/kit/pictures.js";
 import { Run } from "../../demos/kit/run.js";
 import { stillTime } from "../../demos/kit/still.js";
@@ -165,6 +166,10 @@ for (const demo of all) {
   const short = demo.heavy ? 0.04 : Math.min(400, Number.isFinite(whole) ? whole / 5 : demo.clock.unit === "pairs" ? 400 : 2);
   test(`${demo.name}: every control has its setting, and every setting its control`, () => {
     const names = new Set(form(new Bench(demo)).map((e) => e.dataset.param));
+    if (demo.compact) {
+      assert.ok(!names.has(demo.modes), "its views are buttons on the picture, which the last test presses");
+      names.add(demo.modes);
+    }
     assert.deepEqual([...names].sort(), Object.keys(demo.params).sort());
   });
   test(`${demo.name}: every control does something, and nothing breaks at its ends`, () => {
@@ -175,6 +180,10 @@ for (const demo of all) {
       assert.ok(where, `${about}: with no settings does it count`);
 
       const view = new Bench(demo, where);
+      if (demo.compact && name === demo.modes) {
+        assert.ok(matters(demo, name, p, short), about);
+        continue;
+      }
       const inputs = form(view).filter((e) => e.dataset.param === name);
       view.run.advance(short / 8);
       const came = [];
@@ -186,7 +195,7 @@ for (const demo of all) {
           }
           assert.deepEqual(chosen(view.params[name]), value === "none" ? [] : [value], about);
         } else if (inputs[0].type === "range") {
-          inputs[0].value = String(p.log ? (value === p.min ? 0 : 1000) : value);
+          inputs[0].value = String(p.log ? (value === ends(p, view.params)[0] ? 0 : 1000) : value);
           inputs[0].fire("input");
         } else if (inputs[0].tag === "select") {
           inputs[0].value = String(p.options.findIndex(([v]) => v === value));
@@ -227,5 +236,30 @@ for (const demo of all.filter(({ name }) => HANDS[name])) {
       }
       assert.equal(came.size, values.length, `${demo.name}, ${name}: each does something of its own`);
     }
+  });
+}
+
+for (const demo of all.filter(({ compact }) => compact)) {
+  test(`${demo.name}: a short panel has lists, shows only what counts, and leaves its views to the picture`, async () => {
+    parse('<!DOCTYPE html><div id="a"></div><div id="b"></div>');
+    const view = mount($("a"), demo.name, { seed: 1, play: false, buttons: true });
+    watch([$("a")]);
+    await pass(3);
+    const panel = controls(view, $("b"));
+    const names = (it) => it.querySelectorAll("[data-param]").map((e) => e.dataset.param);
+    assert.ok(panel.querySelector("select.presets") && !panel.querySelector(".stay"));
+    assert.equal(Boolean(controls(view, $("b"), { advanced: true }).querySelector(".stay")), holds(demo), "staying at a time is among the advanced ones, where a time means something");
+    assert.ok(!names(panel).includes(demo.modes));
+    for (const [value, words] of demo.params[demo.modes].options) {
+      $("a").querySelectorAll("button").find((b) => b.textContent === words).fire("click");
+      await view.settled();
+      assert.equal(view.params[demo.modes], value);
+      const open = panel.children.filter((row) => ["label", "fieldset"].includes(row.tag) && !row.hidden).length;
+      assert.ok(open <= 4, `${value} has ${open} settings in sight`);
+    }
+    view.destroy();
+    // What is hidden has to be so on the page too, where a rule for the layout of a row could show it again.
+    const style = readFileSync(new URL("../../demos/style.css", import.meta.url), "utf8");
+    for (const row of [".controls .pick", ".slide", ".choice"]) assert.ok(style.includes(`${row}[hidden]`), `${row} can hide`);
   });
 }
