@@ -652,7 +652,7 @@ function tree(c, { frame, params, theme, py, ends, alone }, [x, y, w, h]) {
       if (alone && s === 1 && ex > x + 8) ends?.push({ x: ex, y: ey, back: last - i, to: j });
       if (words && i === last && s === 1) {
         c.fillStyle = j === own ? theme.strong : theme.soft;
-        c.fillText(percent(b.weight), ex + 8, (j === own ? py(v) : ey) + 4);
+        c.fillText(percent(b.weight), ex + 8, ey + 4);
       }
     });
     line({ y: v }, theme.strong, Math.max(1.4, thick(bands[own])));
