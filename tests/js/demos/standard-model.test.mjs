@@ -10,6 +10,7 @@ import {
   dsigMuMuQED, evaluate, gellMannNishijima, gammaHff, gammaHgg, integrate, particleOf, piHatReal, piUehling, rRatio, schwingerAe,
   schwingerExact, sigmaEW, sigmaKleinNishina, sigmaMuMuQED, thomson,
 } from "../../../demos/parts/qft.js";
+import { channelOf, compatible, dropOn, inspect, loopsOf, magnet, preset, reject } from "../../../demos/parts/feynman-sandbox.js";
 import { defaults, settle } from "../../../demos/kit/define.js";
 import { Run } from "../../../demos/kit/run.js";
 
@@ -105,7 +106,7 @@ test("the lab is deterministic, and every view says something sound", () => {
   b.seek(0.1);
   b.seek(0.4);
   assert.deepEqual(a.readings, b.readings);
-  for (const view of ["particles", "vertices", "processes"]) {
+  for (const view of ["particles", "vertices", "processes", "sandbox"]) {
     const said = tell({ view, process: "mumu", energy: 91.2 });
     for (const text of [said.story, said.key, ...said.figure, ...said.rows.flat()]) {
       assert.equal(typeof text, "string");
@@ -137,6 +138,60 @@ test("the lab is deterministic, and every view says something sound", () => {
   const yukawa = tell({ view: "vertices", vertex: "ffH", particle: "nue" });
   near(Number(yukawa.figure[0]), particleOf("b").mass / VEV, 1e-4, "ffH coupling uses the resolved b sample");
   assert.equal(evaluate({ process: "hbb", energy: 125, angle: 90, scale: -1 }).curveS[0][0], 20);
+  const photon = { kind: "photon", field: "gamma" };
+  const gluon = { kind: "gluon", field: "g" };
+  const fin = { kind: "fermion", flow: "in", field: "f", colour: false };
+  const fout = { kind: "fermion", flow: "out", field: "f", colour: false };
+  const qin = { kind: "fermion", flow: "in", field: "q", colour: true };
+  assert.equal(compatible(photon, photon), true);
+  assert.match(reject(photon, gluon), /photon|gluon/);
+  assert.match(reject(fin, fin), /arrows/);
+  assert.equal(compatible(fin, fout), true);
+  assert.match(reject(qin, fout), /colour|lepton/);
+  const snapped = dropOn({ placed: [{ id: "a", kind: "ffg", x: 100, y: 100 }], links: [] }, { id: "b", kind: "ffg" }, 148, 100);
+  assert.equal(snapped.snapped, true);
+  assert.equal(snapped.diagram.links.length, 1);
+  assert.ok(Math.hypot(snapped.vertex.x - 100, snapped.vertex.y - 100) > 40);
+  const pull = magnet({ placed: [{ id: "a", kind: "ffg", x: 100, y: 100 }], links: [] }, { id: "b", kind: "ffg", x: 148, y: 100 });
+  assert.equal(pull.ok, true);
+  const bad = dropOn({ placed: [{ id: "a", kind: "ffg", x: 100, y: 100 }], links: [] }, { id: "b", kind: "qqg" }, 148, 100);
+  assert.equal(Boolean(bad.bounce), true);
+  assert.match(bad.why, /colour|gluon|photon|lepton/);
+  assert.equal(channelOf([{ x: 10, y: 10 }, { x: 80, y: 12 }], [{}]), "s");
+  assert.equal(channelOf([{ x: 10, y: 10 }, { x: 12, y: 80 }], [{}]), "t");
+  const stacked = preset("mumu");
+  stacked.placed[1].x = 150;
+  stacked.placed[1].y = 260;
+  assert.equal(inspect(stacked).channel, "t");
+  assert.equal(loopsOf({ placed: [{ id: "a" }, { id: "b" }, { id: "c" }], links: [{ a: "a", b: "b" }, { a: "b", b: "c" }, { a: "c", b: "a" }] }), 1);
+  const mumu = inspect(preset("mumu"));
+  assert.equal(mumu.channel, "s");
+  assert.equal(mumu.loops, 0);
+  assert.equal(mumu.order, "e²");
+  assert.match(mumu.amplitude, /ℳ/);
+  assert.equal(mumu.conserved, true);
+  const box = { top: 54, bottom: 420, tray: 384, left: 8, right: 632, w: 640 };
+  const model = new Model(settle(demo, { view: "sandbox", start: "empty" }));
+  model.down(20, 400, box);
+  model.up(200, 180, box);
+  assert.equal(model.diagram.placed.length, 1);
+  model.down(20, 400, box);
+  model.move(248, 180);
+  model.up(248, 180, box);
+  assert.equal(model.diagram.links.length, 1);
+  assert.equal(inspect(model.diagram).channel, "s");
+  model.diagram.placed[1].y = 280;
+  assert.equal(inspect(model.diagram).channel, "t");
+  const bounce = new Model(settle(demo, { view: "sandbox", start: "empty" }));
+  bounce.diagram = { placed: [{ id: "a", kind: "ffg", x: 200, y: 180 }], links: [] };
+  bounce.down(90, 400, box);
+  bounce.up(248, 180, box);
+  assert.equal(bounce.diagram.placed.length, 1);
+  assert.match(bounce.note, /colour|gluon|photon|lepton/);
+  bounce.down(20, 400, box);
+  bounce.up(20, 400, box);
+  assert.equal(bounce.diagram.placed.length, 1);
+  assert.match(bounce.note, /gallery/);
   assert.ok(own.view === "particles");
   assert.ok(betaOf(100, 4) > 0);
   assert.ok(cos(0) === 1);

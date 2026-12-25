@@ -36240,6 +36240,312 @@ function evaluate({ process, energy, angle, scale }) {
 return { ALPHA, ALPHA_S_MZ, GF, MW, MZ, MH, GAMMA_W, GAMMA_Z, GAMMA_H, SW2, CW2, SW, CW, E, G, GP, VEV, HBARC2, TO_PB, CKM, C, PARTICLES, particleOf, ncCoupling, SECTORS, VERTICES, vertexOf, checkVertex, gellMannNishijima, gaussLegendre, integrate, integrate2, betaOf, mandelstam, ewG, dsigEW, sigmaPhoton, sigmaZ, sigmaEW, sigmaMuMuQED, dsigMuMuQED, ampMuMu, dsigBhabha, sigmaBhabha, dsigCompton, sigmaCompton, sigmaKleinNishina, thomson, alphaS, rRatio, sigmaHadrons, fTau, Ahalf, Aone, higgsIntegrand, AhalfFromIntegral, gammaHgg, gammaHff, piIntegrand, piHat, piHatReal, piUehling, schwingerIntegrand, schwingerAe, schwingerExact, PROCESSES, processOf, evaluate };
 })();
 
+// demos/parts/feynman-sandbox.js
+const m_demos_parts_feynman_sandbox_js = (() => {
+// A sandbox of Standard Model vertices: which legs may join, what a diagram is made of, and how s-channel and t-channel follow from where the vertices stand.
+// Time runs to the right. A fermion leg carries the direction of fermion flow: "in" enters the vertex, "out" leaves it.
+
+const SNAP = 32;
+const LEG = 22;
+const JOIN = 52;
+
+const FERMION = {
+  ffg: [
+    { id: "in", kind: "fermion", flow: "in", field: "f", charge: "Q" },
+    { id: "out", kind: "fermion", flow: "out", field: "f", charge: "Q" },
+    { id: "boson", kind: "photon", field: "gamma" },
+  ],
+  qqg: [
+    { id: "in", kind: "fermion", flow: "in", field: "q", charge: "Q", colour: true },
+    { id: "out", kind: "fermion", flow: "out", field: "q", charge: "Q", colour: true },
+    { id: "boson", kind: "gluon", field: "g" },
+  ],
+  ffW: [
+    { id: "in", kind: "fermion", flow: "in", field: "f", charge: "weak" },
+    { id: "out", kind: "fermion", flow: "out", field: "fprime", charge: "weak" },
+    { id: "boson", kind: "W", field: "W" },
+  ],
+  ffZ: [
+    { id: "in", kind: "fermion", flow: "in", field: "f", charge: "Z" },
+    { id: "out", kind: "fermion", flow: "out", field: "f", charge: "Z" },
+    { id: "boson", kind: "Z", field: "Z" },
+  ],
+  ffH: [
+    { id: "in", kind: "fermion", flow: "in", field: "f", charge: "mass" },
+    { id: "out", kind: "fermion", flow: "out", field: "f", charge: "mass" },
+    { id: "boson", kind: "higgs", field: "H" },
+  ],
+};
+
+const OPEN = {
+  in: Math.PI,
+  out: 0,
+  boson: -Math.PI / 2,
+  wp: Math.PI,
+  wm: 0,
+  h: -Math.PI / 2,
+  z1: Math.PI,
+  z2: 0,
+};
+
+const TRAY = [
+  { id: "ffg", name: "f f̄ γ", legs: FERMION.ffg, coupling: "e", factor: "−i e Q γ^μ", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
+  { id: "qqg", name: "q q̄ g", legs: FERMION.qqg, coupling: "gs", factor: "−i g_s γ^μ T^a", Q: 0, T3: 0, B: 0, L: 0, colour: "octet" },
+  { id: "ggg", name: "g g g", legs: [0, 1, 2].map((i) => ({ id: `g${i}`, kind: "gluon", field: "g" })), coupling: "gs", factor: "g_s f^{abc}", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
+  { id: "ffW", name: "f f̄′ W", legs: FERMION.ffW, coupling: "g", factor: "−i (g/√2) γ^μ P_L", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
+  { id: "ffZ", name: "f f̄ Z", legs: FERMION.ffZ, coupling: "g", factor: "−i (g/c_W) γ^μ (g_V − g_A γ⁵)", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
+  { id: "ffH", name: "f f̄ H", legs: FERMION.ffH, coupling: "y", factor: "−i m_f / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
+  { id: "WWH", name: "W W H", legs: [{ id: "wp", kind: "W", field: "W" }, { id: "wm", kind: "W", field: "W" }, { id: "h", kind: "higgs", field: "H" }], coupling: "v", factor: "2 i m_W² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
+  { id: "ZZH", name: "Z Z H", legs: [{ id: "z1", kind: "Z", field: "Z" }, { id: "z2", kind: "Z", field: "Z" }, { id: "h", kind: "higgs", field: "H" }], coupling: "v", factor: "2 i m_Z² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
+  { id: "HHH", name: "H H H", legs: [0, 1, 2].map((i) => ({ id: `h${i}`, kind: "higgs", field: "H" })), coupling: "lam", factor: "−3 i m_H² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
+];
+
+const trayOf = (id) => TRAY.find((v) => v.id === id);
+
+const usedKey = (vertex, leg) => `${vertex}:${leg}`;
+
+function partnerOf(diagram, vertex, leg) {
+  const link = diagram.links.find((l) => (l.a === vertex && l.aleg === leg) || (l.b === vertex && l.bleg === leg));
+  if (!link) return null;
+  const other = link.a === vertex && link.aleg === leg ? { id: link.b, leg: link.bleg } : { id: link.a, leg: link.aleg };
+  return diagram.placed.find((v) => v.id === other.id) ?? null;
+}
+
+function defaultAng(leg, i, n) {
+  if (OPEN[leg.id] != null) return OPEN[leg.id];
+  return Math.PI + (2 * Math.PI * i) / n;
+}
+
+/** Why two open legs cannot join, or null if they can. */
+function reject(a, b, left, right) {
+  if (!a || !b) return "Nothing to join.";
+  if (a.kind === "fermion" || b.kind === "fermion") {
+    if (a.kind !== "fermion" || b.kind !== "fermion") return "A fermion line joins two fermion legs, not a boson.";
+    if (a.flow === b.flow) return "Fermion arrows must run one way through the join.";
+    if (a.colour && !b.colour) return "A lepton has no colour charge, so it cannot join a quark line.";
+    if (b.colour && !a.colour) return "A lepton has no colour charge, so it cannot join a quark line.";
+    if (a.field !== b.field && a.field !== "fprime" && b.field !== "fprime") return "Those fermion lines are different fields.";
+    return null;
+  }
+  if (a.field !== b.field) {
+    if (a.field === "gamma" && (b.field === "Z" || left?.id === "ffZ" || right?.id === "ffZ")) {
+      return "The Z is neutral, but a photon leg joins only another photon leg.";
+    }
+    if (a.kind === "photon" && (b.kind === "gluon" || right?.id === "qqg" || left?.id === "qqg")) {
+      return "A lepton has no colour charge, and a photon does not join a gluon.";
+    }
+    if (a.kind === "gluon" && (b.kind !== "gluon")) return "A lepton has no colour charge, so it does not couple to a gluon.";
+    return `A ${a.kind} propagator joins two ${a.kind} legs, not a ${b.kind}.`;
+  }
+  if (a.kind === "photon" && (left?.sample === "nue" || right?.sample === "nue")) return "The neutrino has Q = 0, so it does not radiate a photon.";
+  if (a.kind === "gluon" && (left?.lepton || right?.lepton)) return "A lepton has no colour charge, so it does not couple to a gluon.";
+  return null;
+}
+
+function compatible(a, b, left, right) {
+  return reject(a, b, left, right) == null;
+}
+
+/** Open and joined legs of a placed vertex, with canvas positions. Joined legs point at the partner. */
+function legsOf(vertex, diagram = { placed: [vertex], links: [] }) {
+  const spec = trayOf(vertex.kind);
+  const n = spec.legs.length;
+  return spec.legs.map((leg, i) => {
+    const other = partnerOf(diagram, vertex.id, leg.id);
+    const ang = other ? Math.atan2(other.y - vertex.y, other.x - vertex.x) : defaultAng(leg, i, n);
+    return { ...leg, vertex: vertex.id, x: vertex.x + LEG * Math.cos(ang), y: vertex.y + LEG * Math.sin(ang), ang };
+  });
+}
+
+function openLegs(diagram) {
+  const used = new Set(diagram.links.flatMap((l) => [usedKey(l.a, l.aleg), usedKey(l.b, l.bleg)]));
+  return diagram.placed.flatMap((v) => legsOf(v, diagram).filter((leg) => !used.has(usedKey(v.id, leg.id))).map((leg) => ({ ...leg, host: v })));
+}
+
+/** Nearest open leg within reach of a point, other than those of the vertex being dragged. */
+function nearestLeg(diagram, x, y, skip, reach = SNAP) {
+  let best = null;
+  let far = reach;
+  for (const leg of openLegs(diagram)) {
+    if (leg.vertex === skip) continue;
+    const d = Math.hypot(leg.x - x, leg.y - y);
+    if (d < far) {
+      far = d;
+      best = leg;
+    }
+  }
+  return best;
+}
+
+function joinsOf(diagram, vertex) {
+  const trial = { ...vertex };
+  const legs = legsOf(trial, { placed: [...diagram.placed.filter((v) => v.id !== vertex.id), trial], links: diagram.links });
+  let best = null;
+  let bad = null;
+  for (const leg of legs) {
+    for (const other of openLegs(diagram)) {
+      if (other.vertex === vertex.id) continue;
+      const d = Math.min(Math.hypot(leg.x - other.x, leg.y - other.y), Math.hypot(trial.x - other.x, trial.y - other.y) - LEG);
+      if (d >= SNAP) continue;
+      const why = reject(leg, other, trayOf(vertex.kind), trayOf(other.host.kind));
+      if (!why && (!best || d < best.d)) best = { leg, other, d };
+      if (why && (!bad || d < bad.d)) bad = { why, d, other };
+    }
+  }
+  return { best, bad };
+}
+
+/** Where the dragged vertex sits if it snaps to `join`. */
+function seat(vertex, join) {
+  const host = join.other.host;
+  const dx = vertex.x - host.x;
+  const dy = vertex.y - host.y;
+  const L = Math.hypot(dx, dy) || 1;
+  return { ...vertex, x: host.x + (JOIN * dx) / L, y: host.y + (JOIN * dy) / L };
+}
+
+function channelOf(placed, links) {
+  if (placed.length !== 2 || links.length !== 1) return placed.length > 2 ? "loop or tree" : "open";
+  const dx = Math.abs(placed[0].x - placed[1].x);
+  const dy = Math.abs(placed[0].y - placed[1].y);
+  return dx >= dy ? "s" : "t";
+}
+
+function loopsOf(diagram) {
+  const V = diagram.placed.length;
+  const I = diagram.links.length;
+  if (!V) return 0;
+  const parent = Object.fromEntries(diagram.placed.map((v) => [v.id, v.id]));
+  const find = (id) => (parent[id] === id ? id : (parent[id] = find(parent[id])));
+  for (const link of diagram.links) {
+    if (parent[link.a] == null || parent[link.b] == null) continue;
+    parent[find(link.a)] = find(link.b);
+  }
+  const C = new Set(diagram.placed.map((v) => find(v.id))).size;
+  return Math.max(0, I - V + C);
+}
+
+const POW = { 1: "", 2: "²", 3: "³", 4: "⁴" };
+const NAME = { e: "e", gs: "g_s", g: "g", y: "y", v: "v", lam: "λ" };
+
+function orderOf(placed) {
+  if (!placed.length) return "none";
+  const n = {};
+  for (const v of placed) n[trayOf(v.kind).coupling] = (n[trayOf(v.kind).coupling] ?? 0) + 1;
+  return Object.entries(n).map(([k, c]) => `${NAME[k] ?? k}${POW[c] ?? `^${c}`}`).join(" ");
+}
+
+function propagatorOf(kind) {
+  if (kind === "fermion") return "i(p̸ + m)/(p² − m²)";
+  if (kind === "higgs") return "i/(p² − m_H²)";
+  if (kind === "gluon") return "−i δ^{ab} g_μν / p²";
+  if (kind === "W") return "−i g_μν / (p² − m_W²)";
+  if (kind === "Z") return "−i g_μν / (p² − m_Z²)";
+  return "−i g_μν / p²";
+}
+
+function inspect(diagram) {
+  const open = openLegs(diagram);
+  const incoming = open.filter((leg) => Math.cos(leg.ang) < -0.2);
+  const outgoing = open.filter((leg) => Math.cos(leg.ang) > 0.2);
+  const loops = loopsOf(diagram);
+  const channel = loops > 0 ? "loop" : channelOf(diagram.placed, diagram.links);
+  const checks = diagram.placed.map((v) => {
+    const spec = trayOf(v.kind);
+    return { vertex: spec.name, Q: spec.Q, T3: spec.T3, B: spec.B, L: spec.L, colour: spec.colour, ok: spec.Q === 0 && spec.B === 0 && spec.L === 0 };
+  });
+  const factors = diagram.placed.map((v) => trayOf(v.kind).factor);
+  const props = diagram.links.map((l) => propagatorOf(l.kind));
+  const amplitude = diagram.placed.length
+    ? `ℳ ∼ ${[...factors, ...props].join(" · ")}`
+    : "empty";
+  return {
+    vertices: diagram.placed.length,
+    internal: diagram.links.length,
+    loops,
+    channel,
+    incoming: incoming.map((l) => l.kind),
+    outgoing: outgoing.map((l) => l.kind),
+    order: orderOf(diagram.placed),
+    amplitude,
+    checks,
+    conserved: checks.every((c) => c.ok),
+    colour: diagram.placed.some((v) => trayOf(v.kind).colour === "octet")
+      ? "octet at each QCD vertex, singlet overall if the colours close"
+      : "singlet",
+  };
+}
+
+function preset(name) {
+  if (name === "mumu") {
+    return {
+      placed: [
+        { id: "v1", kind: "ffg", x: 150, y: 168 },
+        { id: "v2", kind: "ffg", x: 250, y: 168 },
+      ],
+      links: [{ a: "v1", aleg: "boson", b: "v2", bleg: "boson", kind: "photon" }],
+    };
+  }
+  if (name === "compton") {
+    return {
+      placed: [
+        { id: "v1", kind: "ffg", x: 140, y: 168 },
+        { id: "v2", kind: "ffg", x: 250, y: 168 },
+      ],
+      links: [{ a: "v1", aleg: "out", b: "v2", bleg: "in", kind: "fermion" }],
+    };
+  }
+  if (name === "hzz") {
+    return {
+      placed: [{ id: "v1", kind: "ZZH", x: 200, y: 168 }],
+      links: [],
+    };
+  }
+  return { placed: [], links: [] };
+}
+
+function without(diagram, id) {
+  return {
+    placed: diagram.placed.filter((v) => v.id !== id),
+    links: diagram.links.filter((l) => l.a !== id && l.b !== id),
+  };
+}
+
+function moveVertex(diagram, id, x, y) {
+  return { ...diagram, placed: diagram.placed.map((v) => (v.id === id ? { ...v, x, y } : v)) };
+}
+
+/** Magnetic target while dragging: the nearest compatible join, if any. */
+function magnet(diagram, vertex) {
+  const { best, bad } = joinsOf(diagram, vertex);
+  if (best) return { ok: true, join: best, seat: seat(vertex, best) };
+  if (bad) return { ok: false, why: bad.why, join: bad };
+  return null;
+}
+
+/** Try to join the dragged vertex to a nearby leg. Returns the updated diagram, or a bounce and the reason. */
+function dropOn(diagram, vertex, x, y) {
+  const trial = { ...vertex, x, y };
+  const others = { placed: diagram.placed.filter((v) => v.id !== vertex.id), links: diagram.links.filter((l) => l.a !== vertex.id && l.b !== vertex.id) };
+  const kept = diagram.links.filter((l) => l.a === vertex.id || l.b === vertex.id);
+  const { best, bad } = joinsOf(others, trial);
+  if (!best && !bad) {
+    const placed = diagram.placed.some((v) => v.id === vertex.id)
+      ? diagram.placed.map((v) => (v.id === vertex.id ? trial : v))
+      : [...diagram.placed, trial];
+    return { diagram: { placed, links: diagram.links }, placed: true, vertex: trial };
+  }
+  if (!best) return { diagram, bounce: true, why: bad.why, vertex: trial };
+  const seated = seat(trial, best);
+  const links = [...others.links, ...kept, { a: vertex.id, aleg: best.leg.id, b: best.other.vertex, bleg: best.other.id, kind: best.leg.kind === "fermion" ? "fermion" : best.leg.kind }];
+  const placed = diagram.placed.some((v) => v.id === vertex.id)
+    ? diagram.placed.map((v) => (v.id === vertex.id ? seated : v))
+    : [...diagram.placed, seated];
+  return { diagram: { placed, links }, snapped: true, vertex: seated };
+}
+return { SNAP, LEG, JOIN, TRAY, trayOf, reject, compatible, legsOf, openLegs, nearestLeg, seat, channelOf, loopsOf, inspect, preset, without, moveVertex, magnet, dropOn };
+})();
+
 // demos/standard-model.js
 const m_demos_standard_model_js = (() => {
 // Standard Model Feynman diagrams: every fundamental particle, every interaction vertex, and live QFT amplitudes from tree level to one loop.
@@ -36250,9 +36556,11 @@ const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
 const { axes, even, legend } = m_demos_kit_axes_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { E, G, MW, MZ, PARTICLES, PROCESSES, SECTORS, SW, SW2, VERTICES, VEV, checkVertex, evaluate, gellMannNishijima, particleOf, processOf, vertexOf } = m_demos_parts_qft_js;
+const { TRAY, dropOn, inspect, legsOf, magnet, moveVertex, preset, trayOf, without } = m_demos_parts_feynman_sandbox_js;
 
 const { PI, abs, cos, max, min, sin, sqrt } = Math;
-const VIEWS = [["particles", "Particles"], ["vertices", "Vertices"], ["processes", "Processes"]];
+const VIEWS = [["particles", "Particles"], ["vertices", "Vertices"], ["processes", "Processes"], ["sandbox", "Sandbox"]];
+const onSandbox = ({ view }) => view === "sandbox";
 const PARTICLE_CHOICES = PARTICLES.map((p) => [p.id, p.name]);
 const VERTEX_CHOICES = VERTICES.map((v) => [v.id, v.name]);
 const SECTOR_CHOICES = SECTORS.map((s) => [s.id, s.name]);
@@ -36272,9 +36580,17 @@ const antiName = (name) => (name.endsWith("⁻") ? `${name.slice(0, -1)}⁺` : `
 class Model {
   t = 0;
   constructor(params) {
+    this.diagram = preset(params.start ?? "mumu");
+    this.note = "";
+    this.drag = null;
+    this.fly = null;
+    this.pick = null;
+    this.next = 3;
     this.set(params);
   }
   set(params) {
+    const start = params.start ?? "mumu";
+    if (this.params && start !== this.params.start) this.diagram = preset(start);
     this.params = params;
     this.result = evaluate(params);
     this.particle = particleOf(params.particle);
@@ -36285,16 +36601,106 @@ class Model {
   }
   advance(by) {
     this.t += by;
+    if (this.fly && this.t >= this.fly.until) this.fly = null;
   }
   seek(t) {
     this.t = t;
   }
+  clear() {
+    this.diagram = { placed: [], links: [] };
+    this.note = "";
+    this.drag = null;
+    this.pick = null;
+    this.fly = null;
+  }
+  remove(id = this.pick) {
+    if (!id) return;
+    this.diagram = without(this.diagram, id);
+    this.pick = null;
+    this.note = "Removed that vertex.";
+  }
+  down(x, y, box) {
+    this.fly = null;
+    const tray = trayHit(x, y, box);
+    if (tray) {
+      this.drag = { kind: tray, x, y, from: "tray", id: `v${this.next++}`, home: traySlot(tray, box) };
+      this.pick = null;
+      return;
+    }
+    const hit = this.diagram.placed.find((v) => Math.hypot(v.x - x, v.y - y) < 18);
+    if (hit) {
+      this.pick = hit.id;
+      this.drag = { kind: hit.kind, x, y, from: "canvas", id: hit.id, home: { x: hit.x, y: hit.y }, moved: false };
+    } else this.pick = null;
+  }
+  move(x, y) {
+    if (!this.drag) return;
+    this.drag = { ...this.drag, x, y, moved: true };
+    if (this.drag.from === "canvas") this.diagram = moveVertex(this.diagram, this.drag.id, x, y);
+  }
+  up(x, y, box) {
+    if (!this.drag) return;
+    const drag = this.drag;
+    this.drag = null;
+    const tray = trayHit(x, y, box) || y >= box.tray;
+    if (tray || y > box.bottom + 8 || x < box.left || x > (box.right ?? 1e9)) {
+      if (drag.from === "canvas") this.diagram = without(this.diagram, drag.id);
+      this.note = "Returned to the gallery.";
+      this.fly = { kind: drag.kind, x0: x, y0: y, x1: drag.home.x, y1: drag.home.y, t0: this.t, until: this.t + 0.35, mode: "home" };
+      this.pick = null;
+      return;
+    }
+    if (drag.from === "canvas" && !drag.moved) return;
+    const trial = { id: drag.id, kind: drag.kind, x, y };
+    const others = drag.from === "canvas" ? without(this.diagram, drag.id) : this.diagram;
+    const held = drag.from === "canvas" ? this.diagram : others;
+    const pull = magnet(others, trial);
+    if (pull && !pull.ok) {
+      this.note = pull.why;
+      const back = drag.from === "canvas" ? drag.home : drag.home;
+      if (drag.from === "canvas") this.diagram = moveVertex(held, drag.id, drag.home.x, drag.home.y);
+      this.fly = { kind: drag.kind, x0: x, y0: y, x1: back.x, y1: back.y, t0: this.t, until: this.t + 0.45, mode: "bounce", why: pull.why };
+      return;
+    }
+    const out = dropOn(held, trial, x, y);
+    this.diagram = out.diagram;
+    this.pick = drag.id;
+    this.note = out.snapped ? "Snapped to a matching leg." : "";
+    if (out.snapped) this.fly = { kind: drag.kind, x0: x, y0: y, x1: out.vertex.x, y1: out.vertex.y, t0: this.t, until: this.t + 0.22, mode: "snap" };
+  }
   frame() {
+    const diagram = this.drag?.from === "canvas" ? this.diagram : this.diagram;
     return {
       t: this.t, result: this.result, particle: this.particle, vertex: this.vertex, sector: this.sector, check: this.check,
-      view: this.params.view,
+      view: this.params.view, diagram, note: this.note, drag: this.drag, fly: this.fly, pick: this.pick,
+      readout: inspect(diagram), magnet: this.drag ? magnet(this.drag.from === "canvas" ? without(diagram, this.drag.id) : diagram, this.drag) : null,
     };
   }
+}
+
+function traySlots(w, box) {
+  const n = TRAY.length;
+  const tw = Math.min(64, (w - 16) / n);
+  return TRAY.map((v, i) => ({ ...v, x: 8 + i * tw, y: box.tray, w: tw - 4, h: 28 }));
+}
+
+function traySlot(id, box) {
+  const slots = traySlots(box.w ?? 640, box);
+  const slot = slots.find((s) => s.id === id) ?? slots[0];
+  return { x: slot.x + slot.w / 2, y: slot.y + 14 };
+}
+
+function trayHit(x, y, box) {
+  if (y < box.tray) return null;
+  const slots = traySlots(box.w ?? 640, box);
+  return slots.find((s) => x >= s.x && x <= s.x + s.w)?.id ?? null;
+}
+
+function inset(state) {
+  const head = state.head || 0;
+  const room = state.room || 0;
+  const low = room && state.w < 600 ? room + 52 : room;
+  return { top: head + 8, bottom: state.h - low - 12, tray: state.h - low - 44, left: 8, right: state.w - 8, w: state.w };
 }
 
 function arrow(c, x0, y0, x1, y1, theme, anti = false) {
@@ -36385,7 +36791,7 @@ function vertexDiagram(c, vertex, cx, cy, r, theme, phase, sample) {
 
 function channelDiagram(c, kind, x, y, w, h, theme, phase, names) {
   const [x0, x1] = [x + 28, x + w - 28];
-  const [yt, yb] = [y + 36, y + h - 22];
+  const [yt, yb] = [y + 48, y + h - 16];
   const mx = (x0 + x1) / 2;
   const my = (yt + yb) / 2;
   const gap = min(36, 0.18 * (x1 - x0));
@@ -36531,20 +36937,22 @@ function channelDiagram(c, kind, x, y, w, h, theme, phase, names) {
   (names ?? []).forEach((n, i) => c.fillText(n, x + 8, y + 14 + i * 12));
 }
 
-function drawParticles(c, { frame, params, w, h, theme }) {
+function drawParticles(c, state) {
+  const { frame, params, w, theme } = state;
+  const box = inset(state);
   const pad = 12;
   const left = w * 0.56;
   const cols = 4;
   const rows = 5;
   const cw = (left - 2 * pad) / cols;
-  const ch = (h - 32) / rows;
+  const ch = (box.bottom - box.top - 22) / rows;
   const selected = params.particle;
   const sector = SECTORS.find((s) => s.id === params.sector);
   PARTICLES.forEach((p, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
     const x = pad + col * cw;
-    const y = 24 + row * ch;
+    const y = box.top + 18 + row * ch;
     const on = p.id === selected;
     const lit = sector.fields.includes(p.id);
     c.fillStyle = on ? theme.well : theme.paper;
@@ -36567,7 +36975,7 @@ function drawParticles(c, { frame, params, w, h, theme }) {
   c.fillStyle = theme.ink;
   c.font = `600 18px ${SERIF}`;
   c.textAlign = "left";
-  c.fillText(p.name, x, 40);
+  c.fillText(p.name, x, box.top + 28);
   c.font = `12px ${SANS}`;
   const rowsT = [
     ["mass", massText(p.mass)],
@@ -36581,15 +36989,15 @@ function drawParticles(c, { frame, params, w, h, theme }) {
   ];
   rowsT.forEach(([k, v], i) => {
     c.fillStyle = theme.soft;
-    c.fillText(k, x, 62 + i * 16);
+    c.fillText(k, x, box.top + 50 + i * 16);
     c.fillStyle = theme.ink;
-    c.fillText(v, x + 62, 62 + i * 16);
+    c.fillText(v, x + 62, box.top + 50 + i * 16);
   });
   c.font = `12px ${SANS}`;
-  wrap(c, sector.words, x, 62 + rowsT.length * 16 + 14, w - x - 12, 15, theme);
+  wrap(c, sector.words, x, box.top + 50 + rowsT.length * 16 + 14, w - x - 12, 15, theme);
   c.fillStyle = theme.ink;
   c.font = `12px ${SERIF}`;
-  wrap(c, sector.latex, x, 62 + rowsT.length * 16 + 78, w - x - 12, 15, theme, theme.ink);
+  wrap(c, sector.latex, x, Math.min(box.bottom - 36, box.top + 50 + rowsT.length * 16 + 78), w - x - 12, 15, theme, theme.ink);
 }
 
 function wrap(c, text, x, y, width, leading, theme, fill = theme.soft) {
@@ -36609,19 +37017,21 @@ function wrap(c, text, x, y, width, leading, theme, fill = theme.soft) {
   if (line) c.fillText(line, x, yy);
 }
 
-function drawVertices(c, { frame, params, w, h, theme, t }) {
+function drawVertices(c, state) {
+  const { frame, params, w, theme, t } = state;
+  const box = inset(state);
   const phase = 2 * PI * t;
   const cols = w > 520 ? 5 : 4;
   const n = VERTICES.length;
   const rows = Math.ceil(n / cols);
   const gw = w * 0.46;
   const cw = gw / cols;
-  const ch = (h - 20) / rows;
+  const ch = (box.bottom - box.top - 28) / rows;
   VERTICES.forEach((v, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
     const x = 6 + col * cw;
-    const y = 10 + row * ch;
+    const y = box.top + 22 + row * ch;
     const on = v.id === params.vertex;
     c.strokeStyle = on ? theme.strong : theme.line;
     c.lineWidth = on ? 1.6 : 1;
@@ -36635,11 +37045,11 @@ function drawVertices(c, { frame, params, w, h, theme, t }) {
   const v = frame.vertex;
   const x = gw + 10;
   const pair = frame.check.pair?.map((id) => particleOf(id)?.name);
-  vertexDiagram(c, v, x + (w - gw) / 2 - 6, 78, 46, theme, phase, pair ?? particleOf(params.particle)?.name);
+  vertexDiagram(c, v, x + (w - gw) / 2 - 6, box.top + 70, 46, theme, phase, pair ?? particleOf(params.particle)?.name);
   c.textAlign = "left";
   c.font = `600 14px ${SANS}`;
   c.fillStyle = theme.ink;
-  c.fillText(v.name, x, 140);
+  c.fillText(v.name, x, box.top + 132);
   c.font = `12px ${SANS}`;
   const lines = [
     v.factor,
@@ -36653,19 +37063,22 @@ function drawVertices(c, { frame, params, w, h, theme, t }) {
   ];
   lines.forEach((s, i) => {
     c.fillStyle = i === 4 ? theme.ink : theme.soft;
-    wrap(c, s, x, 158 + i * 28, w - x - 10, 14, theme);
+    wrap(c, s, x, box.top + 150 + i * 28, w - x - 10, 14, theme);
   });
 }
 
 const fmt0 = (v) => (abs(v) < 1e-12 ? "0" : v.toFixed(3));
 
-function drawProcesses(c, { frame, params, w, h, theme, t }) {
+function drawProcesses(c, state) {
+  const { frame, w, theme, t } = state;
+  const box = inset(state);
   const phase = 2 * PI * t;
   const r = frame.result;
   const chans = r.channels ?? [];
-  const top = 26;
-  const boxH = h * 0.46;
-  const dw = Math.min(240, (w - 24) / max(chans.length, 1));
+  const leftW = w * 0.56;
+  const top = box.top + 18;
+  const boxH = Math.max(90, (box.bottom - top) * 0.48);
+  const dw = Math.min(220, (leftW - 16) / max(chans.length, 1));
   chans.forEach((ch, i) => {
     const x = 10 + i * dw;
     c.strokeStyle = theme.line;
@@ -36676,24 +37089,129 @@ function drawProcesses(c, { frame, params, w, h, theme, t }) {
   c.font = `12px ${SANS}`;
   c.fillStyle = theme.ink;
   c.textAlign = "left";
-  (r.steps ?? []).forEach((s, i) => wrap(c, s, 12, top + boxH + 20 + i * 28, w - 24, 14, theme, theme.ink));
+  (r.steps ?? []).forEach((s, i) => wrap(c, s, 12, top + boxH + 18 + i * 26, leftW - 20, 14, theme, theme.ink));
+  chart(c, { ...state, w: w - leftW, h: box.bottom - box.top - 16, ox: leftW, oy: box.top + 16 });
+}
+
+function flyAt(fly, t) {
+  if (!fly) return null;
+  const u = Math.min(1, Math.max(0, (t - fly.t0) / (fly.until - fly.t0 || 1)));
+  const s = fly.mode === "bounce" ? u + 0.28 * Math.sin(u * PI) : u * u * (3 - 2 * u);
+  return { x: fly.x0 + (fly.x1 - fly.x0) * Math.min(s, 1.15), y: fly.y0 + (fly.y1 - fly.y0) * u, kind: fly.kind };
+}
+
+function drawOpen(c, v, leg, theme, phase) {
+  const tipX = v.x + 36 * Math.cos(leg.ang);
+  const tipY = v.y + 36 * Math.sin(leg.ang);
+  if (leg.kind === "fermion") {
+    if (leg.flow === "in") arrow(c, tipX, tipY, v.x, v.y, theme);
+    else arrow(c, v.x, v.y, tipX, tipY, theme);
+  } else if (leg.kind === "gluon") spring(c, v.x, v.y, tipX, tipY, theme, phase);
+  else if (leg.kind === "higgs") dash(c, v.x, v.y, tipX, tipY, theme);
+  else wave(c, v.x, v.y, tipX, tipY, theme, phase);
+}
+
+function drawSandbox(c, state) {
+  const { frame, w, theme, t } = state;
+  const box = inset(state);
+  const phase = 2 * PI * t;
+  const left = 10;
+  const right = Math.max(left + 180, w * 0.62);
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.strokeRect(left, box.top + 18, right - left, box.tray - box.top - 26);
+  c.font = `11px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "left";
+  c.fillText("time →", right - 58, box.top + 34);
+  c.fillText("space", left + 8, box.top + 34);
+  const skip = frame.drag?.from === "canvas" ? frame.drag.id : null;
+  for (const link of frame.diagram.links) {
+    const A = frame.diagram.placed.find((v) => v.id === link.a);
+    const B = frame.diagram.placed.find((v) => v.id === link.b);
+    if (!A || !B) continue;
+    if (link.kind === "fermion") {
+      const fromOut = legsOf(A, frame.diagram).find((l) => l.id === link.aleg)?.flow === "out" ? A : B;
+      const toIn = fromOut === A ? B : A;
+      arrow(c, fromOut.x, fromOut.y, toIn.x, toIn.y, theme);
+    } else if (link.kind === "gluon") spring(c, A.x, A.y, B.x, B.y, theme, phase);
+    else if (link.kind === "higgs") dash(c, A.x, A.y, B.x, B.y, theme);
+    else wave(c, A.x, A.y, B.x, B.y, theme, phase);
+  }
+  for (const v of frame.diagram.placed) {
+    if (v.id === skip) continue;
+    for (const leg of legsOf(v, frame.diagram)) {
+      const open = !frame.diagram.links.some((l) => (l.a === v.id && l.aleg === leg.id) || (l.b === v.id && l.bleg === leg.id));
+      if (open) drawOpen(c, v, leg, theme, phase);
+    }
+    disc(c, v.x, v.y, 7, frame.pick === v.id ? theme.well : theme.paper, theme.ink, 1.4);
+    label(c, trayOf(v.kind).name, v.x, v.y - 16, theme, 11);
+  }
+  const ghost = frame.drag ?? flyAt(frame.fly, frame.t);
+  if (ghost) {
+    const trial = { id: frame.drag?.id ?? "fly", kind: ghost.kind, x: ghost.x, y: ghost.y };
+    for (const leg of legsOf(trial, { placed: [trial], links: [] })) drawOpen(c, trial, leg, theme, phase);
+    disc(c, ghost.x, ghost.y, 8, theme.well, theme.strong, 1.5);
+  }
+  if (frame.magnet?.ok) {
+    const at = frame.magnet.join.other;
+    disc(c, at.x, at.y, 9, null, theme.strong, 1.4);
+    polyline(c, [[frame.drag.x, frame.drag.y], [at.x, at.y]], theme.strong, 1, [3, 3]);
+  } else if (frame.magnet && !frame.magnet.ok) {
+    const at = frame.magnet.join.other;
+    disc(c, at.x, at.y, 9, null, theme.soft, 1.2);
+  }
+  traySlots(w, box).forEach((v) => {
+    c.strokeStyle = theme.line;
+    c.strokeRect(v.x, v.y, v.w, v.h);
+    c.fillStyle = theme.ink;
+    c.font = `10px ${SANS}`;
+    c.textAlign = "center";
+    c.fillText(v.name, v.x + v.w / 2, v.y + 18);
+  });
+  const r = frame.readout;
+  const x = right + 10;
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  c.font = `600 13px ${SANS}`;
+  c.fillText("Diagram", x, box.top + 22);
+  c.font = `12px ${SANS}`;
+  const lines = [
+    frame.note || "Drag a vertex from the tray onto spacetime.",
+    `Vertices ${r.vertices}, propagators ${r.internal}`,
+    `Loops L = I − V + 1 = ${r.loops}`,
+    `Channel ${r.channel}`,
+    `Coupling order ${r.order}`,
+    `External ${r.incoming.length} in, ${r.outgoing.length} out`,
+    r.conserved ? "Q, B and L conserved at each vertex" : "A conservation check failed",
+    `Colour: ${r.colour}`,
+    r.amplitude,
+  ];
+  lines.forEach((s, i) => wrap(c, s, x, box.top + 42 + i * 18, w - x - 10, 14, theme, i === 0 ? theme.ink : theme.soft));
 }
 
 function draw(c, state) {
   const { w, h, theme, params } = state;
+  const box = inset(state);
   c.fillStyle = theme.paper;
   c.fillRect(0, 0, w, h);
+  if (params.view === "particles") drawParticles(c, state);
+  else if (params.view === "vertices") drawVertices(c, state);
+  else if (params.view === "sandbox") drawSandbox(c, state);
+  else drawProcesses(c, state);
   c.font = `11px ${SANS}`;
   c.fillStyle = theme.soft;
   c.textAlign = "left";
-  const title = params.view === "particles" ? "Standard Model particles and Lagrangian sectors" : params.view === "vertices" ? "Standard Model vertices" : processOf(params.process).name;
-  c.fillText(title, 12, 16);
-  if (params.view === "particles") drawParticles(c, state);
-  else if (params.view === "vertices") drawVertices(c, state);
-  else drawProcesses(c, state);
+  const title = params.view === "particles" ? "Standard Model particles and Lagrangian sectors"
+    : params.view === "vertices" ? "Standard Model vertices"
+      : params.view === "sandbox" ? "Feynman diagram sandbox"
+        : processOf(params.process).name;
+  c.fillText(title, 12, box.top + 12);
 }
 
-function chart(c, { frame, params, w, h, theme }) {
+function chart(c, { frame, params, w, h, theme, ox = 0, oy = 0 }) {
+  c.save?.();
+  if (ox || oy) c.translate(ox, oy);
   c.fillStyle = theme.paper;
   c.fillRect(0, 0, w, h);
   const r = frame.result;
@@ -36711,6 +37229,7 @@ function chart(c, { frame, params, w, h, theme }) {
         : "dσ/dΩ (pb/sr)";
   if (!series?.length) {
     label(c, params.view === "processes" ? "" : "Open Processes for the live curves.", w / 2, h / 2, theme, 13);
+    c.restore?.();
     return;
   }
   const pad = { l: 48, r: 16, t: 18, b: 36 };
@@ -36737,19 +37256,25 @@ function chart(c, { frame, params, w, h, theme }) {
     polyline(c, [[X(th), y0], [X(th), y0 + ch]], theme.soft, 1, [3, 3]);
   }
   legend(c, theme, [[loop ? "integrand" : "curve", theme.strong]], [x0, 12, cw]);
+  c.restore?.();
 }
 
 function pick(at, state, view) {
-  const { w, h, params } = state;
+  const { w, params } = state;
+  const box = inset(state);
+  if (params.view === "sandbox") {
+    view.act("down", at.x, at.y, box);
+    return;
+  }
   if (params.view === "particles") {
     const pad = 12;
-    const left = w * 0.58;
+    const left = w * 0.56;
     const cols = 4;
     const rows = 5;
     const cw = (left - 2 * pad) / cols;
-    const ch = (h - 36) / rows;
+    const ch = (box.bottom - box.top - 22) / rows;
     const col = Math.floor((at.x - pad) / cw);
-    const row = Math.floor((at.y - 28) / ch);
+    const row = Math.floor((at.y - box.top - 18) / ch);
     const i = row * cols + col;
     if (i >= 0 && i < PARTICLES.length && col >= 0 && col < cols && row >= 0) view.set({ particle: PARTICLES[i].id });
   } else if (params.view === "vertices") {
@@ -36757,13 +37282,25 @@ function pick(at, state, view) {
     const gw = w * 0.46;
     const cw = gw / cols;
     const rows = Math.ceil(VERTICES.length / cols);
-    const ch = (h - 20) / rows;
+    const ch = (box.bottom - box.top - 28) / rows;
     const col = Math.floor((at.x - 6) / cw);
-    const row = Math.floor((at.y - 10) / ch);
+    const row = Math.floor((at.y - box.top - 22) / ch);
     const i = row * cols + col;
     if (i >= 0 && i < VERTICES.length && at.x < gw) view.set({ vertex: VERTICES[i].id });
   }
 }
+
+const hand = {
+  down: pick,
+  move: (at, state, view) => { if (state.params.view === "sandbox") view.act("move", at.x, at.y); },
+  up: (at, state, view) => { if (state.params.view === "sandbox") view.act("up", at.x, at.y, inset(state)); },
+  key: (name, state, view) => {
+    if (state.params.view !== "sandbox") return false;
+    if (name === "Backspace" || name === "Delete") view.act("remove");
+    else return false;
+  },
+  scroll: "free",
+};
 
 const it_ = define({
   name: "standard-model",
@@ -36776,7 +37313,8 @@ const it_ = define({
   groups: [["view", "View"], ["inspect", "Inspect"], ["process", "Process"]],
   params: {
     view: choice("View", VIEWS, "particles", { group: "view" }),
-    particle: choice("Particle", PARTICLE_CHOICES, "e", { group: "inspect", when: (p) => p.view !== "processes" }),
+    particle: choice("Particle", PARTICLE_CHOICES, "e", { group: "inspect", when: (p) => p.view === "particles" || p.view === "vertices" }),
+    start: choice("Sandbox start", [["mumu", "e⁺e⁻ → μ⁺μ⁻"], ["compton", "Compton"], ["hzz", "H → ZZ*"], ["empty", "Empty"]], "mumu", { group: "view", when: onSandbox }),
     sector: choice("Lagrangian sector", SECTOR_CHOICES, "qed", { group: "inspect", when: onParticles }),
     vertex: choice("Vertex", VERTEX_CHOICES, "ffg", { group: "inspect", when: onVertices }),
     process: choice("Process", PROCESS_CHOICES, "mumu", { group: "process", when: onProcesses }),
@@ -36805,14 +37343,14 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       label: "Standard Model particles, vertices as Feynman diagrams, or a process with its diagrams and the calculation.",
-      hand: { down: pick, scroll: "free" },
+      hand,
     }),
     chart: canvas(chart, { label: "Angular distribution, R-ratio, or the live Feynman-parameter integrand." }),
   },
   words: [
     "The Standard Model is a quantum field theory of seventeen particles. A Feynman diagram is a term in the expansion of an amplitude: lines are propagators, and every meeting of lines is a vertex from the Lagrangian.",
     STORY,
-    "Move the energy through the Z pole, open a quark threshold in the R-ratio, or watch the one-loop integrand of vacuum polarisation and of H → γγ.",
+    "Move the energy through the Z pole, open a quark threshold in the R-ratio, or watch the one-loop integrand of vacuum polarisation and of H → γγ. In Sandbox, drag vertices onto spacetime: matching legs snap, forbidden ones bounce, and the channel follows where the vertices stand.",
   ],
   tell: (frame, params) => {
     const { particle, vertex, sector, result, check } = frame;
@@ -36844,6 +37382,21 @@ const it_ = define({
         ],
       };
     }
+    if (params.view === "sandbox") {
+      const r = frame.readout;
+      return {
+        story: frame.note || `The diagram has ${r.vertices} vertices and ${r.loops} loops, in the ${r.channel} channel, at order ${r.order}.`,
+        figure: [String(r.loops), "loops, L = I − V + 1"],
+        key: "Drag a vertex from the tray onto spacetime. A matching leg snaps; a forbidden one bounces off. Drag a placed vertex to rearrange the channel, or back to the tray to remove it.",
+        rows: [
+          ["Channel", r.channel],
+          ["Coupling order", r.order],
+          ["External legs", `${r.incoming.length} in, ${r.outgoing.length} out`],
+          ["Conservation", r.conserved ? "Q, B and L hold at each vertex" : "mismatch"],
+          ["Amplitude", r.amplitude],
+        ],
+      };
+    }
     const fig = params.process === "hgg" ? [(result.width * 1e6).toPrecision(4), "keV, Γ(H → γγ) at one loop"]
       : params.process === "hbb" ? [(result.sigma * 1e3).toPrecision(4), "MeV, Γ(H → b b̄) at tree level"]
         : params.process === "schwinger" ? [result.numeric.toPrecision(6), "aₑ from the Feynman-parameter integral"]
@@ -36866,8 +37419,12 @@ const it_ = define({
     ["Feynman rules", "A fermion of charge Q has vertex −i e Q γ^μ. The charged current is left-handed, with CKM mixing for quarks. The Z coupling is −i (g/cos θ_W) γ^μ (g_V − g_A γ⁵) with g_V = T₃/2 − Q sin²θ_W and g_A = T₃/2. Gluon vertices carry T^a or f^{abc}. Higgs couplings are m_f/v, 2 m_W²/v and 2 m_Z²/v."],
     ["Processes", "e⁺e⁻ → μ⁺μ⁻ includes γ/Z interference and the Z width. The cards show the photon-only cross section, the Z-only cross section, and the coherent total, not positive channel probabilities. Bhabha scattering is s- plus t-channel QED, with the forward peak cut at |cos θ| < 0.95 for the integral. Compton scattering is the Klein–Nishina formula in the electron rest frame. The R-ratio is the photon-only parton model: open quarks with a velocity factor and a 1 + α_s/π correction, not the Z-pole hadronic rate. H → γγ is the one-loop W and fermion amplitude of Djouadi, with the interfering amplitudes shown; H → b b̄ is tree-level. Vacuum polarisation is Peskin’s on-shell Π̂₂(q²). Schwinger’s aₑ is the one-loop vertex, drawn as that loop, whose leftover integral is (α/π) ∫ x dx."],
     ["Checks", "Away from the Z, σ(e⁺e⁻ → μ⁺μ⁻) meets 4π α² / 3s. The Z-pole cross section is of order 2 nb. Bhabha at 90° is 2.25 α²/s. Klein–Nishina meets Thomson as k → 0. The H → γγ width is 9.23 keV with W, t and b loops, and the Feynman-parameter form of A_{1/2} matches the analytic loop function. Schwinger’s integral returns α/(2π). Vacuum polarisation meets the Uehling limit −(α/15π) q²/m². Gauge and Yukawa vertices conserve Q, B and L. T₃ is checked only where it is still a charge of the unbroken theory: the physical Higgs is not assigned a conserved T₃."],
-    ["Where it stops being right", "Tree-level amplitudes, plus one-loop QED vacuum polarisation, the Schwinger vertex, and the leading H → γγ loops. No parton showers, no hadronisation, no neutrino masses, no CKM in the plotted rates except as a vertex factor, no two-loop running of α, and no electroweak radiative corrections beyond the Z width in the propagator. Quark masses are PDG values and are not run to the Higgs scale, so Γ(H → b b̄) is larger than the Standard Model width that uses m_b(m_H). The R-ratio is not a substitute for a hadronic cross-section measurement near resonances."],
+    ["Sandbox", "Drag a listed vertex from the tray onto spacetime, with time to the right. A compatible open leg snaps and draws the propagator; an incompatible one bounces off with the reason, such as a photon beside a gluon or a quark line beside a lepton. Two QED vertices side by side are s-channel; stacked in space they are t-channel. The readout counts loops by L = I − V + 1, the coupling order, the external legs from the spacetime orientation, and the symbolic amplitude."],
+    ["Where it stops being right", "Tree-level amplitudes, plus one-loop QED vacuum polarisation, the Schwinger vertex, and the leading H → γγ loops. No parton showers, no hadronisation, no neutrino masses, no CKM in the plotted rates except as a vertex factor, no two-loop running of α, and no electroweak radiative corrections beyond the Z width in the propagator. Quark masses are PDG values and are not run to the Higgs scale, so Γ(H → b b̄) is larger than the Standard Model width that uses m_b(m_H). The R-ratio is not a substitute for a hadronic cross-section measurement near resonances. The sandbox checks listed Standard Model couplings and fermion flow; it does not evaluate the assembled amplitude as a number."],
     ["Where to read more", "Particle Data Group, Review of Particle Physics (2024). M. E. Peskin and D. V. Schroeder, An Introduction to Quantum Field Theory. A. Djouadi, Physics Reports 457, 1 (2008), for H → γγ."],
+  ],
+  buttons: [
+    { label: "Clear", act: "clear", when: onSandbox },
   ],
   presets: {
     "The electron": { view: "particles", particle: "e", sector: "qed" },
