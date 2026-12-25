@@ -1,6 +1,6 @@
 # What is proved about each function
 
-One section for each module of the library that is done. `Records.local_eq` is the theorem `local_eq` in [`QMKitChecks/Records.lean`](QMKitChecks/Records.lean), and what a theorem says
+One section for each module of the library that is done. `Fock.counts` is the theorem `counts` in [`QMKitChecks/Fock.lean`](QMKitChecks/Fock.lean), and what a theorem says
 exactly stands above it there. *Physlib* means a theorem of the two physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. Everything is in exact arithmetic, but for the search for levels.
 
 A row says what a mistake in the code would run into. **Open** under a table is what has no proof, and why. [`bridge/compare.py`](bridge/compare.py) holds the code against the definitions that the theorems are about.
