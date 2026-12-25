@@ -128,6 +128,14 @@ test("the lab is deterministic, and every view says something sound", () => {
   const integrated = 2 * PI * integrate((c) => hadrons.R * dsigMuMuQED(400, Math.acos(c)), -1, 1, 32);
   near(integrated, hadrons.sigma, 0.02 * hadrons.sigma, "hadron total and differential use the same photon-only model");
   assert.equal(checkVertex("HHH").T3, null);
+  const higgs = tell({ view: "vertices", vertex: "HHH" });
+  const conserved = higgs.rows.find(([name]) => name === "Conservation")[1];
+  assert.match(conserved, /T₃ not used/);
+  assert.doesNotMatch(conserved, /T₃ 0/);
+  assert.deepEqual(checkVertex("ffH", "nue").pair, ["b", "b"]);
+  assert.deepEqual(checkVertex("ffH", "t").pair, ["t", "t"]);
+  const yukawa = tell({ view: "vertices", vertex: "ffH", particle: "nue" });
+  near(Number(yukawa.figure[0]), particleOf("b").mass / VEV, 1e-4, "ffH coupling uses the resolved b sample");
   assert.equal(evaluate({ process: "hbb", energy: 125, angle: 90, scale: -1 }).curveS[0][0], 20);
   assert.ok(own.view === "particles");
   assert.ok(betaOf(100, 4) > 0);

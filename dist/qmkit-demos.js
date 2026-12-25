@@ -35672,19 +35672,23 @@ function checkVertex(id, sample = "e") {
     // incoming F, incoming F̄′, incoming W⁻: Q_F − Q_F′ − 1, T₃: ½ − (−½) − 1
     return done(F.Q - Fp.Q - 1, F.T3 - Fp.T3 - 1, F.B - Fp.B, F.L - Fp.L, { pair: [F.id, Fp.id] });
   }
-  if (["ffH", "WWH", "ZZH", "WWHH", "ZZHH", "HHH", "HHHH"].includes(id)) {
+  if (id === "ffH") {
     // After breaking, the physical Higgs is not the unbroken doublet component, so T₃ is not an additive charge here.
+    let p = particleOf(sample) ?? particleOf("b");
+    if (!(p.mass > 0 && (p.kind === "quark" || p.kind === "lepton"))) p = particleOf("b");
+    return done(0, null, 0, 0, { pair: [p.id, p.id] });
+  }
+  if (["WWH", "ZZH", "WWHH", "ZZHH", "HHH", "HHHH"].includes(id)) {
     return done(0, null, 0, 0);
   }
   if (id === "ffg" || id === "qqg" || id === "ffZ") {
     let p = particleOf(sample) ?? particleOf("e");
     if (id === "qqg" && p.kind !== "quark") p = particleOf("u");
-    if (id === "ffH" && !(p.mass > 0 && (p.kind === "quark" || p.kind === "lepton"))) p = particleOf("b");
     if (id === "ffg" && p.Q === 0) p = particleOf("e");
     if (id === "ffZ" && !["quark", "lepton", "neutrino"].includes(p.kind)) p = particleOf("e");
     return done(p.Q - p.Q, p.T3 - p.T3, p.B - p.B, p.L - p.L, { pair: [p.id, p.id] });
   }
-  if (id === "WWg" || id === "WWZ" || id === "WWH" || id === "WWgg" || id === "WWZZ" || id === "WWgZ" || id === "WWHH") {
+  if (id === "WWg" || id === "WWZ" || id === "WWgg" || id === "WWZZ" || id === "WWgZ") {
     return done(1 - 1, 1 - 1, 0, 0);
   }
   if (id === "WWWW") return done(1 + 1 - 1 - 1, 1 + 1 - 1 - 1, 0, 0);
@@ -36171,7 +36175,7 @@ function evaluate({ process, energy, angle, scale }) {
         `τ_W = m_H² / 4 m_W² = ${g.tauW.toPrecision(5)},  A₁(τ_W) = ${g.A_W[0].toPrecision(5)}`,
         `τ_t = m_H² / 4 m_t² = ${g.tauT.toPrecision(5)},  A_{1/2}(τ_t) = ${g.A_t[0].toPrecision(5)}`,
         `Feynman-parameter A_{1/2} = ${num.toPrecision(5)}, analytic ${g.A_t[0].toPrecision(5)}`,
-        `Γ(H → γγ) = G_F α² m_H³ / (128 √2 π³) |A₁ + N_c Q² A_{1/2}|² = ${(g.width * 1e6).toPrecision(4)} keV`,
+        `Γ(H → γγ) = G_F α² m_H³ / (128 √2 π³) |A₁ + N_c Q_t² A_{1/2}(t) + N_c Q_b² A_{1/2}(b)|² = ${(g.width * 1e6).toPrecision(4)} keV`,
       ],
     };
   }
@@ -36263,6 +36267,7 @@ const massText = (m) => (m === 0 ? "0" : m < 0.01 ? `${(1000 * m).toPrecision(4)
 const chargeText = (q) => (q === 0 ? "0" : q === 1 ? "+1" : q === -1 ? "−1" : q === 2 / 3 ? "+2/3" : q === -1 / 3 ? "−1/3" : String(q));
 const t3Text = (t) => (t === 0 ? "0" : t === 0.5 ? "+1/2" : t === -0.5 ? "−1/2" : t === 1 ? "+1" : t === -1 ? "−1" : String(t));
 const frac = (v) => (v === 0 ? "0" : v === 1 ? "1" : v === -1 ? "−1" : v === 1 / 3 ? "1/3" : v === 4 / 3 ? "4/3" : v === -2 / 3 ? "−2/3" : v === -2 ? "−2" : String(+v.toFixed(4)));
+const antiName = (name) => (name.endsWith("⁻") ? `${name.slice(0, -1)}⁺` : `${name}̄`);
 
 class Model {
   t = 0;
@@ -36370,7 +36375,7 @@ function vertexDiagram(c, vertex, cx, cy, r, theme, phase, sample) {
       let name = lg.label;
       if (lg.kind === "fermion" && sample) {
         const [plain, anti] = Array.isArray(sample) ? sample : [sample, sample];
-        name = lg.anti ? `${anti}̄` : plain;
+        name = lg.anti ? antiName(anti) : plain;
       }
       label(c, name, cx + (r + 16) * cos(a), cy + (r + 16) * sin(a) + 4, theme, sample ? 12 : 10);
     }
@@ -36488,9 +36493,15 @@ function channelDiagram(c, kind, x, y, w, h, theme, phase, names) {
     arrow(c, mid[0], mid[1], b[0], b[1], theme);
     arrow(c, b[0], b[1], x1, my, theme);
     const arc = [];
-    for (let i = 0; i <= 28; i++) {
-      const u = i / 28;
-      arc.push([a[0] + (b[0] - a[0]) * u, my - 28 * sin(PI * u)]);
+    for (let i = 0; i <= 48; i++) {
+      const u = i / 48;
+      const x = a[0] + (b[0] - a[0]) * u;
+      const y = my - 28 * sin(PI * u);
+      const dx = b[0] - a[0];
+      const dy = -28 * PI * cos(PI * u);
+      const L = Math.hypot(dx, dy) || 1;
+      const amp = 3.2 * sin(2 * PI * 6 * u + phase);
+      arc.push([x - (dy / L) * amp, y + (dx / L) * amp]);
     }
     polyline(c, arc, theme.ink, 1.5);
     wave(c, mid[0], mid[1], mid[0], yt, theme, phase);
@@ -36821,11 +36832,13 @@ const it_ = define({
     if (params.view === "vertices") {
       return {
         story: `${vertex.name}: ${vertex.factor}. ${vertex.words}`,
-        figure: [vertex.coupling({ sample: params.particle }).toPrecision(4), "numerical coupling of this vertex"],
+        figure: [vertex.coupling({ sample: frame.check.pair?.[0] ?? params.particle }).toPrecision(4), "numerical coupling of this vertex"],
         key: "Fermions are straight lines with arrows, photons and W/Z are waves, gluons are springs, the Higgs is dashed.",
         rows: [
           ["Lorentz / Dirac / colour", vertex.lorentz],
-          ["Conservation", check.ok ? `Q ${fmt0(check.Q)},  T₃ ${fmt0(check.T3)},  B ${fmt0(check.B)},  L ${fmt0(check.L)}` : "mismatch"],
+          ["Conservation", !check.ok ? "mismatch" : check.T3 == null
+            ? `Q ${fmt0(check.Q)},  T₃ not used,  B ${fmt0(check.B)},  L ${fmt0(check.L)}`
+            : `Q ${fmt0(check.Q)},  T₃ ${fmt0(check.T3)},  B ${fmt0(check.B)},  L ${fmt0(check.L)}`],
           ["Colour", check.colour],
           ["g, e, sin θ_W", `${G.toFixed(4)}, ${E.toFixed(4)}, ${SW.toFixed(4)}`],
         ],

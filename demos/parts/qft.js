@@ -351,19 +351,23 @@ export function checkVertex(id, sample = "e") {
     // incoming F, incoming F̄′, incoming W⁻: Q_F − Q_F′ − 1, T₃: ½ − (−½) − 1
     return done(F.Q - Fp.Q - 1, F.T3 - Fp.T3 - 1, F.B - Fp.B, F.L - Fp.L, { pair: [F.id, Fp.id] });
   }
-  if (["ffH", "WWH", "ZZH", "WWHH", "ZZHH", "HHH", "HHHH"].includes(id)) {
+  if (id === "ffH") {
     // After breaking, the physical Higgs is not the unbroken doublet component, so T₃ is not an additive charge here.
+    let p = particleOf(sample) ?? particleOf("b");
+    if (!(p.mass > 0 && (p.kind === "quark" || p.kind === "lepton"))) p = particleOf("b");
+    return done(0, null, 0, 0, { pair: [p.id, p.id] });
+  }
+  if (["WWH", "ZZH", "WWHH", "ZZHH", "HHH", "HHHH"].includes(id)) {
     return done(0, null, 0, 0);
   }
   if (id === "ffg" || id === "qqg" || id === "ffZ") {
     let p = particleOf(sample) ?? particleOf("e");
     if (id === "qqg" && p.kind !== "quark") p = particleOf("u");
-    if (id === "ffH" && !(p.mass > 0 && (p.kind === "quark" || p.kind === "lepton"))) p = particleOf("b");
     if (id === "ffg" && p.Q === 0) p = particleOf("e");
     if (id === "ffZ" && !["quark", "lepton", "neutrino"].includes(p.kind)) p = particleOf("e");
     return done(p.Q - p.Q, p.T3 - p.T3, p.B - p.B, p.L - p.L, { pair: [p.id, p.id] });
   }
-  if (id === "WWg" || id === "WWZ" || id === "WWH" || id === "WWgg" || id === "WWZZ" || id === "WWgZ" || id === "WWHH") {
+  if (id === "WWg" || id === "WWZ" || id === "WWgg" || id === "WWZZ" || id === "WWgZ") {
     return done(1 - 1, 1 - 1, 0, 0);
   }
   if (id === "WWWW") return done(1 + 1 - 1 - 1, 1 + 1 - 1 - 1, 0, 0);
@@ -850,7 +854,7 @@ export function evaluate({ process, energy, angle, scale }) {
         `τ_W = m_H² / 4 m_W² = ${g.tauW.toPrecision(5)},  A₁(τ_W) = ${g.A_W[0].toPrecision(5)}`,
         `τ_t = m_H² / 4 m_t² = ${g.tauT.toPrecision(5)},  A_{1/2}(τ_t) = ${g.A_t[0].toPrecision(5)}`,
         `Feynman-parameter A_{1/2} = ${num.toPrecision(5)}, analytic ${g.A_t[0].toPrecision(5)}`,
-        `Γ(H → γγ) = G_F α² m_H³ / (128 √2 π³) |A₁ + N_c Q² A_{1/2}|² = ${(g.width * 1e6).toPrecision(4)} keV`,
+        `Γ(H → γγ) = G_F α² m_H³ / (128 √2 π³) |A₁ + N_c Q_t² A_{1/2}(t) + N_c Q_b² A_{1/2}(b)|² = ${(g.width * 1e6).toPrecision(4)} keV`,
       ],
     };
   }
