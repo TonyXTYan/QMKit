@@ -686,8 +686,13 @@ class FiniteWell {
     gammas.sort((p, q) => p[0] - q[0]);
     this._states = gammas.map(([g, parity], i) => {
       const l = g / a;
-      const E = (hbar * l) ** 2 / (2 * m) - V0;
-      const kappa = Math.sqrt(Math.max(-2 * m * E, 0)) / hbar;
+      let E = (hbar * l) ** 2 / (2 * m) - V0;
+      let kappa = Math.sqrt(Math.max(-2 * m * E, 0)) / hbar;
+      if (kappa < l) {
+        // Near the top of the well E is what is left of two numbers that nearly cancel. The slope at the wall says it to all digits.
+        kappa = parity === "even" ? l * Math.tan(g) : Math.abs(l / Math.tan(g));
+        E = -((hbar * kappa) ** 2) / (2 * m);
+      }
       return Object.freeze({ n: i + 1, parity, E, gamma: g, l, kappa });
     });
     this.count = this._states.length;
@@ -2826,6 +2831,7 @@ const frames = Object.freeze({
 
 // --- a lattice, and a force along it ------------------------------------------------------------------------------------------------
 const WAVES = 12; // plane waves k + 2πj/d with |j| up to this
+const ZONE_EDGE = 1e-9; // as a share of the zone: rounding must not put −π/d at the other edge, where its plane waves are numbered one further on
 
 class Optical {
   constructor({ depth, d = 1, m = 1, hbar = 1 }) {
@@ -2843,7 +2849,7 @@ class Optical {
   /** The lowest `count` energies and plane-wave amplitudes at one crystal momentum. */
   _solve(k, count) {
     const G = (2 * PI) / this.d;
-    const reduced = k - G * Math.floor(k / G + 0.5); // into −π/d ≤ k < π/d
+    const reduced = k - G * Math.floor(k / G + 0.5 + ZONE_EDGE); // into −π/d ≤ k < π/d
     let it = this._solved.get(reduced);
     if (!it || it.energies.length < count) {
       const q = Float64Array.from({ length: 2 * WAVES + 1 }, (_, j) => reduced + G * (j - WAVES));
@@ -5698,12 +5704,12 @@ const levels = Object.freeze({
     const places = Float64Array.from(values);
     if (!places.length || !places.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
     const at = (x) => hermitianEigen(hermitian(H(x), "H"));
+    const least = 1e-15 * places.reduce((most, x) => Math.max(most, Math.abs(x)), 0); // H may jump between two places
     const go = (a, here, b, there, close) => {
       const next = lineUp(here.vectors, there, close);
-      const middle = (a + b) / 2;
-      const apart = Math.min(a, b) < middle && middle < Math.max(a, b);
-      if ((next.clear >= CLEAR && keepsOrder(here.values, next.values, close)) || !apart) return next;
+      if ((next.clear >= CLEAR && keepsOrder(here.values, next.values, close)) || !(Math.abs(b - a) > least)) return next;
       // Two of them may have met on the way, or only come near each other: look closer.
+      const middle = (a + b) / 2;
       return go(middle, go(a, here, middle, at(middle), close), b, there, close);
     };
     let here = at(places[0]);
@@ -10665,12 +10671,27 @@ function averageT(packet, barrier) {
   const lo = Math.max(packet.k0 - 7 * s, 1e-3);
   const n = 1200;
   const dk = (packet.k0 + 7 * s - lo) / n;
-  const k = Float64Array.from({ length: n }, (_, i) => lo + (i + 0.5) * dk);
-  const phi = packet.phi(k);
+  const at = (k) => {
+    const { T, t } = barrier.solve(k ** 2 / 2);
+    const phi = packet.phi(k);
+    return { k, t, share: (phi.re ** 2 + phi.im ** 2) * T };
+  };
+  // Between two walls a resonance can be far narrower than dk. Its share would be missed, but not the half turn that t makes across it.
+  const between = (a, b) => {
+    const turn = Math.abs(Math.atan2(b.t.im * a.t.re - b.t.re * a.t.im, b.t.re * a.t.re + b.t.im * a.t.im));
+    if (turn < TURN || b.k - a.k < 1e-13 * b.k) return ((a.share + b.share) / 2) * (b.k - a.k);
+    const middle = at((a.k + b.k) / 2);
+    return between(a, middle) + between(middle, b);
+  };
   let total = 0;
-  for (let i = 0; i < n; i++) total += (phi.re[i] ** 2 + phi.im[i] ** 2) * barrier.solve(k[i] ** 2 / 2).T;
-  return total * dk;
+  for (let i = 1, last = at(lo); i <= n; i++) {
+    const next = at(lo + i * dk);
+    total += between(last, next);
+    last = next;
+  }
+  return total;
 }
+const TURN = 0.03; // how far t may turn between two wave numbers, in radians
 
 // --- tunnelling ----------------------------------------------------------------------------------------------------------
 // dt stays below 4π/k_max² (k_max = π/dx): above that, split-step couples the packet to grid waves with 2π/dt more energy,
@@ -12704,7 +12725,7 @@ function score(balls) {
     ball: over ? 0 : open ? open.balls.length + 1 : 1,
   };
 }
-/** Whether all ten pins stand again before the next ball, given those thrown so far. */
+/** Whether all ten pins are set up anew before the next ball, given those thrown so far. */
 function freshRack(balls) {
   const { frames, over } = score(balls);
   const last = frames.at(-1);
@@ -18312,7 +18333,7 @@ const SMALLEST = 0.25; // a box with less room than this, in nm², is taken for 
 
 const { PI, abs, max, min, hypot, sqrt, ceil, floor } = Math;
 
-/** How far inside a closed outline a place is: negative outside. A loop within a loop counts as inside, and so does each half of an 8. */
+/** How far inside a closed outline a place is: negative outside. A loop within a loop counts as inside if both run the same way round, and so does each half of an 8. */
 function depth(points, x, y) {
   let nearest = Infinity;
   let turns = 0;
@@ -18338,7 +18359,7 @@ function depth(points, x, y) {
 /** The same for a list of layers, `{ how, points }`: "add" joins an outline to what is there, and "cut" takes it out. */
 const within = (layers, x, y) => layers.reduce((d, { how, points }) => (how === "cut" ? min(d, -depth(points, x, y)) : max(d, depth(points, x, y))), -Infinity);
 
-/** A stroke of the hand as an outline: points at least `apart` from each other. The end is joined to the start by itself. */
+/** A stroke of the hand as an outline: each point at least `apart` from the one before. The end is joined to the start by itself. */
 function thin(points, apart = 0.08) {
   const out = [];
   for (const [x, y] of points) if (!out.length || hypot(x - out.at(-1)[0], y - out.at(-1)[1]) >= apart) out.push([x, y]);
@@ -20939,7 +20960,8 @@ const it_ = define({
           : `Nobody watches, so the ways to each bin add up like waves. ${odds.every((v, k) => Math.abs(v - bell[k]) < 1e-9) ? "But on so short a board no two of them meet with different phases, and the balls land as on an ordinary one. Add a row."
             : `In some bins they cancel, and ${own > 1.25 * plain && straight === 50 ? "most balls end up far out" : `the balls end up ${own > plain ? "further out" : "closer together"} than on an ordinary board with pegs like these`}.`}`
         : watched >= 100
-          ? "At every row something notes which way the ball went. The ways to a bin can no longer cancel, their chances just add up, and out comes the bell curve."
+          ? `At every row something notes which way the ball went. ${odds.every((v, k) => Math.abs(v - bell[k]) < 1e-9) ? "The ways to a bin can no longer cancel, their chances just add up, and out comes the bell curve."
+            : "Below the first peg the ways to a bin can no longer cancel. But at that peg the two sides meet before anything is noted, and send more balls to one side. So the curve is not quite the bell."}`
           : "Now and then something notes which way the ball went. What was noted loses its phase, shown here as its colour, and the two peaks sink towards the bell curve.",
       figure: [own.toFixed(2), "bins: the spread of the balls"],
       rows: [

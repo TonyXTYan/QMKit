@@ -19,7 +19,7 @@ way that is
 
 The true levels are taken here as what the levels of the matrix come down to with more and more waves. That these are all energies of the equation on the line is
 not proved.
-The arithmetic is exact here. In floating point `_solve` can fold the lowest crystal momentum of an even number of cells, `−π/d`, to `+π/d`, one wave off from where
+The arithmetic is exact here. In floating point `_solve` folds with a slack of `10⁻⁹` of the zone, so that rounding can't put the lowest crystal momentum of an even number of cells, `−π/d`, at `+π/d`, one wave off from where
 `place` has it.
 `swings` is about the centre of a packet that keeps to its band, by the velocity of the band. `zener` is in `Zener.lean`.
 -/

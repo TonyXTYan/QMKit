@@ -129,12 +129,14 @@ def follow(H, values):
     def at(x):
         return np.linalg.eigh(hermitian(H(x), "H"))
 
+    least = 1e-15 * np.abs(places).max()           # H may jump between two places
+
     def go(a, here, b, there, close):
         w, u, clear = _line_up(here[1], *there, close)
-        middle = (a + b) / 2
-        if clear >= CLEAR and _keeps_order(here[0], w, close) or not min(a, b) < middle < max(a, b):
+        if clear >= CLEAR and _keeps_order(here[0], w, close) or not abs(b - a) > least:
             return w, u
         # Two of them may have met on the way, or only come near each other: look closer.
+        middle = (a + b) / 2
         return go(middle, go(a, here, middle, at(middle), close), b, there, close)
 
     w, u = at(places[0])

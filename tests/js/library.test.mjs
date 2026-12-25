@@ -518,6 +518,7 @@ for (const name of wanted) {
     assert.ok(Math.hypot(o.re, o.im) < 1e-12);
     const f = qm.wells.finite({ V0: 20, a: 1 });
     assert.equal(f.count, Math.ceil((2 * f.gamma0) / Math.PI));
+    for (const V0 of [1e-4, 1e-12, 1e-16, 1e-20]) assert.ok(close(qm.wells.finite({ V0, a: 1 }).boundStates()[0].E, -2 * V0 ** 2, 4 * V0 + 1e-13), `a well that hardly holds: ${V0}`);
     const dd = qm.Grid.dirichlet({ n: 60000, xMin: -80, xMax: 80 });
     for (let i = 1; i <= f.count; i++) {
       for (let j = 1; j <= f.count; j++) {
@@ -981,6 +982,14 @@ for (const name of wanted) {
     const grid = qm.Grid.periodic({ n: 1024, length: 64 });
     const psi = l.packet({ grid, sigma: 2.5 });
     assert.ok(close(l.populations(psi, grid)[0], 1, 1e-12));
+    // The lowest crystal momentum of an even number of cells is −π/d. Rounding must not take it for +π/d, whose plane waves have other numbers.
+    for (const d of [0.35, 0.7, 1.1, 1.7]) {
+      for (const cells of [2, 6, 10, 18]) {
+        const at = qm.lattice.optical({ depth: (5 * PI * PI) / d ** 2, d }), on = qm.Grid.periodic({ n: 32 * cells, length: cells * d });
+        const [low, up] = at.populations(at.packet({ grid: on, sigma: d, k0: PI / d }), on);
+        assert.ok(close(low, 1, 1e-12) && Math.abs(up) < 1e-12, `${cells} cells of ${d}: ${low} in the lowest band`);
+      }
+    }
     const V = l.potential(grid.x).map((v, i) => v - force * grid.x[i]);
     const step = qm.evolve1d.splitStep({ grid, V, dt: l.blochPeriod(force) / 1200 });
     const half = step.step(psi, 600);
@@ -1378,6 +1387,8 @@ for (const name of wanted) {
     for (const [off, now] of [[0, [1, -1]], [1e-6, [-1, 1]]]) near(levels.follow({ H: (x) => [x, off, off, -x], values: places }).values[3], now, 0, 1e-9);
     const { vectors } = levels.follow({ H: (a) => [Math.cos(a), Math.sin(a), Math.sin(a), -Math.cos(a)], values: Array.from({ length: 9 }, (_, i) => (i * Math.PI) / 4) });
     same(vectors[8], { re: vectors[0].re.map((v) => -v) }, 1e-12);
+    const jump = levels.follow({ H: (x) => (x <= 0 ? [0, 0, 0, 1] : [0.5, 0.5, 0.5, 0.5]), values: [-1, 0, 1] }); // it jumps at 0, where numbers can get as close as they like
+    for (const v of jump.values) near([...v].sort((a, b) => a - b), [0, 1], 0, 1e-12);
     const S = spin.matrices(2);
     const kept = levels.follow({ H: (x) => matrix.sum([[(x * x) / 2 - 2, S.z], [0.5, S.x]]), values: Array.from({ length: 81 }, (_, i) => i / 10 - 4) });
     kept.values.forEach((v, i) => near(v, [-2, -1, 0, 1, 2].map((q) => q * Math.hypot((i / 10 - 4) ** 2 / 2 - 2, 0.5)), 0, 1e-12));

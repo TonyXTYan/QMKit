@@ -62,7 +62,12 @@ function finite(; V0, a, m = 1, hbar = 1)
         gamma = bisect(g -> side(g) - wall(g), (n - 1) * half, min(n * half, gamma0))
         l = gamma / a
         E = (hbar * l)^2 / (2 * m) - V0
-        push!(states, (; n, parity = isodd(n) ? :even : :odd, E, gamma, l, kappa = sqrt(max(-2 * m * E, zero(E))) / hbar))
+        kappa = sqrt(max(-2 * m * E, zero(E))) / hbar
+        if kappa < l    # near the top of the well E is what is left of two numbers that nearly cancel: the slope at the wall says it to all digits
+            kappa = abs(l * side(gamma))
+            E = -(hbar * kappa)^2 / (2 * m)
+        end
+        push!(states, (; n, parity = isodd(n) ? :even : :odd, E, gamma, l, kappa))
     end
     return Finite(V0, a, m, hbar, gamma0, length(states), states)
 end

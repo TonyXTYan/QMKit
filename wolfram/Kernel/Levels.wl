@@ -67,13 +67,14 @@ lineUp[{was_, old_}, {now_, new_}, near_] := Module[{n = Length[now], groups, sh
 
 define[LevelsFollow, {"H", "values"},
   "the levels and states of H[v] at each of the values, where a level keeps its place in the list and its state its phase. Two of them cross only where they meet.",
-  Module[{at, go, places, here, out},
+  Module[{at, go, least, places, here, out},
     at[v_] := spectrum[matrixAt[#H, v]];
     If[Not[VectorQ[#values, NumericQ]] || #values === {}, refuse["values must be a list of numbers, one at least"]];
     places = N[#values];
+    least = 10.^-15 Max[Abs[places]]; (* H may jump between two places *)
     go[a_, from_, b_, there_, near_] := Module[{next, sure, middle = (a + b)/2},
       {next, sure} = lineUp[from, there, near];
-      If[sure || Not[Min[a, b] < middle < Max[a, b]], next,
+      If[sure || Not[Abs[b - a] > least], next,
         (* Two of them may have met on the way, or only come near each other: look closer. *)
         go[middle, go[a, from, middle, at[middle], near], b, there, near]]];
     here = at[First[places]];

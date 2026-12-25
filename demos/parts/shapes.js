@@ -12,7 +12,7 @@ const SMALLEST = 0.25; // a box with less room than this, in nm², is taken for 
 
 const { PI, abs, max, min, hypot, sqrt, ceil, floor } = Math;
 
-/** How far inside a closed outline a place is: negative outside. A loop within a loop counts as inside, and so does each half of an 8. */
+/** How far inside a closed outline a place is: negative outside. A loop within a loop counts as inside if both run the same way round, and so does each half of an 8. */
 export function depth(points, x, y) {
   let nearest = Infinity;
   let turns = 0;
@@ -38,7 +38,7 @@ export function depth(points, x, y) {
 /** The same for a list of layers, `{ how, points }`: "add" joins an outline to what is there, and "cut" takes it out. */
 export const within = (layers, x, y) => layers.reduce((d, { how, points }) => (how === "cut" ? min(d, -depth(points, x, y)) : max(d, depth(points, x, y))), -Infinity);
 
-/** A stroke of the hand as an outline: points at least `apart` from each other. The end is joined to the start by itself. */
+/** A stroke of the hand as an outline: each point at least `apart` from the one before. The end is joined to the start by itself. */
 export function thin(points, apart = 0.08) {
   const out = [];
   for (const [x, y] of points) if (!out.length || hypot(x - out.at(-1)[0], y - out.at(-1)[1]) >= apart) out.push([x, y]);

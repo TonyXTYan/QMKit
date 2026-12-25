@@ -26,6 +26,11 @@ for (const params of [{}, { height: 9, angle: 25 }, { energy: 9, height: 6, size
   });
 }
 
+test("the closed form for two walls finds resonances far narrower than its steps", () => {
+  // The exact shares, from a sum over a million wave numbers. 1200 of them, evenly spaced, gave 0.0076 for the first.
+  for (const [params, share] of [[{ energy: 9, height: 16, size: 1, gap: 5, sigma: 1 }, 0.0026154], [{ energy: 2.92, height: 9, size: 0.8, gap: 3, sigma: 1.5 }, 0.0081839]]) assert.ok(Math.abs(new Tunnelling({ shape: "double", ...params }).expected - share) < 3e-5, JSON.stringify(params));
+});
+
 test("a pillar scatters without losing probability", () => {
   const s = finish(new Tunnelling({ shape: "pillar", size: 2, height: 14 }));
   assert.ok(Math.abs(total(Object.values(s.shares())) - 1) < 1e-9);

@@ -121,11 +121,12 @@ its place in the list, and its state its phase, from one value to the next. Two 
 function follow(H, values)
     !isempty(values) && all(isfinite, values) || invalid("values must be finite numbers, one at least")
     at(v) = eigh(H(v))
+    least = 1e-15 * maximum(abs, values)    # H may jump between two places
     function go(a, here, b, there, close)
         next, sure = line_up(here, there, close)
-        middle = (a + b) / 2
-        (sure || !(min(a, b) < middle < max(a, b))) && return next
+        (sure || !(abs(b - a) > least)) && return next
         # Two of them may have met on the way, or only come near each other: look closer.
+        middle = (a + b) / 2
         return go(middle, go(a, here, middle, at(middle), close), b, there, close)
     end
     places = float.(collect(values))
