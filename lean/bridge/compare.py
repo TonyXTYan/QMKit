@@ -186,6 +186,19 @@ for n, kind in ((1, "flat"), (2, "flat"), (3, "flat"), (7, "flat"), (8, "flat"),
     case(f"levels n={n} {kind}", want, lambda qm: qm.solve1d.eigen(V, qm.Grid.dirichlet(n, -a, a), m, hb, count)["energies"],
          ["levels", dict(n=n, end=a, V=V.tolist(), m=m, hbar=hb, count=count)])
 
+grids = []
+for n in (1, 2, 3, 6, 9, 14, 30, 80, 200) * 2:                                                     # the levels of a grid against the true ones
+    m, hb, L, count = rng.uniform(.5, 2), rng.uniform(.5, 2), rng.uniform(1, 6), min(n, 6)
+    c, waves = hb * hb / (2 * m), [(p, rng.normal() * 30 / p**2) for p in range(1, 6)] if len(grids) % 2 else []
+    x = qmkit.Grid.dirichlet(n, -L / 2, L / 2)
+    V = sum((A * np.cos(p * np.pi * (x.x / L + .5)) for p, A in waves), np.zeros(n))
+    least, hollow = -sum(abs(A) for _, A in waves), sum(abs(A) * (p * np.pi / L) ** 2 for p, A in waves)
+    t = c / x.dx**2
+    grids.append((len(rows), M.trueLevels(waves, c, L, count), least, hollow, c, x.dx, n))
+    want = M.lowest(V + 2 * t, t, count)[0] if waves else M.boxLevel(c, x.dx, n, np.arange(count))[0]
+    case(f"grid n={n} {'waves' if waves else 'empty'}", want, lambda qm: qm.solve1d.eigen(V, qm.Grid.dirichlet(n, -L / 2, L / 2), m, hb, count)["energies"],
+         ["levels", dict(n=n, end=L / 2, V=V.tolist(), m=m, hbar=hb, count=count)])
+
 # --- the labs' own formulas, which only the site's JavaScript has
 nodes = lambda n: np.polynomial.legendre.leggauss(n)
 (u, wu), (c, wc), f = nodes(8), nodes(8), 2 * np.pi * np.arange(12) / 12
@@ -255,7 +268,19 @@ for at, d, t, bound in levels:                                                  
     for name, values in rows[at][2].items():
         if name != "Python":                                                                     # that one asks LAPACK
             skipped += sum(not M.surrounds(d, t, E.real, b, i) for i, (E, b) in enumerate(zip(values, bound, strict=True)))
+outside, near, high = 0, 0.0, 0
+for at, E, least, hollow, c, h, n in grids:                                                        # grid_error, and box_error where the box is empty
+    low, top = M.gridError(E, least, hollow, c, h)
+    if not hollow:
+        _, _, least_off, most_off = M.boxLevel(c, h, n, np.arange(len(E)))
+        low, top = np.maximum(low, E - most_off), np.minimum(top, E - least_off)
+    digits = 1e-12 * (4 * c / h**2 + np.max(np.abs(E)) - least)
+    for values in rows[at][2].values():
+        outside += int(np.sum((values.real < low - digits) | (values.real > top + digits)))
+        high += int(np.sum(values.real > E + digits))
+        near = max(near, np.max((E - values.real) / (E - low))) if hollow else near
 print(f"{len(rows)} cases, {bad} differences. Largest relative error: " + ", ".join(f"{k} {v:.1e}" for k, v in worst.items()))
 print(f"Largest cut-off error of the path integral, as a share of the proved bound: {margin:.2f}")
 print(f"Levels out of place by more than the proved bound, by a count in fractions: {skipped}")
-sys.exit(1 if bad or margin > 1 or skipped else 0)
+print(f"Levels further from the true ones than the grid's proved bound: {outside}. The worst comes to {near:.2f} of it, and {high} are too high")
+sys.exit(1 if bad or margin > 1 or skipped or outside else 0)

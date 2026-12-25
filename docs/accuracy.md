@@ -16,7 +16,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 |---|---|
 | Closed forms | round-off, a few parts in $10^{15}$ for most |
 | `evolve1d`, `evolve2d` | the time step, as $dt^2$, and the grid. Smooth potentials converge exponentially in $dx$, walls made with `coverage` faster than $dx^2$. See [Choosing the step](evolution.md#choosing-the-step) |
-| `solve1d.eigen` | the stencil, as $dx^2$. The search for the stencil's levels adds only rounding, about $10^{-16}$ of the range that they can lie in, or of the level itself where that is larger, and leaves none out: [proved in Lean](../lean/README.md) for JavaScript and Rust |
+| `solve1d.eigen` | the stencil, as $dx^2$. How far off a level can be is [proved in Lean](proofs.md#energy-levels-on-a-grid) for potentials without jumps, in every implementation. The search for the stencil's levels adds only rounding, about $10^{-16}$ of the range that they can lie in, or of the level itself where that is larger, and leaves none out: [proved in Lean](../lean/README.md) for JavaScript and Rust |
 | `solve2d.eigen` | the stencil and the place of the walls, both as $dx^2$; more slowly at a corner that points inwards. See [Walls of any shape](states.md#walls-of-any-shape) |
 | `solve1d.shoot` | Numerov's rule. The energies at which `mismatch` is 0 come as $dx^4$ for a smooth potential, `mismatch` and `psi` themselves as $dx^2$ |
 | `lattice` | 25 plane waves for each $k$. Enough for the lowest bands, and less so the higher the band and the deeper the lattice |
