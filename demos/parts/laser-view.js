@@ -127,7 +127,7 @@ function cells(state) {
 const inside = ({ x, y }, [a, b, w, h], more = 0) => x >= a - more && x <= a + w + more && y >= b - more && y <= b + h + more;
 
 // --- small things to draw ---------------------------------------------------------------------------------------------------------
-function box(c, x, y, w, h, r, fill, edge, width = 1) {
+export function box(c, x, y, w, h, r, fill, edge, width = 1) {
   c.beginPath();
   c.arc(x + r, y + r, r, PI, 1.5 * PI);
   c.arc(x + w - r, y + r, r, 1.5 * PI, 2 * PI);
@@ -137,7 +137,7 @@ function box(c, x, y, w, h, r, fill, edge, width = 1) {
   if (fill) { c.fillStyle = fill; c.fill(); }
   if (edge) { c.strokeStyle = edge; c.lineWidth = width; c.stroke(); }
 }
-function shape(c, points, fill, edge, width = 1.4) {
+export function shape(c, points, fill, edge, width = 1.4) {
   c.beginPath();
   points.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
   c.closePath();
@@ -332,7 +332,7 @@ function drawSocket(c, state) {
   box(c, at.x - half, y - 24 * s, 2 * half, 48 * s, 6, null, colour, over ? 2 : 1.2);
   polyline(c, [[at.x, y + 24 * s], [at.x, rail]], colour, 1.2, [3, 3]);
 }
-function label(c, theme, words, x, y, { style = theme.ink, align = "left", font = `12px ${SANS}` } = {}) {
+export function label(c, theme, words, x, y, { style = theme.ink, align = "left", font = `12px ${SANS}` } = {}) {
   c.font = font;
   c.textAlign = align;
   c.textBaseline = "alphabetic";
@@ -475,7 +475,7 @@ function drawBench(c, state) {
   if (end && !slim) label(c, theme, `${+p.length.toPrecision(3)} mm`, end.x, rail + 18, { align: "center", style: theme.soft });
 }
 /** A photon: a short wave that swings with its place, so that two at one place are in step. */
-function packet(x, y, long, high, way) {
+export function packet(x, y, long, high, way) {
   const points = [];
   for (let i = 0; i <= 14; i++) {
     const u = i / 7 - 1;
@@ -604,12 +604,12 @@ function drawTray(c, state) {
 
 // --- the graphs ------------------------------------------------------------------------------------------------------------------
 /** The room for a graph's curves, with its title over it. */
-function pane(c, theme, [x, y, w, h], title, left = 40) {
+export function pane(c, theme, [x, y, w, h], title, left = 40) {
   c.font = `12px ${SANS}`;
   label(c, theme, title, x + 2, y + 12, { style: theme.soft });
   return [x + left, y + 20, w - left - 4, max(h - 20 - 34, 10)];
 }
-function cut(c, [x, y, w, h], f) {
+export function cut(c, [x, y, w, h], f) {
   c.save();
   c.beginPath();
   c.moveTo(x, y);

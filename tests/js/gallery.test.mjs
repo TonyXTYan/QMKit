@@ -499,7 +499,7 @@ test("the grid has a part for each kind that has a demo, and a link to it with t
   const now = seen(grid());
   assert.deepEqual(now, Object.keys(KINDS).map((kind) => [kind, [...demos, ...PAGES].filter((d) => d.kind === kind).length]).filter(([, n]) => n));
   assert.deepEqual(links(grid()), now);
-  assert.deepEqual(parts().find(([kind]) => kind === "games")[3].map((d) => d.name), ["sandbox", "laser", "universe", "eigenstates", "fourier-flight", "bowling", "golf", "galton", "sculptor", "catch", "interferometer", "stirap-courier", "topological-conveyor", "noughts", "starlight", "periodic", "pool", "gate-noughts", "density-matrix", "number-states"]);
+  assert.deepEqual(parts().find(([kind]) => kind === "games")[3].map((d) => d.name), ["sandbox", "laser", "laser-amplifier", "universe", "eigenstates", "fourier-flight", "bowling", "golf", "galton", "sculptor", "catch", "interferometer", "stirap-courier", "topological-conveyor", "noughts", "starlight", "periodic", "pool", "gate-noughts", "density-matrix", "number-states"]);
   // One more of a kind appears at the end of its part, wherever it stands in the list, and a part is there from its first demo on.
   const tool = bare({ kind: "utilities" });
   for (const html of [grid({ all: [tool] }), grid({ all: [tool, find("bowling")] })]) assert.deepEqual(seen(html).at(-1), ["utilities", 1]);
