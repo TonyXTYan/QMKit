@@ -37,6 +37,7 @@ import noughts from "./noughts.js";
 import numberStates from "./number-states.js";
 import pathIntegral from "./path-integral.js";
 import periodic from "./periodic.js";
+import polarisers from "./polarisers.js";
 import pool from "./pool.js";
 import quantumFluid from "./quantum-fluid.js";
 import quantumField from "./quantum-field.js";
@@ -63,7 +64,7 @@ import { know } from "./kit/known.js";
 
 export const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, quantumField, qubitDecoherence, collapse, hydrogen,
-  bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
+  bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
