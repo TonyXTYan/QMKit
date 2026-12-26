@@ -38,6 +38,7 @@ import QMKitChecks.Elimination
 import QMKitChecks.Errors
 import QMKitChecks.Fades
 import QMKitChecks.Feedback
+import QMKitChecks.FermiTrap
 import QMKitChecks.Fermions
 import QMKitChecks.Fft
 import QMKitChecks.FiniteWell
@@ -95,6 +96,7 @@ import QMKitChecks.Minimise
 import QMKitChecks.Minkowski
 import QMKitChecks.Mirrored
 import QMKitChecks.Mixing
+import QMKitChecks.Mixture
 import QMKitChecks.Monitor
 import QMKitChecks.Noise
 import QMKitChecks.Normal
@@ -150,6 +152,7 @@ import QMKitChecks.StandardModel
 import QMKitChecks.StandardRules
 import QMKitChecks.StandardTheory
 import QMKitChecks.StandardTravel
+import QMKitChecks.Statistics
 import QMKitChecks.Steady
 import QMKitChecks.SteadyCount
 import QMKitChecks.StepBounds
@@ -170,6 +173,7 @@ import QMKitChecks.Tones
 import QMKitChecks.Traces
 import QMKitChecks.Transfer
 import QMKitChecks.Trap
+import QMKitChecks.TrapLine
 import QMKitChecks.Trees
 import QMKitChecks.Turned
 import QMKitChecks.TwoLoops
