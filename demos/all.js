@@ -54,6 +54,7 @@ import superposedBragg from "./superposed-bragg.js";
 import teleportation from "./teleportation.js";
 import topologicalConveyor from "./topological-conveyor.js";
 import tunnelling from "./tunnelling.js";
+import universe from "./universe.js";
 import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
@@ -62,7 +63,7 @@ export const demos = [
   bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool,
+  sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
   bragg, superposedBragg,
