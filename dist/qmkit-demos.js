@@ -8092,6 +8092,7 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page, and
  *              `scroll: "free"` does so too, but not for a stroke that `down` took hold with, unless `down` returns "loose": a
  *              press that may still become a scroll. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there if hands are allowed at all
+ *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
@@ -8113,8 +8114,10 @@ const canvas = (draw, more = {}) => ({
   ...more,
   live(element) {
     const c = element.getContext("2d");
+    let keep = null;
     return {
       draw(state) {
+        keep = state.keep;
         const [kx, ky] = [element.width / state.w, element.height / state.h];
         c.setTransform(kx, 0, 0, ky, 0, 0);
         c.globalAlpha = 1;
@@ -8123,7 +8126,9 @@ const canvas = (draw, more = {}) => ({
         begin(c);
         draw(c, state);
       },
-      destroy() {},
+      destroy() {
+        if (keep) more.forget?.(keep);
+      },
     };
   },
   still(c, state) {
@@ -38894,14 +38899,243 @@ function story({ energies, plus, minus, alike, changes, late, flows, waits }, { 
 return { EVERY: m_demos_parts_fluid_run_js.EVERY, Stirred: m_demos_parts_fluid_run_js.Stirred, gridFor: m_demos_parts_fluid_run_js.gridFor, startOf: m_demos_parts_fluid_run_js.startOf, default: it_ };
 })();
 
+// demos/parts/field-work.js
+const m_demos_parts_field_work_js = (() => {
+// The sums that demos/quantum-field.js spends its time on, in JavaScript, in Rust (rust/qmkit-rows/src/field.rs) and on a graphics card: the circular waves of a poke,
+// the height of every ball of the sheet, and the trail of a packet. What they mean is in demos/parts/quantum-field.js.
+
+const { abs, ceil, floor, max, min, sqrt } = Math;
+
+const RADII = { step: 0.2, count: 130 }; // where a poke is worked out, in fm: out to 25.8
+const POKES = 12; // that can be there at once
+
+/** Σₘ table[i, m]·by[m] for each of `rows` rows. Four sums at a time, since a processor can add faster than it can wait for the last sum. */
+function timesRows(table, by, rows) {
+  const count = by.length;
+  const out = new Float64Array(rows);
+  const even = count - (count % 4);
+  for (let i = 0; i < rows; i++) {
+    const from = i * count;
+    let [a, b, c, d] = [0, 0, 0, 0];
+    for (let m = 0; m < even; m += 4) {
+      a += table[from + m] * by[m];
+      b += table[from + m + 1] * by[m + 1];
+      c += table[from + m + 2] * by[m + 2];
+      d += table[from + m + 3] * by[m + 3];
+    }
+    for (let m = even; m < count; m++) a += table[from + m] * by[m];
+    out[i] = a + b + (c + d);
+  }
+  return out;
+}
+
+const IN_JS = {
+  id: "js",
+  times: timesRows,
+  /**
+   * The height of each of n by n balls on `size` fm: the sum of the pokes, each `{ x, y, end, fade, list }` with its heights at the radii of `RADII` in `list`, read
+   * between them by Catmull and Rom's cubic and times `fade`. Nothing from `end` on, where the cubic would still feel what is inside.
+   */
+  sheet(pokes, n, size) {
+    const out = new Float32Array(n * n);
+    const [apart, start] = [size / (n - 1), -size / 2];
+    const last = RADII.count - 3;
+    for (const { x, y, end, fade, list } of pokes) {
+      const reach = min(end, (last + 1) * RADII.step);
+      for (let j = 0; j < n; j++) {
+        const dy = start + j * apart - y;
+        if (abs(dy) >= reach) continue;
+        const half = sqrt(reach * reach - dy * dy); // only what the ring has got to
+        const [from, to] = [max(0, ceil((x - half - start) / apart)), min(n - 1, floor((x + half - start) / apart))];
+        for (let i = from; i <= to; i++) {
+          const dx = start + i * apart - x;
+          const r = sqrt(dx * dx + dy * dy);
+          if (r >= reach) continue;
+          const u = r / RADII.step;
+          const k = floor(u);
+          const f = u - k;
+          const [p, q, s, v] = [list[k ? k - 1 : 1], list[k], list[k + 1], list[k + 2]];
+          out[j * n + i] += fade * (q + 0.5 * f * (s - p + f * (2 * p - 5 * q + 4 * s - v + f * (3 * (q - s) + v - p))));
+        }
+      }
+    }
+    return out;
+  },
+  /** Σₘ tableₘ(x)·(cₘ − i sₘ) for each row of angles, as re, im pairs. `waves` holds the tables one after another, and `turns` cₘ and sₘ, row after row. */
+  trail(waves, turns, rows, wide) {
+    const count = waves.length / wide;
+    const out = new Float32Array(rows * wide);
+    const line = new Float64Array(wide);
+    for (let row = 0; row < rows; row++) {
+      line.fill(0);
+      for (let m = 0; m < count; m++) {
+        const [c, s, from] = [turns[2 * (row * count + m)], turns[2 * (row * count + m) + 1], m * wide];
+        for (let j = 0; j < wide; j += 2) {
+          line[j] += waves[from + j] * c + waves[from + j + 1] * s;
+          line[j + 1] += waves[from + j + 1] * c - waves[from + j] * s;
+        }
+      }
+      out.set(line, row * wide);
+    }
+    return out;
+  },
+};
+
+/** The same in Rust. `module` is rows-simd.wasm, compiled. */
+class InRust {
+  id = "rust";
+  #x;
+  #rooms = new Map();
+  #there = new Map(); // the long tables that lie there already
+  constructor(module) {
+    this.#x = new WebAssembly.Instance(module, {}).exports;
+  }
+  /** Room for so many numbers, by name. A room that has become too small is left behind for a larger one. */
+  #room(name, length, Kind = Float64Array) {
+    let room = this.#rooms.get(name);
+    if (!room || room.length < length) {
+      const at = this.#x.free();
+      this.#x.memory.grow(ceil((length * Kind.BYTES_PER_ELEMENT) / 65536));
+      this.#rooms.set(name, (room = { at, length }));
+      this.#there.delete(name);
+    }
+    return room.at;
+  }
+  #view(at, length, Kind = Float64Array) {
+    return new Kind(this.#x.memory.buffer, at, length); // made each time, since the memory can move when it grows
+  }
+  #put(name, list) {
+    const at = this.#room(name, list.length);
+    this.#view(at, list.length).set(list);
+    return at;
+  }
+  #long(name, list) {
+    const at = this.#room(name, list.length);
+    if (this.#there.get(name) !== list) this.#view(at, list.length).set(list);
+    this.#there.set(name, list);
+    return at;
+  }
+  times(table, by, rows) {
+    const [a, b, to] = [this.#long("table", table), this.#put("by", by), this.#room("sums", rows)];
+    this.#x.times_rows(a, b, to, rows, by.length);
+    return this.#view(to, rows).slice();
+  }
+  sheet(pokes, n, size) {
+    const lists = this.#room("lists", POKES * (RADII.count + 4));
+    pokes.forEach(({ list, x, y, end, fade }, k) => this.#view(lists + 8 * k * (RADII.count + 4), RADII.count + 4).set([x, y, end, fade, ...list]));
+    const to = this.#room("heights", n * n, Float32Array);
+    this.#x.poked_sheet(lists, pokes.length, RADII.count, RADII.step, to, n, size);
+    return this.#view(to, n * n, Float32Array).slice();
+  }
+  trail(waves, turns, rows, wide) {
+    const [a, b, line, to] = [this.#long("waves", waves), this.#put("turns", turns), this.#room("line", wide), this.#room("trail", rows * wide, Float32Array)];
+    this.#x.trail_rows(a, b, line, to, rows, waves.length / wide, wide);
+    return this.#view(to, rows * wide, Float32Array).slice();
+  }
+}
+
+const SHADER = /* wgsl */ `
+struct Look { n: u32, pokes: u32, size: f32, spare: f32 }
+@group(0) @binding(0) var<uniform> look: Look;
+@group(0) @binding(1) var<storage, read> pokes: array<vec4f>;  // x, y, end, fade
+@group(0) @binding(2) var<storage, read> lists: array<f32>;
+@group(0) @binding(3) var<storage, read_write> heights: array<f32>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) g: vec3u) {
+  let at = vec2f(g.xy) * look.size / f32(look.n - 1u) - look.size / 2.;
+  if (g.x >= look.n) { return; }
+  var sum = 0.;
+  for (var m = 0u; m < look.pokes; m++) {
+    let poke = pokes[m];
+    let r = distance(at, poke.xy);
+    let u = r / ${RADII.step};
+    let k = u32(u);
+    if (r >= poke.z || k > ${RADII.count - 3}u) { continue; }
+    let f = u - f32(k);
+    let at0 = m * ${RADII.count}u;
+    let p = lists[at0 + select(k - 1u, 1u, k == 0u)];
+    let q = lists[at0 + k];
+    let s = lists[at0 + k + 1u];
+    let v = lists[at0 + k + 2u];
+    sum += poke.w * (q + 0.5 * f * (s - p + f * (2. * p - 5. * q + 4. * s - v + f * (3. * (q - s) + v - p))));
+  }
+  heights[g.y * look.n + g.x] = sum;
+}`;
+
+/** The sheet on a graphics card. `sheet` promises the heights, and one is worked out after another. */
+class OnCard {
+  id = "webgpu";
+  #device;
+  #pipeline;
+  #given;
+  #sized = null;
+  #tail;
+  #gone = false;
+  constructor(device) {
+    this.#device = device;
+    device.pushErrorScope("validation"); // or what is wrong with this would come out as a flat sheet
+    this.#pipeline = device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: SHADER }), entryPoint: "main" } });
+    const { STORAGE, UNIFORM, COPY_DST } = GPUBufferUsage;
+    this.#given = [[16, UNIFORM], [16 * POKES, STORAGE], [4 * POKES * RADII.count, STORAGE]].map(([size, usage]) => device.createBuffer({ size, usage: usage | COPY_DST }));
+    this.#tail = device.popErrorScope().then((wrong) => {
+      if (wrong) throw new Error(wrong.message);
+    });
+  }
+  #sizedFor(n) {
+    if (this.#sized?.n === n) return this.#sized;
+    this.#sized?.buffers.forEach((b) => b.destroy());
+    const { STORAGE, COPY_SRC, COPY_DST, MAP_READ } = GPUBufferUsage;
+    const buffers = [STORAGE | COPY_SRC, COPY_DST | MAP_READ].map((usage) => this.#device.createBuffer({ size: 4 * n * n, usage }));
+    const entries = [...this.#given, buffers[0]].map((buffer, binding) => ({ binding, resource: { buffer } }));
+    return (this.#sized = { n, buffers, group: this.#device.createBindGroup({ layout: this.#pipeline.getBindGroupLayout(0), entries }) });
+  }
+  sheet(pokes, n, size) {
+    return (this.#tail = this.#tail.then(() => this.#sheet(pokes, n, size)));
+  }
+  async #sheet(pokes, n, size) {
+    if (this.#gone) return new Float32Array(n * n);
+    const { queue } = this.#device;
+    const { buffers: [heights, copy], group } = this.#sizedFor(n);
+    const [look, places, lists] = this.#given;
+    const head = new ArrayBuffer(16);
+    new Uint32Array(head, 0, 2).set([n, pokes.length]);
+    new Float32Array(head, 8, 1).set([size]);
+    queue.writeBuffer(look, 0, head);
+    if (pokes.length) {
+      queue.writeBuffer(places, 0, Float32Array.from(pokes.flatMap(({ x, y, end, fade }) => [x, y, end, fade])));
+      pokes.forEach(({ list }, m) => queue.writeBuffer(lists, 4 * m * RADII.count, Float32Array.from(list)));
+    }
+    const encoder = this.#device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(this.#pipeline);
+    pass.setBindGroup(0, group);
+    pass.dispatchWorkgroups(ceil(n / 64), n);
+    pass.end();
+    encoder.copyBufferToBuffer(heights, 0, copy, 0, 4 * n * n);
+    queue.submit([encoder.finish()]);
+    await copy.mapAsync(GPUMapMode.READ);
+    const out = new Float32Array(copy.getMappedRange()).slice();
+    copy.unmap();
+    return out;
+  }
+  destroy() {
+    this.#gone = true;
+    const end = () => [...this.#given, ...(this.#sized?.buffers ?? [])].forEach((b) => b.destroy());
+    this.#tail.then(end, end);
+  }
+}
+return { RADII, POKES, IN_JS, InRust, OnCard };
+})();
+
 // demos/parts/quantum-field.js
 const m_demos_parts_quantum_field_js = (() => {
 // A free real scalar field as demos/quantum-field.js shows it, in fm and fm/c: a packet that races light along a line, a poke on a sheet, one wave as an
 // oscillator with its ladder, and the vacuum on a sheet of points. docs/quantum-field.md derives what is here. No drawing.
 
 const { qm } = m_demos_kit_qm_js;
+const { IN_JS, POKES, RADII } = m_demos_parts_field_work_js;
 
-const { PI, abs, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Math;
+const { PI, abs, ceil, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Math;
 
 const HBARC = 197.3269804; // MeV fm
 const NEUTRAL_PION = 134.9768; // MeV/c², Particle Data Group
@@ -38920,7 +39154,8 @@ const RACE = { from: -9, to: 63, end: 54, rows: 90, step: 3 }; // what shows of 
  * any time is exact, and light is the same field without a mass.
  */
 class Race {
-  constructor({ mass, momentum, size }) {
+  constructor({ mass, momentum, size }, work = IN_JS) {
+    this.work = work;
     this.grid = qm.Grid.periodic(TRACK);
     const { x, k, dk } = this.grid;
     const k0 = momentum / HBARC;
@@ -38956,30 +39191,22 @@ class Race {
       const kept = [...this.weight.keys()].filter((m) => this.weight[m] > 1e-9);
       const start = grid.toK(this.psi);
       const by = grid.dk / sqrt(2 * PI);
-      return kept.map((m) => {
-        const table = new Float64Array(2 * wide);
-        for (let j = 0; j < wide; j++) {
+      const table = new Float64Array(2 * wide * kept.length);
+      kept.forEach((m, i) => {
+        for (let j = 0, q = 2 * wide * i; j < wide; j++, q += 2) {
           const [c, s] = [cos(grid.k[m] * grid.x[a + j]) * by, sin(grid.k[m] * grid.x[a + j]) * by];
-          [table[2 * j], table[2 * j + 1]] = [start.re[m] * c - start.im[m] * s, start.re[m] * s + start.im[m] * c];
+          [table[q], table[q + 1]] = [start.re[m] * c - start.im[m] * s, start.re[m] * s + start.im[m] * c];
         }
-        return { k: grid.k[m], table };
       });
+      return { k: Float64Array.from(kept, (m) => grid.k[m]), table };
     })();
-    const data = new Float32Array(2 * wide * RACE.rows);
-    const line = new Float64Array(2 * wide);
-    for (let row = 0; row < RACE.rows; row++) {
+    const turns = new Float64Array(2 * this.waves.k.length * RACE.rows);
+    const speeds = field.frequency(this.waves.k);
+    for (let row = 0, q = 0; row < RACE.rows; row++) {
       const t = (RACE.end * row) / (RACE.rows - 1);
-      line.fill(0);
-      for (const { k, table } of this.waves) {
-        const w = field.frequency(k) * t;
-        const [c, s] = [cos(w), sin(w)];
-        for (let j = 0; j < line.length; j += 2) {
-          line[j] += table[j] * c + table[j + 1] * s;
-          line[j + 1] += table[j + 1] * c - table[j] * s;
-        }
-      }
-      data.set(line, 2 * row * wide);
+      for (const w of speeds) [turns[q++], turns[q++]] = [cos(w * t), sin(w * t)];
     }
+    const data = this.work.trail(this.waves.table, turns, RACE.rows, 2 * wide);
     return { data, wide, high: RACE.rows };
   }
   at(t) {
@@ -39031,7 +39258,6 @@ function pokeWave(z) {
   const j3 = (4 * j2) / z - j1;
   return (48 * ((6 * j3) / z - j2)) / z ** 4;
 }
-const RADII = { step: 0.2, count: 130 }; // out to 25.8 fm
 const WAVES = { step: 0.09, end: 46 }; // in 1/fm times 1/a. The sum over waves comes round again only 70 fm away
 let table = null;
 function tables(a) {
@@ -39045,50 +39271,37 @@ function tables(a) {
   return (table = { a, ks, kernel, count });
 }
 /** φ at each radius a time `t` after a poke of radius `a`: every circular wave swings at its own ω. Nothing is further out than a + ct, whatever the mass. */
-function ringsOf(mass, a, t) {
-  const { ks, kernel, count } = tables(a);
-  const swing = ks.map((k) => cos(turning(mass, k) * t));
-  const out = new Float64Array(RADII.count);
-  for (let i = 0, q = 0; i < RADII.count; i++) {
-    let sum = 0;
-    for (let m = 0; m < count; m++, q++) sum += kernel[q] * swing[m];
-    out[i] = i * RADII.step < a + t ? sum : 0;
-  }
+function ringsOf(mass, a, t, work = IN_JS) {
+  const { ks, kernel } = tables(a);
+  const out = work.times(kernel, ks.map((k) => cos(turning(mass, k) * t)), RADII.count);
+  for (let i = ceil((a + t) / RADII.step - 1e-9); i < RADII.count; i++) out[i] = 0;
   return out;
 }
-/** A list of radii read between its values, by Catmull and Rom's cubic, and nothing from `end` on, where the cubic would still feel what is inside. */
-function readAt(list, r, end = Infinity) {
-  if (r >= end) return 0;
-  const u = r / RADII.step;
-  const i = floor(u);
-  if (i > RADII.count - 3) return 0;
-  const f = u - i;
-  const [p, q, s, v] = [list[abs(i - 1)], list[i], list[i + 1], list[i + 2]];
-  return q + 0.5 * f * (s - p + f * (2 * p - 5 * q + 4 * s - v + f * (3 * (q - s) + v - p)));
-}
-const SHEET = { size: 18, lines: 37 }; // fm a side, and balls a side
+const SHEET = { size: 18, lines: 73 }; // fm a side, and balls a side if nobody says how many
 const REST = 34; // fm/c after which a poke has left next to nothing
 /** All the pokes there have been, each where and when. The field is linear, so what each one makes simply adds up. */
 class Pokes {
   list = [];
-  constructor(radius) {
+  constructor(radius, work = IN_JS) {
     this.radius = radius;
+    this.work = work;
   }
   add(x, y, t) {
     this.list.push({ x, y, t });
-    if (this.list.length > 12) this.list.shift();
+    if (this.list.length > POKES) this.list.shift();
   }
-  at(mass, now) {
-    const { size, lines } = SHEET;
-    const heights = new Float32Array(lines * lines);
+  /** What there is at a time, without the heights of the balls: `pokes` is what they are added up from. */
+  rings(mass, now) {
     const alive = this.list.filter(({ t }) => t <= now && now - t < REST);
-    const rings = alive.map(({ t }) => ringsOf(mass, this.radius, now - t));
-    const place = (i) => (i / (lines - 1) - 0.5) * size;
-    alive.forEach(({ x, y, t }, n) => {
-      const fade = min(1, (REST - (now - t)) / 4); // the last of it goes gently
-      for (let j = 0, q = 0; j < lines; j++) for (let i = 0; i < lines; i++, q++) heights[q] += fade * readAt(rings[n], hypot(place(i) - x, place(j) - y), this.radius + now - t);
+    const pokes = alive.map(({ x, y, t }) => {
+      const age = now - t;
+      return { x, y, end: this.radius + age, fade: min(1, (REST - age) / 4), list: ringsOf(mass, this.radius, age, this.work) }; // the last of it goes gently
     });
-    return { heights, fronts: alive.map(({ x, y, t }) => ({ x, y, r: this.radius + now - t })), cut: alive.length ? { radii: rings.at(-1), age: now - alive.at(-1).t } : null };
+    return { pokes, fronts: pokes.map(({ x, y, end }) => ({ x, y, r: end })), cut: pokes.length ? { radii: pokes.at(-1).list, age: now - alive.at(-1).t } : null };
+  }
+  at(mass, now, n = SHEET.lines) {
+    const { pokes, ...rest } = this.rings(mass, now);
+    return { heights: this.work.sheet(pokes, n, SHEET.size), ...rest };
   }
 }
 
@@ -39185,7 +39398,163 @@ function seenIn(heights, n) {
     return sum / (2 * n * n);
   });
 }
-return { HBARC, NEUTRAL_PION, ETA, turning, speedOf, RACE, Race, besselJ0, pokeWave, ringsOf, readAt, SHEET, Pokes, RING, MOST, chanceOf, waveOf, PATCH, FINEST, throwVacuum, vacuumOf, expected, seenIn };
+return { HBARC, NEUTRAL_PION, ETA, turning, speedOf, RACE, Race, besselJ0, pokeWave, ringsOf, SHEET, Pokes, RING, MOST, chanceOf, waveOf, PATCH, FINEST, throwVacuum, vacuumOf, expected, seenIn };
+})();
+
+// demos/parts/field-glass.js
+const m_demos_parts_field_glass_js = (() => {
+// The sheet of demos/quantum-field.js drawn by the graphics card, with WebGL 2, on a canvas of its own that the picture then takes over. It looks as the strokes of
+// demos/parts/field-view.js make it, which go on wherever there is no such card, and in stills.
+
+const { program } = m_demos_kit_surface_js;
+
+const PLACES = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D heights;
+uniform int n;
+uniform vec4 look;   // size of the sheet, how far a height of 1 goes up, points of the picture to an fm, and twice the room in depth
+uniform vec4 turn;   // cosine and sine of the yaw, and of the pitch
+uniform vec4 frame;  // the middle of the sheet in the picture, and the picture's size, in points
+float heightAt(ivec2 p) { return texelFetch(heights, p, 0).r; }
+vec4 put(ivec2 p) {
+  vec2 at = (vec2(p) / float(n - 1) - 0.5) * look.x;
+  float z = look.y * heightAt(p);
+  float far = at.y * turn.x - at.x * turn.y;
+  vec2 to = frame.xy + look.z * vec2(at.x * turn.x + at.y * turn.y, -(far * turn.w + z * turn.z));
+  return vec4(2.0 * to.x / frame.z - 1.0, 1.0 - 2.0 * to.y / frame.w, (far * turn.z - z * turn.w) / look.w, 1.0);
+}`;
+const FACES = `${PLACES}
+uniform vec2 light;  // how much a slope shows, and 1 on light paper
+uniform float every;
+flat out float lit;
+out vec2 along;
+const ivec2 CORNERS[6] = ivec2[6](ivec2(0, 0), ivec2(1, 0), ivec2(1, 1), ivec2(0, 0), ivec2(1, 1), ivec2(0, 1));
+void main() {
+  int cell = gl_VertexID / 6;
+  ivec2 p = ivec2(cell % (n - 1), cell / (n - 1));
+  ivec2 corner = p + CORNERS[gl_VertexID % 6];
+  vec4 h = look.y * vec4(heightAt(p), heightAt(p + ivec2(1, 0)), heightAt(p + ivec2(0, 1)), heightAt(p + ivec2(1, 1)));
+  float over = 2.0 * look.x / float(n - 1);
+  float s = tanh(light.x * (0.8 * (h.y + h.w - h.x - h.z) - 0.6 * (h.z + h.w - h.x - h.y)) / over) + 0.35 * tanh(light.x * h.x);
+  lit = clamp(light.y > 0.5 ? 0.16 - 0.2 * s : 0.17 + 0.3 * s, 0.02, 0.85);
+  along = vec2(corner) / every;
+  gl_Position = put(corner);
+}`;
+const FACE = `#version 300 es
+precision highp float;
+uniform vec3 paper;
+uniform vec3 strong;
+uniform float width; // of a line, in pixels
+flat in float lit;
+in vec2 along;
+out vec4 colour;
+void main() {
+  vec2 off = abs(fract(along + 0.5) - 0.5) / fwidth(along);
+  float line = clamp(0.5 * width + 0.5 - min(off.x, off.y), 0.0, 1.0);
+  colour = vec4(mix(mix(paper, strong, lit), strong, 0.2 * line), 1.0);
+}`;
+const BALLS = `${PLACES}
+uniform int by;
+uniform vec2 ball;   // its width in pixels, and how far it comes forward
+void main() {
+  int side = (n - 1) / by + 1;
+  gl_Position = put(by * ivec2(gl_VertexID % side, gl_VertexID / side));
+  gl_Position.z -= ball.y;
+  gl_PointSize = ball.x;
+}`;
+const BALL = `#version 300 es
+precision highp float;
+uniform vec3 strong;
+out vec4 colour;
+void main() { colour = vec4(strong * 0.6, 0.6); }`;
+
+/** How many balls go by from one line of the lattice to the next, so that the lines are 7 points or more apart where that can be. */
+function between(n, apart) {
+  let by = 1;
+  while (by * apart < 7 && (n - 1) % (2 * by) === 0 && (n - 1) / (2 * by) >= 12) by *= 2;
+  return by;
+}
+
+class Glass {
+  #gl;
+  #made = null;
+  #heights = null;
+  /** `canvas` is one that nothing else draws on. Fails where there is no WebGL 2, or only one that the processor plays. */
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = (this.#gl = canvas.getContext("webgl2", { alpha: true, antialias: true, depth: true, powerPreference: "high-performance", failIfMajorPerformanceCaveat: true }));
+    if (!gl) throw new Error("no WebGL 2 on a graphics card");
+    canvas.addEventListener?.("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.#made = null;
+    });
+    this.#make();
+  }
+  #make() {
+    const gl = this.#gl;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    for (const name of ["MIN_FILTER", "MAG_FILTER"]) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${name}`], gl.NEAREST);
+    for (const name of ["WRAP_S", "WRAP_T"]) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${name}`], gl.CLAMP_TO_EDGE);
+    this.#made = { texture, places: gl.createVertexArray(), faces: program(gl, FACES, FACE, "unused"), balls: program(gl, BALLS, BALL, "unused") };
+    this.#heights = null;
+  }
+  /** Draws the sheet and says whether it could: not while the card has let go of this canvas. `eye` is of lookAt in field-view.js. */
+  draw({ heights, n, size, raise, relief, eye, theme, w, h, ratio }) {
+    const gl = this.#gl;
+    if (gl.isContextLost()) return false;
+    if (!this.#made) this.#make();
+    const { canvas } = this;
+    const [width, height] = [Math.round(w * ratio), Math.round(h * ratio)];
+    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+    const { texture, places, faces, balls } = this.#made;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    if (this.#heights !== heights) {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, n, n, 0, gl.RED, gl.FLOAT, heights);
+      this.#heights = heights;
+    }
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.bindVertexArray(places);
+    const [paper, strong] = [0, 1].map((s) => [0, 1, 2].map((k) => theme.tone(k, s) / 255));
+    const apart = (size / (n - 1)) * eye.scale;
+    const by = between(n, apart);
+    const share = ({ p, at }) => {
+      gl.useProgram(p);
+      gl.uniform1i(at("heights"), 0);
+      gl.uniform1i(at("n"), n);
+      gl.uniform4f(at("look"), size, raise, eye.scale, 2 * size);
+      gl.uniform4f(at("turn"), ...eye.turn);
+      gl.uniform4f(at("frame"), ...eye.middle, w, h);
+      gl.uniform3f(at("strong"), ...strong);
+      return at;
+    };
+    let at = share(faces);
+    gl.uniform3f(at("paper"), ...paper);
+    gl.uniform2f(at("light"), relief, theme.light ? 1 : 0);
+    gl.uniform1f(at("every"), by);
+    gl.uniform1f(at("width"), 0.8 * ratio);
+    gl.disable(gl.BLEND);
+    gl.drawArrays(gl.TRIANGLES, 0, 6 * (n - 1) ** 2);
+    at = share(balls);
+    gl.uniform1i(at("by"), by);
+    gl.uniform2f(at("ball"), 2 * ratio * Math.min(Math.max(0.085 * by * apart, 0.7), 2.4), (0.3 * by) / (n - 1) / 2);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.POINTS, 0, ((n - 1) / by + 1) ** 2);
+    return true;
+  }
+  destroy() {
+    this.#made = null;
+    this.#gl.getExtension("WEBGL_lose_context")?.loseContext(); // a page may only have a few of these
+  }
+}
+return { between, Glass };
 })();
 
 // demos/parts/field-view.js
@@ -39194,7 +39563,8 @@ const m_demos_parts_field_view_js = (() => {
 
 const { axes, even, legend, round: roundUp, upTo } = m_demos_kit_axes_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
-const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { Recorder, SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { Glass } = m_demos_parts_field_glass_js;
 const { HBARC, MOST, RACE, RING, SHEET, chanceOf, speedOf, waveOf } = m_demos_parts_quantum_field_js;
 
 const { PI, abs, ceil, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
@@ -39202,17 +39572,23 @@ const HEAVY = 600; // MeV/c², where the springs that hold each ball to its plac
 const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * min(v, 1) ** (1 / 2.4) - 0.055);
 const font = (c, size) => (c.font = `${size}px ${SANS}`);
 
-/** A spring as a zigzag between two points. */
-function spring(c, [x0, y0], [x1, y1], style, width, turns = 4, wide = 3) {
-  const long = hypot(x1 - x0, y1 - y0) || 1;
-  const [nx, ny] = [((y0 - y1) / long) * wide, ((x1 - x0) / long) * wide];
-  const points = [[x0, y0]];
-  for (let i = 0; i < 2 * turns; i++) {
-    const s = (i + 0.5) / (2 * turns);
-    const side = i % 2 ? 1 : -1;
-    points.push([x0 + (x1 - x0) * s + side * nx, y0 + (y1 - y0) * s + side * ny]);
+/** Springs as zigzags, each between two points, in one stroke. */
+function springs(c, list, style, width, turns = 4, wide = 3) {
+  c.beginPath();
+  for (const [[x0, y0], [x1, y1]] of list) {
+    const long = hypot(x1 - x0, y1 - y0) || 1;
+    const [nx, ny] = [((y0 - y1) / long) * wide, ((x1 - x0) / long) * wide];
+    c.moveTo(x0, y0);
+    for (let i = 0; i < 2 * turns; i++) {
+      const s = (i + 0.5) / (2 * turns);
+      const side = i % 2 ? 1 : -1;
+      c.lineTo(x0 + (x1 - x0) * s + side * nx, y0 + (y1 - y0) * s + side * ny);
+    }
+    c.lineTo(x1, y1);
   }
-  polyline(c, [...points, [x1, y1]], style, width);
+  c.strokeStyle = style;
+  c.lineWidth = width;
+  c.stroke();
 }
 /** How strongly the springs are drawn that tie each ball to its place: none without a mass. */
 const tie = (mass, most = 0.7) => (mass === 0 ? 0 : most * (0.12 + 0.88 * min(mass / HEAVY, 1)));
@@ -39258,7 +39634,7 @@ function race(c, state) {
   const balls = [];
   for (let j = 1; j < it.x.length; j += step) balls.push([X(it.x[j]), rest - (one ? 0 : scale * it.phi[j]), j]);
   const pull = tie(mass);
-  if (pull) for (const [x, y] of balls) spring(c, [x, floorAt], [x, y], theme.veil(0.6 * pull), 0.8 + 0.5 * pull, 4, small ? 1.6 : 2.2);
+  if (pull) springs(c, balls.map(([x, y]) => [[x, floorAt], [x, y]]), theme.veil(0.6 * pull), 0.8 + 0.5 * pull, 4, small ? 1.6 : 2.2);
   if (pull) polyline(c, [[left, floorAt], [right, floorAt]], theme.veil(0.6 * pull), 1);
   if (one) {
     const most = max(...it.energy) || 1;
@@ -39297,26 +39673,24 @@ function race(c, state) {
   // The trails: place across, time downwards. What is still to come is faint.
   const [y0, high] = at.map;
   const now = (t / RACE.end) * high;
-  const most = keep.trail === trail ? keep.most : (keep.most = trail.data.reduce((m, _, q) => (q % 2 ? m : max(m, trail.data[q] ** 2 + trail.data[q + 1] ** 2)), 0));
-  keep.trail = trail;
-  const row = round((t / RACE.end) * trail.high);
-  keep.serial = keep.last === trail ? keep.serial : (keep.serial ?? 0) + 1;
-  keep.last = trail;
+  if (keep.trail !== trail) [keep.trail, keep.serial] = [trail, (keep.serial ?? 0) + 1];
   pixels(c, {
-    width: trail.wide, height: trail.high, at: [left, y0, right - left, high], keep: (keep.map ??= {}), key: `${keep.serial} ${row} ${theme.name}`,
+    width: trail.wide, height: trail.high, at: [left, y0, right - left, high], keep: (keep.map ??= {}), key: `${keep.serial} ${theme.name}`,
     fill: (out) => {
-      for (let j = 0, q = 0; j < trail.high; j++) {
-        const seen = j <= row ? 1 : 0.28;
-        for (let i = 0; i < trail.wide; i++, q++) {
-          const [re, im] = [trail.data[2 * q], trail.data[2 * q + 1]];
-          const s = seen * min((1.15 * (re * re + im * im)) / most, 1) ** 0.7;
-          const colour = phaseColour(re, im);
-          for (let k = 0; k < 3; k++) out[4 * q + k] = theme.tone(k, 0) * (1 - s) + encode(colour[k]) * s;
-          out[4 * q + 3] = 255;
-        }
+      const { data } = trail;
+      let most = 0;
+      for (let q = 0; q < data.length; q += 2) most = max(most, data[q] ** 2 + data[q + 1] ** 2);
+      for (let q = 0; q < trail.wide * trail.high; q++) {
+        const [re, im] = [data[2 * q], data[2 * q + 1]];
+        const s = min((1.15 * (re * re + im * im)) / most, 1) ** 0.7;
+        const colour = phaseColour(re, im);
+        for (let k = 0; k < 3; k++) out[4 * q + k] = theme.tone(k, 0) * (1 - s) + encode(colour[k]) * s;
+        out[4 * q + 3] = 255;
       }
     },
   });
+  c.fillStyle = theme.sheer(0.72); // over what is still to come
+  c.fillRect(left, y0 + now, right - left, high - now);
   polyline(c, [[X(0), y0], [X(RACE.end), y0 + high]], theme.strong, 1.6);
   const own = it.speed * RACE.end;
   if (behind > 0.02 * t || t === 0) polyline(c, [[X(0), y0], [X(own), y0 + high]], theme.veil(0.75), 1.2, [3, 4]);
@@ -39359,6 +39733,8 @@ function lookAt({ w, h, room = 0, head = 0, angle: { yaw, pitch } }, size, up) {
   const [x0, y0] = [w / 2, (top + bottom) / 2];
   return {
     scale,
+    turn: [cy, sy, cp, sp],
+    middle: [x0, y0],
     put: (x, y, z) => [x0 + scale * (x * cy + y * sy), y0 - scale * ((y * cy - x * sy) * sp + z * cp)],
     far: (x, y) => y * cy - x * sy,
     /** The place on the sheet at rest under a point of the picture. */
@@ -39369,9 +39745,37 @@ function lookAt({ w, h, room = 0, head = 0, angle: { yaw, pitch } }, size, up) {
   };
 }
 
-function sheet(c, state, { heights, n, size, raise, up, mass, relief = 1, fronts = [] }) {
-  const { theme, keep, w } = state;
-  const eye = lookAt(state, size, up);
+/** The sheet by the graphics card, onto the picture. False where there is none for it. */
+function byCard(c, state, it, eye) {
+  const { keep, theme, w, h, still, ratio } = state;
+  if (keep.glass === undefined) {
+    try {
+      keep.glass = still || c instanceof Recorder ? null : new Glass(document.createElement("canvas"));
+    } catch {
+      keep.glass = null;
+    }
+  }
+  if (!keep.glass?.draw({ ...it, eye, theme, w, h, ratio })) return false;
+  c.drawImage(keep.glass.canvas, 0, 0, w, h);
+  return true;
+}
+/** Gives back what a picture has kept on the card. */
+function forget(keep) {
+  keep.glass?.destroy();
+  delete keep.glass;
+}
+/** As many balls as strokes can draw in time: all, or every second, fourth and so on. */
+function thinner(heights, n) {
+  let by = 1;
+  while ((n - 1) / by > 48) by *= 2;
+  if (by === 1) return { heights, n };
+  const m = (n - 1) / by + 1;
+  return { n: m, heights: Float32Array.from({ length: m * m }, (_, q) => heights[by * (floor(q / m) * n + (q % m))]) };
+}
+/** The sheet square by square from the back, each with the ball at its farthest corner. */
+function byStrokes(c, state, { heights: all, n: many, size, raise, relief }, eye) {
+  const { theme, keep } = state;
+  const { heights, n } = thinner(all, many);
   const place = (i) => (i / (n - 1) - 0.5) * size;
   const points = [];
   for (let j = 0, q = 0; j < n; j++) for (let i = 0; i < n; i++, q++) points.push(eye.put(place(i), place(j), raise * heights[q]));
@@ -39386,47 +39790,55 @@ function sheet(c, state, { heights, n, size, raise, up, mass, relief = 1, fronts
   const corners = [0, 1, n + 1, n];
   const back = corners.reduce((a, b) => (eye.far(b % n, floor(b / n)) > eye.far(a % n, floor(a / n)) ? b : a));
   const ball = min(max(0.085 * cell * eye.scale, 0.7), 2.4);
-  // Under the two near edges, the springs that hold each ball to its place.
-  const pull = tie(mass);
-  const low = -0.8 * up;
-  const rim = (fixed, along) => Array.from({ length: n }, (_, i) => (along ? [i, fixed] : [fixed, i]));
-  const near = [rim(eye.far(0, 0) < eye.far(0, 1) ? 0 : n - 1, true), rim(eye.far(0, 0) < eye.far(1, 0) ? 0 : n - 1, false)];
-  const strong = theme.strong;
+  const shades = (keep.shades?.theme === theme.name ? keep.shades : (keep.shades = { theme: theme.name, list: Array.from({ length: 256 }, (_, i) => `rgb(${[0, 1, 2].map((k) => round(theme.tone(k, i / 255))).join(" ")})`) })).list;
   c.lineWidth = 0.7;
+  c.strokeStyle = theme.veil(0.16);
+  const dot = theme.veil(0.6);
   for (const q of keep.order.list) {
-    const [a, b, d, e] = corners.map((k) => points[q + k]);
     const slope = (raise * (heights[q + n] + heights[q + n + 1] - heights[q] - heights[q + 1])) / (2 * cell);
     const other = (raise * (heights[q + 1] + heights[q + n + 1] - heights[q] - heights[q + n])) / (2 * cell);
     // Lit from one side, and more so than a real sheet, or a low ripple could not be seen.
     const lit = Math.tanh(relief * (0.8 * other - 0.6 * slope)) + 0.35 * Math.tanh(relief * raise * heights[q]);
     const s = min(max(theme.light ? 0.16 - 0.2 * lit : 0.17 + 0.3 * lit, 0.02), 0.85);
     c.beginPath();
-    c.moveTo(...a);
-    c.lineTo(...b);
-    c.lineTo(...d);
-    c.lineTo(...e);
+    corners.forEach((k, i) => c[i ? "lineTo" : "moveTo"](points[q + k][0], points[q + k][1]));
     c.closePath();
-    c.fillStyle = `rgb(${[0, 1, 2].map((k) => round(theme.tone(k, s))).join(" ")})`;
+    c.fillStyle = shades[round(255 * s)];
     c.fill();
-    c.strokeStyle = theme.veil(0.16);
     c.stroke();
     const [x, y] = points[q + back];
-    c.fillStyle = theme.veil(0.6);
+    c.fillStyle = dot;
     c.fillRect(x - ball, y - ball, 2 * ball, 2 * ball);
   }
+}
+
+function sheet(c, state, { heights, n, size, raise, up, mass, relief = 1, fronts = [] }) {
+  const { theme, w } = state;
+  const eye = lookAt(state, size, up);
+  const it = { heights, n, size, raise, relief };
+  if (!byCard(c, state, it, eye)) byStrokes(c, state, it, eye);
+  // Under the two near edges, the springs that hold each ball to its place.
+  const place = (i) => (i / (n - 1) - 0.5) * size;
+  const cell = size / (n - 1);
+  const pull = tie(mass);
+  const low = -0.8 * up;
+  const top = ([i, j]) => eye.put(place(i), place(j), raise * heights[j * n + i]);
+  const rim = (fixed, along) => Array.from({ length: n }, (_, i) => (along ? [i, fixed] : [fixed, i]));
+  const near = [rim(eye.far(0, 0) < eye.far(0, 1) ? 0 : n - 1, true), rim(eye.far(0, 0) < eye.far(1, 0) ? 0 : n - 1, false)];
   for (const edge of near) {
     const every = ceil(n / (w < 520 ? 14 : 26));
     if (pull) {
-      edge.forEach(([i, j], k) => k % every || spring(c, points[j * n + i], eye.put(place(i), place(j), low), theme.veil(pull), 1, 4, min(0.22 * every * cell * eye.scale, 3)));
+      const held = edge.filter((_, k) => k % every === 0).map((at) => [top(at), eye.put(place(at[0]), place(at[1]), low)]);
+      springs(c, held, theme.veil(pull), 1, 4, min(0.22 * every * cell * eye.scale, 3));
       polyline(c, [edge[0], edge.at(-1)].map(([i, j]) => eye.put(place(i), place(j), low)), theme.veil(0.8 * pull), 1);
     }
-    polyline(c, edge.map(([i, j]) => points[j * n + i]), theme.soft, 1.2);
+    polyline(c, edge.map(top), theme.soft, 1.2);
   }
   // Light, let go at the edge of each poke at the same moment.
   for (const { x, y, r } of fronts) {
     let run = [];
     const done = () => {
-      if (run.length > 1) polyline(c, run, strong, 2.2);
+      if (run.length > 1) polyline(c, run, theme.strong, 2.2);
       run = [];
     };
     for (let i = 0; i <= 180; i++) {
@@ -39441,8 +39853,8 @@ function sheet(c, state, { heights, n, size, raise, up, mass, relief = 1, fronts
 
 const RAISE = { poke: 3, vacuum: 0.62 };
 function poke(c, state) {
-  const { frame: { heights, fronts, mass }, theme, h, room = 0, w } = state;
-  sheet(c, state, { heights, n: SHEET.lines, size: SHEET.size, raise: RAISE.poke, up: 2.2, mass, fronts, relief: 2.6 });
+  const { frame: { heights, n, fronts, mass } } = state;
+  sheet(c, state, { heights, n, size: SHEET.size, raise: RAISE.poke, up: 2.2, mass, fronts, relief: 2.6 });
   tag(c, state, fronts.length ? "ring: light" : "press on the sheet");
 }
 function tag(c, { theme, w, head = 0 }, words) {
@@ -39498,6 +39910,38 @@ function likeness(c, { frame: { correlation, seen, step }, theme, w, h }) {
 
 // --- one wave and its ladder --------------------------------------------------------------------------------------------------------------------
 const FAR = 5.2; // in units of the lowest state's width
+const HAZE = { half: 120, high: 160, fine: 400 }; // pixels of the picture of it, across half a wave at most and down, and places of the oscillator that it is looked up from
+/** Where each ball might be found: as many curves as the oscillator has places, each as strong as its chance, and closer together where the wave is low. */
+function haze(c, { frame: { wave: { n }, angle }, params: { state: kind, quanta }, theme, keep }, [x, y, wide, tall], rest, scale) {
+  const { half, high: down, fine } = HAZE;
+  const part = n ? ceil(half / n) : 1; // every half wave is the one before in a mirror, so one is worked out
+  const across = n ? 2 * n * part : 1;
+  pixels(c, {
+    width: across, height: down, at: [x, y, wide, tall], keep: (keep.haze ??= {}), key: [kind, quanta, n, kind === "ripple" ? angle : 0, tall, scale, theme.name].join(),
+    fill: (out) => {
+      // How much gets through one curve, as a logarithm, over the places from −FAR to FAR.
+      const thin = Float64Array.from({ length: fine + 1 }, (_, i) => 1.5 * Math.log(1 - min(0.62 * chanceOf(kind, quanta, angle, ((2 * i) / fine - 1) * FAR), 0.6)));
+      for (let i = 0; i < part; i++) {
+        const swing = n ? cos((PI * (i + 0.5)) / part) : 1;
+        const low = max(abs(swing), (1.2 * tall) / down / scale); // or a line there would fall between two pixels
+        const by = ((swing < 0 ? -1 : 1) * fine) / (2 * FAR * low * scale);
+        for (let j = 0; j < down; j++) {
+          const at = fine / 2 + by * (rest - y - ((j + 0.5) * tall) / down);
+          const k = floor(at);
+          const a = k < 0 || k >= fine ? 0 : (1 - Math.exp((thin[k] + (at - k) * (thin[k + 1] - thin[k])) / low));
+          const [r, g, b] = [theme.tone(0, a), theme.tone(1, a), theme.tone(2, a)];
+          for (let m = 0; m < across; m += part) { // the odd ones are mirrored
+            const q = 4 * (j * across + m + ((m / part) % 2 ? part - 1 - i : i));
+            out[q] = r;
+            out[q + 1] = g;
+            out[q + 2] = b;
+            out[q + 3] = 255;
+          }
+        }
+      }
+    },
+  });
+}
 function wave(c, state) {
   const { frame: { wave: it, mass, angle, chances }, params, theme, w, h, room = 0, head = 0 } = state;
   const small = w < 620;
@@ -39507,27 +39951,20 @@ function wave(c, state) {
   const rungs = small ? [34, top + 0.56 * high, w - 68, 0.4 * high] : [0.56 * w + 46, top + 4, 0.44 * w - 76, high - 8];
   const { state: kind, quanta } = params;
 
-  // Where each ball might be found: one curve for every place that the wave's oscillator can have, as strong as its chance.
   const [x, y, wide, tall] = box;
   const rest = y + 0.45 * tall;
   const scale = (0.44 * tall) / FAR;
   const X = (s) => x + s * wide;
-  const count = max(24, min(110, round(tall / 3)));
-  const dq = (2 * FAR) / count;
   const bend = max(2, 24 * it.n);
   const shape = (q, points = bend) => Array.from({ length: points + 1 }, (_, i) => [X(i / points), rest - scale * q * cos(2 * PI * it.n * (i / points))]);
   const free = it.omega === 0; // no mass and no crest: nothing pulls the line back, so there is no oscillator
-  for (let i = 0; i < count && !free; i++) {
-    const q = -FAR + (i + 0.5) * dq;
-    const p = chanceOf(kind, quanta, angle, q);
-    if (p > 0.004) polyline(c, shape(q), theme.veil(min(0.62 * p, 0.6)), scale * dq + 0.7);
-  }
+  if (!free) haze(c, state, box, rest, scale);
   const mean = kind === "ripple" && !free ? sqrt(2 * quanta) * cos(angle) : 0;
   const balls = shape(mean, small ? 24 : 36);
   const pull = tie(mass);
   const floorAt = y + tall;
   if (pull) {
-    for (const at of balls) spring(c, [at[0], floorAt], at, theme.veil(0.55 * pull), 1, 5, 2.4);
+    springs(c, balls.map((at) => [[at[0], floorAt], at]), theme.veil(0.55 * pull), 1, 5, 2.4);
     polyline(c, [[x, floorAt], [x + wide, floorAt]], theme.veil(0.6 * pull), 1);
   }
   polyline(c, balls, theme.soft, 1.2);
@@ -39599,7 +40036,7 @@ const STAGES = { race, poke, modes: wave, vacuum };
 const CHARTS = { race: speeds, poke: cut, modes: energies, vacuum: likeness };
 const draw = (c, state) => STAGES[state.frame.show](c, state);
 const chart = (c, state) => CHARTS[state.frame.show](c, state);
-return { HBARC, RING, lanes, lookAt, RAISE, draw, chart };
+return { HBARC, RING, lanes, lookAt, forget, RAISE, draw, chart };
 })();
 
 // demos/quantum-field.js
@@ -39611,18 +40048,22 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { percent } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { ETA, FINEST, HBARC, MOST, NEUTRAL_PION, PATCH, Pokes, RACE, Race, SHEET, expected, seenIn, speedOf, throwVacuum, vacuumOf, waveOf } = m_demos_parts_quantum_field_js;
-const { chart, draw, lookAt } = m_demos_parts_field_view_js;
+const { chart, draw, forget, lookAt } = m_demos_parts_field_view_js;
+const { IN_JS, InRust, OnCard, RADII } = m_demos_parts_field_work_js;
 
 const { PI, abs, cos, exp, ceil, hypot, log10, max, min, round } = Math;
 const POKED = 24; // fm/c that a poke is watched, until a hand has made one
 
-/** The field with a clock in fm/c. Each view goes to any time at once. */
+/** The field with a clock in fm/c. Each view goes to any time at once. On a graphics card, `due` promises the heights of the sheet for the frame that is next. */
 class Field {
   t = 0;
   #random;
   #own = false; // whether a hand has poked it
-  constructor(params, { random = Math.random } = {}) {
+  #asked = null; // what the card is working on, or has done
+  constructor(params, { random = Math.random, gpu = null, rows = null, by = "js" } = {}) {
     this.#random = random;
+    this.work = by !== "js" && rows?.module ? new InRust(rows.module) : IN_JS;
+    this.card = gpu && new OnCard(gpu);
     this.luck = throwVacuum(random);
     this.params = {};
     this.set(params);
@@ -39633,12 +40074,12 @@ class Field {
     const other = (...names) => names.some((name) => params[name] !== was[name]);
     if (other("show")) this.t = 0;
     if (other("show", "size")) {
-      this.pokes = new Pokes(params.size);
+      this.pokes = new Pokes(params.size, this.work);
       this.#own = false;
       this.pokes.add(0, 0, 0);
     }
     if (params.show === "race") {
-      if (!this.race || other("momentum", "packet")) this.race = new Race({ mass: params.mass, momentum: params.momentum, size: params.packet });
+      if (!this.race || other("momentum", "packet")) this.race = new Race({ mass: params.mass, momentum: params.momentum, size: params.packet }, this.work);
       else if (this.race.mass !== params.mass) this.race.set(params.mass);
     }
     if (params.show === "vacuum" && (!this.empty || other("mass", "balls", "show"))) this.#measure();
@@ -39672,11 +40113,35 @@ class Field {
     this.luck = throwVacuum(this.#random);
     if (this.params.show === "vacuum") this.#measure();
   }
+  destroy() {
+    this.card?.destroy();
+  }
+  /** What does the work where the card has none, and why. */
+  get instead() {
+    return this.card && this.params.show !== "poke" ? { backend: this.work.id, why: "the graphics card has work here only in “Poke it”" } : null;
+  }
+  get due() {
+    const { t, params: { show, mass, sheet, size }, pokes } = this;
+    if (!this.card || show !== "poke") return null;
+    const key = [t, mass, sheet, size, ...pokes.list.flatMap((p) => [p.x, p.y, p.t])].join();
+    if (this.#asked?.key !== key) {
+      const { pokes: list, ...rest } = pokes.rings(mass, t);
+      const asked = (this.#asked = { key, rest, heights: null });
+      asked.ready = this.card.sheet(list, sheet, SHEET.size).then((heights) => void (asked.heights = heights));
+    }
+    return this.#asked.ready;
+  }
+  /** The poked sheet now: from the card, if it has been waited for. */
+  #sheet() {
+    const { t, params: { mass, sheet } } = this;
+    void this.due;
+    return this.#asked?.heights ? { heights: this.#asked.heights, ...this.#asked.rest } : this.pokes.at(mass, t, sheet);
+  }
   frame() {
     const { t, params: { show, mass, number, state, quanta, size } } = this;
     const base = { show, mass, t };
     if (show === "race") return { ...base, race: { ...this.race.at(t), speed: this.race.own.speed, energy0: this.race.own.energy }, trail: this.race.trail };
-    if (show === "poke") return { ...base, ...this.pokes.at(mass, t), radius: size, step: 0.2 };
+    if (show === "poke") return { ...base, ...this.#sheet(), n: this.params.sheet, radius: size, step: RADII.step };
     if (show === "vacuum") return { ...base, ...this.empty };
     const wave = waveOf(mass, number);
     let share = exp(-quanta);
@@ -39735,6 +40200,7 @@ const it_ = define({
     number: range("Waves along the line", [0, 8, 1], 2, { whole: true, when: on("modes") }),
     quanta: range("Particles", [0, MOST, 1], 3, { whole: true, when: on("modes"), text: (v, p) => (p?.state === "ripple" ? `${v} on average` : String(v)) }),
     balls: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
+    sheet: choice("Balls along each side of the sheet", [[37, "37"], [SHEET.lines, String(SHEET.lines)], [145, "145"], [289, "289"]], SHEET.lines, { whole: true, advanced: true, when: on("poke"), note: "Every one is worked out for every picture. More than 73 are for Rust or a graphics card. Without one to draw them, every second, fourth or eighth is shown." }),
     packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
     size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by (1 − r²/a²)³ within this radius a, and not at all outside." }),
   },
@@ -39749,6 +40215,8 @@ const it_ = define({
   ],
   clock: { unit: "fm/c", rest: 2, step: 1, pace: (p) => (p.show === "modes" ? 1.6 : p.show === "poke" ? 3.4 : 7.5), real: { unit: "ys", per: () => 3.33564 } },
   still: 40,
+  backends: ["js", "rust", "webgpu"],
+  easy: true,
   simulate: (params, more) => new Field(params, more),
   readings: (f) => ({
     mass: f.mass,
@@ -39762,6 +40230,7 @@ const it_ = define({
       home: (aspect) => ({ yaw: 0.52, pitch: aspect < 0.9 ? 0.82 : 0.66 }),
       low: 0.2,
       high: 1.35,
+      forget,
       label: "A flash of light and a ripple on a line of balls on springs, let go together, with their trails under them. With a mass the ripple falls behind, and without one it keeps level. Other views show a sheet of balls that can be poked, one wave beside its ladder of particles, and the jitter of empty space.",
       hand: {
         scroll: "free",
@@ -39829,7 +40298,7 @@ const it_ = define({
     ["A wave is an oscillator", "Every wave of the line swings by itself, like one ball on one spring. So its energy goes in equal steps of ħω, and a step is a particle. The haze is where the balls might be found, and the heights are in units of the lowest state's own spread."],
     ["Empty space", "The sheet shows one result of measuring the field at every ball in its lowest state. It is not a film: the lowest state does not change with time, and nothing in it carries a message. Finer balls let in shorter waves, so the jitter and the energy at rest grow without end. In a square fm the energy goes up eightfold for balls half as far apart. How empty space really keeps this from mattering is not settled by this model."],
     ["The numbers", "Lengths are in fm, 10⁻¹⁵ m, and light crosses one in 3.3 × 10⁻²⁴ s. The neutral pion, 135 MeV/c², is a particle of just this kind of field, as long as one does not look closely enough to see its quarks. The flash of light has the same waves as the packet and no mass. That light also has a polarisation makes no difference to its speed."],
-    ["How it is worked out", "Every wave turns at its true ω, so nothing here is slower than it should be because of the grid. A chain of real balls would be: its short waves lag even without a mass. The balls are only where the smooth field is looked at. Empty space is the exception. There the balls set the shortest wave."],
+    ["How it is worked out", "Every wave turns at its true ω, so nothing here is slower than it should be because of the grid. A chain of real balls would be: its short waves lag even without a mass. The balls are only where the smooth field is looked at. Empty space is the exception. There the balls set the shortest wave. JavaScript, Rust or the graphics card can add the waves up, as the advanced settings say."],
     ["Next to the other labs", "Nothing meets anything here. How particles of several fields meet is in the Standard Model lab. One wave of light by itself is in Count the photons, and with an atom in An atom and light trading a quantum."],
   ],
 });
@@ -55612,7 +56081,7 @@ class Rows {
 /** `rows(n)` for a fluid on n × n points, out of the module's bytes, or a promise of them. Fails where there is no WebAssembly with SIMD. */
 async function rowsFrom(bytes) {
   const module = await WebAssembly.compile(await bytes);
-  return (n) => new Rows(module, n);
+  return Object.assign((n) => new Rows(module, n), { module }); // which has sums for demos/parts/field-work.js too
 }
 return { rowsFrom };
 })();
@@ -55746,7 +56215,7 @@ class Run {
   #sim;
   #frame = null;
   #past = [];
-  ready = null;
+  #ready = null;
   constructor(demo, given = {}, { seed = null, on = JS, grid = "usual" } = {}) {
     Object.assign(this, { demo, seed, on, grid });
     this.params = settle(demo, given);
@@ -55757,7 +56226,7 @@ class Run {
     this.sample = this.seed ?? Math.floor(Math.random() * 2 ** 32);
     this.close();
     this.#sim = this.#do(() => this.demo.simulate(this.#own, { random: randomFrom(this.sample), gpu: this.on.device, rows: this.on.rows, by: this.on.id }));
-    this.ready = this.#sim.ready ?? null;
+    this.#ready = this.#sim.ready ?? null;
     this.#frame = null;
     this.#past = [{ params: this.params }];
   }
@@ -55802,6 +56271,13 @@ class Run {
   }
   get t() {
     return this.#sim.t;
+  }
+  /**
+   * A promise of all that was asked for so far, or null where there is nothing to wait for. A simulation that goes anywhere at once, and works on a card, begins
+   * on what its next frame needs when it is asked for `due`.
+   */
+  get ready() {
+    return this.#do(() => this.#sim.due) ?? this.#ready;
   }
   /** What does the work if it is not what was picked, `{ backend, why }`: a simulation can have settings that a graphics card is no good for. */
   get instead() {
@@ -55848,7 +56324,7 @@ class Run {
   advance(by) {
     const to = Math.min(this.t + by, this.end);
     if (to > this.t) {
-      this.ready = this.#do(() => this.#sim.advance(to - this.t)) ?? this.ready;
+      this.#ready = this.#do(() => this.#sim.advance(to - this.t)) ?? this.#ready;
       this.#frame = null;
     }
   }
@@ -55931,7 +56407,7 @@ function engine(find, send) {
   function* chosen(demo, { backend: wish = "js" }) {
     if (wish !== "auto") return yield* had(demo, wish);
     if (fixed) return JS;
-    if (demo.backends.includes("webgpu")) {
+    if (demo.backends.includes("webgpu") && !demo.easy) {
       const card = yield* had(demo, "webgpu");
       if (card.id === "webgpu" && !card.soft) return card;
     }

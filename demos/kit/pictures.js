@@ -22,6 +22,7 @@ import { Cloud, Fog } from "./volume.js";
  *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page, and
  *              `scroll: "free"` does so too, but not for a stroke that `down` took hold with, unless `down` returns "loose": a
  *              press that may still become a scroll. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there if hands are allowed at all
+ *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
@@ -43,8 +44,10 @@ export const canvas = (draw, more = {}) => ({
   ...more,
   live(element) {
     const c = element.getContext("2d");
+    let keep = null;
     return {
       draw(state) {
+        keep = state.keep;
         const [kx, ky] = [element.width / state.w, element.height / state.h];
         c.setTransform(kx, 0, 0, ky, 0, 0);
         c.globalAlpha = 1;
@@ -53,7 +56,9 @@ export const canvas = (draw, more = {}) => ({
         begin(c);
         draw(c, state);
       },
-      destroy() {},
+      destroy() {
+        if (keep) more.forget?.(keep);
+      },
     };
   },
   still(c, state) {

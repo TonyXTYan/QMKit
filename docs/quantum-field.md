@@ -225,6 +225,28 @@ A chain of real balls, $d$ apart, has waves too, but with
 
 Without a mass its packets travel at $c\cos(kd/2)$, which is slower than light. Solving the field equation with neighbouring points has the same fault. In a race that is about $v = c$ that would be a lie, small or not. So the library transforms the field to its waves, turns each by its true $\omega(k)$, and transforms back. Any time is reached in one go, to the rounding of the computer. The grid only decides which waves there are: those shorter than two of its steps are missing.
 
+## What does the work
+
+Physics takes a millisecond or two for a picture, and most of the time went into drawing. So with WebGL 2 the graphics card draws the two sheets, whatever does the physics. Without it they are drawn stroke by stroke, with 47 balls a side at most.
+
+The setting `backend` picks what does the physics:
+
+| | |
+|---|---|
+| JavaScript | everything |
+| Rust | the waves of the race and its trail, and the poked sheet, two numbers at a time as WebAssembly. The numbers are the same to rounding |
+| Graphics card | the height of every ball of a poked sheet, by WebGPU in single precision, good to about $10^{-6}$ of the poke. The rest goes to Rust |
+
+"Balls along each side of the sheet", among the advanced settings, gives them more to do. With twelve pokes at once, one picture took on one processor core:
+
+| Balls a side | JavaScript | Rust |
+|---|---|---|
+| 73 | 2.9 ms | 1.1 ms |
+| 145 | 5.8 ms | 1.9 ms |
+| 289 | 19 ms | 5.4 ms |
+
+A card adds up far more balls than that in the time, but the heights have to come back from it before they can be drawn, which takes a few milliseconds by itself. So "Automatic" goes by JavaScript, and by Rust once that has turned out faster, and the card is there to be picked. No real card has been timed for this page.
+
 ## What is left out
 
 - **Interactions.** Nothing meets, scatters or decays here. How particles of several fields do is in the [Standard Model lab](standard-model.md).
@@ -235,6 +257,6 @@ Without a mass its packets travel at $c\cos(kd/2)$, which is slower than light. 
 ## How it was checked
 
 - The library in five languages against the same reference values with 25 digits: [the tests](accuracy.md).
-- The lab against the closed forms on this page, a poke against what stays inside the ring, and many draws of empty space against its correlations: `tests/js/demos/quantum-field.test.mjs`.
+- The lab against the closed forms on this page, a poke against what stays inside the ring, and many draws of empty space against its correlations: `tests/js/demos/quantum-field.test.mjs`. Rust and WebGPU against JavaScript: `tests/js/backends.test.mjs`.
 - The formulas, derived from the field equation with SymPy: [`tests/symbolic/quantum-field.py`](../tests/symbolic/quantum-field.py). The Wolfram Language does the same by its own route in [`quantum-field.wls`](../tests/symbolic/quantum-field.wls), and nothing rests on it alone.
 - In Lean: a mass means slower than light and no mass means $c$, the waves solve the equation, particles cost $\hbar\omega$, and `sample` has the right correlations. See [`Field.lean`](../lean/QMKitChecks/Field.lean) and [what is proved](../lean/coverage.md#field). That a poke stays inside the ring is not among the proofs. The tests check it by numbers.

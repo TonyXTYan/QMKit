@@ -2,8 +2,9 @@
 // oscillator with its ladder, and the vacuum on a sheet of points. docs/quantum-field.md derives what is here. No drawing.
 
 import { qm } from "../kit/qm.js";
+import { IN_JS, POKES, RADII } from "./field-work.js";
 
-const { PI, abs, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Math;
+const { PI, abs, ceil, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Math;
 
 export const HBARC = 197.3269804; // MeV fm
 export const NEUTRAL_PION = 134.9768; // MeV/c², Particle Data Group
@@ -22,7 +23,8 @@ export const RACE = { from: -9, to: 63, end: 54, rows: 90, step: 3 }; // what sh
  * any time is exact, and light is the same field without a mass.
  */
 export class Race {
-  constructor({ mass, momentum, size }) {
+  constructor({ mass, momentum, size }, work = IN_JS) {
+    this.work = work;
     this.grid = qm.Grid.periodic(TRACK);
     const { x, k, dk } = this.grid;
     const k0 = momentum / HBARC;
@@ -58,30 +60,22 @@ export class Race {
       const kept = [...this.weight.keys()].filter((m) => this.weight[m] > 1e-9);
       const start = grid.toK(this.psi);
       const by = grid.dk / sqrt(2 * PI);
-      return kept.map((m) => {
-        const table = new Float64Array(2 * wide);
-        for (let j = 0; j < wide; j++) {
+      const table = new Float64Array(2 * wide * kept.length);
+      kept.forEach((m, i) => {
+        for (let j = 0, q = 2 * wide * i; j < wide; j++, q += 2) {
           const [c, s] = [cos(grid.k[m] * grid.x[a + j]) * by, sin(grid.k[m] * grid.x[a + j]) * by];
-          [table[2 * j], table[2 * j + 1]] = [start.re[m] * c - start.im[m] * s, start.re[m] * s + start.im[m] * c];
+          [table[q], table[q + 1]] = [start.re[m] * c - start.im[m] * s, start.re[m] * s + start.im[m] * c];
         }
-        return { k: grid.k[m], table };
       });
+      return { k: Float64Array.from(kept, (m) => grid.k[m]), table };
     })();
-    const data = new Float32Array(2 * wide * RACE.rows);
-    const line = new Float64Array(2 * wide);
-    for (let row = 0; row < RACE.rows; row++) {
+    const turns = new Float64Array(2 * this.waves.k.length * RACE.rows);
+    const speeds = field.frequency(this.waves.k);
+    for (let row = 0, q = 0; row < RACE.rows; row++) {
       const t = (RACE.end * row) / (RACE.rows - 1);
-      line.fill(0);
-      for (const { k, table } of this.waves) {
-        const w = field.frequency(k) * t;
-        const [c, s] = [cos(w), sin(w)];
-        for (let j = 0; j < line.length; j += 2) {
-          line[j] += table[j] * c + table[j + 1] * s;
-          line[j + 1] += table[j + 1] * c - table[j] * s;
-        }
-      }
-      data.set(line, 2 * row * wide);
+      for (const w of speeds) [turns[q++], turns[q++]] = [cos(w * t), sin(w * t)];
     }
+    const data = this.work.trail(this.waves.table, turns, RACE.rows, 2 * wide);
     return { data, wide, high: RACE.rows };
   }
   at(t) {
@@ -133,7 +127,6 @@ export function pokeWave(z) {
   const j3 = (4 * j2) / z - j1;
   return (48 * ((6 * j3) / z - j2)) / z ** 4;
 }
-const RADII = { step: 0.2, count: 130 }; // out to 25.8 fm
 const WAVES = { step: 0.09, end: 46 }; // in 1/fm times 1/a. The sum over waves comes round again only 70 fm away
 let table = null;
 function tables(a) {
@@ -147,50 +140,37 @@ function tables(a) {
   return (table = { a, ks, kernel, count });
 }
 /** φ at each radius a time `t` after a poke of radius `a`: every circular wave swings at its own ω. Nothing is further out than a + ct, whatever the mass. */
-export function ringsOf(mass, a, t) {
-  const { ks, kernel, count } = tables(a);
-  const swing = ks.map((k) => cos(turning(mass, k) * t));
-  const out = new Float64Array(RADII.count);
-  for (let i = 0, q = 0; i < RADII.count; i++) {
-    let sum = 0;
-    for (let m = 0; m < count; m++, q++) sum += kernel[q] * swing[m];
-    out[i] = i * RADII.step < a + t ? sum : 0;
-  }
+export function ringsOf(mass, a, t, work = IN_JS) {
+  const { ks, kernel } = tables(a);
+  const out = work.times(kernel, ks.map((k) => cos(turning(mass, k) * t)), RADII.count);
+  for (let i = ceil((a + t) / RADII.step - 1e-9); i < RADII.count; i++) out[i] = 0;
   return out;
 }
-/** A list of radii read between its values, by Catmull and Rom's cubic, and nothing from `end` on, where the cubic would still feel what is inside. */
-export function readAt(list, r, end = Infinity) {
-  if (r >= end) return 0;
-  const u = r / RADII.step;
-  const i = floor(u);
-  if (i > RADII.count - 3) return 0;
-  const f = u - i;
-  const [p, q, s, v] = [list[abs(i - 1)], list[i], list[i + 1], list[i + 2]];
-  return q + 0.5 * f * (s - p + f * (2 * p - 5 * q + 4 * s - v + f * (3 * (q - s) + v - p)));
-}
-export const SHEET = { size: 18, lines: 37 }; // fm a side, and balls a side
+export const SHEET = { size: 18, lines: 73 }; // fm a side, and balls a side if nobody says how many
 const REST = 34; // fm/c after which a poke has left next to nothing
 /** All the pokes there have been, each where and when. The field is linear, so what each one makes simply adds up. */
 export class Pokes {
   list = [];
-  constructor(radius) {
+  constructor(radius, work = IN_JS) {
     this.radius = radius;
+    this.work = work;
   }
   add(x, y, t) {
     this.list.push({ x, y, t });
-    if (this.list.length > 12) this.list.shift();
+    if (this.list.length > POKES) this.list.shift();
   }
-  at(mass, now) {
-    const { size, lines } = SHEET;
-    const heights = new Float32Array(lines * lines);
+  /** What there is at a time, without the heights of the balls: `pokes` is what they are added up from. */
+  rings(mass, now) {
     const alive = this.list.filter(({ t }) => t <= now && now - t < REST);
-    const rings = alive.map(({ t }) => ringsOf(mass, this.radius, now - t));
-    const place = (i) => (i / (lines - 1) - 0.5) * size;
-    alive.forEach(({ x, y, t }, n) => {
-      const fade = min(1, (REST - (now - t)) / 4); // the last of it goes gently
-      for (let j = 0, q = 0; j < lines; j++) for (let i = 0; i < lines; i++, q++) heights[q] += fade * readAt(rings[n], hypot(place(i) - x, place(j) - y), this.radius + now - t);
+    const pokes = alive.map(({ x, y, t }) => {
+      const age = now - t;
+      return { x, y, end: this.radius + age, fade: min(1, (REST - age) / 4), list: ringsOf(mass, this.radius, age, this.work) }; // the last of it goes gently
     });
-    return { heights, fronts: alive.map(({ x, y, t }) => ({ x, y, r: this.radius + now - t })), cut: alive.length ? { radii: rings.at(-1), age: now - alive.at(-1).t } : null };
+    return { pokes, fronts: pokes.map(({ x, y, end }) => ({ x, y, r: end })), cut: pokes.length ? { radii: pokes.at(-1).list, age: now - alive.at(-1).t } : null };
+  }
+  at(mass, now, n = SHEET.lines) {
+    const { pokes, ...rest } = this.rings(mass, now);
+    return { heights: this.work.sheet(pokes, n, SHEET.size), ...rest };
   }
 }
 

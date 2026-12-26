@@ -119,7 +119,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-stepper/` | one 2D stepper in WebAssembly that keeps its wave, for the labs and the benchmark page |
-| `rust/qmkit-rows/` | the passes of `js/fluid.js` in WebAssembly, for the quantum fluid |
+| `rust/qmkit-rows/` | the passes of `js/fluid.js` in WebAssembly, for the quantum fluid, and the sums of the quantum field lab |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `julia/` | the Julia package, with its own tests |
 | `wolfram/` | the Wolfram Language paclet, with its own tests |

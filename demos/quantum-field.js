@@ -5,18 +5,22 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { percent } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { ETA, FINEST, HBARC, MOST, NEUTRAL_PION, PATCH, Pokes, RACE, Race, SHEET, expected, seenIn, speedOf, throwVacuum, vacuumOf, waveOf } from "./parts/quantum-field.js";
-import { chart, draw, lookAt } from "./parts/field-view.js";
+import { chart, draw, forget, lookAt } from "./parts/field-view.js";
+import { IN_JS, InRust, OnCard, RADII } from "./parts/field-work.js";
 
 const { PI, abs, cos, exp, ceil, hypot, log10, max, min, round } = Math;
 const POKED = 24; // fm/c that a poke is watched, until a hand has made one
 
-/** The field with a clock in fm/c. Each view goes to any time at once. */
+/** The field with a clock in fm/c. Each view goes to any time at once. On a graphics card, `due` promises the heights of the sheet for the frame that is next. */
 export class Field {
   t = 0;
   #random;
   #own = false; // whether a hand has poked it
-  constructor(params, { random = Math.random } = {}) {
+  #asked = null; // what the card is working on, or has done
+  constructor(params, { random = Math.random, gpu = null, rows = null, by = "js" } = {}) {
     this.#random = random;
+    this.work = by !== "js" && rows?.module ? new InRust(rows.module) : IN_JS;
+    this.card = gpu && new OnCard(gpu);
     this.luck = throwVacuum(random);
     this.params = {};
     this.set(params);
@@ -27,12 +31,12 @@ export class Field {
     const other = (...names) => names.some((name) => params[name] !== was[name]);
     if (other("show")) this.t = 0;
     if (other("show", "size")) {
-      this.pokes = new Pokes(params.size);
+      this.pokes = new Pokes(params.size, this.work);
       this.#own = false;
       this.pokes.add(0, 0, 0);
     }
     if (params.show === "race") {
-      if (!this.race || other("momentum", "packet")) this.race = new Race({ mass: params.mass, momentum: params.momentum, size: params.packet });
+      if (!this.race || other("momentum", "packet")) this.race = new Race({ mass: params.mass, momentum: params.momentum, size: params.packet }, this.work);
       else if (this.race.mass !== params.mass) this.race.set(params.mass);
     }
     if (params.show === "vacuum" && (!this.empty || other("mass", "balls", "show"))) this.#measure();
@@ -66,11 +70,35 @@ export class Field {
     this.luck = throwVacuum(this.#random);
     if (this.params.show === "vacuum") this.#measure();
   }
+  destroy() {
+    this.card?.destroy();
+  }
+  /** What does the work where the card has none, and why. */
+  get instead() {
+    return this.card && this.params.show !== "poke" ? { backend: this.work.id, why: "the graphics card has work here only in “Poke it”" } : null;
+  }
+  get due() {
+    const { t, params: { show, mass, sheet, size }, pokes } = this;
+    if (!this.card || show !== "poke") return null;
+    const key = [t, mass, sheet, size, ...pokes.list.flatMap((p) => [p.x, p.y, p.t])].join();
+    if (this.#asked?.key !== key) {
+      const { pokes: list, ...rest } = pokes.rings(mass, t);
+      const asked = (this.#asked = { key, rest, heights: null });
+      asked.ready = this.card.sheet(list, sheet, SHEET.size).then((heights) => void (asked.heights = heights));
+    }
+    return this.#asked.ready;
+  }
+  /** The poked sheet now: from the card, if it has been waited for. */
+  #sheet() {
+    const { t, params: { mass, sheet } } = this;
+    void this.due;
+    return this.#asked?.heights ? { heights: this.#asked.heights, ...this.#asked.rest } : this.pokes.at(mass, t, sheet);
+  }
   frame() {
     const { t, params: { show, mass, number, state, quanta, size } } = this;
     const base = { show, mass, t };
     if (show === "race") return { ...base, race: { ...this.race.at(t), speed: this.race.own.speed, energy0: this.race.own.energy }, trail: this.race.trail };
-    if (show === "poke") return { ...base, ...this.pokes.at(mass, t), radius: size, step: 0.2 };
+    if (show === "poke") return { ...base, ...this.#sheet(), n: this.params.sheet, radius: size, step: RADII.step };
     if (show === "vacuum") return { ...base, ...this.empty };
     const wave = waveOf(mass, number);
     let share = exp(-quanta);
@@ -129,6 +157,7 @@ export default define({
     number: range("Waves along the line", [0, 8, 1], 2, { whole: true, when: on("modes") }),
     quanta: range("Particles", [0, MOST, 1], 3, { whole: true, when: on("modes"), text: (v, p) => (p?.state === "ripple" ? `${v} on average` : String(v)) }),
     balls: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
+    sheet: choice("Balls along each side of the sheet", [[37, "37"], [SHEET.lines, String(SHEET.lines)], [145, "145"], [289, "289"]], SHEET.lines, { whole: true, advanced: true, when: on("poke"), note: "Every one is worked out for every picture. More than 73 are for Rust or a graphics card. Without one to draw them, every second, fourth or eighth is shown." }),
     packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
     size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by (1 − r²/a²)³ within this radius a, and not at all outside." }),
   },
@@ -143,6 +172,8 @@ export default define({
   ],
   clock: { unit: "fm/c", rest: 2, step: 1, pace: (p) => (p.show === "modes" ? 1.6 : p.show === "poke" ? 3.4 : 7.5), real: { unit: "ys", per: () => 3.33564 } },
   still: 40,
+  backends: ["js", "rust", "webgpu"],
+  easy: true,
   simulate: (params, more) => new Field(params, more),
   readings: (f) => ({
     mass: f.mass,
@@ -156,6 +187,7 @@ export default define({
       home: (aspect) => ({ yaw: 0.52, pitch: aspect < 0.9 ? 0.82 : 0.66 }),
       low: 0.2,
       high: 1.35,
+      forget,
       label: "A flash of light and a ripple on a line of balls on springs, let go together, with their trails under them. With a mass the ripple falls behind, and without one it keeps level. Other views show a sheet of balls that can be poked, one wave beside its ladder of particles, and the jitter of empty space.",
       hand: {
         scroll: "free",
@@ -223,7 +255,7 @@ export default define({
     ["A wave is an oscillator", "Every wave of the line swings by itself, like one ball on one spring. So its energy goes in equal steps of ħω, and a step is a particle. The haze is where the balls might be found, and the heights are in units of the lowest state's own spread."],
     ["Empty space", "The sheet shows one result of measuring the field at every ball in its lowest state. It is not a film: the lowest state does not change with time, and nothing in it carries a message. Finer balls let in shorter waves, so the jitter and the energy at rest grow without end. In a square fm the energy goes up eightfold for balls half as far apart. How empty space really keeps this from mattering is not settled by this model."],
     ["The numbers", "Lengths are in fm, 10⁻¹⁵ m, and light crosses one in 3.3 × 10⁻²⁴ s. The neutral pion, 135 MeV/c², is a particle of just this kind of field, as long as one does not look closely enough to see its quarks. The flash of light has the same waves as the packet and no mass. That light also has a polarisation makes no difference to its speed."],
-    ["How it is worked out", "Every wave turns at its true ω, so nothing here is slower than it should be because of the grid. A chain of real balls would be: its short waves lag even without a mass. The balls are only where the smooth field is looked at. Empty space is the exception. There the balls set the shortest wave."],
+    ["How it is worked out", "Every wave turns at its true ω, so nothing here is slower than it should be because of the grid. A chain of real balls would be: its short waves lag even without a mass. The balls are only where the smooth field is looked at. Empty space is the exception. There the balls set the shortest wave. JavaScript, Rust or the graphics card can add the waves up, as the advanced settings say."],
     ["Next to the other labs", "Nothing meets anything here. How particles of several fields meet is in the Standard Model lab. One wave of light by itself is in Count the photons, and with an atom in An atom and light trading a quantum."],
   ],
 });

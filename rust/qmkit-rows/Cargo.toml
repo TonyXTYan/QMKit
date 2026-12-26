@@ -1,6 +1,6 @@
 [package]
 name = "qmkit-rows"
-description = "The passes of js/fluid.js in WebAssembly, for its demo: transforms, turns and kicks of a wave in the page's own arrays"
+description = "The passes of js/fluid.js in WebAssembly, for its demo: transforms, turns and kicks of a wave in the page's own arrays. And the sums of the quantum field lab"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

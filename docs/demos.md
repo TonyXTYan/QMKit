@@ -91,12 +91,12 @@ setting `backend` picks one, and nearly every lab that uses the library has it, 
 |---|---|
 | `js` | `js/qmkit.js`. Always there |
 | `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB compressed, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
-| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The card counts in single precision, so the wave is off by about $10^{-5}$ of its peak |
+| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. In the quantum field it adds up the poked sheet for each picture. The card counts in single precision, so the wave is off by about $10^{-5}$ of its peak |
 | `auto` | what turns out best on the device, and where each lab starts |
 
 `auto` decides by timing, not by the name of the device:
 
-- Where there is a graphics card that the lab can use, the card does it. With `grid: "auto"` the grid then gets finer, up to four times as many
+- Where there is a graphics card that the lab can use, the card does it, unless the lab is `easy`. With `grid: "auto"` the grid then gets finer, up to four times as many
   points each way, as long as a frame takes less than 8 ms and a new start less than 350.
 - The eigenstate sandbox starts in Rust, which finds the states of a drawn shape in half the time or less.
 - Otherwise JavaScript starts. If its start takes more than 25 ms or a frame more than 4, both do the same start and the same few frames once,
@@ -225,8 +225,9 @@ found without a line anywhere else, and a second file of its own, if it needs on
 | `compact` | `true` for a short panel: choices with many words and the presets become lists that open, the choice named by `modes` stands only on the picture, the buttons on the picture keep to one row each, also on a phone, and "Stay at" moves to the advanced part. `demos/standard-model.js` and `demos/universe.js` have it |
 | `former` | names that settings no longer go by, for the links that still use them: `{ old: (value, params) => ({ name: value now }) }`, or for a choice `{ old: { value: { name: value now }, … } }`, as in `demos/path-integral.js` |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a lab from offering to stay at a time |
-| `simulate(params, { random, gpu, rows, by })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it, and `ready` in the simulation then a promise of what has been asked for. `by` is the backend's name, and `rows` the passes of `js/fluid.js` in Rust, where they can be had. Settings that the card is no good for are told by `instead`, `{ backend, why }` |
+| `simulate(params, { random, gpu, rows, by })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it, and `ready` in the simulation then a promise of what has been asked for. `by` is the backend's name, and `rows` the passes of `js/fluid.js` in Rust, where they can be had. A simulation that goes to any time at once gives the promise as `due` instead, which begins what the next frame needs when it is asked for. Settings that the card is no good for are told by `instead`, `{ backend, why }` |
 | `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library, and `"webgpu"` besides for one whose simulation takes `gpu` |
+| `easy` | `true` where a graphics card can do the physics but there is so little of it that bringing the numbers back costs more: `auto` then goes by JavaScript and Rust alone, and the card is for who picks it, as in `demos/quantum-field.js` |
 | `pictures` | `stage`, and `chart` if there is one |
 | `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |
 | `readings(frame, params)` | the same as numbers, for other code |
@@ -240,7 +241,8 @@ found without a line anywhere else, and a second file of its own, if it needs on
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
-second while it plays), `dense` (the most pixels to a point) and `touch(x, y, state)` (the time a press on the picture stands for).
+second while it plays), `dense` (the most pixels to a point), `touch(x, y, state)` (the time a press on the picture stands for) and, for a `canvas`, `forget(keep)` (gives back
+what the picture has kept in `state.keep` on a graphics card).
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 

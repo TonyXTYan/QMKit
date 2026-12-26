@@ -8,8 +8,10 @@ import { Field, share } from "../../../demos/quantum-field.js";
 import { find } from "../../../demos/all.js";
 import { qm } from "../../../demos/kit/qm.js";
 import { randomFrom } from "../../../demos/kit/run.js";
+import { between } from "../../../demos/parts/field-glass.js";
+import { IN_JS } from "../../../demos/parts/field-work.js";
 import {
-  FINEST, HBARC, MOST, NEUTRAL_PION, PATCH, Pokes, RACE, RING, Race, besselJ0, chanceOf, expected, pokeWave, readAt, ringsOf, seenIn, speedOf, throwVacuum, turning, vacuumOf, waveOf,
+  FINEST, HBARC, MOST, NEUTRAL_PION, PATCH, Pokes, RACE, RING, Race, besselJ0, chanceOf, expected, pokeWave, ringsOf, seenIn, speedOf, throwVacuum, turning, vacuumOf, waveOf,
 } from "../../../demos/parts/quantum-field.js";
 
 const { PI, abs, cos, exp, hypot, max, sin, sqrt } = Math;
@@ -111,6 +113,8 @@ function byPoisson(r, t, a) {
   };
   return (inside(t + 1e-3) - inside(t - 1e-3)) / 2e-3;
 }
+/** A list of radii read at r, as the balls of a sheet read it: one of the two balls along an edge is that far from the poke. */
+const readAt = (list, r) => IN_JS.sheet([{ x: r - 1, y: -1, end: Infinity, fade: 1, list }], 2, 2)[0];
 test("a poke without a mass is what Poisson's formula gives", () => {
   const a = 1.4;
   for (const t of [0.8, 3, 7]) {
@@ -150,7 +154,7 @@ test("on the sheet itself nothing stands outside the ring either, wherever the p
   for (const [radius, x, y, t] of [[0.9, 0, 0, 0.15], [1.4, 1.3, -2.2, 3.33], [2.5, -4, 0.7, 6.01]]) {
     const p = new Pokes(radius);
     p.add(x, y, 0);
-    const { heights } = p.at(NEUTRAL_PION, t);
+    const { heights } = p.at(NEUTRAL_PION, t, 37);
     let inside = 0;
     heights.forEach((v, q) => {
       const far = hypot(((q % 37) / 36 - 0.5) * 18 - x, (Math.floor(q / 37) / 36 - 0.5) * 18 - y);
@@ -159,6 +163,14 @@ test("on the sheet itself nothing stands outside the ring either, wherever the p
     });
     assert.ok(inside > 0.01);
   }
+});
+
+test("a finer sheet has the same balls among its own, and the strokes show every so many", () => {
+  const p = new Pokes(1.4);
+  for (const [x, y, t] of [[0, 0, 0], [2.3, -4.1, 1], [-7, 8, 2.5]]) p.add(x, y, t);
+  const [coarse, fine] = [37, 145].map((n) => p.at(NEUTRAL_PION, 6, n).heights);
+  coarse.forEach((v, q) => near(fine[4 * (Math.floor(q / 37) * 145 + (q % 37))], v, 1e-6));
+  assert.deepEqual([between(37, 20), between(73, 6), between(145, 3), between(289, 1.5), between(289, 0.1), between(47, 3)], [1, 2, 4, 8, 16, 2]);
 });
 
 test("without a mass the wave without a crest has no rungs, and the lab says so", () => {
