@@ -303,6 +303,14 @@ function evaluate(func, p)
         m, psi = qm.amplitudes(qm.Bragg.pulse(; pick(p, :order, :rabi, :width, :shape, :zeros, :tones)..., step = 0.005), p["offset"])
         at(order) = psi[findfirst(==(order), m)]
         return name == "share" ? abs2(at(p["m"])) : angle(at(p["order"]) / at(-p["order"]))
+    elseif func == "fermi.integral"
+        return qm.Fermi.integral(p["order"], p["u"])
+    elseif family == "fermi"
+        trap = qm.Fermi.trap(; pick(p, :atoms, :axial, :radial)..., masses(p)...)
+        name == "occupation" && return qm.occupation(trap, p["E"], p["t"])
+        name == "cloud" && return qm.cloud(trap, p["t"], p["flight"])[1]
+        name == "column" && return only(qm.column(trap, [p["x"]], [p["y"]], p["t"]))
+        return getproperty(qm, Symbol(name))(trap, p["t"])
     elseif func == "condensate.polylog"
         return qm.Condensate.polylog(p["order"], p["z"])
     elseif family == "condensate"

@@ -16,6 +16,8 @@ import { JS, backend, provide, rustFrom } from "../../demos/kit/backends.js";
 import { defaults } from "../../demos/kit/define.js";
 import { qm as behind } from "../../demos/kit/qm.js";
 import { Run, engine } from "../../demos/kit/run.js";
+import { SOURCES, aimOf, cameraJob, cutOf, windowOf } from "../../demos/parts/spdc.js";
+import { expose, exposeInRust, exposeOnCard } from "../../demos/parts/spdc-camera.js";
 
 const file = (name) => new URL(`../../demos/gpu/wasm/${name}.wasm`, import.meta.url);
 const built = ["qmkit", "stepper-simd", "rows-simd"].every((name) => existsSync(file(name)));
@@ -87,13 +89,15 @@ for (const demo of demos) {
       ? new Proxy(it, { apply: (f, self, a) => (used++, Reflect.apply(f, self, a)), get: (f, k) => (typeof f[k] === "function" && !Object.hasOwn(Function.prototype, k) ? watched(f[k]) : f[k]) })
       : Object.fromEntries(Object.entries(it).map(([k, v]) => [k, typeof v === "function" ? watched(v) : v])));
     const library = Object.fromEntries(Object.entries(qm).map(([k, v]) => [k, watched(v)]));
-    const run = new Run(demo, {}, { seed: 1, on: { ...JS, library, rows: () => (used++, ROWS) } });
+    const run = new Run(demo, {}, { seed: 1, on: { ...JS, library, rows: Object.assign(() => (used++, ROWS), { open: () => (used++, null) }) } });
     run.advance(run.pace / 2);
     void run.frame;
     const pick = Object.entries(demo.params).find(([, p]) => p.kind === "choice" && !p.advanced && !p.look);
-    if (pick) run.set({ [pick[0]]: pick[1].options.at(-1)[0] }); // some keep what they have once worked out
-    run.advance(run.pace / 2);
-    void run.frame;
+    for (const [option] of pick?.[1].options.slice(1) ?? [[]]) { // some keep what they have once worked out, and some need it for one picture only
+      if (option !== undefined) run.set({ [pick[0]]: option });
+      run.advance(run.pace / 2);
+      void run.frame;
+    }
     assert.equal(used > 0, demo.backends.length > 1, `${used} calls`);
     assert.equal(Boolean(demo.params.backend), demo.backends.length > 1);
     if (demo.params.backend) assert.deepEqual([demo.params.backend.value, demo.params.backend.advanced], ["auto", true]);
@@ -104,6 +108,54 @@ test("universe: matter clumps the same in Rust", { skip: noRust }, async () => {
   const [a, b] = [JS, await backend("rust")].map((on) => new Run(find("universe"), { show: "clumping" }, { seed: 3, on }));
   for (const run of [a, b]) run.seek(8);
   same(a.frame.clumps, b.frame.clumps, 3e-6, "universe");
+});
+/** The camera of the photon pairs, for crystals cut along an axis and not, both kinds of profile, and settings that ask much of single precision. */
+const CAMERAS = Object.entries(SOURCES).flatMap(([source, { start }]) => [{}, { length: 40 }, { length: 30, detail: "coarse", profile: "gauss", zoom: "12" }].map((more) => ({ source, ...start, ...more })));
+test("spdc: Rust and the graphics card give JavaScript's picture of the light", { skip: noRust && noCard }, async () => {
+  for (const more of CAMERAS) {
+    const p = { ...defaults(find("spdc")), ...more };
+    const it = cutOf(p);
+    const signal = 1e3 * (aimOf(it, p)?.signal ?? 0) || undefined;
+    const job = cameraJob(it, p, (u) => [0.5 + u / 2, 0.5, 0.5 - u / 2], p.zoom === "auto" ? windowOf(it, p, signal) : Number(p.zoom), signal);
+    const js = expose(job);
+    const top = Math.max(...js.filter((_, i) => i % 4 === 0));
+    const others = [...(noRust ? [] : [["Rust", exposeInRust(rows, job), 1e-9]]), ...(noCard ? [] : [["the card", await exposeOnCard(device, job), 1e-3]])];
+    for (const [who, light, within] of others) {
+      const off = js.reduce((far, v, i) => Math.max(far, Math.abs(v - light[i])), 0);
+      assert.ok(off < within * top, `${who} is off by ${off / top} of the brightest for ${JSON.stringify(more)}`);
+    }
+  }
+});
+test("spdc: on the graphics card the same pairs land, also those asked for before the picture was there, and the other pictures are left to JavaScript", { skip: noCard }, async () => {
+  provide("webgpu", card());
+  const frames = [];
+  for (const id of ["js", "webgpu"]) {
+    const { ask, first, close } = told(find("spdc"), { params: { backend: id, detail: "coarse" }, seed: 4 });
+    await first;
+    const { frame, using } = await ask({ set: { length: 5 }, seek: 300 });
+    assert.deepEqual([using.backend, using.why, frame.landed > 299], [id, null, true]);
+    frames.push(frame);
+    const other = await ask({ set: { show: "tuning" }, advance: 0.1 });
+    assert.equal(other.using.backend, "js");
+    if (id === "webgpu") assert.match(other.using.why, /only the camera/);
+    close();
+  }
+  const [a, b] = frames.map(({ shots }) => shots.reduce((s, v) => s + v));
+  assert.ok(Math.abs(a - b) < 0.05 * a, `${a} and ${b}`);
+});
+test("a trial that finds nothing for Rust to do is made again when the settings change", async () => {
+  const library = { ...qm };
+  provide("rust", async () => ({ library }));
+  const demo = slow({ start: () => (behind.units === library.units ? 5 : 40) });
+  library.units = { ...qm.units };
+  const { simulate } = demo;
+  demo.simulate = (p, given) => Object.assign(simulate(p, given), { instead: given.by === "rust" && p.grid === "coarse" ? { backend: "js", why: "" } : null });
+  const { ask, first } = told(demo, { params: { backend: "auto", grid: "coarse" } });
+  await first;
+  for (let i = 0; i < 2; i++) assert.equal((await ask({ advance: 0.05 })).using.backend, "js");
+  await ask({ set: { grid: "usual" } });
+  assert.equal((await ask({ advance: 0.05 })).using.backend, "rust");
+  provide("rust", built ? openRust : without);
 });
 test("what works a demo out is changed by a setting, and the same moment looks the same after it", { skip: noRust }, async () => {
   const { ask, first } = told(find("reference-frames"), { params: { backend: "js" }, seed: 5 });

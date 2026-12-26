@@ -5,19 +5,22 @@ import ..QMKit: Model, bisect, chemical, cloud, column, core, floats, fraction, 
 
 const ZETA2 = π^2 / 6
 const ZETA3 = 1.2020569031595942
+const ZETA4 = π^4 / 90
 # ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
 const LI2 = (2 => -1 / 4, 3 => -1 / 72, 5 => 1 / 14400, 7 => -1 / 1270080, 9 => 1 / 87091200, 11 => -1 / 5269017600, 13 => 691 / 32760 / 6227020800)
 const LI3 = (3 => -1 / 12, 4 => -1 / 288, 6 => 1 / 86400, 8 => -1 / 10160640, 10 => 1 / 870912000, 12 => -1 / 63228211200)
+const LI4 = (4 => -1 / 48, 5 => -1 / 1440, 7 => 1 / 604800, 9 => -1 / 91445760, 11 => 1 / 9580032000, 13 => -1 / 821966745600)
 
-"`Li₂` or `Li₃` of `z` from 0 to 1."
+"`Li₂`, `Li₃` or `Li₄` of `z` from 0 to 1."
 function polylog(order::Integer, z::Real)
-    order in (2, 3) || invalid("order must be 2 or 3, got $order")
+    order in (2, 3, 4) || invalid("order must be 2, 3 or 4, got $order")
     @share z
     z < 1 / 2 && return sum(k -> z^k / k^order, 60:-1:1)
     u = log(z)
-    u == 0 && return order == 2 ? ZETA2 : ZETA3
+    u == 0 && return (ZETA2, ZETA3, ZETA4)[order-1]
     order == 2 && return ZETA2 + u * (1 - log(-u)) + sum(((k, c),) -> c * u^k, LI2)
-    return ZETA3 + ZETA2 * u + u^2 / 2 * (3 / 2 - log(-u)) + sum(((k, c),) -> c * u^k, LI3)
+    order == 3 && return ZETA3 + ZETA2 * u + u^2 / 2 * (3 / 2 - log(-u)) + sum(((k, c),) -> c * u^k, LI3)
+    return ZETA4 + ZETA3 * u + ZETA2 * u^2 / 2 + u^3 / 6 * (11 / 6 - log(-u)) + sum(((k, c),) -> c * u^k, LI4)
 end
 
 struct Trap{T} <: Model

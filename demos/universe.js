@@ -1,6 +1,6 @@
 // Build your own universe: choose its forces and its particles, and see at once whether it holds together. For every condition that a quantum theory of forces has to
 // meet there is a pair of scales. js/gauge.js works them out, demos/parts/universe.js has the presets and the words, demos/parts/universe-view.js the pictures and the
-// hand, demos/parts/universe-dark.js the ideas for dark matter and gravity, universe-groups.js the chart of all symmetry groups, clumping.js how matter clumps,
+// hand, demos/parts/universe-dark.js the ideas for dark matter and gravity, universe-groups.js the chart of all symmetry groups, clumping.js how matter clumps, galaxy.js, galaxy-run.js and galaxy-view.js how a galaxy turns,
 // demos/parts/universe-tools.js the controls that only the site has, and docs/universe.md what it all means.
 
 import { STORY, choice, define, range } from "./kit/define.js";
@@ -14,6 +14,10 @@ import { SCHEMES } from "./parts/universe-colours.js";
 import { DARK, GRAVITY, LARGE, massText, withDark, withoutDark } from "./parts/universe-dark.js";
 import { told } from "./parts/universe-groups.js";
 import { Clumping, FILM, aged } from "./parts/clumping.js";
+import { USUAL } from "./parts/galaxy.js";
+import { GALAXIES } from "./parts/galaxy-data.js";
+import { Spinning } from "./parts/galaxy-run.js";
+import { far, figures, gist, rounded, scientific } from "./parts/galaxy-view.js";
 import { bench } from "./parts/universe-tools.js";
 
 const { abs, cos, exp, floor, max, min, sign, sin, sqrt } = Math;
@@ -42,10 +46,11 @@ export class Universe {
   glide = new Map(); // where a particle was before its charge changed, and when
   group = null; // the symmetry group that is looked at
   clumps = null;
+  spinning = null;
   #known = null;
   #random;
   #calm = 0; // when all but the film is at rest
-  get end() { return max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
+  get end() { return this.params.show === "galaxy" ? Infinity : max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
   constructor(params, { random = () => 0.5 } = {}) {
     this.params = params;
     this.#random = random;
@@ -55,6 +60,7 @@ export class Universe {
     this.now = { ...this.full, fermions: {}, scalars: {} };
     this.#show();
     this.#film();
+    this.#spin();
   }
   #made() {
     const { universe: it, missing } = withDark(universe(this.params.universe, this.params.families), this.params.dark);
@@ -66,6 +72,16 @@ export class Universe {
     if (this.params.show !== "clumping" || this.clumps) return;
     this.clumps = new Clumping(this.#random);
     this.reel = 0; // seconds of it that have been shown
+  }
+  /** Lets a galaxy turn where that is what shows. */
+  #spin() {
+    if (this.params.show !== "galaxy") return;
+    if (this.spinning) this.spinning.set(galaxyOf(this.params));
+    else this.spinning = new Spinning(galaxyOf(this.params), this.#random);
+  }
+  /** Lines the marked stars of the galaxy up again. */
+  line() {
+    this.spinning?.line();
   }
   /** The film once more, from other ripples. */
   sky() {
@@ -140,6 +156,7 @@ export class Universe {
     }
     this.t = to;
     if (this.params.show === "clumping") this.clumps.to((this.reel += by) / FILM);
+    if (this.params.show === "galaxy") this.spinning.advance(by);
   }
   set(params, changed) {
     if (changed.includes("universe")) return false;
@@ -164,6 +181,7 @@ export class Universe {
     this.params = params;
     this.#weigh();
     this.#film();
+    this.#spin();
     return true;
   }
 
@@ -326,6 +344,7 @@ export class Universe {
       tray: this.#tray(), order: [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)],
       universe: this.full, coming: this.now !== this.full && this.script.length > 0 && !this.touched,
       missing: this.missing, group: this.group, clumps: this.params.show === "clumping" ? this.clumps.frame() : null,
+      galaxy: this.params.show === "galaxy" ? this.spinning.frame() : null,
     };
   }
 }
@@ -336,6 +355,12 @@ function same(u, a, b) {
 
 /** A setting that shows only beside the pictures that it changes most. It holds in all of them. */
 const beside = (...views) => ({ when: ({ show }) => views.includes(show) });
+/** The settings of the galaxy, as galaxy.js takes them. The bulge's stars are heavier for their light than those of the disc, always by the same factor. */
+const galaxyOf = (p) => ({
+  galaxy: p.galaxy, dark: p.dark, gravity: p.gravity, stars: p.stars, bulge: (p.stars * USUAL.bulge) / USUAL.stars, halo: p.weight < 8 ? null : 10 ** p.weight, spread: p.spread,
+  light: 10 ** p.light, scatter: p.scatter, range: p.range, extra: p.extra, screen: p.screen,
+});
+const turning = (p) => p.show === "galaxy";
 const PLAIN = { universe: "ours", families: 3, dark: "none", gravity: "einstein" };
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 /** What a picked particle is, in a sentence. */
@@ -376,14 +401,23 @@ export default define({
   backends: ["js", "rust"],
   thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
   params: {
-    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"]], "balance"),
+    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"], ["galaxy", "Galaxy"]], "balance"),
     colours: choice("Colours", SCHEMES, "plain", { look: true, ...beside("balance", "forces", "lagrangian", "groups") }),
     universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe, beside("balance", "forces", "lagrangian", "groups")),
-    dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark, beside("balance", "lagrangian")),
-    gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity, beside("forces", "lagrangian")),
+    dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark, beside("balance", "lagrangian", "galaxy")),
+    gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity, beside("forces", "lagrangian", "galaxy")),
+    galaxy: choice("Galaxy", Object.entries(GALAXIES).map(([id, { words }]) => [id, words]), USUAL.galaxy, beside("galaxy")),
     families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, ...beside("balance", "forces"), note: "Copies of each kind of matter. Nobody knows why ours has three." }),
+    stars: range("Weight of the stars", [0.1, 1, 0.05], USUAL.stars, { advanced: true, when: turning, text: (v) => `${v} suns for the light of one`, note: "In infrared light. 0.5 is what the colours of stars tell, and nobody knows it better than to a quarter or so." }),
+    weight: range("Mass of the halo", [7.95, 13, 0.05], 7.95, { advanced: true, when: (p) => turning(p) && p.dark !== "none", text: (v) => (v < 8 ? "what fits best" : `${scientific(10 ** v)} suns`), note: "At the left end the lab takes the one that comes closest to the measured speeds." }),
+    spread: range("How dense its middle is", [-0.3, 0.3, 0.01], USUAL.spread, { advanced: true, when: (p) => turning(p) && p.dark !== "none", text: (v) => `${(10 ** v).toFixed(2)}×`, note: "How much smaller its core is than usual for a halo of this mass. Simulations scatter by about 1.3 times either way." }),
+    light: range("Mass of the axion", [-22.5, -3, 0.1], -5.2, { advanced: true, when: (p) => turning(p) && p.dark === "axion", text: (v) => `${scientific(10 ** v)} eV`, note: "About 6 × 10⁻⁶ eV also explains a riddle of the strong force. Below 10⁻²⁰ eV its waves get as long as the middle of a galaxy." }),
+    scatter: range("How much it scatters", [0.1, 10, 0.1], USUAL.scatter, { advanced: true, log: true, when: (p) => turning(p) && p.dark === "hidden", text: (v) => `${v} cm²/g`, note: "The area that a gram of it has for its own kind. Clusters of galaxies allow 0.13." }),
+    range: range("Gravity reaches about", [10, 5000, 10], USUAL.range, { advanced: true, log: true, when: (p) => turning(p) && p.gravity === "massive", text: far, note: "The heavier a graviton, the shorter: ħ/mc." }),
+    extra: range("The scalar's pull, against gravity", [0, 1, 0.01], 0.33, { advanced: true, when: (p) => turning(p) && p.gravity === "scalar", text: (v) => `${Math.round(100 * v)}%`, note: "One third is what theories have that change the curvature in Einstein's equation, f(R)." }),
+    screen: range("It hides inside", [0, 40, 0.5], USUAL.screen, { advanced: true, when: (p) => turning(p) && p.gravity === "scalar", text: (v) => `${v} kpc`, note: "In dense places such a field can hide. It must do so near the sun." }),
     top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as can be, and nobody knows what holds beyond. The chart always reaches past the energy where the forces start." }),
-    dimensions: range("Extra dimensions", [2, 6, 1], 2, { advanced: true, whole: true, when: (p) => p.gravity === "extra", note: `They are small circles that only gravity feels. The line is drawn for the lowest scale that the LHC leaves, ${Object.entries(LARGE).map(([n, v]) => `${v / 1000} TeV for ${n}`).join(", ")}.` }),
+    dimensions: range("Extra dimensions", [2, 6, 1], 2, { advanced: true, whole: true, when: (p) => p.gravity === "extra" && !turning(p), note: `They are small circles that only gravity feels. The line is drawn for the lowest scale that the LHC leaves, ${Object.entries(LARGE).map(([n, v]) => `${v / 1000} TeV for ${n}`).join(", ")}.` }),
     charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
       look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes 1/α three fifths as large. It counts only where the matter could be part of such a force.",
     }),
@@ -396,25 +430,29 @@ export default define({
     "So much matter that the strong force is weak": { ...PLAIN, families: 9, show: "forces" },
     "Gravity with extra dimensions": { ...PLAIN, gravity: "extra", show: "forces", top: 8 },
     "Matter clumps, with dark matter and without": { ...PLAIN, show: "clumping" },
+    "A galaxy turns too fast": { ...PLAIN, show: "galaxy" },
+    "A galaxy in its dark halo": { ...PLAIN, dark: "triplet", show: "galaxy" },
+    "A galaxy with MOND": { ...PLAIN, gravity: "mond", show: "galaxy" },
     "All symmetry groups": { ...PLAIN, show: "groups" },
     "The equation of our universe": { ...PLAIN, show: "lagrangian" },
     "The equation of one force": { ...PLAIN, universe: "georgi", show: "lagrangian" },
   },
   clock: { unit: "s", pace: () => 1, step: 0.25, rest: null, hold: false },
-  still: (p) => (p.show === "clumping" ? FILM : 5.9 + (p.universe === "empty" ? -4 : 0)),
+  still: (p) => (p.show === "clumping" ? FILM : p.show === "galaxy" ? 4 : 5.9 + (p.universe === "empty" ? -4 : 0)),
   simulate: (params, { random }) => new Universe(params, { random }),
   readings: ({ free, conditions, forces, states }) => ({
     possible: free ? 1 : 0, scales: conditions.length, tipped: conditions.filter((c) => !c.ok).length, states, ...Object.fromEntries(forces.map((f) => [`b_${f.name}`, f.slope])),
   }),
   buttons: [
-    { label: "Undo", act: "undo", off: ({ undone }) => !undone, when: ({ show }) => show !== "clumping" },
+    { label: "Undo", act: "undo", off: ({ undone }) => !undone, when: ({ show }) => show !== "clumping" && show !== "galaxy" },
+    { label: "Line the stars up again", act: "line", when: turning },
     { label: "Another sky", act: "sky", when: ({ show }) => show === "clumping" },
   ],
 
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "Five pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
+      label: "Six pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. The sixth is a galaxy from above, as it was measured and as the chosen gravity and dark matter have it, over a chart of the speeds. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
     }),
     chart: canvas(chart, { label: "The strength of each force and of gravity against energy, as 1 over α" }),
   },
@@ -434,6 +472,7 @@ export default define({
     const story = () => {
       if (f.refused) return `That doesn't work: ${f.refused}.`;
       if (f.clumps) return film(f.clumps);
+      if (f.galaxy) return gist(f.galaxy);
       if (p.show === "groups") return f.group ? told(f.group) : "Every force rests on a symmetry, and these are all that there can be: four families that go on for ever, five that belong to none, and U(1). Tap one to see what it is, and add it to your universe.";
       if (f.coming) return "Particle by particle, a universe comes together. Each one tips some scales, and only all of them together leave every scale level.";
       if (f.missing) return `That kind of dark matter can't be here: ${f.missing}.`;
@@ -455,6 +494,13 @@ export default define({
           ...[["dark", "Dark matter"], ["gas", "Gas with dark matter"], ["bare", "Gas without it"]].map(([key, words]) => [`${words}, lumpiness`, rough[key] ? String(Number(rough[key].toPrecision(2))) : "0"])],
       };
     }
+    if (f.galaxy) {
+      const { gone, off, points } = f.galaxy;
+      return {
+        story: story(), figure: gone ? ["None", "of the stars stays"] : [`${rounded(off)} km/s`, "off the measured speeds, on average"], bar: { value: gone ? 0 : max(0, 1 - off / max(...points.map(([, v]) => v))), mark: null },
+        key: "1/α of each force against energy: this belongs to the other pictures.", rows: figures(f.galaxy),
+      };
+    }
     return {
       story: story(),
       figure: [f.conditions.length ? `${f.conditions.length - tipped.length} of ${f.conditions.length}` : "None", f.conditions.length ? `scale${f.conditions.length === 1 ? "" : "s"} level` : "scales, so none can tip"],
@@ -474,6 +520,8 @@ export default define({
     ["Gravity among the forces", "Gravity pulls at energy itself, so it grows with the square of the energy, while the other forces hardly change. That is why its line falls like a cliff near 10^19 GeV. Gravitons carry it, as photons carry light, and at low energies that is a sound quantum theory. Beyond the cliff nobody knows. “Gravity” has other ideas. MOND, which does without dark matter, has no quantum theory, so it has no line."],
     ["All the symmetries", "Wilhelm Killing and Élie Cartan found around 1890 that there are no others. The little pictures are Dynkin diagrams, a complete description of each group. SU(3) is our strong force and SU(2) our weak one. The families go on for ever, and the chart stops at eight charges. Some small groups are the same as others, and say so."],
     ["How matter clumps", "A flat piece of space 330 million light years wide, which grows with the universe, with 16 384 points for each kind of matter. Each pulls at all others. The first ripples are those that the afterglow of the Big Bang shows, the same in both universes. Real gas also has pressure, cools and makes stars, and that isn't in here. The two squares of gas are compared when their universes have the same size."],
+    ["How a galaxy turns", "Five galaxies as they were measured, from the SPARC catalogue (Lelli, McGaugh and Schombert, 2016). On the left the stars go round as fast as the gas there does. On the right are the same stars, as fast as the gravity and the dark matter that you choose would have them, and rings show where the marked ones really are. From the light the lab knows how much the stars and the gas weigh. Dots are drawn where the light is, with fainter ones for gas, and shade is dark matter, which nobody can see."],
+    ["What the galaxy can't tell", "The mass of a dark halo is fitted to the speeds, and its shape comes from simulations, so a good fit shows that a halo could be there and not that it is. All heavy and slow kinds of dark matter give the same curve. With MOND nothing is fitted. An error in the distance or the tilt of a galaxy moves the whole curve, and isn't in the bars. A disc is weighed as it is with Einstein's gravity, and as if it were a ball in the other theories."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
     ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has."],

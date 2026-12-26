@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the WebAssembly that the benchmark page, demo/gpu/, times: the library's own module, and the stepper that keeps its wave, plain
-# and with SIMD. And rows-simd.wasm, the passes of js/fluid.js, which the quantum fluid goes by where Rust or a graphics card works it out.
+# and with SIMD. And rows-simd.wasm, the passes of js/fluid.js, which the quantum fluid goes by where Rust or a graphics card works it out,
+# and the camera's picture of the photon pairs.
 # Needs the pinned Rust toolchain (rust/rust-toolchain.toml); rustup fetches it.
 #     tools/build_wasm.sh OUT     OUT/qmkit.wasm, OUT/stepper.wasm, OUT/stepper-simd.wasm and OUT/rows-simd.wasm
 set -euo pipefail

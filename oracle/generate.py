@@ -1185,7 +1185,7 @@ for n, t, field, twist in [
     add("spin.squeezing.fisher", p, max(mp.eigsy(spread, eigvals_only=True)), 1e-9)
 
 # --- a condensate: polylogarithms, the cloud summed along the line of sight, and the growth of the core by a Taylor series solver ------------------
-for order in (2, 3):
+for order in (2, 3, 4):
     for zz in (0.0, 0.03, 0.4999, 0.5, 0.9, 0.99999, 1.0):
         add("condensate.polylog", {"order": order, "z": zz}, mp.re(mp.polylog(order, mp.mpf(zz))) if zz else 0, 1e-13)
 gas = {"atoms": 5000.0, "axial": 0.4, "radial": 1.1, "a": 0.004, "m": 0.9, "hbar": 1.2}
@@ -1221,6 +1221,48 @@ for axial, radial, flight in [(0.3, 1.0, 5.0), (1.0, 0.4, 12.0), (0.05, 1.0, 2.0
     mp.mp.dps = 40
     for i, name in ((0, "axial"), (2, "radial")):
         add("condensate.scales", {**gas, "axial": axial, "radial": radial, "flight": flight, "along": name}, end[i], 1e-7)
+
+# --- a Fermi gas: integrals over its occupied levels, whose number below E in a trap is (E/ħω̄)³/6, and over its density along the line of sight ----------
+mp.mp.dps = 25
+def filled(order, u):
+    """∫ x^{s−1}/(e^{x−u} + 1) dx / (s − 1)!, by quadrature with a break where the occupation falls."""
+    u, top = mp.mpf(u), max(mp.mpf(u), 0)
+    return mp.quad(lambda x: x ** (order - 1) / (mp.exp(x - u) + 1), sorted({mp.mpf(0), top / 2, top, top + 2, top + 8, top + 20, top + 70})) / mp.gamma(order)
+
+
+for order in (2, 3, 4):
+    for u in (-30.0, -2.0, -0.6931, 0.0, 0.3, 0.7, 5.0, 40.0):
+        add("fermi.integral", {"order": order, "u": u}, filled(order, u), 1e-13)
+sea = {"atoms": 5000.0, "axial": 0.4, "radial": 1.1, "m": 0.9, "hbar": 1.2}
+A, wa, wr, gm, gh = (mp.mpf(sea[key]) for key in ("atoms", "axial", "radial", "m", "hbar"))
+wm = mp.cbrt(wa * wr * wr)
+EF = gh * wm * mp.cbrt(6 * A)
+for t in (0.02, 0.3, 1.0, 2.5):
+    T = mp.mpf(t) * EF
+    # The levels up to the energy E: (E/ħω̄)³/6 of them, so E²/2(ħω̄)³ to a unit of energy.
+    mu = T * mp.findroot(lambda u: (T / (gh * wm)) ** 3 * filled(3, u) / A - 1, {0.02: 50, 0.3: 2.4, 1.0: -1.8, 2.5: -4.5}[t])
+    add("fermi.chemical", {**sea, "t": t}, mu, 1e-11, 1e-11 * float(EF))
+    energy = 3 * T * (T / (gh * wm)) ** 3 * filled(4, mu / T) / A
+    add("fermi.energy", {**sea, "t": t}, energy, 1e-12)
+    add("fermi.occupation", {**sea, "t": t, "E": 0.8 * float(EF)}, 1 / (mp.exp((mp.mpf(0.8 * float(EF)) - mu) / T) + 1), 1e-10)
+    # Half of the energy is in the trap, a third of that half along each axis, and a flight adds the speeds.
+    add("fermi.cloud", {**sea, "t": t, "flight": 1.5, "along": "axial"}, mp.sqrt(energy / (3 * gm)) * mp.sqrt(1 / wa**2 + mp.mpf(1.5) ** 2), 1e-12)
+    # The density from the momenta that are filled at each place: ∫ 4πp²/(2πħ)³ of the occupation, then along the line of sight.
+    x0, y0 = mp.mpf("0.7"), mp.mpf("-0.4")
+    there = lambda s: (mu - gm * (wa**2 * x0**2 + wr**2 * (y0**2 + s * s)) / 2) / T
+    thick = lambda u: (2 * gm * T) ** mp.mpf(1.5) / (4 * pi**2 * gh**3) * mp.gamma(mp.mpf(3) / 2) * -mp.re(mp.polylog(mp.mpf(3) / 2, -mp.exp(u)))
+    edge = mp.sqrt(max(2 * (mu - gm * (wa**2 * x0**2 + wr**2 * y0**2) / 2) / gm, 0)) / wr
+    width = mp.sqrt(T / gm) / wr
+    mp.mp.dps = 16
+    if t >= 0.3:
+        add("fermi.column", {**sea, "t": t, "x": 0.7, "y": -0.4}, 2 * mp.quad(lambda s: thick(there(s)), sorted({mp.mpf(0), edge / 2, edge, edge + 2 * width, edge + 5 * width, edge + 12 * width})), 1e-9)
+    mp.mp.dps = 25
+# At absolute zero every momentum up to the local Fermi momentum is filled.
+room = lambda s: EF - gm * (wa**2 * mp.mpf("0.7") ** 2 + wr**2 * (mp.mpf("0.4") ** 2 + s * s)) / 2
+edge = mp.sqrt(2 * room(0) / gm) / wr
+add("fermi.column", {**sea, "t": 0.0, "x": 0.7, "y": -0.4}, 2 * mp.quad(lambda s: mp.re(2 * gm * room(s)) ** mp.mpf(1.5) / (6 * pi**2 * gh**3), [0, edge * (1 - mp.mpf(10) ** -22)]), 1e-11)
+add("fermi.energy", {**sea, "t": 0.0}, 3 * EF / 4, 1e-14)
+mp.mp.dps = 40
 
 # --- teleportation: three qubits as a density matrix, projected on each of Alice's four answers ------------------------------------------------------
 def kron(*ms):

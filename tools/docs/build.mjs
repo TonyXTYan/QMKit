@@ -49,6 +49,7 @@ export const CONTENTS = [
     ["feedback", "docs/feedback.md", "Measurement and feedback"],
     ["gauge", "docs/gauge.md", "Gauge theories"],
     ["universe", "docs/universe.md", "Your own universe"],
+    ["galaxy", "docs/galaxy.md", "How a galaxy turns"],
   ]],
   ["Labs", [
     ["embed", "docs/embed.md", "In your own page or slides"],
@@ -61,7 +62,9 @@ export const CONTENTS = [
     ["collapse", "docs/collapse.md", "Quantum or collapse"],
     ["decoherence", "docs/decoherence.md", "Three ways to decohere"],
     ["polarisers", "docs/polarisers.md", "Three polarisers"],
+    ["spdc", "docs/spdc.md", "Photon pairs from a crystal"],
     ["epr", "docs/epr.md", "The EPR argument of 1935"],
+    ["fermi-sea", "docs/fermi-sea.md", "Fermi sea and mixtures"],
     ["laser-cooling", "docs/laser-cooling.md", "Laser cooling"],
     ["quantum-pool", "docs/quantum-pool.md", "Quantum pool"],
     ["gate-noughts", "docs/gate-noughts.md", "Noughts and gates"],

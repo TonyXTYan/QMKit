@@ -95,7 +95,7 @@ const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: 
  * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour.
  */
 export function huesOf({ params: { colours, show }, frame: { forces }, theme = PLAIN }) {
-  if (show === "clumping") return null; // nothing there is a particle of this universe
+  if (show === "clumping" || show === "galaxy") return null; // nothing there is a particle of this universe
   const { matter, carriers, steps, bar, ink } = theme;
   const force = (name) => carriers[LIKE[name]] ?? null;
   const states = (f, by) => { const all = statesOf(f, forces).map(by); return all.some((it) => it) ? all : null; };

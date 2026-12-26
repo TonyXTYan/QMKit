@@ -3,8 +3,9 @@
 use crate::{bisect, invalid, positive, Result};
 use std::f64::consts::PI;
 
-const ZETA2: f64 = PI * PI / 6.0;
+pub(crate) const ZETA2: f64 = PI * PI / 6.0;
 const ZETA3: f64 = 1.2020569031595942;
+const ZETA4: f64 = PI * PI * PI * PI / 90.0;
 // ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
 const LI2: [(i32, f64); 7] = [
     (2, -1.0 / 4.0),
@@ -23,8 +24,16 @@ const LI3: [(i32, f64); 6] = [
     (10, 1.0 / 870912000.0),
     (12, -1.0 / 63228211200.0),
 ];
+const LI4: [(i32, f64); 6] = [
+    (4, -1.0 / 48.0),
+    (5, -1.0 / 1440.0),
+    (7, 1.0 / 604800.0),
+    (9, -1.0 / 91445760.0),
+    (11, 1.0 / 9580032000.0),
+    (13, -1.0 / 821966745600.0),
+];
 
-fn li(order: i32, z: f64) -> f64 {
+pub(crate) fn li(order: i32, z: f64) -> f64 {
     if z < 0.5 {
         let (mut out, mut power, mut k) = (0.0, z, 1);
         while power > 1e-18 * z && k < 80 {
@@ -36,19 +45,29 @@ fn li(order: i32, z: f64) -> f64 {
     }
     let u = z.ln();
     if u == 0.0 {
-        return if order == 2 { ZETA2 } else { ZETA3 };
+        return match order {
+            2 => ZETA2,
+            3 => ZETA3,
+            _ => ZETA4,
+        };
     }
     let tail = |table: &[(i32, f64)]| table.iter().map(|&(k, c)| c * u.powi(k)).sum::<f64>();
-    if order == 2 {
-        ZETA2 + u * (1.0 - (-u).ln()) + tail(&LI2)
-    } else {
-        ZETA3 + ZETA2 * u + u * u / 2.0 * (1.5 - (-u).ln()) + tail(&LI3)
+    match order {
+        2 => ZETA2 + u * (1.0 - (-u).ln()) + tail(&LI2),
+        3 => ZETA3 + ZETA2 * u + u * u / 2.0 * (1.5 - (-u).ln()) + tail(&LI3),
+        _ => {
+            ZETA4
+                + ZETA3 * u
+                + ZETA2 * u * u / 2.0
+                + u.powi(3) / 6.0 * (11.0 / 6.0 - (-u).ln())
+                + tail(&LI4)
+        }
     }
 }
 
 pub fn polylog(order: i64, z: f64) -> Result<f64> {
-    if order != 2 && order != 3 {
-        return invalid(format!("order must be 2 or 3, got {order}"));
+    if !(2..=4).contains(&order) {
+        return invalid(format!("order must be 2, 3 or 4, got {order}"));
     }
     if !(0.0..=1.0).contains(&z) {
         return invalid(format!("z must lie in [0, 1], got {z}"));
@@ -73,7 +92,7 @@ pub struct Trap {
     pub eta: f64,
 }
 
-fn flown(flight: f64) -> Result<()> {
+pub(crate) fn flown(flight: f64) -> Result<()> {
     if !(flight >= 0.0) {
         return invalid(format!("flight must not be negative, got {flight}"));
     }

@@ -33,6 +33,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | `uncertainty` | the tangent, by as much as `sigma_error` says, or the number of samples. See [When the tangent is not enough](units.md#when-the-tangent-is-not-enough) |
 | `fock` | round-off, and the room you give it: `coherent` and `beam_splitter` say what did not fit |
 | `condensate` | the model: many atoms, Thomas–Fermi shape, interactions to first order |
+| `fermi` | the model: many atoms that do not interact, each place taken as a gas of its own |
 | `cooling` | the model: one ground state, and a rule for which light saturates a moving atom. [Against the optical Bloch equations](laser-cooling.md#which-light-saturates-an-atom) the push is off by 1% to 10% of the largest one |
 | `shor` | memory and patience: moduli up to 8192 and registers up to 26 qubits |
 

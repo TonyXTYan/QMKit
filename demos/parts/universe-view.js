@@ -1,11 +1,12 @@
 // The pictures of demos/universe.js: the particles by their charge with a pair of scales for each condition, the strengths of the forces against energy, the
-// Lagrangian, and with universe-groups.js and clumping.js all symmetry groups and matter as it clumps. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
+// Lagrangian, and with universe-groups.js and clumping.js all symmetry groups and matter as it clumps, and with galaxy-view.js a galaxy that turns. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
 
 import { axes, power } from "../kit/axes.js";
 import { SANS, SERIF, disc, polyline } from "../kit/draw.js";
 import { lagrangian, said, verdict } from "./universe.js";
 import { drawKey, huesOf, keyHigh, single, stripes } from "./universe-colours.js";
 import { drawClumping } from "./clumping.js";
+import { distanceAt, drawGalaxy } from "./galaxy-view.js";
 import { drawGroups, forceFor, groupAt, groupBeside } from "./universe-groups.js";
 import { Fraction } from "../../js/gauge.js";
 
@@ -594,7 +595,8 @@ export function draw(c, given) {
   const { h, w, room = 0, hues, theme } = state;
   if (hues && keyHigh(state)) drawKey(c, 14, h - room - keyHigh(state), w - 24, hues, theme);
   const { show } = state.params;
-  if (show === "groups" || show === "clumping") (show === "groups" ? drawGroups : drawClumping)(c, { ...state, room: under(state) });
+  const more = { groups: drawGroups, clumping: drawClumping, galaxy: drawGalaxy }[show];
+  if (more) more(c, { ...state, room: under(state) });
   else ({ balance: stage, forces: strengths, lagrangian: equation })[show](c, state);
 }
 export const chart = (c, state) => strengths(c, { ...state, hues: huesOf(state), keyless: true, hands: false, keep: {} });
@@ -638,6 +640,7 @@ export const hand = {
       return "loose";
     }
     if (params.show === "clumping") return false;
+    if (params.show === "galaxy") { keep.at = distanceAt({ ...state, room: under(state) }, p); return "loose"; }
     if (params.show === "groups") {
       const it = groupAt({ ...state, room: under(state) }, p);
       if (it?.add) tell(view, "force", "add", forceFor(frame.group));
@@ -710,22 +713,24 @@ export const hand = {
   },
   over(p, state) {
     const { keep, params } = state;
-    const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group]);
+    const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group, keep.at]);
+    keep.at = params.show === "galaxy" ? distanceAt({ ...state, room: under(state) }, p) : null;
     const group = params.show === "groups" ? groupAt({ ...state, room: under(state) }, p) : null;
     keep.group = group?.add ? "add" : group?.name;
     keep.near = params.show === "balance" ? trayed(state).findIndex((it) => inside(it.box, p)) : -1;
     keep.over = params.show === "forces" ? pointAt(state, p)?.name : undefined;
     const l = params.show === "lagrangian" ? lineAt(state, p) : null;
     keep.line = l?.field ?? l?.force;
-    return JSON.stringify([keep.near, keep.over, keep.line, keep.group]) !== was;
+    return JSON.stringify([keep.near, keep.over, keep.line, keep.group, keep.at]) !== was;
   },
   leave(_, { keep }) {
     keep.near = -1;
+    keep.at = null;
     keep.over = keep.line = keep.group = undefined;
   },
   /** Left and right go from particle to particle, up and down change the charge of the one that is picked, + and − how often it is there, and Delete takes it out. */
   key(key, { frame, params }, view) {
-    if (params.show === "forces" || params.show === "clumping") return false;
+    if (params.show === "forces" || ["clumping", "galaxy"].includes(params.show)) return false;
     if (params.show === "groups") {
       if (/^Arrow/u.test(key)) return tell(view, "look", groupBeside(frame.group ?? "", key)), true;
       if (key === "Escape" && frame.group) return tell(view, "look", null), true;
