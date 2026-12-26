@@ -131,6 +131,23 @@ class Gas:
         rest = self.g / 2 * (n - self.density) ** 2
         return (moving + float(np.sum(rest if V is None else rest + self._real(V) * n))) * self.grid.dA
 
+    def motion(self, psi):
+        """Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential."""
+        weights = np.abs(np.fft.fft2(self._wave(psi))) ** 2
+        per = self.grid.dA / weights.size
+        total = float(np.sum(weights))
+        mass = self.m * per * total
+        if not math.isfinite(mass) or mass <= 0:
+            raise ValueError("motion needs a finite positive total mass")
+        x, y = (float(np.sum(s * weights)) for s in self._slope)
+        px, py = self.hbar * per * x, self.hbar * per * y
+        vx, vy = px / mass, py / mass
+        bulk = (px * vx + py * vy) / 2
+        # Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+        spread = sum((s - a / total) ** 2 + (k - s) ** 2 for k, s, a in zip(self._k, self._slope, (x, y)))
+        internal = self.hbar**2 / (2 * self.m) * per * float(np.sum(weights * spread))
+        return {"mass": mass, "px": px, "py": py, "vx": vx, "vy": vy, "kinetic": bulk + internal, "bulk": bulk, "internal": internal}
+
     def _parts(self, psi, inside):
         """√n·v and ∇√n, each along x and y, and the squeezing."""
         psi = self._wave(psi)

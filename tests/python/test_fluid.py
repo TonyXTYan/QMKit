@@ -85,6 +85,40 @@ def test_bogoliubov_modes_diagonalise_the_small_wave_equations(qm):
             gas.bogoliubov(bad)
 
 
+def test_a_uniform_boost_preserves_kinetic_energy_in_the_centre_of_mass_frame(qm):
+    g = qm.Grid2D.periodic((32, 16), (12.0, 9.0), (3.0, -1.0))
+    gas = qm.fluid.gas(g, g=0.9, density=1.2, m=0.8, hbar=1.1)
+    psi = smooth(g, 11)
+    kx, ky = 2 * g.gx.dk, -g.gy.dk
+    u, v = gas.hbar * kx / gas.m, gas.hbar * ky / gas.m
+    a = gas.motion(psi)
+    b = gas.motion(psi * np.exp(1j * (kx * g.x[:, None] + ky * g.y)))
+    mass = gas.m * g.norm(psi)**2
+    assert a["mass"] == pytest.approx(mass) and b["mass"] == pytest.approx(mass)
+    assert b["px"] == pytest.approx(a["px"] + mass * u) and b["py"] == pytest.approx(a["py"] + mass * v)
+    assert b["vx"] == pytest.approx(a["vx"] + u) and b["vy"] == pytest.approx(a["vy"] + v)
+    assert b["kinetic"] == pytest.approx(a["kinetic"] + u * a["px"] + v * a["py"] + mass * (u**2 + v**2) / 2)
+    assert b["internal"] == pytest.approx(a["internal"], rel=1e-12)
+    assert b["bulk"] + b["internal"] == pytest.approx(b["kinetic"])
+    assert a["kinetic"] + gas.g / 2 * g.integrate((abs(psi)**2 - gas.density)**2) == pytest.approx(gas.energy(psi))
+
+
+def test_motion_keeps_small_ripples_and_the_energy_of_the_shortest_wave(qm):
+    g = qm.Grid2D.periodic((32, 16), (2 * math.pi, 1.0))
+    gas = qm.fluid.gas(g)
+    phase = np.exp(1j * g.x[:, None]) * np.ones(g.ny)
+    assert gas.motion(phase)["internal"] < 1e-25
+    # A tiny second wave has energy well below one rounding unit of the total.
+    ripple = gas.motion(phase**7 * (1 + 1e-9 * phase))
+    assert math.isclose(ripple["internal"], math.pi * 1e-18, rel_tol=1e-5)
+    alternating = (-1.0)**np.arange(g.nx)[:, None] * np.ones(g.ny)
+    out = gas.motion(alternating)
+    assert out["bulk"] == 0 and out["internal"] == pytest.approx(gas.energy(alternating))
+    for bad in (np.zeros(g.shape), np.full(g.shape, np.nan), np.ones((16, 32))):
+        with pytest.raises(ValueError):
+            gas.motion(bad)
+
+
 def test_the_parts_add_up_to_the_energy(qm):
     g = qm.Grid2D.periodic((64, 64), (20.0, 20.0))
     gas = qm.fluid.gas(g, g=1.4, density=0.8, m=0.9, hbar=1.1)

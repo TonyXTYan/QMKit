@@ -56,6 +56,20 @@ member[FluidGas, "energy", {"psi", "V" -> None}, Module[{p = #, psi, n, moving, 
   rest = p["g"]/2 (n - p["density"])^2 + If[p["V"] === None, 0, fluidWave[p, p["V"]] n];
   N[moving + Total[rest, 2]] p["grid"]["dA"]] &]
 
+(* Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential. *)
+member[FluidGas, "motion", {"psi"}, Module[{p = #, weights, per, total, mass, first, momentum, velocity, bulk, spread, internal},
+  weights = abs2[spectrumOf[fluidWave[p, p["psi"]]]];
+  per = p["grid"]["dA"]/Length[Flatten[weights]]; total = Total[weights, 2];
+  mass = p["m"] per total;
+  If[Not[TrueQ[0 < mass < Infinity]], refuse["motion needs a finite positive total mass"]];
+  first = Total[# weights, 2] & /@ p["slopes"];
+  momentum = p["hbar"] per first; velocity = momentum/mass; bulk = momentum.velocity/2;
+  (* Centre before squaring. A Nyquist wave has energy but no signed momentum. *)
+  spread = Total[MapThread[(#2 - #3/total)^2 + (#1 - #2)^2 &, {p["waves"], p["slopes"], first}]];
+  internal = p["hbar"]^2/(2 p["m"]) per Total[weights spread, 2];
+  <|"mass" -> mass, "px" -> momentum[[1]], "py" -> momentum[[2]], "vx" -> velocity[[1]], "vy" -> velocity[[2]],
+    "kinetic" -> bulk + internal, "bulk" -> bulk, "internal" -> internal|>] &]
+
 (* sqrt(n) v and the slope of sqrt(n), each along x and y, and the squeezing. *)
 fluidParts[p_] := Module[{psi = fluidWave[p, p["psi"]], size, parts},
   size = Abs[psi];

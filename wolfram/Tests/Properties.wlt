@@ -348,6 +348,11 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
 VerificationTest[Module[{r = FluidGas[Grid2DPeriodic[16, 16], g, n, m, h], flat, positive = {g > 0, n > 0, m > 0, h > 0, k > 0, t > 0, w > 0, a > 0}, c}, flat = FluidFlat[a, w, m, h]; c = r["speed"];
     {FullSimplify[r["healing"] c m/h, positive], FullSimplify[flat["strength"] - Sqrt[8 Pi] a/flat["thickness"], positive], FullSimplify[r["frequency", k]^2 - (c k)^2 (1 + (k r["healing"])^2/4), positive]}],
   {1, 0, 0}, TestID -> "a flat quantum fluid, as formulas"]
+VerificationTest[Module[{gas = FluidGas[Grid2DPeriodic[{16, 8}, {20, 30}], 0.9, 1.2, 0.8, 1.1], psi, drift},
+    psi = Table[Exp[2. Pi I (i/16 - j/8)], {i, 0, 15}, {j, 0, 7}]; drift = gas["motion", psi];
+    {near[drift["vx"], 1.1 2 Pi/(0.8 20), 10^-12], near[drift["vy"], -1.1 2 Pi/(0.8 30), 10^-12],
+     drift["internal"] < 10^-24, refused[gas["motion", 0 psi]]}],
+  {True, True, True, True}, TestID -> "a plane wave has only the motion of the centre of mass"]
 VerificationTest[Module[{grid = Grid2DPeriodic[64, 64, {3, -5}], gas, V, inside, want, start, found, psi, first, norm, open, stepper, watch, push},
     gas = FluidGas[grid, 2, 1/2]; V = FluidBox[grid, 48, 5]; inside = 1 - UnitStep[V - 0.02];
     want = {<|"x" -> -7.3, "y" -> 6.2, "sign" -> 1|>, <|"x" -> 12.4, "y" -> -14.6, "sign" -> -1|>, <|"x" -> 18., "y" -> 9.1, "sign" -> -1|>};

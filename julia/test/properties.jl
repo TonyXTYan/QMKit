@@ -1035,6 +1035,12 @@ end
         @test_throws ArgumentError qm.bogoliubov(free, bad)
     end
     psi = 1.1 .+ ripple(1, 0, 0.1) .+ ripple(1, 2, 0.08) .+ im .* (ripple(0, 1, 0.1) .+ ripple(2, -1, 0.05))
+    phase = cispi.(2 .* ((0:31) ./ 32 .- (0:63)' ./ 64))
+    drift = qm.motion(free, phase)
+    @test drift.vx ≈ 1.1 * 2π / (0.8 * 20) && drift.vy ≈ -1.1 * 2π / (0.8 * 30)
+    @test drift.internal < 1e-24 && drift.bulk ≈ drift.kinetic
+    @test qm.motion(free, psi .* phase).internal ≈ qm.motion(free, psi).internal
+    @test_throws ArgumentError qm.motion(free, zero(psi))
     parts = qm.spectra(free, psi)
     @test sum(sum(parts[name]) for name in (:vortical, :sound, :pressure, :squeezed)) * parts.k[2] ≈ qm.energy(free, psi) rtol = 1e-7
     # A hill in the phase makes a flow without vortices, whose spectrum is known.

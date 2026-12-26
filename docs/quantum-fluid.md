@@ -369,6 +369,49 @@ This calculation leaves the classical field of the lab unchanged. The tests obta
 For the theory see C. J. Pethick and H. Smith, *Bose–Einstein Condensation in Dilute Gases*, 2nd ed. (2008), chapter 8.
 For a measurement with light see D. M. Stamper-Kurn and others, [*Physical Review Letters* **83**, 2876 (1999)](https://doi.org/10.1103/PhysRevLett.83.2876).
 
+### How much energy goes into moving the whole cloud?
+
+`motion` takes the mass $M$ from the wave and the momentum $P$ from its current. An observer moving at velocity $u$ measures kinetic energy
+
+```math
+T(u) = T(0) - u\cdot P + \tfrac12 M |u|^2.
+```
+
+This is least at the centre-of-mass velocity $P/M$. The minimum, `internal`, includes the energy of density gradients. The energy of the drift, `bulk`, is $P^2/(2M)$. Both leave out the potential and the interaction.
+The calculation assumes no vector potential. It centres the wavenumbers before squaring them, so a weak ripple can still be measured on a fast flow.
+The shortest wave along an axis carries energy but no signed momentum along that axis. To test a boost by multiplying the field by a plane wave, use whole periods across the grid and keep the occupied modes away from that limit both before and after.
+
+Take two waves running in opposite directions with momenta $+1$ and $-1$, the first twice as large in amplitude. With the total mass set to one, their weights are $4/5$ and $1/5$. Their momentum is $3/5$ and the kinetic energy is $1/2$. The drift contributes $9/50$, leaving $8/25$ in the frame of the cloud.
+
+```python
+sheet = qm.Grid2D.periodic(16, 2 * np.pi)
+pair = (2 * np.exp(1j * sheet.x) + np.exp(-1j * sheet.x)) / (2 * np.pi * np.sqrt(5))
+drift = qm.fluid.gas(sheet).motion(sheet.product(pair, np.ones(16)))
+[drift[key] for key in ("vx", "kinetic", "bulk", "internal")]             # [0.6, 0.5, 0.18, 0.32]
+```
+
+```js
+const sheet = qm.Grid2D.periodic({ n: 16, length: 2 * Math.PI });
+const scale = 2 * Math.PI * Math.sqrt(5);
+const pair = { re: sheet.x.map(x => 3 * Math.cos(x) / scale), im: sheet.x.map(x => Math.sin(x) / scale) };
+const drift = qm.fluid.gas({ grid: sheet }).motion(sheet.product(pair, new Float64Array(16).fill(1)));
+[drift.vx, drift.kinetic, drift.bulk, drift.internal];                     // [0.6, 0.5, 0.18, 0.32]
+```
+
+```julia
+sheet = qm.Grid2D(n = 16, length = 2π)
+pair = (2 .* cis.(sheet.x) .+ cis.(.-sheet.x)) ./ (2π * sqrt(5))
+drift = qm.motion(qm.Fluid.gas(sheet), qm.product(sheet, pair, ones(16)))
+[drift.vx, drift.kinetic, drift.bulk, drift.internal]                      # [0.6, 0.5, 0.18, 0.32]
+```
+
+```wl
+sheet = Grid2DPeriodic[16, 2 Pi];
+pair = (2 Exp[I sheet["x"]] + Exp[-I sheet["x"]])/(2 Pi Sqrt[5]);
+drift = FluidGas[sheet]["motion", Outer[Times, pair, ConstantArray[1, 16]]];
+Lookup[drift, {"vx", "kinetic", "bulk", "internal"}]                      (* {0.6, 0.5, 0.18, 0.32} *)
+```
+
 ### Vortices and the loop
 
 Now a small box of the fluid with a pair of vortices, and a loop that takes the long sound out. `evolve2d` takes the steps, with `g`, and `potential` gives the same steps in another potential:
@@ -506,6 +549,8 @@ fn main() -> qmkit_core::Result<()> {
         let answer = watch.look(&density)?;
         stepper.set_potential(&v.iter().zip(&answer).map(|(v, a)| v + a).collect::<Vec<_>>())?;
     }
+    let drift = gas.motion(&psi)?;
+    assert!((drift.kinetic - drift.bulk - drift.internal).abs() < 1e-10);
     let parts = gas.spectra(&psi, Some(&inside))?;
     let any = gas.spectra_at(&psi, &[0.1, 0.5], Some(&inside))?; // at any k, with no rings
     assert_eq!(any.vortical.len(), 2);
@@ -558,5 +603,5 @@ The library's part is held to the same reference values in every language, from 
 loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.
 
 What is [proved in Lean](proofs.md#a-quantum-fluid) of the statements above: that a step keeps the atoms, and how long it may be; that a loop which answers at once never heats, nor does light that only switches by the sign of $\partial n/\partial t$ itself; that sound fades as asked, and how hard a loop that looks now and
-then may pull; and that the gains of `steadyGains` are those of the filter that has settled, in light of any strength. The equation of sound, the budget between scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are derived with
+then may pull; and that the gains of `steadyGains` are those of the filter that has settled, in light of any strength. The change of kinetic energy between frames, the equation of sound, the budget between scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are derived with
 [SymPy](../tests/symbolic/fluid.py), and so are the lattice that shakes sound up, the vortices between round walls and the number that a quench leaves. The [Wolfram Language](../tests/symbolic/fluid.wls) finds many of these a second time. What becomes of the energy under stirring, in any box, comes from simulations alone. `tests/js/backends.test.mjs` holds Rust and the graphics card to JavaScript.

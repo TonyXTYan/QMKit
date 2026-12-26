@@ -161,6 +161,7 @@ value["fluid", "frequency", p_] := gasOf[p]["frequency", p["k"]]
 value["fluid", name_ /; StringStartsQ[name, "bogoliubov."], p_] := gasOf[p]["bogoliubov", p["k"]][StringDrop[name, 11]]
 value["fluid", "fastest_fading", p_] := gasOf[p]["fastest_fading", p["k"], p["time"]]
 value["fluid", "energy", p_] := gasOf[p]["energy", waveOf[p], Lookup[p, "V", None]]
+value["fluid", name_ /; StringStartsQ[name, "motion."], p_] := gasOf[p]["motion", waveOf[p]][StringDrop[name, 7]]
 value["fluid", name_ /; StringStartsQ[name, "imprint"], p_] := part[name, Extract[gasOf[p]["imprint", waveOf[p], p["vortices"], p["side"]], p["at"] + 1]]
 value["fluid", name_ /; StringStartsQ[name, "settle"], p_] := part[name, Extract[gasOf[p]["settle", waveOf[p], p["V"], p["time"]], p["at"] + 1]]
 value["fluid", "loop", p_] := Module[{watch = gasOf[p]["loop", p["rate"] Exp[-#^2] &, p["time"], p["most"]], density = Abs[waveOf[p]]^2, none},

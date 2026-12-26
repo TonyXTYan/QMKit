@@ -77,6 +77,7 @@ function fluid(name, p)
     startswith(name, "bogoliubov.") && return getproperty(qm.bogoliubov(gas, p["k"]), Symbol(name[12:end]))
     name == "fastest_fading" && return qm.fastest_fading(gas, p["k"], p["time"])
     name == "energy" && return qm.energy(gas, psi; V)
+    startswith(name, "motion.") && return getproperty(qm.motion(gas, psi), Symbol(name[8:end]))
     name in ("settle_re", "settle_im") && return part(name, qm.settle(gas, psi, V, p["time"])[index(p)])
     name in ("imprint_re", "imprint_im") &&
         return part(name, qm.imprint(gas, psi, [(x = v["x"], y = v["y"], sign = v["sign"]) for v in p["vortices"]], p["side"])[index(p)])

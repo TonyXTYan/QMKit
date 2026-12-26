@@ -1,7 +1,7 @@
 "A flat quantum fluid: its energies by scale, its vortices, the flow of energy between scales, and a loop that acts on its sound."
 module Fluid
 
-import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, settle, spectra, spectra_at, vortices, wavenumbers, @nonnegative, @positive
+import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, motion, settle, spectra, spectra_at, vortices, wavenumbers, @nonnegative, @positive
 import ..QMKit: bisect, bogoliubov
 import AbstractFFTs: fft, ifft
 
@@ -62,7 +62,7 @@ Base.show(io::IO, gas::Gas) = print(io, "gas(g = ", gas.g, ", density = ", gas.d
     gas(grid; g = 1, density = 1, m = 1, hbar = 1)
 
 A flat quantum fluid whose usual density is `density`, with the push `g|ψ|²` of its atoms on each other. It has `mu`, `healing`, `speed` (of sound) and
-`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.bogoliubov`, `qm.fastest_fading`, `qm.energy`, `qm.spectra`, `qm.spectra_at`, `qm.vortices`,
+`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.bogoliubov`, `qm.fastest_fading`, `qm.energy`, `qm.motion`, `qm.spectra`, `qm.spectra_at`, `qm.vortices`,
 `qm.flux`, `qm.imprint`, `qm.settle` and `qm.Fluid.loop`.
 """
 function gas(grid::Grid2D; g = 1, density = 1, m = 1, hbar = 1)
@@ -118,6 +118,24 @@ function energy(f::Gas, psi; V = nothing)
     moving = f.hbar^2 / (2 * f.m) * sum(f.k2 .* abs2.(fft(psi))) / length(psi)
     rest = f.g / 2 * sum(abs2, n .- f.density)
     return (moving + rest + (isnothing(V) ? zero(rest) : sum(fits(f.grid, V) .* n))) * f.grid.dA
+end
+
+"Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential."
+function motion(f::Gas, psi)
+    weights = abs2.(fft(wave(f, psi)))
+    per = f.grid.dA / length(weights)
+    total = sum(weights)
+    mass = f.m * per * total
+    isfinite(mass) && mass > 0 || invalid("motion needs a finite positive total mass")
+    x, y = map(s -> sum(s .* weights), f.slope)
+    px, py = f.hbar * per * x, f.hbar * per * y
+    vx, vy = px / mass, py / mass
+    bulk = (px * vx + py * vy) / 2
+    # Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+    spread(k, s, a) = (s - a / total)^2 + (k - s)^2
+    variance = sum(weights .* (spread.(f.k[1], f.slope[1], x) .+ spread.(f.k[2], f.slope[2], y)))
+    internal = f.hbar^2 / (2 * f.m) * per * variance
+    return (; mass, px, py, vx, vy, kinetic = bulk + internal, bulk, internal)
 end
 
 """

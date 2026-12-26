@@ -464,10 +464,19 @@ for k, tau in ((0.9, 0.25), (1.3, 0.6)):
         lo, hi = (mid, hi) if largest(mid) < 0 else (lo, mid)
     add("fluid.fastest_fading", {**bare, "k": k, "time": tau}, lo, 1e-11)
 add("fluid.fastest_fading", {**bare, "k": 2.5, "time": 0.4}, 0, 0, 1e-15)
+lap = apply(Dxx, None, PSI), apply(None, Dyy, PSI)
 for potential in (None, V_):
-    lap = apply(Dxx, None, PSI), apply(None, Dyy, PSI)
     total = mp.fsum(-hb**2 / (2 * m) * mp.re(mp.conj(PSI[q]) * (lap[0][q] + lap[1][q])) + g_ / 2 * (dens[q] - n0) ** 2 + (of(potential)[q] * dens[q] if potential else 0) for q in places)
     add("fluid.energy", {**given, **({"V": potential} if potential else {})}, total * dA, 1e-12)
+
+# Momentum from the current in position space, kinetic energy from the Laplacian.
+mass_ = m * dA * mp.fsum(dens.values())
+px_, py_ = (hb * dA * mp.fsum(mp.im(mp.conj(PSI[q]) * f[q]) for q in places) for f in (px, py))
+kinetic_ = -hb**2 / (2 * m) * dA * mp.fsum(mp.re(mp.conj(PSI[q]) * (lap[0][q] + lap[1][q])) for q in places)
+bulk_ = (px_**2 + py_**2) / (2 * mass_)
+for name, value in (("mass", mass_), ("px", px_), ("py", py_), ("vx", px_ / mass_), ("vy", py_ / mass_),
+                    ("kinetic", kinetic_), ("bulk", bulk_), ("internal", kinetic_ - bulk_)):
+    add(f"fluid.motion.{name}", given, value)
 
 flow = [{q: mp.im(mp.conj(PSI[q]) * f[q]) / abs(PSI[q]) for q in places} for f in (px, py)]
 press = [{q: mp.re(mp.conj(PSI[q]) * f[q]) / abs(PSI[q]) for q in places} for f in (px, py)]

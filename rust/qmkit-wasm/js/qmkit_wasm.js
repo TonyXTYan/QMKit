@@ -1209,6 +1209,10 @@ export function load(bytes) {
     }
     fastestFading(k, time) { return scalarOrArray(k, this._ask(5, time, xs(k))); }
     energy(psi, { V = null } = {}) { return this._ask(6, this.#maybe("V", V), ...this.#psi(psi))[0]; }
+    motion(psi) {
+      const [mass, px, py, vx, vy, kinetic, bulk, internal] = this._ask(15, ...this.#psi(psi));
+      return { mass, px, py, vx, vy, kinetic, bulk, internal };
+    }
     spectra(psi, { inside = null } = {}) { return this.#named(this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi))); }
     spectraAt(psi, k, { inside = null } = {}) {
       const at = xs(k);

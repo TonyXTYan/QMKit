@@ -5150,6 +5150,33 @@ class Gas {
     for (let q = 0; q < size; q++) moving += w.k2[q] * (f.re[q] ** 2 + f.im[q] ** 2);
     return (rest + (this.hbar ** 2 * moving) / (2 * this.m * size)) * dA;
   }
+  /** Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential. */
+  motion(psi) {
+    const { _waves: w, m, hbar, grid: { size, dA } } = this;
+    const f = w.forward(this.#psi(psi));
+    const per = dA / size;
+    let [total, x, y] = [0, 0, 0];
+    for (let q = 0; q < size; q++) {
+      const weight = f.re[q] ** 2 + f.im[q] ** 2;
+      total += weight;
+      x += weight * w.sx[q];
+      y += weight * w.sy[q];
+    }
+    const mass = m * per * total;
+    if (!Number.isFinite(mass) || mass <= 0) throw new RangeError("motion needs a finite positive total mass");
+    const [px, py] = [hbar * per * x, hbar * per * y];
+    const [vx, vy] = [px / mass, py / mass];
+    const bulk = (px * vx + py * vy) / 2;
+    // Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+    const [mx, my] = [x / total, y / total];
+    let variance = 0;
+    for (let q = 0; q < size; q++) {
+      const spread = (w.sx[q] - mx) ** 2 + (w.sy[q] - my) ** 2 + (w.kx[q] - w.sx[q]) ** 2 + (w.ky[q] - w.sy[q]) ** 2;
+      variance += (f.re[q] ** 2 + f.im[q] ** 2) * spread;
+    }
+    const internal = (hbar ** 2 / (2 * m)) * per * variance;
+    return { mass, px, py, vx, vy, kinetic: bulk + internal, bulk, internal };
+  }
   /**
    * The energy by scale, in rings of wavenumbers `k`: that of the flow √n·v around vortices (without divergence) and of sound (without curl), of
    * the slopes of √n, and of the squeezing, where `inside` weighs the places.
@@ -10049,6 +10076,10 @@ function load(bytes) {
     }
     fastestFading(k, time) { return scalarOrArray(k, this._ask(5, time, xs(k))); }
     energy(psi, { V = null } = {}) { return this._ask(6, this.#maybe("V", V), ...this.#psi(psi))[0]; }
+    motion(psi) {
+      const [mass, px, py, vx, vy, kinetic, bulk, internal] = this._ask(15, ...this.#psi(psi));
+      return { mass, px, py, vx, vy, kinetic, bulk, internal };
+    }
     spectra(psi, { inside = null } = {}) { return this.#named(this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi))); }
     spectraAt(psi, k, { inside = null } = {}) {
       const at = xs(k);

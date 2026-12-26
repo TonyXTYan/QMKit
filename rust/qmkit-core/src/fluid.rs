@@ -119,6 +119,22 @@ pub struct Bogoliubov {
     pub structure: f64,
 }
 
+/// Total mass and momentum, centre-of-mass velocity and the split of the kinetic energy.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Motion {
+    pub mass: f64,
+    pub px: f64,
+    pub py: f64,
+    pub vx: f64,
+    pub vy: f64,
+    /// Kinetic energy in the laboratory.
+    pub kinetic: f64,
+    /// Kinetic energy of the centre of mass.
+    pub bulk: f64,
+    /// Kinetic energy in the frame of the centre of mass, including density gradients.
+    pub internal: f64,
+}
+
 /// Where the energy sits, one number to each wavenumber `k`. In rings, the sum of a part times the width of a ring is its energy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spectra {
@@ -316,6 +332,50 @@ impl Gas {
                 .sum::<f64>();
         }
         Ok(sum * self.grid.da())
+    }
+
+    /// The motion of a non-empty cloud, with no vector potential. The field need not be normalised.
+    pub fn motion(&self, psi: &[C64]) -> Result<Motion> {
+        self.grid.check("psi", psi.len())?;
+        let ny = self.grid.gy.n;
+        let waves = self.forward(psi.to_vec());
+        let (mut weight, mut x, mut y) = (0.0, 0.0, 0.0);
+        for (q, z) in waves.iter().enumerate() {
+            let w = z.norm_sqr();
+            weight += w;
+            x += w * self.slope[0][q / ny];
+            y += w * self.slope[1][q % ny];
+        }
+        let per = self.grid.da() / psi.len() as f64;
+        let mass = self.m * per * weight;
+        if !mass.is_finite() || mass <= 0.0 {
+            return invalid("motion needs a finite positive total mass");
+        }
+        let (px, py) = (self.hbar * per * x, self.hbar * per * y);
+        let (vx, vy) = (px / mass, py / mass);
+        let bulk = (px * vx + py * vy) / 2.0;
+        // Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+        let spread = |axis: usize, i: usize, mean: f64| {
+            let s = self.slope[axis][i];
+            (s - mean).powi(2) + (self.k[axis][i] - s).powi(2)
+        };
+        let (mx, my) = (x / weight, y / weight);
+        let variance: f64 = waves
+            .iter()
+            .enumerate()
+            .map(|(q, z)| z.norm_sqr() * (spread(0, q / ny, mx) + spread(1, q % ny, my)))
+            .sum();
+        let internal = self.hbar.powi(2) / (2.0 * self.m) * per * variance;
+        Ok(Motion {
+            mass,
+            px,
+            py,
+            vx,
+            vy,
+            kinetic: bulk + internal,
+            bulk,
+            internal,
+        })
     }
 
     /// The energy by scale: that of the flow √n·v around vortices (without divergence) and of sound (without curl), of the slopes of

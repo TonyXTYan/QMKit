@@ -1882,6 +1882,9 @@ class FluidGas:
     def energy(self, psi, V=None):
         return float(self._ask(6, self._field(V), self._psi(psi))[0])
 
+    def motion(self, psi):
+        return dict(zip(("mass", "px", "py", "vx", "vy", "kinetic", "bulk", "internal"), self._ask(15, self._psi(psi)).tolist()))
+
     def spectra(self, psi, inside=None):
         v = self._ask(7, self._field(inside), self._psi(psi)).reshape(5, -1)
         return dict(zip(("k", "vortical", "sound", "pressure", "squeezed"), v))

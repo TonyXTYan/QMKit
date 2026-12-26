@@ -1708,7 +1708,7 @@ fn feedback_op(a: &mut Args) -> Result<Vec<f64>> {
 /// longest step; 4 k… → the frequency at each; 5 time, k… → the fastest fading at each; 6 has V, V, ψ → energy; 7 has inside, inside, ψ → k, then the four parts; 8 the
 /// same → x, y and sign of each vortex; 9 a count, scales, has V, V, has loop, loop, ψ → held, up, pressure, beams and loop for each scale; 10 time, most, rate of every
 /// wave but the first, the last density and this one → the loop's potential; 11 side, vortices as in 2, ψ → ψ; 12 time, V, ψ → ψ; 13 a count, k…, has
-/// inside, inside, ψ → as 7, at these k; 14 k… → u, v and the static structure factor at each.
+/// inside, inside, ψ → as 7, at these k; 14 k… → u, v and the static structure factor at each. 15 ψ → mass, px, py, vx, vy, kinetic, bulk, internal.
 fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
     fn field<'a>(a: &mut Args<'a>, size: usize) -> Result<Option<&'a [f64]>> {
         Ok(if a.f()? != 0.0 {
@@ -1803,6 +1803,12 @@ fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
                 out.extend([mode.u, mode.v, mode.structure]);
             }
             out
+        }
+        15 => {
+            let t = gas.motion(&a.complex(size)?)?;
+            vec![
+                t.mass, t.px, t.py, t.vx, t.vy, t.kinetic, t.bulk, t.internal,
+            ]
         }
         _ => {
             let (time, v) = (a.f()?, a.slice(size)?);
