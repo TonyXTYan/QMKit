@@ -662,14 +662,19 @@ class SplitStep:
     def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None, g=0.0):
         self._hdr = _grid(grid)
         self.grid, self.dt, self.m, self.hbar, self.g = grid, float(dt), float(m), float(hbar), float(g)
-        self._v = np.asarray(V, dtype=float).ravel()
-        if self._v.size != grid.n:
+        self._v = np.asarray(V, dtype=float)
+        if self._v.shape != (grid.n,):
             raise ValueError(f"V must have one value per grid point ({grid.n})")
-        self._mask = None if mask is None else np.asarray(mask, dtype=float).ravel()
+        self._mask = None if mask is None else np.asarray(mask, dtype=float)
+        if self._mask is not None and self._mask.shape != (grid.n,):
+            raise ValueError(f"mask must have one value per grid point ({grid.n})")
         self.step(np.zeros(grid.n), 1)  # check the arguments now rather than at the first step
 
     def step(self, psi, steps=1):
         steps = _positive_int("steps", steps)
+        psi = np.asarray(psi, dtype=complex)
+        if psi.shape != (self.grid.n,):
+            raise ValueError(f"psi must have one value per grid point ({self.grid.n})")
         mask = [0.0, self._v] if self._mask is None else [1.0, self._v, self._mask]
         return _halves(_call("split_step", self._hdr, self.dt, self.m, self.hbar, self.g, steps, mask, _parts(psi)))
 
@@ -684,7 +689,10 @@ class Coupled:
         if any(e.shape not in ((), (grid.n,)) for e in entries):
             raise ValueError(f"each entry of V must be a number or one value per grid point ({grid.n})")
         self._v = [_parts(np.broadcast_to(e, (grid.n,))) for e in entries]
-        self._mask = [0.0] if mask is None else [1.0, np.asarray(mask, dtype=float)]
+        fields = None if mask is None else np.asarray(mask, dtype=float)
+        if fields is not None and fields.shape != (grid.n,):
+            raise ValueError(f"mask must have one value per grid point ({grid.n})")
+        self._mask = [0.0] if fields is None else [1.0, fields]
         self.step(np.zeros((self.levels, grid.n)))
 
     def step(self, psi, steps=1):

@@ -149,3 +149,24 @@ test("every story has its picture, on a phone, a laptop and a slide", () => {
     }
   }
 });
+
+test("the live story follows separability and the expected Reid criterion, not the source selector alone", () => {
+  const demo = find("epr");
+  for (const check of ["same", "other"]) for (const carry of ["state", "values"]) {
+    const story = (params) => {
+      const r = new Run(demo, { check, carry, ...params }, { seed: 1 });
+      return [r.frame.state.product, demo.tell(r.frame, r.params).story];
+    };
+    const [separable, independent] = story({ dx: 1, dp: 1 });
+    near(separable, LEAST, 1e-12);
+    assert.match(independent, /separable and independent/);
+    const [noisy, broad] = story({ dx: 0.25, dp: 0.25, error: 0.5 });
+    assert.ok(noisy > LEAST);
+    assert.match(broad, /do not demonstrate the Reid EPR criterion/);
+    assert.doesNotMatch(broad, /sharper than any wave function allows/);
+    const [pure, sharp] = story({ dx: 0.25, dp: 0.25, error: 0 });
+    assert.ok(pure < LEAST);
+    assert.match(sharp, /multiply to less than 0.5/);
+    assert.match(story({ source: "classical" })[1], /not entangled/);
+  }
+});

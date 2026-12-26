@@ -1388,13 +1388,28 @@ function groundOfMany({ V, grid, g, m = 1, hbar = 1 }) {
 const solve1d = Object.freeze({ eigen, shoot, condensate: groundOfMany });
 
 // --- evolve1d ---------------------------------------------------------------------------------------------------------------
+// A wave or field on a one-dimensional grid is flat, not a matrix with the same outer length.
+function linePart(part, n, name) {
+  if (part?.length !== n || !(Array.isArray(part) ? Array.from(part).every((v) => typeof v === "number")
+    : ArrayBuffer.isView(part) && typeof part[0] === "number")) {
+    throw new RangeError(`${name} must have one value per grid point (${n})`);
+  }
+}
+function lineWave(psi, n) {
+  if (psi && psi.re !== undefined && psi.im !== undefined) {
+    linePart(psi.re, n, "psi.re");
+    linePart(psi.im, n, "psi.im");
+  } else linePart(psi, n, "psi");
+  return asComplex(psi);
+}
 class SplitStep {
   constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, g = 0 }) {
     if (grid.kind !== "periodic") throw new RangeError("splitStep needs a periodic grid");
     positive({ m, hbar });
     if (!Number.isFinite(g)) throw new RangeError(`g must be finite, got ${g}`);
     const n = grid.n;
-    if (V.length !== n) throw new RangeError(`V must have one value per grid point (${n})`);
+    linePart(V, n, "V");
+    if (mask !== null) linePart(mask, n, "mask");
     this.grid = grid;
     this.dt = dt;
     this._vRe = new Float64Array(n);
@@ -1412,7 +1427,6 @@ class SplitStep {
       this._kRe[j] = Math.cos(pk) / n; // the 1/n of the inverse FFT folded in
       this._kIm[j] = Math.sin(pk) / n;
     }
-    if (mask && mask.length !== n) throw new RangeError(`the mask must have one value per grid point (${n})`);
     this._mask = mask ? Float64Array.from(mask) : null;
     this.g = g;
     this._turn = g ? Float64Array.from(V, (v) => (-v * dt) / hbar) : null; // what a whole step of V turns the phase by
@@ -1450,9 +1464,8 @@ class SplitStep {
   }
   step(psi, steps = 1) {
     positiveInt({ steps });
-    const { re, im } = asComplex(psi);
     const n = this.grid.n;
-    if (re.length !== n || im.length !== n) throw new RangeError(`psi must have one value per grid point (${n})`);
+    const { re, im } = lineWave(psi, n);
     if (this.g) return this._meanField(re, im, steps);
     const { _vRe: vr, _vIm: vi, _kRe: kr, _kIm: ki, _mask: mask } = this;
     for (let s = 0; s < steps; s++) {
@@ -1536,8 +1549,7 @@ class Coupled {
     const { levels, _free: free } = this;
     const { n } = this.grid;
     if (psi.length !== levels) throw new RangeError(`psi must be a list of ${levels} waves`);
-    const waves = Array.from(psi, asComplex);
-    for (const { re } of waves) if (re.length !== n) throw new RangeError(`expected ${n} values, got ${re.length}`);
+    const waves = Array.from(psi, (wave) => lineWave(wave, n));
     const [x, y] = [new Float64Array(levels), new Float64Array(levels)];
     for (let s = 0; s <= steps; s++) {
       if (s) for (const { re, im } of waves) free._kinetic(re, im);
@@ -9384,21 +9396,35 @@ function load(bytes) {
   });
 
   // --- evolve1d ---
+  function linePart(part, n, name) {
+    if (part?.length !== n || !(Array.isArray(part) ? Array.from(part).every((v) => typeof v === "number")
+      : ArrayBuffer.isView(part) && typeof part[0] === "number")) {
+      throw new RangeError(`${name} must have one value per grid point (${n})`);
+    }
+  }
+  function lineWave(psi, n) {
+    if (psi && psi.re !== undefined && psi.im !== undefined) {
+      linePart(psi.re, n, "psi.re");
+      linePart(psi.im, n, "psi.im");
+    } else linePart(psi, n, "psi");
+    return complexParts(psi);
+  }
   class SplitStep {
     constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, g = 0 }) {
       this.grid = grid;
       this.dt = dt;
       this._hdr = gridHeader(grid);
       this._p = [dt, m, hbar, g];
+      linePart(V, grid.n, "V");
+      if (mask !== null) linePart(mask, grid.n, "mask");
       this._v = Float64Array.from(V);
       this._mask = mask ? Float64Array.from(mask) : null;
-      if (this._v.length !== grid.n) throw new RangeError(`V must have one value per grid point (${grid.n})`);
       // Construct once to check the arguments now rather than at the first step.
       this.step(new Float64Array(grid.n), 1);
     }
     step(psi, steps = 1) {
       positiveInt({ steps });
-      const [re, im] = complexParts(psi);
+      const [re, im] = lineWave(psi, this.grid.n);
       const mask = this._mask ? [1, this._v, this._mask] : [0, this._v];
       return halves(call(OP.splitStep, this._hdr, this._p, steps, ...mask, re, im));
     }
@@ -9407,6 +9433,7 @@ function load(bytes) {
   class Coupled {
     constructor({ grid, V, dt, g = 0, m = 1, hbar = 1, mask = null }) {
       const levels = V.length;
+      if (mask !== null) linePart(mask, grid.n, "mask");
       if (V.some((row) => row.length !== levels)) throw new RangeError("V must have as many entries in each row as it has rows");
       const entry = (v) => {
         if (typeof v === "number" || typeof v.re === "number") return cplx(v).map((x) => new Float64Array(grid.n).fill(x));
@@ -9421,8 +9448,8 @@ function load(bytes) {
     }
     step(psi, steps = 1) {
       positiveInt({ steps });
-      const waves = Array.from(psi, complexParts);
-      if (waves.length !== this.levels || waves.some((w) => w.some((p) => p.length !== this.grid.n))) {
+      const waves = Array.from(psi, (wave) => lineWave(wave, this.grid.n));
+      if (waves.length !== this.levels) {
         throw new RangeError(`psi must be a list of ${this.levels} waves of ${this.grid.n} values`);
       }
       const v = call(OP.coupled, this._p, steps, this._v, waves);
@@ -17703,8 +17730,8 @@ const RUBIDIUM = { mass: 86.909, density: 1530, time: 0.5 };
 RUBIDIUM.apart = ((4 * PI) / 780.241e-9) * (HBAR / (RUBIDIUM.mass * U)) * 0.25;
 const RUBIDIUM_MOST = 1.27e-5 * RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, 1e-5);
 
-/** The highest frequency in XENONnT's search, 140 keV. It fitted the spectrum of white noise from 1 keV up to there, so for noise that fades its limit holds for certain only when all
- *  of that range is taken to be as weak as this end. A fit of the faded spectrum itself would rule out more. */
+/** The highest frequency in XENONnT's search, 140 keV. It fitted the spectrum of white noise from 1 keV up to there, so for noise that fades this endpoint attenuation gives a sensitivity estimate using the weakest signal factor in the band.
+ *  The changed spectral shape requires a new likelihood fit to establish a confidence limit. */
 const XRAY = 140e3 / 4.135667696e-15;
 const HEAT = { limit: 3.1e-11 / 1e-14, sound: 3000 }; // s⁻¹ m⁻², and m/s in copper
 /** How much of the noise a crystal takes up as sound waves, whose wavelength is about r_C (arXiv:1805.10100, eq. 23). */
@@ -17732,7 +17759,7 @@ const LIMITS = [
   { id: "rubidium", name: "Rubidium", source: "Zhu et al., arXiv:2605.26860, May 2026, a preprint", fringes: true,
     most: (rc) => RUBIDIUM_MOST / (RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, rc)) },
 ];
-/** Which of them rule out this pair of numbers. */
+/** Which displayed curves are exceeded, including the illustrative X-ray curve for finite cutoffs. */
 const ruledOut = ({ rate, rc, cutoff }) => LIMITS.filter(({ most }) => rate > most(rc, cutoff));
 
 /**
@@ -17931,13 +17958,14 @@ function story(f, p) {
     : collapse > 0.98 * quantum ? "The two screens look the same: for this mass and this flight, the collapse is too slow to matter. Raise the mass."
       : collapse < 0.02 * quantum ? "Quantum mechanics keeps its fringes. The collapse has localised every particle on one path or the other, and only an even spread is left."
         : "The same particles, with the same luck. Quantum mechanics keeps its fringes, and the collapse has blurred some of them away.";
-  const { out } = f;
+  const estimatedXray = p.noise !== "white" && f.out.includes("xray");
+  const out = f.out.filter((id) => !estimatedXray || id !== "xray");
   const seenOut = out.filter((id) => id !== "xray");
   const verdict = f.weak && !out.length ? "This collapse is so weak that a speck just large enough to see could stay in two places for longer than a blink, so it would not do what the theory was made for."
-    : !out.length ? "No experiment here rules this collapse out."
+    : !out.length ? "No established limit displayed here rules this collapse out under the chosen assumptions."
       : !seenOut.length ? `Only ${SAID.xray} rules this collapse out${p.noise === "white" ? ", and only if its noise is white up to the frequencies of X-rays" : ""}.`
         : `${list(out.map((id) => SAID[id])).replace(/^./, (c) => c.toUpperCase())} ${out.length > 1 || /s$/.test(SAID[out[0]]) ? "rule" : "rules"} this collapse out.`;
-  return `${fringes} ${verdict}`;
+  return `${fringes} ${verdict}${estimatedXray ? " The illustrative finite-cutoff X-ray curve is exceeded; a new spectral fit is needed for a confidence exclusion." : ""}`;
 }
 
 // --- the lab ------------------------------------------------------------------------------------------------------------------------------
@@ -17973,14 +18001,14 @@ const it_ = define({
   shape: "tall",
   backends: ["js"],
   simulate: (p, { random }) => new Flights(p, { random }),
-  readings: ({ n, contrast, seen: { quantum, collapse }, loss, radius, power: grows, hits, notices, out }) => ({
+  readings: ({ n, contrast, seen: { quantum, collapse }, loss, radius, power: grows, hits, notices, out }, p) => ({
     n, quantum: contrast.quantum, collapse: contrast.collapse, seenQuantum: quantum.contrast, seenCollapse: collapse.contrast, error: collapse.error,
-    exponent: loss, radius, grows, hits, notices, ruledOutBy: out,
+    exponent: loss, radius, grows, hits, notices, ruledOutBy: out.filter((id) => p.noise === "white" || id !== "xray"),
   }),
 
   pictures: {
     stage: canvas(draw, {
-      label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with the parts that experiments have ruled out. A cross on the map marks the collapse in use. The arrow keys move it.",
+      label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with experimental limits and illustrative estimates. A cross on the map marks the collapse in use. The arrow keys move it.",
       hand: {
         scroll: true,
         down: (at, state, view) => pick(at, state, view),
@@ -17999,7 +18027,7 @@ const it_ = define({
     STORY,
     "Quantum mechanics has no size at which it stops. Theories of collapse add one: a faint noise everywhere, which picks one place for anything heavy enough. The best known is CSL, continuous spontaneous localisation. It makes other predictions than quantum mechanics, so experiments can find it or rule it out.",
     "Many worlds and Copenhagen are not compared here, because they cannot be. They are two readings of the same equations and predict the same numbers in every experiment.",
-    "On the map, whatever lies above a line is ruled out by that experiment. Press on the map to try another collapse. The dashed line is what the flight on the left could still notice.",
+    "On the map, being above a published-model limit excludes that collapse under its assumptions. For finite cutoffs the X-ray curve is only a sensitivity estimate, not a confidence exclusion. Press on the map to try another collapse. The dashed line is what the flight on the left could still notice.",
   ],
   tell: (f, p) => {
     const { quantum, collapse } = f.contrast;
@@ -18010,7 +18038,8 @@ const it_ = define({
       figure: [percent(collapse), `contrast with collapse, ${percent(quantum)} without`],
       key: "What is left of the fringes for particles from 1 to 10¹² u, on the same flight. Solid: quantum mechanics. Coloured: with collapse.",
       rows: [
-        ["Ruled out by", f.out.length ? f.out.map(nameOf).join(", ") : "none of these"],
+        ["Ruled out by", f.out.filter((id) => p.noise === "white" || id !== "xray").map(nameOf).join(", ") || "none of these"],
+        ...(p.noise !== "white" ? [["X-ray sensitivity estimate", f.out.includes("xray") ? "curve exceeded; not a confidence exclusion" : "curve not exceeded"]] : []),
         ["Seen in these particles", f.n < 20 ? "too few yet" : `${percent(f.seen.collapse.contrast)} with collapse, ${percent(f.seen.quantum.contrast)} without, ± ${(100 * f.seen.collapse.error).toFixed(1)}`],
         ["Particles to notice the loss, 5σ", apart < 1e15 ? `about ${apart < 1e6 ? count(max(Number(apart.toPrecision(2)), 10)) : sci(apart)}` : "out of reach"],
         ["Smallest λ this flight would notice", `${sci(f.notices)} a second`],
@@ -18024,13 +18053,13 @@ const it_ = define({
   notes: [
     ["The model", "CSL with a coupling to mass. A body of mass m, in u, that is in two places Δ apart loses its coherence at the rate λm²[1 − exp(−Δ²/4r_C²)] while it is small against r_C. The paths move apart evenly and come back, so for a flight of time T the contrast is left at exp(−λm²T[1 − √π erf(x)/2x]) with x = Δ/2r_C. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
     ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as m². Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as m. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
-    ["Collapse or ordinary decoherence?", "Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass and no longer with the distance once that is past r_C. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out."],
+    ["Collapse or ordinary decoherence?", "Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass for a body much smaller than r_C and saturating at separations well beyond r_C for that body. Larger bodies follow the size-dependent scaling above. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out."],
     ["What each line rules out", "Most are at 95% confidence. LISA Pathfinder's put all the noise that it measured down to collapse, and those from heat and rubidium are what their authors allow at most. Fringes test the collapse itself: 7,000-atom sodium clusters (Nature 649, 866, 2026) and rubidium atoms 3 mm apart (arXiv:2605.26860, a preprint). The others look for its side effect, a random push on everything: LISA Pathfinder's cubes in free fall (New Journal of Physics 20, 083022, and arXiv:2501.08971 for their rotation), a layered weight on a cold cantilever (Physical Review Letters 125, 100404), a cloud of atoms at 50 pK (Physica A 462, 764), metals near absolute zero that do not warm up (Physical Review A 97, 052119), and X-rays that pushed charges would give off (XENONnT, arXiv:2506.05507). Read on 25 December 2026. LIGO's and other pendulums' limits lie above LISA Pathfinder's all over this map."],
-    ["White or not", "The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about 10¹⁰ Hz. The search for X-rays listens from 2·10¹⁷ to 3·10¹⁹ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. For a cutoff up there its line is drawn on the safe side, as if all of that range were as faint as its upper end. A search for the faded spectrum itself would rule out more. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as 1/(1 + f²/f_c²). The published treatment of molecules in a beam holds for cutoffs well over 10¹³ Hz."],
+    ["White or not", "The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about 10¹⁰ Hz. The search for X-rays listens from 2·10¹⁷ to 3·10¹⁹ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. For a finite cutoff the line is illustrative: it treats all of that range as faint as its upper end. A new fit to the changed spectrum is needed to establish a confidence limit, which need not be stronger than this estimate. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as 1/(1 + f²/f_c²). The published treatment of molecules in a beam holds for cutoffs well over 10¹³ Hz."],
     ["What else could change them", "A noise field with a temperature of its own would also take energy away. If it is cold, that weakens the limits from heat and from pushes. Those from fringes change only if it is far colder than the 1 K that is usually proposed. That variant is not drawn."],
     ["Two proposals", "The dot is the first proposal, λ = 10⁻¹⁶ a second at r_C = 100 nm, from Ghirardi, Rimini and Weber (1986). The bars are Adler's (2007), 10⁻⁸ at 100 nm and 10⁻⁶ at 1 µm, each good to a hundred times either way: strong enough for a photograph's silver grains to collapse as they form."],
     ["The grey floor", "Under it the theory would miss its purpose: a disc of graphene 10 µm in radius, just large enough to see, could be in two places 10 µm apart for longer than the 10 ms an eye takes. That criterion is from Toroš, Gasbarri and Bassi (Physics Letters A 381, 3921). Another one moves the floor by some powers of ten, so it is not a limit like the others."],
-    ["How it is worked out", "The lines are not traced from the papers' figures. Each is worked out from the number that the experiment measured, with the shape and density of its test mass, and agrees with the published curve to within what can be read off it. The colour here is not a phase, as it is elsewhere on this site."],
+    ["How it is worked out", "The lines are not traced from the papers' figures. Each is worked out from the number that the experiment measured, with the shape and density of its test mass. For the published models the curves agree to within what can be read off them; the finite-cutoff X-ray curve is an illustrative extrapolation. The colour here is not a phase, as it is elsewhere on this site."],
   ],
 });
 
@@ -18125,7 +18154,7 @@ function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
     c.fillStyle = style;
     c.fill();
   };
-  for (const { id, line } of f.limits) if (Math.min(...line) < MAP.y[1]) fill(line, top, theme.veil(id === "xray" ? 0.07 : 0.1));
+  for (const { id, line } of f.limits) if (Math.min(...line) < MAP.y[1] && (p.noise === "white" || id !== "xray")) fill(line, top, theme.veil(id === "xray" ? 0.07 : 0.1));
   fill(f.floor, bottom, theme.veil(0.05));
   const drawn = (line, style, width, dash) => { // only what is inside the frame, cut where it crosses
     let run = [];
@@ -18152,7 +18181,7 @@ function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
     left: { at: (v) => Y(log10(v)), ticks: decades(...MAP.y).filter((_, i) => i % 4 === 0), name: "Rate λ, 1/s" },
   });
   const hit = new Set(f.out);
-  for (const { id, line } of f.limits) drawn(line, hit.has(id) ? theme.strong : theme.soft, hit.has(id) ? 2 : 1.25, LIMITS.find((it) => it.id === id).fringes ? [5, 3] : []);
+  for (const { id, line } of f.limits) drawn(line, hit.has(id) ? theme.strong : theme.soft, hit.has(id) ? 2 : 1.25, id === "xray" && p.noise !== "white" ? [2, 4] : LIMITS.find((it) => it.id === id).fringes ? [5, 3] : []);
   drawn(f.floor, theme.rule, 1, [1, 4]);
   drawn(f.reach, tint, 2, [7, 5]);
 
@@ -18173,7 +18202,7 @@ function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
     c.fillText(words, 0, side > 0 ? -5 : 14);
     c.restore();
   };
-  for (const { id, line } of f.limits) tag(line, TAGS[id], nameOf(id), hit.has(id) ? theme.ink : theme.soft);
+  for (const { id, line } of f.limits) tag(line, TAGS[id], id === "xray" && p.noise !== "white" ? "X-rays (estimate)" : nameOf(id), hit.has(id) ? theme.ink : theme.soft);
   tag(f.reach, [-3.1, -1, 1], "this flight would notice", tint);
   if (level > 0) {
     c.textAlign = "center";
@@ -22686,10 +22715,12 @@ const width = (v) => v.toFixed(v < 0.0995 ? 3 : 2);
 const spread = (label, more) => range(label, [0.15, 1, 0.05], 0.25, { text: (v) => v.toFixed(2), ...more });
 
 const ARGUMENT = {
-  same: "Once the two have parted, ask particle I for its position or for its momentum. Either answer tells what the same question would find on particle II, which nobody has touched. So II must have had both all along, said Einstein, Podolsky and Rosen, and a wave function, which cannot say both, leaves something out.",
-  other: "One number for II is worked out from I, and the other is measured on II itself. Together they are sharper than any wave function allows. Yet they do not say what comes next: after its momentum has been measured, nothing holds II any more to the place that I told of.",
+  same: "Once the two have parted, ask particle I for its position or for its momentum. For these settings the predicted errors, over separate groups of pairs, multiply to less than 0.5. In the ideal limit of certainty, Einstein, Podolsky and Rosen argued that II must have had both values all along. A wave function cannot say both.",
+  other: "One number for II is worked out from I, and the other is measured on II itself. For these settings their expected errors multiply to less than 0.5. They are not simultaneous predictions of both quantities on II: measuring II itself need not preserve its other quantity.",
+  independent: "At these spreads the two particles are separable and independent. A reading on I tells nothing about the value on II; their expected prediction-error product is at least 0.5.",
+  broad: "The source is entangled, but with these spreads and detector errors the expected prediction-error product is at least 0.5. These settings do not demonstrate the Reid EPR criterion; that does not mean the source has become separable.",
   values: "Here each pair sets out with a position and a momentum for both particles, and a detector only reads them. The white dot is what II carries, and the question put to I does not move it. All results come out as before. This is a theory of the kind that the authors believed in, and for positions and momenta of these pairs it works.",
-  classical: "These two start close together, but are not entangled. Position still tells of position. Momentum tells nothing, and with that the argument is gone: the two predictions together are no sharper than one wave function can be.",
+  classical: "These two start close together, but are not entangled. Position can still tell something of position. Momentum tells nothing, and the expected prediction-error product is at least 0.5.",
 };
 
 const it_ = define({
@@ -22727,16 +22758,16 @@ const it_ = define({
   readings: ({ counted, found, product, sigma, state }) => ({ pairs: counted, x: found.x.left, p: found.p.left, product, sigma, expected: state.product }),
   pictures: {
     stage: canvas(draw, {
-      label: "A source sends particle I to the left, where its position or its momentum is measured, and particle II to the right. Both are grey clouds until I is measured, and then II is a wave: a spike, or a long ripple. Below, position and momentum of particle II: a wide cloud that shrinks to an upright sliver when the position of I is read, and to a flat one when its momentum is. Beside it, how sharp each prediction is, against the curve below which no wave function can be.",
+      label: "A source sends particle I to the left, where its position or its momentum is measured, and particle II to the right. Both are grey clouds until I is measured, and then II shows its conditional state. Below, position and momentum of particle II: its cloud can narrow in the measured quantity when the reading on I is informative. Beside it, how sharp each prediction is, against the curve below which no wave function can be.",
     }),
     chart: canvas(chart, { label: "Two pictures of the results, a dot for each pair: the position of II against that of I, along a rising line, and the momentum of II against that of I, along a falling line" }),
   },
   words: [
     STORY,
-    "The curve on the other picture is the uncertainty relation. Any one wave function for II lies on it or above. What a position on I tells, and what a momentum on I tells, are each on or above it too. The two together lie far below.",
+    "The curve on the other picture is the uncertainty relation. Any one wave function for II lies on it or above. What a position on I tells, and what a momentum on I tells, are each on or above it too. The square can lie below the curve for sufficiently sharp correlations. Its position depends on the source and detector errors.",
   ],
   tell: ({ found, product, sigma, state, counted }, p) => ({
-    story: !entangled(p) ? ARGUMENT.classical : !same(p) ? ARGUMENT.other : quantum(p) ? ARGUMENT.same : ARGUMENT.values,
+    story: (!entangled(p) ? ARGUMENT.classical : p.dx * p.dp === 1 ? ARGUMENT.independent : state.product >= LEAST ? ARGUMENT.broad : !same(p) ? ARGUMENT.other : ARGUMENT.same) + (!quantum(p) ? " " + ARGUMENT.values : ""),
     figure: product && Math.min(found.x.n, found.p.n) > 4
       ? [product.toFixed(3), `± ${sigma.toFixed(3)}, both predictions' errors multiplied. A wave function needs at least 0.5`]
       : ["–", "both predictions' errors multiplied, once there are enough pairs. A wave function needs at least 0.5"],
@@ -22756,7 +22787,7 @@ const it_ = define({
     ["What Bohr answered", "In the same year, under the same title: nothing pushes particle II, but the choice made at I decides which predictions about II can be made at all, and so what can be said of it. The words “without in any way disturbing” are not clear, he wrote, and so the conclusion does not follow."],
     ["What Bell added", "Values from the start give all the results here, because the Wigner function of these pairs is nowhere negative and can be read as odds for such values. So this lab cannot decide between the two stories. Other measurements can. With spins, as in the lab “Bell test”, no values from the start give the quantum results, and experiments side with quantum mechanics."],
     ["What is not as in the paper", "The paper's pairs have exactly x₂ − x₁ = x₀ and p₁ + p₂ = 0. That state cannot be normalised, so here both have a small spread and predictions are nearly certain, not quite. The test with a product of errors is not in the paper either: Margaret Reid gave it in 1989, for laboratories."],
-    ["The waves at the top", "Before a measurement neither particle has a wave function of its own, only the pair has. So each is a grey cloud with some of the waves in it that the pair is a sum of, and each wave has a partner of the same length in the other cloud. Measuring I projects the pair on what was found, and leaves II with a wave function: a spike if it was a position, and if it was a momentum a long ripple, the shorter the larger the momentum. Colour is its phase. With “Both values from the start” the two are dots, since there each is somewhere."],
+    ["The waves at the top", "For the pure entangled source before a measurement neither particle has a wave function of its own; at the separable endpoint each does. The classical source is a mixture. So each is a grey cloud with some of the waves in it that the pair is a sum of, and each wave has a partner of the same length in the other cloud. With the pure entangled source and perfect detectors, measuring I leaves II with a pure conditional wave function: a spike for a sharp position prediction or a rippling Gaussian for momentum. With noisy readings or a mixed source the picture represents a conditional density matrix instead. Colour is its phase. With “Both values from the start” the two are dots, since there each is somewhere."],
     ["The numbers", "ħ is 1. Results are drawn from the quantum probabilities, and particle II is where the two are when they are measured, with x₀ taken off. The grey cloud is the Wigner function of II, given what is known. The thin lines are two standard errors to each side of what a reading on I tells. The small circle in the corner has the size of the smallest cloud that a wave function can make."],
   ],
 });
@@ -34706,6 +34737,22 @@ const known = (name) => {
   return crystals[name];
 };
 
+/** Recorded index-model provenance and domain for nominal wavelengths (µm) and temperature (°C).
+ * Metadata only: no index evaluation, spectrum validation, uncertainty estimation or numerical change.
+ * Temperature bounds in the records are the lab's limits, not certified temperature fit domains.
+ */
+function modelDomain(crystal, { wavelengths = [], temperature = null } = {}) {
+  const { from, to, coldest, hottest, source } = known(crystal);
+  const valid = wavelengths.every((v) => Number.isFinite(v) && v > 0);
+  return {
+    source, wavelengthRange: [from, to],
+    wavelength: !valid ? "unavailable" : !wavelengths.length ? "unknown" : wavelengths.some((v) => v < from || v > to) ? "outside" : "within",
+    temperatureRange: coldest === undefined ? null : [coldest, hottest],
+    temperature: temperature === null ? "unknown" : !Number.isFinite(temperature) ? "unavailable" : coldest === undefined ? "unknown" : temperature < coldest || temperature > hottest ? "outside-lab" : "within-lab",
+    temperatureFit: "unknown", uncertainty: null,
+  };
+}
+
 /** The refractive index for light of one polarisation, `"o"` and `"e"` or `"x"`, `"y"` and `"z"`, at a wavelength in vacuum. */
 function index(crystal, polarisation, wavelength, temperature = 25) {
   const it = known(crystal);
@@ -35292,7 +35339,7 @@ function doubleBeam(it, { fundamental, length, waist, power, d = it.of.d?.[it.ty
   const weak = (16 * Math.PI ** 2 * square(d * 1e-12) * length * 1e-6 * power * focusing(sharp, miss)) / (VACUUM * C * n1 * n2 * (fundamental * 1e-6) ** 3);
   return { share: given(weak), weak, sharp, miss, inside: (2 * power) / (Math.PI * square(waist * 1e-4)) };
 }
-return { LIGHT, turn, crystals, index, fallBy, scaled, Cut, cut, outside, sideways, matchAngle, matchPeriod, matchTemperature, colours, ring, matching, tableOf, matchingArea, meanMatching, spreadOf, pairOf, reachOf, joint, schmidt, purity, exchange, rate, double, focusing, given, doubleBeam };
+return { LIGHT, turn, crystals, modelDomain, index, fallBy, scaled, Cut, cut, outside, sideways, matchAngle, matchPeriod, matchTemperature, colours, ring, matching, tableOf, matchingArea, meanMatching, spreadOf, pairOf, reachOf, joint, schmidt, purity, exchange, rate, double, focusing, given, doubleBeam };
 })();
 
 // demos/parts/doubling.js
@@ -35398,6 +35445,32 @@ const missing = (it, fundamental) => {
   return k(it.pump, fundamental / 2) - 2 * k(it.signal, fundamental) - it.grating;
 };
 return { ROOM, reaches, together, overPulse, poledFor, doubled };
+})();
+
+// demos/parts/crystal-status.js
+const m_demos_parts_crystal_status_js = (() => {
+// Both labs give the same meaning to the recorded crystal model domain. Nominal wavelengths are not a whole spectrum.
+const { modelDomain } = m_js_crystals_js;
+
+function crystalStatus(crystal, wavelengths, temperature) {
+  const it = modelDomain(crystal, { wavelengths, temperature });
+  const [from, to] = it.wavelengthRange;
+  const word = {
+    within: "Nominal wavelengths within the recorded index-fit range; not a validated spectrum",
+    outside: "Outside the recorded index-fit range; not a validated prediction",
+    unknown: "Nominal wavelengths not checked",
+    unavailable: "Nominal wavelengths not available",
+  }[it.wavelength];
+  const limit = it.temperatureRange ? ` (${it.temperatureRange.join("–")} °C)` : "";
+  const warmth = it.temperature === "outside-lab" ? "outside the lab's limits" : it.temperature === "within-lab" ? "within the lab's limits" : "not established";
+  return [
+    ["Crystal model", `${word} (${from}–${to} µm)`],
+    ["Index model source", it.source],
+    ["Temperature model", `${warmth}${limit}; absolute matching temperature is not calibrated to a specimen`],
+    ["Model uncertainty", "No quantified uncertainty bound; lossless idealisation, not real-equipment predictions"],
+  ];
+}
+return { crystalStatus };
 })();
 
 // demos/parts/pulses.js
@@ -35721,7 +35794,7 @@ function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = fal
   c.scale(way * s, s);
   c.lineJoin = "round";
   const [ink, soft, body] = [theme.ink, theme.soft, theme.plate];
-  const [cool, light, green] = theme.apart;
+  const [cool, light] = theme.apart;
   if (id === "diode" || id === "coated" || id === "dfb") {
     shape(c, [[-22, -15], [6, -15], [6, 15], [-22, 15]], body, soft);
     shape(c, [[6, -9], [16, -9], [16, 9], [6, 9]], theme.well, soft);
@@ -35738,7 +35811,7 @@ function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = fal
     const wide = { ndyag: 22, ybyag: 9, tisa: 20 }[id];
     const lean = id === "tisa" ? 5 : 0;
     shape(c, [[-wide - lean, -11], [wide - lean, -11], [wide + lean, 11], [-wide + lean, 11]], theme.veil(0.13), ink, 1.4);
-    if (on) { c.globalAlpha = 0.4; shape(c, [[-wide, -4], [wide, -4], [wide, 4], [-wide, 4]], green, null); c.globalAlpha = 1; }
+    if (on) { c.globalAlpha = 0.4; shape(c, [[-wide, -4], [wide, -4], [wide, 4], [-wide, 4]], cool, null); c.globalAlpha = 1; }
   } else if (id === "lens") {
     c.beginPath();
     c.moveTo(0, -17);
@@ -35916,7 +35989,7 @@ function drawBench(c, state) {
   const { bench: [x, y, w, h], slim } = layout(state);
   const { places, s, mid, rail, level, mirrored } = stand(state);
   const chip = isChip(p.gain);
-  const [cool, light, green] = theme.apart;
+  const [cool, light, greenLight] = theme.apart;
   const ages = Object.fromEntries(f.parts.map((it) => [it.name, it.age]));
   const has = (name) => name in ages && keep.held?.name !== name;
   const down = (name) => drop(ages[name] ?? 1, still);
@@ -35963,7 +36036,7 @@ function drawBench(c, state) {
     }
   } else {
     // The pump comes in through the near mirror, and the beam between the mirrors has the shape that was worked out, much wider than it is.
-    if (pumped) beam(c, [x, mid, 7 * s], [g.x, mid, 4 * s], green, 0.5 * f.up);
+    if (pumped) beam(c, [x, mid, 7 * s], [g.x, mid, 4 * s], cool, 0.5 * f.up);
     if (f.mode && end && has("mirror")) {
       const m = places.mirror;
       const widest = max(f.mode.first, f.mode.second, f.mode.here);
@@ -36012,19 +36085,19 @@ function drawBench(c, state) {
       beam(c, [b, level, 6 * s], [edge, level, 9 * s], light, lit * (0.25 + 0.55 * (1 - share)));
       if (share > 0) {
         const glows = train ? seed : bright(it.power);
-        beam(c, [crystal.x, level, 1.2 * s], [b, level, 3 * s], cool, glows);
-        beam(c, [b, level, 3 * s], [edge, level, 5 * s], cool, glows);
+        beam(c, [crystal.x, level, 1.2 * s], [b, level, 3 * s], greenLight, glows);
+        beam(c, [b, level, 3 * s], [edge, level, 5 * s], greenLight, glows);
       }
     }
     if (train?.kind === "lock") { // each time the pulse comes to the mirror some of it goes out
       const gap = 2 * (end.x - places.mirror.x);
-      for (let d = (((state.t / PULSE_TURN + 0.5) % 1) * gap); start + d < edge; d += gap) blob(c, start + d, level, 9 * s, 7 * s, crystal && start + d > crystal.x && f.green && !f.green.why ? cool : light, 0.9);
+      for (let d = (((state.t / PULSE_TURN + 0.5) % 1) * gap); start + d < edge; d += gap) blob(c, start + d, level, 9 * s, 7 * s, crystal && start + d > crystal.x && f.green && !f.green.why ? greenLight : light, 0.9);
     }
     if (mirrored && end && p.end === "grating") beam(c, [end.x, mid, 3 * s], [end.x, mid - 40 * s, 3 * s], light, 0.4 * bright(f.other));
     const green = crystal && f.green && !f.green.why ? f.green : null;
     const words = `${(green ? green.lambda : f.lambda).toFixed(3)} nm`;
     label(c, theme, words, edge - 2, level - 14 * s, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: theme.strong });
-    label(c, theme, say(green ? green.power : f.out), edge - 2, level + 22 * s + 4, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: green ? cool : light });
+    label(c, theme, say(green ? green.power : f.out), edge - 2, level + 22 * s + 4, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: green ? greenLight : light });
   }
   // The parts.
   const on = f.up > 0;
@@ -36080,7 +36153,7 @@ function drawInside(c, state) {
   const { places } = stand(state);
   const { rail } = stand(state);
   const { slim } = layout(state);
-  const [, light, green] = theme.apart;
+  const [pump, light] = theme.apart;
   const it = f.inside;
   // From the gain on the bench down to the strip.
   const g = places.gain;
@@ -36095,13 +36168,13 @@ function drawInside(c, state) {
   const size = clamp(h / 24, 2.4, 4.6);
   cut(c, at, () => {
     c.globalAlpha = 0.07;
-    shape(c, [[X(FIELD.from), y], [X(FIELD.to), y], [X(FIELD.to), y + h], [X(FIELD.from), y + h]], green, null);
+    shape(c, [[X(FIELD.from), y], [X(FIELD.to), y], [X(FIELD.to), y + h], [X(FIELD.from), y + h]], pump, null);
     c.globalAlpha = 1;
     const [lifted, low] = [[], []];
     for (const [ax, ay, up, age, by] of it.atoms) {
       const [px, py] = [X(ax), Y(ay)];
       if (up) {
-        if (age < 0.25) polyline(c, [[px, py + 16 * (1 - age / 0.25) + size], [px, py + size]], green, 1.4); // the pump
+        if (age < 0.25) polyline(c, [[px, py + 16 * (1 - age / 0.25) + size], [px, py + size]], pump, 1.4); // the pump
         lifted.push([px, py]);
       } else {
         if (by === 2 && age < 0.35) { // light made it fall
@@ -36113,7 +36186,7 @@ function drawInside(c, state) {
       }
     }
     const same = (name, half, key) => ({ half, key, keep: ((state.keep.stamps ??= {})[name] ??= {}), theme });
-    stamps(c, lifted, same("lifted", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size, green));
+    stamps(c, lifted, same("lifted", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size, pump));
     stamps(c, low, same("low", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size * 0.8, null, theme.mid, 1.2));
     for (const [sx, sy, dx, dy, age] of it.strays) {
       c.globalAlpha = 0.7 * (1 - age / 0.7);
@@ -36144,7 +36217,7 @@ function drawInside(c, state) {
   });
   const words = w < 800 ? "Inside the gain, slowed down" : "Inside the gain, slowed down: a photon that passes a lifted atom makes it give another like itself";
   label(c, theme, words, x + 2, y - 6, { style: theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
-  label(c, theme, slim ? `lifted ${it.lifted}, needed ${FIELD.needed}` : `lifted ${it.lifted}, threshold ${FIELD.needed}`, x + w - 2, y - 6, { align: "right", style: it.lifted >= FIELD.needed ? green : theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
+  label(c, theme, slim ? `lifted ${it.lifted}, needed ${FIELD.needed}` : `lifted ${it.lifted}, threshold ${FIELD.needed}`, x + w - 2, y - 6, { align: "right", style: it.lifted >= FIELD.needed ? pump : theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
 }
 /** Radius and sideways place of the beam between two mirrors, at even distances. */
 function envelope(f, p) {
@@ -36210,7 +36283,7 @@ function cut(c, [x, y, w, h], f) {
 }
 /** What gain there is and what lasing takes. */
 function curves(c, { frame: f, params: p, theme }, at) {
-  const [, light, green] = theme.apart;
+  const [pump, light] = theme.apart;
   const frame = pane(c, theme, at, f.kind === "chip" ? "Gain, 1/cm" : "Gain in a round trip, %");
   const [x, y, w, h] = frame;
   const [from, to] = [f.wide[0][0], f.wide.at(-1)[0]];
@@ -36224,9 +36297,9 @@ function curves(c, { frame: f, params: p, theme }, at) {
     const gain = f.wide.filter((r) => r[1] !== null).map(([l, v]) => [X(l), Y(max(v, 0))]);
     if (gain.length) {
       c.globalAlpha = 0.18;
-      shape(c, [[gain[0][0], Y(0)], ...gain, [gain.at(-1)[0], Y(0)]], green, null);
+      shape(c, [[gain[0][0], Y(0)], ...gain, [gain.at(-1)[0], Y(0)]], pump, null);
       c.globalAlpha = 1;
-      polyline(c, gain, green, 2);
+      polyline(c, gain, pump, 2);
       polyline(c, f.wide.map(([l, , v]) => [X(l), Y(min(v, 3 * top))]), theme.strong, 1.8);
     }
     const mark = MARKS[p.aim];
@@ -36239,7 +36312,7 @@ function curves(c, { frame: f, params: p, theme }, at) {
   c.font = `12px ${SANS}`;
   if (w > 150) {
     label(c, theme, "what lasing takes", x + 6, y + 14, { style: theme.strong });
-    label(c, theme, "what there is", x + 6, y + 29, { style: green });
+    label(c, theme, "what there is", x + 6, y + 29, { style: pump });
   }
 }
 const needAt = (f) => {
@@ -36351,7 +36424,7 @@ function starting(c, { frame: f, theme }, at) {
 /** One pulse in time. For a Q-switch with the gain that it uses up. */
 function pulsed(c, { frame: f, theme }, at) {
   const it = f.pulse;
-  const [, light, green] = theme.apart;
+  const [pump, light] = theme.apart;
   if (!it?.lasts) { const [x, y, w, h] = pane(c, theme, at, "A pulse"); return label(c, theme, f.works ? "no pulse fits" : "it has to lase first", x + w / 2, y + h / 2, { align: "center", style: theme.soft }); }
   const [unit, words] = [[1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"], [1e-12, "ps"], [1e-15, "fs"]].find(([u]) => 2 * it.lasts >= 1.5 * u) ?? [1e-15, "fs"];
   const top = it.peak;
@@ -36367,7 +36440,7 @@ function pulsed(c, { frame: f, theme }, at) {
   cut(c, frame, () => {
     if (gate) {
       polyline(c, [[x, y + h - (1 / it.before) * h * 0.92], [x + w, y + h - (1 / it.before) * h * 0.92]], theme.rule, 1, [3, 3]);
-      polyline(c, [[x, y + h * 0.08], ...it.shape.map(([t, , g]) => [X(t), y + h - (g / it.before) * h * 0.92]), [x + w, y + h - (it.after / it.before) * h * 0.92]], green, 1.8);
+      polyline(c, [[x, y + h * 0.08], ...it.shape.map(([t, , g]) => [X(t), y + h - (g / it.before) * h * 0.92]), [x + w, y + h - (it.after / it.before) * h * 0.92]], pump, 1.8);
       polyline(c, it.shape.map(([t, v]) => [X(t), Y(v)]), light, 2.2);
     } else {
       const points = Array.from({ length: 121 }, (_, i) => { const t = from + ((to - from) * i) / 120; return [t, top / cosh(t / it.T) ** 2]; });
@@ -36378,7 +36451,7 @@ function pulsed(c, { frame: f, theme }, at) {
     }
   });
   c.font = `12px ${SANS}`;
-  if (gate) { label(c, theme, "gain left", x + w - 6, y + h - (it.after / it.before) * h * 0.92 - 6, { align: "right", style: green }); label(c, theme, "light", X(it.lasts * 0.7) + 4, y + 16, { style: light }); }
+  if (gate) { label(c, theme, "gain left", x + w - 6, y + h - (it.after / it.before) * h * 0.92 - 6, { align: "right", style: pump }); label(c, theme, "light", X(it.lasts * 0.7) + 4, y + 16, { style: light }); }
   else {
     const say = it.lasts >= 1e-12 ? `${+(it.lasts * 1e12).toPrecision(3)} ps` : `${+(it.lasts * 1e15).toPrecision(3)} fs`;
     polyline(c, [[X(-it.lasts / 2), Y(top / 2)], [X(it.lasts / 2), Y(top / 2)]], theme.strong, 1.6);
@@ -36433,7 +36506,7 @@ function teeth(c, { frame: f, theme, params: p }, at) {
 /** The doubled light against the temperature of its crystal. */
 function doubling(c, { frame: f, params: p, theme }, at) {
   const it = f.green;
-  const [cool] = theme.apart;
+  const [, , greenLight] = theme.apart;
   if (!it || it.why) { const [x, y, w, h] = pane(c, theme, at, "Doubled light"); return label(c, theme, { short: "its numbers end before", wide: "too wide a spectrum" }[it?.why] ?? "it has to lase first", x + w / 2, y + h / 2, { align: "center", style: theme.soft }); }
   const most = max(...it.curve.map((r) => r[1]), it.power, 1e-12);
   const [unit, words] = [[1, "W"], [1e-3, "mW"], [1e-6, "µW"], [1e-9, "nW"]].find(([u]) => most >= u) ?? [1e-9, "nW"];
@@ -36446,9 +36519,9 @@ function doubling(c, { frame: f, params: p, theme }, at) {
   axes(c, theme, frame, { bottom: { at: X, ticks: even(from, to, 4), name: w < 200 ? "Its temperature, °C" : "Temperature of the crystal, °C" }, left: { at: (v) => Y(v * unit), ticks: even(0, top, 4) } });
   cut(c, frame, () => {
     c.globalAlpha = 0.18;
-    shape(c, [[X(it.curve[0][0]), Y(0)], ...it.curve.map(([t, v]) => [X(t), Y(v)]), [X(it.curve.at(-1)[0]), Y(0)]], cool, null);
+    shape(c, [[X(it.curve[0][0]), Y(0)], ...it.curve.map(([t, v]) => [X(t), Y(v)]), [X(it.curve.at(-1)[0]), Y(0)]], greenLight, null);
     c.globalAlpha = 1;
-    polyline(c, it.curve.map(([t, v]) => [X(t), Y(v)]), cool, 2.2);
+    polyline(c, it.curve.map(([t, v]) => [X(t), Y(v)]), greenLight, 2.2);
     polyline(c, [[X(p.oven), y], [X(p.oven), y + h]], theme.rule, 1, [3, 3]);
   });
   disc(c, X(p.oven), Y(it.power), 4.5, theme.strong);
@@ -36558,6 +36631,7 @@ const { signed } = m_demos_kit_draw_js;
 const { C, CHIPS, CRYSTALS, fibre, isChip, jitter, laser, littrow, smeared, swings, switchOn, tapered } = m_demos_parts_laser_js;
 const { Lasing } = m_demos_parts_lasing_js;
 const { doubled, reaches } = m_demos_parts_doubling_js;
+const { crystalStatus } = m_demos_parts_crystal_status_js;
 const { KERR, comb, giant, locked, spectrum } = m_demos_parts_pulses_js;
 const { MARKS, chart, draw, hand } = m_demos_parts_laser_view_js;
 
@@ -36814,13 +36888,13 @@ function greener(f, p) {
   if (!it || !f.works || p.graph !== "double") return null;
   if (it.why === "wide") return "After the octave fibre there is light of every colour, and one crystal doubles only a narrow piece of it. Take the fibre away, or leave out the crystal.";
   if (it.why === "short") return `Half of ${f.lambda.toFixed(0)} nm lies outside what was measured of this crystal. KTP is known down to 430 nm, lithium niobate to 500.`;
-  if (it.best === null) return "At no temperature of this oven do the two colours keep step. A crystal poled for this wavelength would do it.";
+  if (it.best === null) return "At no temperature of this oven do the two colours keep step. This is a result of the idealised index model.";
   const off = p.oven - it.best;
-  if (it.width && abs(off) > 0.6 * it.width) return `Two photons become one of half the wavelength, but only if light made at the front of the crystal is in step with what is made at the back. At ${p.oven.toFixed(1)} °C it is not. The oven has to come to ${it.best.toFixed(1)} °C, within a degree or two.`;
+  if (it.width && abs(off) > 0.6 * it.width) return `Two photons become one of half the wavelength, but only if light made at the front of the crystal is in step with what is made at the back. At ${p.oven.toFixed(1)} °C it is not. This idealised model peaks at ${it.best.toFixed(1)} °C; that is not a calibrated temperature.`;
   const share = it.power / (it.power + it.left);
-  if (f.pulse?.kind === "lock" && f.pulse.works && it.keeps < 0.5 && share < 0.3) return `Such short pulses fall apart in the crystal: the doubled one lags by ${seconds(it.delay)} at the end, so only ${percentOf(it.keeps)} of what each slice makes adds up. A shorter crystal helps.`;
+  if (f.pulse?.kind === "lock" && f.pulse.works && it.keeps < 0.5 && share < 0.3) return `Such short pulses fall apart in the crystal: the doubled one lags by ${seconds(it.delay)} at the end, so only ${percentOf(it.keeps)} of what each slice makes adds up. The illustration assumes idealised propagation.`;
   if (share > 0.3) return `${percentOf(share)} of the light is doubled. Strong light doubles much better than weak light, and a pulse is strong, because a laser's whole power comes in short bursts.`;
-  return `In step from front to back. Even so, only ${percentOf(share)} of ${watts(it.power + it.left)} is doubled, since twice the power would give four times as much. A sharper focus helps until the light spreads out again inside the crystal. Pulses help far more.`;
+  return `In step from front to back. Even so, only ${percentOf(share)} of ${watts(it.power + it.left)} is doubled, since twice the power would give four times as much. This is the lossless model, not a real-equipment prediction.`;
 }
 /** What is wrong, or what to try next. */
 function advice(f, p) {
@@ -37011,9 +37085,13 @@ const it_ = define({
       }
     }
     const green = f.green && !f.green.why ? f.green : null;
+    if (doubles(p)) {
+      const wavelengths = f.green?.why === "wide" ? [] : [f.lambda, f.lambda / 2, p.made, p.made / 2].map((v) => v / 1000);
+      rows.unshift(...crystalStatus(p.double, wavelengths, p.oven));
+    }
     if (green) {
       rows.push(["Doubled light", `${watts(green.power)} at ${green.lambda.toFixed(3)} nm`], ["Share that is doubled", percentOf(green.power / (green.power + green.left))], ["Brightest place in the crystal", `${digits(green.inside / 1e6)} MW/cm²`]);
-      rows.push(["Its stripes, up and down again", `${digits(green.period, 4)} µm`], ["Best temperature", green.best === null ? "none in reach" : `${green.best.toFixed(1)} °C`]);
+      rows.push(["Its stripes, up and down again", `${digits(green.period, 4)} µm`], ["Model peak temperature", green.best === null ? "none in reach" : `${green.best.toFixed(1)} °C`]);
       if (green.width) rows.push(["Half as much light within", `${digits(green.width, 2)} °C`]);
       rows.push(["The crystal's length, over twice the Rayleigh length", digits(green.sharp, 2)]);
       if (it?.works && it.kind === "lock") rows.push(["The doubled pulse lags by", seconds(green.delay)]);
@@ -62660,6 +62738,7 @@ const { count, percent, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { NONE, SOURCES, Spdc, bellOf, limitsOf, matched, poled, pulsed, typeOf } = m_demos_parts_spdc_js;
 const { draw, hand, hue, nm, poles, time } = m_demos_parts_spdc_view_js;
+const { crystalStatus } = m_demos_parts_crystal_status_js;
 
 const { PI, abs } = Math;
 const only = (...views) => (p) => views.includes(p.show);
@@ -62781,7 +62860,8 @@ const it_ = define({
       row.push([pulsed(p) ? "Pairs in each pulse" : "Pairs in each nanosecond", `${each < 1e-3 ? each.toExponential(1).replace("e-", " · 10⁻").replace(/⁻(\d+)$/, (_, d) => `⁻${[...d].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")}`) : each.toFixed(3)}${each > 0.1 ? ", so often two at once" : ""}`]);
     }
     if (twins) row.push(["Bell value S, at best", `${bellOf(twins.alike).toFixed(2)}, 2 without entanglement`]);
-    if (told.beyond) row.push(["Beyond what was measured", "the index formula is stretched past its range here"]);
+    const wavelengths = [p.pump, 2 * p.pump, ...(told.matched ? [told.signal, told.idler] : [])].map((v) => v / 1000);
+    row.unshift(...crystalStatus(SOURCES[p.source].crystal, wavelengths, poled(p) ? p.temperature : null));
     row.push(["Pairs shown", count(n)]);
     return {
       story: tale(frame, p),
@@ -71139,7 +71219,7 @@ const lean = (x) => (x < 0.1 ? (x ** 3 / 3) * (1 + (x * x) / 10 + x ** 4 / 280) 
 const SHELLS = 120;
 /**
  * v² at r for a massive graviton, whose potential is −GM e^(−r/λ)/r. It has no shell theorem, so shells further out count too, and pull outwards. A disc is taken as if its
- * mass were in shells, which for λ of three disc lengths is off by 4% of the highest speed at most, and for ten by 0.6%.
+ * mass were in shells. Comparisons for a particular disc need not bound the error for other geometries or parameters.
  */
 function faded(mass, r, range, edge) {
   const over = (from, to, weight) => {
@@ -71187,38 +71267,42 @@ function shining(galaxy, { stars, bulge }) {
 /** What was measured there, in the same way, as a speed. Beyond the last point nobody knows, so there it is null. */
 const measured = (galaxy) => between(GALAXIES[galaxy].rows.map(([r]) => r), GALAXIES[galaxy].rows.map(([, v]) => v), (r, far, v) => (r <= far ? v : null));
 
-/** v at every distance of a list, for a galaxy with a halo of the mass `halo`, or none. The list also has the `halo` itself, and `missed`, above NEAR if none can rest there. */
+/** v at every distance of a list, for a galaxy with a halo of the mass `halo`, or none. Numeric speeds retain zero placeholders for negative v²;
+ * `v2` is the signed value at each radius, and `valid` distinguishes those placeholders from a genuine zero. The list also has `halo` and
+ * `missed` (above NEAR if no halo can rest there). */
 function speeds(given, radii, halo = given.halo) {
   const p = { ...USUAL, ...given };
   const shines = shining(p.galaxy, p);
   const dark = haloOf(p, halo, (r) => max((r * shines(r)) / G, 0));
   const mass = (r) => (r * shines(r)) / G + (dark ? dark.mass(r) : 0);
-  const v = radii.map((r) => {
+  const v2 = radii.map((r) => {
     if (p.gravity === "none") return 0;
     const s = shines(r) + (dark ? (G * dark.mass(r)) / r : 0); // v² with Newton's gravity
     const v2 = p.gravity === "massive" ? faded(mass, r, p.range, max(dark?.edge ?? 0, GALAXIES[p.galaxy].rows.at(-1)[0]))
       : p.gravity === "scalar" ? s * boost(mass, r, p.extra, p.screen)
       : p.gravity === "mond" ? r * mond(s / r, p.a0 * ACCEL)
       : s;
-    return sqrt(max(v2, 0));
+    return v2;
   });
-  return Object.assign(v, { halo: dark, missed: dark?.missed ?? 0 });
+  const valid = Array.from(v2, (v) => Number.isFinite(v) && v >= 0);
+  return Object.assign(v2.map((v, k) => valid[k] ? sqrt(v) : 0), { v2, valid, halo: dark, missed: dark?.missed ?? 0 });
 }
 /** How far a curve is from the measured one: the mean of squares over the errors, as χ² for each point, and the plain root mean square in km/s. */
 function misfit(given, halo = given.halo) {
   const { rows } = GALAXIES[given.galaxy ?? USUAL.galaxy];
   const v = speeds(given, rows.map(([r]) => r), halo);
-  if (v.missed > NEAR) return { chi: Infinity, off: Infinity }; // there is no such halo
+  if (v.missed > NEAR || v.valid.some((ok) => !ok)) return { chi: Infinity, off: Infinity }; // no such halo, or no circular speed at a measured radius
   const [chi, plain] = rows.reduce(([a, b], [, seen, error], k) => [a + ((v[k] - seen) / error) ** 2, b + (v[k] - seen) ** 2], [0, 0]);
   return { chi: chi / rows.length, off: sqrt(plain / rows.length) };
 }
 /** The halo mass that fits best, between 10⁷ and 10¹³ solar masses: the least of a coarse search, closed in on by golden sections. */
 function fitted(given) {
   if (!DARK[given.dark ?? USUAL.dark].halo || given.gravity === "none") return null;
-  const at = (x) => misfit(given, 10 ** x).chi;
   let best = 7;
   let least = Infinity;
-  for (let x = 7; x <= 13; x += 0.25) { const c = at(x); if (c < least) [best, least] = [x, c]; }
+  let invalid = false;
+  const at = (x) => { const c = misfit(given, 10 ** x).chi; if (c < least) [best, least] = [x, c]; if (!Number.isFinite(c)) invalid = true; return c; };
+  for (let x = 7; x <= 13; x += 0.25) at(x);
   let [a, b] = [max(best - 0.25, 7), min(best + 0.25, 13)];
   const part = (sqrt(5) - 1) / 2;
   let [x, y] = [b - part * (b - a), a + part * (b - a)];
@@ -71226,9 +71310,162 @@ function fitted(given) {
   for (let k = 0; k < 22; k++) {
     if (p < q) { [b, y, q] = [y, x, p]; x = b - part * (b - a); p = at(x); } else { [a, x, p] = [x, y, q]; y = a + part * (b - a); q = at(y); }
   }
-  return 10 ** ((a + b) / 2);
+  // Retain the best valid candidate even if a golden-section bracket crosses an invalid region.
+  const middle = (a + b) / 2;
+  at(middle);
+  return 10 ** (invalid ? best : middle);
 }
 return { G, A0, STARS, DARK, GRAVITY, USUAL, THIN, TIGHT, cusp, concentration, reach, cold, lump, fuzzy, NEAR, hidden, haloOf, wavelength, fading, faded, boost, mond, rolled, shining, measured, speeds, misfit, fitted };
+})();
+
+// demos/parts/galaxy-run.js
+const m_demos_parts_galaxy_run_js = (() => {
+// A galaxy that turns, twice over: once as it was measured and once as a theory of gravity and dark matter says, from the same stars at the same places. The speeds are
+// those of galaxy.js, so nothing here knows any physics besides going round at a given speed.
+
+const { DARK, G, NEAR, USUAL, fitted, measured, misfit, shining, speeds, wavelength } = m_demos_parts_galaxy_js;
+const { GALAXIES } = m_demos_parts_galaxy_data_js;
+
+const { PI, cos, floor, hypot, max, min, sin, sqrt } = Math;
+/** Seconds in which the outermost point goes round once, as measured. After that the marked stars line up again. */
+const TURN = 18;
+/** Without gravity all is gone sooner. */
+const GONE = 7;
+/** How long a tail is, in seconds: that of a marked star, and of the others. */
+const [LONG, SHORT] = [0.9, 0.3];
+const [STARS, GAS, MARKED, STEPS] = [620, 260, 9, 120];
+const MYR = 977.792; // million years that 1 km/s takes for 1 kpc
+const METRES = 3.0856775814913673e19; // in 1 kpc
+
+/** The numbers behind a picture for one choice of settings: speeds against distance, the halo and how well all of it fits. `radii` in kpc, speeds in km/s. */
+function curves(given) {
+  const p = { ...USUAL, ...given };
+  const { rows, words, kind } = GALAXIES[p.galaxy];
+  const edge = rows.at(-1)[0];
+  const radii = Array.from({ length: STEPS + 1 }, (_, k) => (edge * max(k, 0.05)) / STEPS);
+  const halo = DARK[p.dark].halo && p.gravity !== "none" ? p.halo ?? fitted(p) : null;
+  const theory = speeds(p, radii, halo);
+  const [light, seen] = [shining(p.galaxy, p), measured(p.galaxy)];
+  const dark = theory.halo;
+  const here = speeds(p, rows.map(([r]) => r), halo);
+  const [off, last] = [misfit(p, halo), rows.at(-1)];
+  const within = dark ? dark.mass(edge) : 0;
+  return {
+    galaxy: p.galaxy, words, kind, edge, radii, theory: theory.map((v, k) => theory.valid[k] ? v : null), v2: theory.v2, invalidRadii: theory.valid.filter((ok) => !ok).length, invalidMeasured: here.valid.filter((ok) => !ok).length, missed: theory.missed, none: theory.missed > NEAR,
+    shines: radii.map((r) => sqrt(max(light(r), 0))), dark: dark ? radii.map((r) => sqrt((G * dark.mass(r)) / r)) : null,
+    seen: radii.map((r) => seen(r) ?? last[1]), points: rows.map(([r, v, e]) => [r, v, e]), top: max(...rows.map(([, v, e]) => v + e)),
+    halo, fits: p.halo === null, off: off.off, chi: off.chi, outer: [last[1], here.valid.at(-1) ? here.at(-1) : null],
+    share: dark ? within / (within + (edge * max(light(edge), 0)) / G) : 0, // how much of the mass inside the last point is dark
+    column: dark ? radii.filter((_, k) => k % 4 === 0).map((r) => [r, columnOf(dark, max(r, edge / 200))]) : null,
+    wave: DARK[p.dark].halo === "wave" ? wavelength(p.light, last[1]) / METRES : null, wide: dark?.wide ?? null, soft: dark?.soft ?? null, warm: dark?.warm ?? null,
+  };
+}
+/** All dark matter along a line of sight that passes the middle at R, in solar masses for each square parsec. */
+function columnOf(halo, R) {
+  let sum = 0;
+  let was = 0;
+  for (let k = 0; k < 60; k++) { const next = 0.05 * R * 1.16 ** (k + 1); const z = (was + next) / 2; sum += halo.density(hypot(R, z)) * (next - was); was = next; }
+  return (2 * sum) / 1e6;
+}
+/** Values on even steps from the middle to the edge, read between two of them. */
+const reads = (list, edge) => (r) => {
+  const at = min(max((r / edge) * STEPS, 0), STEPS - 1e-9);
+  const k = floor(at);
+  return list[k] + (at - k) * (list[k + 1] - list[k]);
+};
+/** Circular speed on the sampled curve, or null if an inward circular orbit does not exist there in this approximation.
+ *  Keep the existing speed interpolation between valid samples; interpolate signed v² across a sign change. */
+function orbitAt(g, r) {
+  if (r <= g.radii[0]) return g.theory[0];
+  if (r >= g.edge) return g.theory.at(-1);
+  const k = min(max(g.radii.findIndex((v) => v >= r), 1), g.radii.length - 1);
+  const u = (r - g.radii[k - 1]) / (g.radii[k] - g.radii[k - 1]);
+  const [a, b] = [g.theory[k - 1], g.theory[k]];
+  if (u === 0) return a;
+  if (u === 1) return b;
+  if (a !== null && b !== null) return a + u * (b - a);
+  const v2 = g.v2[k - 1] + u * (g.v2[k] - g.v2[k - 1]);
+  return Number.isFinite(v2) && v2 >= 0 ? sqrt(v2) : null;
+}
+/** What of the settings changes a speed. */
+const keyOf = (p) => JSON.stringify(["galaxy", "dark", "gravity", "stars", "bulge", "halo", "spread", "light", "scatter", "age", "range", "extra", "screen", "a0"].map((k) => p[k]));
+
+class Spinning {
+  t = 0;
+  /** `given` as USUAL of galaxy.js has it. The dots stand for stars where the light of the disc is, and for gas evenly over all of it. */
+  constructor(given, random) {
+    this.random = random;
+    this.#take(given);
+  }
+  #take(given) {
+    this.given = { ...USUAL, ...given };
+    this.key = keyOf(this.given);
+    const was = this.it;
+    this.it = curves(this.given);
+    const { edge, points } = this.it;
+    if (was?.galaxy !== this.it.galaxy) this.#scatter();
+    else this.angles = this.stars.map(({ r }, k) => { const a = this.#turned(k); return { r, seen: a[0], made: a[1] }; }); // go on from where each one is
+    this.from = this.t;
+    this.pace = ((2 * PI * edge) / points.at(-1)[1]) * MYR / TURN; // million years in a second
+    const seen = reads(this.it.seen, edge);
+    const made = (r) => orbitAt(this.it, r);
+    const turn = (v, r) => ((v / r) * this.pace) / MYR; // radians in a second
+    // How fast each one leaves when gravity goes: as it went until then, or, where there was no gravity to begin with, as measured.
+    const gone = this.given.gravity === "none";
+    const old = was?.galaxy === this.it.galaxy ? this.marks : null;
+    const go = (s, r, before) => { const v = made(r); const [a, b] = [turn(seen(r), r), turn(v ?? 0, r)]; return { ...s, r, seen: a, made: b, valid: v !== null, leaves: gone ? before?.leaves ?? a : v === null ? null : b }; };
+    this.stars = this.stars.map((s) => go(s, s.r, old && s));
+    this.marks = Array.from({ length: MARKED }, (_, k) => go({}, (edge * (k + 1)) / MARKED, old?.[k]));
+    this.loop = this.given.gravity === "none" ? GONE : TURN;
+  }
+  #scatter() {
+    const { rows } = GALAXIES[this.it.galaxy];
+    const { random } = this;
+    const { edge } = this.it;
+    // How much light there is inside each distance: straight lines between the points of the table, and the first value to the middle.
+    const light = (r) => { const k = rows.findIndex(([R]) => R >= r); if (k <= 0) return k ? 0 : rows[0][6]; const [a, b] = [rows[k - 1], rows[k]]; return a[6] + ((b[6] - a[6]) * (r - a[0])) / (b[0] - a[0]); };
+    const sums = [0];
+    for (let k = 1; k <= 400; k++) { const r = (edge * (k - 0.5)) / 400; sums.push(sums.at(-1) + r * light(r)); }
+    const drawn = () => { const goal = random() * sums.at(-1); let k = 1; while (sums[k] < goal) k++; return (edge * (k - 1 + (goal - sums[k - 1]) / (sums[k] - sums[k - 1] || 1))) / 400; };
+    this.stars = Array.from({ length: STARS + GAS }, (_, k) => ({ r: max(k < STARS ? drawn() : edge * sqrt(random()), edge * 0.012), gas: k >= STARS }));
+    this.angles = this.stars.map(() => { const a = 2 * PI * random(); return { seen: a, made: a }; });
+  }
+  #turned(k, t = this.t) {
+    const [s, a] = [this.stars[k], this.angles[k]];
+    return [a.seen + s.seen * (t - this.from), a.made + s.made * (t - this.from)];
+  }
+  /** Another choice of settings. The stars go on from where they are, and the marked ones line up again. */
+  set(given) {
+    const next = { ...USUAL, ...given };
+    if (keyOf(next) !== this.key) this.#take(next);
+  }
+  /** Lines the marked stars up again. */
+  line() {
+    this.angles = this.stars.map((_, k) => { const [seen, made] = this.#turned(k); return { seen, made }; });
+    this.from = this.t;
+  }
+  advance(by) { this.t += by; }
+  /** Every dot as [x, y, x, y a moment ago], and every marked star as the places on its way until now, in kpc, for the galaxy as it was measured and as the theory has it. */
+  frame() {
+    const { it, loop } = this;
+    const since = (this.t - this.from) % loop;
+    const start = this.t - since; // when the marked stars were last in line
+    const gone = this.given.gravity === "none";
+    const around = (r, angle, turn, tail) => { const back = angle - min(turn * tail, 0.5); return [r * cos(angle), r * sin(angle), r * cos(back), r * sin(back)]; };
+    const straight = (r, angle, turn, tail) => { const [s, b] = [r * turn * since, r * turn * max(since - tail, 0)]; const [c, d] = [cos(angle), sin(angle)]; return [r * c - s * d, r * d + s * c, r * c - b * d, r * d + b * c]; };
+    const all = this.stars.map((s, k) => {
+      const [seen, made] = this.#turned(k);
+      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[1], s.leaves, SHORT) : s.valid ? around(s.r, made, s.made, SHORT) : null };
+    });
+    const top = PI / 2;
+    const tail = min(LONG, since);
+    const trail = (at) => Array.from({ length: 9 }, (_, k) => at(since - (tail * (8 - k)) / 8)); // where it was, the newest place last
+    const circle = (r, turn) => trail((s) => [r * cos(top + turn * s), r * sin(top + turn * s)]);
+    const marks = this.marks.map(({ r, seen, made, leaves, valid }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * leaves * s, r]) : valid ? circle(r, made) : null }));
+    return { ...it, given: this.given, stars: all, marks, gone, since: since * this.pace, age: min(1, since / 0.6, (loop - since) / 0.6), pace: this.pace };
+  }
+}
+return { TURN, curves, orbitAt, Spinning };
 })();
 
 // demos/parts/galaxy-view.js
@@ -71239,6 +71476,7 @@ const m_demos_parts_galaxy_view_js = (() => {
 const { axes, even, legend } = m_demos_kit_axes_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { THIN, TIGHT } = m_demos_parts_galaxy_js;
+const { orbitAt } = m_demos_parts_galaxy_run_js;
 
 const { PI, abs, floor, hypot, log10, max, min, sqrt } = Math;
 
@@ -71309,7 +71547,7 @@ function turning(c, g, which, [cx, cy, r], { theme, hues, keep, small, at }) {
   for (const gas of [true, false]) { // the gas is fainter and lies under the stars
     c.beginPath();
     for (const s of g.stars) {
-      if (s.gas !== gas) continue;
+      if (s.gas !== gas || s[which] === null) continue;
       const [x, y, a, b] = s[which];
       if (hypot(x, y) > g.edge * 1.2) continue;
       c.moveTo(X(a), Y(b));
@@ -71328,6 +71566,7 @@ function turning(c, g, which, [cx, cy, r], { theme, hues, keep, small, at }) {
     for (const m of g.marks) disc(c, X(m.seen.at(-1)[0]), Y(m.seen.at(-1)[1]), small ? 2.6 : 3.6, null, theme.soft, 1);
   }
   for (const m of g.marks) {
+    if (m[which] === null) continue;
     const [x, y] = m[which].at(-1);
     polyline(c, m[which].map(([a, b]) => [X(a), Y(b)]), theme.strong, small ? 1.2 : 1.8);
     disc(c, X(x), Y(y), small ? 2.4 : 3.3, theme.strong);
@@ -71344,7 +71583,7 @@ function drawGalaxy(c, state) {
   const { discs, plot, small } = placed(state);
   const at = keep.at ?? null;
   const [title, line] = [named(g.given), small ? 11 : 12];
-  [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
+  [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : g.invalidRadii || g.invalidMeasured ? "gaps: no circular orbit" : !Number.isFinite(g.off) ? "no valid fit" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
     const [x, y, r] = discs[k];
     turning(c, g, which, discs[k], { theme, hues, keep, small, at });
     const wide = 2 * r + (small ? 4 : 12);
@@ -71360,7 +71599,7 @@ function drawGalaxy(c, state) {
   const [px, py, pw, ph] = plot;
   if (ph < 50 || pw < 90) return;
   const wide = g.edge * WIDER;
-  const high = max(g.top, ...g.theory, ...g.shines) * 1.06;
+  const high = max(g.top, ...g.theory.filter((v) => v !== null), ...g.shines) * 1.06;
   const X = (r) => px + (r / wide) * pw;
   const Y = (v) => py + ph - (v / high) * ph;
   c.font = `${small ? 10 : 12}px ${SANS}`;
@@ -71376,23 +71615,35 @@ function drawGalaxy(c, state) {
   const alone = g.dark || g.given.gravity !== "einstein";
   if (alone) curve(g.shines, shines, hues ? 2 : 1.5, DASHED);
   if (g.dark) curve(g.dark, dark, hues ? 2 : 1.5, DOTTED);
-  if (!g.gone) curve(g.theory, theme.strong, 2.5);
+  if (!g.gone) {
+    // Never join two valid runs across a missing circular orbit, or show a missing speed at zero.
+    let run = [];
+    const flush = () => { if (run.length > 1) polyline(c, run, theme.strong, 2.5); else if (run.length === 1) disc(c, ...run[0], 1.8, theme.strong); run = []; };
+    g.theory.forEach((v, k) => { if (v === null) flush(); else run.push([X(g.radii[k]), Y(v)]); });
+    flush();
+  }
+  if (g.invalidRadii) {
+    c.font = `${line}px ${SANS}`;
+    c.fillStyle = theme.ink;
+    c.textAlign = "right";
+    c.fillText(fits(c, "Gaps: no circular orbit in this approximation", pw - 8), px + pw - 4, py + 13);
+  }
   for (const [r, v, e] of g.points) {
     if (g.points.length < 40 || !small) polyline(c, [[X(r), Y(v - e)], [X(r), Y(v + e)]], theme.ink, 1);
     disc(c, X(r), Y(v), small ? 1.6 : 2.3, theme.paper, theme.ink, 1.1);
   }
   if (at !== null) {
     polyline(c, [[X(at), py], [X(at), py + ph]], theme.rule, 1);
-    const [seen, made] = [between(g.radii, g.seen, at), g.gone ? 0 : between(g.radii, g.theory, at)];
+    const [seen, made] = [between(g.radii, g.seen, at), g.gone ? 0 : orbitAt(g, at)];
     if (at <= g.edge) {
       disc(c, X(at), Y(seen), 4, null, theme.ink, 1.5);
-      if (!g.gone) disc(c, X(at), Y(made), 4, theme.strong);
-      const text = [`${at.toFixed(at < 10 ? 1 : 0)} kpc: ${Math.round(seen)} km/s measured${g.gone ? "" : `, ${Math.round(made)} here`}`];
+      if (!g.gone && made !== null) disc(c, X(at), Y(made), 4, theme.strong);
+      const text = [`${at.toFixed(at < 10 ? 1 : 0)} kpc: ${Math.round(seen)} km/s measured${g.gone ? "" : made === null ? ", no circular orbit here" : `, ${Math.round(made)} here`}`];
       c.font = `${line}px ${SANS}`;
       const long = c.measureText(text[0]).width;
       c.textAlign = "left";
       c.fillStyle = theme.ink;
-      c.fillText(text[0], min(max(X(at) + 8, px + 4), px + pw - long - 6), py + ph - 8);
+      c.fillText(fits(c, text[0], pw - 8), max(px + 4, min(max(X(at) + 8, px + 4), px + pw - long - 6)), py + ph - 8);
     }
   }
   c.restore();
@@ -71428,13 +71679,20 @@ const far = (kpc) => {
 function gist(g) {
   const { given: { dark, gravity, light, scatter, range, extra, screen }, outer: [seen, made], off } = g;
   if (g.gone) return "Without gravity nothing holds a galaxy together. Each star goes straight on with the speed that it had.";
+  if (g.invalidRadii || g.invalidMeasured) {
+    const fit = g.invalidMeasured || !Number.isFinite(off) ? "No valid fit residual is quoted." : "The residual only compares the measured radii, not the gaps between them.";
+    const ends = made === null ? "The outermost speed is unavailable." : `At the outermost measured point the model predicts ${Math.round(made)} km/s.`;
+    const model = gravity === "massive" ? "The massive-graviton shell approximation can give an outward net pull." : "This model has no defined inward circular speed at some radii.";
+    const halo = g.none ? " The chosen halo also has no valid solution; do not trust its curve." : "";
+    return `${model} There is no inward circular orbit at the missing points in this approximation. Missing stars and gaps in the theory curve mark those radii, not zero rotation speed. ${fit} ${ends} This does not establish that the real flattened galaxy lacks circular orbits.${halo}`;
+  }
   if (g.none && dark === "axion") return "Waves of so light an axion are too long for so light a halo: one lump of them would be wider than all of it. The sum here has no answer, so don't trust the curve.";
   if (g.none) return "With so much scattering the middle of this halo would have fallen in long ago, and the sum here has no answer. The curve is only the closest one that there is.";
   const close = off / max(...g.points.map(([, v]) => v));
   const well = close < 0.065 ? "follows the measured speeds closely" : close < 0.14 ? "follows the measured speeds roughly" : "doesn't follow the measured speeds";
   const ends = `The outermost gas of ${g.words} goes round at ${Math.round(seen)} km/s, and here it would at ${Math.round(made)}.`;
   const more = [];
-  if (gravity === "massive") more.push(`A graviton with a mass makes gravity fade, here beyond about ${far(range)}, so orbits can only get slower. ${range < TIGHT ? "Clusters of galaxies hold together over far greater distances, so a pull that fades this soon is ruled out." : "Lensing by galaxies over hundreds of millions of light years leaves only a reach so long that no galaxy would notice."}`);
+  if (gravity === "massive") more.push(`A graviton with a mass makes gravity fade, here beyond about ${far(range)}, so inward circular orbits can only get slower in this approximation. ${range < TIGHT ? "Clusters of galaxies hold together over far greater distances, so a pull that fades this soon is ruled out." : "Lensing by galaxies over hundreds of millions of light years leaves only a reach so long that no galaxy would notice."}`);
   if (gravity === "scalar") more.push(`A scalar field pulls as well, at most ${Math.round(100 * extra)}% as strongly as gravity, so orbits get ${Math.round(100 * (sqrt(1 + extra) - 1))}% faster at the very most${screen > 0 ? `, and only further out than ${far(screen)}` : ""}. In the solar system it would have been seen, unless it hides there, and galaxies show next to nothing of it either.`);
   if (gravity === "extra") more.push("Rolled-up dimensions are smaller than a thirtieth of a millimetre. A galaxy doesn't notice them, so all is as with Einstein's gravity.");
   if (gravity === "mond" && dark === "none") more.push("Nothing was fitted here: the speeds follow from what shines alone. Clusters of galaxies still lack matter with MOND, and it is hard to square with the orbit of Saturn.");
@@ -71453,8 +71711,9 @@ function gist(g) {
 /** The figures beside the picture. */
 function figures(g) {
   const { given } = g;
-  const rows = [["Outermost speed, measured", `${Math.round(g.outer[0])} km/s`], ["Outermost speed here", g.gone ? "nothing goes round" : `${Math.round(g.outer[1])} km/s`]];
-  if (g.halo) rows.push([g.fits ? "Mass of the halo, fitted" : "Mass of the halo", `${scientific(g.halo)} suns${g.fits && (g.halo > 9.9e12 || g.halo < 1.1e7) ? ", the end of the search" : ""}`], ["Dark inside the last point", `${Math.round(100 * g.share)}%`]);
+  const rows = [["Outermost speed, measured", `${Math.round(g.outer[0])} km/s`], ["Outermost speed here", g.gone ? "nothing goes round" : g.outer[1] === null ? "no circular orbit in this approximation" : `${Math.round(g.outer[1])} km/s`]];
+  if (g.invalidRadii || g.invalidMeasured) rows.push(["No circular speed (model gaps)", `${g.invalidRadii} plotted, ${g.invalidMeasured} measured radii`]);
+  if (g.halo) rows.push([g.fits ? Number.isFinite(g.off) ? "Mass of the halo, fitted" : "Mass of the halo, trial (no valid fit)" : "Mass of the halo", `${scientific(g.halo)} suns${g.fits && (g.halo > 9.9e12 || g.halo < 1.1e7) ? ", the end of the search" : ""}`], ["Dark inside the last point", `${Math.round(100 * g.share)}%`]);
   if (g.wave) rows.push(["Length of the axion's waves", far(g.wave)]);
   if (g.soft) rows.push(["Evened out inside", far(g.soft)]);
   if (given.gravity === "mond") rows.push(["MOND's acceleration", "1.2 × 10⁻¹⁰ m/s², not fitted"]);
@@ -72460,141 +72719,6 @@ const hand = {
 return { layout, places, scaled, charted, written, draw, chart, hand };
 })();
 
-// demos/parts/galaxy-run.js
-const m_demos_parts_galaxy_run_js = (() => {
-// A galaxy that turns, twice over: once as it was measured and once as a theory of gravity and dark matter says, from the same stars at the same places. The speeds are
-// those of galaxy.js, so nothing here knows any physics besides going round at a given speed.
-
-const { DARK, G, NEAR, USUAL, fitted, measured, misfit, shining, speeds, wavelength } = m_demos_parts_galaxy_js;
-const { GALAXIES } = m_demos_parts_galaxy_data_js;
-
-const { PI, cos, floor, hypot, max, min, sin, sqrt } = Math;
-/** Seconds in which the outermost point goes round once, as measured. After that the marked stars line up again. */
-const TURN = 18;
-/** Without gravity all is gone sooner. */
-const GONE = 7;
-/** How long a tail is, in seconds: that of a marked star, and of the others. */
-const [LONG, SHORT] = [0.9, 0.3];
-const [STARS, GAS, MARKED, STEPS] = [620, 260, 9, 120];
-const MYR = 977.792; // million years that 1 km/s takes for 1 kpc
-const METRES = 3.0856775814913673e19; // in 1 kpc
-
-/** The numbers behind a picture for one choice of settings: speeds against distance, the halo and how well all of it fits. `radii` in kpc, speeds in km/s. */
-function curves(given) {
-  const p = { ...USUAL, ...given };
-  const { rows, words, kind } = GALAXIES[p.galaxy];
-  const edge = rows.at(-1)[0];
-  const radii = Array.from({ length: STEPS + 1 }, (_, k) => (edge * max(k, 0.05)) / STEPS);
-  const halo = DARK[p.dark].halo && p.gravity !== "none" ? p.halo ?? fitted(p) : null;
-  const theory = speeds(p, radii, halo);
-  const [light, seen] = [shining(p.galaxy, p), measured(p.galaxy)];
-  const dark = theory.halo;
-  const here = speeds(p, rows.map(([r]) => r), halo);
-  const [off, last] = [misfit(p, halo), rows.at(-1)];
-  const within = dark ? dark.mass(edge) : 0;
-  return {
-    galaxy: p.galaxy, words, kind, edge, radii, theory: Array.from(theory), missed: theory.missed, none: theory.missed > NEAR,
-    shines: radii.map((r) => sqrt(max(light(r), 0))), dark: dark ? radii.map((r) => sqrt((G * dark.mass(r)) / r)) : null,
-    seen: radii.map((r) => seen(r) ?? last[1]), points: rows.map(([r, v, e]) => [r, v, e]), top: max(...rows.map(([, v, e]) => v + e)),
-    halo, fits: p.halo === null, off: off.off, chi: off.chi, outer: [last[1], here.at(-1)],
-    share: dark ? within / (within + (edge * max(light(edge), 0)) / G) : 0, // how much of the mass inside the last point is dark
-    column: dark ? radii.filter((_, k) => k % 4 === 0).map((r) => [r, columnOf(dark, max(r, edge / 200))]) : null,
-    wave: DARK[p.dark].halo === "wave" ? wavelength(p.light, last[1]) / METRES : null, wide: dark?.wide ?? null, soft: dark?.soft ?? null, warm: dark?.warm ?? null,
-  };
-}
-/** All dark matter along a line of sight that passes the middle at R, in solar masses for each square parsec. */
-function columnOf(halo, R) {
-  let sum = 0;
-  let was = 0;
-  for (let k = 0; k < 60; k++) { const next = 0.05 * R * 1.16 ** (k + 1); const z = (was + next) / 2; sum += halo.density(hypot(R, z)) * (next - was); was = next; }
-  return (2 * sum) / 1e6;
-}
-/** Values on even steps from the middle to the edge, read between two of them. */
-const reads = (list, edge) => (r) => {
-  const at = min(max((r / edge) * STEPS, 0), STEPS - 1e-9);
-  const k = floor(at);
-  return list[k] + (at - k) * (list[k + 1] - list[k]);
-};
-/** What of the settings changes a speed. */
-const keyOf = (p) => JSON.stringify(["galaxy", "dark", "gravity", "stars", "bulge", "halo", "spread", "light", "scatter", "age", "range", "extra", "screen", "a0"].map((k) => p[k]));
-
-class Spinning {
-  t = 0;
-  /** `given` as USUAL of galaxy.js has it. The dots stand for stars where the light of the disc is, and for gas evenly over all of it. */
-  constructor(given, random) {
-    this.random = random;
-    this.#take(given);
-  }
-  #take(given) {
-    this.given = { ...USUAL, ...given };
-    this.key = keyOf(this.given);
-    const was = this.it;
-    this.it = curves(this.given);
-    const { edge, points } = this.it;
-    if (was?.galaxy !== this.it.galaxy) this.#scatter();
-    else this.angles = this.stars.map(({ r }, k) => { const a = this.#turned(k); return { r, seen: a[0], made: a[1] }; }); // go on from where each one is
-    this.from = this.t;
-    this.pace = ((2 * PI * edge) / points.at(-1)[1]) * MYR / TURN; // million years in a second
-    const [seen, made] = [reads(this.it.seen, edge), reads(this.it.theory, edge)];
-    const turn = (v, r) => ((v / r) * this.pace) / MYR; // radians in a second
-    // How fast each one leaves when gravity goes: as it went until then, or, where there was no gravity to begin with, as measured.
-    const gone = this.given.gravity === "none";
-    const old = was?.galaxy === this.it.galaxy ? this.marks : null;
-    const go = (s, r, before) => { const [a, b] = [turn(seen(r), r), turn(made(r), r)]; return { ...s, r, seen: a, made: b, leaves: gone ? before?.leaves ?? a : b }; };
-    this.stars = this.stars.map((s) => go(s, s.r, old && s));
-    this.marks = Array.from({ length: MARKED }, (_, k) => go({}, (edge * (k + 1)) / MARKED, old?.[k]));
-    this.loop = this.given.gravity === "none" ? GONE : TURN;
-  }
-  #scatter() {
-    const { rows } = GALAXIES[this.it.galaxy];
-    const { random } = this;
-    const { edge } = this.it;
-    // How much light there is inside each distance: straight lines between the points of the table, and the first value to the middle.
-    const light = (r) => { const k = rows.findIndex(([R]) => R >= r); if (k <= 0) return k ? 0 : rows[0][6]; const [a, b] = [rows[k - 1], rows[k]]; return a[6] + ((b[6] - a[6]) * (r - a[0])) / (b[0] - a[0]); };
-    const sums = [0];
-    for (let k = 1; k <= 400; k++) { const r = (edge * (k - 0.5)) / 400; sums.push(sums.at(-1) + r * light(r)); }
-    const drawn = () => { const goal = random() * sums.at(-1); let k = 1; while (sums[k] < goal) k++; return (edge * (k - 1 + (goal - sums[k - 1]) / (sums[k] - sums[k - 1] || 1))) / 400; };
-    this.stars = Array.from({ length: STARS + GAS }, (_, k) => ({ r: max(k < STARS ? drawn() : edge * sqrt(random()), edge * 0.012), gas: k >= STARS }));
-    this.angles = this.stars.map(() => { const a = 2 * PI * random(); return { seen: a, made: a }; });
-  }
-  #turned(k, t = this.t) {
-    const [s, a] = [this.stars[k], this.angles[k]];
-    return [a.seen + s.seen * (t - this.from), a.made + s.made * (t - this.from)];
-  }
-  /** Another choice of settings. The stars go on from where they are, and the marked ones line up again. */
-  set(given) {
-    const next = { ...USUAL, ...given };
-    if (keyOf(next) !== this.key) this.#take(next);
-  }
-  /** Lines the marked stars up again. */
-  line() {
-    this.angles = this.stars.map((_, k) => { const [seen, made] = this.#turned(k); return { seen, made }; });
-    this.from = this.t;
-  }
-  advance(by) { this.t += by; }
-  /** Every dot as [x, y, x, y a moment ago], and every marked star as the places on its way until now, in kpc, for the galaxy as it was measured and as the theory has it. */
-  frame() {
-    const { it, loop } = this;
-    const since = (this.t - this.from) % loop;
-    const start = this.t - since; // when the marked stars were last in line
-    const gone = this.given.gravity === "none";
-    const around = (r, angle, turn, tail) => { const back = angle - min(turn * tail, 0.5); return [r * cos(angle), r * sin(angle), r * cos(back), r * sin(back)]; };
-    const straight = (r, angle, turn, tail) => { const [s, b] = [r * turn * since, r * turn * max(since - tail, 0)]; const [c, d] = [cos(angle), sin(angle)]; return [r * c - s * d, r * d + s * c, r * c - b * d, r * d + b * c]; };
-    const all = this.stars.map((s, k) => {
-      const [seen, made] = this.#turned(k);
-      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[1], s.leaves, SHORT) : around(s.r, made, s.made, SHORT) };
-    });
-    const top = PI / 2;
-    const tail = min(LONG, since);
-    const trail = (at) => Array.from({ length: 9 }, (_, k) => at(since - (tail * (8 - k)) / 8)); // where it was, the newest place last
-    const circle = (r, turn) => trail((s) => [r * cos(top + turn * s), r * sin(top + turn * s)]);
-    const marks = this.marks.map(({ r, seen, made, leaves }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * leaves * s, r]) : circle(r, made) }));
-    return { ...it, given: this.given, stars: all, marks, gone, since: since * this.pace, age: min(1, since / 0.6, (loop - since) / 0.6), pace: this.pace };
-  }
-}
-return { TURN, curves, Spinning };
-})();
-
 // demos/parts/universe-tools.js
 const m_demos_parts_universe_tools_js = (() => {
 // The controls of demos/universe.js that settings and buttons can't be: a row for each force and each particle, with everything about it to choose, the strengths of the forces,
@@ -73374,8 +73498,9 @@ const it_ = define({
     }
     if (f.galaxy) {
       const { gone, off, points } = f.galaxy;
+      const fit = Number.isFinite(off);
       return {
-        story: story(), figure: gone ? ["None", "of the stars stays"] : [`${rounded(off)} km/s`, "off the measured speeds, on average"], bar: { value: gone ? 0 : max(0, 1 - off / max(...points.map(([, v]) => v))), mark: null },
+        story: story(), figure: gone ? ["None", "of the stars stays"] : !fit ? ["Unavailable", "no valid circular-speed fit"] : [`${rounded(off)} km/s`, "off the measured speeds, on average"], bar: { value: gone || !fit ? 0 : max(0, 1 - off / max(...points.map(([, v]) => v))), mark: null },
         key: "1/α of each force against energy: this belongs to the other pictures.", rows: figures(f.galaxy),
       };
     }
@@ -73399,7 +73524,7 @@ const it_ = define({
     ["All the symmetries", "Wilhelm Killing and Élie Cartan found around 1890 that there are no others. The little pictures are Dynkin diagrams, a complete description of each group. SU(3) is our strong force and SU(2) our weak one. The families go on for ever, and the chart stops at eight charges. Some small groups are the same as others, and say so."],
     ["How matter clumps", "A flat piece of space 330 million light years wide, which grows with the universe, with 16 384 points for each kind of matter. Each pulls at all others. The first ripples are those that the afterglow of the Big Bang shows, the same in both universes. Real gas also has pressure, cools and makes stars, and that isn't in here. The two squares of gas are compared when their universes have the same size."],
     ["How a galaxy turns", "Five galaxies as they were measured, from the SPARC catalogue (Lelli, McGaugh and Schombert, 2016). On the left the stars go round as fast as the gas there does. On the right are the same stars, as fast as the gravity and the dark matter that you choose would have them, and rings show where the marked ones really are. From the light the lab knows how much the stars and the gas weigh. Dots are drawn where the light is, with fainter ones for gas, and shade is dark matter, which nobody can see."],
-    ["What the galaxy can't tell", "The mass of a dark halo is fitted to the speeds, and its shape comes from simulations, so a good fit shows that a halo could be there and not that it is. All heavy and slow kinds of dark matter give the same curve. With MOND nothing is fitted. An error in the distance or the tilt of a galaxy moves the whole curve, and isn't in the bars. A disc is weighed as it is with Einstein's gravity, and as if it were a ball in the other theories."],
+    ["What the galaxy can't tell", "The mass of a dark halo is fitted to the speeds, and its shape comes from simulations, so a good fit shows that a halo could be there and not that it is. All heavy and slow kinds of dark matter give the same curve. With MOND nothing is fitted. An error in the distance or the tilt of a galaxy moves the whole curve, and isn't in the bars. A disc is weighed as it is with Einstein's gravity, and as if it were a ball in the other theories. In the massive-graviton model an outward net pull means no inward circular orbit in that shell approximation. The plot and the theoretical disc omit those points, and the fit is unavailable if a measured radius has no predicted circular speed."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
     ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has. In the galaxy, stars and gas have one colour and dark matter another: the quarks stand for the protons and neutrons that stars consist of, and stars shine because they have charges inside."],
@@ -75300,7 +75425,13 @@ class View {
     const now = settle(this.demo, params, this.params);
     const changed = Object.keys(now).filter((name) => now[name] !== this.params[name]);
     this.params = now;
-    if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
+    if (changed.length) {
+      // The run settles these changes again. Send the final values of settings that a changed pick brings,
+      // even if they did not change here: a preset may explicitly keep the previous value instead.
+      const sent = new Set(changed);
+      for (const name of changed) for (const brought of Object.keys(this.demo.params[name].brings?.(now[name]) ?? {})) sent.add(brought);
+      this.#due.set = { ...this.#due.set, ...Object.fromEntries([...sent].map((name) => [name, now[name]])) };
+    }
     if (changed.length) this.#turned = performance.now();
     if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);

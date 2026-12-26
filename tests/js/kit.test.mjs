@@ -440,3 +440,46 @@ test("a layer is painted once and then copied, until its key, its size or its co
   stamps(still, [[1, 2], [3, 4]], { half: [4, 4], keep: {}, key: 1, theme: themes.dark }, (on) => on === still && painted++);
   assert.equal(painted, 8, "a still has every line");
 });
+
+test("laser preset selections preserve the explicit chart through the mounted run", async () => {
+  parse('<body><div id="s"></div><div id="controls"></div></body>');
+  const view = mount($("s"), "laser", { seed: 1, time: 0, worker: false });
+  panel(view, $("controls"), { more: false });
+  settle([$("s")]);
+  await view.settled();
+  const pick = $("controls").querySelector("select.presets");
+  for (const preset of ["Green light from Nd:YAG", "Green pulses, half of the light", "Green light from Nd:YAG", "Green pulses, half of the light"]) {
+    pick.value = preset;
+    pick.fire("change");
+    await view.settled();
+    assert.equal(view.params.graph, "double");
+    assert.equal(view.shown.params.graph, "double", preset);
+    assert.equal(view.shown.frame.graph, "double", preset);
+  }
+  view.set({ pulse: "none" }); // a manual choice may still bring a different chart
+  await view.settled();
+  assert.equal(view.shown.frame.graph, "trace");
+  view.destroy();
+});
+
+test("both crystal labs show the shared model-domain caveat in their mounted panel, on both themes", async () => {
+  for (const theme of ["light", "dark"]) {
+    for (const [name, preset, expected] of [
+      ["spdc", "Tuned by heat", /Outside the recorded index-fit range; not a validated prediction/],
+      ["laser", "Green light from Nd:YAG", /Nominal wavelengths within the recorded index-fit range; not a validated spectrum/],
+    ]) {
+      parse('<body><div id="s"></div><div id="details"></div></body>');
+      const demo = named(name);
+      const view = mount($("s"), demo, { seed: 1, time: 0, worker: false, theme, params: demo.presets[preset] });
+      const details = panel(view, $("details"), { more: false });
+      settle([$("s")]);
+      await view.settled();
+      await pass(3);
+      assert.match(details.textContent, expected);
+      assert.match(details.textContent, /Kato and Takaoka/);
+      assert.match(details.textContent, /absolute matching temperature is not calibrated to a specimen/);
+      assert.match(details.textContent, /No quantified uncertainty bound; lossless idealisation/);
+      view.destroy();
+    }
+  }
+});

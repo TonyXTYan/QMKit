@@ -149,11 +149,13 @@ At 60 atoms/µm² there are only 6 atoms to $\xi^2$. Long waves then come down t
 
 ## What is measured
 
-**Energies.** `spectra()` takes $\sqrt n\cdot v = \mathrm{Im}(\psi^*\nabla\psi)/|\psi|$ apart by its Fourier parts along $k$, which is the flow of sound, and across $k$, which is that of vortices, and adds up $|\cdot|^2/2$ in rings of $k$ (Nore, Abid and Brachet,
+**Energies.** These finite-grid diagnostic spectra are not an exact energy budget for every sampled field. Rings omit modes outside the last ring; the real-field derivative convention also sets the axial Nyquist slopes to zero, and the phase quotient is set to zero at exact nodes of the wave function. Thus even a mode within the rings, or a node with a nonzero gradient, can have kinetic energy counted by `energy()` but not by the decomposition. Windowing with `inside` also changes the diagnostic fields. Use the full `energy()` for the grid Hamiltonian (including a potential when supplied).
+
+`spectra()` takes $\sqrt n\cdot v = \mathrm{Im}(\psi^*\nabla\psi)/|\psi|$ apart by its Fourier parts along $k$, which is the flow of sound, and across $k$, which is that of vortices, and adds up $|\cdot|^2/2$ in rings of $k$ (Nore, Abid and Brachet,
 *Physical Review Letters* 78, 3896 (1997); for this geometry Bradley and Anderson, *Physical Review X* 2, 041001 (2012)). The quantum pressure $|\nabla\sqrt n|^2/2$ is the third part. A vortex by itself gives $\pi k\cdot G(k)^2$, which is $\pi/k$ at small $k$ and
 falls as $k^{-3}$ inside the core. That tail is there with any vortices, so it says nothing about turbulence.
 
-`spectra()` has as many points as there are rings, one to each $2\pi/L$, and at long waves a ring holds only a few of the grid's waves. **`spectraAt(ways)`** gives the same parts at any wave numbers, as close as one likes, and adds up no rings. It
+`spectra()` has as many points as there are rings, one to each $2\pi/L$, and at long waves a ring holds only a few of the grid's waves. **`spectraAt(ways)`** gives the same parts at any wave numbers, as close as one likes, and adds up no rings. The same derivative and node qualifications apply. It
 follows A. S. Bradley, R. Kishor Kumar, S. Pal and X. Yu, "Spectral analysis for compressible quantum fluids", *Physical Review A* 106, 043322 (2022), [arXiv:2112.04012](https://arxiv.org/abs/2112.04012): the integral over the directions of $k$ is done by hand, and what is left is the
 correlation $`C(x) = \int u(R)\cdot u(R + x)\,d^2R`$ of a field with itself,
 
@@ -170,7 +172,7 @@ const ways = new Directions(gas.n, gas.dx, k);                           // made
 gas.spectraAt(ways).vortical.length;                                     // 100
 ```
 
-These are power spectra of $\sqrt{n}\cdot v$, which know nothing of the phase of the atoms, so the parts do not add up to the spectrum of the kinetic energy at each $k$. With `{ phase: true }` they do: each part of $\nabla\psi$ keeps its phase, and `coupling`, what two parts make together,
+These are power spectra of $\sqrt{n}\cdot v$, which know nothing of the phase of the atoms, so the parts do not add up to the spectrum of the kinetic energy at each $k$. With `{ phase: true }` the represented gradient parts combine at each scale (subject to the finite-grid limitations above): each part of $\nabla\psi$ keeps its phase, and `coupling`, what two parts make together,
 completes the sum to `kinetic`. It moves energy between scales and adds up to nothing over all $k$. For that the flow is taken apart on the points of the grid, as in `spectra()`.
 
 That needs more Fourier transforms and takes about 2.5 times as long. With `{ edges: false }` the steep edges at the walls are left out of the quantum pressure, which they would fill otherwise.
@@ -686,7 +688,7 @@ The page takes a graphics card where there is one, and otherwise tries Rust agai
 
 ## Tests
 
-The library's part is held to the same reference values in every language, from sums over waves written out in full in [`oracle/generate.py`](../oracle/generate.py) without a fast transform, and to what has to hold for any fluid: the energies by scale add up to `energy` but for the shortest waves, in the corners of the grid outside the last ring (0.4% of the kinetic energy for two vortices in a box on 64 × 64 points), the flow between scales to its rate of change, and the loop leaves vortices alone.
+The library's part is held to the same reference values in every language, from sums over waves written out in full in [`oracle/generate.py`](../oracle/generate.py) without a fast transform, and to what has to hold for any fluid: for resolved, non-nodal fields without a potential or spatial mask the energies by scale approximately add up to `energy` (the omitted corner modes account for 0.4% of the kinetic energy for two vortices in a box on 64 × 64 points). Tests also document the closure deficit for an axial Nyquist wave and a standing wave with exact nodes in the JavaScript implementation; this is a diagnostic limitation, not a change to the evolution. The tests check that the flow between scales adds up to its rate of change and the loop leaves vortices alone.
 `node tests/js/demos/quantum-fluid.test.mjs` compares the steps, the spectra and the flow between scales with `tests/reference/fluid.py`, written apart from the module with NumPy, and the physics with what is known: the frequency of sound, its fading and growing in the
 loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.
 

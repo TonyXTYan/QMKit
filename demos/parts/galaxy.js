@@ -251,7 +251,7 @@ const lean = (x) => (x < 0.1 ? (x ** 3 / 3) * (1 + (x * x) / 10 + x ** 4 / 280) 
 const SHELLS = 120;
 /**
  * v² at r for a massive graviton, whose potential is −GM e^(−r/λ)/r. It has no shell theorem, so shells further out count too, and pull outwards. A disc is taken as if its
- * mass were in shells, which for λ of three disc lengths is off by 4% of the highest speed at most, and for ten by 0.6%.
+ * mass were in shells. Comparisons for a particular disc need not bound the error for other geometries or parameters.
  */
 export function faded(mass, r, range, edge) {
   const over = (from, to, weight) => {
@@ -299,38 +299,42 @@ export function shining(galaxy, { stars, bulge }) {
 /** What was measured there, in the same way, as a speed. Beyond the last point nobody knows, so there it is null. */
 export const measured = (galaxy) => between(GALAXIES[galaxy].rows.map(([r]) => r), GALAXIES[galaxy].rows.map(([, v]) => v), (r, far, v) => (r <= far ? v : null));
 
-/** v at every distance of a list, for a galaxy with a halo of the mass `halo`, or none. The list also has the `halo` itself, and `missed`, above NEAR if none can rest there. */
+/** v at every distance of a list, for a galaxy with a halo of the mass `halo`, or none. Numeric speeds retain zero placeholders for negative v²;
+ * `v2` is the signed value at each radius, and `valid` distinguishes those placeholders from a genuine zero. The list also has `halo` and
+ * `missed` (above NEAR if no halo can rest there). */
 export function speeds(given, radii, halo = given.halo) {
   const p = { ...USUAL, ...given };
   const shines = shining(p.galaxy, p);
   const dark = haloOf(p, halo, (r) => max((r * shines(r)) / G, 0));
   const mass = (r) => (r * shines(r)) / G + (dark ? dark.mass(r) : 0);
-  const v = radii.map((r) => {
+  const v2 = radii.map((r) => {
     if (p.gravity === "none") return 0;
     const s = shines(r) + (dark ? (G * dark.mass(r)) / r : 0); // v² with Newton's gravity
     const v2 = p.gravity === "massive" ? faded(mass, r, p.range, max(dark?.edge ?? 0, GALAXIES[p.galaxy].rows.at(-1)[0]))
       : p.gravity === "scalar" ? s * boost(mass, r, p.extra, p.screen)
       : p.gravity === "mond" ? r * mond(s / r, p.a0 * ACCEL)
       : s;
-    return sqrt(max(v2, 0));
+    return v2;
   });
-  return Object.assign(v, { halo: dark, missed: dark?.missed ?? 0 });
+  const valid = Array.from(v2, (v) => Number.isFinite(v) && v >= 0);
+  return Object.assign(v2.map((v, k) => valid[k] ? sqrt(v) : 0), { v2, valid, halo: dark, missed: dark?.missed ?? 0 });
 }
 /** How far a curve is from the measured one: the mean of squares over the errors, as χ² for each point, and the plain root mean square in km/s. */
 export function misfit(given, halo = given.halo) {
   const { rows } = GALAXIES[given.galaxy ?? USUAL.galaxy];
   const v = speeds(given, rows.map(([r]) => r), halo);
-  if (v.missed > NEAR) return { chi: Infinity, off: Infinity }; // there is no such halo
+  if (v.missed > NEAR || v.valid.some((ok) => !ok)) return { chi: Infinity, off: Infinity }; // no such halo, or no circular speed at a measured radius
   const [chi, plain] = rows.reduce(([a, b], [, seen, error], k) => [a + ((v[k] - seen) / error) ** 2, b + (v[k] - seen) ** 2], [0, 0]);
   return { chi: chi / rows.length, off: sqrt(plain / rows.length) };
 }
 /** The halo mass that fits best, between 10⁷ and 10¹³ solar masses: the least of a coarse search, closed in on by golden sections. */
 export function fitted(given) {
   if (!DARK[given.dark ?? USUAL.dark].halo || given.gravity === "none") return null;
-  const at = (x) => misfit(given, 10 ** x).chi;
   let best = 7;
   let least = Infinity;
-  for (let x = 7; x <= 13; x += 0.25) { const c = at(x); if (c < least) [best, least] = [x, c]; }
+  let invalid = false;
+  const at = (x) => { const c = misfit(given, 10 ** x).chi; if (c < least) [best, least] = [x, c]; if (!Number.isFinite(c)) invalid = true; return c; };
+  for (let x = 7; x <= 13; x += 0.25) at(x);
   let [a, b] = [max(best - 0.25, 7), min(best + 0.25, 13)];
   const part = (sqrt(5) - 1) / 2;
   let [x, y] = [b - part * (b - a), a + part * (b - a)];
@@ -338,5 +342,8 @@ export function fitted(given) {
   for (let k = 0; k < 22; k++) {
     if (p < q) { [b, y, q] = [y, x, p]; x = b - part * (b - a); p = at(x); } else { [a, x, p] = [x, y, q]; y = a + part * (b - a); q = at(y); }
   }
-  return 10 ** ((a + b) / 2);
+  // Retain the best valid candidate even if a golden-section bracket crosses an invalid region.
+  const middle = (a + b) / 2;
+  at(middle);
+  return 10 ** (invalid ? best : middle);
 }

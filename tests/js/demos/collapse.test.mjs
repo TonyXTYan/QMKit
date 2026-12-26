@@ -175,7 +175,7 @@ test("every preset is on its sliders, and the two flown in 2026 are the experime
   assert.ok(quantum > 0.99);
   near(-Math.log(collapse / quantum), 0.338 * (1e-8 / limit("sodium")(1e-7)), 0.01);
 });
-test("with a cutoff the X-ray limit is never lower than any energy in the search would make it", () => {
+test("the endpoint-scaled X-ray estimate is no smaller than uniform scaling at any frequency in the band", () => {
   const h = 6.62607015e-34 / 1.602176634e-19; // eV s
   for (const cutoff of [1e10, 1e17, 1e18, 1e19, 1e20]) {
     const [cut, white] = [limit("xray")(1e-7, cutoff), limit("xray")(1e-7)];
@@ -206,4 +206,19 @@ test("a press on the map picks what is there", () => {
   assert.equal(sci(1e-16), "10⁻¹⁶");
   assert.equal(sci(9.96e-17), "10⁻¹⁶");
   assert.equal(sci(3.7e-17), "3.7·10⁻¹⁷");
+});
+
+test("the displayed verdict distinguishes the published X-ray limit from a finite-cutoff estimate", () => {
+  const run = new Run(demo, { rate: 1e-16, rc: 100, cutoff: 1e20 }, { seed: 1 });
+  assert.deepEqual(run.readings.ruledOutBy, ["xray"]);
+  assert.match(demo.tell(run.frame, run.params).story, /search for X-rays rules this collapse out/);
+  run.set({ noise: "cut" });
+  assert.deepEqual(run.frame.out, ["xray"], "the numerical sensitivity curve is still exceeded");
+  assert.deepEqual(run.readings.ruledOutBy, [], "an estimate is not a confidence exclusion");
+  const told = demo.tell(run.frame, run.params);
+  assert.match(told.story, /new spectral fit is needed/);
+  assert.deepEqual(told.rows.find(([name]) => name === "Ruled out by"), ["Ruled out by", "none of these"]);
+  assert.deepEqual(told.rows.find(([name]) => name === "X-ray sensitivity estimate"), ["X-ray sensitivity estimate", "curve exceeded; not a confidence exclusion"]);
+  run.set({ cutoff: 1e12 });
+  assert.match(demo.tell(run.frame, run.params).rows.find(([name]) => name === "X-ray sensitivity estimate")[1], /not exceeded/);
 });
