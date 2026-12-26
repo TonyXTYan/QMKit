@@ -48,6 +48,7 @@ import QMKitChecks.Fft
 import QMKitChecks.Field
 import QMKitChecks.FiniteWell
 import QMKitChecks.Fluid
+import QMKitChecks.FluidAllocation
 import QMKitChecks.FluidCentre
 import QMKitChecks.FluidContact
 import QMKitChecks.FluidCore
@@ -70,12 +71,15 @@ import QMKitChecks.FluidLink
 import QMKitChecks.FluidLoop
 import QMKitChecks.FluidObservation
 import QMKitChecks.FluidNearest
+import QMKitChecks.FluidNearestScan
 import QMKitChecks.FluidParts
 import QMKitChecks.FluidPeriodic
 import QMKitChecks.FluidPopulation
 import QMKitChecks.FluidPrune
 import QMKitChecks.FluidRadius
+import QMKitChecks.FluidQuery
 import QMKitChecks.FluidRefine
+import QMKitChecks.FluidResolution
 import QMKitChecks.FluidResponse
 import QMKitChecks.FluidResponseRound
 import QMKitChecks.FluidSampleBounds
@@ -86,6 +90,7 @@ import QMKitChecks.FluidSearch
 import QMKitChecks.FluidSlope
 import QMKitChecks.FluidStability
 import QMKitChecks.FluidTimeSearch
+import QMKitChecks.FluidStream
 import QMKitChecks.FluidTracks
 import QMKitChecks.FluidWalk
 import QMKitChecks.Fock

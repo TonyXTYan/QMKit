@@ -338,6 +338,29 @@ Changes to preferences at skipped times have no effect. If the camera asks for a
 it has to take exactly $\max(0,n-r)$ long intervals against its preference (`forced_long`).
 Under the geometric hypotheses above at each chosen gap, `endpoint` gives the correct vortex index at the planned end time.
 
+[The streaming matcher](../lean/QMKitChecks/FluidStream.lean) computes one squared distance per pair and updates the minimum on both sides.
+Ties must survive both updates. With $m$ and $n$ entries the scan reads $mn$ pairs and keeps $m+n$ summaries.
+For $k$ steps of $n$ entries each, following one index uses at most $k(n^2+3n)$ pair queries, row visits, reciprocal checks and output probes in total.
+The summaries and current output occupy at most $3n$ logical records. The count excludes the pictures, the representation of numbers and detection.
+[The lower bound](../lean/QMKitChecks/FluidQuery.lean) assumes a deterministic algorithm with access only to arbitrary pair costs.
+On an empty input any unread pair could be the only link. An algorithm with access to spatial coordinates can exploit more information.
+
+[Allocating a frame budget](../lean/QMKitChecks/FluidAllocation.lean) takes a score for each of the gap sequences 22, 211, 121, 112 and 1111 in each four-unit window.
+The scores must add independently across windows. Given $W$ windows, first keep the best order at cost three.
+The dynamic programme then finds the best score at every exact cost from $2W$ to $4W$, with $3W^2$ updates and $2W(W-1)$ comparisons.
+Two successive rows take at most $\max(1,4W)$ score slots. Retaining the plans needs additional storage.
+An extra picture may reduce the score, so the search for the least sufficient cost scans the final row.
+If every supplied score is within $\delta$ of its true value, the loss against the best plan at that cost is at most $2W\delta$.
+This is an offline choice given scores. The online rule above only needs the current preference.
+
+[Choosing a spacing](../lean/QMKitChecks/FluidResolution.lean) answers a different question.
+On one nine-pixel patch with per-pixel error at most $\eta$ and horizontal fourth derivative bounded by $M$,
+the smallest uniform worst-case error for the horizontal second derivative is $Mh^2/12+4\eta/h^2$.
+Two nonnegative fields can give the same readings at this error. For positive $M,\eta$ the best spacing is $(48\eta/M)^{1/4}$.
+When two available spacings a factor of two apart bracket it, the better one loses at most a factor of $5/4$.
+Bisection over $d+1$ such spacings costs at most $\lceil\log_2(d+1)\rceil$ comparisons.
+The response estimate also requires a positive determinant margin. Inferring motion from that response needs a physical model.
+
 There is also a check for incomplete pictures (`local_link`). Take a proposed same-sign pair within reach. If each end is more than $2R$ from every other detection
 of that sign in its own picture, the pair passes both rules. This proves a statement about the supplied detections. The true partner could be missing.
 
