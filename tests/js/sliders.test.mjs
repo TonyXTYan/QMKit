@@ -87,6 +87,18 @@ const PLAYED = {
     while (run.frame.phase === "roll") run.advance(0.1);
   },
   eigenstates: (run) => [2, 5].forEach((n) => run.act("pick", n)),
+  "gate-noughts": (run) => {
+    // A tie at once, so that it is the other side's turn to start.
+    run.act("begin");
+    run.act("tie");
+    run.advance(1.3);
+    run.act("agree");
+    run.act("begin");
+    for (let turn = 0; turn < 7; turn++) {
+      for (const [gate, a, b] of [["h", 4], ["cnot", 0, 1], ["cnot", 0, 1], ["x", 3], ["measure", 4], ["measure", 8]]) run.act("play", { gate, a, b });
+      run.advance(0.7);
+    }
+  },
   noughts: (run) => {
     run.act("begin");
     for (let turn = 0; turn < 5; turn++) {
@@ -118,6 +130,7 @@ const HANDS = {
   sandbox: { tool: {}, brush: { tool: "wall" }, strength: { tool: "wall" }, width: { tool: "throw" }, join: { tool: "throw" } },
 };
 const BUTTONS = ["eigenstates, sound"]; // on the picture, and nowhere among the controls
+const POINTED = ["gate-noughts, preview"]; // it shows only under a pointer, and the test of that lab looks there
 /** Settings with which the one called `name` counts: the usual ones if they do, or with one or two others changed. */
 function* places(demo, name) {
   const p = demo.params[name];
@@ -175,7 +188,7 @@ for (const demo of all) {
   test(`${demo.name}: every control does something, and nothing breaks at its ends`, () => {
     for (const [name, p] of mine) {
       const about = `${demo.name}, ${name}`;
-      if (BUTTONS.includes(about)) continue;
+      if (BUTTONS.includes(about) || POINTED.includes(about)) continue;
       const where = places(demo, name).next().value;
       assert.ok(where, `${about}: with no settings does it count`);
 
