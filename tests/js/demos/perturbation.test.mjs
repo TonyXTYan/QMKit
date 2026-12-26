@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { find } from "../../../demos/all.js";
 import { qm } from "../../../demos/kit/qm.js";
 import { settle } from "../../../demos/kit/define.js";
+import { still } from "../../../demos/kit/still.js";
 import { bestOf, layout, short } from "../../../demos/perturbation.js";
 import { MOST, Perturbed, cells, levelsOf, strongest } from "../../../demos/parts/perturbed.js";
 
@@ -82,6 +83,33 @@ test("the exact levels agree with a method that uses no table of states", () => 
     }
   }
   for (const change2 of ["bump", "dip", "tilt", "saddle"]) assert.ok(runOf({ system: "square", change2 }).checked < 0.01, change2);
+});
+
+test("levels taken together: each entry of their matrix tells how far the series reaches, not the sum of the energies", () => {
+  // Two pairs of levels that mirror each other: every order of the sum cancels, and each pair on its own stops at ±0.75i.
+  const mirror = { system: "matrix", size: 4, e1: -2, e2: -0.5, e3: 0.5, e4: 2, v11: 0, v12: 1, v13: 0, v14: 0, v22: 0, v23: 0, v24: 0, v33: 0, v34: 1, v44: 0, level: 2, far: 1 };
+  const [alone, both] = [0, 1.05].map((within) => runOf({ ...mirror, within }, 1).frame());
+  assert.deepEqual(both.group, [1, 2]);
+  assert.ok(both.coefficients.every((v) => abs(v) < 1e-12));
+  for (const { reach } of [alone, both]) {
+    assert.equal(reach.kind, "found");
+    near(reach.radius, 0.75, 0.002);
+    near(abs(reach.angles[0]), PI / 2, 0.01);
+  }
+  assert.ok(both.errors[MOST] > 1e6);
+  // A tilt moves an oscillator's levels by exactly the second order, but two of them together keep their Hermitian form only up to |s| = 2.
+  near(runOf({ system: "oscillator", change: "tilt", within: 1 }).reach.radius, 2, 0.1);
+});
+
+test("with every level taken together the first order is exact, and there is a chart of it", () => {
+  for (const more of [{ system: "two", within: 1 }, { system: "matrix", within: 3 }]) {
+    const f = runOf(more).frame();
+    assert.equal(f.group.length, f.count);
+    assert.equal(f.reach.kind, "always");
+    near(f.errors[1], 0, 1e-12);
+    assert.ok(Number.isFinite(f.next) && f.next > 0);
+    for (const show of ["levels", "mixing", "reach"]) assert.doesNotMatch(still(demo, { params: { ...more, show } }), /NaN|Infinity/);
+  }
 });
 
 test("the series works inside its radius and not outside", () => {

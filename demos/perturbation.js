@@ -343,7 +343,7 @@ function drawReach(c, { frame: f, params, theme }, box) {
   c.fillText("real", x + w - 6, middle[1] - 6);
   c.textAlign = "left";
   c.fillText("imaginary", middle[0] + 6, pane[1] + 13);
-  if (kind !== "always") c.fillText(kind === "never" ? "× where it fails: at 0" : "× two levels meet", x + 6, pane[1] + pane[3] - 7);
+  if (kind !== "always") c.fillText(kind === "never" ? "× where it fails: at 0" : f.group.length > 1 ? "× what stops it" : "× two levels meet", x + 6, pane[1] + pane[3] - 7);
   // The error after each order.
   const top = y + upper + 4;
   title(c, theme, "How far each order is off the exact level", x, top + 12);
@@ -523,10 +523,11 @@ export default define({
     const unit = (v) => inUnits(short(v), p.system);
     const story = () => {
       if (kind === "never") return `No strength is small enough here. The orders come closer at first, up to the ${best ? th(best) : "first"} at this strength, and then run away. The first few are still good for a weak change.`;
+      if (many && f.group.length === f.count) return "Every level is taken together, so nothing is left to the series: the first order is the exact answer.";
       if (kind === "always" && p.system === "oscillator") return "A tilt only moves the oscillator aside and lowers it. Two orders give its energy exactly, at any strength.";
       if (kind === "always") return "Here the series works at any strength.";
       if (many && f.t < 0.02) return `Levels ${listed(f)} are equal, or taken as if they were. The change itself picks which mixtures of them to start from, so they are worked out together.`;
-      if (f.strength > radius) return `Past ${strengthOf(radius, p.system)} more orders make it worse. The level meets another one there, at a strength that is a complex number, and the series cannot see past that.`;
+      if (f.strength > radius) return `Past ${strengthOf(radius, p.system)} more orders make it worse. ${many ? "What stops these levels sits that far out," : "The level meets another one there,"} at a strength that is a complex number, and the series cannot see past that.`;
       if (many) return `The change splits levels ${listed(f)}. Taken together they are mixed exactly, and the series only has to deal with the others.`;
       if (f.near < 0.25 * abs(f.e[f.at] || 1) && f.near < 0.5 * f.next + 1e-9 && p.system === "square") return "The next level is very near, so even a weak change mixes the two strongly. Take them together, in the advanced part.";
       return f.strength < 0.02 * f.most ? "Without the change every order is right. Turn it up and see which one leaves the white line first." : `Each order holds on a little longer than the one before. Beyond ${strengthOf(radius, p.system)} none does.`;
@@ -550,7 +551,7 @@ export default define({
   notes: [
     ["What is computed", `The system without the change has known states. Some 40 of them make a table: their energies, and an integral of the change between each two. Everything is worked out in that table: the exact levels by diagonalising it at each strength, and the series by a recursion that gives any order, here up to ${MOST}. Levels that are equal are taken together from the start.`],
     ["How exact is \"exact\"", "To better than a line's width. A second method is run beside it, and the figures show how far the two are apart in the level that is followed, at the greatest strength. For the box and the oscillator it uses a grid and no table, and the two mostly agree to a millionth, or to a ten-thousandth for a change drawn by hand, which has corners. For the square it is a table two and a half times as large, and the difference is mostly some thousandths. It grows for a narrow bump, a high level and a strong change. Two levels and your own matrix have no such error."],
-    ["Why it stops", "As a function of a complex strength, a level goes smoothly until it meets another. The nearest such meeting, though it is hardly ever at a real strength, sets how far the series reaches. For two levels the place is known exactly. For the others it is read off from how fast 40 orders of the series grow, which is an estimate, good to about a thousandth where the pattern is clear."],
+    ["Why it stops", "As a function of a complex strength, a level goes smoothly until it meets another. The nearest such meeting, though it is hardly ever at a real strength, sets how far the series reaches. Levels taken together may meet each other, but none from outside. The way their states are kept at right angles can also stop them, and sooner. For two levels the place is known exactly. For the others it is read off from how fast 40 orders of the series grow, which is an estimate, good to about a thousandth where the pattern is clear."],
     ["The one that never settles", "For x⁴ on an oscillator a negative strength, however small, turns the well over far out and nothing is bound. A series that worked for small strengths would have to work there too, so it works for none: its terms grow like factorials (Bender and Wu, 1969). It is still useful, if one stops in time."],
     ["What is left out", "x³ on an oscillator and hydrogen in a field: there the change leaves nothing bound, and an exact level to compare with does not exist. Changes that come and go in time, and the golden rule, are another theory and not in here."],
     ["The colours", "The hues of the orders are no phases. In the maps of the square box they are: one hue where the wave is positive and the opposite one where it is negative."],

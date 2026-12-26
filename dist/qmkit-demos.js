@@ -35009,30 +35009,42 @@ class Perturbed {
       const place = last.reduce((k, v) => k + (v < last[g]), 0);
       return place < this.other.length ? abs(this.other[place] - last[g]) : 0;
     }));
-    // Alone, whatever is near.
-    const { energies } = params.system === "oscillator" && params.change === "quartic" ? this.series : qm.perturb.expand(H0, V, { level: at, order: FAR, within });
-    this.reach = this.#reaches(energies);
-    this.next = min(...e.filter((_, i) => !group.includes(i)).map((v) => min(...group.map((g) => abs(v - e[g])))));
+    this.reach = this.#reaches(params.system === "oscillator" && params.change === "quartic" ? this.series : qm.perturb.expand(H0, V, { level: at, order: FAR, within }));
+    // How far the nearest level outside the group is or, with none outside, how far apart those inside are.
+    const others = e.filter((_, i) => !group.includes(i));
+    this.next = others.length ? min(...Array.from(others, (v) => min(...group.map((g) => abs(v - e[g]))))) : max(...e) - min(...e) || 1;
     this.mixing = group.length === 1 ? qm.perturb.mixing(H0, V, { level: at }) : null;
     this.near = n > 1 && group.length === 1 ? this.next : 0;
     this.#sum();
   }
-  /** Where the series stops working: `kind`, the radius, and the angles of the strengths at which its level meets another. */
-  #reaches(energies) {
+  /** Where the series stops working: `kind`, the radius, and the angles of the strengths that stop it. For one level it meets another there. */
+  #reaches(series) {
     const { system, change } = this.params;
+    const size = series.levels.length;
     if (system === "oscillator" && change === "quartic") return { kind: "never", radius: 0, angles: [], error: 0 };
-    if (system === "oscillator" && change === "tilt") return { kind: "always", radius: null, angles: [], error: 0 };
+    if (size === this.n) return { kind: "always", radius: null, angles: [], error: 0 }; // nothing is left out: the first order is exact
+    if (system === "oscillator" && change === "tilt" && size === 1) return { kind: "always", radius: null, angles: [], error: 0 };
     if (system === "two") { // where its levels meet, exactly
       const { coupling: v, lean: b } = this.params;
       if (!v) return { kind: "always", radius: null, angles: [], error: 0 };
       const angle = Math.atan2(2 * abs(v), -b);
       return { kind: "exact", radius: 1 / sqrt(b * b + 4 * v * v), angles: [angle, -angle], error: 0 };
     }
-    const scale = max(...energies.map((v, k) => abs(v) * this.most ** k).slice(1, 9), 1e-300);
-    if (energies.slice(9).every((v, k) => abs(v) * this.most ** (k + 9) < 1e-10 * scale)) return { kind: "always", radius: null, angles: [], error: 0 };
-    const { radius, angle, error } = qm.perturb.radius(energies);
-    const even = energies.every((v, k) => k % 2 === 0 || abs(v) * radius ** k < 1e-9 * max(...energies.map((w, j) => (j ? abs(w) * radius ** j : 0))));
-    return { kind: "found", radius, angles: [...new Set([angle, -angle, ...(even ? [PI - angle, angle - PI] : [])].map((a) => +a.toFixed(9)))], error };
+    // Levels taken together: in the sum of their energies what stops one can cancel what stops another, so go by each entry of their matrix.
+    const entries = Array.from({ length: size * size }, (_, q) => q).filter((q) => q % size >= floor(q / size)).map((q) => series.h.map(({ re }) => re[q]));
+    const top = entries[0].map((_, k) => max(...entries.map((c) => abs(c[k]))));
+    const scale = max(...top.map((v, k) => v * this.most ** k).slice(1, 9), 1e-300);
+    if (top.slice(9).every((v, k) => v * this.most ** (k + 9) < 1e-10 * scale)) return { kind: "always", radius: null, angles: [], error: 0 };
+    // An entry that is nothing beside the others in the highest orders is rounding, or reaches further.
+    const reaches = entries.filter((c) => c.slice(-9).some((v, k) => abs(v) > 1e-6 * top[top.length - 9 + k])).map((c) => {
+      const small = (odd) => c.every((v, k) => k % 2 === odd || abs(v) <= 1e-9 * top[k]);
+      const [even, odd] = [small(0), small(1)];
+      const list = even || odd ? c.map((v, k) => (k % 2 === (even ? 0 : 1) ? v : 0)) : c;
+      const { radius, angle, error } = qm.perturb.radius(odd ? list.slice(1) : list); // a series of odd powers alone is the strength times one of even powers
+      return { radius, error, angles: [angle, -angle, ...(even || odd ? [PI - angle, angle - PI] : [])] };
+    });
+    const { radius, angles, error } = reaches.reduce((least, one) => (one.radius < least.radius ? one : least));
+    return { kind: "found", radius, angles: [...new Set(angles.map((a) => +a.toFixed(9)))], error };
   }
   /** The level's energies in the sums up to an order. */
   #upTo(order, strength) {
@@ -35494,7 +35506,7 @@ function drawReach(c, { frame: f, params, theme }, box) {
   c.fillText("real", x + w - 6, middle[1] - 6);
   c.textAlign = "left";
   c.fillText("imaginary", middle[0] + 6, pane[1] + 13);
-  if (kind !== "always") c.fillText(kind === "never" ? "× where it fails: at 0" : "× two levels meet", x + 6, pane[1] + pane[3] - 7);
+  if (kind !== "always") c.fillText(kind === "never" ? "× where it fails: at 0" : f.group.length > 1 ? "× what stops it" : "× two levels meet", x + 6, pane[1] + pane[3] - 7);
   // The error after each order.
   const top = y + upper + 4;
   title(c, theme, "How far each order is off the exact level", x, top + 12);
@@ -35674,10 +35686,11 @@ const it_ = define({
     const unit = (v) => inUnits(short(v), p.system);
     const story = () => {
       if (kind === "never") return `No strength is small enough here. The orders come closer at first, up to the ${best ? th(best) : "first"} at this strength, and then run away. The first few are still good for a weak change.`;
+      if (many && f.group.length === f.count) return "Every level is taken together, so nothing is left to the series: the first order is the exact answer.";
       if (kind === "always" && p.system === "oscillator") return "A tilt only moves the oscillator aside and lowers it. Two orders give its energy exactly, at any strength.";
       if (kind === "always") return "Here the series works at any strength.";
       if (many && f.t < 0.02) return `Levels ${listed(f)} are equal, or taken as if they were. The change itself picks which mixtures of them to start from, so they are worked out together.`;
-      if (f.strength > radius) return `Past ${strengthOf(radius, p.system)} more orders make it worse. The level meets another one there, at a strength that is a complex number, and the series cannot see past that.`;
+      if (f.strength > radius) return `Past ${strengthOf(radius, p.system)} more orders make it worse. ${many ? "What stops these levels sits that far out," : "The level meets another one there,"} at a strength that is a complex number, and the series cannot see past that.`;
       if (many) return `The change splits levels ${listed(f)}. Taken together they are mixed exactly, and the series only has to deal with the others.`;
       if (f.near < 0.25 * abs(f.e[f.at] || 1) && f.near < 0.5 * f.next + 1e-9 && p.system === "square") return "The next level is very near, so even a weak change mixes the two strongly. Take them together, in the advanced part.";
       return f.strength < 0.02 * f.most ? "Without the change every order is right. Turn it up and see which one leaves the white line first." : `Each order holds on a little longer than the one before. Beyond ${strengthOf(radius, p.system)} none does.`;
@@ -35701,7 +35714,7 @@ const it_ = define({
   notes: [
     ["What is computed", `The system without the change has known states. Some 40 of them make a table: their energies, and an integral of the change between each two. Everything is worked out in that table: the exact levels by diagonalising it at each strength, and the series by a recursion that gives any order, here up to ${MOST}. Levels that are equal are taken together from the start.`],
     ["How exact is \"exact\"", "To better than a line's width. A second method is run beside it, and the figures show how far the two are apart in the level that is followed, at the greatest strength. For the box and the oscillator it uses a grid and no table, and the two mostly agree to a millionth, or to a ten-thousandth for a change drawn by hand, which has corners. For the square it is a table two and a half times as large, and the difference is mostly some thousandths. It grows for a narrow bump, a high level and a strong change. Two levels and your own matrix have no such error."],
-    ["Why it stops", "As a function of a complex strength, a level goes smoothly until it meets another. The nearest such meeting, though it is hardly ever at a real strength, sets how far the series reaches. For two levels the place is known exactly. For the others it is read off from how fast 40 orders of the series grow, which is an estimate, good to about a thousandth where the pattern is clear."],
+    ["Why it stops", "As a function of a complex strength, a level goes smoothly until it meets another. The nearest such meeting, though it is hardly ever at a real strength, sets how far the series reaches. Levels taken together may meet each other, but none from outside. The way their states are kept at right angles can also stop them, and sooner. For two levels the place is known exactly. For the others it is read off from how fast 40 orders of the series grow, which is an estimate, good to about a thousandth where the pattern is clear."],
     ["The one that never settles", "For x⁴ on an oscillator a negative strength, however small, turns the well over far out and nothing is bound. A series that worked for small strengths would have to work there too, so it works for none: its terms grow like factorials (Bender and Wu, 1969). It is still useful, if one stops in time."],
     ["What is left out", "x³ on an oscillator and hydrogen in a field: there the change leaves nothing bound, and an exact level to compare with does not exist. Changes that come and go in time, and the golden rule, are another theory and not in here."],
     ["The colours", "The hues of the orders are no phases. In the maps of the square box they are: one hue where the wave is positive and the opposite one where it is negative."],

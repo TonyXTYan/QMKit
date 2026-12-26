@@ -408,6 +408,11 @@ VerificationTest[Module[{pair = PerturbExpand[DiagonalMatrix[{1, 1, 2}], {{0, 1/
     whole = MatrixEigh[N[DiagonalMatrix[{1, 1, 2}] + {{0, 1/5, 3/10}, {1/5, 0, 1/10}, {3/10, 1/10, 0}}/4]];
     {pair["levels"], AllTrue[pair["h"], Simplify[# - ConjugateTranspose[#]] === {{0, 0}, {0, 0}} &], near[pair["at", 1/4]["values"], Take[whole["values"], 2], 10^-11]}],
   {{1, 2}, True, True}, TestID -> "equal levels are taken together"]
+(* Exact eigenvectors come in any length, which must not matter. *)
+VerificationTest[Module[{h0 = {{2, 1, 1}, {1, 2, 1}, {1, 1, 2}}, v = {{1, 2, 0}, {2, 0, I}, {0, -I, -1}}, u = MatrixEigh[{{2, 1, 1}, {1, 2, 1}, {1, 1, 2}}]["vectors"]},
+    {Simplify[ConjugateTranspose[u] . u] === IdentityMatrix[3], Simplify[PerturbExpand[{{1, 1}, {1, 1}}, IdentityMatrix[2], 1]["energies"]],
+     Table[near[N[PerturbExpand[h0, v, k, 4]["energies"]], PerturbExpand[N[h0], v, k, 4]["energies"], 10^-11], {k, {1, 3}}]}],
+  {True, {0, 1, 0}, {True, True}}, TestID -> "an exact H0 that is not diagonal"]
 VerificationTest[{refused[PerturbExpand[{{0, 0}, {0, 1}}, {{0, 1}, {1, 0}}, 3]], refused[PerturbExpand[{{0, 0}, {0, 1}}, {{0, 1}, {2, 0}}, 1]], refused[PerturbExpand[{{0, 0}, {0, 1}}, {{0, 1}, {1, 0}}, 1, 201]],
     refused[PerturbExpand[{{0, 0}, {0, 1}}, {{0, 1}, {1, 0}}, 1, "within" -> -1]], refused[PerturbMixing[{{1, 0}, {0, 1}}, {{0, 1}, {1, 0}}, 1]], refused[PerturbRadius[ConstantArray[1, 8]]]},
   ConstantArray[True, 6], TestID -> "perturbation theory refuses wrong input"]

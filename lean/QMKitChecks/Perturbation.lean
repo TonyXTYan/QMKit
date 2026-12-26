@@ -23,7 +23,7 @@ import Mathlib.Tactic.LinearCombination
 * `two_levels`, `two_apart`, `two_meet`, `two_reach` : the levels of a two by two matrix. They never meet at a real strength, and at a complex one they do so at the distance
   `1/√(b² + 4v²)` from 0.
 
-Not here: that the series converges up to the nearest strength at which levels meet and not beyond, which is Kato's theorem, and how good the estimate `radius` is.
+Not here: that the series of a level converges up to the nearest strength at which levels meet and not beyond, which is Kato's theorem, and how good the estimate `radius` is.
 -/
 
 open Finset Matrix

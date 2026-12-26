@@ -280,7 +280,7 @@ public function of the library is on this page and that every theorem named here
 | `mixing` | the amplitudes are the first order of the state, and the parts add up to the second order of the energy, which never raises the lowest level | `Perturbation.first_state`, `Perturbation.second_order`, `Perturbation.second_lowers` |
 | `radius` | for two levels, where they meet and how far from 0 that is. The function itself is an estimate | `Perturbation.two_meet`, `Perturbation.two_reach` |
 
-**Open:** numbers for $C$ and $\delta$, that the series converges up to the nearest strength at which levels meet and no further (Kato), and how near `radius` comes to it.
+**Open:** numbers for $C$ and $\delta$, that the series of a level converges up to the nearest strength at which it meets another and no further (Kato), what stops levels that are taken together, and how near `radius` comes to it.
 
 ## phase_space
 

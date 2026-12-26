@@ -139,7 +139,7 @@ Among equal levels `h` and `states` are in the basis that `matrix.eigh` gives fo
 
 ## How far it reaches
 
-A series in $\lambda$ works inside a circle in the plane of complex $\lambda$, and the circle ends at the nearest point where the level meets another one from outside the group. There the two change places like the two values of a square root, which no power series can follow. On the real axis levels mostly keep apart, so the point that spoils the series is one that no experiment can visit.
+A series in $\lambda$ works inside a circle in the plane of complex $\lambda$, and the circle ends at the nearest point where the level meets another one from outside the group. There the two change places like the two values of a square root, which no power series can follow. On the real axis levels mostly keep apart, so the point that spoils the series is one that no experiment can visit. For levels taken together there is a second way to stop: $h$ and the states are made from $`(\Omega^\dagger\Omega)^{-1/2}`$, and that can fail nearer to 0 than any meeting.
 
 For two levels it can be seen in the formula. With $E = 0$ and $1$, a coupling $\lambda v$ and the upper level moved by $\lambda b$,
 
@@ -150,6 +150,8 @@ E_\mp = \tfrac12\Big(1 + \lambda b \mp \sqrt{(1 + \lambda b)^2 + 4\lambda^2v^2}\
 and the root is zero at $\lambda = -1/(b \pm 2iv)$. So the series works for $|\lambda| < 1/\sqrt{b^2 + 4v^2}$ and for no larger strength, although the exact levels do nothing special there.
 
 In general `radius` reads the place off the coefficients. Near a square root the $k$-th of them goes as $k^{-3/2}\cos(k\varphi + \delta)/r^k$ (Darboux), with the nearest points at $`r\,e^{\pm i\varphi}`$. Two neighbours then fix the next by a rule with two unknown numbers, which are fitted to the last half of the coefficients. This is an estimate. Its `error` is how far it moves when the last sixth of the coefficients is left out.
+
+For levels taken together, `energies` is the sum of their energies, and there what stops one level can cancel what stops another. So give `radius` each entry of `h` in turn, and take the smallest result, as the lab does.
 
 ```python
 two = qm.perturb.expand(np.diag([0.0, 1.0]), np.array([[0, 0.5], [0.5, 0]]), level=0, order=40)

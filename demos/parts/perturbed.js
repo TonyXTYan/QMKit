@@ -206,30 +206,42 @@ export class Perturbed {
       const place = last.reduce((k, v) => k + (v < last[g]), 0);
       return place < this.other.length ? abs(this.other[place] - last[g]) : 0;
     }));
-    // Alone, whatever is near.
-    const { energies } = params.system === "oscillator" && params.change === "quartic" ? this.series : qm.perturb.expand(H0, V, { level: at, order: FAR, within });
-    this.reach = this.#reaches(energies);
-    this.next = min(...e.filter((_, i) => !group.includes(i)).map((v) => min(...group.map((g) => abs(v - e[g])))));
+    this.reach = this.#reaches(params.system === "oscillator" && params.change === "quartic" ? this.series : qm.perturb.expand(H0, V, { level: at, order: FAR, within }));
+    // How far the nearest level outside the group is or, with none outside, how far apart those inside are.
+    const others = e.filter((_, i) => !group.includes(i));
+    this.next = others.length ? min(...Array.from(others, (v) => min(...group.map((g) => abs(v - e[g]))))) : max(...e) - min(...e) || 1;
     this.mixing = group.length === 1 ? qm.perturb.mixing(H0, V, { level: at }) : null;
     this.near = n > 1 && group.length === 1 ? this.next : 0;
     this.#sum();
   }
-  /** Where the series stops working: `kind`, the radius, and the angles of the strengths at which its level meets another. */
-  #reaches(energies) {
+  /** Where the series stops working: `kind`, the radius, and the angles of the strengths that stop it. For one level it meets another there. */
+  #reaches(series) {
     const { system, change } = this.params;
+    const size = series.levels.length;
     if (system === "oscillator" && change === "quartic") return { kind: "never", radius: 0, angles: [], error: 0 };
-    if (system === "oscillator" && change === "tilt") return { kind: "always", radius: null, angles: [], error: 0 };
+    if (size === this.n) return { kind: "always", radius: null, angles: [], error: 0 }; // nothing is left out: the first order is exact
+    if (system === "oscillator" && change === "tilt" && size === 1) return { kind: "always", radius: null, angles: [], error: 0 };
     if (system === "two") { // where its levels meet, exactly
       const { coupling: v, lean: b } = this.params;
       if (!v) return { kind: "always", radius: null, angles: [], error: 0 };
       const angle = Math.atan2(2 * abs(v), -b);
       return { kind: "exact", radius: 1 / sqrt(b * b + 4 * v * v), angles: [angle, -angle], error: 0 };
     }
-    const scale = max(...energies.map((v, k) => abs(v) * this.most ** k).slice(1, 9), 1e-300);
-    if (energies.slice(9).every((v, k) => abs(v) * this.most ** (k + 9) < 1e-10 * scale)) return { kind: "always", radius: null, angles: [], error: 0 };
-    const { radius, angle, error } = qm.perturb.radius(energies);
-    const even = energies.every((v, k) => k % 2 === 0 || abs(v) * radius ** k < 1e-9 * max(...energies.map((w, j) => (j ? abs(w) * radius ** j : 0))));
-    return { kind: "found", radius, angles: [...new Set([angle, -angle, ...(even ? [PI - angle, angle - PI] : [])].map((a) => +a.toFixed(9)))], error };
+    // Levels taken together: in the sum of their energies what stops one can cancel what stops another, so go by each entry of their matrix.
+    const entries = Array.from({ length: size * size }, (_, q) => q).filter((q) => q % size >= floor(q / size)).map((q) => series.h.map(({ re }) => re[q]));
+    const top = entries[0].map((_, k) => max(...entries.map((c) => abs(c[k]))));
+    const scale = max(...top.map((v, k) => v * this.most ** k).slice(1, 9), 1e-300);
+    if (top.slice(9).every((v, k) => v * this.most ** (k + 9) < 1e-10 * scale)) return { kind: "always", radius: null, angles: [], error: 0 };
+    // An entry that is nothing beside the others in the highest orders is rounding, or reaches further.
+    const reaches = entries.filter((c) => c.slice(-9).some((v, k) => abs(v) > 1e-6 * top[top.length - 9 + k])).map((c) => {
+      const small = (odd) => c.every((v, k) => k % 2 === odd || abs(v) <= 1e-9 * top[k]);
+      const [even, odd] = [small(0), small(1)];
+      const list = even || odd ? c.map((v, k) => (k % 2 === (even ? 0 : 1) ? v : 0)) : c;
+      const { radius, angle, error } = qm.perturb.radius(odd ? list.slice(1) : list); // a series of odd powers alone is the strength times one of even powers
+      return { radius, error, angles: [angle, -angle, ...(even || odd ? [PI - angle, angle - PI] : [])] };
+    });
+    const { radius, angles, error } = reaches.reduce((least, one) => (one.radius < least.radius ? one : least));
+    return { kind: "found", radius, angles: [...new Set(angles.map((a) => +a.toFixed(9)))], error };
   }
   /** The level's energies in the sums up to an order. */
   #upTo(order, strength) {

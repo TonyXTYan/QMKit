@@ -31,6 +31,8 @@ spectrum[h_] := Module[{w, v},
   {w, v} = Eigensystem[h];
   {w, v} = With[{o = Ordering[N[Re[w]]]}, {w[[o]], v[[o]]}];
   If[inexact[h], w = Re[w], v = Quiet[Orthogonalize[v], N::meprec]];
+  (* Exact eigenvectors come in any length, and those of equal eigenvalues at any angle. *)
+  If[Not[inexact[h]], v = Join @@ (Orthogonalize /@ TakeList[v, Length /@ Split[w, PossibleZeroQ[#1 - #2] &]])];
   {w, leading /@ v}]
 define[MatrixEigh, {"H"}, "the eigenvalues of a Hermitian matrix, lowest first, and the matrix that has the eigenvectors as its columns.",
   Module[{h = hermitian[#H, "H"], w, v},

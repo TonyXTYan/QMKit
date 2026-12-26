@@ -236,7 +236,7 @@ For [perturbation theory](perturbation.md) and `perturb`, in [`Perturbation.lean
 - **The first two orders** are the sums of the textbooks (`first_order`, `first_state`, `second_order`). The second never raises the lowest level (`second_lowers`), and $H_0 + \lambda V$ always has a level that is not above the first order (`first_above`).
 - **Two levels:** the formula for them, and that they never meet at a real strength but do at $-1/(b \pm 2iv)$, which is $1/\sqrt{b^2 + 4v^2}$ from 0 (`two_levels`, `two_apart`, `two_meet`, `two_reach`).
 
-That a series works up to the nearest such point and no further is a theorem of Kato's, which is not proved here. `radius` is an estimate, and tested.
+That the series of a level works up to the nearest such point and no further is a theorem of Kato's, which is not proved here. `radius` is an estimate, and tested.
 
 ## A quantum fluid
 

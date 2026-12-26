@@ -766,7 +766,7 @@ Perturbation theory for $H_0 + \lambda V$, with two Hermitian matrices and a rea
 |---|---|
 | `expand(H0, V, level, order=2, within=0)` | a series about the level `level` of `H0`, counted from the lowest as 0 (as 1 in Julia and the Wolfram Language), up to the power `order` of the strength, 200 at most. Levels equal to it, to within 1e-9 of the distance between the lowest and the highest, are taken together with it, one after the other, and so are those at most `within` away |
 | `mixing(H0, V, level)` | `{levels, amplitudes, parts}`: every other level, how much of its state the first order mixes in, $V_{kn}/(E_n - E_k)$, and what it adds to the second order of the energy, $\lvert V_{kn}\rvert^2/(E_n - E_k)$. An error if another level is equal |
-| `radius(coefficients)` | `{radius, angle, error}`: the strength up to which a series with these coefficients, from order 0 on, works; the angle in the complex plane, from 0 to $\pi$, at which it meets what stops it; and how far the radius moves without the last sixth of the coefficients. An estimate, which needs the orders 0 to 8 at least and is better with 40. `Infinity` where the coefficients come to nothing |
+| `radius(coefficients)` | `{radius, angle, error}`: the strength up to which a series with these coefficients, from order 0 on, works; the angle in the complex plane, from 0 to $\pi$, at which it meets what stops it; and how far the radius moves without the last sixth of the coefficients. An estimate, which needs the orders 0 to 8 at least and is better with 40. `Infinity` where the coefficients come to nothing. For levels taken together give it the entries of `h`, one at a time: in the sum of the energies parts that diverge can cancel |
 
 | Member of a series | Value |
 |---|---|
