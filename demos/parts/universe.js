@@ -175,6 +175,7 @@ export function add(u, spec, { scalar = false, id = newName(u, scalar) } = {}) {
 export function remove(u, id) {
   const out = copy(u);
   delete out[need(u, id)][id];
+  if (out.added) out.added.fields = out.added.fields.filter((name) => name !== id);
   return loosened(out);
 }
 /** Takes the masses away that the symmetry no longer allows, as when one of a pair has changed or gone. */
@@ -229,6 +230,7 @@ export function removeForce(u, name) {
   const out = copy(u);
   delete out.group[name];
   delete out.start.inverse[name];
+  if (out.added) out.added.forces = out.added.forces.filter((it) => it !== name);
   for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
   return loosened(out);
 }
@@ -287,7 +289,10 @@ export function opened(text) {
   }));
   const at = Number(given.start?.at ?? TODAY.at);
   if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
-  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars: given.scalars ?? {}, start: { at, inverse } };
+  const scalars = given.scalars ?? {};
+  const known = (list, all) => (Array.isArray(list) ? list.filter((name) => typeof name === "string" && all.some((it) => Object.hasOwn(it, name))) : []);
+  const added = { fields: known(given.added?.fields, [fermions, scalars]), forces: known(given.added?.forces, [given.group]) }; // the dark matter that the lab put in
+  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars, start: { at, inverse }, ...(added.fields.length + added.forces.length ? { added } : {}) };
 }
 /** The universe as text, with fractions in lowest terms and strengths to six digits. */
 export const file = (u) => JSON.stringify(u, (key, v) => (typeof v === "string" && /^-?\d+\/[1-9]\d*$/u.test(v) ? String(Fraction.of(v)) : typeof v === "number" ? Number(v.toPrecision(6)) : v), 2);
@@ -421,7 +426,7 @@ export function judge(u, { top = 19, gravity = "einstein", dimensions = 2 } = {}
   const [simple, abelian] = [t.simple.map((s) => s.name), t.abelian];
   const bosons = Object.fromEntries(t.simple.map((s) => [s.name, s.group.dim]));
   const field = (f, spin) => ({
-    id: f.id, scalar: !spin, copies: f.copies, mass: f.mass, dim: f.dim, kind: f.kind, real: f.real,
+    id: f.id, scalar: !spin, copies: f.copies, mass: f.mass, dim: f.dim, kind: f.kind, real: f.real, labels: f.parts.map((p) => `${p.labels}`).join("|"), turned: f.parts.map((p) => `${p.conjugate}`).join("|"),
     reps: f.parts.map((p, i) => ({ force: simple[i], dim: p.dim, text: readRep(u.group[simple[i]], p) })).map((p) => ({ ...p, barred: p.text.includes(MACRON) })).filter((p) => p.dim > 1),
     charges: Object.fromEntries(abelian.map((name, i) => [name, { value: Number(f.charges[i]), text: said(f.charges[i], true) }])),
     known: known(u, f.id),
@@ -559,18 +564,21 @@ export function lagrangian(j) {
   return [...lines, ...j.gravity.terms.map((l) => ({ ...l, gravity: true }))];
 }
 const isAxion = (f) => f.id === "a" && f.scalar && f.real && f.copies > 0 && !f.reps.length;
-/** A line for each mass that a field has of its own: a pair shares one, and what is its own mirror image has half of one. */
+/** A line for each mass that a field has of its own: it joins the field to its mirror image, and what is its own mirror image to itself, with half of one. */
 function massive(fields) {
+  const matter = fields.filter((f) => !f.scalar);
   const done = new Set();
-  return fields.filter((f) => !f.scalar).flatMap((f) => {
+  return matter.flatMap((f) => {
     if (done.has(f.id)) return [];
-    const other = fields.find((o) => o.id !== f.id && !o.scalar && !done.has(o.id) && o.mass === f.mass && f.kind === "complex" && mirrors(f, o));
+    const fit = matter.filter((o) => o.id !== f.id && o.mass === f.mass && mirrors(f, o));
+    // One that is still alone if there is one. Else one that has a mass already, as several copies of it can have several partners.
+    const other = f.kind === "real" ? null : fit.find((o) => !done.has(o.id)) ?? (f.kind === "complex" ? fit[0] : null);
     done.add(f.id);
     if (other) done.add(other.id);
     return [{ math: other ? `− m (${f.id} ${other.id} + h.c.)` : `− ½ m (${f.id} ${f.id} + h.c.)`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` }];
   }).concat(fields.filter((f) => f.scalar).map((f) => ({ math: f.real ? `− ½ m^2 ${f.id}^2` : `− m^2 |${f.id}|^2`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` })));
 }
-const mirrors = (f, o) => f.dim === o.dim && Object.keys(f.charges).every((name) => f.charges[name].value === -o.charges[name].value) && f.reps.every((r) => o.reps.some((q) => q.force === r.force && q.dim === r.dim));
+const mirrors = (f, o) => f.turned === o.labels && Object.keys(f.charges).every((name) => f.charges[name].value === -o.charges[name].value);
 const GREEK = { μ: "\\mu ", ν: "\\nu ", γ: "\\gamma", τ: "\\tau", ψ: "\\psi", φ: "\\phi", Φ: "\\Phi", χ: "\\chi", Δ: "\\Delta", Σ: "\\Sigma", ℓ: "\\ell", "∂": "\\partial", "½": "\\tfrac12 ", "¼": "\\tfrac14 ", "−": "-", "′": "'", ᶜ: "^c", "²": "^2" };
 /** The same as LaTeX, to paste. */
 export function latex(j) {

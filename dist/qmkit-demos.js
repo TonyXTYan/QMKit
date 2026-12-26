@@ -50079,39 +50079,43 @@ const DARK = {
     words: "A scalar that only the Higgs field knows",
     about: "S feels none of the forces. The one thing that it can do is meet the Higgs field.",
     stand: "Detectors deep underground leave it little more than a narrow range near 62 GeV, half the mass of the Higgs boson.",
-    needs: (u) => (u.scalars.S ? "this universe has another S already" : null),
+    needs: () => null,
     make: () => ({ scalars: { S: { real: true, mass: 62 } } }),
   },
   hidden: {
     words: "A dark force of its own",
     about: "χ feels nothing but a strong force that our matter doesn't feel. It could make dark protons, about as heavy as ours.",
     stand: "Clusters of galaxies that went through each other show that dark matter hardly touches itself: less than half a cm² for each gram. That limits such a force and rules out none.",
-    needs: (u) => (Object.keys(u.group).length < 6 ? null : "there is no room for another force"),
+    needs: (u) => (Object.hasOwn(u.group, "dark") ? "this universe has a dark force already" : Object.keys(u.group).length < 6 ? null : "there is no room for another force"),
     make: () => ({ group: { dark: "SU(3)" }, inverse: { dark: 7 }, fermions: { χ: { dark: "3" }, χᶜ: { dark: "3bar" } } }),
   },
 };
 const each = (it) => ["fermions", "scalars"].flatMap((kind) => Object.entries(it[kind] ?? {}).map(([id, spec]) => [kind, id, spec]));
-/** A universe with a kind of dark matter put in, as { universe, missing }: `missing` says why there is none. What stands there under its name stays. */
+/**
+ * A universe with a kind of dark matter put in, as { universe, missing }: `missing` says why there is none. What came in is noted in the universe as `added`, so that it can go again and nothing else does.
+ */
 function withDark(u, which) {
-  const missing = DARK[which].needs(u);
+  const more = DARK[which].needs(u) ? null : DARK[which].make(u);
+  const taken = more && each(more).find(([, id]) => u.fermions[id] || u.scalars[id]);
+  const missing = more ? (taken ? `this universe has another ${taken[1]} already` : null) : DARK[which].needs(u);
   if (missing) return { universe: u, missing };
   const out = structuredClone(u);
-  const more = DARK[which].make(u);
-  Object.assign(out.group, { ...more.group, ...out.group });
-  Object.assign(out.start.inverse, { ...more.inverse, ...out.start.inverse });
-  for (const [kind, id, spec] of each(more)) if (!out.fermions[id] && !out.scalars[id]) out[kind][id] = spec;
+  Object.assign(out.group, more.group);
+  Object.assign(out.start.inverse, more.inverse);
+  for (const [kind, id, spec] of each(more)) out[kind][id] = spec;
+  if (which !== "none") out.added = { fields: each(more).map(([, id]) => id), forces: Object.keys(more.group ?? {}) };
   return { universe: out, missing: null };
 }
 /** The universe without what `withDark` put in. */
-function withoutDark(u, which) {
-  if (which === "none") return u;
-  const out = structuredClone(u);
-  const names = which === "axion" ? ["Q", "Qᶜ", "a"] : which === "portal" ? ["S"] : which === "sterile" ? ["N"] : ["χ", "χᶜ"];
-  for (const id of names) { delete out.fermions[id]; if (out.scalars[id]?.real) delete out.scalars[id]; }
-  if (which === "hidden" && Object.keys(out.group).length > 1) {
-    delete out.group.dark;
-    delete out.start.inverse.dark;
-    for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec.dark;
+function withoutDark(u) {
+  if (!u.added) return u;
+  const { added, ...out } = structuredClone(u);
+  for (const id of added.fields) { delete out.fermions[id]; delete out.scalars[id]; }
+  for (const name of added.forces) {
+    if (Object.keys(out.group).length < 2) continue;
+    delete out.group[name];
+    delete out.start.inverse[name];
+    for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
   }
   return out;
 }
@@ -50423,6 +50427,7 @@ function add(u, spec, { scalar = false, id = newName(u, scalar) } = {}) {
 function remove(u, id) {
   const out = copy(u);
   delete out[need(u, id)][id];
+  if (out.added) out.added.fields = out.added.fields.filter((name) => name !== id);
   return loosened(out);
 }
 /** Takes the masses away that the symmetry no longer allows, as when one of a pair has changed or gone. */
@@ -50477,6 +50482,7 @@ function removeForce(u, name) {
   const out = copy(u);
   delete out.group[name];
   delete out.start.inverse[name];
+  if (out.added) out.added.forces = out.added.forces.filter((it) => it !== name);
   for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
   return loosened(out);
 }
@@ -50535,7 +50541,10 @@ function opened(text) {
   }));
   const at = Number(given.start?.at ?? TODAY.at);
   if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
-  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars: given.scalars ?? {}, start: { at, inverse } };
+  const scalars = given.scalars ?? {};
+  const known = (list, all) => (Array.isArray(list) ? list.filter((name) => typeof name === "string" && all.some((it) => Object.hasOwn(it, name))) : []);
+  const added = { fields: known(given.added?.fields, [fermions, scalars]), forces: known(given.added?.forces, [given.group]) }; // the dark matter that the lab put in
+  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars, start: { at, inverse }, ...(added.fields.length + added.forces.length ? { added } : {}) };
 }
 /** The universe as text, with fractions in lowest terms and strengths to six digits. */
 const file = (u) => JSON.stringify(u, (key, v) => (typeof v === "string" && /^-?\d+\/[1-9]\d*$/u.test(v) ? String(Fraction.of(v)) : typeof v === "number" ? Number(v.toPrecision(6)) : v), 2);
@@ -50669,7 +50678,7 @@ function judge(u, { top = 19, gravity = "einstein", dimensions = 2 } = {}) {
   const [simple, abelian] = [t.simple.map((s) => s.name), t.abelian];
   const bosons = Object.fromEntries(t.simple.map((s) => [s.name, s.group.dim]));
   const field = (f, spin) => ({
-    id: f.id, scalar: !spin, copies: f.copies, mass: f.mass, dim: f.dim, kind: f.kind, real: f.real,
+    id: f.id, scalar: !spin, copies: f.copies, mass: f.mass, dim: f.dim, kind: f.kind, real: f.real, labels: f.parts.map((p) => `${p.labels}`).join("|"), turned: f.parts.map((p) => `${p.conjugate}`).join("|"),
     reps: f.parts.map((p, i) => ({ force: simple[i], dim: p.dim, text: readRep(u.group[simple[i]], p) })).map((p) => ({ ...p, barred: p.text.includes(MACRON) })).filter((p) => p.dim > 1),
     charges: Object.fromEntries(abelian.map((name, i) => [name, { value: Number(f.charges[i]), text: said(f.charges[i], true) }])),
     known: known(u, f.id),
@@ -50807,18 +50816,21 @@ function lagrangian(j) {
   return [...lines, ...j.gravity.terms.map((l) => ({ ...l, gravity: true }))];
 }
 const isAxion = (f) => f.id === "a" && f.scalar && f.real && f.copies > 0 && !f.reps.length;
-/** A line for each mass that a field has of its own: a pair shares one, and what is its own mirror image has half of one. */
+/** A line for each mass that a field has of its own: it joins the field to its mirror image, and what is its own mirror image to itself, with half of one. */
 function massive(fields) {
+  const matter = fields.filter((f) => !f.scalar);
   const done = new Set();
-  return fields.filter((f) => !f.scalar).flatMap((f) => {
+  return matter.flatMap((f) => {
     if (done.has(f.id)) return [];
-    const other = fields.find((o) => o.id !== f.id && !o.scalar && !done.has(o.id) && o.mass === f.mass && f.kind === "complex" && mirrors(f, o));
+    const fit = matter.filter((o) => o.id !== f.id && o.mass === f.mass && mirrors(f, o));
+    // One that is still alone if there is one. Else one that has a mass already, as several copies of it can have several partners.
+    const other = f.kind === "real" ? null : fit.find((o) => !done.has(o.id)) ?? (f.kind === "complex" ? fit[0] : null);
     done.add(f.id);
     if (other) done.add(other.id);
     return [{ math: other ? `− m (${f.id} ${other.id} + h.c.)` : `− ½ m (${f.id} ${f.id} + h.c.)`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` }];
   }).concat(fields.filter((f) => f.scalar).map((f) => ({ math: f.real ? `− ½ m^2 ${f.id}^2` : `− m^2 |${f.id}|^2`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` })));
 }
-const mirrors = (f, o) => f.dim === o.dim && Object.keys(f.charges).every((name) => f.charges[name].value === -o.charges[name].value) && f.reps.every((r) => o.reps.some((q) => q.force === r.force && q.dim === r.dim));
+const mirrors = (f, o) => f.turned === o.labels && Object.keys(f.charges).every((name) => f.charges[name].value === -o.charges[name].value);
 const GREEK = { μ: "\\mu ", ν: "\\nu ", γ: "\\gamma", τ: "\\tau", ψ: "\\psi", φ: "\\phi", Φ: "\\Phi", χ: "\\chi", Δ: "\\Delta", Σ: "\\Sigma", ℓ: "\\ell", "∂": "\\partial", "½": "\\tfrac12 ", "¼": "\\tfrac14 ", "−": "-", "′": "'", ᶜ: "^c", "²": "^2" };
 /** The same as LaTeX, to paste. */
 function latex(j) {
@@ -52910,7 +52922,7 @@ class Universe {
     if (changed.includes("families") || changed.includes("dark")) {
       if (this.touched) {
         const was = this.params;
-        const next = withDark(families(withoutDark(this.full, was.dark), was.families, params.families), params.dark);
+        const next = withDark(families(withoutDark(this.full), was.families, params.families), params.dark);
         this.missing = next.missing;
         this.#keep("families");
         this.#take(next.universe);

@@ -55,39 +55,43 @@ export const DARK = {
     words: "A scalar that only the Higgs field knows",
     about: "S feels none of the forces. The one thing that it can do is meet the Higgs field.",
     stand: "Detectors deep underground leave it little more than a narrow range near 62 GeV, half the mass of the Higgs boson.",
-    needs: (u) => (u.scalars.S ? "this universe has another S already" : null),
+    needs: () => null,
     make: () => ({ scalars: { S: { real: true, mass: 62 } } }),
   },
   hidden: {
     words: "A dark force of its own",
     about: "χ feels nothing but a strong force that our matter doesn't feel. It could make dark protons, about as heavy as ours.",
     stand: "Clusters of galaxies that went through each other show that dark matter hardly touches itself: less than half a cm² for each gram. That limits such a force and rules out none.",
-    needs: (u) => (Object.keys(u.group).length < 6 ? null : "there is no room for another force"),
+    needs: (u) => (Object.hasOwn(u.group, "dark") ? "this universe has a dark force already" : Object.keys(u.group).length < 6 ? null : "there is no room for another force"),
     make: () => ({ group: { dark: "SU(3)" }, inverse: { dark: 7 }, fermions: { χ: { dark: "3" }, χᶜ: { dark: "3bar" } } }),
   },
 };
 const each = (it) => ["fermions", "scalars"].flatMap((kind) => Object.entries(it[kind] ?? {}).map(([id, spec]) => [kind, id, spec]));
-/** A universe with a kind of dark matter put in, as { universe, missing }: `missing` says why there is none. What stands there under its name stays. */
+/**
+ * A universe with a kind of dark matter put in, as { universe, missing }: `missing` says why there is none. What came in is noted in the universe as `added`, so that it can go again and nothing else does.
+ */
 export function withDark(u, which) {
-  const missing = DARK[which].needs(u);
+  const more = DARK[which].needs(u) ? null : DARK[which].make(u);
+  const taken = more && each(more).find(([, id]) => u.fermions[id] || u.scalars[id]);
+  const missing = more ? (taken ? `this universe has another ${taken[1]} already` : null) : DARK[which].needs(u);
   if (missing) return { universe: u, missing };
   const out = structuredClone(u);
-  const more = DARK[which].make(u);
-  Object.assign(out.group, { ...more.group, ...out.group });
-  Object.assign(out.start.inverse, { ...more.inverse, ...out.start.inverse });
-  for (const [kind, id, spec] of each(more)) if (!out.fermions[id] && !out.scalars[id]) out[kind][id] = spec;
+  Object.assign(out.group, more.group);
+  Object.assign(out.start.inverse, more.inverse);
+  for (const [kind, id, spec] of each(more)) out[kind][id] = spec;
+  if (which !== "none") out.added = { fields: each(more).map(([, id]) => id), forces: Object.keys(more.group ?? {}) };
   return { universe: out, missing: null };
 }
 /** The universe without what `withDark` put in. */
-export function withoutDark(u, which) {
-  if (which === "none") return u;
-  const out = structuredClone(u);
-  const names = which === "axion" ? ["Q", "Qᶜ", "a"] : which === "portal" ? ["S"] : which === "sterile" ? ["N"] : ["χ", "χᶜ"];
-  for (const id of names) { delete out.fermions[id]; if (out.scalars[id]?.real) delete out.scalars[id]; }
-  if (which === "hidden" && Object.keys(out.group).length > 1) {
-    delete out.group.dark;
-    delete out.start.inverse.dark;
-    for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec.dark;
+export function withoutDark(u) {
+  if (!u.added) return u;
+  const { added, ...out } = structuredClone(u);
+  for (const id of added.fields) { delete out.fermions[id]; delete out.scalars[id]; }
+  for (const name of added.forces) {
+    if (Object.keys(out.group).length < 2) continue;
+    delete out.group[name];
+    delete out.start.inverse[name];
+    for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
   }
   return out;
 }

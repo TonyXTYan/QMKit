@@ -481,9 +481,30 @@ test("each kind of dark matter comes into every universe that has room for it, t
     const [was, now] = [U.judge(before), U.judge(universe)];
     assert.equal(now.free, was.free, `${id}, ${which}`);
     for (const c of was.conditions) if (c.kind !== "global") assert.equal(now.conditions.find((it) => it.id === c.id).sum, c.sum, `${id}, ${which}: ${c.id}`);
-    assert.deepEqual(plain(withoutDark(universe, which)), plain(before), `${id}, ${which}`);
+    assert.deepEqual(plain(withoutDark(universe)), plain(before), `${id}, ${which}`);
     if (id === "ours" && which !== "none") assert.ok(now.fields.some((f) => ["could", "hardly"].includes(f.dark.grade)), which);
   }
+});
+test("a kind of dark matter that goes takes only itself along, and what a hand called the same stays", () => {
+  const mine = U.add(U.universe("ours"), { Y: "1", copies: 3 }, { id: "N" }).universe;
+  const { universe, missing } = withDark(mine, "sterile");
+  assert.deepEqual([universe, missing], [mine, "this universe has another N already"]);
+  assert.equal(withoutDark(universe), mine);
+  const kept = U.opened(U.file(withDark(U.universe("ours"), "hidden").universe));
+  assert.deepEqual(plain(withoutDark(kept).group), { colour: "SU(3)", weak: "SU(2)", Y: "U(1)" }, "a file knows what was put in");
+  const again = U.add(U.remove(withDark(U.universe("ours"), "sterile").universe, "N"), { Y: "1" }, { id: "N" }).universe;
+  assert.ok(withoutDark(again).fermions.N, "taken out by hand, it is no longer the lab's");
+});
+test("a mass joins a field to one that is its mirror image, and never to its like", () => {
+  const masses = (u) => U.lagrangian(U.judge(u)).map((l) => l.math).filter((m) => / m \(/u.test(m));
+  const pair = withDark(U.universe("ours"), "doublet").universe;
+  assert.deepEqual(masses(pair), ["− m (χ χᶜ + h.c.)"]);
+  assert.deepEqual(masses(U.removeForce(pair, "Y")), ["− m (χ χᶜ + h.c.)"], "without its charge a doublet is its own mirror image but for a sign, so one alone has no mass");
+  assert.deepEqual(masses(withDark(U.universe("ours"), "triplet").universe), ["− ½ m (χ χ + h.c.)"]);
+  const four = { ...U.universe("ours"), fermions: { a: { colour: "3", mass: 5 }, b: { colour: "3", mass: 5 }, c: { colour: "3bar", mass: 5 }, d: { colour: "3bar", mass: 5 } } };
+  assert.deepEqual(masses(four), ["− m (a c + h.c.)", "− m (b d + h.c.)"]);
+  const two = { ...four, fermions: { a: { colour: "3", copies: 2, mass: 5 }, c: { colour: "3bar", mass: 5 }, d: { colour: "3bar", mass: 5 } } };
+  assert.deepEqual(masses(two), ["− m (a c + h.c.)", "− m (d a + h.c.)"]);
 });
 test("dark is what has no electric charge and no colour, and nothing that we know is", () => {
   const grade = (spec, scalar = false) => { const { universe, id } = U.add(U.universe("ours"), spec, { scalar }); return U.judge(universe).fields.find((f) => f.id === id).dark.grade; };
