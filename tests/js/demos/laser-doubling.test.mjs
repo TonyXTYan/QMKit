@@ -87,7 +87,7 @@ test("on the bench: green light, its oven, and pulses that double much better", 
   const warm = set(GREEN, { oven: 45 });
   const off = bench(warm).frame();
   assert.ok(off.green.power < f.green.power / 20);
-  assert.match(advice(off, warm), /has to come to 38\.6 °C/);
+  assert.match(advice(off, warm), /model peaks at 38\.6 °C; that is not a calibrated temperature/);
   const pulsed = bench(set(PULSES), 6).frame();
   assert.ok(pulsed.green.power / pulsed.out > 0.5);
   near(pulsed.green.power + pulsed.green.left, pulsed.out, 1e-9);

@@ -34621,6 +34621,22 @@ const known = (name) => {
   return crystals[name];
 };
 
+/** Recorded index-model provenance and domain for nominal wavelengths (µm) and temperature (°C).
+ * Metadata only: no index evaluation, spectrum validation, uncertainty estimation or numerical change.
+ * Temperature bounds in the records are the lab's limits, not certified temperature fit domains.
+ */
+function modelDomain(crystal, { wavelengths = [], temperature = null } = {}) {
+  const { from, to, coldest, hottest, source } = known(crystal);
+  const valid = wavelengths.every((v) => Number.isFinite(v) && v > 0);
+  return {
+    source, wavelengthRange: [from, to],
+    wavelength: !valid ? "unavailable" : !wavelengths.length ? "unknown" : wavelengths.some((v) => v < from || v > to) ? "outside" : "within",
+    temperatureRange: coldest === undefined ? null : [coldest, hottest],
+    temperature: temperature === null ? "unknown" : !Number.isFinite(temperature) ? "unavailable" : coldest === undefined ? "unknown" : temperature < coldest || temperature > hottest ? "outside-lab" : "within-lab",
+    temperatureFit: "unknown", uncertainty: null,
+  };
+}
+
 /** The refractive index for light of one polarisation, `"o"` and `"e"` or `"x"`, `"y"` and `"z"`, at a wavelength in vacuum. */
 function index(crystal, polarisation, wavelength, temperature = 25) {
   const it = known(crystal);
@@ -35207,7 +35223,7 @@ function doubleBeam(it, { fundamental, length, waist, power, d = it.of.d?.[it.ty
   const weak = (16 * Math.PI ** 2 * square(d * 1e-12) * length * 1e-6 * power * focusing(sharp, miss)) / (VACUUM * C * n1 * n2 * (fundamental * 1e-6) ** 3);
   return { share: given(weak), weak, sharp, miss, inside: (2 * power) / (Math.PI * square(waist * 1e-4)) };
 }
-return { LIGHT, turn, crystals, index, fallBy, scaled, Cut, cut, outside, sideways, matchAngle, matchPeriod, matchTemperature, colours, ring, matching, tableOf, matchingArea, meanMatching, spreadOf, pairOf, reachOf, joint, schmidt, purity, exchange, rate, double, focusing, given, doubleBeam };
+return { LIGHT, turn, crystals, modelDomain, index, fallBy, scaled, Cut, cut, outside, sideways, matchAngle, matchPeriod, matchTemperature, colours, ring, matching, tableOf, matchingArea, meanMatching, spreadOf, pairOf, reachOf, joint, schmidt, purity, exchange, rate, double, focusing, given, doubleBeam };
 })();
 
 // demos/parts/doubling.js
@@ -35313,6 +35329,32 @@ const missing = (it, fundamental) => {
   return k(it.pump, fundamental / 2) - 2 * k(it.signal, fundamental) - it.grating;
 };
 return { ROOM, reaches, together, overPulse, poledFor, doubled };
+})();
+
+// demos/parts/crystal-status.js
+const m_demos_parts_crystal_status_js = (() => {
+// Both labs give the same meaning to the recorded crystal model domain. Nominal wavelengths are not a whole spectrum.
+const { modelDomain } = m_js_crystals_js;
+
+function crystalStatus(crystal, wavelengths, temperature) {
+  const it = modelDomain(crystal, { wavelengths, temperature });
+  const [from, to] = it.wavelengthRange;
+  const word = {
+    within: "Nominal wavelengths within the recorded index-fit range; not a validated spectrum",
+    outside: "Outside the recorded index-fit range; not a validated prediction",
+    unknown: "Nominal wavelengths not checked",
+    unavailable: "Nominal wavelengths not available",
+  }[it.wavelength];
+  const limit = it.temperatureRange ? ` (${it.temperatureRange.join("–")} °C)` : "";
+  const warmth = it.temperature === "outside-lab" ? "outside the lab's limits" : it.temperature === "within-lab" ? "within the lab's limits" : "not established";
+  return [
+    ["Crystal model", `${word} (${from}–${to} µm)`],
+    ["Index model source", it.source],
+    ["Temperature model", `${warmth}${limit}; absolute matching temperature is not calibrated to a specimen`],
+    ["Model uncertainty", "No quantified uncertainty bound; lossless idealisation, not real-equipment predictions"],
+  ];
+}
+return { crystalStatus };
 })();
 
 // demos/parts/pulses.js
@@ -36473,6 +36515,7 @@ const { signed } = m_demos_kit_draw_js;
 const { C, CHIPS, CRYSTALS, fibre, isChip, jitter, laser, littrow, smeared, swings, switchOn, tapered } = m_demos_parts_laser_js;
 const { Lasing } = m_demos_parts_lasing_js;
 const { doubled, reaches } = m_demos_parts_doubling_js;
+const { crystalStatus } = m_demos_parts_crystal_status_js;
 const { KERR, comb, giant, locked, spectrum } = m_demos_parts_pulses_js;
 const { MARKS, chart, draw, hand } = m_demos_parts_laser_view_js;
 
@@ -36729,13 +36772,13 @@ function greener(f, p) {
   if (!it || !f.works || p.graph !== "double") return null;
   if (it.why === "wide") return "After the octave fibre there is light of every colour, and one crystal doubles only a narrow piece of it. Take the fibre away, or leave out the crystal.";
   if (it.why === "short") return `Half of ${f.lambda.toFixed(0)} nm lies outside what was measured of this crystal. KTP is known down to 430 nm, lithium niobate to 500.`;
-  if (it.best === null) return "At no temperature of this oven do the two colours keep step. A crystal poled for this wavelength would do it.";
+  if (it.best === null) return "At no temperature of this oven do the two colours keep step. This is a result of the idealised index model.";
   const off = p.oven - it.best;
-  if (it.width && abs(off) > 0.6 * it.width) return `Two photons become one of half the wavelength, but only if light made at the front of the crystal is in step with what is made at the back. At ${p.oven.toFixed(1)} °C it is not. The oven has to come to ${it.best.toFixed(1)} °C, within a degree or two.`;
+  if (it.width && abs(off) > 0.6 * it.width) return `Two photons become one of half the wavelength, but only if light made at the front of the crystal is in step with what is made at the back. At ${p.oven.toFixed(1)} °C it is not. This idealised model peaks at ${it.best.toFixed(1)} °C; that is not a calibrated temperature.`;
   const share = it.power / (it.power + it.left);
-  if (f.pulse?.kind === "lock" && f.pulse.works && it.keeps < 0.5 && share < 0.3) return `Such short pulses fall apart in the crystal: the doubled one lags by ${seconds(it.delay)} at the end, so only ${percentOf(it.keeps)} of what each slice makes adds up. A shorter crystal helps.`;
+  if (f.pulse?.kind === "lock" && f.pulse.works && it.keeps < 0.5 && share < 0.3) return `Such short pulses fall apart in the crystal: the doubled one lags by ${seconds(it.delay)} at the end, so only ${percentOf(it.keeps)} of what each slice makes adds up. The illustration assumes idealised propagation.`;
   if (share > 0.3) return `${percentOf(share)} of the light is doubled. Strong light doubles much better than weak light, and a pulse is strong, because a laser's whole power comes in short bursts.`;
-  return `In step from front to back. Even so, only ${percentOf(share)} of ${watts(it.power + it.left)} is doubled, since twice the power would give four times as much. A sharper focus helps until the light spreads out again inside the crystal. Pulses help far more.`;
+  return `In step from front to back. Even so, only ${percentOf(share)} of ${watts(it.power + it.left)} is doubled, since twice the power would give four times as much. This is the lossless model, not a real-equipment prediction.`;
 }
 /** What is wrong, or what to try next. */
 function advice(f, p) {
@@ -36926,9 +36969,13 @@ const it_ = define({
       }
     }
     const green = f.green && !f.green.why ? f.green : null;
+    if (doubles(p)) {
+      const wavelengths = f.green?.why === "wide" ? [] : [f.lambda, f.lambda / 2, p.made, p.made / 2].map((v) => v / 1000);
+      rows.unshift(...crystalStatus(p.double, wavelengths, p.oven));
+    }
     if (green) {
       rows.push(["Doubled light", `${watts(green.power)} at ${green.lambda.toFixed(3)} nm`], ["Share that is doubled", percentOf(green.power / (green.power + green.left))], ["Brightest place in the crystal", `${digits(green.inside / 1e6)} MW/cm²`]);
-      rows.push(["Its stripes, up and down again", `${digits(green.period, 4)} µm`], ["Best temperature", green.best === null ? "none in reach" : `${green.best.toFixed(1)} °C`]);
+      rows.push(["Its stripes, up and down again", `${digits(green.period, 4)} µm`], ["Model peak temperature", green.best === null ? "none in reach" : `${green.best.toFixed(1)} °C`]);
       if (green.width) rows.push(["Half as much light within", `${digits(green.width, 2)} °C`]);
       rows.push(["The crystal's length, over twice the Rayleigh length", digits(green.sharp, 2)]);
       if (it?.works && it.kind === "lock") rows.push(["The doubled pulse lags by", seconds(green.delay)]);
@@ -62575,6 +62622,7 @@ const { count, percent, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { NONE, SOURCES, Spdc, bellOf, limitsOf, matched, poled, pulsed, typeOf } = m_demos_parts_spdc_js;
 const { draw, hand, hue, nm, poles, time } = m_demos_parts_spdc_view_js;
+const { crystalStatus } = m_demos_parts_crystal_status_js;
 
 const { PI, abs } = Math;
 const only = (...views) => (p) => views.includes(p.show);
@@ -62696,7 +62744,8 @@ const it_ = define({
       row.push([pulsed(p) ? "Pairs in each pulse" : "Pairs in each nanosecond", `${each < 1e-3 ? each.toExponential(1).replace("e-", " · 10⁻").replace(/⁻(\d+)$/, (_, d) => `⁻${[...d].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")}`) : each.toFixed(3)}${each > 0.1 ? ", so often two at once" : ""}`]);
     }
     if (twins) row.push(["Bell value S, at best", `${bellOf(twins.alike).toFixed(2)}, 2 without entanglement`]);
-    if (told.beyond) row.push(["Beyond what was measured", "the index formula is stretched past its range here"]);
+    const wavelengths = [p.pump, 2 * p.pump, ...(told.matched ? [told.signal, told.idler] : [])].map((v) => v / 1000);
+    row.unshift(...crystalStatus(SOURCES[p.source].crystal, wavelengths, poled(p) ? p.temperature : null));
     row.push(["Pairs shown", count(n)]);
     return {
       story: tale(frame, p),
