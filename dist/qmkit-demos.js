@@ -71054,7 +71054,7 @@ const lean = (x) => (x < 0.1 ? (x ** 3 / 3) * (1 + (x * x) / 10 + x ** 4 / 280) 
 const SHELLS = 120;
 /**
  * v² at r for a massive graviton, whose potential is −GM e^(−r/λ)/r. It has no shell theorem, so shells further out count too, and pull outwards. A disc is taken as if its
- * mass were in shells, which for λ of three disc lengths is off by 4% of the highest speed at most, and for ten by 0.6%.
+ * mass were in shells. Comparisons for a particular disc need not bound the error for other geometries or parameters.
  */
 function faded(mass, r, range, edge) {
   const over = (from, to, weight) => {
@@ -71102,38 +71102,42 @@ function shining(galaxy, { stars, bulge }) {
 /** What was measured there, in the same way, as a speed. Beyond the last point nobody knows, so there it is null. */
 const measured = (galaxy) => between(GALAXIES[galaxy].rows.map(([r]) => r), GALAXIES[galaxy].rows.map(([, v]) => v), (r, far, v) => (r <= far ? v : null));
 
-/** v at every distance of a list, for a galaxy with a halo of the mass `halo`, or none. The list also has the `halo` itself, and `missed`, above NEAR if none can rest there. */
+/** v at every distance of a list, for a galaxy with a halo of the mass `halo`, or none. Numeric speeds retain zero placeholders for negative v²;
+ * `v2` is the signed value at each radius, and `valid` distinguishes those placeholders from a genuine zero. The list also has `halo` and
+ * `missed` (above NEAR if no halo can rest there). */
 function speeds(given, radii, halo = given.halo) {
   const p = { ...USUAL, ...given };
   const shines = shining(p.galaxy, p);
   const dark = haloOf(p, halo, (r) => max((r * shines(r)) / G, 0));
   const mass = (r) => (r * shines(r)) / G + (dark ? dark.mass(r) : 0);
-  const v = radii.map((r) => {
+  const v2 = radii.map((r) => {
     if (p.gravity === "none") return 0;
     const s = shines(r) + (dark ? (G * dark.mass(r)) / r : 0); // v² with Newton's gravity
     const v2 = p.gravity === "massive" ? faded(mass, r, p.range, max(dark?.edge ?? 0, GALAXIES[p.galaxy].rows.at(-1)[0]))
       : p.gravity === "scalar" ? s * boost(mass, r, p.extra, p.screen)
       : p.gravity === "mond" ? r * mond(s / r, p.a0 * ACCEL)
       : s;
-    return sqrt(max(v2, 0));
+    return v2;
   });
-  return Object.assign(v, { halo: dark, missed: dark?.missed ?? 0 });
+  const valid = Array.from(v2, (v) => Number.isFinite(v) && v >= 0);
+  return Object.assign(v2.map((v, k) => valid[k] ? sqrt(v) : 0), { v2, valid, halo: dark, missed: dark?.missed ?? 0 });
 }
 /** How far a curve is from the measured one: the mean of squares over the errors, as χ² for each point, and the plain root mean square in km/s. */
 function misfit(given, halo = given.halo) {
   const { rows } = GALAXIES[given.galaxy ?? USUAL.galaxy];
   const v = speeds(given, rows.map(([r]) => r), halo);
-  if (v.missed > NEAR) return { chi: Infinity, off: Infinity }; // there is no such halo
+  if (v.missed > NEAR || v.valid.some((ok) => !ok)) return { chi: Infinity, off: Infinity }; // no such halo, or no circular speed at a measured radius
   const [chi, plain] = rows.reduce(([a, b], [, seen, error], k) => [a + ((v[k] - seen) / error) ** 2, b + (v[k] - seen) ** 2], [0, 0]);
   return { chi: chi / rows.length, off: sqrt(plain / rows.length) };
 }
 /** The halo mass that fits best, between 10⁷ and 10¹³ solar masses: the least of a coarse search, closed in on by golden sections. */
 function fitted(given) {
   if (!DARK[given.dark ?? USUAL.dark].halo || given.gravity === "none") return null;
-  const at = (x) => misfit(given, 10 ** x).chi;
   let best = 7;
   let least = Infinity;
-  for (let x = 7; x <= 13; x += 0.25) { const c = at(x); if (c < least) [best, least] = [x, c]; }
+  let invalid = false;
+  const at = (x) => { const c = misfit(given, 10 ** x).chi; if (c < least) [best, least] = [x, c]; if (!Number.isFinite(c)) invalid = true; return c; };
+  for (let x = 7; x <= 13; x += 0.25) at(x);
   let [a, b] = [max(best - 0.25, 7), min(best + 0.25, 13)];
   const part = (sqrt(5) - 1) / 2;
   let [x, y] = [b - part * (b - a), a + part * (b - a)];
@@ -71141,9 +71145,162 @@ function fitted(given) {
   for (let k = 0; k < 22; k++) {
     if (p < q) { [b, y, q] = [y, x, p]; x = b - part * (b - a); p = at(x); } else { [a, x, p] = [x, y, q]; y = a + part * (b - a); q = at(y); }
   }
-  return 10 ** ((a + b) / 2);
+  // Retain the best valid candidate even if a golden-section bracket crosses an invalid region.
+  const middle = (a + b) / 2;
+  at(middle);
+  return 10 ** (invalid ? best : middle);
 }
 return { G, A0, STARS, DARK, GRAVITY, USUAL, THIN, TIGHT, cusp, concentration, reach, cold, lump, fuzzy, NEAR, hidden, haloOf, wavelength, fading, faded, boost, mond, rolled, shining, measured, speeds, misfit, fitted };
+})();
+
+// demos/parts/galaxy-run.js
+const m_demos_parts_galaxy_run_js = (() => {
+// A galaxy that turns, twice over: once as it was measured and once as a theory of gravity and dark matter says, from the same stars at the same places. The speeds are
+// those of galaxy.js, so nothing here knows any physics besides going round at a given speed.
+
+const { DARK, G, NEAR, USUAL, fitted, measured, misfit, shining, speeds, wavelength } = m_demos_parts_galaxy_js;
+const { GALAXIES } = m_demos_parts_galaxy_data_js;
+
+const { PI, cos, floor, hypot, max, min, sin, sqrt } = Math;
+/** Seconds in which the outermost point goes round once, as measured. After that the marked stars line up again. */
+const TURN = 18;
+/** Without gravity all is gone sooner. */
+const GONE = 7;
+/** How long a tail is, in seconds: that of a marked star, and of the others. */
+const [LONG, SHORT] = [0.9, 0.3];
+const [STARS, GAS, MARKED, STEPS] = [620, 260, 9, 120];
+const MYR = 977.792; // million years that 1 km/s takes for 1 kpc
+const METRES = 3.0856775814913673e19; // in 1 kpc
+
+/** The numbers behind a picture for one choice of settings: speeds against distance, the halo and how well all of it fits. `radii` in kpc, speeds in km/s. */
+function curves(given) {
+  const p = { ...USUAL, ...given };
+  const { rows, words, kind } = GALAXIES[p.galaxy];
+  const edge = rows.at(-1)[0];
+  const radii = Array.from({ length: STEPS + 1 }, (_, k) => (edge * max(k, 0.05)) / STEPS);
+  const halo = DARK[p.dark].halo && p.gravity !== "none" ? p.halo ?? fitted(p) : null;
+  const theory = speeds(p, radii, halo);
+  const [light, seen] = [shining(p.galaxy, p), measured(p.galaxy)];
+  const dark = theory.halo;
+  const here = speeds(p, rows.map(([r]) => r), halo);
+  const [off, last] = [misfit(p, halo), rows.at(-1)];
+  const within = dark ? dark.mass(edge) : 0;
+  return {
+    galaxy: p.galaxy, words, kind, edge, radii, theory: theory.map((v, k) => theory.valid[k] ? v : null), v2: theory.v2, invalidRadii: theory.valid.filter((ok) => !ok).length, invalidMeasured: here.valid.filter((ok) => !ok).length, missed: theory.missed, none: theory.missed > NEAR,
+    shines: radii.map((r) => sqrt(max(light(r), 0))), dark: dark ? radii.map((r) => sqrt((G * dark.mass(r)) / r)) : null,
+    seen: radii.map((r) => seen(r) ?? last[1]), points: rows.map(([r, v, e]) => [r, v, e]), top: max(...rows.map(([, v, e]) => v + e)),
+    halo, fits: p.halo === null, off: off.off, chi: off.chi, outer: [last[1], here.valid.at(-1) ? here.at(-1) : null],
+    share: dark ? within / (within + (edge * max(light(edge), 0)) / G) : 0, // how much of the mass inside the last point is dark
+    column: dark ? radii.filter((_, k) => k % 4 === 0).map((r) => [r, columnOf(dark, max(r, edge / 200))]) : null,
+    wave: DARK[p.dark].halo === "wave" ? wavelength(p.light, last[1]) / METRES : null, wide: dark?.wide ?? null, soft: dark?.soft ?? null, warm: dark?.warm ?? null,
+  };
+}
+/** All dark matter along a line of sight that passes the middle at R, in solar masses for each square parsec. */
+function columnOf(halo, R) {
+  let sum = 0;
+  let was = 0;
+  for (let k = 0; k < 60; k++) { const next = 0.05 * R * 1.16 ** (k + 1); const z = (was + next) / 2; sum += halo.density(hypot(R, z)) * (next - was); was = next; }
+  return (2 * sum) / 1e6;
+}
+/** Values on even steps from the middle to the edge, read between two of them. */
+const reads = (list, edge) => (r) => {
+  const at = min(max((r / edge) * STEPS, 0), STEPS - 1e-9);
+  const k = floor(at);
+  return list[k] + (at - k) * (list[k + 1] - list[k]);
+};
+/** Circular speed on the sampled curve, or null if an inward circular orbit does not exist there in this approximation.
+ *  Keep the existing speed interpolation between valid samples; interpolate signed v² across a sign change. */
+function orbitAt(g, r) {
+  if (r <= g.radii[0]) return g.theory[0];
+  if (r >= g.edge) return g.theory.at(-1);
+  const k = min(max(g.radii.findIndex((v) => v >= r), 1), g.radii.length - 1);
+  const u = (r - g.radii[k - 1]) / (g.radii[k] - g.radii[k - 1]);
+  const [a, b] = [g.theory[k - 1], g.theory[k]];
+  if (u === 0) return a;
+  if (u === 1) return b;
+  if (a !== null && b !== null) return a + u * (b - a);
+  const v2 = g.v2[k - 1] + u * (g.v2[k] - g.v2[k - 1]);
+  return Number.isFinite(v2) && v2 >= 0 ? sqrt(v2) : null;
+}
+/** What of the settings changes a speed. */
+const keyOf = (p) => JSON.stringify(["galaxy", "dark", "gravity", "stars", "bulge", "halo", "spread", "light", "scatter", "age", "range", "extra", "screen", "a0"].map((k) => p[k]));
+
+class Spinning {
+  t = 0;
+  /** `given` as USUAL of galaxy.js has it. The dots stand for stars where the light of the disc is, and for gas evenly over all of it. */
+  constructor(given, random) {
+    this.random = random;
+    this.#take(given);
+  }
+  #take(given) {
+    this.given = { ...USUAL, ...given };
+    this.key = keyOf(this.given);
+    const was = this.it;
+    this.it = curves(this.given);
+    const { edge, points } = this.it;
+    if (was?.galaxy !== this.it.galaxy) this.#scatter();
+    else this.angles = this.stars.map(({ r }, k) => { const a = this.#turned(k); return { r, seen: a[0], made: a[1] }; }); // go on from where each one is
+    this.from = this.t;
+    this.pace = ((2 * PI * edge) / points.at(-1)[1]) * MYR / TURN; // million years in a second
+    const seen = reads(this.it.seen, edge);
+    const made = (r) => orbitAt(this.it, r);
+    const turn = (v, r) => ((v / r) * this.pace) / MYR; // radians in a second
+    // How fast each one leaves when gravity goes: as it went until then, or, where there was no gravity to begin with, as measured.
+    const gone = this.given.gravity === "none";
+    const old = was?.galaxy === this.it.galaxy ? this.marks : null;
+    const go = (s, r, before) => { const v = made(r); const [a, b] = [turn(seen(r), r), turn(v ?? 0, r)]; return { ...s, r, seen: a, made: b, valid: v !== null, leaves: gone ? before?.leaves ?? a : v === null ? null : b }; };
+    this.stars = this.stars.map((s) => go(s, s.r, old && s));
+    this.marks = Array.from({ length: MARKED }, (_, k) => go({}, (edge * (k + 1)) / MARKED, old?.[k]));
+    this.loop = this.given.gravity === "none" ? GONE : TURN;
+  }
+  #scatter() {
+    const { rows } = GALAXIES[this.it.galaxy];
+    const { random } = this;
+    const { edge } = this.it;
+    // How much light there is inside each distance: straight lines between the points of the table, and the first value to the middle.
+    const light = (r) => { const k = rows.findIndex(([R]) => R >= r); if (k <= 0) return k ? 0 : rows[0][6]; const [a, b] = [rows[k - 1], rows[k]]; return a[6] + ((b[6] - a[6]) * (r - a[0])) / (b[0] - a[0]); };
+    const sums = [0];
+    for (let k = 1; k <= 400; k++) { const r = (edge * (k - 0.5)) / 400; sums.push(sums.at(-1) + r * light(r)); }
+    const drawn = () => { const goal = random() * sums.at(-1); let k = 1; while (sums[k] < goal) k++; return (edge * (k - 1 + (goal - sums[k - 1]) / (sums[k] - sums[k - 1] || 1))) / 400; };
+    this.stars = Array.from({ length: STARS + GAS }, (_, k) => ({ r: max(k < STARS ? drawn() : edge * sqrt(random()), edge * 0.012), gas: k >= STARS }));
+    this.angles = this.stars.map(() => { const a = 2 * PI * random(); return { seen: a, made: a }; });
+  }
+  #turned(k, t = this.t) {
+    const [s, a] = [this.stars[k], this.angles[k]];
+    return [a.seen + s.seen * (t - this.from), a.made + s.made * (t - this.from)];
+  }
+  /** Another choice of settings. The stars go on from where they are, and the marked ones line up again. */
+  set(given) {
+    const next = { ...USUAL, ...given };
+    if (keyOf(next) !== this.key) this.#take(next);
+  }
+  /** Lines the marked stars up again. */
+  line() {
+    this.angles = this.stars.map((_, k) => { const [seen, made] = this.#turned(k); return { seen, made }; });
+    this.from = this.t;
+  }
+  advance(by) { this.t += by; }
+  /** Every dot as [x, y, x, y a moment ago], and every marked star as the places on its way until now, in kpc, for the galaxy as it was measured and as the theory has it. */
+  frame() {
+    const { it, loop } = this;
+    const since = (this.t - this.from) % loop;
+    const start = this.t - since; // when the marked stars were last in line
+    const gone = this.given.gravity === "none";
+    const around = (r, angle, turn, tail) => { const back = angle - min(turn * tail, 0.5); return [r * cos(angle), r * sin(angle), r * cos(back), r * sin(back)]; };
+    const straight = (r, angle, turn, tail) => { const [s, b] = [r * turn * since, r * turn * max(since - tail, 0)]; const [c, d] = [cos(angle), sin(angle)]; return [r * c - s * d, r * d + s * c, r * c - b * d, r * d + b * c]; };
+    const all = this.stars.map((s, k) => {
+      const [seen, made] = this.#turned(k);
+      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[1], s.leaves, SHORT) : s.valid ? around(s.r, made, s.made, SHORT) : null };
+    });
+    const top = PI / 2;
+    const tail = min(LONG, since);
+    const trail = (at) => Array.from({ length: 9 }, (_, k) => at(since - (tail * (8 - k)) / 8)); // where it was, the newest place last
+    const circle = (r, turn) => trail((s) => [r * cos(top + turn * s), r * sin(top + turn * s)]);
+    const marks = this.marks.map(({ r, seen, made, leaves, valid }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * leaves * s, r]) : valid ? circle(r, made) : null }));
+    return { ...it, given: this.given, stars: all, marks, gone, since: since * this.pace, age: min(1, since / 0.6, (loop - since) / 0.6), pace: this.pace };
+  }
+}
+return { TURN, curves, orbitAt, Spinning };
 })();
 
 // demos/parts/galaxy-view.js
@@ -71154,6 +71311,7 @@ const m_demos_parts_galaxy_view_js = (() => {
 const { axes, even, legend } = m_demos_kit_axes_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { THIN, TIGHT } = m_demos_parts_galaxy_js;
+const { orbitAt } = m_demos_parts_galaxy_run_js;
 
 const { PI, abs, floor, hypot, log10, max, min, sqrt } = Math;
 
@@ -71224,7 +71382,7 @@ function turning(c, g, which, [cx, cy, r], { theme, hues, keep, small, at }) {
   for (const gas of [true, false]) { // the gas is fainter and lies under the stars
     c.beginPath();
     for (const s of g.stars) {
-      if (s.gas !== gas) continue;
+      if (s.gas !== gas || s[which] === null) continue;
       const [x, y, a, b] = s[which];
       if (hypot(x, y) > g.edge * 1.2) continue;
       c.moveTo(X(a), Y(b));
@@ -71243,6 +71401,7 @@ function turning(c, g, which, [cx, cy, r], { theme, hues, keep, small, at }) {
     for (const m of g.marks) disc(c, X(m.seen.at(-1)[0]), Y(m.seen.at(-1)[1]), small ? 2.6 : 3.6, null, theme.soft, 1);
   }
   for (const m of g.marks) {
+    if (m[which] === null) continue;
     const [x, y] = m[which].at(-1);
     polyline(c, m[which].map(([a, b]) => [X(a), Y(b)]), theme.strong, small ? 1.2 : 1.8);
     disc(c, X(x), Y(y), small ? 2.4 : 3.3, theme.strong);
@@ -71259,7 +71418,7 @@ function drawGalaxy(c, state) {
   const { discs, plot, small } = placed(state);
   const at = keep.at ?? null;
   const [title, line] = [named(g.given), small ? 11 : 12];
-  [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
+  [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : g.invalidRadii || g.invalidMeasured ? "gaps: no circular orbit" : !Number.isFinite(g.off) ? "no valid fit" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
     const [x, y, r] = discs[k];
     turning(c, g, which, discs[k], { theme, hues, keep, small, at });
     const wide = 2 * r + (small ? 4 : 12);
@@ -71275,7 +71434,7 @@ function drawGalaxy(c, state) {
   const [px, py, pw, ph] = plot;
   if (ph < 50 || pw < 90) return;
   const wide = g.edge * WIDER;
-  const high = max(g.top, ...g.theory, ...g.shines) * 1.06;
+  const high = max(g.top, ...g.theory.filter((v) => v !== null), ...g.shines) * 1.06;
   const X = (r) => px + (r / wide) * pw;
   const Y = (v) => py + ph - (v / high) * ph;
   c.font = `${small ? 10 : 12}px ${SANS}`;
@@ -71291,23 +71450,35 @@ function drawGalaxy(c, state) {
   const alone = g.dark || g.given.gravity !== "einstein";
   if (alone) curve(g.shines, shines, hues ? 2 : 1.5, DASHED);
   if (g.dark) curve(g.dark, dark, hues ? 2 : 1.5, DOTTED);
-  if (!g.gone) curve(g.theory, theme.strong, 2.5);
+  if (!g.gone) {
+    // Never join two valid runs across a missing circular orbit, or show a missing speed at zero.
+    let run = [];
+    const flush = () => { if (run.length > 1) polyline(c, run, theme.strong, 2.5); else if (run.length === 1) disc(c, ...run[0], 1.8, theme.strong); run = []; };
+    g.theory.forEach((v, k) => { if (v === null) flush(); else run.push([X(g.radii[k]), Y(v)]); });
+    flush();
+  }
+  if (g.invalidRadii) {
+    c.font = `${line}px ${SANS}`;
+    c.fillStyle = theme.ink;
+    c.textAlign = "right";
+    c.fillText(fits(c, "Gaps: no circular orbit in this approximation", pw - 8), px + pw - 4, py + 13);
+  }
   for (const [r, v, e] of g.points) {
     if (g.points.length < 40 || !small) polyline(c, [[X(r), Y(v - e)], [X(r), Y(v + e)]], theme.ink, 1);
     disc(c, X(r), Y(v), small ? 1.6 : 2.3, theme.paper, theme.ink, 1.1);
   }
   if (at !== null) {
     polyline(c, [[X(at), py], [X(at), py + ph]], theme.rule, 1);
-    const [seen, made] = [between(g.radii, g.seen, at), g.gone ? 0 : between(g.radii, g.theory, at)];
+    const [seen, made] = [between(g.radii, g.seen, at), g.gone ? 0 : orbitAt(g, at)];
     if (at <= g.edge) {
       disc(c, X(at), Y(seen), 4, null, theme.ink, 1.5);
-      if (!g.gone) disc(c, X(at), Y(made), 4, theme.strong);
-      const text = [`${at.toFixed(at < 10 ? 1 : 0)} kpc: ${Math.round(seen)} km/s measured${g.gone ? "" : `, ${Math.round(made)} here`}`];
+      if (!g.gone && made !== null) disc(c, X(at), Y(made), 4, theme.strong);
+      const text = [`${at.toFixed(at < 10 ? 1 : 0)} kpc: ${Math.round(seen)} km/s measured${g.gone ? "" : made === null ? ", no circular orbit here" : `, ${Math.round(made)} here`}`];
       c.font = `${line}px ${SANS}`;
       const long = c.measureText(text[0]).width;
       c.textAlign = "left";
       c.fillStyle = theme.ink;
-      c.fillText(text[0], min(max(X(at) + 8, px + 4), px + pw - long - 6), py + ph - 8);
+      c.fillText(fits(c, text[0], pw - 8), max(px + 4, min(max(X(at) + 8, px + 4), px + pw - long - 6)), py + ph - 8);
     }
   }
   c.restore();
@@ -71343,13 +71514,20 @@ const far = (kpc) => {
 function gist(g) {
   const { given: { dark, gravity, light, scatter, range, extra, screen }, outer: [seen, made], off } = g;
   if (g.gone) return "Without gravity nothing holds a galaxy together. Each star goes straight on with the speed that it had.";
+  if (g.invalidRadii || g.invalidMeasured) {
+    const fit = g.invalidMeasured || !Number.isFinite(off) ? "No valid fit residual is quoted." : "The residual only compares the measured radii, not the gaps between them.";
+    const ends = made === null ? "The outermost speed is unavailable." : `At the outermost measured point the model predicts ${Math.round(made)} km/s.`;
+    const model = gravity === "massive" ? "The massive-graviton shell approximation can give an outward net pull." : "This model has no defined inward circular speed at some radii.";
+    const halo = g.none ? " The chosen halo also has no valid solution; do not trust its curve." : "";
+    return `${model} There is no inward circular orbit at the missing points in this approximation. Missing stars and gaps in the theory curve mark those radii, not zero rotation speed. ${fit} ${ends} This does not establish that the real flattened galaxy lacks circular orbits.${halo}`;
+  }
   if (g.none && dark === "axion") return "Waves of so light an axion are too long for so light a halo: one lump of them would be wider than all of it. The sum here has no answer, so don't trust the curve.";
   if (g.none) return "With so much scattering the middle of this halo would have fallen in long ago, and the sum here has no answer. The curve is only the closest one that there is.";
   const close = off / max(...g.points.map(([, v]) => v));
   const well = close < 0.065 ? "follows the measured speeds closely" : close < 0.14 ? "follows the measured speeds roughly" : "doesn't follow the measured speeds";
   const ends = `The outermost gas of ${g.words} goes round at ${Math.round(seen)} km/s, and here it would at ${Math.round(made)}.`;
   const more = [];
-  if (gravity === "massive") more.push(`A graviton with a mass makes gravity fade, here beyond about ${far(range)}, so orbits can only get slower. ${range < TIGHT ? "Clusters of galaxies hold together over far greater distances, so a pull that fades this soon is ruled out." : "Lensing by galaxies over hundreds of millions of light years leaves only a reach so long that no galaxy would notice."}`);
+  if (gravity === "massive") more.push(`A graviton with a mass makes gravity fade, here beyond about ${far(range)}, so inward circular orbits can only get slower in this approximation. ${range < TIGHT ? "Clusters of galaxies hold together over far greater distances, so a pull that fades this soon is ruled out." : "Lensing by galaxies over hundreds of millions of light years leaves only a reach so long that no galaxy would notice."}`);
   if (gravity === "scalar") more.push(`A scalar field pulls as well, at most ${Math.round(100 * extra)}% as strongly as gravity, so orbits get ${Math.round(100 * (sqrt(1 + extra) - 1))}% faster at the very most${screen > 0 ? `, and only further out than ${far(screen)}` : ""}. In the solar system it would have been seen, unless it hides there, and galaxies show next to nothing of it either.`);
   if (gravity === "extra") more.push("Rolled-up dimensions are smaller than a thirtieth of a millimetre. A galaxy doesn't notice them, so all is as with Einstein's gravity.");
   if (gravity === "mond" && dark === "none") more.push("Nothing was fitted here: the speeds follow from what shines alone. Clusters of galaxies still lack matter with MOND, and it is hard to square with the orbit of Saturn.");
@@ -71368,8 +71546,9 @@ function gist(g) {
 /** The figures beside the picture. */
 function figures(g) {
   const { given } = g;
-  const rows = [["Outermost speed, measured", `${Math.round(g.outer[0])} km/s`], ["Outermost speed here", g.gone ? "nothing goes round" : `${Math.round(g.outer[1])} km/s`]];
-  if (g.halo) rows.push([g.fits ? "Mass of the halo, fitted" : "Mass of the halo", `${scientific(g.halo)} suns${g.fits && (g.halo > 9.9e12 || g.halo < 1.1e7) ? ", the end of the search" : ""}`], ["Dark inside the last point", `${Math.round(100 * g.share)}%`]);
+  const rows = [["Outermost speed, measured", `${Math.round(g.outer[0])} km/s`], ["Outermost speed here", g.gone ? "nothing goes round" : g.outer[1] === null ? "no circular orbit in this approximation" : `${Math.round(g.outer[1])} km/s`]];
+  if (g.invalidRadii || g.invalidMeasured) rows.push(["No circular speed (model gaps)", `${g.invalidRadii} plotted, ${g.invalidMeasured} measured radii`]);
+  if (g.halo) rows.push([g.fits ? Number.isFinite(g.off) ? "Mass of the halo, fitted" : "Mass of the halo, trial (no valid fit)" : "Mass of the halo", `${scientific(g.halo)} suns${g.fits && (g.halo > 9.9e12 || g.halo < 1.1e7) ? ", the end of the search" : ""}`], ["Dark inside the last point", `${Math.round(100 * g.share)}%`]);
   if (g.wave) rows.push(["Length of the axion's waves", far(g.wave)]);
   if (g.soft) rows.push(["Evened out inside", far(g.soft)]);
   if (given.gravity === "mond") rows.push(["MOND's acceleration", "1.2 × 10⁻¹⁰ m/s², not fitted"]);
@@ -72375,141 +72554,6 @@ const hand = {
 return { layout, places, scaled, charted, written, draw, chart, hand };
 })();
 
-// demos/parts/galaxy-run.js
-const m_demos_parts_galaxy_run_js = (() => {
-// A galaxy that turns, twice over: once as it was measured and once as a theory of gravity and dark matter says, from the same stars at the same places. The speeds are
-// those of galaxy.js, so nothing here knows any physics besides going round at a given speed.
-
-const { DARK, G, NEAR, USUAL, fitted, measured, misfit, shining, speeds, wavelength } = m_demos_parts_galaxy_js;
-const { GALAXIES } = m_demos_parts_galaxy_data_js;
-
-const { PI, cos, floor, hypot, max, min, sin, sqrt } = Math;
-/** Seconds in which the outermost point goes round once, as measured. After that the marked stars line up again. */
-const TURN = 18;
-/** Without gravity all is gone sooner. */
-const GONE = 7;
-/** How long a tail is, in seconds: that of a marked star, and of the others. */
-const [LONG, SHORT] = [0.9, 0.3];
-const [STARS, GAS, MARKED, STEPS] = [620, 260, 9, 120];
-const MYR = 977.792; // million years that 1 km/s takes for 1 kpc
-const METRES = 3.0856775814913673e19; // in 1 kpc
-
-/** The numbers behind a picture for one choice of settings: speeds against distance, the halo and how well all of it fits. `radii` in kpc, speeds in km/s. */
-function curves(given) {
-  const p = { ...USUAL, ...given };
-  const { rows, words, kind } = GALAXIES[p.galaxy];
-  const edge = rows.at(-1)[0];
-  const radii = Array.from({ length: STEPS + 1 }, (_, k) => (edge * max(k, 0.05)) / STEPS);
-  const halo = DARK[p.dark].halo && p.gravity !== "none" ? p.halo ?? fitted(p) : null;
-  const theory = speeds(p, radii, halo);
-  const [light, seen] = [shining(p.galaxy, p), measured(p.galaxy)];
-  const dark = theory.halo;
-  const here = speeds(p, rows.map(([r]) => r), halo);
-  const [off, last] = [misfit(p, halo), rows.at(-1)];
-  const within = dark ? dark.mass(edge) : 0;
-  return {
-    galaxy: p.galaxy, words, kind, edge, radii, theory: Array.from(theory), missed: theory.missed, none: theory.missed > NEAR,
-    shines: radii.map((r) => sqrt(max(light(r), 0))), dark: dark ? radii.map((r) => sqrt((G * dark.mass(r)) / r)) : null,
-    seen: radii.map((r) => seen(r) ?? last[1]), points: rows.map(([r, v, e]) => [r, v, e]), top: max(...rows.map(([, v, e]) => v + e)),
-    halo, fits: p.halo === null, off: off.off, chi: off.chi, outer: [last[1], here.at(-1)],
-    share: dark ? within / (within + (edge * max(light(edge), 0)) / G) : 0, // how much of the mass inside the last point is dark
-    column: dark ? radii.filter((_, k) => k % 4 === 0).map((r) => [r, columnOf(dark, max(r, edge / 200))]) : null,
-    wave: DARK[p.dark].halo === "wave" ? wavelength(p.light, last[1]) / METRES : null, wide: dark?.wide ?? null, soft: dark?.soft ?? null, warm: dark?.warm ?? null,
-  };
-}
-/** All dark matter along a line of sight that passes the middle at R, in solar masses for each square parsec. */
-function columnOf(halo, R) {
-  let sum = 0;
-  let was = 0;
-  for (let k = 0; k < 60; k++) { const next = 0.05 * R * 1.16 ** (k + 1); const z = (was + next) / 2; sum += halo.density(hypot(R, z)) * (next - was); was = next; }
-  return (2 * sum) / 1e6;
-}
-/** Values on even steps from the middle to the edge, read between two of them. */
-const reads = (list, edge) => (r) => {
-  const at = min(max((r / edge) * STEPS, 0), STEPS - 1e-9);
-  const k = floor(at);
-  return list[k] + (at - k) * (list[k + 1] - list[k]);
-};
-/** What of the settings changes a speed. */
-const keyOf = (p) => JSON.stringify(["galaxy", "dark", "gravity", "stars", "bulge", "halo", "spread", "light", "scatter", "age", "range", "extra", "screen", "a0"].map((k) => p[k]));
-
-class Spinning {
-  t = 0;
-  /** `given` as USUAL of galaxy.js has it. The dots stand for stars where the light of the disc is, and for gas evenly over all of it. */
-  constructor(given, random) {
-    this.random = random;
-    this.#take(given);
-  }
-  #take(given) {
-    this.given = { ...USUAL, ...given };
-    this.key = keyOf(this.given);
-    const was = this.it;
-    this.it = curves(this.given);
-    const { edge, points } = this.it;
-    if (was?.galaxy !== this.it.galaxy) this.#scatter();
-    else this.angles = this.stars.map(({ r }, k) => { const a = this.#turned(k); return { r, seen: a[0], made: a[1] }; }); // go on from where each one is
-    this.from = this.t;
-    this.pace = ((2 * PI * edge) / points.at(-1)[1]) * MYR / TURN; // million years in a second
-    const [seen, made] = [reads(this.it.seen, edge), reads(this.it.theory, edge)];
-    const turn = (v, r) => ((v / r) * this.pace) / MYR; // radians in a second
-    // How fast each one leaves when gravity goes: as it went until then, or, where there was no gravity to begin with, as measured.
-    const gone = this.given.gravity === "none";
-    const old = was?.galaxy === this.it.galaxy ? this.marks : null;
-    const go = (s, r, before) => { const [a, b] = [turn(seen(r), r), turn(made(r), r)]; return { ...s, r, seen: a, made: b, leaves: gone ? before?.leaves ?? a : b }; };
-    this.stars = this.stars.map((s) => go(s, s.r, old && s));
-    this.marks = Array.from({ length: MARKED }, (_, k) => go({}, (edge * (k + 1)) / MARKED, old?.[k]));
-    this.loop = this.given.gravity === "none" ? GONE : TURN;
-  }
-  #scatter() {
-    const { rows } = GALAXIES[this.it.galaxy];
-    const { random } = this;
-    const { edge } = this.it;
-    // How much light there is inside each distance: straight lines between the points of the table, and the first value to the middle.
-    const light = (r) => { const k = rows.findIndex(([R]) => R >= r); if (k <= 0) return k ? 0 : rows[0][6]; const [a, b] = [rows[k - 1], rows[k]]; return a[6] + ((b[6] - a[6]) * (r - a[0])) / (b[0] - a[0]); };
-    const sums = [0];
-    for (let k = 1; k <= 400; k++) { const r = (edge * (k - 0.5)) / 400; sums.push(sums.at(-1) + r * light(r)); }
-    const drawn = () => { const goal = random() * sums.at(-1); let k = 1; while (sums[k] < goal) k++; return (edge * (k - 1 + (goal - sums[k - 1]) / (sums[k] - sums[k - 1] || 1))) / 400; };
-    this.stars = Array.from({ length: STARS + GAS }, (_, k) => ({ r: max(k < STARS ? drawn() : edge * sqrt(random()), edge * 0.012), gas: k >= STARS }));
-    this.angles = this.stars.map(() => { const a = 2 * PI * random(); return { seen: a, made: a }; });
-  }
-  #turned(k, t = this.t) {
-    const [s, a] = [this.stars[k], this.angles[k]];
-    return [a.seen + s.seen * (t - this.from), a.made + s.made * (t - this.from)];
-  }
-  /** Another choice of settings. The stars go on from where they are, and the marked ones line up again. */
-  set(given) {
-    const next = { ...USUAL, ...given };
-    if (keyOf(next) !== this.key) this.#take(next);
-  }
-  /** Lines the marked stars up again. */
-  line() {
-    this.angles = this.stars.map((_, k) => { const [seen, made] = this.#turned(k); return { seen, made }; });
-    this.from = this.t;
-  }
-  advance(by) { this.t += by; }
-  /** Every dot as [x, y, x, y a moment ago], and every marked star as the places on its way until now, in kpc, for the galaxy as it was measured and as the theory has it. */
-  frame() {
-    const { it, loop } = this;
-    const since = (this.t - this.from) % loop;
-    const start = this.t - since; // when the marked stars were last in line
-    const gone = this.given.gravity === "none";
-    const around = (r, angle, turn, tail) => { const back = angle - min(turn * tail, 0.5); return [r * cos(angle), r * sin(angle), r * cos(back), r * sin(back)]; };
-    const straight = (r, angle, turn, tail) => { const [s, b] = [r * turn * since, r * turn * max(since - tail, 0)]; const [c, d] = [cos(angle), sin(angle)]; return [r * c - s * d, r * d + s * c, r * c - b * d, r * d + b * c]; };
-    const all = this.stars.map((s, k) => {
-      const [seen, made] = this.#turned(k);
-      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[1], s.leaves, SHORT) : around(s.r, made, s.made, SHORT) };
-    });
-    const top = PI / 2;
-    const tail = min(LONG, since);
-    const trail = (at) => Array.from({ length: 9 }, (_, k) => at(since - (tail * (8 - k)) / 8)); // where it was, the newest place last
-    const circle = (r, turn) => trail((s) => [r * cos(top + turn * s), r * sin(top + turn * s)]);
-    const marks = this.marks.map(({ r, seen, made, leaves }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * leaves * s, r]) : circle(r, made) }));
-    return { ...it, given: this.given, stars: all, marks, gone, since: since * this.pace, age: min(1, since / 0.6, (loop - since) / 0.6), pace: this.pace };
-  }
-}
-return { TURN, curves, Spinning };
-})();
-
 // demos/parts/universe-tools.js
 const m_demos_parts_universe_tools_js = (() => {
 // The controls of demos/universe.js that settings and buttons can't be: a row for each force and each particle, with everything about it to choose, the strengths of the forces,
@@ -73289,8 +73333,9 @@ const it_ = define({
     }
     if (f.galaxy) {
       const { gone, off, points } = f.galaxy;
+      const fit = Number.isFinite(off);
       return {
-        story: story(), figure: gone ? ["None", "of the stars stays"] : [`${rounded(off)} km/s`, "off the measured speeds, on average"], bar: { value: gone ? 0 : max(0, 1 - off / max(...points.map(([, v]) => v))), mark: null },
+        story: story(), figure: gone ? ["None", "of the stars stays"] : !fit ? ["Unavailable", "no valid circular-speed fit"] : [`${rounded(off)} km/s`, "off the measured speeds, on average"], bar: { value: gone || !fit ? 0 : max(0, 1 - off / max(...points.map(([, v]) => v))), mark: null },
         key: "1/α of each force against energy: this belongs to the other pictures.", rows: figures(f.galaxy),
       };
     }
@@ -73314,7 +73359,7 @@ const it_ = define({
     ["All the symmetries", "Wilhelm Killing and Élie Cartan found around 1890 that there are no others. The little pictures are Dynkin diagrams, a complete description of each group. SU(3) is our strong force and SU(2) our weak one. The families go on for ever, and the chart stops at eight charges. Some small groups are the same as others, and say so."],
     ["How matter clumps", "A flat piece of space 330 million light years wide, which grows with the universe, with 16 384 points for each kind of matter. Each pulls at all others. The first ripples are those that the afterglow of the Big Bang shows, the same in both universes. Real gas also has pressure, cools and makes stars, and that isn't in here. The two squares of gas are compared when their universes have the same size."],
     ["How a galaxy turns", "Five galaxies as they were measured, from the SPARC catalogue (Lelli, McGaugh and Schombert, 2016). On the left the stars go round as fast as the gas there does. On the right are the same stars, as fast as the gravity and the dark matter that you choose would have them, and rings show where the marked ones really are. From the light the lab knows how much the stars and the gas weigh. Dots are drawn where the light is, with fainter ones for gas, and shade is dark matter, which nobody can see."],
-    ["What the galaxy can't tell", "The mass of a dark halo is fitted to the speeds, and its shape comes from simulations, so a good fit shows that a halo could be there and not that it is. All heavy and slow kinds of dark matter give the same curve. With MOND nothing is fitted. An error in the distance or the tilt of a galaxy moves the whole curve, and isn't in the bars. A disc is weighed as it is with Einstein's gravity, and as if it were a ball in the other theories."],
+    ["What the galaxy can't tell", "The mass of a dark halo is fitted to the speeds, and its shape comes from simulations, so a good fit shows that a halo could be there and not that it is. All heavy and slow kinds of dark matter give the same curve. With MOND nothing is fitted. An error in the distance or the tilt of a galaxy moves the whole curve, and isn't in the bars. A disc is weighed as it is with Einstein's gravity, and as if it were a ball in the other theories. In the massive-graviton model an outward net pull means no inward circular orbit in that shell approximation. The plot and the theoretical disc omit those points, and the fit is unavailable if a measured radius has no predicted circular speed."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
     ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has. In the galaxy, stars and gas have one colour and dark matter another: the quarks stand for the protons and neutrons that stars consist of, and stars shine because they have charges inside."],

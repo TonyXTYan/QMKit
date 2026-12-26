@@ -95,7 +95,7 @@ Where stars pull very hard, as in NGC 2841, there can be no answer at all. The l
 | Extra dimensions | nothing changes | a circle has a radius below 30 µm ([Lee and others, 2020](https://arxiv.org/abs/2002.11761)), and the pull at a distance $r$ differs by about $e^{-r/R}$, with $r/R > 10^{24}$ |
 | MOND | $`g = g_N/\big(1 - e^{-\sqrt{g_N/a_0}}\big)`$ with $a_0 = 1.2\cdot10^{-10}$ m/s² ([McGaugh, Lelli and Schombert, 2016](https://arxiv.org/abs/1609.05917)) | it leaves matter missing in clusters, and its usual forms disagree with Saturn's orbit, by $8.7\sigma$ in one study ([Desmond, Hees and Famaey, 2024](https://arxiv.org/abs/2401.04796)) |
 
-**A graviton with a mass only slows orbits.** Its pull fades and never grows, and shells beyond the orbit pull outwards. So it can't stand in for dark matter, whatever its mass. The extra pull of its third kind of state, which [the lab's guide](universe.md#gravity) tells of, is left out here: it would act like the scalar field.
+**A graviton with a mass only slows inward circular orbits in this model.** Its pull fades and never grows, and shells beyond the orbit pull outwards. A negative signed circular-speed-squared value means the shell approximation predicts a net outward pull and no inward circular orbit at that radius. It is not a zero speed. The lab leaves gaps in the theory curve and omits the corresponding theoretical stars; it does not integrate their trajectories. A fit residual is unavailable if any measured radius has no predicted circular speed. This does not establish that the real flattened galaxy lacks circular orbits. So it can't stand in for dark matter, whatever its mass. The extra pull of its third kind of state, which [the lab's guide](universe.md#gravity) tells of, is left out here: it would act like the scalar field.
 
 **MOND's two limits** follow from the formula. Where the pull is strong it is Newton's, and where it is weak it is $`\sqrt{g_N a_0}`$, so that far out
 
@@ -133,7 +133,7 @@ drawGalaxy(picture, { frame: { galaxy: galaxy.frame() }, w: 900, h: 600, theme: 
 const svg = picture.svg(900, 600, { title: "A galaxy", paper: themes.dark.paper });
 ```
 
-`USUAL` in `galaxy.js` lists every setting with its unit. `speeds(given, radii, halo)` gives the speeds alone, and `fitted(given)` the best mass.
+`USUAL` in `galaxy.js` lists every setting with its unit. `speeds(given, radii, halo)` gives the numeric speeds, alongside an array `v2` of signed circular-speed-squared values and `valid` marking whether each speed is defined. A numeric zero at an invalid point is only a legacy placeholder; use the validity flag to distinguish it from a genuine zero. `curves().theory` and the outer theory speed use `null` for invalid values. `fitted(given)` searches for the best valid mass; if no valid residual is found, the UI labels the mass as a trial, not a fit.
 
 ## What was checked
 
