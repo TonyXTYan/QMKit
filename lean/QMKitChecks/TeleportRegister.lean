@@ -20,6 +20,7 @@ Each qubit goes with a perfect pair and an answer of its own. `E` stands for any
 * `swapped` : two worn pairs, and the middle two qubits found in one of the four entangled states, each with the chance ¼. The outer two are then in the same
   state, worn by both. `swap_eq` : how they come out along x, y and z is `swap`. `swap_unsorted` : over all answers they are two separate coins.
 * `apart_eq` : if the middle two are looked at one by one, only z is left. `separate_le` : without entanglement the three add up to 1 at most.
+* `pair_lost` : a pair of which a half may get lost, and is made up for with a coin, is a worn one, and `pair_none` : with nothing left it is two coins.
 * `intact_eq` : the chance that all pairs do what perfect ones would. `digit_flips` : what a worn pair does to a digit of a pixel's number.
 -/
 
@@ -217,6 +218,16 @@ noncomputable def intact (quality : ℝ) (qubits : ℕ) : ℝ := ((1 + 3 * quali
 theorem pair_mix (quality : ℝ) (a b a' b' : Fin 2) :
     pair quality a b a' b' = intact quality 1 * worn 0 1 a b a' b' + (1 - quality) / 4 * (worn 1 1 a b a' b' + worn 2 1 a b a' b' + worn 3 1 a b a' b') := by
   fin_cases a <;> fin_cases b <;> fin_cases a' <;> fin_cases b' <;> simp [pair, worn, bell, intact] <;> ring_nf <;> simp
+
+/-- A pair of which Bob's half is lost with the chance `loss`, and a coin taken in its place, is a pair of the quality `(1 − loss) · quality`: it is the worn one,
+or one of the quality 0, which is two separate coins (`pair_none`). -/
+theorem pair_lost (quality loss : ℝ) (a b a' b' : Fin 2) :
+    (1 - loss) * pair quality a b a' b' + loss * pair 0 a b a' b' = pair ((1 - loss) * quality) a b a' b' := by
+  simp only [pair]; push_cast; ring
+
+/-- A pair of the quality 0 is an even mixture: two separate coins. -/
+theorem pair_none (a b a' b' : Fin 2) : pair 0 a b a' b' = if a = a' ∧ b = b' then 1 / 4 else 0 := by
+  fin_cases a <;> fin_cases b <;> fin_cases a' <;> fin_cases b' <;> simp [pair]
 
 /-- **`intact`**: how much of `qubits` perfect pairs is in as many worn ones, `⟨Φ…Φ|ρ ⊗ … ⊗ ρ|Φ…Φ⟩`. A place of all pairs is `x k = (a, b, a', b')`. -/
 theorem intact_eq (quality : ℝ) (qubits : ℕ) :

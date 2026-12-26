@@ -78,6 +78,10 @@ psi = Matrix([a, b])
 came = (1 + 3 * q) / 4 * psi * psi.H + (1 - q) / 4 * sum((s * psi * psi.H * s.H for s in turns[1:]), zeros(2))
 check("a digit is flipped with the chance (1 − q)/2", came[0, 0] - (1 + q) / 2 * a * conjugate(a) - (1 - q) / 2 * b * conjugate(b))
 check("and the mean over all states of one qubit is `fidelity`", (2 * (1 + 3 * q) / 4 + 1) / 3 - (1 + q) / 2)
+loss = sp.symbols("loss", nonnegative=True)
+pair = worn(bell[0], q).reshape(4, 4)
+alice = Matrix(2, 2, lambda i, k: sum(pair[2 * i + b, 2 * k + b] for b in range(2)))    # her half alone, once Bob's is lost
+check("a pair with Bob's half lost now and then, and a coin in its place, is one of the quality (1 − loss)·q", (1 - loss) * pair + loss * kron(alice, eye(2) / 2) - worn(bell[0], (1 - loss) * q))
 # A register: each list of half turns has its chance, and leaves a state at least partly as it was where it can.
 chance = [(1 + 3 * q) / 4] + 3 * [(1 - q) / 4]
 two = [(chance[i] * chance[k], kron(turns[i], turns[k])) for i in range(4) for k in range(4)]

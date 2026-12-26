@@ -197,3 +197,39 @@ test("a cat that stands still is drawn anew when the quality of the pairs change
   assert.notEqual(after.key, before.key);
   assert.ok(farthest(after.p, before.p) > 1e-4);
 });
+test("lost pairs: going on is a worn pair to the heap of dots, and sending others keeps the cat whole", () => {
+  const p = squares(cat(16));
+  const dots = (more) => Array.from(at({ send: "cat", pixels: 16, rate: 2000, ...more }, 40000).frame.bob.dots, (v) => v / 40000);
+  const off = (a, b) => a.reduce((s, v, i) => s + (v - b[i]) ** 2 / (b[i] * (1 - b[i]) / 40000 + 1e-12), 0) / a.length;
+  assert.ok(off(dots({ loss: 30 }), Cat.blurred(p, 255, 0.7)) < 1.4);
+  assert.ok(off(dots({ loss: 30, quality: 80 }), Cat.blurred(p, 255, 0.56)) < 1.4);
+  assert.ok(off(dots({ loss: 30, lost: "again" }), p) < 1.4);
+  // A single run: what is lost is an even mixture, and the rest is what a trace leaves.
+  const psi = cat(64);
+  let seen = 0;
+  for (let seed = 1; seed < 12; seed++) {
+    const { bob, lost, tries } = at({ send: "cat", loss: 20 }, 0.95, seed).frame;
+    const held = lost.reduce((mask, it, q) => (it ? mask : mask | (1 << (11 - q))), 0);
+    assert.ok(farthest(bob.p, Cat.alone(psi, held).p) < 1e-15);
+    assert.ok(tries.every((n) => n === 1));
+    seen += lost.filter(Boolean).length;
+    const again = at({ send: "cat", loss: 20, lost: "again" }, 0.95, seed).frame;
+    assert.ok(!again.lost.some(Boolean) && farthest(again.bob.p, squares(psi)) < 1e-15);
+  }
+  assert.ok(seen > 10 && seen < 45, `${seen} of 132 lost, about 26 expected`);
+});
+test("the log keeps what each run measured, and its answers are four even odds", () => {
+  const run = at({ send: "cat" }, 20.5);
+  const { log, runs } = run.frame;
+  assert.equal(runs, 20);
+  assert.deepEqual(log.map((l) => l.run), Array.from({ length: 12 }, (_, i) => 20 - i));
+  const before = at({ send: "cat" }, 19.5).frame; // the run that is on becomes a line
+  assert.deepEqual(log[0].answers, before.answers);
+  assert.ok(log.every(({ at: [row, column] }) => row >= 1 && row <= 64 && column >= 1 && column <= 64));
+  const count = [0, 0, 0, 0];
+  for (let seed = 1; seed <= 60; seed++) at({ send: "cat" }, 12.5, seed).frame.log.forEach((l) => l.answers.forEach((a) => count[a]++));
+  const all = total(count);
+  assert.equal(all, 60 * 12 * 12);
+  count.forEach((n) => near(n / all, 1 / 4, 4.5 * Math.sqrt(3 / 16 / all)));
+  assert.equal(at({ send: "cat", rate: 2000 }, 9500).frame.log[0].run, 9000);
+});

@@ -290,6 +290,10 @@ This is the chance that no qubit is left with a wrong half turn. It is also the 
 
 In the lab, colour is this share and grey the rest, and the dots show each digit of a pixel's address flipped with the chance $(1 - \texttt{quality})/2$: ghosts of the cat, half the picture away, a quarter, and so on.
 
+Light also gets lost on the way: a good fibre, with 0.2 dB a kilometre, takes half of the photons in 15 km. If Alice goes on without a pair, that qubit of the register is destroyed, and Bob can only put a coin in its place, a qubit that is 0 or 1 with even odds. If nobody notes which pairs were lost, a pair lost with the chance $\ell$ is the same as a worn one of the quality $(1 - \ell)\cdot\texttt{quality}$. If they do, Alice can wait until all have arrived and only then touch the register. That takes $n/(1 - \ell)$ pairs on average and costs the state nothing, which is why what goes down the fibre is halves of pairs and never the state itself.
+
+The lab draws all of this as a circuit, a row for each qubit from left to right. Alice's joint measurement is a CNOT from the register's qubit onto her half of the pair, a Hadamard gate on the register's qubit, and a reading of both. The two bits that come out are the answer in binary: the first, 2, asks Bob for a flip X, and the second, 1, for a change of sign Z. A log keeps the bits of each run and the pixel that Bob's look finds.
+
 How far this is from an animal: among the largest things teleported so far are the state of [two photons at once](https://www.nature.com/articles/nphys417), [one logical qubit spread over seven ions](https://arxiv.org/abs/2404.16728), and the [common swing of the spins of $10^{11}$ to $10^{12}$ atoms](https://arxiv.org/abs/1212.6746), which is one oscillator's worth of state and not that of each atom. A cat has some $10^{26}$ atoms.
 
 ### Half of a pair, and swapping

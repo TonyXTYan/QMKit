@@ -461,7 +461,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `jaynes-cummings.js`, `qubit-decoherence.js` | the pair at any time, revivals, $T_1$ and $T_2$ | `Swings.turn_moves`, `Swings.revival_near`, `Hills.qubit_times` |
 | `density-matrix.js` | where one entry may go, and the nearest density matrix | `Pulling.room_right`, `Pulling.pulled_right`, `Pulling.unread_right` |
 | the searches of several pages | they close in on the one place that there is | `Hunts.closing_in`, `Hunts.golden`, `Hunts.halved`, `Hunts.place_found` |
-| `teleport-cat.js`, `swapping.js` | what a worn pair does to the digits of a pixel, a drawn wave that is never more than what is there, and a middle that looks at its qubits one by one | `TeleportRegister.digit_flips`, `TeleportRegister.wave_le`, `TeleportRegister.apart_eq` |
+| `teleport-cat.js`, `swapping.js` | what a worn pair does to the digits of a pixel, a lost pair with a coin in its place as a worn one, a drawn wave that is never more than what is there, and a middle that looks at its qubits one by one | `TeleportRegister.digit_flips`, `TeleportRegister.pair_lost`, `TeleportRegister.pair_none`, `TeleportRegister.wave_le`, `TeleportRegister.apart_eq` |
 | `reference-frames.js`, `teleportation.js`, `scars.js`, `interferometer.js` and others | short sums, one theorem each | `Pages.carry_adds`, `Pages.arrives_right`, `Pages.nearest_right`, `Pages.averaged_right`, `Pages.chsh_fringe` |
 | `stirap-courier.js`, `topological-conveyor.js` | the scores, and that going back gives what a straight run gives | `Contracts.courier_won`, `Contracts.conveyor_range`, `Contracts.never_depends` |
 
