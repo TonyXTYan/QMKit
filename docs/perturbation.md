@@ -1,6 +1,6 @@
 # Perturbation theory
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/perturbation/) a system whose states are known gets a small change, and the change is turned up. Beside the exact levels run those of perturbation theory: the first order, the second, and any other up to the 30th. This page derives them, says how far they can be trusted, and shows `perturb`, the part of the library that works them out.
+In [the lab](https://tonyxtyan.github.io/QMKit/demo/perturbation/) a system whose states are known gets a small change, and the change is turned up. Beside the exact levels run those of perturbation theory: the first order, the second, and any other up to the 30th. This page derives them, says how far they can be trusted, and shows `perturb`, the part of the library that works them out. The lab writes the Hamiltonian, the state and the energy under the picture with their numbers, which follow the strength and the settings, and its chart Equations has them in full, with the first rows of the matrix.
 
 ```python
 import numpy as np

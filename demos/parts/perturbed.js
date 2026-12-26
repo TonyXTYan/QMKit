@@ -17,6 +17,7 @@ const FAR = 40; // the orders from which it is told how far the series reaches
 const LINES = 33; // strengths at which the exact lines of the chart are worked out
 const DOTS = 129; // and those of the series
 const SHOWN = 12; // states whose shares are shown
+const BLOCK = 5; // rows of the matrix that is written out
 
 /** How strong the change can get, in the unit of the system: enough to see the series fail, where it does. */
 export function strongest({ system, change, change2, coupling, lean, far }) {
@@ -243,6 +244,22 @@ export class Perturbed {
     const { radius, angles, error } = reaches.reduce((least, one) => (one.radius < least.radius ? one : least));
     return { kind: "found", radius, angles: [...new Set(angles.map((a) => +a.toFixed(9)))], error };
   }
+  /** The rows of the table around the group, as many as are written out: H0, V and the sum of the two at a strength. */
+  #block(strength) {
+    const { e, V, n, group } = this;
+    const size = min(max(BLOCK, group.length), n);
+    const from = max(0, min(group[0] - 1, n - size));
+    const rows = Array.from({ length: size }, (_, i) => from + i);
+    const part = (of) => Float64Array.from(rows.flatMap((i) => rows.map((j) => of(i, j))));
+    return { rows, h0: part((i, j) => (i === j ? e[i] : 0)), V: part((i, j) => V[i * n + j]), h: part((i, j) => (i === j ? e[i] : 0) + strength * V[i * n + j]) };
+  }
+  /** The matrix whose eigenvalues are the energies of levels taken together, summed up to an order. */
+  #effective(order, strength) {
+    const { h } = this.series;
+    const values = new Float64Array(this.group.length ** 2);
+    for (let k = order; k >= 0; k--) values.forEach((v, q) => (values[q] = v * strength + h[k].re[q]));
+    return { size: this.group.length, values };
+  }
   /** The level's energies in the sums up to an order. */
   #upTo(order, strength) {
     const { series, group } = this;
@@ -330,6 +347,9 @@ export class Perturbed {
       mixing: this.mixing && {
         amplitudes: this.mixing.amplitudes.re.slice(0, SHOWN), parts: this.mixing.parts.slice(0, SHOWN), all: this.mixing.parts.reduce((s, v) => s + v, 0),
       },
+      block: this.#block(strength),
+      // What each order adds here. For levels taken together no single one has such a list: their matrix does.
+      terms: group.length > 1 ? null : Float64Array.from(series.energies, (v, k) => v * strength ** k), effective: group.length > 1 ? this.#effective(best, strength) : null,
       coefficients: Float64Array.from(series.energies), pairs: it.pairs?.slice(0, max(levels, SHOWN)) ?? null, order: it.order ?? null,
       overlap: abs(waves.last.reduce((s, v, i) => s + v * exact[i], 0)) ** 2,
     };

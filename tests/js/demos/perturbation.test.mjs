@@ -9,6 +9,7 @@ import { qm } from "../../../demos/kit/qm.js";
 import { settle } from "../../../demos/kit/define.js";
 import { still } from "../../../demos/kit/still.js";
 import { bestOf, layout, short } from "../../../demos/perturbation.js";
+import { fixed, hamiltonian, ket, linesOf } from "../../../demos/parts/perturbed-equations.js";
 import { MOST, Perturbed, cells, levelsOf, strongest } from "../../../demos/parts/perturbed.js";
 
 const { PI, abs, max, sqrt } = Math;
@@ -186,6 +187,47 @@ test("what is said and shown fits the state", () => {
   assert.equal(short(-1.26e-7), "−1.3 × 10⁻⁷");
   assert.equal(short(12.345), "12.35");
   assert.ok(strongest(settle(demo, { far: 2 })) === 2 * strongest(settle(demo, {})));
+});
+
+test("the equations have the numbers of the state that is shown", () => {
+  const f = runOf({ order: 6 }, 0.5).frame();
+  const told = linesOf(f, settle(demo, { order: 6 }), (i) => i + 1);
+  near(told.terms.slice(0, 7).reduce((s, v) => s + v, 0), f.now.at(-1), 1e-10);
+  near(f.block.h[0], 1, 1e-12);
+  for (let q = 0; q < 25; q++) near(f.block.h[q], f.block.h0[q] + f.strength * f.block.V[q], 1e-12);
+  near(f.block.V[1], -32 / (9 * PI * PI), 1e-4); // ⟨1|2x/L − 1|2⟩
+  assert.match(told.state.exact, /^0\.\d{3} \|1⟩ \+ 0\.\d{3} \|2⟩/);
+  assert.equal(ket([0.6, 0, -0.8], ["a", "b", "c"]), "0.600 |a⟩ − 0.800 |c⟩");
+  assert.match(ket([0.6, 0.1, -0.7], ["a", "b", "c"], 2), /…$/);
+  assert.equal(fixed(-1234567), "−1.2 × 10⁶");
+  assert.equal(hamiltonian(settle(demo, { system: "oscillator", change: "dip", place: -0.5, width: 0.2 })).V, "−exp(−(x + 1.50a)²/2(0.60a)²)");
+  // Levels taken together: their energies are the eigenvalues of the matrix that is written out.
+  const both = runOf({ system: "square", level: 2 }).frame();
+  assert.equal(both.terms, null);
+  const found = qm.matrix.eigh(both.effective.values).values;
+  near(found[both.mine], both.now.at(-1), 1e-10);
+  // The table of numbers has the group in it, wherever the group is.
+  for (const more of [{ level: 8 }, { system: "square", level: 5 }, { system: "two" }, { system: "matrix", size: 4, level: 4 }]) {
+    const { block, group } = runOf(more).frame();
+    assert.ok(group.every((g) => block.rows.includes(g)), JSON.stringify(more));
+  }
+});
+
+test("the equations stand under a picture with room for them, and on a sheet of their own", () => {
+  const params = settle(demo, {});
+  const { left, strip } = layout({ w: 900, h: 600, params });
+  assert.ok(strip && left[1] + left[3] <= strip[1]);
+  assert.equal(layout({ w: 390, h: 600, params }).strip, null);
+  assert.equal(layout({ w: 900, h: 600, params: { ...params, show: "equations" } }).strip, null);
+  for (const [name, more] of Object.entries(demo.presets)) {
+    for (const show of ["levels", "equations"]) {
+      for (const [width, height] of [[900, 600], [390, 560], [320, 240]]) {
+        const svg = still(demo, { params: { ...more, show }, width, height });
+        assert.doesNotMatch(svg, /NaN|undefined|Infinity/, name);
+        if (show === "equations") assert.match(svg, /The Hamiltonian/);
+      }
+    }
+  }
 });
 
 test("a hand picks a strength on the chart, draws the change and drags the bump", () => {

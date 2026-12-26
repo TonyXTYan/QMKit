@@ -6,6 +6,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
 import { axes, decades, even, legend } from "./kit/axes.js";
 import { canvas } from "./kit/pictures.js";
+import { drawSheet, drawStrip, stripHeight } from "./parts/perturbed-equations.js";
 import { MOST, Perturbed, WELLS, cells, levelsOf, strongest } from "./parts/perturbed.js";
 
 const { PI, abs, cos, hypot, max, min, round, sin, sqrt } = Math;
@@ -36,12 +37,15 @@ const listed = (f) => f.group.map((i) => named(f, i)).join(" and ");
 /** One hue for each order. The exact answer is the strongest line there is. The notes say that these hues are no phases. */
 const hues = (theme, orders) => orders.map((k) => (k === 1 ? theme.apart[0] : k === 2 ? theme.apart[2] : theme.apart[1]));
 
-/** The system and the chart, side by side or one above the other: [x, y, w, h] of each. */
-export function layout({ w, h, room = 0, head = 0 }) {
+/** The system and the chart, side by side or one above the other, and the equations under both where they have room and no chart of their own: [x, y, w, h] of each. */
+export function layout({ w, h, room = 0, head = 0, params = {} }) {
   const top = head ? head + 10 : 4;
-  const free = h - top - (room ? room + 4 : 4);
-  if (w > 1.05 * free) return { left: [8, top, 0.46 * w - 16, free], right: [0.46 * w + 4, top, 0.54 * w - 12, free] };
-  return { left: [8, top, w - 16, 0.48 * free - 4], right: [8, top + 0.48 * free + 4, w - 16, 0.52 * free - 4] };
+  const all = h - top - (room ? room + 4 : 4);
+  const low = params.show === "equations" ? 0 : stripHeight(w, all);
+  const free = all - (low && low + 8);
+  const strip = low ? [12, top + free + 8, w - 24, low] : null;
+  if (w > 1.05 * free) return { left: [8, top, 0.46 * w - 16, free], right: [0.46 * w + 4, top, 0.54 * w - 12, free], strip };
+  return { left: [8, top, w - 16, 0.48 * free - 4], right: [8, top + 0.48 * free + 4, w - 16, 0.52 * free - 4], strip };
 }
 /** The well above, and the change on its own below. */
 function wellParts([x, y, w, h]) {
@@ -371,13 +375,21 @@ export const bestOf = ({ errors, energy }) => {
   return errors.findIndex((v) => v <= least + 3e-13 * max(1, abs(energy)));
 };
 
-const charts = { levels: drawLevels, mixing: drawMixing, reach: drawReach };
+/** What the equations need to know of how things are called here. */
+const written = ({ frame: f, params, theme }) => ({
+  name: (i) => named(f, i).replace(/[() ]/g, ""), hues: hues(theme, f.orders), unit: params.system === "two" ? "" : UNIT[params.system], strength: strengthOf(f.strength, params.system),
+  titles: f.orders.map((k) => `${ordinal(k)} order`),
+});
+const drawEquations = (c, state, box) => drawSheet(c, state.theme, state.frame, state.params, written(state), box);
+
+const charts = { levels: drawLevels, equations: drawEquations, mixing: drawMixing, reach: drawReach };
 function draw(c, state) {
-  const { left, right } = layout(state);
+  const { left, right, strip } = layout(state);
   const { frame, params } = state;
   (WELLS.includes(params.system) && frame.x ? drawWell : frame.side ? drawSquare : frame.matrix ? drawMatrix : () => {})(c, state, left);
   c.font = `12px ${SANS}`;
   charts[params.show](c, state, right);
+  if (strip) drawStrip(c, state.theme, frame, params, written(state), strip);
 }
 
 // --- a hand -----------------------------------------------------------------------------------------------------------------------------
@@ -456,7 +468,7 @@ export default define({
   thumb: { from: 0, to: 1, seconds: 8, width: 640 },
   groups: [["system", "System"], ["change", "Change"], ["series", "Series"]],
   params: {
-    show: choice("Chart", [["levels", "Levels"], ["mixing", "What mixes in"], ["reach", "Where it fails"]], "levels", { look: true, group: "series" }),
+    show: choice("Chart", [["levels", "Levels"], ["equations", "Equations"], ["mixing", "Mixing"], ["reach", "Limits"]], "levels", { look: true, group: "series" }),
     system: choice("System", [["box", "Box"], ["oscillator", "Oscillator"], ["square", "Square box"], ["two", "Two levels"], ["matrix", "Your own matrix"]], PLAIN.system, {
       group: "system", brings: (system) => ({ level: system === "square" ? 2 : 1 }),
     }),
@@ -507,7 +519,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "On the left the system with its wave before the change, in the exact answer and in two orders of the series, and the change itself, which a hand can draw. On the right the levels against the strength of the change, with a curve for each order. Two other charts show which states mix in, and where the series fails.",
+      label: "On the left the system with its wave before the change, in the exact answer and in two orders of the series, and the change itself, which a hand can draw. On the right the levels against the strength of the change, with a curve for each order. Under them stand the Hamiltonian, the state and the energy as equations with their numbers. Three other charts show these in full, which states mix in, and where the series fails.",
     }),
   },
   words: [
