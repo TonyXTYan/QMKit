@@ -43,6 +43,24 @@ This $p$ is the one that textbooks give these channels, except that dephasing is
 - **Depolarising** makes a smaller ball. It has no preferred direction. It is the usual stand-in when the real noise of a gate isn't known, and seldom what one mechanism does by itself.
 - **Amplitude damping** moves the ball as well as squeezing it. An atom that sends out a photon does this, or a circuit that loses its energy to a line.
 
+## A sharp edge or a soft cloud
+
+The ellipsoid has a sharp edge, and that is exact. Every state of the ball has come to a point of it, and none lies outside. It says which states there are, and not how likely each is, because that depends on how the qubit was made.
+
+"As a soft cloud" takes one natural answer. Let the qubit be one part of a larger system, whose other part has $K$ levels, and let the whole be in a pure state picked at random, all alike. Then the density of the qubit's own state is proportional to $(\det\rho)^{K-2}$ ([Życzkowski and Sommers 2001](https://arxiv.org/abs/quant-ph/0012101)), and since $`\det\rho = \tfrac14(1 - r^2)`$ that is
+
+```math
+P(\mathbf r) \propto (1 - r^2)^{K-2}, \qquad \langle r^2\rangle = \frac{3}{2K + 1}.
+```
+
+- **For $K = 2$** the ball is filled evenly.
+- **For larger $K$** the qubit is more entangled with the rest, so its state is more mixed and the cloud gathers in the middle. It tends to a Gaussian. The lab starts with $K = 6$.
+- **At the surface** the density is 0, so the cloud fades out by itself and suggests no states outside the ball.
+
+The picture looks through the cloud. At the share $\sqrt s$ of the way from the middle to the rim it is $(1 - s)^{K - 3/2}$ as thick as in the middle. Noise moves every state by the same linear map, and so this holds on every ellipse that the cloud becomes. The brightness of each picture is set by its thickest place, though the states do crowd together as the cloud gets smaller. The colour is the phase of the mean state along the line of sight.
+
+A single state has a soft picture of its own, its Husimi function $`\tfrac{1}{4\pi}(1 + \mathbf r\cdot\mathbf n)`$ on the sphere. For one qubit that is as broad as the sphere itself and no blob, so the lab doesn't use it.
+
 ## Pure, mixed, pure again
 
 Damping ends with a pure state. Start at state 1: the arrow goes straight up the axis, is gone at $t = \ln2/\Gamma$, and grows again on the other side. When it is gone, the qubit is as likely to have decayed as not, and nobody has looked. At the end nothing is left to be unsure of.
@@ -130,5 +148,6 @@ The surroundings forget at once, so there are no revivals and no slow drifts. Sl
 
 - The library's solution against every closed form on this page, for states all over the ball, to 12 digits, and no state outside the ball: `tests/js/demos/decoherence.test.mjs`.
 - The average of 4,800 single qubits against the arrow, for seven kinds of noise and three times, to four standard errors.
-- The table, the condition for $T_2$ and the averages over runs, starting from the master equation, with SymPy: [`tests/symbolic/decoherence.py`](../tests/symbolic/decoherence.py).
+- The soft cloud against 40,000 random pure states of a qubit with 2, 3 and 6 levels beside it.
+- The table, the soft cloud, the condition for $T_2$ and the averages over runs, starting from the master equation, with SymPy: [`tests/symbolic/decoherence.py`](../tests/symbolic/decoherence.py).
 - The same in Lean, in [`Noise.lean`](../lean/QMKitChecks/Noise.lean): [what is proved](../lean/coverage.md#the-labs).

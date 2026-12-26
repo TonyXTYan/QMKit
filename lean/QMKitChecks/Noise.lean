@@ -118,20 +118,20 @@ theorem limit_iff {a c : ℝ} (h0 : 0 ≤ c) (h1 : c ≤ 1) : (∀ x z : ℝ, x 
   constructor
   · intro h
     by_contra hc
-    push_neg at hc
+    push Not at hc
     have ha : 0 < a ^ 2 := lt_of_le_of_lt h0 hc
     -- A state this little below the top, as `u = 1 - z`, already comes out.
     set u := (a ^ 2 - c) / a ^ 2 with hu
     have up : 0 < u := div_pos (by linarith) ha
     have u1 : u ≤ 1 := (div_le_one ha).2 (by linarith)
-    have ua : u * a ^ 2 = a ^ 2 - c := by rw [hu]; field_simp
+    have ua : u * a ^ 2 = a ^ 2 - c := div_mul_cancel₀ _ ha.ne'
     have hx : 0 ≤ u * (2 - u) := mul_nonneg up.le (by linarith)
     have := h (√(u * (2 - u))) (1 - u) (by rw [Real.sq_sqrt hx]; ring)
     rw [mul_pow, Real.sq_sqrt hx] at this
     have key : u * (a ^ 2 * (2 - u) - 2 * c + c ^ 2 * u) ≤ 0 := by nlinarith
     have : a ^ 2 * (2 - u) - 2 * c + c ^ 2 * u ≤ 0 := by
       by_contra hp
-      push_neg at hp
+      push Not at hp
       nlinarith [mul_pos up hp]
     nlinarith [mul_nonneg (sq_nonneg c) up.le]
   · intro h x z hr

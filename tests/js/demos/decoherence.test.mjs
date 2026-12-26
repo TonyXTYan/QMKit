@@ -7,6 +7,9 @@ import assert from "node:assert/strict";
 import { layoutOf } from "../../../demos/decoherence.js";
 import { find } from "../../../demos/all.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
+import { ballCloud, thickness } from "../../../demos/parts/ball-image.js";
+import { Globe } from "../../../demos/kit/globe.js";
+import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { AXES, LUCK, Single, arrowOf, imageOf, jumpsOf, meanOf, moved, pathOf, pointAt, throwLuck, turningBy, volumeOf } from "../../../demos/parts/qubit-noise.js";
 import { $, parse, run as pass, settle } from "../page.mjs";
 import { mount } from "../../../demos/index.js";
@@ -113,6 +116,44 @@ test("one qubit moves without a jump in time but for its quanta, and a jump stay
   // Not all of them jump: as many as were in 1. The others only creep up, since no quantum ever came.
   near(up.size, (200 * (1 - cos(2)) * (1 - exp(-5))) / 2, 4 * sqrt(200 * 0.7 * 0.3));
   assert.deepEqual(leaky.at(1.234), new Single(luck, { damp: 1 }, pointAt(2, 0), 5, 200).at(1.234), "a time shows the same whatever was asked before");
+});
+
+test("the soft cloud: qubits that are part of random pure states lie as thick as it is drawn", () => {
+  const random = randomFrom(8);
+  const bell = () => sqrt(-2 * Math.log(1 - random())) * cos(2 * PI * random());
+  for (const rest of [2, 3, 6]) {
+    const n = 40000;
+    const rings = new Float64Array(8);
+    let size = 0;
+    for (let k = 0; k < n; k++) {
+      // A random pure state of 2 × rest amplitudes, and the arrow of its first part.
+      let [zero, one, re, im] = [0, 0, 0, 0];
+      for (let j = 0; j < rest; j++) {
+        const [a, b, c, d] = [bell(), bell(), bell(), bell()];
+        zero += a * a + b * b;
+        one += c * c + d * d;
+        re += a * c + b * d;
+        im += a * d - b * c;
+      }
+      const [x, y, z] = [2 * re, 2 * im, zero - one].map((v) => v / (zero + one));
+      size += (x * x + y * y + z * z) / n;
+      rings[Math.floor(8 * (x * x + y * y))] += 1 / n; // seen from above, in rings of the same area
+    }
+    near(size, 3 / (2 * rest + 1), 0.01, "mean r²");
+    // The share in a ring is the integral of the thickness over it.
+    const upTo = (s) => 1 - (1 - s) ** (rest - 0.5);
+    for (let i = 0; i < 8; i++) {
+      near(rings[i], upTo((i + 1) / 8) - upTo(i / 8), 0.011, `${rest}, ring ${i}`);
+      near((upTo((i + 0.51) / 8) - upTo((i + 0.49) / 8)) / (0.0025 * (rest - 0.5)), thickness((i + 0.5) / 8, rest), 1e-3);
+    }
+  }
+  assert.equal(thickness(1.01, 6), 0, "no states beyond the rim");
+  // And it can be drawn for a map that has flattened everything, or taken it to a point.
+  for (const t of [0, 1, 400]) for (const noise of [{ dephase: 1 }, { depolarise: 1 }, { damp: 1 }]) {
+    const c = new Recorder("x-");
+    ballCloud(c, new Globe({ yaw: 2, pitch: 0.3 }, [100, 100], 80), themes.dark, imageOf(noise, t), { rest: 6 });
+    assert.doesNotMatch(c.svg(200, 200, { title: "" }).replace(/base64,[^"]*/g, ""), /NaN/);
+  }
 });
 
 test("the lab: one ball for each kind, settings that leave the time alone, and words that fit", () => {

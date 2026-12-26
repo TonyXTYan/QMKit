@@ -40,6 +40,13 @@ function seen(globe, { m, b }) {
   return {
     at: [x0, y0], reach: [sqrt(p) * globe.radius, sqrt(r) * globe.radius],
     rim: (a) => [x0 + (globe.radius * ((p + root) * cos(a) + q * sin(a))) / both, y0 - (globe.radius * (q * cos(a) + (r + root) * sin(a))) / both],
+    /** Fills `u` with the middle of what lies behind each other there, and says how far out that is, squared: 1 at the rim. */
+    middle(x, y, u) {
+      const [s, t] = [(x - x0) / globe.radius, (y0 - y) / globe.radius];
+      const [k, l] = [(r * s - q * t) / det, (p * t - q * s) / det];
+      for (let i = 0; i < 3; i++) u[i] = k * g[i] + l * h[i];
+      return s * k + t * l;
+    },
     over(x, y, u = [0, 0, 0]) {
       const [s, t] = [(x - x0) / globe.radius, (y0 - y) / globe.radius];
       const [k, l] = [(r * s - q * t) / det, (p * t - q * s) / det];
@@ -54,8 +61,48 @@ function seen(globe, { m, b }) {
 /** The way out of the image at the image of u, not yet one long: the matrix of cofactors times u, which is there for flat maps too. */
 const cofactors = ({ m: [a, b, c, d, e, f, g, h, i] }) => [e * i - f * h, f * g - d * i, d * h - e * g, c * h - b * i, a * i - c * g, b * g - a * h, b * f - c * e, c * d - a * f, a * e - b * d];
 
-/** The circles of the globe round it, without what the image hides: the far halves, where they pass behind. */
-export function circlesRound(c, globe, theme, image) {
+/** How many states of `ballCloud` lie behind each other at the share √s of the way out to the rim, against the middle. */
+export const thickness = (s, rest) => (s < 1 ? (1 - s) ** (rest - 1.5) : 0);
+/**
+ * The same ball as a cloud, by how many states lie where. `rest` is how many levels the rest of a larger system has, of which the qubit is a part. If that system is
+ * in a pure state picked at random, all alike, the qubit's own states fill the ball with the density (1 − r²)^(rest − 2), so evenly for rest = 2, and for more the
+ * nearer to a bell curve. Seen through, that is (1 − s)^(rest − 3/2) at the share √s of the way out to the rim. A linear map moves the states and none is lost, so the
+ * cloud keeps its form on the ellipse. The thickest place of each picture has the same brightness. Hue is the phase of the mean state along the line of sight.
+ */
+export function ballCloud(c, globe, theme, image, { rest = 6, keep, key = "", most = 170 }) {
+  const view = seen(globe, image);
+  const [w, h] = view.reach;
+  const [x0, y0] = [view.at[0] - w - 1, view.at[1] - h - 1];
+  const [wide, high] = [2 * w + 2, 2 * h + 2];
+  const fine = min(1.6, most / max(wide, high));
+  const [columns, rows] = [max(2, ceil(wide * fine)), max(2, ceil(high * fine))];
+  const { ground } = theme;
+  const { m, b } = image;
+  const u = [0, 0, 0];
+  const fill = (data) => {
+    for (let j = 0, q = 0; j < rows; j++) {
+      const y = y0 + ((j + 0.5) / rows) * high;
+      for (let i = 0; i < columns; i++, q += 4) {
+        const s = view.middle(x0 + ((i + 0.5) / columns) * wide, y, u);
+        const much = thickness(s, rest);
+        const px = m[0] * u[0] + m[1] * u[1] + m[2] * u[2] + b[0];
+        const py = m[3] * u[0] + m[4] * u[1] + m[5] * u[2] + b[1];
+        const pale = min(1.8 * sqrt(px * px + py * py), 1);
+        const at = 3 * (((Math.atan2(py, px) / (2 * PI) + 1) * HUES + 0.5) % HUES | 0);
+        for (let k = 0; k < 3; k++) {
+          const colour = WHEEL[at + k] * pale + 0.62 * (1 - pale);
+          const v = theme.light ? ground[k] - 1.15 * much * (1 - 0.8 * colour) : ground[k] + 0.95 * much * colour;
+          data[q + k] = BYTES[v <= 0 ? 0 : v >= 1 ? SHADES : (v * SHADES + 0.5) | 0];
+        }
+        data[q + 3] = 255;
+      }
+    }
+  };
+  pixels(c, { width: columns, height: rows, at: [x0, y0, wide, high], keep, key: [globe.yaw, globe.pitch, columns, rows, theme.name, rest, "cloud", key].join(), fill });
+}
+
+/** The circles of the globe round it, without what the image hides: the far halves, where they pass behind, unless it is no solid thing. */
+export function circlesRound(c, globe, theme, image, solid = true) {
   const view = seen(globe, image);
   for (const f of [(a) => [cos(a), sin(a), 0], (a) => [cos(a), 0, sin(a)], (a) => [0, cos(a), sin(a)]]) {
     let [run, was] = [[], null];
@@ -66,7 +113,7 @@ export function circlesRound(c, globe, theme, image) {
     for (let i = 0; i <= 120; i++) {
       const p = f((i * PI) / 60);
       const at = globe.put(p);
-      const now = globe.near(p) ? "near" : view.over(...at) ? "hidden" : "far";
+      const now = globe.near(p) ? "near" : solid && view.over(...at) ? "hidden" : "far";
       if (now !== was) {
         if (run.length && now !== "hidden" && was !== "hidden") run.push(at);
         end();

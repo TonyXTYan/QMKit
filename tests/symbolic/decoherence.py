@@ -82,4 +82,14 @@ for name, got, want in [("x", none * (x * sqrt(1 - lost) / none), sqrt(1 - lost)
 still = zero_ + one_ * keep  # the chance that no quantum has come until t
 check("over a long run a share |c1|^2 of the qubits jumps", 1 - sp.limit(still, t, oo) - one_)
 check("the chance that a quantum comes in dt is Gamma |c1(t)|^2", -sp.diff(still, t) / still - G * one_ * keep / still)
+# --- the soft cloud ----------------------------------------------------------------------------------------------------------------------
+# For a qubit in a random pure state with K levels beside it, the density of rho is det(rho)^(K - 2) up to a factor (Zyczkowski and Sommers 2001).
+check("det rho is (1 - r^2)/4", state(r).det() - (1 - x**2 - y**2 - z**2) / 4)
+u, h = sp.symbols("u h", positive=True)
+for K in (2, 3, 4, 6):
+    # Along a line of sight the depth is h u with h^2 = 1 - s, s the share of the way out squared.
+    column = sp.integrate((h**2 - (h * u) ** 2) ** (K - 2) * h, (u, -1, 1))
+    check(f"seen through, the cloud for K = {K} has the thickness (1 - s)^(K - 3/2)", column / column.subs(h, 1) - h ** (2 * K - 3))
+    weight = lambda f: sp.integrate(u**2 * (1 - u**2) ** (K - 2) * f, (u, 0, 1))
+    check(f"the mean of r^2 for K = {K}", weight(u**2) / weight(1) - R(3, 2 * K + 1))
 print(f"{passed} checks passed")

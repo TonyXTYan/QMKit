@@ -17881,6 +17881,13 @@ function seen(globe, { m, b }) {
   return {
     at: [x0, y0], reach: [sqrt(p) * globe.radius, sqrt(r) * globe.radius],
     rim: (a) => [x0 + (globe.radius * ((p + root) * cos(a) + q * sin(a))) / both, y0 - (globe.radius * (q * cos(a) + (r + root) * sin(a))) / both],
+    /** Fills `u` with the middle of what lies behind each other there, and says how far out that is, squared: 1 at the rim. */
+    middle(x, y, u) {
+      const [s, t] = [(x - x0) / globe.radius, (y0 - y) / globe.radius];
+      const [k, l] = [(r * s - q * t) / det, (p * t - q * s) / det];
+      for (let i = 0; i < 3; i++) u[i] = k * g[i] + l * h[i];
+      return s * k + t * l;
+    },
     over(x, y, u = [0, 0, 0]) {
       const [s, t] = [(x - x0) / globe.radius, (y0 - y) / globe.radius];
       const [k, l] = [(r * s - q * t) / det, (p * t - q * s) / det];
@@ -17895,8 +17902,48 @@ function seen(globe, { m, b }) {
 /** The way out of the image at the image of u, not yet one long: the matrix of cofactors times u, which is there for flat maps too. */
 const cofactors = ({ m: [a, b, c, d, e, f, g, h, i] }) => [e * i - f * h, f * g - d * i, d * h - e * g, c * h - b * i, a * i - c * g, b * g - a * h, b * f - c * e, c * d - a * f, a * e - b * d];
 
-/** The circles of the globe round it, without what the image hides: the far halves, where they pass behind. */
-function circlesRound(c, globe, theme, image) {
+/** How many states of `ballCloud` lie behind each other at the share √s of the way out to the rim, against the middle. */
+const thickness = (s, rest) => (s < 1 ? (1 - s) ** (rest - 1.5) : 0);
+/**
+ * The same ball as a cloud, by how many states lie where. `rest` is how many levels the rest of a larger system has, of which the qubit is a part. If that system is
+ * in a pure state picked at random, all alike, the qubit's own states fill the ball with the density (1 − r²)^(rest − 2), so evenly for rest = 2, and for more the
+ * nearer to a bell curve. Seen through, that is (1 − s)^(rest − 3/2) at the share √s of the way out to the rim. A linear map moves the states and none is lost, so the
+ * cloud keeps its form on the ellipse. The thickest place of each picture has the same brightness. Hue is the phase of the mean state along the line of sight.
+ */
+function ballCloud(c, globe, theme, image, { rest = 6, keep, key = "", most = 170 }) {
+  const view = seen(globe, image);
+  const [w, h] = view.reach;
+  const [x0, y0] = [view.at[0] - w - 1, view.at[1] - h - 1];
+  const [wide, high] = [2 * w + 2, 2 * h + 2];
+  const fine = min(1.6, most / max(wide, high));
+  const [columns, rows] = [max(2, ceil(wide * fine)), max(2, ceil(high * fine))];
+  const { ground } = theme;
+  const { m, b } = image;
+  const u = [0, 0, 0];
+  const fill = (data) => {
+    for (let j = 0, q = 0; j < rows; j++) {
+      const y = y0 + ((j + 0.5) / rows) * high;
+      for (let i = 0; i < columns; i++, q += 4) {
+        const s = view.middle(x0 + ((i + 0.5) / columns) * wide, y, u);
+        const much = thickness(s, rest);
+        const px = m[0] * u[0] + m[1] * u[1] + m[2] * u[2] + b[0];
+        const py = m[3] * u[0] + m[4] * u[1] + m[5] * u[2] + b[1];
+        const pale = min(1.8 * sqrt(px * px + py * py), 1);
+        const at = 3 * (((Math.atan2(py, px) / (2 * PI) + 1) * HUES + 0.5) % HUES | 0);
+        for (let k = 0; k < 3; k++) {
+          const colour = WHEEL[at + k] * pale + 0.62 * (1 - pale);
+          const v = theme.light ? ground[k] - 1.15 * much * (1 - 0.8 * colour) : ground[k] + 0.95 * much * colour;
+          data[q + k] = BYTES[v <= 0 ? 0 : v >= 1 ? SHADES : (v * SHADES + 0.5) | 0];
+        }
+        data[q + 3] = 255;
+      }
+    }
+  };
+  pixels(c, { width: columns, height: rows, at: [x0, y0, wide, high], keep, key: [globe.yaw, globe.pitch, columns, rows, theme.name, rest, "cloud", key].join(), fill });
+}
+
+/** The circles of the globe round it, without what the image hides: the far halves, where they pass behind, unless it is no solid thing. */
+function circlesRound(c, globe, theme, image, solid = true) {
   const view = seen(globe, image);
   for (const f of [(a) => [cos(a), sin(a), 0], (a) => [cos(a), 0, sin(a)], (a) => [0, cos(a), sin(a)]]) {
     let [run, was] = [[], null];
@@ -17907,7 +17954,7 @@ function circlesRound(c, globe, theme, image) {
     for (let i = 0; i <= 120; i++) {
       const p = f((i * PI) / 60);
       const at = globe.put(p);
-      const now = globe.near(p) ? "near" : view.over(...at) ? "hidden" : "far";
+      const now = globe.near(p) ? "near" : solid && view.over(...at) ? "hidden" : "far";
       if (now !== was) {
         if (run.length && now !== "hidden" && was !== "hidden") run.push(at);
         end();
@@ -17987,7 +18034,7 @@ function ballImage(c, globe, theme, image, { keep, key = "", most = 170 }) {
   }
   polyline(c, Array.from({ length: 73 }, (_, i) => view.rim((i * PI) / 36)), theme.veil(0.75), 1.5);
 }
-return { circlesRound, ballImage };
+return { thickness, ballCloud, circlesRound, ballImage };
 })();
 
 // demos/parts/spin-ball.js
@@ -18139,7 +18186,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, polyline } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { ballImage, circlesRound } = m_demos_parts_ball_image_js;
+const { ballCloud, ballImage, circlesRound } = m_demos_parts_ball_image_js;
 const { SIX, ket, vector } = m_demos_parts_spin_ball_js;
 const { LUCK, Single, imageOf, meanOf, moved, pathOf, pointAt, throwLuck, volumeOf } = m_demos_parts_qubit_noise_js;
 
@@ -18238,6 +18285,7 @@ const it_ = define({
   thumb: { from: 0, to: 4, seconds: 7, hold: 0.6, width: 560 },
   params: {
     show: choice("Show", [["states", "Every state"], ["qubits", "Single qubits"]], "states"),
+    edge: choice("Draw them", [["sharp", "With a sharp edge"], ["soft", "As a soft cloud"]], "sharp", { look: true, when: (p) => p.show === "states" }),
     kind: choice("Kind of noise", [["three", "All three, side by side"], ["dephase", "Dephasing"], ["depolarise", "Depolarising"], ["damp", "Amplitude damping"], ["together", "All at once, on one qubit"]], "three"),
     polar: range("Start: angle from the state 0", [0, 180, 1], START.polar, { text: (v) => `${v}°` }),
     azimuth: range("Start: phase", [0, 359, 1], START.azimuth, { text: (v) => `${v}°` }),
@@ -18245,6 +18293,7 @@ const it_ = define({
     depolarise: range("Rate of depolarising", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("depolarise") }),
     damp: range("Rate of damping, 1/T₁", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("damp") }),
     turning: range("The qubit turns", [0, 2, 0.05], 0, { text: (v) => (v ? `${v.toFixed(2)} times a µs` : "not at all") }),
+    rest: range("Levels of the rest, for the soft cloud", [2, 20, 1], 6, { advanced: true, whole: true, look: true, when: (p) => p.show === "states" && p.edge === "soft", note: "The cloud has the states of a qubit that is part of a larger system in a random pure state. With 2 levels in the rest, all of the ball is equally likely. With more, the qubit is more entangled and the cloud gathers in the middle." }),
     names: choice("Names on the balls", [["poles", "0 and 1"], ["all", "Every direction"]], "poles", { look: true, note: "|↑z⟩ is up along z, the state 0, and |↓z⟩ down. So for x and y, where the arrow lies level." }),
     warm: range("Share in 1 once damping is over", [0, 0.5, 0.01], 0, { advanced: true, text: (v) => percent(v), when: at("damp"), note: "Zero for cold surroundings. At one half they are so hot that 0 and 1 are equally likely." }),
     axis: choice("Dephasing is about the axis", [["z", "z"], ["x", "x"], ["y", "y"]], "z", { advanced: true, when: at("dephase"), note: "About z it blurs the phase between 0 and 1. About x it flips one into the other at random times." }),
@@ -18317,7 +18366,7 @@ const it_ = define({
       ? "Every dot is one qubit, and it stays pure: it never leaves the surface. The arrow is their average, and only that gets shorter. The three kinds of noise send the dots different ways."
       : "Every ball began full, with all states in it. Dephasing squeezes it to a needle, depolarising shrinks it to its centre, and amplitude damping draws it up to the state 0.";
     return {
-      story: !alone ? three : alone.id === "together" ? together : told((ones ? ONES : WHOLE)[alone.id], alone.noise),
+      story: !ones && params.edge === "soft" ? `${!alone ? three : alone.id === "together" ? together : told(WHOLE[alone.id], alone.noise)} The cloud shows how many states lie where, and has no edge because few of them are nearly pure.` : !alone ? three : alone.id === "together" ? together : told((ones ? ONES : WHOLE)[alone.id], alone.noise),
       figure: alone ? [alone.length.toFixed(2), "length of the arrow, 1 for a pure state"] : [balls.map(({ length }) => length.toFixed(2)).join(" · "), "length of the arrow in each ball"],
       key: `Length of the arrow against time. 1 is a pure state.${balls.some(({ id, noise }) => id === "damp" && noise.warm === 0 && noise.damp > 0) ? " Under amplitude damping it comes back." : ""}`,
       rows: [
@@ -18330,6 +18379,7 @@ const it_ = define({
   },
   notes: [
     ["The model", "One qubit with the state 0, at the top, as its ground state, and the master equation dρ/dt = −(i/ħ)[H, ρ] + Σ (LρL† − ½{L†L, ρ}). Dephasing at the rate Γ has L = √(Γ/2) σz, depolarising √(Γ/4) times each of σx, σy and σz, and damping L = √Γ |0⟩⟨1|. With these factors, a share 1 − e^(−Γt) of what each kind takes is gone after a time t."],
+    ["Sharp edge or soft cloud", "The sharp shape is exact: every state of the ball has come to some point of it, and no state lies outside. It doesn't say how likely each is, because that depends on how the states were made. The soft cloud takes one answer that is natural. Let the qubit be a part of a larger system, whose other part has K levels, and let that system be in a pure state picked at random. The states of the qubit then have the density (1 − r²)^(K−2) in the ball. It is 0 at the surface, close to a bell curve for K = 6 or more, and even for K = 2. Noise carries it along like the ball itself. The thickest place is always drawn equally bright."],
     ["What happens to the arrow", "Write p = 1 − e^(−Γt). Dephasing: (x, y, z) → ((1−p)x, (1−p)y, z). Depolarising: (1−p)(x, y, z). Damping: (√(1−p) x, √(1−p) y, 1 − (1−p)(1−z)). Each is linear, so the ball turns into an ellipsoid, and damping also moves its middle."],
     ["Mixed on the way, pure at the end", "Damping starts and ends with a pure state. From the state 1 the arrow goes straight up through the centre: there it is as likely to have decayed as not, and nobody knows which. So the length of the arrow, or the purity ½(1 + r²), says how much is known of the state, and not how far decoherence has come."],
     ["T₁ and T₂", "Damping alone has T₁ = 1/Γ and T₂ = 2T₁, since the phase fades half as fast as the energy. Dephasing shortens T₂ and leaves T₁ alone: 1/T₂ = 1/2T₁ + 1/Tφ. So T₂ can't be longer than 2T₁. In the ball: damping can't draw it up without squeezing it at least that much, or some states would come out of the ball."],
@@ -18356,9 +18406,16 @@ function startUnder(ball, p, held) {
   return { polar, ...(polar > 0 && polar < 180 ? { azimuth: (round((atan2(v[1], v[0]) * 180) / PI) + 360) % 360 } : {}) };
 }
 
+/** What the shapes are, in one line over them. */
+const SAYS = {
+  sharp: "Each shape holds every state that a qubit can be in by now",
+  soft: "Thickest where most states lie, for a qubit in a larger random system",
+  qubits: "Each dot is one qubit, and the arrow is their average",
+};
+
 /** Where the balls go: one row, one column, or two and one, whichever leaves them largest. */
 function layoutOf(count, { w, h, room = 0, head = 0 }) {
-  const [top, high] = [head + 4, h - room - head - 8];
+  const [top, high] = [head + 22, h - room - head - 26]; // under a line of words
   const words = w < 520 ? 36 : 42; // under each ball
   const ways = count === 1 ? [[1]] : [[3], [2, 1], [1, 1, 1]];
   const [radius, rows] = ways.map((rows) => {
@@ -18367,7 +18424,7 @@ function layoutOf(count, { w, h, room = 0, head = 0 }) {
   }).reduce((a, b) => (b[0] > a[0] * 1.02 ? b : a));
   const cell = high / rows.length;
   return {
-    radius,
+    radius, line: head + 15,
     balls: rows.flatMap((n, j) => Array.from({ length: n }, (_, i) => {
       // Not all the way to the edges of a wide picture.
       const wide = min(w / n, radius * 2.9);
@@ -18379,7 +18436,7 @@ function layoutOf(count, { w, h, room = 0, head = 0 }) {
 
 function draw(c, state) {
   const { frame: { balls, start: from, t, end }, params, angle, theme, w, keep, hands } = state;
-  const { radius, balls: places } = layoutOf(balls.length, state);
+  const { radius, balls: places, line } = layoutOf(balls.length, state);
   const small = radius < 80;
   keep.skins ??= {};
   const starts = [];
@@ -18391,8 +18448,9 @@ function draw(c, state) {
       ball.circles(c, theme);
       dots(c, ball, theme, it, false);
     } else {
-      ballImage(c, ball, theme, image, { keep: (keep.skins[i] ??= {}), key: [...image.m, ...image.b].map((v) => v.toFixed(5)).join() });
-      circlesRound(c, ball, theme, image);
+      const soft = params.edge === "soft";
+      (soft ? ballCloud : ballImage)(c, ball, theme, image, { rest: params.rest, keep: (keep.skins[i] ??= {}), key: [...image.m, ...image.b].map((v) => v.toFixed(5)).join() });
+      circlesRound(c, ball, theme, image, !soft);
     }
     disc(c, ball.x, ball.y, radius, null, theme.veil(0.32), 1);
     ends(c, ball, theme, params.names === "all", small ? 13 : 16);
@@ -18421,7 +18479,11 @@ function draw(c, state) {
     c.fillStyle = theme.soft;
     c.fillText(rest(it), place.x, place.words + (small ? 27 : 32), most);
   });
-  keep.starts = params ? starts : null;
+  keep.starts = starts;
+  c.textAlign = "center";
+  c.font = `${w < 520 ? 11.5 : 13}px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.fillText(SAYS[params.show === "qubits" ? "qubits" : params.edge], w / 2, line, w - 16);
 }
 
 /** The ends of the axes. Those of the level ones have the colour that an arrow there has, so that +x, −x, +y and −y can be told apart from any side. */
