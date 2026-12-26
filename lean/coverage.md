@@ -151,12 +151,14 @@ A chain of real balls would be slower than light even without a mass (`Field.cha
 | `Gas.spectra`, `Gas.spectra_at` | what the rings hold and what they miss, exactly, and the sums for $J_0$ and $J_2$ below 14 | `Rings.rings_miss`, `Rings.along_le`, `Rings.directions`, `Rings.bessel_tail` |
 | `Gas.vortices` | the windings on squares are integers and sum to zero over the full periodic grid | `Rings.turns_whole`, `Rings.turns_cancel`, `Rings.plane_zero` |
 | `link` | given displacements, the sign and distance test and the exact mutual-choice rule give an injective partial matching in first-picture order | `FluidLink.candidate_iff`, `FluidLink.mem_links_iff`, `FluidLink.matching`, `FluidLink.links_ordered` |
+| `link` across a seam | shortest image, signed half-period ties, invariance of the pairs under a change of image and of their displacements for reach below half each period | `FluidPeriodic.shortest`, `FluidPeriodic.tie`, `FluidPeriodic.step_neg`, `FluidPeriodic.links_shift`, `FluidPeriodic.linked_shift`, `FluidPeriodic.links_reverse` |
+| `link` by rows | the counts and the ordered result of delayed acceptance, exactly $mn$ candidate tests and at most $m$ provisional pairs | `FluidScan.counts`, `FluidScan.links_eq`, `FluidScan.comparisons`, `FluidScan.storage`, `FluidScan.cost`, `FluidScan.empty_side` |
 | `worldlines` | under the phase-rate and error bounds, winding agrees with the continuous boundary winding. Regular cells with two crossings each form disjoint open paths and loops under consistent gluing | `winding_of_rate`, `exists_zero_of_winding`, `exists_zero_in_convex_face`, `decomposition`, `region_decomposition` |
 | `Gas.flux` | what is held at a wave number changes by its four terms and by flow from place to place only | `FluidParts.scales_balance` |
 | `Gas.imprint`, `Gas.settle` | no flow goes through three of the walls. The steps of `settle` are short enough | `FluidParts.mirror_left`, `FluidParts.mirror_right`, `FluidParts.mirror_below`, `FluidParts.settle_steps`, `FluidParts.settle_toward` |
 | `likeness` | a half on average for signs drawn by lot | `FluidParts.likeness_mean` |
 
-[The hypotheses and conventions](../docs/proofs.md#from-pictures-to-paths) matter. The proofs leave open the numerical reduction across periodic edges, the treatment of the Nyquist mode in `motion`, the rounding of near half turns and the recovery of physical identities between frames. A pair can disappear and another appear between identical pictures.
+[The hypotheses and conventions](../docs/proofs.md#from-pictures-to-paths) matter. The proofs leave open floating-point rounding at periodic edges and at the reach threshold, the treatment of the Nyquist mode in `motion`, the rounding of near half turns and the recovery of physical identities between frames. A pair can disappear and another appear between identical pictures.
 
 The [core response experiment](README.md#how-a-core-responds-to-a-perturbation) uses a separate estimator in the bridge. It does not change the four-corner locator of `Gas.vortices`.
 
@@ -165,6 +167,9 @@ The [core response experiment](README.md#how-a-core-responds-to-a-perturbation) 
 | Nine density samples | missing data, exactness on quadratics, sharp input noise bounds | `FluidCurvature.estimate_none`, `FluidCurvature.quadratic`, `FluidCurvature.noise`, `FluidCurvature.sharp` |
 | Acceptance test | rational and real decisions agree, the guard is invariant under a positive change of density units, and both errors fit the tolerance under the stated bounds | `FluidResponse.accept_rat`, `FluidResponse.accept_scale`, `FluidResponse.accept_iff`, `FluidCore.patch_enclosure` |
 | Choice of spacing | for a sum of quadratic and inverse quadratic errors, when halving the spacing improves the bound and where the minimum lies | `FluidCore.halve_iff`, `FluidCore.balanced_min` |
+| Clean stencil and misplaced centre | fourth derivative bounds for unequal spacings, variation of the entries along a segment and a sharp quartic | `FluidCurvatureError.consistent`, `FluidCurvatureError.mixed_error`, `FluidCurvatureError.centre_error`, `FluidCurvatureError.centre_error_l1`, `FluidCurvatureError.quartic` |
+| Refinement | convergence and eventual acceptance with sufficiently small noise, eventual refusal with a fixed noise allowance and bounded leading curvature | `FluidLimit.refinement`, `FluidLimit.noise_floor`, `FluidLimit.noise_example` |
+| Rounded response | charge the discrepancy of the stored entries, check a replay with exact residuals, enclose both rounded components or distinguish refusal from uncertainty | `FluidResponseRound.stored_within`, `FluidResponseRound.rounded_enclosure`, `FluidResponseRound.rejected`, `FluidResponseRound.uncertain`, `FluidResponseRound.assess_rat` |
 
 **Open:** how long a solution stays near a small wave of the linear equation, Hankel's expansion from 14 on, the wall on the far side in `imprint`, and that each step of `settle` lowers the energy.
 

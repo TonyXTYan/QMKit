@@ -50,10 +50,15 @@ import QMKitChecks.FiniteWell
 import QMKitChecks.Fluid
 import QMKitChecks.FluidCore
 import QMKitChecks.FluidCurvature
+import QMKitChecks.FluidCurvatureError
+import QMKitChecks.FluidLimit
 import QMKitChecks.FluidLink
 import QMKitChecks.FluidLoop
 import QMKitChecks.FluidParts
+import QMKitChecks.FluidPeriodic
 import QMKitChecks.FluidResponse
+import QMKitChecks.FluidResponseRound
+import QMKitChecks.FluidScan
 import QMKitChecks.Fock
 import QMKitChecks.Frames
 import QMKitChecks.FreeFlight

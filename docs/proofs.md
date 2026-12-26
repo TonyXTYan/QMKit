@@ -315,7 +315,9 @@ The cold-atom results use the same mass $m$ and Planck constant $\hbar$ as the [
 
 [`FluidLink.lean`](../lean/QMKitChecks/FluidLink.lean) proves the matching rule of `fluid.link`. For a supplied displacement and nonnegative reach, `candidate_iff` gives the sign and distance test.
 Given the resulting candidate matrix, `mem_links_iff` keeps exactly the pairs with no alternative at either end. Each index occurs at most once (`matching`), in first-picture order (`links_ordered`).
-The proof assumes that a periodic displacement has already been reduced. A unique candidate does not establish physical identity between pictures.
+[The periodic step](../lean/QMKitChecks/FluidPeriodic.lean) takes the shortest displacement along each axis. At exactly half a period it keeps the sign of the original difference. Changing periodic images preserves the pairs. It also preserves their signed steps when the reach is less than half each period.
+
+[The scan](../lean/QMKitChecks/FluidScan.lean) counts candidates by row and column. A row with two candidates still contributes to both column counts. Waiting for all rows before accepting pairs gives exactly the list above. For $m$ and $n$ detections the model counts $mn$ candidate tests, $m+n$ counters and at most $m$ provisional pairs. These are counts of mathematical operations and slots. Rounding near a tie or the reach limit can affect a decision. Even a unique candidate need not be the same physical vortex in both pictures.
 
 For [`worldlines`](quantum-fluid.md#can-a-pair-vanish-between-pictures), the following results concern the geometry of the samples. They are in the local vortex modules of `physlib_ColdAtoms`, added after the version linked above. Turn a phase in radians into turns by dividing by $2\pi$.
 

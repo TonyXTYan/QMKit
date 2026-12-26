@@ -39,6 +39,7 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `evolve2d` with `g`, `js/fluid.js` |
 | The fluid at rest stays calm if $`\hbar(\pi^2/dx^2 + \pi^2/dy^2)\,dt/2m + 2\arctan(g n_0\,dt/\hbar) < \pi`$, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep`, and `longest_step` of `fluid.gas` |
 | For a given displacement the sign and distance select candidates. Only mutual sole candidates survive, with each endpoint used at most once and earlier indices in order | `FluidLink.candidate_iff`, `FluidLink.mem_links_iff`, `FluidLink.matching`, `FluidLink.links_ordered` | `fluid.link` |
+| At a periodic seam the shortest step reverses sign on reversal, even at a tie. A scan of $m$ against $n$ detections makes $mn$ candidate tests and returns the same ordered pairs as the matching rule | `FluidPeriodic.shortest`, `FluidPeriodic.step_neg`, `FluidScan.comparisons`, `FluidScan.links_eq` | `fluid.link` in exact arithmetic |
 | A loop that answers $\gamma_k \partial n_k/\partial t$ with no $\gamma_k < 0$ never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool`, and `loop` of `fluid.gas` |
 | Sound under the loop fades as $e^{-\Gamma t}$; an answer $T$ late damps at $\Gamma\cos\omega T$ to first order in $\Gamma$ | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
 | A loop that looks every $\tau$ and holds its answer cools a wave exactly up to a certain $\Gamma$, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading`, and `fastest_fading` of `fluid.gas` |
@@ -228,9 +229,12 @@ For a density Hessian $H$ and known orientation $s$, the velocity change is $s b
 - [FluidCurvature](QMKitChecks/FluidCurvature.lean) proves exactness on quadratics and sharp noise bounds for the three second differences.
 - [FluidResponse](QMKitChecks/FluidResponse.lean) checks whether the determinant stays positive and both error bounds fit. Its rational test agrees with the real one.
 - [FluidCore](QMKitChecks/FluidCore.lean) combines sample, mesh and centring errors. For an entry with a bound $a h^2+c/h^2$, halving both spacings improves the bound exactly when the truncation term exceeds four times the noise term.
+- [FluidCurvatureError](QMKitChecks/FluidCurvatureError.lean) bounds the clean differences by fourth derivatives. Bounds on the change of curvature between the fitted centre and the zero cover a misplaced centre.
+- [FluidLimit](QMKitChecks/FluidLimit.lean) proves convergence and eventual acceptance for positive definite curvature and any fixed positive tolerance. The centre error must vanish and the sample error divided by the square of the smaller spacing must tend to zero. With fixed positive noise and bounded measured leading curvature, refinement eventually forces refusal.
+- [FluidResponseRound](QMKitChecks/FluidResponseRound.lean) checks each rounded operation by its residual. An accepted result includes the rounding error of the velocity. A rejection proves the exact guard would refuse. Ambiguous cases stay undecided.
 
-The clean mesh and centre bounds are assumptions of the Lean proof. The [comparison](bridge/check_core.py) checks them against known solutions and [runs Lean](bridge/CoreGuard.lean) on the sampled patches as exact rationals.
-This checks individual decisions. A proof of floating-point arithmetic, determining orientation from the samples and justifying the assumed bounds for general fields remain open.
+The [moving cores](bridge/check_core.py) have known solutions. [One check](bridge/CoreGuard.lean) starts with the nine samples as exact rationals. [Another](bridge/check_rounded.py) replays binary64 operations and repeats the test after charging the discrepancy between the exact stencil and the stored entries.
+The proofs require derivative bounds, a bound on the location error and a supplied orientation. The replay assumes exact residual checks and faithfully reported operations. The binary64 simulator and the field sampler are tested separately.
 
 ## Checking
 
@@ -240,6 +244,7 @@ With [elan](https://github.com/leanprover/elan), which fetches the pinned Lean b
 lake exe cache get                        # Mathlib, already built; without it the build takes most of an hour
 lake build
 lake env python3 bridge/check_core.py --lean  # synthetic moving zeros and rational decisions, with NumPy
+lake env python3 bridge/check_rounded.py       # rounded replay and boundary cases
 lake env lean scripts/CheckAxioms.lean    # fails on `sorry` or any axiom beyond Lean's three standard ones
 ```
 

@@ -161,6 +161,13 @@ def detections(k):
 
 check_links("crowded", [(0, 0, 1), (1, 0, 1), (4, 0, 1)], [(0, 0, 1), (2, 0, 1), (5, 0, 1), (4, 0, -1)], 1)
 check_links("across two edges", [(19, -11, 1), (0, 0, -1)], [(1, 0, -1), (-19, 10, 1)], 4, [40, 24])
+check_links("coincident rows", [(0, 0, 1), (0, 0, 1)], [(0, 0, 1)], 1)
+check_links("coincident columns", [(0, 0, 1)], [(0, 0, 1), (0, 0, 1)], 1)
+check_links("half periods", [(0, 0, 1)], [(4, 0, 1), (-4, 0, 1), (0, 5, 1), (0, -5, 1)], 3.5, [8, 10])
+check_links("whole periods", [(37, -49, 1), (-33, 51, -1)], [(-2, 22, 1), (38, -20, -1)], 2, [8, 10])
+# Move the reach by one binary64 step. The wrapped displacements stay exactly representable.
+for side, reach in (("below", np.nextafter(1., 0.)), ("at", 1.), ("above", np.nextafter(1., 2.))):
+    check_links(f"reach {side} one", [(0, 0, 1)], [(-15, 0, 1)], reach, [8, 10])
 vortex_rng = np.random.default_rng(20261227)
 for n in (0, 1, 3, 6, 9):
     check_links(f"n={n}", detections(n), detections(9 - n), 3, [11, 9])

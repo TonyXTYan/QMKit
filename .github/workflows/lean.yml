@@ -49,3 +49,4 @@ jobs:
           python -m pip install numpy
           python bridge/core_oracle.py
           lake env python bridge/check_core.py --lean
+          lake env python bridge/check_rounded.py

@@ -68,7 +68,7 @@ def check_time(case, start):
     return errors, worst
 
 
-def trial(case, fitted, h, noise, guard_inputs):
+def trial(case, fitted, h, noise, guard_inputs, audit=None):
     start = np.array([case.x0, case.y0])
     centre, sign = fitted_centre(case.field, start, h) if fitted else (start, case.s)
     assert sign == case.s, case.name
@@ -81,6 +81,8 @@ def trial(case, fitted, h, noise, guard_inputs):
     e = entry_error(*h, case.fourth(), noise, allowance*case.third())
     curvature = stencil(density, *h)
     estimate = response(curvature, e, sign, case.b, TOL)
+    if audit is not None:
+        audit.append((*curvature, e, sign, case.b, TOL))
     # Check the entry premise even on patches that the guard has refused.
     exact = 2*np.array([case.A**2, case.A*case.C, case.B**2 + case.C**2])
     assert np.all(abs(exact - curvature) <= e), (case.name, curvature, exact, e)
@@ -94,7 +96,7 @@ def trial(case, fitted, h, noise, guard_inputs):
     return estimate
 
 
-def run(held_out, guard_inputs=None):
+def run(held_out, guard_inputs=None, audit=None):
     counts, fine = Counter(), Counter()
     rows = []
     for case in cases(held_out):
@@ -103,7 +105,7 @@ def run(held_out, guard_inputs=None):
             for n in MESHES:
                 h = PERIOD/np.array([n, 2*n])
                 for noise in NOISE:
-                    result = trial(case, fitted, h, noise, guard_inputs)
+                    result = trial(case, fitted, h, noise, guard_inputs, audit)
                     counts[result.status] += 1
                     row = dict(case=case.name, sign=case.s, centre="fitted" if fitted else "known",
                                n=n, noise=noise, status=result.status, root_error=root_error,
