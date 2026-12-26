@@ -91,7 +91,9 @@ fn split_step_rejects_wrong_lengths() {
         assert!(stepper.step(&vec![C64::new(1.0, 1.0); n], 1).is_err());
     }
     let got = stepper.step(&[C64::new(1.0, 1.0); 4], 2).unwrap();
-    assert!(got.iter().all(|z| (z - C64::new(0.25, 0.25)).norm() < 1e-12));
+    assert!(got
+        .iter()
+        .all(|z| (z - C64::new(0.25, 0.25)).norm() < 1e-12));
 }
 
 #[test]
