@@ -18,7 +18,8 @@ export const range = (label, [min, max, step], value, more = {}) => ({ kind: "ra
 
 /**
  * A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off`, `when` and `look` as a slider does, and
- * `brings(value)`: other settings that start anew with each pick, by name.
+ * `brings(value)`: other settings that start anew with each pick, by name. With `preview(c, w, h, value, theme)`, which draws on a small canvas, each stands in a panel as a small
+ * picture with its words under it, however many there are.
  */
 export const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
@@ -30,6 +31,14 @@ export const choice = (label, options, value, more = {}) => ({
  */
 export const several = (label, options, value, more = {}) => ({
   kind: "several", label, options, value, ...more, text: (v) => chosen(v).map((one) => options.find(([o]) => o === one)?.[1] ?? one).join(", ") || "none",
+});
+/**
+ * One of a few for each of several things, whose number a run decides: a spin for every line of a diagram that somebody draws. `[[letter, words], …]`, then what it starts with:
+ * a letter for each thing in turn, "LR0R", or "auto" while the lab picks. `places(params, frame)` says what there is now, as [[name, [[letter, words], …], letter now], …], and
+ * `auto` how a button for that is called. A thing with one letter only has no control.
+ */
+export const letters = (label, options, value, more = {}) => ({
+  kind: "letters", label, options, value, auto: "Let the lab pick", ...more, text: (v) => (v === "auto" ? "picked by the lab" : [...v].map((one) => options.find(([o]) => o === one)[1]).join(", ")),
 });
 export const chosen = (text) => (text === "none" ? [] : String(text).split("+"));
 
@@ -105,6 +114,11 @@ function settleOne(demo, name, given) {
     const strange = all.find((o) => !p.options.some(([v]) => v === o));
     if (strange) throw wrong(`can be any of ${p.options.map(([o]) => o).join(", ")} with + between them, or none, not "${given}"`);
     return p.options.map(([o]) => o).filter((o) => all.includes(o)).join("+") || "none";
+  }
+  if (p.kind === "letters") {
+    const all = String(given);
+    if (all === "auto" || (all && all.length < 13 && [...all].every((one) => p.options.some(([o]) => o === one)))) return all;
+    throw wrong(`can be auto, or a letter for each in turn out of ${p.options.map(([o]) => o).join(", ")}, not "${given}"`);
   }
   const found = p.options.find(([o]) => String(o) === String(given));
   if (found) return found[0];
