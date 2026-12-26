@@ -184,6 +184,57 @@ test("what stands in the way is said", () => {
   says({ aim: "none" }, /picks the wavelength/);
 });
 
+test("no setting that the lab allows breaks it", () => {
+  const random = randomFrom(7);
+  for (let n = 0; n < 400; n++) {
+    const gain = demo.params.gain.options?.[Math.floor(random() * 7)]?.[0] ?? ["diode", "coated", "dfb", "chip", "ndyag", "ybyag", "tisa"][Math.floor(random() * 7)];
+    const p = { ...own, gain };
+    for (const [name, it] of Object.entries(demo.params)) {
+      if (name === "gain" || random() < 0.3) continue;
+      const list = it.options ?? it.choices;
+      if (list) p[name] = list[Math.floor(random() * list.length)][0];
+      else {
+        const [a, b] = it.limits ? it.limits(p) : [it.min, it.max];
+        p[name] = random() < 0.2 ? a : random() < 0.2 ? b : a + (b - a) * random();
+      }
+    }
+    const bench = new Bench(p, { random });
+    bench.advance(4);
+    const f = bench.frame();
+    const told = JSON.stringify(demo.tell(f, p));
+    assert.doesNotMatch(told, /NaN|undefined|Infinity/, JSON.stringify(p));
+    assert.ok(Number.isFinite(f.power) && f.power >= 0 && f.trace.every((r) => r[1] === null || Number.isFinite(r[1])), JSON.stringify(p));
+  }
+});
+test("a grating too fine for the colour sends nothing back, and says so", () => {
+  const p = set(CHIP, { lines: 2000 });
+  const f = bench(p).frame();
+  assert.equal(f.feedback, 0);
+  assert.match(advice(f, p), /too fine/);
+  const y = set("Nd:YAG between two mirrors", { end: "grating", lines: 2400 });
+  assert.match(advice(bench(y).frame(), y), /too fine/);
+});
+test("a wide filter beside the line does not hide the mode that lases", () => {
+  const it = L.laser(unit("Nd:YAG between two mirrors", { filter: "on", tune: 1066, pass: 3, pump: 10 }));
+  assert.ok(it.works);
+  near(it.lambda * 1e9, 1064.3, 0.15);
+  for (const pass of [0.1, 0.5, 3]) for (const tune of [1063.6, 1064.4, 1065]) { // against every mode there is
+    const u = unit("Nd:YAG between two mirrors", { filter: "on", tune, pass });
+    const got = L.laser(u);
+    let best = Infinity;
+    const cost = (nu) => (got.needAt(nu) / 2) * (1 + ((nu - L.C / 1064.2e-9) / got.wide) ** 2);
+    for (let m = Math.ceil(L.C / 1067e-9 / got.spacing); m * got.spacing < L.C / 1061e-9; m++) best = Math.min(best, cost(m * got.spacing));
+    assert.ok(cost(got.nu) < best * 1.0001 + 1e-9, `${tune} ${pass}`);
+  }
+});
+test("the curve of power shows where light starts, also from below", () => {
+  const f = bench(set(ECDL, { current: 10, graph: "power" })).frame();
+  assert.equal(f.works, false);
+  const { points } = f.curve;
+  assert.equal(points[0][1], 0);
+  assert.ok(points.at(-1)[1] > 0.02);
+});
+
 // --- by hand -----------------------------------------------------------------------------------------------------------------------------------
 /** A state as the kit gives it to a hand, and a view that keeps what was set. */
 const table = (params) => {
@@ -245,4 +296,16 @@ test("the still picture has the parts, the numbers and nothing that is no number
   assert.match(svg, /^<svg/);
   assert.match(svg, /nm</);
   assert.doesNotMatch(svg, /NaN|undefined/);
+});
+test("after switching on, the light settles where it runs, and swings as often as is said", () => {
+  for (const name of ["Nd:YAG between two mirrors", "Yb:YAG between two mirrors", BARE]) {
+    const { over, life } = L.laser(unit(name));
+    const { omega, damp } = L.swings(over, life);
+    const from = life.atom * 1.2 * Math.log(over / (over - 1)) + 2.5 / damp;
+    const run = L.switchOn(over, life, from + 60 / omega, 6000).filter(([t]) => t > from);
+    const over1 = run.map(([t, , s]) => [t, s / (over - 1) - 1]);
+    const ups = over1.filter(([, v], i) => i && v >= 0 && over1[i - 1][1] < 0).map(([t]) => t);
+    near((ups.at(-1) - ups[0]) / (ups.length - 1) / (2 * Math.PI / omega), 1, 0.02, name);
+    near(L.switchOn(over, life, from + 12 / damp, 50).at(-1)[2] / (over - 1), 1, 1e-3, name);
+  }
 });

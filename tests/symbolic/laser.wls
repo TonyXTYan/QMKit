@@ -61,8 +61,8 @@ check["the integral with u^a against the one over the radius, at a = 1/4 and 9 a
 
 (* Switching on. *)
 rest = {xx -> 1, ss -> rp - 1};
-jac = D[{(rp - xx - xx ss)/life, ss st (xx - 1)/tl}, {{xx, ss}}] /. rest;
-check["small swings go as Exp[-r t/2 tau] Cos[omega t]", zero[CharacteristicPolynomial[jac, l] - ((l + rp/(2 life))^2 + st (rp - 1)/(life tl) - (rp/(2 life))^2)]];
+jac = D[{(rp - xx - (1 + st (xx - 1)) ss)/life, ss st (xx - 1)/tl}, {{xx, ss}}] /. rest;
+check["small swings go as Exp[-g t] Cos[omega t], g = (1 + b (r - 1))/2 tau", zero[CharacteristicPolynomial[jac, l] - ((l + (1 + st (rp - 1))/(2 life))^2 + st (rp - 1)/(life tl) - ((1 + st (rp - 1))/(2 life))^2)]];
 
 (* A fibre. *)
 born = 2 dnu gam rho se X;

@@ -137,6 +137,11 @@ export class Bench {
     const { p, is } = this;
     const full = this.#once("full", JSON.stringify([inUnits(p)]), () => laser(inUnits(p)));
     const chip = isChip(p.gain);
+    // Below threshold the line is that of the same laser with a little more than it takes.
+    const lit = chip && this.#once("lit", JSON.stringify([inUnits(p)]), () => {
+      const run = full.works ? p.current / 1000 : 1.2 * full.threshold;
+      return { run, ...laser({ ...inUnits(p), current: run }) };
+    });
     const to = chip ? max(p.current * 1.25, 60) : max(p.pump * 1.25, 1);
     return { to, mark: chip ? p.current * this.up : p.pump * this.up, power: is.power, points: Array.from({ length: 33 }, (_, i) => {
       const x = (to * i) / 32;
@@ -144,7 +149,7 @@ export class Bench {
         const it = CHIPS[p.gain];
         const less = full.threshold * exp(((x / 1000 - p.current / 1000) * it.heat) / it.warm);
         const over = max(x / 1000 - less, 0);
-        const steep = full.works ? full.power / (p.current / 1000 - full.threshold) : 0;
+        const steep = lit.power / (lit.run - lit.threshold);
         return [x, over * steep];
       }
       return [x, full.mode ? laser({ ...inUnits(p), pump: x }).power : 0];
@@ -203,13 +208,15 @@ export function advice(f, p) {
   if (f.up < 1 && !f.works) return "The parts go on one after the other. Then the pump comes up, and once the gain makes good every loss of a round trip, the light starts.";
   if (!chip) {
     if (f.why === "open") return `The pumped crystal only glows. Light has to go through it many times: ${p.mirror === "none" ? "put a mirror behind it" : "put a mirror in front of it"}${p.mirror === "none" && p.end === "none" ? " and one in front" : ""}.`;
+    if (f.why === "blind") return "This grating is too fine: at no angle does it send light of this wavelength straight back. Take one with fewer lines.";
     if (f.why === "unstable") return "No beam stays between these mirrors: after some round trips it has walked out sideways. Bring them closer together, or make one of them more or less curved.";
-    if (!f.works) return `It takes ${watts(f.threshold)} of pump light to start, and there are ${watts(p.pump * f.up)}. ${abs(f.off.here) > f.mode.here ? "The mirrors are turned so far that the beam misses the pumped spot. Turn them back." : "Pump harder, let less light out, or make the pumped spot smaller."}`;
+    if (!f.works) return `${f.threshold < 1000 ? `It takes ${watts(f.threshold)} of pump light to start, and there are ${watts(p.pump * f.up)}.` : "No pump could start this laser."} ${abs(f.off.here) > f.mode.here ? "The mirrors are turned so far that the beam misses the pumped spot. Turn them back." : "Pump harder, let less light out, or make the pumped spot smaller."}`;
     const aside = abs(f.off.here);
     return `${aside > 0.3 * f.mode.here ? `The mirrors are turned, so the beam runs ${metres(aside)} beside the middle of the pumped spot and finds less gain. ` : ""}Light goes to and fro between the mirrors as a beam with a waist, and the crystal gives it back what it loses.${f.could > 1 && p.filter === "off" ? " Without a filter several modes can run at once, because each leaves some gain unused where its own standing wave is dark." : ""}`;
   }
   if (p.gain === "dfb") return f.works ? "This diode has its grating etched along the chip, so it needs nothing outside. Its wavelength follows the temperature and the current, without a jump." : "Raise the current: this diode is still below threshold.";
   const outside = p.end !== "none";
+  if (p.end === "grating" && !Number.isFinite(littrow(p.tune * 1e-9, p.lines * 1000))) return "This grating is too fine: at no angle does it send light of this wavelength straight back. Take one with fewer lines.";
   if (outside && p.lens === "off") return "The beam leaves the chip in a wide cone, so nearly nothing finds its way back from out there. Put a lens in front of the chip.";
   if (!f.works) {
     if (!outside && p.gain !== "diode") return "The front of this chip is coated so that light leaves it. By itself it hardly lases: put a lens and a grating in front, and they become the missing mirror.";
@@ -334,7 +341,7 @@ export default define({
     }
     if (!chip && f.mode) rows.push(["Beam in the crystal, radius", metres(f.mode.here)], ["Beam on the far mirror, radius", metres(f.mode.second)], ["Modes, apart by", hertz(f.spacing)]);
     if (!chip && f.works && f.could > 1) rows.push(["Modes that have gain", f.could > 999 ? "over 1,000" : String(f.could)]);
-    if (chip && picking(p) && p.end === "grating") rows.push(["Grating stands at", `${((180 / Math.PI) * littrow(f.tune * 1e-9, p.lines * 1000)).toFixed(3)}°`]);
+    if (chip && picking(p) && p.end === "grating" && Number.isFinite(littrow(f.tune * 1e-9, p.lines * 1000))) rows.push(["Grating stands at", `${((180 / Math.PI) * littrow(f.tune * 1e-9, p.lines * 1000)).toFixed(3)}°`]);
     if (f.swing?.omega) rows.push(["It rings on switching on at", hertz(f.swing.omega / (2 * Math.PI))]);
     if (f.amp) {
       rows.push(["Seed, then amplified", `${watts(f.power)}, then ${watts(f.amp.power)}`]);

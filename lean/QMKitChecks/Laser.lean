@@ -423,13 +423,13 @@ theorem axis_only {L R₁ R₂ t₁ t₂ x₁ x₂ : ℝ} (hL : L ≠ 0) (hg : 1
 
 /-! ## Just after switching on -/
 
-/-- `switchOn` without the light by chance: how the excitation `x` changes, … -/
-noncomputable def atoms (r τ x s : ℝ) : ℝ := (r - x - x * s) / τ
+/-- `switchOn` without the light by chance: how the excitation `x` changes, where `1 + k(x − 1)` is the gain against that at threshold, … -/
+noncomputable def atoms (r τ k x s : ℝ) : ℝ := (r - x - (1 + k * (x - 1)) * s) / τ
 /-- … and how the light `s` does. `τ'` is the life of a photon. -/
 noncomputable def light (k τ' x s : ℝ) : ℝ := s * k * (x - 1) / τ'
 
 /-- Above threshold the only state at rest with light has the excitation of the threshold and the light `r − 1`. -/
-theorem rests {r τ τ' k x s : ℝ} (hτ : τ ≠ 0) (hτ' : τ' ≠ 0) (hk : k ≠ 0) (hs : s ≠ 0) : atoms r τ x s = 0 ∧ light k τ' x s = 0 ↔ x = 1 ∧ s = r - 1 := by
+theorem rests {r τ τ' k x s : ℝ} (hτ : τ ≠ 0) (hτ' : τ' ≠ 0) (hk : k ≠ 0) (hs : s ≠ 0) : atoms r τ k x s = 0 ∧ light k τ' x s = 0 ↔ x = 1 ∧ s = r - 1 := by
   simp only [atoms, light, div_eq_zero_iff, hτ, hτ', or_false, mul_eq_zero, hk, hs, false_or]
   constructor
   · rintro ⟨h1, h2⟩
@@ -440,22 +440,22 @@ theorem rests {r τ τ' k x s : ℝ} (hτ : τ ≠ 0) (hτ' : τ' ≠ 0) (hk : k
 
 /-- The four slopes at that state. -/
 theorem slopes (r τ τ' k : ℝ) :
-    HasDerivAt (fun x => atoms r τ x (r - 1)) (-r / τ) 1 ∧ HasDerivAt (fun s => atoms r τ 1 s) (-1 / τ) (r - 1) ∧
+    HasDerivAt (fun x => atoms r τ k x (r - 1)) (-(1 + k * (r - 1)) / τ) 1 ∧ HasDerivAt (fun s => atoms r τ k 1 s) (-1 / τ) (r - 1) ∧
       HasDerivAt (fun x => light k τ' x (r - 1)) (k * (r - 1) / τ') 1 ∧ HasDerivAt (fun s => light k τ' 1 s) 0 (r - 1) := by
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact ((((hasDerivAt_id (1 : ℝ)).const_sub r).sub ((hasDerivAt_id (1 : ℝ)).mul_const (r - 1))).div_const τ).congr_deriv (by ring)
-  · exact ((((hasDerivAt_id (r - 1)).const_mul 1).const_sub (r - 1)).div_const τ).congr_deriv (by ring)
+  · exact ((((hasDerivAt_id (1 : ℝ)).const_sub r).sub (((((hasDerivAt_id (1 : ℝ)).sub_const 1).const_mul k).const_add 1).mul_const (r - 1))).div_const τ).congr_deriv (by ring)
+  · exact ((((hasDerivAt_id (r - 1)).const_mul (1 + k * (1 - 1))).const_sub (r - 1)).div_const τ).congr_deriv (by ring)
   · exact ((((hasDerivAt_id (1 : ℝ)).sub_const 1).const_mul ((r - 1) * k)).div_const τ').congr_deriv (by ring)
   · exact ((((hasDerivAt_id (r - 1)).mul_const k).mul_const (1 - 1)).div_const τ').congr_deriv (by ring)
 
-/-- The matrix of these slopes has the eigenvalues `−r/2τ ± iω` with `ω² = k(r − 1)/ττ' − (r/2τ)²`. Where that is negative it is `±√` instead, and nothing rings. -/
+/-- The matrix of these slopes has the eigenvalues `−γ ± iω` with `γ = (1 + k(r − 1))/2τ` and `ω² = k(r − 1)/ττ' − γ²`. Where that is negative it is `±√` instead, and nothing rings. -/
 theorem rings {r τ τ' k : ℝ} (hτ : τ ≠ 0) (hτ' : τ' ≠ 0) (μ : ℂ) :
-    Matrix.det !![μ - (-r / τ : ℝ), -((-1 / τ : ℝ) : ℂ); -((k * (r - 1) / τ' : ℝ) : ℂ), μ] = 0 ↔ (μ + (r / (2 * τ) : ℝ)) ^ 2 = -((k * (r - 1) / (τ * τ') - (r / (2 * τ)) ^ 2 : ℝ) : ℂ) := by
+    Matrix.det !![μ - (-(1 + k * (r - 1)) / τ : ℝ), -((-1 / τ : ℝ) : ℂ); -((k * (r - 1) / τ' : ℝ) : ℂ), μ] = 0 ↔ (μ + ((1 + k * (r - 1)) / (2 * τ) : ℝ)) ^ 2 = -((k * (r - 1) / (τ * τ') - ((1 + k * (r - 1)) / (2 * τ)) ^ 2 : ℝ) : ℂ) := by
   have h1 : (τ : ℂ) ≠ 0 := by exact_mod_cast hτ
   have h2 : (τ' : ℂ) ≠ 0 := by exact_mod_cast hτ'
   rw [Matrix.det_fin_two_of, ← sub_eq_zero (b := -_)]
-  have : (μ - ((-r / τ : ℝ) : ℂ)) * μ - -((-1 / τ : ℝ) : ℂ) * -((k * (r - 1) / τ' : ℝ) : ℂ)
-      = (μ + ((r / (2 * τ) : ℝ) : ℂ)) ^ 2 - -((k * (r - 1) / (τ * τ') - (r / (2 * τ)) ^ 2 : ℝ) : ℂ) := by
+  have : (μ - ((-(1 + k * (r - 1)) / τ : ℝ) : ℂ)) * μ - -((-1 / τ : ℝ) : ℂ) * -((k * (r - 1) / τ' : ℝ) : ℂ)
+      = (μ + (((1 + k * (r - 1)) / (2 * τ) : ℝ) : ℂ)) ^ 2 - -((k * (r - 1) / (τ * τ') - ((1 + k * (r - 1)) / (2 * τ)) ^ 2 : ℝ) : ℂ) := by
     push_cast; field_simp; ring
   rw [this]
 

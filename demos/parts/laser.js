@@ -50,6 +50,9 @@ export const littrow = (lambda, lines) => asin((lambda * lines) / 2);
 /** How far λ may be off, in m, before exp(−1) of the light comes back into the beam: the first order turns by dλ/(d cos θ). */
 export const gratingWidth = (lambda, lines, w) => (lambda * cos(littrow(lambda, lines))) / (PI * w * lines);
 
+/** Whether the far end is a grating so fine that it sends λ back at no angle at all. */
+const toofine = (p) => p.end === "grating" && p.tune * 1e-9 * p.lines >= 2;
+
 /** The part of θ that ends up in r: D = z(1 − r₂²)/((r₂ + z)(1 + r₂z)) with z = r_x e^{iθ}. Then d ln r = D d ln z. As [Re r, Im r, Re D, Im D]. */
 export function compound(r2, rx, theta) {
   const [a, b] = [rx * cos(theta), rx * sin(theta)];
@@ -64,7 +67,7 @@ export function compound(r2, rx, theta) {
 
 /** What stands in front of a chip, as a function of frequency: the amplitude r_x and its slope d ln r_x/dν, how much gets out, and the time to there and back. */
 function outside(p, chip) {
-  if (chip.line || !p.lens || p.end === "none") return null;
+  if (chip.line || !p.lens || p.end === "none" || toofine(p)) return null;
   const lambda = p.tune * 1e-9;
   const w = p.end === "eye" ? 10e-6 : p.beam;
   const back = p.reflect * p.couple * tilted(w, 2 * p.tilt, lambda);
@@ -276,13 +279,14 @@ export function crystalLaser(p) {
   const top = C / (it.peak * 1e-9);
   const centre = C / (p.tune * 1e-9);
   const lambda = it.peak * 1e-9;
-  const mode = bothThere ? cavityMode(ray, p.curve1, r2, lambda, gone) : null;
+  const blind = toofine(p);
+  const mode = bothThere && !blind ? cavityMode(ray, p.curve1, r2, lambda, gone) : null;
   const wide = ((it.wide * 1e-9) / 2) * (top / lambda); // half width of the line in Hz
   const shape = (nu) => 1 / (1 + ((nu - top) / wide) ** 2);
   const sigma = it.sigma;
   const taken = it.takes * it.long;
   const base = { kind: "crystal", works: false, power: 0, other: 0, mode, spacing, optical, ray, modes: [], lines: [], peak: it.peak, sigma, over: 0, threshold: Infinity, outside: null, feedback: 0, slowed: 1, moves: { current: 0, temp: 0, length: 0 }, quantum: NaN, second: 0, warmer: 0 };
-  if (!mode) return { ...base, nu: top, lambda, why: !bothThere ? "open" : "unstable", off: null };
+  if (!mode) return { ...base, nu: top, lambda, why: !bothThere ? "open" : blind ? "blind" : "unstable", off: null };
   const off = wander(ray, p.curve1, r2, p.tilt1, p.tilt, gone);
   const w = mode.here;
   const half = grating ? (gratingWidth(p.tune * 1e-9, p.lines, mode.second) * centre) / (p.tune * 1e-9) : Infinity;
@@ -300,8 +304,20 @@ export function crystalLaser(p) {
   const net = (nu, watts, s) => shape(nu) * (passed(watts, s) - taken * evenly(s));
   // The modes stand `spacing` apart. The one that needs the least pumping starts.
   const needs = (nu) => ((costs(nu) / 2 / shape(nu) + taken) * hp * PI * square) / (2 * spare) / aside;
-  const favourite = p.filter || grating ? centre : top;
-  const near = round(favourite / spacing);
+  // What it needs is a smooth curve with a dip at the line's top and one where the grating or the filter points. Look along it for the lowest place, then at the modes next to that.
+  const sharp = min(half, filterWide);
+  const tries = [top, centre];
+  for (let k = -60; k <= 60; k++) tries.push(top + (k * (centre - top)) / 60, top + (k * wide) / 20);
+  if (Number.isFinite(sharp)) for (let k = -40; k <= 40; k++) tries.push(centre + (k * sharp) / 10);
+  tries.sort((a, b) => a - b);
+  const low = tries.reduce((at, nu, i) => (needs(nu) < needs(tries[at]) ? i : at), 0);
+  let [from, to] = [tries[max(low - 1, 0)], tries[min(low + 1, tries.length - 1)]];
+  for (let k = 0; k < 60 && to - from > spacing / 4; k++) {
+    const [a, b] = [from + (to - from) / 3, to - (to - from) / 3];
+    if (needs(a) < needs(b)) to = b;
+    else from = a;
+  }
+  const near = round((from + to) / 2 / spacing);
   let best = near * spacing;
   for (let m = near - 3; m <= near + 3; m++) if (needs(m * spacing) < needs(best)) best = m * spacing;
   const threshold = needs(best);
@@ -328,7 +344,7 @@ export function crystalLaser(p) {
   const span = ratio > 1 ? wide * sqrt(ratio - 1) : 0;
   const reach = min(span, p.filter ? filterWide * sqrt(max(net(best, p.pump, 0) / max(loss, 1e-9), 0)) : Infinity, grating ? half * sqrt(max(2 * net(best, p.pump, 0) - loss, 0)) : Infinity);
   return {
-    ...base, works: power > 0, nu, lambda: C / nu, threshold, over: ratio, power, round: round_, off, aside, loss, life: { atom: it.lives, light: life, steep: 1 }, ring, quantum, modes: [], could: 1 + 2 * floor(reach / spacing),
+    ...base, works: power > 0, nu, lambda: C / nu, threshold, over: ratio, power, round: round_, off, aside, loss, life: { atom: it.lives, light: life, steep: 1 + (2 * taken) / loss }, ring, quantum, modes: [], could: 1 + 2 * floor(reach / spacing),
     grip: s, moves: { current: 0, temp: 0, length: -nu / optical }, gainAt: (x) => net(x, min(p.pump, threshold), 0) * 2, needAt: costs, wide,
     slopeAt: null,
   };
@@ -363,12 +379,13 @@ export function hopFree(p, { track = p.track ?? 0, feed = 0, steps = 60 } = {}) 
 
 // --- when it is switched on -------------------------------------------------------------------------------------------------------
 /**
- * Atoms and light after the pump comes on at once, r times as strong as threshold: dx/dt = (r − x − xs)/τ, ds/dt = (s·steep·(x − 1) + chance·x)/τ_c. x is the excitation against that at threshold,
+ * Atoms and light after the pump comes on at once, r times as strong as threshold: dx/dt = (r − x − Gs)/τ, ds/dt = ((G − 1)s + chance·x)/τ_c.
+ * G = 1 + steep·(x − 1) is the gain against that at threshold. x is the excitation against that at threshold,
  * s the light, which settles at r − 1. Gives [t, x, s] at `points` even times up to `end`.
  */
 export function switchOn(r, { atom, light, steep }, end, points = 400, chance = 1e-6) {
   const stiff = light / atom;
-  const f = ([x, y]) => { const s = exp(y); return [r - x - x * s, (steep * (x - 1) + (chance * x) / s) / stiff]; }; // y = ln s, so that a pulse and the darkness before it are as easy
+  const f = ([x, y]) => { const s = exp(y); const more = steep * (x - 1); return [r - x - (1 + more) * s, (more + (chance * x) / s) / stiff]; }; // y = ln s, so that a pulse and the darkness before it are as easy
   const out = [[0, 0, chance]];
   let v = [0, log(chance)];
   let step = min(1e-3, stiff);
@@ -391,9 +408,9 @@ export function switchOn(r, { atom, light, steep }, end, points = 400, chance = 
   }
   return out;
 }
-/** The angular frequency and the damping, in 1/s, of the small swings with which the light settles: ω² = steep(r − 1)/(ττ_c) − (r/2τ)². */
+/** The angular frequency and the damping, in 1/s, of the small swings with which the light settles: ω² = steep(r − 1)/(ττ_c) − γ², where γ = (1 + steep(r − 1))/2τ is the damping. */
 export function swings(r, { atom, light, steep }) {
-  const damp = r / (2 * atom);
+  const damp = (1 + steep * (r - 1)) / (2 * atom);
   const square = (steep * (r - 1)) / (atom * light) - damp * damp;
   return { omega: square > 0 ? sqrt(square) : 0, damp };
 }

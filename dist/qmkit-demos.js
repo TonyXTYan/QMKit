@@ -31294,7 +31294,7 @@ function crystalLaser(p) {
   const span = ratio > 1 ? wide * sqrt(ratio - 1) : 0;
   const reach = min(span, p.filter ? filterWide * sqrt(max(net(best, p.pump, 0) / max(loss, 1e-9), 0)) : Infinity, grating ? half * sqrt(max(2 * net(best, p.pump, 0) - loss, 0)) : Infinity);
   return {
-    ...base, works: power > 0, nu, lambda: C / nu, threshold, over: ratio, power, round: round_, off, aside, loss, life: { atom: it.lives, light: life, steep: 1 }, ring, quantum, modes: [], could: 1 + 2 * floor(reach / spacing),
+    ...base, works: power > 0, nu, lambda: C / nu, threshold, over: ratio, power, round: round_, off, aside, loss, life: { atom: it.lives, light: life, steep: 1 + (2 * taken) / loss }, ring, quantum, modes: [], could: 1 + 2 * floor(reach / spacing),
     grip: s, moves: { current: 0, temp: 0, length: -nu / optical }, gainAt: (x) => net(x, min(p.pump, threshold), 0) * 2, needAt: costs, wide,
     slopeAt: null,
   };
@@ -31329,12 +31329,13 @@ function hopFree(p, { track = p.track ?? 0, feed = 0, steps = 60 } = {}) {
 
 // --- when it is switched on -------------------------------------------------------------------------------------------------------
 /**
- * Atoms and light after the pump comes on at once, r times as strong as threshold: dx/dt = (r − x − xs)/τ, ds/dt = (s·steep·(x − 1) + chance·x)/τ_c. x is the excitation against that at threshold,
+ * Atoms and light after the pump comes on at once, r times as strong as threshold: dx/dt = (r − x − Gs)/τ, ds/dt = ((G − 1)s + chance·x)/τ_c.
+ * G = 1 + steep·(x − 1) is the gain against that at threshold. x is the excitation against that at threshold,
  * s the light, which settles at r − 1. Gives [t, x, s] at `points` even times up to `end`.
  */
 function switchOn(r, { atom, light, steep }, end, points = 400, chance = 1e-6) {
   const stiff = light / atom;
-  const f = ([x, y]) => { const s = exp(y); return [r - x - x * s, (steep * (x - 1) + (chance * x) / s) / stiff]; }; // y = ln s, so that a pulse and the darkness before it are as easy
+  const f = ([x, y]) => { const s = exp(y); const more = steep * (x - 1); return [r - x - (1 + more) * s, (more + (chance * x) / s) / stiff]; }; // y = ln s, so that a pulse and the darkness before it are as easy
   const out = [[0, 0, chance]];
   let v = [0, log(chance)];
   let step = min(1e-3, stiff);
@@ -31357,9 +31358,9 @@ function switchOn(r, { atom, light, steep }, end, points = 400, chance = 1e-6) {
   }
   return out;
 }
-/** The angular frequency and the damping, in 1/s, of the small swings with which the light settles: ω² = steep(r − 1)/(ττ_c) − (r/2τ)². */
+/** The angular frequency and the damping, in 1/s, of the small swings with which the light settles: ω² = steep(r − 1)/(ττ_c) − γ², where γ = (1 + steep(r − 1))/2τ is the damping. */
 function swings(r, { atom, light, steep }) {
-  const damp = r / (2 * atom);
+  const damp = (1 + steep * (r - 1)) / (2 * atom);
   const square = (steep * (r - 1)) / (atom * light) - damp * damp;
   return { omega: square > 0 ? sqrt(square) : 0, damp };
 }

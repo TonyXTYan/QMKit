@@ -152,14 +152,15 @@ check("a wide beam: P = eta (T/loss)(h nu/h_p)(P_p - P_th)", strong - (pp / star
 
 # --- switching on -----------------------------------------------------------------------------------------------------------------
 rr, steep, tc, xx, ss, ev = sp.symbols("r_p b tau_l X Y ev", positive=True)
-fx, fs = (rr - xx - xx * ss) / life2, ss * steep * (xx - 1) / tc
+gain_ = 1 + steep * (xx - 1)
+fx, fs = (rr - xx - gain_ * ss) / life2, ss * (gain_ - 1) / tc
 rest = {xx: 1, ss: rr - 1}
 check("the light settles at r - 1 with the excitation of threshold", fx.subs(rest), fs.subs(rest))
 swing = sp.Matrix([fx, fs]).jacobian([xx, ss]).subs(rest)
-damp = rr / (2 * life2)
+damp = (1 + steep * (rr - 1)) / (2 * life2)
 omega2 = steep * (rr - 1) / (life2 * tc) - damp**2
 lamb = sp.symbols("l")
-check("small swings go as exp(-r t/2 tau) cos(omega t), omega^2 = b(r - 1)/(tau tau_l) - (r/2 tau)^2", sp.expand((lamb * sp.eye(2) - swing).det() - ((lamb + damp) ** 2 + omega2)))
+check("small swings go as exp(-g t) cos(omega t), g = (1 + b(r - 1))/2 tau, omega^2 = b(r - 1)/(tau tau_l) - g^2", sp.expand((lamb * sp.eye(2) - swing).det() - ((lamb + damp) ** 2 + omega2)))
 
 # --- a fibre amplifier ------------------------------------------------------------------------------------------------------------
 sa, se, gam, ions, area, zc, wide = sp.symbols("sigma_a sigma_e Gamma rho_i A_c z_c dnu", positive=True)
@@ -307,7 +308,7 @@ near("smeared() is within 0.03 % of the convolution", *((got, voigt(*v)) for v, 
 
 for it in lab["start"]:
     r_, l_ = it["r"], it["l"]
-    fall = lambda v: np.array([(r_ - v[0] - v[0] * math.exp(v[1])) / l_["atom"], (l_["steep"] * (v[0] - 1) + 1e-4 * v[0] * math.exp(-v[1])) / l_["light"]])
+    fall = lambda v: np.array([(r_ - v[0] - (1 + l_["steep"] * (v[0] - 1)) * math.exp(v[1])) / l_["atom"], (l_["steep"] * (v[0] - 1) + 1e-4 * v[0] * math.exp(-v[1])) / l_["light"]])
     v = np.array([0, math.log(1e-4)])
     pairs, count = [], 1000 if l_["light"] < 1e-10 else 4000
     for (told, x_, s_), (later, *_) in zip(it["runs"], it["runs"][1:] + [[None]]):
@@ -319,7 +320,7 @@ for it in lab["start"]:
             k1 = fall(v); k2 = fall(v + dt / 2 * k1); k3 = fall(v + dt / 2 * k2); k4 = fall(v + dt * k3)
             v = v + dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
     near(f"switchOn() at {r_:g} times threshold against small steps of Runge and Kutta", *pairs[2:], to=1e-2)
-    root = max(np.linalg.eigvals(np.array([[-r_ / l_["atom"], -1 / l_["atom"]], [l_["steep"] * (r_ - 1) / l_["light"], 0]])), key=lambda v: v.imag)
+    root = max(np.linalg.eigvals(np.array([[-(1 + l_["steep"] * (r_ - 1)) / l_["atom"], -1 / l_["atom"]], [l_["steep"] * (r_ - 1) / l_["light"], 0]])), key=lambda v: v.imag)
     near("and swings() against the eigenvalues", (it["swings"]["omega"], root.imag), (it["swings"]["damp"], -root.real), to=1e-6)
 
 # The fibre: photons and ions balance, with the light by chance summed along the fibre.

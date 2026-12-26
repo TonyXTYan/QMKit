@@ -107,16 +107,16 @@ and what the crystal takes itself as $\ln(1 + S)/S$. The lab finds the $S$ at wh
 Atoms and light answer each other. With $x$ the excitation and $s$ the light, both against what threshold needs, and $r$ how many times over threshold the pump is,
 
 ```math
-\dot x = \frac{r - x - xs}{\tau},\qquad \dot s = \frac{k\,(x - 1)\,s}{\tau_c},
+\dot x = \frac{r - x - Gs}{\tau},\qquad \dot s = \frac{(G - 1)\,s}{\tau_c},\qquad G = 1 + k\,(x - 1),
 ```
 
-where $\tau_c$ is how long light stays in the cavity, and $k$ is 1 for a crystal and $g_0/g_\mathrm{th}$ for a chip. When the pump comes on, atoms pile up before there is light, then a spike of light takes too many of them, and so on. Small swings about the end have
+where $\tau_c$ is how long light stays in the cavity and $G$ the gain against that at threshold. For a crystal $k$ is $1 + 2\alpha_0l/ℒ$: 1 for a laser of four levels, and 13 for the Yb:YAG laser of the presets, which has to clear itself first. For a chip it is $g_0/g_\mathrm{th}$. When the pump comes on, atoms pile up before there is light, then a spike of light takes too many of them, and so on. Small swings about the end have
 
 ```math
-\omega^2 = \frac{k(r - 1)}{\tau\tau_c} - \left(\frac{r}{2\tau}\right)^2 .
+\omega^2 = \frac{k(r - 1)}{\tau\tau_c} - \gamma^2,\qquad \gamma = \frac{1 + k(r - 1)}{2\tau},
 ```
 
-That is some 500 kHz for the Nd:YAG laser of the presets and 3 GHz for the bare diode. The graph "Just after switching on" solves the equations as they are, for a pump that comes on at once.
+where $\gamma$ is how fast they fade. That is some 500 kHz for the Nd:YAG laser of the presets and 3 GHz for the bare diode. The graph "Just after switching on" solves the equations as they are, for a pump that comes on at once.
 
 ## How narrow
 
