@@ -252,6 +252,22 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 
 The camera's blur is not in it, nor how long a wave stays small. The budget between large and small scales follows from the balance of momentum (`scales_balance` in [`FluidParts.lean`](../lean/QMKitChecks/FluidParts.lean)). That balance, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are [derived with SymPy](../tests/symbolic/fluid.py), not proved. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
 
+## Quantum pool
+
+For [the lab](quantum-pool.md), in [`Pool.lean`](../lean/QMKitChecks/Pool.lean), [`PoolOdds.lean`](../lean/QMKitChecks/PoolOdds.lean) and [`PoolWaves.lean`](../lean/QMKitChecks/PoolWaves.lean).
+
+- **Hits:** two balls touch at the first time that `meets` gives, and never if it gives none (`meets_first`, `meets_never`). A hit keeps momentum, energy and angular momentum (`knock_keeps`), and what each ball has along the line of the middles changes hands (`knock_along`).
+- **Waves in flight:** the table of spreads goes over into $`F c F^\mathsf{T}`$ (`spreads_eq`), and the wave is $\sqrt{a^2 + (\hbar t/2a)^2}$ wide along its way (`wave_along`). Of all waves at rest, one with $\sigma^2 = \hbar T/2$ is the narrowest after $T$ (`resting_least`).
+- **Beams:** those drawn from a wave are spread as it is, and a flight takes one such spread into the next, so it does not matter when a wave is cut (`beam_law`, `flight_law`). Beams that have met nothing land where $|\psi|^2$ says (`beams_land`).
+- **Thinning:** each branch keeps its weight on average, exactly as many are kept as there is room for, and their weights add up as before (`kept_mean`, `kept_whole`).
+- **The collapse:** on average over what is read, no branch gains or loses (`weigh_mean`). That is before the code drops the branches below a millionth, which moves no chance by more than their weights add up to (`drop_small`). What a reading does to a wave is what it does to its wave function, the kick included, and the wave stays as sharp as Heisenberg allows (`read_wave`, `read_pure`). Two places a ball apart lose their coherence at the rate $\lambda$ (`read_fades`, `read_rate`).
+- **What is left out at a cushion:** the fringe between a wave and its image. It moves no chance by more than $e^{-d^2/2\sigma^2}$, for a wave whose middle is $d$ from the cushion (`mirror_error`).
+- **What is left out between branches:** interference. For any question about one ball it moves the odds by no more than the sum of $|a_j||a_k|$ times the overlap of what all the other balls do in the branches $j$ and $k$ (`records`). For a ball whose wave is $s$ wide and whose middle lies $d$ apart in the two, that overlap is at most $e^{-d^2/8s^2}$ (`recoil`).
+
+The readings are proved for a table without edges. After one, the lab sets a middle that lies beyond a cushion on the cushion. That is a rule of the lab and in no proof, as are those that move apart balls which lie in each other. [The guide](quantum-pool.md#what-is-left-out) has their size.
+
+The proof about the wave function has one axis. For two linked axes the kick is [derived with SymPy](../tests/symbolic/pool.py), and the rest is Bayes' rule (`read_bayes`, `read_square`). That balls hit as hard discs do is the lab's assumption. How far the exact waves are from it is worked out in numbers there, and most formulas once more [in the Wolfram Language](../tests/symbolic/pool.wls).
+
 ## Energy levels on a grid
 
 For [`solve1d.eigen`](states.md#any-potential), which finds the levels of a matrix, not those of the Schrödinger equation. How far apart the two can be is proved in [`GridError.lean`](../lean/QMKitChecks/GridError.lean), and in the files named below.
@@ -365,11 +381,12 @@ For [the Feynman diagrams](standard-model.md#what-a-vertex-keeps), in [`Standard
 - **Vertices:** at each of the 74 fillings of the lab's nineteen vertices, electric charge, quark number and the lepton number of each generation add up to 0 (`vertices_balance`). Only the mixing of quarks crosses from one generation to another.
 - **Diagrams:** what every vertex keeps, every diagram keeps from end to end, however its vertices hang together and with any number of loops (`diagram_balance`). The joins are a pairing of ends, each end used once. Colour tensors are not part of this proof.
 - **Two loops:** from the formulas for the seven diagrams of the electron's magnetism, their sum is the number of Petermann and Sommerfield in every gauge and for any mass lent to the photon (`sum_seven`, in [`TwoLoops.lean`](../lean/QMKitChecks/TwoLoops.lean)). The crossed one and the ladder make a set by themselves, and so do the corners and those on the line (`crossed_ladder`, `corner_self`). In the gauge of Fried and Yennie no diagram feels that mass (`yennie`). The formulas themselves come from [`two-loops.py`](../tests/symbolic/two-loops.py), not from Lean.
+- **From the Lagrangian up:** the field equations of the Standard Model, with fields that anticommute, are solved by the sum of the lab's diagrams, each with its sign (`standard_model` in [`StandardTheory.lean`](../lean/QMKitChecks/StandardTheory.lean)). [The chain](../lean/standard-model.md) starts from the Lagrangian and has every rule, spinor, polarisation and colour in it. A program that solves those equations without diagrams gets the lab's numbers.
 - **Some of the diagrams:** the entries of the lab's table that belong to a choice of diagrams add up to $`|\sumℳ_i|^2`$ over that choice (`subset_sum`).
 - **Two particles about their middle:** with the momentum that the lab gives them, their energies add up to $E$ (`momentum_energy`).
 - **The strong coupling:** the equation that the lab solves by Newton's method is the running with two loops (`running_solves`), and it has one solution at each scale (`running_one`).
 
-The amplitudes themselves are checked by [other means](standard-model.md#how-it-was-checked).
+The amplitudes are also checked by [other means](standard-model.md#how-it-was-checked).
 
 ## The other labs
 

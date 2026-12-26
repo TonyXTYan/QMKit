@@ -104,7 +104,7 @@ const does = {
 };
 const parts = new URL("parts/", import.meta.url);
 for (const file of readdirSync(parts).filter((name) => name.endsWith(".mjs"))) {
-  const more = (await import(new URL(file, parts).href)).default({ qm, wasm, c, out, bessel, collapse, slits, gravity, clock });
+  const more = await (await import(new URL(file, parts).href)).default({ qm, wasm, c, out, bessel, collapse, slits, gravity, clock });
   for (const [name, run] of Object.entries(more)) does[`${file.slice(0, -4)}.${name}`] = run;
 }
 const find = (name) => does[name] ?? does[name.split(".")[1]]; // a group's own, or one of those above
