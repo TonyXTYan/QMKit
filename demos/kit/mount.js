@@ -380,7 +380,13 @@ export class View {
     const now = settle(this.demo, params, this.params);
     const changed = Object.keys(now).filter((name) => now[name] !== this.params[name]);
     this.params = now;
-    if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
+    if (changed.length) {
+      // The run settles these changes again. Send the final values of settings that a changed pick brings,
+      // even if they did not change here: a preset may explicitly keep the previous value instead.
+      const sent = new Set(changed);
+      for (const name of changed) for (const brought of Object.keys(this.demo.params[name].brings?.(now[name]) ?? {})) sent.add(brought);
+      this.#due.set = { ...this.#due.set, ...Object.fromEntries([...sent].map((name) => [name, now[name]])) };
+    }
     if (changed.length) this.#turned = performance.now();
     if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
