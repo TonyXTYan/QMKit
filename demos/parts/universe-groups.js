@@ -52,8 +52,8 @@ export function told(name) {
 // --- the picture -----------------------------------------------------------------------------------------------------------------
 /** Where everything stands: each cell with its box, the strip at the bottom and the button in it. */
 export function arranged({ w, h, head = 0, room = 0, hands, frame: { group: picked } }) {
-  const [x, top, wide] = [w < 520 ? 6 : 16, head + 4, w - (w < 520 ? 12 : 32)];
-  const high = h - head - room - 10;
+  const [x, top, wide] = [w < 520 ? 6 : 16, head + (head ? 12 : 4), w - (w < 520 ? 12 : 32)];
+  const high = h - top - room - 6;
   const strip = high > 230 ? (w < 520 ? 34 : 38) : 0;
   const names = w < 520 ? 0 : min(112, wide * 0.14); // the words of a row stand beside it, or above it on a phone
   const more = w < 520 ? 14 : 34;

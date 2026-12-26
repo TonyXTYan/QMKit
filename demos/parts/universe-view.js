@@ -414,7 +414,7 @@ export function charted(state) {
   const room = under(state);
   const { lines, at, top } = frame;
   const small = h - head - room < 170;
-  const size = small ? [34, head + 8, w - 34 - 46, h - head - room - 8 - 20] : [58, head + 26, w - 58 - 92, h - head - room - 26 - 48];
+  const size = small ? [34, head + 8, w - 34 - 46, h - head - room - 8 - 20] : [58, head + 32, w - 58 - 92, h - head - room - 32 - 48];
   const low = at - 4 < 0 ? max(at - 4, -2) : at - 4;
   const by = (name) => (params.charges !== "written" && frame.scales?.[name]?.value) || 1;
   const starts = frame.forces.map((f) => f.inverse * by(f.name));
@@ -536,15 +536,31 @@ export function written(c, state) {
   const least = beside ? 250 : 0;
   const before = 0.4 + maths(c, "ℒ =", 0, 0, 100, null) / 100; // for one of the size of the letters
   const rows = lines.map((l) => (beside || !l.words ? 1.75 : 2.7));
-  const total = rows.reduce((s, v) => s + v, 0);
-  const size = clamp(min((a - least - (beside ? 30 : 0)) / (wide + before), b / total), 7, beside ? 19 : 21);
+  const all = rows.reduce((s, v) => s + v, 0);
+  // Many lines in a picture that is not wide enough for words beside them stand in two columns, or they would be too small to read.
+  const half = !beside && a >= 540 && b / all < 13;
+  const first = rows.findIndex((_, k) => rows.slice(0, k + 1).reduce((s, v) => s + v, 0) >= all / 2) + 1; // how many are in the first column
+  const total = half ? rows.slice(0, first).reduce((s, v) => s + v, 0) : all;
+  const across = half ? (a - 16) / 2 : a;
+  const size = clamp(min((across - least - (beside ? 30 : 0)) / (wide + before), b / total), 7, beside ? 19 : 21);
   const lead = before * size;
-  let py = y + max(0, (b - total * size) / 2);
-  return { x, lead, size, column: beside ? x + lead + wide * size + 30 : null, right: x + a, lines: lines.map((l, k) => { const box = [x, py, a, rows[k] * size]; py += rows[k] * size; return { ...l, box }; }) };
+  const from = y + max(0, (b - total * size) / 2);
+  let py = from;
+  return {
+    x, lead, size, column: beside ? x + lead + wide * size + 30 : null, right: x + a,
+    lines: lines.map((l, k) => {
+      const second = half && k >= first;
+      if (half && k === first) py = from;
+      const box = [second ? x + across + 16 : x, py, across, rows[k] * size];
+      py += rows[k] * size;
+      return { ...l, box };
+    }),
+  };
 }
 function equation(c, state) {
   const { theme, hues, frame, keep } = state;
   const on = written(c, state);
+  keep.lines = on.lines;
   c.textAlign = "left";
   maths(c, "ℒ =", on.x, on.lines[0].box[1] + 1.15 * on.size, on.size, theme.strong);
   for (const l of on.lines) {
@@ -601,9 +617,9 @@ const pointAt = (state, p) => {
   const reach = p.touch ? 30 : 18;
   return state.frame.forces.map((f) => ({ name: f.name, by: on.by(f.name), far: hypot(p.x - on.x(state.frame.at), p.y - on.y(min(f.inverse * on.by(f.name), on.high))) })).filter((f) => f.far < reach).sort((a, b) => a.far - b.far)[0];
 };
-/** Which line of the Lagrangian is under a point. It is measured as `Recorder` does, near enough. */
+/** Which line of the Lagrangian is under a point: as it was drawn, or before that as `Recorder` measures it, near enough. */
 const rough = { font: "", measureText(text) { return { width: 0.5 * parseFloat(/([\d.]+)px/.exec(this.font)[1]) * [...text].length }; }, fillText() {} };
-const lineAt = (state, p) => written(rough, state).lines.find((l) => inside(l.box, p));
+const lineAt = (state, p) => (state.keep?.lines ?? written(rough, state).lines).find((l) => inside(l.box, p));
 
 export const hand = {
   scroll: "free",

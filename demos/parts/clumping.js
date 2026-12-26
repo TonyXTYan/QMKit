@@ -376,15 +376,21 @@ export function drawClumping(c, state) {
     left: { at: Y, ticks: [[-4, "10⁻⁴"], [-2, "10⁻²"], [0, "1"]], name: null },
   });
   polyline(c, [[px, Y(0)], [px + pw, Y(0)]], theme.rule, 1, [3, 4]);
-  for (const [key, , , dash, ink] of [["dark", 0, 0, [2, 4], theme.soft], ["gas", 0, 0, [], theme.strong], ["bare", 0, 0, [9, 5], theme.ink]]) {
+  const ends = [];
+  for (const [key, dash, ink] of [["dark", [2, 4], theme.soft], ["gas", [], theme.strong], ["bare", [9, 5], theme.ink]]) {
     const line = clumps.past.map((p, i) => [X(ages[i]), Y(max(log10(max(p[key], 1e-9)), low))]).filter((_, i) => clumps.past[i][key] > 10 ** low);
     if (line.length > 1) polyline(c, line, ink, 2, dash);
-    if (line.length > 1 && !narrow) {
-      c.textAlign = "left";
-      c.fillStyle = theme.soft;
-      c.font = `12px ${SANS}`;
-      const y = line.at(-1)[1] + 4 + (key === "dark" ? -7 : key === "gas" ? 7 : 0);
-      c.fillText({ dark: "dark matter", gas: "gas with it", bare: "gas alone" }[key], line.at(-1)[0] + 7, y);
+    if (line.length > 1) ends.push([{ dark: "dark matter", gas: "gas with it", bare: "gas alone" }[key], ...line.at(-1)]);
+  }
+  if (!narrow) { // the names at the ends of the lines, from the lowest up, so that none stands on another
+    c.textAlign = "left";
+    c.fillStyle = theme.soft;
+    c.font = `12px ${SANS}`;
+    let below = py + ph + 2;
+    for (const [words, x, y] of ends.sort((a, b) => b[2] - a[2])) {
+      below = min(y + 4, below);
+      c.fillText(words, x + 7, below);
+      below -= 13;
     }
   }
   c.textAlign = "left";

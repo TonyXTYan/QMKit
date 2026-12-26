@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { $, parse, run as pass, settle } from "../page.mjs";
 import * as U from "../../../demos/parts/universe.js";
 import { anomalies, beta, run as flow, theory } from "../../../js/gauge.js";
-import { charted, draw, hand, layout, places, scaled } from "../../../demos/parts/universe-view.js";
+import { charted, draw, hand, layout, places, scaled, written } from "../../../demos/parts/universe-view.js";
 import { SCHEMES, huesOf, keyHigh, statesOf } from "../../../demos/parts/universe-colours.js";
 import { DARK, GRAVITY, LARGE, axionMass, massiveEnd, reaches, sizeOf, weakness, withDark, withoutDark } from "../../../demos/parts/universe-dark.js";
 import { about, arranged, forceFor, told } from "../../../demos/parts/universe-groups.js";
@@ -627,6 +627,24 @@ test("particles on the mesh follow the same growth while they are faint, and kee
   near(wave(it.with.clouds[1].cloud) / first / (grew.gas[0] / 2.5), 1, 0.005, "gas");
   const drift = (c) => Math.hypot(c.u.reduce((s, v) => s + v, 0), c.v.reduce((s, v) => s + v, 0)) / c.u.reduce((s, v) => s + Math.abs(v), 0);
   assert.ok(drift(it.with.clouds[1].cloud) < 1e-9, "nothing pushes itself along");
+});
+test("the lines of the Lagrangian stand in two columns where they would be too small in one, and each is where a hand finds it", () => {
+  const it = run("universe", { universe: "unseen", dark: "triplet", show: "lagrangian" });
+  it.seek(20);
+  for (const [w, h, columns] of [[803, 560, 2], [1100, 640, 1], [390, 560, 1]]) {
+    const state = { frame: it.frame, params: it.params, t: 20, w, h, theme: themes.dark, keep: {}, hands: true, still: false, head: 50, room: 46, ratio: 1 };
+    const c = new Recorder("t");
+    draw(c, state);
+    const { lines, size } = written(c, state);
+    assert.equal(new Set(lines.map((l) => l.box[0])).size, columns, `${w} by ${h}`);
+    if (columns === 2) assert.ok(size > 13, String(size));
+    for (const { box: [x, y, a, b] } of lines) assert.ok(x >= 0 && y >= 50 && x + a <= w && y + b <= h - 46, `${w} by ${h}`);
+    for (const l of lines.filter((l) => l.field)) {
+      let picked;
+      hand.down({ x: l.box[0] + 60, y: l.box[1] + l.box[3] / 2 }, state, { playing: true, act: (...what) => { picked = what; } });
+      assert.deepEqual(picked, ["pick", l.field]);
+    }
+  }
 });
 test("with dark matter there are clumps today and without hardly a ripple, for any sky, and however time is cut", () => {
   for (const seed of [1, 2, 3]) {
