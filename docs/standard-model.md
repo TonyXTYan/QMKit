@@ -376,6 +376,8 @@ Under the settings of the sandbox, "Check it in another calculator" writes the r
 | [MadGraph5_aMC@NLO](https://launchpad.net/mg5amcnlo) | draws all diagrams, and finds the rate of a decay or $`\sigma`$ by trying events | at most twice its own error, which is 0.03 to 0.3%, in eight of the sandbox's reactions, 1% below at 1 MeV, and 0.2% above for the top quark |
 | [FeynCalc](https://feyncalc.github.io) with [FeynArts](https://feynarts.de), in Mathematica | derives $`\lvertℳ\rvert^2`$ as a formula, and puts the lab's energy and angle into it | 13 digits or more |
 
+With three or more lines going out, such as $`e^+e^- \to \mu^+\mu^-\gamma`$, there is no rate without a choice of cuts: the softer the light, the more often it happens. MadGraph's file then makes a program for $`\lvertℳ\rvert^2`$ alone, and has the lab's value and its momenta in a comment. FeynCalc's file stops at the amplitudes, because the square of so many lines may take very long.
+
 Three things differ on purpose.
 
 - **One set of strengths.** The lab's own page takes the measured angle of the weak force for reactions of fermions alone, and lets the electric charge run. These programs want one set for all vertices, so the file has the one that fits together, and the lab's number beside it is for that set too. At the top of the $Z$ it is 2,006 pb for muon pairs in place of 1,983.

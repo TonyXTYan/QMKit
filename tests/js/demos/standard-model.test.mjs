@@ -1434,6 +1434,18 @@ test("a reaction can be taken to MadGraph and FeynCalc, with the numbers that ma
     for (const [open, close] of ["()", "[]", "{}"]) assert.equal(text.split(open).length, text.split(close).length, `${program} ${ins} > ${outs}`);
     assert.doesNotMatch(text, /undefined|NaN|null|Infinity/);
   }
+  // Light that goes out with two others has no rate without cuts, so nothing in the file asks for one, and the panel says what comes instead.
+  for (const [ins, outs, E, alike] of [[["e", "e~"], ["m", "m~", "A"], 200, 1], [["u", "u~"], ["g", "g", "g"], 800, 6], [["Z"], ["e", "e~", "A"], null, 1]]) {
+    const { text, says } = handoff("madgraph", ins, outs, { E });
+    assert.match(text, /^output standalone /m);
+    assert.doesNotMatch(text, /σ|Γ|no_parton_cut|ebeam/);
+    assert.match(says, /no rate/);
+    near(+/\|M\|\^2 = (\S+)/.exec(text)[1], expected(ins, outs, { E }).mean / alike, 1e-10);
+    assert.equal(text.match(/^#   \S+ +(\S+ +){3}\S+$/gm).length, ins.length + outs.length, "a momentum for each line");
+  }
+  const many = handoff("feyncalc", ["e", "e~"], ["m", "m~", "A"], { E: 200 });
+  assert.doesNotMatch(many.text, /squared|The lab: /);
+  assert.match(many.says, /stops before the square/);
   assert.equal(handoff("madgraph", ["e", "e~"], ["W-", "W+"], { E: 100 }), null, "too little energy");
   assert.equal(handoff("madgraph", ["e"], ["m", "A"]), null, "no such diagram");
 });

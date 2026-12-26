@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { expected, madCard, madProcess } from "../../demos/parts/handoff.js";
 import { GOALS } from "../../demos/parts/feynman-sandbox.js";
-import { reactionOf, squared, total } from "../../demos/parts/feynman.js";
+import { helicities, reactionOf, squared, total } from "../../demos/parts/feynman.js";
 import { CKM, MZ, kindOf, strong } from "../../demos/parts/standard-model.js";
 
 const [mg, folder] = process.argv.slice(2);
@@ -100,24 +100,28 @@ async function hold(c) {
   await run("make", ["check"], { cwd: sub, maxBuffer: 1e8 });
   const said = execFileSync("./check", { cwd: sub, input: momenta.map((p) => p.map((v) => v.toExponential(16)).join(" ")).join("\n") + "\n", encoding: "utf8" }).replaceAll("D", "E").split("\n").map((l) => l.trim().split(/\s+/));
   const alike = Object.values(outs.reduce((n, x) => ({ ...n, [x]: (n[x] ?? 0) + 1 }), {})).reduce((a, n) => a * [1, 1, 2, 6][n], 1);
-  const theirs = new Map(said.filter((r) => r[0] === "ONE").map((r) => [r.slice(1, -1).join(" "), +r.at(-1) * alike]));
+  const number = (v) => +v.replace(/^([-+]?[\d.]+)([-+]\d+)$/, "$1e$2"); // Fortran leaves out the E before three digits
+  const rows = said.filter((r) => r[0] === "ONE");
+  const theirs = new Map(rows.map((r) => [r.slice(1, -1).join(" "), number(r.at(-1)) * alike]));
   const list = new Map();
   for (const hels of theirs.keys()) {
     const h = hels.split(" ").map(Number);
-    const only = h.map((v) => [v]);
-    let mine = 0;
-    try { mine = total(squared(reaction, momenta, k, { only })); } catch { mine = 0; }
-    list.set(hels, Number.isFinite(mine) ? mine : 0);
+    // MadGraph lists both hands of a neutrino. The lab has only the one that there is, so for the other it has nothing, and MadGraph has to have 0.
+    list.set(hels, codes.every((code, i) => helicities(code).includes(h[i])) ? total(squared(reaction, momenta, k, { only: h.map((v) => [v]) })) : 0);
   }
-  const top = Math.max(...theirs.values(), ...list.values());
+  const values = [...theirs.values(), ...list.values()];
+  const top = Math.max(...values);
+  // Every choice of spins has to be there once, with a number on both sides, and not all of them 0.
+  const every = codes.reduce((n, code) => n * (kindOf(code).kind === "neutrino" ? 2 : helicities(code).length), 1);
+  const whole = rows.length === many && theirs.size === many && many === every && values.every((v) => Number.isFinite(v) && v > -1e-12 * top) && top > 0;
   let worst = 0;
-  let where = "";
+  let where = whole ? "" : `${rows.length} rows for ${many} choices, or some without a number`;
   for (const [hels, v] of theirs) {
     const off = Math.abs(v - list.get(hels)) / top;
     if (off > worst) [worst, where] = [off, `${hels}: ${v} here ${list.get(hels)}`];
   }
   compared += theirs.size;
-  const ok = worst < 1e-6;
+  const ok = whole && worst < 1e-6;
   if (!ok) failed++;
   console.log(`${ok ? "ok     " : "FAILED "} ${`${ins.join(" ")} > ${outs.join(" ")}`.padEnd(26)} ${String(energy).padEnd(9)} GeV  ${String(theirs.size).padStart(3)} choices of spins, ${reaction.diagrams.length} and ${diagrams} diagrams, apart by ${worst.toExponential(1)} ${ok ? "" : where}`);
 }

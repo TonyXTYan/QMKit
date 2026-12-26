@@ -69,36 +69,44 @@ export const madProcess = (ins, outs) => `${ins.map(madName).join(" ")} > ${outs
 const list = (rows, gap = 40) => rows.map(([line, words]) => `${line.padEnd(gap)} ${words}`);
 const written = (ins, outs) => `${ins.map(madName).join(" ")} > ${outs.map(madName).join(" ")}`;
 const fileOf = (ins, outs) => `qmkit_${[...ins, "to", ...outs].map((c) => plain(c.replace("~", "")) + (c.endsWith("~") ? "bar" : "")).join("_").replaceAll("+", "plus").replaceAll("-", "minus")}`;
-/** What the lab has, in a line that can stand in a file. */
-function said(it, ins, outs) {
-  if (it.width !== null) return `Γ = ${short(it.width, 5)} GeV`;
-  if (it.sigma !== null) return `σ = ${short(it.sigma, 5)} pb${it.cut < 1 ? `, for |cos θ| below ${it.cut}` : ""}`;
-  return outs.length > 1 && ins.length ? "no rate here, only |ℳ|²" : "";
-}
+/** The rate that the lab has, in words that can stand in a file, or null where it has only |ℳ|². */
+const rateIn = (it) => (it.width !== null ? `Γ = ${short(it.width, 5)} GeV` : it.sigma !== null ? `σ = ${short(it.sigma, 5)} pb${it.cut < 1 ? `, for |cos θ| below ${it.cut}` : ""}` : null);
 function madgraph(ins, outs, { E, k, ...it }) {
-  const alphaS = (k.gs * k.gs) / (4 * PI);
-  const card = madCard(k, alphaS);
-  const beams = ins.length === 2 ? it.momenta.slice(0, 2).map((p) => p[0]) : null;
-  const rapid = it.cut < 1 ? atanh(it.cut) : 0;
+  const card = list(madCard(k, (k.gs * k.gs) / (4 * PI)).map(([block, n, v, words]) => [`set param_card ${block} ${n} ${short(v)}`, `# ${words}`]));
+  const rate = rateIn(it);
+  const head = [`# ${written(ins, outs)}${E ? ` at ${short(E)} GeV` : ""}, from the Standard Model lab of QMKit.`];
+  const lines = rate ? [
+    ...head, `# The lab, with these numbers: ${rate}`,
+    ...(k.scheme === "slow" ? [] : ["# Its own page has the measured angle of the weak force for fermions alone, and so a rate that is some percent off this one."]),
+    "import model sm-full", `generate ${madProcess(ins, outs)}`, `output ${fileOf(ins, outs)}`, "launch", ...run(ins, outs, it), ...card,
+  ] : [
+    ...head,
+    "# No rate, only |M|^2. The softer or the more straight on something light goes, the more often this happens, so a rate depends on what is cut away.",
+    "# This makes a program that works out |M|^2 at momenta of its own choice. For others, write them into check_sa.f, where it says how.",
+    `# The lab, with these numbers: |M|^2 = ${short(it.mean / share(outs), 12)} GeV^${2 * (4 - ins.length - outs.length)}${share(outs) > 1 ? `, divided by ${share(outs)} for what is alike, as MadGraph does` : ""}, at these E, px, py, pz:`,
+    ...it.momenta.map((p, i) => `#   ${madName([...ins, ...outs][i]).padEnd(4)} ${p.map((v) => short(v, 16)).join("  ")}`),
+    "import model sm-full", `generate ${madProcess(ins, outs)}`, `output standalone ${fileOf(ins, outs)}`, "launch", ...card,
+  ];
+  return lines.map((line) => line.trimEnd()).join("\n") + "\n";
+}
+/** In how many orders the lines that go out are the same. MadGraph divides by it. */
+const share = (outs) => outs.reduce((n, c, i) => n * outs.slice(0, i + 1).filter((d) => d === c).length, 1);
+/** How two particles meet in it, and what the lab leaves out of the rate, if anything. Only for a rate that is finite: with three or more going out there is none without cuts. */
+function run(ins, outs, { momenta, cut }) {
+  if (ins.length === 1) return [];
   // MadGraph names what weighs nothing by kind, and the rest by number.
   const seen = [...new Set(outs.map((c) => kindOf(c)))];
-  const jets = seen.some((p) => p.kind === "gluon" || ["u", "d", "s"].includes(p.id));
-  const others = seen.filter((p) => p.mass && !["u", "d", "s"].includes(p.id));
-  return [
-    `# ${written(ins, outs)}${E ? ` at ${short(E)} GeV` : ""}, from the Standard Model lab of QMKit.`,
-    `# The lab, with these numbers: ${said(it, ins, outs)}`,
-    ...(k.scheme === "slow" ? [] : ["# Its own page has the measured angle of the weak force for fermions alone, and so a rate that is some percent off this one."]),
-    "import model sm-full", `generate ${madProcess(ins, outs)}`, `output ${fileOf(ins, outs)}`, "launch",
-    ...(beams ? list([
-      ["set lpp1 0", "# no protons around what comes in"], ["set lpp2 0", ""], ["set pdlabel none", "# and so no αs of theirs"], [`set ebeam1 ${short(beams[0], 12)}`, ""], [`set ebeam2 ${short(beams[1], 12)}`, ""], ["set no_parton_cut", "# nothing is left out"],
-      ...(rapid ? [
-        ...(jets ? [`set etaj ${short(rapid, 8)}`] : []), ...(outs.includes("A") ? [`set etaa ${short(rapid, 8)}`] : []),
-        ...(others.length ? [`set eta_max_pdg {${others.map((p) => `${PDG[p.id]}: ${short(rapid, 8)}`).join(", ")}}`] : []),
-      ].map((line) => [line, `# but what has |cos θ| above ${it.cut}`]) : []),
-      ["set fixed_ren_scale True", "# αs stays as it is below"], [`set scale ${MZ}`, ""],
-    ]) : []),
-    ...list(card.map(([block, n, v, words]) => [`set param_card ${block} ${n} ${short(v)}`, `# ${words}`])),
-  ].map((line) => line.trimEnd()).join("\n") + "\n";
+  const rapid = short(atanh(cut), 8);
+  const cuts = cut === 1 ? [] : [
+    ...(seen.some((p) => p.kind === "gluon" || ["u", "d", "s"].includes(p.id)) ? [`set etaj ${rapid}`] : []), ...(outs.includes("A") ? [`set etaa ${rapid}`] : []),
+    ...[seen.filter((p) => p.mass && !["u", "d", "s"].includes(p.id))].filter((heavy) => heavy.length).map((heavy) => `set eta_max_pdg {${heavy.map((p) => `${PDG[p.id]}: ${rapid}`).join(", ")}}`),
+  ];
+  return list([
+    ["set lpp1 0", "# no protons around what comes in"], ["set lpp2 0", ""], ["set pdlabel none", "# and so no αs of theirs"],
+    [`set ebeam1 ${short(momenta[0][0], 12)}`, ""], [`set ebeam2 ${short(momenta[1][0], 12)}`, ""],
+    ["set no_parton_cut", "# nothing is left out"], ...cuts.map((line) => [line, `# but what has |cos θ| above ${cut}`]),
+    ["set fixed_ren_scale True", "# αs stays as it is below"], [`set scale ${MZ}`, ""],
+  ]);
 }
 
 // --- FeynCalc -------------------------------------------------------------------------------------------------------------------
@@ -174,9 +182,22 @@ FCE[squared] //. numbers
 `;
 }
 
-/** The input for a program: { text, file }, or null if the reaction can't be handed on. */
+const SAYS = {
+  madgraph: [
+    "Draws all diagrams, and works out the rate by trying events. The file sets it to the lab's masses and strengths, and says what the lab has for the same.",
+    "Draws all diagrams, and works out |ℳ|² at momenta of its own choice. There is no rate for this without cuts, so the file has the lab's |ℳ|² and its momenta to compare.",
+  ],
+  feyncalc: [
+    "Works out |ℳ|² as a formula, in Mathematica. The file ends with its number at this energy and angle, and the lab's below it.",
+    "Draws all diagrams and writes down their amplitudes, in Mathematica. With this many lines outside, the file stops before the square, which may take very long.",
+  ],
+};
+/** The input for a program: { text, file, says }, with a line on what comes of it, or null if the reaction can't be handed on. */
 export function handoff(program, ins, outs, { E = null, angle = PI / 3 } = {}) {
   if (!Object.hasOwn(PROGRAMS, program) || !fits(ins, outs, E)) return null;
   const it = { ...expected(ins, outs, { E, angle }), E: ins.length === 1 ? null : E, angle };
-  return { text: { madgraph, feyncalc }[program](ins, outs, it), file: `${fileOf(ins, outs)}.${PROGRAMS[program].kind}` };
+  return {
+    text: { madgraph, feyncalc }[program](ins, outs, it), file: `${fileOf(ins, outs)}.${PROGRAMS[program].kind}`,
+    says: SAYS[program][+(program === "madgraph" ? rateIn(it) === null : ins.length + outs.length > 4)],
+  };
 }

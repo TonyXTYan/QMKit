@@ -10,11 +10,6 @@ const button = (parent, text, press) => {
   b.addEventListener("click", press);
   return b;
 };
-const WORDS = {
-  madgraph: "Draws all diagrams, and works out the rate by trying events. The file sets it to the lab's masses and strengths, and says what the lab has for the same.",
-  feyncalc: "Works out |ℳ|² as a formula, in Mathematica. The file ends with its number at this energy and angle, and the lab's below it.",
-};
-
 export function calculators(view, parent) {
   const box = make("details", "calculators bench", parent);
   make("summary", "", box, "Check it in another calculator");
@@ -58,7 +53,7 @@ export function calculators(view, parent) {
     now = it ? handoff(pick.value, it.codes.slice(0, frame.of), it.codes.slice(frame.of), { E: frame.of > 1 ? it.E : null, angle: it.angle }) : null;
     const { page, run } = PROGRAMS[pick.value];
     away.href = page;
-    put(words, now ? `${WORDS[pick.value]} ${run}` : "There is a file as soon as the board has a whole diagram without loops that can happen at this energy.");
+    put(words, now ? `${now.says} ${run}` : "There is a file as soon as the board has a whole diagram without loops that can happen at this energy.");
     text.hidden = !now;
     last.hidden = !now;
     put(said, "");
