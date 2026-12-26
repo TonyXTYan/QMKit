@@ -33,11 +33,11 @@ export const CHIPS = Object.freeze({
 });
 /**
  * Crystals, pumped by light. `sigma` is the cross section in m² for emission and absorption together, at the line's top, and `slope` how it falls with a kelvin, `takes` what the crystal takes of its own light when nothing pumps it, in 1/m,
- * `lives` how long an atom stays excited, `wide` the full width of the line in nm.
+ * `gives` the share of `sigma` that is emission, 1 if not said, `lives` how long an atom stays excited, `wide` the full width of the line in nm.
  */
 export const CRYSTALS = Object.freeze({
   ndyag: { peak: 1064.2, wide: 0.6, sigma: 2.8e-23, takes: 0, lives: 228e-6, pump: 808, n: 1.82, long: 10e-3, loss: 0.3 },
-  ybyag: { peak: 1030, wide: 9.7, sigma: 2.436e-24, takes: 187, lives: 951e-6, pump: 940, n: 1.82, long: 2e-3, loss: 0 },
+  ybyag: { peak: 1030, wide: 9.7, sigma: 2.436e-24, gives: 0.944, takes: 187, lives: 951e-6, pump: 940, n: 1.82, long: 2e-3, loss: 0 },
   tisa: { peak: 796, wide: 222, sigma: 3.0e-23, takes: 0, lives: 3.2e-6, pump: 532, n: 1.76, long: 10e-3, loss: 0 },
 });
 export const isChip = (gain) => Object.hasOwn(CHIPS, gain);
@@ -145,11 +145,14 @@ export function chipLaser(p) {
       const count = min(ceil((to - from) / step), 40000);
       const by = (to - from) / count;
       const fold = (x) => x - TAU * round(x / TAU);
-      let was = look(from);
-      for (let i = 1; i <= count; i++) {
-        const now = look(from + i * by);
+      /** Looks for modes between two frequencies, more finely where the phase turns fast, as it does where the two reflections nearly cancel. */
+      const between = (was, now, deeper) => {
         const [a, b] = [fold(was.phase), fold(now.phase)];
-        if (a < 0 && b >= 0 && b - a < PI) { // it comes into step here, and with the right slope to be stable
+        if (deeper && abs(fold(b - a)) > 0.8) {
+          const mid = look((was.nu + now.nu) / 2);
+          between(was, mid, deeper - 1);
+          between(mid, now, deeper - 1);
+        } else if (a < 0 && b >= 0 && b - a < PI) { // it comes into step here, and with the right slope to be stable
           let [lo, hi] = [was.nu, now.nu];
           let at = now;
           for (let k = 0; k < 40 && hi - lo > 1; k++) {
@@ -159,6 +162,11 @@ export function chipLaser(p) {
           }
           if (at.grows > 0) modes.push(at);
         }
+      };
+      let was = look(from);
+      for (let i = 1; i <= count; i++) {
+        const now = look(from + i * by);
+        between(was, now, 5);
         was = now;
       }
     }
@@ -242,8 +250,9 @@ const RULE = (() => {
 })();
 /** a∫₀¹ uᵃ/(1 + Su) du: how much of the pumped crystal's gain a beam still finds once it is S times as strong as saturates it. a is (radius of the beam / radius of the pump)². */
 export function shared(a, s) {
-  // With v = uᵃ the kink at 0 is gone where a is small, and where it is large nothing was wrong.
-  if (a < 1) return RULE.reduce((sum, [v, w]) => sum + (w * v ** (1 / a)) / (1 + s * v ** (1 / a)) , 0);
+  // With v = uᵃ the kink at 0 is gone where a is small. Where a is large nearly all of it sits next to u = 1, and v = uᵃ⁺¹ spreads that out.
+  if (a < 1) return RULE.reduce((sum, [v, w]) => sum + (w * v ** (1 / a)) / (1 + s * v ** (1 / a)), 0);
+  if (a > 30) return (a / (a + 1)) * RULE.reduce((sum, [v, w]) => sum + w / (1 + s * v ** (1 / (a + 1))), 0);
   return RULE.reduce((sum, [u, w]) => sum + (a * w * u ** a) / (1 + s * u), 0);
 }
 /** ∫₀¹ du/(1 + Su), the same for what an evenly filled crystal takes. */
@@ -313,7 +322,7 @@ export function crystalLaser(p) {
   const power = round_ * (1 - p.reflect);
   const life = (2 * optical) / (C * loss);
   const ring = 1 / (TAU * life);
-  const quantum = power > 0 ? (PI * H * nu * ring * ring * (-log(p.reflect) / loss) * (p.spread ?? 1)) / power * (1 + taken / max(loss / 2, 1e-12)) : NaN;
+  const quantum = power > 0 ? (PI * H * nu * ring * ring * (-log(p.reflect) / loss)) / power * (it.gives ?? 1) * (1 + taken / max(loss / 2, 1e-12)) : NaN;
   // How many modes would have more gain than loss, had the first one not taken it.
   const ratio = p.pump / threshold;
   const span = ratio > 1 ? wide * sqrt(ratio - 1) : 0;
@@ -328,7 +337,7 @@ export function crystalLaser(p) {
 // --- both ------------------------------------------------------------------------------------------------------------------------
 export const laser = (p) => (isChip(p.gain) ? chipLaser(p) : crystalLaser(p));
 
-/** How wide a line looks whose own shape is `lorentz` wide, smeared by a jitter with this standard deviation: the Voigt profile after Olivero and Longbothum (1977), good to 0.02 %. */
+/** How wide a line looks whose own shape is `lorentz` wide, smeared by a jitter with this standard deviation: the Voigt profile after Olivero and Longbothum (1977), good to 0.03 %. */
 export const smeared = (lorentz, sigma) => 0.5346 * lorentz + sqrt(0.2166 * lorentz ** 2 + 8 * log(2) * sigma ** 2);
 /** The jitter of the frequency, in Hz, that a noisy current (A) and shaking mirrors (m) make. */
 export const jitter = (moves, noise) => hypot(moves.current * noise.current, moves.length * noise.length);

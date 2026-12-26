@@ -161,8 +161,9 @@ export class Bench {
     const graph = p.graph;
     const swing = is.works && is.over > 1.02 ? swings(is.over, is.life) : null;
     const start = graph === "start" && swing ? this.#once("start", `${is.over.toPrecision(5)} ${JSON.stringify(is.life)}`, () => {
-      const end = swing.omega > swing.damp ? min(is.life.atom * 1.2 + (2 * Math.PI * 14) / swing.omega, 6 * is.life.atom) : 6 * is.life.atom;
-      return switchOn(is.over, is.life, end, 500).map(([t, , s]) => [t, s / (is.over - 1)]);
+      const [{ atom }, r] = [is.life, is.over];
+      const end = swing.omega > swing.damp ? min(1.3 * atom * Math.log(r / (r - 1)) + (2 * Math.PI * 24) / swing.omega, 6 * atom) : 6 * atom; // some two dozen swings
+      return switchOn(is.over, is.life, end, 700).map(([t, , s]) => [t, s / (is.over - 1)]);
     }) : null;
     return {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,

@@ -1,0 +1,248 @@
+// Build a laser: the physics against published lasers and finer arithmetic, and what a hand does on the bench.
+//
+//     node tests/js/demos/laser.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Bench, advice, inUnits, partsOf } from "../../../demos/laser.js";
+import { run } from "../../../demos/index.js";
+import { defaults } from "../../../demos/kit/define.js";
+import { still } from "../../../demos/kit/still.js";
+import { randomFrom } from "../../../demos/kit/run.js";
+import * as L from "../../../demos/parts/laser.js";
+import { TRAY, fits, hand, layout, putting, stand, used } from "../../../demos/parts/laser-view.js";
+
+const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
+const { demo } = run("laser");
+const own = defaults(demo);
+const set = (name, more = {}) => ({ ...own, ...demo.presets[name], ...more });
+const unit = (name, more) => inUnits(set(name, more));
+const [ECDL, CHIP, BARE] = ["ECDL with a grating", "Gain chip and grating, at 1083 nm", "Plain laser diode"];
+
+// --- against lasers that were built -------------------------------------------------------------------------------------------------------------
+test("the grating laser at 780 nm tunes as that of Saliba and others", () => {
+  const it = L.laser(unit(ECDL));
+  near(it.moves.length / 1e15, -25, 3, "MHz for a nm");
+  near(L.hopFree(unit(ECDL)) / 1e9, 8, 2, "GHz without a jump");
+  assert.ok(L.hopFree(unit(ECDL), { track: 1 }) > 2 * L.hopFree(unit(ECDL)), "a grating that turns along goes further");
+  assert.ok(L.hopFree(unit(ECDL, { gain: "coated" }), { track: 1 }) > 4 * L.hopFree(unit(ECDL), { track: 1 }), "and further still with a coated chip");
+});
+test("the gain chip has the threshold and the tuning that Shin and others measured", () => {
+  const it = L.laser(unit(CHIP, { tune: 1080 }));
+  near(1000 * it.threshold, 50, 2);
+  near(it.moves.current / 1e9, -67, 4);
+  near(it.moves.temp / 1e9, -5.4, 0.3);
+  near(it.power / (0.195 - it.threshold), 0.57 / 0.83, 0.1, "W/A before their fibre");
+  const reaches = (nm) => Math.abs(L.laser(unit(CHIP, { tune: nm })).lambda * 1e9 - nm) < 0.5;
+  assert.deepEqual([1010, 1040, 1080, 1120, 1145].map(reaches), [false, true, true, true, false]);
+});
+test("diodes without anything outside", () => {
+  const bare = L.laser(unit(BARE));
+  assert.ok(bare.threshold > 0.03 && bare.threshold < 0.035);
+  near(bare.moves.temp / 1e9, -30, 0.5);
+  near(bare.moves.current / 1e12, -3, 0.1);
+  near(bare.power / (0.08 - bare.threshold), 1.05, 0.1);
+  const dfb = L.laser(unit("DFB diode"));
+  near(dfb.moves.temp / 1e9, -25, 0.5);
+  near(dfb.moves.current / 1e12, -1.2, 0.05);
+});
+test("the tapered chip gives what Voigt and others got", () => {
+  near(L.tapered(2e-3, 1.2, 780).power, 0.28, 0.003);
+  near(L.tapered(4e-3, 1.2, 780).power, 0.32, 0.003);
+  assert.equal(L.tapered(0, 1.2, 780).power, 0);
+  assert.equal(L.tapered(4e-3, 1.2, 1083).power, 0);
+});
+
+// --- against finer arithmetic -------------------------------------------------------------------------------------------------------------------
+test("the search for modes misses none that a search ten times as fine finds, and picks the one that needs least", () => {
+  for (const p of [unit(ECDL), unit(ECDL, { piezo: 0.123, current: 55 }), unit(CHIP), unit("ECDL with a filter and a cat's eye")]) {
+    const it = L.laser(p);
+    const chip = L.CHIPS[p.gain];
+    const [rl, r2, within] = [Math.sqrt(chip.back), Math.sqrt(chip.front), (2 * chip.n * chip.long) / L.C];
+    const home = (L.C / (chip.peak * 1e-9)) * (1 - chip.turn * it.warmer);
+    const phase = (nu) => {
+      const z = L.compound(r2, it.outside.amplitude(nu), 2 * Math.PI * ((nu * it.outside.round) % 1));
+      const need = chip.loss + Math.log(1 / (rl * Math.hypot(z[0], z[1]))) / chip.long;
+      const v = (nu - home) * within + (Math.atan2(z[1], z[0]) - p.alpha * (need - it.bare) * chip.long) / (2 * Math.PI);
+      return [v - Math.round(v), need + chip.bend * ((L.C / nu) * 1e9 - it.peak) ** 2];
+    };
+    const [reach, step] = [6 * it.spacing, it.spacing / 200];
+    let found = 0;
+    let was = phase(it.nu - reach);
+    for (let nu = it.nu - reach + step; nu < it.nu + reach; nu += step) {
+      const now = phase(nu);
+      if (was[0] < 0 && now[0] >= 0 && now[0] - was[0] < 0.5) {
+        found++;
+        let [lo, hi] = [nu - step, nu];
+        for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (phase(mid)[0] < 0) lo = mid; else hi = mid; }
+        assert.ok(it.modes.some((m) => Math.abs(m.nu - hi) < 100), `a mode at ${(nu - it.nu) / 1e9} GHz`);
+        assert.ok(phase(hi)[1] > phase(it.nu)[1] - 1e-6, "none needs less than the one that lases");
+      }
+      was = now;
+    }
+    assert.ok(found >= 10, `${found} modes`);
+  }
+});
+test("the share of the gain that a strong beam finds, against a million points", () => {
+  for (const a of [0.02, 0.5, 1, 7, 29, 31, 400, 5000]) for (const s of [0, 0.3, 30, 3000]) {
+    let sum = 0;
+    const n = 1e5;
+    for (let i = 0; i < n; i++) { // in v = u^(a+1), where the sum has no steep places
+      const v = (i + 0.5) / n;
+      sum += a / (a + 1) / (1 + s * v ** (1 / (a + 1))) / n;
+    }
+    near(L.shared(a, s) / sum, 1, s > 1000 ? 0.02 : 1e-3, `a = ${a}, S = ${s}:`);
+  }
+});
+test("the beam between two mirrors comes back as it was, and is gone past the edge", () => {
+  const [l, r1, r2, lambda] = [0.1, 0.3, 0.2, 1e-6];
+  const it = L.cavityMode(l, r1, r2, lambda, 0.03);
+  const [g1, g2] = L.stability(l, r1, r2);
+  near(it.first ** 2 / (((lambda * l) / Math.PI) * Math.sqrt(g2 / (g1 * (1 - g1 * g2)))), 1, 1e-9);
+  near(it.second ** 2 / (((lambda * l) / Math.PI) * Math.sqrt(g1 / (g2 * (1 - g1 * g2)))), 1, 1e-9);
+  assert.equal(L.cavityMode(0.51, 0.3, 0.2, lambda), null);
+  assert.equal(L.cavityMode(0.1, Infinity, Infinity, lambda), null);
+});
+test("a crystal laser starts at its threshold, and more pump never gives less light", () => {
+  for (const name of ["Nd:YAG between two mirrors", "Yb:YAG between two mirrors", "Ti:sapphire, tuned by a filter"]) {
+    const { threshold } = L.laser(unit(name));
+    assert.equal(L.laser({ ...unit(name), pump: 0.999 * threshold }).power, 0, name);
+    let last = 0;
+    for (const times of [1.01, 1.5, 3, 6]) {
+      const { power, round } = L.laser({ ...unit(name), pump: times * threshold });
+      assert.ok(power > last && power < times * threshold && round >= power, `${name} at ${times}`);
+      last = power;
+    }
+  }
+});
+test("a fibre gives out no more photons than go in, and settles where they balance", () => {
+  for (const seed of [1e-3, 0.05]) {
+    const f = L.fibre({ seed, pump: 6, lambda: 1083.3, length: 3 });
+    assert.ok(f.power / 976 * 1083.3 + 2 * f.spill < 6 * 1.12 && f.excited > 0 && f.excited < 0.5);
+    assert.ok(f.power > 100 * seed * 0.5);
+  }
+  assert.ok(L.fibre({ seed: 1e-3, pump: 6, lambda: 1083.3, length: 3 }).spill > 1, "a weak seed leaves much light by chance");
+  assert.ok(L.fibre({ seed: 0.09, pump: 0, lambda: 1083.3, length: 3 }).power < 0.09, "without a pump it only takes");
+});
+
+// --- lining up and what follows from it ----------------------------------------------------------------------------------------------------------
+test("a turned grating lets go of the chip, and a cat's eye does not mind", () => {
+  const at = (name, tilt) => L.laser(unit(name, { tilt }));
+  assert.ok(at(ECDL, 0.1).feedback < 0.7 * at(ECDL, 0).feedback);
+  assert.ok(at(ECDL, 1).threshold > 1.5 * at(ECDL, 0).threshold, "the bare diode is back");
+  const eye = "ECDL with a filter and a cat's eye";
+  near(at(eye, 1).feedback / at(eye, 0).feedback, 1, 0.02);
+});
+test("the outer cavity makes the line narrower by the square of what it slows", () => {
+  const [bare, long] = [L.laser(unit(BARE)), L.laser(unit(ECDL))];
+  assert.ok(long.quantum < bare.quantum / 500);
+  assert.ok(L.laser(unit(ECDL, { length: 60 })).quantum < long.quantum / 5);
+  near(long.moves.temp * long.slowed / bare.moves.temp, 1, 1e-3);
+});
+
+// --- on the bench -------------------------------------------------------------------------------------------------------------------------------
+const bench = (params, seconds = 6) => {
+  const it = new Bench(params, { random: randomFrom(2) });
+  for (let i = 0; i < seconds * 10; i++) it.advance(0.1);
+  return it;
+};
+test("every preset lases, says so, and has its parts", () => {
+  for (const name of Object.keys(demo.presets)) {
+    const p = set(name);
+    const f = bench(p).frame();
+    assert.ok(f.works && f.out > 1e-3, name);
+    const told = demo.tell(f, p);
+    assert.ok(told.figure[0].endsWith("W") && told.rows.every((r) => !/NaN|undefined|Infinity/.test(r.join(" "))), name);
+    assert.deepEqual(f.parts.map((it) => it.name), partsOf(p));
+  }
+});
+test("it starts dark, and the light comes when the pump is up", () => {
+  const it = new Bench(set(ECDL), { random: randomFrom(1) });
+  assert.equal(it.frame().works, false);
+  it.advance(4);
+  assert.equal(it.frame().works, true);
+});
+test("a sweep of the piezo carries the frequency along, and now and then it jumps", () => {
+  const quiet = { hiss: 0, shake: 0, warmth: 0 };
+  const jumps = (scan) => {
+    const { trace, is } = bench(set(ECDL, { ...quiet, scan }), 16);
+    const nu = trace.slice(-240).map((r) => r[1]);
+    return [nu.filter((v, i) => i && Math.abs(v - nu[i - 1]) > is.spacing / 2).length, Math.max(...nu) - Math.min(...nu)];
+  };
+  assert.equal(jumps(0.1)[0], 0);
+  assert.ok(jumps(0.1)[1] > 1e9);
+  assert.ok(jumps(0.6)[0] >= 2);
+});
+test("what stands in the way is said", () => {
+  const says = (more, words, name = ECDL) => { const p = set(name, more); assert.match(advice(bench(p).frame(), p), words); };
+  says({ lens: "off" }, /wide cone/);
+  says({ tilt: 1, tune: 785 }, /too little light comes back/);
+  says({ current: 10 }, /Below threshold/);
+  says({ mirror: "none" }, /mirror behind it/, "Nd:YAG between two mirrors");
+  says({ length: 400 }, /walked out sideways/, "Nd:YAG between two mirrors");
+  says({ pump: 0.1 }, /to start/, "Nd:YAG between two mirrors");
+  says({ aim: "none" }, /picks the wavelength/);
+});
+
+// --- by hand -----------------------------------------------------------------------------------------------------------------------------------
+/** A state as the kit gives it to a hand, and a view that keeps what was set. */
+const table = (params) => {
+  const it = { params: { ...params }, keep: {}, w: 960, h: 620, head: 0, room: 0, hands: true, t: 9, theme: {} };
+  it.frame = bench(params).frame();
+  return [it, { set: (more) => Object.assign(it.params, more) }];
+};
+const drag = (state, view, from, to) => {
+  assert.ok(hand.down(from, state, view), "something is there");
+  hand.move({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, state, view);
+  hand.move(to, state, view);
+  hand.up(to, state, view);
+};
+/** Where the tray has a part: found by pointing, as a hand would. */
+const inTray = (state, id) => {
+  const { tray: [x, y, w, h] } = layout(state);
+  for (let i = x + 4; i < x + w; i += 6) for (let j = y + 4; j < y + h; j += 6) {
+    hand.over({ x: i, y: j }, state);
+    if (state.keep.near === `tray ${id}`) return { x: i, y: j };
+  }
+  throw new Error(`no ${id} in the tray`);
+};
+test("a part goes on when it is dragged from the tray or tapped, and off when it is pulled away", () => {
+  const [state, view] = table(set(ECDL));
+  const { bench: [x, y, w, h] } = layout(state);
+  const on = { x: x + w / 2, y: y + h / 2 };
+  drag(state, view, inTray(state, "filter"), on);
+  assert.equal(state.params.filter, "on");
+  const taper = inTray(state, "taper");
+  drag(state, view, taper, taper);
+  assert.equal(state.params.amp, "taper");
+  drag(state, view, inTray(state, "coupler"), on);
+  assert.equal(state.params.end, "coupler");
+  drag(state, view, inTray(state, "eye"), { x: 2, y: 618 });
+  assert.equal(state.params.end, "coupler", "dropped beside the bench it goes back");
+  const lens = stand(state).places.lens;
+  drag(state, view, { x: lens.x, y: lens.y }, { x: lens.x, y: lens.y + 90 });
+  assert.equal(state.params.lens, "off");
+});
+test("a crystal has no place for a lens, and a chip none for a mirror behind it", () => {
+  assert.deepEqual(TRAY.map(([id]) => id).filter((id) => !fits(id, "ndyag")), ["lens", "eye"]);
+  assert.deepEqual(TRAY.map(([id]) => id).filter((id) => !fits(id, "diode")), ["back"]);
+  for (const [id] of TRAY) for (const gain of ["diode", "ndyag", "dfb"]) if (fits(id, gain)) assert.ok(used(id, { ...own, gain, ...putting(id, { ...own, gain }) }), id);
+  const [state, view] = table(set("Nd:YAG between two mirrors"));
+  assert.equal(hand.down(inTray(state, "lens"), state, view), "loose");
+});
+test("the far mirror slides along the rail, and the arrow keys tune and turn", () => {
+  const [state, view] = table(set(ECDL));
+  const end = stand(state).places.end;
+  drag(state, view, { x: end.x, y: end.y }, { x: end.x + 60, y: end.y });
+  assert.ok(state.params.length > 20);
+  hand.key("ArrowRight", state, view);
+  hand.key("ArrowUp", state, view);
+  near(state.params.piezo, 0.01, 1e-9);
+  near(state.params.tilt, 0.01, 1e-9);
+});
+test("the still picture has the parts, the numbers and nothing that is no number", () => {
+  const svg = still(demo, { width: 960, height: 620, time: 6 });
+  assert.match(svg, /^<svg/);
+  assert.match(svg, /nm</);
+  assert.doesNotMatch(svg, /NaN|undefined/);
+});

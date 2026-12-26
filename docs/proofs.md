@@ -220,6 +220,17 @@ For [the lab](hofstadter.md). These proofs are in the repository, in [`Hofstadte
 - **The number of the large gap:** at $p/q$ in lowest terms with $q > 2$, $p = qs + pt$ with $|t| < q/2$ has only $t = 1$ (`main_gap`). That this $t$ is the Chern number is taken from Thouless and others.
 - **The speed of an edge state:** it is at most 2 (`speed_bound`).
 
+## A laser made of parts
+
+For [the lab](laser.md). These proofs are in the repository, in [`Laser.lean`](../lean/QMKitChecks/Laser.lean). They start from the rate equations and from ray matrices.
+
+- **A chip with a mirror outside:** together they reflect less than 1 (`front_lt_one`) and at most $(r_2 + r_x)/(1 + r_2r_x)$ (`front_best`). The chip's modes move the light by only $1/F$ of their own way (`phase_slope`, `follows`), and the light divides between the two ends as the lab says (`share_front`).
+- **Lining up:** a Gaussian beam of the radius $w$ that is turned by $\alpha$ has $e^{-(\pi w\alpha/\lambda)^2}$ of itself in the old beam (`tilted_right`). A grating at Littrow's angle turns the light by $N/\cos\theta$ with the wavelength, for $N$ lines to the metre (`grating_turns`).
+- **A pumped crystal:** more light leaves less gain, also in one that takes some of its own light, such as ytterbium (`net_falls`). So above threshold the light settles at exactly one strength (`settles_once`), and the threshold is where the lab puts it (`threshold_right`).
+- **Two mirrors:** a beam stays if $0 < g_1g_2 < 1$ (`round_trip`, `stable_iff`), and the one that is drawn comes back as it was (`beam_returns`). Once the mirrors are turned, exactly one line hits both straight on (`axis_right`, `axis_only`).
+- **Switching on:** the light comes to rest at $r - 1$ and nowhere else (`rests`), and small swings about that have $\omega^2 = (r - 1)k/\tau\tau_c - (r/2\tau)^2$ and fade at $r/2\tau$ (`rings`).
+- **A fibre:** its gain depends only on the mean share of excited ions (`gain_by_mean`), and exactly one share balances the photons that go in and out (`fibre_once`).
+
 ## Levels that change, chains and errors
 
 - **A power series that knows when to stop:** `levels`, `hubbard`, `spin`, `lindblad` and `bragg` add up an exponential and stop when two terms are small. What is left out is then below the last term times a known factor, for any matrix (`left_out` in [`Series.lean`](../lean/QMKitChecks/Series.lean)).

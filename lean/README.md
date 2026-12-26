@@ -74,6 +74,9 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | With many parts at the lab's rates the fringe never comes back whole | `Clock.overlap_whole`, `Clock.rates_irrational`, `Clock.never_whole` | `overlap`, `rates` |
 | The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
 | Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
+| A chip with a mirror outside reflects as one mirror, and its light follows the chip's own modes by $1/F$ of what they move. A Gaussian beam turned by $\alpha$ keeps $e^{-(\pi w\alpha/\lambda)^2}$ of itself | `Laser.front_best`, `Laser.phase_slope`, `Laser.follows`, `Laser.tilted_right` | the laser lab |
+| Above threshold the light in a pumped crystal has exactly one strength at which gain and loss are equal, also if the crystal takes some of its own light, and exactly one share of excited ions balances the photons of a fibre | `Laser.net_falls`, `Laser.settles_once`, `Laser.threshold_right`, `Laser.fibre_once` | the same |
+| Between two mirrors a beam stays if $0 < g_1g_2 < 1$, and after switching on the light rings with $\omega^2 = (r - 1)k/\tau\tau_c - (r/2\tau)^2$ | `Laser.stable_iff`, `Laser.beam_returns`, `Laser.axis_only`, `Laser.rings` | the same |
 | On a square lattice in a field: the hop back is the conjugate, with no field the energies lie in $[-4, 4]$, at half a flux quantum $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ and so $\lvert E\rvert \le 2\sqrt2$, the large gap at every $p/q$ has $t = 1$, and no edge state is faster than 2 | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` | the Hofstadter lab |
 | **Which anomalies a gauge theory can have.** For any product of simple groups and U(1)s and any fermions, all triangles vanish exactly if the sums of $A$, $T q$ and $q q' q''$ over states do, and one boson with two gravitons exactly if the sums of $q$ do | `Anomalies.free_iff`, `Anomalies.gravity_iff` | `anomalies` of `js/gauge.js` |
 | $T$ and $A$ of every representation of SU(3), of two indices of SU($n$), and the parity that Witten's condition asks for | `GaugeReps.su3_square`, `GaugeReps.su3_cube`, `GaugeReps.pairs`, `GaugeReps.doublets` | `representation` |
@@ -205,6 +208,7 @@ python3 lean/bridge/leading_term.py       # the error's first term is -[A,[A,B]]
 python3 tests/symbolic/feedback.py        # the formulas of `feedback`, from the master equation; needs SymPy
 python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; needs SymPy and NumPy
 python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; needs SymPy and NumPy
+python3 tests/symbolic/laser.py           # the formulas of the laser lab; needs SymPy
 python3 tests/symbolic/hofstadter.py      # the formulas of the Hofstadter lab; needs SymPy
 python3 tests/symbolic/standard-model.py  # the diagrams of the Standard Model lab; needs SymPy, NumPy and Node
 python3 tests/symbolic/standard-model-equations.py  # the equations that it writes; needs NumPy and Node

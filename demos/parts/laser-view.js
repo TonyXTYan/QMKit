@@ -451,7 +451,8 @@ function curves(c, { frame: f, params: p, theme }, at) {
   const [x, y, w, h] = frame;
   const [from, to] = [f.wide[0][0], f.wide.at(-1)[0]];
   const needs = f.wide.map((r) => r[2]).filter((v) => v !== null);
-  const top = upTo(max(needs.length ? min(...needs) * 2.1 : 1, max(...f.wide.map((r) => r[1] ?? 0)) * 1.15, 0.1));
+  const [least, plain] = needs.length ? [min(...needs), needs[0]] : [0.5, 0.5];
+  const top = upTo(max(least * 2.1, plain < 3 * least ? plain * 1.4 : 0, max(...f.wide.map((r) => r[1] ?? 0)) * 1.15, 0.1));
   const X = (l) => x + ((l - from) / (to - from)) * w;
   const Y = (v) => y + h - (v / top) * h;
   axes(c, theme, frame, { bottom: { at: X, ticks: even(from, to, 4), name: "Wavelength, nm" }, left: { at: Y, ticks: even(0, top, 4) } });
