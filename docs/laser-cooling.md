@@ -150,7 +150,7 @@ qm.cooling.coldest(gamma=gamma, hbar=1.054571817e-34)["kT"] / 1.380649e-23 * 1e6
 
 ```julia
 qm.Cooling.coldest()                                      # (detuning = -0.5, kT = 0.5)
-qm.Cooling.coldest(0.5)                                   # (detuning = -1.0, kT = 1.0)
+qm.Cooling.coldest(saturation = 0.5)                      # (detuning = -1.0, kT = 1.0)
 qm.Cooling.coldest(gamma = gamma, hbar = 1.054571817e-34).kT / 1.380649e-23 * 1e6   # 145.6  µK for rubidium
 ```
 

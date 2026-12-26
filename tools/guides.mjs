@@ -20,7 +20,7 @@ const own = {
   zeno: ["atoms/#watched-atoms", "Watched atoms"],
   "gate-noughts": ["gate-noughts/", "Noughts and crosses with gates"],
   pool: ["quantum-pool/", "Quantum pool"],
-  "cooling-arcade": ["laser-cooling/", "Laser cooling and a magneto-optical trap"],
+  "cooling-arcade": ["laser-cooling/", "Laser cooling"],
   epr: ["epr/", "The EPR argument of 1935"],
   bell: ["interference/#correlations-no-list-can-hold", "Correlations no list can hold"],
   eraser: ["interference/#a-record-of-the-path", "A record of the path"],
