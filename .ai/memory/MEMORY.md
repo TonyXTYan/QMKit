@@ -8,3 +8,8 @@ Decisions older than 26 December 2026 are not here: [`docs/notes/design.md`](../
 
 - [AI workspace](results/2026-12-26-ai-workspace.md): where agents keep decisions and notes, and why the rules stand in `AGENTS.md` (26 Dec 2026, settled).
 - [Views of the Standard Model lab](results/2026-12-26-standard-model-views.md): three shelves of views, one colour scheme at a time, textbook classics as levels (26 Dec 2026, settled).
+
+## Session notes
+
+- [Vortex tracking and observation budgets](../sessions/2026-12-26-codex-tracking-budget/notes.md) covers #201, its checks and the standalone proof with ColdAtoms (26 Dec 2026).
+- [TrackingBudgetBridge.lean](../sessions/2026-12-26-codex-tracking-budget/TrackingBudgetBridge.lean) checks the streaming tracker against uniform and optimised schedules (26 Dec 2026).
