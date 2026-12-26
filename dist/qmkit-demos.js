@@ -34251,7 +34251,7 @@ function crystalLaser(p) {
   const reach = min(span, p.filter ? filterWide * sqrt(max(net(best, p.pump, 0) / max(loss, 1e-9), 0)) : Infinity, grating ? half * sqrt(max(2 * net(best, p.pump, 0) - loss, 0)) : Infinity);
   return {
     ...base, works: power > 0, nu, lambda: C / nu, threshold, over: ratio, power, round: round_, off, aside, loss, life: { atom: it.lives, light: life, steep: 1 + (2 * taken) / loss }, ring, quantum, modes: [], could: 1 + 2 * floor(reach / spacing),
-    grip: s, moves: { current: 0, temp: 0, length: -nu / optical }, gainAt: (x) => net(x, min(p.pump, threshold), 0) * 2, needAt: costs, wide,
+    grip: s, long: it.long, band: loss / 2 / (TAU * wide) ** 2 + (p.filter ? 1 / (TAU * filterWide) ** 2 : 0) + (grating ? 0.5 / (TAU * half) ** 2 : 0), moves: { current: 0, temp: 0, length: -nu / optical }, gainAt: (x) => net(x, min(p.pump, threshold), 0) * 2, needAt: costs, wide,
     slopeAt: null,
   };
 }
@@ -34422,8 +34422,8 @@ class Lasing {
   get lifted() {
     return this.atoms.reduce((n, a) => n + a.up, 0);
   }
-  /** `over`: how far above threshold it is pumped. `mirrors`: whether the back and the front one stand there and keep the light in. */
-  step(dt, over, [hasBack, hasFront]) {
+  /** `shut`: whether a gate before the front mirror takes all light that comes there. `over`: how far above threshold it is pumped. `mirrors`: whether the back and the front one stand there and keep the light in. */
+  step(dt, over, [hasBack, hasFront], shut = false) {
     const { random, atoms } = this;
     this.time += dt;
     this.dt = dt;
@@ -34446,6 +34446,7 @@ class Lasing {
       }
     }
     const kept = [];
+    const gate = to + 0.02;
     for (const p of this.photons) {
       const was = p.x;
       Object.assign(p, { was, went: p.way });
@@ -34460,6 +34461,7 @@ class Lasing {
           if (this.photons.length + fresh.length < most) fresh.push({ x: p.x, y: min(max(y, 0.14), 0.86), way: p.way, chance: false });
         }
       }
+      if (shut && !p.gone && was <= gate && p.x > gate) continue;
       if (!p.gone && p.way > 0 && was < front && p.x >= front) {
         if (hasFront && random() >= out) Object.assign(p, { way: -1, x: 2 * front - p.x });
         else { p.gone = true; this.made[2]++; }
@@ -34499,6 +34501,164 @@ class Lasing {
 return { FIELD, CHANCE, eased, Lasing };
 })();
 
+// demos/parts/pulses.js
+const m_demos_parts_pulses_js = (() => {
+// Light in pulses, from a laser that parts/laser.js has worked out: one that is held back and let go, one whose modes run in step, and the comb of frequencies that the second makes. Nothing here draws.
+// SI units. docs/laser.md derives what is here.
+
+const { PI, abs, acosh, atan, cos, cosh, exp, hypot, log, max, min, sin, sqrt } = Math;
+const C = 299792458;
+const TAU = 2 * PI;
+
+// --- held back and let go ---------------------------------------------------------------------------------------------------------
+/** The gain that a pulse leaves behind when it finds `g`, both against threshold: g − f = ln(g/f), f < 1 < g. */
+function left(g) {
+  if (!(g > 1)) return g;
+  if (g > 690) return 0; // less than a number here can say
+  let f = g > 1.5 ? exp(-g) * g : 2 - g; // Newton from below, where the curve is steeper than its chord
+  for (let k = 0; k < 60; k++) {
+    const by = (f - log(f) - (g - log(g))) / (1 - 1 / f);
+    f = min(max(f - by, f / 4), 1 - 1e-12);
+    if (abs(by) < 1e-15 * f) break;
+  }
+  return f;
+}
+/**
+ * A laser whose cavity is shut for most of the time and opened `rate` times a second, for as long as a pulse needs. The atoms and the light go as in `switchOn`, and nothing is pumped while a pulse lasts.
+ *   over, life { atom, light, steep }, power    as parts/laser.js gives them, for the laser when it runs steadily
+ * Gives the gain before and after, the energy of a pulse (J), its highest power (W), how long it is at half of that (s), and `shape`: [s, W, gain] through the pulse.
+ */
+function giant({ over, life, power }, rate, points = 320) {
+  const { atom, light, steep } = life;
+  const gain = (x) => 1 + steep * (x - 1);
+  const fades = exp(-1 / (rate * atom));
+  // From pulse to pulse until each finds what the last one did. It closes in by at least `fades` a time, so look for where it stands still.
+  const finds = (x) => over - (over - x) * fades; // the excitation after a wait that began with x
+  const leaves = (x) => { const g = gain(x); return g > 1 ? 1 + (left(g) - 1) / steep : x; };
+  let [lo, hi] = [1, over];
+  for (let k = 0; k < 60; k++) {
+    const x = (lo + hi) / 2;
+    if (finds(leaves(x)) > x) lo = x;
+    else hi = x;
+  }
+  const before = (lo + hi) / 2;
+  const g = gain(before);
+  const f = left(g);
+  if (!(over > 1) || g < 1 + 1e-6) return { works: false, before: g, after: g, energy: 0, peak: 0, lasts: 0, shape: [] };
+  const each = power / (over - 1); // W for a unit of light
+  const floor = f ? log(f) : log(g) - g; // The gain goes down to so little after a strong pulse that only its logarithm w can be followed.
+  const strong = (w) => (atom / (steep * light)) * (g - exp(w) - log(g) + w); // the light when the gain is down to e^w
+  const energy = each * (atom / steep) * (g - f); // which is ln(g/f)
+  const peak = each * strong(0);
+  /** The time that the gain takes from e^a to e^b, by the slope dw/dt = −steep·s/τ. */
+  const takes = (a, b, n = 200) => {
+    let sum = 0;
+    for (let i = 0; i < n; i++) { sum += 1 / strong(a + (b - a) * ((i + 0.5) / n)); }
+    return (((a - b) / n) * sum * atom) / steep;
+  };
+  const crosses = (from, to) => { // where the light is half of its highest
+    for (let k = 0; k < 60; k++) { const w = (from + to) / 2; if (strong(w) < strong(0) / 2) from = w; else to = w; }
+    return (from + to) / 2;
+  };
+  const [up, down] = [crosses(log(g), 0), crosses(floor, 0)];
+  const lasts = takes(up, down, 400);
+  // The pulse in time, forward and backward from its highest point.
+  const shape = [[0, peak, 1]];
+  for (const [way, limit] of [[1, floor], [-1, log(g)]]) {
+    let [w, t] = [0, 0];
+    for (let i = 0; i < points; i++) {
+      const next = w + (limit - w) * 0.025;
+      t += way * abs(takes(max(w, next), min(w, next), 6));
+      w = next;
+      const now = [t, each * strong(w), exp(w)];
+      if (way > 0) shape.push(now);
+      else shape.unshift(now);
+      if (strong(w) < 1e-3 * strong(0)) break;
+    }
+  }
+  return { works: true, before: g, after: f, energy, peak, lasts, shape, takes: 1 - f / g };
+}
+
+// --- modes in step ----------------------------------------------------------------------------------------------------------------
+/** Kerr's index of the crystals in m²/W: how much a watt on a square metre adds to the index. */
+const KERR = Object.freeze({ ndyag: 6e-20, ybyag: 6e-20, tisa: 3e-20 });
+const SECH = 2 * acosh(Math.SQRT2); // the full width at half height of sech²(t)
+
+/**
+ * The pulse that comes back to itself in every round trip, after Haus: sech(t/T)^(1 + iβ), where
+ *
+ *     (D_g + iD)(1 + iβ)(2 + iβ)/T² = q/2 − iφ.
+ *
+ *   filter   D_g in s²: what the gain, and what else picks the wavelength, takes from a wide spectrum, for the amplitude
+ *   gdd      group delay dispersion of a round trip in s², so D = gdd/2
+ *   depth    q: how much less the top of the pulse loses in a round trip than weak light, for the power
+ *   phase    how much a watt turns the light's phase in a round trip, in rad/W
+ *   energy   of the pulse on its way round, in J. Its highest power is energy/2T, and φ is that times `phase`
+ * Gives null if nothing fits, and else T, β, `lasts` (full width at half height), `wide` (of the spectrum, in Hz), `turns` (φ) and `calm`: whether weak light beside the pulse dies out.
+ */
+function locked({ filter, gdd, depth, phase, energy }) {
+  const D = gdd / 2;
+  const size = hypot(filter, D);
+  const slant = atan(D / filter);
+  const at = (T) => {
+    const turns = (phase * energy) / (2 * T);
+    const R = (2 * turns) / depth;
+    const angle = -atan(R) - slant; // that (1 + iβ)(2 + iβ) must have
+    // tan(angle) = 3β/(2 − β²), and β has the sign of the angle.
+    const beta = abs(angle) < 1e-12 ? 0 : chirp(angle);
+    const square = (2 * size * sqrt((1 + beta * beta) * (4 + beta * beta))) / (depth * sqrt(1 + R * R));
+    return { T, beta, turns, square };
+  };
+  // From long pulses to short ones: the first that fits. T = 1 ns is longer than any here.
+  let was = at(1e-9);
+  let found = null;
+  for (let k = 1; k <= 560 && !found; k++) {
+    const now = at(1e-9 * 10 ** (-k / 70));
+    if (now.square > now.T ** 2 && was.square <= was.T ** 2) {
+      let [lo, hi] = [now.T, was.T];
+      for (let j = 0; j < 60; j++) { const mid = sqrt(lo * hi); if (at(mid).square > mid * mid) lo = mid; else hi = mid; }
+      found = at(sqrt(lo * hi));
+    }
+    was = now;
+  }
+  if (!found) return null;
+  const { T, beta, turns } = found;
+  return { T, beta, turns, lasts: SECH * T, wide: acosh(2 + cosh(PI * beta)) / (PI * PI * T), calm: filter * (1 - beta * beta) - 2 * beta * D > 0, spare: (filter * (1 - beta * beta) - 2 * beta * D) / (T * T) };
+}
+/** The β at which (1 + iβ)(2 + iβ) points along `angle`, between −π and π. */
+function chirp(angle) {
+  const c = cos(angle) / sin(angle); // β² + 3cβ − 2 = 0
+  const s = sqrt(2.25 * c * c + 2);
+  return angle > 0 ? -1.5 * c + s : -1.5 * c - s;
+}
+/** The spectrum of such a pulse at ω from its middle, against that at the middle. */
+const spectrum = (omega, { T, beta }) => (1 + cosh(PI * beta)) / (cosh(PI * omega * T) + cosh(PI * beta));
+
+// --- the comb ---------------------------------------------------------------------------------------------------------------------
+/** The index of fused silica and its slope dn/dλ in 1/m, for λ in m in vacuum: Malitson (1965). */
+function silica(lambda) {
+  const l = lambda * 1e6;
+  let [sum, slope] = [1, 0];
+  for (const [b, c] of [[0.6961663, 0.0684043], [0.4079426, 0.1162414], [0.8974794, 9.896161]]) {
+    const d = l * l - c * c;
+    sum += (b * l * l) / d;
+    slope -= (2 * b * l * c * c) / (d * d);
+  }
+  const n = sqrt(sum);
+  return { n, slope: (slope / (2 * n)) * 1e6 };
+}
+/**
+ * The two frequencies that fix a comb, f_n = n·spacing + offset. In glass the waves run ahead of the pulse that they make up, by L(n_g − n) = −Lλ·dn/dλ on the way through. What that is over whole waves
+ * shifts all teeth by the same share of their spacing. `start` is that share with no glass, an accident of the cavity.
+ */
+function comb({ spacing, lambda, glass, start = 0.3 }) {
+  const slips = start + (-2 * glass * silica(lambda).slope); // in waves, in a round trip, for glass passed twice
+  const share = ((slips % 1) + 1) % 1;
+  return { spacing, offset: share * spacing, slips: share, tooth: Math.round((C / lambda) / spacing - share), glass: -1 / (2 * silica(lambda).slope) };
+}
+return { left, giant, KERR, SECH, locked, chirp, spectrum, silica, comb };
+})();
+
 // demos/parts/laser-view.js
 const m_demos_parts_laser_view_js = (() => {
 // The pictures of demos/laser.js: the bench with its parts and the tray under it, the gain against wavelength, the modes next to the one that lases, and a strip of the frequency in time. And what a
@@ -34509,7 +34669,7 @@ const { SANS, disc, layer, polyline, polylines, signed, stamps } = m_demos_kit_d
 const { C, isChip, littrow } = m_demos_parts_laser_js;
 const { FIELD } = m_demos_parts_lasing_js;
 
-const { PI, abs, cos, exp, floor, hypot, log, log10, max, min, round, sin, sqrt } = Math;
+const { PI, abs, cos, cosh, exp, floor, hypot, log, log10, max, min, round, sin, sqrt } = Math;
 const clamp = (v, a, b) => min(max(v, a), b);
 const TURN = 0.055; // radians that a mirror is drawn turned for each mrad
 /** Lines of atoms that can be marked: vacuum wavelength in nm, and a name. */
@@ -34519,20 +34679,21 @@ const MARKS = { rb: [780.241, "Rb"], he: [1083.331, "He"] };
 const TRAY = [
   ["diode", "gain", "Diode"], ["coated", "gain", "Coated"], ["dfb", "gain", "DFB"], ["chip", "gain", "Gain chip"], ["ndyag", "gain", "Nd:YAG"], ["ybyag", "gain", "Yb:YAG"], ["tisa", "gain", "Ti:sapph."],
   ["lens", "lens", "Lens"], ["filter", "filter", "Filter"], ["coupler", "end", "Mirror"], ["eye", "end", "Cat’s eye"], ["grating", "end", "Grating"], ["back", "mirror", "Rear"],
-  ["taper", "amp", "Taper"], ["fibre", "amp", "Yb fibre"],
+  ["gate", "pulse", "Q-switch"], ["locker", "pulse", "Locker"],
+  ["taper", "amp", "Taper"], ["fibre", "amp", "Yb fibre"], ["octave", "amp", "Octave"],
 ];
 /** Whether a part has a place on the bench with this gain. */
 const fits = (id, gain) => {
   const chip = isChip(gain);
   if (id === "lens" || id === "eye") return chip && gain !== "dfb";
-  if (id === "back") return !chip;
+  if (id === "back" || id === "gate" || id === "locker" || id === "octave") return !chip;
   if (["filter", "coupler", "grating"].includes(id)) return gain !== "dfb";
   return true;
 };
 /** Why it has none, in a few words, or null. */
-const why = (id, gain) => (fits(id, gain) ? null : id === "back" ? "Only a crystal needs this one" : id === "lens" || id === "eye" ? (gain === "dfb" ? "This diode needs nothing outside" : "Only a chip needs this one") : "This diode has its own grating inside");
+const why = (id, gain) => (fits(id, gain) ? null : ["back", "gate", "locker", "octave"].includes(id) ? "Only for a crystal between two mirrors" : id === "lens" || id === "eye" ? (gain === "dfb" ? "This diode needs nothing outside" : "Only a chip needs this one") : "This diode has its own grating inside");
 /** Whether it stands there. */
-const used = (id, p) => fits(id, p.gain) && (id === "lens" || id === "filter" ? p[id] === "on" : id === "back" ? p.mirror !== "none" : TRAY.find(([it]) => it === id)[1] === "gain" ? p.gain === id : p.end === id || p.amp === id);
+const used = (id, p) => fits(id, p.gain) && (id === "lens" || id === "filter" ? p[id] === "on" : id === "back" ? p.mirror !== "none" : TRAY.find(([it]) => it === id)[1] === "gain" ? p.gain === id : p.end === id || p.amp === id || p.pulse === id);
 /** The settings that put a part on the bench, or take it off again. */
 function putting(id, p, on = true) {
   if (id === "lens" || id === "filter") return { [id]: on ? "on" : "off" };
@@ -34547,8 +34708,8 @@ function layout({ w, h, head = 0, room = 0, hands }) {
   const [top, bottom] = [head + 4, h - room - 6];
   const high = bottom - top;
   const slim = w < 640;
-  const rows = slim ? 2 : 1;
-  const tray = hands ? (slim ? 74 : 56) : 0;
+  const rows = w < 480 ? 3 : slim ? 2 : 1;
+  const tray = hands ? (slim ? 37 * rows : 56) : 0;
   const deep = high > (hands ? 420 : 340); // room for a look inside the gain
   const bench = clamp((high - tray) * (deep ? 0.6 : slim ? 0.46 : 0.5), 96, 380);
   const under = top + bench + tray + (tray ? 8 : 4);
@@ -34583,8 +34744,9 @@ function stand(state) {
   } else {
     put("mirror", 0.09);
     put("gain", 0.21, 24);
-    put("filter", 0.33);
-    put("end", 0.41 + 0.2 * far);
+    put("filter", 0.3);
+    put("pulse", 0.365);
+    put("end", 0.43 + 0.19 * far);
   }
   // Behind a grating the useful beam is the one that it reflects like a mirror, sent on by a small mirror that is fixed to it.
   out.level = p.end === "grating" && p.gain !== "chip" && p.gain !== "dfb" ? mid - 44 * s : mid;
@@ -34724,6 +34886,18 @@ function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = fal
     const teeth = [];
     for (let k = 0; k < 9; k++) teeth.push([0, -18 + 4 * k], [-3.2, -15 + 4 * k]);
     shape(c, [...teeth, [0, 18], [8, 18], [8, -18]], body, theme.strong, 1.3);
+  } else if (id === "gate") { // a cell between two plates, with the sound or the field that shuts it
+    shape(c, [[-9, -13], [9, -13], [9, 13], [-9, 13]], theme.veil(0.13), ink, 1.3);
+    shape(c, [[-9, -17], [9, -17], [9, -13], [-9, -13]], on ? theme.well : cool, soft, 1);
+    shape(c, [[-9, 13], [9, 13], [9, 17], [-9, 17]], on ? theme.well : cool, soft, 1);
+    if (!on) polyline(c, [[-6, -9], [6, 9]], cool, 2), polyline(c, [[-6, 9], [6, -9]], cool, 2);
+  } else if (id === "locker") { // a slit that lets through what is narrow and strong
+    shape(c, [[-3, -17], [3, -17], [3, -5], [-3, -5]], body, soft, 1.2);
+    shape(c, [[-3, 5], [3, 5], [3, 17], [-3, 17]], body, soft, 1.2);
+    polyline(c, Array.from({ length: 15 }, (_, i) => { const u = i / 7 - 1; return [u * 11, 3.5 - 8 * exp(-9 * u * u)]; }), light, 1.6);
+  } else if (id === "octave") {
+    for (const [dx, colour] of [[-7, theme.apart[3] ?? cool], [0, light], [7, cool]]) disc(c, dx, -2, 10, null, colour, 1.8);
+    polyline(c, [[-24, 11], [22, 11]], ink, 1.8);
   } else if (id === "taper") {
     shape(c, [[-22, -14], [22, -14], [22, 14], [-22, 14]], body, soft);
     shape(c, [[-20, -1.5], [-6, -1.5], [20, -8], [20, 8], [-6, 1.5], [-20, 1.5]], on ? light : theme.mid, null);
@@ -34745,6 +34919,18 @@ function beam(c, [x0, y0, r0], [x1, y1, r1], colour, alpha) {
 }
 /** How bright a power looks: by its logarithm, from a microwatt to ten watts. */
 const bright = (watts) => (watts <= 0 ? 0 : clamp((log10(watts) + 6) / 7, 0.06, 1));
+const PULSE_TURN = 2; // s, for a pulse to go there and back
+/** How bright a Q-switched laser is drawn: a flash after its gate has opened. */
+const gateOpen = (f) => { const u = (f.flash ?? -1) - 0.5; return u < 0 ? 0 : exp(-u / 0.5) * min(u / 0.1, 1); };
+/** A short pulse in the beam. */
+function blob(c, x, y, long, high, colour, alpha) {
+  for (const [k, a] of [[1, 0.25], [0.65, 0.4], [0.32, 1]]) {
+    c.globalAlpha = alpha * a;
+    const points = Array.from({ length: 20 }, (_, i) => [x + long * k * cos((i * PI) / 10), y + high * k * sin((i * PI) / 10)]);
+    shape(c, points, k === 0.32 ? colour : colour, null);
+  }
+  c.globalAlpha = 1;
+}
 /** A part comes down onto its place and stops there. */
 const drop = (age, still) => (still || age > 0.5 ? 0 : -46 * (1 - clamp(age / 0.35, 0, 1)) ** 2);
 
@@ -34761,7 +34947,7 @@ function draw(c, state) {
     layer(c, { at: around(cells(state).map((it) => it.at)), keep: (keep.tray ??= {}), key: `${p.gain} ${on} ${over}`, theme }, (on) => drawTray(on, state));
   }
   c.font = `12px ${SANS}`;
-  const last = p.graph === "power" ? power : p.graph === "start" ? starting : strip;
+  const last = GRAPHS[state.frame.graph] ?? strip;
   const which = graphs.length === 3 ? [curves, modes, last] : [curves, last];
   // Most of the graphs change only with the settings, or while the pump, the temperature or the piezo moves.
   const f = state.frame;
@@ -34877,12 +35063,17 @@ function drawBench(c, state) {
       const waves = envelope(f, p);
       const slide = (9 * s) / widest; // points to a metre, sideways
       const at = waves.map(({ z, r, x: aside }) => [m.x + z * (end.x - m.x), mid - clamp(aside * slide, -26 * s, 26 * s), max(r * slide, 0.8)]);
-      const inner = lasing ? 0.45 + 0.45 * bright(f.power) : 0.12 * f.up;
+      const train = f.pulse?.works && !still ? f.pulse : null;
+      const inner = train ? (train.kind === "gate" ? 0.06 + 0.94 * gateOpen(f) : 0.1) : lasing ? 0.45 + 0.45 * bright(f.power) : 0.12 * f.up;
       for (const [k, a] of [[1, 0.35], [0.5, 0.6], [0.16, 0.95]]) {
         c.globalAlpha = min(1, inner * a);
         shape(c, [...at.map(([px, py, r]) => [px, py - r * k]), ...at.slice().reverse().map(([px, py, r]) => [px, py + r * k])], light, null);
       }
       c.globalAlpha = 1;
+      if (train?.kind === "lock") { // one pulse on its way, there and back every two seconds
+        const turn = (state.t / PULSE_TURN) % 1;
+        blob(c, m.x + (turn < 0.5 ? 2 * turn : 2 - 2 * turn) * (end.x - m.x), mid, 9 * s, 9 * s, light, 1);
+      }
       from = end.x;
     } else if (pumped) { // it only glows
       for (const d of [-1, 1]) beam(c, [g.x, mid, 3 * s], [g.x + d * 0.12 * w, mid, 26 * s], light, 0.1 * f.up);
@@ -34892,7 +35083,8 @@ function drawBench(c, state) {
   const edge = x + w - 2;
   const amp = has("amp") ? places.amp : null;
   if (lasing) {
-    const seed = bright(f.power);
+    const train = f.pulse?.works && !still ? f.pulse : null;
+    const seed = train ? (train.kind === "gate" ? gateOpen(f) : 0.12) : bright(f.power);
     const start = mirrored ? g.x + 30 * s : from;
     const upTo_ = amp ? amp.x - 22 * s : edge;
     if (level !== mid && end) {
@@ -34901,7 +35093,11 @@ function drawBench(c, state) {
       polyline(c, [[m[0] - 7 * s, m[1] + 7 * s], [m[0] + 7 * s, m[1] - 7 * s]], theme.strong, 3);
     }
     if (open) beam(c, [start, level, 5 * s], [upTo_, level, 5 * s], light, seed);
-    if (amp && f.out > 0) beam(c, [amp.x + 22 * s, level, 6 * s], [edge, level, 7 * s], light, bright(f.out));
+    if (amp && f.out > 0) beam(c, [amp.x + 22 * s, level, 6 * s], [edge, level, 7 * s], light, train ? seed : bright(f.out));
+    if (train?.kind === "lock") { // each time the pulse comes to the mirror some of it goes out
+      const gap = 2 * (end.x - places.mirror.x);
+      for (let d = (((state.t / PULSE_TURN + 0.5) % 1) * gap); start + d < edge; d += gap) blob(c, start + d, level, 9 * s, 7 * s, light, 0.9);
+    }
     if (mirrored && end && p.end === "grating") beam(c, [end.x, mid, 3 * s], [end.x, mid - 40 * s, 3 * s], light, 0.4 * bright(f.other));
     const words = `${f.lambda.toFixed(3)} nm`;
     label(c, theme, words, edge - 2, level - 14 * s, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: theme.strong });
@@ -34917,6 +35113,7 @@ function drawBench(c, state) {
     const angle = p.end === "grating" ? way * (littrow(p.tune * 1e-9, p.lines * 1000) || 0.7) : 0;
     part(c, p.end, end.x, mid + down("end"), s, theme, { way, turn: angle + p.tilt * TURN, flat: chip || p.curve2 >= 10000 });
   }
+  if (has("pulse")) part(c, p.pulse, places.pulse.x, mid + down("pulse"), s, theme, { on: !f.shut });
   if (amp) part(c, p.amp, amp.x, amp.y + down("amp"), s, theme, { on: lasing });
   // Knobs to turn the mirrors by.
   if (state.hands) {
@@ -35010,6 +35207,11 @@ function drawInside(c, state) {
     const dead = f.why === "unstable" || f.why === "blind";
     const [behind, before] = f.kind === "chip" ? [true, true] : [p.mirror !== "none" && !dead, p.end !== "none" && !dead];
     if (behind) shape(c, [[X(FIELD.back) - 5, y + 3], [X(FIELD.back), y + 3], [X(FIELD.back), y + h - 3], [X(FIELD.back) - 5, y + h - 3]], theme.strong, null);
+    if (f.shut) { // the gate of the Q-switch
+      const gx = X(FIELD.to + 0.02);
+      shape(c, [[gx, y + 3], [gx + 5, y + 3], [gx + 5, y + h - 3], [gx, y + h - 3]], theme.apart[0], null);
+      if (!slim) label(c, theme, "shut", gx - 5, y + 16, { align: "right", style: theme.apart[0] });
+    }
     if (before) {
       c.globalAlpha = 0.55;
       shape(c, [[X(FIELD.front), y + 3], [X(FIELD.front) + 4, y + 3], [X(FIELD.front) + 4, y + h - 3], [X(FIELD.front), y + h - 3]], theme.strong, null);
@@ -35222,19 +35424,100 @@ function starting(c, { frame: f, theme }, at) {
     polyline(c, f.start.map(([t, s]) => [X(t / unit), Y(s)]), theme.apart[1], 1.8);
   });
 }
+/** One pulse in time. For a Q-switch with the gain that it uses up. */
+function pulsed(c, { frame: f, theme }, at) {
+  const it = f.pulse;
+  const [, light, green] = theme.apart;
+  if (!it?.lasts) { const [x, y, w, h] = pane(c, theme, at, "A pulse"); return label(c, theme, f.works ? "no pulse fits" : "it has to lase first", x + w / 2, y + h / 2, { align: "center", style: theme.soft }); }
+  const [unit, words] = [[1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"], [1e-12, "ps"], [1e-15, "fs"]].find(([u]) => 2 * it.lasts >= 1.5 * u) ?? [1e-15, "fs"];
+  const top = it.peak;
+  const [size, big] = [[1e6, "MW"], [1e3, "kW"], [1, "W"], [1e-3, "mW"]].find(([u]) => top >= u) ?? [1e-3, "mW"];
+  const frame = pane(c, theme, at, `Power, ${big}`, 40);
+  const [x, y, w, h] = frame;
+  const gate = it.kind === "gate";
+  const [from, to] = gate ? [-2.5 * it.lasts, 5 * it.lasts] : [-3 * it.lasts, 3 * it.lasts];
+  const high = upTo((top / size) * 1.08);
+  const X = (t) => x + ((t - from) / (to - from)) * w;
+  const Y = (v) => y + h - (v / size / high) * h;
+  axes(c, theme, frame, { bottom: { at: (v) => X(v * unit), ticks: even(from / unit, to / unit, 5), name: `Time, ${words}` }, left: { at: (v) => Y(v * size), ticks: even(0, high, 4) } });
+  cut(c, frame, () => {
+    if (gate) {
+      polyline(c, [[x, y + h - (1 / it.before) * h * 0.92], [x + w, y + h - (1 / it.before) * h * 0.92]], theme.rule, 1, [3, 3]);
+      polyline(c, [[x, y + h * 0.08], ...it.shape.map(([t, , g]) => [X(t), y + h - (g / it.before) * h * 0.92]), [x + w, y + h - (it.after / it.before) * h * 0.92]], green, 1.8);
+      polyline(c, it.shape.map(([t, v]) => [X(t), Y(v)]), light, 2.2);
+    } else {
+      const points = Array.from({ length: 121 }, (_, i) => { const t = from + ((to - from) * i) / 120; return [t, top / cosh(t / it.T) ** 2]; });
+      c.globalAlpha = 0.2;
+      shape(c, points.map(([t, v]) => [X(t), Y(v)]), light, null);
+      c.globalAlpha = 1;
+      polyline(c, points.map(([t, v]) => [X(t), Y(v)]), light, 2.2, it.works ? [] : [4, 4]);
+    }
+  });
+  c.font = `12px ${SANS}`;
+  if (gate) { label(c, theme, "gain left", x + w - 6, y + h - (it.after / it.before) * h * 0.92 - 6, { align: "right", style: green }); label(c, theme, "light", X(it.lasts * 0.7) + 4, y + 16, { style: light }); }
+  else {
+    const say = it.lasts >= 1e-12 ? `${+(it.lasts * 1e12).toPrecision(3)} ps` : `${+(it.lasts * 1e15).toPrecision(3)} fs`;
+    polyline(c, [[X(-it.lasts / 2), Y(top / 2)], [X(it.lasts / 2), Y(top / 2)]], theme.strong, 1.6);
+    label(c, theme, say, X(it.lasts / 2) + 8, Y(top / 2) + 4, { style: theme.strong });
+    if (!it.works) label(c, theme, "would not last", x + 6, y + 16, { style: theme.soft });
+  }
+}
+/** The comb: its lines from zero frequency on, drawn far too few, and what a photodiode sees of them. */
+function teeth(c, { frame: f, theme, params: p }, at) {
+  const it = f.pulse;
+  const [cool, light] = theme.apart;
+  const [ox, oy, ow, oh] = at;
+  if (!it?.works) { const [x, y, w, h] = pane(c, theme, at, "The comb"); return label(c, theme, "it takes a pulse that lasts", x + w / 2, y + h / 2, { align: "center", style: theme.soft }); }
+  const wide = Boolean(f.amp?.wide);
+  const upper = max(oh * 0.52, 70);
+  c.font = `12px ${SANS}`;
+  label(c, theme, ow < 280 ? "Frequency, from zero" : "Frequency from zero, with far too few teeth", ox + 2, oy + 12, { style: theme.soft });
+  const [x, y, w, h] = [ox + 8, oy + 22, ow - 16, upper - 40];
+  const count = 22;
+  const gap = w / (count + 0.6);
+  const off = it.comb.slips * gap;
+  polyline(c, [[x, y + h], [x + w, y + h]], theme.rule, 1.4);
+  for (let n = 0; n <= count; n++) {
+    const px = x + off + n * gap;
+    if (px > x + w) break;
+    const u = (n - 11.5) / 2.2;
+    const tall = wide ? (n >= 6 && n <= 18 ? 0.55 + 0.35 * exp(-u * u) : 0) : exp(-u * u);
+    polyline(c, [[px, y + h], [px, y + h - 4]], theme.soft, 1);
+    if (tall > 0.02) polyline(c, [[px, y + h], [px, y + h - tall * h]], light, 2);
+  }
+  polyline(c, [[x, y + h - 9], [x, y + h + 6]], theme.strong, 1.6);
+  if (off > 1) { polyline(c, [[x, y + h - 14], [x + off, y + h - 14]], cool, 3); }
+  label(c, theme, "0", x - 3, y + h + 16, { style: theme.soft });
+  label(c, theme, "offset", x + 12, y + h + 16, { style: cool });
+  if (wide) { // the line at n, doubled, next to the line at 2n
+    const [a, b] = [x + off + 7 * gap, x + off + 14 * gap];
+    polyline(c, [[a, y + 6], [a, y], [b + off, y], [b + off, y + 8]], cool, 1.5);
+    label(c, theme, "doubled", a - 5, y + 5, { align: "right", style: cool, font: `11px ${SANS}` });
+  }
+  const frame = pane(c, theme, [ox, oy + upper, ow, oh - upper], ow < 280 ? "Beats that are heard" : wide ? "What the detector hears, from f and 2f" : "What a photodiode hears", 14);
+  const [fx, fy, fw, fh] = frame;
+  const end = 1.15 * it.rate;
+  const [unit, words] = it.rate >= 1e9 ? [1e9, "GHz"] : [1e6, "MHz"];
+  const X = (v) => fx + (v / end) * fw;
+  axes(c, theme, frame, { bottom: { at: (v) => X(v * unit), ticks: even(0, end / unit, 5), name: `Frequency, ${words}` } });
+  cut(c, frame, () => {
+    polyline(c, [[X(it.rate), fy + fh], [X(it.rate), fy + 4]], light, 2.4);
+    if (wide) for (const v of [it.comb.offset, it.rate - it.comb.offset]) polyline(c, [[X(v), fy + fh], [X(v), fy + fh * 0.42]], cool, 2.4);
+  });
+  if (wide && fh > 26) label(c, theme, "offset", X(it.comb.offset) + (it.comb.slips > 0.8 ? -6 : 5), fy + fh * 0.42 + 10, { style: cool, align: it.comb.slips > 0.8 ? "right" : "left", font: `11px ${SANS}` });
+}
+const GRAPHS = { power, start: starting, pulse: pulsed, comb: teeth };
 function chart(c, state) {
   const { frame: f, w, h } = state;
   c.font = `12px ${SANS}`;
   const at = [0, 0, w, h];
-  if (f.curve) return power(c, state, at);
-  if (state.params.graph === "start") return starting(c, state, at);
-  return strip(c, state, at);
+  return (GRAPHS[f.graph] ?? strip)(c, state, at);
 }
 
 // --- a hand ----------------------------------------------------------------------------------------------------------------------
 const NUMBERS = { current: [0.25, 1], temp: [0.05, 2], pump: [0.05, 2], drive: [0.01, 2], feedin: [0.1, 1] };
-const nameOf = (id) => ({ lens: "lens", filter: "filter", back: "mirror", taper: "amp", fibre: "amp" })[id] ?? (["coupler", "eye", "grating"].includes(id) ? "end" : "gain");
-const partOn = (name, p) => ({ gain: p.gain, lens: "lens", filter: "filter", mirror: "back", end: p.end, amp: p.amp })[name];
+const nameOf = (id) => ({ lens: "lens", filter: "filter", back: "mirror", taper: "amp", fibre: "amp", octave: "amp", gate: "pulse", locker: "pulse" })[id] ?? (["coupler", "eye", "grating"].includes(id) ? "end" : "gain");
+const partOn = (name, p) => ({ gain: p.gain, lens: "lens", filter: "filter", mirror: "back", end: p.end, amp: p.amp, pulse: p.pulse })[name];
 /** What is under a point. */
 function under(state, at) {
   const { params: p, frame: f } = state;
@@ -35327,12 +35610,14 @@ const { canvas } = m_demos_kit_pictures_js;
 const { signed } = m_demos_kit_draw_js;
 const { C, CHIPS, CRYSTALS, fibre, isChip, jitter, laser, littrow, smeared, swings, switchOn, tapered } = m_demos_parts_laser_js;
 const { Lasing } = m_demos_parts_lasing_js;
+const { KERR, comb, giant, locked, spectrum } = m_demos_parts_pulses_js;
 const { MARKS, chart, draw, hand } = m_demos_parts_laser_view_js;
 
 const { abs, exp, floor, log10, max, min, round, sqrt } = Math;
 const TICK = 1 / 30; // s, from one look at the laser to the next
 const SETTLES = 0.7; // s, how fast the temperature controller gets there
 const [ON, RISES] = [1.6, 1.6]; // s: when the pump comes on, and how long it takes to come up
+const GATE = { every: 8, opens: 4.6 }; // s: how slowly a Q-switch works in the picture of the atoms
 const KEEPS = 360; // looks on the strip of paper
 const SWEEP = 4; // s, for one sweep of the piezo there and back
 
@@ -35342,7 +35627,7 @@ function partsOf(p) {
   const alone = p.gain === "dfb";
   return [
     "gain", ...(!chip && p.mirror !== "none" ? ["mirror"] : []), ...(chip && !alone && p.lens === "on" ? ["lens"] : []), ...(!alone && p.filter === "on" ? ["filter"] : []),
-    ...(!alone && p.end !== "none" ? ["end"] : []), ...(p.amp !== "none" ? ["amp"] : []),
+    ...(!chip && p.pulse !== "none" ? ["pulse"] : []), ...(!alone && p.end !== "none" ? ["end"] : []), ...(p.amp !== "none" ? ["amp"] : []),
   ];
 }
 /** The settings of the lab in SI units, as parts/laser.js wants them. */
@@ -35385,6 +35670,10 @@ class Bench {
     const s = min(max((this.t - ON) / RISES, 0), 1);
     return s * s * (3 - 2 * s);
   }
+  /** Whether the gate is drawn shut at this moment. */
+  get shut() {
+    return !isChip(this.p.gain) && this.p.pulse === "gate" && (this.t % GATE.every) < GATE.opens;
+  }
   get swept() {
     if (!this.p.scan) return 0;
     const s = (this.t / SWEEP) % 1;
@@ -35426,7 +35715,7 @@ class Bench {
       this.t = at;
       const { is, p, up } = this;
       // Between mirrors that hold no beam the atoms are lifted all the same.
-      this.inside.step(TICK, is.why ? 2 * up * (p.pump > 0) : is.over, is.why ? [p.mirror !== "none" && is.why === "open", p.end !== "none" && is.why === "open"] : [true, true]);
+      this.inside.step(TICK, is.why ? 2 * up * (p.pump > 0) : is.over, is.why ? [p.mirror !== "none" && is.why === "open", p.end !== "none" && is.why === "open"] : [true, true], this.shut);
       const quick = jitter(is.moves, this.noise);
       this.trace.push([(this.ticks + 1) * TICK, is.works ? is.nu + is.moves.temp * (p.warmth / 1000) * this.slow + quick * fast : null, is.power, is.spacing]);
       if (this.trace.length > KEEPS) this.trace.shift();
@@ -35457,6 +35746,21 @@ class Bench {
       return [l, is.gainAt(nu) / 100, need / 100];
     });
   }
+  /** What the light does in time, with a Q-switch or a mode locker in the cavity. */
+  #pulses() {
+    const { is, p } = this;
+    if (isChip(p.gain) || p.pulse === "none" || !is.works) return null;
+    if (p.pulse === "gate") return this.#once("gate", JSON.stringify([is.over, is.life, is.power, p.rate]), () => ({ kind: "gate", rate: p.rate * 1000, ...giant(is, p.rate * 1000) }));
+    return this.#once("lock", JSON.stringify([is.round, is.spacing, is.lambda, is.band, is.mode.here, p.gdd, p.depth, p.glass]), () => {
+      const energy = is.round / is.spacing;
+      const phase = (4 * Math.PI * KERR[p.gain] * is.long) / (is.lambda * Math.PI * is.mode.here ** 2);
+      const it = locked({ filter: is.band, gdd: p.gdd * 1e-30, depth: p.depth / 100, phase, energy });
+      return {
+        kind: "lock", rate: is.spacing, energy: is.power / is.spacing, inside: energy, ...(it ?? {}), works: Boolean(it?.calm && it.turns <= 1), why: !it || !it.calm ? "wild" : it.turns > 1 ? "strong" : null,
+        peak: it ? is.power / is.spacing / (2 * it.T) : 0, comb: comb({ spacing: is.spacing, lambda: is.lambda, glass: p.glass / 1000 }),
+      };
+    });
+  }
   /** Power against pump, up to a bit past where it stands. */
   #curve() {
     const { p, is } = this;
@@ -35484,11 +35788,12 @@ class Bench {
     const { is, p, now, up } = this;
     const seed = p.lens === "off" && (p.gain === "diode" || p.gain === "coated") ? 0 : is.power; // a wide cone finds no way into an amplifier
     const lambda = is.lambda * 1e9;
-    const amp = p.amp === "none" ? null : this.#once("amp", JSON.stringify([p.amp, seed, lambda, p.drive, p.feedin, p.fibre]), () => (p.amp === "taper"
+    const pulse = this.#pulses();
+    const amp = p.amp === "none" ? null : p.amp === "octave" ? { kind: "octave", power: pulse?.kind === "lock" && pulse.works ? 0.6 * seed : seed, wide: pulse?.kind === "lock" && pulse.works } : this.#once("amp", JSON.stringify([p.amp, seed, lambda, p.drive, p.feedin, p.fibre]), () => (p.amp === "taper"
       ? { kind: "taper", ...tapered(seed, p.drive, lambda) } : { kind: "fibre", ...fibre({ seed, pump: p.feedin, lambda, length: p.fibre }) }));
     const shaking = jitter(is.moves, this.noise);
     const drift = abs(is.moves.temp) * (p.warmth / 1000);
-    const graph = p.graph;
+    const graph = p.graph === "pulse" || p.graph === "comb" ? (isChip(p.gain) || p.pulse === "none" ? "trace" : p.pulse === "gate" ? "pulse" : p.graph) : p.graph;
     const swing = is.works && is.over > 1.02 ? swings(is.over, is.life) : null;
     const start = graph === "start" && swing ? this.#once("start", `${is.over.toPrecision(5)} ${JSON.stringify(is.life)}`, () => {
       const [{ atom }, r] = [is.life, is.over];
@@ -35499,10 +35804,10 @@ class Bench {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
       quantum: Number.isFinite(is.quantum) ? is.quantum : null, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
       mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
-      inside: p.inside === "on" ? this.inside.frame(min((this.t - this.ticks * TICK) / TICK, 1)) : null, warmer: is.warmer, peak: is.peak, swing, graph, start,
+      inside: p.inside === "on" ? this.inside.frame(min((this.t - this.ticks * TICK) / TICK, 1)) : null, warmer: is.warmer, peak: is.peak, swing, graph, start, pulse, shut: this.shut, flash: pulse?.kind === "gate" && pulse.works ? this.t % GATE.every - GATE.opens : null,
       parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
       wide: this.#once("wide", this.key, () => this.#wide()),
-      lines: this.#once("lines", this.key, () => near(is)),
+      lines: pulse?.kind === "lock" && pulse.works ? near(is).map(([d]) => [d, spectrum(2 * Math.PI * d, pulse)]) : this.#once("lines", this.key, () => near(is)),
       curve: graph === "power" ? this.#curve() : null,
       trace: this.trace.slice(),
     };
@@ -35521,8 +35826,10 @@ function near(is) {
 // --- in words ---------------------------------------------------------------------------------------------------------------------
 const digits = (v, n = 3) => String(+v.toPrecision(n));
 const unitOf = (v, list) => { const [size, name] = list.find(([s]) => abs(v) >= s * 0.9995) ?? list.at(-1); return `${digits(v / size)} ${name}`.replace("-", "−"); };
-const watts = (v) => (v <= 0 ? "0 mW" : unitOf(v, [[1, "W"], [1e-3, "mW"], [1e-6, "µW"], [1e-9, "nW"]]));
+const watts = (v) => (v <= 0 ? "0 mW" : unitOf(v, [[1e9, "GW"], [1e6, "MW"], [1e3, "kW"], [1, "W"], [1e-3, "mW"], [1e-6, "µW"], [1e-9, "nW"]]));
 const hertz = (v) => unitOf(v, [[1e12, "THz"], [1e9, "GHz"], [1e6, "MHz"], [1e3, "kHz"], [1, "Hz"], [1e-3, "mHz"], [1e-6, "µHz"]]);
+const seconds = (v) => unitOf(v, [[1, "s"], [1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"], [1e-12, "ps"], [1e-15, "fs"]]);
+const joules = (v) => unitOf(v, [[1, "J"], [1e-3, "mJ"], [1e-6, "µJ"], [1e-9, "nJ"], [1e-12, "pJ"]]);
 const metres = (v) => unitOf(v, [[1, "m"], [1e-3, "mm"], [1e-6, "µm"]]);
 const GAINS = [["diode", "Laser diode, 780 nm"], ["coated", "Coated diode, 780 nm"], ["dfb", "DFB diode, 780 nm"], ["chip", "Gain chip, 1080 nm"], ["ndyag", "Nd:YAG crystal, 1064 nm"], ["ybyag", "Yb:YAG crystal, 1030 nm"], ["tisa", "Ti:sapphire crystal, 800 nm"]];
 const percentOf = (v) => (v >= 0.995 ? "100%" : v < 1e-4 ? "nothing" : `${digits(100 * v, 2)}%`);
@@ -35537,6 +35844,16 @@ function advice(f, p) {
     if (f.why === "unstable") return "No beam stays between these mirrors: after some round trips it has walked out sideways. Bring them closer together, or make one of them more or less curved.";
     if (!f.works) return `${f.threshold < 1000 ? `It takes ${watts(f.threshold)} of pump light to start, and there are ${watts(p.pump * f.up)}.` : "No pump could start this laser."} ${abs(f.off.here) > f.mode.here ? "The mirrors are turned so far that the beam misses the pumped spot. Turn them back." : "Pump harder, let less light out, or make the pumped spot smaller."}`;
     const aside = abs(f.off.here);
+    const it = f.pulse;
+    if (it?.kind === "gate") return it.works
+      ? `The gate stays shut while the pump fills the crystal. Then it opens, and all of that comes out in ${seconds(it.lasts)}: ${watts(it.peak)} at the top, out of a laser that gives ${watts(f.power)} when it runs steadily. ${it.takes < 0.8 ? "Open it less often and each pulse gets more." : "Opening it less often hardly adds to a pulse, since the crystal loses what it cannot hold."}`
+      : "The gate opens so often that no more gain gathers between two pulses than the light takes away at once.";
+    if (it?.kind === "lock") {
+      if (it.why === "wild") return p.gdd < 0 ? "These pulses would be too short to last. Their wide spectrum loses more at the edges of the gain than the locker gives them, and weak light beside them grows. More negative dispersion makes them longer." : "Without negative dispersion the crystal's own push on the light tears these pulses apart. Make the dispersion negative, or strongly positive for long pulses with a sweep of colour.";
+      if (it.why === "strong") return `In one round trip the crystal would turn the light's phase by ${digits(it.turns, 2)} rad at the top of the pulse. Real pulses split up at some such point, and this model ends before it. Make the dispersion more negative, or let more light out.`;
+      if (f.graph === "comb") return f.amp?.wide ? "The spectrum now reaches from red to twice that frequency. Double the red end, let it beat with the blue one, and what is left is the offset of the whole comb. Push the glass in and watch it move." : "All modes run in step, so the light is a comb of evenly spaced lines. A photodiode sees how far apart they are, but not where the comb starts: that takes a spectrum an octave wide. Put the octave fibre behind the laser.";
+      return `${digits(it.wide / it.rate, 2)} modes run in step and add up to one pulse that goes to and fro. ${it.beta < -0.5 ? "Its colour sweeps from red to blue, which makes it longer than its spectrum needs." : f.moves.length && p.gdd < 0 && it.turns > 0.01 ? "In it the crystal's push on the phase and the dispersion undo each other: a soliton. Less negative dispersion makes it shorter." : "How short it gets is up to the gain, which is too narrow for less."}`;
+    }
     return `${aside > 0.3 * f.mode.here ? `The mirrors are turned, so the beam runs ${metres(aside)} beside the middle of the pumped spot and finds less gain. ` : ""}Light goes to and fro between the mirrors as a beam with a waist, and the crystal gives it back what it loses.${f.could > 1 && p.filter === "off" ? " Without a filter several modes can run at once, because each leaves some gain unused where its own standing wave is dark." : ""}`;
   }
   if (p.gain === "dfb") return f.works ? "This diode has its grating etched along the chip, so it needs nothing outside. Its wavelength follows the temperature and the current, without a jump." : "Raise the current: this diode is still below threshold.";
@@ -35565,11 +35882,12 @@ const chips = (p) => isChip(p.gain);
 const crystals = (p) => !isChip(p.gain);
 const cavity = (p) => p.gain !== "dfb" && p.end !== "none";
 const picking = (p) => p.gain !== "dfb" && ((p.end === "grating") || p.filter === "on");
+const locks = (p) => crystals(p) && p.pulse === "locker";
 const DIODE = { current: 80, temp: 25, tune: 780.241, length: 15, reflect: 20, lines: 1800, beam: 1.1, tilt: 0, tilt1: 0, piezo: 0, aim: "rb" };
 const CHIP = { ...DIODE, current: 195, tune: 1083.331, length: 25, reflect: 80, lines: 1200, beam: 1.5, aim: "he" };
 const CRYSTAL = { ...DIODE, length: 100, pump: 5, spot: 200, curve1: 10000, curve2: 300, through: 5, aim: "none" };
 const BRINGS = { diode: DIODE, coated: DIODE, dfb: DIODE, chip: CHIP, ndyag: { ...CRYSTAL, tune: 1064.2 }, ybyag: { ...CRYSTAL, tune: 1030, pump: 10, spot: 100, curve2: 110 }, tisa: { ...CRYSTAL, tune: 796, spot: 25, curve1: 10.2, curve2: 90.5 } };
-const PARTS = { lens: "off", filter: "off", end: "none", mirror: "none", amp: "none", scan: 0 };
+const PARTS = { lens: "off", filter: "off", end: "none", mirror: "none", pulse: "none", amp: "none", scan: 0 };
 const made = (gain, parts, more = {}) => ({ gain, ...BRINGS[gain], ...PARTS, ...parts, ...more });
 
 const it_ = define({
@@ -35579,14 +35897,15 @@ const it_ = define({
   kind: "games",
   line: "Snap gain, mirrors and a grating together, line them up, and tune the light.",
   thumb: { from: 4, to: 11, seconds: 7, width: 640, params: { scan: 0.4 } },
-  groups: [["parts", "Parts"], ["tune", "Controls"], ["amp", "Amplifier"]],
+  groups: [["parts", "Parts"], ["tune", "Controls"], ["pulse", "Pulses"], ["amp", "Amplifier"]],
   params: {
     gain: choice("Gain", GAINS, "diode", { group: "parts", brings: (v) => BRINGS[v] }),
     mirror: choice("Mirror behind", [["none", "None"], ["flat", "Flat"], ["curved", "Curved"]], "none", { group: "parts", when: crystals }),
     lens: choice("Lens", [["off", "None"], ["on", "In front of the chip"]], "on", { group: "parts", when: (p) => chips(p) && p.gain !== "dfb" }),
     filter: choice("Filter", [["off", "None"], ["on", "In the cavity"]], "off", { group: "parts", when: (p) => p.gain !== "dfb" }),
     end: choice("At the far end", [["none", "Nothing"], ["coupler", "Half-silvered mirror"], ["eye", "Cat's eye"], ["grating", "Grating"]], "grating", { group: "parts", when: (p) => p.gain !== "dfb" }),
-    amp: choice("Amplifier", [["none", "None"], ["taper", "Tapered chip, 780 nm"], ["fibre", "Ytterbium fibre"]], "none", { group: "amp" }),
+    amp: choice("Amplifier", [["none", "None"], ["taper", "Tapered chip, 780 nm"], ["fibre", "Ytterbium fibre"], ["octave", "Fibre that widens to an octave"]], "none", { group: "amp" }),
+    pulse: choice("Pulses", [["none", "None"], ["gate", "Q-switch"], ["locker", "Mode locker"]], "none", { group: "pulse", when: crystals, brings: (v) => ({ graph: v === "none" ? "trace" : "pulse" }) }),
     current: range("Current", [0, 600, 0.1], DIODE.current, { ...typed, unit: "mA", group: "tune", text: (v) => `${digits(v, 4)} mA`, when: chips, limits: (p) => (isChip(p.gain) ? [0, 1000 * CHIPS[p.gain].most] : [0, 600]) }),
     temp: range("Temperature", [5, 50, 0.01], DIODE.temp, { ...typed, unit: "°C", group: "tune", text: (v) => `${v.toFixed(2)} °C`, when: chips }),
     pump: range("Pump light taken up", [0, 20, 0.05], 5, { ...typed, unit: "W", group: "tune", text: (v) => `${digits(v)} W`, when: crystals }),
@@ -35600,10 +35919,13 @@ const it_ = define({
     through: range("The far mirror lets out", [0.1, 50, 0.1], 5, { ...typed, log: true, unit: "%", group: "tune", text: (v) => `${digits(v)}%`, when: (p) => crystals(p) && cavity(p) }),
     curve1: range("Radius of the near mirror", [10, 10000, 0.1], 10000, { ...typed, log: true, unit: "mm", group: "tune", text: (v) => (v >= 10000 ? "flat" : `${digits(v, 4)} mm`), when: (p) => crystals(p) && p.mirror === "curved" }),
     curve2: range("Radius of the far mirror", [10, 10000, 0.1], 300, { ...typed, log: true, unit: "mm", group: "tune", text: (v) => (v >= 10000 ? "flat" : `${digits(v, 4)} mm`), when: (p) => crystals(p) && p.end === "coupler" }),
+    rate: range("The gate opens", [0.1, 200, 0.1], 10, { ...typed, log: true, unit: "kHz", group: "pulse", text: (v) => `${digits(v)} thousand times a second`, when: (p) => crystals(p) && p.pulse === "gate" }),
+    gdd: range("Dispersion of a round trip", [-20000, 20000, 1], -1000, { ...typed, unit: "fs²", group: "pulse", text: (v) => `${signed(v, 0)} fs²`, when: locks, limits: (p) => (p.gain === "tisa" ? [-2000, 2000] : [-20000, 20000]) }),
+    glass: range("Glass wedge pushed in by", [0, 0.1, 0.0005], 0, { ...typed, unit: "mm", group: "pulse", text: (v) => `${digits(1000 * v)} µm`, when: locks }),
     drive: range("Current of the tapered chip", [0, 2, 0.01], 1.2, { ...typed, unit: "A", group: "amp", text: (v) => `${v} A`, when: (p) => p.amp === "taper" }),
     feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} W`, when: (p) => p.amp === "fibre" }),
     fibre: range("Length of the fibre", [0.5, 20, 0.1], 3, { ...typed, unit: "m", group: "amp", text: (v) => `${digits(v)} m`, when: (p) => p.amp === "fibre" }),
-    graph: choice("On the right", [["trace", "Frequency in time"], ["power", "Power against pump"], ["start", "Just after switching on"]], "trace", { group: "parts" }),
+    graph: choice("On the right", [["trace", "Frequency in time"], ["power", "Power against pump"], ["start", "Just after switching on"], ["pulse", "A pulse"], ["comb", "The comb"]], "trace", { group: "parts" }),
     inside: choice("Look inside the gain", [["on", "Yes"], ["off", "No"]], "on", { group: "parts", look: true }),
     aim: choice("Mark a line of", [["none", "Nothing"], ["rb", "Rubidium, 780 nm"], ["he", "Helium, 1083 nm"]], DIODE.aim, { group: "parts", look: true }),
     hiss: range("Noise of the current", [0, 5000, 1], 100, { ...typed, unit: "nA", advanced: true, text: (v) => `${digits(v)} nA`, when: chips, note: "Its standard deviation. A quiet driver stays under some 100 nA." }),
@@ -35618,6 +35940,7 @@ const it_ = define({
     alpha: range("Henry's factor", [0, 8, 0.1], 4, { advanced: true, text: String, when: chips, note: "How much the chip's index changes along with its gain. 2 to 5 is usual, and it widens the line by 1 + α²." }),
     facet: range("The back of the gain chip reflects", [1, 99, 1], 10, { advanced: true, text: (v) => `${v}%`, when: (p) => p.gain === "chip", note: "The useful beam leaves there." }),
     spot: range("Radius of the pumped spot", [10, 1000, 1], 200, { ...typed, log: true, unit: "µm", advanced: true, text: (v) => `${digits(v)} µm`, when: crystals }),
+    depth: range("What the locker spares a pulse", [0.1, 10, 0.1], 2, { ...typed, unit: "%", advanced: true, text: (v) => `${v}%`, when: locks, note: "How much less the top of a pulse loses in a round trip than weak light does. A Kerr lens or a mirror that bleaches gives some per cent at best." }),
     lossy: range("Other losses in a round trip", [0, 20, 0.1], 1, { ...typed, unit: "%", advanced: true, text: (v) => `${v}%`, when: crystals }),
   },
   presets: {
@@ -35631,6 +35954,9 @@ const it_ = define({
     "Nd:YAG between two mirrors": made("ndyag", { mirror: "flat", end: "coupler" }, { graph: "start" }),
     "Yb:YAG between two mirrors": made("ybyag", { mirror: "flat", end: "coupler" }, { graph: "power" }),
     "Ti:sapphire, tuned by a filter": made("tisa", { mirror: "curved", end: "coupler", filter: "on" }, { tune: 850, pass: 1, through: 2, graph: "power" }),
+    "Q-switched Nd:YAG": made("ndyag", { mirror: "flat", end: "coupler", pulse: "gate" }, { rate: 10, through: 20, graph: "pulse" }),
+    "Yb:YAG with its modes in step": made("ybyag", { mirror: "flat", end: "coupler", pulse: "locker" }, { length: 500, curve2: 510, gdd: -4000, graph: "pulse" }),
+    "Ti:sapphire frequency comb": made("tisa", { mirror: "curved", end: "coupler", pulse: "locker", amp: "octave" }, { length: 140, curve2: 129, gdd: -250, pump: 5, through: 10, graph: "comb" }),
   },
   clock: { unit: "s", pace: () => 1, step: 0.5, rest: null },
   still: 12,
@@ -35668,10 +35994,20 @@ const it_ = define({
     if (!chip && f.mode) rows.push(["Beam in the crystal, radius", metres(f.mode.here)], ["Beam on the far mirror, radius", metres(f.mode.second)], ["Modes, apart by", hertz(f.spacing)]);
     if (!chip && f.works && f.could > 1) rows.push(["Modes that have gain", f.could > 999 ? "over 1,000" : String(f.could)]);
     if (chip && picking(p) && p.end === "grating" && Number.isFinite(littrow(f.tune * 1e-9, p.lines * 1000))) rows.push(["Grating stands at", `${((180 / Math.PI) * littrow(f.tune * 1e-9, p.lines * 1000)).toFixed(3)}°`]);
-    if (f.swing?.omega) rows.push(["It rings on switching on at", hertz(f.swing.omega / (2 * Math.PI))]);
+    const it = f.pulse;
+    if (it?.works) {
+      rows.push([it.kind === "gate" ? "Pulse, in full at half its height" : "Pulse, in full at half its height", seconds(it.lasts)], ["Energy of a pulse", joules(it.energy)], ["Power at its top", watts(it.peak)]);
+      if (it.kind === "gate") rows.push(["Pulses take of what was stored", percentOf(it.takes)], ["Power on average", watts(it.energy * it.rate)], ["On the far mirror, in its middle", `${digits((2 * it.energy / (p.through / 100)) / (Math.PI * f.mode.second ** 2) / 1e4)} J/cm²`]);
+      else {
+        rows.push(["Pulses a second", hertz(it.rate)], ["Spectrum, in full at half its height", `${digits((1e9 * it.wide * (f.lambda * 1e-9) ** 2) / C)} nm`], ["Modes in step", digits(it.wide / it.rate, 2)], ["Phase that the crystal adds", `${digits(it.turns, 2)} rad`]);
+        rows.push(["The comb starts at", f.amp?.wide ? hertz(it.comb.offset) : "not seen without an octave"], ["Tooth in the middle, number", String(it.comb.tooth).replace(/\B(?=(\d{3})+$)/g, ",")]);
+      }
+    }
+    if (f.swing?.omega && !it) rows.push(["It rings on switching on at", hertz(f.swing.omega / (2 * Math.PI))]);
     if (f.amp) {
-      rows.push(["Seed, then amplified", `${watts(f.power)}, then ${watts(f.amp.power)}`]);
+      rows.push([f.amp.kind === "octave" ? "Before and after the octave fibre" : "Seed, then amplified", `${watts(f.power)}, then ${watts(f.amp.power)}`]);
       if (f.amp.kind === "taper" && f.works && !f.amp.fits) rows.push(["Tapered chip", "has no gain at this wavelength"]);
+      if (it?.works && f.amp.kind !== "octave") rows.push(["In the amplifier", "worked out for steady light, not for pulses"]);
       if (f.amp.kind === "fibre") {
         rows.push(["Light the fibre gives by itself", `${watts(f.amp.spill)} each way`], ["Pump light left over", watts(f.amp.spare)], ["Brillouin scattering starts at about", watts(f.amp.scatters)]);
         if (f.amp.best > 8) rows.push(["Highest gain in the fibre", `${digits(4.343 * f.amp.best, 2)} dB: it could lase by itself`]);
@@ -35694,7 +36030,10 @@ const it_ = define({
     ["Open cavities", "Two mirrors keep a beam only if 0 < (1 − L/R₁)(1 − L/R₂) < 1. The beam drawn there is worked out, but much wider than it is. For Nd:YAG the lower level is empty, so any pump light helps. Yb:YAG takes some of its own light even at rest, so a good part of the pump goes into making it clear first."],
     ["Amplifiers", "The tapered chip follows a curve through published measurements at 780 nm. In the ytterbium fibre every photon is accounted for: pump and seed in, both out, and what the fibre gives by itself. Seed it too weakly and that last part takes over. Light of one pure frequency has another limit, sound waves in the glass that throw it back. The figure for that is a rule of thumb."],
     ["Where the numbers come from", "The 780 nm diode is the one of Saliba and others (Applied Optics 48, 6692), with the threshold and slope of common data sheets. The gain chip is the one of Shin and others (arXiv:1610.05877), who measured 50 mA, −67 MHz a milliampere and −5.4 GHz a kelvin. The lab gives 51, −68 and −5.5. The guide has the source of every number, and which ones are only usual values."],
-    ["What is left out", "Two modes at once in a chip, and that a mode which runs already holds on a little: real ECDLs often tune twice as far before they jump. Heat makes a lens of a strongly pumped crystal, which is not here either. The amplified line keeps its width, and noise that an amplifier adds to it is left out. Pulses come later."],
+    ["What is left out", "Two modes at once in a chip, and that a mode which runs already holds on a little: real ECDLs often tune twice as far before they jump. Heat makes a lens of a strongly pumped crystal, which is not here either. The amplified line keeps its width, and noise that an amplifier adds to it is left out."],
+    ["Pulses by holding back", "A Q-switch keeps the light from going round while the pump goes on. The crystal stores what it can, for about as long as its atoms live. Then the gate opens. The gain is far above what the cavity loses, the light grows as if from nothing in some nanoseconds, and takes nearly all there is in one go. Nd:YAG gives tens of kilowatts for a few nanoseconds, out of two watts."],
+    ["Pulses by keeping step", "Many modes that swing in step add up to one short pulse that goes to and fro. A mode locker, which loses less where the light is strong, brings them to do so. How short the pulse gets is a question of how wide the gain is: some picoseconds for Nd:YAG, a fraction of one for Yb:YAG, and for Ti:sapphire a few hundredths of that. The crystal also turns the phase of strong light, and negative dispersion undoes that: such a pulse is a soliton. It is worked out after Haus, for changes that are small in one round trip, and the lab says where that ends."],
+    ["The comb", "Pulses that come evenly are, looked at as colours, evenly spaced lines. A photodiode counts their spacing. But the comb as a whole need not start at zero, because in glass the waves run ahead of the pulse they make up. To see that offset takes light an octave wide: double a line at the red end and compare it with the blue one near twice its frequency. Then every line is known by counting. The octave fibre here only says that it makes such a spectrum. How it does so is not worked out."],
   ],
 });
 return { default: it_, partsOf, inUnits, Bench, watts, hertz, advice };

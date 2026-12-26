@@ -241,6 +241,9 @@ For [the lab](laser.md). These proofs are in the repository, in [`Laser.lean`](.
 - **A pumped crystal:** more light leaves less gain, also in one that takes some of its own light, such as ytterbium (`net_falls`). So above threshold the light settles at exactly one strength (`settles_once`), and the threshold is where the lab puts it (`threshold_right`).
 - **Two mirrors:** a beam stays if $0 < g_1g_2 < 1$ (`round_trip`, `stable_iff`), and the one that is drawn comes back as it was (`beam_returns`). Once the mirrors are turned, exactly one line hits both straight on (`axis_right`, `axis_only`).
 - **Switching on:** the light comes to rest at $r - 1$ and nowhere else (`rests`), and small swings about that have $\omega^2 = (r - 1)k/\tau\tau_c - \gamma^2$ and fade at $\gamma = (1 + k(r - 1))/2\tau$ (`rings`).
+- **A giant pulse:** it leaves exactly one share of the gain, the less the more it finds (`left_once`, `left_less` in [`LaserPulses.lean`](../lean/QMKitChecks/LaserPulses.lean)), and is highest where the gain is that of threshold (`burst_top`). From pulse to pulse at most one excitation comes back to itself (`one_rhythm`).
+- **Modes in step:** what a round trip does to $\mathrm{sech}(t/T)^{1+i\beta}$ is to multiply it by one number, if Haus's condition holds (`haus`). Without a filter that is the soliton (`soliton`).
+- **The comb:** twice line $n$ lies above line $2n$ by the offset (`doubled`).
 - **A fibre:** its gain depends only on the mean share of excited ions (`gain_by_mean`), and exactly one share balances the photons that go in and out (`fibre_once`).
 
 ## Levels that change, chains and errors
