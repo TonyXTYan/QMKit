@@ -5,7 +5,7 @@ This page has the rules with their signs, how the numbers come about, what they 
 
 ## In the lab
 
-The views stand on three shelves: **Build** has the sandbox and the levels, **Explore** the processes, the loops and the protons, and **Reference** the vertices and the particles.
+The views stand on three shelves: **Build** has the sandbox and the levels, **Explore** the processes, the loops, the protons and the mirror, and **Reference** the vertices and the particles.
 
 | View | What it shows |
 |---|---|
@@ -14,8 +14,9 @@ The views stand on three shelves: **Build** has the sandbox and the levels, **Ex
 | Processes | ten things that diagrams explain, from muon pairs at the top of the $Z$ to the decays of the Higgs. Press a diagram to leave it out |
 | Loops | the electron's magnetism from one loop to five: the seven diagrams with two loops and what each gives, then all 72, 891 and 12,672 with more |
 | Protons | protons and neutrons as three quark lines: a neutron falls apart, a proton catches an antineutrino, an electron looks inside, and two of them hold on to each other |
+| Mirror | something that spins beside its image: one particle that flies, cobalt-60 or a muon that falls apart. [The $W$ tells the two apart](#left-right-and-the-mirror) |
 | Vertices | all nineteen, with their rules, the terms of the Lagrangian behind them, and what their lines carry |
-| Particles | all seventeen, with their masses and the vertices they have |
+| Particles | all seventeen, with their masses and the vertices they have. A switch shows them left-handed or right-handed, as matter or as antimatter, with a W beside those that the $W$ feels |
 
 Time runs from left to right. A line is matter if it has an arrow, a photon if it is a wave, a $W$ or $Z$ if it is a zigzag, a gluon if it is a coil, and a Higgs if it is dashed.
 
@@ -174,6 +175,56 @@ thrown(0.55, Math.PI / 2, "p");       // 1.3e-8  barn, at 550 MeV and 90°
 reach(139.57);                        // 1.41  fm
 ```
 
+### Left, right and the mirror
+
+A mirror turns over whatever goes round, but leaves alone what flies past it. So a particle whose spin points against its flight, a left-handed one, has a right-handed image. Is what the mirror shows also something that nature does? For light, the strong force and gravity it is. For the $W$ it is not: it takes hold of left-handed matter and right-handed antimatter only.
+
+"Left-handed" is said of two things, and the lab keeps them apart.
+
+- **The spin along the flight**, or helicity. It is what a detector sees, and what the switch in the mirror sets.
+- **The half of the field** that $`P_L`$ picks out, or chirality. It is what a force goes by, and what the switch in the table of particles sets.
+
+Without mass the two are the same. With mass, a left-handed electron of speed $v$ has a share
+
+```math
+\frac{|u_L|^2}{|u|^2} = \frac{E + p}{2E} = \frac12\left(1 + \frac vc\right)
+```
+
+of itself in the left half, and a right-handed one $`\frac12(1 - v/c)`$. For antimatter it is the other way round. A force with strengths $`g_L`$ and $`g_R`$ on the two halves then takes hold of it with $`\ell g_L^2 + (1 - \ell)g_R^2`$, where $`\ell`$ is that share. This is the length of the bars, against the larger of $`g_L^2`$ and $`g_R^2`$. Nature does what the mirror shows if the particle is at rest or $`g_L^2 = g_R^2`$, and not otherwise.
+
+**Cobalt-60.** Its nucleus gives one unit of spin to an electron and an antineutrino. Both then have their spin along that of the nucleus, and the $W$ makes the electron left-handed, so it flies the other way. With $P$ for how well the spins are lined up,
+
+```math
+W(\theta) \propto 1 - P\,\frac vc\cos\theta .
+```
+
+[Wu, Ambler, Hayward, Hoppes and Hudson](https://doi.org/10.1103/PhysRev.105.1413) saw it in 1957 with $P$ and $v/c$ both near 0.6, months after [Lee and Yang](https://doi.org/10.1103/PhysRev.104.254) had pointed out that nobody had looked. The lab starts with their two numbers.
+
+**A muon.** With $x$ for the energy of its electron against the most that it can have, and without the electron's mass,
+
+```math
+\frac{d\Gamma}{dx\,d\cos\theta} \propto x^2\left[3 - 2x \mp P(2x - 1)\cos\theta\right],
+```
+
+with $-$ for a muon and $+$ for an antimuon. [Garwin, Lederman and Weinrich](https://doi.org/10.1103/PhysRev.105.1415) saw this one, in the same issue.
+
+**With matter and antimatter swapped too**, the mirror is right again for everything here. Almost: the phase in the mixing of quarks leaves a difference, whose size is
+
+```math
+J = \text{Im}(V_{us}V_{cb}V_{ub}^*V_{cs}^*) = 3.1\times10^{-5}.
+```
+
+It takes all three generations at once, and was first seen in [kaons in 1964](https://doi.org/10.1103/PhysRevLett.13.138). No diagram in this lab shows it.
+
+```js
+import { felt, jarlskog, lean, leftHalf, mirrored } from "./demos/parts/handedness.js";
+
+leftHalf("right", "matter", 0.99);                                    // 0.005  of a fast right-handed electron is there for the W
+felt("e", "right", "matter", 0.99).map((f) => f.share);               // [1, 0.745, 0.005]  for the photon, the Z and the W
+lean("cobalt", "matter", { speed: 0.6, lined: 0.6 });                 // -0.36  with Wu's numbers
+jarlskog();                                                           // 3.117e-5
+```
+
 ## What a vertex keeps
 
 A line is named by the particle that runs along it into the vertex, and an electron that leaves counts as a positron that enters. Then electric charge, the number of quarks, the number of leptons and colour all add up to nothing at every vertex. The lab's list has 74 ways to fill the
@@ -322,6 +373,7 @@ None of these share code with the lab.
 
 - **Textbook formulas**, with every sum over helicities and colours done: Bhabha, Møller, muon pairs, $`e^+e^- \to \gamma\gamma`$, and $`q\bar q \to gg`$, $`gg \to q\bar q`$, $`qg \to qg`$, $`qq' \to qq'`$ and $`gg \to gg`$ agree to between 6 and 9 digits. Compton scattering is Klein and Nishina's formula from 1 keV to 60 MeV.
 - **One spin at a time.** The amplitudes that the lab shows are $`e^2(1 \pm \cos\theta)`$ for muon pairs with the photon, and with the $Z$ beside it the ratio of the propagators and the charges, real and imaginary part. For Møller scattering they are $`2e^2s/\lvert t\rvert`$ and $`2e^2s/\lvert u\rvert`$, for Compton $`\lvertℳ\rvert^2 = 4e^4\,s/\lvert u\rvert`$ and $`4e^4\,\lvert u\rvert/s`$, and a muon with its spin up or down falls apart as $`64\,G_F^2\,((p - ms)\cdot p_{\bar\nu})(p_e\cdot p_\nu)`$. Added up over all spins they are the $`\lvertℳ\rvert^2`$ that the rates are made of, to 9 digits.
+- **The mirror.** How the electrons of a muon leave is worked out from the lab's own amplitudes too, over all ways that the two neutrinos can go, for muons and antimuons, and agrees with the formula above to $`2\times10^{-3}`$ of all. SymPy gets both formulas, the share in the left half and $J$ from spinors and the three angles. [Lean](proofs.md#the-standard-model-lab) proves the share, for which forces and speeds the image is right, and the angles that are drawn.
 - **Symmetry.** With a photon's or gluon's momentum in place of its polarisation, the sum of all diagrams must be 0. It is, to $`10^{-12}`$ of the largest, in nine reactions with $W$ bosons, quarks and gluons. Without one of the diagrams it is not.
 - **High energy.** For $`W^+W^- \to ZZ`$ with bosons that swing along their flight, one diagram grows as $`E^4`$. Without the Higgs, what is left tends to $`s/v^2`$. With it, it tends to how the parts of the Higgs field scatter that $W$ and $Z$ have taken up, to 0.2%.
 - **Measurements.** The muon lasts 2.19 µs, measured 2.197. A $Z$ goes into $`e^+e^-`$ at 83.4 MeV, measured 84.0. At the top of the $Z$ there are 20.75 hadronic events for each pair of muons, measured 20.77. $`1/\alpha`$ at the $Z$ is 128.96. The Higgs' shares are those of the
@@ -343,7 +395,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 - Quarks and gluons come out as if they were free. The peaks of $`\psi`$ and $`\Upsilon`$ are not in $R$.
 - Three quark lines are a drawing. What holds them together is not worked out, and the numbers for it are measured ones. The dipole is good to some percent, up to a few GeV.
 - The seven formulas of two loops leave out what vanishes with the mass lent to the photon. No single diagram with three loops or more gets a number, only all together.
-- Neutrinos have no mass, so they do not mix. The phase in the mixing of quarks is there, but matter and antimatter differ by it only where a loop takes part, or two ways with different quarks end in the same place.
+- Neutrinos have no mass, so they do not mix. The phase in the mixing of quarks is there, but matter and antimatter differ by it only where a loop takes part, or two ways with different quarks end in the same place. The mirror only says how small the difference is.
 - The board takes any diagram, but the lab works out rates only for two in and two out, and for decays into two or three. Amplitudes it has for up to five lines outside, but not for five gluons, which have 32,768 choices of colour.
 - A decay into three that sends out light or a gluon, like $`Z \to e^-e^+\gamma`$, has no rate here. The softer the light, the more often it happens, without end. Only with loops, or a least energy that a detector sees, is there a number. `endless` in `feynman.js` says for which decays that is so.
 
@@ -355,6 +407,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/feynman.js` | all tree diagrams of a reaction, their amplitudes, cross sections and widths |
 | `demos/parts/diagram-levels.js` | the levels, their best rates, and how a board stands in one |
 | `demos/parts/diagram-numbers.js` | the amplitude of each diagram for an energy, an angle and spins, and how it is written |
+| `demos/parts/handedness.js` | left and right, how much the $W$ meets, and what a mirror shows |
 | `demos/parts/rates.js` | loops, $R$, and the decays of the Higgs |
 | `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
 | `demos/parts/diagram-equation.js` | the equation of a board, piece by piece, and the Lagrangian |

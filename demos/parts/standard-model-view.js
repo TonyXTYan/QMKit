@@ -11,6 +11,7 @@ import { called, numberLines, valueOf } from "./diagram-numbers.js";
 import { termsOf } from "./diagram-equation.js";
 import { termsOn, termsWith } from "./lagrangian.js";
 import { alike, drawSheet, equationFor, sheetPlace } from "./equation-sheet.js";
+import { calling, chosenHand, exists } from "./handedness.js";
 import { drawHues, keyHigh, lineIn, tinted } from "./diagram-colours.js";
 
 const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
@@ -50,8 +51,9 @@ export const keyOf = ({ w, h, head, room: low, params }) => {
 };
 /** The part of the stage that no button covers, and that the key of the colours leaves. `key` is how high that is, where it is not as wide as the picture. */
 export const room = ({ w, h, head = 0, room: low = 0, params, key = keyOf({ w, h, head, room: low, params }) }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20 - key];
-/** What all pictures on the stage have in common: the colours that are picked, with their key at the bottom. */
-export const coloured = (picture) => (c, state) => {
+/** What all pictures on the stage have in common: the colours that are picked, with their key at the bottom. The mirror has none, since a colour there would say nothing. */
+export const coloured = (picture) => (c, given) => {
+  const state = given.params.view === "mirror" ? { ...given, params: { ...given.params, colours: "plain" } } : given;
   const theme = tinted(state.theme, state.params.colours);
   picture(c, { ...state, theme });
   if (!theme.hue || !keyOf(state)) return;
@@ -620,8 +622,12 @@ function particles(c, state) {
   const it = tablePlaces(state);
   const near = meets(params.particle);
   ["first", "second", "third", "forces"].forEach((s, i) => words(c, s, it.box[0] + (i + 0.5) * it.cell[0] - 2, it.box[1] - 6, theme.soft, { size: 11, align: "center" }));
+  const { hand, side } = params;
+  const anti = side === "anti";
   for (const [id, [x, y, w, h]] of it.cells) {
     const p = kindOf(id);
+    const half = p.spin === 1 / 2;
+    const there = !half || exists(id, hand, side);
     const on = id === params.particle;
     const lit = on || near.has(id);
     if (on) {
@@ -630,26 +636,31 @@ function particles(c, state) {
     }
     c.strokeStyle = on || hasTerm(state, () => termsWith(id)) ? theme.strong : lit ? theme.soft : theme.line;
     c.lineWidth = on ? 2 : 1;
+    if (!there) c.setLineDash([3, 4]);
     c.strokeRect(x, y, w, h);
-    const hue = theme.hue?.line(id === "W" ? "W+" : id);
+    c.setLineDash([]);
+    const hue = there && theme.hue?.line(id === "W" ? "W+" : id);
     if (hue) {
       c.fillStyle = hue;
       c.fillRect(x + 1, y + 1, w - 2, h > 40 ? 4 : 3);
     }
-    const colour = lit ? theme.ink : theme.bar;
+    const colour = !there ? theme.rule : lit ? theme.ink : theme.bar;
     const big = min(30, 0.42 * h);
-    lettered(c, p.spin === 1 / 2 && p.kind === "lepton" ? p.name : letters(id === "W" ? "W" : id), x + w / 2, y + h / 2 - (h > 52 ? 8 : 2), { size: big, colour: on ? theme.strong : colour });
-    if (h > 52) words(c, massOf(p.mass), x + w / 2, y + h - 9, lit ? theme.soft : theme.rule, { size: min(11, 0.135 * w), align: "center" });
+    lettered(c, half && anti ? letters(`${id}~`) : half && p.kind === "lepton" ? p.name : letters(id === "W" ? "W" : id), x + w / 2, y + h / 2 - (h > 52 ? 8 : 2), { size: big, colour: on && there ? theme.strong : colour });
+    if (half && there && chosenHand(hand, side) && h > 34) words(c, "W", x + w - 5, y + 13, lit ? theme.ink : theme.soft, { size: min(11, 0.15 * w), align: "right", bold: true });
+    if (h > 52) words(c, there ? massOf(p.mass) : "not there", x + w / 2, y + h - 9, lit ? theme.soft : theme.rule, { size: min(11, 0.135 * w), align: "center" });
   }
   // The one that is picked
   const p = kindOf(params.particle);
   const [x, y, w] = it.sheet;
-  const rows = [["Charge", p.id === "W" ? "+1 or −1" : p.Q ? `${p.Q > 0 ? "+" : "−"}${abs(p.Q) === 1 ? "1" : `${Math.round(3 * abs(p.Q))}/3`}` : "0"], ["Mass", massOf(p.mass)], ["Spin", p.spin === 1 / 2 ? "½" : String(p.spin)], ["Colours", p.colours === 1 ? "none" : String(p.colours)]];
-  if (p.spin === 1 / 2) rows.push([it.small || !it.wide ? "T₃" : "Weak charge T₃", `${p.T3 > 0 ? "+½" : "−½"}${it.wide ? ", left hand only" : ""}`]);
+  const half = p.spin === 1 / 2;
+  const sign = half && anti ? -1 : 1;
+  const rows = [["Charge", p.id === "W" ? "+1 or −1" : p.Q ? `${sign * p.Q > 0 ? "+" : "−"}${abs(p.Q) === 1 ? "1" : `${Math.round(3 * abs(p.Q))}/3`}` : "0"], ["Mass", massOf(p.mass)], ["Spin", p.spin === 1 / 2 ? "½" : String(p.spin)], ["Colours", p.colours === 1 ? "none" : String(p.colours)]];
+  if (half) rows.push([it.small || !it.wide ? "T₃" : "Weak charge T₃", !exists(p.id, hand, side) ? "none like this" : chosenHand(hand, side) ? `${sign * p.T3 > 0 ? "+½" : "−½"}` : `0${it.wide ? ", so no W" : ""}`]);
   else if (p.id === "H") rows.push(["Meets itself", "yes"]);
   else rows.push(["Meets itself", p.id === "g" ? "yes" : p.id === "W" ? "yes" : "no"]);
-  lettered(c, p.kind === "lepton" ? p.name : letters(p.id === "W" ? "W" : p.id), x + 14, y + 22, { size: 30, colour: theme.strong });
-  words(c, NAMES[p.id], x + 40, y + 26, theme.ink, { size: 14 });
+  lettered(c, half && anti ? letters(`${p.id}~`) : p.kind === "lepton" ? p.name : letters(p.id === "W" ? "W" : p.id), x + 14, y + 22, { size: 30, colour: theme.strong });
+  words(c, half ? `${(it.wide ? w : 0.44 * w) > 250 ? `${hand}-handed ` : ""}${calling(p.id, side, NAMES)}` : NAMES[p.id], x + 40, y + 26, theme.ink, { size: it.wide || !(half && anti) ? 14 : 12 });
   rows.forEach(([k, s], i) => {
     words(c, k, x, y + 56 + 18 * i, theme.soft);
     words(c, s, x + (it.wide && !it.small ? 104 : 74), y + 56 + 18 * i, theme.ink);

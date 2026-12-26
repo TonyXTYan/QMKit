@@ -283,7 +283,7 @@ for (const demo of all.filter(({ compact }) => compact)) {
       await view.settled();
       assert.equal(view.params[demo.modes], value);
       const open = panel.children.filter((row) => ["label", "fieldset"].includes(row.tag) && !row.hidden).length;
-      assert.ok(open <= (value === "sandbox" ? 5 : 4), `${value} has ${open} settings in sight`);
+      assert.ok(open <= (["sandbox", "mirror"].includes(value) ? 5 : 4), `${value} has ${open} settings in sight`);
     }
     view.destroy();
     // What is hidden has to be so on the page too, where a rule for the layout of a row could show it again.
