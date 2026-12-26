@@ -3,6 +3,7 @@
 //
 //     node tests/js/demos/standard-model.test.mjs
 
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import demo, { gauge, worth } from "../../../demos/standard-model.js";
@@ -1406,6 +1407,8 @@ test("what is said of antimatter is what the picture shows: charges, where posit
 });
 
 test("a reaction can be taken to MadGraph and FeynCalc, with the numbers that make them agree", () => {
+  // The part of the page that has the file is a grid, which shows even when it is hidden, unless the style says otherwise.
+  assert.match(readFileSync(new URL("../../../demos/style.css", import.meta.url), "utf8"), /\.bench\[hidden\][^{}]*\{ display: none; \}/);
   const mad = handoff("madgraph", ["e", "e~"], ["m", "m~"], { E: 91.1879 });
   assert.equal(mad.file, "qmkit_e_ebar_to_mu_mubar.mg5");
   assert.match(mad.text, /^import model sm-full\ngenerate e- e\+ > mu- mu\+ QCD<=99 QED<=99$/m);

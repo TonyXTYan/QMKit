@@ -211,7 +211,7 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 .bench .editor { margin-top: 10px; }
 .bench .exact input { width: 4.6em; height: 36px; padding: 0 6px; font: inherit; text-align: center; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); }
 .bench .exact output { min-width: 2.2em; text-align: center; color: var(--ink); }
-.bench [hidden] { display: none; }
+.bench[hidden], .bench [hidden] { display: none; }
 .bench .sheet { display: grid; gap: 20px; padding-bottom: 16px; }
 .bench .sideways { overflow-x: auto; }
 .bench .readings { font-size: 13px; }
