@@ -11,6 +11,7 @@ const own = {
   carpet: ["states/#adding-states-up", "Adding states up"],
   "bloch-oscillations": ["atoms/#a-particle-in-a-lattice", "A particle in a lattice"],
   cat: ["interference/#a-state-in-two-places-and-how-it-fades", "A state in two places, and how it fades"],
+  decoherence: ["decoherence/", "Three ways to decohere"],
   "qubit-decoherence": ["small-systems/#loss", "Loss"],
   collapse: ["collapse/", "Quantum mechanics or collapse"],
   hydrogen: ["states/#hydrogen", "Hydrogen"],

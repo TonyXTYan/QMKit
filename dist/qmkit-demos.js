@@ -19140,6 +19140,938 @@ const it_ = define({
 return { default: it_ };
 })();
 
+// demos/parts/qubit-noise.js
+const m_demos_parts_qubit_noise_js = (() => {
+// What noise does to every state of a qubit at once, and to many single qubits whose average that is. No drawing and no page.
+//
+// The states of a qubit fill a ball: ρ = ½(1 + xσx + yσy + zσz), with the pure ones on its surface. Whatever noise does is linear in ρ, so it takes
+// the ball to an ellipsoid inside it, r → M r + b. Four matrices are enough to know M and b, and the library's master equation moves them:
+//
+//     dρ/dt = −i[H, ρ] + Σ (L ρ L† − ½{L†L, ρ}).
+//
+// docs/decoherence.md derives what comes out for each kind of noise, and decoherence.test.mjs holds the two against each other.
+
+const { qm } = m_demos_kit_qm_js;
+
+const { PI, cos, exp, floor, hypot, log, max, min, sin, sqrt } = Math;
+
+/** The Pauli matrices as the library takes them, row by row, and the axis that each turns about. */
+const PAULI = {
+  x: { re: [0, 1, 1, 0], im: [0, 0, 0, 0] },
+  y: { re: [0, 0, 0, 0], im: [0, -1, 1, 0] },
+  z: { re: [1, 0, 0, -1], im: [0, 0, 0, 0] },
+};
+const AXES = ["x", "y", "z"];
+const scaled = ({ re, im }, k) => ({ re: re.map((v) => v * k), im: im.map((v) => v * k) });
+
+/**
+ * The jumps of a qubit with state 0 at the top. Each rate is that of what fades, so all three are 1 − e^{−rate·t} through after a time t:
+ *   dephase      the part of the arrow across `axis` falls as e^{−rate·t}: L = √(rate/2) σ
+ *   depolarise   the whole arrow does: √(rate/4) times each of σx, σy and σz
+ *   damp         the excess of 1 over its share at rest does, and the part across z half as fast: √(rate(1 − warm)) |0⟩⟨1| and √(rate·warm) |1⟩⟨0|
+ */
+function jumpsOf({ dephase = 0, axis = "z", depolarise = 0, damp = 0, warm = 0 }) {
+  return [
+    [dephase / 2, PAULI[axis]],
+    ...AXES.map((a) => [depolarise / 4, PAULI[a]]),
+    [damp * (1 - warm), { re: [0, 1, 0, 0], im: [0, 0, 0, 0] }],
+    [damp * warm, { re: [0, 0, 1, 0], im: [0, 0, 0, 0] }],
+  ].filter(([rate]) => rate > 0).map(([rate, L]) => scaled(L, sqrt(rate)));
+}
+/** H of a qubit whose lower level is 0 and whose arrow goes round `turning` times in one unit of time, the way it does then: with the clock, seen from above. */
+const turningBy = (turning) => scaled(PAULI.z, -PI * turning);
+
+/** `{ m, b }`: where noise has taken every state after a time, r → m·r + b, with m row by row. */
+function imageOf(noise, t) {
+  const system = { H: turningBy(noise.turning ?? 0), jumps: jumpsOf(noise), times: [t] };
+  /** ½ Tr(σ · what the matrix A has become), for each of the three. */
+  const arrow = (A) => arrowOf(qm.lindblad.evolve({ ...system, rho: A })[0]).map((v) => v / 2);
+  const columns = AXES.map((a) => arrow(PAULI[a]));
+  return { m: [0, 1, 2].flatMap((i) => columns.map((c) => c[i])), b: arrow({ re: [1, 0, 0, 1], im: [0, 0, 0, 0] }) };
+}
+/** Tr(σ ρ) for σx, σy and σz: the Bloch vector of a density matrix. */
+const arrowOf = ({ re, im }) => [re[1] + re[2], im[2] - im[1], re[0] - re[3]];
+const moved = ({ m, b }, [x, y, z]) => [0, 1, 2].map((i) => m[3 * i] * x + m[3 * i + 1] * y + m[3 * i + 2] * z + b[i]);
+/** det m: how much of the ball's volume is left. */
+const volumeOf = ({ m: [a, b, c, d, e, f, g, h, i] }) => a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+const pointAt = (polar, azimuth) => [sin(polar) * cos(azimuth), sin(polar) * sin(azimuth), cos(polar)];
+
+/** The arrow from `start` at `steps` + 1 even times up to `end`. Noise forgets how it came to a state, so one short step does for all of them. */
+function pathOf(noise, start, end, steps) {
+  const step = imageOf(noise, end / steps);
+  const out = [start];
+  for (let k = 0; k < steps; k++) out.push(moved(step, out[k]));
+  return out;
+}
+
+// --- one qubit at a time -------------------------------------------------------------------------------------------------------------------
+
+const LUCK = { qubits: 400, steps: 240 };
+const EACH = 8; // numbers for each qubit and step: four from a normal distribution, for its turns, and four even ones, for its jumps
+/** Turns `n` about the unit axis `u` by an angle. */
+function turned(n, u, angle) {
+  const [c, s] = [cos(angle), sin(angle)];
+  const k = (u[0] * n[0] + u[1] * n[1] + u[2] * n[2]) * (1 - c);
+  return [
+    n[0] * c + (u[1] * n[2] - u[2] * n[1]) * s + u[0] * k,
+    n[1] * c + (u[2] * n[0] - u[0] * n[2]) * s + u[1] * k,
+    n[2] * c + (u[0] * n[1] - u[1] * n[0]) * s + u[2] * k,
+  ];
+}
+
+/** The chance in a run, for as many qubits and steps as there can be. */
+function throwLuck(random) {
+  const luck = new Float32Array(LUCK.qubits * LUCK.steps * EACH);
+  for (let q = 0; q < luck.length; q += EACH) {
+    for (let k = 0; k < 4; k += 2) {
+      const [r, a] = [sqrt(-2 * log(1 - random())), 2 * PI * random()];
+      luck[q + k] = r * cos(a);
+      luck[q + k + 1] = r * sin(a);
+    }
+    for (let k = 4; k < EACH; k++) luck[q + k] = random();
+  }
+  return luck;
+}
+
+/**
+ * How far noise from all sides turns a qubit about each axis, as a variance, so that the average of all shrinks by e^{−a}. A turn by the length of a vector of three
+ * such numbers takes the average to ⅓(1 + 2(1 − v)e^{−v/2}), which is e^{−a} for v = a only as long as a is small.
+ */
+function shakeOf(a) {
+  let v = a;
+  for (let k = 0; k < 4; k++) v += ((1 + 2 * (1 - v) * exp(-v / 2)) / 3 - exp(-a)) / (exp(-v / 2) * (1 - v / 3)); // Newton's
+  return v;
+}
+
+/**
+ * Qubits that each stay pure, and whose average is the arrow of `imageOf`. Noise in the phase and noise from all sides turn each one by small
+ * random angles. A qubit that loses its energy does so in one jump that gives off a quantum, and as long as none has come, 1 gets less likely.
+ *
+ * The luck is thrown once, so that a time always shows the same qubits, and they move only a little when a setting does. For each kind of noise by itself
+ * the average is right at every time, within a step too, but for the luck. Where kinds that do not commute act together they take turns, the outer ones in
+ * halves: a leak, the turning, the blur, the turning and the leak. That is off by the square of a step, less than 0.01 for all that the lab can be set to.
+ */
+class Single {
+  /** `luck` is from `throwLuck`. They all start at the place `from`, and at `end` the luck runs out. */
+  constructor(luck, noise, from, end, count) {
+    Object.assign(this, { luck, noise, dt: end / LUCK.steps, count, rows: [new Float32Array(3 * count)] });
+    for (let i = 0; i < count; i++) this.rows[0].set(from, 3 * i);
+    this.axis = AXES.map((a) => (a === (noise.axis ?? "z") ? 1 : 0));
+  }
+  /** Where all of them are at a time: x, y and z of one after the other. */
+  at(t) {
+    const steps = min(max(t / this.dt, 0), LUCK.steps);
+    const whole = min(floor(steps + 1e-9), LUCK.steps);
+    while (this.rows.length <= whole) this.rows.push(this.#step(this.rows.at(-1), this.rows.length - 1, 1));
+    const rest = steps - whole;
+    return rest > 1e-6 ? this.#step(this.rows[whole], whole, rest) : this.rows[whole].slice();
+  }
+  /** The share `part` of step k. The same luck counts for all of it, and random turns grow as the root of the time, so a jump stays done. */
+  #step(from, k, part) {
+    const { noise: { dephase = 0, depolarise = 0, damp = 0, warm = 0, turning = 0 }, dt, count, luck, axis } = this;
+    const out = new Float32Array(from.length);
+    const swing = -PI * turning * dt * part; // half of it
+    const blur = sqrt(2 * dephase * dt * part);
+    const shake = sqrt(shakeOf(depolarise * dt * part));
+    const lost = 1 - exp((-damp * dt * part) / 2); // in each half
+    const kept = sqrt(1 - lost);
+    for (let i = 0; i < count; i++) {
+      const q = (k * LUCK.qubits + i) * EACH;
+      let n = [from[3 * i], from[3 * i + 1], from[3 * i + 2]];
+      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 4], luck[q + 5]);
+      if (swing) n = turned(n, [0, 0, 1], swing);
+      if (blur) n = turned(n, axis, blur * luck[q]);
+      if (shake) {
+        const v = [luck[q + 1], luck[q + 2], luck[q + 3]];
+        const long = hypot(...v) || 1;
+        n = turned(n, v.map((a) => a / long), shake * long);
+      }
+      if (swing) n = turned(n, [0, 0, 1], swing);
+      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 6], luck[q + 7]);
+      const size = hypot(...n) || 1; // rounding errors only
+      out.set([n[0] / size, n[1] / size, n[2] / size], 3 * i);
+    }
+    return out;
+  }
+  /** Down with the chance that a quantum is given off, up with the chance that one is taken in, and otherwise the state after nothing has happened. */
+  #leak([x, y, z], lost, kept, warm, u, v) {
+    const [zero, one] = [(1 + z) / 2, (1 - z) / 2];
+    if (u < (1 - warm) * lost * one) return [0, 0, 1];
+    if (u > 1 - warm * lost * zero) return [0, 0, -1];
+    const [cold, hot] = [(1 - warm) * (1 - lost * one), warm * (1 - lost * zero)];
+    const [a, b] = v * (cold + hot) < cold ? [zero, one * (1 - lost)] : [zero * (1 - lost), one];
+    return [(x * kept) / (a + b), (y * kept) / (a + b), (a - b) / (a + b)];
+  }
+}
+const meanOf = (points) => {
+  const sum = [0, 0, 0];
+  points.forEach((v, q) => (sum[q % 3] += v));
+  return sum.map((v) => (3 * v) / points.length);
+};
+return { AXES, jumpsOf, turningBy, imageOf, arrowOf, moved, volumeOf, pointAt, pathOf, LUCK, throwLuck, shakeOf, Single, meanOf };
+})();
+
+// demos/parts/ball-image.js
+const m_demos_parts_ball_image_js = (() => {
+// The picture of a ball that a linear map has squeezed and moved, r → m·r + b, inside the ball that it was: for a `Globe` of kit/globe.js.
+// It is drawn from the map alone, so one that is flat, or has shrunk to a line or a point, is no trouble.
+
+const { phaseColour } = m_demos_kit_colour_js;
+const { pixels, polyline } = m_demos_kit_draw_js;
+const { moved } = m_demos_parts_qubit_noise_js;
+
+const { PI, abs, ceil, cos, floor, hypot, max, min, sin, sqrt } = Math;
+const LIGHT = [-0.4, 0.62, 0.67]; // to the right, up and towards the eye, as for the skin of a globe
+const LEAST = 1.3; // points: thinner than this it could not be seen
+// The bytes of linear light from 0 to 1, and the hues of a turn, worked out once.
+const SHADES = 2048;
+const BYTES = Uint8ClampedArray.from({ length: SHADES + 1 }, (_, i) => {
+  const v = i / SHADES;
+  return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+});
+const HUES = 720;
+const WHEEL = Float64Array.from({ length: 3 * HUES }, (_, i) => phaseColour(cos((2 * PI * floor(i / 3)) / HUES), sin((2 * PI * floor(i / 3)) / HUES))[i % 3]);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/**
+ * What the map looks like from where the globe is seen: `rim(angle)`, its outline on the picture, and `over(x, y)`, the point u of the unit ball whose
+ * image lies nearest to the eye there, written into `u`, or null outside.
+ */
+function seen(globe, { m, b }) {
+  const rows = [m.slice(0, 3), m.slice(3, 6), m.slice(6, 9)];
+  const through = (way) => [0, 1, 2].map((j) => way[0] * rows[0][j] + way[1] * rows[1][j] + way[2] * rows[2][j]);
+  const [g, h, back] = [through(globe.right), through(globe.up), through(globe.back)];
+  const thin = (LEAST / globe.radius) ** 2;
+  const [p, q, r] = [dot(g, g) + thin, dot(g, h), dot(h, h) + thin]; // the outline is the ellipse of this matrix
+  const det = p * r - q * q;
+  let depth = cross(g, h);
+  const long = hypot(...depth);
+  depth = long > 1e-9 ? depth.map((v) => v / long) : [0, 0, 0];
+  if (dot(depth, back) < 0) depth = depth.map((v) => -v);
+  const [x0, y0] = globe.put(b);
+  const root = sqrt(det);
+  const both = sqrt(p + r + 2 * root); // the root of the matrix, by the rule for two rows
+  return {
+    at: [x0, y0], reach: [sqrt(p) * globe.radius, sqrt(r) * globe.radius],
+    rim: (a) => [x0 + (globe.radius * ((p + root) * cos(a) + q * sin(a))) / both, y0 - (globe.radius * (q * cos(a) + (r + root) * sin(a))) / both],
+    /** Fills `u` with the middle of what lies behind each other there, and says how far out that is, squared: 1 at the rim. */
+    middle(x, y, u) {
+      const [s, t] = [(x - x0) / globe.radius, (y0 - y) / globe.radius];
+      const [k, l] = [(r * s - q * t) / det, (p * t - q * s) / det];
+      for (let i = 0; i < 3; i++) u[i] = k * g[i] + l * h[i];
+      return s * k + t * l;
+    },
+    over(x, y, u = [0, 0, 0]) {
+      const [s, t] = [(x - x0) / globe.radius, (y0 - y) / globe.radius];
+      const [k, l] = [(r * s - q * t) / det, (p * t - q * s) / det];
+      const out = s * k + t * l;
+      if (out >= 1) return null;
+      const d = sqrt(1 - out);
+      for (let i = 0; i < 3; i++) u[i] = k * g[i] + l * h[i] + d * depth[i];
+      return u;
+    },
+  };
+}
+/** The way out of the image at the image of u, not yet one long: the matrix of cofactors times u, which is there for flat maps too. */
+const cofactors = ({ m: [a, b, c, d, e, f, g, h, i] }) => [e * i - f * h, f * g - d * i, d * h - e * g, c * h - b * i, a * i - c * g, b * g - a * h, b * f - c * e, c * d - a * f, a * e - b * d];
+
+/** How many states of `ballCloud` lie behind each other at the share √s of the way out to the rim, against the middle. */
+const thickness = (s, rest) => (s < 1 ? (1 - s) ** (rest - 1.5) : 0);
+/**
+ * The same ball as a cloud, by how many states lie where. `rest` is how many levels the rest of a larger system has, of which the qubit is a part. If that system is
+ * in a pure state picked at random, all alike, the qubit's own states fill the ball with the density (1 − r²)^(rest − 2), so evenly for rest = 2, and for more the
+ * nearer to a bell curve. Seen through, that is (1 − s)^(rest − 3/2) at the share √s of the way out to the rim. A linear map moves the states and none is lost, so the
+ * cloud keeps its form on the ellipse. The thickest place of each picture has the same brightness. Hue is the phase of the mean state along the line of sight.
+ */
+function ballCloud(c, globe, theme, image, { rest = 6, keep, key = "", most = 170 }) {
+  const view = seen(globe, image);
+  const [w, h] = view.reach;
+  const [x0, y0] = [view.at[0] - w - 1, view.at[1] - h - 1];
+  const [wide, high] = [2 * w + 2, 2 * h + 2];
+  const fine = min(1.6, most / max(wide, high));
+  const [columns, rows] = [max(2, ceil(wide * fine)), max(2, ceil(high * fine))];
+  const { ground } = theme;
+  const { m, b } = image;
+  const u = [0, 0, 0];
+  const fill = (data) => {
+    for (let j = 0, q = 0; j < rows; j++) {
+      const y = y0 + ((j + 0.5) / rows) * high;
+      for (let i = 0; i < columns; i++, q += 4) {
+        const s = view.middle(x0 + ((i + 0.5) / columns) * wide, y, u);
+        const much = thickness(s, rest);
+        const px = m[0] * u[0] + m[1] * u[1] + m[2] * u[2] + b[0];
+        const py = m[3] * u[0] + m[4] * u[1] + m[5] * u[2] + b[1];
+        const pale = min(1.8 * sqrt(px * px + py * py), 1);
+        const at = 3 * (((Math.atan2(py, px) / (2 * PI) + 1) * HUES + 0.5) % HUES | 0);
+        for (let k = 0; k < 3; k++) {
+          const colour = WHEEL[at + k] * pale + 0.62 * (1 - pale);
+          const v = theme.light ? ground[k] - 1.15 * much * (1 - 0.8 * colour) : ground[k] + 0.95 * much * colour;
+          data[q + k] = BYTES[v <= 0 ? 0 : v >= 1 ? SHADES : (v * SHADES + 0.5) | 0];
+        }
+        data[q + 3] = 255;
+      }
+    }
+  };
+  pixels(c, { width: columns, height: rows, at: [x0, y0, wide, high], keep, key: [globe.yaw, globe.pitch, columns, rows, theme.name, rest, "cloud", key].join(), fill });
+}
+
+/** The circles of the globe round it, without what the image hides: the far halves, where they pass behind, unless it is no solid thing. */
+function circlesRound(c, globe, theme, image, solid = true) {
+  const view = seen(globe, image);
+  for (const f of [(a) => [cos(a), sin(a), 0], (a) => [cos(a), 0, sin(a)], (a) => [0, cos(a), sin(a)]]) {
+    let [run, was] = [[], null];
+    const end = () => {
+      if (run.length > 1) polyline(c, run, theme.veil(was === "near" ? 0.32 : 0.12), 1);
+      run = [];
+    };
+    for (let i = 0; i <= 120; i++) {
+      const p = f((i * PI) / 60);
+      const at = globe.put(p);
+      const now = globe.near(p) ? "near" : solid && view.over(...at) ? "hidden" : "far";
+      if (now !== was) {
+        if (run.length && now !== "hidden" && was !== "hidden") run.push(at);
+        end();
+        was = now;
+      }
+      if (now !== "hidden") run.push(at);
+    }
+    end();
+  }
+}
+
+/**
+ * Its lit skin, its circles and its outline. Hue is the phase of the state at each place, and pales towards the axis, where there is none.
+ * It covers what is there, so it goes first, and `circlesRound` after it. `keep` and `key` are as in `pixels`. `most` is how many pixels the skin gets each way.
+ */
+function ballImage(c, globe, theme, image, { keep, key = "", most = 170 }) {
+  const view = seen(globe, image);
+  const turn = cofactors(image);
+  const facing = ([x, y, z]) => dot([0, 3, 6].map((r) => turn[r] * x + turn[r + 1] * y + turn[r + 2] * z), globe.back) >= 0;
+  const [w, h] = view.reach;
+  const [x0, y0] = [view.at[0] - w - 1, view.at[1] - h - 1];
+  const [wide, high] = [2 * w + 2, 2 * h + 2];
+  const fine = min(1.6, most / max(wide, high));
+  const [columns, rows] = [max(2, ceil(wide * fine)), max(2, ceil(high * fine))];
+  const { ground } = theme;
+  const paper = [0, 1, 2].map((k) => theme.tone(k, 0));
+  const { m, b } = image;
+  const { right, up, back } = globe;
+  const u = [0, 0, 0];
+  const fill = (data) => {
+    // Every pixel in plain numbers, for there are some 100,000 in a frame.
+    for (let j = 0, q = 0; j < rows; j++) {
+      const y = y0 + ((j + 0.5) / rows) * high;
+      for (let i = 0; i < columns; i++, q += 4) {
+        for (let k = 0; k < 3; k++) data[q + k] = paper[k];
+        data[q + 3] = 255;
+        if (!view.over(x0 + ((i + 0.5) / columns) * wide, y, u)) continue;
+        const [ux, uy, uz] = [u[0], u[1], u[2]];
+        const nx = turn[0] * ux + turn[1] * uy + turn[2] * uz;
+        const ny = turn[3] * ux + turn[4] * uy + turn[5] * uz;
+        const nz = turn[6] * ux + turn[7] * uy + turn[8] * uz;
+        const size = sqrt(nx * nx + ny * ny + nz * nz);
+        const d = size > 1e-9 ? abs(nx * back[0] + ny * back[1] + nz * back[2]) / size : 1;
+        const lit = size > 1e-9 ? max(((nx * right[0] + ny * right[1]) * LIGHT[0] + (nx * up[0] + ny * up[1] + nz * up[2]) * LIGHT[1]) / size + d * LIGHT[2], 0) : LIGHT[2];
+        const px = m[0] * ux + m[1] * uy + m[2] * uz + b[0];
+        const py = m[3] * ux + m[4] * uy + m[5] * uz + b[1];
+        const round = min(sqrt(px * px + py * py), 1);
+        const h = 3 * (((Math.atan2(py, px) / (2 * PI) + 1) * HUES + 0.5) % HUES | 0);
+        const edge = 1 - d;
+        for (let k = 0; k < 3; k++) {
+          const colour = WHEEL[h + k] * round + 0.5 * (1 - round);
+          const v = theme.light ? ground[k] - (0.42 + 0.4 * (1 - lit)) * (1 - 0.92 * colour) : ground[k] + (0.13 + 0.46 * lit + 0.3 * edge * edge) * colour;
+          data[q + k] = BYTES[v <= 0 ? 0 : v >= 1 ? SHADES : (v * SHADES + 0.5) | 0];
+        }
+      }
+    }
+  };
+  pixels(c, { width: columns, height: rows, at: [x0, y0, wide, high], keep, key: [globe.yaw, globe.pitch, columns, rows, theme.name, key].join(), fill });
+
+  // Circles of latitude and longitude of the ball that it was, carried along: only the side that faces the eye.
+  const line = (f) => {
+    let run = [];
+    const end = () => {
+      if (run.length > 1) polyline(c, run, theme.veil(0.3), 1);
+      run = [];
+    };
+    for (let i = 0; i <= 48; i++) {
+      const u = f((i * PI) / 24);
+      if (facing(u)) run.push(globe.put(moved(image, u)));
+      else end();
+    }
+    end();
+  };
+  if (max(w, h) > 5) {
+    for (const z of [-0.5, 0, 0.5]) line((a) => [sqrt(1 - z * z) * cos(a), sqrt(1 - z * z) * sin(a), z]);
+    for (let k = 0; k < 4; k++) line((a) => [sin(a) * cos((k * PI) / 4), sin(a) * sin((k * PI) / 4), cos(a)]);
+  }
+  polyline(c, Array.from({ length: 73 }, (_, i) => view.rim((i * PI) / 36)), theme.veil(0.75), 1.5);
+}
+return { thickness, ballCloud, circlesRound, ballImage };
+})();
+
+// demos/parts/spin-ball.js
+const m_demos_parts_spin_ball_js = (() => {
+// The ball of one spin, small enough for nine on a board: an arrow in three dimensions, with a look of its own for each of the six ways
+// along the axes, and their names in kets where they are asked for.
+
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { SERIF, disc, polyline } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+
+const { PI, cos, hypot, max, sin } = Math;
+/** Seen so that x comes towards you and y goes to the right. So +x is short and near, −x short and far, and ±y long, one to each side. */
+const VIEW = { yaw: 2.04, pitch: 0.5 };
+/** `[axis, sign]`, with axis 1, 2 or 3 for x, y or z, as a point of the ball. */
+const vector = ([axis, sign]) => [1, 2, 3].map((k) => (k === axis ? sign : 0));
+const SIX = [1, 2, 3].flatMap((axis) => [[axis, 1], [axis, -1]]);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Hue is the phase, which is the angle round the equator. Up and down have none. */
+const tint = (theme, v) => (hypot(v[0], v[1]) < 0.02 ? theme.strong : css(phaseColour(v[0], v[1])));
+
+/** The state of a spin along `[axis, sign]`, as a ket with its middle at (x, y): an arrow up for +1 and down for −1, and its axis below.
+ *  All but the letter is drawn as lines, for few fonts have the arrows. */
+function ket(c, x, y, [axis, sign], size, style) {
+  const at = (u, v) => [x + u * size, y - v * size];
+  const line = max(1, 0.075 * size);
+  polyline(c, [at(-0.68, 0.52), at(-0.68, -0.52)], style, line);
+  polyline(c, [at(-0.36, -0.42 * sign), at(-0.36, 0.42 * sign)], style, 1.15 * line);
+  polyline(c, [at(-0.56, 0.16 * sign), at(-0.36, 0.44 * sign), at(-0.16, 0.16 * sign)], style, 1.15 * line);
+  polyline(c, [at(0.48, 0.52), at(0.68, 0), at(0.48, -0.52)], style, line);
+  c.font = `italic ${(0.78 * size).toFixed(1)}px ${SERIF}`;
+  c.textAlign = "center";
+  c.textBaseline = "alphabetic";
+  c.fillStyle = style;
+  c.fillText("xyz"[axis - 1], ...at(0.14, -0.52));
+}
+
+/** The outline round some points. */
+function hull(points) {
+  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const half = (list) => {
+    const out = [];
+    for (const p of list) {
+      while (out.length > 1 && (out.at(-1)[0] - out.at(-2)[0]) * (p[1] - out.at(-2)[1]) <= (out.at(-1)[1] - out.at(-2)[1]) * (p[0] - out.at(-2)[0])) out.pop();
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+function area(c, points, fill, edge = null, width = 1, dash = []) {
+  c.beginPath();
+  points.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p)));
+  c.closePath();
+  if (fill) {
+    c.fillStyle = fill;
+    c.fill();
+  }
+  if (!edge) return;
+  c.strokeStyle = edge;
+  c.lineWidth = width;
+  c.setLineDash(dash);
+  c.stroke();
+  c.setLineDash([]);
+}
+
+class SpinBall extends Globe {
+  constructor(at, radius) {
+    super(VIEW, at, radius);
+  }
+  /** Where a word belongs that is `far` radii from the middle, the way that `v` goes on the picture. */
+  beside(v, far) {
+    const [x, y] = this.put(v);
+    const d = hypot(x - this.x, y - this.y);
+    return [this.x + ((x - this.x) * far * this.radius) / d, this.y + ((y - this.y) * far * this.radius) / d];
+  }
+  /** The ball, its level circle and the three axes. The four ends of the level ones have the colour that an arrow there has. */
+  glass(c, theme, { filled = false, line = 1 } = {}) {
+    const { x, y, radius } = this;
+    disc(c, x, y, radius, filled ? theme.veil(0.16) : null, theme.veil(filled ? 0.6 : 0.4), line);
+    const level = Array.from({ length: 49 }, (_, i) => this.put([cos((i * PI) / 24), sin((i * PI) / 24), 0]));
+    area(c, level.slice(0, -1), theme.veil(0.06));
+    this.circle(c, theme, (a) => [cos(a), sin(a), 0], [0.4, 0.2]);
+    if (filled) return;
+    for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) polyline(c, [this.put(v.map((q) => -q)), this.put(v)], theme.veil(0.2), line);
+    const was = c.globalAlpha;
+    c.globalAlpha = 0.75 * was;
+    for (const it of SIX.slice(0, 4)) disc(c, ...this.put(vector(it)), max(1.4, 0.05 * radius), tint(theme, vector(it)), tint(theme, vector(it)), 0);
+    c.globalAlpha = was;
+  }
+  /** An arrow in three dimensions: thick and with its point to you when it comes near, thin and with its back to you when it goes away. */
+  spear(c, theme, v, { strength = 1, hollow = false } = {}) {
+    const { back, radius } = this;
+    const size = hypot(...v);
+    const u = v.map((q) => q / size);
+    const near = dot(u, back);
+    const [long, wide] = [0.42, 0.155];
+    const e = cross(u, Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]);
+    const e1 = e.map((q) => q / hypot(...e));
+    const e2 = cross(u, e1);
+    const neck = v.map((q, k) => q - long * u[k]);
+    const swell = 1 + 0.22 * near;
+    const ring = Array.from({ length: 24 }, (_, i) => this.put(neck.map((q, k) => q + wide * swell * (e1[k] * cos((i * PI) / 12) + e2[k] * sin((i * PI) / 12)))));
+    const colour = tint(theme, v);
+    const was = c.globalAlpha;
+    c.globalAlpha = was * strength;
+    const [ax, ay] = [this.x, this.y];
+    const [bx, by] = this.put(neck);
+    const far = hypot(bx - ax, by - ay) || 1;
+    const [nx, ny] = [-(by - ay) / far, (bx - ax) / far];
+    const [w0, w1] = [0.035 * radius, 0.05 * swell * radius].map((w) => max(w, 0.7));
+    const shaft = [[ax - nx * w0, ay - ny * w0], [bx - nx * w1, by - ny * w1], [bx + nx * w1, by + ny * w1], [ax + nx * w0, ay + ny * w0]];
+    const line = max(1, 0.03 * radius);
+    const parts = [
+      () => (hollow ? polyline(c, [[ax, ay], [bx, by]], colour, 1.6 * line, [3, 3]) : area(c, shaft, colour)),
+      () => area(c, hull([...ring, this.put(v)]), hollow ? theme.paper : colour, hollow ? colour : theme.paper, hollow ? 1.3 * line : 0.7 * line),
+      () => near < -0.05 && area(c, ring, hollow ? theme.paper : colour, hollow ? colour : theme.paper, line),
+    ];
+    if (near < -0.05) parts.push(parts.shift()); // it goes away, so its shaft is in front of its head
+    if (strength < 1) parts.unshift(() => {
+      c.globalAlpha = was;
+      area(c, hull([...ring, this.put(v)]), theme.paper);
+      c.globalAlpha = was * strength;
+    });
+    for (const part of parts) part();
+    c.globalAlpha = was;
+  }
+  /** The kets of some directions, beside the ends of their arrows. `lit` is the one that the arrow has, if it has one. */
+  names(c, theme, list, size, lit = null) {
+    for (const it of list) {
+      const own = lit && String(lit) === String(it);
+      const [x, y] = this.beside(vector(it), it[0] === 3 ? 1.4 : it[0] === 2 ? 1 + (1.02 * size) / this.radius : 1 + (0.9 * size) / this.radius);
+      const aside = it[0] === 3 ? 0.2 * this.radius + size : 0; // the marks of up and down have that place
+      ket(c, x + aside, y, it, size, own ? theme.strong : theme.soft);
+    }
+  }
+}
+return { VIEW, vector, SIX, ket, SpinBall };
+})();
+
+// demos/decoherence.js
+const m_demos_decoherence_js = (() => {
+// Three kinds of noise on one qubit, side by side, and what each does to all states at once: the Bloch ball is squeezed to a needle, shrinks to
+// its middle, or is drawn up to a pole. Or many single qubits that each stay pure, and whose average is the arrow that gets shorter.
+
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, percent, polyline } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { ballCloud, ballImage, circlesRound } = m_demos_parts_ball_image_js;
+const { SIX, ket, vector } = m_demos_parts_spin_ball_js;
+const { LUCK, Single, imageOf, meanOf, moved, pathOf, pointAt, throwLuck, volumeOf } = m_demos_parts_qubit_noise_js;
+
+const { PI, acos, atan2, hypot, max, min, round, sqrt } = Math;
+const PATH = 120; // steps in which the way of the arrow is drawn
+const FRESH = 0.12; // microseconds for which a jump leaves a streak
+const RATES = ["dephase", "depolarise", "damp"];
+const NAMES = { dephase: "Dephasing", depolarise: "Depolarising", damp: "Amplitude damping", together: "All at once" };
+/** Which kinds of noise a picture shows, one ball for each. */
+const shownBy = (kind) => (kind === "three" ? RATES : [kind]);
+/** The settings of one ball: its own rate and no other, or all three. */
+const noiseOf = (id, p) => ({
+  ...Object.fromEntries(RATES.map((name) => [name, id === name || id === "together" ? p[name] : 0])), axis: p.axis, warm: p.warm, turning: p.turning,
+});
+const radians = (degrees) => (degrees * PI) / 180;
+const at = (name) => (p) => p.kind === "three" || p.kind === "together" || p.kind === name;
+
+/** One qubit under each kind of noise, with a clock in microseconds. */
+class Noisy {
+  t = 0;
+  #random;
+  #luck = null;
+  constructor(params, { random = Math.random } = {}) {
+    this.#random = random;
+    this.set(params);
+  }
+  set(params) {
+    this.params = params;
+    this.end = params.span;
+    this.t = min(this.t, this.end);
+    this.start = pointAt(radians(params.polar), radians(params.azimuth));
+    this.balls = shownBy(params.kind).map((id) => {
+      const noise = noiseOf(id, params);
+      const path = pathOf(noise, this.start, this.end, PATH);
+      return { id, noise, path, lengths: path.map((v) => hypot(...v)) };
+    });
+    // The three kinds have the same luck, but each uses numbers of its own.
+    if (params.show === "qubits") {
+      this.#luck ??= throwLuck(this.#random);
+      for (const ball of this.balls) ball.single = new Single(this.#luck, ball.noise, this.start, this.end, params.qubits);
+    }
+    return true;
+  }
+  seek(t) {
+    this.t = min(max(t, 0), this.end);
+  }
+  advance(by) {
+    this.seek(this.t + by);
+  }
+  frame() {
+    const { t, end, start } = this;
+    return {
+      t, end, start,
+      balls: this.balls.map(({ id, noise, path, lengths, single }) => {
+        const image = imageOf(noise, t);
+        const arrow = moved(image, start);
+        const length = hypot(...arrow);
+        const [qubits, before] = single ? [single.at(t), single.at(max(t - FRESH, 0))] : [null, null];
+        return { id, noise, image, arrow, length, purity: (1 + length * length) / 2, volume: volumeOf(image), path, lengths, qubits, before, mean: qubits && meanOf(qubits) };
+      }),
+    };
+  }
+}
+
+/** Where each kind of noise leaves every state in the end. */
+function rest({ id, noise }) {
+  if (id === "dephase") return noise.dephase === 0 ? "nothing happens" : noise.axis === "z" || noise.turning === 0 ? `ends on the ${noise.axis} axis` : "ends at the centre";
+  if (id === "depolarise") return noise.depolarise === 0 ? "nothing happens" : "ends at the centre";
+  if (id === "damp") return noise.damp === 0 ? "nothing happens" : noise.warm === 0 ? "ends at |0⟩, pure again" : noise.warm > 0.495 ? "ends at the centre" : "ends below |0⟩, mixed";
+  return "";
+}
+
+/** What becomes of the whole ball, or of single qubits, with the settings as they are. */
+const WHOLE = {
+  dephase: ({ axis, turning }) => (axis === "z" || turning === 0
+    ? `Dephasing squeezes the ball to a needle along ${axis}. ${axis === "z" ? "Only the phase between 0 and 1 is lost, so no state moves up or down, and 0 and 1 themselves are left alone." : `States along ${axis} are left alone, and the phase between them is lost.`}`
+    : `The noise is about ${axis}, but the qubit turns about z, so no axis is safe any more and the ball shrinks to its middle.`),
+  depolarise: () => "Depolarising noise comes from all sides alike. The ball stays round and shrinks to its centre, where nothing is known of the qubit.",
+  damp: ({ warm }) => (warm === 0
+    ? "Amplitude damping lets the energy leak away. The whole ball is drawn up to the state 0, so every state ends pure, although nearly all are mixed on the way."
+    : `With warm surroundings the qubit also takes energy in, so the ball settles at a point ${warm > 0.495 ? "in the middle" : "below the pole"}, which is a mixture.`),
+};
+const ONES = {
+  dephase: ({ axis, turning }) => (axis === "z" || turning === 0
+    ? "Each qubit wanders round the axis by itself, always on the surface. Once they point every way round, their average has no phase left."
+    : `Each qubit wanders round ${axis} by itself while all of them turn about z. That spreads them over the whole surface, and the average of all directions is the centre.`),
+  depolarise: () => "Each qubit takes small random turns about every axis. They spread over the whole surface, and the average of all directions is the centre.",
+  damp: ({ warm }) => `As long as a qubit gives off nothing, it creeps up, because that makes 1 less likely. Once it gives off its quantum it jumps to 0.${warm > 0 ? " Warm surroundings make some jump back to 1." : " Some never jump and only creep, but all end at 0, so their average is pure."}`,
+};
+/** The same for one of three, in a few words. */
+const EACH = {
+  dephase: ({ axis, turning }) => (axis === "z" || turning === 0 ? `dephasing squeezes it to a needle along ${axis}` : "dephasing shrinks it to its centre, because the qubit turns"),
+  depolarise: () => "depolarising shrinks it to its centre",
+  damp: ({ warm }) => (warm === 0 ? "amplitude damping draws it up to the state 0" : `amplitude damping takes it to ${warm > 0.495 ? "the centre" : "a point below the state 0"}, because the surroundings are warm`),
+};
+const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
+const capital = (words) => words[0].toUpperCase() + words.slice(1);
+
+/** The story under the picture, from the rates and settings that it is drawn with. */
+function storyOf(balls, { show, edge, rest: levels }) {
+  const ones = show === "qubits";
+  const [{ id, noise }] = balls;
+  const still = ones ? ["the qubits only turn, and stay as pure as they were", "nothing happens to them"] : ["the ball only turns, and stays as large as it was", "nothing happens to it"];
+  const quiet = `Without noise ${still[noise.turning > 0 ? 0 : 1]}.`;
+  let story;
+  if (id === "together") {
+    const on = RATES.filter((name) => noise[name] > 0);
+    if (!on.length) story = quiet;
+    else if (on.length === 1) story = (ones ? ONES : WHOLE)[on[0]](noise);
+    else story = `${capital(listed(on.map((name) => NAMES[name].toLowerCase())))} act on the same qubit, each at its own rate.${noise.damp > 0 ? " Real qubits are like that: energy leaks out, and the phase is blurred besides." : ""}`;
+  } else if (balls.length === 1) story = noise[id] > 0 ? (ones ? ONES : WHOLE)[id](noise) : quiet;
+  else if (ones) story = "Every dot is one qubit, and it stays pure: it never leaves the surface. The arrow is their average, and only that can get shorter. Each kind of noise sends the dots its own way.";
+  else {
+    const on = balls.filter((it) => it.noise[it.id] > 0);
+    const off = balls.filter((it) => !(it.noise[it.id] > 0));
+    story = `Every ball began full, with all states in it. ${on.length ? `${capital(listed(on.map((it) => EACH[it.id](it.noise))))}.` : ""}${off.length ? `${on.length ? " " : ""}${capital(listed(off.map((it) => NAMES[it.id].toLowerCase())))} ${off.length > 1 ? "are" : "is"} switched off.` : ""}`;
+  }
+  if (ones || edge !== "soft") return story;
+  return `${story} The cloud shows how many states lie where. ${levels === 2 ? "With 2 levels in the rest they began spread evenly through the ball, and the cloud pales to its rim because there is less of the ball to look through." : "It has no edge, because few of them began nearly pure."}`;
+}
+
+const START = { polar: 115, azimuth: 75 };
+const it_ = define({
+  name: "decoherence",
+  title: "Three ways to decohere",
+  tab: "Decoherence",
+  line: "Dephasing, depolarising and damping: what each does to the whole Bloch ball.",
+  modes: "show",
+  thumb: { from: 0, to: 4, seconds: 7, hold: 0.6, width: 560 },
+  params: {
+    show: choice("Show", [["states", "Every state"], ["qubits", "Single qubits"]], "states"),
+    edge: choice("Draw them", [["sharp", "With a sharp edge"], ["soft", "As a soft cloud"]], "sharp", { look: true, when: (p) => p.show === "states" }),
+    kind: choice("Kind of noise", [["three", "All three, side by side"], ["dephase", "Dephasing"], ["depolarise", "Depolarising"], ["damp", "Amplitude damping"], ["together", "All at once, on one qubit"]], "three"),
+    polar: range("Start: angle from the state 0", [0, 180, 1], START.polar, { text: (v) => `${v}°` }),
+    azimuth: range("Start: phase", [0, 359, 1], START.azimuth, { text: (v) => `${v}°` }),
+    dephase: range("Rate of dephasing", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("dephase") }),
+    depolarise: range("Rate of depolarising", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("depolarise") }),
+    damp: range("Rate of damping, 1/T₁", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("damp") }),
+    turning: range("The qubit turns", [0, 2, 0.05], 0, { text: (v) => (v ? `${v.toFixed(2)} times a µs` : "not at all") }),
+    rest: range("Levels of the rest, for the soft cloud", [2, 20, 1], 6, { advanced: true, whole: true, look: true, when: (p) => p.show === "states" && p.edge === "soft", note: "The cloud has the states of a qubit that is part of a larger system in a random pure state. With 2 levels in the rest, all of the ball is equally likely. With more, the qubit is more entangled and the cloud gathers in the middle." }),
+    names: choice("Names on the balls", [["poles", "0 and 1"], ["all", "Every direction"]], "poles", { look: true, note: "|↑z⟩ is up along z, the state 0, and |↓z⟩ down. So for x and y, where the arrow lies level." }),
+    warm: range("Share in 1 once damping is over", [0, 0.5, 0.01], 0, { advanced: true, text: (v) => percent(v), when: at("damp"), note: "Zero for cold surroundings. At one half they are so hot that 0 and 1 are equally likely." }),
+    axis: choice("Dephasing is about the axis", [["z", "z"], ["x", "x"], ["y", "y"]], "z", { advanced: true, when: at("dephase"), note: "About z it blurs the phase between 0 and 1. About x it flips one into the other at random times." }),
+    qubits: range("Single qubits in each ball", [10, LUCK.qubits, 10], 160, { advanced: true, whole: true, when: (p) => p.show === "qubits", note: "Four times as many bring their average twice as close to the arrow." }),
+    span: range("Length of the run", [2, 12, 0.5], 5, { advanced: true, text: (v) => `${v.toFixed(1)} µs` }),
+  },
+  presets: {
+    "Pure, mixed, pure again": { kind: "damp", polar: 180, azimuth: 0, damp: 0.8, warm: 0, turning: 0 },
+    "Spiralling in": { kind: "three", polar: 90, azimuth: 0, dephase: 0.6, depolarise: 0.6, damp: 0.6, turning: 0.6, axis: "z", warm: 0 },
+    "Nothing for dephasing to do": { kind: "three", polar: 0, azimuth: 0, axis: "z" },
+    "Random flips": { kind: "dephase", axis: "x", polar: 60, azimuth: 60, turning: 0 },
+    "A real qubit": { kind: "together", polar: 90, azimuth: 0, dephase: 0.4, depolarise: 0, damp: 0.3, warm: 0.05, turning: 0.5, axis: "z" },
+  },
+  clock: { unit: "µs", rest: 1.6, step: 0.1, pace: () => 0.55 },
+  still: 1.1,
+  scrub: { label: "Time", step: 0.01, text: (t) => `${t.toFixed(2)} µs` },
+  simulate: (params, more) => new Noisy(params, more),
+  readings: ({ balls }) => Object.fromEntries(balls.flatMap(({ id, arrow, length, purity, volume }) => [
+    [`${id}X`, arrow[0]], [`${id}Y`, arrow[1]], [`${id}Z`, arrow[2]], [`${id}Length`, length], [`${id}Purity`, purity], [`${id}Volume`, volume],
+  ])),
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: 2.04, pitch: 0.3 }), // x comes towards you and y goes to the right, as on the board of gate-noughts.js,
+      low: -1.2,
+      high: 1.2,
+      label: "Bloch balls, one for each kind of noise, each with an arrow for the state it started from. What the noise has done to each is told in the words beside it. The ring at the start can be dragged. Arrow keys turn the view.",
+      scroll: "free",
+      hand: {
+        scroll: "free",
+        down(p, { keep }) {
+          const near = p.touch ? 30 : 18;
+          const i = keep.starts?.findIndex(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < near) ?? -1;
+          if (i < 0) return false;
+          keep.held = { i, side: keep.starts[i].side, out: false };
+          return true;
+        },
+        move(p, { keep }, view) {
+          const { held } = keep;
+          if (!held || !keep.starts?.[held.i]) return false;
+          view.set(startUnder(keep.starts[held.i].ball, p, held));
+          return true;
+        },
+        up: (p, { keep }) => Boolean(delete keep.held),
+        cancel: (p, { keep }) => Boolean(delete keep.held),
+        over(p, { keep }) {
+          const on = !p.touch && Boolean(keep.starts?.some(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < 18));
+          if (on === Boolean(keep.over)) return false;
+          keep.over = on;
+          return true;
+        },
+        leave(p, { keep }) {
+          if (!keep.over) return false;
+          keep.over = false;
+          return true;
+        },
+      },
+    }),
+    chart: canvas(chart, { label: "The length of the arrow against time, for each kind of noise. 1 is a pure state" }),
+  },
+  words: [
+    "Every state of a qubit is a point of this ball, the pure ones on its surface and the mixtures inside. Decoherence is not always a way to the centre. Where a state ends depends on what disturbs it.",
+    STORY,
+    "Drag the ring to start from another state.",
+  ],
+  tell: ({ balls }, params) => {
+    const alone = balls.length === 1 ? balls[0] : null;
+    const ones = params.show === "qubits";
+    return {
+      story: storyOf(balls, params),
+      figure: alone ? [alone.length.toFixed(2), "length of the arrow, 1 for a pure state"] : [balls.map(({ length }) => length.toFixed(2)).join(" · "), "length of the arrow in each ball"],
+      key: `Length of the arrow against time. 1 is a pure state.${balls.some(({ id, noise, lengths }) => id === "damp" && noise.warm === 0 && noise.damp > 0 && min(...lengths) < 0.995) ? " Under amplitude damping it comes back." : ""}`,
+      rows: [
+        ...balls.map(({ id, purity }) => [balls.length > 1 ? `Purity: ${NAMES[id].toLowerCase()}` : "Purity, Tr ρ²", percent(purity)]),
+        ...(ones ? balls.map(({ id, mean, arrow }) => [balls.length > 1 ? `Average of the dots is off by: ${NAMES[id].toLowerCase()}` : "Average of the dots is off by", hypot(...mean.map((v, k) => v - arrow[k])).toFixed(3)])
+          : balls.map(({ id, volume }) => [balls.length > 1 ? `Ball left: ${NAMES[id].toLowerCase()}` : "Of the ball's volume is left", percent(volume)])),
+        ...(ones ? balls.filter(({ id, noise }) => id === "damp" && noise.warm === 0).map(({ qubits }) => ["Qubits that have come to 0", `${qubits.reduce((n, v, q) => n + (q % 3 === 2 && v > 1 - 1e-6), 0)} of ${qubits.length / 3}`]) : []),
+      ],
+    };
+  },
+  notes: [
+    ["The model", "One qubit with the state 0, at the top, as its ground state, and the master equation dρ/dt = −(i/ħ)[H, ρ] + Σ (LρL† − ½{L†L, ρ}). Dephasing at the rate Γ has L = √(Γ/2) σz, depolarising √(Γ/4) times each of σx, σy and σz, and damping L = √Γ |0⟩⟨1|. With these factors, a share 1 − e^(−Γt) of what each kind takes is gone after a time t."],
+    ["Sharp edge or soft cloud", "The sharp shape is exact: every state of the ball has come to some point of it, and no state lies outside. It doesn't say how likely each is, because that depends on how the states were made. The soft cloud takes one answer that is natural. Let the qubit be a part of a larger system, whose other part has K levels, and let that system be in a pure state picked at random. The states of the qubit then have the density (1 − r²)^(K−2) in the ball. For K = 2 that fills the ball evenly. For more it is 0 at the surface, and from K = 6 or so it is close to a bell curve. Noise carries it along like the ball itself. The thickest place is always drawn equally bright."],
+    ["What happens to the arrow", "Write p = 1 − e^(−Γt). Dephasing: (x, y, z) → ((1−p)x, (1−p)y, z). Depolarising: (1−p)(x, y, z). Damping: (√(1−p) x, √(1−p) y, 1 − (1−p)(1−z)). Each is linear, so the ball turns into an ellipsoid, and damping also moves its middle."],
+    ["Mixed on the way, pure at the end", "Damping starts and ends with a pure state. From the state 1 the arrow goes straight up through the centre: there it is as likely to have decayed as not, and nobody knows which. So the length of the arrow, or the purity ½(1 + r²), says how much is known of the state, and not how far decoherence has come."],
+    ["T₁ and T₂", "Damping alone has T₁ = 1/Γ and T₂ = 2T₁, since the phase fades half as fast as the energy. Dephasing shortens T₂ and leaves T₁ alone: 1/T₂ = 1/2T₁ + 1/Tφ. So T₂ can't be longer than 2T₁. In the ball: damping can't draw it up without squeezing it at least that much, or some states would come out of the ball."],
+    ["The single qubits", "Each dot is one qubit with its own luck, and stays pure all along. The average over all of them, ρ, is what the arrow shows, and it is all that a measurement can tell of a qubit whose luck nobody knows. Other stories have the same average. Dephasing could also be a rare sudden flip of the phase, and damping looks different if the light that comes out is measured in another way. So the dots are one way to tell it, and the arrow is what they have in common."],
+    ["Why this isn't always random", "The dots make decoherence look like ignorance. It can also come from entanglement: the surroundings take a record of the qubit, and nothing random happens to the two together. The qubit by itself then has the same ρ, and the same arrow."],
+    ["Colours and names", "The colour is the phase between 0 and 1: pink along +x, gold along +y, green along −x and blue along −y. It pales towards the axis, where there is no phase left. x comes towards you and y goes to the right at first. |0⟩ is |↑z⟩ and |1⟩ is |↓z⟩."],
+    ["Next to the other labs", "Qubits decohering follows one state of up to 40 qubits, as a Wigner function on the ball. Bloch sphere has a single qubit driven by pulses. Here all states of one qubit are in the picture at once."],
+    ["How it is worked out", "The library solves the master equation for four matrices, σx, σy, σz and 1. As noise is linear, they fix what becomes of every state. The dots take 240 steps in a run. For each kind of noise by itself their average is right at every time, but for the luck of so few. Where kinds act together that disturb each other, the steps add an error of less than 0.01."],
+  ],
+});
+
+/** The start that a pointer means on a ball: under it, on the side that was held. Over the rim it comes round to the other side. */
+function startUnder(ball, p, held) {
+  let [a, b] = [(p.x - ball.x) / ball.radius, (ball.y - p.y) / ball.radius];
+  const far = hypot(a, b);
+  if (far > 1) {
+    [a, b] = [a / far, b / far];
+    if (!held.out) held.side = -held.side;
+  }
+  held.out = far > 1;
+  const d = far > 1 ? 0 : held.side * sqrt(max(1 - a * a - b * b, 0));
+  const v = [0, 1, 2].map((k) => a * ball.right[k] + b * ball.up[k] + d * ball.back[k]);
+  const polar = round((acos(min(max(v[2], -1), 1)) * 180) / PI);
+  return { polar, ...(polar > 0 && polar < 180 ? { azimuth: (round((atan2(v[1], v[0]) * 180) / PI) + 360) % 360 } : {}) };
+}
+
+/** What the shapes are, in one line over them. */
+const SAYS = {
+  sharp: "Each shape holds every state that a qubit can be in by now",
+  soft: "Thickest where most states lie, for a qubit in a larger random system",
+  qubits: "Each dot is one qubit, and the arrow is their average",
+};
+
+/**
+ * Where the balls go: one row, one column, or two and one, whichever leaves them largest. A picture too low for words as well is `bare`: it has balls and nothing
+ * else, between the rows of buttons, or behind them if they leave no room at all.
+ */
+function layoutOf(count, { w, h, room = 0, head = 0 }) {
+  const lay = (top, high, words) => {
+    const [radius, rows] = (count === 1 ? [[1]] : [[3], [2, 1], [1, 1, 1]]).map((rows) => {
+      const cell = [w / max(...rows), high / rows.length];
+      return [min(cell[0] / 2 / 1.16, (cell[1] - words) / 2 / 1.24, 210), rows];
+    }).reduce((a, b) => (b[0] > a[0] * 1.02 ? b : a));
+    const cell = high / rows.length;
+    return {
+      radius, line: head + 15, bare: words === 0,
+      balls: rows.flatMap((n, j) => Array.from({ length: n }, (_, i) => {
+        // Not all the way to the edges of a wide picture.
+        const wide = min(w / n, radius * 2.9);
+        const middle = top + j * cell + cell / 2;
+        return { x: w / 2 + (i - (n - 1) / 2) * wide, y: middle - words / 2, words: middle - words / 2 + radius * 1.24 };
+      })),
+    };
+  };
+  // Under a line of words, and with some under each ball.
+  const full = lay(head + 22, h - room - head - 26, w < 520 ? 36 : 42);
+  if (full.radius >= 12) return full;
+  const between = lay(head, h - room - head, 0);
+  if (between.radius >= 6) return between;
+  const all = lay(0, max(h, 1), 0);
+  return { ...all, radius: max(all.radius, 0.2) };
+}
+
+function draw(c, state) {
+  const { frame: { balls, start: from, t, end }, params, angle, theme, w, keep, hands } = state;
+  const { radius, balls: places, line, bare } = layoutOf(balls.length, state);
+  const small = radius < 80;
+  keep.skins ??= {};
+  const starts = [];
+  balls.forEach((it, i) => {
+    const { id, image, arrow, path, qubits } = it;
+    const place = places[i];
+    const ball = new Globe(angle, [place.x, place.y], radius);
+    if (qubits) {
+      ball.circles(c, theme);
+      dots(c, ball, theme, it, false);
+    } else {
+      const soft = params.edge === "soft";
+      (soft ? ballCloud : ballImage)(c, ball, theme, image, { rest: params.rest, keep: (keep.skins[i] ??= {}), key: [...image.m, ...image.b].map((v) => v.toFixed(5)).join() });
+      circlesRound(c, ball, theme, image, !soft);
+    }
+    disc(c, ball.x, ball.y, radius, null, theme.veil(0.32), 1);
+    if (!bare) ends(c, ball, theme, params.names === "all", small ? 13 : 16);
+
+    // The way of the arrow's tip: what it has done, and what is still to come.
+    const done = (t / end) * (path.length - 1);
+    const [past, next] = [path.slice(0, Math.floor(done) + 1), path.slice(Math.ceil(done))];
+    polyline(c, [arrow, ...next].map((v) => ball.put(v)), theme.veil(0.55), 1.3, [2, 4]);
+    [...past, arrow].forEach((v, k, all) => {
+      if (k) polyline(c, [ball.put(all[k - 1]), ball.put(v)], css(phaseColour(v[0], v[1])), small ? 2 : 2.6);
+    });
+    if (qubits) dots(c, ball, theme, it, true);
+    ball.arrow(c, theme, arrow, { tip: small ? 6 : 8, width: small ? 2.4 : 3 });
+    const at = ball.put(from);
+    const near = ball.near(from);
+    disc(c, ...at, small ? 7 : 9, null, hands && keep.over ? theme.strong : theme.veil(near ? 0.9 : 0.5), hands && (keep.over || keep.held) ? 2.5 : 1.5);
+    starts.push({ at, ball, side: near ? 1 : -1 });
+    if (bare) return;
+
+    c.textAlign = "center";
+    c.textBaseline = "alphabetic";
+    c.font = `${small ? 13 : 15}px ${SANS}`;
+    c.fillStyle = theme.ink;
+    const most = min(w, radius * 2.6);
+    c.fillText(NAMES[id], place.x, place.words + (small ? 12 : 14), most);
+    c.font = `${small ? 11 : 12.5}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.fillText(rest(it), place.x, place.words + (small ? 27 : 32), most);
+  });
+  keep.starts = starts;
+  if (bare) return;
+  c.textAlign = "center";
+  c.font = `${w < 520 ? 11.5 : 13}px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.fillText(SAYS[params.show === "qubits" ? "qubits" : params.edge], w / 2, line, w - 16);
+}
+
+/** The ends of the axes. Those of the level ones have the colour that an arrow there has, so that +x, −x, +y and −y can be told apart from any side. */
+function ends(c, ball, theme, all, size) {
+  for (const it of SIX) {
+    const v = vector(it);
+    const [axis, sign] = it;
+    const at = ball.put(v);
+    const near = ball.near(v);
+    if (axis < 3) {
+      const was = c.globalAlpha;
+      c.globalAlpha = was * (near ? 1 : 0.45);
+      disc(c, ...at, max(2, ball.radius / 42), css(phaseColour(v[0], v[1])));
+      c.globalAlpha = was;
+    }
+    if (!all && (axis === 3 || sign > 0)) ball.letters(c, theme, [[axis === 3 ? (sign > 0 ? "|0⟩" : "|1⟩") : "xy"[axis - 1], v, axis === 3 ? 1.14 : 1 + (0.8 * size) / ball.radius]], size);
+    if (!all) continue;
+    // Beside its end, away from the middle of the ball as it is seen, and under it where the end is right in front.
+    const [dx, dy] = [at[0] - ball.x, at[1] - ball.y];
+    const far = hypot(dx, dy);
+    const [ux, uy] = far > 0.2 * ball.radius ? [dx / far, dy / far] : [0, 1];
+    ket(c, at[0] + ux * size * 0.95, at[1] + uy * size * (axis === 3 ? 1.25 : 0.9), it, 0.9 * size, near ? theme.ink : theme.soft);
+  }
+}
+
+/** The single qubits on the far half of a ball, or on the near one. Those at one place are one larger dot, and a fresh jump leaves a streak. */
+function dots(c, ball, theme, { qubits, before }, near) {
+  const size = max(1.5, ball.radius / 52);
+  const colourOf = (v) => (hypot(v[0], v[1]) < 0.02 ? theme.grain : css(phaseColour(v[0], v[1])));
+  const spots = new Map();
+  const jumps = new Map();
+  for (let i = 0; i < qubits.length; i += 3) {
+    const v = [qubits[i], qubits[i + 1], qubits[i + 2]];
+    if (ball.near(v) !== near) continue;
+    const key = v.map((q) => round(200 * q)).join();
+    if (spots.has(key)) spots.get(key).count++;
+    else spots.set(key, { v, count: 1 });
+    const u = [before[i], before[i + 1], before[i + 2]];
+    if (Math.abs(v[2]) > 1 - 1e-6 && hypot(v[0] - u[0], v[1] - u[1], v[2] - u[2]) > 0.25) jumps.set(`${key} ${u.map((q) => round(40 * q)).join()}`, [u, v]);
+  }
+  const was = c.globalAlpha;
+  c.globalAlpha = was * (near ? 0.5 : 0.25);
+  for (const [u, v] of jumps.values()) polyline(c, [ball.put(u), ball.put(v)], colourOf(u), 1.2);
+  c.globalAlpha = was * (near ? 0.92 : 0.35);
+  for (const { v, count } of spots.values()) disc(c, ...ball.put(v), size * count ** 0.27, colourOf(v));
+  c.globalAlpha = was;
+}
+
+const DASHES = { dephase: [], depolarise: [7, 4], damp: [2, 3], together: [] };
+function chart(c, { frame: { balls, t, end }, theme, w, h }) {
+  const [x, y] = [(s) => (s / end) * w, (v) => h - 2 - v * (h - 16)];
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  polyline(c, [[0, y(1)], [w, y(1)]], theme.line, 1);
+  polyline(c, [[x(t), y(0)], [x(t), y(1)]], theme.veil(0.4), 1);
+  c.font = `11px ${SANS}`;
+  c.textBaseline = "alphabetic";
+  balls.forEach(({ id, lengths, length }) => {
+    polyline(c, lengths.map((v, k) => [(k / (lengths.length - 1)) * w, y(v)]), theme.strong, 1.8, DASHES[id]);
+    disc(c, x(t), y(length), 3.5, theme.strong);
+  });
+  if (balls.length === 1) return;
+  // A legend along the top, with the dashes themselves.
+  let at = 0;
+  for (const { id } of balls) {
+    polyline(c, [[at, 5], [at + 22, 5]], theme.strong, 1.8, DASHES[id]);
+    c.fillStyle = theme.soft;
+    c.textAlign = "left";
+    c.fillText(NAMES[id], at + 27, 9);
+    at += 27 + c.measureText(NAMES[id]).width + 14;
+  }
+}
+return { default: it_, shownBy, noiseOf, Noisy, storyOf, layoutOf };
+})();
+
 // demos/density-matrix.js
 const m_demos_density_matrix_js = (() => {
 // A density matrix to pull at. Every entry off the diagonal is an arrow, and a density matrix is not just any table of numbers: pull one
@@ -23728,145 +24660,6 @@ const takes = (position, side, what) => {
   return what === "tie" ? ahead < 0.15 : ahead > -0.05;
 };
 return { LINES, ALL, GATES, NAMES, spins, gate, reduced, certain, arrows, sure, shared, links, collapse, boards, LEAD, start, fresh, RULES, winner, lines, over, open, allowed, moves, leads, all, chances, key, careful, careless, ordinary, takes };
-})();
-
-// demos/parts/spin-ball.js
-const m_demos_parts_spin_ball_js = (() => {
-// The ball of one spin, small enough for nine on a board: an arrow in three dimensions, with a look of its own for each of the six ways
-// along the axes, and their names in kets where they are asked for.
-
-const { css, phaseColour } = m_demos_kit_colour_js;
-const { SERIF, disc, polyline } = m_demos_kit_draw_js;
-const { Globe } = m_demos_kit_globe_js;
-
-const { PI, cos, hypot, max, sin } = Math;
-/** Seen so that x comes towards you and y goes to the right. So +x is short and near, −x short and far, and ±y long, one to each side. */
-const VIEW = { yaw: 2.04, pitch: 0.5 };
-/** `[axis, sign]`, with axis 1, 2 or 3 for x, y or z, as a point of the ball. */
-const vector = ([axis, sign]) => [1, 2, 3].map((k) => (k === axis ? sign : 0));
-const SIX = [1, 2, 3].flatMap((axis) => [[axis, 1], [axis, -1]]);
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-/** Hue is the phase, which is the angle round the equator. Up and down have none. */
-const tint = (theme, v) => (hypot(v[0], v[1]) < 0.02 ? theme.strong : css(phaseColour(v[0], v[1])));
-
-/** The state of a spin along `[axis, sign]`, as a ket with its middle at (x, y): an arrow up for +1 and down for −1, and its axis below.
- *  All but the letter is drawn as lines, for few fonts have the arrows. */
-function ket(c, x, y, [axis, sign], size, style) {
-  const at = (u, v) => [x + u * size, y - v * size];
-  const line = max(1, 0.075 * size);
-  polyline(c, [at(-0.68, 0.52), at(-0.68, -0.52)], style, line);
-  polyline(c, [at(-0.36, -0.42 * sign), at(-0.36, 0.42 * sign)], style, 1.15 * line);
-  polyline(c, [at(-0.56, 0.16 * sign), at(-0.36, 0.44 * sign), at(-0.16, 0.16 * sign)], style, 1.15 * line);
-  polyline(c, [at(0.48, 0.52), at(0.68, 0), at(0.48, -0.52)], style, line);
-  c.font = `italic ${(0.78 * size).toFixed(1)}px ${SERIF}`;
-  c.textAlign = "center";
-  c.textBaseline = "alphabetic";
-  c.fillStyle = style;
-  c.fillText("xyz"[axis - 1], ...at(0.14, -0.52));
-}
-
-/** The outline round some points. */
-function hull(points) {
-  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  const half = (list) => {
-    const out = [];
-    for (const p of list) {
-      while (out.length > 1 && (out.at(-1)[0] - out.at(-2)[0]) * (p[1] - out.at(-2)[1]) <= (out.at(-1)[1] - out.at(-2)[1]) * (p[0] - out.at(-2)[0])) out.pop();
-      out.push(p);
-    }
-    return out.slice(0, -1);
-  };
-  return [...half(sorted), ...half(sorted.reverse())];
-}
-function area(c, points, fill, edge = null, width = 1, dash = []) {
-  c.beginPath();
-  points.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p)));
-  c.closePath();
-  if (fill) {
-    c.fillStyle = fill;
-    c.fill();
-  }
-  if (!edge) return;
-  c.strokeStyle = edge;
-  c.lineWidth = width;
-  c.setLineDash(dash);
-  c.stroke();
-  c.setLineDash([]);
-}
-
-class SpinBall extends Globe {
-  constructor(at, radius) {
-    super(VIEW, at, radius);
-  }
-  /** Where a word belongs that is `far` radii from the middle, the way that `v` goes on the picture. */
-  beside(v, far) {
-    const [x, y] = this.put(v);
-    const d = hypot(x - this.x, y - this.y);
-    return [this.x + ((x - this.x) * far * this.radius) / d, this.y + ((y - this.y) * far * this.radius) / d];
-  }
-  /** The ball, its level circle and the three axes. The four ends of the level ones have the colour that an arrow there has. */
-  glass(c, theme, { filled = false, line = 1 } = {}) {
-    const { x, y, radius } = this;
-    disc(c, x, y, radius, filled ? theme.veil(0.16) : null, theme.veil(filled ? 0.6 : 0.4), line);
-    const level = Array.from({ length: 49 }, (_, i) => this.put([cos((i * PI) / 24), sin((i * PI) / 24), 0]));
-    area(c, level.slice(0, -1), theme.veil(0.06));
-    this.circle(c, theme, (a) => [cos(a), sin(a), 0], [0.4, 0.2]);
-    if (filled) return;
-    for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) polyline(c, [this.put(v.map((q) => -q)), this.put(v)], theme.veil(0.2), line);
-    const was = c.globalAlpha;
-    c.globalAlpha = 0.75 * was;
-    for (const it of SIX.slice(0, 4)) disc(c, ...this.put(vector(it)), max(1.4, 0.05 * radius), tint(theme, vector(it)), tint(theme, vector(it)), 0);
-    c.globalAlpha = was;
-  }
-  /** An arrow in three dimensions: thick and with its point to you when it comes near, thin and with its back to you when it goes away. */
-  spear(c, theme, v, { strength = 1, hollow = false } = {}) {
-    const { back, radius } = this;
-    const size = hypot(...v);
-    const u = v.map((q) => q / size);
-    const near = dot(u, back);
-    const [long, wide] = [0.42, 0.155];
-    const e = cross(u, Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]);
-    const e1 = e.map((q) => q / hypot(...e));
-    const e2 = cross(u, e1);
-    const neck = v.map((q, k) => q - long * u[k]);
-    const swell = 1 + 0.22 * near;
-    const ring = Array.from({ length: 24 }, (_, i) => this.put(neck.map((q, k) => q + wide * swell * (e1[k] * cos((i * PI) / 12) + e2[k] * sin((i * PI) / 12)))));
-    const colour = tint(theme, v);
-    const was = c.globalAlpha;
-    c.globalAlpha = was * strength;
-    const [ax, ay] = [this.x, this.y];
-    const [bx, by] = this.put(neck);
-    const far = hypot(bx - ax, by - ay) || 1;
-    const [nx, ny] = [-(by - ay) / far, (bx - ax) / far];
-    const [w0, w1] = [0.035 * radius, 0.05 * swell * radius].map((w) => max(w, 0.7));
-    const shaft = [[ax - nx * w0, ay - ny * w0], [bx - nx * w1, by - ny * w1], [bx + nx * w1, by + ny * w1], [ax + nx * w0, ay + ny * w0]];
-    const line = max(1, 0.03 * radius);
-    const parts = [
-      () => (hollow ? polyline(c, [[ax, ay], [bx, by]], colour, 1.6 * line, [3, 3]) : area(c, shaft, colour)),
-      () => area(c, hull([...ring, this.put(v)]), hollow ? theme.paper : colour, hollow ? colour : theme.paper, hollow ? 1.3 * line : 0.7 * line),
-      () => near < -0.05 && area(c, ring, hollow ? theme.paper : colour, hollow ? colour : theme.paper, line),
-    ];
-    if (near < -0.05) parts.push(parts.shift()); // it goes away, so its shaft is in front of its head
-    if (strength < 1) parts.unshift(() => {
-      c.globalAlpha = was;
-      area(c, hull([...ring, this.put(v)]), theme.paper);
-      c.globalAlpha = was * strength;
-    });
-    for (const part of parts) part();
-    c.globalAlpha = was;
-  }
-  /** The kets of some directions, beside the ends of their arrows. `lit` is the one that the arrow has, if it has one. */
-  names(c, theme, list, size, lit = null) {
-    for (const it of list) {
-      const own = lit && String(lit) === String(it);
-      const [x, y] = this.beside(vector(it), it[0] === 3 ? 1.4 : it[0] === 2 ? 1 + (1.02 * size) / this.radius : 1 + (0.9 * size) / this.radius);
-      const aside = it[0] === 3 ? 0.2 * this.radius + size : 0; // the marks of up and down have that place
-      ket(c, x + aside, y, it, size, own ? theme.strong : theme.soft);
-    }
-  }
-}
-return { VIEW, vector, SIX, ket, SpinBall };
 })();
 
 // demos/gate-noughts.js
@@ -53740,6 +54533,7 @@ const catchElectron = m_demos_catch_js.default;
 const collapse = m_demos_collapse_js.default;
 const condensate = m_demos_condensate_js.default;
 const coolingArcade = m_demos_cooling_arcade_js.default;
+const decoherence = m_demos_decoherence_js.default;
 const densityMatrix = m_demos_density_matrix_js.default;
 const eigenstates = m_demos_eigenstates_js.default;
 const epr = m_demos_epr_js.default;
@@ -53788,7 +54582,7 @@ const zeno = m_demos_zeno_js.default;
 const { know } = m_demos_kit_known_js;
 
 const demos = [
-  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
+  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
