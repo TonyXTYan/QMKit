@@ -64,7 +64,7 @@ The formulas with loops are taken from the integral on: the shift of the charge 
 - **The gauge.** Photon and gluon have Feynman's gauge term, W and Z are in unitary gauge. That tree diagrams give the same in another gauge is shown only in the cases above, in which a momentum in place of a polarisation gives 0.
 - **The width of a line inside.** The code gives W, Z, top quark and Higgs a width, so that nothing is divided by 0 at a peak. With it `travel` is no longer the inverse of the free part. That is an approximation of the lab.
 - **Factors for the strong force** in the Higgs decays into quarks and gluons are numbers from the literature.
-- **The code, and rounding.** That the functions in `demos/parts/` do what is written here is checked with numbers, not proved. So is that Newton's steps in `gauss` find every zero.
+- **The code, and rounding.** That the functions in `demos/parts/` do what is written here is not proved. [`bridge/parts/feynman.py`](bridge/parts/feynman.py) checks it, whenever the lab or the proofs change: it solves the field equations of `StandardFields` with fields that anticommute, without any diagrams, and compares with what the lab gives. In 32 reactions that is $ℳ$ itself for every choice of helicities, sign and phase included, and in 14 with quarks and gluons it is $\lvertℳ\rvert^2$ over all colours. All nineteen kinds of vertex are among them, and they agree to twelve digits. Also only checked is that Newton's steps in `gauss` find every zero.
 
 ## What turned up
 

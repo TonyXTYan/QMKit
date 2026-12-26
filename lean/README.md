@@ -82,6 +82,11 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | At every filling of the Standard Model's vertices charge, quarks and leptons are kept, and so they are over the outer lines of any diagram, loops or not | `StandardModel.vertices_balance`, `StandardModel.diagram_balance` | the Standard Model lab |
 | The equation for the strong coupling is its running with two loops, and has one solution | `StandardModel.running_solves`, `StandardModel.running_one` | the same |
 | The seven diagrams of the electron's magnetism with two loops add up to the same in every gauge | `TwoLoops.sum_seven` | the same |
+| In [quantum pool](../docs/quantum-pool.md), `meets` gives the first time at which two balls touch, and a hit keeps momentum, energy and angular momentum and undoes itself | `Pool.meets_first`, `Pool.meets_never`, `Pool.knock_keeps`, `Pool.knock_twice` | the pool lab |
+| Beams drawn from a Gaussian wave are spread as the wave is, whenever it is cut, and those that have met nothing land where $\lvert\psi\rvert^2$ says | `Pool.beam_law`, `Pool.flight_law`, `Pool.beams_land` | the same |
+| Thinning the branches by lot gives every branch its own weight on average, keeps exactly as many as there is room for, and leaves the sum of the weights as it was | `Pool.kept_mean`, `Pool.kept_whole`, `Pool.room_right` | the same |
+| The collapse leaves every branch its weight on average, until the code drops those below a millionth, which moves no chance by more than what is dropped. What it does to a wave is what a weak reading of its place does, the kick $\hbar^2/4V$ included | `Pool.weigh_mean`, `Pool.drop_small`, `Pool.read_wave`, `Pool.read_square`, `Pool.read_rate` | the same |
+| **What the pool leaves out.** A cushion's fringes move no chance by more than $e^{-d^2/2\sigma^2}$, with $d$ the distance of the wave's middle from it. Branches added as chances and not as waves move none by more than the overlaps of the other balls' waves, $e^{-d^2/8s^2}$ for one whose middle is $d$ apart in two of them | `Pool.mirror_error`, `Pool.records`, `Pool.recoil` | the same |
 
 ## What is not
 
@@ -108,6 +113,7 @@ These are the main statements about the time step, the grid, the solvers, feedba
 - **A mask that is 0, and the loop with $g$.** `masked_error` needs $w > 0$ everywhere. The equation with $g\lvert\psi\rvert^2$ is not linear, and its step has no bound here.
 - **The path integrator of the pilot wave.** There is exactly one path from each start (`SlitPaths.path_exists`, `SlitPaths.path_unique`), and the lab's tables of chance say where it ends. How well the lab's steps follow it is tested: the share at the end of a path is that at its start to better than $10^{-8}$.
 - **The sum behind `share` for a ball.** The integral that it adds up is proved, for every body and for the ball (`Collapse.loss_ball`). That 10 or 20 points on each stretch are enough is tested. The limits that experiments set have no proof.
+- **Waves that bend round a pool ball.** The beams hit as hard discs do. `tests/symbolic/pool.py` holds them against the exact waves in numbers, and [the guide](../docs/quantum-pool.md) has the table. That 400 and 10 beams are enough is tested. Readings are proved for a table without edges (`Pool.read_square`). That the code then sets a middle beyond a cushion on it, and moves apart balls that lie in each other, are rules of the lab.
 - **The clocks' physics.** The redshifts are to first order in $1/c^2$, and the proofs start from them. What the lasers do to the phase of a falling atom itself is not in them.
 
 The error bound shows the order for certain, and is a useful number only for smooth potentials or coarse grids: it is about
@@ -141,6 +147,9 @@ In the tunnelling lab, `averageT` added up 1200 wave numbers. Behind two thick w
 
 Smaller ones: `wells.finite` divided by 0 for a well of the depth $10^{-16}$, and lost digits of the energy before that. `levels.follow` in Python ended in a recursion error where $H$ jumps right at the time 0. The Galton lab said that a board that is watched at every row gives the bell curve. With the ball coming in from both sides and a phase between them its first peg still interferes, and the curve is another one (`Galton.first_peg`).
 
+In quantum pool, two, both found by comparing the odds with many ordinary shots, and mended before the lab was published. A look gave a ball a sharp place and left its velocity just as sharp, which Heisenberg does not allow: right after the strike it made one shot go in 91% of the time instead of 77%.
+And of a ball that lies against a cushion, the beams that started beyond the cushion had not been turned round, so it dropped in 3% of the shots instead of 5%.
+
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on $dt$ from $k_x$
 alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
 for $dt$ below 0.01357, just under the 0.014 in use. Running the lab's own code at 0.014, with the default pillar and with a high
@@ -148,7 +157,7 @@ wide one, less than one part in ten million of the wave ends up at the spurious 
 
 ## Symbolic checks
 
-The SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
+These SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
 
 - `feedback.py` starts from the master equation of a watched oscillator and derives every closed form of `feedback`: the filter, `variances`, `purity`, `control`
   and its price, `energy`, `floor`, their limits, and the integrals in `stepper`. It holds them against the library's own Python code, which it runs on symbols.
@@ -200,6 +209,7 @@ python3 tests/symbolic/hofstadter.py      # the formulas of the Hofstadter lab; 
 python3 tests/symbolic/standard-model.py  # the diagrams of the Standard Model lab; needs SymPy, NumPy and Node
 python3 tests/symbolic/standard-model-equations.py  # the equations that it writes; needs NumPy and Node
 python3 tests/symbolic/two-loops.py       # the electron's magnetism with two loops; needs SymPy and Node
+python3 tests/symbolic/pool.py            # the formulas of quantum pool, and its beams against exact waves; needs SymPy and NumPy
 ```
 
 `bridge/model.py` is the Lean definitions written out in NumPy by hand, and so is each `_model.py` in `bridge/parts/`, which goes with the cases beside it. If a definition changes in one, change it in the other.
