@@ -23,6 +23,7 @@ const own = {
   bell: ["interference/#correlations-no-list-can-hold", "Correlations no list can hold"],
   eraser: ["interference/#a-record-of-the-path", "A record of the path"],
   ghost: ["interference/#a-picture-from-light-that-missed-the-object", "A picture from light that missed the object"],
+  spdc: ["spdc/", "Photon pairs from a crystal"],
   "hong-ou-mandel": ["interference/#two-photons-one-mirror", "Two photons, one mirror"],
   "reference-frames": ["interference/#the-frame-can-be-in-two-places-too", "The frame can be in two places too"],
   "gravity-entanglement": ["gravity-entanglement/", "Entangled by gravity"],

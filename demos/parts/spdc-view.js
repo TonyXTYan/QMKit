@@ -452,7 +452,7 @@ function joint(c, { frame, params: p, theme, keep }, box) {
     small(c, theme);
     c.textAlign = "center";
     c.fillText(`purity of one photon ${percent(f.pure)}`, bx + bw / 2, by + bh + 18);
-  } else none(c, theme, p, [bx - 20, by, bw + 20, bh], pulsed(p) ? (f.pure ? `Some ${round(1 / f.pure)} of them, all small` : "Hundreds of them, all small") : "Endlessly many: a laser of one colour ties the two photons' colours together");
+  } else none(c, theme, p, [bx - 20, by, bw + 20, bh], pulsed(p) ? (f.pure > 0.5 ? `Mostly one, with a purity of ${percent(f.pure)}` : f.pure ? `Some ${round(1 / f.pure)} of them, all small` : "A great many, all small") : "Endlessly many: a laser of one colour ties the two photons' colours together");
 
   title(c, theme, at.two[2] < 210 ? "At a half mirror" : "At a half mirror: how often they part", at.two);
   const [dx, dy, dw, dh] = inner(at.two);

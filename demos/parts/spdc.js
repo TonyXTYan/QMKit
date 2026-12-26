@@ -294,9 +294,10 @@ export function jointOf(it, p, aim) {
   const options = optionsOf(p, aim);
   const pair = pairOf(it, options);
   let f = joint(it, { n: JOINT, ...options });
-  // A pump of one colour makes a line without width. It is drawn as wide as a point of the picture, and what is worked out from it isn't
-  const thin = pair.wide < 0.75 * f.step;
-  if (thin) f = joint(it, { n: JOINT, ...options, reach: f.reach, width: (options.width * 0.75 * f.step) / pair.wide });
+  // A pump of one colour makes a line without width, and a long crystal under a broad pump nearly one. It is drawn as wide as a point of the picture, and what is worked out isn't
+  const [line, edge] = [(0.75 * f.step) / pair.wide, (f.step * pair.steep(f.reach)) / 1.6];
+  const thin = line > 1 || edge > 1;
+  if (thin) f = joint(it, { n: JOINT, ...options, reach: f.reach, width: options.width * max(line, 1), length: options.length / max(edge, 1) });
   const pure = pulsed(p) ? purity(it, options) : null;
   const weights = pure !== null && pure > 0.09 && !thin ? schmidt(f).weights.slice(0, 12) : null;
   const sums = new Float64Array(f.f.length);
@@ -472,9 +473,9 @@ export class Spdc {
   }
   #ask() {
     const { bin, params: p, twins } = this;
-    const chance = 2 * bothPass(p.polariser * DEGREE, (bin * PI) / (ANGLES - 1), twins.alike);
+    const chance = bothPass(p.polariser * DEGREE, (bin * PI) / (ANGLES - 1), twins.alike);
     this.each[bin][0]++;
-    if (this.random() * 2 < chance) this.each[bin][1]++;
+    if (this.random() < chance) this.each[bin][1]++;
   }
   frame() {
     const { n, told, latest, seen, shots, kinds, landed, tuning, joint: f, dip, dots, twins, each } = this;

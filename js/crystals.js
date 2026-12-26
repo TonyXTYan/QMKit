@@ -3,7 +3,7 @@
 // In JavaScript only: it stands beside qmkit.js and is no part of the library that every implementation has. docs/spdc.md says more.
 //
 //     import { cut, matchAngle, colours } from "./crystals.js";
-//     const angle = matchAngle({ crystal: "bbo", type: "I" }, { pump: 0.405 });            // 0.500 rad, 28.7°
+//     const angle = matchAngle({ crystal: "bbo", type: "I" }, { pump: 0.405 });            // 0.503 rad, 28.7°
 //     const it = cut({ crystal: "ktp", type: "0", period: 3.5, temperature: 40 });
 //     colours(it, { pump: 0.405 });                                                          // [0.78…, 0.84…]
 //
@@ -349,6 +349,14 @@ export function pairOf(it, { pump, width, length, signal = 2 * pump, q = [0, 0],
     most: Math.min(s0, p - s0) - Math.min(turn(1.25 * it.of.to), 0.5 * Math.min(s0, p - s0)),
     /** Δk·length/2 */
     lag: (s, i) => ((kp(s + i) - ks(s) - ki(i) - G) * length) / 2,
+    /** The most that Δk·length/2 changes per rad/fs, of either photon, on a square that goes `far` to each side: a grid has to be finer than what that turns by about 2. */
+    steep(far) {
+      const h = 1e-6;
+      return Math.max(...[-far, 0, far].flatMap((v) => {
+        const [s, i] = [s0 + v, p - s0 - v];
+        return [this.lag(s + h, i) - this.lag(s - h, i), this.lag(s, i + h) - this.lag(s, i - h)].map((d) => Math.abs(d) / (2 * h));
+      }));
+    },
     amplitude(s, i) {
       return exp(-square((s + i - p) / wide) / 4) * matching(this.lag(s, i), profile) * through(s - s0, fs) * through(i - this.i0, fi);
     },
@@ -434,14 +442,17 @@ export function schmidt({ n, f }) {
   return { weights: a.map((row, r) => Math.max(row[r], 0)).sort((x, y) => y - x), purity, modes: 1 / purity };
 }
 /**
- * The purity alone, also for a pump so narrow that the joint amplitude is a thin line: Σ|f fᵀ|², where only entries near the line are not 0. The grid has three points to the
- * standard deviation of the pump's amplitude or more, and `null` comes back if that is more than `most` points.
+ * The purity alone, also for a pump or a crystal so narrow that the joint amplitude is a thin line: Σ|f fᵀ|², on a grid fine enough for both. An even crystal has faint pairs
+ * far to the sides, a few in a hundred. Those off the grid are counted by how sin²x/x² goes on, unless `reach` says how far to each side to look, as for `joint`. `null` comes
+ * back if the grid would take more than `most` million products of two numbers, which it does only where the purity is a few hundredths or less.
  */
-export function purity(it, options, most = 6000) {
+export function purity(it, { reach = null, ...options }, most = 200) {
   const pair = pairOf(it, options);
-  const far = Math.min(reachOf(pair) + 2.2 * pair.wide, pair.most);
-  const n = Math.max(120, Math.ceil((2 * far) / (0.45 * pair.wide)));
-  if (n > most) return null;
+  const near = reach ?? reachOf(pair, 0.01);
+  const far = reach ?? Math.min(near + 2.2 * pair.wide, pair.most);
+  const n = Math.ceil(Math.max(120, (2 * far) / (0.45 * pair.wide), far * pair.steep(far)));
+  const across = Math.min(n, ((14 * pair.wide) / (2 * far)) * n);
+  if (!(n * across * across < 2e6 * most)) return null;
   const step = (2 * far) / n;
   const band = Math.min(Math.ceil((7 * pair.wide) / step), n);
   // Row a holds f for idlers b with |a + b − (n − 1)| ≤ band
@@ -461,7 +472,26 @@ export function purity(it, options, most = 6000) {
     if (a === c) all += v;
     sum += (a === c ? 1 : 2) * v * v;
   }
+  if (reach === null && near < pair.most) all *= 1 + beyond(pair, far);
   return sum / (all * all);
+}
+
+/** The pairs further than `far` from the middle for a pump of one colour, against those nearer: sin²x is a half on average, and x goes on as a power of the way there. */
+function beyond(pair, far) {
+  if (pair.profile !== "even") return 0;
+  const x = (v) => Math.abs(pair.lag(pair.s0 + v, pair.i0 - v));
+  const through = (v) => exp(-square(v / pair.fs) / 2 - square(v / pair.fi) / 2);
+  let [inside, outside] = [0, 0];
+  const n = 2000;
+  for (let j = 0; j < n; j++) {
+    const v = ((j + 0.5) / n) * far;
+    inside += ((square(matching(x(v))) + square(matching(x(-v)))) * through(v) * far) / n;
+  }
+  for (const v of [far, -far]) {
+    const power = Math.max(1, Math.log(x(v) / x(0.8 * v)) / Math.log(1.25));
+    outside += (through(v) * far) / (2 * square(x(v)) * (2 * power - 1));
+  }
+  return outside / inside;
 }
 
 /**
@@ -471,11 +501,12 @@ export function purity(it, options, most = 6000) {
  *
  * Sums over ν = (s − i)/2 and, for a pulsed pump, over s + i. `exchange.apart` is the mean delay in fs between idler and signal, which the crystal makes in half its length.
  */
-export function exchange(it, options, { fine = 700, sums = 15 } = {}) {
+export function exchange(it, options, { sums = 15 } = {}) {
   const pair = pairOf(it, options);
   const { p, s0, i0, wide } = pair;
   const centre = (s0 - i0) / 2;
   const far = Math.min(Math.abs(centre) + reachOf(pair, 0.002), p / 2 - turn(1.25 * it.of.to));
+  const fine = Math.min(Math.max(700, Math.ceil(1.4 * far * pair.steep(far))), 3000);
   const step = (2 * far) / fine;
   const list = [];
   let all = 0;
