@@ -12,10 +12,10 @@ import subprocess
 
 from check_discovery import H, N, SIDE, budgets, distance, frame, frames
 from check_interval import root
-from discovery import Result, _connect, discover
+from discovery import Result, Split, _connect, discover, probe
 
 
-def refine(cap, masked):
+def refine(cap, masked, *, screen=False):
     """Depth first, sharing the midpoint between the two child intervals."""
     if type(cap) is not int or cap < 0 or cap >= N.bit_length() or N % 2**cap:
         raise ValueError("depth must use available frame times")
@@ -29,11 +29,15 @@ def refine(cap, masked):
         return frame(k, True, masked)
 
     def visit(i, left, j, right, depth):
-        local = discover((left, right), **budgets(2**depth))
+        options = budgets(2**depth)
+        local = (probe(left, right, **options) if screen and depth < cap
+                 else discover((left, right), **options))
         result.stats["tested"] += 1
         result.stats["stack"] = max(result.stats["stack"], depth+1)
-        result.stats["candidates"] += local.stats["candidates"]
-        if local.unresolved[0] and depth < cap:
+        early = isinstance(local, Split)
+        result.stats["candidates"] += local.tested if early else local.stats["candidates"]
+        result.stats["early"] += int(early)
+        if early or (local.unresolved[0] and depth < cap):
             del local
             k = (i+j)//2
             middle = read(k)
@@ -134,6 +138,14 @@ def check():
         spans, result = refine(depth, masked)
         assert score(name, spans, result) == expected
         replay(depth, spans, result)
+        times, fast = refine(depth, masked, screen=True)
+        assert times == spans and fast.slabs == result.slabs
+        assert fast.masked == result.masked and fast.undecided == result.undecided
+        assert fast.tracks == result.tracks and fast.links == result.links
+        assert fast.stats["tested"] == result.stats["tested"]
+        assert fast.stats["candidates"] <= result.stats["candidates"]
+        print(name, "with early stops", fast.stats["early"], "splits,",
+              fast.stats["candidates"], "windows tested, identical output")
         if depth == 7:
             assert len(spans) < N and result.stats["candidates"] > regular.stats["candidates"]
 

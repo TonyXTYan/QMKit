@@ -244,7 +244,17 @@ The [experiment](bridge/check_discovery.py) searches overlapping windows in nois
 
 [Adaptive time sampling](bridge/check_refinement.py) begins with two measurements, bisecting any interval with unresolved tiles up to a depth cap. Midpoints are fresh readings. [FluidTimeSearch](QMKitChecks/FluidTimeSearch.lean) proves that the time intervals cover the input span and that each failed leaf reaches the cap. With a cap of d the search requests at most 2ᵈ + 1 frames. For n final intervals it uses n + 1 frames and runs 2n − 1 spatial tests. This counts calls, excluding the cost of the work inside each call. Each of the four measured schedules is replayed in Lean from its spatial verdicts.
 
-On the noisy exchange, depth seven recovered both paths with 64 frames and 45,728 window tests. The regular grid took 129 frames and 6,392 window tests. The choice depends on the cost of each new frame. Both runs used the same spatial grid and error assumptions.
+On the noisy exchange, depth seven recovered both paths with 64 frames and 45,728 window tests. [Early stopping](QMKitChecks/FluidPrune.lean) reduced this to 4,849 tests with identical tracks, links, frames and unresolved tiles. A single masked tile or a tile with no passing window forces a split. At the depth cap the search still reports all usable patches. The regular grid took 129 frames and 6,392 tests. These counts exclude the grid scan and the cost of comparing windows.
+
+### Comparing populations across frames
+
+The [periodic experiment](bridge/check_periodic.py) extends the grid across each boundary. Use one period per axis, omitting the repeated endpoint, and supply bounds valid across both seams. [FluidLift](QMKitChecks/FluidLift.lean) finds the unique translation that puts an endpoint error square inside a uniqueness square narrower than a period. Half-period ties are refused. For separation of swept boxes, testing the nearest translation of the two midpoints suffices on each axis. The four measured paths travel through nine seam joins, including three at corners.
+
+The [population comparison](bridge/check_population.py) follows three zeros moving to the right. The observed mean falls when the rightmost zero leaves the region. [FluidPopulation](QMKitChecks/FluidPopulation.lean) separates the sum of matched displacements divided by the final count from the remaining effect of changing membership. It also reports the mean displacement per confirmed pair. A limit on each additional displacement gives an interval for the survivor mean under all extensions of the matching. The inputs must include a genuine partial matching and reliable error radii.
+
+Use two observations from the same search. An uncertainty interval crossing the viewing boundary, an unresolved tile or a missing reading prevents a complete observation. At least one confirmed pair is needed. For periodic coordinates use `periodic_endpoints` on a complete run so the same lift is used throughout each path.
+
+[FluidContact](QMKitChecks/FluidContact.lean) brackets zero crossings of a separately measured scalar level. Strictly opposite signs after allowing for the reading errors guarantee at least one crossing for a continuous level. A temporal Taylor bound encloses all such times. Counting one pair creation or disappearance requires extra evidence about the model and uniqueness of the crossing. These experiments are independent of the production tracking API.
 
 Three further checks explore what a measurement can establish. These are Lean models and experiments in the bridge.
 
@@ -280,7 +290,9 @@ lake env python3 bridge/check_rounded.py       # rounded replay and boundary cas
 lake env python3 bridge/check_interval.py      # moving squares and joins between frames
 lake env python3 bridge/check_search.py        # exhaustive small grids, folds and masks
 lake env python3 bridge/check_discovery.py     # finding both paths in noisy movies
-lake env python3 bridge/check_refinement.py    # longer comparison of sampling schedules
+lake env python3 bridge/check_periodic.py      # repeated boundary and corner crossings
+lake env python3 bridge/check_population.py    # movement, membership and level crossings
+lake env python3 bridge/check_refinement.py    # longer comparison with early stopping
 lake env python3 bridge/check_stability.py     # phase errors and squares around fitted centres
 lake env python3 bridge/check_tracks.py        # ordered paths, masks and four-corner fits
 lake env python3 bridge/check_observation.py   # calibrated pairs of intensity images

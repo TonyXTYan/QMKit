@@ -32,6 +32,8 @@ class Patch:
 
 @dataclass
 class Result:
+    # Independent runs can assign the same local number to different paths.
+    scope: object = field(default_factory=object, init=False, repr=False, compare=False)
     tracks: list = field(default_factory=list)
     slabs: list = field(default_factory=list)
     masked: list = field(default_factory=list)
@@ -207,6 +209,28 @@ def discover(frames, *, origin, spacing, stride, error, lx, ly):
     The search has no initial positions, target root count or reach parameter.
     Adjacent windows overlap. A mask invalidates every window containing it.
     """
+    return _discover(frames, origin=origin, spacing=spacing, stride=stride,
+                     error=error, lx=lx, ly=ly, screen=False)
+
+
+@dataclass(frozen=True)
+class Split:
+    """Witness of incomplete coverage. Only meaningful above the depth cap."""
+    tile: tuple
+    missing: bool
+    tested: int
+
+
+def probe(first, last, **grid):
+    """Test a splittable interval. Return a full result or a reason to split.
+
+    Use discover at maximum depth, where the caller needs every usable
+    patch, even if the remainder of the interval cannot be resolved.
+    """
+    return _discover((first, last), screen=True, **grid)
+
+
+def _discover(frames, *, origin, spacing, stride, error, lx, ly, screen):
     ox, oy = map(_fraction, origin)
     spacing, error, lx, ly = map(_fraction, (spacing, error, lx, ly))
     if spacing <= 0 or type(stride) is not int or stride <= 0 or min(error, lx, ly) < 0:
@@ -224,21 +248,46 @@ def discover(frames, *, origin, spacing, stride, error, lx, ly):
         b, fb = _frame(frame, margin, (ny, nx))
         possible, masked = _tiles(fa, fb, result.stats)
         patches = []
-        for i, j in sorted(_origins(possible, nx, ny, stride)):
+        if screen and masked:
+            return Split(min(masked), True, 0)
+        tested = set()
+
+        def test(i, j):
+            tested.add((i, j))
             ii, jj = i+stride, j+stride
             if masked and any((x, y) in masked for y in range(j, jj) for x in range(i, ii)):
-                continue
+                return False
             samples = tuple(parts for plane in (a, b) for parts in
                             zip(plane[j][i], plane[j][ii], plane[jj][ii], plane[jj][i], strict=True))
             check = _window(samples, error, lx, ly)
             inputs = sum(samples, ()) + (error, lx, ly)
             result.cases.append((inputs, check))
             if check is None:
-                continue
+                return False
             left, right, r, sign = check
             x, y = ox+i*spacing+width/2, oy+j*spacing+width/2
             patches.append(Patch(step, (x, y), (x+width*left[0], y+width*left[1]),
                                  (x+width*right[0], y+width*right[1]), r*width, sign, (i, j)))
+            return True
+
+        if screen:
+            # Once all windows covering one tile have failed, no other
+            # fit or duplicate handling can complete the coverage.
+            covered = set()
+            for tile in sorted(possible):
+                if tile in covered:
+                    continue
+                for i, j in sorted(_origins([tile], nx, ny, stride)-tested):
+                    if test(i, j):
+                        covered.update((x, y) for y in range(j, j+stride) for x in range(i, i+stride))
+                        break
+                else:
+                    return Split(tile, False, len(tested))
+
+        # A successful first pass still needs all candidates. A later
+        # ambiguity can invalidate one of the preliminary witnesses.
+        for i, j in sorted(_origins(possible, nx, ny, stride)-tested):
+            test(i, j)
         result.stats["accepted"] += len(patches)
         kept, covers = _representatives(patches, width/2, result.stats)
         for p in covers:

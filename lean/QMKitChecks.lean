@@ -49,6 +49,7 @@ import QMKitChecks.Field
 import QMKitChecks.FiniteWell
 import QMKitChecks.Fluid
 import QMKitChecks.FluidCentre
+import QMKitChecks.FluidContact
 import QMKitChecks.FluidCore
 import QMKitChecks.FluidCurvature
 import QMKitChecks.FluidCurvatureError
@@ -63,12 +64,15 @@ import QMKitChecks.FluidIntervalCheck
 import QMKitChecks.FluidIntervalFit
 import QMKitChecks.FluidIntervalJoin
 import QMKitChecks.FluidIntervalTime
+import QMKitChecks.FluidLift
 import QMKitChecks.FluidLimit
 import QMKitChecks.FluidLink
 import QMKitChecks.FluidLoop
 import QMKitChecks.FluidObservation
 import QMKitChecks.FluidParts
 import QMKitChecks.FluidPeriodic
+import QMKitChecks.FluidPopulation
+import QMKitChecks.FluidPrune
 import QMKitChecks.FluidRadius
 import QMKitChecks.FluidRefine
 import QMKitChecks.FluidResponse

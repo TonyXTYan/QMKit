@@ -1,11 +1,12 @@
 """Adversarial controls for the grid search. All sample values are exact."""
 from collections import Counter
+from dataclasses import replace
 from fractions import Fraction as F
 from itertools import product
 
 import numpy as np
 
-from discovery import Result, _frame, _origins, _tiles, discover, verify
+from discovery import Result, Split, _frame, _origins, _tiles, discover, probe, verify
 
 
 def origins():
@@ -21,6 +22,67 @@ def origins():
                 expected = {key for key, covered in windows.items() if covered & possible}
                 assert _origins(possible, nx, ny, stride) == expected
                 count += 1
+    return count
+
+
+def screening():
+    """Check early split witnesses against full searches, including at the cap.
+
+    These finite arrays exercise decision logic only. Arbitrary neighbouring
+    profiles need not be samples of a field satisfying the curvature bounds.
+    """
+    count = Counter()
+
+    def check(a, b, stride):
+        grid = dict(origin=(0, 0), spacing=1, stride=stride, error=0, lx=0, ly=0)
+        full = discover((a, b), **grid)
+        fast = probe(a, b, **grid)
+        if isinstance(fast, Split):
+            assert fast.tested <= len(full.cases)
+            if fast.missing:
+                assert fast.tile in full.masked[0] and fast.tested == 0
+                count["masked"] += 1
+            else:
+                assert fast.tile in full.undecided[0] and fast.tested > 0
+                # Test every covering window in isolation, independently
+                # of the early scan's order or record of previous failures.
+                x, y = fast.tile
+                for j, i in product(range(len(a)-stride), range(len(a[0])-stride)):
+                    if i <= x < i+stride and j <= y < j+stride:
+                        crop = [[row[i:i+stride+1] for row in f[j:j+stride+1]] for f in (a, b)]
+                        assert not discover(crop, **grid).slabs[0]
+                count["partial" if full.tracks else "failed"] += 1
+        else:
+            assert Counter(fast.cases) == Counter(full.cases)
+            assert replace(fast, cases=full.cases) == full  # the scan order may differ
+            assert bool(full.unresolved[0]) == bool(full.stats["ambiguous"])
+            count["ambiguous" if full.stats["ambiguous"] else "complete"] += 1
+
+    # All pairs of length-three profiles. Opposite slopes meeting at a
+    # shared boundary can pass both local tests yet remain ambiguous.
+    for left, right in product(product((-1, 0, 1), repeat=3), repeat=2):
+        a, b = [[[(x, y) for x in row] for y in (-1, 1)] for row in (left, right)]
+        check(a, b, 1)
+    # Overlapping windows. Also mask each sample of one complete grid.
+    for row in product((-1, 0, 1), repeat=4):
+        a = [[(x, y) for x in row] for y in (-1, 0, 1)]
+        check(a, a, 2)
+    a = [[(x, y) for x in (-1, 0, 1, 2)] for y in (-1, 0, 1)]
+    for j, i in product(range(3), range(4)):
+        b = [row.copy() for row in a]
+        b[j][i] = None
+        check(a, b, 2)
+    assert set(count) == {"masked", "partial", "failed", "ambiguous", "complete"}
+
+    # A missing first sample cannot hide a ragged row or a shape change.
+    grid = dict(origin=(0, 0), spacing=1, stride=2, error=0, lx=0, ly=0)
+    for b in ([[None]*4, a[1], a[2][:-1]], [[None]*4, a[1]], []):
+        for search, args in ((probe, (a, b)), (discover, ((a, b),))):
+            try:
+                search(*args, **grid)
+            except ValueError:
+                continue
+            raise AssertionError("accepted a malformed plane")
     return count
 
 
@@ -134,6 +196,7 @@ if __name__ == "__main__":
         raise SystemExit("Run with assertions enabled")
     print(origins(), "candidate sets agree with exhaustive search")
     print(flags(), "tile decisions agree with direct comparison")
+    print(dict(screening()), "early decisions agree with full search")
     controls = [*boundaries(), wide(), reversal(), hole(), fold()]
     batch = Result()
     for result in controls:
