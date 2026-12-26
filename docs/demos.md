@@ -248,7 +248,8 @@ with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 states, as a field for a `surface`, and `SpinMap` with `paint` for a spin's, on a `Globe`. A `SpinMap` can be any picture
 from Husimi's to the P function: `new SpinMap(n, { s, ...finely(n) })`, as in `demos/squeezing.js`. The file also has the states to start from. `demos/parts/decay.js`
 fades such a matrix under loss, warmth, phase noise and random turns, at any time at once: `demos/cat.js` and `demos/qubit-decoherence.js` are
-made of the two. `demos/jaynes-cummings.js` has both maps in one picture, of an atom and light that share a state.
+made of the two. `demos/parts/qubit-noise.js` takes all states of a qubit at once through noise, as a matrix and a shift of the Bloch vector, or many single qubits that stay pure, and `demos/parts/ball-image.js`
+draws such an image of the ball in a `Globe`: [their page](decoherence.md) derives it, and `demos/decoherence.js` shows it. `demos/jaynes-cummings.js` has both maps in one picture, of an atom and light that share a state.
 
 A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave`, `key` and `lift`, each called with a point (or a key's
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
@@ -280,7 +281,7 @@ made of it, and is also the pattern for dots that keep their luck, so that they 
 several pictures of one run side by side: [its page](interpretations.md) says how each is meant.
 `demos/parts/harper.js` has the bands, the gaps and the edge states of a square lattice in a magnetic field, and `demos/hofstadter.js`, made of it, a wave on such a lattice with sites that a hand cuts out: [its page](hofstadter.md) derives both.
 `demos/parts/pool.js` has balls that are Gaussian waves, cut into thin beams where they meet, in all the branches of a shot at once: [its page](quantum-pool.md) says how good that is, and `demos/pool.js` is the game.
-`demos/parts/gate-rules.js` has nine spins under gates and measurements as a stabiliser state, exactly and in 27 small numbers, with the rules of a game and three players: [its page](gate-noughts.md) derives them, and `demos/gate-noughts.js` is the game.
+`demos/parts/gate-rules.js` has nine spins under gates and measurements as a stabiliser state, exactly and in 27 small numbers, with the rules of a game and three players: [its page](gate-noughts.md) derives them, and `demos/gate-noughts.js` is the game. `demos/parts/spin-ball.js` draws one spin's ball, small, with an arrow that looks different along each of the six axes and with the names of the states.
 `demos/parts/path-sums.js` adds up the paths of a particle in four ways, with their arrows or, in imaginary time, their weights: `demos/path-integral.js` shows them.
 `demos/parts/feynman.js` finds all tree diagrams of a reaction in the Standard Model and works out what each gives, and `demos/parts/diagram-picture.js` draws them: [their page](standard-model.md) has the rules. `demos/standard-model.js`, made of both, is
 the pattern for building something by hand on a board, with every step to take back. `demos/parts/loops.js` finds and counts all diagrams of the electron's magnetism with a number of loops.
