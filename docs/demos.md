@@ -274,6 +274,8 @@ made of it, and is also the pattern for dots that keep their luck, so that they 
 `demos/parts/gravity.js` has two masses that pull at each other while each is in two places, and what gas and the Casimir force do to them: [its page](gravity-entanglement.md) derives it.
 `demos/gravity-entanglement.js`, made of it, is the pattern for `modes` that change the whole picture, with a point to drag in the second.
 `demos/kit/axes.js` draws the axes, the ticks and the legend of a chart in a picture, and `demos/kit/maps.js` has colours for a density: grey, Lipari and Heat.
+`demos/parts/isotopes.js` has twelve atoms with their masses and, for ten pairs of them, the published scattering lengths, `demos/parts/mixture.js` has two gases in one trap that push or pull each other, `demos/parts/fillings.js` has a few bosons or fermions on the levels of a trap, exactly, and `demos/fermi-sea.js`, made of the three, is the pattern.
+
 `demos/parts/slit-paths.js` has the wave behind two soft slits and the paths that the pilot wave gives a particle in it, `demos/parts/bets.js` has agents who learn the phase between the slits from the dots, `demos/parts/branches.js` has the weights of the branches of many worlds, and `demos/interpretations.js`, made of the three, is the pattern for
 several pictures of one run side by side: [its page](interpretations.md) says how each is meant.
 `demos/parts/harper.js` has the bands, the gaps and the edge states of a square lattice in a magnetic field, and `demos/hofstadter.js`, made of it, a wave on such a lattice with sites that a hand cuts out: [its page](hofstadter.md) derives both.
@@ -364,7 +366,7 @@ const warm = mount(element, "double-slit", { theme: cream });
 
 What stays as it is in every style:
 
-- **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. Quantum Courier has three hues that are none, `apart` in a style, and says so. The Standard Model lab and Build your own universe have colour schemes from `matter`, `carriers` and `steps`, which are off to begin with, and say so too.
+- **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. Quantum Courier and the Fermi sea have hues that are none, `apart` in a style, and say so. The Standard Model lab and Build your own universe have colour schemes from `matter`, `carriers` and `steps`, which are off to begin with, and say so too.
 - **Light itself:** the spectra in Name that star and the camera pictures in Ghost imaging are black where there is no light.
 - **A photograph:** Schrödinger's portrait in Fourier flight, and the maps beside it, stay dark on a light page, where they would be a negative.
 - **The headset:** the scenes are dark, because what they draw glows.
