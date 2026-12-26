@@ -79,7 +79,7 @@ export function withDark(u, which) {
   Object.assign(out.group, more.group);
   Object.assign(out.start.inverse, more.inverse);
   for (const [kind, id, spec] of each(more)) out[kind][id] = spec;
-  if (which !== "none") out.added = { fields: each(more).map(([, id]) => id), forces: Object.keys(more.group ?? {}) };
+  if (which !== "none") out.added = { kind: which, fields: each(more).map(([, id]) => id), forces: Object.keys(more.group ?? {}) };
   return { universe: out, missing: null };
 }
 /** The universe without what `withDark` put in. */
@@ -111,8 +111,9 @@ export function darkness(field, forces) {
   if (!seen.length) return { grade: "could", why: felt.length ? "it feels none of our forces" : "it feels nothing but gravity" };
   const states = statesOf(field, forces);
   if (states.some((s) => s.colour === null || s.Q === null)) return null;
-  const quiet = states.filter((s) => s.colour === 0 && Math.abs(s.Q) < 1e-12).length;
+  const quiet = states.filter((s) => s.colour === 0 && s.step === 0).length; // a step of 0 is a charge of exactly 0
   if (!quiet) {
+    if (states.some((s) => s.colour === 0 && Math.abs(s.Q) < 0.001)) return { grade: "hardly", why: "its electric charge is tiny but not zero, so it would shine a little" };
     if (states.every((s) => s.colour !== 0)) return { grade: "no", why: "it feels the strong force, so it would stick to the nuclei of atoms" };
     return { grade: "no", why: states.length > 1 ? "each of its states has an electric charge or a colour, so light would show it" : "it has an electric charge, so light would show it" };
   }

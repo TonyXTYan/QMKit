@@ -504,7 +504,25 @@ test("a mass joins a field to one that is its mirror image, and never to its lik
   const four = { ...U.universe("ours"), fermions: { a: { colour: "3", mass: 5 }, b: { colour: "3", mass: 5 }, c: { colour: "3bar", mass: 5 }, d: { colour: "3bar", mass: 5 } } };
   assert.deepEqual(masses(four), ["− m (a c + h.c.)", "− m (b d + h.c.)"]);
   const two = { ...four, fermions: { a: { colour: "3", copies: 2, mass: 5 }, c: { colour: "3bar", mass: 5 }, d: { colour: "3bar", mass: 5 } } };
-  assert.deepEqual(masses(two), ["− m (a c + h.c.)", "− m (d a + h.c.)"]);
+  assert.deepEqual(masses(two), ["− m (a_1 c + a_2 d + h.c.)"]);
+  const weak = (fermions) => masses(U.opened(JSON.stringify({ group: { weak: "SU(2)" }, fermions })));
+  assert.deepEqual(weak({ p: { weak: "2", copies: 2, mass: 100 } }), ["− m (p_1 p_2 + h.c.)"]);
+  assert.deepEqual(weak({ p: { weak: "2", mass: 100 }, "ψ₁": { weak: "2", copies: 3, mass: 100 } }), ["− m (p (ψ₁)_1 + (ψ₁)_2 (ψ₁)_3 + h.c.)"]);
+  assert.deepEqual(weak({ p: { weak: "2", copies: 12, mass: 100 } }), ["− m (p_1 p_2 + p_3 p_4 + … + p_{11} p_{12} + h.c.)"]);
+  assert.throws(() => weak({ p: { weak: "4", mass: 100 } }), /can't have that mass/);
+  assert.equal(U.judge(U.opened(JSON.stringify({ group: { weak: "SU(2)" }, fermions: { p: { weak: "4" } } }))).free, true, "four states under SU(2) tip nothing");
+});
+test("only the lab's own axion meets the gluons, and only while its heavy quarks are there", () => {
+  const meets = (u) => U.lagrangian(U.judge(u)).some((l) => l.math.includes("a/f_a"));
+  assert.ok(!meets(U.opened(JSON.stringify({ group: { colour: "SU(3)" }, scalars: { a: { real: true, mass: 100 } } }))), "a scalar that is called a");
+  const mine = withDark(U.universe("ours"), "axion").universe;
+  assert.ok(meets(mine) && meets(U.opened(U.file(mine))));
+  for (const id of ["Q", "Qᶜ", "a"]) assert.ok(!meets(U.remove(mine, id)), id);
+  assert.ok(!meets(withoutDark(mine)));
+});
+test("a charge that is nearly 0 is not 0, so what has it isn't dark", () => {
+  const j = U.judge(U.opened(JSON.stringify({ group: { Q: "U(1)" }, fermions: { x: { Q: "1/10000000000000" }, y: { Q: "-1/10000000000000" }, z: {} } })));
+  assert.deepEqual(j.fields.map((f) => f.dark?.grade), ["hardly", "hardly", "could"]);
 });
 test("dark is what has no electric charge and no colour, and nothing that we know is", () => {
   const grade = (spec, scalar = false) => { const { universe, id } = U.add(U.universe("ours"), spec, { scalar }); return U.judge(universe).fields.find((f) => f.id === id).dark.grade; };
