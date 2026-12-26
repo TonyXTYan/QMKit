@@ -1872,6 +1872,10 @@ class FluidGas:
     def frequency(self, k):
         return _real_or_array(k, self._ask(4, k))
 
+    def bogoliubov(self, k):
+        modes = self._ask(14, k).reshape(-1, 3)
+        return {name: _real_or_array(k, values) for name, values in zip(("u", "v", "structure"), modes.T)}
+
     def fastest_fading(self, k, time):
         return _real_or_array(k, self._ask(5, time, k))
 

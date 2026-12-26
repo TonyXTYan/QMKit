@@ -90,6 +90,20 @@ class Gas:
         w = np.sqrt(free * (free + 2 * self.mu)) / self.hbar
         return float(w) if w.ndim == 0 else w
 
+    def bogoliubov(self, k):
+        """The amplitudes (u, −v) of a mode and the static structure factor at zero temperature."""
+        k = np.asarray(k, dtype=float)
+        if not np.all((k > 0) & np.isfinite(k)):
+            raise ValueError(f"bogoliubov needs wavenumbers above 0, got {k}")
+        x = k * (self.healing / 2)
+        y = np.hypot(1, x)
+        structure = x / y
+        scale = 2 * np.sqrt(structure)
+        # 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+        u, v = (1 + structure) / scale, 1 / scale / (1 + structure) / y / y
+        out = {"u": u, "v": v, "structure": structure}
+        return {name: float(value) for name, value in out.items()} if k.ndim == 0 else out
+
     def fastest_fading(self, k, time):
         """The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on."""
         positive(time=time)

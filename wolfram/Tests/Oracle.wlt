@@ -158,6 +158,7 @@ value["fluid", name_ /; StringStartsQ[name, "flux"], p_] := First[gasOf[p]["flux
 value["fluid", "vortices.count", p_] := Length[gasOf[p]["vortices", waveOf[p]]]
 value["fluid", name_ /; StringStartsQ[name, "vortices"], p_] := gasOf[p]["vortices", waveOf[p]][[p["at"] + 1]][StringDrop[name, 9]]
 value["fluid", "frequency", p_] := gasOf[p]["frequency", p["k"]]
+value["fluid", name_ /; StringStartsQ[name, "bogoliubov."], p_] := gasOf[p]["bogoliubov", p["k"]][StringDrop[name, 11]]
 value["fluid", "fastest_fading", p_] := gasOf[p]["fastest_fading", p["k"], p["time"]]
 value["fluid", "energy", p_] := gasOf[p]["energy", waveOf[p], Lookup[p, "V", None]]
 value["fluid", name_ /; StringStartsQ[name, "imprint"], p_] := part[name, Extract[gasOf[p]["imprint", waveOf[p], p["vortices"], p["side"]], p["at"] + 1]]

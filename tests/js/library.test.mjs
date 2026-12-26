@@ -137,6 +137,7 @@ function ofFluid(qm, name, p) {
   if (head === "flux") return gas.flux(psi, [p.scale], { V, loop })[more][0];
   if (head === "vortices") return more === "count" ? gas.vortices(psi).length : gas.vortices(psi)[at][more];
   if (head === "frequency") return gas.frequency(p.k);
+  if (head === "bogoliubov") return gas.bogoliubov(p.k)[more];
   if (head === "fastest_fading") return gas.fastestFading(p.k, p.time);
   if (head === "longest_step") return gas.longestStep;
   if (head === "energy") return gas.energy(psi, { V });
@@ -1711,6 +1712,18 @@ for (const name of wanted) {
       () => fourier({ hbar: 0 }), () => fourier({ factor: -1 }), () => fourier({ factor: NaN }), () => fourier({ scale: 0 }), () => infiniteWell({ size: 1, layout: "left" }), () => infiniteWell({ size: 0 }), () => finiteWell({ V0: 1, size: 1, zero: "top" }), () => rim.energy(99)]) {
       assert.throws(bad, RangeError);
     }
+  });
+
+  test(`${name}: a Bogoliubov mode carries the density response of a uniform gas`, () => {
+    const gas = qm.fluid.gas({ grid: qm.Grid2D.periodic({ n: 8, length: 8 }), g: 0.9, density: 1.2, m: 0.8, hbar: 1.1 });
+    const ks = [0.1, 1, 10];
+    const { u, v, structure } = gas.bogoliubov(ks);
+    ks.forEach((k, i) => {
+      assert.ok(close(u[i] ** 2 - v[i] ** 2, 1, 1e-13));
+      assert.ok(close((u[i] - v[i]) ** 2, structure[i], 1e-13));
+      assert.ok(close(gas.hbar * gas.frequency(k) * structure[i], (gas.hbar * k) ** 2 / (2 * gas.m), 1e-13));
+    });
+    for (const bad of [0, -1, [1, NaN], Infinity]) assert.throws(() => gas.bogoliubov(bad), RangeError);
   });
 
   test(`${name}: a flat quantum fluid`, () => {

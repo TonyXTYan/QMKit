@@ -2,7 +2,7 @@
 module Fluid
 
 import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, settle, spectra, spectra_at, vortices, wavenumbers, @nonnegative, @positive
-import ..QMKit: bisect
+import ..QMKit: bisect, bogoliubov
 import AbstractFFTs: fft, ifft
 
 const CORE = 1 / 0.8249^2     # n = r²/(r² + CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001)
@@ -62,7 +62,7 @@ Base.show(io::IO, gas::Gas) = print(io, "gas(g = ", gas.g, ", density = ", gas.d
     gas(grid; g = 1, density = 1, m = 1, hbar = 1)
 
 A flat quantum fluid whose usual density is `density`, with the push `g|ψ|²` of its atoms on each other. It has `mu`, `healing`, `speed` (of sound) and
-`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.fastest_fading`, `qm.energy`, `qm.spectra`, `qm.spectra_at`, `qm.vortices`,
+`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.bogoliubov`, `qm.fastest_fading`, `qm.energy`, `qm.spectra`, `qm.spectra_at`, `qm.vortices`,
 `qm.flux`, `qm.imprint`, `qm.settle` and `qm.Fluid.loop`.
 """
 function gas(grid::Grid2D; g = 1, density = 1, m = 1, hbar = 1)
@@ -85,6 +85,17 @@ end
 function frequency(f::Gas, k)
     free = (f.hbar * k)^2 / (2 * f.m)
     return sqrt(free * (free + 2 * f.mu)) / f.hbar
+end
+
+"The amplitudes (u, −v) of a mode and the static structure factor at zero temperature."
+function bogoliubov(f::Gas, k)
+    0 < k < Inf || invalid("bogoliubov needs wavenumbers above 0, got $k")
+    x = k * (f.healing / 2)
+    y = hypot(1, x)
+    structure = x / y
+    scale = 2 * sqrt(structure)
+    # 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+    return (; u = (1 + structure) / scale, v = 1 / scale / (1 + structure) / y / y, structure)
 end
 
 "The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on."

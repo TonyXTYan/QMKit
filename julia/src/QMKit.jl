@@ -38,6 +38,7 @@ function beam end
 function beat_period end
 function bloch_period end
 function blur end
+function bogoliubov end
 function bound_states end
 function chemical end
 function classical end

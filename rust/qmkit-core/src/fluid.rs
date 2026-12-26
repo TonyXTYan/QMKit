@@ -111,6 +111,14 @@ fn bessel_even(n: usize, z: f64) -> f64 {
     (2.0 / (PI * z)).sqrt() * (p * at.cos() - q * at.sin())
 }
 
+/// The amplitudes (u, −v) of a mode and the static structure factor at zero temperature.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bogoliubov {
+    pub u: f64,
+    pub v: f64,
+    pub structure: f64,
+}
+
 /// Where the energy sits, one number to each wavenumber `k`. In rings, the sum of a part times the width of a ring is its energy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spectra {
@@ -215,6 +223,23 @@ impl Gas {
     pub fn frequency(&self, k: f64) -> f64 {
         let free = (self.hbar * k).powi(2) / (2.0 * self.m);
         (free * (free + 2.0 * self.mu)).sqrt() / self.hbar
+    }
+
+    /// A mode of a uniform gas, with u² − v² = 1.
+    pub fn bogoliubov(&self, k: f64) -> Result<Bogoliubov> {
+        if k <= 0.0 || !k.is_finite() {
+            return invalid("bogoliubov needs wavenumbers above 0");
+        }
+        let x = k * (self.healing / 2.0);
+        let y = x.hypot(1.0);
+        let structure = x / y;
+        let scale = 2.0 * structure.sqrt();
+        Ok(Bogoliubov {
+            u: (1.0 + structure) / scale,
+            // 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+            v: 1.0 / scale / (1.0 + structure) / y / y,
+            structure,
+        })
     }
 
     /// The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on.

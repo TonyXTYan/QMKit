@@ -39,6 +39,11 @@ defineObject[FluidGas, {"grid", "g" -> 1, "density" -> 1, Splice[masses]},
       "waves" -> mesh[kx, ky], "slopes" -> mesh[still[kx], still[ky]], "k2" -> Outer[Plus, kx^2, ky^2]|>]] &]
 
 member[FluidGas, "frequency", {"k"}, With[{free = (#hbar #k)^2/(2 #m)}, Sqrt[free (free + 2 #mu)]/#hbar] &]
+member[FluidGas, "bogoliubov", {"k"}, Module[{x, y, structure, scale},
+  If[AnyTrue[If[ListQ[#k], #k, {#k}], Function[k, wrong[k, # > 0 &]]], refuse["bogoliubov needs wavenumbers above 0, got ", #k]];
+  x = #k (#healing/2); y = Sqrt[1 + x^2]; structure = x/y; scale = 2 Sqrt[structure];
+  (* Keep the small amplitude even for short waves where the structure factor rounds to 1. *)
+  <|"u" -> (1 + structure)/scale, "v" -> 1/scale/(1 + structure)/y^2, "structure" -> structure|>] &]
 member[FluidGas, "fastest_fading", {"k", "time"}, (positive[#, "time"]; With[{p = #}, over[Function[k, With[{w = p["self"]["frequency", k], time = p["time"]},
   Which[w == 0, 1/time, w time < Pi/2, Cos[w time] w^2 time/(4 Sin[w time/2]^2), True, 0]]], p["k"]]]) &]
 

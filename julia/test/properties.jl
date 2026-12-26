@@ -1025,6 +1025,15 @@ end
     h = qm.Grid2D(n = (32, 64), length = (20, 30))
     ripple(a, b, by) = by .* cospi.(2 .* (a .* (0:31) ./ 32 .+ b .* (0:63)' ./ 64) .+ a .- b ./ 3)
     free = qm.Fluid.gas(h; g = 0.9, density = 1.2, m = 0.8, hbar = 1.1)
+    for k in (0.1, 1, 10)
+        mode = qm.bogoliubov(free, k)
+        @test mode.u^2 - mode.v^2 ≈ 1
+        @test (mode.u - mode.v)^2 ≈ mode.structure
+        @test free.hbar * qm.frequency(free, k) * mode.structure ≈ (free.hbar * k)^2 / (2 * free.m)
+    end
+    for bad in (0, -1, NaN, Inf)
+        @test_throws ArgumentError qm.bogoliubov(free, bad)
+    end
     psi = 1.1 .+ ripple(1, 0, 0.1) .+ ripple(1, 2, 0.08) .+ im .* (ripple(0, 1, 0.1) .+ ripple(2, -1, 0.05))
     parts = qm.spectra(free, psi)
     @test sum(sum(parts[name]) for name in (:vortical, :sound, :pressure, :squeezed)) * parts.k[2] ≈ qm.energy(free, psi) rtol = 1e-7

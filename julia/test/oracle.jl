@@ -74,6 +74,7 @@ function fluid(name, p)
         return name == "vortices.count" ? length(found) : getproperty(found[p["at"]+1], Symbol(name[10:end]))
     end
     name == "frequency" && return qm.frequency(gas, p["k"])
+    startswith(name, "bogoliubov.") && return getproperty(qm.bogoliubov(gas, p["k"]), Symbol(name[12:end]))
     name == "fastest_fading" && return qm.fastest_fading(gas, p["k"], p["time"])
     name == "energy" && return qm.energy(gas, psi; V)
     name in ("settle_re", "settle_im") && return part(name, qm.settle(gas, psi, V, p["time"])[index(p)])

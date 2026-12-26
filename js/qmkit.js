@@ -5105,6 +5105,20 @@ class Gas {
     const free = (this.hbar * k) ** 2 / (2 * this.m);
     return Math.sqrt(free * (free + 2 * this.mu)) / this.hbar;
   }
+  /** The amplitudes (u, −v) of a mode and the static structure factor at zero temperature. */
+  bogoliubov(k) {
+    if (typeof k !== "number") {
+      const modes = Array.from(k, (q) => this.bogoliubov(Number(q)));
+      return Object.fromEntries(["u", "v", "structure"].map((name) => [name, Float64Array.from(modes, (mode) => mode[name])]));
+    }
+    if (!(k > 0 && k < Infinity)) throw new RangeError(`bogoliubov needs wavenumbers above 0, got ${k}`);
+    const x = k * (this.healing / 2);
+    const y = Math.hypot(1, x);
+    const structure = x / y;
+    const scale = 2 * Math.sqrt(structure);
+    // 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+    return { u: (1 + structure) / scale, v: 1 / scale / (1 + structure) / y / y, structure };
+  }
   /** The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on. */
   fastestFading(k, time) {
     positive({ time });

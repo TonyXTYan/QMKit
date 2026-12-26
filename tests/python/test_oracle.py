@@ -101,6 +101,8 @@ def _fluid(qm, name, p):
     if name.startswith("vortices"):
         found = gas.vortices(psi)
         return len(found) if name == "vortices.count" else found[p["at"]][name[9:]]
+    if name.startswith("bogoliubov."):
+        return gas.bogoliubov(p["k"])[name.removeprefix("bogoliubov.")]
     match name:
         case "frequency":
             return gas.frequency(p["k"])

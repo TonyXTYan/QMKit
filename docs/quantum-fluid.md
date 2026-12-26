@@ -322,6 +322,55 @@ real = FluidGas[Grid2DPeriodic[64, 20*^-6], squeezed["g"], 60*^12, rubidium];
 10^3 real["speed"]                                                        (* 2.236, in mm/s *)
 ```
 
+### How much density a sound wave carries
+
+For the same gas, taken to be uniform and weakly interacting at zero temperature, `frequency(k)` gives the angular frequency of a small wave and `bogoliubov(k)` gives its two amplitudes.
+A quantum of sound mixes atoms of opposite momenta. With $a$ for an atom and $b$ for a sound quantum, the convention here is
+
+```math
+a_k = u_k b_k - v_k b^\dagger_{-k}, \qquad u_k^2 - v_k^2 = 1, \qquad u_k,v_k > 0.
+```
+
+Even with no sound quanta there are $v_k^2$ atoms on average in the momentum state $\hbar k$. For the density the two amplitudes subtract.
+The static structure factor per particle, `structure`, measures the variance of that Fourier component of the density relative to independent atoms.
+
+```math
+S(k) = (u_k-v_k)^2 = \frac{\hbar^2 k^2}{2m\hbar\omega_k} = \frac{k\xi}{\sqrt{4+(k\xi)^2}}.
+```
+
+Long waves have little density noise, $S(k) \simeq k\xi/2$. For short waves $S$ tends to 1. At $k\xi = 2/\sqrt{3}$ the variance is exactly half that of independent atoms.
+
+```python
+mode = real.bogoliubov(2 / (np.sqrt(3) * real.healing))
+mode["structure"]                  # 0.500
+mode["v"]**2                       # 0.125
+```
+
+```js
+const mode = real.bogoliubov(2 / (Math.sqrt(3) * real.healing));
+mode.structure;                    // 0.500
+mode.v ** 2;                       // 0.125
+```
+
+```julia
+mode = qm.bogoliubov(real_gas, 2 / (sqrt(3) * real_gas.healing))
+mode.structure                     # 0.500
+mode.v^2                           # 0.125
+```
+
+```wl
+mode = real["bogoliubov", 2/(Sqrt[3] real["healing"])];
+mode["structure"]                  (* 0.500 *)
+mode["v"]^2                        (* 0.125 *)
+```
+
+The wavenumber can lie between those of the grid. The condensate itself, $k = 0$, is left out because its mode cannot be normalised this way.
+This calculation leaves the classical field of the lab unchanged. The tests obtain the amplitudes independently from the two coupled equations for waves of opposite momenta.
+For the theory see C. J. Pethick and H. Smith, *Bose–Einstein Condensation in Dilute Gases*, 2nd ed. (2008), chapter 8.
+For a measurement with light see D. M. Stamper-Kurn and others, [*Physical Review Letters* **83**, 2876 (1999)](https://doi.org/10.1103/PhysRevLett.83.2876).
+
+### Vortices and the loop
+
 Now a small box of the fluid with a pair of vortices, and a loop that takes the long sound out. `evolve2d` takes the steps, with `g`, and `potential` gives the same steps in another potential:
 
 ```python

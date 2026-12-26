@@ -62,6 +62,29 @@ def test_at_rest_there_is_nothing_and_the_energy_stays(qm):
     assert not math.isclose(gas.energy(after), gas.energy(psi), rel_tol=1e-3)                    # by itself this part changes
 
 
+def test_bogoliubov_modes_diagonalise_the_small_wave_equations(qm):
+    gas = qm.fluid.gas(qm.Grid2D.periodic(8, 8), g=0.9, density=1.2, m=0.8, hbar=1.1)
+    k = np.array([[0.1, 0.5], [1.0, 10.0]])
+    mode = gas.bogoliubov(k)
+    u, v, structure = (mode[name] for name in ("u", "v", "structure"))
+    free = (gas.hbar * k) ** 2 / (2 * gas.m)
+    energy = gas.hbar * gas.frequency(k)
+    assert u.shape == v.shape == structure.shape == k.shape
+    assert np.all(u > v) and np.all(v > 0)
+    np.testing.assert_allclose(u**2 - v**2, 1, rtol=1e-13)
+    np.testing.assert_allclose((free + gas.mu) * u - gas.mu * v, energy * u, rtol=1e-13)
+    np.testing.assert_allclose(gas.mu * u - (free + gas.mu) * v, energy * v, rtol=1e-13)
+    np.testing.assert_allclose((u - v) ** 2, structure, rtol=1e-13)
+    np.testing.assert_allclose(energy * structure, free, rtol=1e-13)
+    # At opposite ends subtracting the two amplitudes or working v out from 1 − S loses all useful digits.
+    long, short = (gas.bogoliubov(x / gas.healing) for x in (1e-18, 1e10))
+    assert math.isclose(long["structure"], 5e-19, rel_tol=1e-13)
+    assert math.isclose(short["v"], 1e-20, rel_tol=1e-13)
+    for bad in (0, -1, [1, math.nan], math.inf):
+        with pytest.raises(ValueError):
+            gas.bogoliubov(bad)
+
+
 def test_the_parts_add_up_to_the_energy(qm):
     g = qm.Grid2D.periodic((64, 64), (20.0, 20.0))
     gas = qm.fluid.gas(g, g=1.4, density=0.8, m=0.9, hbar=1.1)

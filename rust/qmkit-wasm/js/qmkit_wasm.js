@@ -1201,6 +1201,12 @@ export function load(bytes) {
     #maybe(name, f) { return f ? [1, this.#field(name, f)] : [0]; }
     #psi(psi) { return complexParts(psi).map((f) => this.#field("psi", f)); }
     frequency(k) { return scalarOrArray(k, this._ask(4, xs(k))); }
+    bogoliubov(k) {
+      const at = xs(k);
+      const modes = this._ask(14, at);
+      const column = (i) => scalarOrArray(k, Float64Array.from(at, (_, j) => modes[3 * j + i]));
+      return { u: column(0), v: column(1), structure: column(2) };
+    }
     fastestFading(k, time) { return scalarOrArray(k, this._ask(5, time, xs(k))); }
     energy(psi, { V = null } = {}) { return this._ask(6, this.#maybe("V", V), ...this.#psi(psi))[0]; }
     spectra(psi, { inside = null } = {}) { return this.#named(this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi))); }

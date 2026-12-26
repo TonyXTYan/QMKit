@@ -436,6 +436,14 @@ for k in (0.3, 2.5):
     e_ = (hb * mp.mpf(k)) ** 2 / (2 * m)
     det = lambda w: mp.det(mp.matrix([[e_ + mu - hb * w, mu], [mu, e_ + mu + hb * w]]))
     add("fluid.frequency", {**bare, "k": k}, mp.findroot(det, mp.sqrt(e_ * e_ + 2 * e_ * mu) / hb * mp.mpf("1.01")), 1e-12)
+# The positive-frequency eigenvector is (u, −v). Normalise it by the difference of squares.
+for k in (1e-5, 0.3, 2.5, 1e9):
+    e_ = (hb * mp.mpf(k)) ** 2 / (2 * m)
+    energies, modes = mp.eig(mp.matrix([[e_ + mu, mu], [-mu, -e_ - mu]]))
+    mode = modes[:, energies.index(max(energies))]
+    u, v = (abs(a) / mp.sqrt(mode[0] ** 2 - mode[1] ** 2) for a in mode)
+    for name, value in (("u", u), ("v", v), ("structure", (u - v) ** 2)):
+        add("fluid.bogoliubov." + name, {**bare, "k": k}, value)
 # The longest step: in one step the shortest wave turns by its kinetic energy and is sheared by the push, and where the trace of that is −2 it begins to grow.
 top = hb * (kx_[NX // 2] ** 2 + ky_[NY // 2] ** 2) / (2 * m)
 trace_of = lambda dt: mp.re((mp.matrix([[mp.cos(top * dt), mp.sin(top * dt)], [-mp.sin(top * dt), mp.cos(top * dt)]]) * mp.matrix([[1, 0], [-2 * mu * dt / hb, 1]]))[0, 0]) + mp.cos(top * dt)

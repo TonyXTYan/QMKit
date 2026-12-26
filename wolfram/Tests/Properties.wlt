@@ -370,6 +370,11 @@ VerificationTest[Module[{grid = Grid2DPeriodic[{32, 64}, {20, 30}], gas, ripple,
      near[Total[flux /@ {"up", "pressure", "beams", "loop"}], (Last[held] - First[held])/0.008, 2 10^-3], Total[gas["vortices", wild][[All, "sign"]]],
      near[at["sound"], 1.2 1.1^2/0.8 Pi 1.6^4 0.09 k^3 Exp[-(1.6 k)^2], 10^-6], Max[Abs[at["vortical"]]] < 10^-7}],
   {True, True, 0, True, True}, TestID -> "a fluid's energies and the flow between its scales add up"]
+VerificationTest[Module[{gas = FluidGas[Grid2DPeriodic[8, 8]], k = {0.1, 1., 10.}, mode},
+    mode = gas["bogoliubov", k];
+    {near[mode["u"]^2 - mode["v"]^2, {1, 1, 1}, 10^-12], near[(mode["u"] - mode["v"])^2, mode["structure"], 10^-12],
+     near[gas["frequency", k] mode["structure"], k^2/2, 10^-12], refused[gas["bogoliubov", {1, 0}]], refused[gas["bogoliubov", Infinity]]}],
+  {True, True, True, True, True}, TestID -> "Bogoliubov modes and the static structure factor"]
 VerificationTest[Module[{grid = Grid2DPeriodic[{16, 32}, {20, 30}], gas, one = ConstantArray[1, {16, 32}], v = <|"x" -> 1, "y" -> 1, "sign" -> 1|>}, gas = FluidGas[grid];
     {refused[FluidGas[grid, 0]], refused[FluidGas[Grid2DPeriodic[{12, 16}, 8]]], refused[FluidBox[grid, 0, 5]], refused[FluidFlat[1, 0]], refused[gas["energy", IdentityMatrix[3]]], refused[gas["energy", one, IdentityMatrix[3]]],
      refused[gas["flux", one, {0}]], refused[gas["spectra_at", one, 0]], refused[gas["loop", 1, 0]], refused[gas["loop", 1, 1, "delay" -> -1]], refused[gas["loop", 1, 1]["look", IdentityMatrix[3]]], refused[gas["settle", one, one, 0]],

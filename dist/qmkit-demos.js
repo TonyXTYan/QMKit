@@ -5113,6 +5113,20 @@ class Gas {
     const free = (this.hbar * k) ** 2 / (2 * this.m);
     return Math.sqrt(free * (free + 2 * this.mu)) / this.hbar;
   }
+  /** The amplitudes (u, −v) of a mode and the static structure factor at zero temperature. */
+  bogoliubov(k) {
+    if (typeof k !== "number") {
+      const modes = Array.from(k, (q) => this.bogoliubov(Number(q)));
+      return Object.fromEntries(["u", "v", "structure"].map((name) => [name, Float64Array.from(modes, (mode) => mode[name])]));
+    }
+    if (!(k > 0 && k < Infinity)) throw new RangeError(`bogoliubov needs wavenumbers above 0, got ${k}`);
+    const x = k * (this.healing / 2);
+    const y = Math.hypot(1, x);
+    const structure = x / y;
+    const scale = 2 * Math.sqrt(structure);
+    // 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+    return { u: (1 + structure) / scale, v: 1 / scale / (1 + structure) / y / y, structure };
+  }
   /** The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on. */
   fastestFading(k, time) {
     positive({ time });
@@ -10027,6 +10041,12 @@ function load(bytes) {
     #maybe(name, f) { return f ? [1, this.#field(name, f)] : [0]; }
     #psi(psi) { return complexParts(psi).map((f) => this.#field("psi", f)); }
     frequency(k) { return scalarOrArray(k, this._ask(4, xs(k))); }
+    bogoliubov(k) {
+      const at = xs(k);
+      const modes = this._ask(14, at);
+      const column = (i) => scalarOrArray(k, Float64Array.from(at, (_, j) => modes[3 * j + i]));
+      return { u: column(0), v: column(1), structure: column(2) };
+    }
     fastestFading(k, time) { return scalarOrArray(k, this._ask(5, time, xs(k))); }
     energy(psi, { V = null } = {}) { return this._ask(6, this.#maybe("V", V), ...this.#psi(psi))[0]; }
     spectra(psi, { inside = null } = {}) { return this.#named(this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi))); }
