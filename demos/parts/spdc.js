@@ -14,10 +14,10 @@ const MILLI = 1e3; // and millimetres
 export const SOURCES = {
   bbo1: { words: "BBO, type I", crystal: "bbo", type: "I", limits: { angle: [24, 40], pump: [340, 450] }, start: { pump: 405, angle: 29.3, length: 2, filter: 1000, bandwidth: 2 } },
   bbo2: { words: "BBO, type II", crystal: "bbo", type: "II", limits: { angle: [36, 56], pump: [340, 450] }, start: { pump: 351, angle: 49.7, length: 2, filter: 8, bandwidth: 1 } },
-  ktp2: { words: "Poled KTP, type II", crystal: "ktp", type: "II", limits: { period: [8, 12.5], pump: [395, 430] }, start: { pump: 405, period: 10, temperature: 60, length: 10, filter: 10, bandwidth: 0.1 } },
+  ktp2: { words: "Poled KTP, type II", crystal: "ktp", type: "II", limits: { period: [8, 15.5], pump: [395, 430] }, start: { pump: 405, period: 10, temperature: 60, length: 10, filter: 10, bandwidth: 0.1 } },
   ktp0: { words: "Poled KTP, type 0", crystal: "ktp", type: "0", limits: { period: [3, 4.6], pump: [395, 430] }, start: { pump: 405, period: 3.5, temperature: 33, length: 10, filter: 1000, bandwidth: 0.1 } },
   tele: { words: "Poled KTP, type II, for fibres", crystal: "ktp", type: "II", limits: { period: [42, 48], pump: [740, 840] }, start: { pump: 791, period: 44.95, temperature: 25, length: 20, filter: 40, bandwidth: 0.5 } },
-  ln0: { words: "Poled lithium niobate, type 0", crystal: "mgln", type: "0", limits: { period: [17, 22], pump: [740, 830] }, start: { pump: 782, period: 19.5, temperature: 100, length: 10, filter: 1000, bandwidth: 0.5 } },
+  ln0: { words: "Poled lithium niobate, type 0", crystal: "mgln", type: "0", limits: { period: [17, 23], pump: [740, 830] }, start: { pump: 782, period: 19.5, temperature: 100, length: 10, filter: 1000, bandwidth: 0.5 } },
   kdp2: { words: "KDP, type II", crystal: "kdp", type: "II", limits: { angle: [60, 76], pump: [390, 440] }, start: { pump: 415, angle: 67.76, length: 5, filter: 1000, bandwidth: 4 } },
 };
 export const NONE = 1000; // a filter that lets everything through

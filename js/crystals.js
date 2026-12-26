@@ -3,9 +3,9 @@
 // In JavaScript only: it stands beside qmkit.js and is no part of the library that every implementation has. docs/spdc.md says more.
 //
 //     import { cut, matchAngle, colours } from "./crystals.js";
-//     const angle = matchAngle({ crystal: "bbo", type: "I" }, { pump: 0.405 });            // 0.503 rad, 28.7°
+//     const angle = matchAngle({ crystal: "bbo", type: "I" }, { pump: 0.405 });            // 0.504 rad, 28.9°
 //     const it = cut({ crystal: "ktp", type: "0", period: 3.5, temperature: 40 });
-//     colours(it, { pump: 0.405 });                                                          // [0.78…, 0.84…]
+//     colours(it, { pump: 0.405 });                                                          // [0.795…, 0.825…]
 //
 // Lengths are in micrometres, times in femtoseconds, angular frequencies in rad/fs, angles in radians and temperatures in °C.
 // In the laboratory frame light runs along z. An optic axis lies in the plane of x and z, and `angle` is between it and z.

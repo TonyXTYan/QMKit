@@ -27,6 +27,7 @@ import QMKitChecks.Concurrence
 import QMKitChecks.Continuum
 import QMKitChecks.Contracts
 import QMKitChecks.Coupled
+import QMKitChecks.Crystals
 import QMKitChecks.Decay
 import QMKitChecks.DecayLab
 import QMKitChecks.Density

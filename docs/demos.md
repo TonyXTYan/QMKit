@@ -271,6 +271,7 @@ made of it, and is also the pattern for dots that keep their luck, so that they 
 `demos/feedback-cooling.js` follows a state that is watched, as a hill by formula or as a density matrix, and `demos/calm-condensate.js` a wave on a grid with a camera and a loop beside it.
 `demos/quantum-fluid.js` has a flat condensate with vortices, whose physics is in `js/fluid.js`: [its page](quantum-fluid.md) says what that can do. It is the pattern for `groups` and `"desk"`.
 `demos/parts/epr.js` has the pairs of Einstein, Podolsky and Rosen, how sharply a reading on one tells of the other, and values that both could have had from the start: [its page](epr.md) derives them, and `demos/epr.js` shows them.
+`js/crystals.js`, a module of its own, has what nonlinear crystals do with light, `demos/parts/spdc.js` what a camera and two detectors see of their pairs, and `demos/spdc.js` shows it: [its page](spdc.md) derives both.
 `demos/parts/gravity.js` has two masses that pull at each other while each is in two places, and what gas and the Casimir force do to them: [its page](gravity-entanglement.md) derives it.
 `demos/gravity-entanglement.js`, made of it, is the pattern for `modes` that change the whole picture, with a point to drag in the second.
 `demos/kit/axes.js` draws the axes, the ticks and the legend of a chart in a picture, and `demos/kit/maps.js` has colours for a density: grey, Lipari and Heat.

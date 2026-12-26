@@ -115,6 +115,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `js/fluid.js` | a two-dimensional quantum fluid with vortices, beams and a loop, and its spectra, for one lab. `js/fluid-rust.js` has its passes from `rust/qmkit-rows`. What is of use beyond that lab is in the library, as `fluid` |
 | `js/rice-mele.js` | a Thouless pump, for one lab. In JavaScript only, so not a part of the library |
 | `js/gauge.js` | gauge theories by the list: anomalies, and couplings that run. In JavaScript only, behind the lab in which you build your own universe |
+| `js/crystals.js` | nonlinear crystals: refractive indices from papers, phase matching, photon pairs and frequency doubling. In JavaScript only, behind the lab about photon pairs |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-stepper/` | one 2D stepper in WebAssembly that keeps its wave, for the labs and the benchmark page |
