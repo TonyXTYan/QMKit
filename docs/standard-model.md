@@ -373,7 +373,7 @@ Under the settings of the sandbox, "Check it in another calculator" writes the r
 
 | Program | What the file does | How far it is from the lab |
 |---|---|---|
-| [MadGraph5_aMC@NLO](https://launchpad.net/mg5amcnlo) | draws all diagrams, and finds the rate of a decay or $`\sigma`$ by trying events | within its own error of 0.05 to 0.3% in seven of the sandbox's reactions, 1% below at 1 MeV, and 0.2% above for the top quark |
+| [MadGraph5_aMC@NLO](https://launchpad.net/mg5amcnlo) | draws all diagrams, and finds the rate of a decay or $`\sigma`$ by trying events | at most twice its own error, which is 0.03 to 0.3%, in eight of the sandbox's reactions, 1% below at 1 MeV, and 0.2% above for the top quark |
 | [FeynCalc](https://feyncalc.github.io) with [FeynArts](https://feynarts.de), in Mathematica | derives $`\lvertℳ\rvert^2`$ as a formula, and puts the lab's energy and angle into it | 13 digits or more |
 
 Three things differ on purpose.
