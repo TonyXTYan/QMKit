@@ -188,6 +188,7 @@ export const far = (kpc) => {
 export function gist(g) {
   const { given: { dark, gravity, light, scatter, range, extra, screen }, outer: [seen, made], off } = g;
   if (g.gone) return "Without gravity nothing holds a galaxy together. Each star goes straight on with the speed that it had.";
+  if (g.none && dark === "axion") return "Waves of so light an axion are too long for so light a halo: one lump of them would be wider than all of it. The sum here has no answer, so don't trust the curve.";
   if (g.none) return "With so much scattering the middle of this halo would have fallen in long ago, and the sum here has no answer. The curve is only the closest one that there is.";
   const close = off / max(...g.points.map(([, v]) => v));
   const well = close < 0.065 ? "follows the measured speeds closely" : close < 0.14 ? "follows the measured speeds roughly" : "doesn't follow the measured speeds";

@@ -12,11 +12,11 @@ How far each curve is from the measured one, in km/s (the root of the mean squar
 |---|---|---|---|---|---|---|
 | Fastest measured speed | | 48 | 68 | 136 | 157 | 323 |
 | Einstein's gravity, stars and gas alone | 0 | 23.7 | 23.8 | 50.7 | 56.1 | 130.5 |
-| A graviton with a mass, 100 kpc | 0 | 23.7 | 23.8 | 50.9 | 56.8 | 133.0 |
+| A graviton with a mass, 100 kpc | 0 | 23.7 | 23.8 | 50.9 | 56.8 | 133.1 |
 | A scalar field at 1/3 of gravity | 0 | 21.3 | 20.3 | 42.4 | 45.8 | 106.7 |
 | MOND | 0 | 4.4 | 13.5 | 6.4 | 10.9 | 55.5 |
 | Any cold dark matter | 1 | 4.8 | 13.1 | 4.0 | 8.2 | 39.8 |
-| Axions of $10^{-22}$ eV | 1 | 4.0 | 12.2 | 13.4 | 18.6 | 37.9 |
+| Axions of $10^{-22}$ eV | 1 | 4.0 | 13.0 | 13.5 | 18.7 | 37.9 |
 | Dark matter that scatters, 3 cm²/g | 1 | 1.7 | 9.5 | 7.5 | 5.9 | 7.0 |
 
 - **What shines is not enough** in any of the five, and neither a graviton with a mass nor a scalar field mends that.
@@ -60,7 +60,7 @@ which grows without end and more slowly than $r$, so such a curve falls in the e
 \rho = \frac{\rho_c}{\big(1 + 0.091\,(r/r_c)^2\big)^8},
 ```
 
-whose size follows from the axion's mass and the halo's as [Schive and others (2014)](https://arxiv.org/abs/1407.7762) found in simulations. Further out it is the usual halo, joined where the densities are equal. For an axion of 5.7 µeV, which would also solve a riddle of the strong force, the waves are some 440 m long and nothing of this shows.
+whose size follows from the axion's mass and the halo's as [Schive and others (2014)](https://arxiv.org/abs/1407.7762) found in simulations. Further out it is the usual halo, joined where the densities are equal, and as dense as it takes for the whole to weigh what it should. For the lightest axions in small halos the core would be thinner than the halo everywhere. There it is made narrower by as little as it takes to touch, a third at most. The sizes in simulations scatter by about a factor of two ([Bar and others, 2018](https://arxiv.org/abs/1805.00122)). Where the core would be wider than its whole halo there is no answer, and the lab says so. For an axion of 5.7 µeV, which would also solve a riddle of the strong force, the waves are some 440 m long and nothing of this shows.
 
 | Limit on the axion's mass, if it is all of dark matter | From |
 |---|---|
@@ -83,7 +83,7 @@ Where stars pull very hard, as in NGC 2841, there can be no answer at all. The l
 | | What the lab takes | How it stands |
 |---|---|---|
 | A graviton with a mass | $\Phi = -GMe^{-r/\lambda}/r$ with $\lambda = \hbar/mc$, added up over shells within the orbit and beyond it | $\lambda$ has to be longer than some 640 kpc for clusters to hold together, and longer than about 100 Mpc by the weakest lensing. Gravitational waves alone ask only for a third of a parsec ([Particle Data Group, 2026](https://pdg.lbl.gov/2026/listings/rpp2026-list-graviton.pdf)). The two long ones are rough estimates |
-| A scalar field besides | the pull times $`1 + \alpha\,(1 - M(r_s)/M(r))`$ beyond $r_s$, inside which the field hides | with $\alpha = 1/3$, as in $f(R)$ theories, orbits are $\sqrt{4/3}$ or 15% faster at most. Galaxies leave next to nothing of it: $\lvert f_{R0}\rvert < 1.4\cdot10^{-8}$ ([Desmond and Ferreira, 2020](https://arxiv.org/abs/2009.08743)) |
+| A scalar field besides | the pull times $`1 + \alpha\,(1 - M(r_s)/M(r))`$ beyond $r_s$, inside which the field hides, and never less than 1 | with $\alpha = 1/3$, as in $f(R)$ theories, orbits are $\sqrt{4/3}$ or 15% faster at most. Galaxies leave next to nothing of it: $\lvert f_{R0}\rvert < 1.4\cdot10^{-8}$ ([Desmond and Ferreira, 2020](https://arxiv.org/abs/2009.08743)) |
 | Extra dimensions | nothing changes | a circle has a radius below 30 µm ([Lee and others, 2020](https://arxiv.org/abs/2002.11761)), and the pull at a distance $r$ differs by about $e^{-r/R}$, with $r/R > 10^{24}$ |
 | MOND | $`g = g_N/\big(1 - e^{-\sqrt{g_N/a_0}}\big)`$ with $a_0 = 1.2\cdot10^{-10}$ m/s² ([McGaugh, Lelli and Schombert, 2016](https://arxiv.org/abs/1609.05917)) | it leaves matter missing in clusters, and its usual forms disagree with Saturn's orbit, by $8.7\sigma$ in one study ([Desmond, Hees and Famaey, 2024](https://arxiv.org/abs/2401.04796)) |
 
@@ -102,6 +102,7 @@ and the curve is level. In between, $`\sqrt{GMa_0} \le v^2 \le GM/r + \sqrt{GMa_
 - **Errors of distance and tilt.** They move a whole curve, and the bars in the chart are without them. For NGC 2841 they matter most.
 - **Halos that respond.** Gas that sinks into the middle pulls dark matter along, and exploding stars push it out. Both change the middle of a halo.
 - **A disc as shells.** For a graviton with a mass, scattering dark matter, and a scalar field that hides, the disc counts as if its mass lay in shells. Held against the exact disc, that is off by at most 4% of the highest speed for $\lambda$ of three disc lengths, and 0.6% for ten.
+- **What a disc's pull stands for.** The mass $rv^2/G$ of a disc can fall a little further out, because a disc pulls harder than a ball at its edge. A scalar field that hides inside such a place adds nothing there.
 - **Circles only.** Stars bob up and down, drift, and gather in arms and bars. A flat disc of the measured speeds has none of that.
 - **Other theories:** there are many more of both kinds. Black holes from the first second would act like cold dark matter.
 

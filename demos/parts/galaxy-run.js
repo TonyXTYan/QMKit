@@ -73,8 +73,12 @@ export class Spinning {
     this.pace = ((2 * PI * edge) / points.at(-1)[1]) * MYR / TURN; // million years in a second
     const [seen, made] = [reads(this.it.seen, edge), reads(this.it.theory, edge)];
     const turn = (v, r) => ((v / r) * this.pace) / MYR; // radians in a second
-    this.stars = this.stars.map((s) => ({ ...s, seen: turn(seen(s.r), s.r), made: turn(made(s.r), s.r) }));
-    this.marks = Array.from({ length: MARKED }, (_, k) => { const r = (edge * (k + 1)) / MARKED; return { r, seen: turn(seen(r), r), made: turn(made(r), r) }; });
+    // How fast each one leaves when gravity goes: as it went until then, or, where there was no gravity to begin with, as measured.
+    const gone = this.given.gravity === "none";
+    const old = was?.galaxy === this.it.galaxy ? this.marks : null;
+    const go = (s, r, before) => { const [a, b] = [turn(seen(r), r), turn(made(r), r)]; return { ...s, r, seen: a, made: b, leaves: gone ? before?.leaves ?? a : b }; };
+    this.stars = this.stars.map((s) => go(s, s.r, old && s));
+    this.marks = Array.from({ length: MARKED }, (_, k) => go({}, (edge * (k + 1)) / MARKED, old?.[k]));
     this.loop = this.given.gravity === "none" ? GONE : TURN;
   }
   #scatter() {
@@ -114,13 +118,13 @@ export class Spinning {
     const straight = (r, angle, turn, tail) => { const [s, b] = [r * turn * since, r * turn * max(since - tail, 0)]; const [c, d] = [cos(angle), sin(angle)]; return [r * c - s * d, r * d + s * c, r * c - b * d, r * d + b * c]; };
     const all = this.stars.map((s, k) => {
       const [seen, made] = this.#turned(k);
-      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[0], s.seen, SHORT) : around(s.r, made, s.made, SHORT) };
+      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[1], s.leaves, SHORT) : around(s.r, made, s.made, SHORT) };
     });
     const top = PI / 2;
     const tail = min(LONG, since);
     const trail = (at) => Array.from({ length: 9 }, (_, k) => at(since - (tail * (8 - k)) / 8)); // where it was, the newest place last
     const circle = (r, turn) => trail((s) => [r * cos(top + turn * s), r * sin(top + turn * s)]);
-    const marks = this.marks.map(({ r, seen, made }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * seen * s, r]) : circle(r, made) }));
+    const marks = this.marks.map(({ r, seen, made, leaves }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * leaves * s, r]) : circle(r, made) }));
     return { ...it, given: this.given, stars: all, marks, gone, since: since * this.pace, age: min(1, since / 0.6, (loop - since) / 0.6), pace: this.pace };
   }
 }

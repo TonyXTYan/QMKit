@@ -53,6 +53,20 @@ test("a wave's core follows the simulations of Schive and others", () => {
   const [one, two] = [1e-22, 2e-22].map((light) => P.haloOf({ ...P.USUAL, dark: "axion", light }, 1e11, () => 0).wide);
   near(one / two, 2, 1e-9);
 });
+test("a wave's halo weighs what it says, and its density goes on where the core ends, or the lab says that there is none", () => {
+  let none = 0;
+  for (const L of [-22.5, -22, -21, -20, -10, -5.2, -3]) for (let x = 7; x <= 13; x += 0.5) for (const spread of [-0.3, 0, 0.3]) {
+    const h = P.fuzzy(10 ** x, 10 ** L, spread);
+    const about = `10^${L} eV, 10^${x} suns, ${spread}`;
+    if (h.missed) { none++; assert.ok(L < -20.5 && x < 9.6, about); continue; }
+    near(h.mass(h.edge) / 10 ** x, 1, 1e-6, about);
+    near(h.density(h.end * (1 - 1e-7)) / h.density(h.end * (1 + 1e-7)), 1, 1e-4, about);
+    near(h.mass(h.end * (1 - 1e-9)) / h.mass(h.end * (1 + 1e-9)), 1, 1e-6, about);
+    assert.ok(h.wide / ((1.6 / 10 ** (L + 22)) * 10 ** ((9 - x) / 3)) > 0.5, `${about}: within the scatter of simulations`);
+  }
+  assert.ok(none > 3);
+  assert.match(gist({ ...curves({ dark: "axion", light: 1e-22, halo: 1e7 }), given: { ...P.USUAL, dark: "axion", light: 1e-22 }, gone: false }), /no answer/);
+});
 test("a halo that scatters rests inside, meets the outer one without a step, and each particle there was hit once", () => {
   const shines = P.shining("ngc3198", P.USUAL);
   const bright = (r) => Math.max((r * shines(r)) / P.G, 0);
@@ -123,6 +137,19 @@ test("other gravities keep within what is proved about them", () => {
     all({ gravity: "mond" }).forEach((v, k) => { const floor = (R[k] * 1e3 * Math.sqrt((newton[k] ** 2 / R[k]) * (P.A0 * 3.0857e16 / 1e3))) / 1e3; assert.ok(v >= newton[k] - 1e-9 && v * v >= floor * 0.999 && v * v <= newton[k] ** 2 + floor * 1.001); });
     all({ gravity: "none" }).forEach((v) => assert.equal(v, 0));
   }
+  // All of the disc counts for a graviton with a mass, also what lies beyond the orbit: against shells added up here, with every point of the table inside.
+  const [[v], shines] = [P.speeds({ ...P.USUAL, gravity: "massive", range: 10 }, [3], null), P.shining("ngc3198", P.USUAL)];
+  let sum = 0;
+  const M = (r) => (r * shines(r)) / P.G;
+  for (let k = 0; k < 20000; k++) {
+    const [a, b] = [(44.08 * k) / 20000, (44.08 * (k + 1)) / 20000], s = (a + b) / 20, x = 0.3;
+    sum += (M(b) - M(a)) * (s < x ? ((1 + x) * Math.exp(-x) * Math.sinh(s)) / s : (-(x * Math.cosh(x) - Math.sinh(x)) * Math.exp(-s)) / s);
+  }
+  near(v, Math.sqrt((P.G * sum) / 3), 0.15);
+  assert.ok(v < 61);
+  // A hidden scalar never makes gravity weaker, though the mass that a disc's pull stands for falls here: 25 kpc in a galaxy with hardly any stars.
+  const faint = { ...P.USUAL, galaxy: "ngc2841", stars: 0.1, bulge: 0.14 };
+  for (const screen of [5, 24.5, 40]) P.speeds({ ...faint, gravity: "scalar", extra: 1, screen }, radiiOf("ngc2841"), null).forEach((w, k) => assert.ok(w >= P.speeds(faint, radiiOf("ngc2841"), null)[k] - 1e-9));
   const long = P.speeds({ ...P.USUAL, gravity: "massive", range: 1e6 }, radiiOf("ngc3198"), null);
   P.speeds(P.USUAL, radiiOf("ngc3198"), null).forEach((v, k) => near(long[k], v, 0.3, "a far reach is Newton's gravity"));
 });
@@ -160,6 +187,23 @@ test("the picture is the same however time was cut, stars go on where they are w
   one.advance(3);
   one.line();
   assert.equal(one.frame().since, 0);
+});
+test("the search for a halo keeps to its limits", () => {
+  for (const galaxy of names) for (const o of [{ gravity: "mond" }, { stars: 1, bulge: 1.4 }]) { const M = P.fitted({ galaxy, dark: "triplet", ...o }); assert.ok(M >= 1e7 * (1 - 1e-9) && M <= 1e13 * (1 + 1e-9), `${galaxy} ${M}`); }
+});
+test("switching gravity off lets each star go from where it is", () => {
+  const s = spin();
+  s.advance(2);
+  const places = () => s.frame().stars.map((it) => it.made.slice(0, 2));
+  const [before, step] = [places(), 1e-5];
+  s.advance(step);
+  const speeds = places().map(([x, y], k) => [(x - before[k][0]) / step, (y - before[k][1]) / step]);
+  s.advance(-step);
+  s.set({ gravity: "none" });
+  places().forEach((it, k) => it.forEach((v, i) => near(v, before[k][i], 1e-8)));
+  s.set({ gravity: "none", stars: 1 }); // another choice of settings on the way changes nothing
+  s.advance(step);
+  places().forEach(([x, y], k) => { near((x - before[k][0]) / step, speeds[k][0], 2e-3); near((y - before[k][1]) / step, speeds[k][1], 2e-3); });
 });
 test("without gravity each star leaves straight on with the speed that it had", () => {
   const s = spin({ gravity: "none" });
