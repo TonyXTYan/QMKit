@@ -2,7 +2,7 @@
 // hand can do there: put parts on and take them off, pull the far mirror along the rail, turn mirrors, and pull at the numbers of the two controllers.
 
 import { axes, even, round as upTo } from "../kit/axes.js";
-import { SANS, disc, polyline, signed } from "../kit/draw.js";
+import { SANS, disc, layer, polyline, polylines, signed, stamps } from "../kit/draw.js";
 import { C, isChip, littrow } from "./laser.js";
 import { FIELD } from "./lasing.js";
 
@@ -252,11 +252,23 @@ export function draw(c, state) {
   drawBench(c, state);
   drawInside(c, state);
   drawSocket(c, state);
-  if (state.hands) drawTray(c, state);
+  if (state.hands) {
+    const on = TRAY.map(([id]) => (used(id, p) ? 1 : 0)).join("");
+    const over = keep.near?.startsWith("tray") ? keep.near : "";
+    layer(c, { at: around(cells(state).map((it) => it.at)), keep: (keep.tray ??= {}), key: `${p.gain} ${on} ${over}`, theme }, (on) => drawTray(on, state));
+  }
   c.font = `12px ${SANS}`;
   const last = p.graph === "power" ? power : p.graph === "start" ? starting : strip;
   const which = graphs.length === 3 ? [curves, modes, last] : [curves, last];
-  graphs.forEach((at, i) => which[i]?.(c, state, at));
+  // Most of the graphs change only with the settings, or while the pump, the temperature or the piezo moves.
+  const f = state.frame;
+  const key = JSON.stringify([p, f.up, f.temp, f.swept, f.tune]);
+  graphs.forEach((at, i) => {
+    const graph = which[i];
+    if (!graph) return;
+    if (graph === strip) graph(c, state, at);
+    else layer(c, { at, keep: ((keep.graphs ??= [])[i] ??= {}), key, theme }, (on) => graph(on, state, at));
+  });
   // What a hand carries.
   const held = keep.held;
   if (held?.part && held.away) {
@@ -269,6 +281,11 @@ export function draw(c, state) {
       label(c, theme, say, bx + wide / 2, by + 15, { align: "center" });
     }
   }
+}
+/** The rectangle around some others. */
+function around(list) {
+  const [x, y] = [min(...list.map((r) => r[0])), min(...list.map((r) => r[1]))];
+  return [x, y, max(...list.map((r) => r[0] + r[2])) - x, max(...list.map((r) => r[1] + r[3])) - y];
 }
 const onBench = (state, at) => { const [x, y, w, h] = layout(state).bench; return inside(at, [x, y, w, h], 8); };
 /** Where the part in the hand goes: its place, marked, and brighter once it is let go there. */
@@ -309,7 +326,7 @@ function drawBench(c, state) {
   const down = (name) => drop(ages[name] ?? 1, still);
   // The rail and its table.
   polyline(c, [[x, rail], [x + w, rail]], theme.rule, 2);
-  for (let k = 0; k <= 40; k++) polyline(c, [[x + (k * w) / 40, rail], [x + (k * w) / 40, rail + (k % 5 ? 3 : 6)]], theme.line, 1);
+  polylines(c, Array.from({ length: 41 }, (_, k) => [[x + (k * w) / 40, rail], [x + (k * w) / 40, rail + (k % 5 ? 3 : 6)]]), theme.line, 1);
   for (const [name, at] of Object.entries(places)) {
     if (!has(name)) continue;
     polyline(c, [[at.x, at.y + 14 * s], [at.x, rail]], theme.rule, 2.5);
@@ -421,15 +438,14 @@ function drawBench(c, state) {
   if (end && !slim) label(c, theme, `${+p.length.toPrecision(3)} mm`, end.x, rail + 18, { align: "center", style: theme.soft });
 }
 /** A photon: a short wave that swings with its place, so that two at one place are in step. */
-function packet(c, x, y, long, high, way, colour, width = 1.5) {
+function packet(x, y, long, high, way) {
   const points = [];
   for (let i = 0; i <= 14; i++) {
     const u = i / 7 - 1;
     points.push([x + u * long, y - high * exp(-3 * u * u) * cos(3 * PI * u)]);
   }
-  polyline(c, points, colour, width);
   const tip = x + way * (long + 1);
-  polyline(c, [[tip - way * 4, y - 3], [tip, y], [tip - way * 4, y + 3]], colour, width);
+  return [points, [[tip - way * 4, y - 3], [tip, y], [tip - way * 4, y + 3]]];
 }
 /** Inside the gain: atoms that the pump lifts, light that makes them fall, and mirrors that send it back. */
 function drawInside(c, state) {
@@ -457,20 +473,24 @@ function drawInside(c, state) {
     c.globalAlpha = 0.07;
     shape(c, [[X(FIELD.from), y], [X(FIELD.to), y], [X(FIELD.to), y + h], [X(FIELD.from), y + h]], green, null);
     c.globalAlpha = 1;
+    const [lifted, low] = [[], []];
     for (const [ax, ay, up, age, by] of it.atoms) {
       const [px, py] = [X(ax), Y(ay)];
       if (up) {
         if (age < 0.25) polyline(c, [[px, py + 16 * (1 - age / 0.25) + size], [px, py + size]], green, 1.4); // the pump
-        disc(c, px, py, size, green);
+        lifted.push([px, py]);
       } else {
         if (by === 2 && age < 0.35) { // light made it fall
           c.globalAlpha = 1 - age / 0.35;
           disc(c, px, py, size + 14 * age * (size / 3), null, light, 1.6);
           c.globalAlpha = 1;
         }
-        disc(c, px, py, size * 0.8, null, theme.mid, 1.2);
+        low.push([px, py]);
       }
     }
+    const same = (name, half, key) => ({ half, key, keep: ((state.keep.stamps ??= {})[name] ??= {}), theme });
+    stamps(c, lifted, same("lifted", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size, green));
+    stamps(c, low, same("low", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size * 0.8, null, theme.mid, 1.2));
     for (const [sx, sy, dx, dy, age] of it.strays) {
       c.globalAlpha = 0.7 * (1 - age / 0.7);
       const [px, py] = [X(sx) + dx * age * 90, Y(sy) + dy * age * 90];
@@ -478,9 +498,10 @@ function drawInside(c, state) {
     }
     c.globalAlpha = 1;
     const long = slim ? 9 : 13;
-    for (const [px, py, way, , gone] of it.photons) {
-      c.globalAlpha = gone ? 0.95 : 0.85;
-      packet(c, X(px), Y(py), long, min(h * 0.06, 6), way, light);
+    c.globalAlpha = 0.88;
+    const high = min(h * 0.06, 6);
+    for (const way of [-1, 1]) {
+      stamps(c, it.photons.filter((q) => q[2] === way).map(([px, py]) => [X(px), Y(py)]), same(`photon ${way}`, [long + 3, high + 3], `${long} ${high}`), (on, px, py) => polylines(on, packet(px, py, long, high, way), light, 1.5));
     }
     c.globalAlpha = 1;
     const dead = f.why === "unstable" || f.why === "blind";

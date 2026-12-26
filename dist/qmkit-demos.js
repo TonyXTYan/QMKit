@@ -6347,6 +6347,15 @@ function polyline(c, points, style, width = 2, dash = []) {
   c.stroke();
   c.setLineDash([]);
 }
+/** Many lines as one: a canvas needs a tenth of the time for that. Where they cross they do not add up. */
+function polylines(c, lines, style, width = 2) {
+  if (!lines.length) return;
+  c.beginPath();
+  for (const points of lines) points.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
+  c.strokeStyle = style;
+  c.lineWidth = width;
+  c.stroke();
+}
 function disc(c, x, y, r, fill, edge = null, width = 1.5) {
   c.beginPath();
   c.arc(x, y, r, 0, 2 * Math.PI);
@@ -6395,6 +6404,50 @@ function pixels(c, { width, height, fill, at: [x, y, w, h], smooth = true, keep 
   c.imageSmoothingEnabled = smooth;
   c.drawImage(keep.canvas, x, y, w, h);
   c.imageSmoothingEnabled = true;
+}
+
+/**
+ * Part of a picture that is drawn once and then only copied, for as long as `key` stays the same: `paint(c)` draws on a canvas of its own, in the coordinates of the whole picture, and nothing of it
+ * shows more than `spill` points outside `at`. `keep` is an object of the caller's. For a still it simply draws.
+ */
+function layer(c, { at: [x, y, w, h], spill = 8, keep, key, theme }, paint) {
+  if (c instanceof Recorder || typeof document === "undefined") return void paint(c);
+  const { a, d, e, f } = c.getTransform();
+  const [left, top] = [Math.floor((x - spill) * a + e), Math.floor((y - spill) * d + f)];
+  const [width, height] = [Math.ceil((x + w + spill) * a + e) - left, Math.ceil((y + h + spill) * d + f) - top];
+  if (width < 1 || height < 1) return;
+  const whole = [key, left, top, width, height, a, d].join(" ");
+  prepared(c, keep, theme, whole, width, height, [a, 0, 0, d, e - left, f - top], paint);
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(keep.canvas, left, top);
+  c.restore();
+}
+/**
+ * The same small thing at many places: drawn once, then stamped. `paint(c, x, y)` draws it around a point, and none of it is further from there than `half`, [across, down]. A canvas on a graphics card
+ * does hundreds of these in the time of a few strokes.
+ */
+function stamps(c, places, { half: [across, down], keep, key, theme }, paint) {
+  if (c instanceof Recorder || typeof document === "undefined") {
+    for (const [x, y] of places) paint(c, x, y);
+    return;
+  }
+  const { a, d } = c.getTransform();
+  const [width, height] = [Math.ceil(2 * across * a), Math.ceil(2 * down * d)];
+  prepared(c, keep, theme, [key, width, height, a, d].join(" "), width, height, [a, 0, 0, d, 0, 0], (on) => paint(on, across, down));
+  for (const [x, y] of places) c.drawImage(keep.canvas, x - across, y - down, width / a, height / d);
+}
+function prepared(c, keep, theme, key, width, height, how, paint) {
+  if (keep.key === key && keep.theme === theme) return;
+  const canvas = (keep.canvas ??= document.createElement("canvas"));
+  if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+  const on = canvas.getContext("2d");
+  on.setTransform(1, 0, 0, 1, 0, 0);
+  on.clearRect(0, 0, width, height);
+  on.setTransform(...how);
+  for (const name of ["lineJoin", "lineCap", "textAlign", "textBaseline", "font"]) on[name] = c[name];
+  paint(on);
+  Object.assign(keep, { key, theme });
 }
 
 // --- SVG ----------------------------------------------------------------------------------------------------------------------
@@ -6618,7 +6671,7 @@ function png(width, height, rgba) {
   }
   return `data:image/png;base64,${base64(file)}`;
 }
-return { NIGHT: m_demos_kit_style_js.NIGHT, SANS: m_demos_kit_style_js.SANS, SERIF: m_demos_kit_style_js.SERIF, themeOf: m_demos_kit_style_js.themeOf, themes: m_demos_kit_style_js.themes, percent, count, signed, lowestOf, polyline, disc, glow, pixels, Recorder, png };
+return { NIGHT: m_demos_kit_style_js.NIGHT, SANS: m_demos_kit_style_js.SANS, SERIF: m_demos_kit_style_js.SERIF, themeOf: m_demos_kit_style_js.themeOf, themes: m_demos_kit_style_js.themes, percent, count, signed, lowestOf, polyline, polylines, disc, glow, pixels, layer, stamps, Recorder, png };
 })();
 
 // demos/kit/known.js
@@ -31468,6 +31521,7 @@ const eased = (r) => (r <= 1 ? max(r, 0) : 1 + 1.6 * tanh((r - 1) / 1.6));
 
 class Lasing {
   time = 0;
+  dt = 0; // the last step
   photons = []; // { x, y, way, chance: whether it came by chance }
   strays = []; // light by chance that leaves sideways: { x, y, dx, dy, age }
   made = [0, 0, 0]; // by a passing photon, by chance, let out
@@ -31486,6 +31540,7 @@ class Lasing {
   step(dt, over, [hasBack, hasFront]) {
     const { random, atoms } = this;
     this.time += dt;
+    this.dt = dt;
     // Pumped so that, with no light around, `over` times what threshold needs are lifted.
     const want = min((eased(over) * needed) / N, 0.9);
     const lifts = 1 - exp((-dt * want) / (1 - want) / lives);
@@ -31507,6 +31562,7 @@ class Lasing {
     const kept = [];
     for (const p of this.photons) {
       const was = p.x;
+      Object.assign(p, { was, went: p.way });
       p.x += p.way * speed * dt;
       const [lo, hi] = [min(was, p.x), max(was, p.x)];
       if (!p.gone) for (const a of atoms) {
@@ -31531,12 +31587,25 @@ class Lasing {
     for (const s of this.strays) s.age += dt;
     this.strays = this.strays.filter((s) => s.age < 0.7);
   }
-  frame() {
+  /** As it stands, or the share `u` of the way from the step before to this one: the steps are fewer than the frames of a screen. */
+  frame(u = 1) {
     const { time } = this;
+    const [ago, behind] = [(1 - u) * this.dt, (1 - u) * this.dt * speed];
+    const place = (p) => {
+      if (u === 1) return [p.x, p.way];
+      if (p.was === undefined) return [p.x - p.way * behind, p.way]; // it has only just come
+      const x = p.was + p.went * (this.dt * speed - behind);
+      if (p.way === p.went) return [x, p.way];
+      const at = p.went > 0 ? front : back;
+      return (x - at) * p.went > 0 ? [2 * at - x, p.way] : [x, p.went];
+    };
     return {
-      atoms: this.atoms.map((a) => [a.x, a.y, a.up ? 1 : 0, time - (a.up ? a.since : a.fell), a.up ? 0 : a.by]),
-      photons: this.photons.map((p) => [p.x, p.y, p.way, p.chance ? 1 : 0, p.gone ? 1 : 0]),
-      strays: this.strays.map((s) => [s.x, s.y, s.dx, s.dy, s.age]),
+      atoms: this.atoms.map((a) => [a.x, a.y, a.up ? 1 : 0, max(time - (a.up ? a.since : a.fell) - ago, 0), a.up ? 0 : a.by]),
+      photons: this.photons.map((p) => {
+        const [x, way] = place(p);
+        return [x, p.y, way, p.chance ? 1 : 0, p.gone ? 1 : 0];
+      }),
+      strays: this.strays.map((s) => [s.x, s.y, s.dx, s.dy, max(s.age - ago, 0)]),
       lifted: this.lifted, made: [...this.made],
     };
   }
@@ -31550,7 +31619,7 @@ const m_demos_parts_laser_view_js = (() => {
 // hand can do there: put parts on and take them off, pull the far mirror along the rail, turn mirrors, and pull at the numbers of the two controllers.
 
 const { axes, even, round: upTo } = m_demos_kit_axes_js;
-const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
+const { SANS, disc, layer, polyline, polylines, signed, stamps } = m_demos_kit_draw_js;
 const { C, isChip, littrow } = m_demos_parts_laser_js;
 const { FIELD } = m_demos_parts_lasing_js;
 
@@ -31800,11 +31869,23 @@ function draw(c, state) {
   drawBench(c, state);
   drawInside(c, state);
   drawSocket(c, state);
-  if (state.hands) drawTray(c, state);
+  if (state.hands) {
+    const on = TRAY.map(([id]) => (used(id, p) ? 1 : 0)).join("");
+    const over = keep.near?.startsWith("tray") ? keep.near : "";
+    layer(c, { at: around(cells(state).map((it) => it.at)), keep: (keep.tray ??= {}), key: `${p.gain} ${on} ${over}`, theme }, (on) => drawTray(on, state));
+  }
   c.font = `12px ${SANS}`;
   const last = p.graph === "power" ? power : p.graph === "start" ? starting : strip;
   const which = graphs.length === 3 ? [curves, modes, last] : [curves, last];
-  graphs.forEach((at, i) => which[i]?.(c, state, at));
+  // Most of the graphs change only with the settings, or while the pump, the temperature or the piezo moves.
+  const f = state.frame;
+  const key = JSON.stringify([p, f.up, f.temp, f.swept, f.tune]);
+  graphs.forEach((at, i) => {
+    const graph = which[i];
+    if (!graph) return;
+    if (graph === strip) graph(c, state, at);
+    else layer(c, { at, keep: ((keep.graphs ??= [])[i] ??= {}), key, theme }, (on) => graph(on, state, at));
+  });
   // What a hand carries.
   const held = keep.held;
   if (held?.part && held.away) {
@@ -31817,6 +31898,11 @@ function draw(c, state) {
       label(c, theme, say, bx + wide / 2, by + 15, { align: "center" });
     }
   }
+}
+/** The rectangle around some others. */
+function around(list) {
+  const [x, y] = [min(...list.map((r) => r[0])), min(...list.map((r) => r[1]))];
+  return [x, y, max(...list.map((r) => r[0] + r[2])) - x, max(...list.map((r) => r[1] + r[3])) - y];
 }
 const onBench = (state, at) => { const [x, y, w, h] = layout(state).bench; return inside(at, [x, y, w, h], 8); };
 /** Where the part in the hand goes: its place, marked, and brighter once it is let go there. */
@@ -31857,7 +31943,7 @@ function drawBench(c, state) {
   const down = (name) => drop(ages[name] ?? 1, still);
   // The rail and its table.
   polyline(c, [[x, rail], [x + w, rail]], theme.rule, 2);
-  for (let k = 0; k <= 40; k++) polyline(c, [[x + (k * w) / 40, rail], [x + (k * w) / 40, rail + (k % 5 ? 3 : 6)]], theme.line, 1);
+  polylines(c, Array.from({ length: 41 }, (_, k) => [[x + (k * w) / 40, rail], [x + (k * w) / 40, rail + (k % 5 ? 3 : 6)]]), theme.line, 1);
   for (const [name, at] of Object.entries(places)) {
     if (!has(name)) continue;
     polyline(c, [[at.x, at.y + 14 * s], [at.x, rail]], theme.rule, 2.5);
@@ -31969,15 +32055,14 @@ function drawBench(c, state) {
   if (end && !slim) label(c, theme, `${+p.length.toPrecision(3)} mm`, end.x, rail + 18, { align: "center", style: theme.soft });
 }
 /** A photon: a short wave that swings with its place, so that two at one place are in step. */
-function packet(c, x, y, long, high, way, colour, width = 1.5) {
+function packet(x, y, long, high, way) {
   const points = [];
   for (let i = 0; i <= 14; i++) {
     const u = i / 7 - 1;
     points.push([x + u * long, y - high * exp(-3 * u * u) * cos(3 * PI * u)]);
   }
-  polyline(c, points, colour, width);
   const tip = x + way * (long + 1);
-  polyline(c, [[tip - way * 4, y - 3], [tip, y], [tip - way * 4, y + 3]], colour, width);
+  return [points, [[tip - way * 4, y - 3], [tip, y], [tip - way * 4, y + 3]]];
 }
 /** Inside the gain: atoms that the pump lifts, light that makes them fall, and mirrors that send it back. */
 function drawInside(c, state) {
@@ -32005,20 +32090,24 @@ function drawInside(c, state) {
     c.globalAlpha = 0.07;
     shape(c, [[X(FIELD.from), y], [X(FIELD.to), y], [X(FIELD.to), y + h], [X(FIELD.from), y + h]], green, null);
     c.globalAlpha = 1;
+    const [lifted, low] = [[], []];
     for (const [ax, ay, up, age, by] of it.atoms) {
       const [px, py] = [X(ax), Y(ay)];
       if (up) {
         if (age < 0.25) polyline(c, [[px, py + 16 * (1 - age / 0.25) + size], [px, py + size]], green, 1.4); // the pump
-        disc(c, px, py, size, green);
+        lifted.push([px, py]);
       } else {
         if (by === 2 && age < 0.35) { // light made it fall
           c.globalAlpha = 1 - age / 0.35;
           disc(c, px, py, size + 14 * age * (size / 3), null, light, 1.6);
           c.globalAlpha = 1;
         }
-        disc(c, px, py, size * 0.8, null, theme.mid, 1.2);
+        low.push([px, py]);
       }
     }
+    const same = (name, half, key) => ({ half, key, keep: ((state.keep.stamps ??= {})[name] ??= {}), theme });
+    stamps(c, lifted, same("lifted", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size, green));
+    stamps(c, low, same("low", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size * 0.8, null, theme.mid, 1.2));
     for (const [sx, sy, dx, dy, age] of it.strays) {
       c.globalAlpha = 0.7 * (1 - age / 0.7);
       const [px, py] = [X(sx) + dx * age * 90, Y(sy) + dy * age * 90];
@@ -32026,9 +32115,10 @@ function drawInside(c, state) {
     }
     c.globalAlpha = 1;
     const long = slim ? 9 : 13;
-    for (const [px, py, way, , gone] of it.photons) {
-      c.globalAlpha = gone ? 0.95 : 0.85;
-      packet(c, X(px), Y(py), long, min(h * 0.06, 6), way, light);
+    c.globalAlpha = 0.88;
+    const high = min(h * 0.06, 6);
+    for (const way of [-1, 1]) {
+      stamps(c, it.photons.filter((q) => q[2] === way).map(([px, py]) => [X(px), Y(py)]), same(`photon ${way}`, [long + 3, high + 3], `${long} ${high}`), (on, px, py) => polylines(on, packet(px, py, long, high, way), light, 1.5));
     }
     c.globalAlpha = 1;
     const dead = f.why === "unstable" || f.why === "blind";
@@ -32492,7 +32582,7 @@ class Bench {
       return { run, ...laser({ ...inUnits(p), current: run }) };
     });
     const to = chip ? max(p.current * 1.25, 60) : max(p.pump * 1.25, 1);
-    return { to, mark: chip ? p.current * this.up : p.pump * this.up, power: is.power, points: Array.from({ length: 33 }, (_, i) => {
+    return { to, mark: chip ? p.current * this.up : p.pump * this.up, power: is.power, points: this.#once("points", JSON.stringify([inUnits(p)]), () => Array.from({ length: 33 }, (_, i) => {
       const x = (to * i) / 32;
       if (chip) { // with the mode that lases now
         const it = CHIPS[p.gain];
@@ -32502,7 +32592,7 @@ class Bench {
         return [x, over * steep];
       }
       return [x, full.mode ? laser({ ...inUnits(p), pump: x }).power : 0];
-    }) };
+    })) };
   }
   frame() {
     const { is, p, now, up } = this;
@@ -32523,7 +32613,7 @@ class Bench {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
       quantum: Number.isFinite(is.quantum) ? is.quantum : null, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
       mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
-      inside: p.inside === "on" ? this.inside.frame() : null, warmer: is.warmer, peak: is.peak, swing, graph, start,
+      inside: p.inside === "on" ? this.inside.frame(min((this.t - this.ticks * TICK) / TICK, 1)) : null, warmer: is.warmer, peak: is.peak, swing, graph, start,
       parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
       wide: this.#once("wide", this.key, () => this.#wide()),
       lines: this.#once("lines", this.key, () => near(is)),

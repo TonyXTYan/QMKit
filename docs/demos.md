@@ -337,6 +337,7 @@ lab. `node tests/js/gallery.test.mjs` fails if a page grows past 300 KB of compr
   `theme.ground`, the paper in linear light. Ask for `theme.light` and never for a style by its name. See [The look](#the-look).
 - Lay out in `w` and `h`, which are points. On a slide they are often around 440 by 260.
 - `c` may be the SVG recorder in `kit/draw.js`, which has the usual calls. For a picture made of pixels, use `pixels()` there.
+- Drawing takes the time, more than the physics of most labs. What seldom changes goes in a `layer()` of `kit/draw.js`, which is painted once for a key and then copied. Many small things that look alike go in `stamps()`. A long line through many points is cheap, and many short ones are not: `polylines()` draws them as one.
 - Nothing at the top of a file may touch the page, because the file is also loaded in Node and in a worker.
 
 `node tests/js/kit.test.mjs` checks these for every lab in `demos/all.js`. `node tests/js/sliders.test.mjs <name>` moves every control to both of

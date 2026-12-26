@@ -390,3 +390,24 @@ test("after switching on, the light settles where it runs, and swings as often a
     near(L.switchOn(over, life, from + 12 / damp, 50).at(-1)[2] / (over - 1), 1, 1e-3, name);
   }
 });
+test("photons glide between two looks at the laser, turn at the mirrors, and nothing is worked out twice", () => {
+  const it = new Lasing(randomFrom(4));
+  for (let i = 0; i < 300; i++) it.step(1 / 30, 3, [true, true]);
+  const most = (1.0001 * FIELD.speed) / 30 / 10;
+  for (let i = 0; i < 90; i++) {
+    it.step(1 / 30, 3, [true, true]);
+    const seen = Array.from({ length: 11 }, (_, u) => it.frame(u / 10).photons);
+    for (let u = 1; u <= 10; u++) seen[u].forEach(([x, , way, , gone], k) => {
+      assert.ok(Math.abs(x - seen[u - 1][k][0]) < most, "no leaps");
+      if (!gone) assert.ok(x > FIELD.back - 1e-9 && x < FIELD.front + 1e-9 && way === Math.sign(way));
+    });
+    assert.deepEqual(seen[10], it.frame().photons);
+  }
+  const p = set("Yb:YAG between two mirrors", { graph: "power" });
+  const lab = new Bench(p, { random: randomFrom(1) });
+  lab.advance(6);
+  const points = lab.frame().curve.points;
+  lab.advance(1 / 60);
+  assert.equal(lab.frame().curve.points, points);
+  assert.equal(points.length, 33);
+});

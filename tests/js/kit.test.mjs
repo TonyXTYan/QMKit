@@ -14,7 +14,7 @@ import { serve } from "../../demos/kit/worker.js";
 import { component } from "../../demos/texcast.js";
 import { Gathered } from "../../demos/kit/gathered.js";
 import { within } from "../../demos/kit/pictures.js";
-import { lowestOf, signed, themes } from "../../demos/kit/draw.js";
+import { Recorder, layer, lowestOf, signed, stamps, themes } from "../../demos/kit/draw.js";
 import { panel } from "../../demos/kit/panel.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -419,4 +419,24 @@ test("a picture has the colours of its theme before its first frame, and says so
   await pass(3);
   assert.equal(view.main.notice.hidden, true);
   view.destroy();
+});
+
+test("a layer is painted once and then copied, until its key, its size or its colours change", () => {
+  parse("<body></body>");
+  const c = document.createElement("canvas").getContext("2d");
+  const keep = {};
+  let painted = 0;
+  const go = (key, { at = [10, 10, 50, 20], theme = themes.dark, ratio = 2 } = {}) => {
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    layer(c, { at, keep, key, theme }, () => painted++);
+    return painted;
+  };
+  assert.deepEqual([go("a"), go("a"), go("b"), go("b", { theme: themes.light }), go("b", { theme: themes.light, ratio: 1 }), go("b", { theme: themes.light, ratio: 1 })], [1, 1, 2, 3, 4, 4]);
+  assert.equal(c.images.length, 6);
+  stamps(c, [[1, 2], [3, 4], [5, 6]], { half: [4, 4], keep: {}, key: 1, theme: themes.dark }, () => painted++);
+  assert.deepEqual([painted, c.images.length], [5, 9]);
+  const still = new Recorder();
+  layer(still, { at: [0, 0, 9, 9], keep, key: "b", theme: themes.light }, (on) => on === still && painted++);
+  stamps(still, [[1, 2], [3, 4]], { half: [4, 4], keep: {}, key: 1, theme: themes.dark }, (on) => on === still && painted++);
+  assert.equal(painted, 8, "a still has every line");
 });
