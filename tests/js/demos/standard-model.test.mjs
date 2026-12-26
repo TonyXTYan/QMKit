@@ -7,12 +7,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import demo, { gauge, worth } from "../../../demos/standard-model.js";
 import { ALPHA, CKM, FERMIONS, GF, MH, MW, MZ, PARTICLES, PB, VERTICES, anti, balance, charges, colourless, kindOf, particle, strengths, strong } from "../../../demos/parts/standard-model.js";
-import { amplitudes, angular, arrows, collide, crossSection, endless, fitting, helicities, integral, reactionOf, squared, total, width } from "../../../demos/parts/feynman.js";
+import { amplitudes, angular, arrows, collide, crossSection, endless, fitting, helicities, integral, placed, reactionOf, squared, total, width } from "../../../demos/parts/feynman.js";
 import { DECAYS, MEASURED, MOMENT, alphaAt, decays, hadronic, hadrons, lightLoops, loop, moment, running, toFermions, toGluons, toPhotons } from "../../../demos/parts/rates.js";
 import { GOALS, boardFor, counts, goalOf, join, laidOut, reachOut, read, solve, turn } from "../../../demos/parts/feynman-sandbox.js";
-import { LEVELS, STARS, aim, drawnOut, hits, levelOf, rateOf, standing, starsFor, startOf } from "../../../demos/parts/diagram-levels.js";
+import { ALL, CLASSICS, LEVELS, STARS, aim, drawnOut, hits, levelOf, rateOf, standing, starsFor, startOf } from "../../../demos/parts/diagram-levels.js";
 import { OPAL, PROCESSES, REACTIONS, arrowsOf, byAngle, cardsOf, curves, namesOf, rate, ratio } from "../../../demos/parts/collisions.js";
 import { drawBoard, geometry, under } from "../../../demos/parts/diagram-picture.js";
+import { coloursIn, complex, digits, handsOf, numberRows, numbersOf, spinsOf } from "../../../demos/parts/diagram-numbers.js";
 import { LAGRANGIAN, equationOf } from "../../../demos/parts/diagram-equation.js";
 import { alike } from "../../../demos/parts/equation-sheet.js";
 import { needed, termsWith } from "../../../demos/parts/lagrangian.js";
@@ -252,7 +253,8 @@ test("arrows: what the diagrams add up to is the rate, whichever are left in", (
   near(hypot(list.reduce((s, a) => s + a[0], 0), list.reduce((s, a) => s + a[1], 0)) ** 2, total(squared(r, p, weak, { only: spins.map((h) => [h]) })), 1e-10);
   const g = reactionOf(["u", "u~"], ["g", "g"]);
   const three = arrows(g, collide(g, 500, 1), weak);
-  assert.ok(three.length === 3 && three.every(([a, b]) => hypot(a, b) > 0));
+  assert.ok(three.length === 3 && three.filter(([a, b]) => hypot(a, b) > 1e-6).length === 2, "with spins for which it happens the photon-like one is 0");
+  assert.ok(hypot(three.reduce((s, a) => s + a[0], 0), three.reduce((s, a) => s + a[1], 0)) > 0.01, "never a choice whose diagrams cancel to nothing");
   assert.equal(amplitudes(r, p, weak).terms.length, 16);
   // More points inside do not change a cross section.
   for (const [ins, outs, E] of [[["e", "e~"], ["W-", "W+"], 3000], [["W+", "W-"], ["Z", "Z"], 3000]]) {
@@ -1049,4 +1051,182 @@ test("a decay takes as long however what falls apart is turned", () => {
     return total(squared(r, [[MZ, 0, 0, 0], [p, q * s, 0, q * c], [p, -q * s, 0, -q * c]], k, { only: [[h]] })) / 2;
   }, -1, 1, 8) * q / (8 * PI * MZ * MZ));
   for (const v of each) near(v, total(width(r, k)), 1e-9, "over the sphere");
+});
+
+// --- amplitudes as numbers ------------------------------------------------------------------------------------------------------
+test("one amplitude for each choice of spins is what helicity formulas say: muon pairs, Møller, light on electrons, annihilation, and a muon with its spin set", () => {
+  const theta = 1.1;
+  const [c, x] = [cos(theta), (1 + cos(theta)) / 2]; // x = −u/s for masses that do not count, and −t/s = 1 − x
+  const size = ([a, b]) => hypot(a, b);
+  const at = (ins, outs, E, spins) => numbersOf(ins, outs, { E, angle: theta, spins });
+  const muons = (spins, E = 40) => at(["e", "e~"], ["m", "m~"], E, spins);
+  const r = reactionOf(["e", "e~"], ["m", "m~"]);
+  const k = fitting(r, 40, running);
+  const e2 = k.e * k.e * (k.run?.(1600) ?? 1); // the charge at this energy
+  near(muons("LRLR").list[0][0], e2 * (1 + c), 1e-4, "e²(1 + cos θ), hand kept");
+  near(muons("RLRL").list[0][0], e2 * (1 + c), 1e-4);
+  near(size(muons("LRRL").list[0]), e2 * (1 - c), 1e-4, "e²(1 − cos θ), hand changed");
+  near(size(muons("LRLL").list[0]), e2 * sin(theta) * (2 * particle("m").mass / 40), 1e-4, "a muon's mass turns one hand over: e² sin θ 2m/E");
+  assert.ok(size(muons("LLLR").sum) < 1e-4 * e2, "light and Z make pairs of opposite hands only");
+  // The Z beside the photon: g_L² s/(s − m² + i m Γ) against e², with T₃ − Q sin²θ for the strengths.
+  for (const E of [40, MZ, 150]) {
+    const q = fitting(r, E, running);
+    const strength = (hand) => q.gz * ((hand === "L" ? -0.5 : 0) + q.s2);
+    for (const spins of ["LRLR", "RLRL", "LRRL"]) {
+      const { list } = muons(spins, E);
+      const [a, b] = [E * E - MZ * MZ, MZ * particle("Z").width];
+      const by = (strength(spins[0]) * strength(spins[2]) * E * E) / (q.e ** 2 * (q.run?.(E * E) ?? 1) * (a * a + b * b));
+      const [re, im] = [list[1][0] / list[0][0], list[1][1] / list[0][0]];
+      near(re + 1, by * a + 1, 1e-3, `${spins} at ${E}, real part`);
+      near(im - 1, -by * b - 1, 1e-3, `${spins} at ${E}, imaginary part`);
+    }
+  }
+  const alike = at(["e", "e"], ["e", "e"], 2, "LLLL");
+  const f = fitting(reactionOf(["e", "e"], ["e", "e"]), 2, running);
+  const f2 = (q2) => f.e ** 2 * (f.run?.(q2) ?? 1);
+  const [t, u] = [alike.list[0][0], alike.list[3][0]];
+  assert.ok(t / u > 0, "Møller: the two add for hands that are alike");
+  near(t, (2 * f2(-4 * (1 - x))) / (1 - x), 1e-5, "2e² s/|t|");
+  near(u, (2 * f2(-4 * x)) / x, 1e-5, "2e² s/|u|");
+  // Light: |ℳ|² is 4e⁴ (−s/u) for hands that are alike and 4e⁴ (−u/s) for those that are not.
+  const e4 = (4 * PI * ALPHA) ** 2;
+  near(size(at(["e", "A"], ["e", "A"], 5, "LLLL").sum) ** 2, 4 * e4 / x, 1e-5, "Compton, alike");
+  near(size(at(["e", "A"], ["e", "A"], 5, "LRLR").sum) ** 2, 4 * e4 * x, 1e-5, "Compton, not alike");
+  const flash = ["LRLR", "LRRL"].map((s) => size(at(["e", "e~"], ["A", "A"], 5, s).sum) ** 2);
+  near(flash[0] * flash[1], 16 * e4 * e4, 1e-5, "annihilation: 4e⁴ u/t and 4e⁴ t/u");
+  near(max(...flash), 4 * e4 * max(x / (1 - x), (1 - x) / x), 1e-5);
+  // A muon at rest with its spin up or down z: 64 G_F² ((p − m s)·p_ν̄)(p_e·p_ν).
+  const m = particle("m").mass;
+  const p = placed(reactionOf(["m"], ["vm", "e", "ve~"]), null, theta);
+  const dot = (a, b) => a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3];
+  for (const [hand, up] of [["L", -1], ["R", 1]]) {
+    near(size(numbersOf(["m"], ["vm", "e", "ve~"], { angle: theta, spins: `${hand}LLR` }).sum) ** 2, 64 * GF ** 2 * dot([m, 0, 0, -m * up], p[3]) * dot(p[2], p[1]), 1e-3, `a muon with its spin ${up}, but for the width of the W, 0.07%`);
+  }
+});
+
+test("the numbers of all spins together are the |ℳ|² that the rates are made of, and momenta are kept", () => {
+  for (const [ins, outs, E] of [[["e", "e~"], ["e", "e~"], 91], [["e", "e~"], ["W-", "W+"], 200], [["W+", "W-"], ["Z", "Z"], 500], [["t"], ["b", "W+"], null], [["e", "ve~"], ["m", "vm~"], 60], [["m"], ["vm", "e", "ve~"], null], [["e", "e~"], ["m", "m~", "A"], 30]]) {
+    const codes = [...ins, ...outs];
+    let all = [""];
+    for (const code of codes) all = all.flatMap((s) => handsOf(code).map(([letter]) => s + letter));
+    const its = all.map((spins) => numbersOf(ins, outs, { E, angle: 0.9, spins }));
+    assert.deepEqual(its.map((it) => it.spins.map((h) => (h < 0 ? "L" : h > 0 ? "R" : "0")).join("")), all);
+    const share = ins.reduce((s, c) => s * handsOf(c).length * kindOf(c).colours, 1);
+    const colours = codes.includes("t") ? 3 : 1; // the numbers are for one of three choices that all give the same
+    near((colours * its.reduce((s, it) => s + it.sum[0] ** 2 + it.sum[1] ** 2, 0)) / share, its[0].mean, 1e-9, codes.join(" "));
+    assert.ok(its.every((it) => abs(it.mean / its[0].mean - 1) < 1e-12));
+    if (its[0].area !== null) near(its[0].area, total(angular(reactionOf(ins, outs), E, 0.9, fitting(reactionOf(ins, outs), E, running))), 1e-12, "dσ/dΩ");
+  }
+  for (const [ins, outs, E] of [[["m"], ["vm", "e", "ve~"], null], [["e", "e~"], ["u", "g", "u~"], 200], [["H"], ["e", "e~", "m", "m~"], null], [["e", "A"], ["e", "A"], 0.01]]) {
+    const p = placed({ ins, outs }, E, 0.8);
+    const sum = [0, 1, 2, 3].map((i) => p.reduce((s, q, n) => s + (n < ins.length ? q[i] : -q[i]), 0));
+    assert.ok(sum.every((v) => abs(v) < 1e-12 * p[0][0]), `${outs}: ${sum}`);
+    p.forEach((q, n) => assert.ok(abs(q[0] ** 2 - q[1] ** 2 - q[2] ** 2 - q[3] ** 2 - kindOf([...ins, ...outs][n]).mass ** 2) < 1e-12 * q[0] ** 2 + 1e-18));
+    const first = p[ins.length];
+    near(first[3] / hypot(first[1], first[2], first[3]), cos(0.8), 1e-12, "the first at the angle asked for");
+  }
+  assert.equal(placed({ ins: ["e", "e~"], outs: ["t", "t~"] }, 200, 1), null, "not enough energy");
+  assert.equal(numbersOf(["e", "e~"], ["t", "t~"], { E: 200 }), null);
+  assert.equal(numbersOf(["g", "g"], ["g", "g", "g"], { E: 200 }), null, "too many colours to go through");
+});
+
+test("a number is written with as many digits as it has, and a reader can tell what it is for", () => {
+  assert.deepEqual([complex([0.1462, 0]), complex([0, -2.167]), complex([0.146, -2.167]), complex([-7.213e-4, -2e-5]), complex([0, 0]), complex([1387.2, 0]), complex([2.744e-7, 0])],
+    ["0.1462", "−2.167 i", "0.146 − 2.167 i", "(−7.213 − 0.200 i) × 10⁻⁴", "0", "1387", "2.744 × 10⁻⁷"]);
+  assert.deepEqual([digits(0), digits(4.7189), digits(1.4e-5), digits(16390.4)], ["0", "4.719", "1.4 × 10⁻⁵", "16390"]);
+  assert.deepEqual(spinsOf("L0Rx", ["e", "Z", "ve", "A"]), [-1, 0, null, null], "a neutrino has one hand only, and what is no letter is left open");
+  assert.deepEqual(handsOf("W+").map(([letter]) => letter).join(""), "L0R");
+  const it = numbersOf(["u", "u~"], ["g", "g"], { E: 500 });
+  assert.match(coloursIn(it, ["u", "u~", "g", "g"]), /^u \w+, \S+ anti\w+, gluons \d and \d$/);
+  // Interference: what the diagrams make together, over what they would make without knowing of each other.
+  const zz = numbersOf(["W+", "W-"], ["Z", "Z"], { E: 1000, spins: "0000" });
+  const rows = Object.fromEntries(numberRows(zz, zz.codes, { amount: String }));
+  assert.equal(rows.Interference, "takes away nearly all");
+  assert.equal(rows["ℳ₄, contact"], complex(zz.list[3]));
+  // Two for two is without a unit, a decay into two is in GeV.
+  const top = numbersOf(["t"], ["b", "W+"]);
+  assert.match(numberRows(top, top.codes, { amount: String })[0][1], / GeV$/);
+});
+
+test("in the sandbox energy, angle and spins are set, and the figures, the picture and the readings follow", () => {
+  const run = new Run(demo, { goal: "muons", total: 10, spins: "LRLR" }, { seed: 1 });
+  const said = () => Object.fromEntries(demo.tell(run.frame, run.params).rows);
+  const before = said();
+  assert.ok(before["ℳ₁, γ"] && before["All 3 added"] && before["|ℳ|² over all spins"]);
+  run.set({ spins: "LRRL" });
+  assert.notEqual(said()["ℳ₁, γ"], before["ℳ₁, γ"]);
+  assert.equal(said()["|ℳ|² over all spins"], before["|ℳ|² over all spins"], "all spins are all spins");
+  assert.deepEqual(run.readings.amplitudes, run.frame.numbers.list);
+  run.set({ total: MZ });
+  assert.match(said()["Rate at 91.2 GeV, by all"], /1.98 nb/);
+  // By hand: only what is found shows its number.
+  run.act("put", "ffA", 0.3, 0.5, [600, 300]);
+  assert.ok(!said()["ℳ₁, γ"] && said()["All 3 added"]);
+  run.act("put", "ffA", 0.7, 0.5, [600, 300]);
+  assert.ok(said()["ℳ₁, γ"] && !said()["ℳ₂, Z"]);
+  // Another goal starts with its own energy, and the lab picks the spins.
+  run.set({ goal: "compton" });
+  assert.deepEqual([run.params.total, run.params.spins, run.params.angle], [0.001, "auto", 60]);
+  const places = demo.params.spins.places(run.params, run.frame);
+  assert.deepEqual(places.map(([name]) => name), ["e⁻ in", "γ in", "e⁻ out", "γ out"]);
+  assert.ok(places.every(([, options, now]) => options.some(([letter]) => letter === now)));
+  // On a free board the diagram that somebody draws has them too, once there is energy enough.
+  const free = new Run(demo, { goal: "free", total: 100 }, { seed: 1 });
+  free.act("put", "ffA", 0.3, 0.5, [600, 300]);
+  assert.equal(free.frame.numbers, null, "one vertex by itself keeps no energy and momentum");
+  for (const params of [{ goal: "free", total: 100 }, { goal: "free", total: 0.001 }]) {
+    const it = new Run(demo, params, { seed: 1 });
+    assert.equal(it.frame.numbers === null, params.total < 0.01);
+  }
+  for (const [w, h] of [[1300, 860], [1000, 640], [390, 640]]) {
+    const svg = still(demo, { params: { goal: "muons", total: 10, spins: "LRLR" }, time: 4, width: w, height: h });
+    assert.equal(/>Interference</.test(svg), w > 800, `${w} × ${h}: the table stands beside the board where there is room`);
+  }
+});
+
+test("levels out of the textbooks: ten reactions of the sandbox, with stars for the diagrams that are found", () => {
+  assert.equal(CLASSICS.length, 10);
+  assert.equal(new Set(ALL.map((l) => l.id)).size, 20);
+  for (const level of CLASSICS) {
+    assert.ok(goalOf(level.goal) && level.ask && level.won, level.id);
+    const run = new Run(demo, { view: "levels", level: level.id }, { seed: 1 });
+    const story = () => demo.tell(run.frame, run.params).story;
+    assert.equal(story(), level.ask);
+    const { diagrams } = reactionOf(goalOf(level.goal).ins, goalOf(level.goal).outs);
+    assert.equal(run.frame.slots, diagrams.length);
+    assert.equal(run.frame.stars, 0);
+    // Shown by the lab, a diagram earns nothing.
+    run.act("show");
+    run.advance(12);
+    assert.deepEqual([run.frame.given.length, run.frame.stars], [1, 0]);
+    // By hand: each vertex dropped where it stands in the lab's own drawing.
+    diagrams.forEach((_, i) => {
+      const board = laidOut(reactionOf(goalOf(level.goal).ins, goalOf(level.goal).outs), i);
+      for (const v of board.vertices) run.act("put", v.kind, v.x, v.y, [600, 300]);
+      run.advance(2.5);
+      run.act("clear");
+    });
+    const all = diagrams.every((d) => d.channel !== "u"); // a u diagram needs a line pulled across, which dropping alone does not do
+    if (all) {
+      assert.deepEqual([run.frame.found.length, run.frame.stars], [diagrams.length, 3], level.id);
+      assert.equal(story(), level.won);
+    } else assert.ok(run.frame.stars > 0, level.id);
+    assert.equal(run.frame.all[level.id].share, run.frame.found.length / diagrams.length);
+  }
+  for (const [name, params] of Object.entries(demo.presets)) if (demo.chapters["Textbook classics"].includes(name)) assert.ok(params.view === "sandbox" && goalOf(params.goal), name);
+  assert.equal(demo.chapters["Textbook classics"].length, 10);
+  // From the last level of the first ten to the first of the others, and between the sandbox and a level, a board starts anew.
+  const run = new Run(demo, { view: "levels", level: "needle" }, { seed: 1 });
+  run.set(demo.buttons.find((b) => b.label === "Next level").set(run.params));
+  assert.equal(run.params.level, "muon");
+  assert.equal(run.frame.book.index, 11);
+  run.set({ view: "sandbox" });
+  assert.ok(!run.frame.book && run.frame.title === "e⁻ e⁺ → μ⁻ μ⁺");
+});
+
+test("every view stands on one of three shelves, and an address with any of them still leads there", () => {
+  const { shelves, params, modes } = demo;
+  assert.deepEqual(Object.keys(shelves), ["Build", "Explore", "Reference"]);
+  assert.deepEqual(Object.values(shelves).flat().sort(), params[modes].options.map(([v]) => v).sort());
+  for (const [view] of params[modes].options) assert.equal(new Run(demo, { view }, { seed: 1 }).params.view, view);
 });

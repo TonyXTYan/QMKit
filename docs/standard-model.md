@@ -5,10 +5,12 @@ This page has the rules with their signs, how the numbers come about, what they 
 
 ## In the lab
 
+The views stand on three shelves: **Build** has the sandbox and the levels, **Explore** the processes, the loops and the protons, and **Reference** the vertices and the particles.
+
 | View | What it shows |
 |---|---|
-| Sandbox | drag vertices from the tray onto the board. Lines that fit join by themselves. Find all diagrams of one of twelve reactions, or draw anything. The equation of the diagram and the Lagrangian behind it grow as you draw |
-| Levels | ten things to make, from two muons to a pair of Higgs bosons, with up to three stars each |
+| Sandbox | drag vertices from the tray onto the board. Lines that fit join by themselves. Find all diagrams of one of sixteen reactions, or draw anything. The equation of the diagram and the Lagrangian behind it grow as you draw, and for the energy, the angle and the spins that you pick each diagram's [amplitude stands beside it as a number](#one-amplitude-as-a-number) |
+| Levels | ten things to make, from two muons to a pair of Higgs bosons, and ten classics of the textbooks, from the decay of a muon to Bhabha scattering, with up to three stars each |
 | Processes | ten things that diagrams explain, from muon pairs at the top of the $Z$ to the decays of the Higgs. Press a diagram to leave it out |
 | Loops | the electron's magnetism from one loop to five: the seven diagrams with two loops and what each gives, then all 72, 891 and 12,672 with more |
 | Protons | protons and neutrons as three quark lines: a neutron falls apart, a proton catches an antineutrino, an electron looks inside, and two of them hold on to each other |
@@ -22,7 +24,7 @@ the small chart adds their arrows end to end, and the table says what those foun
 
 ### The colours
 
-"Colours" has four schemes, for all views. Lines, vertices, and what belongs to them in the equation and the Lagrangian get the same one, and the key stands under the picture.
+"Colours" has four schemes, for all views, each shown by a small diagram. One is on at a time, because two would want the same lines. Lines, vertices, and what belongs to them in the equation and the Lagrangian get the same one, and the key stands under the picture.
 
 | Scheme | What has a colour |
 |---|---|
@@ -85,6 +87,43 @@ equationOf(board).pieces.map((p) => p.text ?? `${p.top} / ${p.low}`);   // v̄(p
 LAGRANGIAN.length;                                                      // 25
 ```
 
+### One amplitude as a number
+
+In the sandbox three things can be set for the reaction, and the lab then says what each of its diagrams gives, and what they give together.
+
+- **Energy** is $`\sqrt s`$, that of the two together about their common middle. For something that falls apart it is its mass.
+- **Angle** is that between the first that comes out and the first that comes in, about the same middle. For a decay it is measured from the axis that the spin of what falls apart is told along. Two fly apart back to back. Three or four are taken with equal momenta and as far from each other as they can be, at 120° or towards the corners of a tetrahedron: of all the ways to share out the energy this is one.
+- **Spins** are told along each particle's own flight, in $`\hbar`$: $`\pm\frac12`$ for matter, $`\pm1`$ for light and gluons, and $0$ or $`\pm1`$ for $W$ and $Z$. "Let the lab pick" takes the spins that bring most diagrams to bear, and never those for which they cancel to nothing.
+
+| Row | What it is |
+|---|---|
+| $`ℳ_1, ℳ_2, \dots`$ | each diagram, for these spins. On a board only what has been found |
+| All added | $`\sum_iℳ_i`$ |
+| $`\lvertℳ\rvert^2`$ for these spins | $`\lvert\sum_iℳ_i\rvert^2`$ |
+| Interference | how much more or less that is than $`\sum_i\lvertℳ_i\rvert^2`$, which is what there would be if the diagrams did not know of each other |
+| $`\lvertℳ\rvert^2`$ over all spins | the average over spins and colours that come in, of the sum over those that go out |
+| $`d\sigma/d\Omega`$ at this angle | $`\frac{1}{64\pi^2s}\frac{p_{\text{out}}}{p_{\text{in}}}`$ times that, for two into two |
+| Colours | which ones the numbers are for, where there are any |
+
+Three things have to be known to read them.
+
+- **The phase of all together means nothing**, and depends on how spinors are written down. So all $`ℳ_i`$ of a reaction are turned by the same angle, until the first that is not 0 is real and positive. The angles between them are real physics.
+- **One diagram by itself can depend on the gauge.** Here $W$ and $Z$ are in unitary gauge, and light has polarisations without a part along time. Only the sum is the same in all of them.
+- **The unit** is $`\text{GeV}^{4 - n}`$ with $n$ lines outside, so two into two has none.
+
+At 10 GeV, with a left-handed electron and muon and their antiparticles right-handed, the photon's diagram for muon pairs gives $`e^2(1 + \cos\theta) = 0.1427`$ at 60° and the Z's $-0.0007$. At the mass of the $Z$ the second is $`-2.17\,i`$: a quarter turn from the first, so they do not interfere there at all.
+
+```js
+import { complex, numbersOf } from "./demos/parts/diagram-numbers.js";
+
+const it = numbersOf(["e", "e~"], ["m", "m~"], { E: 10, angle: Math.PI / 3, spins: "LRLR" });
+it.list[0][0];                       // 0.1427  the photon's, real because it is the first
+complex(it.sum);                     // "0.1420"
+it.mean;                             // 0.01123  |ℳ|² over all spins
+```
+
+`spins` has a letter for each line in order, those that come in first: `L` for against the flight, `R` for along it and `0` for across, or `auto`. The same words set it in an address: `?goal=muons&total=10&angle=60&spins=LRLR`.
+
 ### The levels
 
 A level names a particle to make, a few things that may go in, and the vertices on the tray. Pick what goes in, draw a way for it to happen, and move the energy. Every line that is loose in the end comes out on the right, and pressing one turns it into another particle.
@@ -96,6 +135,8 @@ The score is the rate of the whole reaction, with all diagrams that have the sam
 ```
 
 where the maximum runs over everything that can go in and come out, and over the energies of the level. Making the particle at all earns one star, 30% two, and 90% three. The tests find each maximum again by trying everything. In the second level something falls apart, and its rate $`\Gamma`$ takes the place of $`\sigma`$.
+
+Levels 11 to 20 are classics of the textbooks: muon decay, Compton, Møller and Bhabha scattering, annihilation and pair creation, a neutrino or an electron that meets another particle, and muon pairs from electrons and from quarks. There all lines outside are given, and what earns the stars is the share of the diagrams that you find yourself. "Something to try" opens the same ten in the sandbox, with their energy, angle and spins to set.
 
 The small chart keeps the rates seen so far. Stars stay in the browser from one visit to the next.
 
@@ -280,6 +321,7 @@ Dyson argued in 1952 that they must: a sum that settled down would also settle d
 None of these share code with the lab.
 
 - **Textbook formulas**, with every sum over helicities and colours done: Bhabha, Møller, muon pairs, $`e^+e^- \to \gamma\gamma`$, and $`q\bar q \to gg`$, $`gg \to q\bar q`$, $`qg \to qg`$, $`qq' \to qq'`$ and $`gg \to gg`$ agree to between 6 and 9 digits. Compton scattering is Klein and Nishina's formula from 1 keV to 60 MeV.
+- **One spin at a time.** The amplitudes that the lab shows are $`e^2(1 \pm \cos\theta)`$ for muon pairs with the photon, and with the $Z$ beside it the ratio of the propagators and the charges, real and imaginary part. For Møller scattering they are $`2e^2s/\lvert t\rvert`$ and $`2e^2s/\lvert u\rvert`$, for Compton $`\lvertℳ\rvert^2 = 4e^4\,s/\lvert u\rvert`$ and $`4e^4\,\lvert u\rvert/s`$, and a muon with its spin up or down falls apart as $`64\,G_F^2\,((p - ms)\cdot p_{\bar\nu})(p_e\cdot p_\nu)`$. Added up over all spins they are the $`\lvertℳ\rvert^2`$ that the rates are made of, to 9 digits.
 - **Symmetry.** With a photon's or gluon's momentum in place of its polarisation, the sum of all diagrams must be 0. It is, to $`10^{-12}`$ of the largest, in nine reactions with $W$ bosons, quarks and gluons. Without one of the diagrams it is not.
 - **High energy.** For $`W^+W^- \to ZZ`$ with bosons that swing along their flight, one diagram grows as $`E^4`$. Without the Higgs, what is left tends to $`s/v^2`$. With it, it tends to how the parts of the Higgs field scatter that $W$ and $Z$ have taken up, to 0.2%.
 - **Measurements.** The muon lasts 2.19 µs, measured 2.197. A $Z$ goes into $`e^+e^-`$ at 83.4 MeV, measured 84.0. At the top of the $Z$ there are 20.75 hadronic events for each pair of muons, measured 20.77. $`1/\alpha`$ at the $Z$ is 128.96. The Higgs' shares are those of the
@@ -302,7 +344,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 - Three quark lines are a drawing. What holds them together is not worked out, and the numbers for it are measured ones. The dipole is good to some percent, up to a few GeV.
 - The seven formulas of two loops leave out what vanishes with the mass lent to the photon. No single diagram with three loops or more gets a number, only all together.
 - Neutrinos have no mass, so they do not mix. The phase in the mixing of quarks is there, but matter and antimatter differ by it only where a loop takes part, or two ways with different quarks end in the same place.
-- The board takes any diagram, but the lab works out rates only for two in and two out, and for decays into two or three.
+- The board takes any diagram, but the lab works out rates only for two in and two out, and for decays into two or three. Amplitudes it has for up to five lines outside, but not for five gluons, which have 32,768 choices of colour.
 - A decay into three that sends out light or a gluon, like $`Z \to e^-e^+\gamma`$, has no rate here. The softer the light, the more often it happens, without end. Only with loops, or a least energy that a detector sees, is there a number. `endless` in `feynman.js` says for which decays that is so.
 
 ## The code
@@ -312,6 +354,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/standard-model.js` | particles, vertices, couplings, and $`\alpha_s`$ |
 | `demos/parts/feynman.js` | all tree diagrams of a reaction, their amplitudes, cross sections and widths |
 | `demos/parts/diagram-levels.js` | the levels, their best rates, and how a board stands in one |
+| `demos/parts/diagram-numbers.js` | the amplitude of each diagram for an energy, an angle and spins, and how it is written |
 | `demos/parts/rates.js` | loops, $R$, and the decays of the Higgs |
 | `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
 | `demos/parts/diagram-equation.js` | the equation of a board, piece by piece, and the Lagrangian |

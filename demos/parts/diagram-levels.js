@@ -63,7 +63,64 @@ export const LEVELS = Object.freeze([
     won: "The Higgs is only 4 MeV wide, one part in 30,000 of its mass. A muon collider that could hold its energy that well would make them one by one like this. Electrons would do 40,000 times worse, being so light.",
   },
 ].map(Object.freeze));
-export const levelOf = (id) => LEVELS.find((l) => l.id === id) ?? LEVELS[0];
+/**
+ * Levels out of the textbooks: a reaction of the sandbox, called by its name there, whose diagrams are all to be found. Half of them earn two stars, all of them three, and one that
+ * the lab has shown does not count.
+ */
+export const CLASSICS = Object.freeze([
+  {
+    id: "muon", name: "Muon decay",
+    ask: "A muon falls apart into an electron and two neutrinos. Four lines of matter meet, but no vertex takes four. What stands between them?",
+    won: "Fermi described decays like this in 1933 with all four at one point. At 0.1 GeV nobody can tell the difference, because the W in between is 760 times heavier than the muon.",
+  },
+  {
+    id: "compton", name: "Compton scattering",
+    ask: "Light bounces off an electron. It is taken in and sent out again, and not always in that order.",
+    won: "Compton saw in 1923 that the light comes back redder, as a ball would that has hit another. Klein and Nishina added up these two in 1929, one of the first sums of its kind.",
+  },
+  {
+    id: "photons", name: "Pair annihilation",
+    ask: "An electron and a positron end as two flashes of light. Photons do not meet each other, so an electron has to stand between them.",
+    won: "Dirac worked out this rate in 1930, before anyone had seen a positron. A PET scanner in a hospital looks for these two flashes.",
+  },
+  {
+    id: "creation", name: "Pair creation",
+    ask: "The same the other way round: light in, matter out.",
+    won: "Turn annihilation round in time, and its two diagrams become these. Breit and Wheeler proposed it in 1934.",
+  },
+  {
+    id: "neutrino", name: "Neutrino on electron",
+    ask: "A neutrino has no charge, so light is of no use here. Two other carriers are.",
+    won: "'t Hooft worked this out in 1971. When the one with the Z was seen at CERN in 1973, with a muon's neutrino that has no other way, it was the first sign that there is a Z.",
+  },
+  {
+    id: "emu", name: "Electron on muon",
+    ask: "Two particles with charge that are not alike pass each other. What can they hand across?",
+    won: "The photon's diagram is Rutherford's scattering with spin and recoil in it. Those of the Z and the Higgs are there too, and at this energy they hardly count: look at their numbers.",
+  },
+  {
+    id: "muons", name: "Muon pairs",
+    ask: "The first reaction in most courses: an electron and a positron become a muon and its antiparticle.",
+    won: "Well below the Z the photon does it all, and the rate is 4πα²/3s. Counting hadrons against these muons showed that quarks have three colours.",
+  },
+  {
+    id: "drellyan", name: "Drell and Yan's muons",
+    ask: "Now it is a quark and its antiquark that become two muons.",
+    won: "Drell and Yan described it in 1970 for protons that collide. The J/ψ, the Υ and the Z were first seen as peaks in pairs of leptons like this one.",
+  },
+  {
+    id: "moller", name: "Møller scattering",
+    ask: "Two electrons, alike in every way. So nobody can say which of them went where.",
+    won: "Each carrier comes twice, with the electrons swapped, and with a minus sign between the two. Møller had the photon's pair of them in 1932.",
+  },
+  {
+    id: "bhabha", name: "Bhabha scattering",
+    ask: "An electron and a positron, before and after. They can pass each other by, or vanish and come back.",
+    won: "Bhabha added up the two with a photon in 1936. Colliders count such events at small angles to know how much they have collided.",
+  },
+].map((l) => Object.freeze({ ...l, goal: l.id, from: [[]], parts: null, span: null })));
+export const ALL = Object.freeze([...LEVELS, ...CLASSICS]);
+export const levelOf = (id) => ALL.find((l) => l.id === id) ?? LEVELS[0];
 
 /** What share of the best rate earns the second star and the third. The first is for making it at all. */
 export const STARS = [0.3, 0.9];

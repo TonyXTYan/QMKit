@@ -92,6 +92,16 @@ button { font: inherit; font-size: 15px; color: var(--ink); background: var(--ve
   .qmkit-buttons.qmkit-line { left: 10px; right: 10px; }
   .qmkit-buttons.qmkit-line button:not(.qmkit-sound) { padding: 0 2px; font-size: 12px; }
 }
+/* Two rows of buttons that belong together: what a lab has on its shelves, and what is on the open one. */
+.qmkit-shelves { gap: 6px 28px; }
+.qmkit-shelves .qmkit-inner button { background: none; border-color: transparent; border-bottom-color: var(--edge); border-radius: 0; color: var(--soft); }
+.qmkit-shelves .qmkit-inner button[aria-pressed="true"] { background: none; color: var(--ink); border-color: transparent; border-bottom: 3px solid var(--ink); padding-top: 2px; }
+.qmkit-shelves .qmkit-inner button:hover { color: var(--ink); border-color: transparent; border-bottom-color: var(--strong); }
+@media (max-width: 560px) {
+  .qmkit-shelves { gap: 0; }
+  .qmkit-shelf { gap: 6px; width: 100%; }
+  .qmkit-shelf button { flex: 1 1 0; min-height: 40px; padding: 0 6px; }
+}
 .qmkit-hint { right: var(--gutter); }
 button:disabled { opacity: 0.4; cursor: default; }
 button:hover, .qmkit-buttons button:hover { border-color: var(--strong); }
@@ -222,6 +232,22 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 .choice label:hover span { border-color: var(--soft); }
 .choice input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .choice input:focus-visible + span { outline: 2px solid var(--strong); outline-offset: 3px; }
+/* A choice shown by small pictures, each with its words under it, and one with a row of its own for each of several things. */
+.choice.looks { display: grid; grid-template-columns: repeat(auto-fit, minmax(50px, 1fr)); }
+.choice.looks span { display: flex; flex-direction: column; align-items: center; justify-content: start; gap: 3px; height: 100%; padding: 6px 1px 5px; font-size: 11px; letter-spacing: -0.01em; line-height: 1.2; white-space: normal; text-align: center; }
+.looks canvas { width: 56px; max-width: 100%; aspect-ratio: 56 / 34; }
+.looks i { font-style: normal; color: var(--soft); }
+.choice.looks input:checked + span { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.looks input:checked + span i { color: var(--ink); }
+.choice.each legend { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.choice.each legend span { display: inline; min-height: 0; padding: 0; border: 0; font-size: inherit; }
+.choice.each legend button { min-height: 28px; padding: 0 10px; font-size: 13px; }
+.each-of { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 6px 14px; }
+.each-of > div { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.each-of b { flex: 1 1 auto; font-weight: 400; font-size: 14px; white-space: nowrap; }
+.each-of label { flex: 0 0 auto; }
+.choice.each .each-of span { min-height: 32px; min-width: 28px; padding: 2px 3px; font-size: 14px; }
+@media (pointer: coarse) { .choice.each .each-of span { min-height: 42px; min-width: 40px; } }
 .slide { display: grid; grid-template-columns: minmax(0, 1fr) auto; font-size: 15px; color: var(--soft); }
 .slide output { color: var(--ink); font-variant-numeric: tabular-nums; }
 .slide input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
@@ -315,7 +341,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .embed .stage { flex: 1 1 0; height: auto; min-height: 120px; }
 .embed .qmkit-caption { padding: 0 var(--gutter); max-width: none; font-size: 14px; }
 .embed .buttons.inline { padding: 0 var(--gutter) 4px; }
-.embed .controls { flex: 0 1 auto; max-height: 50%; overflow-y: auto; padding: 12px var(--gutter); grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px 28px; }
+.embed .controls { flex: 0 1 auto; max-height: 50%; overflow-y: auto; padding: 12px var(--gutter); grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px 28px; align-items: start; }
 .embed .more { flex: 0 1 auto; max-height: 50%; overflow-y: auto; padding: 0 var(--gutter); }
 .embed .inside .controls { max-height: none; padding: 0; overflow: visible; }
 .embed footer { padding: 4px var(--gutter) 6px; font-size: 13px; line-height: 1.4; }

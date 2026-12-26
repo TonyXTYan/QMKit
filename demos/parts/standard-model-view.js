@@ -5,8 +5,9 @@ import { axes, decades, even, legend, power, ratios } from "../kit/axes.js";
 import { SANS, disc, polyline } from "../kit/draw.js";
 import { FERMIONS, PARTICLES, VERTICES, charges, kindOf, vertexOf } from "./standard-model.js";
 import { moved, reachOut } from "./feynman-sandbox.js";
-import { LEVELS, dock, levelOf } from "./diagram-levels.js";
+import { ALL, dock, levelOf } from "./diagram-levels.js";
 import { drawBoard, drawVertex, formula, geometry, lettered, letters, runners, sidesOf, strand, under } from "./diagram-picture.js";
+import { called, numberLines, valueOf } from "./diagram-numbers.js";
 import { termsOf } from "./diagram-equation.js";
 import { termsOn, termsWith } from "./lagrangian.js";
 import { alike, drawSheet, equationFor, sheetPlace } from "./equation-sheet.js";
@@ -62,7 +63,7 @@ export const coloured = (picture) => (c, state) => {
 /** Where things stand in the sandbox: the diagrams found along the top, the board, and the tray of vertices along the bottom. */
 export function sandboxPlaces(state) {
   const [x, y, w, h] = room(state);
-  const { slots, parts, level } = state.frame;
+  const { slots, parts, level, book } = state.frame;
   const small = h < 280; // on a slide
   const tight = Boolean(state.frame.equation) && !small && h < 440 && w < 820; // a small phone, where the equation needs a part of the height too
   const kinds = parts ?? VERTICES.map((v) => v.id);
@@ -70,8 +71,10 @@ export function sandboxPlaces(state) {
   const rows = ceil(kinds.length / across);
   const cell = [min((w - 16) / across, 110), small ? 24 : tight ? 36 : min(w >= 830 ? 58 : 48, max(34, (0.34 * h) / rows))];
   const tray = [x + (w - across * cell[0]) / 2, y + h - rows * cell[1], across * cell[0], rows * cell[1]];
-  const shelf = (slots || level) && !small ? min(tight ? 36 : 64, 0.17 * h) : 0;
-  const wide = slots ? min((w - 16) / slots, 1.55 * shelf + 8) : 0;
+  const shelf = (slots || level) && !small ? min(tight ? (book ? 50 : 36) : 64, 0.17 * h) : 0;
+  // In a level the diagrams stand under its name, and leave room for the way to the others.
+  const top = book && shelf ? 24 : 0;
+  const wide = slots ? min((w - 16 - (book && w >= MAP ? 52 * CHAPTER + 12 : 0)) / slots, 1.55 * (shelf - top) + 8) : 0;
   const board = [x + 8, y + (shelf ? shelf + 8 : 0), w - 16, h - (shelf ? shelf + 8 : 0) - tray[3] - (small ? 6 : 14)];
   // The equation stands beside the board, or in a strip under it, over the whole of it while the Lagrangian is open there.
   const sheet = state.frame.equation ? sheetPlace([x, y, w, h], tray[3]) : null;
@@ -79,7 +82,7 @@ export function sandboxPlaces(state) {
   if (sheet?.beside) board[2] -= sheet.wide + 8;
   else if (sheet) board[3] -= sheet.high + 6;
   const foot = level ? (small ? 28 : 46) : 0; // for the score of a level
-  return { kinds, across, rows, cell, tray, shelf: [x + (w - slots * wide) / 2, y, slots * wide, shelf], wide, board, paper, beside: Boolean(sheet?.beside), field: [board[0], board[1] + 10, board[2], board[3] - 20 - foot] };
+  return { kinds, across, rows, cell, tray, shelf: [x + (book ? 5 : (w - slots * wide) / 2), y + top, slots * wide, shelf - top], wide, board, paper, beside: Boolean(sheet?.beside), field: [board[0], board[1] + 10, board[2], board[3] - 20 - foot] };
 }
 const cellAt = (p, { kinds, tray, cell, across }) => {
   if (!inside(p, tray)) return null;
@@ -93,8 +96,8 @@ function sandbox(c, state) {
   const { frame, theme, t, keep, hands, still } = state;
   const it = sandboxPlaces(state);
   const phase = still ? 0.2 : t * 0.7;
-  if (frame.level && it.shelf[3]) heading(c, state, it);
-  if (frame.slots && it.shelf[3] && it.shelf[0] > 200) { // what is looked for, where there is room beside the stamps
+  if ((frame.level || frame.book) && it.shelf[3]) heading(c, state, it);
+  if (frame.slots && !frame.book && it.shelf[3] && it.shelf[0] > 200) { // what is looked for, where there is room beside the stamps
     words(c, frame.title, 10, it.shelf[1] + 0.42 * it.shelf[3], theme.ink, { size: 19 });
     const n = frame.found.length + frame.given.length;
     words(c, n < frame.slots ? `${n} of ${frame.slots} found` : frame.slots === 1 ? "found" : `all ${frame.slots} found`, 10, it.shelf[1] + 0.42 * it.shelf[3] + 20, theme.soft, { size: 13 });
@@ -160,7 +163,9 @@ function sandbox(c, state) {
     if (u < 1) drawVertex(c, frame.fly.kind, [bx + 34 + frame.fly.x * (bw - 68) + u * (cell[0] + it.cell[0] / 2 - bx - 34 - frame.fly.x * (bw - 68)), by + frame.fly.y * bh + u * (cell[1] + it.cell[1] / 2 - by - frame.fly.y * bh)], 34 - 16 * u, theme, { size: 0.8, colour: theme.soft });
   }
   if (it.paper) {
-    const whole = !it.beside && keep.page === "lagrangian" && !hold;
+    const numbers = numbersFor(frame);
+    const page = keep.page === "numbers" && !numbers ? "equation" : keep.page ?? "equation";
+    const whole = !it.beside && page !== "equation" && !hold;
     const box = whole ? [bx, by, bw, it.paper[1] + it.paper[3] - by] : it.paper;
     c.fillStyle = theme.paper;
     c.fillRect(...box);
@@ -168,7 +173,7 @@ function sandbox(c, state) {
     c.lineWidth = 1;
     c.strokeRect(...box);
     const now = termsOf(board);
-    keep.sheet = drawSheet(c, box, theme, { equation, lit, terms: frame.used.terms, matter: [...new Set([...now.matter, ...frame.used.matter])], now: now.terms, beside: it.beside, page: whole ? "lagrangian" : "equation", geo });
+    keep.sheet = drawSheet(c, box, theme, { equation, lit, terms: frame.used.terms, matter: [...new Set([...now.matter, ...frame.used.matter])], now: now.terms, beside: it.beside, page: whole ? page : "equation", geo, value: frame.here === null || frame.here === undefined || hold ? null : `${called(frame.here, frame.numbers.list.length)} = ${valueOf(frame.numbers, frame.here)}`, numbers });
     keep.covered = whole;
   } else Object.assign(keep, { sheet: null, covered: false });
   // The tray
@@ -185,6 +190,8 @@ function sandbox(c, state) {
     if (high) words(c, v.name, x + it.cell[0] / 2, y + it.cell[1] - (roomy ? 7 : 6), theme.soft, { size: roomy ? 11 : 9.5, align: "center" });
   });
 }
+/** The amplitudes to write beside the board: of a reaction those that are found, and of a board without one all. */
+const numbersFor = ({ numbers, slots, mine, found, given, of, book }) => (numbers && numbers.list.length <= 8 && !(book && !found.length && !given.length) ? numberLines(numbers, numbers.list.map((_, i) => !slots || !mine || found.includes(i) || given.includes(i)), of) : null);
 /** On the board: the momentum of each line, as the equation names it, and what is lit. */
 function labels(c, geo, equation, lit, theme, { phase, quiet }) {
   for (const l of geo.lines) if (lit.lines.has(l.n)) strand(c, kindOf(l.code).kind, l.way, lineIn(theme, theme.strong, l.code), { phase, back: l.code.endsWith("~"), width: 4 });
@@ -224,33 +231,40 @@ function star(c, x, y, r, theme, on) {
 export function beamPlaces(state) {
   const { shelf: [, y, , high] } = sandboxPlaces(state);
   const { beams } = state.frame;
-  if (!high) return [];
+  if (!high || !beams) return [];
   const [x, , w] = room(state);
-  const each = min((w - 16 - (w >= MAP ? 52 * LEVELS.length + 20 : 0)) / beams.length, 104);
+  const each = min((w - 16 - (w >= MAP ? 52 * CHAPTER + 20 : 0)) / beams.length, 104);
   return beams.map((_, i) => [x + 8 + i * each, y + 24, each - 6, high - 24]);
 }
 /** From how wide a picture on all levels stand beside each other, to go from one to another. */
 const MAP = 830;
+/** They come in chapters of so many, and those of one show at a time. */
+const CHAPTER = 10;
 export function mapPlaces(state) {
-  const { shelf: [, y, , high] } = sandboxPlaces(state);
-  const [x, , w] = room(state);
-  return state.frame.level && high && w >= MAP ? LEVELS.map((l, i) => [l.id, [x + w - 8 - 52 * (LEVELS.length - i) + 4, y + 24, 48, high - 24]]) : [];
+  const { shelf: [, , , high] } = sandboxPlaces(state);
+  const [x, y, w] = room(state);
+  const { level, book } = state.frame;
+  if (!(level ?? book) || !high || w < MAP) return [];
+  const from = CHAPTER * floor(((level ?? book).index - 1) / CHAPTER);
+  return ALL.slice(from, from + CHAPTER).map((l, i, { length }) => [l.id, [x + w - 8 - 52 * (length - i) + 4, y + 24, 48, high - (book ? 0 : 24)]]);
 }
 /** Above the board of a level: its name, its stars, and what may go in. */
-function heading(c, state, { shelf: [, y] }) {
+function heading(c, state) {
   const { frame, theme, w } = state;
-  words(c, `${frame.level.index}. ${frame.level.name}`, 9, y + 12, theme.ink, { size: 14, bold: true });
+  const [, y] = room(state);
+  const level = frame.level ?? frame.book;
+  words(c, `${level.index}. ${level.name}${frame.book && w >= 560 ? `, ${frame.title}` : ""}`, 9, y + 12, theme.ink, { size: 14, bold: true });
   const best = max(frame.stars, frame.won?.stars ?? 0);
   const all = mapPlaces(state);
   if (!all.length) for (let i = 0; i < 3; i++) star(c, w - 60 + i * 21, y + 8, 8, theme, i < best);
-  else words(c, `${LEVELS.reduce((n, l) => n + (l.id === frame.level.id ? best : frame.all[l.id]?.stars ?? 0), 0)} of ${3 * LEVELS.length} stars`, w - 9, y + 12, theme.soft, { size: 12, align: "right" });
-  all.forEach(([id, [a, b, wide, high]], i) => {
-    const on = id === frame.level.id;
+  else words(c, `${ALL.reduce((n, l) => n + (l.id === level.id ? best : frame.all[l.id]?.stars ?? 0), 0)} of ${3 * ALL.length} stars`, w - 9, y + 12, theme.soft, { size: 12, align: "right" });
+  all.forEach(([id, [a, b, wide, high]]) => {
+    const on = id === level.id;
     const got = on ? best : frame.all[id]?.stars ?? 0;
     c.strokeStyle = on ? theme.strong : theme.line;
     c.lineWidth = on ? 1.8 : 1;
     c.strokeRect(a, b, wide, high);
-    words(c, String(i + 1), a + wide / 2, b + high / 2 + 1, on ? theme.strong : got ? theme.ink : theme.soft, { size: 14, align: "center", bold: on });
+    words(c, String(ALL.findIndex((l) => l.id === id) + 1), a + wide / 2, b + high / 2 + 1, on ? theme.strong : got ? theme.ink : theme.soft, { size: 14, align: "center", bold: on });
     for (let k = 0; k < 3; k++) star(c, a + wide / 2 + 12 * (k - 1), b + high - 9, 4.2, theme, k < got);
   });
   beamPlaces(state).forEach(([a, b, wide, high], i) => {
@@ -703,7 +717,7 @@ const press = {
       if (there[0] !== state.params.level) view.set({ level: there[0] });
       return true;
     }
-    const beam = beamPlaces(state).findIndex((box) => inside(p, box));
+    const beam = state.frame.book ? -1 : beamPlaces(state).findIndex((box) => inside(p, box));
     if (beam < 0) return press.sandbox(p, state, view);
     if (beam !== state.frame.beam) view.act("feed", beam);
     return true;

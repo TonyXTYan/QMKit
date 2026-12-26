@@ -21,6 +21,9 @@ const STYLE = `
 :where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
 :where(.qmkit-buttons.qmkit-line) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 :where(.qmkit-line button) { flex: none; white-space: nowrap; }
+:where(.qmkit-shelves) { flex-wrap: wrap; column-gap: 28px; }
+:where(.qmkit-shelf) { display: flex; gap: 8px; pointer-events: none; max-width: 100%; }
+:where(.qmkit-shelf button) { white-space: nowrap; }
 @media (max-width: 560px) { :where(.qmkit-buttons.qmkit-line) { gap: 3px; } :where(.qmkit-line button) { flex: 1 0 auto; padding: 0 3px; font-size: 13px; } }
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
@@ -217,6 +220,7 @@ class Shown {
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
     if (this.waits) this.waits = !(this.notice.hidden = true);
+    if (this.bar) this.head = Math.min(this.bar.offsetHeight + 6, 0.4 * h); // one row of buttons or two, as they fit
     const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
@@ -331,8 +335,9 @@ export class View {
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
     if (look.buttons) {
-      const { row } = buttons(this, this.main.box, this.#gone.signal, loud !== false);
+      const { row, bar } = buttons(this, this.main.box, this.#gone.signal, loud !== false);
       this.main.row = row;
+      if (demo.shelves) this.main.bar = bar;
       this.main.room = 50;
       if (demo.modes) this.main.head = 50;
     }
@@ -791,7 +796,7 @@ function buttons(view, box, signal, heard) {
   let top = null;
   const bar = () => {
     if (!top) {
-      top = make("div", `qmkit-buttons qmkit-tools${line}`, box);
+      top = make("div", `qmkit-buttons qmkit-tools${demo.shelves ? " qmkit-shelves" : line}`, box);
       top.setAttribute("role", "group");
       top.setAttribute("aria-label", demo.params[demo.modes].label);
     }
@@ -824,9 +829,21 @@ function buttons(view, box, signal, heard) {
     return [b, it];
   });
   if (heard && demo.sound?.hear) soundButton(view, add(""), signal);
-  // The setting that says what a press on the picture does, as a row of its own along the top.
-  const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => (view.set({ [demo.modes]: value }), show()), bar()), value]) : [];
+  // The setting that says what a press on the picture does, as a row of its own along the top. Where there are many they stand on `shelves`, of which one is open.
+  const go = (value) => (view.set({ [demo.modes]: value }), show());
+  const last = {};
+  const shelves = Object.entries(demo.shelves ?? {}).map(([words, values], i) => [add(words, () => go(last[words] ?? values[0]), i ? top.children[0] : make("div", "qmkit-shelf", bar())), words, values]);
+  const place = shelves.length ? make("div", "qmkit-shelf qmkit-inner", top) : null;
+  const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => go(value), place ?? bar()), value]) : [];
   const show = () => {
+    const now = demo.modes && view.params[demo.modes];
+    for (const [b, words, values] of shelves) {
+      const open = values.includes(now);
+      b.setAttribute("aria-pressed", String(open));
+      if (!open) continue;
+      last[words] = now;
+      for (const [it, value] of modes) it.hidden = !values.includes(value);
+    }
     for (const [b, value] of modes) b.setAttribute("aria-pressed", String(view.params[demo.modes] === value));
     for (const [b, it] of own) {
       b.hidden = Boolean(it.when && !it.when(view.params));
@@ -835,7 +852,7 @@ function buttons(view, box, signal, heard) {
   };
   view.on("frame", show);
   show();
-  return { row, play };
+  return { row, play, bar: top };
 }
 function holdButton(view, b, it, signal) {
   b.classList.add("qmkit-hold");

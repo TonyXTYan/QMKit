@@ -2,8 +2,9 @@
 
 import { SANS, SERIF, disc, polyline } from "../kit/draw.js";
 import { anti, kindOf, nameOf, vertexOf } from "./standard-model.js";
-import { portAt, solve } from "./feynman-sandbox.js";
-import { lineIn, lineOf, vertexIn } from "./diagram-colours.js";
+import { laidOut, portAt, solve } from "./feynman-sandbox.js";
+import { reactionOf } from "./feynman.js";
+import { lineIn, lineOf, tinted, vertexIn } from "./diagram-colours.js";
 
 const { PI, abs, atan2, cos, hypot, max, min, round, sin } = Math;
 const TURN = 2 * PI;
@@ -228,7 +229,7 @@ const measured = (c, word, size) => (c.measureText("i").width === c.measureText(
  * `most`. Returns its width. `quiet` only measures.
  */
 export function formula(c, text, x, y, { size = 16, colour, align = "center", most = Infinity, quiet = false } = {}) {
-  const parts = text.match(/[_^][\p{L}\d′]+|cos|sin|Tr|with|h\.c\.|\p{L}\u0304?|\s+|[^\p{L}\s_^]+/gu);
+  const parts = text.match(/[_^][\p{L}\d′]+|cos|sin|Tr|with|h\.c\.|GeV|\p{L}\u0304?|\s+|[^\p{L}\s_^]+/gu);
   const set = (s, draw) => {
     let at = align === "center" ? x - draw / 2 : x;
     let last = [0, 0, ""]; // where an upper or a lower index began and ended, so that the other can stand over it
@@ -236,7 +237,7 @@ export function formula(c, text, x, y, { size = 16, colour, align = "center", mo
       const kind = part[0];
       const low = kind === "_" || kind === "^";
       const word = low ? part.slice(1) : part;
-      c.font = `${/^\p{L}/u.test(word) && !/^(cos|sin|Tr|with|h\.c\.)$/.test(word) ? "italic " : ""}${low ? 0.68 * s : s}px ${SERIF}`;
+      c.font = `${/^\p{L}/u.test(word) && !/^(cos|sin|Tr|with|h\.c\.|GeV)$/.test(word) ? "italic " : ""}${low ? 0.68 * s : s}px ${SERIF}`;
       const wide = measured(c, word, low ? 0.68 * s : s);
       const from = low && last[2] && last[2] !== kind ? last[0] : at;
       if (draw !== null && word.trim()) c.fillText(word, from, y + (kind === "_" ? 0.24 * s : kind === "^" ? -0.36 * s : 0));
@@ -305,6 +306,12 @@ export function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names 
   for (const v of geo.board.vertices) disc(c, ...geo.at[v.id], (size < 0.8 ? 2.4 : 4.5), vertexIn(theme, colour, v.kind));
 }
 
+let sample = null;
+/** A colour scheme on a diagram as small as a stamp, in which each scheme has something to tell apart: an electron and an antineutrino become a b, an anti-c and a gluon. */
+export function swatch(c, w, h, scheme, theme) {
+  sample ??= laidOut(reactionOf(["e", "ve~"], ["b", "g", "c~"]), 0);
+  drawBoard(c, geometry(sample, [0, 1, w, h - 2], { size: 0.5, named: false }), tinted(theme, scheme), { names: false });
+}
 /** What each kind of line stands for, in a box w wide and h high. */
 export function drawKey(c, w, h, theme) {
   const rows = [["quark", "matter, with its arrow", "u", "d", "e", "ve"], ["photon", "photon", "A"], ["W", "W and Z", "W+", "Z"], ["gluon", "gluon", "g"], ["higgs", "Higgs", "H"]];

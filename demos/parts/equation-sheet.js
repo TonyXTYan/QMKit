@@ -155,14 +155,34 @@ function pen(c, theme, lit, places, geo = null) {
   };
   return { put, head };
 }
+/** Numbers in rows under a line that says what they are for, no higher than `high`, or nothing where that is too little. Returns how high it is. */
+function table(c, { title, rows }, left, top, wide, high, theme) {
+  const row = min(17, (high - 26) / rows.length);
+  if (row < 11) return 0;
+  let at = top + text(c, title, left, top + 12, wide, theme.ink, { most: 2 }) + 4;
+  for (const [name, more, number, known, strong] of rows) {
+    at += row;
+    const colour = strong ? theme.strong : known ? theme.ink : theme.rule;
+    if (name.startsWith("ℳ")) formula(c, name, left, at, { size: min(14, row), colour, align: "left" });
+    c.textAlign = "left";
+    c.font = `${strong ? "600 " : ""}${min(13, row)}px ${SANS}`;
+    c.fillStyle = colour;
+    if (!name.startsWith("ℳ")) c.fillText(name, left, at);
+    c.fillText(number, left + 92, at);
+    c.font = `${min(12, row)}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    if (more) c.fillText(more, left + 30, at);
+  }
+  return at - top;
+}
 /** The whole Lagrangian as pieces to write, with the kinds of matter that ψ stands for. */
 const allTerms = (matter) => [{ text: "ℒ =", of: null }, ...LAGRANGIAN.map(({ id, term }, i) => ({ text: `${i ? (term.startsWith("−") ? "− " : "+ ") : ""}${i ? term.replace(/^−/, "") : term}${id === "f" && matter.length ? `  (ψ = ${matter.map((f) => nameOf(f).replace("⁻", "")).join(", ")})` : ""}`, of: { term: id } }))];
 
 /**
- * Draws the sheet into `box`. `lit` is from `alike`, `terms` and `matter` what has been used so far, `now` the terms on the board at this moment, and `page` which of the two a
- * strip shows. `geo` is the board as drawn. Returns the places that can be pressed: [[box, of], …], where `of` is a piece, a term, or { page }.
+ * Draws the sheet into `box`. `lit` is from `alike`, `terms` and `matter` what has been used so far, `now` the terms on the board at this moment, and `page` which of them a
+ * strip shows. `geo` is the board as drawn, and `value` its amplitude in words. `numbers` are those of all diagrams of the reaction, as { title, rows: [[name, more, number, known, strong], …] }, which stand under the equation beside a board, and on a page of their own in a strip. Returns the places that can be pressed: [[box, of], …], where `of` is a piece, a term, or { page }.
  */
-export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation", geo = null }) {
+export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation", geo = null, value = null, numbers = null }) {
   const places = [];
   const { put, head } = pen(c, theme, lit, places, geo);
   const [left, wide] = [x + 12, w - 24];
@@ -183,6 +203,10 @@ export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, mat
     let at = put(mine, left, top + 8, shade, y + 0.46 * h) + 2;
     if (known.length) at = put(fitted(c, known, [wide, 40], [14, 10]), left, at, () => theme.soft, y + 0.55 * h);
     at += text(c, note, left, at + 16, wide, theme.soft) + 16;
+    // The numbers stand under it if the whole Lagrangian still has room below, and otherwise that of this diagram alone.
+    const high = numbers ? table(c, numbers, left, at + 8, wide, y + h - at - 72 - flow(c, items, wide, 8).high, theme) : 0;
+    if (high) at += high + 20;
+    else if (value) at = put(fitted(c, [{ text: value, of: null }], [wide, 26], [16, 10]), left, at - 8, () => theme.strong, y + h) + 4;
     at = max(at, y + 0.36 * h);
     polyline(c, [[x, at], [x + w, at]], theme.line, 1);
     head("The Lagrangian that it needs", left, at + 20, true);
@@ -190,17 +214,22 @@ export function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, mat
     put(fitted(c, items, [wide, y + h - at - 52], [15, 7]), left, at + 44, tone, y + h);
     return places;
   }
-  const open = page === "lagrangian";
-  const first = head("Equation", left, y + 16, !open);
-  places.push([[x, y, first + 24, 26], { page: "equation" }]);
-  const second = head("Lagrangian", left + first + 22, y + 16, open, count);
-  places.push([[left + first + 12, y, second + 20, 26], { page: "lagrangian" }]);
-  if (open) {
+  let from = left;
+  for (const [name, words] of [["equation", "Equation"], ...(numbers ? [["numbers", "Numbers"]] : []), ["lagrangian", "Lagrangian"]]) {
+    const long = head(words, from, y + 16, name === page || (name === "equation" && page === "numbers" && !numbers), name === "lagrangian" ? count : "");
+    places.push([[from - 11, y, long + 22, 26], { page: name }]);
+    from += long + 22;
+  }
+  if (page === "numbers" && numbers) {
+    table(c, numbers, left, y + 28, wide, h - 32, theme);
+    return places;
+  }
+  if (page === "lagrangian") {
     put(fitted(c, items, [wide, h - 32], [14, 6.5]), left, y + 27, tone, y + h);
     return places;
   }
   const note = told(e, false);
-  const row = [...pieces, ...known.map((k) => ({ ...k, soft: true }))];
+  const row = [...pieces, ...known.map((k) => ({ ...k, soft: true })), ...(value ? [{ text: value, of: null }] : [])];
   const low = note ? 17 : 0;
   put(fitted(c, row, [wide, h - 30 - low], [16, 8]), left, y + 25, (it) => (it.soft ? theme.soft : shade(it)), y + h - low);
   if (low) text(c, note, left, y + h - 7, wide, theme.soft, { size: 11, most: 1 });
