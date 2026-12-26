@@ -17,6 +17,20 @@ Every spin starts level, along $+x$, $-x$, $+y$ or $-y$ by chance, so that a mea
 
 If all boxes are measured at once, both sides can have a line. The one with more lines wins, and with as many each it is a draw. A win is a point, and a draw half a point each.
 
+## The arrows
+
+You look at the balls from the front, a little from above, so that no two of the six directions look alike.
+
+| Direction | State | On the picture | Colour |
+|---|---|---|---|
+| $+z$, $-z$ | $`\lvert\uparrow_z\rangle`$, $`\lvert\downarrow_z\rangle`$ | up and down, to the cross and to the nought | none |
+| $+x$ | $`\lvert\uparrow_x\rangle = (\lvert\uparrow_z\rangle + \lvert\downarrow_z\rangle)/\sqrt2`$ | short, towards you, with its point in front | pink |
+| $-x$ | $`\lvert\downarrow_x\rangle = (\lvert\uparrow_z\rangle - \lvert\downarrow_z\rangle)/\sqrt2`$ | short, away from you, with its back in front | green |
+| $+y$ | $`\lvert\uparrow_y\rangle = (\lvert\uparrow_z\rangle + i\lvert\downarrow_z\rangle)/\sqrt2`$ | long, to the right | gold |
+| $-y$ | $`\lvert\downarrow_y\rangle = (\lvert\uparrow_z\rangle - i\lvert\downarrow_z\rangle)/\sqrt2`$ | long, to the left | blue |
+
+The colour is the phase between up and down, as in all labs. "Names on the balls" writes the states beside the arrows. Where there is room, a large ball beside the board shows the box under the pointer with all six names. The balls are drawn by [`demos/parts/spin-ball.js`](../demos/parts/spin-ball.js).
+
 ## The gates
 
 A spin whose arrow points along $x$, $y$ or $z$ is found with certainty to be $+1$ or $-1$ when it is measured along that axis. Every gate here turns such an arrow into another one.
