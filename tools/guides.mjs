@@ -21,6 +21,7 @@ const own = {
   "gate-noughts": ["gate-noughts/", "Noughts and crosses with gates"],
   pool: ["quantum-pool/", "Quantum pool"],
   "cooling-arcade": ["laser-cooling/", "Laser cooling"],
+  polarisers: ["polarisers/", "Three polarisers"],
   epr: ["epr/", "The EPR argument of 1935"],
   bell: ["interference/#correlations-no-list-can-hold", "Correlations no list can hold"],
   eraser: ["interference/#a-record-of-the-path", "A record of the path"],

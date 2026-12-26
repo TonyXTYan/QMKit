@@ -213,7 +213,8 @@ test("the lab: one ball for each kind, settings that leave the time alone, and w
 
 test("the balls fit the picture and keep apart, whatever its shape", () => {
   for (const count of [1, 3]) for (const [w, h] of [[900, 560], [390, 520], [340, 700], [440, 260], [1400, 700], [320, 200]]) {
-    const { radius, balls } = layoutOf(count, { w, h, room: 50, head: 50 });
+    const { radius, balls, line } = layoutOf(count, { w, h, room: 50, head: 50 });
+    assert.ok(line - 13 > 56, "the line of words is under the buttons, which end at 56");
     assert.equal(balls.length, count);
     assert.ok(radius > 12);
     for (const { x, y, words } of balls) {
