@@ -33,6 +33,7 @@ const WHERE = `
 import * as glue from "../../rust/qmkit-wasm/js/qmkit_wasm.js";
 import * as card from "../../js/qmkit-webgpu.js";
 export const bytes = async () => { throw new Error("this one script has only JavaScript in it, not the Rust version"); };
+export const rows = async () => { throw new Error("nor has it the passes of the quantum fluid in Rust"); };
 export const rust = async () => glue;
 export const webgpu = async () => card;`;
 const LATER = `
