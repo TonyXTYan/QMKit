@@ -20,7 +20,7 @@ Quantum wells give a gain that grows with the logarithm of the current and falls
 g(I, \lambda) = g_0\ln\frac{I}{I_0} - b\,(\lambda - \lambda_0)^2 .
 ```
 
-Hence the threshold is $`I_\mathrm{th} = I_0\,e^{(g_\mathrm{th} + b(\lambda - \lambda_0)^2)/g_0}`$. It grows by a factor $e$ for every 120 K at 780 nm and every 200 K for the gain chip. Above it the light that the chip makes is $\eta\,\frac{h\nu}{e}(I - I_\mathrm{th})$. Of that the ends let out $\alpha_m/(\alpha_m + \alpha_i)$, where $\alpha_m$ is the second part of $g_\mathrm{th}$, and they share it as
+Hence the threshold is $`I_\mathrm{th} = I_0\,e^{(g_\mathrm{th} + b(\lambda - \lambda_0)^2)/g_0}`$. It grows by a factor $e$ for every 120 K at 780 nm and every 200 K for the gain chip. Above it the light that the chip makes is $`\eta\,\frac{h\nu}{e}(I - I_\mathrm{th})`$. Of that the ends let out $\alpha_m/(\alpha_m + \alpha_i)$, where $\alpha_m$ is the second part of $g_\mathrm{th}$, and they share it as
 
 ```math
 \frac{P_2}{P_1} = \frac{(1 - R_2)\sqrt{R_1}}{(1 - R_1)\sqrt{R_2}} .
@@ -89,10 +89,10 @@ The lab multiplies the ray matrices of a round trip and takes the Gaussian beam 
 Atoms that are pumped give light at the rate that $\sigma$, their cross section, says, and an excited atom lasts for a time $\tau$. For a beam and a pumped spot that are both Gaussian, with radii $w$ and $w_p$, the pump power at threshold is
 
 ```math
-P_\mathrm{th} = \left(\frac{\mathcal L}{2} + \alpha_0 l\right)\frac{h\nu_p\,\pi(w^2 + w_p^2)}{2\,\eta\,\sigma\tau},
+P_\mathrm{th} = \left(\frac{ℒ}{2} + \alpha_0 l\right)\frac{h\nu_p\,\pi(w^2 + w_p^2)}{2\,\eta\,\sigma\tau},
 ```
 
-where $\mathcal L$ is what a round trip loses and $\alpha_0$ what the crystal takes of its own light when nothing pumps it. In Nd:YAG and Ti:sapphire the lower level of the light empties by itself and $\alpha_0 = 0$: they are lasers of four levels. In Yb:YAG some atoms are always there, so part of the pump only clears the crystal. Such a laser is called quasi-three-level.
+where $ℒ$ is what a round trip loses and $\alpha_0$ what the crystal takes of its own light when nothing pumps it. In Nd:YAG and Ti:sapphire the lower level of the light empties by itself and $\alpha_0 = 0$: they are lasers of four levels. In Yb:YAG some atoms are always there, so part of the pump only clears the crystal. Such a laser is called quasi-three-level.
 
 Above threshold the light takes the gain down. With $S$ the strength of the light at the middle against the one that halves the gain, and $a = (w/w_p)^2$, the gain of the pumped part goes as
 
@@ -129,7 +129,7 @@ An excited atom adds a photon with a phase of its own now and then. Such chance 
 with $S$ the number of photons in the chip, $`n_\mathrm{sp} = 2`$ and $\alpha = 4$ unless you change it. The factor $1/F^2$ is what an outer cavity buys: 7 MHz for the bare diode, 3 kHz with the grating, 200 Hz with the filter in a cavity 70 mm long. For a crystal with the cavity width $\Delta\nu_c = 1/2\pi\tau_c$ it is
 
 ```math
-\Delta\nu = \frac{\pi h\nu\,\Delta\nu_c^2}{P}\,\frac{T}{\mathcal L}\,n_\mathrm{sp},
+\Delta\nu = \frac{\pi h\nu\,\Delta\nu_c^2}{P}\,\frac{T}{ℒ}\,n_\mathrm{sp},
 ```
 
 with $T = -\ln R$ for the far mirror. This is far below a hertz, and no such laser on a table comes near it.
