@@ -51001,12 +51001,13 @@ const ball = (n) => (n < 2 ? [1, 2][n] : (ball(n - 2) * 2 * PI) / n);
 const sizeOf = (n, scale = LARGE[n]) => (REDUCED ** 2 / scale ** (n + 2)) ** (1 / n);
 /**
  * 1/α of gravity at the energy 10^l GeV, for two particles that each have that energy: α = G E². With extra dimensions every copy of the graviton up to that energy counts, and
- * there are 1 + V (ER)ⁿ of them, with V the volume of a ball. null where the theory has nothing to say.
+ * there are 1 + V (ER)ⁿ of them, with V the volume of a ball. A scalar field pulls at things at rest, so the measured G holds its share, and not at what is nearly as fast as light: there gravity is
+ * weaker by that share. null where the theory has nothing to say.
  */
 function weakness(which, l, n = 2) {
   if (!GRAVITY[which].chart) return null;
   const once = 10 ** (2 * (log10(PLANCK) - l));
-  if (which === "scalar") return once / (1 + 1 / (2 * BRANS + 3));
+  if (which === "scalar") return once * (1 + 1 / (2 * BRANS + 3));
   return which === "extra" ? once / (1 + ball(n) * (10 ** l * sizeOf(n)) ** n) : once;
 }
 /** Where 1/α of gravity is `v`, as a power of ten in GeV. */
@@ -51727,21 +51728,21 @@ function swinging(k, it = kind(false)) {
 /** How faint ripples grow from a size of the universe to another: [dark, gas], each with its growth for a unit of ln a. The gas can't move before FREE. */
 function grown(it, { from, to = 1, dark = [0, 0], gas = [0, 0] }, step = 0.002) {
   let y = [...dark, ...gas];
-  const f = (u, [d, dv, g, gv]) => {
+  const f = (u, [d, dv, g, gv], free) => {
     const a = exp(u);
     const H2 = rate(it, a) ** 2;
     const drag = 2 + (-4 * it.light / a ** 4 - (3 * (it.dark + it.gas)) / a ** 3) / (2 * H2);
-    const free = a >= FREE * (1 - 1e-9);
     const pull = (1.5 * (it.dark * d + (free ? it.gas * g : 0))) / (a ** 3 * H2);
     return [dv, pull - drag * dv, free ? gv : 0, free ? pull - drag * gv : 0];
   };
   const go = (u0, u1) => {
     const n = max(1, Math.ceil((u1 - u0) / step));
     const h = (u1 - u0) / n;
+    const free = u0 >= log(FREE) - 1e-9; // the same for the whole stretch, or its last step would let the gas go too soon
     for (let i = 0; i < n; i++) {
       const u = u0 + i * h;
       const add = (k, s) => y.map((v, j) => v + s * k[j]);
-      const k1 = f(u + 1e-12, y); const k2 = f(u + h / 2, add(k1, h / 2)); const k3 = f(u + h / 2, add(k2, h / 2)); const k4 = f(u + h - 1e-12, add(k3, h));
+      const k1 = f(u, y, free); const k2 = f(u + h / 2, add(k1, h / 2), free); const k3 = f(u + h / 2, add(k2, h / 2), free); const k4 = f(u + h, add(k3, h), free);
       y = y.map((v, j) => v + (h / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]));
     }
   };
@@ -51876,13 +51877,13 @@ class Growing {
   step(du) {
     const kick = (a) => 1 / (a * rate(this.it, a)); // ∫ dt/a
     const u = log(this.a);
-    const free = () => this.clouds.filter((c) => c.free(this.a));
+    const free = this.clouds.filter((c) => c.free(this.a)); // for the whole step, or the gas would get half a push before light lets it go
     let force = this.force ?? this.#pull();
-    for (const c of free()) c.cloud.kick(force, this.n, over(u, u + du / 2, kick));
-    for (const c of free()) c.cloud.drift(this.drift(exp(u + du)));
+    for (const c of free) c.cloud.kick(force, this.n, over(u, u + du / 2, kick));
+    for (const c of free) c.cloud.drift(this.drift(exp(u + du)));
     this.a = exp(u + du);
     force = this.#pull();
-    for (const c of free()) c.cloud.kick(force, this.n, over(u + du / 2, u + du, kick));
+    for (const c of free) c.cloud.kick(force, this.n, over(u + du / 2, u + du, kick));
     this.force = force;
   }
 }
@@ -51894,7 +51895,7 @@ const FILM = 15;
 const START = EQUAL;
 /** The size of the universe at the share s of the film: slower and slower, as most happens late. */
 const sizeAt = (s) => exp(log(START) * (1 - min(max(s, 0), 1)) ** 1.7);
-const [STEP, LATE] = [0.12, 0.04]; // of ln a, until ripples are strong and from then on
+const [STEP, LATE] = [0.08, 0.04]; // of ln a, until ripples are strong and from then on
 
 /** Both universes from the same ripples. */
 class Clumping {

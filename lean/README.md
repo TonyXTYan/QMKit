@@ -87,6 +87,11 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | Thinning the branches by lot gives every branch its own weight on average, keeps exactly as many as there is room for, and leaves the sum of the weights as it was | `Pool.kept_mean`, `Pool.kept_whole`, `Pool.room_right` | the same |
 | The collapse leaves every branch its weight on average, until the code drops those below a millionth, which moves no chance by more than what is dropped. What it does to a wave is what a weak reading of its place does, the kick $\hbar^2/4V$ included | `Pool.weigh_mean`, `Pool.drop_small`, `Pool.read_wave`, `Pool.read_square`, `Pool.read_rate` | the same |
 | **What the pool leaves out.** A cushion's fringes move no chance by more than $e^{-d^2/2\sigma^2}$, with $d$ the distance of the wave's middle from it. Branches added as chances and not as waves move none by more than the overlaps of the other balls' waves, $e^{-d^2/8s^2}$ for one whose middle is $d$ apart in two of them | `Pool.mirror_error`, `Pool.records`, `Pool.recoil` | the same |
+| **Gravity from gravitons**, for [the lab of universes](../docs/universe.md#gravity): from the Lagrangian of a faint wave, in any coordinates, two bodies at rest pull by Newton's law. A mass of the graviton makes that 4/3 as strong and Brans and Dicke's field $`1 + 1/(2\omega + 3)`$ times, and light feels neither | `Gravitons.newton`, `Gravitons.heavy_newton`, `Gravitons.scalar_rest`, `Gravitons.fast_same` | `weakness` |
+| A graviton has two states, and five with a mass | `Gravitons.two_states`, `Gravitons.five_states` | the same lab |
+| With $n$ extra dimensions its copies below $E$ are as many as the volume of a ball says, and gravity is as strong as can be between $M_D$ and $2M_D$, for $n$ from 2 to 6 | `PlanckLine.copies`, `PlanckLine.own_scale` | `weakness`, `reaches` |
+| No kind of dark matter in that lab tips a scale, and an axion has the mass that pions give it | `DarkMatter.kinds_free`, `DarkMatter.axion_mass` | `withDark`, `axionMass` |
+| Its film of matter that clumps solves Newton's law in a universe that grows, and a flat box is as good as space until sheets of matter cross | `Clumping.in_log`, `Clumping.sheets_push`, `Clumping.sheets_move` | `grown`, `Growing` |
 
 ## What is not
 
@@ -122,6 +127,10 @@ That is the time step. For a jump the bound is 20 to 300 times the true error, t
 [`docs/states.md`](../docs/states.md#any-potential), where $V''$ is largest at the walls and the wave is not.
 
 ## What turned up
+
+In the lab of universes, three slips, all too small to see. The line of gravity with a scalar field was below Einstein's by the share $`1/(2\omega + 3)`$, which is four in a million, and has to be above by as much: the measured
+$G$ holds the scalar's pull already, and what is fast doesn't feel it. In the film of matter that clumps the gas got half a push before light let it go, which made ripples 0.3% stronger and hid most of an error of 0.4% from
+the length of the steps. Both are gone, with shorter steps. And `grown` let the gas go one stage of a step too soon, which was 0.003%.
 
 In `js/fluid.js`, three limits that early versions had wrong. The first took steps up to $dx^2/\pi$, which leaves out the push of the atoms on each other, so
 a fluid at rest boiled within 200 steps of 0.29 with points 1 apart, where the limit is 0.2657. And its loop pulled on waves too short for the pace at which

@@ -20,6 +20,7 @@ import QMKitChecks.Clock
 import QMKitChecks.ClockSchemes
 import QMKitChecks.Closed
 import QMKitChecks.Clouds
+import QMKitChecks.Clumping
 import QMKitChecks.Collapse
 import QMKitChecks.CollapseSums
 import QMKitChecks.Colour
@@ -27,6 +28,7 @@ import QMKitChecks.Concurrence
 import QMKitChecks.Continuum
 import QMKitChecks.Contracts
 import QMKitChecks.Coupled
+import QMKitChecks.DarkMatter
 import QMKitChecks.Decay
 import QMKitChecks.DecayLab
 import QMKitChecks.Density
@@ -60,6 +62,7 @@ import QMKitChecks.GaugeTheories
 import QMKitChecks.Ghost
 import QMKitChecks.GluonRates
 import QMKitChecks.Gluons
+import QMKitChecks.Gravitons
 import QMKitChecks.Gravity
 import QMKitChecks.Grid
 import QMKitChecks.GridError
@@ -109,6 +112,7 @@ import QMKitChecks.PhaseSpace
 import QMKitChecks.Photons
 import QMKitChecks.Pins
 import QMKitChecks.Plain
+import QMKitChecks.PlanckLine
 import QMKitChecks.Polarisation
 import QMKitChecks.Polylog
 import QMKitChecks.Pool

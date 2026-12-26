@@ -321,6 +321,21 @@ For [four stories of one double slit](interpretations.md#pilot-wave), in [`SlitP
 
 The proofs say nothing about the steps in which the lab follows a path. Those are tested.
 
+## A universe with dark matter and gravity
+
+For [the lab of universes](universe.md), in [`Gravitons.lean`](../lean/QMKitChecks/Gravitons.lean), [`PlanckLine.lean`](../lean/QMKitChecks/PlanckLine.lean), [`DarkMatter.lean`](../lean/QMKitChecks/DarkMatter.lean) and [`Clumping.lean`](../lean/QMKitChecks/Clumping.lean).
+
+- **Gravitons:** from the Lagrangian of a faint wave, which SymPy and Wolfram get from Einstein's action: a graviton has two states, and five with a mass (`two_states`, `five_states`). Whatever coordinates are used, it makes two bodies at rest pull at each other by Newton's law (`newton`), and 4/3 as hard with a mass, however small (`heavy_newton`). What has no trace, like light, is pulled alike by both (`fast_same`).
+- **A scalar field besides** makes the pull at rest stronger by $`1 + 1/(2\omega + 3)`$ and does nothing to light (`scalar_rest`, `scalar_fast`).
+- **Extra dimensions:** up to the energy $E$ the graviton has $V_n(ER)^n$ heavier copies, the more exactly the more there are (`copies`). $\alpha$ of gravity is 1 at one energy only, between $M_D$ and $2M_D$ for 2 to 6 of them (`own_scale`).
+- **MOND's Lagrangian** gives $\mu g = g_N$, and $g^2 = a_0 g_N$ where gravity is weak (`mond_slope`, `mond_deep`).
+- **Dark matter** of every kind in the lab leaves the scales as they were, beside any matter (`kinds_free`). A particle with $T$ and $Y$ has a state without electric charge exactly if $\lvert Y\rvert \le T$ and $T + Y$ is whole, and that one feels the Z boson exactly if $Y \ne 0$ (`neutral_iff`, `neutral_z`).
+- **The axion's mass** to lowest order, from the energy that it shares with pions (`pions_settle`, `axion_mass`).
+- **Ripples:** Newton's law in a growing universe is the equation that the lab solves (`in_log`). Beside light, dark matter grows as $1 + 3a/2a_\text{eq}$ (`beside_light`). Sheets of matter follow the same law exactly until they cross, so a flat box will do (`sheets_push`, `sheets_move`).
+- **The mesh:** spreading a particle over the points around it blurs a wave by $(\sin q/q)^2$ (`hat_wave`), and nothing pushes itself (`none_pushed`).
+
+[The guide](universe.md#dark-matter-and-gravity-three-ways) lists what is proved, what is only calculated, and what is taken from experiments and papers.
+
 ## A collapse
 
 For [quantum mechanics or collapse](collapse.md), in [`Collapse.lean`](../lean/QMKitChecks/Collapse.lean).

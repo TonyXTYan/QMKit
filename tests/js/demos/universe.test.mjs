@@ -565,6 +565,8 @@ test("gravity grows with the square of the energy, and in more dimensions as pub
     assert.ok(reaches("extra", 1, n) > Math.log10(LARGE[n]) && reaches("extra", 1, n) < Math.log10(2 * LARGE[n]), `strong near its own scale for ${n}`);
     near(Math.log10(weakness("extra", 3, n) / weakness("extra", 4, n)), n + 2, 1e-6, "it grows as E to the n + 2");
   }
+  // A scalar field pulls at what is at rest and not at what is fast, so for the same measured G its line is above Einstein's, by 1/(2ω + 3).
+  near((weakness("scalar", 18) / weakness("einstein", 18) - 1) * 280003, 1, 1e-6);
   near(massiveEnd(), 9.65e-16, 1e-18);
   near(axionMass(1e12), 5.7e-15, 1e-27);
   for (const which of ["none", "massive", "mond"]) assert.equal(weakness(which, 10), null);

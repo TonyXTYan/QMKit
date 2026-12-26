@@ -104,7 +104,7 @@ fi
 
 if part wolfram; then
 step "Wolfram paclet"
-if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/hofstadter.wls; wolframscript -file tests/symbolic/standard-model.wls; wolframscript -file tests/symbolic/gauge.wls; wolframscript -file tests/symbolic/pool.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
+if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/hofstadter.wls; wolframscript -file tests/symbolic/standard-model.wls; wolframscript -file tests/symbolic/gauge.wls; wolframscript -file tests/symbolic/pool.wls; wolframscript -file tests/symbolic/universe-dark.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
 else skip Wolfram "there is no wolframscript with a licence on this machine"; fi
 fi
 

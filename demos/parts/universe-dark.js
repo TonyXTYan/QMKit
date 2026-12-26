@@ -184,12 +184,13 @@ const ball = (n) => (n < 2 ? [1, 2][n] : (ball(n - 2) * 2 * PI) / n);
 export const sizeOf = (n, scale = LARGE[n]) => (REDUCED ** 2 / scale ** (n + 2)) ** (1 / n);
 /**
  * 1/α of gravity at the energy 10^l GeV, for two particles that each have that energy: α = G E². With extra dimensions every copy of the graviton up to that energy counts, and
- * there are 1 + V (ER)ⁿ of them, with V the volume of a ball. null where the theory has nothing to say.
+ * there are 1 + V (ER)ⁿ of them, with V the volume of a ball. A scalar field pulls at things at rest, so the measured G holds its share, and not at what is nearly as fast as light: there gravity is
+ * weaker by that share. null where the theory has nothing to say.
  */
 export function weakness(which, l, n = 2) {
   if (!GRAVITY[which].chart) return null;
   const once = 10 ** (2 * (log10(PLANCK) - l));
-  if (which === "scalar") return once / (1 + 1 / (2 * BRANS + 3));
+  if (which === "scalar") return once * (1 + 1 / (2 * BRANS + 3));
   return which === "extra" ? once / (1 + ball(n) * (10 ** l * sizeOf(n)) ** n) : once;
 }
 /** Where 1/α of gravity is `v`, as a power of ten in GeV. */
