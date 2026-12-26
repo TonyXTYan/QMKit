@@ -669,6 +669,18 @@ test("particles on the mesh follow the same growth while they are faint, and kee
   const drift = (c) => Math.hypot(c.u.reduce((s, v) => s + v, 0), c.v.reduce((s, v) => s + v, 0)) / c.u.reduce((s, v) => s + Math.abs(v), 0);
   assert.ok(drift(it.with.clouds[1].cloud) < 1e-9, "nothing pushes itself along");
 });
+test("the gas doesn't move before light lets it go, and then its sums don't depend on the steps", () => {
+  const it = new C.Clumping(randomFrom(3), { n: 32 }).with;
+  const gas = it.clouds[1].cloud;
+  const steps = 20;
+  for (let i = 0, du = Math.log(C.FREE / it.a) / steps; i < steps; i++) it.step(du);
+  near(it.a, C.FREE, 1e-12);
+  assert.ok(gas.u.every((v) => v === 0) && gas.v.every((v) => v === 0), "not even half a push");
+  it.step(0.01);
+  assert.ok(gas.u.some((v) => v !== 0), "and then it falls");
+  const [coarse, fine] = [0.002, 0.0005].map((step) => C.grown(C.kind(true), { from: C.EQUAL, dark: [2.5, 1.5] }, step).gas[0]);
+  near(coarse / fine, 1, 1e-9);
+});
 test("the lines of the Lagrangian stand in two columns where they would be too small in one, and each is where a hand finds it", () => {
   const it = run("universe", { universe: "unseen", dark: "triplet", show: "lagrangian" });
   it.seek(20);
