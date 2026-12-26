@@ -19798,15 +19798,29 @@ function pathOf(noise, start, end, steps) {
 
 const LUCK = { qubits: 400, steps: 240 };
 const EACH = 8; // numbers for each qubit and step: four from a normal distribution, for its turns, and four even ones, for its jumps
-/** Turns `n` about the unit axis `u` by an angle. */
-function turned(n, u, angle) {
-  const [c, s] = [cos(angle), sin(angle)];
-  const k = (u[0] * n[0] + u[1] * n[1] + u[2] * n[2]) * (1 - c);
-  return [
-    n[0] * c + (u[1] * n[2] - u[2] * n[1]) * s + u[0] * k,
-    n[1] * c + (u[2] * n[0] - u[0] * n[2]) * s + u[1] * k,
-    n[2] * c + (u[0] * n[1] - u[1] * n[0]) * s + u[2] * k,
-  ];
+/** The arrow of the qubit whose step is being worked out. There is one for all, because a new list for each of 100,000 steps took most of the time. */
+const one = new Float64Array(3);
+const length = (x, y, z) => sqrt(x * x + y * y + z * z); // hypot is much slower
+function set(x, y, z) {
+  one[0] = x;
+  one[1] = y;
+  one[2] = z;
+}
+/** Turns `one` about the unit axis (a, b, c) by the angle with this cosine and sine. */
+function turn(a, b, c, co, si) {
+  const x = one[0], y = one[1], z = one[2];
+  const along = (a * x + b * y + c * z) * (1 - co);
+  set(x * co + (b * z - c * y) * si + a * along, y * co + (c * x - a * z) * si + b * along, z * co + (a * y - b * x) * si + c * along);
+}
+/** `one` goes down with the chance that a quantum is given off, up with the chance that one is taken in, and otherwise to the state after nothing has happened. */
+function leak(lost, kept, warm, u, v) {
+  const p0 = (1 + one[2]) / 2, p1 = (1 - one[2]) / 2;
+  if (u < (1 - warm) * lost * p1) return set(0, 0, 1);
+  if (u > 1 - warm * lost * p0) return set(0, 0, -1);
+  const cold = (1 - warm) * (1 - lost * p1), hot = warm * (1 - lost * p0);
+  const none = v * (cold + hot) < cold;
+  const a = none ? p0 : p0 * (1 - lost), b = none ? p1 * (1 - lost) : p1;
+  set((one[0] * kept) / (a + b), (one[1] * kept) / (a + b), (a - b) / (a + b));
 }
 
 /** The chance in a run, for as many qubits and steps as there can be. */
@@ -19858,39 +19872,30 @@ class Single {
   }
   /** The share `part` of step k. The same luck counts for all of it, and random turns grow as the root of the time, so a jump stays done. */
   #step(from, k, part) {
-    const { noise: { dephase = 0, depolarise = 0, damp = 0, warm = 0, turning = 0 }, dt, count, luck, axis } = this;
+    const { noise: { dephase = 0, depolarise = 0, damp = 0, warm = 0, turning = 0 }, dt, count, luck, axis: [u0, u1, u2] } = this;
     const out = new Float32Array(from.length);
     const swing = -PI * turning * dt * part; // half of it
+    const [across, aside] = [cos(swing), sin(swing)];
     const blur = sqrt(2 * dephase * dt * part);
     const shake = sqrt(shakeOf(depolarise * dt * part));
     const lost = 1 - exp((-damp * dt * part) / 2); // in each half
     const kept = sqrt(1 - lost);
-    for (let i = 0; i < count; i++) {
-      const q = (k * LUCK.qubits + i) * EACH;
-      let n = [from[3 * i], from[3 * i + 1], from[3 * i + 2]];
-      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 4], luck[q + 5]);
-      if (swing) n = turned(n, [0, 0, 1], swing);
-      if (blur) n = turned(n, axis, blur * luck[q]);
+    for (let i = 0; i < 3 * count; i += 3) {
+      const q = (k * LUCK.qubits + i / 3) * EACH;
+      for (let j = 0; j < 3; j++) one[j] = from[i + j];
+      if (lost) leak(lost, kept, warm, luck[q + 4], luck[q + 5]);
+      if (swing) turn(0, 0, 1, across, aside);
+      if (blur) turn(u0, u1, u2, cos(blur * luck[q]), sin(blur * luck[q]));
       if (shake) {
-        const v = [luck[q + 1], luck[q + 2], luck[q + 3]];
-        const long = hypot(...v) || 1;
-        n = turned(n, v.map((a) => a / long), shake * long);
+        const long = length(luck[q + 1], luck[q + 2], luck[q + 3]) || 1;
+        turn(luck[q + 1] / long, luck[q + 2] / long, luck[q + 3] / long, cos(shake * long), sin(shake * long));
       }
-      if (swing) n = turned(n, [0, 0, 1], swing);
-      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 6], luck[q + 7]);
-      const size = hypot(...n) || 1; // rounding errors only
-      out.set([n[0] / size, n[1] / size, n[2] / size], 3 * i);
+      if (swing) turn(0, 0, 1, across, aside);
+      if (lost) leak(lost, kept, warm, luck[q + 6], luck[q + 7]);
+      const size = length(one[0], one[1], one[2]) || 1; // rounding errors only
+      for (let j = 0; j < 3; j++) out[i + j] = one[j] / size;
     }
     return out;
-  }
-  /** Down with the chance that a quantum is given off, up with the chance that one is taken in, and otherwise the state after nothing has happened. */
-  #leak([x, y, z], lost, kept, warm, u, v) {
-    const [zero, one] = [(1 + z) / 2, (1 - z) / 2];
-    if (u < (1 - warm) * lost * one) return [0, 0, 1];
-    if (u > 1 - warm * lost * zero) return [0, 0, -1];
-    const [cold, hot] = [(1 - warm) * (1 - lost * one), warm * (1 - lost * zero)];
-    const [a, b] = v * (cold + hot) < cold ? [zero, one * (1 - lost)] : [zero * (1 - lost), one];
-    return [(x * kept) / (a + b), (y * kept) / (a + b), (a - b) / (a + b)];
   }
 }
 const meanOf = (points) => {
@@ -20098,7 +20103,7 @@ function ballImage(c, globe, theme, image, { keep, key = "", most = 170 }) {
   }
   polyline(c, Array.from({ length: 73 }, (_, i) => view.rim((i * PI) / 36)), theme.veil(0.75), 1.5);
 }
-return { thickness, ballCloud, circlesRound, ballImage };
+return { seen, thickness, ballCloud, circlesRound, ballImage };
 })();
 
 // demos/parts/spin-ball.js
