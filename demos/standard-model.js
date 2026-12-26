@@ -25,6 +25,8 @@ import {
 import { nucleons, pressNucleons } from "./parts/nucleon-view.js";
 import { gaugeText, loopsFrame, magnetOn, softText, tellLoops, tellMagnet } from "./parts/loops-told.js";
 import { loopsSmall, loopsView, pressLoops } from "./parts/loops-view.js";
+import { COBALT, COBALT_FASTEST, SCENES, calling, chosenHand, exists, jarlskog, mirrored } from "./parts/handedness.js";
+import { handSwatch, mirror, mirrorSmall, percent as part } from "./parts/mirror-view.js";
 import { NAMES, chain, chart, climb, coloured, draw, hand, pointed, masses, massOf, ofParticle, smooth, words } from "./parts/standard-model-view.js";
 
 const { PI, abs, hypot, max, min } = Math;
@@ -342,7 +344,7 @@ export class Model {
     const { view, vertex, matter } = this.params;
     if (this.level) return this.#level();
     if (this.book || view === "sandbox") return this.#sandbox();
-    const frame = view === "processes" ? process(this.params) : view === "nucleons" ? nucleon(this.params) : view === "loops" ? loopsFrame(this.params, max(this.t - this.since, 0), this.picked) : view === "vertices" ? { line: lineOf(vertex, matter) } : {};
+    const frame = view === "processes" ? process(this.params) : view === "nucleons" ? nucleon(this.params) : view === "loops" ? loopsFrame(this.params, max(this.t - this.since, 0), this.picked) : view === "vertices" ? { line: lineOf(vertex, matter) } : view === "mirror" ? mirrored(this.params) : {};
     return this.params.equation === "on" ? { ...frame, lagrangian: needed(this.params, frame, NAMES) } : frame;
   }
 }
@@ -599,6 +601,7 @@ function second(c, { frame, params, w, h, theme: plain }) {
   if (params.view === "levels" && !frame.book) return climb(c, { frame, params, w, h, theme, level: levelOf(params.level), text: (v) => rateIn(levelOf(params.level), v) });
   if (params.view === "loops") return loopsSmall(c, { frame, params, w, h, theme });
   if (params.view === "nucleons") return nucleonSmall(c, { frame, params, w, h, theme });
+  if (params.view === "mirror") return mirrorSmall(c, { frame, params, w, h, theme });
   if (params.view === "particles") return masses(c, { params, w, h, theme });
   if (params.view === "vertices") return drawKey(c, w, h, theme);
   if (DRAWN.includes(params.view)) {
@@ -927,10 +930,53 @@ function tellParticle(p) {
   const it = particle(p.particle);
   const mine = ofParticle(it.id).map(([id]) => vertexOf(id));
   return {
-    story: ABOUT[it.id],
+    story: it.spin === 1 / 2 ? `${ABOUT[it.id]} ${handTold(p)}` : ABOUT[it.id],
     figure: [massOf(it.mass), `mass of the ${NAMES[it.id]}`],
     key: "Press a particle. Those with a bright edge are the ones it can meet at a vertex. Press a vertex to look at it more closely.",
     rows: [["Vertices with it", mine.map((v) => v.name).join(", ")], ["Charge", it.id === "W" ? "+1 or −1" : it.Q ? signed(it.Q, abs(it.Q) === 1 ? 0 : 2, "+") : "0"], ["Lepton number", it.spin === 1 / 2 ? String(it.L) : null], ["Baryon number", it.B ? "⅓" : null]],
+  };
+}
+/** What the hand means for the particle that is picked. */
+function handTold({ particle: id, hand, side }) {
+  const name = calling(id, side, NAMES);
+  if (!exists(id, hand, side)) return `A ${hand}-handed ${name} has never been seen, and has no place here: no force would feel it.`;
+  return chosenHand(hand, side) ? `As a ${hand}-handed ${name} the W feels it, as it does all in the table with a W beside them.` : `As a ${hand}-handed ${name} it has no weak charge, so the W passes it by. ${kindOf(id).colours === 3 ? "Light, the Z and the gluon" : "Light and the Z"} still feel it.`;
+}
+/** The mirror in words. */
+function tellMirror(f, p) {
+  const both = p.swap === "both";
+  const triangle = `${(jarlskog() * 1e5).toFixed(1)} × 10⁻⁵`;
+  const rest = both ? ["What the two still differ by, J", triangle] : ["", null];
+  if (f.scene === "one") {
+    const at = (rows, i) => rows.find(([id]) => id === "W")[i];
+    const [here, there] = [at(f.here.rows, 2), at(f.image.rows, 2)];
+    const name = calling(f.f, f.image.side, NAMES);
+    const image = `${f.image.hand}-handed ${name}`;
+    const slow = kindOf(f.f).mass > 0 && p.speed < 0.9;
+    let story;
+    if (!f.here.there) story = `There is no ${f.here.hand}-handed ${calling(f.f, f.here.side, NAMES)}. The mirror shows one that there is.`;
+    else if (both) story = `This mirror turns left into right and matter into antimatter. A ${image} is felt by every force just as the ${f.here.hand}-handed ${calling(f.f, f.here.side, NAMES)} is, so nature does what it shows. Almost: the phase in the mixing of quarks tells the two apart by a hair.`;
+    else if (!f.image.there) story = `In a mirror the spin turns over and the flight does not, so left becomes right. But a ${image} has never been seen. The world in the mirror is not one that there could be.`;
+    else if (slow) story = "It flies slower than light, and a spin along or against its flight is then not quite the hand that the W goes by. At rest the W would meet both alike. Make it faster, and one of the two fades from the W's sight.";
+    else story = `In a mirror the spin turns over and the flight does not, so left becomes right. Light${kindOf(f.f).colours === 3 ? " and the strong force do" : " does"} not mind. The Z does a little. The W ${there < here ? "hardly feels what the mirror shows" : "feels what the mirror shows, and hardly the thing itself"}: it goes for left-handed matter and right-handed antimatter.`;
+    return {
+      story, figure: [part(there), `of the ${image} is there for the W`],
+      key: "The ring is the spin. Watch it turn the other way round in the mirror. The small chart has the same against the speed, dashed for the image.",
+      rows: [[`Of the ${f.here.hand}-handed one here`, part(here)], ["The Z on the image, against here", f.here.rows.find(([id]) => id === "Z")[2] ? `${part(f.image.rows.find(([id]) => id === "Z")[2] / f.here.rows.find(([id]) => id === "Z")[2])}` : null], rest],
+    };
+  }
+  const cobalt = f.scene === "cobalt";
+  const against = f.here.rows[1][2];
+  const flat = abs(f.here.lean) < 5e-3;
+  let story;
+  if (flat) story = cobalt ? "Like this no side is better than the other, and the mirror shows nothing odd. It takes nuclei whose spins line up and electrons that are fast." : "Electrons of half the most energy go to both sides alike. Give them more.";
+  else if (both) story = cobalt ? "With anticobalt in the mirror, its positrons would go the way that the image shows. Nobody has enough of it to try, but antimuons do just this." : "An antimuon sends its positrons the way that the image shows. So nature does not mind this mirror, or hardly: only quarks of all three kinds together give it away.";
+  else if (cobalt) story = "The nuclei are cold, and a magnet lines up their spins. More electrons leave against the spin than along it. The mirror turns the spin over but not the electrons' way, so there more leave along it. Nature never does that. Wu and others saw it in 1957, months after Lee and Yang had asked whether anybody had ever looked.";
+  else story = p.share < 0.5 ? "Slow electrons lean the other way, but in the mirror still not as nature does it." : "A muon's fast electrons leave against its spin, since both neutrinos go the other way and the W takes only left-handed ones. The mirror shows them leaving along it, and that does not happen. Garwin, Lederman and Weinrich saw this in 1957, days after Wu.";
+  return {
+    story, figure: [part(against), `of the ${f.here.side === "matter" ? "electrons" : "positrons"} here leave against the spin`],
+    key: "The shape behind is how nature does it for a spin like that, longer where more go. The lines are what the mirror shows.",
+    rows: [["The mirror shows", part(f.image.rows[1][1])], ["Nature, for the same spin", part(f.image.rows[1][2])], ["Lean, a in 1 + a cos θ", signed(f.here.lean, 2, "+")], ["Most energy of an electron", cobalt ? `${three(COBALT * 1e3)} keV` : "52.8 MeV"], rest],
   };
 }
 const ABOUT = {
@@ -947,6 +993,7 @@ const ABOUT = {
 const every = "1+2+3+4+5+6+7";
 const has = (...ids) => ({ view, process: id }) => view === "processes" && ids.includes(id);
 const during = (...ids) => ({ view, event }) => view === "nucleons" && ids.includes(event);
+const before = (...ids) => ({ view, scene }) => view === "mirror" && ids.includes(scene);
 const twoLoops = ({ view, loops }) => view === "loops" && loops === 2;
 const slow = REACTIONS.compton.span;
 
@@ -964,7 +1011,7 @@ function spinPlaces(p, frame) {
 /** The classics as something to try: the sandbox with all of their diagrams, at an energy where each is at its plainest. */
 const TEXTBOOK = Object.fromEntries(CLASSICS.map(({ id, name }) => [name, { view: "sandbox", goal: id, total: { muons: 10, bhabha: 10 }[id] ?? goalOf(id).E ?? 200, spins: "auto" }]));
 const DRAWN = ["sandbox", "levels"]; // the views with a board, whose sheet has the equation too
-const beside = termsHand((p, state, view) => ({ nucleons: pressNucleons, loops: pressLoops }[state.params.view] ?? hand.down)(p, state, view), pointed);
+const beside = termsHand((p, state, view) => ({ nucleons: pressNucleons, loops: pressLoops, mirror: () => false }[state.params.view] ?? hand.down)(p, state, view), pointed);
 export default define({
   name: "standard-model",
   title: "Standard Model Feynman diagrams",
@@ -972,12 +1019,12 @@ export default define({
   line: "Draw Feynman diagrams by hand, and see what each one adds to the sum.",
   shape: "full",
   modes: "view",
-  shelves: { Build: ["sandbox", "levels"], Explore: ["processes", "loops", "nucleons"], Reference: ["vertices", "particles"] },
+  shelves: { Build: ["sandbox", "levels"], Explore: ["processes", "loops", "nucleons", "mirror"], Reference: ["vertices", "particles"] },
   compact: true,
   again: { label: "Restart" },
   thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
-    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["loops", "Loops"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox", { brings: (id) => (id === "loops" ? { loops: 2 } : {}) }),
+    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["loops", "Loops"], ["nucleons", "Protons"], ["mirror", "Mirror"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox", { brings: (id) => (id === "loops" ? { loops: 2 } : {}) }),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", {
       when: (p) => p.view === "sandbox", brings: (id) => ({ total: goalOf(id)?.E ?? 200, angle: 60, spins: "auto" }), chapters: { "Textbook classics": CLASSICS.map((l) => l.id) },
     }),
@@ -998,7 +1045,6 @@ export default define({
     light: range("Energy of the light", [slow[0], slow[1], 0.0001], 0.5, { log: true, text: (v) => energy(v * 1e-3), when: has("compton") }),
     angle: range((p) => ({ nucleons: "Angle at which it leaves", sandbox: "Angle of the first that comes out" }[p.view] ?? "Angle that the arrows are for"), [5, 175, 1], 60, { text: (v) => `${Math.round(v)}°`, when: (p) => p.view === "sandbox" || has(...Object.keys(REACTIONS))(p) || during("hit")(p) }),
     spins: letters("Spins along the flight", [["L", "against it"], ["0", "across it"], ["R", "along it"]], "auto", { when: (p) => p.view === "sandbox", places: spinPlaces }),
-    colours: choice("Colours", SCHEMES, "plain", { look: true, preview: swatch }),
     carries: range("Momentum that the photon carries", [0.0005, 1000, 0.0001], MZ, { log: true, text: energy, when: has("charge") }),
     loops: range("Loops", [1, 5, 1], 1, { whole: true, when: (p) => p.view === "loops" || has("moment")(p) }),
     gauge: range("Gauge ξ, how light is written down", [-1, 4, 0.01], 1, { when: twoLoops, text: gaugeText }),
@@ -1017,8 +1063,18 @@ export default define({
     carrier: range("Mass of what is passed across", [1, 1000, 0.01], PION, { log: true, exact: true, unit: "MeV", text: (v) => energy(v * 1e-3), when: during("pion") }),
     axial: range("How much the spins of the quarks count, g_A", [1, 1.667, 0.0001], AXIAL, { advanced: true, when: during("beta", "catch"), text: (v) => v.toFixed(3), note: "1 for a quark by itself, 5/3 for three quarks at rest, and 1.275 as measured." }),
     vertex: choice("Vertex", VERTICES.map((v) => [v.id, v.name]), "ffW", { when: (p) => p.view === "vertices" }),
-    matter: choice("Matter in it", FERMIONS.map((f) => [f, NAMES[f]]), "e", { when: (p) => p.view === "vertices" && vertexOf(p.vertex).legs[0] === "in" }),
+    scene: choice("What stands before the mirror", SCENES, "one", { when: (p) => p.view === "mirror", brings: (id) => ({ speed: id === "cobalt" ? 0.6 : 0.99, lined: id === "cobalt" ? 0.6 : 1, share: 0.9 }) }),
+    matter: choice("Matter in it", FERMIONS.map((f) => [f, NAMES[f]]), "e", { when: (p) => (p.view === "vertices" && vertexOf(p.vertex).legs[0] === "in") || before("one")(p) }),
     particle: choice("Particle", PARTICLES.map((q) => [q.id, NAMES[q.id]]), "e", { when: (p) => p.view === "particles" }),
+    hand: choice("Hand", [["left", "Left-handed"], ["right", "Right-handed"]], "left", { when: (p) => p.view === "particles" || before("one")(p), preview: handSwatch }),
+    side: choice("Matter or antimatter", [["matter", "Matter"], ["anti", "Antimatter"]], "matter", { when: (p) => p.view === "particles" || p.view === "mirror" }),
+    swap: choice("The mirror swaps", [["plain", "Left and right"], ["both", "Matter and antimatter too"]], "plain", { when: (p) => p.view === "mirror" }),
+    speed: range((p) => (p.scene === "cobalt" ? "Speed of the electrons" : "How fast it flies"), [0, 0.999, 0.001], 0.99, {
+      advanced: true, note: "Slower than light, a spin against the flight is not quite the half of the field that the W meets.", text: (v) => `${+(100 * v).toFixed(1)}% of light's`, when: (p) => before("cobalt")(p) || (before("one")(p) && kindOf(p.matter).mass > 0), limits: ({ scene }) => [0, scene === "cobalt" ? Math.floor(1e3 * COBALT_FASTEST) / 1e3 : 0.999],
+    }),
+    share: range("Energy of the electron, of the most it can have", [0.02, 1, 0.01], 0.9, { text: (v) => `${Math.round(100 * v)}%`, when: before("muon") }),
+    lined: range("How well the spins line up", [0, 1, 0.01], 1, { text: (v) => `${Math.round(100 * v)}%`, when: before("cobalt", "muon") }),
+    colours: choice("Colours", SCHEMES, "plain", { look: true, preview: swatch, when: (p) => p.view !== "mirror" }),
   },
   presets: {
     "The top of the Z": { view: "processes", process: "muons" },
@@ -1030,6 +1086,9 @@ export default define({
     "Only gluons": { view: "sandbox", goal: "glue" },
     "Hit the needle": { view: "levels", level: "needle" },
     "A neutron falls apart": { view: "nucleons", event: "beta" },
+    "Cobalt in a mirror": { view: "mirror", scene: "cobalt", side: "matter", swap: "plain", speed: 0.6, lined: 0.6 },
+    "A slow electron has both hands": { view: "mirror", scene: "one", matter: "e", hand: "left", side: "matter", swap: "plain", speed: 0.3 },
+    "A mirror that nature minds less": { view: "mirror", scene: "muon", side: "matter", swap: "both", lined: 1, share: 0.9 },
     "Draw anything": { view: "sandbox", goal: "free" },
     ...TEXTBOOK,
   },
@@ -1042,7 +1101,7 @@ export default define({
     { label: "One loop more", when: (p) => p.view === "loops" && p.loops < 5, set: ({ loops }) => ({ loops: loops + 1 }) },
   ],
   clock: { unit: "seconds", step: 0.1, pace: () => 1 },
-  still: (p) => (p.view === "sandbox" ? 3.4 : p.view === "loops" ? 12 : 0),
+  still: (p) => (p.view === "sandbox" ? 3.4 : p.view === "loops" ? 12 : p.view === "mirror" ? 6 : 0),
   backends: ["js"],
   simulate: (p) => new Model(p),
   readings(f, p) {
@@ -1051,7 +1110,12 @@ export default define({
     if (p.view === "loops") return { loops: f.loops, diagrams: f.up, sum: f.loops === 2 ? f.sum : f.terms[f.loops - 1] };
     if (p.view === "nucleons") return { value: f.life ?? f.area ?? f.rate ?? f.reach, reach: f.reach ?? null };
     if (p.view === "vertices") return { strength: strengthOf(p.vertex, f.line) };
-    if (p.view === "particles") return { mass: particle(p.particle).mass, charge: particle(p.particle).Q };
+    if (p.view === "mirror") return { here: f.here.rows.at(-1)[2], mirror: f.image.rows.at(-1)[1], nature: f.image.rows.at(-1)[2] };
+    if (p.view === "particles") {
+      const { mass, Q, T3, spin } = particle(p.particle);
+      const sign = spin === 1 / 2 && p.side === "anti" ? -1 : 1;
+      return { mass, charge: sign * Q || 0, weak: spin === 1 / 2 ? (chosenHand(p.hand, p.side) ? sign * T3 : 0) : T3 };
+    }
     return { found: f.found.length, diagrams: f.slots || f.is.of, loops: f.is?.loops ?? 0, vertices: f.board.vertices.length, amplitudes: f.numbers?.list ?? null, sum: f.numbers?.sum ?? null, squared: f.numbers?.mean ?? null };
   },
   pictures: {
@@ -1059,12 +1123,12 @@ export default define({
       const { view } = state.params;
       const whole = { ...state, plot: (c, box, theme) => (view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) };
       if (DRAWN.includes(view)) draw(c, whole);
-      else withTerms(c, whole, { nucleons, loops: loopsView }[view] ?? draw);
+      else withTerms(c, whole, { nucleons, loops: loopsView, mirror }[view] ?? draw);
     }), {
-      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up, and in the other views the Lagrangian with the terms that count there. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
+      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up, and in the other views the Lagrangian with the terms that count there. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, something that spins beside its image in a mirror, all vertices of the Standard Model, and its seventeen particles.",
       hand: { ...hand, down: (p, state, view) => (DRAWN.includes(state.params.view) ? hand : beside).down(p, state, view), over: (p, state) => (DRAWN.includes(state.params.view) ? hand : beside).over(p, state) },
     }),
-    chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
+    chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the mirror, how much of a particle the W meets at each speed, or how many electrons leave at each angle. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },
   words: [
     STORY,
@@ -1072,7 +1136,7 @@ export default define({
     "The lab works these numbers out from the diagrams themselves, with nothing about any reaction put in beforehand.",
   ],
   tools: keeper,
-  tell: (f, p) => ({ sandbox: tellSandbox, levels: f.book ? tellSandbox : tellLevel, processes: tellProcess, nucleons: tellNucleon, loops: tellLoops, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
+  tell: (f, p) => ({ sandbox: tellSandbox, levels: f.book ? tellSandbox : tellLevel, processes: tellProcess, nucleons: tellNucleon, loops: tellLoops, mirror: tellMirror, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
     ["One amplitude as a number", "In the sandbox you pick the energy, the angle and the spins, and the lab says what each diagram gives. The angle is that of the first that comes out, about the common middle, or for a decay from the axis of the spin. More than two that come out share the momentum evenly. Spins are told along each particle's own flight. The phase that all diagrams have in common means nothing, so they are turned together until the first is real, and the angles between them are what counts. What one diagram gives by itself can depend on how light, W and Z are written down, here in unitary gauge. The sum does not. Interference is how much the square of the sum is above or below the sum of the squares. With quarks or gluons outside, the numbers are for one choice of colours, which is told, and |ℳ|² over all spins has all of them."],
@@ -1099,6 +1163,7 @@ export default define({
     ["Hadrons", "R is worked out with massless quarks, each from the energy where the lightest hadrons with it can be made, and with what gluons add up to third order in α_s. Real data have towers of narrow peaks just below each step, at the ψ and the Υ, which this leaves out."],
     ["What a Higgs becomes", "Rates to matter use quark masses that run up to the Higgs' mass, with the strong force to third order. Those to W and Z let both be off their mass. Gluons and light come by way of loops. All shares agree with the tables of the LHC Higgs working group to 3% of their value. Z with a photon, 0.15%, and muons, 0.02%, are left out. Points are measured shares."],
     ["Where it stops being right", "Every number in the sandbox is of the lowest order, so it is off by some percent, and for gluons by half or more. Light sent out by the beams is left out, which at the top of the Z takes away about a quarter. Quarks and gluons come out as if they were free, but a detector sees sprays of hadrons. Neutrinos have no mass here. The phase in the mixing of quarks is there, but at the lowest order nothing here shows how it tells matter from antimatter."],
+    ["Left, right and the mirror", `A mirror turns over whatever goes round but leaves alone what flies past it, so a particle that spins against its flight has an image that spins along it. In the mirror "left-handed" is that spin against the flight, its helicity, which is what a detector sees. In the table of particles it is the half of the field that a force meets, its chirality. Without mass they are the same. With mass a left-handed electron of speed v has (1 + v/c)/2 of itself in the left half, and a right-handed one (1 − v/c)/2. The bars are the squares of the strengths, each against the half that the force likes better. Cobalt's electrons leave as 1 − P (v/c) cos θ, with P for how well the nuclei are lined up. Wu and others (Physical Review 105, 1413, 1957) had about 60% for both, and found at least 70% of the greatest lean there can be, where the Standard Model says all of it. A muon's leave as 3 − 2x − P (2x − 1) cos θ, with x for the share of the energy. With both swaps the mirror is right for everything that this lab can show. What is left over comes with J = ${(jarlskog() * 1e5).toFixed(1)} × 10⁻⁵ from the phase in the mixing of quarks. It was first seen in kaons in 1964.`],
     ["Where to read more", "Peskin and Schroeder, An Introduction to Quantum Field Theory, has all of the rules and most of the reactions. The signs here differ from theirs in one place: the electron's charge is −e with e above 0. Djouadi, Physics Reports 457, 1 (2008), has the decays of the Higgs."],
   ],
 });
