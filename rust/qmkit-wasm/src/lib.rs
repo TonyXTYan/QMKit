@@ -49,12 +49,12 @@ use qmkit_core::units::Unit;
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
 use qmkit_core::zeno::{self, Decay};
 use qmkit_core::{
-    bell, density, eraser, fock, frames, matrix, qubit, shor, solve1d, solve2d, spin, teleport,
-    units, Error, Grid, Grid2D, Result, C64,
+    bell, density, eraser, fermi, fock, frames, matrix, qubit, shor, solve1d, solve2d, spin,
+    teleport, units, Error, Grid, Grid2D, Result, C64,
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 15;
+pub const ABI_VERSION: u32 = 16;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -186,6 +186,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         480 => conventions_op,
         490 => feedback_op,
         500 => fluid_op,
+        510 => fermi_op,
         _ => return None,
     };
     let out = f(&mut a);
@@ -1291,6 +1292,40 @@ fn condensate_op(a: &mut Args) -> Result<Vec<f64>> {
             thermal
         }
         _ => vec![trap.chemical(a.f()?)],
+    })
+}
+
+/// what = 0, then order, u… → the Fermi–Dirac integral at each. Otherwise atoms, axial, radial, m, hbar and: 1 → omega, EF;
+/// 2 chemical(t); 3 t, E… → occupation at each; 4 energy(t); 5 edge(flight); 6 cloud(t, flight); 7 t, flight, count of x, x…, y… →
+/// the columns.
+fn fermi_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    if what == 0 {
+        let order = a.whole("order")?;
+        fermi::integral(order, 0.0)?;
+        return a
+            .rest()
+            .iter()
+            .map(|&u| fermi::integral(order, u))
+            .collect();
+    }
+    let trap = fermi::Trap::new(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(match what {
+        1 => vec![trap.omega, trap.ef],
+        2 => vec![trap.chemical(a.f()?)?],
+        3 => {
+            let t = a.f()?;
+            trap.occupation(a.rest(), t)?
+        }
+        4 => vec![trap.energy(a.f()?)?],
+        5 => trap.edge(a.f()?)?.to_vec(),
+        6 => trap.cloud(a.f()?, a.f()?)?.to_vec(),
+        _ => {
+            let (t, flight) = (a.f()?, a.f()?);
+            let n = a.count("x")?;
+            let x = a.slice(n)?;
+            trap.column(x, a.rest(), t, flight)?
+        }
     })
 }
 

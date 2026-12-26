@@ -166,6 +166,11 @@ VerificationTest[Flatten[Table[Module[{s = kind[0.4, 0.8], unit, reach, xs, cell
 VerificationTest[Module[{c = CondensateTrap[5000, 0.4, 1.1, 0.004, 0.9, 1.2], xs = Subdivide[-120., 120, 400], ys = Subdivide[-90., 90, 400]},
     Flatten[Table[With[{seen = c["column", xs, ys, t, flight]}, near[Total[seen["thermal"] + seen["core"], 2] 0.6 0.45/5000, 1, 10^-3]], {t, {0.5, 1.2}}, {flight, {0, 2}}]]],
   {True, True, True, True}, TestID -> "no atom is lost"]
+VerificationTest[Module[{gas = FermiTrap[5000, 0.4, 1.1, 0.9, 1.2], xs = Subdivide[-120., 120, 400], ys = Subdivide[-90., 90, 400]},
+    Join[{gas["chemical", 0] == gas["EF"], gas["energy", 0] == 3 gas["EF"]/4, gas["occupation", {0, 2 gas["EF"]}, 0] == {1, 0}, near[FermiIntegral[3, 1000.], 1000.^3/6 + 1000. Pi^2/6, 10^-3]},
+      Table[near[Total[gas["column", xs, ys, t, 2], 2] 0.6 0.45/5000, 1, 10^-3], {t, {0, 0.3}}],
+      {refused[gas["chemical", -1]], refused[gas["edge", -1]], refused[FermiIntegral[1, 0]], refused[FermiTrap[0, 1, 1]], refused[gas["energy", x]]}]],
+  ConstantArray[True, 11], TestID -> "a Fermi gas"]
 VerificationTest[Module[{even = ZenoDecay[2, 4], d = ZenoDecay[1.3, 4, 0.7]}, {Simplify[even["amplitude", 9/10] - Exp[-9/5] (1 + 9/5)], near[d["watched_rate", 0.3], -Log[d["watched", 1.5, 5]]/1.5, 10^-12]}],
   {0, True}, TestID -> "Zeno"]
 VerificationTest[Module[{exact = N[WellsHarmonic[1]["psi", 400, {0, 1, 5}], 20], late = ZenoDecay[1/10, 1]["amplitude", {1, 25, 2000}]},

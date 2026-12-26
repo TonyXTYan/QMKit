@@ -1,6 +1,6 @@
 (* ::Package:: *)
 
-(* The quantum Zeno effect, a gas that condenses, and Bragg pulses. *)
+(* The quantum Zeno effect, a gas that condenses, one that cannot, and Bragg pulses. *)
 
 (* -- looking so often that a state stays -- *)
 
@@ -30,8 +30,8 @@ member[ZenoDecay, "watched_rate", {"interval"}, (positive[#, "interval"];
 
 (* -- a trapped Bose gas and how it looks after a flight -- *)
 
-define[CondensatePolylog, {"order", "z"}, "PolyLog[2, z] or PolyLog[3, z] for z from 0 to 1.",
-  (If[Not[MemberQ[{2, 3}, #order]], refuse["order must be 2 or 3, got ", #order]];
+define[CondensatePolylog, {"order", "z"}, "PolyLog[2, z], PolyLog[3, z] or PolyLog[4, z] for z from 0 to 1.",
+  (If[Not[MemberQ[{2, 3, 4}, #order]], refuse["order must be 2, 3 or 4, got ", #order]];
     If[ListQ[#z], Scan[share[<|"z" -> #|>, "z"] &, Flatten[#z]], share[#, "z"]];
     PolyLog[#order, #z]) &]
 defineObject[CondensateTrap, {"atoms", "axial", "radial", "a" -> 0, Splice[masses]},
@@ -67,6 +67,34 @@ member[CondensateTrap, "column", {"x", "y", "t", "flight" -> 0}, Module[{p = #, 
   sizes = N[p["self"]["core", p["t"], p["flight"]]];
   peak = share p["atoms"]/(2 Pi Times @@ sizes); r2 = away[sizes];
   <|"thermal" -> thermal, "core" -> If[TrueQ[p["a"] == 0], peak Exp[-r2/2], 5 peak Clip[1 - r2, {0, Infinity}]^(3/2)]|>] &]
+
+(* -- a trapped Fermi gas of one spin state -- *)
+
+(* For a machine number above 0 the exponential could overflow, so there the integral comes from the one at -u. *)
+fermiIntegral[order_, u_] := If[TrueQ[u > 0] && MachineNumberQ[u], With[{rest = -PolyLog[order, -Exp[-u]]},
+  Switch[order, 2, Pi^2/6 + u^2/2 - rest, 3, Pi^2 u/6 + u^3/6 + rest, 4, 7 Pi^4/360 + Pi^2 u^2/12 + u^4/24 - rest]], -PolyLog[order, -Exp[u]]]
+define[FermiIntegral, {"order", "u"}, "the Fermi-Dirac integral of x^(order - 1)/(E^(x - u) + 1)/(order - 1)! from 0 on, for the orders 2, 3 and 4.",
+  (If[Not[MemberQ[{2, 3, 4}, #order]], refuse["order must be 2, 3 or 4, got ", #order]];
+    With[{order = #order}, If[ListQ[#u], Map[fermiIntegral[order, #] &, #u, {-1}], fermiIntegral[order, #u]]]) &]
+defineObject[FermiTrap, {"atoms", "axial", "radial", Splice[masses]},
+  "fermions of one spin state in a harmonic trap, axial along one axis and radial across it.",
+  Module[{omega}, positive[#, "atoms", "axial", "radial", "m", "hbar"]; omega = (#axial #radial^2)^(1/3);
+    Join[#, <|"omega" -> omega, "EF" -> #hbar omega (6 #atoms)^(1/3)|>]] &]
+$cold = 10^-9; (* Below this share of the Fermi temperature the gas is drawn at absolute zero. *)
+(* The chemical potential over the Fermi energy lies between that of a classical gas and 1. *)
+fermiLevel[p_] := With[{t = p["t"]}, nonnegative[p, "t"]; known[p, "t"];
+  If[t < $cold, 1, root[6 t^3 fermiIntegral[3, N[#/t]] - 1 &, N[-t Log[6 t^3]], 1]]]
+member[FermiTrap, "chemical", {"t"}, #EF fermiLevel[#] &]
+member[FermiTrap, "occupation", {"E", "t"}, With[{level = fermiLevel[#], t = #t, top = #EF},
+  over[Function[e, (1 - If[TrueQ[t == 0], Sign[e/top - 1], Tanh[(e/top - level)/(2 t)]])/2], #E]] &]
+member[FermiTrap, "energy", {"t"}, With[{level = fermiLevel[#]}, #EF If[#t < $cold, 3/4, 18 #t^4 fermiIntegral[4, N[level/#t]]]] &]
+member[FermiTrap, "edge", {"flight" -> 0}, (nonnegative[#, "flight"]; With[{w = {#axial, #radial}}, Sqrt[2 #EF/#m]/w Sqrt[1 + (w #flight)^2]]) &]
+member[FermiTrap, "cloud", {"t", "flight" -> 0}, (nonnegative[#, "flight"];
+  With[{w = {#axial, #radial}}, Sqrt[#self["energy", #t]/(3 #m)]/w Sqrt[1 + (w #flight)^2]]) &]
+member[FermiTrap, "column", {"x", "y", "t", "flight" -> 0}, Module[{p = #, X, Y, level, a, b, t, r2, most},
+  {level, {a, b}} = N[{fermiLevel[p], p["self"]["edge", p["flight"]]}]; t = N[p["t"]];
+  {X, Y} = N[mesh[p["x"], p["y"]]]; r2 = (X/a)^2 + (Y/b)^2; most = 3 p["atoms"]/(Pi a b);
+  If[t < $cold, most Clip[1 - r2, {0, Infinity}]^2, 2 t^2 most Map[fermiIntegral[2, #] &, (level - r2)/t, {-1}]]] &]
 
 (* -- Bragg pulses -- *)
 

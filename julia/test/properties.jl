@@ -483,7 +483,26 @@ end
     @test qm.Condensate.polylog(2, 0.4999999) ≈ qm.Condensate.polylog(2, 0.5000001) rtol = 1e-6
     for bad in (() -> qm.Zeno.driven(0), () -> qm.Hbt.g2(1, 1; blur = -1), () -> qm.Spin.rotation(0.3, 1), () -> qm.Spin.kernel(1, 2), () -> qm.Spin.moments([0, 0]), () -> qm.Spin.evolve([1, 0], 1; twist = [0 1 0; 0 0 0; 0 0 0]),
                 () -> qm.Spin.evolve([1, 0], 1e9; field = (1, 0, 0)), () -> qm.Spin.twist(1, 1), () -> qm.fraction(c, 0),
-                () -> qm.scales(c, -1), () -> qm.Condensate.polylog(4, 0.5), () -> qm.Condensate.trap(atoms = 1, axial = 1, radial = 1, a = -1))
+                () -> qm.scales(c, -1), () -> qm.Condensate.polylog(5, 0.5), () -> qm.Condensate.trap(atoms = 1, axial = 1, radial = 1, a = -1))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "a Fermi gas" begin
+    slope(order, u) = (qm.Fermi.integral(order, u + 1e-4) - qm.Fermi.integral(order, u - 1e-4)) / 2e-4
+    @test all(isapprox(slope(order + 1, u), qm.Fermi.integral(order, u); rtol = 1e-7) for order in (2, 3), u in (-3, -0.2, 0.4, 6))
+    gas = qm.Fermi.trap(atoms = 1e5, axial = 0.25, radial = 1, m = 0.8, hbar = 1.3)
+    @test qm.chemical(gas, 0) == gas.EF && qm.energy(gas, 0) == 0.75 * gas.EF
+    @test qm.occupation.(gas, [0, gas.EF, 2 * gas.EF], 0) == [1, 0.5, 0]
+    @test all(qm.energy(gas, t) > gas.EF * max(0.75, 3t) && qm.chemical(gas, t) < gas.EF for t in (0.05, 0.2, 0.5, 1, 4))
+    for t in (0, 0.1, 1.2), flight in (0, 9)
+        a, b = 9 .* qm.cloud(gas, t, flight)
+        x, y = range(-a, a; length = 401), range(-b, b; length = 401)
+        @test sum(qm.column(gas, x, y, t, flight)) * step(x) * step(y) ≈ 1e5 rtol = 1e-5
+    end
+    @test all(qm.edge(gas) .≈ sqrt(2 * gas.EF / 0.8) ./ (0.25, 1))
+    for bad in (() -> qm.Fermi.trap(atoms = 0, axial = 1, radial = 1), () -> qm.chemical(gas, -1), () -> qm.energy(gas, Inf), () -> qm.edge(gas, -1), () -> qm.cloud(gas, 1, -1),
+                () -> qm.column(gas, [0], [0], -1), () -> qm.Fermi.integral(1, 0), () -> qm.Fermi.integral(2, NaN))
         @test_throws ArgumentError bad()
     end
 end

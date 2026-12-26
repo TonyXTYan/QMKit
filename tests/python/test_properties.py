@@ -1397,7 +1397,7 @@ def test_condensation(qm):
     # Castin and Dum for a long cigar: b_radial = √(1 + ω²t²), and the axis hardly grows.
     cigar = c.trap(1e5, 0.001, 1.0, 0.002)
     assert np.allclose(cigar.scales(30.0), [1, math.hypot(1, 30)], rtol=2e-3)
-    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: ideal.cloud(0.5, -1), lambda: ideal.column([0.0], [0.0], 2, -1), lambda: c.polylog(4, 0.5), lambda: c.polylog(2, 1.1)):
+    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: ideal.cloud(0.5, -1), lambda: ideal.column([0.0], [0.0], 2, -1), lambda: c.polylog(5, 0.5), lambda: c.polylog(2, 1.1)):
         with pytest.raises(ValueError):
             call()
 
@@ -1416,6 +1416,44 @@ def test_interactions_push_atoms_out_of_the_condensate(qm):
     trap = c.trap(1e6, 1.0, 1.0, 1e-9)
     f = trap.fraction(t)
     assert (1 - f) == pytest.approx(t**3 + math.pi**2 / 6 / c.polylog(3, 1.0) * trap.chemical(f) / trap.kTc * t**2, rel=1e-9)
+
+
+# --- a Fermi gas ---------------------------------------------------------------------------------------------------------------------------
+def test_a_fermi_gas(qm):
+    f, c = qm.fermi, qm.condensate
+    for order in (2, 3, 4):       # both ways to add it up meet at 0, and each order is the slope of the next
+        assert f.integral(order, 1e-9) == pytest.approx(f.integral(order, -1e-9), rel=1e-8)
+        assert f.integral(order, -30) == pytest.approx(math.exp(-30), rel=1e-12)
+    for u in (-3.0, -0.2, 0.4, 6.0):
+        for order in (2, 3):
+            slope = (f.integral(order + 1, u + 1e-4) - f.integral(order + 1, u - 1e-4)) / 2e-4
+            assert slope == pytest.approx(f.integral(order, u), rel=1e-7)
+    gas = f.trap(1e5, 0.25, 1.0, 0.8, 1.3)
+    assert gas.chemical(0) == gas.EF and gas.energy(0) == 0.75 * gas.EF
+    assert gas.occupation(0.5 * gas.EF, 0) == 1 and gas.occupation(gas.EF, 0) == 0.5 and gas.occupation(2 * gas.EF, 0) == 0
+    # Sommerfeld's expansion for a trap, close to absolute zero.
+    t = 0.02
+    assert gas.chemical(t) / gas.EF == pytest.approx(1 - (math.pi * t) ** 2 / 3, abs=2e-6)
+    assert gas.energy(t) / gas.EF == pytest.approx(0.75 + (math.pi * t) ** 2 / 2, abs=2e-5)
+    # Never below what it has at absolute zero nor below that of a classical gas, and close to the latter when it is hot.
+    hot = [gas.energy(t) / gas.EF for t in (0.05, 0.2, 0.5, 1.0, 4.0)]
+    assert all(e > max(0.75, 3 * t) for e, t in zip(hot, (0.05, 0.2, 0.5, 1.0, 4.0))) and hot[-1] < 12.01
+    for t in (0.0, 0.1, 1.2):
+        for flight in (0.0, 9.0):
+            size = np.maximum(gas.cloud(t, flight), gas.edge(flight) / 6)
+            x, y = np.linspace(-9 * size[0], 9 * size[0], 401), np.linspace(-9 * size[1], 9 * size[1], 401)
+            cell = (x[1] - x[0]) * (y[1] - y[0])
+            seen = gas.column(x, y, t, flight)
+            assert np.sum(seen) * cell == pytest.approx(1e5, rel=2e-6)
+            assert np.sum(seen * x[:, None] ** 2) * cell / 1e5 == pytest.approx(gas.cloud(t, flight)[0] ** 2, rel=1e-5)
+    # As many bosons at the same temperature, both hot: the same cloud, but for one part in some hundreds to either side.
+    bosons, t = c.trap(1e5, 0.25, 1.0, 0.0, 0.8, 1.3), 3.0
+    share = t * gas.EF / bosons.kTc
+    top = [gas.column([0.0], [0.0], t)[0, 0], bosons.column([0.0], [0.0], share)["thermal"][0, 0]]
+    assert top[0] < top[1] < 1.01 * top[0]
+    for call in (lambda: f.trap(0, 1, 1), lambda: gas.chemical(-0.1), lambda: gas.energy(math.inf), lambda: gas.edge(-1), lambda: gas.cloud(0.5, -1), lambda: gas.column([0.0], [0.0], -1), lambda: f.integral(1, 0.5), lambda: f.integral(2, math.nan)):
+        with pytest.raises(ValueError):
+            call()
 
 
 # --- teleportation -----------------------------------------------------------------------------------------------------------------------

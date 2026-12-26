@@ -201,6 +201,12 @@ row('{#["omega"], #["length"], #["kTc"], #["eta"]} &[CondensateTrap[n, u, v, s, 
 row('CondensateTrap[n, u, v, s, m, h]["cloud", t, f]', T.cloud(0.7, 1.5), **trap, t="7/10", f="3/2")
 row('CondensateTrap[5000, 2/5, 11/10, 1/250, 9/10, 6/5]["core", 7/10, 3/2]', T.core(0.7, 1.5), 1e-8)
 row('CondensateTrap[5000, 2/5, 11/10]["fugacity", 7/5]', T.fugacity(1.4), 1e-10)
+F = qm.fermi.trap(5000, 0.4, 1.1, 0.9, 1.2)
+sea = dict(n="5000", u="2/5", v="11/10", m="9/10", h="6/5")
+row('Join[{#["omega"], #["EF"]}, #["edge", f]] &[FermiTrap[n, u, v, m, h]]', [F.omega, F.EF, F.edge(1.5)], **sea, f="3/2")
+row('FermiTrap[5000, 2/5, 11/10, 9/10, 6/5]["column", {-1, 0, 2}, {1/2}, 3/10, 3/2]', F.column([-1, 0, 2], [0.5], 0.3, 1.5), 1e-10)
+row('FermiTrap[5000, 2/5, 11/10, 9/10, 6/5]["occupation", {1, 20, 40}, 1/20]', F.occupation(np.array([1, 20, 40]), 0.05), 1e-9)
+row('FermiIntegral[3, {a, b}]', qm.fermi.integral(3, np.array([-0.5, 4])), a="-1/2", b="4")
 B = qm.bragg.pulse(2, 9, 0.4, "sine")
 seen = B.trace([-0.1, 0, 0.15], 0.2)["rows"]
 row('With[{b = BraggPulse[2, 9, 2/5, "sine"]}, {b["envelope", {0, 1/10, 1}], b["area"], b["start"], b["end"], b["transfer", 1/5], b["trace", {-1/10, 0, 3/20}, 1/5]["rows"]}]',

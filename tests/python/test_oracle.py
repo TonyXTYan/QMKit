@@ -393,6 +393,8 @@ def evaluate(qm, func, p):
             return abs(at[p["m"]]) ** 2 if func == "bragg.share" else float(np.angle(at[p["order"]] / at[-p["order"]]))
         case "condensate.polylog":
             return qm.condensate.polylog(p["order"], p["z"])
+        case "fermi.integral":
+            return qm.fermi.integral(p["order"], p["u"])
     if func.startswith(("spin.evolve_", "spin.moments.", "spin.squeezing.")):
         state = qm.spin.evolve(qm.spin.rotation(p["n"] / 2, math.pi / 2)[:, 0], p["t"], p["field"], p["twist"])
         if func.startswith("spin.evolve_"):
@@ -402,6 +404,17 @@ def evaluate(qm, func, p):
         return qm.spin.squeezing(state)[func[15:]]
     if func.startswith("spin.twist."):
         return qm.spin.twist(p["n"], p["angle"])[func[11:]]
+    if func.startswith("fermi."):
+        trap = qm.fermi.trap(p["atoms"], p["axial"], p["radial"], p["m"], p["hbar"])
+        match func[6:]:
+            case "column":
+                return trap.column(p["x"], p["y"], p["t"])[0, 0]
+            case "occupation":
+                return trap.occupation(p["E"], p["t"])
+            case "cloud":
+                return trap.cloud(p["t"], p["flight"])[0]
+            case name:
+                return getattr(trap, name)(p["t"])
     if func.startswith("condensate."):
         trap = qm.condensate.trap(p["atoms"], p["axial"], p["radial"], p["a"], p["m"], p["hbar"])
         if func.endswith("scales"):
@@ -422,7 +435,7 @@ def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
                                                         "gaussian", "box", "superpose", "units", "cat",
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
-                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg",
+                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "fermi", "teleport", "bragg",
                                                         "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space",
                                                         "matrix", "density", "lindblad", "feedback", "fluid", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
     assert not math.isnan(len(ROWS))
