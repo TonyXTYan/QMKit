@@ -204,7 +204,7 @@ How far a grid's own levels can be from the true ones is [proved](accuracy.md). 
 
 - **By another way:** the 82 reference values for `perturb` come from integrals around a circle in the complex plane, in high precision, and not from the recursion. Every language is held against them.
 - **Textbooks:** the coefficients of $x^4$ above, those of the two-level formula, and $`-\frac{15-\pi^2}{24\pi^4}\frac{mF^2L^4}{\hbar^2}`$ for a force $F$ on a particle in a box, derived again in SymPy.
-- **In Lean:** see [the proofs](proofs.md) for what is proved about the recursion, the first two orders and the two levels.
+- **In Lean:** that the recursion solves the equation in every power of $\lambda$, that a sum up to the order $N$ is off by $|\lambda|^{N+1}$ at most times a constant while $\lambda$ is small, the first two orders, and where two levels meet. [The proofs](proofs.md#perturbation-theory) say exactly what.
 
 ## What is left out
 

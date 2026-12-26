@@ -35189,7 +35189,7 @@ const hues = (theme, orders) => orders.map((k) => (k === 1 ? theme.apart[0] : k 
 
 /** The system and the chart, side by side or one above the other: [x, y, w, h] of each. */
 function layout({ w, h, room = 0, head = 0 }) {
-  const top = head ? head + 2 : 4;
+  const top = head ? head + 10 : 4;
   const free = h - top - (room ? room + 4 : 4);
   if (w > 1.05 * free) return { left: [8, top, 0.46 * w - 16, free], right: [0.46 * w + 4, top, 0.54 * w - 12, free] };
   return { left: [8, top, w - 16, 0.48 * free - 4], right: [8, top + 0.48 * free + 4, w - 16, 0.52 * free - 4] };

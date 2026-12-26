@@ -271,6 +271,17 @@ public function of the library is on this page and that every theorem named here
 | `Kinked.arrow`, `Kinked.opening` | what kinks further out than $R$ add | `PathTail.kinks_error` |
 | `mean_arrow` | the mean arrow of paths that wander at random | `LabPaths.mean_arrow` |
 
+## perturb
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `expand` | the recursion solves $`(H_0 + \lambda V)\,\Omega = \Omega\,a`$ in every power of $\lambda$, also for levels taken together. Made Hermitian, `states` has orthonormal columns, `h` is Hermitian and belongs to them, and `energies` are its traces, in every power. For one level the first two orders are the sums of the textbooks | `Perturbation.solves`, `Perturbation.root_square`, `Perturbation.root_inverse`, `Perturbation.orthonormal`, `Perturbation.hermitian`, `Perturbation.solves_hermitian`, `Perturbation.energies`, `Perturbation.first_order`, `Perturbation.second_order` |
+| `Series.at` | each energy of the sum up to the order $N$ is within $C\lvert\lambda\rvert^{N+1}$ of a level of $H_0 + \lambda V$, for every strength up to some $\delta$ | `Perturbation.close` |
+| `mixing` | the amplitudes are the first order of the state, and the parts add up to the second order of the energy, which never raises the lowest level | `Perturbation.first_state`, `Perturbation.second_order`, `Perturbation.second_lowers` |
+| `radius` | for two levels, where they meet and how far from 0 that is. The function itself is an estimate | `Perturbation.two_meet`, `Perturbation.two_reach` |
+
+**Open:** numbers for $C$ and $\delta$, that the series converges up to the nearest strength at which levels meet and no further (Kato), and how near `radius` comes to it.
+
 ## phase_space
 
 | Function | What is proved | Theorem |
@@ -448,6 +459,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `pool.js`: against the wave | beams that land as $\lvert\psi\rvert^2$ says, a reading of the wave itself, and bounds for what is lost at a cushion and by adding branches as chances | `PoolWaves.beams_land`, `PoolWaves.read_wave`, `PoolWaves.read_rate`, `PoolWaves.mirror_error`, `PoolWaves.records`, `PoolWaves.recoil`, `PoolWaves.near_misses` |
 | `fluid-run.js`, `spectra.js`, `helium.js` | a grid and a step for which the fluid stays calm, colours that a screen can show, and the lattice of two beams | `FluidParts.lab_calm`, `FluidParts.density_for`, `LabWaves.light_shows`, `BestMoment.lattice_right`, `BestMoment.spins_right` |
 | `stern-gerlach.js`, `zeno.js` | every chain of magnets by its projectors, and a detector that misses by all its patterns | `SternGerlach.chain_right`, `SternGerlach.fly_right`, `Patchy.patchy_eq` |
+| `perturbed.js` | the exact levels of two states, which never meet at a real strength, and how far their series reaches | `Perturbation.two_levels`, `Perturbation.two_apart`, `Perturbation.two_meet`, `Perturbation.two_reach` |
 | `harper.js`, `hofstadter.js` | the hop in a field, the reach of the energies, the bands at half a flux quantum, the number of the large gap, and the most speed that an edge state has | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` |
 | `galton.js` | the walk of a wave down the pegs, and when it is the bell curve | `Galton.pure_chances`, `Galton.watched_bins`, `Galton.bell_only` |
 | `number-states.js` | what an answer teaches on average, and what leaks | `Photons.after_mean`, `Photons.worth_right`, `Photons.leaked_right`, `Photons.taken_mean` |
