@@ -26,6 +26,7 @@ pub mod bragg;
 pub mod cavity;
 pub mod condensate;
 pub mod conventions;
+pub mod cooling;
 pub mod density;
 pub mod eraser;
 pub mod evolve1d;

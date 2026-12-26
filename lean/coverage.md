@@ -52,6 +52,17 @@ public function of the library is on this page and that every theorem named here
 | `Fourier.from_core`, `Fourier.to_core`, `fourier` | they undo each other and keep the weight | `Edges.fourier_core`, `Edges.fourier_back`, `Edges.fourier_weight` |
 | `InfiniteWell.k`, `InfiniteWell.mean_x`, `InfiniteWell.sigma_x`, `InfiniteWell.sigma_p`, `InfiniteWell.x_matrix`, `FiniteWell` | the signs of a centred well. The rest is `wells` with the letters changed | `Edges.centred_sign` |
 
+## cooling
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `trap`: `LightTrap.rates` | how each beam is divided among the three lines, the steady state of the optical Bloch equations for an atom at rest, and that no part is taken faster than $\gamma/2$ | `Cooling.share_light`, `Cooling.share_alike`, `Cooling.at_rest`, `Cooling.taken_most` |
+| `LightTrap.force`, `damping`, `stiffness` | slow atoms near the middle feel this friction and this spring, in every direction | `Cooling.slow_push`, `Cooling.force_rest`, `Cooling.damping_pos` |
+| `kT` | where the kicks of the photons and the friction balance, and where every mean energy goes | `Cooling.balance`, `Cooling.out_third`, `Cooling.warms` |
+| `coldest` | the lowest `kT` for its light, and at no other detuning | `Cooling.coldest_least`, `Cooling.coldest_only`, `Cooling.doppler_limit` |
+
+**Open:** which light saturates a *moving* atom. The formula goes between two limits that are right, and [the guide](../docs/laser-cooling.md#which-light-saturates-an-atom) holds it against the optical Bloch equations in numbers.
+
 ## density
 
 | Function | What is proved | Theorem |
@@ -465,6 +476,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `harper.js`, `hofstadter.js` | the hop in a field, the reach of the energies, the bands at half a flux quantum, the number of the large gap, and the most speed that an edge state has | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` |
 | `fillings.js` | fillings of fermions are those of bosons on a staircase, at a cost of $N(N-1)/2$ whatever the filling, so both have one sum of states. The number drawn for each step comes with its chance, and never grows on cooling | `TrapLine.staircase_energy`, `TrapLine.steps_energy`, `TrapLine.sum_bosons`, `TrapLine.sum_fermions`, `TrapLine.chance_product`, `TrapLine.chance_mean`, `TrapLine.draw_iff`, `TrapLine.draw_length`, `TrapLine.draw_mono` |
 | `mixture.js` | what a place holds is at rest, the root of the cubic by its formula, the densities up to which two gases mix, from where they can lie side by side, and Stoner's limit for two spin states. Open: that Newton's method arrives, and that the state found is the least of all | `Mixture.still_bosons`, `Mixture.climb_solves`, `Mixture.climb_only`, `Mixture.bent_iff`, `Mixture.bent_not`, `Mixture.limit_si`, `Mixture.apart_iff`, `Mixture.spins_iff`, `Mixture.stoner`, `Mixture.virial` |
+| `mot.js` | its shorter sum for slow atoms, the number of photons in a step, a step that is short enough, and helium atoms that vanish in pairs. The push is that of `cooling` | `Cooling.quick_right`, `Cooling.quick_sums`, `Cooling.drawn`, `Cooling.step_short`, `Cooling.pairs_right` |
 | `galton.js` | the walk of a wave down the pegs, and when it is the bell curve | `Galton.pure_chances`, `Galton.watched_bins`, `Galton.bell_only` |
 | `number-states.js` | what an answer teaches on average, and what leaks | `Photons.after_mean`, `Photons.worth_right`, `Photons.leaked_right`, `Photons.taken_mean` |
 | `hanbury-brown-twiss.js`, `hong-ou-mandel.js` | fermions are drawn with the chance of their determinant, and two other lines of light | `Fermions.slater`, `HomLines.square_right`, `HomLines.decay_right` |

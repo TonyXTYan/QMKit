@@ -62,6 +62,17 @@ def _small(qm, func, p):
     return atom.levels(p["n"])[p["upper"]] if name == "level" else atom.excited(qm.fock.coherent(p["alpha"], p["size"])["psi"], p["t"])
 
 
+def _cooled(qm, name, p):
+    """Of atoms in six beams of light."""
+    more = {k: v for k, v in p.items() if k not in ("position", "velocity", "beam", "axis")}
+    if name.startswith("coldest"):
+        return qm.cooling.coldest(**more)[name[8:]]
+    trap = qm.cooling.trap(**more)
+    if name == "rates":
+        return trap.rates(p["position"], p["velocity"])[p["beam"]]
+    return trap.force(p["position"], p["velocity"])[p["axis"]] if name == "force" else getattr(trap, name)
+
+
 def _watched(qm, name, p):
     """Of an oscillator that is watched and steered."""
     atom = qm.feedback.oscillator(p["strength"], p["efficiency"], p["heating"], p["omega"], p["m"], p["hbar"])
@@ -190,6 +201,8 @@ def evaluate(qm, func, p):
         return np.imag(v) if func.endswith("_im") else np.real(v)
     if module == "feedback":
         return _watched(qm, func[9:], p)
+    if module == "cooling":
+        return _cooled(qm, func[8:], p)
     if module == "fluid":
         v = _fluid(qm, func[6:].removesuffix("_re").removesuffix("_im"), p)
         return np.imag(v) if func.endswith("_im") else np.real(v)
@@ -437,5 +450,5 @@ def test_every_function_is_covered():
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
                                                         "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "fermi", "teleport", "bragg",
                                                         "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space",
-                                                        "matrix", "density", "lindblad", "feedback", "fluid", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
+                                                        "matrix", "density", "lindblad", "feedback", "fluid", "fock", "cavity", "cooling", "condensate1d", "coupled1d", "levels", "hubbard"}
     assert not math.isnan(len(ROWS))

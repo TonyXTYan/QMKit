@@ -38,7 +38,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, fermi: 510,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, fermi: 510, cooling: 530,
 };
 
 function cplx(c) {
@@ -1234,6 +1234,29 @@ export function load(bytes) {
   }
   const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
 
+  // --- atoms in six beams of light ---
+  const three = (name, v) => {
+    if (v?.length !== 3 || !Array.from(v).every(Number.isFinite)) throw new RangeError(`${name} must have three parts, all finite numbers, got ${v}`);
+    return Array.from(v);
+  };
+  class LightTrap {
+    #p;
+    constructor({ detuning = NaN, saturation = NaN, gradient = 0, waist = Infinity, moment = 1, gamma = 1, k = 1, hbar = 1 }) {
+      this.#p = [detuning, saturation, gradient, waist, moment, gamma, k, hbar];
+      const [damping, stiffness, kT] = call(OP.cooling, 0, ...this.#p);
+      Object.assign(this, { detuning, saturation, gradient, waist, moment, gamma, k, hbar, damping, stiffness, kT });
+    }
+    rates(position, velocity) { return Array.from(call(OP.cooling, 1, ...this.#p, three("position", position), three("velocity", velocity))); }
+    force(position, velocity) { return Array.from(call(OP.cooling, 2, ...this.#p, three("position", position), three("velocity", velocity))); }
+  }
+  const cooling = Object.freeze({
+    trap: (opts) => new LightTrap(opts),
+    coldest({ saturation = 0, gamma = 1, hbar = 1 } = {}) {
+      const [detuning, kT] = call(OP.cooling, 3, saturation, gamma, hbar);
+      return { detuning, kT };
+    },
+  });
+
   // --- a few levels whose matrix changes ---
   const levels = Object.freeze({
     evolve({ H, psi, times, hbar = 1, start = 0, step = null }) {
@@ -1497,6 +1520,7 @@ export function load(bytes) {
     fluid,
     fock,
     cavity,
+    cooling,
     levels,
     hubbard,
     uncertainty,

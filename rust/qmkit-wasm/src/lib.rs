@@ -25,6 +25,7 @@ use qmkit_core::bragg::{self, Pulse, Shape, Tone};
 use qmkit_core::cavity::JaynesCummings;
 use qmkit_core::condensate::{self, Trap};
 use qmkit_core::conventions::{self, Fourier as Convention};
+use qmkit_core::cooling;
 use qmkit_core::evolve1d::{absorbing_mask, Coupled, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::feedback::{self, Control, Oscillator};
@@ -187,6 +188,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         490 => feedback_op,
         500 => fluid_op,
         510 => fermi_op,
+        530 => cooling_op,
         _ => return None,
     };
     let out = f(&mut a);
@@ -1741,6 +1743,35 @@ fn cavity_op(a: &mut Args) -> Result<Vec<f64>> {
         1 => Ok(it.levels(a.whole("n")?)?.to_vec()),
         _ => it.excited(&a.numbers()?, a.rest()),
     }
+}
+
+/// what, then: 0 detuning, saturation, gradient, waist, moment, gamma, k, hbar → damping, stiffness, kT; 1 the same, position, velocity → the six rates; 2 the same → the
+/// force; 3 saturation, gamma, hbar → the coldest detuning and its kT.
+fn cooling_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    if what == 3 {
+        let (detuning, kt) = cooling::coldest(a.f()?, a.f()?, a.f()?)?;
+        return Ok(vec![detuning, kt]);
+    }
+    let trap = cooling::Trap::new(cooling::Light {
+        detuning: a.f()?,
+        saturation: a.f()?,
+        gradient: a.f()?,
+        waist: a.f()?,
+        moment: a.f()?,
+        gamma: a.f()?,
+        k: a.f()?,
+        hbar: a.f()?,
+    })?;
+    if what == 0 {
+        return Ok(vec![trap.damping, trap.stiffness, trap.kt]);
+    }
+    let position = [a.f()?, a.f()?, a.f()?];
+    let velocity = [a.f()?, a.f()?, a.f()?];
+    Ok(match what {
+        1 => trap.rates(position, velocity)?.to_vec(),
+        _ => trap.force(position, velocity)?.to_vec(),
+    })
 }
 
 /// Levels and their states as `matrix_op` gives them: how many, the eigenvalues, and a matrix whose columns are the states.

@@ -5599,6 +5599,65 @@ class JaynesCummings {
 }
 const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
 
+// --- atoms in six beams of light ------------------------------------------------------------------------------------------------------
+const three = (name, v) => {
+  if (v?.length !== 3 || !Array.from(v).every(Number.isFinite)) throw new RangeError(`${name} must have three parts, all finite numbers, got ${v}`);
+  return Array.from(v);
+};
+/** The atom has one state below and three above, m = −1, 0 and 1. The field is moment·gradient·(−x/2, −y/2, z). */
+class LightTrap {
+  constructor({ detuning, saturation, gradient = 0, waist = Infinity, moment = 1, gamma = 1, k = 1, hbar = 1 }) {
+    positive({ saturation, waist, gamma, k, hbar });
+    for (const [name, v] of Object.entries({ detuning, saturation, gradient, moment })) if (!Number.isFinite(v)) throw new RangeError(`${name} must be a finite number, got ${v}`);
+    const d = detuning / gamma;
+    const full = 1 + 6 * saturation + 4 * d * d;
+    const damping = (-8 * hbar * k * k * saturation * d) / (full * full);
+    Object.assign(this, {
+      detuning, saturation, gradient, waist, moment, gamma, k, hbar, damping,
+      stiffness: (damping * moment * gradient) / (hbar * k), kT: d < 0 ? (hbar * gamma * full) / (-8 * d) : Infinity,
+    });
+  }
+  rates(position, velocity) {
+    const at = three("position", position);
+    const v = three("velocity", velocity);
+    const { gamma } = this;
+    const shift = (this.moment * this.gradient) / (this.hbar * gamma);
+    const field = [(-shift * at[0]) / 2, (-shift * at[1]) / 2, shift * at[2]];
+    const size = Math.hypot(...field);
+    const parts = []; // the beam, how much light, and its detuning in linewidths
+    for (let axis = 0; axis < 3; axis++) {
+      const off = at.reduce((sum, a, i) => (i === axis ? sum : sum + a * a), 0);
+      const bright = this.saturation * Math.exp((-2 * off) / this.waist ** 2);
+      const along = size ? field[axis] / size : Number(axis === 2);
+      const turn = axis === 2 ? along : -along; // the light on the axis of the coils turns the other way
+      for (const [side, sign] of [1, -1].entries()) {
+        const seen = (this.detuning - sign * this.k * v[axis]) / gamma;
+        for (const [q, share] of [[1, (1 + sign * turn) ** 2 / 4], [0, (1 - along * along) / 2], [-1, (1 - sign * turn) ** 2 / 4]]) parts.push([2 * axis + side, bright * share, seen - q * size]);
+      }
+    }
+    const wide = 1 + parts.reduce((sum, [, s]) => sum + s, 0) / 2;
+    const out = [0, 0, 0, 0, 0, 0];
+    for (const [beam, s, d] of parts) {
+      const full = parts.reduce((sum, [, t, e]) => sum + t / (1 + (4 * (d - e) ** 2) / wide), 0);
+      out[beam] += ((gamma / 2) * s) / (1 + full + 4 * d * d);
+    }
+    return out;
+  }
+  force(position, velocity) {
+    const r = this.rates(position, velocity);
+    return [0, 1, 2].map((i) => this.hbar * this.k * (r[2 * i] - r[2 * i + 1]));
+  }
+}
+const cooling = Object.freeze({
+  trap: (opts) => new LightTrap(opts),
+  coldest({ saturation = 0, gamma = 1, hbar = 1 } = {}) {
+    positive({ gamma, hbar });
+    if (!(saturation >= 0 && saturation < Infinity)) throw new RangeError(`saturation must be a finite number from 0, got ${saturation}`);
+    const wide = Math.sqrt(1 + 6 * saturation);
+    return { detuning: (-gamma * wide) / 2, kT: (hbar * gamma * wide) / 2 };
+  },
+});
+
 // --- a few levels whose matrix changes -----------------------------------------------------------------------------------------------
 const STEP_ERROR = 1e-10; // how far a step may be off
 const CLOSE = 1e-9; // levels closer than this share of the largest one count as equal
@@ -6279,7 +6338,7 @@ const conventions = Object.freeze({
 });
 
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, fermi, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, levels, hubbard, uncertainty, conventions, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, fermi, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, cooling, levels, hubbard, uncertainty, conventions, version };
 })();
 
 return { ...m_js_qmkit_js };
