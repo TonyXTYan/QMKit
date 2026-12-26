@@ -117,6 +117,9 @@ value["condensate", "polylog", p_] := CondensatePolylog[p["order"], p["z"]]
 value["condensate", name_, p_] := With[{trap = with[CondensateTrap, p, {"atoms", "axial", "radial", "a", "m", "hbar"}]}, Switch[name,
   "scales", trap[name, p["flight"]][[p["along"] /. {"axial" -> 1, "radial" -> 2}]],
   "fraction", trap[name, p["t"]], _, trap["column", p["x"], p["y"], p["t"]][name]]]
+value["fermi", "integral", p_] := FermiIntegral[p["order"], p["u"]]
+value["fermi", name_, p_] := With[{trap = with[FermiTrap, p, {"atoms", "axial", "radial", "m", "hbar"}]}, Switch[name,
+  "occupation", trap[name, p["E"], p["t"]], "cloud", First[trap[name, p["t"], p["flight"]]], "column", trap[name, p["x"], p["y"], p["t"]], _, trap[name, p["t"]]]]
 value["bragg", name_, p_] := Module[{out = with[BraggPulse, p, {"order", "rabi", "width", "shape", "zeros", "tones"}, {"step" -> 0.005}]["amplitudes", p["offset"]], at},
   at[order_] := Extract[out["psi"], FirstPosition[out["orders"], order]];
   If[name === "share", Abs[at[p["m"]]]^2, Arg[at[p["order"]]/at[-p["order"]]]]]

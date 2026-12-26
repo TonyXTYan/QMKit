@@ -50,6 +50,7 @@ function correlation end
 function density end
 function displacement end
 function drive end
+function edge end
 function energy end
 function envelope end
 function evolve end
@@ -76,6 +77,7 @@ function mean_r end
 function mean_x end
 function momentum end
 function numbers end
+function occupation end
 function opening end
 function packet end
 function particle end
@@ -165,6 +167,7 @@ include("zeno.jl")
 include("hbt.jl")
 include("spin.jl")
 include("condensate.jl")
+include("fermi.jl")
 include("teleport.jl")
 include("bragg.jl")
 include("density.jl")

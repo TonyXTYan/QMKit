@@ -220,7 +220,9 @@ def test_hbt_spin_condensate_and_teleport(pair):
         spun = qm.spin.evolve(qm.spin.twisted(24, 0.1), 0.3, (0.4, -1.0, 0.2), ((0.1, 0.02, 0), (0.02, 0, 0.3), (0, 0.3, 0.2)))
         row += [spun, *qm.spin.moments(spun).values(), list(qm.spin.squeezing(spun).values())]
         row += [qm.spin.twisted(41, 0.3)] + [list(qm.spin.twist(n, a).values()) for n, a in ((2, 0.0), (41, 0.1), (400, 0.02), (9, -0.4))]
-        row += [qm.condensate.polylog(2, z), qm.condensate.polylog(3, z.reshape(-1, 1))]
+        row += [qm.condensate.polylog(2, z), qm.condensate.polylog(3, z.reshape(-1, 1)), qm.condensate.polylog(4, z)] + [qm.fermi.integral(order, 9 * d) for order in (2, 3, 4)]
+        sea = qm.fermi.trap(2e4, 0.3, 1.2, 0.9, 1.1)
+        row += [[sea.omega, sea.EF], sea.edge(2.0)] + [v for t in (0.0, 0.07, 1.3) for v in ([sea.chemical(t), sea.energy(t)], sea.occupation(12 * z, t), sea.cloud(t, 2.0), sea.column(d, z, t, 2.0))]
         for a in (0.0, 0.003):
             t = qm.condensate.trap(2e4, 0.3, 1.2, a, 0.9, 1.1)
             row += [[t.omega, t.length, t.kTc, t.eta, t.chemical(0.4), t.fraction(0.6), t.fraction(1.2), t.fugacity(1.3)], t.scales(7.0), t.cloud(0.6, 2.0), t.core(0.6, 2.0)]
