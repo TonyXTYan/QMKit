@@ -12,7 +12,7 @@ A state of a qubit is a density matrix, and every one of them can be written as
 
 So the states fill a ball. The pure ones are its surface, state 0 at the top and state 1 at the bottom. The purity is $`\mathrm{Tr}\,\rho^2 = \tfrac12(1 + r^2)`$, which is 1 on the surface and one half at the centre.
 
-Whatever happens to a qubit that is not measured is linear in $\rho$. If it were not, two ways to prepare the same $\rho$ could be told apart. So the arrow $\mathbf r = (x, y, z)$ goes to $M\mathbf r + \mathbf b$ with a real matrix $M$, and the ball becomes an ellipsoid inside itself. That ellipsoid is what the lab draws. If the surroundings forget at once, $\rho$ obeys
+Whatever happens to a qubit that is not measured is linear in $`\rho`$. If it were not, two ways to prepare the same $`\rho`$ could be told apart. So the arrow $`\mathbf r = (x, y, z)`$ goes to $`M\mathbf r + \mathbf b`$ with a real matrix $M$, and the ball becomes an ellipsoid inside itself. That ellipsoid is what the lab draws. If the surroundings forget at once, $`\rho`$ obeys
 
 ```math
 \dot\rho = -\frac i\hbar[H, \rho] + \sum_j\Big(L_j\rho L_j^\dagger - \tfrac12\{L_j^\dagger L_j, \rho\}\Big),
@@ -22,14 +22,14 @@ and all that is left to say is which jumps $L_j$ there are.
 
 ## The three kinds
 
-**Jumps that are Pauli matrices.** For $`L = \sqrt g\,\sigma_z`$ the bracket is $g(\sigma_z\rho\sigma_z - \rho)$. That turns the arrow half round about $z$ and takes away the old one, so $x$ and $y$ fall at the rate $2g$ and $z$ stays. The other two axes go the same way.
+**Jumps that are Pauli matrices.** For $`L = \sqrt g\,\sigma_z`$ the bracket is $`g(\sigma_z\rho\sigma_z - \rho)`$. That turns the arrow half round about $z$ and takes away the old one, so $x$ and $y$ fall at the rate $2g$ and $z$ stays. The other two axes go the same way.
 
-- **Dephasing** has $`L = \sqrt{\Gamma/2}\,\sigma_z`$. The parts across the axis fall as $e^{-\Gamma t}$.
-- **Depolarising** has $`\sqrt{\Gamma/4}`$ times each of the three. Every part of the arrow is hit by two of them, so all of it falls as $e^{-\Gamma t}$.
+- **Dephasing** has $`L = \sqrt{\Gamma/2}\,\sigma_z`$. The parts across the axis fall as $`e^{-\Gamma t}`$.
+- **Depolarising** has $`\sqrt{\Gamma/4}`$ times each of the three. Every part of the arrow is hit by two of them, so all of it falls as $`e^{-\Gamma t}`$.
 
-**A jump that takes energy.** For $`L = \sqrt\Gamma\,|0\rangle\langle1|`$ the chance of 1 falls at the rate $\Gamma$ and goes to 0, while $`\langle0|\rho|1\rangle`$ falls at half that rate. This is **amplitude damping**.
+**A jump that takes energy.** For $`L = \sqrt\Gamma\,|0\rangle\langle1|`$ the chance of 1 falls at the rate $`\Gamma`$ and goes to 0, while $`\langle0|\rho|1\rangle`$ falls at half that rate. This is **amplitude damping**.
 
-With $p = 1 - e^{-\Gamma t}$, the share that is through:
+With $`p = 1 - e^{-\Gamma t}`$, the share that is through:
 
 | | $x, y$ | $z$ | Left of the volume | Where it ends |
 |---|---|---|---|---|
@@ -47,7 +47,7 @@ This $p$ is the one that textbooks give these channels, except that dephasing is
 
 The ellipsoid has a sharp edge, and that is exact. Every state of the ball has come to a point of it, and none lies outside. It says which states there are, and not how likely each is, because that depends on how the qubit was made.
 
-"As a soft cloud" takes one natural answer. Let the qubit be one part of a larger system, whose other part has $K$ levels, and let the whole be in a pure state picked at random, all alike. Then the density of the qubit's own state is proportional to $(\det\rho)^{K-2}$ ([Życzkowski and Sommers 2001](https://arxiv.org/abs/quant-ph/0012101)), and since $`\det\rho = \tfrac14(1 - r^2)`$ that is
+"As a soft cloud" takes one natural answer. Let the qubit be one part of a larger system, whose other part has $K$ levels, and let the whole be in a pure state picked at random, all alike. Then the density of the qubit's own state is proportional to $`(\det\rho)^{K-2}`$ ([Życzkowski and Sommers 2001](https://arxiv.org/abs/quant-ph/0012101)), and since $`\det\rho = \tfrac14(1 - r^2)`$ that is
 
 ```math
 P(\mathbf r) \propto (1 - r^2)^{K-2}, \qquad \langle r^2\rangle = \frac{3}{2K + 1}.
@@ -57,13 +57,13 @@ P(\mathbf r) \propto (1 - r^2)^{K-2}, \qquad \langle r^2\rangle = \frac{3}{2K + 
 - **For larger $K$** the qubit is more entangled with the rest, so its state is more mixed and the cloud gathers in the middle. It tends to a Gaussian. The lab starts with $K = 6$.
 - **At the surface** the density is 0 for $K > 2$, so the cloud fades out by itself. For $K = 2$ it is not, but there is ever less of the ball to look through towards the rim, so the picture still fades to nothing there. Neither suggests states outside the ball.
 
-The picture looks through the cloud. At the share $\sqrt s$ of the way from the middle to the rim it is $(1 - s)^{K - 3/2}$ as thick as in the middle. Noise moves every state by the same linear map, and so this holds on every ellipse that the cloud becomes. The brightness of each picture is set by its thickest place, though the states do crowd together as the cloud gets smaller. The colour is the phase of the mean state along the line of sight.
+The picture looks through the cloud. At the share $`\sqrt s`$ of the way from the middle to the rim it is $(1 - s)^{K - 3/2}$ as thick as in the middle. Noise moves every state by the same linear map, and so this holds on every ellipse that the cloud becomes. The brightness of each picture is set by its thickest place, though the states do crowd together as the cloud gets smaller. The colour is the phase of the mean state along the line of sight in the ideal projection. The renderer adds a small finite screen thickness, so the displayed colour approximates that phase and is quantised; where the transverse mean vanishes, the phase is undefined and the colour fades to grey.
 
 A single state has a soft picture of its own, its Husimi function $`\tfrac{1}{4\pi}(1 + \mathbf r\cdot\mathbf n)`$ on the sphere. For one qubit that is as broad as the sphere itself and no blob, so the lab doesn't use it.
 
 ## Pure, mixed, pure again
 
-Damping ends with a pure state. Start at state 1: the arrow goes straight up the axis, is gone at $t = \ln2/\Gamma$, and grows again on the other side. When it is gone, the qubit is as likely to have decayed as not, and nobody has looked. At the end nothing is left to be unsure of.
+Damping ends with a pure state. Start at state 1: the arrow goes straight up the axis, is gone at $`t = \ln2/\Gamma`$, and grows again on the other side. When it is gone, the qubit is as likely to have decayed as not, and nobody has looked. At the end nothing is left to be unsure of.
 
 So the length of the arrow says how much is known of the state. It doesn't say how far decoherence has come.
 
@@ -100,17 +100,17 @@ purity[fall, {0, 1}]                                        (* {0.5, 0.9999}  mi
 purity[DiagonalMatrix[{1, -1}]/Sqrt[2], {1, 1}]             (* {0.625, 0.5}  dephasing does not come back *)
 ```
 
-In warm surroundings the qubit takes energy in as well. With a share $w$ of the jumps going up, $`\sqrt{\Gamma(1 - w)}\,|0\rangle\langle1|`$ and $`\sqrt{\Gamma w}\,|1\rangle\langle0|`$, it settles at $z = 1 - 2w$. That is a mixture, and for $w = \tfrac12$ it is the centre. The lab has $w$ among its advanced settings.
+In warm surroundings the qubit takes energy in as well. With a share $w$ of the jumps going up, $`\sqrt{\Gamma(1 - w)}\,|0\rangle\langle1|`$ and $`\sqrt{\Gamma w}\,|1\rangle\langle0|`$, it settles at $z = 1 - 2w$. That is a mixture, and for $`w = \tfrac12`$ it is the centre. The lab has $w$ among its advanced settings.
 
 ## Why $T_2$ is at most $2T_1$
 
-$T_1$ is the time in which the energy settles, and $T_2$ that in which the phase is lost. Damping alone has $T_1 = 1/\Gamma$ and $T_2 = 2/\Gamma$. Could a qubit be drawn to state 0 and keep its phase for longer? Say that $x$ and $y$ are multiplied by $a$, and that $1 - z$ is multiplied by $c$. A pure state at a small angle $\theta$ from the top then has
+$T_1$ is the time in which the energy settles, and $T_2$ that in which the phase is lost. Damping alone has $`T_1 = 1/\Gamma`$ and $`T_2 = 2/\Gamma`$. Could a qubit be drawn to state 0 and keep its phase for longer? Say that $x$ and $y$ are multiplied by $a$, and that $1 - z$ is multiplied by $c$. A pure state at a small angle $`\theta`$ from the top then has
 
 ```math
 r^2 = a^2\sin^2\theta + \big(1 - c\,(1 - \cos\theta)\big)^2 = 1 + (a^2 - c)\,\theta^2 + O(\theta^4),
 ```
 
-which is outside the ball unless $a^2 \le c$. For $a = e^{-t/T_2}$ and $c = e^{-t/T_1}$ that is $T_2 \le 2T_1$. Damping sits right at the limit: near the top its ellipsoid touches the ball as closely as anything can. Dephasing on top only shortens $T_2$:
+which is outside the ball unless $`a^2 \le c`$. For $a = e^{-t/T_2}$ and $c = e^{-t/T_1}$ that is $`T_2 \le 2T_1`$. Damping sits right at the limit: near the top its ellipsoid touches the ball as closely as anything can. Dephasing on top only shortens $T_2$:
 
 ```math
 \frac1{T_2} = \frac1{2T_1} + \frac1{T_\varphi}.
@@ -126,8 +126,8 @@ Under "Single qubits" every dot is one qubit with a pure state of its own. None 
 \rho(t) = \text{mean of } |\psi(t)\rangle\langle\psi(t)| \text{ over all runs}.
 ```
 
-- **Dephasing:** each qubit wanders round the axis by a random angle. If its variance is $2\Gamma t$, the mean of $e^{i\varphi}$ is $e^{-\Gamma t}$.
-- **Depolarising:** each makes small random turns about all three axes, with the variance $\Gamma t$ about each. The dots spread over the whole surface.
+- **Dephasing:** each qubit wanders round the axis by a random angle. If its variance is $`2\Gamma t`$, the mean of $`e^{i\varphi}`$ is $`e^{-\Gamma t}`$.
+- **Depolarising:** each makes small random turns about all three axes, with the variance $`\Gamma t`$ about each. The dots spread over the whole surface.
 - **Amplitude damping:** in a short time $dt$ a qubit gives off its quantum with the chance $`\Gamma\,|c_1|^2dt`$, and is then in 0. If nothing comes, that is news too. It makes 1 less likely, and the qubit creeps up. In the long run a share $`|c_1|^2`$ of the qubits jumps, with $c_1$ as at the start, and the others get to 0 by creeping alone. After a time $t$ it is $`|c_1|^2(1 - e^{-\Gamma t})`$. That is for cold surroundings: warm ones go on making them jump both ways.
 
 The lab takes 240 steps in a run. Within a step, and at its end, the average is right for each kind of noise by itself. For the turns about all three axes that takes a little care: a turn by a vector of three normal numbers, each with the variance $v$, multiplies the average by
@@ -136,21 +136,21 @@ The lab takes 240 steps in a run. Within a step, and at its end, the average is 
 \tfrac13\big(1 + 2(1 - v)\,e^{-v/2}\big) = 1 - v + \tfrac5{12}v^2 - \dots,
 ```
 
-which is not quite $e^{-v}$. So the lab picks the $v$ that gives $e^{-\Gamma dt}$. Where kinds of noise act together that disturb each other, like damping with dephasing about $x$, they take turns within a step, the outer ones in halves before and after. That leaves an error of the order $dt^2$ in the average, less than 0.01 of the ball's radius for every setting of the lab. It doesn't get smaller with more dots, while the luck of the dots, about $1/\sqrt N$ for $N$ of them, does. The arrow, the ball and the cloud come from the master equation and have neither.
+which is not quite $e^{-v}$. So the lab picks the $v$ that gives $`e^{-\Gamma dt}`$. Where kinds of noise act together that disturb each other, like damping with dephasing about $x$, they take turns within a step, the outer ones in halves before and after. That leaves an error of the order $dt^2$ in the average, less than 0.01 of the ball's radius in the tested settings (not yet a uniform bound). It doesn't get smaller with more dots, while the luck of the dots, about $`1/\sqrt N`$ for $N$ of them, does. The arrow, the ball and the cloud come from the master equation and have neither.
 
-These are not the only runs with that average. Rare sudden flips of the phase give the same dephasing, and light that is measured in another way gives other runs for a damped atom. Only $\rho$ is common to all, and it is all that shows in a measurement by someone who doesn't know how a run went.
+These are not the only runs with that average. Rare sudden flips of the phase give the same dephasing, and light that is measured in another way gives other runs for a damped atom. Only $`\rho`$ is common to all, and it is all that shows in a measurement by someone who doesn't know how a run went.
 
-Nor does decoherence need chance. If the surroundings end up in different states for 0 and for 1, qubit and surroundings are entangled and pure together, while the qubit alone has the same $\rho$ as above.
+Nor does decoherence need chance. If the surroundings end up in different states for 0 and for 1, qubit and surroundings are entangled and pure together, while the qubit alone has the same $`\rho`$ as above.
 
 ## Next to the neighbours
 
 - [Qubits decohering](https://tonyxtyan.github.io/QMKit/demo/qubit-decoherence/) takes one state of up to 40 qubits and shows how its Wigner function fades.
-- The [Bloch sphere](https://tonyxtyan.github.io/QMKit/demo/bloch/) has one qubit under pulses, with $T_1$ and $T_\varphi$ among its advanced settings.
+- The [Bloch sphere](https://tonyxtyan.github.io/QMKit/demo/bloch/) has one qubit under pulses, with $T_1$ and $`T_\varphi`$ among its advanced settings.
 - The [cat state](https://tonyxtyan.github.io/QMKit/demo/cat/) loses its fringes to a leak, for light instead of a qubit.
 
 ## What is left out
 
-The surroundings forget at once, so there are no revivals and no slow drifts. Slow noise in the phase, which many real qubits have, makes the coherence fall as a Gaussian and not as $e^{-\Gamma t}$, and an echo undoes part of it. Rates don't depend on what is done to the qubit. The turning about $z$ is the only Hamiltonian.
+The surroundings forget at once, so there are no revivals and no slow drifts. Slow noise in the phase, which many real qubits have, makes the coherence fall as a Gaussian and not as $`e^{-\Gamma t}`$, and an echo undoes part of it. Rates don't depend on what is done to the qubit. The turning about $z$ is the only Hamiltonian.
 
 ## What works it out
 
@@ -176,4 +176,54 @@ The surroundings forget at once, so there are no revivals and no slow drifts. Sl
 - Most of it once more in the Wolfram Language, by other routes: [`tests/symbolic/decoherence.wls`](../tests/symbolic/decoherence.wls). Nothing rests on that alone.
 - In JavaScript and in Rust, for every kind of noise and both ways to show it: `tests/js/backends.test.mjs`.
 
-**Only calculated, not proved:** the bound of 0.01 for kinds of noise that take turns within a step. It is the largest error found over those 2,160 sets of rates.
+**Only calculated, not proved in Lean:** the uniform 0.01 assertion for kinds of noise that take turns within a step. The sampled tests found errors below 0.01 over 2,160 sets of rates, four starting arrows, and the whole steps. The parameter-dependent formula below removes the need to sample starting arrows, but its floating-point evaluation is not a formal bound over the entire settings range.
+
+### Exact maximum splitting error at fixed settings
+
+This is a real-arithmetic derivation for the ideal expected channels, not a bound on Monte Carlo fluctuations, floating-point rounding, or the finite Newton iteration for the depolarising random turns. Write the damping rate as $a$, the depolarising rate as $p$, the dephasing rates on the three Cartesian components as $d_x,d_y,d_z$ (zero along the selected axis), and the angular rate as $`\omega=-2\pi`$ times the turning setting. The Bloch equations separate into an $xy$ block and a scalar equation for $z$:
+
+```math
+A_{xy}=-kI+Q,\quad k=p+a/2+(d_x+d_y)/2,\quad
+Q=\begin{pmatrix}q&-\omega\\\omega&-q\end{pmatrix},\quad q=(d_y-d_x)/2,\quad
+\dot z=-Kz+c,\quad K=a+p+d_z,\quad c=a(1-2w).
+```
+
+Since $`Q^2=(q^2-\omega^2)I`$, for a step $h$ the exact transverse map is
+
+```math
+E(h)=e^{-kh}\left[\cosh(sh)I+\frac{\sinh(sh)}{s}Q\right],\qquad s^2=q^2-\omega^2.
+```
+
+Use ordinary sine and cosine when $s$ is imaginary and the limit $h$ for the quotient at zero. The step in the lab is damping half, turning half, dephasing and depolarising, turning half, damping half. Depolarising and dephasing commute, and damping is isotropic in the transverse plane. Hence its transverse map is
+
+```math
+S(h)=e^{-(p+a/2)h}R(\omega h/2)
+\operatorname{diag}(e^{-d_xh},e^{-d_yh})R(\omega h/2).
+```
+
+Both $z$ maps have exactly the same linear factor $e^{-Kh}$. The exact and split translations, respectively, are
+
+```math
+e_z(h)=c\frac{1-e^{-Kh}}{K},\qquad
+s_z(h)=(1-2w)(1-e^{-ah/2})(1+e^{-(a/2+p+d_z)h}).
+```
+
+The quotient has limit $h$ when $K=0$. The damping half steps give the two terms in $s_z$; no rotation or depolarisation adds a translation. After $n$ full steps and a fractional final step of duration $f$, the transverse difference is $D=S(f)S(h)^n-E(f)E(h)^n$ and the longitudinal difference does not depend on the starting arrow:
+
+```math
+b_z=e^{-Kf}(s_z(h)-e_z(h))\sum_{j=0}^{n-1}e^{-Kjh}+s_z(f)-e_z(f).
+```
+
+The squared error from an initial Bloch vector is therefore $`\|D(x,y)^T\|^2+b_z^2`$. Its maximum on the unit ball is exactly
+
+```math
+\sqrt{\lambda_{\max}(D^TD)+b_z^2}.
+```
+
+Indeed, the transverse length is at most one, and equality is attained by a unit right singular vector of $D$ in the equatorial plane. [The independent JavaScript check](../tests/js/demos/decoherence-bound.test.mjs) evaluates this expression and compares it with the actual mean-map composition, including a fractional step. It still remains to formalise the expression in Lean and bound its maximum over the allowed settings and times, including numerical error if a claim about the running code is desired.
+
+### Why the ideal projected hue is a mean phase
+
+Let $B$ be the two rows of the affine Bloch map seen by the camera, after subtracting the projected translation. Assume the rows have rank two. At projected coordinate $y$, the minimum-norm preimage is $u_0=B^T(BB^T)^{-1}y$. Every preimage is $u_0+tv$ for a unit vector $v$ in the kernel of $B$, orthogonal to $u_0$. The cloud density on this chord is proportional to $`(1-\|u_0\|^2-t^2)^{K-2}`$ on a symmetric interval. Its first moment in $t$ is zero by oddness. Thus its conditional mean is $u_0$ and the mean after the affine map is $Mu_0+b$. The hue uses the argument of its $x+iy$ component when that is nonzero. This is the phase of the mean, not a mean of individual phases. The conditional mean is defined for interior rays with positive column density. With a singular projection this argument requires a separate lower-rank treatment.
+
+In `seen.middle` the actual calculation instead uses $`B^T(BB^T+\epsilon I)^{-1}y`$, where $`\epsilon=(1.3/\text{globe radius})^2`$ makes very thin ellipsoids remain visible. The equality to the unregularised chord mean is therefore exact only as this regularisation tends to zero for a rank-two projection. Hue quantisation and the pale colour near zero coherence are additional display choices. The ideal symmetry result is not yet formalised in Lean.
