@@ -161,15 +161,15 @@ export class Bench {
       };
     });
   }
-  /** What the doubling crystal makes of `power`, and of how much it would make at other temperatures. */
-  #green(power, pulse) {
+  /** What the doubling crystal makes of `power` on average, and how much it would make at other temperatures. `mean` is what the laser itself gives. */
+  #green(power, mean, pulse) {
     const { is, p } = this;
     if (!doubles(p)) return null;
     const lambda = is.lambda * 1e9;
     if (p.amp === "octave") return { why: "wide" };
     if (!reaches(p.double, lambda) || !reaches(p.double, p.made)) return { why: "short" };
     if (!is.works || !(power > 0)) return { why: "dark" };
-    const train = pulse?.works ? { kind: pulse.kind, peak: (pulse.peak * power) / is.power, ...(pulse.kind === "gate" ? { shape: pulse.shape } : { T: pulse.T, beta: pulse.beta }) } : null;
+    const train = pulse?.works ? { kind: pulse.kind, peak: (pulse.peak * power) / mean, ...(pulse.kind === "gate" ? { shape: pulse.shape } : { T: pulse.T, beta: pulse.beta }) } : null;
     const all = { crystal: p.double, made: p.made, length: p.thick / 1000, waist: p.focus / 1e6, lambda, power, pulse: train };
     const key = JSON.stringify([p.double, p.made, p.thick, p.focus, round(lambda * 1e5), power.toPrecision(5), train && [train.kind, train.peak.toPrecision(5), pulse.lasts]]);
     return this.#once("green", `${key} ${p.oven}`, () => {
@@ -207,14 +207,15 @@ export class Bench {
   }
   frame() {
     const { is, p, now, up } = this;
-    const seed = p.lens === "off" && (p.gain === "diode" || p.gain === "coated") ? 0 : is.power; // a wide cone finds no way into an amplifier
     const lambda = is.lambda * 1e9;
     const pulse = this.#pulses();
+    const mean = pulse?.kind === "gate" && pulse.works ? pulse.energy * pulse.rate : is.power; // a Q-switched laser gives less than a steady one, all told
+    const seed = p.lens === "off" && (p.gain === "diode" || p.gain === "coated") ? 0 : mean; // a wide cone finds no way into an amplifier
     const amp = p.amp === "none" ? null : p.amp === "octave" ? { kind: "octave", power: pulse?.kind === "lock" && pulse.works ? 0.6 * seed : seed, wide: pulse?.kind === "lock" && pulse.works } : this.#once("amp", JSON.stringify([p.amp, seed, lambda, p.drive, p.feedin, p.fibre]), () => (p.amp === "taper"
       ? { kind: "taper", ...tapered(seed, p.drive, lambda) } : { kind: "fibre", ...fibre({ seed, pump: p.feedin, lambda, length: p.fibre }) }));
     const shaking = jitter(is.moves, this.noise);
     const drift = abs(is.moves.temp) * (p.warmth / 1000);
-    const green = this.#green(amp ? amp.power : seed, pulse);
+    const green = this.#green(amp ? amp.power : seed, mean, pulse);
     const graph = p.graph === "double" ? (green ? "double" : "trace") : p.graph === "pulse" || p.graph === "comb" ? (isChip(p.gain) || p.pulse === "none" ? "trace" : p.pulse === "gate" ? "pulse" : p.graph) : p.graph;
     const swing = is.works && is.over > 1.02 ? swings(is.over, is.life) : null;
     const start = graph === "start" && swing ? this.#once("start", `${is.over.toPrecision(5)} ${JSON.stringify(is.life)}`, () => {
@@ -225,7 +226,7 @@ export class Bench {
     return {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
       quantum: Number.isFinite(is.quantum) ? is.quantum : null, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
-      mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, green, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
+      mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, green, mean, out: amp ? amp.power : mean, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
       inside: p.inside === "on" ? this.inside.frame(min((this.t - this.ticks * TICK) / TICK, 1)) : null, warmer: is.warmer, peak: is.peak, swing, graph, start, pulse, shut: this.shut, flash: pulse?.kind === "gate" && pulse.works ? this.t % GATE.every - GATE.opens : null,
       parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
       wide: this.#once("wide", this.key, () => this.#wide()),
@@ -450,7 +451,7 @@ export default define({
     }
     if (f.swing?.omega && !it) rows.push(["It rings on switching on at", hertz(f.swing.omega / (2 * Math.PI))]);
     if (f.amp) {
-      rows.push([f.amp.kind === "octave" ? "Before and after the octave fibre" : "Seed, then amplified", `${watts(f.power)}, then ${watts(f.amp.power)}`]);
+      rows.push([f.amp.kind === "octave" ? "Before and after the octave fibre" : "Seed, then amplified", `${watts(f.mean)}, then ${watts(f.amp.power)}`]);
       if (f.amp.kind === "taper" && f.works && !f.amp.fits) rows.push(["Tapered chip", "has no gain at this wavelength"]);
       if (it?.works && f.amp.kind !== "octave") rows.push(["In the amplifier", "worked out for steady light, not for pulses"]);
       if (f.amp.kind === "fibre") {

@@ -89,8 +89,18 @@ test("on the bench: green light, its oven, and pulses that double much better", 
   assert.ok(off.green.power < f.green.power / 20);
   assert.match(advice(off, warm), /has to come to 38\.6 °C/);
   const pulsed = bench(set(PULSES), 6).frame();
-  assert.ok(pulsed.green.power / f.power > 0.5);
+  assert.ok(pulsed.green.power / pulsed.out > 0.5);
   near(pulsed.green.power + pulsed.green.left, pulsed.out, 1e-9);
+});
+test("a Q-switched laser doubles what its pulses hold, not what it would give without the switch", () => {
+  for (const rate of [1, 10, 50]) {
+    const f = bench(set(PULSES, { rate }), 6).frame();
+    near(f.out, f.pulse.energy * rate * 1000, 1e-9);
+    near(f.green.power + f.green.left, f.out, 1e-9);
+    assert.ok(f.out < f.power);
+  }
+  const plain = bench(set("Q-switched Nd:YAG"), 6).frame();
+  near(plain.out, plain.pulse.energy * plain.pulse.rate, 1e-9);
 });
 test("what it cannot do is said, and an amplifier before it helps", () => {
   const say = (p) => { const f = bench(p).frame(); return [f, advice(f, p)]; };
