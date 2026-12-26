@@ -138,3 +138,17 @@ test("the picture has its words and nothing that is no number", () => {
     }
   }
 });
+
+test("the doubled-light readout and chart use the green theme accent", () => {
+  for (const theme of ["light", "dark"]) {
+    const green = theme === "light" ? "#187943" : "#71d9a1";
+    for (const name of [GREEN, PULSES]) {
+      const params = demo.presets[name];
+      const svg = still(demo, { width: 960, height: 640, time: 6, params, theme });
+      const chart = still(demo, { width: 440, height: 300, time: 6, params, theme, picture: "chart" });
+      assert.match(svg, /532\.[0-9]+ nm/);
+      assert.match(svg, new RegExp(`<text[^>]*fill="${green}"[^>]*>[^<]* W</text>|<text[^>]*fill="${green}"[^>]*>[^<]*mW</text>`));
+      assert.ok(chart.includes(`stroke="${green}"`));
+    }
+  }
+});

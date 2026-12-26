@@ -35636,7 +35636,7 @@ function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = fal
   c.scale(way * s, s);
   c.lineJoin = "round";
   const [ink, soft, body] = [theme.ink, theme.soft, theme.plate];
-  const [cool, light, green] = theme.apart;
+  const [cool, light] = theme.apart;
   if (id === "diode" || id === "coated" || id === "dfb") {
     shape(c, [[-22, -15], [6, -15], [6, 15], [-22, 15]], body, soft);
     shape(c, [[6, -9], [16, -9], [16, 9], [6, 9]], theme.well, soft);
@@ -35653,7 +35653,7 @@ function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = fal
     const wide = { ndyag: 22, ybyag: 9, tisa: 20 }[id];
     const lean = id === "tisa" ? 5 : 0;
     shape(c, [[-wide - lean, -11], [wide - lean, -11], [wide + lean, 11], [-wide + lean, 11]], theme.veil(0.13), ink, 1.4);
-    if (on) { c.globalAlpha = 0.4; shape(c, [[-wide, -4], [wide, -4], [wide, 4], [-wide, 4]], green, null); c.globalAlpha = 1; }
+    if (on) { c.globalAlpha = 0.4; shape(c, [[-wide, -4], [wide, -4], [wide, 4], [-wide, 4]], cool, null); c.globalAlpha = 1; }
   } else if (id === "lens") {
     c.beginPath();
     c.moveTo(0, -17);
@@ -35831,7 +35831,7 @@ function drawBench(c, state) {
   const { bench: [x, y, w, h], slim } = layout(state);
   const { places, s, mid, rail, level, mirrored } = stand(state);
   const chip = isChip(p.gain);
-  const [cool, light, green] = theme.apart;
+  const [cool, light, greenLight] = theme.apart;
   const ages = Object.fromEntries(f.parts.map((it) => [it.name, it.age]));
   const has = (name) => name in ages && keep.held?.name !== name;
   const down = (name) => drop(ages[name] ?? 1, still);
@@ -35878,7 +35878,7 @@ function drawBench(c, state) {
     }
   } else {
     // The pump comes in through the near mirror, and the beam between the mirrors has the shape that was worked out, much wider than it is.
-    if (pumped) beam(c, [x, mid, 7 * s], [g.x, mid, 4 * s], green, 0.5 * f.up);
+    if (pumped) beam(c, [x, mid, 7 * s], [g.x, mid, 4 * s], cool, 0.5 * f.up);
     if (f.mode && end && has("mirror")) {
       const m = places.mirror;
       const widest = max(f.mode.first, f.mode.second, f.mode.here);
@@ -35927,19 +35927,19 @@ function drawBench(c, state) {
       beam(c, [b, level, 6 * s], [edge, level, 9 * s], light, lit * (0.25 + 0.55 * (1 - share)));
       if (share > 0) {
         const glows = train ? seed : bright(it.power);
-        beam(c, [crystal.x, level, 1.2 * s], [b, level, 3 * s], cool, glows);
-        beam(c, [b, level, 3 * s], [edge, level, 5 * s], cool, glows);
+        beam(c, [crystal.x, level, 1.2 * s], [b, level, 3 * s], greenLight, glows);
+        beam(c, [b, level, 3 * s], [edge, level, 5 * s], greenLight, glows);
       }
     }
     if (train?.kind === "lock") { // each time the pulse comes to the mirror some of it goes out
       const gap = 2 * (end.x - places.mirror.x);
-      for (let d = (((state.t / PULSE_TURN + 0.5) % 1) * gap); start + d < edge; d += gap) blob(c, start + d, level, 9 * s, 7 * s, crystal && start + d > crystal.x && f.green && !f.green.why ? cool : light, 0.9);
+      for (let d = (((state.t / PULSE_TURN + 0.5) % 1) * gap); start + d < edge; d += gap) blob(c, start + d, level, 9 * s, 7 * s, crystal && start + d > crystal.x && f.green && !f.green.why ? greenLight : light, 0.9);
     }
     if (mirrored && end && p.end === "grating") beam(c, [end.x, mid, 3 * s], [end.x, mid - 40 * s, 3 * s], light, 0.4 * bright(f.other));
     const green = crystal && f.green && !f.green.why ? f.green : null;
     const words = `${(green ? green.lambda : f.lambda).toFixed(3)} nm`;
     label(c, theme, words, edge - 2, level - 14 * s, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: theme.strong });
-    label(c, theme, say(green ? green.power : f.out), edge - 2, level + 22 * s + 4, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: green ? cool : light });
+    label(c, theme, say(green ? green.power : f.out), edge - 2, level + 22 * s + 4, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: green ? greenLight : light });
   }
   // The parts.
   const on = f.up > 0;
@@ -35995,7 +35995,7 @@ function drawInside(c, state) {
   const { places } = stand(state);
   const { rail } = stand(state);
   const { slim } = layout(state);
-  const [, light, green] = theme.apart;
+  const [pump, light] = theme.apart;
   const it = f.inside;
   // From the gain on the bench down to the strip.
   const g = places.gain;
@@ -36010,13 +36010,13 @@ function drawInside(c, state) {
   const size = clamp(h / 24, 2.4, 4.6);
   cut(c, at, () => {
     c.globalAlpha = 0.07;
-    shape(c, [[X(FIELD.from), y], [X(FIELD.to), y], [X(FIELD.to), y + h], [X(FIELD.from), y + h]], green, null);
+    shape(c, [[X(FIELD.from), y], [X(FIELD.to), y], [X(FIELD.to), y + h], [X(FIELD.from), y + h]], pump, null);
     c.globalAlpha = 1;
     const [lifted, low] = [[], []];
     for (const [ax, ay, up, age, by] of it.atoms) {
       const [px, py] = [X(ax), Y(ay)];
       if (up) {
-        if (age < 0.25) polyline(c, [[px, py + 16 * (1 - age / 0.25) + size], [px, py + size]], green, 1.4); // the pump
+        if (age < 0.25) polyline(c, [[px, py + 16 * (1 - age / 0.25) + size], [px, py + size]], pump, 1.4); // the pump
         lifted.push([px, py]);
       } else {
         if (by === 2 && age < 0.35) { // light made it fall
@@ -36028,7 +36028,7 @@ function drawInside(c, state) {
       }
     }
     const same = (name, half, key) => ({ half, key, keep: ((state.keep.stamps ??= {})[name] ??= {}), theme });
-    stamps(c, lifted, same("lifted", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size, green));
+    stamps(c, lifted, same("lifted", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size, pump));
     stamps(c, low, same("low", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size * 0.8, null, theme.mid, 1.2));
     for (const [sx, sy, dx, dy, age] of it.strays) {
       c.globalAlpha = 0.7 * (1 - age / 0.7);
@@ -36059,7 +36059,7 @@ function drawInside(c, state) {
   });
   const words = w < 800 ? "Inside the gain, slowed down" : "Inside the gain, slowed down: a photon that passes a lifted atom makes it give another like itself";
   label(c, theme, words, x + 2, y - 6, { style: theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
-  label(c, theme, slim ? `lifted ${it.lifted}, needed ${FIELD.needed}` : `lifted ${it.lifted}, threshold ${FIELD.needed}`, x + w - 2, y - 6, { align: "right", style: it.lifted >= FIELD.needed ? green : theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
+  label(c, theme, slim ? `lifted ${it.lifted}, needed ${FIELD.needed}` : `lifted ${it.lifted}, threshold ${FIELD.needed}`, x + w - 2, y - 6, { align: "right", style: it.lifted >= FIELD.needed ? pump : theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
 }
 /** Radius and sideways place of the beam between two mirrors, at even distances. */
 function envelope(f, p) {
@@ -36125,7 +36125,7 @@ function cut(c, [x, y, w, h], f) {
 }
 /** What gain there is and what lasing takes. */
 function curves(c, { frame: f, params: p, theme }, at) {
-  const [, light, green] = theme.apart;
+  const [pump, light] = theme.apart;
   const frame = pane(c, theme, at, f.kind === "chip" ? "Gain, 1/cm" : "Gain in a round trip, %");
   const [x, y, w, h] = frame;
   const [from, to] = [f.wide[0][0], f.wide.at(-1)[0]];
@@ -36139,9 +36139,9 @@ function curves(c, { frame: f, params: p, theme }, at) {
     const gain = f.wide.filter((r) => r[1] !== null).map(([l, v]) => [X(l), Y(max(v, 0))]);
     if (gain.length) {
       c.globalAlpha = 0.18;
-      shape(c, [[gain[0][0], Y(0)], ...gain, [gain.at(-1)[0], Y(0)]], green, null);
+      shape(c, [[gain[0][0], Y(0)], ...gain, [gain.at(-1)[0], Y(0)]], pump, null);
       c.globalAlpha = 1;
-      polyline(c, gain, green, 2);
+      polyline(c, gain, pump, 2);
       polyline(c, f.wide.map(([l, , v]) => [X(l), Y(min(v, 3 * top))]), theme.strong, 1.8);
     }
     const mark = MARKS[p.aim];
@@ -36154,7 +36154,7 @@ function curves(c, { frame: f, params: p, theme }, at) {
   c.font = `12px ${SANS}`;
   if (w > 150) {
     label(c, theme, "what lasing takes", x + 6, y + 14, { style: theme.strong });
-    label(c, theme, "what there is", x + 6, y + 29, { style: green });
+    label(c, theme, "what there is", x + 6, y + 29, { style: pump });
   }
 }
 const needAt = (f) => {
@@ -36266,7 +36266,7 @@ function starting(c, { frame: f, theme }, at) {
 /** One pulse in time. For a Q-switch with the gain that it uses up. */
 function pulsed(c, { frame: f, theme }, at) {
   const it = f.pulse;
-  const [, light, green] = theme.apart;
+  const [pump, light] = theme.apart;
   if (!it?.lasts) { const [x, y, w, h] = pane(c, theme, at, "A pulse"); return label(c, theme, f.works ? "no pulse fits" : "it has to lase first", x + w / 2, y + h / 2, { align: "center", style: theme.soft }); }
   const [unit, words] = [[1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"], [1e-12, "ps"], [1e-15, "fs"]].find(([u]) => 2 * it.lasts >= 1.5 * u) ?? [1e-15, "fs"];
   const top = it.peak;
@@ -36282,7 +36282,7 @@ function pulsed(c, { frame: f, theme }, at) {
   cut(c, frame, () => {
     if (gate) {
       polyline(c, [[x, y + h - (1 / it.before) * h * 0.92], [x + w, y + h - (1 / it.before) * h * 0.92]], theme.rule, 1, [3, 3]);
-      polyline(c, [[x, y + h * 0.08], ...it.shape.map(([t, , g]) => [X(t), y + h - (g / it.before) * h * 0.92]), [x + w, y + h - (it.after / it.before) * h * 0.92]], green, 1.8);
+      polyline(c, [[x, y + h * 0.08], ...it.shape.map(([t, , g]) => [X(t), y + h - (g / it.before) * h * 0.92]), [x + w, y + h - (it.after / it.before) * h * 0.92]], pump, 1.8);
       polyline(c, it.shape.map(([t, v]) => [X(t), Y(v)]), light, 2.2);
     } else {
       const points = Array.from({ length: 121 }, (_, i) => { const t = from + ((to - from) * i) / 120; return [t, top / cosh(t / it.T) ** 2]; });
@@ -36293,7 +36293,7 @@ function pulsed(c, { frame: f, theme }, at) {
     }
   });
   c.font = `12px ${SANS}`;
-  if (gate) { label(c, theme, "gain left", x + w - 6, y + h - (it.after / it.before) * h * 0.92 - 6, { align: "right", style: green }); label(c, theme, "light", X(it.lasts * 0.7) + 4, y + 16, { style: light }); }
+  if (gate) { label(c, theme, "gain left", x + w - 6, y + h - (it.after / it.before) * h * 0.92 - 6, { align: "right", style: pump }); label(c, theme, "light", X(it.lasts * 0.7) + 4, y + 16, { style: light }); }
   else {
     const say = it.lasts >= 1e-12 ? `${+(it.lasts * 1e12).toPrecision(3)} ps` : `${+(it.lasts * 1e15).toPrecision(3)} fs`;
     polyline(c, [[X(-it.lasts / 2), Y(top / 2)], [X(it.lasts / 2), Y(top / 2)]], theme.strong, 1.6);
@@ -36348,7 +36348,7 @@ function teeth(c, { frame: f, theme, params: p }, at) {
 /** The doubled light against the temperature of its crystal. */
 function doubling(c, { frame: f, params: p, theme }, at) {
   const it = f.green;
-  const [cool] = theme.apart;
+  const [, , greenLight] = theme.apart;
   if (!it || it.why) { const [x, y, w, h] = pane(c, theme, at, "Doubled light"); return label(c, theme, { short: "its numbers end before", wide: "too wide a spectrum" }[it?.why] ?? "it has to lase first", x + w / 2, y + h / 2, { align: "center", style: theme.soft }); }
   const most = max(...it.curve.map((r) => r[1]), it.power, 1e-12);
   const [unit, words] = [[1, "W"], [1e-3, "mW"], [1e-6, "µW"], [1e-9, "nW"]].find(([u]) => most >= u) ?? [1e-9, "nW"];
@@ -36361,9 +36361,9 @@ function doubling(c, { frame: f, params: p, theme }, at) {
   axes(c, theme, frame, { bottom: { at: X, ticks: even(from, to, 4), name: w < 200 ? "Its temperature, °C" : "Temperature of the crystal, °C" }, left: { at: (v) => Y(v * unit), ticks: even(0, top, 4) } });
   cut(c, frame, () => {
     c.globalAlpha = 0.18;
-    shape(c, [[X(it.curve[0][0]), Y(0)], ...it.curve.map(([t, v]) => [X(t), Y(v)]), [X(it.curve.at(-1)[0]), Y(0)]], cool, null);
+    shape(c, [[X(it.curve[0][0]), Y(0)], ...it.curve.map(([t, v]) => [X(t), Y(v)]), [X(it.curve.at(-1)[0]), Y(0)]], greenLight, null);
     c.globalAlpha = 1;
-    polyline(c, it.curve.map(([t, v]) => [X(t), Y(v)]), cool, 2.2);
+    polyline(c, it.curve.map(([t, v]) => [X(t), Y(v)]), greenLight, 2.2);
     polyline(c, [[X(p.oven), y], [X(p.oven), y + h]], theme.rule, 1, [3, 3]);
   });
   disc(c, X(p.oven), Y(it.power), 4.5, theme.strong);
@@ -75215,7 +75215,13 @@ class View {
     const now = settle(this.demo, params, this.params);
     const changed = Object.keys(now).filter((name) => now[name] !== this.params[name]);
     this.params = now;
-    if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
+    if (changed.length) {
+      // The run settles these changes again. Send the final values of settings that a changed pick brings,
+      // even if they did not change here: a preset may explicitly keep the previous value instead.
+      const sent = new Set(changed);
+      for (const name of changed) for (const brought of Object.keys(this.demo.params[name].brings?.(now[name]) ?? {})) sent.add(brought);
+      this.#due.set = { ...this.#due.set, ...Object.fromEntries([...sent].map((name) => [name, now[name]])) };
+    }
     if (changed.length) this.#turned = performance.now();
     if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
