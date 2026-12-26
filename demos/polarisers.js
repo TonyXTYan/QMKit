@@ -249,8 +249,8 @@ const bench = (...pieces) => Object.assign({ row: "own" }, ...all.map((i) => {
   return { [`piece${i}`]: kind, ...(angle === undefined ? {} : { [`angle${i}`]: angle }) };
 }));
 const place = (i, [kind, angle]) => ({
-  [`piece${i}`]: choice("What stands here", KINDS, kind, { group: `p${i}`, when: own }),
-  [`angle${i}`]: range((p) => (p[`piece${i}`] === "filter" ? "Angle of its axis" : "Angle of its fast axis"), [0, 180, 0.5], angle, { group: `p${i}`, text: degrees, when: (p) => own(p) && p[`piece${i}`] !== "none" }),
+  [`piece${i}`]: choice("What stands here", KINDS, kind, { group: `p${i}`, off: (p) => !own(p) }),
+  [`angle${i}`]: range((p) => (p[`piece${i}`] === "filter" ? "Angle of its axis" : "Angle of its fast axis"), [0, 180, 0.5], angle, { group: `p${i}`, text: degrees, off: (p) => !own(p), when: (p) => p[`piece${i}`] !== "none" }),
 });
 
 export default define({
@@ -262,12 +262,12 @@ export default define({
   backends: ["js"],
   groups: [["light", "Light"], ...all.map((i) => [`p${i}`, String(i)])],
   params: {
-    light: choice("The light is", [["wave", "A bright beam"], ["photons", "One photon at a time"]], "wave", { group: "light" }),
+    light: choice("The light is", [["wave", "A bright beam"], ["photons", "Single photons"]], "wave", { group: "light" }),
     row: choice("In the row", [["own", "Up to five pieces"], ["steps", "Many small steps"]], "own", { group: "light" }),
     steps: range("Filters between the first and the last", [0, TRIED, 1], 8, { group: "light", when: (p) => !own(p) }),
     source: choice("It starts out", [["plain", "Unpolarised"], ["linear", "At an angle"], ["left", "Circular ↺"], ["right", "Circular ↻"]], "plain", { group: "light" }),
     aim: range("Angle it starts at", [0, 180, 0.5], 0, { group: "light", text: degrees, when: (p) => p.source === "linear" }),
-    rate: choice("Photons each second", [[2, "2"], [100, "100"], [4000, "4,000"]], 2, { group: "light", when: single }),
+    rate: choice("Photons each second", [[0.4, "One in the row at a time"], [2, "2"], [100, "100"], [4000, "4,000"]], 2, { group: "light", when: single }),
     ...place(1, ["filter", 0]),
     ...place(2, ["filter", 45]),
     ...place(3, ["filter", 90]),
@@ -308,7 +308,7 @@ export default define({
   },
 
   sound: {
-    says: "With one photon at a time, each photon that is drawn ticks when it reaches the detector, always equally loud, because a click is a whole photon or nothing. Those that a filter stops are silent, and so is a bright beam.",
+    says: "With single photons, each one that is drawn ticks when it reaches the detector, always equally loud, because a click is a whole photon or nothing. Those that a filter stops are silent, and so is a bright beam.",
     hear: ({ frame, params, t }, was) => (single(params) ? frame.latest.flatMap(({ at, stop }) => {
       const end = at + FLIGHT;
       return stop !== null || end <= was.t || end > t ? [] : [{ body: "tick", pitch: 900, seconds: 0.12, loud: 0.3, side: 0.5, t: end }];

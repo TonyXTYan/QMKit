@@ -1,6 +1,6 @@
 # Three polarisers
 
-Two polarising filters at right angles stop all light. Put a third one between them, at 45°, and light comes through again. In [the lab](https://tonyxtyan.github.io/QMKit/demo/polarisers/) you turn each filter by hand, add wave plates, and switch between a bright beam and one photon at a time.
+Two polarising filters at right angles stop all light. Put a third one between them, at 45°, and light comes through again. In [the lab](https://tonyxtyan.github.io/QMKit/demo/polarisers/) you turn each filter by hand, add wave plates, and switch between a bright beam and single photons.
 
 The experiment is often told as a proof of quantum mechanics. This page says what each of the two pictures explains, and how the lab works its numbers out. The code is [`demos/parts/polarisers.js`](../demos/parts/polarisers.js).
 
