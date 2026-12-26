@@ -239,6 +239,8 @@ function counts(c, { frame: f, theme }, at) {
     c.globalAlpha = 0.85;
     seen.forEach((v, i) => bar(i, v, theme.apart[1], ...(f.rested.shots ? [0.3, 0.7] : [0.04, 0.96])));
     c.globalAlpha = 1;
+    // A few pulses can pile up higher than the graph reaches. An arrow says so.
+    for (const list of [rested, seen]) list.forEach((v, i) => { if (v > most) { const px = X((i + 0.5) * wide); shape(c, [[px - 5, y + 9], [px, y + 2], [px + 5, y + 9]], theme.strong, null); } });
     polyline(c, lines.flatMap((v, i) => [[X(i * wide), Y(v)], [X((i + 1) * wide), Y(v)]]), theme.strong, 1.8);
   });
   const small = at[2] < 260;
