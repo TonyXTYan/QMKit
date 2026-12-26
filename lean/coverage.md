@@ -355,6 +355,9 @@ public function of the library is on this page and that every theorem named here
 |---|---|---|
 | `arrows`, `fix` | worked out on three qubits, noise in the pair included. Without the answer nothing arrives | `Teleport.protocol`, `Teleport.fix_turns`, `Teleport.fixed`, `Teleport.nothing_early` |
 | `fidelity` | how well a pure state arrives | `Teleport.fidelity_eq` |
+| `register` | $n$ qubits in any state, entangled with each other and with anything else, sent one by one: all of it arrives, up to these half turns, and the same again undoes them. Every list of answers has the chance $4^{-n}$, and without it Bob's qubits are an even mixture | `TeleportRegister.register_goes`, `TeleportRegister.register_eq`, `TeleportRegister.register_twice`, `TeleportRegister.register_chance`, `TeleportRegister.register_early` |
+| `swap` | from four qubits, wear included: the outer two are in the state that the answer names. Over all answers they are an even mixture, and without entanglement the three numbers come to 1 at most | `TeleportRegister.swapped`, `TeleportRegister.swap_eq`, `TeleportRegister.swap_unsorted`, `TeleportRegister.separate_le` |
+| `intact` | the share of $n$ perfect pairs in $n$ worn ones | `TeleportRegister.pair_mix`, `TeleportRegister.intact_eq` |
 
 ## uncertainty
 
@@ -457,6 +460,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `jaynes-cummings.js`, `qubit-decoherence.js` | the pair at any time, revivals, $T_1$ and $T_2$ | `Swings.turn_moves`, `Swings.revival_near`, `Hills.qubit_times` |
 | `density-matrix.js` | where one entry may go, and the nearest density matrix | `Pulling.room_right`, `Pulling.pulled_right`, `Pulling.unread_right` |
 | the searches of several pages | they close in on the one place that there is | `Hunts.closing_in`, `Hunts.golden`, `Hunts.halved`, `Hunts.place_found` |
+| `teleport-cat.js`, `swapping.js` | what a worn pair does to the digits of a pixel, a drawn wave that is never more than what is there, and a middle that looks at its qubits one by one | `TeleportRegister.digit_flips`, `TeleportRegister.wave_le`, `TeleportRegister.apart_eq` |
 | `reference-frames.js`, `teleportation.js`, `scars.js`, `interferometer.js` and others | short sums, one theorem each | `Pages.carry_adds`, `Pages.arrives_right`, `Pages.nearest_right`, `Pages.averaged_right`, `Pages.chsh_fringe` |
 | `stirap-courier.js`, `topological-conveyor.js` | the scores, and that going back gives what a straight run gives | `Contracts.courier_won`, `Contracts.conveyor_range`, `Contracts.never_depends` |
 

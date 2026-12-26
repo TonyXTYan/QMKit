@@ -154,9 +154,8 @@ VerificationTest[{ShorOrder[7, 15], ShorQubits[15], ShorFactors[7, 4, 15], ShorP
 VerificationTest[Module[{d = IonsDesign[2/5, 2], g}, g = IonsGate[2/5, d["detuning"], 3]; {Simplify[g["fidelity", d["time"]]], Simplify[Total[g["populations", t]]]}], {1, 1}, TestID -> "a gate on two ions"]
 VerificationTest[Module[{v = {9/25, 12/25, 4/5}, arrows}, arrows = TeleportArrows[v]; {Table[TeleportFix[arrows[[i + 1]], i] === v, {i, 0, 3}], Total[arrows]}], {{True, True, True, True}, {0, 0, 0}},
   TestID -> "teleportation"]
-VerificationTest[Module[{psi = {a, b, c, d}, all}, all = TeleportRegister[psi, #] & /@ Tuples[Range[0, 3], 2];
-    {Simplify[TeleportRegister[#, {3, 1}] & @ TeleportRegister[psi, {3, 1}]], Simplify[Total[all ^ 2 /. {a -> 1, b -> 2, c -> 3, d -> 4} /. z_Complex :> Abs[z]^2]], Total[TeleportSwap[x, y] /. {x -> 1/2, y -> 1/3}], TeleportIntact[1/3, 2]}],
-  {{a, b, c, d}, Automatic, {0, 0, 0}, 1/4}, SameTest -> (Delete[#1, 2] === Delete[#2, 2] &), TestID -> "teleporting a register, and swapping"]
+VerificationTest[{Simplify[TeleportRegister[TeleportRegister[{a, b, c, d}, {3, 1}], {3, 1}]], Total[Abs[TeleportRegister[{1, 2, 3, 4}, #]]^2 & /@ Tuples[Range[0, 3], 2]], Total[TeleportSwap[1/2, 1/3]], TeleportIntact[1/3, 2]},
+  {{a, b, c, d}, {120, 120, 120, 120}, {0, 0, 0}, 1/4}, TestID -> "teleporting a register, and swapping"]
 VerificationTest[Module[{psi, jump = FramesChange}, SeedRandom[1]; psi = RandomComplex[1 + I, {32, 32}]; {jump[jump[jump[psi]]] === psi, near[FramesPurity[KroneckerProduct[psi[[1]], psi[[2]]]], 1, 10^-12]}],
   {True, True}, TestID -> "from frame to frame"]
 VerificationTest[Module[{k = PathsKinked[0.8, 1.7, 1.2, 0.4], a = 0.3, b = -0.9, ys = Range[-1., 1.4, 0.0001]},

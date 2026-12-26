@@ -41,6 +41,10 @@ export default ({ qm, c }) => ({
     const all = [...qm.teleport.arrows(v, { quality }).flatMap((a) => Array.from(a)), ...qm.teleport.fix(arrive, answer), qm.teleport.fidelity(quality)];
     return [all, all.map(() => 0)];
   },
+  register: ({ psi, answers, first, second }) => {
+    const it = qm.teleport.register(c(psi), answers), rest = [...qm.teleport.swap(first, second).flat(), qm.teleport.intact(first, answers.length)];
+    return [[...it.re, ...rest], [...it.im, ...rest.map(() => 0)]];
+  },
   frames: ({ psi }) => { const once = qm.frames.change(c(psi)); return [[...once.re, qm.frames.purity(c(psi))], [...once.im, 0]]; },
   evolved: ({ H, psi, t, hbar }) => {
     const { values, vectors } = qm.matrix.eigh(c(H)), z = qm.matrix.evolve({ H: c(H), psi: c(psi), t, hbar });

@@ -82,6 +82,8 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | At every filling of the Standard Model's vertices charge, quarks and leptons are kept, and so they are over the outer lines of any diagram, loops or not | `StandardModel.vertices_balance`, `StandardModel.diagram_balance` | the Standard Model lab |
 | The equation for the strong coupling is its running with two loops, and has one solution | `StandardModel.running_solves`, `StandardModel.running_one` | the same |
 | The seven diagrams of the electron's magnetism with two loops add up to the same in every gauge | `TwoLoops.sum_seven` | the same |
+| Any number of qubits in any state, entangled with each other and with anything else, arrive when they are teleported one by one, up to the half turns of `register`. Every list of answers is equally likely, and without it Bob's qubits are an even mixture | `TeleportRegister.register_goes`, `TeleportRegister.register_eq`, `TeleportRegister.register_chance`, `TeleportRegister.register_early` | `teleport`, the teleportation lab |
+| Entanglement swapped with two worn pairs: the outer two are in the state that the middle's answer names, the wears multiply, and over all answers nothing is left. Without entanglement the sizes of the three correlations add up to 1 at most | `TeleportRegister.swapped`, `TeleportRegister.swap_eq`, `TeleportRegister.swap_unsorted`, `TeleportRegister.separate_le` | the same |
 | In [quantum pool](../docs/quantum-pool.md), `meets` gives the first time at which two balls touch, and a hit keeps momentum, energy and angular momentum and undoes itself | `Pool.meets_first`, `Pool.meets_never`, `Pool.knock_keeps`, `Pool.knock_twice` | the pool lab |
 | Beams drawn from a Gaussian wave are spread as the wave is, whenever it is cut, and those that have met nothing land where $\lvert\psi\rvert^2$ says | `Pool.beam_law`, `Pool.flight_law`, `Pool.beams_land` | the same |
 | Thinning the branches by lot gives every branch its own weight on average, keeps exactly as many as there is room for, and leaves the sum of the weights as it was | `Pool.kept_mean`, `Pool.kept_whole`, `Pool.room_right` | the same |
@@ -171,6 +173,7 @@ These SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other
   of one loop. `gauge.wls` does it a third way.
 - `standard-model.py` derives the rules of $W$, $Z$, photon and Higgs from the Lagrangian, and with them and traces of $\gamma$ matrices works out ten reactions of [the Standard Model lab](../docs/standard-model.md) a second time, every interference included. `standard-model-equations.py` reads the equations and the Lagrangian that the lab writes beside a diagram, and works them out. `standard-model.wls` derives the textbook formulas that the lab's own tests use.
 - `two-loops.py` works out the seven diagrams of the electron's magnetism with two loops in any covariant gauge, from traces in $D$ dimensions and integration by parts, and counts the diagrams with up to 13 loops.
+- `teleport.py` sends qubits one by one and measures the middle of two worn pairs, from the state of all of them, and holds `register`, `swap` and `intact` against what is left. `teleport.wls` does it for three qubits in the Wolfram Language.
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
 
@@ -210,6 +213,7 @@ python3 tests/symbolic/standard-model.py  # the diagrams of the Standard Model l
 python3 tests/symbolic/standard-model-equations.py  # the equations that it writes; needs NumPy and Node
 python3 tests/symbolic/two-loops.py       # the electron's magnetism with two loops; needs SymPy and Node
 python3 tests/symbolic/pool.py            # the formulas of quantum pool, and its beams against exact waves; needs SymPy and NumPy
+python3 tests/symbolic/teleport.py        # a register sent one by one, and entanglement swapped; needs SymPy
 ```
 
 `bridge/model.py` is the Lean definitions written out in NumPy by hand, and so is each `_model.py` in `bridge/parts/`, which goes with the cases beside it. If a definition changes in one, change it in the other.

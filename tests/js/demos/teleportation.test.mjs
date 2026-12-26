@@ -6,7 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find } from "../../../demos/all.js";
 import { defaults } from "../../../demos/kit/define.js";
-import { randomFrom } from "../../../demos/kit/run.js";
+import { Run, randomFrom } from "../../../demos/kit/run.js";
+import { cat } from "../../../demos/parts/cat-picture.js";
+import * as Cat from "../../../demos/parts/teleport-cat.js";
 import { STEPS, Teleporting, arrowOf } from "../../../demos/teleportation.js";
 
 const settings = (more = {}) => ({ ...defaults(find("teleportation")), ...more });
@@ -62,4 +64,111 @@ test("the story of one run promises Bob no more than the pair gives him", () => 
   // White noise leaves the pair entangled only while more than a third of its correlation is left.
   for (const [quality, words] of [[100, /half of an entangled pair/], [34, /still entangled/], [33, /too worn to be entangled/], [0, /nothing but noise/]]) assert.match(said(quality, 0.1, 1).story, words);
   assert.match(said(0, STEPS.ask + 0.05, 1).story, /still has no arrow/);
+});
+
+// --- a cat, half of a pair, and entanglement swapped -------------------------------------------------------------------------------
+const at = (more, s, seed = 1) => {
+  const run = new Run(find("teleportation"), more, { seed });
+  run.advance(s);
+  return run;
+};
+const squares = ({ re, im }) => re.map((v, i) => v * v + im[i] * im[i]);
+const farthest = (a, b) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
+
+test("the cat is one state: its chances add up to 1, at any size", () => {
+  for (const side of [16, 32, 64, 128]) {
+    const psi = cat(side);
+    assert.equal(psi.re.length, side * side);
+    near(total(squares(psi)), 1, 1e-12);
+  }
+});
+test("the cat goes from Alice to Bob, and in between nobody has it", () => {
+  const psi = cat(64);
+  const p = squares(psi);
+  const even = p.map(() => 1 / p.length);
+  for (const seed of [1, 2, 3]) {
+    const start = at({ send: "cat" }, 0.05, seed).frame;
+    assert.ok(farthest(start.alice.p, p) < 1e-15 && farthest(start.bob.p, even) < 1e-15);
+    assert.ok(start.bob.re.every((v) => v === 0), "no phase where there is no wave");
+    const half = at({ send: "cat" }, (Cat.STEPS.ask + Cat.STEPS.done) / 2, seed).frame;
+    assert.ok(half.gone > 3 && half.gone < 9);
+    for (const { p: seen, re, im } of [half.alice, half.bob]) {
+      near(total(seen), 1, 1e-12);
+      assert.ok(seen.every((v, i) => re[i] ** 2 + im[i] ** 2 <= v + 1e-15), "the wave is part of what is there");
+    }
+    const sent = at({ send: "cat" }, Cat.STEPS.send + 0.02, seed).frame;
+    assert.ok(farthest(sent.alice.p, even) < 1e-15, "the original is gone");
+    assert.ok(farthest(sent.bob.p, p) > 1e-4 && farthest(sent.bob.p.toSorted(), p.toSorted()) < 1e-15, "the same pixels in other places");
+    const end = at({ send: "cat" }, 0.95, seed).frame;
+    assert.ok(farthest(end.bob.re, psi.re) < 1e-14 && farthest(end.bob.im, psi.im) < 1e-14, "the cat, phases and all");
+    assert.ok(farthest(end.alice.p, even) < 1e-15);
+  }
+});
+test("what is seen of some of the qubits is what a trace over the others leaves", () => {
+  const re = [0.1, 0.5, -0.2, 0.3, 0.4, 0, 0.2, -0.6];
+  const im = [0, 0.1, 0.3, 0, -0.2, 0.1, 0, 0.1];
+  const p = squares({ re, im });
+  const first = Cat.alone({ re, im }, 0b100); // the first of three
+  near(first.p[0], total(p.slice(0, 4)) / 4, 1e-15);
+  near(first.p[7], total(p.slice(4)) / 4, 1e-15);
+  assert.deepEqual(Cat.alone({ re, im }, 0b111).p, Float64Array.from(p));
+  // Two digits, each flipped with the chance 0.1.
+  const f = 0.1;
+  const now = Cat.blurred(Float64Array.of(1, 0, 0, 0), 0b11, 1 - 2 * f);
+  [(1 - f) ** 2, f * (1 - f), f * (1 - f), f * f].forEach((v, i) => near(now[i], v, 1e-15));
+});
+test("Bob's looks: a dot a run, the cat with the bits, noise without them, and ghosts with worn pairs", () => {
+  const p = squares(cat(16));
+  const dots = (more) => {
+    const run = at({ send: "cat", pixels: 16, rate: 2000, ...more }, 40000);
+    assert.equal(total(run.frame.bob.dots), 40000);
+    return Array.from(run.frame.bob.dots, (v) => v / 40000);
+  };
+  const off = (a, b) => a.reduce((s, v, i) => s + (v - b[i]) ** 2 / (b[i] * (1 - b[i]) / 40000 + 1e-12), 0) / a.length; // about 1 where b is what they are drawn from
+  assert.ok(off(dots({}), p) < 1.4);
+  const none = dots({ bits: "ignore" });
+  assert.ok(off(none, p.map(() => 1 / 256)) < 1.4 && off(none, p) > 5);
+  assert.ok(off(dots({ quality: 80 }), Cat.blurred(p, 255, 0.8)) < 1.4);
+});
+test("half of a pair and swapping: sorted by the answer there is entanglement, and in one heap there is none", () => {
+  for (const [more, want] of [[{ send: "half" }, 3], [{ send: "half", quality: 50 }, 1.5], [{ send: "half", bits: "ignore" }, 0], [{ send: "swap" }, 3], [{ send: "swap", order: "last" }, 3],
+    [{ send: "swap", quality: 80 }, 1.92], [{ send: "swap", middle: "apart" }, 1], [{ send: "swap", middle: "apart", quality: 60 }, 0.36]]) {
+    const { frame } = at({ rate: 2000, ...more }, 30000);
+    near(frame.expected, want, 1e-12, JSON.stringify(more));
+    near(frame.strength, want, 4.5 * frame.error, JSON.stringify(more));
+    frame.heaps.forEach(({ found, expected, error }) => found.forEach((v, k) => near(v, expected[k], 5 * error[k])));
+    if (more.send === "swap") {
+      assert.equal(frame.heaps.length, 5);
+      frame.heaps[4].expected.forEach((v) => near(v, 0, 1e-15));
+    }
+  }
+});
+test("when the middle measures makes no difference to any result", () => {
+  const [first, last] = ["first", "last"].map((order) => at({ send: "swap", rate: 50, order }, 500, 4).frame.heaps);
+  assert.deepEqual(first, last);
+});
+test("the words keep to what happens: no copy, nothing faster than light, and no promise that worn pairs break", () => {
+  const demo = find("teleportation");
+  const said = (more, s) => {
+    const run = at(more, s);
+    return demo.tell(run.frame, run.params).story;
+  };
+  assert.match(said({ send: "cat" }, 0.25), /destroys the original, so nothing gets copied/);
+  assert.match(said({ send: "cat" }, 0.45), /no faster than light/);
+  assert.match(said({ send: "cat" }, 0.95), /No matter came across/);
+  assert.match(said({ send: "cat", quality: 90 }, 0.95), /some noise in it.* 39%/);
+  assert.match(said({ send: "cat", bits: "ignore" }, 0.95), /never arrive/);
+  assert.match(said({ send: "cat", rate: 2000 }, 100), /thousands of runs/);
+  assert.match(said({ send: "half", quality: 20, rate: 2000 }, 100), /no entanglement comes through/);
+  assert.match(said({ send: "swap", quality: 50, rate: 2000 }, 100), /no longer entangled/);
+  assert.match(said({ send: "swap", order: "last" }, 0.6), /changes nothing on Alice's and Bob's lists/);
+});
+test("a new setting starts a new count, and what is sent starts the run anew", () => {
+  const run = at({ send: "cat", rate: 50 }, 300);
+  run.set({ quality: 90 });
+  run.advance(10);
+  assert.ok(run.frame.runs <= 11 && total(run.frame.bob.dots) === run.frame.runs);
+  run.set({ send: "swap" });
+  assert.equal(run.t, 0);
+  assert.equal(run.frame.heaps.length, 5);
 });

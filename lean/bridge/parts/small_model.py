@@ -1,4 +1,4 @@
-"""The definitions of Search, Watching, Decay, WatchedDecay, Gate, Cavity, Meeting, Records, Teleport, Density and Frames, written out as they stand in Lean. See `../model.py`."""
+"""The definitions of Search, Watching, Decay, WatchedDecay, Gate, Cavity, Meeting, Records, Teleport, TeleportRegister, Density and Frames, written out as they stand in Lean. See `../model.py`."""
 import numpy as np
 
 from model import *                                                              # noqa: F401,F403
@@ -187,6 +187,25 @@ def bobArrows(v, quality):
         bob = bob / np.trace(bob)
         out.append([2 * bob[1, 0].real, 2 * bob[1, 0].imag, (bob[0, 0] - bob[1, 1]).real])
     return np.array(out)
+
+
+def register(psi, answers):
+    """`TeleportRegister.there`: the half turn of each answer on its qubit, as a sum over all digits."""
+    all_ = np.eye(1)
+    for a in answers:
+        all_ = np.kron(all_, [np.eye(2), np.diag([1, -1]), np.array([[0, 1], [1, 0]]), np.array([[0, -1j], [1j, 0]])][a])
+    return all_ @ psi
+
+
+def swapAlike(first, second):
+    """`TeleportRegister.outer` and `alike`: two worn pairs, the middle two found in each of the four states, and the outer two along x, y and z."""
+    pair = [q * np.einsum("ab,cd->abcd", bellStates[0], bellStates[0]) / 2 + (1 - q) * np.einsum("ac,bd->abcd", np.eye(2), np.eye(2)) / 4 for q in (first, second)]
+    along = [np.array([[0, 1], [1, 0]]), np.array([[0, -1j], [1j, 0]]), np.diag([1, -1])]
+    return np.array([[4 * np.einsum("abcd,ca,db->", np.einsum("mk,amcx,kbyd,xy->abcd", B, pair[0], pair[1], B) / 2, s, s).real for s in along] for B in bellStates])
+
+
+def intact(quality, qubits):
+    return ((1 + 3 * quality) / 4) ** qubits
 
 
 def places(dims, parts):
