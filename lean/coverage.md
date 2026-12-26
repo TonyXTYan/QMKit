@@ -99,6 +99,21 @@ public function of the library is on this page and that every theorem named here
 
 **Open:** that the equations for the means and variances follow from the master equation. That needs Itô's calculus, which Mathlib does not have. SymPy derives them.
 
+## field
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `scalar`, `Scalar.frequency`, `Scalar.velocity` | $E^2 = p^2c^2 + m^2c^4$. The velocity is the slope of $\omega$, below $c$ with a mass and exactly $c$ without one, and how fast the lag goes as the mass does | `Field.einstein`, `Field.speed_slope`, `Field.slower`, `Field.level`, `Field.level_iff`, `Field.behind`, `Field.crests` |
+| `Scalar.evolve` | each wave moves as an oscillator does, and in no other way, and together they solve the field equation between the points as well | `Field.evolve_eq`, `Field.turn_moves`, `Field.push_moves`, `Field.turn_only`, `Field.solves` |
+| `Scalar.energy` | it adds up to the energy of the waves, and none of them loses any | `Field.energy_whole`, `Field.energy_wave` |
+| `Scalar.ripple`, `Scalar.quanta`, `Scalar.particle` | `quanta` finds what `ripple` put in, the ripple moves as `evolve` says, and each particle costs $\hbar\omega$, alone or in a ripple | `Field.quanta_of`, `Field.ripple_turns`, `Field.ripple_energy`, `Field.particle_energy` |
+| `Scalar.correlation`, `Scalar.sample` | $\hbar/2\omega$ is the spread with the least energy, and the samples have the correlations | `Field.least`, `Field.least_iff`, `Field.correlation_eq`, `Field.sample_spread` |
+| `Scalar.zero_point` | it grows at least as the square of the number of points | `Field.rest_grows` |
+
+A chain of real balls would be slower than light even without a mass (`Field.chain_moves`, `Field.chain_slope`, `Field.chain_slower`, `Field.chain_below`), and the code has none.
+
+**Open:** that the coherent state and the one with one particle have the mean field and the energy that `ripple` and `particle` give is the usual definition, not a theorem here. That nothing gets out of the light cone, which the tests check by numbers.
+
 ## fluid
 
 | Function | What is proved | Theorem |
@@ -427,6 +442,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `bets.js` | the bets are predictive chances, and learning is Bayes's rule | `Bets.chances_eq`, `Bets.chances_whole`, `Bets.bayes`, `Bets.told_eq` |
 | `branches.js` | the weight of all branches with as many bright dots, and what tends to Born's rule and what does not | `Branches.histories`, `Branches.pile_left`, `Branches.born_rule`, `Branches.count_elsewhere` |
 | `collapse.js` | the loss of any body and of a solid ball, and its averages over directions and a flight | `Collapse.loss_shifted`, `BallPairs.loss_body`, `BallPairs.loss_ball`, `BallPairs.mean_apart`, `Collapse.directions`, `CollapseSums.erf_sum` |
+| `quantum-field.js` | the speeds of the race, and the chances of one wave with a number of particles in it or with a swing. Open: the rings of a poke, which the tests hold against Poisson's formula, and the vacuum on a sheet, whose sum is that of `field` with one more axis | `Field.slower`, `Field.level`, `Field.behind`, `Oscillator.overlap`, `LabWaves.coherent_is` |
 | `epr.js` | the least product of widths for its entangled pairs, and 1 for those that are not | `Ghost.entangled_product`, `Ghost.entangled_pure`, `Ghost.classical_product` |
 | `gravity.js` | `known` is the pair's concurrence, above 0 exactly where it is entangled. The Bell test, the witness, and the best moment | `Gravity.turned_least`, `Gravity.entangled`, `Concurrence.conc_reached`, `Concurrence.not_entangled`, `BellTest.bell_bound`, `BellTest.bell_reached`, `Witness.witness_known`, `Witness.witness_mixture`, `BestMoment.most_top` |
 | `clock-schemes.js` | the six schemes: a clock in two places, three places, a late pulse, one that falls, two that travel, and the clouds of a squeezed ion | `Clock.part_sq`, `Clock.three_places`, `Clock.never_whole`, `ClockSchemes.late_pulse`, `ClockSchemes.falling_total`, `ClockSchemes.twin_home`, `Clouds.clouds_overlap`, `Clouds.slower` |

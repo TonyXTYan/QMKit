@@ -40,6 +40,7 @@ import QMKitChecks.Fades
 import QMKitChecks.Feedback
 import QMKitChecks.Fermions
 import QMKitChecks.Fft
+import QMKitChecks.Field
 import QMKitChecks.FiniteWell
 import QMKitChecks.Fluid
 import QMKitChecks.FluidLoop
