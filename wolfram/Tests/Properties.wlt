@@ -345,6 +345,8 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
 
 (* A flat quantum fluid. *)
+VerificationTest[refused[FluidLink[{<|"x" -> 0, "y" -> 0, "sign" -> I|>}, {}, 1]], True,
+  TestID -> "a vortex sign must be plus or minus one"]
 VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c},
     b = Join[a, <|"x" -> 1|>]; c = Join[a, <|"x" -> 5/4|>];
     {Values[FluidLink[{a, c}, {b}, 1]], Values[FluidLink[{b}, {c, a}, 1]], FluidLink[{a}, {Join[a, <|"sign" -> -1|>]}, 1]["before"],

@@ -28,7 +28,7 @@ define[FluidLink, {"before", "after", "reach", "period" -> None},
   Module[{a = #before, b = #after, reach = #reach, period = #period, left, right, d, singles, links},
     If[!TrueQ[0 < reach < Infinity], refuse["reach must be finite and positive"]];
     If[period =!= None && !(Length[period] == 2 && VectorQ[period, TrueQ[2 reach < # < Infinity] &]), refuse["period needs two finite lengths above twice the reach"]];
-    If[!AllTrue[Join[a, b], TrueQ[-Infinity < #x < Infinity && -Infinity < #y < Infinity && Abs[#sign] == 1] &],
+    If[!AllTrue[Join[a, b], TrueQ[-Infinity < #x < Infinity && -Infinity < #y < Infinity && (#sign == 1 || #sign == -1)] &],
       refuse["each vortex needs finite coordinates and sign 1 or -1"]];
     left = ConstantArray[0, Length[a]]; right = ConstantArray[0, Length[b]];
     singles = Reap[Do[
