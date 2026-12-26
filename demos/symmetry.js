@@ -72,7 +72,7 @@ const STEPS = {
   colour: {
     tell: (frame) => ({
       story: frame.seen.kept.is
-        ? "Eight fields make up for it: the gluons. Each takes one colour away and brings another, so gluons have colour themselves and pull on each other. That is why no quark ever gets out alone."
+        ? "Eight fields make up for it: the gluons. Each takes one colour away and brings another, so gluons have colour themselves. The ones here are only those that the turns call for: together they push nothing. Real ones ripple and pull on each other, and this step leaves that out."
         : "A quark has a charge of three kinds, called red, green and blue. They have nothing to do with light, but they mix in the same way: all three together are white. Which one is called red is a matter of taste, so turn them at each place as you like. Without a field the copy goes astray.",
       key: `The hues are the quark's colour. Double strokes: gluons, with the colour that goes and the one that comes. On the sheet ${KEY.replace("Blue", "blue")}`,
       figure: astray(frame), rows: turned.NAMES.colour.map((name, i) => [`Of the copy, ${name}`, frame.theirs[i].toFixed(3)]),
@@ -84,7 +84,7 @@ const STEPS = {
     course: hat.course,
     tell: (frame) => ({
       story: frame.tip
-        ? "The hat is tipped, so one direction is better than all others and every region picks the same. Now the equation itself has no such symmetry."
+        ? "The hat is tipped, so one direction is better than all others, every region picks it, and the field sits a little further out, even in the heat. Now the equation itself has no such symmetry."
         : frame.size < 0.02
           ? "In such heat, as in the first instants of the universe, the field shakes about the middle of its hat and has no direction. Nothing has a mass, and all of them race at the speed of light."
           : "Cooled down, the field has to sit somewhere on the brim. Each region picked a direction by chance, and where they meet stay seams and whirls. The equation is as round as before, but the world is not: W, Z and all matter push against the field and are heavy. Light and gluons do not feel it.",
@@ -151,7 +151,7 @@ export default define({
   backends: ["js"],
   thumb: { from: 0.5, to: 7, params: { chapter: "colour", carriers: "on" }, width: 620 },
   params: {
-    chapter: choice("The step", [["view", "Gravity"], ["local", "Light"], ["weak", "Weak force"], ["colour", "Strong force"], ["hidden", "Higgs"], ["eightfold", "Eightfold way"], ["model", "Everything"]], "local"),
+    chapter: choice("The step", [["view", "Gravity"], ["local", "Light"], ["weak", "Weak"], ["colour", "Strong"], ["hidden", "Higgs"], ["eightfold", "Eightfold way"], ["model", "Everything"]], "local"),
     moves: choice("The lift", [["shaken", "Shaken"], ["faster", "Faster and faster"], ["hand", "Only by hand"]], "shaken", { when: view }),
     gravity: choice("The field g", [["off", "Left out"], ["on", "Let in"]], "off", { when: view }),
     amount: range("How hard", [0.2, 1.2, 0.05], 1, { when: view, off: ({ moves }) => moves === "hand", text: (v) => `${places(v)}×` }),
@@ -179,6 +179,7 @@ export default define({
     throw: range("Speed at the start", [0, 1.2, 0.05], 1, { advanced: true, when: local, text: (v) => `${places(v)}×`, note: "It starts anew with this." }),
   },
   modes: "chapter",
+  oneRow: true,
   clock: { unit: "s", pace: () => 1.1, step: 0.25 },
   still: 4,
   ...steps(STEPS, {
@@ -212,12 +213,12 @@ export default define({
   words: [STORY, "If a symmetry is to hold at each place by itself, and not only for everything at once, there has to be something between the places that keeps track. That something is a force."],
   notes: [
     ["Global and local", "Turning everything alike keeps something: that is Noether's theorem, and the Noether lab is about it. Turning each place by itself is a much stronger demand. The derivative in the equation compares neighbours, so it notices, and only a field that keeps track of the turns can make up for it. H. Weyl found this for the phase in 1929, C. N. Yang and R. Mills for turns that mix things in 1954."],
-    ["What pops out is the field, not the particle", "The electron and the quark are there from the start. What has to be added is what goes between: A, whose ripples are photons, three fields W, eight fields G. Here the fields are given, by how the copy is turned. For them to move by themselves they need a term of their own, −¼F², which the first steps leave out."],
+    ["What pops out is the field, not the particle", "The electron and the quark are there from the start. What has to be added is what goes between: A, whose ripples are photons, three fields W, eight fields G. Here the fields are given by how the copy is turned. Such a field can be turned away again, and its strength F is nought everywhere: it shows that the bookkeeping works, and pushes nothing. Only the magnet in the step of light has a strength. For fields that ripple, and for W and gluons that pull on each other, the equation needs a term of its own, −¼F², which the first steps leave out."],
     ["Gravity from a lift", "A shift by h(t) is the same everywhere in the lift but another at each moment. The field g = ḧ makes up for it, apart from a total time derivative, which changes no motion. Letting the shift differ from place to place as well leads to general relativity. A field that a lift can take away is no gravity of a planet: that one differs from place to place, as a magnet's swirl does in the next step."],
     ["The weak force, simplified", "The wave here is slow and has no spin. In nature only left-handed particles take part in the weak turns, and the last step shows that. The masses are a stand-in too: here Φ is a matrix that turns along, while the real Higgs field is a pair of numbers that ties the left-handed electron to the right-handed one. What the step shows holds for both: a fixed difference spoils the symmetry, a field in its place does not."],
-    ["Colour charge", "Red, green and blue are names for three states of a quark. Turns of three things into each other, leaving out a common phase, are SU(3) and have eight directions, so there are eight gluons. Each double stroke shows the two colours that the field exchanges most at a place. That colour is confined does not follow from the symmetry alone, and this picture does not show it."],
-    ["A symmetry that hides", "The map shows one complex number at each place, with neighbours that pull on each other, some shaking by the heat, and friction. The real Higgs field is two complex numbers. Because its symmetry is local, the direction in the hat is no observable there, and the whirls could be combed away; what remains are the masses. In the simplest estimate the field appears below about 160 GeV. In the Standard Model the change is smooth, at about that temperature."],
-    ["What a race shows", "A particle with mass m and energy E runs at √(1 − m²/E²) of the speed of light. All masses here go as the size of the Higgs field, which holds for W, Z, the quarks and the charged leptons. Most of a proton's mass is something else: the energy of its gluons and quarks."],
+    ["Colour charge", "Red, green and blue are names for three states of a quark. Turns of three things into each other, leaving out a common phase, are SU(3) and have eight directions, so there are eight gluons. Each double stroke is the field on the links at a place, and shows the two colours that it exchanges most. That gluons pull on each other and that no quark gets out alone comes from the field's own term, and this picture shows neither."],
+    ["A symmetry that hides", "The map shows one complex number at each place, with neighbours that pull on each other, some shaking by the heat, and friction. The real Higgs field is two complex numbers. Because its symmetry is local, the direction in the hat is no observable there, and the whirls could be combed away; what remains are the masses. In the simplest estimate the field appears below about 160 GeV. In the Standard Model the change is smooth, at about that temperature. A tipped hat stands for a term that breaks the symmetry openly. The Standard Model has none."],
+    ["What a race shows", "A particle with mass m and energy E runs at √(1 − m²/E²) of the speed of light. All masses here go as the size of the Higgs field at the lowest point of its hat, which holds for W, Z, the quarks and the charged leptons. In a real hot gas particles also get heavier by what they keep bumping into, and the race leaves that out. Most of a proton's mass is something else: the energy of its gluons and quarks."],
     ["The eightfold way", "Up, down and strange can be turned into each other only everywhere alike, and only nearly, because strange is heavier. So this symmetry makes no force, but it makes families: M. Gell-Mann and Y. Ne'eman, 1961. It is a different SU(3) from that of colour, which is exact and local. In 1964 Gell-Mann and G. Zweig explained the families by quarks, and the Ω⁻ was found at Brookhaven. Charm is so much heavier that the solids show how to count, and hardly a symmetry of the masses."],
     ["Where the masses are from", "Masses are rounded values of the Particle Data Group, for the doubly charmed ones of LHCb: Ξcc⁺⁺ in 2017, Ξcc⁺ and Ωcc⁺ in 2026. A year is that of the first convincing report, and for a few that is a matter of taste. π⁰, η and η′ are mixtures of uū, dd̄ and ss̄, and so are ρ⁰ and ω, so the quarks shown for them are only places in the pattern. The slider for the strange quark's weight draws a straight line between the real masses and those of the family without strangeness."],
     ["All on one map", "Matter comes three times over with the same numbers, so one generation is enough. Q = T₃ + Y/2 gives the electric charge. Whether a term minds a turn is worked out from these numbers. No right-handed neutrino is on the map because none has been seen. That neutrinos do weigh a little shows that the map is not complete. The Standard Model lab draws what all of this does, as Feynman diagrams, and in Build your own universe you can change it."],

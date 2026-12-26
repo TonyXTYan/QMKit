@@ -40,6 +40,10 @@ A \to U A\,U^\dagger - \frac{i}{g}\,(\nabla U)\,U^\dagger .
 
 On the lattice the field is a matrix $W_{ab}$ on each link, which brings $\psi$ from $b$ to $a$, and $W_{ab} \to U_a W_{ab} U_b^\dagger$. The hops and the steps of time are again exact, and so is the symmetry.
 
+The field that the lab lets in is the one that the turns call for, $W_{ab} = U_aU_b^\dagger$. Round any small square its matrices multiply to one, so its strength $F$ is nought everywhere, and a turn can take all of it away. The step
+checks that the equation holds in every frame. It has no term $-\tfrac14F^2$, so there are no ripples of W or gluons, they do not pull on each other, and nothing here confines a quark. Only the
+step of light has a field with a strength of its own, the swirl.
+
 **Masses.** A term $`-\tfrac12\delta\,\psi^\dagger\sigma_3\psi`$ makes the first kind heavier. It changes by $`-\tfrac12\delta\,i\psi^\dagger[\sigma_3, \theta]\psi`$, whether there is a field or not. With $\Phi$ in the place of
 $\delta\sigma_3$, and $\Phi \to U\Phi U^\dagger$, nothing changes. The lab uses this stand-in because its waves have no spin. In the Standard Model the term is $`-y\,\bar\psi_L\varphi\,\psi_R`$, with a pair $\varphi$ of complex
 numbers.
@@ -49,6 +53,9 @@ numbers.
 The energy $`\lambda(|\varphi|^2 - \tfrac12 v^2)^2`$ does not change when $\varphi$ is turned, and is lowest where $|\varphi| = v/\sqrt2$, which is no single point. The term $|D\varphi|^2$ then gives W the mass $\tfrac12 gv$, and the
 other term gives a fermion the mass $yv/\sqrt2$. All go as $v$, which is 246 GeV in the cold. In the lab $v$ falls with the temperature as $`v\sqrt{1 - T^2/T_0^2}`$ with $T_0 = 160$ GeV. That is the simplest
 estimate of its kind. In the Standard Model the change is smooth, near the same temperature.
+
+Tipping the hat adds a term $-\varepsilon\,\mathrm{Re}\,\varphi$, which breaks the symmetry openly. The size is then that of the one lowest point, in the units of the map $10\,r\,(r^2 - 1 + T^2/T_0^2) = 3\,\varepsilon$, and the masses in the race go by it.
+They are what the size gives and nothing more: what a hot gas adds to a particle's mass is left out.
 
 The map solves $\ddot\varphi = c^2\nabla^2\varphi - \partial V/\partial\varphi^* - \gamma\dot\varphi$ with some noise, for one complex number at each of 48 by 48 places and in units of its own. The regions and whirls are those of a global symmetry. For a
 local one the direction in the hat is not an observable.

@@ -244,9 +244,9 @@ export function course(c, box, theme, frame) {
   const [keep, broke] = theme.apart;
   const from = t - 14;
   const [one, two] = [linesOf(history, 3, 1, from), linesOf(history, 3, 2, chapter === "view" ? from : Math.max(from, copied))];
-  if (chapter === "phase") chart(c, box, theme, { title: `Amount of electron: ${frame.number.toFixed(2)}`, t, changed, least: 0.5, lines: [{ parts: one, colour: keep, name: "the electron" }, { parts: two, colour: theme.ink, width: 1.6, dash: [3, 4], name: "its copy" }] });
+  if (chapter === "phase") chart(c, box, theme, { title: [`Amount of electron: ${frame.number.toFixed(2)}`, `Amount: ${frame.number.toFixed(2)}`], t, changed, least: 0.5, lines: [{ parts: one, colour: keep, name: "the electron" }, { parts: two, colour: theme.ink, width: 1.6, dash: [3, 4], name: "its copy" }] });
   else if (chapter === "view") chart(c, box, theme, { title: "Height in the lift", t, changed, least: 2, clip: [-2.2, 2.2], lines: [{ parts: one, colour: keep, name: "the ball" }, { parts: two, colour: broke, width: 1.6, dash: [3, 4], name: "the equation" }] });
-  else chart(c, box, theme, { title: `Astray: ${round(100 * frame.apart)}%`, t, changed, least: 0.3, floor: 0, lines: [{ parts: one, colour: one.some((part) => part.some(([, v]) => v > 0.01)) ? broke : keep, name: "part of the copy elsewhere" }] });
+  else chart(c, box, theme, { title: `Astray: ${round(100 * frame.apart)}%`, t, changed, least: 0.3, floor: 0, lines: [{ parts: one, colour: one.some((part) => part.some(([, v]) => v > 0.01)) ? broke : keep, name: box[2] < 190 ? "elsewhere" : "part of the copy elsewhere" }] });
 }
 
 /** What a hand does on the second picture: turns every phase like a dial, turns some of them, or pulls the lift. */

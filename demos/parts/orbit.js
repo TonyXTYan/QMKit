@@ -5,7 +5,7 @@
 // β is a small extra pull close by, s a star that is not round, and k can swell and shrink with time.
 
 import { disc, polyline, signed } from "../kit/draw.js";
-import { Glide, arrow, chart, linesOf, since, words } from "./glide.js";
+import { Glide, Steps, arrow, chart, linesOf, since, words } from "./glide.js";
 import { drawSheet, say } from "./law-sheet.js";
 
 const { PI, atan2, cos, hypot, max, min, round, sin, sqrt } = Math;
@@ -23,6 +23,7 @@ export const holds = (p, way = p.orbit) => breaks[way].every((name) => !p[name])
 export class Orbit {
   t = 0;
   #n = 0;
+  #steps = new Steps(STEP);
   constructor(params) {
     this.params = params;
     this.glide = new Glide(dials(params));
@@ -51,7 +52,7 @@ export class Orbit {
     return [(inward * x - round_ * y) / r, (inward * y + round_ * x) / r];
   }
   advance(by) {
-    const to = round((this.t + by) / STEP + 1e-6);
+    const to = this.#n + this.#steps.due(by);
     const w1 = 1 / (2 - 2 ** (1 / 3));
     const parts = [w1, 1 - 2 * w1, w1];
     while (this.#n < to) {
@@ -238,9 +239,9 @@ export function course(c, box, theme, frame) {
   const last = history.at(-2);
   const turned = ((last % 360) + 360) % 360;
   const own = {
-    turn: { title: box[2] < 230 ? `L: ${signed(quantity.turn, 3)}` : `Angular momentum: ${signed(quantity.turn, 3)} J s`, least: 0.5, lines: [{ parts: get(1), colour: mine }] },
+    turn: { title: [`Angular momentum: ${signed(quantity.turn, 3)} J s`, `L: ${signed(quantity.turn, 3)}`], least: 0.5, lines: [{ parts: get(1), colour: mine }] },
     wait: { title: `Energy: ${signed(quantity.wait, 3)} J`, least: 1, lines: [{ parts: get(2), colour: theme.soft, width: 1.4, name: "motion" }, { parts: get(3), colour: theme.soft, width: 1.4, dash: [3, 3], name: "stored" }, { parts: get(4), colour: mine, name: "both" }] },
-    hidden: { title: `The orbit points to ${round(turned)}°`, least: 40, lines: [{ parts: get(5), colour: mine, name: "which way, in degrees" }] },
+    hidden: { title: [`The orbit points to ${round(turned)}°`, `Points to ${round(turned)}°`], least: 40, lines: [{ parts: get(5), colour: mine, name: box[2] < 190 ? "in degrees" : "which way, in degrees" }] },
   };
   chart(c, box, theme, { t, changed, ...own[way] });
 }

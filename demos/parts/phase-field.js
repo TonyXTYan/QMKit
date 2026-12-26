@@ -3,9 +3,10 @@
 // The wave lives on the points of a square lattice and the field A on the links between them, as in lattice gauge theory: a hop along a link brings the phase e^(−iqA dx). Each hop is an
 // exact turn of two points, so nothing is lost, and the two waves are worked out apart from each other. What a symmetry makes of each term of the Lagrangian is in phase-law.js.
 
+import { Steps } from "./glide.js";
 import { TERMS, changeOf } from "./phase-law.js";
 
-const { PI, abs, cos, cosh, exp, max, min, round, sin, sinh, sqrt } = Math;
+const { PI, abs, cos, cosh, exp, max, min, sin, sinh, sqrt } = Math;
 
 export const N = 60;
 export const SIZE = 6; // half the table's side, in metres
@@ -108,6 +109,7 @@ const FIRST = [{ x: -1.3, y: 1.1, a: 2.4 }, { x: 1.4, y: -0.6, a: -2.4 }];
 export class Phases {
   t = 0;
   #n = 0;
+  #steps = new Steps(STEP);
   constructor(params) {
     this.params = params;
     this.from = this.to = this.#pairs(params);
@@ -190,7 +192,7 @@ export class Phases {
     return this.from + (this.to - this.from) * smooth((t - this.changed) / RAMP);
   }
   advance(by) {
-    const to = round((this.t + by) / STEP + 1e-6);
+    const to = this.#n + this.#steps.due(by);
     while (this.#n < to) {
       const pairs = this.#now(this.t + STEP / 2);
       this.mine.step(STEP, pairs);

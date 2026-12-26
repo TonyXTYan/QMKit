@@ -5,6 +5,8 @@
 // Each floor has one coordinate along which it can be moved: the angle φ of the bowl, and x in the valley. A symmetry moves that by ξ and the time by τ, both constant. Then
 //     Q = ξ ∂ℒ/∂u̇ − τ (Σ v ∂ℒ/∂v − ℒ)     and     dQ/dt = ξ ∂ℒ/∂u + τ ∂ℒ/∂t .
 
+import { Steps } from "./glide.js";
+
 const { abs, atan2, cos, hypot, max, min, sin } = Math;
 
 // --- a little algebra ------------------------------------------------------------------------------------------------------------
@@ -136,7 +138,8 @@ const smooth = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * v * (10 - 15 * v + 6 * 
 
 export class Rolling {
   t = 0;
-  #n = 0; // steps so far
+  #n = 0;
+  #steps = new Steps(STEP); // steps so far
   constructor(params) {
     this.params = params;
     this.floor = floorOf(params);
@@ -215,7 +218,7 @@ export class Rolling {
     if (past.length > (KEEP / STEP / EVERY) + 1) past.shift();
   }
   advance(by) {
-    const to = Math.round((this.t + by) / STEP + 1e-6);
+    const to = this.#n + this.#steps.due(by);
     while (this.#n < to) {
       this.#step();
       const { at, floor } = this;

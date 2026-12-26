@@ -7,7 +7,7 @@ import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { Run } from "../../../demos/kit/run.js";
 import { generation, minds, sums } from "../../../demos/parts/everything.js";
 import { FAMILIES, foretold, madeOf, massOf, members, okubo } from "../../../demos/parts/families.js";
-import { RUNNERS, speedOf } from "../../../demos/parts/hat.js";
+import { Hat, RUNNERS, speedOf } from "../../../demos/parts/hat.js";
 import { particle } from "../../../demos/parts/standard-model.js";
 import { $, parse, run as pass, settle as watch } from "../page.mjs";
 
@@ -153,4 +153,24 @@ for (const family of Object.keys(FAMILIES)) for (const kinds of ["2", "3", "4"])
     view.destroy();
   }
 }
+// The size of the Higgs field is where the field comes to rest, also in a tipped hat and in the heat
+for (const [heat, tip] of [[160, 1], [230, 0.5], [0, 1], [80, 0.3]]) {
+  const hat = new Hat({ chapter: "hidden", heat, tip, energy: 200 }, { random: () => 0.5 });
+  for (let i = 0; i < 800; i++) hat.advance(0.025);
+  const { re, im, size, masses } = hat.frame();
+  near(Math.hypot(re[0], im[0]), size, 1e-3);
+  near(masses[4], particle("W").mass * size, 1e-9);
+}
+
+// A screen with more frames a second shows the same motion
+for (const chapter of ["view", "local", "weak", "colour", "hidden"]) {
+  const [slow, ...others] = [30, 60, 120, 144].map((rate) => {
+    const run = new Run(lab, { chapter }, { seed: 1 });
+    for (let i = 0; i < 3 * rate; i++) run.advance(1.1 / rate);
+    return JSON.stringify(run.frame, (key, v) => (ArrayBuffer.isView(v) ? [...v] : v));
+  });
+  assert.equal(JSON.parse(slow).t.toFixed(3), "3.300");
+  for (const it of others) assert.ok(it === slow, `${chapter} goes by the time and not by the screen`);
+}
+
 console.log("symmetry: a field makes up for turns of every kind, the families are complete, and the map adds up");

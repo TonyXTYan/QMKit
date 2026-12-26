@@ -7,7 +7,7 @@
 import { pixels, polyline } from "../kit/draw.js";
 import { level } from "../kit/plain.js";
 import { linear } from "../kit/style.js";
-import { chart, linesOf, since, words } from "./glide.js";
+import { Steps, chart, linesOf, since, words } from "./glide.js";
 import { drawSheet, say } from "./law-sheet.js";
 import { lay } from "./pair-view.js";
 import { within } from "./steps.js";
@@ -191,6 +191,7 @@ const first = ({ chapter, mix }) => FIRST[chapter].map((it) => ({ ...it, mix: ch
 export class Turned {
   t = 0;
   #n = 0;
+  #steps = new Steps(STEP);
   constructor(params) {
     this.params = params;
     this.kind = params.chapter;
@@ -276,7 +277,7 @@ export class Turned {
     return this.from + (this.to - this.from) * u * u * (3 - 2 * u);
   }
   advance(by) {
-    const to = round((this.t + by) / STEP + 1e-6);
+    const to = this.#n + this.#steps.due(by);
     while (this.#n < to) {
       const split = this.#now(this.t + STEP / 2);
       this.mine.step(STEP, split);
@@ -491,7 +492,7 @@ export function course(c, box, theme, frame) {
   const get = (i) => linesOf(history, 5, i, max(t - 14, frame.copied));
   const [keep, broke] = theme.apart;
   chart(c, box, theme, {
-    title: "What the copy is made of", t, changed, least: 0.85, floor: 0,
+    title: ["What the copy is made of", "Made of", "Of it"], t, changed, least: 0.85, floor: 0,
     lines: [...NAMES[chapter].map((name, i) => ({ parts: get(2 + i), colour: huesOf(theme, chapter)[i], width: 2, name })), { parts: linesOf(history, 5, 1, t - 14), colour: frame.apart > 0.01 ? broke : keep, width: 1.8, dash: [4, 3], name: n > 2 && box[2] < 260 ? "astray" : "gone astray" }],
   });
 }

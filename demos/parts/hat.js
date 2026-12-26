@@ -3,10 +3,11 @@
 //
 // The map is a picture of that, with φ, its size v and a rubbing that takes the heat away, in units of their own. What the particles weigh is the real thing: v is 246 GeV when it is
 // cold, and each mass goes as the size of φ. How the size falls as it gets hot is the simplest estimate, v² = 1 − T²/T₀², with T₀ = 160 GeV.
+// A tipped hat has one lowest point, a little further out, and then that is the size.
 
 import { disc, pixels, polyline } from "../kit/draw.js";
 import { HUES, hues, level } from "../kit/plain.js";
-import { since, words } from "./glide.js";
+import { Steps, fitting, since, words } from "./glide.js";
 import { drawSheet, say } from "./law-sheet.js";
 import { lay } from "./pair-view.js";
 import { nameOf, particle } from "./standard-model.js";
@@ -16,7 +17,17 @@ export const N = 48;
 const STEP = 1 / 40;
 const [SPREAD, DEEP, RUB] = [9, 10, 1.1]; // how strongly neighbours pull, how deep the hat is, how fast a swing dies away
 export const HOT = 160; // GeV
-export const sizeAt = (T) => sqrt(max(0, 1 - (T / HOT) ** 2));
+const TIP = 3; // how steep a hat is that is tipped all the way
+/** What the brim's radius squared is at a temperature. Below nought the hat is a bowl. */
+const brim = (T) => 1 - (T / HOT) ** 2;
+/** Where the field comes to rest: the lowest point of the hat, which a tip moves outwards. DEEP (r² − brim) r = TIP · tip */
+export function sizeAt(T, tip = 0) {
+  const [g, q] = [brim(T), (TIP * tip) / DEEP];
+  if (!q) return sqrt(max(0, g));
+  let r = 2; // beyond it, so that Newton's steps come down to it
+  for (let i = 0; i < 30; i++) r -= (r * (r * r - g) - q) / (3 * r * r - g);
+  return r;
+}
 /** Who runs the race, with the mass each has when it is cold, in GeV. */
 export const RUNNERS = [["A", 0], ["g", 0], ["e", particle("e").mass], ["b", particle("b").mass], ["W+", particle("W").mass], ["Z", particle("Z").mass], ["t", particle("t").mass]].map(([id, m]) => ({ id, m, name: nameOf(id) }));
 export const speedOf = (m, E) => (m >= E ? null : sqrt(1 - (m / E) ** 2));
@@ -24,6 +35,7 @@ export const speedOf = (m, E) => (m >= E ? null : sqrt(1 - (m / E) ** 2));
 export class Hat {
   t = 0;
   #n = 0;
+  #steps = new Steps(STEP);
   constructor(params, { random }) {
     this.params = params;
     this.random = random;
@@ -31,23 +43,22 @@ export class Hat {
     this.im = Float64Array.from({ length: N * N }, () => 0.02 * (random() - 0.5));
     [this.vr, this.vi, this.fr, this.fi] = [0, 1, 2, 3].map(() => new Float64Array(N * N));
     this.heat = params.heat;
-    this.size = sizeAt(this.heat);
+    this.size = sizeAt(this.heat, params.tip);
     this.race();
     this.seen = { tip: since(null, params.tip > 0, -Infinity), kept: since(null, !params.tip, -Infinity) };
   }
   advance(by) {
-    const to = round((this.t + by) / STEP + 1e-6);
-    const { re, im, vr, vi, fr, fi, random } = this;
+    const to = this.#n + this.#steps.due(by);
+    const { re, im, vr, vi, fr, fi, random, params: { tip } } = this;
     while (this.#n < to) {
       this.heat += (this.params.heat - this.heat) * (1 - exp(-STEP / 0.5));
-      const goal = sizeAt(this.heat) ** 2 - max(0, (this.heat / HOT) ** 2 - 1); // below nought it is a bowl
+      const goal = brim(this.heat);
       const shake = 0.5 * sqrt(this.heat / HOT) * sqrt(STEP);
-      const { tip } = this.params;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const q = j * N + i;
         const [l, r, u, d] = [j * N + ((i + N - 1) % N), j * N + ((i + 1) % N), ((j + N - 1) % N) * N + i, ((j + 1) % N) * N + i];
         const pull = DEEP * (re[q] * re[q] + im[q] * im[q] - goal);
-        fr[q] = SPREAD * (re[l] + re[r] + re[u] + re[d] - 4 * re[q]) - pull * re[q] + tip * 3;
+        fr[q] = SPREAD * (re[l] + re[r] + re[u] + re[d] - 4 * re[q]) - pull * re[q] + TIP * tip;
         fi[q] = SPREAD * (im[l] + im[r] + im[u] + im[d] - 4 * im[q]) - pull * im[q];
       }
       const slow = 1 - RUB * STEP;
@@ -57,7 +68,7 @@ export class Hat {
         re[q] += STEP * vr[q];
         im[q] += STEP * vi[q];
       }
-      this.size = sizeAt(this.heat);
+      this.size = sizeAt(this.heat, tip);
       if (this.at[0] < 1) this.at = this.at.map((x, k) => min(1, x + 0.24 * (speedOf(RUNNERS[k].m * this.size, this.params.energy) ?? 0) * STEP));
       else if ((this.rest += STEP) > 1.6) this.race(); // light is there: a look at who is behind, and again
       this.t = ++this.#n * STEP;
@@ -73,7 +84,7 @@ export class Hat {
     if (params.energy !== this.params.energy) this.race();
     this.params = params;
     const when = this.t === 0 ? -Infinity : this.t;
-    if (this.t === 0) [this.heat, this.size] = [params.heat, sizeAt(params.heat)];
+    if (this.t === 0) [this.heat, this.size] = [params.heat, sizeAt(params.heat, params.tip)];
     this.seen = { tip: since(this.seen.tip, params.tip > 0, when), kept: since(this.seen.kept, !params.tip, when) };
     return true;
   }
@@ -126,8 +137,8 @@ const css = (theme, angle) => { // a hue of the map as a colour for a dot
   return `rgb(${[0, 1, 2].map((k) => level(hues[hue + k] * (theme.light ? 0.75 : 1))).join(" ")})`;
 };
 /** The hat, seen from above at a slant, with a dot for φ at each of some places. */
-function hat(c, [x, y, s], theme, { re, im, size, heat, tip }) {
-  const goal = size ** 2 - max(0, (heat / HOT) ** 2 - 1);
+function hat(c, [x, y, s], theme, { re, im, heat, tip }) {
+  const goal = brim(heat);
   const high = (u, v) => 0.55 * ((u * u + v * v - goal) ** 2 - 0.35) - 0.28 * tip * u;
   const [cx, cy, k] = [x + s / 2, y + 0.55 * s, 0.33 * s];
   const spot = (u, v) => [cx + u * k, cy + 0.42 * v * k - 0.62 * k * min(high(u, v), 1.6)];
@@ -155,7 +166,7 @@ export function course(c, [x, y, w, h], theme, { at, masses, energy }) {
   const top = y + 20;
   const lane = min(34, (h - 22) / RUNNERS.length);
   const size = min(small ? 10 : 12, 0.82 * lane);
-  words(c, `A race, ${energy} GeV each`, x, y + 11, theme.ink, small ? 11 : 13);
+  words(c, fitting(c, [`A race, ${energy} GeV each`, `Race, ${energy} GeV`], w, small ? 11 : 13), x, y + 11, theme.ink, small ? 11 : 13);
   const [name, mass] = [small ? 26 : 34, small ? 0 : 66];
   const long = w - name - mass - 8;
   RUNNERS.forEach((it, k) => {

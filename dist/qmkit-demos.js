@@ -32268,9 +32268,7 @@ function chart(c, [x, y, w, h], theme, { title, t, past = 14, lines, least = 1, 
   const [top, tall] = [y + 22, h - 44];
   c.textAlign = "left";
   c.textBaseline = "alphabetic";
-  c.font = `${small ? 11 : 13}px ${SANS}`;
-  c.fillStyle = theme.ink;
-  c.fillText(title, x, y + 11);
+  words(c, fitting(c, [title].flat(), w, small ? 11 : 13), x, y + 11, theme.ink, small ? 11 : 13);
   if (tall < 16) return;
   const px = (when) => x + ((when - t + past) / past) * (w - 6);
   const py = (v) => top + tall * (0.5 - (held(v) - mid) / span);
@@ -32284,17 +32282,15 @@ function chart(c, [x, y, w, h], theme, { title, t, past = 14, lines, least = 1, 
   for (const { parts, colour, width = 2.5, dash = [] } of lines) for (const part of parts) if (part.length > 1) polyline(c, part.map(([when, v]) => [px(when), py(v)]), colour, width, dash);
   const low = y + h - 6;
   const named = lines.filter((it) => it.name);
-  const size = small ? 10 : 12;
+  const [size, key, gap] = small ? [10, 11, 6] : [12, 17, 10];
   c.font = `${size}px ${SANS}`;
+  const wide = named.map(({ name }) => key + 5 + c.measureText(name).width);
+  if (wide.reduce((a, b) => a + b, gap * (wide.length - 1)) > w) return; // no names at all are better than half of them: the chart beside the words has them too
   let at = x;
-  const wide = named.map(({ name }) => 22 + 0.56 * size * name.length + 10);
-  const by = min(1, w / wide.reduce((a, b) => a + b, 0));
-  c.font = `${max(8, size * by)}px ${SANS}`;
   named.forEach(({ name, colour, width = 2.5, dash = [] }, i) => {
-    polyline(c, [[at, low - 4], [at + 17 * by, low - 4]], colour, width, dash);
-    c.fillStyle = theme.soft;
-    c.fillText(name, at + 22 * by, low);
-    at += wide[i] * by;
+    polyline(c, [[at, low - 4], [at + key, low - 4]], colour, width, dash);
+    words(c, name, at + key + 5, low, theme.soft, size);
+    at += wide[i] + gap;
   });
 }
 
@@ -32312,6 +32308,11 @@ function arrow(c, x, y, dx, dy, colour, width = 1.5) {
   c.fillStyle = colour;
   c.fill();
 }
+/** The first of some wordings that is no wider than `w`, or else the last one. */
+function fitting(c, wordings, w, size) {
+  c.font = `${size}px ${SANS}`;
+  return wordings.find((s) => c.measureText(s).width <= w) ?? wordings.at(-1);
+}
 const words = (c, text, x, y, colour, size = 13, align = "left") => {
   c.font = `${size}px ${SANS}`;
   c.textAlign = align;
@@ -32319,7 +32320,7 @@ const words = (c, text, x, y, colour, size = 13, align = "left") => {
   c.fillStyle = colour;
   c.fillText(text, x, y);
 };
-return { RAMP, Glide, since, linesOf, chart, arrow, words };
+return { RAMP, Glide, since, linesOf, chart, arrow, fitting, words };
 })();
 
 // demos/parts/orbit.js
@@ -32564,9 +32565,9 @@ function course(c, box, theme, frame) {
   const last = history.at(-2);
   const turned = ((last % 360) + 360) % 360;
   const own = {
-    turn: { title: box[2] < 230 ? `L: ${signed(quantity.turn, 3)}` : `Angular momentum: ${signed(quantity.turn, 3)} J s`, least: 0.5, lines: [{ parts: get(1), colour: mine }] },
+    turn: { title: [`Angular momentum: ${signed(quantity.turn, 3)} J s`, `L: ${signed(quantity.turn, 3)}`], least: 0.5, lines: [{ parts: get(1), colour: mine }] },
     wait: { title: `Energy: ${signed(quantity.wait, 3)} J`, least: 1, lines: [{ parts: get(2), colour: theme.soft, width: 1.4, name: "motion" }, { parts: get(3), colour: theme.soft, width: 1.4, dash: [3, 3], name: "stored" }, { parts: get(4), colour: mine, name: "both" }] },
-    hidden: { title: `The orbit points to ${round(turned)}°`, least: 40, lines: [{ parts: get(5), colour: mine, name: "which way, in degrees" }] },
+    hidden: { title: [`The orbit points to ${round(turned)}°`, `Points to ${round(turned)}°`], least: 40, lines: [{ parts: get(5), colour: mine, name: box[2] < 190 ? "in degrees" : "which way, in degrees" }] },
   };
   chart(c, box, theme, { t, changed, ...own[way] });
 }
@@ -33310,9 +33311,9 @@ function course(c, box, theme, frame) {
   const [keep, broke] = theme.apart;
   const from = t - 14;
   const [one, two] = [linesOf(history, 3, 1, from), linesOf(history, 3, 2, chapter === "view" ? from : Math.max(from, copied))];
-  if (chapter === "phase") chart(c, box, theme, { title: `Amount of electron: ${frame.number.toFixed(2)}`, t, changed, least: 0.5, lines: [{ parts: one, colour: keep, name: "the electron" }, { parts: two, colour: theme.ink, width: 1.6, dash: [3, 4], name: "its copy" }] });
+  if (chapter === "phase") chart(c, box, theme, { title: [`Amount of electron: ${frame.number.toFixed(2)}`, `Amount: ${frame.number.toFixed(2)}`], t, changed, least: 0.5, lines: [{ parts: one, colour: keep, name: "the electron" }, { parts: two, colour: theme.ink, width: 1.6, dash: [3, 4], name: "its copy" }] });
   else if (chapter === "view") chart(c, box, theme, { title: "Height in the lift", t, changed, least: 2, clip: [-2.2, 2.2], lines: [{ parts: one, colour: keep, name: "the ball" }, { parts: two, colour: broke, width: 1.6, dash: [3, 4], name: "the equation" }] });
-  else chart(c, box, theme, { title: `Astray: ${round(100 * frame.apart)}%`, t, changed, least: 0.3, floor: 0, lines: [{ parts: one, colour: one.some((part) => part.some(([, v]) => v > 0.01)) ? broke : keep, name: "part of the copy elsewhere" }] });
+  else chart(c, box, theme, { title: `Astray: ${round(100 * frame.apart)}%`, t, changed, least: 0.3, floor: 0, lines: [{ parts: one, colour: one.some((part) => part.some(([, v]) => v > 0.01)) ? broke : keep, name: box[2] < 190 ? "elsewhere" : "part of the copy elsewhere" }] });
 }
 
 /** What a hand does on the second picture: turns every phase like a dial, turns some of them, or pulls the lift. */
@@ -33628,13 +33629,13 @@ function course(c, box, theme, frame) {
   const mine = theme.apart[kept[way].is ? 0 : 1];
   const get = (i) => linesOf(history, 13, col + i, from);
   const [title, one, two, all] = {
-    shift: [`Total momentum: (${quantity.shift.map((v) => signed(v, 2)).join(", ")}) kg m/s`, "one, upwards", "the other", "both"],
+    shift: [`Total momentum: (${quantity.shift.map((v) => signed(v, 2)).join(", ")}) kg m/s`, box[2] < 190 ? "one" : "one, upwards", "the other", "both"],
     turn: [`Angular momentum: ${signed(quantity.turn, 2)} J s`, "one", "the other", "both"],
     push: ["How far to the right they are", "one", "the other", "their middle"],
     wait: [`Energy: ${quantity.wait.toFixed(2)} J`, "motion", "stored", "both"],
   }[way];
   chart(c, box, theme, {
-    title: box[2] < 230 ? title.replace("Total momentum", "P").replace("Angular momentum", "L").replace(" kg m/s", "") : title, t, changed, least: 1,
+    title: [title, title.replace("Total momentum", "P").replace("Angular momentum", "L").replace(" kg m/s", ""), title.split(" they")[0]], t, changed, least: 1,
     lines: [{ parts: get(0), colour: theme.soft, width: 1.4, name: one }, { parts: get(1), colour: theme.soft, width: 1.4, dash: [3, 3], name: two }, { parts: get(2), colour: mine, name: all }],
   });
 }
@@ -33775,6 +33776,7 @@ const it_ = define({
     throw: range("Speed at the start", [0, 1.2, 0.05], 1, { advanced: true, when: only("ball", "phase"), text: (v) => `${places(v)}×`, note: "It starts anew with this." }),
   },
   modes: "chapter",
+  compact: true,
   clock: { unit: "s", pace: ({ chapter }) => (chapter === "ball" ? 1.35 : chapter === "orbit" ? 1.6 : 1.1), step: 0.25 },
   still: 4,
   ...steps(STEPS, {
@@ -33784,7 +33786,6 @@ const it_ = define({
   buttons: [
     { label: "Break it", main: true, play: true, when: fine, set: breaking },
     { label: "Mend it", main: true, play: true, when: (p) => !fine(p), set: mending },
-    { label: "Start again", act: "again", play: true, when: only("pair", "orbit") },
     { label: "New copy", act: "again", play: true, when: phase },
   ],
   words: [STORY, "Emmy Noether proved in 1918 that each continuous symmetry keeps something. Shifts keep momentum, turns angular momentum, waiting energy, and turning the phase of the electron its charge. Break the symmetry and the equation shows which term is guilty, and how fast the quantity goes."],
@@ -52445,7 +52446,7 @@ const m_demos_parts_eightfold_js = (() => {
 
 const { disc, polyline } = m_demos_kit_draw_js;
 const { CALLED, FAMILIES, QUARKS, beside, foretold, madeOf, massOf, members } = m_demos_parts_families_js;
-const { words } = m_demos_parts_glide_js;
+const { fitting, words } = m_demos_parts_glide_js;
 const { drawSheet, say } = m_demos_parts_law_sheet_js;
 const { within } = m_demos_parts_steps_js;
 
@@ -52635,7 +52636,7 @@ function card(c, [x, y, w, h], theme, frame) {
   });
   const small = h < 120;
   const at = x + of * 2.35 * r + 12;
-  words(c, "Tap a quark", at, y + r + 5, theme.soft, small ? 10 : 12);
+  if (x + w - at > 58) words(c, "Tap a quark", at, y + r + 5, theme.soft, small ? 10 : 12);
   const its = FAMILIES[family].all.filter((it) => found.includes(it.name));
   const top = y + 2 * r + (small ? 16 : 26);
   const step = small ? 13 : 19;
@@ -52652,8 +52653,8 @@ function card(c, [x, y, w, h], theme, frame) {
     const charge = round(it.charge);
     const facts = `charge ${charge > 0 ? "+" : charge < 0 ? "−" : ""}${abs(charge)}, spin ${spin}${mass === null ? "" : `, ${round(mass)} MeV`}`;
     const wide = small ? 40 : 62;
-    words(c, facts, x + wide, line, theme.ink, small ? 11 : 13);
-    words(c, known ? `found in ${it.year}` : it.year ? `not found yet in ${year}` : "nobody has seen it yet", x + wide, line + (small ? 12 : 16), theme.soft, small ? 10 : 12);
+    words(c, fitting(c, [facts, facts.replace("charge ", ""), facts.replace(/charge (.+), spin .+?(, |$)/, "$1$2")], w - wide, small ? 11 : 13), x + wide, line, theme.ink, small ? 11 : 13);
+    words(c, fitting(c, known ? [`found in ${it.year}`] : it.year ? [`not found yet in ${year}`, "not found yet"] : ["nobody has seen it yet", "not seen yet"], w - wide, small ? 10 : 12), x + wide, line + (small ? 12 : 16), theme.soft, small ? 10 : 12);
     line += small ? 28 : 42;
   });
 }
@@ -52661,7 +52662,7 @@ function card(c, [x, y, w, h], theme, frame) {
 function course(c, [x, y, w, h], theme, { family, kinds, weight, year, found }) {
   const all = members(family, kinds).filter((it) => it.mass !== null);
   const small = w < 230 || h < 110;
-  words(c, small ? "Weight, by strange quarks" : "What they weigh, by how many strange quarks", x, y + 11, theme.ink, small ? 11 : 13);
+  words(c, fitting(c, ["What they weigh, by how many strange quarks", "Weight, by strange quarks", "MeV, by strange"], w - 34, small ? 11 : 13), x, y + 11, theme.ink, small ? 11 : 13);
   const masses = all.map((it) => massOf(family, it, weight));
   const guess = family === "ten" ? foretold(weight) : null;
   let [lo, hi] = [min(...masses, 900), max(...masses, 1500)];
@@ -52690,7 +52691,7 @@ function course(c, [x, y, w, h], theme, { family, kinds, weight, year, found }) 
     disc(c, px(it.strange), py(masses[i]), on ? 6 : 4, known ? (on ? theme.apart[0] : theme.strong) : theme.paper, known ? theme.paper : theme.soft, 1.3);
   });
   for (let n = 0; n <= most; n++) words(c, String(n), px(n), top + tall + 14, theme.soft, small ? 9 : 11, "center");
-  words(c, "MeV", x + w, y + 11, theme.soft, small ? 9 : 11, "right");
+  if (w > 170) words(c, "MeV", x + w, y + 11, theme.soft, small ? 9 : 11, "right");
 }
 function draw(c, state) {
   const { frame, theme, hands, keep } = state;
@@ -52769,7 +52770,7 @@ const m_demos_parts_everything_js = (() => {
 const { disc, polyline } = m_demos_kit_draw_js;
 const { level } = m_demos_kit_plain_js;
 const { linear } = m_demos_kit_style_js;
-const { arrow, since, words } = m_demos_parts_glide_js;
+const { arrow, fitting, since, words } = m_demos_parts_glide_js;
 const { drawSheet, say } = m_demos_parts_law_sheet_js;
 const { FERMIONS, particle } = m_demos_parts_standard_model_js;
 
@@ -52961,7 +52962,7 @@ function map(c, [x, y, w, h], theme, frame) {
 function course(c, [x, y, w, h], theme, { without }) {
   const all = sums();
   const small = h < 120 || w < 180;
-  words(c, small ? "They need each other" : "Quarks and leptons need each other", x, y + 11, theme.ink, small || w < 230 ? 11 : 13);
+  words(c, fitting(c, ["Quarks and leptons need each other", "They need each other", "Both needed"], w, small || w < 230 ? 11 : 13), x, y + 11, theme.ink, small || w < 230 ? 11 : 13);
   const items = [["weak² × Y", 0, 1.3], ["Y × Y × Y", 1, 7.5]];
   const [top, tall] = [y + 24, h - 24];
   const one = tall / 2;
@@ -53005,7 +53006,7 @@ const m_demos_parts_hat_js = (() => {
 
 const { disc, pixels, polyline } = m_demos_kit_draw_js;
 const { HUES, hues, level } = m_demos_kit_plain_js;
-const { since, words } = m_demos_parts_glide_js;
+const { fitting, since, words } = m_demos_parts_glide_js;
 const { drawSheet, say } = m_demos_parts_law_sheet_js;
 const { lay } = m_demos_parts_pair_view_js;
 const { nameOf, particle } = m_demos_parts_standard_model_js;
@@ -53154,7 +53155,7 @@ function course(c, [x, y, w, h], theme, { at, masses, energy }) {
   const top = y + 20;
   const lane = min(34, (h - 22) / RUNNERS.length);
   const size = min(small ? 10 : 12, 0.82 * lane);
-  words(c, `A race, ${energy} GeV each`, x, y + 11, theme.ink, small ? 11 : 13);
+  words(c, fitting(c, [`A race, ${energy} GeV each`, `Race, ${energy} GeV`], w, small ? 11 : 13), x, y + 11, theme.ink, small ? 11 : 13);
   const [name, mass] = [small ? 26 : 34, small ? 0 : 66];
   const long = w - name - mass - 8;
   RUNNERS.forEach((it, k) => {
@@ -53682,7 +53683,7 @@ function course(c, box, theme, frame) {
   const get = (i) => linesOf(history, 5, i, max(t - 14, frame.copied));
   const [keep, broke] = theme.apart;
   chart(c, box, theme, {
-    title: "What the copy is made of", t, changed, least: 0.85, floor: 0,
+    title: ["What the copy is made of", "Made of", "Of it"], t, changed, least: 0.85, floor: 0,
     lines: [...NAMES[chapter].map((name, i) => ({ parts: get(2 + i), colour: huesOf(theme, chapter)[i], width: 2, name })), { parts: linesOf(history, 5, 1, t - 14), colour: frame.apart > 0.01 ? broke : keep, width: 1.8, dash: [4, 3], name: n > 2 && box[2] < 260 ? "astray" : "gone astray" }],
   });
 }
@@ -53878,7 +53879,7 @@ const it_ = define({
   backends: ["js"],
   thumb: { from: 0.5, to: 7, params: { chapter: "colour", carriers: "on" }, width: 620 },
   params: {
-    chapter: choice("The step", [["view", "Gravity"], ["local", "Light"], ["weak", "Weak force"], ["colour", "Strong force"], ["hidden", "Higgs"], ["eightfold", "Eightfold way"], ["model", "Everything"]], "local"),
+    chapter: choice("The step", [["view", "Gravity"], ["local", "Light"], ["weak", "Weak"], ["colour", "Strong"], ["hidden", "Higgs"], ["eightfold", "Eightfold way"], ["model", "Everything"]], "local"),
     moves: choice("The lift", [["shaken", "Shaken"], ["faster", "Faster and faster"], ["hand", "Only by hand"]], "shaken", { when: view }),
     gravity: choice("The field g", [["off", "Left out"], ["on", "Let in"]], "off", { when: view }),
     amount: range("How hard", [0.2, 1.2, 0.05], 1, { when: view, off: ({ moves }) => moves === "hand", text: (v) => `${places(v)}×` }),
@@ -53906,6 +53907,7 @@ const it_ = define({
     throw: range("Speed at the start", [0, 1.2, 0.05], 1, { advanced: true, when: local, text: (v) => `${places(v)}×`, note: "It starts anew with this." }),
   },
   modes: "chapter",
+  compact: true,
   clock: { unit: "s", pace: () => 1.1, step: 0.25 },
   still: 4,
   ...steps(STEPS, {

@@ -165,4 +165,15 @@ for (const given of [...["shift", "turn", "push", "wait"].map((together) => ({ c
     }
   }
 }
+// A screen with more frames a second shows the same motion
+for (const chapter of ["ball", "pair", "orbit", "phase"]) {
+  const [slow, ...others] = [30, 60, 120, 144].map((rate) => {
+    const run = new Run(noether, { chapter }, { seed: 1 });
+    for (let i = 0; i < 3 * rate; i++) run.advance(1.1 / rate);
+    return JSON.stringify(run.frame, (key, v) => (ArrayBuffer.isView(v) ? [...v] : v));
+  });
+  assert.equal(JSON.parse(slow).t.toFixed(3), "3.300");
+  for (const it of others) assert.ok(it === slow, `${chapter} goes by the time and not by the screen`);
+}
+
 console.log("noether: the laws follow from the Lagrangian, and the ball, the two bodies, the planet and the electron obey them");

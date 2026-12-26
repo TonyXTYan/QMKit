@@ -56,6 +56,20 @@ export function linesOf(rows, width, column, from) {
   return out;
 }
 
+/** How many whole steps of `step` seconds are due. What a frame asks for beyond them, or short of them, counts for the next one, so that it runs as fast on every screen. */
+export class Steps {
+  #left = 0; // in steps
+  constructor(step) {
+    this.step = step;
+  }
+  due(by) {
+    const all = this.#left + by / this.step;
+    const n = max(0, Math.round(all + 1e-6));
+    this.#left = all - n;
+    return n;
+  }
+}
+
 /**
  * The last `past` seconds: `lines`, each with its `parts` (lists of [time, value]), `colour`, `name` and perhaps `width` and `dash`; `least`, the smallest range to show; `floor`, where
  * the range begins, if it should; `clip`, the values that it goes no further than; `changed`, when a setting began to change, shown as a band.
@@ -72,9 +86,7 @@ export function chart(c, [x, y, w, h], theme, { title, t, past = 14, lines, leas
   const [top, tall] = [y + 22, h - 44];
   c.textAlign = "left";
   c.textBaseline = "alphabetic";
-  c.font = `${small ? 11 : 13}px ${SANS}`;
-  c.fillStyle = theme.ink;
-  c.fillText(title, x, y + 11);
+  words(c, fitting(c, [title].flat(), w, small ? 11 : 13), x, y + 11, theme.ink, small ? 11 : 13);
   if (tall < 16) return;
   const px = (when) => x + ((when - t + past) / past) * (w - 6);
   const py = (v) => top + tall * (0.5 - (held(v) - mid) / span);
@@ -88,17 +100,15 @@ export function chart(c, [x, y, w, h], theme, { title, t, past = 14, lines, leas
   for (const { parts, colour, width = 2.5, dash = [] } of lines) for (const part of parts) if (part.length > 1) polyline(c, part.map(([when, v]) => [px(when), py(v)]), colour, width, dash);
   const low = y + h - 6;
   const named = lines.filter((it) => it.name);
-  const size = small ? 10 : 12;
+  const [size, key, gap] = small ? [10, 11, 6] : [12, 17, 10];
   c.font = `${size}px ${SANS}`;
+  const wide = named.map(({ name }) => key + 5 + c.measureText(name).width);
+  if (wide.reduce((a, b) => a + b, gap * (wide.length - 1)) > w) return; // no names at all are better than half of them: the chart beside the words has them too
   let at = x;
-  const wide = named.map(({ name }) => 22 + 0.56 * size * name.length + 10);
-  const by = min(1, w / wide.reduce((a, b) => a + b, 0));
-  c.font = `${max(8, size * by)}px ${SANS}`;
   named.forEach(({ name, colour, width = 2.5, dash = [] }, i) => {
-    polyline(c, [[at, low - 4], [at + 17 * by, low - 4]], colour, width, dash);
-    c.fillStyle = theme.soft;
-    c.fillText(name, at + 22 * by, low);
-    at += wide[i] * by;
+    polyline(c, [[at, low - 4], [at + key, low - 4]], colour, width, dash);
+    words(c, name, at + key + 5, low, theme.soft, size);
+    at += wide[i] + gap;
   });
 }
 
@@ -115,6 +125,11 @@ export function arrow(c, x, y, dx, dy, colour, width = 1.5) {
   c.closePath();
   c.fillStyle = colour;
   c.fill();
+}
+/** The first of some wordings that is no wider than `w`, or else the last one. */
+export function fitting(c, wordings, w, size) {
+  c.font = `${size}px ${SANS}`;
+  return wordings.find((s) => c.measureText(s).width <= w) ?? wordings.at(-1);
 }
 export const words = (c, text, x, y, colour, size = 13, align = "left") => {
   c.font = `${size}px ${SANS}`;

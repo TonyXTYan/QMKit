@@ -5,10 +5,10 @@
 // κ is a hook to the middle of the table, g a tilt of it, and k can swell and shrink with time.
 
 import { disc, polyline, signed } from "../kit/draw.js";
-import { Glide, arrow, chart, linesOf, since } from "./glide.js";
+import { Glide, Steps, arrow, chart, linesOf, since } from "./glide.js";
 import { drawSheet, plain, say } from "./law-sheet.js";
 
-const { PI, cos, hypot, round, sin, sqrt } = Math;
+const { PI, cos, hypot, sin, sqrt } = Math;
 const STEP = 1 / 240;
 const EVERY = 8;
 const KEEP = 16;
@@ -23,6 +23,7 @@ export const holds = (p, way = p.together) => breaks[way].every((name) => !p[nam
 export class Pair {
   t = 0;
   #n = 0;
+  #steps = new Steps(STEP);
   constructor(params) {
     this.params = params;
     this.glide = new Glide(dials(params));
@@ -49,7 +50,7 @@ export class Pair {
     return [pull * dx - now.hook * x1, pull * dy - now.hook * y1 - now.lean * M1, -pull * dx, -pull * dy - now.lean * m2];
   }
   advance(by) {
-    const to = round((this.t + by) / STEP + 1e-6);
+    const to = this.#n + this.#steps.due(by);
     const m2 = this.params.second;
     // Yoshida's fourth order: three steps of position, force, position
     const w1 = 1 / (2 - 2 ** (1 / 3));
@@ -254,13 +255,13 @@ export function course(c, box, theme, frame) {
   const mine = theme.apart[kept[way].is ? 0 : 1];
   const get = (i) => linesOf(history, 13, col + i, from);
   const [title, one, two, all] = {
-    shift: [`Total momentum: (${quantity.shift.map((v) => signed(v, 2)).join(", ")}) kg m/s`, "one, upwards", "the other", "both"],
+    shift: [`Total momentum: (${quantity.shift.map((v) => signed(v, 2)).join(", ")}) kg m/s`, box[2] < 190 ? "one" : "one, upwards", "the other", "both"],
     turn: [`Angular momentum: ${signed(quantity.turn, 2)} J s`, "one", "the other", "both"],
     push: ["How far to the right they are", "one", "the other", "their middle"],
     wait: [`Energy: ${quantity.wait.toFixed(2)} J`, "motion", "stored", "both"],
   }[way];
   chart(c, box, theme, {
-    title: box[2] < 230 ? title.replace("Total momentum", "P").replace("Angular momentum", "L").replace(" kg m/s", "") : title, t, changed, least: 1,
+    title: [title, title.replace("Total momentum", "P").replace("Angular momentum", "L").replace(" kg m/s", ""), title.split(" they")[0]], t, changed, least: 1,
     lines: [{ parts: get(0), colour: theme.soft, width: 1.4, name: one }, { parts: get(1), colour: theme.soft, width: 1.4, dash: [3, 3], name: two }, { parts: get(2), colour: mine, name: all }],
   });
 }

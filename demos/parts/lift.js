@@ -3,7 +3,9 @@
 //
 // Beside the ball goes a ghost, which moves as the passenger's equation says.
 
-const { abs, cos, round } = Math;
+import { Steps } from "./glide.js";
+
+const { abs, cos } = Math;
 const STEP = 1 / 240;
 const RAMP = 0.8;
 const [KEEP, EVERY] = [16, 12];
@@ -16,6 +18,7 @@ const EVEN = 0.2; // and how hard it is pushed if it only ever goes faster
 export class Lift {
   t = 0;
   #n = 0;
+  #steps = new Steps(STEP);
   constructor(params) {
     this.params = params;
     this.changed = -Infinity;
@@ -59,7 +62,7 @@ export class Lift {
     this.told = h;
   }
   advance(by) {
-    const to = round((this.t + by) / STEP + 1e-6);
+    const to = this.#n + this.#steps.due(by);
     while (this.#n < to) {
       const { lift, ghost, ball } = this;
       const field = this.params.gravity === "on";

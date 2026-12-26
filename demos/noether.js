@@ -130,6 +130,7 @@ export default define({
     throw: range("Speed at the start", [0, 1.2, 0.05], 1, { advanced: true, when: only("ball", "phase"), text: (v) => `${places(v)}×`, note: "It starts anew with this." }),
   },
   modes: "chapter",
+  oneRow: true,
   clock: { unit: "s", pace: ({ chapter }) => (chapter === "ball" ? 1.35 : chapter === "orbit" ? 1.6 : 1.1), step: 0.25 },
   still: 4,
   ...steps(STEPS, {
@@ -139,7 +140,6 @@ export default define({
   buttons: [
     { label: "Break it", main: true, play: true, when: fine, set: breaking },
     { label: "Mend it", main: true, play: true, when: (p) => !fine(p), set: mending },
-    { label: "Start again", act: "again", play: true, when: only("pair", "orbit") },
     { label: "New copy", act: "again", play: true, when: phase },
   ],
   words: [STORY, "Emmy Noether proved in 1918 that each continuous symmetry keeps something. Shifts keep momentum, turns angular momentum, waiting energy, and turning the phase of the electron its charge. Break the symmetry and the equation shows which term is guilty, and how fast the quantity goes."],

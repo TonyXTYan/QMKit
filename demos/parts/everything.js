@@ -4,7 +4,7 @@
 import { disc, polyline } from "../kit/draw.js";
 import { level } from "../kit/plain.js";
 import { linear } from "../kit/style.js";
-import { arrow, since, words } from "./glide.js";
+import { arrow, fitting, since, words } from "./glide.js";
 import { drawSheet, say } from "./law-sheet.js";
 import { FERMIONS, particle } from "./standard-model.js";
 
@@ -196,7 +196,7 @@ export function map(c, [x, y, w, h], theme, frame) {
 export function course(c, [x, y, w, h], theme, { without }) {
   const all = sums();
   const small = h < 120 || w < 180;
-  words(c, small ? "They need each other" : "Quarks and leptons need each other", x, y + 11, theme.ink, small || w < 230 ? 11 : 13);
+  words(c, fitting(c, ["Quarks and leptons need each other", "They need each other", "Both needed"], w, small || w < 230 ? 11 : 13), x, y + 11, theme.ink, small || w < 230 ? 11 : 13);
   const items = [["weak² × Y", 0, 1.3], ["Y × Y × Y", 1, 7.5]];
   const [top, tall] = [y + 24, h - 24];
   const one = tall / 2;

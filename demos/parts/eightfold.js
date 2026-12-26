@@ -2,7 +2,7 @@
 
 import { disc, polyline } from "../kit/draw.js";
 import { CALLED, FAMILIES, QUARKS, beside, foretold, madeOf, massOf, members } from "./families.js";
-import { words } from "./glide.js";
+import { fitting, words } from "./glide.js";
 import { drawSheet, say } from "./law-sheet.js";
 import { within } from "./steps.js";
 
@@ -192,7 +192,7 @@ export function card(c, [x, y, w, h], theme, frame) {
   });
   const small = h < 120;
   const at = x + of * 2.35 * r + 12;
-  words(c, "Tap a quark", at, y + r + 5, theme.soft, small ? 10 : 12);
+  if (x + w - at > 58) words(c, "Tap a quark", at, y + r + 5, theme.soft, small ? 10 : 12);
   const its = FAMILIES[family].all.filter((it) => found.includes(it.name));
   const top = y + 2 * r + (small ? 16 : 26);
   const step = small ? 13 : 19;
@@ -209,8 +209,8 @@ export function card(c, [x, y, w, h], theme, frame) {
     const charge = round(it.charge);
     const facts = `charge ${charge > 0 ? "+" : charge < 0 ? "−" : ""}${abs(charge)}, spin ${spin}${mass === null ? "" : `, ${round(mass)} MeV`}`;
     const wide = small ? 40 : 62;
-    words(c, facts, x + wide, line, theme.ink, small ? 11 : 13);
-    words(c, known ? `found in ${it.year}` : it.year ? `not found yet in ${year}` : "nobody has seen it yet", x + wide, line + (small ? 12 : 16), theme.soft, small ? 10 : 12);
+    words(c, fitting(c, [facts, facts.replace("charge ", ""), facts.replace(/charge (.+), spin .+?(, |$)/, "$1$2")], w - wide, small ? 11 : 13), x + wide, line, theme.ink, small ? 11 : 13);
+    words(c, fitting(c, known ? [`found in ${it.year}`] : it.year ? [`not found yet in ${year}`, "not found yet"] : ["nobody has seen it yet", "not seen yet"], w - wide, small ? 10 : 12), x + wide, line + (small ? 12 : 16), theme.soft, small ? 10 : 12);
     line += small ? 28 : 42;
   });
 }
@@ -218,7 +218,7 @@ export function card(c, [x, y, w, h], theme, frame) {
 export function course(c, [x, y, w, h], theme, { family, kinds, weight, year, found }) {
   const all = members(family, kinds).filter((it) => it.mass !== null);
   const small = w < 230 || h < 110;
-  words(c, small ? "Weight, by strange quarks" : "What they weigh, by how many strange quarks", x, y + 11, theme.ink, small ? 11 : 13);
+  words(c, fitting(c, ["What they weigh, by how many strange quarks", "Weight, by strange quarks", "MeV, by strange"], w - 34, small ? 11 : 13), x, y + 11, theme.ink, small ? 11 : 13);
   const masses = all.map((it) => massOf(family, it, weight));
   const guess = family === "ten" ? foretold(weight) : null;
   let [lo, hi] = [min(...masses, 900), max(...masses, 1500)];
@@ -247,7 +247,7 @@ export function course(c, [x, y, w, h], theme, { family, kinds, weight, year, fo
     disc(c, px(it.strange), py(masses[i]), on ? 6 : 4, known ? (on ? theme.apart[0] : theme.strong) : theme.paper, known ? theme.paper : theme.soft, 1.3);
   });
   for (let n = 0; n <= most; n++) words(c, String(n), px(n), top + tall + 14, theme.soft, small ? 9 : 11, "center");
-  words(c, "MeV", x + w, y + 11, theme.soft, small ? 9 : 11, "right");
+  if (w > 170) words(c, "MeV", x + w, y + 11, theme.soft, small ? 9 : 11, "right");
 }
 export function draw(c, state) {
   const { frame, theme, hands, keep } = state;
