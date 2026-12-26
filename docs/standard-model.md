@@ -367,6 +367,25 @@ Dyson argued in 1952 that they must: a sum that settled down would also settle d
 
 **The Higgs into gluons** goes by the top and the bottom, with the strong force to third order.
 
+## In other calculators
+
+Under the settings of the sandbox, "Check it in another calculator" writes the reaction on the board as a file for a program that others use for such work. It has the lab's masses and strengths in it, and in a comment the number that the lab gets with just those.
+
+| Program | What the file does | How far it is from the lab |
+|---|---|---|
+| [MadGraph5_aMC@NLO](https://launchpad.net/mg5amcnlo) | draws all diagrams, and finds the rate of a decay or $`\sigma`$ by trying events | within its own error of 0.05 to 0.3% in seven of the sandbox's reactions, 1% below at 1 MeV, and 0.2% above for the top quark |
+| [FeynCalc](https://feyncalc.github.io) with [FeynArts](https://feynarts.de), in Mathematica | derives $`\lvertℳ\rvert^2`$ as a formula, and puts the lab's energy and angle into it | 13 digits or more |
+
+Three things differ on purpose.
+
+- **One set of strengths.** The lab's own page takes the measured angle of the weak force for reactions of fermions alone, and lets the electric charge run. These programs want one set for all vertices, so the file has the one that fits together, and the lab's number beside it is for that set too. At the top of the $Z$ it is 2,006 pb for muon pairs in place of 1,983.
+- **Mixing of quarks.** MadGraph takes it as a series in $`\lambda = 0.225`$ and has $`\lvert V_{tb}\rvert = 1`$, where the lab has 0.9991. That is the 0.2% for the top quark. Its $u$, $d$ and $s$ weigh nothing.
+- **More diagrams.** FeynArts draws the parts of the Higgs field that the $W$ and the $Z$ have taken up as lines of their own, so it counts more diagrams. Their sum is the same.
+
+At 1 MeV, for light on an electron, it is MadGraph that is off: its $`\lvertℳ\rvert^2`$ is the lab's to 16 digits, and Klein and Nishina's formula gives the lab's $`\sigma`$.
+
+For work beyond single diagrams there are also [FORM](https://www.nikhef.nl/~form/) for long traces, and [Sherpa](https://sherpa-team.gitlab.io) and [Whizard](https://whizard.hepforge.org) for whole collisions. The lab writes no files for those.
+
 ## How it was checked
 
 None of these share code with the lab.
@@ -379,6 +398,8 @@ None of these share code with the lab.
 - **Measurements.** The muon lasts 2.19 µs, measured 2.197. A $Z$ goes into $`e^+e^-`$ at 83.4 MeV, measured 84.0. At the top of the $Z$ there are 20.75 hadronic events for each pair of muons, measured 20.77. $`1/\alpha`$ at the $Z$ is 128.96. The Higgs' shares are those of the
   [LHC Higgs working group](https://arxiv.org/abs/1610.07922) to 4% of each.
 - **Protons and neutrons.** The neutron's life is 877 s, measured 878.4. The area for an antineutrino agrees with the [Strumia and Vissani](https://arxiv.org/abs/astro-ph/0302055) formula to 1% from 2 to 8 MeV. Without structure Rosenbluth's formula goes over into Mott's and Dirac's.
+- **Another program.** [MadGraph5_aMC@NLO](https://launchpad.net/mg5amcnlo) has the same $`\lvertℳ\rvert^2`$ in 47 reactions with all nineteen vertices, up to 116 diagrams, for each of 1,169 choices of helicities, added up over colours. They agree to 14 digits, or to $`10^{-6}`$ and better where MadGraph leaves out the mass of a light quark. It had the lab's masses, strengths and mixing. [`standard-model-madgraph.mjs`](../tests/symbolic/standard-model-madgraph.mjs) does it again for whoever has MadGraph.
+- **A formula from a third.** FeynCalc's $`\lvertℳ\rvert^2`$ in Mathematica is the lab's to 13 digits in thirteen reactions, among them Bhabha and Møller scattering, $`q\bar q \to gg`$, $`e^+e^- \to W^+W^-`$ and the muon's decay.
 - **A second derivation.** [`standard-model.py`](../tests/symbolic/standard-model.py) gets the rules of $W$, $Z$, photon and Higgs from the Lagrangian with SymPy, and sums ten reactions over helicities with traces instead of spinors. Every interference between two diagrams comes out the same as in the lab, sign and all, to 14 digits. [`standard-model.wls`](../tests/symbolic/standard-model.wls) derives the textbook formulas in the Wolfram Language.
 - **The equations that it writes.** [`standard-model-equations.py`](../tests/symbolic/standard-model-equations.py) reads the words on the screen, sign by sign and index by index, and works them out with other $\gamma$ matrices. In 29 reactions with all nineteen vertices, each of the 88 equations gives the number that the lab has for its diagram, to 13 digits. It also reads the 25 terms of the Lagrangian: $i$ times each of the nineteen is the rule of its vertex, and $i$ over each free one its propagator.
 - **The seven with two loops** are derived in [`two-loops.py`](../tests/symbolic/two-loops.py) from the rules above: traces in $D$ dimensions, integration by parts down to three integrals, and counterterms. It finds the sum to 9 digits in five gauges and with four masses for the photon. The ladder, the crossed one and the pair agree with Volkov's numerical values ([table 2](https://arxiv.org/abs/1507.06435)). He takes the infinities off the other four in another way, and their sum agrees.
@@ -407,6 +428,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/feynman.js` | all tree diagrams of a reaction, their amplitudes, cross sections and widths |
 | `demos/parts/diagram-levels.js` | the levels, their best rates, and how a board stands in one |
 | `demos/parts/diagram-numbers.js` | the amplitude of each diagram for an energy, an angle and spins, and how it is written |
+| `demos/parts/handoff.js`, `handoff-view.js` | the reaction as a file for MadGraph and FeynCalc, and what the lab has for the same |
 | `demos/parts/handedness.js` | left and right, how much the $W$ meets, and what a mirror shows |
 | `demos/parts/rates.js` | loops, $R$, and the decays of the Higgs |
 | `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
