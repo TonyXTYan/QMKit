@@ -103,6 +103,44 @@ def test_a_uniform_boost_preserves_kinetic_energy_in_the_centre_of_mass_frame(qm
     assert a["kinetic"] + gas.g / 2 * g.integrate((abs(psi)**2 - gas.density)**2) == pytest.approx(gas.energy(psi))
 
 
+def test_opposite_impulses_separate_recoil_from_the_cross_term(qm):
+    g = qm.Grid2D.periodic((16, 8), (2 * math.pi, 3.0))
+    gas = qm.fluid.gas(g, g=0.7, m=1.4, hbar=0.9)
+    q = g.gx.dk
+    wave = np.exp(1j * q * g.x[:, None]) * np.ones(g.ny)
+    psi = (2 * wave + wave.conj()) / math.sqrt(5)
+    V = np.cos(g.x[:, None]) + np.sin(g.gy.dk * g.y)
+    # The mean density is one. The weights of +ħq and −ħq are 4/5 and 1/5.
+    atoms = g.gx.length * g.gy.length
+    impulse = atoms * gas.hbar * q
+    speed = gas.hbar * q / gas.m
+    before = gas.motion(psi)
+    energy = gas.energy(psi, V)
+    changes = []
+    for sign in (1, -1):
+        kicked = psi * (wave if sign == 1 else wave.conj())
+        after = gas.motion(kicked)
+        assert after["px"] - before["px"] == pytest.approx(sign * impulse, rel=1e-12)
+        assert after["internal"] == pytest.approx(before["internal"], rel=1e-12)
+        delta = gas.energy(kicked, V) - energy
+        assert after["kinetic"] - before["kinetic"] == pytest.approx(delta, rel=1e-12)
+        changes.append(delta)
+    forward, backward = changes
+    assert (forward + backward) / 2 == pytest.approx(impulse * speed / 2, rel=1e-12)
+    assert (forward - backward) / 2 == pytest.approx(3 * impulse * speed / 5, rel=1e-12)
+    assert backward < 0 < forward
+
+
+def test_an_impulse_beyond_the_nyquist_limit_aliases_the_momentum(qm):
+    g = qm.Grid2D.periodic((16, 8), (2 * math.pi, 3.0))
+    gas = qm.fluid.gas(g)
+    phase = g.gx.dk * g.x[:, None]
+    wave = np.exp(7j * phase) * np.ones(g.ny)
+    kicked = wave * np.exp(2j * phase)
+    np.testing.assert_allclose(kicked, wave.conj(), atol=1e-14, rtol=0)
+    assert gas.motion(kicked)["px"] == pytest.approx(-gas.motion(wave)["px"], rel=1e-12)
+
+
 def test_motion_keeps_small_ripples_and_the_energy_of_the_shortest_wave(qm):
     g = qm.Grid2D.periodic((32, 16), (2 * math.pi, 1.0))
     gas = qm.fluid.gas(g)

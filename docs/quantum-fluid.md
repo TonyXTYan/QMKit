@@ -379,7 +379,7 @@ T(u) = T(0) - u\cdot P + \tfrac12 M |u|^2.
 
 This is least at the centre-of-mass velocity $P/M$. The minimum, `internal`, includes the energy of density gradients. The energy of the drift, `bulk`, is $P^2/(2M)$. Both leave out the potential and the interaction.
 The calculation assumes no vector potential. It centres the wavenumbers before squaring them, so a weak ripple can still be measured on a fast flow.
-The shortest wave along an axis carries energy but no signed momentum along that axis. To test a boost by multiplying the field by a plane wave, use whole periods across the grid and keep the occupied modes away from that limit both before and after.
+The shortest wave along an axis carries energy but no signed momentum along that axis.
 
 Take two waves running in opposite directions with momenta $+1$ and $-1$, the first twice as large in amplitude. With the total mass set to one, their weights are $4/5$ and $1/5$. Their momentum is $3/5$ and the kinetic energy is $1/2$. The drift contributes $9/50$, leaving $8/25$ in the frame of the cloud.
 
@@ -411,6 +411,53 @@ pair = (2 Exp[I sheet["x"]] + Exp[-I sheet["x"]])/(2 Pi Sqrt[5]);
 drift = FluidGas[sheet]["motion", Outer[Times, pair, ConstantArray[1, 16]]];
 Lookup[drift, {"vx", "kinetic", "bulk", "internal"}]                      (* {0.6, 0.5, 0.18, 0.32} *)
 ```
+
+### Can a kick take energy out?
+
+Keep the observer still and give each atom the same impulse $\hbar q$. An instantaneous kick multiplies the wave by $e^{i q\cdot r}$, adding $w = \hbar q/m$ to the velocity. With $P$ the momentum **before** the kick,
+
+```math
+\Delta P = M w, \qquad \Delta T = P\cdot w + \tfrac12 M |w|^2.
+```
+
+Reverse the kick and the cross term $P\cdot w$ changes sign. The recoil $M|w|^2/2$ stays the same. Only the drift energy changes, leaving `internal` unchanged.
+The density stays the same, so the interaction energy and the energy in a fixed potential also stay the same.
+
+Give the two waves above a kick against the drift, $q_x=-1$ and $q_y=0$. Their momenta shift from $+1,-1$ to $0,-2$. The cross term is $-0.6$ and the recoil is $0.5$, so the kick takes out $0.1$ unit of energy.
+
+```python
+q = -sheet.gx.dk
+kicked = pair * np.exp(1j * q * sheet.x)
+after = qm.fluid.gas(sheet).motion(sheet.product(kicked, np.ones(16)))
+[after["px"] - drift["px"], after["kinetic"] - drift["kinetic"], after["internal"]]  # [-1.0, -0.1, 0.32]
+```
+
+```js
+const q = -sheet.gx.dk;
+const kicked = {
+  re: sheet.x.map((x, i) => pair.re[i] * Math.cos(q * x) - pair.im[i] * Math.sin(q * x)),
+  im: sheet.x.map((x, i) => pair.re[i] * Math.sin(q * x) + pair.im[i] * Math.cos(q * x)),
+};
+const after = qm.fluid.gas({ grid: sheet }).motion(sheet.product(kicked, new Float64Array(16).fill(1)));
+[after.px - drift.px, after.kinetic - drift.kinetic, after.internal];       // [-1.0, -0.1, 0.32]
+```
+
+```julia
+q = -sheet.gx.dk
+kicked = pair .* cis.(q .* sheet.x)
+after = qm.motion(qm.Fluid.gas(sheet), qm.product(sheet, kicked, ones(16)))
+[after.px - drift.px, after.kinetic - drift.kinetic, after.internal]       # [-1.0, -0.1, 0.32]
+```
+
+```wl
+q = -sheet["gx"]["dk"];
+kicked = pair Exp[I q sheet["x"]];
+after = FluidGas[sheet]["motion", Outer[Times, kicked, ConstantArray[1, 16]]];
+{after["px"] - drift["px"], after["kinetic"] - drift["kinetic"], after["internal"]}  (* {-1.0, -0.1, 0.32} *)
+```
+
+On a periodic grid choose $q_x = 2\pi j_x/L_x$ and $q_y = 2\pi j_y/L_y$ with integer $j_x,j_y$, so the phase fits across each side.
+Keep every occupied mode strictly within the Nyquist limits $|k_x| < \pi/dx$ and $|k_y| < \pi/dy$ before and after the shift. Beyond a limit the grid aliases the wave. On 16 points, for instance, shifting mode $+7$ by $+2$ gives the same samples as mode $-7$.
 
 ### Vortices and the loop
 
