@@ -427,3 +427,5 @@ axial/radial                                          (* 1.000 *)
 ```
 
 The shift of $T_c$ by interactions and the finite number of atoms are left out. [The API](../spec/api.md#condensate) says what is kept.
+
+Atoms that are fermions do the opposite: they fill the levels one each, and their cloud stops shrinking. [The Fermi sea and Fermi mixtures](fermi-sea.md) has that gas, `fermi`, and what the two do to each other in one trap.

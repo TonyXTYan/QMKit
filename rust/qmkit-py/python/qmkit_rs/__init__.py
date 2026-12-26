@@ -14,9 +14,9 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "density", "eraser", "evolve1d", "evolve2d", "feedback", "fluid", "fock", "fourier",
-           "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "perturb", "phase_space", "qubit",
-           "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "cooling", "density", "eraser", "evolve1d", "evolve2d",
+           "feedback", "fermi", "fluid", "fock", "fourier", "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix",
+           "packets", "paths", "perturb", "phase_space", "qubit", "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
            units=10, coverage=11, unit_convert=12, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
@@ -25,7 +25,7 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
            grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
-           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500, perturb=520)
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500, fermi=510, perturb=520, cooling=530)
 
 
 def _flat(parts, out):
@@ -1399,6 +1399,49 @@ class _Condensate:
 condensate = _Condensate()
 
 
+# --- a Fermi gas -------------------------------------------------------------------------------------------------------
+class FermiTrap:
+    def __init__(self, atoms, axial, radial, m=1.0, hbar=1.0):
+        self._p = [float(v) for v in (atoms, axial, radial, m, hbar)]
+        self.atoms, self.axial, self.radial, self.m, self.hbar = self._p
+        self.omega, self.EF = (float(v) for v in _call("fermi", 1, self._p))
+
+    def chemical(self, t):
+        return _one("fermi", 2, self._p, t)
+
+    def occupation(self, E, t):
+        E = np.asarray(E, dtype=float)
+        v = _call("fermi", 3, self._p, t, E)
+        return float(v[0]) if E.ndim == 0 else v.reshape(E.shape)
+
+    def energy(self, t):
+        return _one("fermi", 4, self._p, t)
+
+    def edge(self, flight=0.0):
+        return _call("fermi", 5, self._p, flight)
+
+    def cloud(self, t, flight=0.0):
+        return _call("fermi", 6, self._p, t, flight)
+
+    def column(self, x, y, t, flight=0.0):
+        x, y = (np.atleast_1d(np.asarray(v, dtype=float)) for v in (x, y))
+        return _call("fermi", 7, self._p, t, flight, x.size, x, y).reshape(x.size, y.size)
+
+
+class _Fermi:
+    Trap = FermiTrap
+    trap = FermiTrap
+
+    @staticmethod
+    def integral(order, u):
+        u = np.asarray(u, dtype=float)
+        v = _call("fermi", 0, order, u)
+        return float(v[0]) if u.ndim == 0 else v.reshape(u.shape)
+
+
+fermi = _Fermi()
+
+
 # --- teleportation -----------------------------------------------------------------------------------------------------
 def _arrow(v):
     if np.shape(v) != (3,):
@@ -1418,6 +1461,20 @@ class _Teleport:
     @staticmethod
     def fidelity(quality=1.0):
         return _one("teleport", 2, quality)
+
+    @staticmethod
+    def intact(quality=1.0, qubits=1):
+        return _one("teleport", 3, quality, qubits)
+
+    @staticmethod
+    def register(psi, answers):
+        if np.ndim(answers) != 1 or np.ndim(psi) != 1:
+            raise ValueError("psi and answers must be lists")
+        return _halves(_call("teleport", 5, len(answers), list(answers), _parts(psi)))
+
+    @staticmethod
+    def swap(first=1.0, second=1.0):
+        return _call("teleport", 4, first, second).reshape(4, 3)
 
 
 teleport = _Teleport()
@@ -1883,6 +1940,39 @@ class _Cavity:
 
 
 cavity = _Cavity()
+
+
+# --- atoms in six beams of light -----------------------------------------------------------------------------------------
+def _three(name, v):
+    v = [float(a) for a in v]
+    if len(v) != 3:
+        raise ValueError(f"{name} must have three parts, got {len(v)}")
+    return v
+
+
+class LightTrap:
+    def __init__(self, detuning, saturation, gradient=0.0, waist=math.inf, moment=1.0, gamma=1.0, k=1.0, hbar=1.0):
+        self._p = p = [float(v) for v in (detuning, saturation, gradient, waist, moment, gamma, k, hbar)]
+        self.damping, self.stiffness, self.kT = (float(v) for v in _call("cooling", 0, p))
+        self.detuning, self.saturation, self.gradient, self.waist, self.moment, self.gamma, self.k, self.hbar = p
+
+    def rates(self, position, velocity):
+        return [float(v) for v in _call("cooling", 1, self._p, _three("position", position), _three("velocity", velocity))]
+
+    def force(self, position, velocity):
+        return [float(v) for v in _call("cooling", 2, self._p, _three("position", position), _three("velocity", velocity))]
+
+
+class _Cooling:
+    trap = LightTrap
+
+    @staticmethod
+    def coldest(saturation=0.0, gamma=1.0, hbar=1.0):
+        detuning, kT = _call("cooling", 3, saturation, gamma, hbar)
+        return {"detuning": float(detuning), "kT": float(kT)}
+
+
+cooling = _Cooling()
 
 
 # --- a few levels whose matrix changes ---------------------------------------------------------------------------------

@@ -62,6 +62,17 @@ def _small(qm, func, p):
     return atom.levels(p["n"])[p["upper"]] if name == "level" else atom.excited(qm.fock.coherent(p["alpha"], p["size"])["psi"], p["t"])
 
 
+def _cooled(qm, name, p):
+    """Of atoms in six beams of light."""
+    more = {k: v for k, v in p.items() if k not in ("position", "velocity", "beam", "axis")}
+    if name.startswith("coldest"):
+        return qm.cooling.coldest(**more)[name[8:]]
+    trap = qm.cooling.trap(**more)
+    if name == "rates":
+        return trap.rates(p["position"], p["velocity"])[p["beam"]]
+    return trap.force(p["position"], p["velocity"])[p["axis"]] if name == "force" else getattr(trap, name)
+
+
 def _watched(qm, name, p):
     """Of an oscillator that is watched and steered."""
     atom = qm.feedback.oscillator(p["strength"], p["efficiency"], p["heating"], p["omega"], p["m"], p["hbar"])
@@ -208,6 +219,8 @@ def evaluate(qm, func, p):
         return np.imag(v) if func.endswith("_im") else np.real(v)
     if module == "feedback":
         return _watched(qm, func[9:], p)
+    if module == "cooling":
+        return _cooled(qm, func[8:], p)
     if module == "fluid":
         v = _fluid(qm, func[6:].removesuffix("_re").removesuffix("_im"), p)
         return np.imag(v) if func.endswith("_im") else np.real(v)
@@ -405,12 +418,22 @@ def evaluate(qm, func, p):
             return np.real(v) if func.endswith("re") else np.imag(v)
         case "teleport.arrow":
             return qm.teleport.arrows(p["v"], p["quality"])[p["answer"], "xyz".index(p["axis"])]
+        case "teleport.swap":
+            return qm.teleport.swap(p["first"], p["second"])[p["answer"], "xyz".index(p["axis"])]
+        case "teleport.intact":
+            return qm.teleport.intact(p["quality"], p["qubits"])
+        case "teleport.register":
+            z = qm.teleport.register(np.array(p["re"]) + 1j * np.array(p["im"]), p["answers"])
+            z = z[p["at"][0]] * np.conj(z[p["at"][1]])
+            return z.real if p["part"] == "re" else z.imag
         case "bragg.share" | "bragg.turn":
             out = qm.bragg.pulse(p["order"], p["rabi"], p["width"], p["shape"], step=0.005, **{k: p[k] for k in ("zeros", "tones") if k in p}).amplitudes(p["offset"])
             at = dict(zip(out["orders"].tolist(), out["psi"]))
             return abs(at[p["m"]]) ** 2 if func == "bragg.share" else float(np.angle(at[p["order"]] / at[-p["order"]]))
         case "condensate.polylog":
             return qm.condensate.polylog(p["order"], p["z"])
+        case "fermi.integral":
+            return qm.fermi.integral(p["order"], p["u"])
     if func.startswith(("spin.evolve_", "spin.moments.", "spin.squeezing.")):
         state = qm.spin.evolve(qm.spin.rotation(p["n"] / 2, math.pi / 2)[:, 0], p["t"], p["field"], p["twist"])
         if func.startswith("spin.evolve_"):
@@ -420,6 +443,17 @@ def evaluate(qm, func, p):
         return qm.spin.squeezing(state)[func[15:]]
     if func.startswith("spin.twist."):
         return qm.spin.twist(p["n"], p["angle"])[func[11:]]
+    if func.startswith("fermi."):
+        trap = qm.fermi.trap(p["atoms"], p["axial"], p["radial"], p["m"], p["hbar"])
+        match func[6:]:
+            case "column":
+                return trap.column(p["x"], p["y"], p["t"])[0, 0]
+            case "occupation":
+                return trap.occupation(p["E"], p["t"])
+            case "cloud":
+                return trap.cloud(p["t"], p["flight"])[0]
+            case name:
+                return getattr(trap, name)(p["t"])
     if func.startswith("condensate."):
         trap = qm.condensate.trap(p["atoms"], p["axial"], p["radial"], p["a"], p["m"], p["hbar"])
         if func.endswith("scales"):
@@ -440,7 +474,7 @@ def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
                                                         "gaussian", "box", "superpose", "units", "cat",
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
-                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg",
+                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "fermi", "teleport", "bragg",
                                                         "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space",
-                                                        "matrix", "density", "lindblad", "feedback", "fluid", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
+                                                        "matrix", "density", "lindblad", "feedback", "fluid", "fock", "cavity", "cooling", "condensate1d", "coupled1d", "levels", "hubbard"}
     assert not math.isnan(len(ROWS))

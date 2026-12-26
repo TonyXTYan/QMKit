@@ -61,12 +61,16 @@ step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/b
 step "Feedback, derived with SymPy";    "$venv/bin/python" tests/symbolic/monitor.py; "$venv/bin/python" tests/symbolic/feedback.py
 step "Quantum fluid, derived with SymPy"; "$venv/bin/python" tests/symbolic/fluid.py
 step "The EPR argument, derived with SymPy"; "$venv/bin/python" tests/symbolic/epr.py
+step "The Fermi sea, derived with SymPy";  "$venv/bin/python" tests/symbolic/fermi-sea.py
 step "Three polarisers, derived with SymPy"; "$venv/bin/python" tests/symbolic/polarisers.py
+step "Crystals and photon pairs";       node tests/js/crystals.test.mjs; "$venv/bin/python" tests/symbolic/spdc.py
 step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
 step "Perturbation theory, derived with SymPy"; "$venv/bin/python" tests/symbolic/perturb.py
-step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py; "$venv/bin/python" tests/symbolic/universe-dark.py
+step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py; "$venv/bin/python" tests/symbolic/universe-dark.py; "$venv/bin/python" tests/symbolic/galaxy.py
 step "Standard Model, derived with SymPy"; "$venv/bin/python" tests/symbolic/standard-model.py; "$venv/bin/python" tests/symbolic/standard-model-equations.py; "$venv/bin/python" tests/symbolic/two-loops.py
 step "Quantum pool, derived with SymPy"; "$venv/bin/python" tests/symbolic/pool.py
+step "Teleportation, derived with SymPy"; "$venv/bin/python" tests/symbolic/teleport.py
+step "Laser cooling, derived with SymPy"; "$venv/bin/python" tests/symbolic/cooling.py
 step "Benchmark: all tracks agree";     "$venv/bin/python" tools/bench.py run --tracks "python,js,wasm,rust,rust-python${WEBGPU_MODULE:+,webgpu}" --rounds 1 --repeats 1 --warmups 0 --min-ms 0
 step "CPU and GPU benchmark";           tools/build_wasm.sh demos/gpu/wasm; QMKIT_STRICT=1 node tests/js/gpu-page.test.mjs
 step "every demo on every backend";    QMKIT_STRICT=1 node tests/js/backends.test.mjs
@@ -106,7 +110,7 @@ fi
 
 if part wolfram; then
 step "Wolfram paclet"
-if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/hofstadter.wls; wolframscript -file tests/symbolic/standard-model.wls; wolframscript -file tests/symbolic/gauge.wls; wolframscript -file tests/symbolic/pool.wls; wolframscript -file tests/symbolic/polarisers.wls; wolframscript -file tests/symbolic/perturb.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
+if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/hofstadter.wls; wolframscript -file tests/symbolic/standard-model.wls; wolframscript -file tests/symbolic/gauge.wls; wolframscript -file tests/symbolic/pool.wls; wolframscript -file tests/symbolic/teleport.wls; wolframscript -file tests/symbolic/galaxy.wls; wolframscript -file tests/symbolic/fermi-sea.wls; wolframscript -file tests/symbolic/polarisers.wls; wolframscript -file tests/symbolic/spdcperturb.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
 else skip Wolfram "there is no wolframscript with a licence on this machine"; fi
 fi
 

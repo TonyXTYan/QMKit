@@ -435,8 +435,13 @@ end
     v = [0.36, 0.48, 0.8]
     arrows = qm.Teleport.arrows(v)
     @test all(qm.Teleport.fix(arrows[i+1, :], i) ≈ v for i in 0:3) && near(sum(arrows; dims = 1), 0, 1e-15) && qm.Teleport.fidelity(1 / 3) ≈ 2 / 3
+    psi = [0.1 + 0.2im, 0.5, -0.3im, 0.2 + 0.4im, -0.3, 0.1, 0.2im, 0.35]
+    @test qm.Teleport.register(qm.Teleport.register(psi, [3, 0, 2]), [3, 0, 2]) ≈ psi && near(sum(qm.Teleport.swap(0.9, 0.7); dims = 1), 0, 1e-15)
+    mean = [sum(abs2(qm.Teleport.register(psi, [a, b, c])[i]) for a in 0:3, b in 0:3, c in 0:3) / 64 for i in 1:8]
+    @test all(mean .≈ sum(abs2, psi) / 8) && qm.Teleport.intact(1, 12) == 1 && qm.Teleport.intact(0) == 1 / 4
     for bad in (() -> qm.Grover.search(3; marked = 4), () -> qm.amplitudes(s, -1), () -> shor.order(3, 15), () -> shor.register(period = 9, qubits = 3),
-                () -> qm.amplitude(r, 0; teeth = 50), () -> qm.Ions.gate(coupling = 1, detuning = 0), () -> qm.Teleport.arrows([1, 1, 0]), () -> qm.Teleport.fix(v, 4))
+                () -> qm.amplitude(r, 0; teeth = 50), () -> qm.Ions.gate(coupling = 1, detuning = 0), () -> qm.Teleport.arrows([1, 1, 0]), () -> qm.Teleport.fix(v, 4), () -> qm.Teleport.intact(1, 0),
+                () -> qm.Teleport.register(psi, [0, 4, 1]), () -> qm.Teleport.register(psi, [0, 1]), () -> qm.Teleport.register(psi, Int[]), () -> qm.Teleport.swap(1, 1.1))
         @test_throws ArgumentError bad()
     end
 end
@@ -483,7 +488,26 @@ end
     @test qm.Condensate.polylog(2, 0.4999999) ≈ qm.Condensate.polylog(2, 0.5000001) rtol = 1e-6
     for bad in (() -> qm.Zeno.driven(0), () -> qm.Hbt.g2(1, 1; blur = -1), () -> qm.Spin.rotation(0.3, 1), () -> qm.Spin.kernel(1, 2), () -> qm.Spin.moments([0, 0]), () -> qm.Spin.evolve([1, 0], 1; twist = [0 1 0; 0 0 0; 0 0 0]),
                 () -> qm.Spin.evolve([1, 0], 1e9; field = (1, 0, 0)), () -> qm.Spin.twist(1, 1), () -> qm.fraction(c, 0),
-                () -> qm.scales(c, -1), () -> qm.Condensate.polylog(4, 0.5), () -> qm.Condensate.trap(atoms = 1, axial = 1, radial = 1, a = -1))
+                () -> qm.scales(c, -1), () -> qm.Condensate.polylog(5, 0.5), () -> qm.Condensate.trap(atoms = 1, axial = 1, radial = 1, a = -1))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "a Fermi gas" begin
+    slope(order, u) = (qm.Fermi.integral(order, u + 1e-4) - qm.Fermi.integral(order, u - 1e-4)) / 2e-4
+    @test all(isapprox(slope(order + 1, u), qm.Fermi.integral(order, u); rtol = 1e-7) for order in (2, 3), u in (-3, -0.2, 0.4, 6))
+    gas = qm.Fermi.trap(atoms = 1e5, axial = 0.25, radial = 1, m = 0.8, hbar = 1.3)
+    @test qm.chemical(gas, 0) == gas.EF && qm.energy(gas, 0) == 0.75 * gas.EF
+    @test qm.occupation.(gas, [0, gas.EF, 2 * gas.EF], 0) == [1, 0.5, 0]
+    @test all(qm.energy(gas, t) > gas.EF * max(0.75, 3t) && qm.chemical(gas, t) < gas.EF for t in (0.05, 0.2, 0.5, 1, 4))
+    for t in (0, 0.1, 1.2), flight in (0, 9)
+        a, b = 9 .* qm.cloud(gas, t, flight)
+        x, y = range(-a, a; length = 401), range(-b, b; length = 401)
+        @test sum(qm.column(gas, x, y, t, flight)) * step(x) * step(y) ≈ 1e5 rtol = 1e-5
+    end
+    @test all(qm.edge(gas) .≈ sqrt(2 * gas.EF / 0.8) ./ (0.25, 1))
+    for bad in (() -> qm.Fermi.trap(atoms = 0, axial = 1, radial = 1), () -> qm.chemical(gas, -1), () -> qm.energy(gas, Inf), () -> qm.edge(gas, -1), () -> qm.cloud(gas, 1, -1),
+                () -> qm.column(gas, [0], [0], -1), () -> qm.Fermi.integral(1, 0), () -> qm.Fermi.integral(2, NaN))
         @test_throws ArgumentError bad()
     end
 end
@@ -716,6 +740,19 @@ end
     for bad in (() -> L.monitor(H, [K], 0), () -> L.monitor(H, [K], 1; efficiency = 2), () -> L.monitor(H, [K], 1; drives = [K]), () -> qm.step(watch, [1, 0, 0, 0], [1]), () -> qm.step(watch, [1, 0, 0, 0], [1, NaN]),
                 () -> qm.Feedback.oscillator(strength = 0), () -> qm.Feedback.oscillator(strength = 1, efficiency = 0), () -> qm.stepper(atom, 0), () -> qm.control(atom, 0), () -> qm.control(atom, 1; stiffness = -2),
                 () -> qm.thermal(atom, -1), () -> qm.energy(atom, merge(state, (xx = 0.01,))), () -> qm.step(steps, state, Inf))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "light that slows atoms and holds them" begin
+    trap = qm.Cooling.trap(detuning = -1.3, saturation = 0.8, gradient = 0.6, waist = 7, k = 1.7)
+    @test qm.force(trap, [1.1, -0.4, 0.7], [0.2, 0.5, -0.3]) ≈ -qm.force(trap, [-1.1, 0.4, -0.7], [-0.2, -0.5, 0.3])
+    best = qm.Cooling.coldest(saturation = 0.8)
+    @test qm.Cooling.trap(detuning = best.detuning, saturation = 0.8).kT ≈ best.kT
+    @test qm.Cooling.trap(detuning = 0.9 * best.detuning, saturation = 0.8).kT > best.kT
+    @test qm.Cooling.coldest().kT == 0.5 && qm.Cooling.trap(detuning = 0.7, saturation = 0.5).kT == Inf
+    for bad in (() -> qm.Cooling.trap(detuning = -1, saturation = 0), () -> qm.Cooling.trap(detuning = NaN, saturation = 1), () -> qm.rates(trap, [0, 0], [0, 0, 0]),
+                () -> qm.Cooling.coldest(saturation = -1))
         @test_throws ArgumentError bad()
     end
 end

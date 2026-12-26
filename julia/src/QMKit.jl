@@ -50,6 +50,7 @@ function core end
 function density end
 function displacement end
 function drive end
+function edge end
 function energy end
 function envelope end
 function evolve end
@@ -76,6 +77,7 @@ function mean_r end
 function mean_x end
 function momentum end
 function numbers end
+function occupation end
 function opening end
 function packet end
 function parts end
@@ -94,6 +96,7 @@ function r_matrix end
 function radial end
 function R end
 function rabi end
+function rates end
 function scales end
 function series_coeff end
 function settle end
@@ -159,6 +162,7 @@ include("zeno.jl")
 include("hbt.jl")
 include("spin.jl")
 include("condensate.jl")
+include("fermi.jl")
 include("teleport.jl")
 include("bragg.jl")
 include("density.jl")
@@ -167,6 +171,7 @@ include("feedback.jl")
 include("fluid.jl")
 include("fock.jl")
 include("cavity.jl")
+include("cooling.jl")
 include("levels.jl")
 include("perturb.jl")
 include("hubbard.jl")

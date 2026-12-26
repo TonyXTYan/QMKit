@@ -38,7 +38,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, perturb: 520,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, fermi: 510, perturb: 520, cooling: 530,
 };
 
 function cplx(c) {
@@ -931,6 +931,25 @@ export function load(bytes) {
     polylog: (order, z) => scalarOrArray(z, call(OP.condensate, 0, order, xs(z))),
   });
 
+  // --- a Fermi gas ---
+  class FermiTrap {
+    constructor({ atoms, axial, radial, m = 1, hbar = 1 }) {
+      this._p = [atoms, axial, radial, m, hbar];
+      const [omega, EF] = call(OP.fermi, 1, this._p);
+      Object.assign(this, { atoms, axial, radial, m, hbar, omega, EF });
+    }
+    chemical(t) { return one(OP.fermi, 2, this._p, t); }
+    occupation(E, t) { return scalarOrArray(E, call(OP.fermi, 3, this._p, t, xs(E))); }
+    energy(t) { return one(OP.fermi, 4, this._p, t); }
+    edge(flight = 0) { return Array.from(call(OP.fermi, 5, this._p, flight)); }
+    cloud(t, flight = 0) { return Array.from(call(OP.fermi, 6, this._p, t, flight)); }
+    column(x, y, { t, flight = 0 }) { return Float64Array.from(call(OP.fermi, 7, this._p, t, flight, x.length, xs(x), xs(y))); }
+  }
+  const fermi = Object.freeze({
+    trap: (opts) => new FermiTrap(opts),
+    integral: (order, u) => scalarOrArray(u, call(OP.fermi, 0, order, xs(u))),
+  });
+
   // --- teleportation ---
   const arrowOf = (v) => {
     if (v.length !== 3) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
@@ -943,6 +962,12 @@ export function load(bytes) {
     },
     fix: (v, answer) => Array.from(call(OP.teleport, 1, arrowOf(v), answer)),
     fidelity: (quality = 1) => one(OP.teleport, 2, quality),
+    intact: (quality = 1, qubits = 1) => one(OP.teleport, 3, quality, qubits),
+    register: (psi, answers) => halves(call(OP.teleport, 5, answers.length, xs(answers), ...complexParts(psi))),
+    swap(first = 1, second = 1) {
+      const out = Array.from(call(OP.teleport, 4, first, second));
+      return [0, 3, 6, 9].map((i) => out.slice(i, i + 3));
+    },
   });
 
   // --- Bragg pulses ---
@@ -1214,6 +1239,29 @@ export function load(bytes) {
     excited(amplitudes, t) { return scalarOrArray(t, call(OP.cavity, 2, this.g, this.delta, this.hbar, numbers(amplitudes), xs(t))); }
   }
   const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
+
+  // --- atoms in six beams of light ---
+  const three = (name, v) => {
+    if (v?.length !== 3 || !Array.from(v).every(Number.isFinite)) throw new RangeError(`${name} must have three parts, all finite numbers, got ${v}`);
+    return Array.from(v);
+  };
+  class LightTrap {
+    #p;
+    constructor({ detuning = NaN, saturation = NaN, gradient = 0, waist = Infinity, moment = 1, gamma = 1, k = 1, hbar = 1 }) {
+      this.#p = [detuning, saturation, gradient, waist, moment, gamma, k, hbar];
+      const [damping, stiffness, kT] = call(OP.cooling, 0, ...this.#p);
+      Object.assign(this, { detuning, saturation, gradient, waist, moment, gamma, k, hbar, damping, stiffness, kT });
+    }
+    rates(position, velocity) { return Array.from(call(OP.cooling, 1, ...this.#p, three("position", position), three("velocity", velocity))); }
+    force(position, velocity) { return Array.from(call(OP.cooling, 2, ...this.#p, three("position", position), three("velocity", velocity))); }
+  }
+  const cooling = Object.freeze({
+    trap: (opts) => new LightTrap(opts),
+    coldest({ saturation = 0, gamma = 1, hbar = 1 } = {}) {
+      const [detuning, kT] = call(OP.cooling, 3, saturation, gamma, hbar);
+      return { detuning, kT };
+    },
+  });
 
   // --- a few levels whose matrix changes ---
   const levels = Object.freeze({
@@ -1501,6 +1549,7 @@ export function load(bytes) {
     hbt,
     spin,
     condensate,
+    fermi,
     teleport,
     bragg,
     matrix,
@@ -1510,6 +1559,7 @@ export function load(bytes) {
     fluid,
     fock,
     cavity,
+    cooling,
     levels,
     perturb,
     hubbard,

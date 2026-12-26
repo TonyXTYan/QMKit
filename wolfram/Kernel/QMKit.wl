@@ -32,7 +32,8 @@ IonsGate; IonsDesign; ZenoDriven; ZenoPopulation; ZenoDecay;
 HbtLength; HbtG2; HbtFilling;
 SpinMatrices; SpinRotation; SpinKernel; SpinTwisted; SpinTwist; SpinEvolve; SpinMoments; SpinSqueezing;
 CondensateTrap; CondensatePolylog;
-TeleportArrows; TeleportFix; TeleportFidelity;
+FermiTrap; FermiIntegral;
+TeleportArrows; TeleportFix; TeleportFidelity; TeleportIntact; TeleportRegister; TeleportSwap;
 BraggPulse; BraggEffectiveRabi; BraggTwoLevel;
 MatrixEigh; MatrixEvolve; MatrixKron;
 DensityPure; DensityPartialTrace; DensityReduce; DensityExpect; DensityPurity; DensityEntropy; DensityConcurrence;
@@ -41,6 +42,7 @@ FeedbackOscillator;
 FluidFlat; FluidBox; FluidLikeness; FluidGas;
 FockLower; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
 CavityJaynesCummings;
+CoolingTrap; CoolingColdest;
 LevelsEvolve; LevelsFollow;
 PerturbExpand; PerturbMixing; PerturbRadius;
 HubbardChain; HubbardLobe;
@@ -50,7 +52,7 @@ ConventionsConvert; ConventionsFourier; ConventionsInfiniteWell; ConventionsFini
 Begin["`Private`"];
 
 Get[FileNameJoin[{DirectoryName[$InputFileName], # <> ".wl"}]] & /@
-  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems", "Feedback", "Fluid", "Levels", "Perturb", "Hubbard", "Around"};
+  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems", "Cooling", "Feedback", "Fluid", "Levels", "Perturb", "Hubbard", "Around"};
 
 End[];
 EndPackage[];

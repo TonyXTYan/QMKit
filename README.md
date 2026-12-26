@@ -19,7 +19,7 @@ and the whole API. AI agents and other programs find it as Markdown in [`llms.tx
 | Around a formula | `units.convert`, `uncertainty` (errors through any calculation) and `conventions` (what a textbook writes differently) |
 | One dimension | `wells`, `scatter`, `packets`, `superpose`, `solve1d`, `evolve1d`, `lattice` |
 | Two dimensions | `solve2d`, eigenstates between walls of any shape; `evolve2d`, with absorbing edges, a vector potential and atoms that push on each other; `fluid`, a flat quantum fluid with its vortices, its energies by scale and a loop that calms it |
-| Atoms and spins | `hydrogen`, `qubit`, `spin`, `hbt`, `condensate`, `bragg` |
+| Atoms and spins | `hydrogen`, `qubit`, `spin`, `hbt`, `condensate`, `fermi`, `bragg`, `cooling` |
 | Foundations of quantum theory | `phase_space`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`, `zeno` |
 | Small systems, up to about 60 states | `matrix`, `density`, `lindblad`, `fock`, `cavity`, with loss, single runs and continuous measurement; `feedback`, an oscillator that is watched and steered; `levels` that change in time; `perturb`, perturbation theory to any order; `hubbard`, bosons on a few sites |
 | Quantum information | `grover`, `shor`, `ions`, `teleport` |
@@ -115,10 +115,11 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `js/fluid.js` | a two-dimensional quantum fluid with vortices, beams and a loop, and its spectra, for one lab. `js/fluid-rust.js` has its passes from `rust/qmkit-rows`. What is of use beyond that lab is in the library, as `fluid` |
 | `js/rice-mele.js` | a Thouless pump, for one lab. In JavaScript only, so not a part of the library |
 | `js/gauge.js` | gauge theories by the list: anomalies, and couplings that run. In JavaScript only, behind the lab in which you build your own universe |
+| `js/crystals.js` | nonlinear crystals: refractive indices from papers, phase matching, photon pairs and frequency doubling. In JavaScript only, behind the lab about photon pairs |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-stepper/` | one 2D stepper in WebAssembly that keeps its wave, for the labs and the benchmark page |
-| `rust/qmkit-rows/` | the passes of `js/fluid.js` in WebAssembly, for the quantum fluid |
+| `rust/qmkit-rows/` | the passes of `js/fluid.js` in WebAssembly, for the quantum fluid, and the camera's picture of the photon pairs |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `julia/` | the Julia package, with its own tests |
 | `wolfram/` | the Wolfram Language paclet, with its own tests |

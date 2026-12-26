@@ -89,6 +89,13 @@ function small(qm, func, p) {
   return name === "level" ? atom.levels(p.n)[p.upper] : atom.excited(qm.fock.coherent(p.alpha, p.size), p.t);
 }
 
+/** Of atoms in six beams of light. */
+function cooled(qm, name, { position, velocity, beam, axis, ...p }) {
+  if (name.startsWith("coldest")) return qm.cooling.coldest(p)[name.slice(8)];
+  const trap = qm.cooling.trap(p);
+  return name === "rates" ? trap.rates(position, velocity)[beam] : name === "force" ? trap.force(position, velocity)[axis] : trap[name];
+}
+
 /** Of an oscillator that is watched and steered. */
 function watched(qm, name, p) {
   const atom = qm.feedback.oscillator(p);
@@ -227,6 +234,7 @@ function evaluate(qm, func, p) {
     const v = small(qm, func.replace(/_(re|im)$/, "").replace("beam_splitter", "beamSplitter"), p);
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
   }
+  if (func.startsWith("cooling.")) return cooled(qm, func.slice(8), p);
   if (func.startsWith("perturb.")) {
     const v = perturbed(qm, func.slice(8).replace(/_(re|im)$/, ""), p);
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
@@ -360,12 +368,25 @@ function evaluate(qm, func, p) {
     case "spin.twist.most":
     case "spin.twist.tilt":
     case "spin.twist.wineland": return qm.spin.twist(p)[func.slice(11)];
+    case "fermi.integral": return qm.fermi.integral(p.order, p.u);
+    case "fermi.chemical": return qm.fermi.trap(p).chemical(p.t);
+    case "fermi.energy": return qm.fermi.trap(p).energy(p.t);
+    case "fermi.occupation": return qm.fermi.trap(p).occupation(p.E, p.t);
+    case "fermi.cloud": return qm.fermi.trap(p).cloud(p.t, p.flight)[0];
+    case "fermi.column": return qm.fermi.trap(p).column([p.x], [p.y], p)[0];
     case "condensate.polylog": return qm.condensate.polylog(p.order, p.z);
     case "condensate.fraction": return qm.condensate.trap(p).fraction(p.t);
     case "condensate.core":
     case "condensate.thermal": return qm.condensate.trap(p).column([p.x], [p.y], p)[func.slice(11)][0];
     case "condensate.scales": return qm.condensate.trap(p).scales(p.flight)[p.along === "axial" ? 0 : 1];
     case "teleport.arrow": return qm.teleport.arrows(p.v, p)[p.answer]["xyz".indexOf(p.axis)];
+    case "teleport.swap": return qm.teleport.swap(p.first, p.second)[p.answer]["xyz".indexOf(p.axis)];
+    case "teleport.intact": return qm.teleport.intact(p.quality, p.qubits);
+    case "teleport.register": {
+      const { re, im } = qm.teleport.register({ re: p.re, im: p.im }, p.answers);
+      const [i, j] = p.at;
+      return p.part === "re" ? re[i] * re[j] + im[i] * im[j] : im[i] * re[j] - re[i] * im[j];
+    }
     case "bragg.share":
     case "bragg.turn": {
       const { orders, re, im } = qm.bragg.pulse({ ...p, step: 0.005 }).amplitudes(p.offset);
@@ -1071,10 +1092,37 @@ for (const name of wanted) {
     assert.ok(trap.core(0.5)[0] > trap.core(0.5)[1] && trap.core(0.5, 100)[0] < trap.core(0.5, 100)[1], "the aspect ratio turns over");
     const v = [0.6, 0, -0.8];
     teleport.arrows(v).forEach((a, i) => assert.deepEqual(teleport.fix(a, i).map((c) => c + 0), v));
+    const sent = spin.twisted({ n: 7, angle: 0.4 });
+    const back = teleport.register(teleport.register(sent, [3, 1, 2]), [3, 1, 2]);
+    assert.ok(sent.re.every((x, i) => close(back.re[i], x, 1e-14, 1e-15) && close(back.im[i], sent.im[i], 1e-14, 1e-15)), "the same half turns again");
+    assert.ok([0, 1, 2].every((k) => Math.abs(teleport.swap(0.9, 0.7).reduce((s, row) => s + row[k], 0)) < 1e-15) && teleport.intact(1, 12) === 1);
     for (const f of [() => hbt.g2(0, { length: 1, statistics: "anyons" }), () => hbt.g2(0, { length: 1, blur: -1 }), () => hbt.length({ size: 0, t: 1 }), () => spin.rotation({ j: 0.3, angle: 1 }),
       () => spin.kernel(-1), () => spin.kernel(1, 2), () => spin.moments([0, 0]), () => spin.squeezing([1]), () => spin.evolve([1, 0], {}), () => spin.evolve([1, 0], { t: 1e9, field: [1, 0, 0] }),
       () => spin.evolve([1, 0], { t: 1, twist: [[0, 1, 0], [0, 0, 0], [0, 0, 0]] }), () => spin.evolve([1, 0], { t: 1, field: [1, 0] }), () => spin.twist({ n: 1, angle: 1 }), () => condensate.trap({ atoms: 1, axial: 0, radial: 1 }), () => trap.fraction(0), () => trap.scales(-1), () => trap.cloud(0.5, -1), () => trap.column([0], [0], { t: 2, flight: -1 }),
-      () => condensate.polylog(1, 0.5), () => condensate.polylog(2, 2), () => teleport.arrows([1, 1, 1]), () => teleport.arrows([1]), () => teleport.fix(v, 4), () => teleport.fidelity(2)]) assert.throws(f, RangeError);
+      () => condensate.polylog(1, 0.5), () => condensate.polylog(2, 2), () => teleport.arrows([1, 1, 1]), () => teleport.arrows([1]), () => teleport.fix(v, 4), () => teleport.fidelity(2), () => teleport.intact(1, 0), () => teleport.swap(2, 1),
+      () => teleport.register(sent, [0, 1]), () => teleport.register(sent, [0, 1, 4]), () => teleport.register([1], [])]) assert.throws(f, RangeError);
+  });
+
+  test(`${name}: a Fermi gas`, () => {
+    const { fermi, condensate } = qm;
+    for (const order of [2, 3]) for (const u of [-3, -0.2, 0.4, 6]) {
+      assert.ok(close((fermi.integral(order + 1, u + 1e-4) - fermi.integral(order + 1, u - 1e-4)) / 2e-4, fermi.integral(order, u), 1e-7), "each order is the slope of the next");
+    }
+    const gas = fermi.trap({ atoms: 1e5, axial: 0.25, radial: 1, m: 0.8, hbar: 1.3 });
+    assert.ok(gas.chemical(0) === gas.EF && gas.energy(0) === 0.75 * gas.EF);
+    assert.deepEqual([...gas.occupation([0, gas.EF, 2 * gas.EF], 0)], [1, 0.5, 0]);
+    for (const t of [0.05, 0.2, 0.5, 1, 4]) assert.ok(gas.energy(t) > gas.EF * Math.max(0.75, 3 * t) && gas.chemical(t) < gas.EF, "never below absolute zero's, nor below a classical gas's");
+    assert.ok(close(gas.chemical(0.02) / gas.EF, 1 - (Math.PI * 0.02) ** 2 / 3, 2e-6));
+    for (const t of [0, 0.1, 1.2]) {
+      const [x, y] = [0, 1].map((i) => Float64Array.from({ length: 300 }, (_, k) => ((k + 0.5) / 150 - 1) * 9 * gas.cloud(t, 9)[i]));
+      const seen = gas.column(x, y, { t, flight: 9 });
+      assert.ok(close(seen.reduce((s, v) => s + v, 0) * (x[1] - x[0]) * (y[1] - y[0]), 1e5, 1e-5), "no atom is lost");
+    }
+    const bosons = condensate.trap({ atoms: 1e5, axial: 0.25, radial: 1, m: 0.8, hbar: 1.3 });
+    const [few, more] = [gas.column([0], [0], { t: 3 })[0], bosons.column([0], [0], { t: (3 * gas.EF) / bosons.kTc }).thermal[0]];
+    assert.ok(few < more && more < 1.01 * few, "hot, both are the same cloud, and the bosons' is a little denser");
+    for (const f of [() => fermi.trap({ atoms: 0, axial: 1, radial: 1 }), () => gas.chemical(-1), () => gas.energy(Infinity), () => gas.edge(-1), () => gas.cloud(1, -1), () => gas.occupation(1, -1), () => gas.column([0], [0], { t: -1 }),
+      () => fermi.integral(1, 0), () => fermi.integral(2, NaN)]) assert.throws(f, RangeError);
   });
 
   test(`${name}: what the 2D mask absorbs is counted exactly`, () => {
@@ -1315,6 +1363,20 @@ for (const name of wanted) {
     for (const bad of [() => atom.stepper({ dt: 0 }), () => atom.thermal(-1), () => atom.control({ gain: 0 }), () => atom.control({ gain: 1, stiffness: -2 }), () => atom.energy({ ...calm, xx: calm.xx / 2 }), () => steps.step(calm, {})]) {
       assert.throws(bad, RangeError);
     }
+  });
+
+  test(`${name}: light that slows atoms and holds them`, () => {
+    const { cooling } = qm;
+    const trap = cooling.trap({ detuning: -1.3, saturation: 0.8, gradient: 0.6, waist: 7, k: 1.7 });
+    const [f, g] = [trap.force([1.1, -0.4, 0.7], [0.2, 0.5, -0.3]), trap.force([-1.1, 0.4, -0.7], [-0.2, -0.5, 0.3])];
+    f.forEach((v, i) => assert.ok(close(v, -g[i], 1e-13)));
+    const best = cooling.coldest({ saturation: 0.8 });
+    assert.ok(close(cooling.trap({ detuning: best.detuning, saturation: 0.8 }).kT, best.kT, 1e-14));
+    assert.ok(cooling.trap({ detuning: 0.9 * best.detuning, saturation: 0.8 }).kT > best.kT);
+    assert.equal(cooling.coldest().kT, 0.5);
+    assert.equal(cooling.trap({ detuning: 0.7, saturation: 0.5 }).kT, Infinity);
+    for (const bad of [() => cooling.trap({ detuning: -1, saturation: 0 }), () => cooling.trap({ saturation: 1 }), () => cooling.trap({ detuning: -1, saturation: 1, waist: 0 }),
+      () => trap.rates([0, 0], [0, 0, 0]), () => trap.force([0, 0, 0], [0, NaN, 0]), () => cooling.coldest({ saturation: -1 })]) assert.throws(bad, RangeError);
   });
 
   test(`${name}: number states, a beam splitter, fermions and an atom in a cavity`, () => {
@@ -1835,13 +1897,18 @@ if (loaded["qmkit.js"] && loaded.wasm) {
         qm.spin.rotation({ j: 7.5, angle: -1.2 }), qm.spin.kernel(20), both(qm.spin.twisted({ n: 33, angle: 0.4 })), Object.values(qm.spin.twist({ n: 33, angle: 0.4 })),
         qm.spin.kernel(12.5, 0.6), ...[qm.spin.evolve(qm.spin.twisted({ n: 24, angle: 0.1 }), { t: 0.3, field: [0.4, -1, 0.2], twist: [[0.1, 0.02, 0], [0.02, 0, 0.3], [0, 0.3, 0.2]] })]
           .flatMap((spun) => [both(spun), qm.spin.moments(spun).arrow, qm.spin.moments(spun).spread.flat(), Object.values(qm.spin.squeezing(spun))]),
-        qm.condensate.polylog(2, x), qm.condensate.polylog(3, x),
+        qm.condensate.polylog(2, x), qm.condensate.polylog(3, x), qm.condensate.polylog(4, x), ...[2, 3, 4].map((order) => qm.fermi.integral(order, [-30, -1, 0, 0.2, 50])),
+        ...[0, 0.07, 1.3].flatMap((t) => {
+          const sea = qm.fermi.trap({ atoms: 2e4, axial: 0.3, radial: 1.2, m: 0.9, hbar: 1.1 });
+          return [[sea.omega, sea.EF, sea.chemical(t), sea.energy(t), sea.occupation(3, t)], sea.edge(2), sea.cloud(t, 2), sea.occupation([1, 30, 60], t), sea.column(x, [0, 0.5], { t, flight: 2 })];
+        }),
         ...[0, 0.003].flatMap((a) => {
           const t = qm.condensate.trap({ atoms: 2e4, axial: 0.3, radial: 1.2, a, m: 0.9, hbar: 1.1 });
           return [[t.omega, t.length, t.kTc, t.eta, t.chemical(0.4), t.fraction(0.6), t.fugacity(1.3)], t.scales(7), t.cloud(0.6, 2), t.core(0.6, 2),
             ...[0.6, 1.3].flatMap((share) => Object.values(t.column(x, [0, 0.5], { t: share, flight: 2 })))];
         }),
-        qm.teleport.arrows([0.1, -0.5, 0.7], { quality: 0.8 }).flat(), qm.teleport.fix([0.1, -0.5, 0.7], 3), [qm.teleport.fidelity(0.4)],
+        qm.teleport.arrows([0.1, -0.5, 0.7], { quality: 0.8 }).flat(), qm.teleport.fix([0.1, -0.5, 0.7], 3), [qm.teleport.fidelity(0.4), qm.teleport.intact(0.8, 12), qm.teleport.intact()],
+        both(qm.teleport.register(qm.spin.twisted({ n: 15, angle: 0.4 }), [3, 1, 2, 3])), qm.teleport.swap(0.9, 0.3).flat(),
       ];
     });
     a.forEach((v, i) => near(v, b[i], 1e-10, 1e-11));

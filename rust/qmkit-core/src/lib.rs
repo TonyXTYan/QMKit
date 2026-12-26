@@ -2,7 +2,7 @@
 //! evolution, and the physics behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test, a
 //! quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a tilted lattice,
 //! Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, correlated atoms, large spins,
-//! a condensate, teleportation and Bragg pulses), a flat quantum fluid, and small systems of any kind: Hermitian matrices, levels
+//! a condensate, a Fermi gas, teleportation and Bragg pulses), a flat quantum fluid, and small systems of any kind: Hermitian matrices, levels
 //! that change in time, perturbation theory, density matrices with loss, continuous measurement and feedback, number states,
 //! and bosons on a few sites.
 //!
@@ -26,11 +26,13 @@ pub mod bragg;
 pub mod cavity;
 pub mod condensate;
 pub mod conventions;
+pub mod cooling;
 pub mod density;
 pub mod eraser;
 pub mod evolve1d;
 pub mod evolve2d;
 pub mod feedback;
+pub mod fermi;
 pub mod fluid;
 pub mod fock;
 pub mod fourier;

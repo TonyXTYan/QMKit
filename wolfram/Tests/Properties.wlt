@@ -154,6 +154,8 @@ VerificationTest[{ShorOrder[7, 15], ShorQubits[15], ShorFactors[7, 4, 15], ShorP
 VerificationTest[Module[{d = IonsDesign[2/5, 2], g}, g = IonsGate[2/5, d["detuning"], 3]; {Simplify[g["fidelity", d["time"]]], Simplify[Total[g["populations", t]]]}], {1, 1}, TestID -> "a gate on two ions"]
 VerificationTest[Module[{v = {9/25, 12/25, 4/5}, arrows}, arrows = TeleportArrows[v]; {Table[TeleportFix[arrows[[i + 1]], i] === v, {i, 0, 3}], Total[arrows]}], {{True, True, True, True}, {0, 0, 0}},
   TestID -> "teleportation"]
+VerificationTest[{Simplify[TeleportRegister[TeleportRegister[{a, b, c, d}, {3, 1}], {3, 1}]], Total[Abs[TeleportRegister[{1, 2, 3, 4}, #]]^2 & /@ Tuples[Range[0, 3], 2]], Total[TeleportSwap[1/2, 1/3]], TeleportIntact[1/3, 2]},
+  {{a, b, c, d}, {120, 120, 120, 120}, {0, 0, 0}, 1/4}, TestID -> "teleporting a register, and swapping"]
 VerificationTest[Module[{psi, jump = FramesChange}, SeedRandom[1]; psi = RandomComplex[1 + I, {32, 32}]; {jump[jump[jump[psi]]] === psi, near[FramesPurity[KroneckerProduct[psi[[1]], psi[[2]]]], 1, 10^-12]}],
   {True, True}, TestID -> "from frame to frame"]
 VerificationTest[Module[{k = PathsKinked[0.8, 1.7, 1.2, 0.4], a = 0.3, b = -0.9, ys = Range[-1., 1.4, 0.0001]},
@@ -166,6 +168,11 @@ VerificationTest[Flatten[Table[Module[{s = kind[0.4, 0.8], unit, reach, xs, cell
 VerificationTest[Module[{c = CondensateTrap[5000, 0.4, 1.1, 0.004, 0.9, 1.2], xs = Subdivide[-120., 120, 400], ys = Subdivide[-90., 90, 400]},
     Flatten[Table[With[{seen = c["column", xs, ys, t, flight]}, near[Total[seen["thermal"] + seen["core"], 2] 0.6 0.45/5000, 1, 10^-3]], {t, {0.5, 1.2}}, {flight, {0, 2}}]]],
   {True, True, True, True}, TestID -> "no atom is lost"]
+VerificationTest[Module[{gas = FermiTrap[5000, 0.4, 1.1, 0.9, 1.2], xs = Subdivide[-120., 120, 400], ys = Subdivide[-90., 90, 400]},
+    Join[{gas["chemical", 0] == gas["EF"], gas["energy", 0] == 3 gas["EF"]/4, gas["occupation", {0, 2 gas["EF"]}, 0] == {1, 0}, near[FermiIntegral[3, 1000.], 1000.^3/6 + 1000. Pi^2/6, 10^-3]},
+      Table[near[Total[gas["column", xs, ys, t, 2], 2] 0.6 0.45/5000, 1, 10^-3], {t, {0, 0.3}}],
+      {refused[gas["chemical", -1]], refused[gas["edge", -1]], refused[FermiIntegral[1, 0]], refused[FermiTrap[0, 1, 1]], refused[gas["energy", x]]}]],
+  ConstantArray[True, 11], TestID -> "a Fermi gas"]
 VerificationTest[Module[{even = ZenoDecay[2, 4], d = ZenoDecay[1.3, 4, 0.7]}, {Simplify[even["amplitude", 9/10] - Exp[-9/5] (1 + 9/5)], near[d["watched_rate", 0.3], -Log[d["watched", 1.5, 5]]/1.5, 10^-12]}],
   {0, True}, TestID -> "Zeno"]
 VerificationTest[Module[{exact = N[WellsHarmonic[1]["psi", 400, {0, 1, 5}], 20], late = ZenoDecay[1/10, 1]["amplitude", {1, 25, 2000}]},
@@ -220,7 +227,7 @@ VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[
     refused[LatticeOptical[v]], refused[ShorFactors[2, r, 15]], refused[WellsInfinite[-Infinity]], refused[CondensateTrap[100, 1, 1, a]["fraction", 0.5]], refused[Superpose[WellsFinite[10, 1], {1, 1}]["mean_x"]], refused[PhaseSpaceCat[0, Pi]], refused[Hydrogen[]["radial", 2, 2, 1]],
     refused[BellChsh[{1, 2}]], refused[EraserSlits[1, 1.5]], refused[GhostClassical[2.1, 1]], refused[HomProbabilities[1, "statistics" -> "anyons"]], refused[FramesPurity[ConstantArray[1, {3, 3}]]],
     refused[LatticeOptical[1.]["energy", 0, 13]], refused[GroverSearch[3, 4]], refused[ShorOrder[3, 15]], refused[IonsGate[1, 0]], refused[ZenoDriven[0]], refused[SpinRotation[0.3, 1]], refused[SpinKernel[1, 2]], refused[SpinMoments[{0, 0}]], refused[SpinEvolve[{1, 0}, 1, {0, 0, 1}, {{0, 1, 0}, {0, 0, 0}, {0, 0, 0}}]],
-    refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[BraggPulse[1, 1, 1, "round"]], refused[BraggPulse[1, 1, 1, "tones" -> {}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, 0}}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, Infinity, 0}}]], refused[BraggPulse[1, 1, 1, "zeros" -> 0]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
+    refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[TeleportRegister[{1, 0}, {0, 0}]], refused[TeleportIntact[1, 0]], refused[BraggPulse[1, 1, 1, "round"]], refused[BraggPulse[1, 1, 1, "tones" -> {}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, 0}}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, Infinity, 0}}]], refused[BraggPulse[1, 1, 1, "zeros" -> 0]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
   ConstantArray[True, 44], TestID -> "wrong input is refused"]
 
 VerificationTest[Module[{h = {{1, I, 0}, {-I, 2, 1}, {0, 1, 0}}, out, exact},
@@ -233,6 +240,9 @@ VerificationTest[{Simplify[LindbladSteady[{{d, w}, {w, -d}}/2, {{{0, Sqrt[g]}, {
     Simplify[LindbladEvolve[ConstantArray[0, {2, 2}], {{{0, Sqrt[g]}, {0, 0}}}, {1, 1}/Sqrt[2], {t}][[1]] - {{1 - Exp[-g t]/2, Exp[-g t/2]/2}, {Exp[-g t/2]/2, Exp[-g t]/2}}, g > 0],
     FullSimplify[FockCoherent[a, 4]["lost"] + Total[Abs[FockCoherent[a, 4]["psi"]]^2], a > 0], CavityJaynesCummings[g]["levels", 3], FockPoisson[m, 2]},
   {0, {{0, 0}, {0, 0}}, 1, {-2 Sqrt[g^2], 2 Sqrt[g^2]}, Exp[-m] m^2/2}, TestID -> "an atom that glows, coherent light and a cavity, as formulas"]
+VerificationTest[{CoolingTrap[d, s]["kT"], FullSimplify[CoolingTrap[-Sqrt[1 + 6 s]/2, s]["kT"] - CoolingColdest[s]["kT"], s > 0], CoolingTrap[1, 1]["kT"],
+    FullSimplify[-D[CoolingTrap[-d, s, "k" -> 2]["force", {0, 0, 0}, {0, 0, v}][[3]], v] - CoolingTrap[-d, s, "k" -> 2]["damping"] /. v -> 0, d > 0 && s > 0]},
+  {-(1 + 6 s + 4 d^2)/(8 d), 0, Infinity, 0}, TestID -> "light that cools, as formulas"]
 VerificationTest[Module[{a = FockLower[30], cat, rho, closed = PhaseSpaceCat[1.5, 0, 1], rate = Sqrt[0.4], size = 12, b, h, late},
     cat = Normalize[FockCoherent[1.5, 30]["psi"] + FockCoherent[-1.5, 30]["psi"]];
     rho = First[LindbladEvolve[0 a, {a}, cat, {0.5}]];

@@ -199,6 +199,7 @@ export function engine(find, send) {
   let run = null;
   let fixed = false;
   let best = null; // the backend that a trial has found, for a demo without a card
+  let idle = false; // whether a trial found that these settings leave Rust nothing to do
   let fitted = null; // the grid that the card is good for
   let taken = []; // milliseconds for each of the last frames
   let start = 0; // and for the start
@@ -269,12 +270,15 @@ export function engine(find, send) {
         void it.frame;
       }
       const took = now() - t;
+      idle = Boolean(it.instead);
       it.close();
       return took;
     };
     const js = time(JS);
     try {
-      if (Math.min(time(rust), time(rust)) > 0.8 * js) return;
+      const [one, two] = [time(rust), time(rust)];
+      if (idle) best = null; // other settings may give it some
+      if (idle || Math.min(one, two) > 0.8 * js) return;
     } catch (e) { // it is only a trial: JavaScript goes on as it was
       broken.set("rust", e.message);
       return;
@@ -334,14 +338,14 @@ export function engine(find, send) {
       fresh ||= run.t === 0;
       yield* fit();
     }
-    if (fresh) [touched, taken] = [false, []];
+    if (fresh) [touched, taken, idle] = [false, [], false];
     if (acts.length) touched = true;
     for (const [name, ...rest] of acts) run.act(name, ...rest);
     if (seek !== undefined) run.seek(seek);
     if (step) run.step(step);
     if (advance) {
       const own = run.params.backend === "auto" && !fixed;
-      if (own && best === null && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.frame))) yield* race();
+      if (own && best === null && !idle && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.frame))) yield* race();
       const t = now();
       run.advance(advance);
       yield run.ready;

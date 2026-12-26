@@ -1,4 +1,4 @@
-"""Holds the code against Search, Watching, Decay, WatchedDecay, Gate, Cavity, Meeting, Records, Teleport, Density and Frames. See `../compare.py`."""
+"""Holds the code against Search, Watching, Decay, WatchedDecay, Gate, Cavity, Meeting, Records, Teleport, TeleportRegister, Density and Frames. See `../compare.py`."""
 import numpy as np
 
 import small_model as M
@@ -95,6 +95,11 @@ def cases(case, rng, qmkit, modules, wave, split):
         arrive = M.bobArrows(v, worn)
         case("teleport", [*arrive.ravel(), *(worn * v), (1 + worn) / 2], lambda qm: [*np.ravel(qm.teleport.arrows(v, worn)), *qm.teleport.fix(arrive[answer], answer), qm.teleport.fidelity(worn)],
              ["teleport", dict(v=v.tolist(), quality=worn, answer=answer, arrive=arrive[answer].tolist())])
+
+        size = int(rng.integers(1, 6)); psi, told, other = wave(2 ** size), [int(a) for a in rng.integers(0, 4, size)], rng.uniform(0, 1)      # TeleportRegister.lean
+        case(f"teleport {size} qubits", [*M.register(psi, told), *M.swapAlike(worn, other).ravel(), M.intact(worn, size)],
+             lambda qm: [*qm.teleport.register(psi, told), *np.ravel(qm.teleport.swap(worn, other)), qm.teleport.intact(worn, size)],
+             ["register", dict(psi=split(psi), answers=told, first=worn, second=other)])
 
     for n in (2, 4, 6, 8):                                                            # Frames.lean
         psi = wave((n, n)); once = M.change(psi)

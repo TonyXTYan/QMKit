@@ -49,6 +49,15 @@ function small(family, name, p)
     return name == "level" ? qm.levels(atom, p["n"])[p["upper"]+1] : qm.excited(atom, qm.Fock.coherent(p["alpha"], p["size"]).psi, p["t"])
 end
 
+"Of atoms in six beams of light."
+function cooled(name, p)
+    startswith(name, "coldest") && return getproperty(qm.Cooling.coldest(; pick(p, :saturation, :gamma, :hbar)...), Symbol(name[9:end]))
+    trap = qm.Cooling.trap(; pick(p, :detuning, :saturation, :gradient, :waist, :moment, :gamma, :k, :hbar)...)
+    name == "rates" && return qm.rates(trap, p["position"], p["velocity"])[p["beam"]+1]
+    name == "force" && return qm.force(trap, p["position"], p["velocity"])[p["axis"]+1]
+    return getproperty(trap, Symbol(name))
+end
+
 "Of a flat quantum fluid."
 function fluid(name, p)
     startswith(name, "flat") && return getproperty(qm.Fluid.flat(; pick(p, :a, :omega, :m, :hbar)...), Symbol(name[6:end]))
@@ -180,6 +189,7 @@ function evaluate(func, p)
         return endswith(func, "_im") ? imag(perturbed(chopsuffix(name, "_im"), p)) : real(perturbed(chopsuffix(name, "_re"), p))
     end
     family == "feedback" && return watched(name, p)
+    family == "cooling" && return cooled(name, p)
     family == "fluid" && return fluid(name, p)
     if family == "units"
         system, field = split(name, ".")
@@ -299,12 +309,28 @@ function evaluate(func, p)
             return getproperty(qm.Spin.squeezing(state), what)
         end
         return getproperty(qm.Spin.twist(p["n"], p["angle"]), Symbol(split(name, ".")[2]))
+    elseif func == "teleport.swap"
+        return qm.Teleport.swap(p["first"], p["second"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]
+    elseif func == "teleport.intact"
+        return qm.Teleport.intact(p["quality"], p["qubits"])
+    elseif func == "teleport.register"
+        there = qm.Teleport.register(complex.(p["re"], p["im"]), Int.(p["answers"]))
+        entry = there[p["at"][1]+1] * conj(there[p["at"][2]+1])
+        return p["part"] == "re" ? real(entry) : imag(entry)
     elseif family == "teleport"
         return qm.Teleport.arrows(p["v"], p["quality"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]
     elseif family == "bragg"
         m, psi = qm.amplitudes(qm.Bragg.pulse(; pick(p, :order, :rabi, :width, :shape, :zeros, :tones)..., step = 0.005), p["offset"])
         at(order) = psi[findfirst(==(order), m)]
         return name == "share" ? abs2(at(p["m"])) : angle(at(p["order"]) / at(-p["order"]))
+    elseif func == "fermi.integral"
+        return qm.Fermi.integral(p["order"], p["u"])
+    elseif family == "fermi"
+        trap = qm.Fermi.trap(; pick(p, :atoms, :axial, :radial)..., masses(p)...)
+        name == "occupation" && return qm.occupation(trap, p["E"], p["t"])
+        name == "cloud" && return qm.cloud(trap, p["t"], p["flight"])[1]
+        name == "column" && return only(qm.column(trap, [p["x"]], [p["y"]], p["t"]))
+        return getproperty(qm, Symbol(name))(trap, p["t"])
     elseif func == "condensate.polylog"
         return qm.Condensate.polylog(p["order"], p["z"])
     elseif family == "condensate"

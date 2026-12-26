@@ -36,7 +36,7 @@ public function of the library is on this page and that every theorem named here
 
 | Function | What is proved | Theorem |
 |---|---|---|
-| `polylog` | the sum and both expansions near 1 are within $2\cdot10^{-15}$ of $`\mathrm{Li}_s`$ | `Polylog.loop_error`, `Polylog.li_two_near`, `Polylog.li_three_near` |
+| `polylog` | the sum and both expansions near 1 are within $2\cdot10^{-15}$ of $`\mathrm{Li}_s`$ | `Polylog.loop_error`, `Polylog.li_two_near`, `Polylog.li_three_near`, `Polylog.li_four_near` |
 | `Trap.chemical` | the parabola with this chemical potential holds the condensed atoms | `Trap.chemical_holds` |
 | `Trap.fraction`, `Trap.fugacity` | each equation has one root, and the halving comes to it. At the critical temperature the thermal cloud holds all atoms and no more | `Trap.critical`, `Trap.fraction_root`, `Trap.fraction_halves`, `Trap.fugacity_root`, `Trap.fugacity_halves` |
 | `Trap.scales` | the closed form without interaction, and with it that the loop is the method of Runge and Kutta | `Trap.free_growth`, `Trap.step_kutta`, `Trap.step_line`, `Trap.growth_energy` |
@@ -51,6 +51,17 @@ public function of the library is on this page and that every theorem named here
 | `convert` | there and back, and through any third convention, gives the same, and the numbers in the tables name one thing | `Edges.turn_back`, `Edges.turn_through`, `Edges.widths_agree`, `Edges.decays_agree`, `Edges.depths_agree` |
 | `Fourier.from_core`, `Fourier.to_core`, `fourier` | they undo each other and keep the weight | `Edges.fourier_core`, `Edges.fourier_back`, `Edges.fourier_weight` |
 | `InfiniteWell.k`, `InfiniteWell.mean_x`, `InfiniteWell.sigma_x`, `InfiniteWell.sigma_p`, `InfiniteWell.x_matrix`, `FiniteWell` | the signs of a centred well. The rest is `wells` with the letters changed | `Edges.centred_sign` |
+
+## cooling
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `trap`: `LightTrap.rates` | how each beam is divided among the three lines, the steady state of the optical Bloch equations for an atom at rest, and that no part is taken faster than $\gamma/2$ | `Cooling.share_light`, `Cooling.share_alike`, `Cooling.at_rest`, `Cooling.taken_most` |
+| `LightTrap.force`, `damping`, `stiffness` | slow atoms near the middle feel this friction and this spring, in every direction | `Cooling.slow_push`, `Cooling.force_rest`, `Cooling.damping_pos` |
+| `kT` | where the kicks of the photons and the friction balance, and where every mean energy goes | `Cooling.balance`, `Cooling.out_third`, `Cooling.warms` |
+| `coldest` | the lowest `kT` for its light, and at no other detuning | `Cooling.coldest_least`, `Cooling.coldest_only`, `Cooling.doppler_limit` |
+
+**Open:** which light saturates a *moving* atom. The formula goes between two limits that are right, and [the guide](../docs/laser-cooling.md#which-light-saturates-an-atom) holds it against the optical Bloch equations in numbers.
 
 ## density
 
@@ -98,6 +109,19 @@ public function of the library is on this page and that every theorem named here
 | `Oscillator.control`, `Control.force` | the loop is stable, rests in one state, and costs least at its price | `Feedback.loop_stable`, `Feedback.wander_rests`, `Feedback.wander_unique`, `Feedback.control_is_best` |
 
 **Open:** that the equations for the means and variances follow from the master equation. That needs Itô's calculus, which Mathlib does not have. SymPy derives them.
+
+## fermi
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `integral` | the formula from polylogarithms between 0 and 1, and the ones for $u > 0$: each order is the slope of the next, at $u = 0$ too, and all begin at 0. So they are the integrals of Fermi's mean number, and written out as such | `FermiTrap.dual`, `FermiTrap.f2_deriv`, `FermiTrap.f3_deriv`, `FermiTrap.f4_deriv`, `FermiTrap.f1_is`, `FermiTrap.f3_is`, `FermiTrap.f4_is` |
+| `Trap.chemical` | one solution at every temperature above 0, between the two ends from which it is halved: a classical gas's and the Fermi energy | `FermiTrap.level_root` |
+| `Trap.occupation` | Fermi's mean number from its weights, for one level and for one among any others, always between 0 and 1, and a step at absolute zero | `Statistics.fermi_mean`, `Statistics.fermi_level`, `Statistics.fermi_lt_one`, `Statistics.fermi_step_below`, `Statistics.fermi_step_above` |
+| `Trap.energy` | $3kT\cdot F_4/F_3$, above an ordinary gas's $3kT$ and above $\tfrac34E_F$ at every temperature, which it is at 0 | `FermiTrap.energy_eq`, `FermiTrap.energy_gt_classical`, `FermiTrap.energy_gt_floor`, `FermiTrap.energy_cold` |
+| `Trap.edge`, `Trap.cloud` | the stretching in flight | `Trap.free_growth` |
+| `Trap.column` | the picture adds up to the atoms, at absolute zero and above it | `FermiTrap.column_adds`, `FermiTrap.column_cold_adds` |
+
+**Open:** how far a trap with finitely many levels is from $E^2/2$ of them for each energy. `FermiTrap.states_below` counts those of a round trap one by one. That the density of the cloud is Fermi's distribution summed over the line of sight is the model.
 
 ## fluid
 
@@ -366,6 +390,9 @@ public function of the library is on this page and that every theorem named here
 |---|---|---|
 | `arrows`, `fix` | worked out on three qubits, noise in the pair included. Without the answer nothing arrives | `Teleport.protocol`, `Teleport.fix_turns`, `Teleport.fixed`, `Teleport.nothing_early` |
 | `fidelity` | how well a pure state arrives | `Teleport.fidelity_eq` |
+| `register` | $n$ qubits in any state, entangled with each other and with anything else, sent one by one: all of it arrives, up to these half turns, and the same again undoes them. Every list of answers has the chance $4^{-n}$, and without it Bob's qubits are an even mixture | `TeleportRegister.register_goes`, `TeleportRegister.register_eq`, `TeleportRegister.register_twice`, `TeleportRegister.register_chance`, `TeleportRegister.register_early` |
+| `swap` | from four qubits, wear included: the outer two are in the state that the answer names. Over all answers they are an even mixture, and without entanglement the three numbers come to 1 at most | `TeleportRegister.swapped`, `TeleportRegister.swap_eq`, `TeleportRegister.swap_unsorted`, `TeleportRegister.separate_le` |
+| `intact` | the share of $n$ perfect pairs in $n$ worn ones | `TeleportRegister.pair_mix`, `TeleportRegister.intact_eq` |
 
 ## uncertainty
 
@@ -420,8 +447,12 @@ The recurrences of `wells`, `hydrogen` and `fock` move the size of their numbers
 | [`js/gauge.js`](../js/gauge.js): `anomalies` | its conditions are all there are, for any product of groups, and how a field with charges under several of them counts in each | `Anomalies.free_iff`, `Anomalies.gravity_iff`, `Anomalies.cube_field`, `Anomalies.square_field`, `GaugeReps.doublets` |
 | the same: `representation` | $T$ and $A$ for all of SU(2) and SU(3), for two indices and the adjoint of SU($n$), the 16 of SO(10) and the 27 of E₆ | `GaugeReps.doublet_index`, `GaugeReps.su3_states`, `GaugeReps.su3_square`, `GaugeReps.su3_cube`, `GaugeReps.pairs`, `GaugeReps.adjoint`, `GaugeReps.spinor_square`, `GaugeReps.spinor_cube`, `GaugeReps.e6_square`, `GaugeReps.e6_cube` |
 | the same: `beta`, `run`, `crossing` | the three numbers of one loop, straight lines and nothing else, poles, several U(1)s, and when three lines meet | `GaugeRunning.share`, `GaugeRunning.straight`, `GaugeRunning.solves`, `GaugeRunning.pole`, `GaugeRunning.mixed_iff`, `GaugeRunning.mixed_pole`, `GaugeRunning.meet_iff`, `GaugeTheories.sm_beta` |
+| [`js/crystals.js`](../js/crystals.js): `Cut`, `cut`, `index` | a wave exists in a crystal exactly where `kz` is, for one optic axis and for three indices. What it is straight ahead, and the walk-off. `fall` with `fallBy` is what it falls short of that to the sides | `Crystals.one_axis`, `Crystals.extra_root`, `Crystals.extra_exists`, `Crystals.three_indices`, `Crystals.fresnel_root`, `Crystals.straight_index`, `Crystals.fresnel_straight`, `Crystals.walk_off`, `Crystals.extra_fall`, `Crystals.third_fall` |
+| the same: `matching` | slices alike all along add up to $\sin x/x$, a Gaussian with their spread to the other profile, and poling leaves $2/\pi$ | `Crystals.slices`, `Crystals.slices_spread`, `Crystals.gauss_slices`, `Crystals.poled` |
+| the same: `schmidt`, `purity`, `exchange` | a purity and an overlap are 1 at most, and 1 for a product and for two photons that can be exchanged | `Crystals.purity_most`, `Crystals.purity_product`, `Crystals.shared_most`, `Crystals.shared_all` |
+| the same: `double` | its equations keep the power, and with perfect matching $\tanh^2$ solves them | `Crystals.power_kept`, `Crystals.doubled`, `Crystals.doubled_first` |
 
-**Open:** the blur of the camera, `trust` and `memory`, with which `cool` may leave the best gains. For the pump and for STIRAP the theorems say that slow enough is good enough, without a number for how slow, and that `berryIndex` is a whole number, not that it is the right one for a given mesh. For `gauge.js`, Weyl's formula and that for $A$ beyond SU(3), and which of the representations named by a number is meant: both are held against sums over all states of 81 representations.
+**Open:** the blur of the camera, `trust` and `memory`, with which `cool` may leave the best gains. For the pump and for STIRAP the theorems say that slow enough is good enough, without a number for how slow, and that `berryIndex` is a whole number, not that it is the right one for a given mesh. For `gauge.js`, Weyl's formula and that for $A$ beyond SU(3), and which of the representations named by a number is meant: both are held against sums over all states of 81 representations. For `crystals.js`, that the search for angles, periods, temperatures, colours and rings finds every root, how far a purity is off on its grid, and `rate`, a published formula that a second integration and three experiments are held against. What is measured of the crystals has no proof.
 
 ## The labs
 
@@ -440,6 +471,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `collapse.js` | the loss of any body and of a solid ball, and its averages over directions and a flight | `Collapse.loss_shifted`, `BallPairs.loss_body`, `BallPairs.loss_ball`, `BallPairs.mean_apart`, `Collapse.directions`, `CollapseSums.erf_sum` |
 | `epr.js` | the least product of widths for its entangled pairs, and 1 for those that are not | `Ghost.entangled_product`, `Ghost.entangled_pure`, `Ghost.classical_product` |
 | `polarisers.js` | what a filter and a plate do to the four numbers is what they do to the field, for mixtures too. The row of any angles, an eighth, and all of the first filter's light in the limit of small steps. What plates do, and that they can be undone. The two ways out of the beam splitter add up to the light that came. A photon's chances multiply to the share of the beam. Open: `field`, whose phase is free | `Polarisers.filter_right`, `Polarisers.plate_right`, `Polarisers.filter_mix`, `Polarisers.row_eq`, `Polarisers.eighth`, `Polarisers.ladder_least`, `Polarisers.ladder_limit`, `Polarisers.half_wave`, `Polarisers.plate_across`, `Polarisers.split_whole`, `Polarisers.split_linear`, `Polarisers.photons` |
+| `spdc.js` | the odds behind two polarisers, and that `bellOf` is the most that any four settings give | `Crystals.both_pass`, `Crystals.bell_most`, `Crystals.bell_reached` |
 | `gravity.js` | `known` is the pair's concurrence, above 0 exactly where it is entangled. The Bell test, the witness, and the best moment | `Gravity.turned_least`, `Gravity.entangled`, `Concurrence.conc_reached`, `Concurrence.not_entangled`, `BellTest.bell_bound`, `BellTest.bell_reached`, `Witness.witness_known`, `Witness.witness_mixture`, `BestMoment.most_top` |
 | `clock-schemes.js` | the six schemes: a clock in two places, three places, a late pulse, one that falls, two that travel, and the clouds of a squeezed ion | `Clock.part_sq`, `Clock.three_places`, `Clock.never_whole`, `ClockSchemes.late_pulse`, `ClockSchemes.falling_total`, `ClockSchemes.twin_home`, `Clouds.clouds_overlap`, `Clouds.slower` |
 | `standard-model.js`, `feynman-sandbox.js` | every vertex keeps charge, quarks and leptons, so every diagram does, and the equation of `strong` | `StandardModel.vertices_balance`, `StandardModel.diagram_balance`, `StandardModel.running_solves`, `StandardModel.running_one` |
@@ -458,10 +490,15 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `pool.js`: motion, hits, cushions | the first time at which two balls touch, a hit that keeps momentum, energy and angular momentum, the spreads of a wave in flight and in its image, and the root of a table of spreads | `Pool.meets_first`, `Pool.meets_never`, `Pool.knock_keeps`, `Pool.knock_along`, `Pool.spreads_eq`, `Pool.wave_along`, `Pool.resting_least`, `Pool.cushion_flies`, `Pool.roots_eq`, `Pool.film_slows` |
 | `pool.js`: beams and chances | beams that are spread as the wave is whenever it is cut, thinning that keeps every chance right on average, and a collapse that does until it drops the branches below a millionth, with a bound for what that moves | `PoolOdds.beam_law`, `PoolOdds.flight_law`, `PoolOdds.point_law`, `PoolOdds.kept_mean`, `PoolOdds.kept_whole`, `PoolOdds.room_right`, `PoolOdds.weigh_mean`, `PoolOdds.drop_small`, `PoolOdds.read_bayes`, `PoolOdds.read_square`, `PoolOdds.read_code`, `PoolOdds.given_spread` |
 | `pool.js`: against the wave | beams that land as $\lvert\psi\rvert^2$ says, a reading of the wave itself, and bounds for what is lost at a cushion and by adding branches as chances | `PoolWaves.beams_land`, `PoolWaves.read_wave`, `PoolWaves.read_rate`, `PoolWaves.mirror_error`, `PoolWaves.records`, `PoolWaves.recoil`, `PoolWaves.near_misses` |
+| `galaxy.js`: orbits and halos | from circles and shells to $v^2$, which density gives a level curve, the mass of the usual halo and of a wave's core, and a halo with one warmth that rests | `Galaxy.orbit`, `Galaxy.mean_newton`, `Galaxy.flat_iff`, `Galaxy.cusp_mass`, `Galaxy.halo_falls`, `Galaxy.lump_mass`, `Galaxy.warm_rests`, `Galaxy.warm_flat` |
+| `galaxy.js`: other gravities | shells of a graviton with a mass, which never makes an orbit faster, the most that a scalar field can do, how little a rolled-up dimension does, and MOND between its two limits | `Galaxy.mean_yukawa`, `Galaxy.shell_out`, `Galaxy.shell_in`, `Galaxy.faded_le`, `Galaxy.fading_near`, `Galaxy.boost_eq`, `Galaxy.scalar_speed`, `Galaxy.tower`, `Galaxy.rolled_right`, `Galaxy.rolled_near`, `Galaxy.mond_ge`, `Galaxy.mond_le`, `Galaxy.deep` |
 | `fluid-run.js`, `spectra.js`, `helium.js` | a grid and a step for which the fluid stays calm, colours that a screen can show, and the lattice of two beams | `FluidParts.lab_calm`, `FluidParts.density_for`, `LabWaves.light_shows`, `BestMoment.lattice_right`, `BestMoment.spins_right` |
 | `stern-gerlach.js`, `zeno.js` | every chain of magnets by its projectors, and a detector that misses by all its patterns | `SternGerlach.chain_right`, `SternGerlach.fly_right`, `Patchy.patchy_eq` |
 | `perturbed.js` | the exact levels of two states, which never meet at a real strength, and how far their series reaches | `Perturbation.two_levels`, `Perturbation.two_apart`, `Perturbation.two_meet`, `Perturbation.two_reach` |
 | `harper.js`, `hofstadter.js` | the hop in a field, the reach of the energies, the bands at half a flux quantum, the number of the large gap, and the most speed that an edge state has | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` |
+| `fillings.js` | fillings of fermions are those of bosons on a staircase, at a cost of $N(N-1)/2$ whatever the filling, so both have one sum of states. The number drawn for each step comes with its chance, and never grows on cooling | `TrapLine.staircase_energy`, `TrapLine.steps_energy`, `TrapLine.sum_bosons`, `TrapLine.sum_fermions`, `TrapLine.chance_product`, `TrapLine.chance_mean`, `TrapLine.draw_iff`, `TrapLine.draw_length`, `TrapLine.draw_mono` |
+| `mixture.js` | what a place holds is at rest, the root of the cubic by its formula, the densities up to which two gases mix, from where they can lie side by side, and Stoner's limit for two spin states. Open: that Newton's method arrives, and that the state found is the least of all | `Mixture.still_bosons`, `Mixture.climb_solves`, `Mixture.climb_only`, `Mixture.bent_iff`, `Mixture.bent_not`, `Mixture.limit_si`, `Mixture.apart_iff`, `Mixture.spins_iff`, `Mixture.stoner`, `Mixture.virial` |
+| `mot.js` | its shorter sum for slow atoms, the number of photons in a step, a step that is short enough, and helium atoms that vanish in pairs. The push is that of `cooling` | `Cooling.quick_right`, `Cooling.quick_sums`, `Cooling.drawn`, `Cooling.step_short`, `Cooling.pairs_right` |
 | `galton.js` | the walk of a wave down the pegs, and when it is the bell curve | `Galton.pure_chances`, `Galton.watched_bins`, `Galton.bell_only` |
 | `number-states.js` | what an answer teaches on average, and what leaks | `Photons.after_mean`, `Photons.worth_right`, `Photons.leaked_right`, `Photons.taken_mean` |
 | `hanbury-brown-twiss.js`, `hong-ou-mandel.js` | fermions are drawn with the chance of their determinant, and two other lines of light | `Fermions.slater`, `HomLines.square_right`, `HomLines.decay_right` |
@@ -471,6 +508,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `jaynes-cummings.js`, `qubit-decoherence.js` | the pair at any time, revivals, $T_1$ and $T_2$ | `Swings.turn_moves`, `Swings.revival_near`, `Hills.qubit_times` |
 | `density-matrix.js` | where one entry may go, and the nearest density matrix | `Pulling.room_right`, `Pulling.pulled_right`, `Pulling.unread_right` |
 | the searches of several pages | they close in on the one place that there is | `Hunts.closing_in`, `Hunts.golden`, `Hunts.halved`, `Hunts.place_found` |
+| `teleport-cat.js`, `swapping.js` | what a worn pair does to the digits of a pixel, a lost pair with a coin in its place as a worn one, a drawn wave that is never more than what is there, and a middle that looks at its qubits one by one | `TeleportRegister.digit_flips`, `TeleportRegister.pair_lost`, `TeleportRegister.pair_none`, `TeleportRegister.wave_le`, `TeleportRegister.apart_eq` |
 | `reference-frames.js`, `teleportation.js`, `scars.js`, `interferometer.js` and others | short sums, one theorem each | `Pages.carry_adds`, `Pages.arrives_right`, `Pages.nearest_right`, `Pages.averaged_right`, `Pages.chsh_fringe` |
 | `stirap-courier.js`, `topological-conveyor.js` | the scores, and that going back gives what a straight run gives | `Contracts.courier_won`, `Contracts.conveyor_range`, `Contracts.never_depends` |
 
@@ -481,10 +519,12 @@ The other pages draw, and call what is above.
 - `averageT` of the tunnelling lab, a sum over wave numbers that looks closer where the phase of $t$ turns, as it does across a resonance. A test holds it against a million of them.
 - The steps of the pilot wave's integrator and of a fading pulse. Both are tested against finer steps.
 - That iterations arrive, where only their end is proved: the atoms' fields, Newton's steps to the zeros of a Legendre polynomial, and Jacobi's sweeps.
+- In `galaxy.js`, that a disc may count as shells, that the solver for a halo that scatters arrives, and the fits to the measured speeds. The first two are tested, against the exact disc and by the equation itself. That halos have the shapes they are given is a finding of simulations.
 - That pulling at a density matrix comes to rest. The lab stops after 600 rounds, and close to an entry of one half it can still be 0.02 from the nearest matrix.
 - In the Standard Model lab, that diagrams with a loop give their integrals, why $`|ℳ|^2`$ is a rate, and the widths of lines inside ([what else is open](standard-model.md#what-is-not-proved)).
 - Weyl's law for the number of levels, Rellich's formula for a norm on the wall, and how nearly the scaling of a billiard's states holds.
 - For `epr.js`, how far a prediction from one particle of a pair is off for the other, and that the Wigner function gives the odds of every pair of readings. SymPy derives both from the wave function.
+- For `spdc.js`, the light on the camera, a sum over cells of colour, and that the pairs drawn follow it. A test draws 40,000.
 - For `pool.js`, how far beams that hit as hard discs are from waves that bend round a ball. That is worked out in numbers, from the exact waves. So are the errors of a cut into finitely many beams and of moving apart those that start inside another ball. The collapse of a wave is proved along one axis. For two linked axes SymPy has it, and Lean has Bayes' rule without the kick. Both are for a table without edges: that `read` sets a middle beyond a cushion on it is a rule of the lab, which the bridge has and no theorem.
 - For `harper.js`, that the momenta enter the polynomial of $q$ rows only as a constant, and that the number of a gap is its Chern number. SymPy shows the first up to $q = 5$, and the second is tested against the Berry curvature. For `hofstadter.js`, the error of a step.
 - For `gate-rules.js`, that its nine signed products follow the state through every gate and measurement. A test holds them against all 512 amplitudes.

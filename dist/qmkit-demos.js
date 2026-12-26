@@ -31,7 +31,7 @@ const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
+// large spins, a condensate, a Fermi gas, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
 // density matrices with loss, continuous measurement and feedback, number states, bosons on a few sites) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
@@ -3478,20 +3478,24 @@ const spin = Object.freeze({
 // --- a condensate -----------------------------------------------------------------------------------------------------------------
 const ZETA2 = PI ** 2 / 6;
 const ZETA3 = 1.2020569031595942;
+const ZETA4 = PI ** 4 / 90;
 // ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
 const LI2 = [[2, -1 / 4], [3, -1 / 72], [5, 1 / 14400], [7, -1 / 1270080], [9, 1 / 87091200], [11, -1 / 5269017600], [13, 691 / 32760 / 6227020800]];
 const LI3 = [[3, -1 / 12], [4, -1 / 288], [6, 1 / 86400], [8, -1 / 10160640], [10, 1 / 870912000], [12, -1 / 63228211200]];
+const LI4 = [[4, -1 / 48], [5, -1 / 1440], [7, 1 / 604800], [9, -1 / 91445760], [11, 1 / 9580032000], [13, -1 / 821966745600]];
 function li(order, z) {
   if (z < 0.5) {
     let out = 0;
-    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / (order === 2 ? k * k : k * k * k);
+    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / k ** order;
     return out;
   }
   const u = Math.log(z);
-  if (u === 0) return order === 2 ? ZETA2 : ZETA3;
+  if (u === 0) return [ZETA2, ZETA3, ZETA4][order - 2];
   let tail = 0;
-  for (const [k, c] of order === 2 ? LI2 : LI3) tail += c * u ** k;
-  return order === 2 ? ZETA2 + u * (1 - Math.log(-u)) + tail : ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+  for (const [k, c] of [LI2, LI3, LI4][order - 2]) tail += c * u ** k;
+  if (order === 2) return ZETA2 + u * (1 - Math.log(-u)) + tail;
+  if (order === 3) return ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+  return ZETA4 + ZETA3 * u + (ZETA2 * u * u) / 2 + (u ** 3 / 6) * (11 / 6 - Math.log(-u)) + tail;
 }
 function flown(flight) {
   if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
@@ -3580,7 +3584,7 @@ class Trap {
 const condensate = Object.freeze({
   trap: (opts) => new Trap(opts),
   polylog(order, z) {
-    if (order !== 2 && order !== 3) throw new RangeError(`order must be 2 or 3, got ${order}`);
+    if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
     return mapX(z, (v) => {
       if (!(v >= 0 && v <= 1)) throw new RangeError(`z must lie in [0, 1], got ${v}`);
       return li(order, v);
@@ -3588,9 +3592,88 @@ const condensate = Object.freeze({
   },
 });
 
+// --- a Fermi gas ------------------------------------------------------------------------------------------------------------------
+/** −Li_s(−z) for z from 0 to 1. The odd terms of Li_s keep their sign and the even ones change it. */
+const below = (order, z) => li(order, z) - 2 ** (1 - order) * li(order, z * z);
+function fermiIntegral(order, u) {
+  if (u <= 0) return below(order, Math.exp(u));
+  const rest = below(order, Math.exp(-u));
+  if (order === 2) return ZETA2 + (u * u) / 2 - rest;
+  if (order === 3) return u * (ZETA2 + (u * u) / 6) + rest;
+  return 0.7 * ZETA2 * ZETA2 + ((u * u) / 2) * (ZETA2 + (u * u) / 12) - rest;
+}
+const COLD = 1e-9; // Below this share of the Fermi temperature the gas is drawn at absolute zero: the difference is of the order t².
+function warmth(t) {
+  if (!(t >= 0 && t < Infinity)) throw new RangeError(`t must not be negative, got ${t}`);
+}
+class FermiTrap {
+  constructor({ atoms, axial, radial, m = 1, hbar = 1 }) {
+    positive({ atoms, axial, radial, m, hbar });
+    const omega = Math.cbrt(axial * radial * radial);
+    Object.assign(this, { atoms, axial, radial, m, hbar, omega, EF: hbar * omega * Math.cbrt(6 * atoms) });
+  }
+  /** The chemical potential over the Fermi energy. It lies between that of a classical gas and 1. */
+  #level(t) {
+    warmth(t);
+    if (t < COLD) return 1;
+    const cube = 6 * t ** 3;
+    return bisect((x) => cube * fermiIntegral(3, x / t) - 1, -t * Math.log(cube), 1);
+  }
+  chemical(t) {
+    return this.EF * this.#level(t);
+  }
+  /** The share of a level of the energy E that is filled. */
+  occupation(E, t) {
+    const level = this.#level(t);
+    return mapX(E, (e) => 0.5 * (1 - (t === 0 ? Math.sign(e / this.EF - 1) : Math.tanh((e / this.EF - level) / (2 * t)))));
+  }
+  /** The mean energy of an atom, half of it in the trap's pull. */
+  energy(t) {
+    const level = this.#level(t);
+    return this.EF * (t < COLD ? 0.75 : 18 * t ** 4 * fermiIntegral(4, level / t));
+  }
+  #grown(flight) {
+    flown(flight);
+    return [this.axial, this.radial].map((w) => Math.hypot(1, w * flight) / w);
+  }
+  /** The Fermi radii, where the cloud ends at t = 0. */
+  edge(flight = 0) {
+    return this.#grown(flight).map((b) => Math.sqrt((2 * this.EF) / this.m) * b);
+  }
+  /** The cloud's two widths, as standard deviations. */
+  cloud(t, flight = 0) {
+    const speed = Math.sqrt(this.energy(t) / (3 * this.m));
+    return this.#grown(flight).map((b) => speed * b);
+  }
+  column(x, y, { t, flight = 0 }) {
+    const level = this.#level(t);
+    const [ra, rr] = this.edge(flight);
+    const most = (3 * this.atoms) / (PI * ra * rr);
+    const out = new Float64Array(x.length * y.length);
+    for (let i = 0, q = 0; i < x.length; i++) {
+      for (let j = 0; j < y.length; j++) {
+        const r2 = (x[i] / ra) ** 2 + (y[j] / rr) ** 2;
+        out[q++] = most * (t < COLD ? Math.max(1 - r2, 0) ** 2 : 2 * t * t * fermiIntegral(2, (level - r2) / t));
+      }
+    }
+    return out;
+  }
+}
+const fermi = Object.freeze({
+  trap: (opts) => new FermiTrap(opts),
+  integral(order, u) {
+    if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
+    return mapX(u, (v) => {
+      if (!Number.isFinite(v)) throw new RangeError(`u must be a number, got ${v}`);
+      return fermiIntegral(order, v);
+    });
+  },
+});
+
 // --- teleportation ----------------------------------------------------------------------------------------------------------------
 // What each of Alice's four answers has done to Bob's arrow: nothing, or half a turn about z, x or y.
 const TURNS = [[1, 1, 1], [-1, -1, 1], [1, -1, -1], [-1, 1, -1]];
+const ALIKE = [1, -1, 1]; // how the two of |00⟩ + |11⟩ come out along x, y and z
 function arrowOf(v) {
   if (v.length !== 3 || !(v[0] ** 2 + v[1] ** 2 + v[2] ** 2 <= 1 + 1e-9)) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
   return v;
@@ -3608,6 +3691,38 @@ const teleport = Object.freeze({
   fidelity(quality = 1) {
     share({ quality });
     return (1 + quality) / 2;
+  },
+  intact(quality = 1, qubits = 1) {
+    share({ quality });
+    countOf({ qubits }, 1);
+    return ((1 + 3 * quality) / 4) ** qubits;
+  },
+  /** Every qubit's half turn at once: the answers 2 and 3 flip its digit in the number of the place, 1 and 3 change the sign where it is 1. */
+  register(psi, answers) {
+    const { re, im } = asComplex(psi);
+    const n = re.length;
+    if (!answers.length || !Array.from(answers).every((a) => TURNS[a])) throw new RangeError("answers must be a list of 0, 1, 2 or 3, one for each qubit");
+    if (n !== 2 ** answers.length || im.length !== n) throw new RangeError(`psi must hold 2^${answers.length} amplitudes for ${answers.length} answers, got ${n}`);
+    let [flip, sign, turns] = [0, 0, 0];
+    for (const a of answers) {
+      flip = 2 * flip + (a > 1 ? 1 : 0);
+      sign = 2 * sign + (a % 2);
+      turns += a === 3 ? 1 : 0;
+    }
+    const [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][turns % 4]; // (−i) for each half turn about y
+    const out = { re: new Float64Array(n), im: new Float64Array(n) };
+    for (let i = 0; i < n; i++) {
+      let odd = i & sign;
+      for (let by = 16; by; by >>= 1) odd ^= odd >>> by;
+      const [k, by] = [i ^ flip, odd & 1 ? -1 : 1];
+      out.re[i] = by * (c * re[k] - s * im[k]);
+      out.im[i] = by * (c * im[k] + s * re[k]);
+    }
+    return out;
+  },
+  swap(first = 1, second = 1) {
+    share({ first, second });
+    return TURNS.map((turn) => turn.map((s, i) => first * second * s * ALIKE[i]));
   },
 });
 
@@ -5517,6 +5632,65 @@ class JaynesCummings {
 }
 const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
 
+// --- atoms in six beams of light ------------------------------------------------------------------------------------------------------
+const three = (name, v) => {
+  if (v?.length !== 3 || !Array.from(v).every(Number.isFinite)) throw new RangeError(`${name} must have three parts, all finite numbers, got ${v}`);
+  return Array.from(v);
+};
+/** The atom has one state below and three above, m = −1, 0 and 1. The field is moment·gradient·(−x/2, −y/2, z). */
+class LightTrap {
+  constructor({ detuning, saturation, gradient = 0, waist = Infinity, moment = 1, gamma = 1, k = 1, hbar = 1 }) {
+    positive({ saturation, waist, gamma, k, hbar });
+    for (const [name, v] of Object.entries({ detuning, saturation, gradient, moment })) if (!Number.isFinite(v)) throw new RangeError(`${name} must be a finite number, got ${v}`);
+    const d = detuning / gamma;
+    const full = 1 + 6 * saturation + 4 * d * d;
+    const damping = (-8 * hbar * k * k * saturation * d) / (full * full);
+    Object.assign(this, {
+      detuning, saturation, gradient, waist, moment, gamma, k, hbar, damping,
+      stiffness: (damping * moment * gradient) / (hbar * k), kT: d < 0 ? (hbar * gamma * full) / (-8 * d) : Infinity,
+    });
+  }
+  rates(position, velocity) {
+    const at = three("position", position);
+    const v = three("velocity", velocity);
+    const { gamma } = this;
+    const shift = (this.moment * this.gradient) / (this.hbar * gamma);
+    const field = [(-shift * at[0]) / 2, (-shift * at[1]) / 2, shift * at[2]];
+    const size = Math.hypot(...field);
+    const parts = []; // the beam, how much light, and its detuning in linewidths
+    for (let axis = 0; axis < 3; axis++) {
+      const off = at.reduce((sum, a, i) => (i === axis ? sum : sum + a * a), 0);
+      const bright = this.saturation * Math.exp((-2 * off) / this.waist ** 2);
+      const along = size ? field[axis] / size : Number(axis === 2);
+      const turn = axis === 2 ? along : -along; // the light on the axis of the coils turns the other way
+      for (const [side, sign] of [1, -1].entries()) {
+        const seen = (this.detuning - sign * this.k * v[axis]) / gamma;
+        for (const [q, share] of [[1, (1 + sign * turn) ** 2 / 4], [0, (1 - along * along) / 2], [-1, (1 - sign * turn) ** 2 / 4]]) parts.push([2 * axis + side, bright * share, seen - q * size]);
+      }
+    }
+    const wide = 1 + parts.reduce((sum, [, s]) => sum + s, 0) / 2;
+    const out = [0, 0, 0, 0, 0, 0];
+    for (const [beam, s, d] of parts) {
+      const full = parts.reduce((sum, [, t, e]) => sum + t / (1 + (4 * (d - e) ** 2) / wide), 0);
+      out[beam] += ((gamma / 2) * s) / (1 + full + 4 * d * d);
+    }
+    return out;
+  }
+  force(position, velocity) {
+    const r = this.rates(position, velocity);
+    return [0, 1, 2].map((i) => this.hbar * this.k * (r[2 * i] - r[2 * i + 1]));
+  }
+}
+const cooling = Object.freeze({
+  trap: (opts) => new LightTrap(opts),
+  coldest({ saturation = 0, gamma = 1, hbar = 1 } = {}) {
+    positive({ gamma, hbar });
+    if (!(saturation >= 0 && saturation < Infinity)) throw new RangeError(`saturation must be a finite number from 0, got ${saturation}`);
+    const wide = Math.sqrt(1 + 6 * saturation);
+    return { detuning: (-gamma * wide) / 2, kT: (hbar * gamma * wide) / 2 };
+  },
+});
+
 // --- a few levels whose matrix changes -----------------------------------------------------------------------------------------------
 const STEP_ERROR = 1e-10; // how far a step may be off
 const CLOSE = 1e-9; // levels closer than this share of the largest one count as equal
@@ -6387,7 +6561,7 @@ const conventions = Object.freeze({
 });
 
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, levels, perturb, hubbard, uncertainty, conventions, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, fermi, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, cooling, levels, perturb, hubbard, uncertainty, conventions, version };
 })();
 
 // demos/kit/style.js
@@ -8511,7 +8685,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, perturb: 520,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, fermi: 510, perturb: 520, cooling: 530,
 };
 
 function cplx(c) {
@@ -9404,6 +9578,25 @@ function load(bytes) {
     polylog: (order, z) => scalarOrArray(z, call(OP.condensate, 0, order, xs(z))),
   });
 
+  // --- a Fermi gas ---
+  class FermiTrap {
+    constructor({ atoms, axial, radial, m = 1, hbar = 1 }) {
+      this._p = [atoms, axial, radial, m, hbar];
+      const [omega, EF] = call(OP.fermi, 1, this._p);
+      Object.assign(this, { atoms, axial, radial, m, hbar, omega, EF });
+    }
+    chemical(t) { return one(OP.fermi, 2, this._p, t); }
+    occupation(E, t) { return scalarOrArray(E, call(OP.fermi, 3, this._p, t, xs(E))); }
+    energy(t) { return one(OP.fermi, 4, this._p, t); }
+    edge(flight = 0) { return Array.from(call(OP.fermi, 5, this._p, flight)); }
+    cloud(t, flight = 0) { return Array.from(call(OP.fermi, 6, this._p, t, flight)); }
+    column(x, y, { t, flight = 0 }) { return Float64Array.from(call(OP.fermi, 7, this._p, t, flight, x.length, xs(x), xs(y))); }
+  }
+  const fermi = Object.freeze({
+    trap: (opts) => new FermiTrap(opts),
+    integral: (order, u) => scalarOrArray(u, call(OP.fermi, 0, order, xs(u))),
+  });
+
   // --- teleportation ---
   const arrowOf = (v) => {
     if (v.length !== 3) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
@@ -9416,6 +9609,12 @@ function load(bytes) {
     },
     fix: (v, answer) => Array.from(call(OP.teleport, 1, arrowOf(v), answer)),
     fidelity: (quality = 1) => one(OP.teleport, 2, quality),
+    intact: (quality = 1, qubits = 1) => one(OP.teleport, 3, quality, qubits),
+    register: (psi, answers) => halves(call(OP.teleport, 5, answers.length, xs(answers), ...complexParts(psi))),
+    swap(first = 1, second = 1) {
+      const out = Array.from(call(OP.teleport, 4, first, second));
+      return [0, 3, 6, 9].map((i) => out.slice(i, i + 3));
+    },
   });
 
   // --- Bragg pulses ---
@@ -9687,6 +9886,29 @@ function load(bytes) {
     excited(amplitudes, t) { return scalarOrArray(t, call(OP.cavity, 2, this.g, this.delta, this.hbar, numbers(amplitudes), xs(t))); }
   }
   const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
+
+  // --- atoms in six beams of light ---
+  const three = (name, v) => {
+    if (v?.length !== 3 || !Array.from(v).every(Number.isFinite)) throw new RangeError(`${name} must have three parts, all finite numbers, got ${v}`);
+    return Array.from(v);
+  };
+  class LightTrap {
+    #p;
+    constructor({ detuning = NaN, saturation = NaN, gradient = 0, waist = Infinity, moment = 1, gamma = 1, k = 1, hbar = 1 }) {
+      this.#p = [detuning, saturation, gradient, waist, moment, gamma, k, hbar];
+      const [damping, stiffness, kT] = call(OP.cooling, 0, ...this.#p);
+      Object.assign(this, { detuning, saturation, gradient, waist, moment, gamma, k, hbar, damping, stiffness, kT });
+    }
+    rates(position, velocity) { return Array.from(call(OP.cooling, 1, ...this.#p, three("position", position), three("velocity", velocity))); }
+    force(position, velocity) { return Array.from(call(OP.cooling, 2, ...this.#p, three("position", position), three("velocity", velocity))); }
+  }
+  const cooling = Object.freeze({
+    trap: (opts) => new LightTrap(opts),
+    coldest({ saturation = 0, gamma = 1, hbar = 1 } = {}) {
+      const [detuning, kT] = call(OP.cooling, 3, saturation, gamma, hbar);
+      return { detuning, kT };
+    },
+  });
 
   // --- a few levels whose matrix changes ---
   const levels = Object.freeze({
@@ -9974,6 +10196,7 @@ function load(bytes) {
     hbt,
     spin,
     condensate,
+    fermi,
     teleport,
     bragg,
     matrix,
@@ -9983,6 +10206,7 @@ function load(bytes) {
     fluid,
     fock,
     cavity,
+    cooling,
     levels,
     perturb,
     hubbard,
@@ -17901,6 +18125,1394 @@ function chart(c, { frame, params, w, h, theme }) {
 return { default: it_, HELIUM, ATOMS, trapOf, Cooling };
 })();
 
+// demos/parts/mot.js
+const m_demos_parts_mot_js = (() => {
+// A magneto-optical trap, atom by atom: six beams of light on a line of width Γ, a field that grows from 0 in every direction, and atoms that are points and are
+// kicked by single photons. Lengths are in mm and times in ms, so speeds are in m/s. docs/laser-cooling.md derives it all and says where it stops being right.
+
+const { PI, abs, cbrt, cos, exp, floor, log, max, min, round, sin, sqrt } = Math;
+
+/** ħ, the Boltzmann constant and the atomic mass constant (CODATA 2022) in u, mm and ms, with temperatures in µK, and Bohr's magneton over ħ in rad/ms for a gauss. */
+const HBAR = 6.350779953e-5;
+const KB = 8.31446262e-3;
+const MAGNETON = 8794.10006;
+const GRAVITY = 9.81e-3; // mm/ms²
+
+/**
+ * Atoms with a line that light can turn round again and again: its wavelength in nm, how often an excited atom glows, in 1/ms, and the mass in u. On all four the light
+ * that turns round best shifts by one Bohr magneton in a field. `pace` is how many ms of the trap are a second of the film, and `top` the fastest that
+ * the picture of the speeds shows, in linewidths of Doppler shift.
+ *   Rubidium and sodium: D. A. Steck, Rubidium 87 D Line Data and Sodium D Line Data.   Strontium: lifetime 5.263 ns, Yasuda et al., Phys. Rev. A 73, 011403 (2006).
+ *   Helium in its state 2³S₁, on the line to 2³P₂: 1.022·10⁷ a second, Courtade et al., Eur. Phys. J. D 21, 25 (2002).
+ */
+const ATOMS = {
+  rubidium: { words: "Rubidium-87", wave: 780.241209686, rate: 38117, mass: 86.90918052, pace: 1.6, top: 14.5 },
+  helium: { words: "Helium-4, metastable", wave: 1083.331, rate: 10220, mass: 4.002603254, pace: 0.32, top: 44 },
+  strontium: { words: "Strontium-88", wave: 460.862, rate: 190006, mass: 87.9056123, pace: 0.4, top: 14.5 },
+  sodium: { words: "Sodium-23", wave: 589.1583264, rate: 61542, mass: 22.98976928, pace: 0.45, top: 14.5 },
+};
+/** What pairs of metastable helium do to each other, in mm³/ms: with one of them excited, Tol et al. (1999), and in the dark, Stas et al. (2006). Both atoms are gone. */
+const PENNING = { bright: 1e-7, dark: 1.6e-10 };
+
+/** What follows from an atom's line: its wave number, the speed that one photon gives, the lowest temperature of Doppler cooling, the speed that shifts the line by its own width. */
+function lineOf(name) {
+  const { wave, rate, mass, ...rest } = ATOMS[name];
+  const k = (2e6 * PI) / wave;
+  const recoil = (HBAR * k) / mass;
+  return {
+    ...rest, name, wave, rate, mass, k, recoil,
+    coldest: (HBAR * rate) / (2 * KB), // µK
+    slow: rate / k, // m/s
+    hardest: (recoil * rate) / 2, // mm/ms², the strongest push that light can give
+    isat: (PI * 6.62607015e-34 * 299792458 * rate * 1e3) / (3 * (wave * 1e-9) ** 3) / 10, // mW/cm²
+    pairs: name === "helium" ? PENNING : null,
+  };
+}
+
+/**
+ * The light and the field: `detuning` in linewidths, `power` of each beam against the saturation intensity, `gradient` along the coils' axis z in G/cm, half of that across
+ * it, `waist` the radius in mm at which a beam has 1/e² of its brightness.
+ */
+class Light {
+  /** Rates of the last atom asked for, against Γ: the beams that push along +x, −x, +y, −y, +z and −z. */
+  beams = new Float64Array(6);
+  #s = new Float64Array(18);
+  #d = new Float64Array(18);
+  #of = new Uint8Array(18);
+  constructor(line, settings) {
+    this.line = line;
+    this.set(settings);
+  }
+  set({ detuning, power, gradient, waist }) {
+    Object.assign(this, { detuning, power, gradient, waist, doppler: this.line.k / this.line.rate, zeeman: (MAGNETON * gradient) / 10 / this.line.rate });
+  }
+  /**
+   * How often an atom here takes a photon from each beam, against Γ, and their sum. A beam is split into the three polarisations about the field at the atom, each with a line
+   * of its own. Beams saturate the atom together as far as it sees them at one frequency, which a line of width √(1 + S/2) decides, S being all of them.
+   */
+  at(x, y, z, vx, vy, vz) {
+    const { beams, power, zeeman, doppler, detuning, waist } = this;
+    const [s, d, of] = [this.#s, this.#d, this.#of];
+    const bx = -0.5 * zeeman * x;
+    const by = -0.5 * zeeman * y;
+    const bz = zeeman * z;
+    const b = sqrt(bx * bx + by * by + bz * bz);
+    const w = -2 / (waist * waist);
+    let n = 0;
+    let whole = 0;
+    let [least, most] = [Infinity, -Infinity];
+    for (let axis = 0; axis < 3; axis++) {
+      const off = axis === 0 ? y * y + z * z : axis === 1 ? x * x + z * z : x * x + y * y;
+      const bright = power * exp(w * off);
+      if (bright < 1e-6) continue;
+      whole += 2 * bright;
+      const along = b > 1e-12 ? (axis === 0 ? bx : axis === 1 ? by : bz) / b : axis === 2 ? 1 : 0;
+      const shift = doppler * (axis === 0 ? vx : axis === 1 ? vy : vz);
+      const flat = (0.5 * (1 - along * along)) * bright;
+      const turn = axis === 2 ? along : -along; // the light turns one way on the axis of the coils and the other way across it
+      const up = 0.25 * (1 + turn) * (1 + turn) * bright;
+      const down = 0.25 * (1 - turn) * (1 - turn) * bright;
+      for (let side = 0; side < 2; side++) {
+        const seen = detuning + (side ? shift : -shift);
+        for (let q = -1; q <= 1; q++) {
+          const part = q === 0 ? flat : (q > 0) === (side === 0) ? up : down;
+          if (part < 1e-5 * power) continue;
+          const at = seen - q * b;
+          s[n] = part;
+          d[n] = at;
+          of[n++] = 2 * axis + side;
+          if (at < least) least = at;
+          if (at > most) most = at;
+        }
+      }
+    }
+    beams.fill(0);
+    let all = 0;
+    const narrow = 4 / (1 + whole / 2);
+    if ((most - least) ** 2 * narrow < 0.04) { // a slow atom near the middle: the sum below, to the second order in the differences
+      let [m0, m1, m2] = [0, 0, 0];
+      for (let i = 0; i < n; i++) {
+        m0 += s[i];
+        m1 += s[i] * d[i];
+        m2 += s[i] * d[i] * d[i];
+      }
+      for (let i = 0; i < n; i++) {
+        const one = (0.5 * s[i]) / (1 + m0 - narrow * (d[i] * (d[i] * m0 - 2 * m1) + m2) + 4 * d[i] * d[i]);
+        beams[of[i]] += one;
+        all += one;
+      }
+      return all;
+    }
+    for (let i = 0; i < n; i++) {
+      let full = 0;
+      for (let j = 0; j < n; j++) {
+        const off = d[i] - d[j];
+        full += s[j] / (1 + narrow * off * off);
+      }
+      const one = (0.5 * s[i]) / (1 + full + 4 * d[i] * d[i]);
+      beams[of[i]] += one;
+      all += one;
+    }
+    return all;
+  }
+  /** The push along x on an atom on that axis, in mm/ms². */
+  push(x, v) {
+    this.at(x, 0, 0, v, 0, 0);
+    return this.line.recoil * this.line.rate * (this.beams[0] - this.beams[1]);
+  }
+}
+
+/** The temperature in µK at which kicks and friction balance for atoms at rest in the middle: kT = ħΓ (1 + S + 4δ²) / 8|δ|, with S = 6 beams and δ in linewidths. */
+const balance = (line, { detuning, power }) => (detuning < 0 ? (line.coldest * (1 + 6 * power + 4 * detuning * detuning)) / (-4 * detuning) : null);
+/** The detuning at which that is lowest, for this power, and the temperature there against the lowest of all. */
+const best = (power) => ({ detuning: -sqrt(1 + 6 * power) / 2, ratio: sqrt(1 + 6 * power) });
+
+/** The longest step in time that follows an atom well: a fifth of the time in which its light can change its speed by half a linewidth. */
+const stepOf = (line) => (0.2 * line.mass) / (HBAR * line.k * line.k);
+const EDGE = 24; // mm: atoms come in here, and are lost beyond
+
+/**
+ * Whether an atom that comes along the middle of the beam from the left at this speed is stopped before it is through, without the chance in the kicks. A step takes it no further than
+ * 0.15 mm and changes its speed by no more than 0.03 linewidths of Doppler shift. An atom that is still on its way after the last step has not been stopped.
+ */
+function stops(light, speed) {
+  const { slow } = light.line;
+  let [x, v] = [-EDGE, speed];
+  for (let n = 0; n < 6000 && x < EDGE; n++) {
+    const push = light.push(x, v);
+    const dt = min(0.15 / v, (0.03 * slow) / max(abs(push), 1e-12));
+    v += push * dt;
+    x += v * dt;
+    if (v < 0.05 * slow) return true;
+  }
+  return false;
+}
+/** The fastest atom that is stopped, in m/s. */
+function fastest(light) {
+  const { line } = light;
+  if (light.detuning >= 0 || !stops(light, 0.1 * line.slow)) return 0;
+  let [low, high] = [0.1 * line.slow, 60 * line.slow];
+  while (high - low > 0.02 * line.slow) {
+    const mid = (low + high) / 2;
+    if (stops(light, mid)) low = mid;
+    else high = mid;
+  }
+  return low;
+}
+
+const NEAR = 5; // mm: held is what is nearer to the middle than this, and slower than shifts the line by its own width
+const CELL = 0.06; // mm: helium atoms meet if they share a cell of this size, small beside any cloud
+
+/** The atoms, each a point that single photons push about. `random` is where all chance comes from, and each dot stands for `weight` atoms when they meet each other. */
+class Cloud {
+  n = 0;
+  steps = 0;
+  caught = 0; // that have been held at any time
+  lost = { away: 0, pairs: 0, gas: 0 };
+  constructor(light, random, { most = 700, weight = 1, gas = 0 } = {}) {
+    Object.assign(this, { light, random, most, weight, gas, dt: stepOf(light.line) });
+    this.at = new Float64Array(6 * most); // x, y, z, vx, vy, vz
+    this.glow = new Float64Array(most); // the share of the time that it is excited
+    this.held = new Uint8Array(most); // 0 never, 1 now, 2 no longer
+  }
+  add(...it) {
+    if (this.n === this.most) return;
+    this.at.set(it, 6 * this.n);
+    this.glow[this.n] = 0;
+    this.held[this.n++] = 0;
+  }
+  #drop(i) {
+    const last = --this.n;
+    if (i === last) return;
+    this.at.copyWithin(6 * i, 6 * last, 6 * last + 6);
+    this.glow[i] = this.glow[last];
+    this.held[i] = this.held[last];
+  }
+  /** Two numbers from the bell curve of width 1. */
+  #pair() {
+    const r = sqrt(-2 * log(1 - this.random()));
+    const a = 2 * PI * this.random();
+    return [r * cos(a), r * sin(a)];
+  }
+  /** Goes on for so many steps, with the light on or, in the `dark`, only falling. */
+  run(steps, dark = false) {
+    const { at, glow, light, dt, random } = this;
+    const { recoil, rate } = light.line;
+    const { beams } = light;
+    for (let i = this.n - 1; i >= 0; i--) {
+      const p = 6 * i;
+      let [x, y, z, vx, vy, vz] = [at[p], at[p + 1], at[p + 2], at[p + 3], at[p + 4], at[p + 5]];
+      let share = 0;
+      for (let n = 0; n < steps; n++) {
+        vz -= GRAVITY * dt;
+        if (!dark) {
+          const all = light.at(x, y, z, vx, vy, vz);
+          share += all;
+          const photons = all * rate * dt;
+          if (photons < 6) {
+            // One by one: how many, which beam each came from, and where it went.
+            let many = 0;
+            for (let u = random(), one = exp(-photons); u > one && many < 60; one *= photons / many) {
+              u -= one;
+              many++;
+            }
+            for (; many > 0; many--) {
+              let pick = random() * all;
+              let beam = 0;
+              while (beam < 5 && (pick -= beams[beam]) > 0) beam++;
+              const push = beam & 1 ? -recoil : recoil;
+              if (beam < 2) vx += push;
+              else if (beam < 4) vy += push;
+              else vz += push;
+              const up = 2 * random() - 1;
+              const flat = recoil * sqrt(1 - up * up);
+              const turn = 2 * PI * random();
+              vx += flat * cos(turn);
+              vy += flat * sin(turn);
+              vz += recoil * up;
+            }
+          } else {
+            // Too many to follow: their mean, and a spread as large as theirs. A third of what goes out counts for each direction.
+            const each = rate * dt;
+            const [a, b] = this.#pair();
+            const [c] = this.#pair();
+            vx += recoil * (each * (beams[0] - beams[1]) + a * sqrt(each * (beams[0] + beams[1]) + photons / 3));
+            vy += recoil * (each * (beams[2] - beams[3]) + b * sqrt(each * (beams[2] + beams[3]) + photons / 3));
+            vz += recoil * (each * (beams[4] - beams[5]) + c * sqrt(each * (beams[4] + beams[5]) + photons / 3));
+          }
+        }
+        x += vx * dt;
+        y += vy * dt;
+        z += vz * dt;
+      }
+      glow[i] = share / steps;
+      if (x * x > EDGE * EDGE * 1.002 || y * y > EDGE * EDGE || z * z > EDGE * EDGE) {
+        if (this.held[i]) this.lost.away++;
+        this.#drop(i);
+        continue;
+      }
+      at[p] = x;
+      at[p + 1] = y;
+      at[p + 2] = z;
+      at[p + 3] = vx;
+      at[p + 4] = vy;
+      at[p + 5] = vz;
+      const inside = x * x + y * y + z * z < NEAR * NEAR && vx * vx + vy * vy + vz * vz < light.line.slow ** 2;
+      if (inside && !this.held[i]) this.caught++;
+      if (inside) this.held[i] = 1;
+      else if (this.held[i]) this.held[i] = 2;
+    }
+    this.steps += steps;
+    this.#bump(steps * dt);
+  }
+  /** Atoms that a warm one of the gas around has hit, and pairs of helium atoms that have destroyed each other, over a time in ms. */
+  #bump(time) {
+    const { random, gas, light: { line: { pairs } } } = this;
+    if (gas > 0) for (let i = this.n - 1; i >= 0; i--) {
+      if (this.held[i] === 1 && random() < gas * time) {
+        this.lost.gas++;
+        this.#drop(i);
+      }
+    }
+    if (!pairs || this.n < 2) return;
+    // Larger cells where a pair would be all but sure to go in one step: a chance that stays below a third is as good as a rate.
+    const cell = max(CELL, cbrt((3 * pairs.bright * this.weight * time) / 2));
+    const cells = new Map();
+    for (let i = 0; i < this.n; i++) {
+      const [a, b, c] = [0, 1, 2].map((k) => floor((this.at[6 * i + k] + 32) / cell));
+      const key = (a * 2048 + b) * 2048 + c;
+      if (cells.has(key)) cells.get(key).push(i);
+      else cells.set(key, [i]);
+    }
+    const gone = new Set();
+    for (const list of cells.values()) {
+      for (let a = 0; a < list.length; a++) {
+        for (let b = 0; b < a; b++) {
+          const [i, j] = [list[a], list[b]];
+          if (gone.has(i) || gone.has(j)) continue;
+          const [p, q] = [this.glow[i], this.glow[j]];
+          // dn/dt = −βn² with β = 2K pₛpₚ + β₀pₛ² takes two atoms at a time, so each pair in a cell goes at β/V, times the atoms that a dot stands for.
+          const beta = pairs.bright * (p * (1 - q) + q * (1 - p)) + pairs.dark * (1 - p) * (1 - q);
+          if (random() < (beta * this.weight * time) / cell ** 3) gone.add(i).add(j);
+        }
+      }
+    }
+    for (const i of [...gone].sort((a, b) => b - a)) {
+      this.lost.pairs++;
+      this.#drop(i);
+    }
+  }
+  /** What there is to read off the atoms held: how many, how warm in µK, how wide in mm, and how dense in the middle, in atoms a cm³. */
+  read() {
+    const { at, n, held, light: { line } } = this;
+    const sum = new Float64Array(6);
+    const square = new Float64Array(6);
+    let many = 0;
+    let glow = 0;
+    for (let i = 0; i < n; i++) {
+      if (held[i] !== 1) continue;
+      many++;
+      glow += this.glow[i];
+      for (let k = 0; k < 6; k++) {
+        const v = at[6 * i + k];
+        sum[k] += v;
+        square[k] += v * v;
+      }
+    }
+    if (many < 2) return { many, kelvin: null, size: null, dense: 0, excited: many ? glow / many : 0, middle: [0, 0, 0] };
+    const spread = Array.from(square, (v, k) => max(v / many - (sum[k] / many) ** 2, 0) * (many / (many - 1)));
+    const size = spread.slice(0, 3).map(sqrt);
+    return {
+      many, size, excited: glow / many, middle: [0, 1, 2].map((k) => sum[k] / many),
+      kelvin: (line.mass * (spread[3] + spread[4] + spread[5])) / (3 * KB),
+      dense: (1e3 * many * this.weight) / ((2 * PI) ** 1.5 * max(size[0] * size[1] * size[2], 1e-9)),
+    };
+  }
+}
+return { HBAR, KB, ATOMS, lineOf, Light, balance, best, EDGE, stops, fastest, NEAR, Cloud };
+})();
+
+// demos/parts/mot-rounds.js
+const m_demos_parts_mot_rounds_js = (() => {
+// The rounds that are played in a magneto-optical trap: what comes in, what the laser does by itself, how long there is, and what a photograph at the end is worth.
+// The physics is in mot.js. A film second is `pace` ms of the trap, and everything goes by steps of a sixtieth of one, so a seed gives the same run however it is cut.
+
+const { Cloud, EDGE, Light, fastest, lineOf } = m_demos_parts_mot_js;
+
+const { PI, exp, floor, log, max, min, round, sin, sqrt } = Math;
+const TICK = 60; // steps to a film second
+
+/**
+ * What can be played. `stream` atoms a second come in at `speed` ± `spread` m/s, or a bunch of `bunch` every `every` seconds. `wander` is how far the laser drifts by itself, in
+ * linewidths, and `stars` the points for one, two and three of them, from what two simple players and a careful one get.
+ */
+const ROUNDS = {
+  first: { words: "1 First catch", atom: "rubidium", load: 20, cool: 8, stream: 16, speed: 34, spread: 10, stars: [300, 800, 1150] },
+  drift: { words: "2 Drifting laser", atom: "sodium", load: 20, cool: 8, stream: 16, speed: 55, spread: 14, wander: 1.8, stars: [250, 650, 950] },
+  chase: { words: "3 Too fast", atom: "strontium", load: 30, cool: 6, bunch: 40, every: 6, speed: 190, spread: 4, pace: 0.07, stars: [150, 350, 480] },
+  metastable: { words: "4 Helium", atom: "helium", load: 20, cool: 8, stream: 20, speed: 55, spread: 14, weight: 1e5, stars: [80, 250, 480] },
+  free: { words: "Free laboratory" },
+};
+const REST = 5; // how long the photograph of a show round stands
+
+/** What a photograph is worth: a point for each atom, and up to four more the closer they are to the lowest temperature. */
+const worth = (many, kelvin, coldest) => (many > 2 && kelvin ? round(many * (1 + 4 * min(coldest / kelvin, 1))) : 0);
+const starsOf = (id, points) => (ROUNDS[id].stars ?? []).filter((v) => points >= v).length;
+
+/** What a show round does: catch with strong light far to the red, then come closer and turn it down. */
+function pilot(id, since, { load }, drift) {
+  const late = min(max((since - load) / 3, 0), 1);
+  const mix = (a, b) => a + (b - a) * late;
+  if (id === "chase") {
+    const { every } = ROUNDS.chase;
+    const part = (since % every) / every;
+    if (since < load) return { detuning: -13.4 + 11 * min(max((part - 0.1) / 0.62, 0), 1), power: 6, gradient: 14 };
+    return { detuning: mix(-3, -0.8), power: 6 * (0.03 ** late), gradient: 14 };
+  }
+  const far = id === "metastable" ? -7 : -4;
+  return { detuning: mix(far, -1) - 0.85 * drift, power: 5 * (0.04 ** late), gradient: id === "metastable" ? mix(34, 7) : mix(20, 14) };
+}
+
+class Rounds {
+  t = 0;
+  constructor(params, { random }) {
+    Object.assign(this, { random, params, show: params.game !== "free", ticks: 0, turn: { yaw: 0, pitch: 0.24 }, dark: false, played: 0 });
+    this.#start();
+  }
+  get #plan() {
+    const { params } = this;
+    if (params.game !== "free") return { weight: 1e4, gas: 0, ...ROUNDS[params.game] };
+    return { load: Infinity, cool: 0, stream: params.stream, speed: params.speed, spread: params.spread * params.speed, wander: params.wander, weight: params.weight, gas: 1 / params.lifetime, atom: params.atom };
+  }
+  #start() {
+    const plan = (this.plan = this.#plan);
+    const line = lineOf(plan.atom);
+    this.phases = Array.from({ length: 3 }, () => 2 * PI * this.random());
+    this.pace = (plan.pace ?? line.pace) * this.params.slow;
+    Object.assign(this, { phase: "load", since: 0, steps: 0, left: 0, result: null, reach: 0, sought: "", history: [], flux: 0, before: 0 });
+    this.light = new Light(line, { detuning: -1, power: 1, gradient: 10, waist: this.params.waist });
+    this.cloud = new Cloud(this.light, this.random, { weight: plan.weight, gas: plan.gas });
+    this.#tune();
+  }
+  /** How far the laser has drifted by now, in linewidths. It starts where it was set. */
+  #drift() {
+    const { since, phases: [a, b, c], plan: { wander = 0 } } = this;
+    if (!wander) return 0;
+    const at = (s) => 0.6 * sin(0.9 * s + a) + 0.45 * sin(1.53 * s + b) + 0.3 * sin(2.61 * s + c);
+    return wander * (at(since) - at(0) * exp(-since / 4));
+  }
+  #tune() {
+    const { params, light, plan, show } = this;
+    this.drift = this.#drift();
+    const set = show ? pilot(params.game, this.since, plan, this.drift) : { detuning: params.detuning, power: params.power, gradient: params.gradient };
+    light.set({ ...set, detuning: set.detuning + this.drift, waist: params.waist });
+  }
+  /** One number from the bell curve of width 1. */
+  #bell() {
+    return sqrt(-2 * log(1 - this.random())) * sin(2 * PI * this.random());
+  }
+  #send() {
+    const { plan, random, since } = this;
+    let many = 0;
+    if (plan.bunch) {
+      const n = round((since % plan.every) * TICK); // all of it within a fifth of a second
+      if (n < 12) many = floor((plan.bunch * (n + 1)) / 12) - floor((plan.bunch * n) / 12);
+    } else {
+      const least = exp(-plan.stream / TICK);
+      for (let u = random(); u > least && many < 20; u *= random()) many++;
+    }
+    for (; many > 0; many--) {
+      const v = max(plan.speed + plan.spread * this.#bell(), 0.1 * plan.speed);
+      this.cloud.add(-EDGE, 1.2 * this.#bell(), 1.2 * this.#bell(), v, 0.008 * v * this.#bell(), 0.008 * v * this.#bell());
+    }
+  }
+  #tick() {
+    const { plan, cloud } = this;
+    this.ticks++;
+    this.since += 1 / TICK;
+    this.#tune();
+    if (this.phase === "load" && this.since >= plan.load) this.phase = "cool";
+    if (this.phase === "load") this.#send();
+    // With slow film for fast atoms, the end goes at the usual pace.
+    const pace = this.phase === "cool" && plan.pace ? this.light.line.pace * this.params.slow : this.pace;
+    this.left += pace / TICK / cloud.dt;
+    const go = floor(this.left);
+    this.left -= go;
+    if (go) cloud.run(go, this.dark);
+    if (this.phase === "cool" && this.since >= plan.load + plan.cool) this.#photograph();
+    if (this.ticks % 12 === 1) this.#look(pace);
+  }
+  /** What takes a while to work out, five times a second: the fastest atom that would be stopped, and the curve of the chart. */
+  #look(pace) {
+    const { light, cloud } = this;
+    const { detuning, power, gradient, waist } = light;
+    const key = [detuning.toFixed(1), power.toFixed(3), gradient.toFixed(1), waist].join();
+    if (key !== this.sought) {
+      this.sought = key;
+      this.reach = fastest(light);
+    }
+    const { many } = cloud.read();
+    this.history.push(many);
+    if (this.history.length > 300) this.history.shift();
+    this.flux += 0.15 * ((cloud.caught - this.before) / (0.2 * pace) - this.flux);
+    this.before = cloud.caught;
+  }
+  #photograph() {
+    const { cloud, light: { line } } = this;
+    const { many, kelvin, size } = cloud.read();
+    const points = worth(many, kelvin, line.coldest);
+    this.result = { many, kelvin, size, points, stars: starsOf(this.params.game, points) };
+    this.phase = "over";
+    this.ended = this.since;
+    if (!this.show) this.played++;
+  }
+  advance(by) {
+    this.t += by;
+    const to = floor(this.t * TICK + 1e-6);
+    while (this.ticks < to) {
+      if (this.phase === "over") {
+        if (!this.show && this.since > this.ended + 0.6) {
+          this.ticks = to;
+          this.since = max(this.since, this.ended + 0.6);
+          break;
+        }
+        this.ticks++;
+        this.since += 1 / TICK;
+        if (this.show && this.since > this.ended + REST) this.#start();
+      } else this.#tick();
+    }
+  }
+
+  // --- what a hand can do ---
+  /** Starts a round, or the next one. */
+  begin() {
+    if (this.params.game === "free" || (!this.show && this.phase !== "over")) return;
+    this.anew();
+  }
+  anew() {
+    this.show = false;
+    this.#start();
+  }
+  /** Light and field off, for as long as it is held. */
+  drop(on) {
+    this.dark = on;
+  }
+  look(yaw, pitch) {
+    this.turn = { yaw: this.turn.yaw + yaw, pitch: min(max(this.turn.pitch + pitch, -0.2), 1.45) };
+  }
+  set(params, changed = Object.keys(params)) {
+    const live = ["detuning", "power", "gradient", "waist", "stream", "speed", "spread", "wander", "lifetime", "weight", "slow"];
+    if (!changed.every((name) => live.includes(name))) return false;
+    this.params = params;
+    // Whoever takes hold of the light plays.
+    if (this.show && ["detuning", "power", "gradient"].some((name) => changed.includes(name))) this.anew();
+    this.plan = this.#plan;
+    this.pace = (this.plan.pace ?? this.light.line.pace) * params.slow;
+    Object.assign(this.cloud, { weight: this.plan.weight, gas: this.plan.gas });
+    this.#tune();
+    return true;
+  }
+  frame() {
+    const { cloud, light, plan, phase, since, show, result, reach, turn, dark, drift, history, flux, params, played } = this;
+    const { detuning, power, gradient, waist, line } = light;
+    const { n, at, glow, held } = cloud;
+    const read = cloud.read();
+    const places = Float32Array.from(at.subarray(0, 6 * n));
+    return {
+      n, at: places, glow: Float32Array.from(glow.subarray(0, n)), held: held.slice(0, n), read,
+      set: { detuning, power, gradient, waist }, zeeman: light.zeeman, drift, dark, reach, line, weight: plan.weight, pace: this.pace,
+      game: params.game, phase, show, since, played, left: phase === "over" ? 0 : (phase === "load" ? plan.load : plan.load + plan.cool) - since, load: plan.load, cool: plan.cool,
+      ended: this.ended ?? 0, points: worth(read.many, read.kelvin, line.coldest), result, turn, flux, history: history.slice(),
+      caught: cloud.caught, lost: { ...cloud.lost }, spare: [places],
+    };
+  }
+}
+return { ROUNDS, worth, starsOf, Rounds };
+})();
+
+// demos/parts/spectra.js
+const m_demos_parts_spectra_js = (() => {
+// The lines that atoms draw in light: where they are, and how strongly a star of a given temperature shows them. No drawing.
+//
+// Wavelengths (in air), oscillator strengths and energies are those of the NIST Atomic Spectra Database, read in December 2026
+// (Kramida, Ralchenko, Reader and the NIST ASD Team, https://physics.nist.gov/asd), and so are the ionisation energies. The lines of
+// hydrogen, and of helium with one electron left, are worked out from QMKit's own hydrogen atom instead.
+//
+// A star here is a glowing surface behind one layer of gas, the "reversing layer" of the 1920s. Boltzmann's law says how many atoms wait
+// on the level that a line starts from, and Saha's how many have lost an electron. This is how Cecilia Payne explained the spectra of
+// the stars in her book Stellar Atmospheres (1925): much the same mixture everywhere, at different temperatures.
+
+const { hydrogen } = m_js_qmkit_js;
+const { atomicUnits } = m_demos_parts_sim_js;
+
+const { exp, log10, max, min } = Math;
+const K = 8.617333262e-5; // Boltzmann's constant, eV per kelvin
+const CM = 1.239841984e-4; // eV per cm⁻¹
+
+/** What the game shows of the spectrum, in nm. */
+const RANGE = [378, 712];
+
+/**
+ * The elements: atoms for every 10¹² of hydrogen, as a logarithm; the energies in eV that take away the first electron and the second;
+ * and how many states the lowest term of the atom has, then of the ion, then of what is left after that.
+ * Atoms: Asplund, Amarsi and Grevesse, A&A 653, A141 (2021), for the Sun's surface; mercury from meteorites.
+ */
+const ELEMENTS = {
+  H: { name: "Hydrogen", atoms: 12, ions: [13.5984], states: [2, 1] },
+  He: { name: "Helium", atoms: 10.914, ions: [24.5874, 54.4178], states: [1, 2, 1] },
+  Li: { name: "Lithium", atoms: 0.96, ions: [5.3917, 75.6401], states: [2, 1, 2] },
+  Ne: { name: "Neon", atoms: 8.06, ions: [21.5645, 40.963], states: [1, 6, 9] },
+  Na: { name: "Sodium", atoms: 6.22, ions: [5.1391, 47.2864], states: [2, 1, 6] },
+  Mg: { name: "Magnesium", atoms: 7.55, ions: [7.6462, 15.0353], states: [1, 2, 1] },
+  Ca: { name: "Calcium", atoms: 6.3, ions: [6.1132, 11.8717], states: [1, 2, 1] },
+  Fe: { name: "Iron", atoms: 7.46, ions: [7.9025, 16.1992], states: [25, 30, 25] },
+  Hg: { name: "Mercury", atoms: 1.17, ions: [10.4375, 18.7569], states: [1, 2, 1] },
+};
+
+/** NIST: wavelength in air (nm), log gf, and the energy of the lower level (cm⁻¹). Parts of one line that come from close levels are all listed. */
+const NIST = {
+  He: [[388.865, -1.191, 159856], [388.865, -0.969, 159856], [402.619, -0.705, 169087], [402.619, -0.976, 169087], [447.148, -1.036, 169087],
+    [447.148, -0.287, 169087], [447.148, -1.036, 169087], [447.148, -0.558, 169087], [492.193, -0.443, 171135], [501.568, -0.82, 166277],
+    [587.562, -0.34, 169087], [587.562, 0.409, 169087], [587.562, -0.339, 169087], [587.562, 0.138, 169087], [667.815, 0.329, 171135],
+    [706.519, -0.459, 169087], [706.519, -0.681, 169087]],
+  Li: [[460.283, -0.609, 14904], [460.289, -0.354, 14904], [610.354, 0.106, 14904], [610.365, -0.593, 14904], [670.776, -0.002, 0], [670.791, -0.303, 0]],
+  Ne: [[585.249, -0.5, 135889], [588.189, -0.75, 134042], [594.483, -0.52, 134042], [607.434, -0.48, 134459], [609.616, -0.3, 134459],
+    [614.306, -0.1, 134042], [616.359, -0.6, 134819], [626.65, -0.36, 134819], [633.443, -0.31, 134042], [638.299, -0.23, 134459],
+    [640.225, 0.346, 134042], [650.653, -0.02, 134459], [659.895, -0.34, 135889], [667.828, -0.11, 135889], [692.947, -0.2, 135889], [703.241, -0.228, 134042]],
+  Na: [[588.995, 0.108, 0], [589.592, -0.194, 0]],
+  Mg: [[382.935, -0.227, 21850], [383.23, -0.353, 21870], [383.23, 0.125, 21870], [383.829, 0.397, 21911], [383.829, -0.351, 21911],
+    [516.732, -0.87, 21850], [517.268, -0.393, 21870], [518.36, -0.167, 21911]],
+  Ca: [[422.673, 0.244, 0], [442.544, -0.358, 15158], [443.496, -0.01, 15210], [443.569, -0.519, 15210], [445.478, 0.26, 15316], [445.589, -0.53, 15316],
+    [558.876, 0.21, 20371], [559.447, -0.05, 20349], [559.849, -0.22, 20335], [612.222, -0.315, 15210], [616.217, -0.089, 15316],
+    [643.907, 0.47, 20371], [646.257, 0.31, 20349], [649.378, 0.14, 20335]],
+  "Ca+": [[393.366, 0.135, 0], [396.847, -0.18, 0]],
+  Fe: [[382.042, 0.119, 6928], [385.991, -0.71, 0], [404.581, 0.28, 11976], [406.359, 0.062, 12561], [407.174, -0.022, 12969], [427.176, -0.164, 11976],
+    [430.79, -0.072, 12561], [432.576, 0.006, 12969], [438.354, 0.2, 11976], [440.475, -0.142, 12561], [516.749, -1.118, 11976],
+    [526.954, -1.321, 6928], [527.036, -1.339, 12969], [532.804, -1.466, 7377]],
+  Hg: [[404.656, -0.82, 37645], [435.834, -0.32, 39412], [546.075, -0.19, 44043], [576.961, -0.23, 54069], [579.067, -0.11, 54069]],
+};
+/** Hydrogen's lines as NIST has them, in air, to compare: levels 3 to 9 down to 2, and helium's from 4 to 3 with one electron left. */
+const MEASURED = { H: { 3: 656.279, 4: 486.135, 5: 434.0462, 6: 410.174, 7: 397.0072, 8: 388.9049, 9: 383.5384 }, "He+": { 4: 468.57 } };
+
+/** A wavelength in air from the one in empty space, both in nm: Peck and Reeder, J. Opt. Soc. Am. 62, 958 (1972), as NIST does it. */
+function inAir(nm) {
+  const s = (1000 / nm) ** 2;
+  return nm / (1 + 1e-8 * (8060.51 + 2480990 / (132.274 - s) + 17455.7 / (39.32957 - s)));
+}
+
+/** An atom with one electron: a nucleus of charge Z and `heavy` times the electron's mass. Energies in eV. */
+function oneElectron(Z, heavy) {
+  const { energy, hc } = atomicUnits();
+  const atom = hydrogen({ Z, m: 1 / (1 + 1 / heavy) });
+  const level = (n) => atom.energy(n) * energy;
+  return {
+    level,
+    /** The line between two levels, for all the states of each together. */
+    line(n, up) {
+      const gap = level(up) - level(n);
+      let gf = 0;
+      for (let l = 0; l < n; l++) for (const k of [l - 1, l + 1]) if (k >= 0) gf += (4 / 3) * (gap / energy) * max(l, k) * atom.rMatrix(n, l, up, k) ** 2;
+      return { nm: inAir(hc / gap), gf, low: level(n) - level(1) };
+    },
+  };
+}
+const HYDROGEN = oneElectron(1, 1836.152673);
+const HELIUM = oneElectron(2, 7294.299541);
+const hydrogenLine = (up) => HYDROGEN.line(2, up);
+const hydrogenLevel = HYDROGEN.level;
+
+/** Parts of a line closer together than this, in nm, are one line. */
+const CLOSE = 0.3;
+function merge(parts) {
+  const lines = [];
+  for (const [nm, lg, low] of parts) {
+    const gf = 10 ** lg;
+    const last = lines.at(-1);
+    if (last && nm - last.nm < CLOSE) {
+      last.nm = (last.nm * last.gf + nm * gf) / (last.gf + gf);
+      last.gf += gf;
+    } else lines.push({ nm, gf, low: low * CM });
+  }
+  return lines;
+}
+const nist = (key) => merge(NIST[key]);
+const kind = (key, lines, more = []) => {
+  const element = key.replace("+", "");
+  const ion = key.endsWith("+") ? 1 : 0;
+  return { key, element, ion, name: ELEMENTS[element].name + (ion ? "⁺" : ""), symbol: element + (ion ? "⁺" : ""), lines, more };
+};
+/**
+ * Whose lines there are. `lines` is the fingerprint: the ones that show together. `more` are hydrogen's next ones, which only strong lines
+ * bring with them. A "+" has lost an electron, and with it goes one pattern and comes another.
+ */
+const KINDS = Object.fromEntries([
+  kind("H", [6, 5, 4, 3].map(hydrogenLine), [9, 8, 7].map(hydrogenLine)),
+  kind("He", nist("He")),
+  kind("He+", [[4, 9], [3, 4], [4, 7], [4, 6]].map(([n, up]) => HELIUM.line(n, up))),
+  ...["Li", "Ne", "Na", "Mg", "Ca", "Ca+", "Fe", "Hg"].map((key) => kind(key, nist(key))),
+].map((it) => [it.key, it]));
+
+// --- a star -------------------------------------------------------------------------------------------------------------------------
+/** The layer: the pressure of its free electrons in pascals, its hydrogen in atoms per square metre, and the speed of its gas in m/s. */
+const LAYER = { pressure: 10, column: 1e28, speed: 2000 };
+
+/** Which share of an element's atoms has lost no electron, one, or two, by Saha's equation. */
+function ionised(element, kelvin, pressure = LAYER.pressure) {
+  const { ions, states } = ELEMENTS[element];
+  // (2πm/h²)^{3/2} (kT)^{5/2} in pascals is 0.0333 T^{5/2}, and a free electron has two states of spin.
+  const shares = [1];
+  ions.forEach((eV, i) => shares.push(shares[i] * ((0.03333 * kelvin ** 2.5 * 2 * states[i + 1]) / (states[i] * pressure)) * exp(-eV / (K * kelvin))));
+  const all = shares.reduce((a, b) => a + b);
+  return shares.map((s) => s / all);
+}
+/** The share of the hydrogen atoms, those that have lost their electron included, that is on level 2, where the visible lines start. */
+const ready = (kelvin) => ionised("H", kelvin)[0] * 4 * exp(-(hydrogenLevel(2) - hydrogenLevel(1)) / (K * kelvin));
+
+/** How thick the layer is for the middle of a line, as a power of ten: at 0 it lets a share 1/e through. */
+function thickness({ element, ion }, { nm, gf, low }, kelvin) {
+  const { atoms, states } = ELEMENTS[element];
+  const waiting = (ionised(element, kelvin)[ion] * gf * exp(-low / (K * kelvin))) / states[ion];
+  return log10(max((1.497e-6 * LAYER.column * 10 ** (atoms - 12) * waiting * nm * 1e-9) / LAYER.speed, 1e-99));
+}
+/** Lines thinner than this take less than about 0.01 nm out of the light, and are left out. */
+const FAINT = 2;
+/** How dark a line is drawn, from its thickness: 0 if it is left out, and otherwise from 0.4 to 1, so that every line there is can be seen. */
+const darkness = (thick) => (thick < FAINT ? 0 : 0.4 + 0.6 * min((thick - FAINT) / 3, 1));
+
+/** The dark lines of a star, and for each kind whether its fingerprint is there: "all" of it, "some", or "none". */
+function star(kelvin) {
+  const lines = [];
+  const shows = {};
+  for (const kind of Object.values(KINDS)) {
+    const seen = (line) => {
+      const dark = darkness(thickness(kind, line, kelvin));
+      if (dark) lines.push({ nm: line.nm, dark, key: kind.key });
+      return dark > 0;
+    };
+    const n = kind.lines.filter(seen).length;
+    kind.more.forEach(seen);
+    shows[kind.key] = n === kind.lines.length ? "all" : n ? "some" : "none";
+  }
+  return { lines: lines.sort((a, b) => a.nm - b.nm), shows };
+}
+/** How far, in nm, the loneliest line of a kind's fingerprint is from every line of a spectrum. */
+const apart = (key, lines) => max(...KINDS[key].lines.map(({ nm }) => min(...lines.map((it) => Math.abs(it.nm - nm)))));
+
+/**
+ * The classes of stars, hottest first: temperatures to draw from (K), a middle one, and well-known members, from Fraknoi, Morrison and
+ * Wolff, Astronomy 2e, section 17.3 (OpenStax). Class M is not here, because its light is full of the bands of molecules.
+ */
+const CLASSES = {
+  O: { range: [33000, 40000], round: 500, stars: ["10 Lacertae"] },
+  B: { range: [13500, 22000], round: 500, stars: ["Rigel", "Spica"] },
+  A: { range: [8000, 9900], round: 100, stars: ["Sirius", "Vega"] },
+  F: { range: [6100, 7300], round: 100, stars: ["Canopus", "Procyon"] },
+  G: { range: [5500, 5900], round: 100, stars: ["the Sun", "Capella"] },
+  K: { range: [4200, 5100], round: 100, stars: ["Arcturus", "Aldebaran"] },
+};
+
+// --- colours ------------------------------------------------------------------------------------------------------------------------
+const bell = (v, at, left, right) => exp(-0.5 * ((v - at) / (v < at ? left : right)) ** 2);
+/** What the eye makes of one wavelength: the fit of Wyman, Sloan and Shirley to the CIE curves, JCGT 2 (2), 1 (2013). */
+const eye = (nm) => [
+  1.056 * bell(nm, 599.8, 37.9, 31) + 0.362 * bell(nm, 442, 16, 26.7) - 0.065 * bell(nm, 501.1, 20.4, 26.2),
+  0.821 * bell(nm, 568.8, 46.9, 40.5) + 0.286 * bell(nm, 530.9, 16.3, 31.1),
+  1.217 * bell(nm, 437, 11.8, 36) + 0.681 * bell(nm, 459, 26, 13.8),
+];
+const screen = ([x, y, z]) => [3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z, 0.0557 * x - 0.204 * y + 1.057 * z];
+const bright = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/**
+ * The colour of a wavelength on a screen, as linear-light RGB. Brightness is evened out, so that a line shows as well in the violet as in
+ * the green, which is far from how the eye sees them, with yellow a little brighter, or it would be olive. White is mixed in where a
+ * screen has no such colour. Beyond the ends given here the hue hardly changes for the eye.
+ */
+function light(nm) {
+  const level = 0.2 + 0.28 * bell(nm, 576, 32, 24);
+  let c = screen(eye(min(max(nm, 430), 660)));
+  const under = min(...c, 0);
+  c = c.map((v) => v - under);
+  const k = level / bright(c);
+  c = c.map((v) => v * k);
+  const over = max(...c);
+  return over > 1 ? c.map((v) => level + ((v - level) * (1 - level)) / (over - level)) : c;
+}
+/** The colour of something that glows at a temperature, as bright as a screen can show it. */
+function glowing(kelvin) {
+  const sum = [0, 0, 0];
+  for (let nm = 380; nm <= 720; nm += 10) {
+    const power = 1 / (nm ** 5 * (exp(1.438777e7 / (nm * kelvin)) - 1));
+    eye(nm).forEach((v, i) => (sum[i] += v * power));
+  }
+  const c = screen(sum).map((v) => max(v, 0));
+  return c.map((v) => v / max(...c));
+}
+return { RANGE, ELEMENTS, MEASURED, inAir, oneElectron, hydrogenLine, hydrogenLevel, KINDS, ionised, ready, thickness, FAINT, darkness, star, apart, CLASSES, light, glowing };
+})();
+
+// demos/parts/mot-view.js
+const m_demos_parts_mot_view_js = (() => {
+// Pictures of a magneto-optical trap: the beams, the coils and every atom in space, a camera on the middle, and under them the atoms' speeds with the two bands in which the light
+// is on resonance. Places come from `plan`, which hands use too. An atom has the colour of its light and glows as much as it scatters.
+
+const { css } = m_demos_kit_colour_js;
+const { disc, polyline } = m_demos_kit_draw_js;
+const { EDGE } = m_demos_parts_mot_js;
+const { light } = m_demos_parts_spectra_js;
+
+const { PI, abs, cos, floor, hypot, log, max, min, sin, sqrt } = Math;
+const [ACROSS, UP] = [2 * EDGE + 1, 30.5]; // mm of the scene that show
+const COILS = { radius: 14, off: 12.12 }; // apart by √3 radii, as such a pair is wound
+/** What the two sliders on the picture set, from the least to the most, and by ratios. */
+const FADERS = { power: { least: 0.02, most: 10, called: "Power" }, gradient: { least: 2, most: 60, called: "Field" } };
+const shareOf = (name, v) => log(v / FADERS[name].least) / log(FADERS[name].most / FADERS[name].least);
+const valueAt = (name, share) => FADERS[name].least * (FADERS[name].most / FADERS[name].least) ** min(max(share, 0), 1);
+
+/** Where everything goes: the scene, the speeds under it with the same x, the camera, and the sliders. */
+function plan({ w, h, head = 0, room = 0, hands = false }) {
+  const top = head ? head + 18 : 14;
+  const tall = h - top - (room ? room + 12 : 10);
+  const small = min(w, tall) < 330;
+  const side = hands ? (w < 520 ? 40 : 54) : 0;
+  const low = min(max(0.33 * tall, 60), 230);
+  const gap = small ? 4 : 10;
+  const high = tall - low - gap;
+  const free = w - 20 - (side ? side + 8 : 0);
+  let k = min(free / ACROSS, high / UP);
+  // With room beside the scene the camera stands there, and otherwise in its corner.
+  let beside = free - k * ACROSS;
+  if (beside < 120 && beside > 0) k = free / ACROSS;
+  beside = free - k * ACROSS;
+  const wide = k * ACROSS;
+  const lens = beside >= 120 ? min(beside - 14, high, 300) : min(0.36 * wide, 0.5 * high, 150);
+  const x = 10;
+  const scene = { x, y: top, w: wide, h: high };
+  const camera = beside >= 120 ? { x: x + wide + 14, y: top, s: lens } : { x: x + wide - lens - 4, y: top + 4, s: lens };
+  const bars = side ? Object.keys(FADERS).map((name, i) => ({ name, x: w - side - 6, w: side, y: top + i * (tall / 2 + 2) + 18, h: tall / 2 - 40 })) : [];
+  return { k, scene, camera, small, bars, beside: beside >= 120, speeds: { x, y: top + high + gap, w: wide, h: low } };
+}
+const inside = ({ x, y, w, h }, p) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+/** What lies under a point: a slider, the speeds, or the scene. */
+function under(p, state) {
+  const all = plan({ ...state, hands: true }); // where there is a hand there are sliders
+  const bar = all.bars.find((b) => p.x >= b.x - 6 && p.y >= b.y - 14 && p.y <= b.y + b.h + 20);
+  if (bar) return { bar, all };
+  if (inside(all.speeds, p)) return { speeds: all.speeds, all };
+  return inside({ ...all.scene, w: all.scene.w + 400 }, p) ? { scene: all.scene, all } : null;
+}
+/** How many linewidths the laser moves if a hand goes from the middle of the lower picture to its edge. For most atoms the band stays under the hand. */
+const PULL = 14.5;
+
+/** The colour of the atoms' light. Nobody sees helium's, so that is drawn in the colour of the paper's opposite. */
+const tint = ({ wave }, theme, gain = 1) => (wave > 1000 ? theme.ink : css(light(wave), (theme.light ? 0.5 : 1.15) * gain));
+const faint = (colour, a) => {
+  const m = /^rgb\((\d+) (\d+) (\d+)\)$/.exec(colour);
+  if (m) return `rgb(${m[1]} ${m[2]} ${m[3]} / ${a})`;
+  return `rgb(${[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)).join(" ")} / ${a})`;
+};
+const text = (c, words, x, y, style, { size = 13, align = "left", weight = "" } = {}) => {
+  const font = c.font;
+  c.font = `${weight}${font.replace(/[\d.]+px/, `${size}px`)}`;
+  c.textAlign = align;
+  c.fillStyle = style;
+  c.fillText(words, x, y);
+  const wide = c.measureText(words).width;
+  c.font = font;
+  return wide;
+};
+
+/** Looking at the trap from the front, a little from above: places in mm to places in the scene. */
+function eye({ yaw, pitch }, { x, y, w, h }, k) {
+  const [a, b, p, q] = [cos(yaw), sin(yaw), cos(pitch), sin(pitch)];
+  const [mx, my] = [x + w / 2, y + h / 2];
+  return (u, v, z) => [mx + k * (u * a + v * b), my - k * (z * p - (u * b - v * a) * q)];
+}
+
+const PROFILE = [[0, 1], [0.15, 0.87], [0.3, 0.55], [0.45, 0.27], [0.6, 0.11], [0.8, 0.02], [1, 0]]; // of the way out from the middle
+function beam(c, put, way, width, colour, alpha) {
+  const [a, b] = [put(...way.map((v) => -v)), put(...way)];
+  let [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const long = hypot(dx, dy);
+  const across = min(max(long / width / 1.6 - 0.6, 0), 1); // 0 for a beam that comes towards the eye, which is a round glow
+  if (across < 1) {
+    const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const g = c.createRadialGradient(x, y, 0, x, y, width);
+    for (const [at, s] of PROFILE) g.addColorStop(at, faint(colour, alpha * s * (1 - across)));
+    disc(c, x, y, width, g);
+  }
+  if (!across) return;
+  [dx, dy] = [dx / long, dy / long];
+  const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const g = c.createLinearGradient(mx + dy * width, my - dx * width, mx - dy * width, my + dx * width);
+  for (const side of [-1, 1]) for (const [at, s] of side < 0 ? [...PROFILE].reverse() : PROFILE) g.addColorStop(0.5 + 0.5 * side * at, faint(colour, alpha * across * s));
+  c.fillStyle = g;
+  c.beginPath();
+  [[a, 1], [b, 1], [b, -1], [a, -1]].forEach(([[x, y], s], i) => c[i ? "lineTo" : "moveTo"](x + s * dy * width, y - s * dx * width));
+  c.closePath();
+  c.fill();
+}
+/** Which way the light goes: small arrows that move in from both ends. */
+function arrows(c, put, way, t, colour, alpha) {
+  for (const end of [-1, 1]) {
+    for (let i = 0; i < 2; i++) {
+      const s = 0.98 - ((t * 0.16 + i / 2) % 1) * 0.55;
+      const [x, y] = put(...way.map((v) => end * s * v));
+      const [u, v] = put(...way.map((v) => end * (s - 0.05) * v));
+      const long = hypot(u - x, v - y);
+      if (long < 0.6) continue;
+      const [dx, dy] = [(u - x) / long, (v - y) / long];
+      const fade = alpha * min((0.98 - s) * 8, (s - 0.43) * 8, 1);
+      if (fade <= 0.01) continue;
+      polyline(c, [[x - 5 * dx - 5 * dy, y - 5 * dy + 5 * dx], [x, y], [x - 5 * dx + 5 * dy, y - 5 * dy - 5 * dx]], faint(colour, fade), 1.75);
+    }
+  }
+}
+/** The half of a coil that is in front, or behind, and the current in it, which goes round the other way in the other coil. */
+function coil(c, put, side, front, { gradient }, dark, t, theme) {
+  const { radius, off } = COILS;
+  const wide = dark ? 2 : 2.5 + 5.5 * shareOf("gradient", max(gradient, FADERS.gradient.least));
+  const ring = (a) => put(radius * cos(a), radius * sin(a), side * off);
+  // Behind is what lies higher in a picture from above; the turn of the head makes no difference to a ring.
+  const low = put(0, 0, side * off)[1];
+  const all = Array.from({ length: 49 }, (_, i) => ring((i * 2 * PI) / 48));
+  const runs = [];
+  let run = null;
+  for (const p of all) {
+    if (p[1] >= low - 0.01 === front) (run ??= runs[runs.push([]) - 1]).push(p);
+    else run = null;
+  }
+  for (const r of runs) if (r.length > 1) polyline(c, r, front ? theme.bar : theme.rule, wide);
+  if (dark) return;
+  for (let i = 0; i < 8; i++) {
+    const p = ring(side * t * 0.7 + (i * PI) / 4);
+    if (p[1] >= low - 0.01 === front) disc(c, ...p, max(wide / 4, 1), theme.paper);
+  }
+}
+
+function scene(c, state, on) {
+  const { frame, theme } = state;
+  const { set, line, n, at, glow, held, turn, dark, since } = frame;
+  const { scene: box, k } = on;
+  const put = eye(turn, box, k);
+  const colour = tint(line, theme);
+  c.save();
+  c.beginPath();
+  c.rect(box.x, box.y, box.w, box.h);
+  c.clip();
+  for (const side of [1, -1]) coil(c, put, side, false, set, dark, since, theme);
+  if (!dark) {
+    const strong = (theme.light ? 0.3 : 0.34) * (0.12 + 0.88 * shareOf("power", max(set.power, FADERS.power.least)));
+    const ways = [[EDGE + 2, 0, 0], [0, 0, EDGE + 2], [0, EDGE + 2, 0]];
+    for (const way of ways) beam(c, put, way, 1.1 * set.waist * k, colour, strong);
+    for (const way of ways) arrows(c, put, way, since, theme.strong, 0.25 + 0.55 * shareOf("power", max(set.power, FADERS.power.least)));
+  }
+  const tail = 0.035 * frame.pace; // ms
+  for (let i = 0, p = 0; i < n; i++, p += 6) {
+    const [x, y] = put(at[p], at[p + 1], at[p + 2]);
+    const share = dark ? 0 : min(4 * glow[i], 1);
+    const back = put(at[p] - tail * at[p + 3], at[p + 1] - tail * at[p + 4], at[p + 2] - tail * at[p + 5]);
+    if (hypot(back[0] - x, back[1] - y) > 3) polyline(c, [back, [x, y]], held[i] === 2 ? theme.veil(0.5) : faint(colour, 0.2 + 0.5 * share), 1.25);
+    if (share > 0.15 && !on.small) disc(c, x, y, 2.4 + 2.6 * share, faint(colour, 0.16));
+    disc(c, x, y, on.small ? 1.1 : 1.5 + 0.5 * share, share > 0.5 ? theme.strong : faint(colour, 0.55 + 0.45 * share));
+  }
+  for (const side of [1, -1]) coil(c, put, side, true, set, dark, since, theme);
+  c.restore();
+}
+
+/** How many mm the camera shows: a round number that the cloud fits in. */
+const ZOOMS = [0.5, 1, 2, 5, 10];
+const zoomOf = ({ size }) => (size ? ZOOMS.find((z) => z >= 7 * max(...size)) ?? 10 : 10);
+function camera(c, state, { x, y, s }, photo = false) {
+  const { frame, theme } = state;
+  const { n, at, glow, held, line, read, dark, turn } = frame;
+  const wide = zoomOf(read);
+  const put = eye(turn, { x, y, w: s, h: s }, s / wide);
+  const colour = tint(line, theme);
+  c.fillStyle = theme.sheer(photo ? 1 : 0.86);
+  c.fillRect(x, y, s, s);
+  c.save();
+  c.beginPath();
+  c.rect(x, y, s, s);
+  c.clip();
+  const r = min(max(0.011 * s, 1), 2.6);
+  for (let i = 0, p = 0; i < n; i++, p += 6) {
+    const [u, v] = put(at[p], at[p + 1], at[p + 2]);
+    if (u < x - 8 || v < y - 8 || u > x + s + 8 || v > y + s + 8) continue;
+    const share = dark ? 0.1 : min(4 * glow[i], 1);
+    disc(c, u, v, 3 * r, faint(colour, 0.1 + 0.08 * share));
+    disc(c, u, v, r, held[i] === 1 && share > 0.45 ? theme.strong : colour);
+  }
+  // A few of the photons that go out, each way as likely as any other.
+  if (!dark && !photo && read.many) {
+    const beat = floor(12 * frame.since);
+    for (let j = 0; j < 9; j++) {
+      const i = (beat * 131 + j * 977) % n;
+      if (held[i] !== 1) continue;
+      const [u, v] = put(at[6 * i], at[6 * i + 1], at[6 * i + 2]);
+      const way = (beat * 2.399 + j * 1.7) % (2 * PI);
+      const go = (0.05 + 0.3 * ((12 * frame.since) % 1)) * s;
+      polyline(c, [[u + go * cos(way), v + go * sin(way)], [u + (go + 0.05 * s) * cos(way), v + (go + 0.05 * s) * sin(way)]], faint(colour, 0.6), 1);
+    }
+  }
+  c.restore();
+  c.strokeStyle = photo ? theme.ink : theme.rule;
+  c.lineWidth = photo ? 2 : 1;
+  c.strokeRect(x, y, s, s);
+  // A scale of a fifth of the width.
+  const bar = s / 5;
+  polyline(c, [[x + 8, y + s - 8], [x + 8 + bar, y + s - 8]], theme.ink, 2);
+  if (s > 74) text(c, `${Number((wide / 5).toFixed(1))} mm`, x + 8, y + s - 13, theme.ink, { size: 11 });
+}
+
+/** Every atom's place and speed along the beam that they come in, and where the light that pushes back or forward is on resonance. */
+function speeds(c, state, on) {
+  const { frame, theme } = state;
+  const { set, line, n, at, glow, held, reach, dark, drift } = frame;
+  const { speeds: { x, y, w, h }, k } = on;
+  const most = line.top * line.slow; // m/s
+  const [mx, my] = [x + w / 2, y + h / 2];
+  const up = (v) => my - (v / most) * (h / 2);
+  const colour = tint(line, theme);
+  c.fillStyle = theme.well;
+  c.fillRect(x, y, w, h);
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  polyline(c, [[x, my], [x + w, my]], theme.rule, 1);
+  if (!dark) {
+    // Along the middle the field shifts the line by half the gradient, so both bands lean the same way.
+    const lean = (0.5 * frame.zeeman * line.slow);
+    const wide = 0.5 * sqrt(1 + set.power) * line.slow;
+    for (const way of [1, -1]) { // 1: the light that pushes back, against what comes from the left
+      const mid = (s) => way * -set.detuning * line.slow - lean * s;
+      const strong = 0.16 + 0.5 * (set.power / (1 + set.power));
+      for (const [share, a] of [[2.2, 0.25], [1.3, 0.45], [0.6, 0.6]]) {
+        c.beginPath();
+        const edge = (s, side) => [mx + k * s, up(mid(s) + side * share * wide)];
+        [edge(-EDGE - 1, 1), edge(EDGE + 1, 1), edge(EDGE + 1, -1), edge(-EDGE - 1, -1)].forEach((p, i) => c[i ? "lineTo" : "moveTo"](...p));
+        c.closePath();
+        c.fillStyle = faint(colour, a * strong * (theme.light ? 0.8 : 1));
+        c.fill();
+      }
+      // The push of each band.
+      for (const s of [-15, -6, 15]) {
+        const [u, v] = [mx + k * s, up(mid(s))];
+        if (v < y + 4 || v > y + h - 4 || abs(set.detuning) * line.slow * h < 9 * most) continue; // no room between the bands
+        polyline(c, [[u, v - 5 * way], [u, v + 5 * way]], theme.veil(0.7), 1.5);
+        polyline(c, [[u - 4, v + 1.5 * way], [u, v + 5.5 * way], [u + 4, v + 1.5 * way]], theme.veil(0.7), 1.5);
+      }
+    }
+  }
+  for (let i = 0, p = 0; i < n; i++, p += 6) {
+    const share = dark ? 0 : min(4 * glow[i], 1);
+    disc(c, mx + k * at[p], up(at[p + 3]), on.small ? 1.1 : 1.7, share > 0.4 || held[i] === 1 ? theme.strong : theme.soft);
+  }
+  c.restore();
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.strokeRect(x, y, w, h);
+  if (reach > 0 && !dark) {
+    const v = up(min(reach, 0.98 * most));
+    c.beginPath();
+    [[x, v], [x + 9, v - 5], [x + 9, v + 5]].forEach((p, i) => c[i ? "lineTo" : "moveTo"](...p));
+    c.closePath();
+    c.fillStyle = theme.strong;
+    c.fill();
+    if (!on.small) text(c, `stops up to ${reach.toFixed(0)} m/s`, x + 13, v + 4, theme.ink, { size: 11 });
+  }
+  if (!on.small) {
+    text(c, `+${most.toFixed(0)} m/s`, x + w - 6, y + 13, theme.soft, { size: 11, align: "right" });
+    text(c, `−${most.toFixed(0)}`, x + w - 6, y + h - 6, theme.soft, { size: 11, align: "right" });
+    text(c, "speed to the right, for every place", x + 6, y + h - 6, theme.soft, { size: 11 });
+  }
+  if (!dark) {
+    // The knob on the band that a hand pulls.
+    const v = min(max(up(-set.detuning * line.slow - 0.5 * frame.zeeman * line.slow * 6), y + 10), y + h - 10);
+    const u = mx + k * 6;
+    if (state.hands) {
+      disc(c, u, v, 9, theme.paper, theme.strong, 2);
+      polyline(c, [[u - 3, v - 2], [u, v - 5.5], [u + 3, v - 2]], theme.strong, 1.5);
+      polyline(c, [[u - 3, v + 2], [u, v + 5.5], [u + 3, v + 2]], theme.strong, 1.5);
+    }
+    if (set.detuning > 0) text(c, "Too blue: this light speeds atoms up", mx, y + 16, theme.ink, { align: "center", weight: "600 " });
+    else if (abs(drift) > 0.8 && frame.game === "drift" && !frame.show) text(c, "The laser is drifting", mx, y + 16, theme.ink, { align: "center" });
+  }
+}
+
+function sliders(c, { frame: { set }, theme }, on) {
+  for (const { name, x, y, w, h } of on.bars) {
+    const mid = x + w / 2;
+    const share = min(max(shareOf(name, max(set[name], FADERS[name].least)), 0), 1);
+    const at = y + h * (1 - share);
+    text(c, FADERS[name].called, mid, y - 6, theme.ink, { align: "center", size: w < 50 ? 11 : 12 });
+    polyline(c, [[mid, y], [mid, y + h]], theme.line, 5);
+    polyline(c, [[mid, at], [mid, y + h]], theme.bar, 5);
+    disc(c, mid, at, w < 50 ? 10 : 12, theme.paper, theme.strong, 2.5);
+    text(c, name === "power" ? `${set[name] < 1 ? set[name].toFixed(2) : set[name].toFixed(1)}` : `${set[name].toFixed(0)}`, mid, y + h + 17, theme.soft, { align: "center", size: 11 });
+  }
+}
+
+const warm = (v) => (v === null ? "–" : v < 995 ? `${v.toFixed(0)} µK` : `${(v / 1e3).toFixed(v < 9950 ? 1 : 0)} mK`);
+
+/** What the round is about to do, the count and the points, over the scene. */
+function board(c, state, on) {
+  const { frame, theme } = state;
+  const { phase, show, left, load, cool, read, line, points, game, since } = frame;
+  const { x, y, w } = on.scene;
+  const size = on.small ? 11 : 13;
+  if (game !== "free") {
+    const whole = load + cool;
+    c.fillStyle = theme.trough;
+    c.fillRect(x, y - 6, w, 3);
+    c.fillStyle = theme.strong;
+    if (phase !== "over") c.fillRect(x + w * (min(since, whole) / whole), y - 6, w * max(1 - since / whole, 0), 3);
+    c.fillStyle = theme.ink;
+    c.fillRect(x + w * (load / whole) - 1, y - 8, 2, 7);
+    const words = phase === "over" ? "" : phase === "load" ? `Catch  ${left.toFixed(0)} s` : `Now cool  ${left.toFixed(0)} s`;
+    text(c, words, x + 4, y + 14, theme.ink, { size, weight: phase === "cool" ? "600 " : "" });
+  }
+  // The count and the points stand beside the speeds where there is room, and otherwise over the scene.
+  const aside = on.beside && on.speeds.h > 90;
+  const from = aside ? on.camera.x : x + 4;
+  const big = on.small ? 18 : aside ? 34 : 26;
+  let down = aside ? on.speeds.y + big : y + (game === "free" ? 0 : on.small ? 14 : 18) + big - 2;
+  const wide = text(c, String(read.many), from, down, theme.strong, { size: big, weight: "600 " });
+  if (!on.small) text(c, read.many === 1 ? "atom held" : "atoms held", from + 7 + wide, down, theme.soft);
+  if (read.kelvin && !on.small) {
+    const ratio = read.kelvin / line.coldest;
+    text(c, `${warm(read.kelvin)}, ${ratio < 9.95 ? ratio.toFixed(1) : ratio.toFixed(0)}× the limit`, from, (down += aside ? 24 : 18), theme.ink);
+    if (game !== "free") text(c, `${points} points`, from, (down += aside ? 24 : 17), theme.ink, { weight: "600 ", size: aside ? 16 : 13 });
+  }
+  if (show && state.hands) call(c, theme, on.scene, "Press to play");
+}
+function call(c, theme, { x, y, w, h }, words) {
+  const long = c.measureText(words).width * 1.25 + 34;
+  c.fillStyle = theme.sheer(0.8);
+  c.fillRect(x + w / 2 - long / 2, y + 0.8 * h - 20, long, 32);
+  c.strokeStyle = theme.strong;
+  c.lineWidth = 1.5;
+  c.strokeRect(x + w / 2 - long / 2, y + 0.8 * h - 20, long, 32);
+  text(c, words, x + w / 2, y + 0.8 * h + 2, theme.strong, { size: 16, align: "center" });
+}
+
+const STAR = Array.from({ length: 10 }, (_, i) => [sin((i * PI) / 5) * (i % 2 ? 0.42 : 1), -cos((i * PI) / 5) * (i % 2 ? 0.42 : 1)]);
+function star(c, x, y, r, full, theme) {
+  c.beginPath();
+  STAR.forEach(([a, b], i) => c[i ? "lineTo" : "moveTo"](x + r * a, y + r * b));
+  c.closePath();
+  if (full) {
+    c.fillStyle = theme.strong;
+    c.fill();
+  }
+  c.strokeStyle = theme.strong;
+  c.lineWidth = 1.5;
+  c.stroke();
+}
+/** The photograph at the end, with what it is worth. */
+function photograph(c, state, on) {
+  const { frame, theme, w } = state;
+  const { result, since, ended, show, line } = frame;
+  const { scene: { x, y, w: wide, h: high }, speeds: low } = on;
+  const tall = low.y + low.h - y;
+  const s = min(0.62 * tall, 0.8 * wide, 300);
+  const left = (on.beside ? x + wide / 2 : min(w / 2, x + wide / 2)) - s / 2;
+  const top = y + max((tall - s - 92) / 2, 0);
+  c.fillStyle = theme.sheer(0.93);
+  c.fillRect(left - 14, top - 14, s + 28, s + 106);
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1;
+  c.strokeRect(left - 14, top - 14, s + 28, s + 106);
+  camera(c, { ...state, frame: { ...frame, read: { ...frame.read, size: result.size } } }, { x: left, y: top, s }, true);
+  const flash = 1 - (since - ended) / 0.45;
+  if (flash > 0 && !state.still) {
+    c.fillStyle = theme.veil(0.9 * flash);
+    c.fillRect(left, top, s, s);
+  }
+  const mid = left + s / 2;
+  text(c, `${result.points} points`, mid, top + s + 28, theme.strong, { size: 22, align: "center", weight: "600 " });
+  text(c, result.many > 2 ? `${result.many} atoms at ${warm(result.kelvin)}, ${(result.kelvin / line.coldest).toFixed(1)}× the limit` : "Hardly an atom in the picture", mid, top + s + 47, theme.ink, { size: 12, align: "center" });
+  for (let i = 0; i < 3; i++) star(c, mid + (i - 1) * 24, top + s + 66, 9, i < result.stars, theme);
+  if (!show && state.hands) text(c, "Press to play again", mid, top + s + 88, theme.soft, { size: 12, align: "center" });
+}
+
+function draw(c, state) {
+  const on = plan(state);
+  scene(c, state, on);
+  speeds(c, state, on);
+  if (on.camera.s > 40) camera(c, state, on.camera);
+  if (on.beside && on.camera.s > 120) {
+    const { x, s, y } = on.camera;
+    if (y + s + 20 < on.speeds.y) text(c, "The camera on the middle", x, y + s + 16, state.theme.soft, { size: 11 });
+  }
+  if (state.hands) sliders(c, state, on);
+  board(c, state, on);
+  if (state.frame.phase === "over" && state.frame.result) photograph(c, state, on);
+}
+
+/** How many atoms have been held over the last minute. */
+function chart(c, { frame: { history, load, cool }, theme, w, h }) {
+  const top = max(10, ...history);
+  const many = Number.isFinite(load) ? 5 * (load + cool) : 300;
+  polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
+  if (Number.isFinite(load)) polyline(c, [[(load / (load + cool)) * w, 0], [(load / (load + cool)) * w, h]], theme.line, 1, [3, 4]);
+  if (history.length > 1) polyline(c, history.map((v, i) => [(i / many) * w, h - 1 - (v / top) * (h - 6)]), theme.strong, 2);
+}
+return { warm, FADERS, shareOf, valueAt, plan, under, PULL, zoomOf, draw, chart };
+})();
+
+// demos/cooling-arcade.js
+const m_demos_cooling_arcade_js = (() => {
+// The cooling arcade: a magneto-optical trap to play in. Atoms fly in, six beams of light slow them, and a field makes a middle for them to gather in. The player has the laser's
+// frequency, its power and the field. The physics is in parts/mot.js, the rounds are in parts/mot-rounds.js and the pictures in parts/mot-view.js.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { inTurn } = m_demos_kit_effects_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { ATOMS, balance } = m_demos_parts_mot_js;
+const { ROUNDS, Rounds } = m_demos_parts_mot_rounds_js;
+const { FADERS, PULL, chart, draw, shareOf, under, valueAt, warm } = m_demos_parts_mot_view_js;
+
+const { min, round } = Math;
+const free = ({ game }) => game === "free";
+const fixed = (v, digits) => v.toFixed(digits).replace("-", "−");
+const size = (v) => (v < 1 ? v.toFixed(2) : v.toFixed(1));
+
+// --- hands -------------------------------------------------------------------------------------------------------------------------------------
+const pull = (p, state, view) => {
+  const { held } = state.keep;
+  if (held.bar) view.set({ [held.bar.name]: Number(valueAt(held.bar.name, 1 - (p.y - held.bar.y) / held.bar.h).toPrecision(3)) });
+  else if (held.speeds) view.set({ detuning: Number((held.detuning + ((p.y - held.y0) / (held.speeds.h / 2)) * PULL).toFixed(2)) });
+  else view.act("look", -0.008 * (p.x - held.x), 0.008 * (p.y - held.y));
+  Object.assign(held, { x: p.x, y: p.y });
+};
+const start = ({ frame }, view) => {
+  if (frame.game === "free" || (!frame.show && frame.phase !== "over")) return false;
+  if (!frame.show && frame.since < frame.ended + 0.55) return true; // the photograph is only just taken
+  view.act("begin");
+  view.play();
+  return true;
+};
+const hand = {
+  down(p, state, view) {
+    const at = under(p, state);
+    if (!at) return start(state, view);
+    if (state.frame.phase === "over") return start(state, view);
+    const began = start(state, view);
+    state.keep.held = { ...at, x: p.x, y: p.y, y0: p.y, detuning: view.params.detuning };
+    if (at.bar) pull(p, state, view);
+    return began || true;
+  },
+  move(p, state, view) {
+    if (state.keep.held) pull(p, state, view);
+    return true;
+  },
+  up(p, { keep }) {
+    keep.held = null;
+    return true;
+  },
+  cancel(p, { keep }) {
+    keep.held = null;
+    return true;
+  },
+  /** Up and down arrows tune the laser, left and right the field, W and S the power, and Enter starts. */
+  key(key, state, view) {
+    const { params } = view;
+    if (key === "Enter" || key === " ") return start(state, view);
+    const by = { ArrowUp: ["detuning", -0.2], ArrowDown: ["detuning", 0.2], ArrowRight: ["gradient", 0.03], ArrowLeft: ["gradient", -0.03], w: ["power", 0.04], s: ["power", -0.04] }[key];
+    if (!by) return false;
+    const [name, step] = by;
+    view.set({ [name]: name === "detuning" ? Number((params.detuning + step).toFixed(2)) : Number(valueAt(name, shareOf(name, params[name]) + step).toPrecision(3)) });
+    return true;
+  },
+};
+
+/** On the site, under the settings: the most points of each round, kept in this browser. */
+function keeper(view, parent) {
+  const slot = "qmkit-cooling-arcade";
+  let kept = {};
+  try {
+    for (const [id, v] of Object.entries(JSON.parse(localStorage.getItem(slot)) ?? {})) if (ROUNDS[id]?.stars && Number.isInteger(v) && v > 0) kept[id] = v;
+  } catch { /* nothing can be kept here, so a record lasts as long as the page */ }
+  const words = Object.assign(document.createElement("p"), { className: "key" });
+  parent.append(words);
+  let told = "";
+  view.on("frame", () => {
+    const { frame } = view.shown;
+    const { game, show, result } = frame;
+    if (result && !show && result.points > (kept[game] ?? 0)) {
+      kept = { ...kept, [game]: result.points };
+      try {
+        localStorage.setItem(slot, JSON.stringify(kept));
+      } catch { /* as above */ }
+    }
+    const now = kept[game] ? `Your record in this round, on this device: ${kept[game]} points.` : "";
+    if (now !== told) words.textContent = told = now;
+  });
+}
+
+const more = (words, limits, value, rest = {}) => range(words, limits, value, { when: free, ...rest });
+const it_ = define({
+  name: "cooling-arcade",
+  title: "Cooling arcade",
+  shape: "full",
+  compact: true,
+  kind: "games",
+  line: "Tune three knobs to catch flying atoms with light, then chill them.",
+  thumb: { from: 8, to: 27.9, seconds: 9, width: 520 },
+  modes: "game",
+  params: {
+    game: choice("Round", Object.entries(ROUNDS).map(([id, { words }]) => [id, words]), "first"),
+    detuning: range("Laser frequency, from the atoms' line", [-14, 2, 0.05], -2, { text: (v) => `${fixed(v, 1)} linewidths` }),
+    power: range("Power of each beam", [FADERS.power.least, FADERS.power.most, 0.01], 1, { log: true, text: (v) => `${size(v)} × saturation` }),
+    gradient: range("Field of the coils", [FADERS.gradient.least, FADERS.gradient.most, 0.5], 12, { log: true, text: (v) => `${v.toFixed(0)} G/cm` }),
+    atom: choice("Atom", Object.entries(ATOMS).map(([id, { words }]) => [id, words]), "rubidium", { when: free }),
+    stream: more("Atoms coming in", [0, 40, 1], 14, { advanced: true, text: (v) => `${v} a second of film` }),
+    speed: more("Their speed", [5, 150, 1], 32, { advanced: true, text: (v) => `${v} m/s` }),
+    spread: more("Spread of the speeds", [0, 0.6, 0.05], 0.3, { advanced: true, text: (v) => `±${round(100 * v)}%`, note: "Of the mean speed, one standard deviation." }),
+    waist: range("Radius of the beams", [4, 16, 0.5], 10, { advanced: true, text: (v) => `${v.toFixed(1)} mm`, note: "Where a beam has 1/e² of its brightness in the middle. Wider beams have longer to stop an atom that comes in off the axis." }),
+    wander: more("The laser drifts by", [0, 3, 0.1], 0, { advanced: true, text: (v) => `±${v.toFixed(1)} linewidths`, note: "About as far as this either way, slowly and never twice the same." }),
+    lifetime: more("An atom stays before the warm gas hits it", [2, 2000, 1], 2000, { advanced: true, log: true, text: (v) => `${v.toFixed(0)} ms`, note: "On average. In a real chamber with a good vacuum it is seconds, which is hours of this film." }),
+    weight: more("Atoms that a dot stands for", [1, 1e7, 1], 1e4, { advanced: true, log: true, text: (v) => (v < 1e3 ? v.toFixed(0) : `${(v / 1e3).toFixed(v < 1e4 ? 1 : 0)} thousand`), note: "Counts for the density, and for helium for how often two atoms destroy each other." }),
+    slow: range("Speed of the film", [0.25, 2, 0.05], 1, { advanced: true, text: (v) => `${v.toFixed(2)}×`, note: "At 1× a second of film is a millisecond or less of the trap, more for heavy atoms than for light ones." }),
+  },
+  presets: {
+    "A trap that fills": { game: "free", atom: "rubidium", detuning: -2, power: 1, gradient: 12, speed: 32, stream: 14 },
+    "Far below the line, for fast atoms": { game: "free", atom: "rubidium", detuning: -7, power: 6, gradient: 20, speed: 45, stream: 14 },
+    "Faint light, close to the line": { game: "free", atom: "rubidium", detuning: -0.6, power: 0.05, gradient: 12, speed: 6, stream: 6 },
+    "Above the line": { game: "free", atom: "rubidium", detuning: 0.6, power: 1, gradient: 12, speed: 15, stream: 14 },
+    "Hardly any field": { game: "free", atom: "sodium", detuning: -1.5, power: 1, gradient: 2, speed: 35, stream: 14 },
+    "Helium that destroys itself": { game: "free", atom: "helium", detuning: -3, power: 3, gradient: 40, speed: 35, stream: 25, weight: 1e5 },
+  },
+  clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
+  still: 17,
+  heavy: true,
+  backends: ["js"],
+  simulate: (params, { random }) => new Rounds(params, { random }),
+  readings: ({ read, set, caught, lost, points, reach, line, flux, weight }) => ({
+    held: read.many, caught, lost: lost.away + lost.pairs + lost.gas, points, temperature: read.kelvin, limit: line.coldest,
+    density: read.dense, width: read.size ? read.size[0] : null, excited: read.excited, fastest: reach, detuning: set.detuning, loading: flux * weight,
+  }),
+  again: { label: "Start again", act: "anew" },
+  buttons: [
+    { label: "Hold: light off", hold: ["drop", true], release: ["drop", false], when: free },
+  ],
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "Six beams of light cross between two coils, and atoms fly in from the left. Below, every atom's speed against its place, with the two bands in which the light pushes. Drag the upper band to tune the laser, and the two sliders for the power and the field. With the keyboard, up and down arrows tune the laser, left and right change the field, W and S the power, and Enter starts a round.",
+    }),
+    chart: canvas(chart, { label: "How many atoms are held, over the round" }),
+  },
+  sound: {
+    says: "A short high note for each atom that is caught, higher as the cloud grows, and a low knock where atoms are lost: thrown out, or destroyed by each other. Rising notes for each star at the end.",
+    hear: ({ frame, t }, { frame: was, t: before }) => {
+      const notes = [];
+      if (frame.caught < was.caught || frame.since < was.since) return notes;
+      const n = min(frame.caught - was.caught, 6);
+      for (let i = 0; i < n; i++) notes.push({ body: "tick", pitch: 520 + 3 * min(frame.caught - n + i, 300), seconds: 0.07, loud: 0.16, t: before + ((i + 1) / n) * (t - before), after: 0.02 * i });
+      const gone = frame.lost.away + frame.lost.pairs + frame.lost.gas - was.lost.away - was.lost.pairs - was.lost.gas;
+      if (gone > 0) notes.push({ body: "knock", pitch: 150, seconds: 0.16, loud: 0.1 + 0.03 * min(gone, 6), t });
+      if (frame.phase === "over" && was.phase !== "over") notes.push(...inTurn([523, 659, 784, 1047].slice(0, 1 + frame.result.stars), { loud: 0.2, seconds: 0.5 }));
+      return notes;
+    },
+  },
+  tools: keeper,
+  words: [
+    "The light is tuned a little below the atoms' own frequency. An atom that flies towards a beam sees that beam shifted up onto its line, takes photon after photon from it, and slows down.",
+    STORY,
+    "In the lower picture every dot is an atom, its speed against its place. The bright band is where the light pushes back. Pull it to where the atoms are, and bring it down as they slow. Below zero frequency difference the same light drives them out.",
+  ],
+  tell: (frame, params) => {
+    const { read, line, set, phase, show, result, points, reach, lost, dark, flux, weight, pace } = frame;
+    const ratio = read.kelvin ? read.kelvin / line.coldest : null;
+    const calm = balance(line, set);
+    const helium = frame.game === "metastable" || (free(params) && params.atom === "helium");
+    let story;
+    if (dark) story = "The light and the field are off. The cloud falls and spreads by the speeds that it had, which is how its temperature is measured in a laboratory.";
+    else if (phase === "over") story = result.points ? `${result.many} atoms at ${warm(result.kelvin)}: ${result.points} points. ${result.stars === 3 ? "Three stars, hardly to be beaten." : frame.game === "metastable" ? "Many helium atoms destroy each other where the cloud is dense and bright. Try less field at the end." : "Closer to half a linewidth and with less power they get colder."}` : "Hardly an atom was left. Stay below the atoms' frequency, and give the cloud time to settle.";
+    else if (show) story = "This is a show round. Press on the picture, or take hold of a knob, to play.";
+    else if (set.detuning >= 0) story = "The laser is above the atoms' frequency. Now they take more light from the beam that they fly away from, and speed up.";
+    else if (phase === "cool") story = "No more atoms come. Bring the laser closer to the line and turn its power down: each photon that an atom takes and gives back is a kick, and fewer of them leave it colder.";
+    else if (frame.game === "chase") story = "These come in bunches, too fast for any light that stays where it is. Meet them with the band, and lead them down with it as they slow.";
+    else if (helium) story = "Two helium atoms in this state carry enough energy to destroy each other when they meet, and light makes it far more likely. Keep the laser well below the line, and the cloud wide.";
+    else if (frame.game === "drift") story = "This laser does not stay where you put it. Follow it, and never let it cross to the atoms' frequency.";
+    else story = "Far below the line, with strong light, the trap reaches out for fast atoms. How fast one can be and still be stopped is marked beside the band.";
+    return {
+      story,
+      figure: [String(read.many), read.many === 1 ? "atom held" : "atoms held"],
+      bar: { value: ratio ? min(1 / ratio, 1) : 0, mark: null },
+      key: "Line: the atoms held, over the round. Bar: how close to the lowest temperature that this cooling can reach.",
+      rows: [
+        ["Points", free(params) ? null : String(points)],
+        ["Temperature", ratio ? `${warm(read.kelvin)}, ${ratio.toFixed(ratio < 10 ? 1 : 0)} × the limit` : "–"],
+        ["Where kicks and friction balance", calm ? warm(calm) : "nowhere"],
+        ["Lowest possible", `${warm(line.coldest)}, at −½ linewidth`],
+        ["Fastest atom that is stopped", reach ? `${reach.toFixed(0)} m/s` : "none"],
+        ["Radius of the cloud", read.size ? `${read.size[0].toFixed(2)} mm` : "–"],
+        ["Density in the middle", read.dense ? `${read.dense.toExponential(1).replace("e+", " × 10^").replace(/\^(\d+)/, (_, d) => d.replace(/\d/g, (v) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[v]))} per cm³` : "–"],
+        ["Share of the time an atom is excited", `${(100 * read.excited).toFixed(1)}%`],
+        ["Loading, in atoms a second", free(params) ? (flux * weight * 1e3).toExponential(1).replace("e+", " × 10^").replace(/\^(\d+)/, (_, d) => d.replace(/\d/g, (v) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[v])) : null],
+        ["Lost: thrown out, by collisions", `${lost.away}, ${lost.pairs + lost.gas}`],
+        ["A second of film is", `${pace < 0.1 ? pace.toFixed(2) : pace.toFixed(1)} ms`],
+      ],
+    };
+  },
+  notes: [
+    ["What is computed", "Every dot is an atom with a place and a speed. In each step it takes a random number of photons from the six beams, with chances that follow from its speed, its place and the field there, and gives each of them back in a random direction. Every photon taken and given is a kick of ħk, 6 mm/s for rubidium. The atom also falls. The dots are points and not waves, and nothing about friction, a spring or a temperature is put in: they come out."],
+    ["Why it slows", "Light a little below the atom's frequency is shifted up onto it for an atom that flies towards the light. So that beam pushes more than the one from behind, and the atom slows down, whichever way it goes. Above the line it is the other way round, and the same light speeds atoms up."],
+    ["Why it gathers", "The two coils make a field that is zero in the middle and grows from there. It shifts the atom's three lines apart, and light that turns the right way finds the line that brings the atom back closest. That is what makes this a trap, and it is why the band in the lower picture leans."],
+    ["How cold", "The kicks never stop, so the atoms never rest. Friction and kicks balance at kT = ħΓ(1 + 6s + 4δ²)/8|δ|, with s the power of each beam against saturation and δ the frequency in linewidths from the line. The lowest is ħΓ/2, for faint light half a linewidth below the line: 146 µK for rubidium. That is the Doppler limit, and more points are given the closer a cloud comes to it."],
+    ["Helium", "Metastable helium carries 20 eV inside. When two such atoms meet they may both be lost, and far more often while light excites them. The rates are measured ones, by Tol and others and Stas and others. A small, bright cloud destroys itself. So hold it wide with the light far from the line, as laboratories do, and turn the field down when you cool it at the end. The light of helium is infrared, so it is drawn here in the colour of the lines."],
+    ["The lower picture", "Every atom's speed towards the right against its place. In the two bands an atom's speed brings the light onto its line, and it is pushed back hard: down in the upper band and up in the lower one, as the small arrows say. The triangle at the left edge marks the fastest atom that would be stopped by the light as it is now, on its way through the middle of the beams."],
+    ["What is left out", "Real rubidium and sodium get colder than this, because their ground state has several sublevels that patterns of polarisation can use. That was a surprise when it was found in 1988. They also have a second ground state, from which a second laser has to bring them back. Atoms in a large cloud push each other apart with the light that they scatter. None of the three is here. The atoms have one ground state, and one dot does not feel the next, except for helium's losses."],
+    ["How good the push is", "For an atom at rest it is exact. For moving ones the rule for which beams saturate the atom together goes between two limits that are right. Held against the optical Bloch equations for a line of atoms in two beams, the push is off by 1% to 10% of the strongest one, more for more power. Clouds of 300 dots have the temperatures that the theory gives, within 3% for rubidium. Sodium and strontium do as well."],
+    ["Time and size", "The film is slowed down 600 times or more, and 14,000 times in the round with strontium. The picture is 48 mm wide, and the beams are cut off nowhere: they fade as a Gaussian does. Dots are drawn far larger than atoms. In a real trap there would be a thousand to ten million for each."],
+    ["Where to read more", "T. W. Hänsch and A. L. Schawlow, Optics Communications 13, 68 (1975), had the idea. E. L. Raab, M. Prentiss, A. Cable, S. Chu and D. E. Pritchard, Physical Review Letters 59, 2631 (1987), built the first trap of this kind, for sodium. P. D. Lett and others, Journal of the Optical Society of America B 6, 2084 (1989), have the theory used here. P. J. J. Tol and others, Physical Review A 60, R761 (1999), and R. J. W. Stas and others, Physical Review A 73, 032713 (2006), measured what helium atoms do to each other. The lines of the atoms are from D. A. Steck's data for rubidium and sodium, M. Yasuda and others (2006) for strontium, and E. Courtade and others (2002) for helium."],
+  ],
+});
+return { default: it_ };
+})();
+
 // demos/parts/qubit-noise.js
 const m_demos_parts_qubit_noise_js = (() => {
 // What noise does to every state of a qubit at once, and to many single qubits whose average that is. No drawing and no page.
@@ -21794,6 +23406,906 @@ function best(c, { frame: { curve, settles, best: at }, params, theme, w, h }) {
   disc(c, X(params.strength), Y(settles), 5, theme.strong);
 }
 return { default: it_, STEPS, watched, settled, RANGE, bestStrength, momentsOf, Watching };
+})();
+
+// demos/parts/fillings.js
+const m_demos_parts_fillings_js = (() => {
+// A few atoms in a trap along a line, whose levels lie one ħω apart: which levels they are in at a temperature, for bosons and for fermions, exactly and with
+// the number of atoms fixed. The two have one and the same law. Put N fermions in a row from the lowest level up, and the first cannot be below 0, the second not
+// below 1, and so on. Take that staircase away, and any filling is left that N bosons can have. So one draw serves both, and docs/fermi-sea.md proves it.
+
+/**
+ * How many quanta each of n atoms has above its step of the staircase, the most first. `luck` is a number from 0 to 1 for each atom, and q = e^{−ħω/kT}. The
+ * number of steps down that are k atoms long is drawn by itself, with the chance (1 − qᵏ)·q^{kc} for c of them, so nothing is tried and thrown away.
+ */
+function above(luck, q) {
+  const n = luck.length;
+  const out = new Array(n).fill(0);
+  let sum = 0;
+  for (let k = n; k >= 1; k--) {
+    if (q > 0) sum += Math.floor(Math.log(1 - luck[k - 1]) / (k * Math.log(q)));
+    out[k - 1] = sum;
+  }
+  return out;
+}
+/** The levels that bosons and fermions are in, from the top down. */
+const bosons = (quanta) => quanta;
+const fermions = (quanta) => quanta.map((m, i) => m + quanta.length - 1 - i);
+
+/** The mean number of atoms in each of the first `levels` levels, `{ bosons, fermions }`. */
+function means(n, q, levels) {
+  const out = { bosons: new Float64Array(levels), fermions: new Float64Array(levels) };
+  // The chances of what the k-th atom from the top has: a sum of the independent draws for k, k + 1, …, n.
+  const chance = new Float64Array(levels);
+  chance[0] = 1;
+  for (let k = n; k >= 1; k--) {
+    const p = q ** k;
+    chance[0] *= 1 - p;
+    for (let r = 1; r < levels; r++) chance[r] = (1 - p) * chance[r] + p * chance[r - 1];
+    for (let r = 0; r < levels; r++) {
+      out.bosons[r] += chance[r];
+      if (r + n - k < levels) out.fermions[r + n - k] += chance[r];
+    }
+  }
+  return out;
+}
+/** The mean energy above the lowest that n atoms can have, in ħω. It is the same for both. */
+const heat = (n, q) => Array.from({ length: n }, (_, i) => ((i + 1) * q ** (i + 1)) / (1 - q ** (i + 1))).reduce((a, b) => a + b, 0);
+return { above, bosons, fermions, means, heat };
+})();
+
+// demos/parts/isotopes.js
+const m_demos_parts_isotopes_js = (() => {
+// Atoms that have been cooled to degeneracy, and what is published about how they push or pull each other when cold. Masses are those of whole atoms, from the
+// evaluation of 2020 (Wang and others, Chinese Physics C 45, 030003, 2021), for ytterbium from NIST's table. docs/fermi-sea.md has the sources in full.
+
+const UNIT = 1.66053906892e-27; // kg, CODATA 2022
+const BOHR = 5.29177210544e-11; // m
+
+const atom = (name, symbol, mass, fermion) => Object.freeze({ name, symbol, mass: mass * UNIT, fermion });
+/** An atom is a fermion if it has an odd number of neutrons, because it always has as many electrons as protons. */
+const atoms = Object.freeze({
+  he3: atom("helium-3", "³He*", 3.01602932197, true),
+  he4: atom("helium-4", "⁴He*", 4.00260325413, false),
+  li6: atom("lithium-6", "⁶Li", 6.0151228874, true),
+  li7: atom("lithium-7", "⁷Li", 7.016003434, false),
+  na23: atom("sodium-23", "²³Na", 22.989769282, false),
+  k40: atom("potassium-40", "⁴⁰K", 39.96399817, true),
+  k41: atom("potassium-41", "⁴¹K", 40.961825256, false),
+  rb87: atom("rubidium-87", "⁸⁷Rb", 86.909180529, false),
+  sr84: atom("strontium-84", "⁸⁴Sr", 83.9134191, false),
+  sr87: atom("strontium-87", "⁸⁷Sr", 86.908877495, true),
+  yb173: atom("ytterbium-173", "¹⁷³Yb", 172.9382151, true),
+  yb174: atom("ytterbium-174", "¹⁷⁴Yb", 173.9388664, false),
+});
+
+const nm = (v) => (1e-9 * v) / BOHR;
+/**
+ * Two kinds of atom in one trap: fermions of one spin state, and beside them bosons, or the same fermions in another spin state. Scattering lengths are in Bohr
+ * radii: `between` the two kinds, with what is not known of it as `error`, and `own` for two of the bosons. `states` says which spin states they are for, and
+ * `field` in which magnetic field. Where a field tunes it, `tuned` has the resonance: between(B) = far·(1 − width/(B − at)), in gauss.
+ */
+const pairs = Object.freeze({
+  "he3-he4": {
+    first: "he3", second: "he4", between: nm(29), error: nm(3), own: nm(7.512),
+    states: "metastable atoms, spins stretched along the field: F = 3/2, m = 3/2 with J = 1, m = 1", field: "any field",
+    from: "Measured by Kannan and others (arXiv:2408.04279, 2024); helium-4 by Moal and others (Physical Review Letters 96, 023203, 2006)",
+  },
+  "li6-li7": {
+    first: "li6", second: "li7", between: 40.8, own: 70,
+    states: "lithium-6 in either of its two lowest states, lithium-7 in its second lowest", field: "832 G",
+    from: "Ferrier-Barbut and others (Science 345, 1035, 2014)",
+  },
+  "li6-na23": {
+    first: "li6", second: "na23", between: -76, error: 5, own: 64.3,
+    states: "spins stretched along the field, so that a pair is a triplet", field: "any field",
+    from: "Schuster and others (Physical Review A 85, 042721, 2012); sodium by Knoop and others (Physical Review A 83, 042704, 2011)",
+  },
+  "li6-k41": {
+    first: "li6", second: "k41", between: 60.9, own: 60.9,
+    states: "both in their lowest state", field: "near 335 G, far from the resonance", tuned: { at: 335.057, width: 0.949, far: 60.9 },
+    from: "Lous and others (Physical Review Letters 120, 243403, 2018), who saw the two separate",
+  },
+  "k40-rb87": {
+    first: "k40", second: "rb87", between: -215, error: 10, own: 98.98,
+    states: "spins stretched along the field, so that a pair is a triplet", field: "any field",
+    from: "Ferlaino and others (Physical Review A 73, 040702, 2006); rubidium by van Kempen and others (Physical Review Letters 88, 093201, 2002)",
+  },
+  "sr87-sr84": {
+    first: "sr87", second: "sr84", between: -57.61, error: 0.61, own: 122.762,
+    states: "the ground state, whichever way the nucleus of strontium-87 points", field: "any field",
+    from: "Stein, Knöckel and Tiemann (European Physical Journal D 57, 171, 2010)",
+  },
+  "yb173-yb174": {
+    first: "yb173", second: "yb174", between: nm(7.34), error: nm(0.08), own: nm(5.55),
+    states: "the ground state, whichever way the nucleus of ytterbium-173 points", field: "any field",
+    from: "Kitagawa and others (Physical Review A 77, 012719, 2008)",
+  },
+  "li6-li6": {
+    first: "li6", second: "li6", between: -290,
+    states: "its two lowest states", field: "330 G",
+    from: "As used by Gross, Gan and Dieckmann (Physical Review A 93, 053424, 2016)",
+  },
+  "k40-k40": {
+    first: "k40", second: "k40", between: 174, tuned: { at: 202.1, width: 7.8, far: 174 },
+    states: "F = 9/2 with m = −9/2 and −7/2", field: "far from the resonance at 202 G",
+    from: "Regal, Greiner and Jin (Physical Review Letters 92, 083201, 2004)",
+  },
+  "yb173-yb173": {
+    first: "yb173", second: "yb173", between: nm(10.55), error: nm(0.11),
+    states: "any two of the six directions of its nucleus", field: "any field",
+    from: "Kitagawa and others (Physical Review A 77, 012719, 2008)",
+  },
+});
+
+/** The magnetic field, in gauss, at which a resonance gives this scattering length, or null where none does. */
+const fieldFor = ({ at, width, far }, a) => (a === far ? null : at + width / (1 - a / far));
+/** And the scattering length in a field. */
+const lengthIn = ({ at, width, far }, field) => far * (1 - width / (field - at));
+return { BOHR, atoms, pairs, fieldFor, lengthIn };
+})();
+
+// demos/parts/mixture.js
+const m_demos_parts_mixture_js = (() => {
+// Two gases in one trap at absolute zero that push or pull each other: fermions of one spin state, and beside them a condensate, or fermions in another spin state.
+// Every place is taken as a gas of its own (the local density approximation), with the energy per volume
+//     (3/5)·A·n₁^{5/3} + ½·U₂₂·n₂² + U₁₂·n₁·n₂      or      (3/5)·A·(n₁^{5/3} + n₂^{5/3}) + U₁₂·n₁·n₂,
+// where A = ħ²(6π²)^{2/3}/2m, U₂₂ = 4πħ²a₂₂/m₂ and U₁₂ = 2πħ²a₁₂/μ. That is Mølmer's theory (Physical Review Letters 80, 1804, 1998). Both kinds feel the
+// same potential, as in a magnetic trap that holds their spins stretched, or for isotopes in light far from resonance. docs/fermi-sea.md has the units and proofs.
+//
+// Units: the fermions' Fermi energy E, were they alone; their Fermi radius; and the density n° in the middle at which their Fermi energy is E. So a local Fermi
+// momentum is k, a density of fermions k³, and what is left is b = U₂₂n°/E and c = U₁₂n°/E, the strengths of the two forces.
+
+const FINE = 125; // shells for each radius of the larger gas
+const BEYOND = 1.6; // of these radii, as far as the shells go: further out than either gas is ever pushed
+
+/** The k from 0 to `top` for which k² − (2/3)k³/top is q: the way up of a cubic that turns at `top`, by a formula. Null where the cubic does not reach q. */
+function climb(q, top) {
+  const share = (3 * q) / top ** 2;
+  if (!(share <= 1)) return null;
+  if (share <= 0) return 0;
+  if (share > 0.01) return top * (0.5 - Math.sin(Math.asin(1 - 2 * share) / 3));
+  let k = Math.sqrt(q); // where the formula would take a small number for the difference of two large ones
+  for (let i = 0; i < 5; i++) k -= (k * k - ((2 / 3) * k ** 3) / top - q) / (2 * k - (2 * k * k) / top);
+  return k;
+}
+
+/** Below which local Fermi momentum fermions and a condensate mix, after Viverit, Pethick and Smith (Physical Review A 61, 053605, 2000). */
+const mixes = (b, c) => (2 * b) / (3 * c * c);
+/** Below which two spin states of equal density do. */
+const spinsMix = (c) => 2 / (3 * Math.abs(c));
+
+/**
+ * The densities of fermions and condensate where the one has the room `f` left below its chemical potential and the other the room `s`, `[k, n₂]`: the state of
+ * least pressure from outside. Null where there is none, since they pull each other together without end.
+ */
+function withBosons(f, s, b, c) {
+  const top = mixes(b, c);
+  let best = null;
+  const offer = (k, n) => {
+    const w = 0.6 * k ** 5 - f * k ** 3 - (n > 0 ? (b * n * n) / 2 : 0); // the grand potential, with the condensate at its best
+    if (!best || w < best[2]) best = [k, n, w];
+  };
+  const k = c === 0 ? Math.sqrt(Math.max(f, 0)) : climb(f - (c * s) / b, top);
+  if (k !== null && s - c * k ** 3 > 0) offer(k, (s - c * k ** 3) / b);
+  const alone = Math.sqrt(Math.max(f, 0));
+  if (s - c * alone ** 3 <= 0) offer(alone, 0);
+  return best;
+}
+
+/** Where a rising function `g`, which gives `[value, slope]`, is 0 between lo and hi: Newton's steps, and a halving wherever one would leave what is still in question. */
+function root(g, lo, hi) {
+  let x = (lo + hi) / 2;
+  for (let i = 0; i < 80; i++) {
+    const [v, slope] = g(x);
+    if (v < 0) lo = x;
+    else hi = x;
+    let to = x - v / slope;
+    if (!(to >= lo && to <= hi)) to = (lo + hi) / 2;
+    if (Math.abs(to - x) <= 1e-15 * (hi + 1e-3) || v === 0) return to;
+    x = to;
+  }
+  return x;
+}
+
+/** The same for two spin states, `[k₁, n₂]`. */
+function withSpins(f, s, c) {
+  const other = (k) => Math.sqrt(Math.max(f - c * k ** 3, 0)); // the first kind's momentum beside the second kind's
+  let [lo, hi] = [0, Math.sqrt(Math.max(s, 0))];
+  if (c < 0) {
+    // The pull lets in more than there would be alone, up to where the two can no longer be still.
+    [lo, hi] = [hi, root((k) => {
+      const q = other(k);
+      return [2.25 * c * c * k * q - 1, 2.25 * c * c * (q + (q > 0 ? (-1.5 * c * k ** 3) / q : 0))];
+    }, 0, 2 / (3 * -c) + 1)];
+    hi = Math.max(hi, lo);
+    if (hi * hi + c * other(hi) ** 3 < s) return null;
+  }
+  if (lo * lo + c * other(lo) ** 3 >= s) return [other(lo), lo ** 3];
+  const k = root((x) => {
+    const q = other(x);
+    return [x * x + c * q ** 3 - s, 2 * x - 4.5 * c * c * x * x * q];
+  }, lo, hi);
+  return [other(k), k ** 3];
+}
+
+/** What a gas of fermions alone holds in these units: ∫ (1 − r²)^{3/2} 4πr² dr. */
+const ALONE = Math.PI ** 2 / 8;
+const ENOUGH = 1e-6; // how well the numbers of atoms have to come out
+
+/** The gas at the chemical potentials `f` and `s`: densities at the places that `space` has, how much each kind holds, and the radii `jumps` at which one of them jumps. */
+function lay(f, s, { local, h, shells }) {
+  const [first, second, jumps] = [new Float64Array(shells + 1), new Float64Array(shells + 1), []];
+  const at = (r) => {
+    const here = local(f - r * r, s - r * r);
+    return here && [here[0] ** 3, here[1]];
+  };
+  const kind = ([x, y]) => (x > 0 ? 1 : 0) + (y > 0 ? 2 : 0);
+  const held = [0, 0];
+  const add = (r0, n0, r1, n1) => {
+    for (const i of [0, 1]) held[i] += 2 * Math.PI * (r1 - r0) * (n0[i] * r0 * r0 + n1[i] * r1 * r1);
+  };
+  let last = null;
+  for (let i = 0; i <= shells; i++) {
+    const r = i * h;
+    const now = at(r);
+    if (!now) return null;
+    [first[i], second[i]] = now;
+    if (last && kind(last) !== kind(now)) {
+      let [lo, hi, before, after] = [r - h, r, last, now];
+      for (let k = 0; k < 30; k++) {
+        const mid = (lo + hi) / 2;
+        const here = at(mid);
+        if (!here) return null;
+        if (kind(here) === kind(before)) [lo, before] = [mid, here];
+        else [hi, after] = [mid, here];
+      }
+      add(r - h, last, lo, before);
+      add(hi, after, r, now);
+      if (Math.abs(before[0] - after[0]) + Math.abs(before[1] - after[1]) > 1e-3) jumps.push(hi);
+    } else if (last) add(r - h, last, r, now);
+    last = now;
+  }
+  return { first, second, held, jumps, mu: [f, s] };
+}
+
+/** Newton's method for the two chemical potentials at which the kinds hold what they should, from a start. Null if it finds none. */
+function settle(want, space, start) {
+  const off = (it) => Math.max(...want.map((n, i) => Math.abs(it.held[i] / n - 1)));
+  let it = lay(...start, space);
+  for (let round = 0; it && round < 30; round++) {
+    if (off(it) < ENOUGH) return it;
+    const d = it.mu.map((v) => 1e-5 * Math.max(Math.abs(v), 0.1));
+    const [x, y] = [lay(it.mu[0] - d[0], it.mu[1], space), lay(it.mu[0], it.mu[1] - d[1], space)];
+    if (!x || !y) return null;
+    const [p, q, r, s] = [(it.held[0] - x.held[0]) / d[0], (it.held[0] - y.held[0]) / d[1], (it.held[1] - x.held[1]) / d[0], (it.held[1] - y.held[1]) / d[1]];
+    const [u, v] = want.map((n, i) => n - it.held[i]);
+    const step = [(s * u - q * v) / (p * s - q * r), (p * v - r * u) / (p * s - q * r)];
+    if (!step.every(Number.isFinite)) return null;
+    let next = null;
+    for (let share = Math.min(1, 0.4 / Math.max(...step.map(Math.abs))); share > 1e-3; share /= 2) {
+      next = lay(it.mu[0] + share * step[0], it.mu[1] + share * step[1], space);
+      if (next && off(next) < off(it)) break;
+      next = null;
+    }
+    if (!next) return null;
+    it = next;
+  }
+  return it && off(it) < 1e-3 ? it : null;
+}
+
+/**
+ * The two gases in the trap: `ratio` atoms of the second kind for each of the first, and the forces `b` (null for a second spin state) and `c`. Gives the places
+ * `r`, the densities `first` and `second` there, the radii `jumps` where one of them jumps, and the chemical potentials `mu`. If there is no such state, `why` is
+ * "collapse" where the two pull each other together, or "strong" where two spin states push as hard as Stoner's limit, k·a = π/2 at the densest place, and `most` is
+ * the force up to which there was one.
+ *
+ * The force is switched on bit by bit, from two gases that do not feel each other or from `from`, another one's `{ c, mu }`, so that a gas is followed for as long as it
+ * lasts.
+ */
+function trapped({ ratio, b = null, c, from = null }) {
+  const want = [ALONE, ALONE * ratio];
+  const local = (at) => (b === null ? (f, s) => withSpins(f, s, at) : (f, s) => withBosons(f, s, b, at));
+  const alone = b === null ? Math.cbrt(ratio) : ((15 * b * want[1]) / (8 * Math.PI)) ** 0.4; // the second kind's chemical potential by itself
+  const widest = Math.sqrt(Math.max(1, alone));
+  const shells = Math.min(Math.round(BEYOND * FINE * Math.sqrt(widest)), 600);
+  const h = (BEYOND * widest) / shells;
+  const near = from && Math.sign(from.c) === Math.sign(c) && Math.abs(from.c) <= Math.abs(c) ? from : { c: 0, mu: [1, alone] };
+  let [on, mu, it, step] = [near.c, near.mu, null, c - near.c];
+  for (let tries = 0; tries < 200; tries++) {
+    const to = Math.abs(c - on) <= Math.abs(step) ? c : on + step;
+    const found = settle(want, { local: local(to), h, shells }, mu);
+    // Stoner's limit at the densest place, `spins_iff` in Lean: from there on two spin states of one density part, and this theory has long stopped being right.
+    const strong = b === null && to > 0 && found !== null && Math.max(...[found.first, found.second].map((v) => v.reduce((m, x) => Math.max(m, x), 0))) >= spinsMix(to) ** 3;
+    const now = strong ? null : found;
+    if (now) {
+      [on, mu, it] = [to, now.mu, now];
+      if (on === c) return { r: Float64Array.from({ length: shells + 1 }, (_, i) => i * h), first: it.first, second: it.second, jumps: it.jumps, mu, c };
+      step *= 1.5;
+    } else {
+      step /= 2;
+      if (Math.abs(step) < 1e-3 * Math.abs(c)) break;
+    }
+  }
+  return { why: c < 0 ? "collapse" : "strong", most: on };
+}
+
+/** A density on shells at any distance from the middle, on the straight line between two shells: `density(x)`. */
+function between({ r }, density) {
+  return (x) => {
+    const i = x / r[1];
+    const j = Math.floor(i);
+    return j >= r.length - 1 ? 0 : density[j] + (i - j) * (density[j + 1] - density[j]);
+  };
+}
+/** Atoms in line with the camera at the distance `p` from the middle: `column(p)`. */
+function through({ r }, density) {
+  const at = between({ r }, density);
+  return (p) => {
+    const far = r.at(-1);
+    if (p >= far) return 0;
+    const end = Math.sqrt(far * far - p * p);
+    const n = 90;
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += at(Math.hypot(p, ((i + 0.5) / n) * end));
+    return (2 * sum * end) / n;
+  };
+}
+return { climb, mixes, spinsMix, withBosons, withSpins, ALONE, trapped, between, through };
+})();
+
+// demos/fermi-sea.js
+const m_demos_fermi_sea_js = (() => {
+// Fermions beside bosons: a few atoms on the levels of a trap, two whole clouds that are cooled together, and two gases that push or pull each other. Two colours
+// tell the two kinds of atom apart, and stand for no phase.
+
+const { axes, even, power } = m_demos_kit_axes_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { count, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { qm } = m_demos_kit_qm_js;
+const { above, bosons, fermions, heat, means } = m_demos_parts_fillings_js;
+const { BOHR, atoms, fieldFor, pairs } = m_demos_parts_isotopes_js;
+const { between, through, trapped } = m_demos_parts_mixture_js;
+
+const { hbar: HBAR, kB: BOLTZMANN } = qm.units.SI;
+const MOST = 24; // atoms of each kind on the levels
+const COLDEST = 0.05; // of the Fermi temperature, where a cooling ends
+const PATH = 24; // steps in which the force between two gases is switched on, for the other picture
+const NX = 176;
+
+const pairOf = (p) => pairs[p.pair];
+const spins = (p) => pairOf(p).first === pairOf(p).second;
+const metres = (a) => a * BOHR;
+const upper = (text) => text[0].toUpperCase() + text.slice(1);
+
+/** The two kinds in their trap. Both feel the same potential, so the heavier one swings more slowly. */
+function kindsOf(p) {
+  const { first, second } = pairOf(p);
+  const radial = 2 * Math.PI * p.across;
+  const kind = (id, n, a) => {
+    const { m = null, mass = m, fermion, name } = atoms[id];
+    const slower = Math.sqrt(atoms[first].mass / mass);
+    const trap = { atoms: n, axial: p.shape * radial * slower, radial: radial * slower, m: mass, hbar: HBAR };
+    return { id, name, fermion, mass, n, gas: fermion ? qm.fermi.trap(trap) : qm.condensate.trap({ ...trap, a }) };
+  };
+  return [kind(first, p.fermions), kind(second, p.partners, metres(p.own))];
+}
+/** The forces between two gases in the units of parts/mixture.js, with those units. */
+function forcesOf(p, [one, two] = kindsOf(p)) {
+  const E = one.gas.EF;
+  const k = Math.sqrt(2 * one.mass * E) / HBAR;
+  const density = k ** 3 / (6 * Math.PI ** 2);
+  const pulled = (one.mass * two.mass) / (one.mass + two.mass);
+  return {
+    ratio: two.n / one.n, k, density, E, edge: one.gas.edge(),
+    b: two.fermion ? null : (((4 * Math.PI * HBAR ** 2 * metres(p.own)) / two.mass) * density) / E,
+    c: (((2 * Math.PI * HBAR ** 2 * metres(p.between)) / pulled) * density) / E,
+  };
+}
+/** A gas's mean energy for each atom over kT_F of the fermions, where nothing but the trap acts on it. */
+function energyOf({ gas, fermion }, kT) {
+  if (fermion) return gas.energy(kT / gas.EF);
+  const t = kT / gas.kTc;
+  if (t < 1e-6) return 0;
+  const { polylog } = qm.condensate;
+  return t <= 1 ? 3 * kT * t ** 3 * (polylog(4, 1) / polylog(3, 1)) : (3 * kT * polylog(4, gas.fugacity(t))) / polylog(3, gas.fugacity(t));
+}
+
+const grid = (n, half) => Float64Array.from({ length: n }, (_, i) => ((2 * i + 1) / n - 1) * half);
+
+class Gases {
+  t = 0;
+  constructor(params, { random = Math.random } = {}) {
+    this.luck = Float64Array.from({ length: MOST }, random); // one draw for both kinds and for every temperature, so cooling only ever lets atoms fall
+    this.#take(params);
+  }
+  #take(params) {
+    this.params = params;
+    if (params.mode === "levels") {
+      const n = params.few;
+      this.hot = 0.5 * n;
+      this.top = Math.max(fermions(above(this.luck.subarray(0, n), Math.exp(-1 / this.hot)))[0], 2 * n) + 1;
+      return;
+    }
+    this.kinds = kindsOf(params);
+    if (params.mode === "clouds") {
+      const flight = params.flight / 1000;
+      const hot = params.hottest * this.kinds[0].gas.EF;
+      const wide = this.kinds.map(({ gas, fermion }) => gas.cloud(hot / (fermion ? gas.EF : gas.kTc), flight));
+      this.half = [0, 1].map((i) => 2.5 * Math.max(...wide.map((w) => w[i]), ...this.kinds.map(({ gas, fermion }) => (fermion ? gas.edge(flight)[i] / 2.2 : 0))));
+      this.curve = null;
+      return;
+    }
+    this.forces = forcesOf(params, this.kinds);
+    const { ratio, b, c } = this.forces;
+    this.free = trapped({ ratio, b, c: 0 });
+    // The force is followed from nothing to its full strength once, and every moment of the run starts from the step before it.
+    this.path = [{ share: 0, it: this.free }];
+    this.limit = null;
+    for (let i = 1; i <= PATH; i++) {
+      const it = trapped({ ratio, b, c: (c * i) / PATH, from: this.path.at(-1).it });
+      if (it.why) {
+        this.limit = { why: it.why, share: it.most / c };
+        const last = trapped({ ratio, b, c: 0.9999 * it.most, from: this.path.at(-1).it });
+        if (!last.why) this.path.push({ share: this.limit.share, it: last });
+        break;
+      }
+      this.path.push({ share: i / PATH, it });
+    }
+  }
+  set(params) {
+    this.#take(params);
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    return { mode: this.params.mode, t: this.t, ...{ levels: () => this.#levels(), clouds: () => this.#clouds(), mixture: () => this.#mixture() }[this.params.mode]() };
+  }
+  #levels() {
+    const n = this.params.few;
+    const T = this.hot * (0.1 / this.hot) ** this.t;
+    const q = Math.exp(-1 / T);
+    const quanta = above(this.luck.subarray(0, n), q);
+    return { n, T, top: this.top, bosons: bosons(quanta), fermions: fermions(quanta), mean: means(n, q, this.top + 1), heat: heat(n, q), sea: (n * (n - 1)) / 2, below: quanta.filter((m) => m === 0).length };
+  }
+  #clouds() {
+    const { kinds, params, half } = this;
+    const EF = kinds[0].gas.EF;
+    const t = params.hottest * (COLDEST / params.hottest) ** this.t;
+    const flight = params.flight / 1000;
+    const ny = Math.min(Math.max(Math.round((NX * half[1]) / half[0]), 24), 3 * NX);
+    const [x, y] = [grid(NX, half[0]), grid(ny, half[1])];
+    const seen = kinds.map(({ gas, fermion, n, mass, name }) => {
+      const share = (t * EF) / (fermion ? gas.EF : gas.kTc);
+      const parts = fermion ? null : gas.column(x, y, { t: share, flight });
+      const image = fermion ? gas.column(x, y, { t: share, flight }) : parts.thermal.map((v, i) => v + parts.core[i]);
+      const line = new Float64Array(NX);
+      for (let i = 0; i < NX; i++) for (let j = 0; j < ny; j++) line[i] += image[i * ny + j];
+      // What the same atoms would look like if they were neither: a Gaussian of the width that the temperature gives.
+      const wide = (Math.sqrt((t * EF) / mass) / gas.axial) * Math.hypot(1, gas.axial * flight);
+      const usual = Float64Array.from(x, (v) => ((n / (Math.sqrt(2 * Math.PI) * wide)) * Math.exp(-((v / wide) ** 2) / 2)) / ((2 * half[1]) / ny));
+      return { name, fermion, image, line, usual, share, condensed: fermion ? 0 : gas.fraction(share), energy: energyOf({ gas, fermion }, t * EF) / EF, edge: fermion ? gas.edge(flight) : null };
+    });
+    this.curve ??= Array.from({ length: 49 }, (_, i) => {
+      const at = (i / 48) * Math.max(params.hottest, 0.4);
+      return [at, ...kinds.map((k) => energyOf(k, Math.max(at, 1e-9) * EF) / EF)];
+    });
+    return { kinds: seen, half, ny, warm: t, kelvin: (t * EF) / BOLTZMANN, fermi: EF / BOLTZMANN, critical: kinds[1].fermion ? null : kinds[1].gas.kTc / BOLTZMANN, curve: this.curve };
+  }
+  #mixture() {
+    const { forces, kinds, free, path, limit, t } = this;
+    const near = path.findLast(({ share }) => share <= t + 1e-12);
+    const gone = limit !== null && t > limit.share;
+    const it = gone || Math.abs(near.share - t) < 1e-12 ? near.it : trapped({ ratio: forces.ratio, b: forces.b, c: forces.c * t, from: near.it });
+    const now = it.why ? near.it : it; // within a hair of the limit the step from the path can fail, and the state before it is as good
+    const most = Math.max(...now.first, ...(kinds[1].fermion ? now.second : [0]));
+    // How much of the first kind is where the second is too.
+    let [both, all] = [0, 0];
+    now.r.forEach((r, i) => {
+      const shell = r * r * now.first[i];
+      all += shell;
+      if (now.second[i] > 1e-6) both += shell;
+    });
+    return {
+      gone: gone ? limit.why : null, now, free, kinds: kinds.map(({ name, fermion }) => ({ name, fermion })), edge: forces.edge, density: forces.density,
+      a: this.params.between * t, strength: Math.cbrt(most) * forces.k * metres(Math.abs(this.params.between)) * t, share: both / all, middle: [now.first[0], now.second[0]],
+      limit: limit && { ...limit, a: this.params.between * limit.share }, path: path.map(({ share, it: { first, second } }) => [share, first[0] / free.first[0], second[0] / free.second[0]]),
+    };
+  }
+}
+
+// --- words -------------------------------------------------------------------------------------------------------------------------
+const long = (m) => (m < 1e-3 ? `${(1e6 * m).toFixed(m < 1e-5 ? 1 : 0)} µm` : `${(1e3 * m).toFixed(1)} mm`);
+const cold = (K) => (K >= 1e-6 ? `${(1e6 * K).toFixed(2)} µK` : `${(1e9 * K).toFixed(0)} nK`);
+const bohrs = (a) => `${signed(a, Math.abs(a) < 10 ? 1 : 0)} a₀`;
+const ofTen = (v) => {
+  const n = Math.floor(Math.log10(v));
+  return `${(v / 10 ** n).toFixed(1)} × ${power(n)}`;
+};
+const second = ({ kinds: [one, two] }) => (one.name === two.name ? `${two.name} in the other spin state` : two.name);
+const trust = (x) => (x < 0.3 ? "small, as this theory needs" : x < 1 ? "so large that this theory is rough" : "too large for this theory");
+const enough = "Fermions of one spin state hardly ever collide when they are cold, so they cannot cool themselves. The other kind does it for them.";
+
+const TOLD = {
+  levels({ n, T, below, bosons: [top] }) {
+    if (T > 0.3 * n) return `Both traps hold ${n} atoms and are equally warm. Bosons may share a level. Of fermions, each level takes one at most. While it is this warm there are levels enough, and the rule hardly shows.`;
+    if (top > 0) return `It gets colder, and the atoms fall. ${below ? `${upper(count(below))} of the bosons ${below === 1 ? "is" : "are"} in the lowest level already.` : "The bosons head for the lowest level."} A fermion can only fall into a level that is empty, and low ones are full.`;
+    return "As cold as it gets. The bosons are all in the lowest level. The fermions have filled the levels from the bottom up, one each: this is the Fermi sea, and its surface is the Fermi energy. None of them can fall any further.";
+  },
+  clouds(frame) {
+    const [one, two] = frame.kinds;
+    if (two.fermion) return frame.warm > 0.5 ? "Two spin states of one atom. Each is a gas of fermions, and atoms of different spin can meet, which is how they cool each other." : `Both have stopped shrinking. ${upper(one.name)} fills its trap level by level in each spin state, and the lowest places are taken. Whatever they do to each other is left out here: press “Two gases that touch” for that.`;
+    if (frame.warm > 0.5) return `${upper(one.name)} is a fermion and ${two.name} a boson. They sit in one trap at one temperature, and as long as it is warm they look the same. ${enough}`;
+    if (two.condensed === 0) return `Still no sharp change. Both clouds shrink as they cool, but the ${one.name} is already a little larger than an ordinary gas would be, and the ${two.name} a little smaller.`;
+    if (one.share > 0.15) return `The ${two.name} has begun to condense: a sharp peak grows in its middle. Nothing sudden ever happens to the ${one.name}. It shrinks less and less.`;
+    return `The ${two.name} is nearly all in one wave. The ${one.name} has stopped shrinking. Its low levels are full, so most atoms have to sit high up, and that holds the cloud open against the trap. The same pressure keeps white dwarf stars from falling in.`;
+  },
+  mixture(frame, p) {
+    const [one, two] = frame.kinds;
+    const other = two.name;
+    if (frame.gone === "collapse") return `There is no such gas. Each kind pulls the other into its own middle, that makes both denser, and the denser they get the harder they pull. Beyond ${bohrs(frame.limit.a)} nothing in this theory stops them. In experiments such a gas collapses within some ten milliseconds and loses atoms.`;
+    if (frame.gone) return "The two push so hard here that this theory would have equal numbers of them part into regions of one spin each. That is where it stops being right, so nothing is drawn: at such strengths atoms also bind into pairs, and experiments do not simply see what it says.";
+    if (frame.a === 0) return "Absolute zero, and so far the two do not feel each other. As the run goes on, the force between them is switched on.";
+    if (one.name === other) return p.between > 0 ? "The two spin states push each other apart a little, so both clouds grow." : "The two spin states attract each other, so both clouds shrink and get denser. Very much colder still, atoms of opposite spin would pair up and flow without friction, if there are as many of each. That hardly changes the shape of the cloud, and is not in this picture.";
+    if (p.between < 0) return `The ${one.name} is drawn into the condensate and gets denser there, and it pulls the ${other} together in turn.`;
+    if (frame.middle[0] === 0) return `The ${other} has pushed the ${one.name} out of its middle altogether. What is left is a ball of one inside a shell of the other${frame.now.jumps.length ? ", with a sharp wall between them" : ""}.`;
+    return `The ${other} pushes the ${one.name} outwards. The fermions are thinnest where the condensate is densest.`;
+  },
+};
+
+function rowsOf(frame, p) {
+  if (frame.mode === "levels") {
+    return [
+      ["Temperature", `${frame.T.toFixed(frame.T < 1 ? 2 : 1)} ħω/k`],
+      ["Bosons in the lowest level", `${frame.below} of ${frame.n}`],
+      ["Bosons' energy", `${frame.bosons.reduce((a, b) => a + b, 0)} ħω, ${frame.heat.toFixed(1)} on average`],
+      ["Fermions' energy", `${frame.fermions.reduce((a, b) => a + b, 0)} ħω, ${(frame.heat + frame.sea).toFixed(1)} on average`],
+    ];
+  }
+  const [one, two] = frame.kinds;
+  if (frame.mode === "clouds") {
+    return [
+      ["Temperature", cold(frame.kelvin)],
+      [`${upper(one.name)}: fermion`, `Fermi temperature ${cold(frame.fermi)}, now at ${percent(Math.min(one.share, 1)) === "100.0%" ? one.share.toFixed(2) + " times that" : percent(one.share)}`],
+      two.fermion ? [`${upper(two.name)}, the other spin`, `now at ${two.share.toFixed(2)} of its Fermi temperature`]
+        : [`${upper(two.name)}: boson`, `condenses at ${cold(frame.critical)}, ${percent(two.condensed)} condensed`],
+      ["Energy for each atom, over kT", frame.kinds.map((k) => (k.energy / frame.warm).toFixed(2)).join(" and ")],
+      ["Width of the picture", long(2 * frame.half[0])],
+    ];
+  }
+  const { first, second: other, error, tuned, own, states, field } = pairOf(p);
+  const measured = pairOf(p).between;
+  const at = tuned ? fieldFor(tuned, p.between) : null;
+  const close = at !== null && Math.abs(at - tuned.at) < 25 * tuned.width; // the formula is for the neighbourhood of one resonance
+  return [
+    ["Between the two, as published", `${error ? bohrs(measured).replace(" a₀", ` ± ${error.toFixed(error < 10 ? 1 : 0)} a₀`) : bohrs(measured)}, ${field}`],
+    ["For", states],
+    ...(own ? [[`Between two atoms of ${two.name}`, bohrs(p.own)]] : []),
+    ...(close ? [["This scattering length at about", `${at.toFixed(1)} G`]] : []),
+    ["Fermi wave number × scattering length", `${frame.strength.toFixed(2)}, ${trust(frame.strength)}`],
+    ...(first === other && p.between < 0 && frame.strength > 0 ? [["Pairs would form below", p.fermions === p.partners ? pairing(frame.strength) : "only known here for as many atoms of each spin"]] : []),
+    ["Densest", `${ofTen(Math.max(...frame.now.first) * frame.density * 1e-6)} and ${ofTen(Math.max(...frame.now.second) * frame.density * 1e-6)} per cm³`],
+  ];
+}
+/** Gor'kov and Melik-Barkhudarov's temperature for pairs of opposite spin that attract each other weakly, as a share of the local Fermi temperature. */
+const pairAt = (x) => ((2 / Math.E) ** (7 / 3) * Math.exp(0.5772156649015329) * Math.exp(-Math.PI / (2 * x))) / Math.PI;
+const pairing = (x) => (x > 0.7 ? "not known from this theory" : pairAt(x) < 1e-3 ? `${power(Math.floor(Math.log10(pairAt(x))))} of the Fermi temperature` : `${percent(pairAt(x))} of the Fermi temperature`);
+
+const NAMES = Object.entries(pairs).map(([id, { first, second: other }]) => [id, first === other ? `${upper(atoms[first].name)}, two spin states` : `${upper(atoms[first].name)} and ${atoms[other].name}`]);
+const usualOf = (id) => ({ between: Number(pairs[id].between.toFixed(1)), ...(pairs[id].own ? { own: Number(pairs[id].own.toFixed(1)) } : {}) });
+const whole = (p) => p.mode !== "levels";
+
+const it_ = define({
+  name: "fermi-sea",
+  title: "Fermi sea and Fermi mixtures",
+  tab: "Fermi sea",
+  line: "Cool fermions beside bosons: one kind piles up, and the other fills a sea.",
+  thumb: { from: 0, to: 1, seconds: 7, hold: 1, params: { mode: "levels", few: 8 } },
+  shape: "full",
+  params: {
+    mode: choice("Look at", [["levels", "A few atoms"], ["clouds", "Two clouds"], ["mixture", "Two gases that touch"]], "clouds"),
+    few: range("Atoms of each kind", [2, MOST, 1], 10, { whole: true, when: (p) => !whole(p) }),
+    pair: choice("The atoms", NAMES, "he3-he4", { when: whole, brings: usualOf }),
+    fermions: range("Fermions", [1e3, 1e7, 1e3], 5e5, { whole: true, log: true, text: (v) => count(Number(v.toPrecision(2))), when: whole }),
+    partners: range("Bosons, or atoms in the other spin state", [1e3, 1e7, 1e3], 5e5, { whole: true, log: true, text: (v) => count(Number(v.toPrecision(2))), when: whole }),
+    between: range("Scattering length between the two kinds", [-1500, 1500, 0.1], usualOf("he3-he4").between, { exact: true, unit: "a₀", text: (v) => bohrs(v), when: (p) => p.mode === "mixture" }),
+    flight: range("Time of flight", [0, 20, 0.5], 0, { text: (v) => (v ? `${v.toFixed(1)} ms` : "in the trap"), when: (p) => p.mode === "clouds" }),
+    seen: choice("The picture is", [["cut", "a cut through the middle"], ["side", "what a camera sees"]], "cut", { advanced: true, look: true, when: (p) => p.mode === "mixture", note: "A camera sees all atoms in line with it, so a hole in the middle hardly shows." }),
+    own: range("Scattering length of two bosons", [1, 500, 0.1], usualOf("he3-he4").own, { advanced: true, text: (v) => bohrs(v), when: (p) => whole(p) && !spins(p), note: "Each pair of atoms brings the published value. Another one needs a resonance of the bosons." }),
+    across: range("The fermions' trap frequency across the axis", [20, 2000, 10], 400, { advanced: true, log: true, text: (v) => `${Math.round(v)} Hz`, when: whole, note: "Both kinds feel the same potential, so heavier atoms swing more slowly." }),
+    shape: range("Pull along the axis, against across it", [0.1, 3, 0.05], 0.3, { advanced: true, text: (v) => v.toFixed(2), when: whole }),
+    hottest: range("Temperature to start from", [0.2, 3, 0.05], 1.2, { advanced: true, text: (v) => `${v.toFixed(2)} × the Fermi temperature`, when: (p) => p.mode === "clouds" }),
+  },
+  modes: "mode",
+  presets: {
+    "Ten and ten": { mode: "levels", few: 10 },
+    "Helium-3 around a helium-4 condensate": { mode: "mixture", pair: "he3-he4", fermions: 5e5, partners: 5e5 },
+    "A shell of lithium": { mode: "mixture", pair: "li6-k41", fermions: 2e5, partners: 2e4, between: 1200 },
+    "Too much pull": { mode: "mixture", pair: "k40-rb87", fermions: 2e6, partners: 3e6, across: 1000 },
+    "Two spin states": { mode: "mixture", pair: "yb173-yb173", fermions: 1e5, partners: 5e4 },
+  },
+  again: "Start again with other atoms",
+  clock: { unit: "of the run", end: 1, rest: 2.5, step: 0.05, pace: (p) => (p.mode === "mixture" ? 1 / 7 : 1 / 12) },
+  still: 0.86,
+  scrub: { label: "How far along", step: 0.002, text: (t) => `${Math.round(100 * t)}%` },
+  simulate: (p, more) => new Gases(p, more),
+  readings: (f) => (f.mode === "levels" ? { temperature: f.T, bosons: f.bosons.reduce((a, b) => a + b, 0), fermions: f.fermions.reduce((a, b) => a + b, 0), lowest: f.below }
+    : f.mode === "clouds" ? { temperature: f.warm, kelvin: f.kelvin, condensed: f.kinds[1].condensed, first: f.kinds[0].energy, second: f.kinds[1].energy }
+      : { length: f.a, strength: f.strength, first: f.middle[0] * f.density, second: f.middle[1] * f.density, shared: f.share, exists: f.gone ? 0 : 1 }),
+  pictures: {
+    stage: canvas(draw, {
+      label: "Atoms in a trap, fermions in one colour and bosons in another. Either a few of them as dots on the trap's levels, or two whole clouds one above the other with their profiles, or two gases in one trap with the density of each along the axis.",
+    }),
+    chart: canvas(chart, { label: "For a few atoms, how full each level is on average. For two clouds, the energy of an atom against temperature. For two gases that touch, the density of each in the middle against the scattering length between them." }),
+  },
+  words: [STORY, "Two colours tell the two kinds of atom apart here. They are not phases, as they are in other labs."],
+  tell: (frame, p) => ({
+    story: TOLD[frame.mode](frame, p),
+    figure: frame.mode === "levels" ? [`${frame.sea} ħω`, "more in the fermions than in the bosons, at every temperature"]
+      : frame.mode === "clouds" ? [frame.kinds[0].energy.toFixed(2), "of the Fermi energy in each fermion. It never falls below 0.75"]
+        : frame.gone ? ["–", "no gas at rest exists with this force"] : [percent(frame.share), `of the ${frame.kinds[0].name} is where the ${second(frame)} is`],
+    key: frame.mode === "levels" ? "How full each level is on average, worked out exactly for this many atoms."
+      : frame.mode === "clouds" ? "Energy of an atom over the Fermi energy, against temperature. Dashed: an ordinary gas."
+        : "Density in the middle, against what it is without the force between the two, as that force grows.",
+    rows: rowsOf(frame, p),
+  }),
+  notes: [
+    ["Two kinds of particle", "Swap two bosons and their wave stays as it is. Swap two fermions and it changes sign, so two of them can never be in the same state. An atom is a fermion if its protons, neutrons and electrons add up to an odd number. That is why two isotopes of one element can differ so much: helium-3 is a fermion and helium-4 a boson. Strontium and ytterbium have isotopes of both kinds."],
+    ["A few atoms", "The trap is a line with levels ħω apart, and the number of atoms is fixed, as it is in a real trap. Fermions on such levels have the same excitations as bosons, one for one: take away the staircase 0, 1, 2 … that they cannot get below, and what is left is a filling that bosons have, with the same odds. So one draw of luck serves both pictures, and the fermions hold n(n − 1)/2 quanta more at every temperature. That is special to a harmonic trap along a line."],
+    ["Two clouds", "Both kinds have the same temperature and feel the same potential. The fermions are an ideal gas, which cold fermions of one spin state very nearly are. The bosons are the gas of the lab Bose–Einstein condensation: an ideal thermal cloud, and a condensate held open by its own repulsion. What the two do to each other is left out in this picture. Each image is lit to its own brightest place, and the dashed line is what an ordinary gas of as many atoms would look like."],
+    ["Two gases that touch", "This is at absolute zero, where each place is taken as a gas of its own, with the energy of a Fermi sea, the repulsion within the condensate and a mean field between the two (Mølmer, Physical Review Letters 80, 1804, 1998). Both densities follow from the least energy. The theory knows when two gases part or collapse, and the formulas for that are those of Viverit, Pethick and Smith (Physical Review A 61, 053605, 2000)."],
+    ["Where it stops being right", "It needs the scattering length to be short against the distance between atoms: the Fermi wave number times the scattering length has to be well below 1. For two spin states the next term is about half that product times the one that is kept. Near a resonance, where the gas is one of the most strongly interacting that there are, it says nothing true, so nothing is drawn there. Pairs of opposite spin, the wave nature of the condensate's edge, a wall between separated gases that costs energy, and any temperature are left out too."],
+    ["The atoms", "Masses are measured, and so are the scattering lengths, or they were worked out from measured spectra. Each holds for the spin states and the field that are named beside it. Every pair names its source in the guide. For two spin states of metastable helium-3 no value was found, so that mixture is not offered."],
+    ["Who did it first", "A Fermi sea of atoms was first seen in potassium-40 by DeMarco and Jin (Science 285, 1703, 1999), who cooled two spin states together. Truscott and others put lithium-6 beside lithium-7 and saw the fermions stop shrinking (Science 291, 2570, 2001). Metastable helium-3 and helium-4 were cooled together by McNamara and others (Physical Review Letters 97, 080404, 2006)."],
+  ],
+});
+
+// --- pictures ----------------------------------------------------------------------------------------------------------------------
+const colours = (theme) => [theme.apart[0], theme.apart[1]];
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+function draw(c, state) {
+  ({ levels, clouds, mixture })[state.frame.mode](c, state, { top: (state.head ?? 0) + 8, bottom: state.h - Math.max(state.room ?? 0, 8) - 4 });
+}
+
+/** Two traps side by side, their levels as rungs, and an atom as a dot. */
+function levels(c, { frame, theme, w }, { top, bottom }) {
+  const { n, top: most } = frame;
+  const from = top + 24;
+  const step = (bottom - 14 - from) / most;
+  const wide = w / 2 - 18;
+  const r = Math.min(0.42 * step, 9, wide / (2.3 * n));
+  [["Bosons", frame.bosons, 1], ["Fermions", frame.fermions, 0]].forEach(([name, held, hue], side) => {
+    const middle = w * (side ? 0.75 : 0.25);
+    const colour = colours(theme)[hue];
+    const y = (level) => bottom - 14 - (level + 0.5) * step;
+    const reach = (level) => (wide / 2) * Math.sqrt((level + 0.5) / (most + 0.5)); // where the parabola is as high as the level
+    const many = new Map();
+    for (const level of held) many.set(level, (many.get(level) ?? 0) + 1);
+    polyline(c, Array.from({ length: 61 }, (_, i) => {
+      const u = i / 30 - 1;
+      return [middle + (u * wide) / 2, bottom - 14 - u * u * (most + 0.5) * step];
+    }), theme.rule, 1.5);
+    for (let level = 0; level < most; level++) polyline(c, [[middle - reach(level), y(level)], [middle + reach(level), y(level)]], many.has(level) ? theme.soft : theme.line, 1);
+    for (const [level, m] of many) for (let i = 0; i < m; i++) disc(c, middle + (i - (m - 1) / 2) * 2.3 * r, y(level), r, colour);
+    if (side) {
+      // The surface of the sea at absolute zero: half a rung above the last full one.
+      const at = (y(n - 1) + y(n)) / 2;
+      polyline(c, [[middle - reach(n), at], [middle + reach(n), at]], colour, 1, [4, 4]);
+      if (frame.T < 0.3 * n && w > 420) {
+        c.fillStyle = theme.ink;
+        c.textAlign = "left";
+        c.fillText("Fermi energy", middle + 14, at - 6);
+      }
+    }
+    c.fillStyle = theme.ink;
+    c.textAlign = "center";
+    c.fillText(name, middle, top + 8);
+  });
+  c.textAlign = "left";
+}
+
+/** One cloud lit to its own brightest place, in a colour of its own on the paper. */
+function light(c, theme, { image, nx, ny, colour, at, keep, key = null }) {
+  const [ink, paper] = [rgb(colour), rgb(theme.paper)];
+  const brightest = image.reduce((a, b) => Math.max(a, b), 0) || 1;
+  pixels(c, { width: nx, height: ny, at, keep, key, fill: (out) => {
+    for (let j = 0, q = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++, q += 4) {
+        const s = Math.sqrt(image[i * ny + ny - 1 - j] / brightest);
+        for (let k = 0; k < 3; k++) out[q + k] = Math.round(paper[k] + (ink[k] - paper[k]) * s);
+        out[q + 3] = 255;
+      }
+    }
+  } });
+}
+/** A filled curve on the line `base`, `tall` points high at 1. */
+function hill(c, points, base, colour, alpha = 0.25) {
+  c.save();
+  c.globalAlpha = alpha;
+  c.beginPath();
+  c.moveTo(points[0][0], base);
+  for (const [x, y] of points) c.lineTo(x, y);
+  c.lineTo(points.at(-1)[0], base);
+  c.closePath();
+  c.fillStyle = colour;
+  c.fill();
+  c.restore();
+  polyline(c, points, colour, 2);
+}
+
+function clouds(c, { frame, theme, w, keep }, { top, bottom }) {
+  const { kinds, half: [a, r], ny } = frame;
+  const gap = 12;
+  const each = (bottom - top - gap) / 2;
+  const words = 20;
+  const room = each - words;
+  const scale = Math.min((w - 16) / (2 * a), (0.6 * room) / (2 * r)); // the same both ways and for both clouds
+  const [wide, high] = [2 * a * scale, 2 * r * scale];
+  const x0 = (w - wide) / 2;
+  kinds.forEach((kind, i) => {
+    const y0 = top + i * (each + gap) + words;
+    const colour = colours(theme)[kind.fermion ? 0 : 1];
+    light(c, theme, { image: kind.image, nx: NX, ny, colour, at: [x0, y0, wide, high], keep: (keep[`cloud${i}`] ??= {}) });
+    if (kind.edge) {
+      c.beginPath();
+      c.ellipse(w / 2, y0 + high / 2, Math.min(kind.edge[0], 1e9) * scale, kind.edge[1] * scale, 0, 0, 2 * Math.PI);
+      c.setLineDash([3, 5]);
+      c.strokeStyle = theme.soft;
+      c.lineWidth = 1;
+      c.stroke();
+      c.setLineDash([]);
+    }
+    const base = y0 + room;
+    const tall = Math.min(room - high - 10, 150);
+    const brightest = kind.line.reduce((m, v) => Math.max(m, v), 0);
+    const curve = (line) => Array.from(line, (v, k) => [x0 + ((k + 0.5) / NX) * wide, base - (v / brightest) * tall]);
+    polyline(c, [[x0, base], [x0 + wide, base]], theme.rule, 1);
+    hill(c, curve(kind.line), base, colour);
+    // The ordinary gas gets far narrower and higher than the plot, and leaves it at the top.
+    const usual = curve(kind.usual);
+    const inside = (points) => points.filter(([, y]) => y > base - 1.12 * tall);
+    if (usual.some(([, y]) => y <= base - 1.12 * tall)) for (const side of [usual.slice(0, NX / 2), usual.slice(NX / 2)]) polyline(c, inside(side), theme.soft, 1.5, [5, 5]);
+    else polyline(c, usual, theme.soft, 1.5, [5, 5]);
+    c.fillStyle = theme.ink;
+    c.textAlign = "left";
+    const other = i && kinds[0].name === kind.name;
+    c.fillText(`${upper(kind.name)}${other ? ", the other spin state" : ""}`, 10, y0 - 6);
+    c.textAlign = "right";
+    c.fillStyle = theme.soft;
+    c.fillText(kind.fermion ? `fermion, at ${kind.share.toFixed(2)} of its Fermi temperature` : kind.condensed ? `boson, ${percent(kind.condensed)} condensed` : `boson, at ${kind.share.toFixed(2)} of where it condenses`, w - 10, y0 - 6);
+  });
+  c.textAlign = "left";
+}
+
+function mixture(c, { frame, params, theme, w, keep }, { top, bottom }) {
+  const { now, free, edge: [a, r], gone, kinds, density } = frame;
+  const hues = [colours(theme)[0], kinds[1].fermion ? theme.apart[2] : colours(theme)[1]];
+  const room = bottom - top;
+  const reach = 0.84 * free.r.at(-1); // of the Fermi radius: somewhat beyond the larger of the two
+  const scale = Math.min((w - 16) / (2 * a * reach), (0.5 * room) / (2 * r * reach));
+  const [wide, high] = [2 * a * reach * scale, 2 * r * reach * scale];
+  const [x0, y0] = [(w - wide) / 2, top + 4];
+  const shown = gone ? null : now;
+  if (shown) {
+    // Both colours in one picture: the paper, then as much of each colour as there are atoms.
+    const n = 220;
+    const look = params.seen === "side" ? [through(shown, shown.first), through(shown, shown.second)] : [between(shown, shown.first), between(shown, shown.second)];
+    const table = look.map((f) => Float64Array.from({ length: 512 }, (_, i) => f((i / 511) * reach * Math.SQRT2)));
+    const brightest = table.map((v) => v.reduce((m, x) => Math.max(m, x), 0) || 1);
+    const [ink, paper] = [hues.map(rgb), rgb(theme.paper)];
+    const tall = Math.max(24, Math.min(Math.round((n * high) / wide), 3 * n));
+    pixels(c, { width: n, height: tall, at: [x0, y0, wide, high], keep: (keep.both ??= {}), fill: (out) => {
+      for (let j = 0, q = 0; j < tall; j++) {
+        for (let i = 0; i < n; i++, q += 4) {
+          const p = Math.hypot((2 * i + 1) / n - 1, (2 * j + 1) / tall - 1) * reach;
+          const x = Math.min((p / (reach * Math.SQRT2)) * 511, 510.999);
+          const k = Math.floor(x);
+          const s = table.map((v, m) => 0.92 * Math.sqrt((v[k] + (x - k) * (v[k + 1] - v[k])) / brightest[m]));
+          for (let m = 0; m < 3; m++) {
+            const under = paper[m] + (ink[0][m] - paper[m]) * s[0];
+            const over = paper[m] + (ink[1][m] - paper[m]) * s[1];
+            // Where both are, the mean of the two colours, each by its share.
+            out[q + m] = Math.round(s[0] + s[1] > 0 ? (under * s[0] + over * s[1]) / (s[0] + s[1]) : paper[m]);
+          }
+          out[q + 3] = 255;
+        }
+      }
+    } });
+  }
+  // Where each would end by itself.
+  [free.first, free.second].forEach((v, i) => {
+    const end = (v.findLastIndex((x) => x > 0) + 0.5) * free.r[1];
+    c.beginPath();
+    c.ellipse(w / 2, y0 + high / 2, end * a * scale, end * r * scale, 0, 0, 2 * Math.PI);
+    c.setLineDash([3, 5]);
+    c.strokeStyle = hues[i];
+    c.lineWidth = 1;
+    c.stroke();
+    c.setLineDash([]);
+  });
+  if (gone) {
+    c.fillStyle = theme.ink;
+    c.textAlign = "center";
+    c.fillText(gone === "collapse" ? "Both collapse" : "Beyond this theory", w / 2, y0 + high / 2 + 4);
+  }
+  // Density along the axis, each on a scale of its own.
+  const line = y0 + high + 34;
+  const base = bottom - 20;
+  const tall = Math.max(base - line, 20);
+  const x = (s) => w / 2 + s * a * scale;
+  polyline(c, [[x0, base], [x0 + wide, base]], theme.rule, 1);
+  [["first", 0], ["second", 1]].forEach(([which, i]) => {
+    const highest = Math.max(...free[which], ...(shown ? shown[which] : [0]));
+    const curve = (v) => {
+      const half = Array.from(v, (y, k) => [free.r[k], y]).filter(([s]) => s <= reach);
+      return [...half.slice(1).reverse().map(([s, y]) => [x(-s), base - (y / highest) * tall]), ...half.map(([s, y]) => [x(s), base - (y / highest) * tall])];
+    };
+    if (shown) hill(c, curve(shown[which]), base, hues[i], 0.2);
+    polyline(c, curve(free[which]), hues[i], 1, [4, 5]);
+    c.fillStyle = hues[i];
+    c.textAlign = i ? "right" : "left";
+    const name = i && kinds[0].name === kinds[1].name ? "other spin state" : kinds[i].name;
+    const small = w < 480;
+    c.fillText(`${upper(name)}${small ? "" : `, up to ${ofTen(highest * density * 1e-6)} per cm³`}`, i ? w - 10 : 10, line - 12);
+  });
+  c.fillStyle = theme.soft;
+  c.textAlign = "center";
+  c.fillText(`density along the axis, ${long(2 * a * reach)} across`, w / 2, base + 15);
+  c.textAlign = "left";
+}
+
+function chart(c, { frame, theme, w, h }) {
+  const box = [40, 8, w - 58, h - 44];
+  const [x0, y0, wide, high] = box;
+  const [cool, warm] = colours(theme);
+  if (frame.mode === "levels") {
+    const { mean, top, n } = frame;
+    const x = (v) => x0 + ((v + 0.5) / (top + 1)) * wide;
+    const y = (v) => y0 + high - Math.sqrt(v / n) * high; // a square root, so that one atom still shows beside all of them
+    axes(c, theme, box, { bottom: { at: x, ticks: even(0, top, w < 320 ? 4 : 8).map(([v, t]) => [v, t]), name: "level" }, left: { at: y, ticks: [0, 1, 4, 9, 16].filter((v) => v <= n).map((v) => [v, String(v)]), name: "atoms" } });
+    polyline(c, [[x0, y(1)], [x0 + wide, y(1)]], theme.line, 1);
+    for (const [v, colour] of [[mean.bosons, warm], [mean.fermions, cool]]) polyline(c, Array.from(v).flatMap((m, i) => [[x(i - 0.5), y(m)], [x(i + 0.5), y(m)]]), colour, 2);
+    return;
+  }
+  if (frame.mode === "clouds") {
+    const { curve, warm: t, kinds } = frame;
+    const [end, most] = [curve.at(-1)[0], Math.max(...curve.map((v) => Math.max(v[1], v[2])))];
+    const x = (v) => x0 + (v / end) * wide;
+    const y = (v) => y0 + high - (v / most) * high;
+    axes(c, theme, box, { bottom: { at: x, ticks: even(0, end), name: "temperature over the Fermi temperature" }, left: { at: y, ticks: even(0, most, 4), name: "energy / Fermi energy" } });
+    c.save();
+    c.beginPath();
+    c.rect(...box);
+    c.clip();
+    polyline(c, [[x(0), y(0)], [x(end), y(3 * end)]], theme.soft, 1.5, [5, 5]);
+    kinds.forEach((kind, i) => polyline(c, curve.map((v) => [x(v[0]), y(v[i + 1])]), kind.fermion ? cool : warm, 2));
+    kinds.forEach((kind) => disc(c, x(t), y(kind.energy), 5, kind.fermion ? cool : warm));
+    c.restore();
+    return;
+  }
+  const { path, t, limit, middle, free, kinds, gone } = frame;
+  const most = Math.max(1.2, ...path.map((v) => Math.max(v[1], v[2])));
+  const x = (v) => x0 + v * wide;
+  const y = (v) => y0 + high - (v / most) * high;
+  const full = t > 1e-9 ? frame.a / t : 0;
+  axes(c, theme, box, { bottom: { at: x, ticks: full ? even(0, Math.abs(full), 4).map(([v]) => [v / Math.abs(full), signed(Math.sign(full) * v, 0)]) : [[0, "0"]], name: "scattering length, a₀" }, left: { at: y, ticks: even(0, most, 4), name: "density" } });
+  if (limit) {
+    c.fillStyle = theme.veil(0.12);
+    c.fillRect(x(limit.share), y0, wide * (1 - limit.share), high);
+  }
+  const hues = [cool, kinds[1].fermion ? theme.apart[2] : warm];
+  polyline(c, [[x0, y(1)], [x0 + wide, y(1)]], theme.line, 1);
+  [1, 2].forEach((i) => polyline(c, path.map((v) => [x(v[0]), y(v[i])]), hues[i - 1], 2));
+  if (!gone) [free.first[0], free.second[0]].forEach((v, i) => disc(c, x(t), y(middle[i] / v), 5, hues[i]));
+}
+return { default: it_, MOST, kindsOf, forcesOf, energyOf, Gases, pairAt };
 })();
 
 // js/free-flight.js
@@ -33518,225 +36030,6 @@ function size(rule, z, key = step(rule, z).right.at(-1)) {
 /** True where the sums here put the last electron in the subshell that the measured ground state has it in. */
 const agrees = (z) => step("real", z).right.includes(step("real", z).lowest[0]);
 return { HARTREE, BOHR, level, wave, field, settleField, POINTS, REACH, radius, RULES, roomOf, step, pictures, size, agrees };
-})();
-
-// demos/parts/spectra.js
-const m_demos_parts_spectra_js = (() => {
-// The lines that atoms draw in light: where they are, and how strongly a star of a given temperature shows them. No drawing.
-//
-// Wavelengths (in air), oscillator strengths and energies are those of the NIST Atomic Spectra Database, read in December 2026
-// (Kramida, Ralchenko, Reader and the NIST ASD Team, https://physics.nist.gov/asd), and so are the ionisation energies. The lines of
-// hydrogen, and of helium with one electron left, are worked out from QMKit's own hydrogen atom instead.
-//
-// A star here is a glowing surface behind one layer of gas, the "reversing layer" of the 1920s. Boltzmann's law says how many atoms wait
-// on the level that a line starts from, and Saha's how many have lost an electron. This is how Cecilia Payne explained the spectra of
-// the stars in her book Stellar Atmospheres (1925): much the same mixture everywhere, at different temperatures.
-
-const { hydrogen } = m_js_qmkit_js;
-const { atomicUnits } = m_demos_parts_sim_js;
-
-const { exp, log10, max, min } = Math;
-const K = 8.617333262e-5; // Boltzmann's constant, eV per kelvin
-const CM = 1.239841984e-4; // eV per cm⁻¹
-
-/** What the game shows of the spectrum, in nm. */
-const RANGE = [378, 712];
-
-/**
- * The elements: atoms for every 10¹² of hydrogen, as a logarithm; the energies in eV that take away the first electron and the second;
- * and how many states the lowest term of the atom has, then of the ion, then of what is left after that.
- * Atoms: Asplund, Amarsi and Grevesse, A&A 653, A141 (2021), for the Sun's surface; mercury from meteorites.
- */
-const ELEMENTS = {
-  H: { name: "Hydrogen", atoms: 12, ions: [13.5984], states: [2, 1] },
-  He: { name: "Helium", atoms: 10.914, ions: [24.5874, 54.4178], states: [1, 2, 1] },
-  Li: { name: "Lithium", atoms: 0.96, ions: [5.3917, 75.6401], states: [2, 1, 2] },
-  Ne: { name: "Neon", atoms: 8.06, ions: [21.5645, 40.963], states: [1, 6, 9] },
-  Na: { name: "Sodium", atoms: 6.22, ions: [5.1391, 47.2864], states: [2, 1, 6] },
-  Mg: { name: "Magnesium", atoms: 7.55, ions: [7.6462, 15.0353], states: [1, 2, 1] },
-  Ca: { name: "Calcium", atoms: 6.3, ions: [6.1132, 11.8717], states: [1, 2, 1] },
-  Fe: { name: "Iron", atoms: 7.46, ions: [7.9025, 16.1992], states: [25, 30, 25] },
-  Hg: { name: "Mercury", atoms: 1.17, ions: [10.4375, 18.7569], states: [1, 2, 1] },
-};
-
-/** NIST: wavelength in air (nm), log gf, and the energy of the lower level (cm⁻¹). Parts of one line that come from close levels are all listed. */
-const NIST = {
-  He: [[388.865, -1.191, 159856], [388.865, -0.969, 159856], [402.619, -0.705, 169087], [402.619, -0.976, 169087], [447.148, -1.036, 169087],
-    [447.148, -0.287, 169087], [447.148, -1.036, 169087], [447.148, -0.558, 169087], [492.193, -0.443, 171135], [501.568, -0.82, 166277],
-    [587.562, -0.34, 169087], [587.562, 0.409, 169087], [587.562, -0.339, 169087], [587.562, 0.138, 169087], [667.815, 0.329, 171135],
-    [706.519, -0.459, 169087], [706.519, -0.681, 169087]],
-  Li: [[460.283, -0.609, 14904], [460.289, -0.354, 14904], [610.354, 0.106, 14904], [610.365, -0.593, 14904], [670.776, -0.002, 0], [670.791, -0.303, 0]],
-  Ne: [[585.249, -0.5, 135889], [588.189, -0.75, 134042], [594.483, -0.52, 134042], [607.434, -0.48, 134459], [609.616, -0.3, 134459],
-    [614.306, -0.1, 134042], [616.359, -0.6, 134819], [626.65, -0.36, 134819], [633.443, -0.31, 134042], [638.299, -0.23, 134459],
-    [640.225, 0.346, 134042], [650.653, -0.02, 134459], [659.895, -0.34, 135889], [667.828, -0.11, 135889], [692.947, -0.2, 135889], [703.241, -0.228, 134042]],
-  Na: [[588.995, 0.108, 0], [589.592, -0.194, 0]],
-  Mg: [[382.935, -0.227, 21850], [383.23, -0.353, 21870], [383.23, 0.125, 21870], [383.829, 0.397, 21911], [383.829, -0.351, 21911],
-    [516.732, -0.87, 21850], [517.268, -0.393, 21870], [518.36, -0.167, 21911]],
-  Ca: [[422.673, 0.244, 0], [442.544, -0.358, 15158], [443.496, -0.01, 15210], [443.569, -0.519, 15210], [445.478, 0.26, 15316], [445.589, -0.53, 15316],
-    [558.876, 0.21, 20371], [559.447, -0.05, 20349], [559.849, -0.22, 20335], [612.222, -0.315, 15210], [616.217, -0.089, 15316],
-    [643.907, 0.47, 20371], [646.257, 0.31, 20349], [649.378, 0.14, 20335]],
-  "Ca+": [[393.366, 0.135, 0], [396.847, -0.18, 0]],
-  Fe: [[382.042, 0.119, 6928], [385.991, -0.71, 0], [404.581, 0.28, 11976], [406.359, 0.062, 12561], [407.174, -0.022, 12969], [427.176, -0.164, 11976],
-    [430.79, -0.072, 12561], [432.576, 0.006, 12969], [438.354, 0.2, 11976], [440.475, -0.142, 12561], [516.749, -1.118, 11976],
-    [526.954, -1.321, 6928], [527.036, -1.339, 12969], [532.804, -1.466, 7377]],
-  Hg: [[404.656, -0.82, 37645], [435.834, -0.32, 39412], [546.075, -0.19, 44043], [576.961, -0.23, 54069], [579.067, -0.11, 54069]],
-};
-/** Hydrogen's lines as NIST has them, in air, to compare: levels 3 to 9 down to 2, and helium's from 4 to 3 with one electron left. */
-const MEASURED = { H: { 3: 656.279, 4: 486.135, 5: 434.0462, 6: 410.174, 7: 397.0072, 8: 388.9049, 9: 383.5384 }, "He+": { 4: 468.57 } };
-
-/** A wavelength in air from the one in empty space, both in nm: Peck and Reeder, J. Opt. Soc. Am. 62, 958 (1972), as NIST does it. */
-function inAir(nm) {
-  const s = (1000 / nm) ** 2;
-  return nm / (1 + 1e-8 * (8060.51 + 2480990 / (132.274 - s) + 17455.7 / (39.32957 - s)));
-}
-
-/** An atom with one electron: a nucleus of charge Z and `heavy` times the electron's mass. Energies in eV. */
-function oneElectron(Z, heavy) {
-  const { energy, hc } = atomicUnits();
-  const atom = hydrogen({ Z, m: 1 / (1 + 1 / heavy) });
-  const level = (n) => atom.energy(n) * energy;
-  return {
-    level,
-    /** The line between two levels, for all the states of each together. */
-    line(n, up) {
-      const gap = level(up) - level(n);
-      let gf = 0;
-      for (let l = 0; l < n; l++) for (const k of [l - 1, l + 1]) if (k >= 0) gf += (4 / 3) * (gap / energy) * max(l, k) * atom.rMatrix(n, l, up, k) ** 2;
-      return { nm: inAir(hc / gap), gf, low: level(n) - level(1) };
-    },
-  };
-}
-const HYDROGEN = oneElectron(1, 1836.152673);
-const HELIUM = oneElectron(2, 7294.299541);
-const hydrogenLine = (up) => HYDROGEN.line(2, up);
-const hydrogenLevel = HYDROGEN.level;
-
-/** Parts of a line closer together than this, in nm, are one line. */
-const CLOSE = 0.3;
-function merge(parts) {
-  const lines = [];
-  for (const [nm, lg, low] of parts) {
-    const gf = 10 ** lg;
-    const last = lines.at(-1);
-    if (last && nm - last.nm < CLOSE) {
-      last.nm = (last.nm * last.gf + nm * gf) / (last.gf + gf);
-      last.gf += gf;
-    } else lines.push({ nm, gf, low: low * CM });
-  }
-  return lines;
-}
-const nist = (key) => merge(NIST[key]);
-const kind = (key, lines, more = []) => {
-  const element = key.replace("+", "");
-  const ion = key.endsWith("+") ? 1 : 0;
-  return { key, element, ion, name: ELEMENTS[element].name + (ion ? "⁺" : ""), symbol: element + (ion ? "⁺" : ""), lines, more };
-};
-/**
- * Whose lines there are. `lines` is the fingerprint: the ones that show together. `more` are hydrogen's next ones, which only strong lines
- * bring with them. A "+" has lost an electron, and with it goes one pattern and comes another.
- */
-const KINDS = Object.fromEntries([
-  kind("H", [6, 5, 4, 3].map(hydrogenLine), [9, 8, 7].map(hydrogenLine)),
-  kind("He", nist("He")),
-  kind("He+", [[4, 9], [3, 4], [4, 7], [4, 6]].map(([n, up]) => HELIUM.line(n, up))),
-  ...["Li", "Ne", "Na", "Mg", "Ca", "Ca+", "Fe", "Hg"].map((key) => kind(key, nist(key))),
-].map((it) => [it.key, it]));
-
-// --- a star -------------------------------------------------------------------------------------------------------------------------
-/** The layer: the pressure of its free electrons in pascals, its hydrogen in atoms per square metre, and the speed of its gas in m/s. */
-const LAYER = { pressure: 10, column: 1e28, speed: 2000 };
-
-/** Which share of an element's atoms has lost no electron, one, or two, by Saha's equation. */
-function ionised(element, kelvin, pressure = LAYER.pressure) {
-  const { ions, states } = ELEMENTS[element];
-  // (2πm/h²)^{3/2} (kT)^{5/2} in pascals is 0.0333 T^{5/2}, and a free electron has two states of spin.
-  const shares = [1];
-  ions.forEach((eV, i) => shares.push(shares[i] * ((0.03333 * kelvin ** 2.5 * 2 * states[i + 1]) / (states[i] * pressure)) * exp(-eV / (K * kelvin))));
-  const all = shares.reduce((a, b) => a + b);
-  return shares.map((s) => s / all);
-}
-/** The share of the hydrogen atoms, those that have lost their electron included, that is on level 2, where the visible lines start. */
-const ready = (kelvin) => ionised("H", kelvin)[0] * 4 * exp(-(hydrogenLevel(2) - hydrogenLevel(1)) / (K * kelvin));
-
-/** How thick the layer is for the middle of a line, as a power of ten: at 0 it lets a share 1/e through. */
-function thickness({ element, ion }, { nm, gf, low }, kelvin) {
-  const { atoms, states } = ELEMENTS[element];
-  const waiting = (ionised(element, kelvin)[ion] * gf * exp(-low / (K * kelvin))) / states[ion];
-  return log10(max((1.497e-6 * LAYER.column * 10 ** (atoms - 12) * waiting * nm * 1e-9) / LAYER.speed, 1e-99));
-}
-/** Lines thinner than this take less than about 0.01 nm out of the light, and are left out. */
-const FAINT = 2;
-/** How dark a line is drawn, from its thickness: 0 if it is left out, and otherwise from 0.4 to 1, so that every line there is can be seen. */
-const darkness = (thick) => (thick < FAINT ? 0 : 0.4 + 0.6 * min((thick - FAINT) / 3, 1));
-
-/** The dark lines of a star, and for each kind whether its fingerprint is there: "all" of it, "some", or "none". */
-function star(kelvin) {
-  const lines = [];
-  const shows = {};
-  for (const kind of Object.values(KINDS)) {
-    const seen = (line) => {
-      const dark = darkness(thickness(kind, line, kelvin));
-      if (dark) lines.push({ nm: line.nm, dark, key: kind.key });
-      return dark > 0;
-    };
-    const n = kind.lines.filter(seen).length;
-    kind.more.forEach(seen);
-    shows[kind.key] = n === kind.lines.length ? "all" : n ? "some" : "none";
-  }
-  return { lines: lines.sort((a, b) => a.nm - b.nm), shows };
-}
-/** How far, in nm, the loneliest line of a kind's fingerprint is from every line of a spectrum. */
-const apart = (key, lines) => max(...KINDS[key].lines.map(({ nm }) => min(...lines.map((it) => Math.abs(it.nm - nm)))));
-
-/**
- * The classes of stars, hottest first: temperatures to draw from (K), a middle one, and well-known members, from Fraknoi, Morrison and
- * Wolff, Astronomy 2e, section 17.3 (OpenStax). Class M is not here, because its light is full of the bands of molecules.
- */
-const CLASSES = {
-  O: { range: [33000, 40000], round: 500, stars: ["10 Lacertae"] },
-  B: { range: [13500, 22000], round: 500, stars: ["Rigel", "Spica"] },
-  A: { range: [8000, 9900], round: 100, stars: ["Sirius", "Vega"] },
-  F: { range: [6100, 7300], round: 100, stars: ["Canopus", "Procyon"] },
-  G: { range: [5500, 5900], round: 100, stars: ["the Sun", "Capella"] },
-  K: { range: [4200, 5100], round: 100, stars: ["Arcturus", "Aldebaran"] },
-};
-
-// --- colours ------------------------------------------------------------------------------------------------------------------------
-const bell = (v, at, left, right) => exp(-0.5 * ((v - at) / (v < at ? left : right)) ** 2);
-/** What the eye makes of one wavelength: the fit of Wyman, Sloan and Shirley to the CIE curves, JCGT 2 (2), 1 (2013). */
-const eye = (nm) => [
-  1.056 * bell(nm, 599.8, 37.9, 31) + 0.362 * bell(nm, 442, 16, 26.7) - 0.065 * bell(nm, 501.1, 20.4, 26.2),
-  0.821 * bell(nm, 568.8, 46.9, 40.5) + 0.286 * bell(nm, 530.9, 16.3, 31.1),
-  1.217 * bell(nm, 437, 11.8, 36) + 0.681 * bell(nm, 459, 26, 13.8),
-];
-const screen = ([x, y, z]) => [3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z, 0.0557 * x - 0.204 * y + 1.057 * z];
-const bright = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-/**
- * The colour of a wavelength on a screen, as linear-light RGB. Brightness is evened out, so that a line shows as well in the violet as in
- * the green, which is far from how the eye sees them, with yellow a little brighter, or it would be olive. White is mixed in where a
- * screen has no such colour. Beyond the ends given here the hue hardly changes for the eye.
- */
-function light(nm) {
-  const level = 0.2 + 0.28 * bell(nm, 576, 32, 24);
-  let c = screen(eye(min(max(nm, 430), 660)));
-  const under = min(...c, 0);
-  c = c.map((v) => v - under);
-  const k = level / bright(c);
-  c = c.map((v) => v * k);
-  const over = max(...c);
-  return over > 1 ? c.map((v) => level + ((v - level) * (1 - level)) / (over - level)) : c;
-}
-/** The colour of something that glows at a temperature, as bright as a screen can show it. */
-function glowing(kelvin) {
-  const sum = [0, 0, 0];
-  for (let nm = 380; nm <= 720; nm += 10) {
-    const power = 1 / (nm ** 5 * (exp(1.438777e7 / (nm * kelvin)) - 1));
-    eye(nm).forEach((v, i) => (sum[i] += v * power));
-  }
-  const c = screen(sum).map((v) => max(v, 0));
-  return c.map((v) => v / max(...c));
-}
-return { RANGE, ELEMENTS, MEASURED, inAir, oneElectron, hydrogenLine, hydrogenLevel, KINDS, ionised, ready, thickness, FAINT, darkness, star, apart, CLASSES, light, glowing };
 })();
 
 // demos/periodic.js
@@ -49395,6 +51688,2143 @@ const m_demos_double_slit_js = (() => {
 return { default: m_demos_parts_slits_js.doubleSlit };
 })();
 
+// js/crystals.js
+const m_js_crystals_js = (() => {
+// Nonlinear crystals: refractive indices, phase matching, photon pairs and frequency doubling.
+// Which colours a crystal makes of a laser's, in which directions, how the two photons of a pair hang together, and how many there are.
+// In JavaScript only: it stands beside qmkit.js and is no part of the library that every implementation has. docs/spdc.md says more.
+//
+//     import { cut, matchAngle, colours } from "./crystals.js";
+//     const angle = matchAngle({ crystal: "bbo", type: "I" }, { pump: 0.405 });            // 0.504 rad, 28.9°
+//     const it = cut({ crystal: "ktp", type: "0", period: 3.5, temperature: 40 });
+//     colours(it, { pump: 0.405 });                                                          // [0.795…, 0.825…]
+//
+// Lengths are in micrometres, times in femtoseconds, angular frequencies in rad/fs, angles in radians and temperatures in °C.
+// In the laboratory frame light runs along z. An optic axis lies in the plane of x and z, and `angle` is between it and z.
+
+/** The speed of light, in micrometres per femtosecond. */
+const LIGHT = 0.299792458;
+const TWO_PI = 2 * Math.PI;
+/** Between a wavelength in vacuum and its angular frequency, either way. */
+const turn = (v) => (TWO_PI * LIGHT) / v;
+
+const { cos, exp, sin, sqrt } = Math;
+const square = (v) => v * v;
+
+// --- what is measured of each crystal ---------------------------------------------------------------------------------------------
+/** n² = a + b/(λ² − c) + … for each `[b, c]`. */
+const poles = (a, ...list) => (s) => list.reduce((sum, [b, c]) => sum + b / (s - c), a);
+/** The same from terms printed as b λ²/(λ² − c). */
+const sellmeier = (a, ...list) => poles(list.reduce((sum, [b]) => sum + b, a), ...list.map(([b, c]) => [b * c, c]));
+/** Gayer's: every coefficient but the last two moves with the temperature. */
+const gayer = ([a1, a2, a3, a4, a5, a6], [b1, b2, b3, b4]) => (s, T) => {
+  const f = (T - 24.5) * (T + 570.82);
+  return a1 + b1 * f + (a2 + b2 * f) / (s - square(a3 + b3 * f)) + (a4 + b4 * f) / (s - a5 * a5) - a6 * s;
+};
+/** How far an index moves with temperature, Emanueli and Arie's: two polynomials in 1/λ. */
+const warm = (first, second) => (l, T) => {
+  const [t, x] = [T - 25, 1 / l];
+  const at = (a) => a[0] + x * (a[1] + x * (a[2] + x * a[3]));
+  return 1e-6 * t * at(first) + 1e-8 * t * t * at(second);
+};
+const freeze = (o) => {
+  for (const v of Object.values(o)) if (v && typeof v === "object") freeze(v);
+  return Object.freeze(o);
+};
+/**
+ * The crystals. `square` has n² of each polarisation against λ² (and T), `shift` what warmth adds to n. `from` and `to` bound the wavelengths that were
+ * measured. `types` names the polarisations of pump, signal and idler, and `d`, in pm/V, the coefficient that joins them where the light runs along a
+ * principal axis. `grows` is the thermal expansion along the light, for the poling.
+ */
+const crystals = freeze({
+  bbo: {
+    name: "BBO", formula: "β-BaB₂O₄", from: 0.188, to: 5.2,
+    square: {
+      o: sellmeier(1, [0.90291, 0.003926], [0.83155, 0.018786], [0.76536, 60.01]),
+      e: sellmeier(1, [1.151075, 0.007142], [0.21803, 0.02259], [0.656, 263]),
+    },
+    types: { I: ["e", "o", "o"], II: ["e", "e", "o"] },
+    source: "Tamošauskas et al., Opt. Mater. Express 8, 1410 (2018)",
+  },
+  kdp: {
+    name: "KDP", formula: "KH₂PO₄", from: 0.214, to: 1.53,
+    square: {
+      o: (s) => sellmeier(2.259276, [13.00522, 400])(s) + 0.01008956 / (s - 0.0129426),
+      e: (s) => sellmeier(2.132668, [3.2279924, 400])(s) + 0.008637494 / (s - 0.012281),
+    },
+    types: { I: ["e", "o", "o"], II: ["e", "e", "o"] },
+    source: "Zernike, J. Opt. Soc. Am. 54, 1215 (1964)",
+  },
+  ktp: {
+    name: "KTP", formula: "KTiOPO₄", from: 0.43, to: 3.54, poled: true, coldest: 20, hottest: 150,
+    square: {
+      x: poles(3.291, [0.0414, 0.03978], [9.35522, 31.45571]),
+      y: poles(3.45018, [0.04341, 0.04597], [16.98825, 39.43799]),
+      z: poles(4.59423, [0.06206, 0.04763], [110.80672, 86.12171]),
+    },
+    shift: {
+      y: warm([6.2897, 6.3061, -6.0629, 2.6486], [-0.14445, 2.2244, -3.577, 1.347]),
+      z: warm([9.9587, 9.9228, -8.9603, 4.101], [-1.1882, 10.459, -9.8136, 3.1481]),
+    },
+    grows: [6.7e-6, 1.1e-8],
+    types: { 0: ["z", "z", "z"], II: ["y", "y", "z"] },
+    d: { 0: 14.6, II: 3.7 },
+    source: "Kato and Takaoka, Appl. Opt. 41, 5040 (2002); warmth: Emanueli and Arie, Appl. Opt. 42, 6661 (2003)",
+  },
+  mgln: {
+    name: "MgO:LiNbO₃", formula: "LiNbO₃ with 5% MgO", from: 0.5, to: 4, poled: true, coldest: 20, hottest: 200,
+    square: {
+      o: gayer([5.653, 0.1185, 0.2091, 89.61, 10.85, 0.0197], [7.941e-7, 3.134e-8, -4.641e-9, -2.188e-6]),
+      e: gayer([5.756, 0.0983, 0.202, 189.32, 12.52, 0.0132], [2.86e-6, 4.7e-8, 6.113e-8, 1.516e-4]),
+    },
+    grows: [1.54e-5, 5.3e-9],
+    types: { 0: ["e", "e", "e"] },
+    d: { 0: 25 },
+    source: "Gayer et al., Appl. Phys. B 91, 343 (2008), with its erratum 94, 367 (2009)",
+  },
+});
+const known = (name) => {
+  if (!Object.hasOwn(crystals, name)) throw new RangeError(`crystals: "${name}" is not one of ${Object.keys(crystals).join(", ")}`);
+  return crystals[name];
+};
+
+/** The refractive index for light of one polarisation, `"o"` and `"e"` or `"x"`, `"y"` and `"z"`, at a wavelength in vacuum. */
+function index(crystal, polarisation, wavelength, temperature = 25) {
+  const it = known(crystal);
+  const of = it.square[polarisation];
+  if (!of) throw new RangeError(`crystals: ${it.name} has the polarisations ${Object.keys(it.square).join(", ")}, not "${polarisation}"`);
+  return sqrt(of(wavelength * wavelength, temperature)) + (it.shift?.[polarisation]?.(wavelength, temperature) ?? 0);
+}
+
+// --- a crystal as it is cut -------------------------------------------------------------------------------------------------------
+/**
+ * kz of a wave in a crystal with one optic axis, at an angle to z, for given kx and ky. For the ordinary wave it is √(k² − q²). For the other the root of
+ * (k·a)²/n_o² + (k² − (k·a)²)/n_e² = (ω/c)², with `a` along the axis.
+ */
+function uniaxial(polarisation, no, ne, k0, angle) {
+  if (polarisation === "o") {
+    const all = square(no * k0);
+    return (x, y) => sqrt(all - x * x - y * y);
+  }
+  const [s, c, flat] = [sin(angle), cos(angle), 1 / (ne * ne)];
+  const by = 1 / (no * no) - flat;
+  const A = c * c * by + flat;
+  const [Bx, Cx] = [s * c * by, s * s * by + flat];
+  return (x, y) => {
+    const b = Bx * x;
+    return (sqrt(b * b - A * (Cx * x * x + flat * y * y - k0 * k0)) - b) / A;
+  };
+}
+/** The same in a crystal with three indices, for light close to its x axis: the lab's z is its x, the lab's x its z, and y is y. Fresnel's equation, solved for kz². */
+function biaxial(polarisation, [nx, ny, nz], k0) {
+  const [a, b, c, k2] = [nx * nx, ny * ny, nz * nz, k0 * k0];
+  const way = polarisation === "z" ? 1 : -1; // the slower wave has the larger k
+  const middle = k2 * a * (b + c);
+  const last = k2 * k2 * a * b * c;
+  return (x, y) => {
+    const [z2, y2] = [x * x, y * y];
+    const P = y2 + z2;
+    const Q = b * y2 + c * z2;
+    const B = Q + a * P - middle;
+    const D = P * Q - k2 * (b * (a + c) * y2 + c * (a + b) * z2) + last;
+    return sqrt((way * sqrt(Math.max(B * B - 4 * a * D, 0)) - B) / (2 * a));
+  };
+}
+
+/** What `fallBy` needs for a wave with one optic axis. */
+function uniaxialFall(polarisation, no, ne, k0, angle) {
+  if (polarisation === "o") return [0, 1, 1, 0, no * k0, 1, 0, 0];
+  const [s, c, flat] = [sin(angle), cos(angle), 1 / (ne * ne)];
+  const by = 1 / (no * no) - flat;
+  const A = c * c * by + flat;
+  return [0, flat / (no * no), A * flat, s * c * by, sqrt(A) * k0, 1 / A, 0, 0];
+}
+/** And with three indices. */
+function biaxialFall(polarisation, [nx, ny, nz], k0) {
+  const [a, b, c] = [nx * nx, ny * ny, nz * nz];
+  const way = polarisation === "z" ? 1 : -1;
+  return [1, k0 * k0 * a * (c - b), a - b, a - c, (a + b) / (2 * a), (a + c) / (2 * a), way / (2 * a), k0 * sqrt(polarisation === "z" ? c : b)];
+}
+/**
+ * kz(0, 0) − kz(x, y) from the eight numbers that `Cut.fall` gives, in a form that never takes one large number from another nearly as large. So it is good even in single precision, as on a
+ * graphics card, where the plain difference would be lost: in a crystal of 20 mm Δk·L is the rest of numbers above 10⁵. The numbers go with x and y as `scaled` says.
+ */
+function fallBy(v, x, y) {
+  const [xx, yy] = [x * x, y * y];
+  if (v[0] === 0) {
+    const t = v[1] * xx + v[2] * yy;
+    return (t / (v[4] + sqrt(v[4] * v[4] - t)) + v[3] * x) * v[5];
+  }
+  const [F, G] = [v[2] * yy, v[3] * xx];
+  const more = 2 * v[1] * (F - G) - (F + G) * (F + G);
+  const w = (v[6] * more) / (Math.abs(v[1]) + sqrt(Math.max(v[1] * v[1] - more, 0))) + v[4] * yy + v[5] * xx;
+  return w / (v[7] + sqrt(v[7] * v[7] - w));
+}
+/** Those numbers for x and y in another unit, `by` of the old ones to one of it, which may be negative. */
+const scaled = ([kind, a, b, c, d, e, f, g], by) => (kind ? [kind, a, b * by * by, c * by * by, d * by * by, e * by * by, f, g] : [kind, a * by * by, b * by * by, c * by, d, e, f, g]);
+
+/** A crystal that has been cut, poled and brought to a temperature. `cut()` makes one. */
+class Cut {
+  constructor({ crystal, type, angle = Math.PI / 2, period = Infinity, temperature = 25 }) {
+    const it = known(crystal);
+    if (!Object.hasOwn(it.types, type)) throw new RangeError(`crystals: ${it.name} has the types ${Object.keys(it.types).join(", ")} here, not "${type}"`);
+    if (!(period > 0)) throw new RangeError("crystals: a poling period is a length above 0, or Infinity for none");
+    Object.assign(this, { crystal, type, angle, period, temperature, of: it });
+    [this.pump, this.signal, this.idler] = it.types[type];
+    const [a, b] = it.grows ?? [0, 0];
+    const t = temperature - 25;
+    /** 2π over the poling period as it is at this temperature. */
+    this.grating = Number.isFinite(period) ? TWO_PI / (period * (1 + a * t + b * t * t)) : 0;
+  }
+  /** Says what kz is for each kx and ky, for one polarisation and angular frequency. Lengths are in µm, so all are in 1/µm. */
+  wave(polarisation, omega) {
+    const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
+    const k0 = omega / LIGHT;
+    return this.of.square.o ? uniaxial(polarisation, n("o"), n("e"), k0, this.angle) : biaxial(polarisation, ["x", "y", "z"].map(n), k0);
+  }
+  /** Eight numbers from which `fallBy` says how much kz falls short of its value straight ahead. */
+  fall(polarisation, omega) {
+    const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
+    const k0 = omega / LIGHT;
+    return this.of.square.o ? uniaxialFall(polarisation, n("o"), n("e"), k0, this.angle) : biaxialFall(polarisation, ["x", "y", "z"].map(n), k0);
+  }
+  /** k along z, for light that runs straight through. */
+  k(polarisation, omega) {
+    // Along a principal axis, and for the ordinary wave, that is the index itself
+    if (this.of.square.x || polarisation === "o") return (index(this.crystal, polarisation, turn(omega), this.temperature) * omega) / LIGHT;
+    return this.wave(polarisation, omega)(0, 0);
+  }
+  /** The index that such light sees. */
+  index(polarisation, wavelength) {
+    const omega = turn(wavelength);
+    return (this.k(polarisation, omega) * LIGHT) / omega;
+  }
+  /** c over the speed of a pulse: c dk/dω, by differences of the fourth order. */
+  groupIndex(polarisation, wavelength) {
+    const omega = turn(wavelength);
+    const h = 1e-3 * omega;
+    const k = (i) => this.k(polarisation, omega + i * h);
+    return (LIGHT * (8 * (k(1) - k(-1)) - (k(2) - k(-2)))) / (12 * h);
+  }
+  /** d²k/dω² in fs²/µm, by which pulses spread. */
+  dispersion(polarisation, wavelength) {
+    const omega = turn(wavelength);
+    const h = 4e-3 * omega;
+    const k = (i) => this.k(polarisation, omega + i * h);
+    return (16 * (k(1) + k(-1)) - (k(2) + k(-2)) - 30 * k(0)) / (12 * h * h);
+  }
+  /** The angle between the way that the energy takes and k, in the plane of the optic axis: −∂kz/∂kx. */
+  walkOff(polarisation, wavelength) {
+    const at = this.wave(polarisation, turn(wavelength));
+    const h = 1e-3 * at(0, 0);
+    return Math.atan(-(at(h, 0) - at(-h, 0)) / (2 * h));
+  }
+  /** Which way round the poling helps, for pairs near `signal`: +1 or −1, or 0 without poling. */
+  order(pump, signal = 2 * pump) {
+    if (!this.grating) return 0;
+    const [p, s] = [turn(pump), turn(signal)];
+    return this.k(this.pump, p) - this.k(this.signal, s) - this.k(this.idler, p - s) < 0 ? -1 : 1;
+  }
+  /**
+   * Δk, what is missing along z when a pump photon becomes a pair, in 1/µm: k_pump − k_signal − k_idler − 2π/period. The signal has the frequency `signal` and
+   * the sideways wave vector `[x, y]`. The idler has the rest of the pump's frequency, and `other` sideways, which is the opposite unless the pump has some itself.
+   */
+  mismatch(pump, signal, [x, y] = [0, 0], other = [-x, -y]) {
+    const p = this.wave(this.pump, pump)(x + other[0], y + other[1]);
+    return p - this.wave(this.signal, signal)(x, y) - this.wave(this.idler, pump - signal)(...other) - this.order(turn(pump)) * this.grating;
+  }
+}
+const cut = (options) => new Cut(options);
+
+/** The angle outside the crystal of light with this much sideways wave vector, which the flat face keeps. NaN if it cannot leave. */
+const outside = (sideways, omega) => Math.asin((sideways * LIGHT) / omega);
+/** And back. */
+const sideways = (angle, omega) => (omega * sin(angle)) / LIGHT;
+
+// --- phase matching ---------------------------------------------------------------------------------------------------------------
+/** All roots of f between a and b that a walk of n steps can tell apart. */
+function roots(f, a, b, n = 200) {
+  const out = [];
+  let [x, y] = [a, f(a)];
+  for (let i = 1; i <= n; i++) {
+    const [u, v] = [a + ((b - a) * i) / n, f(a + ((b - a) * i) / n)];
+    if (y === 0) out.push(x);
+    else if (y * v < 0) {
+      let [low, high] = [x, u];
+      for (let j = 0; j < 60; j++) {
+        const m = (low + high) / 2;
+        if (f(m) * y > 0) low = m;
+        else high = m;
+      }
+      out.push((low + high) / 2);
+    }
+    [x, y] = [u, v];
+  }
+  return out;
+}
+/** The angle of the optic axis at which a pump makes pairs with this signal straight ahead, or null if there is none. Wavelengths are in vacuum. */
+function matchAngle(options, { pump, signal = 2 * pump }) {
+  const [p, s] = [turn(pump), turn(signal)];
+  return roots((angle) => cut({ ...options, angle }).mismatch(p, s), 0.01, Math.PI / 2, 60)[0] ?? null;
+}
+/** The poling period, as it is at 25 °C, that does the same. */
+function matchPeriod(options, { pump, signal = 2 * pump }) {
+  const bare = cut({ ...options, period: Infinity });
+  const missing = Math.abs(bare.mismatch(turn(pump), turn(signal)));
+  const unit = cut({ ...options, period: 1 });
+  return unit.grating / missing;
+}
+/** The temperature that does the same, within what the crystal's formulas are for, or null. */
+function matchTemperature(options, { pump, signal = 2 * pump }) {
+  const { coldest, hottest } = known(options.crystal);
+  if (coldest === undefined) return null;
+  const [p, s] = [turn(pump), turn(signal)];
+  return roots((temperature) => cut({ ...options, temperature }).mismatch(p, s), coldest, hottest, 40)[0] ?? null;
+}
+/** The wavelengths of all signal photons that a pump makes straight ahead, between two wavelengths. Those of the idlers are `1/(1/pump − 1/signal)`. */
+function colours(it, { pump, from = 1.15 * pump, to = 8 * pump }) {
+  const p = turn(pump);
+  return roots((s) => it.mismatch(p, s), turn(to), turn(from), 400).map(turn).reverse();
+}
+/** The angles outside the crystal, to one side of the pump, at which signal photons of this wavelength come out. The side is an angle about z, from x. */
+function ring(it, { pump, signal = 2 * pump, side = 0, most = 0.35 }) {
+  const [p, s] = [turn(pump), turn(signal)];
+  const [cx, cy] = [cos(side), sin(side)];
+  return roots((angle) => {
+    const q = sideways(angle, s);
+    return it.mismatch(p, s, [q * cx, q * cy]);
+  }, 1e-6, most, 400);
+}
+
+// --- how sharply it has to match --------------------------------------------------------------------------------------------------
+const sinc = (x) => (Math.abs(x) < 1e-4 ? 1 - (x * x) / 6 : sin(x) / x);
+/**
+ * What is left of the amplitude at a mismatch Δk over a length: sin(x)/x with x = Δk·length/2 for a crystal that is alike all along, as the sum of what each slice
+ * gives. `"gauss"` is for a crystal whose domains let the strength rise and fall as a Gaussian with the same mean square distance from the middle: e^(−x²/6).
+ */
+const matching = (x, profile = "even") => (profile === "gauss" ? exp((-x * x) / 6) : sinc(x));
+
+const REACH = 40;
+const FINE = 0.02;
+const tables = {};
+/** The areas under the square of it, from 0 to each multiple of `FINE`, and the areas under those. */
+function tableOf(profile) {
+  if (tables[profile]) return tables[profile];
+  const n = REACH / FINE;
+  const [once, twice] = [new Float64Array(n + 2), new Float64Array(n + 2)];
+  for (let i = 0; i <= n; i++) {
+    const [a, m, b] = [i * FINE, (i + 0.5) * FINE, (i + 1) * FINE].map((v) => square(matching(v, profile)));
+    once[i + 1] = once[i] + ((a + 4 * m + b) * FINE) / 6;
+    // Simpson's rule again, with the half step from the parabola through the three
+    twice[i + 1] = twice[i] + (FINE * (once[i] + 4 * (once[i] + ((5 * a + 8 * m - b) * FINE) / 24) + once[i + 1])) / 6;
+  }
+  return (tables[profile] = [once, twice]);
+}
+const look = (table, v) => {
+  const at = v / FINE;
+  const i = Math.floor(at);
+  return table[i] + (at - i) * (table[i + 1] - table[i]);
+};
+/**
+ * The area under the square of `matching` from 0 to x: for a crystal that is alike all along ∫ sin²u/u² du, which is Si(2x) − sin²x/x. With a `blur`, the mean of that over all places
+ * within so much of x. Differences of it say how bright a stretch of colours or directions is, for a picture whose points are coarser than its lines.
+ */
+function matchingArea(x, blur = 0, profile = "even") {
+  const [once, twice] = tableOf(profile);
+  const v = Math.abs(x);
+  const [all, tail] = profile === "gauss" ? [sqrt(3 * Math.PI) / 2, 0] : [Math.PI / 2, 1 / 2]; // from 0 to the end, and what is missing at w is tail/w
+  if (blur > 0.02) {
+    const under = (u) => {
+      const w = Math.abs(u);
+      return w < REACH ? look(twice, w) : twice[REACH / FINE] + all * (w - REACH) - tail * Math.log(w / REACH);
+    };
+    return (under(x + blur) - under(x - blur)) / (2 * blur);
+  }
+  const y = v >= REACH ? all - tail / v : look(once, v);
+  return x < 0 ? -y : y;
+}
+/** The mean of that square between two mismatches. */
+function meanMatching(a, b, profile = "even") {
+  return Math.abs(b - a) < 0.05 ? square(matching((a + b) / 2, profile)) : (matchingArea(b, 0, profile) - matchingArea(a, 0, profile)) / (b - a);
+}
+
+// --- the two photons of a pair ----------------------------------------------------------------------------------------------------
+const FWHM = 2 * sqrt(2 * Math.log(2));
+/** The standard deviation in rad/fs of a spectrum whose full width at half its height is `width`, in µm of wavelength. */
+const spreadOf = (wavelength, width) => (TWO_PI * LIGHT * width) / (wavelength * wavelength * FWHM);
+
+/**
+ * The amplitude of a pair with the frequencies s and i, apart from a constant. `width` is that of a pulsed pump, the full width at half height in µm of wavelength, and
+ * `filter` that of a filter for each photon, centred on `signal` and its partner. `q` is the sideways wave vector of the signal, and the idler has the opposite one.
+ * Phases are those of pairs that leave the middle of the crystal at time 0, so the amplitude is real, and turns negative beside the main lobe.
+ */
+function pairOf(it, { pump, width, length, signal = 2 * pump, q = [0, 0], filter = Infinity, profile = "even" }) {
+  const p = turn(pump);
+  const s0 = turn(signal);
+  const wide = spreadOf(pump, width);
+  const [fs, fi] = [spreadOf(signal, filter), spreadOf(turn(p - s0), filter)];
+  const minus = [-q[0], -q[1]];
+  const G = it.order(pump, signal) * it.grating;
+  const of = (polarisation, side) => {
+    const kept = new Map();
+    return (w) => {
+      let v = kept.get(w);
+      if (v === undefined) kept.set(w, (v = it.wave(polarisation, w)(...side)));
+      return v;
+    };
+  };
+  const [kp, ks, ki] = [of(it.pump, [0, 0]), of(it.signal, q), of(it.idler, minus)];
+  const through = (v, spread) => (Number.isFinite(spread) ? exp(-square(v / spread) / 4) : 1);
+  return {
+    p, s0, i0: p - s0, wide, fs, fi, length, profile,
+    /** The furthest that either photon may be from the middle: 1/4 beyond the longest wavelength measured, or to the pump's half. */
+    most: Math.min(s0, p - s0) - Math.min(turn(1.25 * it.of.to), 0.5 * Math.min(s0, p - s0)),
+    /** Δk·length/2 */
+    lag: (s, i) => ((kp(s + i) - ks(s) - ki(i) - G) * length) / 2,
+    /** The most that Δk·length/2 changes per rad/fs, of either photon, on a square that goes `far` to each side: a grid has to be finer than what that turns by about 2. */
+    steep(far) {
+      const h = 1e-6;
+      return Math.max(...[-far, 0, far].flatMap((v) => {
+        const [s, i] = [s0 + v, p - s0 - v];
+        return [this.lag(s + h, i) - this.lag(s - h, i), this.lag(s, i + h) - this.lag(s, i - h)].map((d) => Math.abs(d) / (2 * h));
+      }));
+    },
+    amplitude(s, i) {
+      return exp(-square((s + i - p) / wide) / 4) * matching(this.lag(s, i), profile) * through(s - s0, fs) * through(i - this.i0, fi);
+    },
+    /** How far apart in time signal and idler leave the crystal if they start in its middle, as a phase: what an exchange of their colours changes. */
+    twist: (s, i) => ((ks(s) + ki(i) - ks(i) - ki(s)) * length) / 2,
+  };
+}
+/**
+ * How far from the middle the signal's frequency reaches, in rad/fs, for a pump of one colour: to where a stretch as long as the way there has nothing above `least` of the
+ * highest. Other colours for which the crystal happens to match as well, further off, are not counted.
+ */
+function reachOf(pair, least = 0.02) {
+  const { s0, i0, fs, fi, most } = pair;
+  const f = (v) => square(matching(pair.lag(s0 + v, i0 - v), pair.profile)) * exp(-square(v / fs) / 2 - square(v / fi) / 2);
+  let top = f(0);
+  for (let far = most / 2 ** 20; far < most; far *= 2) {
+    let last = 0;
+    for (let j = 1; j <= 64; j++) {
+      const v = far * (0.5 + j / 128);
+      const here = Math.max(f(v), f(-v));
+      top = Math.max(top, here);
+      if (here > least * top) last = v;
+    }
+    if (!last) return far / 2;
+  }
+  return most;
+}
+
+/**
+ * The amplitude on a square of n × n frequencies, signal down and idler across: `{ n, f, step, s, i }`, normalised to Σ|f|² = 1. The square is centred on `signal` and its
+ * partner, and `reach` rad/fs to each side, if that is given.
+ */
+function joint(it, { n = 96, reach = null, ...options }) {
+  const pair = pairOf(it, options);
+  const far = reach ?? Math.min(reachOf(pair) + 2.2 * pair.wide, pair.most);
+  const step = (2 * far) / n;
+  const at = (middle) => Float64Array.from({ length: n }, (_, j) => middle + (j + 0.5) * step - far);
+  const [s, i] = [at(pair.s0), at(pair.i0)];
+  const f = new Float64Array(n * n);
+  let sum = 0;
+  for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) sum += square((f[a * n + b] = pair.amplitude(s[a], i[b])));
+  const scale = 1 / sqrt(sum || 1);
+  for (let j = 0; j < f.length; j++) f[j] *= scale;
+  return { n, f, step, s, i, reach: far };
+}
+/**
+ * The weights of a joint amplitude in Schmidt's sum, largest first: how the pair is made up of products of one signal and one idler shape. They are the eigenvalues of f fᵀ, by
+ * Jacobi's turns. `purity`, the sum of their squares, is that of one photon when the other is found without asking for its colour, and `modes` is 1/purity.
+ */
+function schmidt({ n, f }) {
+  const a = Array.from({ length: n }, () => new Float64Array(n));
+  for (let r = 0; r < n; r++) for (let c = r; c < n; c++) {
+    let sum = 0;
+    for (let j = 0; j < n; j++) sum += f[r * n + j] * f[c * n + j];
+    a[r][c] = a[c][r] = sum;
+  }
+  let purity = 0;
+  for (const row of a) for (const v of row) purity += v * v;
+  for (let sweep = 0; sweep < 12; sweep++) {
+    let off = 0;
+    for (let r = 0; r < n; r++) for (let c = r + 1; c < n; c++) off += square(a[r][c]);
+    if (off < 1e-18) break;
+    for (let r = 0; r < n; r++) for (let c = r + 1; c < n; c++) {
+      const v = a[r][c];
+      if (Math.abs(v) < 1e-13) continue;
+      const t0 = (a[c][c] - a[r][r]) / (2 * v);
+      const t = Math.sign(t0 || 1) / (Math.abs(t0) + sqrt(t0 * t0 + 1));
+      const cs = 1 / sqrt(t * t + 1);
+      const sn = t * cs;
+      const [R, C] = [a[r], a[c]];
+      for (let j = 0; j < n; j++) {
+        const [x, y] = [a[j][r], a[j][c]];
+        a[j][r] = cs * x - sn * y;
+        a[j][c] = sn * x + cs * y;
+      }
+      for (let j = 0; j < n; j++) {
+        const [x, y] = [R[j], C[j]];
+        R[j] = cs * x - sn * y;
+        C[j] = sn * x + cs * y;
+      }
+    }
+  }
+  return { weights: a.map((row, r) => Math.max(row[r], 0)).sort((x, y) => y - x), purity, modes: 1 / purity };
+}
+/**
+ * The purity alone, also for a pump or a crystal so narrow that the joint amplitude is a thin line: Σ|f fᵀ|², on a grid fine enough for both. An even crystal has faint pairs
+ * far to the sides, a few in a hundred. Those off the grid are counted by how sin²x/x² goes on, unless `reach` says how far to each side to look, as for `joint`. `null` comes
+ * back if the grid would take more than `most` million products of two numbers, which it does only where the purity is a few hundredths or less.
+ */
+function purity(it, { reach = null, ...options }, most = 200) {
+  const pair = pairOf(it, options);
+  const near = reach ?? reachOf(pair, 0.01);
+  const far = reach ?? Math.min(near + 2.2 * pair.wide, pair.most);
+  const n = Math.ceil(Math.max(120, (2 * far) / (0.45 * pair.wide), far * pair.steep(far)));
+  const across = Math.min(n, ((14 * pair.wide) / (2 * far)) * n);
+  if (!(n * across * across < 2e6 * most)) return null;
+  const step = (2 * far) / n;
+  const band = Math.min(Math.ceil((7 * pair.wide) / step), n);
+  // Row a holds f for idlers b with |a + b − (n − 1)| ≤ band
+  const rows = Array.from({ length: n }, (_, a) => {
+    const from = Math.max(0, n - 1 - a - band);
+    const to = Math.min(n - 1, n - 1 - a + band);
+    const s = pair.s0 + (a + 0.5) * step - far;
+    return { from, f: Float64Array.from({ length: Math.max(to - from + 1, 0) }, (_, j) => pair.amplitude(s, pair.i0 + (from + j + 0.5) * step - far)) };
+  });
+  let [sum, all] = [0, 0];
+  for (let a = 0; a < n; a++) for (let c = a; c < Math.min(n, a + 2 * band + 1); c++) {
+    const [A, B] = [rows[a], rows[c]];
+    const from = Math.max(A.from, B.from);
+    const to = Math.min(A.from + A.f.length, B.from + B.f.length);
+    let v = 0;
+    for (let b = from; b < to; b++) v += A.f[b - A.from] * B.f[b - B.from];
+    if (a === c) all += v;
+    sum += (a === c ? 1 : 2) * v * v;
+  }
+  if (reach === null && near < pair.most) all *= 1 + beyond(pair, far);
+  return sum / (all * all);
+}
+
+/** The pairs further than `far` from the middle for a pump of one colour, against those nearer: sin²x is a half on average, and x goes on as a power of the way there. */
+function beyond(pair, far) {
+  if (pair.profile !== "even") return 0;
+  const x = (v) => Math.abs(pair.lag(pair.s0 + v, pair.i0 - v));
+  const through = (v) => exp(-square(v / pair.fs) / 2 - square(v / pair.fi) / 2);
+  let [inside, outside] = [0, 0];
+  const n = 2000;
+  for (let j = 0; j < n; j++) {
+    const v = ((j + 0.5) / n) * far;
+    inside += ((square(matching(x(v))) + square(matching(x(-v)))) * through(v) * far) / n;
+  }
+  for (const v of [far, -far]) {
+    const power = Math.max(1, Math.log(x(v) / x(0.8 * v)) / Math.log(1.25));
+    outside += (through(v) * far) / (2 * square(x(v)) * (2 * power - 1));
+  }
+  return outside / inside;
+}
+
+/**
+ * How alike the pair is to itself with the colours of its two photons exchanged, as `delay => { re, im }`: 1 if nothing tells them apart. A delay, in fs, is what the signal is held
+ * back by after the crystal. For two photons that meet at a half mirror the real part is the depth of the dip. For a pair that is shared out so that either photon can
+ * have come from either polarisation, its size is the entanglement of the two polarisations, as a concurrence.
+ *
+ * Sums over ν = (s − i)/2 and, for a pulsed pump, over s + i. `exchange.apart` is the mean delay in fs between idler and signal, which the crystal makes in half its length.
+ */
+function exchange(it, options, { sums = 15 } = {}) {
+  const pair = pairOf(it, options);
+  const { p, s0, i0, wide } = pair;
+  const centre = (s0 - i0) / 2;
+  const far = Math.min(Math.abs(centre) + reachOf(pair, 0.002), p / 2 - turn(1.25 * it.of.to));
+  const fine = Math.min(Math.max(700, Math.ceil(1.4 * far * pair.steep(far))), 3000);
+  const step = (2 * far) / fine;
+  const list = [];
+  let all = 0;
+  for (let j = 0; j < sums; j++) {
+    const P = p + (sums > 1 ? wide * ((6 * j) / (sums - 1) - 3) : 0);
+    for (let m = 0; m < fine; m++) {
+      const v = (m + 0.5) * step - far;
+      const [s, i] = [P / 2 + v, P / 2 - v];
+      const here = pair.amplitude(s, i);
+      all += here * here;
+      const w = here * pair.amplitude(i, s);
+      if (w) list.push([2 * v, w, pair.twist(s, i)]);
+    }
+  }
+  const h = 1e-3;
+  const twist = (v) => pair.twist(p / 2 + v, p / 2 - v);
+  const out = (delay) => {
+    let [re, im] = [0, 0];
+    for (const [v, w, phase] of list) {
+      const a = phase + v * delay;
+      re += w * cos(a);
+      im += w * sin(a);
+    }
+    return { re: re / all, im: im / all };
+  };
+  out.apart = -(twist(h) - twist(-h)) / (4 * h);
+  return out;
+}
+
+// --- how many ---------------------------------------------------------------------------------------------------------------------
+const VACUUM = 8.8541878128e-12;
+const C = LIGHT * 1e9;
+/**
+ * Pairs a second into one pair of Gaussian beams along the pump, for a poled crystal: Schneeloch et al., J. Opt. 21, 043501 (2019), eqs. 39 and 55, with the whole Δk in place of its
+ * first terms. `power` is in watts, and `waist` and `mode` are the radii at 1/e² of the pump's and the collected beam's intensity, in µm. Both beams have to stay as narrow as that all through
+ * the crystal, and gain has to be low.
+ */
+function rate(it, { pump, length, power, waist, mode = Math.SQRT2 * waist, signal = 2 * pump, filter = Infinity }) {
+  const d = it.of.d?.[it.type];
+  if (!d) return null;
+  const pair = pairOf(it, { pump, width: 1e-6, length, signal, filter });
+  const { p, s0, i0, fs, fi } = pair;
+  const reach = Math.min(1.5 * reachOf(pair, 0.002), pair.most);
+  const n = 3000;
+  const step = (2 * reach) / n;
+  let sum = 0;
+  for (let j = 0; j < n; j++) {
+    const v = (j + 0.5) * step - reach;
+    sum += (s0 + v) * (i0 - v) * square(matching(pair.lag(s0 + v, i0 - v))) * exp(-square(v / fs) / 2 - square(v / fi) / 2) * step;
+  }
+  const idler = turn(i0);
+  const [ns, ni, np] = [it.index(it.signal, signal), it.index(it.idler, idler), it.index(it.pump, pump)];
+  const [gs, gi] = [it.groupIndex(it.signal, signal), it.groupIndex(it.idler, idler)];
+  const [sp, sm, L] = [(waist * 1e-6) / 2, (mode * 1e-6) / 2, length * 1e-6];
+  const poled = it.grating ? 2 / Math.PI : 1;
+  const overlap = square((sp * sp) / (sm * sm + 2 * sp * sp));
+  return ((2 * square(poled * d * 1e-12 * L) * gs * gi * power) / (Math.PI ** 2 * VACUUM * C ** 3 * square(ns * ni) * np * sp * sp)) * overlap * sum * 1e45;
+}
+
+/**
+ * The share of a beam's power that a crystal turns into light of twice its frequency. `intensity` is in W/cm², and `d` in pm/V is what the polarisations and the poling leave of the crystal's
+ * coefficient, if it isn't that of a poled one here. Plane waves of one colour, without absorption: the textbook's coupled equations, by the method of Runge and Kutta, so that the first
+ * beam's loss counts. Both photons of a pair of the first beam have the same polarisation, so this is for types 0 and I.
+ */
+function double(it, { fundamental, length, intensity, d = it.of.d?.[it.type] * (it.grating ? 2 / Math.PI : 1) }) {
+  if (it.signal !== it.idler) throw new RangeError("crystals: doubling here is for types 0 and I, in which both photons have one polarisation");
+  if (!(d >= 0)) throw new RangeError(`crystals: say how strongly ${it.of.name} acts at this angle, as d in pm/V`);
+  const half = fundamental / 2;
+  const [n1, n2] = [it.index(it.signal, fundamental), it.index(it.pump, half)];
+  const missing = it.mismatch(turn(half), turn(fundamental)) * length;
+  // The strength with which the two would drive each other if all power stayed in the first: tanh² of it is what comes out with perfect matching
+  const strength = sqrt((8 * Math.PI ** 2 * square(d * 1e-12 * length * 1e-6) * intensity * 1e4) / (VACUUM * C * n1 * n1 * n2 * square(fundamental * 1e-6)));
+  const steps = Math.ceil(60 + 12 * (strength + Math.abs(missing)));
+  const h = 1 / steps;
+  // a₁' = i g a₁* a₂ e^{−iΔz}, a₂' = i g a₁² e^{iΔz}, with |a₁|² + |a₂|² = 1
+  const slope = (z, [a, b, u, v]) => {
+    const [c, s] = [cos(missing * z), sin(missing * z)];
+    const [r, i] = [u * c + v * s, v * c - u * s]; // a₂ e^{−iΔz}
+    const [x, y] = [a * a - b * b, 2 * a * b]; // a₁²
+    return [-strength * (a * i - b * r), strength * (a * r + b * i), -strength * (x * s + y * c), strength * (x * c - y * s)];
+  };
+  let a = [1, 0, 0, 0];
+  for (let j = 0; j < steps; j++) {
+    const z = j * h;
+    const add = (k, by) => a.map((v, m) => v + by * k[m]);
+    const k1 = slope(z, a);
+    const k2 = slope(z + h / 2, add(k1, h / 2));
+    const k3 = slope(z + h / 2, add(k2, h / 2));
+    const k4 = slope(z + h, add(k3, h));
+    a = a.map((v, m) => v + (h * (k1[m] + 2 * k2[m] + 2 * k3[m] + k4[m])) / 6);
+  }
+  return a[2] * a[2] + a[3] * a[3];
+}
+return { LIGHT, turn, crystals, index, fallBy, scaled, Cut, cut, outside, sideways, matchAngle, matchPeriod, matchTemperature, colours, ring, matching, tableOf, matchingArea, meanMatching, spreadOf, pairOf, reachOf, joint, schmidt, purity, exchange, rate, double };
+})();
+
+// demos/parts/spdc-camera.js
+const m_demos_parts_spdc_camera_js = (() => {
+// What a camera behind the crystal sees, for parts/spdc.js: the light of every colour at every point of the picture, added up. It is the slowest sum of the lab, so it is here three times over,
+// in JavaScript, in Rust (rust/qmkit-rows/src/camera.rs) and for the graphics card. All three take the same job, plain numbers and nothing else, and give the same picture.
+
+const { fallBy, matching, tableOf } = m_js_crystals_js;
+
+const { PI, abs, ceil, log, max, sqrt } = Math;
+const REACH = 40; // how far the tables of js/crystals.js go
+const FINE = 0.02;
+const EACH = 17; // numbers for an edge between two colours: what Δk is straight ahead, and eight for how each photon's kz falls, as `scaled` gives them
+
+/**
+ * A job is `{ n, rows, reach, half, profile, edges, waves, cells }`: the picture has n × n points from −reach to reach in the sines of the angles, of which `rows` rows are worked out. `waves` has
+ * `EACH` numbers for each of the `edges` between the colours, for each kind of photon, and `half` is half the crystal's length. `cells` has four for each edge: how much light the colours between
+ * it and the edge before it count for, or −1 where a stretch of colours begins, and red, green and blue.
+ *
+ * What comes back has four numbers for each point and kind: the light, and it in red, green and blue.
+ */
+function expose({ n, rows, reach, half, profile, edges, waves, cells }) {
+  const kinds = waves.length;
+  const out = new Float64Array(4 * kinds * rows * n);
+  const area = areas(profile);
+  const mean = (a, b) => (abs(b - a) < 0.05 ? matching((a + b) / 2, profile) ** 2 : (area(b, 0) - area(a, 0)) / (b - a));
+  const at = (i) => ((2 * (i + 0.5)) / n - 1) * reach;
+  const across = Float64Array.from({ length: n }, (_, a) => at(a));
+  waves.forEach((of, kind) => {
+    const each = Array.from({ length: edges }, (_, e) => ({ base: of[EACH * e], here: of.slice(EACH * e + 1, EACH * e + 9), there: of.slice(EACH * e + 9, EACH * (e + 1)) }));
+    const lags = [new Float64Array(edges * n), new Float64Array(edges * n)]; // of this row, and of the one above it
+    const [last, before] = [new Float64Array(n), new Float64Array(n)];
+    for (let b = 0; b < rows; b++) {
+      const [now, above] = b % 2 ? [lags[1], lags[0]] : lags;
+      const y = at(b);
+      const from = 4 * n * (kind * rows + b);
+      for (let e = 0; e < edges; e++) {
+        const { base, here, there } = each[e];
+        const [size, red, green, blue] = cells.subarray(4 * e, 4 * e + 4);
+        const row = e * n;
+        let left = 0;
+        for (let a = 0; a < n; a++) {
+          const x = across[a];
+          const lag = (now[row + a] = (base + fallBy(here, x, y) + fallBy(there, x, y)) * half);
+          // As coarse as the picture is: blurred over the directions of the point, and summed over the colours of each cell
+          const near = 0.5 * ((a ? abs(lag - left) : 0) + (b ? abs(lag - above[row + a]) : 0));
+          const next = area(lag, near);
+          if (size >= 0) {
+            const over = lag - before[a];
+            const middle = (before[a] + lag) / 2;
+            const v = size * (abs(over) > 0.05 ? max((next - last[a]) / over, 0) : mean(middle - near, middle + near));
+            const i = from + 4 * a;
+            out[i] += v;
+            out[i + 1] += v * red;
+            out[i + 2] += v * green;
+            out[i + 3] += v * blue;
+          }
+          left = before[a] = lag;
+          last[a] = next;
+        }
+      }
+    }
+  });
+  return out;
+}
+/** `matchingArea` for one profile. */
+function areas(profile) {
+  const [once, twice] = tableOf(profile);
+  const [all, tail] = endsOf(profile);
+  const end = twice[REACH / FINE];
+  const look = (table, v) => {
+    const i = (v / FINE) | 0;
+    return table[i] + (v / FINE - i) * (table[i + 1] - table[i]);
+  };
+  const under = (u) => {
+    const w = abs(u);
+    return w < REACH ? look(twice, w) : end + all * (w - REACH) - tail * log(w / REACH);
+  };
+  return (x, blur) => {
+    if (blur > 0.02) return (under(x + blur) - under(x - blur)) / (2 * blur);
+    const v = abs(x);
+    const y = v >= REACH ? all - tail / v : look(once, v);
+    return x < 0 ? -y : y;
+  };
+}
+/** The whole area from 0 on, and what is missing of it at w, times w. */
+const endsOf = (profile) => (profile === "gauss" ? [sqrt(3 * PI) / 2, 0] : [PI / 2, 1 / 2]);
+
+// --- Rust -------------------------------------------------------------------------------------------------------------------------------
+const opened = new WeakMap();
+/** The same by Rust, out of `rows` as js/fluid-rust.js opens them, or by JavaScript where there is none. */
+function exposeInRust(rows, job) {
+  if (!opened.has(rows)) {
+    const x = rows.open();
+    opened.set(rows, x && { x, start: x.free() }); // once the memory has grown, it is free from another place on
+  }
+  const it = opened.get(rows);
+  if (!it) return expose(job);
+  const { n, rows: m, reach, half, profile, edges, waves, cells } = job;
+  const { x, start } = it;
+  const [once, twice] = tableOf(profile);
+  const lengths = [waves.length * edges * EACH, cells.length, once.length, twice.length, (2 * edges + 3) * n, 4 * waves.length * m * n];
+  const short = start + 8 * lengths.reduce((a, b) => a + b) - x.memory.buffer.byteLength;
+  if (short > 0) x.memory.grow(ceil(short / 65536));
+  let next = start;
+  const [of, light, first, second, work, out] = lengths.map((length) => {
+    const a = new Float64Array(x.memory.buffer, next, length);
+    next += 8 * length;
+    return a;
+  });
+  waves.forEach((v, k) => of.set(v, k * edges * EACH));
+  light.set(cells);
+  first.set(once);
+  second.set(twice);
+  x.expose(of.byteOffset, light.byteOffset, edges, waves.length, first.byteOffset, second.byteOffset, once.length, n, m, reach, half, Number(profile === "gauss"), work.byteOffset, out.byteOffset);
+  return out.slice();
+}
+
+// --- the graphics card --------------------------------------------------------------------------------------------------------------------
+// It works in single precision. What `fallBy` gives is good even so. The areas under the matching are kept as what is still missing of the whole, because that is small and they are taken from
+// each other. The rest of the steps are those above.
+const SHADER = /* wgsl */ `
+struct Job { n: u32, rows: u32, edges: u32, gauss: u32, reach: f32, half: f32, all: f32, tail: f32 }
+@group(0) @binding(0) var<uniform> job: Job;
+@group(0) @binding(1) var<storage, read> waves: array<f32>;
+@group(0) @binding(2) var<storage, read> cells: array<vec4f>;
+@group(0) @binding(3) var<storage, read> table: array<vec2f>;
+@group(0) @binding(4) var<storage, read_write> out: array<vec4f>;
+const REACH = ${REACH}.;
+const PER = ${1 / FINE}.;
+const LAST = ${REACH / FINE}u;
+
+fn missing(v: f32) -> vec2f { // of the area from 0 to v, and the area under that
+  if (v >= REACH) { return vec2f(job.tail / v, table[LAST].y + job.tail * log(v / REACH)); }
+  let i = min(u32(v * PER), LAST - 1u);
+  return mix(table[i], table[i + 1u], v * PER - f32(i));
+}
+// The area as a share of the whole that goes from -1 to 1, and the rest
+fn area(x: f32, blur: f32) -> vec2f {
+  if (blur > .02) {
+    return vec2f(clamp(x / blur, -1., 1.), -(missing(abs(x + blur)).y - missing(abs(x - blur)).y) / (2. * blur));
+  }
+  let s = select(1., -1., x < 0.);
+  return vec2f(s, -s * missing(abs(x)).x);
+}
+fn between(a: vec2f, b: vec2f) -> f32 { return job.all * (b.x - a.x) + (b.y - a.y); }
+fn square(x: f32) -> f32 {
+  if (job.gauss == 1u) { return exp(-x * x / 3.); }
+  if (abs(x) < .01) { return 1. - x * x / 3.; }
+  let v = sin(x) / x;
+  return v * v;
+}
+fn mean(a: f32, b: f32) -> f32 {
+  if (abs(b - a) < .05) { return square((a + b) / 2.); }
+  return between(area(a, 0.), area(b, 0.)) / (b - a);
+}
+fn fall(at: u32, x: f32, y: f32) -> f32 {
+  let a = waves[at + 1u]; let b = waves[at + 2u]; let c = waves[at + 3u]; let d = waves[at + 4u]; let e = waves[at + 5u];
+  if (waves[at] == 0.) {
+    let t = a * x * x + b * y * y;
+    return (t / (d + sqrt(d * d - t)) + c * x) * e;
+  }
+  let f = b * y * y;
+  let g = c * x * x;
+  let more = 2. * a * (f - g) - (f + g) * (f + g);
+  let w = waves[at + 6u] * more / (abs(a) + sqrt(max(a * a - more, 0.))) + d * y * y + e * x * x;
+  let k = waves[at + 7u];
+  return w / (k + sqrt(k * k - w));
+}
+fn lag(at: u32, x: f32, y: f32) -> f32 { return (waves[at] + fall(at + 1u, x, y) + fall(at + 9u, x, y)) * job.half; }
+fn place(i: u32) -> f32 { return (2. * (f32(i) + .5) / f32(job.n) - 1.) * job.reach; }
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= job.n || id.y >= job.rows) { return; }
+  let x = place(id.x);
+  let y = place(id.y);
+  let left = select(x, place(id.x - 1u), id.x > 0u);
+  let above = select(y, place(id.y - 1u), id.y > 0u);
+  var sum = vec4f(0.);
+  var before = 0.;
+  var last = vec2f(0.);
+  for (var e = 0u; e < job.edges; e++) {
+    let at = ${EACH}u * (id.z * job.edges + e);
+    let here = lag(at, x, y);
+    let near = .5 * (abs(here - lag(at, left, y)) + abs(here - lag(at, x, above)));
+    let next = area(here, near);
+    let cell = cells[e];
+    if (cell.x >= 0.) {
+      let over = here - before;
+      let middle = (here + before) / 2.;
+      var v = 0.;
+      if (abs(over) > .05) { v = max(between(last, next) / over, 0.); } else { v = mean(middle - near, middle + near); }
+      sum += cell.x * v * vec4f(1., cell.yzw);
+    }
+    before = here;
+    last = next;
+  }
+  out[(id.z * job.rows + id.y) * job.n + id.x] = sum;
+}`;
+const pipelines = new WeakMap(); // one for each device
+/** The same on a graphics card, as a promise. */
+async function exposeOnCard(device, { n, rows, reach, half, profile, edges, waves, cells }) {
+  if (!pipelines.has(device)) {
+    pipelines.set(device, device.createComputePipelineAsync({ layout: "auto", compute: { module: device.createShaderModule({ code: SHADER }), entryPoint: "main" } }));
+  }
+  const pipeline = await pipelines.get(device);
+  const { STORAGE, UNIFORM, COPY_DST, COPY_SRC, MAP_READ } = GPUBufferUsage;
+  const made = [];
+  const buffer = (usage, size) => made[made.push(device.createBuffer({ size, usage })) - 1];
+  const filled = (usage, data) => {
+    const b = buffer(usage | COPY_DST, data.byteLength);
+    device.queue.writeBuffer(b, 0, data);
+    return b;
+  };
+  try {
+    const head = new ArrayBuffer(32);
+    const [all, tail] = endsOf(profile);
+    new Uint32Array(head).set([n, rows, edges, Number(profile === "gauss")]);
+    new Float32Array(head).set([reach, half, all, tail], 4);
+    const of = new Float32Array(waves.length * edges * EACH);
+    waves.forEach((v, k) => of.set(v, k * edges * EACH));
+    const [once, twice] = tableOf(profile);
+    const missing = new Float32Array(2 * (REACH / FINE + 1));
+    for (let i = 0; i <= REACH / FINE; i++) missing.set([all - once[i], all * i * FINE - twice[i]], 2 * i);
+    const size = 16 * waves.length * rows * n;
+    const [out, copy] = [buffer(STORAGE | COPY_SRC, size), buffer(COPY_DST | MAP_READ, size)];
+    const entries = [filled(UNIFORM, head), filled(STORAGE, of), filled(STORAGE, Float32Array.from(cells)), filled(STORAGE, missing), out].map((b, binding) => ({ binding, resource: { buffer: b } }));
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }));
+    pass.dispatchWorkgroups(ceil(n / 8), ceil(rows / 8), waves.length);
+    pass.end();
+    encoder.copyBufferToBuffer(out, 0, copy, 0, size);
+    device.queue.submit([encoder.finish()]);
+    await copy.mapAsync(GPUMapMode.READ);
+    return new Float32Array(copy.getMappedRange()).slice();
+  } finally {
+    for (const b of made) b.destroy();
+  }
+}
+return { EACH, expose, exposeInRust, exposeOnCard };
+})();
+
+// demos/parts/spdc.js
+const m_demos_parts_spdc_js = (() => {
+// The lab of photon pairs from a crystal, without its pictures: which crystals it has, where their pairs go, and pairs drawn by chance. The physics is in js/crystals.js.
+
+const { LIGHT, colours, cut, exchange, fallBy, joint, matchAngle, matchPeriod, matching, meanMatching, pairOf, purity, rate, ring, scaled, schmidt, turn } = m_js_crystals_js;
+const { expose, exposeInRust, exposeOnCard } = m_demos_parts_spdc_camera_js;
+
+const { PI, abs, cos, exp, floor, hypot, log, max, min, sin, sqrt } = Math;
+const DEGREE = PI / 180;
+const NANO = 1e-3; // nanometres in micrometres
+const MILLI = 1e3; // and millimetres
+
+/**
+ * The crystals to choose from. `knob` is what tunes them: the angle of the optic axis in degrees, or for a poled one its temperature. `limits` has what the settings can be, and
+ * `start` what they are to begin with: the pump in nm, the period in µm, the length in mm, and the filter in nm, 1000 for none.
+ */
+const SOURCES = {
+  bbo1: { words: "BBO, type I", crystal: "bbo", type: "I", limits: { angle: [24, 40], pump: [340, 450] }, start: { pump: 405, angle: 29.3, length: 2, filter: 1000, bandwidth: 2 } },
+  bbo2: { words: "BBO, type II", crystal: "bbo", type: "II", limits: { angle: [36, 56], pump: [340, 450] }, start: { pump: 351, angle: 49.7, length: 2, filter: 8, bandwidth: 1 } },
+  ktp2: { words: "Poled KTP, type II", crystal: "ktp", type: "II", limits: { period: [8, 15.5], pump: [395, 430] }, start: { pump: 405, period: 10, temperature: 60, length: 10, filter: 10, bandwidth: 0.1 } },
+  ktp0: { words: "Poled KTP, type 0", crystal: "ktp", type: "0", limits: { period: [3, 4.6], pump: [395, 430] }, start: { pump: 405, period: 3.5, temperature: 33, length: 10, filter: 1000, bandwidth: 0.1 } },
+  tele: { words: "Poled KTP, type II, for fibres", crystal: "ktp", type: "II", limits: { period: [42, 48], pump: [740, 840] }, start: { pump: 791, period: 44.95, temperature: 25, length: 20, filter: 40, bandwidth: 0.5 } },
+  ln0: { words: "Poled lithium niobate, type 0", crystal: "mgln", type: "0", limits: { period: [17, 23], pump: [740, 830] }, start: { pump: 782, period: 19.5, temperature: 100, length: 10, filter: 1000, bandwidth: 0.5 } },
+  kdp2: { words: "KDP, type II", crystal: "kdp", type: "II", limits: { angle: [60, 76], pump: [390, 440] }, start: { pump: 415, angle: 67.76, length: 5, filter: 1000, bandwidth: 4 } },
+};
+const NONE = 1000; // a filter that lets everything through
+const poled = (p) => Boolean(SOURCES[p.source].limits.period);
+const typeOf = (p) => SOURCES[p.source].type;
+const pulsed = (p) => p.pulse === "pulses";
+/** Which range a setting has for this crystal. */
+const limitsOf = (name) => (p) => SOURCES[p.source].limits[name] ?? { angle: [20, 80], period: [3, 50] }[name];
+
+const made = (p, more = {}) => {
+  const { crystal, type } = SOURCES[p.source];
+  return { crystal, type, angle: poled(p) ? PI / 2 : p.angle * DEGREE, temperature: p.temperature, period: poled(p) ? p.period : Infinity, ...more };
+};
+const cutOf = (p, more) => cut(made(p, more));
+/** The settings that make pairs of equal colours straight ahead, or null. */
+function matched(p) {
+  const pump = p.pump * NANO;
+  if (poled(p)) return { period: matchPeriod(made(p), { pump }) };
+  const angle = matchAngle(made(p), { pump });
+  return angle === null ? null : { angle: angle / DEGREE };
+}
+
+const profileOf = (p) => (poled(p) ? p.profile : "even");
+const BAND = [0.3, 0.7]; // what share of the pump's energy a photon can have and still be shown
+const FWHM = 2 * sqrt(2 * log(2));
+/**
+ * What the filter lets through: `windows` of shares of the pump's energy, and `pass(share)`, the odds that a photon with that share and its partner both get through. It is one filter
+ * in every picture, centred on the two colours of the pair that the detectors are set for, `signal` being the one in nm. For equal colours that is twice the laser's wavelength.
+ */
+function filterOf(p, signal = 2 * p.pump) {
+  if (p.filter >= NONE) return { windows: [BAND], pass: () => 1 };
+  const centres = [p.pump / signal, 1 - p.pump / signal];
+  const wide = centres.map((share) => (p.filter * share * share) / p.pump / FWHM); // a width in wavelength as one in share
+  const one = (share) => max(...centres.map((c, k) => exp(-(((share - c) / wide[k]) ** 2) / 2)));
+  const half = min(2 * max(...wide), 0.2);
+  const [a, b] = [min(...centres), max(...centres)];
+  return { windows: b - a < 2 * half ? [[a - half, b + half]] : [[a - half, a + half], [b - half, b + half]], pass: (share) => one(share) * one(1 - share) };
+}
+/** From the reddest to the bluest share that gets to the camera. */
+function bandOf(p, signal) {
+  const { windows } = filterOf(p, signal);
+  return [windows[0][0], windows[windows.length - 1][1]];
+}
+/** Those windows in some `n` steps of colour: for each its edges, and in the `cells` between them their middles and widths, against the mean width. */
+function stepsOf(p, signal, n) {
+  const { windows, pass } = filterOf(p, signal);
+  const each = Math.ceil(n / windows.length);
+  const mean = windows.reduce((sum, [a, b]) => sum + b - a, 0) / (each * windows.length);
+  return windows.map(([a, b]) => {
+    const edges = Array.from({ length: each + 1 }, (_, j) => a + ((b - a) * j) / each);
+    return {
+      edges,
+      cells: Array.from({ length: each }, (_, j) => {
+        const share = (edges[j] + edges[j + 1]) / 2;
+        return { share, wide: edges[j + 1] - edges[j], size: (weight(share) * pass(share) * (edges[j + 1] - edges[j])) / mean };
+      }),
+    };
+  });
+}
+
+/**
+ * Which pair the two detectors are set for. Where the light of twice the pump's wavelength comes out in rings, they stand on opposite sides of the pump, above and below the plane of
+ * the optic axis: there the two rings of type II cross. Otherwise both look along the pump, at the two colours that come out there. Null if the crystal does not match at all.
+ */
+function aimOf(it, p) {
+  const pump = p.pump * NANO;
+  const angle = ring(it, { pump, side: PI / 2 })[0];
+  if (angle) {
+    const q = (turn(2 * pump) * sin(angle)) / LIGHT;
+    return { signal: 2 * pump, q: [0, q], angle };
+  }
+  const list = colours(it, { pump, from: pump / 0.75, to: pump / 0.25 });
+  if (!list.length) {
+    // A little beside perfect matching still counts
+    const lag = (it.mismatch(turn(pump), turn(2 * pump)) * p.length * MILLI) / 2;
+    return abs(lag) < 1.6 ? { signal: 2 * pump, q: [0, 0], angle: 0 } : null;
+  }
+  return { signal: list.reduce((a, b) => (abs(pump / b - 0.5) < abs(pump / a - 0.5) - 1e-12 ? b : a)), q: [0, 0], angle: 0 };
+}
+
+// --- the camera ---------------------------------------------------------------------------------------------------------------------
+/** Points along each side of the camera's picture, and steps of colour in it. */
+const DETAIL = { coarse: [90, 30], usual: [170, 60], fine: [260, 100] };
+const WINDOWS = [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12];
+/** How far the camera sees to each side, in degrees: enough for most of the rings. */
+function windowOf(it, p, signal) {
+  const pump = p.pump * NANO;
+  const windows = p.filter >= NONE && it.signal !== it.idler ? [[0.47, 0.53]] : filterOf(p, signal).windows; // rings of type II soon leave any picture
+  const most = 12 * DEGREE;
+  const all = [];
+  for (const [low, high] of windows) for (let i = 0; i <= 8; i++) {
+    const wavelength = pump / (low + ((high - low) * (i + 0.5)) / 9);
+    for (const side of [0, PI / 2, PI]) all.push(...ring(it, { pump, signal: wavelength, side, most }));
+  }
+  all.sort((a, b) => a - b);
+  // Without rings: how far a spot reaches whose Δk·L/2 grows as q²L/(2k)
+  const spot = sqrt((4 * it.index(it.signal, 2 * pump) * pump) / (PI * p.length * MILLI)) * 1.5;
+  const need = max(all.length ? 1.25 * all[floor(0.7 * (all.length - 1))] : 0, spot) / DEGREE;
+  return WINDOWS.find((v) => v >= need) ?? 12;
+}
+
+/**
+ * Δk·L/2 for light of one colour in all directions, for a photon with this share of the pump's energy: `numbers` are Δk straight ahead, and how kz of the photon and of its partner, which goes the
+ * other way, fall for the sines of the photon's angles outside. `which` is the photon that is seen, "signal" or "idler".
+ */
+function lags(it, p, which) {
+  const omega = turn(p.pump * NANO);
+  const other = which === "signal" ? "idler" : "signal";
+  const half = (p.length * MILLI) / 2;
+  const straight = it.k(it.pump, omega) - it.order(p.pump * NANO) * it.grating;
+  return (share) => {
+    const [w, rest] = [share * omega, (1 - share) * omega];
+    const base = straight - it.k(it[which], w) - it.k(it[other], rest);
+    const [here, there] = [scaled(it.fall(it[which], w), w / LIGHT), scaled(it.fall(it[other], rest), -w / LIGHT)];
+    return Object.assign((x, y) => (base + fallBy(here, x, y) + fallBy(there, x, y)) * half, { numbers: [base, ...here, ...there] });
+  };
+}
+/** How much light of a colour each bit of the screen gets, but for the matching: ω₁ω₂ for the pair and (ω/c)² for the bit's share of directions. */
+const weight = (share) => share ** 3 * (1 - share);
+
+/** What there is to work out for the camera, as parts/spdc-camera.js takes it. `hue(u)` is the colour for u from −1 to 1 across the band, and `signal` what the filter is centred on, in nm. */
+function cameraJob(it, p, hue, wide, signal) {
+  const [n, CELLS] = DETAIL[p.detail];
+  const [low, high] = bandOf(p, signal);
+  const kinds = it.signal === it.idler ? ["signal"] : ["signal", "idler"];
+  const steps = stepsOf(p, signal, CELLS);
+  const all = steps.flatMap(({ edges }) => edges);
+  const waves = kinds.map((kind) => Float64Array.from(all.map(lags(it, p, kind)).flatMap((f) => f.numbers)));
+  const cells = Float64Array.from(steps.flatMap((step) => [[-1, 0, 0, 0], ...step.cells.map(({ size, share }) => [size, ...hue((2 * (share - low)) / (high - low) - 1)])]).flat());
+  // The picture is the same above and below the plane of the optic axis
+  return { n, rows: n / 2, reach: sin(wide * DEGREE), half: (p.length * MILLI) / 2, profile: profileOf(p), edges: all.length, waves, cells, kinds, wide };
+}
+/** What a camera far behind the crystal sees, out of a job and what came of it: for each kind of photon the light at each point, and in `rgb` its colours. */
+function developed({ n, rows, kinds, wide }, points) {
+  const rgb = new Float32Array(3 * n * n);
+  const out = {};
+  let top = 0;
+  kinds.forEach((kind, k) => {
+    const light = (out[kind] = new Float64Array(n * n));
+    for (let b = 0; b < rows; b++) for (let a = 0; a < n; a++) {
+      const from = 4 * ((k * rows + b) * n + a);
+      for (const to of [b * n + a, (n - 1 - b) * n + a]) {
+        light[to] = points[from];
+        for (let i = 0; i < 3; i++) rgb[3 * to + i] += points[from + 1 + i];
+      }
+      top = max(top, points[from]);
+    }
+  });
+  return { n, wide, kinds, rgb, top, ...out };
+}
+function camera(...given) {
+  const job = cameraJob(...given);
+  return developed(job, expose(job));
+}
+
+/**
+ * Draws pairs for the camera, all of which at least one photon lands in the picture: a photon from the light that the picture gets, with a colour, and its partner from what the pump has left
+ * over. A pair that lands with both photons could be drawn from either, so half of those are drawn again.
+ */
+function throwerOf(it, p, seen, random, signal) {
+  const { n, wide, kinds } = seen;
+  const profile = profileOf(p);
+  const sums = new Float64Array(kinds.length * n * n);
+  let all = 0;
+  kinds.forEach((kind, k) => seen[kind].forEach((v, i) => (sums[k * n * n + i] = all += v)));
+  if (!(all > 0)) return null;
+  const steps = stepsOf(p, signal, DETAIL[p.detail][1]);
+  const maps = kinds.map((kind) => steps.map(({ edges }) => edges.map(lags(it, p, kind))));
+  const reach = sin(wide * DEGREE);
+  const [omega, spot] = [turn(p.pump * NANO), p.waist];
+  const normal = () => sqrt(-2 * log(1 - random())) * cos(2 * PI * random());
+  const draw = () => {
+    const u = random() * all;
+    let [a, b] = [0, sums.length - 1];
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (sums[m] <= u) a = m + 1;
+      else b = m;
+    }
+    const kind = floor(a / (n * n));
+    a -= kind * n * n;
+    const x = ((2 * ((a % n) + random())) / n - 1) * reach;
+    const y = ((2 * (floor(a / n) + random())) / n - 1) * reach;
+    const parts = [];
+    let sum = 0;
+    steps.forEach(({ cells }, k) => {
+      let last = maps[kind][k][0](x, y);
+      cells.forEach((cell, j) => {
+        const next = maps[kind][k][j + 1](x, y);
+        parts.push([(sum += cell.size * meanMatching(last, next, profile)), cell]);
+        last = next;
+      });
+    });
+    const v = random() * sum;
+    const cell = (parts.find(([s]) => s >= v) ?? parts[parts.length - 1])[1];
+    const share = cell.share + (random() - 0.5) * cell.wide;
+    // The pump is a beam as wide as its waist, so it is not all one direction, and the partner has that too
+    const [q, r] = [(share * omega) / LIGHT, ((1 - share) * omega) / LIGHT];
+    const [X, Y] = [x, y].map((v) => (-q * v + normal() / spot) / r / reach);
+    return kind ? { share: 1 - share, x: X, y: Y, X: x / reach, Y: y / reach } : { share, x: x / reach, y: y / reach, X, Y };
+  };
+  const inside = (x, y) => abs(x) < 1 && abs(y) < 1;
+  return () => {
+    let pair = draw();
+    while (inside(pair.x, pair.y) && inside(pair.X, pair.Y) && random() < 0.5) pair = draw();
+    return pair;
+  };
+}
+
+// --- tuning ---------------------------------------------------------------------------------------------------------------------------
+const knobOf = (p) => (poled(p) ? p.tune : "angle");
+/** From where to where the picture of the tuning goes. */
+function tuningRange(p) {
+  const knob = knobOf(p);
+  const [low, high] = knob === "temperature" ? [20, SOURCES[p.source].crystal === "mgln" ? 200 : 150] : limitsOf(knob)(p);
+  if (knob === "temperature") return [low, high];
+  // A window that stays put while the knob moves through it: a sixth of the whole range to each side, in steps of a sixth
+  const wide = (high - low) / 3;
+  const from = low + (wide / 2) * min(4, max(0, Math.round((p[knob] - low - wide / 2) / (wide / 2))));
+  return [from, from + wide];
+}
+/** How much of each colour comes out straight ahead at each place of the knob, and at the present one how much at each angle and straight ahead. Rows go from blue to red. */
+function tuningOf(it, p, [columns, rows] = [260, 240]) {
+  const profile = profileOf(p);
+  const pump = p.pump * NANO;
+  const omega = turn(pump);
+  const knob = knobOf(p);
+  const [from, to] = tuningRange(p);
+  const half = (p.length * MILLI) / 2;
+  const at = (v) => cutOf({ ...p, [knob]: v });
+  // As tall as the curves need, in steps so that it stays put
+  let need = 0;
+  for (let i = 0; i <= 12; i++) {
+    for (const l of colours(at(from + ((to - from) * i) / 12), { pump, from: pump / 0.72, to: pump / 0.28 })) need = max(need, abs(pump / l - 0.5));
+  }
+  const reach = [0.004, 0.01, 0.02, 0.05, 0.1, 0.2].find((v) => v >= 1.05 * need) ?? 0.2;
+  const share = (j) => 0.5 + reach * (1 - (2 * j) / rows);
+  const straight = (cutting, order) => {
+    const kp = cutting.k(cutting.pump, omega) - order * cutting.grating;
+    const lag = new Float64Array(rows + 1);
+    for (let j = 0; j <= rows; j++) lag[j] = (kp - cutting.k(cutting.signal, share(j) * omega) - cutting.k(cutting.idler, (1 - share(j)) * omega)) * half;
+    return lag;
+  };
+  const same = it.signal === it.idler;
+  const map = new Float64Array(columns * rows);
+  const lagAt = Array.from({ length: columns + 1 }, (_, i) => {
+    const cutting = at(from + ((to - from) * i) / columns);
+    return straight(cutting, cutting.order(pump));
+  });
+  const flip = (a, j) => a[rows - j];
+  for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) {
+    const four = [lagAt[i][j], lagAt[i][j + 1], lagAt[i + 1][j], lagAt[i + 1][j + 1]];
+    let v = meanMatching(min(...four), max(...four), profile);
+    if (!same) {
+      const back = [flip(lagAt[i], j), flip(lagAt[i], j + 1), flip(lagAt[i + 1], j), flip(lagAt[i + 1], j + 1)];
+      v += meanMatching(min(...back), max(...back), profile);
+    }
+    map[j * columns + i] = v;
+  }
+  // Now by angle, in the plane of the optic axis
+  const most = WINDOWS.find((v) => v >= 1.2 * windowOf(it, { ...p, filter: NONE })) ?? 12;
+  const fan = new Float64Array(columns * rows);
+  for (const kind of same ? ["signal"] : ["signal", "idler"]) {
+    const of = lags(it, p, kind);
+    const maps = Array.from({ length: rows + 1 }, (_, j) => of(share(j)));
+    const x = (i) => sin(((2 * i) / columns - 1) * most * DEGREE);
+    const grid = maps.map((f) => Float64Array.from({ length: columns + 1 }, (_, i) => f(x(i), 0)));
+    for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) {
+      const four = [grid[j][i], grid[j][i + 1], grid[j + 1][i], grid[j + 1][i + 1]];
+      fan[j * columns + i] += meanMatching(min(...four), max(...four), profile);
+    }
+  }
+  const lag = straight(it, it.order(pump));
+  const line = Float64Array.from({ length: rows }, (_, j) => meanMatching(lag[j], lag[j + 1], profile) + (same ? 0 : meanMatching(flip(lag, j), flip(lag, j + 1), profile)));
+  return { columns, rows, knob, from, to, reach, map, fan, most, line };
+}
+
+// --- the joint spectrum, and polarisations ----------------------------------------------------------------------------------------------
+const JOINT = 96;
+const optionsOf = (p, aim) => ({
+  pump: p.pump * NANO, width: pulsed(p) ? p.bandwidth * NANO : 1e-9, length: p.length * MILLI, signal: aim.signal, q: aim.q,
+  filter: p.filter >= NONE ? Infinity : p.filter * NANO, profile: profileOf(p),
+});
+function jointOf(it, p, aim) {
+  const options = optionsOf(p, aim);
+  const pair = pairOf(it, options);
+  let f = joint(it, { n: JOINT, ...options });
+  // A pump of one colour makes a line without width, and a long crystal under a broad pump nearly one. It is drawn as wide as a point of the picture, and what is worked out isn't
+  const [line, edge] = [(0.75 * f.step) / pair.wide, (f.step * pair.steep(f.reach)) / 1.6];
+  const thin = line > 1 || edge > 1;
+  if (thin) f = joint(it, { n: JOINT, ...options, reach: f.reach, width: options.width * max(line, 1), length: options.length / max(edge, 1) });
+  const pure = pulsed(p) ? purity(it, options) : null;
+  const weights = pure !== null && pure > 0.09 && !thin ? schmidt(f).weights.slice(0, 12) : null;
+  const sums = new Float64Array(f.f.length);
+  let all = 0;
+  f.f.forEach((v, i) => (sums[i] = all += v * v));
+  return { ...f, thin, pure, weights, sums };
+}
+const DELAYS = 121;
+/** The dip that the two photons of a pair make at a half mirror, against how much longer the signal's way is, in fs. */
+function dipOf(it, p, aim) {
+  const same = exchange(it, optionsOf(p, aim), pulsed(p) ? {} : { sums: 1 });
+  // How long the overlap lasts: where it has gone for good
+  const span = max(4 * abs(same.apart), 4 / max(jointWidth(it, p, aim), 1e-6));
+  const reach = [1, 1.5, 2, 3, 5, 7].map((v) => v * 10 ** floor(Math.log10(span))).find((v) => v >= span) ?? 10 ** (floor(Math.log10(span)) + 1);
+  const curve = Float64Array.from({ length: DELAYS }, (_, i) => (1 - same(((2 * i) / (DELAYS - 1) - 1) * reach).re) / 2);
+  return { reach, curve, apart: same.apart, same };
+}
+function jointWidth(it, p, aim) {
+  const pair = pairOf(it, optionsOf(p, aim));
+  // The half width at half height, by steps that grow
+  const top = matching(pair.lag(pair.s0, pair.i0), pair.profile) ** 2 || 1;
+  let v = 1e-6;
+  while (v < 0.5 && matching(pair.lag(pair.s0 + v, pair.i0 - v), pair.profile) ** 2 * exp(-((v / pair.fs) ** 2)) > top / 2) v *= 1.08;
+  return v;
+}
+
+/** The crystal's own delay between the two photons, in fs, and what a compensator after it that is a share of its length leaves: the overlap that makes the polarisations entangled. */
+function twinsOf(it, p, aim) {
+  const same = exchange(it, optionsOf(p, aim), pulsed(p) ? {} : { sums: 1 });
+  const delay = 2 * same.apart * (p.compensate / 100) - same.apart; // from the middle of the crystal, 0 is half its length made good
+  const { re, im } = same(same.apart + delay);
+  const alike = min(hypot(re, im), 1);
+  return { apart: same.apart, delay, alike, arrivals: arrivalsOf(it, p, aim, same.apart, delay) };
+}
+const TIMES = 160;
+/** How the difference between the two arrivals is spread, with the signal in one arm, and with the signal in the other: `[ps, one, other]`, each with 1 for its highest. */
+function arrivalsOf(it, p, aim, apart, delay) {
+  const options = optionsOf(p, aim);
+  const pair = pairOf(it, options);
+  const width = jointWidth(it, p, aim);
+  const reach = max(3.2 * abs(apart), 5 / width);
+  const n = 320;
+  const far = min(30 * width, 0.5 * min(pair.s0, pair.i0));
+  const sums = pulsed(p) ? [-1.5, 0, 1.5] : [0];
+  const list = sums.map((o) => Array.from({ length: n }, (_, m) => {
+    const v = ((2 * (m + 0.5)) / n - 1) * far;
+    return [v, pair.amplitude(pair.s0 + (o * pair.wide) / 2 + v, pair.i0 + (o * pair.wide) / 2 - v)];
+  }));
+  const one = new Float64Array(TIMES);
+  const times = Float64Array.from({ length: TIMES }, (_, i) => ((2 * i) / (TIMES - 1) - 1) * reach);
+  const at = (t) => list.reduce((sum, part, j) => {
+    let [a, b] = [0, 0];
+    for (const [v, f] of part) {
+      a += f * cos(v * t);
+      b += f * sin(v * t);
+    }
+    return sum + (j === 1 || sums.length === 1 ? 1 : 0.32) * (a * a + b * b);
+  }, 0);
+  // Signal minus idler: the middle of the crystal's pairs come `apart` apart, less what the compensator takes off
+  const shift = delay;
+  times.forEach((t, i) => (one[i] = at(t - shift)));
+  const top = max(...one, 1e-30);
+  return { reach, one: one.map((v) => v / top), other: Float64Array.from({ length: TIMES }, (_, i) => one[TIMES - 1 - i] / top) };
+}
+/** The chance that both photons pass their polarisers, set to angles a and b, for a pair that is one H and one V either way round with this much of the amplitude in common. */
+const bothPass = (a, b, alike) => ((cos(a) * sin(b)) ** 2 + (sin(a) * cos(b)) ** 2 + 2 * alike * cos(a) * sin(b) * sin(a) * cos(b)) / 2;
+/** The most that such a state gives in a Bell test, by Horodecki's rule. */
+const bellOf = (alike) => 2 * sqrt(1 + alike * alike);
+const ANGLES = 37;
+
+// --- a run ----------------------------------------------------------------------------------------------------------------------------
+const SWEEP = 14; // seconds for the second polariser to turn by half a circle
+const LOOK = ["exposure", "paint", "rate"];
+
+class Spdc {
+  due = 0;
+  n = 0;
+  constructor(params, { random = Math.random, hue, gpu = null, rows = null, by = "js" }) {
+    if (by === "rust" && !rows) throw new Error("this browser's WebAssembly has no SIMD, which the camera needs");
+    Object.assign(this, { params, random, hue });
+    // Only the camera's picture is slow enough to be worth another way
+    this.instead = by === "js" || params.show === "rings" ? null : { backend: "js", why: "only the camera's picture is worked out by it" };
+    // Another one for every crystal and laser, by which a picture knows that it has to be drawn again. A number would not do: runs in a worker would count anew
+    this.id = JSON.stringify(Object.entries(params).filter(([k]) => !LOOK.includes(k) && k !== "polariser"));
+    this.it = cutOf(params);
+    this.aim = aimOf(this.it, params);
+    this.told = this.#told();
+    this.latest = [];
+    const { show } = params;
+    if (show === "rings") {
+      const { signal } = this.told;
+      const job = cameraJob(this.it, params, hue, params.zoom === "auto" ? windowOf(this.it, params, signal) : Number(params.zoom), signal);
+      const points = job.n ** 2;
+      this.shots = new Float32Array(3 * points);
+      this.kinds = [new Float32Array(points), new Float32Array(points)];
+      this.landed = 0;
+      const see = (light) => {
+        this.seen = developed(job, light);
+        this.throw = throwerOf(this.it, params, this.seen, random, signal);
+      };
+      if (gpu) this.ready = exposeOnCard(gpu, job).then(see).then(() => this.advance(0)); // with the pairs that were asked for meanwhile
+      else see(rows ? exposeInRust(rows, job) : expose(job));
+    } else if (show === "tuning") this.tuning = tuningOf(this.it, params);
+    else if (this.aim && show === "joint") {
+      this.joint = jointOf(this.it, params, this.aim);
+      const { reach, curve, apart } = dipOf(this.it, params, this.aim);
+      this.dip = { reach, curve, apart };
+      this.dots = [];
+    } else if (this.aim && show === "twins" && typeOf(params) === "II") {
+      this.twins = twinsOf(this.it, params, this.aim);
+      this.each = Array.from({ length: ANGLES }, () => [0, 0]);
+    }
+  }
+  /** Numbers for any picture. */
+  #told() {
+    const { it, aim, params: p } = this;
+    const pump = p.pump * NANO;
+    const lag = (it.mismatch(turn(pump), turn(2 * pump)) * p.length * MILLI) / 2;
+    const out = { lag, share: matching(lag, profileOf(p)) ** 2, matched: Boolean(aim), walkOff: it.walkOff(it.pump, pump) / DEGREE };
+    const { from, to } = it.of;
+    out.beyond = pump < from || Boolean(aim && 1 / (1 / pump - 1 / aim.signal) > to);
+    if (!aim) return out;
+    const idler = 1 / (1 / pump - 1 / aim.signal);
+    Object.assign(out, { signal: aim.signal / NANO, idler: idler / NANO, angle: aim.angle / DEGREE });
+    out.width = (jointWidth(it, p, aim) * 2 * aim.signal ** 2) / (2 * PI * LIGHT) / NANO;
+    const delay = (it.groupIndex(it.signal, aim.signal) - it.groupIndex(it.idler, idler)) / LIGHT;
+    out.delay = delay * p.length * MILLI;
+    if (it.of.d && !aim.angle && profileOf(p) === "even") {
+      const power = p.power * 1e-3;
+      out.rate = rate(it, { pump, length: p.length * MILLI, power, waist: p.waist, signal: aim.signal, filter: p.filter >= NONE ? Infinity : p.filter * NANO });
+      out.each = pulsed(p) ? out.rate / (p.repetition * 1e6) : out.rate * 1e-9; // pairs in a pulse, or in a nanosecond
+      out.stays = p.length * MILLI < 2 * PI * p.waist ** 2 * it.index(it.pump, pump) / pump; // twice Rayleigh's length
+    }
+    return out;
+  }
+  set(params, changed) {
+    if (!changed.every((k) => LOOK.includes(k) || (k === "polariser" && this.params.show !== "twins"))) return false;
+    this.params = params;
+    return true;
+  }
+  get t() {
+    return this.due;
+  }
+  get bin() {
+    const s = ((this.n / this.params.rate) % SWEEP) / SWEEP;
+    return Math.round((s < 0.5 ? 2 * s : 2 - 2 * s) * (ANGLES - 1));
+  }
+  advance(by) {
+    this.due += by;
+    if (this.shots && !this.seen) return;
+    while (this.n < floor(this.due + 1e-6)) {
+      this.n++;
+      if (this.throw) this.#land();
+      else if (this.joint) this.#find();
+      else if (this.twins) this.#ask();
+    }
+  }
+  #land() {
+    const pair = this.throw();
+    const every = max(1, Math.ceil(this.params.rate / 2));
+    if (this.n % every === 0) this.latest = [...this.latest.slice(-2), { n: this.n, ...pair }];
+    const [low, high] = bandOf(this.params, this.told.signal);
+    const PIXELS = this.seen.n;
+    [[pair.x, pair.y, pair.share], [pair.X, pair.Y, 1 - pair.share]].forEach(([x, y, share], k) => {
+      const [a, b] = [floor(((x + 1) / 2) * PIXELS), floor(((y + 1) / 2) * PIXELS)];
+      if (a < 0 || b < 0 || a >= PIXELS || b >= PIXELS) return;
+      const i = b * PIXELS + a;
+      const c = this.hue(((share - low) / (high - low)) * 2 - 1);
+      for (let j = 0; j < 3; j++) this.shots[3 * i + j] += c[j];
+      this.kinds[k][i]++;
+      this.landed++;
+    });
+  }
+  #find() {
+    const { sums, n } = this.joint;
+    const u = this.random() * sums[sums.length - 1];
+    let [a, b] = [0, sums.length - 1];
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (sums[m] <= u) a = m + 1;
+      else b = m;
+    }
+    this.dots.push([(floor(a / n) + this.random()) / n, ((a % n) + this.random()) / n]);
+    if (this.dots.length > 1200) this.dots.shift();
+  }
+  #ask() {
+    const { bin, params: p, twins } = this;
+    const chance = bothPass(p.polariser * DEGREE, (bin * PI) / (ANGLES - 1), twins.alike);
+    this.each[bin][0]++;
+    if (this.random() < chance) this.each[bin][1]++;
+  }
+  frame() {
+    const { id, n, told, latest, seen, shots, kinds, landed, tuning, joint: f, dip, dots, twins, each } = this;
+    return { id, n, told, latest, seen, shots, kinds, landed, tuning, joint: f, dip, dots, twins, each, bin: twins ? this.bin : 0, alive: Boolean(this.throw) };
+  }
+}
+return { DEGREE, SOURCES, NONE, poled, typeOf, pulsed, limitsOf, cutOf, matched, filterOf, bandOf, aimOf, DETAIL, windowOf, cameraJob, developed, camera, throwerOf, knobOf, tuningRange, tuningOf, JOINT, optionsOf, jointOf, dipOf, twinsOf, bothPass, bellOf, ANGLES, Spdc };
+})();
+
+// demos/parts/spdc-view.js
+const m_demos_parts_spdc_view_js = (() => {
+// The pictures of the photon pair lab: the crystal with its beams, how well it matches, and four large pictures of what comes out.
+
+const { axes, even } = m_demos_kit_axes_js;
+const { phaseColour } = m_demos_kit_colour_js;
+const { NIGHT, SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { light } = m_demos_parts_spectra_js;
+const { ANGLES, DEGREE, NONE, SOURCES, bandOf, bothPass, limitsOf, poled, pulsed, typeOf } = m_demos_parts_spdc_js;
+
+const { PI, abs, cos, exp, floor, max, min, round, sin, sqrt } = Math;
+
+/** A colour for each place in the band that is shown, from −1 for the reddest photon to 1 for the bluest. Not the true one: most of this light is infrared. */
+const hue = (u) => light(u < 0 ? 545 - 105 * u : 545 - 110 * u);
+const byte = (v) => {
+  const c = min(max(v, 0), 1);
+  return 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+};
+const ink = (rgb, a = 1) => `rgb(${rgb.map((v) => round(byte(v))).join(" ")} / ${a})`;
+const bytes = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
+const nm = (v) => (v >= 1000 ? `${(v / 1000).toFixed(3)} µm` : `${v.toFixed(1)} nm`);
+const time = (fs) => (abs(fs) >= 995 ? `${signed(fs / 1000, abs(fs) < 9950 ? 2 : 1)} ps` : `${signed(fs, 0)} fs`);
+
+
+const TITLE = 18;
+/** Ticks for wavelengths on an axis that goes by frequency, from the red end: `axes` wants values that grow along it, so they are taken with a minus sign. */
+const reversed = (at, ends, most) => ({ at: (v) => at(-v), ticks: even(...ends, most).map(([v, words]) => [-v, words]) });
+/** The same along the bottom, where `axes` goes from left to right. */
+const backwards = (...of) => (({ at, ticks }) => ({ at, ticks: ticks.reverse() }))(reversed(...of));
+/** Where everything goes: the crystal, its matching, and the large picture. Beside each other if there is room, or the first two in a row above it. */
+function layout({ w, h, room = 0, head = 0 }) {
+  const top = head ? head + 6 : 6;
+  const free = h - top - (room ? room + 6 : 6);
+  if (w > 1.3 * free && w > 560) {
+    const side = max(190, min(0.32 * w, 330));
+    const upper = 0.56 * free;
+    return { crystal: [10, top, side, upper], match: [10, top + upper + 6, side, free - upper - 6], main: [side + 22, top, w - side - 32, free] };
+  }
+  const strip = min(max(0.26 * free, 92), 150);
+  const left = 0.58 * (w - 16);
+  return { crystal: [8, top, left, strip], match: [8 + left + 8, top, w - left - 24, strip], main: [8, top + strip + 8, w - 16, free - strip - 8] };
+}
+const small = (c, theme) => {
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "left";
+};
+const title = (c, theme, words, [x, y, w]) => {
+  small(c, theme);
+  while (words && c.measureText(words).width > w) words = words.replace(/[, ]*[^, ]+$/, "");
+  c.fillText(words, x, y + 12);
+};
+
+// --- the crystal ------------------------------------------------------------------------------------------------------------------------
+/** The crystal from above, with its optic axis or its poling, the laser from the left, and the pairs. Angles of the light outside are drawn six times as large. */
+function crystal(c, { frame, params: p, theme, t, hands, keep }, box) {
+  const [x, y, w, h] = box;
+  const { told } = frame;
+  const { crystal: name } = SOURCES[p.source];
+  title(c, theme, `${{ bbo: "BBO", kdp: "KDP", ktp: "KTP", mgln: "LiNbO₃" }[name]}, ${p.length < 10 ? p.length.toFixed(1) : round(p.length)} mm`, box);
+  const [cx, cy] = [x + 0.42 * w, y + TITLE + (h - TITLE) / 2];
+  const wide = min(0.34 * w, 26 + 40 * sqrt(p.length / 10));
+  const tall = min(0.62 * (h - TITLE), 0.6 * w);
+  c.save();
+  c.beginPath();
+  c.rect(x, y + TITLE - 2, w, h - TITLE + 2);
+  c.clip();
+  // The laser, whose colour is always bluer than its pairs
+  const pump = ink(hue(1).map((v) => v * 0.9));
+  const pulses = pulsed(p);
+  if (pulses) {
+    polyline(c, [[x, cy], [x + w, cy]], ink(hue(1), 0.3), 2);
+    for (let i = 0; i < 9; i++) {
+      const at = x + (((i / 9 + 0.05 * t / max(p.rate, 1)) % 1) + 1) % 1 * w;
+      disc(c, at, cy, 3.2, pump);
+    }
+  } else polyline(c, [[x, cy], [x + w, cy]], pump, 2.6);
+  // The pairs
+  const out = [cx + wide / 2, cy];
+  const long = x + w - out[0];
+  if (told.matched) {
+    const band = bandOf(p, told.signal);
+    const place = (l) => (2 * (p.pump / l - band[0])) / (band[1] - band[0]) - 1;
+    const lean = max(min(6 * told.angle * DEGREE, 0.6), told.angle ? 0.1 : 0.05);
+    [[told.signal, -1], [told.idler, 1]].forEach(([l, side]) => {
+      const u = max(-1, min(1, place(l)));
+      const colour = hue(u);
+      const [ex, ey] = [out[0] + long, out[1] + side * long * lean];
+      const g = c.createLinearGradient(...out, ex, ey);
+      g.addColorStop(0, ink(colour, 0.75));
+      g.addColorStop(1, ink(colour, 0.12));
+      c.beginPath();
+      c.moveTo(...out);
+      c.lineTo(ex, ey - 0.09 * long);
+      c.lineTo(ex, ey + 0.09 * long);
+      c.closePath();
+      c.fillStyle = g;
+      c.fill();
+    });
+  }
+  // The block
+  c.fillStyle = theme.sheer(0.55);
+  c.fillRect(cx - wide / 2, cy - tall / 2, wide, tall);
+  c.fillStyle = theme.veil(0.1);
+  c.fillRect(cx - wide / 2, cy - tall / 2, wide, tall);
+  c.save();
+  c.beginPath();
+  c.rect(cx - wide / 2, cy - tall / 2, wide, tall);
+  c.clip();
+  if (poled(p)) {
+    const [low, high] = limitsOf("period")(p);
+    const n = round(12 - (4 * (p.period - low)) / (high - low));
+    const one = wide / n;
+    for (let i = 0; i < n; i++) {
+      const left = cx - wide / 2 + i * one;
+      if (i % 2) {
+        c.fillStyle = theme.veil(0.14);
+        c.fillRect(left, cy - tall / 2, one, tall);
+      }
+      const [mid, up] = [left + one / 2, i % 2 ? 1 : -1];
+      for (const at of [-0.3, 0.3]) {
+        const m = cy + at * tall;
+        polyline(c, [[mid, m - 6 * up], [mid, m + 6 * up]], theme.soft, 1.2);
+        polyline(c, [[mid - 2.5, m + 2.5 * up], [mid, m + 6 * up], [mid + 2.5, m + 2.5 * up]], theme.soft, 1.2);
+      }
+    }
+  } else {
+    const a = p.angle * DEGREE;
+    const far = wide + tall;
+    const step = 11;
+    for (let k = -far; k <= far; k += step) {
+      const [ox, oy] = [cx - k * sin(a), cy - k * cos(a)];
+      polyline(c, [[ox - far * cos(a), oy + far * sin(a)], [ox + far * cos(a), oy - far * sin(a)]], theme.veil(0.28), 1);
+    }
+  }
+  c.restore();
+  polyline(c, [[cx - wide / 2, cy - tall / 2], [cx + wide / 2, cy - tall / 2], [cx + wide / 2, cy + tall / 2], [cx - wide / 2, cy + tall / 2], [cx - wide / 2, cy - tall / 2]],
+    keep.turning ? theme.strong : theme.soft, 1.5);
+  if (!poled(p)) {
+    const a = p.angle * DEGREE;
+    const r = 0.52 * min(tall, 1.6 * wide);
+    polyline(c, [[cx - r * cos(a), cy + r * sin(a)], [cx + r * cos(a), cy - r * sin(a)]], theme.strong, 2.2);
+    polyline(c, Array.from({ length: 13 }, (_, i) => [cx + 0.55 * r * cos((a * i) / 12), cy - 0.55 * r * sin((a * i) / 12)]), theme.strong, 1.2);
+  }
+  c.restore();
+  small(c, theme);
+  c.fillStyle = theme.ink;
+  c.textAlign = "center";
+  const words = poled(p) ? `${p.period.toFixed(2)} µm, ${p.temperature.toFixed(0)} °C` : `optic axis at ${p.angle.toFixed(2)}°`;
+  if (tall / 2 + 16 < (h - TITLE) / 2 + 8) c.fillText(words, min(max(cx, x + c.measureText(words).width / 2), x + w), cy + tall / 2 + 14);
+  if (hands && !poled(p) && w > 220) {
+    c.fillStyle = theme.soft;
+    c.textAlign = "right";
+    c.fillText("drag to turn", x + w, y + 12);
+  }
+}
+
+/** sin²x/x² with a mark where the crystal is for equal colours straight ahead, and the arrows that should close. */
+function match(c, { frame, params: p, theme }, box) {
+  const [x, y, w, h] = box;
+  const { told } = frame;
+  title(c, theme, w > 230 ? "Matching, for equal colours straight ahead" : "Matching", box);
+  const low = h < 150;
+  const [top, base] = [y + TITLE + 6, y + h - (low ? 14 : 26)];
+  const arrows = low ? 0 : 0.34 * (base - top);
+  const reach = 4 * PI;
+  const xOf = (v) => x + w / 2 + (v / reach) * (w / 2 - 4);
+  const yOf = (v) => base - v * (base - top - arrows - 4);
+  polyline(c, [[x, base], [x + w, base]], theme.rule, 1);
+  const curve = (v) => (abs(v) < 1e-6 ? 1 : p.profile === "gauss" && poled(p) ? exp((-v * v) / 3) : (sin(v) / v) ** 2);
+  polyline(c, Array.from({ length: 161 }, (_, i) => {
+    const v = ((2 * i) / 160 - 1) * reach;
+    return [xOf(v), yOf(curve(v))];
+  }), theme.soft, 1.6);
+  const off = abs(told.lag) > reach;
+  const at = max(-reach, min(reach, told.lag));
+  if (off) {
+    const s = Math.sign(at);
+    polyline(c, [[xOf(at) - 9 * s, base - 10], [xOf(at) - 2 * s, base - 5], [xOf(at) - 9 * s, base]], theme.strong, 2);
+  } else {
+    polyline(c, [[xOf(at), base], [xOf(at), yOf(curve(at))]], theme.strong, 1.5);
+    disc(c, xOf(at), yOf(curve(at)), 5, theme.strong, theme.paper, 1.5);
+  }
+  small(c, theme);
+  c.textAlign = "center";
+  if (!low) c.fillText(w > 230 ? "Δk · half the length" : "Δk · L/2", x + w / 2, base + 24);
+  for (const [v, words] of [[-2 * PI, "−2π"], [0, "0"], [2 * PI, "2π"]]) c.fillText(words, xOf(v), base + 12);
+  if (!arrows) return;
+  // The wave vectors, end to end. Their difference is far too small to see, so it is drawn as large as its phase
+  const line = [top + 8, top + 22];
+  const [from, to] = [x + 6, x + w - 34];
+  const gap = max(-26, min(26, told.lag * 3));
+  const arrow = (a, b, v, colour) => {
+    polyline(c, [[a, v], [b, v]], colour, 2.4);
+    polyline(c, [[b - 6, v - 4], [b, v], [b - 6, v + 4]], colour, 2.4);
+  };
+  arrow(from, to, line[0], ink(hue(1)));
+  const part = poled(p) ? 0.1 : 0;
+  const end = to - gap;
+  const mid = from + ((end - from) * (1 - part)) / 2;
+  const third = from + (end - from) * (1 - part);
+  arrow(from, mid, line[1], ink(hue(0.15)));
+  arrow(mid, third, line[1], ink(hue(-0.15)));
+  if (part) arrow(third, end, line[1], theme.soft);
+  if (abs(gap) > 1.5) {
+    c.fillStyle = theme.veil(0.22);
+    c.fillRect(min(to, end), line[0] - 7, abs(gap), line[1] - line[0] + 14);
+    c.fillStyle = theme.ink;
+    c.textAlign = "left";
+    c.fillText("Δk", max(to, end) + 4, (line[0] + line[1]) / 2 + 4);
+  }
+}
+
+// --- what the camera sees ---------------------------------------------------------------------------------------------------------------
+/** A square as large as fits, with `under` points left below it and `beside` to its left. */
+function squareIn([x, y, w, h], { beside = 8, under = 34, over = TITLE } = {}) {
+  const side = max(40, min(w - beside - 6, h - over - under));
+  return [x + beside + (w - beside - 6 - side) / 2, y + over + (h - over - under - side) / 2, side];
+}
+function colourBar(c, theme, p, [low, high], [x, y, w]) {
+  const n = 60;
+  for (let i = 0; i < n; i++) {
+    c.fillStyle = ink(hue(1 - (2 * (i + 0.5)) / n));
+    c.fillRect(x + (i * w) / n, y, w / n + 0.6, 7);
+  }
+  small(c, theme);
+  const share = (u) => high - (high - low) * u;
+  let last = -Infinity;
+  for (const [u, side] of [[0, "left"], [0.5, "center"], [1, "right"]]) {
+    c.textAlign = side;
+    const words = nm(p.pump / share(u)).replace(".0 nm", " nm");
+    const wide = c.measureText(words).width;
+    const from = x + u * w - { left: 0, center: wide / 2, right: wide }[side];
+    if (from < last + 6) continue;
+    c.fillText(words, x + u * w, y + 19);
+    last = from + wide;
+  }
+}
+function rings(c, { frame, params: p, theme, t, keep, still }, box) {
+  const { seen, shots, kinds, latest, landed } = frame;
+  const [x, y, side] = squareIn(box);
+  const long = p.exposure === "long";
+  title(c, theme, `What a camera far behind the crystal sees, ${seen.wide}° to each side`, box);
+  const two = seen.kinds.length === 2;
+  const apart = p.paint === "polarisation" && two;
+  const pair = theme.apart.slice(0, 2).map((v) => bytes(v));
+  // What counts as bright: for a long exposure its brightest point, and for single photons what a point of the picture would have on average, or a single one
+  const top = long ? 0.55 * seen.top || 1 : max(1, (3 * landed) / 4000);
+  pixels(c, {
+    width: seen.n, height: seen.n, at: [x, y, side, side], smooth: long, keep: (keep.camera ??= {}), key: long ? `${frame.id} ${p.paint} ${theme.name}` : null,
+    fill: (data) => {
+      for (let i = 0; i < seen.n ** 2; i++) {
+        for (let k = 0; k < 3; k++) {
+          const v = apart ? pair[0][k] * (long ? seen.signal[i] : kinds[0][i]) + pair[1][k] * (long ? seen.idler[i] : kinds[1][i]) : (long ? seen.rgb : shots)[3 * i + k];
+          data[4 * i + k] = byte(1.25 * (1 - exp((-1.6 * v) / top)));
+        }
+        data[4 * i + 3] = 255;
+      }
+    },
+  });
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1;
+  c.strokeRect(x, y, side, side);
+  const at = (u, v) => [x + ((u + 1) / 2) * side, y + ((1 - v) / 2) * side];
+  c.save();
+  c.beginPath();
+  c.rect(x, y, side, side);
+  c.clip();
+  const [mx, my] = at(0, 0);
+  for (const [a, b] of [[1, 0], [0, 1]]) for (const s of [-1, 1]) polyline(c, [[mx + 3 * s * a, my + 3 * s * b], [mx + 7 * s * a, my + 7 * s * b]], NIGHT.white, 1);
+  const age = (it) => (still ? 0.35 : (t - it.n) / p.rate);
+  for (const it of still ? latest.slice(-1) : latest) {
+    const a = max(0, 1 - age(it) / 1.6);
+    if (!a) continue;
+    const [one, other] = [at(it.x, it.y), at(it.X, it.Y)];
+    polyline(c, [one, other], NIGHT.white, 1.1 * a, [3, 4]);
+    const [low, high] = bandOf(p, frame.told.signal);
+    [[one, it.share], [other, 1 - it.share]].forEach(([q, share], k) => {
+      const colour = apart ? pair[k] : hue(((share - low) / (high - low)) * 2 - 1);
+      disc(c, ...q, 5.5, ink(colour, a), `rgb(255 255 255 / ${a})`, 1.5);
+    });
+  }
+  c.restore();
+  if (apart) {
+    small(c, theme);
+    let left = x;
+    pair.forEach((rgb, k) => {
+      disc(c, left + 5, y + side + 12, 5, ink(rgb));
+      const words = [`Signal, ${poles(p)[0]}`, `idler, ${poles(p)[1]}`][k];
+      c.fillStyle = theme.ink;
+      c.fillText(words, left + 14, y + side + 16);
+      left += c.measureText(words).width + 28;
+    });
+  } else colourBar(c, theme, p, bandOf(p, frame.told.signal), [x, y + side + 7, side]);
+}
+/** What the polarisations of signal and idler are called. */
+const poles = (p) => (typeOf(p) === "II" ? (poled(p) ? ["horizontal", "vertical"] : ["extraordinary", "ordinary"]) : typeOf(p) === "I" ? ["ordinary", "ordinary"] : ["vertical", "vertical"]);
+
+// --- colours ----------------------------------------------------------------------------------------------------------------------------
+/** Where the three pictures that share the axis of colours are. */
+function rows([x, y, w, h]) {
+  const left = 46;
+  const under = 32;
+  const [top, tall] = [y + TITLE + 2, h - TITLE - under - 2];
+  const free = w - left - 14;
+  const wide = free > 380 ? [0.42, 0.42, 0.16] : [0.5, 0.5, 0];
+  const gap = 12;
+  const line = wide[2] ? free * wide[2] - gap : 0;
+  const one = (free - line - (line ? 2 : 1) * gap) / 2;
+  return { map: [x + left, top, one, tall], fan: [x + left + one + gap, top, one, tall], line: line ? [x + left + 2 * (one + gap), top, line, tall] : null };
+}
+const KNOBS = { angle: ["Angle of the optic axis", (v) => `${+v.toFixed(2)}°`], temperature: ["Temperature / °C", (v) => String(round(v))], period: ["Poling period / µm", (v) => String(+v.toFixed(3))] };
+function tuning(c, { frame, params: p, theme, keep }, box) {
+  const it = frame.tuning;
+  const at = rows(box);
+  const band = bandOf({ ...p, filter: NONE });
+  const colour = (j) => {
+    const share = 0.5 + it.reach * (1 - (2 * (j + 0.5)) / it.rows);
+    return hue(((share - band[0]) / (band[1] - band[0])) * 2 - 1);
+  };
+  // On a small stretch of the spectrum all would be green, so the hues are stretched with it
+  const stretched = (j) => hue(1 - (2 * (j + 0.5)) / it.rows);
+  const tone = it.reach < 0.1 ? stretched : colour;
+  const show = (data, box2, key) => pixels(c, {
+    width: it.columns, height: it.rows, at: box2, keep: (keep[key] ??= {}), key: `${frame.id} ${theme.name}`,
+    fill: (out) => {
+      for (let j = 0; j < it.rows; j++) {
+        const rgb = tone(j);
+        for (let i = 0; i < it.columns; i++) {
+          const v = 1.3 * (1 - exp(-2.2 * data[j * it.columns + i]));
+          const m = 4 * (j * it.columns + i);
+          for (let k = 0; k < 3; k++) out[m + k] = byte(1.6 * v * rgb[k]);
+          out[m + 3] = 255;
+        }
+      }
+    },
+  });
+  show(it.map, at.map, "map");
+  show(it.fan, at.fan, "fan");
+  small(c, theme);
+  c.fillText(at.map[2] < 190 ? "Straight ahead" : "Colours straight ahead, as it is tuned", at.map[0], box[1] + 12);
+  c.fillText(at.map[2] < 190 ? "To the sides" : "Colours at each angle, as it is now", at.fan[0], box[1] + 12);
+  const [, y, , h] = at.map;
+  const yOf = (l) => y + (0.5 - (p.pump / l - 0.5) / (2 * it.reach)) * h;
+  const ends = [p.pump / (0.5 + it.reach), p.pump / (0.5 - it.reach)];
+  const [name, words] = KNOBS[it.knob];
+  const xOf = (v) => at.map[0] + ((v - it.from) / (it.to - it.from)) * at.map[2];
+  axes(c, theme, at.map, {
+    bottom: { at: xOf, ticks: even(it.from, it.to, 4).map(([v]) => [v, words(v)]), name },
+    left: { ...reversed(yOf, ends, 7), name: "Wavelength / nm" },
+  });
+  axes(c, theme, at.fan, {
+    bottom: { at: (v) => at.fan[0] + (0.5 + v / (2 * it.most)) * at.fan[2], ticks: even(-it.most, it.most, 4).map(([v, s]) => [v, `${s}°`]), name: "Angle outside the crystal" },
+  });
+  const now = p[it.knob];
+  if (now >= it.from - 1e-9 && now <= it.to + 1e-9) {
+    const x = xOf(now);
+    polyline(c, [[x, y], [x, y + h]], NIGHT.white, 1.4);
+    disc(c, x, y + h, 5, NIGHT.white, NIGHT.black, 1.5);
+  }
+  if (!at.line) return;
+  const [lx, ly, lw, lh] = at.line;
+  small(c, theme);
+  c.fillText("Now, ahead", lx, box[1] + 12);
+  c.strokeStyle = theme.rule;
+  c.strokeRect(lx, ly, lw, lh);
+  const top = max(...it.line, 0.02);
+  it.line.forEach((v, j) => {
+    c.fillStyle = ink(tone(j));
+    c.fillRect(lx, ly + (j * lh) / it.rows, (0.94 * lw * v) / top, lh / it.rows + 0.5);
+  });
+}
+
+// --- the joint spectrum -----------------------------------------------------------------------------------------------------------------
+function none(c, theme, p, box, words) {
+  const [x, y, w, h] = box;
+  c.font = `15px ${SANS}`;
+  c.fillStyle = theme.ink;
+  c.textAlign = "center";
+  const lines = [];
+  for (const word of words.split(" ")) {
+    const last = lines.at(-1);
+    if (last && c.measureText(`${last} ${word}`).width < min(w - 20, 420)) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  lines.forEach((line, i) => c.fillText(line, x + w / 2, y + h / 2 + (i - lines.length / 2) * 21 + 10));
+}
+const LOST = "Nothing comes out here: no two colours that add up to the laser's keep in step with it. Turn the crystal, or press “Match it”.";
+/** The square on the left, or on top, and two charts. */
+function split([x, y, w, h], share = 0.6) {
+  if (w > 1.25 * h) {
+    const left = min(share * w, h + 30);
+    const each = h / 2 - 6;
+    return { big: [x, y, left, h], one: [x + left + 14, y, w - left - 14, each], two: [x + left + 14, y + each + 12, w - left - 14, each] };
+  }
+  const upper = min(0.62 * h, w);
+  const each = w / 2 - 8;
+  return { big: [x, y, w, upper], one: [x, y + upper + 8, each, h - upper - 8], two: [x + each + 16, y + upper + 8, each, h - upper - 8] };
+}
+const inner = ([x, y, w, h], { left = 34, under = 30, over = TITLE + 2 } = {}) => [x + left, y + over, max(20, w - left - 8), max(20, h - over - under)];
+
+function joint(c, { frame, params: p, theme, keep }, box) {
+  const { joint: f, dip, dots } = frame;
+  if (!f) return none(c, theme, p, box, LOST);
+  const at = split(box);
+  title(c, theme, "The colours of both photons, pair by pair", at.big);
+  const [x, y, side] = squareIn(at.big, { beside: 50, under: 34, over: TITLE + 26 });
+  const n = f.n;
+  const top = max(...f.f.map(abs));
+  pixels(c, {
+    width: n, height: n, at: [x, y, side, side], keep: (keep.joint ??= {}), key: `${frame.id} ${theme.name}`,
+    fill: (data) => {
+      const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
+      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+        const v = f.f[a * n + b] / top; // signal across, idler up
+        const m = 4 * ((n - 1 - b) * n + a);
+        const s = min(1, 1.15 * abs(v)) ** 1.5;
+        const rgb = v < 0 ? minus : plus;
+        for (let k = 0; k < 3; k++) data[m + k] = byte(theme.ground[k] * (1 - s) + rgb[k] * theme.look.strength * s);
+        data[m + 3] = 255;
+      }
+    },
+  });
+  c.globalAlpha = 0.6;
+  for (const [u, v] of dots) disc(c, x + u * side, y + (1 - v) * side, 1, theme.strong);
+  c.globalAlpha = 1;
+  const step = f.step;
+  const wave = (w) => (2 * PI * 299.792458) / w;
+  const ends = (list) => [wave(list[n - 1] + step / 2), wave(list[0] - step / 2)];
+  const place = (list) => (l) => ((wave(1) / l - list[0]) / step + 0.5) / n;
+  axes(c, theme, [x, y, side, side], {
+    bottom: { ...backwards((l) => x + place(f.s)(l) * side, ends(f.s), 4), name: "Signal / nm" },
+    left: { ...reversed((l) => y + (1 - place(f.i)(l)) * side, ends(f.i), 5), name: "Idler / nm" },
+  });
+  // What each photon has by itself
+  const [sums, others] = [new Float64Array(n), new Float64Array(n)];
+  f.f.forEach((v, i) => {
+    sums[floor(i / n)] += v * v;
+    others[i % n] += v * v;
+  });
+  const [a, b] = [max(...sums), max(...others)];
+  polyline(c, [...sums].map((v, i) => [x + ((i + 0.5) * side) / n, y - 3 - (20 * v) / a]), theme.soft, 1.4);
+  if (x + side + 26 < at.big[0] + at.big[2]) polyline(c, [...others].map((v, i) => [x + side + 3 + (20 * v) / b, y + side - ((i + 0.5) * side) / n]), theme.soft, 1.4);
+
+  // Schmidt's sum
+  title(c, theme, at.one[2] < 210 ? "What it is made of" : "Products of two shapes that it is made of", at.one);
+  const [bx, by, bw, bh] = inner(at.one);
+  if (f.weights) {
+    const all = f.weights.length;
+    axes(c, theme, [bx, by, bw, bh], { left: { at: (v) => by + bh * (1 - v), ticks: [[0, "0"], [0.5, "½"], [1, "1"]] } });
+    f.weights.forEach((v, i) => {
+      c.fillStyle = theme.bar;
+      c.fillRect(bx + ((i + 0.2) * bw) / all, by + bh * (1 - v), (0.6 * bw) / all, bh * v);
+    });
+    small(c, theme);
+    c.textAlign = "center";
+    c.fillText(`purity of one photon ${percent(f.pure)}`, bx + bw / 2, by + bh + 18);
+  } else none(c, theme, p, [bx - 20, by, bw + 20, bh], pulsed(p) ? (f.pure > 0.5 ? `Mostly one, with a purity of ${percent(f.pure)}` : f.pure ? `Some ${round(1 / f.pure)} that count` : "A great many, all small") : "Endlessly many: a laser of one colour ties the two photons' colours together");
+
+  title(c, theme, at.two[2] < 210 ? "At a half mirror" : "At a half mirror: how often they part", at.two);
+  const [dx, dy, dw, dh] = inner(at.two);
+  const big = dip.reach >= 1000;
+  axes(c, theme, [dx, dy, dw, dh], {
+    left: { at: (v) => dy + dh * (1 - v), ticks: [[0, "0"], [0.5, "½"], [1, "1"]] },
+    bottom: { at: (v) => dx + (0.5 + v / (2 * dip.reach)) * dw, ticks: even(-dip.reach, dip.reach, 4).map(([v]) => [v, signed(big ? v / 1000 : v, big && v % 1000 ? 1 : 0)]), name: big ? "Signal held back / ps" : "Signal held back / fs" },
+  });
+  polyline(c, [...dip.curve].map((v, i) => [dx + (i * dw) / (dip.curve.length - 1), dy + dh * (1 - v)]), theme.strong, 1.8);
+}
+
+// --- polarisations ----------------------------------------------------------------------------------------------------------------------
+function twins(c, { frame, params: p, theme }, box) {
+  const { twins: it, each, bin } = frame;
+  if (typeOf(p) !== "II") return none(c, theme, p, box, "In types 0 and I both photons always have the same polarisation, so there is nothing to entangle in it. Pick a crystal of type II.");
+  if (!it) return none(c, theme, p, box, LOST);
+  const tall = box[2] <= 1.15 * box[3];
+  const [x, y, w, h] = box;
+  const one = tall ? [x, y, w, 0.44 * h] : [x, y, w / 2 - 10, h];
+  const two = tall ? [x, y + 0.44 * h + 10, w, 0.56 * h - 10] : [x + w / 2 + 6, y, w / 2 - 6, h];
+  const [red, blue] = theme.apart;
+  title(c, theme, "Who comes first: left photon against right one", one);
+  const [ax, ay, aw, ah] = inner(one, { left: 10, over: TITLE + 22 });
+  const { reach, one: first, other } = it.arrivals;
+  const ps = reach >= 1500;
+  axes(c, theme, [ax, ay, aw, ah], {
+    bottom: { at: (v) => ax + (0.5 + v / (2 * reach)) * aw, ticks: even(-reach, reach, 4).map(([v]) => [v, signed(ps ? v / 1000 : v, ps && abs(v) % 1000 ? 1 : 0)]), name: ps ? "Left later than right / ps" : "Left later than right / fs" },
+  });
+  const words = poles(p).map((v) => v[0].toUpperCase());
+  [[first, red, `left ${words[0]}, right ${words[1]}`], [other, blue, `left ${words[1]}, right ${words[0]}`]].forEach(([list, colour, name], k) => {
+    const points = [...list].map((v, i) => [ax + (i * aw) / (list.length - 1), ay + ah * (1 - 0.9 * v)]);
+    c.beginPath();
+    c.moveTo(ax, ay + ah);
+    for (const q of points) c.lineTo(...q);
+    c.lineTo(ax + aw, ay + ah);
+    c.closePath();
+    c.globalAlpha = 0.32;
+    c.fillStyle = colour;
+    c.fill();
+    c.globalAlpha = 1;
+    polyline(c, points, colour, k ? 1.6 : 2.4, k ? [6, 4] : []);
+    small(c, theme);
+    disc(c, ax + 6 + k * (aw / 2), one[1] + TITLE + 9, 4.5, colour);
+    c.fillStyle = theme.ink;
+    c.fillText(name, ax + 15 + k * (aw / 2), one[1] + TITLE + 13);
+  });
+
+  title(c, theme, `Both pass, with the left polariser at ${round(p.polariser)}°`, two);
+  const [bx, by, bw, bh] = inner(two, { left: 38 });
+  const xOf = (v) => bx + (v / 180) * bw;
+  const yOf = (v) => by + bh * (1 - v / 0.55);
+  axes(c, theme, [bx, by, bw, bh], {
+    left: { at: yOf, ticks: [[0, "0"], [0.25, "¼"], [0.5, "½"]] },
+    bottom: { at: xOf, ticks: [0, 45, 90, 135, 180].map((v) => [v, `${v}°`]), name: "Right polariser" },
+  });
+  const line = (alike) => Array.from({ length: 91 }, (_, i) => [xOf(2 * i), yOf(bothPass(p.polariser * DEGREE, 2 * i * DEGREE, alike))]);
+  polyline(c, line(1), theme.rule, 1.3, [5, 5]);
+  polyline(c, line(it.alike), theme.soft, 1.6);
+  polyline(c, [[xOf((180 * bin) / (ANGLES - 1)), by], [xOf((180 * bin) / (ANGLES - 1)), by + bh]], theme.rule, 1);
+  each.forEach(([all, both], i) => {
+    if (!all) return;
+    const v = both / all;
+    const mean = (both + 1) / (all + 2);
+    const error = sqrt((mean * (1 - mean)) / (all + 3));
+    const at = xOf((180 * i) / (ANGLES - 1));
+    polyline(c, [[at, yOf(min(v + error, 0.55))], [at, yOf(max(v - error, 0))]], theme.strong, 1.3);
+    disc(c, at, yOf(min(v, 0.55)), i === bin ? 4.5 : 2.8, theme.strong);
+  });
+}
+
+function draw(c, state) {
+  const at = layout(state);
+  crystal(c, state, at.crystal);
+  match(c, state, at.match);
+  ({ rings, tuning, joint, twins })[state.params.show](c, state, at.main);
+}
+
+// --- by hand ----------------------------------------------------------------------------------------------------------------------------
+const inside = ([x, y, w, h], q, more = 0) => q.x >= x - more && q.x <= x + w + more && q.y >= y - more && q.y <= y + h + more;
+const pick = (state, q) => {
+  const { tuning: it } = state.frame;
+  const [x, , w] = rows(layout(state).main).map;
+  const v = it.from + min(1, max(0, (q.x - x) / w)) * (it.to - it.from);
+  return { [it.knob]: v };
+};
+const done = (_, { keep }) => {
+  const had = Boolean(keep.turning || keep.tuning);
+  keep.turning = null;
+  keep.tuning = false;
+  return had;
+};
+const hand = {
+  down(q, state, view) {
+    const at = layout(state);
+    const p = state.params;
+    if (!poled(p) && inside(at.crystal, q)) {
+      state.keep.turning = { from: q, angle: p.angle };
+      return true;
+    }
+    if (p.show === "tuning" && inside(rows(at.main).map, q, 6)) {
+      state.keep.tuning = true;
+      view.set(pick(state, q));
+      return true;
+    }
+    return false;
+  },
+  move(q, state, view) {
+    const { turning, tuning: on } = state.keep;
+    if (turning) view.set({ angle: round(100 * (turning.angle + ((q.x - turning.from.x) - (q.y - turning.from.y)) / 40)) / 100 });
+    else if (on) view.set(pick(state, q));
+    return Boolean(turning || on);
+  },
+  up: done,
+  cancel: done,
+};
+return { time, hue, nm, layout, poles, KNOBS, draw, hand };
+})();
+
+// demos/spdc.js
+const m_demos_spdc_js = (() => {
+// Where photon pairs come from: a crystal that splits a laser's photons in two, and what turning, heating and poling it does to their directions, their colours and what they share.
+// The physics is in js/crystals.js, the runs in parts/spdc.js and the pictures in parts/spdc-view.js.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { count, percent, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { NONE, SOURCES, Spdc, bellOf, limitsOf, matched, poled, pulsed, typeOf } = m_demos_parts_spdc_js;
+const { draw, hand, hue, nm, poles, time } = m_demos_parts_spdc_view_js;
+
+const { PI, abs } = Math;
+const only = (...views) => (p) => views.includes(p.show);
+const START = SOURCES.bbo1.start;
+const rates = (v) => (v >= 1e6 ? `${(v / 1e6).toPrecision(3)} million` : count(Number(v.toPrecision(3))));
+
+/** What there is to say of the crystal as it is, in one or two sentences. */
+function tale({ told, joint, twins }, p) {
+  const type = typeOf(p);
+  if (!told.matched && p.show !== "tuning") {
+    return `Now no two colours that add up to the laser's stay in step with it all through the crystal, so what one slice makes the next takes away again, and almost nothing comes out${p.show === "rings" ? ". The picture shows the little there is, brightened" : ""}.`;
+  }
+  if (p.show === "rings") {
+    if (told.angle) {
+      return type === "I"
+        ? `The laser is ${abs(told.lag) > 0.5 ? "out of step with pairs that go straight on, but in step with pairs that lean to the sides, so they" : "just in step with pairs that go straight on. Other pairs"} come out in cones, one for each colour. The two photons of a pair are always on opposite sides, and the redder one is further out.`
+        : type === "II"
+          ? "The two photons have different polarisations, so the crystal bends their cones apart. Where the two rings of equal colours cross, nobody can say which photon is which, and there the pairs are entangled."
+          : "Poled this way, the crystal lets pairs lean to the sides, in cones.";
+    }
+    return type === "II" ? "Pairs of these two colours go straight on with the laser. Each colour that is let through has a ring of its own for each polarisation." : "Pairs go straight on with the laser. A little cooler or warmer, and the spot opens to a ring or splits into two colours.";
+  }
+  if (p.show === "tuning") {
+    return poled(p)
+      ? "Warmth changes how fast each colour runs through the crystal, and so which pairs stay in step. The flipped domains make up for the rest. The two colours always add up to the laser's photon: as one moves to the blue, the other moves to the red."
+      : "The angle between the laser and the crystal's optic axis sets how fast the laser runs, and so which pairs stay in step with it. The two colours always add up to the laser's photon: as one moves to the blue, the other moves to the red.";
+  }
+  if (p.show === "joint") {
+    if (!pulsed(p)) return "The laser has one exact colour, so the two photons' colours add up to it exactly: know one, and you know the other. The pair is entangled in colour. But whoever finds one photon and does not ask for its colour leaves the other in a mixture.";
+    return joint.pure > 0.8
+      ? `Here the short pulses and the crystal together make a round spot: the colour of one photon tells little about the other's. Find one photon, and the other is in nearly one pure state, ${percent(joint.pure)}.`
+      : `Pulses have a spread of colours, so the two no longer have to add up exactly. How far the spot is from round says how much the two still tell of each other. One photon by itself has a purity of ${joint.pure === null ? "nearly nothing" : percent(joint.pure)}.`;
+  }
+  if (type !== "II") return "Both photons always leave with the same polarisation here. To entangle polarisations, laboratories put two such crystals behind each other, one turned by 90°, or go through one crystal both ways.";
+  return twins.alike > 0.9
+    ? "Whether the left photon is the one or the other polarisation leaves no trace in time or colour, so both are true at once, and the coincidences follow the entangled state's curve."
+    : told.signal && abs(told.signal - told.idler) > told.width
+      ? "The two photons have different colours, and each colour goes with one polarisation. That alone tells which is which, so little is left of the entanglement, whatever the delay."
+      : "The two polarisations run through the crystal at different speeds, so the arrival times tell which photon is which, and the entanglement is hidden. Another crystal half as long, turned by 90°, takes that trace away.";
+}
+
+const it_ = define({
+  name: "spdc",
+  title: "Photon pairs from a crystal",
+  tab: "Photon pairs",
+  line: "Turn or heat a crystal until it splits laser light into pairs of photons.",
+  shape: "desk",
+  modes: "show",
+  backends: ["js", "rust", "webgpu"], // for the camera's picture
+  thumb: { from: 0, to: 14, seconds: 7, width: 640, hold: 0 },
+  groups: [["crystal", "Crystal"], ["laser", "Laser"], ["pairs", "Pairs"]],
+  params: {
+    show: choice("Large picture", [["rings", "Rings"], ["tuning", "Colours"], ["joint", "Joint spectrum"], ["twins", "Polarisation"]], "rings", { group: "crystal" }),
+    source: choice("Crystal", Object.entries(SOURCES).map(([k, v]) => [k, v.words]), "bbo1", { group: "crystal", brings: (v) => ({ ...SOURCES[v].start }) }),
+    angle: range("Angle between laser and optic axis", [20, 80, 0.01], START.angle, { group: "crystal", when: (p) => !poled(p), limits: limitsOf("angle"), text: (v) => `${v.toFixed(2)}°` }),
+    period: range("Poling period", [3, 48, 0.001], 10, { group: "crystal", when: poled, limits: limitsOf("period"), text: (v) => `${v.toFixed(3)} µm` }),
+    temperature: range("Temperature", [20, 200, 0.1], 25, { group: "crystal", when: poled, limits: (p) => [20, SOURCES[p.source].crystal === "mgln" ? 200 : 150], text: (v) => `${v.toFixed(1)} °C` }),
+    length: range("Length of the crystal", [0.3, 40, 0.1], START.length, { group: "crystal", log: true, text: (v) => `${v.toFixed(1)} mm` }),
+    pump: range("Wavelength of the laser", [340, 840, 0.1], START.pump, { group: "laser", limits: limitsOf("pump"), text: (v) => `${v.toFixed(1)} nm` }),
+    pulse: choice("The laser is", [["cw", "Continuous"], ["pulses", "In short pulses"]], "cw", { group: "laser" }),
+    bandwidth: range("Its spectrum is as wide as", [0.05, 15, 0.01], START.bandwidth, { group: "laser", log: true, when: pulsed, text: (v) => `${v < 1 ? v.toFixed(2) : v.toFixed(1)} nm` }),
+    power: range("Power", [0.1, 500, 0.1], 1, { group: "laser", log: true, text: (v) => `${v < 10 ? v.toFixed(1) : Math.round(v)} mW` }),
+    waist: range("Radius of the beam", [20, 1000, 1], 150, { group: "laser", log: true, text: (v) => `${Math.round(v)} µm` }),
+    exposure: choice("The camera", [["long", "Long exposure"], ["single", "Photon by photon"]], "long", { group: "pairs", when: only("rings") }),
+    paint: choice("Colour shows", [["hue", "Wavelength"], ["polarisation", "Polarisation"]], "hue", { group: "pairs", when: (p) => p.show === "rings" && typeOf(p) === "II" }),
+    rate: choice("Pairs shown each second", [[2, "2"], [100, "100"], [2000, "2,000"]], 100, { group: "pairs" }),
+    filter: range("Filter before the detectors", [0.5, NONE, 0.1], START.filter, { group: "pairs", log: true, text: (v) => (v >= NONE ? "none" : `${v < 10 ? v.toFixed(1) : Math.round(v)} nm wide`) }),
+    compensate: range("Compensator behind the crystal", [0, 100, 1], 50, { group: "pairs", when: (p) => p.show === "twins" && typeOf(p) === "II", text: (v) => `${Math.round(v)}% of its length` }),
+    polariser: range("Left polariser", [0, 90, 1], 45, { group: "pairs", when: (p) => p.show === "twins" && typeOf(p) === "II", text: (v) => `${Math.round(v)}°` }),
+    tune: choice("What is tuned", [["temperature", "Temperature"], ["period", "Poling period"]], "temperature", { group: "crystal", when: (p) => p.show === "tuning" && poled(p) }),
+    profile: choice("Strength along the crystal", [["even", "The same throughout"], ["gauss", "Rises and falls"]], "even", {
+      group: "crystal", advanced: true, when: poled, note: "Domains of unlike lengths can make a crystal act weakly at its ends. The side lobes go, and one photon can be purer.",
+    }),
+    zoom: choice("The camera sees to each side", [["auto", "Enough"], [0.5, "½°"], [1, "1°"], [2, "2°"], [4, "4°"], [8, "8°"], [12, "12°"]], "auto", { group: "pairs", advanced: true, when: only("rings") }),
+    detail: choice("How fine the camera's picture is", [["coarse", "Coarse"], ["usual", "Usual"], ["fine", "Fine"]], "usual", { advanced: true, group: "pairs", when: only("rings"), note: "Points of the picture and steps of colour. Nothing else depends on it." }),
+    repetition: range("Pulses each second", [1, 1000, 1], 80, { group: "laser", advanced: true, log: true, when: pulsed, text: (v) => `${Math.round(v)} million`, note: "Only for how many pairs a pulse makes." }),
+  },
+  presets: {
+    "A rainbow of cones": { source: "bbo1", ...SOURCES.bbo1.start, show: "rings", exposure: "long" },
+    "Two rings that cross": { source: "bbo2", ...SOURCES.bbo2.start, show: "rings", exposure: "long", paint: "polarisation" },
+    "Tuned by heat": { source: "ktp0", ...SOURCES.ktp0.start, show: "tuning", tune: "temperature" },
+    "Entangled polarisations": { source: "bbo2", ...SOURCES.bbo2.start, show: "twins", pulse: "cw", compensate: 50, polariser: 45, rate: 2000 },
+    "A pure single photon": { source: "tele", ...SOURCES.tele.start, show: "joint", pulse: "pulses", bandwidth: 0.6, profile: "gauss", filter: NONE },
+    "Pure without filters, 2008": { source: "kdp2", ...SOURCES.kdp2.start, show: "joint", pulse: "pulses" },
+  },
+  buttons: [
+    { label: "Match it", main: true, set: (p) => ({ ...p, ...matched(p) }) },
+  ],
+  clock: { unit: "pairs", step: 1, pace: (p) => p.rate, quick: { detail: "coarse" } },
+  still: (p) => (p.show === "rings" ? 400 : 1200),
+  simulate: (p, given) => new Spdc(p, { ...given, hue }),
+  readings: ({ n, told, joint, twins }) => ({
+    pairs: n, mismatch: told.lag, matching: told.share, signal: told.signal ?? null, idler: told.idler ?? null, angle: told.angle ?? null, width: told.width ?? null, walkOff: told.walkOff, delay: told.delay ?? null,
+    rate: told.rate ?? null, purity: joint?.pure ?? null, overlap: twins?.alike ?? null, concurrence: twins?.alike ?? null,
+  }),
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "A laser runs through a crystal, whose optic axis or poled domains are drawn in it, and light of two colours comes out. Below, how well the crystal matches. Large, one of four pictures: the rings of light that a camera behind the crystal sees, the colours that come out as the crystal is tuned and at each angle, the colours of both photons of each pair, or the arrival times and coincidences of two polarisations.",
+    }),
+  },
+  words: [
+    STORY,
+    "A photon of the laser becomes two. Their energies add up to its energy, and their momenta to its momentum, so one of the pair tells of the other. In glass or water that cannot be: blue light runs slower than red, and the sum never comes out. A crystal can treat two polarisations differently, or have its domains flipped every few micrometres, and make up for it.",
+  ],
+  tell: (frame, p) => {
+    const { told, joint, twins, n } = frame;
+    const row = [];
+    if (told.matched) {
+      row.push(["Signal and idler", `${nm(told.signal)} and ${nm(told.idler)}`]);
+      row.push([told.angle ? "They leave at" : "They leave", told.angle ? `${told.angle.toFixed(2)}° to either side` : "straight ahead"]);
+      row.push(["Width of their spectrum", told.width < 1 ? `${told.width.toFixed(2)} nm` : `${told.width.toFixed(1)} nm`]);
+      if (typeOf(p) === "II") row.push(["The crystal pulls them apart by", time(abs(told.delay))]);
+    }
+    if (abs(told.walkOff) > 0.01) row.push(["The laser's energy walks off by", `${abs(told.walkOff).toFixed(2)}°`]);
+    if (told.rate) {
+      row.push(["Pairs into one beam", `${rates(told.rate)} a second${told.stays ? "" : ", too many: the beam does not stay this narrow"}`]);
+      const each = told.each;
+      row.push([pulsed(p) ? "Pairs in each pulse" : "Pairs in each nanosecond", `${each < 1e-3 ? each.toExponential(1).replace("e-", " · 10⁻").replace(/⁻(\d+)$/, (_, d) => `⁻${[...d].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")}`) : each.toFixed(3)}${each > 0.1 ? ", so often two at once" : ""}`]);
+    }
+    if (twins) row.push(["Bell value S, at best", `${bellOf(twins.alike).toFixed(2)}, 2 without entanglement`]);
+    if (told.beyond) row.push(["Beyond what was measured", "the index formula is stretched past its range here"]);
+    row.push(["Pairs shown", count(n)]);
+    return {
+      story: tale(frame, p),
+      figure: joint?.pure ? [percent(joint.pure), "is how pure one photon is when the other has been found"]
+        : twins ? [percent(twins.alike), "of the entanglement is left between the two polarisations"]
+          : [percent(told.share), `of the best, for pairs of equal colour straight ahead. They are out of step by ${signed(told.lag / PI, abs(told.lag) < 31 ? 2 : 0)} π`],
+      key: { rings: p.paint === "polarisation" && typeOf(p) === "II" ? `Colours: ${poles(p)[0]} and ${poles(p)[1]} polarisation.` : "Colours stand for wavelengths, as the bar says. Most of this light is infrared.", tuning: "Colours stand for wavelengths. Most of this light is infrared.",
+        joint: "Here hue is the phase of the amplitude: one hue where it is positive, the other where it is negative.", twins: "Shaded: the two ways round. Dashed below: complete entanglement." }[p.show],
+      rows: row,
+    };
+  },
+  notes: [
+    ["Keeping in step", "All through the crystal the laser makes a little light of two new colours. What is made early and what is made late only add up if the new waves travel in step with the laser's. How far they are out of step at the end is Δk·L, and the brightness goes as sin²x/x² of half of that. A longer crystal is brighter and pickier."],
+    ["Turn it, heat it, flip it", "In BBO and KDP the laser has the polarisation whose speed depends on the angle to the optic axis, so turning the crystal sets it. In KTP and lithium niobate the sign of the crystal's response is flipped every few micrometres, just when the light has got out of step. Warmth then does the fine tuning."],
+    ["Types", "In type 0 all three waves have the same polarisation. In type I the pair has the other one than the laser. In type II the two photons have one each."],
+    ["The rings", "Each point adds up all colours that reach it, with plane waves for the laser. For type II the ring of the extraordinary light leans towards the optic axis, which here lies in the horizontal plane. In “Photon by photon” each dot is drawn from the same odds, and its partner a moment later on the other side, blurred by the spread of directions in the laser's beam."],
+    ["The detectors", "For the joint spectrum and the polarisations two detectors stand where the pairs of equal colours go: on opposite sides, above and below the laser, if there is a ring, and otherwise straight ahead. The filter is centred on the two colours of that pair, in every picture."],
+    ["Which came first", "In type II one photon is faster. A pair is born anywhere in the crystal, so the head start is anything from nothing to the whole length's worth. A second crystal of half the length, turned by 90°, moves the middle of that to 0, and then both stories look alike."],
+    ["How many pairs", "For the poled crystals the number is worked out for a laser and a collected beam that stay as narrow as they are all through the crystal, from a published formula that agreed within 1% to a third with three measurements. For the rings of BBO no such number is given, nor for a strength that rises and falls."],
+    ["What the model leaves out", "One pair at a time: the more power, the more often two pairs come at once, and at very high power the light is squeezed light and not pairs. The crystal has no losses and no reflections. Its response has the same strength in all directions shown. Focusing, and the walk-off that makes rings patchy in thick crystals, are left out of the pictures."],
+    ["Where the numbers come from", "Refractive indices: BBO from Tamošauskas and others (2018), KDP from Zernike (1964), KTP from Kato and Takaoka (2002) with Emanueli and Arie (2003) for warmth, lithium niobate with 5% magnesium oxide from Gayer and others (2008). Other published formulas for the same crystals move a matching temperature by some 10 to 30 °C. So a real crystal is tuned until it works."],
+  ],
+});
+return { default: it_ };
+})();
+
 // demos/starlight.js
 const m_demos_starlight_js = (() => {
 // Name that star: the light of a star with its dark lines, the bright lines of a few elements under it, and a clock. Whose lines are in
@@ -51780,22 +56210,1197 @@ function chart(c, { frame: { sides, shift, half }, w, h, theme }) {
 return { default: it_, MAP, scales, pulseOf, matrix, imprint, windows, fringes, solve, Superposed, waveform };
 })();
 
+// demos/parts/teleport-steps.js
+const m_demos_parts_teleport_steps_js = (() => {
+// What the pictures of teleporting a cat and of swapping entanglement share.
+
+const { SANS, disc, glow } = m_demos_kit_draw_js;
+
+/** The steps of a run in a row, `[[number, words], …]`, with the one that is on in bright. Where there is no room for all, that one alone. */
+function step(c, { w, y, theme, list, now }) {
+  c.font = `13px ${SANS}`;
+  c.textBaseline = "middle";
+  const words = list.map(([n, text]) => (n ? `${n}  ${text}` : text));
+  const wide = words.map((text) => c.measureText(text).width);
+  const gap = 26;
+  const all = wide.reduce((a, b) => a + b, 0) + gap * (list.length - 1);
+  if (all > w - 24) {
+    c.textAlign = "center";
+    c.fillStyle = theme.ink;
+    c.fillText(list.length > 1 ? `${list[now][0]} of ${list.length}: ${list[now][1]}` : list[now][1], w / 2, y);
+    return;
+  }
+  c.textAlign = "left";
+  let x = (w - all) / 2;
+  words.forEach((text, i) => {
+    c.fillStyle = i === now ? theme.strong : theme.rule;
+    c.fillText(text, x, y);
+    x += wide[i] + gap;
+  });
+}
+
+/** How large a gate is drawn this many seconds after it acted: it grows at once, springs back and swings out. It is 1 at rest. */
+const bounce = (since) => {
+  if (!(since > 0 && since < 1)) return 1;
+  return 1 + 0.45 * (since < 0.1 ? Math.sin(5 * Math.PI * since) : Math.exp(-5.5 * (since - 0.1)) * Math.cos(6 * Math.PI * (since - 0.1)));
+};
+/** The flash of a measurement, this many seconds after it: a light that goes out, and a ring that runs out to the radius `r`. */
+function flash(c, x, y, r, theme, since) {
+  const u = since / 0.55;
+  if (!(u >= 0 && u < 1)) return;
+  c.save();
+  c.globalAlpha *= (1 - u) ** 2;
+  glow(c, x, y, r * 1.1, theme);
+  disc(c, x, y, r * (0.35 + 0.65 * Math.sqrt(u)), null, theme.strong, 1.5);
+  c.restore();
+}
+/** From 0 to 1 with a soft start and end, over `lasts` seconds. */
+const ease = (since, lasts) => {
+  const u = Math.min(Math.max(since / lasts, 0), 1);
+  return u * u * (3 - 2 * u);
+};
+
+/** Whether two qubits with this share of an entangled pair's correlation, and white noise for the rest, are entangled. */
+const bound = (share) => 3 * share > 1 + 1e-9;
+return { step, bounce, flash, ease, bound };
+})();
+
+// demos/parts/swapping.js
+const m_demos_parts_swapping_js = (() => {
+// Half of an entangled pair sent across, and entanglement swapped: one and the same act, told once from the end that receives and once from the middle.
+// `Swapping` is the run and draws nothing, `drawSwap` its picture. demos/teleportation.js is made of it. Only results are drawn by chance.
+
+const { SANS, count, disc, glow, polyline } = m_demos_kit_draw_js;
+const { qm } = m_demos_kit_qm_js;
+const { bound, bounce, ease, flash, step } = m_demos_parts_teleport_steps_js;
+
+const LASTS = 9; // seconds that a drawn run takes
+const HALF = { ask: 0.2, send: 0.36, turn: 0.6, there: 0.72, look: 0.8 };
+const FIRST = { ask: 0.24, look: 0.52, sort: 0.76 };
+const LAST = { look: 0.24, ask: 0.52, sort: 0.76 };
+const stepsOf = ({ send, order }) => (send === "half" ? HALF : order === "last" ? LAST : FIRST);
+const AXES = ["x", "y", "z"];
+const BITS = ["00", "01", "10", "11"];
+const GATES = ["–", "Z", "X", "Y"]; // what Bob does after each answer
+
+/** How the outer two qubits come out along x, y and z after each answer of the middle, a row each, with nothing done to them. */
+function expected({ send, quality, middle }) {
+  const q = quality / 100;
+  if (send === "half") return qm.teleport.swap(1, q); // the pair at home is perfect
+  if (middle === "together") return qm.teleport.swap(q, q);
+  return APART.map((s) => [0, 0, s * q * q]); // each looked at along z by itself: that says how the outer two are along z, and no more
+}
+/** How they come out where Bob has put his right, or with nobody told: one row for all runs. */
+const settled = (rows, told) => AXES.map((_, k) => rows.reduce((sum, row, answer) => sum + row[k] * (told ? turnOf(answer)[k] : 1), 0) / 4);
+const turnOf = (answer) => [0, 1, 2].map((k) => qm.teleport.fix([0, 1, 2].map((i) => +(i === k)), answer)[k]);
+const APART = [1, -1, -1, 1]; // whether the middle's two bits are the same, looked at one by one
+/** The signs that the runs of each heap are counted with: those of the entangled state that the answer names. Any fixed signs make a fair test. */
+const signsOf = ({ send, middle }) => (send === "half" || middle === "together" ? qm.teleport.swap(1, 1) : APART.map((s) => [1, 1, s]));
+
+class Swapping {
+  t = 0;
+  n = 0; // runs drawn, one ahead of those that are over
+  results = {}; // quality and what the middle does → what came out
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.#take(params);
+    this.#empty();
+    this.#run();
+  }
+  #take(params) {
+    this.params = params;
+    this.rows = expected(params);
+    this.signs = signsOf(params);
+    this.told = params.send === "half" && params.bits === "use";
+    this.turns = [0, 1, 2, 3].map(turnOf);
+    this.every = params.rate > 1 ? Math.round(params.rate * LASTS) : 1;
+  }
+  #empty() {
+    this.sums = Array.from({ length: 4 }, () => [0, 0, 0]);
+    this.runs = Array.from({ length: 4 }, () => [0, 0, 0]);
+    this.from = Math.max(0, this.n - 1);
+  }
+  set(params, changed) {
+    if (changed.some((k) => k === "send" || k === "pixels")) return false;
+    this.#take(params);
+    if (changed.some((k) => k !== "rate")) {
+      this.#empty();
+      this.now = this.#draw(this.now);
+      if (this.shown.n === this.n - 1) Object.assign(this.shown, this.now);
+    }
+    return true;
+  }
+  /** One run: the middle's answer, one axis for both ends, and what each finds, + or −. */
+  #draw({ answer, axis, luck }) {
+    const right = this.rows[answer][axis] * (this.told ? this.turns[answer][axis] : 1);
+    const same = luck[0] < (1 + right) / 2 ? 1 : -1;
+    const left = luck[1] < 0.5 ? 1 : -1;
+    return { answer, axis, luck, left, right: left * same, same };
+  }
+  #run() {
+    this.now = this.#draw({ answer: Math.floor(this.random() * 4), axis: Math.floor(this.random() * 3), luck: [this.random(), this.random()] });
+    if (this.n % this.every === 0) this.shown = { ...this.now, n: this.n };
+    this.n++;
+  }
+  advance(by) {
+    this.t += by;
+    while (this.n <= Math.floor(this.t + 1e-9)) {
+      const { answer, axis, same } = this.now;
+      this.sums[answer][axis] += same;
+      this.runs[answer][axis]++;
+      const it = this.#kept();
+      it.sums[answer][axis] += same;
+      it.runs[answer][axis]++;
+      this.#run();
+    }
+  }
+  #kept() {
+    const { quality, bits, middle } = this.params;
+    const by = this.params.send === "half" ? bits : middle;
+    return (this.results[`${quality} ${by}`] ??= { quality: quality / 100, by, sums: Array.from({ length: 4 }, () => [0, 0, 0]), runs: Array.from({ length: 4 }, () => [0, 0, 0]) });
+  }
+  frame() {
+    const { t, n, from, every, params, rows, signs, told, sums, runs, shown } = this;
+    const half = params.send === "half";
+    const s = (t / every) % 1;
+    const quality = params.quality / 100;
+    const all = n - 1 - from;
+    // One heap for whoever has only his own end, and four once the middle's answer sorts the runs.
+    const heaps = half ? [{ expected: settled(rows, told), ...added(sums, runs) }] : [...rows.map((row, i) => ({ expected: row, sums: sums[i], runs: runs[i] })), { expected: settled(rows, false), ...added(sums, runs) }];
+    const measured = strength(half, signs, sums, runs);
+    return {
+      s, half, quality, all, told, answer: shown.answer, axis: shown.axis, left: shown.left, right: shown.right,
+      heaps: heaps.map(({ expected: e, sums: a, runs: b }) => ({ expected: e.slice(), found: a.map((v, k) => (b[k] ? v / b[k] : null)), error: b.map(errorOf(a)), runs: b.reduce((x, y) => x + y, 0) })),
+      strength: measured?.value ?? null, error: measured?.error ?? null, expected: whole(half, told, rows, signs),
+      results: Object.values(this.results).filter((r) => r.by === (half ? params.bits : params.middle)).flatMap((r) => {
+        const it = strength(half, signs, r.sums, r.runs, 20);
+        return it ? [{ quality: r.quality, ...it }] : [];
+      }),
+    };
+  }
+}
+const added = (sums, runs) => ({ sums: AXES.map((_, k) => sums.reduce((a, row) => a + row[k], 0)), runs: AXES.map((_, k) => runs.reduce((a, row) => a + row[k], 0)) });
+/** The standard error of a mean of ±1, with one of each added so that a few alike do not pass for certain. */
+const errorOf = (sums) => (n, k) => {
+  const mean = sums[k] / (n + 2);
+  return Math.sqrt((1 - mean * mean) / (n + 3));
+};
+/** What the three correlations come to, each counted with the sign that the entangled state has: 3 at most, and never above 1 without entanglement. */
+const whole = (half, told, rows, signs) => {
+  if (half) return settled(rows, told).reduce((a, v, k) => a + v * signs[0][k], 0);
+  return rows.reduce((a, row, i) => a + row.reduce((b, v, k) => b + v * signs[i][k], 0), 0) / 4;
+};
+function strength(half, signs, sums, runs, least = 1) {
+  const heaps = half ? [added(sums, runs)] : sums.map((row, i) => ({ sums: row, runs: runs[i] }));
+  if (heaps.some((heap) => heap.runs.some((n) => n < least))) return null;
+  let [value, variance] = [0, 0];
+  heaps.forEach((heap, i) => heap.runs.forEach((n, k) => {
+    value += (signs[i][k] * heap.sums[k]) / n / heaps.length;
+    variance += (errorOf(heap.sums)(n, k) / heaps.length) ** 2;
+  }));
+  return { value, error: Math.sqrt(variance) };
+}
+
+// --- words ------------------------------------------------------------------------------------------------------------------------
+const pair = (q) => (q > 0.995 ? "an entangled pair" : bound(q) ? "a worn pair" : "a pair too worn to be entangled");
+function halfStory({ s, answer, axis, left, right, quality }, { bits, rate }) {
+  if (rate > 1) {
+    return bits === "ignore" ? "Bob never hears the bits. His results and Charlie's then agree as often as not, whatever they measure. So Alice's measurement by itself cannot be noticed at Bob's end, and nothing outruns light."
+      : bound(quality) ? "Charlie and Bob each measure along x, y or z, and compare. Their results agree far more, or less, than any two separate qubits allow. The entanglement that Charlie shared with Alice is now shared with Bob."
+        : "This pair is so worn that no entanglement comes through. Bob's results still lean towards Charlie's, but two separate qubits could do as well.";
+  }
+  if (s < HALF.ask) return `Charlie's qubit is entangled with one of Alice's: neither has a state of its own, only the two together have. Alice also shares ${pair(quality)} with Bob. She wants him to have her half of the first.`;
+  if (s < HALF.send) return "Alice measures her two qubits together. That ends both links at her end, and leaves " + (bound(quality) ? "Charlie's qubit entangled with Bob's" : quality ? "Charlie's qubit linked to Bob's, but too weakly to be entangled" : "no link between Charlie's qubit and Bob's") + ". She learns two bits, and nothing about Charlie's qubit.";
+  if (s < HALF.turn || bits === "ignore") return `${bound(quality) ? "Charlie and Bob now share one of four entangled states" : quality ? "Charlie's and Bob's qubits are now linked in one of four ways, none of them entangled" : "Nothing links Charlie's and Bob's qubits, though the measurement still had one of four answers"}, and only the bits say which: ${BITS[answer]}. ${bits === "ignore" ? (bound(quality) ? "Without them nobody can find any entanglement, because the four mixed together have none." : "Without them, Bob's qubit is pure chance to everybody.") : "Until they arrive, Bob's results match Charlie's no better than chance."}`;
+  if (s < HALF.look) return `The bits say ${BITS[answer]}, so Bob ${answer ? `gives his qubit half a turn about ${"zxy"[answer - 1]}` : "does nothing"}. ${quality > 0.995 ? "Now it is linked to Charlie's as Alice's was. The entanglement has moved, and Alice has none left." : bound(quality) ? `Now it is entangled with Charlie's, with ${Math.round(100 * quality)}% of the correlation that Alice's had. Alice has none left.`
+    : quality ? `Only ${Math.round(100 * quality)}% of the correlation that Alice's had has come through. That is not entanglement: two separate qubits could do as well.` : "It makes no difference. Nothing of the link to Charlie's has come through."}`;
+  return `A test: both measure along ${AXES[axis]}. Charlie finds ${left > 0 ? "+" : "−"} and Bob ${right > 0 ? "+" : "−"}. One run proves nothing, so the bars collect many.`;
+}
+function swapStory({ s, answer, axis, left, right, quality }, { order, middle, rate }) {
+  const together = middle === "together";
+  if (rate > 1) {
+    return !together ? "The middle now looks at each of its qubits by itself. The runs can still be sorted, but only z comes out alike or opposite. That is no more than two coins can do that were laid down alike, so nothing is entangled."
+      : quality * quality > 1 / 3 ? `The heap of all runs shows nothing. Sorted by the middle's answer it falls into four heaps, and in each the two are entangled, though they never met.${order === "last" ? " It makes no difference that the middle measured last." : ""}`
+        : "Two worn pairs wear twice. Here so little is left that the two at the ends are no longer entangled.";
+  }
+  const link = `Two ${quality > 0.995 ? "entangled pairs" : bound(quality) ? "worn pairs" : "pairs too worn to be entangled"}, made apart. Alice has half of one and Bob half of the other, and the two other halves meet in the middle. Alice's and Bob's qubits have never been near each other.`;
+  const ends = `Alice and Bob both measure along ${AXES[axis]}. She finds ${left > 0 ? "+" : "−"} and he ${right > 0 ? "+" : "−"}.`;
+  const asks = together ? `The middle measures its two qubits together and finds ${BITS[answer]}, one of four entangled states.` : `The middle measures each of its qubits along z, by itself, and finds ${BITS[answer][0]} and ${BITS[answer][1]}.`;
+  if (s < Math.min(FIRST.ask, LAST.look)) return link;
+  if (s >= FIRST.sort) return `The run goes on heap ${BITS[answer]}. The heaps can only be told apart with the middle's answers, which travel no faster than light. All runs together show nothing at all.`;
+  if (order === "last") {
+    return s < LAST.ask ? `${ends} Both write it down, and their qubits are used up. By itself, each result is a coin toss.`
+      : `Only now does the middle measure, and it finds ${together ? BITS[answer] : `${BITS[answer][0]} and ${BITS[answer][1]}`}. That changes nothing on Alice's and Bob's lists. It says which heap this run belongs to.`;
+  }
+  return s < FIRST.look ? `${asks} ${together ? bound(quality ** 2) ? `That leaves Alice's and Bob's in the same one${quality > 0.995 ? "" : ", with the wear of both pairs"}. They are entangled, and never met.` : "But the pairs were too worn for that to leave Alice's and Bob's entangled." : "That tells how Alice's and Bob's are along z, but it does not entangle them."}` : ends;
+}
+function tellSwap(frame, params) {
+  const { half, heaps, all, strength: found, error, expected: want, quality } = frame;
+  const of = (v) => v.toFixed(2).replace("-", "−");
+  return {
+    story: (half ? halfStory : swapStory)(frame, params),
+    figure: [found === null ? "–" : of(found), found === null ? "the three correlations added up, once there are enough runs. Above 1 means entangled" : `± ${error.toFixed(2)}, the three correlations added up. Above 1 means entangled, and 3 is the most`],
+    key: `Line: expected. Dots: runs so far, for each quality that was tried. Dashed: 1, the most without entanglement.`,
+    rows: [
+      ["Expected", of(want)],
+      [half ? "Along x, y, z, expected" : "Along x, y, z, all runs in one heap", heaps.at(-1).expected.map((v) => of(v + 0)).join(", ")],
+      ["Entangled at the end", want > 1 + 1e-9 ? "yes" : half && params.bits === "ignore" && bound(quality) ? "not without the bits" : half || params.middle === "together" ? "no" : "no, whatever the pairs"],
+      [half ? "What is left of a perfect pair" : "What is left after two worn pairs", `${Math.round(100 * (half ? quality : quality ** 2))}%`],
+      ["Runs", count(all)],
+    ],
+  };
+}
+
+// --- pictures ---------------------------------------------------------------------------------------------------------------------
+/** A wavy line for entanglement, straight or as an arc of the height `lift`. A plain dashed one is a link that is less than that. */
+function link(c, theme, [x, y], [u, v], { lift = 0, strength: clear = 1, size = 5, share = 1 }) {
+  if (!share) return;
+  const wavy = bound(share);
+  const long = Math.hypot(u - x, v - y) + 1.3 * Math.abs(lift);
+  const waves = Math.max(3, Math.round(long / 34));
+  const n = 14 * waves;
+  polyline(c, Array.from({ length: n + 1 }, (_, i) => {
+    const a = i / n;
+    return [x + a * (u - x), y + a * (v - y) - 4 * lift * a * (1 - a) + (wavy ? size : 0) * Math.sin(2 * Math.PI * waves * a) * Math.min(1, 12 * a, 12 * (1 - a))];
+  }), theme.veil(0.85 * clear), wavy ? 2 : 1.5, wavy ? [] : [3, 6]);
+}
+/** One heap of runs: a bar for each axis from −1, always opposite, to 1, always alike. */
+function heap(c, theme, { expected: want, found, error, runs }, [x, y, w, h], { name, on, small }) {
+  const zero = y + h / 2;
+  if (on) {
+    c.fillStyle = theme.well;
+    c.fillRect(x, y - 4, w, h + 8);
+    c.strokeStyle = theme.soft;
+    c.lineWidth = 1;
+    c.strokeRect(x, y - 4, w, h + 8);
+  }
+  polyline(c, [[x + 3, zero], [x + w - 3, zero]], theme.rule, 1);
+  const wide = (w - 6) / 3;
+  c.textAlign = "center";
+  want.forEach((v, k) => {
+    const mid = x + 3 + (k + 0.5) * wide;
+    const thick = Math.min(wide * 0.56, 26);
+    if (found[k] !== null && runs) {
+      c.fillStyle = theme.bar;
+      const top = zero - (found[k] * h) / 2;
+      c.fillRect(mid - thick / 2, Math.min(zero, top), thick, Math.max(1, Math.abs(top - zero)));
+      const [a, b] = [found[k] + error[k], found[k] - error[k]].map((e) => zero - (Math.min(Math.max(e, -1), 1) * h) / 2);
+      polyline(c, [[mid, a], [mid, b]], theme.ink, 1.5);
+    }
+    const line = zero - (v * h) / 2;
+    polyline(c, [[mid - thick * 0.75, line], [mid + thick * 0.75, line]], theme.strong, 1.5, [3, 3]);
+    c.font = `${small ? 12 : 13}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.fillText(AXES[k], mid, y + h + 13);
+  });
+  c.fillStyle = on ? theme.ink : theme.soft;
+  c.font = `${small ? 12 : 13}px ${SANS}`;
+  c.fillText(name, x + w / 2, y - 14);
+}
+
+function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
+  const { s, half, answer, axis, left, right, heaps, quality, told } = frame;
+  const at = stepsOf(params);
+  const fast = params.rate > 1;
+  const small = w < 620;
+  const together = params.middle === "together" || half;
+  const cut = half && params.bits === "ignore";
+  const top = (head ? head + 20 : 19);
+  c.textBaseline = "middle";
+  const first = params.order !== "last";
+  if (fast) step(c, { w, y: top, theme, list: [["", half ? "Charlie and Bob compare many runs" : "Many runs, sorted by the middle's answer"]], now: 0 });
+  else if (half) step(c, { w, y: top, theme, now: s < at.ask ? 0 : s < at.send ? 1 : s < at.turn || cut ? 2 : s < at.look ? 3 : 4, list: [["1", "Two pairs"], ["2", "Alice measures"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"], ["5", "The test"]] });
+  else step(c, { w, y: top, theme, now: s < Math.min(at.ask, at.look) ? 0 : s >= at.sort ? 3 : s < Math.max(at.ask, at.look) ? 1 : 2, list: [["1", "Two pairs"], ["2", first ? "The middle measures" : "The ends measure"], ["3", first ? "The ends measure" : "The middle measures"], ["4", "Sort the runs"]] });
+
+  // The qubits in a row, and what joins them.
+  const low = h - (room ? room + 9 : 6);
+  const tall = low - top;
+  const bars = Math.min(tall * 0.34, 170);
+  const y = top + (tall - bars - 40) * (half ? 0.55 : 0.6);
+  const edge = Math.max(34, 0.09 * w);
+  const near = small ? 20 : 34; // half of what is between the middle two
+  const middle = half ? 0.42 * w : 0.5 * w;
+  const share = fast ? 1 : ease(s * LASTS, 1); // each pair is made in one place, and its halves go to the two ends
+  const since = (from) => (fast ? Infinity : (s - from) * LASTS);
+  const ends = [edge, middle - near, middle + near, w - edge];
+  const xs = ends.map((x, i) => {
+    const source = (ends[i < 2 ? 0 : 2] + ends[i < 2 ? 1 : 3]) / 2;
+    return source + share * (x - source);
+  });
+  const r = small ? 9 : 12;
+  const asked = !fast && s >= at.ask;
+  const looked = !fast && s >= at.look;
+  const lift = Math.min(y - top - 34, 0.24 * w, 90);
+  const fade = (from) => Math.min(1, Math.max(0, (s - from) / 0.05));
+  const worn = 0.3 + 0.7 * quality;
+  const size = small ? 4 : 5;
+  const gap = r + 4;
+  const wave = (a, b, more) => xs[b] - xs[a] > 2 * gap + 20 && link(c, theme, [xs[a] + gap, y], [xs[b] - gap, y], { size, ...more });
+  const [endsUsed, middleUsed] = [looked ? fade(at.look) : 0, asked ? fade(at.ask) : 0];
+  const linked = 1 - Math.max(middleUsed, endsUsed);
+  if (linked > 0) {
+    wave(0, 1, { strength: linked * (half ? 1 : worn), share: half ? 1 : quality });
+    wave(2, 3, { strength: linked * worn, share: quality });
+  }
+  c.font = `${small ? 12 : 13}px ${SANS}`;
+  c.textAlign = "center";
+  if (asked && together && (first || half)) {
+    const clear = middleUsed * (1 - 0.65 * endsUsed);
+    const left = half ? quality : quality * quality;
+    link(c, theme, [xs[0], y - gap], [xs[3], y - gap], { lift: lift * 0.8, size, strength: clear * (half ? worn : worn * worn), share: left });
+    c.fillStyle = theme.soft;
+    if (!endsUsed && lift > 44) c.fillText(!left ? "no link" : !bound(left) ? (small ? "not entangled" : "linked, but not entangled") : half ? (told && s >= at.turn ? "entangled as Alice's was" : small ? "one of four links" : "entangled in one of four ways") : small ? "linked, and never met" : "entangled, though they never met", (xs[0] + xs[3]) / 2, y - gap - 0.8 * lift + (lift > 60 ? 22 : -14));
+  }
+  if (asked) {
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 1.5;
+    const grown = bounce(since(at.ask));
+    const square = (x, wide, high) => c.strokeRect(x - (wide * grown) / 2, y - (high * grown) / 2, wide * grown, high * grown);
+    if (together) square(middle, xs[2] - xs[1] + 2 * r + 16, 2 * r + 16);
+    else for (const x of [xs[1], xs[2]]) square(x, 2 * r + 10, 2 * r + 10);
+  }
+  const sign = (v) => (v > 0 ? "+" : "−");
+  xs.forEach((x, i) => {
+    const end = i === 0 || i === 3;
+    const done = end ? looked : asked;
+    if (!done) glow(c, x, y, r * 2.1, theme);
+    const turned = i === 3 && half && !cut && answer ? bounce(since(at.turn)) : 1;
+    disc(c, x, y, r * turned, done ? theme.paper : theme.strong, theme.strong, 1.5);
+    if (!done) return;
+    c.fillStyle = theme.ink;
+    c.font = `${small ? 13 : 16}px ${SANS}`;
+    if (end) c.fillText(sign(i ? right : left), x, y + 0.5);
+    else if (!together) c.fillText(BITS[answer][i - 1], x, y + 0.5);
+    else disc(c, x, y, 2.5, theme.soft);
+  });
+  c.font = `${small ? 13 : 15}px ${SANS}`;
+  c.fillStyle = theme.ink;
+  const names = half ? ["Charlie", "Alice", "Bob"] : ["Alice", small ? "the middle" : "a station in the middle", "Bob"];
+  if (asked) for (const x of together ? [middle] : [xs[1], xs[2]]) flash(c, x, y, together ? near + 3.5 * r : 3.5 * r, theme, since(at.ask));
+  if (looked) for (const x of [xs[0], xs[3]]) flash(c, x, y, 3.5 * r, theme, since(at.look));
+  [ends[0], middle, ends[3]].forEach((x, i) => c.fillText(names[i], i === 0 ? Math.max(x, 30) : x, y + r + 24));
+  c.font = `${small ? 12 : 13}px ${SANS}`;
+  c.fillStyle = theme.soft;
+  if (looked) for (const x of [xs[0], xs[3]]) c.fillText(`along ${AXES[axis]}`, x, y + r + 42);
+  if (asked && together) {
+    const reach = half ? Math.min(1, Math.max(0, (s - at.send) / (at.turn - at.send))) : 0;
+    const turn = half && !cut && s >= at.turn; // the bits have become the gate that they ask for
+    if (!turn || s < at.look) {
+      const x = middle + (half ? (cut ? Math.min(reach, 0.5) : reach) * (xs[3] - middle) : 0);
+      const v = half ? y + r + 48 : y - r - 24;
+      const [a, b] = [17, 11].map((size) => size * (turn && answer ? bounce(since(at.turn)) : 1));
+      c.fillStyle = theme.paper;
+      c.fillRect(x - a, v - b, 2 * a, 2 * b);
+      c.strokeStyle = theme.strong;
+      c.strokeRect(x - a, v - b, 2 * a, 2 * b);
+      c.fillStyle = theme.ink;
+      c.fillText((turn ? GATES : BITS)[answer], x, v + 0.5);
+    }
+  }
+
+  // The runs so far.
+  const n = heaps.length;
+  const across = Math.min(w - 24, n === 1 ? 250 : 760);
+  const each = across / n;
+  const under = low - bars - 18;
+  heaps.forEach((it, i) => heap(c, theme, it, [(w - across) / 2 + i * each + (n > 1 ? 4 : 0), under, each - (n > 1 ? 8 : 0), bars], {
+    small, on: !fast && !half && s >= at.sort && i === answer,
+    name: n === 1 ? (small ? "Charlie's and Bob's results" : "How alike Charlie's and Bob's results are") : i < 4 ? (i || small ? BITS[i] : `answer ${BITS[i]}`) : small ? "all" : "all in one heap",
+  }));
+  if (!small) {
+    c.textAlign = "left";
+    c.fillStyle = theme.soft;
+    const x = (w - across) / 2 + across + 8;
+    if (w - x > 50) {
+      c.fillText("alike", x, under + 6);
+      c.fillText("opposite", x, under + bars - 6);
+    }
+  }
+}
+
+/** What is left of the entanglement against the quality of the pairs. */
+function chartSwap(c, { frame: { half, results, quality }, params, w, h, theme }) {
+  const [x, y] = [(q) => 6 + q * (w - 12), (v) => h - 8 - ((v + 0.15) / 3.25) * (h - 14)];
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  polyline(c, [[0, y(1)], [w, y(1)]], theme.soft, 1.5, [5, 5]);
+  const most = half ? (params.bits === "use" ? 3 : 0) : params.middle === "together" ? 3 : 1;
+  polyline(c, Array.from({ length: 61 }, (_, i) => [x(i / 60), y(most * (i / 60) ** (half ? 1 : 2))]), theme.strong, 1.5);
+  polyline(c, [[x(quality), 0], [x(quality), h]], theme.line, 1);
+  for (const r of results) {
+    polyline(c, [[x(r.quality), y(Math.min(r.value + r.error, 3.1))], [x(r.quality), y(Math.max(r.value - r.error, -0.15))]], theme.strong, 1.5);
+    disc(c, x(r.quality), y(Math.min(Math.max(r.value, -0.15), 3)), 4, theme.strong);
+  }
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "left";
+  c.fillText("entangled above this", 4, y(1) - 7);
+}
+return { LASTS, stepsOf, AXES, expected, Swapping, tellSwap, drawSwap, chartSwap };
+})();
+
+// demos/parts/cat-picture.js
+const m_demos_parts_cat_picture_js = (() => {
+// A drawing of a cat as a wave: brightness is |ψ|² and hue the phase of ψ, so 2ⁿ by 2ⁿ pixels are a state of 2n qubits. It is worked out from a few
+// curves, for any number of pixels, and not from a photograph.
+
+const oval = (u, v, x, y, a, b, turn = 0) => {
+  const [p, q] = [u - x, v - y];
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  return ((p * c + q * s) / a) ** 2 + ((q * c - p * s) / b) ** 2;
+};
+/** Whether a point is in the triangle a, b, c. */
+const inside = (u, v, [a, b, c]) => {
+  const side = ([x, y], [z, w]) => (z - x) * (v - y) - (w - y) * (u - x);
+  const all = [side(a, b), side(b, c), side(c, a)];
+  return all.every((d) => d >= 0) || all.every((d) => d <= 0);
+};
+/** How far a point is from a stretch between two points. */
+const off = (u, v, [x, y], [z, w]) => {
+  const [p, q] = [z - x, w - y];
+  const along = Math.min(Math.max(((u - x) * p + (v - y) * q) / (p * p + q * q), 0), 1);
+  return Math.hypot(u - x - along * p, v - y - along * q);
+};
+const TAIL = Array.from({ length: 25 }, (_, i) => {
+  const s = i / 24;
+  return [0.36 + 0.5 * Math.sin(2.1 * s) - 0.18 * s ** 4, -0.82 + 0.1 * s + 0.88 * s ** 1.7];
+});
+const FUR = 62; // degrees of phase, which are hues
+const CREAM = 88;
+const PINK = 5;
+const GREEN = 150;
+const [WHISKERS, STRIPE] = [0.5, 0.52];
+
+/** What is at a point of the drawing, u to the right and v up, both from −1 to 1: [|ψ|, phase in degrees]. */
+function at(u, v) {
+  const m = Math.abs(u); // the face is its own mirror image
+  if (oval(m, v, 0.17, 0.36, 0.105, 0.115) < 1) { // eyes
+    if (oval(m, v, 0.165, 0.36, 0.042, 0.095) < 1) return [0, 0];
+    return [1, GREEN];
+  }
+  if (oval(u, v, 0, 0.215, 0.055, 0.036) < 1) return [1, PINK];
+  if (v < 0.19 && v > 0.09 && Math.abs(Math.hypot(m - 0.06, v - 0.175) - 0.062) < 0.017) return [0.12, PINK]; // mouth
+  const head = oval(u, v, 0, 0.32, 0.45, 0.36) < 1;
+  if (m > 0.2 && m < 0.72 && (off(m, v, [0.22, 0.2], [0.72, 0.27]) < 0.014 || off(m, v, [0.22, 0.155], [0.7, 0.1]) < 0.014)) return [head ? 0.25 : WHISKERS, CREAM];
+  if (head) {
+    if (oval(m, v, 0.085, 0.155, 0.13, 0.095) < 1) return [0.96, CREAM];
+    if (v > 0.47 && (m < 0.03 || Math.abs(m - 0.11) < 0.026) && v < 0.68 - 0.6 * m) return [STRIPE, FUR];
+    if (m > 0.31 && Math.abs(v - 0.31 - 0.2 * (m - 0.3)) < 0.022) return [STRIPE, FUR];
+    return [0.86, FUR];
+  }
+  if (inside(m, v, [[0.13, 0.62], [0.4, 0.98], [0.45, 0.4]])) return inside(m, v, [[0.23, 0.64], [0.375, 0.87], [0.4, 0.55]]) ? [0.8, PINK] : [0.86, FUR];
+  if (oval(m, v, 0.15, -0.9, 0.135, 0.075) < 1) return [m > 0.135 && m < 0.16 && v < -0.9 ? 0.4 : 0.96, CREAM];
+  if (oval(u, v, 0, -0.22, 0.2, 0.32) < 1) return [0.96, CREAM];
+  if (oval(u, v, 0, -0.5, 0.45, 0.47) < 1 || oval(m, v, 0.26, -0.72, 0.25, 0.24) < 1) {
+    if (m > 0.25 && Math.abs(((v + 1.02 + 0.35 * m) % 0.2) - 0.1) < 0.028 && v > -0.75) return [STRIPE, FUR];
+    if (m < 0.018 && v < -0.6) return [0.4, FUR];
+    return [0.8, FUR];
+  }
+  let [near, where] = [1, 0];
+  TAIL.forEach((p, i) => {
+    if (!i) return;
+    const d = off(u, v, TAIL[i - 1], p);
+    if (d < near) [near, where] = [d, i / 24];
+  });
+  if (near < 0.095 - 0.02 * where) return where > 0.86 ? [0.96, CREAM] : [Math.floor(where * 9) % 2 ? STRIPE : 0.8, FUR];
+  return [0, 0];
+}
+
+/** The amplitudes of `side` by `side` pixels, `side` a power of 2: row by row from the top, so the first half of the qubits count the rows. */
+function cat(side) {
+  const [re, im] = [new Float64Array(side * side), new Float64Array(side * side)];
+  const fine = 3; // points each way in a pixel
+  let all = 0;
+  for (let i = 0; i < side * side; i++) {
+    const [x, y] = [i % side, Math.floor(i / side)];
+    let [size, a, b] = [0, 0, 0];
+    for (let k = 0; k < fine * fine; k++) {
+      const [r, phase] = at((2 * (x + ((k % fine) + 0.5) / fine)) / side - 1, 1 - (2 * (y + (Math.floor(k / fine) + 0.5) / fine)) / side);
+      size += (r * r) / (fine * fine);
+      a += r * r * Math.cos((phase * Math.PI) / 180);
+      b += r * r * Math.sin((phase * Math.PI) / 180);
+    }
+    const long = Math.hypot(a, b);
+    if (!long) continue;
+    re[i] = (Math.sqrt(size) * a) / long;
+    im[i] = (Math.sqrt(size) * b) / long;
+    all += size;
+  }
+  const by = 1 / Math.sqrt(all);
+  for (let i = 0; i < re.length; i++) [re[i], im[i]] = [re[i] * by, im[i] * by];
+  return { re, im };
+}
+return { cat };
+})();
+
+// demos/parts/teleport-circuit.js
+const m_demos_parts_teleport_circuit_js = (() => {
+// The circuit that teleports a cat, one row for each of its qubits and read from left to right, and the log of what was measured.
+// It draws a frame of `Shipping` in teleport-cat.js, and holds nothing itself.
+
+const { SANS, disc, polyline } = m_demos_kit_draw_js;
+const { bound, bounce, ease, flash } = m_demos_parts_teleport_steps_js;
+
+/**
+ * The steps of a drawn run in one batch, as shares of it: the first qubit measured and the last, the first bits set out and the last arrive, and the first
+ * qubit put right and the last. The qubits follow each other in every step, so that each change can be seen.
+ */
+const STEPS = { ask: 0.09, done: 0.37, send: 0.39, turn: 0.61, there: 0.91 };
+const FLIGHT = 0.09; // how long two bits are on their way
+/** The digit of a pixel's row or column that a qubit stands for, by what it is worth. */
+const digit = (q, qubits) => (q < qubits / 2 ? `row ${2 ** (qubits / 2 - 1 - q)}` : `column ${2 ** (qubits - 1 - q)}`);
+
+const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+/** The same for one qubit after another, as shares of its turn: its bits set out, they arrive, and it is put right. The turns fill the run from `ask` to `end`. */
+const TURN = { send: 0.3, turn: 0.68, end: 0.92 };
+/**
+ * How far each qubit has come at the share `s` of a run, in the order in which they go: `asked`, measured; `sent`, how far its bits are on their way, 0 to 1;
+ * `told`, they have arrived; `mended`, put right; `busy` for the one that something is done to; and the shares
+ * of the run at which it is measured, `ask`, and put right, `fix`. `single` sends one after another, and else all go
+ * through each step before the next begins.
+ */
+function rowsAt(s, qubits, { single, cut }) {
+  const row = (asked, way, mended, busy, ask, fix) => ({ ask, fix, asked, sent: Math.min(Math.max(way, 0), 1), told: asked && way >= 1 && !cut, mended: mended && !cut, busy });
+  if (single) {
+    const each = (TURN.end - STEPS.ask) / qubits;
+    return Array.from({ length: qubits }, (_, k) => {
+      const u = (s - STEPS.ask) / each - k;
+      return row(u >= 0, (u - TURN.send) / (TURN.turn - TURN.send), u >= TURN.turn, u >= 0 && u < 1, STEPS.ask + k * each, STEPS.ask + (k + TURN.turn) * each);
+    });
+  }
+  const along = (from, to) => Math.min(Math.max(Math.floor(((s - from) / (to - from)) * qubits + 1e-9), 0), qubits);
+  const gone = s < STEPS.ask ? 0 : Math.min(qubits, along(STEPS.ask, STEPS.done) + 1);
+  const right = cut || s < STEPS.turn ? 0 : Math.min(qubits, along(STEPS.turn, STEPS.there) + 1);
+  const later = (STEPS.turn - STEPS.send - FLIGHT) / Math.max(1, qubits - 1);
+  return Array.from({ length: qubits }, (_, k) => row(k < gone, (s - STEPS.send - k * later) / FLIGHT + 1e-9, k < right, (k === gone - 1 && s < STEPS.done) || (k === right - 1 && s < STEPS.there),
+    STEPS.ask + (k * (STEPS.done - STEPS.ask)) / qubits, STEPS.turn + (k * (STEPS.there - STEPS.turn)) / qubits));
+}
+
+const BITS = ["00", "01", "10", "11"];
+const FIX = ["–", "Z", "X", "Y"]; // half a turn about that axis, or nothing
+// How long things take on the circuit, in seconds: a pair to go from where it is made to its two ends, a qubit to run into the measurement, and one out of Bob's gate.
+const MOVES = { share: 0.9, later: 0.04, run: 0.85, out: 0.5 };
+const ROOM = 24; // from this height of a row on, all gates are drawn, and below it a box stands for Alice's
+
+function box(c, theme, [x, y, wide, high], text, { on = true, dashed = false, font, scale = 1 }) {
+  const [w, h] = [wide * scale, high * scale];
+  c.fillStyle = theme.paper;
+  c.fillRect(x - w / 2, y - h / 2, w, h);
+  c.setLineDash(dashed ? [2, 3] : []);
+  c.strokeStyle = on ? theme.strong : theme.rule;
+  c.lineWidth = 1.2;
+  c.strokeRect(x - w / 2, y - h / 2, w, h);
+  c.setLineDash([]);
+  if (!text) return;
+  c.font = font;
+  c.fillStyle = on ? theme.ink : theme.soft;
+  c.textAlign = "center";
+  c.fillText(text, x, y + 0.5);
+}
+
+/**
+ * The circuit in the box [x, y, w, h]: wires go straight from Alice's square on the left into Bob's on the right. A thin line is a qubit, a wave the pair that
+ * it is half of, and a double line two ordinary bits. A full dot is a qubit with the cat's state, and an open one half of a pair. `seconds` is how long a run takes.
+ */
+function drawCircuit(c, theme, frame, [x, y, w, h], { cut, seconds }) {
+  const { s, fast, qubits, order, quality, rows, log } = frame;
+  const { answers, lost, tries } = fast && log.length ? log[0] : frame;
+  const blank = fast && !log.length;
+  const row = h / qubits;
+  const full = row >= ROOM && w >= 270;
+  const size = Math.max(9, Math.min(13, row * (full ? 0.42 : 0.8)));
+  const font = `${size}px ${MONO}`;
+  const named = w < 240 ? 0 : tries.some((n) => n > 1) ? 84 : 72;
+  const high = full ? row * 0.42 : Math.min(row - 2, 20);
+  const wide = Math.max(size * 1.7, 18);
+  const end = x + w;
+  const start = x + named;
+  const measure = start + (full ? 66 + wide / 2 : 24 + wide / 2);
+  const fix = end - 10 - wide / 2;
+  c.textBaseline = "middle";
+  const busy = fast ? -1 : rows.findLastIndex((it) => it.busy); // the row that something is done to
+  if (busy >= 0) {
+    c.fillStyle = theme.well;
+    c.fillRect(x, y + busy * row, w, row);
+  }
+  const last = []; // what stands above all rows: gates that have grown, flashes and dots
+  const spot = Math.min(3.2, Math.max(2, row * 0.17));
+  order.forEach((q, k) => {
+    const mid = y + (k + 0.5) * row;
+    const off = full ? row * 0.31 : 0; // the cat's qubit runs above, Alice's half of the pair in the middle and Bob's half below
+    const [top, low] = [mid - off, mid + off];
+    const over = !blank;
+    const { asked, sent, told: known, mended } = fast ? { asked: over, sent: +over, told: over && !cut, mended: over && !cut } : rows[k];
+    const missing = lost[q] && !blank;
+    const now = k === busy;
+    const since = (at) => (fast ? Infinity : (s - at) * seconds);
+    const [measured, turned] = fast ? [Infinity, Infinity] : [since(rows[k].ask), mended ? since(rows[k].fix) : -1];
+    const share = fast ? 1 : ease(s * seconds - k * MOVES.later, MOVES.share); // how far the halves of the pair are on their way
+    const run = fast ? 1 : Math.min(Math.max(1 + measured / MOVES.run, 0), 1); // and the cat's qubit on its way into the measurement
+    if (named) {
+      c.font = `${Math.min(12, size + 1)}px ${SANS}`;
+      c.fillStyle = now ? theme.ink : theme.soft;
+      c.textAlign = "left";
+      c.fillText(`${digit(q, qubits)}${tries[q] > 1 && !blank ? ` ×${tries[q]}` : ""}`, x + 3, full ? top : mid);
+    }
+    // The cat's qubit, up to where it is measured.
+    polyline(c, [[named ? start - 6 : x, top], [measure, top]], asked ? theme.rule : theme.strong, 1.3);
+    // The pair. A wave is an entangled one, dashes are one that is too worn, and a cross is one that never arrived.
+    const wavy = bound(quality);
+    const pair = theme.veil(asked ? 0.25 : 0.35 + 0.5 * quality);
+    const from = full ? start + 6 : measure + wide / 2;
+    const to = fix - wide / 2;
+    const source = from + (to - from) * 0.3; // where the pair is made
+    const stop = missing ? from + (to - from) * 0.45 : to;
+    const [back, forth] = [source + share * (from - source), source + share * (stop - source)];
+    if (full && share === 1) {
+      polyline(c, Array.from({ length: 21 }, (_, i) => [from - 5 * Math.sin((Math.PI * i) / 20), mid + (off * i) / 20]), pair, 1.3);
+      polyline(c, [[from, mid], [measure, mid]], pair, 1.3);
+    }
+    if (full || !asked || missing) {
+      const flat = full && asked;
+      polyline(c, Array.from({ length: 61 }, (_, i) => {
+        const a = (back - from + (i / 60) * (forth - back)) / (stop - from);
+        return [from + a * (stop - from), low + (wavy && !flat ? Math.min(2.4, row * 0.14) * Math.sin(2 * Math.PI * a * Math.round((stop - from) / 13)) : 0)];
+      }), full && mended && !missing ? theme.strong : pair, 1.3, wavy || flat ? [] : [3, 4]);
+    }
+    if (missing && share === 1) {
+      const r = Math.min(4, row * 0.25);
+      for (const d of [r, -r]) polyline(c, [[stop + 3 - r, low - d], [stop + 3 + r, low + d]], theme.strong, 1.6);
+      if (!asked || full) polyline(c, [[stop + 12, low], [to, low]], theme.rule, 1.2, [2, 4]);
+    }
+    if (full) {
+      const [cnot, h1] = [start + 26, start + 50];
+      const ink = asked ? theme.soft : theme.strong;
+      const reached = (at) => measured + MOVES.run * (1 - (at - start) / (measure - wide / 2 - start)); // how long ago the dots ran through what is at `at`
+      const [grown, taller] = [bounce(reached(cnot)), bounce(reached(h1))];
+      const r = Math.min(4.5, row * 0.15) * grown;
+      polyline(c, [[cnot, top], [cnot, mid + r]], ink, 1.2);
+      disc(c, cnot, top, 2.4 * grown, ink);
+      disc(c, cnot, mid, r, theme.paper, ink, 1.2);
+      polyline(c, [[cnot - r, mid], [cnot + r, mid]], ink, 1.2);
+      polyline(c, [[cnot, mid - r], [cnot, mid + r]], ink, 1.2);
+      box(c, theme, [h1, top, Math.min(15, row * 0.5), Math.min(15, row * 0.44)], "H", { on: !asked, scale: taller, font: `${Math.min(11, size - 1)}px ${SANS}` });
+    }
+    // The two ordinary bits, from her measurement to his half turn.
+    const wire = full ? mid - off / 2 : mid;
+    const far = cut ? Math.min(sent, 0.5) : sent;
+    if (asked) {
+      const reach = measure + wide / 2 + far * (fix - (full ? 0 : wide / 2) - measure - wide / 2);
+      const under = !full && missing ? 0 : 1; // where there is one line for both, the cross stays
+      if (far > 0 && under) for (const d of [-1.5, 1.5]) polyline(c, full && far === 1 && !cut ? [[measure + wide / 2, wire + d], [fix + d, wire + d], [fix + d, low]] : [[measure + wide / 2, wire + d], [reach, wire + d]], theme.soft, 1);
+      if (far > 0 && far < 1 && under) {
+        c.font = font;
+        c.fillStyle = theme.paper;
+        c.fillRect(reach - wide / 2, wire - size * 0.6, wide, size * 1.2);
+        c.fillStyle = theme.ink;
+        c.textAlign = "center";
+        c.fillText(cut && sent >= 0.5 ? "×" : BITS[answers[q]], reach, wire + 0.5);
+      }
+    }
+    const asks = () => box(c, theme, [measure, full ? (top + mid) / 2 : mid, wide, full ? off + high * 0.75 : high], asked ? BITS[answers[q]] : "", { on: asked, font, scale: bounce(measured) });
+    // Bob's half turn, and his qubit on its way into the picture.
+    polyline(c, [[fix + wide / 2, low], [end, low]], mended && !missing ? theme.strong : theme.rule, 1.3, missing ? [2, 4] : []);
+    const turns = () => box(c, theme, [fix, low, wide, full ? row * 0.52 : high], missing ? (share === 1 ? "?" : "") : known ? FIX[answers[q]] : "", { on: mended && !missing, dashed: missing || !known, font, scale: missing || !answers[q] ? 1 : bounce(turned) }); // 00 asks for no gate
+    for (const [draw, when] of [[asks, measured], [turns, turned]]) (when > 0 && when < 1 ? last.push(draw) : draw());
+    if (fast) return;
+    // The dots. None goes from Alice to Bob: only the bits do.
+    const entry = measure - wide / 2;
+    if (measured < 0) {
+      const at = (named ? start - 2 : x + spot);
+      last.push(() => {
+        disc(c, at + run * (entry - at), top, spot, theme.strong);
+        const near = full ? back - (share === 1 ? 5 : 0) : back;
+        const [u, v] = full ? share === 1 ? [near + run * (entry - near), mid] : [back, low] : [back + spot, mid];
+        disc(c, u, v, spot, theme.paper, theme.strong, 1.3);
+      });
+    } else last.push(() => flash(c, measure, full ? (top + mid) / 2 : mid, Math.max(20, wide * 1.15), theme, measured));
+    if (missing) {
+      if (share < 1) last.push(() => disc(c, forth, low, spot, theme.paper, theme.strong, 1.3));
+    } else if (!mended) last.push(() => disc(c, forth - spot, low, spot, theme.paper, theme.strong, 1.3));
+    else if (turned < MOVES.out + 0.12) last.push(() => {
+      const u = ease(turned - 0.12, MOVES.out);
+      if (u > 0) disc(c, fix + wide / 2 + u * (end - fix - wide / 2 - spot), low, spot, theme.strong);
+    });
+  });
+  last.forEach((draw) => draw());
+}
+
+/** How many runs fit into a log of the height `h`. */
+const linesFor = (h) => Math.max(0, Math.min(8, Math.floor((h - 20) / 17)));
+/** The log in the box [x, y, w]: the number of a run, Alice's answers qubit by qubit as the circuit has them from the top, and the pixel that Bob's look found. */
+function drawLog(c, theme, frame, [x, y, w], { lines, small }) {
+  const { fast, qubits, order, gone, runs, noted, log } = frame;
+  const size = small ? 10 : 12;
+  const first = small ? 38 : 62;
+  const last = small ? 46 : 132;
+  const pitch = Math.min(small ? 22 : 30, (w - first - last) / qubits);
+  const left = x + (w - first - last - qubits * pitch) / 2;
+  c.textBaseline = "middle";
+  c.textAlign = "left";
+  c.font = `${small ? 11 : 12}px ${SANS}`;
+  c.fillStyle = theme.soft;
+  const what = small ? "Alice's bits, and the pixel that Bob finds" : "The log: Alice's two bits for each qubit, in the order of the circuit, and the pixel that Bob's look finds";
+  c.fillText(fast && noted > 1 && !small ? `${what}. Every ${noted.toLocaleString("en-AU")}th run` : what, left, y + 7);
+  const all = [...(fast ? [] : [{ run: runs + 1, answers: frame.answers, lost: frame.lost, upto: gone }]), ...log].slice(0, lines);
+  all.forEach(({ run, answers, lost, at, upto = qubits }, i) => {
+    const v = y + 26 + 17 * i;
+    c.font = `${size}px ${MONO}`;
+    c.fillStyle = theme.soft;
+    c.textAlign = "right";
+    c.fillText(String(run), left + first - 12, v);
+    c.textAlign = "center";
+    order.forEach((q, k) => {
+      c.fillStyle = k >= upto || lost[q] ? theme.soft : theme.ink;
+      c.fillText(k >= upto ? "··" : lost[q] ? "××" : BITS[answers[q]], left + first + (k + 0.5) * pitch, v);
+    });
+    if (!at) return;
+    c.textAlign = "left";
+    c.fillStyle = theme.ink;
+    c.fillText(small ? `${at[0]},${at[1]}` : `row ${at[0]}, column ${at[1]}`, left + first + qubits * pitch + 8, v);
+  });
+}
+return { STEPS, digit, rowsAt, BITS, drawCircuit, linesFor, drawLog };
+})();
+
+// demos/parts/teleport-cat.js
+const m_demos_parts_teleport_cat_js = (() => {
+// A cat of 4,096 pixels sent as the state of 12 qubits: `Shipping` is the run and draws nothing, `drawCat` its picture. demos/teleportation.js is made of
+// it. All that Alice's and Bob's qubits hold at every moment is worked out from the whole state; chance are Alice's answers and where a look finds Bob's.
+
+const { phaseColour } = m_demos_kit_colour_js;
+const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { qm } = m_demos_kit_qm_js;
+const { cat } = m_demos_parts_cat_picture_js;
+const { BITS, STEPS, digit, drawCircuit, drawLog, linesFor, rowsAt } = m_demos_parts_teleport_circuit_js;
+const { bound, step } = m_demos_parts_teleport_steps_js;
+
+
+const LASTS = 24; // seconds that a drawn run takes, and with one qubit after another
+const LONGER = 30;
+const lastsOf = ({ way }) => (way === "single" ? LONGER : LASTS);
+const GUESSES = 2.5; // a second, of what Bob's qubits might hold
+
+const squares = ({ re, im }) => re.map((v, i) => v * v + im[i] * im[i]);
+/** A chain of random numbers from one, for what is only drawn. */
+const mix = (a) => {
+  let t = (a + 0x6d2b79f5) >>> 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return (t ^ (t >>> 14)) >>> 0;
+};
+
+/** Even numbers from 0 to 1, the k-th of those that belong to a seed. */
+const even = (seed, k) => mix((seed + Math.imul(k, 0x9e3779b9)) >>> 0) / 2 ** 32;
+/** How many runs the log keeps. */
+const KEPT = 12;
+
+/**
+ * What the qubits in `held`, a mask over the digits of a pixel's number, are in by themselves, laid out over all pixels as if the digits that are gone were
+ * even odds: `p`, the chance of each pixel, and `re`, `im`, a wave that is part of the mixture, so |ψ|² is nowhere more than `p`. It is the part in which the
+ * qubits that are gone would be found in |+⟩. With none held there is no phase, and so no wave.
+ */
+function alone({ re, im }, held) {
+  const n = re.length;
+  const gone = n / 2 ** ones(held);
+  const [p, a, b] = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+  for (let i = 0; i < n; i++) {
+    const k = i & held;
+    p[k] += re[i] * re[i] + im[i] * im[i];
+    a[k] += re[i];
+    b[k] += im[i];
+  }
+  const all = { p: new Float64Array(n), re: new Float64Array(n), im: new Float64Array(n) };
+  for (let i = 0; i < n; i++) {
+    const k = i & held;
+    all.p[i] = p[k] / gone;
+    if (held) [all.re[i], all.im[i]] = [a[k] / gone, b[k] / gone];
+  }
+  return all;
+}
+const ones = (v) => {
+  let c = 0;
+  for (; v; v &= v - 1) c++;
+  return c;
+};
+/** The chances once each digit in `held` has been flipped with the chance (1 − quality)/2, which is what a worn pair does to them. */
+function blurred(p, held, quality) {
+  const f = (1 - quality) / 2;
+  let now = p;
+  for (let bit = 1; f > 0 && bit < p.length; bit <<= 1) if (held & bit) now = now.map((v, i) => (1 - f) * v + f * now[i ^ bit]);
+  return now;
+}
+
+class Shipping {
+  t = 0;
+  n = 0; // runs drawn, one ahead of those that are over
+  log = []; // the latest runs that were written down, the last one first
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.side = params.pixels;
+    this.psi = cat(this.side);
+    this.qubits = Math.round(2 * Math.log2(this.side));
+    this.p = squares(this.psi);
+    this.peak = this.p.reduce((a, b) => Math.max(a, b), 0);
+    let sum = 0;
+    this.up = this.p.map((v) => (sum += v)); // added up from the first pixel on
+    const half = this.qubits / 2; // the finest stripes go first, those of rows and columns by turns
+    this.order = Array.from({ length: this.qubits }, (_, k) => (k % 2 ? 2 : 1) * half - 1 - Math.floor(k / 2));
+    this.#take(params);
+    this.#empty();
+    this.#run();
+  }
+  #take(params) {
+    this.params = params;
+    this.quality = params.quality / 100;
+    this.loss = params.loss / 100;
+    this.every = params.rate > 1 ? Math.round(params.rate * LASTS) : 1;
+    this.noted = params.rate > 1 ? Math.round(params.rate / 2) : 1; // so that a new line of the log can be read
+    this.whole = params.lost === "again" ? 1 : (1 - this.loss) ** this.qubits; // the chance that no pair is missing
+    this.intact = this.whole * qm.teleport.intact(this.quality, this.qubits);
+    this.made = {};
+  }
+  #empty() {
+    this.dots = new Uint32Array(this.p.length);
+    this.from = Math.max(0, this.n - 1);
+    this.log = [];
+  }
+  set(params, changed) {
+    if (changed.some((k) => k === "send" || k === "pixels")) return false;
+    this.#take(params);
+    if (changed.some((k) => k !== "rate" && k !== "way")) this.#empty();
+    else if (changed.includes("rate")) this.log = [];
+    return true;
+  }
+  #run() {
+    this.now = Math.floor(this.random() * 2 ** 32);
+    if (this.n % this.every === 0) this.seed = this.now;
+    this.n++;
+  }
+  /** What chance does in the run with this seed: Alice's answers, the pairs that get lost, and how many of each were sent. Qubit by qubit. */
+  #chance(seed) {
+    const { qubits, loss, params } = this;
+    const each = (from, of) => Array.from({ length: qubits }, (_, q) => of(even(seed, from + q)));
+    const again = params.lost === "again";
+    return {
+      answers: each(1, (u) => Math.floor(4 * u)),
+      lost: each(101, (u) => !again && u < loss),
+      tries: each(101, (u) => (again && loss > 0 ? 1 + Math.floor(Math.log(1 - u) / Math.log(loss)) : 1)),
+    };
+  }
+  /** The pixel that a look finds at the end of a run. A lost pair leaves a coin for a digit of its number, and a worn one flips it now and then. */
+  #look(seed) {
+    const { qubits, quality, params, loss, up } = this;
+    if (params.bits !== "use") return Math.floor(even(seed, 0) * up.length);
+    let [a, b] = [0, up.length - 1];
+    const at = even(seed, 0) * up[b];
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (up[m] > at) b = m;
+      else a = m + 1;
+    }
+    const gone = params.lost === "again" ? 0 : loss;
+    const flip = (1 - quality) / 2;
+    if (gone || flip) {
+      for (let q = 0; q < qubits; q++) {
+        const missing = gone > 0 && even(seed, 101 + q) < gone;
+        if (even(seed, 201 + q) < (missing ? 0.5 : flip)) a ^= 1 << (qubits - 1 - q);
+      }
+    }
+    return a;
+  }
+  advance(by) {
+    this.t += by;
+    while (this.n <= Math.floor(this.t + 1e-9)) {
+      const at = this.#look(this.now);
+      this.dots[at]++;
+      const run = this.n - this.from;
+      if (run % this.noted === 0) this.log = [{ run, at, seed: this.now }, ...this.log.slice(0, KEPT - 1)];
+      this.#run();
+    }
+  }
+  /** The digits of a pixel's number that the first `count` qubits on their way stand for. */
+  #digits(count) {
+    return this.order.slice(0, count).reduce((all, q) => all | (1 << (this.qubits - 1 - q)), 0);
+  }
+  /** What one side's qubits hold: those in `held`, once `answers` has scrambled them. */
+  #holds(part, held, answers, quality) {
+    const key = [part, held, answers.join(""), quality].join(); // the picture is kept under it too
+    if (this.made[part]?.key === key) return this.made[part];
+    const one = alone(this.psi, held);
+    if (held) {
+      const by = Math.sqrt(qm.teleport.intact(quality, ones(held)));
+      for (let i = 0; i < one.re.length; i++) [one.re[i], one.im[i]] = [one.re[i] * by, one.im[i] * by];
+    }
+    const wave = qm.teleport.register(one, answers);
+    for (let y = answers.filter((a) => a === 3).length % 4; y > 0; y--) [wave.re, wave.im] = [wave.im.map((v) => -v), wave.re]; // a phase of the whole, taken off so that a colour is as it was or the opposite
+    const p = squares(qm.teleport.register(blurred(one.p, held, quality).map(Math.sqrt), answers));
+    return (this.made[part] = { key, re: wave.re, im: wave.im, p });
+  }
+  frame() {
+    const { t, every, params, qubits, quality, order, seed } = this;
+    const s = (t / every) % 1;
+    const single = params.way === "single";
+    const rows = rowsAt(s, qubits, { single, cut: params.bits === "ignore" });
+    const gone = rows.filter((it) => it.asked).length;
+    const right = rows.filter((it) => it.mended).length;
+    const fast = params.rate > 1;
+    const { answers, lost, tries } = this.#chance(seed);
+    const guess = Math.floor(s * lastsOf(params) * GUESSES);
+    const now = Array(qubits).fill(0);
+    order.slice(right, gone).forEach((q, k) => { now[q] = rows[right + k].told ? answers[q] : mix(mix(seed + guess) + q) % 4; });
+    const all = this.p.length - 1;
+    const missing = lost.reduce((mask, it, q) => (it ? mask | (1 << (qubits - 1 - q)) : mask), 0);
+    const runs = this.n - 1 - this.from;
+    const place = (at) => [Math.floor(at / this.side) + 1, (at % this.side) + 1];
+    return {
+      s, fast, single, rows, side: this.side, qubits, gone, right, runs, peak: this.peak, quality, loss: this.loss, whole: this.whole, intact: this.intact, pixels: this.p.length,
+      order, answers, lost, tries, noted: this.noted, log: this.log.map(({ run, at, seed: of }) => ({ run, at: place(at), ...this.#chance(of) })),
+      alice: this.#holds("alice", fast ? all : all & ~this.#digits(gone), Array(qubits).fill(0), 1),
+      bob: fast ? { key: `dots ${this.from} ${runs}`, dots: this.dots.slice() } : this.#holds("bob", this.#digits(gone) & ~missing, now, quality),
+    };
+  }
+}
+
+// --- words ------------------------------------------------------------------------------------------------------------------------
+const whole = (v) => v.toLocaleString("en-AU");
+const names = (lost, order, qubits) => {
+  const all = order.filter((q) => lost[q]).map((q) => digit(q, qubits));
+  return all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+};
+/** The words for the one qubit that is on its way, where they go one after another. */
+function tellOne({ rows, gone, qubits, order, answers, lost }, cut) {
+  const q = order[gone - 1];
+  const { sent, told } = rows[gone - 1];
+  const which = `Qubit ${gone} of ${qubits}, the one for ${digit(q, qubits)}: `;
+  const bits = BITS[answers[q]];
+  if (sent <= 0) return `${which}Alice measures it with her half of a pair, and finds ${bits}. Now it is gone from her picture.${lost[q] ? " Bob's half was lost, so it is gone for good." : ""}`;
+  if (cut) return `${which}its bits, ${bits}, never arrive. Bob holds it in one of four ways and cannot tell which.`;
+  if (!told) return `${which}its two bits, ${bits}, travel to Bob, no faster than light. Until they come, he has this one in one of four ways and cannot tell which.`;
+  if (lost[q]) return `${which}the bits say ${bits}, but the pair was lost and Bob has nothing to turn. He puts a coin in its place.`;
+  return `${which}the bits say ${bits}, so Bob ${answers[q] ? `gives it half a turn about ${"zxy"[answers[q] - 1]}` : "leaves it as it is"}. ${gone < qubits ? `Now ${gone} of the cat's qubits ${gone > 1 ? "are" : "is"} at his end and ${qubits - gone} at hers, and neither side has the picture.` : "That was the last one."}`;
+}
+function tellCat(frame, { bits, lost: when }) {
+  const { s, fast, single, rows, gone, qubits, pixels: n, runs, quality, intact, loss, whole: complete, lost, tries, order } = frame;
+  const worn = quality < 0.995;
+  const scrambles = whole(4 ** qubits);
+  const missing = lost.filter(Boolean).length;
+  const again = when === "again";
+  const some = missing === 1 ? "One pair was" : `${missing} pairs were`;
+  let story;
+  if (fast) {
+    story = bits === "ignore" ? "Without the bits every pixel is equally likely, whatever Alice sends. Bob gets noise, and no number of runs brings out the cat. That is why nothing here is faster than light."
+      : loss > 0 && !again ? `Each run loses some other pairs, ${(loss * qubits).toFixed(1)} of ${qubits} on average. Each one lost leaves a coin in place of a digit of the pixel's address. In the heap of all dots, that looks just like pairs of ${Math.round(100 * (1 - loss))}% ${worn ? "of their quality" : "quality"}.`
+        : worn ? "Worn pairs flip digits in a pixel's address, so a dot can land half the picture away, or a quarter, or one pixel. The cat gets ghosts, and then fades into noise."
+          : loss > 0 ? "Alice measures the cat only once every pair has arrived. The losses then cost more pairs and more time, but nothing of the cat."
+            : "Each run starts with the cat made anew and ends with one look at Bob's qubits. A look finds one pixel, so it gives one dot and no more. The cat shows only after thousands of runs, and its colours, the phases, never do.";
+  } else if (s < STEPS.ask) {
+    const sent = tries.reduce((a, b) => a + b, 0);
+    story = `This cat is one quantum state of ${qubits} qubits, which has an amplitude for each of its ${whole(n)} pixels. Brightness is the chance to find the qubits at that pixel, and colour is the phase. ${
+      missing ? `Of the ${qubits} pairs that Alice and Bob were to share, ${missing === 1 ? "one" : missing} got lost on the way.` : `Alice and Bob also share ${qubits} ${bound(quality) ? "entangled pairs" : "pairs, too worn to be entangled"}.${loss > 0 ? again ? ` To get them, ${sent} were sent.` : " This time none got lost." : ""}`}`;
+  } else if (single && rows.some((it) => it.busy)) {
+    story = tellOne(frame, bits === "ignore");
+  } else if (!single && s < STEPS.send) {
+    story = `Alice measures the cat to pieces: each of its qubits together with her half of a pair. That destroys the original, so nothing gets copied. Her ${2 * qubits} bits come out like coin tosses and tell her nothing about the cat.${missing ? " Where the other half was lost, that qubit of the cat is gone for good." : ""}`;
+  } else if ((!single && s < STEPS.turn) || bits === "ignore") {
+    story = `Bob's qubits now hold ${missing ? "what came through of the cat" : "the cat"}, scrambled in one of ${scrambles} ways. He has no way to tell which, so to him it is noise. ${
+      bits === "ignore" ? "The bits that would tell him never arrive, so the cat never does either." : `The ${2 * qubits} bits that say which travel like any message, no faster than light.`}`;
+  } else if (!single && s < STEPS.there) {
+    story = "Two bits for each qubit tell Bob what to undo: swap neighbouring stripes of the picture, turn over the colours of every other stripe, both, or nothing. Qubit by qubit the cat comes together.";
+  } else {
+    story = missing ? `${some} lost, and the ${missing === 1 ? "digit" : "digits"} ${names(lost, order, qubits)} of each pixel's address with ${missing === 1 ? "it" : "them"}. Bob has a coin there instead, so the cat lies on top of itself, shifted by that much.${worn ? " The other pairs were worn, which adds noise." : ""}`
+      : worn ? `The cat has arrived, but every worn pair left some noise in it. In colour is the share in which all ${qubits} pairs did their part, ${(100 * intact / complete).toFixed(0)}%. The rest is grey.`
+        : "Bob's qubits are now in the state that Alice's were in. No matter came across, only the state, onto qubits that Bob had all along. If he looked now, he would find a single pixel.";
+  }
+  return {
+    story,
+    figure: [bits === "use" ? `${(100 * intact).toFixed(1)}%` : "0%", bits === "use" ? `chance that all ${qubits} pairs ${loss > 0 && !again ? "arrived and " : ""}did their part, which puts the whole cat right` : "of the cat arrives without the bits"],
+    key: `The chance that every pair does its part, for 1 qubit and for the ${qubits} of the cat. The more qubits, the better each pair has to be.`,
+    rows: [
+      ["Pixels, and qubits that hold them", `${whole(n)}, ${qubits}`],
+      ["Used up: shared pairs", again && loss > 0 ? `${(qubits / (1 - loss)).toFixed(1)} on average` : String(qubits)],
+      ...(loss > 0 && !again ? [["Runs that lose no pair", `${(100 * complete).toFixed(1)}%`]] : []),
+      ["Sent: ordinary bits", String(2 * qubits)],
+      ["Times that Bob waits for bits", bits === "ignore" ? "they never come" : single ? `${qubits}, one after another` : "1, all at once"],
+      ["Ways the cat can be scrambled", scrambles],
+      [fast ? "Looks at Bob's qubits, a dot each" : "Runs", whole(runs)],
+    ],
+  };
+}
+
+// --- pictures ---------------------------------------------------------------------------------------------------------------------
+const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
+/** A square of pixels: hue for the part of a chance that has a phase, grey for the rest, or dots by how many there are. */
+function show(c, { key, re, im, p, dots }, { side, peak, runs }, at, theme, keep) {
+  const { ground, light } = theme;
+  const strong = light ? 0 : 1;
+  const fill = (out) => {
+    const by = 1 / peak;
+    for (let i = 0, q = 0; i < side * side; i++, q += 4) {
+      out[q + 3] = 255;
+      if (dots) {
+        const v = Math.min(1, dots[i] / Math.max(1, runs * peak));
+        for (let k = 0; k < 3; k++) out[q + k] = encode(ground[k] + (strong - ground[k]) * 0.75 * v);
+        continue;
+      }
+      const all = Math.min(1, p[i] * by);
+      const wave = Math.min(all, (re[i] * re[i] + im[i] * im[i]) * by);
+      const hue = phaseColour(re[i], im[i]);
+      for (let k = 0; k < 3; k++) {
+        const v = light ? ground[k] - wave * (ground[k] - 0.8 * hue[k]) - (all - wave) * 0.6 * ground[k] : ground[k] + wave * hue[k] + (all - wave) * 0.6;
+        out[q + k] = encode(Math.max(v, 0));
+      }
+    }
+  };
+  pixels(c, { width: side, height: side, at, smooth: false, keep, key: [key, side, theme.name].join(), fill });
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1;
+  c.strokeRect(...at);
+}
+
+/**
+ * Where all goes: `at`, the two squares as [x, y], of the side `side`; `circuit`, its box, between them or under them where the picture is narrow; and
+ * `log`, its box and how many lines it has. Where there is no room, the circuit is null, and the squares keep only a few lines between them.
+ */
+function place(w, h, { head, room, small, qubits, fast }) {
+  const top = (head ? head + 33 : 32) + 22;
+  const bottom = h - Math.max(room, 6) - 22;
+  const high = bottom - top;
+  if (small) {
+    const most = (w - 24 - 14) / 2;
+    const least = qubits * 11.5;
+    const under = Math.min(Math.max(high - 28 - most, fast ? 20 + 17 * 3 : least), fast ? 20 + 17 * 8 : qubits * 24);
+    const side = Math.min(most, high - 28 - under);
+    if (side >= 76) {
+      const y = top + (high - side - 28 - under) / 2;
+      const box = [12, y + side + 28, w - 24, under];
+      return { side, at: [[w / 2 - 7 - side, y], [w / 2 + 7, y]], circuit: fast ? null : box, log: fast ? { box, lines: linesFor(under) } : null, bare: false };
+    }
+    const alone = Math.min((w - 24 - 64) / 2, high);
+    const y = top + (high - alone) / 2;
+    return { side: alone, at: [[12, y], [w - 12 - alone, y]], circuit: null, log: null, bare: true };
+  }
+  const between = Math.min(Math.max(0.34 * w, 230), 400);
+  const side = Math.min((w - 24 - 12 - between) / 2, high);
+  const lines = linesFor(high - side - 12);
+  const under = lines ? 12 + 20 + 17 * lines : 0;
+  const y = top + (high - side - under) / 2;
+  const gap = Math.min(w - 24 - 2 * side, 520);
+  const [a, b] = [(w - gap) / 2 - side, (w + gap) / 2];
+  return { side, at: [[a, y], [b, y]], circuit: [a + side + 6, y, gap - 12, side], log: lines ? { box: [12, y + side + 34, w - 24], lines } : null, bare: false };
+}
+
+function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 }) {
+  const { s, fast, single, rows, qubits, gone, right, quality } = frame;
+  const small = w < 620;
+  const { side, at, circuit, log, bare } = place(w, h, { head, room, small, qubits, fast });
+  const cut = params.bits === "ignore";
+  c.textBaseline = "middle";
+  if (fast) step(c, { w, y: (head ? head + 20 : 19), theme, list: [["", small ? "One look, one dot, a new cat each time" : "One run, one look, one dot. Then a new cat"]], now: 0 });
+  else if (single) {
+    const on = rows.find((it) => it.busy);
+    step(c, { w, y: (head ? head + 20 : 19), theme, now: !gone ? 0 : !on ? (cut ? 2 : 3) : on.sent <= 0 ? 1 : on.told ? 3 : 2, list: [["1", "The cat is a state"], ["2", "Alice measures one"], ["3", cut ? "Its bits are lost" : "Its bits travel"], ["4", "Bob puts it right"]] });
+  } else step(c, { w, y: (head ? head + 20 : 19), theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "The cat is a state"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
+
+  const said = fast ? ["the state that is sent", cut ? "his looks, without the bits" : "his looks, a dot each"] : [
+    !gone ? "the original" : gone < qubits ? `${gone} of ${qubits} ${side < 140 ? "" : "qubits "}measured` : "nothing left of the cat",
+    !gone ? "says nothing yet" : !right ? side < 140 ? "scrambled" : "scrambled, but which way?" : right < qubits ? `${right} of ${qubits} ${side < 140 ? "" : "qubits "}put right` : frame.lost.some(Boolean) ? "the cat, on top of itself" : quality < 0.995 ? "the cat, and noise" : "the cat"];
+  [["Alice", "alice"], ["Bob", "bob"]].forEach(([name, part], i) => {
+    const [x, y] = at[i];
+    show(c, frame[part], frame, [x, y, side, side], theme, (keep[part] ??= {}));
+    c.textAlign = "center";
+    c.font = `${small ? 13 : 15}px ${SANS}`;
+    c.fillStyle = theme.ink;
+    c.fillText(`${name}'s ${qubits} qubits`, x + side / 2, y - 12);
+    c.font = `${small ? 12 : 13}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.fillText(said[i], x + side / 2, y + side + 13);
+  });
+
+  if (circuit) {
+    drawCircuit(c, theme, frame, circuit, { cut, seconds: lastsOf(params) });
+    if (!small) {
+      c.textAlign = "center";
+      c.font = `13px ${SANS}`;
+      c.fillStyle = theme.soft;
+      const middle = circuit[0] + circuit[2] / 2;
+      c.fillText(single && !fast ? "one by one: measure, tell, turn" : `${qubits} times: measure, tell, turn`, middle, circuit[1] - 12);
+      c.fillText(cut ? "the bits never arrive" : `${2 * qubits} ordinary bits in all`, middle, circuit[1] + circuit[3] + 13);
+    }
+  }
+  if (log) drawLog(c, theme, frame, log.box, { lines: log.lines, small });
+  if (!bare) return;
+
+  // Where there is no room for the circuit: the pairs, one for each qubit and gone once used, and the wire for the bits.
+  const ends = [at[0][0] + side + 8, at[1][0] - 8];
+  const middle = at[0][1] + side / 2;
+  const put = (u, off) => [ends[0] + u * (ends[1] - ends[0]), middle + off];
+  const spread = Math.min(side * 0.62, 190);
+  const wavy = bound(quality); // a pair that is too worn to be entangled is a dashed line, and one of nothing but noise is none
+  for (let k = 0; k < qubits; k++) {
+    if ((!fast && k < gone) || !quality) continue;
+    const off = -spread * 0.56 + (k * spread * 0.86) / (qubits - 1);
+    polyline(c, Array.from({ length: 41 }, (_, i) => put(i / 40, off + (wavy ? 2.6 : 0) * Math.sin((i / 40) * 8 * Math.PI) * Math.sin((Math.PI * i) / 40))), theme.veil(0.3 + 0.55 * quality), 1.3, wavy ? [] : [3, 6]);
+  }
+  const wire = spread * 0.5;
+  polyline(c, [put(0, wire), put(cut ? 0.55 : 1, wire)], theme.rule, 1.5);
+  if (cut) polyline(c, [put(0.7, wire), put(1, wire)], theme.rule, 1.5);
+  c.font = `${small ? 11 : 13}px ${SANS}`;
+  c.fillStyle = theme.soft;
+  if (!gone || fast) c.fillText(`${qubits} pairs`, ...put(0.5, -spread * 0.56 - 16));
+  c.fillText(cut ? "wire cut" : "bits", ...put(0.5, wire + 22));
+  if (!fast && !single && gone === qubits && s < STEPS.turn + 0.015) {
+    const [x, y] = put(Math.min(Math.max((s - STEPS.send) / (STEPS.turn - STEPS.send), 0), cut ? 0.5 : 1), wire);
+    const half = small ? 19 : 25;
+    c.fillStyle = theme.paper;
+    c.fillRect(x - half, y - 11, 2 * half, 22);
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 1.5;
+    c.strokeRect(x - half, y - 11, 2 * half, 22);
+    c.fillStyle = theme.ink;
+    c.fillText(`${2 * qubits} bits`, x, y + 0.5);
+  }
+}
+
+/** The chance that every pair does its part against the quality of each pair, for one qubit and for all of the cat's. */
+function chartCat(c, { frame: { qubits, quality, intact, whole: complete }, params, w, h, theme }) {
+  const [x, y] = [(q) => 6 + q * (w - 12), (f) => h - 8 - f * (h - 16)];
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  const line = (n) => Array.from({ length: 61 }, (_, i) => [x(i / 60), y(complete ** (n / qubits) * qm.teleport.intact(i / 60, n))]);
+  polyline(c, line(1), theme.soft, 1.5, [5, 5]);
+  polyline(c, line(qubits), theme.strong, 1.5);
+  polyline(c, [[x(quality), 0], [x(quality), h]], theme.line, 1);
+  disc(c, x(quality), y(params.bits === "use" ? intact : 0), 4, theme.strong);
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "left";
+  c.fillText("1 qubit", x(0.12), y(complete ** (1 / qubits) * qm.teleport.intact(0.3, 1)) - 8);
+  c.textAlign = "right";
+  c.fillText(`${qubits} qubits`, x(0.8), y(0.3));
+}
+return { STEPS, LASTS, LONGER, lastsOf, alone, blurred, Shipping, tellCat, drawCat, chartCat };
+})();
+
 // demos/teleportation.js
 const m_demos_teleportation_js = (() => {
 // A qubit's state is sent from Alice to Bob with half a pair each and two bits, run after run. What Bob holds at every moment is worked out
-// from the state of all three qubits; only Alice's answers and the check at the end are chance.
+// from the state of all three qubits; only Alice's answers and the check at the end are chance. That is `send: "qubit"`, and it is in this file. A cat
+// written in many qubits is in parts/teleport-cat.js, and half of a pair, with entanglement swapped, in parts/swapping.js.
 
 const { qm } = m_demos_kit_qm_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, count, disc, glow, percent, polyline } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
+const Swap = m_demos_parts_swapping_js;
+const Cat = m_demos_parts_teleport_cat_js;
+const { bound, bounce, ease, flash, step } = m_demos_parts_teleport_steps_js;
 
 const SHOWN = 6; // seconds that a drawn run takes
 /** The steps of a drawn run, as shares of it. */
 const STEPS = { ask: 0.2, send: 0.34, turn: 0.64, there: 0.8 };
 const AXES = [null, [0, 0, 1], [1, 0, 0], [0, 1, 0]]; // what Bob turns about after each answer
 const BITS = ["00", "01", "10", "11"];
+const GATES = ["–", "Z", "X", "Y"]; // the half turn that Bob gives his qubit after each answer
 const CLASSICAL = 2 / 3;
 
 const arrowOf = ({ tilt, turn }) => {
@@ -51832,6 +57437,7 @@ class Teleporting {
   }
   /** Another state, pair or pace: the count starts afresh, and the chart keeps what other pairs gave. */
   set(params, changed) {
+    if (changed.includes("send")) return false;
     const count = changed.some((k) => k !== "rate");
     this.#take(params);
     if (count) {
@@ -51914,80 +57520,137 @@ function slowly(s, answer, quality, slip) {
   return `The bits say ${BITS[answer]}, ${does}. ${has}`;
 }
 
+/** The words of one qubit on its way. */
+function tellQubit({ s, answer, runs, share, error, expected, answers, quality }, p) {
+  const slow = p.rate < 1;
+  return {
+    story: p.bits === "ignore"
+      ? `${quality ? "Without the two bits Bob has one of four arrows and no way to know which. Over many runs they cancel out." : "Nothing is left of the link between the pair, and the two bits never arrive."} Whatever he measures, he gets a coin toss, and Alice's state has not reached him.`
+      : !slow
+        ? quality < 1 / 3 + 0.005
+          ? "This pair is so worn that Alice might as well measure her qubit and phone Bob the result. A pair has to be better than this to be of any use."
+          : quality < 0.995
+            ? "A worn pair makes Bob's arrow shorter than Alice's was. Some runs then fail the check, and more often the worse the pair is."
+            : p.slip ? "The pair is perfect, but Bob's half turns are not, so his arrow often ends up beside the one that Alice had. Some runs then fail the check."
+            : "With a perfect pair the state arrives every time. Each run is checked by measuring Bob's qubit along the arrow that Alice sent."
+        : slowly(s, answer, quality, p.slip),
+    figure: [share === null ? "–" : percent(share), share === null ? "of runs pass the check, once the first ends" : `of runs pass the check, ± ${(100 * error).toFixed(1)}%`],
+    key: "Line: expected. Dots: runs so far, for each pair that was tried. Dashed: two thirds, the best on average with no pair at all.",
+    rows: [
+      ["Expected", percent(expected)],
+      ["Alice's answers 00, 01, 10, 11", runs ? answers.map((a) => `${Math.round((100 * a) / runs)}%`).join(", ") : "–"],
+      ["Length of Bob's arrow before the bits", "0"],
+      ["and after", p.bits === "use" ? quality.toFixed(2) : "0"],
+      ["Runs", count(runs)],
+    ],
+  };
+}
+
+const one = ({ send }) => send === "qubit";
+const swapping = {
+  Run: Swap.Swapping, draw: Swap.drawSwap, chart: Swap.chartSwap, tell: Swap.tellSwap, lasts: () => Swap.LASTS, still: 60.7,
+  readings: ({ all, strength, error, expected, quality }) => ({ runs: all, strength, error, expected, quality }),
+};
+/** What each thing that can be sent has of its own. */
+const KINDS = {
+  qubit: { Run: Teleporting, draw, chart, tell: tellQubit, lasts: () => SHOWN, still: 60.72, readings: ({ runs, share, error, expected, quality }) => ({ runs, share, error, expected, quality }) },
+  half: swapping,
+  swap: swapping,
+  cat: {
+    Run: Cat.Shipping, draw: Cat.drawCat, chart: Cat.chartCat, tell: Cat.tellCat, lasts: Cat.lastsOf, still: 60.7,
+    readings: ({ runs, qubits, gone, right, intact, quality, loss }) => ({ runs, qubits, measured: gone, right, intact, quality, loss }),
+  },
+};
+
 const it_ = define({
   name: "teleportation",
   title: "Teleportation",
-  thumb: { from: 0, to: 1, seconds: 7, hold: 0.6, width: 640 },
-  line: "Send an unknown quantum state across with one shared pair and two bits.",
+  thumb: { from: 0, to: 0.99, params: { send: "cat" }, seconds: 9, hold: 1.2, width: 640 },
+  line: "Send a qubit, half of an entangled pair or a whole cat, with shared pairs and a few bits.",
   params: {
-    tilt: range("Tilt of Alice's arrow", [0, 180, 5], 60, { text: (v) => `${Math.round(v)}°` }),
-    turn: range("Its phase", [0, 355, 5], 130, { text: (v) => `${Math.round(v)}°` }),
-    quality: range("Quality of the shared pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
-    bits: choice("When the two bits arrive", [["use", "Bob does what they say"], ["ignore", "Bob never hears them"]], "use"),
+    send: choice("What is sent", [["qubit", "Qubit"], ["half", "Half a pair"], ["swap", "Swap"], ["cat", "Cat"]], "qubit"),
+    tilt: range("Tilt of Alice's arrow", [0, 180, 5], 60, { text: (v) => `${Math.round(v)}°`, when: one }),
+    turn: range("Its phase", [0, 355, 5], 130, { text: (v) => `${Math.round(v)}°`, when: one }),
+    quality: range(({ send }) => ({ swap: "Quality of both pairs", cat: "Quality of each pair" })[send] ?? "Quality of the shared pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
+    loss: range("Pairs lost on the way", [0, 90, 1], 0, { text: (v) => `${Math.round(v)}%`, when: ({ send }) => send === "cat" }),
+    lost: choice("When a pair is lost", [["go", "Go on without it"], ["again", "Send another first"]], "go", { when: ({ send, loss }) => send === "cat" && loss > 0 }),
+    bits: choice("When the bits arrive", [["use", "Bob does what they say"], ["ignore", "Bob never hears them"]], "use", { when: ({ send }) => send !== "swap" }),
+    order: choice("The middle measures", [["first", "Before Alice and Bob"], ["last", "After them"]], "first", { when: ({ send }) => send === "swap" }),
+    middle: choice("It measures its two qubits", [["together", "Together"], ["apart", "One by one"]], "together", { when: ({ send }) => send === "swap" }),
+    way: choice("The qubits go", [["batch", "In one batch"], ["single", "One by one"]], "batch", { when: ({ send, rate }) => send === "cat" && rate <= 1 }),
     rate: choice("Runs each second", [[1 / SHOWN, "One at a time"], [50, "50"], [2000, "2,000"]], 1 / SHOWN),
+    pixels: choice("Pixels of the cat", [[16, "16 × 16"], [32, "32 × 32"], [64, "64 × 64"], [128, "128 × 128"]], 64, {
+      advanced: true, whole: true, when: ({ send }) => send === "cat", note: "Twice as many each way take two more qubits, two more pairs and four more bits. The largest has 16,384 pixels in 14 qubits.",
+    }),
     slip: range("Bob's half turns are out by", [-90, 90, 1], 0, {
-      advanced: true, exact: true, unit: "°", text: (v) => `${+v.toFixed(1)}°`.replace("-", "−"), off: ({ bits }) => bits === "ignore", note: "He turns his qubit by half a turn and this much more, for three of Alice's four answers.",
+      when: one, advanced: true, exact: true, unit: "°", text: (v) => `${+v.toFixed(1)}°`.replace("-", "−"), off: ({ bits }) => bits === "ignore", note: "He turns his qubit by half a turn and this much more, for three of Alice's four answers.",
     }),
   },
-  presets: { "A worn-out pair": { quality: 33, rate: 2000 }, "Cut the line": { bits: "ignore", rate: 2000 } },
-  clock: { unit: "runs", step: 0.1, pace: (p) => p.rate },
-  still: 60.72,
-  simulate: (p, more) => new Teleporting(p, more),
-  readings: ({ runs, share, error, expected, quality }) => ({ runs, share, error, expected, quality }),
+  presets: {
+    "A worn-out pair": { send: "qubit", quality: 33, rate: 2000 },
+    "Cut the line": { send: "qubit", bits: "ignore", rate: 2000 },
+    "The cat, dot by dot": { send: "cat", quality: 100, loss: 0, bits: "use", rate: 2000 },
+    "A cat with ghosts": { send: "cat", quality: 90, loss: 0, bits: "use", rate: 2000 },
+    "Lost on the way": { send: "cat", quality: 100, loss: 20, lost: "go", bits: "use", rate: 1 / SHOWN },
+    "Entangled after the fact": { send: "swap", quality: 100, order: "last", middle: "together", rate: 1 / SHOWN },
+  },
+  modes: "send",
+  // A run that is drawn step by step takes longer where there is more to see.
+  clock: { unit: "runs", step: 0.05, pace: (p) => (p.rate > 1 ? p.rate : 1 / KINDS[p.send].lasts(p)), most: 4000 },
+  still: (p) => (p.rate > 1 ? 40000 : KINDS[p.send].still),
+  simulate: (p, more) => new KINDS[p.send].Run(p, more),
+  readings: (frame, p) => KINDS[p.send].readings(frame),
 
   pictures: {
-    stage: canvas(draw, {
+    stage: canvas((c, state) => KINDS[state.params.send].draw(c, state), {
       home: () => ({ yaw: 2.6, pitch: 0.3 }),
       low: -1.2,
       high: 1.2,
-      label: "Two balls. On the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both.",
+      label: "Qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both. Cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Between them is the circuit, a row for each qubit, and under them a log of the bits that were measured. Dots run along the rows, a gate grows when it acts, and a measurement flashes. Half a pair, and swap: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
     }),
-    chart: canvas(chart, { label: "How well the state arrives, against the quality of the pair, with the best that works without a pair" }),
+    chart: canvas((c, state) => KINDS[state.params.send].chart(c, state), { label: "How well the state arrives, or how much entanglement does, against the quality of the pairs, with the best that works without any" }),
   },
 
-  words: [STORY, "Nothing travels but the two bits, and they say nothing about the state: all four answers are equally likely whatever Alice sends. Until they arrive Bob's qubit is pure chance to him, so this is never faster than light."],
-  tell: ({ s, answer, runs, share, error, expected, answers, quality }, p) => {
-    const slow = p.rate < 1;
-    return {
-      story: p.bits === "ignore"
-        ? `${quality ? "Without the two bits Bob has one of four arrows and no way to know which. Over many runs they cancel out." : "Nothing is left of the link between the pair, and the two bits never arrive."} Whatever he measures, he gets a coin toss, and Alice's state has not reached him.`
-        : !slow
-          ? quality < 1 / 3 + 0.005
-            ? "This pair is so worn that Alice might as well measure her qubit and phone Bob the result. A pair has to be better than this to be of any use."
-            : quality < 0.995
-              ? "A worn pair makes Bob's arrow shorter than Alice's was. Some runs then fail the check, and more often the worse the pair is."
-              : p.slip ? "The pair is perfect, but Bob's half turns are not, so his arrow often ends up beside the one that Alice had. Some runs then fail the check."
-              : "With a perfect pair the state arrives every time. Each run is checked by measuring Bob's qubit along the arrow that Alice sent."
-          : slowly(s, answer, quality, p.slip),
-      figure: [share === null ? "–" : percent(share), share === null ? "of runs pass the check, once the first ends" : `of runs pass the check, ± ${(100 * error).toFixed(1)}%`],
-      key: "Line: expected. Dots: runs so far, for each pair that was tried. Dashed: two thirds, the best on average with no pair at all.",
-      rows: [
-        ["Expected", percent(expected)],
-        ["Alice's answers 00, 01, 10, 11", runs ? answers.map((a) => `${Math.round((100 * a) / runs)}%`).join(", ") : "–"],
-        ["Length of Bob's arrow before the bits", "0"],
-        ["and after", p.bits === "use" ? quality.toFixed(2) : "0"],
-        ["Runs", count(runs)],
-      ],
-    };
-  },
+  words: [
+    STORY,
+    "Four things to keep straight. Nothing is copied: measuring destroys the original. Nothing outruns light: until the ordinary bits arrive, all is noise at the other end. Nobody learns the state: every answer is equally likely, whatever is sent. And no matter travels, only the state it is in, onto matter that is already there.",
+  ],
+  tell: (frame, p) => KINDS[p.send].tell(frame, p),
   notes: [
-    ["The steps", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
+    ["The steps, for one qubit", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
     ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches 2/3 on average over all states, so a pair helps only above a quality of 1/3."],
     ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect, unless you put Bob's half turns out in the advanced settings: by an angle δ, his arrow keeps on average (1 + cos δ)/2 of what it had along Alice's."],
+    ["The cat as a state", "It has 64 × 64 = 4,096 pixels, and 12 qubits have 2¹² = 4,096 amplitudes: six qubits count the rows in binary, and six the columns. The size of each amplitude squared is the brightness of its pixel, and its phase is the colour. So the picture is not a cat, but it is one quantum state. The 12 qubits go one by one, each with a pair and two bits of its own, and that sends the whole, with everything between them. While some have gone and some have not, neither side has the picture. Each square then shows the chances of the qubits on that side. In colour is one part of them, the one in which the qubits that have gone would all be found in |0⟩ + |1⟩, and the rest is grey. That is only a way to draw it: grey does not measure entanglement, and a state with none can look grey too."],
+    ["What a scramble does", "Each answer leaves Bob's qubit as it was, or flips it, or changes the sign of its |1⟩, or both. A flip swaps neighbouring stripes of the picture, half of it wide for the first qubit and one pixel for the last. A sign turns every other stripe over to the opposite colour. Before the bits arrive the picture runs through a few of the 4¹² ways, at random, because nobody on Bob's side can say which it is. The mean over all of them is an even grey."],
+    ["What Bob can see", "Never the picture itself. Whoever looks at the 12 qubits finds one pixel, and the state is gone. The still picture is worked out here from all amplitudes, which only a computer that follows the qubits has. With 50 runs a second or more, Alice sends a new cat each time and Bob's looks are drawn as dots."],
+    ["Worn pairs", "Each pair does what a perfect one would with the chance (1 + 3 × quality)/4, and all 12 do with that to the power 12. At a quality of 99% that is 91%, and at 90% it is 39%. A look then finds each digit of a pixel's address flipped with the chance (1 − quality)/2."],
+    ["One by one, or in one batch", "In a batch, Alice measures all qubits, then all bits travel, and then Bob puts all of them right. One by one, each qubit goes through all three before the next one starts. The cat that arrives is the same, and so are the chances of all results, because what is done to one qubit does not disturb the others. What differs is the cost. One by one, Bob waits for bits 12 times and not once, but the two need to keep only one pair at a time. Halfway, some of the qubits are at each end and still belong to one state."],
+    ["Lost pairs", "Light in a good fibre loses 0.2 dB each kilometre, so 5% of the photons are gone after 1 km, half after 15 km and 90% after 50 km. If Bob's half of a pair is lost and Alice measures all the same, that qubit of the cat is destroyed and Bob has nothing for it. He takes a coin instead: a qubit that is 0 or 1 with even odds. The cat is then mixed with itself, moved by what that digit is worth. If nobody notes which pairs were lost, this is exactly a pair of the quality (1 − loss) × quality. If they note it, there is something better to do: wait until all pairs have arrived, and measure the cat only then. That takes 12/(1 − loss) pairs on average, and the cat takes no harm. The cat itself never travels the lossy road, only halves of pairs do, and those can be sent again."],
+    ["The circuit and the log", "Each row is one qubit of the cat, named by the digit that it stands for: 'row 4' is worth 4 in the number of the row. From the left come the cat's qubit and the two halves of a pair. A CNOT from the cat's qubit onto Alice's half, a Hadamard gate H on the cat's qubit and a reading of both are what measuring the two together means. A full dot is a qubit with the state that is sent, and an open one half of a pair, which has no state of its own. A gate grows for a moment when it acts, and a measurement flashes. No dot goes from Alice to Bob, because only the bits do. Of the two bits, the first says whether Bob has to flip his qubit, X, and the second whether to change the sign of its |1⟩, Z. For 11 he does both, which is half a turn about y. Where rows are low, one box stands for all of Alice's gates. A cross is a lost pair, and ×3 after a name says that it took three pairs until one arrived. The log keeps the two bits of every qubit and the pixel that a look at Bob's qubits found at the end. Read down a column: 00, 01, 10 and 11 come equally often, whatever the picture is."],
+    ["Half a pair, and swapping", "They are the same act. Alice's measurement joins her half of one pair to her half of another, and that leaves the two far ends in one of four entangled states. Told from Bob's end, half of a pair was teleported to him. Told from the middle, the entanglement of two pairs was swapped. Żukowski and others proposed it in 1993, and Pan and others did it with photons in 1998 (Physical Review Letters 80, 3891)."],
+    ["The heaps", "In each run both ends measure along x, y or z, the same for both. A bar shows how often they came out alike less how often opposite. For any two qubits that are not entangled, the sizes of the three bars add up to 1 at most, and here they can reach 3. In one heap the four kinds of runs cancel out, so there is nothing to see until the middle's answers come."],
+    ["If the middle measures last", "The numbers do not change, since the quantum probabilities do not ask who measured first. It has been done, with four photons: Ma and others, Nature Physics 8, 480 (2012). Nothing in the past is altered. The lists at the ends stay as they are, and the late answer only sorts them. If the middle looks at its qubits one by one instead, there is a way to sort too, but none that shows entanglement."],
+    ["How far experiments are", "Among the largest: the state of two photons at once (Zhang and others, Nature Physics 2, 678 (2006)), one logical qubit spread over seven ions (Ryan-Anderson and others, arXiv:2404.16728), and the common swing of the spins of 10¹¹ to 10¹² caesium atoms, half a metre away (Krauter and others, arXiv:1212.6746). The furthest here is a photon's polarisation, up to 1,400 km to a satellite (Ren and others, arXiv:1707.00934). A real cat has some 10²⁶ atoms, each with a place and a motion entangled with the rest and with the air. Nobody knows how to do that, and Bob would need as many atoms at his end."],
   ],
 });
 
-function draw(c, { frame, params, angle, theme, w, h, keep, room }) {
+function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   const { s, answer, v, arrows, held } = frame;
   const fast = params.rate > 1;
   const small = w < 620;
   const stacked = w < 0.95 * h;
   const bottom = h - room;
-  const radius = stacked ? Math.min(w * 0.27, bottom * 0.16) : Math.min(w * 0.17, bottom * 0.34, 210);
-  const [ax, ay] = stacked ? [w * 0.5, bottom * 0.07 + 24 + radius] : [Math.max(w * 0.2, radius * 1.25), bottom * 0.52];
+  const above = head && head + 21; // under the buttons along the top, and the steps, which only stand there with them
+  const tall = bottom - above;
+  const radius = stacked ? Math.min(w * 0.27, tall * 0.16) : Math.min(w * 0.17, tall * 0.34, 210);
+  const [ax, ay] = stacked ? [w * 0.5, above + tall * 0.07 + 24 + radius] : [Math.max(w * 0.2, radius * 1.25), above + tall * 0.52];
   const [bx, by] = stacked ? [w * 0.5, bottom - 24 - radius * 1.12] : [w - ax, ay];
   const size = small ? 15 : 17;
   c.textBaseline = "middle";
+  if (head && !fast) {
+    const cut = params.bits === "ignore";
+    step(c, { w, y: head + 20, theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "A state to send"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
+  }
   for (const [name, x, y, part] of [["Alice", ax, ay, "alice"], ["Bob", bx, by, "bob"]]) {
     const ball = new Globe(angle, [x, y], radius);
     ball.skin(c, { theme, keep: (keep[part] ??= {}) });
@@ -52024,11 +57687,18 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room }) {
   const wire = -pair * 0.8;
   c.font = `13px ${SANS}`;
   const linked = Math.max(0, 1 - Math.max(0, s - STEPS.ask) / 0.05) * (0.25 + 0.75 * frame.quality);
-  const wave = Array.from({ length: 81 }, (_, i) => at(i / 80, pair + (small ? 5 : 8) * Math.sin((i / 80) * 10 * Math.PI) * Math.sin((Math.PI * i) / 80)));
-  if (linked > 0) {
-    polyline(c, wave, theme.veil(0.85 * linked), 2);
-    for (const u of [0, 1]) glow(c, ...at(u, pair), small ? 10 : 16, theme);
+  const wavy = bound(frame.quality);
+  const wave = Array.from({ length: 81 }, (_, i) => at(i / 80, pair + (wavy ? (small ? 5 : 8) : 0) * Math.sin((i / 80) * 10 * Math.PI) * Math.sin((Math.PI * i) / 80)));
+  const share = fast ? 1 : ease(s * SHOWN, 0.9); // the pair is made halfway, and its halves go to the two ends
+  const [first, last] = [40 - Math.round(40 * share), 40 + Math.round(40 * share)];
+  if (linked > 0 && frame.quality) {
+    polyline(c, wave.slice(first, last + 1), theme.veil(0.85 * linked), wavy ? 2 : 1.5, wavy ? [] : [3, 6]);
+    for (const u of [0.5 - share / 2, 0.5 + share / 2]) {
+      glow(c, ...at(u, pair), small ? 10 : 16, theme);
+      if (!fast && answer === null) disc(c, ...at(u, pair), small ? 3 : 4, theme.paper, theme.strong, 1.5);
+    }
   }
+  if (answer !== null && !fast) flash(c, ax, ay, radius * 0.9, theme, (s - STEPS.ask) * SHOWN);
   const word = (text, off, side) => {
     c.fillStyle = theme.soft;
     c.textAlign = stacked ? (side < 0 ? "right" : "left") : "center";
@@ -52039,10 +57709,11 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room }) {
   polyline(c, [at(0, wire), at(cut ? 0.55 : 1, wire)], theme.rule, 1.5);
   if (cut) polyline(c, [at(0.7, wire), at(1, wire)], theme.rule, 1.5);
   word(cut ? "wire cut" : small ? "two bits" : "two ordinary bits", wire, 1);
-  if (answer !== null && !fast && s < STEPS.turn + 0.02) {
+  if (answer !== null && !fast) {
     const u = Math.min(Math.max((s - STEPS.send) / (STEPS.turn - STEPS.send), 0), cut ? 0.5 : 1);
     const [x, y] = at(u, wire);
-    const half = small ? 13 : 17;
+    const turn = !cut && s >= STEPS.turn; // the bits have become the gate that they ask for
+    const half = (small ? 13 : 17) * (turn && answer ? bounce((s - STEPS.turn) * SHOWN) : 1);
     c.fillStyle = theme.paper;
     c.fillRect(x - half, y - half * 0.75, 2 * half, 1.5 * half);
     c.strokeStyle = theme.strong;
@@ -52050,7 +57721,7 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room }) {
     c.strokeRect(x - half, y - half * 0.75, 2 * half, 1.5 * half);
     c.fillStyle = theme.ink;
     c.textAlign = "center";
-    c.fillText(BITS[answer], x, y + 0.5);
+    c.fillText((turn ? GATES : BITS)[answer], x, y + 0.5);
   }
 }
 
@@ -53029,7 +58700,7 @@ const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: 
  * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour.
  */
 function huesOf({ params: { colours, show }, frame: { forces }, theme = PLAIN }) {
-  if (show === "clumping") return null; // nothing there is a particle of this universe
+  if (show === "clumping" || show === "galaxy") return null; // nothing there is a particle of this universe
   const { matter, carriers, steps, bar, ink } = theme;
   const force = (name) => carriers[LIKE[name]] ?? null;
   const states = (f, by) => { const all = statesOf(f, forces).map(by); return all.some((it) => it) ? all : null; };
@@ -54332,6 +60003,835 @@ const NOW = log10(age(kind(true), 1) * 1e9);
 return { COSMOS, FREE, EQUAL, kind, rate, age, transfer, strengthNow, swinging, grown, Growing, BOX, FILM, sizeAt, Clumping, aged, squares, drawClumping };
 })();
 
+// demos/parts/galaxy-data.js
+const m_demos_parts_galaxy_data_js = (() => {
+// Five measured galaxies from SPARC, the smallest first: Lelli, McGaugh and Schombert, Astronomical Journal 152, 157 (2016), doi:10.5281/zenodo.16284118, under the
+// licence CC BY 4.0. The numbers are those of the table "Mass Models", unchanged. Nothing in here is worked out by QMKit.
+//
+// Each row is a distance from the middle in kpc; the measured speed of the orbits there and its random error; and the speeds that gas, the disc of stars and the bulge
+// would give by themselves with Newton's gravity, all in km/s; and the light of the disc in solar luminosities for each square parsec. The speeds of stars are for one
+// solar mass to each solar luminosity at 3.6 µm, those of gas with 1.33 for helium. A speed below 0 stands for a pull outwards, so that its square counts as less than 0.
+// `distance` is in Mpc. The errors leave out those of the distance and the tilt, which move a whole curve up or down.
+
+const rows = (text) => text.trim().split("\n").map((line) => line.trim().split(/\s+/u).map(Number));
+
+const GALAXIES = {
+  ddo154: {
+    words: "DDO 154", kind: "a dwarf, mostly gas", distance: 4.04,
+    rows: rows(`
+      0.49 13.80 1.60 3.74 12.31 0.00 15.93
+      0.99 21.60 0.80 7.46 14.55 0.00 5.52
+      1.48 28.90 0.70 10.87 12.95 0.00 1.26
+      1.97 34.30 0.50 13.32 11.54 0.00 0.29
+      2.47 38.20 0.40 14.77 10.18 0.00 0.08
+      2.96 42.00 0.20 16.20 9.16 0.00 0.02
+      3.46 44.60 0.20 17.60 8.37 0.00 0.01
+      3.95 46.30 0.20 17.91 7.77 0.00 0.00
+      4.44 47.40 0.30 17.48 7.29 0.00 0.00
+      4.94 48.20 0.60 16.93 6.89 0.00 0.00
+      5.43 47.40 0.70 16.28 6.55 0.00 0.00
+      5.92 45.50 1.30 15.64 6.26 0.00 0.00
+    `),
+  },
+  ic2574: {
+    words: "IC 2574", kind: "a dwarf with a wide, soft middle", distance: 3.91,
+    rows: rows(`
+      0.85 10.30 0.20 0.00 9.59 0.00 16.75
+      1.14 12.90 2.70 0.00 11.99 0.00 14.92
+      1.42 16.40 1.80 0.94 13.83 0.00 13.07
+      1.71 18.60 2.10 3.44 15.27 0.00 11.58
+      1.99 19.80 2.00 5.14 16.76 0.00 10.80
+      2.28 26.10 0.60 5.82 17.77 0.00 9.24
+      2.55 27.70 2.70 6.87 18.70 0.00 8.42
+      2.84 29.70 2.60 7.58 19.36 0.00 7.37
+      3.13 33.00 3.40 8.21 19.89 0.00 6.93
+      3.41 34.80 1.20 8.78 20.19 0.00 5.88
+      3.70 35.00 0.90 8.64 20.15 0.00 5.69
+      3.98 39.00 10.20 7.98 20.39 0.00 5.87
+      4.26 35.90 5.40 7.97 21.28 0.00 6.08
+      4.55 40.00 4.10 10.01 22.72 0.00 6.50
+      4.84 38.70 1.40 11.42 24.60 0.00 5.76
+      5.12 41.80 0.50 12.67 25.34 0.00 4.60
+      5.41 42.90 0.40 13.13 25.74 0.00 4.30
+      5.68 44.40 1.70 13.93 26.48 0.00 4.03
+      5.97 46.10 1.30 14.50 27.15 0.00 3.42
+      6.26 49.00 0.90 15.98 27.39 0.00 2.76
+      6.54 51.90 0.60 17.58 27.31 0.00 2.14
+      6.83 53.10 2.10 18.38 26.75 0.00 1.67
+      7.10 54.00 0.50 19.29 26.25 0.00 1.55
+      7.39 55.90 1.10 19.86 26.04 0.00 1.54
+      7.68 58.80 3.60 21.01 25.86 0.00 1.40
+      7.96 57.30 4.60 21.81 25.77 0.00 1.25
+      8.25 54.00 9.00 22.49 25.57 0.00 1.12
+      8.52 63.80 12.00 22.38 25.47 0.00 1.02
+      8.81 60.50 6.20 22.60 25.41 0.00 0.92
+      9.10 61.00 5.70 22.95 25.38 0.00 0.83
+      9.38 66.00 1.30 23.63 25.51 0.00 0.75
+      9.67 65.20 3.40 24.89 25.74 0.00 0.67
+      9.96 67.10 4.70 25.80 24.84 0.00 0.00
+      10.23 67.50 9.30 27.17 23.97 0.00 0.00
+    `),
+  },
+  ngc2403: {
+    words: "NGC 2403", kind: "a small spiral", distance: 3.16,
+    rows: rows(`
+      0.16 24.50 2.83 0.00 23.21 0.00 1105.79
+      0.26 35.30 2.46 0.00 35.33 0.00 1006.36
+      0.36 43.20 1.12 1.92 46.97 0.00 938.26
+      0.46 52.00 1.25 2.29 56.68 0.00 789.78
+      0.56 60.90 2.93 2.64 63.77 0.00 624.65
+      0.66 65.80 1.25 3.00 67.56 0.00 511.64
+      0.76 71.70 1.25 3.34 70.83 0.00 469.31
+      0.86 74.60 1.60 3.68 72.80 0.00 402.53
+      0.96 74.60 1.03 4.02 74.87 0.00 381.19
+      1.06 76.60 1.12 4.37 77.12 0.00 359.63
+      1.16 78.50 1.60 4.75 79.47 0.00 345.41
+      1.27 83.40 1.80 5.15 82.18 0.00 332.26
+      1.36 86.40 1.60 5.51 85.19 0.00 317.57
+      1.47 87.40 1.41 5.76 87.94 0.00 297.25
+      1.57 90.30 1.41 5.98 90.77 0.00 286.72
+      1.67 93.30 1.60 6.21 93.98 0.00 271.01
+      1.77 93.30 1.41 6.42 96.86 0.00 252.38
+      1.87 95.20 1.25 6.61 99.21 0.00 231.06
+      1.97 97.20 1.60 6.81 101.42 0.00 214.50
+      2.08 99.10 2.02 7.01 103.79 0.00 203.15
+      2.18 98.20 2.02 7.27 106.07 0.00 177.77
+      2.28 98.20 1.60 7.54 106.73 0.00 143.26
+      2.37 98.20 1.00 7.81 106.19 0.00 125.45
+      2.47 97.20 1.12 8.25 105.57 0.00 115.50
+      2.57 98.20 1.41 8.77 105.08 0.00 108.64
+      2.68 98.20 1.12 9.31 104.39 0.00 99.02
+      2.78 98.20 1.60 9.95 103.80 0.00 91.66
+      2.88 99.10 2.69 10.97 103.16 0.00 86.76
+      2.98 100.00 2.69 11.96 102.68 0.00 83.79
+      3.08 102.00 3.16 13.06 102.46 0.00 81.80
+      3.19 101.00 3.40 14.06 102.29 0.00 78.36
+      3.29 101.00 3.40 15.05 102.51 0.00 75.36
+      3.39 103.00 2.93 16.15 102.82 0.00 71.99
+      3.49 107.00 2.46 17.15 103.06 0.00 67.49
+      3.59 110.00 2.46 18.14 102.95 0.00 62.39
+      3.69 112.00 3.40 19.24 103.12 0.00 56.77
+      3.79 114.00 5.10 20.24 102.93 0.00 52.43
+      3.90 118.00 5.10 21.03 102.50 0.00 47.97
+      3.99 118.00 4.85 21.83 101.99 0.00 44.58
+      4.47 118.00 5.36 25.72 99.49 0.00 31.94
+      4.97 121.00 2.57 27.81 97.06 0.00 24.17
+      5.47 124.00 0.22 29.41 94.40 0.00 15.97
+      5.96 125.00 0.88 30.70 91.13 0.00 11.31
+      6.46 126.00 0.45 31.70 87.90 0.00 7.90
+      6.96 126.00 0.55 33.29 84.95 0.00 5.51
+      7.45 126.00 0.45 34.99 81.98 0.00 3.88
+      7.95 126.00 0.24 36.58 79.11 0.00 2.71
+      8.45 127.00 1.45 38.38 76.42 0.00 1.90
+      8.94 128.00 1.12 39.97 74.09 0.00 1.34
+      9.44 128.00 1.68 41.47 71.75 0.00 0.93
+      9.94 127.00 2.56 42.57 69.58 0.00 0.65
+      10.43 127.00 1.24 43.96 67.61 0.00 0.46
+      10.93 128.00 0.21 45.06 65.75 0.00 0.32
+      11.43 130.00 1.13 45.76 64.12 0.00 0.22
+      11.92 130.00 2.23 46.15 62.55 0.00 0.16
+      12.42 132.00 2.68 46.65 61.06 0.00 0.11
+      12.92 133.00 2.68 46.95 59.67 0.00 0.08
+      13.42 133.00 3.37 46.75 58.37 0.00 0.05
+      13.91 133.00 3.81 46.25 57.26 0.00 0.04
+      14.41 133.00 2.56 45.95 56.12 0.00 0.03
+      14.91 134.00 0.56 45.66 55.05 0.00 0.02
+      15.40 134.00 0.79 45.26 54.06 0.00 0.01
+      15.90 133.00 0.67 44.76 53.11 0.00 0.01
+      16.40 134.00 2.35 44.16 52.26 0.00 0.01
+      16.89 134.00 4.13 43.36 51.43 0.00 0.00
+      17.39 136.00 3.91 42.67 50.61 0.00 0.00
+      17.89 136.00 6.38 41.87 49.84 0.00 0.00
+      18.38 135.00 8.39 41.07 49.16 0.00 0.00
+      18.88 133.00 7.83 40.27 48.46 0.00 0.00
+      19.38 134.00 6.26 39.87 47.78 0.00 0.00
+      19.87 136.00 5.60 39.87 47.15 0.00 0.00
+      20.37 135.00 5.24 39.87 46.52 0.00 0.00
+      20.87 134.00 3.12 39.87 45.97 0.00 0.00
+    `),
+  },
+  ngc3198: {
+    words: "NGC 3198", kind: "a spiral, the classic case", distance: 13.8,
+    rows: rows(`
+      0.32 24.40 35.90 0.00 63.28 0.00 1084.92
+      0.64 43.30 16.30 0.00 73.66 0.00 590.57
+      0.96 45.50 16.10 0.00 78.98 0.00 410.97
+      1.28 58.50 15.40 0.35 82.70 0.00 329.34
+      1.61 68.80 7.61 0.15 84.22 0.00 268.62
+      1.93 76.90 10.30 -0.05 83.17 0.00 247.67
+      2.24 82.00 8.09 -0.47 87.04 0.00 227.56
+      2.57 86.90 7.60 -0.95 88.91 0.00 205.02
+      2.89 97.60 3.03 -1.43 88.98 0.00 200.20
+      3.21 100.00 5.31 -1.14 93.81 0.00 208.58
+      3.54 107.00 7.51 -0.39 101.22 0.00 208.47
+      3.85 113.00 7.32 0.36 108.53 0.00 196.07
+      4.17 117.00 5.21 1.52 115.51 0.00 179.96
+      4.50 119.00 5.67 3.07 120.51 0.00 164.19
+      4.82 127.00 5.39 4.63 125.42 0.00 150.99
+      5.15 132.00 4.34 6.02 129.40 0.00 138.08
+      5.46 134.00 2.36 7.16 133.15 0.00 126.00
+      5.78 137.00 0.89 8.31 136.45 0.00 113.63
+      6.10 140.00 2.84 9.46 139.41 0.00 101.19
+      6.43 142.00 0.88 10.61 141.85 0.00 86.52
+      6.74 144.00 1.23 11.77 142.32 0.00 70.23
+      7.06 146.00 1.57 12.87 140.94 0.00 57.67
+      8.04 147.00 3.00 16.39 135.68 0.00 40.74
+      9.04 148.00 3.00 20.03 130.79 0.00 31.83
+      10.04 152.00 2.00 23.68 128.10 0.00 26.64
+      11.04 155.00 2.00 27.08 126.67 0.00 21.02
+      12.05 156.00 2.00 30.11 124.98 0.00 15.42
+      14.05 157.00 2.00 34.48 118.12 0.00 6.42
+      16.07 153.00 2.00 36.43 108.22 0.00 2.95
+      18.13 153.00 2.00 37.76 101.10 0.00 2.39
+      20.05 154.00 2.00 39.83 96.40 0.00 1.44
+      22.12 153.00 2.00 40.92 91.56 0.00 0.72
+      24.03 150.00 2.00 41.77 87.03 0.00 0.28
+      26.10 149.00 2.00 43.71 82.67 0.00 0.16
+      28.16 148.00 2.00 45.41 79.06 0.00 0.08
+      30.08 146.00 2.00 45.29 76.07 0.00 0.04
+      32.14 147.00 2.00 44.56 73.27 0.00 0.02
+      34.06 148.00 2.00 44.81 70.91 0.00 0.01
+      36.12 148.00 2.00 45.90 68.62 0.00 0.01
+      38.19 149.00 2.00 46.75 66.59 0.00 0.00
+      40.10 150.00 2.00 47.48 64.84 0.00 0.00
+      42.17 150.00 3.00 48.93 63.10 0.00 0.00
+      44.08 149.00 3.00 47.84 61.63 0.00 0.00
+    `),
+  },
+  ngc2841: {
+    words: "NGC 2841", kind: "a giant spiral with a bulge", distance: 14.1,
+    rows: rows(`
+      3.44 285.00 14.40 -0.57 163.40 239.50 560.42
+      3.77 297.00 13.60 -0.57 171.13 229.25 537.66
+      4.13 303.00 8.47 -0.43 180.88 219.24 507.23
+      4.47 306.00 5.93 -0.10 188.37 210.91 465.98
+      4.80 307.00 5.93 -0.19 194.64 203.54 438.69
+      5.13 304.00 8.47 -0.28 200.57 196.88 413.05
+      5.48 308.00 8.47 -0.38 206.64 190.44 383.91
+      5.83 313.00 12.70 -0.48 211.29 184.57 352.60
+      6.16 314.00 9.32 -0.53 215.14 179.57 340.73
+      6.51 315.00 6.78 3.83 221.84 174.68 329.32
+      6.86 317.00 8.47 8.02 227.72 170.15 300.88
+      7.18 320.00 7.63 12.15 231.73 166.32 276.70
+      7.51 316.00 20.50 16.24 235.48 162.63 259.76
+      7.85 318.00 23.40 20.27 239.96 159.08 241.28
+      8.21 321.00 8.48 24.66 243.42 155.54 214.54
+      8.57 323.00 8.66 27.10 245.15 152.23 187.05
+      8.90 321.00 12.70 29.42 245.80 149.38 167.67
+      9.24 323.00 11.00 31.74 245.24 146.61 150.42
+      9.60 323.00 10.40 34.31 244.14 143.83 136.11
+      9.93 322.00 13.60 36.63 243.64 141.42 126.37
+      10.27 321.00 13.60 38.95 243.60 139.06 118.70
+      10.60 323.00 9.32 41.02 243.38 136.88 108.16
+      10.93 322.00 11.90 43.22 243.08 134.80 97.33
+      11.27 321.00 11.00 45.42 242.44 132.75 86.07
+      12.31 323.00 4.24 52.25 237.30 127.02 60.76
+      14.35 319.00 4.24 56.77 222.06 117.64 30.36
+      16.40 308.00 4.24 51.89 207.98 110.04 19.68
+      18.48 299.00 5.66 48.35 196.87 103.67 11.59
+      20.57 299.00 5.66 54.45 185.72 98.26 7.00
+      22.51 298.00 5.66 63.61 176.98 93.93 4.66
+      24.59 296.00 5.66 66.17 168.93 89.87 3.04
+      26.68 293.00 4.24 61.90 161.21 86.28 1.15
+      28.77 289.00 4.24 58.85 153.59 83.08 0.69
+      30.70 289.00 4.24 57.01 147.56 80.43 0.41
+      32.79 288.00 4.24 57.38 141.95 77.82 0.23
+      34.88 285.00 4.24 60.43 136.82 75.46 0.13
+      36.96 283.00 2.83 64.09 132.38 73.30 0.07
+      38.90 275.00 2.83 66.90 128.66 71.45 0.04
+      40.99 272.00 2.83 68.61 124.87 69.61 0.02
+      43.08 271.00 2.83 68.98 121.52 67.90 0.01
+      45.16 274.00 4.24 67.76 118.47 66.31 0.01
+      47.10 277.00 4.24 65.19 115.75 64.93 0.00
+      49.19 281.00 4.24 62.26 113.11 63.54 0.00
+      51.27 286.00 4.24 60.55 110.59 62.24 0.00
+      53.36 282.00 4.24 60.55 108.30 61.01 0.00
+      55.30 283.00 4.24 62.39 106.31 59.93 0.00
+      57.38 288.00 5.66 64.95 104.23 58.83 0.00
+      59.47 287.00 5.66 67.27 102.32 57.79 0.00
+      61.56 289.00 7.07 68.49 100.51 56.80 0.00
+      63.64 294.00 7.07 68.73 98.76 55.86 0.00
+    `),
+  },
+};
+return { GALAXIES };
+})();
+
+// demos/parts/galaxy.js
+const m_demos_parts_galaxy_js = (() => {
+// How fast stars orbit in a galaxy, from what shines in it and from what else is put in: a halo of dark matter, another law of gravity, or both.
+//
+// Lengths in kpc, speeds in km/s, masses in solar masses. An orbit is a circle, so its speed is v² = r g with g the pull inwards at its distance r. What shines comes as
+// the speeds that gas, disc and bulge would give by themselves (galaxy-data.js), and v² of parts adds up as long as gravity does. docs/galaxy.md derives all of it, with
+// the sources, and says what is measured, what is fitted and where each model stops.
+
+const { GALAXIES } = m_demos_parts_galaxy_data_js;
+
+const { PI, abs, atan, cbrt, cosh, exp, expm1, floor, hypot, log, max, min, sinh, sqrt, tanh } = Math;
+const KPC = 3.0856775814913673e19; // m
+const G = 1.3271244e20 / KPC / 1e6; // kpc (km/s)² for each solar mass: the IAU's nominal GM of the sun
+const H0 = 67.4e-3; // km/s for each kpc: Planck 2018
+const SMALL_H = 0.671; // the Hubble constant over 100 km/s/Mpc in the simulations of Dutton and Macciò
+const GYR = 1e9 * 365.25 * 86400 / (KPC / 1e3); // a billion years in kpc/(km/s)
+const A0 = 1.2e-10; // m/s²: McGaugh, Lelli and Schombert 2016, with 0.02 for chance and 0.24 for the masses of stars
+const ACCEL = KPC / 1e6; // (km/s)²/kpc for each m/s²
+/** Solar masses for each solar luminosity at 3.6 µm, in the disc and in the bulge: what McGaugh, Lelli and Schombert take for every galaxy. */
+const STARS = Object.freeze({ disc: 0.5, bulge: 0.7 });
+
+// --- the theories: their names here, and what goes into them ----------------------------------------------------------------------------------------------------
+/**
+ * What the dark matter is made of, by the names that the universe lab has for it. Orbits feel only its mass, so what matters is `halo`, which of the shapes below it has:
+ * all heavy and slow particles have the same. `eV` is the mass of one, for its wavelength; for the first three that is what makes the right amount of it, or a usual guess.
+ */
+const DARK = {
+  none: { words: "None" },
+  triplet: { words: "Weak triplet", halo: "cold", eV: 2.86e12 },
+  doublet: { words: "Weak doublet", halo: "cold", eV: 1.08e12 },
+  sterile: { words: "Sterile neutrino", halo: "cold", eV: 7e3 },
+  axion: { words: "Axion", halo: "wave" },
+  portal: { words: "Higgs portal", halo: "cold", eV: 1e12 },
+  hidden: { words: "Hidden sector", halo: "warm", eV: 1e10 },
+};
+const GRAVITY = {
+  einstein: { words: "Einstein's gravity" },
+  none: { words: "No gravity" },
+  massive: { words: "A massive graviton" },
+  scalar: { words: "An extra scalar field" },
+  extra: { words: "Extra dimensions" },
+  mond: { words: "MOND" },
+};
+/** What a setting is where nobody has set it. */
+const USUAL = Object.freeze({
+  galaxy: "ngc3198", dark: "none", gravity: "einstein", stars: STARS.disc, bulge: STARS.bulge,
+  halo: null, // the halo's mass M₂₀₀. Without it, the one that fits the measured speeds best
+  spread: 0, // how much denser its middle is than the usual one of simulations, in powers of ten. The scatter there is 0.11
+  light: 5.7e-6, // eV, the mass of the axion: this one also explains why the strong force has no preferred direction of time (Borsanyi et al. 2016)
+  scatter: 3, // cm²/g, how readily dark matter of a hidden sector scatters on itself: what Ren et al. 2019 take for galaxies
+  age: 10, // billions of years that it has had for that
+  range: 100, // kpc, how far a massive graviton carries: ħ/mc
+  extra: 1 / 3, // how strong the scalar's pull is against gravity's: 1/3 in f(R) theories
+  screen: 0, // kpc, the distance from the middle inside which the scalar is hidden
+  a0: A0,
+});
+
+/** Waves longer than this, in kpc, change what a galaxy does: shorter ones and heavy particles are the same to it. */
+const THIN = 0.003;
+/** The reach of a graviton, in kpc, that clusters of galaxies ask for at least: ħ/mc for 10⁻²⁹ eV, the weaker of the limits that the Particle Data Group lists for them. */
+const TIGHT = 640;
+
+// --- a halo ----------------------------------------------------------------------------------------------------------------------------------------------------
+/** ln(1 + x) − x/(1 + x), the mass inside x scale radii of the usual halo, in units of 4πρ_s r_s³. */
+const cusp = (x) => (x < 1e-3 ? x * x * (0.5 - (2 / 3) * x + 0.75 * x * x) : log(1 + x) - x / (1 + x));
+/** How dense the middle of a halo of the mass M₂₀₀ usually is, as c₂₀₀ = r₂₀₀/r_s: Dutton and Macciò 2014, equation 8. */
+const concentration = (mass) => 10 ** (0.905 - 0.101 * log(mass * SMALL_H / 1e12) / Math.LN10);
+/** The radius inside which the mean density is 200 times that of a flat universe, from 100 H² r³ = GM. */
+const reach = (mass) => cbrt((G * mass) / (100 * H0 * H0));
+
+/** Navarro, Frenk and White's halo, ρ = ρ_s/(x (1 + x)²) with x = r/r_s, which simulations of cold dark matter find: { mass(r), density(r), edge, scale, core }. */
+function cold(mass, spread = 0) {
+  const edge = reach(mass);
+  const c = concentration(mass) * 10 ** spread;
+  const scale = edge / c;
+  const core = mass / (4 * PI * scale ** 3 * cusp(c));
+  return {
+    edge, scale, core, total: mass,
+    density: (r) => core / ((r / scale) * (1 + r / scale) ** 2),
+    mass: (r) => (mass * cusp(r / scale)) / cusp(c),
+  };
+}
+
+const [DIP, FIT] = [0.091, 1.9e9]; // the shape of the wave's core and its density in solar masses for each kpc³: Schive et al. 2014, equation 3
+/** The mass inside u = √0.091 r/r_c of ρ = 1/(1 + u²)⁸, over 4π: ∫ u²/(1 + u²)⁸ du, done by parts. */
+function lump(u) {
+  if (u < 0.05) return u ** 3 / 3 - (8 / 5) * u ** 5 + (36 / 7) * u ** 7;
+  const q = 1 / (1 + u * u);
+  let [part, power] = [atan(u), 1]; // ∫ du/(1 + u²)ⁿ from the one with n − 1
+  for (let n = 2; n <= 8; n++) {
+    power *= q;
+    const before = part;
+    part = (u * power) / (2 * (n - 1)) + ((2 * n - 3) / (2 * (n - 1))) * part;
+    if (n === 8) return before - part;
+  }
+  return 0;
+}
+/**
+ * The halo of an axion so light that its waves are as wide as a galaxy's middle: one lump of standing wave there and the usual halo around it.
+ * `light` is the particle's mass in eV. How wide the lump is goes by the halo's mass, as in the simulations of Schive et al. 2014, equation 7. It ends at the outermost place
+ * where it is as thin as the halo around it. Where it would be thinner everywhere it is made narrower, by as little as it takes to touch: a third at most, and simulations
+ * scatter. The halo around it is then as dense as it takes for all of it to weigh `mass`. `missed` is 1 where a lump that wide has no place in a halo so light.
+ */
+function fuzzy(mass, light, spread = 0) {
+  const usual = cold(mass, spread);
+  const mean = (1.6 / (light / 1e-22)) * (mass / 1e9) ** (-1 / 3);
+  const lumped = (wide) => {
+    const middle = (FIT / (light / 1e-23) ** 2) / wide ** 4;
+    return { wide, middle, density: (r) => middle / (1 + DIP * (r / wide) ** 2) ** 8, mass: (r) => 4 * PI * middle * (wide / sqrt(DIP)) ** 3 * lump((sqrt(DIP) * r) / wide) };
+  };
+  const [NEAREST, FURTHEST, PLACES] = [0.3, 60, 130];
+  const place = (k) => NEAREST * (FURTHEST / NEAREST) ** (k / PLACES); // in widths of the lump
+  /** The outermost of some places at which the lump is denser than the halo around it, or 0. Far out the lump thins faster than the halo, so that a step at a time finds it there. */
+  const outermost = (core, part) => {
+    const denser = (r) => core.density(r) > part * usual.density(r);
+    let r = core.wide * FURTHEST;
+    if (denser(r)) { while (denser(r)) r *= 1.1; return r / 1.1; }
+    for (let k = PLACES; k >= 0; k--) if (denser(core.wide * place(k))) return core.wide * place(k);
+    return 0;
+  };
+  let [part, core, end, missed] = [1, lumped(mean), 0, 0];
+  for (let turn = 0; turn < 40; turn++) {
+    core = lumped(mean);
+    end = outermost(core, part);
+    if (!end) {
+      let [lo, hi] = [0.5, 1]; // of the usual width: at lo it touches
+      for (let k = 0; k < 24; k++) { const c = (lo + hi) / 2; if (outermost(lumped(c * mean), part)) lo = c; else hi = c; }
+      core = lumped(lo * mean);
+      end = outermost(core, part);
+    }
+    let far = end * 1.1;
+    for (let k = 0; k < 40; k++) { const r = (end + far) / 2; if (core.density(r) > part * usual.density(r)) end = r; else far = r; }
+    const next = (mass - core.mass(end)) / (mass - usual.mass(end));
+    if (!(end > 0 && end < usual.edge && next > 0 && next < 10)) { missed = 1; break; }
+    const change = abs(next - part);
+    part = next;
+    if (change < 1e-10) break;
+  }
+  if (missed) [part, core, end] = [1, lumped(mean), min(end || mean, usual.edge)];
+  const inner = core.mass(end);
+  return {
+    ...usual, wide: core.wide, end, missed,
+    density: (r) => (r < end ? core.density(r) : part * usual.density(r)), mass: (r) => (r < end ? core.mass(r) : inner + part * (usual.mass(r) - usual.mass(end))),
+  };
+}
+
+const CM2G = (1e-4 / KPC / KPC) * 1e3 * (1.3271244e20 / 6.6743e-11); // kpc² for each solar mass, for one cm²/g
+/** How far the two sides of a scattering halo may miss each other where they meet, as a part of the density and of the mass there: a tenth, no more than the sum itself is good for. */
+const NEAR = 0.1;
+const [HEAT, PARTS] = [100, 6]; // steps from the middle to where scattering has done its work, and stages in which what shines is put in
+/**
+ * The halo of dark matter that scatters on itself. Where each particle has been hit at least once by now, inside r₁, all have the same warmth, as in a gas: the pressure
+ * ρσ² holds against the pull of dark matter and of what shines, M_b(r) = `shines`. Outside it is the usual halo, and at r₁ the density and the mass inside go on without a
+ * jump. That fixes σ and the middle's density. It is the model with which Ren, Kwa, Kaplinghat and Yu (2019) fitted these galaxies; `scatter` is in cm²/g, `age` in 10⁹ years.
+ */
+function hidden(mass, scatter, age, spread = 0, shines = () => 0) {
+  const outer = cold(mass, spread);
+  const often = scatter * CM2G * age * GYR * (4 / sqrt(PI)); // hits a particle by now, for the density 1 and the warmth σ = 1 km/s
+  /** Where a particle of the outer halo has been hit once. */
+  const once = (warm) => {
+    let [lo, hi] = [log(1e-6 * outer.scale), log(outer.edge)];
+    for (let k = 0; k < 40; k++) { const x = (lo + hi) / 2; if (outer.density(exp(x)) * often * warm > 1) lo = x; else hi = x; }
+    return exp(lo);
+  };
+  /** Goes outwards from the middle: ln of the density over that in the middle, h' = −G(M + M_b)/(σ² r²), and M' = 4πr²ρ. Even steps of √r, because h' is largest near 0. */
+  const climb = (middle, warm, r1, lit, keep) => {
+    const slope = (r, h, m) => [(-G * (m + lit * shines(r))) / (warm * warm * r * r), 4 * PI * r * r * middle * exp(min(h, 50))];
+    const at = (k) => r1 * (k / HEAT) ** 2;
+    let r = at(1) * 1e-3;
+    let [h, m] = [0, (4 / 3) * PI * middle * r ** 3];
+    if (keep) keep.push([r, h, m / r ** 3]);
+    for (let k = 1; k <= HEAT; k++) {
+      const next = at(k);
+      const d = next - r;
+      const [a, p] = slope(r, h, m);
+      const [b, q] = slope(r + d / 2, h + (a * d) / 2, m + (p * d) / 2);
+      const [c, s] = slope(r + d / 2, h + (b * d) / 2, m + (q * d) / 2);
+      const [e, u] = slope(next, h + c * d, m + s * d);
+      [h, m, r] = [h + (d * (a + 2 * b + 2 * c + e)) / 6, m + (d * (p + 2 * q + 2 * s + u)) / 6, next];
+      if (keep) keep.push([r, h, m / r ** 3]);
+    }
+    return [h, m];
+  };
+  const miss = ([x, y], lit) => {
+    const r1 = once(exp(y));
+    const [h, m] = climb(exp(x), exp(y), r1, lit);
+    return [x + h - log(outer.density(r1)), log(m / outer.mass(r1))];
+  };
+  // Newton's steps for ln ρ and ln σ, from the warmth and the density that the halo itself has around r₁. What shines is put in little by little, because with all of it at
+  // once the steps can end at the other solution, a middle that has long fallen in.
+  const top = sqrt(G * outer.mass(2.163 * outer.scale) / (2.163 * outer.scale));
+  let y = log(0.65 * top);
+  let x = log(outer.density(once(0.65 * top))) + 0.7;
+  let off = [1, 1];
+  for (let part = 0; part <= PARTS; part++) {
+    const lit = part / PARTS;
+    off = miss([x, y], lit);
+    for (let k = 0; k < 25 && hypot(...off) > (part < PARTS ? 1e-3 : 1e-8); k++) {
+      const e = 1e-5;
+      const [p, q] = [miss([x + e, y], lit), miss([x, y + e], lit)];
+      const [a, b, c, d] = [(p[0] - off[0]) / e, (q[0] - off[0]) / e, (p[1] - off[1]) / e, (q[1] - off[1]) / e];
+      const det = a * d - b * c;
+      let [dx, dy] = [(b * off[1] - d * off[0]) / det, (c * off[0] - a * off[1]) / det];
+      const long = max(abs(dx) / 0.7, abs(dy) / 0.2, 1);
+      [dx, dy] = [dx / long, dy / long];
+      let after = miss([x + dx, y + dy], lit);
+      for (let halved = 0; halved < 8 && !(hypot(...after) < hypot(...off)); halved++) { [dx, dy] = [dx / 2, dy / 2]; after = miss([x + dx, y + dy], lit); }
+      [x, y, off] = [x + dx, y + dy, after];
+    }
+  }
+  // Where the pull of the stars is strong there may be no answer at all, only a closest one: from there, damped steps (Levenberg and Marquardt) go down to the least miss.
+  for (let k = 0, damp = 1e-2; k < 40 && hypot(...off) > 1e-8 && damp < 1e8; k++) {
+    const e = 1e-5;
+    const [p, q] = [miss([x + e, y], 1), miss([x, y + e], 1)];
+    const [a, b, c, d] = [(p[0] - off[0]) / e, (q[0] - off[0]) / e, (p[1] - off[1]) / e, (q[1] - off[1]) / e];
+    const [aa, bb, ab] = [(a * a + c * c) * (1 + damp), (b * b + d * d) * (1 + damp), a * b + c * d];
+    const [u, v] = [a * off[0] + c * off[1], b * off[0] + d * off[1]];
+    const det = aa * bb - ab * ab;
+    const [dx, dy] = [min(max((ab * v - bb * u) / det, -0.7), 0.7), min(max((ab * u - aa * v) / det, -0.2), 0.2)];
+    const after = miss([x + dx, y + dy], 1);
+    const gain = hypot(...off) - hypot(...after);
+    if (gain > 0) { [x, y, off, damp] = [x + dx, y + dy, after, damp / 5]; if (gain < 1e-6 * hypot(...off)) break; } else damp *= 4;
+  }
+  const [middle, warm] = [exp(x), exp(y)];
+  const soft = once(warm);
+  const steps = [];
+  climb(middle, warm, soft, 1, steps);
+  const inside = (r, which) => { // between two steps, even in √r
+    const at = min(max(HEAT * sqrt(r / soft), 0), HEAT - 1e-9);
+    const k = floor(at);
+    return steps[k][which] + (at - k) * (steps[k + 1][which] - steps[k][which]);
+  };
+  return {
+    ...outer, soft, warm, middle, missed: hypot(...off),
+    density: (r) => (r < soft ? middle * exp(inside(r, 1)) : outer.density(r)),
+    mass: (r) => (r < soft ? inside(r, 2) * r ** 3 : outer.mass(r)),
+  };
+}
+/** The halo that a setting asks for, of the mass M₂₀₀, or null. */
+function haloOf({ dark, spread, light, scatter, age }, mass, shines) {
+  const shape = DARK[dark].halo;
+  if (!shape || !(mass > 0)) return null;
+  return shape === "wave" ? fuzzy(mass, light, spread) : shape === "warm" ? hidden(mass, scatter, age, spread, shines) : cold(mass, spread);
+}
+/** The de Broglie wavelength h/mv in metres of a particle of so many eV at a speed in km/s. */
+const wavelength = (eV, speed) => 1.239841984e-6 / (eV * (speed / 299792.458));
+
+// --- gravity. Each law takes a mass that grows outwards, mass(r), and gives v² ---------------------------------------------------------------------------------
+/** What is left of the pull of a point on something x = r/λ away, if the graviton has a mass and so carries only about λ far. */
+const fading = (x) => (1 + x) * exp(-x);
+const sinhc = (x) => (x < 0.02 ? 1 + (x * x) / 6 : sinh(x) / x);
+const lean = (x) => (x < 0.1 ? (x ** 3 / 3) * (1 + (x * x) / 10 + x ** 4 / 280) : x * cosh(x) - sinh(x));
+const SHELLS = 120;
+/**
+ * v² at r for a massive graviton, whose potential is −GM e^(−r/λ)/r. It has no shell theorem, so shells further out count too, and pull outwards. A disc is taken as if its
+ * mass were in shells, which for λ of three disc lengths is off by 4% of the highest speed at most, and for ten by 0.6%.
+ */
+function faded(mass, r, range, edge) {
+  const over = (from, to, weight) => {
+    let [sum, was] = [0, mass(from)];
+    const ratio = (to / from) ** (1 / SHELLS);
+    for (let k = 1; k <= SHELLS; k++) { const now = mass(from * ratio ** k); sum += (now - was) * weight((from * ratio ** (k - 0.5)) / range); was = now; }
+    return sum;
+  };
+  const inner = mass(r * 1e-3) + over(r * 1e-3, r, sinhc);
+  const outer = edge > r ? over(r, edge, (x) => exp(-x) / x) : 0;
+  return (G / r) * (fading(r / range) * inner - lean(r / range) * outer);
+}
+/**
+ * How many times stronger a scalar field makes the pull at r: 1 + α(1 − M(r_s)/M(r)) beyond the distance r_s inside which it is hidden, and nothing within. For a field that
+ * reaches further than the galaxy. In f(R) theories α = 1/3. The mass that a disc's own pull stands for can fall a little further out, and then none is left to pull: 1.
+ */
+const boost = (mass, r, extra, screen) => (r <= screen ? 1 : 1 + extra * (screen > 0 ? min(max(1 - mass(screen) / mass(r), 0), 1) : 1));
+/** The pull that MOND makes of Newton's: g/(1 − e^(−√(g/a₀))), the curve of McGaugh, Lelli and Schombert 2016. Far below a₀ it is √(g a₀), and far above g itself. */
+const mond = (g, a0) => (g > 0 ? g / -expm1(-sqrt(g / a0)) : 0);
+/**
+ * How many times stronger the pull of a point is at a distance of x = r/R if there is one more dimension, rolled up to a circle of the radius R: coth ½x + ½x/sinh² ½x,
+ * for G as it is measured far away. It is 1 but for something of the size of e^(−x), and x is above 10²⁴ here, so the lab leaves it at 1.
+ */
+const rolled = (x) => (x > 700 ? 1 : 1 / tanh(x / 2) + x / 2 / sinh(x / 2) ** 2);
+
+// --- a galaxy --------------------------------------------------------------------------------------------------------------------------------------------------
+const square = (v) => v * abs(v);
+/** Between two points of a list a straight line, before the first one a line to 0, and beyond the last what `after` says. */
+function between(R, S, after) {
+  const last = R.length - 1;
+  let at = 0;
+  return (r) => {
+    if (r >= R[last]) return after(r, R[last], S[last]);
+    if (r < R[0]) return (S[0] * r) / R[0];
+    if (!(R[at] <= r && r < R[at + 1])) { at = 0; while (R[at + 1] <= r) at++; }
+    return S[at] + ((S[at + 1] - S[at]) * (r - R[at])) / (R[at + 1] - R[at]);
+  };
+}
+/** What shines, as v² = GM/r for the masses of stars given: `square(r)`, between the points of the table and with no more mass beyond them. */
+function shining(galaxy, { stars, bulge }) {
+  const { rows } = GALAXIES[galaxy];
+  const R = rows.map(([r]) => r);
+  return between(R, rows.map(([, , , gas, disc, middle]) => square(gas) + stars * square(disc) + bulge * square(middle)), (r, far, s) => (s * far) / r);
+}
+/** What was measured there, in the same way, as a speed. Beyond the last point nobody knows, so there it is null. */
+const measured = (galaxy) => between(GALAXIES[galaxy].rows.map(([r]) => r), GALAXIES[galaxy].rows.map(([, v]) => v), (r, far, v) => (r <= far ? v : null));
+
+/** v at every distance of a list, for a galaxy with a halo of the mass `halo`, or none. The list also has the `halo` itself, and `missed`, above NEAR if none can rest there. */
+function speeds(given, radii, halo = given.halo) {
+  const p = { ...USUAL, ...given };
+  const shines = shining(p.galaxy, p);
+  const dark = haloOf(p, halo, (r) => max((r * shines(r)) / G, 0));
+  const mass = (r) => (r * shines(r)) / G + (dark ? dark.mass(r) : 0);
+  const v = radii.map((r) => {
+    if (p.gravity === "none") return 0;
+    const s = shines(r) + (dark ? (G * dark.mass(r)) / r : 0); // v² with Newton's gravity
+    const v2 = p.gravity === "massive" ? faded(mass, r, p.range, max(dark?.edge ?? 0, GALAXIES[p.galaxy].rows.at(-1)[0]))
+      : p.gravity === "scalar" ? s * boost(mass, r, p.extra, p.screen)
+      : p.gravity === "mond" ? r * mond(s / r, p.a0 * ACCEL)
+      : s;
+    return sqrt(max(v2, 0));
+  });
+  return Object.assign(v, { halo: dark, missed: dark?.missed ?? 0 });
+}
+/** How far a curve is from the measured one: the mean of squares over the errors, as χ² for each point, and the plain root mean square in km/s. */
+function misfit(given, halo = given.halo) {
+  const { rows } = GALAXIES[given.galaxy ?? USUAL.galaxy];
+  const v = speeds(given, rows.map(([r]) => r), halo);
+  if (v.missed > NEAR) return { chi: Infinity, off: Infinity }; // there is no such halo
+  const [chi, plain] = rows.reduce(([a, b], [, seen, error], k) => [a + ((v[k] - seen) / error) ** 2, b + (v[k] - seen) ** 2], [0, 0]);
+  return { chi: chi / rows.length, off: sqrt(plain / rows.length) };
+}
+/** The halo mass that fits best, between 10⁷ and 10¹³ solar masses: the least of a coarse search, closed in on by golden sections. */
+function fitted(given) {
+  if (!DARK[given.dark ?? USUAL.dark].halo || given.gravity === "none") return null;
+  const at = (x) => misfit(given, 10 ** x).chi;
+  let best = 7;
+  let least = Infinity;
+  for (let x = 7; x <= 13; x += 0.25) { const c = at(x); if (c < least) [best, least] = [x, c]; }
+  let [a, b] = [max(best - 0.25, 7), min(best + 0.25, 13)];
+  const part = (sqrt(5) - 1) / 2;
+  let [x, y] = [b - part * (b - a), a + part * (b - a)];
+  let [p, q] = [at(x), at(y)];
+  for (let k = 0; k < 22; k++) {
+    if (p < q) { [b, y, q] = [y, x, p]; x = b - part * (b - a); p = at(x); } else { [a, x, p] = [x, y, q]; y = a + part * (b - a); q = at(y); }
+  }
+  return 10 ** ((a + b) / 2);
+}
+return { G, A0, STARS, DARK, GRAVITY, USUAL, THIN, TIGHT, cusp, concentration, reach, cold, lump, fuzzy, NEAR, hidden, haloOf, wavelength, fading, faded, boost, mond, rolled, shining, measured, speeds, misfit, fitted };
+})();
+
+// demos/parts/galaxy-view.js
+const m_demos_parts_galaxy_view_js = (() => {
+// The picture of a galaxy that turns as it was measured, beside one that turns as a theory says, over a chart of both; and what can be said about each choice of settings.
+// `drawGalaxy` takes the frame of galaxy-run.js and can stand on any canvas.
+
+const { axes, even, legend } = m_demos_kit_axes_js;
+const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { THIN, TIGHT } = m_demos_parts_galaxy_js;
+
+const { PI, abs, floor, hypot, log10, max, min, sqrt } = Math;
+
+/** Where the two discs and the chart stand: { discs: [[x, y, radius], …], plot, small }, with the chart under the discs, or beside them where there is little height. */
+function placed({ w, h, head = 0, room = 0 }) {
+  const small = w < 560;
+  const [top, high] = [head + (small ? 6 : 10), h - head - room - (small ? 10 : 18)];
+  const words = small ? 34 : 38;
+  const [pad, gap] = small ? [8, 10] : [18, 22];
+  const [left, under] = [small ? 38 : 50, small ? 32 : 36]; // what the axes need
+  const row = (wide, r, y) => { const from = (wide - 4 * r - gap) / 2; return [[from + r, y + words + r, r], [from + 3 * r + gap, y + words + r, r]]; };
+  if (w > 2.1 * high && high < 420) {
+    const r = min((0.56 * w - 2 * pad - gap) / 4, (high - words) / 2);
+    const wide = 4 * r + gap + 2 * pad;
+    return { small, discs: row(wide, r, top + (high - words - 2 * r) / 2), plot: [wide + left, top + 26, w - wide - left - pad, high - 26 - under] };
+  }
+  const r = min((w - 2 * pad - gap) / 4, max((high - words) * 0.31, (high - words - 330) / 2));
+  const from = top + words + 2 * r + (small ? 30 : 40);
+  const wide = min(w - left - pad - (small ? 0 : 20), 860);
+  return { small, discs: row(w, r, top), plot: [(w - wide + left - pad) / 2, from, wide, max(top + high - from - under, 20)] };
+}
+/** The distance from the middle that a point of the picture stands for, or null. */
+function distanceAt(state, [x, y]) {
+  const { galaxy } = state.frame;
+  if (!galaxy) return null;
+  const { discs, plot: [px, py, pw, ph] } = placed(state);
+  if (x >= px && x <= px + pw && y >= py && y <= py + ph) return max(((x - px) / pw) * galaxy.edge * WIDER, galaxy.edge * 0.02);
+  for (const [cx, cy, r] of discs) { const d = hypot(x - cx, y - cy); if (d <= r) return max((d / r) * galaxy.edge * FULLER, galaxy.edge * 0.02); }
+  return null;
+}
+const [WIDER, FULLER] = [1.03, 1.05]; // how much further than the last point the chart and the discs go
+
+function fits(c, text, wide) {
+  if (c.measureText(text).width <= wide) return text;
+  let end = text.length;
+  while (end > 1 && c.measureText(`${text.slice(0, end)}…`).width > wide) end--;
+  return `${text.slice(0, end).trimEnd()}…`;
+}
+const between = (radii, list, r) => { const k = min(max(radii.findIndex((it) => it >= r), 1), radii.length - 1); const s = min(max((r - radii[k - 1]) / (radii[k] - radii[k - 1]), 0), 1); return list[k - 1] + s * (list[k] - list[k - 1]); };
+
+/** One galaxy, seen from straight above. */
+function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
+  const scale = r / (g.edge * FULLER);
+  const X = (x) => cx + x * scale;
+  const Y = (y) => cy - y * scale;
+  if (which === "made" && g.column && !g.gone) {
+    const n = 72;
+    const shade = (d) => { const k = min((d / g.edge) * (g.column.length - 1), g.column.length - 1); const a = floor(min(k, g.column.length - 2)); return log10(g.column[a][1]) * (1 - (k - a)) + log10(g.column[a + 1][1]) * (k - a); };
+    pixels(c, {
+      width: n, height: n, at: [cx - r, cy - r, 2 * r, 2 * r], keep: (keep.shade ??= {}), key: `${theme.name} ${g.galaxy} ${g.column.map(([, v]) => v.toPrecision(3)).join()}`,
+      fill: (data) => {
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const d = hypot((i + 0.5) / n - 0.5, (j + 0.5) / n - 0.5) * 2;
+          const o = 4 * (j * n + i);
+          const s = min(max(0.13 * (shade(d * g.edge * FULLER) - 0.6), 0), 0.42) * min(max((1 - d) * 12, 0), 1); // each factor of ten is a step
+          for (let q = 0; q < 3; q++) data[o + q] = theme.tone(q, s);
+          data[o + 3] = 255;
+        }
+      },
+    });
+  }
+  c.save();
+  c.beginPath();
+  c.arc(cx, cy, r, 0, 2 * PI);
+  c.clip();
+  for (const gas of [true, false]) { // the gas is fainter and lies under the stars
+    c.beginPath();
+    for (const s of g.stars) {
+      if (s.gas !== gas) continue;
+      const [x, y, a, b] = s[which];
+      if (hypot(x, y) > g.edge * 1.2) continue;
+      c.moveTo(X(a), Y(b));
+      c.lineTo(X(x) + 0.8, Y(y));
+    }
+    c.setLineDash([]);
+    c.strokeStyle = gas ? theme.rule : theme.soft;
+    c.lineWidth = gas ? 1 : small ? 1.1 : 1.5;
+    c.stroke();
+  }
+  if (at !== null) disc(c, cx, cy, at * scale, null, theme.rule, 1);
+  c.globalAlpha = max(g.age, 0.05);
+  if (which === "made") {
+    for (const m of g.marks) disc(c, X(m.seen.at(-1)[0]), Y(m.seen.at(-1)[1]), small ? 2.6 : 3.6, null, theme.soft, 1);
+  }
+  for (const m of g.marks) {
+    const [x, y] = m[which].at(-1);
+    polyline(c, m[which].map(([a, b]) => [X(a), Y(b)]), theme.strong, small ? 1.2 : 1.8);
+    disc(c, X(x), Y(y), small ? 2.4 : 3.3, theme.strong);
+  }
+  c.globalAlpha = 1;
+  c.restore();
+  disc(c, cx, cy, r, null, theme.line, 1);
+}
+
+function drawGalaxy(c, state) {
+  const { frame: { galaxy: g }, theme, keep = {} } = state;
+  if (!g) return;
+  const { discs, plot, small } = placed(state);
+  const at = keep.at ?? null;
+  const [title, line] = [named(g.given), small ? 11 : 12];
+  [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
+    const [x, y, r] = discs[k];
+    turning(c, g, which, discs[k], { theme, keep, small, at });
+    const wide = 2 * r + (small ? 4 : 12);
+    c.textAlign = "center";
+    c.font = `${small ? 12 : 14}px ${SANS}`;
+    c.fillStyle = theme.ink;
+    c.fillText(fits(c, name, wide), x, y - r - (small ? 20 : 22));
+    c.font = `${line}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.fillText(fits(c, more, wide), x, y - r - 6);
+  });
+
+  const [px, py, pw, ph] = plot;
+  if (ph < 50 || pw < 90) return;
+  const wide = g.edge * WIDER;
+  const high = max(g.top, ...g.theory, ...g.shines) * 1.06;
+  const X = (r) => px + (r / wide) * pw;
+  const Y = (v) => py + ph - (v / high) * ph;
+  c.font = `${small ? 10 : 12}px ${SANS}`;
+  axes(c, theme, plot, {
+    bottom: { at: X, ticks: even(0, wide, small ? 4 : 7), name: small ? "kpc from the middle" : "Distance from the middle, in kpc (1 kpc is 3262 light years)" },
+    left: { at: Y, ticks: even(0, high, ph < 120 ? 3 : 5), name: ph > 110 ? "Speed, km/s" : null },
+  });
+  c.save();
+  c.beginPath();
+  c.rect(px, py, pw, ph);
+  c.clip();
+  const curve = (list, ...style) => polyline(c, g.radii.map((r, k) => [X(r), Y(list[k])]), ...style);
+  const alone = g.dark || g.given.gravity !== "einstein";
+  if (alone) curve(g.shines, theme.soft, 1.5, DASHED);
+  if (g.dark) curve(g.dark, theme.soft, 1.5, DOTTED);
+  if (!g.gone) curve(g.theory, theme.strong, 2.5);
+  for (const [r, v, e] of g.points) {
+    if (g.points.length < 40 || !small) polyline(c, [[X(r), Y(v - e)], [X(r), Y(v + e)]], theme.ink, 1);
+    disc(c, X(r), Y(v), small ? 1.6 : 2.3, theme.paper, theme.ink, 1.1);
+  }
+  if (at !== null) {
+    polyline(c, [[X(at), py], [X(at), py + ph]], theme.rule, 1);
+    const [seen, made] = [between(g.radii, g.seen, at), g.gone ? 0 : between(g.radii, g.theory, at)];
+    if (at <= g.edge) {
+      disc(c, X(at), Y(seen), 4, null, theme.ink, 1.5);
+      if (!g.gone) disc(c, X(at), Y(made), 4, theme.strong);
+      const text = [`${at.toFixed(at < 10 ? 1 : 0)} kpc: ${Math.round(seen)} km/s measured${g.gone ? "" : `, ${Math.round(made)} here`}`];
+      c.font = `${line}px ${SANS}`;
+      const long = c.measureText(text[0]).width;
+      c.textAlign = "left";
+      c.fillStyle = theme.ink;
+      c.fillText(text[0], min(max(X(at) + 8, px + 4), px + pw - long - 6), py + ph - 8);
+    }
+  }
+  c.restore();
+  c.font = `${line}px ${SANS}`;
+  const list = [["this theory", theme.strong, 2.5], ...(alone ? [["stars and gas alone", theme.soft, 1.5, DASHED]] : []), ...(g.dark ? [["dark matter alone", theme.soft, 1.5, DOTTED]] : [])];
+  c.textAlign = "left";
+  disc(c, px + 4, py - 13, small ? 1.8 : 2.3, theme.paper, theme.ink, 1.1);
+  c.fillStyle = theme.ink;
+  c.fillText("measured", px + 12, py - 9);
+  const from = px + 12 + c.measureText("measured").width + 12;
+  legend(c, theme, g.gone ? list.slice(1) : list, [from, py - 9, px + pw - from]);
+}
+const [DASHED, DOTTED] = [[7, 5], [2, 4]];
+
+// --- in words --------------------------------------------------------------------------------------------------------------------------------------------------
+const SHORT = {
+  gravity: { einstein: "Einstein's gravity", none: "No gravity", massive: "Massive graviton", scalar: "A scalar field besides", extra: "Extra dimensions", mond: "MOND" },
+  dark: { none: "stars and gas alone", triplet: "a heavy triplet", doublet: "heavy doublets", sterile: "sterile neutrinos", axion: "axions", portal: "the Higgs portal", hidden: "a dark force" },
+};
+const named = ({ dark, gravity }) => (gravity === "none" ? SHORT.gravity.none : gravity === "einstein" ? (dark === "none" ? "Only what shines" : `With ${SHORT.dark[dark]}`) : `${SHORT.gravity[gravity]}${dark === "none" ? "" : ` and ${SHORT.dark[dark]}`}`);
+const rounded = (v) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+const UP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+/** 5.3 × 10¹¹, and for a power below one 5.7 × 10⁻⁶. */
+const scientific = (v, digits = 2) => { let e = floor(log10(v) + 1e-12); let m = Number((v / 10 ** e).toPrecision(digits)); if (m >= 10) { m /= 10; e++; } const p = [...String(abs(e))].map((d) => UP[d]).join(""); return `${m === 1 ? "" : `${m} × `}10${e < 0 ? "⁻" : ""}${p}`; };
+/** A distance in kpc, as it is read. */
+const far = (kpc) => {
+  const [unit, name] = [[1000, "Mpc"], [1, "kpc"], [1e-6, "pc"], [3.2408e-17, "km"], [0, "m"]].find(([v]) => kpc >= 0.95 * v);
+  const v = Number((kpc / (name === "pc" ? 1e-3 : unit || 3.2408e-20)).toPrecision(2));
+  return `${v < 1 ? v : v < 1e5 ? v.toLocaleString("en-AU") : scientific(v)} ${name}`;
+};
+
+/** How the choice does in this galaxy: a sentence or two on what comes out, and one on what else is known about it. */
+function gist(g) {
+  const { given: { dark, gravity, light, scatter, range, extra, screen }, outer: [seen, made], off } = g;
+  if (g.gone) return "Without gravity nothing holds a galaxy together. Each star goes straight on with the speed that it had.";
+  if (g.none && dark === "axion") return "Waves of so light an axion are too long for so light a halo: one lump of them would be wider than all of it. The sum here has no answer, so don't trust the curve.";
+  if (g.none) return "With so much scattering the middle of this halo would have fallen in long ago, and the sum here has no answer. The curve is only the closest one that there is.";
+  const close = off / max(...g.points.map(([, v]) => v));
+  const well = close < 0.065 ? "follows the measured speeds closely" : close < 0.14 ? "follows the measured speeds roughly" : "doesn't follow the measured speeds";
+  const ends = `The outermost gas of ${g.words} goes round at ${Math.round(seen)} km/s, and here it would at ${Math.round(made)}.`;
+  const more = [];
+  if (gravity === "massive") more.push(`A graviton with a mass makes gravity fade, here beyond about ${far(range)}, so orbits can only get slower. ${range < TIGHT ? "Clusters of galaxies hold together over far greater distances, so a pull that fades this soon is ruled out." : "Lensing by galaxies over hundreds of millions of light years leaves only a reach so long that no galaxy would notice."}`);
+  if (gravity === "scalar") more.push(`A scalar field pulls as well, at most ${Math.round(100 * extra)}% as strongly as gravity, so orbits get ${Math.round(100 * (sqrt(1 + extra) - 1))}% faster at the very most${screen > 0 ? `, and only further out than ${far(screen)}` : ""}. In the solar system it would have been seen, unless it hides there, and galaxies show next to nothing of it either.`);
+  if (gravity === "extra") more.push("Rolled-up dimensions are smaller than a thirtieth of a millimetre. A galaxy doesn't notice them, so all is as with Einstein's gravity.");
+  if (gravity === "mond" && dark === "none") more.push("Nothing was fitted here: the speeds follow from what shines alone. Clusters of galaxies still lack matter with MOND, and it is hard to square with the orbit of Saturn.");
+  if (gravity === "mond" && dark !== "none") more.push("MOND is meant to do without dark matter, and with both there is little left for the halo to do.");
+  if (dark !== "none") {
+    const ruled = dark !== "axion" ? "" : light < 2e-20 ? " Gas between the galaxies shows structure that such long waves would have washed out, so this mass is ruled out for all of dark matter." : light < 3e-19 ? " The calm stars of the faintest dwarf galaxies speak against this mass." : "";
+    if (dark === "axion" && g.wave > THIN) more.push(`Waves of so light an axion are ${far(g.wave)} long here, so they pile up into one soft lump in the middle.${ruled}`);
+    else if (dark === "hidden") more.push(`Its particles bounce off each other, which evens out the middle, inside ${far(g.soft)}. ${scatter > 0.13 ? "Clusters of galaxies allow no more than 0.13 cm²/g, so it must scatter less at their higher speeds." : "Clusters of galaxies allow this much."}`);
+    else more.push(`${dark === "axion" ? `Its waves are only ${far(g.wave)} long, so from afar it acts like heavy particles.` : "It is heavy, slow and hardly touches anything."} A galaxy can't tell this from any other cold dark matter: the curve is the same.${ruled}`);
+    if (gravity === "einstein" || gravity === "extra") more.push(g.fits ? `Only the mass of the halo was fitted, to ${scientific(g.halo)} suns.` : "");
+    return `The curve ${well}. ${more.filter(Boolean).join(" ")}`;
+  }
+  if (gravity === "einstein") return `${ends} ${close < 0.14 ? "" : "So either most of a galaxy is matter that we don't see, or gravity isn't what we think. Try both."}`.trim();
+  return `The curve ${well}. ${gravity === "mond" ? "" : `${ends} `}${more.join(" ")}`;
+}
+/** The figures beside the picture. */
+function figures(g) {
+  const { given } = g;
+  const rows = [["Outermost speed, measured", `${Math.round(g.outer[0])} km/s`], ["Outermost speed here", g.gone ? "nothing goes round" : `${Math.round(g.outer[1])} km/s`]];
+  if (g.halo) rows.push([g.fits ? "Mass of the halo, fitted" : "Mass of the halo", `${scientific(g.halo)} suns${g.fits && (g.halo > 9.9e12 || g.halo < 1.1e7) ? ", the end of the search" : ""}`], ["Dark inside the last point", `${Math.round(100 * g.share)}%`]);
+  if (g.wave) rows.push(["Length of the axion's waves", far(g.wave)]);
+  if (g.soft) rows.push(["Evened out inside", far(g.soft)]);
+  if (given.gravity === "mond") rows.push(["MOND's acceleration", "1.2 × 10⁻¹⁰ m/s², not fitted"]);
+  rows.push(["One second here", `${Math.round(g.pace)} million years`]);
+  return rows;
+}
+return { placed, distanceAt, drawGalaxy, rounded, scientific, far, gist, figures };
+})();
+
 // demos/parts/universe-groups.js
 const m_demos_parts_universe_groups_js = (() => {
 // All symmetry groups that a force can have, in one picture for demos/universe.js: the four families that never end, the five that belong to none, and U(1). For each its Dynkin
@@ -54566,13 +61066,14 @@ return { RANKS, isU1, about, forceFor, told, arranged, groupAt, groupBeside, dra
 // demos/parts/universe-view.js
 const m_demos_parts_universe_view_js = (() => {
 // The pictures of demos/universe.js: the particles by their charge with a pair of scales for each condition, the strengths of the forces against energy, the
-// Lagrangian, and with universe-groups.js and clumping.js all symmetry groups and matter as it clumps. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
+// Lagrangian, and with universe-groups.js and clumping.js all symmetry groups and matter as it clumps, and with galaxy-view.js a galaxy that turns. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
 
 const { axes, power } = m_demos_kit_axes_js;
 const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
 const { lagrangian, said, verdict } = m_demos_parts_universe_js;
 const { drawKey, huesOf, keyHigh, single, stripes } = m_demos_parts_universe_colours_js;
 const { drawClumping } = m_demos_parts_clumping_js;
+const { distanceAt, drawGalaxy } = m_demos_parts_galaxy_view_js;
 const { drawGroups, forceFor, groupAt, groupBeside } = m_demos_parts_universe_groups_js;
 const { Fraction } = m_js_gauge_js;
 
@@ -55161,7 +61662,8 @@ function draw(c, given) {
   const { h, w, room = 0, hues, theme } = state;
   if (hues && keyHigh(state)) drawKey(c, 14, h - room - keyHigh(state), w - 24, hues, theme);
   const { show } = state.params;
-  if (show === "groups" || show === "clumping") (show === "groups" ? drawGroups : drawClumping)(c, { ...state, room: under(state) });
+  const more = { groups: drawGroups, clumping: drawClumping, galaxy: drawGalaxy }[show];
+  if (more) more(c, { ...state, room: under(state) });
   else ({ balance: stage, forces: strengths, lagrangian: equation })[show](c, state);
 }
 const chart = (c, state) => strengths(c, { ...state, hues: huesOf(state), keyless: true, hands: false, keep: {} });
@@ -55205,6 +61707,7 @@ const hand = {
       return "loose";
     }
     if (params.show === "clumping") return false;
+    if (params.show === "galaxy") { keep.at = distanceAt({ ...state, room: under(state) }, p); return "loose"; }
     if (params.show === "groups") {
       const it = groupAt({ ...state, room: under(state) }, p);
       if (it?.add) tell(view, "force", "add", forceFor(frame.group));
@@ -55277,22 +61780,24 @@ const hand = {
   },
   over(p, state) {
     const { keep, params } = state;
-    const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group]);
+    const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group, keep.at]);
+    keep.at = params.show === "galaxy" ? distanceAt({ ...state, room: under(state) }, p) : null;
     const group = params.show === "groups" ? groupAt({ ...state, room: under(state) }, p) : null;
     keep.group = group?.add ? "add" : group?.name;
     keep.near = params.show === "balance" ? trayed(state).findIndex((it) => inside(it.box, p)) : -1;
     keep.over = params.show === "forces" ? pointAt(state, p)?.name : undefined;
     const l = params.show === "lagrangian" ? lineAt(state, p) : null;
     keep.line = l?.field ?? l?.force;
-    return JSON.stringify([keep.near, keep.over, keep.line, keep.group]) !== was;
+    return JSON.stringify([keep.near, keep.over, keep.line, keep.group, keep.at]) !== was;
   },
   leave(_, { keep }) {
     keep.near = -1;
+    keep.at = null;
     keep.over = keep.line = keep.group = undefined;
   },
   /** Left and right go from particle to particle, up and down change the charge of the one that is picked, + and − how often it is there, and Delete takes it out. */
   key(key, { frame, params }, view) {
-    if (params.show === "forces" || params.show === "clumping") return false;
+    if (params.show === "forces" || ["clumping", "galaxy"].includes(params.show)) return false;
     if (params.show === "groups") {
       if (/^Arrow/u.test(key)) return tell(view, "look", groupBeside(frame.group ?? "", key)), true;
       if (key === "Escape" && frame.group) return tell(view, "look", null), true;
@@ -55321,6 +61826,141 @@ const hand = {
   },
 };
 return { layout, places, scaled, charted, written, draw, chart, hand };
+})();
+
+// demos/parts/galaxy-run.js
+const m_demos_parts_galaxy_run_js = (() => {
+// A galaxy that turns, twice over: once as it was measured and once as a theory of gravity and dark matter says, from the same stars at the same places. The speeds are
+// those of galaxy.js, so nothing here knows any physics besides going round at a given speed.
+
+const { DARK, G, NEAR, USUAL, fitted, measured, misfit, shining, speeds, wavelength } = m_demos_parts_galaxy_js;
+const { GALAXIES } = m_demos_parts_galaxy_data_js;
+
+const { PI, cos, floor, hypot, max, min, sin, sqrt } = Math;
+/** Seconds in which the outermost point goes round once, as measured. After that the marked stars line up again. */
+const TURN = 18;
+/** Without gravity all is gone sooner. */
+const GONE = 7;
+/** How long a tail is, in seconds: that of a marked star, and of the others. */
+const [LONG, SHORT] = [0.9, 0.3];
+const [STARS, GAS, MARKED, STEPS] = [620, 260, 9, 120];
+const MYR = 977.792; // million years that 1 km/s takes for 1 kpc
+const METRES = 3.0856775814913673e19; // in 1 kpc
+
+/** The numbers behind a picture for one choice of settings: speeds against distance, the halo and how well all of it fits. `radii` in kpc, speeds in km/s. */
+function curves(given) {
+  const p = { ...USUAL, ...given };
+  const { rows, words, kind } = GALAXIES[p.galaxy];
+  const edge = rows.at(-1)[0];
+  const radii = Array.from({ length: STEPS + 1 }, (_, k) => (edge * max(k, 0.05)) / STEPS);
+  const halo = DARK[p.dark].halo && p.gravity !== "none" ? p.halo ?? fitted(p) : null;
+  const theory = speeds(p, radii, halo);
+  const [light, seen] = [shining(p.galaxy, p), measured(p.galaxy)];
+  const dark = theory.halo;
+  const here = speeds(p, rows.map(([r]) => r), halo);
+  const [off, last] = [misfit(p, halo), rows.at(-1)];
+  const within = dark ? dark.mass(edge) : 0;
+  return {
+    galaxy: p.galaxy, words, kind, edge, radii, theory: Array.from(theory), missed: theory.missed, none: theory.missed > NEAR,
+    shines: radii.map((r) => sqrt(max(light(r), 0))), dark: dark ? radii.map((r) => sqrt((G * dark.mass(r)) / r)) : null,
+    seen: radii.map((r) => seen(r) ?? last[1]), points: rows.map(([r, v, e]) => [r, v, e]), top: max(...rows.map(([, v, e]) => v + e)),
+    halo, fits: p.halo === null, off: off.off, chi: off.chi, outer: [last[1], here.at(-1)],
+    share: dark ? within / (within + (edge * max(light(edge), 0)) / G) : 0, // how much of the mass inside the last point is dark
+    column: dark ? radii.filter((_, k) => k % 4 === 0).map((r) => [r, columnOf(dark, max(r, edge / 200))]) : null,
+    wave: DARK[p.dark].halo === "wave" ? wavelength(p.light, last[1]) / METRES : null, wide: dark?.wide ?? null, soft: dark?.soft ?? null, warm: dark?.warm ?? null,
+  };
+}
+/** All dark matter along a line of sight that passes the middle at R, in solar masses for each square parsec. */
+function columnOf(halo, R) {
+  let sum = 0;
+  let was = 0;
+  for (let k = 0; k < 60; k++) { const next = 0.05 * R * 1.16 ** (k + 1); const z = (was + next) / 2; sum += halo.density(hypot(R, z)) * (next - was); was = next; }
+  return (2 * sum) / 1e6;
+}
+/** Values on even steps from the middle to the edge, read between two of them. */
+const reads = (list, edge) => (r) => {
+  const at = min(max((r / edge) * STEPS, 0), STEPS - 1e-9);
+  const k = floor(at);
+  return list[k] + (at - k) * (list[k + 1] - list[k]);
+};
+/** What of the settings changes a speed. */
+const keyOf = (p) => JSON.stringify(["galaxy", "dark", "gravity", "stars", "bulge", "halo", "spread", "light", "scatter", "age", "range", "extra", "screen", "a0"].map((k) => p[k]));
+
+class Spinning {
+  t = 0;
+  /** `given` as USUAL of galaxy.js has it. The dots stand for stars where the light of the disc is, and for gas evenly over all of it. */
+  constructor(given, random) {
+    this.random = random;
+    this.#take(given);
+  }
+  #take(given) {
+    this.given = { ...USUAL, ...given };
+    this.key = keyOf(this.given);
+    const was = this.it;
+    this.it = curves(this.given);
+    const { edge, points } = this.it;
+    if (was?.galaxy !== this.it.galaxy) this.#scatter();
+    else this.angles = this.stars.map(({ r }, k) => { const a = this.#turned(k); return { r, seen: a[0], made: a[1] }; }); // go on from where each one is
+    this.from = this.t;
+    this.pace = ((2 * PI * edge) / points.at(-1)[1]) * MYR / TURN; // million years in a second
+    const [seen, made] = [reads(this.it.seen, edge), reads(this.it.theory, edge)];
+    const turn = (v, r) => ((v / r) * this.pace) / MYR; // radians in a second
+    // How fast each one leaves when gravity goes: as it went until then, or, where there was no gravity to begin with, as measured.
+    const gone = this.given.gravity === "none";
+    const old = was?.galaxy === this.it.galaxy ? this.marks : null;
+    const go = (s, r, before) => { const [a, b] = [turn(seen(r), r), turn(made(r), r)]; return { ...s, r, seen: a, made: b, leaves: gone ? before?.leaves ?? a : b }; };
+    this.stars = this.stars.map((s) => go(s, s.r, old && s));
+    this.marks = Array.from({ length: MARKED }, (_, k) => go({}, (edge * (k + 1)) / MARKED, old?.[k]));
+    this.loop = this.given.gravity === "none" ? GONE : TURN;
+  }
+  #scatter() {
+    const { rows } = GALAXIES[this.it.galaxy];
+    const { random } = this;
+    const { edge } = this.it;
+    // How much light there is inside each distance: straight lines between the points of the table, and the first value to the middle.
+    const light = (r) => { const k = rows.findIndex(([R]) => R >= r); if (k <= 0) return k ? 0 : rows[0][6]; const [a, b] = [rows[k - 1], rows[k]]; return a[6] + ((b[6] - a[6]) * (r - a[0])) / (b[0] - a[0]); };
+    const sums = [0];
+    for (let k = 1; k <= 400; k++) { const r = (edge * (k - 0.5)) / 400; sums.push(sums.at(-1) + r * light(r)); }
+    const drawn = () => { const goal = random() * sums.at(-1); let k = 1; while (sums[k] < goal) k++; return (edge * (k - 1 + (goal - sums[k - 1]) / (sums[k] - sums[k - 1] || 1))) / 400; };
+    this.stars = Array.from({ length: STARS + GAS }, (_, k) => ({ r: max(k < STARS ? drawn() : edge * sqrt(random()), edge * 0.012), gas: k >= STARS }));
+    this.angles = this.stars.map(() => { const a = 2 * PI * random(); return { seen: a, made: a }; });
+  }
+  #turned(k, t = this.t) {
+    const [s, a] = [this.stars[k], this.angles[k]];
+    return [a.seen + s.seen * (t - this.from), a.made + s.made * (t - this.from)];
+  }
+  /** Another choice of settings. The stars go on from where they are, and the marked ones line up again. */
+  set(given) {
+    const next = { ...USUAL, ...given };
+    if (keyOf(next) !== this.key) this.#take(next);
+  }
+  /** Lines the marked stars up again. */
+  line() {
+    this.angles = this.stars.map((_, k) => { const [seen, made] = this.#turned(k); return { seen, made }; });
+    this.from = this.t;
+  }
+  advance(by) { this.t += by; }
+  /** Every dot as [x, y, x, y a moment ago], and every marked star as the places on its way until now, in kpc, for the galaxy as it was measured and as the theory has it. */
+  frame() {
+    const { it, loop } = this;
+    const since = (this.t - this.from) % loop;
+    const start = this.t - since; // when the marked stars were last in line
+    const gone = this.given.gravity === "none";
+    const around = (r, angle, turn, tail) => { const back = angle - min(turn * tail, 0.5); return [r * cos(angle), r * sin(angle), r * cos(back), r * sin(back)]; };
+    const straight = (r, angle, turn, tail) => { const [s, b] = [r * turn * since, r * turn * max(since - tail, 0)]; const [c, d] = [cos(angle), sin(angle)]; return [r * c - s * d, r * d + s * c, r * c - b * d, r * d + b * c]; };
+    const all = this.stars.map((s, k) => {
+      const [seen, made] = this.#turned(k);
+      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[1], s.leaves, SHORT) : around(s.r, made, s.made, SHORT) };
+    });
+    const top = PI / 2;
+    const tail = min(LONG, since);
+    const trail = (at) => Array.from({ length: 9 }, (_, k) => at(since - (tail * (8 - k)) / 8)); // where it was, the newest place last
+    const circle = (r, turn) => trail((s) => [r * cos(top + turn * s), r * sin(top + turn * s)]);
+    const marks = this.marks.map(({ r, seen, made, leaves }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * leaves * s, r]) : circle(r, made) }));
+    return { ...it, given: this.given, stars: all, marks, gone, since: since * this.pace, age: min(1, since / 0.6, (loop - since) / 0.6), pace: this.pace };
+  }
+}
+return { TURN, curves, Spinning };
 })();
 
 // demos/kit/controls.js
@@ -55859,7 +62499,7 @@ return { bench };
 const m_demos_universe_js = (() => {
 // Build your own universe: choose its forces and its particles, and see at once whether it holds together. For every condition that a quantum theory of forces has to
 // meet there is a pair of scales. js/gauge.js works them out, demos/parts/universe.js has the presets and the words, demos/parts/universe-view.js the pictures and the
-// hand, demos/parts/universe-dark.js the ideas for dark matter and gravity, universe-groups.js the chart of all symmetry groups, clumping.js how matter clumps,
+// hand, demos/parts/universe-dark.js the ideas for dark matter and gravity, universe-groups.js the chart of all symmetry groups, clumping.js how matter clumps, galaxy.js, galaxy-run.js and galaxy-view.js how a galaxy turns,
 // demos/parts/universe-tools.js the controls that only the site has, and docs/universe.md what it all means.
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
@@ -55871,6 +62511,10 @@ const { SCHEMES } = m_demos_parts_universe_colours_js;
 const { DARK, GRAVITY, LARGE, massText, withDark, withoutDark } = m_demos_parts_universe_dark_js;
 const { told } = m_demos_parts_universe_groups_js;
 const { Clumping, FILM, aged } = m_demos_parts_clumping_js;
+const { USUAL } = m_demos_parts_galaxy_js;
+const { GALAXIES } = m_demos_parts_galaxy_data_js;
+const { Spinning } = m_demos_parts_galaxy_run_js;
+const { far, figures, gist, rounded, scientific } = m_demos_parts_galaxy_view_js;
 const { bench } = m_demos_parts_universe_tools_js;
 
 const { abs, cos, exp, floor, max, min, sign, sin, sqrt } = Math;
@@ -55899,10 +62543,11 @@ class Universe {
   glide = new Map(); // where a particle was before its charge changed, and when
   group = null; // the symmetry group that is looked at
   clumps = null;
+  spinning = null;
   #known = null;
   #random;
   #calm = 0; // when all but the film is at rest
-  get end() { return max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
+  get end() { return this.params.show === "galaxy" ? Infinity : max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
   constructor(params, { random = () => 0.5 } = {}) {
     this.params = params;
     this.#random = random;
@@ -55912,6 +62557,7 @@ class Universe {
     this.now = { ...this.full, fermions: {}, scalars: {} };
     this.#show();
     this.#film();
+    this.#spin();
   }
   #made() {
     const { universe: it, missing } = withDark(universe(this.params.universe, this.params.families), this.params.dark);
@@ -55923,6 +62569,16 @@ class Universe {
     if (this.params.show !== "clumping" || this.clumps) return;
     this.clumps = new Clumping(this.#random);
     this.reel = 0; // seconds of it that have been shown
+  }
+  /** Lets a galaxy turn where that is what shows. */
+  #spin() {
+    if (this.params.show !== "galaxy") return;
+    if (this.spinning) this.spinning.set(galaxyOf(this.params));
+    else this.spinning = new Spinning(galaxyOf(this.params), this.#random);
+  }
+  /** Lines the marked stars of the galaxy up again. */
+  line() {
+    this.spinning?.line();
   }
   /** The film once more, from other ripples. */
   sky() {
@@ -55997,6 +62653,7 @@ class Universe {
     }
     this.t = to;
     if (this.params.show === "clumping") this.clumps.to((this.reel += by) / FILM);
+    if (this.params.show === "galaxy") this.spinning.advance(by);
   }
   set(params, changed) {
     if (changed.includes("universe")) return false;
@@ -56021,6 +62678,7 @@ class Universe {
     this.params = params;
     this.#weigh();
     this.#film();
+    this.#spin();
     return true;
   }
 
@@ -56183,6 +62841,7 @@ class Universe {
       tray: this.#tray(), order: [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)],
       universe: this.full, coming: this.now !== this.full && this.script.length > 0 && !this.touched,
       missing: this.missing, group: this.group, clumps: this.params.show === "clumping" ? this.clumps.frame() : null,
+      galaxy: this.params.show === "galaxy" ? this.spinning.frame() : null,
     };
   }
 }
@@ -56193,6 +62852,12 @@ function same(u, a, b) {
 
 /** A setting that shows only beside the pictures that it changes most. It holds in all of them. */
 const beside = (...views) => ({ when: ({ show }) => views.includes(show) });
+/** The settings of the galaxy, as galaxy.js takes them. The bulge's stars are heavier for their light than those of the disc, always by the same factor. */
+const galaxyOf = (p) => ({
+  galaxy: p.galaxy, dark: p.dark, gravity: p.gravity, stars: p.stars, bulge: (p.stars * USUAL.bulge) / USUAL.stars, halo: p.weight < 8 ? null : 10 ** p.weight, spread: p.spread,
+  light: 10 ** p.light, scatter: p.scatter, range: p.range, extra: p.extra, screen: p.screen,
+});
+const turning = (p) => p.show === "galaxy";
 const PLAIN = { universe: "ours", families: 3, dark: "none", gravity: "einstein" };
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 /** What a picked particle is, in a sentence. */
@@ -56233,14 +62898,23 @@ const it_ = define({
   backends: ["js", "rust"],
   thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
   params: {
-    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"]], "balance"),
+    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"], ["galaxy", "Galaxy"]], "balance"),
     colours: choice("Colours", SCHEMES, "plain", { look: true, ...beside("balance", "forces", "lagrangian", "groups") }),
     universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe, beside("balance", "forces", "lagrangian", "groups")),
-    dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark, beside("balance", "lagrangian")),
-    gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity, beside("forces", "lagrangian")),
+    dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark, beside("balance", "lagrangian", "galaxy")),
+    gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity, beside("forces", "lagrangian", "galaxy")),
+    galaxy: choice("Galaxy", Object.entries(GALAXIES).map(([id, { words }]) => [id, words]), USUAL.galaxy, beside("galaxy")),
     families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, ...beside("balance", "forces"), note: "Copies of each kind of matter. Nobody knows why ours has three." }),
+    stars: range("Weight of the stars", [0.1, 1, 0.05], USUAL.stars, { advanced: true, when: turning, text: (v) => `${v} suns for the light of one`, note: "In infrared light. 0.5 is what the colours of stars tell, and nobody knows it better than to a quarter or so." }),
+    weight: range("Mass of the halo", [7.95, 13, 0.05], 7.95, { advanced: true, when: (p) => turning(p) && p.dark !== "none", text: (v) => (v < 8 ? "what fits best" : `${scientific(10 ** v)} suns`), note: "At the left end the lab takes the one that comes closest to the measured speeds." }),
+    spread: range("How dense its middle is", [-0.3, 0.3, 0.01], USUAL.spread, { advanced: true, when: (p) => turning(p) && p.dark !== "none", text: (v) => `${(10 ** v).toFixed(2)}×`, note: "How much smaller its core is than usual for a halo of this mass. Simulations scatter by about 1.3 times either way." }),
+    light: range("Mass of the axion", [-22.5, -3, 0.1], -5.2, { advanced: true, when: (p) => turning(p) && p.dark === "axion", text: (v) => `${scientific(10 ** v)} eV`, note: "About 6 × 10⁻⁶ eV also explains a riddle of the strong force. Below 10⁻²⁰ eV its waves get as long as the middle of a galaxy." }),
+    scatter: range("How much it scatters", [0.1, 10, 0.1], USUAL.scatter, { advanced: true, log: true, when: (p) => turning(p) && p.dark === "hidden", text: (v) => `${v} cm²/g`, note: "The area that a gram of it has for its own kind. Clusters of galaxies allow 0.13." }),
+    range: range("Gravity reaches about", [10, 5000, 10], USUAL.range, { advanced: true, log: true, when: (p) => turning(p) && p.gravity === "massive", text: far, note: "The heavier a graviton, the shorter: ħ/mc." }),
+    extra: range("The scalar's pull, against gravity", [0, 1, 0.01], 0.33, { advanced: true, when: (p) => turning(p) && p.gravity === "scalar", text: (v) => `${Math.round(100 * v)}%`, note: "One third is what theories have that change the curvature in Einstein's equation, f(R)." }),
+    screen: range("It hides inside", [0, 40, 0.5], USUAL.screen, { advanced: true, when: (p) => turning(p) && p.gravity === "scalar", text: (v) => `${v} kpc`, note: "In dense places such a field can hide. It must do so near the sun." }),
     top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as can be, and nobody knows what holds beyond. The chart always reaches past the energy where the forces start." }),
-    dimensions: range("Extra dimensions", [2, 6, 1], 2, { advanced: true, whole: true, when: (p) => p.gravity === "extra", note: `They are small circles that only gravity feels. The line is drawn for the lowest scale that the LHC leaves, ${Object.entries(LARGE).map(([n, v]) => `${v / 1000} TeV for ${n}`).join(", ")}.` }),
+    dimensions: range("Extra dimensions", [2, 6, 1], 2, { advanced: true, whole: true, when: (p) => p.gravity === "extra" && !turning(p), note: `They are small circles that only gravity feels. The line is drawn for the lowest scale that the LHC leaves, ${Object.entries(LARGE).map(([n, v]) => `${v / 1000} TeV for ${n}`).join(", ")}.` }),
     charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
       look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes 1/α three fifths as large. It counts only where the matter could be part of such a force.",
     }),
@@ -56253,25 +62927,29 @@ const it_ = define({
     "So much matter that the strong force is weak": { ...PLAIN, families: 9, show: "forces" },
     "Gravity with extra dimensions": { ...PLAIN, gravity: "extra", show: "forces", top: 8 },
     "Matter clumps, with dark matter and without": { ...PLAIN, show: "clumping" },
+    "A galaxy turns too fast": { ...PLAIN, show: "galaxy" },
+    "A galaxy in its dark halo": { ...PLAIN, dark: "triplet", show: "galaxy" },
+    "A galaxy with MOND": { ...PLAIN, gravity: "mond", show: "galaxy" },
     "All symmetry groups": { ...PLAIN, show: "groups" },
     "The equation of our universe": { ...PLAIN, show: "lagrangian" },
     "The equation of one force": { ...PLAIN, universe: "georgi", show: "lagrangian" },
   },
   clock: { unit: "s", pace: () => 1, step: 0.25, rest: null, hold: false },
-  still: (p) => (p.show === "clumping" ? FILM : 5.9 + (p.universe === "empty" ? -4 : 0)),
+  still: (p) => (p.show === "clumping" ? FILM : p.show === "galaxy" ? 4 : 5.9 + (p.universe === "empty" ? -4 : 0)),
   simulate: (params, { random }) => new Universe(params, { random }),
   readings: ({ free, conditions, forces, states }) => ({
     possible: free ? 1 : 0, scales: conditions.length, tipped: conditions.filter((c) => !c.ok).length, states, ...Object.fromEntries(forces.map((f) => [`b_${f.name}`, f.slope])),
   }),
   buttons: [
-    { label: "Undo", act: "undo", off: ({ undone }) => !undone, when: ({ show }) => show !== "clumping" },
+    { label: "Undo", act: "undo", off: ({ undone }) => !undone, when: ({ show }) => show !== "clumping" && show !== "galaxy" },
+    { label: "Line the stars up again", act: "line", when: turning },
     { label: "Another sky", act: "sky", when: ({ show }) => show === "clumping" },
   ],
 
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "Five pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
+      label: "Six pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. The sixth is a galaxy from above, as it was measured and as the chosen gravity and dark matter have it, over a chart of the speeds. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
     }),
     chart: canvas(chart, { label: "The strength of each force and of gravity against energy, as 1 over α" }),
   },
@@ -56291,6 +62969,7 @@ const it_ = define({
     const story = () => {
       if (f.refused) return `That doesn't work: ${f.refused}.`;
       if (f.clumps) return film(f.clumps);
+      if (f.galaxy) return gist(f.galaxy);
       if (p.show === "groups") return f.group ? told(f.group) : "Every force rests on a symmetry, and these are all that there can be: four families that go on for ever, five that belong to none, and U(1). Tap one to see what it is, and add it to your universe.";
       if (f.coming) return "Particle by particle, a universe comes together. Each one tips some scales, and only all of them together leave every scale level.";
       if (f.missing) return `That kind of dark matter can't be here: ${f.missing}.`;
@@ -56312,6 +62991,13 @@ const it_ = define({
           ...[["dark", "Dark matter"], ["gas", "Gas with dark matter"], ["bare", "Gas without it"]].map(([key, words]) => [`${words}, lumpiness`, rough[key] ? String(Number(rough[key].toPrecision(2))) : "0"])],
       };
     }
+    if (f.galaxy) {
+      const { gone, off, points } = f.galaxy;
+      return {
+        story: story(), figure: gone ? ["None", "of the stars stays"] : [`${rounded(off)} km/s`, "off the measured speeds, on average"], bar: { value: gone ? 0 : max(0, 1 - off / max(...points.map(([, v]) => v))), mark: null },
+        key: "1/α of each force against energy: this belongs to the other pictures.", rows: figures(f.galaxy),
+      };
+    }
     return {
       story: story(),
       figure: [f.conditions.length ? `${f.conditions.length - tipped.length} of ${f.conditions.length}` : "None", f.conditions.length ? `scale${f.conditions.length === 1 ? "" : "s"} level` : "scales, so none can tip"],
@@ -56331,6 +63017,8 @@ const it_ = define({
     ["Gravity among the forces", "Gravity pulls at energy itself, so it grows with the square of the energy, while the other forces hardly change. That is why its line falls like a cliff near 10^19 GeV. Gravitons carry it, as photons carry light, and at low energies that is a sound quantum theory. Beyond the cliff nobody knows. “Gravity” has other ideas. MOND, which does without dark matter, has no quantum theory, so it has no line."],
     ["All the symmetries", "Wilhelm Killing and Élie Cartan found around 1890 that there are no others. The little pictures are Dynkin diagrams, a complete description of each group. SU(3) is our strong force and SU(2) our weak one. The families go on for ever, and the chart stops at eight charges. Some small groups are the same as others, and say so."],
     ["How matter clumps", "A flat piece of space 330 million light years wide, which grows with the universe, with 16 384 points for each kind of matter. Each pulls at all others. The first ripples are those that the afterglow of the Big Bang shows, the same in both universes. Real gas also has pressure, cools and makes stars, and that isn't in here. The two squares of gas are compared when their universes have the same size."],
+    ["How a galaxy turns", "Five galaxies as they were measured, from the SPARC catalogue (Lelli, McGaugh and Schombert, 2016). On the left the stars go round as fast as the gas there does. On the right are the same stars, as fast as the gravity and the dark matter that you choose would have them, and rings show where the marked ones really are. From the light the lab knows how much the stars and the gas weigh. Dots are drawn where the light is, with fainter ones for gas, and shade is dark matter, which nobody can see."],
+    ["What the galaxy can't tell", "The mass of a dark halo is fitted to the speeds, and its shape comes from simulations, so a good fit shows that a halo could be there and not that it is. All heavy and slow kinds of dark matter give the same curve. With MOND nothing is fitted. An error in the distance or the tilt of a galaxy moves the whole curve, and isn't in the bars. A disc is weighed as it is with Einstein's gravity, and as if it were a ball in the other theories."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
     ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has."],
@@ -56660,12 +63348,14 @@ const cat = m_demos_cat_js.default;
 const catchElectron = m_demos_catch_js.default;
 const collapse = m_demos_collapse_js.default;
 const condensate = m_demos_condensate_js.default;
+const coolingArcade = m_demos_cooling_arcade_js.default;
 const decoherence = m_demos_decoherence_js.default;
 const densityMatrix = m_demos_density_matrix_js.default;
 const eigenstates = m_demos_eigenstates_js.default;
 const epr = m_demos_epr_js.default;
 const eraser = m_demos_eraser_js.default;
 const feedbackCooling = m_demos_feedback_cooling_js.default;
+const fermiSea = m_demos_fermi_sea_js.default;
 const fourierFlight = m_demos_fourier_flight_js.default;
 const galton = m_demos_galton_js.default;
 const gateNoughts = m_demos_gate_noughts_js.default;
@@ -56698,6 +63388,7 @@ const sculptor = m_demos_sculptor_js.default;
 const shor = m_demos_shor_js.default;
 const aharonovBohm = m_demos_aharonov_bohm_js.default;
 const doubleSlit = m_demos_double_slit_js.default;
+const spdc = m_demos_spdc_js.default;
 const squeezing = m_demos_squeezing_js.default;
 const starlight = m_demos_starlight_js.default;
 const sternGerlach = m_demos_stern_gerlach_js.default;
@@ -56712,10 +63403,10 @@ const { know } = m_demos_kit_known_js;
 
 const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, qubitDecoherence, collapse, hydrogen,
-  bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
+  bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, spdc, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
-  sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
+  hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
+  sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
   bragg, superposedBragg, perturbation,
@@ -56797,10 +63488,10 @@ class Rows {
   }
 }
 
-/** `rows(n)` for a fluid on n × n points, out of the module's bytes, or a promise of them. Fails where there is no WebAssembly with SIMD. */
+/** `rows(n)` for a fluid on n × n points, out of the module's bytes, or a promise of them, and `rows.open()` for the module by itself, which can do other sums too. Fails where there is no WebAssembly with SIMD. */
 async function rowsFrom(bytes) {
   const module = await WebAssembly.compile(await bytes);
-  return (n) => new Rows(module, n);
+  return Object.assign((n) => new Rows(module, n), { open: () => new WebAssembly.Instance(module, {}).exports });
 }
 return { rowsFrom };
 })();
@@ -56862,7 +63553,7 @@ async function rustFrom(library, stepper = null) {
   return module ? { ...qm, evolve2d: { ...qm.evolve2d, splitStep: (options) => new Quick(module, options) } } : qm;
 }
 const DIR = "../gpu/wasm/";
-/** The passes of js/fluid.js in Rust, for the quantum fluid, whichever steps it takes them for. Null where there is no SIMD. */
+/** The passes of js/fluid.js in Rust, for the quantum fluid, and the camera's picture of the photon pairs, whichever steps it takes them for. Null where there is no SIMD. */
 const rows = () => bytes(`${DIR}rows-simd.wasm`).then(rowsFrom).catch(() => null);
 const openers = {
   js: async () => ({ library: js }),
@@ -57105,6 +63796,7 @@ function engine(find, send) {
   let run = null;
   let fixed = false;
   let best = null; // the backend that a trial has found, for a demo without a card
+  let idle = false; // whether a trial found that these settings leave Rust nothing to do
   let fitted = null; // the grid that the card is good for
   let taken = []; // milliseconds for each of the last frames
   let start = 0; // and for the start
@@ -57175,12 +63867,15 @@ function engine(find, send) {
         void it.frame;
       }
       const took = now() - t;
+      idle = Boolean(it.instead);
       it.close();
       return took;
     };
     const js = time(JS);
     try {
-      if (Math.min(time(rust), time(rust)) > 0.8 * js) return;
+      const [one, two] = [time(rust), time(rust)];
+      if (idle) best = null; // other settings may give it some
+      if (idle || Math.min(one, two) > 0.8 * js) return;
     } catch (e) { // it is only a trial: JavaScript goes on as it was
       broken.set("rust", e.message);
       return;
@@ -57240,14 +63935,14 @@ function engine(find, send) {
       fresh ||= run.t === 0;
       yield* fit();
     }
-    if (fresh) [touched, taken] = [false, []];
+    if (fresh) [touched, taken, idle] = [false, [], false];
     if (acts.length) touched = true;
     for (const [name, ...rest] of acts) run.act(name, ...rest);
     if (seek !== undefined) run.seek(seek);
     if (step) run.step(step);
     if (advance) {
       const own = run.params.backend === "auto" && !fixed;
-      if (own && best === null && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.frame))) yield* race();
+      if (own && best === null && !idle && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.frame))) yield* race();
       const t = now();
       run.advance(advance);
       yield run.ready;
