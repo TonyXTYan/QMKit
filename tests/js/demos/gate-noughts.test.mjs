@@ -11,6 +11,7 @@ import { Recorder, themeOf } from "../../../demos/kit/draw.js";
 import { randomFrom } from "../../../demos/kit/run.js";
 import { GateNoughts, SHOW, WAIT, foretell, lay } from "../../../demos/gate-noughts.js";
 import { ALL, GATES, LEAD, NAMES, RULES, all, allowed, arrows, boards, careful, careless, chances, fresh, gate, key, leads, lines, links, moves, ordinary, over, shared, spins, start, sure, takes, winner } from "../../../demos/parts/gate-rules.js";
+import { SIX, SpinBall, vector } from "../../../demos/parts/spin-ball.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const pick = (list, random) => list[Math.floor(random() * list.length)];
@@ -372,7 +373,7 @@ test("what a gate would do is said before it is done, and so is why it cannot be
   const says = (move) => foretell(it.frame(), move);
   assert.match(says({ gate: "h", a: 0 }), /up: a sure cross/);
   assert.match(says({ gate: "x", a: 0 }), /stays as it is/);
-  assert.match(says({ gate: "z", a: 0 }), /level/);
+  assert.match(says({ gate: "z", a: 0 }), /level, along −x/);
   assert.match(says({ gate: "cnot", a: 0, b: 1 }), /^Entangled/);
   assert.match(says({ gate: "measure", a: 0 }), /an even chance/);
   assert.match(says({ gate: "measure", a: 1 }), /as a cross, for sure/);
@@ -392,6 +393,33 @@ test("the dashed arrow of a gate is there under a pointer, and can be switched o
   };
   assert.notEqual(drawn("on", { box: 4 }), drawn("off", { box: 4 }));
   assert.equal(drawn("on", null), drawn("off", null));
+});
+
+test("the six directions are far apart on the picture, and x and y do not mirror each other", () => {
+  const ball = new SpinBall([0, 0], 1);
+  const ends = SIX.map((it) => ball.put(vector(it)));
+  ends.forEach((p, i) => ends.slice(0, i).forEach((q) => assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.6, `${SIX[i]}`)));
+  const [x, , y] = ends.map((p) => Math.hypot(...p));
+  assert.ok(y > 1.35 * x, "y is long and x is short");
+  assert.ok(ball.near([1, 0, 0]) && !ball.near([-1, 0, 0]), "x comes towards you");
+  const drawn = SIX.map((it) => {
+    const c = new Recorder("q");
+    new SpinBall([50, 50], 40).spear(c, themeOf("dark"), vector(it));
+    return c.svg(100, 100, { title: "" });
+  });
+  const colours = drawn.slice(0, 4).map((svg) => /fill="([^"n]+)"/.exec(svg)[1]);
+  assert.equal(new Set(colours).size, 4, "four level arrows, four colours");
+});
+test("the names are on the balls where they are asked for, and always on the large ball", () => {
+  const letters = (names, w) => {
+    const it = run("gate-noughts", { rival: "friend", names }, { seed: 1 });
+    it.act("begin");
+    const c = new Recorder("q");
+    it.demo.pictures.stage.still(c, { frame: it.frame, params: it.params, t: it.t, w, h: 0.75 * w, theme: themeOf("dark"), keep: {}, still: true, room: 0, ratio: 1 });
+    return c.svg(w, 0.75 * w, { title: "" }).match(/>[xyz]</g)?.length ?? 0;
+  };
+  assert.deepEqual(["off", "own", "all"].map((names) => letters(names, 1000)), [6, 6 + 9, 6 + 54]);
+  assert.equal(letters("all", 200), 0, "no room for letters");
 });
 
 // --- the picture and hands --------------------------------------------------------------------------------------------------------------------
