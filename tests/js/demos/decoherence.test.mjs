@@ -136,6 +136,12 @@ test("the steps have the right average too: at any time within one, at the highe
   }
 });
 
+test("a seed gives the run that it always gave", () => {
+  const dots = new Single(throwLuck(randomFrom(3)), { dephase: 0.4, axis: "x", depolarise: 0.3, damp: 0.6, warm: 0.1, turning: 0.6 }, [0.6, 0, -0.8], 5, LUCK.qubits).at(3.21);
+  all([...dots.slice(0, 3)], [0.47902, 0.332861, 0.812246], 2e-6, "the first");
+  all([...dots.slice(-3)], [0.410582, 0.359361, 0.838023], 2e-6, "the last");
+});
+
 test("one qubit moves without a jump in time but for its quanta, and a jump stays done", () => {
   const luck = throwLuck(randomFrom(3));
   const calm = new Single(luck, { dephase: 0.8, depolarise: 0.8 }, pointAt(1.2, 0), 5, 50);

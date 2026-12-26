@@ -98,6 +98,8 @@ import QMKitChecks.Mirrored
 import QMKitChecks.Mixing
 import QMKitChecks.Monitor
 import QMKitChecks.Noise
+import QMKitChecks.NoiseCloud
+import QMKitChecks.NoiseRuns
 import QMKitChecks.Normal
 import QMKitChecks.Nucleus
 import QMKitChecks.Numerov

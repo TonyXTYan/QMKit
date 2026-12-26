@@ -23,7 +23,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
  * What the map looks like from where the globe is seen: `rim(angle)`, its outline on the picture, and `over(x, y)`, the point u of the unit ball whose
  * image lies nearest to the eye there, written into `u`, or null outside.
  */
-function seen(globe, { m, b }) {
+export function seen(globe, { m, b }) {
   const rows = [m.slice(0, 3), m.slice(3, 6), m.slice(6, 9)];
   const through = (way) => [0, 1, 2].map((j) => way[0] * rows[0][j] + way[1] * rows[1][j] + way[2] * rows[2][j]);
   const [g, h, back] = [through(globe.right), through(globe.up), through(globe.back)];

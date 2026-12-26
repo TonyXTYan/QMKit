@@ -14,8 +14,9 @@ import { gpuDevice, splitStep } from "../../js/qmkit-webgpu.js";
 import { demos, find } from "../../demos/all.js";
 import { JS, backend, provide, rustFrom } from "../../demos/kit/backends.js";
 import { defaults } from "../../demos/kit/define.js";
-import { qm as behind } from "../../demos/kit/qm.js";
+import { qm as behind, within } from "../../demos/kit/qm.js";
 import { Run, engine } from "../../demos/kit/run.js";
+import { imageOf, moved } from "../../demos/parts/qubit-noise.js";
 
 const file = (name) => new URL(`../../demos/gpu/wasm/${name}.wasm`, import.meta.url);
 const built = ["qmkit", "stepper-simd", "rows-simd"].every((name) => existsSync(file(name)));
@@ -104,6 +105,41 @@ test("universe: matter clumps the same in Rust", { skip: noRust }, async () => {
   const [a, b] = [JS, await backend("rust")].map((on) => new Run(find("universe"), { show: "clumping" }, { seed: 3, on }));
   for (const run of [a, b]) run.seek(8);
   same(a.frame.clumps, b.frame.clumps, 3e-6, "universe");
+});
+test("decoherence: Rust gives JavaScript's balls and the same single qubits, for every kind of noise and at any time", { skip: noRust }, async () => {
+  const demo = find("decoherence");
+  const on = await backend("rust");
+  const WAYS = [
+    {}, { axis: "x", turning: 0.7 }, { kind: "together" }, { kind: "together", axis: "y", dephase: 2, depolarise: 2, damp: 2, warm: 0.5, turning: 2, span: 12 },
+    { kind: "damp", warm: 0.2, damp: 2 }, { kind: "depolarise", depolarise: 0 }, { dephase: 0, depolarise: 0, damp: 0, turning: 1 },
+  ];
+  for (const way of WAYS) for (const show of ["states", "qubits"]) {
+    const [a, b] = [JS, on].map((it) => new Run(demo, { ...way, show, qubits: 60 }, { seed: 7, on: it }));
+    for (const t of [0, 0.013, 1.1, 5, 12, 0.4]) {
+      for (const run of [a, b]) run.seek(t);
+      same(a.frame, b.frame, 1e-10, `${JSON.stringify(way)}, ${show}, ${t}`);
+      a.frame.balls.forEach(({ qubits }, i) => assert.deepEqual(qubits, b.frame.balls[i].qubits, "the dots are to the last bit the same"));
+    }
+  }
+  // Rust by itself against the closed forms of docs/decoherence.md.
+  within(on.library, () => {
+    const [x, y, z] = [0.3, -0.5, 0.6];
+    for (const rate of [0.05, 0.8, 2]) for (const t of [0.01, 1, 12]) for (const warm of [0, 0.3]) {
+      const [keep, end] = [Math.exp(-rate * t), 1 - 2 * warm];
+      for (const [noise, to] of [
+        [{ dephase: rate }, [keep * x, keep * y, z]], [{ depolarise: rate }, [keep * x, keep * y, keep * z]],
+        [{ damp: rate, warm }, [Math.sqrt(keep) * x, Math.sqrt(keep) * y, end + keep * (z - end)]],
+      ]) moved(imageOf(noise, t), [x, y, z]).forEach((v, k) => assert.ok(Math.abs(v - to[k]) < 1e-12, `${JSON.stringify(noise)}, ${t}`));
+    }
+  });
+  // Picked in the middle of a run, it goes on with the same qubits at the same time.
+  const { ask, first, close } = told(demo, { params: { show: "qubits", kind: "together", backend: "js" }, seed: 5 });
+  await first;
+  const before = await ask({ seek: 1.7 });
+  const after = await ask({ set: { backend: "rust" }, seek: 1.7 });
+  assert.deepEqual([before.using.backend, after.using.backend, after.t], ["js", "rust", before.t]);
+  same(before.frame, after.frame, 1e-10, "after the change");
+  close();
 });
 test("what works a demo out is changed by a setting, and the same moment looks the same after it", { skip: noRust }, async () => {
   const { ask, first } = told(find("reference-frames"), { params: { backend: "js" }, seed: 5 });

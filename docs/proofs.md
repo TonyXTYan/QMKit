@@ -371,6 +371,20 @@ For [the clock lab](interference.md#a-clock-at-two-heights), in [`Clock.lean`](.
 
 The proofs start from redshifts to first order in $1/c^2$.
 
+## Three ways to decohere
+
+For [the lab](decoherence.md), in [`Noise.lean`](../lean/QMKitChecks/Noise.lean), [`NoiseRuns.lean`](../lean/QMKitChecks/NoiseRuns.lean) and [`NoiseCloud.lean`](../lean/QMKitChecks/NoiseCloud.lean).
+
+- **The balls:** the master equation moves the Bloch vector as the table says, for dephasing, depolarising and damping, in warm surroundings too, and nothing else solves it (`dephased`, `depolarised`, `damped`, `fades_only`). Damping keeps every state in the ball (`inside`), and a map that draws the ball up to state 0 can do so only if $T_2 \le 2T_1$ (`times_iff`).
+- **Single qubits stay pure:** a turn about any axis keeps the length of the arrow, and so does a leak that gives nothing off (`turn_keeps`, `leak_pure`, `leak_pure_warm`).
+- **Random turns about one axis:** by a normal angle of the variance $v$ they leave $e^{-v/2}$ of the average across the axis (`dephased_mean`), and $e^{-kv/2}$ after $k$ steps (`dephased_steps`).
+- **Random turns about all three:** by a vector of three normal numbers of the variance $v$ they multiply the average by $\tfrac13(1 + 2(1 - v)e^{-v/2})$, whichever way it points (`shaken_mean`, `shaken_steps`). For every share up to $1 - e^{-1/10}$ there is a $v$ that takes just that, and four steps of Newton's rule, as the lab takes them, find it to $10^{-30}$ (`four_steps`). In the lab no step takes more.
+- **Leaks:** the chances of a step add up to 1, and its average is the channel's (`leak_whole`, `leak_across`, `leak_height`). Over a run a share $`|c_1|^2`$ of the qubits jumps, and the others get to 0 without it (`quiet_chance`, `quiet_end`).
+- **The soft cloud:** if the amplitudes of a qubit and $K$ more levels are normal numbers, all alike, the Bloch vector has the density $(1 - r^2)^{K-2}$ in the ball, for every $K \ge 2$ (`cloud_law`, with `arrow_state` for what the Bloch vector is). The mean of $r^2$ is $3/(2K + 1)$ (`cloud_size`).
+- **Its picture:** seen through, it is $(1 - s)^{K - 3/2}$ as thick at the share $\sqrt s$ of the way out as in the middle (`column_thickness`), and any linear map that doesn't flatten it keeps that form, on an ellipse (`seen_through`).
+
+Where kinds of noise that disturb each other take turns within a step, the size of the error is worked out in numbers for the lab's settings, not proved. That the hue is the phase of the mean state along the line of sight follows from symmetry, and is in no proof either. The formulas are also [derived with SymPy](../tests/symbolic/decoherence.py) and [once more in the Wolfram Language](../tests/symbolic/decoherence.wls).
+
 ## Gauge theories
 
 For [gauge theories by the list](gauge.md), in [`Anomalies.lean`](../lean/QMKitChecks/Anomalies.lean), [`GaugeReps.lean`](../lean/QMKitChecks/GaugeReps.lean), [`GaugeRunning.lean`](../lean/QMKitChecks/GaugeRunning.lean) and [`GaugeTheories.lean`](../lean/QMKitChecks/GaugeTheories.lean).
