@@ -6,6 +6,7 @@ import { canvas } from "./kit/pictures.js";
 import { signed } from "./kit/draw.js";
 import { C, CHIPS, CRYSTALS, fibre, isChip, jitter, laser, littrow, smeared, swings, switchOn, tapered } from "./parts/laser.js";
 import { Lasing } from "./parts/lasing.js";
+import { doubled, reaches } from "./parts/doubling.js";
 import { KERR, comb, giant, locked, spectrum } from "./parts/pulses.js";
 import { MARKS, chart, draw, hand } from "./parts/laser-view.js";
 
@@ -17,13 +18,16 @@ const GATE = { every: 8, opens: 4.6 }; // s: how slowly a Q-switch works in the 
 const KEEPS = 360; // looks on the strip of paper
 const SWEEP = 4; // s, for one sweep of the piezo there and back
 
+/** Whether light of this gain can go through a doubling crystal: half of 780 nm lies outside what is known of the two here. */
+const longer = (gain) => !["diode", "coated", "dfb"].includes(gain);
+const doubles = (p) => p.double !== "none" && longer(p.gain);
 /** Which parts stand on the bench, by name, in the order in which they go on. */
 export function partsOf(p) {
   const chip = isChip(p.gain);
   const alone = p.gain === "dfb";
   return [
     "gain", ...(!chip && p.mirror !== "none" ? ["mirror"] : []), ...(chip && !alone && p.lens === "on" ? ["lens"] : []), ...(!alone && p.filter === "on" ? ["filter"] : []),
-    ...(!chip && p.pulse !== "none" ? ["pulse"] : []), ...(!alone && p.end !== "none" ? ["end"] : []), ...(p.amp !== "none" ? ["amp"] : []),
+    ...(!chip && p.pulse !== "none" ? ["pulse"] : []), ...(!alone && p.end !== "none" ? ["end"] : []), ...(p.amp !== "none" ? ["amp"] : []), ...(doubles(p) ? ["double"] : []),
   ];
 }
 /** The settings of the lab in SI units, as parts/laser.js wants them. */
@@ -157,6 +161,27 @@ export class Bench {
       };
     });
   }
+  /** What the doubling crystal makes of `power`, and of how much it would make at other temperatures. */
+  #green(power, pulse) {
+    const { is, p } = this;
+    if (!doubles(p)) return null;
+    const lambda = is.lambda * 1e9;
+    if (p.amp === "octave") return { why: "wide" };
+    if (!reaches(p.double, lambda) || !reaches(p.double, p.made)) return { why: "short" };
+    if (!is.works || !(power > 0)) return { why: "dark" };
+    const train = pulse?.works ? { kind: pulse.kind, peak: (pulse.peak * power) / is.power, ...(pulse.kind === "gate" ? { shape: pulse.shape } : { T: pulse.T, beta: pulse.beta }) } : null;
+    const all = { crystal: p.double, made: p.made, length: p.thick / 1000, waist: p.focus / 1e6, lambda, power, pulse: train };
+    const key = JSON.stringify([p.double, p.made, p.thick, p.focus, round(lambda * 1e5), power.toPrecision(5), train && [train.kind, train.peak.toPrecision(5), pulse.lasts]]);
+    return this.#once("green", `${key} ${p.oven}`, () => {
+      const { at, ...it } = doubled({ ...all, oven: p.oven });
+      const curve = this.#once("ovens", key, () => {
+        const mid = it.best ?? p.oven;
+        const half = min(4 * (it.width ?? 10), 60);
+        return Array.from({ length: 121 }, (_, i) => mid - half + (half * i) / 60).filter((t) => t >= it.coldest && t <= it.hottest).map((t) => [t, at(t)]);
+      });
+      return { why: null, ...it, curve };
+    });
+  }
   /** Power against pump, up to a bit past where it stands. */
   #curve() {
     const { p, is } = this;
@@ -189,7 +214,8 @@ export class Bench {
       ? { kind: "taper", ...tapered(seed, p.drive, lambda) } : { kind: "fibre", ...fibre({ seed, pump: p.feedin, lambda, length: p.fibre }) }));
     const shaking = jitter(is.moves, this.noise);
     const drift = abs(is.moves.temp) * (p.warmth / 1000);
-    const graph = p.graph === "pulse" || p.graph === "comb" ? (isChip(p.gain) || p.pulse === "none" ? "trace" : p.pulse === "gate" ? "pulse" : p.graph) : p.graph;
+    const green = this.#green(amp ? amp.power : seed, pulse);
+    const graph = p.graph === "double" ? (green ? "double" : "trace") : p.graph === "pulse" || p.graph === "comb" ? (isChip(p.gain) || p.pulse === "none" ? "trace" : p.pulse === "gate" ? "pulse" : p.graph) : p.graph;
     const swing = is.works && is.over > 1.02 ? swings(is.over, is.life) : null;
     const start = graph === "start" && swing ? this.#once("start", `${is.over.toPrecision(5)} ${JSON.stringify(is.life)}`, () => {
       const [{ atom }, r] = [is.life, is.over];
@@ -199,7 +225,7 @@ export class Bench {
     return {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
       quantum: Number.isFinite(is.quantum) ? is.quantum : null, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
-      mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
+      mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, green, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
       inside: p.inside === "on" ? this.inside.frame(min((this.t - this.ticks * TICK) / TICK, 1)) : null, warmer: is.warmer, peak: is.peak, swing, graph, start, pulse, shut: this.shut, flash: pulse?.kind === "gate" && pulse.works ? this.t % GATE.every - GATE.opens : null,
       parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
       wide: this.#once("wide", this.key, () => this.#wide()),
@@ -230,9 +256,25 @@ const metres = (v) => unitOf(v, [[1, "m"], [1e-3, "mm"], [1e-6, "µm"]]);
 const GAINS = [["diode", "Laser diode, 780 nm"], ["coated", "Coated diode, 780 nm"], ["dfb", "DFB diode, 780 nm"], ["chip", "Gain chip, 1080 nm"], ["ndyag", "Nd:YAG crystal, 1064 nm"], ["ybyag", "Yb:YAG crystal, 1030 nm"], ["tisa", "Ti:sapphire crystal, 800 nm"]];
 const percentOf = (v) => (v >= 0.995 ? "100%" : v < 1e-4 ? "nothing" : `${digits(100 * v, 2)}%`);
 
+/** What the doubling crystal does, or null if there is none or the laser needs a word first. */
+function greener(f, p) {
+  const it = f.green;
+  if (!it || !f.works || p.graph !== "double") return null;
+  if (it.why === "wide") return "After the octave fibre there is light of every colour, and one crystal doubles only a narrow piece of it. Take the fibre away, or leave out the crystal.";
+  if (it.why === "short") return `Half of ${f.lambda.toFixed(0)} nm lies outside what was measured of this crystal. KTP is known down to 430 nm, lithium niobate to 500.`;
+  if (it.best === null) return "At no temperature of this oven do the two colours keep step. A crystal poled for this wavelength would do it.";
+  const off = p.oven - it.best;
+  if (it.width && abs(off) > 0.6 * it.width) return `Two photons become one of half the wavelength, but only if light made at the front of the crystal is in step with what is made at the back. At ${p.oven.toFixed(1)} °C it is not. The oven has to come to ${it.best.toFixed(1)} °C, within a degree or two.`;
+  const share = it.power / (it.power + it.left);
+  if (f.pulse?.kind === "lock" && f.pulse.works && it.keeps < 0.5 && share < 0.3) return `Such short pulses fall apart in the crystal: the doubled one lags by ${seconds(it.delay)} at the end, so only ${percentOf(it.keeps)} of what each slice makes adds up. A shorter crystal helps.`;
+  if (share > 0.3) return `${percentOf(share)} of the light is doubled. Strong light doubles much better than weak light, and a pulse is strong, because a laser's whole power comes in short bursts.`;
+  return `In step from front to back. Even so, only ${percentOf(share)} of ${watts(it.power + it.left)} is doubled, since twice the power would give four times as much. A sharper focus helps until the light spreads out again inside the crystal. Pulses help far more.`;
+}
 /** What is wrong, or what to try next. */
 export function advice(f, p) {
   const chip = isChip(p.gain);
+  const about = greener(f, p);
+  if (about) return about;
   if (f.up < 1 && !f.works) return "The parts go on one after the other. Then the pump comes up, and once the gain makes good every loss of a round trip, the light starts.";
   if (!chip) {
     if (f.why === "open") return `The pumped crystal only glows. Light has to go through it many times: ${p.mirror === "none" ? "put a mirror behind it" : "put a mirror in front of it"}${p.mirror === "none" && p.end === "none" ? " and one in front" : ""}.`;
@@ -279,11 +321,11 @@ const crystals = (p) => !isChip(p.gain);
 const cavity = (p) => p.gain !== "dfb" && p.end !== "none";
 const picking = (p) => p.gain !== "dfb" && ((p.end === "grating") || p.filter === "on");
 const locks = (p) => crystals(p) && p.pulse === "locker";
-const DIODE = { current: 80, temp: 25, tune: 780.241, length: 15, reflect: 20, lines: 1800, beam: 1.1, tilt: 0, tilt1: 0, piezo: 0, aim: "rb" };
-const CHIP = { ...DIODE, current: 195, tune: 1083.331, length: 25, reflect: 80, lines: 1200, beam: 1.5, aim: "he" };
+const DIODE = {  current: 80, temp: 25, tune: 780.241, length: 15, reflect: 20, lines: 1800, beam: 1.1, tilt: 0, tilt1: 0, piezo: 0, aim: "rb" };
+const CHIP = { ...DIODE, made: 1083.331, current: 195, tune: 1083.331, length: 25, reflect: 80, lines: 1200, beam: 1.5, aim: "he" };
 const CRYSTAL = { ...DIODE, length: 100, pump: 5, spot: 200, curve1: 10000, curve2: 300, through: 5, aim: "none" };
-const BRINGS = { diode: DIODE, coated: DIODE, dfb: DIODE, chip: CHIP, ndyag: { ...CRYSTAL, tune: 1064.2 }, ybyag: { ...CRYSTAL, tune: 1030, pump: 10, spot: 100, curve2: 110 }, tisa: { ...CRYSTAL, tune: 796, spot: 25, curve1: 10.2, curve2: 90.5 } };
-const PARTS = { lens: "off", filter: "off", end: "none", mirror: "none", pulse: "none", amp: "none", scan: 0 };
+const BRINGS = { diode: DIODE, coated: DIODE, dfb: DIODE, chip: CHIP, ndyag: { ...CRYSTAL, tune: 1064.2, made: 1064.2 }, ybyag: { ...CRYSTAL, tune: 1030, made: 1030, pump: 10, spot: 100, curve2: 110 }, tisa: { ...CRYSTAL, tune: 796, made: 900, spot: 25, curve1: 10.2, curve2: 90.5 } };
+const PARTS = { lens: "off", filter: "off", end: "none", mirror: "none", pulse: "none", amp: "none", double: "none", oven: 40, scan: 0 };
 const made = (gain, parts, more = {}) => ({ gain, ...BRINGS[gain], ...PARTS, ...parts, ...more });
 
 export default define({
@@ -293,7 +335,7 @@ export default define({
   kind: "games",
   line: "Snap gain, mirrors and a grating together, line them up, and tune the light.",
   thumb: { from: 4, to: 11, seconds: 7, width: 640, params: { scan: 0.4 } },
-  groups: [["parts", "Parts"], ["tune", "Controls"], ["pulse", "Pulses"], ["amp", "Amplifier"]],
+  groups: [["parts", "Parts"], ["tune", "Controls"], ["pulse", "Pulses"], ["amp", "Behind the laser"]],
   params: {
     gain: choice("Gain", GAINS, "diode", { group: "parts", brings: (v) => BRINGS[v] }),
     mirror: choice("Mirror behind", [["none", "None"], ["flat", "Flat"], ["curved", "Curved"]], "none", { group: "parts", when: crystals }),
@@ -301,6 +343,7 @@ export default define({
     filter: choice("Filter", [["off", "None"], ["on", "In the cavity"]], "off", { group: "parts", when: (p) => p.gain !== "dfb" }),
     end: choice("At the far end", [["none", "Nothing"], ["coupler", "Half-silvered mirror"], ["eye", "Cat's eye"], ["grating", "Grating"]], "grating", { group: "parts", when: (p) => p.gain !== "dfb" }),
     amp: choice("Amplifier", [["none", "None"], ["taper", "Tapered chip, 780 nm"], ["fibre", "Ytterbium fibre"], ["octave", "Fibre that widens to an octave"]], "none", { group: "amp" }),
+    double: choice("Crystal that doubles the light", [["none", "None"], ["ktp", "Poled KTP"], ["mgln", "Poled lithium niobate"]], "none", { group: "amp", when: (p) => longer(p.gain), brings: (v) => ({ graph: v === "none" ? "trace" : "double" }) }),
     pulse: choice("Pulses", [["none", "None"], ["gate", "Q-switch"], ["locker", "Mode locker"]], "none", { group: "pulse", when: crystals, brings: (v) => ({ graph: v === "none" ? "trace" : "pulse" }) }),
     current: range("Current", [0, 600, 0.1], DIODE.current, { ...typed, unit: "mA", group: "tune", text: (v) => `${digits(v, 4)} mA`, when: chips, limits: (p) => (isChip(p.gain) ? [0, 1000 * CHIPS[p.gain].most] : [0, 600]) }),
     temp: range("Temperature", [5, 50, 0.01], DIODE.temp, { ...typed, unit: "°C", group: "tune", text: (v) => `${v.toFixed(2)} °C`, when: chips }),
@@ -321,7 +364,11 @@ export default define({
     drive: range("Current of the tapered chip", [0, 2, 0.01], 1.2, { ...typed, unit: "A", group: "amp", text: (v) => `${v} A`, when: (p) => p.amp === "taper" }),
     feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} W`, when: (p) => p.amp === "fibre" }),
     fibre: range("Length of the fibre", [0.5, 20, 0.1], 3, { ...typed, unit: "m", group: "amp", text: (v) => `${digits(v)} m`, when: (p) => p.amp === "fibre" }),
-    graph: choice("On the right", [["trace", "Frequency in time"], ["power", "Power against pump"], ["start", "Just after switching on"], ["pulse", "A pulse"], ["comb", "The comb"]], "trace", { group: "parts" }),
+    oven: range("Temperature of the doubling crystal", [20, 150, 0.05], 40, { ...typed, unit: "°C", group: "amp", text: (v) => `${v.toFixed(2)} °C`, when: doubles }),
+    focus: range("The light is focused to a radius of", [10, 500, 1], 30, { ...typed, log: true, unit: "µm", group: "amp", text: (v) => `${digits(v)} µm`, when: doubles }),
+    thick: range("Length of the doubling crystal", [0.5, 40, 0.1], 10, { ...typed, log: true, unit: "mm", group: "amp", text: (v) => `${digits(v)} mm`, when: doubles }),
+    made: range("The crystal is poled to double", [860, 1150, 0.1], 1064.2, { ...typed, unit: "nm", group: "amp", text: (v) => `${v.toFixed(1)} nm`, when: doubles, note: "At 40 °C. The width of the poled stripes is worked out for that. Other light needs another temperature, or another crystal." }),
+    graph: choice("On the right", [["trace", "Frequency in time"], ["power", "Power against pump"], ["double", "Doubled light"], ["start", "Just after switching on"], ["pulse", "A pulse"], ["comb", "The comb"]], "trace", { group: "parts" }),
     inside: choice("Look inside the gain", [["on", "Yes"], ["off", "No"]], "on", { group: "parts", look: true }),
     aim: choice("Mark a line of", [["none", "Nothing"], ["rb", "Rubidium, 780 nm"], ["he", "Helium, 1083 nm"]], DIODE.aim, { group: "parts", look: true }),
     hiss: range("Noise of the current", [0, 5000, 1], 100, { ...typed, unit: "nA", advanced: true, text: (v) => `${digits(v)} nA`, when: chips, note: "Its standard deviation. A quiet driver stays under some 100 nA." }),
@@ -353,6 +400,8 @@ export default define({
     "Q-switched Nd:YAG": made("ndyag", { mirror: "flat", end: "coupler", pulse: "gate" }, { rate: 10, through: 20, graph: "pulse" }),
     "Yb:YAG with its modes in step": made("ybyag", { mirror: "flat", end: "coupler", pulse: "locker" }, { length: 500, curve2: 510, gdd: -4000, graph: "pulse" }),
     "Ti:sapphire frequency comb": made("tisa", { mirror: "curved", end: "coupler", pulse: "locker", amp: "octave" }, { length: 140, curve2: 129, gdd: -250, pump: 5, through: 10, graph: "comb" }),
+    "Green light from Nd:YAG": made("ndyag", { mirror: "flat", end: "coupler", double: "ktp" }, { oven: 38.5, graph: "double" }),
+    "Green pulses, half of the light": made("ndyag", { mirror: "flat", end: "coupler", pulse: "gate", double: "ktp" }, { rate: 10, through: 20, focus: 300, graph: "double" }),
   },
   clock: { unit: "s", pace: () => 1, step: 0.5, rest: null },
   still: 12,
@@ -360,7 +409,7 @@ export default define({
   backends: ["js"],
   simulate: (p, { random }) => new Bench(p, { random }),
   readings: (f) => ({
-    works: f.works ? 1 : 0, wavelength: f.lambda, frequency: f.nu, power: f.power, output: f.out, threshold: Number.isFinite(f.threshold) ? f.threshold : null, feedback: f.feedback, slowed: f.slowed, spacing: f.spacing,
+    works: f.works ? 1 : 0, wavelength: f.lambda, frequency: f.nu, power: f.power, output: f.out, doubled: f.green?.power ?? 0, threshold: Number.isFinite(f.threshold) ? f.threshold : null, feedback: f.feedback, slowed: f.slowed, spacing: f.spacing,
     quantumLinewidth: f.works ? f.quantum : null, linewidth: f.works ? f.seen : null, sideModes: f.second, currentTuning: f.moves.current, temperatureTuning: f.moves.temp, lengthTuning: f.moves.length, temperature: f.temp,
   }),
   pictures: {
@@ -409,9 +458,17 @@ export default define({
         if (f.amp.best > 8) rows.push(["Highest gain in the fibre", `${digits(4.343 * f.amp.best, 2)} dB: it could lase by itself`]);
       }
     }
+    const green = f.green && !f.green.why ? f.green : null;
+    if (green) {
+      rows.push(["Doubled light", `${watts(green.power)} at ${green.lambda.toFixed(3)} nm`], ["Share that is doubled", percentOf(green.power / (green.power + green.left))], ["Brightest place in the crystal", `${digits(green.inside / 1e6)} MW/cm²`]);
+      rows.push(["Its stripes, up and down again", `${digits(green.period, 4)} µm`], ["Best temperature", green.best === null ? "none in reach" : `${green.best.toFixed(1)} °C`]);
+      if (green.width) rows.push(["Half as much light within", `${digits(green.width, 2)} °C`]);
+      rows.push(["The crystal's length, over twice the Rayleigh length", digits(green.sharp, 2)]);
+      if (it?.works && it.kind === "lock") rows.push(["The doubled pulse lags by", seconds(green.delay)]);
+    }
     return {
       story: advice(f, p),
-      figure: [f.works ? watts(f.out) : "Dark", f.works ? `at ${f.lambda.toFixed(3)} nm${f.amp ? ", after the amplifier" : ""}` : f.why === "open" ? "it needs mirrors" : "no laser light yet"],
+      figure: green ? [watts(green.power), `at ${green.lambda.toFixed(3)} nm, out of ${watts(f.out)}`] : [f.works ? watts(f.out) : "Dark", f.works ? `at ${f.lambda.toFixed(3)} nm${f.amp ? ", after the amplifier" : ""}` : f.why === "open" ? "it needs mirrors" : "no laser light yet"],
       key: chip ? "Power against current. The dot is where it stands." : "Power against the pump light that the crystal takes up. The dot is where it stands.",
       rows,
     };
@@ -427,6 +484,7 @@ export default define({
     ["Amplifiers", "The tapered chip follows a curve through published measurements at 780 nm. In the ytterbium fibre every photon is accounted for: pump and seed in, both out, and what the fibre gives by itself. Seed it too weakly and that last part takes over. Light of one pure frequency has another limit, sound waves in the glass that throw it back. The figure for that is a rule of thumb."],
     ["Where the numbers come from", "The 780 nm diode is the one of Saliba and others (Applied Optics 48, 6692), with the threshold and slope of common data sheets. The gain chip is the one of Shin and others (arXiv:1610.05877), who measured 50 mA, −67 MHz a milliampere and −5.4 GHz a kelvin. The lab gives 51, −68 and −5.5. The guide has the source of every number, and which ones are only usual values."],
     ["What is left out", "Two modes at once in a chip, and that a mode which runs already holds on a little: real ECDLs often tune twice as far before they jump. Heat makes a lens of a strongly pumped crystal, which is not here either. The amplified line keeps its width, and noise that an amplifier adds to it is left out."],
+    ["Doubling", "In some crystals strong light shakes the electrons unevenly, and that makes light of twice the frequency: 1064 nm becomes 532 nm, which is green. Each slice of the crystal adds some. But the two colours run at different speeds, so what the slices make soon falls out of step. In a poled crystal the axis turns over just as often as that happens, and all slices add up. How fast light runs depends on the temperature, so the oven tunes it. The lab on photon pairs runs such a crystal backwards: one photon becomes two."],
     ["Pulses by holding back", "A Q-switch keeps the light from going round while the pump goes on. The crystal stores what it can, for about as long as its atoms live. Then the gate opens. The gain is far above what the cavity loses, the light grows as if from nothing in some nanoseconds, and takes nearly all there is in one go. Nd:YAG gives tens of kilowatts for a few nanoseconds, out of two watts."],
     ["Pulses by keeping step", "Many modes that swing in step add up to one short pulse that goes to and fro. A mode locker, which loses less where the light is strong, brings them to do so. How short the pulse gets is a question of how wide the gain is: some picoseconds for Nd:YAG, a fraction of one for Yb:YAG, and for Ti:sapphire a few hundredths of that. The crystal also turns the phase of strong light, and negative dispersion undoes that: such a pulse is a soliton. It is worked out after Haus, for changes that are small in one round trip, and the lab says where that ends."],
     ["The comb", "Pulses that come evenly are, looked at as colours, evenly spaced lines. A photodiode counts their spacing. But the comb as a whole need not start at zero, because in glass the waves run ahead of the pulse they make up. To see that offset takes light an octave wide: double a line at the red end and compare it with the blue one near twice its frequency. Then every line is known by counting. The octave fibre here only says that it makes such a spectrum. How it does so is not worked out."],

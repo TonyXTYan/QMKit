@@ -65,7 +65,7 @@ step "The Fermi sea, derived with SymPy";  "$venv/bin/python" tests/symbolic/fer
 step "Three polarisers, derived with SymPy"; "$venv/bin/python" tests/symbolic/polarisers.py
 step "Crystals and photon pairs";       node tests/js/crystals.test.mjs; "$venv/bin/python" tests/symbolic/spdc.py
 step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
-step "Build a laser, derived with SymPy"; "$venv/bin/python" tests/symbolic/laser.py; "$venv/bin/python" tests/symbolic/laser-amplifier.py
+step "Build a laser, derived with SymPy"; "$venv/bin/python" tests/symbolic/laser.py; "$venv/bin/python" tests/symbolic/laser-amplifier.py; "$venv/bin/python" tests/symbolic/laser-doubling.py
 step "Perturbation theory, derived with SymPy"; "$venv/bin/python" tests/symbolic/perturb.py
 step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py; "$venv/bin/python" tests/symbolic/universe-dark.py; "$venv/bin/python" tests/symbolic/galaxy.py
 step "Standard Model, derived with SymPy"; "$venv/bin/python" tests/symbolic/standard-model.py; "$venv/bin/python" tests/symbolic/standard-model-equations.py; "$venv/bin/python" tests/symbolic/two-loops.py

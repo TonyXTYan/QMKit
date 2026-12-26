@@ -225,6 +225,34 @@ Every photon that the pump and the seed leave in the fibre has to come out again
 
 Light of one pure frequency has another limit: from some power on, sound waves in the glass throw it back. The lab gives the usual estimate, $`21A/(g_BL_\mathrm{eff})`$ with $g_B = 5\times10^{-11}$ m/W. It is good to a factor of two at best.
 
+## Light of half the wavelength
+
+A crystal behind the laser makes one photon out of two. Its poling, its indices and how well the two colours keep step are those of [the lab on photon pairs](spdc.md), which runs the same crystal backwards. For a beam focused into its middle, Boyd and Kleinman found that a small share
+
+```math
+\eta = \frac{16\pi^2d^2LP}{\varepsilon_0c\,n_1n_2\lambda^3}\,h(\xi, \sigma),\qquad h = \frac1{4\xi}\left|\int_{-\xi}^{\xi}\frac{e^{i\sigma\tau}}{1 + i\tau}\,d\tau\right|^2
+```
+
+is doubled, with $\xi = L/2z_R$, the length over twice the Rayleigh length in the crystal, and $`\sigma = (2k_1 - k_2 + 2\pi/\Lambda)\,z_R`$. The divisor is the beam getting weaker on both sides of its focus and turning its phase on the way through. For a wide beam $h$ is $\xi$ times the usual $\sin^2x/x^2$. At best it is 1.068, at $\xi = 2.84$ and $\sigma = 0.57$. So a focused beam wants the crystal a little out of step, which moves the best temperature by a degree or two.
+
+Strong light is used up on the way. Each part of a round beam then gives $\tanh^2$ of its own strength, as [the coupled equations](spdc.md#how-many-pairs) have it, and all of them together
+
+```math
+\eta' = 1 - \frac{2\tanh s}s + \frac{2\ln\cosh s}{s^2},\qquad s^2 = 2\eta.
+```
+
+For a beam that keeps its width through the crystal that is right. For one that is focused hard and doubled well it is an estimate. For a pulse the lab takes the mean of $\eta'$ over the pulse.
+
+A short pulse has one more enemy. The doubled light is slower, so what the slices make arrives one after the other. If the lag over the whole crystal is $q$ times $T$, the energy is that of pulses in step times
+
+```math
+2\int_0^1(1 - u)\,G(qu)\,du,\qquad G(x) = \frac{3(x\coth x - 1)}{\sinh^2x},
+```
+
+where $G$ is what two pulses $\mathrm{sech}^2$ have in common $x$ apart. With a sweep of colour $G$ is summed instead. This too holds as long as little is used up.
+
+Half of 780 nm lies outside the wavelengths at which these two crystals were measured, so the lab has no doubling for its diodes at 780 nm.
+
 ## Against real lasers
 
 These were not fitted, but for what the last column says.
@@ -243,6 +271,11 @@ These were not fitted, but for what the last column says.
 | a mA more | $-3.0$ GHz | $-3$ GHz | heating set for it |
 | DFB diode: a mA more | $-1.2$ GHz | $-1.2$ GHz | heating set for it |
 | Tapered chip: 2 and 4 mW in | 280 and 320 mW | 280 and 320 mW | curve through both |
+| Poled KTP, 17.25 mm, 1342 nm: doubled at best | 1.16% per watt | 1.13% per watt | Eismann and others |
+| its best temperature | 62 °C | 33 °C | |
+| Poled KTP, 20 mm, 35 W at 1064 nm, 135 µm, with their $d$ | 2.1 W | 0.8 W | Ehret and others |
+
+Eismann and others worked out 1.53% for a strength $`d_{33}`$ of 16.9 pm/V, and with that number the lab gives 1.55%. It takes 14.6, as [the other lab](spdc.md#the-crystals) does. Temperatures are off as they are there, because the formulas for the indices differ by that much. At 35 W the crystal did worse than its formula. The paper suspects that it absorbs some of so strong light, which the lab leaves out.
 
 Real lasers go further without a hop. A mode that runs already holds the gain a little in its favour, and the lab leaves that out.
 
@@ -260,6 +293,7 @@ Real lasers go further without a hop. A mode that runs already holds the gain a 
 | Nd:YAG: $2.8\times10^{-19}$ cm², 0.6 nm, 0.3%/cm; 228 µs | data sheet of Castech; J. Dong and others, *Phys. Status Solidi A* **202**, 2565 (2005) |
 | $n_2$ of sapphire: $3\times10^{-16}$ cm²/W | S. Yefet and A. Pe'er, [arXiv:1501.01158](https://arxiv.org/abs/1501.01158) |
 | Ti:sapphire comb: 120 MHz, fibre with an octave, 60% through | [arXiv:1807.08683](https://arxiv.org/abs/1807.08683) |
+| Doubling a focused beam | G. D. Boyd and D. A. Kleinman, *J. Appl. Phys.* **39**, 3597 (1968), as written in U. Eismann and others, [arXiv:1103.5841](https://arxiv.org/abs/1103.5841), and K. Ehret and others, [arXiv:0905.4159](https://arxiv.org/abs/0905.4159) |
 | Q-switched lasers | J. J. Degnan, *IEEE J. Quantum Electron.* **25**, 214 (1989) |
 | Fused silica | I. H. Malitson, *J. Opt. Soc. Am.* **55**, 1205 (1965) |
 | Ti:sapphire: $3.0\times10^{-19}$ cm², 3.2 µs; 796 nm, 222 nm wide | *Lincoln Laboratory Journal* **3**, no. 3 (1990); H. Burton and others, *Optics Express* **25**, 6954 (2017) |
@@ -274,11 +308,12 @@ These are usual values or our choice, with no single source: $\alpha = 4$, $`n_\
 - **Noise that an amplifier adds.** The line is given as that of the laser before it. [Amplify light](laser-amplifier.md) is about that noise.
 - **How round the beam is.** Beams of chips are treated as round and as well-shaped as the couplings above say.
 - **Thickness of the filter and the lens**, and that a grating's beam moves sideways as it turns.
+- **What strong light does to a doubling crystal.** It heats it, and at some point cracks it. The lab shows how bright the brightest place is. That a laser runs in several modes at once, which helps the doubling, is left out too.
 - **Pulses in an amplifier.** It is worked out for steady light, and so is the strip of atoms, but for the gate of the Q-switch.
 
 ## What is checked
 
-[In Lean](proofs.md#a-laser-made-of-parts): what a giant pulse leaves, the pulse that comes back to itself, the mirror made of two, $1/F$, the turned beam, the stability of two mirrors and the beam that returns, that a crystal and a fibre settle in exactly one way, the threshold, and the swings after switching on. [SymPy](../tests/symbolic/laser.py) derives the formulas again and compares them with what the lab gives, and [the Wolfram Language](../tests/symbolic/laser.wls) finds them by other routes. [The lab's tests](../tests/js/demos/laser.test.mjs) hold the strip of atoms against what a laser does below and above threshold. They hold the rest against the published lasers above, and its search for modes against a finer one. The width of the line by chance is taken from the literature.
+[In Lean](proofs.md#a-laser-made-of-parts): what a giant pulse leaves, the pulse that comes back to itself, the mirror made of two, $1/F$, the turned beam, the stability of two mirrors and the beam that returns, that a crystal and a fibre settle in exactly one way, the threshold, and the swings after switching on. [SymPy](../tests/symbolic/laser.py) derives the formulas again and compares them with what the lab gives, and [the Wolfram Language](../tests/symbolic/laser.wls) finds them by other routes. [The lab's tests](../tests/js/demos/laser.test.mjs) hold the strip of atoms against what a laser does below and above threshold. They hold the rest against the published lasers above, and its search for modes against a finer one. The width of the line by chance is taken from the literature. For the crystal Lean has [the integral and the round beam](proofs.md#photon-pairs-from-a-crystal), [SymPy](../tests/symbolic/laser-doubling.py) derives the formulas and sums the slices one by one, and [its own tests](../tests/js/demos/laser-doubling.test.mjs) have the published crystals.
 
 ## Use it elsewhere
 

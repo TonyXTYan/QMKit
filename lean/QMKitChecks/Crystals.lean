@@ -25,6 +25,7 @@ and `gauss_slices` : a Gaussian with the same one gives `e^{−x²/6}`.
 * `purity_most`, `purity_product` : the purity that `purity` and `schmidt` sum up is at most 1, and 1 for a product.
 * `both_pass`, `bell_most`, `bell_reached` : the odds behind two polarisers, and that `bellOf` is the largest Bell value there is, `2√(1 + V²)`.
 * `power_kept`, `doubled`, `doubled_first` : the equations of `double` keep the power, and `tanh` and `1/cosh` solve them with perfect matching.
+* `focus_real`, `focus_part`, `focus_most` : the integral that `focusing` sums is real, and at most what a wide beam would give. `round_beam` : `given` for a round beam, and `pulse_share` : 2/3 for a pulse.
 -/
 
 namespace QMKitChecks.Crystals
@@ -386,5 +387,61 @@ theorem doubled_first (g z : ℝ) : HasDerivAt (fun z => 1 / cosh (g * z)) (-(g 
     have := cosh_sq (g * z)
     field_simp
     linarith
+
+/-! ### Doubling with a focus -/
+
+/-- **The integral of Boyd and Kleinman is real.** What the two halves of a crystal give adds up to `2(cos mτ + τ sin mτ)/(1 + τ²)`, which `focusing` sums. -/
+theorem focus_real (m τ : ℝ) :
+    Complex.exp ((m * τ : ℝ) * Complex.I) / (1 + τ * Complex.I) + Complex.exp ((m * -τ : ℝ) * Complex.I) / (1 + (-τ : ℝ) * Complex.I)
+      = ((2 * (cos (m * τ) + τ * sin (m * τ)) / (1 + τ ^ 2) : ℝ) : ℂ) := by
+  have h : (1 + τ ^ 2 : ℝ) ≠ 0 := by positivity
+  have a : (1 + τ * Complex.I : ℂ) ≠ 0 := fun h => by simpa using congrArg Complex.re h
+  have b : (1 + (-τ : ℝ) * Complex.I : ℂ) ≠ 0 := fun h => by simpa using congrArg Complex.re h
+  have hc : (1 + (τ : ℂ) ^ 2) ≠ 0 := by exact_mod_cast h
+  rw [Complex.exp_mul_I, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin, ← Complex.ofReal_cos, ← Complex.ofReal_sin, div_add_div _ _ a b]
+  rw [show m * -τ = -(m * τ) by ring, cos_neg, sin_neg]
+  push_cast
+  rw [div_eq_div_iff (mul_ne_zero a (by simpa using b)) hc]
+  linear_combination (2 * (τ : ℂ) ^ 2 * (Complex.cos (m * τ) + τ * Complex.sin (m * τ)) - (1 + (τ : ℂ) ^ 2) * (2 * τ * Complex.sin (m * τ))) * Complex.I_sq
+
+/-- Each part of a crystal gives at most what it would without a focus, -/
+theorem focus_part (m τ : ℝ) : |(cos (m * τ) + τ * sin (m * τ)) / (1 + τ ^ 2)| ≤ 1 := by
+  have h : 0 < 1 + τ ^ 2 := by positivity
+  rw [abs_div, abs_of_pos h, div_le_one h]
+  refine abs_le_of_sq_le_sq ?_ h.le
+  nlinarith [sq_nonneg (sin (m * τ) - τ * cos (m * τ)), sin_sq_add_cos_sq (m * τ), sq_nonneg τ, mul_nonneg (sq_nonneg τ) (sq_nonneg τ)]
+
+/-- **so a focus never gets more out of a crystal than the formula for a wide beam of the same width says:** `h ≤ ξ`. -/
+theorem focus_most (m : ℝ) {ξ : ℝ} (hξ : 0 < ξ) : (∫ τ in (0 : ℝ)..ξ, (cos (m * τ) + τ * sin (m * τ)) / (1 + τ ^ 2)) ^ 2 / ξ ≤ ξ := by
+  have h := intervalIntegral.norm_integral_le_of_norm_le_const (a := 0) (b := ξ) (C := 1) (f := fun τ => (cos (m * τ) + τ * sin (m * τ)) / (1 + τ ^ 2))
+    fun τ _ => by rw [Real.norm_eq_abs]; exact focus_part m τ
+  rw [Real.norm_eq_abs, sub_zero, abs_of_pos hξ, one_mul] at h
+  rw [div_le_iff₀ hξ]
+  calc _ = |∫ τ in (0 : ℝ)..ξ, (cos (m * τ) + τ * sin (m * τ)) / (1 + τ ^ 2)| ^ 2 := (sq_abs _).symm
+    _ ≤ ξ ^ 2 := by gcongr
+    _ = ξ * ξ := sq ξ
+
+/-- **A round beam that is used up:** `s²·given` with `s² = 2·weak` is `s² − 2 s tanh s + 2 ln cosh s`, which grows by `2s tanh²s`: each ring of the beam gives `tanh²` of its own strength. -/
+theorem round_beam (s : ℝ) : HasDerivAt (fun s => s ^ 2 - 2 * s * tanh s + 2 * log (cosh s)) (2 * s * tanh s ^ 2) s := by
+  have hc : cosh s ≠ 0 := (cosh_pos _).ne'
+  have ht : HasDerivAt tanh ((1 / cosh s) ^ 2) s := by simpa using doubled 1 s
+  have h := ((hasDerivAt_pow 2 s).sub (((hasDerivAt_id s).const_mul 2).mul ht)).add (((hasDerivAt_cosh s).log hc).const_mul 2)
+  refine h.congr_deriv ?_
+  have := cosh_sq s
+  simp only [id, tanh_eq_sinh_div_cosh]
+  field_simp
+  push_cast
+  linear_combination 2 * s * this
+
+/-- **A pulse of `sech²`** gives two thirds of what its top would: `∫ sech⁴ = 4/3` where `∫ sech² = 2`. -/
+theorem pulse_share (t : ℝ) : HasDerivAt (fun t => tanh t - tanh t ^ 3 / 3) ((1 / cosh t) ^ 4) t := by
+  have hc : cosh t ≠ 0 := (cosh_pos _).ne'
+  have ht : HasDerivAt tanh ((1 / cosh t) ^ 2) t := by simpa using doubled 1 t
+  refine (ht.sub ((ht.pow 3).div_const 3)).congr_deriv ?_
+  have := cosh_sq t
+  rw [tanh_eq_sinh_div_cosh]
+  push_cast
+  field_simp
+  linear_combination this
 
 end QMKitChecks.Crystals
