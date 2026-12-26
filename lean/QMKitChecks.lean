@@ -110,6 +110,7 @@ import QMKitChecks.Photons
 import QMKitChecks.Pins
 import QMKitChecks.Plain
 import QMKitChecks.Polarisation
+import QMKitChecks.Polarisers
 import QMKitChecks.Polylog
 import QMKitChecks.Pool
 import QMKitChecks.PoolOdds

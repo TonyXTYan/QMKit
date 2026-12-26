@@ -54,7 +54,7 @@ The energy $`\lambda(|\varphi|^2 - \tfrac12 v^2)^2`$ does not change when $\varp
 other term gives a fermion the mass $yv/\sqrt2$. All go as $v$, which is 246 GeV in the cold. In the lab $v$ falls with the temperature as $`v\sqrt{1 - T^2/T_0^2}`$ with $T_0 = 160$ GeV. That is the simplest
 estimate of its kind. In the Standard Model the change is smooth, near the same temperature.
 
-Tipping the hat adds a term $-\varepsilon\,\mathrm{Re}\,\varphi$, which breaks the symmetry openly. The size is then that of the one lowest point, in the units of the map $10\,r\,(r^2 - 1 + T^2/T_0^2) = 3\,\varepsilon$, and the masses in the race go by it.
+Tipping the hat adds a term $`-\varepsilon\,\mathrm{Re}\,\varphi`$, which breaks the symmetry openly. The size is then that of the one lowest point, in the units of the map $`10\,r\,(r^2 - 1 + T^2/T_0^2) = 3\,\varepsilon`$, and the masses in the race go by it.
 They are what the size gives and nothing more: what a hot gas adds to a particle's mass is left out.
 
 The map solves $\ddot\varphi = c^2\nabla^2\varphi - \partial V/\partial\varphi^* - \gamma\dot\varphi$ with some noise, for one complex number at each of 48 by 48 places and in units of its own. The regions and whirls are those of a global symmetry. For a
