@@ -133,12 +133,12 @@ theorem plate_mix (a b : ℝ) (s t : Light) (θ delay : ℝ) : plate (mix a b s 
 
 /-- Unpolarised light is half of it along any direction and half across it. -/
 theorem plain_mix (θ : ℝ) : plain = mix (1 / 2) (1 / 2) (linear θ) (linear (θ + π / 2)) := by
-  ext <;> simp [plain, mix, linear, mul_add, mul_div_cancel₀, cos_add_pi, sin_add_pi] <;> norm_num
+  ext <;> simp [plain, mix, linear, mul_add, mul_div_cancel₀, cos_add_pi, sin_add_pi]; norm_num
 
 /-- `linear θ` is a field along θ. -/
 theorem linear_field (θ : ℝ) : stokes (cos θ : ℂ) (sin θ : ℂ) = linear θ := by
   have h := cos_sq_add_sin_sq θ
-  ext <;> simp [stokes, linear, cos_two_mul', sin_two_mul, ← Complex.ofReal_cos, ← Complex.ofReal_sin, -Complex.ofReal_cos, -Complex.ofReal_sin] <;> nlinarith
+  ext <;> simp [stokes, linear, cos_two_mul', sin_two_mul, -Complex.ofReal_cos, -Complex.ofReal_sin] <;> nlinarith
 
 /-! ### Perfect filters -/
 
@@ -149,8 +149,9 @@ theorem filter_axis (s : Light) (θ : ℝ) : pass s θ = times (pass s θ).s0 (l
 /-- **Malus's law**: light along φ gets through a filter at θ with cos² of the angle between them. -/
 theorem malus (φ θ : ℝ) : (pass (linear φ) θ).s0 = cos (θ - φ) ^ 2 := by
   have e : cos (2 * φ) * cos (2 * θ) + sin (2 * φ) * sin (2 * θ) = cos (2 * (θ - φ)) := by rw [mul_sub, cos_sub]; ring
-  simp only [pass, filter, linear, e, cos_two_mul]
-  ring
+  have d := cos_two_mul (θ - φ)
+  simp only [pass, filter, linear]
+  linear_combination (1 / 2) * e + (1 / 2) * d
 
 /-- Half of unpolarised light gets through, at any angle. -/
 theorem plain_half (θ : ℝ) : (pass plain θ).s0 = 1 / 2 := by simp [pass, filter, plain]
@@ -205,14 +206,8 @@ theorem ladder_least {N : ℕ} (h : 0 < N) : 1 / 2 * (1 - π ^ 2 / (4 * N)) ≤ 
   have small : 1 - (π / (2 * N)) ^ 2 ≤ cos (π / (2 * N)) ^ 2 := by
     have := sin_sq_le_sq (x := π / (2 * N))
     linarith [cos_sq_add_sin_sq (π / (2 * N))]
-  have one : (π / (2 * N)) ^ 2 ≤ 3 := by
-    have : π / (2 * N) ≤ 1.6 := by
-      rw [div_le_iff₀ (by positivity)]
-      have : (1 : ℝ) ≤ N := by exact_mod_cast h
-      nlinarith [pi_lt_d2]
-    nlinarith [show 0 ≤ π / (2 * N) by positivity]
   have grow : 1 - π ^ 2 / (4 * N) ≤ (1 + (cos (π / (2 * N)) ^ 2 - 1)) ^ N := by
-    refine le_trans ?_ (one_add_mul_le_pow (by nlinarith) N)
+    refine le_trans ?_ (one_add_mul_le_pow (by linarith [sq_nonneg (cos (π / (2 * N)))]) N)
     have : π ^ 2 / (4 * N) = N * (π / (2 * N)) ^ 2 := by field_simp; ring
     rw [this]; nlinarith
   rw [show 1 + (cos (π / (2 * N)) ^ 2 - 1) = cos (π / (2 * N)) ^ 2 by ring] at grow
@@ -245,8 +240,8 @@ theorem quarter_wave (φ : ℝ) : plate (linear φ) (φ + π / 4) (π / 2) = ⟨
   have e : 2 * (φ + π / 4) = 2 * φ + π / 2 := by ring
   have h := cos_sq_add_sin_sq (2 * φ)
   ext <;> simp [plate, linear, e, cos_add_pi_div_two, sin_add_pi_div_two]
-  · ring
-  · ring
+  · left; ring
+  · left; ring
   · nlinarith
 
 /-- Of light that goes round, every filter lets half through. -/
