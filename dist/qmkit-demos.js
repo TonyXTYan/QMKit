@@ -18458,6 +18458,7 @@ const SAYS = {
  * else, between the rows of buttons, or behind them if they leave no room at all.
  */
 function layoutOf(count, { w, h, room = 0, head = 0 }) {
+  const line = head + (head ? 22 : 15); // the buttons at the top end a little under `head`
   const lay = (top, high, words) => {
     const [radius, rows] = (count === 1 ? [[1]] : [[3], [2, 1], [1, 1, 1]]).map((rows) => {
       const cell = [w / max(...rows), high / rows.length];
@@ -18465,7 +18466,7 @@ function layoutOf(count, { w, h, room = 0, head = 0 }) {
     }).reduce((a, b) => (b[0] > a[0] * 1.02 ? b : a));
     const cell = high / rows.length;
     return {
-      radius, line: head + 15, bare: words === 0,
+      radius, line, bare: words === 0,
       balls: rows.flatMap((n, j) => Array.from({ length: n }, (_, i) => {
         // Not all the way to the edges of a wide picture.
         const wide = min(w / n, radius * 2.9);
@@ -18475,7 +18476,7 @@ function layoutOf(count, { w, h, room = 0, head = 0 }) {
     };
   };
   // Under a line of words, and with some under each ball.
-  const full = lay(head + 22, h - room - head - 26, w < 520 ? 36 : 42);
+  const full = lay(line + 7, h - room - line - 11, w < 520 ? 36 : 42);
   if (full.radius >= 12) return full;
   const between = lay(head, h - room - head, 0);
   if (between.radius >= 6) return between;
@@ -52418,552 +52419,6 @@ function crossing(r, one, two, { scales = {}, low = 1, high = 1e30 } = {}) {
 return { Fraction, group, representation, theory, anomalies, beta, alike, run, crossing };
 })();
 
-// demos/parts/universe.js
-const m_demos_parts_universe_js = (() => {
-// A universe as its list of forces and fields, what can be done to that list by hand, and what follows from it. js/gauge.js does the physics; this turns its fractions into
-// what a picture and a panel need, and knows the names and the presets. Nothing in here draws.
-//
-// A universe is a theory as js/gauge.js takes it, with a `start`: { at, inverse }, the scale in GeV at which each force has the strength 1/α.
-
-const { Fraction, alike, anomalies, beta, crossing, group, representation, run, theory } = m_js_gauge_js;
-
-const { PI, abs, log, log10 } = Math;
-
-// --- names ----------------------------------------------------------------------------------------------------------------------
-/** What the forces of the presets are called: in a sentence, in a list, and in the Lagrangian its boson, its coupling, its index and the sign in the covariant derivative. */
-const FORCES = {
-  colour: { words: "strong force", short: "strong", boson: "G", coupling: "g_s", index: "a", sign: "−" },
-  weak: { words: "weak force", short: "weak", boson: "W", coupling: "g", index: "i", sign: "+" },
-  Y: { words: "hypercharge", short: "Y", boson: "B", coupling: "g′", sign: "+" },
-  Q: { words: "electric force", short: "Q", boson: "A", coupling: "e", sign: "+" },
-  L: { words: "left-handed weak force", short: "left", boson: "L", coupling: "g_L", index: "i", sign: "+" },
-  R: { words: "right-handed weak force", short: "right", boson: "R", coupling: "g_R", index: "j", sign: "+" },
-  X: { words: "new force", short: "X", boson: "X", coupling: "g_X", sign: "+" },
-  BL: { words: "force of B − L", short: "B−L", boson: "X", coupling: "g_X", sign: "+" },
-  four: { words: "force of four colours", short: "four", boson: "G", coupling: "g_4", index: "a", sign: "−" },
-  one: { words: "one force", short: "one", boson: "A", coupling: "g", index: "a", sign: "−" },
-};
-const forceOf = (name) => (Object.hasOwn(FORCES, name) ? FORCES[name] : { words: `force ${name}`, short: name, boson: name, coupling: `g_${name}`, index: "a", sign: "−" });
-const capital = (text) => text[0].toUpperCase() + text.slice(1);
-/** A list in a sentence. */
-const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
-const minus = (text) => String(text).replace("-", "−");
-/** A fraction as it is read, with its sign where it is told to be a charge. */
-const said = (v, plus = false) => `${plus && Number(v) > 0 ? "+" : ""}${minus(v)}`;
-
-// --- the presets ----------------------------------------------------------------------------------------------------------------
-/** Strengths at the mass of the Z: α_s = 0.118, and 1/α = 127.95 with sin²θ = 0.2312, all in the MS-bar scheme (Particle Data Group, 2026; 1/α from its α(0) and Δα). */
-const TODAY = Object.freeze({ at: 91.1879, inverse: Object.freeze({ colour: 1 / 0.118, weak: 127.95 * 0.2312, Y: 127.95 * 0.7688 }) });
-const OURS = { colour: "SU(3)", weak: "SU(2)", Y: "U(1)" };
-const HIGGS = { H: { weak: "2", Y: "1/2" } };
-/** A generation of matter with N colours in place of three. The charges are then the only ones, up to a factor, that leave no anomaly for the same kinds of field. */
-const matter = (copies, N = 3) => ({
-  q: { colour: `${N}`, weak: "2", Y: `1/${2 * N}`, copies },
-  uᶜ: { colour: `${N}bar`, Y: String(Fraction.of(`${-(N + 1)}/${2 * N}`)), copies },
-  dᶜ: { colour: `${N}bar`, Y: String(Fraction.of(`${N - 1}/${2 * N}`)), copies },
-  ℓ: { weak: "2", Y: "-1/2", copies },
-  eᶜ: { Y: 1, copies },
-});
-const only = (all, names) => Object.fromEntries(names.map((name) => [name, all[name]]));
-const BL = { q: "1/3", uᶜ: "-1/3", dᶜ: "-1/3", ℓ: -1, eᶜ: 1 };
-const withX = (copies) => Object.fromEntries(Object.entries(matter(copies)).map(([id, spec]) => [id, { ...spec, X: BL[id] }]));
-
-/** Our own forces at another scale, one loop, everything in the Standard Model counted as light. */
-const oursAt = (at) => {
-  const by = log(at / TODAY.at) / (2 * PI);
-  return { colour: TODAY.inverse.colour + 7 * by, weak: TODAY.inverse.weak + (19 / 6) * by, Y: TODAY.inverse.Y - (41 / 6) * by };
-};
-const rounded = (inverse) => Object.fromEntries(Object.entries(inverse).map(([name, v]) => [name, +v.toFixed(1)]));
-/** With hypercharge made of two parts, 1/α of the one that is left follows from the others: Y = T₃ of the right-handed force + (B − L)/2. */
-const split = (at, BLshare) => {
-  const { colour, weak, Y } = oursAt(at);
-  return rounded({ colour, L: weak, R: weak, BL: BLshare * (Y - weak) });
-};
-
-/**
- * The universes to start from: words for a list, and `make(families)`. `about` is a sentence or two on what is there to see.
- * The strengths of forces that nobody has seen are made up, or are what ours would have at that scale.
- */
-const UNIVERSES = {
-  ours: {
-    words: "Our universe",
-    about: "Five kinds of matter and a Higgs field, three times over. Every scale is level, and for these kinds of matter hardly any other charges would do that.",
-    make: (n) => ({ name: "Our universe", group: OURS, fermions: matter(n), scalars: HIGGS, start: TODAY }),
-  },
-  quarks: {
-    words: "Only quarks: find the rest",
-    about: "Quarks alone tip the scales. Which particles level them? Drag some in from the tray, and up or down to choose their charge.",
-    make: (n) => ({ name: "Only quarks", group: OURS, fermions: only(matter(n), ["q", "uᶜ", "dᶜ"]), scalars: HIGGS, start: TODAY }),
-  },
-  gone: {
-    words: "No weak force",
-    about: "Quarks and electrons that feel only the strong and the electric force. Each has a mirror partner here, so all scales are level by themselves. In 2006 physicists worked out how such a universe could still have stars and chemistry.",
-    make: (n) => ({
-      name: "No weak force", group: { colour: "SU(3)", Q: "U(1)" },
-      fermions: { u: { colour: "3", Q: "2/3", copies: n }, uᶜ: { colour: "3bar", Q: "-2/3", copies: n }, d: { colour: "3", Q: "-1/3", copies: n }, dᶜ: { colour: "3bar", Q: "1/3", copies: n }, e: { Q: -1, copies: n }, eᶜ: { Q: 1, copies: n } },
-      scalars: {}, start: { at: TODAY.at, inverse: { colour: TODAY.inverse.colour, Q: 127.95 } },
-    }),
-  },
-  four: {
-    words: "Four colours",
-    about: "Quarks with four colours, with charges to suit. All looks well but for one thing: with four colours and a lepton pair, a family counts five weak doublets, so an odd number of families is one too few or one too many. Try two or four families.",
-    make: (n) => ({ name: "Four colours", group: { ...OURS, colour: "SU(4)" }, fermions: matter(n, 4), scalars: HIGGS, start: TODAY }),
-  },
-  five: {
-    words: "Five colours",
-    about: "With five colours the weak doublets come in pairs again, for any number of families. A proton would be made of five quarks.",
-    make: (n) => ({ name: "Five colours", group: { ...OURS, colour: "SU(5)" }, fermions: matter(n, 5), scalars: HIGGS, start: TODAY }),
-  },
-  extra: {
-    words: "A fourth force: what is missing?",
-    about: "A new force X that feels quarks by 1/3 and leptons by 1, the other way for antimatter. Two scales tip. One more particle would level both, and it feels nothing but X.",
-    make: (n) => ({ name: "B − L, unfinished", group: { ...OURS, X: "U(1)" }, fermions: withX(n), scalars: HIGGS, start: { at: TODAY.at, inverse: { ...TODAY.inverse, X: 60 } } }),
-  },
-  neutrinos: {
-    words: "A fourth force, with neutrinos",
-    about: "The fourth force again, now with a right-handed neutrino in each family. That is a real idea for why neutrinos have mass, and experiments look for the X boson.",
-    make: (n) => ({ name: "B − L", group: { ...OURS, X: "U(1)" }, fermions: { ...withX(n), νᶜ: { X: 1, copies: n } }, scalars: { ...HIGGS, S: { X: 2 } }, start: { at: TODAY.at, inverse: { ...TODAY.inverse, X: 60 } } }),
-  },
-  mirror: {
-    words: "Left and right alike",
-    about: "The weak force of our universe feels only left-handed particles. Here a second one feels the right-handed ones, and nature treats both alike until something breaks it.",
-    make: (n) => ({
-      name: "Left-right symmetric", group: { colour: "SU(3)", L: "SU(2)", R: "SU(2)", BL: "U(1)" },
-      fermions: { q: { colour: "3", L: "2", BL: "1/3", copies: n }, qᶜ: { colour: "3bar", R: "2", BL: "-1/3", copies: n }, ℓ: { L: "2", BL: -1, copies: n }, ℓᶜ: { R: "2", BL: 1, copies: n } },
-      scalars: { Φ: { L: "2", R: "2" }, Δ: { R: "3", BL: 2 } }, start: { at: 1e10, inverse: split(1e10, 4) },
-    }),
-  },
-  patisalam: {
-    words: "Leptons as a fourth colour",
-    about: "Pati and Salam's idea of 1974. A quark in three colours and a lepton are one particle in four, so a whole family is just two fields.",
-    make: (n) => {
-      const { colour, weak, Y } = oursAt(1e14);
-      return {
-        name: "Pati–Salam", group: { four: "SU(4)", L: "SU(2)", R: "SU(2)" },
-        fermions: { ψ: { four: "4", L: "2", copies: n }, ψᶜ: { four: "4bar", R: "2", copies: n } },
-        scalars: { Φ: { L: "2", R: "2" }, Δ: { four: "10", R: "3" } }, start: { at: 1e14, inverse: rounded({ four: colour, L: weak, R: Y - (2 / 3) * colour }) },
-      };
-    },
-  },
-  georgi: {
-    words: "All three forces in one, SU(5)",
-    about: "Georgi and Glashow's idea of 1974. One force, and a family is two fields that balance each other: −1 + 1 = 0. A proton could then decay, which nobody has ever seen.",
-    make: (n) => ({ name: "SU(5)", group: { one: "SU(5)" }, fermions: { F: { one: "5bar", copies: n }, T: { one: "10", copies: n } }, scalars: { H: { one: "5" }, Σ: { one: "24", real: true } }, start: { at: 1e15, inverse: { one: 42 } } }),
-  },
-  ten: {
-    words: "A family as one particle, SO(10)",
-    about: "One force and one field for each family: the 15 states of our matter, and one more that would be a right-handed neutrino. For this symmetry there is no scale that could tip. Everyone writes SO(10), though a 16 strictly needs its double cover, Spin(10).",
-    make: (n) => ({ name: "SO(10)", group: { one: "SO(10)" }, fermions: { F: { one: "16", copies: n } }, scalars: { H: { one: "10" } }, start: { at: 1e16, inverse: { one: 40 } } }),
-  },
-  empty: {
-    words: "An empty universe",
-    about: "Our three forces and nothing for them to act on. The rest is up to you.",
-    make: () => ({ name: "A universe of my own", group: OURS, fermions: {}, scalars: {}, start: TODAY }),
-  },
-};
-const universe = (which, families = 3) => structuredClone(UNIVERSES[which].make(families));
-
-// --- what a hand can do to it. Each gives a new universe and leaves the old one alone --------------------------------------------
-const copy = (u) => structuredClone(u);
-const kindOf = (u, id) => (Object.hasOwn(u.fermions, id) ? "fermions" : Object.hasOwn(u.scalars, id) ? "scalars" : null);
-const need = (u, id) => kindOf(u, id) ?? (() => { throw new RangeError(`gauge: there is no field ${id}`); })();
-const isU1 = (name) => /^U\(1\)$/u.test(name);
-const abelianOf = (u) => Object.keys(u.group).filter((name) => isU1(u.group[name]));
-const simpleOf = (u) => Object.keys(u.group).filter((name) => !isU1(u.group[name]));
-const FIELDS = 30; // the most that a universe can have here
-const LOWER = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"];
-function newName(u, scalar) {
-  for (let k = 1; ; k++) {
-    const name = `${scalar ? "φ" : "ψ"}${[...String(k)].map((d) => LOWER[d]).join("")}`;
-    if (!kindOf(u, name)) return name;
-  }
-}
-
-/** Puts a field in: `spec` as in a theory, and whether it is a scalar. Says what it is called now. */
-function add(u, spec, { scalar = false, id = newName(u, scalar) } = {}) {
-  if (Object.keys(u.fermions).length + Object.keys(u.scalars).length >= FIELDS) throw new RangeError(`gauge: ${FIELDS} fields are the most there is room for`);
-  const out = copy(u);
-  out[scalar ? "scalars" : "fermions"][id] = { ...spec };
-  theory(out);
-  return { universe: out, id };
-}
-function remove(u, id) {
-  const out = copy(u);
-  delete out[need(u, id)][id];
-  return out;
-}
-/** Changes what a field is: its representation or charge under a force by the force's name, `copies`, or `mass`. What is given as null goes. */
-function change(u, id, what) {
-  const out = copy(u);
-  const spec = out[need(u, id)][id];
-  for (const [key, value] of Object.entries(what)) if (value === null) delete spec[key]; else spec[key] = value;
-  theory(out);
-  return out;
-}
-/** Adds a fermion's mirror partner: every representation conjugate, every charge the other way. The two could then have a mass together. */
-function mirrored(u, id) {
-  const kind = need(u, id);
-  if (kind === "scalars") throw new RangeError("gauge: a scalar has its antiparticle already");
-  const spec = u.fermions[id];
-  const other = Object.fromEntries(Object.entries(spec).filter(([key]) => key !== "copies").map(([key, v]) => {
-    if (!Object.hasOwn(u.group, key)) return [key, v];
-    if (isU1(u.group[key])) return [key, String(Fraction.of(v).times(-1))];
-    return [key, conjugateOf(u.group[key], v)];
-  }));
-  return add(u, { ...other, copies: spec.copies ?? 1 }).universe;
-}
-/** What a new force can be. */
-const GROUPS = ["U(1)", "SU(2)", "SU(3)", "SU(4)", "SU(5)", "SU(6)", "SU(7)", "SU(8)", "SO(7)", "SO(8)", "SO(9)", "SO(10)", "SO(11)", "SO(12)", "Sp(4)", "Sp(6)", "Sp(8)", "G2", "F4", "E6", "E7", "E8"];
-const FORCES_MOST = 6;
-function addForce(u, kind) {
-  const names = isU1(kind) ? ["Y", "X", "Z", "U", "V", "K"] : ["A", "C", "D", "E", "F", "M"];
-  if (Object.keys(u.group).length >= FORCES_MOST) throw new RangeError(`gauge: ${FORCES_MOST} forces are the most there is room for`);
-  const name = names.find((n) => !Object.hasOwn(u.group, n));
-  const out = copy(u);
-  out.group[name] = kind;
-  out.start.inverse[name] = 40;
-  return { universe: out, name };
-}
-/** Takes a force away. What carried it is then indifferent to it. */
-function removeForce(u, name) {
-  if (Object.keys(u.group).length < 2) throw new RangeError("gauge: a universe here needs a force");
-  const out = copy(u);
-  delete out.group[name];
-  delete out.start.inverse[name];
-  for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
-  return out;
-}
-/** Another group for a force. A field that had the smallest representation, or its mirror image, has the new one's; any other has to be chosen again. */
-function changeForce(u, name, kind) {
-  if (isU1(kind) !== isU1(u.group[name])) throw new RangeError("gauge: a U(1) counts charges and the others don't, so take the force away and add another");
-  const out = copy(u);
-  const old = u.group[name];
-  const labels = (which) => `${representation(old, which).labels}`;
-  const [plain, turned] = [smallest(old), conjugateOf(old, smallest(old))].map(labels);
-  out.group[name] = kind;
-  for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) {
-    if (!(name in spec)) continue;
-    const was = labels(spec[name]);
-    if (was === plain) spec[name] = smallest(kind);
-    else if (was === turned) spec[name] = conjugateOf(kind, smallest(kind));
-    else delete spec[name];
-    if (spec.real) delete spec.real;
-  }
-  theory(out);
-  return out;
-}
-/** The number of families: every fermion there were `from` of now has `to` copies. */
-function families(u, from, to) {
-  const out = copy(u);
-  for (const spec of Object.values(out.fermions)) if ((spec.copies ?? 1) === from) spec.copies = to;
-  return out;
-}
-/** 1/α of a force at the scale where the lines start. */
-function strength(u, name, inverse) {
-  const out = copy(u);
-  out.start.inverse[name] = Math.min(Math.max(inverse, 0.5), 200);
-  return out;
-}
-
-/** A universe from the text of a file, checked. */
-function opened(text) {
-  let given;
-  try {
-    given = JSON.parse(text);
-  } catch {
-    throw new TypeError("gauge: that isn't JSON");
-  }
-  const t = theory(given);
-  if (t.fermions.length + t.scalars.length > FIELDS || Object.keys(given.group).length > FORCES_MOST) throw new RangeError(`gauge: there is room for ${FORCES_MOST} forces and ${FIELDS} fields`);
-  // One name for each group from here on, as Spin(10) and SO(10), or SO(6) and SU(4), are the same to this lab.
-  for (const [name, kind] of Object.entries(given.group)) given.group[name] = isU1(kind.replace(/\s/gu, "").replace(/^U1$/iu, "U(1)")) ? "U(1)" : group(kind).name;
-  // The lab has left-handed matter only, so a right-handed field comes in as its antiparticle, and a hand can pull it as any other.
-  const fermions = Object.fromEntries(Object.entries(given.fermions ?? {}).map(([id, { hand = "left", ...spec }]) => [id, hand === "left" ? spec
-    : Object.fromEntries(Object.entries(spec).map(([key, v]) => [key, !(key in given.group) ? v : isU1(given.group[key]) ? String(Fraction.of(v).times(-1)) : conjugateOf(given.group[key], v)]))]));
-  const inverse = Object.fromEntries(Object.keys(given.group).map((name) => {
-    const v = Number(given.start?.inverse?.[name] ?? 40);
-    if (!(v > 0 && Number.isFinite(v))) throw new RangeError(`gauge: the strength of ${name} has to be a number above 0`);
-    return [name, v];
-  }));
-  const at = Number(given.start?.at ?? TODAY.at);
-  if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
-  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars: given.scalars ?? {}, start: { at, inverse } };
-}
-/** The universe as text, with fractions in lowest terms and strengths to six digits. */
-const file = (u) => JSON.stringify(u, (key, v) => (typeof v === "string" && /^-?\d+\/[1-9]\d*$/u.test(v) ? String(Fraction.of(v)) : typeof v === "number" ? Number(v.toPrecision(6)) : v), 2);
-
-// --- what there is to choose from -----------------------------------------------------------------------------------------------
-/** The smallest representation of a group, as a theory has it: its number of states, or its Dynkin labels where that would fit more than one. */
-const smallest = (kind) => choices(kind)[1][0];
-/** The mirror image of a representation, written the same way. */
-function conjugateOf(kind, which) {
-  const { conjugate } = representation(kind, which);
-  return choices(kind).find(([, , , labels]) => labels === `${conjugate}`)?.[0] ?? conjugate;
-}
-const bar = (n) => `${n}bar`;
-const CHOICES = new Map();
-/** Representations to pick from, the smallest first: as `[what to write, how it is read, states, Dynkin labels]`. Any other can be had from a file. */
-function choices(kind) {
-  if (!CHOICES.has(kind)) CHOICES.set(kind, listOf(kind));
-  return CHOICES.get(kind);
-}
-function listOf(kind) {
-  const g = group(kind);
-  const n = g.rank + 1;
-  const unit = (...at) => { const l = Array(g.rank).fill(0); for (const i of at) l[i < 0 ? g.rank + i : i] += 1; return l; };
-  const lists = {
-    A: g.rank === 1 ? [unit(0), unit(0, 0), unit(0, 0, 0)] : [unit(0), unit(-1), ...(n > 3 ? [unit(1), ...(n > 4 ? [unit(-2)] : [])] : []), unit(0, 0), unit(-1, -1), unit(0, -1)],
-    B: [unit(0), unit(-1), unit(1)], C: [unit(0), unit(1), unit(0, 0)], D: [unit(0), unit(-1), unit(-2), unit(1)],
-    G: [[1, 0], [0, 1]], F: [[0, 0, 0, 1], [1, 0, 0, 0]], E: g.rank === 6 ? ["27", "27bar", "78"] : g.rank === 7 ? ["56", "133"] : ["248"],
-  }[g.type];
-  const seen = new Set();
-  const out = [["1", "none", 1, `${representation(g, "1").labels}`]];
-  for (const l of lists) {
-    let r;
-    try { r = representation(g, l); } catch { continue; }
-    if (seen.has(`${r.labels}`)) continue;
-    seen.add(`${r.labels}`);
-    const text = numbered(g, r);
-    const alike = out.filter(([, t]) => t.replaceAll("′", "") === text).length; // three with 8 states in SO(8), two with 32 in SO(12)
-    out.push([named(g, r), text + "′".repeat(alike), r.dim, `${r.labels}`]);
-  }
-  return out;
-}
-/** What a representation can be written as: its number where that is enough, and otherwise its labels. */
-function named(g, r) {
-  for (const name of [`${r.dim}`, bar(r.dim)]) {
-    try { if (`${representation(g, name).labels}` === `${r.labels}`) return name; } catch { /* more than one has that number */ }
-  }
-  return r.labels;
-}
-const MACRON = "\u0304";
-/** How a representation is read: 3, 3̄, 8. */
-function readRep(kind, which) {
-  const r = which?.labels ? which : representation(kind, which);
-  if (r.dim === 1) return "1";
-  return choices(kind).find(([, , , labels]) => labels === `${r.labels}`)?.[1] ?? numbered(group(kind), r);
-}
-function numbered(g, r) {
-  const digits = String(r.dim);
-  // Which of a pair has the bar: the one whose number with "bar" is its name, or else the one whose labels lean to the right.
-  let barred = false;
-  if (`${r.conjugate}` !== `${r.labels}`) {
-    try { barred = `${representation(g, bar(r.dim)).labels}` === `${r.labels}`; } catch { barred = `${r.labels}` < `${r.conjugate}`; }
-  }
-  return barred ? [...digits].map((d) => d + MACRON).join("") : digits;
-}
-
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-/** What lies in the tray for these forces: the simplest fields, as `{ spec, scalar }`. */
-function tray(u, most = 7) {
-  const simple = simpleOf(u);
-  const pair = (name) => { const s = smallest(u.group[name]); const m = conjugateOf(u.group[name], s); return same(s, m) ? [s] : [s, m]; };
-  const out = [];
-  const put = (spec, scalar = false) => { if (!out.some((it) => it.scalar === scalar && same(it.spec, spec))) out.push({ spec, scalar }); };
-  if (simple.length > 1) put({ [simple[0]]: pair(simple[0])[0], [simple[1]]: pair(simple[1])[0] });
-  for (const name of simple) for (const rep of pair(name)) put({ [name]: rep });
-  if (simple.length === 1) { // for one force alone a second kind of field, such as the 10 of SU(5)
-    const more = choices(u.group[simple[0]]).slice(1).filter(([w]) => !pair(simple[0]).includes(w));
-    for (const [w] of more.slice(0, 2)) put({ [simple[0]]: w });
-  }
-  if (abelianOf(u).length || !simple.length) put({});
-  const last = simple.at(-1);
-  const scalar = last ? { [simple.includes("weak") ? "weak" : last]: pair(simple.includes("weak") ? "weak" : last)[0] } : {};
-  return [...out.slice(0, most - 1), { spec: scalar, scalar: true }];
-}
-
-const KNOWN = [ // under the three forces of our universe, as left-handed fields
-  ["3", "2", "1/6", "left-handed quarks, up and down"], ["3bar", "1", "-2/3", "the antiparticle of a right-handed up quark"], ["3bar", "1", "1/3", "the antiparticle of a right-handed down quark"],
-  ["1", "2", "-1/2", "a neutrino and an electron, left-handed"], ["1", "1", "1", "the antiparticle of a right-handed electron"], ["1", "1", "0", "a right-handed neutrino's antiparticle: it feels none of the three"],
-];
-/** What a field would be in our universe, in words, or null. */
-function known(u, id) {
-  if (u.group.colour !== "SU(3)" || u.group.weak !== "SU(2)" || !("Y" in u.group) || simpleOf(u).length !== 2) return null;
-  const kind = kindOf(u, id);
-  const spec = u[kind]?.[id];
-  if (!spec) return null;
-  const is = (c, w, y) => String(spec.colour ?? "1") === c && String(spec.weak ?? "1") === w && Fraction.of(spec.Y ?? 0).is(y);
-  if (kind === "scalars") return is("1", "2", "1/2") || is("1", "2", "-1/2") ? "the Higgs field" : null;
-  return KNOWN.find(([c, w, y]) => is(c, w, y))?.[3] ?? null;
-}
-
-// --- what follows ---------------------------------------------------------------------------------------------------------------
-const POWERS = ["", "", "²", "³"];
-const whole = (name) => { const { short } = forceOf(name); return short.includes("−") ? `(${short})` : short; };
-const LABEL = {
-  cubic: ([a]) => `${whole(a)}³`,
-  mixed: ([a, b]) => `${whole(a)}² · ${whole(b)}`,
-  charges: (all) => [...new Set(all)].map((f) => `${whole(f)}${POWERS[all.filter((o) => o === f).length]}`).join(" · "),
-  gravity: ([a]) => `gravity² · ${whole(a)}`,
-  global: ([a]) => `${forceOf(a).short} pairs`,
-};
-/** What each kind of scale weighs, in a sentence. */
-const WEIGHS = {
-  cubic: ([a]) => `Three bosons of the ${forceOf(a).words} at the corners of a triangle of matter. Each field weighs its A: 1 for the smallest kind, −1 for its mirror image, and another number for each larger kind. Every copy counts, and every state under the other forces.`,
-  mixed: ([a, b]) => `Two bosons of the ${forceOf(a).words} and one of ${b === "Y" ? "hypercharge" : forceOf(b).short}. Each field weighs its charge ${forceOf(b).short} times its index T for the ${forceOf(a).words}: ½ for a doublet of SU(2) or a triplet of SU(3), and more for larger kinds. Every copy counts, and every state under the other forces.`,
-  charges: (all) => `Three bosons that feel charges. Each state weighs ${all.map((f) => forceOf(f).short).join(" × ")}.`,
-  gravity: ([a]) => `One boson and two gravitons. Each state weighs its charge ${forceOf(a).short}.`,
-  global: ([a]) => `Matter of the smallest kind that feels the ${forceOf(a).words}, for SU(2) a doublet, counts 1, and a larger kind twice its index T. Every copy counts, and every state under the other forces, so a quark doublet in three colours counts 3. The number has to be even. No triangle shows this one: Witten found it in 1982.`,
-};
-
-/** Everything that the pictures and the panel say about a universe, as plain data. */
-function judge(u, { top = 19 } = {}) {
-  const t = theory(u);
-  top = Math.max(top, Math.ceil(log10(u.start.at)) + 1); // the strengths where they start are always on the chart
-  const { free, conditions } = anomalies(t);
-  const b = beta(t);
-  const alpha = Object.fromEntries(Object.entries(u.start.inverse).map(([name, v]) => [name, 1 / v]));
-  const r = run(t, { at: u.start.at, alpha });
-  const [simple, abelian] = [t.simple.map((s) => s.name), t.abelian];
-  const bosons = Object.fromEntries(t.simple.map((s) => [s.name, s.group.dim]));
-  const field = (f, spin) => ({
-    id: f.id, scalar: !spin, copies: f.copies, mass: f.mass, dim: f.dim, kind: f.kind, real: f.real,
-    reps: f.parts.map((p, i) => ({ force: simple[i], dim: p.dim, text: readRep(u.group[simple[i]], p) })).map((p) => ({ ...p, barred: p.text.includes(MACRON) })).filter((p) => p.dim > 1),
-    charges: Object.fromEntries(abelian.map((name, i) => [name, { value: Number(f.charges[i]), text: said(f.charges[i], true) }])),
-    known: known(u, f.id),
-  });
-  const forces = [...simple, ...abelian].map((name) => {
-    const own = name in b.simple ? b.simple[name] : b.abelian[name][name];
-    const pole = (above) => r.poles.find((p) => p.above === above && p.factor.split(",").includes(name))?.log10 ?? null;
-    return {
-      name, ...forceOf(name), kind: u.group[name], abelian: abelian.includes(name), bosons: bosons[name] ?? 1,
-      inverse: u.start.inverse[name], b: said(own), slope: Number(own), strong: pole(false), landau: pole(true),
-    };
-  });
-  const grand = simple.length && t.fermions.length ? alike(t) : null;
-  const scales = grand ? Object.fromEntries(Object.entries(grand.scales).map(([name, v]) => [name, { value: Number(v), text: String(v) }])) : null;
-  const names = forces.map((f) => f.name);
-  const meet = names.flatMap((one, i) => names.slice(i + 1).map((two) => {
-    if (!scales && (abelian.includes(one) || abelian.includes(two))) return null; // the size of a charge is a matter of taste until something fixes it
-    const c = crossing(r, one, two, { scales: Object.fromEntries(Object.entries(scales ?? {}).map(([n, v]) => [n, v.text])), low: u.start.at, high: 10 ** top });
-    return c && { one, two, log10: c.log10, inverse: c.inverse };
-  })).filter(Boolean);
-  const kinks = [...new Set([...t.fermions, ...t.scalars].map((f) => f.mass).filter((m) => m > 0))].map(log10);
-  const low = log10(u.start.at) - 4;
-  // Past a pole there is no such force. Two U(1)s that leak into each other end together, where neither line has come down to 0.
-  const lines = forces.map(({ name, strong, landau }) => {
-    const [from, to] = [Math.max(low, strong ?? -Infinity), Math.min(top + 1, landau ?? Infinity)];
-    return { name, points: [from, log10(u.start.at), ...kinks.filter((k) => k > from && k < to), to].sort((x, y) => x - y).map((l) => [l, r.inverse(10 ** l)[name]]) };
-  });
-  return {
-    name: u.name, free, forces, scales, meet, lines, at: log10(u.start.at), top, mixed: r.poles.some((p) => p.factor.includes(",") && p.log10 < top),
-    fields: [...t.fermions.map((f) => field(f, true)), ...t.scalars.map((f) => field(f, false))],
-    states: t.fermions.reduce((s, f) => s + f.dim * f.copies, 0),
-    paired: paired(t),
-    conditions: conditions.map((c) => {
-      const shares = c.shares.map((s) => ({ field: s.field, value: Number(s.value), text: said(s.value, c.kind !== "global") }));
-      const side = (sign) => shares.filter((s) => s.value * sign > 0).reduce((s, { value }) => s + abs(value), 0);
-      return { id: [c.kind, ...c.factors].join(" "), kind: c.kind, factors: c.factors, label: LABEL[c.kind](c.factors), ok: c.ok, sum: said(c.sum, c.kind !== "global"), value: Number(c.sum), left: side(-1), right: side(1), shares };
-    }),
-  };
-}
-/** Whether every fermion has a partner with everything opposite, or is its own. Then all scales are level by themselves, and nothing keeps any of them from being very heavy. */
-function paired({ fermions }) {
-  const net = new Map();
-  for (const f of fermions) {
-    const key = (flip) => JSON.stringify([f.parts.map((r) => (flip ? r.conjugate : r.labels)), f.charges.map((q) => String(flip ? q.times(-1) : q))]);
-    const [mine, other] = [key(false), key(true)];
-    if (mine === other) {
-      if (f.kind === "pseudoreal") net.set(mine, ((net.get(mine) ?? 0) + f.copies) % 2);
-    } else if (mine < other) net.set(mine, (net.get(mine) ?? 0) + f.copies);
-    else net.set(other, (net.get(other) ?? 0) - f.copies);
-  }
-  return fermions.length > 0 && [...net.values()].every((v) => v === 0);
-}
-
-// --- in words -------------------------------------------------------------------------------------------------------------------
-const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
-const number = (n) => NUMBERS[n] ?? String(n);
-/** Why one scale tips. */
-function because({ kind, factors: [a, b], sum, shares }, { fields }) {
-  const f = forceOf(a).words;
-  const doublets = () => shares.every((s) => fields.find((it) => it.id === s.field).reps.some((r) => r.force === a && r.dim === 2));
-  if (kind === "global") return `the ${f} counts ${sum}${doublets() ? " doublets" : ", with its smallest kind of matter as 1"}, and it can only have an even number`;
-  if (kind === "cubic") return `for the ${f} matter and its mirror image don't balance: ${sum} is left over`;
-  if (kind === "gravity") return `the charges ${forceOf(a).short} of all states add up to ${sum}, and gravity needs 0`;
-  if (kind === "mixed") return `the charges ${forceOf(b).short} of all that feels the ${f} leave ${sum}, and need 0`;
-  return `the charges, multiplied three at a time, add up to ${sum} and not to 0`;
-}
-/** The verdict in one line, and why. */
-function verdict(j) {
-  const tipped = j.conditions.filter((c) => !c.ok);
-  if (!j.fields.some((f) => !f.scalar && f.copies)) return { short: "Nothing here to go wrong", why: "There is no matter yet. Forces alone always hold together." };
-  if (!tipped.length) {
-    return { short: "This universe holds together", why: !j.conditions.length ? "For these forces there is no scale that could tip."
-      : j.paired ? "Every particle has a mirror partner, so each scale is level by itself. But then nothing keeps them light: the symmetry would let all of them be as heavy as you like."
-      : `${j.conditions.length === 1 ? "The one scale is" : j.conditions.length === 2 ? "Both scales are" : `All ${number(j.conditions.length)} scales are`} level, and not by mirror partners. So the symmetry also keeps ${j.fields.filter((f) => !f.scalar).length === 1 ? "this particle" : "at least some of these particles"} from having a mass of its own.` };
-  }
-  const first = tipped.find((c) => c.kind !== "charges") ?? tipped[0];
-  const more = tipped.length - 1;
-  return { short: "This universe can't exist", why: `${capital(because(first, j))}.${more ? ` ${capital(number(more))} more ${more === 1 ? "scale tips" : "scales tip"} too.` : ""}` };
-}
-const power = (l) => `10${[...String(Math.round(l))].map((d) => ({ "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" })[d]).join("")}`;
-const scaleOf = (l) => (l > -3.5 && l < 3.5 ? `${Number((10 ** l).toPrecision(1))} GeV` : `${power(l)} GeV`);
-/** What becomes of a force, from one loop. */
-function fate(f) {
-  const { slope, strong, landau } = f;
-  if (abs(slope) < 1e-12) return "the same at every energy";
-  if (slope < 0) return strong !== null && strong > -4 ? `strong below some ${scaleOf(strong)}` : "stronger at low energies";
-  return landau !== null && landau < 60 ? `infinite near ${scaleOf(landau)}` : "stronger at high energies";
-}
-
-// --- the Lagrangian -------------------------------------------------------------------------------------------------------------
-const barred = (id) => id.replace(/^./u, (ch) => ch + MACRON).normalize("NFC");
-/** A charge in front of a coupling. */
-const factor = ({ value, text }) => (abs(value) === 1 ? "" : `${text.replace(/^[+−]/u, "")} `);
-const flip = { "+": "−", "−": "+" };
-/** What D_μ does to a field, piece by piece, each with the force that it comes from. The signs are those of the Standard Model's lab. */
-function covariant(field, forces) {
-  const parts = forces.map((f) => {
-    if (f.abelian) {
-      const q = field.charges[f.name];
-      return q.value === 0 ? null : [`${q.value > 0 ? f.sign : flip[f.sign]} i ${factor(q)}${f.coupling} ${f.boson}_μ`, f.name];
-    }
-    const rep = field.reps.find((r) => r.force === f.name);
-    return rep && [`${f.sign} i ${f.coupling} ${f.kind === "SU(2)" && rep.dim === 2 ? `½τ^${f.index}` : `T^${f.index}`} ${f.boson}^${f.index}_μ`, f.name];
-  }).filter(Boolean);
-  return parts.length ? [["(∂_μ", null], ...parts.flatMap((p) => [[" ", null], p]), [")", null]] : [["∂_μ", null]];
-}
-/** What a field feels, as short as it goes: strong 3, left 2, B−L +1/3. */
-const feels = (f, forces) => forces.map((k) => (k.abelian ? f.charges[k.name].value !== 0 && `${k.short} ${f.charges[k.name].text}` : f.reps.filter((r) => r.force === k.name).map((r) => `${k.short} ${r.text}`)[0])).filter(Boolean).join(", ") || "feels nothing";
-/**
- * The Lagrangian as lines `{ math, parts, words, field, force }`, where `parts` is the maths in pieces, each with the force that it is due to. In `math`, ^ and _ raise and lower the letter or the {…} behind them. Fermions are all left-handed. Terms between matter and
- * scalars, and the potential of the scalars, are named and not worked out.
- */
-function lagrangian(j) {
-  const lines = j.forces.map((f) => ({
-    math: f.abelian ? `− ¼ ${f.boson}_{μν} ${f.boson}^{μν}` : `− ¼ ${f.boson}^${f.index}_{μν} ${f.boson}^{${f.index}μν}`, force: f.name,
-    words: f.abelian ? `${capital(f.words)}: one boson` : `${capital(f.words)}, ${f.kind}: ${f.bosons} bosons`,
-  }));
-  for (const f of j.fields) {
-    if (!f.copies) continue;
-    const derived = covariant(f, j.forces);
-    const around = (before, after) => { const parts = [[before, null], ...derived, [after, null]]; return { math: parts.map(([text]) => text).join(""), parts, field: f.id }; };
-    const times = f.copies > 1 ? `${f.copies} copies` : "";
-    lines.push(f.scalar
-      ? { ...(f.real ? around("+ ½ [", ` ${f.id}]²`) : around("+ |", ` ${f.id}|²`)), words: [f.known ? capital(f.known) : `A scalar field, ${feels(f, j.forces)}`, times].filter(Boolean).join(", ") }
-      : { ...around(`+ i ${barred(f.id)} γ^μ `, ` ${f.id}`), words: [f.known ? capital(f.known) : capital(feels(f, j.forces)), times].filter(Boolean).join(", ") });
-  }
-  if (j.fields.some((f) => f.scalar && f.copies)) {
-    lines.push({ math: `− V(${j.fields.filter((f) => f.scalar && f.copies).map((f) => f.id).join(", ")})`, words: "How the scalars act on themselves: not worked out here" });
-    if (j.fields.some((f) => !f.scalar && f.copies)) lines.push({ math: "− (y ψ ψ φ + h.c.)", words: "How scalars and matter meet: not worked out here" });
-  }
-  return lines;
-}
-const GREEK = { μ: "\\mu ", ν: "\\nu ", γ: "\\gamma", τ: "\\tau", ψ: "\\psi", φ: "\\phi", Φ: "\\Phi", Δ: "\\Delta", Σ: "\\Sigma", ℓ: "\\ell", "∂": "\\partial", "½": "\\tfrac12 ", "¼": "\\tfrac14 ", "−": "-", "′": "'", ᶜ: "^c", "²": "^2" };
-/** The same as LaTeX, to paste. */
-function latex(j) {
-  const line = ({ math }) => math.normalize("NFD")
-    .replace(new RegExp(`(.)${MACRON}`, "gu"), "\\bar{$1}")
-    .replace(/(\d+)\/(\d+)/gu, "\\tfrac{$1}{$2}")
-    .replace(/[₀-₉]+/gu, (d) => `_{${[...d].map((ch) => LOWER.indexOf(ch)).join("")}}`)
-    .replace("h.c.", "\\text{h.c.}")
-    .replace(/[μνγτψφΦΔΣℓ∂½¼−′ᶜ²]/gu, (ch) => GREEK[ch]).replace(/\s+/gu, " ").replace(/ \}/gu, "}");
-  return `\\begin{aligned}\n\\mathcal{L} ={}& ${lagrangian(j).map(line).join(" \\\\\n& ")}\n\\end{aligned}`;
-}
-return { forceOf, listed, said, TODAY, UNIVERSES, universe, isU1, abelianOf, simpleOf, FIELDS, add, remove, change, mirrored, GROUPS, FORCES_MOST, addForce, removeForce, changeForce, families, strength, opened, file, smallest, choices, readRep, tray, known, WEIGHS, judge, number, verdict, scaleOf, fate, lagrangian, latex };
-})();
-
 // demos/parts/universe-colours.js
 const m_demos_parts_universe_colours_js = (() => {
 // The colour schemes of demos/universe.js, with the hues and the names of the Standard Model lab: what each state of a particle and each force is coloured by. The hues are in
@@ -53063,19 +52518,20 @@ const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: 
  * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour.
  */
 function huesOf({ params: { colours, show }, frame: { forces }, theme = PLAIN }) {
+  if (show === "clumping") return null; // nothing there is a particle of this universe
   const { matter, carriers, steps, bar, ink } = theme;
   const force = (name) => carriers[LIKE[name]] ?? null;
   const states = (f, by) => { const all = statesOf(f, forces).map(by); return all.some((it) => it) ? all : null; };
   const named = () => forceKey(forces, force, ink);
   if (colours === "particles") {
     const those = [...MATTER.map((name, k) => [matter[k], name]), [carriers[3], "scalars"]];
-    return { force, states: (f) => states(f, f.scalar ? () => carriers[3] : (s) => matter[s.kind] ?? null), key: show === "forces" ? named() : show === "lagrangian" ? [...those, ...named()] : those };
+    return { force, states: (f) => states(f, f.scalar ? () => carriers[3] : (s) => matter[s.kind] ?? null), key: show === "forces" || show === "groups" ? named() : show === "lagrangian" ? [...those, ...named()] : those };
   }
   if (colours === "forces") return { force, states: () => null, felt: true, key: named() };
   if (colours !== "charge") return null;
   return {
     force: () => null, states: (f) => states(f, ({ step }) => (step === null ? null : [bar, ...steps][step])),
-    key: show === "forces" ? [] : [[bar, "no electric charge"], [steps[0], "up to ⅓"], [steps[1], "up to ⅔"], [steps[2], "1 (an electron's) or more"]],
+    key: show === "forces" || show === "groups" ? [] : [[bar, "no electric charge"], [steps[0], "up to ⅓"], [steps[1], "up to ⅔"], [steps[2], "more, as an electron's"]],
   };
 }
 /** The one colour that all states have, or null. */
@@ -53119,15 +52575,1494 @@ function drawKey(c, x, y, wide, { key }, theme) {
 return { SCHEMES, statesOf, huesOf, single, stripes, keyHigh, drawKey };
 })();
 
+// demos/parts/universe-dark.js
+const m_demos_parts_universe_dark_js = (() => {
+// Dark matter and gravity for demos/universe.js: the ideas there are for each as plain data, what each one adds to a universe, which particles could be dark at all, and how
+// strong gravity is against energy. Nothing in here draws, and all energies and masses are in GeV. docs/universe.md has the formulas and the sources of every limit.
+
+const { Fraction } = m_js_gauge_js;
+const { statesOf } = m_demos_parts_universe_colours_js;
+
+const { PI, log10, max, min, sqrt } = Math;
+
+/** Planck's mass √(ħc/G) and the reduced one, √(ħc/8πG), from CODATA's G. */
+const PLANCK = 1.22089e19;
+const REDUCED = PLANCK / sqrt(8 * PI);
+
+// --- dark matter ----------------------------------------------------------------------------------------------------------------
+const weakly = (u) => (u.group.weak === "SU(2)" && u.group.Y === "U(1)" ? null : "it needs our weak force and hypercharge, and this universe is without one of them");
+/** The mass of an axion whose symmetry breaks at the scale f, in GeV: Grilli di Cortona and others, 2016. */
+const axionMass = (f) => (5.7e-15 * 1e12) / f;
+const AXION = 1e12;
+/**
+ * What dark matter could be: `words` for a list, `about` what it is, `stand` how it stands, `needs(u)` why a universe can't have it, or null, and `make(u)` what comes in,
+ * as { fermions, scalars, group, inverse }.
+ */
+const DARK = {
+  none: { words: "None", about: "", stand: "", needs: () => null, make: () => ({}) },
+  triplet: {
+    words: "Heavy and weak: a triplet", needs: weakly,
+    about: "χ feels the weak force as a triplet. The middle one of its three states has no electric charge, and that one would be dark.",
+    stand: "To be all of dark matter it would weigh about 2.9 TeV. Telescopes that look for its gamma rays come close to an answer.",
+    make: () => ({ fermions: { χ: { weak: "3", mass: 2860 } } }),
+  },
+  doublet: {
+    words: "Heavy and weak: a pair of doublets", needs: weakly,
+    about: "χ and its mirror partner are weak doublets, each with one state without electric charge.",
+    stand: "That state feels the Z boson, and detectors would have seen it long ago. Only if something splits it into two of slightly different mass is it still possible, at about 1.1 TeV.",
+    make: () => ({ fermions: { χ: { weak: "2", Y: "1/2", mass: 1080 }, χᶜ: { weak: "2", Y: "-1/2", mass: 1080 } } }),
+  },
+  sterile: {
+    words: "A sterile neutrino", needs: () => null,
+    about: "N feels no force but gravity, so no scale and no line knows of it. It could mix a little with neutrinos.",
+    stand: "It would now and then decay into X-rays. Telescopes have looked and leave little room, if it is all of dark matter and as simple as this.",
+    make: () => ({ fermions: { N: { mass: 1e-5 } } }),
+  },
+  axion: {
+    words: "An axion",
+    about: "a is a wave more than a particle, billions of times lighter than an electron. It comes with a symmetry that tips the scale of the strong force on purpose, which is allowed as no force rests on it. Here a very heavy quark Q does that.",
+    stand: "Experiments with magnets and microwaves have searched a small part of the masses it could have.",
+    needs: (u) => (/^SU\((?!2\))/u.test(u.group.colour ?? "") ? null : "it needs our strong force, and this universe has none of its own"),
+    make: (u) => {
+      const charge = Object.hasOwn(u.group, "Y") ? u.fermions.dᶜ?.Y ?? 0 : 0; // as our down quark has it, so that Q can decay
+      const three = u.group.colour.match(/\d+/u)[0];
+      const Y = (sign) => (Fraction.of(charge).zero ? {} : { Y: String(Fraction.of(charge).times(sign)) });
+      return { fermions: { Q: { colour: three, ...Y(-1), mass: AXION }, Qᶜ: { colour: `${three}bar`, ...Y(1), mass: AXION } }, scalars: { a: { real: true, mass: axionMass(AXION) } } };
+    },
+  },
+  portal: {
+    words: "A scalar that only the Higgs field knows",
+    about: "S feels none of the forces. The one thing that it can do is meet the Higgs field.",
+    stand: "Detectors deep underground leave it little more than a narrow range near 62 GeV, half the mass of the Higgs boson.",
+    needs: () => null,
+    make: () => ({ scalars: { S: { real: true, mass: 62 } } }),
+  },
+  hidden: {
+    words: "A dark force of its own",
+    about: "χ feels nothing but a strong force that our matter doesn't feel. It could make dark protons, about as heavy as ours.",
+    stand: "Clusters of galaxies that went through each other show that dark matter hardly touches itself: less than half a cm² for each gram. That limits such a force and rules out none.",
+    needs: (u) => (Object.hasOwn(u.group, "dark") ? "this universe has a dark force already" : Object.keys(u.group).length < 6 ? null : "there is no room for another force"),
+    make: () => ({ group: { dark: "SU(3)" }, inverse: { dark: 7 }, fermions: { χ: { dark: "3" }, χᶜ: { dark: "3bar" } } }),
+  },
+};
+const each = (it) => ["fermions", "scalars"].flatMap((kind) => Object.entries(it[kind] ?? {}).map(([id, spec]) => [kind, id, spec]));
+/**
+ * A universe with a kind of dark matter put in, as { universe, missing }: `missing` says why there is none. What came in is noted in the universe as `added`, so that it can go again and nothing else does.
+ */
+function withDark(u, which) {
+  const more = DARK[which].needs(u) ? null : DARK[which].make(u);
+  const taken = more && each(more).find(([, id]) => u.fermions[id] || u.scalars[id]);
+  const missing = more ? (taken ? `this universe has another ${taken[1]} already` : null) : DARK[which].needs(u);
+  if (missing) return { universe: u, missing };
+  const out = structuredClone(u);
+  Object.assign(out.group, more.group);
+  Object.assign(out.start.inverse, more.inverse);
+  for (const [kind, id, spec] of each(more)) out[kind][id] = spec;
+  if (which !== "none") out.added = { kind: which, fields: each(more).map(([, id]) => id), forces: Object.keys(more.group ?? {}) };
+  return { universe: out, missing: null };
+}
+/** The universe without what `withDark` put in. */
+function withoutDark(u) {
+  if (!u.added) return u;
+  const { added, ...out } = structuredClone(u);
+  for (const id of added.fields) { delete out.fermions[id]; delete out.scalars[id]; }
+  for (const name of added.forces) {
+    if (Object.keys(out.group).length < 2) continue;
+    delete out.group[name];
+    delete out.start.inverse[name];
+    for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
+  }
+  return out;
+}
+
+const OURS = ["colour", "weak", "Y", "Q"];
+const LARGER = ["four", "one", "L", "R", "BL"]; // forces that ours are a part of
+const feltBy = (f) => [...f.reps.map((r) => r.force), ...Object.keys(f.charges).filter((name) => f.charges[name].value !== 0)];
+/**
+ * Whether a field of `judge` could be dark matter: { grade, why }, with the grade "could", "hardly" or "no", or null where nobody can say from the list alone. It takes for granted that forces break
+ * as ours do. Dark is what has no electric charge and doesn't feel the strong force. Whether it lasts, and how much of it there would be, is another question.
+ */
+function darkness(field, forces) {
+  const nothing = { reps: [], charges: Object.fromEntries(forces.filter((f) => f.abelian).map((f) => [f.name, { value: 0, text: "0" }])) };
+  if (statesOf(nothing, forces)[0].Q === null) return null; // no electric charge here, so no light as we know it
+  const felt = feltBy(field);
+  const seen = felt.filter((name) => OURS.includes(name) || LARGER.includes(name));
+  if (!seen.length) return { grade: "could", why: felt.length ? "it feels none of our forces" : "it feels nothing but gravity" };
+  const states = statesOf(field, forces);
+  if (states.some((s) => s.colour === null || s.Q === null)) return null;
+  const quiet = states.filter((s) => s.colour === 0 && s.step === 0).length; // a step of 0 is a charge of exactly 0
+  if (!quiet) {
+    if (states.some((s) => s.colour === 0 && Math.abs(s.Q) < 0.001)) return { grade: "hardly", why: "its electric charge is tiny but not zero, so it would shine a little" };
+    if (states.every((s) => s.colour !== 0)) return { grade: "no", why: "it feels the strong force, so it would stick to the nuclei of atoms" };
+    return { grade: "no", why: states.length > 1 ? "each of its states has an electric charge or a colour, so light would show it" : "it has an electric charge, so light would show it" };
+  }
+  if (seen.some((name) => LARGER.includes(name)) || felt.length > seen.length) return null;
+  if (field.known) return { grade: "no", why: field.scalar ? "it fills all of space" : "neutrinos are dark, but far too light and fast to hold a galaxy together" };
+  if (field.charges.Y?.value) return { grade: "hardly", why: "it has a state without electric charge, but that one feels the Z boson, and detectors would have seen it, unless something splits it in two" };
+  return { grade: "could", why: `${states.length > 1 ? "one of its states has" : "it has"} no electric charge, and it feels only the weak force` };
+}
+
+// --- gravity --------------------------------------------------------------------------------------------------------------------
+/** The least that the scale of gravity in 4 + n dimensions can be, in GeV: ATLAS, 2021, at 95%. */
+const LARGE = Object.freeze({ 2: 11200, 3: 8500, 4: 7100, 5: 6400, 6: 5900 });
+/** The most that a graviton can weigh, in GeV: LIGO, Virgo and KAGRA, 2026, at 90%. */
+const GRAVITON = 1.92e-32;
+/** The least ω of Brans and Dicke's theory: Voisin and others, 2020, at 95%. */
+const BRANS = 140000;
+/** Up to where a theory of a massive graviton can hold, (m²M)^⅓ with the reduced Planck mass. */
+const massiveEnd = (m = GRAVITON) => (m * m * REDUCED) ** (1 / 3);
+/** Milgrom's acceleration, in m/s². */
+const MILGROM = 1.2e-10;
+const sixteen = { math: "− (1/16πG_N) R", latex: "-\\frac{1}{16\\pi G_N}R" };
+const meets = { math: "− √(8πG_N) h_{μν} T^{μν}", latex: "-\\sqrt{8\\pi G_N}\\,h_{\\mu\\nu}T^{\\mu\\nu}", words: "A graviton h meets everything that has energy, T" };
+/**
+ * What gravity could be: `words` for a list, `about` and `stand` as above, `states` how many a graviton has, with what comes along, `lines(n)` its part of the Lagrangian, `chart` whether it has a line
+ * among the forces, and `why` not. All that have one are quantum theories of gravitons at low energies, and none of them is known to hold at Planck's mass.
+ */
+const GRAVITY = {
+  einstein: {
+    words: "Einstein's", states: 2, chart: true,
+    about: "Gravity is the bending of spacetime, carried by gravitons without mass and with two states.",
+    stand: "It has passed every test so far. As a quantum theory it works at low energies, and nobody has ever seen a single graviton.",
+    lines: () => [{ ...sixteen, words: "Einstein's gravity: R is how much spacetime is bent" }, meets],
+  },
+  none: { words: "None", states: 0, chart: false, about: "Without gravity the scale with two gravitons isn't needed, so there is one condition less for each charge.", stand: "Nothing would fall, and there would be no stars.", why: "", lines: () => [] },
+  massive: {
+    words: "A graviton with a mass", states: 5, chart: false,
+    about: "A graviton with a mass has five states instead of two, and gravity fades at very long distances.",
+    stand: "Gravitational waves show that it is less than 2 × 10⁻²³ eV.",
+    why: "With so light a graviton the theory stops being right at 10⁻¹⁵ GeV, far to the left of this chart, so there is no line to draw",
+    lines: () => [{ ...sixteen, words: "Einstein's gravity: R is how much spacetime is bent" }, { math: "− ½ m_g^2 (h_{μν} h^{μν} − h^2)", latex: "-\\tfrac12 m_g^2\\left(h_{\\mu\\nu}h^{\\mu\\nu} - h^2\\right)", words: "The graviton's mass, by Fierz and Pauli" }, meets],
+  },
+  scalar: {
+    words: "With a scalar field besides", states: 3, chart: true,
+    about: "Brans and Dicke's idea of 1961: the strength of gravity is itself a field, σ, that matter changes a little.",
+    stand: "A pulsar with two white dwarfs shows that σ does next to nothing: ω is more than 140 000, and Einstein's gravity is what is left when it is infinite.",
+    lines: () => [{ math: "− (1/16π) (σ R − (ω/σ) ∂_μσ ∂^μσ)", latex: "-\\frac{1}{16\\pi}\\left(\\sigma R - \\frac{\\omega}{\\sigma}\\,\\partial_\\mu\\sigma\\,\\partial^\\mu\\sigma\\right)", words: "Brans and Dicke's gravity: σ stands where 1/G stood" }, meets],
+  },
+  extra: {
+    words: "In more dimensions than four", states: 2, chart: true,
+    about: "Gravity spreads into small extra dimensions and the other forces don't. So it looks weak from afar, and close up it gets strong much sooner.",
+    stand: "The LHC has seen no sign of them, so the scale is at least some 6 to 11 TeV. The line is drawn for that least value.",
+    lines: (n) => [
+      { math: `− ½ (2π)^{−${n}} M_D^{${2 + n}} R`, latex: `-\\tfrac12(2\\pi)^{-${n}}M_D^{${2 + n}}R`, words: `Einstein's gravity in ${4 + n} dimensions` },
+      { math: "− √(8πG_N) Σ_k h^k_{μν} T^{μν}", latex: "-\\sqrt{8\\pi G_N}\\,\\sum_k h^k_{\\mu\\nu}T^{\\mu\\nu}", words: "The graviton and its many heavier copies k" },
+    ],
+  },
+  mond: {
+    words: "MOND, instead of dark matter", states: 0, chart: false,
+    about: "Milgrom's idea of 1983: there is no dark matter, and gravity falls off more slowly where it is very weak.",
+    stand: "It fits how galaxies turn remarkably well. It leaves matter missing in clusters of galaxies, and it has no quantum theory.",
+    why: "MOND is a rule for slow and weak gravity, not a quantum theory, so it says nothing about gravitons or these energies",
+    lines: () => [{ math: "− (a_0^2/8πG_N) F(|∇Φ|²/a_0^2) − ρΦ", latex: "-\\frac{a_0^2}{8\\pi G_N}F\\!\\left(\\frac{|\\nabla\\Phi|^2}{a_0^2}\\right) - \\rho\\Phi", words: "MOND by Bekenstein and Milgrom, 1984: no quantum theory" }],
+  },
+};
+/** The volume of a ball of radius 1 in n dimensions. */
+const ball = (n) => (n < 2 ? [1, 2][n] : (ball(n - 2) * 2 * PI) / n);
+/** The size of n extra dimensions, each a circle of this radius, in 1/GeV: M² = Rⁿ M_Dⁿ⁺² with the reduced Planck mass M. */
+const sizeOf = (n, scale = LARGE[n]) => (REDUCED ** 2 / scale ** (n + 2)) ** (1 / n);
+/**
+ * 1/α of gravity at the energy 10^l GeV, for two particles that each have that energy: α = G E². With extra dimensions every copy of the graviton up to that energy counts, and
+ * there are 1 + V (ER)ⁿ of them, with V the volume of a ball. null where the theory has nothing to say.
+ */
+function weakness(which, l, n = 2) {
+  if (!GRAVITY[which].chart) return null;
+  const once = 10 ** (2 * (log10(PLANCK) - l));
+  if (which === "scalar") return once / (1 + 1 / (2 * BRANS + 3));
+  return which === "extra" ? once / (1 + ball(n) * (10 ** l * sizeOf(n)) ** n) : once;
+}
+/** Where 1/α of gravity is `v`, as a power of ten in GeV. */
+function reaches(which, v, n = 2) {
+  let [a, b] = [-20, 20];
+  for (let k = 0; k < 60; k++) { const c = (a + b) / 2; if (weakness(which, c, n) > v) a = c; else b = c; }
+  return (a + b) / 2;
+}
+/** What the pictures need of gravity: its line from where it comes into the chart to where it is as strong as can be, and what goes with it. `others` gives 1/α of the other forces at 10^l. */
+function gravityOf(which, n, others = () => []) {
+  const { words, states, chart, why = "", lines } = GRAVITY[which];
+  const it = { which, n, words, states, why, terms: lines(n), points: null, end: null, level: null };
+  if (!chart) return it;
+  const [from, end] = [reaches(which, 400, n), reaches(which, 1, n)];
+  const points = Array.from({ length: 41 }, (_, k) => from + ((end - from) * k) / 40).map((l) => [l, weakness(which, l, n)]);
+  // The first place where it is as strong as one of the others.
+  const over = (l) => { const all = others(l).filter((v) => v > 0); return all.length ? weakness(which, l, n) - max(...all) : 1; };
+  let level = null;
+  if (over(from) > 0 && over(end) < 0) {
+    let [a, b] = [from, end];
+    for (let k = 0; k < 50; k++) { const c = (a + b) / 2; if (over(c) > 0) a = c; else b = c; }
+    level = min(max(a, from), end);
+  }
+  return { ...it, points, end, level };
+}
+/** A mass as it is read. */
+function massText(m) {
+  const units = [[1e3, "TeV"], [1, "GeV"], [1e-3, "MeV"], [1e-6, "keV"], [1e-9, "eV"], [1e-12, "meV"], [1e-15, "µeV"]];
+  if (m >= 1e6 || m < 1e-16) return `${Number((10 ** (log10(m) - Math.floor(log10(m)))).toPrecision(2))} × 10${[...String(Math.floor(log10(m)))].map((d) => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(d)]).join("")} GeV`;
+  const [unit, name] = units.find(([v]) => m >= v * 0.9995) ?? units.at(-1);
+  return `${Number((m / unit).toPrecision(3))} ${name}`;
+}
+return { PLANCK, axionMass, AXION, DARK, withDark, withoutDark, darkness, LARGE, GRAVITON, BRANS, massiveEnd, MILGROM, GRAVITY, sizeOf, weakness, reaches, gravityOf, massText };
+})();
+
+// demos/parts/universe.js
+const m_demos_parts_universe_js = (() => {
+// A universe as its list of forces and fields, what can be done to that list by hand, and what follows from it. js/gauge.js does the physics; this turns its fractions into
+// what a picture and a panel need, and knows the names and the presets. Nothing in here draws.
+//
+// A universe is a theory as js/gauge.js takes it, with a `start`: { at, inverse }, the scale in GeV at which each force has the strength 1/α.
+
+const { Fraction, alike, anomalies, beta, crossing, group, representation, run, theory } = m_js_gauge_js;
+const { darkness, gravityOf, massText } = m_demos_parts_universe_dark_js;
+
+const { PI, abs, log, log10 } = Math;
+
+// --- names ----------------------------------------------------------------------------------------------------------------------
+/** What the forces of the presets are called: in a sentence, in a list, and in the Lagrangian its boson, its coupling, its index and the sign in the covariant derivative. */
+const FORCES = {
+  colour: { words: "strong force", short: "strong", boson: "G", coupling: "g_s", index: "a", sign: "−" },
+  weak: { words: "weak force", short: "weak", boson: "W", coupling: "g", index: "i", sign: "+" },
+  Y: { words: "hypercharge", short: "Y", boson: "B", coupling: "g′", sign: "+" },
+  Q: { words: "electric force", short: "Q", boson: "A", coupling: "e", sign: "+" },
+  L: { words: "left-handed weak force", short: "left", boson: "L", coupling: "g_L", index: "i", sign: "+" },
+  R: { words: "right-handed weak force", short: "right", boson: "R", coupling: "g_R", index: "j", sign: "+" },
+  X: { words: "new force", short: "X", boson: "X", coupling: "g_X", sign: "+" },
+  BL: { words: "force of B − L", short: "B−L", boson: "X", coupling: "g_X", sign: "+" },
+  four: { words: "force of four colours", short: "four", boson: "G", coupling: "g_4", index: "a", sign: "−" },
+  dark: { words: "dark force", short: "dark", boson: "G′", coupling: "g_d", index: "a", sign: "−" },
+  one: { words: "one force", short: "one", boson: "A", coupling: "g", index: "a", sign: "−" },
+};
+const forceOf = (name) => (Object.hasOwn(FORCES, name) ? FORCES[name] : { words: `force ${name}`, short: name, boson: name, coupling: `g_${name}`, index: "a", sign: "−" });
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+/** A list in a sentence. */
+const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
+const minus = (text) => String(text).replace("-", "−");
+/** A fraction as it is read, with its sign where it is told to be a charge. */
+const said = (v, plus = false) => `${plus && Number(v) > 0 ? "+" : ""}${minus(v)}`;
+
+// --- the presets ----------------------------------------------------------------------------------------------------------------
+/** Strengths at the mass of the Z: α_s = 0.118, and 1/α = 127.95 with sin²θ = 0.2312, all in the MS-bar scheme (Particle Data Group, 2026; 1/α from its α(0) and Δα). */
+const TODAY = Object.freeze({ at: 91.1879, inverse: Object.freeze({ colour: 1 / 0.118, weak: 127.95 * 0.2312, Y: 127.95 * 0.7688 }) });
+const OURS = { colour: "SU(3)", weak: "SU(2)", Y: "U(1)" };
+const HIGGS = { H: { weak: "2", Y: "1/2" } };
+/** A generation of matter with N colours in place of three. The charges are then the only ones, up to a factor, that leave no anomaly for the same kinds of field. */
+const matter = (copies, N = 3) => ({
+  q: { colour: `${N}`, weak: "2", Y: `1/${2 * N}`, copies },
+  uᶜ: { colour: `${N}bar`, Y: String(Fraction.of(`${-(N + 1)}/${2 * N}`)), copies },
+  dᶜ: { colour: `${N}bar`, Y: String(Fraction.of(`${N - 1}/${2 * N}`)), copies },
+  ℓ: { weak: "2", Y: "-1/2", copies },
+  eᶜ: { Y: 1, copies },
+});
+const only = (all, names) => Object.fromEntries(names.map((name) => [name, all[name]]));
+const BL = { q: "1/3", uᶜ: "-1/3", dᶜ: "-1/3", ℓ: -1, eᶜ: 1 };
+const withX = (copies) => Object.fromEntries(Object.entries(matter(copies)).map(([id, spec]) => [id, { ...spec, X: BL[id] }]));
+
+/** Our own forces at another scale, one loop, everything in the Standard Model counted as light. */
+const oursAt = (at) => {
+  const by = log(at / TODAY.at) / (2 * PI);
+  return { colour: TODAY.inverse.colour + 7 * by, weak: TODAY.inverse.weak + (19 / 6) * by, Y: TODAY.inverse.Y - (41 / 6) * by };
+};
+const rounded = (inverse) => Object.fromEntries(Object.entries(inverse).map(([name, v]) => [name, +v.toFixed(1)]));
+/** With hypercharge made of two parts, 1/α of the one that is left follows from the others: Y = T₃ of the right-handed force + (B − L)/2. */
+const split = (at, BLshare) => {
+  const { colour, weak, Y } = oursAt(at);
+  return rounded({ colour, L: weak, R: weak, BL: BLshare * (Y - weak) });
+};
+
+/**
+ * The universes to start from: words for a list, and `make(families)`. `about` is a sentence or two on what is there to see.
+ * The strengths of forces that nobody has seen are made up, or are what ours would have at that scale.
+ */
+const UNIVERSES = {
+  ours: {
+    words: "Our universe",
+    about: "Five kinds of matter and a Higgs field, three times over. Every scale is level, and for these kinds of matter hardly any other charges would do that.",
+    make: (n) => ({ name: "Our universe", group: OURS, fermions: matter(n), scalars: HIGGS, start: TODAY }),
+  },
+  quarks: {
+    words: "Only quarks: find the rest",
+    about: "Quarks alone tip the scales. Which particles level them? Drag some in from the tray, and up or down to choose their charge.",
+    make: (n) => ({ name: "Only quarks", group: OURS, fermions: only(matter(n), ["q", "uᶜ", "dᶜ"]), scalars: HIGGS, start: TODAY }),
+  },
+  gone: {
+    words: "No weak force",
+    about: "Quarks and electrons that feel only the strong and the electric force. Each has a mirror partner here, so all scales are level by themselves. In 2006 physicists worked out how such a universe could still have stars and chemistry.",
+    make: (n) => ({
+      name: "No weak force", group: { colour: "SU(3)", Q: "U(1)" },
+      fermions: { u: { colour: "3", Q: "2/3", copies: n }, uᶜ: { colour: "3bar", Q: "-2/3", copies: n }, d: { colour: "3", Q: "-1/3", copies: n }, dᶜ: { colour: "3bar", Q: "1/3", copies: n }, e: { Q: -1, copies: n }, eᶜ: { Q: 1, copies: n } },
+      scalars: {}, start: { at: TODAY.at, inverse: { colour: TODAY.inverse.colour, Q: 127.95 } },
+    }),
+  },
+  unseen: {
+    words: "What is the dark matter?",
+    about: "Everything that we see is here, and it is less than a fifth of all matter in our universe. The rest is dark. Drag in a particle that could be it: a moon marks one that would do. Nobody knows the right answer.",
+    make: (n) => ({ name: "Our universe, looking for dark matter", group: OURS, fermions: matter(n), scalars: HIGGS, start: TODAY }),
+  },
+  four: {
+    words: "Four colours",
+    about: "Quarks with four colours, with charges to suit. All looks well but for one thing: with four colours and a lepton pair, a family counts five weak doublets, so an odd number of families is one too few or one too many. Try two or four families.",
+    make: (n) => ({ name: "Four colours", group: { ...OURS, colour: "SU(4)" }, fermions: matter(n, 4), scalars: HIGGS, start: TODAY }),
+  },
+  five: {
+    words: "Five colours",
+    about: "With five colours the weak doublets come in pairs again, for any number of families. A proton would be made of five quarks.",
+    make: (n) => ({ name: "Five colours", group: { ...OURS, colour: "SU(5)" }, fermions: matter(n, 5), scalars: HIGGS, start: TODAY }),
+  },
+  extra: {
+    words: "A fourth force: what is missing?",
+    about: "A new force X that feels quarks by 1/3 and leptons by 1, the other way for antimatter. Two scales tip. One more particle would level both, and it feels nothing but X.",
+    make: (n) => ({ name: "B − L, unfinished", group: { ...OURS, X: "U(1)" }, fermions: withX(n), scalars: HIGGS, start: { at: TODAY.at, inverse: { ...TODAY.inverse, X: 60 } } }),
+  },
+  neutrinos: {
+    words: "A fourth force, with neutrinos",
+    about: "The fourth force again, now with a right-handed neutrino in each family. That is a real idea for why neutrinos have mass, and experiments look for the X boson.",
+    make: (n) => ({ name: "B − L", group: { ...OURS, X: "U(1)" }, fermions: { ...withX(n), νᶜ: { X: 1, copies: n } }, scalars: { ...HIGGS, S: { X: 2 } }, start: { at: TODAY.at, inverse: { ...TODAY.inverse, X: 60 } } }),
+  },
+  mirror: {
+    words: "Left and right alike",
+    about: "The weak force of our universe feels only left-handed particles. Here a second one feels the right-handed ones, and nature treats both alike until something breaks it.",
+    make: (n) => ({
+      name: "Left-right symmetric", group: { colour: "SU(3)", L: "SU(2)", R: "SU(2)", BL: "U(1)" },
+      fermions: { q: { colour: "3", L: "2", BL: "1/3", copies: n }, qᶜ: { colour: "3bar", R: "2", BL: "-1/3", copies: n }, ℓ: { L: "2", BL: -1, copies: n }, ℓᶜ: { R: "2", BL: 1, copies: n } },
+      scalars: { Φ: { L: "2", R: "2" }, Δ: { R: "3", BL: 2 } }, start: { at: 1e10, inverse: split(1e10, 4) },
+    }),
+  },
+  patisalam: {
+    words: "Leptons as a fourth colour",
+    about: "Pati and Salam's idea of 1974. A quark in three colours and a lepton are one particle in four, so a whole family is just two fields.",
+    make: (n) => {
+      const { colour, weak, Y } = oursAt(1e14);
+      return {
+        name: "Pati–Salam", group: { four: "SU(4)", L: "SU(2)", R: "SU(2)" },
+        fermions: { ψ: { four: "4", L: "2", copies: n }, ψᶜ: { four: "4bar", R: "2", copies: n } },
+        scalars: { Φ: { L: "2", R: "2" }, Δ: { four: "10", R: "3" } }, start: { at: 1e14, inverse: rounded({ four: colour, L: weak, R: Y - (2 / 3) * colour }) },
+      };
+    },
+  },
+  georgi: {
+    words: "All three forces in one, SU(5)",
+    about: "Georgi and Glashow's idea of 1974. One force, and a family is two fields that balance each other: −1 + 1 = 0. A proton could then decay, which nobody has ever seen.",
+    make: (n) => ({ name: "SU(5)", group: { one: "SU(5)" }, fermions: { F: { one: "5bar", copies: n }, T: { one: "10", copies: n } }, scalars: { H: { one: "5" }, Σ: { one: "24", real: true } }, start: { at: 1e15, inverse: { one: 42 } } }),
+  },
+  ten: {
+    words: "A family as one particle, SO(10)",
+    about: "One force and one field for each family: the 15 states of our matter, and one more that would be a right-handed neutrino. For this symmetry there is no scale that could tip. Everyone writes SO(10), though a 16 strictly needs its double cover, Spin(10).",
+    make: (n) => ({ name: "SO(10)", group: { one: "SO(10)" }, fermions: { F: { one: "16", copies: n } }, scalars: { H: { one: "10" } }, start: { at: 1e16, inverse: { one: 40 } } }),
+  },
+  empty: {
+    words: "An empty universe",
+    about: "Our three forces and nothing for them to act on. The rest is up to you.",
+    make: () => ({ name: "A universe of my own", group: OURS, fermions: {}, scalars: {}, start: TODAY }),
+  },
+};
+const universe = (which, families = 3) => structuredClone(UNIVERSES[which].make(families));
+
+// --- what a hand can do to it. Each gives a new universe and leaves the old one alone --------------------------------------------
+const copy = (u) => structuredClone(u);
+const kindOf = (u, id) => (Object.hasOwn(u.fermions, id) ? "fermions" : Object.hasOwn(u.scalars, id) ? "scalars" : null);
+const need = (u, id) => kindOf(u, id) ?? (() => { throw new RangeError(`gauge: there is no field ${id}`); })();
+const isU1 = (name) => /^U\(1\)$/u.test(name);
+const abelianOf = (u) => Object.keys(u.group).filter((name) => isU1(u.group[name]));
+const simpleOf = (u) => Object.keys(u.group).filter((name) => !isU1(u.group[name]));
+const FIELDS = 30; // the most that a universe can have here
+const LOWER = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"];
+function newName(u, scalar) {
+  for (let k = 1; ; k++) {
+    const name = `${scalar ? "φ" : "ψ"}${[...String(k)].map((d) => LOWER[d]).join("")}`;
+    if (!kindOf(u, name)) return name;
+  }
+}
+
+/** Puts a field in: `spec` as in a theory, and whether it is a scalar. Says what it is called now. */
+function add(u, spec, { scalar = false, id = newName(u, scalar) } = {}) {
+  if (Object.keys(u.fermions).length + Object.keys(u.scalars).length >= FIELDS) throw new RangeError(`gauge: ${FIELDS} fields are the most there is room for`);
+  const out = copy(u);
+  out[scalar ? "scalars" : "fermions"][id] = { ...spec };
+  theory(out);
+  return { universe: out, id };
+}
+function remove(u, id) {
+  const out = copy(u);
+  delete out[need(u, id)][id];
+  if (out.added) out.added.fields = out.added.fields.filter((name) => name !== id);
+  return loosened(out);
+}
+/** Takes the masses away that the symmetry no longer allows, as when one of a pair has changed or gone. */
+function loosened(u) {
+  for (const mass of new Set(Object.values(u.fermions).map((spec) => spec.mass).filter(Boolean))) {
+    const those = Object.entries(u.fermions).filter(([, spec]) => spec.mass === mass);
+    try {
+      theory({ group: u.group, fermions: Object.fromEntries(those) });
+    } catch (e) {
+      if (!/ mass/u.test(e.message)) throw e;
+      for (const [, spec] of those) delete spec.mass;
+    }
+  }
+  return u;
+}
+/** Changes what a field is: its representation or charge under a force by the force's name, `copies`, or `mass`. What is given as null goes. */
+function change(u, id, what) {
+  const out = copy(u);
+  const spec = out[need(u, id)][id];
+  for (const [key, value] of Object.entries(what)) if (value === null) delete spec[key]; else spec[key] = value;
+  if (!what.mass) loosened(out);
+  theory(out);
+  return out;
+}
+/** Adds a fermion's mirror partner: every representation conjugate, every charge the other way. The two could then have a mass together. */
+function mirrored(u, id) {
+  const kind = need(u, id);
+  if (kind === "scalars") throw new RangeError("gauge: a scalar has its antiparticle already");
+  const spec = u.fermions[id];
+  const other = Object.fromEntries(Object.entries(spec).filter(([key]) => key !== "copies").map(([key, v]) => {
+    if (!Object.hasOwn(u.group, key)) return [key, v];
+    if (isU1(u.group[key])) return [key, String(Fraction.of(v).times(-1))];
+    return [key, conjugateOf(u.group[key], v)];
+  }));
+  return add(u, { ...other, copies: spec.copies ?? 1 }).universe;
+}
+/** What a new force can be. */
+const GROUPS = ["U(1)", "SU(2)", "SU(3)", "SU(4)", "SU(5)", "SU(6)", "SU(7)", "SU(8)", "SO(7)", "SO(8)", "SO(9)", "SO(10)", "SO(11)", "SO(12)", "Sp(4)", "Sp(6)", "Sp(8)", "G2", "F4", "E6", "E7", "E8"];
+const FORCES_MOST = 6;
+function addForce(u, kind) {
+  const names = isU1(kind) ? ["Y", "X", "Z", "U", "V", "K"] : ["A", "C", "D", "E", "F", "M"];
+  if (Object.keys(u.group).length >= FORCES_MOST) throw new RangeError(`gauge: ${FORCES_MOST} forces are the most there is room for`);
+  const name = names.find((n) => !Object.hasOwn(u.group, n));
+  const out = copy(u);
+  out.group[name] = kind;
+  out.start.inverse[name] = 40;
+  return { universe: out, name };
+}
+/** Takes a force away. What carried it is then indifferent to it. */
+function removeForce(u, name) {
+  if (Object.keys(u.group).length < 2) throw new RangeError("gauge: a universe here needs a force");
+  const out = copy(u);
+  delete out.group[name];
+  delete out.start.inverse[name];
+  if (out.added) out.added.forces = out.added.forces.filter((it) => it !== name);
+  for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
+  return loosened(out);
+}
+/** Another group for a force. A field that had the smallest representation, or its mirror image, has the new one's; any other has to be chosen again. */
+function changeForce(u, name, kind) {
+  if (isU1(kind) !== isU1(u.group[name])) throw new RangeError("gauge: a U(1) counts charges and the others don't, so take the force away and add another");
+  const out = copy(u);
+  const old = u.group[name];
+  const labels = (which) => `${representation(old, which).labels}`;
+  const [plain, turned] = [smallest(old), conjugateOf(old, smallest(old))].map(labels);
+  out.group[name] = kind;
+  for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) {
+    if (!(name in spec)) continue;
+    const was = labels(spec[name]);
+    if (was === plain) spec[name] = smallest(kind);
+    else if (was === turned) spec[name] = conjugateOf(kind, smallest(kind));
+    else delete spec[name];
+    if (spec.real) delete spec.real;
+  }
+  loosened(out);
+  theory(out);
+  return out;
+}
+/** The number of families: every fermion there were `from` of now has `to` copies. One with a mass of its own is no part of a family. */
+function families(u, from, to) {
+  const out = copy(u);
+  for (const spec of Object.values(out.fermions)) if (!spec.mass && !spec.dark && (spec.copies ?? 1) === from) spec.copies = to;
+  return out;
+}
+/** 1/α of a force at the scale where the lines start. */
+function strength(u, name, inverse) {
+  const out = copy(u);
+  out.start.inverse[name] = Math.min(Math.max(inverse, 0.5), 200);
+  return out;
+}
+
+/** A universe from the text of a file, checked. */
+function opened(text) {
+  let given;
+  try {
+    given = JSON.parse(text);
+  } catch {
+    throw new TypeError("gauge: that isn't JSON");
+  }
+  const t = theory(given);
+  if (t.fermions.length + t.scalars.length > FIELDS || Object.keys(given.group).length > FORCES_MOST) throw new RangeError(`gauge: there is room for ${FORCES_MOST} forces and ${FIELDS} fields`);
+  // One name for each group from here on, as Spin(10) and SO(10), or SO(6) and SU(4), are the same to this lab.
+  for (const [name, kind] of Object.entries(given.group)) given.group[name] = isU1(kind.replace(/\s/gu, "").replace(/^U1$/iu, "U(1)")) ? "U(1)" : group(kind).name;
+  // The lab has left-handed matter only, so a right-handed field comes in as its antiparticle, and a hand can pull it as any other.
+  const fermions = Object.fromEntries(Object.entries(given.fermions ?? {}).map(([id, { hand = "left", ...spec }]) => [id, hand === "left" ? spec
+    : Object.fromEntries(Object.entries(spec).map(([key, v]) => [key, !(key in given.group) ? v : isU1(given.group[key]) ? String(Fraction.of(v).times(-1)) : conjugateOf(given.group[key], v)]))]));
+  const inverse = Object.fromEntries(Object.keys(given.group).map((name) => {
+    const v = Number(given.start?.inverse?.[name] ?? 40);
+    if (!(v > 0 && Number.isFinite(v))) throw new RangeError(`gauge: the strength of ${name} has to be a number above 0`);
+    return [name, v];
+  }));
+  const at = Number(given.start?.at ?? TODAY.at);
+  if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
+  const scalars = given.scalars ?? {};
+  const known = (list, all) => (Array.isArray(list) ? list.filter((name) => typeof name === "string" && all.some((it) => Object.hasOwn(it, name))) : []);
+  const added = { kind: String(given.added?.kind ?? ""), fields: known(given.added?.fields, [fermions, scalars]), forces: known(given.added?.forces, [given.group]) }; // the dark matter that the lab put in
+  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars, start: { at, inverse }, ...(added.fields.length + added.forces.length ? { added } : {}) };
+}
+/** The universe as text, with fractions in lowest terms and strengths to six digits. */
+const file = (u) => JSON.stringify(u, (key, v) => (typeof v === "string" && /^-?\d+\/[1-9]\d*$/u.test(v) ? String(Fraction.of(v)) : typeof v === "number" ? Number(v.toPrecision(6)) : v), 2);
+
+// --- what there is to choose from -----------------------------------------------------------------------------------------------
+/** The smallest representation of a group, as a theory has it: its number of states, or its Dynkin labels where that would fit more than one. */
+const smallest = (kind) => choices(kind)[1][0];
+/** The mirror image of a representation, written the same way. */
+function conjugateOf(kind, which) {
+  const { conjugate } = representation(kind, which);
+  return choices(kind).find(([, , , labels]) => labels === `${conjugate}`)?.[0] ?? conjugate;
+}
+const bar = (n) => `${n}bar`;
+const CHOICES = new Map();
+/** Representations to pick from, the smallest first: as `[what to write, how it is read, states, Dynkin labels]`. Any other can be had from a file. */
+function choices(kind) {
+  if (!CHOICES.has(kind)) CHOICES.set(kind, listOf(kind));
+  return CHOICES.get(kind);
+}
+function listOf(kind) {
+  const g = group(kind);
+  const n = g.rank + 1;
+  const unit = (...at) => { const l = Array(g.rank).fill(0); for (const i of at) l[i < 0 ? g.rank + i : i] += 1; return l; };
+  const lists = {
+    A: g.rank === 1 ? [unit(0), unit(0, 0), unit(0, 0, 0)] : [unit(0), unit(-1), ...(n > 3 ? [unit(1), ...(n > 4 ? [unit(-2)] : [])] : []), unit(0, 0), unit(-1, -1), unit(0, -1)],
+    B: [unit(0), unit(-1), unit(1)], C: [unit(0), unit(1), unit(0, 0)], D: [unit(0), unit(-1), unit(-2), unit(1)],
+    G: [[1, 0], [0, 1]], F: [[0, 0, 0, 1], [1, 0, 0, 0]], E: g.rank === 6 ? ["27", "27bar", "78"] : g.rank === 7 ? ["56", "133"] : ["248"],
+  }[g.type];
+  const seen = new Set();
+  const out = [["1", "none", 1, `${representation(g, "1").labels}`]];
+  for (const l of lists) {
+    let r;
+    try { r = representation(g, l); } catch { continue; }
+    if (seen.has(`${r.labels}`)) continue;
+    seen.add(`${r.labels}`);
+    const text = numbered(g, r);
+    const alike = out.filter(([, t]) => t.replaceAll("′", "") === text).length; // three with 8 states in SO(8), two with 32 in SO(12)
+    out.push([named(g, r), text + "′".repeat(alike), r.dim, `${r.labels}`]);
+  }
+  return out;
+}
+/** What a representation can be written as: its number where that is enough, and otherwise its labels. */
+function named(g, r) {
+  for (const name of [`${r.dim}`, bar(r.dim)]) {
+    try { if (`${representation(g, name).labels}` === `${r.labels}`) return name; } catch { /* more than one has that number */ }
+  }
+  return r.labels;
+}
+const MACRON = "\u0304";
+/** How a representation is read: 3, 3̄, 8. */
+function readRep(kind, which) {
+  const r = which?.labels ? which : representation(kind, which);
+  if (r.dim === 1) return "1";
+  return choices(kind).find(([, , , labels]) => labels === `${r.labels}`)?.[1] ?? numbered(group(kind), r);
+}
+function numbered(g, r) {
+  const digits = String(r.dim);
+  // Which of a pair has the bar: the one whose number with "bar" is its name, or else the one whose labels lean to the right.
+  let barred = false;
+  if (`${r.conjugate}` !== `${r.labels}`) {
+    try { barred = `${representation(g, bar(r.dim)).labels}` === `${r.labels}`; } catch { barred = `${r.labels}` < `${r.conjugate}`; }
+  }
+  return barred ? [...digits].map((d) => d + MACRON).join("") : digits;
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** What lies in the tray for these forces: the simplest fields, as `{ spec, scalar }`. */
+function tray(u, most = "weak" in u.group && isU1(u.group.Y ?? "") ? 8 : 7) {
+  const simple = simpleOf(u);
+  const pair = (name) => { const s = smallest(u.group[name]); const m = conjugateOf(u.group[name], s); return same(s, m) ? [s] : [s, m]; };
+  const out = [];
+  const put = (spec, scalar = false) => { if (!out.some((it) => it.scalar === scalar && same(it.spec, spec))) out.push({ spec, scalar }); };
+  if (simple.length > 1) put({ [simple[0]]: pair(simple[0])[0], [simple[1]]: pair(simple[1])[0] });
+  for (const name of simple) for (const rep of pair(name)) put({ [name]: rep });
+  if (simple.length === 1) { // for one force alone a second kind of field, such as the 10 of SU(5)
+    const more = choices(u.group[simple[0]]).slice(1).filter(([w]) => !pair(simple[0]).includes(w));
+    for (const [w] of more.slice(0, 2)) put({ [simple[0]]: w });
+  }
+  if (abelianOf(u).length || !simple.length) put({});
+  if (u.group.weak === "SU(2)") put({ weak: "3" }); // the one that could be dark
+  const last = simple.at(-1);
+  const scalar = last ? { [simple.includes("weak") ? "weak" : last]: pair(simple.includes("weak") ? "weak" : last)[0] } : {};
+  return [...out.slice(0, most - 1), { spec: scalar, scalar: true }];
+}
+
+const KNOWN = [ // under the three forces of our universe, as left-handed fields
+  ["3", "2", "1/6", "left-handed quarks, up and down"], ["3bar", "1", "-2/3", "the antiparticle of a right-handed up quark"], ["3bar", "1", "1/3", "the antiparticle of a right-handed down quark"],
+  ["1", "2", "-1/2", "a neutrino and an electron, left-handed"], ["1", "1", "1", "the antiparticle of a right-handed electron"], ["1", "1", "0", "a right-handed neutrino's antiparticle: it feels none of the three"],
+];
+/** What a field would be in our universe, in words, or null. */
+function known(u, id) {
+  if (u.group.colour !== "SU(3)" || u.group.weak !== "SU(2)" || !("Y" in u.group) || simpleOf(u).filter((name) => name !== "dark").length !== 2) return null;
+  const kind = kindOf(u, id);
+  const spec = u[kind]?.[id];
+  if (!spec || spec.mass || String(spec.dark ?? "1") !== "1") return null; // none of ours has a mass of its own or feels a dark force
+  const is = (c, w, y) => String(spec.colour ?? "1") === c && String(spec.weak ?? "1") === w && Fraction.of(spec.Y ?? 0).is(y);
+  if (kind === "scalars") return is("1", "2", "1/2") || is("1", "2", "-1/2") ? "the Higgs field" : null;
+  return KNOWN.find(([c, w, y]) => is(c, w, y))?.[3] ?? null;
+}
+
+// --- what follows ---------------------------------------------------------------------------------------------------------------
+const POWERS = ["", "", "²", "³"];
+const whole = (name) => { const { short } = forceOf(name); return short.includes("−") ? `(${short})` : short; };
+const LABEL = {
+  cubic: ([a]) => `${whole(a)}³`,
+  mixed: ([a, b]) => `${whole(a)}² · ${whole(b)}`,
+  charges: (all) => [...new Set(all)].map((f) => `${whole(f)}${POWERS[all.filter((o) => o === f).length]}`).join(" · "),
+  gravity: ([a]) => `gravity² · ${whole(a)}`,
+  global: ([a]) => `${forceOf(a).short} pairs`,
+};
+/** What each kind of scale weighs, in a sentence. */
+const WEIGHS = {
+  cubic: ([a]) => `Three bosons of the ${forceOf(a).words} at the corners of a triangle of matter. Each field weighs its A: 1 for the smallest kind, −1 for its mirror image, and another number for each larger kind. Every copy counts, and every state under the other forces.`,
+  mixed: ([a, b]) => `Two bosons of the ${forceOf(a).words} and one of ${b === "Y" ? "hypercharge" : forceOf(b).short}. Each field weighs its charge ${forceOf(b).short} times its index T for the ${forceOf(a).words}: ½ for a doublet of SU(2) or a triplet of SU(3), and more for larger kinds. Every copy counts, and every state under the other forces.`,
+  charges: (all) => `Three bosons that feel charges. Each state weighs ${all.map((f) => forceOf(f).short).join(" × ")}.`,
+  gravity: ([a]) => `One boson and two gravitons. Each state weighs its charge ${forceOf(a).short}.`,
+  global: ([a]) => `Matter of the smallest kind that feels the ${forceOf(a).words}, for SU(2) a doublet, counts 1, and a larger kind twice its index T. Every copy counts, and every state under the other forces, so a quark doublet in three colours counts 3. The number has to be even. No triangle shows this one: Witten found it in 1982.`,
+};
+
+/** Everything that the pictures and the panel say about a universe, as plain data. `gravity` is one of the theories of universe-dark.js, with its number of extra `dimensions`. */
+function judge(u, { top = 19, gravity = "einstein", dimensions = 2 } = {}) {
+  const t = theory(u);
+  top = Math.max(top, Math.ceil(log10(u.start.at)) + 1); // the strengths where they start are always on the chart
+  const conditions = anomalies(t).conditions.filter((c) => gravity !== "none" || c.kind !== "gravity"); // that one is needed only where there are gravitons
+  const free = conditions.every((c) => c.ok);
+  const b = beta(t, { above: u.start.at }); // where the lines start
+  const last = beta(t); // and once every mass is passed
+  const heaviest = Math.max(0, ...[...t.fermions, ...t.scalars].filter((f) => f.copies).map((f) => f.mass));
+  const alpha = Object.fromEntries(Object.entries(u.start.inverse).map(([name, v]) => [name, 1 / v]));
+  const r = run(t, { at: u.start.at, alpha });
+  const [simple, abelian] = [t.simple.map((s) => s.name), t.abelian];
+  const bosons = Object.fromEntries(t.simple.map((s) => [s.name, s.group.dim]));
+  const field = (f, spin) => ({
+    id: f.id, scalar: !spin, copies: f.copies, mass: f.mass, dim: f.dim, kind: f.kind, real: f.real, labels: f.parts.map((p) => `${p.labels}`).join("|"), turned: f.parts.map((p) => `${p.conjugate}`).join("|"),
+    reps: f.parts.map((p, i) => ({ force: simple[i], dim: p.dim, text: readRep(u.group[simple[i]], p) })).map((p) => ({ ...p, barred: p.text.includes(MACRON) })).filter((p) => p.dim > 1),
+    charges: Object.fromEntries(abelian.map((name, i) => [name, { value: Number(f.charges[i]), text: said(f.charges[i], true) }])),
+    known: known(u, f.id),
+  });
+  const forces = [...simple, ...abelian].map((name) => {
+    const [own, later] = [b, last].map((v) => (name in v.simple ? v.simple[name] : v.abelian[name][name]));
+    const pole = (above) => r.poles.find((p) => p.above === above && p.factor.split(",").includes(name))?.log10 ?? null;
+    return {
+      name, ...forceOf(name), kind: u.group[name], abelian: abelian.includes(name), bosons: bosons[name] ?? 1,
+      inverse: u.start.inverse[name], b: said(own), slope: Number(own), later: String(own) === String(later) ? null : { b: said(later), from: massText(heaviest) }, strong: pole(false), landau: pole(true),
+    };
+  });
+  const grand = simple.length && t.fermions.length ? alike(t) : null;
+  const scales = grand ? Object.fromEntries(Object.entries(grand.scales).map(([name, v]) => [name, { value: Number(v), text: String(v) }])) : null;
+  const names = forces.map((f) => f.name);
+  const meet = names.flatMap((one, i) => names.slice(i + 1).map((two) => {
+    if (!scales && (abelian.includes(one) || abelian.includes(two))) return null; // the size of a charge is a matter of taste until something fixes it
+    const c = crossing(r, one, two, { scales: Object.fromEntries(Object.entries(scales ?? {}).map(([n, v]) => [n, v.text])), low: u.start.at, high: 10 ** top });
+    return c && { one, two, log10: c.log10, inverse: c.inverse };
+  })).filter(Boolean);
+  const kinks = [...new Set([...t.fermions, ...t.scalars].map((f) => f.mass).filter((m) => m > 0))].map(log10);
+  const low = log10(u.start.at) - 4;
+  // Past a pole there is no such force. Two U(1)s that leak into each other end together, where neither line has come down to 0.
+  const lines = forces.map(({ name, strong, landau }) => {
+    const [from, to] = [Math.max(low, strong ?? -Infinity), Math.min(top + 1, landau ?? Infinity)];
+    return { name, points: [from, log10(u.start.at), ...kinks.filter((k) => k > from && k < to), to].sort((x, y) => x - y).map((l) => [l, r.inverse(10 ** l)[name]]) };
+  });
+  const fields = [...t.fermions.map((f) => field(f, true)), ...t.scalars.map((f) => field(f, false))].map((f) => ({ ...f, dark: darkness(f, forces) }));
+  const ends = Object.fromEntries(forces.map(({ name, strong, landau }) => [name, [strong ?? -Infinity, landau ?? Infinity]]));
+  const others = (l) => { const now = r.inverse(10 ** l); return names.filter((n) => l > ends[n][0] && l < ends[n][1]).map((n) => now[n] * (scales?.[n]?.value ?? 1)); };
+  return {
+    name: u.name, axion: axion(u, fields), free, forces, scales, meet, lines, fields, gravity: gravityOf(gravity, dimensions, others), at: log10(u.start.at), top, mixed: r.poles.some((p) => p.factor.includes(",") && p.log10 < top),
+    states: t.fermions.reduce((s, f) => s + f.dim * f.copies, 0),
+    paired: paired(t),
+    conditions: conditions.map((c) => {
+      const shares = c.shares.map((s) => ({ field: s.field, value: Number(s.value), text: said(s.value, c.kind !== "global") }));
+      const side = (sign) => shares.filter((s) => s.value * sign > 0).reduce((s, { value }) => s + abs(value), 0);
+      return { id: [c.kind, ...c.factors].join(" "), kind: c.kind, factors: c.factors, label: LABEL[c.kind](c.factors), ok: c.ok, sum: said(c.sum, c.kind !== "global"), value: Number(c.sum), left: side(-1), right: side(1), shares };
+    }),
+  };
+}
+/** Whether every fermion has a partner with everything opposite, or is its own. Then all scales are level by themselves, and nothing keeps any of them from being very heavy. */
+function paired({ fermions }) {
+  const net = new Map();
+  for (const f of fermions) {
+    const key = (flip) => JSON.stringify([f.parts.map((r) => (flip ? r.conjugate : r.labels)), f.charges.map((q) => String(flip ? q.times(-1) : q))]);
+    const [mine, other] = [key(false), key(true)];
+    if (mine === other) {
+      if (f.kind === "pseudoreal") net.set(mine, ((net.get(mine) ?? 0) + f.copies) % 2);
+    } else if (mine < other) net.set(mine, (net.get(mine) ?? 0) + f.copies);
+    else net.set(other, (net.get(other) ?? 0) - f.copies);
+  }
+  return fermions.length > 0 && [...net.values()].every((v) => v === 0);
+}
+
+// --- in words -------------------------------------------------------------------------------------------------------------------
+const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const number = (n) => NUMBERS[n] ?? String(n);
+/** Why one scale tips. */
+function because({ kind, factors: [a, b], sum, shares }, { fields }) {
+  const f = forceOf(a).words;
+  const doublets = () => shares.every((s) => fields.find((it) => it.id === s.field).reps.some((r) => r.force === a && r.dim === 2));
+  if (kind === "global") return `the ${f} counts ${sum}${doublets() ? " doublets" : ", with its smallest kind of matter as 1"}, and it can only have an even number`;
+  if (kind === "cubic") return `for the ${f} matter and its mirror image don't balance: ${sum} is left over`;
+  if (kind === "gravity") return `the charges ${forceOf(a).short} of all states add up to ${sum}, and gravity needs 0`;
+  if (kind === "mixed") return `the charges ${forceOf(b).short} of all that feels the ${f} leave ${sum}, and need 0`;
+  return `the charges, multiplied three at a time, add up to ${sum} and not to 0`;
+}
+/** The verdict in one line, and why. */
+function verdict(j) {
+  const tipped = j.conditions.filter((c) => !c.ok);
+  if (!j.fields.some((f) => !f.scalar && f.copies)) return { short: "Nothing here to go wrong", why: "There is no matter yet. Forces alone always hold together." };
+  if (!tipped.length) {
+    return { short: "This universe holds together", why: !j.conditions.length ? "For these forces there is no scale that could tip."
+      : j.paired ? "Every particle has a mirror partner, so each scale is level by itself. But then nothing keeps them light: the symmetry would let all of them be as heavy as you like."
+      : `${j.conditions.length === 1 ? "The one scale is" : j.conditions.length === 2 ? "Both scales are" : `All ${number(j.conditions.length)} scales are`} level, and not by mirror partners. So the symmetry also keeps ${j.fields.filter((f) => !f.scalar).length === 1 ? "this particle" : "at least some of these particles"} from having a mass of its own.` };
+  }
+  const first = tipped.find((c) => c.kind !== "charges") ?? tipped[0];
+  const more = tipped.length - 1;
+  return { short: "This universe can't exist", why: `${capital(because(first, j))}.${more ? ` ${capital(number(more))} more ${more === 1 ? "scale tips" : "scales tip"} too.` : ""}` };
+}
+const power = (l) => `10${[...String(Math.round(l))].map((d) => ({ "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" })[d]).join("")}`;
+const scaleOf = (l) => (l > -3.5 && l < 3.5 ? `${Number((10 ** l).toPrecision(1))} GeV` : `${power(l)} GeV`);
+/** What becomes of a force, from one loop. */
+function fate(f) {
+  const { slope, strong, landau } = f;
+  if (abs(slope) < 1e-12) return "the same at every energy";
+  if (slope < 0) return strong !== null && strong > -4 ? `strong below some ${scaleOf(strong)}` : "stronger at low energies";
+  return landau !== null && landau < 60 ? `infinite near ${scaleOf(landau)}` : "stronger at high energies";
+}
+
+// --- the Lagrangian -------------------------------------------------------------------------------------------------------------
+const barred = (id) => id.replace(/^./u, (ch) => ch + MACRON).normalize("NFC");
+/** A charge in front of a coupling. */
+const factor = ({ value, text }) => (abs(value) === 1 ? "" : `${text.replace(/^[+−]/u, "")} `);
+const flip = { "+": "−", "−": "+" };
+/** What D_μ does to a field, piece by piece, each with the force that it comes from. The signs are those of the Standard Model's lab. */
+function covariant(field, forces) {
+  const parts = forces.map((f) => {
+    if (f.abelian) {
+      const q = field.charges[f.name];
+      return q.value === 0 ? null : [`${q.value > 0 ? f.sign : flip[f.sign]} i ${factor(q)}${f.coupling} ${f.boson}_μ`, f.name];
+    }
+    const rep = field.reps.find((r) => r.force === f.name);
+    return rep && [`${f.sign} i ${f.coupling} ${f.kind === "SU(2)" && rep.dim === 2 ? `½τ^${f.index}` : `T^${f.index}`} ${f.boson}^${f.index}_μ`, f.name];
+  }).filter(Boolean);
+  return parts.length ? [["(∂_μ", null], ...parts.flatMap((p) => [[" ", null], p]), [")", null]] : [["∂_μ", null]];
+}
+/** What a field feels, as short as it goes: strong 3, left 2, B−L +1/3. */
+const feels = (f, forces) => forces.map((k) => (k.abelian ? f.charges[k.name].value !== 0 && `${k.short} ${f.charges[k.name].text}` : f.reps.filter((r) => r.force === k.name).map((r) => `${k.short} ${r.text}`)[0])).filter(Boolean).join(", ") || "feels nothing";
+/**
+ * The Lagrangian as lines `{ math, parts, words, field, force }`, where `parts` is the maths in pieces, each with the force that it is due to. In `math`, ^ and _ raise and lower the letter or the {…} behind them. Fermions are all left-handed. Terms between matter and
+ * scalars, and the potential of the scalars, are named and not worked out.
+ */
+function lagrangian(j) {
+  const lines = j.forces.map((f) => ({
+    math: f.abelian ? `− ¼ ${f.boson}_{μν} ${f.boson}^{μν}` : `− ¼ ${f.boson}^${f.index}_{μν} ${f.boson}^{${f.index}μν}`, force: f.name,
+    words: f.abelian ? `${capital(f.words)}: one boson` : `${capital(f.words)}, ${f.kind}: ${f.bosons} bosons`,
+  }));
+  for (const f of j.fields) {
+    if (!f.copies) continue;
+    const derived = covariant(f, j.forces);
+    const around = (before, after) => { const parts = [[before, null], ...derived, [after, null]]; return { math: parts.map(([text]) => text).join(""), parts, field: f.id }; };
+    const times = f.copies > 1 ? `${f.copies} copies` : "";
+    lines.push(f.scalar
+      ? { ...(f.real ? around("+ ½ [", ` ${f.id}]²`) : around("+ |", ` ${f.id}|²`)), words: [f.known ? capital(f.known) : `A scalar field, ${feels(f, j.forces)}`, times].filter(Boolean).join(", ") }
+      : { ...around(`+ i ${barred(f.id)} γ^μ `, ` ${f.id}`), words: [f.known ? capital(f.known) : capital(feels(f, j.forces)), times].filter(Boolean).join(", ") });
+  }
+  lines.push(...massive(j.fields.filter((f) => f.copies && f.mass)));
+  if (j.axion) lines.push({ math: "+ (a/f_a) (g_s^2/32π^2) G^a_{μν} G̃^{aμν}", latex: "+ \\frac{a}{f_a}\\frac{g_s^2}{32\\pi^2}G^a_{\\mu\\nu}\\tilde G^{a\\mu\\nu}", words: "What is left of Q at low energies: the axion meets the gluons" });
+  if (j.fields.some((f) => f.scalar && f.copies)) {
+    lines.push({ math: `− V(${j.fields.filter((f) => f.scalar && f.copies).map((f) => f.id).join(", ")})`, words: "How the scalars act on themselves: not worked out here" });
+    if (j.fields.some((f) => !f.scalar && f.copies)) lines.push({ math: "− (y ψ ψ φ + h.c.)", words: "How scalars and matter meet: not worked out here" });
+  }
+  return [...lines, ...j.gravity.terms.map((l) => ({ ...l, gravity: true }))];
+}
+/** Whether the lab's own axion is here, with the heavy quarks that let it meet the gluons. A scalar that is only called a could be anything. */
+const axion = ({ added }, fields) => added?.kind === "axion" && ["Q", "Qᶜ", "a"].every((id) => added.fields.includes(id) && fields.some((f) => f.id === id && f.copies > 0 && f.reps.some((r) => r.force === "colour") === (id !== "a")));
+/** The copies of a field, one by one. */
+const oneByOne = (f) => (f.copies === 1 ? [f.id] : Array.from({ length: f.copies }, (_, k) => `${/[₀-₉]/u.test(f.id) ? `(${f.id})` : f.id}_${k + 1 > 9 ? `{${k + 1}}` : k + 1}`));
+/**
+ * A line for each mass that fields have of their own. A mass joins a field to its mirror image. What is its own mirror image is joined to itself, with half of one. Where that holds but for a sign, as for
+ * a pair of the weak force, a field's mass with itself is 0, so there it takes two copies or two fields.
+ */
+function massive(fields) {
+  const matter = fields.filter((f) => !f.scalar);
+  const done = new Set();
+  const say = (those, sum, half = "") => { those.forEach((f) => done.add(f.id)); return [{ math: `− ${half}m (${sum} + h.c.)`, words: `${those.map((f) => f.id).join(", ")} ${those.length > 1 ? "have a mass of their" : "has a mass of its"} own: ${massText(those[0].mass)}` }]; };
+  const partners = (f) => matter.filter((o) => o !== f && !done.has(o.id) && o.mass === f.mass && mirrors(f, o));
+  const lines = matter.flatMap((f) => { // a field and another with as many copies
+    const other = !done.has(f.id) && f.kind !== "real" && partners(f).find((o) => o.copies === f.copies);
+    return other ? say([f, other], `${f.id} ${other.id}`) : [];
+  });
+  for (const f of matter) {
+    if (done.has(f.id)) continue;
+    if (f.kind === "real") { lines.push(...say([f], `${f.id} ${f.id}`, "½ ")); continue; }
+    const others = partners(f);
+    const like = [f, ...(f.kind === "complex" && others.length ? partners(others[0]).filter((o) => o !== f) : [])];
+    const [left, right] = [like, others].map((all) => all.flatMap(oneByOne));
+    const pairs = f.kind === "complex" ? left.map((id, k) => [id, right[k]]) : [...left, ...right].flatMap((id, k, all) => (k % 2 ? [] : [[id, all[k + 1]]]));
+    const words = pairs.map((pair) => pair.join(" "));
+    lines.push(...say([...like, ...others], (words.length > 3 ? [words[0], words[1], "…", words.at(-1)] : words).join(" + ")));
+  }
+  return [...lines, ...fields.filter((f) => f.scalar).map((f) => ({ math: f.real ? `− ½ m^2 ${f.id}^2` : `− m^2 |${f.id}|^2`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` }))];
+}
+const mirrors = (f, o) => f.turned === o.labels && Object.keys(f.charges).every((name) => f.charges[name].value === -o.charges[name].value);
+const GREEK = { μ: "\\mu ", ν: "\\nu ", γ: "\\gamma", τ: "\\tau", ψ: "\\psi", φ: "\\phi", Φ: "\\Phi", χ: "\\chi", Δ: "\\Delta", Σ: "\\Sigma", ℓ: "\\ell", "∂": "\\partial", "½": "\\tfrac12 ", "¼": "\\tfrac14 ", "−": "-", "′": "'", ᶜ: "^c", "²": "^2", "…": "\\dots" };
+/** The same as LaTeX, to paste. */
+function latex(j) {
+  const line = ({ math, latex: own }) => own ?? math.normalize("NFD")
+    .replace(new RegExp(`(.)${MACRON}`, "gu"), "\\bar{$1}")
+    .replace(/(\d+)\/(\d+)/gu, "\\tfrac{$1}{$2}")
+    .replace(/[₀-₉]+/gu, (d) => `_{${[...d].map((ch) => LOWER.indexOf(ch)).join("")}}`)
+    .replace("h.c.", "\\text{h.c.}")
+    .replace(/[μνγτψφΦχΔΣℓ∂½¼−′ᶜ²…]/gu, (ch) => GREEK[ch]).replace(/\s+/gu, " ").replace(/ \}/gu, "}");
+  return `\\begin{aligned}\n\\mathcal{L} ={}& ${lagrangian(j).map(line).join(" \\\\\n& ")}\n\\end{aligned}`;
+}
+return { forceOf, listed, said, TODAY, UNIVERSES, universe, isU1, abelianOf, simpleOf, FIELDS, add, remove, change, mirrored, GROUPS, FORCES_MOST, addForce, removeForce, changeForce, families, strength, opened, file, smallest, choices, readRep, tray, known, WEIGHS, judge, number, verdict, scaleOf, fate, lagrangian, latex };
+})();
+
+// demos/parts/clumping.js
+const m_demos_parts_clumping_js = (() => {
+// How matter clumps in a universe that grows, with dark matter and without, for demos/universe.js. Particles pull at each other on a mesh, in a flat piece of space that grows as ours did. Both
+// universes start from the same faint ripples, those that the afterglow of the Big Bang shows. docs/universe.md says what is worked out and what is left out.
+//
+// Lengths are in megaparsecs as they would be today, times in 1/H₀, and `a` is the size of the universe, 1 today.
+
+const { qm } = m_demos_kit_qm_js;
+const { SANS, pixels, polyline } = m_demos_kit_draw_js;
+const { axes } = m_demos_kit_axes_js;
+
+const { PI, cos, exp, floor, log, log10, max, min, sin, sqrt } = Math;
+
+/** Planck, 2018: H₀ in km/s/Mpc over 100, and the shares of matter, of the ordinary kind in it, of light with neutrinos, how strong the first ripples are, their tilt, and σ₈. */
+const COSMOS = Object.freeze({ h: 0.6736, matter: 0.3153, gas: 0.0493, light: 4.184e-5 / 0.6736 ** 2, first: 2.1e-9, tilt: 0.9649, sigma8: 0.8111 });
+const FREE = 1 / 1090.8; // when atoms formed and light let go of the gas
+const EQUAL = COSMOS.light / COSMOS.matter; // when light and matter weighed the same
+const HUBBLE = COSMOS.h / 2997.92458; // H₀/c in 1/Mpc
+
+/** What a universe is made of, for the sums below: `dark` and `gas` are shares of today's critical density. Space is flat, so the rest is dark energy. */
+const kind = (withDark) => {
+  const { matter, gas, light } = COSMOS;
+  const dark = withDark ? matter - gas : 0;
+  return { dark, gas, light, empty: 1 - dark - gas - light };
+};
+/** H/H₀ when the universe has the size a. */
+const rate = ({ dark, gas, light, empty }, a) => sqrt(light / a ** 4 + (dark + gas) / a ** 3 + empty);
+/** The age of the universe at the size a, in billions of years. */
+function age(it, a) {
+  const n = 400;
+  let sum = 0; // ∫ da/(aH), in steps of √a, by Simpson
+  for (let i = 0; i <= n; i++) { const s = (sqrt(a) * i) / n; const v = s ? (2 * s) / (s * s * rate(it, s * s)) : 0; sum += v * (i === 0 || i === n ? 1 : i % 2 ? 4 : 2); }
+  return ((sum * sqrt(a)) / (3 * n)) * (977.792 / (100 * COSMOS.h));
+}
+
+// --- faint ripples ---------------------------------------------------------------------------------------------------------------
+/** How ripples of dark matter come through the age of light, by Bardeen, Bond, Kaiser and Szalay with Sugiyama's shape. 1 for the longest. */
+function transfer(k) {
+  const { h, matter, gas } = COSMOS;
+  const q = k / (matter * h * h * exp(-gas * (1 + sqrt(2 * h) / matter)));
+  return (log(1 + 2.34 * q) / (2.34 * q)) * (1 + 3.89 * q + (16.1 * q) ** 2 + (5.46 * q) ** 3 + (6.71 * q) ** 4) ** -0.25;
+}
+let size8 = null;
+/** The strength of today's ripples at the wavenumber k, for each unit of ln k, if they had only ever grown in step: Δ², with σ₈ as measured. */
+function strengthNow(k) {
+  const shape = (q) => q ** (3 + COSMOS.tilt) * transfer(q) ** 2;
+  if (size8 === null) {
+    let sum = 0;
+    const r = 8 / COSMOS.h;
+    for (let u = log(1e-4), d = 0.02; u < log(20); u += d) { const x = exp(u) * r; sum += shape(exp(u)) * ((3 * (sin(x) - x * cos(x))) / x ** 3) ** 2 * d; }
+    size8 = COSMOS.sigma8 ** 2 / sum;
+  }
+  return size8 * shape(k);
+}
+/**
+ * Without dark matter, the gas at the moment light lets it go: its ripple δ and how fast that grows with ln a, for a first ripple of size 1. Until then light and gas swing together as sound.
+ * Sound's reach and the wavelength below which light smooths ripples away are Eisenstein's and Hu's fits of 1998.
+ */
+function swinging(k, it = kind(false)) {
+  const all = (it.dark + it.gas) * COSMOS.h ** 2;
+  const gas = it.gas * COSMOS.h ** 2;
+  const smooth = 1.6 * gas ** 0.52 * all ** 0.73 * (1 + (10.4 * all) ** -0.95);
+  const heavy = (a) => 31.5e3 * gas * (2.7255 / 2.7) ** -4 * a; // what gas weighs beside light: 3ρ/4ρ
+  const n = 200;
+  let reach = 0; // ∫ c dt/a, times the speed of sound
+  for (let i = 0; i < n; i++) { const a = (FREE * (i + 0.5)) / n; reach += FREE / n / (a * a * rate(it, a) * sqrt(3 * (1 + heavy(a)))); }
+  reach /= HUBBLE;
+  const speed = 1 / sqrt(3 * (1 + heavy(FREE)));
+  const fade = exp(-((k / smooth) ** 1.4)) * (1 + heavy(FREE)) ** -0.25;
+  return { ripple: 3 * cos(k * reach) * fade, growth: (-3 * k * speed * sin(k * reach) * fade) / (FREE * rate(it, FREE) * HUBBLE) };
+}
+/** How faint ripples grow from a size of the universe to another: [dark, gas], each with its growth for a unit of ln a. The gas can't move before FREE. */
+function grown(it, { from, to = 1, dark = [0, 0], gas = [0, 0] }, step = 0.002) {
+  let y = [...dark, ...gas];
+  const f = (u, [d, dv, g, gv]) => {
+    const a = exp(u);
+    const H2 = rate(it, a) ** 2;
+    const drag = 2 + (-4 * it.light / a ** 4 - (3 * (it.dark + it.gas)) / a ** 3) / (2 * H2);
+    const free = a >= FREE * (1 - 1e-9);
+    const pull = (1.5 * (it.dark * d + (free ? it.gas * g : 0))) / (a ** 3 * H2);
+    return [dv, pull - drag * dv, free ? gv : 0, free ? pull - drag * gv : 0];
+  };
+  const go = (u0, u1) => {
+    const n = max(1, Math.ceil((u1 - u0) / step));
+    const h = (u1 - u0) / n;
+    for (let i = 0; i < n; i++) {
+      const u = u0 + i * h;
+      const add = (k, s) => y.map((v, j) => v + s * k[j]);
+      const k1 = f(u + 1e-12, y); const k2 = f(u + h / 2, add(k1, h / 2)); const k3 = f(u + h / 2, add(k2, h / 2)); const k4 = f(u + h - 1e-12, add(k3, h));
+      y = y.map((v, j) => v + (h / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]));
+    }
+  };
+  const stops = [log(from), ...(from < FREE && to > FREE ? [log(FREE)] : []), log(to)];
+  for (let i = 1; i < stops.length; i++) go(stops[i - 1], stops[i]);
+  return { dark: y.slice(0, 2), gas: y.slice(2) };
+}
+
+// --- a mesh ----------------------------------------------------------------------------------------------------------------------
+/** A square of n × n numbers and its waves, both ways. */
+function turn(re, im, n) {
+  const [a, b] = [new Float64Array(n), new Float64Array(n)];
+  for (let j = 0; j < n; j++) {
+    a.set(re.subarray(j * n, j * n + n)); b.set(im.subarray(j * n, j * n + n));
+    qm.fft(a, b);
+    re.set(a, j * n); im.set(b, j * n);
+  }
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) { a[j] = re[j * n + i]; b[j] = im[j * n + i]; }
+    qm.fft(a, b);
+    for (let j = 0; j < n; j++) { re[j * n + i] = a[j]; im[j * n + i] = b[j]; }
+  }
+}
+/** Back again: the same with im turned over before and after, and divided by the number of points. */
+function back(re, im, n) {
+  for (let i = 0; i < im.length; i++) im[i] = -im[i];
+  turn(re, im, n);
+  for (let i = 0; i < im.length; i++) { re[i] /= n * n; im[i] /= -n * n; }
+}
+const wave = (i, n) => (i > n / 2 ? i - n : i === n / 2 ? 0 : i); // the finest wave has no direction, so it is left alone
+
+/** A cloud of particles of one kind in a box of side 1 that repeats: `x`, `y`, and `u`, `v`, their momentum a² dx/dt. */
+class Cloud {
+  constructor(n) {
+    this.n = n;
+    for (const key of ["x", "y", "u", "v"]) this[key] = new Float64Array(n * n);
+    for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < n; k++, i++) { this.x[i] = (k + 1) / n; this.y[i] = (j + 1) / n; }
+  }
+  /** Moves every particle off its place in the lattice, by the waves whose divergence is −δ, and pushes it on by those of `growth` δ. */
+  ripple(white, strength, push) {
+    const { n } = this;
+    const known = new Map(); // many waves are of the same length
+    for (const [axis, place, speed] of [[0, this.x, this.u], [1, this.y, this.v]]) {
+      const [ar, ai, br, bi] = Array.from({ length: 4 }, () => new Float64Array(n * n));
+      for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+        const [kx, ky] = [wave(k, n), wave(j, n)];
+        const q2 = kx * kx + ky * ky;
+        if (!q2) continue;
+        const i = j * n + k;
+        if (!known.has(q2)) known.set(q2, strength(2 * PI * sqrt(q2)));
+        const s = known.get(q2);
+        const along = (axis ? ky : kx) / q2 / (2 * PI); // ψ = i q δ/q²
+        ar[i] = -white.im[i] * along * s[0]; ai[i] = white.re[i] * along * s[0];
+        br[i] = -white.im[i] * along * s[1]; bi[i] = white.re[i] * along * s[1];
+      }
+      back(ar, ai, n); back(br, bi, n);
+      for (let i = 0; i < n * n; i++) { place[i] += ar[i]; speed[i] = br[i] * push; } // lattice and mesh are the same points
+    }
+    this.#wrap();
+  }
+  #wrap() {
+    for (const p of [this.x, this.y]) for (let i = 0; i < p.length; i++) p[i] -= floor(p[i]);
+  }
+  drift(by) {
+    const { x, y, u, v } = this;
+    for (let i = 0; i < x.length; i++) { x[i] += u[i] * by; y[i] += v[i] * by; }
+    this.#wrap();
+  }
+  /** Adds its density to a mesh, `weight` for each point on average, as it is or a drift later. Each particle is spread over the four nearest points. */
+  onto(mesh, n, weight, later = 0) {
+    const w = (weight * n * n) / this.x.length;
+    for (let i = 0; i < this.x.length; i++) {
+      const [px, py] = [(this.x[i] + this.u[i] * later) * n - 0.5, (this.y[i] + this.v[i] * later) * n - 0.5];
+      const [fx, fy] = [floor(px), floor(py)];
+      const [dx, dy] = [px - fx, py - fy];
+      const [i0, i1, j0, j1] = [(fx + n) % n, (fx + 1 + n) % n, ((fy + n) % n) * n, ((fy + 1 + n) % n) * n];
+      mesh[j0 + i0] += w * (1 - dx) * (1 - dy); mesh[j0 + i1] += w * dx * (1 - dy); mesh[j1 + i0] += w * (1 - dx) * dy; mesh[j1 + i1] += w * dx * dy;
+    }
+  }
+  /** Pushes every particle by a force on the mesh, taken from it as the particle was spread onto it, so that none pushes itself. */
+  kick([gx, gy], n, by) {
+    for (let i = 0; i < this.x.length; i++) {
+      const [px, py] = [this.x[i] * n - 0.5, this.y[i] * n - 0.5];
+      const [fx, fy] = [floor(px), floor(py)];
+      const [dx, dy] = [px - fx, py - fy];
+      const [i0, i1, j0, j1] = [(fx + n) % n, (fx + 1 + n) % n, ((fy + n) % n) * n, ((fy + 1 + n) % n) * n];
+      const [a, b, c, d] = [by * (1 - dx) * (1 - dy), by * dx * (1 - dy), by * (1 - dx) * dy, by * dx * dy];
+      this.u[i] += a * gx[j0 + i0] + b * gx[j0 + i1] + c * gx[j1 + i0] + d * gx[j1 + i1];
+      this.v[i] += a * gy[j0 + i0] + b * gy[j0 + i1] + c * gy[j1 + i0] + d * gy[j1 + i1];
+    }
+  }
+}
+
+/** Waves shorter than this share of the finest are left out of the force, or the lattice would fall in on itself. */
+const FINE = 0.8;
+/** ∫ f(a) d ln a over a short step, by Simpson. */
+const over = (u0, u1, f) => ((u1 - u0) / 6) * [u0, (u0 + u1) / 2, u1].reduce((s, u, k) => s + (k === 1 ? 4 : 1) * f(exp(u)), 0);
+
+/** One universe in a box: its clouds, and time in steps of ln a. */
+class Growing {
+  constructor(it, clouds, a, n) {
+    Object.assign(this, { it, clouds, a, n });
+  }
+  /**
+   * The force −∇φ on the mesh, along x and along y, from ∇²φ = 3/2 Σ Ω δ of all that is free to move. What depends on the time comes with the kick. Spreading the particles and reading the
+   * force both blur it, and that is put right wave by wave.
+   */
+  #pull() {
+    const { n } = this;
+    const [re, im] = [new Float64Array(n * n), new Float64Array(n * n)];
+    for (const c of this.clouds) if (c.free(this.a)) c.cloud.onto(re, n, 1.5 * c.share);
+    turn(re, im, n);
+    const sharp = Float64Array.from({ length: n }, (_, k) => { const q = (PI * (k > n / 2 ? k - n : k)) / n; return q ? (q / sin(q)) ** 4 : 1; });
+    for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+      const i = j * n + k;
+      const [kx, ky] = [2 * PI * wave(k, n), 2 * PI * wave(j, n)];
+      const q2 = kx * kx + ky * ky;
+      const s = q2 ? (sharp[k] * sharp[j] * exp(-((q2 / (PI * FINE * n) ** 2) ** 2))) / q2 : 0;
+      // Both parts of the force are real, so one goes back as the real part and the other as the imaginary one: i(kx + i ky) δ/q².
+      const [a, b] = [re[i] * s, im[i] * s];
+      re[i] = -kx * b - ky * a;
+      im[i] = kx * a - ky * b;
+    }
+    back(re, im, n);
+    return [re, im];
+  }
+  /** ∫ dt/a² from now to the size a: how far a momentum of 1 goes. */
+  drift(a) {
+    return over(log(this.a), log(a), (b) => 1 / (b * b * rate(this.it, b)));
+  }
+  /** One step of ln a: half a push, a move, half a push. */
+  step(du) {
+    const kick = (a) => 1 / (a * rate(this.it, a)); // ∫ dt/a
+    const u = log(this.a);
+    const free = () => this.clouds.filter((c) => c.free(this.a));
+    let force = this.force ?? this.#pull();
+    for (const c of free()) c.cloud.kick(force, this.n, over(u, u + du / 2, kick));
+    for (const c of free()) c.cloud.drift(this.drift(exp(u + du)));
+    this.a = exp(u + du);
+    force = this.#pull();
+    for (const c of free()) c.cloud.kick(force, this.n, over(u + du / 2, u + du, kick));
+    this.force = force;
+  }
+}
+
+/** The side of the box, in megaparsecs of today. */
+const BOX = 100;
+/** How long the film takes, in seconds. */
+const FILM = 15;
+const START = EQUAL;
+/** The size of the universe at the share s of the film: slower and slower, as most happens late. */
+const sizeAt = (s) => exp(log(START) * (1 - min(max(s, 0), 1)) ** 1.7);
+const [STEP, LATE] = [0.12, 0.04]; // of ln a, until ripples are strong and from then on
+
+/** Both universes from the same ripples. */
+class Clumping {
+  s = 0;
+  constructor(random, { n = 128 } = {}) {
+    this.n = n;
+    const white = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
+    for (let i = 0; i < n * n; i++) white.re[i] = sqrt(-2 * log(1 - random())) * cos(2 * PI * random());
+    turn(white.re, white.im, n);
+    // Δ² for each unit of ln k becomes the size of a wave in a flat box of n × n points.
+    const wavesOf = (q, square) => (n * sqrt(2 * PI * square)) / q; // q in units of 1/side
+    const [full, bare] = [kind(true), kind(false)];
+    const y = START / EQUAL;
+    const first = { from: START, dark: [1 + 1.5 * y, 1.5 * y] };
+    const { dark: [d], gas: [g] } = grown(full, first);
+    const now = (full.dark * d + full.gas * g) / (full.dark + full.gas);
+    const cloud = new Cloud(n);
+    cloud.ripple(white, (q) => { const v = wavesOf(q, strengthNow(q / BOX)) / now; return first.dark.map((s) => s * v); }, START * START * rate(full, START));
+    const loose = () => true;
+    const later = (a) => a >= FREE * (1 - 1e-9);
+    this.with = new Growing(full, [{ cloud, share: full.dark, free: loose }, { cloud: new Cloud(n), share: full.gas, free: later }], START, n);
+    const gas = new Cloud(n);
+    const { first: strength, tilt } = COSMOS;
+    gas.ripple(white, (q) => { const k = q / BOX; const { ripple, growth } = swinging(k, bare); const v = wavesOf(q, strength * (k / 0.05) ** (tilt - 1)); return [ripple * v, growth * v]; }, FREE * FREE * rate(bare, FREE));
+    this.without = new Growing(bare, [{ cloud: gas, share: bare.gas, free: later }], FREE, n);
+    this.past = [{ a: START, t: age(full, START), ...this.#look().rough }];
+  }
+  get a() { return sizeAt(this.s); }
+  /** The three densities, 1 on average, and how lumpy each is: how far it is from even, as a share of it. Between two steps every particle goes on as it went. */
+  #look(a = this.a) {
+    const at = (it, k) => {
+      const mesh = new Float32Array(this.n ** 2);
+      const c = it.clouds[k];
+      c.cloud.onto(mesh, this.n, 1, c.free(it.a) && a > it.a ? it.drift(a) : 0);
+      return mesh;
+    };
+    const seen = { dark: at(this.with, 0), gas: at(this.with, 1), bare: at(this.without, 0) };
+    return { seen, rough: Object.fromEntries(Object.entries(seen).map(([key, m]) => [key, sqrt(m.reduce((s, v) => s + (v - 1) ** 2, 0) / m.length)])) };
+  }
+  /** To the share s of the film. Always by the same steps, however the time was cut. */
+  to(s) {
+    this.s = min(max(s, this.s), 1);
+    const goal = log(this.a) + 1e-9;
+    while (this.with.a < 1 - 1e-9) {
+      const u = log(this.with.a);
+      const held = u < log(FREE) - 1e-9; // until the atoms form, only dark matter moves
+      const left = (held ? log(FREE) : 0) - u;
+      const step = this.with.a > 0.05 ? LATE : STEP;
+      const du = left < 1.5 * step ? left : step;
+      if (u + du > goal) break;
+      this.with.step(du);
+      if (!held) this.without.step(du);
+      if (this.with.a > this.past.at(-1).a * 1.03) this.past.push({ a: this.with.a, t: age(this.with.it, this.with.a), ...this.#look(0).rough });
+    }
+  }
+  frame() {
+    const { a, n, past } = this;
+    const { seen, rough } = this.#look();
+    const t = age(this.with.it, a);
+    return { a, n, seen, rough, past: [...past, { a, t, ...rough }], age: t, done: this.s >= 1 };
+  }
+}
+
+// --- the picture -----------------------------------------------------------------------------------------------------------------
+/** An age as it is read, from billions of years. */
+const aged = (t) => (t < 1e-3 ? `${Math.round(t * 1e6)} 000 years` : t < 1 ? `${Number((t * 1000).toPrecision(2))} million years` : `${t.toFixed(1)} billion years`);
+/** The three squares and the chart. */
+function squares({ w, h, head = 0, room = 0 }) {
+  const [top, high] = [head + 8, h - head - room - 16];
+  const gap = w < 520 ? 8 : 14;
+  const words = 34;
+  const pad = w < 520 ? 8 : 16;
+  const plot = high > 330 ? min(high * 0.32, 150) : 0;
+  if (w > 1.15 * (high - plot)) {
+    const side = min((w - 2 * pad - 2 * gap) / 3, high - words - plot - (plot ? 24 : 0));
+    const left = (w - 3 * side - 2 * gap) / 2;
+    return { at: [0, 1, 2].map((k) => [left + k * (side + gap), top + words, side]), plot: plot ? [left + 44, top + words + side + 24, 3 * side + 2 * gap - 44 - 90, high - words - side - 24 - 34] : null };
+  }
+  const side = min((w - 2 * pad - gap) / 2, (high - 2 * words - 8) / 2);
+  const left = (w - 2 * side - gap) / 2;
+  const below = top + 2 * words + side + 8;
+  return { at: [[left, top + words, side], [left + side + gap, top + words, side], [left, below, side]], plot: side > 120 ? [left + side + gap + 34, below + 4, side - 40, side - 34] : null, narrow: true };
+}
+/** A density as it is drawn: where next to nothing is left it is spread a little, or the lattice that the points came from would show. */
+function smooth(mesh, n) {
+  const spread = (m) => {
+    const out = new Float32Array(m.length);
+    for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+      let s = 0;
+      for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) s += m[((j + q + n) % n) * n + ((k + p + n) % n)] * (q ? 1 : 2) * (p ? 1 : 2);
+      out[j * n + k] = s / 16;
+    }
+    return out;
+  };
+  const wide = spread(spread(mesh));
+  return mesh.map((v, i) => { const w = min(wide[i], 1); return w * v + (1 - w) * wide[i]; });
+}
+/** Light for a density: the mean is dim, and each factor of ten is a step. */
+const glow = (v) => min(max(0.2 + 0.42 * log10(max(v, 0.02)), 0.02), 1);
+function drawClumping(c, state) {
+  const { frame: { clumps }, theme, keep, w } = state;
+  if (!clumps) return;
+  const { at, plot, narrow } = squares(state);
+  const small = w < 520;
+  const { n } = clumps;
+  const all = [["dark", "Dark matter", "with it"], ["gas", "Gas and stars", "with dark matter"], ["bare", "Gas and stars", "without dark matter"]];
+  all.forEach(([key, name, more], k) => {
+    const [x, y, side] = at[k];
+    const mesh = smooth(clumps.seen[key], n);
+    pixels(c, {
+      width: n, height: n, at: [x, y, side, side], keep: ((keep.squares ??= {})[key] ??= {}),
+      fill: (data) => { for (let i = 0; i < n * n; i++) { const s = glow(mesh[i]); for (let q = 0; q < 3; q++) data[4 * i + q] = theme.tone(q, s); data[4 * i + 3] = 255; } },
+    });
+    c.strokeStyle = theme.line;
+    c.lineWidth = 1;
+    c.strokeRect(x, y, side, side);
+    c.textAlign = "left";
+    c.font = `${small ? 12 : 14}px ${SANS}`;
+    c.fillStyle = theme.ink;
+    c.fillText(name, x, y - 19);
+    c.font = `${small ? 11 : 12}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.fillText(k === 0 ? aged(clumps.age) : more, x, y - 5);
+  });
+  if (!plot) return;
+  const [px, py, pw, ph] = plot;
+  if (ph < 40) return;
+  const ages = clumps.past.map((p) => log10(p.t * 1e9));
+  const [t0, t1] = [ages[0], NOW];
+  const X = (t) => px + ((t - t0) / (t1 - t0)) * pw;
+  const [low, high] = [-4, 1.4];
+  const Y = (v) => py + ph - ((v - low) / (high - low)) * ph;
+  c.font = `${small ? 10 : 12}px ${SANS}`;
+  axes(c, theme, plot, {
+    bottom: { at: X, ticks: (narrow ? [[6, "10⁶"], [8, "10⁸"], [10, "10¹⁰"]] : [[5, "100 000"], [6, "1 million"], [7, "10 million"], [8, "100 million"], [9, "1 billion"], [10, "10 billion years"]]).filter(([v]) => v >= t0) },
+    left: { at: Y, ticks: [[-4, "10⁻⁴"], [-2, "10⁻²"], [0, "1"]], name: null },
+  });
+  polyline(c, [[px, Y(0)], [px + pw, Y(0)]], theme.rule, 1, [3, 4]);
+  const ends = [];
+  for (const [key, dash, ink] of [["dark", [2, 4], theme.soft], ["gas", [], theme.strong], ["bare", [9, 5], theme.ink]]) {
+    const line = clumps.past.map((p, i) => [X(ages[i]), Y(max(log10(max(p[key], 1e-9)), low))]).filter((_, i) => clumps.past[i][key] > 10 ** low);
+    if (line.length > 1) polyline(c, line, ink, 2, dash);
+    if (line.length > 1) ends.push([{ dark: "dark matter", gas: "gas with it", bare: "gas alone" }[key], ...line.at(-1)]);
+  }
+  if (!narrow) { // the names at the ends of the lines, from the lowest up, so that none stands on another
+    c.textAlign = "left";
+    c.fillStyle = theme.soft;
+    c.font = `12px ${SANS}`;
+    let below = py + ph + 2;
+    for (const [words, x, y] of ends.sort((a, b) => b[2] - a[2])) {
+      below = min(y + 4, below);
+      c.fillText(words, x + 7, below);
+      below -= 13;
+    }
+  }
+  c.textAlign = "left";
+  c.fillStyle = theme.soft;
+  c.font = `${small ? 10 : 12}px ${SANS}`;
+  c.fillText(narrow ? "Lumpiness" : "Lumpiness: at 1 clumps close in on themselves", px + 6, py + 11);
+}
+const NOW = log10(age(kind(true), 1) * 1e9);
+return { COSMOS, FREE, EQUAL, kind, rate, age, transfer, strengthNow, swinging, grown, Growing, BOX, FILM, sizeAt, Clumping, aged, squares, drawClumping };
+})();
+
+// demos/parts/universe-groups.js
+const m_demos_parts_universe_groups_js = (() => {
+// All symmetry groups that a force can have, in one picture for demos/universe.js: the four families that never end, the five that belong to none, and U(1). For each its Dynkin
+// diagram, how many bosons its force has, and whether it is another one under a second name. js/gauge.js knows the groups; this knows only how they are laid out.
+
+const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
+const { group, representation } = m_js_gauge_js;
+
+const { ceil, floor, max, min } = Math;
+const RANKS = 8; // how far each family is shown
+const row = (words, name, first = 1) => ({ words, cells: Array.from({ length: RANKS }, (_, k) => (k + 1 < first ? null : name(k + 1))) });
+/** The rows, with a name for each number of charges from 1 to 8. */
+const ROWS = [
+  row("SU", (n) => `SU(${n + 1})`), row("SO, odd", (n) => `SO(${2 * n + 1})`), row("Sp", (n) => `Sp(${2 * n})`), row("SO, even", (n) => `SO(${2 * n})`),
+  { words: "The five others", cells: [null, "G2", null, "F4", null, "E6", "E7", "E8"] },
+];
+/** Names that mean a group with a better-known one, as far as forces go. */
+const SAME = { "SO(3)": "SU(2)", "Sp(2)": "SU(2)", "SO(5)": "Sp(4)", "SO(6)": "SU(4)", "SO(2)": "U(1)", "SO(4)": "SU(2) twice" };
+const isU1 = (name) => name === "U(1)" || name === "SO(2)";
+const known = new Map();
+/**
+ * What there is to say about a group: `same`, the name it better goes by, or null, `bosons`, `smallest` the states of its smallest matter, `chiral` whether matter and its mirror image can differ, and
+ * its diagram as `nodes`, 1 for a long root and 0 for a short one, and `bonds` as [one, other, lines].
+ */
+function about(name) {
+  if (!known.has(name)) known.set(name, look(name));
+  return known.get(name);
+}
+function look(name) {
+  if (isU1(name)) return { name, same: SAME[name] ?? null, bosons: 1, smallest: 1, chiral: true, rank: 1, nodes: [], bonds: [] };
+  if (name === "SO(4)") return { name, same: SAME[name], bosons: 6, smallest: 4, chiral: false, rank: 2, nodes: [1, 1], bonds: [] };
+  const g = group(name);
+  const longest = max(...g.square.map(Number));
+  const bonds = [];
+  g.cartan.forEach((line, i) => line.forEach((v, j) => { if (i < j && v) bonds.push([i, j, v * g.cartan[j][i]]); }));
+  const few = Array.from({ length: g.rank }, (_, i) => representation(g, Array(g.rank).fill(0).with(i, 1)));
+  return { name, same: SAME[name] ?? null, bosons: g.dim, smallest: min(...few.map((r) => r.dim)), chiral: few.some((r) => r.kind === "complex"), rank: g.rank, nodes: g.square.map((v) => (Number(v) === longest ? 1 : 0)), bonds };
+}
+/** The group that a name stands for in the lab, to add it as a force, or null for one that is two. */
+const forceFor = (name) => (name === "SO(4)" ? null : isU1(name) ? "U(1)" : SAME[name] ?? name);
+
+/** What is said of a group that is picked. */
+function told(name) {
+  const it = about(name);
+  if (name === "SO(4)") return "SO(4) is no group of one piece: it is SU(2) twice over. Add two forces with SU(2) and you have it.";
+  if (it.same) return `${name} and ${it.same} are one symmetry with two names, as far as forces and what they do to matter go.`;
+  if (name === "U(1)") return "U(1) turns a phase, and matter can feel it as much or as little as it likes: that is what a charge is. It has one boson, like the photon.";
+  const size = `A force with the symmetry ${name} has ${it.bosons} bosons, and its smallest matter has ${it.smallest} states.`;
+  if (name === "E8") return `${size} So matter is as large as the force itself, which is true of no other group.`;
+  const known_ = { "SU(2)": " It is that of our weak force.", "SU(3)": " It is that of our strong force.", "SU(5)": " It is the smallest that our three forces fit into.", "SO(10)": " A whole family of our matter is one particle with 16 states under it.", E6: " Our three forces fit into it too." }[name] ?? "";
+  return `${size}${known_} ${it.chiral ? "It can tell matter from its mirror image, as the forces of our universe do." : "Matter and its mirror image feel it alike, so by itself it can't be all there is to a universe like ours."}`;
+}
+
+// --- the picture -----------------------------------------------------------------------------------------------------------------
+/** Where everything stands: each cell with its box, the strip at the bottom and the button in it. */
+function arranged({ w, h, head = 0, room = 0, hands, frame: { group: picked } }) {
+  const [x, top, wide] = [w < 520 ? 6 : 16, head + (head ? 12 : 4), w - (w < 520 ? 12 : 32)];
+  const high = h - top - room - 6;
+  const strip = high > 230 ? (w < 520 ? 34 : 38) : 0;
+  const names = w < 520 ? 0 : min(112, wide * 0.14); // the words of a row stand beside it, or above it on a phone
+  const more = w < 520 ? 14 : 34;
+  const cell = (wide - names - more) / RANKS;
+  const title = 34;
+  const rows = ROWS.length + 1;
+  const tall = min((high - strip - title) / rows, 96);
+  const from = top + title + max(0, (high - strip - title - rows * tall) / 3);
+  const cells = [];
+  const put = (name, k, r) => name && cells.push({ name, box: [x + names + k * cell, from + r * tall, cell, tall] });
+  put("U(1)", 0, 0);
+  ROWS.forEach((it, r) => it.cells.forEach((name, k) => put(name, k, r + 1)));
+  const button = strip && hands && picked && forceFor(picked) ? [x + wide - 132, top + high - strip + 3, 132, strip - 6] : null;
+  return { x, wide, top, names, cell, tall, from, title, more, strip: strip ? [x, top + high - strip, wide, strip] : null, cells, button };
+}
+const inside = ([x, y, w, h], p) => p.x >= x && p.y >= y && p.x <= x + w && p.y <= y + h;
+/** What is under a point: a group's name, "add" for the button, or null. */
+function groupAt(state, p) {
+  const on = arranged(state);
+  if (on.button && inside(on.button, p)) return { add: true };
+  const it = on.cells.find((c) => inside(c.box, p));
+  return it ? { name: it.name } : null;
+}
+/** The next group that the arrow keys come to. */
+function groupBeside(name, key) {
+  const grid = [["U(1)", ...Array(RANKS - 1).fill(null)], ...ROWS.map((r) => r.cells)];
+  let r = grid.findIndex((cells) => cells.includes(name));
+  if (r < 0) return "U(1)";
+  let k = grid[r].indexOf(name);
+  const [dr, dk] = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[key];
+  for (r += dr, k += dk; grid[r]?.[k] !== undefined; r += dr, k += dk) if (grid[r][k]) return grid[r][k];
+  return name;
+}
+/** A Dynkin diagram in a box. Rings are long roots, dots short ones. */
+function diagram(c, { nodes, bonds, rank, name }, [x, y, w, h], ink) {
+  if (!nodes.length) return void disc(c, x + w / 2, y + h / 2, min(h * 0.3, 5), null, ink, 1.4); // a circle: a phase
+  const above = name[0] === "E"; // the second node stands over the fourth
+  const fork = /^SO\(\d*[02468]\)$/u.test(name) && rank > 3;
+  const long = above ? rank - 1 : fork ? rank - 1 : rank;
+  const step = min((w - 8) / max(long - 1, 1), 13);
+  const r = min(step * 0.3, 3.2);
+  const mid = y + h / 2 + (above ? h * 0.18 : 0);
+  const at = (i) => {
+    let [k, lift] = [i, 0];
+    if (above) [k, lift] = i === 1 ? [2, -min(h * 0.42, step)] : [i === 0 ? 0 : i - 1, 0];
+    else if (fork && i >= rank - 2) [k, lift] = [rank - 2, (i === rank - 1 ? 1 : -1) * min(h * 0.28, step * 0.7)];
+    return [x + w / 2 + (k - (long - 1) / 2) * step, mid + lift];
+  };
+  for (const [i, j, lines] of bonds) {
+    const [a, b] = [at(i), at(j)];
+    const flat = a[1] === b[1];
+    for (let k = 0; k < lines; k++) {
+      const off = flat ? (k - (lines - 1) / 2) * max(r * 0.75, 1.4) : 0;
+      polyline(c, [[a[0], a[1] + off], [b[0], b[1] + off]], ink, r < 2 ? 0.8 : 1.1);
+    }
+  }
+  return nodes.map((l, i) => [l, at(i), r]);
+}
+function drawGroups(c, state) {
+  const { frame, theme, hues, keep, w } = state;
+  const on = arranged(state);
+  const small = w < 520;
+  const mine = new Map(); // the forces of this universe, by the group they have
+  for (const f of frame.forces) mine.set(f.kind, [...(mine.get(f.kind) ?? []), f]);
+  c.font = `${small ? 11 : 12}px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "left";
+  c.fillText(small ? "Charges that one particle can have at once:" : "How many charges of one force a particle can have at once", on.x, on.top + 11);
+  for (let k = 0; k < RANKS && on.tall > 26; k++) {
+    c.textAlign = "center";
+    c.fillText(String(k + 1), on.x + on.names + (k + 0.5) * on.cell, on.from - 5);
+  }
+  const line = (r) => on.from + r * on.tall;
+  // What the marks mean, in the room beside U(1).
+  if (on.tall > 34 && on.cell > 34) {
+    const [lx, ly] = [on.x + on.names + 1.25 * on.cell, line(0) + on.tall / 2 - (small ? 8 : 10)];
+    const words = [["ring", "a long root"], ["dot", "a short one"], ["half", "tells matter from its mirror image"]];
+    let px = lx;
+    words.forEach(([mark, text], k) => {
+      const [mx, my] = small ? [lx, ly - 6 + k * 14] : [px, ly + 8];
+      sign(c, mark, mx, my, theme);
+      c.font = `${small ? 11 : 12}px ${SANS}`;
+      c.textAlign = "left";
+      c.fillStyle = theme.soft;
+      c.fillText(text, mx + 9, my + 4);
+      px += 30 + 6.6 * text.length;
+    });
+  }
+  ["One charge", ...ROWS.map((r) => r.words)].forEach((words, r) => {
+    if (r) polyline(c, [[on.x, line(r)], [on.x + on.wide, line(r)]], theme.line, 1);
+    if (!small) {
+      c.textAlign = "left";
+      c.font = `13px ${SANS}`;
+      c.fillStyle = theme.ink;
+      c.fillText(words, on.x, line(r) + on.tall / 2 + 4);
+    }
+    if (r > 0 && r < 5) { // they never end
+      c.textAlign = "center";
+      c.font = `${small ? 14 : 18}px ${SERIF}`;
+      c.fillStyle = theme.ink;
+      c.fillText("…", on.x + on.wide - on.more / 2, line(r) + on.tall / 2 + 3);
+    }
+  });
+  for (const { name, box: [x, y, a, b] } of on.cells) {
+    const it = about(name);
+    const own = !it.same && mine.get(name);
+    const lit = frame.group === name;
+    if (lit || keep.group === name) { c.fillStyle = theme.well; c.fillRect(x + 1, y + 1, a - 2, b - 2); }
+    if (lit) { c.strokeStyle = theme.strong; c.lineWidth = 1.6; c.strokeRect(x + 1.5, y + 1.5, a - 3, b - 3); }
+    const ink = it.same ? theme.soft : theme.ink;
+    const size = min(a / 4.1, small ? 13 : 16);
+    c.textAlign = "center";
+    c.font = `${own ? "600 " : ""}${size}px ${SERIF}`;
+    c.fillStyle = own ? hues?.force(own[0].name) ?? theme.strong : ink;
+    c.fillText(name.replace(/^([GFE])(\d)$/u, (_, l, d) => l + "₀₁₂₃₄₅₆₇₈"[d]), x + a / 2, y + (b > 31 ? min(b * 0.34, 22) : b / 2 + 5));
+    if (own && b > 30) polyline(c, [[x + a * 0.2, y + min(b * 0.34, 22) + 4], [x + a * 0.8, y + min(b * 0.34, 22) + 4]], hues?.force(own[0].name) ?? theme.strong, 2);
+    if (it.same) {
+      c.font = `${min(a / 5.2, small ? 10 : 12)}px ${SANS}`;
+      c.fillStyle = theme.soft;
+      if (b > 30) c.fillText(`= ${it.same === "SU(2) twice" ? "2 SU(2)" : it.same}`, x + a / 2, y + b * 0.72);
+      continue;
+    }
+    if (b > 40) for (const [long, [px, py], r] of diagram(c, it, [x + 2, y + b * 0.4, a - 4, b * 0.3], theme.soft) ?? []) disc(c, px, py, r, long ? theme.paper : theme.ink, theme.ink, r < 2 ? 0.9 : 1.2);
+    c.font = `${min(a / 5, 11.5)}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.textAlign = "center";
+    if (b > 52 || (b < 40 && b > 31)) {
+      const text = a > 62 ? `${it.bosons} boson${it.bosons === 1 ? "" : "s"}` : String(it.bosons);
+      c.fillText(text, x + a / 2, y + b - 6);
+      if (it.chiral && name !== "U(1)" && b > 52) sign(c, "half", x + a / 2 + (a > 62 ? 3 * text.length + 9 : 14), y + b - 10, theme);
+    }
+  }
+  if (!on.strip) return;
+  const [sx, sy, sw, sh] = on.strip;
+  c.textAlign = "left";
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  const forces = [...frame.forces].map((f) => `${f.short} ${f.kind}`).join(", ");
+  const it = frame.group && about(frame.group);
+  const text = it ? (it.same ? `${it.name} is ${it.same}` : `${it.name}: ${it.bosons} boson${it.bosons === 1 ? "" : "s"}, smallest matter with ${it.smallest} state${it.smallest === 1 ? "" : "s"}`) : small ? `Underlined: ${[...frame.forces].map((f) => f.kind).join(", ")} of this universe` : `Underlined are those of this universe: ${forces}`;
+  c.fillText(cut(c, text, on.button ? sw - 150 : sw), sx, sy + sh / 2 + 5);
+  if (on.button) {
+    const [bx, by, bw, bh] = on.button;
+    c.fillStyle = keep.group === "add" ? theme.veil(0.2) : theme.veil(0.1);
+    c.fillRect(bx, by, bw, bh);
+    c.strokeStyle = theme.rule;
+    c.lineWidth = 1;
+    c.strokeRect(bx, by, bw, bh);
+    c.textAlign = "center";
+    c.fillStyle = theme.strong;
+    c.fillText("Add such a force", bx + bw / 2, by + bh / 2 + 4.5);
+  }
+}
+function cut(c, text, wide) {
+  if (c.measureText(text).width <= wide) return text;
+  const n = max(1, floor((text.length * wide) / c.measureText(text).width) - 1);
+  return `${text.slice(0, n)}…`;
+}
+/** The marks of the key: a ring, a dot, and a disc that is half full. */
+function sign(c, mark, x, y, theme) {
+  if (mark !== "half") return void disc(c, x, y, 3.2, mark === "dot" ? theme.ink : theme.paper, theme.ink, 1.2);
+  disc(c, x, y, 3.6, null, theme.soft, 1.1);
+  c.beginPath();
+  c.arc(x, y, 3.6, -Math.PI / 2, Math.PI / 2);
+  c.closePath();
+  c.fillStyle = theme.soft;
+  c.fill();
+}
+/** How many different ones are shown. */
+const shown = () => ceil([...new Set(["U(1)", ...ROWS.flatMap((r) => r.cells)])].filter((name) => name && !SAME[name]).length);
+return { RANKS, isU1, about, forceFor, told, arranged, groupAt, groupBeside, drawGroups, shown };
+})();
+
 // demos/parts/universe-view.js
 const m_demos_parts_universe_view_js = (() => {
-// The three pictures of demos/universe.js: the particles by their charge with a pair of scales for each condition, the strengths of the forces against energy, and the
-// Lagrangian. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
+// The pictures of demos/universe.js: the particles by their charge with a pair of scales for each condition, the strengths of the forces against energy, the
+// Lagrangian, and with universe-groups.js and clumping.js all symmetry groups and matter as it clumps. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
 
 const { axes, power } = m_demos_kit_axes_js;
 const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
 const { lagrangian, said, verdict } = m_demos_parts_universe_js;
 const { drawKey, huesOf, keyHigh, single, stripes } = m_demos_parts_universe_colours_js;
+const { drawClumping } = m_demos_parts_clumping_js;
+const { drawGroups, forceFor, groupAt, groupBeside } = m_demos_parts_universe_groups_js;
 const { Fraction } = m_js_gauge_js;
 
 const { PI, abs, ceil, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
@@ -53319,6 +54254,15 @@ function marks(c, names, hues, theme, x, y) {
   names.forEach((name, k) => { const px = x + (k - (names.length - 1) / 2) * 11; polyline(c, [[px - 4, y], [px + 4, y]], hues.force(name) ?? theme.ink, 3); });
 }
 const feltBy = (field) => [...field.reps.map((r) => r.force), ...Object.keys(field.charges ?? {}).filter((name) => field.charges[name].value !== 0)];
+/** A moon beside what could be dark matter. */
+function moon(c, x, y, r, theme) {
+  c.beginPath();
+  c.arc(x, y, r, 0.35 * PI, 1.65 * PI);
+  c.arc(x + 0.62 * r, y, 0.9 * r, 1.42 * PI, 0.58 * PI, true);
+  c.closePath();
+  c.fillStyle = theme.strong;
+  c.fill();
+}
 function chip(c, field, [x, y], size, first, { theme, hues, lit, dim, held, words, age = 1 }) {
   const grow = held ? 1.08 : 0.4 + 0.6 * min(1, age);
   const [w, h] = [size.w * grow, size.h * grow];
@@ -53328,6 +54272,7 @@ function chip(c, field, [x, y], size, first, { theme, hues, lit, dim, held, word
   const below = 15;
   dots(c, field, first, x - w / 2 + 5, y - h / 2 + 3, w - 10, h - below - 4, ink, hues?.states(field));
   if (hues?.felt) marks(c, feltBy(field), hues, theme, x, y - h / 2 + 0.5);
+  if (field.dark?.grade === "could") moon(c, x + w / 2 - 7, y - h / 2 + 8, 4.5, theme);
   c.textAlign = "center";
   c.font = `${field.scalar ? "italic " : ""}14px ${SERIF}`;
   c.fillStyle = ink;
@@ -53378,7 +54323,9 @@ function stage(c, state) {
   c.font = `13px ${SANS}`;
   c.fillStyle = theme.soft;
   const count = frame.conditions.length ? (tipped ? `${tipped} of ${frame.conditions.length} scales tip` : `${frame.conditions.length} of ${frame.conditions.length} scales level`) : "";
-  if (used + 24 + c.measureText(count).width < tw) c.fillText(count, tx + used + 16, ty + th - 11);
+  const could = fields.filter((f) => f.copies && f.dark?.grade === "could").map((f) => f.id);
+  const dark = could.length ? `${count ? ", " : ""}${could.length > 3 ? "several" : could.join(" or ")} could be dark matter` : "";
+  for (const words of [count + dark, count]) if (words && used + 24 + c.measureText(words).width < tw) { c.fillText(words, tx + used + 16, ty + th - 11); break; }
 
   // The particles by their charge.
   const [mx, my, mw, mh] = on.map;
@@ -53523,7 +54470,7 @@ function charted(state) {
   const room = under(state);
   const { lines, at, top } = frame;
   const small = h - head - room < 170;
-  const size = small ? [34, head + 8, w - 34 - 46, h - head - room - 8 - 20] : [58, head + 26, w - 58 - 92, h - head - room - 26 - 48];
+  const size = small ? [34, head + 8, w - 34 - 46, h - head - room - 8 - 20] : [58, head + 32, w - 58 - 92, h - head - room - 32 - 48];
   const low = at - 4 < 0 ? max(at - 4, -2) : at - 4;
   const by = (name) => (params.charges !== "written" && frame.scales?.[name]?.value) || 1;
   const starts = frame.forces.map((f) => f.inverse * by(f.name));
@@ -53547,6 +54494,20 @@ function strengths(c, state) {
   c.rect(x, y, a, b);
   c.clip();
   if (!small) polyline(c, [[on.x(frame.at), y], [on.x(frame.at), y + b]], theme.line, 1, [3, 4]);
+  const { gravity } = frame;
+  const falls = gravity.points?.filter(([l, v]) => l <= top + 0.3 && v <= 1.3 * high);
+  if (gravity.end !== null && gravity.end < top) { // where gravity is as strong as can be nobody knows what holds
+    const from = on.x(gravity.end);
+    c.fillStyle = theme.veil(0.07);
+    c.fillRect(from, y, x + a - from, b);
+    if (!small && x + a - from > 120) {
+      c.textAlign = "center";
+      c.fillStyle = theme.soft;
+      c.fillText("Nobody knows", (from + x + a) / 2, y + b / 2 - 4);
+      c.fillText("what holds here", (from + x + a) / 2, y + b / 2 + 13);
+    }
+  }
+  if (falls?.length > 1) polyline(c, falls.map(([l, v]) => [on.x(l), on.y(v)]), theme.strong, small ? 1.5 : 2.5);
   frame.lines.forEach(({ name, points }, k) => {
     const lit = keep.pull?.name === name || keep.over === name;
     polyline(c, points.map(([l, v]) => [on.x(l), on.y(v * by(name))]), hues?.force(name) ?? (lit ? theme.strong : theme.ink), lit ? 3 : small ? 1.5 : 2, DASHES[k % DASHES.length]);
@@ -53561,13 +54522,18 @@ function strengths(c, state) {
     if (inner.at(-1)[0] >= top && cut > 0 && cut <= high) return { name, px: x + a + 6, py: on.y(cut), away: "left" };
     return { name, ...leaves(inner, on, frame.at) };
   });
+  if (falls?.length > 1) {
+    const [l] = falls.at(-1);
+    const cut = l >= top - 0.05 ? at(falls, top) : null;
+    ends.push(cut !== null && cut > 0 ? { name: "gravity", px: x + a + 6, py: on.y(cut), away: "left" } : { name: "gravity", px: on.x(gravity.end) + 6, py: y + b - 14, away: "start" });
+  }
   const side = ends.filter((e) => e.away === "left").sort((p, q) => p.py - q.py);
   for (let i = 1; i < side.length; i++) side[i].py = max(side[i].py, side[i - 1].py + (small ? 11 : 15));
   c.font = `${small ? 11 : 13}px ${SANS}`;
   for (const e of ends) {
     c.textAlign = e.away;
-    c.fillStyle = hues?.force(e.name) ?? theme.ink;
-    c.fillText(fitted(c, frame.forces.find((f) => f.name === e.name).short, small ? 42 : 86), e.px, e.py + 4);
+    c.fillStyle = (e.name === "gravity" ? null : hues?.force(e.name)) ?? theme.ink;
+    c.fillText(fitted(c, e.name === "gravity" ? "gravity" : frame.forces.find((f) => f.name === e.name).short, small ? 42 : 86), e.px, e.py + 4);
   }
   if (small) return;
   const meet = state.params.charges === "written" ? frame.meet.filter((m) => ![m.one, m.two].some((n) => frame.forces.find((f) => f.name === n).abelian)) : frame.meet; // with no size for a charge, where its line crosses another means nothing
@@ -53591,7 +54557,13 @@ function strengths(c, state) {
     c.font = `12px ${SANS}`;
     c.textAlign = "right";
     c.fillStyle = theme.soft;
-    c.fillText(scaled_.map(([n, s]) => `${frame.forces.find((f) => f.name === n).short}: 1/α × ${s.text}`).join(", "), x + a - 8, y + 16);
+    c.fillText(scaled_.map(([n, s]) => `${frame.forces.find((f) => f.name === n).short}: 1/α × ${s.text}`).join(", "), min(x + a, falls?.length > 1 ? on.x(falls[0][0]) : Infinity) - 8, y + 16);
+  }
+  if (gravity.why) {
+    c.font = `12px ${SANS}`;
+    c.textAlign = "right";
+    c.fillStyle = theme.soft;
+    c.fillText("No line for this gravity", x + a - 8, y + (scaled_?.length ? 32 : 16));
   }
 }
 const pairOf = (frame, { one, two }) => [one, two].map((n) => frame.forces.find((f) => f.name === n).short).join(" and ");
@@ -53620,15 +54592,31 @@ function written(c, state) {
   const least = beside ? 250 : 0;
   const before = 0.4 + maths(c, "ℒ =", 0, 0, 100, null) / 100; // for one of the size of the letters
   const rows = lines.map((l) => (beside || !l.words ? 1.75 : 2.7));
-  const total = rows.reduce((s, v) => s + v, 0);
-  const size = clamp(min((a - least - (beside ? 30 : 0)) / (wide + before), b / total), 7, beside ? 19 : 21);
+  const all = rows.reduce((s, v) => s + v, 0);
+  // Many lines in a picture that is not wide enough for words beside them stand in two columns, or they would be too small to read.
+  const half = !beside && a >= 540 && b / all < 13;
+  const first = rows.findIndex((_, k) => rows.slice(0, k + 1).reduce((s, v) => s + v, 0) >= all / 2) + 1; // how many are in the first column
+  const total = half ? rows.slice(0, first).reduce((s, v) => s + v, 0) : all;
+  const across = half ? (a - 16) / 2 : a;
+  const size = clamp(min((across - least - (beside ? 30 : 0)) / (wide + before), b / total), 7, beside ? 19 : 21);
   const lead = before * size;
-  let py = y + max(0, (b - total * size) / 2);
-  return { x, lead, size, column: beside ? x + lead + wide * size + 30 : null, right: x + a, lines: lines.map((l, k) => { const box = [x, py, a, rows[k] * size]; py += rows[k] * size; return { ...l, box }; }) };
+  const from = y + max(0, (b - total * size) / 2);
+  let py = from;
+  return {
+    x, lead, size, column: beside ? x + lead + wide * size + 30 : null, right: x + a,
+    lines: lines.map((l, k) => {
+      const second = half && k >= first;
+      if (half && k === first) py = from;
+      const box = [second ? x + across + 16 : x, py, across, rows[k] * size];
+      py += rows[k] * size;
+      return { ...l, box };
+    }),
+  };
 }
 function equation(c, state) {
   const { theme, hues, frame, keep } = state;
   const on = written(c, state);
+  keep.lines = on.lines;
   c.textAlign = "left";
   maths(c, "ℒ =", on.x, on.lines[0].box[1] + 1.15 * on.size, on.size, theme.strong);
   for (const l of on.lines) {
@@ -53661,7 +54649,9 @@ function draw(c, given) {
   const state = { ...given, hues: huesOf(given) };
   const { h, w, room = 0, hues, theme } = state;
   if (hues && keyHigh(state)) drawKey(c, 14, h - room - keyHigh(state), w - 24, hues, theme);
-  ({ balance: stage, forces: strengths, lagrangian: equation })[state.params.show](c, state);
+  const { show } = state.params;
+  if (show === "groups" || show === "clumping") (show === "groups" ? drawGroups : drawClumping)(c, { ...state, room: under(state) });
+  else ({ balance: stage, forces: strengths, lagrangian: equation })[show](c, state);
 }
 const chart = (c, state) => strengths(c, { ...state, hues: huesOf(state), keyless: true, hands: false, keep: {} });
 
@@ -53683,9 +54673,9 @@ const pointAt = (state, p) => {
   const reach = p.touch ? 30 : 18;
   return state.frame.forces.map((f) => ({ name: f.name, by: on.by(f.name), far: hypot(p.x - on.x(state.frame.at), p.y - on.y(min(f.inverse * on.by(f.name), on.high))) })).filter((f) => f.far < reach).sort((a, b) => a.far - b.far)[0];
 };
-/** Which line of the Lagrangian is under a point. It is measured as `Recorder` does, near enough. */
+/** Which line of the Lagrangian is under a point: as it was drawn, or before that as `Recorder` measures it, near enough. */
 const rough = { font: "", measureText(text) { return { width: 0.5 * parseFloat(/([\d.]+)px/.exec(this.font)[1]) * [...text].length }; }, fillText() {} };
-const lineAt = (state, p) => written(rough, state).lines.find((l) => inside(l.box, p));
+const lineAt = (state, p) => (state.keep?.lines ?? written(rough, state).lines).find((l) => inside(l.box, p));
 
 const hand = {
   scroll: "free",
@@ -53701,6 +54691,13 @@ const hand = {
     if (params.show === "lagrangian") {
       const l = lineAt(state, p);
       if (l?.field) tell(view, "pick", l.field === frame.picked ? null : l.field);
+      return "loose";
+    }
+    if (params.show === "clumping") return false;
+    if (params.show === "groups") {
+      const it = groupAt({ ...state, room: under(state) }, p);
+      if (it?.add) tell(view, "force", "add", forceFor(frame.group));
+      else tell(view, "look", !it || it.name === frame.group ? null : it.name);
       return "loose";
     }
     const on = layout(state);
@@ -53769,20 +54766,28 @@ const hand = {
   },
   over(p, state) {
     const { keep, params } = state;
-    const was = JSON.stringify([keep.near, keep.over, keep.line]);
+    const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group]);
+    const group = params.show === "groups" ? groupAt({ ...state, room: under(state) }, p) : null;
+    keep.group = group?.add ? "add" : group?.name;
     keep.near = params.show === "balance" ? trayed(state).findIndex((it) => inside(it.box, p)) : -1;
     keep.over = params.show === "forces" ? pointAt(state, p)?.name : undefined;
     const l = params.show === "lagrangian" ? lineAt(state, p) : null;
     keep.line = l?.field ?? l?.force;
-    return JSON.stringify([keep.near, keep.over, keep.line]) !== was;
+    return JSON.stringify([keep.near, keep.over, keep.line, keep.group]) !== was;
   },
   leave(_, { keep }) {
     keep.near = -1;
-    keep.over = keep.line = undefined;
+    keep.over = keep.line = keep.group = undefined;
   },
   /** Left and right go from particle to particle, up and down change the charge of the one that is picked, + and − how often it is there, and Delete takes it out. */
   key(key, { frame, params }, view) {
-    if (params.show === "forces") return false;
+    if (params.show === "forces" || params.show === "clumping") return false;
+    if (params.show === "groups") {
+      if (/^Arrow/u.test(key)) return tell(view, "look", groupBeside(frame.group ?? "", key)), true;
+      if (key === "Escape" && frame.group) return tell(view, "look", null), true;
+      if (key === "Enter" && frame.group && forceFor(frame.group)) return tell(view, "force", "add", forceFor(frame.group)), true;
+      return false;
+    }
     const { fields, picked, axis, grain } = frame;
     const k = fields.findIndex((f) => f.id === picked);
     const field = fields[k];
@@ -54064,6 +55069,7 @@ const m_demos_parts_universe_tools_js = (() => {
 // and the numbers and the file for those who want them. Plain elements, in the site's own style. Only the site calls this, so it is also what keeps a universe over a reload.
 
 const { GROUPS, FORCES_MOST, FIELDS, abelianOf, choices, fate, file, forceOf, isU1, latex, simpleOf } = m_demos_parts_universe_js;
+const { massText } = m_demos_parts_universe_dark_js;
 const { power } = m_demos_kit_axes_js;
 const { make, put, typing } = m_demos_kit_controls_js;
 
@@ -54246,21 +55252,22 @@ function fieldRows(parent, act) {
 
 /** The table of charges, and every condition with what each particle brings. */
 function numbers(parent) {
-  const [a, b, c] = ["What each particle feels", "What each scale weighs", "One loop: dg/d ln μ = b g³/16π²"].map((title) => {
+  const [a, b, c, d] = ["What each particle feels", "What each scale weighs", "One loop: dg/d ln μ = b g³/16π²", "What could be dark matter"].map((title) => {
     const e = make("div", "", parent);
     make("h3", "", e, title);
     return make("table", "readings", make("div", "sideways", e));
   });
   let was = "";
-  return ({ fields, conditions, forces, meet, scales }) => {
+  return ({ fields, conditions, forces, meet, scales, gravity }) => {
     const sized = (name) => `${forceOf(name).short}${(scales?.[name]?.text ?? "1") === "1" ? "" : ` × ${scales[name].text}`}`;
-    const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), conditions, forces, meet, scales]);
+    const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), conditions, forces, meet, scales, gravity]);
     if (key === was) return;
     was = key;
-    table(a, ["", ...forces.map((f) => f.short), "states", "copies"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies)]));
+    table(a, ["", ...forces.map((f) => f.short), "states", "copies", "mass of its own"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies), f.mass ? massText(f.mass) : ""]));
     table(b, ["", "sum", "from"], conditions.map((q) => [q.label, `${q.sum}${q.ok ? "" : q.kind === "global" ? ", odd" : ", not 0"}`, q.shares.map((s) => `${s.field} ${s.text}`).join(", ") || "nothing"]));
-    table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `${energy(v)} GeV`).join(", ") || "never"])
-      .concat(meet.map((m) => [`${sized(m.one)} = ${sized(m.two)}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`])));
+    table(d, ["", "", "because"], fields.map((f) => [f.id, f.dark ? { could: "it could", hardly: "hardly", no: "no" }[f.dark.grade] : "can't be told", f.dark?.why ?? "how these forces break decides it"]));
+    table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.later ? `${f.b}, above ${f.later.from} ${f.later.b}` : f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `${energy(v)} GeV`).join(", ") || "never"])
+      .concat(meet.map((m) => [`${sized(m.one)} = ${sized(m.two)}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`]), gravity.end === null ? [] : [["gravity, 1/GE²", "", "", `1/α = 1 at ${energy(gravity.end)} GeV`]]));
   };
 }
 function table(e, head, rows) {
@@ -54341,14 +55348,18 @@ return { bench };
 const m_demos_universe_js = (() => {
 // Build your own universe: choose its forces and its particles, and see at once whether it holds together. For every condition that a quantum theory of forces has to
 // meet there is a pair of scales. js/gauge.js works them out, demos/parts/universe.js has the presets and the words, demos/parts/universe-view.js the pictures and the
-// hand, demos/parts/universe-tools.js the controls that only the site has, and docs/universe.md what it all means.
+// hand, demos/parts/universe-dark.js the ideas for dark matter and gravity, universe-groups.js the chart of all symmetry groups, clumping.js how matter clumps,
+// demos/parts/universe-tools.js the controls that only the site has, and docs/universe.md what it all means.
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { Fraction, representation } = m_js_gauge_js;
-const { UNIVERSES, WEIGHS, abelianOf, add, addForce, change, changeForce, families, fate, forceOf, judge, listed, mirrored, opened, readRep, remove, removeForce, simpleOf, strength, tray, universe, verdict } = m_demos_parts_universe_js;
+const { UNIVERSES, WEIGHS, abelianOf, add, addForce, change, changeForce, families, fate, forceOf, judge, listed, mirrored, opened, readRep, remove, removeForce, scaleOf, simpleOf, strength, tray, universe, verdict } = m_demos_parts_universe_js;
 const { chart, draw, hand } = m_demos_parts_universe_view_js;
 const { SCHEMES } = m_demos_parts_universe_colours_js;
+const { DARK, GRAVITY, LARGE, massText, withDark, withoutDark } = m_demos_parts_universe_dark_js;
+const { told } = m_demos_parts_universe_groups_js;
+const { Clumping, FILM, aged } = m_demos_parts_clumping_js;
 const { bench } = m_demos_parts_universe_tools_js;
 
 const { abs, cos, exp, floor, max, min, sign, sin, sqrt } = Math;
@@ -54375,29 +55386,59 @@ class Universe {
   beams = new Map(); // of each pair of scales: where its beam was, how fast it moved, when, and where it goes
   born = new Map(); // when each particle came
   glide = new Map(); // where a particle was before its charge changed, and when
+  group = null; // the symmetry group that is looked at
+  clumps = null;
   #known = null;
-  constructor(params) {
+  #random;
+  #calm = 0; // when all but the film is at rest
+  get end() { return max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
+  constructor(params, { random = () => 0.5 } = {}) {
     this.params = params;
-    this.full = universe(params.universe, params.families);
+    this.#random = random;
+    this.full = this.#made();
     this.axis = abelianOf(this.full)[0] ?? null;
     this.grain = grainOf(this.full);
     this.now = { ...this.full, fermions: {}, scalars: {} };
     this.#show();
+    this.#film();
+  }
+  #made() {
+    const { universe: it, missing } = withDark(universe(this.params.universe, this.params.families), this.params.dark);
+    this.missing = missing;
+    return it;
+  }
+  /** Starts the film of clumping matter where that is what shows. */
+  #film() {
+    if (this.params.show !== "clumping" || this.clumps) return;
+    this.clumps = new Clumping(this.#random);
+    this.reel = 0; // seconds of it that have been shown
+  }
+  /** The film once more, from other ripples. */
+  sky() {
+    this.clumps = null;
+    this.#film();
+  }
+  /** Looks at a symmetry group, by its name in the chart, or at none. */
+  look(name) {
+    this.group = name;
+    this.refused = null;
   }
   /** What comes by itself, until a hand does something: the particles one after the other, and then one of them has its charge changed and put back. */
   #show() {
     const { full } = this;
     const ids = [...Object.keys(full.fermions).map((id) => ["fermions", id]), ...Object.keys(full.scalars).map((id) => ["scalars", id])];
     const gap = min(0.75, 4.4 / max(ids.length, 1));
-    this.script = ids.map(([kind, id], k) => ({ t: 0.5 + k * gap, do: () => { this.now = { ...this.now, [kind]: { ...this.now[kind], [id]: full[kind][id] } }; this.born.set(id, this.t); } }));
+    const comes = ([kind, id]) => { if (!this.now[kind][id]) { this.now = { ...this.now, [kind]: { ...this.now[kind], [id]: full[kind][id] } }; this.born.set(id, this.t); } };
+    const pair = ([kind, id]) => ids.filter(([k, o]) => k === kind && full[kind][id].mass && full[k][o].mass === full[kind][id].mass); // two that share a mass come together
+    this.script = ids.map((it, k) => ({ t: 0.5 + k * gap, do: () => [it, ...pair(it)].forEach(comes) }));
     const all = 0.5 + ids.length * gap + 1.8;
-    this.end = all;
-    const id = Object.keys(full.fermions).at(-1);
+    this.#calm = all;
+    const id = Object.keys(full.fermions).filter((it) => !full.fermions[it].mass).at(-1); // a mass of its own holds a charge fast
     if (id && this.axis && judge(full).free) {
       const charge = Fraction.of(full.fermions[id][this.axis] ?? 0);
       const to = (k) => () => { this.#from(id); this.now = change(full, id, { [this.axis]: String(charge.plus(`${k}/${this.grain}`)) }); this.picked = k ? id : null; };
       this.script.push(...[-1, -2, -3].map((k, i) => ({ t: all + 0.3 * i, do: to(k) })), ...[-2, -1, 0].map((k, i) => ({ t: all + 3 + 0.3 * i, do: to(k) })));
-      this.end = all + 6.2;
+      this.#calm = all + 6.2;
     }
     this.#weigh();
   }
@@ -54410,7 +55451,9 @@ class Universe {
     return g && g.axis === this.axis ? value + (g.was - value) * exp(-14 * (this.t - g.at)) : value;
   }
   get judged() {
-    if (this.#known?.of !== this.now || this.#known.top !== this.params.top) this.#known = { of: this.now, top: this.params.top, is: judge(this.now, { top: this.params.top }) };
+    const { top, gravity, dimensions } = this.params;
+    const by = `${top} ${gravity} ${dimensions}`;
+    if (this.#known?.of !== this.now || this.#known.by !== by) this.#known = { of: this.now, by, is: judge(this.now, { top, gravity, dimensions }) };
     return this.#known.is;
   }
   /** Where a beam is, and how fast it moves: a swing that dies away. */
@@ -54442,26 +55485,31 @@ class Universe {
       this.#weigh();
     }
     this.t = to;
+    if (this.params.show === "clumping") this.clumps.to((this.reel += by) / FILM);
   }
   set(params, changed) {
     if (changed.includes("universe")) return false;
-    if (changed.includes("families")) {
+    if (changed.includes("families") || changed.includes("dark")) {
       if (this.touched) {
+        const was = this.params;
+        const next = withDark(families(withoutDark(this.full), was.families, params.families), params.dark);
+        this.missing = next.missing;
         this.#keep("families");
-        this.now = this.full = families(this.full, this.params.families, params.families);
+        this.#take(next.universe);
       } else {
         this.params = params;
-        this.full = universe(params.universe, params.families);
+        this.full = this.#made();
         for (const kind of ["fermions", "scalars"]) this.now = { ...this.now, [kind]: Object.fromEntries(Object.keys(this.now[kind]).map((id) => [id, this.full[kind][id]])) };
         this.script = [];
         this.now = this.full;
         this.picked = null;
         for (const id of [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)]) if (!this.born.has(id)) this.born.set(id, this.t);
       }
-      this.end = max(this.t + CALM, this.touched ? 0 : this.end);
+      this.#calm = max(this.t + CALM, this.touched ? 0 : this.#calm);
     }
     this.params = params;
     this.#weigh();
+    this.#film();
     return true;
   }
 
@@ -54507,7 +55555,7 @@ class Universe {
     if (!abelianOf(next).includes(this.axis)) this.axis = abelianOf(next)[0] ?? null;
     this.#weigh();
     if (this.weighed && !this.beams.has(this.weighed)) this.weighed = null;
-    this.end = this.t + CALM;
+    this.#calm = this.t + CALM;
   }
   pick(id) {
     this.#begin();
@@ -54515,7 +55563,7 @@ class Universe {
     this.picked = id;
     this.refused = null;
     if (id) this.weighed = null;
-    this.end = this.t + CALM;
+    this.#calm = this.t + CALM;
   }
   weigh(id) {
     this.#begin();
@@ -54523,7 +55571,7 @@ class Universe {
     this.weighed = id;
     this.refused = null;
     if (id) this.picked = null;
-    this.end = this.t + CALM;
+    this.#calm = this.t + CALM;
   }
   /** Another charge along the picture's height: the next one, or the one named. */
   turnTo(name = null) {
@@ -54531,13 +55579,13 @@ class Universe {
     const all = abelianOf(this.full);
     this.axis = name ?? all[(all.indexOf(this.axis) + 1) % all.length] ?? null;
     this.#weigh();
-    this.end = this.t + CALM;
+    this.#calm = this.t + CALM;
   }
   /** Puts in a particle, in as many copies as there are families if it is matter. One that is there already gets that many more. */
   put(spec, scalar, charges = {}) {
     const all = { ...spec, ...Object.fromEntries(Object.entries(charges).filter(([, v]) => v !== "0")) };
     const kind = scalar ? "scalars" : "fermions";
-    const copies = scalar ? 1 : this.params.families;
+    const copies = scalar || all.weak === "3" ? 1 : this.params.families; // a triplet is no part of a family of ours
     let to;
     const done = this.#do((u) => {
       const alike = Object.entries(u[kind]).find(([, it]) => !it.mass && !it.real && it.hand !== "right" && same(u, it, all));
@@ -54623,6 +55671,7 @@ class Universe {
       tilt: Object.fromEntries([...this.beams].map(([id, beam]) => [id, this.#beam(beam)[0]])),
       tray: this.#tray(), order: [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)],
       universe: this.full, coming: this.now !== this.full && this.script.length > 0 && !this.touched,
+      missing: this.missing, group: this.group, clumps: this.params.show === "clumping" ? this.clumps.frame() : null,
     };
   }
 }
@@ -54631,13 +55680,34 @@ function same(u, a, b) {
   return Object.keys(u.group).every((name) => (abelianOf(u).includes(name) ? Fraction.of(a[name] ?? 0).is(b[name] ?? 0) : String(a[name] ?? "1") === String(b[name] ?? "1")));
 }
 
-const PLAIN = { universe: "ours", families: 3 };
+/** A setting that shows only beside the pictures that it changes most. It holds in all of them. */
+const beside = (...views) => ({ when: ({ show }) => views.includes(show) });
+const PLAIN = { universe: "ours", families: 3, dark: "none", gravity: "einstein" };
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 /** What a picked particle is, in a sentence. */
 function described(f, frame) {
   const feels = [...f.reps.map((r) => `the ${forceOf(r.force).words} as a ${r.text}`), ...Object.entries(f.charges).filter(([, q]) => q.value !== 0).map(([name, q]) => `${forceOf(name).words} with the charge ${q.text}`)];
   const states = f.dim * f.copies;
-  return `${f.id}: ${f.known ? `in our universe this is ${f.known}. ` : ""}${f.scalar ? "A scalar, so no scale weighs it. " : ""}${feels.length ? `It feels ${listed(feels)}. ` : "It feels no force at all. "}${f.dim} state${f.dim === 1 ? "" : "s"}${f.copies === 1 ? "" : `, ${f.copies} times over, so ${states}`}.${frame.axis && !f.scalar ? " Pull it up or down for another charge." : ""}`;
+  return `${f.id}: ${f.known ? `in our universe this is ${f.known}. ` : ""}${f.scalar ? "A scalar, so no scale weighs it. " : ""}${feels.length ? `It feels ${listed(feels)}. ` : "It feels no force at all. "}${f.dim} state${f.dim === 1 ? "" : "s"}${f.copies === 1 ? "" : `, ${f.copies} times over, so ${states}`}.${f.mass ? ` It has a mass of its own, ${massText(f.mass)}.` : ""}${suits(f)}${frame.axis && !f.scalar ? " Pull it up or down for another charge." : ""}`;
+}
+/** Whether it could be dark matter, in a sentence. For what we know well only where that is news. */
+function suits({ dark, known }) {
+  if (!dark || known) return dark?.grade === "could" ? ` It could be dark matter: ${dark.why}.` : "";
+  return { could: ` It could be dark matter: ${dark.why}.`, hardly: ` It could hardly be dark matter: ${dark.why}.`, no: ` It can't be dark matter: ${dark.why}.` }[dark.grade];
+}
+/** What the film of clumping matter shows now. */
+function film({ a, age, done }) {
+  if (done) return "Today. With dark matter there are clumps where galaxies can form. Without it, the same first ripples have hardly grown, and the gas is nearly as even as it was: no galaxies, no stars and nobody to look. That is one reason to think that dark matter is there.";
+  if (a < 1 / 1090) return `${capital(aged(age))} after the Big Bang. Light still holds the gas and keeps it from falling together. Dark matter doesn't feel light, so its faint ripples can grow already.`;
+  if (a < 0.1) return `${capital(aged(age))} after the Big Bang. Atoms have formed and light has let go of the gas. With dark matter it falls into the hollows that are there already. Without, it has to start from almost nothing.`;
+  return `${capital(aged(age))} after the Big Bang. Where there is more matter it pulls more in, and the clumps close in on themselves.`;
+}
+/** What gravity does among the other forces, in a sentence or two. */
+function pulls({ gravity }) {
+  if (gravity.which === "none") return " There is no gravity.";
+  if (gravity.why) return ` ${gravity.why}.`;
+  const near = gravity.level === null ? " Gravity grows with the energy" : ` Gravity is as strong as the others from about ${scaleOf(gravity.level)}`;
+  return gravity.which === "extra" ? `${near}, because it has room in ${gravity.n} more dimensions.` : `${near}, and at everyday energies far too weak for this chart.`;
 }
 
 const it_ = define({
@@ -54649,42 +55719,50 @@ const it_ = define({
   shape: "full",
   modes: "show",
   compact: true,
-  backends: ["js"],
+  backends: ["js", "rust"],
   thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
   params: {
-    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"]], "balance", { look: true }),
-    colours: choice("Colours", SCHEMES, "plain", { look: true }),
-    universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe),
-    families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, note: "Copies of each kind of matter. Nobody knows why ours has three." }),
-    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as the rest, and none of this can be trusted. The chart always reaches past the energy where the forces start." }),
+    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"]], "balance"),
+    colours: choice("Colours", SCHEMES, "plain", { look: true, ...beside("balance", "forces", "lagrangian", "groups") }),
+    universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe, beside("balance", "forces", "lagrangian", "groups")),
+    dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark, beside("balance", "lagrangian")),
+    gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity, beside("forces", "lagrangian")),
+    families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, ...beside("balance", "forces"), note: "Copies of each kind of matter. Nobody knows why ours has three." }),
+    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as can be, and nobody knows what holds beyond. The chart always reaches past the energy where the forces start." }),
+    dimensions: range("Extra dimensions", [2, 6, 1], 2, { advanced: true, whole: true, when: (p) => p.gravity === "extra", note: `They are small circles that only gravity feels. The line is drawn for the lowest scale that the LHC leaves, ${Object.entries(LARGE).map(([n, v]) => `${v / 1000} TeV for ${n}`).join(", ")}.` }),
     charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
       look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes 1/α three fifths as large. It counts only where the matter could be part of such a force.",
     }),
   },
   presets: {
     "Our universe": { ...PLAIN, show: "balance" },
+    "Find the dark matter": { ...PLAIN, universe: "unseen", show: "balance" },
     "Do our forces meet?": { ...PLAIN, show: "forces" },
     "Four colours, two families": { ...PLAIN, universe: "four", families: 2, show: "balance" },
     "So much matter that the strong force is weak": { ...PLAIN, families: 9, show: "forces" },
+    "Gravity with extra dimensions": { ...PLAIN, gravity: "extra", show: "forces", top: 8 },
+    "Matter clumps, with dark matter and without": { ...PLAIN, show: "clumping" },
+    "All symmetry groups": { ...PLAIN, show: "groups" },
     "The equation of our universe": { ...PLAIN, show: "lagrangian" },
     "The equation of one force": { ...PLAIN, universe: "georgi", show: "lagrangian" },
   },
   clock: { unit: "s", pace: () => 1, step: 0.25, rest: null, hold: false },
-  still: (p) => 5.9 + (p.universe === "empty" ? -4 : 0),
-  simulate: (params) => new Universe(params),
+  still: (p) => (p.show === "clumping" ? FILM : 5.9 + (p.universe === "empty" ? -4 : 0)),
+  simulate: (params, { random }) => new Universe(params, { random }),
   readings: ({ free, conditions, forces, states }) => ({
     possible: free ? 1 : 0, scales: conditions.length, tipped: conditions.filter((c) => !c.ok).length, states, ...Object.fromEntries(forces.map((f) => [`b_${f.name}`, f.slope])),
   }),
   buttons: [
-    { label: "Undo", act: "undo", off: ({ undone }) => !undone },
+    { label: "Undo", act: "undo", off: ({ undone }) => !undone, when: ({ show }) => show !== "clumping" },
+    { label: "Another sky", act: "sky", when: ({ show }) => show === "clumping" },
   ],
 
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "Three pictures of one universe. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle. Arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
+      label: "Five pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
     }),
-    chart: canvas(chart, { label: "The strength of each force against energy, as 1 over α" }),
+    chart: canvas(chart, { label: "The strength of each force and of gravity against energy, as 1 over α" }),
   },
 
   words: [
@@ -54698,15 +55776,31 @@ const it_ = define({
     const tipped = f.conditions.filter((c) => !c.ok);
     const field = f.fields.find((it) => it.id === f.picked);
     const scale = f.conditions.find((c) => c.id === f.weighed);
+    const could = f.fields.filter((it) => it.copies && it.dark?.grade === "could").map((it) => it.id);
     const story = () => {
       if (f.refused) return `That doesn't work: ${f.refused}.`;
+      if (f.clumps) return film(f.clumps);
+      if (p.show === "groups") return f.group ? told(f.group) : "Every force rests on a symmetry, and these are all that there can be: four families that go on for ever, five that belong to none, and U(1). Tap one to see what it is, and add it to your universe.";
       if (f.coming) return "Particle by particle, a universe comes together. Each one tips some scales, and only all of them together leave every scale level.";
+      if (f.missing) return `That kind of dark matter can't be here: ${f.missing}.`;
       if (field && f.touched) return `${says.short}. ${tipped.length ? `${says.why} ` : ""}${described(field, f)}`;
       if (scale) return `${WEIGHS[scale.kind](scale.factors)} ${scale.shares.length ? `Here: ${listed(scale.shares.map((s) => `${s.field} ${s.text}`))}. ` : "Nothing here feels it. "}${scale.kind === "global" ? `${scale.sum}, which is ${scale.ok ? "even" : "odd"}.` : `Together ${scale.sum}.`}`;
-      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker. " : ""}${f.meet.length ? "Where two lines cross, two forces are equally strong." : ""}${f.mixed ? " The charges of this matter join two U(1)s, so both lines end at the cross, together and before they reach 0." : ""}`;
-      if (p.show === "lagrangian") return "One line for each force and one for each particle. All that is above follows from it. Tap a line to pick its particle.";
+      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker." : ""}${f.meet.length ? " Where two lines cross, two forces are equally strong." : ""}${f.mixed ? " The charges of this matter join two U(1)s, so both lines end at the cross, together and before they reach 0." : ""}${pulls(f)}`;
+      if (p.show === "lagrangian") return `One line for each force and one for each particle. All that is above follows from it. Tap a line to pick its particle.${p.gravity === "einstein" ? "" : ` ${GRAVITY[p.gravity].about} ${GRAVITY[p.gravity].stand}`}`;
+      if (p.gravity !== "einstein" && p.dark === "none") return `${says.short}. ${GRAVITY[p.gravity].about} ${GRAVITY[p.gravity].stand}`;
+      if (p.dark !== "none") return `${says.short}. ${DARK[p.dark].about} ${DARK[p.dark].stand}`;
+      if (p.universe === "unseen") return `${says.short}. ${could.length ? `${listed(could)} could be the dark matter. Whether ${could.length > 1 ? "they are" : "it is"}, only experiments can tell.` : UNIVERSES.unseen.about}`;
       return `${says.short}. ${says.why}${f.touched ? "" : ` ${UNIVERSES[p.universe].about}`}`;
     };
+    if (f.clumps) {
+      const { a, age, rough } = f.clumps;
+      return {
+        story: story(), figure: [aged(age), "since the Big Bang"], bar: { value: Math.min(1, age / 13.8), mark: null },
+        key: "1/α of each force against energy: this belongs to the other pictures.",
+        rows: [["Size of the universe", a > 0.995 ? "as today" : `${1 / a > 10 ? Math.round(1 / a).toLocaleString("en-AU") : (1 / a).toFixed(1)} times smaller than today`],
+          ...[["dark", "Dark matter"], ["gas", "Gas with dark matter"], ["bare", "Gas without it"]].map(([key, words]) => [`${words}, lumpiness`, rough[key] ? String(Number(rough[key].toPrecision(2))) : "0"])],
+      };
+    }
     return {
       story: story(),
       figure: [f.conditions.length ? `${f.conditions.length - tipped.length} of ${f.conditions.length}` : "None", f.conditions.length ? `scale${f.conditions.length === 1 ? "" : "s"} level` : "scales, so none can tip"],
@@ -54714,12 +55808,18 @@ const it_ = define({
       key: `1/α of each force against energy, from 10^${floor(f.at - 4 < 0 ? max(f.at - 4, -2) : f.at - 4)} to 10^${f.top} GeV. The lower a line, the stronger the force.`,
       rows: [
         ["States of matter", String(f.states)],
-        ...f.forces.map((it) => [`${capital(it.short)}, ${it.kind}`, `b = ${it.b}, ${fate(it)}`]),
+        ["Could be dark matter", could.length ? listed(could) : "nothing here"],
+        ...f.forces.map((it) => [`${capital(it.short)}, ${it.kind}`, `b = ${it.b}, ${it.later ? `and ${it.later.b} above ${it.later.from}, ` : ""}${fate(it)}`]),
+        ["Gravity", f.gravity.end !== null ? `as strong as can be at ${scaleOf(f.gravity.end)}` : f.gravity.which === "none" ? "none" : "no line in the chart"],
       ],
     };
   },
   notes: [
     ["What the scales weigh", "A force acts on a quantum field through its bosons. Draw a triangle of matter with a boson at each corner: if the sum over all kinds of matter is not 0, the symmetry that the force rests on is broken by quantum physics, and chances no longer add up to 100%. This is called an anomaly. Each pair of scales is one such sum, with what counts as plus on one side and as minus on the other. The scales with gravity have two gravitons at the corners."],
+    ["Dark matter", "More than four fifths of all matter in our universe is dark: it pulls, and no light comes from it. Nobody knows what it is. A moon marks what could be it by the list alone: it has a state without electric charge and doesn't feel the strong force. “Dark matter” puts in one of six ideas and says how it stands with experiments. Whether a particle lasts long enough, and whether there would be the right amount of it, isn't worked out here."],
+    ["Gravity among the forces", "Gravity pulls at energy itself, so it grows with the square of the energy, while the other forces hardly change. That is why its line falls like a cliff near 10^19 GeV. Gravitons carry it, as photons carry light, and at low energies that is a sound quantum theory. Beyond the cliff nobody knows. “Gravity” has other ideas. MOND, which does without dark matter, has no quantum theory, so it has no line."],
+    ["All the symmetries", "Wilhelm Killing and Élie Cartan found around 1890 that there are no others. The little pictures are Dynkin diagrams, a complete description of each group. SU(3) is our strong force and SU(2) our weak one. The families go on for ever, and the chart stops at eight charges. Some small groups are the same as others, and say so."],
+    ["How matter clumps", "A flat piece of space 330 million light years wide, which grows with the universe, with 16 384 points for each kind of matter. Each pulls at all others. The first ripples are those that the afterglow of the Big Bang shows, the same in both universes. Real gas also has pressure, cools and makes stars, and that isn't in here. The two squares of gas are compared when their universes have the same size."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
     ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has."],
@@ -54728,7 +55828,7 @@ const it_ = define({
     ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order 1/α is a straight line against the logarithm of energy, and b in the figures is its slope, times 2π and turned over. In our universe the three lines come close to each other and miss."],
     ["What is made up", "The strengths of our three forces are measured, at the mass of the Z boson. Those of a new force are a guess, and so are the starting points of the theories at high energies, which are what our own forces would have there. Pull at them."],
     ["Physics or story", "“Can't exist” means: not as a quantum theory with just these fields and forces. A very heavy particle that is missing from the list could still save it, and people who find such a list look for one. “Holds together” means that every scale shown here is level, not that a full theory has been proved to exist. Whether such a universe has atoms, stars or anybody in it is not worked out here."],
-    ["What is left out", "Masses, and what matter and scalars do to each other. The Lagrangian names those terms and doesn't list them. Forces that break, as our weak force does at 246 GeV, run on here as if they didn't. Lines are to first order (one loop), so where they cross is good to a factor of ten or so. Where a line nears 0 the force is strong, and nothing here holds any more."],
+    ["What is left out", "Most masses, and what matter and scalars do to each other. The Lagrangian names those terms and doesn't list them. Forces that break, as our weak force does at 246 GeV, run on here as if they didn't. Lines are to first order (one loop), so where they cross is good to a factor of ten or so. Where a line nears 0 the force is strong, and nothing here holds any more."],
   ],
   tools: bench,
 });
