@@ -52,6 +52,17 @@ public function of the library is on this page and that every theorem named here
 | `Fourier.from_core`, `Fourier.to_core`, `fourier` | they undo each other and keep the weight | `Edges.fourier_core`, `Edges.fourier_back`, `Edges.fourier_weight` |
 | `InfiniteWell.k`, `InfiniteWell.mean_x`, `InfiniteWell.sigma_x`, `InfiniteWell.sigma_p`, `InfiniteWell.x_matrix`, `FiniteWell` | the signs of a centred well. The rest is `wells` with the letters changed | `Edges.centred_sign` |
 
+## cooling
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `trap`: `LightTrap.rates` | how each beam is divided among the three lines, the steady state of the optical Bloch equations for an atom at rest, and that no part is taken faster than $\gamma/2$ | `Cooling.share_light`, `Cooling.share_alike`, `Cooling.at_rest`, `Cooling.taken_most` |
+| `LightTrap.force`, `damping`, `stiffness` | slow atoms near the middle feel this friction and this spring, in every direction | `Cooling.slow_push`, `Cooling.force_rest`, `Cooling.damping_pos` |
+| `kT` | where the kicks of the photons and the friction balance, and where every mean energy goes | `Cooling.balance`, `Cooling.out_third`, `Cooling.warms` |
+| `coldest` | the lowest `kT` for its light, and at no other detuning | `Cooling.coldest_least`, `Cooling.coldest_only`, `Cooling.doppler_limit` |
+
+**Open:** which light saturates a *moving* atom. The formula goes between two limits that are right, and [the guide](../docs/laser-cooling.md#which-light-saturates-an-atom) holds it against the optical Bloch equations in numbers.
+
 ## density
 
 | Function | What is proved | Theorem |
@@ -428,6 +439,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `branches.js` | the weight of all branches with as many bright dots, and what tends to Born's rule and what does not | `Branches.histories`, `Branches.pile_left`, `Branches.born_rule`, `Branches.count_elsewhere` |
 | `collapse.js` | the loss of any body and of a solid ball, and its averages over directions and a flight | `Collapse.loss_shifted`, `BallPairs.loss_body`, `BallPairs.loss_ball`, `BallPairs.mean_apart`, `Collapse.directions`, `CollapseSums.erf_sum` |
 | `epr.js` | the least product of widths for its entangled pairs, and 1 for those that are not | `Ghost.entangled_product`, `Ghost.entangled_pure`, `Ghost.classical_product` |
+| `polarisers.js` | what a filter and a plate do to the four numbers is what they do to the field, for mixtures too. The row of any angles, an eighth, and all of the first filter's light in the limit of small steps. What plates do, and that they can be undone. The two ways out of the beam splitter add up to the light that came. A photon's chances multiply to the share of the beam. Open: `field`, whose phase is free | `Polarisers.filter_right`, `Polarisers.plate_right`, `Polarisers.filter_mix`, `Polarisers.row_eq`, `Polarisers.eighth`, `Polarisers.ladder_least`, `Polarisers.ladder_limit`, `Polarisers.half_wave`, `Polarisers.plate_across`, `Polarisers.split_whole`, `Polarisers.split_linear`, `Polarisers.photons` |
 | `gravity.js` | `known` is the pair's concurrence, above 0 exactly where it is entangled. The Bell test, the witness, and the best moment | `Gravity.turned_least`, `Gravity.entangled`, `Concurrence.conc_reached`, `Concurrence.not_entangled`, `BellTest.bell_bound`, `BellTest.bell_reached`, `Witness.witness_known`, `Witness.witness_mixture`, `BestMoment.most_top` |
 | `clock-schemes.js` | the six schemes: a clock in two places, three places, a late pulse, one that falls, two that travel, and the clouds of a squeezed ion | `Clock.part_sq`, `Clock.three_places`, `Clock.never_whole`, `ClockSchemes.late_pulse`, `ClockSchemes.falling_total`, `ClockSchemes.twin_home`, `Clouds.clouds_overlap`, `Clouds.slower` |
 | `standard-model.js`, `feynman-sandbox.js` | every vertex keeps charge, quarks and leptons, so every diagram does, and the equation of `strong` | `StandardModel.vertices_balance`, `StandardModel.diagram_balance`, `StandardModel.running_solves`, `StandardModel.running_one` |
@@ -453,6 +465,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `fluid-run.js`, `spectra.js`, `helium.js` | a grid and a step for which the fluid stays calm, colours that a screen can show, and the lattice of two beams | `FluidParts.lab_calm`, `FluidParts.density_for`, `LabWaves.light_shows`, `BestMoment.lattice_right`, `BestMoment.spins_right` |
 | `stern-gerlach.js`, `zeno.js` | every chain of magnets by its projectors, and a detector that misses by all its patterns | `SternGerlach.chain_right`, `SternGerlach.fly_right`, `Patchy.patchy_eq` |
 | `harper.js`, `hofstadter.js` | the hop in a field, the reach of the energies, the bands at half a flux quantum, the number of the large gap, and the most speed that an edge state has | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` |
+| `mot.js` | its shorter sum for slow atoms, the number of photons in a step, a step that is short enough, and helium atoms that vanish in pairs. The push is that of `cooling` | `Cooling.quick_right`, `Cooling.quick_sums`, `Cooling.drawn`, `Cooling.step_short`, `Cooling.pairs_right` |
 | `galton.js` | the walk of a wave down the pegs, and when it is the bell curve | `Galton.pure_chances`, `Galton.watched_bins`, `Galton.bell_only` |
 | `number-states.js` | what an answer teaches on average, and what leaks | `Photons.after_mean`, `Photons.worth_right`, `Photons.leaked_right`, `Photons.taken_mean` |
 | `hanbury-brown-twiss.js`, `hong-ou-mandel.js` | fermions are drawn with the chance of their determinant, and two other lines of light | `Fermions.slater`, `HomLines.square_right`, `HomLines.decay_right` |

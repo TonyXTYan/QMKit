@@ -27,6 +27,7 @@ import QMKitChecks.Colour
 import QMKitChecks.Concurrence
 import QMKitChecks.Continuum
 import QMKitChecks.Contracts
+import QMKitChecks.Cooling
 import QMKitChecks.Coupled
 import QMKitChecks.DarkMatter
 import QMKitChecks.Decay
@@ -114,6 +115,7 @@ import QMKitChecks.Pins
 import QMKitChecks.Plain
 import QMKitChecks.PlanckLine
 import QMKitChecks.Polarisation
+import QMKitChecks.Polarisers
 import QMKitChecks.Polylog
 import QMKitChecks.Pool
 import QMKitChecks.PoolOdds

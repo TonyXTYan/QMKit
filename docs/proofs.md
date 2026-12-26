@@ -268,6 +268,18 @@ The readings are proved for a table without edges. After one, the lab sets a mid
 
 The proof about the wave function has one axis. For two linked axes the kick is [derived with SymPy](../tests/symbolic/pool.py), and the rest is Bayes' rule (`read_bayes`, `read_square`). That balls hit as hard discs do is the lab's assumption. How far the exact waves are from it is worked out in numbers there, and most formulas once more [in the Wolfram Language](../tests/symbolic/pool.wls).
 
+## Laser cooling
+
+For [`cooling` and its lab](laser-cooling.md), in [`Cooling.lean`](../lean/QMKitChecks/Cooling.lean).
+
+- **How a beam is divided:** the shares of the three lines are the squares of the overlaps of circular light with the polarisations about the field at the atom (`share_light`). They add up to 1 (`share_whole`), and six beams together drive the three lines alike, whatever the field's direction (`share_alike`).
+- **How fast light is taken:** at rest as in the steady state of the optical Bloch equations (`at_rest`). No part of the light is taken faster than $\gamma/2$, however strong it is (`taken_most`).
+- **Slow atoms:** the push of the code's own sum over 18 parts, divided by $t$, tends to $-\alpha v - \kappa z$ for an atom at $t\cdot z$ with the speed $t\cdot v$, in every direction, with half of $\kappa$ across the axis of the coils and for beams of any width (`slow_push`). $\alpha$ is above 0 exactly for light below the line (`damping_pos`).
+- **Temperature:** kicks and friction balance at $kT$ (`balance`, with `out_third` for the photons that go out), and every mean energy goes there (`warms`). `coldest` is the lowest one for its light, no other detuning has it, and nothing is below $\hbar\gamma/2$ (`coldest_least`, `coldest_only`, `doppler_limit`).
+- **Only in the lab:** its shorter sum for slow atoms leaves out less than 0.16% of the light that counts (`quick_right`), the photons of a step have Poisson's chances (`drawn`), friction takes at most a fifteenth of a speed in a step (`step_short`), and helium atoms vanish in pairs as $-\beta n^2$ says (`pairs_right`).
+
+The rule for which light counts for a *moving* atom is not proved, because it is no theorem: it goes between two limits that are right. How far it is from the optical Bloch equations is [worked out in numbers](laser-cooling.md#which-light-saturates-an-atom).
+
 ## Energy levels on a grid
 
 For [`solve1d.eigen`](states.md#any-potential), which finds the levels of a matrix, not those of the Schrödinger equation. How far apart the two can be is proved in [`GridError.lean`](../lean/QMKitChecks/GridError.lean), and in the files named below.
@@ -418,6 +430,7 @@ What a lab works out itself, apart from the library, has its proofs too.
 - **Free flight:** one stroke is exact on the grid (`at_solves` in [`FreeFlight.lean`](../lean/QMKitChecks/FreeFlight.lean)), and the [far field](fourier-flight.md) tends to the momentum wave (`detector_limit`).
 - **The Rice–Mele pump:** a slow cycle carries one whole particle, if its loop goes round the point where the gap closes, and none if it does not (`pump_carries` in [`PumpIndex.lean`](../lean/QMKitChecks/PumpIndex.lean)).
 - **STIRAP:** the slower the transfer, the nearer it stays to the dark state, and with the Stokes pulse first it arrives (`stays_dark`, `delivery` in [`StirapRun.lean`](../lean/QMKitChecks/StirapRun.lean)).
+- **Three polarisers:** the four numbers that [the lab](polarisers.md) keeps follow the light's field through every filter and wave plate (`filter_right`, `plate_right` in [`Polarisers.lean`](../lean/QMKitChecks/Polarisers.lean)). A third filter lets at most an eighth through two that are crossed (`eighth`, `eighth_most`), many small steps lose nothing in the limit (`ladder_limit`), and the photons' chances multiply to the share of the bright beam (`photons`).
 - **Magnets, pegs and fermions:** the shares behind a chain of magnets are those of its projectors (`chain_right` in [`SternGerlach.lean`](../lean/QMKitChecks/SternGerlach.lean)). A Galton board gives the bell curve exactly if it is watched and the first peg does not interfere (`bell_only` in [`Galton.lean`](../lean/QMKitChecks/Galton.lean)). Atoms that keep apart are drawn with the chance of their determinant (`slater` in [`Fermions.lean`](../lean/QMKitChecks/Fermions.lean)).
 
 [The list of all functions](../lean/coverage.md#the-labs) has the rest, and what is still open.
