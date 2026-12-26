@@ -99,12 +99,13 @@ const DARKS = {
   portal: [[["carriers", 3], "dark matter, a scalar"], [["carriers", 3], "dark matter meets the Higgs field"]], hidden: [ODD, [null, "dark matter feels a force of its own"]],
 };
 /**
- * A scheme for a galaxy that turns: `shines` the colour of its stars and its gas, `dark` that of its halo, or null for grey, and the key. By weight stars and gas are nearly all quarks.
+ * A scheme for a galaxy that turns: `shines` the colour of its stars and its gas, `dark` that of its halo, or null for grey, and the key. Quarks stand
+ * for the protons and neutrons that stars and gas consist of, though most of that weight is energy of the strong force and not mass of quarks.
  * They shine as they feel the electromagnetic force, and have charged particles inside, though each has no charge as a whole.
  */
 function galaxyHues(colours, galaxy, theme) {
   const { matter, carriers, steps, bar, soft } = theme;
-  const [shines, words] = { particles: [matter[0], "stars and gas, by weight quarks"], forces: [carriers[0], "stars and gas shine by the electromagnetic force"], charge: [steps[2], "stars and gas have charges inside"] }[colours] ?? [];
+  const [shines, words] = { particles: [matter[0], "stars and gas, made of quarks"], forces: [carriers[0], "stars and gas shine by the electromagnetic force"], charge: [steps[2], "stars and gas have charges inside"] }[colours] ?? [];
   if (!shines) return null;
   const halo = galaxy?.dark ? (colours === "charge" ? [["bar"], "dark matter has no electric charge"] : DARKS[galaxy.given.dark][colours === "forces" ? 1 : 0]) : null;
   const dark = !halo?.[0] ? null : halo[0][0] === "bar" ? bar : theme[halo[0][0]][halo[0][1]];
