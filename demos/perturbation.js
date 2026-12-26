@@ -6,7 +6,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
 import { axes, decades, even, legend } from "./kit/axes.js";
 import { canvas } from "./kit/pictures.js";
-import { drawSheet, drawStrip, stripHeight } from "./parts/perturbed-equations.js";
+import { drawSheet, drawStrip, fitting, stripHeight } from "./parts/perturbed-equations.js";
 import { MOST, Perturbed, WELLS, cells, levelsOf, strongest } from "./parts/perturbed.js";
 
 const { PI, abs, cos, hypot, max, min, round, sin, sqrt } = Math;
@@ -62,11 +62,12 @@ function maps([x, y, w, h]) {
 /** The frame of a chart inside its part. */
 const inner = ([x, y, w, h]) => ({ x: x + 42, y: y + 2 * TITLE + 2, w: max(20, w - 50), h: max(20, h - 2 * TITLE - 36) });
 
-const title = (c, theme, words, x, y) => {
+/** Words over a picture. A list has the same in fewer words, for where `most` pixels are too few for the first. */
+const title = (c, theme, words, x, y, most = Infinity) => {
   c.font = `12px ${SANS}`;
   c.textAlign = "left";
   c.fillStyle = theme.soft;
-  c.fillText(words, x, y);
+  c.fillText(fitting(c, [words].flat(), most), x, y);
 };
 const clipped = (c, [x, y, w, h], what) => {
   c.save();
@@ -99,7 +100,7 @@ function drawWell(c, { frame: f, params, theme, hands }, box) {
   const peak = max(...["before", "exact"].map((k) => max(...f.psi[k].map(abs))));
   const tall = min(0.3 * h, 0.8 * abs(yOf(f.energy + step) - yOf(f.energy)) + 10) / peak;
   const curve = (psi) => Array.from(psi, (v, i) => [xOf(i), yOf(f.energy) - tall * v]);
-  title(c, theme, params.system === "box" ? "The box and its wave (dotted: before)" : "The oscillator and its wave (dotted: before)", x, box[1] + 12);
+  title(c, theme, params.system === "box" ? ["The box and its wave (dotted: before)", "Box and wave"] : ["The oscillator and its wave (dotted: before)", "The oscillator and its wave", "Well and wave"], x, box[1] + 12, w);
   clipped(c, [x, y, w, h], () => {
     c.fillStyle = theme.well;
     c.beginPath();
@@ -120,7 +121,7 @@ function drawWell(c, { frame: f, params, theme, hands }, box) {
   if (params.system === "box") for (const at of [x, x + w]) polyline(c, [[at, y], [at, y + h]], theme.ink, 3);
   // The change by itself, at its full size.
   const [, cy, , ch] = change;
-  title(c, theme, hands ? "The change: draw your own here" : "The change", x, cy - 5);
+  title(c, theme, hands ? ["The change: draw your own here", "The change: draw", "The change"] : "The change", x, cy - 5, w);
   c.fillStyle = theme.well;
   c.fillRect(x, cy, w, ch);
   const most = max(1, ...f.shape.map(abs));
@@ -183,7 +184,7 @@ function drawSquare(c, { frame: f, params, theme, keep, hands }, box) {
 /** The matrix as numbers, and what the state is made of. */
 function drawMatrix(c, { frame: f, params, theme }, [x, y, w, h]) {
   const n = f.count;
-  title(c, theme, "The matrix at this strength", x, y + 12);
+  title(c, theme, ["The matrix at this strength", "The matrix now"], x, y + 12, w);
   const tall = min(34, (0.45 * h - TITLE) / n);
   const wide = min(74, w / n);
   const [x0, y0] = [x + (w - n * wide) / 2, y + TITLE + 4];
@@ -200,7 +201,7 @@ function drawMatrix(c, { frame: f, params, theme }, [x, y, w, h]) {
     }
   }
   const from = y0 + n * tall + 24;
-  title(c, theme, w < 260 ? "The state, in the old ones" : "The state: how much of each old one is in it", x, from);
+  title(c, theme, ["The state: how much of each old one is in it", "The state, in the old ones", "The state"], x, from, w);
   shareBars(c, f, theme, Array.from({ length: n }, (_, i) => i), [x + 30, from + 10, w - 36, y + h - from - 32], params);
 }
 

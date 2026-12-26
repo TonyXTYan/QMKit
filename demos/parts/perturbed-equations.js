@@ -56,6 +56,9 @@ export function linesOf(f, params, name) {
 /** How wide plain words are. A still cannot measure, so there each letter is half as wide as it is high. */
 const wordsWide = (c, words, size) => (c.measureText("i").width === c.measureText("W").width ? 0.52 * size * words.length : c.measureText(words).width);
 
+/** The first of some words for the same thing, longest first, that is no wider than `most`, or the last of them. The font has 12 pixels. */
+export const fitting = (c, words, most) => words.find((it) => wordsWide(c, it, 12) <= most) ?? words.at(-1);
+
 // --- setting them -----------------------------------------------------------------------------------------------------------------------
 /** Pieces [words, colour] one after the other on one line, all of them smaller if they are wider than `most`. A piece whose third entry is true is no formula but plain words. */
 function line(c, pieces, x, y, most, size) {
@@ -147,7 +150,7 @@ export function drawSheet(c, theme, f, params, { name, hues, unit, strength, tit
     c.font = `12px ${SANS}`;
     c.textAlign = "left";
     c.fillStyle = theme.soft;
-    c.fillText(words, x, at - 0.28 * row);
+    c.fillText(fitting(c, [words].flat(), w), x, at - 0.28 * row);
   };
   const say = (pieces) => {
     at += row;
@@ -167,7 +170,7 @@ export function drawSheet(c, theme, f, params, { name, hues, unit, strength, tit
   } else {
     say([["H_0 = ", theme.ink], [told.hamiltonian.rest, theme.ink]]);
     say([["V = ", theme.ink], [told.hamiltonian.V, theme.ink]]);
-    head(`Between the old states, ⟨i|H|j⟩${unit ? ` in ${unit}` : ""}: ${n} of ${f.count} rows, live`);
+    head([`Between the old states, ⟨i|H|j⟩ in ${unit}: ${n} of ${f.count} rows, live`, `⟨i|H|j⟩ in ${unit}, ${n} of ${f.count} rows`]);
     const side = min(44, 0.14 * w);
     const wide = min(66, (w - side - 14) / n);
     c.font = `${min(12, 0.66 * tall)}px ${SANS}`;

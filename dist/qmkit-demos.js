@@ -36646,6 +36646,9 @@ function linesOf(f, params, name) {
 /** How wide plain words are. A still cannot measure, so there each letter is half as wide as it is high. */
 const wordsWide = (c, words, size) => (c.measureText("i").width === c.measureText("W").width ? 0.52 * size * words.length : c.measureText(words).width);
 
+/** The first of some words for the same thing, longest first, that is no wider than `most`, or the last of them. The font has 12 pixels. */
+const fitting = (c, words, most) => words.find((it) => wordsWide(c, it, 12) <= most) ?? words.at(-1);
+
 // --- setting them -----------------------------------------------------------------------------------------------------------------------
 /** Pieces [words, colour] one after the other on one line, all of them smaller if they are wider than `most`. A piece whose third entry is true is no formula but plain words. */
 function line(c, pieces, x, y, most, size) {
@@ -36737,7 +36740,7 @@ function drawSheet(c, theme, f, params, { name, hues, unit, strength, titles }, 
     c.font = `12px ${SANS}`;
     c.textAlign = "left";
     c.fillStyle = theme.soft;
-    c.fillText(words, x, at - 0.28 * row);
+    c.fillText(fitting(c, [words].flat(), w), x, at - 0.28 * row);
   };
   const say = (pieces) => {
     at += row;
@@ -36757,7 +36760,7 @@ function drawSheet(c, theme, f, params, { name, hues, unit, strength, titles }, 
   } else {
     say([["H_0 = ", theme.ink], [told.hamiltonian.rest, theme.ink]]);
     say([["V = ", theme.ink], [told.hamiltonian.V, theme.ink]]);
-    head(`Between the old states, ⟨i|H|j⟩${unit ? ` in ${unit}` : ""}: ${n} of ${f.count} rows, live`);
+    head([`Between the old states, ⟨i|H|j⟩ in ${unit}: ${n} of ${f.count} rows, live`, `⟨i|H|j⟩ in ${unit}, ${n} of ${f.count} rows`]);
     const side = min(44, 0.14 * w);
     const wide = min(66, (w - side - 14) / n);
     c.font = `${min(12, 0.66 * tall)}px ${SANS}`;
@@ -36789,7 +36792,7 @@ function drawSheet(c, theme, f, params, { name, hues, unit, strength, titles }, 
   return at;
 }
 const matrixSystem = ({ system }) => system === "two" || system === "matrix";
-return { fixed, hamiltonian, ket, linesOf, stripHeight, drawStrip, drawSheet };
+return { fixed, hamiltonian, ket, linesOf, fitting, stripHeight, drawStrip, drawSheet };
 })();
 
 // demos/parts/perturbed.js
@@ -37182,7 +37185,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { axes, decades, even, legend } = m_demos_kit_axes_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { drawSheet, drawStrip, stripHeight } = m_demos_parts_perturbed_equations_js;
+const { drawSheet, drawStrip, fitting, stripHeight } = m_demos_parts_perturbed_equations_js;
 const { MOST, Perturbed, WELLS, cells, levelsOf, strongest } = m_demos_parts_perturbed_js;
 
 const { PI, abs, cos, hypot, max, min, round, sin, sqrt } = Math;
@@ -37238,11 +37241,12 @@ function maps([x, y, w, h]) {
 /** The frame of a chart inside its part. */
 const inner = ([x, y, w, h]) => ({ x: x + 42, y: y + 2 * TITLE + 2, w: max(20, w - 50), h: max(20, h - 2 * TITLE - 36) });
 
-const title = (c, theme, words, x, y) => {
+/** Words over a picture. A list has the same in fewer words, for where `most` pixels are too few for the first. */
+const title = (c, theme, words, x, y, most = Infinity) => {
   c.font = `12px ${SANS}`;
   c.textAlign = "left";
   c.fillStyle = theme.soft;
-  c.fillText(words, x, y);
+  c.fillText(fitting(c, [words].flat(), most), x, y);
 };
 const clipped = (c, [x, y, w, h], what) => {
   c.save();
@@ -37275,7 +37279,7 @@ function drawWell(c, { frame: f, params, theme, hands }, box) {
   const peak = max(...["before", "exact"].map((k) => max(...f.psi[k].map(abs))));
   const tall = min(0.3 * h, 0.8 * abs(yOf(f.energy + step) - yOf(f.energy)) + 10) / peak;
   const curve = (psi) => Array.from(psi, (v, i) => [xOf(i), yOf(f.energy) - tall * v]);
-  title(c, theme, params.system === "box" ? "The box and its wave (dotted: before)" : "The oscillator and its wave (dotted: before)", x, box[1] + 12);
+  title(c, theme, params.system === "box" ? ["The box and its wave (dotted: before)", "Box and wave"] : ["The oscillator and its wave (dotted: before)", "The oscillator and its wave", "Well and wave"], x, box[1] + 12, w);
   clipped(c, [x, y, w, h], () => {
     c.fillStyle = theme.well;
     c.beginPath();
@@ -37296,7 +37300,7 @@ function drawWell(c, { frame: f, params, theme, hands }, box) {
   if (params.system === "box") for (const at of [x, x + w]) polyline(c, [[at, y], [at, y + h]], theme.ink, 3);
   // The change by itself, at its full size.
   const [, cy, , ch] = change;
-  title(c, theme, hands ? "The change: draw your own here" : "The change", x, cy - 5);
+  title(c, theme, hands ? ["The change: draw your own here", "The change: draw", "The change"] : "The change", x, cy - 5, w);
   c.fillStyle = theme.well;
   c.fillRect(x, cy, w, ch);
   const most = max(1, ...f.shape.map(abs));
@@ -37359,7 +37363,7 @@ function drawSquare(c, { frame: f, params, theme, keep, hands }, box) {
 /** The matrix as numbers, and what the state is made of. */
 function drawMatrix(c, { frame: f, params, theme }, [x, y, w, h]) {
   const n = f.count;
-  title(c, theme, "The matrix at this strength", x, y + 12);
+  title(c, theme, ["The matrix at this strength", "The matrix now"], x, y + 12, w);
   const tall = min(34, (0.45 * h - TITLE) / n);
   const wide = min(74, w / n);
   const [x0, y0] = [x + (w - n * wide) / 2, y + TITLE + 4];
@@ -37376,7 +37380,7 @@ function drawMatrix(c, { frame: f, params, theme }, [x, y, w, h]) {
     }
   }
   const from = y0 + n * tall + 24;
-  title(c, theme, w < 260 ? "The state, in the old ones" : "The state: how much of each old one is in it", x, from);
+  title(c, theme, ["The state: how much of each old one is in it", "The state, in the old ones", "The state"], x, from, w);
   shareBars(c, f, theme, Array.from({ length: n }, (_, i) => i), [x + 30, from + 10, w - 36, y + h - from - 32], params);
 }
 
