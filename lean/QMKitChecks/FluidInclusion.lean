@@ -161,18 +161,20 @@ theorem examples :
 
 def realCorners (v : Corners ℚ) : Corners ℝ := ⟨v.sw,v.se,v.ne,v.nw⟩
 
+/-- Casting preserves the clipped starting point, including the singular case. -/
+theorem trial_rat (re im : Corners ℚ) : trial (realCorners re) (realCorners im) =
+    (↑(trial re im).1, ↑(trial re im).2) := by
+  have hd : det (fit (realCorners re)) (fit (realCorners im)) =
+      (↑(det (fit re) (fit im)) : ℝ) := by simp [det, fit, realCorners]
+  by_cases h : det (fit re) (fit im) = 0 <;>
+    simp [trial, locate, raw, hd, h, clip, root]
+  simp [fit, realCorners]
+
 /-- Exact evaluation on the represented rationals gives the real decision. -/
 theorem accept_rat (re im : Corners ℚ) (η κ r : ℚ) :
     accept (realCorners re) (realCorners im) η κ r = accept re im η κ r := by
   rw [Bool.eq_iff_iff, accept_iff, accept_iff]
-  have loc : trial (realCorners re) (realCorners im) =
-      (↑(trial re im).1, ↑(trial re im).2) := by
-    have hd : det (fit (realCorners re)) (fit (realCorners im)) =
-        (↑(det (fit re) (fit im)) : ℝ) := by simp [det, fit, realCorners]
-    by_cases h : det (fit re) (fit im) = 0 <;>
-      simp [trial, locate, raw, hd, h, clip, root]
-    simp [fit, realCorners]
-  simp only [loc, fit, gain, det, residualAt, value]
+  simp only [trial_rat, fit, gain, det, residualAt, value]
   simp only [realCorners, ← Rat.cast_le (K := ℝ), ← Rat.cast_lt (K := ℝ)]
   simp only [Rat.cast_add, Rat.cast_sub, Rat.cast_mul, Rat.cast_div, Rat.cast_abs,
     Rat.cast_one, Rat.cast_ofNat, Rat.cast_max, Rat.cast_zero]

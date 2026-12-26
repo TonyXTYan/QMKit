@@ -342,6 +342,10 @@ The [four-corner locator](../lean/QMKitChecks/FluidCentre.lean) fits a plane to 
 
 A [separate test](../lean/QMKitChecks/FluidInclusion.lean) asks whether a square about the clipped estimate can enclose a unique zero. It uses the inverse fitted slopes to correct the field residual. In the maximum norm, if the derivative of this iteration is bounded by $q<1$, the first step may be at most $(1-q)r$ for a square of radius $r$. Lean checks these bounds and containment in the cell. This needs a bound on the field error at the estimate and a uniform bound on the derivative error throughout the square. Four corner readings alone cannot supply either.
 
+[Two frames](../lean/QMKitChecks/FluidInterval.lean) can support a stronger test. Measure the four corners at both times and require the fitted slopes to agree. Move the square along the straight line between the clipped estimates. A bound on the second time derivative of each corner reading controls the interpolation error. Over a unit interval this costs at most one eighth of the bound. [Spatial curvature bounds](../lean/QMKitChecks/FluidSampleBounds.lean) must cover mixed variation too. With valid bounds, [acceptance](../lean/QMKitChecks/FluidIntervalCheck.lean) controls the correction throughout the interval. The zero itself can follow a curved path.
+
+An [endpoint error square](../lean/QMKitChecks/FluidIntervalJoin.lean) entirely inside the next uniqueness square identifies the same zero at a shared time. Both squares must refer to the same field and coordinates. In [one example](../lean/bridge/check_interval.py) two vortices can stay fixed or exchange places between identical first and last pictures. The checks use intermediate measurements and candidate cells centred on known positions. These are separate tests of proposed paths. Calling `worldlines` alone gives no such guarantee.
+
 ## Photon pairs from a crystal
 
 For [the lab](spdc.md) and `js/crystals.js`, in [`Crystals.lean`](../lean/QMKitChecks/Crystals.lean).

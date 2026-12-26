@@ -230,6 +230,10 @@ oscillations, Bragg pulses, Bell's inequality and two photons at a mirror.
 
 [FluidInclusion](QMKitChecks/FluidInclusion.lean) starts at the clipped centre and tests whether a square around it lies in the cell and admits a contraction. It bounds the first step and the derivative of the correction across the square. The caller supplies bounds on the field error at the centre and the derivative error on the square. [The comparisons](bridge/check_stability.py) exercise both tests, including curved fields whose corner readings agree with an affine field.
 
+[FluidInterval](QMKitChecks/FluidInterval.lean) tests four complex readings at each of two times. The fitted slopes must agree at both times. Even a small change in a slope can cause refusal while the zero stays still, as [one example](QMKitChecks/FluidIntervalCheck.lean) shows. The two clipped centres define a straight path for a square, while the zero inside can move nonlinearly. [The proof](QMKitChecks/FluidIntervalCheck.lean) uses measurement and curvature bounds to control the first step and spatial contraction at every intermediate time. [The join test](QMKitChecks/FluidIntervalJoin.lean) checks that an endpoint error square fits in the next uniqueness square, using common coordinates.
+
+[The examples](bridge/check_interval.py) include two positive zeros that stay fixed or exchange places between identical endpoint fields. They start from known analytic positions and test proposed intervals and joins. They include competing branches and a seam with supplied coordinate lifts. Automatic discovery of those candidates remains open.
+
 Three further checks explore what a measurement can establish. These are Lean models and experiments in the bridge.
 
 - [FluidEvents](QMKitChecks/FluidEvents.lean) looks for a turn in time with evidence on both sides. Independent counts and a continuous fold parameter can then place a contact between two sections.
@@ -261,6 +265,7 @@ lake exe cache get                        # Mathlib, already built; without it t
 lake build
 lake env python3 bridge/check_core.py --lean  # synthetic moving zeros and rational decisions, with NumPy
 lake env python3 bridge/check_rounded.py       # rounded replay and boundary cases
+lake env python3 bridge/check_interval.py      # moving squares and joins between frames
 lake env python3 bridge/check_stability.py     # phase errors and squares around fitted centres
 lake env python3 bridge/check_tracks.py        # ordered paths, masks and four-corner fits
 lake env python3 bridge/check_observation.py   # calibrated pairs of intensity images
