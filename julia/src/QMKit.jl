@@ -96,6 +96,7 @@ function radial end
 function R end
 function quanta end
 function rabi end
+function rates end
 function ripple end
 function sample end
 function scales end
@@ -173,6 +174,7 @@ include("field.jl")
 include("fluid.jl")
 include("fock.jl")
 include("cavity.jl")
+include("cooling.jl")
 include("levels.jl")
 include("hubbard.jl")
 include("uncertainty.jl")

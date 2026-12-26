@@ -101,6 +101,13 @@ function ofField(qm, name, p) {
   if (!("at" in p)) return out;
   return (part?.startsWith("psi_") ? out.psi[part.slice(4)] : part ? out[part] : out)[p.at];
 }
+/** Of atoms in six beams of light. */
+function cooled(qm, name, { position, velocity, beam, axis, ...p }) {
+  if (name.startsWith("coldest")) return qm.cooling.coldest(p)[name.slice(8)];
+  const trap = qm.cooling.trap(p);
+  return name === "rates" ? trap.rates(position, velocity)[beam] : name === "force" ? trap.force(position, velocity)[axis] : trap[name];
+}
+
 /** Of an oscillator that is watched and steered. */
 function watched(qm, name, p) {
   const atom = qm.feedback.oscillator(p);
@@ -218,6 +225,7 @@ function evaluate(qm, func, p) {
     const v = small(qm, func.replace(/_(re|im)$/, "").replace("beam_splitter", "beamSplitter"), p);
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
   }
+  if (func.startsWith("cooling.")) return cooled(qm, func.slice(8), p);
   if (func.startsWith("feedback.")) return watched(qm, func.slice(9), p);
   if (func.startsWith("field.")) return ofField(qm, func.slice(6), p);
   if (func.startsWith("fluid.")) {
@@ -1303,6 +1311,20 @@ for (const name of wanted) {
     for (const bad of [() => atom.stepper({ dt: 0 }), () => atom.thermal(-1), () => atom.control({ gain: 0 }), () => atom.control({ gain: 1, stiffness: -2 }), () => atom.energy({ ...calm, xx: calm.xx / 2 }), () => steps.step(calm, {})]) {
       assert.throws(bad, RangeError);
     }
+  });
+
+  test(`${name}: light that slows atoms and holds them`, () => {
+    const { cooling } = qm;
+    const trap = cooling.trap({ detuning: -1.3, saturation: 0.8, gradient: 0.6, waist: 7, k: 1.7 });
+    const [f, g] = [trap.force([1.1, -0.4, 0.7], [0.2, 0.5, -0.3]), trap.force([-1.1, 0.4, -0.7], [-0.2, -0.5, 0.3])];
+    f.forEach((v, i) => assert.ok(close(v, -g[i], 1e-13)));
+    const best = cooling.coldest({ saturation: 0.8 });
+    assert.ok(close(cooling.trap({ detuning: best.detuning, saturation: 0.8 }).kT, best.kT, 1e-14));
+    assert.ok(cooling.trap({ detuning: 0.9 * best.detuning, saturation: 0.8 }).kT > best.kT);
+    assert.equal(cooling.coldest().kT, 0.5);
+    assert.equal(cooling.trap({ detuning: 0.7, saturation: 0.5 }).kT, Infinity);
+    for (const bad of [() => cooling.trap({ detuning: -1, saturation: 0 }), () => cooling.trap({ saturation: 1 }), () => cooling.trap({ detuning: -1, saturation: 1, waist: 0 }),
+      () => trap.rates([0, 0], [0, 0, 0]), () => trap.force([0, 0, 0], [0, NaN, 0]), () => cooling.coldest({ saturation: -1 })]) assert.throws(bad, RangeError);
   });
 
   test(`${name}: number states, a beam splitter, fermions and an atom in a cavity`, () => {

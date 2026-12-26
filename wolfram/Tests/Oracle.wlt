@@ -177,6 +177,9 @@ value["fock", name_, p_] := With[{out = If[StringStartsQ[name, "coherent"], Fock
   If[StringEndsQ[name, "lost"], out["lost"], part[name, If[ListQ[p["at"]], Extract[Partition[out["psi"], p["sizes"][[2]]], p["at"] + 1], out["psi"][[p["at"] + 1]]]]]]
 value["cavity", name_, p_] := With[{atom = CavityJaynesCummings[p["g"], p["delta"], p["hbar"]]},
   If[name === "level", atom["levels", p["n"]][[p["upper"] + 1]], atom["excited", FockCoherent[p["alpha"], p["size"]]["psi"], p["t"]]]]
+value["cooling", name_, p_] := If[StringStartsQ[name, "coldest"], with[CoolingColdest, p, {"saturation", "gamma", "hbar"}, {}][StringDrop[name, 8]],
+  With[{trap = with[CoolingTrap, p, {"detuning", "saturation", "gradient", "waist", "moment", "gamma", "k", "hbar"}, {}]},
+    Switch[name, "rates", trap["rates", p["position"], p["velocity"]][[p["beam"] + 1]], "force", trap["force", p["position"], p["velocity"]][[p["axis"] + 1]], _, trap[name]]]]
 value["condensate1d", name_, p_] := With[{out = with[Solve1DCondensate, p, {"V", "g", "m", "hbar"}, {"grid" -> GridPeriodic[Length[p["V"]], p["length"]]}][name]},
   If[name === "psi", out[[p["at"] + 1]], out]]
 value["coupled1d", name_, p_] := part[name, with[Evolve1DCoupled, p, {"V", "dt", "g", "m", "hbar"}, {"grid" -> GridPeriodic[Length[First[p["start"]]], p["length"]]}][

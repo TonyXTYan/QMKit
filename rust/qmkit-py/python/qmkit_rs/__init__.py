@@ -14,7 +14,7 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "density", "eraser", "evolve1d", "evolve2d", "feedback", "field", "fluid", "fock", "fourier",
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "cooling", "density", "eraser", "evolve1d", "evolve2d", "feedback", "field", "fluid", "fock", "fourier",
            "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
            "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
 
@@ -25,7 +25,7 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
            grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
-           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500, field=510)
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500, field=510, cooling=530)
 
 
 def _flat(parts, out):
@@ -1943,6 +1943,39 @@ class _Cavity:
 
 
 cavity = _Cavity()
+
+
+# --- atoms in six beams of light -----------------------------------------------------------------------------------------
+def _three(name, v):
+    v = [float(a) for a in v]
+    if len(v) != 3:
+        raise ValueError(f"{name} must have three parts, got {len(v)}")
+    return v
+
+
+class LightTrap:
+    def __init__(self, detuning, saturation, gradient=0.0, waist=math.inf, moment=1.0, gamma=1.0, k=1.0, hbar=1.0):
+        self._p = p = [float(v) for v in (detuning, saturation, gradient, waist, moment, gamma, k, hbar)]
+        self.damping, self.stiffness, self.kT = (float(v) for v in _call("cooling", 0, p))
+        self.detuning, self.saturation, self.gradient, self.waist, self.moment, self.gamma, self.k, self.hbar = p
+
+    def rates(self, position, velocity):
+        return [float(v) for v in _call("cooling", 1, self._p, _three("position", position), _three("velocity", velocity))]
+
+    def force(self, position, velocity):
+        return [float(v) for v in _call("cooling", 2, self._p, _three("position", position), _three("velocity", velocity))]
+
+
+class _Cooling:
+    trap = LightTrap
+
+    @staticmethod
+    def coldest(saturation=0.0, gamma=1.0, hbar=1.0):
+        detuning, kT = _call("cooling", 3, saturation, gamma, hbar)
+        return {"detuning": float(detuning), "kT": float(kT)}
+
+
+cooling = _Cooling()
 
 
 # --- a few levels whose matrix changes ---------------------------------------------------------------------------------

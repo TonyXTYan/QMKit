@@ -49,6 +49,15 @@ function small(family, name, p)
     return name == "level" ? qm.levels(atom, p["n"])[p["upper"]+1] : qm.excited(atom, qm.Fock.coherent(p["alpha"], p["size"]).psi, p["t"])
 end
 
+"Of atoms in six beams of light."
+function cooled(name, p)
+    startswith(name, "coldest") && return getproperty(qm.Cooling.coldest(; pick(p, :saturation, :gamma, :hbar)...), Symbol(name[9:end]))
+    trap = qm.Cooling.trap(; pick(p, :detuning, :saturation, :gradient, :waist, :moment, :gamma, :k, :hbar)...)
+    name == "rates" && return qm.rates(trap, p["position"], p["velocity"])[p["beam"]+1]
+    name == "force" && return qm.force(trap, p["position"], p["velocity"])[p["axis"]+1]
+    return getproperty(trap, Symbol(name))
+end
+
 "Of a flat quantum fluid."
 function fluid(name, p)
     startswith(name, "flat") && return getproperty(qm.Fluid.flat(; pick(p, :a, :omega, :m, :hbar)...), Symbol(name[6:end]))
@@ -174,6 +183,7 @@ function evaluate(func, p)
         return endswith(func, "_im") ? imag(small(family, chopsuffix(name, "_im"), p)) : real(small(family, chopsuffix(name, "_re"), p))
     end
     family == "feedback" && return watched(name, p)
+    family == "cooling" && return cooled(name, p)
     family == "fluid" && return fluid(name, p)
     family == "field" && return endswith(name, "_im") ? imag(free_field(name, p)) : real(free_field(name, p))
     if family == "units"

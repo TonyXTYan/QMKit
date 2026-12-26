@@ -9,7 +9,7 @@ Around the formulas: unit systems and a converter, errors carried through any ca
 The API is specified in spec/api.md; conventions are in spec/conventions.md.
 """
 
-from . import (bell, bragg, cavity, condensate, conventions, density, eraser, evolve1d, evolve2d, feedback, field, fluid, fock, fourier, frames, ghost, grover, hbt, hom, hubbard, ions, lattice,
+from . import (bell, bragg, cavity, condensate, conventions, cooling, density, eraser, evolve1d, evolve2d, feedback, field, fluid, fock, fourier, frames, ghost, grover, hbt, hom, hubbard, ions, lattice,
                levels, lindblad, matrix, packets, paths, phase_space, qubit, scatter, shor, solve1d, solve2d, spin, teleport, uncertainty, units, wells, zeno)
 from .grid import Grid
 from .grid2d import Grid2D
@@ -17,6 +17,6 @@ from .hydrogen import Hydrogen, hydrogen
 from .superpose import Superposition, superpose
 
 __version__ = "0.1.0"
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "density", "eraser", "evolve1d", "evolve2d", "feedback", "field", "fluid", "fock", "fourier",
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "cooling", "density", "eraser", "evolve1d", "evolve2d", "feedback", "field", "fluid", "fock", "fourier",
            "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
            "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
