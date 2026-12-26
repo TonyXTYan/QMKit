@@ -8,7 +8,7 @@ import { $, parse, run as pass, settle as watch } from "../page.mjs";
 import { mount, run } from "../../../demos/index.js";
 import { defaults } from "../../../demos/kit/define.js";
 import { randomFrom } from "../../../demos/kit/run.js";
-import demo, { rowOf } from "../../../demos/polarisers.js";
+import demo, { look, rowOf } from "../../../demos/polarisers.js";
 import { Photons, chance, degree, field, filter, ladder, light, plate, share, stages, through } from "../../../demos/parts/polarisers.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
@@ -127,13 +127,13 @@ test("photons stop where their chances say, and their count settles on the share
 test("the lab counts a photon once it has arrived, goes on at another rate, and gives the same for a seed", () => {
   const set = { light: "photons", rate: 100 };
   const a = run("polarisers", set, { seed: 5 });
-  a.seek(2.3);
+  a.seek(1);
   assert.equal(a.frame.n, 0, "the first are still on their way");
-  a.seek(42.4);
-  assert.equal(a.frame.n, 4000);
+  a.seek(41.1);
+  assert.equal(a.frame.n, 4008, "all that were sent more than a flight ago");
   near(a.frame.measured, 1 / 8, 5 * a.frame.error);
   const b = run("polarisers", set, { seed: 5 });
-  for (let i = 0; i < 424; i++) b.advance(0.1);
+  for (let i = 0; i < 411; i++) b.advance(0.1);
   assert.deepEqual([b.frame.n, b.frame.passed], [a.frame.n, a.frame.passed]);
   a.set({ rate: 4000 });
   a.advance(1);
@@ -141,6 +141,37 @@ test("the lab counts a photon once it has arrived, goes on at another rate, and 
   a.set({ angle2: 30 });
   assert.equal(a.frame.n, 0, "a new angle starts another");
   assert.equal(run("polarisers", { light: "wave" }).readings.n, undefined);
+});
+
+test("a higher rate looks it: the photons fly faster and closer together, and a change of rate loses none", () => {
+  const rates = demo.params.rate.options.map(([v]) => +v);
+  const looks = rates.map((rate) => ({ rate, ...look(rate) }));
+  looks.slice(1).forEach((it, i) => {
+    assert.ok(it.flight <= looks[i].flight, `${it.rate} is no slower`);
+    assert.ok(it.rate * it.flight / it.every > looks[i].rate * looks[i].flight / looks[i].every * 0.95, `${it.rate}: at least as many in the row`);
+    assert.ok(it.rate / it.every > looks[i].rate / looks[i].every * 1.5, `${it.rate}: more are drawn each second`);
+  });
+  const it = run("polarisers", { light: "photons", rate: rates[0] }, { seed: 3 });
+  let sent = 0;
+  for (const rate of [...rates, ...rates.slice().reverse()]) {
+    it.set({ rate });
+    for (let i = 0; i < 50; i++) it.advance(0.1);
+    sent += Math.floor(5 * rate + 1e-6);
+    assert.ok(it.frame.latest.length < 100);
+  }
+  it.set({ rate: rates[0] });
+  for (let i = 0; i < 24; i++) it.advance(0.1);
+  near(it.frame.n, sent, 2);
+});
+
+test("the numbers keep their places while a hand turns a piece", () => {
+  const lines = (light, angle2, t) => {
+    const it = run("polarisers", { light, angle2 }, { seed: 1 });
+    it.seek(t);
+    const { rows, figure } = demo.tell(it.frame, it.params);
+    return [figure[1], ...rows.map(([name]) => name)];
+  };
+  for (const light of ["wave", "photons"]) for (const angle of [0, 2.5, 90, 177.5]) for (const t of [0, 40]) assert.deepEqual(lines(light, angle, t), lines(light, 45, 40));
 });
 
 test("what it says follows the row", () => {
@@ -152,7 +183,7 @@ test("what it says follows the row", () => {
   const start = told({});
   assert.deepEqual(start.figure, ["12.5%", "of the light gets through"]);
   assert.match(start.story, /⅛ of the power/);
-  assert.deepEqual(start.rows, [["1. Filter, 0°", "leaves 50.0%"], ["2. Filter, 45°", "leaves 25.0%"], ["3. Filter, 90°", "leaves 12.5%"]]);
+  assert.deepEqual(start.rows, [["After filter 1", "50.0%"], ["After filter 2", "25.0%"], ["After filter 3", "12.5%"]]);
   assert.match(told({ light: "photons" }).story, /yes-or-no question.*each of them whole/);
   assert.match(told({ piece2: "none" }).story, /put a third filter between/);
   assert.equal(told({ piece2: "none" }).figure[0], "0.0%");

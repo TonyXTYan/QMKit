@@ -10,8 +10,8 @@ import { canvas } from "./kit/pictures.js";
 import { Photons, degree, field, ladder, light, plate, share, stages } from "./parts/polarisers.js";
 
 const PLACES = 5;
-const FLIGHT = 2.4; // seconds that a drawn photon takes from the lamp to the detector
-const DRAWN = 2; // photons drawn each second at most
+const FLIGHT = 2.4; // seconds that a drawn photon takes from the lamp to the detector, at two photons a second and at fewer
+const SHOWN = 24; // photons drawn in the row at once, at most
 const TURN = 1.6; // seconds in which the drawn wave moves on by one length
 const STEP = 2.5; // degrees that a hand turns a piece by at a time
 const TRIED = 20; // the most filters between the first and the last
@@ -21,6 +21,11 @@ const DELAY = { half: 180, quarter: 90 };
 const NAMES = ["first", "second", "third", "fourth", "fifth"];
 
 const all = Array.from({ length: PLACES }, (_, i) => i + 1);
+/** How a rate looks: the photons fly faster in the picture, closer together and drawn smaller, and of very many only one in `every` is drawn. */
+export function look(rate) {
+  const flight = rate <= 2 ? FLIGHT : Math.max(0.5, FLIGHT * (2 / rate) ** 0.22);
+  return { flight, every: Math.ceil((rate * flight) / SHOWN), size: rate <= 2 ? 1 : 0.6 };
+}
 const own = (p) => p.row === "own";
 const single = (p) => p.light === "photons";
 const degrees = (v) => `${+(+v).toFixed(1)}°`;
@@ -77,17 +82,21 @@ class Bench {
     this.t += by;
     const [t0, n0] = this.from;
     const { rate } = this.params;
-    const every = Math.max(1, Math.ceil(rate / DRAWN));
+    const { flight, every, size } = look(rate);
+    const drawn = this.latest.filter((it) => it.at + it.flight + 1 > this.t); // a second more, for the flash at its end
     while (this.sent < n0 + Math.floor((this.t - t0) * rate + 1e-6)) {
       this.sent++;
       const stop = this.photons.send();
       const at = t0 + (this.sent - n0) / rate;
-      this.waiting.push({ at, stop });
-      if (this.sent % every === 0) this.latest = [...this.latest.slice(-9), { n: this.sent, at, stop }];
+      this.waiting.push({ end: at + flight, stop });
+      if (this.sent % every === 0) drawn.push({ n: this.sent, at, stop, flight, size });
     }
-    let done = 0;
-    while (done < this.waiting.length && this.waiting[done].at + FLIGHT <= this.t + 1e-6) this.photons.count(this.waiting[done++].stop);
-    if (done) this.waiting.splice(0, done);
+    this.latest = drawn.slice(-2 * SHOWN - 40);
+    this.waiting = this.waiting.filter(({ end, stop }) => { // after a change of rate the later ones may be the first to arrive
+      if (end > this.t + 1e-6) return true;
+      this.photons.count(stop);
+      return false;
+    });
   }
   frame() {
     const { photons, latest, curve } = this;
@@ -273,7 +282,7 @@ export default define({
     steps: range("Filters between the first and the last", [0, TRIED, 1], 8, { group: "light", when: (p) => !own(p) }),
     source: choice("It starts out", [["plain", "Unpolarised"], ["linear", "At an angle"], ["left", "Circular ↺"], ["right", "Circular ↻"]], "plain", { group: "light" }),
     aim: range("Angle it starts at", [0, 180, 0.5], 0, { group: "light", text: degrees, when: (p) => p.source === "linear" }),
-    rate: choice("Photons each second", [[0.4, "One in the row at a time"], [2, "2"], [100, "100"], [4000, "4,000"]], 2, { group: "light", when: single }),
+    rate: choice("Photons each second", [[0.4, "One in the row at a time"], [2, "2"], [10, "10"], [100, "100"], [4000, "4,000"]], 2, { group: "light", when: single, note: "With more of them the picture runs faster too, so that you can see the difference. Real light is as fast at any rate." }),
     ...place(1, ["filter", 0]),
     ...place(2, ["filter", 45]),
     ...place(3, ["filter", 90]),
@@ -298,7 +307,7 @@ export default define({
     { label: "Put a filter between", main: true, set: () => ({ piece2: "filter" }), when: (p) => own(p) && p.piece2 === "none" },
   ],
   clock: { unit: "s", step: 0.1, pace: () => 1 },
-  still: (p) => (single(p) ? 4000 / p.rate + FLIGHT + 0.7 : 0.2),
+  still: (p) => (single(p) ? 4000 / p.rate + look(p.rate).flight + 0.7 : 0.2),
   simulate: (p, more) => new Bench(p, more),
   readings: ({ share: expected, n, through, measured, error }, p) => ({ share: expected, ...(single(p) ? { n, through, measured, error } : {}) }),
 
@@ -315,9 +324,9 @@ export default define({
 
   sound: {
     says: "With single photons, each one that is drawn ticks when it reaches the detector, always equally loud, because a click is a whole photon or nothing. Those that a filter stops are silent, and so is a bright beam.",
-    hear: ({ frame, params, t }, was) => (single(params) ? frame.latest.flatMap(({ at, stop }) => {
-      const end = at + FLIGHT;
-      return stop !== null || end <= was.t || end > t ? [] : [{ body: "tick", pitch: 900, seconds: 0.12, loud: 0.3, side: 0.5, t: end }];
+    hear: ({ frame, params, t }, was) => (single(params) ? frame.latest.flatMap(({ at, stop, flight, size }) => {
+      const end = at + flight;
+      return stop !== null || end <= was.t || end > t ? [] : [{ body: "tick", pitch: 900, seconds: 0.12, loud: 0.3 * size, side: 0.5, t: end }];
     }) : []),
   },
   words: [
@@ -328,16 +337,18 @@ export default define({
     const { share: expected, n, passed, measured, error, states } = frame;
     const row = rowOf(p);
     const photons = single(p);
-    const name = ({ i, kind, angle }) => `${i}. ${SHORT[kind]}, ${degrees(angle)}`;
+    // Names and lines of one length whatever the angles and the counts are, so that nothing moves up or down while a hand turns a piece.
+    const name = ({ i, kind }) => `After ${kind === "filter" ? "filter" : "plate"} ${i}`;
+    const left = (k) => (photons ? count(passed[k]) : percent(states[k + 1][0]));
+    const counted = photons ? [["Photons", count(n)], ["Expected", percent(expected)], ["Error so far", n > 9 ? `± ${(100 * error).toFixed(1)}%` : "–"]] : [];
     return {
       story: story(p, frame),
-      figure: photons
-        ? [n > 9 ? percent(measured) : "–", n > 9 ? `of ${count(n)} photons got through, ± ${(100 * error).toFixed(1)}%. Expected: ${percent(expected)}` : `once a few photons have come. Expected: ${percent(expected)}`]
-        : [percent(expected), "of the light gets through"],
+      figure: photons ? [n > 9 ? percent(measured) : "–", "of photons got through"] : [percent(expected), "of the light gets through"],
       key: frame.curve ? `${frame.curve.of === "steps" ? "Against the number of filters in between" : `What turning piece ${frame.curve.i} would do`}. ${photons ? "Line: expected. Dot: counted so far, with its error." : "Dot: as it is now."}` : "",
-      rows: own(p)
-        ? row.map((it, k) => [name(it), photons ? `${count(passed[k])} got through` : `leaves ${percent(states[k + 1][0])}`])
-        : [["Filters in the row", String(row.length)], ["From each to the next", degrees(90 / (p.steps + 1))], ["Behind the first", photons ? `${count(passed[0])} photons` : percent(states[1][0])], ["Behind the last", photons ? `${count(passed.at(-1))} photons` : percent(expected)]],
+      rows: [
+        ...(own(p) ? row.map((it, k) => [name(it), left(k)]) : [["Filters", String(row.length)], ["Each step", degrees(90 / (p.steps + 1))], ["After the first", left(0)], ["After the last", left(row.length - 1)]]),
+        ...counted,
+      ],
     };
   },
   notes: [
@@ -456,21 +467,21 @@ function beam(c, { frame, theme, t, w }, { put, from, to, k, fields }) {
 
 /** The photons that are in one stretch of the row: short waves of full height, each with the polarisation that it has there. */
 function packets(c, { frame, theme, t, w }, { put, edges, k, fields, end }) {
-  for (const { at, stop } of frame.latest) {
-    const x = ((t - at) / FLIGHT) * end;
+  for (const { at, stop, flight, size: small } of frame.latest) {
+    const x = ((t - at) / flight) * end;
     if (x < edges[k] || x >= edges[k + 1] || (stop !== null && k > stop)) continue;
     const s = frame.states[k];
     const size = Math.sqrt(Math.max(s[0] * degree(s), 1e-30));
     const shape = (J) => Array.from({ length: 61 }, (_, i) => {
-      const d = -0.9 + 0.03 * i;
-      const a = (2 * Math.PI * d) / 0.5;
-      const high = HIGH * Math.exp(-((d / 0.36) ** 2));
+      const d = small * (-0.9 + 0.03 * i);
+      const a = (2 * Math.PI * d) / (0.5 * small);
+      const high = HIGH * small * Math.exp(-((d / (0.36 * small)) ** 2));
       return put(x + d, ...J.map(([re, im]) => high * (re * Math.cos(a) - im * Math.sin(a))));
     });
     const polarised = degree(s);
     if (polarised < 0.99) for (const angle of [0, 45, 90, 135]) polyline(c, shape(axisOf(angle).map((v) => [v * Math.sqrt(1 - polarised), 0])), theme.veil(0.55), 1);
     if (polarised > 0.01) polyline(c, shape(fields[k].map((z) => z.map((v) => (v / size) * Math.sqrt(polarised)))), tint(theme, s), w < 620 ? 1.6 : 2.2);
-    disc(c, ...put(x), w < 620 ? 3 : 4.5, theme.strong);
+    disc(c, ...put(x), (w < 620 ? 3 : 4.5) * small, theme.strong);
   }
 }
 
@@ -509,8 +520,8 @@ function pieceAt(c, { frame, params, theme, t, hands, keep }, it, { put, end, cr
     if (hands && it.i !== null) disc(c, ...at(1.12, 0), hot ? 7 : 5, hot ? theme.strong : theme.paper, theme.strong, 1.5);
   }
   if (!single(params)) return;
-  for (const { at: sent, stop } of frame.latest) { // where a photon has just ended
-    const age = t - sent - (x / end) * FLIGHT;
+  for (const { at: sent, stop, flight } of frame.latest) { // where a photon has just ended
+    const age = t - sent - (x / end) * flight;
     if (stop === k && age >= 0 && age < 0.45) {
       const r = 0.25 + 1.1 * age;
       polyline(c, RIM.map(([p, q]) => at(r * p, r * q)), theme.veil(0.9 * (1 - age / 0.45)), 3);
@@ -526,7 +537,7 @@ function emptyAt(c, { theme, keep }, { x, i }, { put, scale }) {
 }
 function detector(c, { frame, params, theme, t }, { put, end }) {
   const face = [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8], [-0.8, -0.8]].map(([y, z]) => put(end, y, z));
-  const clicked = single(params) ? Math.max(0, ...frame.latest.filter(({ stop }) => stop === null).map(({ at }) => t - at - FLIGHT).filter((age) => age >= 0).map((age) => 1 - age / 0.35)) : 0;
+  const clicked = single(params) ? Math.max(0, ...frame.latest.filter(({ stop }) => stop === null).map(({ at, flight }) => t - at - flight).filter((age) => age >= 0).map((age) => 1 - age / 0.35)) : 0;
   c.beginPath();
   face.forEach((q, i) => c[i ? "lineTo" : "moveTo"](...q));
   c.closePath();
