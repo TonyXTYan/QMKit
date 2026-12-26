@@ -305,7 +305,7 @@ For [the lab](spdc.md) and `js/crystals.js`, in [`Crystals.lean`](../lean/QMKitC
 - **The crystal's length:** slices that are alike add up to $\sin x/x$ with $`x = \Delta k\,L/2`$ (`slices`), and flipping the sign every half period leaves $2/\pi$ of the strength (`poled`).
 - **The pair:** no purity and no overlap of the two orders is above 1 (`purity_most`, `shared_most`), and they are 1 for a product, and for two photons that can be exchanged (`purity_product`, `shared_all`).
 - **The Bell test:** for polarisations of which the share $V$ is still entangled, four settings give $`2\sqrt{1 + V^2}`$ at most, and that much is reached (`bell_most`, `bell_reached`).
-- **Doubling:** the coupled equations keep the power for any mismatch (`power_kept`), and $\tanh$ and $1/\cosh$ solve them without one (`doubled`, `doubled_first`).
+- **Doubling:** the coupled equations keep the power for any mismatch (`power_kept`), and $\tanh$ and $1/\cosh$ solve them without one (`doubled`, `doubled_first`). With a focus, Boyd and Kleinman's integral is real (`focus_real`) and never above what a wide beam would give (`focus_most`). A round beam that is used up gives $`1 - 2\tanh(s)/s + 2\ln\cosh(s)/s^2`$ (`round_beam`), and a pulse of $\mathrm{sech}^2$ two thirds of what its top would (`pulse_share`).
 
 What is assumed: Maxwell's equations for a lossless crystal, and that pairs come from every slice alike. The indices are measured numbers.
 

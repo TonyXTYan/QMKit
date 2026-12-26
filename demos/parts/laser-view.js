@@ -17,7 +17,7 @@ export const TRAY = [
   ["diode", "gain", "Diode"], ["coated", "gain", "Coated"], ["dfb", "gain", "DFB"], ["chip", "gain", "Gain chip"], ["ndyag", "gain", "Nd:YAG"], ["ybyag", "gain", "Yb:YAG"], ["tisa", "gain", "Ti:sapph."],
   ["lens", "lens", "Lens"], ["filter", "filter", "Filter"], ["coupler", "end", "Mirror"], ["eye", "end", "Cat’s eye"], ["grating", "end", "Grating"], ["back", "mirror", "Rear"],
   ["gate", "pulse", "Q-switch"], ["locker", "pulse", "Locker"],
-  ["taper", "amp", "Taper"], ["fibre", "amp", "Yb fibre"], ["octave", "amp", "Octave"],
+  ["taper", "amp", "Taper"], ["fibre", "amp", "Yb fibre"], ["octave", "amp", "Octave"], ["ktp", "double", "KTP ×2"], ["mgln", "double", "LN ×2"],
 ];
 /** Whether a part has a place on the bench with this gain. */
 export const fits = (id, gain) => {
@@ -25,12 +25,13 @@ export const fits = (id, gain) => {
   if (id === "lens" || id === "eye") return chip && gain !== "dfb";
   if (id === "back" || id === "gate" || id === "locker" || id === "octave") return !chip;
   if (["filter", "coupler", "grating"].includes(id)) return gain !== "dfb";
+  if (id === "ktp" || id === "mgln") return !["diode", "coated", "dfb"].includes(gain);
   return true;
 };
 /** Why it has none, in a few words, or null. */
-export const why = (id, gain) => (fits(id, gain) ? null : ["back", "gate", "locker", "octave"].includes(id) ? "Only for a crystal between two mirrors" : id === "lens" || id === "eye" ? (gain === "dfb" ? "This diode needs nothing outside" : "Only a chip needs this one") : "This diode has its own grating inside");
+export const why = (id, gain) => (fits(id, gain) ? null : id === "ktp" || id === "mgln" ? "At 390 nm its numbers end" : ["back", "gate", "locker", "octave"].includes(id) ? "Only for a crystal between two mirrors" : id === "lens" || id === "eye" ? (gain === "dfb" ? "This diode needs nothing outside" : "Only a chip needs this one") : "This diode has its own grating inside");
 /** Whether it stands there. */
-export const used = (id, p) => fits(id, p.gain) && (id === "lens" || id === "filter" ? p[id] === "on" : id === "back" ? p.mirror !== "none" : TRAY.find(([it]) => it === id)[1] === "gain" ? p.gain === id : p.end === id || p.amp === id || p.pulse === id);
+export const used = (id, p) => fits(id, p.gain) && (id === "lens" || id === "filter" ? p[id] === "on" : id === "back" ? p.mirror !== "none" : TRAY.find(([it]) => it === id)[1] === "gain" ? p.gain === id : p.end === id || p.amp === id || p.pulse === id || p.double === id);
 /** The settings that put a part on the bench, or take it off again. */
 export function putting(id, p, on = true) {
   if (id === "lens" || id === "filter") return { [id]: on ? "on" : "off" };
@@ -45,8 +46,8 @@ export function layout({ w, h, head = 0, room = 0, hands }) {
   const [top, bottom] = [head + 4, h - room - 6];
   const high = bottom - top;
   const slim = w < 640;
-  const rows = w < 480 ? 3 : slim ? 2 : 1;
-  const tray = hands ? (slim ? 37 * rows : 56) : 0;
+  const rows = w < 480 ? 3 : w < 960 ? 2 : 1;
+  const tray = hands ? (rows > 1 ? 37 * rows : 56) : 0;
   const deep = high > (hands ? 420 : 340); // room for a look inside the gain
   const bench = clamp((high - tray) * (deep ? 0.6 : slim ? 0.46 : 0.5), 96, 380);
   const under = top + bench + tray + (tray ? 8 : 4);
@@ -87,8 +88,10 @@ export function stand(state) {
   }
   // Behind a grating the useful beam is the one that it reflects like a mirror, sent on by a small mirror that is fixed to it.
   out.level = p.end === "grating" && p.gain !== "chip" && p.gain !== "dfb" ? mid - 44 * s : mid;
-  put("amp", 0.76, 26);
-  out.places.amp.y = out.level;
+  const green = p.double !== "none" && fits(p.double, p.gain);
+  put("amp", green ? 0.71 : 0.76, 26);
+  put("double", 0.83, 20);
+  out.places.amp.y = out.places.double.y = out.level;
   return out;
 }
 /** The strip under the rail that looks inside the gain, as [x, y, w, h], or null if there is no room. */
@@ -103,7 +106,7 @@ function window_(state) {
 function boxes(state) {
   const { params: p } = state;
   const { bench: [x, y, w, h], slim } = layout(state);
-  const { places: { gain, amp } } = stand(state);
+  const { places: { gain, amp, double } } = stand(state);
   const [bw, bh] = [slim ? 66 : 78, slim ? 22 : 26];
   const base = y + h - bh - 4;
   const out = {};
@@ -115,6 +118,7 @@ function boxes(state) {
   } else put("pump", gain.x);
   if (p.amp === "taper") put("drive", amp.x);
   if (p.amp === "fibre") put("feedin", amp.x);
+  if (p.double !== "none" && fits(p.double, p.gain)) put("oven", max(double.x, p.amp === "none" ? 0 : amp.x + bw + 6));
   return out;
 }
 function cells(state) {
@@ -232,6 +236,10 @@ function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = fal
     shape(c, [[-3, -17], [3, -17], [3, -5], [-3, -5]], body, soft, 1.2);
     shape(c, [[-3, 5], [3, 5], [3, 17], [-3, 17]], body, soft, 1.2);
     polyline(c, Array.from({ length: 15 }, (_, i) => { const u = i / 7 - 1; return [u * 11, 3.5 - 8 * exp(-9 * u * u)]; }), light, 1.6);
+  } else if (id === "ktp" || id === "mgln") { // stripes that point up and down in turn
+    const n = id === "ktp" ? 8 : 6;
+    for (let k = 0; k < n; k++) shape(c, [[-18 + (36 * k) / n, -9], [-18 + (36 * (k + 1)) / n, -9], [-18 + (36 * (k + 1)) / n, 9], [-18 + (36 * k) / n, 9]], k % 2 ? theme.veil(0.3) : theme.veil(0.08), null);
+    shape(c, [[-18, -9], [18, -9], [18, 9], [-18, 9]], null, ink, 1.4);
   } else if (id === "octave") {
     for (const [dx, colour] of [[-7, theme.apart[3] ?? cool], [0, light], [7, cool]]) disc(c, dx, -2, 10, null, colour, 1.8);
     polyline(c, [[-24, 11], [22, 11]], ink, 1.8);
@@ -323,7 +331,7 @@ function drawSocket(c, state) {
   const at = places[nameOf(held.part)];
   if (!at) return;
   const over = onBench(state, held);
-  const y = nameOf(held.part) === "amp" ? at.y : mid;
+  const y = ["amp", "double"].includes(nameOf(held.part)) ? at.y : mid;
   const colour = over ? theme.apart[2] : theme.soft;
   c.globalAlpha = over ? 0.55 : 0.25;
   part(c, held.part, at.x, y, s, theme, { way: held.part === "back" || p.gain === "chip" ? -1 : 1 });
@@ -423,22 +431,38 @@ function drawBench(c, state) {
     const train = f.pulse?.works && !still ? f.pulse : null;
     const seed = train ? (train.kind === "gate" ? gateOpen(f) : 0.12) : bright(f.power);
     const start = mirrored ? g.x + 30 * s : from;
-    const upTo_ = amp ? amp.x - 22 * s : edge;
+    const crystal = has("double") ? places.double : null;
+    const last = crystal ? crystal.x - 18 * s : edge;
+    const upTo_ = amp ? amp.x - 22 * s : last;
     if (level !== mid && end) {
       beam(c, [end.x - 1, mid, 4 * s], [end.x - 1, level, 4 * s], light, seed);
       const m = [end.x, level];
       polyline(c, [[m[0] - 7 * s, m[1] + 7 * s], [m[0] + 7 * s, m[1] - 7 * s]], theme.strong, 3);
     }
     if (open) beam(c, [start, level, 5 * s], [upTo_, level, 5 * s], light, seed);
-    if (amp && f.out > 0) beam(c, [amp.x + 22 * s, level, 6 * s], [edge, level, 7 * s], light, train ? seed : bright(f.out));
+    if (amp && f.out > 0) beam(c, [amp.x + 22 * s, level, 6 * s], [last, level, 7 * s], light, train ? seed : bright(f.out));
+    if (crystal) { // focused into the crystal and out again, with the doubled light in the middle of what is left
+      const it = f.green;
+      const [a, b] = [crystal.x - 18 * s, crystal.x + 18 * s];
+      const share = it && !it.why ? it.power / (it.power + it.left) : 0;
+      const lit = train ? seed : bright(f.out);
+      for (const [from_, to] of [[[a, level, 6 * s], [crystal.x, level, 2 * s]], [[crystal.x, level, 2 * s], [b, level, 6 * s]]]) beam(c, from_, to, light, lit);
+      beam(c, [b, level, 6 * s], [edge, level, 9 * s], light, lit * (0.25 + 0.55 * (1 - share)));
+      if (share > 0) {
+        const glows = train ? seed : bright(it.power);
+        beam(c, [crystal.x, level, 1.2 * s], [b, level, 3 * s], cool, glows);
+        beam(c, [b, level, 3 * s], [edge, level, 5 * s], cool, glows);
+      }
+    }
     if (train?.kind === "lock") { // each time the pulse comes to the mirror some of it goes out
       const gap = 2 * (end.x - places.mirror.x);
-      for (let d = (((state.t / PULSE_TURN + 0.5) % 1) * gap); start + d < edge; d += gap) blob(c, start + d, level, 9 * s, 7 * s, light, 0.9);
+      for (let d = (((state.t / PULSE_TURN + 0.5) % 1) * gap); start + d < edge; d += gap) blob(c, start + d, level, 9 * s, 7 * s, crystal && start + d > crystal.x && f.green && !f.green.why ? cool : light, 0.9);
     }
     if (mirrored && end && p.end === "grating") beam(c, [end.x, mid, 3 * s], [end.x, mid - 40 * s, 3 * s], light, 0.4 * bright(f.other));
-    const words = `${f.lambda.toFixed(3)} nm`;
+    const green = crystal && f.green && !f.green.why ? f.green : null;
+    const words = `${(green ? green.lambda : f.lambda).toFixed(3)} nm`;
     label(c, theme, words, edge - 2, level - 14 * s, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: theme.strong });
-    label(c, theme, say(f.out), edge - 2, level + 22 * s + 4, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: light });
+    label(c, theme, say(green ? green.power : f.out), edge - 2, level + 22 * s + 4, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: green ? cool : light });
   }
   // The parts.
   const on = f.up > 0;
@@ -452,6 +476,7 @@ function drawBench(c, state) {
   }
   if (has("pulse")) part(c, p.pulse, places.pulse.x, mid + down("pulse"), s, theme, { on: !f.shut });
   if (amp) part(c, p.amp, amp.x, amp.y + down("amp"), s, theme, { on: lasing });
+  if (has("double")) part(c, p.double, places.double.x, places.double.y + down("double"), s, theme, { on: lasing });
   // Knobs to turn the mirrors by.
   if (state.hands) {
     for (const { name, x: kx, y: ky } of knobs(state)) {
@@ -464,12 +489,12 @@ function drawBench(c, state) {
   }
   // The two controllers and the wires to them.
   for (const [id, [bx, by, bw, bh]] of Object.entries(boxes(state))) {
-    const at = id === "drive" || id === "feedin" ? places.amp : g;
-    if (id === "drive" || id === "feedin" ? !amp : !has("gain")) continue;
-    polyline(c, [[bx + bw / 2, by], [at.x + (id === "temp" ? 6 : id === "current" ? -6 : 0) * s, rail - 4]], id === "temp" ? cool : theme.rule, 1.2);
+    const at = id === "oven" ? places.double : id === "drive" || id === "feedin" ? places.amp : g;
+    if (id === "oven" ? !has("double") : id === "drive" || id === "feedin" ? !amp : !has("gain")) continue;
+    polyline(c, [[bx + bw / 2, by], [at.x + (id === "temp" ? 6 : id === "current" ? -6 : 0) * s, rail - 4]], id === "temp" || id === "oven" ? cool : theme.rule, 1.2);
     const live = keep.held?.box === id || keep.near === id;
-    box(c, bx, by, bw, bh, 5, theme.well, live ? theme.strong : id === "temp" ? cool : theme.soft, live ? 1.8 : 1);
-    const reads = { current: () => `${(p.current * f.up).toFixed(1)} mA`, temp: () => `${f.temp.toFixed(2)} °C`, pump: () => `${(p.pump * f.up).toFixed(2)} W`, drive: () => `${p.drive.toFixed(2)} A`, feedin: () => `${p.feedin.toFixed(1)} W` }[id]();
+    box(c, bx, by, bw, bh, 5, theme.well, live ? theme.strong : id === "temp" || id === "oven" ? cool : theme.soft, live ? 1.8 : 1);
+    const reads = { current: () => `${(p.current * f.up).toFixed(1)} mA`, temp: () => `${f.temp.toFixed(2)} °C`, pump: () => `${(p.pump * f.up).toFixed(2)} W`, drive: () => `${p.drive.toFixed(2)} A`, feedin: () => `${p.feedin.toFixed(1)} W`, oven: () => `${p.oven.toFixed(2)} °C` }[id]();
     label(c, theme, reads, bx + bw / 2, by + bh / 2 + 4, { align: "center", font: `${slim ? 11 : 12}px ${SANS}` });
   }
   if (end && !slim) label(c, theme, `${+p.length.toPrecision(3)} mm`, end.x, rail + 18, { align: "center", style: theme.soft });
@@ -589,7 +614,7 @@ function knobs(state) {
 
 function drawTray(c, state) {
   const { params: p, theme, keep } = state;
-  const { slim } = layout(state);
+  const slim = layout(state).rows > 1;
   for (const { id, at: [x, y, w, h] } of cells(state)) {
     const [can, on] = [fits(id, p.gain), used(id, p)];
     const near = keep.near === `tray ${id}`;
@@ -843,7 +868,30 @@ function teeth(c, { frame: f, theme, params: p }, at) {
   });
   if (wide && fh > 26) label(c, theme, "offset", X(it.comb.offset) + (it.comb.slips > 0.8 ? -6 : 5), fy + fh * 0.42 + 10, { style: cool, align: it.comb.slips > 0.8 ? "right" : "left", font: `11px ${SANS}` });
 }
-const GRAPHS = { power, start: starting, pulse: pulsed, comb: teeth };
+/** The doubled light against the temperature of its crystal. */
+function doubling(c, { frame: f, params: p, theme }, at) {
+  const it = f.green;
+  const [cool] = theme.apart;
+  if (!it || it.why) { const [x, y, w, h] = pane(c, theme, at, "Doubled light"); return label(c, theme, { short: "its numbers end before", wide: "too wide a spectrum" }[it?.why] ?? "it has to lase first", x + w / 2, y + h / 2, { align: "center", style: theme.soft }); }
+  const most = max(...it.curve.map((r) => r[1]), it.power, 1e-12);
+  const [unit, words] = [[1, "W"], [1e-3, "mW"], [1e-6, "µW"], [1e-9, "nW"]].find(([u]) => most >= u) ?? [1e-9, "nW"];
+  const frame = pane(c, theme, at, `Doubled light, ${words}`, 40);
+  const [x, y, w, h] = frame;
+  const [from, to] = [min(it.curve[0][0], p.oven), max(it.curve.at(-1)[0], p.oven)];
+  const top = upTo((most * 1.05) / unit);
+  const X = (v) => x + ((v - from) / (to - from)) * w;
+  const Y = (v) => y + h - (v / unit / top) * h;
+  axes(c, theme, frame, { bottom: { at: X, ticks: even(from, to, 4), name: w < 200 ? "Its temperature, °C" : "Temperature of the crystal, °C" }, left: { at: (v) => Y(v * unit), ticks: even(0, top, 4) } });
+  cut(c, frame, () => {
+    c.globalAlpha = 0.18;
+    shape(c, [[X(it.curve[0][0]), Y(0)], ...it.curve.map(([t, v]) => [X(t), Y(v)]), [X(it.curve.at(-1)[0]), Y(0)]], cool, null);
+    c.globalAlpha = 1;
+    polyline(c, it.curve.map(([t, v]) => [X(t), Y(v)]), cool, 2.2);
+    polyline(c, [[X(p.oven), y], [X(p.oven), y + h]], theme.rule, 1, [3, 3]);
+  });
+  disc(c, X(p.oven), Y(it.power), 4.5, theme.strong);
+}
+const GRAPHS = { double: doubling, power, start: starting, pulse: pulsed, comb: teeth };
 export function chart(c, state) {
   const { frame: f, w, h } = state;
   c.font = `12px ${SANS}`;
@@ -852,9 +900,9 @@ export function chart(c, state) {
 }
 
 // --- a hand ----------------------------------------------------------------------------------------------------------------------
-const NUMBERS = { current: [0.25, 1], temp: [0.05, 2], pump: [0.05, 2], drive: [0.01, 2], feedin: [0.1, 1] };
-const nameOf = (id) => ({ lens: "lens", filter: "filter", back: "mirror", taper: "amp", fibre: "amp", octave: "amp", gate: "pulse", locker: "pulse" })[id] ?? (["coupler", "eye", "grating"].includes(id) ? "end" : "gain");
-const partOn = (name, p) => ({ gain: p.gain, lens: "lens", filter: "filter", mirror: "back", end: p.end, amp: p.amp, pulse: p.pulse })[name];
+const NUMBERS = { current: [0.25, 1], temp: [0.05, 2], pump: [0.05, 2], drive: [0.01, 2], feedin: [0.1, 1], oven: [0.05, 2] };
+const nameOf = (id) => ({ lens: "lens", filter: "filter", back: "mirror", taper: "amp", fibre: "amp", octave: "amp", ktp: "double", mgln: "double", gate: "pulse", locker: "pulse" })[id] ?? (["coupler", "eye", "grating"].includes(id) ? "end" : "gain");
+const partOn = (name, p) => ({ gain: p.gain, lens: "lens", filter: "filter", mirror: "back", end: p.end, amp: p.amp, pulse: p.pulse, double: p.double })[name];
 /** What is under a point. */
 export function under(state, at) {
   const { params: p, frame: f } = state;

@@ -151,11 +151,18 @@ test("a tap on the atoms sends a pulse", async () => {
   settle([$("a")]);
   await pass(5);
   const { canvas } = view.main;
-  const { strip: [x, y, w, h] } = layout({ w: canvas.clientWidth, h: canvas.clientHeight });
+  const { strip: [x, y, w, h] } = layout({ w: canvas.clientWidth, h: canvas.clientHeight, room: view.main.room });
   const tap = async (cx, cy) => { const at = { clientX: cx, clientY: cy, pointerId: 1, pointerType: "mouse", button: 0 }; canvas.fire("pointerdown", at); canvas.fire("pointerup", at); await pass(3); };
   assert.equal(view.shown.frame.pulses.length, 0);
   await tap(x + w / 2, y + h / 2);
   assert.equal(view.shown.frame.pulses.length, 1);
   await tap(x + w / 2, canvas.clientHeight - 5);
   assert.equal(view.shown.frame.pulses.length, 1);
+});
+test("the buttons on the picture cover neither graph", () => {
+  for (const [w, h] of [[390, 420], [730, 360], [900, 750]]) {
+    const bottom = (at) => Math.max(...layout(at).graphs.map(([, y, , high]) => y + high));
+    assert.ok(bottom({ w, h, room: 50 }) <= h - 56, `${w} × ${h}`); // 44 px high, 12 px over the edge
+    assert.ok(bottom({ w, h }) > h - 6);
+  }
 });

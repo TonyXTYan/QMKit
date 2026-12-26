@@ -34521,6 +34521,800 @@ class Lasing {
 return { FIELD, CHANCE, eased, Lasing };
 })();
 
+// js/crystals.js
+const m_js_crystals_js = (() => {
+// Nonlinear crystals: refractive indices, phase matching, photon pairs and frequency doubling.
+// Which colours a crystal makes of a laser's, in which directions, how the two photons of a pair hang together, and how many there are.
+// In JavaScript only: it stands beside qmkit.js and is no part of the library that every implementation has. docs/spdc.md says more.
+//
+//     import { cut, matchAngle, colours } from "./crystals.js";
+//     const angle = matchAngle({ crystal: "bbo", type: "I" }, { pump: 0.405 });            // 0.504 rad, 28.9°
+//     const it = cut({ crystal: "ktp", type: "0", period: 3.5, temperature: 40 });
+//     colours(it, { pump: 0.405 });                                                          // [0.795…, 0.825…]
+//
+// Lengths are in micrometres, times in femtoseconds, angular frequencies in rad/fs, angles in radians and temperatures in °C.
+// In the laboratory frame light runs along z. An optic axis lies in the plane of x and z, and `angle` is between it and z.
+
+/** The speed of light, in micrometres per femtosecond. */
+const LIGHT = 0.299792458;
+const TWO_PI = 2 * Math.PI;
+/** Between a wavelength in vacuum and its angular frequency, either way. */
+const turn = (v) => (TWO_PI * LIGHT) / v;
+
+const { cos, exp, sin, sqrt } = Math;
+const square = (v) => v * v;
+
+// --- what is measured of each crystal ---------------------------------------------------------------------------------------------
+/** n² = a + b/(λ² − c) + … for each `[b, c]`. */
+const poles = (a, ...list) => (s) => list.reduce((sum, [b, c]) => sum + b / (s - c), a);
+/** The same from terms printed as b λ²/(λ² − c). */
+const sellmeier = (a, ...list) => poles(list.reduce((sum, [b]) => sum + b, a), ...list.map(([b, c]) => [b * c, c]));
+/** Gayer's: every coefficient but the last two moves with the temperature. */
+const gayer = ([a1, a2, a3, a4, a5, a6], [b1, b2, b3, b4]) => (s, T) => {
+  const f = (T - 24.5) * (T + 570.82);
+  return a1 + b1 * f + (a2 + b2 * f) / (s - square(a3 + b3 * f)) + (a4 + b4 * f) / (s - a5 * a5) - a6 * s;
+};
+/** How far an index moves with temperature, Emanueli and Arie's: two polynomials in 1/λ. */
+const warm = (first, second) => (l, T) => {
+  const [t, x] = [T - 25, 1 / l];
+  const at = (a) => a[0] + x * (a[1] + x * (a[2] + x * a[3]));
+  return 1e-6 * t * at(first) + 1e-8 * t * t * at(second);
+};
+const freeze = (o) => {
+  for (const v of Object.values(o)) if (v && typeof v === "object") freeze(v);
+  return Object.freeze(o);
+};
+/**
+ * The crystals. `square` has n² of each polarisation against λ² (and T), `shift` what warmth adds to n. `from` and `to` bound the wavelengths that were
+ * measured. `types` names the polarisations of pump, signal and idler, and `d`, in pm/V, the coefficient that joins them where the light runs along a
+ * principal axis. `grows` is the thermal expansion along the light, for the poling.
+ */
+const crystals = freeze({
+  bbo: {
+    name: "BBO", formula: "β-BaB₂O₄", from: 0.188, to: 5.2,
+    square: {
+      o: sellmeier(1, [0.90291, 0.003926], [0.83155, 0.018786], [0.76536, 60.01]),
+      e: sellmeier(1, [1.151075, 0.007142], [0.21803, 0.02259], [0.656, 263]),
+    },
+    types: { I: ["e", "o", "o"], II: ["e", "e", "o"] },
+    source: "Tamošauskas et al., Opt. Mater. Express 8, 1410 (2018)",
+  },
+  kdp: {
+    name: "KDP", formula: "KH₂PO₄", from: 0.214, to: 1.53,
+    square: {
+      o: (s) => sellmeier(2.259276, [13.00522, 400])(s) + 0.01008956 / (s - 0.0129426),
+      e: (s) => sellmeier(2.132668, [3.2279924, 400])(s) + 0.008637494 / (s - 0.012281),
+    },
+    types: { I: ["e", "o", "o"], II: ["e", "e", "o"] },
+    source: "Zernike, J. Opt. Soc. Am. 54, 1215 (1964)",
+  },
+  ktp: {
+    name: "KTP", formula: "KTiOPO₄", from: 0.43, to: 3.54, poled: true, coldest: 20, hottest: 150,
+    square: {
+      x: poles(3.291, [0.0414, 0.03978], [9.35522, 31.45571]),
+      y: poles(3.45018, [0.04341, 0.04597], [16.98825, 39.43799]),
+      z: poles(4.59423, [0.06206, 0.04763], [110.80672, 86.12171]),
+    },
+    shift: {
+      y: warm([6.2897, 6.3061, -6.0629, 2.6486], [-0.14445, 2.2244, -3.577, 1.347]),
+      z: warm([9.9587, 9.9228, -8.9603, 4.101], [-1.1882, 10.459, -9.8136, 3.1481]),
+    },
+    grows: [6.7e-6, 1.1e-8],
+    types: { 0: ["z", "z", "z"], II: ["y", "y", "z"] },
+    d: { 0: 14.6, II: 3.7 },
+    source: "Kato and Takaoka, Appl. Opt. 41, 5040 (2002); warmth: Emanueli and Arie, Appl. Opt. 42, 6661 (2003)",
+  },
+  mgln: {
+    name: "MgO:LiNbO₃", formula: "LiNbO₃ with 5% MgO", from: 0.5, to: 4, poled: true, coldest: 20, hottest: 200,
+    square: {
+      o: gayer([5.653, 0.1185, 0.2091, 89.61, 10.85, 0.0197], [7.941e-7, 3.134e-8, -4.641e-9, -2.188e-6]),
+      e: gayer([5.756, 0.0983, 0.202, 189.32, 12.52, 0.0132], [2.86e-6, 4.7e-8, 6.113e-8, 1.516e-4]),
+    },
+    grows: [1.54e-5, 5.3e-9],
+    types: { 0: ["e", "e", "e"] },
+    d: { 0: 25 },
+    source: "Gayer et al., Appl. Phys. B 91, 343 (2008), with its erratum 94, 367 (2009)",
+  },
+});
+const known = (name) => {
+  if (!Object.hasOwn(crystals, name)) throw new RangeError(`crystals: "${name}" is not one of ${Object.keys(crystals).join(", ")}`);
+  return crystals[name];
+};
+
+/** The refractive index for light of one polarisation, `"o"` and `"e"` or `"x"`, `"y"` and `"z"`, at a wavelength in vacuum. */
+function index(crystal, polarisation, wavelength, temperature = 25) {
+  const it = known(crystal);
+  const of = it.square[polarisation];
+  if (!of) throw new RangeError(`crystals: ${it.name} has the polarisations ${Object.keys(it.square).join(", ")}, not "${polarisation}"`);
+  return sqrt(of(wavelength * wavelength, temperature)) + (it.shift?.[polarisation]?.(wavelength, temperature) ?? 0);
+}
+
+// --- a crystal as it is cut -------------------------------------------------------------------------------------------------------
+/**
+ * kz of a wave in a crystal with one optic axis, at an angle to z, for given kx and ky. For the ordinary wave it is √(k² − q²). For the other the root of
+ * (k·a)²/n_o² + (k² − (k·a)²)/n_e² = (ω/c)², with `a` along the axis.
+ */
+function uniaxial(polarisation, no, ne, k0, angle) {
+  if (polarisation === "o") {
+    const all = square(no * k0);
+    return (x, y) => sqrt(all - x * x - y * y);
+  }
+  const [s, c, flat] = [sin(angle), cos(angle), 1 / (ne * ne)];
+  const by = 1 / (no * no) - flat;
+  const A = c * c * by + flat;
+  const [Bx, Cx] = [s * c * by, s * s * by + flat];
+  return (x, y) => {
+    const b = Bx * x;
+    return (sqrt(b * b - A * (Cx * x * x + flat * y * y - k0 * k0)) - b) / A;
+  };
+}
+/** The same in a crystal with three indices, for light close to its x axis: the lab's z is its x, the lab's x its z, and y is y. Fresnel's equation, solved for kz². */
+function biaxial(polarisation, [nx, ny, nz], k0) {
+  const [a, b, c, k2] = [nx * nx, ny * ny, nz * nz, k0 * k0];
+  const way = polarisation === "z" ? 1 : -1; // the slower wave has the larger k
+  const middle = k2 * a * (b + c);
+  const last = k2 * k2 * a * b * c;
+  return (x, y) => {
+    const [z2, y2] = [x * x, y * y];
+    const P = y2 + z2;
+    const Q = b * y2 + c * z2;
+    const B = Q + a * P - middle;
+    const D = P * Q - k2 * (b * (a + c) * y2 + c * (a + b) * z2) + last;
+    return sqrt((way * sqrt(Math.max(B * B - 4 * a * D, 0)) - B) / (2 * a));
+  };
+}
+
+/** What `fallBy` needs for a wave with one optic axis. */
+function uniaxialFall(polarisation, no, ne, k0, angle) {
+  if (polarisation === "o") return [0, 1, 1, 0, no * k0, 1, 0, 0];
+  const [s, c, flat] = [sin(angle), cos(angle), 1 / (ne * ne)];
+  const by = 1 / (no * no) - flat;
+  const A = c * c * by + flat;
+  return [0, flat / (no * no), A * flat, s * c * by, sqrt(A) * k0, 1 / A, 0, 0];
+}
+/** And with three indices. */
+function biaxialFall(polarisation, [nx, ny, nz], k0) {
+  const [a, b, c] = [nx * nx, ny * ny, nz * nz];
+  const way = polarisation === "z" ? 1 : -1;
+  return [1, k0 * k0 * a * (c - b), a - b, a - c, (a + b) / (2 * a), (a + c) / (2 * a), way / (2 * a), k0 * sqrt(polarisation === "z" ? c : b)];
+}
+/**
+ * kz(0, 0) − kz(x, y) from the eight numbers that `Cut.fall` gives, in a form that never takes one large number from another nearly as large. So it is good even in single precision, as on a
+ * graphics card, where the plain difference would be lost: in a crystal of 20 mm Δk·L is the rest of numbers above 10⁵. The numbers go with x and y as `scaled` says.
+ */
+function fallBy(v, x, y) {
+  const [xx, yy] = [x * x, y * y];
+  if (v[0] === 0) {
+    const t = v[1] * xx + v[2] * yy;
+    return (t / (v[4] + sqrt(v[4] * v[4] - t)) + v[3] * x) * v[5];
+  }
+  const [F, G] = [v[2] * yy, v[3] * xx];
+  const more = 2 * v[1] * (F - G) - (F + G) * (F + G);
+  const w = (v[6] * more) / (Math.abs(v[1]) + sqrt(Math.max(v[1] * v[1] - more, 0))) + v[4] * yy + v[5] * xx;
+  return w / (v[7] + sqrt(v[7] * v[7] - w));
+}
+/** Those numbers for x and y in another unit, `by` of the old ones to one of it, which may be negative. */
+const scaled = ([kind, a, b, c, d, e, f, g], by) => (kind ? [kind, a, b * by * by, c * by * by, d * by * by, e * by * by, f, g] : [kind, a * by * by, b * by * by, c * by, d, e, f, g]);
+
+/** A crystal that has been cut, poled and brought to a temperature. `cut()` makes one. */
+class Cut {
+  constructor({ crystal, type, angle = Math.PI / 2, period = Infinity, temperature = 25 }) {
+    const it = known(crystal);
+    if (!Object.hasOwn(it.types, type)) throw new RangeError(`crystals: ${it.name} has the types ${Object.keys(it.types).join(", ")} here, not "${type}"`);
+    if (!(period > 0)) throw new RangeError("crystals: a poling period is a length above 0, or Infinity for none");
+    Object.assign(this, { crystal, type, angle, period, temperature, of: it });
+    [this.pump, this.signal, this.idler] = it.types[type];
+    const [a, b] = it.grows ?? [0, 0];
+    const t = temperature - 25;
+    /** 2π over the poling period as it is at this temperature. */
+    this.grating = Number.isFinite(period) ? TWO_PI / (period * (1 + a * t + b * t * t)) : 0;
+  }
+  /** Says what kz is for each kx and ky, for one polarisation and angular frequency. Lengths are in µm, so all are in 1/µm. */
+  wave(polarisation, omega) {
+    const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
+    const k0 = omega / LIGHT;
+    return this.of.square.o ? uniaxial(polarisation, n("o"), n("e"), k0, this.angle) : biaxial(polarisation, ["x", "y", "z"].map(n), k0);
+  }
+  /** Eight numbers from which `fallBy` says how much kz falls short of its value straight ahead. */
+  fall(polarisation, omega) {
+    const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
+    const k0 = omega / LIGHT;
+    return this.of.square.o ? uniaxialFall(polarisation, n("o"), n("e"), k0, this.angle) : biaxialFall(polarisation, ["x", "y", "z"].map(n), k0);
+  }
+  /** k along z, for light that runs straight through. */
+  k(polarisation, omega) {
+    // Along a principal axis, and for the ordinary wave, that is the index itself
+    if (this.of.square.x || polarisation === "o") return (index(this.crystal, polarisation, turn(omega), this.temperature) * omega) / LIGHT;
+    return this.wave(polarisation, omega)(0, 0);
+  }
+  /** The index that such light sees. */
+  index(polarisation, wavelength) {
+    const omega = turn(wavelength);
+    return (this.k(polarisation, omega) * LIGHT) / omega;
+  }
+  /** c over the speed of a pulse: c dk/dω, by differences of the fourth order. */
+  groupIndex(polarisation, wavelength) {
+    const omega = turn(wavelength);
+    const h = 1e-3 * omega;
+    const k = (i) => this.k(polarisation, omega + i * h);
+    return (LIGHT * (8 * (k(1) - k(-1)) - (k(2) - k(-2)))) / (12 * h);
+  }
+  /** d²k/dω² in fs²/µm, by which pulses spread. */
+  dispersion(polarisation, wavelength) {
+    const omega = turn(wavelength);
+    const h = 4e-3 * omega;
+    const k = (i) => this.k(polarisation, omega + i * h);
+    return (16 * (k(1) + k(-1)) - (k(2) + k(-2)) - 30 * k(0)) / (12 * h * h);
+  }
+  /** The angle between the way that the energy takes and k, in the plane of the optic axis: −∂kz/∂kx. */
+  walkOff(polarisation, wavelength) {
+    const at = this.wave(polarisation, turn(wavelength));
+    const h = 1e-3 * at(0, 0);
+    return Math.atan(-(at(h, 0) - at(-h, 0)) / (2 * h));
+  }
+  /** Which way round the poling helps, for pairs near `signal`: +1 or −1, or 0 without poling. */
+  order(pump, signal = 2 * pump) {
+    if (!this.grating) return 0;
+    const [p, s] = [turn(pump), turn(signal)];
+    return this.k(this.pump, p) - this.k(this.signal, s) - this.k(this.idler, p - s) < 0 ? -1 : 1;
+  }
+  /**
+   * Δk, what is missing along z when a pump photon becomes a pair, in 1/µm: k_pump − k_signal − k_idler − 2π/period. The signal has the frequency `signal` and
+   * the sideways wave vector `[x, y]`. The idler has the rest of the pump's frequency, and `other` sideways, which is the opposite unless the pump has some itself.
+   */
+  mismatch(pump, signal, [x, y] = [0, 0], other = [-x, -y]) {
+    const p = this.wave(this.pump, pump)(x + other[0], y + other[1]);
+    return p - this.wave(this.signal, signal)(x, y) - this.wave(this.idler, pump - signal)(...other) - this.order(turn(pump)) * this.grating;
+  }
+}
+const cut = (options) => new Cut(options);
+
+/** The angle outside the crystal of light with this much sideways wave vector, which the flat face keeps. NaN if it cannot leave. */
+const outside = (sideways, omega) => Math.asin((sideways * LIGHT) / omega);
+/** And back. */
+const sideways = (angle, omega) => (omega * sin(angle)) / LIGHT;
+
+// --- phase matching ---------------------------------------------------------------------------------------------------------------
+/** All roots of f between a and b that a walk of n steps can tell apart. */
+function roots(f, a, b, n = 200) {
+  const out = [];
+  let [x, y] = [a, f(a)];
+  for (let i = 1; i <= n; i++) {
+    const [u, v] = [a + ((b - a) * i) / n, f(a + ((b - a) * i) / n)];
+    if (y === 0) out.push(x);
+    else if (y * v < 0) {
+      let [low, high] = [x, u];
+      for (let j = 0; j < 60; j++) {
+        const m = (low + high) / 2;
+        if (f(m) * y > 0) low = m;
+        else high = m;
+      }
+      out.push((low + high) / 2);
+    }
+    [x, y] = [u, v];
+  }
+  return out;
+}
+/** The angle of the optic axis at which a pump makes pairs with this signal straight ahead, or null if there is none. Wavelengths are in vacuum. */
+function matchAngle(options, { pump, signal = 2 * pump }) {
+  const [p, s] = [turn(pump), turn(signal)];
+  return roots((angle) => cut({ ...options, angle }).mismatch(p, s), 0.01, Math.PI / 2, 60)[0] ?? null;
+}
+/** The poling period, as it is at 25 °C, that does the same. */
+function matchPeriod(options, { pump, signal = 2 * pump }) {
+  const bare = cut({ ...options, period: Infinity });
+  const missing = Math.abs(bare.mismatch(turn(pump), turn(signal)));
+  const unit = cut({ ...options, period: 1 });
+  return unit.grating / missing;
+}
+/** The temperature that does the same, within what the crystal's formulas are for, or null. */
+function matchTemperature(options, { pump, signal = 2 * pump }) {
+  const { coldest, hottest } = known(options.crystal);
+  if (coldest === undefined) return null;
+  const [p, s] = [turn(pump), turn(signal)];
+  return roots((temperature) => cut({ ...options, temperature }).mismatch(p, s), coldest, hottest, 40)[0] ?? null;
+}
+/** The wavelengths of all signal photons that a pump makes straight ahead, between two wavelengths. Those of the idlers are `1/(1/pump − 1/signal)`. */
+function colours(it, { pump, from = 1.15 * pump, to = 8 * pump }) {
+  const p = turn(pump);
+  return roots((s) => it.mismatch(p, s), turn(to), turn(from), 400).map(turn).reverse();
+}
+/** The angles outside the crystal, to one side of the pump, at which signal photons of this wavelength come out. The side is an angle about z, from x. */
+function ring(it, { pump, signal = 2 * pump, side = 0, most = 0.35 }) {
+  const [p, s] = [turn(pump), turn(signal)];
+  const [cx, cy] = [cos(side), sin(side)];
+  return roots((angle) => {
+    const q = sideways(angle, s);
+    return it.mismatch(p, s, [q * cx, q * cy]);
+  }, 1e-6, most, 400);
+}
+
+// --- how sharply it has to match --------------------------------------------------------------------------------------------------
+const sinc = (x) => (Math.abs(x) < 1e-4 ? 1 - (x * x) / 6 : sin(x) / x);
+/**
+ * What is left of the amplitude at a mismatch Δk over a length: sin(x)/x with x = Δk·length/2 for a crystal that is alike all along, as the sum of what each slice
+ * gives. `"gauss"` is for a crystal whose domains let the strength rise and fall as a Gaussian with the same mean square distance from the middle: e^(−x²/6).
+ */
+const matching = (x, profile = "even") => (profile === "gauss" ? exp((-x * x) / 6) : sinc(x));
+
+const REACH = 40;
+const FINE = 0.02;
+const tables = {};
+/** The areas under the square of it, from 0 to each multiple of `FINE`, and the areas under those. */
+function tableOf(profile) {
+  if (tables[profile]) return tables[profile];
+  const n = REACH / FINE;
+  const [once, twice] = [new Float64Array(n + 2), new Float64Array(n + 2)];
+  for (let i = 0; i <= n; i++) {
+    const [a, m, b] = [i * FINE, (i + 0.5) * FINE, (i + 1) * FINE].map((v) => square(matching(v, profile)));
+    once[i + 1] = once[i] + ((a + 4 * m + b) * FINE) / 6;
+    // Simpson's rule again, with the half step from the parabola through the three
+    twice[i + 1] = twice[i] + (FINE * (once[i] + 4 * (once[i] + ((5 * a + 8 * m - b) * FINE) / 24) + once[i + 1])) / 6;
+  }
+  return (tables[profile] = [once, twice]);
+}
+const look = (table, v) => {
+  const at = v / FINE;
+  const i = Math.floor(at);
+  return table[i] + (at - i) * (table[i + 1] - table[i]);
+};
+/**
+ * The area under the square of `matching` from 0 to x: for a crystal that is alike all along ∫ sin²u/u² du, which is Si(2x) − sin²x/x. With a `blur`, the mean of that over all places
+ * within so much of x. Differences of it say how bright a stretch of colours or directions is, for a picture whose points are coarser than its lines.
+ */
+function matchingArea(x, blur = 0, profile = "even") {
+  const [once, twice] = tableOf(profile);
+  const v = Math.abs(x);
+  const [all, tail] = profile === "gauss" ? [sqrt(3 * Math.PI) / 2, 0] : [Math.PI / 2, 1 / 2]; // from 0 to the end, and what is missing at w is tail/w
+  if (blur > 0.02) {
+    const under = (u) => {
+      const w = Math.abs(u);
+      return w < REACH ? look(twice, w) : twice[REACH / FINE] + all * (w - REACH) - tail * Math.log(w / REACH);
+    };
+    return (under(x + blur) - under(x - blur)) / (2 * blur);
+  }
+  const y = v >= REACH ? all - tail / v : look(once, v);
+  return x < 0 ? -y : y;
+}
+/** The mean of that square between two mismatches. */
+function meanMatching(a, b, profile = "even") {
+  return Math.abs(b - a) < 0.05 ? square(matching((a + b) / 2, profile)) : (matchingArea(b, 0, profile) - matchingArea(a, 0, profile)) / (b - a);
+}
+
+// --- the two photons of a pair ----------------------------------------------------------------------------------------------------
+const FWHM = 2 * sqrt(2 * Math.log(2));
+/** The standard deviation in rad/fs of a spectrum whose full width at half its height is `width`, in µm of wavelength. */
+const spreadOf = (wavelength, width) => (TWO_PI * LIGHT * width) / (wavelength * wavelength * FWHM);
+
+/**
+ * The amplitude of a pair with the frequencies s and i, apart from a constant. `width` is that of a pulsed pump, the full width at half height in µm of wavelength, and
+ * `filter` that of a filter for each photon, centred on `signal` and its partner. `q` is the sideways wave vector of the signal, and the idler has the opposite one.
+ * Phases are those of pairs that leave the middle of the crystal at time 0, so the amplitude is real, and turns negative beside the main lobe.
+ */
+function pairOf(it, { pump, width, length, signal = 2 * pump, q = [0, 0], filter = Infinity, profile = "even" }) {
+  const p = turn(pump);
+  const s0 = turn(signal);
+  const wide = spreadOf(pump, width);
+  const [fs, fi] = [spreadOf(signal, filter), spreadOf(turn(p - s0), filter)];
+  const minus = [-q[0], -q[1]];
+  const G = it.order(pump, signal) * it.grating;
+  const of = (polarisation, side) => {
+    const kept = new Map();
+    return (w) => {
+      let v = kept.get(w);
+      if (v === undefined) kept.set(w, (v = it.wave(polarisation, w)(...side)));
+      return v;
+    };
+  };
+  const [kp, ks, ki] = [of(it.pump, [0, 0]), of(it.signal, q), of(it.idler, minus)];
+  const through = (v, spread) => (Number.isFinite(spread) ? exp(-square(v / spread) / 4) : 1);
+  return {
+    p, s0, i0: p - s0, wide, fs, fi, length, profile,
+    /** The furthest that either photon may be from the middle: 1/4 beyond the longest wavelength measured, or to the pump's half. */
+    most: Math.min(s0, p - s0) - Math.min(turn(1.25 * it.of.to), 0.5 * Math.min(s0, p - s0)),
+    /** Δk·length/2 */
+    lag: (s, i) => ((kp(s + i) - ks(s) - ki(i) - G) * length) / 2,
+    /** The most that Δk·length/2 changes per rad/fs, of either photon, on a square that goes `far` to each side: a grid has to be finer than what that turns by about 2. */
+    steep(far) {
+      const h = 1e-6;
+      return Math.max(...[-far, 0, far].flatMap((v) => {
+        const [s, i] = [s0 + v, p - s0 - v];
+        return [this.lag(s + h, i) - this.lag(s - h, i), this.lag(s, i + h) - this.lag(s, i - h)].map((d) => Math.abs(d) / (2 * h));
+      }));
+    },
+    amplitude(s, i) {
+      return exp(-square((s + i - p) / wide) / 4) * matching(this.lag(s, i), profile) * through(s - s0, fs) * through(i - this.i0, fi);
+    },
+    /** How far apart in time signal and idler leave the crystal if they start in its middle, as a phase: what an exchange of their colours changes. */
+    twist: (s, i) => ((ks(s) + ki(i) - ks(i) - ki(s)) * length) / 2,
+  };
+}
+/**
+ * How far from the middle the signal's frequency reaches, in rad/fs, for a pump of one colour: to where a stretch as long as the way there has nothing above `least` of the
+ * highest. Other colours for which the crystal happens to match as well, further off, are not counted.
+ */
+function reachOf(pair, least = 0.02) {
+  const { s0, i0, fs, fi, most } = pair;
+  const f = (v) => square(matching(pair.lag(s0 + v, i0 - v), pair.profile)) * exp(-square(v / fs) / 2 - square(v / fi) / 2);
+  let top = f(0);
+  for (let far = most / 2 ** 20; far < most; far *= 2) {
+    let last = 0;
+    for (let j = 1; j <= 64; j++) {
+      const v = far * (0.5 + j / 128);
+      const here = Math.max(f(v), f(-v));
+      top = Math.max(top, here);
+      if (here > least * top) last = v;
+    }
+    if (!last) return far / 2;
+  }
+  return most;
+}
+
+/**
+ * The amplitude on a square of n × n frequencies, signal down and idler across: `{ n, f, step, s, i }`, normalised to Σ|f|² = 1. The square is centred on `signal` and its
+ * partner, and `reach` rad/fs to each side, if that is given.
+ */
+function joint(it, { n = 96, reach = null, ...options }) {
+  const pair = pairOf(it, options);
+  const far = reach ?? Math.min(reachOf(pair) + 2.2 * pair.wide, pair.most);
+  const step = (2 * far) / n;
+  const at = (middle) => Float64Array.from({ length: n }, (_, j) => middle + (j + 0.5) * step - far);
+  const [s, i] = [at(pair.s0), at(pair.i0)];
+  const f = new Float64Array(n * n);
+  let sum = 0;
+  for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) sum += square((f[a * n + b] = pair.amplitude(s[a], i[b])));
+  const scale = 1 / sqrt(sum || 1);
+  for (let j = 0; j < f.length; j++) f[j] *= scale;
+  return { n, f, step, s, i, reach: far };
+}
+/**
+ * The weights of a joint amplitude in Schmidt's sum, largest first: how the pair is made up of products of one signal and one idler shape. They are the eigenvalues of f fᵀ, by
+ * Jacobi's turns. `purity`, the sum of their squares, is that of one photon when the other is found without asking for its colour, and `modes` is 1/purity.
+ */
+function schmidt({ n, f }) {
+  const a = Array.from({ length: n }, () => new Float64Array(n));
+  for (let r = 0; r < n; r++) for (let c = r; c < n; c++) {
+    let sum = 0;
+    for (let j = 0; j < n; j++) sum += f[r * n + j] * f[c * n + j];
+    a[r][c] = a[c][r] = sum;
+  }
+  let purity = 0;
+  for (const row of a) for (const v of row) purity += v * v;
+  for (let sweep = 0; sweep < 12; sweep++) {
+    let off = 0;
+    for (let r = 0; r < n; r++) for (let c = r + 1; c < n; c++) off += square(a[r][c]);
+    if (off < 1e-18) break;
+    for (let r = 0; r < n; r++) for (let c = r + 1; c < n; c++) {
+      const v = a[r][c];
+      if (Math.abs(v) < 1e-13) continue;
+      const t0 = (a[c][c] - a[r][r]) / (2 * v);
+      const t = Math.sign(t0 || 1) / (Math.abs(t0) + sqrt(t0 * t0 + 1));
+      const cs = 1 / sqrt(t * t + 1);
+      const sn = t * cs;
+      const [R, C] = [a[r], a[c]];
+      for (let j = 0; j < n; j++) {
+        const [x, y] = [a[j][r], a[j][c]];
+        a[j][r] = cs * x - sn * y;
+        a[j][c] = sn * x + cs * y;
+      }
+      for (let j = 0; j < n; j++) {
+        const [x, y] = [R[j], C[j]];
+        R[j] = cs * x - sn * y;
+        C[j] = sn * x + cs * y;
+      }
+    }
+  }
+  return { weights: a.map((row, r) => Math.max(row[r], 0)).sort((x, y) => y - x), purity, modes: 1 / purity };
+}
+/**
+ * The purity alone, also for a pump or a crystal so narrow that the joint amplitude is a thin line: Σ|f fᵀ|², on a grid fine enough for both. An even crystal has faint pairs
+ * far to the sides, a few in a hundred. Those off the grid are counted by how sin²x/x² goes on, unless `reach` says how far to each side to look, as for `joint`. `null` comes
+ * back if the grid would take more than `most` million products of two numbers, which it does only where the purity is a few hundredths or less.
+ */
+function purity(it, { reach = null, ...options }, most = 200) {
+  const pair = pairOf(it, options);
+  const near = reach ?? reachOf(pair, 0.01);
+  const far = reach ?? Math.min(near + 2.2 * pair.wide, pair.most);
+  const n = Math.ceil(Math.max(120, (2 * far) / (0.45 * pair.wide), far * pair.steep(far)));
+  const across = Math.min(n, ((14 * pair.wide) / (2 * far)) * n);
+  if (!(n * across * across < 2e6 * most)) return null;
+  const step = (2 * far) / n;
+  const band = Math.min(Math.ceil((7 * pair.wide) / step), n);
+  // Row a holds f for idlers b with |a + b − (n − 1)| ≤ band
+  const rows = Array.from({ length: n }, (_, a) => {
+    const from = Math.max(0, n - 1 - a - band);
+    const to = Math.min(n - 1, n - 1 - a + band);
+    const s = pair.s0 + (a + 0.5) * step - far;
+    return { from, f: Float64Array.from({ length: Math.max(to - from + 1, 0) }, (_, j) => pair.amplitude(s, pair.i0 + (from + j + 0.5) * step - far)) };
+  });
+  let [sum, all] = [0, 0];
+  for (let a = 0; a < n; a++) for (let c = a; c < Math.min(n, a + 2 * band + 1); c++) {
+    const [A, B] = [rows[a], rows[c]];
+    const from = Math.max(A.from, B.from);
+    const to = Math.min(A.from + A.f.length, B.from + B.f.length);
+    let v = 0;
+    for (let b = from; b < to; b++) v += A.f[b - A.from] * B.f[b - B.from];
+    if (a === c) all += v;
+    sum += (a === c ? 1 : 2) * v * v;
+  }
+  if (reach === null && near < pair.most) all *= 1 + beyond(pair, far);
+  return sum / (all * all);
+}
+
+/** The pairs further than `far` from the middle for a pump of one colour, against those nearer: sin²x is a half on average, and x goes on as a power of the way there. */
+function beyond(pair, far) {
+  if (pair.profile !== "even") return 0;
+  const x = (v) => Math.abs(pair.lag(pair.s0 + v, pair.i0 - v));
+  const through = (v) => exp(-square(v / pair.fs) / 2 - square(v / pair.fi) / 2);
+  let [inside, outside] = [0, 0];
+  const n = 2000;
+  for (let j = 0; j < n; j++) {
+    const v = ((j + 0.5) / n) * far;
+    inside += ((square(matching(x(v))) + square(matching(x(-v)))) * through(v) * far) / n;
+  }
+  for (const v of [far, -far]) {
+    const power = Math.max(1, Math.log(x(v) / x(0.8 * v)) / Math.log(1.25));
+    outside += (through(v) * far) / (2 * square(x(v)) * (2 * power - 1));
+  }
+  return outside / inside;
+}
+
+/**
+ * How alike the pair is to itself with the colours of its two photons exchanged, as `delay => { re, im }`: 1 if nothing tells them apart. A delay, in fs, is what the signal is held
+ * back by after the crystal. For two photons that meet at a half mirror the real part is the depth of the dip. For a pair that is shared out so that either photon can
+ * have come from either polarisation, its size is the entanglement of the two polarisations, as a concurrence.
+ *
+ * Sums over ν = (s − i)/2 and, for a pulsed pump, over s + i. `exchange.apart` is the mean delay in fs between idler and signal, which the crystal makes in half its length.
+ */
+function exchange(it, options, { sums = 15 } = {}) {
+  const pair = pairOf(it, options);
+  const { p, s0, i0, wide } = pair;
+  const centre = (s0 - i0) / 2;
+  const far = Math.min(Math.abs(centre) + reachOf(pair, 0.002), p / 2 - turn(1.25 * it.of.to));
+  const fine = Math.min(Math.max(700, Math.ceil(1.4 * far * pair.steep(far))), 3000);
+  const step = (2 * far) / fine;
+  const list = [];
+  let all = 0;
+  for (let j = 0; j < sums; j++) {
+    const P = p + (sums > 1 ? wide * ((6 * j) / (sums - 1) - 3) : 0);
+    for (let m = 0; m < fine; m++) {
+      const v = (m + 0.5) * step - far;
+      const [s, i] = [P / 2 + v, P / 2 - v];
+      const here = pair.amplitude(s, i);
+      all += here * here;
+      const w = here * pair.amplitude(i, s);
+      if (w) list.push([2 * v, w, pair.twist(s, i)]);
+    }
+  }
+  const h = 1e-3;
+  const twist = (v) => pair.twist(p / 2 + v, p / 2 - v);
+  const out = (delay) => {
+    let [re, im] = [0, 0];
+    for (const [v, w, phase] of list) {
+      const a = phase + v * delay;
+      re += w * cos(a);
+      im += w * sin(a);
+    }
+    return { re: re / all, im: im / all };
+  };
+  out.apart = -(twist(h) - twist(-h)) / (4 * h);
+  return out;
+}
+
+// --- how many ---------------------------------------------------------------------------------------------------------------------
+const VACUUM = 8.8541878128e-12;
+const C = LIGHT * 1e9;
+/**
+ * Pairs a second into one pair of Gaussian beams along the pump, for a poled crystal: Schneeloch et al., J. Opt. 21, 043501 (2019), eqs. 39 and 55, with the whole Δk in place of its
+ * first terms. `power` is in watts, and `waist` and `mode` are the radii at 1/e² of the pump's and the collected beam's intensity, in µm. Both beams have to stay as narrow as that all through
+ * the crystal, and gain has to be low.
+ */
+function rate(it, { pump, length, power, waist, mode = Math.SQRT2 * waist, signal = 2 * pump, filter = Infinity }) {
+  const d = it.of.d?.[it.type];
+  if (!d) return null;
+  const pair = pairOf(it, { pump, width: 1e-6, length, signal, filter });
+  const { p, s0, i0, fs, fi } = pair;
+  const reach = Math.min(1.5 * reachOf(pair, 0.002), pair.most);
+  const n = 3000;
+  const step = (2 * reach) / n;
+  let sum = 0;
+  for (let j = 0; j < n; j++) {
+    const v = (j + 0.5) * step - reach;
+    sum += (s0 + v) * (i0 - v) * square(matching(pair.lag(s0 + v, i0 - v))) * exp(-square(v / fs) / 2 - square(v / fi) / 2) * step;
+  }
+  const idler = turn(i0);
+  const [ns, ni, np] = [it.index(it.signal, signal), it.index(it.idler, idler), it.index(it.pump, pump)];
+  const [gs, gi] = [it.groupIndex(it.signal, signal), it.groupIndex(it.idler, idler)];
+  const [sp, sm, L] = [(waist * 1e-6) / 2, (mode * 1e-6) / 2, length * 1e-6];
+  const poled = it.grating ? 2 / Math.PI : 1;
+  const overlap = square((sp * sp) / (sm * sm + 2 * sp * sp));
+  return ((2 * square(poled * d * 1e-12 * L) * gs * gi * power) / (Math.PI ** 2 * VACUUM * C ** 3 * square(ns * ni) * np * sp * sp)) * overlap * sum * 1e45;
+}
+
+/**
+ * The share of a beam's power that a crystal turns into light of twice its frequency. `intensity` is in W/cm², and `d` in pm/V is what the polarisations and the poling leave of the crystal's
+ * coefficient, if it isn't that of a poled one here. Plane waves of one colour, without absorption: the textbook's coupled equations, by the method of Runge and Kutta, so that the first
+ * beam's loss counts. Both photons of a pair of the first beam have the same polarisation, so this is for types 0 and I.
+ */
+function double(it, { fundamental, length, intensity, d = it.of.d?.[it.type] * (it.grating ? 2 / Math.PI : 1) }) {
+  if (it.signal !== it.idler) throw new RangeError("crystals: doubling here is for types 0 and I, in which both photons have one polarisation");
+  if (!(d >= 0)) throw new RangeError(`crystals: say how strongly ${it.of.name} acts at this angle, as d in pm/V`);
+  const half = fundamental / 2;
+  const [n1, n2] = [it.index(it.signal, fundamental), it.index(it.pump, half)];
+  const missing = it.mismatch(turn(half), turn(fundamental)) * length;
+  // The strength with which the two would drive each other if all power stayed in the first: tanh² of it is what comes out with perfect matching
+  const strength = sqrt((8 * Math.PI ** 2 * square(d * 1e-12 * length * 1e-6) * intensity * 1e4) / (VACUUM * C * n1 * n1 * n2 * square(fundamental * 1e-6)));
+  const steps = Math.ceil(60 + 12 * (strength + Math.abs(missing)));
+  const h = 1 / steps;
+  // a₁' = i g a₁* a₂ e^{−iΔz}, a₂' = i g a₁² e^{iΔz}, with |a₁|² + |a₂|² = 1
+  const slope = (z, [a, b, u, v]) => {
+    const [c, s] = [cos(missing * z), sin(missing * z)];
+    const [r, i] = [u * c + v * s, v * c - u * s]; // a₂ e^{−iΔz}
+    const [x, y] = [a * a - b * b, 2 * a * b]; // a₁²
+    return [-strength * (a * i - b * r), strength * (a * r + b * i), -strength * (x * s + y * c), strength * (x * c - y * s)];
+  };
+  let a = [1, 0, 0, 0];
+  for (let j = 0; j < steps; j++) {
+    const z = j * h;
+    const add = (k, by) => a.map((v, m) => v + by * k[m]);
+    const k1 = slope(z, a);
+    const k2 = slope(z + h / 2, add(k1, h / 2));
+    const k3 = slope(z + h / 2, add(k2, h / 2));
+    const k4 = slope(z + h, add(k3, h));
+    a = a.map((v, m) => v + (h * (k1[m] + 2 * k2[m] + 2 * k3[m] + k4[m])) / 6);
+  }
+  return a[2] * a[2] + a[3] * a[3];
+}
+
+/**
+ * How much a focus helps, after Boyd and Kleinman (J. Appl. Phys. 39, 3597): their h, without absorption or walk-off and with the focus in the middle. `sharp` is the length over twice the
+ * Rayleigh length in the crystal, and `miss` the mismatch 2k₁ − k₂ times the Rayleigh length. For a wide beam h goes as `sharp`, times sin²x/x². It is at most 1.068, at 2.84 and 0.573.
+ */
+function focusing(sharp, miss = 0) {
+  if (sharp < 1e-9) return sharp;
+  // The integral of e^{i miss τ}/(1 + iτ) over the crystal is real, since its two halves are each other's conjugates. With τ = sinh v it is smooth near the focus and far from it
+  const end = Math.asinh(sharp);
+  const steps = 2 * Math.ceil(24 + 12 * end + 4 * Math.abs(miss) * sharp);
+  const h = end / steps;
+  let sum = 0;
+  for (let j = 0; j <= steps; j++) {
+    const t = Math.sinh(j * h);
+    sum += ((j === 0 || j === steps ? 1 : j % 2 ? 4 : 2) * (cos(miss * t) + t * sin(miss * t))) / Math.cosh(j * h);
+  }
+  return square((sum * h) / 3) / sharp;
+}
+/**
+ * The share of a round beam that is doubled if its brightest part doesn't lose much: `weak`, which goes with the power, and with each part of the beam giving tanh² of its own strength as the
+ * coupled equations have it. ∫₀¹ tanh²(S√u) du = 1 − 2 tanh(S)/S + 2 ln cosh(S)/S² with S² = 2·weak.
+ */
+function given(weak) {
+  if (weak < 1e-3) return weak - (8 / 9) * weak * weak;
+  const s = sqrt(2 * weak);
+  return 1 - (2 * Math.tanh(s)) / s + (2 * (s + Math.log1p(exp(-2 * s)) - Math.LN2)) / (s * s);
+}
+/**
+ * Doubling a focused beam of one colour: `{ share, weak, sharp, miss, inside }`. `power` is in W, `waist` the radius at 1/e² of its intensity in the middle of the crystal, in µm. `weak` is Boyd and
+ * Kleinman's share, which leaves out that the first beam gets weaker, and `share` has that too, for each part of the beam by itself. That is right for a beam that keeps its width through the
+ * crystal, and an estimate for one that is focused hard. `inside` is the brightest there is, in W/cm². For types 0 and I, along a principal axis.
+ */
+function doubleBeam(it, { fundamental, length, waist, power, d = it.of.d?.[it.type] * (it.grating ? 2 / Math.PI : 1) }) {
+  if (it.signal !== it.idler) throw new RangeError("crystals: doubling here is for types 0 and I, in which both photons have one polarisation");
+  if (!(d >= 0)) throw new RangeError(`crystals: say how strongly ${it.of.name} acts at this angle, as d in pm/V`);
+  const half = fundamental / 2;
+  const [n1, n2] = [it.index(it.signal, fundamental), it.index(it.pump, half)];
+  const rayleigh = (Math.PI * n1 * waist * waist) / fundamental; // µm, in the crystal
+  const [sharp, miss] = [length / (2 * rayleigh), -it.mismatch(turn(half), turn(fundamental)) * rayleigh];
+  const weak = (16 * Math.PI ** 2 * square(d * 1e-12) * length * 1e-6 * power * focusing(sharp, miss)) / (VACUUM * C * n1 * n2 * (fundamental * 1e-6) ** 3);
+  return { share: given(weak), weak, sharp, miss, inside: (2 * power) / (Math.PI * square(waist * 1e-4)) };
+}
+return { LIGHT, turn, crystals, index, fallBy, scaled, Cut, cut, outside, sideways, matchAngle, matchPeriod, matchTemperature, colours, ring, matching, tableOf, matchingArea, meanMatching, spreadOf, pairOf, reachOf, joint, schmidt, purity, exchange, rate, double, focusing, given, doubleBeam };
+})();
+
+// demos/parts/doubling.js
+const m_demos_parts_doubling_js = (() => {
+// A poled crystal in the beam of a laser: what light of half the wavelength comes out of it, steady or in pulses. The crystal itself is js/crystals.js. Nothing here draws. SI units, but where a
+// name says otherwise.
+
+const { crystals, cut, doubleBeam, given, matchPeriod, matchTemperature } = m_js_crystals_js;
+
+const { abs, cosh, exp, log, max, min, sqrt } = Math;
+const C = 299792458;
+const ROOM = 40; // °C, the temperature for which a crystal is poled
+
+/** Whether the measured indices of a crystal reach down to half this wavelength, in nm. */
+const reaches = (crystal, lambda) => lambda / 2000 >= crystals[crystal].from;
+
+/**
+ * How well the light that pulses of sech²(t/T) leave behind in each slice of a crystal overlaps at its end, if the doubled pulse falls behind by `slip` = delay/T over the whole length. `beta` is
+ * the sweep of colour, as in sech^{1 + iβ}. 1 if nothing slips. ∫∫ G(slip(z − z′)) dz dz′ with G the overlap of the doubled pulse with itself.
+ */
+function together(slip, beta = 0) {
+  const q = abs(slip);
+  if (q < 1e-6) return 1;
+  const own = (x) => { // for x ≥ 0
+    if (x < 1e-3) return 1;
+    let sum = 0;
+    const [from, step] = [-9 - x, 0.09];
+    for (let t = from; t <= 9; t += step) {
+      const [a, b] = [1 / cosh(t), 1 / cosh(t + x)];
+      sum += a * a * b * b * Math.cos(2 * beta * log(a / b));
+    }
+    return (sum * step) / (4 / 3);
+  };
+  // 2∫₀¹ (1 − u) G(qu) du, but only as far as G reaches
+  const end = min(1, 12 / q);
+  const n = 48;
+  let all = 0;
+  for (let i = 0; i <= n; i++) {
+    const u = (end * i) / n;
+    all += (i === 0 || i === n ? 1 : i % 2 ? 4 : 2) * (1 - u) * own(q * u);
+  }
+  return max((2 * all * end) / (3 * n), 0);
+}
+
+/** The mean of `given` over a pulse, weighed by its power: how much of its energy is doubled. `weak` is at the top. `shape` is a list of [time, power], or nothing for sech². */
+function overPulse(weak, shape = null) {
+  const points = shape ?? SECH;
+  let [got, all] = [0, 0];
+  const top = max(...points.map((r) => r[1]));
+  for (let i = 1; i < points.length; i++) {
+    const [[a, p], [b, q]] = [points[i - 1], points[i]];
+    const f = (v) => v * given((weak * v) / top);
+    got += ((f(p) + f(q)) / 2) * (b - a);
+    all += ((p + q) / 2) * (b - a);
+  }
+  return all ? got / all : 0;
+}
+const SECH = Array.from({ length: 161 }, (_, i) => { const t = (i - 80) / 10; return [t, 1 / cosh(t) ** 2]; });
+
+/** The crystal as it is poled: right for doubling `made` nm at 40 °C. In µm. */
+const poledFor = (crystal, made) => matchPeriod({ crystal, type: "0", temperature: ROOM }, { pump: made / 2000 });
+
+/**
+ * What comes out behind a crystal. `power` in W and `lambda` in nm of the light that goes in, `length` of the crystal and `waist` in m, `oven` in °C. For pulses `pulse` holds
+ * `{ kind: "lock", T, peak, beta }` or `{ kind: "gate", peak, shape }`, with the peak power outside. Gives null for light that the crystal's indices don't reach.
+ */
+function doubled({ crystal, made, oven, length, waist, lambda, power, pulse = null }) {
+  if (!reaches(crystal, lambda) || !reaches(crystal, made)) return null;
+  const [fundamental, long, wide] = [lambda / 1000, length * 1e6, waist * 1e6];
+  const period = poledFor(crystal, made);
+  const at = (temperature) => cut({ crystal, type: "0", period, temperature });
+  const strong = pulse ? pulse.peak : power;
+  const weak = (temperature) => doubleBeam(at(temperature), { fundamental, length: long, waist: wide, power: strong }).weak;
+  const share = (temperature) => {
+    const it = at(temperature);
+    const beam = doubleBeam(it, { fundamental, length: long, waist: wide, power: strong });
+    // The doubled pulse is slower than the one that makes it
+    const delay = ((it.groupIndex(it.pump, fundamental / 2) - it.groupIndex(it.signal, fundamental)) * length) / C;
+    const keeps = pulse?.kind === "lock" ? together(delay / pulse.T, pulse.beta) : 1;
+    return { ...beam, delay, keeps, share: pulse ? overPulse(beam.weak * keeps, pulse.shape ?? null) : beam.share };
+  };
+  const now = share(oven);
+  const { coldest, hottest } = crystals[crystal];
+  const flat = matchTemperature({ crystal, type: "0", period }, { pump: fundamental / 2 }); // for a wide beam
+  // How far from the best temperature sin x/x is down to half: Δk·L/2 = 1.392
+  const slope = flat === null ? 0 : abs(missing(at(min(flat + 0.5, hottest)), fundamental) - missing(at(max(flat - 0.5, coldest)), fundamental)) / (min(flat + 0.5, hottest) - max(flat - 0.5, coldest));
+  const width = slope ? (2 * 2 * 1.39156) / (slope * long) : null;
+  // A focused beam gets ahead of itself on its way through the focus, so it wants the crystal a little out of step
+  let best = flat;
+  if (flat !== null && width) {
+    let [lo, hi] = [max(flat - width, coldest), min(flat + width, hottest)];
+    for (let k = 0; k < 24; k++) {
+      const [a, b] = [lo + (hi - lo) / 3, hi - (hi - lo) / 3];
+      if (weak(a) < weak(b)) lo = a;
+      else hi = b;
+    }
+    best = (lo + hi) / 2;
+  }
+  return { ...now, lambda: lambda / 2, power: power * now.share, left: power * (1 - now.share), period, best, width, at: (temperature) => share(temperature).share * power, coldest, hottest };
+}
+const missing = (it, fundamental) => {
+  const k = (p, l) => (2 * Math.PI * it.index(p, l)) / l;
+  return k(it.pump, fundamental / 2) - 2 * k(it.signal, fundamental) - it.grating;
+};
+return { ROOM, reaches, together, overPulse, poledFor, doubled };
+})();
+
 // demos/parts/pulses.js
 const m_demos_parts_pulses_js = (() => {
 // Light in pulses, from a laser that parts/laser.js has worked out: one that is held back and let go, one whose modes run in step, and the comb of frequencies that the second makes. Nothing here draws.
@@ -34700,7 +35494,7 @@ const TRAY = [
   ["diode", "gain", "Diode"], ["coated", "gain", "Coated"], ["dfb", "gain", "DFB"], ["chip", "gain", "Gain chip"], ["ndyag", "gain", "Nd:YAG"], ["ybyag", "gain", "Yb:YAG"], ["tisa", "gain", "Ti:sapph."],
   ["lens", "lens", "Lens"], ["filter", "filter", "Filter"], ["coupler", "end", "Mirror"], ["eye", "end", "Cat’s eye"], ["grating", "end", "Grating"], ["back", "mirror", "Rear"],
   ["gate", "pulse", "Q-switch"], ["locker", "pulse", "Locker"],
-  ["taper", "amp", "Taper"], ["fibre", "amp", "Yb fibre"], ["octave", "amp", "Octave"],
+  ["taper", "amp", "Taper"], ["fibre", "amp", "Yb fibre"], ["octave", "amp", "Octave"], ["ktp", "double", "KTP ×2"], ["mgln", "double", "LN ×2"],
 ];
 /** Whether a part has a place on the bench with this gain. */
 const fits = (id, gain) => {
@@ -34708,12 +35502,13 @@ const fits = (id, gain) => {
   if (id === "lens" || id === "eye") return chip && gain !== "dfb";
   if (id === "back" || id === "gate" || id === "locker" || id === "octave") return !chip;
   if (["filter", "coupler", "grating"].includes(id)) return gain !== "dfb";
+  if (id === "ktp" || id === "mgln") return !["diode", "coated", "dfb"].includes(gain);
   return true;
 };
 /** Why it has none, in a few words, or null. */
-const why = (id, gain) => (fits(id, gain) ? null : ["back", "gate", "locker", "octave"].includes(id) ? "Only for a crystal between two mirrors" : id === "lens" || id === "eye" ? (gain === "dfb" ? "This diode needs nothing outside" : "Only a chip needs this one") : "This diode has its own grating inside");
+const why = (id, gain) => (fits(id, gain) ? null : id === "ktp" || id === "mgln" ? "At 390 nm its numbers end" : ["back", "gate", "locker", "octave"].includes(id) ? "Only for a crystal between two mirrors" : id === "lens" || id === "eye" ? (gain === "dfb" ? "This diode needs nothing outside" : "Only a chip needs this one") : "This diode has its own grating inside");
 /** Whether it stands there. */
-const used = (id, p) => fits(id, p.gain) && (id === "lens" || id === "filter" ? p[id] === "on" : id === "back" ? p.mirror !== "none" : TRAY.find(([it]) => it === id)[1] === "gain" ? p.gain === id : p.end === id || p.amp === id || p.pulse === id);
+const used = (id, p) => fits(id, p.gain) && (id === "lens" || id === "filter" ? p[id] === "on" : id === "back" ? p.mirror !== "none" : TRAY.find(([it]) => it === id)[1] === "gain" ? p.gain === id : p.end === id || p.amp === id || p.pulse === id || p.double === id);
 /** The settings that put a part on the bench, or take it off again. */
 function putting(id, p, on = true) {
   if (id === "lens" || id === "filter") return { [id]: on ? "on" : "off" };
@@ -34728,8 +35523,8 @@ function layout({ w, h, head = 0, room = 0, hands }) {
   const [top, bottom] = [head + 4, h - room - 6];
   const high = bottom - top;
   const slim = w < 640;
-  const rows = w < 480 ? 3 : slim ? 2 : 1;
-  const tray = hands ? (slim ? 37 * rows : 56) : 0;
+  const rows = w < 480 ? 3 : w < 960 ? 2 : 1;
+  const tray = hands ? (rows > 1 ? 37 * rows : 56) : 0;
   const deep = high > (hands ? 420 : 340); // room for a look inside the gain
   const bench = clamp((high - tray) * (deep ? 0.6 : slim ? 0.46 : 0.5), 96, 380);
   const under = top + bench + tray + (tray ? 8 : 4);
@@ -34770,8 +35565,10 @@ function stand(state) {
   }
   // Behind a grating the useful beam is the one that it reflects like a mirror, sent on by a small mirror that is fixed to it.
   out.level = p.end === "grating" && p.gain !== "chip" && p.gain !== "dfb" ? mid - 44 * s : mid;
-  put("amp", 0.76, 26);
-  out.places.amp.y = out.level;
+  const green = p.double !== "none" && fits(p.double, p.gain);
+  put("amp", green ? 0.71 : 0.76, 26);
+  put("double", 0.83, 20);
+  out.places.amp.y = out.places.double.y = out.level;
   return out;
 }
 /** The strip under the rail that looks inside the gain, as [x, y, w, h], or null if there is no room. */
@@ -34786,7 +35583,7 @@ function window_(state) {
 function boxes(state) {
   const { params: p } = state;
   const { bench: [x, y, w, h], slim } = layout(state);
-  const { places: { gain, amp } } = stand(state);
+  const { places: { gain, amp, double } } = stand(state);
   const [bw, bh] = [slim ? 66 : 78, slim ? 22 : 26];
   const base = y + h - bh - 4;
   const out = {};
@@ -34798,6 +35595,7 @@ function boxes(state) {
   } else put("pump", gain.x);
   if (p.amp === "taper") put("drive", amp.x);
   if (p.amp === "fibre") put("feedin", amp.x);
+  if (p.double !== "none" && fits(p.double, p.gain)) put("oven", max(double.x, p.amp === "none" ? 0 : amp.x + bw + 6));
   return out;
 }
 function cells(state) {
@@ -34915,6 +35713,10 @@ function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = fal
     shape(c, [[-3, -17], [3, -17], [3, -5], [-3, -5]], body, soft, 1.2);
     shape(c, [[-3, 5], [3, 5], [3, 17], [-3, 17]], body, soft, 1.2);
     polyline(c, Array.from({ length: 15 }, (_, i) => { const u = i / 7 - 1; return [u * 11, 3.5 - 8 * exp(-9 * u * u)]; }), light, 1.6);
+  } else if (id === "ktp" || id === "mgln") { // stripes that point up and down in turn
+    const n = id === "ktp" ? 8 : 6;
+    for (let k = 0; k < n; k++) shape(c, [[-18 + (36 * k) / n, -9], [-18 + (36 * (k + 1)) / n, -9], [-18 + (36 * (k + 1)) / n, 9], [-18 + (36 * k) / n, 9]], k % 2 ? theme.veil(0.3) : theme.veil(0.08), null);
+    shape(c, [[-18, -9], [18, -9], [18, 9], [-18, 9]], null, ink, 1.4);
   } else if (id === "octave") {
     for (const [dx, colour] of [[-7, theme.apart[3] ?? cool], [0, light], [7, cool]]) disc(c, dx, -2, 10, null, colour, 1.8);
     polyline(c, [[-24, 11], [22, 11]], ink, 1.8);
@@ -35006,7 +35808,7 @@ function drawSocket(c, state) {
   const at = places[nameOf(held.part)];
   if (!at) return;
   const over = onBench(state, held);
-  const y = nameOf(held.part) === "amp" ? at.y : mid;
+  const y = ["amp", "double"].includes(nameOf(held.part)) ? at.y : mid;
   const colour = over ? theme.apart[2] : theme.soft;
   c.globalAlpha = over ? 0.55 : 0.25;
   part(c, held.part, at.x, y, s, theme, { way: held.part === "back" || p.gain === "chip" ? -1 : 1 });
@@ -35106,22 +35908,38 @@ function drawBench(c, state) {
     const train = f.pulse?.works && !still ? f.pulse : null;
     const seed = train ? (train.kind === "gate" ? gateOpen(f) : 0.12) : bright(f.power);
     const start = mirrored ? g.x + 30 * s : from;
-    const upTo_ = amp ? amp.x - 22 * s : edge;
+    const crystal = has("double") ? places.double : null;
+    const last = crystal ? crystal.x - 18 * s : edge;
+    const upTo_ = amp ? amp.x - 22 * s : last;
     if (level !== mid && end) {
       beam(c, [end.x - 1, mid, 4 * s], [end.x - 1, level, 4 * s], light, seed);
       const m = [end.x, level];
       polyline(c, [[m[0] - 7 * s, m[1] + 7 * s], [m[0] + 7 * s, m[1] - 7 * s]], theme.strong, 3);
     }
     if (open) beam(c, [start, level, 5 * s], [upTo_, level, 5 * s], light, seed);
-    if (amp && f.out > 0) beam(c, [amp.x + 22 * s, level, 6 * s], [edge, level, 7 * s], light, train ? seed : bright(f.out));
+    if (amp && f.out > 0) beam(c, [amp.x + 22 * s, level, 6 * s], [last, level, 7 * s], light, train ? seed : bright(f.out));
+    if (crystal) { // focused into the crystal and out again, with the doubled light in the middle of what is left
+      const it = f.green;
+      const [a, b] = [crystal.x - 18 * s, crystal.x + 18 * s];
+      const share = it && !it.why ? it.power / (it.power + it.left) : 0;
+      const lit = train ? seed : bright(f.out);
+      for (const [from_, to] of [[[a, level, 6 * s], [crystal.x, level, 2 * s]], [[crystal.x, level, 2 * s], [b, level, 6 * s]]]) beam(c, from_, to, light, lit);
+      beam(c, [b, level, 6 * s], [edge, level, 9 * s], light, lit * (0.25 + 0.55 * (1 - share)));
+      if (share > 0) {
+        const glows = train ? seed : bright(it.power);
+        beam(c, [crystal.x, level, 1.2 * s], [b, level, 3 * s], cool, glows);
+        beam(c, [b, level, 3 * s], [edge, level, 5 * s], cool, glows);
+      }
+    }
     if (train?.kind === "lock") { // each time the pulse comes to the mirror some of it goes out
       const gap = 2 * (end.x - places.mirror.x);
-      for (let d = (((state.t / PULSE_TURN + 0.5) % 1) * gap); start + d < edge; d += gap) blob(c, start + d, level, 9 * s, 7 * s, light, 0.9);
+      for (let d = (((state.t / PULSE_TURN + 0.5) % 1) * gap); start + d < edge; d += gap) blob(c, start + d, level, 9 * s, 7 * s, crystal && start + d > crystal.x && f.green && !f.green.why ? cool : light, 0.9);
     }
     if (mirrored && end && p.end === "grating") beam(c, [end.x, mid, 3 * s], [end.x, mid - 40 * s, 3 * s], light, 0.4 * bright(f.other));
-    const words = `${f.lambda.toFixed(3)} nm`;
+    const green = crystal && f.green && !f.green.why ? f.green : null;
+    const words = `${(green ? green.lambda : f.lambda).toFixed(3)} nm`;
     label(c, theme, words, edge - 2, level - 14 * s, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: theme.strong });
-    label(c, theme, say(f.out), edge - 2, level + 22 * s + 4, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: light });
+    label(c, theme, say(green ? green.power : f.out), edge - 2, level + 22 * s + 4, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: green ? cool : light });
   }
   // The parts.
   const on = f.up > 0;
@@ -35135,6 +35953,7 @@ function drawBench(c, state) {
   }
   if (has("pulse")) part(c, p.pulse, places.pulse.x, mid + down("pulse"), s, theme, { on: !f.shut });
   if (amp) part(c, p.amp, amp.x, amp.y + down("amp"), s, theme, { on: lasing });
+  if (has("double")) part(c, p.double, places.double.x, places.double.y + down("double"), s, theme, { on: lasing });
   // Knobs to turn the mirrors by.
   if (state.hands) {
     for (const { name, x: kx, y: ky } of knobs(state)) {
@@ -35147,12 +35966,12 @@ function drawBench(c, state) {
   }
   // The two controllers and the wires to them.
   for (const [id, [bx, by, bw, bh]] of Object.entries(boxes(state))) {
-    const at = id === "drive" || id === "feedin" ? places.amp : g;
-    if (id === "drive" || id === "feedin" ? !amp : !has("gain")) continue;
-    polyline(c, [[bx + bw / 2, by], [at.x + (id === "temp" ? 6 : id === "current" ? -6 : 0) * s, rail - 4]], id === "temp" ? cool : theme.rule, 1.2);
+    const at = id === "oven" ? places.double : id === "drive" || id === "feedin" ? places.amp : g;
+    if (id === "oven" ? !has("double") : id === "drive" || id === "feedin" ? !amp : !has("gain")) continue;
+    polyline(c, [[bx + bw / 2, by], [at.x + (id === "temp" ? 6 : id === "current" ? -6 : 0) * s, rail - 4]], id === "temp" || id === "oven" ? cool : theme.rule, 1.2);
     const live = keep.held?.box === id || keep.near === id;
-    box(c, bx, by, bw, bh, 5, theme.well, live ? theme.strong : id === "temp" ? cool : theme.soft, live ? 1.8 : 1);
-    const reads = { current: () => `${(p.current * f.up).toFixed(1)} mA`, temp: () => `${f.temp.toFixed(2)} °C`, pump: () => `${(p.pump * f.up).toFixed(2)} W`, drive: () => `${p.drive.toFixed(2)} A`, feedin: () => `${p.feedin.toFixed(1)} W` }[id]();
+    box(c, bx, by, bw, bh, 5, theme.well, live ? theme.strong : id === "temp" || id === "oven" ? cool : theme.soft, live ? 1.8 : 1);
+    const reads = { current: () => `${(p.current * f.up).toFixed(1)} mA`, temp: () => `${f.temp.toFixed(2)} °C`, pump: () => `${(p.pump * f.up).toFixed(2)} W`, drive: () => `${p.drive.toFixed(2)} A`, feedin: () => `${p.feedin.toFixed(1)} W`, oven: () => `${p.oven.toFixed(2)} °C` }[id]();
     label(c, theme, reads, bx + bw / 2, by + bh / 2 + 4, { align: "center", font: `${slim ? 11 : 12}px ${SANS}` });
   }
   if (end && !slim) label(c, theme, `${+p.length.toPrecision(3)} mm`, end.x, rail + 18, { align: "center", style: theme.soft });
@@ -35272,7 +36091,7 @@ function knobs(state) {
 
 function drawTray(c, state) {
   const { params: p, theme, keep } = state;
-  const { slim } = layout(state);
+  const slim = layout(state).rows > 1;
   for (const { id, at: [x, y, w, h] } of cells(state)) {
     const [can, on] = [fits(id, p.gain), used(id, p)];
     const near = keep.near === `tray ${id}`;
@@ -35526,7 +36345,30 @@ function teeth(c, { frame: f, theme, params: p }, at) {
   });
   if (wide && fh > 26) label(c, theme, "offset", X(it.comb.offset) + (it.comb.slips > 0.8 ? -6 : 5), fy + fh * 0.42 + 10, { style: cool, align: it.comb.slips > 0.8 ? "right" : "left", font: `11px ${SANS}` });
 }
-const GRAPHS = { power, start: starting, pulse: pulsed, comb: teeth };
+/** The doubled light against the temperature of its crystal. */
+function doubling(c, { frame: f, params: p, theme }, at) {
+  const it = f.green;
+  const [cool] = theme.apart;
+  if (!it || it.why) { const [x, y, w, h] = pane(c, theme, at, "Doubled light"); return label(c, theme, { short: "its numbers end before", wide: "too wide a spectrum" }[it?.why] ?? "it has to lase first", x + w / 2, y + h / 2, { align: "center", style: theme.soft }); }
+  const most = max(...it.curve.map((r) => r[1]), it.power, 1e-12);
+  const [unit, words] = [[1, "W"], [1e-3, "mW"], [1e-6, "µW"], [1e-9, "nW"]].find(([u]) => most >= u) ?? [1e-9, "nW"];
+  const frame = pane(c, theme, at, `Doubled light, ${words}`, 40);
+  const [x, y, w, h] = frame;
+  const [from, to] = [min(it.curve[0][0], p.oven), max(it.curve.at(-1)[0], p.oven)];
+  const top = upTo((most * 1.05) / unit);
+  const X = (v) => x + ((v - from) / (to - from)) * w;
+  const Y = (v) => y + h - (v / unit / top) * h;
+  axes(c, theme, frame, { bottom: { at: X, ticks: even(from, to, 4), name: w < 200 ? "Its temperature, °C" : "Temperature of the crystal, °C" }, left: { at: (v) => Y(v * unit), ticks: even(0, top, 4) } });
+  cut(c, frame, () => {
+    c.globalAlpha = 0.18;
+    shape(c, [[X(it.curve[0][0]), Y(0)], ...it.curve.map(([t, v]) => [X(t), Y(v)]), [X(it.curve.at(-1)[0]), Y(0)]], cool, null);
+    c.globalAlpha = 1;
+    polyline(c, it.curve.map(([t, v]) => [X(t), Y(v)]), cool, 2.2);
+    polyline(c, [[X(p.oven), y], [X(p.oven), y + h]], theme.rule, 1, [3, 3]);
+  });
+  disc(c, X(p.oven), Y(it.power), 4.5, theme.strong);
+}
+const GRAPHS = { double: doubling, power, start: starting, pulse: pulsed, comb: teeth };
 function chart(c, state) {
   const { frame: f, w, h } = state;
   c.font = `12px ${SANS}`;
@@ -35535,9 +36377,9 @@ function chart(c, state) {
 }
 
 // --- a hand ----------------------------------------------------------------------------------------------------------------------
-const NUMBERS = { current: [0.25, 1], temp: [0.05, 2], pump: [0.05, 2], drive: [0.01, 2], feedin: [0.1, 1] };
-const nameOf = (id) => ({ lens: "lens", filter: "filter", back: "mirror", taper: "amp", fibre: "amp", octave: "amp", gate: "pulse", locker: "pulse" })[id] ?? (["coupler", "eye", "grating"].includes(id) ? "end" : "gain");
-const partOn = (name, p) => ({ gain: p.gain, lens: "lens", filter: "filter", mirror: "back", end: p.end, amp: p.amp, pulse: p.pulse })[name];
+const NUMBERS = { current: [0.25, 1], temp: [0.05, 2], pump: [0.05, 2], drive: [0.01, 2], feedin: [0.1, 1], oven: [0.05, 2] };
+const nameOf = (id) => ({ lens: "lens", filter: "filter", back: "mirror", taper: "amp", fibre: "amp", octave: "amp", ktp: "double", mgln: "double", gate: "pulse", locker: "pulse" })[id] ?? (["coupler", "eye", "grating"].includes(id) ? "end" : "gain");
+const partOn = (name, p) => ({ gain: p.gain, lens: "lens", filter: "filter", mirror: "back", end: p.end, amp: p.amp, pulse: p.pulse, double: p.double })[name];
 /** What is under a point. */
 function under(state, at) {
   const { params: p, frame: f } = state;
@@ -35630,6 +36472,7 @@ const { canvas } = m_demos_kit_pictures_js;
 const { signed } = m_demos_kit_draw_js;
 const { C, CHIPS, CRYSTALS, fibre, isChip, jitter, laser, littrow, smeared, swings, switchOn, tapered } = m_demos_parts_laser_js;
 const { Lasing } = m_demos_parts_lasing_js;
+const { doubled, reaches } = m_demos_parts_doubling_js;
 const { KERR, comb, giant, locked, spectrum } = m_demos_parts_pulses_js;
 const { MARKS, chart, draw, hand } = m_demos_parts_laser_view_js;
 
@@ -35641,13 +36484,16 @@ const GATE = { every: 8, opens: 4.6 }; // s: how slowly a Q-switch works in the 
 const KEEPS = 360; // looks on the strip of paper
 const SWEEP = 4; // s, for one sweep of the piezo there and back
 
+/** Whether light of this gain can go through a doubling crystal: half of 780 nm lies outside what is known of the two here. */
+const longer = (gain) => !["diode", "coated", "dfb"].includes(gain);
+const doubles = (p) => p.double !== "none" && longer(p.gain);
 /** Which parts stand on the bench, by name, in the order in which they go on. */
 function partsOf(p) {
   const chip = isChip(p.gain);
   const alone = p.gain === "dfb";
   return [
     "gain", ...(!chip && p.mirror !== "none" ? ["mirror"] : []), ...(chip && !alone && p.lens === "on" ? ["lens"] : []), ...(!alone && p.filter === "on" ? ["filter"] : []),
-    ...(!chip && p.pulse !== "none" ? ["pulse"] : []), ...(!alone && p.end !== "none" ? ["end"] : []), ...(p.amp !== "none" ? ["amp"] : []),
+    ...(!chip && p.pulse !== "none" ? ["pulse"] : []), ...(!alone && p.end !== "none" ? ["end"] : []), ...(p.amp !== "none" ? ["amp"] : []), ...(doubles(p) ? ["double"] : []),
   ];
 }
 /** The settings of the lab in SI units, as parts/laser.js wants them. */
@@ -35781,6 +36627,27 @@ class Bench {
       };
     });
   }
+  /** What the doubling crystal makes of `power` on average, and how much it would make at other temperatures. `mean` is what the laser itself gives. */
+  #green(power, mean, pulse) {
+    const { is, p } = this;
+    if (!doubles(p)) return null;
+    const lambda = is.lambda * 1e9;
+    if (p.amp === "octave") return { why: "wide" };
+    if (!reaches(p.double, lambda) || !reaches(p.double, p.made)) return { why: "short" };
+    if (!is.works || !(power > 0)) return { why: "dark" };
+    const train = pulse?.works ? { kind: pulse.kind, peak: (pulse.peak * power) / mean, ...(pulse.kind === "gate" ? { shape: pulse.shape } : { T: pulse.T, beta: pulse.beta }) } : null;
+    const all = { crystal: p.double, made: p.made, length: p.thick / 1000, waist: p.focus / 1e6, lambda, power, pulse: train };
+    const key = JSON.stringify([p.double, p.made, p.thick, p.focus, round(lambda * 1e5), power.toPrecision(5), train && [train.kind, train.peak.toPrecision(5), pulse.lasts]]);
+    return this.#once("green", `${key} ${p.oven}`, () => {
+      const { at, ...it } = doubled({ ...all, oven: p.oven });
+      const curve = this.#once("ovens", key, () => {
+        const half = min(4 * (it.width ?? 10), 60);
+        const [from, to] = it.best === null ? [it.coldest, it.hottest] : [max(it.best - half, it.coldest), min(it.best + half, it.hottest)];
+        return Array.from({ length: 121 }, (_, i) => from + ((to - from) * i) / 120).map((t) => [t, at(t)]);
+      });
+      return { why: null, ...it, curve };
+    });
+  }
   /** Power against pump, up to a bit past where it stands. */
   #curve() {
     const { p, is } = this;
@@ -35806,14 +36673,16 @@ class Bench {
   }
   frame() {
     const { is, p, now, up } = this;
-    const seed = p.lens === "off" && (p.gain === "diode" || p.gain === "coated") ? 0 : is.power; // a wide cone finds no way into an amplifier
     const lambda = is.lambda * 1e9;
     const pulse = this.#pulses();
+    const mean = pulse?.kind === "gate" && pulse.works ? pulse.energy * pulse.rate : is.power; // a Q-switched laser gives less than a steady one, all told
+    const seed = p.lens === "off" && (p.gain === "diode" || p.gain === "coated") ? 0 : mean; // a wide cone finds no way into an amplifier
     const amp = p.amp === "none" ? null : p.amp === "octave" ? { kind: "octave", power: pulse?.kind === "lock" && pulse.works ? 0.6 * seed : seed, wide: pulse?.kind === "lock" && pulse.works } : this.#once("amp", JSON.stringify([p.amp, seed, lambda, p.drive, p.feedin, p.fibre]), () => (p.amp === "taper"
       ? { kind: "taper", ...tapered(seed, p.drive, lambda) } : { kind: "fibre", ...fibre({ seed, pump: p.feedin, lambda, length: p.fibre }) }));
     const shaking = jitter(is.moves, this.noise);
     const drift = abs(is.moves.temp) * (p.warmth / 1000);
-    const graph = p.graph === "pulse" || p.graph === "comb" ? (isChip(p.gain) || p.pulse === "none" ? "trace" : p.pulse === "gate" ? "pulse" : p.graph) : p.graph;
+    const green = this.#green(amp ? amp.power : seed, mean, pulse);
+    const graph = p.graph === "double" ? (green ? "double" : "trace") : p.graph === "pulse" || p.graph === "comb" ? (isChip(p.gain) || p.pulse === "none" ? "trace" : p.pulse === "gate" ? "pulse" : p.graph) : p.graph;
     const swing = is.works && is.over > 1.02 ? swings(is.over, is.life) : null;
     const start = graph === "start" && swing ? this.#once("start", `${is.over.toPrecision(5)} ${JSON.stringify(is.life)}`, () => {
       const [{ atom }, r] = [is.life, is.over];
@@ -35823,7 +36692,7 @@ class Bench {
     return {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
       quantum: Number.isFinite(is.quantum) ? is.quantum : null, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
-      mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
+      mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, green, mean, out: amp ? amp.power : mean, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
       inside: p.inside === "on" ? this.inside.frame(min((this.t - this.ticks * TICK) / TICK, 1)) : null, warmer: is.warmer, peak: is.peak, swing, graph, start, pulse, shut: this.shut, flash: pulse?.kind === "gate" && pulse.works ? this.t % GATE.every - GATE.opens : null,
       parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
       wide: this.#once("wide", this.key, () => this.#wide()),
@@ -35854,9 +36723,25 @@ const metres = (v) => unitOf(v, [[1, "m"], [1e-3, "mm"], [1e-6, "µm"]]);
 const GAINS = [["diode", "Laser diode, 780 nm"], ["coated", "Coated diode, 780 nm"], ["dfb", "DFB diode, 780 nm"], ["chip", "Gain chip, 1080 nm"], ["ndyag", "Nd:YAG crystal, 1064 nm"], ["ybyag", "Yb:YAG crystal, 1030 nm"], ["tisa", "Ti:sapphire crystal, 800 nm"]];
 const percentOf = (v) => (v >= 0.995 ? "100%" : v < 1e-4 ? "nothing" : `${digits(100 * v, 2)}%`);
 
+/** What the doubling crystal does, or null if there is none or the laser needs a word first. */
+function greener(f, p) {
+  const it = f.green;
+  if (!it || !f.works || p.graph !== "double") return null;
+  if (it.why === "wide") return "After the octave fibre there is light of every colour, and one crystal doubles only a narrow piece of it. Take the fibre away, or leave out the crystal.";
+  if (it.why === "short") return `Half of ${f.lambda.toFixed(0)} nm lies outside what was measured of this crystal. KTP is known down to 430 nm, lithium niobate to 500.`;
+  if (it.best === null) return "At no temperature of this oven do the two colours keep step. A crystal poled for this wavelength would do it.";
+  const off = p.oven - it.best;
+  if (it.width && abs(off) > 0.6 * it.width) return `Two photons become one of half the wavelength, but only if light made at the front of the crystal is in step with what is made at the back. At ${p.oven.toFixed(1)} °C it is not. The oven has to come to ${it.best.toFixed(1)} °C, within a degree or two.`;
+  const share = it.power / (it.power + it.left);
+  if (f.pulse?.kind === "lock" && f.pulse.works && it.keeps < 0.5 && share < 0.3) return `Such short pulses fall apart in the crystal: the doubled one lags by ${seconds(it.delay)} at the end, so only ${percentOf(it.keeps)} of what each slice makes adds up. A shorter crystal helps.`;
+  if (share > 0.3) return `${percentOf(share)} of the light is doubled. Strong light doubles much better than weak light, and a pulse is strong, because a laser's whole power comes in short bursts.`;
+  return `In step from front to back. Even so, only ${percentOf(share)} of ${watts(it.power + it.left)} is doubled, since twice the power would give four times as much. A sharper focus helps until the light spreads out again inside the crystal. Pulses help far more.`;
+}
 /** What is wrong, or what to try next. */
 function advice(f, p) {
   const chip = isChip(p.gain);
+  const about = greener(f, p);
+  if (about) return about;
   if (f.up < 1 && !f.works) return "The parts go on one after the other. Then the pump comes up, and once the gain makes good every loss of a round trip, the light starts.";
   if (!chip) {
     if (f.why === "open") return `The pumped crystal only glows. Light has to go through it many times: ${p.mirror === "none" ? "put a mirror behind it" : "put a mirror in front of it"}${p.mirror === "none" && p.end === "none" ? " and one in front" : ""}.`;
@@ -35903,11 +36788,11 @@ const crystals = (p) => !isChip(p.gain);
 const cavity = (p) => p.gain !== "dfb" && p.end !== "none";
 const picking = (p) => p.gain !== "dfb" && ((p.end === "grating") || p.filter === "on");
 const locks = (p) => crystals(p) && p.pulse === "locker";
-const DIODE = { current: 80, temp: 25, tune: 780.241, length: 15, reflect: 20, lines: 1800, beam: 1.1, tilt: 0, tilt1: 0, piezo: 0, aim: "rb" };
-const CHIP = { ...DIODE, current: 195, tune: 1083.331, length: 25, reflect: 80, lines: 1200, beam: 1.5, aim: "he" };
+const DIODE = {  current: 80, temp: 25, tune: 780.241, length: 15, reflect: 20, lines: 1800, beam: 1.1, tilt: 0, tilt1: 0, piezo: 0, aim: "rb" };
+const CHIP = { ...DIODE, made: 1083.331, current: 195, tune: 1083.331, length: 25, reflect: 80, lines: 1200, beam: 1.5, aim: "he" };
 const CRYSTAL = { ...DIODE, length: 100, pump: 5, spot: 200, curve1: 10000, curve2: 300, through: 5, aim: "none" };
-const BRINGS = { diode: DIODE, coated: DIODE, dfb: DIODE, chip: CHIP, ndyag: { ...CRYSTAL, tune: 1064.2 }, ybyag: { ...CRYSTAL, tune: 1030, pump: 10, spot: 100, curve2: 110 }, tisa: { ...CRYSTAL, tune: 796, spot: 25, curve1: 10.2, curve2: 90.5 } };
-const PARTS = { lens: "off", filter: "off", end: "none", mirror: "none", pulse: "none", amp: "none", scan: 0 };
+const BRINGS = { diode: DIODE, coated: DIODE, dfb: DIODE, chip: CHIP, ndyag: { ...CRYSTAL, tune: 1064.2, made: 1064.2 }, ybyag: { ...CRYSTAL, tune: 1030, made: 1030, pump: 10, spot: 100, curve2: 110 }, tisa: { ...CRYSTAL, tune: 796, made: 900, spot: 25, curve1: 10.2, curve2: 90.5 } };
+const PARTS = { lens: "off", filter: "off", end: "none", mirror: "none", pulse: "none", amp: "none", double: "none", oven: 40, scan: 0 };
 const made = (gain, parts, more = {}) => ({ gain, ...BRINGS[gain], ...PARTS, ...parts, ...more });
 
 const it_ = define({
@@ -35917,7 +36802,7 @@ const it_ = define({
   kind: "games",
   line: "Snap gain, mirrors and a grating together, line them up, and tune the light.",
   thumb: { from: 4, to: 11, seconds: 7, width: 640, params: { scan: 0.4 } },
-  groups: [["parts", "Parts"], ["tune", "Controls"], ["pulse", "Pulses"], ["amp", "Amplifier"]],
+  groups: [["parts", "Parts"], ["tune", "Controls"], ["pulse", "Pulses"], ["amp", "Behind the laser"]],
   params: {
     gain: choice("Gain", GAINS, "diode", { group: "parts", brings: (v) => BRINGS[v] }),
     mirror: choice("Mirror behind", [["none", "None"], ["flat", "Flat"], ["curved", "Curved"]], "none", { group: "parts", when: crystals }),
@@ -35925,6 +36810,7 @@ const it_ = define({
     filter: choice("Filter", [["off", "None"], ["on", "In the cavity"]], "off", { group: "parts", when: (p) => p.gain !== "dfb" }),
     end: choice("At the far end", [["none", "Nothing"], ["coupler", "Half-silvered mirror"], ["eye", "Cat's eye"], ["grating", "Grating"]], "grating", { group: "parts", when: (p) => p.gain !== "dfb" }),
     amp: choice("Amplifier", [["none", "None"], ["taper", "Tapered chip, 780 nm"], ["fibre", "Ytterbium fibre"], ["octave", "Fibre that widens to an octave"]], "none", { group: "amp" }),
+    double: choice("Crystal that doubles the light", [["none", "None"], ["ktp", "Poled KTP"], ["mgln", "Poled lithium niobate"]], "none", { group: "amp", when: (p) => longer(p.gain), brings: (v) => ({ graph: v === "none" ? "trace" : "double" }) }),
     pulse: choice("Pulses", [["none", "None"], ["gate", "Q-switch"], ["locker", "Mode locker"]], "none", { group: "pulse", when: crystals, brings: (v) => ({ graph: v === "none" ? "trace" : "pulse" }) }),
     current: range("Current", [0, 600, 0.1], DIODE.current, { ...typed, unit: "mA", group: "tune", text: (v) => `${digits(v, 4)} mA`, when: chips, limits: (p) => (isChip(p.gain) ? [0, 1000 * CHIPS[p.gain].most] : [0, 600]) }),
     temp: range("Temperature", [5, 50, 0.01], DIODE.temp, { ...typed, unit: "°C", group: "tune", text: (v) => `${v.toFixed(2)} °C`, when: chips }),
@@ -35945,7 +36831,11 @@ const it_ = define({
     drive: range("Current of the tapered chip", [0, 2, 0.01], 1.2, { ...typed, unit: "A", group: "amp", text: (v) => `${v} A`, when: (p) => p.amp === "taper" }),
     feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} W`, when: (p) => p.amp === "fibre" }),
     fibre: range("Length of the fibre", [0.5, 20, 0.1], 3, { ...typed, unit: "m", group: "amp", text: (v) => `${digits(v)} m`, when: (p) => p.amp === "fibre" }),
-    graph: choice("On the right", [["trace", "Frequency in time"], ["power", "Power against pump"], ["start", "Just after switching on"], ["pulse", "A pulse"], ["comb", "The comb"]], "trace", { group: "parts" }),
+    oven: range("Temperature of the doubling crystal", [20, 150, 0.05], 40, { ...typed, unit: "°C", group: "amp", text: (v) => `${v.toFixed(2)} °C`, when: doubles }),
+    focus: range("The light is focused to a radius of", [10, 500, 1], 30, { ...typed, log: true, unit: "µm", group: "amp", text: (v) => `${digits(v)} µm`, when: doubles }),
+    thick: range("Length of the doubling crystal", [0.5, 40, 0.1], 10, { ...typed, log: true, unit: "mm", group: "amp", text: (v) => `${digits(v)} mm`, when: doubles }),
+    made: range("The crystal is poled to double", [860, 1150, 0.1], 1064.2, { ...typed, unit: "nm", group: "amp", text: (v) => `${v.toFixed(1)} nm`, when: doubles, note: "At 40 °C. The width of the poled stripes is worked out for that. Other light needs another temperature, or another crystal." }),
+    graph: choice("On the right", [["trace", "Frequency in time"], ["power", "Power against pump"], ["double", "Doubled light"], ["start", "Just after switching on"], ["pulse", "A pulse"], ["comb", "The comb"]], "trace", { group: "parts" }),
     inside: choice("Look inside the gain", [["on", "Yes"], ["off", "No"]], "on", { group: "parts", look: true }),
     aim: choice("Mark a line of", [["none", "Nothing"], ["rb", "Rubidium, 780 nm"], ["he", "Helium, 1083 nm"]], DIODE.aim, { group: "parts", look: true }),
     hiss: range("Noise of the current", [0, 5000, 1], 100, { ...typed, unit: "nA", advanced: true, text: (v) => `${digits(v)} nA`, when: chips, note: "Its standard deviation. A quiet driver stays under some 100 nA." }),
@@ -35977,6 +36867,8 @@ const it_ = define({
     "Q-switched Nd:YAG": made("ndyag", { mirror: "flat", end: "coupler", pulse: "gate" }, { rate: 10, through: 20, graph: "pulse" }),
     "Yb:YAG with its modes in step": made("ybyag", { mirror: "flat", end: "coupler", pulse: "locker" }, { length: 500, curve2: 510, gdd: -4000, graph: "pulse" }),
     "Ti:sapphire frequency comb": made("tisa", { mirror: "curved", end: "coupler", pulse: "locker", amp: "octave" }, { length: 140, curve2: 129, gdd: -250, pump: 5, through: 10, graph: "comb" }),
+    "Green light from Nd:YAG": made("ndyag", { mirror: "flat", end: "coupler", double: "ktp" }, { oven: 38.5, graph: "double" }),
+    "Green pulses, half of the light": made("ndyag", { mirror: "flat", end: "coupler", pulse: "gate", double: "ktp" }, { rate: 10, through: 20, focus: 300, graph: "double" }),
   },
   clock: { unit: "s", pace: () => 1, step: 0.5, rest: null },
   still: 12,
@@ -35984,7 +36876,7 @@ const it_ = define({
   backends: ["js"],
   simulate: (p, { random }) => new Bench(p, { random }),
   readings: (f) => ({
-    works: f.works ? 1 : 0, wavelength: f.lambda, frequency: f.nu, power: f.power, output: f.out, threshold: Number.isFinite(f.threshold) ? f.threshold : null, feedback: f.feedback, slowed: f.slowed, spacing: f.spacing,
+    works: f.works ? 1 : 0, wavelength: f.lambda, frequency: f.nu, power: f.power, output: f.out, doubled: f.green?.power ?? 0, threshold: Number.isFinite(f.threshold) ? f.threshold : null, feedback: f.feedback, slowed: f.slowed, spacing: f.spacing,
     quantumLinewidth: f.works ? f.quantum : null, linewidth: f.works ? f.seen : null, sideModes: f.second, currentTuning: f.moves.current, temperatureTuning: f.moves.temp, lengthTuning: f.moves.length, temperature: f.temp,
   }),
   pictures: {
@@ -36025,7 +36917,7 @@ const it_ = define({
     }
     if (f.swing?.omega && !it) rows.push(["It rings on switching on at", hertz(f.swing.omega / (2 * Math.PI))]);
     if (f.amp) {
-      rows.push([f.amp.kind === "octave" ? "Before and after the octave fibre" : "Seed, then amplified", `${watts(f.power)}, then ${watts(f.amp.power)}`]);
+      rows.push([f.amp.kind === "octave" ? "Before and after the octave fibre" : "Seed, then amplified", `${watts(f.mean)}, then ${watts(f.amp.power)}`]);
       if (f.amp.kind === "taper" && f.works && !f.amp.fits) rows.push(["Tapered chip", "has no gain at this wavelength"]);
       if (it?.works && f.amp.kind !== "octave") rows.push(["In the amplifier", "worked out for steady light, not for pulses"]);
       if (f.amp.kind === "fibre") {
@@ -36033,9 +36925,17 @@ const it_ = define({
         if (f.amp.best > 8) rows.push(["Highest gain in the fibre", `${digits(4.343 * f.amp.best, 2)} dB: it could lase by itself`]);
       }
     }
+    const green = f.green && !f.green.why ? f.green : null;
+    if (green) {
+      rows.push(["Doubled light", `${watts(green.power)} at ${green.lambda.toFixed(3)} nm`], ["Share that is doubled", percentOf(green.power / (green.power + green.left))], ["Brightest place in the crystal", `${digits(green.inside / 1e6)} MW/cm²`]);
+      rows.push(["Its stripes, up and down again", `${digits(green.period, 4)} µm`], ["Best temperature", green.best === null ? "none in reach" : `${green.best.toFixed(1)} °C`]);
+      if (green.width) rows.push(["Half as much light within", `${digits(green.width, 2)} °C`]);
+      rows.push(["The crystal's length, over twice the Rayleigh length", digits(green.sharp, 2)]);
+      if (it?.works && it.kind === "lock") rows.push(["The doubled pulse lags by", seconds(green.delay)]);
+    }
     return {
       story: advice(f, p),
-      figure: [f.works ? watts(f.out) : "Dark", f.works ? `at ${f.lambda.toFixed(3)} nm${f.amp ? ", after the amplifier" : ""}` : f.why === "open" ? "it needs mirrors" : "no laser light yet"],
+      figure: green ? [watts(green.power), `at ${green.lambda.toFixed(3)} nm, out of ${watts(f.out)}`] : [f.works ? watts(f.out) : "Dark", f.works ? `at ${f.lambda.toFixed(3)} nm${f.amp ? ", after the amplifier" : ""}` : f.why === "open" ? "it needs mirrors" : "no laser light yet"],
       key: chip ? "Power against current. The dot is where it stands." : "Power against the pump light that the crystal takes up. The dot is where it stands.",
       rows,
     };
@@ -36051,6 +36951,7 @@ const it_ = define({
     ["Amplifiers", "The tapered chip follows a curve through published measurements at 780 nm. In the ytterbium fibre every photon is accounted for: pump and seed in, both out, and what the fibre gives by itself. Seed it too weakly and that last part takes over. Light of one pure frequency has another limit, sound waves in the glass that throw it back. The figure for that is a rule of thumb."],
     ["Where the numbers come from", "The 780 nm diode is the one of Saliba and others (Applied Optics 48, 6692), with the threshold and slope of common data sheets. The gain chip is the one of Shin and others (arXiv:1610.05877), who measured 50 mA, −67 MHz a milliampere and −5.4 GHz a kelvin. The lab gives 51, −68 and −5.5. The guide has the source of every number, and which ones are only usual values."],
     ["What is left out", "Two modes at once in a chip, and that a mode which runs already holds on a little: real ECDLs often tune twice as far before they jump. Heat makes a lens of a strongly pumped crystal, which is not here either. The amplified line keeps its width, and noise that an amplifier adds to it is left out."],
+    ["Doubling", "In some crystals strong light shakes the electrons unevenly, and that makes light of twice the frequency: 1064 nm becomes 532 nm, which is green. Each slice of the crystal adds some. But the two colours run at different speeds, so what the slices make soon falls out of step. In a poled crystal the axis turns over just as often as that happens, and all slices add up. How fast light runs depends on the temperature, so the oven tunes it. The lab on photon pairs runs such a crystal backwards: one photon becomes two."],
     ["Pulses by holding back", "A Q-switch keeps the light from going round while the pump goes on. The crystal stores what it can, for about as long as its atoms live. Then the gate opens. The gain is far above what the cavity loses, the light grows as if from nothing in some nanoseconds, and takes nearly all there is in one go. Nd:YAG gives tens of kilowatts for a few nanoseconds, out of two watts."],
     ["Pulses by keeping step", "Many modes that swing in step add up to one short pulse that goes to and fro. A mode locker, which loses less where the light is strong, brings them to do so. How short the pulse gets is a question of how wide the gain is: some picoseconds for Nd:YAG, a fraction of one for Yb:YAG, and for Ti:sapphire a few hundredths of that. The crystal also turns the phase of strong light, and negative dispersion undoes that: such a pulse is a soliton. It is worked out after Haus, for changes that are small in one round trip, and the lab says where that ends."],
     ["The comb", "Pulses that come evenly are, looked at as colours, evenly spaced lines. A photodiode counts their spacing. But the comb as a whole need not start at zero, because in glass the waves run ahead of the pulse they make up. To see that offset takes light an octave wide: double a line at the red end and compare it with the blue one near twice its frequency. Then every line is known by counting. The octave fibre here only says that it makes such a spectrum. How it does so is not worked out."],
@@ -36437,9 +37338,10 @@ class Lab {
 }
 
 // --- the picture ------------------------------------------------------------------------------------------------------------------
-function layout({ w, h }) {
+function layout({ w, h: all, room = 0 }) {
   const slim = w < 620;
   const top = slim ? 26 : 34;
+  const h = all - (room && room + 8); // the buttons lie over the foot of the picture
   const strip = [8, top, w - 16, round((h - top) * (slim ? 0.46 : 0.48))];
   const under = top + strip[3] + 14;
   const half = (w - 16 - 14) / 2;
@@ -36613,6 +37515,7 @@ const it_ = define({
     "Four ways through": { pump: 25, photons: 2, passes: 4, below: "pass", rest: 2.5 },
     "Too little pump, and it swallows light": { pump: 35, photons: 30, passes: 1, below: "take", rest: 2.5 },
   },
+  oneRow: true,
   buttons: [{ label: "Send a pulse", act: "send", main: true, play: true }, { label: "100 at once", act: "many" }],
   clock: { unit: "s", pace: () => 1, step: 0.5, rest: null },
   still: 14,
@@ -60328,653 +61231,6 @@ return { default: m_demos_parts_slits_js.aharonovBohm };
 const m_demos_double_slit_js = (() => {
 // The double slit by itself, so that a page can load it by its name: slits.js has both that share the wall.
 return { default: m_demos_parts_slits_js.doubleSlit };
-})();
-
-// js/crystals.js
-const m_js_crystals_js = (() => {
-// Nonlinear crystals: refractive indices, phase matching, photon pairs and frequency doubling.
-// Which colours a crystal makes of a laser's, in which directions, how the two photons of a pair hang together, and how many there are.
-// In JavaScript only: it stands beside qmkit.js and is no part of the library that every implementation has. docs/spdc.md says more.
-//
-//     import { cut, matchAngle, colours } from "./crystals.js";
-//     const angle = matchAngle({ crystal: "bbo", type: "I" }, { pump: 0.405 });            // 0.504 rad, 28.9°
-//     const it = cut({ crystal: "ktp", type: "0", period: 3.5, temperature: 40 });
-//     colours(it, { pump: 0.405 });                                                          // [0.795…, 0.825…]
-//
-// Lengths are in micrometres, times in femtoseconds, angular frequencies in rad/fs, angles in radians and temperatures in °C.
-// In the laboratory frame light runs along z. An optic axis lies in the plane of x and z, and `angle` is between it and z.
-
-/** The speed of light, in micrometres per femtosecond. */
-const LIGHT = 0.299792458;
-const TWO_PI = 2 * Math.PI;
-/** Between a wavelength in vacuum and its angular frequency, either way. */
-const turn = (v) => (TWO_PI * LIGHT) / v;
-
-const { cos, exp, sin, sqrt } = Math;
-const square = (v) => v * v;
-
-// --- what is measured of each crystal ---------------------------------------------------------------------------------------------
-/** n² = a + b/(λ² − c) + … for each `[b, c]`. */
-const poles = (a, ...list) => (s) => list.reduce((sum, [b, c]) => sum + b / (s - c), a);
-/** The same from terms printed as b λ²/(λ² − c). */
-const sellmeier = (a, ...list) => poles(list.reduce((sum, [b]) => sum + b, a), ...list.map(([b, c]) => [b * c, c]));
-/** Gayer's: every coefficient but the last two moves with the temperature. */
-const gayer = ([a1, a2, a3, a4, a5, a6], [b1, b2, b3, b4]) => (s, T) => {
-  const f = (T - 24.5) * (T + 570.82);
-  return a1 + b1 * f + (a2 + b2 * f) / (s - square(a3 + b3 * f)) + (a4 + b4 * f) / (s - a5 * a5) - a6 * s;
-};
-/** How far an index moves with temperature, Emanueli and Arie's: two polynomials in 1/λ. */
-const warm = (first, second) => (l, T) => {
-  const [t, x] = [T - 25, 1 / l];
-  const at = (a) => a[0] + x * (a[1] + x * (a[2] + x * a[3]));
-  return 1e-6 * t * at(first) + 1e-8 * t * t * at(second);
-};
-const freeze = (o) => {
-  for (const v of Object.values(o)) if (v && typeof v === "object") freeze(v);
-  return Object.freeze(o);
-};
-/**
- * The crystals. `square` has n² of each polarisation against λ² (and T), `shift` what warmth adds to n. `from` and `to` bound the wavelengths that were
- * measured. `types` names the polarisations of pump, signal and idler, and `d`, in pm/V, the coefficient that joins them where the light runs along a
- * principal axis. `grows` is the thermal expansion along the light, for the poling.
- */
-const crystals = freeze({
-  bbo: {
-    name: "BBO", formula: "β-BaB₂O₄", from: 0.188, to: 5.2,
-    square: {
-      o: sellmeier(1, [0.90291, 0.003926], [0.83155, 0.018786], [0.76536, 60.01]),
-      e: sellmeier(1, [1.151075, 0.007142], [0.21803, 0.02259], [0.656, 263]),
-    },
-    types: { I: ["e", "o", "o"], II: ["e", "e", "o"] },
-    source: "Tamošauskas et al., Opt. Mater. Express 8, 1410 (2018)",
-  },
-  kdp: {
-    name: "KDP", formula: "KH₂PO₄", from: 0.214, to: 1.53,
-    square: {
-      o: (s) => sellmeier(2.259276, [13.00522, 400])(s) + 0.01008956 / (s - 0.0129426),
-      e: (s) => sellmeier(2.132668, [3.2279924, 400])(s) + 0.008637494 / (s - 0.012281),
-    },
-    types: { I: ["e", "o", "o"], II: ["e", "e", "o"] },
-    source: "Zernike, J. Opt. Soc. Am. 54, 1215 (1964)",
-  },
-  ktp: {
-    name: "KTP", formula: "KTiOPO₄", from: 0.43, to: 3.54, poled: true, coldest: 20, hottest: 150,
-    square: {
-      x: poles(3.291, [0.0414, 0.03978], [9.35522, 31.45571]),
-      y: poles(3.45018, [0.04341, 0.04597], [16.98825, 39.43799]),
-      z: poles(4.59423, [0.06206, 0.04763], [110.80672, 86.12171]),
-    },
-    shift: {
-      y: warm([6.2897, 6.3061, -6.0629, 2.6486], [-0.14445, 2.2244, -3.577, 1.347]),
-      z: warm([9.9587, 9.9228, -8.9603, 4.101], [-1.1882, 10.459, -9.8136, 3.1481]),
-    },
-    grows: [6.7e-6, 1.1e-8],
-    types: { 0: ["z", "z", "z"], II: ["y", "y", "z"] },
-    d: { 0: 14.6, II: 3.7 },
-    source: "Kato and Takaoka, Appl. Opt. 41, 5040 (2002); warmth: Emanueli and Arie, Appl. Opt. 42, 6661 (2003)",
-  },
-  mgln: {
-    name: "MgO:LiNbO₃", formula: "LiNbO₃ with 5% MgO", from: 0.5, to: 4, poled: true, coldest: 20, hottest: 200,
-    square: {
-      o: gayer([5.653, 0.1185, 0.2091, 89.61, 10.85, 0.0197], [7.941e-7, 3.134e-8, -4.641e-9, -2.188e-6]),
-      e: gayer([5.756, 0.0983, 0.202, 189.32, 12.52, 0.0132], [2.86e-6, 4.7e-8, 6.113e-8, 1.516e-4]),
-    },
-    grows: [1.54e-5, 5.3e-9],
-    types: { 0: ["e", "e", "e"] },
-    d: { 0: 25 },
-    source: "Gayer et al., Appl. Phys. B 91, 343 (2008), with its erratum 94, 367 (2009)",
-  },
-});
-const known = (name) => {
-  if (!Object.hasOwn(crystals, name)) throw new RangeError(`crystals: "${name}" is not one of ${Object.keys(crystals).join(", ")}`);
-  return crystals[name];
-};
-
-/** The refractive index for light of one polarisation, `"o"` and `"e"` or `"x"`, `"y"` and `"z"`, at a wavelength in vacuum. */
-function index(crystal, polarisation, wavelength, temperature = 25) {
-  const it = known(crystal);
-  const of = it.square[polarisation];
-  if (!of) throw new RangeError(`crystals: ${it.name} has the polarisations ${Object.keys(it.square).join(", ")}, not "${polarisation}"`);
-  return sqrt(of(wavelength * wavelength, temperature)) + (it.shift?.[polarisation]?.(wavelength, temperature) ?? 0);
-}
-
-// --- a crystal as it is cut -------------------------------------------------------------------------------------------------------
-/**
- * kz of a wave in a crystal with one optic axis, at an angle to z, for given kx and ky. For the ordinary wave it is √(k² − q²). For the other the root of
- * (k·a)²/n_o² + (k² − (k·a)²)/n_e² = (ω/c)², with `a` along the axis.
- */
-function uniaxial(polarisation, no, ne, k0, angle) {
-  if (polarisation === "o") {
-    const all = square(no * k0);
-    return (x, y) => sqrt(all - x * x - y * y);
-  }
-  const [s, c, flat] = [sin(angle), cos(angle), 1 / (ne * ne)];
-  const by = 1 / (no * no) - flat;
-  const A = c * c * by + flat;
-  const [Bx, Cx] = [s * c * by, s * s * by + flat];
-  return (x, y) => {
-    const b = Bx * x;
-    return (sqrt(b * b - A * (Cx * x * x + flat * y * y - k0 * k0)) - b) / A;
-  };
-}
-/** The same in a crystal with three indices, for light close to its x axis: the lab's z is its x, the lab's x its z, and y is y. Fresnel's equation, solved for kz². */
-function biaxial(polarisation, [nx, ny, nz], k0) {
-  const [a, b, c, k2] = [nx * nx, ny * ny, nz * nz, k0 * k0];
-  const way = polarisation === "z" ? 1 : -1; // the slower wave has the larger k
-  const middle = k2 * a * (b + c);
-  const last = k2 * k2 * a * b * c;
-  return (x, y) => {
-    const [z2, y2] = [x * x, y * y];
-    const P = y2 + z2;
-    const Q = b * y2 + c * z2;
-    const B = Q + a * P - middle;
-    const D = P * Q - k2 * (b * (a + c) * y2 + c * (a + b) * z2) + last;
-    return sqrt((way * sqrt(Math.max(B * B - 4 * a * D, 0)) - B) / (2 * a));
-  };
-}
-
-/** What `fallBy` needs for a wave with one optic axis. */
-function uniaxialFall(polarisation, no, ne, k0, angle) {
-  if (polarisation === "o") return [0, 1, 1, 0, no * k0, 1, 0, 0];
-  const [s, c, flat] = [sin(angle), cos(angle), 1 / (ne * ne)];
-  const by = 1 / (no * no) - flat;
-  const A = c * c * by + flat;
-  return [0, flat / (no * no), A * flat, s * c * by, sqrt(A) * k0, 1 / A, 0, 0];
-}
-/** And with three indices. */
-function biaxialFall(polarisation, [nx, ny, nz], k0) {
-  const [a, b, c] = [nx * nx, ny * ny, nz * nz];
-  const way = polarisation === "z" ? 1 : -1;
-  return [1, k0 * k0 * a * (c - b), a - b, a - c, (a + b) / (2 * a), (a + c) / (2 * a), way / (2 * a), k0 * sqrt(polarisation === "z" ? c : b)];
-}
-/**
- * kz(0, 0) − kz(x, y) from the eight numbers that `Cut.fall` gives, in a form that never takes one large number from another nearly as large. So it is good even in single precision, as on a
- * graphics card, where the plain difference would be lost: in a crystal of 20 mm Δk·L is the rest of numbers above 10⁵. The numbers go with x and y as `scaled` says.
- */
-function fallBy(v, x, y) {
-  const [xx, yy] = [x * x, y * y];
-  if (v[0] === 0) {
-    const t = v[1] * xx + v[2] * yy;
-    return (t / (v[4] + sqrt(v[4] * v[4] - t)) + v[3] * x) * v[5];
-  }
-  const [F, G] = [v[2] * yy, v[3] * xx];
-  const more = 2 * v[1] * (F - G) - (F + G) * (F + G);
-  const w = (v[6] * more) / (Math.abs(v[1]) + sqrt(Math.max(v[1] * v[1] - more, 0))) + v[4] * yy + v[5] * xx;
-  return w / (v[7] + sqrt(v[7] * v[7] - w));
-}
-/** Those numbers for x and y in another unit, `by` of the old ones to one of it, which may be negative. */
-const scaled = ([kind, a, b, c, d, e, f, g], by) => (kind ? [kind, a, b * by * by, c * by * by, d * by * by, e * by * by, f, g] : [kind, a * by * by, b * by * by, c * by, d, e, f, g]);
-
-/** A crystal that has been cut, poled and brought to a temperature. `cut()` makes one. */
-class Cut {
-  constructor({ crystal, type, angle = Math.PI / 2, period = Infinity, temperature = 25 }) {
-    const it = known(crystal);
-    if (!Object.hasOwn(it.types, type)) throw new RangeError(`crystals: ${it.name} has the types ${Object.keys(it.types).join(", ")} here, not "${type}"`);
-    if (!(period > 0)) throw new RangeError("crystals: a poling period is a length above 0, or Infinity for none");
-    Object.assign(this, { crystal, type, angle, period, temperature, of: it });
-    [this.pump, this.signal, this.idler] = it.types[type];
-    const [a, b] = it.grows ?? [0, 0];
-    const t = temperature - 25;
-    /** 2π over the poling period as it is at this temperature. */
-    this.grating = Number.isFinite(period) ? TWO_PI / (period * (1 + a * t + b * t * t)) : 0;
-  }
-  /** Says what kz is for each kx and ky, for one polarisation and angular frequency. Lengths are in µm, so all are in 1/µm. */
-  wave(polarisation, omega) {
-    const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
-    const k0 = omega / LIGHT;
-    return this.of.square.o ? uniaxial(polarisation, n("o"), n("e"), k0, this.angle) : biaxial(polarisation, ["x", "y", "z"].map(n), k0);
-  }
-  /** Eight numbers from which `fallBy` says how much kz falls short of its value straight ahead. */
-  fall(polarisation, omega) {
-    const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
-    const k0 = omega / LIGHT;
-    return this.of.square.o ? uniaxialFall(polarisation, n("o"), n("e"), k0, this.angle) : biaxialFall(polarisation, ["x", "y", "z"].map(n), k0);
-  }
-  /** k along z, for light that runs straight through. */
-  k(polarisation, omega) {
-    // Along a principal axis, and for the ordinary wave, that is the index itself
-    if (this.of.square.x || polarisation === "o") return (index(this.crystal, polarisation, turn(omega), this.temperature) * omega) / LIGHT;
-    return this.wave(polarisation, omega)(0, 0);
-  }
-  /** The index that such light sees. */
-  index(polarisation, wavelength) {
-    const omega = turn(wavelength);
-    return (this.k(polarisation, omega) * LIGHT) / omega;
-  }
-  /** c over the speed of a pulse: c dk/dω, by differences of the fourth order. */
-  groupIndex(polarisation, wavelength) {
-    const omega = turn(wavelength);
-    const h = 1e-3 * omega;
-    const k = (i) => this.k(polarisation, omega + i * h);
-    return (LIGHT * (8 * (k(1) - k(-1)) - (k(2) - k(-2)))) / (12 * h);
-  }
-  /** d²k/dω² in fs²/µm, by which pulses spread. */
-  dispersion(polarisation, wavelength) {
-    const omega = turn(wavelength);
-    const h = 4e-3 * omega;
-    const k = (i) => this.k(polarisation, omega + i * h);
-    return (16 * (k(1) + k(-1)) - (k(2) + k(-2)) - 30 * k(0)) / (12 * h * h);
-  }
-  /** The angle between the way that the energy takes and k, in the plane of the optic axis: −∂kz/∂kx. */
-  walkOff(polarisation, wavelength) {
-    const at = this.wave(polarisation, turn(wavelength));
-    const h = 1e-3 * at(0, 0);
-    return Math.atan(-(at(h, 0) - at(-h, 0)) / (2 * h));
-  }
-  /** Which way round the poling helps, for pairs near `signal`: +1 or −1, or 0 without poling. */
-  order(pump, signal = 2 * pump) {
-    if (!this.grating) return 0;
-    const [p, s] = [turn(pump), turn(signal)];
-    return this.k(this.pump, p) - this.k(this.signal, s) - this.k(this.idler, p - s) < 0 ? -1 : 1;
-  }
-  /**
-   * Δk, what is missing along z when a pump photon becomes a pair, in 1/µm: k_pump − k_signal − k_idler − 2π/period. The signal has the frequency `signal` and
-   * the sideways wave vector `[x, y]`. The idler has the rest of the pump's frequency, and `other` sideways, which is the opposite unless the pump has some itself.
-   */
-  mismatch(pump, signal, [x, y] = [0, 0], other = [-x, -y]) {
-    const p = this.wave(this.pump, pump)(x + other[0], y + other[1]);
-    return p - this.wave(this.signal, signal)(x, y) - this.wave(this.idler, pump - signal)(...other) - this.order(turn(pump)) * this.grating;
-  }
-}
-const cut = (options) => new Cut(options);
-
-/** The angle outside the crystal of light with this much sideways wave vector, which the flat face keeps. NaN if it cannot leave. */
-const outside = (sideways, omega) => Math.asin((sideways * LIGHT) / omega);
-/** And back. */
-const sideways = (angle, omega) => (omega * sin(angle)) / LIGHT;
-
-// --- phase matching ---------------------------------------------------------------------------------------------------------------
-/** All roots of f between a and b that a walk of n steps can tell apart. */
-function roots(f, a, b, n = 200) {
-  const out = [];
-  let [x, y] = [a, f(a)];
-  for (let i = 1; i <= n; i++) {
-    const [u, v] = [a + ((b - a) * i) / n, f(a + ((b - a) * i) / n)];
-    if (y === 0) out.push(x);
-    else if (y * v < 0) {
-      let [low, high] = [x, u];
-      for (let j = 0; j < 60; j++) {
-        const m = (low + high) / 2;
-        if (f(m) * y > 0) low = m;
-        else high = m;
-      }
-      out.push((low + high) / 2);
-    }
-    [x, y] = [u, v];
-  }
-  return out;
-}
-/** The angle of the optic axis at which a pump makes pairs with this signal straight ahead, or null if there is none. Wavelengths are in vacuum. */
-function matchAngle(options, { pump, signal = 2 * pump }) {
-  const [p, s] = [turn(pump), turn(signal)];
-  return roots((angle) => cut({ ...options, angle }).mismatch(p, s), 0.01, Math.PI / 2, 60)[0] ?? null;
-}
-/** The poling period, as it is at 25 °C, that does the same. */
-function matchPeriod(options, { pump, signal = 2 * pump }) {
-  const bare = cut({ ...options, period: Infinity });
-  const missing = Math.abs(bare.mismatch(turn(pump), turn(signal)));
-  const unit = cut({ ...options, period: 1 });
-  return unit.grating / missing;
-}
-/** The temperature that does the same, within what the crystal's formulas are for, or null. */
-function matchTemperature(options, { pump, signal = 2 * pump }) {
-  const { coldest, hottest } = known(options.crystal);
-  if (coldest === undefined) return null;
-  const [p, s] = [turn(pump), turn(signal)];
-  return roots((temperature) => cut({ ...options, temperature }).mismatch(p, s), coldest, hottest, 40)[0] ?? null;
-}
-/** The wavelengths of all signal photons that a pump makes straight ahead, between two wavelengths. Those of the idlers are `1/(1/pump − 1/signal)`. */
-function colours(it, { pump, from = 1.15 * pump, to = 8 * pump }) {
-  const p = turn(pump);
-  return roots((s) => it.mismatch(p, s), turn(to), turn(from), 400).map(turn).reverse();
-}
-/** The angles outside the crystal, to one side of the pump, at which signal photons of this wavelength come out. The side is an angle about z, from x. */
-function ring(it, { pump, signal = 2 * pump, side = 0, most = 0.35 }) {
-  const [p, s] = [turn(pump), turn(signal)];
-  const [cx, cy] = [cos(side), sin(side)];
-  return roots((angle) => {
-    const q = sideways(angle, s);
-    return it.mismatch(p, s, [q * cx, q * cy]);
-  }, 1e-6, most, 400);
-}
-
-// --- how sharply it has to match --------------------------------------------------------------------------------------------------
-const sinc = (x) => (Math.abs(x) < 1e-4 ? 1 - (x * x) / 6 : sin(x) / x);
-/**
- * What is left of the amplitude at a mismatch Δk over a length: sin(x)/x with x = Δk·length/2 for a crystal that is alike all along, as the sum of what each slice
- * gives. `"gauss"` is for a crystal whose domains let the strength rise and fall as a Gaussian with the same mean square distance from the middle: e^(−x²/6).
- */
-const matching = (x, profile = "even") => (profile === "gauss" ? exp((-x * x) / 6) : sinc(x));
-
-const REACH = 40;
-const FINE = 0.02;
-const tables = {};
-/** The areas under the square of it, from 0 to each multiple of `FINE`, and the areas under those. */
-function tableOf(profile) {
-  if (tables[profile]) return tables[profile];
-  const n = REACH / FINE;
-  const [once, twice] = [new Float64Array(n + 2), new Float64Array(n + 2)];
-  for (let i = 0; i <= n; i++) {
-    const [a, m, b] = [i * FINE, (i + 0.5) * FINE, (i + 1) * FINE].map((v) => square(matching(v, profile)));
-    once[i + 1] = once[i] + ((a + 4 * m + b) * FINE) / 6;
-    // Simpson's rule again, with the half step from the parabola through the three
-    twice[i + 1] = twice[i] + (FINE * (once[i] + 4 * (once[i] + ((5 * a + 8 * m - b) * FINE) / 24) + once[i + 1])) / 6;
-  }
-  return (tables[profile] = [once, twice]);
-}
-const look = (table, v) => {
-  const at = v / FINE;
-  const i = Math.floor(at);
-  return table[i] + (at - i) * (table[i + 1] - table[i]);
-};
-/**
- * The area under the square of `matching` from 0 to x: for a crystal that is alike all along ∫ sin²u/u² du, which is Si(2x) − sin²x/x. With a `blur`, the mean of that over all places
- * within so much of x. Differences of it say how bright a stretch of colours or directions is, for a picture whose points are coarser than its lines.
- */
-function matchingArea(x, blur = 0, profile = "even") {
-  const [once, twice] = tableOf(profile);
-  const v = Math.abs(x);
-  const [all, tail] = profile === "gauss" ? [sqrt(3 * Math.PI) / 2, 0] : [Math.PI / 2, 1 / 2]; // from 0 to the end, and what is missing at w is tail/w
-  if (blur > 0.02) {
-    const under = (u) => {
-      const w = Math.abs(u);
-      return w < REACH ? look(twice, w) : twice[REACH / FINE] + all * (w - REACH) - tail * Math.log(w / REACH);
-    };
-    return (under(x + blur) - under(x - blur)) / (2 * blur);
-  }
-  const y = v >= REACH ? all - tail / v : look(once, v);
-  return x < 0 ? -y : y;
-}
-/** The mean of that square between two mismatches. */
-function meanMatching(a, b, profile = "even") {
-  return Math.abs(b - a) < 0.05 ? square(matching((a + b) / 2, profile)) : (matchingArea(b, 0, profile) - matchingArea(a, 0, profile)) / (b - a);
-}
-
-// --- the two photons of a pair ----------------------------------------------------------------------------------------------------
-const FWHM = 2 * sqrt(2 * Math.log(2));
-/** The standard deviation in rad/fs of a spectrum whose full width at half its height is `width`, in µm of wavelength. */
-const spreadOf = (wavelength, width) => (TWO_PI * LIGHT * width) / (wavelength * wavelength * FWHM);
-
-/**
- * The amplitude of a pair with the frequencies s and i, apart from a constant. `width` is that of a pulsed pump, the full width at half height in µm of wavelength, and
- * `filter` that of a filter for each photon, centred on `signal` and its partner. `q` is the sideways wave vector of the signal, and the idler has the opposite one.
- * Phases are those of pairs that leave the middle of the crystal at time 0, so the amplitude is real, and turns negative beside the main lobe.
- */
-function pairOf(it, { pump, width, length, signal = 2 * pump, q = [0, 0], filter = Infinity, profile = "even" }) {
-  const p = turn(pump);
-  const s0 = turn(signal);
-  const wide = spreadOf(pump, width);
-  const [fs, fi] = [spreadOf(signal, filter), spreadOf(turn(p - s0), filter)];
-  const minus = [-q[0], -q[1]];
-  const G = it.order(pump, signal) * it.grating;
-  const of = (polarisation, side) => {
-    const kept = new Map();
-    return (w) => {
-      let v = kept.get(w);
-      if (v === undefined) kept.set(w, (v = it.wave(polarisation, w)(...side)));
-      return v;
-    };
-  };
-  const [kp, ks, ki] = [of(it.pump, [0, 0]), of(it.signal, q), of(it.idler, minus)];
-  const through = (v, spread) => (Number.isFinite(spread) ? exp(-square(v / spread) / 4) : 1);
-  return {
-    p, s0, i0: p - s0, wide, fs, fi, length, profile,
-    /** The furthest that either photon may be from the middle: 1/4 beyond the longest wavelength measured, or to the pump's half. */
-    most: Math.min(s0, p - s0) - Math.min(turn(1.25 * it.of.to), 0.5 * Math.min(s0, p - s0)),
-    /** Δk·length/2 */
-    lag: (s, i) => ((kp(s + i) - ks(s) - ki(i) - G) * length) / 2,
-    /** The most that Δk·length/2 changes per rad/fs, of either photon, on a square that goes `far` to each side: a grid has to be finer than what that turns by about 2. */
-    steep(far) {
-      const h = 1e-6;
-      return Math.max(...[-far, 0, far].flatMap((v) => {
-        const [s, i] = [s0 + v, p - s0 - v];
-        return [this.lag(s + h, i) - this.lag(s - h, i), this.lag(s, i + h) - this.lag(s, i - h)].map((d) => Math.abs(d) / (2 * h));
-      }));
-    },
-    amplitude(s, i) {
-      return exp(-square((s + i - p) / wide) / 4) * matching(this.lag(s, i), profile) * through(s - s0, fs) * through(i - this.i0, fi);
-    },
-    /** How far apart in time signal and idler leave the crystal if they start in its middle, as a phase: what an exchange of their colours changes. */
-    twist: (s, i) => ((ks(s) + ki(i) - ks(i) - ki(s)) * length) / 2,
-  };
-}
-/**
- * How far from the middle the signal's frequency reaches, in rad/fs, for a pump of one colour: to where a stretch as long as the way there has nothing above `least` of the
- * highest. Other colours for which the crystal happens to match as well, further off, are not counted.
- */
-function reachOf(pair, least = 0.02) {
-  const { s0, i0, fs, fi, most } = pair;
-  const f = (v) => square(matching(pair.lag(s0 + v, i0 - v), pair.profile)) * exp(-square(v / fs) / 2 - square(v / fi) / 2);
-  let top = f(0);
-  for (let far = most / 2 ** 20; far < most; far *= 2) {
-    let last = 0;
-    for (let j = 1; j <= 64; j++) {
-      const v = far * (0.5 + j / 128);
-      const here = Math.max(f(v), f(-v));
-      top = Math.max(top, here);
-      if (here > least * top) last = v;
-    }
-    if (!last) return far / 2;
-  }
-  return most;
-}
-
-/**
- * The amplitude on a square of n × n frequencies, signal down and idler across: `{ n, f, step, s, i }`, normalised to Σ|f|² = 1. The square is centred on `signal` and its
- * partner, and `reach` rad/fs to each side, if that is given.
- */
-function joint(it, { n = 96, reach = null, ...options }) {
-  const pair = pairOf(it, options);
-  const far = reach ?? Math.min(reachOf(pair) + 2.2 * pair.wide, pair.most);
-  const step = (2 * far) / n;
-  const at = (middle) => Float64Array.from({ length: n }, (_, j) => middle + (j + 0.5) * step - far);
-  const [s, i] = [at(pair.s0), at(pair.i0)];
-  const f = new Float64Array(n * n);
-  let sum = 0;
-  for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) sum += square((f[a * n + b] = pair.amplitude(s[a], i[b])));
-  const scale = 1 / sqrt(sum || 1);
-  for (let j = 0; j < f.length; j++) f[j] *= scale;
-  return { n, f, step, s, i, reach: far };
-}
-/**
- * The weights of a joint amplitude in Schmidt's sum, largest first: how the pair is made up of products of one signal and one idler shape. They are the eigenvalues of f fᵀ, by
- * Jacobi's turns. `purity`, the sum of their squares, is that of one photon when the other is found without asking for its colour, and `modes` is 1/purity.
- */
-function schmidt({ n, f }) {
-  const a = Array.from({ length: n }, () => new Float64Array(n));
-  for (let r = 0; r < n; r++) for (let c = r; c < n; c++) {
-    let sum = 0;
-    for (let j = 0; j < n; j++) sum += f[r * n + j] * f[c * n + j];
-    a[r][c] = a[c][r] = sum;
-  }
-  let purity = 0;
-  for (const row of a) for (const v of row) purity += v * v;
-  for (let sweep = 0; sweep < 12; sweep++) {
-    let off = 0;
-    for (let r = 0; r < n; r++) for (let c = r + 1; c < n; c++) off += square(a[r][c]);
-    if (off < 1e-18) break;
-    for (let r = 0; r < n; r++) for (let c = r + 1; c < n; c++) {
-      const v = a[r][c];
-      if (Math.abs(v) < 1e-13) continue;
-      const t0 = (a[c][c] - a[r][r]) / (2 * v);
-      const t = Math.sign(t0 || 1) / (Math.abs(t0) + sqrt(t0 * t0 + 1));
-      const cs = 1 / sqrt(t * t + 1);
-      const sn = t * cs;
-      const [R, C] = [a[r], a[c]];
-      for (let j = 0; j < n; j++) {
-        const [x, y] = [a[j][r], a[j][c]];
-        a[j][r] = cs * x - sn * y;
-        a[j][c] = sn * x + cs * y;
-      }
-      for (let j = 0; j < n; j++) {
-        const [x, y] = [R[j], C[j]];
-        R[j] = cs * x - sn * y;
-        C[j] = sn * x + cs * y;
-      }
-    }
-  }
-  return { weights: a.map((row, r) => Math.max(row[r], 0)).sort((x, y) => y - x), purity, modes: 1 / purity };
-}
-/**
- * The purity alone, also for a pump or a crystal so narrow that the joint amplitude is a thin line: Σ|f fᵀ|², on a grid fine enough for both. An even crystal has faint pairs
- * far to the sides, a few in a hundred. Those off the grid are counted by how sin²x/x² goes on, unless `reach` says how far to each side to look, as for `joint`. `null` comes
- * back if the grid would take more than `most` million products of two numbers, which it does only where the purity is a few hundredths or less.
- */
-function purity(it, { reach = null, ...options }, most = 200) {
-  const pair = pairOf(it, options);
-  const near = reach ?? reachOf(pair, 0.01);
-  const far = reach ?? Math.min(near + 2.2 * pair.wide, pair.most);
-  const n = Math.ceil(Math.max(120, (2 * far) / (0.45 * pair.wide), far * pair.steep(far)));
-  const across = Math.min(n, ((14 * pair.wide) / (2 * far)) * n);
-  if (!(n * across * across < 2e6 * most)) return null;
-  const step = (2 * far) / n;
-  const band = Math.min(Math.ceil((7 * pair.wide) / step), n);
-  // Row a holds f for idlers b with |a + b − (n − 1)| ≤ band
-  const rows = Array.from({ length: n }, (_, a) => {
-    const from = Math.max(0, n - 1 - a - band);
-    const to = Math.min(n - 1, n - 1 - a + band);
-    const s = pair.s0 + (a + 0.5) * step - far;
-    return { from, f: Float64Array.from({ length: Math.max(to - from + 1, 0) }, (_, j) => pair.amplitude(s, pair.i0 + (from + j + 0.5) * step - far)) };
-  });
-  let [sum, all] = [0, 0];
-  for (let a = 0; a < n; a++) for (let c = a; c < Math.min(n, a + 2 * band + 1); c++) {
-    const [A, B] = [rows[a], rows[c]];
-    const from = Math.max(A.from, B.from);
-    const to = Math.min(A.from + A.f.length, B.from + B.f.length);
-    let v = 0;
-    for (let b = from; b < to; b++) v += A.f[b - A.from] * B.f[b - B.from];
-    if (a === c) all += v;
-    sum += (a === c ? 1 : 2) * v * v;
-  }
-  if (reach === null && near < pair.most) all *= 1 + beyond(pair, far);
-  return sum / (all * all);
-}
-
-/** The pairs further than `far` from the middle for a pump of one colour, against those nearer: sin²x is a half on average, and x goes on as a power of the way there. */
-function beyond(pair, far) {
-  if (pair.profile !== "even") return 0;
-  const x = (v) => Math.abs(pair.lag(pair.s0 + v, pair.i0 - v));
-  const through = (v) => exp(-square(v / pair.fs) / 2 - square(v / pair.fi) / 2);
-  let [inside, outside] = [0, 0];
-  const n = 2000;
-  for (let j = 0; j < n; j++) {
-    const v = ((j + 0.5) / n) * far;
-    inside += ((square(matching(x(v))) + square(matching(x(-v)))) * through(v) * far) / n;
-  }
-  for (const v of [far, -far]) {
-    const power = Math.max(1, Math.log(x(v) / x(0.8 * v)) / Math.log(1.25));
-    outside += (through(v) * far) / (2 * square(x(v)) * (2 * power - 1));
-  }
-  return outside / inside;
-}
-
-/**
- * How alike the pair is to itself with the colours of its two photons exchanged, as `delay => { re, im }`: 1 if nothing tells them apart. A delay, in fs, is what the signal is held
- * back by after the crystal. For two photons that meet at a half mirror the real part is the depth of the dip. For a pair that is shared out so that either photon can
- * have come from either polarisation, its size is the entanglement of the two polarisations, as a concurrence.
- *
- * Sums over ν = (s − i)/2 and, for a pulsed pump, over s + i. `exchange.apart` is the mean delay in fs between idler and signal, which the crystal makes in half its length.
- */
-function exchange(it, options, { sums = 15 } = {}) {
-  const pair = pairOf(it, options);
-  const { p, s0, i0, wide } = pair;
-  const centre = (s0 - i0) / 2;
-  const far = Math.min(Math.abs(centre) + reachOf(pair, 0.002), p / 2 - turn(1.25 * it.of.to));
-  const fine = Math.min(Math.max(700, Math.ceil(1.4 * far * pair.steep(far))), 3000);
-  const step = (2 * far) / fine;
-  const list = [];
-  let all = 0;
-  for (let j = 0; j < sums; j++) {
-    const P = p + (sums > 1 ? wide * ((6 * j) / (sums - 1) - 3) : 0);
-    for (let m = 0; m < fine; m++) {
-      const v = (m + 0.5) * step - far;
-      const [s, i] = [P / 2 + v, P / 2 - v];
-      const here = pair.amplitude(s, i);
-      all += here * here;
-      const w = here * pair.amplitude(i, s);
-      if (w) list.push([2 * v, w, pair.twist(s, i)]);
-    }
-  }
-  const h = 1e-3;
-  const twist = (v) => pair.twist(p / 2 + v, p / 2 - v);
-  const out = (delay) => {
-    let [re, im] = [0, 0];
-    for (const [v, w, phase] of list) {
-      const a = phase + v * delay;
-      re += w * cos(a);
-      im += w * sin(a);
-    }
-    return { re: re / all, im: im / all };
-  };
-  out.apart = -(twist(h) - twist(-h)) / (4 * h);
-  return out;
-}
-
-// --- how many ---------------------------------------------------------------------------------------------------------------------
-const VACUUM = 8.8541878128e-12;
-const C = LIGHT * 1e9;
-/**
- * Pairs a second into one pair of Gaussian beams along the pump, for a poled crystal: Schneeloch et al., J. Opt. 21, 043501 (2019), eqs. 39 and 55, with the whole Δk in place of its
- * first terms. `power` is in watts, and `waist` and `mode` are the radii at 1/e² of the pump's and the collected beam's intensity, in µm. Both beams have to stay as narrow as that all through
- * the crystal, and gain has to be low.
- */
-function rate(it, { pump, length, power, waist, mode = Math.SQRT2 * waist, signal = 2 * pump, filter = Infinity }) {
-  const d = it.of.d?.[it.type];
-  if (!d) return null;
-  const pair = pairOf(it, { pump, width: 1e-6, length, signal, filter });
-  const { p, s0, i0, fs, fi } = pair;
-  const reach = Math.min(1.5 * reachOf(pair, 0.002), pair.most);
-  const n = 3000;
-  const step = (2 * reach) / n;
-  let sum = 0;
-  for (let j = 0; j < n; j++) {
-    const v = (j + 0.5) * step - reach;
-    sum += (s0 + v) * (i0 - v) * square(matching(pair.lag(s0 + v, i0 - v))) * exp(-square(v / fs) / 2 - square(v / fi) / 2) * step;
-  }
-  const idler = turn(i0);
-  const [ns, ni, np] = [it.index(it.signal, signal), it.index(it.idler, idler), it.index(it.pump, pump)];
-  const [gs, gi] = [it.groupIndex(it.signal, signal), it.groupIndex(it.idler, idler)];
-  const [sp, sm, L] = [(waist * 1e-6) / 2, (mode * 1e-6) / 2, length * 1e-6];
-  const poled = it.grating ? 2 / Math.PI : 1;
-  const overlap = square((sp * sp) / (sm * sm + 2 * sp * sp));
-  return ((2 * square(poled * d * 1e-12 * L) * gs * gi * power) / (Math.PI ** 2 * VACUUM * C ** 3 * square(ns * ni) * np * sp * sp)) * overlap * sum * 1e45;
-}
-
-/**
- * The share of a beam's power that a crystal turns into light of twice its frequency. `intensity` is in W/cm², and `d` in pm/V is what the polarisations and the poling leave of the crystal's
- * coefficient, if it isn't that of a poled one here. Plane waves of one colour, without absorption: the textbook's coupled equations, by the method of Runge and Kutta, so that the first
- * beam's loss counts. Both photons of a pair of the first beam have the same polarisation, so this is for types 0 and I.
- */
-function double(it, { fundamental, length, intensity, d = it.of.d?.[it.type] * (it.grating ? 2 / Math.PI : 1) }) {
-  if (it.signal !== it.idler) throw new RangeError("crystals: doubling here is for types 0 and I, in which both photons have one polarisation");
-  if (!(d >= 0)) throw new RangeError(`crystals: say how strongly ${it.of.name} acts at this angle, as d in pm/V`);
-  const half = fundamental / 2;
-  const [n1, n2] = [it.index(it.signal, fundamental), it.index(it.pump, half)];
-  const missing = it.mismatch(turn(half), turn(fundamental)) * length;
-  // The strength with which the two would drive each other if all power stayed in the first: tanh² of it is what comes out with perfect matching
-  const strength = sqrt((8 * Math.PI ** 2 * square(d * 1e-12 * length * 1e-6) * intensity * 1e4) / (VACUUM * C * n1 * n1 * n2 * square(fundamental * 1e-6)));
-  const steps = Math.ceil(60 + 12 * (strength + Math.abs(missing)));
-  const h = 1 / steps;
-  // a₁' = i g a₁* a₂ e^{−iΔz}, a₂' = i g a₁² e^{iΔz}, with |a₁|² + |a₂|² = 1
-  const slope = (z, [a, b, u, v]) => {
-    const [c, s] = [cos(missing * z), sin(missing * z)];
-    const [r, i] = [u * c + v * s, v * c - u * s]; // a₂ e^{−iΔz}
-    const [x, y] = [a * a - b * b, 2 * a * b]; // a₁²
-    return [-strength * (a * i - b * r), strength * (a * r + b * i), -strength * (x * s + y * c), strength * (x * c - y * s)];
-  };
-  let a = [1, 0, 0, 0];
-  for (let j = 0; j < steps; j++) {
-    const z = j * h;
-    const add = (k, by) => a.map((v, m) => v + by * k[m]);
-    const k1 = slope(z, a);
-    const k2 = slope(z + h / 2, add(k1, h / 2));
-    const k3 = slope(z + h / 2, add(k2, h / 2));
-    const k4 = slope(z + h, add(k3, h));
-    a = a.map((v, m) => v + (h * (k1[m] + 2 * k2[m] + 2 * k3[m] + k4[m])) / 6);
-  }
-  return a[2] * a[2] + a[3] * a[3];
-}
-return { LIGHT, turn, crystals, index, fallBy, scaled, Cut, cut, outside, sideways, matchAngle, matchPeriod, matchTemperature, colours, ring, matching, tableOf, matchingArea, meanMatching, spreadOf, pairOf, reachOf, joint, schmidt, purity, exchange, rate, double };
 })();
 
 // demos/parts/spdc-camera.js

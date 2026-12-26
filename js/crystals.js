@@ -640,3 +640,45 @@ export function double(it, { fundamental, length, intensity, d = it.of.d?.[it.ty
   }
   return a[2] * a[2] + a[3] * a[3];
 }
+
+/**
+ * How much a focus helps, after Boyd and Kleinman (J. Appl. Phys. 39, 3597): their h, without absorption or walk-off and with the focus in the middle. `sharp` is the length over twice the
+ * Rayleigh length in the crystal, and `miss` the mismatch 2k₁ − k₂ times the Rayleigh length. For a wide beam h goes as `sharp`, times sin²x/x². It is at most 1.068, at 2.84 and 0.573.
+ */
+export function focusing(sharp, miss = 0) {
+  if (sharp < 1e-9) return sharp;
+  // The integral of e^{i miss τ}/(1 + iτ) over the crystal is real, since its two halves are each other's conjugates. With τ = sinh v it is smooth near the focus and far from it
+  const end = Math.asinh(sharp);
+  const steps = 2 * Math.ceil(24 + 12 * end + 4 * Math.abs(miss) * sharp);
+  const h = end / steps;
+  let sum = 0;
+  for (let j = 0; j <= steps; j++) {
+    const t = Math.sinh(j * h);
+    sum += ((j === 0 || j === steps ? 1 : j % 2 ? 4 : 2) * (cos(miss * t) + t * sin(miss * t))) / Math.cosh(j * h);
+  }
+  return square((sum * h) / 3) / sharp;
+}
+/**
+ * The share of a round beam that is doubled if its brightest part doesn't lose much: `weak`, which goes with the power, and with each part of the beam giving tanh² of its own strength as the
+ * coupled equations have it. ∫₀¹ tanh²(S√u) du = 1 − 2 tanh(S)/S + 2 ln cosh(S)/S² with S² = 2·weak.
+ */
+export function given(weak) {
+  if (weak < 1e-3) return weak - (8 / 9) * weak * weak;
+  const s = sqrt(2 * weak);
+  return 1 - (2 * Math.tanh(s)) / s + (2 * (s + Math.log1p(exp(-2 * s)) - Math.LN2)) / (s * s);
+}
+/**
+ * Doubling a focused beam of one colour: `{ share, weak, sharp, miss, inside }`. `power` is in W, `waist` the radius at 1/e² of its intensity in the middle of the crystal, in µm. `weak` is Boyd and
+ * Kleinman's share, which leaves out that the first beam gets weaker, and `share` has that too, for each part of the beam by itself. That is right for a beam that keeps its width through the
+ * crystal, and an estimate for one that is focused hard. `inside` is the brightest there is, in W/cm². For types 0 and I, along a principal axis.
+ */
+export function doubleBeam(it, { fundamental, length, waist, power, d = it.of.d?.[it.type] * (it.grating ? 2 / Math.PI : 1) }) {
+  if (it.signal !== it.idler) throw new RangeError("crystals: doubling here is for types 0 and I, in which both photons have one polarisation");
+  if (!(d >= 0)) throw new RangeError(`crystals: say how strongly ${it.of.name} acts at this angle, as d in pm/V`);
+  const half = fundamental / 2;
+  const [n1, n2] = [it.index(it.signal, fundamental), it.index(it.pump, half)];
+  const rayleigh = (Math.PI * n1 * waist * waist) / fundamental; // µm, in the crystal
+  const [sharp, miss] = [length / (2 * rayleigh), -it.mismatch(turn(half), turn(fundamental)) * rayleigh];
+  const weak = (16 * Math.PI ** 2 * square(d * 1e-12) * length * 1e-6 * power * focusing(sharp, miss)) / (VACUUM * C * n1 * n2 * (fundamental * 1e-6) ** 3);
+  return { share: given(weak), weak, sharp, miss, inside: (2 * power) / (Math.PI * square(waist * 1e-4)) };
+}

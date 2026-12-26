@@ -111,9 +111,10 @@ export class Lab {
 }
 
 // --- the picture ------------------------------------------------------------------------------------------------------------------
-export function layout({ w, h }) {
+export function layout({ w, h: all, room = 0 }) {
   const slim = w < 620;
   const top = slim ? 26 : 34;
+  const h = all - (room && room + 8); // the buttons lie over the foot of the picture
   const strip = [8, top, w - 16, round((h - top) * (slim ? 0.46 : 0.48))];
   const under = top + strip[3] + 14;
   const half = (w - 16 - 14) / 2;
@@ -287,6 +288,7 @@ export default define({
     "Four ways through": { pump: 25, photons: 2, passes: 4, below: "pass", rest: 2.5 },
     "Too little pump, and it swallows light": { pump: 35, photons: 30, passes: 1, below: "take", rest: 2.5 },
   },
+  oneRow: true,
   buttons: [{ label: "Send a pulse", act: "send", main: true, play: true }, { label: "100 at once", act: "many" }],
   clock: { unit: "s", pace: () => 1, step: 0.5, rest: null },
   still: 14,

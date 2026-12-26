@@ -137,7 +137,7 @@ The number goes with the laser's power. With $n$ pairs in a pulse on average, tw
 
 No rate is given for the rings of BBO and KDP, since the formula is for one narrow beam and not for a cone, nor for a crystal whose strength rises and falls.
 
-`double` is the reverse, two photons of the laser that become one of twice the frequency. It solves the coupled equations of the two waves, so that the first one's loss counts. With perfect matching the share is $\tanh^2$.
+`double` is the reverse, two photons of the laser that become one of twice the frequency. It solves the coupled equations of the two waves, so that the first one's loss counts. With perfect matching the share is $\tanh^2$. `doubleBeam` does it for a focused beam, after Boyd and Kleinman: [Build a laser](laser.md#light-of-half-the-wavelength) derives that and puts the crystal behind a laser.
 
 ## The crystals
 
