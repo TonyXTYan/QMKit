@@ -1,6 +1,6 @@
 # Build your own universe
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/universe/) you choose which forces there are and which particles feel them. That is all it takes to write down a quantum field theory. The lab says at once whether the theory holds together, how its forces change with energy, and what its Lagrangian is. It also has [dark matter](#dark-matter) and [several theories of gravity](#gravity) to put in, [a chart of all symmetry groups](#all-symmetry-groups), and [a film of matter as it clumps](#how-matter-clumps), with dark matter and without.
+In [the lab](https://tonyxtyan.github.io/QMKit/demo/universe/) you choose which forces there are and which particles feel them. That is all it takes to write down a quantum field theory. The lab says at once whether the theory holds together, how its forces change with energy, and what its Lagrangian is. It also has [dark matter](#dark-matter) and [several theories of gravity](#gravity) to put in, [a chart of all symmetry groups](#all-symmetry-groups), [a film of matter as it clumps](#how-matter-clumps), with dark matter and without, and [a galaxy that turns](galaxy.md) as measured beside one that turns as a theory says.
 
 It starts with our own universe. The physics comes from [`js/gauge.js`](../js/gauge.js), and [its guide](gauge.md) has the formulas and what they were checked against. This page is about the lab.
 
@@ -200,6 +200,10 @@ on a mesh of 128² points. Dark matter's ripples today, if they had only grown i
 
 It is known from full calculations too that a universe with gas alone stays smooth, unless gravity itself is different ([Dodelson and Liguori, 2006](https://arxiv.org/abs/astro-ph/0608602)).
 
+## How a galaxy turns
+
+"Galaxy" has five measured galaxies, and lets their stars go as fast as each kind of gravity and dark matter would have them. [Its own page](galaxy.md) has the formulas, the sources and what was checked.
+
 ## The Lagrangian
 
 The third picture writes the theory down as physicists do, with a line for each force and each particle, and for gravity. It changes as you pull. "Copy the Lagrangian" gives it as LaTeX.
@@ -269,7 +273,7 @@ A group can go by any of its names in a file: Spin(10) is read as SO(10), and SO
 
 ### Dark matter and gravity, three ways
 
-[In Lean](proofs.md#a-universe-with-dark-matter-and-gravity) a formula is proved, from the line before it. [SymPy](../tests/symbolic/universe-dark.py) and [the Wolfram Language](../tests/symbolic/universe-dark.wls) derive it anew by algebra, and where it says "numbers" they only compare values. Nothing here rests on Wolfram alone. [A further test](../lean/bridge/parts/cosmos.py) holds the lab's code against these formulas.
+[In Lean](proofs.md#a-universe-with-dark-matter-and-gravity) a formula is proved, from the line before it. [SymPy](../tests/symbolic/universe-dark.py) and [the Wolfram Language](../tests/symbolic/universe-dark.wls) derive it anew by algebra, and where it says "numbers" they only compare values. Nothing here rests on Wolfram alone. [A further test](../lean/bridge/parts/cosmos.py) holds the lab's code against these formulas. The formulas for how a galaxy turns are on [its own page](galaxy.md).
 
 | Formula | Lean | SymPy | Wolfram |
 |---|---|---|---|

@@ -100,6 +100,8 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | With $n$ extra dimensions its copies below $E$ are as many as the volume of a ball says, and gravity is as strong as can be between $M_D$ and $2M_D$, for $n$ from 2 to 6 | `PlanckLine.copies`, `PlanckLine.own_scale` | `weakness`, `reaches` |
 | No kind of dark matter in that lab tips a scale, and an axion has the mass that pions give it | `DarkMatter.kinds_free`, `DarkMatter.axion_mass` | `withDark`, `axionMass` |
 | Its film of matter that clumps solves Newton's law in a universe that grows, and a flat box is as good as space until sheets of matter cross | `Clumping.in_log`, `Clumping.sheets_push`, `Clumping.sheets_move` | `grown`, `Growing` |
+| For [a galaxy that turns](../docs/galaxy.md): only what is within the orbit pulls, the curve is level exactly if the density falls as $1/r^2$, and the halos have the mass that the code gives | `Galaxy.mean_newton`, `Galaxy.flat_iff`, `Galaxy.cusp_mass`, `Galaxy.lump_mass` | the universe lab |
+| A graviton with a mass never makes an orbit faster, a scalar field at most by $\sqrt{1+\alpha}$, and a rolled-up dimension of the size $R$ by about $e^{-r/R}$. With MOND $`\sqrt{GMa_0} \le v^2 \le GM/r + \sqrt{GMa_0}`$ | `Galaxy.faded_le`, `Galaxy.scalar_speed`, `Galaxy.rolled_near`, `Galaxy.mond_floor`, `Galaxy.mond_roof` | the same |
 
 ## What is not
 

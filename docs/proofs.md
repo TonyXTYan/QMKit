@@ -359,6 +359,18 @@ For [the lab of universes](universe.md), in [`Gravitons.lean`](../lean/QMKitChec
 
 [The guide](universe.md#dark-matter-and-gravity-three-ways) lists what is proved, what is only calculated, and what is taken from experiments and papers.
 
+## A galaxy that turns
+
+For [the galaxy of the universe lab](galaxy.md), in [`Galaxy.lean`](../lean/QMKitChecks/Galaxy.lean).
+
+- **Orbits:** a star on a circle obeys Newton's law exactly if $v^2 = rg$ (`orbit`). A thin shell pulls outside as if all its mass were in the middle, and not at all inside (`mean_newton`). The curve is level exactly if the density is $`v^2/4\pi Gr^2`$ (`flat_iff`).
+- **Halos:** the mass of the usual one, whose curve falls in the end (`cusp_mass`, `halo_falls`), that of a wave's core (`lump_mass`), and one with a single warmth that rests (`warm_rests`, `warm_flat`).
+- **A graviton with a mass:** the pull of a shell, outside and inside it (`mean_yukawa`, `shell_out`, `shell_in`). Whatever the masses, no orbit gets faster (`faded_le`).
+- **A scalar field** makes orbits faster by $\sqrt{1+\alpha}$ at most (`scalar_speed`), and **a rolled-up dimension** changes the pull by less than $(4 + 6x)e^{-x}$ of it, with $x = r/R \ge 1$ (`tower`, `rolled_near`).
+- **MOND:** never below Newton's pull nor below $`\sqrt{g_Na_0}`$, never above the two together, and $v^4 = GMa_0$ far out (`mond_ge`, `mond_le`, `deep`).
+
+That a disc may count as shells and that a halo which scatters is solved right is tested. The shapes of halos come from simulations, and their masses from a fit.
+
 ## A collapse
 
 For [quantum mechanics or collapse](collapse.md), in [`Collapse.lean`](../lean/QMKitChecks/Collapse.lean).

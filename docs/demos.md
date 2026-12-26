@@ -290,7 +290,7 @@ the pattern for building something by hand on a board, with every step to take b
 `demos/parts/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
 `demos/parts/universe.js` turns a list of forces and fields into what `demos/universe.js` shows, with [`js/gauge.js`](gauge.md) behind it, and `demos/parts/universe-tools.js` is the pattern for `tools` with rows of controls that come and go: [its page](universe.md). `demos/parts/universe-dark.js` has the ideas for dark matter and for gravity as data, `demos/parts/universe-groups.js` draws all simple groups with their Dynkin diagrams, and
-`demos/parts/clumping.js` lets matter fall together on a mesh in a universe that grows: each of the three can be used by itself.
+`demos/parts/clumping.js` lets matter fall together on a mesh in a universe that grows: each of the three can be used by itself. `demos/parts/galaxy.js` says how fast stars orbit under six theories of gravity and six kinds of dark matter, in five measured galaxies, and `demos/parts/galaxy-run.js` and `galaxy-view.js` let one turn on any canvas: [their page](galaxy.md) has the formulas.
 `demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest
 matrix with an entry of one's own, and the entanglement of a mixture. `demos/number-states.js` has the chances of each number of photons, and
 what an atom's answer, a photon more or fewer, and a leak make of them.
