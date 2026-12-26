@@ -69,6 +69,18 @@ test("Degnan's example: 6 ns from a gain 90 times the losses, and 9 MW", () => {
   near(width, 5.6e-9, 0.1e-9);
   near(energy / width, 8.9e6, 0.2e6);
 });
+test("a gain hundreds of times the losses still gives a pulse with a length", () => {
+  const run = new Bench({ ...defaults(demo), ...demo.presets["Q-switched Nd:YAG"], pump: 20, through: 0.1, lossy: 0, spot: 10 }, { random: randomFrom(1) });
+  run.advance(6);
+  const { pulse } = run.frame();
+  assert.ok(pulse.works && pulse.before > 600);
+  for (const key of ["lasts", "peak", "energy"]) assert.ok(Number.isFinite(pulse[key]) && pulse[key] > 0, key);
+  for (const over of [2000, 1e5]) {
+    const it = giant({ over, power: 1, life: { atom: 2e-4, light: 1e-7, steep: 1 } }, 10);
+    assert.ok(Number.isFinite(it.lasts) && it.lasts > 0 && it.shape.every((row) => row.every(Number.isFinite)), String(over));
+    near(it.lasts / (1e-7 * Math.LN2), 1, 0.05, "it rises at once and dies out as the empty cavity does");
+  }
+});
 test("opened often enough, a Q-switch gives the steady laser's power, and opened seldom, always the same pulse", () => {
   const it = L.laser(inUnits(set(GATE)));
   alike(1e6 * giant(it, 1e6).energy, it.power, 0.02);

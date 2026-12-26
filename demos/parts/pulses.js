@@ -9,6 +9,7 @@ const TAU = 2 * PI;
 /** The gain that a pulse leaves behind when it finds `g`, both against threshold: g − f = ln(g/f), f < 1 < g. */
 export function left(g) {
   if (!(g > 1)) return g;
+  if (g > 690) return 0; // less than a number here can say
   let f = g > 1.5 ? exp(-g) * g : 2 - g; // Newton from below, where the curve is steeper than its chord
   for (let k = 0; k < 60; k++) {
     const by = (f - log(f) - (g - log(g))) / (1 - 1 / f);
@@ -36,36 +37,38 @@ export function giant({ over, life, power }, rate, points = 320) {
     else hi = x;
   }
   const before = (lo + hi) / 2;
-  const [g, f] = [gain(before), left(gain(before))];
+  const g = gain(before);
+  const f = left(g);
   if (!(over > 1) || g < 1 + 1e-6) return { works: false, before: g, after: g, energy: 0, peak: 0, lasts: 0, shape: [] };
   const each = power / (over - 1); // W for a unit of light
-  const strong = (y) => (atom / (steep * light)) * (g - y - log(g / y)); // the light when the gain is down to y
-  const energy = each * (atom / steep) * log(g / f);
-  const peak = each * strong(1);
-  /** The time that the gain takes from a to b, by the slope d ln y/dt = −steep·s/τ: little gain is left after a strong pulse, so its logarithm is what goes evenly. */
+  const floor = f ? log(f) : log(g) - g; // The gain goes down to so little after a strong pulse that only its logarithm w can be followed.
+  const strong = (w) => (atom / (steep * light)) * (g - exp(w) - log(g) + w); // the light when the gain is down to e^w
+  const energy = each * (atom / steep) * (g - f); // which is ln(g/f)
+  const peak = each * strong(0);
+  /** The time that the gain takes from e^a to e^b, by the slope dw/dt = −steep·s/τ. */
   const takes = (a, b, n = 200) => {
     let sum = 0;
-    for (let i = 0; i < n; i++) { sum += 1 / strong(a * (b / a) ** ((i + 0.5) / n)); }
-    return ((log(a / b) / n) * sum * atom) / steep;
+    for (let i = 0; i < n; i++) { sum += 1 / strong(a + (b - a) * ((i + 0.5) / n)); }
+    return (((a - b) / n) * sum * atom) / steep;
   };
   const crosses = (from, to) => { // where the light is half of its highest
-    for (let k = 0; k < 60; k++) { const y = sqrt(from * to); if (strong(y) < strong(1) / 2) from = y; else to = y; }
-    return sqrt(from * to);
+    for (let k = 0; k < 60; k++) { const w = (from + to) / 2; if (strong(w) < strong(0) / 2) from = w; else to = w; }
+    return (from + to) / 2;
   };
-  const [up, down] = [crosses(g, 1), crosses(f, 1)];
+  const [up, down] = [crosses(log(g), 0), crosses(floor, 0)];
   const lasts = takes(up, down, 400);
   // The pulse in time, forward and backward from its highest point.
   const shape = [[0, peak, 1]];
-  for (const [way, limit] of [[1, f], [-1, g]]) {
-    let [y, t] = [1, 0];
+  for (const [way, limit] of [[1, floor], [-1, log(g)]]) {
+    let [w, t] = [0, 0];
     for (let i = 0; i < points; i++) {
-      const next = y * (limit / y) ** 0.025;
-      t += way * abs(takes(max(y, next), min(y, next), 6));
-      y = next;
-      const now = [t, each * strong(y), y];
+      const next = w + (limit - w) * 0.025;
+      t += way * abs(takes(max(w, next), min(w, next), 6));
+      w = next;
+      const now = [t, each * strong(w), exp(w)];
       if (way > 0) shape.push(now);
       else shape.unshift(now);
-      if (strong(y) < 1e-3 * strong(1)) break;
+      if (strong(w) < 1e-3 * strong(0)) break;
     }
   }
   return { works: true, before: g, after: f, energy, peak, lasts, shape, takes: 1 - f / g };
