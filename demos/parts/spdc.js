@@ -411,13 +411,13 @@ export const ANGLES = 37;
 const SWEEP = 14; // seconds for the second polariser to turn by half a circle
 const LOOK = ["exposure", "paint", "rate"];
 
-let count = 0;
 export class Spdc {
-  id = ++count; // another for every crystal and laser, by which a picture knows that it has to be drawn again
   due = 0;
   n = 0;
   constructor(params, { random = Math.random, hue }) {
     Object.assign(this, { params, random, hue });
+    // Another one for every crystal and laser, by which a picture knows that it has to be drawn again. A number would not do: runs in a worker would count anew
+    this.id = JSON.stringify(Object.entries(params).filter(([k]) => !LOOK.includes(k) && k !== "polariser"));
     this.it = cutOf(params);
     this.aim = aimOf(this.it, params);
     this.told = this.#told();
