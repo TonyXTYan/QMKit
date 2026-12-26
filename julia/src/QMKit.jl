@@ -93,6 +93,7 @@ function r_matrix end
 function radial end
 function R end
 function rabi end
+function rates end
 function scales end
 function series_coeff end
 function settle end
@@ -166,6 +167,7 @@ include("feedback.jl")
 include("fluid.jl")
 include("fock.jl")
 include("cavity.jl")
+include("cooling.jl")
 include("levels.jl")
 include("hubbard.jl")
 include("uncertainty.jl")

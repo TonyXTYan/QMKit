@@ -280,6 +280,8 @@ row('Lookup[FockBeamSplitter[{1/2, I, 0, 0, 3/10, 7/10}, {2, 3}, t, f], {"psi", 
 atom = qm.cavity.jaynes_cummings(0.7, 0.9, 1.3)
 row('{CavityJaynesCummings[g, d, h]["rabi", 3], CavityJaynesCummings[g, d, h]["levels", 3], CavityJaynesCummings[g, d, h]["excited", {1/2, 0, I, 1}, t]}',
     [atom.rabi(3), atom.levels(3), atom.excited([0.5, 0, 1j, 1], 1.1)], g="7/10", d="9/10", h="13/10", t="11/10")
+row('{CoolingTrap[d, s, 3/10, 9]["rates", {1, -2, 1/2}, {3/10, 1/10, -2/5}], CoolingTrap[d, s, 3/10, 9]["force", {1, -2, 1/2}, {3/10, 1/10, -2/5}], Lookup[CoolingColdest[s, 2], {"detuning", "kT"}]}',
+    [(slow := qm.cooling.trap(-1.2, 0.7, 0.3, 9)).rates([1, -2, 0.5], [0.3, 0.1, -0.4]), slow.force([1, -2, 0.5], [0.3, 0.1, -0.4]), vals(qm.cooling.coldest(0.7, 2), "detuning", "kT")], d="-6/5", s="7/10")
 
 trap, weights = qm.Grid.periodic(16, 8), '{0, 1/2, 1/5, -1, 1/4, 0, 0, 3/10, 1, 0, 2, 1/10, 0, -1/2, 0, 1}'
 V = np.array([0, 0.5, 0.2, -1, 0.25, 0, 0, 0.3, 1, 0, 2, 0.1, 0, -0.5, 0, 1])
