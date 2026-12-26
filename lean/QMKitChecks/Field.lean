@@ -83,7 +83,7 @@ theorem speed_slope {k : ℝ} (h : 0 < f.m ∨ k ≠ 0) : HasDerivAt f.freq (f.s
     simpa using (((hasDerivAt_id k).const_mul f.c).pow 2).add_const (f.gap ^ 2)
   refine (h1.sqrt h0).congr_deriv ?_
   have := (freq_pos f h).ne'
-  rw [speed, ← freq]; field_simp
+  rw [speed, ← Scalar.freq]; field_simp
 
 /-- **With a mass nothing keeps up with light.** -/
 theorem slower (h : 0 < f.m) (k : ℝ) : |f.speed k| < f.c := by
@@ -94,7 +94,7 @@ theorem slower (h : 0 < f.m) (k : ℝ) : |f.speed k| < f.c := by
   rw [mul_pow, sq_abs, ← mul_pow]; exact lt_add_of_pos_right _ (pow_pos (gap_pos f h) 2)
 
 lemma freq_light (h : f.m = 0) (k : ℝ) : f.freq k = f.c * |k| := by
-  rw [freq, gap, h, zero_mul, zero_div, zero_pow two_ne_zero, add_zero, Real.sqrt_sq_eq_abs, abs_mul, abs_of_pos f.c_pos]
+  rw [Scalar.freq, gap, h, zero_mul, zero_div, zero_pow two_ne_zero, add_zero, Real.sqrt_sq_eq_abs, abs_mul, abs_of_pos f.c_pos]
 
 /-- **Without a mass every wave travels at exactly the speed of light**, short or long. -/
 theorem level (h : f.m = 0) {k : ℝ} (hk : k ≠ 0) : |f.speed k| = f.c := by
@@ -269,8 +269,8 @@ lemma apart (p q : Fin g.n) : ∑ l, Complex.exp (Complex.I * g.k p * g.x l) * C
   simp_rw [h]
   rw [← mul_sum, sum_rows g.n_pos.ne']
   by_cases hpq : p = q
-  · rw [if_pos (by rw [hpq]), if_pos hpq, hpq, ← Complex.exp_add, add_neg_cancel, Complex.exp_zero, one_mul]
-  · rw [if_neg (fun h => hpq (src_injective h)), if_neg hpq, mul_zero]
+  · rw [ite_eq_left (by rw [hpq]), ite_eq_left hpq, hpq, ← Complex.exp_add, add_neg_cancel, Complex.exp_zero, one_mul]
+  · rw [ite_eq_right (fun h => hpq (src_injective h)), ite_eq_right hpq, mul_zero]
 
 /-- `fromK` and then `toK` changes nothing either. -/
 lemma toK_fromK (u : Fin g.n → ℂ) : g.toK (g.fromK u) = u := by
@@ -281,14 +281,15 @@ lemma toK_fromK (u : Fin g.n → ℂ) : g.toK (g.fromK u) = u := by
   have hn : (g.n : ℂ) ≠ 0 := by exact_mod_cast g.n_pos.ne'
   have hL : (g.L : ℂ) ≠ 0 := by exact_mod_cast g.L_pos.ne'
   have hπ : (Real.pi : ℂ) ≠ 0 := by exact_mod_cast Real.pi_ne_zero
+  have h : ∀ j, g.fromK u j * Complex.exp (-(Complex.I * g.k m * g.x j))
+      = (g.dk / √(2 * Real.pi) : ℝ) * ∑ p, u p * (Complex.exp (Complex.I * g.k p * g.x j) * Complex.exp (-(Complex.I * g.k m * g.x j))) := fun j => by
+    rw [Sums.fromK_eq, mul_assoc, sum_mul]
+    exact congrArg _ (sum_congr rfl fun p _ => mul_assoc _ _ _)
   rw [Grid.toK_eq]
-  simp_rw [Sums.fromK_eq, mul_assoc, sum_mul]
+  simp_rw [h]
   rw [← mul_sum, sum_comm]
-  have e : ∀ p, ∑ j, u p * Complex.exp (Complex.I * (g.k p * g.x j)) * Complex.exp (-(Complex.I * (g.k m * g.x j))) = if p = m then u p * g.n else 0 := fun p => by
-    simp_rw [mul_assoc]
-    rw [← mul_sum, ← mul_ite_zero, ← apart g p m]; congr 1; exact sum_congr rfl fun j _ => by rw [mul_assoc, mul_assoc]
-  simp_rw [e]
-  rw [sum_ite_eq', if_pos (mem_univ m), Grid.dk, Grid.dx]
+  simp_rw [← mul_sum, apart, mul_ite, mul_zero]
+  rw [sum_ite_eq', ite_eq_left (mem_univ m), Grid.dk, Grid.dx]
   push_cast
   field_simp
   rw [sq, hs]
@@ -312,7 +313,6 @@ theorem energy_whole (φ ϖ : Fin g.n → ℂ) :
     simp only [map_mul, Complex.normSq_I, Complex.normSq_ofReal]; ring
   simp only [e] at h3
   simp only [← sum_div, sum_add_distrib, freq_sq, add_mul, ← mul_sum, mul_pow, mul_assoc]
-  simp only [← mul_sum]
   linear_combination -(h1 + f.gap ^ 2 * h2 + f.c ^ 2 * h3) / 2
 
 end Grid
@@ -344,7 +344,7 @@ lemma turned (w t : ℝ) : Complex.exp (-Complex.I * w * t) = (Real.cos (w * t) 
   push_cast; ring
 
 /-- **The ripple moves as `evolve` says**, if every particle's amplitude turns by `e^{−iωt}`. -/
-theorem ripple_turns {w : ℝ} (hw : 0 < w) (a b : ℂ) (t : ℝ) :
+theorem ripple_turns (w : ℝ) (a b : ℂ) (t : ℝ) :
     ripplePhi f w (a * Complex.exp (-Complex.I * w * t)) (b * Complex.exp (-Complex.I * w * t)) = turn w (ripplePhi f w a b) (ripplePi f w a b) t ∧
     ripplePi f w (a * Complex.exp (-Complex.I * w * t)) (b * Complex.exp (-Complex.I * w * t)) = push w (ripplePhi f w a b) (ripplePi f w a b) t := by
   have s : ((w : ℝ) : ℂ) * (over w t : ℝ) = (Real.sin (w * t) : ℝ) := by rw [← mul_over]; push_cast; ring
@@ -446,25 +446,22 @@ theorem sample_spread (i j : Fin g.n) :
     push_cast
     field_simp
     rw [show ((√(2 * Real.pi) : ℝ) : ℂ) ^ 2 = 2 * Real.pi by rw [sq, hs]]
-    ring
   have C : ∀ j l, starRingEnd ℂ (share g r j l) = (1 / (g.n * √g.dx) : ℝ) * ∑ m, (r m : ℂ) * Complex.exp (-(Complex.I * g.k m * g.x j)) * Complex.exp (Complex.I * g.k m * g.x l) := fun j l => by
     rw [S, map_mul, map_sum, Complex.conj_ofReal]
-    congr 1
-    refine sum_congr rfl fun m _ => ?_
+    refine congrArg _ (sum_congr rfl fun m _ => ?_)
     simp only [map_mul, Complex.conj_ofReal, ← Complex.exp_conj, map_neg, Complex.conj_I, neg_mul, neg_neg]
   have D : ∀ l, share g r i l * starRingEnd ℂ (share g r j l) = ((1 / (g.n * √g.dx) : ℝ) : ℂ) ^ 2 * ∑ p, ∑ q,
       ((r p : ℂ) * r q * Complex.exp (Complex.I * g.k q * g.x i) * Complex.exp (-(Complex.I * g.k p * g.x j))) *
         (Complex.exp (Complex.I * g.k p * g.x l) * Complex.exp (-(Complex.I * g.k q * g.x l))) := fun l => by
-    rw [S, C, sum_comm, mul_mul_mul_comm, sum_mul_sum, sq]
-    congr 1
-    exact sum_congr rfl fun p _ => sum_congr rfl fun q _ => by ring
+    rw [S, C, sum_comm, mul_mul_mul_comm, sum_mul_sum, ← sq]
+    exact congrArg _ (sum_congr rfl fun p _ => sum_congr rfl fun q _ => by ring)
   simp_rw [D]
   rw [← mul_sum, sum_comm]
   have F : ∀ p, ∑ l, ∑ q, ((r p : ℂ) * r q * Complex.exp (Complex.I * g.k q * g.x i) * Complex.exp (-(Complex.I * g.k p * g.x j))) *
         (Complex.exp (Complex.I * g.k p * g.x l) * Complex.exp (-(Complex.I * g.k q * g.x l))) = g.n * ((r p : ℂ) ^ 2 * Complex.exp (Complex.I * g.k p * (g.x i - g.x j))) := fun p => by
     rw [sum_comm]
     simp_rw [← mul_sum, apart, mul_ite, mul_zero]
-    rw [sum_ite_eq, if_pos (mem_univ p), mul_sub, Complex.exp_sub, Complex.exp_neg]
+    rw [sum_ite_eq, ite_eq_left (mem_univ p), mul_sub, Complex.exp_sub, Complex.exp_neg]
     ring
   simp_rw [F]
   rw [← mul_sum, ← mul_assoc]; congr 1
@@ -507,7 +504,7 @@ end Vacuum
 noncomputable def chain (d k : ℝ) : ℝ := √((2 * f.c / d * Real.sin (k * d / 2)) ^ 2 + f.gap ^ 2)
 
 /-- **The waves of the chain swing by themselves**: what the springs do to the ball `j` of a wave is `−chain²` times its place. -/
-theorem chain_moves {d : ℝ} (hd : d ≠ 0) (k : ℝ) (j : ℤ) :
+theorem chain_moves (d k : ℝ) (j : ℤ) :
     let φ : ℤ → ℂ := fun j => Complex.exp (Complex.I * k * (j * d))
     (f.c ^ 2 / d ^ 2 : ℝ) * (φ (j + 1) - 2 * φ j + φ (j - 1)) - (f.gap ^ 2 : ℝ) * φ j = -(chain f d k ^ 2 : ℝ) * φ j := by
   intro φ
@@ -520,10 +517,8 @@ theorem chain_moves {d : ℝ} (hd : d ≠ 0) (k : ℝ) (j : ℤ) :
   have h5 : chain f d k ^ 2 = (2 * f.c / d * Real.sin (k * d / 2)) ^ 2 + f.gap ^ 2 := Real.sq_sqrt (by positivity)
   rw [h1, h2, h5]
   rw [h4] at h3
-  have hd' : (d : ℂ) ≠ 0 := by exact_mod_cast hd
   push_cast at h3 ⊢
-  field_simp
-  linear_combination (φ j * (f.c : ℂ) ^ 2) * h3
+  linear_combination (φ j * ((f.c : ℂ) ^ 2 / (d : ℂ) ^ 2)) * h3
 
 /-- Without a mass a wave of the chain, shorter than none and longer than two balls, travels at `c cos(kd/2)`. -/
 theorem chain_slope (h : f.m = 0) {d k : ℝ} (hd : 0 < d) (h0 : 0 < k * d) (h1 : k * d < 2 * Real.pi) : HasDerivAt (chain f d) (f.c * Real.cos (k * d / 2)) k := by
@@ -547,7 +542,7 @@ theorem chain_slower {d k : ℝ} (h0 : 0 < k * d) (h1 : k * d ≤ Real.pi) : f.c
 
 /-- No wave of the chain swings faster than the field's. -/
 theorem chain_below {d : ℝ} (hd : 0 < d) (k : ℝ) : chain f d k ≤ f.freq k := by
-  refine Real.sqrt_le_sqrt (add_le_add_right ?_ _)
+  refine Real.sqrt_le_sqrt (add_le_add_left ?_ _)
   have h : |Real.sin (k * d / 2)| ≤ |k * d / 2| := Real.abs_sin_le_abs
   rw [sq_le_sq, abs_mul, abs_mul, abs_of_pos f.c_pos, abs_of_pos (by have := f.c_pos; positivity : 0 < 2 * f.c / d)]
   calc _ ≤ 2 * f.c / d * |k * d / 2| := mul_le_mul_of_nonneg_left h (by have := f.c_pos; positivity)

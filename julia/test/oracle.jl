@@ -91,7 +91,7 @@ function watched(name, p)
 end
 
 "Of a free field."
-function field(name, p)
+function free_field(name, p)
     f = qm.Field.scalar(p["mass"]; c = p["c"], hbar = p["hbar"])
     what, part = startswith(name, "particle.psi") ? ("particle", "psi") : contains(name, ".") ? split(name, ".") : (name, "")
     what == "gap" && return f.gap
@@ -175,7 +175,7 @@ function evaluate(func, p)
     end
     family == "feedback" && return watched(name, p)
     family == "fluid" && return fluid(name, p)
-    family == "field" && return endswith(name, "_im") ? imag(field(name, p)) : real(field(name, p))
+    family == "field" && return endswith(name, "_im") ? imag(free_field(name, p)) : real(free_field(name, p))
     if family == "units"
         system, field = split(name, ".")
         return getproperty(getproperty(qm.Units, Symbol(system)), Symbol(field))

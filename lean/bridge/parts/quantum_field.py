@@ -23,6 +23,8 @@ def cases(case, rng, qmkit, modules, wave, split):
 
             # quanta_of, ripple_turns and particle_energy: what the ripple of psi holds is |psi(k)|² dk in each wave, and both have the energy Σ ħω|psi(k)|² dk
             w, a = f.freq(g.k), g.toK(psi)
+            if not np.any(w):                                                          # one point and no mass: nothing is left to hold a particle
+                continue
             kept = np.where(w > 0, abs(a) ** 2, 0) * g.dk
             alone = np.arange(n) != 0 if n % 2 == 0 else np.arange(n) >= 0             # an even grid has no partner for its shortest wave
             fair = [*np.where(alone, kept, 0), hb * np.sum(w * kept)]
