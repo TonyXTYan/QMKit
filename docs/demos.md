@@ -91,12 +91,12 @@ setting `backend` picks one, and nearly every lab that uses the library has it, 
 |---|---|
 | `js` | `js/qmkit.js`. Always there |
 | `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB compressed, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
-| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The card counts in single precision, so the wave is off by about $10^{-5}$ of its peak |
+| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The photon pairs have the camera's picture made there, and the quantum field its poked sheet added up for each picture. The card counts in single precision, so the wave and the picture are off by about $10^{-5}$ of their peak |
 | `auto` | what turns out best on the device, and where each lab starts |
 
 `auto` decides by timing, not by the name of the device:
 
-- Where there is a graphics card that the lab can use, the card does it. With `grid: "auto"` the grid then gets finer, up to four times as many
+- Where there is a graphics card that the lab can use, the card does it, unless the lab is `easy`. With `grid: "auto"` the grid then gets finer, up to four times as many
   points each way, as long as a frame takes less than 8 ms and a new start less than 350.
 - The eigenstate sandbox starts in Rust, which finds the states of a drawn shape in half the time or less.
 - Otherwise JavaScript starts. If its start takes more than 25 ms or a frame more than 4, both do the same start and the same few frames once,
@@ -106,7 +106,8 @@ setting `backend` picks one, and nearly every lab that uses the library has it, 
 
 A backend that is not there leaves the work to JavaScript. `view.using` says what is at work: `{ backend, grid, why }`, with the reason in `why`.
 The quantum fluid also hands a loop with a camera and a warm cloud from the card to Rust. In Rust it gives JavaScript's numbers to the last bit, but
-for the warm cloud, because its passes do the same sums in the same order.
+for the warm cloud, because its passes do the same sums in the same order. For the photon pairs the camera's picture is the slow part. Rust makes it about
+three times as fast and a card faster still, and the other pictures are JavaScript's, whatever is picked.
 
 **A seed** has to give the same run on every device, so a view that is mounted with one, or reset to one, takes `auto` as JavaScript and the usual grid. The
 advanced part copies the backend and the grid that show, along with the seed. Films, held times and tables of numbers go by those too. Between
@@ -223,10 +224,12 @@ found without a line anywhere else, and a second file of its own, if it needs on
 | `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; `whole: true` for a count, which is rounded, or for a choice of numbers with nothing between them; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. Where one setting narrows another, `limits(params)` gives the least and most it can be now, and a choice can have `brings(value)`, other settings that start anew with each pick: `demos/topological-conveyor.js` has both, for its assignments. `several(label, [[value, words], …], "a+b", more)` is for any number out of a few, as boxes to tick: its value is their names with `+` between them, or `none`, and `chosen(value)` gives the list. `advanced: true` moves a setting to the advanced part, where `note` can say in a sentence what it does; `onGrid(work)` gives the two that a wave on a grid has, how fine it is and how long its steps are. A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
 | `groups` | `[[name, words], …]` for a lab with many settings. Each setting names its `group`, and the panel shows one group at a time, behind tabs |
 | `compact` | `true` for a short panel: choices with many words and the presets become lists that open, the choice named by `modes` stands only on the picture, the buttons on the picture keep to one row each, also on a phone, and "Stay at" moves to the advanced part. `demos/standard-model.js` and `demos/universe.js` have it |
+| `oneRow` | `true` for buttons on the picture that keep to one row each, also on a phone, as those of a `compact` lab do. `demos/symmetry.js` has it, whose choice named by `modes` has seven names |
 | `former` | names that settings no longer go by, for the links that still use them: `{ old: (value, params) => ({ name: value now }) }`, or for a choice `{ old: { value: { name: value now }, … } }`, as in `demos/path-integral.js` |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a lab from offering to stay at a time |
-| `simulate(params, { random, gpu, rows, by })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it, and `ready` in the simulation then a promise of what has been asked for. `by` is the backend's name, and `rows` the passes of `js/fluid.js` in Rust, where they can be had. Settings that the card is no good for are told by `instead`, `{ backend, why }` |
-| `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library, and `"webgpu"` besides for one whose simulation takes `gpu` |
+| `simulate(params, { random, gpu, rows, by })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it, and `ready` in the simulation then a promise of what has been asked for. `by` is the backend's name, and `rows` the passes of `js/fluid.js` in Rust, where they can be had, with `rows.open()` for that module's other sums. A simulation that goes to any time at once gives the promise as `pending` instead, which begins what the next frame needs when it is asked for. Settings that the card is no good for are told by `instead`, `{ backend, why }` |
+| `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library and has no Rust of its own, and `"webgpu"` besides for one whose simulation takes `gpu` |
+| `easy` | `true` where a graphics card can do the physics but there is so little of it that bringing the numbers back costs more: `auto` then goes by JavaScript and Rust alone, and the card is for who picks it, as in `demos/quantum-field.js` |
 | `pictures` | `stage`, and `chart` if there is one |
 | `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |
 | `readings(frame, params)` | the same as numbers, for other code |
@@ -240,7 +243,8 @@ found without a line anywhere else, and a second file of its own, if it needs on
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
-second while it plays), `dense` (the most pixels to a point) and `touch(x, y, state)` (the time a press on the picture stands for).
+second while it plays), `dense` (the most pixels to a point), `touch(x, y, state)` (the time a press on the picture stands for) and, for a `canvas`, `forget(keep)` (gives back
+what the picture has kept in `state.keep` on a graphics card).
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 
@@ -249,7 +253,8 @@ states, as a field for a `surface`, and `SpinMap` with `paint` for a spin's, on 
 from Husimi's to the P function: `new SpinMap(n, { s, ...finely(n) })`, as in `demos/squeezing.js`. The file also has the states to start from. `demos/parts/decay.js`
 fades such a matrix under loss, warmth, phase noise and random turns, at any time at once: `demos/cat.js` and `demos/qubit-decoherence.js` are
 made of the two. `demos/parts/qubit-noise.js` takes all states of a qubit at once through noise, as a matrix and a shift of the Bloch vector, or many single qubits that stay pure, and `demos/parts/ball-image.js`
-draws such an image of the ball in a `Globe`: [their page](decoherence.md) derives it, and `demos/decoherence.js` shows it. `demos/jaynes-cummings.js` has both maps in one picture, of an atom and light that share a state.
+draws such an image of the ball in a `Globe`: [their page](decoherence.md) derives it, and `demos/decoherence.js` shows it. `demos/jaynes-cummings.js` has both maps in one picture, of an atom and light that share a state. `demos/parts/quantum-field.js` takes a free field to any time at once, along a line or round a poke on a sheet, and draws its vacuum by lot; `demos/parts/field-view.js` shows either
+as balls on springs: [their page](quantum-field.md) derives it.
 
 A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave`, `key` and `lift`, each called with a point (or a key's
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
@@ -273,12 +278,16 @@ made of it, and is also the pattern for dots that keep their luck, so that they 
 `demos/quantum-fluid.js` has a flat condensate with vortices, whose physics is in `js/fluid.js`: [its page](quantum-fluid.md) says what that can do. It is the pattern for `groups` and `"desk"`.
 `demos/parts/epr.js` has the pairs of Einstein, Podolsky and Rosen, how sharply a reading on one tells of the other, and values that both could have had from the start: [its page](epr.md) derives them, and `demos/epr.js` shows them.
 `demos/parts/polarisers.js` has light through filters and wave plates in a row, as four numbers that serve a bright beam and single photons alike: [its page](polarisers.md) derives them, and `demos/polarisers.js` shows them. It is also the pattern for a picture with two things that a hand turns each by itself.
+`js/crystals.js`, a module of its own, has what nonlinear crystals do with light, `demos/parts/spdc.js` what a camera and two detectors see of their pairs, and `demos/spdc.js` shows it: [its page](spdc.md) derives both.
 `demos/parts/gravity.js` has two masses that pull at each other while each is in two places, and what gas and the Casimir force do to them: [its page](gravity-entanglement.md) derives it.
 `demos/gravity-entanglement.js`, made of it, is the pattern for `modes` that change the whole picture, with a point to drag in the second.
 `demos/kit/axes.js` draws the axes, the ticks and the legend of a chart in a picture, and `demos/kit/maps.js` has colours for a density: grey, Lipari and Heat.
+`demos/parts/isotopes.js` has twelve atoms with their masses and, for ten pairs of them, the published scattering lengths, `demos/parts/mixture.js` has two gases in one trap that push or pull each other, `demos/parts/fillings.js` has a few bosons or fermions on the levels of a trap, exactly, and `demos/fermi-sea.js`, made of the three, is the pattern.
+
 `demos/parts/slit-paths.js` has the wave behind two soft slits and the paths that the pilot wave gives a particle in it, `demos/parts/bets.js` has agents who learn the phase between the slits from the dots, `demos/parts/branches.js` has the weights of the branches of many worlds, and `demos/interpretations.js`, made of the three, is the pattern for
 several pictures of one run side by side: [its page](interpretations.md) says how each is meant.
 `demos/parts/harper.js` has the bands, the gaps and the edge states of a square lattice in a magnetic field, and `demos/hofstadter.js`, made of it, a wave on such a lattice with sites that a hand cuts out: [its page](hofstadter.md) derives both.
+`demos/parts/perturbed.js` has a system with known states and a change that is turned up, exactly and in any order of the series, and `demos/perturbation.js`, made of it, charts of both with a change that a hand draws: [its page](perturbation.md) derives them. `demos/parts/perturbed-equations.js` writes its equations with their numbers.
 `demos/parts/pool.js` has balls that are Gaussian waves, cut into thin beams where they meet, in all the branches of a shot at once: [its page](quantum-pool.md) says how good that is, and `demos/pool.js` is the game.
 `demos/parts/mot.js` has atoms as points that single photons kick about, in six beams of light and a field, and `demos/parts/mot-rounds.js` the rounds that are played with them: [their page](laser-cooling.md) derives the push, and `demos/cooling-arcade.js` is the game.
 `demos/parts/gate-rules.js` has nine spins under gates and measurements as a stabiliser state, exactly and in 27 small numbers, with the rules of a game and three players: [its page](gate-noughts.md) derives them, and `demos/gate-noughts.js` is the game. `demos/parts/spin-ball.js` draws one spin's ball, small, with an arrow that looks different along each of the six axes and with the names of the states.
@@ -289,7 +298,7 @@ the pattern for building something by hand on a board, with every step to take b
 `demos/parts/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
 `demos/parts/universe.js` turns a list of forces and fields into what `demos/universe.js` shows, with [`js/gauge.js`](gauge.md) behind it, and `demos/parts/universe-tools.js` is the pattern for `tools` with rows of controls that come and go: [its page](universe.md). `demos/parts/universe-dark.js` has the ideas for dark matter and for gravity as data, `demos/parts/universe-groups.js` draws all simple groups with their Dynkin diagrams, and
-`demos/parts/clumping.js` lets matter fall together on a mesh in a universe that grows: each of the three can be used by itself.
+`demos/parts/clumping.js` lets matter fall together on a mesh in a universe that grows: each of the three can be used by itself. `demos/parts/galaxy.js` says how fast stars orbit under six theories of gravity and six kinds of dark matter, in five measured galaxies, and `demos/parts/galaxy-run.js` and `galaxy-view.js` let one turn on any canvas: [their page](galaxy.md) has the formulas.
 `demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest
 matrix with an entry of one's own, and the entanglement of a mixture. `demos/number-states.js` has the chances of each number of photons, and
 what an atom's answer, a photon more or fewer, and a leak make of them.
@@ -370,7 +379,7 @@ const warm = mount(element, "double-slit", { theme: cream });
 
 What stays as it is in every style:
 
-- **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. Quantum Courier has three hues that are none, `apart` in a style, and says so. The Standard Model lab and Build your own universe have colour schemes from `matter`, `carriers` and `steps`, which are off to begin with, and say so too.
+- **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. Quantum Courier and the Fermi sea have hues that are none, `apart` in a style, and say so. The Standard Model lab and Build your own universe have colour schemes from `matter`, `carriers` and `steps`, which are off to begin with, and say so too. The orders in the perturbation theory lab have the three of `apart`, and it says so.
 - **Light itself:** the spectra in Name that star and the camera pictures in Ghost imaging are black where there is no light.
 - **A photograph:** Schrödinger's portrait in Fourier flight, and the maps beside it, stay dark on a light page, where they would be a negative.
 - **The headset:** the scenes are dark, because what they draw glows.

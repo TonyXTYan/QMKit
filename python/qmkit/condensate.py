@@ -8,9 +8,11 @@ from ._check import positive
 
 ZETA2 = math.pi**2 / 6
 ZETA3 = 1.2020569031595942
+ZETA4 = math.pi**4 / 90
 # ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
 _LI2 = ((2, -1 / 4), (3, -1 / 72), (5, 1 / 14400), (7, -1 / 1270080), (9, 1 / 87091200), (11, -1 / 5269017600), (13, 691 / 32760 / 6227020800))
 _LI3 = ((3, -1 / 12), (4, -1 / 288), (6, 1 / 86400), (8, -1 / 10160640), (10, 1 / 870912000), (12, -1 / 63228211200))
+_LI4 = ((4, -1 / 48), (5, -1 / 1440), (7, 1 / 604800), (9, -1 / 91445760), (11, 1 / 9580032000), (13, -1 / 821966745600))
 
 
 def _li(order, z):
@@ -23,15 +25,17 @@ def _li(order, z):
         return out
     u = math.log(z)
     if u == 0:
-        return ZETA2 if order == 2 else ZETA3
+        return {2: ZETA2, 3: ZETA3, 4: ZETA4}[order]
     if order == 2:
         return ZETA2 + u * (1 - math.log(-u)) + sum(c * u**k for k, c in _LI2)
-    return ZETA3 + ZETA2 * u + u * u / 2 * (1.5 - math.log(-u)) + sum(c * u**k for k, c in _LI3)
+    if order == 3:
+        return ZETA3 + ZETA2 * u + u * u / 2 * (1.5 - math.log(-u)) + sum(c * u**k for k, c in _LI3)
+    return ZETA4 + ZETA3 * u + ZETA2 * u * u / 2 + u**3 / 6 * (11 / 6 - math.log(-u)) + sum(c * u**k for k, c in _LI4)
 
 
 def polylog(order, z):
-    if order not in (2, 3):
-        raise ValueError(f"order must be 2 or 3, got {order}")
+    if order not in (2, 3, 4):
+        raise ValueError(f"order must be 2, 3 or 4, got {order}")
     v = np.asarray(z, dtype=float)
     if not (np.all(v >= 0) and np.all(v <= 1)):
         raise ValueError(f"z must lie in [0, 1], got {z}")

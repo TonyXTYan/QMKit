@@ -2,8 +2,8 @@
 
 This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `solve2d`, and `evolve2d` with a
 vector potential), and the physics behind the labs (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
-`frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport`, `bragg` and `cooling`), and small systems held in a matrix
-(`matrix`, `levels`, `density`, `lindblad`, `feedback`, `fock`, `cavity` and `hubbard`), and a flat quantum fluid (`fluid`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
+`frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `fermi`, `teleport`, `bragg` and `cooling`), and small systems held in a matrix
+(`matrix`, `levels`, `perturb`, `density`, `lindblad`, `feedback`, `fock`, `cavity` and `hubbard`), a flat quantum fluid (`fluid`), and a free field (`field`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
 Bragg potentials on a grid are step 2 of [`docs/notes/design.md`](../docs/notes/design.md) and are not built yet.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build, the Julia package `QMKit`, and the
@@ -20,9 +20,9 @@ JavaScript. So `mean_energy` in Python is `meanEnergy` in JavaScript. Module pat
 options object, `rotate(v, { omega, delta, phase, t })`; the angles and the visibility of the `bell` functions stay positional,
 and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`, but `visibility(theta, coherence)`. In `paths`, `hom` and
 `lattice`, places, delays, overlaps, wavenumbers, bands, forces, grids, counts and states are positional, and the rest is an options object. So are
-distances in `hbt`, temperatures, flights and `polylog` in `condensate`, arrows, answers and qualities in `teleport`, the `j` and `s` of `spin.kernel`, the `j` of `spin.matrices`, and
+distances in `hbt`, temperatures, flights and `polylog` in `condensate`, energies, temperatures, flights and `integral` in `fermi`, arrows, answers and qualities in `teleport`, the `j` and `s` of `spin.kernel`, the `j` of `spin.matrices`, and
 states; `spin`'s other functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position. What `matrix`,
-`levels`, `density`, `lindblad`, `fock` and `hubbard` do is under [Small systems](#small-systems).
+`levels`, `perturb`, `density`, `lindblad`, `fock` and `hubbard` do is under [Small systems](#small-systems).
 
 In Julia the names are Python's, a module has a capital (`qm.Wells`), and a member is a function that takes the object first:
 `well.count` stays a field, and `well.energy(1)` is `qm.energy(well, 1)`. What a function works on goes by position, in the order it has here, and settings with a default are keyword arguments,
@@ -646,7 +646,25 @@ Temperatures `t` are shares of the ideal gas's critical temperature.
 | `core(t, flight=0)` | the condensate's: Thomas–Fermi radii, or standard deviations when ideal |
 | `column(x, y, t, flight=0)` | atoms per area seen from the side, `{thermal, core}`, with `x` along the axis: a row for each `x` |
 
-`condensate.polylog(order, z)`: $`\mathrm{Li}_2`$ or $`\mathrm{Li}_3`$ for $0 \le z \le 1$.
+`condensate.polylog(order, z)`: $`\mathrm{Li}_2`$, $`\mathrm{Li}_3`$ or $`\mathrm{Li}_4`$ for $0 \le z \le 1$.
+
+## `fermi`
+
+`fermi.trap(atoms, axial, radial, m=1, hbar=1)`: fermions of one spin state in the same trap, for many atoms. They do not interact, which cold fermions of one spin state hardly do.
+Temperatures `t` are shares of the Fermi temperature, and may be 0. Below `t = 1e-9` the gas is taken at 0.
+
+| Member | Value |
+|---|---|
+| `omega` | $\bar\omega = (\texttt{axial}\cdot\texttt{radial}^2)^{1/3}$ |
+| `EF` | the Fermi energy, $\hbar\bar\omega(6\cdot\texttt{atoms})^{1/3}$, which is $kT_F$ |
+| `chemical(t)` | $\mu$, from $6t^3F_3(\mu/kT) = 1$ |
+| `occupation(E, t)` | the share of a level of the energy $E$ that is filled, $`1/(e^{(E-\mu)/kT} + 1)`$; at `t = 0` it is 1 below `EF`, 0 above it and ½ there |
+| `energy(t)` | the mean energy of an atom, $3kT\cdot F_4(\mu/kT)/F_3(\mu/kT)$, and $\tfrac34\texttt{EF}$ at 0 |
+| `edge(flight=0)` | the Fermi radii along the axis and across it, $`\sqrt{2\cdot\texttt{EF}/m}\cdot\sqrt{1 + \omega^2\cdot\texttt{flight}^2}/\omega`$ |
+| `cloud(t, flight=0)` | the cloud's two widths as standard deviations, $`\sqrt{\texttt{energy}/3m}\cdot\sqrt{1 + \omega^2\cdot\texttt{flight}^2}/\omega`$ |
+| `column(x, y, t, flight=0)` | atoms per area seen from the side, with `x` along the axis: a row for each `x` |
+
+`fermi.integral(order, u)`: $`F_s(u) = \frac{1}{(s-1)!}\int_0^\infty \frac{x^{s-1}}{e^{x-u} + 1}dx = -\mathrm{Li}_s(-e^u)`$ for the orders 2, 3 and 4 and any $u$.
 
 ## `cooling`
 
@@ -684,6 +702,9 @@ $|00\rangle + |11\rangle$, 1 for $|00\rangle - |11\rangle$, 2 for $|01\rangle + 
 | `arrows(v, quality=1)` | Bob's arrow after each answer, before he does anything: $\texttt{quality}\cdot v$, turned half round about nothing, z, x or y. They add up to zero, so without the answer his qubit says nothing |
 | `fix(v, answer)` | the same half turn again, which is what Bob does when he hears the answer |
 | `fidelity(quality=1)` | how well the state that arrives matches a pure one that was sent, $(1 + \texttt{quality})/2$. Measuring and telling reaches 2/3, so a pair is of use from `quality = 1/3` |
+| `register(psi, answers)` | $n$ qubits sent one by one, each with a pair and an answer of its own: Bob's $2^n$ amplitudes before he does anything, up to a phase of the whole. `answers[0]` belongs to the first qubit, which is the first binary digit of an amplitude's number. $\sigma$ being 1, $\sigma_z$, $\sigma_x$ and $\sigma_y$ for the four answers, this is $(\sigma_{a_1}\otimes\sigma_{a_2}\otimes\ldots)\psi$, so the same call undoes it. `psi` need not be normalised, and may hold an entangled state |
+| `intact(quality=1, qubits=1)` | the chance that so many pairs all do what perfect ones do, $((1 + 3\cdot\texttt{quality})/4)^\texttt{qubits}$. No state of a register arrives with a lower fidelity |
+| `swap(first=1, second=1)` | entanglement swapping: two pairs of these qualities, and a measurement of one half of each together. A row for each answer with $\langle\sigma_x\sigma_x\rangle$, $\langle\sigma_y\sigma_y\rangle$ and $\langle\sigma_z\sigma_z\rangle$ of the other two halves. The rows add up to zero |
 
 ## `bragg`
 
@@ -735,7 +756,7 @@ a third of the width of a Gaussian, a twelfth of a sine, a twelfth of a sinc ove
 
 ## Small systems
 
-`matrix`, `levels`, `density`, `lindblad`, `fock` and `hubbard` work on states that are short lists and on matrices over them. They are made for up to about 60 states
+`matrix`, `levels`, `perturb`, `density`, `lindblad`, `fock` and `hubbard` work on states that are short lists and on matrices over them. They are made for up to about 60 states
 with a density matrix and 200 with a state alone, and `hubbard` for up to 10 000.
 
 * A state is a list of amplitudes and need not be normalised, except where it says so. A matrix is square: an `(n, n)` array in Python, a matrix in Julia and the Wolfram
@@ -745,7 +766,7 @@ with a density matrix and 200 with a state alone, and `hubbard` for up to 10 000
   of a state: in a flat list, four amplitudes and a matrix of two rows look the same. In those three a single number is a matrix.
 * `H` must be Hermitian, to within 1e-10 of its largest entry.
 * In JavaScript the state or matrix comes first and settings follow as one object: `density.reduce(psi, { dims, keep })`. `matrix.evolve`, all of `lindblad` and `levels`, and `hubbard.chain` take
-  one object: `lindblad.evolve({ H, jumps, rho, times, hbar })`, `levels.follow({ H, values })`. A chain's members are positional, and so is `mu` in `hubbard.lobe(mu, { filling })`. `matrix.kron(A, B)`, `density.expect(rho, A)`, `fock.coherent(alpha, size)` and
+  one object: `lindblad.evolve({ H, jumps, rho, times, hbar })`, `levels.follow({ H, values })`. `perturb.expand(H0, V, { level, order, within })`, `perturb.mixing(H0, V, { level })` and `series.at(strength, { order })` take the matrices and the strength first. A chain's members are positional, and so is `mu` in `hubbard.lobe(mu, { filling })`. `matrix.kron(A, B)`, `density.expect(rho, A)`, `fock.coherent(alpha, size)` and
   `fock.poisson(mean, n)` stay positional.
 * Parts and jumps (`keep`, `jump`) count from 0, and from 1 in Julia and the Wolfram Language.
 * One entry for each time comes back as an array with the time first, and in JavaScript as a list.
@@ -782,6 +803,28 @@ line goes on in the state that holds most of the last one, with the phase that m
 the last one or two lines have changed places, `follow` looks halfway, and again halfway, until it is settled or no number lies between. So two lines cross only where the levels
 meet, to within 1e-9 of the largest level. Lines that cross and cross back between two of the `values` end where they began, and `follow` does not notice. For a complex `H` the phase is
 that of parallel transport from one of the `values` to the next, and gathers a geometric phase as the steps become small.
+
+## `perturb`
+
+Perturbation theory for $H_0 + \lambda V$, with two Hermitian matrices and a real strength $\lambda$. [Its page](../docs/perturbation.md) derives it.
+
+| Function | Value |
+|---|---|
+| `expand(H0, V, level, order=2, within=0)` | a series about the level `level` of `H0`, counted from the lowest as 0 (as 1 in Julia and the Wolfram Language), up to the power `order` of the strength, 200 at most. Levels equal to it, to within 1e-9 of the distance between the lowest and the highest, are taken together with it, one after the other, and so are those at most `within` away |
+| `mixing(H0, V, level)` | `{levels, amplitudes, parts}`: every other level, how much of its state the first order mixes in, $V_{kn}/(E_n - E_k)$, and what it adds to the second order of the energy, $\lvert V_{kn}\rvert^2/(E_n - E_k)$. An error if another level is equal |
+| `radius(coefficients)` | `{radius, angle, error}`: the strength up to which a series with these coefficients, from order 0 on, works; the angle in the complex plane, from 0 to $\pi$, at which it meets what stops it; and how far the radius moves without the last sixth of the coefficients. An estimate, which needs the orders 0 to 8 at least and is better with 40. `Infinity` where the coefficients come to nothing. For levels taken together give it the entries of `h`, one at a time: in the sum of the energies parts that diverge can cancel |
+
+| Member of a series | Value |
+|---|---|
+| `levels`, `order` | which levels are taken together, and the highest power |
+| `energies` | the coefficients of the energy, `order + 1` of them. For levels taken together, of the sum of their energies |
+| `h` | the coefficients of the matrix whose eigenvalues are the energies: one row for each of `levels`, Hermitian in every order |
+| `states` | the coefficients of the states, as columns, at right angles and of length 1 in every order |
+| `at(strength, order=None)` | `{values, vectors}`: the energies, ascending, and the states of the sum up to an order, all of them if none is given. Each state has length 1 and the phase of `matrix.eigh` |
+
+For a single level the state's coefficient of its old self is real in every order. Among equal levels of `H0`, `h` and `states` are in the basis that `matrix.eigh(H0)` gives, and `at` does not depend on which that is.
+`expand` goes by Bloch's recursion for a group of levels and then makes it Hermitian, as canonical perturbation theory (Schrieffer and Wolff) has it. `radius` fits the pattern that a square root leaves in the
+coefficients, $c_k \sim k^{-3/2}\cos(k\varphi + \delta)/r^k$, and takes a series in the square of the strength as one.
 
 ## `density`
 
@@ -862,6 +905,31 @@ $\langle p^2\rangle$ grows by $\hbar^2(\texttt{strength} + \texttt{heating})$ a 
 | `energy` | the mean energy in the long run, always above `floor`. It tends to `floor` as `gain` grows if `stiffness` is left out. With a `stiffness` that stays the same it grows without end instead |
 
 The force acts at once and is not limited.
+
+## `field`
+
+`field.scalar(mass=0, c=1, hbar=1)`: a free real field $\varphi$ on a line, with one value at each place and with $\partial_t^2\varphi = c^2\partial_x^2\varphi - \omega_0^2\varphi$. `pi` is $\partial_t\varphi$, and the energy density
+is $`\tfrac12\big(\pi^2 + c^2(\partial_x\varphi)^2 + \omega_0^2\varphi^2\big)`$, so $\varphi^2$ is in units of $\hbar$ over a velocity. In JavaScript `field.scalar({ mass, c, hbar })`. There are no interactions.
+
+| Member | Value |
+|---|---|
+| `gap` | $\omega_0 = mc^2/\hbar$, the angular frequency at which the whole field swings where nothing moves |
+| `frequency(k)` | $\omega(k) = \sqrt{c^2k^2 + \omega_0^2}$ |
+| `velocity(k)` | the group velocity $c^2k/\omega$, which is a particle's. 0 for a massless field at $k = 0$, where it has two |
+| `evolve(phi, pi, grid, t)` | `{phi, pi}` a time `t` later |
+| `energy(phi, pi, grid)` | the energy density at each point |
+| `ripple(psi, grid, t=0)` | `{phi, pi}`, the mean field of the coherent state whose particles all have the wavefunction `psi`: $`\varphi = 2\,\mathrm{Re}\,u`$, where $`u(k) = \sqrt{\hbar/2\omega}\;\psi(k)\,e^{-i\omega t}`$. It holds $\sum\lvert\psi\rvert^2dx$ particles on average |
+| `particle(psi, grid, t=0)` | `{psi, energy}` for exactly one particle, whose mean field is zero: its wavefunction at `t`, and the energy density above the vacuum's, $`\lvert\partial_tu\rvert^2 + c^2\lvert\partial_xu\rvert^2 + \omega_0^2\lvert u\rvert^2`$ with the same $u$ |
+| `quanta(phi, pi, grid)` | the mean number of particles in each wave of `grid.k`, $\lvert\omega\varphi(k) + i\pi(k)\rvert^2dk/2\hbar\omega$ |
+| `correlation(grid)` | $`\langle\varphi(x)\varphi(x + j\,dx)\rangle`$ in the vacuum for $j = 0 \dots n - 1$: $`\frac1L\sum_k\frac{\hbar}{2\omega}\cos(kj\,dx)`$ |
+| `zero_point(grid)` | $\sum_k\tfrac12\hbar\omega$, which grows without end as the points get closer |
+| `sample(normals, grid)` | what a measurement of the field at every point of the vacuum might find, from one standard normal number for each point |
+
+All of it needs a periodic grid. Each wave of the grid turns at its true $\omega(k)$, so any `t` is exact and nothing on the grid runs slower than it should. A massless field has no lowest state at $k = 0$, where it can drift for nothing.
+`ripple`, `particle`, `quanta`, `correlation` and `sample` leave that wave out, and `evolve` lets it drift.
+So a massless field has no particle at rest: what `psi` has at $k = 0$ is lost, `particle` gives back the rest of it, not normalised again, and a ripple holds as many particles fewer.
+
+`psi` is the wavefunction whose Fourier transform is the amplitude of each momentum (Newton and Wigner's). A particle's energy is not all where $\lvert\psi\rvert^2$ is: some lies within about $\hbar/mc$ around it.
 
 ## `fock`
 
@@ -1018,5 +1086,5 @@ $|m| \le l$; a `visibility` or `coherence` outside `[0, 1]`; slits wider than th
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
 `statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
 a band outside 0 to 12 or a grid with a broken period in `lattice`; more marked places than items, negative steps or looks in `grover`; a number outside its range, or a `base`
-that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, sizes past their limits, an `s` outside $[-1, 1]$, a `twist` that is not symmetric, a time that is too long, or the zero state in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; a `saturation` or `waist` that is not positive, a position or velocity without three finite parts, or a negative `saturation` of `coldest` in `cooling`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; a matrix that is not square or not finite, an `H` that is not Hermitian, `dims` that do not make up the system or a `keep` that is not among them, a state of zeros, a trace that is not positive in `purity` and `entropy`, times that go back, a `random` outside `[0, 1)`, more than one steady state, an `efficiency` outside `[0, 1]` or a monitor's step that is too long for what is measured or driven in `lindblad`; a `strength`, `dt` or `gain` that is not positive, an `efficiency` of 0, a negative `heating`, a `stiffness` of $-\omega^2$ or below, or variances that no state has in `feedback`; a negative `mean`, a `size` below 1 or more than 8 modes of fermions in `fock`; a `g` that is not finite, or fewer than 4 points, in `condensate`; rows of `V` that do not make a Hermitian matrix in `coupled`; no `values`, or a `step` that is not positive or too short to change the time from the start to the last of the times when added to it, in `levels`; no atoms or sites, a negative `J` or too many states in `hubbard`; `NATURAL` in `convert`, a unit that is unknown or of another quantity in `units`; no `values`, a negative error, a covariance matrix that no errors can have, fewer than 10 `samples`, or an `f` that gives no real and finite number in `uncertainty`; an unknown name, a `scale` of 0, or a number that is not positive where a power is taken in `conventions`; negative counts; `n < 1` in the square wells or $n < 0$ in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, sizes past their limits, an `s` outside $[-1, 1]$, a `twist` that is not symmetric, a time that is too long, or the zero state in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; a `saturation` or `waist` that is not positive, a position or velocity without three finite parts, or a negative `saturation` of `coldest` in `cooling`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; a matrix that is not square or not finite, an `H` that is not Hermitian, `dims` that do not make up the system or a `keep` that is not among them, a state of zeros, a trace that is not positive in `purity` and `entropy`, times that go back, a `random` outside `[0, 1)`, more than one steady state, an `efficiency` outside `[0, 1]` or a monitor's step that is too long for what is measured or driven in `lindblad`; a `strength`, `dt` or `gain` that is not positive, an `efficiency` of 0, a negative `heating`, a `stiffness` of $-\omega^2$ or below, or variances that no state has in `feedback`; a negative `mean`, a `size` below 1 or more than 8 modes of fermions in `fock`; a `g` that is not finite, or fewer than 4 points, in `condensate`; rows of `V` that do not make a Hermitian matrix in `coupled`; no `values`, or a `step` that is not positive or too short to change the time from the start to the last of the times when added to it, in `levels`; a `V` of another size than `H0`, a `level` that is not there, an `order` outside 0 to 200, a negative `within`, coefficients that are too large for numbers, an equal level in `mixing`, or fewer than 9 coefficients in `perturb`; no atoms or sites, a negative `J` or too many states in `hubbard`; `NATURAL` in `convert`, a unit that is unknown or of another quantity in `units`; no `values`, a negative error, a covariance matrix that no errors can have, fewer than 10 `samples`, or an `f` that gives no real and finite number in `uncertainty`; an unknown name, a `scale` of 0, or a number that is not positive where a power is taken in `conventions`; negative counts; `n < 1` in the square wells or $n < 0$ in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 $L < 2a$; `superpose` with all-zero coefficients; `T` of the finite well at $E \le 0$.

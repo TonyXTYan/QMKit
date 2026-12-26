@@ -5,6 +5,11 @@
 //! them. Nothing is planned, copied or allocated here, so the memory never grows and the page's views of it stay good. Each does the same
 //! operations in the same order as its twin in js/fluid.js and so gives the same numbers to the last bit. With SIMD they go two at a time: rows are
 //! combined with rows, number by number, which the compiler turns into that by itself.
+//!
+//! `field` has the sums of another lab, the quantum field.
+
+mod camera;
+mod field;
 
 use core::slice::{from_raw_parts, from_raw_parts_mut};
 
@@ -309,6 +314,48 @@ pub unsafe extern "C" fn kick(
     rub: f64,
 ) {
     kick_all(write(re, size), write(im, size), read(v, size), by, rub);
+}
+
+/// The camera's picture in the lab of photon pairs: see camera.rs.
+///
+/// # Safety
+/// `waves` are 17·kinds·edges numbers, `cells` 4·edges, `once` and `twice` `table` each, `work` (2·edges + 3)·n and `out` 4·kinds·rows·n: see `read`.
+#[allow(clippy::too_many_arguments)]
+#[no_mangle]
+pub unsafe extern "C" fn expose(
+    waves: *const f64,
+    cells: *const f64,
+    edges: usize,
+    kinds: usize,
+    once: *const f64,
+    twice: *const f64,
+    table: usize,
+    n: usize,
+    rows: usize,
+    reach: f64,
+    half: f64,
+    gauss: usize,
+    work: *mut f64,
+    out: *mut f64,
+) {
+    let job = camera::Job {
+        waves: read(waves, 17 * kinds * edges),
+        cells: read(cells, 4 * edges),
+        edges,
+        kinds,
+        once: read(once, table),
+        twice: read(twice, table),
+        n,
+        rows,
+        reach,
+        half,
+        gauss: gauss != 0,
+    };
+    camera::all(
+        &job,
+        write(work, (2 * edges + 3) * n),
+        write(out, 4 * kinds * rows * n),
+    );
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 """Properties that hold on every track: transforms, solvers and evolution checked against closed forms."""
 
 import cmath
+import itertools
 import math
 
 import numpy as np
@@ -1397,7 +1398,7 @@ def test_condensation(qm):
     # Castin and Dum for a long cigar: b_radial = √(1 + ω²t²), and the axis hardly grows.
     cigar = c.trap(1e5, 0.001, 1.0, 0.002)
     assert np.allclose(cigar.scales(30.0), [1, math.hypot(1, 30)], rtol=2e-3)
-    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: ideal.cloud(0.5, -1), lambda: ideal.column([0.0], [0.0], 2, -1), lambda: c.polylog(4, 0.5), lambda: c.polylog(2, 1.1)):
+    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: ideal.cloud(0.5, -1), lambda: ideal.column([0.0], [0.0], 2, -1), lambda: c.polylog(5, 0.5), lambda: c.polylog(2, 1.1)):
         with pytest.raises(ValueError):
             call()
 
@@ -1418,6 +1419,44 @@ def test_interactions_push_atoms_out_of_the_condensate(qm):
     assert (1 - f) == pytest.approx(t**3 + math.pi**2 / 6 / c.polylog(3, 1.0) * trap.chemical(f) / trap.kTc * t**2, rel=1e-9)
 
 
+# --- a Fermi gas ---------------------------------------------------------------------------------------------------------------------------
+def test_a_fermi_gas(qm):
+    f, c = qm.fermi, qm.condensate
+    for order in (2, 3, 4):       # both ways to add it up meet at 0, and each order is the slope of the next
+        assert f.integral(order, 1e-9) == pytest.approx(f.integral(order, -1e-9), rel=1e-8)
+        assert f.integral(order, -30) == pytest.approx(math.exp(-30), rel=1e-12)
+    for u in (-3.0, -0.2, 0.4, 6.0):
+        for order in (2, 3):
+            slope = (f.integral(order + 1, u + 1e-4) - f.integral(order + 1, u - 1e-4)) / 2e-4
+            assert slope == pytest.approx(f.integral(order, u), rel=1e-7)
+    gas = f.trap(1e5, 0.25, 1.0, 0.8, 1.3)
+    assert gas.chemical(0) == gas.EF and gas.energy(0) == 0.75 * gas.EF
+    assert gas.occupation(0.5 * gas.EF, 0) == 1 and gas.occupation(gas.EF, 0) == 0.5 and gas.occupation(2 * gas.EF, 0) == 0
+    # Sommerfeld's expansion for a trap, close to absolute zero.
+    t = 0.02
+    assert gas.chemical(t) / gas.EF == pytest.approx(1 - (math.pi * t) ** 2 / 3, abs=2e-6)
+    assert gas.energy(t) / gas.EF == pytest.approx(0.75 + (math.pi * t) ** 2 / 2, abs=2e-5)
+    # Never below what it has at absolute zero nor below that of a classical gas, and close to the latter when it is hot.
+    hot = [gas.energy(t) / gas.EF for t in (0.05, 0.2, 0.5, 1.0, 4.0)]
+    assert all(e > max(0.75, 3 * t) for e, t in zip(hot, (0.05, 0.2, 0.5, 1.0, 4.0))) and hot[-1] < 12.01
+    for t in (0.0, 0.1, 1.2):
+        for flight in (0.0, 9.0):
+            size = np.maximum(gas.cloud(t, flight), gas.edge(flight) / 6)
+            x, y = np.linspace(-9 * size[0], 9 * size[0], 401), np.linspace(-9 * size[1], 9 * size[1], 401)
+            cell = (x[1] - x[0]) * (y[1] - y[0])
+            seen = gas.column(x, y, t, flight)
+            assert np.sum(seen) * cell == pytest.approx(1e5, rel=2e-6)
+            assert np.sum(seen * x[:, None] ** 2) * cell / 1e5 == pytest.approx(gas.cloud(t, flight)[0] ** 2, rel=1e-5)
+    # As many bosons at the same temperature, both hot: the same cloud, but for one part in some hundreds to either side.
+    bosons, t = c.trap(1e5, 0.25, 1.0, 0.0, 0.8, 1.3), 3.0
+    share = t * gas.EF / bosons.kTc
+    top = [gas.column([0.0], [0.0], t)[0, 0], bosons.column([0.0], [0.0], share)["thermal"][0, 0]]
+    assert top[0] < top[1] < 1.01 * top[0]
+    for call in (lambda: f.trap(0, 1, 1), lambda: gas.chemical(-0.1), lambda: gas.energy(math.inf), lambda: gas.edge(-1), lambda: gas.cloud(0.5, -1), lambda: gas.column([0.0], [0.0], -1), lambda: f.integral(1, 0.5), lambda: f.integral(2, math.nan)):
+        with pytest.raises(ValueError):
+            call()
+
+
 # --- teleportation -----------------------------------------------------------------------------------------------------------------------
 def test_teleportation(qm):
     v = [0.36, -0.48, 0.8]
@@ -1429,6 +1468,33 @@ def test_teleportation(qm):
         assert (1 + np.dot(noisy, v)) / 2 == pytest.approx(qm.teleport.fidelity(0.6))
     assert qm.teleport.fidelity(1 / 3) == pytest.approx(2 / 3)    # as well as measuring and telling does
     for call in (lambda: qm.teleport.arrows([1, 1, 0]), lambda: qm.teleport.arrows([1, 0]), lambda: qm.teleport.arrows(v, 1.1), lambda: qm.teleport.fix(v, 4), lambda: qm.teleport.fidelity(-0.1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+def test_teleporting_a_register_and_swapping(qm):
+    rng = np.random.default_rng(4)
+    psi = rng.normal(size=16) + 1j * rng.normal(size=16)
+    psi /= np.linalg.norm(psi)
+    seen = np.zeros((16, 16), dtype=complex)
+    for answers in itertools.product(range(4), repeat=4):
+        there = qm.teleport.register(psi, answers)
+        assert np.allclose(qm.teleport.register(there, answers), psi)              # the same half turns again
+        seen += np.outer(there, there.conj()) / 256
+    assert np.allclose(seen, np.eye(16) / 16)                                      # without the bits Bob has nothing
+    pauli = [np.eye(2), np.diag([1, -1]), np.array([[0, 1], [1, 0]]), np.array([[0, -1j], [1j, 0]])]
+    assert np.allclose(qm.teleport.register(psi, [3, 1, 0, 2]), np.kron(np.kron(pauli[3], pauli[1]), np.kron(pauli[0], pauli[2])) @ psi)
+    v = [0.36, 0.48, 0.8]                                                          # one qubit: the arrow turns as `arrows` says
+    one = np.array([np.sqrt(0.9), (0.36 + 0.48j) / 2 / np.sqrt(0.9)])
+    for answer in range(4):
+        a, b = qm.teleport.register(one, [answer])
+        assert np.allclose([2 * (np.conj(a) * b).real, 2 * (np.conj(a) * b).imag, abs(a) ** 2 - abs(b) ** 2], qm.teleport.arrows(v)[answer])
+    both = qm.teleport.swap(0.9, 0.7)
+    assert np.allclose(np.mean(both, axis=0), 0) and np.allclose(np.abs(both), 0.63)   # nothing shows until the runs are sorted
+    assert qm.teleport.intact(1, 12) == 1 and qm.teleport.intact(0, 2) == pytest.approx(1 / 16)
+    assert qm.teleport.fidelity(0.4) == pytest.approx((2 * qm.teleport.intact(0.4) + 1) / 3)       # over all states of one qubit
+    for call in (lambda: qm.teleport.register(psi, [0, 1, 2]), lambda: qm.teleport.register(psi, [0, 1, 2, 4]), lambda: qm.teleport.register([1.0], []), lambda: qm.teleport.intact(0.5, 0),
+                 lambda: qm.teleport.intact(1.5, 1), lambda: qm.teleport.swap(-0.1, 1)):
         with pytest.raises(ValueError):
             call()
 
@@ -2136,3 +2202,82 @@ def test_these_refuse_bad_input(qm):
     for call in (lambda: le.evolve(broken, up, [1.0]), lambda: le.follow(broken, [0.0, 1.0])):               # what H raises comes out as it is
         with pytest.raises(KeyError, match="mine"):
             call()
+
+
+# --- a free field ------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("mass, c, hbar", [(0.0, 1.0, 1.0), (0.8, 1.0, 1.0), (0.6, 1.4, 0.7)])
+def test_a_field_carries_its_particles(qm, mass, c, hbar):
+    f, g = qm.field.scalar(mass, c, hbar), qm.Grid.periodic(256, 80)
+    psi = qm.packets.free_gaussian(3, -12, 2.0).psi(g.x)
+    weight = np.abs(g.to_k(psi)) ** 2 * g.dk
+    first, later = f.ripple(psi, g), f.ripple(psi, g, 9.0)
+    moved = f.evolve(first["phi"], first["pi"], g, 9.0)
+    assert all(np.allclose(moved[name], later[name], atol=1e-11) for name in ("phi", "pi"))
+    # Each wave keeps its particles, and each of them has the energy ħω.
+    for state in (first, later):
+        assert np.allclose(f.quanta(state["phi"], state["pi"], g), weight, atol=1e-11)
+        assert np.sum(f.energy(state["phi"], state["pi"], g)) * g.dx == pytest.approx(np.sum(hbar * f.frequency(g.k) * weight), rel=1e-12)
+    one = f.particle(psi, g, 9.0)
+    assert np.sum(one["energy"]) * g.dx == pytest.approx(np.sum(hbar * f.frequency(g.k) * weight), rel=1e-12)
+    # Its mean place moves at the mean of the group velocities, which is c for no mass and less with one.
+    speed = (g.moments(one["psi"])["mean"] - g.moments(psi)["mean"]) / 9
+    assert speed == pytest.approx(np.sum(f.velocity(g.k) * weight), rel=1e-7)
+    assert speed == pytest.approx(c, rel=1e-7) if mass == 0 else speed < 0.98 * c
+
+
+def test_a_massless_pulse_keeps_its_shape_and_a_massive_one_does_not(qm):
+    g = qm.Grid.periodic(256, 64)
+    bump = np.exp(-g.x**2)
+    for mass in (0.0, 1.0):
+        out = qm.field.scalar(mass).evolve(bump, np.zeros(g.n), g, 12.0)["phi"]
+        halves = 0.5 * (np.roll(bump, 48) + np.roll(bump, -48))             # one half each way, 12 or 48 points along
+        assert (np.max(np.abs(out - halves)) < 1e-12) == (mass == 0)
+        # Whatever the mass, nothing gets there before light.
+        assert np.max(np.abs(out[np.abs(g.x) > 12 + 6])) < 1e-13
+
+
+def test_a_field_without_waves_swings_at_its_gap_or_drifts(qm):
+    g, still = qm.Grid.periodic(8, 4), np.ones(8)
+    out = qm.field.scalar(0.5, 2, 0.8).evolve(still, 0 * still, g, 0.7)["phi"]
+    assert np.allclose(out, np.cos(2.5 * 0.7), atol=1e-14)
+    assert np.allclose(qm.field.scalar().evolve(still, 0.3 * still, g, 5.0)["phi"], 2.5, atol=1e-13)
+
+
+def test_a_massless_field_has_no_particle_at_rest(qm):
+    g, light = qm.Grid.periodic(8, 8), qm.field.scalar()
+    still, moving = np.full(8, math.sqrt(1 / 8)), np.exp(2j * math.pi * g.x / 8) / math.sqrt(8)
+    for psi, left in ((still, 0 * still), (0.6 * still + 0.8 * moving, 0.8 * moving)):
+        one, wave = light.particle(psi, g), light.ripple(psi, g)
+        share = np.sum(np.abs(left) ** 2) * g.dx
+        assert np.allclose(one["psi"], left, atol=1e-15)
+        assert np.sum(one["energy"]) * g.dx == pytest.approx(share * light.frequency(2 * math.pi / 8), abs=1e-15)
+        assert np.sum(light.quanta(wave["phi"], wave["pi"], g)) == pytest.approx(share, abs=1e-15)
+    assert np.allclose(qm.field.scalar(1e-3).particle(still, g)["psi"], still, atol=1e-15)               # with any mass it has one
+
+
+def test_the_vacuum_of_a_field(qm):
+    f, g = qm.field.scalar(0.9, 1.1, 0.7), qm.Grid.periodic(16, 6, 1.0)
+    C = f.correlation(g)
+    assert np.allclose(C[1:], C[:0:-1]) and C[0] == pytest.approx(np.sum(0.35 / f.frequency(g.k)) / 6)
+    # What is drawn is a matrix times the normal numbers. That matrix times its transpose is the covariance.
+    A = np.array([f.sample(row, g) for row in np.eye(16)]).T
+    assert np.allclose(A @ A.T, C[np.abs(np.subtract.outer(range(16), range(16)))], atol=1e-13)
+    # On a finer grid of the same length there are more waves, so more energy at rest: in one dimension about four times as much for half the step.
+    fine = [f.zero_point(qm.Grid.periodic(n, 6)) for n in (512, 1024)]
+    assert fine[1] / fine[0] == pytest.approx(4, rel=1e-3)
+    # Far apart, two places know little of each other: the correlation falls off as e^{-mc r/ħ}, or a little faster. The shortest wave, at which the
+    # grid stops, leaves a ripple of its own on that, which goes from point to point.
+    far = np.convolve(qm.field.scalar(2.0).correlation(qm.Grid.periodic(4096, 40)), [1, 4, 6, 4, 1], "same") / 16
+    fall = -np.log(far[232:400:24] / far[208:376:24]) / (24 * 40 / 4096)
+    assert np.all((fall > 2.0) & (fall < 2.25)) and np.all(np.diff(fall) < 0)
+
+
+def test_a_field_refuses_what_makes_no_sense(qm):
+    g, f = qm.Grid.periodic(8, 4), qm.field.scalar(1.0)
+    flat = np.zeros(8)
+    for bad in (lambda: qm.field.scalar(-1), lambda: qm.field.scalar(math.nan), lambda: qm.field.scalar(math.inf), lambda: qm.field.scalar(1, 0), lambda: qm.field.scalar(1, 1, -1),
+                lambda: f.evolve(flat, flat[:7], g, 1), lambda: f.sample(np.zeros(9), g), lambda: f.correlation(qm.Grid.dirichlet(8, 0, 1)),
+                lambda: f.evolve(flat, flat, qm.Grid.dirichlet(8, 0, 1), 1)):
+        with pytest.raises(ValueError):
+            bad()
+    assert qm.field.scalar().velocity(0.0) == 0 and qm.field.scalar().velocity([-3.0, 1e-300]).tolist() == [-1, 1]

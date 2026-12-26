@@ -14,9 +14,9 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "cooling", "density", "eraser", "evolve1d", "evolve2d", "feedback", "fluid", "fock", "fourier",
-           "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
-           "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "cooling", "density", "eraser", "evolve1d", "evolve2d",
+           "feedback", "fermi", "field", "fluid", "fock", "fourier", "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix",
+           "packets", "paths", "perturb", "phase_space", "qubit", "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
            units=10, coverage=11, unit_convert=12, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
@@ -25,7 +25,7 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
            grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
-           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500, cooling=530)
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500, fermi=510, perturb=520, cooling=530, field=540)
 
 
 def _flat(parts, out):
@@ -1286,6 +1286,66 @@ class _Zeno:
 zeno = _Zeno()
 
 
+# --- a free field ------------------------------------------------------------------------------------------------------
+class Scalar:
+    def __init__(self, mass=0.0, c=1.0, hbar=1.0):
+        self.mass, self.c, self.hbar = float(mass), float(c), float(hbar)
+        self._p = [self.mass, self.c, self.hbar]
+        self.gap = _one("field", self._p, 0)
+
+    def frequency(self, k):
+        return _real_or_array(k, _call("field", self._p, 1, np.asarray(k, dtype=float)))
+
+    def velocity(self, k):
+        return _real_or_array(k, _call("field", self._p, 2, np.asarray(k, dtype=float)))
+
+    def _on(self, grid, what, *parts):
+        return _call("field", self._p, what, _grid(grid), *parts)
+
+    @staticmethod
+    def _values(grid, **given):
+        out = []
+        for name, f in given.items():
+            f = np.asarray(f, dtype=complex if name == "psi" else float)
+            if f.shape != (grid.n,):
+                raise ValueError(f"{name} must have one value per grid point ({grid.n}), got shape {f.shape}")
+            out += _parts(f) if name == "psi" else [f]
+        return out
+
+    def evolve(self, phi, pi, grid, t):
+        return dict(zip(("phi", "pi"), self._on(grid, 3, t, self._values(grid, phi=phi, pi=pi)).reshape(2, -1)))
+
+    def energy(self, phi, pi, grid):
+        return self._on(grid, 4, self._values(grid, phi=phi, pi=pi))
+
+    def ripple(self, psi, grid, t=0.0):
+        return dict(zip(("phi", "pi"), self._on(grid, 5, t, self._values(grid, psi=psi)).reshape(2, -1)))
+
+    def particle(self, psi, grid, t=0.0):
+        re, im, energy = self._on(grid, 6, t, self._values(grid, psi=psi)).reshape(3, -1)
+        return {"psi": re + 1j * im, "energy": energy}
+
+    def quanta(self, phi, pi, grid):
+        return self._on(grid, 7, self._values(grid, phi=phi, pi=pi))
+
+    def correlation(self, grid):
+        return self._on(grid, 8)
+
+    def zero_point(self, grid):
+        return float(self._on(grid, 9)[0])
+
+    def sample(self, normals, grid):
+        return self._on(grid, 10, self._values(grid, normals=normals))
+
+
+class _Field:
+    Scalar = Scalar
+    scalar = Scalar
+
+
+field = _Field()
+
+
 # --- atoms that arrive together or apart -------------------------------------------------------------------------------
 class _Hbt:
     @staticmethod
@@ -1399,6 +1459,49 @@ class _Condensate:
 condensate = _Condensate()
 
 
+# --- a Fermi gas -------------------------------------------------------------------------------------------------------
+class FermiTrap:
+    def __init__(self, atoms, axial, radial, m=1.0, hbar=1.0):
+        self._p = [float(v) for v in (atoms, axial, radial, m, hbar)]
+        self.atoms, self.axial, self.radial, self.m, self.hbar = self._p
+        self.omega, self.EF = (float(v) for v in _call("fermi", 1, self._p))
+
+    def chemical(self, t):
+        return _one("fermi", 2, self._p, t)
+
+    def occupation(self, E, t):
+        E = np.asarray(E, dtype=float)
+        v = _call("fermi", 3, self._p, t, E)
+        return float(v[0]) if E.ndim == 0 else v.reshape(E.shape)
+
+    def energy(self, t):
+        return _one("fermi", 4, self._p, t)
+
+    def edge(self, flight=0.0):
+        return _call("fermi", 5, self._p, flight)
+
+    def cloud(self, t, flight=0.0):
+        return _call("fermi", 6, self._p, t, flight)
+
+    def column(self, x, y, t, flight=0.0):
+        x, y = (np.atleast_1d(np.asarray(v, dtype=float)) for v in (x, y))
+        return _call("fermi", 7, self._p, t, flight, x.size, x, y).reshape(x.size, y.size)
+
+
+class _Fermi:
+    Trap = FermiTrap
+    trap = FermiTrap
+
+    @staticmethod
+    def integral(order, u):
+        u = np.asarray(u, dtype=float)
+        v = _call("fermi", 0, order, u)
+        return float(v[0]) if u.ndim == 0 else v.reshape(u.shape)
+
+
+fermi = _Fermi()
+
+
 # --- teleportation -----------------------------------------------------------------------------------------------------
 def _arrow(v):
     if np.shape(v) != (3,):
@@ -1418,6 +1521,20 @@ class _Teleport:
     @staticmethod
     def fidelity(quality=1.0):
         return _one("teleport", 2, quality)
+
+    @staticmethod
+    def intact(quality=1.0, qubits=1):
+        return _one("teleport", 3, quality, qubits)
+
+    @staticmethod
+    def register(psi, answers):
+        if np.ndim(answers) != 1 or np.ndim(psi) != 1:
+            raise ValueError("psi and answers must be lists")
+        return _halves(_call("teleport", 5, len(answers), list(answers), _parts(psi)))
+
+    @staticmethod
+    def swap(first=1.0, second=1.0):
+        return _call("teleport", 4, first, second).reshape(4, 3)
 
 
 teleport = _Teleport()
@@ -1983,6 +2100,43 @@ class _Levels:
 
 
 levels = _Levels()
+
+
+# --- perturbation theory -----------------------------------------------------------------------------------------------
+class PerturbSeries:
+    def __init__(self, levels, h, states):
+        self.levels, self.h, self.states = levels, h, states
+        self.order = len(h) - 1
+        self.energies = np.trace(h, axis1=1, axis2=2).real
+
+    def at(self, strength, order=None):
+        size = len(self.levels)
+        parts = lambda list_: [_parts(a) for a in list_]
+        v = _call("perturb", 1, strength, self.order if order is None else order, size, self.order + 1, parts(self.h), self.states[0].size, parts(self.states))
+        return {"values": v[:size], "vectors": _halves(v[size:]).reshape(-1, size)}
+
+
+class _Perturb:
+    @staticmethod
+    def expand(H0, V, level, order=2, within=0.0):
+        v = _call("perturb", 0, level, order, within, _matrix(H0, "H0"), _matrix(V, "V"))
+        size, orders = int(v[0]), int(order) + 1
+        rest, split = v[1 + size:], 2 * size * size * orders
+        taken = lambda a: np.array([_halves(part).reshape(-1, size) for part in np.split(a, orders)])
+        return PerturbSeries([int(k) for k in v[1:1 + size]], taken(rest[:split]), taken(rest[split:]))
+
+    @staticmethod
+    def mixing(H0, V, level):
+        v = _call("perturb", 2, level, _matrix(H0, "H0"), _matrix(V, "V"))
+        n = v.size // 4
+        return {"levels": [int(k) for k in v[:n]], "amplitudes": _halves(v[n:3 * n]), "parts": v[3 * n:]}
+
+    @staticmethod
+    def radius(coefficients):
+        return dict(zip(("radius", "angle", "error"), _call("perturb", 3, np.asarray(coefficients, dtype=float)).tolist()))
+
+
+perturb = _Perturb()
 
 
 # --- bosons on a few sites ---------------------------------------------------------------------------------------------
