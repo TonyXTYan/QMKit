@@ -1,7 +1,7 @@
 "Sending a qubit's state, or that of many, with a shared pair and two bits for each. Alice's answers are 0 to 3."
 module Teleport
 
-import ..QMKit: invalid, @share, @within
+import ..QMKit: invalid, @positive, @share, @within
 
 # What each of the four answers has done to Bob's arrow: nothing, or half a turn about z, x or y.
 const TURNS = [1 1 1; -1 -1 1; 1 -1 -1; -1 1 -1]

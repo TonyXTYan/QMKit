@@ -224,7 +224,7 @@ function show(c, { key, re, im, p, dots }, { side, peak, runs }, at, theme, keep
 
 /** Where the two squares go: side by side, or one above the other if they are larger so. [[x, y, side], …] */
 function place(w, h, { head, room, small }) {
-  const top = (head || 6) + 26 + 22;
+  const top = (head ? head + 33 : 32) + 22;
   const bottom = h - Math.max(room, 6) - 22;
   const beside = Math.min((w - 2 * 12 - (small ? 64 : 150)) / 2, bottom - top);
   const above = Math.min(w - 2 * 40, (bottom - top - 22 - 22 - 46) / 2);
@@ -240,8 +240,8 @@ export function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 })
   const { stacked, side, at } = place(w, h, { head, room, small });
   const cut = params.bits === "ignore";
   c.textBaseline = "middle";
-  if (fast) step(c, { w, y: (head || 6) + 13, theme, list: [["", small ? "One look, one dot, a new cat each time" : "One run, one look, one dot. Then a new cat"]], now: 0 });
-  else step(c, { w, y: (head || 6) + 13, theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "The cat is a state"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
+  if (fast) step(c, { w, y: (head ? head + 20 : 19), theme, list: [["", small ? "One look, one dot, a new cat each time" : "One run, one look, one dot. Then a new cat"]], now: 0 });
+  else step(c, { w, y: (head ? head + 20 : 19), theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "The cat is a state"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
 
   const said = fast ? ["the state that is sent", cut ? "his looks, without the bits" : "his looks, a dot each"] : [
     !gone ? "the original" : gone < qubits ? `${gone} of ${qubits} qubits measured` : "nothing left of the cat",

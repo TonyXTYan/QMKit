@@ -49020,7 +49020,7 @@ function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   const small = w < 620;
   const together = params.middle === "together" || half;
   const cut = half && params.bits === "ignore";
-  const top = (head || 6) + 13;
+  const top = (head ? head + 20 : 19);
   c.textBaseline = "middle";
   const first = params.order !== "last";
   if (fast) step(c, { w, y: top, theme, list: [["", half ? "Charlie and Bob compare many runs" : "Many runs, sorted by the middle's answer"]], now: 0 });
@@ -49028,7 +49028,7 @@ function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   else step(c, { w, y: top, theme, now: s < Math.min(at.ask, at.look) ? 0 : s >= at.sort ? 3 : s < Math.max(at.ask, at.look) ? 1 : 2, list: [["1", "Two pairs"], ["2", first ? "The middle measures" : "The ends measure"], ["3", first ? "The ends measure" : "The middle measures"], ["4", "Sort the runs"]] });
 
   // The qubits in a row, and what joins them.
-  const low = h - Math.max(room, 6);
+  const low = h - (room ? room + 9 : 6);
   const tall = low - top;
   const bars = Math.min(tall * 0.34, 170);
   const y = top + (tall - bars - 40) * (half ? 0.55 : 0.6);
@@ -49461,7 +49461,7 @@ function show(c, { key, re, im, p, dots }, { side, peak, runs }, at, theme, keep
 
 /** Where the two squares go: side by side, or one above the other if they are larger so. [[x, y, side], …] */
 function place(w, h, { head, room, small }) {
-  const top = (head || 6) + 26 + 22;
+  const top = (head ? head + 33 : 32) + 22;
   const bottom = h - Math.max(room, 6) - 22;
   const beside = Math.min((w - 2 * 12 - (small ? 64 : 150)) / 2, bottom - top);
   const above = Math.min(w - 2 * 40, (bottom - top - 22 - 22 - 46) / 2);
@@ -49477,8 +49477,8 @@ function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 }) {
   const { stacked, side, at } = place(w, h, { head, room, small });
   const cut = params.bits === "ignore";
   c.textBaseline = "middle";
-  if (fast) step(c, { w, y: (head || 6) + 13, theme, list: [["", small ? "One look, one dot, a new cat each time" : "One run, one look, one dot. Then a new cat"]], now: 0 });
-  else step(c, { w, y: (head || 6) + 13, theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "The cat is a state"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
+  if (fast) step(c, { w, y: (head ? head + 20 : 19), theme, list: [["", small ? "One look, one dot, a new cat each time" : "One run, one look, one dot. Then a new cat"]], now: 0 });
+  else step(c, { w, y: (head ? head + 20 : 19), theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "The cat is a state"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
 
   const said = fast ? ["the state that is sent", cut ? "his looks, without the bits" : "his looks, a dot each"] : [
     !gone ? "the original" : gone < qubits ? `${gone} of ${qubits} qubits measured` : "nothing left of the cat",
@@ -49798,7 +49798,7 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   const small = w < 620;
   const stacked = w < 0.95 * h;
   const bottom = h - room;
-  const above = head && head + 14; // under the buttons along the top, and the steps, which only stand there with them
+  const above = head && head + 21; // under the buttons along the top, and the steps, which only stand there with them
   const tall = bottom - above;
   const radius = stacked ? Math.min(w * 0.27, tall * 0.16) : Math.min(w * 0.17, tall * 0.34, 210);
   const [ax, ay] = stacked ? [w * 0.5, above + tall * 0.07 + 24 + radius] : [Math.max(w * 0.2, radius * 1.25), above + tall * 0.52];
@@ -49807,7 +49807,7 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   c.textBaseline = "middle";
   if (head && !fast) {
     const cut = params.bits === "ignore";
-    step(c, { w, y: head + 13, theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "A state to send"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
+    step(c, { w, y: head + 20, theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "A state to send"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
   }
   for (const [name, x, y, part] of [["Alice", ax, ay, "alice"], ["Bob", bx, by, "bob"]]) {
     const ball = new Globe(angle, [x, y], radius);

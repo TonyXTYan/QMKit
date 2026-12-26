@@ -232,7 +232,7 @@ export function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   const small = w < 620;
   const together = params.middle === "together" || half;
   const cut = half && params.bits === "ignore";
-  const top = (head || 6) + 13;
+  const top = (head ? head + 20 : 19);
   c.textBaseline = "middle";
   const first = params.order !== "last";
   if (fast) step(c, { w, y: top, theme, list: [["", half ? "Charlie and Bob compare many runs" : "Many runs, sorted by the middle's answer"]], now: 0 });
@@ -240,7 +240,7 @@ export function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   else step(c, { w, y: top, theme, now: s < Math.min(at.ask, at.look) ? 0 : s >= at.sort ? 3 : s < Math.max(at.ask, at.look) ? 1 : 2, list: [["1", "Two pairs"], ["2", first ? "The middle measures" : "The ends measure"], ["3", first ? "The ends measure" : "The middle measures"], ["4", "Sort the runs"]] });
 
   // The qubits in a row, and what joins them.
-  const low = h - Math.max(room, 6);
+  const low = h - (room ? room + 9 : 6);
   const tall = low - top;
   const bars = Math.min(tall * 0.34, 170);
   const y = top + (tall - bars - 40) * (half ? 0.55 : 0.6);

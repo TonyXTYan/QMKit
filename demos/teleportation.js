@@ -248,7 +248,7 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   const small = w < 620;
   const stacked = w < 0.95 * h;
   const bottom = h - room;
-  const above = head && head + 14; // under the buttons along the top, and the steps, which only stand there with them
+  const above = head && head + 21; // under the buttons along the top, and the steps, which only stand there with them
   const tall = bottom - above;
   const radius = stacked ? Math.min(w * 0.27, tall * 0.16) : Math.min(w * 0.17, tall * 0.34, 210);
   const [ax, ay] = stacked ? [w * 0.5, above + tall * 0.07 + 24 + radius] : [Math.max(w * 0.2, radius * 1.25), above + tall * 0.52];
@@ -257,7 +257,7 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   c.textBaseline = "middle";
   if (head && !fast) {
     const cut = params.bits === "ignore";
-    step(c, { w, y: head + 13, theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "A state to send"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
+    step(c, { w, y: head + 20, theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "A state to send"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
   }
   for (const [name, x, y, part] of [["Alice", ax, ay, "alice"], ["Bob", bx, by, "bob"]]) {
     const ball = new Globe(angle, [x, y], radius);
