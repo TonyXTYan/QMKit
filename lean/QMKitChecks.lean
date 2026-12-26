@@ -80,6 +80,7 @@ import QMKitChecks.FluidResponse
 import QMKitChecks.FluidResponseRound
 import QMKitChecks.FluidSampleBounds
 import QMKitChecks.FluidSampling
+import QMKitChecks.FluidSchedule
 import QMKitChecks.FluidScan
 import QMKitChecks.FluidSearch
 import QMKitChecks.FluidSlope

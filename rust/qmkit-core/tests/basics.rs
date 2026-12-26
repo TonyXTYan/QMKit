@@ -121,6 +121,23 @@ fn evolve2d_is_exact_for_a_free_packet() {
 }
 
 #[test]
+fn gaps_end_at_the_same_time_for_all_orders() {
+    for bits in 0..32 {
+        let (mut short, mut long, mut time) = (3, 2, 0);
+        for i in 0..5 {
+            let step = fluid::next_gap(short, long, bits & (1 << i) != 0);
+            time += step.gap;
+            (short, long) = (step.short, step.long);
+            assert_eq!(time + short + 2 * long, 7);
+            assert_eq!(short + long, 4 - i);
+        }
+        assert_eq!(time, 7);
+        assert_eq!(fluid::next_gap(short, long, true).gap, 0);
+    }
+    assert_eq!(fluid::next_gap(0, u32::MAX, false).long, u32::MAX - 1);
+}
+
+#[test]
 fn vortex_links_need_a_unique_nearest_candidate_in_both_directions() {
     let at = |x| fluid::Vortex { x, y: 0., sign: 1 };
     let (a, b) = ([at(0.)], [at(-1.), at(1.)]);

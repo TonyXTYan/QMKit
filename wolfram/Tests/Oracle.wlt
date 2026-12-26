@@ -155,6 +155,7 @@ value["fluid", name_ /; StringStartsQ[name, "worldlines."], p_] := With[{lines =
   Switch[name, "worldlines.points", Total[Length /@ lines["paths"]],
     "worldlines.dt", Total[(Last[#][[3]] - First[#][[3]]) & /@ lines["paths"]],
     _, Length[lines[StringDrop[name, 11]]]]]
+value["fluid", name_ /; StringStartsQ[name, "next_gap."], p_] := FluidNextGap[p["short"], p["long"], p["prefer_long"]][Last[StringSplit[name, "."]]]
 value["fluid", name_ /; StringStartsQ[name, "link." | "nearest."], p_] := With[{rule = If[StringStartsQ[name, "link."], FluidLink, FluidNearest]},
   With[{links = rule[p["before"], p["after"], p["reach"], p["period"]]["links"], field = Last[StringSplit[name, "."]]},
     If[field == "count", Length[links], First[links][field]]]]

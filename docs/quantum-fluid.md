@@ -508,6 +508,38 @@ If the speed is at most $v$ and each position error is at most $\varepsilon$, ch
 Both rules recover a vortex if every other vortex of its sign starts farther than twice this reach from its true position.
 Check the condition again for each longer gap when skipping pictures. A failed spacing check alone does not imply a wrong match.
 
+### Choosing the next observation
+
+Suppose a camera can take four more pictures over six time units. Reserve two short gaps of one unit and two long ones of two units.
+If the current picture looks crowded, prefer a short gap. For a quiet picture, prefer a long one. Once one kind runs out, the camera must use the other.
+
+```python
+quiet = qm.fluid.next_gap(2, 2, True)
+busy = qm.fluid.next_gap(quiet["short"], quiet["long"], False)
+[quiet["gap"], busy["gap"], busy["short"], busy["long"]]   # [2, 1, 1, 1]
+```
+
+```js
+const quiet = qm.fluid.nextGap(2, 2, true);
+const busy = qm.fluid.nextGap(quiet.short, quiet.long, false);
+[quiet.gap, busy.gap, busy.short, busy.long];              // [2, 1, 1, 1]
+```
+
+```julia
+quiet = qm.Fluid.next_gap(2, 2, true)
+busy = qm.Fluid.next_gap(quiet.short, quiet.long, false)
+[quiet.gap, busy.gap, busy.short, busy.long]                # [2, 1, 1, 1]
+```
+
+```wl
+quiet = FluidNextGap[2, 2, True];
+busy = FluidNextGap[quiet["short"], quiet["long"], False];
+{quiet["gap"], busy["gap"], busy["short"], busy["long"]}    (* {2, 1, 1, 1} *)
+```
+
+Repeat with the new counts until `gap` is zero. The [budget proof](proofs.md#from-pictures-to-paths) fixes the number of pictures and the final time for any choices.
+The caller supplies the preference. A quiet picture alone cannot establish that a longer gap will preserve the track.
+
 ### Can a pair vanish between pictures?
 
 A field with two identical end pictures makes a useful test. Take $\psi(x,y,t)=x^2-t^2+0.4+i y$. At $t=-1$ and $t=1$ its zeros are at $x=\pm\sqrt{0.6}$, $y=0$.

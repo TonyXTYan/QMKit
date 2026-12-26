@@ -630,6 +630,20 @@ def vortex_links():
 
 vortex_links()
 
+# Enumerate all feasible orders and find one with the preferred gap first.
+def sampling_gaps():
+    for short, long in [(0, 0), (0, 2), (2, 0), (1, 2)]:
+        for prefer_long in (False, True):
+            orders = itertools.permutations([1] * short + [2] * long)
+            order = min(orders, key=lambda xs: bool(xs) and xs[0] != 1 + prefer_long)
+            p = dict(short=short, long=long, prefer_long=prefer_long)
+            add("fluid.next_gap.gap", p, order[0] if order else 0, 0, 0)
+            add("fluid.next_gap.short", p, order[1:].count(1), 0, 0)
+            add("fluid.next_gap.long", p, order[1:].count(2), 0, 0)
+
+
+sampling_gaps()
+
 # The roots of x²+t²−0.4+i y lie on a circle in the x,t plane. Only the middle
 # sample cuts the circle, giving four crossings and a repeated starting point.
 # A straight unit vortex on three planes meets all three at the same position.

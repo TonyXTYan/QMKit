@@ -40,6 +40,7 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | The fluid at rest stays calm if $`\hbar(\pi^2/dx^2 + \pi^2/dy^2)\,dt/2m + 2\arctan(g n_0\,dt/\hbar) < \pi`$, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep`, and `longest_step` of `fluid.gas` |
 | For a given displacement the sign and distance select candidates. Only mutual sole candidates survive, with each endpoint used at most once and earlier indices in order | `FluidLink.candidate_iff`, `FluidLink.mem_links_iff`, `FluidLink.matching`, `FluidLink.links_ordered` | `fluid.link` |
 | At a periodic seam the shortest step reverses sign on reversal, even at a tie. A scan of $m$ against $n$ detections makes $mn$ candidate tests and returns the same ordered pairs as the matching rule | `FluidPeriodic.shortest`, `FluidPeriodic.step_neg`, `FluidScan.comparisons`, `FluidScan.links_eq` | `fluid.link` in exact arithmetic |
+| A fixed budget of short and long intervals fixes the last observation time. Decisions only require flags at observed times | `FluidSchedule.spend`, `FluidSchedule.budget`, `FluidSchedule.causal`, `FluidSchedule.endpoint` | `fluid.next_gap` |
 | Mutual strict minima reject ties even in a crowded picture and include all sole links | `FluidNearest.scan_iff`, `FluidNearest.mem_links_iff`, `FluidNearest.matching`, `FluidNearest.of_sole` | `fluid.nearest` |
 | A speed bound, position error and spacing suffice for recovery in complete periodic pictures. Skipping pictures preserves identity if every gap on both schedules satisfies the bounds | `FluidSampling.safe_of_motion`, `FluidSampling.recover`, `FluidSampling.thinning` | `fluid.nearest` on periodic frames |
 | A loop that answers $\gamma_k \partial n_k/\partial t$ with no $\gamma_k < 0$ never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool`, and `loop` of `fluid.gas` |
@@ -293,6 +294,7 @@ lake env python3 bridge/check_interval.py      # moving squares and joins betwee
 lake env python3 bridge/check_search.py        # exhaustive small grids, folds and masks
 lake env python3 bridge/check_discovery.py     # finding both paths in noisy movies
 lake env python3 bridge/check_periodic.py      # repeated boundary and corner crossings
+lake env python3 bridge/check_schedule.py      # every flag history for blocks of up to five intervals
 lake env python3 bridge/check_nearest.py       # both matching rules on periodic pictures
 lake env python3 bridge/check_population.py    # movement, membership and level crossings
 lake env python3 bridge/check_refinement.py    # longer comparison with early stopping

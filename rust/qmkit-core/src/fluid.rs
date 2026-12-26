@@ -81,6 +81,37 @@ pub fn likeness(vortices: &[Vortex]) -> f64 {
     same.count() as f64 / vortices.len() as f64
 }
 
+/// A gap of one or two time units and the remaining counts. Zero marks the end of a block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NextGap {
+    pub gap: u32,
+    pub short: u32,
+    pub long: u32,
+}
+
+/// Choose the preferred observation interval when it is still available.
+pub fn next_gap(short: u32, long: u32, prefer_long: bool) -> NextGap {
+    if long > 0 && (prefer_long || short == 0) {
+        NextGap {
+            gap: 2,
+            short,
+            long: long - 1,
+        }
+    } else if short > 0 {
+        NextGap {
+            gap: 1,
+            short: short - 1,
+            long,
+        }
+    } else {
+        NextGap {
+            gap: 0,
+            short,
+            long,
+        }
+    }
+}
+
 /// A displacement from vortex i in one picture to vortex j in the next.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Link {

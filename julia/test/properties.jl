@@ -1023,6 +1023,24 @@ end
     @test_throws ArgumentError link([a], [], Inf)
 end
 
+@testset "available intervals determine the last observation time" begin
+    next_gap = qm.Fluid.next_gap
+    state = (gap = 0, short = 3, long = 2)
+    t = 0
+    for prefer in (true, false, true, true, true)
+        state = next_gap(state.short, state.long, prefer)
+        t += state.gap
+        @test t + state.short + 2 * state.long == 7
+    end
+    @test t == 7
+    @test next_gap(state.short, state.long, true) == (gap = 0, short = 0, long = 0)
+    @test next_gap(typemax(UInt32), 0, true).short == 2^32 - 2
+    for bad in (-1, 0.5, true, 2^32, "1")
+        @test_throws ArgumentError next_gap(0, bad, true)
+    end
+    @test_throws ArgumentError next_gap(1, 1, 1)
+end
+
 @testset "vortices must be unique nearest candidates in both directions" begin
     nearest = qm.Fluid.nearest
     at(x) = (x = x, y = 0, sign = 1)

@@ -97,6 +97,8 @@ def _fluid(qm, name, p):
         if key == "dt":
             return sum(path[-1][2] - path[0][2] for path in result["paths"])
         return len(result[key])
+    if name.startswith("next_gap."):
+        return qm.fluid.next_gap(**p)[name.split(".")[1]]
     if name.startswith(("link.", "nearest.")):
         method, field = name.split(".")
         links = getattr(qm.fluid, method)(**p)["links"]

@@ -56,6 +56,7 @@ jobs:
           lake env python bridge/check_search.py
           lake env python bridge/check_discovery.py
           lake env python bridge/check_periodic.py
+          lake env python bridge/check_schedule.py
           lake env python bridge/check_nearest.py
           lake env python bridge/check_population.py
           lake env python bridge/check_observation.py

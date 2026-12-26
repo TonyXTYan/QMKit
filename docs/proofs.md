@@ -330,6 +330,14 @@ If all true same-sign rivals start more than $2R$ away, a rival pair within reac
 This requires one detection of each persistent vortex in both pictures, with the right signs. The order may differ.
 Both rules recover the pair (`recover`). Following reciprocal nearest links gives the same final index on two schedules if the condition holds at every gap on both (`thinning`).
 
+[Choosing the gaps](../lean/QMKitChecks/FluidSchedule.lean) starts with $m$ short intervals and $n$ long ones.
+Each call of `fluid.next_gap` with a non-empty budget uses up one interval and deducts its length from the time left (`spend`).
+This gives exactly $m+n$ new pictures over $m+2n$ time units (`budget`).
+Any two histories of preferences agreeing at the first $k$ decision times of the first history give the same first $k$ intervals (`causal`).
+Changes to preferences at skipped times have no effect. If the camera asks for a long interval $r$ times at the actual decision points,
+it has to take exactly $\max(0,n-r)$ long intervals against its preference (`forced_long`).
+Under the geometric hypotheses above at each chosen gap, `endpoint` gives the correct vortex index at the planned end time.
+
 There is also a check for incomplete pictures (`local_link`). Take a proposed same-sign pair within reach. If each end is more than $2R$ from every other detection
 of that sign in its own picture, the pair passes both rules. This proves a statement about the supplied detections. The true partner could be missing.
 

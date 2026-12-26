@@ -5662,6 +5662,14 @@ const fluid = Object.freeze({
   },
   /** Keep pairs of the same sign within reach only when neither end has another candidate. */
   link: (before, after, options) => vortexLinks(before, after, options, false),
+  /** Spend one remaining observation interval. A gap of zero ends the block. */
+  nextGap(short, long, preferLong) {
+    for (const n of [short, long]) if (!Number.isInteger(n) || n < 0 || n >= 2 ** 32) throw new RangeError("gap counts must be unsigned 32-bit integers");
+    if (typeof preferLong !== "boolean") throw new RangeError("preferLong must be a boolean");
+    if (long && (preferLong || !short)) return { gap: 2, short, long: long - 1 };
+    if (short) return { gap: 1, short: short - 1, long };
+    return { gap: 0, short: 0, long: 0 };
+  },
   /** Keep pairs of the same sign within reach only when each is the unique nearest candidate of the other. */
   nearest: (before, after, options) => vortexLinks(before, after, options, true),
 });
@@ -10276,6 +10284,12 @@ function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+    nextGap(short, long, preferLong) {
+      for (const n of [short, long]) if (!Number.isInteger(n) || n < 0 || n >= 2 ** 32) throw new RangeError("gap counts must be unsigned 32-bit integers");
+      if (typeof preferLong !== "boolean") throw new RangeError("preferLong must be a boolean");
+      const [gap, a, b] = call(OP.fluid, 19, short, long, Number(preferLong));
+      return { gap, short: a, long: b };
+    },
     worldlines(phases, shape, { periodic = false } = {}) {
       if (shape?.length !== 3 || !Array.from(shape).every(Number.isSafeInteger)) throw new RangeError("shape needs three integer lengths");
       if (typeof periodic !== "boolean") throw new RangeError("periodic must be a boolean");

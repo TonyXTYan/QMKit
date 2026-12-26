@@ -1958,6 +1958,15 @@ class _Fluid:
         return _one("fluid", 2, _listed(vortices))
 
     @staticmethod
+    def next_gap(short, long, prefer_long):
+        if any(not isinstance(n, (int, np.integer)) or isinstance(n, bool) or not 0 <= n < 2**32 for n in (short, long)):
+            raise ValueError("gap counts must be unsigned 32-bit integers")
+        if not isinstance(prefer_long, (bool, np.bool_)):
+            raise ValueError("prefer_long must be a boolean")
+        gap, short, long = _call("fluid", 19, short, long, prefer_long)
+        return dict(gap=int(gap), short=int(short), long=int(long))
+
+    @staticmethod
     def worldlines(phases, shape, periodic=False):
         if np.shape(shape) != (3,) or any(isinstance(n, bool) or not isinstance(n, (int, np.integer)) for n in shape):
             raise ValueError("shape needs three integer lengths")

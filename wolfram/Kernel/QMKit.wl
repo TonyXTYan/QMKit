@@ -39,7 +39,7 @@ MatrixEigh; MatrixEvolve; MatrixKron;
 DensityPure; DensityPartialTrace; DensityReduce; DensityExpect; DensityPurity; DensityEntropy; DensityConcurrence;
 LindbladEvolve; LindbladSteady; LindbladStepper; LindbladTrajectory; LindbladMonitor;
 FeedbackOscillator; FieldScalar;
-FluidFlat; FluidBox; FluidLikeness; FluidLink; FluidNearest; FluidWorldlines; FluidGas;
+FluidFlat; FluidBox; FluidLikeness; FluidNextGap; FluidLink; FluidNearest; FluidWorldlines; FluidGas;
 FockLower; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
 CavityJaynesCummings;
 CoolingTrap; CoolingColdest;

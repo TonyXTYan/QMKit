@@ -984,6 +984,11 @@ goes around the steps: walls, vortices to start with, what the energy is made of
   $`\displaystyle \frac{\texttt{height}}{2}\left(1 + \tanh\frac{\max(|x|, |y|) - \texttt{side}/2}{\texttt{edge}}\right).`$
 
 * `fluid.likeness(vortices)`: the share of vortices whose nearest neighbour turns the same way, and ½ for fewer than two.
+* `fluid.next_gap(short, long, prefer_long)` chooses one interval between observations. Give remaining counts of one-unit and two-unit gaps
+  as integers between 0 and $2^{32}-1$ inclusive and a Boolean preference. With both available, `True` chooses two units and `False` one.
+  With just one kind left, the rule uses it. The result `{gap, short, long}` gives the chosen length and the counts **after** this choice.
+  With both counts zero all three fields are zero. In JavaScript use `nextGap(short, long, preferLong)`, in Julia `qm.Fluid.next_gap(short, long, prefer_long)`,
+  in Wolfram `FluidNextGap[short, long, preferLong]` and in Rust `fluid::next_gap(short, long, prefer_long)`.
 * `fluid.link(before, after, reach, period=None)` compares two lists from `vortices`. Candidates have the same sign and are at most `reach` apart. The result gives the candidate counts in each list (`before`, `after`) and
   `links` in order of the first list. A link `{i, j, dx, dy}` joins entry `i` of the first list to entry `j` of the second only when each is the other's sole candidate. Indices start at 1 in Julia and Wolfram and 0 elsewhere.
   The displacement is from the first point to the second, by the shortest route if `period=[Lx, Ly]`. Without `period` the edges are separate. Coordinates, lengths and `reach` must be finite, signs $\pm 1$ and

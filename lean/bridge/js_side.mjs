@@ -51,6 +51,18 @@ const does = {
   },
   monitor: ({ H, jumps, dt, efficiency, drives, hbar, rho, record, drive }) =>
     out(qm.lindblad.monitor({ H: c(H), jumps: jumps.map(c), dt, efficiency, drives: drives.map(c), hbar }).follow(c(rho), { record, drive })),
+  gaps: ({ m, n, flags }) => {
+    let short = m, long = n, time = 0;
+    const result = [];
+    for (let i = 0; i < m + n; i++) {
+      const step = qm.fluid.nextGap(short, long, flags[time]);
+      ({ short, long } = step);
+      time += step.gap;
+      result.push(step.gap);
+    }
+    result.push(short, long);
+    return [result, result.map(() => 0)];
+  },
   link: ({ before, after, reach, period, method }) => {
     const r = qm.fluid[method](before, after, { reach, period });
     const all = [r.before.length, r.after.length, ...r.before, ...r.after, ...r.links.flatMap(({ i, j, dx, dy }) => [i, j, dx, dy])];

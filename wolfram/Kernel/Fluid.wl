@@ -23,6 +23,14 @@ define[FluidLikeness, {"vortices"}, "the share of vortices whose nearest neighbo
     Mean[MapIndexed[Function[{v, at}, With[{others = Delete[all, at]},
       Boole[First[MinimalBy[others, (#x - v["x"])^2 + (#y - v["y"])^2 &]]["sign"] == v["sign"]]]], all]]]] &]
 
+define[FluidNextGap, {"short", "long", "prefer_long"},
+  "the next observation interval and both remaining counts. A gap of zero ends the block.",
+  Module[{a = #short, b = #long, prefer = #["prefer_long"], gap},
+    If[!AllTrue[{a, b}, IntegerQ[#] && 0 <= # < 2^32 &], refuse["gap counts must be unsigned 32-bit integers"]];
+    If[!MemberQ[{True, False}, prefer], refuse["prefer_long must be True or False"]];
+    gap = Which[b > 0 && (prefer || a == 0), 2, a > 0, 1, True, 0];
+    <|"gap" -> gap, "short" -> a - Boole[gap == 1], "long" -> b - Boole[gap == 2]|>] &]
+
 vortexLinks[p_, nearest_] := Module[{a = p["before"], b = p["after"], reach = p["reach"], period = p["period"],
     left, right, choose, d, distance, score, pair, links},
   If[!TrueQ[0 < reach < Infinity], refuse["reach must be finite and positive"]];

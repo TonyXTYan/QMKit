@@ -374,6 +374,11 @@ VerificationTest[With[{cube = {2, 2, 2}, p = ConstantArray[0, 8]},
      refused[FluidWorldlines[Rest[p], cube]], refused[FluidWorldlines[Partition[p, 4], cube]], refused[FluidWorldlines[PadRight[{Infinity}, 8], cube]],
      refused[FluidWorldlines[PadRight[{Pi + 1/10}, 8], cube]]}],
   ConstantArray[True, 7], TestID -> "worldlines require a sampled volume of principal phases"]
+VerificationTest[Module[{s = <|"short" -> 3, "long" -> 2|>, t = 0},
+    Do[s = FluidNextGap[s["short"], s["long"], prefer]; t += s["gap"], {prefer, {True, False, True, True, True}}];
+    {t, Values[FluidNextGap[s["short"], s["long"], True]], FluidNextGap[0, 2^32 - 1, False]["long"],
+      refused[FluidNextGap[-1, 1, False]], refused[FluidNextGap[0, 2^32, True]], refused[FluidNextGap[1, 1, 1]]}],
+  {7, {0, 0, 0}, 2^32 - 2, True, True, True}, TestID -> "both gap counts run out at the same final time for any preferences"]
 VerificationTest[refused[FluidLink[{<|"x" -> 0, "y" -> 0, "sign" -> I|>}, {}, 1]], True,
   TestID -> "a vortex sign must be plus or minus one"]
 VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c},

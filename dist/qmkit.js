@@ -5662,6 +5662,14 @@ const fluid = Object.freeze({
   },
   /** Keep pairs of the same sign within reach only when neither end has another candidate. */
   link: (before, after, options) => vortexLinks(before, after, options, false),
+  /** Spend one remaining observation interval. A gap of zero ends the block. */
+  nextGap(short, long, preferLong) {
+    for (const n of [short, long]) if (!Number.isInteger(n) || n < 0 || n >= 2 ** 32) throw new RangeError("gap counts must be unsigned 32-bit integers");
+    if (typeof preferLong !== "boolean") throw new RangeError("preferLong must be a boolean");
+    if (long && (preferLong || !short)) return { gap: 2, short, long: long - 1 };
+    if (short) return { gap: 1, short: short - 1, long };
+    return { gap: 0, short: 0, long: 0 };
+  },
   /** Keep pairs of the same sign within reach only when each is the unique nearest candidate of the other. */
   nearest: (before, after, options) => vortexLinks(before, after, options, true),
 });

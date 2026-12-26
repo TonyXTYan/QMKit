@@ -138,6 +138,20 @@ def less(a): return a - np.sin(a)
 
 # FluidLink.lean and the oriented faces of a space-time cell -----------------------------------------------------------------
 
+def gaps(m, n, flags):
+    """FluidSchedule.gaps, querying the current time before each choice."""
+    result, end = [], m + 2*n
+    while m + n:
+        t = end - (m + 2*n)
+        if n and (flags[t] or not m):
+            result.append(2)
+            n -= 1
+        else:
+            result.append(1)
+            m -= 1
+    return result
+
+
 def links(before, after, reach, period, nearest=False):
     """FluidLink.links and FluidNearest.mem_links_iff, using integer squared distances."""
     def candidate(a, b):

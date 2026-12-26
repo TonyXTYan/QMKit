@@ -39,6 +39,20 @@ def likeness(vortices):
     return float(np.mean(sign[np.argmin(far, axis=1)] == sign))
 
 
+def next_gap(short, long, prefer_long):
+    """Spend one remaining observation interval. A gap of zero ends the block."""
+    if any(not isinstance(n, (int, np.integer)) or isinstance(n, bool) or not 0 <= n < 2**32 for n in (short, long)):
+        raise ValueError("gap counts must be unsigned 32-bit integers")
+    if not isinstance(prefer_long, (bool, np.bool_)):
+        raise ValueError("prefer_long must be a boolean")
+    short, long = int(short), int(long)
+    if long and (prefer_long or not short):
+        return dict(gap=2, short=short, long=long - 1)
+    if short:
+        return dict(gap=1, short=short - 1, long=long)
+    return dict(gap=0, short=0, long=0)
+
+
 # Bits of a vertex index are x, y and time. Walk each face as seen from outside.
 _FACES = ((0, 4, 6, 2), (1, 3, 7, 5), (0, 1, 5, 4), (2, 6, 7, 3), (0, 2, 3, 1), (4, 5, 7, 6))
 

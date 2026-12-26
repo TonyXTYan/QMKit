@@ -1285,6 +1285,12 @@ export function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+    nextGap(short, long, preferLong) {
+      for (const n of [short, long]) if (!Number.isInteger(n) || n < 0 || n >= 2 ** 32) throw new RangeError("gap counts must be unsigned 32-bit integers");
+      if (typeof preferLong !== "boolean") throw new RangeError("preferLong must be a boolean");
+      const [gap, a, b] = call(OP.fluid, 19, short, long, Number(preferLong));
+      return { gap, short: a, long: b };
+    },
     worldlines(phases, shape, { periodic = false } = {}) {
       if (shape?.length !== 3 || !Array.from(shape).every(Number.isSafeInteger)) throw new RangeError("shape needs three integer lengths");
       if (typeof periodic !== "boolean") throw new RangeError("periodic must be a boolean");

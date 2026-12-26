@@ -404,6 +404,46 @@ def test_link_stops_at_ambiguous_and_missing_detections(qm):
     assert link([dict(a, x=20)], [b], 1, (10, 3))["links"] == link([a], [b], 1)["links"]
 
 
+def test_next_gap_spends_the_same_budget_at_different_times(qm):
+    for a, b, expected in [(True, False, [0, 2, 3, 4]), (False, True, [0, 1, 3, 4]), (False, False, [0, 1, 2, 4])]:
+        state = dict(short=2, long=1)
+        times = [0]
+        for preference in [a, b, False]:
+            state = qm.fluid.next_gap(**state, prefer_long=preference)
+            times.append(times[-1] + state.pop("gap"))
+        assert times == expected
+        assert qm.fluid.next_gap(**state, prefer_long=True) == dict(gap=0, short=0, long=0)
+    assert qm.fluid.next_gap(2**32 - 1, np.uint32(1), np.bool_(False)) == dict(gap=1, short=2**32 - 2, long=1)
+    for bad in [-1, 0.5, True, 2**32, "1"]:
+        with pytest.raises(ValueError):
+            qm.fluid.next_gap(1, bad, True)
+        with pytest.raises(ValueError):
+            qm.fluid.next_gap(bad, 0, False)
+    with pytest.raises(ValueError):
+        qm.fluid.next_gap(1, 1, 1)
+
+
+def test_extra_picture_can_lose_a_link_when_measurement_error_allows_a_tie(qm):
+    # Two stationary cores at 1 and 5, each localised to within one unit.
+    frames = [[dict(x=x, y=0, sign=1) for x in xs] for xs in [(0, 6), (2, 4), (0, 4)]]
+
+    def follow(rule, short, long):
+        i = t = 0
+        while short or long:
+            step = qm.fluid.next_gap(short, long, True)
+            u = t + step["gap"]
+            partner = {e["i"]: e["j"] for e in rule(frames[t], frames[u], 2)["links"]}
+            if i not in partner:
+                return None
+            i, t = partner[i], u
+            short, long = step["short"], step["long"]
+        return i
+
+    for rule in [qm.fluid.link, qm.fluid.nearest]:
+        assert follow(rule, 0, 1) == 0
+        assert follow(rule, 2, 0) is None
+
+
 def test_nearest_rejects_ties_on_either_end_and_keeps_all_counts(qm):
     nearest = qm.fluid.nearest
     a = dict(x=0, y=0, sign=1)

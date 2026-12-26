@@ -1711,6 +1711,7 @@ fn feedback_op(a: &mut Args) -> Result<Vec<f64>> {
 /// same → x, y and sign of each vortex; 9 a count, scales, has V, V, has loop, loop, ψ → held, up, pressure, beams and loop for each scale; 10 time, most, rate of every
 /// wave but the first, the last density and this one → the loop's potential; 11 side, vortices as in 2, ψ → ψ; 12 time, V, ψ → ψ; 13 a count, k…, has
 /// inside, inside, ψ → as 7, at these k; 14 k… → u, v and the static structure factor at each. 15 ψ → mass, px, py, vx, vy, kinetic, bulk, internal.
+/// 19 short, long, prefer long → gap, remaining short and long counts.
 fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
     fn field<'a>(a: &mut Args<'a>, size: usize) -> Result<Option<&'a [f64]>> {
         Ok(if a.f()? != 0.0 {
@@ -1741,6 +1742,19 @@ fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
             return fluid::walls(&g, a.f()?, a.f()?, a.f()?);
         }
         2 => return Ok(vec![fluid::likeness(&listed(a)?)]),
+        19 => {
+            let mut slots = |name| {
+                u32::try_from(a.whole(name)?).map_err(|_| Error(format!("{name} must fit in u32")))
+            };
+            let (short, long) = (slots("short")?, slots("long")?);
+            let prefer_long = match a.whole("prefer_long")? {
+                0 => false,
+                1 => true,
+                _ => return bad("prefer_long must be a boolean"),
+            };
+            let s = fluid::next_gap(short, long, prefer_long);
+            return Ok(vec![s.gap.into(), s.short.into(), s.long.into()]);
+        }
         16 | 18 => {
             let (before, after, reach) = (listed(a)?, listed(a)?, a.f()?);
             let period = if a.f()? != 0.0 {

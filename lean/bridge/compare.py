@@ -143,6 +143,26 @@ for n, count in ((2, 1), (2, 2), (3, 1), (3, 3), (4, 2)):
          ["monitor", dict(H=split(H), jumps=[split(L) for L in jumps], dt=dt, efficiency=eta.tolist(), drives=[split(F)], hbar=hb, rho=split(rho), record=y.tolist(), drive=[u])])
 
 
+def check_gaps(m, n, flags):
+    def run(qm):
+        short, long, time, result = m, n, 0, []
+        for _ in range(m + n):
+            step = qm.fluid.next_gap(short, long, flags[time])
+            short, long = step["short"], step["long"]
+            time += step["gap"]
+            result.append(step["gap"])
+        return [*result, short, long]
+
+    case(f"observation gaps {m} {n}", [*M.gaps(m, n, flags), 0, 0], run,
+         ["gaps", dict(m=m, n=n, flags=flags)])
+
+
+gap_rng = np.random.default_rng(719)
+for short in range(7):
+    for long in range(7):
+        check_gaps(short, long, gap_rng.choice([True, False], short + 2*long).tolist())
+
+
 def check_links(label, left, right, reach, period=None):
     def picture(v):
         return [dict(x=x, y=y, sign=s) for x, y, s in v]

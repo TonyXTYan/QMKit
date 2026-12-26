@@ -130,6 +130,7 @@ function ofFluid(qm, name, p) {
     if (more === "dt") return result.paths.reduce((dt, path) => dt + path.at(-1)[2] - path[0][2], 0);
     return result[more].length;
   }
+  if (head === "next_gap") return qm.fluid.nextGap(p.short, p.long, p.prefer_long)[more];
   if (head === "link" || head === "nearest") {
     const { links } = qm.fluid[head](p.before, p.after, p);
     return more === "count" ? links.length : links[0][more];
@@ -1786,6 +1787,22 @@ for (const name of wanted) {
     for (const period of [[2, 4], [5, -1], [6], [4, Infinity]]) assert.throws(() => link([], [], { reach: 1, period }), RangeError);
     for (const v of [{ ...a, sign: 0 }, { ...a, y: NaN }]) assert.throws(() => link([], [v], { reach: 1 }), RangeError);
     for (const reach of [0, -1, NaN, Infinity]) assert.throws(() => link([], [], { reach }), RangeError);
+  });
+
+  test(`${name}: choosing gaps uses exactly the available intervals`, () => {
+    const { nextGap } = qm.fluid;
+    let short = 3, long = 2, time = 0;
+    for (const prefer of [false, true, true, true, true]) {
+      const step = nextGap(short, long, prefer);
+      time += step.gap;
+      ({ short, long } = step);
+      assert.equal(time + short + 2 * long, 7);
+    }
+    assert.equal(time, 7);
+    assert.deepEqual(nextGap(short, long, false), { gap: 0, short: 0, long: 0 });
+    assert.deepEqual(nextGap(0, 2 ** 32 - 1, false), { gap: 2, short: 0, long: 2 ** 32 - 2 });
+    for (const bad of [-1, 0.5, true, 2 ** 32, "1"]) assert.throws(() => nextGap(bad, 1, false), RangeError);
+    assert.throws(() => nextGap(1, 1, 1), RangeError);
   });
 
   test(`${name}: nearest requires strict minima at both ends, including across a seam`, () => {

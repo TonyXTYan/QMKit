@@ -43,6 +43,24 @@ function likeness(vortices)
 end
 
 """
+    next_gap(short, long, prefer_long)
+
+Use a two-unit gap if preferred and available, or if only long gaps remain.
+Return the gap and the remaining counts. A gap of zero ends the block.
+"""
+function next_gap(short, long, prefer_long)
+    all(n -> n isa Integer && !(n isa Bool) && 0 <= n <= typemax(UInt32), (short, long)) ||
+        invalid("gap counts must be unsigned 32-bit integers")
+    prefer_long isa Bool || invalid("prefer_long must be a boolean")
+    short, long = Int64(short), Int64(long)
+    if long > 0 && (prefer_long || short == 0)
+        return (gap = 2, short = short, long = long - 1)
+    end
+    short > 0 && return (gap = 1, short = short - 1, long = long)
+    return (gap = 0, short = 0, long = 0)
+end
+
+"""
     link(before, after, reach; period = nothing)
 
 Link vortices of the same sign within reach when each is the other's only candidate. Give both lengths for a periodic grid.

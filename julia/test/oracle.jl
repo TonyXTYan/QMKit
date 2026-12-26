@@ -68,6 +68,10 @@ function fluid(name, p)
         name == "worldlines.dt" && return sum(path -> last(path)[3] - first(path)[3], lines.paths; init = 0.0)
         return length(getproperty(lines, Symbol(chopprefix(name, "worldlines."))))
     end
+    if startswith(name, "next_gap.")
+        step = qm.Fluid.next_gap(p["short"], p["long"], p["prefer_long"])
+        return getproperty(step, Symbol(chopprefix(name, "next_gap.")))
+    end
     if startswith(name, "link.") || startswith(name, "nearest.")
         vortices(key) = [(x = v["x"], y = v["y"], sign = v["sign"]) for v in p[key]]
         rule, field = split(name, '.')
