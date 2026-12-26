@@ -53886,13 +53886,34 @@ function forceKey(forces, hue, ink) {
   for (const f of forces) by.set(hue(f.name) ?? ink, [...(by.get(hue(f.name) ?? ink) ?? []), f.short]);
   return [...by].map(([colour, names]) => [colour, names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]]);
 }
-const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: ["h", "i", "j"], bar: "k", ink: "l" }; // to measure a key without a style
+const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: ["h", "i", "j"], bar: "k", ink: "l", soft: "m" }; // to measure a key without a style
+/** What dark matter of each kind is, for the scheme by particle, and what it feels besides gravity, for that by force: the group and the place of a hue, or null for none, and words. */
+const ODD = [null, "dark matter, no kind that we have"]; // as such a particle is grey in the other pictures too
+const FEELS = [["carriers", 2], "dark matter feels the weak force"];
+const ALONE = [null, "dark matter feels only gravity"];
+const DARKS = {
+  triplet: [ODD, FEELS], doublet: [[["matter", 2], "dark matter, neutral as a neutrino"], FEELS], sterile: [[["matter", 2], "dark matter, a neutrino"], ALONE], axion: [[["carriers", 3], "dark matter, a scalar"], [null, "dark matter feels hardly more than gravity"]],
+  portal: [[["carriers", 3], "dark matter, a scalar"], [["carriers", 3], "dark matter meets the Higgs field"]], hidden: [ODD, [null, "dark matter feels a force of its own"]],
+};
+/**
+ * A scheme for a galaxy that turns: `shines` the colour of its stars and its gas, `dark` that of its halo, or null for grey, and the key. By weight stars and gas are nearly all quarks.
+ * They shine as they feel the electromagnetic force, and have charged particles inside, though each has no charge as a whole.
+ */
+function galaxyHues(colours, galaxy, theme) {
+  const { matter, carriers, steps, bar, soft } = theme;
+  const [shines, words] = { particles: [matter[0], "stars and gas, by weight quarks"], forces: [carriers[0], "stars and gas shine by the electromagnetic force"], charge: [steps[2], "stars and gas have charges inside"] }[colours] ?? [];
+  if (!shines) return null;
+  const halo = galaxy?.dark ? (colours === "charge" ? [["bar"], "dark matter has no electric charge"] : DARKS[galaxy.given.dark][colours === "forces" ? 1 : 0]) : null;
+  const dark = !halo?.[0] ? null : halo[0][0] === "bar" ? bar : theme[halo[0][0]][halo[0][1]];
+  return { shines, dark, key: [[shines, words], ...(halo ? [[dark ?? soft, halo[1]]] : [])] };
+}
 /**
  * A scheme in a style, for one of the three pictures, or null for none: `states(field)` the colour of each state or null for all, `force(name)` that of a force or null, `felt` whether
- * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour.
+ * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour. For a galaxy it is what `galaxyHues` gives.
  */
-function huesOf({ params: { colours, show }, frame: { forces }, theme = PLAIN }) {
-  if (show === "clumping" || show === "galaxy") return null; // nothing there is a particle of this universe
+function huesOf({ params: { colours, show }, frame: { forces, galaxy }, theme = PLAIN }) {
+  if (show === "galaxy") return galaxyHues(colours, galaxy, theme);
+  if (show === "clumping") return null; // nothing there is a particle of this universe
   const { matter, carriers, steps, bar, ink } = theme;
   const force = (name) => carriers[LIKE[name]] ?? null;
   const states = (f, by) => { const all = statesOf(f, forces).map(by); return all.some((it) => it) ? all : null; };
@@ -55844,8 +55865,9 @@ function fits(c, text, wide) {
 }
 const between = (radii, list, r) => { const k = min(max(radii.findIndex((it) => it >= r), 1), radii.length - 1); const s = min(max((r - radii[k - 1]) / (radii[k] - radii[k - 1]), 0), 1); return list[k - 1] + s * (list[k] - list[k - 1]); };
 
+const parts = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
 /** One galaxy, seen from straight above. */
-function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
+function turning(c, g, which, [cx, cy, r], { theme, hues, keep, small, at }) {
   const scale = r / (g.edge * FULLER);
   const X = (x) => cx + x * scale;
   const Y = (y) => cy - y * scale;
@@ -55853,13 +55875,14 @@ function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
     const n = 72;
     const shade = (d) => { const k = min((d / g.edge) * (g.column.length - 1), g.column.length - 1); const a = floor(min(k, g.column.length - 2)); return log10(g.column[a][1]) * (1 - (k - a)) + log10(g.column[a + 1][1]) * (k - a); };
     pixels(c, {
-      width: n, height: n, at: [cx - r, cy - r, 2 * r, 2 * r], keep: (keep.shade ??= {}), key: `${theme.name} ${g.galaxy} ${g.column.map(([, v]) => v.toPrecision(3)).join()}`,
+      width: n, height: n, at: [cx - r, cy - r, 2 * r, 2 * r], keep: (keep.shade ??= {}), key: `${theme.name} ${hues?.dark} ${g.galaxy} ${g.column.map(([, v]) => v.toPrecision(3)).join()}`,
       fill: (data) => {
+        const halo = hues?.dark ? parts(hues.dark) : null;
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
           const d = hypot((i + 0.5) / n - 0.5, (j + 0.5) / n - 0.5) * 2;
           const o = 4 * (j * n + i);
           const s = min(max(0.13 * (shade(d * g.edge * FULLER) - 0.6), 0), 0.42) * min(max((1 - d) * 12, 0), 1); // each factor of ten is a step
-          for (let q = 0; q < 3; q++) data[o + q] = theme.tone(q, s);
+          for (let q = 0; q < 3; q++) data[o + q] = halo ? theme.tone(q, 0) * (1 - 1.5 * s) + halo[q] * 1.5 * s : theme.tone(q, s);
           data[o + 3] = 255;
         }
       },
@@ -55879,10 +55902,12 @@ function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
       c.lineTo(X(x) + 0.8, Y(y));
     }
     c.setLineDash([]);
-    c.strokeStyle = gas ? theme.rule : theme.soft;
+    c.strokeStyle = hues?.shines ?? (gas ? theme.rule : theme.soft);
+    c.globalAlpha = hues ? (gas ? 0.4 : 0.85) : 1;
     c.lineWidth = gas ? 1 : small ? 1.1 : 1.5;
     c.stroke();
   }
+  c.globalAlpha = 1;
   if (at !== null) disc(c, cx, cy, at * scale, null, theme.rule, 1);
   c.globalAlpha = max(g.age, 0.05);
   if (which === "made") {
@@ -55899,14 +55924,15 @@ function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
 }
 
 function drawGalaxy(c, state) {
-  const { frame: { galaxy: g }, theme, keep = {} } = state;
+  const { frame: { galaxy: g }, theme, hues = null, keep = {} } = state;
+  const [shines, dark] = [hues?.shines ?? theme.soft, hues?.dark ?? theme.soft];
   if (!g) return;
   const { discs, plot, small } = placed(state);
   const at = keep.at ?? null;
   const [title, line] = [named(g.given), small ? 11 : 12];
   [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
     const [x, y, r] = discs[k];
-    turning(c, g, which, discs[k], { theme, keep, small, at });
+    turning(c, g, which, discs[k], { theme, hues, keep, small, at });
     const wide = 2 * r + (small ? 4 : 12);
     c.textAlign = "center";
     c.font = `${small ? 12 : 14}px ${SANS}`;
@@ -55934,8 +55960,8 @@ function drawGalaxy(c, state) {
   c.clip();
   const curve = (list, ...style) => polyline(c, g.radii.map((r, k) => [X(r), Y(list[k])]), ...style);
   const alone = g.dark || g.given.gravity !== "einstein";
-  if (alone) curve(g.shines, theme.soft, 1.5, DASHED);
-  if (g.dark) curve(g.dark, theme.soft, 1.5, DOTTED);
+  if (alone) curve(g.shines, shines, hues ? 2 : 1.5, DASHED);
+  if (g.dark) curve(g.dark, dark, hues ? 2 : 1.5, DOTTED);
   if (!g.gone) curve(g.theory, theme.strong, 2.5);
   for (const [r, v, e] of g.points) {
     if (g.points.length < 40 || !small) polyline(c, [[X(r), Y(v - e)], [X(r), Y(v + e)]], theme.ink, 1);
@@ -55957,7 +55983,7 @@ function drawGalaxy(c, state) {
   }
   c.restore();
   c.font = `${line}px ${SANS}`;
-  const list = [["this theory", theme.strong, 2.5], ...(alone ? [["stars and gas alone", theme.soft, 1.5, DASHED]] : []), ...(g.dark ? [["dark matter alone", theme.soft, 1.5, DOTTED]] : [])];
+  const list = [["this theory", theme.strong, 2.5], ...(alone ? [["stars and gas alone", shines, hues ? 2 : 1.5, DASHED]] : []), ...(g.dark ? [["dark matter alone", dark, hues ? 2 : 1.5, DOTTED]] : [])];
   c.textAlign = "left";
   disc(c, px + 4, py - 13, small ? 1.8 : 2.3, theme.paper, theme.ink, 1.1);
   c.fillStyle = theme.ink;
@@ -58091,7 +58117,7 @@ const it_ = define({
   thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
   params: {
     show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"], ["galaxy", "Galaxy"]], "balance"),
-    colours: choice("Colours", SCHEMES, "plain", { look: true, ...beside("balance", "forces", "lagrangian", "groups") }),
+    colours: choice("Colours", SCHEMES, "plain", { look: true, ...beside("balance", "forces", "lagrangian", "groups", "galaxy") }),
     universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe, beside("balance", "forces", "lagrangian", "groups")),
     dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark, beside("balance", "lagrangian", "galaxy")),
     gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity, beside("forces", "lagrangian", "galaxy")),
@@ -58213,7 +58239,7 @@ const it_ = define({
     ["What the galaxy can't tell", "The mass of a dark halo is fitted to the speeds, and its shape comes from simulations, so a good fit shows that a halo could be there and not that it is. All heavy and slow kinds of dark matter give the same curve. With MOND nothing is fitted. An error in the distance or the tilt of a galaxy moves the whole curve, and isn't in the bars. A disc is weighed as it is with Einstein's gravity, and as if it were a ball in the other theories."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
-    ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has."],
+    ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has. In the galaxy, stars and gas have one colour and dark matter another: by weight stars are nearly all quarks, and they shine because they have charges inside."],
     ["Everything left-handed", "All matter is written as left-handed fields. A right-handed electron appears as its antiparticle, eᶜ, which is left-handed and has the opposite charge. This is only a way of writing, but it makes one list of everything."],
     ["Why these charges?", "Take away the leptons and try to level the scales again. With the quarks fixed there is hardly any choice: one pair with the charge −1/2 and one lone particle with +1. That is why an atom of hydrogen is neutral. The quarks know nothing of the electron, but the scales tie the two together."],
     ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order 1/α is a straight line against the logarithm of energy, and b in the figures is its slope, times 2π and turned over. In our universe the three lines come close to each other and miss."],

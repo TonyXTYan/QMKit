@@ -412,7 +412,7 @@ test("what a scheme can't tell stays grey", () => {
   assert.equal(huesOf({ params: { colours: "plain", show: "balance" }, frame: U.judge(ours), theme: themes.dark }), null);
 });
 test("a scheme shows in every picture and both styles with its key, and only then is there a colour", () => {
-  for (const [colours] of SCHEMES) for (const theme of Object.values(themes)) for (const show of ["balance", "forces", "lagrangian", "groups"]) for (const id of ["ours", "patisalam", "extra", "empty"]) for (const [w, h] of [[1100, 640], [360, 520]]) {
+  for (const [colours] of SCHEMES) for (const theme of Object.values(themes)) for (const show of ["balance", "forces", "lagrangian", "groups", "galaxy"]) for (const id of ["ours", "patisalam", "extra", "empty"]) for (const [w, h] of [[1100, 640], [360, 520]]) {
     const it = make({ universe: id, colours, show });
     it.seek(30);
     const state = { frame: it.frame, params: it.params, t: 30, w, h, theme, keep: {}, hands: true, still: false, head: 0, room: 0, ratio: 1 };
@@ -427,6 +427,18 @@ test("a scheme shows in every picture and both styles with its key, and only the
     for (const hue of here) assert.ok(key.some(([it]) => it === hue), `${what}: a colour without a word`);
     if (id !== "empty") assert.ok(here.some((hue) => svg.split(hue).length > 2), `${what}: only the key has a colour`);
     assert.ok(keyHigh(state) < 0.16 * h, what);
+  }
+});
+test("in the galaxy dark matter has the hue that its particle has in the other pictures, and stars have another", () => {
+  const theme = themes.dark;
+  for (const dark of ["triplet", "doublet", "sterile", "axion", "portal", "hidden"]) {
+    const hues = (colours, show, more) => { const it = make({ dark, colours, show, ...more }); it.seek(30); return [huesOf({ params: it.params, frame: it.frame, theme }), it.frame]; };
+    const [there, frame] = hues("particles", "balance");
+    const own = there.states(frame.fields.find((f) => f.id === { axion: "a", portal: "S", sterile: "N" }[dark] || (!["axion", "portal", "sterile"].includes(dark) && f.id === "χ")));
+    const [here] = hues("particles", "galaxy");
+    if (here.dark) assert.ok(own.includes(here.dark), dark); else assert.equal(own, null, dark);
+    assert.equal(here.shines, theme.matter[0]);
+    for (const [colours] of SCHEMES.slice(1)) { const [it] = hues(colours, "galaxy"); assert.notEqual(it.shines, it.dark); assert.equal(it.key.length, 2); assert.equal(hues(colours, "galaxy", { gravity: "none" })[0].key.length, 1, "no halo without gravity"); }
   }
 });
 

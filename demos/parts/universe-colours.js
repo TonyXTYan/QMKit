@@ -89,13 +89,34 @@ function forceKey(forces, hue, ink) {
   for (const f of forces) by.set(hue(f.name) ?? ink, [...(by.get(hue(f.name) ?? ink) ?? []), f.short]);
   return [...by].map(([colour, names]) => [colour, names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]]);
 }
-const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: ["h", "i", "j"], bar: "k", ink: "l" }; // to measure a key without a style
+const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: ["h", "i", "j"], bar: "k", ink: "l", soft: "m" }; // to measure a key without a style
+/** What dark matter of each kind is, for the scheme by particle, and what it feels besides gravity, for that by force: the group and the place of a hue, or null for none, and words. */
+const ODD = [null, "dark matter, no kind that we have"]; // as such a particle is grey in the other pictures too
+const FEELS = [["carriers", 2], "dark matter feels the weak force"];
+const ALONE = [null, "dark matter feels only gravity"];
+const DARKS = {
+  triplet: [ODD, FEELS], doublet: [[["matter", 2], "dark matter, neutral as a neutrino"], FEELS], sterile: [[["matter", 2], "dark matter, a neutrino"], ALONE], axion: [[["carriers", 3], "dark matter, a scalar"], [null, "dark matter feels hardly more than gravity"]],
+  portal: [[["carriers", 3], "dark matter, a scalar"], [["carriers", 3], "dark matter meets the Higgs field"]], hidden: [ODD, [null, "dark matter feels a force of its own"]],
+};
+/**
+ * A scheme for a galaxy that turns: `shines` the colour of its stars and its gas, `dark` that of its halo, or null for grey, and the key. By weight stars and gas are nearly all quarks.
+ * They shine as they feel the electromagnetic force, and have charged particles inside, though each has no charge as a whole.
+ */
+function galaxyHues(colours, galaxy, theme) {
+  const { matter, carriers, steps, bar, soft } = theme;
+  const [shines, words] = { particles: [matter[0], "stars and gas, by weight quarks"], forces: [carriers[0], "stars and gas shine by the electromagnetic force"], charge: [steps[2], "stars and gas have charges inside"] }[colours] ?? [];
+  if (!shines) return null;
+  const halo = galaxy?.dark ? (colours === "charge" ? [["bar"], "dark matter has no electric charge"] : DARKS[galaxy.given.dark][colours === "forces" ? 1 : 0]) : null;
+  const dark = !halo?.[0] ? null : halo[0][0] === "bar" ? bar : theme[halo[0][0]][halo[0][1]];
+  return { shines, dark, key: [[shines, words], ...(halo ? [[dark ?? soft, halo[1]]] : [])] };
+}
 /**
  * A scheme in a style, for one of the three pictures, or null for none: `states(field)` the colour of each state or null for all, `force(name)` that of a force or null, `felt` whether
- * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour.
+ * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour. For a galaxy it is what `galaxyHues` gives.
  */
-export function huesOf({ params: { colours, show }, frame: { forces }, theme = PLAIN }) {
-  if (show === "clumping" || show === "galaxy") return null; // nothing there is a particle of this universe
+export function huesOf({ params: { colours, show }, frame: { forces, galaxy }, theme = PLAIN }) {
+  if (show === "galaxy") return galaxyHues(colours, galaxy, theme);
+  if (show === "clumping") return null; // nothing there is a particle of this universe
   const { matter, carriers, steps, bar, ink } = theme;
   const force = (name) => carriers[LIKE[name]] ?? null;
   const states = (f, by) => { const all = statesOf(f, forces).map(by); return all.some((it) => it) ? all : null; };

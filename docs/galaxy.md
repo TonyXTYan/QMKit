@@ -34,6 +34,14 @@ How far each curve is from the measured one, in km/s (the root of the mean squar
 
 **The dots** stand where the light of the disc is. The fainter ones for gas are spread evenly, not as the gas is. Shade is all dark matter along the line of sight, a step for each factor of ten.
 
+**"Colours"** has the schemes of [the Standard Model lab](standard-model.md), in the same hues.
+
+| Scheme | Stars and gas | Dark matter |
+|---|---|---|
+| By particle | quarks, which are nearly all of their weight | as its particle is in the other pictures: a neutrino, a scalar, or grey for a kind that we don't have, such as a triplet |
+| By force | the electromagnetic force, by which they shine | the weak force if it feels it, the Higgs field for a scalar that only that knows, and grey for what feels next to nothing but gravity |
+| By electric charge | that of an electron, as they have charges inside, though none as a whole | none |
+
 ## An orbit
 
 A star on a circle has $v^2 = r g$, where $g$ is the pull inwards. If mass lies in shells, only what is within the orbit pulls:
