@@ -10,6 +10,10 @@ import * as U from "../../../demos/parts/universe.js";
 import { anomalies, beta, run as flow, theory } from "../../../js/gauge.js";
 import { charted, draw, hand, layout, places, scaled } from "../../../demos/parts/universe-view.js";
 import { SCHEMES, huesOf, keyHigh, statesOf } from "../../../demos/parts/universe-colours.js";
+import { DARK, GRAVITY, LARGE, axionMass, massiveEnd, reaches, sizeOf, weakness, withDark, withoutDark } from "../../../demos/parts/universe-dark.js";
+import { about, arranged, forceFor, told } from "../../../demos/parts/universe-groups.js";
+import * as C from "../../../demos/parts/clumping.js";
+import { randomFrom } from "../../../demos/kit/run.js";
 import { Recorder } from "../../../demos/kit/draw.js";
 import { themes } from "../../../demos/kit/style.js";
 import demo from "../../../demos/universe.js";
@@ -408,7 +412,7 @@ test("what a scheme can't tell stays grey", () => {
   assert.equal(huesOf({ params: { colours: "plain", show: "balance" }, frame: U.judge(ours), theme: themes.dark }), null);
 });
 test("a scheme shows in every picture and both styles with its key, and only then is there a colour", () => {
-  for (const [colours] of SCHEMES) for (const theme of Object.values(themes)) for (const show of ["balance", "forces", "lagrangian"]) for (const id of ["ours", "patisalam", "extra", "empty"]) for (const [w, h] of [[1100, 640], [360, 520]]) {
+  for (const [colours] of SCHEMES) for (const theme of Object.values(themes)) for (const show of ["balance", "forces", "lagrangian", "groups"]) for (const id of ["ours", "patisalam", "extra", "empty"]) for (const [w, h] of [[1100, 640], [360, 520]]) {
     const it = make({ universe: id, colours, show });
     it.seek(30);
     const state = { frame: it.frame, params: it.params, t: 30, w, h, theme, keep: {}, hands: true, still: false, head: 0, room: 0, ratio: 1 };
@@ -466,4 +470,174 @@ test("the controls on the site follow the universe and change it", async () => {
   assert.equal(view.shown.frame.universe.group.X, "U(1)");
   view.destroy();
   settle?.();
+});
+
+// --- dark matter and gravity ------------------------------------------------------------------------------------------------------------------
+test("each kind of dark matter comes into every universe that has room for it, tips nothing and goes again without a trace", () => {
+  for (const id of Object.keys(U.UNIVERSES)) for (const which of Object.keys(DARK)) {
+    const before = U.universe(id);
+    const { universe, missing } = withDark(before, which);
+    if (missing) { assert.deepEqual(universe, before); assert.ok(id !== "ours", `${which} belongs to ours: ${missing}`); continue; }
+    const [was, now] = [U.judge(before), U.judge(universe)];
+    assert.equal(now.free, was.free, `${id}, ${which}`);
+    for (const c of was.conditions) if (c.kind !== "global") assert.equal(now.conditions.find((it) => it.id === c.id).sum, c.sum, `${id}, ${which}: ${c.id}`);
+    assert.deepEqual(plain(withoutDark(universe, which)), plain(before), `${id}, ${which}`);
+    if (id === "ours" && which !== "none") assert.ok(now.fields.some((f) => ["could", "hardly"].includes(f.dark.grade)), which);
+  }
+});
+test("dark is what has no electric charge and no colour, and nothing that we know is", () => {
+  const grade = (spec, scalar = false) => { const { universe, id } = U.add(U.universe("ours"), spec, { scalar }); return U.judge(universe).fields.find((f) => f.id === id).dark.grade; };
+  for (const f of U.judge(U.universe("ours")).fields) assert.equal(f.dark.grade, "no", f.id);
+  // [representation of the weak force, hypercharge]: T₃ + Y is 0 for one of the states only if Y is one of its T₃.
+  for (const [weak, Y, is] of [["1", "0", "could"], ["1", "1", "no"], ["1", "1/6", "no"], ["2", "1/6", "no"], ["2", "3/2", "no"], ["2", "1/2", "hardly"], ["3", "0", "could"], ["3", "1", "hardly"], ["3", "2", "no"], ["3", "1/2", "no"], ["4", "1/2", null], ["5", "0", null]]) {
+    if (is) assert.equal(grade({ weak, Y }), is, `${weak}, ${Y}`);
+    if (Number(weak) < 4) assert.equal(grade({ colour: "3", weak, Y }), "no", "nothing with a colour");
+  }
+  assert.equal(grade({}, true), "could");
+  assert.deepEqual(U.judge(U.removeForce(U.universe("ours"), "Y")).fields.map((f) => f.dark), Array(6).fill(null), "without electric charge nobody can say");
+  const extra = U.judge(U.universe("neutrinos")).fields;
+  assert.equal(extra.find((f) => f.id === "νᶜ").dark.grade, "could", "it feels nothing of ours");
+});
+test("a mass of its own bends a line where it starts to count, and goes where the symmetry no longer allows it", () => {
+  const { universe: u } = withDark(U.universe("ours"), "triplet");
+  const weak = U.judge(u).forces.find((f) => f.name === "weak");
+  assert.deepEqual([weak.b, weak.later], ["−19/6", { b: "−11/6", from: "2.86 TeV" }]);
+  assert.equal(U.change(u, "χ", { Y: "1" }).fermions.χ.mass, undefined);
+  assert.equal(U.change(u, "χ", { copies: 2 }).fermions.χ.mass, 2860);
+  const pair = withDark(U.universe("ours"), "doublet").universe;
+  assert.equal(U.remove(pair, "χ").fermions.χᶜ.mass, undefined, "one of a pair can't have it alone");
+  assert.equal(U.families(pair, 1, 4).fermions.χ.copies, undefined, "no part of a family");
+  // Through the lab: chosen after a hand has changed the universe, and changed again.
+  const it = make();
+  it.act("move", "eᶜ", "Y", "7/6");
+  for (const dark of ["axion", "hidden", "none"]) it.set({ dark });
+  assert.deepEqual([Object.keys(it.frame.universe.fermions).join(), Object.keys(it.frame.universe.group).join(), it.frame.universe.fermions.eᶜ.Y], ["q,uᶜ,dᶜ,ℓ,eᶜ", "colour,weak,Y", "7/6"]);
+  const none = make({ universe: "georgi", dark: "triplet" });
+  none.seek(20);
+  assert.match(demo.tell(none.frame, none.params).story, /can't be here: it needs our weak force/);
+});
+test("gravity grows with the square of the energy, and in more dimensions as published", () => {
+  near(weakness("einstein", 3), (1.22089e19 / 1e3) ** 2, 1e22);
+  near(weakness("einstein", 17) / weakness("einstein", 18), 100, 1e-9);
+  near(reaches("einstein", 1), Math.log10(1.22089e19), 1e-9);
+  // ATLAS gives 3.8 µm as the largest radius of two extra dimensions for its limit of 11.2 TeV (Particle Data Group, 2026).
+  near(sizeOf(2) * 1.97327e-16, 3.8e-6, 0.05e-6, "R, in metres");
+  for (let n = 2; n <= 6; n++) {
+    assert.ok(reaches("extra", 1, n) > Math.log10(LARGE[n]) && reaches("extra", 1, n) < Math.log10(2 * LARGE[n]), `strong near its own scale for ${n}`);
+    near(Math.log10(weakness("extra", 3, n) / weakness("extra", 4, n)), n + 2, 1e-6, "it grows as E to the n + 2");
+  }
+  near(massiveEnd(), 9.65e-16, 1e-18);
+  near(axionMass(1e12), 5.7e-15, 1e-27);
+  for (const which of ["none", "massive", "mond"]) assert.equal(weakness(which, 10), null);
+});
+test("without gravity its scales are gone and no others, and each theory of gravity has its lines and its words", () => {
+  for (const id of Object.keys(U.UNIVERSES)) {
+    const [has, not] = ["einstein", "none"].map((gravity) => U.judge(U.universe(id), { gravity }));
+    assert.deepEqual(plain(not.conditions), plain(has.conditions.filter((c) => c.kind !== "gravity")), id);
+  }
+  const u = U.universe("ours");
+  u.fermions = { a: { Y: "3" }, b: { Y: "4" }, c: { Y: "5" }, d: { Y: "-6" } }; // 27 + 64 + 125 = 216, and 3 + 4 + 5 is not 6
+  assert.deepEqual([U.judge(u).free, U.judge(u, { gravity: "none" }).free], [false, true], "only gravity forbids it");
+  for (const gravity of Object.keys(GRAVITY)) for (const dimensions of [2, 5]) {
+    const j = U.judge(U.universe("ours"), { gravity, dimensions });
+    assert.equal(j.gravity.points === null, !GRAVITY[gravity].chart);
+    assert.ok(GRAVITY[gravity].chart || gravity === "none" || j.gravity.why);
+    const text = U.latex(j);
+    assert.doesNotMatch(text, /[^\x20-\x7e\n]/u, gravity);
+    for (const [open, close] of ["{}", "()"]) assert.equal(text.split(open).length, text.split(close).length, `${gravity}: ${text}`);
+  }
+});
+
+// --- all symmetry groups -------------------------------------------------------------------------------------------------------------------------
+test("the chart has every simple group with up to eight charges once, with its bosons, and says which are the same", () => {
+  const state = { frame: { ...U.judge(U.universe("ours")), group: null }, w: 1000, h: 700, hands: true };
+  const names = arranged(state).cells.map((c) => c.name);
+  assert.equal(new Set(names).size, names.length);
+  const real = names.filter((n) => !about(n).same);
+  assert.equal(real.length, 32); // U(1), then 8 of SU, 6 of SO(odd), 7 of Sp, 5 of SO(even) and five more
+  const key = (n) => { const { nodes, bonds } = about(n); return JSON.stringify([nodes.length, about(n).bosons, nodes.reduce((s, v) => s + v, 0), bonds.length]); };
+  assert.equal(new Set(real.map(key)).size, real.length, "no two of them alike");
+  const n = (name) => Number(name.match(/\d+/u)[0]);
+  for (const name of real) {
+    const { bosons, nodes, bonds, rank } = about(name);
+    const known = name.startsWith("SU") ? n(name) ** 2 - 1 : name.startsWith("SO") ? (n(name) * (n(name) - 1)) / 2 : name.startsWith("Sp") ? (n(name) * (n(name) + 1)) / 2 : { "U(1)": 1, G2: 14, F4: 52, E6: 78, E7: 133, E8: 248 }[name];
+    assert.equal(bosons, known, name);
+    if (name !== "U(1)") assert.deepEqual([nodes.length, bonds.length], [rank, rank - 1], `${name}: a tree`);
+  }
+  assert.deepEqual(names.filter((it) => about(it).chiral && !about(it).same), ["U(1)", "SU(3)", "SU(4)", "SU(5)", "SU(6)", "SU(7)", "SU(8)", "SU(9)", "SO(10)", "SO(14)", "E6"]);
+  for (const name of names) {
+    assert.ok(told(name).length > 40, name);
+    const { same: other } = about(name);
+    const kind = forceFor(name);
+    if (kind) { const u = U.addForce(U.universe("ours"), kind).universe; assert.ok(U.judge(u).forces.length === 4, name); }
+    if (other && kind && kind !== "U(1)") assert.equal(plain(U.judge(U.addForce(U.universe("empty"), name).universe).forces.find((f) => f.name === "A").bosons), about(kind).bosons, `${name} is ${other}`);
+  }
+});
+test("a hand and the keys pick a group and add it as a force", () => {
+  for (const size of [[960, 640], [390, 540]]) {
+    const b = bench({ show: "groups" }, size);
+    const { cells } = arranged(b.state());
+    const [x, y, w, h] = cells.find((c) => c.name === "SO(6)").box;
+    b.drag([x + w / 2, y + h / 2], [x + w / 2, y + h / 2]);
+    assert.equal(b.it.frame.group, "SO(6)");
+    assert.match(demo.tell(b.it.frame, b.it.params).story, /SO\(6\) and SU\(4\) are one symmetry/);
+    const [bx, by, bw, bh] = arranged(b.state()).button;
+    b.drag([bx + bw / 2, by + bh / 2], [bx + bw / 2, by + bh / 2]);
+    assert.equal(b.it.frame.universe.group.A, "SU(4)");
+    const key = (k) => hand.key(k, b.state(), b.view);
+    for (const k of ["ArrowDown", "ArrowLeft", "Enter"]) key(k); // from SO(6) to the row below, where the third place is empty
+    assert.ok(Object.keys(b.it.frame.universe.group).length <= 5);
+    key("Escape");
+    assert.equal(b.it.frame.group, null);
+  }
+});
+
+// --- matter that clumps ----------------------------------------------------------------------------------------------------------------------------
+test("the age of the universe, and of the moment when light let the gas go, are those of Planck's cosmos", () => {
+  near(C.age(C.kind(true), 1), 13.79, 0.02);
+  near(C.age(C.kind(true), C.FREE) * 1e6, 372, 4);
+  near(Math.log10(1 / C.EQUAL), Math.log10(3400), 0.005);
+});
+test("faint ripples grow as they should", () => {
+  // Without gas, light and dark matter: 1 + 3a/2a₌, as tests/symbolic/universe-dark.py derives.
+  const only = { dark: 1, gas: 0, light: 1e-3, empty: 0 };
+  const y = (a) => 1 + (1.5 * a) / 1e-3;
+  const from = 1e-5;
+  near(C.grown(only, { from, to: 0.9, dark: [y(from), y(from) - 1] }).dark[0] / y(0.9), 1, 2e-3);
+  // The strongest ripples of a universe without dark matter, for each unit of ln k: the program CAMB gives 0.005 for them, and they have to stay far below 1.
+  let most = 0;
+  for (let k = 0.004; k < 2; k *= 1.02) { const s = C.swinging(k); most = Math.max(most, C.COSMOS.first * (k / 0.05) ** (C.COSMOS.tilt - 1) * C.grown(C.kind(false), { from: C.FREE, gas: [s.ripple, s.growth] }, 0.05).gas[0] ** 2); }
+  assert.ok(most > 0.004 && most < 0.012, `${most}`);
+  // And of ours, against CAMB: Δ² at these wavenumbers in 1/Mpc.
+  for (const [k, want] of [[0.063, 0.2642], [0.126, 0.7365], [0.25, 1.56], [0.5, 2.855]]) near(C.strengthNow(k) / want, 1, 0.1, `k = ${k}`);
+});
+test("particles on the mesh follow the same growth while they are faint, and keep their momentum", () => {
+  const n = 64;
+  const it = new C.Clumping(randomFrom(2), { n });
+  // Fainter by a thousand, so that nothing closes in: one lattice wave after the other keeps to the sums above.
+  const { cloud } = it.with.clouds[0];
+  for (const [p, axis] of [[cloud.x, 0], [cloud.y, 1]]) for (let i = 0; i < n * n; i++) { const home = ((axis ? Math.floor(i / n) : i % n) + 1) / n; const d = p[i] - home; p[i] = home + 1e-3 * (d - Math.round(d)); }
+  for (const v of [cloud.u, cloud.v]) for (let i = 0; i < n * n; i++) v[i] *= 1e-3;
+  const wave = (c) => { const m = new Float64Array(n * n); c.onto(m, n, 1); let [a, b] = [0, 0]; for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) { a += m[j * n + k] * Math.cos((2 * Math.PI * k) / n); b += m[j * n + k] * Math.sin((2 * Math.PI * k) / n); } return Math.hypot(a, b); };
+  const first = wave(cloud);
+  it.to(1);
+  const y = 1; // light and matter weigh the same at the start
+  const grew = C.grown(C.kind(true), { from: C.EQUAL, dark: [1 + 1.5 * y, 1.5 * y] });
+  near(wave(cloud) / first / (grew.dark[0] / 2.5), 1, 0.005, "dark matter");
+  near(wave(it.with.clouds[1].cloud) / first / (grew.gas[0] / 2.5), 1, 0.005, "gas");
+  const drift = (c) => Math.hypot(c.u.reduce((s, v) => s + v, 0), c.v.reduce((s, v) => s + v, 0)) / c.u.reduce((s, v) => s + Math.abs(v), 0);
+  assert.ok(drift(it.with.clouds[1].cloud) < 1e-9, "nothing pushes itself along");
+});
+test("with dark matter there are clumps today and without hardly a ripple, for any sky, and however time is cut", () => {
+  for (const seed of [1, 2, 3]) {
+    const it = run("universe", { show: "clumping" }, { seed });
+    it.seek(C.FILM);
+    const { rough, a, seen } = it.frame.clumps;
+    near(a, 1, 1e-6);
+    assert.ok(rough.gas > 2 && rough.bare < 0.1, JSON.stringify(rough));
+    for (const mesh of Object.values(seen)) near(mesh.reduce((s, v) => s + v, 0) / mesh.length, 1, 1e-3, "no matter is lost");
+    assert.match(demo.tell(it.frame, it.params).story, /^Today\. With dark matter/);
+  }
+  const [one, many] = [1, 40].map((parts) => { const it = run("universe", { show: "clumping" }, { seed: 4 }); for (let k = 1; k <= parts; k++) it.seek((6 * k) / parts); return it.frame.clumps; });
+  assert.deepEqual(Array.from(one.seen.gas), Array.from(many.seen.gas));
 });

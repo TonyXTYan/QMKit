@@ -2,6 +2,7 @@
 // and the numbers and the file for those who want them. Plain elements, in the site's own style. Only the site calls this, so it is also what keeps a universe over a reload.
 
 import { GROUPS, FORCES_MOST, FIELDS, abelianOf, choices, fate, file, forceOf, isU1, latex, simpleOf } from "./universe.js";
+import { massText } from "./universe-dark.js";
 import { power } from "../kit/axes.js";
 import { make, put, typing } from "../kit/controls.js";
 
@@ -184,21 +185,22 @@ function fieldRows(parent, act) {
 
 /** The table of charges, and every condition with what each particle brings. */
 function numbers(parent) {
-  const [a, b, c] = ["What each particle feels", "What each scale weighs", "One loop: dg/d ln μ = b g³/16π²"].map((title) => {
+  const [a, b, c, d] = ["What each particle feels", "What each scale weighs", "One loop: dg/d ln μ = b g³/16π²", "What could be dark matter"].map((title) => {
     const e = make("div", "", parent);
     make("h3", "", e, title);
     return make("table", "readings", make("div", "sideways", e));
   });
   let was = "";
-  return ({ fields, conditions, forces, meet, scales }) => {
+  return ({ fields, conditions, forces, meet, scales, gravity }) => {
     const sized = (name) => `${forceOf(name).short}${(scales?.[name]?.text ?? "1") === "1" ? "" : ` × ${scales[name].text}`}`;
-    const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), conditions, forces, meet, scales]);
+    const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), conditions, forces, meet, scales, gravity]);
     if (key === was) return;
     was = key;
-    table(a, ["", ...forces.map((f) => f.short), "states", "copies"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies)]));
+    table(a, ["", ...forces.map((f) => f.short), "states", "copies", "mass of its own"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies), f.mass ? massText(f.mass) : ""]));
     table(b, ["", "sum", "from"], conditions.map((q) => [q.label, `${q.sum}${q.ok ? "" : q.kind === "global" ? ", odd" : ", not 0"}`, q.shares.map((s) => `${s.field} ${s.text}`).join(", ") || "nothing"]));
-    table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `${energy(v)} GeV`).join(", ") || "never"])
-      .concat(meet.map((m) => [`${sized(m.one)} = ${sized(m.two)}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`])));
+    table(d, ["", "", "because"], fields.map((f) => [f.id, f.dark ? { could: "it could", hardly: "hardly", no: "no" }[f.dark.grade] : "can't be told", f.dark?.why ?? "how these forces break decides it"]));
+    table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.later ? `${f.b}, above ${f.later.from} ${f.later.b}` : f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `${energy(v)} GeV`).join(", ") || "never"])
+      .concat(meet.map((m) => [`${sized(m.one)} = ${sized(m.two)}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`]), gravity.end === null ? [] : [["gravity, 1/GE²", "", "", `1/α = 1 at ${energy(gravity.end)} GeV`]]));
   };
 }
 function table(e, head, rows) {

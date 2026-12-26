@@ -39,6 +39,8 @@ The fun cases need care. "No weak force, so no atoms" would be wrong: such a uni
 5. **Two loops** for the gauge couplings, whose formula is known for every theory. To be tested against published tables and [PyR@TE](https://arxiv.org/abs/2007.12700). A file that PyR@TE reads would go with it.
 6. **Atoms**, as above, and the verdicts that rest on them.
 
+Since 26 December the lab also has dark matter, theories of gravity, a chart of all symmetry groups and a film of matter that clumps, all by Tony's wish. A galaxy that turns, under each theory of gravity, is being worked out on its own and can come in as one more picture, a value of the setting `show`.
+
 After 2 the module could move into the library, in all five languages. It is small, and its test file is ready for that.
 
 ## What is to be shared with the Standard Model lab

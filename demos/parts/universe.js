@@ -413,7 +413,9 @@ export function judge(u, { top = 19, gravity = "einstein", dimensions = 2 } = {}
   top = Math.max(top, Math.ceil(log10(u.start.at)) + 1); // the strengths where they start are always on the chart
   const conditions = anomalies(t).conditions.filter((c) => gravity !== "none" || c.kind !== "gravity"); // that one is needed only where there are gravitons
   const free = conditions.every((c) => c.ok);
-  const b = beta(t);
+  const b = beta(t, { above: u.start.at }); // where the lines start
+  const last = beta(t); // and once every mass is passed
+  const heaviest = Math.max(0, ...[...t.fermions, ...t.scalars].filter((f) => f.copies).map((f) => f.mass));
   const alpha = Object.fromEntries(Object.entries(u.start.inverse).map(([name, v]) => [name, 1 / v]));
   const r = run(t, { at: u.start.at, alpha });
   const [simple, abelian] = [t.simple.map((s) => s.name), t.abelian];
@@ -425,11 +427,11 @@ export function judge(u, { top = 19, gravity = "einstein", dimensions = 2 } = {}
     known: known(u, f.id),
   });
   const forces = [...simple, ...abelian].map((name) => {
-    const own = name in b.simple ? b.simple[name] : b.abelian[name][name];
+    const [own, later] = [b, last].map((v) => (name in v.simple ? v.simple[name] : v.abelian[name][name]));
     const pole = (above) => r.poles.find((p) => p.above === above && p.factor.split(",").includes(name))?.log10 ?? null;
     return {
       name, ...forceOf(name), kind: u.group[name], abelian: abelian.includes(name), bosons: bosons[name] ?? 1,
-      inverse: u.start.inverse[name], b: said(own), slope: Number(own), strong: pole(false), landau: pole(true),
+      inverse: u.start.inverse[name], b: said(own), slope: Number(own), later: String(own) === String(later) ? null : { b: said(later), from: massText(heaviest) }, strong: pole(false), landau: pole(true),
     };
   });
   const grand = simple.length && t.fermions.length ? alike(t) : null;

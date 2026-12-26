@@ -1,6 +1,6 @@
 # Build your own universe
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/universe/) you choose which forces there are and which particles feel them. That is all it takes to write down a quantum field theory. The lab says at once whether the theory holds together, how its forces change with energy, and what its Lagrangian is.
+In [the lab](https://tonyxtyan.github.io/QMKit/demo/universe/) you choose which forces there are and which particles feel them. That is all it takes to write down a quantum field theory. The lab says at once whether the theory holds together, how its forces change with energy, and what its Lagrangian is. It also has [dark matter](#dark-matter) and [several theories of gravity](#gravity) to put in, [a chart of all symmetry groups](#all-symmetry-groups), and [a film of matter as it clumps](#how-matter-clumps), with dark matter and without.
 
 It starts with our own universe. The physics comes from [`js/gauge.js`](../js/gauge.js), and [its guide](gauge.md) has the formulas and what they were checked against. This page is about the lab.
 
@@ -10,6 +10,8 @@ It starts with our own universe. The physics comes from [`js/gauge.js`](../js/ga
 - **Drag one in** from the tray, or tap it there. **Drag one onto the tray** to take it out.
 - **Tap a pair of scales** to see what lies on it, particle by particle.
 - **Under the picture's settings** each force and each particle has a row, with any group, any representation of a list, any charge, and the strength of each force. "Undo" takes back one step at a time.
+- **"Dark matter"** and **"Gravity"** put in one of the known ideas and say how it stands with experiments.
+- **In "Symmetries"** tap a group to see what it is, and add it as a force.
 - **With keys:** left and right go from particle to particle, up and down change the charge, plus and minus the number of copies, and Delete takes one out.
 
 A particle is drawn as its states. The dots side by side are the states under the first force, such as the three colours of a quark, and those below each other the states under the others. Rings stand for a mirror-image representation, such as $\bar 3$. Squares in a dashed frame are scalars.
@@ -83,7 +85,7 @@ and $b$ follows from the particles that you chose. Pull at a point to change whe
 
 - **Two U(1)s:** if some matter has both charges, the two leak into each other, and $1/\alpha$ is a table with an entry for the mixing. The two lines are its diagonal, for the charges as you wrote them. The theory ends where the table is no longer positive, which comes before either line is at 0. Both lines stop there, at a cross. What the mixing itself is, [the module](gauge.md#how-strong-are-its-forces) gives. It starts from 0 here.
 
-**Where the numbers come from.** For our three forces they are measured, at the mass of the Z boson, 91.1879 GeV: $\alpha_s = 0.118$, $\sin^2\theta = 0.2312$ and $1/\alpha = 127.95$ in the MS-bar scheme ([Particle Data Group, 2026](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-standard-model.pdf); the last is $1/\alpha(0) = 137.036$ less the running given there). The other universes start as follows.
+**Where the numbers come from.** For our three forces they are measured, at the mass of the Z boson, 91.1879 GeV: $\alpha_s = 0.118$, $\sin^2\theta = 0.2312$ and $1/\alpha = 127.95$ in the MS-bar scheme ([Particle Data Group, 2026](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-standard-model.pdf); the last is $1/\alpha(0) = 137.036$ less the running given there). A particle with a mass of its own counts only above that mass, so there a line has a kink. The other universes start as follows.
 
 | Universe | Its forces start at | Their strengths are |
 |---|---|---|
@@ -92,9 +94,115 @@ and $b$ follows from the particles that you chose. Pull at a point to change whe
 | SU(5), SO(10) | $10^{15}$ and $10^{16}$ GeV | $1/\alpha = 42$ and 40, near where our lines come close |
 | A fourth force | the Z boson | made up, 60 for the new one. Nobody has seen it |
 
+## Dark matter
+
+Less than a fifth of all matter in our universe is of the kinds that we know: 15.6% ([Particle Data Group, 2026](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-dark-matter.pdf)). The rest pulls and doesn't shine, and nobody knows what it is. "What is the dark matter?" is our universe with the task to find a particle that would do.
+
+**What the lab can tell** from the list alone is whether a particle would be dark. A moon marks one that could be. The rule is:
+
+| A particle that | could be dark matter? |
+|---|---|
+| feels none of our forces | yes. This is so for whatever feels only a new force |
+| feels the strong force | no, it would stick to nuclei |
+| has an electric charge in all its states | no, light would show it |
+| has a state without electric charge, and $Y \ne 0$ | hardly. That state has $T_3 = -Y$, so it feels the Z boson, and would have hit the nuclei in detectors many orders of magnitude too often. Only a small split into two masses avoids that |
+| has a state without electric charge, and $Y = 0$ | yes |
+
+It takes for granted that the forces break as ours do, with the electric charge $T_3 + Y$. Where a bigger force decides, as in SU(5), it says nothing. Neutrinos are dark, but far too light and fast to hold a galaxy together.
+
+**What it can't tell** is whether the particle lasts for billions of years, and whether the hot start of the universe would leave the right amount. The triplet, for one, could decay to a lepton and a Higgs boson unless a further symmetry forbids it.
+
+**The ideas to choose from.** All leave every scale level.
+
+| | What comes in | How it stands |
+|---|---|---|
+| A triplet | $\chi$ with $T = 1$, $Y = 0$ | It would have to weigh 2.86 TeV to be all of dark matter ([Bottaro and others, 2021](https://arxiv.org/abs/2107.09688)). Telescopes for gamma rays come close to an answer, which depends on how dark matter lies in galaxies ([VERITAS, 2026](https://arxiv.org/abs/2612.07892)) |
+| A pair of doublets | $\chi$ and $\chi^c$ with $Y = \pm\tfrac12$ | 1.08 TeV, and only if something splits its dark state in two ([Bottaro and others, 2022](https://arxiv.org/abs/2205.04486)) |
+| A sterile neutrino | $N$, which feels nothing, here with 10 keV | X-ray telescopes leave it little room in the simplest theories ([NuSTAR, 2024](https://arxiv.org/abs/2405.17861)) |
+| An axion | a real scalar $a$ and a heavy quark pair $Q$, $Q^c$ at $10^{12}$ GeV | Few of its possible masses have been searched, for example by [ADMX, 2025](https://arxiv.org/abs/2504.07279) |
+| A scalar that only the Higgs field knows | a real scalar $S$ | Little more than a narrow range is left, near half the mass of the Higgs boson ([2024](https://arxiv.org/abs/2410.21089)) |
+| A dark force of its own | a new SU(3) with $\chi$ and $\chi^c$, which feel nothing else | Clusters of galaxies show that dark matter hardly touches itself: less than 0.47 cm² for each gram ([Particle Data Group, 2026](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-dark-matter.pdf)). How strong the force starts is made up |
+
+**The axion** plays with the scales in a way of its own. It rests on a symmetry that no force goes with, under which $Q$ and $Q^c$ have charges that don't cancel. Its scale with two gluons tips, on purpose. For a force that would be fatal, and here it gives the axion its term $`\frac{a}{f_a}\frac{g_s^2}{32\pi^2}G\tilde G`$ and its mass, $`5.70\,\mu\mathrm{eV}\cdot 10^{12}\,\mathrm{GeV}/f_a`$ ([Grilli di Cortona and others, 2016](https://arxiv.org/abs/1511.02867)). $Q$ has the charge of a down quark, so that it can decay into ordinary quarks ([Di Luzio, Mescia and Nardi, 2017](https://arxiv.org/abs/1610.07593)).
+
+Not every idea is a particle. Black holes from the first second, as heavy as asteroids, could be dark matter too, and would change nothing in this lab. So would [MOND](#gravity), which does without.
+
+## Gravity
+
+Gravitons are in two of the pictures. In the chart, gravity's strength between two particles of the energy $E$ is
+
+```math
+\alpha = G E^2 = \left(\frac{E}{1.22\cdot10^{19}\ \mathrm{GeV}}\right)^2 .
+```
+
+Gravity pulls at energy itself, so it grows by itself, while the other forces change slowly and for another reason. At 100 GeV $1/\alpha$ is about $10^{34}$, far above the chart. Its line falls into the picture near $10^{18}$ GeV and is at 1 at Planck's mass. That is no running of $G$: there is no single way to define one ([Anber and Donoghue, 2011](https://arxiv.org/abs/1111.2875)). Below that energy gravitons are a sound quantum theory. Beyond it, in the shaded part, nobody knows what holds.
+
+In the Lagrangian the gravitons are
+
+```math
+-\frac{1}{16\pi G}R - \sqrt{8\pi G}\,h_{\mu\nu}T^{\mu\nu},
+```
+
+with $`g_{\mu\nu} = \eta_{\mu\nu} + \sqrt{32\pi G}\,h_{\mu\nu}`$, the signs of $R$ as in Landau and Lifshitz, a factor $\sqrt{-g}$ that goes with every line, and only the first power of $h$ written out where it meets matter.
+
+| | What changes in the lab | How it stands |
+|---|---|---|
+| Einstein's | the line and the terms above. A graviton has 2 states | It has passed every test |
+| None | the scale "gravity² · Y" is gone, so a few more lists of charges are allowed | |
+| A graviton with a mass | 5 states and the term of Fierz and Pauli, $`-\tfrac12m^2(h_{\mu\nu}h^{\mu\nu} - h^2)`$ | $m < 1.92\cdot10^{-23}$ eV ([LIGO, Virgo and KAGRA, 2026](https://arxiv.org/abs/2603.19020)). The theory holds at most up to $(m^2M)^{1/3}$, with $M = 1/\sqrt{8\pi G}$ ([Hinterbichler, 2012](https://arxiv.org/abs/1105.3735)). That is $10^{-15}$ GeV here, so it has no line |
+| With a scalar field | Brans and Dicke's $\sigma$ in place of $1/G$, one state more | $`\omega > 140\,000`$ ([Voisin and others, 2020](https://arxiv.org/abs/2005.01388)) |
+| In more dimensions | the line falls much sooner. "Extra dimensions" under Advanced sets how many | The scale $M_D$ is at least 11.2, 8.5, 7.1, 6.4 and 5.9 TeV for 2 to 6 of them ([ATLAS, 2021](https://arxiv.org/abs/2102.10874)) |
+| MOND | a term for slow and weak gravity, and no line | It fits how galaxies turn, and leaves matter missing in clusters ([Lelli and others, 2026](https://arxiv.org/abs/2612.15663)). There are [relativistic versions](https://arxiv.org/abs/2007.00082), and none is a quantum theory |
+
+**With $n$ extra dimensions**, each a circle of the radius $R$, every wave of the graviton around the circles is a heavier copy of it. Up to the energy $E$ there are $V_n(ER)^n$ of them, with $V_n$ the volume of a ball of radius 1, and each pulls as hard as the first:
+
+```math
+\alpha = G E^2\,\big(1 + V_n (ER)^n\big),\qquad \frac{1}{8\pi G} = R^n M_D^{n+2} .
+```
+
+So $\alpha$ grows as $E^{n+2}$ and reaches 1 at not quite twice $M_D$. The line is drawn for the smallest $M_D$ that is still allowed.
+
+**Why "without a mass" matters.** However light the graviton is, its third kind of state doesn't go away in the simplest theory: it would pull 4/3 as hard for the same turn of light. Such a theory fails in the solar system unless what the third state does to itself hides it there.
+
+## All symmetry groups
+
+"Symmetries" shows every kind of symmetry that a force can have: U(1), the four families SU, SO with odd and with even numbers, and Sp, and the five that belong to none, G₂, F₄, E₆, E₇ and E₈. That there are no others was found by Killing and Cartan around 1890. A force can also have several of these side by side.
+
+- **The families never end.** The chart stops at eight, and [`js/gauge.js`](gauge.md) goes on to 24.
+- **The column** is the rank: how many charges of one force a particle can have at once. A quark has two that together say which colour it has.
+- **The small picture** is the Dynkin diagram, which holds all there is to know about the group. Each ring or dot is one of the basic steps between states, a root. Lines say at which angle two of them stand: 120° for one, 135° for two and 150° for three. A dot is the shorter of two lengths.
+- **Bosons** are as many as the group has directions, such as $n^2 - 1$ for SU($n$).
+- **The half-filled disc** marks groups that can tell matter from its mirror image: SU($n$) from 3 on, SO(10), SO(14) and so on, and E₆. A universe whose weak force feels only left-handed matter, like ours, needs such a group or a U(1) beside another force. That is why SU(5), SO(10) and E₆ are the ones that people try for one force in place of three.
+- **The same under two names:** SO(3) and Sp(2) are SU(2), SO(5) is Sp(4), SO(6) is SU(4), SO(2) is U(1), and SO(4) is SU(2) twice. This is about the forces, which depend on the Lie algebra alone. As groups they can differ by a few elements.
+
+Other symmetries have no place in the chart, because no force of this kind rests on them: those of space and time, symmetries with finitely many elements, and supersymmetry.
+
+## How matter clumps
+
+"Clumping" is a film from 50 000 years after the Big Bang until today: a flat square that grows with the universe and is 100 Mpc or 330 million light years wide today. The three squares are dark matter, the gas in the same universe, and the gas in a universe without dark matter. Both start with the ripples that the afterglow of the Big Bang shows, and with the same luck.
+
+**What happens.** Until atoms form, 370 000 years after the start, light holds the gas and pushes it apart wherever it is squeezed. Dark matter doesn't feel light, so its ripples grow already, and the gas falls into them later. Without dark matter the gas starts from ripples of some hundred-thousandths. They grow a few hundred times until today and come to a few hundredths. Matter closes in on itself only near 1.
+
+**What is worked out.** 128² particles of each kind pull at each other. With $x$ in a box that grows along and $p = a^2\dot x$,
+
+```math
+\dot p = -\nabla\varphi,\qquad \nabla^2\varphi = \tfrac32\,\frac{H_0^2}{a}\sum_i\Omega_i\,\delta_i,\qquad H^2 = H_0^2\Big(\frac{\Omega_r}{a^4} + \frac{\Omega_m}{a^3} + \Omega_\Lambda\Big),
+```
+
+on a mesh of 128² points. Dark matter's ripples today, if they had only grown in step, are those of [Planck, 2018](https://arxiv.org/abs/1807.06209), with $\sigma_8 = 0.811$ and the shape of Bardeen and others (1986). While light weighs as much as matter they grow as $1 + 3a/2a_\text{eq}$. The gas without dark matter comes out of the age of light as sound, with the reach and the fading of [Eisenstein and Hu, 1998](https://arxiv.org/abs/astro-ph/9709112).
+
+**What it leaves out.**
+
+- **Space is flat here.** Particles are threads that pull at each other in two dimensions. Faint ripples grow exactly as in three. Clumps don't get as dense, and there are fewer directions to fall in from.
+- **Gas** only falls. Its pressure, its cooling, stars and black holes aren't in here, so where galaxies would be there is a bright knot. Between atoms and the first stars gas has too much pressure for the smallest clumps, which this mesh doesn't show anyway.
+- **The kinds of dark matter** look alike at this size. A sterile neutrino would smooth out clumps smaller than a galaxy.
+- **The two universes** are compared when they have the same size. Without dark matter there is more dark energy in its place, so that space stays flat, and today comes later.
+
+It is known from full calculations too that a universe with gas alone stays smooth, unless gravity itself is different ([Dodelson and Liguori, 2006](https://arxiv.org/abs/astro-ph/0608602)).
+
 ## The Lagrangian
 
-The third picture writes the theory down as physicists do, with a line for each force and each particle, and it changes as you pull. "Copy the Lagrangian" gives it as LaTeX.
+The third picture writes the theory down as physicists do, with a line for each force and each particle, and for gravity. It changes as you pull. "Copy the Lagrangian" gives it as LaTeX.
 
 ```math
 ℒ = -\tfrac14 G^a_{\mu\nu}G^{a\mu\nu} - \dots + i\,\bar q\,\gamma^\mu D_\mu q + \dots + |D_\mu H|^2 - V(H) + \dots
@@ -102,6 +210,7 @@ The third picture writes the theory down as physicists do, with a line for each 
 
 - **Signs** are $D_\mu = \partial_\mu - ig_sT^aG^a_\mu$ for the strong force and for any force you add yourself, and $`D_\mu = \partial_\mu + ig\,\tfrac12\tau^iW^i_\mu + ig'YB_\mu`$ for the weak force and hypercharge, with the metric $(+,-,-,-)$. A sign in front of $g$ changes nothing that can be measured.
 - **All matter is left-handed.** The right-handed electron appears as its antiparticle, $e^c$, which is left-handed and has the charge $+1$. $T^a$ are the generators in the particle's own representation, so for a $\bar 3$ they are $-(T^a)^*$.
+- **Masses of their own**, as dark matter can have, are written out: $`m\,\chi\chi^c`$ for a pair, and $`\tfrac12m\,\chi\chi`$ for a particle that is its own mirror image.
 - **What it names and doesn't list:** the terms between scalars and matter, which give our particles their masses, and the potential of the scalars.
 
 ## The universes to start from
@@ -109,6 +218,7 @@ The third picture writes the theory down as physicists do, with a line for each 
 | | What it is | Holds together? |
 |---|---|---|
 | Our universe | the Standard Model | yes |
+| What is the dark matter? | ours again, as a puzzle | yes |
 | Only quarks | the puzzle | no |
 | No weak force | quarks and electrons with the strong and the electric force ([Harnik, Kribs and Perez, 2006](https://arxiv.org/abs/hep-ph/0604027), who find that such a universe could have stars and chemistry) | yes |
 | Four colours, five colours | $N$ colours with charges to suit | four: only for an even number of families. Five: yes |
@@ -139,7 +249,8 @@ A group can go by any of its names in a file: Spin(10) is read as SO(10), and SO
 
 - **"Can't exist"** means: not as a quantum theory with just these forces and particles. A heavy particle that is missing from the list could still save it. **"Holds together"** means that no anomaly forbids it, and nothing more.
 - **Other anomalies.** Triangles and Witten's condition are all there is for one simple group, and for the products that are listed in [the module's guide](gauge.md#where-it-stops). For any other product the lab doesn't claim it.
-- **No masses, no breaking.** Our weak force breaks at 246 GeV, and at low energies there is only electromagnetism. Here all forces go on as they are.
+- **"Could be dark matter"** is about charges alone, as [above](#dark-matter).
+- **Few masses, no breaking.** Our weak force breaks at 246 GeV, and at low energies there is only electromagnetism. Here all forces go on as they are.
 - **One loop.** Crossings are good to a factor of ten or so in energy. Where a line comes near 0 nothing holds any more.
 - **Atoms, stars and life** can't be worked out from the list alone, and the lab says nothing about them.
 
@@ -150,4 +261,8 @@ A group can go by any of its names in a file: Spin(10) is read as SO(10), and SO
 - **The universes** come out as the theories in [`gauge.json`](../tests/reference/gauge.json), which are checked against SymPy, Lean and the literature.
 - **The puzzle** has one answer among all 625 pairs of charges from $-2$ to 2 in steps of 1/6.
 - **A mirror partner** levels whatever its particle tipped, for each representation on offer of all 21 groups.
+- **Dark matter:** each kind leaves every triangle as it was, in every universe that has room for it. Which particles are dark is held against a table made by hand from $T_3 + Y$.
+- **Gravity:** [SymPy](../tests/symbolic/universe-dark.py) derives the sign and the size of both terms from Einstein's action, the 2 and 5 states, Newton's law with the right strength, the 4/3 and 3/4 of a graviton with a mass, and the number of copies in 2 to 6 extra dimensions. For two of them and 11.2 TeV the radius is 3.8 µm, as published.
+- **The groups:** their bosons against $n^2 - 1$, $n(n-1)/2$ and $n(n+1)/2$, and that all 32 differ.
+- **Clumping:** SymPy derives how dark matter grows beside light. On the mesh, waves down to a quarter of the box grow as they should to 0.3%, and those of a twelfth to 2%. The strength of today's ripples was compared with the program [CAMB](https://camb.info) for the same universe: within 10% down to 12 Mpc, and 13% less at 3 Mpc. Without dark matter CAMB's strongest ripple has 0.005 for the square of its size in each unit of $\ln k$, and the film's sums 0.007, though the waves of its sound don't all sit at the same places.
 - **The strengths** that the universes at high energies start with are what the engine gives for ours there.

@@ -121,7 +121,7 @@ class Cloud {
   constructor(n) {
     this.n = n;
     for (const key of ["x", "y", "u", "v"]) this[key] = new Float64Array(n * n);
-    for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < n; k++, i++) { this.x[i] = (k + 0.5) / n; this.y[i] = (j + 0.5) / n; }
+    for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < n; k++, i++) { this.x[i] = (k + 1) / n; this.y[i] = (j + 1) / n; }
   }
   /** Moves every particle off its place in the lattice, by the waves whose divergence is −δ, and pushes it on by those of `growth` δ. */
   ripple(white, strength, push) {
@@ -153,73 +153,80 @@ class Cloud {
     for (let i = 0; i < x.length; i++) { x[i] += u[i] * by; y[i] += v[i] * by; }
     this.#wrap();
   }
-  /** Adds its density to a mesh, `weight` for each point on average. Each particle is spread over the four nearest. */
-  onto(mesh, n, weight) {
+  /** Adds its density to a mesh, `weight` for each point on average, as it is or a drift later. Each particle is spread over the four nearest points. */
+  onto(mesh, n, weight, later = 0) {
     const w = (weight * n * n) / this.x.length;
     for (let i = 0; i < this.x.length; i++) {
-      const [px, py] = [this.x[i] * n - 0.5, this.y[i] * n - 0.5];
+      const [px, py] = [(this.x[i] + this.u[i] * later) * n - 0.5, (this.y[i] + this.v[i] * later) * n - 0.5];
       const [fx, fy] = [floor(px), floor(py)];
       const [dx, dy] = [px - fx, py - fy];
       const [i0, i1, j0, j1] = [(fx + n) % n, (fx + 1 + n) % n, ((fy + n) % n) * n, ((fy + 1 + n) % n) * n];
       mesh[j0 + i0] += w * (1 - dx) * (1 - dy); mesh[j0 + i1] += w * dx * (1 - dy); mesh[j1 + i0] += w * (1 - dx) * dy; mesh[j1 + i1] += w * dx * dy;
     }
   }
-  /** Pushes every particle by the slope of φ, taken from the mesh as it was spread, so that no particle pushes itself. */
-  kick(phi, n, by) {
-    const s = (by * n) / 2;
-    const [gx, gy] = [new Float64Array(n * n), new Float64Array(n * n)];
-    for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
-      const row = j * n;
-      gx[row + k] = -s * (phi[row + ((k + 1) % n)] - phi[row + ((k + n - 1) % n)]);
-      gy[row + k] = -s * (phi[((j + 1) % n) * n + k] - phi[((j + n - 1) % n) * n + k]);
-    }
+  /** Pushes every particle by a force on the mesh, taken from it as the particle was spread onto it, so that none pushes itself. */
+  kick([gx, gy], n, by) {
     for (let i = 0; i < this.x.length; i++) {
       const [px, py] = [this.x[i] * n - 0.5, this.y[i] * n - 0.5];
       const [fx, fy] = [floor(px), floor(py)];
       const [dx, dy] = [px - fx, py - fy];
       const [i0, i1, j0, j1] = [(fx + n) % n, (fx + 1 + n) % n, ((fy + n) % n) * n, ((fy + 1 + n) % n) * n];
-      const [a, b, c, d] = [(1 - dx) * (1 - dy), dx * (1 - dy), (1 - dx) * dy, dx * dy];
+      const [a, b, c, d] = [by * (1 - dx) * (1 - dy), by * dx * (1 - dy), by * (1 - dx) * dy, by * dx * dy];
       this.u[i] += a * gx[j0 + i0] + b * gx[j0 + i1] + c * gx[j1 + i0] + d * gx[j1 + i1];
       this.v[i] += a * gy[j0 + i0] + b * gy[j0 + i1] + c * gy[j1 + i0] + d * gy[j1 + i1];
     }
   }
 }
 
+/** Waves shorter than this share of the finest are left out of the force, or the lattice would fall in on itself. */
+const FINE = 0.8;
+/** ∫ f(a) d ln a over a short step, by Simpson. */
+const over = (u0, u1, f) => ((u1 - u0) / 6) * [u0, (u0 + u1) / 2, u1].reduce((s, u, k) => s + (k === 1 ? 4 : 1) * f(exp(u)), 0);
+
 /** One universe in a box: its clouds, and time in steps of ln a. */
 export class Growing {
   constructor(it, clouds, a, n) {
     Object.assign(this, { it, clouds, a, n });
   }
-  /** φ from ∇²φ = 3/2 Σ Ω δ of all that is free to move. What factors depend on the time come with the kick. */
+  /**
+   * The force −∇φ on the mesh, along x and along y, from ∇²φ = 3/2 Σ Ω δ of all that is free to move. What depends on the time comes with the kick. Spreading the particles and reading the
+   * force both blur it, and that is put right wave by wave.
+   */
   #pull() {
     const { n } = this;
     const [re, im] = [new Float64Array(n * n), new Float64Array(n * n)];
     for (const c of this.clouds) if (c.free(this.a)) c.cloud.onto(re, n, 1.5 * c.share);
     turn(re, im, n);
+    const sharp = Float64Array.from({ length: n }, (_, k) => { const q = (PI * (k > n / 2 ? k - n : k)) / n; return q ? (q / sin(q)) ** 4 : 1; });
     for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
       const i = j * n + k;
-      const q2 = (2 * PI) ** 2 * ((k > n / 2 ? k - n : k) ** 2 + (j > n / 2 ? j - n : j) ** 2);
-      const s = q2 ? -1 / q2 : 0;
-      re[i] *= s; im[i] *= s;
+      const [kx, ky] = [2 * PI * wave(k, n), 2 * PI * wave(j, n)];
+      const q2 = kx * kx + ky * ky;
+      const s = q2 ? (sharp[k] * sharp[j] * exp(-((q2 / (PI * FINE * n) ** 2) ** 2))) / q2 : 0;
+      // Both parts of the force are real, so one goes back as the real part and the other as the imaginary one: i(kx + i ky) δ/q².
+      const [a, b] = [re[i] * s, im[i] * s];
+      re[i] = -kx * b - ky * a;
+      im[i] = kx * a - ky * b;
     }
     back(re, im, n);
-    return re;
+    return [re, im];
+  }
+  /** ∫ dt/a² from now to the size a: how far a momentum of 1 goes. */
+  drift(a) {
+    return over(log(this.a), log(a), (b) => 1 / (b * b * rate(this.it, b)));
   }
   /** One step of ln a: half a push, a move, half a push. */
   step(du) {
-    const { it } = this;
-    const over = (u0, u1, f) => ((u1 - u0) / 6) * [u0, (u0 + u1) / 2, u1].reduce((s, u, k) => s + (k === 1 ? 4 : 1) * f(exp(u)), 0);
-    const kick = (a) => 1 / (a * rate(it, a)); // ∫ dt/a
-    const drift = (a) => 1 / (a * a * rate(it, a)); // ∫ dt/a²
+    const kick = (a) => 1 / (a * rate(this.it, a)); // ∫ dt/a
     const u = log(this.a);
     const free = () => this.clouds.filter((c) => c.free(this.a));
-    let phi = this.phi ?? this.#pull();
-    for (const c of free()) c.cloud.kick(phi, this.n, over(u, u + du / 2, kick));
-    for (const c of free()) c.cloud.drift(over(u, u + du, drift));
+    let force = this.force ?? this.#pull();
+    for (const c of free()) c.cloud.kick(force, this.n, over(u, u + du / 2, kick));
+    for (const c of free()) c.cloud.drift(this.drift(exp(u + du)));
     this.a = exp(u + du);
-    phi = this.#pull();
-    for (const c of free()) c.cloud.kick(phi, this.n, over(u + du / 2, u + du, kick));
-    this.phi = phi;
+    force = this.#pull();
+    for (const c of free()) c.cloud.kick(force, this.n, over(u + du / 2, u + du, kick));
+    this.force = force;
   }
 }
 
@@ -230,12 +237,11 @@ export const FILM = 15;
 const START = EQUAL;
 /** The size of the universe at the share s of the film: slower and slower, as most happens late. */
 export const sizeAt = (s) => exp(log(START) * (1 - min(max(s, 0), 1)) ** 1.7);
-const STEP = 0.04; // of ln a
+const [STEP, LATE] = [0.12, 0.04]; // of ln a, until ripples are strong and from then on
 
 /** Both universes from the same ripples. */
 export class Clumping {
   s = 0;
-  past = [];
   constructor(random, { n = 128 } = {}) {
     this.n = n;
     const white = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
@@ -257,41 +263,41 @@ export class Clumping {
     const { first: strength, tilt } = COSMOS;
     gas.ripple(white, (q) => { const k = q / BOX; const { ripple, growth } = swinging(k, bare); const v = wavesOf(q, strength * (k / 0.05) ** (tilt - 1)); return [ripple * v, growth * v]; }, FREE * FREE * rate(bare, FREE));
     this.without = new Growing(bare, [{ cloud: gas, share: bare.gas, free: later }], FREE, n);
-    this.#note();
+    this.past = [{ a: START, t: age(full, START), ...this.#look().rough }];
   }
   get a() { return sizeAt(this.s); }
-  #note() {
-    this.seen = { dark: this.density(this.with.clouds[0].cloud), gas: this.density(this.with.clouds[1].cloud), bare: this.density(this.without.clouds[0].cloud) };
-    const rough = Object.fromEntries(Object.entries(this.seen).map(([key, m]) => [key, sqrt(m.reduce((s, v) => s + (v - 1) ** 2, 0) / m.length)]));
-    const a = max(this.with.a, START);
-    if (!this.past.length || a > this.past.at(-1).a * 1.01) this.past.push({ a, ...rough });
-    this.rough = rough;
-  }
-  density(cloud) {
-    const mesh = new Float32Array(this.n ** 2);
-    cloud.onto(mesh, this.n, 1);
-    return mesh;
+  /** The three densities, 1 on average, and how lumpy each is: how far it is from even, as a share of it. Between two steps every particle goes on as it went. */
+  #look(a = this.a) {
+    const at = (it, k) => {
+      const mesh = new Float32Array(this.n ** 2);
+      const c = it.clouds[k];
+      c.cloud.onto(mesh, this.n, 1, c.free(it.a) && a > it.a ? it.drift(a) : 0);
+      return mesh;
+    };
+    const seen = { dark: at(this.with, 0), gas: at(this.with, 1), bare: at(this.without, 0) };
+    return { seen, rough: Object.fromEntries(Object.entries(seen).map(([key, m]) => [key, sqrt(m.reduce((s, v) => s + (v - 1) ** 2, 0) / m.length)])) };
   }
   /** To the share s of the film. Always by the same steps, however the time was cut. */
   to(s) {
     this.s = min(max(s, this.s), 1);
     const goal = log(this.a) + 1e-9;
-    let moved = false;
-    for (const it of [this.with, this.without]) {
-      while (it.a < 1 - 1e-9) {
-        const u = log(it.a);
-        const stop = u < log(FREE) - 1e-9 ? log(FREE) : 0;
-        const du = min(it.a > 0.05 ? STEP / 2 : STEP, stop - u);
-        if (u + du > goal) break;
-        it.step(du < stop - u - 1e-9 && stop - u - du < 1e-6 ? stop - u : du);
-        moved = true;
-      }
+    while (this.with.a < 1 - 1e-9) {
+      const u = log(this.with.a);
+      const held = u < log(FREE) - 1e-9; // until the atoms form, only dark matter moves
+      const left = (held ? log(FREE) : 0) - u;
+      const step = this.with.a > 0.05 ? LATE : STEP;
+      const du = left < 1.5 * step ? left : step;
+      if (u + du > goal) break;
+      this.with.step(du);
+      if (!held) this.without.step(du);
+      if (this.with.a > this.past.at(-1).a * 1.03) this.past.push({ a: this.with.a, t: age(this.with.it, this.with.a), ...this.#look(0).rough });
     }
-    if (moved) this.#note();
   }
   frame() {
-    const { a, n, seen, rough, past } = this;
-    return { a, n, seen, rough, past, age: age(kind(true), a), done: this.s >= 1 };
+    const { a, n, past } = this;
+    const { seen, rough } = this.#look();
+    const t = age(this.with.it, a);
+    return { a, n, seen, rough, past: [...past, { a, t, ...rough }], age: t, done: this.s >= 1 };
   }
 }
 
@@ -315,6 +321,20 @@ export function squares({ w, h, head = 0, room = 0 }) {
   const below = top + 2 * words + side + 8;
   return { at: [[left, top + words, side], [left + side + gap, top + words, side], [left, below, side]], plot: side > 120 ? [left + side + gap + 34, below + 4, side - 40, side - 34] : null, narrow: true };
 }
+/** A density as it is drawn: where next to nothing is left it is spread a little, or the lattice that the points came from would show. */
+function smooth(mesh, n) {
+  const spread = (m) => {
+    const out = new Float32Array(m.length);
+    for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+      let s = 0;
+      for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) s += m[((j + q + n) % n) * n + ((k + p + n) % n)] * (q ? 1 : 2) * (p ? 1 : 2);
+      out[j * n + k] = s / 16;
+    }
+    return out;
+  };
+  const wide = spread(spread(mesh));
+  return mesh.map((v, i) => { const w = min(wide[i], 1); return w * v + (1 - w) * wide[i]; });
+}
 /** Light for a density: the mean is dim, and each factor of ten is a step. */
 const glow = (v) => min(max(0.2 + 0.42 * log10(max(v, 0.02)), 0.02), 1);
 export function drawClumping(c, state) {
@@ -326,7 +346,7 @@ export function drawClumping(c, state) {
   const all = [["dark", "Dark matter", "with it"], ["gas", "Gas and stars", "with dark matter"], ["bare", "Gas and stars", "without dark matter"]];
   all.forEach(([key, name, more], k) => {
     const [x, y, side] = at[k];
-    const mesh = clumps.seen[key];
+    const mesh = smooth(clumps.seen[key], n);
     pixels(c, {
       width: n, height: n, at: [x, y, side, side], keep: ((keep.squares ??= {})[key] ??= {}),
       fill: (data) => { for (let i = 0; i < n * n; i++) { const s = glow(mesh[i]); for (let q = 0; q < 3; q++) data[4 * i + q] = theme.tone(q, s); data[4 * i + 3] = 255; } },
@@ -345,8 +365,8 @@ export function drawClumping(c, state) {
   if (!plot) return;
   const [px, py, pw, ph] = plot;
   if (ph < 40) return;
-  const ages = clumps.past.map((p) => log10(age(FULL, p.a) * 1e9));
-  const [t0, t1] = [log10(age(FULL, START) * 1e9), log10(age(FULL, 1) * 1e9)];
+  const ages = clumps.past.map((p) => log10(p.t * 1e9));
+  const [t0, t1] = [ages[0], NOW];
   const X = (t) => px + ((t - t0) / (t1 - t0)) * pw;
   const [low, high] = [-4, 1.4];
   const Y = (v) => py + ph - ((v - low) / (high - low)) * ph;
@@ -372,4 +392,4 @@ export function drawClumping(c, state) {
   c.font = `${small ? 10 : 12}px ${SANS}`;
   c.fillText(narrow ? "Lumpiness" : "Lumpiness: at 1 clumps close in on themselves", px + 6, py + 11);
 }
-const FULL = kind(true);
+const NOW = log10(age(kind(true), 1) * 1e9);

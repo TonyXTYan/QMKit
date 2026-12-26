@@ -58,7 +58,7 @@ export function arranged({ w, h, head = 0, room = 0, hands, frame: { group: pick
   const names = w < 520 ? 0 : min(112, wide * 0.14); // the words of a row stand beside it, or above it on a phone
   const more = w < 520 ? 14 : 34;
   const cell = (wide - names - more) / RANKS;
-  const title = 20;
+  const title = 34;
   const rows = ROWS.length + 1;
   const tall = min((high - strip - title) / rows, 96);
   const from = top + title + max(0, (high - strip - title - rows * tall) / 3);
@@ -124,7 +124,7 @@ export function drawGroups(c, state) {
   c.fillText(small ? "Charges that one particle can have at once:" : "How many charges of one force a particle can have at once", on.x, on.top + 11);
   for (let k = 0; k < RANKS && on.tall > 26; k++) {
     c.textAlign = "center";
-    c.fillText(String(k + 1), on.x + on.names + (k + 0.5) * on.cell, on.from - 3 + (small ? 4 : 0));
+    c.fillText(String(k + 1), on.x + on.names + (k + 0.5) * on.cell, on.from - 5);
   }
   const line = (r) => on.from + r * on.tall;
   // What the marks mean, in the room beside U(1).
@@ -168,7 +168,7 @@ export function drawGroups(c, state) {
     c.textAlign = "center";
     c.font = `${own ? "600 " : ""}${size}px ${SERIF}`;
     c.fillStyle = own ? hues?.force(own[0].name) ?? theme.strong : ink;
-    c.fillText(name.replace(/^([GFE])(\d)$/u, (_, l, d) => l + "₀₁₂₃₄₅₆₇₈"[d]), x + a / 2, y + min(b * 0.34, 22));
+    c.fillText(name.replace(/^([GFE])(\d)$/u, (_, l, d) => l + "₀₁₂₃₄₅₆₇₈"[d]), x + a / 2, y + (b > 31 ? min(b * 0.34, 22) : b / 2 + 5));
     if (own && b > 30) polyline(c, [[x + a * 0.2, y + min(b * 0.34, 22) + 4], [x + a * 0.8, y + min(b * 0.34, 22) + 4]], hues?.force(own[0].name) ?? theme.strong, 2);
     if (it.same) {
       c.font = `${min(a / 5.2, small ? 10 : 12)}px ${SANS}`;
@@ -180,7 +180,7 @@ export function drawGroups(c, state) {
     c.font = `${min(a / 5, 11.5)}px ${SANS}`;
     c.fillStyle = theme.soft;
     c.textAlign = "center";
-    if (b > 52 || b < 40) {
+    if (b > 52 || (b < 40 && b > 31)) {
       const text = a > 62 ? `${it.bosons} boson${it.bosons === 1 ? "" : "s"}` : String(it.bosons);
       c.fillText(text, x + a / 2, y + b - 6);
       if (it.chiral && name !== "U(1)" && b > 52) sign(c, "half", x + a / 2 + (a > 62 ? 3 * text.length + 9 : 14), y + b - 10, theme);
@@ -192,7 +192,8 @@ export function drawGroups(c, state) {
   c.font = `13px ${SANS}`;
   c.fillStyle = theme.soft;
   const forces = [...frame.forces].map((f) => `${f.short} ${f.kind}`).join(", ");
-  const text = frame.group ? (forceFor(frame.group) ? frame.group : "SU(2), twice") : `Underlined are those of this universe: ${forces}`;
+  const it = frame.group && about(frame.group);
+  const text = it ? (it.same ? `${it.name} is ${it.same}` : `${it.name}: ${it.bosons} boson${it.bosons === 1 ? "" : "s"}, smallest matter with ${it.smallest} state${it.smallest === 1 ? "" : "s"}`) : small ? `Underlined: ${[...frame.forces].map((f) => f.kind).join(", ")} of this universe` : `Underlined are those of this universe: ${forces}`;
   c.fillText(cut(c, text, on.button ? sw - 150 : sw), sx, sy + sh / 2 + 5);
   if (on.button) {
     const [bx, by, bw, bh] = on.button;

@@ -44,6 +44,8 @@ export class Universe {
   clumps = null;
   #known = null;
   #random;
+  #calm = 0; // when all but the film is at rest
+  get end() { return max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
   constructor(params, { random = () => 0.5 } = {}) {
     this.params = params;
     this.#random = random;
@@ -63,7 +65,7 @@ export class Universe {
   #film() {
     if (this.params.show !== "clumping" || this.clumps) return;
     this.clumps = new Clumping(this.#random);
-    this.since = this.t;
+    this.reel = 0; // seconds of it that have been shown
   }
   /** The film once more, from other ripples. */
   sky() {
@@ -80,15 +82,17 @@ export class Universe {
     const { full } = this;
     const ids = [...Object.keys(full.fermions).map((id) => ["fermions", id]), ...Object.keys(full.scalars).map((id) => ["scalars", id])];
     const gap = min(0.75, 4.4 / max(ids.length, 1));
-    this.script = ids.map(([kind, id], k) => ({ t: 0.5 + k * gap, do: () => { this.now = { ...this.now, [kind]: { ...this.now[kind], [id]: full[kind][id] } }; this.born.set(id, this.t); } }));
+    const comes = ([kind, id]) => { if (!this.now[kind][id]) { this.now = { ...this.now, [kind]: { ...this.now[kind], [id]: full[kind][id] } }; this.born.set(id, this.t); } };
+    const pair = ([kind, id]) => ids.filter(([k, o]) => k === kind && full[kind][id].mass && full[k][o].mass === full[kind][id].mass); // two that share a mass come together
+    this.script = ids.map((it, k) => ({ t: 0.5 + k * gap, do: () => [it, ...pair(it)].forEach(comes) }));
     const all = 0.5 + ids.length * gap + 1.8;
-    this.end = all;
+    this.#calm = all;
     const id = Object.keys(full.fermions).filter((it) => !full.fermions[it].mass).at(-1); // a mass of its own holds a charge fast
     if (id && this.axis && judge(full).free) {
       const charge = Fraction.of(full.fermions[id][this.axis] ?? 0);
       const to = (k) => () => { this.#from(id); this.now = change(full, id, { [this.axis]: String(charge.plus(`${k}/${this.grain}`)) }); this.picked = k ? id : null; };
       this.script.push(...[-1, -2, -3].map((k, i) => ({ t: all + 0.3 * i, do: to(k) })), ...[-2, -1, 0].map((k, i) => ({ t: all + 3 + 0.3 * i, do: to(k) })));
-      this.end = all + 6.2;
+      this.#calm = all + 6.2;
     }
     this.#weigh();
   }
@@ -135,7 +139,7 @@ export class Universe {
       this.#weigh();
     }
     this.t = to;
-    if (this.params.show === "clumping") this.clumps.to((this.t - this.since) / FILM);
+    if (this.params.show === "clumping") this.clumps.to((this.reel += by) / FILM);
   }
   set(params, changed) {
     if (changed.includes("universe")) return false;
@@ -155,7 +159,7 @@ export class Universe {
         this.picked = null;
         for (const id of [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)]) if (!this.born.has(id)) this.born.set(id, this.t);
       }
-      this.end = max(this.t + CALM, this.touched ? 0 : this.end);
+      this.#calm = max(this.t + CALM, this.touched ? 0 : this.#calm);
     }
     this.params = params;
     this.#weigh();
@@ -205,7 +209,7 @@ export class Universe {
     if (!abelianOf(next).includes(this.axis)) this.axis = abelianOf(next)[0] ?? null;
     this.#weigh();
     if (this.weighed && !this.beams.has(this.weighed)) this.weighed = null;
-    this.end = this.t + CALM;
+    this.#calm = this.t + CALM;
   }
   pick(id) {
     this.#begin();
@@ -213,7 +217,7 @@ export class Universe {
     this.picked = id;
     this.refused = null;
     if (id) this.weighed = null;
-    this.end = this.t + CALM;
+    this.#calm = this.t + CALM;
   }
   weigh(id) {
     this.#begin();
@@ -221,7 +225,7 @@ export class Universe {
     this.weighed = id;
     this.refused = null;
     if (id) this.picked = null;
-    this.end = this.t + CALM;
+    this.#calm = this.t + CALM;
   }
   /** Another charge along the picture's height: the next one, or the one named. */
   turnTo(name = null) {
@@ -229,13 +233,13 @@ export class Universe {
     const all = abelianOf(this.full);
     this.axis = name ?? all[(all.indexOf(this.axis) + 1) % all.length] ?? null;
     this.#weigh();
-    this.end = this.t + CALM;
+    this.#calm = this.t + CALM;
   }
   /** Puts in a particle, in as many copies as there are families if it is matter. One that is there already gets that many more. */
   put(spec, scalar, charges = {}) {
     const all = { ...spec, ...Object.fromEntries(Object.entries(charges).filter(([, v]) => v !== "0")) };
     const kind = scalar ? "scalars" : "fermions";
-    const copies = scalar ? 1 : this.params.families;
+    const copies = scalar || all.weak === "3" ? 1 : this.params.families; // a triplet is no part of a family of ours
     let to;
     const done = this.#do((u) => {
       const alike = Object.entries(u[kind]).find(([, it]) => !it.mass && !it.real && it.hand !== "right" && same(u, it, all));
@@ -330,6 +334,8 @@ function same(u, a, b) {
   return Object.keys(u.group).every((name) => (abelianOf(u).includes(name) ? Fraction.of(a[name] ?? 0).is(b[name] ?? 0) : String(a[name] ?? "1") === String(b[name] ?? "1")));
 }
 
+/** A setting that shows only beside the pictures that it changes most. It holds in all of them. */
+const beside = (...views) => ({ when: ({ show }) => views.includes(show) });
 const PLAIN = { universe: "ours", families: 3, dark: "none", gravity: "einstein" };
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 /** What a picked particle is, in a sentence. */
@@ -354,8 +360,8 @@ function film({ a, age, done }) {
 function pulls({ gravity }) {
   if (gravity.which === "none") return " There is no gravity.";
   if (gravity.why) return ` ${gravity.why}.`;
-  const near = gravity.level === null ? "" : ` It is as strong as the others from about ${scaleOf(gravity.level)}`;
-  return gravity.which === "extra" ? `${near.replace("It", "Gravity")}, because it has room in ${gravity.n} more dimensions.` : `${near.replace("It", "Gravity")}, and hopelessly weak before.`;
+  const near = gravity.level === null ? " Gravity grows with the energy" : ` Gravity is as strong as the others from about ${scaleOf(gravity.level)}`;
+  return gravity.which === "extra" ? `${near}, because it has room in ${gravity.n} more dimensions.` : `${near}, and at everyday energies far too weak for this chart.`;
 }
 
 export default define({
@@ -371,11 +377,11 @@ export default define({
   thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
   params: {
     show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"]], "balance"),
-    colours: choice("Colours", SCHEMES, "plain", { look: true }),
-    universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe),
-    dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark),
-    gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity),
-    families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, note: "Copies of each kind of matter. Nobody knows why ours has three." }),
+    colours: choice("Colours", SCHEMES, "plain", { look: true, ...beside("balance", "forces", "lagrangian", "groups") }),
+    universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe, beside("balance", "forces", "lagrangian", "groups")),
+    dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark, beside("balance", "lagrangian")),
+    gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity, beside("forces", "lagrangian")),
+    families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, ...beside("balance", "forces"), note: "Copies of each kind of matter. Nobody knows why ours has three." }),
     top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as can be, and nobody knows what holds beyond. The chart always reaches past the energy where the forces start." }),
     dimensions: range("Extra dimensions", [2, 6, 1], 2, { advanced: true, whole: true, when: (p) => p.gravity === "extra", note: `They are small circles that only gravity feels. The line is drawn for the lowest scale that the LHC leaves, ${Object.entries(LARGE).map(([n, v]) => `${v / 1000} TeV for ${n}`).join(", ")}.` }),
     charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
@@ -433,7 +439,7 @@ export default define({
       if (f.missing) return `That kind of dark matter can't be here: ${f.missing}.`;
       if (field && f.touched) return `${says.short}. ${tipped.length ? `${says.why} ` : ""}${described(field, f)}`;
       if (scale) return `${WEIGHS[scale.kind](scale.factors)} ${scale.shares.length ? `Here: ${listed(scale.shares.map((s) => `${s.field} ${s.text}`))}. ` : "Nothing here feels it. "}${scale.kind === "global" ? `${scale.sum}, which is ${scale.ok ? "even" : "odd"}.` : `Together ${scale.sum}.`}`;
-      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker. " : ""}${f.meet.length ? "Where two lines cross, two forces are equally strong." : ""}${f.mixed ? " The charges of this matter join two U(1)s, so both lines end at the cross, together and before they reach 0." : ""}${pulls(f)}`;
+      if (p.show === "forces") return `Each force changes with energy, because empty space is full of the particles you chose. ${f.forces.length > 1 ? "Pull at a point to make a force stronger or weaker." : ""}${f.meet.length ? " Where two lines cross, two forces are equally strong." : ""}${f.mixed ? " The charges of this matter join two U(1)s, so both lines end at the cross, together and before they reach 0." : ""}${pulls(f)}`;
       if (p.show === "lagrangian") return `One line for each force and one for each particle. All that is above follows from it. Tap a line to pick its particle.${p.gravity === "einstein" ? "" : ` ${GRAVITY[p.gravity].about} ${GRAVITY[p.gravity].stand}`}`;
       if (p.gravity !== "einstein" && p.dark === "none") return `${says.short}. ${GRAVITY[p.gravity].about} ${GRAVITY[p.gravity].stand}`;
       if (p.dark !== "none") return `${says.short}. ${DARK[p.dark].about} ${DARK[p.dark].stand}`;
@@ -457,7 +463,7 @@ export default define({
       rows: [
         ["States of matter", String(f.states)],
         ["Could be dark matter", could.length ? listed(could) : "nothing here"],
-        ...f.forces.map((it) => [`${capital(it.short)}, ${it.kind}`, `b = ${it.b}, ${fate(it)}`]),
+        ...f.forces.map((it) => [`${capital(it.short)}, ${it.kind}`, `b = ${it.b}, ${it.later ? `and ${it.later.b} above ${it.later.from}, ` : ""}${fate(it)}`]),
         ["Gravity", f.gravity.end !== null ? `as strong as can be at ${scaleOf(f.gravity.end)}` : f.gravity.which === "none" ? "none" : "no line in the chart"],
       ],
     };
