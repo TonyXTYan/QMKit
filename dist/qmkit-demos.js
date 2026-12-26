@@ -41453,7 +41453,11 @@ const levelOf = (id) => ALL.find((l) => l.id === id) ?? LEVELS[0];
 
 /** What share of the best rate earns the second star and the third. The first is for making it at all. */
 const STARS = [0.3, 0.9];
-const starsFor = (share) => (share > 0 ? 1 + STARS.filter((s) => share >= s).length : 0);
+const HALVES = [0.5, 1]; // the same of the diagrams of a level out of the textbooks
+const earned = (share, steps) => (share > 0 ? 1 + steps.filter((s) => share >= s).length : 0);
+const starsFor = (share) => earned(share, STARS);
+/** The stars of a level by its name, for the share of it that somebody has. */
+const starsIn = (id, share) => earned(share, levelOf(id).goal ? HALVES : STARS);
 
 const known = new Map();
 /** The rate of a reaction with all its diagrams: in pb at an energy, over the angles where it has a bound, or in GeV for a decay. */
@@ -41536,7 +41540,7 @@ function drawnOut(board, heights = {}) {
     joins: [...board.joins, ...open.map((end, n) => [end, [`q${n}`, 0]])],
   };
 }
-return { LEVELS, CLASSICS, ALL, levelOf, STARS, starsFor, rateOf, shareOf, hits, startOf, aim, dock, standing, drawnOut };
+return { LEVELS, CLASSICS, ALL, levelOf, STARS, starsFor, starsIn, rateOf, shareOf, hits, startOf, aim, dock, standing, drawnOut };
 })();
 
 // demos/parts/diagram-numbers.js
@@ -44810,7 +44814,7 @@ const { CUT, crossSection, endless, fitting, peaked, reactionOf, squared, collid
 const { DECAYS, MEASURED, MOMENT, alphaAt, running } = m_demos_parts_rates_js;
 const { GOALS, boardFor, counts, cut, goalOf, join, laidOut, moved, reachOut, read, solve, turn, without } = m_demos_parts_feynman_sandbox_js;
 const { OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, lightArrows, lightCurve, momentGaps, moment, namesIn, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf } = m_demos_parts_collisions_js;
-const { ALL, CLASSICS, LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, startOf } = m_demos_parts_diagram_levels_js;
+const { ALL, CLASSICS, LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, starsIn, startOf } = m_demos_parts_diagram_levels_js;
 const { handsOf, numberRows, numbersOf, spinWords, spinsOf } = m_demos_parts_diagram_numbers_js;
 const { termsOf } = m_demos_parts_diagram_equation_js;
 const { needed } = m_demos_parts_lagrangian_js;
@@ -44966,7 +44970,7 @@ class Model {
       this.done = { index: is.index, at: this.t };
       if (this.book) {
         const share = this.found.length / this.boards.length;
-        if (!(share <= this.won[this.book.id]?.share)) this.won = { ...this.won, [this.book.id]: { stars: starsFor(share), share, name: `${this.found.length} of ${this.boards.length}`, E: null } };
+        if (!(share <= this.won[this.book.id]?.share)) this.won = { ...this.won, [this.book.id]: { stars: starsIn(this.book.id, share), share, name: `${this.found.length} of ${this.boards.length}`, E: null } };
       }
     } else this.note = "You have this one already. Move its vertices about as you like: it stays the same diagram.";
   }
@@ -45088,17 +45092,17 @@ class Model {
     const round = each.reduce((a, b) => a + b, 0) + PER.rest;
     let u = this.t % round;
     for (let i = 0; i < each.length; i++) {
-      if (u < each[i]) return { board: assembling(this.boards[i], u), found: this.boards.map((_, k) => k).slice(0, u > each[i] - PER.stay + 0.6 ? i + 1 : i), done: u > each[i] - PER.stay + 0.6 ? { index: i, at: this.t - (u - each[i] + PER.stay - 0.6) } : null };
+      if (u < each[i]) return { index: i, board: assembling(this.boards[i], u), found: this.boards.map((_, k) => k).slice(0, u > each[i] - PER.stay + 0.6 ? i + 1 : i), done: u > each[i] - PER.stay + 0.6 ? { index: i, at: this.t - (u - each[i] + PER.stay - 0.6) } : null };
       u -= each[i];
     }
-    return { board: this.boards.at(-1), found: this.boards.map((_, k) => k), done: null };
+    return { index: this.boards.length - 1, board: this.boards.at(-1), found: this.boards.map((_, k) => k), done: null };
   }
   #sandbox() {
     const shown = this.mine ? null : this.#show;
     const board = shown?.board ?? (this.script ? assembling(this.boards[this.script.index], this.t - this.script.at) : this.board);
     const free = !this.goal;
     const sides = free && this.mine ? sidesOf(geometry(board, [0, 0, this.size[0] + 68, this.size[1]])) : null;
-    const is = !free ? null : this.mine ? read(board, ([id, i]) => sides[`${id}:${i}`]) : { ...counts(this.boards[0]), ...FREE, complete: true, reaction: this.reaction, index: this.found.length };
+    const is = !free ? null : this.mine ? read(board, ([id, i]) => sides[`${id}:${i}`]) : { ...counts(this.boards[shown.index]), ...FREE, complete: true, reaction: this.reaction, index: shown.index };
     if (is) {
       is.of = is.reaction?.diagrams.length ?? 0;
       is.magnet = this.mine && is.why === "loop" ? magnetOn(board) : null;
@@ -45108,12 +45112,13 @@ class Model {
     const whole = !free || typeof is.index === "number";
     const [ins, outs] = free ? [is.ins, is.outs] : [this.goal.ins, this.goal.outs];
     const numbers = whole ? numbersOf(ins, outs, this.book ? { E: this.goal.E } : { E, angle: (angle * PI) / 180, spins }) : null;
-    const here = numbers ? (free ? is.index : (shown?.done ?? this.done)?.index) : null;
+    const unmade = shown && !shown.done && shown.found.length < this.boards.length; // the lab is still putting this one together
+    const here = numbers ? (free ? (unmade ? null : is.index) : (shown?.done ?? this.done)?.index) : null;
     return {
       equation: this.params.equation === "on", used: this.used,
       board, sides, is, title: free ? "" : written(this.goal.ins, this.goal.outs), slots: free ? 0 : this.boards.length, stamps: free ? [] : this.boards, found: free ? [] : shown?.found ?? this.found, given: this.given, done: free ? null : shown?.done ?? this.done,
       numbers, codes: whole ? [...ins, ...outs] : null, of: whole ? ins.length : 0, here: here ?? null,
-      ...(this.book ? { book: { index: ALL.indexOf(this.book) + 1, id: this.book.id, name: this.book.name }, won: this.won[this.book.id] ?? null, all: this.won, stars: starsFor(this.found.length / this.boards.length) } : {}),
+      ...(this.book ? { book: { index: ALL.indexOf(this.book) + 1, id: this.book.id, name: this.book.name }, won: this.won[this.book.id] ?? null, all: this.won, stars: starsIn(this.book.id, this.found.length / this.boards.length) } : {}),
       mine: this.mine, note: this.mine ? this.note : "", fly: this.fly, showing: Boolean(this.script), back: this.past.length > 0,
     };
   }
@@ -45589,7 +45594,7 @@ function keeper(view, parent) {
   const slot = "qmkit-diagram-stars";
   let kept = {};
   try {
-    for (const [id, it] of Object.entries(JSON.parse(localStorage.getItem(slot)) ?? {})) if (it && it.share > 0 && typeof it.name === "string") kept[id] = { stars: starsFor(it.share), share: it.share, name: it.name, E: it.E ?? null };
+    for (const [id, it] of Object.entries(JSON.parse(localStorage.getItem(slot)) ?? {})) if (it && it.share > 0 && typeof it.name === "string") kept[id] = { stars: starsIn(id, it.share), share: it.share, name: it.name, E: it.E ?? null };
   } catch { /* nothing can be kept here, so stars last as long as the page */ }
   const save = () => {
     try {
@@ -45876,7 +45881,7 @@ const it_ = define({
     ["The colours", "Lines, vertices and what belongs to them in the equation and the Lagrangian can have a colour: one for each kind of particle, for the force that acts, for the size of the electric charge, or for the generation. The key is at the bottom of the picture. Where a scheme says nothing about something, it stays as it was, like matter by force, or a vertex by particle. At a vertex with a Higgs line the Higgs counts as what acts, and W, photon and Z together count as the weak force. These colours are no phases. Only the arrows that add up have a colour that means one, with every scheme."],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
     ["What may meet what", "The tray has every vertex of the Standard Model, nineteen if one counts by kind. Lines join if they are the same particle, with the arrows of matter in line. Nothing else needs checking, because every vertex by itself keeps electric charge, colour, and the numbers of quarks and of leptons. In the sandbox quarks mix as they do in nature, so a W can turn u into d, s or b."],
-    ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other. Levels 11 to 20 are reactions out of the textbooks. There the stars are for the share of the diagrams that you find yourself."],
+    ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other. Levels 11 to 20 are reactions out of the textbooks. There the stars are for the diagrams that you find yourself: one for the first, two for half of them and three for all."],
     ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about α/π, or α_s/π for gluons. The sandbox says when there is a loop. For an electron, a muon or a tau and one photon it also knows which diagram of its magnetism that is, and with one loop or two what it gives: pick Anything you like and draw one. Four processes have loops: there the lab uses the known results, and says from whom they are. The view called Loops goes further with one of them."],
     ["Two loops, one by one", "The lab has a formula for each of the seven, worked out from the rules by its own tests, for any gauge. The gauge says how light is written down: ξ = 1 is Feynman's, 0 Landau's. Mass and charge are taken as measured, and what the loops would change of them is taken off where it arises. Four of the seven are infinite by themselves, because of ever softer photons, so the photon is lent a tiny mass. Gauge and mass drop out of the sum, and only the sum was ever measured."],
     ["All the diagrams", "The lab pairs the ends of the photons in every way, leaves out what falls in two when one line is cut, and keeps each diagram once. Closed electron loops with an odd number of photons are left out, because going round the other way they cancel. That gives 1, 7, 72, 891 and 12,672, the numbers in the literature. Beyond five loops they are only counted (Cvitanović, Lautrup and Pearson, Physical Review D 18, 1939, 1978)."],

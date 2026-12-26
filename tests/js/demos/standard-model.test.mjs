@@ -10,7 +10,7 @@ import { ALPHA, CKM, FERMIONS, GF, MH, MW, MZ, PARTICLES, PB, VERTICES, anti, ba
 import { amplitudes, angular, arrows, collide, crossSection, endless, fitting, helicities, integral, placed, reactionOf, squared, total, width } from "../../../demos/parts/feynman.js";
 import { DECAYS, MEASURED, MOMENT, alphaAt, decays, hadronic, hadrons, lightLoops, loop, moment, running, toFermions, toGluons, toPhotons } from "../../../demos/parts/rates.js";
 import { GOALS, boardFor, counts, goalOf, join, laidOut, reachOut, read, solve, turn } from "../../../demos/parts/feynman-sandbox.js";
-import { ALL, CLASSICS, LEVELS, STARS, aim, drawnOut, hits, levelOf, rateOf, standing, starsFor, startOf } from "../../../demos/parts/diagram-levels.js";
+import { ALL, CLASSICS, LEVELS, STARS, aim, drawnOut, hits, levelOf, rateOf, standing, starsFor, starsIn, startOf } from "../../../demos/parts/diagram-levels.js";
 import { OPAL, PROCESSES, REACTIONS, arrowsOf, byAngle, cardsOf, curves, namesOf, rate, ratio } from "../../../demos/parts/collisions.js";
 import { drawBoard, geometry, under } from "../../../demos/parts/diagram-picture.js";
 import { coloursIn, complex, digits, handsOf, numberRows, numbersOf, spinsOf } from "../../../demos/parts/diagram-numbers.js";
@@ -1215,6 +1215,8 @@ test("levels out of the textbooks: ten reactions of the sandbox, with stars for 
   }
   for (const [name, params] of Object.entries(demo.presets)) if (demo.chapters["Textbook classics"].includes(name)) assert.ok(params.view === "sandbox" && goalOf(params.goal), name);
   assert.equal(demo.chapters["Textbook classics"].length, 10);
+  assert.deepEqual([0, 1 / 6, 2 / 6, 3 / 6, 5 / 6, 1].map((share) => starsIn("bhabha", share)), [0, 1, 1, 2, 2, 3]);
+  assert.equal(starsIn("peak", 0.34), 2, "the first ten are measured against a rate");
   // From the last level of the first ten to the first of the others, and between the sandbox and a level, a board starts anew.
   const run = new Run(demo, { view: "levels", level: "needle" }, { seed: 1 });
   run.set(demo.buttons.find((b) => b.label === "Next level").set(run.params));
@@ -1229,4 +1231,19 @@ test("every view stands on one of three shelves, and an address with any of them
   assert.deepEqual(Object.keys(shelves), ["Build", "Explore", "Reference"]);
   assert.deepEqual(Object.values(shelves).flat().sort(), params[modes].options.map(([v]) => v).sort());
   for (const [view] of params[modes].options) assert.equal(new Run(demo, { view }, { seed: 1 }).params.view, view);
+});
+
+test("while the lab draws a free board by itself, the number beside it is of the diagram that is there", () => {
+  const run = new Run(demo, { view: "sandbox", goal: "free", total: 100 }, { seed: 1 });
+  const seen = new Set();
+  for (let t = 0; t < 60; t += 0.5) {
+    run.seek(t);
+    const { here, is, board, numbers } = run.frame;
+    if (here === null) continue;
+    seen.add(here);
+    assert.equal(here, is.index);
+    assert.ok(numbers.list[here]);
+    assert.deepEqual(board.vertices.map((v) => v.kind), laidOut(reactionOf(is.ins, is.outs), here).vertices.map((v) => v.kind), `at ${t} s`);
+  }
+  assert.ok(seen.size > 1, "one after the other");
 });

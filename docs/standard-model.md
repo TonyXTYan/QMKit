@@ -136,7 +136,7 @@ The score is the rate of the whole reaction, with all diagrams that have the sam
 
 where the maximum runs over everything that can go in and come out, and over the energies of the level. Making the particle at all earns one star, 30% two, and 90% three. The tests find each maximum again by trying everything. In the second level something falls apart, and its rate $`\Gamma`$ takes the place of $`\sigma`$.
 
-Levels 11 to 20 are classics of the textbooks: muon decay, Compton, Møller and Bhabha scattering, annihilation and pair creation, a neutrino or an electron that meets another particle, and muon pairs from electrons and from quarks. There all lines outside are given, and what earns the stars is the share of the diagrams that you find yourself. "Something to try" opens the same ten in the sandbox, with their energy, angle and spins to set.
+Levels 11 to 20 are classics of the textbooks: muon decay, Compton, Møller and Bhabha scattering, annihilation and pair creation, a neutrino or an electron that meets another particle, and muon pairs from electrons and from quarks. There all lines outside are given, and what earns the stars is the diagrams that you find yourself: one star for the first, two for half of them and three for all. "Something to try" opens the same ten in the sandbox, with their energy, angle and spins to set.
 
 The small chart keeps the rates seen so far. Stars stay in the browser from one visit to the next.
 

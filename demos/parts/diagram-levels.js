@@ -124,7 +124,11 @@ export const levelOf = (id) => ALL.find((l) => l.id === id) ?? LEVELS[0];
 
 /** What share of the best rate earns the second star and the third. The first is for making it at all. */
 export const STARS = [0.3, 0.9];
-export const starsFor = (share) => (share > 0 ? 1 + STARS.filter((s) => share >= s).length : 0);
+const HALVES = [0.5, 1]; // the same of the diagrams of a level out of the textbooks
+const earned = (share, steps) => (share > 0 ? 1 + steps.filter((s) => share >= s).length : 0);
+export const starsFor = (share) => earned(share, STARS);
+/** The stars of a level by its name, for the share of it that somebody has. */
+export const starsIn = (id, share) => earned(share, levelOf(id).goal ? HALVES : STARS);
 
 const known = new Map();
 /** The rate of a reaction with all its diagrams: in pb at an energy, over the angles where it has a bound, or in GeV for a decay. */
