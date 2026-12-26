@@ -55,6 +55,10 @@ B = sin(th) * cos(th) * by * kx
 root = (sqrt(B**2 - A * (sin(th)**2 * by * kx**2 + (kx**2 + ky**2) / ne**2 - k0**2)) - B) / A
 check("and kz of the extraordinary wave is the root that the module takes", sp.expand(sp.simplify(other.subs(kz, root))))
 straight = root.subs({kx: 0, ky: 0}) / k0
+S, r0, r1 = symbols("S r0 r1", positive=True)  # S is the root there, r0 = √A k0 the one straight ahead
+t = kx**2 / (no * ne)**2 + A * ky**2 / ne**2
+check("how far kz falls, without large numbers that cancel: r0 − √(r0² − t) = t/(r0 + √(r0² − t)), and t is what stands under the root less",
+      sp.simplify(((r0 - S) - t / (r0 + S)).subs(r0, sqrt(S**2 + t))), sp.expand(sp.expand(A * k0**2 - t - (B**2 - A * (sin(th)**2 * by * kx**2 + (kx**2 + ky**2) / ne**2 - k0**2))).subs(cos(th)**2, 1 - sin(th)**2).subs(cos(th)**4, (1 - sin(th)**2)**2)))
 check("straight ahead: 1/n² = cos²θ/n_o² + sin²θ/n_e²", 1 / straight**2 - cos(th)**2 / no**2 - sin(th)**2 / ne**2)
 check("the walk-off: tan ρ = −∂kz/∂kx = n²(1/n_o² − 1/n_e²) sin θ cos θ", -sp.diff(root, kx).subs({kx: 0, ky: 0}) - straight**2 * by * sin(th) * cos(th))
 
@@ -64,6 +68,10 @@ X = kz**2
 fresnel = a**2 * X**2 + (Q + a**2 * P - k0**2 * a**2 * (b**2 + c**2)) * X + P * Q - k0**2 * (b**2 * (a**2 + c**2) * ky**2 + c**2 * (a**2 + b**2) * kx**2) + k0**4 * a**2 * b**2 * c**2
 check("three indices: the determinant is Fresnel's equation, quadratic in kz²", sp.expand(waves(three) + k0**2 * fresnel))
 check("straight ahead its two waves have the indices n_y and n_z", fresnel.subs({kx: 0, ky: 0, kz: b * k0}), fresnel.subs({kx: 0, ky: 0, kz: c * k0}))
+
+middle, last = Q + a**2 * P - k0**2 * a**2 * (b**2 + c**2), fresnel.subs(kz, 0)
+g, F, G = k0**2 * a**2 * (c**2 - b**2), (a**2 - b**2) * ky**2, (a**2 - c**2) * kx**2
+check("and there what stands under the inner root is a square less a small rest", sp.expand(middle**2 - 4 * a**2 * last - (g**2 - 2 * g * (F - G) + (F + G)**2)))
 
 # --- slices of the crystal
 d, s, h, w = symbols("Delta s h w", positive=True)

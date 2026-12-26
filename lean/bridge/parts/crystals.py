@@ -5,7 +5,7 @@ import crystals_model as M
 
 
 def cases(case, rng, qmkit, modules, wave, split):
-    for n in range(6):                                                             # one_axis, extra_root, straight_index: BBO with the indices that the module has
+    for n in range(6):                                                             # one_axis, extra_root, straight_index, extra_fall: BBO with the indices that the module has
         l, th, side = rng.uniform(.3, 1.6), rng.uniform(.1, 1.5), rng.uniform(-1.2, 1.2, 2)
         k0 = 2 * np.pi / l
         def want(got, l=l, th=th, side=side, k0=k0):
@@ -15,14 +15,14 @@ def cases(case, rng, qmkit, modules, wave, split):
             assert abs(np.linalg.det(M.waves(no**2, no**2, ne**2, 1, np.array([K @ b, K[1], K @ a]) / k0))) < 1e-9
             return z
         no, ne = bbo(l)
-        case(f"crystals: one optic axis {n}", [no, ne, want((no, ne)), k0 / np.sqrt(M.lead(1 / no**2, 1 / ne**2, th)), np.sqrt((no * k0)**2 - side @ side)], None,
+        case(f"crystals: one optic axis {n}", [no, ne, want((no, ne)), k0 / np.sqrt(M.lead(1 / no**2, 1 / ne**2, th)), np.sqrt((no * k0)**2 - side @ side), M.extra_fall(1 / no**2, 1 / ne**2, th, k0, *side)], None,
              ["oneAxis", dict(l=float(l), angle=float(th), side=side.tolist())], 1e-12)
-    for n in range(6):                                                             # three_indices, fresnel_root, fresnel_straight: KTP at 25 °C
+    for n in range(6):                                                             # three_indices, fresnel_root, fresnel_straight, third_fall: KTP at 25 °C
         l, side = rng.uniform(.5, 1.6), rng.uniform(-1, 1, 2); k0 = 2 * np.pi / l
         a, b, c = ktp(l)
         z = [M.third(a, b, c, k0, way, *side) for way in (1, -1)]
         assert all(abs(np.linalg.det(M.waves(a, b, c, 1, np.array([v, side[1], side[0]]) / k0))) < 1e-9 for v in z)
-        case(f"crystals: three indices {n}", [*z, np.sqrt(c) * k0, np.sqrt(b) * k0], None, ["three", dict(l=float(l), side=side.tolist())], 1e-9)
+        case(f"crystals: three indices {n}", [*z, np.sqrt(c) * k0, np.sqrt(b) * k0, *(M.third_fall(a, b, c, k0, way, *side) for way in (1, -1))], None, ["three", dict(l=float(l), side=side.tolist())], 1e-9)
     x = np.concatenate([rng.uniform(-20, 20, 30), [1e-5, 1e-3]])                   # slices, gauss_slices
     case("crystals: slices", np.concatenate([np.sin(x) / x, np.exp(-x * x / 6)]), None, ["slices", dict(x=x.tolist())])
     for n in range(4):                                                             # purity_most, purity_product

@@ -17,6 +17,7 @@ A plane wave with the wave vector `K` exists in a crystal if `K × (K × E) + k�
 * `extra_root` : the `kz` of `uniaxial` solves the second of them, and `extra_exists` : its root is one of a number that is not negative as long as the light can enter.
 * `straight_index` : straight ahead `1/n² = cos²θ/n_o² + sin²θ/n_e²`, and `walk_off` : there `−∂kz/∂kx = n²(1/n_o² − 1/n_e²) sin θ cos θ`.
 * `three_indices` : with three indices the determinant is Fresnel's equation, and `fresnel_root` : the `kz` of `biaxial` solves it. `fresnel_straight` : straight ahead it is `n_y` or `n_z`.
+* `extra_fall`, `third_fall` : what `fallBy` works out for both, without large numbers that cancel, is `kz(0, 0) − kz(x, y)`.
 * `slices` : slices that are alike all along a crystal add up to `sin x/x` with `x = Δk·L/2`, `slices_spread` : their mean square distance from the middle is a third, in halves of the length,
 and `gauss_slices` : a Gaussian with the same one gives `e^{−x²/6}`.
 * `poled` : flipping the sign every half period leaves `2/π`.
@@ -172,6 +173,62 @@ theorem fresnel_straight {a b c k0 : ℝ} (ha : 0 < a) (hb : 0 ≤ b) (hc : b �
       sqrt_mul (hb.trans hc), sqrt_sq hk]
   · simp only [third]; rw [h, show (-1 * (k0 ^ 2 * a * (c - b)) - (b * 0 ^ 2 + c * 0 ^ 2 + a * (0 ^ 2 + 0 ^ 2) - k0 ^ 2 * a * (b + c))) / (2 * a) = b * k0 ^ 2 by field_simp; ring,
       sqrt_mul hb, sqrt_sq hk]
+
+/-- A root taken from a root, without taking one large number from another. -/
+lemma root_fall {p t : ℝ} (hp : 0 < p) (h : t ≤ p ^ 2) : p - √(p ^ 2 - t) = t / (p + √(p ^ 2 - t)) := by
+  have hr := sqrt_nonneg (p ^ 2 - t)
+  have h2 := sq_sqrt (sub_nonneg.mpr h)
+  rw [eq_div_iff (by positivity)]
+  linear_combination -h2
+
+/-- **How `kz` falls to the sides, one optic axis:** what `fallBy` works out, with the numbers of `uniaxialFall`, is `kz(0, 0) − kz(x, y)`. -/
+theorem extra_fall {u v θ k0 x y : ℝ} (hu : 0 < u) (hv : 0 < v) (hk : 0 < k0) (h : u * v * x ^ 2 + lead u v θ * v * y ^ 2 ≤ (√(lead u v θ) * k0) ^ 2) :
+    let t := u * v * x ^ 2 + lead u v θ * v * y ^ 2
+    extra u v θ k0 0 0 - extra u v θ k0 x y =
+      (t / (√(lead u v θ) * k0 + √((√(lead u v θ) * k0) ^ 2 - t)) + sin θ * cos θ * (u - v) * x) / lead u v θ := by
+  intro t
+  have hA := lead_pos hu hv θ
+  have hs : √(lead u v θ) ^ 2 = lead u v θ := sq_sqrt hA.le
+  rw [← root_fall (mul_pos (sqrt_pos.mpr hA) hk) h]
+  have e0 : (sin θ * cos θ * (u - v) * 0) ^ 2 - lead u v θ * ((sin θ ^ 2 * (u - v) + v) * 0 ^ 2 + v * 0 ^ 2 - k0 ^ 2) = (√(lead u v θ) * k0) ^ 2 := by
+    rw [mul_pow (√_), hs]; ring
+  have e : (sin θ * cos θ * (u - v) * x) ^ 2 - lead u v θ * ((sin θ ^ 2 * (u - v) + v) * x ^ 2 + v * y ^ 2 - k0 ^ 2) = (√(lead u v θ) * k0) ^ 2 - t := by
+    rw [mul_pow (√_), hs]; simp only [t]; rw [lead]
+    linear_combination (-(v * (u - v)) * x ^ 2) * sin_sq_add_cos_sq θ
+  rw [extra, extra, e0, e, sqrt_sq (by positivity)]
+  ring
+
+/-- **With three indices** the same, with the numbers of `biaxialFall`: what stands under Fresnel's inner root is a square and a small rest, `(k₀² a (c − b))² − more`. -/
+theorem third_fall {a b c k0 way x y : ℝ} (ha : 0 < a) (hk : 0 < k0) (hc : b < c) :
+    let g := k0 ^ 2 * a * (c - b)
+    let F := (a - b) * y ^ 2
+    let G := (a - c) * x ^ 2
+    let more := 2 * g * (F - G) - (F + G) ^ 2
+    let w := way / (2 * a) * more / (g + √(g ^ 2 - more)) + (a + b) / (2 * a) * y ^ 2 + (a + c) / (2 * a) * x ^ 2
+    let z := third a b c k0 way 0 0
+    more ≤ g ^ 2 → 0 < z → w ≤ z ^ 2 → z - third a b c k0 way x y = w / (z + √(z ^ 2 - w)) := by
+  intro g F G more w z hm hz hw
+  have hg : 0 < g := mul_pos (by positivity) (by linarith)
+  rw [← root_fall hz hw]
+  have e0 : z = √((way * g + k0 ^ 2 * a * (b + c)) / (2 * a)) := by
+    simp only [z, third]
+    rw [show (b * 0 ^ 2 + c * 0 ^ 2 + a * (0 ^ 2 + 0 ^ 2) - k0 ^ 2 * a * (b + c)) ^ 2 -
+      4 * a * ((0 ^ 2 + 0 ^ 2) * (b * 0 ^ 2 + c * 0 ^ 2) - k0 ^ 2 * (b * (a + c) * 0 ^ 2 + c * (a + b) * 0 ^ 2) + (k0 ^ 2) ^ 2 * a * b * c) = g ^ 2 by simp only [g]; ring, sqrt_sq hg.le]
+    congr 1; ring
+  have hz2 : z ^ 2 = (way * g + k0 ^ 2 * a * (b + c)) / (2 * a) := by
+    rw [e0]; exact sq_sqrt (sqrt_pos.mp (e0 ▸ hz)).le
+  have hr := root_fall hg hm
+  have hw' : w = way / (2 * a) * (g - √(g ^ 2 - more)) + (a + b) / (2 * a) * y ^ 2 + (a + c) / (2 * a) * x ^ 2 := by
+    rw [hr]; simp only [w]; ring
+  congr 1
+  rw [hz2, hw']
+  simp only [third]
+  rw [show (b * y ^ 2 + c * x ^ 2 + a * (y ^ 2 + x ^ 2) - k0 ^ 2 * a * (b + c)) ^ 2 -
+      4 * a * ((y ^ 2 + x ^ 2) * (b * y ^ 2 + c * x ^ 2) - k0 ^ 2 * (b * (a + c) * y ^ 2 + c * (a + b) * x ^ 2) + (k0 ^ 2) ^ 2 * a * b * c) = g ^ 2 - more by
+    simp only [g, more, F, G]; ring]
+  congr 1
+  field_simp
+  ring
 
 /-! ### Slices of a crystal -/
 

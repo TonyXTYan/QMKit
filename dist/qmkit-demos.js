@@ -47265,6 +47265,38 @@ function biaxial(polarisation, [nx, ny, nz], k0) {
   };
 }
 
+/** What `fallBy` needs for a wave with one optic axis. */
+function uniaxialFall(polarisation, no, ne, k0, angle) {
+  if (polarisation === "o") return [0, 1, 1, 0, no * k0, 1, 0, 0];
+  const [s, c, flat] = [sin(angle), cos(angle), 1 / (ne * ne)];
+  const by = 1 / (no * no) - flat;
+  const A = c * c * by + flat;
+  return [0, flat / (no * no), A * flat, s * c * by, sqrt(A) * k0, 1 / A, 0, 0];
+}
+/** And with three indices. */
+function biaxialFall(polarisation, [nx, ny, nz], k0) {
+  const [a, b, c] = [nx * nx, ny * ny, nz * nz];
+  const way = polarisation === "z" ? 1 : -1;
+  return [1, k0 * k0 * a * (c - b), a - b, a - c, (a + b) / (2 * a), (a + c) / (2 * a), way / (2 * a), k0 * sqrt(polarisation === "z" ? c : b)];
+}
+/**
+ * kz(0, 0) − kz(x, y) from the eight numbers that `Cut.fall` gives, in a form that never takes one large number from another nearly as large. So it is good even in single precision, as on a
+ * graphics card, where the plain difference would be lost: in a crystal of 20 mm Δk·L is the rest of numbers above 10⁵. The numbers go with x and y as `scaled` says.
+ */
+function fallBy(v, x, y) {
+  const [xx, yy] = [x * x, y * y];
+  if (v[0] === 0) {
+    const t = v[1] * xx + v[2] * yy;
+    return (t / (v[4] + sqrt(v[4] * v[4] - t)) + v[3] * x) * v[5];
+  }
+  const [F, G] = [v[2] * yy, v[3] * xx];
+  const more = 2 * v[1] * (F - G) - (F + G) * (F + G);
+  const w = (v[6] * more) / (Math.abs(v[1]) + sqrt(Math.max(v[1] * v[1] - more, 0))) + v[4] * yy + v[5] * xx;
+  return w / (v[7] + sqrt(v[7] * v[7] - w));
+}
+/** Those numbers for x and y in another unit, `by` of the old ones to one of it, which may be negative. */
+const scaled = ([kind, a, b, c, d, e, f, g], by) => (kind ? [kind, a, b * by * by, c * by * by, d * by * by, e * by * by, f, g] : [kind, a * by * by, b * by * by, c * by, d, e, f, g]);
+
 /** A crystal that has been cut, poled and brought to a temperature. `cut()` makes one. */
 class Cut {
   constructor({ crystal, type, angle = Math.PI / 2, period = Infinity, temperature = 25 }) {
@@ -47283,6 +47315,12 @@ class Cut {
     const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
     const k0 = omega / LIGHT;
     return this.of.square.o ? uniaxial(polarisation, n("o"), n("e"), k0, this.angle) : biaxial(polarisation, ["x", "y", "z"].map(n), k0);
+  }
+  /** Eight numbers from which `fallBy` says how much kz falls short of its value straight ahead. */
+  fall(polarisation, omega) {
+    const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
+    const k0 = omega / LIGHT;
+    return this.of.square.o ? uniaxialFall(polarisation, n("o"), n("e"), k0, this.angle) : biaxialFall(polarisation, ["x", "y", "z"].map(n), k0);
   }
   /** k along z, for light that runs straight through. */
   k(polarisation, omega) {
@@ -47728,14 +47766,258 @@ function double(it, { fundamental, length, intensity, d = it.of.d?.[it.type] * (
   }
   return a[2] * a[2] + a[3] * a[3];
 }
-return { LIGHT, turn, crystals, index, Cut, cut, outside, sideways, matchAngle, matchPeriod, matchTemperature, colours, ring, matching, matchingArea, meanMatching, spreadOf, pairOf, reachOf, joint, schmidt, purity, exchange, rate, double };
+return { LIGHT, turn, crystals, index, fallBy, scaled, Cut, cut, outside, sideways, matchAngle, matchPeriod, matchTemperature, colours, ring, matching, tableOf, matchingArea, meanMatching, spreadOf, pairOf, reachOf, joint, schmidt, purity, exchange, rate, double };
+})();
+
+// demos/parts/spdc-camera.js
+const m_demos_parts_spdc_camera_js = (() => {
+// What a camera behind the crystal sees, for parts/spdc.js: the light of every colour at every point of the picture, added up. It is the slowest sum of the lab, so it is here three times over,
+// in JavaScript, in Rust (rust/qmkit-rows/src/camera.rs) and for the graphics card. All three take the same job, plain numbers and nothing else, and give the same picture.
+
+const { fallBy, matching, tableOf } = m_js_crystals_js;
+
+const { PI, abs, ceil, log, max, sqrt } = Math;
+const REACH = 40; // how far the tables of js/crystals.js go
+const FINE = 0.02;
+const EACH = 17; // numbers for an edge between two colours: what Δk is straight ahead, and eight for how each photon's kz falls, as `scaled` gives them
+
+/**
+ * A job is `{ n, rows, reach, half, profile, edges, waves, cells }`: the picture has n × n points from −reach to reach in the sines of the angles, of which `rows` rows are worked out. `waves` has
+ * `EACH` numbers for each of the `edges` between the colours, for each kind of photon, and `half` is half the crystal's length. `cells` has four for each edge: how much light the colours between
+ * it and the edge before it count for, or −1 where a stretch of colours begins, and red, green and blue.
+ *
+ * What comes back has four numbers for each point and kind: the light, and it in red, green and blue.
+ */
+function expose({ n, rows, reach, half, profile, edges, waves, cells }) {
+  const kinds = waves.length;
+  const out = new Float64Array(4 * kinds * rows * n);
+  const area = areas(profile);
+  const mean = (a, b) => (abs(b - a) < 0.05 ? matching((a + b) / 2, profile) ** 2 : (area(b, 0) - area(a, 0)) / (b - a));
+  const at = (i) => ((2 * (i + 0.5)) / n - 1) * reach;
+  const across = Float64Array.from({ length: n }, (_, a) => at(a));
+  waves.forEach((of, kind) => {
+    const each = Array.from({ length: edges }, (_, e) => ({ base: of[EACH * e], here: of.slice(EACH * e + 1, EACH * e + 9), there: of.slice(EACH * e + 9, EACH * (e + 1)) }));
+    const lags = [new Float64Array(edges * n), new Float64Array(edges * n)]; // of this row, and of the one above it
+    const [last, before] = [new Float64Array(n), new Float64Array(n)];
+    for (let b = 0; b < rows; b++) {
+      const [now, above] = b % 2 ? [lags[1], lags[0]] : lags;
+      const y = at(b);
+      const from = 4 * n * (kind * rows + b);
+      for (let e = 0; e < edges; e++) {
+        const { base, here, there } = each[e];
+        const [size, red, green, blue] = cells.subarray(4 * e, 4 * e + 4);
+        const row = e * n;
+        let left = 0;
+        for (let a = 0; a < n; a++) {
+          const x = across[a];
+          const lag = (now[row + a] = (base + fallBy(here, x, y) + fallBy(there, x, y)) * half);
+          // As coarse as the picture is: blurred over the directions of the point, and summed over the colours of each cell
+          const near = 0.5 * ((a ? abs(lag - left) : 0) + (b ? abs(lag - above[row + a]) : 0));
+          const next = area(lag, near);
+          if (size >= 0) {
+            const over = lag - before[a];
+            const middle = (before[a] + lag) / 2;
+            const v = size * (abs(over) > 0.05 ? max((next - last[a]) / over, 0) : mean(middle - near, middle + near));
+            const i = from + 4 * a;
+            out[i] += v;
+            out[i + 1] += v * red;
+            out[i + 2] += v * green;
+            out[i + 3] += v * blue;
+          }
+          left = before[a] = lag;
+          last[a] = next;
+        }
+      }
+    }
+  });
+  return out;
+}
+/** `matchingArea` for one profile. */
+function areas(profile) {
+  const [once, twice] = tableOf(profile);
+  const [all, tail] = endsOf(profile);
+  const end = twice[REACH / FINE];
+  const look = (table, v) => {
+    const i = (v / FINE) | 0;
+    return table[i] + (v / FINE - i) * (table[i + 1] - table[i]);
+  };
+  const under = (u) => {
+    const w = abs(u);
+    return w < REACH ? look(twice, w) : end + all * (w - REACH) - tail * log(w / REACH);
+  };
+  return (x, blur) => {
+    if (blur > 0.02) return (under(x + blur) - under(x - blur)) / (2 * blur);
+    const v = abs(x);
+    const y = v >= REACH ? all - tail / v : look(once, v);
+    return x < 0 ? -y : y;
+  };
+}
+/** The whole area from 0 on, and what is missing of it at w, times w. */
+const endsOf = (profile) => (profile === "gauss" ? [sqrt(3 * PI) / 2, 0] : [PI / 2, 1 / 2]);
+
+// --- Rust -------------------------------------------------------------------------------------------------------------------------------
+const opened = new WeakMap();
+/** The same by Rust, out of `rows` as js/fluid-rust.js opens them, or by JavaScript where there is none. */
+function exposeInRust(rows, job) {
+  if (!opened.has(rows)) {
+    const x = rows.open();
+    opened.set(rows, x && { x, start: x.free() }); // once the memory has grown, it is free from another place on
+  }
+  const it = opened.get(rows);
+  if (!it) return expose(job);
+  const { n, rows: m, reach, half, profile, edges, waves, cells } = job;
+  const { x, start } = it;
+  const [once, twice] = tableOf(profile);
+  const lengths = [waves.length * edges * EACH, cells.length, once.length, twice.length, (2 * edges + 3) * n, 4 * waves.length * m * n];
+  const short = start + 8 * lengths.reduce((a, b) => a + b) - x.memory.buffer.byteLength;
+  if (short > 0) x.memory.grow(ceil(short / 65536));
+  let next = start;
+  const [of, light, first, second, work, out] = lengths.map((length) => {
+    const a = new Float64Array(x.memory.buffer, next, length);
+    next += 8 * length;
+    return a;
+  });
+  waves.forEach((v, k) => of.set(v, k * edges * EACH));
+  light.set(cells);
+  first.set(once);
+  second.set(twice);
+  x.expose(of.byteOffset, light.byteOffset, edges, waves.length, first.byteOffset, second.byteOffset, once.length, n, m, reach, half, Number(profile === "gauss"), work.byteOffset, out.byteOffset);
+  return out.slice();
+}
+
+// --- the graphics card --------------------------------------------------------------------------------------------------------------------
+// It works in single precision. What `fallBy` gives is good even so. The areas under the matching are kept as what is still missing of the whole, because that is small and they are taken from
+// each other. The rest of the steps are those above.
+const SHADER = /* wgsl */ `
+struct Job { n: u32, rows: u32, edges: u32, gauss: u32, reach: f32, half: f32, all: f32, tail: f32 }
+@group(0) @binding(0) var<uniform> job: Job;
+@group(0) @binding(1) var<storage, read> waves: array<f32>;
+@group(0) @binding(2) var<storage, read> cells: array<vec4f>;
+@group(0) @binding(3) var<storage, read> table: array<vec2f>;
+@group(0) @binding(4) var<storage, read_write> out: array<vec4f>;
+const REACH = ${REACH}.;
+const PER = ${1 / FINE}.;
+const LAST = ${REACH / FINE}u;
+
+fn missing(v: f32) -> vec2f { // of the area from 0 to v, and the area under that
+  if (v >= REACH) { return vec2f(job.tail / v, table[LAST].y + job.tail * log(v / REACH)); }
+  let i = min(u32(v * PER), LAST - 1u);
+  return mix(table[i], table[i + 1u], v * PER - f32(i));
+}
+// The area as a share of the whole that goes from -1 to 1, and the rest
+fn area(x: f32, blur: f32) -> vec2f {
+  if (blur > .02) {
+    return vec2f(clamp(x / blur, -1., 1.), -(missing(abs(x + blur)).y - missing(abs(x - blur)).y) / (2. * blur));
+  }
+  let s = select(1., -1., x < 0.);
+  return vec2f(s, -s * missing(abs(x)).x);
+}
+fn between(a: vec2f, b: vec2f) -> f32 { return job.all * (b.x - a.x) + (b.y - a.y); }
+fn square(x: f32) -> f32 {
+  if (job.gauss == 1u) { return exp(-x * x / 3.); }
+  if (abs(x) < .01) { return 1. - x * x / 3.; }
+  let v = sin(x) / x;
+  return v * v;
+}
+fn mean(a: f32, b: f32) -> f32 {
+  if (abs(b - a) < .05) { return square((a + b) / 2.); }
+  return between(area(a, 0.), area(b, 0.)) / (b - a);
+}
+fn fall(at: u32, x: f32, y: f32) -> f32 {
+  let a = waves[at + 1u]; let b = waves[at + 2u]; let c = waves[at + 3u]; let d = waves[at + 4u]; let e = waves[at + 5u];
+  if (waves[at] == 0.) {
+    let t = a * x * x + b * y * y;
+    return (t / (d + sqrt(d * d - t)) + c * x) * e;
+  }
+  let f = b * y * y;
+  let g = c * x * x;
+  let more = 2. * a * (f - g) - (f + g) * (f + g);
+  let w = waves[at + 6u] * more / (abs(a) + sqrt(max(a * a - more, 0.))) + d * y * y + e * x * x;
+  let k = waves[at + 7u];
+  return w / (k + sqrt(k * k - w));
+}
+fn lag(at: u32, x: f32, y: f32) -> f32 { return (waves[at] + fall(at + 1u, x, y) + fall(at + 9u, x, y)) * job.half; }
+fn place(i: u32) -> f32 { return (2. * (f32(i) + .5) / f32(job.n) - 1.) * job.reach; }
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= job.n || id.y >= job.rows) { return; }
+  let x = place(id.x);
+  let y = place(id.y);
+  let left = select(x, place(id.x - 1u), id.x > 0u);
+  let above = select(y, place(id.y - 1u), id.y > 0u);
+  var sum = vec4f(0.);
+  var before = 0.;
+  var last = vec2f(0.);
+  for (var e = 0u; e < job.edges; e++) {
+    let at = ${EACH}u * (id.z * job.edges + e);
+    let here = lag(at, x, y);
+    let near = .5 * (abs(here - lag(at, left, y)) + abs(here - lag(at, x, above)));
+    let next = area(here, near);
+    let cell = cells[e];
+    if (cell.x >= 0.) {
+      let over = here - before;
+      let middle = (here + before) / 2.;
+      var v = 0.;
+      if (abs(over) > .05) { v = max(between(last, next) / over, 0.); } else { v = mean(middle - near, middle + near); }
+      sum += cell.x * v * vec4f(1., cell.yzw);
+    }
+    before = here;
+    last = next;
+  }
+  out[(id.z * job.rows + id.y) * job.n + id.x] = sum;
+}`;
+const pipelines = new WeakMap(); // one for each device
+/** The same on a graphics card, as a promise. */
+async function exposeOnCard(device, { n, rows, reach, half, profile, edges, waves, cells }) {
+  if (!pipelines.has(device)) {
+    pipelines.set(device, device.createComputePipelineAsync({ layout: "auto", compute: { module: device.createShaderModule({ code: SHADER }), entryPoint: "main" } }));
+  }
+  const pipeline = await pipelines.get(device);
+  const { STORAGE, UNIFORM, COPY_DST, COPY_SRC, MAP_READ } = GPUBufferUsage;
+  const made = [];
+  const buffer = (usage, size) => made[made.push(device.createBuffer({ size, usage })) - 1];
+  const filled = (usage, data) => {
+    const b = buffer(usage | COPY_DST, data.byteLength);
+    device.queue.writeBuffer(b, 0, data);
+    return b;
+  };
+  try {
+    const head = new ArrayBuffer(32);
+    const [all, tail] = endsOf(profile);
+    new Uint32Array(head).set([n, rows, edges, Number(profile === "gauss")]);
+    new Float32Array(head).set([reach, half, all, tail], 4);
+    const of = new Float32Array(waves.length * edges * EACH);
+    waves.forEach((v, k) => of.set(v, k * edges * EACH));
+    const [once, twice] = tableOf(profile);
+    const missing = new Float32Array(2 * (REACH / FINE + 1));
+    for (let i = 0; i <= REACH / FINE; i++) missing.set([all - once[i], all * i * FINE - twice[i]], 2 * i);
+    const size = 16 * waves.length * rows * n;
+    const [out, copy] = [buffer(STORAGE | COPY_SRC, size), buffer(COPY_DST | MAP_READ, size)];
+    const entries = [filled(UNIFORM, head), filled(STORAGE, of), filled(STORAGE, Float32Array.from(cells)), filled(STORAGE, missing), out].map((b, binding) => ({ binding, resource: { buffer: b } }));
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }));
+    pass.dispatchWorkgroups(ceil(n / 8), ceil(rows / 8), waves.length);
+    pass.end();
+    encoder.copyBufferToBuffer(out, 0, copy, 0, size);
+    device.queue.submit([encoder.finish()]);
+    await copy.mapAsync(GPUMapMode.READ);
+    return new Float32Array(copy.getMappedRange()).slice();
+  } finally {
+    for (const b of made) b.destroy();
+  }
+}
+return { EACH, expose, exposeInRust, exposeOnCard };
 })();
 
 // demos/parts/spdc.js
 const m_demos_parts_spdc_js = (() => {
 // The lab of photon pairs from a crystal, without its pictures: which crystals it has, where their pairs go, and pairs drawn by chance. The physics is in js/crystals.js.
 
-const { LIGHT, colours, cut, exchange, joint, matchAngle, matchPeriod, matching, matchingArea, meanMatching, pairOf, purity, rate, ring, schmidt, turn } = m_js_crystals_js;
+const { LIGHT, colours, cut, exchange, fallBy, joint, matchAngle, matchPeriod, matching, meanMatching, pairOf, purity, rate, ring, scaled, schmidt, turn } = m_js_crystals_js;
+const { expose, exposeInRust, exposeOnCard } = m_demos_parts_spdc_camera_js;
 
 const { PI, abs, cos, exp, floor, hypot, log, max, min, sin, sqrt } = Math;
 const DEGREE = PI / 180;
@@ -47855,8 +48137,8 @@ function windowOf(it, p, signal) {
 }
 
 /**
- * Δk·L/2 for light of one colour in all directions: `(share, half) => (x, y) => …`, where x and y are sines of angles outside. `which` is the photon that is seen, "signal" or "idler", and
- * its partner goes the other way.
+ * Δk·L/2 for light of one colour in all directions, for a photon with this share of the pump's energy: `numbers` are Δk straight ahead, and how kz of the photon and of its partner, which goes the
+ * other way, fall for the sines of the photon's angles outside. `which` is the photon that is seen, "signal" or "idler".
  */
 function lags(it, p, which) {
   const omega = turn(p.pump * NANO);
@@ -47864,76 +48146,48 @@ function lags(it, p, which) {
   const half = (p.length * MILLI) / 2;
   const straight = it.k(it.pump, omega) - it.order(p.pump * NANO) * it.grating;
   return (share) => {
-    const w = share * omega;
-    const [here, there] = [it.wave(it[which], w), it.wave(it[other], omega - w)];
-    const q = w / LIGHT;
-    return (x, y) => (straight - here(q * x, q * y) - there(-q * x, -q * y)) * half;
+    const [w, rest] = [share * omega, (1 - share) * omega];
+    const base = straight - it.k(it[which], w) - it.k(it[other], rest);
+    const [here, there] = [scaled(it.fall(it[which], w), w / LIGHT), scaled(it.fall(it[other], rest), -w / LIGHT)];
+    return Object.assign((x, y) => (base + fallBy(here, x, y) + fallBy(there, x, y)) * half, { numbers: [base, ...here, ...there] });
   };
 }
 /** How much light of a colour each bit of the screen gets, but for the matching: ω₁ω₂ for the pair and (ω/c)² for the bit's share of directions. */
 const weight = (share) => share ** 3 * (1 - share);
 
-/**
- * What a camera far behind the crystal sees: for each kind of photon the light at each point, and in `rgb` its colours, `hue(u)` for u from −1 to 1 across the band. `signal` is what the
- * filter is centred on, in nm.
- */
-function camera(it, p, hue, wide, signal) {
+/** What there is to work out for the camera, as parts/spdc-camera.js takes it. `hue(u)` is the colour for u from −1 to 1 across the band, and `signal` what the filter is centred on, in nm. */
+function cameraJob(it, p, hue, wide, signal) {
   const [n, CELLS] = DETAIL[p.detail];
-  const profile = profileOf(p);
   const [low, high] = bandOf(p, signal);
-  const steps = stepsOf(p, signal, CELLS);
-  const colours = steps.map(({ cells }) => cells.map(({ share }) => hue((2 * (share - low)) / (high - low) - 1)));
   const kinds = it.signal === it.idler ? ["signal"] : ["signal", "idler"];
+  const steps = stepsOf(p, signal, CELLS);
+  const all = steps.flatMap(({ edges }) => edges);
+  const waves = kinds.map((kind) => Float64Array.from(all.map(lags(it, p, kind)).flatMap((f) => f.numbers)));
+  const cells = Float64Array.from(steps.flatMap((step) => [[-1, 0, 0, 0], ...step.cells.map(({ size, share }) => [size, ...hue((2 * (share - low)) / (high - low) - 1)])]).flat());
+  // The picture is the same above and below the plane of the optic axis
+  return { n, rows: n / 2, reach: sin(wide * DEGREE), half: (p.length * MILLI) / 2, profile: profileOf(p), edges: all.length, waves, cells, kinds, wide };
+}
+/** What a camera far behind the crystal sees, out of a job and what came of it: for each kind of photon the light at each point, and in `rgb` its colours. */
+function developed({ n, rows, kinds, wide }, points) {
   const rgb = new Float32Array(3 * n * n);
   const out = {};
-  const reach = sin(wide * DEGREE);
-  const at = (i) => ((2 * (i + 0.5)) / n - 1) * reach;
-  for (const kind of kinds) {
-    const of = lags(it, p, kind);
-    const light = (out[kind] = new Float64Array(n * n));
-    steps.forEach(({ edges, cells }, k) => {
-      const maps = edges.map(of);
-      const E = edges.length;
-      // The picture is the same above and below the plane of the optic axis
-      let above = null;
-      for (let b = 0; b < n / 2; b++) {
-        const row = [];
-        let left = null;
-        for (let a = 0; a < n; a++) {
-          const here = new Float64Array(E);
-          for (let j = 0; j < E; j++) here[j] = maps[j](at(a), at(b));
-          row.push(here);
-          const [x, y] = [left ?? here, above?.[a] ?? here];
-          // As coarse as the picture is: blurred over the directions of the point, and summed over the colours of each cell
-          const blur = (j) => 0.5 * (abs(here[j] - x[j]) + abs(here[j] - y[j]));
-          let [sum, near] = [0, blur(0)];
-          let last = matchingArea(here[0], near, profile);
-          const [m, m2] = [3 * (b * n + a), 3 * ((n - 1 - b) * n + a)];
-          for (let j = 0; j < cells.length; j++) {
-            near = blur(j + 1);
-            const next = matchingArea(here[j + 1], near, profile);
-            const over = here[j + 1] - here[j];
-            const middle = (here[j] + here[j + 1]) / 2;
-            const v = cells[j].size * (abs(over) > 0.05 ? max((next - last) / over, 0) : meanMatching(middle - near, middle + near, profile));
-            last = next;
-            sum += v;
-            if (v < 1e-7) continue;
-            for (let i = 0; i < 3; i++) {
-              rgb[m + i] += v * colours[k][j][i];
-              rgb[m2 + i] += v * colours[k][j][i];
-            }
-          }
-          light[b * n + a] += sum;
-          left = here;
-        }
-        above = row;
-      }
-    });
-    for (let b = 0; b < n / 2; b++) for (let a = 0; a < n; a++) light[(n - 1 - b) * n + a] = light[b * n + a];
-  }
   let top = 0;
-  for (const kind of kinds) for (const v of out[kind]) top = max(top, v);
+  kinds.forEach((kind, k) => {
+    const light = (out[kind] = new Float64Array(n * n));
+    for (let b = 0; b < rows; b++) for (let a = 0; a < n; a++) {
+      const from = 4 * ((k * rows + b) * n + a);
+      for (const to of [b * n + a, (n - 1 - b) * n + a]) {
+        light[to] = points[from];
+        for (let i = 0; i < 3; i++) rgb[3 * to + i] += points[from + 1 + i];
+      }
+      top = max(top, points[from]);
+    }
+  });
   return { n, wide, kinds, rgb, top, ...out };
+}
+function camera(...given) {
+  const job = cameraJob(...given);
+  return developed(job, expose(job));
 }
 
 /**
@@ -48149,8 +48403,11 @@ const LOOK = ["exposure", "paint", "rate"];
 class Spdc {
   due = 0;
   n = 0;
-  constructor(params, { random = Math.random, hue }) {
+  constructor(params, { random = Math.random, hue, gpu = null, rows = null, by = "js" }) {
+    if (by === "rust" && !rows) throw new Error("this browser's WebAssembly has no SIMD, which the camera needs");
     Object.assign(this, { params, random, hue });
+    // Only the camera's picture is slow enough to be worth another way
+    this.instead = by === "js" || params.show === "rings" ? null : { backend: "js", why: "only the camera's picture is worked out by it" };
     // Another one for every crystal and laser, by which a picture knows that it has to be drawn again. A number would not do: runs in a worker would count anew
     this.id = JSON.stringify(Object.entries(params).filter(([k]) => !LOOK.includes(k) && k !== "polariser"));
     this.it = cutOf(params);
@@ -48159,12 +48416,18 @@ class Spdc {
     this.latest = [];
     const { show } = params;
     if (show === "rings") {
-      this.seen = camera(this.it, params, hue, params.zoom === "auto" ? windowOf(this.it, params, this.told.signal) : Number(params.zoom), this.told.signal);
-      this.throw = throwerOf(this.it, params, this.seen, random, this.told.signal);
-      const points = this.seen.n ** 2;
+      const { signal } = this.told;
+      const job = cameraJob(this.it, params, hue, params.zoom === "auto" ? windowOf(this.it, params, signal) : Number(params.zoom), signal);
+      const points = job.n ** 2;
       this.shots = new Float32Array(3 * points);
       this.kinds = [new Float32Array(points), new Float32Array(points)];
       this.landed = 0;
+      const see = (light) => {
+        this.seen = developed(job, light);
+        this.throw = throwerOf(this.it, params, this.seen, random, signal);
+      };
+      if (gpu) this.ready = exposeOnCard(gpu, job).then(see).then(() => this.advance(0)); // with the pairs that were asked for meanwhile
+      else see(rows ? exposeInRust(rows, job) : expose(job));
     } else if (show === "tuning") this.tuning = tuningOf(this.it, params);
     else if (this.aim && show === "joint") {
       this.joint = jointOf(this.it, params, this.aim);
@@ -48212,6 +48475,7 @@ class Spdc {
   }
   advance(by) {
     this.due += by;
+    if (this.shots && !this.seen) return;
     while (this.n < floor(this.due + 1e-6)) {
       this.n++;
       if (this.throw) this.#land();
@@ -48258,7 +48522,7 @@ class Spdc {
     return { id, n, told, latest, seen, shots, kinds, landed, tuning, joint: f, dip, dots, twins, each, bin: twins ? this.bin : 0, alive: Boolean(this.throw) };
   }
 }
-return { DEGREE, SOURCES, NONE, poled, typeOf, pulsed, limitsOf, cutOf, matched, filterOf, bandOf, aimOf, DETAIL, windowOf, camera, throwerOf, knobOf, tuningRange, tuningOf, JOINT, optionsOf, jointOf, dipOf, twinsOf, bothPass, bellOf, ANGLES, Spdc };
+return { DEGREE, SOURCES, NONE, poled, typeOf, pulsed, limitsOf, cutOf, matched, filterOf, bandOf, aimOf, DETAIL, windowOf, cameraJob, developed, camera, throwerOf, knobOf, tuningRange, tuningOf, JOINT, optionsOf, jointOf, dipOf, twinsOf, bothPass, bellOf, ANGLES, Spdc };
 })();
 
 // demos/parts/spdc-view.js
@@ -48508,7 +48772,7 @@ function rings(c, { frame, params: p, theme, t, keep, still }, box) {
   const apart = p.paint === "polarisation" && two;
   const pair = theme.apart.slice(0, 2).map((v) => bytes(v));
   // What counts as bright: for a long exposure its brightest point, and for single photons what a point of the picture would have on average, or a single one
-  const top = long ? 0.55 * seen.top : max(1, (3 * landed) / 4000);
+  const top = long ? 0.55 * seen.top || 1 : max(1, (3 * landed) / 4000);
   pixels(c, {
     width: seen.n, height: seen.n, at: [x, y, side, side], smooth: long, keep: (keep.camera ??= {}), key: long ? `${frame.id} ${p.paint} ${theme.name}` : null,
     fill: (data) => {
@@ -48895,7 +49159,7 @@ const it_ = define({
   line: "Turn or heat a crystal until it splits laser light into pairs of photons.",
   shape: "desk",
   modes: "show",
-  backends: ["js"], // js/crystals.js is no part of the library
+  backends: ["js", "rust", "webgpu"], // for the camera's picture
   thumb: { from: 0, to: 14, seconds: 7, width: 640, hold: 0 },
   groups: [["crystal", "Crystal"], ["laser", "Laser"], ["pairs", "Pairs"]],
   params: {
@@ -48937,7 +49201,7 @@ const it_ = define({
   ],
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate, quick: { detail: "coarse" } },
   still: (p) => (p.show === "rings" ? 400 : 1200),
-  simulate: (p, { random }) => new Spdc(p, { random, hue }),
+  simulate: (p, given) => new Spdc(p, { ...given, hue }),
   readings: ({ n, told, joint, twins }) => ({
     pairs: n, mismatch: told.lag, matching: told.share, signal: told.signal ?? null, idler: told.idler ?? null, angle: told.angle ?? null, width: told.width ?? null, walkOff: told.walkOff, delay: told.delay ?? null,
     rate: told.rate ?? null, purity: joint?.pure ?? null, overlap: twins?.alike ?? null, concurrence: twins?.alike ?? null,
@@ -56396,10 +56660,10 @@ class Rows {
   }
 }
 
-/** `rows(n)` for a fluid on n × n points, out of the module's bytes, or a promise of them. Fails where there is no WebAssembly with SIMD. */
+/** `rows(n)` for a fluid on n × n points, out of the module's bytes, or a promise of them, and `rows.open()` for the module by itself, which can do other sums too. Fails where there is no WebAssembly with SIMD. */
 async function rowsFrom(bytes) {
   const module = await WebAssembly.compile(await bytes);
-  return (n) => new Rows(module, n);
+  return Object.assign((n) => new Rows(module, n), { open: () => new WebAssembly.Instance(module, {}).exports });
 }
 return { rowsFrom };
 })();
@@ -56461,7 +56725,7 @@ async function rustFrom(library, stepper = null) {
   return module ? { ...qm, evolve2d: { ...qm.evolve2d, splitStep: (options) => new Quick(module, options) } } : qm;
 }
 const DIR = "../gpu/wasm/";
-/** The passes of js/fluid.js in Rust, for the quantum fluid, whichever steps it takes them for. Null where there is no SIMD. */
+/** The passes of js/fluid.js in Rust, for the quantum fluid, and the camera's picture of the photon pairs, whichever steps it takes them for. Null where there is no SIMD. */
 const rows = () => bytes(`${DIR}rows-simd.wasm`).then(rowsFrom).catch(() => null);
 const openers = {
   js: async () => ({ library: js }),
@@ -56704,6 +56968,7 @@ function engine(find, send) {
   let run = null;
   let fixed = false;
   let best = null; // the backend that a trial has found, for a demo without a card
+  let idle = false; // whether a trial found that these settings leave Rust nothing to do
   let fitted = null; // the grid that the card is good for
   let taken = []; // milliseconds for each of the last frames
   let start = 0; // and for the start
@@ -56774,12 +57039,15 @@ function engine(find, send) {
         void it.frame;
       }
       const took = now() - t;
+      idle = Boolean(it.instead);
       it.close();
       return took;
     };
     const js = time(JS);
     try {
-      if (Math.min(time(rust), time(rust)) > 0.8 * js) return;
+      const [one, two] = [time(rust), time(rust)];
+      if (idle) best = null; // other settings may give it some
+      if (idle || Math.min(one, two) > 0.8 * js) return;
     } catch (e) { // it is only a trial: JavaScript goes on as it was
       broken.set("rust", e.message);
       return;
@@ -56839,14 +57107,14 @@ function engine(find, send) {
       fresh ||= run.t === 0;
       yield* fit();
     }
-    if (fresh) [touched, taken] = [false, []];
+    if (fresh) [touched, taken, idle] = [false, [], false];
     if (acts.length) touched = true;
     for (const [name, ...rest] of acts) run.act(name, ...rest);
     if (seek !== undefined) run.seek(seek);
     if (step) run.step(step);
     if (advance) {
       const own = run.params.backend === "auto" && !fixed;
-      if (own && best === null && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.frame))) yield* race();
+      if (own && best === null && !idle && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.frame))) yield* race();
       const t = now();
       run.advance(advance);
       yield run.ready;

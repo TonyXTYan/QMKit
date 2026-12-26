@@ -91,7 +91,7 @@ setting `backend` picks one, and nearly every lab that uses the library has it, 
 |---|---|
 | `js` | `js/qmkit.js`. Always there |
 | `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB compressed, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
-| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The card counts in single precision, so the wave is off by about $10^{-5}$ of its peak |
+| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The photon pairs have the camera's picture made there. The card counts in single precision, so the wave and the picture are off by about $10^{-5}$ of their peak |
 | `auto` | what turns out best on the device, and where each lab starts |
 
 `auto` decides by timing, not by the name of the device:
@@ -106,7 +106,8 @@ setting `backend` picks one, and nearly every lab that uses the library has it, 
 
 A backend that is not there leaves the work to JavaScript. `view.using` says what is at work: `{ backend, grid, why }`, with the reason in `why`.
 The quantum fluid also hands a loop with a camera and a warm cloud from the card to Rust. In Rust it gives JavaScript's numbers to the last bit, but
-for the warm cloud, because its passes do the same sums in the same order.
+for the warm cloud, because its passes do the same sums in the same order. For the photon pairs the camera's picture is the slow part. Rust makes it about
+three times as fast and a card faster still, and the other pictures are JavaScript's, whatever is picked.
 
 **A seed** has to give the same run on every device, so a view that is mounted with one, or reset to one, takes `auto` as JavaScript and the usual grid. The
 advanced part copies the backend and the grid that show, along with the seed. Films, held times and tables of numbers go by those too. Between
@@ -225,8 +226,8 @@ found without a line anywhere else, and a second file of its own, if it needs on
 | `compact` | `true` for a short panel: choices with many words and the presets become lists that open, the choice named by `modes` stands only on the picture, the buttons on the picture keep to one row each, also on a phone, and "Stay at" moves to the advanced part. `demos/standard-model.js` and `demos/universe.js` have it |
 | `former` | names that settings no longer go by, for the links that still use them: `{ old: (value, params) => ({ name: value now }) }`, or for a choice `{ old: { value: { name: value now }, … } }`, as in `demos/path-integral.js` |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a lab from offering to stay at a time |
-| `simulate(params, { random, gpu, rows, by })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it, and `ready` in the simulation then a promise of what has been asked for. `by` is the backend's name, and `rows` the passes of `js/fluid.js` in Rust, where they can be had. Settings that the card is no good for are told by `instead`, `{ backend, why }` |
-| `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library, and `"webgpu"` besides for one whose simulation takes `gpu` |
+| `simulate(params, { random, gpu, rows, by })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it, and `ready` in the simulation then a promise of what has been asked for. `by` is the backend's name, and `rows` the passes of `js/fluid.js` in Rust, where they can be had, with `rows.open()` for that module's other sums. Settings that the card is no good for are told by `instead`, `{ backend, why }` |
+| `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library and has no Rust of its own, and `"webgpu"` besides for one whose simulation takes `gpu` |
 | `pictures` | `stage`, and `chart` if there is one |
 | `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |
 | `readings(frame, params)` | the same as numbers, for other code |

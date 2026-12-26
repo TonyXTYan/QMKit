@@ -54,7 +54,7 @@ export default define({
   line: "Turn or heat a crystal until it splits laser light into pairs of photons.",
   shape: "desk",
   modes: "show",
-  backends: ["js"], // js/crystals.js is no part of the library
+  backends: ["js", "rust", "webgpu"], // for the camera's picture
   thumb: { from: 0, to: 14, seconds: 7, width: 640, hold: 0 },
   groups: [["crystal", "Crystal"], ["laser", "Laser"], ["pairs", "Pairs"]],
   params: {
@@ -96,7 +96,7 @@ export default define({
   ],
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate, quick: { detail: "coarse" } },
   still: (p) => (p.show === "rings" ? 400 : 1200),
-  simulate: (p, { random }) => new Spdc(p, { random, hue }),
+  simulate: (p, given) => new Spdc(p, { ...given, hue }),
   readings: ({ n, told, joint, twins }) => ({
     pairs: n, mismatch: told.lag, matching: told.share, signal: told.signal ?? null, idler: told.idler ?? null, angle: told.angle ?? null, width: told.width ?? null, walkOff: told.walkOff, delay: told.delay ?? null,
     rate: told.rate ?? null, purity: joint?.pure ?? null, overlap: twins?.alike ?? null, concurrence: twins?.alike ?? null,

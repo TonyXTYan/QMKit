@@ -1,6 +1,7 @@
 // The lab of photon pairs from a crystal, without its pictures: which crystals it has, where their pairs go, and pairs drawn by chance. The physics is in js/crystals.js.
 
-import { LIGHT, colours, cut, exchange, joint, matchAngle, matchPeriod, matching, matchingArea, meanMatching, pairOf, purity, rate, ring, schmidt, turn } from "../../js/crystals.js";
+import { LIGHT, colours, cut, exchange, fallBy, joint, matchAngle, matchPeriod, matching, meanMatching, pairOf, purity, rate, ring, scaled, schmidt, turn } from "../../js/crystals.js";
+import { expose, exposeInRust, exposeOnCard } from "./spdc-camera.js";
 
 const { PI, abs, cos, exp, floor, hypot, log, max, min, sin, sqrt } = Math;
 export const DEGREE = PI / 180;
@@ -120,8 +121,8 @@ export function windowOf(it, p, signal) {
 }
 
 /**
- * Δk·L/2 for light of one colour in all directions: `(share, half) => (x, y) => …`, where x and y are sines of angles outside. `which` is the photon that is seen, "signal" or "idler", and
- * its partner goes the other way.
+ * Δk·L/2 for light of one colour in all directions, for a photon with this share of the pump's energy: `numbers` are Δk straight ahead, and how kz of the photon and of its partner, which goes the
+ * other way, fall for the sines of the photon's angles outside. `which` is the photon that is seen, "signal" or "idler".
  */
 function lags(it, p, which) {
   const omega = turn(p.pump * NANO);
@@ -129,76 +130,48 @@ function lags(it, p, which) {
   const half = (p.length * MILLI) / 2;
   const straight = it.k(it.pump, omega) - it.order(p.pump * NANO) * it.grating;
   return (share) => {
-    const w = share * omega;
-    const [here, there] = [it.wave(it[which], w), it.wave(it[other], omega - w)];
-    const q = w / LIGHT;
-    return (x, y) => (straight - here(q * x, q * y) - there(-q * x, -q * y)) * half;
+    const [w, rest] = [share * omega, (1 - share) * omega];
+    const base = straight - it.k(it[which], w) - it.k(it[other], rest);
+    const [here, there] = [scaled(it.fall(it[which], w), w / LIGHT), scaled(it.fall(it[other], rest), -w / LIGHT)];
+    return Object.assign((x, y) => (base + fallBy(here, x, y) + fallBy(there, x, y)) * half, { numbers: [base, ...here, ...there] });
   };
 }
 /** How much light of a colour each bit of the screen gets, but for the matching: ω₁ω₂ for the pair and (ω/c)² for the bit's share of directions. */
 const weight = (share) => share ** 3 * (1 - share);
 
-/**
- * What a camera far behind the crystal sees: for each kind of photon the light at each point, and in `rgb` its colours, `hue(u)` for u from −1 to 1 across the band. `signal` is what the
- * filter is centred on, in nm.
- */
-export function camera(it, p, hue, wide, signal) {
+/** What there is to work out for the camera, as parts/spdc-camera.js takes it. `hue(u)` is the colour for u from −1 to 1 across the band, and `signal` what the filter is centred on, in nm. */
+export function cameraJob(it, p, hue, wide, signal) {
   const [n, CELLS] = DETAIL[p.detail];
-  const profile = profileOf(p);
   const [low, high] = bandOf(p, signal);
-  const steps = stepsOf(p, signal, CELLS);
-  const colours = steps.map(({ cells }) => cells.map(({ share }) => hue((2 * (share - low)) / (high - low) - 1)));
   const kinds = it.signal === it.idler ? ["signal"] : ["signal", "idler"];
+  const steps = stepsOf(p, signal, CELLS);
+  const all = steps.flatMap(({ edges }) => edges);
+  const waves = kinds.map((kind) => Float64Array.from(all.map(lags(it, p, kind)).flatMap((f) => f.numbers)));
+  const cells = Float64Array.from(steps.flatMap((step) => [[-1, 0, 0, 0], ...step.cells.map(({ size, share }) => [size, ...hue((2 * (share - low)) / (high - low) - 1)])]).flat());
+  // The picture is the same above and below the plane of the optic axis
+  return { n, rows: n / 2, reach: sin(wide * DEGREE), half: (p.length * MILLI) / 2, profile: profileOf(p), edges: all.length, waves, cells, kinds, wide };
+}
+/** What a camera far behind the crystal sees, out of a job and what came of it: for each kind of photon the light at each point, and in `rgb` its colours. */
+export function developed({ n, rows, kinds, wide }, points) {
   const rgb = new Float32Array(3 * n * n);
   const out = {};
-  const reach = sin(wide * DEGREE);
-  const at = (i) => ((2 * (i + 0.5)) / n - 1) * reach;
-  for (const kind of kinds) {
-    const of = lags(it, p, kind);
-    const light = (out[kind] = new Float64Array(n * n));
-    steps.forEach(({ edges, cells }, k) => {
-      const maps = edges.map(of);
-      const E = edges.length;
-      // The picture is the same above and below the plane of the optic axis
-      let above = null;
-      for (let b = 0; b < n / 2; b++) {
-        const row = [];
-        let left = null;
-        for (let a = 0; a < n; a++) {
-          const here = new Float64Array(E);
-          for (let j = 0; j < E; j++) here[j] = maps[j](at(a), at(b));
-          row.push(here);
-          const [x, y] = [left ?? here, above?.[a] ?? here];
-          // As coarse as the picture is: blurred over the directions of the point, and summed over the colours of each cell
-          const blur = (j) => 0.5 * (abs(here[j] - x[j]) + abs(here[j] - y[j]));
-          let [sum, near] = [0, blur(0)];
-          let last = matchingArea(here[0], near, profile);
-          const [m, m2] = [3 * (b * n + a), 3 * ((n - 1 - b) * n + a)];
-          for (let j = 0; j < cells.length; j++) {
-            near = blur(j + 1);
-            const next = matchingArea(here[j + 1], near, profile);
-            const over = here[j + 1] - here[j];
-            const middle = (here[j] + here[j + 1]) / 2;
-            const v = cells[j].size * (abs(over) > 0.05 ? max((next - last) / over, 0) : meanMatching(middle - near, middle + near, profile));
-            last = next;
-            sum += v;
-            if (v < 1e-7) continue;
-            for (let i = 0; i < 3; i++) {
-              rgb[m + i] += v * colours[k][j][i];
-              rgb[m2 + i] += v * colours[k][j][i];
-            }
-          }
-          light[b * n + a] += sum;
-          left = here;
-        }
-        above = row;
-      }
-    });
-    for (let b = 0; b < n / 2; b++) for (let a = 0; a < n; a++) light[(n - 1 - b) * n + a] = light[b * n + a];
-  }
   let top = 0;
-  for (const kind of kinds) for (const v of out[kind]) top = max(top, v);
+  kinds.forEach((kind, k) => {
+    const light = (out[kind] = new Float64Array(n * n));
+    for (let b = 0; b < rows; b++) for (let a = 0; a < n; a++) {
+      const from = 4 * ((k * rows + b) * n + a);
+      for (const to of [b * n + a, (n - 1 - b) * n + a]) {
+        light[to] = points[from];
+        for (let i = 0; i < 3; i++) rgb[3 * to + i] += points[from + 1 + i];
+      }
+      top = max(top, points[from]);
+    }
+  });
   return { n, wide, kinds, rgb, top, ...out };
+}
+export function camera(...given) {
+  const job = cameraJob(...given);
+  return developed(job, expose(job));
 }
 
 /**
@@ -414,8 +387,11 @@ const LOOK = ["exposure", "paint", "rate"];
 export class Spdc {
   due = 0;
   n = 0;
-  constructor(params, { random = Math.random, hue }) {
+  constructor(params, { random = Math.random, hue, gpu = null, rows = null, by = "js" }) {
+    if (by === "rust" && !rows) throw new Error("this browser's WebAssembly has no SIMD, which the camera needs");
     Object.assign(this, { params, random, hue });
+    // Only the camera's picture is slow enough to be worth another way
+    this.instead = by === "js" || params.show === "rings" ? null : { backend: "js", why: "only the camera's picture is worked out by it" };
     // Another one for every crystal and laser, by which a picture knows that it has to be drawn again. A number would not do: runs in a worker would count anew
     this.id = JSON.stringify(Object.entries(params).filter(([k]) => !LOOK.includes(k) && k !== "polariser"));
     this.it = cutOf(params);
@@ -424,12 +400,18 @@ export class Spdc {
     this.latest = [];
     const { show } = params;
     if (show === "rings") {
-      this.seen = camera(this.it, params, hue, params.zoom === "auto" ? windowOf(this.it, params, this.told.signal) : Number(params.zoom), this.told.signal);
-      this.throw = throwerOf(this.it, params, this.seen, random, this.told.signal);
-      const points = this.seen.n ** 2;
+      const { signal } = this.told;
+      const job = cameraJob(this.it, params, hue, params.zoom === "auto" ? windowOf(this.it, params, signal) : Number(params.zoom), signal);
+      const points = job.n ** 2;
       this.shots = new Float32Array(3 * points);
       this.kinds = [new Float32Array(points), new Float32Array(points)];
       this.landed = 0;
+      const see = (light) => {
+        this.seen = developed(job, light);
+        this.throw = throwerOf(this.it, params, this.seen, random, signal);
+      };
+      if (gpu) this.ready = exposeOnCard(gpu, job).then(see).then(() => this.advance(0)); // with the pairs that were asked for meanwhile
+      else see(rows ? exposeInRust(rows, job) : expose(job));
     } else if (show === "tuning") this.tuning = tuningOf(this.it, params);
     else if (this.aim && show === "joint") {
       this.joint = jointOf(this.it, params, this.aim);
@@ -477,6 +459,7 @@ export class Spdc {
   }
   advance(by) {
     this.due += by;
+    if (this.shots && !this.seen) return;
     while (this.n < floor(this.due + 1e-6)) {
       this.n++;
       if (this.throw) this.#land();

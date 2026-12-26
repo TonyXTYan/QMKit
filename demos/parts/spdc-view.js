@@ -243,7 +243,7 @@ function rings(c, { frame, params: p, theme, t, keep, still }, box) {
   const apart = p.paint === "polarisation" && two;
   const pair = theme.apart.slice(0, 2).map((v) => bytes(v));
   // What counts as bright: for a long exposure its brightest point, and for single photons what a point of the picture would have on average, or a single one
-  const top = long ? 0.55 * seen.top : max(1, (3 * landed) / 4000);
+  const top = long ? 0.55 * seen.top || 1 : max(1, (3 * landed) / 4000);
   pixels(c, {
     width: seen.n, height: seen.n, at: [x, y, side, side], smooth: long, keep: (keep.camera ??= {}), key: long ? `${frame.id} ${p.paint} ${theme.name}` : null,
     fill: (data) => {

@@ -24,6 +24,12 @@ three = det[DiagonalMatrix[{c, b, a}]];
 check["three indices: Fresnel's equation is quadratic in kz^2, and straight ahead has the indices of the two other axes",
   Exponent[three, z] == 4 && zero[Coefficient[three, z, {1, 3}]] && zero[(three /. {x -> 0, y -> 0}) - k0^2 a (z^2 - b k0^2) (z^2 - c k0^2)]];
 
+outer = Discriminant[three /. z -> Sqrt[w], w]/k0^4;
+check["how far kz falls without large numbers that cancel: under Fresnel's inner root is a square less a small rest",
+  zero[outer - With[{g = k0^2 a (c - b), f = (a - b) y^2, h = (a - c) x^2}, g^2 - 2 g (f - h) + (f + h)^2]]];
+check["and with one axis, under the root is lead k0^2 less x^2/(o e) and lead y^2/e",
+  With[{lead = Cos[t]^2/o + Sin[t]^2/e}, zero[(lead kz + Sin[t] Cos[t] (1/o - 1/e) x)^2 - (lead k0^2 - x^2/(o e) - lead y^2/e)]]];
+
 (* Slices, and poling. *)
 check["slices add up to Sin[u]/u", zero[Integrate[Exp[I 2 u s], {s, -1/2, 1/2}] - Sin[u]/u, u > 0]];
 check["a Gaussian with the same mean square gives Exp[-u^2/6]", zero[CharacteristicFunction[NormalDistribution[0, StandardDeviation[UniformDistribution[{-1/2, 1/2}]]], 2 u] - Exp[-u^2/6]]];

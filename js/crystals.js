@@ -139,6 +139,38 @@ function biaxial(polarisation, [nx, ny, nz], k0) {
   };
 }
 
+/** What `fallBy` needs for a wave with one optic axis. */
+function uniaxialFall(polarisation, no, ne, k0, angle) {
+  if (polarisation === "o") return [0, 1, 1, 0, no * k0, 1, 0, 0];
+  const [s, c, flat] = [sin(angle), cos(angle), 1 / (ne * ne)];
+  const by = 1 / (no * no) - flat;
+  const A = c * c * by + flat;
+  return [0, flat / (no * no), A * flat, s * c * by, sqrt(A) * k0, 1 / A, 0, 0];
+}
+/** And with three indices. */
+function biaxialFall(polarisation, [nx, ny, nz], k0) {
+  const [a, b, c] = [nx * nx, ny * ny, nz * nz];
+  const way = polarisation === "z" ? 1 : -1;
+  return [1, k0 * k0 * a * (c - b), a - b, a - c, (a + b) / (2 * a), (a + c) / (2 * a), way / (2 * a), k0 * sqrt(polarisation === "z" ? c : b)];
+}
+/**
+ * kz(0, 0) − kz(x, y) from the eight numbers that `Cut.fall` gives, in a form that never takes one large number from another nearly as large. So it is good even in single precision, as on a
+ * graphics card, where the plain difference would be lost: in a crystal of 20 mm Δk·L is the rest of numbers above 10⁵. The numbers go with x and y as `scaled` says.
+ */
+export function fallBy(v, x, y) {
+  const [xx, yy] = [x * x, y * y];
+  if (v[0] === 0) {
+    const t = v[1] * xx + v[2] * yy;
+    return (t / (v[4] + sqrt(v[4] * v[4] - t)) + v[3] * x) * v[5];
+  }
+  const [F, G] = [v[2] * yy, v[3] * xx];
+  const more = 2 * v[1] * (F - G) - (F + G) * (F + G);
+  const w = (v[6] * more) / (Math.abs(v[1]) + sqrt(Math.max(v[1] * v[1] - more, 0))) + v[4] * yy + v[5] * xx;
+  return w / (v[7] + sqrt(v[7] * v[7] - w));
+}
+/** Those numbers for x and y in another unit, `by` of the old ones to one of it, which may be negative. */
+export const scaled = ([kind, a, b, c, d, e, f, g], by) => (kind ? [kind, a, b * by * by, c * by * by, d * by * by, e * by * by, f, g] : [kind, a * by * by, b * by * by, c * by, d, e, f, g]);
+
 /** A crystal that has been cut, poled and brought to a temperature. `cut()` makes one. */
 export class Cut {
   constructor({ crystal, type, angle = Math.PI / 2, period = Infinity, temperature = 25 }) {
@@ -157,6 +189,12 @@ export class Cut {
     const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
     const k0 = omega / LIGHT;
     return this.of.square.o ? uniaxial(polarisation, n("o"), n("e"), k0, this.angle) : biaxial(polarisation, ["x", "y", "z"].map(n), k0);
+  }
+  /** Eight numbers from which `fallBy` says how much kz falls short of its value straight ahead. */
+  fall(polarisation, omega) {
+    const n = (p) => index(this.crystal, p, turn(omega), this.temperature);
+    const k0 = omega / LIGHT;
+    return this.of.square.o ? uniaxialFall(polarisation, n("o"), n("e"), k0, this.angle) : biaxialFall(polarisation, ["x", "y", "z"].map(n), k0);
   }
   /** k along z, for light that runs straight through. */
   k(polarisation, omega) {
@@ -278,7 +316,7 @@ const REACH = 40;
 const FINE = 0.02;
 const tables = {};
 /** The areas under the square of it, from 0 to each multiple of `FINE`, and the areas under those. */
-function tableOf(profile) {
+export function tableOf(profile) {
   if (tables[profile]) return tables[profile];
   const n = REACH / FINE;
   const [once, twice] = [new Float64Array(n + 2), new Float64Array(n + 2)];

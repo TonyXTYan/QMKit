@@ -19,6 +19,18 @@ def third(a, b, c, k0, way, x, y):
     return np.sqrt((way * np.sqrt(B**2 - 4 * a * D) - B) / (2 * a))
 
 
+def extra_fall(u, v, th, k0, x, y):
+    A = lead(u, v, th); t = u * v * x**2 + A * v * y**2; r = np.sqrt(A) * k0
+    return (t / (r + np.sqrt(r**2 - t)) + np.sin(th) * np.cos(th) * (u - v) * x) / A
+
+
+def third_fall(a, b, c, k0, way, x, y):
+    g, F, G, z = k0**2 * a * (c - b), (a - b) * y**2, (a - c) * x**2, third(a, b, c, k0, way, 0, 0)
+    more = 2 * g * (F - G) - (F + G)**2
+    w = way / (2 * a) * more / (g + np.sqrt(g**2 - more)) + (a + b) / (2 * a) * y**2 + (a + c) / (2 * a) * x**2
+    return w / (z + np.sqrt(z**2 - w))
+
+
 def pure(f): return ((f @ f.T)**2).sum() / (f**2).sum()**2
 
 

@@ -18,7 +18,7 @@ const warm = cut({ crystal: "ktp", type: "0", period: 3.5, temperature: 40 });
 colours(warm, { pump: 0.405 });                                      // [0.7954, 0.8251]
 ```
 
-It is in JavaScript only and stands beside the library: Python, Rust, Julia and Wolfram do not have it.
+It stands beside the library: Python, Rust, Julia and Wolfram do not have it.
 
 ## Why a crystal
 
@@ -65,6 +65,8 @@ Each slice of the crystal adds a little amplitude, with the phase that has built
 So a long crystal is pickier than a short one: twice the length, half the width in $\Delta k$. If the domains are laid out so that the strength rises and falls along the crystal as a Gaussian, the side lobes go. The advanced setting "Rises and falls" takes $`e^{-x^2/6}`$, whose slices have the same mean square distance from the middle.
 
 **The rings.** The camera is far behind the crystal and adds up the light of all colours at each point, for a laser that is a plane wave. A colour that matches with some sideways momentum comes out in a cone. In type I all cones are centred on the laser. In type II the signal's cone and the idler's lean to opposite sides, because the extraordinary wave's $k_z$ is not the same to the left and to the right. Where two such rings of equal colours cross, [Kwiat and others](https://doi.org/10.1103/PhysRevLett.75.4337) found polarisations that are entangled.
+
+This sum over directions and colours is the slowest part of the lab, so it can also be done in Rust or by the graphics card, and by itself the lab takes the fastest one: see [what works a lab out](demos.md#what-works-a-lab-out). What a card needs for that is $\Delta k$ without the rounding of its single precision. In a crystal of 20 mm, $`\Delta k\,L`$ is what is left of phases above $10^5$. So `fallBy` in `js/crystals.js` works out how far $k_z$ falls short of its value straight ahead, and never takes one large number from another nearly as large.
 
 **The colours.** The map shows which colours go straight on for each angle, temperature or period. Beside it are all colours and angles for the crystal as it is set now.
 
@@ -178,5 +180,6 @@ A laser at 405 nm lies outside the range in which KTP's index was measured, and 
 - **SymPy** derives the waves for any direction from Maxwell's equations, the walk-off, the sum over slices, the triangle of overlaps, the state's Bell value and the doubling: [`tests/symbolic/spdc.py`](../tests/symbolic/spdc.py). The same file works out indices, waves, angles, periods, purities, overlaps and rates a second time in NumPy, from the published formulas and by other methods.
 - [`tests/js/crystals.test.mjs`](../tests/js/crystals.test.mjs) holds the module against those numbers and against the experiments above.
 - [`tests/js/demos/spdc.test.mjs`](../tests/js/demos/spdc.test.mjs) checks in the lab that every pair on the camera has opposite momenta, that 40,000 of them land as the long exposure says, that every picture has the same filter, and that counts behind the polarisers follow the state.
-- **Lean** proves the waves in a crystal, the sum over slices, the factor $2/\pi$, that purities and overlaps are 1 at most and when they are 1, the best Bell value, and the equations of doubling: [what is proved](proofs.md#photon-pairs-from-a-crystal).
+- [`tests/js/backends.test.mjs`](../tests/js/backends.test.mjs) holds the camera's picture from Rust and from the graphics card against JavaScript's, for every crystal of the lab. Rust's is the same to 9 digits or more. The card's is within a thousandth of the brightest point everywhere, and mostly within some $10^{-5}$.
+- **Lean** proves the waves in a crystal, how far their $k_z$ falls to the sides, the sum over slices, the factor $2/\pi$, that purities and overlaps are 1 at most and when they are 1, the best Bell value, and the equations of doubling: [what is proved](proofs.md#photon-pairs-from-a-crystal).
 - **The Wolfram Language** derives the same from scratch in [`tests/symbolic/spdc.wls`](../tests/symbolic/spdc.wls). Nothing here depends on it.
