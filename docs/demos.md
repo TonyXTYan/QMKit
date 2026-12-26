@@ -91,7 +91,7 @@ setting `backend` picks one, and nearly every lab that uses the library has it, 
 |---|---|
 | `js` | `js/qmkit.js`. Always there |
 | `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB compressed, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
-| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The card counts in single precision, so the wave is off by about $10^{-5}$ of its peak |
+| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The photon pairs have the camera's picture made there. The card counts in single precision, so the wave and the picture are off by about $10^{-5}$ of their peak |
 | `auto` | what turns out best on the device, and where each lab starts |
 
 `auto` decides by timing, not by the name of the device:
@@ -106,7 +106,8 @@ setting `backend` picks one, and nearly every lab that uses the library has it, 
 
 A backend that is not there leaves the work to JavaScript. `view.using` says what is at work: `{ backend, grid, why }`, with the reason in `why`.
 The quantum fluid also hands a loop with a camera and a warm cloud from the card to Rust. In Rust it gives JavaScript's numbers to the last bit, but
-for the warm cloud, because its passes do the same sums in the same order.
+for the warm cloud, because its passes do the same sums in the same order. For the photon pairs the camera's picture is the slow part. Rust makes it about
+three times as fast and a card faster still, and the other pictures are JavaScript's, whatever is picked.
 
 **A seed** has to give the same run on every device, so a view that is mounted with one, or reset to one, takes `auto` as JavaScript and the usual grid. The
 advanced part copies the backend and the grid that show, along with the seed. Films, held times and tables of numbers go by those too. Between
@@ -225,8 +226,8 @@ found without a line anywhere else, and a second file of its own, if it needs on
 | `compact` | `true` for a short panel: choices with many words and the presets become lists that open, the choice named by `modes` stands only on the picture, the buttons on the picture keep to one row each, also on a phone, and "Stay at" moves to the advanced part. `demos/standard-model.js` and `demos/universe.js` have it |
 | `former` | names that settings no longer go by, for the links that still use them: `{ old: (value, params) => ({ name: value now }) }`, or for a choice `{ old: { value: { name: value now }, … } }`, as in `demos/path-integral.js` |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a lab from offering to stay at a time |
-| `simulate(params, { random, gpu, rows, by })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it, and `ready` in the simulation then a promise of what has been asked for. `by` is the backend's name, and `rows` the passes of `js/fluid.js` in Rust, where they can be had. Settings that the card is no good for are told by `instead`, `{ backend, why }` |
-| `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library, and `"webgpu"` besides for one whose simulation takes `gpu` |
+| `simulate(params, { random, gpu, rows, by })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it, and `ready` in the simulation then a promise of what has been asked for. `by` is the backend's name, and `rows` the passes of `js/fluid.js` in Rust, where they can be had, with `rows.open()` for that module's other sums. Settings that the card is no good for are told by `instead`, `{ backend, why }` |
+| `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library and has no Rust of its own, and `"webgpu"` besides for one whose simulation takes `gpu` |
 | `pictures` | `stage`, and `chart` if there is one |
 | `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |
 | `readings(frame, params)` | the same as numbers, for other code |
@@ -273,6 +274,7 @@ made of it, and is also the pattern for dots that keep their luck, so that they 
 `demos/quantum-fluid.js` has a flat condensate with vortices, whose physics is in `js/fluid.js`: [its page](quantum-fluid.md) says what that can do. It is the pattern for `groups` and `"desk"`.
 `demos/parts/epr.js` has the pairs of Einstein, Podolsky and Rosen, how sharply a reading on one tells of the other, and values that both could have had from the start: [its page](epr.md) derives them, and `demos/epr.js` shows them.
 `demos/parts/polarisers.js` has light through filters and wave plates in a row, as four numbers that serve a bright beam and single photons alike: [its page](polarisers.md) derives them, and `demos/polarisers.js` shows them. It is also the pattern for a picture with two things that a hand turns each by itself.
+`js/crystals.js`, a module of its own, has what nonlinear crystals do with light, `demos/parts/spdc.js` what a camera and two detectors see of their pairs, and `demos/spdc.js` shows it: [its page](spdc.md) derives both.
 `demos/parts/gravity.js` has two masses that pull at each other while each is in two places, and what gas and the Casimir force do to them: [its page](gravity-entanglement.md) derives it.
 `demos/gravity-entanglement.js`, made of it, is the pattern for `modes` that change the whole picture, with a point to drag in the second.
 `demos/kit/axes.js` draws the axes, the ticks and the legend of a chart in a picture, and `demos/kit/maps.js` has colours for a density: grey, Lipari and Heat.
