@@ -273,6 +273,7 @@ progress { width: 100%; height: 6px; margin-top: 14px; accent-color: var(--ink);
 .saving a { font-size: 15px; }
 .inside [hidden] { display: none; }
 
+.numbers { font-variant-numeric: tabular-nums; } /* a figure that changes takes the room it had */
 .figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .figure b { font-size: 2.9rem; font-variant-numeric: tabular-nums lining-nums; }
 .figure > span { color: var(--soft); }
