@@ -66,7 +66,7 @@ S_0 \to \frac{(p + q)S_0 + (p - q)\,\hat n\cdot\vec S}{2}, \qquad
 \vec S_\perp \to \sqrt{pq}\;\vec S_\perp .
 ```
 
-With $p = 1$ and $q = 0$ the light goes to the point $\hat n$, wherever it was before: a dashed line in the lab. Under "Advanced" a filter can be as imperfect as real ones are. With a leak two crossed filters are never quite dark, and light comes out only partly polarised.
+With $p = 1$ and $q = 0$ the light goes to the point $\hat n$, wherever it was before: a dashed line in the lab. Under "Advanced" a filter can be as imperfect as real ones are. With a leak two crossed filters are never quite dark, and unpolarised light comes out of one only partly polarised. Light that went in fully polarised stays so, but not quite along the axis.
 
 **A wave plate** with its fast axis at $\theta$ holds the part of the field across that axis back by a phase $\delta$. On the sphere this is a turn by $\delta$ about $\hat n$, a full line in the lab.
 

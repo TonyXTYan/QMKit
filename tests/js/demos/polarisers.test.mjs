@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { $, parse, run as pass, settle as watch } from "../page.mjs";
 import { mount, run } from "../../../demos/index.js";
 import { defaults } from "../../../demos/kit/define.js";
+import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { randomFrom } from "../../../demos/kit/run.js";
 import demo, { look, rowOf } from "../../../demos/polarisers.js";
 import { Photons, chance, degree, field, filter, ladder, light, plate, share, stages, through } from "../../../demos/parts/polarisers.js";
@@ -174,6 +175,17 @@ test("the numbers keep their places while a hand turns a piece", () => {
   for (const light of ["wave", "photons"]) for (const angle of [0, 2.5, 90, 177.5]) for (const t of [0, 40]) assert.deepEqual(lines(light, angle, t), lines(light, 45, 40));
 });
 
+test("the chart has room for what was counted, also when the first few photons are far from the curve", () => {
+  const it = run("polarisers", { light: "photons" }, { seed: 15 });
+  it.seek(7.42);
+  assert.deepEqual([it.frame.n, it.frame.through], [10, 4]);
+  const c = new Recorder("x-");
+  demo.pictures.chart.still(c, { frame: it.frame, params: it.params, t: it.t, w: 320, h: 120, theme: themes.dark, keep: {}, ratio: 1 });
+  const [, low, high] = c.svg(320, 120, { title: "", paper: "#000" }).match(/M[\d.]+ ([\d.]+)L[\d.]+ ([\d.]+)" fill="none" stroke="#ffffff" stroke-width="2"/).map(Number);
+  assert.ok(high > 8 && low < 86, "the bar is inside");
+  near((low - high) / 78 * 0.75, 2 * it.frame.error, 1e-3, "and whole");
+});
+
 test("what it says follows the row", () => {
   const told = (params, t = 30) => {
     const it = run("polarisers", params, { seed: 1 });
@@ -197,6 +209,7 @@ test("what it says follows the row", () => {
   assert.match(told({ ...many, light: "photons" }).story, /each after the first with the chance cos²/);
   assert.match(told({ ...many, source: "linear", aim: 0 }).story, /nothing is lost after the first one/);
   assert.match(told({ ...many, source: "linear", aim: 90 }).story, /stops all of it/);
+  assert.match(told({ row: "steps", steps: 0 }).story, /The last one stands across that.*put a third filter between/);
   assert.match(told({ ...many, passes: 80 }).story, /takes 20% .*lose more, not less/);
   assert.ok(parseFloat(told({ ...many, passes: 80, steps: 20 }).figure[0]) < parseFloat(told({ ...many, passes: 80 }).figure[0]));
   assert.match(told({ piece3: "none", leaks: 1 }).story, /not perfect/);

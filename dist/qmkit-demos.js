@@ -34014,13 +34014,13 @@ const isFilter = ({ kind }) => kind === "filter";
 /** Whether a row is, but for empty places, just these filters at just these angles, none with a flaw. */
 const areFilters = (p, row, angles) => p.source === "plain" && p.passes === 100 && p.leaks === 0 && row.length === angles.length && row.every((it, i) => isFilter(it) && it.angle % 180 === angles[i] % 180);
 
-function story(p, { share: out }) {
+function story(p, { share: out, states }) {
   const row = rowOf(p);
   const photons = single(p);
   const flawless = p.passes === 100 && p.leaks === 0;
-  if (!own(p)) {
+  if (!own(p) && p.steps) { // with none in between it is a row like any other
     const each = degrees(90 / (p.steps + 1));
-    if (none(out)) return "The first filter stands across the light and stops all of it, so there is nothing for the others to lead round.";
+    if (none(states[1][0])) return "The first filter stands across the light and stops all of it, so there is nothing for the others to lead round.";
     if (!flawless) {
       return `Every filter stands ${each} on from the one before, and leads the ${photons ? "photons" : "light"} round. ${p.passes < 100 ? `But each also takes ${100 - p.passes}% of what it should pass, so beyond some number more filters lose more, not less.` : "These also let through some of what is polarised across them, so the numbers are not those of perfect filters."}`;
     }
@@ -34191,7 +34191,7 @@ const it_ = define({
     ...place(5, ["none", 0]),
     swept: choice("The curve is for turning piece", all.map((i) => [i, String(i)]), 2, { advanced: true, when: own, note: "A piece that is turned by hand in the picture is picked by itself." }),
     passes: range("A filter lets through, along its axis", [50, 100, 1], 100, { advanced: true, text: (v) => `${Math.round(v)}%`, note: "Of the power. Plastic sheets manage about 80%, a calcite prism more than 90%." }),
-    leaks: range("A filter lets through, across its axis", [0, 10, 0.1], 0, { advanced: true, text: (v) => `${+v.toFixed(1)}%`, note: "With any leak two crossed filters are never quite dark, and light comes out only partly polarised: its point lies inside the sphere." }),
+    leaks: range("A filter lets through, across its axis", [0, 10, 0.1], 0, { advanced: true, text: (v) => `${+v.toFixed(1)}%`, note: "With any leak two crossed filters are never quite dark, and unpolarised light comes out of one only partly polarised: its point lies inside the sphere." }),
     delay: range("What the plates delay, against what they should", [0.5, 1.5, 0.05], 1, { advanced: true, text: (v) => `${+v.toFixed(2)}×`, note: "A plate is right for one colour of light only. For light of a shorter wave it delays by more, for a longer one by less." }),
   },
   presets: {
@@ -34531,7 +34531,8 @@ function chart(c, { frame: { curve, measured, error, n, share: now }, params, th
   if (!curve) return;
   const [left, right, top, bottom] = [42, w - 10, 8, h - 34];
   const steps = curve.of === "steps";
-  const most = Math.max(...curve.points.map(([, v]) => v), 0.02);
+  const counted = single(params) && n > 9;
+  const most = Math.max(...curve.points.map(([, v]) => v), counted ? Math.min(measured + error, 0.98) : 0, 0.02); // the first few photons can be far from the curve
   const high = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.5, 0.75, 1].find((v) => v >= most * 1.02) ?? 1;
   const [x, y] = [(v) => left + (v / (steps ? TRIED : 180)) * (right - left), (v) => bottom - (v / high) * (bottom - top)];
   axes(c, theme, [left, top, right - left, bottom - top], {
@@ -34541,7 +34542,7 @@ function chart(c, { frame: { curve, measured, error, n, share: now }, params, th
   const line = curve.points.map(([a, v]) => [x(a), y(v)]);
   if (steps) for (const q of line) disc(c, ...q, 2, theme.soft);
   polyline(c, line, theme.soft, steps ? 1 : 1.8);
-  if (single(params) && n > 9) {
+  if (counted) {
     polyline(c, [[x(curve.at), y(Math.max(measured - error, 0))], [x(curve.at), y(Math.min(measured + error, high))]], theme.strong, 2);
     disc(c, x(curve.at), y(Math.min(measured, high)), 4, theme.strong);
   } else if (!single(params)) disc(c, x(curve.at), y(now), 5, theme.strong);
