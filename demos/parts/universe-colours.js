@@ -95,19 +95,20 @@ const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: 
  * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour.
  */
 export function huesOf({ params: { colours, show }, frame: { forces }, theme = PLAIN }) {
+  if (show === "clumping") return null; // nothing there is a particle of this universe
   const { matter, carriers, steps, bar, ink } = theme;
   const force = (name) => carriers[LIKE[name]] ?? null;
   const states = (f, by) => { const all = statesOf(f, forces).map(by); return all.some((it) => it) ? all : null; };
   const named = () => forceKey(forces, force, ink);
   if (colours === "particles") {
     const those = [...MATTER.map((name, k) => [matter[k], name]), [carriers[3], "scalars"]];
-    return { force, states: (f) => states(f, f.scalar ? () => carriers[3] : (s) => matter[s.kind] ?? null), key: show === "forces" ? named() : show === "lagrangian" ? [...those, ...named()] : those };
+    return { force, states: (f) => states(f, f.scalar ? () => carriers[3] : (s) => matter[s.kind] ?? null), key: show === "forces" || show === "groups" ? named() : show === "lagrangian" ? [...those, ...named()] : those };
   }
   if (colours === "forces") return { force, states: () => null, felt: true, key: named() };
   if (colours !== "charge") return null;
   return {
     force: () => null, states: (f) => states(f, ({ step }) => (step === null ? null : [bar, ...steps][step])),
-    key: show === "forces" ? [] : [[bar, "no electric charge"], [steps[0], "up to ⅓"], [steps[1], "up to ⅔"], [steps[2], "1 (an electron's) or more"]],
+    key: show === "forces" || show === "groups" ? [] : [[bar, "no electric charge"], [steps[0], "up to ⅓"], [steps[1], "up to ⅔"], [steps[2], "more, as an electron's"]],
   };
 }
 /** The one colour that all states have, or null. */
