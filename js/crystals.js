@@ -160,6 +160,8 @@ export class Cut {
   }
   /** k along z, for light that runs straight through. */
   k(polarisation, omega) {
+    // Along a principal axis, and for the ordinary wave, that is the index itself
+    if (this.of.square.x || polarisation === "o") return (index(this.crystal, polarisation, turn(omega), this.temperature) * omega) / LIGHT;
     return this.wave(polarisation, omega)(0, 0);
   }
   /** The index that such light sees. */
@@ -272,28 +274,46 @@ const sinc = (x) => (Math.abs(x) < 1e-4 ? 1 - (x * x) / 6 : sin(x) / x);
  */
 export const matching = (x, profile = "even") => (profile === "gauss" ? exp((-x * x) / 6) : sinc(x));
 
-/** ∫ sin²u/u² du from 0 to x, which is Si(2x) − sin²x/x, as a table. */
 const REACH = 40;
 const FINE = 0.02;
-let table = null;
-function area(x) {
-  if (!table) {
-    const n = REACH / FINE;
-    table = new Float64Array(n + 2);
-    for (let i = 0; i <= n; i++) {
-      const [a, m, b] = [i * FINE, (i + 0.5) * FINE, (i + 1) * FINE].map((v) => square(sinc(v)));
-      table[i + 1] = table[i] + ((a + 4 * m + b) * FINE) / 6;
-    }
+const tables = [];
+function build() {
+  const n = REACH / FINE;
+  const [once, twice] = [new Float64Array(n + 2), new Float64Array(n + 2)];
+  for (let i = 0; i <= n; i++) {
+    const [a, m, b] = [i * FINE, (i + 0.5) * FINE, (i + 1) * FINE].map((v) => square(sinc(v)));
+    once[i + 1] = once[i] + ((a + 4 * m + b) * FINE) / 6;
+    // Simpson's rule again, with the half step from the parabola through the three
+    twice[i + 1] = twice[i] + (FINE * (once[i] + 4 * (once[i] + ((5 * a + 8 * m - b) * FINE) / 24) + once[i + 1])) / 6;
   }
-  const v = Math.abs(x);
+  tables.push(once, twice);
+}
+const look = (table, v) => {
   const at = v / FINE;
   const i = Math.floor(at);
-  const y = v >= REACH ? Math.PI / 2 - 1 / (2 * v) : table[i] + (at - i) * (table[i + 1] - table[i]);
+  return table[i] + (at - i) * (table[i + 1] - table[i]);
+};
+/**
+ * ∫ sin²u/u² du from 0 to x, which is Si(2x) − sin²x/x. With a `blur`, the mean of that over all places within so much of x. Differences of it say how bright a stretch of colours or
+ * directions is, for a picture whose points are coarser than its lines.
+ */
+export function matchingArea(x, blur = 0) {
+  if (!tables.length) build();
+  const [once, twice] = tables;
+  const v = Math.abs(x);
+  if (blur > 0.02) {
+    const all = (u) => {
+      const w = Math.abs(u);
+      return w < REACH ? look(twice, w) : twice[REACH / FINE] + (Math.PI / 2) * (w - REACH) - Math.log(w / REACH) / 2;
+    };
+    return (all(x + blur) - all(x - blur)) / (2 * blur);
+  }
+  const y = v >= REACH ? Math.PI / 2 - 1 / (2 * v) : look(once, v);
   return x < 0 ? -y : y;
 }
-/** The mean of sin²x/x² between two mismatches, for a picture whose points are coarser than its lines. */
+/** The mean of sin²x/x² between two mismatches. */
 export function meanMatching(a, b) {
-  return Math.abs(b - a) < 0.05 ? square(sinc((a + b) / 2)) : (area(b) - area(a)) / (b - a);
+  return Math.abs(b - a) < 0.05 ? square(sinc((a + b) / 2)) : (matchingArea(b) - matchingArea(a)) / (b - a);
 }
 
 // --- the two photons of a pair ----------------------------------------------------------------------------------------------------
