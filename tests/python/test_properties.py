@@ -1850,6 +1850,34 @@ def test_fermions(qm):
             assert np.array_equal(c[i] @ c[j].T + c[j].T @ c[i], np.eye(16) * (i == j)) and not np.any(c[i] @ c[j] + c[j] @ c[i])
 
 
+def test_light_that_slows_and_holds(qm):
+    trap = qm.cooling.trap(-1.3, 0.8, gradient=0.6, waist=7, gamma=0.9, k=1.7, hbar=1.1, moment=1.2)
+    rest = qm.cooling.trap(-1.3, 0.8, gradient=0.6, gamma=0.9, k=1.7, hbar=1.1, moment=1.2)
+    r, v = np.array([1.1, -0.4, 0.7]), np.array([0.2, 0.5, -0.3])
+    assert np.allclose(trap.force(-r, -v), -np.array(trap.force(r, v)), rtol=1e-12)                       # the trap is the same seen from the other side
+    a = np.array(trap.rates(r, v))
+    b = np.array(trap.rates([r[1], r[0], r[2]], [v[1], v[0], v[2]]))
+    assert np.allclose(a[[2, 3, 0, 1, 4, 5]], b, rtol=1e-12)                                              # x and y are alike
+    assert np.all(a > 0) and a.sum() < 0.45                                                              # below half of gamma
+    for axis, spring in ((0, rest.stiffness / 2), (1, rest.stiffness / 2), (2, rest.stiffness)):
+        e = 1e-6 * np.eye(3)[axis]
+        assert rest.force(e, [0, 0, 0])[axis] == pytest.approx(-1e-6 * spring, rel=1e-6)
+        assert rest.force([0, 0, 0], e)[axis] == pytest.approx(-1e-6 * rest.damping, rel=1e-6)
+    best = qm.cooling.coldest(0.8, gamma=0.9, hbar=1.1)
+    at = lambda d: qm.cooling.trap(d, 0.8, gamma=0.9, k=1.7, hbar=1.1).kT
+    assert at(best["detuning"]) == pytest.approx(best["kT"], rel=1e-14)
+    assert at(0.9 * best["detuning"]) > best["kT"] < at(1.1 * best["detuning"])
+    assert qm.cooling.coldest()["kT"] == 0.5 and qm.cooling.trap(-0.5, 1e-9).kT == pytest.approx(0.5, rel=1e-8)
+    blue = qm.cooling.trap(0.7, 0.5)
+    assert blue.kT == math.inf and blue.damping < 0 < blue.force([0, 0, 0], [0.1, 0, 0])[0]
+    # An atom so fast that only one beam is on its line: that beam alone, saturated by itself.
+    assert qm.cooling.trap(-400, 2.0).rates([0, 0, 0], [400, 0, 0])[1] == pytest.approx(0.5 * 2 / 3, rel=1e-3)
+    for bad in (lambda: qm.cooling.trap(-1, 0), lambda: qm.cooling.trap(math.nan, 1), lambda: qm.cooling.trap(-1, 1, waist=0), lambda: qm.cooling.trap(-1, 1, gradient=math.inf),
+                lambda: trap.rates([0, 0], [0, 0, 0]), lambda: trap.force([0, 0, 0], [0, math.nan, 0]), lambda: qm.cooling.coldest(-1)):
+        with pytest.raises(ValueError):
+            bad()
+
+
 def test_an_atom_in_a_cavity(qm):
     """The closed form against the Hamiltonian as a matrix, in a frame that turns with the light. The atom's index comes first, and at rest is 0."""
     g, delta, hbar, size = 0.7, 0.9, 1.3, 40

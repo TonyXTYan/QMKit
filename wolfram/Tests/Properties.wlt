@@ -235,6 +235,9 @@ VerificationTest[{Simplify[LindbladSteady[{{d, w}, {w, -d}}/2, {{{0, Sqrt[g]}, {
     Simplify[LindbladEvolve[ConstantArray[0, {2, 2}], {{{0, Sqrt[g]}, {0, 0}}}, {1, 1}/Sqrt[2], {t}][[1]] - {{1 - Exp[-g t]/2, Exp[-g t/2]/2}, {Exp[-g t/2]/2, Exp[-g t]/2}}, g > 0],
     FullSimplify[FockCoherent[a, 4]["lost"] + Total[Abs[FockCoherent[a, 4]["psi"]]^2], a > 0], CavityJaynesCummings[g]["levels", 3], FockPoisson[m, 2]},
   {0, {{0, 0}, {0, 0}}, 1, {-2 Sqrt[g^2], 2 Sqrt[g^2]}, Exp[-m] m^2/2}, TestID -> "an atom that glows, coherent light and a cavity, as formulas"]
+VerificationTest[{CoolingTrap[d, s]["kT"], FullSimplify[CoolingTrap[-Sqrt[1 + 6 s]/2, s]["kT"] - CoolingColdest[s]["kT"], s > 0], CoolingTrap[1, 1]["kT"],
+    FullSimplify[-D[CoolingTrap[-d, s, "k" -> 2]["force", {0, 0, 0}, {0, 0, v}][[3]], v] - CoolingTrap[-d, s, "k" -> 2]["damping"] /. v -> 0, d > 0 && s > 0]},
+  {-(1 + 6 s + 4 d^2)/(8 d), 0, Infinity, 0}, TestID -> "light that cools, as formulas"]
 VerificationTest[Module[{a = FockLower[30], cat, rho, closed = PhaseSpaceCat[1.5, 0, 1], rate = Sqrt[0.4], size = 12, b, h, late},
     cat = Normalize[FockCoherent[1.5, 30]["psi"] + FockCoherent[-1.5, 30]["psi"]];
     rho = First[LindbladEvolve[0 a, {a}, cat, {0.5}]];

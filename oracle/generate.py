@@ -1630,6 +1630,68 @@ for g, delta, hbar, alpha, size, t in [(1.0, 0.0, 1.0, 4.0, 50, 8.0), (0.7, 1.3,
     chance = mp.fsum(mp.exp(-mp.mpf(alpha) ** 2) * mp.mpf(alpha) ** (2 * n) / mp.factorial(n) * abs(mp.expm(-1j * pair(n) * t / hbar)[1, 1]) ** 2 for n in range(size))
     add("cavity.excited", {**p, "alpha": alpha, "size": size, "t": t}, chance, 1e-11)
 
+# --- atoms in six beams of light: each beam as a vector that turns, split along the field by scalar products with the three polarisations, and what belongs to
+# --- slow atoms from numerical derivatives of the force and from the two sides of the balance of kicks and friction ----------------------------------------
+def pushed(p, position, velocity):
+    """What an atom takes from the beams that push along +x, −x, +y, −y, +z and −z."""
+    get = lambda name, usual: mp.mpf(p.get(name, usual))
+    gamma, k, hb, s0 = get("gamma", 1), get("k", 1), get("hbar", 1), get("saturation", 0)
+    r, v = [mp.mpf(a) for a in position], [mp.mpf(a) for a in velocity]
+    b = [get("moment", 1) * get("gradient", 0) / hb * a * w for a, w in zip(r, (mp.mpf(-1) / 2, mp.mpf(-1) / 2, 1))]
+    size = mp.sqrt(mp.fsum(a * a for a in b))
+    n = [a / size for a in b] if size else [mp.mpf(0), mp.mpf(0), mp.mpf(1)]
+    cross = lambda a, c: [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]]
+    unit = lambda a: [c / mp.sqrt(mp.fsum(abs(d) ** 2 for d in a)) for c in a]
+    def turning(way):                                                    # (e₁ + i e₂)/√2 with e₁ × e₂ along `way`: light of helicity +1 along it
+        first = unit(cross(way, [1, 0, 0] if abs(way[0]) < 0.9 else [0, 1, 0]))
+        return [(a + 1j * c) / mp.sqrt(2) for a, c in zip(first, cross(way, first))]
+    up = turning(n)
+    lines = [(1, up), (0, n), (-1, [mp.conj(a) for a in up])]
+    parts = []
+    for axis in range(3):
+        for sign in (1, -1):
+            way = [mp.mpf(sign * (i == axis)) for i in range(3)]
+            light = turning(way) if axis == 2 else [mp.conj(a) for a in turning(way)]
+            off = mp.fsum(a * a for i, a in enumerate(r) if i != axis)
+            bright = s0 * (mp.exp(-2 * off / mp.mpf(p["waist"]) ** 2) if "waist" in p else 1)
+            for q, line in lines:
+                share = abs(mp.fsum(mp.conj(a) * c for a, c in zip(line, light))) ** 2
+                parts.append((2 * axis + (sign < 0), bright * share, get("detuning", 0) - k * mp.fsum(a * c for a, c in zip(way, v)) - q * size))
+    wide = 1 + mp.fsum(part[1] for part in parts) / 2
+    out = [mp.mpf(0)] * 6
+    for beam, s, d in parts:
+        full = mp.fsum(t / (1 + (2 * (d - e) / gamma) ** 2 / wide) for _, t, e in parts)
+        out[beam] += gamma / 2 * s / (1 + full + (2 * d / gamma) ** 2)
+    return out
+
+
+for p, position, velocity in [({"detuning": -1.2, "saturation": 0.7, "gradient": 0.3, "waist": 9.0}, [1.0, -2.0, 0.5], [0.3, 0.1, -0.4]),
+                              ({"detuning": -3.0, "saturation": 4.0, "gradient": 0.8, "waist": 6.0, "moment": 1.3, "gamma": 0.8, "k": 2.1, "hbar": 1.2}, [-3.0, 0.4, 1.1], [1.6, -0.2, 0.3]),
+                              ({"detuning": -0.5, "saturation": 0.02}, [0.0, 0.0, 0.0], [0.1, 0.0, 0.0]),
+                              ({"detuning": 0.8, "saturation": 1.5, "gradient": 0.5}, [0.0, 0.0, -2.0], [0.0, 0.0, 0.6])]:
+    out = pushed(p, position, velocity)
+    for beam in range(6):
+        add("cooling.rates", {**p, "position": position, "velocity": velocity, "beam": beam}, out[beam], 1e-12)
+    for axis in range(3):
+        add("cooling.force", {**p, "position": position, "velocity": velocity, "axis": axis}, mp.mpf(p.get("hbar", 1)) * mp.mpf(p.get("k", 1)) * (out[2 * axis] - out[2 * axis + 1]), 1e-11, 1e-14)
+for p in [{"detuning": -1.2, "saturation": 0.7, "gradient": 0.3}, {"detuning": -0.4, "saturation": 0.05, "gradient": 0.02, "moment": 1.3, "gamma": 0.8, "k": 2.1, "hbar": 1.2}, {"detuning": 0.6, "saturation": 1.0, "gradient": 0.1}]:
+    hb, k = mp.mpf(p.get("hbar", 1)), mp.mpf(p.get("k", 1))
+    push = lambda axis, x, v: (lambda r: hb * k * (r[2 * axis] - r[2 * axis + 1]))(pushed(p, [x * (i == axis) for i in range(3)], [v * (i == axis) for i in range(3)]))
+    near = mp.mpf("1e-13")
+    damping = -(push(0, 0, near) - push(0, 0, -near)) / (2 * near)
+    add("cooling.damping", p, damping, 1e-11)
+    add("cooling.stiffness", p, -(push(2, near, 0) - push(2, -near, 0)) / (2 * near), 1e-11)
+    if p["detuning"] < 0:
+        # Each photon that comes from a beam along an axis is a kick ħk there, and one that goes out has a third of ħ²k² along each. D = α kT.
+        each = pushed(p, [0, 0, 0], [0, 0, 0])
+        add("cooling.kT", p, (hb * k) ** 2 * (each[0] + each[1] + mp.fsum(each) / 3) / 2 / damping, 1e-11)
+for saturation, gamma, hb in [(0.0, 1.0, 1.0), (0.4, 0.8, 1.2)]:
+    warm = lambda d: hb * gamma / 8 * (1 + 6 * mp.mpf(saturation) + 4 * d * d) / -d
+    d = mp.findroot(lambda x: mp.diff(warm, x), (-1.5, -0.3), solver="anderson")
+    p = {"saturation": saturation, "gamma": gamma, "hbar": hb}
+    add("cooling.coldest.detuning", p, gamma * d, 1e-11)
+    add("cooling.coldest.kT", p, warm(d), 1e-11)
+
 # --- a condensate on a ring of points: the same energy, but its state followed from g = 0 by Newton's method on (T + V + g|ψ|² − μ)ψ = 0; steps with
 # --- interactions and with levels, from the matrices of their factors -------------------------------------------------------------------------------
 def still(V, length, g, m, hb):

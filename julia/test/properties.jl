@@ -725,6 +725,19 @@ end
     end
 end
 
+@testset "light that slows atoms and holds them" begin
+    trap = qm.Cooling.trap(detuning = -1.3, saturation = 0.8, gradient = 0.6, waist = 7, k = 1.7)
+    @test qm.force(trap, [1.1, -0.4, 0.7], [0.2, 0.5, -0.3]) ≈ -qm.force(trap, [-1.1, 0.4, -0.7], [-0.2, -0.5, 0.3])
+    best = qm.Cooling.coldest(saturation = 0.8)
+    @test qm.Cooling.trap(detuning = best.detuning, saturation = 0.8).kT ≈ best.kT
+    @test qm.Cooling.trap(detuning = 0.9 * best.detuning, saturation = 0.8).kT > best.kT
+    @test qm.Cooling.coldest().kT == 0.5 && qm.Cooling.trap(detuning = 0.7, saturation = 0.5).kT == Inf
+    for bad in (() -> qm.Cooling.trap(detuning = -1, saturation = 0), () -> qm.Cooling.trap(detuning = NaN, saturation = 1), () -> qm.rates(trap, [0, 0], [0, 0, 0]),
+                () -> qm.Cooling.coldest(saturation = -1))
+        @test_throws ArgumentError bad()
+    end
+end
+
 @testset "number states and a cavity" begin
     a = qm.Fock.lower(5)
     @test a * a' - a' * a ≈ [i == j ? (i == 5 ? -4 : 1) : 0 for i in 1:5, j in 1:5]
