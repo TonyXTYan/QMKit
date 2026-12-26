@@ -63,7 +63,7 @@ step "Quantum fluid, derived with SymPy"; "$venv/bin/python" tests/symbolic/flui
 step "The EPR argument, derived with SymPy"; "$venv/bin/python" tests/symbolic/epr.py
 step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
 step "Perturbation theory, derived with SymPy"; "$venv/bin/python" tests/symbolic/perturb.py
-step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py
+step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py; "$venv/bin/python" tests/symbolic/universe-dark.py
 step "Standard Model, derived with SymPy"; "$venv/bin/python" tests/symbolic/standard-model.py; "$venv/bin/python" tests/symbolic/standard-model-equations.py; "$venv/bin/python" tests/symbolic/two-loops.py
 step "Quantum pool, derived with SymPy"; "$venv/bin/python" tests/symbolic/pool.py
 step "Benchmark: all tracks agree";     "$venv/bin/python" tools/bench.py run --tracks "python,js,wasm,rust,rust-python${WEBGPU_MODULE:+,webgpu}" --rounds 1 --repeats 1 --warmups 0 --min-ms 0
