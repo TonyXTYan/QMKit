@@ -109,7 +109,7 @@ and the curve is level. In between, $`\sqrt{GMa_0} \le v^2 \le GM/r + \sqrt{GMa_
 
 - **Errors of distance and tilt.** They move a whole curve, and the bars in the chart are without them. For NGC 2841 they matter most.
 - **Halos that respond.** Gas that sinks into the middle pulls dark matter along, and exploding stars push it out. Both change the middle of a halo.
-- **A disc as shells.** For a graviton with a mass, scattering dark matter, and a scalar field that hides, the disc counts as if its mass lay in shells. Held against the exact disc, that is off by at most 4% of the highest speed for $\lambda$ of three disc lengths, and 0.6% for ten.
+- **A disc as shells.** For a graviton with a mass, scattering dark matter, and a scalar field that hides, the disc counts as if its mass lay in shells. For a thin exponential disc at radii of one, three and eight disc lengths, the shell approximation to a Yukawa force differs from the exact disc by less than 4% of the highest speed for $\lambda$ of three disc lengths, and 0.6% for ten. These are sampled discrepancies, not bounds over all radii, disc shapes or gravity laws.
 - **What a disc's pull stands for.** The mass $rv^2/G$ of a disc can fall a little further out, because a disc pulls harder than a ball at its edge. A scalar field that hides inside such a place adds nothing there.
 - **Circles only.** Stars bob up and down, drift, and gather in arms and bars. A flat disc of the measured speeds has none of that.
 - **Other theories:** there are many more of both kinds. Black holes from the first second would act like cold dark matter.
@@ -142,6 +142,7 @@ const svg = picture.svg(900, 600, { title: "A galaxy", paper: themes.dark.paper 
 | **Proved in Lean** ([`Galaxy.lean`](../lean/QMKitChecks/Galaxy.lean)) | $v^2 = rg$; the potential of a shell with Newton's gravity and with a graviton that has a mass; that the latter never makes an orbit faster; which density gives a level curve; the mass of the usual halo and of a wave's core; a gas with one warmth that rests; the $\sqrt{1+\alpha}$ of a scalar field; the rolled-up dimension and how little it does; and all bounds for MOND above |
 | **Derived with SymPy** ([`galaxy.py`](../tests/symbolic/galaxy.py)) | the same formulas from the equation of each theory, the series that stand for them at small numbers, and the exact disc against shells |
 | **Derived again in Wolfram** ([`galaxy.wls`](../tests/symbolic/galaxy.wls)) | 18 of them by other routes, and one scattering halo with Wolfram's own solver |
+| **Independent scattering solver (optional SciPy)** | [`galaxy-sidm-reference.py`](../tests/symbolic/galaxy-sidm-reference.py): adaptive DOP853 integration and an independent root solve, compared directly with the lab's JavaScript. Three exactly matched spherical fixtures (one with a Hernquist luminous mass), including five inner radii per fixture; the largest relative enclosed-mass discrepancy is 0.037% and density discrepancy 0.011%. This does not validate the closest-match branch or the spherical approximation for the disc. |
 | **The code against Lean's definitions** | [`lean/bridge/compare.py`](../lean/bridge/compare.py) |
 | **Halos, fits and the picture** | `node --test tests/js/demos/galaxy.test.mjs`: each halo has the mass that its density adds up to, one that scatters rests, and the stars go as fast as the curve says |
 
