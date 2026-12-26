@@ -280,7 +280,9 @@ function cut(c, { frame: { cut: it, radius, step }, theme, w, h }) {
   const most = max(...values.map(abs), 0.05);
   const front = radius + it.age;
   if (front < reach) polyline(c, [[X(front), y], [X(front), y + high]], theme.strong, 1.4, [4, 3]);
-  polyline(c, values.map((v, i) => [X(i * step), y + high / 2 - (0.45 * high * v) / most]), theme.strong, 2);
+  const line = values.map((v, i) => [i * step, v]).filter(([r]) => r < front);
+  if (front < reach) line.push([front, 0], [reach, 0]);
+  polyline(c, line.map(([r, v]) => [X(r), y + high / 2 - (0.45 * high * v) / most]), theme.strong, 2);
   c.fillStyle = theme.ink;
   c.textAlign = front > 0.75 * reach ? "right" : "left";
   if (front < reach) c.fillText("light", X(front) + (front > 0.75 * reach ? -5 : 5), y + 13);
@@ -322,12 +324,13 @@ function wave(c, state) {
   const dq = (2 * FAR) / count;
   const bend = max(2, 24 * it.n);
   const shape = (q, points = bend) => Array.from({ length: points + 1 }, (_, i) => [X(i / points), rest - scale * q * cos(2 * PI * it.n * (i / points))]);
-  for (let i = 0; i < count; i++) {
+  const free = it.omega === 0; // no mass and no crest: nothing pulls the line back, so there is no oscillator
+  for (let i = 0; i < count && !free; i++) {
     const q = -FAR + (i + 0.5) * dq;
     const p = chanceOf(kind, quanta, angle, q);
     if (p > 0.004) polyline(c, shape(q), theme.veil(min(0.62 * p, 0.6)), scale * dq + 0.7);
   }
-  const mean = kind === "ripple" ? sqrt(2 * quanta) * cos(angle) : 0;
+  const mean = kind === "ripple" && !free ? sqrt(2 * quanta) * cos(angle) : 0;
   const balls = shape(mean, small ? 24 : 36);
   const pull = tie(mass);
   const floorAt = y + tall;
@@ -341,12 +344,19 @@ function wave(c, state) {
   c.textBaseline = "alphabetic";
   c.textAlign = "left";
   c.fillStyle = theme.ink;
-  c.fillText(it.n === 0 ? "The whole line swings in step" : `${it.n} ${it.n === 1 ? "wave" : "waves"} along the line`, x, y - 8);
+  c.fillText(free ? "The whole line, with nothing to pull it back" : it.n === 0 ? "The whole line swings in step" : `${it.n} ${it.n === 1 ? "wave" : "waves"} along the line`, x, y - 8);
 
   // The ladder: a rung for every particle, with the chance to find so many.
   const [lx, ly, lw, lh] = rungs;
   const E = (e) => ly + lh * (1 - e / (MOST + 1.1));
   const Q = (q) => lx + lw * (0.36 + (0.36 * q) / 3.8);
+  if (free) {
+    polyline(c, [[Q(-3.72), E(0)], [Q(3.72), E(0)]], theme.rule, 1.4);
+    c.fillStyle = theme.soft;
+    c.textAlign = "center";
+    c.fillText("no rungs", Q(0), E(0) - 12);
+    return;
+  }
   polyline(c, Array.from({ length: 61 }, (_, i) => (i / 30 - 1) * 3.72).map((q) => [Q(q), E((q * q) / 2)]), theme.rule, 1.4);
   for (let n = 0; n <= MOST; n++) {
     const reach = sqrt(2 * n + 1);

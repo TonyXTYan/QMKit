@@ -403,3 +403,8 @@ VerificationTest[{refused[UnitsConvert[1, "energy", UnitsNatural, "eV"]], refuse
     refused[UncertaintyCovariance[{1, 1}, {{2, 0}, {0, 1}}]], refused[ConventionsConvert[1, "size", "radius", "width"]], refused[ConventionsConvert[0, "decay", "population", "lifetime"]], refused[ConventionsFourier["mine"]],
     refused[ConventionsFourier["scale" -> 0]], refused[ConventionsFourier["factor" -> -1]], refused[ConventionsInfiniteWell[1, "left"]], refused[ConventionsFiniteWell[1, 1, "zero" -> "top"]]},
   ConstantArray[True, 21], TestID -> "units, errors and conventions refuse wrong input"]
+VerificationTest[Module[{g = GridPeriodic[8, 8], still = ConstantArray[Sqrt[1/8.], 8], moving},
+    moving = Exp[2. Pi I g["x"]/8]/Sqrt[8];
+    {Max[Abs[FieldScalar[]["particle", still, g]["psi"]]] < 10^-14, Max[Abs[FieldScalar[]["particle", 0.6 still + 0.8 moving, g]["psi"] - 0.8 moving]] < 10^-14,
+     Max[Abs[FieldScalar[1/1000]["particle", still, g]["psi"] - still]] < 10^-14}],
+  {True, True, True}, TestID -> "a massless field has no particle at rest"]

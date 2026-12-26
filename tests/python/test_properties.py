@@ -2149,6 +2149,18 @@ def test_a_field_without_waves_swings_at_its_gap_or_drifts(qm):
     assert np.allclose(qm.field.scalar().evolve(still, 0.3 * still, g, 5.0)["phi"], 2.5, atol=1e-13)
 
 
+def test_a_massless_field_has_no_particle_at_rest(qm):
+    g, light = qm.Grid.periodic(8, 8), qm.field.scalar()
+    still, moving = np.full(8, math.sqrt(1 / 8)), np.exp(2j * math.pi * g.x / 8) / math.sqrt(8)
+    for psi, left in ((still, 0 * still), (0.6 * still + 0.8 * moving, 0.8 * moving)):
+        one, wave = light.particle(psi, g), light.ripple(psi, g)
+        share = np.sum(np.abs(left) ** 2) * g.dx
+        assert np.allclose(one["psi"], left, atol=1e-15)
+        assert np.sum(one["energy"]) * g.dx == pytest.approx(share * light.frequency(2 * math.pi / 8), abs=1e-15)
+        assert np.sum(light.quanta(wave["phi"], wave["pi"], g)) == pytest.approx(share, abs=1e-15)
+    assert np.allclose(qm.field.scalar(1e-3).particle(still, g)["psi"], still, atol=1e-15)               # with any mass it has one
+
+
 def test_the_vacuum_of_a_field(qm):
     f, g = qm.field.scalar(0.9, 1.1, 0.7), qm.Grid.periodic(16, 6, 1.0)
     C = f.correlation(g)

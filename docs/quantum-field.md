@@ -213,7 +213,7 @@ near[[{21, 41, 61}]]                                        (* {0.067, 0.0181, 0
 
 On a line the energy at rest goes up fourfold for balls half as far apart, and in a square fm of the sheet eightfold. Only differences of energy show in this model, so the endless sum does no harm here. With gravity it should matter, and why it doesn't is not known.
 
-The whole sheet standing higher or lower is one more wave, with $k = 0$. The lab leaves it out, because without a mass nothing would hold it.
+The whole sheet standing higher or lower is one more wave, with $k = 0$. The lab leaves it out, because without a mass nothing would hold it. For the same reason a field without a mass has no particle at rest: that wave has no rungs, and what a wavefunction has at $k = 0$ is left out of `particle` and `ripple`.
 
 ## No grid slows anything down
 

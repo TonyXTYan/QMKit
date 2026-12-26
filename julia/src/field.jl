@@ -45,7 +45,8 @@ function energy(f::Scalar, phi, pi, g::Grid)
     return (abs2.(fits(g, pi)) .+ f.c^2 .* abs2.(slope) .+ f.gap^2 .* abs2.(phi)) ./ 2
 end
 
-turned(f, psi, g, t) = waves(g, psi) .* cis.(-frequency.(f, g.k) .* t)
+# A massless field has no particles without a momentum.
+turned(f, psi, g, t) = waves(g, psi) .* (w -> (w > 0) * cis(-w * t)).(frequency.(f, g.k))
 
 "The mean field of the coherent state whose particles all have the wavefunction `psi`, `Σ|ψ|² dx` of them on average."
 function ripple(f::Scalar, psi, g::Grid, t::Real = 0)

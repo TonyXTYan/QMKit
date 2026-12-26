@@ -859,6 +859,7 @@ is $`\tfrac12\big(\pi^2 + c^2(\partial_x\varphi)^2 + \omega_0^2\varphi^2\big)`$,
 
 All of it needs a periodic grid. Each wave of the grid turns at its true $\omega(k)$, so any `t` is exact and nothing on the grid runs slower than it should. A massless field has no lowest state at $k = 0$, where it can drift for nothing.
 `ripple`, `particle`, `quanta`, `correlation` and `sample` leave that wave out, and `evolve` lets it drift.
+So a massless field has no particle at rest: what `psi` has at $k = 0$ is lost, `particle` gives back the rest of it, not normalised again, and a ripple holds as many particles fewer.
 
 `psi` is the wavefunction whose Fourier transform is the amplitude of each momentum (Newton and Wigner's). A particle's energy is not all where $\lvert\psi\rvert^2$ is: some lies within about $\hbar/mc$ around it.
 

@@ -184,7 +184,7 @@ theorem turn_moves (w : ℝ) (a b : ℂ) (t : ℝ) : HasDerivAt (turn w a b) (pu
 theorem push_moves (w : ℝ) (a b : ℂ) (t : ℝ) : HasDerivAt (push w a b) (-(w ^ 2 : ℝ) * turn w a b t) t := by
   refine (((cos_slope w t).ofReal_comp.const_mul b).sub ((sin_slope w t).ofReal_comp.const_mul a)).congr_deriv ?_
   have h : ((w * over w t : ℝ) : ℂ) = (Real.sin (w * t) : ℝ) := by rw [mul_over]
-  simp only [turn]; push_cast at h ⊢; linear_combination (-(w : ℂ) * b) * h
+  simp only [turn]; push_cast at h ⊢; linear_combination ((w : ℂ) * b) * h
 
 theorem turn_starts (w : ℝ) (a b : ℂ) : turn w a b 0 = a ∧ push w a b 0 = b := by
   constructor <;> simp [turn, push, over]
@@ -300,6 +300,11 @@ theorem evolve_eq (φ ϖ : Fin g.n → ℂ) (t : ℝ) (j : Fin g.n) :
       = field f g.k (g.toK φ) (g.toK ϖ) ((g.dk / √(2 * Real.pi) : ℝ) : ℂ) (g.x j) t := by
   rw [Sums.fromK_eq]; rfl
 
+lemma adds {n : ℕ} {A B C P Q K : Fin n → ℝ} {c o d q : ℝ} (h1 : (∑ m, P m) * q = (∑ j, A j) * d) (h2 : (∑ m, Q m) * q = (∑ j, C j) * d)
+    (h3 : (∑ m, K m * Q m) * q = (∑ j, B j) * d) : (∑ j, (A j + c * B j + o * C j) / 2) * d = (∑ m, (P m + (c * K m + o) * Q m) / 2) * q := by
+  simp only [← sum_div, sum_add_distrib, add_mul, mul_assoc c, ← mul_sum]
+  linear_combination -(h1 + o * h2 + c * h3) / 2
+
 /-- **The density of `energy` adds up to the energy of the waves**, with `slope` as the code takes it. -/
 theorem energy_whole (φ ϖ : Fin g.n → ℂ) :
     (∑ j, (Complex.normSq (ϖ j) + f.c ^ 2 * Complex.normSq (g.fromK (fun m => Complex.I * g.k m * g.toK φ m) j) + f.gap ^ 2 * Complex.normSq (φ j)) / 2) * g.dx
@@ -312,8 +317,9 @@ theorem energy_whole (φ ϖ : Fin g.n → ℂ) :
   have e : ∀ m, Complex.normSq (Complex.I * g.k m * g.toK φ m) = g.k m ^ 2 * Complex.normSq (g.toK φ m) := fun m => by
     simp only [map_mul, Complex.normSq_I, Complex.normSq_ofReal]; ring
   simp only [e] at h3
-  simp only [← sum_div, sum_add_distrib, freq_sq, add_mul, ← mul_sum, mul_pow, mul_assoc]
-  linear_combination -(h1 + f.gap ^ 2 * h2 + f.c ^ 2 * h3) / 2
+  have := adds (c := f.c ^ 2) (o := f.gap ^ 2) h1 h2 h3
+  simp only [freq_sq, mul_pow]
+  exact this
 
 end Grid
 

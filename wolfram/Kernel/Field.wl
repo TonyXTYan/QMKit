@@ -16,7 +16,8 @@ fieldGrid[p_, grid_] := (
   If[Not[MatchQ[grid, _GridPeriodic]], refuse["a field needs a periodic grid"]];
   known[p, "c", "hbar", "mass"];
   With[{w = N[Sqrt[p["c"]^2 grid["k"]^2 + p["gap"]^2]]}, {w, If[# > 0, Sqrt[N[p["hbar"]]/(2 #)], 0.] & /@ w}])
-fieldTurned[p_, psi_, grid_, w_, t_] := grid["to_k", psi] Exp[-I w N[t]]
+(* A massless field has no particles without a momentum. *)
+fieldTurned[p_, psi_, grid_, w_, t_] := grid["to_k", psi] Exp[-I w N[t]] UnitStep[w - $MinMachineNumber]
 
 (* phi and pi = d phi/dt a time t later, exactly: every wave turns at its own w. *)
 member[FieldScalar, "evolve", {"phi", "pi", "grid", "t"}, Module[{p = #, g = #grid, t = N[#t], w, a, b},

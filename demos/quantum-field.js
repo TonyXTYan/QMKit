@@ -75,6 +75,7 @@ export class Field {
     const wave = waveOf(mass, number);
     let share = exp(-quanta);
     const chances = Array.from({ length: MOST + 1 }, (_, n) => {
+      if (wave.omega === 0) return 0; // no rungs to be found on
       if (state !== "ripple") return n === quanta ? 1 : 0;
       if (n) share *= quanta / n;
       return share;
@@ -103,8 +104,9 @@ const STORIES = {
   modes(f, p) {
     const { n, energy, momentum } = f.wave;
     const many = p.quanta === 1 ? "one particle" : p.quanta ? `${p.quanta} particles` : "no particles";
+    if (f.wave.omega === 0) return "Without a mass nothing pulls the whole line back. This wave is no oscillator: it has no rungs, so no particles, and no lowest state either. Light has none at rest.";
     if (p.quanta === 0) return "No particles, on the lowest rung. The wave still has half a rung of energy, and the haze shows where each ball might be found: never quite at rest.";
-    const cost = n === 0 ? (f.mass === 0 ? "Without a mass nothing pulls the line back, so this wave has no rungs at all." : `Each rung is a particle at rest and costs its mc², ${mev(energy)}.`)
+    const cost = n === 0 ? `Each rung is a particle at rest and costs its mc², ${mev(energy)}.`
       : `Each rung is one more particle with a momentum of ${round(momentum)} MeV/c, and costs ${mev(energy)}.`;
     return p.state === "ripple" ? `A ripple: the line swings, and holds ${many} on average but no exact number. ${cost}` : `Exactly ${many}. The balls stay put on average, and only the haze of where they might be has changed. ${cost}`;
   },
@@ -200,9 +202,9 @@ export default define({
       const { n, energy, momentum, speed } = f.wave;
       return {
         story,
-        figure: [mev(energy), "for each particle in this wave"],
+        figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [mev(energy), "for each particle in this wave"],
         key: "Energy of one particle against its momentum, with a dot for every wave that fits. The dashed line is light's.",
-        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? "0" : f.mass === 0 ? "c" : `${share(speed)} c`], ["Found with three or more", percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
+        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "c" : `${share(speed)} c`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
       };
     }
     return {

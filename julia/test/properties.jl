@@ -737,6 +737,11 @@ end
         @test speed ≈ sum(qm.velocity.(f, g.k) .* weight) rtol = 1e-7
         @test mass == 0 ? isapprox(speed, c; rtol = 1e-7) : speed < 0.98c
     end
+    # A massless field has no particle at rest: that part of psi is left out.
+    few = qm.PeriodicGrid(n = 8, length = 8)
+    moving = cis.(2π .* few.x ./ 8) ./ sqrt(8)
+    @test maximum(abs, qm.particle(qm.Field.scalar(), fill(sqrt(1 / 8), 8), few).psi) < 1e-15
+    @test qm.particle(qm.Field.scalar(), 0.6 * fill(sqrt(1 / 8), 8) .+ 0.8 .* moving, few).psi ≈ 0.8 .* moving
     f, small = qm.Field.scalar(0.9; c = 1.1, hbar = 0.7), qm.PeriodicGrid(n = 16, length = 6, center = 1)
     C = qm.correlation(f, small)
     A = reduce(hcat, (qm.sample(f, [i == j for i in 1:16], small) for j in 1:16))

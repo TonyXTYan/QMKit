@@ -61,7 +61,7 @@ class Scalar:
 
     def _wave(self, psi, grid, t):
         root, w = self._root(grid)
-        a = grid.to_k(psi) * np.exp(-1j * w * t)
+        a = grid.to_k(psi) * np.exp(-1j * w * t) * (w > 0)                 # a massless field has no particles without a momentum
         return a, root * a, w
 
     def ripple(self, psi, grid, t=0.0):

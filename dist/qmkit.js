@@ -5443,7 +5443,7 @@ class ScalarField {
     const { w, root } = this.#on(grid);
     const a = ScalarField.#waves("psi", psi, grid);
     for (let m = 0; m < grid.n; m++) {
-      const [cos, sin] = [Math.cos(w[m] * t), Math.sin(w[m] * t)];
+      const [cos, sin] = w[m] > 0 ? [Math.cos(w[m] * t), Math.sin(w[m] * t)] : [0, 0]; // that wave holds no particle
       const re = a.re[m] * cos + a.im[m] * sin;
       a.im[m] = a.im[m] * cos - a.re[m] * sin;
       a.re[m] = re;

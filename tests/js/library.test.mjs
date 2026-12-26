@@ -1779,6 +1779,11 @@ if (loaded["qmkit.js"] && loaded.wasm) {
       for (const bad of [() => qm.field.scalar({ mass: -1 }), () => qm.field.scalar({ c: 0 }), () => f.evolve(flat, new Float64Array(7), g, 1), () => f.sample(new Float64Array(9), g), () => f.ripple(new Float64Array(9), g),
         () => f.correlation(qm.Grid.dirichlet({ n: 8, xMin: 0, xMax: 1 }))]) assert.throws(bad);
       assert.equal(qm.field.scalar().velocity(0), 0);
+      // A massless field has no particle at rest: that part of psi is left out, and the rest stays.
+      const [few, half] = [qm.Grid.periodic({ n: 8, length: 8 }), Math.sqrt(1 / 8)];
+      const wave = (part) => ({ re: Float64Array.from(few.x, (x) => 0.6 * part + 0.8 * half * Math.cos((2 * Math.PI * x) / 8)), im: Float64Array.from(few.x, (x) => 0.8 * half * Math.sin((2 * Math.PI * x) / 8)) });
+      const left = qm.field.scalar().particle(wave(half), few).psi;
+      near([...left.re, ...left.im], [...wave(0).re, ...wave(0).im], 0, 1e-14);
     }
   });
 

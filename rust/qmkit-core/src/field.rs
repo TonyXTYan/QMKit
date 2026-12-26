@@ -128,7 +128,9 @@ impl Scalar {
         periodic(grid)?;
         let mut a = grid.to_k(psi)?;
         for (&k, u) in grid.k.iter().zip(&mut a) {
-            *u *= C64::from_polar(1.0, -self.frequency(k) * t);
+            let w = self.frequency(k);
+            // a massless field has no particles without a momentum
+            *u *= C64::from_polar(if w > 0.0 { 1.0 } else { 0.0 }, -w * t);
         }
         Ok(a)
     }

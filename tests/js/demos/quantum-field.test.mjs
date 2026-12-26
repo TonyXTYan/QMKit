@@ -146,6 +146,33 @@ test("nothing gets out of the ring of light, whatever the mass: the sum over wav
   }
 });
 
+test("on the sheet itself nothing stands outside the ring either, wherever the poke and however young", () => {
+  for (const [radius, x, y, t] of [[0.9, 0, 0, 0.15], [1.4, 1.3, -2.2, 3.33], [2.5, -4, 0.7, 6.01]]) {
+    const p = new Pokes(radius);
+    p.add(x, y, 0);
+    const { heights } = p.at(NEUTRAL_PION, t);
+    let inside = 0;
+    heights.forEach((v, q) => {
+      const far = hypot(((q % 37) / 36 - 0.5) * 18 - x, (Math.floor(q / 37) / 36 - 0.5) * 18 - y);
+      if (far >= radius + t) assert.equal(v, 0, `${far} from a poke that has got to ${radius + t}`);
+      else inside = max(inside, abs(v));
+    });
+    assert.ok(inside > 0.01);
+  }
+});
+
+test("without a mass the wave without a crest has no rungs, and the lab says so", () => {
+  for (const quanta of [0, 3]) for (const state of ["ripple", "particle"]) {
+    const f = field({ show: "modes", mass: 0, number: 0, quanta, state });
+    assert.equal(sum(f.frame().chances), 0);
+    const { story, figure } = lab.tell(f.frame(), f.params);
+    assert.match(story, /no rungs/);
+    assert.doesNotMatch(story, /lowest rung|Exactly|on average/);
+    assert.equal(figure[0], "none");
+  }
+  assert.equal(sum(field({ show: "modes", mass: 1, number: 0, quanta: 3, state: "particle" }).frame().chances), 1);
+});
+
 test("pokes add up, and a hand's poke takes the place of the first", () => {
   const two = new Pokes(1.4);
   two.add(-3, 1, 0);

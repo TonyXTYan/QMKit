@@ -158,8 +158,9 @@ export function ringsOf(mass, a, t) {
   }
   return out;
 }
-/** A list of radii read between its values, by Catmull and Rom's cubic. */
-export function readAt(list, r) {
+/** A list of radii read between its values, by Catmull and Rom's cubic, and nothing from `end` on, where the cubic would still feel what is inside. */
+export function readAt(list, r, end = Infinity) {
+  if (r >= end) return 0;
   const u = r / RADII.step;
   const i = floor(u);
   if (i > RADII.count - 3) return 0;
@@ -187,7 +188,7 @@ export class Pokes {
     const place = (i) => (i / (lines - 1) - 0.5) * size;
     alive.forEach(({ x, y, t }, n) => {
       const fade = min(1, (REST - (now - t)) / 4); // the last of it goes gently
-      for (let j = 0, q = 0; j < lines; j++) for (let i = 0; i < lines; i++, q++) heights[q] += fade * readAt(rings[n], hypot(place(i) - x, place(j) - y));
+      for (let j = 0, q = 0; j < lines; j++) for (let i = 0; i < lines; i++, q++) heights[q] += fade * readAt(rings[n], hypot(place(i) - x, place(j) - y), this.radius + now - t);
     });
     return { heights, fronts: alive.map(({ x, y, t }) => ({ x, y, r: this.radius + now - t })), cut: alive.length ? { radii: rings.at(-1), age: now - alive.at(-1).t } : null };
   }

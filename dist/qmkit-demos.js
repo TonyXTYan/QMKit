@@ -5443,7 +5443,7 @@ class ScalarField {
     const { w, root } = this.#on(grid);
     const a = ScalarField.#waves("psi", psi, grid);
     for (let m = 0; m < grid.n; m++) {
-      const [cos, sin] = [Math.cos(w[m] * t), Math.sin(w[m] * t)];
+      const [cos, sin] = w[m] > 0 ? [Math.cos(w[m] * t), Math.sin(w[m] * t)] : [0, 0]; // that wave holds no particle
       const re = a.re[m] * cos + a.im[m] * sin;
       a.im[m] = a.im[m] * cos - a.re[m] * sin;
       a.re[m] = re;
@@ -39055,8 +39055,9 @@ function ringsOf(mass, a, t) {
   }
   return out;
 }
-/** A list of radii read between its values, by Catmull and Rom's cubic. */
-function readAt(list, r) {
+/** A list of radii read between its values, by Catmull and Rom's cubic, and nothing from `end` on, where the cubic would still feel what is inside. */
+function readAt(list, r, end = Infinity) {
+  if (r >= end) return 0;
   const u = r / RADII.step;
   const i = floor(u);
   if (i > RADII.count - 3) return 0;
@@ -39084,7 +39085,7 @@ class Pokes {
     const place = (i) => (i / (lines - 1) - 0.5) * size;
     alive.forEach(({ x, y, t }, n) => {
       const fade = min(1, (REST - (now - t)) / 4); // the last of it goes gently
-      for (let j = 0, q = 0; j < lines; j++) for (let i = 0; i < lines; i++, q++) heights[q] += fade * readAt(rings[n], hypot(place(i) - x, place(j) - y));
+      for (let j = 0, q = 0; j < lines; j++) for (let i = 0; i < lines; i++, q++) heights[q] += fade * readAt(rings[n], hypot(place(i) - x, place(j) - y), this.radius + now - t);
     });
     return { heights, fronts: alive.map(({ x, y, t }) => ({ x, y, r: this.radius + now - t })), cut: alive.length ? { radii: rings.at(-1), age: now - alive.at(-1).t } : null };
   }
@@ -39470,7 +39471,9 @@ function cut(c, { frame: { cut: it, radius, step }, theme, w, h }) {
   const most = max(...values.map(abs), 0.05);
   const front = radius + it.age;
   if (front < reach) polyline(c, [[X(front), y], [X(front), y + high]], theme.strong, 1.4, [4, 3]);
-  polyline(c, values.map((v, i) => [X(i * step), y + high / 2 - (0.45 * high * v) / most]), theme.strong, 2);
+  const line = values.map((v, i) => [i * step, v]).filter(([r]) => r < front);
+  if (front < reach) line.push([front, 0], [reach, 0]);
+  polyline(c, line.map(([r, v]) => [X(r), y + high / 2 - (0.45 * high * v) / most]), theme.strong, 2);
   c.fillStyle = theme.ink;
   c.textAlign = front > 0.75 * reach ? "right" : "left";
   if (front < reach) c.fillText("light", X(front) + (front > 0.75 * reach ? -5 : 5), y + 13);
@@ -39512,12 +39515,13 @@ function wave(c, state) {
   const dq = (2 * FAR) / count;
   const bend = max(2, 24 * it.n);
   const shape = (q, points = bend) => Array.from({ length: points + 1 }, (_, i) => [X(i / points), rest - scale * q * cos(2 * PI * it.n * (i / points))]);
-  for (let i = 0; i < count; i++) {
+  const free = it.omega === 0; // no mass and no crest: nothing pulls the line back, so there is no oscillator
+  for (let i = 0; i < count && !free; i++) {
     const q = -FAR + (i + 0.5) * dq;
     const p = chanceOf(kind, quanta, angle, q);
     if (p > 0.004) polyline(c, shape(q), theme.veil(min(0.62 * p, 0.6)), scale * dq + 0.7);
   }
-  const mean = kind === "ripple" ? sqrt(2 * quanta) * cos(angle) : 0;
+  const mean = kind === "ripple" && !free ? sqrt(2 * quanta) * cos(angle) : 0;
   const balls = shape(mean, small ? 24 : 36);
   const pull = tie(mass);
   const floorAt = y + tall;
@@ -39531,12 +39535,19 @@ function wave(c, state) {
   c.textBaseline = "alphabetic";
   c.textAlign = "left";
   c.fillStyle = theme.ink;
-  c.fillText(it.n === 0 ? "The whole line swings in step" : `${it.n} ${it.n === 1 ? "wave" : "waves"} along the line`, x, y - 8);
+  c.fillText(free ? "The whole line, with nothing to pull it back" : it.n === 0 ? "The whole line swings in step" : `${it.n} ${it.n === 1 ? "wave" : "waves"} along the line`, x, y - 8);
 
   // The ladder: a rung for every particle, with the chance to find so many.
   const [lx, ly, lw, lh] = rungs;
   const E = (e) => ly + lh * (1 - e / (MOST + 1.1));
   const Q = (q) => lx + lw * (0.36 + (0.36 * q) / 3.8);
+  if (free) {
+    polyline(c, [[Q(-3.72), E(0)], [Q(3.72), E(0)]], theme.rule, 1.4);
+    c.fillStyle = theme.soft;
+    c.textAlign = "center";
+    c.fillText("no rungs", Q(0), E(0) - 12);
+    return;
+  }
   polyline(c, Array.from({ length: 61 }, (_, i) => (i / 30 - 1) * 3.72).map((q) => [Q(q), E((q * q) / 2)]), theme.rule, 1.4);
   for (let n = 0; n <= MOST; n++) {
     const reach = sqrt(2 * n + 1);
@@ -39669,6 +39680,7 @@ class Field {
     const wave = waveOf(mass, number);
     let share = exp(-quanta);
     const chances = Array.from({ length: MOST + 1 }, (_, n) => {
+      if (wave.omega === 0) return 0; // no rungs to be found on
       if (state !== "ripple") return n === quanta ? 1 : 0;
       if (n) share *= quanta / n;
       return share;
@@ -39697,8 +39709,9 @@ const STORIES = {
   modes(f, p) {
     const { n, energy, momentum } = f.wave;
     const many = p.quanta === 1 ? "one particle" : p.quanta ? `${p.quanta} particles` : "no particles";
+    if (f.wave.omega === 0) return "Without a mass nothing pulls the whole line back. This wave is no oscillator: it has no rungs, so no particles, and no lowest state either. Light has none at rest.";
     if (p.quanta === 0) return "No particles, on the lowest rung. The wave still has half a rung of energy, and the haze shows where each ball might be found: never quite at rest.";
-    const cost = n === 0 ? (f.mass === 0 ? "Without a mass nothing pulls the line back, so this wave has no rungs at all." : `Each rung is a particle at rest and costs its mc², ${mev(energy)}.`)
+    const cost = n === 0 ? `Each rung is a particle at rest and costs its mc², ${mev(energy)}.`
       : `Each rung is one more particle with a momentum of ${round(momentum)} MeV/c, and costs ${mev(energy)}.`;
     return p.state === "ripple" ? `A ripple: the line swings, and holds ${many} on average but no exact number. ${cost}` : `Exactly ${many}. The balls stay put on average, and only the haze of where they might be has changed. ${cost}`;
   },
@@ -39794,9 +39807,9 @@ const it_ = define({
       const { n, energy, momentum, speed } = f.wave;
       return {
         story,
-        figure: [mev(energy), "for each particle in this wave"],
+        figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [mev(energy), "for each particle in this wave"],
         key: "Energy of one particle against its momentum, with a dot for every wave that fits. The dashed line is light's.",
-        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? "0" : f.mass === 0 ? "c" : `${share(speed)} c`], ["Found with three or more", percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
+        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "c" : `${share(speed)} c`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
       };
     }
     return {
