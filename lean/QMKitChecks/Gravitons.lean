@@ -53,9 +53,16 @@ theorem push_symm (Q : Matrix ι ι ℝ) (a m2 : ℝ) (H K : Matrix ι ι ℝ) :
 /-- `q^μ q_ν`. -/
 def both (q p : ι → ℝ) : Matrix ι ι ℝ := vecMulVec q p
 
+omit [DecidableEq ι] in
 lemma both_trace (q p : ι → ℝ) : trace (both q p) = p ⬝ᵥ q := by simp [both, trace_vecMulVec, dotProduct_comm]
+omit [DecidableEq ι] in
 lemma both_mul (q p : ι → ℝ) (H : Matrix ι ι ℝ) : both q p * H = vecMulVec q (p ᵥ* H) := vecMulVec_mul ..
+omit [DecidableEq ι] in
 lemma mul_both (q p : ι → ℝ) (H : Matrix ι ι ℝ) : H * both q p = vecMulVec (H *ᵥ q) p := mul_vecMulVec ..
+omit [DecidableEq ι] in
+lemma vec_both (q p v : ι → ℝ) : v ᵥ* both q p = (v ⬝ᵥ q) • p := by rw [both, vecMul_vecMulVec]
+omit [DecidableEq ι] in
+lemma both_vec (q p v : ι → ℝ) : both q p *ᵥ v = (p ⬝ᵥ v) • q := by rw [both, vecMulVec_mulVec, op_smul_eq_smul]
 
 /-- What other coordinates add to a wave: `ξ^μ q_ν + q^μ ξ_ν`, with `x` for `ξ` with the index down. -/
 def moved (q p ξ x : ι → ℝ) : Matrix ι ι ℝ := vecMulVec ξ p + vecMulVec q x
@@ -92,13 +99,12 @@ theorem heavy_iff [Nontrivial ι] (q p : ι → ℝ) {m2 : ℝ} (hm : m2 ≠ 0) 
   · intro h
     have left : p ᵥ* H = trace H • p := by
       have e : p ᵥ* push (both q p) (p ⬝ᵥ q) m2 H = 0 := by rw [h, vecMul_zero]
-      simp only [push, tq, both_mul, mul_both, vecMul_add, vecMul_sub, vecMul_smul, vecMul_one, vecMul_vecMulVec, both] at e
-      rw [dotProduct_mulVec] at e
+      simp only [push, tq, vecMul_add, vecMul_sub, vecMul_smul, vecMul_one, ← vecMul_vecMul, vec_both, smul_vecMul] at e
       have : m2 • (p ᵥ* H - trace H • p) = 0 := by rw [← neg_eq_zero, ← e]; module
       exact sub_eq_zero.1 ((smul_eq_zero.1 this).resolve_left hm)
     have right : H *ᵥ q = trace H • q := by
       have e : push (both q p) (p ⬝ᵥ q) m2 H *ᵥ q = 0 := by rw [h, zero_mulVec]
-      simp only [push, tq, both_mul, mul_both, add_mulVec, sub_mulVec, smul_mulVec, one_mulVec, vecMulVec_mulVec, both, op_smul_eq_smul] at e
+      simp only [push, tq, add_mulVec, sub_mulVec, smul_mulVec, one_mulVec, ← mulVec_mulVec, both_vec, mulVec_smul, dotProduct_mulVec] at e
       have : m2 • (H *ᵥ q - trace H • q) = 0 := by rw [← neg_eq_zero, ← e]; module
       exact sub_eq_zero.1 ((smul_eq_zero.1 this).resolve_left hm)
     have t : trace H = 0 := by
@@ -113,10 +119,9 @@ theorem heavy_iff [Nontrivial ι] (q p : ι → ℝ) {m2 : ℝ} (hm : m2 ≠ 0) 
       exact (mul_eq_zero.1 this).resolve_right (mul_ne_zero hm n)
     rw [t, zero_smul] at left right
     refine ⟨t, left, right, ?_⟩
-    have := h
-    rwa [push, tq, both_mul, mul_both, left, right, t, vecMulVec_zero, zero_vecMulVec, zero_dotProduct, zero_smul, zero_smul, zero_smul, sub_zero, add_zero, sub_zero, add_zero, add_zero] at this
+    simpa only [push, both_mul, mul_both, left, right, t, vecMulVec_zero, zero_vecMulVec, trace_zero, zero_smul, sub_zero, add_zero] using h
   · rintro ⟨t, l, r, s⟩
-    rw [push, tq, both_mul, mul_both, l, r, t, vecMulVec_zero, zero_vecMulVec, zero_dotProduct, zero_smul, zero_smul, zero_smul, sub_zero, add_zero, sub_zero, add_zero, add_zero, s]
+    simp only [push, both_mul, mul_both, l, r, t, vecMulVec_zero, zero_vecMulVec, trace_zero, zero_smul, sub_zero, add_zero, s]
 
 /-! ### How bodies pull -/
 
@@ -125,6 +130,7 @@ structure Kept (q p : ι → ℝ) (T : Matrix ι ι ℝ) : Prop where
   left : p ᵥ* T = 0
   right : T *ᵥ q = 0
 
+omit [DecidableEq ι] in
 lemma Kept.mul {q p : ι → ℝ} {T : Matrix ι ι ℝ} (h : Kept q p T) : both q p * T = 0 ∧ T * both q p = 0 := by
   rw [both_mul, mul_both, h.left, h.right, vecMulVec_zero, zero_vecMulVec]; exact ⟨rfl, rfl⟩
 
@@ -211,7 +217,7 @@ theorem scalar_pull {q p : ι → ℝ} {T S H : Matrix ι ι ℝ} {s κ ω : ℝ
       field_simp at k ⊢; linear_combination k / 2
     rw [this] at t
     field_simp at t ⊢
-    linear_combination -t
+    linear_combination t
   have : s * a = -(κ ^ 2 / 4) * trace T / (2 * ω + 3) := by rw [eq_div_iff hω]; exact big
   rw [eq_div_iff ha]
   have f : 2 / κ * s * a = -(κ / 2) * trace T / (2 * ω + 3) := by rw [mul_assoc, this]; field_simp; ring
@@ -292,7 +298,7 @@ theorem five_states {m : ℝ} (hm : m ≠ 0) {h : Matrix (Fin 4) (Fin 4) ℝ} (s
       fin_cases i <;> simp [hy, five]
   · rintro ⟨x, rfl, -⟩
     refine ⟨?_, ?_, ?_, rfl⟩
-    · simp [trace, signs, five, Fin.sum_univ_four, diagonal_mul]; ring
+    · simp [trace, signs, five, Fin.sum_univ_four, diagonal_mul]
     · ext j; fin_cases j <;> simp [signs, five, vecMul, dotProduct, Fin.sum_univ_four, diagonal_mul]
     · ext j; fin_cases j <;> simp [signs, five, mulVec, dotProduct, Fin.sum_univ_four, diagonal_mul]
 
@@ -301,6 +307,8 @@ def two (x : ℝ × ℝ) : Matrix (Fin 4) (Fin 4) ℝ := !![0, 0, 0, 0; 0, x.1, 
 
 /-- Other coordinates, with both indices down. -/
 def turned (w : ℝ) (v : Fin 4 → ℝ) : Matrix (Fin 4) (Fin 4) ℝ := vecMulVec ![w, 0, 0, -w] v + vecMulVec v ![w, 0, 0, -w]
+
+lemma turned_apply (w : ℝ) (v : Fin 4 → ℝ) (i j : Fin 4) : turned w v i j = ![w, 0, 0, -w] i * v j + v i * ![w, 0, 0, -w] j := rfl
 
 /-- **Without a mass it has two**: along z, every wave is one of `two`, with its own two numbers, but for other coordinates. -/
 theorem two_states {w : ℝ} (hw : w ≠ 0) {h : Matrix (Fin 4) (Fin 4) ℝ} (sym : hᵀ = h) :
@@ -311,23 +319,23 @@ theorem two_states {w : ℝ} (hw : w ≠ 0) {h : Matrix (Fin 4) (Fin 4) ℝ} (sy
   · intro e
     have c (i j) := congrFun₂ e i j
     have c11 := c 1 1; have c01 := c 0 1; have c02 := c 0 2; have c00 := c 0 0
-    simp [push, a, signs, both, trace, Fin.sum_univ_four, diagonal_mul, vecMulVec_apply, Matrix.mul_apply, s 0 1, s 0 2, s 0 3, s 1 2, s 1 3, s 2 3] at c11 c01 c02 c00
+    simp [push, a, signs, both, trace, Fin.sum_univ_four, Matrix.mul_apply, s 0 1, s 0 2, s 0 3, s 1 2, s 1 3, s 2 3] at c11 c01 c02 c00
     have w2 : w ^ 2 ≠ 0 := pow_ne_zero 2 hw
     have k3 : h 3 3 = -h 0 0 - 2 * h 0 3 := by apply mul_left_cancel₀ w2; linear_combination c11
     have k1 : h 1 3 = -h 0 1 := by apply mul_left_cancel₀ w2; linear_combination -c01
     have k2 : h 2 3 = -h 0 2 := by apply mul_left_cancel₀ w2; linear_combination -c02
-    have k4 : h 2 2 = -h 1 1 := by apply mul_left_cancel₀ w2; linear_combination -c00 + c11
+    have k4 : h 2 2 = -h 1 1 := by apply mul_left_cancel₀ w2; linear_combination -c00
     refine ⟨(h 1 1, h 1 2), ⟨![h 0 0 / (2 * w), h 0 1 / w, h 0 2 / w, h 0 3 / w + h 0 0 / (2 * w)], ?_⟩, ?_⟩
     · ext i j
-      fin_cases i <;> fin_cases j <;> simp [two, turned, vecMulVec_apply, k1, k2, k3, k4, s 0 1, s 0 2, s 0 3, s 1 2, s 1 3, s 2 3] <;> field_simp <;> ring
+      fin_cases i <;> fin_cases j <;> simp [two, turned_apply, k1, k2, k3, k4, s 0 1, s 0 2, s 0 3, s 1 2, s 1 3, s 2 3] <;> field_simp <;> ring
     · rintro ⟨y, z⟩ ⟨v, hv⟩
       have e1 := congrFun₂ hv 1 1
       have e2 := congrFun₂ hv 1 2
-      simp [two, turned, vecMulVec_apply] at e1 e2
+      simp [two, turned_apply] at e1 e2
       rw [e1, e2]
   · rintro ⟨x, ⟨v, rfl⟩, -⟩
     ext i j
     fin_cases i <;> fin_cases j <;>
-      simp [push, a, two, turned, signs, both, trace, Fin.sum_univ_four, diagonal_mul, vecMulVec_apply, Matrix.mul_apply] <;> ring
+      simp [push, a, two, turned_apply, signs, both, trace, Fin.sum_univ_four, Matrix.mul_apply] <;> ring
 
 end QMKitChecks.Gravitons

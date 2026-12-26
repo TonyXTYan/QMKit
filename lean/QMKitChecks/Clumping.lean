@@ -5,6 +5,7 @@ import Mathlib.Analysis.SpecialFunctions.Arsinh
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
+import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
@@ -56,6 +57,7 @@ lemma square_deriv (l m e : ℝ) {a : ℝ} (ha : a ≠ 0) : HasDerivAt (square l
     field_simp; push_cast; ring
   refine ((h1.add h2).add_const e).congr_deriv ?_
   field_simp
+  ring
 
 /-- The change of `ln H` with `ln a`. The code's `drag` is this and 2. -/
 noncomputable def brake (l m e a : ℝ) : ℝ := (-4 * l / a ^ 4 - 3 * m / a ^ 3) / (2 * square l m e a)
@@ -262,7 +264,7 @@ theorem none_pushed {P X : Type*} [Fintype X] (w : P → X → ℝ) (K : X → X
   have : ∑ p ∈ s, ∑ q ∈ s, ∑ x, ∑ y, w p x * K x y * w q y = -∑ p ∈ s, ∑ q ∈ s, ∑ x, ∑ y, w p x * K x y * w q y := by
     conv_lhs => rw [Finset.sum_comm]
     simp only [← Finset.sum_neg_distrib]
-    exact Finset.sum_congr rfl fun q _ => Finset.sum_congr rfl fun p _ => by rw [swap p q, Finset.sum_neg_distrib]; simp only [Finset.sum_neg_distrib]
+    exact Finset.sum_congr rfl fun q _ => Finset.sum_congr rfl fun p _ => by rw [swap p q]; simp only [Finset.sum_neg_distrib]
   linarith
 
 /-- **How large a wave has to be.** A flat box of the side 1 has `q dq/2π` waves between `q` and `q + dq`, which is `q²/2π` for each unit of `ln q`. If each has the size `s = n√(2πΔ²)/q`, as `wavesOf`

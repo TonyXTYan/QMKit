@@ -4,16 +4,17 @@ Dark matter in the lab of universes: that what the lab puts in tips no scale, wh
 -/
 import QMKitChecks.GaugeTheories
 import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 
 /-!
 # What dark matter could be
 
-* `pair_free` : a fermion and its mirror image add nothing to any triangle, in any representation of any group. `kinds_free` : so all that `DARK` puts in leaves the five sums of the Standard Model's
-  groups as they were, whatever matter there is, and `kinds_even` the number of doublets even or odd as it was. `dark_force` : nor does the pair under a new SU(3) tip that one.
+* `pair_free` : a fermion and its mirror image add nothing to any triangle, in any representation of any group, so neither does the pair under a new SU(3) tip that one. `kinds_free` : all that `DARK`
+  puts in leaves the five sums of the Standard Model's groups as they were, whatever matter there is, and `kinds_even` the number of doublets even or odd as it was.
 * `triplet_runs` : the triplet takes `b` of the weak force from −19/6 to −11/6.
-* `tipped` : the symmetry on which an axion rests does tip the scale with two gluons, unless the heavy quarks have opposite charges under it, and `phase_gone` : then there is no axion.
+* `tipped` : the symmetry on which an axion rests does tip the scale with two gluons, unless the heavy quarks have opposite charges under it.
 * `neutral_iff`, `neutral_z` : of the `n` states of a weak multiplet one has no electric charge exactly if `|Y| ≤ T` and `T − Y` is whole, and that one feels the Z boson exactly if `Y ≠ 0`. This is
   the rule of `darkness` for what has no colour.
 * `pions_settle` : the energy that pions and an axion have together, at the pion's best place, is `−m_π²f_π² √(1 − 4m_u m_d/(m_u+m_d)² sin²(θ/2))`. `axion_rests` : it is lowest at `θ = 0`, so the strong
@@ -47,7 +48,7 @@ lemma total_append (l m : List Fermion) (f : Fermion → ℚ) : total (l ++ m) f
 /-- **Dark matter tips nothing**: with each kind a universe holds together exactly if it did without, whatever its matter is. The scalars of two kinds have no triangles at all. -/
 theorem kinds_free {y : ℚ} {d : List Fermion} (h : Kind y d) (l : List Fermion) : Free (l ++ d) ↔ Free l := by
   have z : ∀ f ∈ [fun f : Fermion => f.A * f.d₂, fun f => f.T₃ * f.q * f.d₂, fun f => f.T₂ * f.q * f.d₃, fun f => f.q * f.q * f.q * (f.d₃ * f.d₂), fun f => f.q * (f.d₃ * f.d₂)], total d f = 0 := by
-    cases h <;> simp [total] <;> try (refine ⟨?_, ?_, ?_⟩ <;> ring)
+    cases h <;> norm_num [total]
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at z
   obtain ⟨a, b, c, e, g⟩ := z
   constructor
@@ -63,8 +64,8 @@ theorem kinds_even {y : ℚ} {d : List Fermion} (h : Kind y d) (l : List Fermion
   rw [total_append]
   cases h
   · exact ⟨0, by simp [total]⟩
-  · exact ⟨2, by simp [total]; norm_num⟩
-  · exact ⟨1, by simp [total]; norm_num⟩
+  · exact ⟨2, by norm_num [total]⟩
+  · exact ⟨1, by norm_num [total]⟩
   · exact ⟨0, by simp [total]⟩
   · exact ⟨0, by simp [total]⟩
   · exact ⟨0, by simp [total]⟩
@@ -143,9 +144,9 @@ theorem pions_settle {u d : ℝ} (hu : 0 < u) (hd : 0 < d) (θ : ℝ) : (∀ φ,
 theorem axion_rests {u d : ℝ} (hu : 0 < u) (hd : 0 < d) (θ : ℝ) : settled u d 0 ≤ settled u d θ := by
   have hs : 0 < u + d := by positivity
   rw [settled, settled, neg_le_neg_iff]
-  gcongr
-  simp
-  positivity
+  refine mul_le_mul_of_nonneg_left (sqrt_le_sqrt ?_) hs.le
+  have : 0 ≤ 4 * u * d / (u + d) ^ 2 * sin (θ / 2) ^ 2 := by positivity
+  simpa using this
 
 /-- **The axion's mass**: with `θ = a/f`, the energy `m_π²f_π² settled/(u + d)` has the slope 0 at `a = 0` and there bends by `u d/(u + d)² · m_π²f_π²/f²`, which is the square of the mass. -/
 theorem axion_mass {u d f mπ fπ : ℝ} (hu : 0 < u) (hd : 0 < d) (hf : f ≠ 0) :
@@ -159,7 +160,7 @@ theorem axion_mass {u d f mπ fπ : ℝ} (hu : 0 < u) (hd : 0 < d) (hf : f ≠ 0
   set g : ℝ → ℝ := fun a => 1 - k * sin (a / f / 2) ^ 2 with hg
   have g0 : g 0 = 1 := by simp [hg]
   have hV : V = fun a => -C * √(g a) := by
-    funext a; simp only [V, settled, hg, ← hk]; field_simp
+    funext a; simp only [V, settled, hg, hC, ← hk]; field_simp
   have dg (a) : HasDerivAt g (-(k * (sin (a / f / 2) * cos (a / f / 2) / f))) a := by
     have h1 : HasDerivAt (fun a : ℝ => a / f / 2) (1 / f / 2) a := ((hasDerivAt_id a).div_const f).div_const 2
     refine (((h1.sin.pow 2).const_mul k).const_sub 1).congr_deriv ?_
@@ -175,7 +176,7 @@ theorem axion_mass {u d f mπ fπ : ℝ} (hu : 0 < u) (hd : 0 < d) (hf : f ≠ 0
     field_simp
   constructor
   · rw [dV.self_of_nhds]; simp
-  · rw [dV.deriv_eq]
+  · rw [(show deriv V =ᶠ[nhds 0] _ from dV).deriv_eq]
     have h1 : HasDerivAt (fun a : ℝ => a / f / 2) (1 / f / 2) 0 := ((hasDerivAt_id (0 : ℝ)).div_const f).div_const 2
     have h2 := ((h1.sin.mul h1.cos).const_mul (C * k / (2 * f))).div ((dg 0).sqrt (by rw [g0]; exact one_ne_zero)) (by rw [g0]; simp)
     refine h2.deriv.trans ?_

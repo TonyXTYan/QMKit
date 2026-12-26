@@ -289,7 +289,7 @@ A group can go by any of its names in a file: Spin(10) is read as SO(10), and SO
 | The equation for faint ripples | from Newton's law for the growing universe to $\ln a$ | from Newton's law for a fluid | solved with matter, and with dark energy |
 | $1 + 3a/2a_\text{eq}$ beside light, and $a^p$ where some matter is held | yes | yes | yes |
 | Why a flat box will do | yes, until sheets of matter cross | yes | yes |
-| The age of the universe | without light | with light, numbers | with light, numbers |
+| The age of the universe | without light | without light, and numbers with it | the same |
 | The speed of sound, and how a ripple of sound turns | yes | how far it gets | no |
 | How a mesh blurs waves, how large the first ripples are in it, and that no particle pushes itself | yes | the first two | the first |
 
