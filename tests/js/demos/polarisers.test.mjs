@@ -161,6 +161,14 @@ test("what it says follows the row", () => {
   assert.equal(told(demo.presets["Round, and back again"]).figure[0], "0.0%");
   assert.match(told({ row: "steps", steps: 20 }).figure[0], /^4[45]/);
   assert.match(told({ piece1: "none", piece2: "none", piece3: "none" }).story, /all the light arrives/);
+  const many = { row: "steps", steps: 8 };
+  assert.match(told(many).story, /the less is lost.*half of the light/);
+  assert.match(told({ ...many, light: "photons" }).story, /each after the first with the chance cos²/);
+  assert.match(told({ ...many, source: "linear", aim: 0 }).story, /nothing is lost after the first one/);
+  assert.match(told({ ...many, source: "linear", aim: 90 }).story, /stops all of it/);
+  assert.match(told({ ...many, passes: 80 }).story, /takes 20% .*lose more, not less/);
+  assert.ok(parseFloat(told({ ...many, passes: 80, steps: 20 }).figure[0]) < parseFloat(told({ ...many, passes: 80 }).figure[0]));
+  assert.match(told({ piece3: "none", leaks: 1 }).story, /not perfect/);
   for (const name of Object.keys(demo.presets)) for (const beam of ["wave", "photons"]) for (const words of [told({ ...demo.presets[name], light: beam }).story]) assert.ok(words.length > 40, name);
   assert.deepEqual(rowOf({ ...defaults(demo), piece1: "none" }).map(({ i }) => i), [2, 3]);
 });

@@ -107,11 +107,16 @@ const areFilters = (p, row, angles) => p.source === "plain" && p.passes === 100 
 function story(p, { share: out }) {
   const row = rowOf(p);
   const photons = single(p);
+  const flawless = p.passes === 100 && p.leaks === 0;
   if (!own(p)) {
-    const each = 90 / (p.steps + 1);
-    return photons
-      ? `Every filter stands ${degrees(each)} on from the one before, so a photon gets through each with the chance cos² ${degrees(each)}, and comes out turned by as much. ${p.steps > 3 ? "Many easy questions lead it round to where one hard question would have stopped it." : "More filters in between make each step easier."}`
-      : `Every filter stands ${degrees(each)} on from the one before, and turns the light by that much for the small price of a factor cos² ${degrees(each)}. ${p.steps > 3 ? "The more filters there are, the less is lost: half of the light, all that the first one leaves, in the limit." : "More filters in between lose less."}`;
+    const each = degrees(90 / (p.steps + 1));
+    if (none(out)) return "The first filter stands across the light and stops all of it, so there is nothing for the others to lead round.";
+    if (!flawless) {
+      return `Every filter stands ${each} on from the one before, and leads the ${photons ? "photons" : "light"} round. ${p.passes < 100 ? `But each also takes ${100 - p.passes}% of what it should pass, so beyond some number more filters lose more, not less.` : "These also let through some of what is polarised across them, so the numbers are not those of perfect filters."}`;
+    }
+    if (photons) return `Every filter stands ${each} on from the one before, so a photon gets through each after the first with the chance cos² ${each}, and comes out turned by as much. ${p.steps > 3 ? "Many easy questions lead it round to where one hard question would have stopped it." : "More filters in between make each step easier."}`;
+    const most = p.source === "plain" ? ". In the limit half of the light gets through, all that the first one leaves" : ". In the limit nothing is lost after the first one";
+    return `Every filter stands ${each} on from the one before, and turns the light by that much for the small price of a factor cos² ${each}. ${p.steps > 3 ? `The more filters there are, the less is lost${most}.` : "More filters in between lose less."}`;
   }
   if (!row.length) return photons ? "With nothing in the way every photon arrives." : "With nothing in the way all the light arrives.";
   if (areFilters(p, row, [0, 90])) {
@@ -131,9 +136,10 @@ function story(p, { share: out }) {
       ? "A wave plate stops no photon. It turns the state, and with that the chance at the next filter."
       : "A wave plate holds back the part of the field along its slow axis, and takes no power away. That turns the light's direction or makes it go round, and so changes what the next filter lets through.";
   }
-  return photons
+  const but = flawless ? "" : " These filters are not perfect, so the numbers differ from that.";
+  return (photons
     ? "A photon is never cut in parts. At each filter it goes on whole or is gone, with the chance cos² of the angle between its polarisation and the filter, and a yes leaves it polarised along that filter."
-    : "Each filter keeps the part of the field along its own axis: cos of the angle in the field, and cos² in the power. That is Malus's law, and the light goes on polarised along the filter.";
+    : "Each filter keeps the part of the field along its own axis: cos of the angle in the field, and cos² in the power. That is Malus's law, and the light goes on polarised along the filter.") + but;
 }
 
 // --- hands ---------------------------------------------------------------------------------------------------------------------------
