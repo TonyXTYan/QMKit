@@ -4,6 +4,7 @@ The mirror of the Standard Model lab: how much of a particle the W meets, when a
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -96,7 +97,7 @@ theorem cosine_solves {u a : ℝ} (hu : 0 ≤ u) (hu' : u ≤ 1) : (1 + cosine u
       calc a * cosine u a * (1 + √(under u a)) = a * (cosine u a * (1 + √(under u a))) := by ring
         _ = a * (4 * u - 2 + a) := by rw [hc]
         _ = under u a - 1 := by unfold under; ring
-        _ = (√(under u a) - 1) * (1 + √(under u a)) := by rw [← hr]; ring
+        _ = (√(under u a) - 1) * (1 + √(under u a)) := by linear_combination -hr
     exact mul_right_cancel₀ hd.ne' this
   have : a * cosine u a ^ 2 = 4 * u - 2 + a - 2 * cosine u a := by
     calc a * cosine u a ^ 2 = (a * cosine u a) * cosine u a := by ring
@@ -105,8 +106,8 @@ theorem cosine_solves {u a : ℝ} (hu : 0 ≤ u) (hu' : u ≤ 1) : (1 + cosine u
       _ = 4 * u - 2 + a - 2 * cosine u a := by rw [hc]
   linarith [this]
 
-/-- And it is a cosine, for every lean that there can be. -/
-theorem cosine_range {u a : ℝ} (hu : 0 ≤ u) (hu' : u ≤ 1) (ha : -1 ≤ a) (ha' : a ≤ 1) : -1 ≤ cosine u a ∧ cosine u a ≤ 1 := by
+/-- And it is a cosine. -/
+theorem cosine_range {u a : ℝ} (hu : 0 ≤ u) (hu' : u ≤ 1) : -1 ≤ cosine u a ∧ cosine u a ≤ 1 := by
   have hr : √(under u a) ^ 2 = under u a := Real.sq_sqrt (under_nonneg hu hu')
   have h0 : 0 ≤ √(under u a) := Real.sqrt_nonneg _
   have hd : (0 : ℝ) < 1 + √(under u a) := by positivity
