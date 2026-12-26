@@ -1,8 +1,8 @@
 "A flat quantum fluid: its energies by scale, its vortices, the flow of energy between scales, and a loop that acts on its sound."
 module Fluid
 
-import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, settle, spectra, spectra_at, vortices, wavenumbers, @nonnegative, @positive
-import ..QMKit: bisect
+import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, motion, settle, spectra, spectra_at, vortices, wavenumbers, @nonnegative, @positive
+import ..QMKit: bisect, bogoliubov
 import AbstractFFTs: fft, ifft
 
 const CORE = 1 / 0.8249^2     # n = r²/(r² + CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001)
@@ -42,6 +42,40 @@ function likeness(vortices)
     return same / length(vortices)
 end
 
+"""
+    link(before, after, reach; period = nothing)
+
+Link vortices of the same sign within reach when each is the other's only candidate. Give both lengths for a periodic grid.
+The links have indices i, j from 1 and displacements dx, dy. The counts before and after include every candidate.
+"""
+function link(before, after, reach::Real; period = nothing)
+    0 < reach < Inf || invalid("reach must be finite and positive")
+    if !isnothing(period)
+        length(period) == 2 && all(l -> 2 * float(reach) < l < Inf, period) || invalid("period needs two finite lengths above twice the reach")
+    end
+    for v in Iterators.flatten((before, after))
+        isfinite(v.x) && isfinite(v.y) && v.sign in (-1, 1) || invalid("each vortex needs finite coordinates and sign 1 or -1")
+    end
+    function step(d, axis)
+        isnothing(period) && return d
+        l = period[axis]
+        r = rem(d, l)
+        return abs(r) > l / 2 ? r - sign(r) * l : r
+    end
+    left, right, singles = zeros(Int, length(before)), zeros(Int, length(after)), NamedTuple[]
+    for (i, a) in enumerate(before), (j, b) in enumerate(after)
+        a.sign == b.sign || continue
+        dx, dy = step(float(b.x) - a.x, 1), step(float(b.y) - a.y, 2)
+        if hypot(dx, dy) <= reach
+            left[i] += 1
+            right[j] += 1
+            left[i] == 1 && push!(singles, (; i, j, dx, dy))
+        end
+    end
+    links = filter(e -> left[e.i] == 1 && right[e.j] == 1, singles)
+    return (; links, before = left, after = right)
+end
+
 struct Gas{G<:Grid2D,T,A} <: Model
     grid::G
     g::T
@@ -62,7 +96,7 @@ Base.show(io::IO, gas::Gas) = print(io, "gas(g = ", gas.g, ", density = ", gas.d
     gas(grid; g = 1, density = 1, m = 1, hbar = 1)
 
 A flat quantum fluid whose usual density is `density`, with the push `g|ψ|²` of its atoms on each other. It has `mu`, `healing`, `speed` (of sound) and
-`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.fastest_fading`, `qm.energy`, `qm.spectra`, `qm.spectra_at`, `qm.vortices`,
+`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.bogoliubov`, `qm.fastest_fading`, `qm.energy`, `qm.motion`, `qm.spectra`, `qm.spectra_at`, `qm.vortices`,
 `qm.flux`, `qm.imprint`, `qm.settle` and `qm.Fluid.loop`.
 """
 function gas(grid::Grid2D; g = 1, density = 1, m = 1, hbar = 1)
@@ -87,6 +121,17 @@ function frequency(f::Gas, k)
     return sqrt(free * (free + 2 * f.mu)) / f.hbar
 end
 
+"The amplitudes (u, −v) of a mode and the static structure factor at zero temperature."
+function bogoliubov(f::Gas, k)
+    0 < k < Inf || invalid("bogoliubov needs wavenumbers above 0, got $k")
+    x = k * (f.healing / 2)
+    y = hypot(1, x)
+    structure = x / y
+    scale = 2 * sqrt(structure)
+    # 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+    return (; u = (1 + structure) / scale, v = 1 / scale / (1 + structure) / y / y, structure)
+end
+
 "The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on."
 function fastest_fading(f::Gas, k, time)
     @positive time
@@ -107,6 +152,24 @@ function energy(f::Gas, psi; V = nothing)
     moving = f.hbar^2 / (2 * f.m) * sum(f.k2 .* abs2.(fft(psi))) / length(psi)
     rest = f.g / 2 * sum(abs2, n .- f.density)
     return (moving + rest + (isnothing(V) ? zero(rest) : sum(fits(f.grid, V) .* n))) * f.grid.dA
+end
+
+"Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential."
+function motion(f::Gas, psi)
+    weights = abs2.(fft(wave(f, psi)))
+    per = f.grid.dA / length(weights)
+    total = sum(weights)
+    mass = f.m * per * total
+    isfinite(mass) && mass > 0 || invalid("motion needs a finite positive total mass")
+    x, y = map(s -> sum(s .* weights), f.slope)
+    px, py = f.hbar * per * x, f.hbar * per * y
+    vx, vy = px / mass, py / mass
+    bulk = (px * vx + py * vy) / 2
+    # Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+    spread(k, s, a) = (s - a / total)^2 + (k - s)^2
+    variance = sum(weights .* (spread.(f.k[1], f.slope[1], x) .+ spread.(f.k[2], f.slope[2], y)))
+    internal = f.hbar^2 / (2 * f.m) * per * variance
+    return (; mass, px, py, vx, vy, kinetic = bulk + internal, bulk, internal)
 end
 
 """

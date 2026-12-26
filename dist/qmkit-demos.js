@@ -5125,6 +5125,20 @@ class Gas {
     const free = (this.hbar * k) ** 2 / (2 * this.m);
     return Math.sqrt(free * (free + 2 * this.mu)) / this.hbar;
   }
+  /** The amplitudes (u, −v) of a mode and the static structure factor at zero temperature. */
+  bogoliubov(k) {
+    if (typeof k !== "number") {
+      const modes = Array.from(k, (q) => this.bogoliubov(Number(q)));
+      return Object.fromEntries(["u", "v", "structure"].map((name) => [name, Float64Array.from(modes, (mode) => mode[name])]));
+    }
+    if (!(k > 0 && k < Infinity)) throw new RangeError(`bogoliubov needs wavenumbers above 0, got ${k}`);
+    const x = k * (this.healing / 2);
+    const y = Math.hypot(1, x);
+    const structure = x / y;
+    const scale = 2 * Math.sqrt(structure);
+    // 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+    return { u: (1 + structure) / scale, v: 1 / scale / (1 + structure) / y / y, structure };
+  }
   /** The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on. */
   fastestFading(k, time) {
     positive({ time });
@@ -5147,6 +5161,33 @@ class Gas {
     w.forward(f);
     for (let q = 0; q < size; q++) moving += w.k2[q] * (f.re[q] ** 2 + f.im[q] ** 2);
     return (rest + (this.hbar ** 2 * moving) / (2 * this.m * size)) * dA;
+  }
+  /** Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential. */
+  motion(psi) {
+    const { _waves: w, m, hbar, grid: { size, dA } } = this;
+    const f = w.forward(this.#psi(psi));
+    const per = dA / size;
+    let [total, x, y] = [0, 0, 0];
+    for (let q = 0; q < size; q++) {
+      const weight = f.re[q] ** 2 + f.im[q] ** 2;
+      total += weight;
+      x += weight * w.sx[q];
+      y += weight * w.sy[q];
+    }
+    const mass = m * per * total;
+    if (!Number.isFinite(mass) || mass <= 0) throw new RangeError("motion needs a finite positive total mass");
+    const [px, py] = [hbar * per * x, hbar * per * y];
+    const [vx, vy] = [px / mass, py / mass];
+    const bulk = (px * vx + py * vy) / 2;
+    // Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+    const [mx, my] = [x / total, y / total];
+    let variance = 0;
+    for (let q = 0; q < size; q++) {
+      const spread = (w.sx[q] - mx) ** 2 + (w.sy[q] - my) ** 2 + (w.kx[q] - w.sx[q]) ** 2 + (w.ky[q] - w.sy[q]) ** 2;
+      variance += (f.re[q] ** 2 + f.im[q] ** 2) * spread;
+    }
+    const internal = (hbar ** 2 / (2 * m)) * per * variance;
+    return { mass, px, py, vx, vy, kinetic: bulk + internal, bulk, internal };
   }
   /**
    * The energy by scale, in rings of wavenumbers `k`: that of the flow √n·v around vortices (without divergence) and of sound (without curl), of
@@ -5510,6 +5551,32 @@ const fluid = Object.freeze({
       if (sign === a.sign) same++;
     }
     return same / vortices.length;
+  },
+  /** Link vortices of the same sign within reach only when neither has another candidate. Give both lengths for a periodic grid. */
+  link(before, after, { reach, period = null }) {
+    if (!(reach > 0 && Number.isFinite(reach))) throw new RangeError("reach must be finite and positive");
+    if (period !== null && (period.length !== 2 || !Array.from(period).every((v) => Number.isFinite(v) && v > 2 * reach))) {
+      throw new RangeError("period needs two finite lengths above twice the reach");
+    }
+    for (const { x, y, sign } of [...before, ...after]) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || (sign !== 1 && sign !== -1)) throw new RangeError("each vortex needs finite coordinates and sign 1 or -1");
+    }
+    const step = (d, axis) => {
+      if (period === null) return d;
+      const length = period[axis], r = d % length;
+      return Math.abs(r) > length / 2 ? r - Math.sign(r) * length : r;
+    };
+    const left = Array(before.length).fill(0), right = Array(after.length).fill(0), singles = [];
+    for (const [i, a] of before.entries()) for (const [j, b] of after.entries()) {
+      if (a.sign !== b.sign) continue;
+      const dx = step(b.x - a.x, 0), dy = step(b.y - a.y, 1);
+      if (Math.hypot(dx, dy) <= reach) {
+        left[i]++;
+        right[j]++;
+        if (left[i] === 1) singles.push({ i, j, dx, dy });
+      }
+    }
+    return { links: singles.filter(({ i, j }) => left[i] === 1 && right[j] === 1), before: left, after: right };
   },
 });
 
@@ -8867,7 +8934,7 @@ const m_rust_qmkit_wasm_js_qmkit_wasm_js = (() => {
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 18;
+const ABI = 19;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -10054,8 +10121,18 @@ function load(bytes) {
     #maybe(name, f) { return f ? [1, this.#field(name, f)] : [0]; }
     #psi(psi) { return complexParts(psi).map((f) => this.#field("psi", f)); }
     frequency(k) { return scalarOrArray(k, this._ask(4, xs(k))); }
+    bogoliubov(k) {
+      const at = xs(k);
+      const modes = this._ask(14, at);
+      const column = (i) => scalarOrArray(k, Float64Array.from(at, (_, j) => modes[3 * j + i]));
+      return { u: column(0), v: column(1), structure: column(2) };
+    }
     fastestFading(k, time) { return scalarOrArray(k, this._ask(5, time, xs(k))); }
     energy(psi, { V = null } = {}) { return this._ask(6, this.#maybe("V", V), ...this.#psi(psi))[0]; }
+    motion(psi) {
+      const [mass, px, py, vx, vy, kinetic, bulk, internal] = this._ask(15, ...this.#psi(psi));
+      return { mass, px, py, vx, vy, kinetic, bulk, internal };
+    }
     spectra(psi, { inside = null } = {}) { return this.#named(this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi))); }
     spectraAt(psi, k, { inside = null } = {}) {
       const at = xs(k);
@@ -10105,6 +10182,14 @@ function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+    link(before, after, { reach, period = null }) {
+      if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
+      const v = call(OP.fluid, 16, spots(before), spots(after), reach, period === null ? [0] : [1, period]);
+      const n = before.length, m = n + after.length;
+      const links = [];
+      for (let at = m; at < v.length; at += 4) links.push({ i: v[at], j: v[at + 1], dx: v[at + 2], dy: v[at + 3] });
+      return { links, before: Array.from(v.subarray(0, n)), after: Array.from(v.subarray(n, m)) };
+    },
   });
 
   // --- number states ---

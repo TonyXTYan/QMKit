@@ -1009,6 +1009,20 @@ end
     end
 end
 
+@testset "vortex links need a single choice in both directions" begin
+    link = qm.Fluid.link
+    a = (x = 0, y = 0, sign = 1)
+    b, c = merge(a, (x = 1,)), merge(a, (x = 1.25,))
+    @test link([a, c], [b], 1) == (links = [], before = [1, 1], after = [2])
+    @test link([b], [c, a], 1) == (links = [], before = [2], after = [1, 1])
+    @test link([], [a], 1) == (links = [], before = [], after = [0])
+    @test link([a], [merge(a, (sign = -1,)), c], 1).before == [0]
+    @test link([a], [merge(b, (x = -9,))], 1; period = (10, 4)).links == [(i = 1, j = 1, dx = 1, dy = 0)]
+    @test_throws ArgumentError link([], [], 1; period = (2, 4))
+    @test_throws ArgumentError link([], [merge(a, (sign = 0,))], 1)
+    @test_throws ArgumentError link([a], [], Inf)
+end
+
 @testset "a flat quantum fluid" begin
     g = qm.Grid2D(n = 64, length = 64, center = (3, -5))
     gas = qm.Fluid.gas(g; g = 2, density = 0.5)
@@ -1037,7 +1051,22 @@ end
     h = qm.Grid2D(n = (32, 64), length = (20, 30))
     ripple(a, b, by) = by .* cospi.(2 .* (a .* (0:31) ./ 32 .+ b .* (0:63)' ./ 64) .+ a .- b ./ 3)
     free = qm.Fluid.gas(h; g = 0.9, density = 1.2, m = 0.8, hbar = 1.1)
+    for k in (0.1, 1, 10)
+        mode = qm.bogoliubov(free, k)
+        @test mode.u^2 - mode.v^2 ≈ 1
+        @test (mode.u - mode.v)^2 ≈ mode.structure
+        @test free.hbar * qm.frequency(free, k) * mode.structure ≈ (free.hbar * k)^2 / (2 * free.m)
+    end
+    for bad in (0, -1, NaN, Inf)
+        @test_throws ArgumentError qm.bogoliubov(free, bad)
+    end
     psi = 1.1 .+ ripple(1, 0, 0.1) .+ ripple(1, 2, 0.08) .+ im .* (ripple(0, 1, 0.1) .+ ripple(2, -1, 0.05))
+    phase = cispi.(2 .* ((0:31) ./ 32 .- (0:63)' ./ 64))
+    drift = qm.motion(free, phase)
+    @test drift.vx ≈ 1.1 * 2π / (0.8 * 20) && drift.vy ≈ -1.1 * 2π / (0.8 * 30)
+    @test drift.internal < 1e-24 && drift.bulk ≈ drift.kinetic
+    @test qm.motion(free, psi .* phase).internal ≈ qm.motion(free, psi).internal
+    @test_throws ArgumentError qm.motion(free, zero(psi))
     parts = qm.spectra(free, psi)
     @test sum(sum(parts[name]) for name in (:vortical, :sound, :pressure, :squeezed)) * parts.k[2] ≈ qm.energy(free, psi) rtol = 1e-7
     # A hill in the phase makes a flow without vortices, whose spectrum is known.

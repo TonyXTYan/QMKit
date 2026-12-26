@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 18;
+const ABI = 19;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -1216,8 +1216,18 @@ export function load(bytes) {
     #maybe(name, f) { return f ? [1, this.#field(name, f)] : [0]; }
     #psi(psi) { return complexParts(psi).map((f) => this.#field("psi", f)); }
     frequency(k) { return scalarOrArray(k, this._ask(4, xs(k))); }
+    bogoliubov(k) {
+      const at = xs(k);
+      const modes = this._ask(14, at);
+      const column = (i) => scalarOrArray(k, Float64Array.from(at, (_, j) => modes[3 * j + i]));
+      return { u: column(0), v: column(1), structure: column(2) };
+    }
     fastestFading(k, time) { return scalarOrArray(k, this._ask(5, time, xs(k))); }
     energy(psi, { V = null } = {}) { return this._ask(6, this.#maybe("V", V), ...this.#psi(psi))[0]; }
+    motion(psi) {
+      const [mass, px, py, vx, vy, kinetic, bulk, internal] = this._ask(15, ...this.#psi(psi));
+      return { mass, px, py, vx, vy, kinetic, bulk, internal };
+    }
     spectra(psi, { inside = null } = {}) { return this.#named(this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi))); }
     spectraAt(psi, k, { inside = null } = {}) {
       const at = xs(k);
@@ -1267,6 +1277,14 @@ export function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+    link(before, after, { reach, period = null }) {
+      if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
+      const v = call(OP.fluid, 16, spots(before), spots(after), reach, period === null ? [0] : [1, period]);
+      const n = before.length, m = n + after.length;
+      const links = [];
+      for (let at = m; at < v.length; at += 4) links.push({ i: v[at], j: v[at + 1], dx: v[at + 2], dy: v[at + 3] });
+      return { links, before: Array.from(v.subarray(0, n)), after: Array.from(v.subarray(n, m)) };
+    },
   });
 
   // --- number states ---

@@ -5125,6 +5125,20 @@ class Gas {
     const free = (this.hbar * k) ** 2 / (2 * this.m);
     return Math.sqrt(free * (free + 2 * this.mu)) / this.hbar;
   }
+  /** The amplitudes (u, −v) of a mode and the static structure factor at zero temperature. */
+  bogoliubov(k) {
+    if (typeof k !== "number") {
+      const modes = Array.from(k, (q) => this.bogoliubov(Number(q)));
+      return Object.fromEntries(["u", "v", "structure"].map((name) => [name, Float64Array.from(modes, (mode) => mode[name])]));
+    }
+    if (!(k > 0 && k < Infinity)) throw new RangeError(`bogoliubov needs wavenumbers above 0, got ${k}`);
+    const x = k * (this.healing / 2);
+    const y = Math.hypot(1, x);
+    const structure = x / y;
+    const scale = 2 * Math.sqrt(structure);
+    // 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+    return { u: (1 + structure) / scale, v: 1 / scale / (1 + structure) / y / y, structure };
+  }
   /** The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on. */
   fastestFading(k, time) {
     positive({ time });
@@ -5147,6 +5161,33 @@ class Gas {
     w.forward(f);
     for (let q = 0; q < size; q++) moving += w.k2[q] * (f.re[q] ** 2 + f.im[q] ** 2);
     return (rest + (this.hbar ** 2 * moving) / (2 * this.m * size)) * dA;
+  }
+  /** Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential. */
+  motion(psi) {
+    const { _waves: w, m, hbar, grid: { size, dA } } = this;
+    const f = w.forward(this.#psi(psi));
+    const per = dA / size;
+    let [total, x, y] = [0, 0, 0];
+    for (let q = 0; q < size; q++) {
+      const weight = f.re[q] ** 2 + f.im[q] ** 2;
+      total += weight;
+      x += weight * w.sx[q];
+      y += weight * w.sy[q];
+    }
+    const mass = m * per * total;
+    if (!Number.isFinite(mass) || mass <= 0) throw new RangeError("motion needs a finite positive total mass");
+    const [px, py] = [hbar * per * x, hbar * per * y];
+    const [vx, vy] = [px / mass, py / mass];
+    const bulk = (px * vx + py * vy) / 2;
+    // Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+    const [mx, my] = [x / total, y / total];
+    let variance = 0;
+    for (let q = 0; q < size; q++) {
+      const spread = (w.sx[q] - mx) ** 2 + (w.sy[q] - my) ** 2 + (w.kx[q] - w.sx[q]) ** 2 + (w.ky[q] - w.sy[q]) ** 2;
+      variance += (f.re[q] ** 2 + f.im[q] ** 2) * spread;
+    }
+    const internal = (hbar ** 2 / (2 * m)) * per * variance;
+    return { mass, px, py, vx, vy, kinetic: bulk + internal, bulk, internal };
   }
   /**
    * The energy by scale, in rings of wavenumbers `k`: that of the flow √n·v around vortices (without divergence) and of sound (without curl), of
@@ -5510,6 +5551,32 @@ const fluid = Object.freeze({
       if (sign === a.sign) same++;
     }
     return same / vortices.length;
+  },
+  /** Link vortices of the same sign within reach only when neither has another candidate. Give both lengths for a periodic grid. */
+  link(before, after, { reach, period = null }) {
+    if (!(reach > 0 && Number.isFinite(reach))) throw new RangeError("reach must be finite and positive");
+    if (period !== null && (period.length !== 2 || !Array.from(period).every((v) => Number.isFinite(v) && v > 2 * reach))) {
+      throw new RangeError("period needs two finite lengths above twice the reach");
+    }
+    for (const { x, y, sign } of [...before, ...after]) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || (sign !== 1 && sign !== -1)) throw new RangeError("each vortex needs finite coordinates and sign 1 or -1");
+    }
+    const step = (d, axis) => {
+      if (period === null) return d;
+      const length = period[axis], r = d % length;
+      return Math.abs(r) > length / 2 ? r - Math.sign(r) * length : r;
+    };
+    const left = Array(before.length).fill(0), right = Array(after.length).fill(0), singles = [];
+    for (const [i, a] of before.entries()) for (const [j, b] of after.entries()) {
+      if (a.sign !== b.sign) continue;
+      const dx = step(b.x - a.x, 0), dy = step(b.y - a.y, 1);
+      if (Math.hypot(dx, dy) <= reach) {
+        left[i]++;
+        right[j]++;
+        if (left[i] === 1) singles.push({ i, j, dx, dy });
+      }
+    }
+    return { links: singles.filter(({ i, j }) => left[i] === 1 && right[j] === 1), before: left, after: right };
   },
 });
 

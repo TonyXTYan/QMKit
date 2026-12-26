@@ -324,6 +324,186 @@ real = FluidGas[Grid2DPeriodic[64, 20*^-6], squeezed["g"], 60*^12, rubidium];
 10^3 real["speed"]                                                        (* 2.236, in mm/s *)
 ```
 
+### How much density a sound wave carries
+
+For the same gas, taken to be uniform and weakly interacting at zero temperature, `frequency(k)` gives the angular frequency of a small wave and `bogoliubov(k)` gives its two amplitudes.
+A quantum of sound mixes atoms of opposite momenta. With $a$ for an atom and $b$ for a sound quantum, the convention here is
+
+```math
+a_k = u_k b_k - v_k b^\dagger_{-k}, \qquad u_k^2 - v_k^2 = 1, \qquad u_k,v_k > 0.
+```
+
+Even with no sound quanta there are $v_k^2$ atoms on average in the momentum state $\hbar k$. For the density the two amplitudes subtract.
+The static structure factor per particle, `structure`, measures the variance of that Fourier component of the density relative to independent atoms.
+
+```math
+S(k) = (u_k-v_k)^2 = \frac{\hbar^2 k^2}{2m\hbar\omega_k} = \frac{k\xi}{\sqrt{4+(k\xi)^2}}.
+```
+
+Long waves have little density noise, $S(k) \simeq k\xi/2$. For short waves $S$ tends to 1. At $k\xi = 2/\sqrt{3}$ the variance is exactly half that of independent atoms.
+
+```python
+mode = real.bogoliubov(2 / (np.sqrt(3) * real.healing))
+mode["structure"]                  # 0.500
+mode["v"]**2                       # 0.125
+```
+
+```js
+const mode = real.bogoliubov(2 / (Math.sqrt(3) * real.healing));
+mode.structure;                    // 0.500
+mode.v ** 2;                       // 0.125
+```
+
+```julia
+mode = qm.bogoliubov(real_gas, 2 / (sqrt(3) * real_gas.healing))
+mode.structure                     # 0.500
+mode.v^2                           # 0.125
+```
+
+```wl
+mode = real["bogoliubov", 2/(Sqrt[3] real["healing"])];
+mode["structure"]                  (* 0.500 *)
+mode["v"]^2                        (* 0.125 *)
+```
+
+The wavenumber can lie between those of the grid. The condensate itself, $k = 0$, is left out because its mode cannot be normalised this way.
+This calculation leaves the classical field of the lab unchanged. The tests obtain the amplitudes independently from the two coupled equations for waves of opposite momenta.
+For the theory see C. J. Pethick and H. Smith, *Bose–Einstein Condensation in Dilute Gases*, 2nd ed. (2008), chapter 8.
+For a measurement with light see D. M. Stamper-Kurn and others, [*Physical Review Letters* **83**, 2876 (1999)](https://doi.org/10.1103/PhysRevLett.83.2876).
+
+### How much energy goes into moving the whole cloud?
+
+`motion` takes the mass $M$ from the wave and the momentum $P$ from its current. An observer moving at velocity $u$ measures kinetic energy
+
+```math
+T(u) = T(0) - u\cdot P + \tfrac12 M |u|^2.
+```
+
+This is least at the centre-of-mass velocity $P/M$. The minimum, `internal`, includes the energy of density gradients. The energy of the drift, `bulk`, is $P^2/(2M)$. Both leave out the potential and the interaction.
+The calculation assumes no vector potential. It centres the wavenumbers before squaring them, so a weak ripple can still be measured on a fast flow.
+The shortest wave along an axis carries energy but no signed momentum along that axis.
+
+Take two waves running in opposite directions with momenta $+1$ and $-1$, the first twice as large in amplitude. With the total mass set to one, their weights are $4/5$ and $1/5$. Their momentum is $3/5$ and the kinetic energy is $1/2$. The drift contributes $9/50$, leaving $8/25$ in the frame of the cloud.
+
+```python
+sheet = qm.Grid2D.periodic(16, 2 * np.pi)
+pair = (2 * np.exp(1j * sheet.x) + np.exp(-1j * sheet.x)) / (2 * np.pi * np.sqrt(5))
+drift = qm.fluid.gas(sheet).motion(sheet.product(pair, np.ones(16)))
+[drift[key] for key in ("vx", "kinetic", "bulk", "internal")]             # [0.6, 0.5, 0.18, 0.32]
+```
+
+```js
+const sheet = qm.Grid2D.periodic({ n: 16, length: 2 * Math.PI });
+const scale = 2 * Math.PI * Math.sqrt(5);
+const pair = { re: sheet.x.map(x => 3 * Math.cos(x) / scale), im: sheet.x.map(x => Math.sin(x) / scale) };
+const drift = qm.fluid.gas({ grid: sheet }).motion(sheet.product(pair, new Float64Array(16).fill(1)));
+[drift.vx, drift.kinetic, drift.bulk, drift.internal];                     // [0.6, 0.5, 0.18, 0.32]
+```
+
+```julia
+sheet = qm.Grid2D(n = 16, length = 2π)
+pair = (2 .* cis.(sheet.x) .+ cis.(.-sheet.x)) ./ (2π * sqrt(5))
+drift = qm.motion(qm.Fluid.gas(sheet), qm.product(sheet, pair, ones(16)))
+[drift.vx, drift.kinetic, drift.bulk, drift.internal]                      # [0.6, 0.5, 0.18, 0.32]
+```
+
+```wl
+sheet = Grid2DPeriodic[16, 2 Pi];
+pair = (2 Exp[I sheet["x"]] + Exp[-I sheet["x"]])/(2 Pi Sqrt[5]);
+drift = FluidGas[sheet]["motion", Outer[Times, pair, ConstantArray[1, 16]]];
+Lookup[drift, {"vx", "kinetic", "bulk", "internal"}]                      (* {0.6, 0.5, 0.18, 0.32} *)
+```
+
+### Can a kick take energy out?
+
+Keep the observer still and give each atom the same impulse $\hbar q$. An instantaneous kick multiplies the wave by $e^{i q\cdot r}$, adding $w = \hbar q/m$ to the velocity. With $P$ the momentum **before** the kick,
+
+```math
+\Delta P = M w, \qquad \Delta T = P\cdot w + \tfrac12 M |w|^2.
+```
+
+Reverse the kick and the cross term $P\cdot w$ changes sign. The recoil $M|w|^2/2$ stays the same. Only the drift energy changes, leaving `internal` unchanged.
+The density stays the same, so the interaction energy and the energy in a fixed potential also stay the same.
+
+Give the two waves above a kick against the drift, $q_x=-1$ and $q_y=0$. Their momenta shift from $+1,-1$ to $0,-2$. The cross term is $-0.6$ and the recoil is $0.5$, so the kick takes out $0.1$ unit of energy.
+
+```python
+q = -sheet.gx.dk
+kicked = pair * np.exp(1j * q * sheet.x)
+after = qm.fluid.gas(sheet).motion(sheet.product(kicked, np.ones(16)))
+[after["px"] - drift["px"], after["kinetic"] - drift["kinetic"], after["internal"]]  # [-1.0, -0.1, 0.32]
+```
+
+```js
+const q = -sheet.gx.dk;
+const kicked = {
+  re: sheet.x.map((x, i) => pair.re[i] * Math.cos(q * x) - pair.im[i] * Math.sin(q * x)),
+  im: sheet.x.map((x, i) => pair.re[i] * Math.sin(q * x) + pair.im[i] * Math.cos(q * x)),
+};
+const after = qm.fluid.gas({ grid: sheet }).motion(sheet.product(kicked, new Float64Array(16).fill(1)));
+[after.px - drift.px, after.kinetic - drift.kinetic, after.internal];       // [-1.0, -0.1, 0.32]
+```
+
+```julia
+q = -sheet.gx.dk
+kicked = pair .* cis.(q .* sheet.x)
+after = qm.motion(qm.Fluid.gas(sheet), qm.product(sheet, kicked, ones(16)))
+[after.px - drift.px, after.kinetic - drift.kinetic, after.internal]       # [-1.0, -0.1, 0.32]
+```
+
+```wl
+q = -sheet["gx"]["dk"];
+kicked = pair Exp[I q sheet["x"]];
+after = FluidGas[sheet]["motion", Outer[Times, kicked, ConstantArray[1, 16]]];
+{after["px"] - drift["px"], after["kinetic"] - drift["kinetic"], after["internal"]}  (* {-1.0, -0.1, 0.32} *)
+```
+
+On a periodic grid choose $q_x = 2\pi j_x/L_x$ and $q_y = 2\pi j_y/L_y$ with integer $j_x,j_y$, so the phase fits across each side.
+Keep every occupied mode strictly within the Nyquist limits $|k_x| < \pi/dx$ and $|k_y| < \pi/dy$ before and after the shift. Beyond a limit the grid aliases the wave. On 16 points, for instance, shifting mode $+7$ by $+2$ gives the same samples as mode $-7$.
+
+### Following a vortex across an edge
+
+A vortex at $x=4.75$ in a periodic box ten units wide may turn up at $x=-4.75$ in the next picture. It need only have moved half a unit to the right.
+Give `link` two lists from `vortices` and an upper bound `reach` on the distance travelled between pictures. For a periodic grid, also give its two lengths. Omit them between walls.
+
+In this example the two vortices turn in opposite directions. Their order in the list changes. The first one crosses both edges.
+
+```python
+earlier = [dict(x=4.75, y=-2.75, sign=1), dict(x=0, y=0, sign=-1)]
+later = [dict(x=0.25, y=0, sign=-1), dict(x=-4.75, y=2.5, sign=1)]
+step = qm.fluid.link(earlier, later, reach=1, period=(10, 6))["links"][0]
+[step["i"], step["j"], step["dx"], step["dy"]]   # [0, 1, 0.5, -0.75]
+```
+
+```js
+const earlier = [{ x: 4.75, y: -2.75, sign: 1 }, { x: 0, y: 0, sign: -1 }];
+const later = [{ x: 0.25, y: 0, sign: -1 }, { x: -4.75, y: 2.5, sign: 1 }];
+const step = qm.fluid.link(earlier, later, { reach: 1, period: [10, 6] }).links[0];
+[step.i, step.j, step.dx, step.dy];              // [0, 1, 0.5, -0.75]
+```
+
+```julia
+earlier = [(x = 4.75, y = -2.75, sign = 1), (x = 0, y = 0, sign = -1)]
+later = [(x = 0.25, y = 0, sign = -1), (x = -4.75, y = 2.5, sign = 1)]
+step = qm.Fluid.link(earlier, later, 1; period = (10, 6)).links[1]
+[step.i, step.j, step.dx, step.dy]               # [1, 2, 0.5, -0.75]
+```
+
+```wl
+earlier = {<|"x" -> 4.75, "y" -> -2.75, "sign" -> 1|>, <|"x" -> 0, "y" -> 0, "sign" -> -1|>};
+later = {<|"x" -> 0.25, "y" -> 0, "sign" -> -1|>, <|"x" -> -4.75, "y" -> 2.5, "sign" -> 1|>};
+step = First[FluidLink[earlier, later, 1, {10, 6}]["links"]];
+Values[step]                                     (* {1, 2, 0.5, -0.75} *)
+```
+
+To follow a path, take `j` as the next `i` and add each displacement to the previous position. This keeps the path continuous across the edges.
+Only vortices of the same sign count as candidates. A link needs exactly one choice in each direction. The counts `before` and `after` show where there were no candidates and where several competed.
+
+Stop when a link is missing. A vortex may have crossed a mask or travelled too far. Two frames alone cannot establish that a vortex appeared or disappeared, and a new vortex close to an old one can fool the test.
+Choose the time between pictures so that even the fastest expected motion, with room for position errors, fits within `reach` and is short compared with the spacing between vortices of the same sign.
+
+### Vortices and the loop
+
 Now a small box of the fluid with a pair of vortices, and a loop that takes the long sound out. `evolve2d` takes the steps, with `g`, and `potential` gives the same steps in another potential:
 
 ```python
@@ -459,6 +639,8 @@ fn main() -> qmkit_core::Result<()> {
         let answer = watch.look(&density)?;
         stepper.set_potential(&v.iter().zip(&answer).map(|(v, a)| v + a).collect::<Vec<_>>())?;
     }
+    let drift = gas.motion(&psi)?;
+    assert!((drift.kinetic - drift.bulk - drift.internal).abs() < 1e-10);
     let parts = gas.spectra(&psi, Some(&inside))?;
     let any = gas.spectra_at(&psi, &[0.1, 0.5], Some(&inside))?; // at any k, with no rings
     assert_eq!(any.vortical.len(), 2);
@@ -511,5 +693,5 @@ The library's part is held to the same reference values in every language, from 
 loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.
 
 What is [proved in Lean](proofs.md#a-quantum-fluid) of the statements above: that a step keeps the atoms, and how long it may be; that a loop which answers at once never heats, nor does light that only switches by the sign of $\partial n/\partial t$ itself; that sound fades as asked, and how hard a loop that looks now and
-then may pull; and that the gains of `steadyGains` are those of the filter that has settled, in light of any strength. The equation of sound, the budget between scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are derived with
+then may pull; and that the gains of `steadyGains` are those of the filter that has settled, in light of any strength. The change of kinetic energy between frames, the equation of sound, the budget between scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are derived with
 [SymPy](../tests/symbolic/fluid.py), and so are the lattice that shakes sound up, the vortices between round walls and the number that a quench leaves. The [Wolfram Language](../tests/symbolic/fluid.wls) finds many of these a second time. What becomes of the energy under stirring, in any box, comes from simulations alone. `tests/js/backends.test.mjs` holds Rust and the graphics card to JavaScript.

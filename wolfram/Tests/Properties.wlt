@@ -351,9 +351,21 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
 
 (* A flat quantum fluid. *)
+VerificationTest[refused[FluidLink[{<|"x" -> 0, "y" -> 0, "sign" -> I|>}, {}, 1]], True,
+  TestID -> "a vortex sign must be plus or minus one"]
+VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c},
+    b = Join[a, <|"x" -> 1|>]; c = Join[a, <|"x" -> 5/4|>];
+    {Values[FluidLink[{a, c}, {b}, 1]], Values[FluidLink[{b}, {c, a}, 1]], FluidLink[{a}, {Join[a, <|"sign" -> -1|>]}, 1]["before"],
+     Values[First[FluidLink[{a}, {Join[b, <|"x" -> -9|>]}, 1, {10, 4}]["links"]]], refused[FluidLink[{}, {}, 1, {2, 4}]]}],
+  {{{}, {1, 1}, {2}}, {{}, {2}, {1, 1}}, {0}, {1, 1, 1, 0}, True}, TestID -> "vortex links need a single choice in both directions"]
 VerificationTest[Module[{r = FluidGas[Grid2DPeriodic[16, 16], g, n, m, h], flat, positive = {g > 0, n > 0, m > 0, h > 0, k > 0, t > 0, w > 0, a > 0}, c}, flat = FluidFlat[a, w, m, h]; c = r["speed"];
     {FullSimplify[r["healing"] c m/h, positive], FullSimplify[flat["strength"] - Sqrt[8 Pi] a/flat["thickness"], positive], FullSimplify[r["frequency", k]^2 - (c k)^2 (1 + (k r["healing"])^2/4), positive]}],
   {1, 0, 0}, TestID -> "a flat quantum fluid, as formulas"]
+VerificationTest[Module[{gas = FluidGas[Grid2DPeriodic[{16, 8}, {20, 30}], 0.9, 1.2, 0.8, 1.1], psi, drift},
+    psi = Table[Exp[2. Pi I (i/16 - j/8)], {i, 0, 15}, {j, 0, 7}]; drift = gas["motion", psi];
+    {near[drift["vx"], 1.1 2 Pi/(0.8 20), 10^-12], near[drift["vy"], -1.1 2 Pi/(0.8 30), 10^-12],
+     drift["internal"] < 10^-24, refused[gas["motion", 0 psi]]}],
+  {True, True, True, True}, TestID -> "a plane wave has only the motion of the centre of mass"]
 VerificationTest[Module[{grid = Grid2DPeriodic[64, 64, {3, -5}], gas, V, inside, want, start, found, psi, first, norm, open, stepper, watch, push},
     gas = FluidGas[grid, 2, 1/2]; V = FluidBox[grid, 48, 5]; inside = 1 - UnitStep[V - 0.02];
     want = {<|"x" -> -7.3, "y" -> 6.2, "sign" -> 1|>, <|"x" -> 12.4, "y" -> -14.6, "sign" -> -1|>, <|"x" -> 18., "y" -> 9.1, "sign" -> -1|>};
@@ -376,6 +388,11 @@ VerificationTest[Module[{grid = Grid2DPeriodic[{32, 64}, {20, 30}], gas, ripple,
      near[Total[flux /@ {"up", "pressure", "beams", "loop"}], (Last[held] - First[held])/0.008, 2 10^-3], Total[gas["vortices", wild][[All, "sign"]]],
      near[at["sound"], 1.2 1.1^2/0.8 Pi 1.6^4 0.09 k^3 Exp[-(1.6 k)^2], 10^-6], Max[Abs[at["vortical"]]] < 10^-7}],
   {True, True, 0, True, True}, TestID -> "a fluid's energies and the flow between its scales add up"]
+VerificationTest[Module[{gas = FluidGas[Grid2DPeriodic[8, 8]], k = {0.1, 1., 10.}, mode},
+    mode = gas["bogoliubov", k];
+    {near[mode["u"]^2 - mode["v"]^2, {1, 1, 1}, 10^-12], near[(mode["u"] - mode["v"])^2, mode["structure"], 10^-12],
+     near[gas["frequency", k] mode["structure"], k^2/2, 10^-12], refused[gas["bogoliubov", {1, 0}]], refused[gas["bogoliubov", Infinity]]}],
+  {True, True, True, True, True}, TestID -> "Bogoliubov modes and the static structure factor"]
 VerificationTest[Module[{grid = Grid2DPeriodic[{16, 32}, {20, 30}], gas, one = ConstantArray[1, {16, 32}], v = <|"x" -> 1, "y" -> 1, "sign" -> 1|>}, gas = FluidGas[grid];
     {refused[FluidGas[grid, 0]], refused[FluidGas[Grid2DPeriodic[{12, 16}, 8]]], refused[FluidBox[grid, 0, 5]], refused[FluidFlat[1, 0]], refused[gas["energy", IdentityMatrix[3]]], refused[gas["energy", one, IdentityMatrix[3]]],
      refused[gas["flux", one, {0}]], refused[gas["spectra_at", one, 0]], refused[gas["loop", 1, 0]], refused[gas["loop", 1, 1, "delay" -> -1]], refused[gas["loop", 1, 1]["look", IdentityMatrix[3]]], refused[gas["settle", one, one, 0]],

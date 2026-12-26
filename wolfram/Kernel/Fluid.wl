@@ -23,6 +23,24 @@ define[FluidLikeness, {"vortices"}, "the share of vortices whose nearest neighbo
     Mean[MapIndexed[Function[{v, at}, With[{others = Delete[all, at]},
       Boole[First[MinimalBy[others, (#x - v["x"])^2 + (#y - v["y"])^2 &]]["sign"] == v["sign"]]]], all]]]] &]
 
+define[FluidLink, {"before", "after", "reach", "period" -> None},
+  "links between vortices of the same sign within reach when each is the other's only candidate. Give both lengths for a periodic grid.",
+  Module[{a = #before, b = #after, reach = #reach, period = #period, left, right, d, singles, links},
+    If[!TrueQ[0 < reach < Infinity], refuse["reach must be finite and positive"]];
+    If[period =!= None && !(Length[period] == 2 && VectorQ[period, TrueQ[2 reach < # < Infinity] &]), refuse["period needs two finite lengths above twice the reach"]];
+    If[!AllTrue[Join[a, b], TrueQ[-Infinity < #x < Infinity && -Infinity < #y < Infinity && (#sign == 1 || #sign == -1)] &],
+      refuse["each vortex needs finite coordinates and sign 1 or -1"]];
+    left = ConstantArray[0, Length[a]]; right = ConstantArray[0, Length[b]];
+    singles = Reap[Do[
+      If[a[[i, "sign"]] != b[[j, "sign"]], Continue[]];
+      d = Lookup[b[[j]], {"x", "y"}] - Lookup[a[[i]], {"x", "y"}];
+      If[period =!= None, d = d - period Round[d/period]];
+      If[Norm[d] <= reach, left[[i]]++; right[[j]]++;
+        If[left[[i]] == 1, Sow[<|"i" -> i, "j" -> j, "dx" -> d[[1]], "dy" -> d[[2]]|>]]],
+      {i, Length[a]}, {j, Length[b]}]][[2]];
+    links = Select[Flatten[singles], left[[#i]] == 1 && right[[#j]] == 1 &];
+    <|"links" -> links, "before" -> left, "after" -> right|>] &]
+
 defineObject[FluidGas, {"grid", "g" -> 1, "density" -> 1, Splice[masses]},
   "a flat quantum fluid of the usual density, whose atoms push on each other with g |psi|^2: mu, healing, speed of sound and longest_step, and what it can be asked.",
   Module[{p = #, grid = #grid, mu, kx, ky, still, turn, dt},
@@ -39,6 +57,11 @@ defineObject[FluidGas, {"grid", "g" -> 1, "density" -> 1, Splice[masses]},
       "waves" -> mesh[kx, ky], "slopes" -> mesh[still[kx], still[ky]], "k2" -> Outer[Plus, kx^2, ky^2]|>]] &]
 
 member[FluidGas, "frequency", {"k"}, With[{free = (#hbar #k)^2/(2 #m)}, Sqrt[free (free + 2 #mu)]/#hbar] &]
+member[FluidGas, "bogoliubov", {"k"}, Module[{x, y, structure, scale},
+  If[AnyTrue[If[ListQ[#k], #k, {#k}], Function[k, wrong[k, # > 0 &]]], refuse["bogoliubov needs wavenumbers above 0, got ", #k]];
+  x = #k (#healing/2); y = Sqrt[1 + x^2]; structure = x/y; scale = 2 Sqrt[structure];
+  (* Keep the small amplitude even for short waves where the structure factor rounds to 1. *)
+  <|"u" -> (1 + structure)/scale, "v" -> 1/scale/(1 + structure)/y^2, "structure" -> structure|>] &]
 member[FluidGas, "fastest_fading", {"k", "time"}, (positive[#, "time"]; With[{p = #}, over[Function[k, With[{w = p["self"]["frequency", k], time = p["time"]},
   Which[w == 0, 1/time, w time < Pi/2, Cos[w time] w^2 time/(4 Sin[w time/2]^2), True, 0]]], p["k"]]]) &]
 
@@ -50,6 +73,20 @@ member[FluidGas, "energy", {"psi", "V" -> None}, Module[{p = #, psi, n, moving, 
   moving = p["hbar"]^2/(2 p["m"]) Total[p["k2"] abs2[spectrumOf[psi]], 2]/Length[Flatten[n]];
   rest = p["g"]/2 (n - p["density"])^2 + If[p["V"] === None, 0, fluidWave[p, p["V"]] n];
   N[moving + Total[rest, 2]] p["grid"]["dA"]] &]
+
+(* Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential. *)
+member[FluidGas, "motion", {"psi"}, Module[{p = #, weights, per, total, mass, first, momentum, velocity, bulk, spread, internal},
+  weights = abs2[spectrumOf[fluidWave[p, p["psi"]]]];
+  per = p["grid"]["dA"]/Length[Flatten[weights]]; total = Total[weights, 2];
+  mass = p["m"] per total;
+  If[Not[TrueQ[0 < mass < Infinity]], refuse["motion needs a finite positive total mass"]];
+  first = Total[# weights, 2] & /@ p["slopes"];
+  momentum = p["hbar"] per first; velocity = momentum/mass; bulk = momentum.velocity/2;
+  (* Centre before squaring. A Nyquist wave has energy but no signed momentum. *)
+  spread = Total[MapThread[(#2 - #3/total)^2 + (#1 - #2)^2 &, {p["waves"], p["slopes"], first}]];
+  internal = p["hbar"]^2/(2 p["m"]) per Total[weights spread, 2];
+  <|"mass" -> mass, "px" -> momentum[[1]], "py" -> momentum[[2]], "vx" -> velocity[[1]], "vy" -> velocity[[2]],
+    "kinetic" -> bulk + internal, "bulk" -> bulk, "internal" -> internal|>] &]
 
 (* sqrt(n) v and the slope of sqrt(n), each along x and y, and the squeezing. *)
 fluidParts[p_] := Module[{psi = fluidWave[p, p["psi"]], size, parts},

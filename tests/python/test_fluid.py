@@ -62,6 +62,101 @@ def test_at_rest_there_is_nothing_and_the_energy_stays(qm):
     assert not math.isclose(gas.energy(after), gas.energy(psi), rel_tol=1e-3)                    # by itself this part changes
 
 
+def test_bogoliubov_modes_diagonalise_the_small_wave_equations(qm):
+    gas = qm.fluid.gas(qm.Grid2D.periodic(8, 8), g=0.9, density=1.2, m=0.8, hbar=1.1)
+    k = np.array([[0.1, 0.5], [1.0, 10.0]])
+    mode = gas.bogoliubov(k)
+    u, v, structure = (mode[name] for name in ("u", "v", "structure"))
+    free = (gas.hbar * k) ** 2 / (2 * gas.m)
+    energy = gas.hbar * gas.frequency(k)
+    assert u.shape == v.shape == structure.shape == k.shape
+    assert np.all(u > v) and np.all(v > 0)
+    np.testing.assert_allclose(u**2 - v**2, 1, rtol=1e-13)
+    np.testing.assert_allclose((free + gas.mu) * u - gas.mu * v, energy * u, rtol=1e-13)
+    np.testing.assert_allclose(gas.mu * u - (free + gas.mu) * v, energy * v, rtol=1e-13)
+    np.testing.assert_allclose((u - v) ** 2, structure, rtol=1e-13)
+    np.testing.assert_allclose(energy * structure, free, rtol=1e-13)
+    # At opposite ends subtracting the two amplitudes or working v out from 1 − S loses all useful digits.
+    long, short = (gas.bogoliubov(x / gas.healing) for x in (1e-18, 1e10))
+    assert math.isclose(long["structure"], 5e-19, rel_tol=1e-13)
+    assert math.isclose(short["v"], 1e-20, rel_tol=1e-13)
+    for bad in (0, -1, [1, math.nan], math.inf):
+        with pytest.raises(ValueError):
+            gas.bogoliubov(bad)
+
+
+def test_a_uniform_boost_preserves_kinetic_energy_in_the_centre_of_mass_frame(qm):
+    g = qm.Grid2D.periodic((32, 16), (12.0, 9.0), (3.0, -1.0))
+    gas = qm.fluid.gas(g, g=0.9, density=1.2, m=0.8, hbar=1.1)
+    psi = smooth(g, 11)
+    kx, ky = 2 * g.gx.dk, -g.gy.dk
+    u, v = gas.hbar * kx / gas.m, gas.hbar * ky / gas.m
+    a = gas.motion(psi)
+    b = gas.motion(psi * np.exp(1j * (kx * g.x[:, None] + ky * g.y)))
+    mass = gas.m * g.norm(psi)**2
+    assert a["mass"] == pytest.approx(mass) and b["mass"] == pytest.approx(mass)
+    assert b["px"] == pytest.approx(a["px"] + mass * u) and b["py"] == pytest.approx(a["py"] + mass * v)
+    assert b["vx"] == pytest.approx(a["vx"] + u) and b["vy"] == pytest.approx(a["vy"] + v)
+    assert b["kinetic"] == pytest.approx(a["kinetic"] + u * a["px"] + v * a["py"] + mass * (u**2 + v**2) / 2)
+    assert b["internal"] == pytest.approx(a["internal"], rel=1e-12)
+    assert b["bulk"] + b["internal"] == pytest.approx(b["kinetic"])
+    assert a["kinetic"] + gas.g / 2 * g.integrate((abs(psi)**2 - gas.density)**2) == pytest.approx(gas.energy(psi))
+
+
+def test_opposite_impulses_separate_recoil_from_the_cross_term(qm):
+    g = qm.Grid2D.periodic((16, 8), (2 * math.pi, 3.0))
+    gas = qm.fluid.gas(g, g=0.7, m=1.4, hbar=0.9)
+    q = g.gx.dk
+    wave = np.exp(1j * q * g.x[:, None]) * np.ones(g.ny)
+    psi = (2 * wave + wave.conj()) / math.sqrt(5)
+    V = np.cos(g.x[:, None]) + np.sin(g.gy.dk * g.y)
+    # The mean density is one. The weights of +ħq and −ħq are 4/5 and 1/5.
+    atoms = g.gx.length * g.gy.length
+    impulse = atoms * gas.hbar * q
+    speed = gas.hbar * q / gas.m
+    before = gas.motion(psi)
+    energy = gas.energy(psi, V)
+    changes = []
+    for sign in (1, -1):
+        kicked = psi * (wave if sign == 1 else wave.conj())
+        after = gas.motion(kicked)
+        assert after["px"] - before["px"] == pytest.approx(sign * impulse, rel=1e-12)
+        assert after["internal"] == pytest.approx(before["internal"], rel=1e-12)
+        delta = gas.energy(kicked, V) - energy
+        assert after["kinetic"] - before["kinetic"] == pytest.approx(delta, rel=1e-12)
+        changes.append(delta)
+    forward, backward = changes
+    assert (forward + backward) / 2 == pytest.approx(impulse * speed / 2, rel=1e-12)
+    assert (forward - backward) / 2 == pytest.approx(3 * impulse * speed / 5, rel=1e-12)
+    assert backward < 0 < forward
+
+
+def test_an_impulse_beyond_the_nyquist_limit_aliases_the_momentum(qm):
+    g = qm.Grid2D.periodic((16, 8), (2 * math.pi, 3.0))
+    gas = qm.fluid.gas(g)
+    phase = g.gx.dk * g.x[:, None]
+    wave = np.exp(7j * phase) * np.ones(g.ny)
+    kicked = wave * np.exp(2j * phase)
+    np.testing.assert_allclose(kicked, wave.conj(), atol=1e-14, rtol=0)
+    assert gas.motion(kicked)["px"] == pytest.approx(-gas.motion(wave)["px"], rel=1e-12)
+
+
+def test_motion_keeps_small_ripples_and_the_energy_of_the_shortest_wave(qm):
+    g = qm.Grid2D.periodic((32, 16), (2 * math.pi, 1.0))
+    gas = qm.fluid.gas(g)
+    phase = np.exp(1j * g.x[:, None]) * np.ones(g.ny)
+    assert gas.motion(phase)["internal"] < 1e-25
+    # A tiny second wave has energy well below one rounding unit of the total.
+    ripple = gas.motion(phase**7 * (1 + 1e-9 * phase))
+    assert math.isclose(ripple["internal"], math.pi * 1e-18, rel_tol=1e-5)
+    alternating = (-1.0)**np.arange(g.nx)[:, None] * np.ones(g.ny)
+    out = gas.motion(alternating)
+    assert out["bulk"] == 0 and out["internal"] == pytest.approx(gas.energy(alternating))
+    for bad in (np.zeros(g.shape), np.full(g.shape, np.nan), np.ones((16, 32))):
+        with pytest.raises(ValueError):
+            gas.motion(bad)
+
+
 def test_the_parts_add_up_to_the_energy(qm):
     g = qm.Grid2D.periodic((64, 64), (20.0, 20.0))
     gas = qm.fluid.gas(g, g=1.4, density=0.8, m=0.9, hbar=1.1)
@@ -185,6 +280,63 @@ def test_vortices_come_in_pairs_on_a_closed_sheet(qm):
         assert all(g.x[0] <= v["x"] <= g.x[-1] + g.dx and g.y[0] <= v["y"] <= g.y[-1] + g.dy for v in found)
         left = (np.arange(32)[:, None] < 16) * np.ones(64)
         assert [v for v in found if v["x"] <= g.x[15]] == gas.vortices(smooth(g, seed, 2.0, 3) - 1, left)
+
+
+def test_link_follows_zeros_of_a_translated_periodic_wave(qm):
+    g = qm.Grid2D.periodic((32, 32), (8, 16))
+    gas = qm.fluid.gas(g)
+    # Four simple zeros. A shift by one grid point each way takes one through a corner.
+    wave = np.sin(2 * np.pi * (g.x[:, None] + 0.125) / 8) + 1j * np.sin(2 * np.pi * (g.y[None, :] - 0.25) / 16)
+    first = gas.vortices(wave)
+    second = gas.vortices(np.roll(wave, (1, -1), axis=(0, 1)))
+    assert len(first) == len(second) == 4
+    assert len(qm.fluid.link(first, second, 0.6)["links"]) == 1
+    linked = qm.fluid.link(first, second, 0.6, period=(8, 16))
+    assert linked["before"] == linked["after"] == [1] * 4
+    assert [e["i"] for e in linked["links"]] == list(range(4))
+    assert sorted(e["j"] for e in linked["links"]) == list(range(4))
+    for e in linked["links"]:
+        assert first[e["i"]]["sign"] == second[e["j"]]["sign"]
+        assert (e["dx"], e["dy"]) == pytest.approx((0.25, -0.5))
+
+
+def test_link_accumulates_a_path_across_many_periods_and_reorderings(qm):
+    # A translating pair, with the order of the detections reversed at each step.
+    def picture(k):
+        return [dict(x=(k * 0.75) % 5, y=3 + sign, sign=sign) for sign in ((1, -1) if k % 2 == 0 else (-1, 1))]
+
+    i, x = 0, 0
+    for k in range(20):
+        links = qm.fluid.link(picture(k), picture(k + 1), 1, (5, 6))["links"]
+        e = next(e for e in links if e["i"] == i)
+        i, x = e["j"], x + e["dx"]
+        assert picture(k + 1)[i]["sign"] == 1 and x == (k + 1) * 0.75 and e["dy"] == 0
+
+
+def test_link_stops_at_ambiguous_and_missing_detections(qm):
+    link = qm.fluid.link
+    a = dict(x=0, y=0, sign=1)
+    b, c = dict(a, x=1), dict(a, x=1.25)
+    # Competing candidates can be at different distances. Even the nearer one is uncertain.
+    assert link([a, c], [b], 1) == dict(links=[], before=[1, 1], after=[2])
+    assert link([b], [c, a], 1) == dict(links=[], before=[2], after=[1, 1])
+    assert link([a], [dict(a, sign=-1), c], 1) == dict(links=[], before=[0], after=[0, 0])
+    assert link([], [a], 1) == dict(links=[], before=[], after=[0])
+    assert link([a], [], 1) == dict(links=[], before=[0], after=[])
+    assert link([], [], 1) == dict(links=[], before=[], after=[])
+    assert link([a], [b], 1)["links"] == [dict(i=0, j=0, dx=1, dy=0)]
+    assert link([dict(a, x=20)], [b], 1, (10, 3))["links"] == link([a], [b], 1)["links"]
+
+
+def test_link_refuses_invalid_signs_positions_and_half_turns(qm):
+    for bad in [dict(x=1, y=2, sign=0), dict(x=np.nan, y=2, sign=1), dict(x=1, y=np.inf, sign=-1)]:
+        with pytest.raises(ValueError):
+            qm.fluid.link([bad], [], 1)
+        with pytest.raises(ValueError):
+            qm.fluid.link([], [bad], 1)
+    for reach, period in [(0, None), (-1, None), (np.inf, None), (np.nan, None), (1, (2, 4)), (1, (4, -3)), (1, (4, np.inf)), (1, (4,))]:
+        with pytest.raises(ValueError):
+            qm.fluid.link([], [], reach, period)
 
 
 def test_vortices_put_in_a_box_are_found_there_and_flow_along_its_walls(qm):

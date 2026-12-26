@@ -81,6 +81,84 @@ pub fn likeness(vortices: &[Vortex]) -> f64 {
     same.count() as f64 / vortices.len() as f64
 }
 
+/// A displacement from vortex i in one picture to vortex j in the next.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Link {
+    pub i: usize,
+    pub j: usize,
+    pub dx: f64,
+    pub dy: f64,
+}
+
+/// Links with a single candidate at each end, and candidate counts for every vortex.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Links {
+    pub links: Vec<Link>,
+    pub before: Vec<usize>,
+    pub after: Vec<usize>,
+}
+
+/// Link vortices of the same sign within reach. For periodic axes give both lengths.
+/// Reach must be less than half either length to exclude a second image.
+pub fn link(
+    before: &[Vortex],
+    after: &[Vortex],
+    reach: f64,
+    period: Option<[f64; 2]>,
+) -> Result<Links> {
+    if !reach.is_finite() || reach <= 0.0 {
+        return invalid("reach must be finite and positive");
+    }
+    if let Some(lengths) = period {
+        if lengths.iter().any(|l| !l.is_finite() || *l <= 2.0 * reach) {
+            return invalid("period needs two finite lengths above twice the reach");
+        }
+    }
+    if before
+        .iter()
+        .chain(after)
+        .any(|v| !v.x.is_finite() || !v.y.is_finite() || !matches!(v.sign, -1 | 1))
+    {
+        return invalid("each vortex needs finite coordinates and sign 1 or -1");
+    }
+    let step = |d: f64, axis: usize| match period {
+        None => d,
+        Some(lengths) => {
+            let l = lengths[axis];
+            let r = d % l;
+            if r.abs() > l / 2.0 {
+                r - l.copysign(r)
+            } else {
+                r
+            }
+        }
+    };
+    let mut left = vec![0; before.len()];
+    let mut right = vec![0; after.len()];
+    let mut links = Vec::new();
+    for (i, a) in before.iter().enumerate() {
+        for (j, b) in after.iter().enumerate() {
+            if a.sign != b.sign {
+                continue;
+            }
+            let (dx, dy) = (step(b.x - a.x, 0), step(b.y - a.y, 1));
+            if dx.hypot(dy) <= reach {
+                left[i] += 1;
+                right[j] += 1;
+                if left[i] == 1 {
+                    links.push(Link { i, j, dx, dy });
+                }
+            }
+        }
+    }
+    links.retain(|e| left[e.i] == 1 && right[e.j] == 1);
+    Ok(Links {
+        links,
+        before: left,
+        after: right,
+    })
+}
+
 /// J₀ or J₂, by its series, and by Hankel's from where that loses digits: good to about 1e-11.
 fn bessel_even(n: usize, z: f64) -> f64 {
     let order = n as f64;
@@ -109,6 +187,30 @@ fn bessel_even(n: usize, z: f64) -> f64 {
     }
     let at = z - order * PI / 2.0 - PI / 4.0;
     (2.0 / (PI * z)).sqrt() * (p * at.cos() - q * at.sin())
+}
+
+/// The amplitudes (u, −v) of a mode and the static structure factor at zero temperature.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bogoliubov {
+    pub u: f64,
+    pub v: f64,
+    pub structure: f64,
+}
+
+/// Total mass and momentum, centre-of-mass velocity and the split of the kinetic energy.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Motion {
+    pub mass: f64,
+    pub px: f64,
+    pub py: f64,
+    pub vx: f64,
+    pub vy: f64,
+    /// Kinetic energy in the laboratory.
+    pub kinetic: f64,
+    /// Kinetic energy of the centre of mass.
+    pub bulk: f64,
+    /// Kinetic energy in the frame of the centre of mass, including density gradients.
+    pub internal: f64,
 }
 
 /// Where the energy sits, one number to each wavenumber `k`. In rings, the sum of a part times the width of a ring is its energy.
@@ -217,6 +319,23 @@ impl Gas {
         (free * (free + 2.0 * self.mu)).sqrt() / self.hbar
     }
 
+    /// A mode of a uniform gas, with u² − v² = 1.
+    pub fn bogoliubov(&self, k: f64) -> Result<Bogoliubov> {
+        if k <= 0.0 || !k.is_finite() {
+            return invalid("bogoliubov needs wavenumbers above 0");
+        }
+        let x = k * (self.healing / 2.0);
+        let y = x.hypot(1.0);
+        let structure = x / y;
+        let scale = 2.0 * structure.sqrt();
+        Ok(Bogoliubov {
+            u: (1.0 + structure) / scale,
+            // 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+            v: 1.0 / scale / (1.0 + structure) / y / y,
+            structure,
+        })
+    }
+
     /// The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on.
     pub fn fastest_fading(&self, k: f64, time: f64) -> Result<f64> {
         positive(&[("time", time)])?;
@@ -291,6 +410,50 @@ impl Gas {
                 .sum::<f64>();
         }
         Ok(sum * self.grid.da())
+    }
+
+    /// The motion of a non-empty cloud, with no vector potential. The field need not be normalised.
+    pub fn motion(&self, psi: &[C64]) -> Result<Motion> {
+        self.grid.check("psi", psi.len())?;
+        let ny = self.grid.gy.n;
+        let waves = self.forward(psi.to_vec());
+        let (mut weight, mut x, mut y) = (0.0, 0.0, 0.0);
+        for (q, z) in waves.iter().enumerate() {
+            let w = z.norm_sqr();
+            weight += w;
+            x += w * self.slope[0][q / ny];
+            y += w * self.slope[1][q % ny];
+        }
+        let per = self.grid.da() / psi.len() as f64;
+        let mass = self.m * per * weight;
+        if !mass.is_finite() || mass <= 0.0 {
+            return invalid("motion needs a finite positive total mass");
+        }
+        let (px, py) = (self.hbar * per * x, self.hbar * per * y);
+        let (vx, vy) = (px / mass, py / mass);
+        let bulk = (px * vx + py * vy) / 2.0;
+        // Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+        let spread = |axis: usize, i: usize, mean: f64| {
+            let s = self.slope[axis][i];
+            (s - mean).powi(2) + (self.k[axis][i] - s).powi(2)
+        };
+        let (mx, my) = (x / weight, y / weight);
+        let variance: f64 = waves
+            .iter()
+            .enumerate()
+            .map(|(q, z)| z.norm_sqr() * (spread(0, q / ny, mx) + spread(1, q % ny, my)))
+            .sum();
+        let internal = self.hbar.powi(2) / (2.0 * self.m) * per * variance;
+        Ok(Motion {
+            mass,
+            px,
+            py,
+            vx,
+            vy,
+            kinetic: bulk + internal,
+            bulk,
+            internal,
+        })
     }
 
     /// The energy by scale: that of the flow √n·v around vortices (without divergence) and of sound (without curl), of the slopes of

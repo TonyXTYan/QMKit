@@ -143,14 +143,17 @@ A chain of real balls would be slower than light even without a mass (`Field.cha
 | Function | What is proved | Theorem |
 |---|---|---|
 | `flat`, `box` | $g$ from the lowest state of the squeezing trap, and the height of the walls | `FluidParts.flat_strength`, `FluidParts.box_eq`, `FluidParts.scales_mu`, `FluidParts.scales_units` |
-| `Gas.frequency` | Bogoliubov's $\omega$, from the Gross–Pitaevskii equation for small waves | `SmallWaves.sound`, `SmallWaves.frequency_units`, `SmallWaves.step_slope` |
+| `Gas.frequency`, `Gas.bogoliubov` | Bogoliubov's $\omega$, from the Gross–Pitaevskii equation for small waves | `SmallWaves.sound`, `SmallWaves.frequency_units`, `SmallWaves.step_slope` |
 | `Gas.fastest_fading`, `Gas.loop`, `Loop.look` | the loop never heats if it answers at once, fades sound as asked, and the limit when it looks now and then | `FluidLoop.loop_cools`, `FluidLoop.fades`, `FluidLoop.look_limit`, `FluidLoop.switch_cools` |
+| `Gas.motion` | the weights in momentum space give the same total mass as in position space and each stays constant in free flight | `FreeFlight.parseval2`, `FreeFlight.at_momentum` |
 | `Gas.energy` | the equation keeps it | `FluidParts.energy_kept` |
 | `Gas.spectra`, `Gas.spectra_at` | what the rings hold and what they miss, exactly, and the sums for $J_0$ and $J_2$ below 14 | `Rings.rings_miss`, `Rings.along_le`, `Rings.directions`, `Rings.bessel_tail` |
-| `Gas.vortices` | whole turns only, which add up to 0 over the grid | `Rings.turns_whole`, `Rings.turns_cancel`, `Rings.plane_zero` |
+| `Gas.vortices`, `link` | the windings used for the signs are integers and sum to zero over the full periodic grid | `Rings.turns_whole`, `Rings.turns_cancel`, `Rings.plane_zero` |
 | `Gas.flux` | what is held at a wave number changes by its four terms and by flow from place to place only | `FluidParts.scales_balance` |
 | `Gas.imprint`, `Gas.settle` | no flow goes through three of the walls. The steps of `settle` are short enough | `FluidParts.mirror_left`, `FluidParts.mirror_right`, `FluidParts.mirror_below`, `FluidParts.settle_steps`, `FluidParts.settle_toward` |
 | `likeness` | a half on average for signs drawn by lot | `FluidParts.likeness_mean` |
+
+The proofs here stop short of the mode amplitudes, the split of kinetic energy in the centre-of-mass frame and the matching rule in `link`. Even a unique match between pictures can miss a pair that disappeared and another that appeared.
 
 **Open:** how long a solution stays near a small wave of the linear equation, Hankel's expansion from 14 on, the wall on the far side in `imprint`, and that each step of `settle` lowers the energy.
 
