@@ -104,13 +104,14 @@ const lab = (more = {}, seconds = 0, seed = 1) => {
 test("the lab counts its pulses, and starts to count anew with new settings", () => {
   const it = lab({}, 40);
   const f = it.frame();
-  assert.ok(f.shots > 5 && f.shots === f.tally.reduce((s, v) => s + v));
-  assert.equal(f.dots.length, f.shots);
+  assert.ok(f.seen.shots > 5 && f.seen.shots === f.seen.each.reduce((s, v) => s + v));
+  assert.equal(f.dots.length, f.seen.shots);
   it.many();
-  assert.equal(it.frame().shots, f.shots + 100);
-  near(it.frame().average, f.expects, 4);
+  assert.equal(it.frame().rested.shots, 100);
+  assert.deepEqual(it.frame().seen, f.seen, "those sent at once are counted apart");
+  near(it.frame().rested.average, f.expects, 4);
   it.set({ ...it.p, photons: 9 }, ["photons"]);
-  assert.equal(it.frame().shots, 0);
+  assert.deepEqual([it.frame().seen.shots, it.frame().rested.shots], [0, 0]);
   assert.ok(it.frame().dots.length > 100, "the dots of another number stay on the graph");
   it.set({ ...it.p, pump: 60 }, ["pump"]);
   assert.equal(it.frame().dots.length, 0);
@@ -122,15 +123,16 @@ test("a pulse on its way when the settings change is not counted", () => {
   assert.equal(it.frame().pulses.length, 1);
   it.set({ ...it.p, pump: 80 }, ["pump"]);
   it.advance(4);
-  assert.equal(it.frame().shots, 0);
+  assert.equal(it.frame().seen.shots, 0);
   assert.ok(it.frame().last);
   it.send();
   it.advance(4);
-  assert.equal(it.frame().shots, 1);
+  assert.equal(it.frame().seen.shots, 1);
 });
 test("without a rest the atoms run out", () => {
-  const [slow, fast] = [6, 0.1].map((rest) => { const it = lab({ pump: 60, photons: 12, rest }, 120).frame(); return it.average; });
+  const [slow, fast, sent] = [6, 0.1, 0.1].map((rest, k) => { const it = lab({ pump: 60, photons: 12, rest }, 120); it.many(); const f = it.frame(); return k < 2 ? f.seen.average : f.rested.average; });
   assert.ok(fast < 0.6 * slow, `${fast} against ${slow}`);
+  assert.ok(sent > 0.9 * slow, "but not for those sent at once");
 });
 test("each story is told where it belongs", () => {
   const says = (more, words) => { const it = lab(more, 1); assert.match(advice(it.frame(), it.p), words); };

@@ -39,13 +39,15 @@ With the gain $G = e^{a - b}$ and $n_0$ photons that go in,
 
 ## Why it has to be noisy
 
-A strong laser beam of $n$ photons on average has the signal to noise $n$, as $\langle n\rangle^2/\mathrm{Var}(n)$. After the amplifier its variance is about $Gn(1 + 2S)$, so signal to noise is worse by
+Send in a laser beam, whose number of photons scatters by the root of its mean $n$. Its signal to noise is $\langle n\rangle^2/\mathrm{Var}(n) = n$. As long as the atoms do not run out, the variance after the amplifier is about $Gn(1 + 2S)$ for many photons, so signal to noise is worse by
 
 ```math
 F = \frac{1 + 2S}{G} = \frac1G + 2\,\frac{a}{a-b}\,\frac{G - 1}{G}\ \ge\ 2 - \frac1G .
 ```
 
-For strong gain that is a factor of two, or 3 dB, at the best. No cleverness gets round it. An amplifier turns $a$ into $`\sqrt G\,a`$, and that alone would not keep $[a, a^\dagger] = 1$. Something has to be added, $`\sqrt{G - 1}\,b^\dagger`$, and it brings at least its own vacuum noise with it (Haus and Mullen, Caves).
+For strong gain that is a factor of two, or 3 dB, at the best. This is not a matter of how well it is built, but it holds for one kind of amplifier: linear, that is, not run dry, and with the same gain for every phase of the light. Such an amplifier turns the amplitude $a$ into $`\sqrt G\,a`$, and that alone would not keep $[a, a^\dagger] = 1$. Something has to be added, $`\sqrt{G - 1}\,b^\dagger`$, and it brings at least its own vacuum noise with it (Haus and Mullen, Caves). The 3 dB are against a beam that has just the noise of a laser and a detector that misses nothing.
+
+An amplifier that makes one phase larger and the other smaller by the same factor keeps the commutator by itself. It need not add noise to that one phase, and a parametric amplifier can work so. This lab has none.
 
 ## Strong light
 
@@ -68,6 +70,8 @@ An amplifier with weak light in it amplifies well and leaves most of its energy 
 ## The chances in the second graph
 
 They are worked out and not sampled. From atom to atom, the chance of each number of photons moves up or down by one. Photons and lifted atoms together stay as many as they were. So for each such sum the number of photons alone says how many lifted atoms the next way through will find. Two things are taken as even: how lifted atoms are spread among the others, and in later ways through that this is still so. Ten thousand pulses agree in mean and spread.
+
+All of that is for rested atoms, which the pump has had time for. The pulses in the picture find what the last one left and the pump has made good since. So the lab counts them apart from those that it sends a hundred at a time, each through rested atoms, and only the latter have to follow the line.
 
 ## The toy's numbers
 
