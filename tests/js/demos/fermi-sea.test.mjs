@@ -117,6 +117,13 @@ test("two gases in a trap hold the atoms they should and keep the virial theorem
   assert.equal(none.why, "collapse");
   assert.ok(Math.abs(none.most) > 0 && Math.abs(none.most) < 0.5);
   assert.equal(trapped({ ratio: 1, c: 1 }).why, "strong");
+  // Two spin states go on up to Stoner's limit in the middle, whatever way the force got there.
+  const near_ = trapped({ ratio: 1, c: 0.6 });
+  assert.ok(!trapped({ ratio: 1, c: 0.65, from: near_ }).why);
+  const most = [null, near_].map((from) => trapped({ ratio: 1, c: 1, from }).most);
+  near(most[0], most[1], 2e-3, "the limit from another start:");
+  const last = trapped({ ratio: 1, c: 0.998 * most[0] });
+  near(Math.cbrt(last.first[0]) * 1.5 * last.c, 1, 0.02, "how near to the limit it gets:");
 });
 
 test("an atom is a fermion if its neutrons are odd in number, and every pair has a fermion first and says where its value is from", () => {
@@ -174,5 +181,11 @@ test("helium-4 pushes helium-3 out, potassium and rubidium collapse with enough 
   near(pairAt(0.2), 0.277 * Math.exp(-Math.PI / 0.4), 1e-6);
   const [shell] = frameOf(demo.presets["A shell of lithium"], 1);
   assert.equal(shell.middle[0], 0);
-  assert.equal(frameOf({ mode: "mixture", pair: "yb173-yb173", between: 1500 }, 1)[0].gone, "strong");
+  assert.equal(frameOf({ mode: "mixture", pair: "yb173-yb173", between: 1500, across: 2000 }, 1)[0].gone, "strong");
+  const pairs_ = (partners) => {
+    const [frame, params] = frameOf({ mode: "mixture", pair: "li6-li6", fermions: 1e6, partners }, 1);
+    return demo.tell(frame, params).rows.find(([name]) => name === "Pairs would form below")[1];
+  };
+  assert.match(pairs_(1e6), /Fermi temperature/);
+  assert.match(pairs_(1e4), /as many atoms of each spin/, "the formula for pairs is for two equal Fermi seas");
 });

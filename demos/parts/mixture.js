@@ -148,8 +148,8 @@ function settle(want, space, start) {
 /**
  * The two gases in the trap: `ratio` atoms of the second kind for each of the first, and the forces `b` (null for a second spin state) and `c`. Gives the places
  * `r`, the densities `first` and `second` there, the radii `jumps` where one of them jumps, and the chemical potentials `mu`. If there is no such state, `why` is
- * "collapse" where the two pull each other together, or "strong" where two spin states push so hard that this theory has them part, and `most` is the force up to
- * which there was one.
+ * "collapse" where the two pull each other together, or "strong" where two spin states push as hard as Stoner's limit, k·a = π/2 at the densest place, and `most` is
+ * the force up to which there was one.
  *
  * The force is switched on bit by bit, from two gases that do not feel each other or from `from`, another one's `{ c, mu }`, so that a gas is followed for as long as it
  * lasts.
@@ -165,9 +165,10 @@ export function trapped({ ratio, b = null, c, from = null }) {
   let [on, mu, it, step] = [near.c, near.mu, null, c - near.c];
   for (let tries = 0; tries < 200; tries++) {
     const to = Math.abs(c - on) <= Math.abs(step) ? c : on + step;
-    // Two spin states that push harder than this have more than one way to lie beside each other.
-    const strong = b === null && to > 0 && 2.25 * to * to * Math.sqrt(Math.max(mu[0], 0) * Math.max(mu[1], 0)) >= 1;
-    const now = strong ? null : settle(want, { local: local(to), h, shells }, mu);
+    const found = settle(want, { local: local(to), h, shells }, mu);
+    // Stoner's limit at the densest place, `spins_iff` in Lean: from there on two spin states of one density part, and this theory has long stopped being right.
+    const strong = b === null && to > 0 && found !== null && Math.max(...[found.first, found.second].map((v) => v.reduce((m, x) => Math.max(m, x), 0))) >= spinsMix(to) ** 3;
+    const now = strong ? null : found;
     if (now) {
       [on, mu, it] = [to, now.mu, now];
       if (on === c) return { r: Float64Array.from({ length: shells + 1 }, (_, i) => i * h), first: it.first, second: it.second, jumps: it.jumps, mu, c };

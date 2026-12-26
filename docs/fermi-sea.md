@@ -176,7 +176,7 @@ In between, a pure Fermi gas lies beside a mixture. For metastable helium $k^*$ 
 \frac{4(11 - 2\ln2)}{35\,\pi}\cdot\frac{3}{2}\,k_Fa \approx 0.52\,k_Fa
 ```
 
-times the term that is kept. So the lab gives $k_F|a|$ at the densest place, and calls the picture rough from 0.3. It draws nothing where this theory would have two spin states part.
+times the term that is kept. So the lab gives $k_F|a|$ at the densest place, and calls the picture rough from 0.3. It draws nothing from $k_F|a| = \pi/2$ at the densest place on.
 
 If two spin states attract each other, they form pairs when they are cold enough and flow without friction. For weak attraction the temperature is
 
@@ -184,7 +184,7 @@ If two spin states attract each other, they form pairs when they are cold enough
 \frac{T_c}{T_F} = \frac{e^\gamma}{\pi}\left(\frac2e\right)^{7/3}e^{-\pi/2k_F|a|} \approx 0.28\,e^{-\pi/2k_F|a|},
 ```
 
-after Gor'kov and Melik-Barkhudarov, as in equation (33) of [this review](https://arxiv.org/abs/0706.3360). The lab gives the number, and no picture of it.
+after Gor'kov and Melik-Barkhudarov, as in equation (33) of [this review](https://arxiv.org/abs/0706.3360). It is for as many atoms of each spin, whose Fermi momenta are then the same. If one state is denser, weak pairing soon breaks up, and this formula no longer holds. The lab gives the number for equal numbers only, and no picture of it.
 
 **How far it can be trusted.** The motion that it takes to change a condensate's density over a short distance costs energy too, and that is left out here. A solver that keeps it, in [`tests/symbolic/fermi-sea.py`](../tests/symbolic/fermi-sea.py), finds the collapse at an attraction that is 6% stronger for $10^4$ atoms of each kind, and 1% stronger for $10^5$. For 1.2 million rubidium-87 and 750 000 potassium-40 atoms in the trap of [Ospelkaus and others](https://arxiv.org/abs/cond-mat/0507219) the lab's theory has the collapse at −309 $a_0$. They saw it, and found that consistent with −281 ± 15 $a_0$. Later measurements of the same length gave −215 ± 10 $a_0$, which the lab uses. At their numbers it then expects no collapse. The lab's example "Too much pull" has more atoms in a tighter trap.
 

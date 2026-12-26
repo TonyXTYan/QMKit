@@ -192,9 +192,9 @@ const TOLD = {
     const [one, two] = frame.kinds;
     const other = two.name;
     if (frame.gone === "collapse") return `There is no such gas. Each kind pulls the other into its own middle, that makes both denser, and the denser they get the harder they pull. Beyond ${bohrs(frame.limit.a)} nothing in this theory stops them. In experiments such a gas collapses within some ten milliseconds and loses atoms.`;
-    if (frame.gone) return "The two push so hard here that this theory has them part into regions of one spin each. That is where it stops being right: at such strengths atoms also bind into pairs, and experiments do not simply see what it says.";
+    if (frame.gone) return "The two push so hard here that this theory would have equal numbers of them part into regions of one spin each. That is where it stops being right, so nothing is drawn: at such strengths atoms also bind into pairs, and experiments do not simply see what it says.";
     if (frame.a === 0) return "Absolute zero, and so far the two do not feel each other. As the run goes on, the force between them is switched on.";
-    if (one.name === other) return p.between > 0 ? "The two spin states push each other apart a little, so both clouds grow." : "The two spin states attract each other, so both clouds shrink and get denser. Very much colder still, atoms of opposite spin would pair up and flow without friction. That hardly changes the shape of the cloud, and is not in this picture.";
+    if (one.name === other) return p.between > 0 ? "The two spin states push each other apart a little, so both clouds grow." : "The two spin states attract each other, so both clouds shrink and get denser. Very much colder still, atoms of opposite spin would pair up and flow without friction, if there are as many of each. That hardly changes the shape of the cloud, and is not in this picture.";
     if (p.between < 0) return `The ${one.name} is drawn into the condensate and gets denser there, and it pulls the ${other} together in turn.`;
     if (frame.middle[0] === 0) return `The ${other} has pushed the ${one.name} out of its middle altogether. What is left is a ball of one inside a shell of the other${frame.now.jumps.length ? ", with a sharp wall between them" : ""}.`;
     return `The ${other} pushes the ${one.name} outwards. The fermions are thinnest where the condensate is densest.`;
@@ -231,7 +231,7 @@ function rowsOf(frame, p) {
     ...(own ? [[`Between two atoms of ${two.name}`, bohrs(p.own)]] : []),
     ...(close ? [["This scattering length at about", `${at.toFixed(1)} G`]] : []),
     ["Fermi wave number × scattering length", `${frame.strength.toFixed(2)}, ${trust(frame.strength)}`],
-    ...(first === other && p.between < 0 && frame.strength > 0 ? [["Pairs would form below", pairing(frame.strength)]] : []),
+    ...(first === other && p.between < 0 && frame.strength > 0 ? [["Pairs would form below", p.fermions === p.partners ? pairing(frame.strength) : "only known here for as many atoms of each spin"]] : []),
     ["Densest", `${ofTen(Math.max(...frame.now.first) * frame.density * 1e-6)} and ${ofTen(Math.max(...frame.now.second) * frame.density * 1e-6)} per cm³`],
   ];
 }
