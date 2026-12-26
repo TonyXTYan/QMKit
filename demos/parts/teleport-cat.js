@@ -5,7 +5,7 @@ import { phaseColour } from "../kit/colour.js";
 import { SANS, disc, pixels, polyline } from "../kit/draw.js";
 import { qm } from "../kit/qm.js";
 import { cat } from "./cat-picture.js";
-import { step } from "./teleport-steps.js";
+import { bound, step } from "./teleport-steps.js";
 
 export const LASTS = 15; // seconds that a drawn run takes
 /** The steps of a drawn run, as shares of it: the first qubit measured and the last, the bits on their way, and the first qubit put right and the last. */
@@ -122,7 +122,7 @@ export class Shipping {
   }
   /** What one side's qubits hold: those in `held`, once `answers` has scrambled them. */
   #holds(part, held, answers, quality) {
-    const key = [part, held, answers.join("")].join();
+    const key = [part, held, answers.join(""), quality].join(); // the picture is kept under it too
     if (this.made[part]?.key === key) return this.made[part];
     const one = alone(this.psi, held);
     if (held) {
@@ -166,7 +166,7 @@ export function tellCat({ s, fast, qubits, pixels: n, runs, quality, intact }, {
       : worn ? "Worn pairs flip digits in a pixel's address, so a dot can land half the picture away, or a quarter, or one pixel. The cat gets ghosts, and then fades into noise."
         : "Each run starts with the cat made anew and ends with one look at Bob's qubits. A look finds one pixel, so it gives one dot and no more. The cat shows only after thousands of runs, and its colours, the phases, never do.";
   } else if (s < STEPS.ask) {
-    story = `This cat is one quantum state of ${qubits} qubits, which has an amplitude for each of its ${whole(n)} pixels. Brightness is the chance to find the qubits at that pixel, and colour is the phase. Alice and Bob also share ${qubits} entangled pairs.`;
+    story = `This cat is one quantum state of ${qubits} qubits, which has an amplitude for each of its ${whole(n)} pixels. Brightness is the chance to find the qubits at that pixel, and colour is the phase. Alice and Bob also share ${qubits} ${bound(quality) ? "entangled pairs" : "pairs, too worn to be entangled"}.`;
   } else if (s < STEPS.send) {
     story = `Alice measures the cat to pieces: each of its qubits together with her half of a pair. That destroys the original, so nothing gets copied. Her ${2 * qubits} bits come out like coin tosses and tell her nothing about the cat.`;
   } else if (s < STEPS.turn || bits === "ignore") {
@@ -180,8 +180,8 @@ export function tellCat({ s, fast, qubits, pixels: n, runs, quality, intact }, {
   }
   return {
     story,
-    figure: [bits === "use" ? `${(100 * intact).toFixed(1)}%` : "0%", bits === "use" ? `chance that all ${qubits} pairs did their part, so that the whole cat is right` : "of the cat arrives without the bits"],
-    key: `The chance that everything arrives, for 1 qubit and for the ${qubits} of the cat. The more qubits, the better each pair has to be.`,
+    figure: [bits === "use" ? `${(100 * intact).toFixed(1)}%` : "0%", bits === "use" ? `chance that all ${qubits} pairs did their part, which puts the whole cat right` : "of the cat arrives without the bits"],
+    key: `The chance that every pair does its part, for 1 qubit and for the ${qubits} of the cat. The more qubits, the better each pair has to be.`,
     rows: [
       ["Pixels, and qubits that hold them", `${whole(n)}, ${qubits}`],
       ["Used up: shared pairs", String(qubits)],
@@ -263,10 +263,11 @@ export function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 })
   const middle = stacked ? w / 2 : at[0][1] + side / 2;
   const put = (u, off) => (stacked ? [middle + off, ends[0] + u * (ends[1] - ends[0])] : [ends[0] + u * (ends[1] - ends[0]), middle + off]);
   const spread = Math.min(side * 0.62, 190);
+  const wavy = bound(quality); // a pair that is too worn to be entangled is a dashed line, and one of nothing but noise is none
   for (let k = 0; k < qubits; k++) {
-    if (!fast && k < gone) continue;
+    if ((!fast && k < gone) || !quality) continue;
     const off = -spread * 0.56 + (k * spread * 0.86) / (qubits - 1);
-    polyline(c, Array.from({ length: 41 }, (_, i) => put(i / 40, off + 2.6 * Math.sin((i / 40) * 8 * Math.PI) * Math.sin((Math.PI * i) / 40))), theme.veil(0.3 + 0.55 * quality), 1.3);
+    polyline(c, Array.from({ length: 41 }, (_, i) => put(i / 40, off + (wavy ? 2.6 : 0) * Math.sin((i / 40) * 8 * Math.PI) * Math.sin((Math.PI * i) / 40))), theme.veil(0.3 + 0.55 * quality), 1.3, wavy ? [] : [3, 6]);
   }
   const wire = spread * 0.5;
   polyline(c, [put(0, wire), put(cut ? 0.55 : 1, wire)], theme.rule, 1.5);
@@ -290,7 +291,7 @@ export function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 })
   }
 }
 
-/** The chance that everything arrives against the quality of each pair, for one qubit and for all of the cat's. */
+/** The chance that every pair does its part against the quality of each pair, for one qubit and for all of the cat's. */
 export function chartCat(c, { frame: { qubits, quality, intact }, params, w, h, theme }) {
   const [x, y] = [(q) => 6 + q * (w - 12), (f) => h - 8 - f * (h - 16)];
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);

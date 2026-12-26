@@ -3,7 +3,7 @@
 
 import { SANS, count, disc, glow, polyline } from "../kit/draw.js";
 import { qm } from "../kit/qm.js";
-import { step } from "./teleport-steps.js";
+import { bound, step } from "./teleport-steps.js";
 
 export const LASTS = 9; // seconds that a drawn run takes
 const HALF = { ask: 0.2, send: 0.36, turn: 0.6, there: 0.72, look: 0.8 };
@@ -132,17 +132,18 @@ function strength(half, signs, sums, runs, least = 1) {
 }
 
 // --- words ------------------------------------------------------------------------------------------------------------------------
-const pair = (q) => (q > 0.995 ? "an entangled pair" : q > 1 / 3 ? "a worn pair" : "a pair too worn to be entangled");
+const pair = (q) => (q > 0.995 ? "an entangled pair" : bound(q) ? "a worn pair" : "a pair too worn to be entangled");
 function halfStory({ s, answer, axis, left, right, quality }, { bits, rate }) {
   if (rate > 1) {
     return bits === "ignore" ? "Bob never hears the bits. His results and Charlie's then agree as often as not, whatever they measure. So Alice's measurement by itself cannot be noticed at Bob's end, and nothing outruns light."
-      : quality > 1 / 3 ? "Charlie and Bob each measure along x, y or z, and compare. Their results agree far more, or less, than any two separate qubits allow. The entanglement that Charlie shared with Alice is now shared with Bob."
+      : bound(quality) ? "Charlie and Bob each measure along x, y or z, and compare. Their results agree far more, or less, than any two separate qubits allow. The entanglement that Charlie shared with Alice is now shared with Bob."
         : "This pair is so worn that no entanglement comes through. Bob's results still lean towards Charlie's, but two separate qubits could do as well.";
   }
   if (s < HALF.ask) return `Charlie's qubit is entangled with one of Alice's: neither has a state of its own, only the two together have. Alice also shares ${pair(quality)} with Bob. She wants him to have her half of the first.`;
-  if (s < HALF.send) return "Alice measures her two qubits together. That ends both links at her end, and leaves Charlie's qubit linked to Bob's. She learns two bits, and nothing about Charlie's qubit.";
-  if (s < HALF.turn || bits === "ignore") return `Charlie and Bob now share one of four entangled states, and only the bits say which: ${BITS[answer]}. ${bits === "ignore" ? "Without them, Bob's qubit is pure chance to everybody." : "Until they arrive, Bob's results match Charlie's no better than chance."}`;
-  if (s < HALF.look) return `The bits say ${BITS[answer]}, so Bob ${answer ? `gives his qubit half a turn about ${"zxy"[answer - 1]}` : "does nothing"}. Now it is linked to Charlie's as Alice's was. The entanglement has moved, and Alice has none left.`;
+  if (s < HALF.send) return "Alice measures her two qubits together. That ends both links at her end, and leaves " + (bound(quality) ? "Charlie's qubit entangled with Bob's" : quality ? "Charlie's qubit linked to Bob's, but too weakly to be entangled" : "no link between Charlie's qubit and Bob's") + ". She learns two bits, and nothing about Charlie's qubit.";
+  if (s < HALF.turn || bits === "ignore") return `${bound(quality) ? "Charlie and Bob now share one of four entangled states" : quality ? "Charlie's and Bob's qubits are now linked in one of four ways, none of them entangled" : "Nothing links Charlie's and Bob's qubits, though the measurement still had one of four answers"}, and only the bits say which: ${BITS[answer]}. ${bits === "ignore" ? (bound(quality) ? "Without them nobody can find any entanglement, because the four mixed together have none." : "Without them, Bob's qubit is pure chance to everybody.") : "Until they arrive, Bob's results match Charlie's no better than chance."}`;
+  if (s < HALF.look) return `The bits say ${BITS[answer]}, so Bob ${answer ? `gives his qubit half a turn about ${"zxy"[answer - 1]}` : "does nothing"}. ${quality > 0.995 ? "Now it is linked to Charlie's as Alice's was. The entanglement has moved, and Alice has none left." : bound(quality) ? `Now it is entangled with Charlie's, with ${Math.round(100 * quality)}% of the correlation that Alice's had. Alice has none left.`
+    : quality ? `Only ${Math.round(100 * quality)}% of the correlation that Alice's had has come through. That is not entanglement: two separate qubits could do as well.` : "It makes no difference. Nothing of the link to Charlie's has come through."}`;
   return `A test: both measure along ${AXES[axis]}. Charlie finds ${left > 0 ? "+" : "−"} and Bob ${right > 0 ? "+" : "−"}. One run proves nothing, so the bars collect many.`;
 }
 function swapStory({ s, answer, axis, left, right, quality }, { order, middle, rate }) {
@@ -152,7 +153,7 @@ function swapStory({ s, answer, axis, left, right, quality }, { order, middle, r
       : quality * quality > 1 / 3 ? `The heap of all runs shows nothing. Sorted by the middle's answer it falls into four heaps, and in each the two are entangled, though they never met.${order === "last" ? " It makes no difference that the middle measured last." : ""}`
         : "Two worn pairs wear twice. Here so little is left that the two at the ends are no longer entangled.";
   }
-  const link = "Two pairs, made apart. Alice has half of one and Bob half of the other, and the two other halves meet in the middle. Alice's and Bob's qubits have never been near each other.";
+  const link = `Two ${quality > 0.995 ? "entangled pairs" : bound(quality) ? "worn pairs" : "pairs too worn to be entangled"}, made apart. Alice has half of one and Bob half of the other, and the two other halves meet in the middle. Alice's and Bob's qubits have never been near each other.`;
   const ends = `Alice and Bob both measure along ${AXES[axis]}. She finds ${left > 0 ? "+" : "−"} and he ${right > 0 ? "+" : "−"}.`;
   const asks = together ? `The middle measures its two qubits together and finds ${BITS[answer]}, one of four entangled states.` : `The middle measures each of its qubits along z, by itself, and finds ${BITS[answer][0]} and ${BITS[answer][1]}.`;
   if (s < Math.min(FIRST.ask, LAST.look)) return link;
@@ -161,7 +162,7 @@ function swapStory({ s, answer, axis, left, right, quality }, { order, middle, r
     return s < LAST.ask ? `${ends} Both write it down, and their qubits are used up. By itself, each result is a coin toss.`
       : `Only now does the middle measure, and it finds ${together ? BITS[answer] : `${BITS[answer][0]} and ${BITS[answer][1]}`}. That changes nothing on Alice's and Bob's lists. It says which heap this run belongs to.`;
   }
-  return s < FIRST.look ? `${asks} ${together ? "That leaves Alice's and Bob's in the same one. They are entangled, and never met." : "That tells how Alice's and Bob's are along z, but it does not entangle them."}` : ends;
+  return s < FIRST.look ? `${asks} ${together ? bound(quality ** 2) ? `That leaves Alice's and Bob's in the same one${quality > 0.995 ? "" : ", with the wear of both pairs"}. They are entangled, and never met.` : "But the pairs were too worn for that to leave Alice's and Bob's entangled." : "That tells how Alice's and Bob's are along z, but it does not entangle them."}` : ends;
 }
 export function tellSwap(frame, params) {
   const { half, heaps, all, strength: found, error, expected: want, quality } = frame;
@@ -173,7 +174,7 @@ export function tellSwap(frame, params) {
     rows: [
       ["Expected", of(want)],
       [half ? "Along x, y, z, expected" : "Along x, y, z, all runs in one heap", heaps.at(-1).expected.map((v) => of(v + 0)).join(", ")],
-      ["Entangled at the end", want > 1 + 1e-9 ? "yes" : half || params.middle === "together" ? "no" : "no, whatever the pairs"],
+      ["Entangled at the end", want > 1 + 1e-9 ? "yes" : half && params.bits === "ignore" && bound(quality) ? "not without the bits" : half || params.middle === "together" ? "no" : "no, whatever the pairs"],
       [half ? "What is left of a perfect pair" : "What is left after two worn pairs", `${Math.round(100 * (half ? quality : quality ** 2))}%`],
       ["Runs", count(all)],
     ],
@@ -181,15 +182,17 @@ export function tellSwap(frame, params) {
 }
 
 // --- pictures ---------------------------------------------------------------------------------------------------------------------
-/** A wavy line for entanglement, straight or as an arc of the height `lift`. */
-function link(c, theme, [x, y], [u, v], { lift = 0, strength: clear = 1, size = 5 }) {
+/** A wavy line for entanglement, straight or as an arc of the height `lift`. A plain dashed one is a link that is less than that. */
+function link(c, theme, [x, y], [u, v], { lift = 0, strength: clear = 1, size = 5, share = 1 }) {
+  if (!share) return;
+  const wavy = bound(share);
   const long = Math.hypot(u - x, v - y) + 1.3 * Math.abs(lift);
   const waves = Math.max(3, Math.round(long / 34));
   const n = 14 * waves;
   polyline(c, Array.from({ length: n + 1 }, (_, i) => {
     const a = i / n;
-    return [x + a * (u - x), y + a * (v - y) - 4 * lift * a * (1 - a) + size * Math.sin(2 * Math.PI * waves * a) * Math.min(1, 12 * a, 12 * (1 - a))];
-  }), theme.veil(0.85 * clear), 2);
+    return [x + a * (u - x), y + a * (v - y) - 4 * lift * a * (1 - a) + (wavy ? size : 0) * Math.sin(2 * Math.PI * waves * a) * Math.min(1, 12 * a, 12 * (1 - a))];
+  }), theme.veil(0.85 * clear), wavy ? 2 : 1.5, wavy ? [] : [3, 6]);
 }
 /** One heap of runs: a bar for each axis from −1, always opposite, to 1, always alike. */
 function heap(c, theme, { expected: want, found, error, runs }, [x, y, w, h], { name, on, small }) {
@@ -260,16 +263,18 @@ export function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   const [endsUsed, middleUsed] = [looked ? fade(at.look) : 0, asked ? fade(at.ask) : 0];
   const linked = 1 - Math.max(middleUsed, endsUsed);
   if (linked > 0) {
-    wave(0, 1, { strength: linked * (half ? 1 : worn) });
-    wave(2, 3, { strength: linked * worn });
+    wave(0, 1, { strength: linked * (half ? 1 : worn), share: half ? 1 : quality });
+    wave(2, 3, { strength: linked * worn, share: quality });
   }
   c.font = `${small ? 12 : 13}px ${SANS}`;
   c.textAlign = "center";
   if (asked && together && (first || half)) {
     const clear = middleUsed * (1 - 0.65 * endsUsed);
-    link(c, theme, [xs[0], y - gap], [xs[3], y - gap], { lift: lift * 0.8, size, strength: clear * (half ? worn : worn * worn) });
+    const share = half ? quality : quality * quality;
+    const ends = bound(share);
+    link(c, theme, [xs[0], y - gap], [xs[3], y - gap], { lift: lift * 0.8, size, strength: clear * (half ? worn : worn * worn), share });
     c.fillStyle = theme.soft;
-    if (!endsUsed && lift > 44) c.fillText(half ? (told && s >= at.turn ? "entangled as Alice's was" : small ? "one of four links" : "linked in one of four ways") : small ? "linked, and never met" : "entangled, though they never met", (xs[0] + xs[3]) / 2, y - gap - 0.8 * lift + (lift > 60 ? 22 : -14));
+    if (!endsUsed && lift > 44) c.fillText(!share ? "no link" : !ends ? (small ? "not entangled" : "linked, but not entangled") : half ? (told && s >= at.turn ? "entangled as Alice's was" : small ? "one of four links" : "entangled in one of four ways") : small ? "linked, and never met" : "entangled, though they never met", (xs[0] + xs[3]) / 2, y - gap - 0.8 * lift + (lift > 60 ? 22 : -14));
   }
   if (asked) {
     c.strokeStyle = theme.strong;

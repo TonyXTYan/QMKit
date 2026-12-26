@@ -24,3 +24,6 @@ export function step(c, { w, y, theme, list, now }) {
     x += wide[i] + gap;
   });
 }
+
+/** Whether two qubits with this share of an entangled pair's correlation, and white noise for the rest, are entangled. */
+export const bound = (share) => 3 * share > 1 + 1e-9;

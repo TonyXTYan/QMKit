@@ -18,7 +18,7 @@ fix(v, answer::Integer) = (@within 0 <= answer <= 3; TURNS[answer+1, :] .* arrow
 "How well the state that arrives matches a pure one that was sent."
 fidelity(quality = 1) = (@share quality; (1 + quality) / 2)
 
-"The chance that every one of the pairs does what a perfect one would: how well a register arrives, whatever it is entangled with."
+"The chance that every one of the pairs does what a perfect one would: no state of a register arrives with a lower fidelity."
 intact(quality = 1, qubits::Integer = 1) = (@share quality; @positive qubits; ((1 + 3quality) / 4)^qubits)
 
 """

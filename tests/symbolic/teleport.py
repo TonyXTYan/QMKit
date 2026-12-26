@@ -78,5 +78,11 @@ psi = Matrix([a, b])
 came = (1 + 3 * q) / 4 * psi * psi.H + (1 - q) / 4 * sum((s * psi * psi.H * s.H for s in turns[1:]), zeros(2))
 check("a digit is flipped with the chance (1 − q)/2", came[0, 0] - (1 + q) / 2 * a * conjugate(a) - (1 - q) / 2 * b * conjugate(b))
 check("and the mean over all states of one qubit is `fidelity`", (2 * (1 + 3 * q) / 4 + 1) / 3 - (1 + q) / 2)
+# A register: each list of half turns has its chance, and leaves a state at least partly as it was where it can.
+chance = [(1 + 3 * q) / 4] + 3 * [(1 - q) / 4]
+two = [(chance[i] * chance[k], kron(turns[i], turns[k])) for i in range(4) for k in range(4)]
+ground = Matrix([1, 0, 0, 0])
+check("two qubits in |00⟩ arrive with the fidelity ((1 + q)/2)², which is more than all pairs doing their part", sum(p * ((ground.H * P * ground)[0])**2 for p, P in two) - ((1 + q) / 2)**2)
+check("the mean over all states of two is (4·intact + 1)/5", sum(p * (P.trace() * P.H.trace() + 4) for p, P in two) / 20 - (4 * ((1 + 3 * q) / 4)**2 + 1) / 5)
 
 print(f"\n{passed} checks passed")

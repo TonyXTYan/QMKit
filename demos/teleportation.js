@@ -9,7 +9,7 @@ import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
 import * as Swap from "./parts/swapping.js";
 import * as Cat from "./parts/teleport-cat.js";
-import { step } from "./parts/teleport-steps.js";
+import { bound, step } from "./parts/teleport-steps.js";
 
 export const SHOWN = 6; // seconds that a drawn run takes
 /** The steps of a drawn run, as shares of it. */
@@ -231,7 +231,7 @@ export default define({
     ["The steps, for one qubit", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
     ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches 2/3 on average over all states, so a pair helps only above a quality of 1/3."],
     ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect, unless you put Bob's half turns out in the advanced settings: by an angle δ, his arrow keeps on average (1 + cos δ)/2 of what it had along Alice's."],
-    ["The cat as a state", "It has 64 × 64 = 4,096 pixels, and 12 qubits have 2¹² = 4,096 amplitudes: six qubits count the rows in binary, and six the columns. The size of each amplitude squared is the brightness of its pixel, and its phase is the colour. So the picture is not a cat, but it is one quantum state. The 12 qubits go one by one, each with a pair and two bits of its own, and that sends the whole, with everything between them. While some have gone and some have not, neither side has a picture: the grey left on both is what is entangled across."],
+    ["The cat as a state", "It has 64 × 64 = 4,096 pixels, and 12 qubits have 2¹² = 4,096 amplitudes: six qubits count the rows in binary, and six the columns. The size of each amplitude squared is the brightness of its pixel, and its phase is the colour. So the picture is not a cat, but it is one quantum state. The 12 qubits go one by one, each with a pair and two bits of its own, and that sends the whole, with everything between them. While some have gone and some have not, neither side has the picture. Each square then shows the chances of the qubits on that side. In colour is one part of them, the one in which the qubits that have gone would all be found in |0⟩ + |1⟩, and the rest is grey. That is only a way to draw it: grey does not measure entanglement, and a state with none can look grey too."],
     ["What a scramble does", "Each answer leaves Bob's qubit as it was, or flips it, or changes the sign of its |1⟩, or both. A flip swaps neighbouring stripes of the picture, half of it wide for the first qubit and one pixel for the last. A sign turns every other stripe over to the opposite colour. Before the bits arrive the picture runs through a few of the 4¹² ways, at random, because nobody on Bob's side can say which it is. The mean over all of them is an even grey."],
     ["What Bob can see", "Never the picture itself. Whoever looks at the 12 qubits finds one pixel, and the state is gone. The still picture is worked out here from all amplitudes, which only a computer that follows the qubits has. With 50 runs a second or more, Alice sends a new cat each time and Bob's looks are drawn as dots."],
     ["Worn pairs", "Each pair does what a perfect one would with the chance (1 + 3 × quality)/4, and all 12 do with that to the power 12. At a quality of 99% that is 91%, and at 90% it is 39%. A look then finds each digit of a pixel's address flipped with the chance (1 − quality)/2."],
@@ -295,9 +295,10 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   const wire = -pair * 0.8;
   c.font = `13px ${SANS}`;
   const linked = Math.max(0, 1 - Math.max(0, s - STEPS.ask) / 0.05) * (0.25 + 0.75 * frame.quality);
-  const wave = Array.from({ length: 81 }, (_, i) => at(i / 80, pair + (small ? 5 : 8) * Math.sin((i / 80) * 10 * Math.PI) * Math.sin((Math.PI * i) / 80)));
-  if (linked > 0) {
-    polyline(c, wave, theme.veil(0.85 * linked), 2);
+  const wavy = bound(frame.quality);
+  const wave = Array.from({ length: 81 }, (_, i) => at(i / 80, pair + (wavy ? (small ? 5 : 8) : 0) * Math.sin((i / 80) * 10 * Math.PI) * Math.sin((Math.PI * i) / 80)));
+  if (linked > 0 && frame.quality) {
+    polyline(c, wave, theme.veil(0.85 * linked), wavy ? 2 : 1.5, wavy ? [] : [3, 6]);
     for (const u of [0, 1]) glow(c, ...at(u, pair), small ? 10 : 16, theme);
   }
   const word = (text, off, side) => {

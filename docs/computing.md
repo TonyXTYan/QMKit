@@ -286,7 +286,9 @@ TeleportIntact[0.99, 12]                            (* 0.9136  the cat *)
 TeleportIntact[0.9, 12]                             (* 0.3924 *)
 ```
 
-This is the fidelity with everything the register is entangled with counted in. For the state of one qubit alone, averaged over all states, it is `fidelity`: $(2\cdot\texttt{intact} + 1)/3$. In the lab, colour is this share and grey the rest, and the dots show each digit of a pixel's address flipped with the chance $(1 - \texttt{quality})/2$: ghosts of the cat, half the picture away, a quarter, and so on.
+This is the chance that no qubit is left with a wrong half turn. It is also the fidelity for a register that is as entangled as can be with one that stays behind. A register in a state of its own does at least as well, because a wrong half turn can leave a state as it was: at a quality of 0.9, $|00\rangle$ arrives with $0.95^2 = 0.9025$, where `intact` is $0.8556$. The mean over all states of $n$ qubits is $(2^n\cdot\texttt{intact} + 1)/(2^n + 1)$, which for one is `fidelity`.
+
+In the lab, colour is this share and grey the rest, and the dots show each digit of a pixel's address flipped with the chance $(1 - \texttt{quality})/2$: ghosts of the cat, half the picture away, a quarter, and so on.
 
 How far this is from an animal: among the largest things teleported so far are the state of [two photons at once](https://www.nature.com/articles/nphys417), [one logical qubit spread over seven ions](https://arxiv.org/abs/2404.16728), and the [common swing of the spins of $10^{11}$ to $10^{12}$ atoms](https://arxiv.org/abs/1212.6746), which is one oscillator's worth of state and not that of each atom. A cat has some $10^{26}$ atoms.
 

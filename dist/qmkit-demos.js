@@ -49574,7 +49574,10 @@ function step(c, { w, y, theme, list, now }) {
     x += wide[i] + gap;
   });
 }
-return { step };
+
+/** Whether two qubits with this share of an entangled pair's correlation, and white noise for the rest, are entangled. */
+const bound = (share) => 3 * share > 1 + 1e-9;
+return { step, bound };
 })();
 
 // demos/parts/swapping.js
@@ -49584,7 +49587,7 @@ const m_demos_parts_swapping_js = (() => {
 
 const { SANS, count, disc, glow, polyline } = m_demos_kit_draw_js;
 const { qm } = m_demos_kit_qm_js;
-const { step } = m_demos_parts_teleport_steps_js;
+const { bound, step } = m_demos_parts_teleport_steps_js;
 
 const LASTS = 9; // seconds that a drawn run takes
 const HALF = { ask: 0.2, send: 0.36, turn: 0.6, there: 0.72, look: 0.8 };
@@ -49713,17 +49716,18 @@ function strength(half, signs, sums, runs, least = 1) {
 }
 
 // --- words ------------------------------------------------------------------------------------------------------------------------
-const pair = (q) => (q > 0.995 ? "an entangled pair" : q > 1 / 3 ? "a worn pair" : "a pair too worn to be entangled");
+const pair = (q) => (q > 0.995 ? "an entangled pair" : bound(q) ? "a worn pair" : "a pair too worn to be entangled");
 function halfStory({ s, answer, axis, left, right, quality }, { bits, rate }) {
   if (rate > 1) {
     return bits === "ignore" ? "Bob never hears the bits. His results and Charlie's then agree as often as not, whatever they measure. So Alice's measurement by itself cannot be noticed at Bob's end, and nothing outruns light."
-      : quality > 1 / 3 ? "Charlie and Bob each measure along x, y or z, and compare. Their results agree far more, or less, than any two separate qubits allow. The entanglement that Charlie shared with Alice is now shared with Bob."
+      : bound(quality) ? "Charlie and Bob each measure along x, y or z, and compare. Their results agree far more, or less, than any two separate qubits allow. The entanglement that Charlie shared with Alice is now shared with Bob."
         : "This pair is so worn that no entanglement comes through. Bob's results still lean towards Charlie's, but two separate qubits could do as well.";
   }
   if (s < HALF.ask) return `Charlie's qubit is entangled with one of Alice's: neither has a state of its own, only the two together have. Alice also shares ${pair(quality)} with Bob. She wants him to have her half of the first.`;
-  if (s < HALF.send) return "Alice measures her two qubits together. That ends both links at her end, and leaves Charlie's qubit linked to Bob's. She learns two bits, and nothing about Charlie's qubit.";
-  if (s < HALF.turn || bits === "ignore") return `Charlie and Bob now share one of four entangled states, and only the bits say which: ${BITS[answer]}. ${bits === "ignore" ? "Without them, Bob's qubit is pure chance to everybody." : "Until they arrive, Bob's results match Charlie's no better than chance."}`;
-  if (s < HALF.look) return `The bits say ${BITS[answer]}, so Bob ${answer ? `gives his qubit half a turn about ${"zxy"[answer - 1]}` : "does nothing"}. Now it is linked to Charlie's as Alice's was. The entanglement has moved, and Alice has none left.`;
+  if (s < HALF.send) return "Alice measures her two qubits together. That ends both links at her end, and leaves " + (bound(quality) ? "Charlie's qubit entangled with Bob's" : quality ? "Charlie's qubit linked to Bob's, but too weakly to be entangled" : "no link between Charlie's qubit and Bob's") + ". She learns two bits, and nothing about Charlie's qubit.";
+  if (s < HALF.turn || bits === "ignore") return `${bound(quality) ? "Charlie and Bob now share one of four entangled states" : quality ? "Charlie's and Bob's qubits are now linked in one of four ways, none of them entangled" : "Nothing links Charlie's and Bob's qubits, though the measurement still had one of four answers"}, and only the bits say which: ${BITS[answer]}. ${bits === "ignore" ? (bound(quality) ? "Without them nobody can find any entanglement, because the four mixed together have none." : "Without them, Bob's qubit is pure chance to everybody.") : "Until they arrive, Bob's results match Charlie's no better than chance."}`;
+  if (s < HALF.look) return `The bits say ${BITS[answer]}, so Bob ${answer ? `gives his qubit half a turn about ${"zxy"[answer - 1]}` : "does nothing"}. ${quality > 0.995 ? "Now it is linked to Charlie's as Alice's was. The entanglement has moved, and Alice has none left." : bound(quality) ? `Now it is entangled with Charlie's, with ${Math.round(100 * quality)}% of the correlation that Alice's had. Alice has none left.`
+    : quality ? `Only ${Math.round(100 * quality)}% of the correlation that Alice's had has come through. That is not entanglement: two separate qubits could do as well.` : "It makes no difference. Nothing of the link to Charlie's has come through."}`;
   return `A test: both measure along ${AXES[axis]}. Charlie finds ${left > 0 ? "+" : "−"} and Bob ${right > 0 ? "+" : "−"}. One run proves nothing, so the bars collect many.`;
 }
 function swapStory({ s, answer, axis, left, right, quality }, { order, middle, rate }) {
@@ -49733,7 +49737,7 @@ function swapStory({ s, answer, axis, left, right, quality }, { order, middle, r
       : quality * quality > 1 / 3 ? `The heap of all runs shows nothing. Sorted by the middle's answer it falls into four heaps, and in each the two are entangled, though they never met.${order === "last" ? " It makes no difference that the middle measured last." : ""}`
         : "Two worn pairs wear twice. Here so little is left that the two at the ends are no longer entangled.";
   }
-  const link = "Two pairs, made apart. Alice has half of one and Bob half of the other, and the two other halves meet in the middle. Alice's and Bob's qubits have never been near each other.";
+  const link = `Two ${quality > 0.995 ? "entangled pairs" : bound(quality) ? "worn pairs" : "pairs too worn to be entangled"}, made apart. Alice has half of one and Bob half of the other, and the two other halves meet in the middle. Alice's and Bob's qubits have never been near each other.`;
   const ends = `Alice and Bob both measure along ${AXES[axis]}. She finds ${left > 0 ? "+" : "−"} and he ${right > 0 ? "+" : "−"}.`;
   const asks = together ? `The middle measures its two qubits together and finds ${BITS[answer]}, one of four entangled states.` : `The middle measures each of its qubits along z, by itself, and finds ${BITS[answer][0]} and ${BITS[answer][1]}.`;
   if (s < Math.min(FIRST.ask, LAST.look)) return link;
@@ -49742,7 +49746,7 @@ function swapStory({ s, answer, axis, left, right, quality }, { order, middle, r
     return s < LAST.ask ? `${ends} Both write it down, and their qubits are used up. By itself, each result is a coin toss.`
       : `Only now does the middle measure, and it finds ${together ? BITS[answer] : `${BITS[answer][0]} and ${BITS[answer][1]}`}. That changes nothing on Alice's and Bob's lists. It says which heap this run belongs to.`;
   }
-  return s < FIRST.look ? `${asks} ${together ? "That leaves Alice's and Bob's in the same one. They are entangled, and never met." : "That tells how Alice's and Bob's are along z, but it does not entangle them."}` : ends;
+  return s < FIRST.look ? `${asks} ${together ? bound(quality ** 2) ? `That leaves Alice's and Bob's in the same one${quality > 0.995 ? "" : ", with the wear of both pairs"}. They are entangled, and never met.` : "But the pairs were too worn for that to leave Alice's and Bob's entangled." : "That tells how Alice's and Bob's are along z, but it does not entangle them."}` : ends;
 }
 function tellSwap(frame, params) {
   const { half, heaps, all, strength: found, error, expected: want, quality } = frame;
@@ -49754,7 +49758,7 @@ function tellSwap(frame, params) {
     rows: [
       ["Expected", of(want)],
       [half ? "Along x, y, z, expected" : "Along x, y, z, all runs in one heap", heaps.at(-1).expected.map((v) => of(v + 0)).join(", ")],
-      ["Entangled at the end", want > 1 + 1e-9 ? "yes" : half || params.middle === "together" ? "no" : "no, whatever the pairs"],
+      ["Entangled at the end", want > 1 + 1e-9 ? "yes" : half && params.bits === "ignore" && bound(quality) ? "not without the bits" : half || params.middle === "together" ? "no" : "no, whatever the pairs"],
       [half ? "What is left of a perfect pair" : "What is left after two worn pairs", `${Math.round(100 * (half ? quality : quality ** 2))}%`],
       ["Runs", count(all)],
     ],
@@ -49762,15 +49766,17 @@ function tellSwap(frame, params) {
 }
 
 // --- pictures ---------------------------------------------------------------------------------------------------------------------
-/** A wavy line for entanglement, straight or as an arc of the height `lift`. */
-function link(c, theme, [x, y], [u, v], { lift = 0, strength: clear = 1, size = 5 }) {
+/** A wavy line for entanglement, straight or as an arc of the height `lift`. A plain dashed one is a link that is less than that. */
+function link(c, theme, [x, y], [u, v], { lift = 0, strength: clear = 1, size = 5, share = 1 }) {
+  if (!share) return;
+  const wavy = bound(share);
   const long = Math.hypot(u - x, v - y) + 1.3 * Math.abs(lift);
   const waves = Math.max(3, Math.round(long / 34));
   const n = 14 * waves;
   polyline(c, Array.from({ length: n + 1 }, (_, i) => {
     const a = i / n;
-    return [x + a * (u - x), y + a * (v - y) - 4 * lift * a * (1 - a) + size * Math.sin(2 * Math.PI * waves * a) * Math.min(1, 12 * a, 12 * (1 - a))];
-  }), theme.veil(0.85 * clear), 2);
+    return [x + a * (u - x), y + a * (v - y) - 4 * lift * a * (1 - a) + (wavy ? size : 0) * Math.sin(2 * Math.PI * waves * a) * Math.min(1, 12 * a, 12 * (1 - a))];
+  }), theme.veil(0.85 * clear), wavy ? 2 : 1.5, wavy ? [] : [3, 6]);
 }
 /** One heap of runs: a bar for each axis from −1, always opposite, to 1, always alike. */
 function heap(c, theme, { expected: want, found, error, runs }, [x, y, w, h], { name, on, small }) {
@@ -49841,16 +49847,18 @@ function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   const [endsUsed, middleUsed] = [looked ? fade(at.look) : 0, asked ? fade(at.ask) : 0];
   const linked = 1 - Math.max(middleUsed, endsUsed);
   if (linked > 0) {
-    wave(0, 1, { strength: linked * (half ? 1 : worn) });
-    wave(2, 3, { strength: linked * worn });
+    wave(0, 1, { strength: linked * (half ? 1 : worn), share: half ? 1 : quality });
+    wave(2, 3, { strength: linked * worn, share: quality });
   }
   c.font = `${small ? 12 : 13}px ${SANS}`;
   c.textAlign = "center";
   if (asked && together && (first || half)) {
     const clear = middleUsed * (1 - 0.65 * endsUsed);
-    link(c, theme, [xs[0], y - gap], [xs[3], y - gap], { lift: lift * 0.8, size, strength: clear * (half ? worn : worn * worn) });
+    const share = half ? quality : quality * quality;
+    const ends = bound(share);
+    link(c, theme, [xs[0], y - gap], [xs[3], y - gap], { lift: lift * 0.8, size, strength: clear * (half ? worn : worn * worn), share });
     c.fillStyle = theme.soft;
-    if (!endsUsed && lift > 44) c.fillText(half ? (told && s >= at.turn ? "entangled as Alice's was" : small ? "one of four links" : "linked in one of four ways") : small ? "linked, and never met" : "entangled, though they never met", (xs[0] + xs[3]) / 2, y - gap - 0.8 * lift + (lift > 60 ? 22 : -14));
+    if (!endsUsed && lift > 44) c.fillText(!share ? "no link" : !ends ? (small ? "not entangled" : "linked, but not entangled") : half ? (told && s >= at.turn ? "entangled as Alice's was" : small ? "one of four links" : "entangled in one of four ways") : small ? "linked, and never met" : "entangled, though they never met", (xs[0] + xs[3]) / 2, y - gap - 0.8 * lift + (lift > 60 ? 22 : -14));
   }
   if (asked) {
     c.strokeStyle = theme.strong;
@@ -50035,7 +50043,7 @@ const { phaseColour } = m_demos_kit_colour_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { qm } = m_demos_kit_qm_js;
 const { cat } = m_demos_parts_cat_picture_js;
-const { step } = m_demos_parts_teleport_steps_js;
+const { bound, step } = m_demos_parts_teleport_steps_js;
 
 const LASTS = 15; // seconds that a drawn run takes
 /** The steps of a drawn run, as shares of it: the first qubit measured and the last, the bits on their way, and the first qubit put right and the last. */
@@ -50152,7 +50160,7 @@ class Shipping {
   }
   /** What one side's qubits hold: those in `held`, once `answers` has scrambled them. */
   #holds(part, held, answers, quality) {
-    const key = [part, held, answers.join("")].join();
+    const key = [part, held, answers.join(""), quality].join(); // the picture is kept under it too
     if (this.made[part]?.key === key) return this.made[part];
     const one = alone(this.psi, held);
     if (held) {
@@ -50196,7 +50204,7 @@ function tellCat({ s, fast, qubits, pixels: n, runs, quality, intact }, { bits }
       : worn ? "Worn pairs flip digits in a pixel's address, so a dot can land half the picture away, or a quarter, or one pixel. The cat gets ghosts, and then fades into noise."
         : "Each run starts with the cat made anew and ends with one look at Bob's qubits. A look finds one pixel, so it gives one dot and no more. The cat shows only after thousands of runs, and its colours, the phases, never do.";
   } else if (s < STEPS.ask) {
-    story = `This cat is one quantum state of ${qubits} qubits, which has an amplitude for each of its ${whole(n)} pixels. Brightness is the chance to find the qubits at that pixel, and colour is the phase. Alice and Bob also share ${qubits} entangled pairs.`;
+    story = `This cat is one quantum state of ${qubits} qubits, which has an amplitude for each of its ${whole(n)} pixels. Brightness is the chance to find the qubits at that pixel, and colour is the phase. Alice and Bob also share ${qubits} ${bound(quality) ? "entangled pairs" : "pairs, too worn to be entangled"}.`;
   } else if (s < STEPS.send) {
     story = `Alice measures the cat to pieces: each of its qubits together with her half of a pair. That destroys the original, so nothing gets copied. Her ${2 * qubits} bits come out like coin tosses and tell her nothing about the cat.`;
   } else if (s < STEPS.turn || bits === "ignore") {
@@ -50210,8 +50218,8 @@ function tellCat({ s, fast, qubits, pixels: n, runs, quality, intact }, { bits }
   }
   return {
     story,
-    figure: [bits === "use" ? `${(100 * intact).toFixed(1)}%` : "0%", bits === "use" ? `chance that all ${qubits} pairs did their part, so that the whole cat is right` : "of the cat arrives without the bits"],
-    key: `The chance that everything arrives, for 1 qubit and for the ${qubits} of the cat. The more qubits, the better each pair has to be.`,
+    figure: [bits === "use" ? `${(100 * intact).toFixed(1)}%` : "0%", bits === "use" ? `chance that all ${qubits} pairs did their part, which puts the whole cat right` : "of the cat arrives without the bits"],
+    key: `The chance that every pair does its part, for 1 qubit and for the ${qubits} of the cat. The more qubits, the better each pair has to be.`,
     rows: [
       ["Pixels, and qubits that hold them", `${whole(n)}, ${qubits}`],
       ["Used up: shared pairs", String(qubits)],
@@ -50293,10 +50301,11 @@ function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 }) {
   const middle = stacked ? w / 2 : at[0][1] + side / 2;
   const put = (u, off) => (stacked ? [middle + off, ends[0] + u * (ends[1] - ends[0])] : [ends[0] + u * (ends[1] - ends[0]), middle + off]);
   const spread = Math.min(side * 0.62, 190);
+  const wavy = bound(quality); // a pair that is too worn to be entangled is a dashed line, and one of nothing but noise is none
   for (let k = 0; k < qubits; k++) {
-    if (!fast && k < gone) continue;
+    if ((!fast && k < gone) || !quality) continue;
     const off = -spread * 0.56 + (k * spread * 0.86) / (qubits - 1);
-    polyline(c, Array.from({ length: 41 }, (_, i) => put(i / 40, off + 2.6 * Math.sin((i / 40) * 8 * Math.PI) * Math.sin((Math.PI * i) / 40))), theme.veil(0.3 + 0.55 * quality), 1.3);
+    polyline(c, Array.from({ length: 41 }, (_, i) => put(i / 40, off + (wavy ? 2.6 : 0) * Math.sin((i / 40) * 8 * Math.PI) * Math.sin((Math.PI * i) / 40))), theme.veil(0.3 + 0.55 * quality), 1.3, wavy ? [] : [3, 6]);
   }
   const wire = spread * 0.5;
   polyline(c, [put(0, wire), put(cut ? 0.55 : 1, wire)], theme.rule, 1.5);
@@ -50320,7 +50329,7 @@ function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 }) {
   }
 }
 
-/** The chance that everything arrives against the quality of each pair, for one qubit and for all of the cat's. */
+/** The chance that every pair does its part against the quality of each pair, for one qubit and for all of the cat's. */
 function chartCat(c, { frame: { qubits, quality, intact }, params, w, h, theme }) {
   const [x, y] = [(q) => 6 + q * (w - 12), (f) => h - 8 - f * (h - 16)];
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
@@ -50352,7 +50361,7 @@ const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
 const Swap = m_demos_parts_swapping_js;
 const Cat = m_demos_parts_teleport_cat_js;
-const { step } = m_demos_parts_teleport_steps_js;
+const { bound, step } = m_demos_parts_teleport_steps_js;
 
 const SHOWN = 6; // seconds that a drawn run takes
 /** The steps of a drawn run, as shares of it. */
@@ -50574,7 +50583,7 @@ const it_ = define({
     ["The steps, for one qubit", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
     ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches 2/3 on average over all states, so a pair helps only above a quality of 1/3."],
     ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect, unless you put Bob's half turns out in the advanced settings: by an angle δ, his arrow keeps on average (1 + cos δ)/2 of what it had along Alice's."],
-    ["The cat as a state", "It has 64 × 64 = 4,096 pixels, and 12 qubits have 2¹² = 4,096 amplitudes: six qubits count the rows in binary, and six the columns. The size of each amplitude squared is the brightness of its pixel, and its phase is the colour. So the picture is not a cat, but it is one quantum state. The 12 qubits go one by one, each with a pair and two bits of its own, and that sends the whole, with everything between them. While some have gone and some have not, neither side has a picture: the grey left on both is what is entangled across."],
+    ["The cat as a state", "It has 64 × 64 = 4,096 pixels, and 12 qubits have 2¹² = 4,096 amplitudes: six qubits count the rows in binary, and six the columns. The size of each amplitude squared is the brightness of its pixel, and its phase is the colour. So the picture is not a cat, but it is one quantum state. The 12 qubits go one by one, each with a pair and two bits of its own, and that sends the whole, with everything between them. While some have gone and some have not, neither side has the picture. Each square then shows the chances of the qubits on that side. In colour is one part of them, the one in which the qubits that have gone would all be found in |0⟩ + |1⟩, and the rest is grey. That is only a way to draw it: grey does not measure entanglement, and a state with none can look grey too."],
     ["What a scramble does", "Each answer leaves Bob's qubit as it was, or flips it, or changes the sign of its |1⟩, or both. A flip swaps neighbouring stripes of the picture, half of it wide for the first qubit and one pixel for the last. A sign turns every other stripe over to the opposite colour. Before the bits arrive the picture runs through a few of the 4¹² ways, at random, because nobody on Bob's side can say which it is. The mean over all of them is an even grey."],
     ["What Bob can see", "Never the picture itself. Whoever looks at the 12 qubits finds one pixel, and the state is gone. The still picture is worked out here from all amplitudes, which only a computer that follows the qubits has. With 50 runs a second or more, Alice sends a new cat each time and Bob's looks are drawn as dots."],
     ["Worn pairs", "Each pair does what a perfect one would with the chance (1 + 3 × quality)/4, and all 12 do with that to the power 12. At a quality of 99% that is 91%, and at 90% it is 39%. A look then finds each digit of a pixel's address flipped with the chance (1 − quality)/2."],
@@ -50638,9 +50647,10 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   const wire = -pair * 0.8;
   c.font = `13px ${SANS}`;
   const linked = Math.max(0, 1 - Math.max(0, s - STEPS.ask) / 0.05) * (0.25 + 0.75 * frame.quality);
-  const wave = Array.from({ length: 81 }, (_, i) => at(i / 80, pair + (small ? 5 : 8) * Math.sin((i / 80) * 10 * Math.PI) * Math.sin((Math.PI * i) / 80)));
-  if (linked > 0) {
-    polyline(c, wave, theme.veil(0.85 * linked), 2);
+  const wavy = bound(frame.quality);
+  const wave = Array.from({ length: 81 }, (_, i) => at(i / 80, pair + (wavy ? (small ? 5 : 8) : 0) * Math.sin((i / 80) * 10 * Math.PI) * Math.sin((Math.PI * i) / 80)));
+  if (linked > 0 && frame.quality) {
+    polyline(c, wave, theme.veil(0.85 * linked), wavy ? 2 : 1.5, wavy ? [] : [3, 6]);
     for (const u of [0, 1]) glow(c, ...at(u, pair), small ? 10 : 16, theme);
   }
   const word = (text, off, side) => {

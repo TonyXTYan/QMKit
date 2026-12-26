@@ -172,3 +172,28 @@ test("a new setting starts a new count, and what is sent starts the run anew", (
   assert.equal(run.t, 0);
   assert.equal(run.frame.heaps.length, 5);
 });
+test("the words promise entanglement only where the two at the ends have it, however worn the pairs", () => {
+  const demo = find("teleportation");
+  for (const [send, power] of [["half", 1], ["swap", 2]]) for (const quality of [0, 20, 33, 34, 50, 57, 58, 80, 100]) {
+    const there = 3 * (quality / 100) ** power > 1;
+    const { story, rows } = (({ frame, params }) => demo.tell(frame, params))(at({ send, quality }, 0.3));
+    assert.equal(/qubit entangled with Bob's|They are entangled/.test(story), there, `${send} ${quality}: ${story}`);
+    assert.equal(Object.fromEntries(rows)["Entangled at the end"], there ? "yes" : "no");
+    const late = at({ send, quality }, send === "half" ? 0.75 : 0.45);
+    if (send === "half") assert.equal(/entangle(d with|ment has moved)/.test(demo.tell(late.frame, late.params).story), there);
+  }
+  for (const quality of [0, 20, 100]) {
+    const run = at({ send: "half", quality, bits: "ignore" }, 0.5);
+    const { story, rows } = demo.tell(run.frame, run.params);
+    assert.equal(/share one of four entangled states/.test(story), quality === 100);
+    assert.equal(Object.fromEntries(rows)["Entangled at the end"], quality === 100 ? "not without the bits" : "no");
+  }
+});
+test("a cat that stands still is drawn anew when the quality of the pairs changes", () => {
+  const run = at({ send: "cat" }, 0.95);
+  const before = run.frame.bob;
+  run.set({ quality: 0 });
+  const after = run.frame.bob;
+  assert.notEqual(after.key, before.key);
+  assert.ok(farthest(after.p, before.p) > 1e-4);
+});
