@@ -159,3 +159,32 @@ test("what it refuses", () => {
   assert.equal(X.matchTemperature({ crystal: "bbo", type: "I" }, { pump: 0.405 }), null);
   assert.equal(X.matchAngle({ crystal: "kdp", type: "II" }, { pump: 0.24 }), null);
 });
+
+test("recorded model domain is provenance metadata, not calibration or uncertainty", () => {
+  for (const [name, record] of Object.entries(X.crystals)) {
+    const domain = (wavelengths, temperature) => X.modelDomain(name, { wavelengths, temperature });
+    const within = domain([record.from, record.to], 25);
+    assert.equal(within.wavelength, "within", name);
+    assert.deepEqual(within.wavelengthRange, [record.from, record.to]);
+    assert.equal(within.source, record.source);
+    assert.equal(within.temperatureFit, "unknown");
+    assert.equal(within.uncertainty, null);
+    assert.equal(domain([record.from - 1e-6]).wavelength, "outside");
+    assert.equal(domain([record.to + 1e-6]).wavelength, "outside");
+    assert.equal(domain([record.from, NaN]).wavelength, "unavailable");
+    assert.equal(domain([Infinity]).wavelength, "unavailable");
+    assert.equal(domain([0]).wavelength, "unavailable");
+    assert.equal(domain([]).wavelength, "unknown");
+    assert.equal(domain([], Infinity).temperature, "unavailable");
+    if (record.coldest === undefined) {
+      assert.equal(within.temperature, "unknown");
+      assert.equal(within.temperatureRange, null);
+    } else {
+      assert.deepEqual(within.temperatureRange, [record.coldest, record.hottest]);
+      assert.equal(domain([], record.coldest).temperature, "within-lab");
+      assert.equal(domain([], record.hottest).temperature, "within-lab");
+      assert.equal(domain([], record.hottest + 1).temperature, "outside-lab");
+      assert.equal(domain([], record.coldest - 1).temperature, "outside-lab");
+    }
+  }
+});

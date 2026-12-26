@@ -794,3 +794,32 @@ test("tools/add_preview.mjs puts another branch beside the site and leaves the s
     rmSync(site, { recursive: true });
   }
 });
+
+test("the universe page shows a model validity warning rather than zero rotation at invalid galaxy radii", async () => {
+  const name = "universe";
+  show(name, ".numbers");
+  await run(3);
+  button(name, "Galaxy").click();
+  await run(3);
+  const choose = (key, value) => {
+    const pick = slider(name, key);
+    change(name, key, pick.tag === "select" ? find(name).params[key].options.findIndex(([v]) => v === value) : value);
+  };
+  choose("galaxy", "ngc2841");
+  choose("gravity", "massive");
+  choose("dark", "none");
+  const advanced = section(name).querySelector("details.advanced");
+  advanced.open = true;
+  advanced.fire("toggle");
+  change(name, "range", 0); // logarithmic slider: its left endpoint is 10 kpc
+  change(name, "stars", 0.1);
+  await run(3);
+  assert.equal(figure(name), "Unavailable");
+  assert.equal(beside(name), "no valid circular-speed fit");
+  assert.equal(row(name, "No circular speed (model gaps)"), "6 plotted, 2 measured radii");
+  assert.equal(row(name, "Outermost speed here"), "27 km/s");
+  assert.match(paragraphs(name), /no inward circular orbit/);
+  choose("gravity", "einstein");
+  await run(3);
+  assert.match(figure(name), /km\/s/);
+});

@@ -21,10 +21,12 @@ const width = (v) => v.toFixed(v < 0.0995 ? 3 : 2);
 const spread = (label, more) => range(label, [0.15, 1, 0.05], 0.25, { text: (v) => v.toFixed(2), ...more });
 
 const ARGUMENT = {
-  same: "Once the two have parted, ask particle I for its position or for its momentum. Either answer tells what the same question would find on particle II, which nobody has touched. So II must have had both all along, said Einstein, Podolsky and Rosen, and a wave function, which cannot say both, leaves something out.",
-  other: "One number for II is worked out from I, and the other is measured on II itself. Together they are sharper than any wave function allows. Yet they do not say what comes next: after its momentum has been measured, nothing holds II any more to the place that I told of.",
+  same: "Once the two have parted, ask particle I for its position or for its momentum. For these settings the predicted errors, over separate groups of pairs, multiply to less than 0.5. In the ideal limit of certainty, Einstein, Podolsky and Rosen argued that II must have had both values all along. A wave function cannot say both.",
+  other: "One number for II is worked out from I, and the other is measured on II itself. For these settings their expected errors multiply to less than 0.5. They are not simultaneous predictions of both quantities on II: measuring II itself need not preserve its other quantity.",
+  independent: "At these spreads the two particles are separable and independent. A reading on I tells nothing about the value on II; their expected prediction-error product is at least 0.5.",
+  broad: "The source is entangled, but with these spreads and detector errors the expected prediction-error product is at least 0.5. These settings do not demonstrate the Reid EPR criterion; that does not mean the source has become separable.",
   values: "Here each pair sets out with a position and a momentum for both particles, and a detector only reads them. The white dot is what II carries, and the question put to I does not move it. All results come out as before. This is a theory of the kind that the authors believed in, and for positions and momenta of these pairs it works.",
-  classical: "These two start close together, but are not entangled. Position still tells of position. Momentum tells nothing, and with that the argument is gone: the two predictions together are no sharper than one wave function can be.",
+  classical: "These two start close together, but are not entangled. Position can still tell something of position. Momentum tells nothing, and the expected prediction-error product is at least 0.5.",
 };
 
 export default define({
@@ -62,16 +64,16 @@ export default define({
   readings: ({ counted, found, product, sigma, state }) => ({ pairs: counted, x: found.x.left, p: found.p.left, product, sigma, expected: state.product }),
   pictures: {
     stage: canvas(draw, {
-      label: "A source sends particle I to the left, where its position or its momentum is measured, and particle II to the right. Both are grey clouds until I is measured, and then II is a wave: a spike, or a long ripple. Below, position and momentum of particle II: a wide cloud that shrinks to an upright sliver when the position of I is read, and to a flat one when its momentum is. Beside it, how sharp each prediction is, against the curve below which no wave function can be.",
+      label: "A source sends particle I to the left, where its position or its momentum is measured, and particle II to the right. Both are grey clouds until I is measured, and then II shows its conditional state. Below, position and momentum of particle II: its cloud can narrow in the measured quantity when the reading on I is informative. Beside it, how sharp each prediction is, against the curve below which no wave function can be.",
     }),
     chart: canvas(chart, { label: "Two pictures of the results, a dot for each pair: the position of II against that of I, along a rising line, and the momentum of II against that of I, along a falling line" }),
   },
   words: [
     STORY,
-    "The curve on the other picture is the uncertainty relation. Any one wave function for II lies on it or above. What a position on I tells, and what a momentum on I tells, are each on or above it too. The two together lie far below.",
+    "The curve on the other picture is the uncertainty relation. Any one wave function for II lies on it or above. What a position on I tells, and what a momentum on I tells, are each on or above it too. The square can lie below the curve for sufficiently sharp correlations. Its position depends on the source and detector errors.",
   ],
   tell: ({ found, product, sigma, state, counted }, p) => ({
-    story: !entangled(p) ? ARGUMENT.classical : !same(p) ? ARGUMENT.other : quantum(p) ? ARGUMENT.same : ARGUMENT.values,
+    story: (!entangled(p) ? ARGUMENT.classical : p.dx * p.dp === 1 ? ARGUMENT.independent : state.product >= LEAST ? ARGUMENT.broad : !same(p) ? ARGUMENT.other : ARGUMENT.same) + (!quantum(p) ? " " + ARGUMENT.values : ""),
     figure: product && Math.min(found.x.n, found.p.n) > 4
       ? [product.toFixed(3), `± ${sigma.toFixed(3)}, both predictions' errors multiplied. A wave function needs at least 0.5`]
       : ["–", "both predictions' errors multiplied, once there are enough pairs. A wave function needs at least 0.5"],
@@ -91,7 +93,7 @@ export default define({
     ["What Bohr answered", "In the same year, under the same title: nothing pushes particle II, but the choice made at I decides which predictions about II can be made at all, and so what can be said of it. The words “without in any way disturbing” are not clear, he wrote, and so the conclusion does not follow."],
     ["What Bell added", "Values from the start give all the results here, because the Wigner function of these pairs is nowhere negative and can be read as odds for such values. So this lab cannot decide between the two stories. Other measurements can. With spins, as in the lab “Bell test”, no values from the start give the quantum results, and experiments side with quantum mechanics."],
     ["What is not as in the paper", "The paper's pairs have exactly x₂ − x₁ = x₀ and p₁ + p₂ = 0. That state cannot be normalised, so here both have a small spread and predictions are nearly certain, not quite. The test with a product of errors is not in the paper either: Margaret Reid gave it in 1989, for laboratories."],
-    ["The waves at the top", "Before a measurement neither particle has a wave function of its own, only the pair has. So each is a grey cloud with some of the waves in it that the pair is a sum of, and each wave has a partner of the same length in the other cloud. Measuring I projects the pair on what was found, and leaves II with a wave function: a spike if it was a position, and if it was a momentum a long ripple, the shorter the larger the momentum. Colour is its phase. With “Both values from the start” the two are dots, since there each is somewhere."],
+    ["The waves at the top", "For the pure entangled source before a measurement neither particle has a wave function of its own; at the separable endpoint each does. The classical source is a mixture. So each is a grey cloud with some of the waves in it that the pair is a sum of, and each wave has a partner of the same length in the other cloud. With the pure entangled source and perfect detectors, measuring I leaves II with a pure conditional wave function: a spike for a sharp position prediction or a rippling Gaussian for momentum. With noisy readings or a mixed source the picture represents a conditional density matrix instead. Colour is its phase. With “Both values from the start” the two are dots, since there each is somewhere."],
     ["The numbers", "ħ is 1. Results are drawn from the quantum probabilities, and particle II is where the two are when they are measured, with x₀ taken off. The grey cloud is the Wigner function of II, given what is known. The thin lines are two standard errors to each side of what a reading on I tells. The small circle in the corner has the size of the smallest cloud that a wave function can make."],
   ],
 });

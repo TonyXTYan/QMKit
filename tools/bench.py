@@ -188,7 +188,7 @@ def run(args):
                 out = subprocess.run([str(word) for word in command], stdout=subprocess.PIPE, text=True, env=os.environ | ONE_THREAD, cwd=ROOT)
                 if out.returncode:
                     raise SystemExit(f"{name} failed")
-                gather(done, name, track.digits, lines, json.loads(out.stdout))
+                gather(done, name, track.digits, lines, json.loads(out.stdout), turn=turn)
     result = {"schema": SCHEMA, "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "revision": revision(), "machine": machine(),
               "load": [before, load()], "policy": policy, "tracks": list(done.values())}
     if args.out:
@@ -200,16 +200,23 @@ def run(args):
     return 1 if disagreements(result) else 0
 
 
-def gather(done, name, digits, lines, said):
+def gather(done, name, digits, lines, said, turn=None):
     """Adds what a runner printed to what the rounds before gave."""
     track = done.setdefault(name, {"track": name, "runtime": said["runtime"], "tolerance": digits, "rows": []})
     rows = {row["case"]: row for row in track["rows"]}
+    if turn is None:
+        turn = max((len(row["checks"]) for row in rows.values()), default=0)
     for got in said["rows"]:
         case = lines[got["line"]]
         if case not in rows:
-            track["rows"].append(rows.setdefault(case, {"case": case, "calls": [], "samples_ms": [], "check": got["check"]}))
+            track["rows"].append(rows.setdefault(case, {"case": case, "calls": [], "samples_ms": [], "check": got["check"], "checks": []}))
         rows[case]["calls"].append(got["calls"])
         rows[case]["samples_ms"].append(got["samples_ms"])
+        checks = rows[case]["checks"]
+        if len(checks) > turn:
+            raise ValueError(f"{name} returned {case} twice in round {turn + 1}")
+        checks.extend([None] * (turn - len(checks)))
+        checks.append(got["check"])
 
 
 def revision():
@@ -242,18 +249,38 @@ def by_case(result):
 
 
 def disagreements(result):
-    """Checks that are further from those of the first track that has them than the digits of the two allow."""
+    """Check each round against the first track with that field, including finite checks on their own."""
     out = []
     digits = {track["track"]: track.get("tolerance") for track in result["tracks"]}
     for case, rows in by_case(result).items():
-        (first, right), *others = rows.items()
-        for name, row in others:
-            if None in (digits[first], digits[name]):
+        first = {}  # (round, field): the first finite value and its track
+        for name, row in rows.items():
+            if digits[name] is None:
                 continue
-            for key, value in (row.get("check") or {}).items():
-                want = right["check"].get(key)
-                if want is not None and not abs(value - want) <= max(digits[first], digits[name]) * max(1, abs(want)):
-                    out.append(f"{case}: {key} is {value:.12g} in {name} and {want:.12g} in {first}")
+            checks = row.get("checks", [row.get("check")])  # older schema 3 runs recorded only round one
+            if "checks" in row:
+                expected = result.get("policy", {}).get("rounds", len(row["samples_ms"]))
+                if len(checks) != expected or len(row["samples_ms"]) != expected:
+                    out.append(f"{case}: {name} returned checks in {len(row['samples_ms'])} of {expected} rounds")
+            expected_fields = set(row.get("check") or {})
+            for turn, check in enumerate(checks, 1):
+                if not isinstance(check, dict) or not check:
+                    out.append(f"{case}, round {turn}: {name} returned no checks")
+                    continue
+                for key in sorted(expected_fields - check.keys()):
+                    out.append(f"{case}, round {turn}: {name} omitted {key}")
+                for key, value in check.items():
+                    label = f"{case}, round {turn}"
+                    if not isinstance(value, (int, float)) or not math.isfinite(value):
+                        out.append(f"{label}: {key} is not finite in {name}: {value}")
+                        continue
+                    ref = first.get((turn, key))
+                    if ref is None:
+                        first[turn, key] = name, value
+                        continue
+                    other, want = ref
+                    if not abs(value - want) <= max(digits[other], digits[name]) * max(1, abs(want)):
+                        out.append(f"{label}: {key} is {value:.12g} in {name} and {want:.12g} in {other}")
     return out
 
 
@@ -293,7 +320,11 @@ def table(result):
     if apart:
         lines += ["", "**The tracks do not agree:**", "", *[f"- {line}" for line in apart]]
     elif checked > 1:
-        lines += ["", "The tracks give the same answers, within 1e-9 in double precision and 1e-5 in single."]
+        legacy = any("checks" not in row and len(row["samples_ms"]) > 1
+                     for track in result["tracks"] if track.get("tolerance") is not None for row in track["rows"])
+        lines += ["", "The recorded checks agree, within 1e-9 in double precision and 1e-5 in single."]
+        if legacy:
+            lines += ["Older runs recorded checks only in the first round; later rounds cannot be verified."]
     return "\n".join(lines)
 
 

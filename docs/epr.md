@@ -1,6 +1,6 @@
 # The EPR argument of 1935
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/epr/) pairs of particles fly apart. You measure the position or the momentum of one, and the same quantity of the other becomes predictable, although nobody has touched it. This is what [Einstein, Podolsky and Rosen](https://doi.org/10.1103/PhysRev.47.777) wrote about in Physical Review 47, 777 (1935), with position and momentum. The version with two spins, which the [Bell test](https://tonyxtyan.github.io/QMKit/demo/bell/) uses, came from David Bohm in 1951.
+In [the lab](https://tonyxtyan.github.io/QMKit/demo/epr/) pairs of particles fly apart. You measure the position or the momentum of one, and the same quantity of the other can become more predictable when the pair is correlated, although nobody has touched it. This is what [Einstein, Podolsky and Rosen](https://doi.org/10.1103/PhysRev.47.777) wrote about in Physical Review 47, 777 (1935), with position and momentum. The version with two spins, which the [Bell test](https://tonyxtyan.github.io/QMKit/demo/bell/) uses, came from David Bohm in 1951.
 
 This page has their argument, the pairs that the lab puts in place of theirs, and what has been said against it. The code is [`demos/parts/epr.js`](../demos/parts/epr.js). $\hbar$ is 1, and lengths are in any unit.
 
@@ -48,26 +48,26 @@ The product is 1/2 only at $q = 1$, where the two particles are not entangled. I
 
 ## What the pictures show
 
-**The waves at the top.** Before I is measured, neither particle has a wave function of its own. Each is a grey cloud that says where it may be. In it are a few of the waves that the pair is a sum of, as in the paper's equation (7): $e^{ipx_1}$ in the one cloud goes with $e^{-ipx_2}$ in the other, so both have the same length.
+**The waves at the top.** For the pure entangled source ($q < 1$ here), before I is measured neither particle has a wave function of its own. At $q=1$ their wave function factorises and a reading on I tells nothing of II; the classical source is a mixture of product states. Each is drawn as a grey cloud that says where it may be. For the entangled state the picture suggests a few of the waves that the pair is a sum of, as in the paper's equation (7): $e^{ipx_1}$ in the one cloud goes with $e^{-ipx_2}$ in the other, so both have the same length.
 
-A measurement of I is a projection. If I is found at $a$, or with the momentum $p$, then II is left with
+An ideal, noiseless measurement of I on the pure pair is a projection. If I is found at $a$, or with the momentum $p$, then II is left with
 
 ```math
 \psi(x_2) \propto \Psi(a, x_2) \qquad\text{or}\qquad \psi(x_2) \propto \int \Psi(x_1, x_2)\,e^{-ipx_1}\,dx_1,
 ```
 
-and $a$ or $p$ comes with the chance $\int|\cdot|^2dx_2$ of that, which is Born's rule. The first is a spike, a Gaussian as narrow as $\Delta x$. The second is a Gaussian as wide as II's cloud was, with a ripple $`e^{-ipx_2}`$: the larger the momentum, the shorter the ripple. The curve is the real part and its colour the phase. If II is left with no single wave function, as after a reading with an error, the wave in the cloud is $\rho(x, \bar x)$, its density matrix out from the middle, which is shorter than the cloud. How the waves spread in flight is left out.
+and $a$ or $p$ comes with the chance $\int|\cdot|^2dx_2$ of that, which is Born's rule. The first is a Gaussian of width $\Delta x$, narrow for strongly entangled pairs. The second is a Gaussian as wide as II's cloud was, with a ripple $`e^{-ipx_2}`$: the larger the momentum, the shorter the ripple. The curve is the real part and its colour the phase. If II is left with no single wave function, as can happen after a reading with an error, the wave in the cloud is $\rho(x, \bar x)$, its density matrix out from the middle, which is shorter than the cloud. How the waves spread in flight is left out.
 
 **II in phase space.** The grey cloud is the Wigner function of II, given what is known at that moment.
 
-- **Before I is measured** it is wide both ways. II has no wave function of its own.
-- **After** it is an upright sliver, or a flat one. Each is one wave function with $`\Delta x\,\Delta p = \frac12`$: narrower one way, and as wide as before the other way.
+- **Before I is measured** it is the marginal cloud. It is mixed for the entangled source but pure at the separable endpoint.
+- **After** with the pure source and noiseless readings the conditional cloud has $`\Delta x\,\Delta p = \frac12`$. It becomes narrower one way only if the reading was informative. With noisy readings or a mixed source the conditional cloud need not saturate that bound.
 - **The thin lines** are two standard errors to each side of the prediction, and the bright line is what II was then found to have.
 - **The circle** in the corner has the size of the smallest cloud there can be.
 
-**How sharp II can be.** Every wave function of II is a point on the curve $`\Delta x\,\Delta p = \frac12`$ or above it. The two slivers are on the curve. The square is the two predictions together, as they turned out over the pairs so far, and it lies below.
+**How sharp II can be.** Every wave function of II is a point on the curve $`\Delta x\,\Delta p = \frac12`$ or above it. The ideal pure conditional clouds are on the curve. The square is the errors of the two predictions over separate groups of pairs. The expected product lies below the curve only when the chosen source and detector errors satisfy the Reid criterion; sample estimates can fluctuate across it.
 
-**The other question to II.** Ask I for its position and II itself for its momentum, and you have two numbers for one particle, sharper together than any wave function. The uncertainty relation is not broken by that. It limits what can be predicted, and once the momentum of II has been measured, nothing is known any more about where II will be found next.
+**The other question to II.** Ask I for its position and II itself for its momentum, and you have two numbers for one particle. Their errors over many pairs can be sharper together than any one wave function allows, in the regime satisfying the Reid criterion. The uncertainty relation is not broken by that. It limits what can be predicted, and a subsequent measurement of position need not retain the precision inferred before the momentum measurement. The lab does not simulate that subsequent measurement.
 
 **No message.** Whatever is asked at I, the results at II alone have the same spread. What was asked shows only when the two lists are laid side by side.
 
