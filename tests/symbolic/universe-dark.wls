@@ -58,7 +58,7 @@ check["with M and E in units of m, no term with one h or two A is larger than th
 
 (* --- MOND --- *)
 law[f_] := Simplify[-4 Pi r^2 D[-acc^2/(8 Pi G) f[gg^2/acc^2], gg], gg > 0 && acc > 0 && r > 0];
-check["MOND's Lagrangian gives Newton's law for F(y) = y, and g^2 = a0 g_N for F(y) = 2/3 y^(3/2)", {law[# &], law[2/3 #^(3/2) &]} === {gg r^2/G, gg^2 r^2/(acc G)}];
+check["around a round mass MOND's Lagrangian gives Newton's law for F(y) = y, and g^2 = a0 g_N for F(y) = 2/3 y^(3/2)", {law[# &], law[2/3 #^(3/2) &]} === {gg r^2/G, gg^2 r^2/(acc G)}];
 
 (* --- the axion --- *)
 tilt = -(mu Cos[f - th/2] + md Cos[f + th/2]);

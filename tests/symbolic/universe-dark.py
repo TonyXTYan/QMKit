@@ -206,7 +206,7 @@ for name, F, law in (("Newton's law", lambda y: y, lambda g: g), ("g^2/a0 = g_N 
     density = -(a0**2) / (8 * sp.pi * G) * F(slope**2 / a0**2)
     # the equation for a mass M in the middle: 4 pi r^2 d(density)/dg + M = 0, by Gauss
     pulled = sp.simplify(-4 * sp.pi * r**2 * sp.diff(density, slope))
-    same(f"its Lagrangian gives {name}", pulled, r**2 * law(slope) / G)
+    same(f"around a round mass its Lagrangian gives {name}", pulled, r**2 * law(slope) / G)
 speed = sp.solve(sp.Eq(r**2 * (y / r) ** 2 / a0 / G, M), y)[0]  # y = v^2 = r g
 same("and v^4 = G M a0", speed**2, G * M * a0)
 

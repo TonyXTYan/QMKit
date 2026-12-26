@@ -25,7 +25,8 @@ import Mathlib.Tactic.IntervalCases
 * `einstein_line` : without extra dimensions that is at Planck's mass, `1/√G`. `scalar_line` : with Brans and Dicke's field and the measured `G`, `1/α` is larger by `1 + 1/(2ω + 3)`.
 * `cutoff` : among waves up to the energy `(m²M)^⅓` no term that a graviton's mass can bring is larger than the free waves themselves, if at least one part of it isn't the scalar one.
   `cutoff_reached` : those with one `h` or two `A` are just as large there. `cutoff_alone` : terms of the scalar part alone would be much larger, so a theory has to do without them to get that far.
-* `mond_slope`, `mond_newton`, `mond_deep` : the law `μ(g/a₀) g = g_N` from MOND's Lagrangian, with `μ = F'`. It is Newton's for `F(y) = y`, and `g² = a₀ g_N` for `F(y) = ⅔ y^{3/2}`.
+* `mond_slope`, `mond_newton`, `mond_deep` : how MOND's Lagrangian changes with the slope of `Φ`, from which `∇·(μ∇Φ) = 4πGρ` follows with `μ = F'`. Around a round mass Gauss's theorem makes that
+  `μ g = g_N`, which is taken as given here and doesn't hold for masses of any shape. It is Newton's law for `F(y) = y`, and `g² = a₀ g_N` for `F(y) = ⅔ y^{3/2}`.
 
 That each copy counts as much as the first is `Gravitons.fast_same`. That the scalar part alone can be left out in a consistent way is known (de Rham, Gabadadze and Tolley, 2010), and not proved here.
 -/
@@ -314,7 +315,8 @@ theorem mond_slope {F : ℝ → ℝ} {F' a G : ℝ} (ha : a ≠ 0) (v w : V) (hF
 /-- With `F(y) = y` the factor is 1, which is Newton's law. -/
 theorem mond_newton (y : ℝ) : HasDerivAt (fun y : ℝ => y) 1 y := hasDerivAt_id y
 
-/-- **Where gravity is weak**: with `F(y) = ⅔ y^{3/2}` the factor is `g/a₀`, so a pull that would be `g_N` is `g = √(a₀ g_N)`. -/
+/-- **Where gravity is weak**: with `F(y) = ⅔ y^{3/2}` the factor is `μ = g/a₀`. So around a round mass, where `μ g = g_N`, a pull that would be `g_N` is
+`g = √(a₀ g_N)`. -/
 theorem mond_deep {a g gN : ℝ} (ha : 0 < a) (hg : 0 < g) (hN : 0 ≤ gN) :
     HasDerivAt (fun y : ℝ => 2 / 3 * y ^ (3 / 2 : ℝ)) (g / a) (g ^ 2 / a ^ 2) ∧ (g / a * g = gN ↔ g = √(a * gN)) := by
   constructor

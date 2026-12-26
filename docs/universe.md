@@ -275,14 +275,14 @@ A group can go by any of its names in a file: Spin(10) is read as SO(10), and SO
 |---|---|---|---|
 | Einstein's action is that of a faint wave $h$, with $`g = \eta + \sqrt{32\pi G}\,h`$ | no | for a wave along one axis | for every wave |
 | A graviton has 2 states, and 5 with a mass | yes | yes | yes |
-| Newton's law from gravitons, and 4/3 of it with a mass | yes | yes | yes |
+| Newton's law from gravitons, and with a mass 4/3 of it at distances far below $1/m$ | yes | yes | yes |
 | $e^{-mr}/r$ is $`4\pi/(k^2 + m^2)`$ as waves | yes | yes | yes |
 | Brans and Dicke's field: $`1 + 1/(2\omega + 3)`$ at rest, nothing for light | yes, from its two equations | yes, from the action | yes, from the action |
 | Copies of the graviton pull alike at what is as fast as light | yes, in every number of dimensions | in four | in four |
 | Their number is $V_n(ER)^n$ | yes, in the limit | numbers | numbers |
 | The size of extra dimensions, and that $\alpha = 1$ once, between $M_D$ and $2M_D$ | yes | numbers | numbers |
 | A massive graviton's theory holds up to $(m^2M)^{1/3}$ | by counting powers | by counting powers | by counting powers |
-| MOND's law from its Lagrangian | yes | yes | yes |
+| MOND's Lagrangian, and around a round mass $g^2 = a_0g_N$ where gravity is weak | its slope, and the last step | yes | yes |
 | Dark matter leaves every scale level | yes, beside any matter | yes | no |
 | Which states have no electric charge, and which of these feel the Z boson | yes | numbers | numbers |
 | The axion's mass, $`m_af_a = \frac{\sqrt{m_um_d}}{m_u + m_d}m_\pi f_\pi`$ to lowest order | yes, from the energy of pions | yes | yes |

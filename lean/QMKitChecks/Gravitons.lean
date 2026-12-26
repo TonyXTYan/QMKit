@@ -14,7 +14,7 @@ Brans and Dicke's the term with `s` in `Scalar`, is expanded in `tests/symbolic/
 * `free_add` : what has to be 0 for the action to stand still is `push H − ½κ T`. `push_moved` : for a wave without a mass, other coordinates change nothing.
 * `heavy_iff`, `five_states`, `two_states` : a graviton with a mass is a wave without trace that has no part along `q`, with `E² − k² = m²`, and has five states. Without a mass it has two.
 * `light_pull`, `heavy_pull` : **how two bodies pull at each other**, whatever the coordinates, in any number of dimensions. `newton` : at rest that is `−4πGMM'/k²`, Newton's law, which
-  `PlanckLine.yukawa_wave` turns into `−GMM'/r`. `heavy_newton` : with a mass it is 4/3 of that, however small the mass.
+  `PlanckLine.yukawa_wave` turns into `−GMM'/r`. `heavy_newton` : with a mass and the same `G` in the action it is 4/3 of that at distances far below `1/m`, however small the mass.
 * `fast_same` : what has no trace, as light and all that is nearly as fast, is pulled alike by a graviton with a mass and without. So each copy that extra dimensions bring counts once.
 * `scalar_pull`, `scalar_rest`, `scalar_fast` : Brans and Dicke's field makes the pull at rest stronger by `1 + 1/(2ω + 3)`, and does nothing for what is that fast.
 -/
@@ -250,7 +250,7 @@ theorem newton {k M m κ G : ℝ} (hk : k ≠ 0) (hκ : κ ^ 2 = 32 * π * G) {H
   norm_num
   ring
 
-/-- **With a mass gravity is 4/3 as strong**, and fades with the distance `1/m`. However small the mass is, the 4/3 stays. -/
+/-- **With a mass gravity is 4/3 as strong** for the same `G` in the action, up to about the distance `1/m`, beyond which it fades. However small the mass is, the 4/3 stays. -/
 theorem heavy_newton {k μ M m κ G : ℝ} (hμ : μ ≠ 0) (hκ : κ ^ 2 = 32 * π * G) {H : Matrix (Fin 4) (Fin 4) ℝ}
     (hH : push (both ![0, 0, 0, k] ![0, 0, 0, -k]) (![0, 0, 0, -k] ⬝ᵥ ![0, 0, 0, k]) (μ ^ 2) H = (κ / 2) • rest M) :
     κ / 2 * trace (H * rest m) = -(4 / 3 * (4 * π * G * M * m)) / (k ^ 2 + μ ^ 2) := by
