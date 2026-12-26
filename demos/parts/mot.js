@@ -1,7 +1,7 @@
 // A magneto-optical trap, atom by atom: six beams of light on a line of width Γ, a field that grows from 0 in every direction, and atoms that are points and are
 // kicked by single photons. Lengths are in mm and times in ms, so speeds are in m/s. docs/laser-cooling.md derives it all and says where it stops being right.
 
-const { PI, cos, exp, floor, log, max, min, round, sin, sqrt } = Math;
+const { PI, abs, cbrt, cos, exp, floor, log, max, min, round, sin, sqrt } = Math;
 
 /** ħ, the Boltzmann constant and the atomic mass constant (CODATA 2022) in u, mm and ms, with temperatures in µK, and Bohr's magneton over ħ in rad/ms for a gauss. */
 export const HBAR = 6.350779953e-5;
@@ -142,31 +142,37 @@ export const best = (power) => ({ detuning: -sqrt(1 + 6 * power) / 2, ratio: sqr
 const stepOf = (line) => (0.2 * line.mass) / (HBAR * line.k * line.k);
 export const EDGE = 24; // mm: atoms come in here, and are lost beyond
 
-/** The fastest atom that is stopped if it comes along the middle of the beam from the left, in m/s, without the chance in the kicks. */
+/**
+ * Whether an atom that comes along the middle of the beam from the left at this speed is stopped before it is through, without the chance in the kicks. A step takes it no further than
+ * 0.15 mm and changes its speed by no more than 0.03 linewidths of Doppler shift. An atom that is still on its way after the last step has not been stopped.
+ */
+export function stops(light, speed) {
+  const { slow } = light.line;
+  let [x, v] = [-EDGE, speed];
+  for (let n = 0; n < 6000 && x < EDGE; n++) {
+    const push = light.push(x, v);
+    const dt = min(0.15 / v, (0.03 * slow) / max(abs(push), 1e-12));
+    v += push * dt;
+    x += v * dt;
+    if (v < 0.05 * slow) return true;
+  }
+  return false;
+}
+/** The fastest atom that is stopped, in m/s. */
 export function fastest(light) {
   const { line } = light;
-  const dt = 1.5 * stepOf(line);
-  const stops = (speed) => {
-    let [x, v] = [-EDGE, speed];
-    for (let n = 0; n < 4000 && x < EDGE; n++) {
-      v += light.push(x, v) * dt;
-      x += v * dt;
-      if (v < 0.05 * line.slow) return true;
-    }
-    return x < EDGE;
-  };
-  if (light.detuning >= 0 || !stops(0.1 * line.slow)) return 0;
-  let [low, high] = [0.1 * line.slow, 30 * line.slow];
+  if (light.detuning >= 0 || !stops(light, 0.1 * line.slow)) return 0;
+  let [low, high] = [0.1 * line.slow, 60 * line.slow];
   while (high - low > 0.02 * line.slow) {
     const mid = (low + high) / 2;
-    if (stops(mid)) low = mid;
+    if (stops(light, mid)) low = mid;
     else high = mid;
   }
   return low;
 }
 
 export const NEAR = 5; // mm: held is what is nearer to the middle than this, and slower than shifts the line by its own width
-const CELL = 0.5; // mm: helium atoms meet if they share a cell of this size
+const CELL = 0.06; // mm: helium atoms meet if they share a cell of this size, small beside any cloud
 
 /** The atoms, each a point that single photons push about. `random` is where all chance comes from, and each dot stands for `weight` atoms when they meet each other. */
 export class Cloud {
@@ -280,10 +286,12 @@ export class Cloud {
       }
     }
     if (!pairs || this.n < 2) return;
+    // Larger cells where a pair would be all but sure to go in one step: a chance that stays below a third is as good as a rate.
+    const cell = max(CELL, cbrt((3 * pairs.bright * this.weight * time) / 2));
     const cells = new Map();
     for (let i = 0; i < this.n; i++) {
-      const [a, b, c] = [0, 1, 2].map((k) => floor((this.at[6 * i + k] + 32) / CELL));
-      const key = a * 16384 + b * 128 + c;
+      const [a, b, c] = [0, 1, 2].map((k) => floor((this.at[6 * i + k] + 32) / cell));
+      const key = (a * 2048 + b) * 2048 + c;
       if (cells.has(key)) cells.get(key).push(i);
       else cells.set(key, [i]);
     }
@@ -296,7 +304,7 @@ export class Cloud {
           const [p, q] = [this.glow[i], this.glow[j]];
           // dn/dt = −βn² with β = 2K pₛpₚ + β₀pₛ² takes two atoms at a time, so each pair in a cell goes at β/V, times the atoms that a dot stands for.
           const beta = pairs.bright * (p * (1 - q) + q * (1 - p)) + pairs.dark * (1 - p) * (1 - q);
-          if (random() < (beta * this.weight * time) / CELL ** 3) gone.add(i).add(j);
+          if (random() < (beta * this.weight * time) / cell ** 3) gone.add(i).add(j);
         }
       }
     }

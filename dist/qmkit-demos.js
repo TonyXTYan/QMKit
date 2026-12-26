@@ -17765,7 +17765,7 @@ const m_demos_parts_mot_js = (() => {
 // A magneto-optical trap, atom by atom: six beams of light on a line of width Γ, a field that grows from 0 in every direction, and atoms that are points and are
 // kicked by single photons. Lengths are in mm and times in ms, so speeds are in m/s. docs/laser-cooling.md derives it all and says where it stops being right.
 
-const { PI, cos, exp, floor, log, max, min, round, sin, sqrt } = Math;
+const { PI, abs, cbrt, cos, exp, floor, log, max, min, round, sin, sqrt } = Math;
 
 /** ħ, the Boltzmann constant and the atomic mass constant (CODATA 2022) in u, mm and ms, with temperatures in µK, and Bohr's magneton over ħ in rad/ms for a gauss. */
 const HBAR = 6.350779953e-5;
@@ -17906,31 +17906,37 @@ const best = (power) => ({ detuning: -sqrt(1 + 6 * power) / 2, ratio: sqrt(1 + 6
 const stepOf = (line) => (0.2 * line.mass) / (HBAR * line.k * line.k);
 const EDGE = 24; // mm: atoms come in here, and are lost beyond
 
-/** The fastest atom that is stopped if it comes along the middle of the beam from the left, in m/s, without the chance in the kicks. */
+/**
+ * Whether an atom that comes along the middle of the beam from the left at this speed is stopped before it is through, without the chance in the kicks. A step takes it no further than
+ * 0.15 mm and changes its speed by no more than 0.03 linewidths of Doppler shift. An atom that is still on its way after the last step has not been stopped.
+ */
+function stops(light, speed) {
+  const { slow } = light.line;
+  let [x, v] = [-EDGE, speed];
+  for (let n = 0; n < 6000 && x < EDGE; n++) {
+    const push = light.push(x, v);
+    const dt = min(0.15 / v, (0.03 * slow) / max(abs(push), 1e-12));
+    v += push * dt;
+    x += v * dt;
+    if (v < 0.05 * slow) return true;
+  }
+  return false;
+}
+/** The fastest atom that is stopped, in m/s. */
 function fastest(light) {
   const { line } = light;
-  const dt = 1.5 * stepOf(line);
-  const stops = (speed) => {
-    let [x, v] = [-EDGE, speed];
-    for (let n = 0; n < 4000 && x < EDGE; n++) {
-      v += light.push(x, v) * dt;
-      x += v * dt;
-      if (v < 0.05 * line.slow) return true;
-    }
-    return x < EDGE;
-  };
-  if (light.detuning >= 0 || !stops(0.1 * line.slow)) return 0;
-  let [low, high] = [0.1 * line.slow, 30 * line.slow];
+  if (light.detuning >= 0 || !stops(light, 0.1 * line.slow)) return 0;
+  let [low, high] = [0.1 * line.slow, 60 * line.slow];
   while (high - low > 0.02 * line.slow) {
     const mid = (low + high) / 2;
-    if (stops(mid)) low = mid;
+    if (stops(light, mid)) low = mid;
     else high = mid;
   }
   return low;
 }
 
 const NEAR = 5; // mm: held is what is nearer to the middle than this, and slower than shifts the line by its own width
-const CELL = 0.5; // mm: helium atoms meet if they share a cell of this size
+const CELL = 0.06; // mm: helium atoms meet if they share a cell of this size, small beside any cloud
 
 /** The atoms, each a point that single photons push about. `random` is where all chance comes from, and each dot stands for `weight` atoms when they meet each other. */
 class Cloud {
@@ -18044,10 +18050,12 @@ class Cloud {
       }
     }
     if (!pairs || this.n < 2) return;
+    // Larger cells where a pair would be all but sure to go in one step: a chance that stays below a third is as good as a rate.
+    const cell = max(CELL, cbrt((3 * pairs.bright * this.weight * time) / 2));
     const cells = new Map();
     for (let i = 0; i < this.n; i++) {
-      const [a, b, c] = [0, 1, 2].map((k) => floor((this.at[6 * i + k] + 32) / CELL));
-      const key = a * 16384 + b * 128 + c;
+      const [a, b, c] = [0, 1, 2].map((k) => floor((this.at[6 * i + k] + 32) / cell));
+      const key = (a * 2048 + b) * 2048 + c;
       if (cells.has(key)) cells.get(key).push(i);
       else cells.set(key, [i]);
     }
@@ -18060,7 +18068,7 @@ class Cloud {
           const [p, q] = [this.glow[i], this.glow[j]];
           // dn/dt = −βn² with β = 2K pₛpₚ + β₀pₛ² takes two atoms at a time, so each pair in a cell goes at β/V, times the atoms that a dot stands for.
           const beta = pairs.bright * (p * (1 - q) + q * (1 - p)) + pairs.dark * (1 - p) * (1 - q);
-          if (random() < (beta * this.weight * time) / CELL ** 3) gone.add(i).add(j);
+          if (random() < (beta * this.weight * time) / cell ** 3) gone.add(i).add(j);
         }
       }
     }
@@ -18096,7 +18104,7 @@ class Cloud {
     };
   }
 }
-return { HBAR, KB, ATOMS, lineOf, Light, balance, best, EDGE, fastest, NEAR, Cloud };
+return { HBAR, KB, ATOMS, lineOf, Light, balance, best, EDGE, stops, fastest, NEAR, Cloud };
 })();
 
 // demos/parts/mot-rounds.js
@@ -18117,7 +18125,7 @@ const ROUNDS = {
   first: { words: "1 First catch", atom: "rubidium", load: 20, cool: 8, stream: 16, speed: 34, spread: 10, stars: [300, 800, 1150] },
   drift: { words: "2 Drifting laser", atom: "sodium", load: 20, cool: 8, stream: 16, speed: 55, spread: 14, wander: 1.8, stars: [250, 650, 950] },
   chase: { words: "3 Too fast", atom: "strontium", load: 30, cool: 6, bunch: 40, every: 6, speed: 190, spread: 4, pace: 0.07, stars: [150, 350, 480] },
-  metastable: { words: "4 Helium", atom: "helium", load: 20, cool: 8, stream: 20, speed: 55, spread: 14, weight: 3e5, stars: [80, 200, 350] },
+  metastable: { words: "4 Helium", atom: "helium", load: 20, cool: 8, stream: 20, speed: 55, spread: 14, weight: 1e5, stars: [80, 250, 480] },
   free: { words: "Free laboratory" },
 };
 const REST = 5; // how long the photograph of a show round stands
@@ -18137,7 +18145,7 @@ function pilot(id, since, { load }, drift) {
     return { detuning: mix(-3, -0.8), power: 6 * (0.03 ** late), gradient: 14 };
   }
   const far = id === "metastable" ? -7 : -4;
-  return { detuning: mix(far, -1) - 0.85 * drift, power: 5 * (0.04 ** late), gradient: mix(id === "metastable" ? 34 : 20, 14) };
+  return { detuning: mix(far, -1) - 0.85 * drift, power: 5 * (0.04 ** late), gradient: id === "metastable" ? mix(34, 7) : mix(20, 14) };
 }
 
 class Rounds {
@@ -19048,7 +19056,7 @@ const it_ = define({
     "Faint light, close to the line": { game: "free", atom: "rubidium", detuning: -0.6, power: 0.05, gradient: 12, speed: 6, stream: 6 },
     "Above the line": { game: "free", atom: "rubidium", detuning: 0.6, power: 1, gradient: 12, speed: 15, stream: 14 },
     "Hardly any field": { game: "free", atom: "sodium", detuning: -1.5, power: 1, gradient: 2, speed: 35, stream: 14 },
-    "Helium that destroys itself": { game: "free", atom: "helium", detuning: -3, power: 3, gradient: 40, speed: 35, stream: 25, weight: 3e5 },
+    "Helium that destroys itself": { game: "free", atom: "helium", detuning: -3, power: 3, gradient: 40, speed: 35, stream: 25, weight: 1e5 },
   },
   clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
   still: 17,
@@ -19129,7 +19137,7 @@ const it_ = define({
     ["Why it slows", "Light a little below the atom's frequency is shifted up onto it for an atom that flies towards the light. So that beam pushes more than the one from behind, and the atom slows down, whichever way it goes. Above the line it is the other way round, and the same light speeds atoms up."],
     ["Why it gathers", "The two coils make a field that is zero in the middle and grows from there. It shifts the atom's three lines apart, and light that turns the right way finds the line that brings the atom back closest. That is what makes this a trap, and it is why the band in the lower picture leans."],
     ["How cold", "The kicks never stop, so the atoms never rest. Friction and kicks balance at kT = ħΓ(1 + 6s + 4δ²)/8|δ|, with s the power of each beam against saturation and δ the frequency in linewidths from the line. The lowest is ħΓ/2, for faint light half a linewidth below the line: 146 µK for rubidium. That is the Doppler limit, and more points are given the closer a cloud comes to it."],
-    ["Helium", "Metastable helium carries 20 eV inside. When two such atoms meet they may both be lost, and far more often while light excites them. The rates are measured ones, by Tol and others and Stas and others. Hold the cloud wide and the light far from the line, as laboratories do, and cool it only at the end. The light of helium is infrared, so it is drawn here in the colour of the lines."],
+    ["Helium", "Metastable helium carries 20 eV inside. When two such atoms meet they may both be lost, and far more often while light excites them. The rates are measured ones, by Tol and others and Stas and others. A small, bright cloud destroys itself. So hold it wide with the light far from the line, as laboratories do, and turn the field down when you cool it at the end. The light of helium is infrared, so it is drawn here in the colour of the lines."],
     ["The lower picture", "Every atom's speed towards the right against its place. In the two bands an atom's speed brings the light onto its line, and it is pushed back hard: down in the upper band and up in the lower one, as the small arrows say. The triangle at the left edge marks the fastest atom that would be stopped by the light as it is now, on its way through the middle of the beams."],
     ["What is left out", "Real rubidium and sodium get colder than this, because their ground state has several sublevels that patterns of polarisation can use. That was a surprise when it was found in 1988. They also have a second ground state, from which a second laser has to bring them back. Atoms in a large cloud push each other apart with the light that they scatter. None of the three is here. The atoms have one ground state, and one dot does not feel the next, except for helium's losses."],
     ["How good the push is", "For an atom at rest it is exact. For moving ones the rule for which beams saturate the atom together goes between two limits that are right. Held against the optical Bloch equations for a line of atoms in two beams, the push is off by 1% to 10% of the strongest one, more for more power. Clouds of 300 dots have the temperatures that the theory gives, within 3% for rubidium. Sodium and strontium do as well."],

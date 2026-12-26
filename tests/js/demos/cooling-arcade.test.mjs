@@ -8,7 +8,7 @@ import { $, parse, run as pass, settle } from "../page.mjs";
 import { mount, run } from "../../../demos/index.js";
 import { defaults } from "../../../demos/kit/define.js";
 import { randomFrom } from "../../../demos/kit/run.js";
-import { ATOMS, Cloud, Light, balance, fastest, lineOf } from "../../../demos/parts/mot.js";
+import { ATOMS, Cloud, Light, balance, fastest, lineOf, stops } from "../../../demos/parts/mot.js";
 import { ROUNDS, Rounds, starsOf, worth } from "../../../demos/parts/mot-rounds.js";
 import { plan } from "../../../demos/parts/mot-view.js";
 import { cooling } from "../../../js/qmkit.js";
@@ -74,22 +74,36 @@ test("the fastest atom that is stopped: more for more light, none above the line
   };
   assert.ok(held(0.95 * reach(set)) > 36 && held(1.08 * reach(set)) < 4, `${held(0.95 * reach(set))}, ${held(1.08 * reach(set))}`);
 });
-test("pairs of helium atoms vanish at the rate that was measured, and other atoms do not", () => {
-  const lost = (name) => {
-    const light = new Light(lineOf(name), still);
-    let atoms = 0;
-    for (let i = 0; i < 300; i++) {
-      const cloud = new Cloud(light, randomFrom(i));
-      cloud.weight = (1e-3 * 0.125) / (1.6e-10 * cloud.dt); // each pair in the dark: a chance of 1 in 1000
-      for (let k = 0; k < 100; k++) cloud.add(0.2, 0.2, 0.2, 0, 0, 0);
-      cloud.run(1, true);
-      atoms += cloud.lost.pairs / 300;
-      assert.equal(cloud.n, 100 - cloud.lost.pairs);
-    }
-    return atoms;
+test("an atom that is still flying is not taken for one that is stopped", () => {
+  // Faint light and hardly any field: a helium atom at 20 m/s crosses it with nearly all its speed.
+  const line = lineOf("helium");
+  const light = new Light(line, { detuning: -0.5, power: 0.02, gradient: 2, waist: 10 });
+  const ends = (v) => {
+    let x = -24;
+    for (const dt = 1e-4; x < 24 && v > 0.05 * line.slow; x += v * dt) v += light.push(x, v) * dt;
+    return v;
   };
-  near(lost("helium"), 9.9 * 0.95, 0.9, "both of each pair, less those who are already gone,");
-  assert.equal(lost("rubidium"), 0);
+  const reach = fastest(light);
+  assert.ok(ends(21) > 20.9 && !stops(light, 21));
+  assert.ok(ends(0.97 * reach) <= 0.05 * line.slow && ends(1.03 * reach) > line.slow, `${reach}`);
+});
+test("pairs of helium atoms vanish at the rate that was measured, however small the cloud is, and other atoms do not", () => {
+  // dN/dt = −β ∫n², and for a bell curve of width σ that is −βN²/(4π)^{3/2}σ³.
+  for (const [name, size, weight] of [["helium", 0.12, 3e5], ["helium", 0.3, 5e6], ["rubidium", 0.12, 3e5]]) {
+    const light = new Light(lineOf(name), still);
+    const random = randomFrom(7);
+    const bell = () => size * Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    let [share, tries, many] = [0, 300, 400];
+    for (let i = 0; i < tries; i++) {
+      const cloud = new Cloud(light, random, { weight });
+      for (let k = 0; k < many; k++) cloud.add(bell(), bell(), bell(), 0, 0, 0);
+      cloud.run(50, true);
+      assert.equal(cloud.n, many - cloud.lost.pairs);
+      share += cloud.lost.pairs / tries;
+    }
+    const wanted = name === "helium" ? (1.6e-10 * weight * 50 * new Cloud(light, random).dt * many * (many - 1)) / ((4 * Math.PI) ** 1.5 * size ** 3) : 0;
+    near(share, wanted, 0.2 * wanted + 1e-9, `${name}, ${size} mm`);
+  }
 });
 
 // --- the rounds -------------------------------------------------------------------------------------------------------------------------------

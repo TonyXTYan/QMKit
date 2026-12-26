@@ -14,7 +14,7 @@ export const ROUNDS = {
   first: { words: "1 First catch", atom: "rubidium", load: 20, cool: 8, stream: 16, speed: 34, spread: 10, stars: [300, 800, 1150] },
   drift: { words: "2 Drifting laser", atom: "sodium", load: 20, cool: 8, stream: 16, speed: 55, spread: 14, wander: 1.8, stars: [250, 650, 950] },
   chase: { words: "3 Too fast", atom: "strontium", load: 30, cool: 6, bunch: 40, every: 6, speed: 190, spread: 4, pace: 0.07, stars: [150, 350, 480] },
-  metastable: { words: "4 Helium", atom: "helium", load: 20, cool: 8, stream: 20, speed: 55, spread: 14, weight: 3e5, stars: [80, 200, 350] },
+  metastable: { words: "4 Helium", atom: "helium", load: 20, cool: 8, stream: 20, speed: 55, spread: 14, weight: 1e5, stars: [80, 250, 480] },
   free: { words: "Free laboratory" },
 };
 const REST = 5; // how long the photograph of a show round stands
@@ -34,7 +34,7 @@ function pilot(id, since, { load }, drift) {
     return { detuning: mix(-3, -0.8), power: 6 * (0.03 ** late), gradient: 14 };
   }
   const far = id === "metastable" ? -7 : -4;
-  return { detuning: mix(far, -1) - 0.85 * drift, power: 5 * (0.04 ** late), gradient: mix(id === "metastable" ? 34 : 20, 14) };
+  return { detuning: mix(far, -1) - 0.85 * drift, power: 5 * (0.04 ** late), gradient: id === "metastable" ? mix(34, 7) : mix(20, 14) };
 }
 
 export class Rounds {

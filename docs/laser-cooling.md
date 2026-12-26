@@ -214,6 +214,8 @@ For helium the theory of slow atoms is not enough. One photon gives it a twentie
 
 with $\pi_p$ the share of excited atoms and $\pi_s = 1 - \pi_p$. The lab takes $K = 10^{-7}$ cm³/s, measured by Tol and others between 5 and 30 MHz below the line with an error of 40%, and $\beta_0 = 1.6\cdot10^{-10}$ cm³/s from what Stas and others found without light. This is why real traps for helium are run tens of linewidths below the line, with a large and thin cloud.
 
+Two dots can meet if they share a cell of 0.06 mm, and go together with the chance that this gives for the atoms they stand for. With more than a million atoms to a dot the cells grow, and small clouds lose too few.
+
 **Capture.** The lab marks the fastest atom that is stopped on its way through the middle of the beams, without chance in the kicks. For rubidium at 12 G/cm and with beams of 10 mm it is 30 m/s for $\delta = -2\gamma$ and $s = 1$, and 56 m/s for $-7\gamma$ and $s = 5$. A gas at room temperature has few atoms that slow, and those few are what a trap fills from.
 
 ## What is left out
