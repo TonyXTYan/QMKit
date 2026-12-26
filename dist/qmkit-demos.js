@@ -17744,7 +17744,7 @@ function pathOf(noise, start, end, steps) {
 // --- one qubit at a time -------------------------------------------------------------------------------------------------------------------
 
 const LUCK = { qubits: 400, steps: 240 };
-const EACH = 6; // numbers for each qubit and step: four from a normal distribution, for its turns, and two even ones, for its jumps
+const EACH = 8; // numbers for each qubit and step: four from a normal distribution, for its turns, and four even ones, for its jumps
 /** Turns `n` about the unit axis `u` by an angle. */
 function turned(n, u, angle) {
   const [c, s] = [cos(angle), sin(angle)];
@@ -17765,18 +17765,28 @@ function throwLuck(random) {
       luck[q + k] = r * cos(a);
       luck[q + k + 1] = r * sin(a);
     }
-    luck[q + 4] = random();
-    luck[q + 5] = random();
+    for (let k = 4; k < EACH; k++) luck[q + k] = random();
   }
   return luck;
+}
+
+/**
+ * How far noise from all sides turns a qubit about each axis, as a variance, so that the average of all shrinks by e^{−a}. A turn by the length of a vector of three
+ * such numbers takes the average to ⅓(1 + 2(1 − v)e^{−v/2}), which is e^{−a} for v = a only as long as a is small.
+ */
+function shakeOf(a) {
+  let v = a;
+  for (let k = 0; k < 4; k++) v += ((1 + 2 * (1 - v) * exp(-v / 2)) / 3 - exp(-a)) / (exp(-v / 2) * (1 - v / 3)); // Newton's
+  return v;
 }
 
 /**
  * Qubits that each stay pure, and whose average is the arrow of `imageOf`. Noise in the phase and noise from all sides turn each one by small
  * random angles. A qubit that loses its energy does so in one jump that gives off a quantum, and as long as none has come, 1 gets less likely.
  *
- * The luck is thrown once, so that a time always shows the same qubits, and they move only a little when a setting does. Each of the steps has the
- * right average for each kind of noise. Where two kinds that do not commute act together, they take turns, half of the turning before and half after.
+ * The luck is thrown once, so that a time always shows the same qubits, and they move only a little when a setting does. For each kind of noise by itself
+ * the average is right at every time, within a step too, but for the luck. Where kinds that do not commute act together they take turns, the outer ones in
+ * halves: a leak, the turning, the blur, the turning and the leak. That is off by the square of a step, less than 0.01 for all that the lab can be set to.
  */
 class Single {
   /** `luck` is from `throwLuck`. They all start at the place `from`, and at `end` the luck runs out. */
@@ -17793,18 +17803,19 @@ class Single {
     const rest = steps - whole;
     return rest > 1e-6 ? this.#step(this.rows[whole], whole, rest) : this.rows[whole].slice();
   }
-  /** The share `part` of step k. The same luck counts for all of it, so a qubit moves evenly through a step, and a jump stays done. */
+  /** The share `part` of step k. The same luck counts for all of it, and random turns grow as the root of the time, so a jump stays done. */
   #step(from, k, part) {
     const { noise: { dephase = 0, depolarise = 0, damp = 0, warm = 0, turning = 0 }, dt, count, luck, axis } = this;
     const out = new Float32Array(from.length);
     const swing = -PI * turning * dt * part; // half of it
-    const blur = sqrt(2 * dephase * dt) * part;
-    const shake = sqrt(depolarise * dt) * part;
-    const lost = 1 - exp(-damp * dt * part);
+    const blur = sqrt(2 * dephase * dt * part);
+    const shake = sqrt(shakeOf(depolarise * dt * part));
+    const lost = 1 - exp((-damp * dt * part) / 2); // in each half
     const kept = sqrt(1 - lost);
     for (let i = 0; i < count; i++) {
       const q = (k * LUCK.qubits + i) * EACH;
       let n = [from[3 * i], from[3 * i + 1], from[3 * i + 2]];
+      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 4], luck[q + 5]);
       if (swing) n = turned(n, [0, 0, 1], swing);
       if (blur) n = turned(n, axis, blur * luck[q]);
       if (shake) {
@@ -17812,8 +17823,8 @@ class Single {
         const long = hypot(...v) || 1;
         n = turned(n, v.map((a) => a / long), shake * long);
       }
-      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 4], luck[q + 5]);
       if (swing) n = turned(n, [0, 0, 1], swing);
+      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 6], luck[q + 7]);
       const size = hypot(...n) || 1; // rounding errors only
       out.set([n[0] / size, n[1] / size, n[2] / size], 3 * i);
     }
@@ -17834,7 +17845,7 @@ const meanOf = (points) => {
   points.forEach((v, q) => (sum[q % 3] += v));
   return sum.map((v) => (3 * v) / points.length);
 };
-return { AXES, jumpsOf, turningBy, imageOf, arrowOf, moved, volumeOf, pointAt, pathOf, LUCK, throwLuck, Single, meanOf };
+return { AXES, jumpsOf, turningBy, imageOf, arrowOf, moved, volumeOf, pointAt, pathOf, LUCK, throwLuck, shakeOf, Single, meanOf };
 })();
 
 // demos/parts/ball-image.js
@@ -18259,21 +18270,54 @@ function rest({ id, noise }) {
   return "";
 }
 
+/** What becomes of the whole ball, or of single qubits, with the settings as they are. */
 const WHOLE = {
   dephase: ({ axis, turning }) => (axis === "z" || turning === 0
     ? `Dephasing squeezes the ball to a needle along ${axis}. ${axis === "z" ? "Only the phase between 0 and 1 is lost, so no state moves up or down, and 0 and 1 themselves are left alone." : `States along ${axis} are left alone, and the phase between them is lost.`}`
     : `The noise is about ${axis}, but the qubit turns about z, so no axis is safe any more and the ball shrinks to its middle.`),
   depolarise: () => "Depolarising noise comes from all sides alike. The ball stays round and shrinks to its centre, where nothing is known of the qubit.",
   damp: ({ warm }) => (warm === 0
-    ? "Amplitude damping lets the energy leak away. The whole ball is drawn up to the state 0, so every state ends pure, although it was mixed on the way."
+    ? "Amplitude damping lets the energy leak away. The whole ball is drawn up to the state 0, so every state ends pure, although nearly all are mixed on the way."
     : `With warm surroundings the qubit also takes energy in, so the ball settles at a point ${warm > 0.495 ? "in the middle" : "below the pole"}, which is a mixture.`),
 };
 const ONES = {
-  dephase: "Each qubit wanders round the axis by itself, always on the surface. Once they point every way round, their average has no phase left.",
-  depolarise: "Each qubit takes small random turns about every axis. They spread over the whole surface, and the average of all directions is the centre.",
+  dephase: ({ axis, turning }) => (axis === "z" || turning === 0
+    ? "Each qubit wanders round the axis by itself, always on the surface. Once they point every way round, their average has no phase left."
+    : `Each qubit wanders round ${axis} by itself while all of them turn about z. That spreads them over the whole surface, and the average of all directions is the centre.`),
+  depolarise: () => "Each qubit takes small random turns about every axis. They spread over the whole surface, and the average of all directions is the centre.",
   damp: ({ warm }) => `As long as a qubit gives off nothing, it creeps up, because that makes 1 less likely. Once it gives off its quantum it jumps to 0.${warm > 0 ? " Warm surroundings make some jump back to 1." : " Some never jump and only creep, but all end at 0, so their average is pure."}`,
 };
-const told = (it, p) => (typeof it === "function" ? it(p) : it);
+/** The same for one of three, in a few words. */
+const EACH = {
+  dephase: ({ axis, turning }) => (axis === "z" || turning === 0 ? `dephasing squeezes it to a needle along ${axis}` : "dephasing shrinks it to its centre, because the qubit turns"),
+  depolarise: () => "depolarising shrinks it to its centre",
+  damp: ({ warm }) => (warm === 0 ? "amplitude damping draws it up to the state 0" : `amplitude damping takes it to ${warm > 0.495 ? "the centre" : "a point below the state 0"}, because the surroundings are warm`),
+};
+const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
+const capital = (words) => words[0].toUpperCase() + words.slice(1);
+
+/** The story under the picture, from the rates and settings that it is drawn with. */
+function storyOf(balls, { show, edge, rest: levels }) {
+  const ones = show === "qubits";
+  const [{ id, noise }] = balls;
+  const still = ones ? ["the qubits only turn, and stay as pure as they were", "nothing happens to them"] : ["the ball only turns, and stays as large as it was", "nothing happens to it"];
+  const quiet = `Without noise ${still[noise.turning > 0 ? 0 : 1]}.`;
+  let story;
+  if (id === "together") {
+    const on = RATES.filter((name) => noise[name] > 0);
+    if (!on.length) story = quiet;
+    else if (on.length === 1) story = (ones ? ONES : WHOLE)[on[0]](noise);
+    else story = `${capital(listed(on.map((name) => NAMES[name].toLowerCase())))} act on the same qubit, each at its own rate.${noise.damp > 0 ? " Real qubits are like that: energy leaks out, and the phase is blurred besides." : ""}`;
+  } else if (balls.length === 1) story = noise[id] > 0 ? (ones ? ONES : WHOLE)[id](noise) : quiet;
+  else if (ones) story = "Every dot is one qubit, and it stays pure: it never leaves the surface. The arrow is their average, and only that can get shorter. Each kind of noise sends the dots its own way.";
+  else {
+    const on = balls.filter((it) => it.noise[it.id] > 0);
+    const off = balls.filter((it) => !(it.noise[it.id] > 0));
+    story = `Every ball began full, with all states in it. ${on.length ? `${capital(listed(on.map((it) => EACH[it.id](it.noise))))}.` : ""}${off.length ? `${on.length ? " " : ""}${capital(listed(off.map((it) => NAMES[it.id].toLowerCase())))} ${off.length > 1 ? "are" : "is"} switched off.` : ""}`;
+  }
+  if (ones || edge !== "soft") return story;
+  return `${story} The cloud shows how many states lie where. ${levels === 2 ? "With 2 levels in the rest they began spread evenly through the ball, and the cloud pales to its rim because there is less of the ball to look through." : "It has no edge, because few of them began nearly pure."}`;
+}
 
 const START = { polar: 115, azimuth: 75 };
 const it_ = define({
@@ -18319,7 +18363,7 @@ const it_ = define({
       home: () => ({ yaw: 2.04, pitch: 0.3 }), // x comes towards you and y goes to the right, as on the board of gate-noughts.js,
       low: -1.2,
       high: 1.2,
-      label: "Bloch balls, one for each kind of noise, each with an arrow for the state it started from. Dephasing squeezes the ball to a needle, depolarising shrinks it to its centre, and amplitude damping draws it up to the state 0. The ring at the start can be dragged. Arrow keys turn the view.",
+      label: "Bloch balls, one for each kind of noise, each with an arrow for the state it started from. What the noise has done to each is told in the words beside it. The ring at the start can be dragged. Arrow keys turn the view.",
       scroll: "free",
       hand: {
         scroll: "free",
@@ -18361,14 +18405,10 @@ const it_ = define({
   tell: ({ balls }, params) => {
     const alone = balls.length === 1 ? balls[0] : null;
     const ones = params.show === "qubits";
-    const together = "All three act on the same qubit, each at its own rate. Real qubits are like that: energy leaks out, and the phase is blurred besides.";
-    const three = ones
-      ? "Every dot is one qubit, and it stays pure: it never leaves the surface. The arrow is their average, and only that gets shorter. The three kinds of noise send the dots different ways."
-      : "Every ball began full, with all states in it. Dephasing squeezes it to a needle, depolarising shrinks it to its centre, and amplitude damping draws it up to the state 0.";
     return {
-      story: !ones && params.edge === "soft" ? `${!alone ? three : alone.id === "together" ? together : told(WHOLE[alone.id], alone.noise)} The cloud shows how many states lie where, and has no edge because few of them are nearly pure.` : !alone ? three : alone.id === "together" ? together : told((ones ? ONES : WHOLE)[alone.id], alone.noise),
+      story: storyOf(balls, params),
       figure: alone ? [alone.length.toFixed(2), "length of the arrow, 1 for a pure state"] : [balls.map(({ length }) => length.toFixed(2)).join(" · "), "length of the arrow in each ball"],
-      key: `Length of the arrow against time. 1 is a pure state.${balls.some(({ id, noise }) => id === "damp" && noise.warm === 0 && noise.damp > 0) ? " Under amplitude damping it comes back." : ""}`,
+      key: `Length of the arrow against time. 1 is a pure state.${balls.some(({ id, noise, lengths }) => id === "damp" && noise.warm === 0 && noise.damp > 0 && min(...lengths) < 0.995) ? " Under amplitude damping it comes back." : ""}`,
       rows: [
         ...balls.map(({ id, purity }) => [balls.length > 1 ? `Purity: ${NAMES[id].toLowerCase()}` : "Purity, Tr ρ²", percent(purity)]),
         ...(ones ? balls.map(({ id, mean, arrow }) => [balls.length > 1 ? `Average of the dots is off by: ${NAMES[id].toLowerCase()}` : "Average of the dots is off by", hypot(...mean.map((v, k) => v - arrow[k])).toFixed(3)])
@@ -18379,7 +18419,7 @@ const it_ = define({
   },
   notes: [
     ["The model", "One qubit with the state 0, at the top, as its ground state, and the master equation dρ/dt = −(i/ħ)[H, ρ] + Σ (LρL† − ½{L†L, ρ}). Dephasing at the rate Γ has L = √(Γ/2) σz, depolarising √(Γ/4) times each of σx, σy and σz, and damping L = √Γ |0⟩⟨1|. With these factors, a share 1 − e^(−Γt) of what each kind takes is gone after a time t."],
-    ["Sharp edge or soft cloud", "The sharp shape is exact: every state of the ball has come to some point of it, and no state lies outside. It doesn't say how likely each is, because that depends on how the states were made. The soft cloud takes one answer that is natural. Let the qubit be a part of a larger system, whose other part has K levels, and let that system be in a pure state picked at random. The states of the qubit then have the density (1 − r²)^(K−2) in the ball. It is 0 at the surface, close to a bell curve for K = 6 or more, and even for K = 2. Noise carries it along like the ball itself. The thickest place is always drawn equally bright."],
+    ["Sharp edge or soft cloud", "The sharp shape is exact: every state of the ball has come to some point of it, and no state lies outside. It doesn't say how likely each is, because that depends on how the states were made. The soft cloud takes one answer that is natural. Let the qubit be a part of a larger system, whose other part has K levels, and let that system be in a pure state picked at random. The states of the qubit then have the density (1 − r²)^(K−2) in the ball. For K = 2 that fills the ball evenly. For more it is 0 at the surface, and from K = 6 or so it is close to a bell curve. Noise carries it along like the ball itself. The thickest place is always drawn equally bright."],
     ["What happens to the arrow", "Write p = 1 − e^(−Γt). Dephasing: (x, y, z) → ((1−p)x, (1−p)y, z). Depolarising: (1−p)(x, y, z). Damping: (√(1−p) x, √(1−p) y, 1 − (1−p)(1−z)). Each is linear, so the ball turns into an ellipsoid, and damping also moves its middle."],
     ["Mixed on the way, pure at the end", "Damping starts and ends with a pure state. From the state 1 the arrow goes straight up through the centre: there it is as likely to have decayed as not, and nobody knows which. So the length of the arrow, or the purity ½(1 + r²), says how much is known of the state, and not how far decoherence has come."],
     ["T₁ and T₂", "Damping alone has T₁ = 1/Γ and T₂ = 2T₁, since the phase fades half as fast as the energy. Dephasing shortens T₂ and leaves T₁ alone: 1/T₂ = 1/2T₁ + 1/Tφ. So T₂ can't be longer than 2T₁. In the ball: damping can't draw it up without squeezing it at least that much, or some states would come out of the ball."],
@@ -18387,7 +18427,7 @@ const it_ = define({
     ["Why this isn't always random", "The dots make decoherence look like ignorance. It can also come from entanglement: the surroundings take a record of the qubit, and nothing random happens to the two together. The qubit by itself then has the same ρ, and the same arrow."],
     ["Colours and names", "The colour is the phase between 0 and 1: pink along +x, gold along +y, green along −x and blue along −y. It pales towards the axis, where there is no phase left. x comes towards you and y goes to the right at first. |0⟩ is |↑z⟩ and |1⟩ is |↓z⟩."],
     ["Next to the other labs", "Qubits decohering follows one state of up to 40 qubits, as a Wigner function on the ball. Bloch sphere has a single qubit driven by pulses. Here all states of one qubit are in the picture at once."],
-    ["How it is worked out", "The library solves the master equation for four matrices, σx, σy, σz and 1. As noise is linear, they fix what becomes of every state. The dots take 240 steps in a run, and each step has the right average."],
+    ["How it is worked out", "The library solves the master equation for four matrices, σx, σy, σz and 1. As noise is linear, they fix what becomes of every state. The dots take 240 steps in a run. For each kind of noise by itself their average is right at every time, but for the luck of so few. Where kinds act together that disturb each other, the steps add an error of less than 0.01."],
   ],
 });
 
@@ -18413,30 +18453,39 @@ const SAYS = {
   qubits: "Each dot is one qubit, and the arrow is their average",
 };
 
-/** Where the balls go: one row, one column, or two and one, whichever leaves them largest. */
+/**
+ * Where the balls go: one row, one column, or two and one, whichever leaves them largest. A picture too low for words as well is `bare`: it has balls and nothing
+ * else, between the rows of buttons, or behind them if they leave no room at all.
+ */
 function layoutOf(count, { w, h, room = 0, head = 0 }) {
-  const [top, high] = [head + 22, h - room - head - 26]; // under a line of words
-  const words = w < 520 ? 36 : 42; // under each ball
-  const ways = count === 1 ? [[1]] : [[3], [2, 1], [1, 1, 1]];
-  const [radius, rows] = ways.map((rows) => {
-    const cell = [w / max(...rows), high / rows.length];
-    return [min(cell[0] / 2 / 1.16, (cell[1] - words) / 2 / 1.24, 210), rows];
-  }).reduce((a, b) => (b[0] > a[0] * 1.02 ? b : a));
-  const cell = high / rows.length;
-  return {
-    radius, line: head + 15,
-    balls: rows.flatMap((n, j) => Array.from({ length: n }, (_, i) => {
-      // Not all the way to the edges of a wide picture.
-      const wide = min(w / n, radius * 2.9);
-      const middle = top + j * cell + cell / 2;
-      return { x: w / 2 + (i - (n - 1) / 2) * wide, y: middle - words / 2, words: middle - words / 2 + radius * 1.24 };
-    })),
+  const lay = (top, high, words) => {
+    const [radius, rows] = (count === 1 ? [[1]] : [[3], [2, 1], [1, 1, 1]]).map((rows) => {
+      const cell = [w / max(...rows), high / rows.length];
+      return [min(cell[0] / 2 / 1.16, (cell[1] - words) / 2 / 1.24, 210), rows];
+    }).reduce((a, b) => (b[0] > a[0] * 1.02 ? b : a));
+    const cell = high / rows.length;
+    return {
+      radius, line: head + 15, bare: words === 0,
+      balls: rows.flatMap((n, j) => Array.from({ length: n }, (_, i) => {
+        // Not all the way to the edges of a wide picture.
+        const wide = min(w / n, radius * 2.9);
+        const middle = top + j * cell + cell / 2;
+        return { x: w / 2 + (i - (n - 1) / 2) * wide, y: middle - words / 2, words: middle - words / 2 + radius * 1.24 };
+      })),
+    };
   };
+  // Under a line of words, and with some under each ball.
+  const full = lay(head + 22, h - room - head - 26, w < 520 ? 36 : 42);
+  if (full.radius >= 12) return full;
+  const between = lay(head, h - room - head, 0);
+  if (between.radius >= 6) return between;
+  const all = lay(0, max(h, 1), 0);
+  return { ...all, radius: max(all.radius, 0.2) };
 }
 
 function draw(c, state) {
   const { frame: { balls, start: from, t, end }, params, angle, theme, w, keep, hands } = state;
-  const { radius, balls: places, line } = layoutOf(balls.length, state);
+  const { radius, balls: places, line, bare } = layoutOf(balls.length, state);
   const small = radius < 80;
   keep.skins ??= {};
   const starts = [];
@@ -18453,7 +18502,7 @@ function draw(c, state) {
       circlesRound(c, ball, theme, image, !soft);
     }
     disc(c, ball.x, ball.y, radius, null, theme.veil(0.32), 1);
-    ends(c, ball, theme, params.names === "all", small ? 13 : 16);
+    if (!bare) ends(c, ball, theme, params.names === "all", small ? 13 : 16);
 
     // The way of the arrow's tip: what it has done, and what is still to come.
     const done = (t / end) * (path.length - 1);
@@ -18468,6 +18517,7 @@ function draw(c, state) {
     const near = ball.near(from);
     disc(c, ...at, small ? 7 : 9, null, hands && keep.over ? theme.strong : theme.veil(near ? 0.9 : 0.5), hands && (keep.over || keep.held) ? 2.5 : 1.5);
     starts.push({ at, ball, side: near ? 1 : -1 });
+    if (bare) return;
 
     c.textAlign = "center";
     c.textBaseline = "alphabetic";
@@ -18480,6 +18530,7 @@ function draw(c, state) {
     c.fillText(rest(it), place.x, place.words + (small ? 27 : 32), most);
   });
   keep.starts = starts;
+  if (bare) return;
   c.textAlign = "center";
   c.font = `${w < 520 ? 11.5 : 13}px ${SANS}`;
   c.fillStyle = theme.soft;
@@ -18555,7 +18606,7 @@ function chart(c, { frame: { balls, t, end }, theme, w, h }) {
     at += 27 + c.measureText(NAMES[id]).width + 14;
   }
 }
-return { default: it_, shownBy, noiseOf, Noisy, layoutOf };
+return { default: it_, shownBy, noiseOf, Noisy, storyOf, layoutOf };
 })();
 
 // demos/density-matrix.js

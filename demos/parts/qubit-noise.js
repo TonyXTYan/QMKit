@@ -63,7 +63,7 @@ export function pathOf(noise, start, end, steps) {
 // --- one qubit at a time -------------------------------------------------------------------------------------------------------------------
 
 export const LUCK = { qubits: 400, steps: 240 };
-const EACH = 6; // numbers for each qubit and step: four from a normal distribution, for its turns, and two even ones, for its jumps
+const EACH = 8; // numbers for each qubit and step: four from a normal distribution, for its turns, and four even ones, for its jumps
 /** Turns `n` about the unit axis `u` by an angle. */
 function turned(n, u, angle) {
   const [c, s] = [cos(angle), sin(angle)];
@@ -84,18 +84,28 @@ export function throwLuck(random) {
       luck[q + k] = r * cos(a);
       luck[q + k + 1] = r * sin(a);
     }
-    luck[q + 4] = random();
-    luck[q + 5] = random();
+    for (let k = 4; k < EACH; k++) luck[q + k] = random();
   }
   return luck;
+}
+
+/**
+ * How far noise from all sides turns a qubit about each axis, as a variance, so that the average of all shrinks by e^{−a}. A turn by the length of a vector of three
+ * such numbers takes the average to ⅓(1 + 2(1 − v)e^{−v/2}), which is e^{−a} for v = a only as long as a is small.
+ */
+export function shakeOf(a) {
+  let v = a;
+  for (let k = 0; k < 4; k++) v += ((1 + 2 * (1 - v) * exp(-v / 2)) / 3 - exp(-a)) / (exp(-v / 2) * (1 - v / 3)); // Newton's
+  return v;
 }
 
 /**
  * Qubits that each stay pure, and whose average is the arrow of `imageOf`. Noise in the phase and noise from all sides turn each one by small
  * random angles. A qubit that loses its energy does so in one jump that gives off a quantum, and as long as none has come, 1 gets less likely.
  *
- * The luck is thrown once, so that a time always shows the same qubits, and they move only a little when a setting does. Each of the steps has the
- * right average for each kind of noise. Where two kinds that do not commute act together, they take turns, half of the turning before and half after.
+ * The luck is thrown once, so that a time always shows the same qubits, and they move only a little when a setting does. For each kind of noise by itself
+ * the average is right at every time, within a step too, but for the luck. Where kinds that do not commute act together they take turns, the outer ones in
+ * halves: a leak, the turning, the blur, the turning and the leak. That is off by the square of a step, less than 0.01 for all that the lab can be set to.
  */
 export class Single {
   /** `luck` is from `throwLuck`. They all start at the place `from`, and at `end` the luck runs out. */
@@ -112,18 +122,19 @@ export class Single {
     const rest = steps - whole;
     return rest > 1e-6 ? this.#step(this.rows[whole], whole, rest) : this.rows[whole].slice();
   }
-  /** The share `part` of step k. The same luck counts for all of it, so a qubit moves evenly through a step, and a jump stays done. */
+  /** The share `part` of step k. The same luck counts for all of it, and random turns grow as the root of the time, so a jump stays done. */
   #step(from, k, part) {
     const { noise: { dephase = 0, depolarise = 0, damp = 0, warm = 0, turning = 0 }, dt, count, luck, axis } = this;
     const out = new Float32Array(from.length);
     const swing = -PI * turning * dt * part; // half of it
-    const blur = sqrt(2 * dephase * dt) * part;
-    const shake = sqrt(depolarise * dt) * part;
-    const lost = 1 - exp(-damp * dt * part);
+    const blur = sqrt(2 * dephase * dt * part);
+    const shake = sqrt(shakeOf(depolarise * dt * part));
+    const lost = 1 - exp((-damp * dt * part) / 2); // in each half
     const kept = sqrt(1 - lost);
     for (let i = 0; i < count; i++) {
       const q = (k * LUCK.qubits + i) * EACH;
       let n = [from[3 * i], from[3 * i + 1], from[3 * i + 2]];
+      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 4], luck[q + 5]);
       if (swing) n = turned(n, [0, 0, 1], swing);
       if (blur) n = turned(n, axis, blur * luck[q]);
       if (shake) {
@@ -131,8 +142,8 @@ export class Single {
         const long = hypot(...v) || 1;
         n = turned(n, v.map((a) => a / long), shake * long);
       }
-      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 4], luck[q + 5]);
       if (swing) n = turned(n, [0, 0, 1], swing);
+      if (lost) n = this.#leak(n, lost, kept, warm, luck[q + 6], luck[q + 7]);
       const size = hypot(...n) || 1; // rounding errors only
       out.set([n[0] / size, n[1] / size, n[2] / size], 3 * i);
     }

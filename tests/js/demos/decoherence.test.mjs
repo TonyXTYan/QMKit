@@ -4,13 +4,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { layoutOf } from "../../../demos/decoherence.js";
+import { layoutOf, noiseOf, shownBy, storyOf } from "../../../demos/decoherence.js";
 import { find } from "../../../demos/all.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
 import { ballCloud, thickness } from "../../../demos/parts/ball-image.js";
 import { Globe } from "../../../demos/kit/globe.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
-import { AXES, LUCK, Single, arrowOf, imageOf, jumpsOf, meanOf, moved, pathOf, pointAt, throwLuck, turningBy, volumeOf } from "../../../demos/parts/qubit-noise.js";
+import { draw } from "../../../demos/kit/pictures.js";
+import { AXES, LUCK, Single, arrowOf, imageOf, jumpsOf, meanOf, moved, pathOf, pointAt, shakeOf, throwLuck, turningBy, volumeOf } from "../../../demos/parts/qubit-noise.js";
 import { $, parse, run as pass, settle } from "../page.mjs";
 import { mount } from "../../../demos/index.js";
 import { lindblad } from "../../../js/qmkit.js";
@@ -100,6 +101,41 @@ test("the single qubits stay pure, and their average is the arrow to within what
   }
 });
 
+test("the steps have the right average too: at any time within one, at the highest rates, and with kinds that disturb each other", () => {
+  const averageOf = (noise, start, span, t, runs) => {
+    const sum = [0, 0, 0];
+    for (let seed = 0; seed < runs; seed++) meanOf(new Single(throwLuck(randomFrom(seed + 40)), noise, start, span, LUCK.qubits).at(t)).forEach((v, k) => (sum[k] += v / runs));
+    return sum;
+  };
+  // Part of the first step of the longest run, where the dots have hardly spread, so that 40,000 of them tell the average to 0.0003.
+  near(averageOf({ dephase: 2 }, [1, 0, 0], 12, 0.02, 100)[0], exp(-0.04), 0.0015, "dephasing");
+  near(averageOf({ depolarise: 2 }, [1, 0, 0], 12, 0.02, 100)[0], exp(-0.04), 0.0015, "depolarising");
+  near(averageOf({ damp: 2 }, [1, 0, 0], 12, 0.02, 100)[0], exp(-0.02), 0.0015, "damping");
+  for (const a of [0, 1e-9, 0.004, 0.1]) near((1 + 2 * (1 - shakeOf(a)) * exp(-shakeOf(a) / 2)) / 3, exp(-a), 1e-14, "turns about all three axes");
+  // Damping draws the qubits up while dephasing about x pulls them down: they settle half way.
+  const both = { dephase: 2, axis: "x", damp: 2 };
+  near(moved(imageOf(both, 12), [0, 0, 1])[2], 0.5, 1e-9);
+  near(averageOf(both, [0, 0, 1], 12, 4, 100)[2], 0.5, 4.2 * sqrt(0.75 / 40000), "both");
+
+  // What the order of a step costs, without any luck: the maps of its parts, one after another.
+  const after = (p, q) => ({ m: [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => p.m[3 * i] * q.m[j] + p.m[3 * i + 1] * q.m[3 + j] + p.m[3 * i + 2] * q.m[6 + j])), b: moved(p, q.b) });
+  for (const span of [5, 12]) for (const axis of AXES) for (const turning of [0, 0.25, 0.5, 1, 2]) for (const dephase of [0, 0.5, 2]) for (const depolarise of [0, 0.2, 2]) {
+    for (const damp of [0, 0.2, 0.6, 2]) for (const warm of [0, 0.3]) {
+      const dt = span / LUCK.steps;
+      const [leak, turn, blur] = [imageOf({ damp, warm }, dt / 2), imageOf({ turning }, dt / 2), imageOf({ dephase, axis, depolarise }, dt)];
+      const step = [turn, blur, turn, leak].reduce((done, it) => after(it, done), leak);
+      const right = imageOf({ dephase, axis, depolarise, damp, warm, turning }, dt);
+      for (const start of [[0, 0, 1], [0, 0, -1], [1, 0, 0], [0, 1, 0]]) {
+        let [a, b] = [start, start];
+        for (let k = 0; k < LUCK.steps; k++) {
+          [a, b] = [moved(step, a), moved(right, b)];
+          assert.ok(hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.01, JSON.stringify({ span, axis, turning, dephase, depolarise, damp, warm, start, k }));
+        }
+      }
+    }
+  }
+});
+
 test("one qubit moves without a jump in time but for its quanta, and a jump stays done", () => {
   const luck = throwLuck(randomFrom(3));
   const calm = new Single(luck, { dephase: 0.8, depolarise: 0.8 }, pointAt(1.2, 0), 5, 50);
@@ -185,6 +221,52 @@ test("the balls fit the picture and keep apart, whatever its shape", () => {
     }
     for (const a of balls) for (const b of balls) if (a !== b) assert.ok(hypot(a.x - b.x, a.y - b.y) > 2 * radius);
   }
+});
+
+test("a picture with little height drops its words, and always has balls that can be drawn", () => {
+  const demo = find("decoherence");
+  for (const count of [1, 3]) for (const w of [160, 320, 900]) for (let h = 0; h <= 260; h += 10) for (const [room, head] of [[0, 0], [50, 0], [50, 50]]) {
+    const { radius, balls, bare } = layoutOf(count, { w, h, room, head });
+    assert.ok(radius > 0, `${count} on ${w} by ${h}`);
+    if (!bare) assert.ok(radius >= 12);
+    if (h > 0) for (const { x, y } of balls) assert.ok(x - radius >= 0 && x + radius <= w && y - radius >= 0 && y + radius <= h, `${count} on ${w} by ${h}`);
+  }
+  assert.ok(layoutOf(3, { w: 320, h: 120, room: 50, head: 50 }).bare);
+  assert.ok(!layoutOf(3, { w: 320, h: 260, room: 50, head: 50 }).bare);
+  for (const params of [{}, { edge: "soft" }, { show: "qubits" }, { kind: "damp", names: "all" }]) for (const height of [8, 30, 90]) {
+    const run = new Run(demo, params, { seed: 1 });
+    run.seek(1);
+    const svg = draw(demo, { frame: run.frame, params: run.params, t: 1 }, { width: 320, height, theme: themes.dark }).replace(/base64,[^"]*/g, "");
+    assert.doesNotMatch(svg, /NaN|\br="-|width="-|height="-/, `${JSON.stringify(params)}, ${height}`);
+  }
+});
+
+test("the story is that of the settings: what is switched off, warm surroundings, and a cloud that began evenly spread", () => {
+  const demo = find("decoherence");
+  const told = (changes) => {
+    const p = { ...new Run(demo, {}, { seed: 1 }).params, ...changes };
+    return storyOf(shownBy(p.kind).map((id) => ({ id, noise: noiseOf(id, p) })), p);
+  };
+  assert.match(told({}), /Dephasing squeezes it to a needle along z, depolarising shrinks it to its centre and amplitude damping draws it up to the state 0\./);
+  assert.match(told({ warm: 0.5 }), /amplitude damping takes it to the centre, because the surroundings are warm/);
+  assert.match(told({ warm: 0.2 }), /to a point below the state 0/);
+  assert.match(told({ axis: "x", turning: 1 }), /Dephasing shrinks it to its centre, because the qubit turns/);
+  assert.match(told({ dephase: 0, damp: 0 }), /Depolarising shrinks it to its centre\. Dephasing and amplitude damping are switched off\./);
+  for (const kind of ["dephase", "depolarise", "damp"]) for (const show of ["states", "qubits"]) {
+    assert.match(told({ kind, show, [kind]: 0 }), /^Without noise nothing happens/);
+    assert.match(told({ kind, show, [kind]: 0, turning: 1 }), /^Without noise the .* only turn/);
+    assert.doesNotMatch(told({ kind, show }), /Without noise/);
+  }
+  assert.match(told({ kind: "together", depolarise: 0 }), /^Dephasing and amplitude damping act on the same qubit/);
+  assert.match(told({ kind: "together", depolarise: 0, damp: 0 }), /^Dephasing squeezes the ball/);
+  assert.match(told({ kind: "together", dephase: 0, depolarise: 0, damp: 0 }), /^Without noise/);
+  assert.match(told({ kind: "dephase", axis: "x", turning: 1, show: "qubits" }), /average of all directions is the centre/);
+  assert.match(told({ edge: "soft" }), /few of them began nearly pure/);
+  assert.match(told({ edge: "soft", rest: 2 }), /spread evenly through the ball/);
+  // The arrow comes back only if it was ever gone.
+  const key = (changes) => { const run = new Run(demo, { kind: "damp", ...changes }, { seed: 1 }); return demo.tell(run.frame, run.params).key; };
+  assert.match(key({ polar: 180 }), /comes back/);
+  assert.doesNotMatch(key({ polar: 0 }), /comes back/);
 });
 
 test("the ring is dragged to another start, and over the rim to the far side", async () => {

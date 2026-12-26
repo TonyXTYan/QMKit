@@ -73,6 +73,12 @@ def mean(f):
 
 
 check("small turns about three axes shorten the arrow at the rate Gamma", *(mean(turn[k]) - r[k] * (1 - G * dt) for k in range(3)))
+# A turn by the length of a vector of three normal numbers, each with the variance v, about that vector: the average of all is r times a third of the trace.
+long = sp.symbols("long", positive=True)
+speeds = sqrt(2 / pi) * long**2 * exp(-(long**2) / (2 * v)) / v ** sp.Rational(3, 2)
+shrink = (1 + 2 * (1 - v) * exp(-v / 2)) / 3
+check("a whole turn of that kind shortens the average by (1 + 2(1 - v)e^{-v/2})/3", sp.integrate(speeds, (long, 0, oo)) - 1, (1 + 2 * sp.integrate(speeds * cos(long), (long, 0, oo))) / 3 - shrink)
+check("which is e^{-v} to first order only", sp.series(shrink, v, 0, 3).removeO() - (1 - v + 5 * v**2 / 12))
 # One step of a leak, lost = 1 - e^{-Gamma dt}: a jump with the chance lost |c1|^2, and otherwise the state after nothing came. The mean is the channel.
 lost = sp.symbols("lost", positive=True)
 zero_, one_ = (1 + z) / 2, (1 - z) / 2

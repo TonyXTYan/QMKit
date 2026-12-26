@@ -55,7 +55,7 @@ P(\mathbf r) \propto (1 - r^2)^{K-2}, \qquad \langle r^2\rangle = \frac{3}{2K + 
 
 - **For $K = 2$** the ball is filled evenly.
 - **For larger $K$** the qubit is more entangled with the rest, so its state is more mixed and the cloud gathers in the middle. It tends to a Gaussian. The lab starts with $K = 6$.
-- **At the surface** the density is 0, so the cloud fades out by itself and suggests no states outside the ball.
+- **At the surface** the density is 0 for $K > 2$, so the cloud fades out by itself. For $K = 2$ it is not, but there is ever less of the ball to look through towards the rim, so the picture still fades to nothing there. Neither suggests states outside the ball.
 
 The picture looks through the cloud. At the share $\sqrt s$ of the way from the middle to the rim it is $(1 - s)^{K - 3/2}$ as thick as in the middle. Noise moves every state by the same linear map, and so this holds on every ellipse that the cloud becomes. The brightness of each picture is set by its thickest place, though the states do crowd together as the cloud gets smaller. The colour is the phase of the mean state along the line of sight.
 
@@ -130,6 +130,14 @@ Under "Single qubits" every dot is one qubit with a pure state of its own. None 
 - **Depolarising:** each makes small random turns about all three axes, with the variance $\Gamma t$ about each. The dots spread over the whole surface.
 - **Amplitude damping:** in a short time $dt$ a qubit gives off its quantum with the chance $`\Gamma\,|c_1|^2dt`$, and is then in 0. If nothing comes, that is news too. It makes 1 less likely, and the qubit creeps up. Over the whole run a share $`|c_1|^2`$ of the qubits jumps, with $c_1$ as at the start, and the others get to 0 by creeping alone.
 
+The lab takes 240 steps in a run. Within a step, and at its end, the average is right for each kind of noise by itself. For the turns about all three axes that takes a little care: a turn by a vector of three normal numbers, each with the variance $v$, multiplies the average by
+
+```math
+\tfrac13\big(1 + 2(1 - v)\,e^{-v/2}\big) = 1 - v + \tfrac5{12}v^2 - \dots,
+```
+
+which is not quite $e^{-v}$. So the lab picks the $v$ that gives $e^{-\Gamma dt}$. Where kinds of noise act together that disturb each other, like damping with dephasing about $x$, they take turns within a step, the outer ones in halves before and after. That leaves an error of the order $dt^2$ in the average, less than 0.01 of the ball's radius for every setting of the lab. It doesn't get smaller with more dots, while the luck of the dots, about $1/\sqrt N$ for $N$ of them, does. The arrow, the ball and the cloud come from the master equation and have neither.
+
 These are not the only runs with that average. Rare sudden flips of the phase give the same dephasing, and light that is measured in another way gives other runs for a damped atom. Only $\rho$ is common to all, and it is all that shows in a measurement by someone who doesn't know how a run went.
 
 Nor does decoherence need chance. If the surroundings end up in different states for 0 and for 1, qubit and surroundings are entangled and pure together, while the qubit alone has the same $\rho$ as above.
@@ -147,7 +155,7 @@ The surroundings forget at once, so there are no revivals and no slow drifts. Sl
 ## How it was checked
 
 - The library's solution against every closed form on this page, for states all over the ball, to 12 digits, and no state outside the ball: `tests/js/demos/decoherence.test.mjs`.
-- The average of 4,800 single qubits against the arrow, for seven kinds of noise and three times, to four standard errors.
+- The average of 4,800 single qubits against the arrow, for seven kinds of noise and three times, to four standard errors. Within a step, 40,000 of them at the highest rate and the longest run. The error of the steps themselves without any luck, for 2,160 sets of rates.
 - The soft cloud against 40,000 random pure states of a qubit with 2, 3 and 6 levels beside it.
 - The table, the soft cloud, the condition for $T_2$ and the averages over runs, starting from the master equation, with SymPy: [`tests/symbolic/decoherence.py`](../tests/symbolic/decoherence.py).
 - The same in Lean, in [`Noise.lean`](../lean/QMKitChecks/Noise.lean): [what is proved](../lean/coverage.md#the-labs).
