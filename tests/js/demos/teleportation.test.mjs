@@ -233,3 +233,25 @@ test("the log keeps what each run measured, and its answers are four even odds",
   count.forEach((n) => near(n / all, 1 / 4, 4.5 * Math.sqrt(3 / 16 / all)));
   assert.equal(at({ send: "cat", rate: 2000 }, 9500).frame.log[0].run, 9000);
 });
+test("one by one or in one batch, the same cat arrives, and halfway through it is at both ends", () => {
+  const psi = cat(64);
+  for (const more of [{}, { quality: 90 }, { loss: 20 }]) for (const seed of [1, 2, 3]) {
+    const [one, all] = ["single", "batch"].map((way) => at({ send: "cat", way, ...more }, 0.96, seed).frame);
+    assert.equal(one.right, 12);
+    assert.deepEqual(one.answers, all.answers);
+    assert.ok(farthest(one.bob.p, all.bob.p) < 1e-15 && farthest(one.bob.re, all.bob.re) < 1e-14);
+  }
+  for (let s = 0.02; s < 1; s += 0.013) {
+    const { gone, right, rows, alice, bob, order } = at({ send: "cat", way: "single" }, s).frame;
+    assert.ok(gone - right <= 1, "never more than one on its way");
+    assert.ok(rows.filter((r) => r.busy).length <= 1);
+    if (gone !== right) continue;
+    const there = order.slice(0, right).reduce((mask, q) => mask | (1 << (11 - q)), 0);
+    assert.ok(farthest(bob.p, Cat.alone(psi, there).p) < 1e-15 && farthest(alice.p, Cat.alone(psi, 4095 & ~there).p) < 1e-15);
+  }
+  const cut = at({ send: "cat", way: "single", bits: "ignore" }, 0.95).frame;
+  assert.ok(cut.gone === 12 && cut.right === 0);
+  const demo = find("teleportation");
+  const said = Array.from({ length: 98 }, (_, i) => at({ send: "cat", way: "single" }, i / 100)).map((run) => demo.tell(run.frame, run.params).story).join(" ");
+  for (const n of [1, 7, 12]) assert.match(said, new RegExp(`Qubit ${n} of 12, .*gone from her picture.*Qubit ${n} of 12, .*travel to Bob.*Qubit ${n} of 12, .*the bits say`));
+});

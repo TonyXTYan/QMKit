@@ -5,11 +5,13 @@ import { phaseColour } from "../kit/colour.js";
 import { SANS, disc, pixels, polyline } from "../kit/draw.js";
 import { qm } from "../kit/qm.js";
 import { cat } from "./cat-picture.js";
-import { STEPS, digit, drawCircuit, drawLog, linesFor } from "./teleport-circuit.js";
+import { BITS, STEPS, digit, drawCircuit, drawLog, linesFor, rowsAt } from "./teleport-circuit.js";
 import { bound, step } from "./teleport-steps.js";
 
 export { STEPS };
-export const LASTS = 15; // seconds that a drawn run takes
+export const LASTS = 15; // seconds that a drawn run takes, and with one qubit after another
+export const LONGER = 27;
+export const lastsOf = ({ way }) => (way === "single" ? LONGER : LASTS);
 const GUESSES = 2.5; // a second, of what Bob's qubits might hold
 
 const squares = ({ re, im }) => re.map((v, i) => v * v + im[i] * im[i]);
@@ -99,8 +101,8 @@ export class Shipping {
   set(params, changed) {
     if (changed.some((k) => k === "send" || k === "pixels")) return false;
     this.#take(params);
-    if (changed.some((k) => k !== "rate")) this.#empty();
-    else this.log = [];
+    if (changed.some((k) => k !== "rate" && k !== "way")) this.#empty();
+    else if (changed.includes("rate")) this.log = [];
     return true;
   }
   #run() {
@@ -171,21 +173,21 @@ export class Shipping {
   frame() {
     const { t, every, params, qubits, quality, order, seed } = this;
     const s = (t / every) % 1;
-    const along = (from, to) => Math.min(Math.max(Math.floor(((s - from) / (to - from)) * qubits + 1e-9), 0), qubits);
-    const gone = s < STEPS.ask ? 0 : Math.min(qubits, along(STEPS.ask, STEPS.done) + 1);
-    const told = params.bits === "use" && s >= STEPS.turn;
-    const right = told ? Math.min(qubits, along(STEPS.turn, STEPS.there) + 1) : 0;
+    const single = params.way === "single";
+    const rows = rowsAt(s, qubits, { single, cut: params.bits === "ignore" });
+    const gone = rows.filter((it) => it.asked).length;
+    const right = rows.filter((it) => it.mended).length;
     const fast = params.rate > 1;
     const { answers, lost, tries } = this.#chance(seed);
-    const guess = Math.floor(s * LASTS * GUESSES);
+    const guess = Math.floor(s * lastsOf(params) * GUESSES);
     const now = Array(qubits).fill(0);
-    order.slice(right, gone).forEach((q) => { now[q] = told ? answers[q] : mix(mix(seed + guess) + q) % 4; });
+    order.slice(right, gone).forEach((q, k) => { now[q] = rows[right + k].told ? answers[q] : mix(mix(seed + guess) + q) % 4; });
     const all = this.p.length - 1;
     const missing = lost.reduce((mask, it, q) => (it ? mask | (1 << (qubits - 1 - q)) : mask), 0);
     const runs = this.n - 1 - this.from;
     const place = (at) => [Math.floor(at / this.side) + 1, (at % this.side) + 1];
     return {
-      s, fast, side: this.side, qubits, gone, right, told, runs, peak: this.peak, quality, loss: this.loss, whole: this.whole, intact: this.intact, pixels: this.p.length,
+      s, fast, single, rows, side: this.side, qubits, gone, right, runs, peak: this.peak, quality, loss: this.loss, whole: this.whole, intact: this.intact, pixels: this.p.length,
       order, answers, lost, tries, noted: this.noted, log: this.log.map(({ run, at, seed: of }) => ({ run, at: place(at), ...this.#chance(of) })),
       alice: this.#holds("alice", fast ? all : all & ~this.#digits(gone), Array(qubits).fill(0), 1),
       bob: fast ? { key: `dots ${this.from} ${runs}`, dots: this.dots.slice() } : this.#holds("bob", this.#digits(gone) & ~missing, now, quality),
@@ -199,7 +201,20 @@ const names = (lost, order, qubits) => {
   const all = order.filter((q) => lost[q]).map((q) => digit(q, qubits));
   return all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
 };
-export function tellCat({ s, fast, qubits, pixels: n, runs, quality, intact, loss, whole: complete, lost, tries, order }, { bits, lost: when }) {
+/** The words for the one qubit that is on its way, where they go one after another. */
+function tellOne({ rows, gone, qubits, order, answers, lost }, cut) {
+  const q = order[gone - 1];
+  const { sent, told } = rows[gone - 1];
+  const which = `Qubit ${gone} of ${qubits}, the one for ${digit(q, qubits)}: `;
+  const bits = BITS[answers[q]];
+  if (sent <= 0) return `${which}Alice measures it with her half of a pair, and finds ${bits}. Now it is gone from her picture.${lost[q] ? " Bob's half was lost, so it is gone for good." : ""}`;
+  if (cut) return `${which}its bits, ${bits}, never arrive. Bob holds it in one of four ways and cannot tell which.`;
+  if (!told) return `${which}its two bits, ${bits}, travel to Bob, no faster than light. Until they come, he has this one in one of four ways and cannot tell which.`;
+  if (lost[q]) return `${which}the bits say ${bits}, but the pair was lost and Bob has nothing to turn. He puts a coin in its place.`;
+  return `${which}the bits say ${bits}, so Bob ${answers[q] ? `gives it half a turn about ${"zxy"[answers[q] - 1]}` : "leaves it as it is"}. ${gone < qubits ? `Now ${gone} of the cat's qubits ${gone > 1 ? "are" : "is"} at his end and ${qubits - gone} at hers, and neither side has the picture.` : "That was the last one."}`;
+}
+export function tellCat(frame, { bits, lost: when }) {
+  const { s, fast, single, rows, gone, qubits, pixels: n, runs, quality, intact, loss, whole: complete, lost, tries, order } = frame;
   const worn = quality < 0.995;
   const scrambles = whole(4 ** qubits);
   const missing = lost.filter(Boolean).length;
@@ -216,12 +231,14 @@ export function tellCat({ s, fast, qubits, pixels: n, runs, quality, intact, los
     const sent = tries.reduce((a, b) => a + b, 0);
     story = `This cat is one quantum state of ${qubits} qubits, which has an amplitude for each of its ${whole(n)} pixels. Brightness is the chance to find the qubits at that pixel, and colour is the phase. ${
       missing ? `Of the ${qubits} pairs that Alice and Bob were to share, ${missing === 1 ? "one" : missing} got lost on the way.` : `Alice and Bob also share ${qubits} ${bound(quality) ? "entangled pairs" : "pairs, too worn to be entangled"}.${loss > 0 ? again ? ` To get them, ${sent} were sent.` : " This time none got lost." : ""}`}`;
-  } else if (s < STEPS.send) {
+  } else if (single && rows.some((it) => it.busy)) {
+    story = tellOne(frame, bits === "ignore");
+  } else if (!single && s < STEPS.send) {
     story = `Alice measures the cat to pieces: each of its qubits together with her half of a pair. That destroys the original, so nothing gets copied. Her ${2 * qubits} bits come out like coin tosses and tell her nothing about the cat.${missing ? " Where the other half was lost, that qubit of the cat is gone for good." : ""}`;
-  } else if (s < STEPS.turn || bits === "ignore") {
+  } else if ((!single && s < STEPS.turn) || bits === "ignore") {
     story = `Bob's qubits now hold ${missing ? "what came through of the cat" : "the cat"}, scrambled in one of ${scrambles} ways. He has no way to tell which, so to him it is noise. ${
       bits === "ignore" ? "The bits that would tell him never arrive, so the cat never does either." : `The ${2 * qubits} bits that say which travel like any message, no faster than light.`}`;
-  } else if (s < STEPS.there) {
+  } else if (!single && s < STEPS.there) {
     story = "Two bits for each qubit tell Bob what to undo: swap neighbouring stripes of the picture, turn over the colours of every other stripe, both, or nothing. Qubit by qubit the cat comes together.";
   } else {
     story = missing ? `${some} lost, and the ${missing === 1 ? "digit" : "digits"} ${names(lost, order, qubits)} of each pixel's address with ${missing === 1 ? "it" : "them"}. Bob has a coin there instead, so the cat lies on top of itself, shifted by that much.${worn ? " The other pairs were worn, which adds noise." : ""}`
@@ -237,6 +254,7 @@ export function tellCat({ s, fast, qubits, pixels: n, runs, quality, intact, los
       ["Used up: shared pairs", again && loss > 0 ? `${(qubits / (1 - loss)).toFixed(1)} on average` : String(qubits)],
       ...(loss > 0 && !again ? [["Runs that lose no pair", `${(100 * complete).toFixed(1)}%`]] : []),
       ["Sent: ordinary bits", String(2 * qubits)],
+      ["Times that Bob waits for bits", bits === "ignore" ? "they never come" : single ? `${qubits}, one after another` : "1, all at once"],
       ["Ways the cat can be scrambled", scrambles],
       [fast ? "Looks at Bob's qubits, a dot each" : "Runs", whole(runs)],
     ],
@@ -306,17 +324,20 @@ function place(w, h, { head, room, small, qubits, fast }) {
 }
 
 export function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 }) {
-  const { s, fast, qubits, gone, right, told, quality } = frame;
+  const { s, fast, single, rows, qubits, gone, right, quality } = frame;
   const small = w < 620;
   const { side, at, circuit, log, bare } = place(w, h, { head, room, small, qubits, fast });
   const cut = params.bits === "ignore";
   c.textBaseline = "middle";
   if (fast) step(c, { w, y: (head ? head + 20 : 19), theme, list: [["", small ? "One look, one dot, a new cat each time" : "One run, one look, one dot. Then a new cat"]], now: 0 });
-  else step(c, { w, y: (head ? head + 20 : 19), theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "The cat is a state"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
+  else if (single) {
+    const on = rows.find((it) => it.busy);
+    step(c, { w, y: (head ? head + 20 : 19), theme, now: !gone ? 0 : !on ? (cut ? 2 : 3) : on.sent <= 0 ? 1 : on.told ? 3 : 2, list: [["1", "The cat is a state"], ["2", "Alice measures one"], ["3", cut ? "Its bits are lost" : "Its bits travel"], ["4", "Bob puts it right"]] });
+  } else step(c, { w, y: (head ? head + 20 : 19), theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "The cat is a state"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
 
   const said = fast ? ["the state that is sent", cut ? "his looks, without the bits" : "his looks, a dot each"] : [
     !gone ? "the original" : gone < qubits ? `${gone} of ${qubits} ${side < 140 ? "" : "qubits "}measured` : "nothing left of the cat",
-    !gone ? "says nothing yet" : !told ? side < 140 ? "scrambled" : "scrambled, but which way?" : right < qubits ? `${right} of ${qubits} ${side < 140 ? "" : "qubits "}put right` : frame.lost.some(Boolean) ? "the cat, on top of itself" : quality < 0.995 ? "the cat, and noise" : "the cat"];
+    !gone ? "says nothing yet" : !right ? side < 140 ? "scrambled" : "scrambled, but which way?" : right < qubits ? `${right} of ${qubits} ${side < 140 ? "" : "qubits "}put right` : frame.lost.some(Boolean) ? "the cat, on top of itself" : quality < 0.995 ? "the cat, and noise" : "the cat"];
   [["Alice", "alice"], ["Bob", "bob"]].forEach(([name, part], i) => {
     const [x, y] = at[i];
     show(c, frame[part], frame, [x, y, side, side], theme, (keep[part] ??= {}));
@@ -336,7 +357,7 @@ export function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 })
       c.font = `13px ${SANS}`;
       c.fillStyle = theme.soft;
       const middle = circuit[0] + circuit[2] / 2;
-      c.fillText(`${qubits} times: measure, tell, turn`, middle, circuit[1] - 12);
+      c.fillText(single && !fast ? "one by one: measure, tell, turn" : `${qubits} times: measure, tell, turn`, middle, circuit[1] - 12);
       c.fillText(cut ? "the bits never arrive" : `${2 * qubits} ordinary bits in all`, middle, circuit[1] + circuit[3] + 13);
     }
   }
@@ -361,7 +382,7 @@ export function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 })
   c.fillStyle = theme.soft;
   if (!gone || fast) c.fillText(`${qubits} pairs`, ...put(0.5, -spread * 0.56 - 16));
   c.fillText(cut ? "wire cut" : "bits", ...put(0.5, wire + 22));
-  if (!fast && gone === qubits && s < STEPS.turn + 0.015) {
+  if (!fast && !single && gone === qubits && s < STEPS.turn + 0.015) {
     const [x, y] = put(Math.min(Math.max((s - STEPS.send) / (STEPS.turn - STEPS.send), 0), cut ? 0.5 : 1), wire);
     const half = small ? 19 : 25;
     c.fillStyle = theme.paper;

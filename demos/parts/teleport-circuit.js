@@ -10,6 +10,28 @@ export const STEPS = { ask: 0.14, done: 0.34, send: 0.37, turn: 0.54, there: 0.8
 export const digit = (q, qubits) => (q < qubits / 2 ? `row ${2 ** (qubits / 2 - 1 - q)}` : `column ${2 ** (qubits - 1 - q)}`);
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+/** The same for one qubit after another, as shares of its turn: its bits set out, they arrive, and it is put right. The turns fill the run from `ask` to `end`. */
+const TURN = { send: 0.3, turn: 0.68, end: 0.92 };
+/**
+ * How far each qubit has come at the share `s` of a run, in the order in which they go: `asked`, measured; `sent`, how far its bits are on their way, 0 to 1;
+ * `told`, they have arrived; `mended`, put right; and `busy` for the one that something is done to. `single` sends one after another, and else all go
+ * through each step before the next begins.
+ */
+export function rowsAt(s, qubits, { single, cut }) {
+  const row = (asked, way, mended, busy) => ({ asked, sent: Math.min(Math.max(way, 0), 1), told: asked && way >= 1 && !cut, mended: mended && !cut, busy });
+  if (single) {
+    const each = (TURN.end - STEPS.ask) / qubits;
+    return Array.from({ length: qubits }, (_, k) => {
+      const u = (s - STEPS.ask) / each - k;
+      return row(u >= 0, (u - TURN.send) / (TURN.turn - TURN.send), u >= TURN.turn, u >= 0 && u < 1);
+    });
+  }
+  const along = (from, to) => Math.min(Math.max(Math.floor(((s - from) / (to - from)) * qubits + 1e-9), 0), qubits);
+  const gone = s < STEPS.ask ? 0 : Math.min(qubits, along(STEPS.ask, STEPS.done) + 1);
+  const right = cut || s < STEPS.turn ? 0 : Math.min(qubits, along(STEPS.turn, STEPS.there) + 1);
+  return Array.from({ length: qubits }, (_, k) => row(k < gone, (s - STEPS.send) / (STEPS.turn - STEPS.send), k < right, (k === gone - 1 && s < STEPS.done) || (k === right - 1 && s < STEPS.there)));
+}
+
 export const BITS = ["00", "01", "10", "11"];
 const FIX = ["–", "Z", "X", "Y"]; // half a turn about that axis, or nothing
 const ROOM = 24; // from this height of a row on, all gates are drawn, and below it a box stands for Alice's
@@ -34,7 +56,7 @@ function box(c, theme, [x, y, w, h], text, { on = true, dashed = false, font }) 
  * it is half of, and a double line two ordinary bits.
  */
 export function drawCircuit(c, theme, frame, [x, y, w, h], { cut }) {
-  const { s, fast, qubits, order, quality, gone, right, told, log } = frame;
+  const { fast, qubits, order, quality, rows, log } = frame;
   const { answers, lost, tries } = fast && log.length ? log[0] : frame;
   const blank = fast && !log.length;
   const row = h / qubits;
@@ -49,7 +71,7 @@ export function drawCircuit(c, theme, frame, [x, y, w, h], { cut }) {
   const measure = start + (full ? 66 + wide / 2 : 10 + wide / 2);
   const fix = end - 10 - wide / 2;
   c.textBaseline = "middle";
-  const busy = fast ? -1 : gone && s < STEPS.done ? gone - 1 : right && s < STEPS.there ? right - 1 : -1; // the row that something is done to
+  const busy = fast ? -1 : rows.findLastIndex((it) => it.busy); // the row that something is done to
   if (busy >= 0) {
     c.fillStyle = theme.well;
     c.fillRect(x, y + busy * row, w, row);
@@ -58,8 +80,8 @@ export function drawCircuit(c, theme, frame, [x, y, w, h], { cut }) {
     const mid = y + (k + 0.5) * row;
     const off = full ? row * 0.31 : 0; // the cat's qubit runs above, Alice's half of the pair in the middle and Bob's half below
     const [top, low] = [mid - off, mid + off];
-    const asked = fast ? !blank : k < gone;
-    const mended = fast ? !blank && !cut : k < right;
+    const over = !blank;
+    const { asked, sent, told: known, mended } = fast ? { asked: over, sent: +over, told: over && !cut, mended: over && !cut } : rows[k];
     const missing = lost[q] && !blank;
     const now = k === busy;
     if (named) {
@@ -105,7 +127,6 @@ export function drawCircuit(c, theme, frame, [x, y, w, h], { cut }) {
     }
     // The two ordinary bits, from her measurement to his half turn.
     const wire = full ? mid - off / 2 : mid;
-    const sent = fast ? (blank ? 0 : 1) : gone < qubits ? 0 : Math.min(Math.max((s - STEPS.send) / (STEPS.turn - STEPS.send), 0), 1);
     const far = cut ? Math.min(sent, 0.5) : sent;
     if (asked) {
       const reach = measure + wide / 2 + far * (fix - (full ? 0 : wide / 2) - measure - wide / 2);
@@ -122,7 +143,6 @@ export function drawCircuit(c, theme, frame, [x, y, w, h], { cut }) {
     }
     box(c, theme, [measure, full ? (top + mid) / 2 : mid, wide, full ? off + high * 0.75 : high], asked ? BITS[answers[q]] : "", { on: asked, font });
     // Bob's half turn, and his qubit on its way into the picture.
-    const known = fast ? !blank && !cut : told;
     polyline(c, [[fix + wide / 2, low], [end, low]], mended && !missing ? theme.strong : theme.rule, 1.3, missing ? [2, 4] : []);
     box(c, theme, [fix, low, wide, full ? row * 0.52 : high], missing ? "?" : known ? FIX[answers[q]] : "", { on: mended && !missing, dashed: missing || !known, font });
   });

@@ -163,16 +163,16 @@ function tellQubit({ s, answer, runs, share, error, expected, answers, quality }
 
 const one = ({ send }) => send === "qubit";
 const swapping = {
-  Run: Swap.Swapping, draw: Swap.drawSwap, chart: Swap.chartSwap, tell: Swap.tellSwap, lasts: Swap.LASTS, still: 60.7,
+  Run: Swap.Swapping, draw: Swap.drawSwap, chart: Swap.chartSwap, tell: Swap.tellSwap, lasts: () => Swap.LASTS, still: 60.7,
   readings: ({ all, strength, error, expected, quality }) => ({ runs: all, strength, error, expected, quality }),
 };
 /** What each thing that can be sent has of its own. */
 const KINDS = {
-  qubit: { Run: Teleporting, draw, chart, tell: tellQubit, lasts: SHOWN, still: 60.72, readings: ({ runs, share, error, expected, quality }) => ({ runs, share, error, expected, quality }) },
+  qubit: { Run: Teleporting, draw, chart, tell: tellQubit, lasts: () => SHOWN, still: 60.72, readings: ({ runs, share, error, expected, quality }) => ({ runs, share, error, expected, quality }) },
   half: swapping,
   swap: swapping,
   cat: {
-    Run: Cat.Shipping, draw: Cat.drawCat, chart: Cat.chartCat, tell: Cat.tellCat, lasts: Cat.LASTS, still: 60.7,
+    Run: Cat.Shipping, draw: Cat.drawCat, chart: Cat.chartCat, tell: Cat.tellCat, lasts: Cat.lastsOf, still: 60.7,
     readings: ({ runs, qubits, gone, right, intact, quality, loss }) => ({ runs, qubits, measured: gone, right, intact, quality, loss }),
   },
 };
@@ -192,6 +192,7 @@ export default define({
     bits: choice("When the bits arrive", [["use", "Bob does what they say"], ["ignore", "Bob never hears them"]], "use", { when: ({ send }) => send !== "swap" }),
     order: choice("The middle measures", [["first", "Before Alice and Bob"], ["last", "After them"]], "first", { when: ({ send }) => send === "swap" }),
     middle: choice("It measures its two qubits", [["together", "Together"], ["apart", "One by one"]], "together", { when: ({ send }) => send === "swap" }),
+    way: choice("The qubits go", [["batch", "In one batch"], ["single", "One by one"]], "batch", { when: ({ send, rate }) => send === "cat" && rate <= 1 }),
     rate: choice("Runs each second", [[1 / SHOWN, "One at a time"], [50, "50"], [2000, "2,000"]], 1 / SHOWN),
     pixels: choice("Pixels of the cat", [[16, "16 × 16"], [32, "32 × 32"], [64, "64 × 64"], [128, "128 × 128"]], 64, {
       advanced: true, whole: true, when: ({ send }) => send === "cat", note: "Twice as many each way take two more qubits, two more pairs and four more bits. The largest has 16,384 pixels in 14 qubits.",
@@ -210,7 +211,7 @@ export default define({
   },
   modes: "send",
   // A run that is drawn step by step takes longer where there is more to see.
-  clock: { unit: "runs", step: 0.05, pace: (p) => (p.rate > 1 ? p.rate : 1 / KINDS[p.send].lasts), most: 4000 },
+  clock: { unit: "runs", step: 0.05, pace: (p) => (p.rate > 1 ? p.rate : 1 / KINDS[p.send].lasts(p)), most: 4000 },
   still: (p) => (p.rate > 1 ? 40000 : KINDS[p.send].still),
   simulate: (p, more) => new KINDS[p.send].Run(p, more),
   readings: (frame, p) => KINDS[p.send].readings(frame),
@@ -238,6 +239,7 @@ export default define({
     ["What a scramble does", "Each answer leaves Bob's qubit as it was, or flips it, or changes the sign of its |1⟩, or both. A flip swaps neighbouring stripes of the picture, half of it wide for the first qubit and one pixel for the last. A sign turns every other stripe over to the opposite colour. Before the bits arrive the picture runs through a few of the 4¹² ways, at random, because nobody on Bob's side can say which it is. The mean over all of them is an even grey."],
     ["What Bob can see", "Never the picture itself. Whoever looks at the 12 qubits finds one pixel, and the state is gone. The still picture is worked out here from all amplitudes, which only a computer that follows the qubits has. With 50 runs a second or more, Alice sends a new cat each time and Bob's looks are drawn as dots."],
     ["Worn pairs", "Each pair does what a perfect one would with the chance (1 + 3 × quality)/4, and all 12 do with that to the power 12. At a quality of 99% that is 91%, and at 90% it is 39%. A look then finds each digit of a pixel's address flipped with the chance (1 − quality)/2."],
+    ["One by one, or in one batch", "In a batch, Alice measures all qubits, then all bits travel, and then Bob puts all of them right. One by one, each qubit goes through all three before the next one starts. The cat that arrives is the same, and so are the chances of all results, because what is done to one qubit does not disturb the others. What differs is the cost. One by one, Bob waits for bits 12 times and not once, but the two need to keep only one pair at a time. Halfway, some of the qubits are at each end and still belong to one state."],
     ["Lost pairs", "Light in a good fibre loses 0.2 dB each kilometre, so 5% of the photons are gone after 1 km, half after 15 km and 90% after 50 km. If Bob's half of a pair is lost and Alice measures all the same, that qubit of the cat is destroyed and Bob has nothing for it. He takes a coin instead: a qubit that is 0 or 1 with even odds. The cat is then mixed with itself, moved by what that digit is worth. If nobody notes which pairs were lost, this is exactly a pair of the quality (1 − loss) × quality. If they note it, there is something better to do: wait until all pairs have arrived, and measure the cat only then. That takes 12/(1 − loss) pairs on average, and the cat takes no harm. The cat itself never travels the lossy road, only halves of pairs do, and those can be sent again."],
     ["The circuit and the log", "Each row is one qubit of the cat, named by the digit that it stands for: 'row 4' is worth 4 in the number of the row. From the left come the cat's qubit and the two halves of a pair. A CNOT from the cat's qubit onto Alice's half, a Hadamard gate H on the cat's qubit and a reading of both are what measuring the two together means. Of the two bits, the first says whether Bob has to flip his qubit, X, and the second whether to change the sign of its |1⟩, Z. For 11 he does both, which is half a turn about y. Where rows are low, one box stands for all of Alice's gates. A cross is a lost pair, and ×3 after a name says that it took three pairs until one arrived. The log keeps the two bits of every qubit and the pixel that a look at Bob's qubits found at the end. Read down a column: 00, 01, 10 and 11 come equally often, whatever the picture is."],
     ["Half a pair, and swapping", "They are the same act. Alice's measurement joins her half of one pair to her half of another, and that leaves the two far ends in one of four entangled states. Told from Bob's end, half of a pair was teleported to him. Told from the middle, the entanglement of two pairs was swapped. Żukowski and others proposed it in 1993, and Pan and others did it with photons in 1998 (Physical Review Letters 80, 3891)."],
