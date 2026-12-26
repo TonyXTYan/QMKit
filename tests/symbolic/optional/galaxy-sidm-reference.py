@@ -1,5 +1,5 @@
 """Independent numerical check of the scattering halo (requires SciPy and Node).
-Run: python3 tests/symbolic/galaxy-sidm-reference.py
+Run: python3 tests/symbolic/optional/galaxy-sidm-reference.py
 
 The reference uses adaptive DOP853 integration of the hydrostatic equations,
 a bracketed collision-radius solve and a nonlinear root solve. The production
@@ -20,7 +20,7 @@ G = 1.3271244e20 / 3.0856775814913673e19 / 1e6
 KPC = 3.0856775814913673e19
 MSUN = 1.3271244e20 / 6.6743e-11
 GYR = 1e9 * 365.25 * 86400
-HERE = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parents[3]
 
 
 def reference(mass, scatter, age, baryon, spread=0, rtol=1e-10):
