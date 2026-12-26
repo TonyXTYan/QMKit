@@ -71,6 +71,7 @@ step "Standard Model, derived with SymPy"; "$venv/bin/python" tests/symbolic/sta
 step "Quantum pool, derived with SymPy"; "$venv/bin/python" tests/symbolic/pool.py
 step "Teleportation, derived with SymPy"; "$venv/bin/python" tests/symbolic/teleport.py
 step "Laser cooling, derived with SymPy"; "$venv/bin/python" tests/symbolic/cooling.py
+step "Noether and symmetry, derived with SymPy"; "$venv/bin/python" tests/symbolic/noether.py
 step "Benchmark: all tracks agree";     "$venv/bin/python" tools/bench.py run --tracks "python,js,wasm,rust,rust-python${WEBGPU_MODULE:+,webgpu}" --rounds 1 --repeats 1 --warmups 0 --min-ms 0
 step "CPU and GPU benchmark";           tools/build_wasm.sh demos/gpu/wasm; QMKIT_STRICT=1 node tests/js/gpu-page.test.mjs
 step "every demo on every backend";    QMKIT_STRICT=1 node tests/js/backends.test.mjs
