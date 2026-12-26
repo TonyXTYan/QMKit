@@ -22,7 +22,7 @@ check["bosons on a line are partitions into at most n parts, fermions are those 
 
 (* The integrals of Fermi and Dirac. *)
 check["they are polylogarithms", AllTrue[{2, 3, 4}, Function[s, AllTrue[{-3, 1/2, 6}, Function[u,
-  Abs[NIntegrate[x^(s - 1)/(Exp[x - u] + 1), {x, 0, Max[u, 0], Infinity}, WorkingPrecision -> 25]/(s - 1)! + PolyLog[s, -Exp[N[u, 25]]]] < 10^-12]]]]];
+  Abs[NIntegrate[x^(s - 1) Exp[u - x]/(1 + Exp[u - x]), {x, 0, Max[u, 0], Infinity}, WorkingPrecision -> 25]/(s - 1)! + PolyLog[s, -Exp[N[u, 25]]]] < 10^-12]]]]];
 check["-Li(-z) = Li(z) - 2^(1 - s) Li(z^2)", AllTrue[{2, 3, 4}, Function[s, Series[PolyLog[s, -z] + PolyLog[s, z] - 2^(1 - s) PolyLog[s, z^2], {z, 0, 30}] === SeriesData[z, 0, {}, 31, 31, 1]]]];
 inverted = {Function[u, Pi^2/6 + u^2/2], Function[u, u (Pi^2/6 + u^2/6)], Function[u, 7/10 (Pi^2/6)^2 + u^2/2 (Pi^2/6 + u^2/12)]};
 check["what F(u) and F(-u) add up to, order by order", AllTrue[{1, 2, 3}, Function[i, AllTrue[{1/3, 2, 9}, Function[u,
