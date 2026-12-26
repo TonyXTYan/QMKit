@@ -61,6 +61,7 @@ step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/b
 step "Feedback, derived with SymPy";    "$venv/bin/python" tests/symbolic/monitor.py; "$venv/bin/python" tests/symbolic/feedback.py
 step "Quantum fluid, derived with SymPy"; "$venv/bin/python" tests/symbolic/fluid.py
 step "The EPR argument, derived with SymPy"; "$venv/bin/python" tests/symbolic/epr.py
+step "The Fermi sea, derived with SymPy";  "$venv/bin/python" tests/symbolic/fermi-sea.py
 step "Three polarisers, derived with SymPy"; "$venv/bin/python" tests/symbolic/polarisers.py
 step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
 step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py; "$venv/bin/python" tests/symbolic/universe-dark.py

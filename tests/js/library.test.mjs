@@ -343,6 +343,12 @@ function evaluate(qm, func, p) {
     case "spin.twist.most":
     case "spin.twist.tilt":
     case "spin.twist.wineland": return qm.spin.twist(p)[func.slice(11)];
+    case "fermi.integral": return qm.fermi.integral(p.order, p.u);
+    case "fermi.chemical": return qm.fermi.trap(p).chemical(p.t);
+    case "fermi.energy": return qm.fermi.trap(p).energy(p.t);
+    case "fermi.occupation": return qm.fermi.trap(p).occupation(p.E, p.t);
+    case "fermi.cloud": return qm.fermi.trap(p).cloud(p.t, p.flight)[0];
+    case "fermi.column": return qm.fermi.trap(p).column([p.x], [p.y], p)[0];
     case "condensate.polylog": return qm.condensate.polylog(p.order, p.z);
     case "condensate.fraction": return qm.condensate.trap(p).fraction(p.t);
     case "condensate.core":
@@ -1058,6 +1064,28 @@ for (const name of wanted) {
       () => spin.kernel(-1), () => spin.kernel(1, 2), () => spin.moments([0, 0]), () => spin.squeezing([1]), () => spin.evolve([1, 0], {}), () => spin.evolve([1, 0], { t: 1e9, field: [1, 0, 0] }),
       () => spin.evolve([1, 0], { t: 1, twist: [[0, 1, 0], [0, 0, 0], [0, 0, 0]] }), () => spin.evolve([1, 0], { t: 1, field: [1, 0] }), () => spin.twist({ n: 1, angle: 1 }), () => condensate.trap({ atoms: 1, axial: 0, radial: 1 }), () => trap.fraction(0), () => trap.scales(-1), () => trap.cloud(0.5, -1), () => trap.column([0], [0], { t: 2, flight: -1 }),
       () => condensate.polylog(1, 0.5), () => condensate.polylog(2, 2), () => teleport.arrows([1, 1, 1]), () => teleport.arrows([1]), () => teleport.fix(v, 4), () => teleport.fidelity(2)]) assert.throws(f, RangeError);
+  });
+
+  test(`${name}: a Fermi gas`, () => {
+    const { fermi, condensate } = qm;
+    for (const order of [2, 3]) for (const u of [-3, -0.2, 0.4, 6]) {
+      assert.ok(close((fermi.integral(order + 1, u + 1e-4) - fermi.integral(order + 1, u - 1e-4)) / 2e-4, fermi.integral(order, u), 1e-7), "each order is the slope of the next");
+    }
+    const gas = fermi.trap({ atoms: 1e5, axial: 0.25, radial: 1, m: 0.8, hbar: 1.3 });
+    assert.ok(gas.chemical(0) === gas.EF && gas.energy(0) === 0.75 * gas.EF);
+    assert.deepEqual([...gas.occupation([0, gas.EF, 2 * gas.EF], 0)], [1, 0.5, 0]);
+    for (const t of [0.05, 0.2, 0.5, 1, 4]) assert.ok(gas.energy(t) > gas.EF * Math.max(0.75, 3 * t) && gas.chemical(t) < gas.EF, "never below absolute zero's, nor below a classical gas's");
+    assert.ok(close(gas.chemical(0.02) / gas.EF, 1 - (Math.PI * 0.02) ** 2 / 3, 2e-6));
+    for (const t of [0, 0.1, 1.2]) {
+      const [x, y] = [0, 1].map((i) => Float64Array.from({ length: 300 }, (_, k) => ((k + 0.5) / 150 - 1) * 9 * gas.cloud(t, 9)[i]));
+      const seen = gas.column(x, y, { t, flight: 9 });
+      assert.ok(close(seen.reduce((s, v) => s + v, 0) * (x[1] - x[0]) * (y[1] - y[0]), 1e5, 1e-5), "no atom is lost");
+    }
+    const bosons = condensate.trap({ atoms: 1e5, axial: 0.25, radial: 1, m: 0.8, hbar: 1.3 });
+    const [few, more] = [gas.column([0], [0], { t: 3 })[0], bosons.column([0], [0], { t: (3 * gas.EF) / bosons.kTc }).thermal[0]];
+    assert.ok(few < more && more < 1.01 * few, "hot, both are the same cloud, and the bosons' is a little denser");
+    for (const f of [() => fermi.trap({ atoms: 0, axial: 1, radial: 1 }), () => gas.chemical(-1), () => gas.energy(Infinity), () => gas.edge(-1), () => gas.cloud(1, -1), () => gas.occupation(1, -1), () => gas.column([0], [0], { t: -1 }),
+      () => fermi.integral(1, 0), () => fermi.integral(2, NaN)]) assert.throws(f, RangeError);
   });
 
   test(`${name}: what the 2D mask absorbs is counted exactly`, () => {
@@ -1799,7 +1827,11 @@ if (loaded["qmkit.js"] && loaded.wasm) {
         qm.spin.rotation({ j: 7.5, angle: -1.2 }), qm.spin.kernel(20), both(qm.spin.twisted({ n: 33, angle: 0.4 })), Object.values(qm.spin.twist({ n: 33, angle: 0.4 })),
         qm.spin.kernel(12.5, 0.6), ...[qm.spin.evolve(qm.spin.twisted({ n: 24, angle: 0.1 }), { t: 0.3, field: [0.4, -1, 0.2], twist: [[0.1, 0.02, 0], [0.02, 0, 0.3], [0, 0.3, 0.2]] })]
           .flatMap((spun) => [both(spun), qm.spin.moments(spun).arrow, qm.spin.moments(spun).spread.flat(), Object.values(qm.spin.squeezing(spun))]),
-        qm.condensate.polylog(2, x), qm.condensate.polylog(3, x),
+        qm.condensate.polylog(2, x), qm.condensate.polylog(3, x), qm.condensate.polylog(4, x), ...[2, 3, 4].map((order) => qm.fermi.integral(order, [-30, -1, 0, 0.2, 50])),
+        ...[0, 0.07, 1.3].flatMap((t) => {
+          const sea = qm.fermi.trap({ atoms: 2e4, axial: 0.3, radial: 1.2, m: 0.9, hbar: 1.1 });
+          return [[sea.omega, sea.EF, sea.chemical(t), sea.energy(t), sea.occupation(3, t)], sea.edge(2), sea.cloud(t, 2), sea.occupation([1, 30, 60], t), sea.column(x, [0, 0.5], { t, flight: 2 })];
+        }),
         ...[0, 0.003].flatMap((a) => {
           const t = qm.condensate.trap({ atoms: 2e4, axial: 0.3, radial: 1.2, a, m: 0.9, hbar: 1.1 });
           return [[t.omega, t.length, t.kTc, t.eta, t.chemical(0.4), t.fraction(0.6), t.fugacity(1.3)], t.scales(7), t.cloud(0.6, 2), t.core(0.6, 2),

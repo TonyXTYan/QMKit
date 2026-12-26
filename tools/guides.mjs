@@ -35,6 +35,7 @@ const own = {
   teleportation: ["computing/#sending-a-state", "Sending a state"],
   "hanbury-brown-twiss": ["atoms/#atoms-that-arrive-together", "Atoms that arrive together"],
   condensate: ["atoms/#atoms-in-one-wave", "Atoms in one wave"],
+  "fermi-sea": ["fermi-sea/", "The Fermi sea and Fermi mixtures"],
   "stern-gerlach": ["atoms/#a-big-spin", "A big spin"],
   squeezing: ["atoms/#a-big-spin", "A big spin"],
   "feedback-cooling": ["feedback/", "Measurement and feedback"],

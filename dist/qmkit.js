@@ -31,7 +31,7 @@ const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
+// large spins, a condensate, a Fermi gas, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
 // density matrices with loss, continuous measurement and feedback, number states, bosons on a few sites) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
@@ -3478,20 +3478,24 @@ const spin = Object.freeze({
 // --- a condensate -----------------------------------------------------------------------------------------------------------------
 const ZETA2 = PI ** 2 / 6;
 const ZETA3 = 1.2020569031595942;
+const ZETA4 = PI ** 4 / 90;
 // ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
 const LI2 = [[2, -1 / 4], [3, -1 / 72], [5, 1 / 14400], [7, -1 / 1270080], [9, 1 / 87091200], [11, -1 / 5269017600], [13, 691 / 32760 / 6227020800]];
 const LI3 = [[3, -1 / 12], [4, -1 / 288], [6, 1 / 86400], [8, -1 / 10160640], [10, 1 / 870912000], [12, -1 / 63228211200]];
+const LI4 = [[4, -1 / 48], [5, -1 / 1440], [7, 1 / 604800], [9, -1 / 91445760], [11, 1 / 9580032000], [13, -1 / 821966745600]];
 function li(order, z) {
   if (z < 0.5) {
     let out = 0;
-    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / (order === 2 ? k * k : k * k * k);
+    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / k ** order;
     return out;
   }
   const u = Math.log(z);
-  if (u === 0) return order === 2 ? ZETA2 : ZETA3;
+  if (u === 0) return [ZETA2, ZETA3, ZETA4][order - 2];
   let tail = 0;
-  for (const [k, c] of order === 2 ? LI2 : LI3) tail += c * u ** k;
-  return order === 2 ? ZETA2 + u * (1 - Math.log(-u)) + tail : ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+  for (const [k, c] of [LI2, LI3, LI4][order - 2]) tail += c * u ** k;
+  if (order === 2) return ZETA2 + u * (1 - Math.log(-u)) + tail;
+  if (order === 3) return ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+  return ZETA4 + ZETA3 * u + (ZETA2 * u * u) / 2 + (u ** 3 / 6) * (11 / 6 - Math.log(-u)) + tail;
 }
 function flown(flight) {
   if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
@@ -3580,10 +3584,88 @@ class Trap {
 const condensate = Object.freeze({
   trap: (opts) => new Trap(opts),
   polylog(order, z) {
-    if (order !== 2 && order !== 3) throw new RangeError(`order must be 2 or 3, got ${order}`);
+    if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
     return mapX(z, (v) => {
       if (!(v >= 0 && v <= 1)) throw new RangeError(`z must lie in [0, 1], got ${v}`);
       return li(order, v);
+    });
+  },
+});
+
+// --- a Fermi gas ------------------------------------------------------------------------------------------------------------------
+/** −Li_s(−z) for z from 0 to 1. The odd terms of Li_s keep their sign and the even ones change it. */
+const below = (order, z) => li(order, z) - 2 ** (1 - order) * li(order, z * z);
+function fermiIntegral(order, u) {
+  if (u <= 0) return below(order, Math.exp(u));
+  const rest = below(order, Math.exp(-u));
+  if (order === 2) return ZETA2 + (u * u) / 2 - rest;
+  if (order === 3) return u * (ZETA2 + (u * u) / 6) + rest;
+  return 0.7 * ZETA2 * ZETA2 + ((u * u) / 2) * (ZETA2 + (u * u) / 12) - rest;
+}
+const COLD = 1e-9; // Below this share of the Fermi temperature the gas is drawn at absolute zero: the difference is of the order t².
+function warmth(t) {
+  if (!(t >= 0 && t < Infinity)) throw new RangeError(`t must not be negative, got ${t}`);
+}
+class FermiTrap {
+  constructor({ atoms, axial, radial, m = 1, hbar = 1 }) {
+    positive({ atoms, axial, radial, m, hbar });
+    const omega = Math.cbrt(axial * radial * radial);
+    Object.assign(this, { atoms, axial, radial, m, hbar, omega, EF: hbar * omega * Math.cbrt(6 * atoms) });
+  }
+  /** The chemical potential over the Fermi energy. It lies between that of a classical gas and 1. */
+  #level(t) {
+    warmth(t);
+    if (t < COLD) return 1;
+    const cube = 6 * t ** 3;
+    return bisect((x) => cube * fermiIntegral(3, x / t) - 1, -t * Math.log(cube), 1);
+  }
+  chemical(t) {
+    return this.EF * this.#level(t);
+  }
+  /** The share of a level of the energy E that is filled. */
+  occupation(E, t) {
+    const level = this.#level(t);
+    return mapX(E, (e) => 0.5 * (1 - (t === 0 ? Math.sign(e / this.EF - 1) : Math.tanh((e / this.EF - level) / (2 * t)))));
+  }
+  /** The mean energy of an atom, half of it in the trap's pull. */
+  energy(t) {
+    const level = this.#level(t);
+    return this.EF * (t < COLD ? 0.75 : 18 * t ** 4 * fermiIntegral(4, level / t));
+  }
+  #grown(flight) {
+    flown(flight);
+    return [this.axial, this.radial].map((w) => Math.hypot(1, w * flight) / w);
+  }
+  /** The Fermi radii, where the cloud ends at t = 0. */
+  edge(flight = 0) {
+    return this.#grown(flight).map((b) => Math.sqrt((2 * this.EF) / this.m) * b);
+  }
+  /** The cloud's two widths, as standard deviations. */
+  cloud(t, flight = 0) {
+    const speed = Math.sqrt(this.energy(t) / (3 * this.m));
+    return this.#grown(flight).map((b) => speed * b);
+  }
+  column(x, y, { t, flight = 0 }) {
+    const level = this.#level(t);
+    const [ra, rr] = this.edge(flight);
+    const most = (3 * this.atoms) / (PI * ra * rr);
+    const out = new Float64Array(x.length * y.length);
+    for (let i = 0, q = 0; i < x.length; i++) {
+      for (let j = 0; j < y.length; j++) {
+        const r2 = (x[i] / ra) ** 2 + (y[j] / rr) ** 2;
+        out[q++] = most * (t < COLD ? Math.max(1 - r2, 0) ** 2 : 2 * t * t * fermiIntegral(2, (level - r2) / t));
+      }
+    }
+    return out;
+  }
+}
+const fermi = Object.freeze({
+  trap: (opts) => new FermiTrap(opts),
+  integral(order, u) {
+    if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
+    return mapX(u, (v) => {
+      if (!Number.isFinite(v)) throw new RangeError(`u must be a number, got ${v}`);
+      return fermiIntegral(order, v);
     });
   },
 });
@@ -6256,7 +6338,7 @@ const conventions = Object.freeze({
 });
 
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, cooling, levels, hubbard, uncertainty, conventions, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, fermi, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, cooling, levels, hubbard, uncertainty, conventions, version };
 })();
 
 return { ...m_js_qmkit_js };

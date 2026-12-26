@@ -19,6 +19,7 @@ import eigenstates from "./eigenstates.js";
 import epr from "./epr.js";
 import eraser from "./eraser.js";
 import feedbackCooling from "./feedback-cooling.js";
+import fermiSea from "./fermi-sea.js";
 import fourierFlight from "./fourier-flight.js";
 import galton from "./galton.js";
 import gateNoughts from "./gate-noughts.js";
@@ -66,7 +67,7 @@ export const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
+  hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
