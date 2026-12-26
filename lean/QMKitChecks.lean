@@ -47,6 +47,7 @@ import QMKitChecks.FluidParts
 import QMKitChecks.Fock
 import QMKitChecks.Frames
 import QMKitChecks.FreeFlight
+import QMKitChecks.Galaxy
 import QMKitChecks.Galton
 import QMKitChecks.Game
 import QMKitChecks.GamePlay
