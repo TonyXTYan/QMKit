@@ -52,6 +52,17 @@ public function of the library is on this page and that every theorem named here
 | `Fourier.from_core`, `Fourier.to_core`, `fourier` | they undo each other and keep the weight | `Edges.fourier_core`, `Edges.fourier_back`, `Edges.fourier_weight` |
 | `InfiniteWell.k`, `InfiniteWell.mean_x`, `InfiniteWell.sigma_x`, `InfiniteWell.sigma_p`, `InfiniteWell.x_matrix`, `FiniteWell` | the signs of a centred well. The rest is `wells` with the letters changed | `Edges.centred_sign` |
 
+## cooling
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `trap`: `LightTrap.rates` | how each beam is divided among the three lines, the steady state of the optical Bloch equations for an atom at rest, and that no part is taken faster than $\gamma/2$ | `Cooling.share_light`, `Cooling.share_alike`, `Cooling.at_rest`, `Cooling.taken_most` |
+| `LightTrap.force`, `damping`, `stiffness` | slow atoms near the middle feel this friction and this spring, in every direction | `Cooling.slow_push`, `Cooling.force_rest`, `Cooling.damping_pos` |
+| `kT` | where the kicks of the photons and the friction balance, and where every mean energy goes | `Cooling.balance`, `Cooling.out_third`, `Cooling.warms` |
+| `coldest` | the lowest `kT` for its light, and at no other detuning | `Cooling.coldest_least`, `Cooling.coldest_only`, `Cooling.doppler_limit` |
+
+**Open:** which light saturates a *moving* atom. The formula goes between two limits that are right, and [the guide](../docs/laser-cooling.md#which-light-saturates-an-atom) holds it against the optical Bloch equations in numbers.
+
 ## density
 
 | Function | What is proved | Theorem |
@@ -455,6 +466,7 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `fluid-run.js`, `spectra.js`, `helium.js` | a grid and a step for which the fluid stays calm, colours that a screen can show, and the lattice of two beams | `FluidParts.lab_calm`, `FluidParts.density_for`, `LabWaves.light_shows`, `BestMoment.lattice_right`, `BestMoment.spins_right` |
 | `stern-gerlach.js`, `zeno.js` | every chain of magnets by its projectors, and a detector that misses by all its patterns | `SternGerlach.chain_right`, `SternGerlach.fly_right`, `Patchy.patchy_eq` |
 | `harper.js`, `hofstadter.js` | the hop in a field, the reach of the energies, the bands at half a flux quantum, the number of the large gap, and the most speed that an edge state has | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` |
+| `mot.js` | its shorter sum for slow atoms, the number of photons in a step, a step that is short enough, and helium atoms that vanish in pairs. The push is that of `cooling` | `Cooling.quick_right`, `Cooling.quick_sums`, `Cooling.drawn`, `Cooling.step_short`, `Cooling.pairs_right` |
 | `galton.js` | the walk of a wave down the pegs, and when it is the bell curve | `Galton.pure_chances`, `Galton.watched_bins`, `Galton.bell_only` |
 | `number-states.js` | what an answer teaches on average, and what leaks | `Photons.after_mean`, `Photons.worth_right`, `Photons.leaked_right`, `Photons.taken_mean` |
 | `hanbury-brown-twiss.js`, `hong-ou-mandel.js` | fermions are drawn with the chance of their determinant, and two other lines of light | `Fermions.slater`, `HomLines.square_right`, `HomLines.decay_right` |
