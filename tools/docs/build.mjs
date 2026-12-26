@@ -62,6 +62,7 @@ export const CONTENTS = [
     ["decoherence", "docs/decoherence.md", "Three ways to decohere"],
     ["polarisers", "docs/polarisers.md", "Three polarisers"],
     ["epr", "docs/epr.md", "The EPR argument of 1935"],
+    ["fermi-sea", "docs/fermi-sea.md", "Fermi sea and mixtures"],
     ["laser-cooling", "docs/laser-cooling.md", "Laser cooling"],
     ["quantum-pool", "docs/quantum-pool.md", "Quantum pool"],
     ["gate-noughts", "docs/gate-noughts.md", "Noughts and gates"],

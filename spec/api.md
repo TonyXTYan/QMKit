@@ -2,7 +2,7 @@
 
 This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `solve2d`, and `evolve2d` with a
 vector potential), and the physics behind the labs (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
-`frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport`, `bragg` and `cooling`), and small systems held in a matrix
+`frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `fermi`, `teleport`, `bragg` and `cooling`), and small systems held in a matrix
 (`matrix`, `levels`, `density`, `lindblad`, `feedback`, `fock`, `cavity` and `hubbard`), and a flat quantum fluid (`fluid`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
 Bragg potentials on a grid are step 2 of [`docs/notes/design.md`](../docs/notes/design.md) and are not built yet.
 
@@ -20,7 +20,7 @@ JavaScript. So `mean_energy` in Python is `meanEnergy` in JavaScript. Module pat
 options object, `rotate(v, { omega, delta, phase, t })`; the angles and the visibility of the `bell` functions stay positional,
 and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`, but `visibility(theta, coherence)`. In `paths`, `hom` and
 `lattice`, places, delays, overlaps, wavenumbers, bands, forces, grids, counts and states are positional, and the rest is an options object. So are
-distances in `hbt`, temperatures, flights and `polylog` in `condensate`, arrows, answers and qualities in `teleport`, the `j` and `s` of `spin.kernel`, the `j` of `spin.matrices`, and
+distances in `hbt`, temperatures, flights and `polylog` in `condensate`, energies, temperatures, flights and `integral` in `fermi`, arrows, answers and qualities in `teleport`, the `j` and `s` of `spin.kernel`, the `j` of `spin.matrices`, and
 states; `spin`'s other functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position. What `matrix`,
 `levels`, `density`, `lindblad`, `fock` and `hubbard` do is under [Small systems](#small-systems).
 
@@ -646,7 +646,25 @@ Temperatures `t` are shares of the ideal gas's critical temperature.
 | `core(t, flight=0)` | the condensate's: Thomas–Fermi radii, or standard deviations when ideal |
 | `column(x, y, t, flight=0)` | atoms per area seen from the side, `{thermal, core}`, with `x` along the axis: a row for each `x` |
 
-`condensate.polylog(order, z)`: $`\mathrm{Li}_2`$ or $`\mathrm{Li}_3`$ for $0 \le z \le 1$.
+`condensate.polylog(order, z)`: $`\mathrm{Li}_2`$, $`\mathrm{Li}_3`$ or $`\mathrm{Li}_4`$ for $0 \le z \le 1$.
+
+## `fermi`
+
+`fermi.trap(atoms, axial, radial, m=1, hbar=1)`: fermions of one spin state in the same trap, for many atoms. They do not interact, which cold fermions of one spin state hardly do.
+Temperatures `t` are shares of the Fermi temperature, and may be 0. Below `t = 1e-9` the gas is taken at 0.
+
+| Member | Value |
+|---|---|
+| `omega` | $\bar\omega = (\texttt{axial}\cdot\texttt{radial}^2)^{1/3}$ |
+| `EF` | the Fermi energy, $\hbar\bar\omega(6\cdot\texttt{atoms})^{1/3}$, which is $kT_F$ |
+| `chemical(t)` | $\mu$, from $6t^3F_3(\mu/kT) = 1$ |
+| `occupation(E, t)` | the share of a level of the energy $E$ that is filled, $`1/(e^{(E-\mu)/kT} + 1)`$; at `t = 0` it is 1 below `EF`, 0 above it and ½ there |
+| `energy(t)` | the mean energy of an atom, $3kT\cdot F_4(\mu/kT)/F_3(\mu/kT)$, and $\tfrac34\texttt{EF}$ at 0 |
+| `edge(flight=0)` | the Fermi radii along the axis and across it, $`\sqrt{2\cdot\texttt{EF}/m}\cdot\sqrt{1 + \omega^2\cdot\texttt{flight}^2}/\omega`$ |
+| `cloud(t, flight=0)` | the cloud's two widths as standard deviations, $`\sqrt{\texttt{energy}/3m}\cdot\sqrt{1 + \omega^2\cdot\texttt{flight}^2}/\omega`$ |
+| `column(x, y, t, flight=0)` | atoms per area seen from the side, with `x` along the axis: a row for each `x` |
+
+`fermi.integral(order, u)`: $`F_s(u) = \frac{1}{(s-1)!}\int_0^\infty \frac{x^{s-1}}{e^{x-u} + 1}dx = -\mathrm{Li}_s(-e^u)`$ for the orders 2, 3 and 4 and any $u$.
 
 ## `cooling`
 

@@ -31,7 +31,7 @@ const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
+// large spins, a condensate, a Fermi gas, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
 // density matrices with loss, continuous measurement and feedback, number states, bosons on a few sites) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
@@ -3478,20 +3478,24 @@ const spin = Object.freeze({
 // --- a condensate -----------------------------------------------------------------------------------------------------------------
 const ZETA2 = PI ** 2 / 6;
 const ZETA3 = 1.2020569031595942;
+const ZETA4 = PI ** 4 / 90;
 // ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
 const LI2 = [[2, -1 / 4], [3, -1 / 72], [5, 1 / 14400], [7, -1 / 1270080], [9, 1 / 87091200], [11, -1 / 5269017600], [13, 691 / 32760 / 6227020800]];
 const LI3 = [[3, -1 / 12], [4, -1 / 288], [6, 1 / 86400], [8, -1 / 10160640], [10, 1 / 870912000], [12, -1 / 63228211200]];
+const LI4 = [[4, -1 / 48], [5, -1 / 1440], [7, 1 / 604800], [9, -1 / 91445760], [11, 1 / 9580032000], [13, -1 / 821966745600]];
 function li(order, z) {
   if (z < 0.5) {
     let out = 0;
-    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / (order === 2 ? k * k : k * k * k);
+    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / k ** order;
     return out;
   }
   const u = Math.log(z);
-  if (u === 0) return order === 2 ? ZETA2 : ZETA3;
+  if (u === 0) return [ZETA2, ZETA3, ZETA4][order - 2];
   let tail = 0;
-  for (const [k, c] of order === 2 ? LI2 : LI3) tail += c * u ** k;
-  return order === 2 ? ZETA2 + u * (1 - Math.log(-u)) + tail : ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+  for (const [k, c] of [LI2, LI3, LI4][order - 2]) tail += c * u ** k;
+  if (order === 2) return ZETA2 + u * (1 - Math.log(-u)) + tail;
+  if (order === 3) return ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+  return ZETA4 + ZETA3 * u + (ZETA2 * u * u) / 2 + (u ** 3 / 6) * (11 / 6 - Math.log(-u)) + tail;
 }
 function flown(flight) {
   if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
@@ -3580,10 +3584,88 @@ class Trap {
 const condensate = Object.freeze({
   trap: (opts) => new Trap(opts),
   polylog(order, z) {
-    if (order !== 2 && order !== 3) throw new RangeError(`order must be 2 or 3, got ${order}`);
+    if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
     return mapX(z, (v) => {
       if (!(v >= 0 && v <= 1)) throw new RangeError(`z must lie in [0, 1], got ${v}`);
       return li(order, v);
+    });
+  },
+});
+
+// --- a Fermi gas ------------------------------------------------------------------------------------------------------------------
+/** −Li_s(−z) for z from 0 to 1. The odd terms of Li_s keep their sign and the even ones change it. */
+const below = (order, z) => li(order, z) - 2 ** (1 - order) * li(order, z * z);
+function fermiIntegral(order, u) {
+  if (u <= 0) return below(order, Math.exp(u));
+  const rest = below(order, Math.exp(-u));
+  if (order === 2) return ZETA2 + (u * u) / 2 - rest;
+  if (order === 3) return u * (ZETA2 + (u * u) / 6) + rest;
+  return 0.7 * ZETA2 * ZETA2 + ((u * u) / 2) * (ZETA2 + (u * u) / 12) - rest;
+}
+const COLD = 1e-9; // Below this share of the Fermi temperature the gas is drawn at absolute zero: the difference is of the order t².
+function warmth(t) {
+  if (!(t >= 0 && t < Infinity)) throw new RangeError(`t must not be negative, got ${t}`);
+}
+class FermiTrap {
+  constructor({ atoms, axial, radial, m = 1, hbar = 1 }) {
+    positive({ atoms, axial, radial, m, hbar });
+    const omega = Math.cbrt(axial * radial * radial);
+    Object.assign(this, { atoms, axial, radial, m, hbar, omega, EF: hbar * omega * Math.cbrt(6 * atoms) });
+  }
+  /** The chemical potential over the Fermi energy. It lies between that of a classical gas and 1. */
+  #level(t) {
+    warmth(t);
+    if (t < COLD) return 1;
+    const cube = 6 * t ** 3;
+    return bisect((x) => cube * fermiIntegral(3, x / t) - 1, -t * Math.log(cube), 1);
+  }
+  chemical(t) {
+    return this.EF * this.#level(t);
+  }
+  /** The share of a level of the energy E that is filled. */
+  occupation(E, t) {
+    const level = this.#level(t);
+    return mapX(E, (e) => 0.5 * (1 - (t === 0 ? Math.sign(e / this.EF - 1) : Math.tanh((e / this.EF - level) / (2 * t)))));
+  }
+  /** The mean energy of an atom, half of it in the trap's pull. */
+  energy(t) {
+    const level = this.#level(t);
+    return this.EF * (t < COLD ? 0.75 : 18 * t ** 4 * fermiIntegral(4, level / t));
+  }
+  #grown(flight) {
+    flown(flight);
+    return [this.axial, this.radial].map((w) => Math.hypot(1, w * flight) / w);
+  }
+  /** The Fermi radii, where the cloud ends at t = 0. */
+  edge(flight = 0) {
+    return this.#grown(flight).map((b) => Math.sqrt((2 * this.EF) / this.m) * b);
+  }
+  /** The cloud's two widths, as standard deviations. */
+  cloud(t, flight = 0) {
+    const speed = Math.sqrt(this.energy(t) / (3 * this.m));
+    return this.#grown(flight).map((b) => speed * b);
+  }
+  column(x, y, { t, flight = 0 }) {
+    const level = this.#level(t);
+    const [ra, rr] = this.edge(flight);
+    const most = (3 * this.atoms) / (PI * ra * rr);
+    const out = new Float64Array(x.length * y.length);
+    for (let i = 0, q = 0; i < x.length; i++) {
+      for (let j = 0; j < y.length; j++) {
+        const r2 = (x[i] / ra) ** 2 + (y[j] / rr) ** 2;
+        out[q++] = most * (t < COLD ? Math.max(1 - r2, 0) ** 2 : 2 * t * t * fermiIntegral(2, (level - r2) / t));
+      }
+    }
+    return out;
+  }
+}
+const fermi = Object.freeze({
+  trap: (opts) => new FermiTrap(opts),
+  integral(order, u) {
+    if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
+    return mapX(u, (v) => {
+      if (!Number.isFinite(v)) throw new RangeError(`u must be a number, got ${v}`);
+      return fermiIntegral(order, v);
     });
   },
 });
@@ -6256,7 +6338,7 @@ const conventions = Object.freeze({
 });
 
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, cooling, levels, hubbard, uncertainty, conventions, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, fermi, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, cooling, levels, hubbard, uncertainty, conventions, version };
 })();
 
 // demos/kit/style.js
@@ -8380,7 +8462,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, cooling: 530,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, fermi: 510, cooling: 530,
 };
 
 function cplx(c) {
@@ -9273,6 +9355,25 @@ function load(bytes) {
     polylog: (order, z) => scalarOrArray(z, call(OP.condensate, 0, order, xs(z))),
   });
 
+  // --- a Fermi gas ---
+  class FermiTrap {
+    constructor({ atoms, axial, radial, m = 1, hbar = 1 }) {
+      this._p = [atoms, axial, radial, m, hbar];
+      const [omega, EF] = call(OP.fermi, 1, this._p);
+      Object.assign(this, { atoms, axial, radial, m, hbar, omega, EF });
+    }
+    chemical(t) { return one(OP.fermi, 2, this._p, t); }
+    occupation(E, t) { return scalarOrArray(E, call(OP.fermi, 3, this._p, t, xs(E))); }
+    energy(t) { return one(OP.fermi, 4, this._p, t); }
+    edge(flight = 0) { return Array.from(call(OP.fermi, 5, this._p, flight)); }
+    cloud(t, flight = 0) { return Array.from(call(OP.fermi, 6, this._p, t, flight)); }
+    column(x, y, { t, flight = 0 }) { return Float64Array.from(call(OP.fermi, 7, this._p, t, flight, x.length, xs(x), xs(y))); }
+  }
+  const fermi = Object.freeze({
+    trap: (opts) => new FermiTrap(opts),
+    integral: (order, u) => scalarOrArray(u, call(OP.fermi, 0, order, xs(u))),
+  });
+
   // --- teleportation ---
   const arrowOf = (v) => {
     if (v.length !== 3) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
@@ -9833,6 +9934,7 @@ function load(bytes) {
     hbt,
     spin,
     condensate,
+    fermi,
     teleport,
     bragg,
     matrix,
@@ -23041,6 +23143,906 @@ function best(c, { frame: { curve, settles, best: at }, params, theme, w, h }) {
   disc(c, X(params.strength), Y(settles), 5, theme.strong);
 }
 return { default: it_, STEPS, watched, settled, RANGE, bestStrength, momentsOf, Watching };
+})();
+
+// demos/parts/fillings.js
+const m_demos_parts_fillings_js = (() => {
+// A few atoms in a trap along a line, whose levels lie one ħω apart: which levels they are in at a temperature, for bosons and for fermions, exactly and with
+// the number of atoms fixed. The two have one and the same law. Put N fermions in a row from the lowest level up, and the first cannot be below 0, the second not
+// below 1, and so on. Take that staircase away, and any filling is left that N bosons can have. So one draw serves both, and docs/fermi-sea.md proves it.
+
+/**
+ * How many quanta each of n atoms has above its step of the staircase, the most first. `luck` is a number from 0 to 1 for each atom, and q = e^{−ħω/kT}. The
+ * number of steps down that are k atoms long is drawn by itself, with the chance (1 − qᵏ)·q^{kc} for c of them, so nothing is tried and thrown away.
+ */
+function above(luck, q) {
+  const n = luck.length;
+  const out = new Array(n).fill(0);
+  let sum = 0;
+  for (let k = n; k >= 1; k--) {
+    if (q > 0) sum += Math.floor(Math.log(1 - luck[k - 1]) / (k * Math.log(q)));
+    out[k - 1] = sum;
+  }
+  return out;
+}
+/** The levels that bosons and fermions are in, from the top down. */
+const bosons = (quanta) => quanta;
+const fermions = (quanta) => quanta.map((m, i) => m + quanta.length - 1 - i);
+
+/** The mean number of atoms in each of the first `levels` levels, `{ bosons, fermions }`. */
+function means(n, q, levels) {
+  const out = { bosons: new Float64Array(levels), fermions: new Float64Array(levels) };
+  // The chances of what the k-th atom from the top has: a sum of the independent draws for k, k + 1, …, n.
+  const chance = new Float64Array(levels);
+  chance[0] = 1;
+  for (let k = n; k >= 1; k--) {
+    const p = q ** k;
+    chance[0] *= 1 - p;
+    for (let r = 1; r < levels; r++) chance[r] = (1 - p) * chance[r] + p * chance[r - 1];
+    for (let r = 0; r < levels; r++) {
+      out.bosons[r] += chance[r];
+      if (r + n - k < levels) out.fermions[r + n - k] += chance[r];
+    }
+  }
+  return out;
+}
+/** The mean energy above the lowest that n atoms can have, in ħω. It is the same for both. */
+const heat = (n, q) => Array.from({ length: n }, (_, i) => ((i + 1) * q ** (i + 1)) / (1 - q ** (i + 1))).reduce((a, b) => a + b, 0);
+return { above, bosons, fermions, means, heat };
+})();
+
+// demos/parts/isotopes.js
+const m_demos_parts_isotopes_js = (() => {
+// Atoms that have been cooled to degeneracy, and what is published about how they push or pull each other when cold. Masses are those of whole atoms, from the
+// evaluation of 2020 (Wang and others, Chinese Physics C 45, 030003, 2021), for ytterbium from NIST's table. docs/fermi-sea.md has the sources in full.
+
+const UNIT = 1.66053906892e-27; // kg, CODATA 2022
+const BOHR = 5.29177210544e-11; // m
+
+const atom = (name, symbol, mass, fermion) => Object.freeze({ name, symbol, mass: mass * UNIT, fermion });
+/** An atom is a fermion if it has an odd number of neutrons, because it always has as many electrons as protons. */
+const atoms = Object.freeze({
+  he3: atom("helium-3", "³He*", 3.01602932197, true),
+  he4: atom("helium-4", "⁴He*", 4.00260325413, false),
+  li6: atom("lithium-6", "⁶Li", 6.0151228874, true),
+  li7: atom("lithium-7", "⁷Li", 7.016003434, false),
+  na23: atom("sodium-23", "²³Na", 22.989769282, false),
+  k40: atom("potassium-40", "⁴⁰K", 39.96399817, true),
+  k41: atom("potassium-41", "⁴¹K", 40.961825256, false),
+  rb87: atom("rubidium-87", "⁸⁷Rb", 86.909180529, false),
+  sr84: atom("strontium-84", "⁸⁴Sr", 83.9134191, false),
+  sr87: atom("strontium-87", "⁸⁷Sr", 86.908877495, true),
+  yb173: atom("ytterbium-173", "¹⁷³Yb", 172.9382151, true),
+  yb174: atom("ytterbium-174", "¹⁷⁴Yb", 173.9388664, false),
+});
+
+const nm = (v) => (1e-9 * v) / BOHR;
+/**
+ * Two kinds of atom in one trap: fermions of one spin state, and beside them bosons, or the same fermions in another spin state. Scattering lengths are in Bohr
+ * radii: `between` the two kinds, with what is not known of it as `error`, and `own` for two of the bosons. `states` says which spin states they are for, and
+ * `field` in which magnetic field. Where a field tunes it, `tuned` has the resonance: between(B) = far·(1 − width/(B − at)), in gauss.
+ */
+const pairs = Object.freeze({
+  "he3-he4": {
+    first: "he3", second: "he4", between: nm(29), error: nm(3), own: nm(7.512),
+    states: "metastable atoms, spins stretched along the field: F = 3/2, m = 3/2 with J = 1, m = 1", field: "any field",
+    from: "Measured by Kannan and others (arXiv:2408.04279, 2024); helium-4 by Moal and others (Physical Review Letters 96, 023203, 2006)",
+  },
+  "li6-li7": {
+    first: "li6", second: "li7", between: 40.8, own: 70,
+    states: "lithium-6 in either of its two lowest states, lithium-7 in its second lowest", field: "832 G",
+    from: "Ferrier-Barbut and others (Science 345, 1035, 2014)",
+  },
+  "li6-na23": {
+    first: "li6", second: "na23", between: -76, error: 5, own: 64.3,
+    states: "spins stretched along the field, so that a pair is a triplet", field: "any field",
+    from: "Schuster and others (Physical Review A 85, 042721, 2012); sodium by Knoop and others (Physical Review A 83, 042704, 2011)",
+  },
+  "li6-k41": {
+    first: "li6", second: "k41", between: 60.9, own: 60.9,
+    states: "both in their lowest state", field: "near 335 G, far from the resonance", tuned: { at: 335.057, width: 0.949, far: 60.9 },
+    from: "Lous and others (Physical Review Letters 120, 243403, 2018), who saw the two separate",
+  },
+  "k40-rb87": {
+    first: "k40", second: "rb87", between: -215, error: 10, own: 98.98,
+    states: "spins stretched along the field, so that a pair is a triplet", field: "any field",
+    from: "Ferlaino and others (Physical Review A 73, 040702, 2006); rubidium by van Kempen and others (Physical Review Letters 88, 093201, 2002)",
+  },
+  "sr87-sr84": {
+    first: "sr87", second: "sr84", between: -57.61, error: 0.61, own: 122.762,
+    states: "the ground state, whichever way the nucleus of strontium-87 points", field: "any field",
+    from: "Stein, Knöckel and Tiemann (European Physical Journal D 57, 171, 2010)",
+  },
+  "yb173-yb174": {
+    first: "yb173", second: "yb174", between: nm(7.34), error: nm(0.08), own: nm(5.55),
+    states: "the ground state, whichever way the nucleus of ytterbium-173 points", field: "any field",
+    from: "Kitagawa and others (Physical Review A 77, 012719, 2008)",
+  },
+  "li6-li6": {
+    first: "li6", second: "li6", between: -290,
+    states: "its two lowest states", field: "330 G",
+    from: "As used by Gross, Gan and Dieckmann (Physical Review A 93, 053424, 2016)",
+  },
+  "k40-k40": {
+    first: "k40", second: "k40", between: 174, tuned: { at: 202.1, width: 7.8, far: 174 },
+    states: "F = 9/2 with m = −9/2 and −7/2", field: "far from the resonance at 202 G",
+    from: "Regal, Greiner and Jin (Physical Review Letters 92, 083201, 2004)",
+  },
+  "yb173-yb173": {
+    first: "yb173", second: "yb173", between: nm(10.55), error: nm(0.11),
+    states: "any two of the six directions of its nucleus", field: "any field",
+    from: "Kitagawa and others (Physical Review A 77, 012719, 2008)",
+  },
+});
+
+/** The magnetic field, in gauss, at which a resonance gives this scattering length, or null where none does. */
+const fieldFor = ({ at, width, far }, a) => (a === far ? null : at + width / (1 - a / far));
+/** And the scattering length in a field. */
+const lengthIn = ({ at, width, far }, field) => far * (1 - width / (field - at));
+return { BOHR, atoms, pairs, fieldFor, lengthIn };
+})();
+
+// demos/parts/mixture.js
+const m_demos_parts_mixture_js = (() => {
+// Two gases in one trap at absolute zero that push or pull each other: fermions of one spin state, and beside them a condensate, or fermions in another spin state.
+// Every place is taken as a gas of its own (the local density approximation), with the energy per volume
+//     (3/5)·A·n₁^{5/3} + ½·U₂₂·n₂² + U₁₂·n₁·n₂      or      (3/5)·A·(n₁^{5/3} + n₂^{5/3}) + U₁₂·n₁·n₂,
+// where A = ħ²(6π²)^{2/3}/2m, U₂₂ = 4πħ²a₂₂/m₂ and U₁₂ = 2πħ²a₁₂/μ. That is Mølmer's theory (Physical Review Letters 80, 1804, 1998). Both kinds feel the
+// same potential, as in a magnetic trap that holds their spins stretched, or for isotopes in light far from resonance. docs/fermi-sea.md has the units and proofs.
+//
+// Units: the fermions' Fermi energy E, were they alone; their Fermi radius; and the density n° in the middle at which their Fermi energy is E. So a local Fermi
+// momentum is k, a density of fermions k³, and what is left is b = U₂₂n°/E and c = U₁₂n°/E, the strengths of the two forces.
+
+const FINE = 125; // shells for each radius of the larger gas
+const BEYOND = 1.6; // of these radii, as far as the shells go: further out than either gas is ever pushed
+
+/** The k from 0 to `top` for which k² − (2/3)k³/top is q: the way up of a cubic that turns at `top`, by a formula. Null where the cubic does not reach q. */
+function climb(q, top) {
+  const share = (3 * q) / top ** 2;
+  if (!(share <= 1)) return null;
+  if (share <= 0) return 0;
+  if (share > 0.01) return top * (0.5 - Math.sin(Math.asin(1 - 2 * share) / 3));
+  let k = Math.sqrt(q); // where the formula would take a small number for the difference of two large ones
+  for (let i = 0; i < 5; i++) k -= (k * k - ((2 / 3) * k ** 3) / top - q) / (2 * k - (2 * k * k) / top);
+  return k;
+}
+
+/** Below which local Fermi momentum fermions and a condensate mix, after Viverit, Pethick and Smith (Physical Review A 61, 053605, 2000). */
+const mixes = (b, c) => (2 * b) / (3 * c * c);
+/** Below which two spin states of equal density do. */
+const spinsMix = (c) => 2 / (3 * Math.abs(c));
+
+/**
+ * The densities of fermions and condensate where the one has the room `f` left below its chemical potential and the other the room `s`, `[k, n₂]`: the state of
+ * least pressure from outside. Null where there is none, since they pull each other together without end.
+ */
+function withBosons(f, s, b, c) {
+  const top = mixes(b, c);
+  let best = null;
+  const offer = (k, n) => {
+    const w = 0.6 * k ** 5 - f * k ** 3 - (n > 0 ? (b * n * n) / 2 : 0); // the grand potential, with the condensate at its best
+    if (!best || w < best[2]) best = [k, n, w];
+  };
+  const k = c === 0 ? Math.sqrt(Math.max(f, 0)) : climb(f - (c * s) / b, top);
+  if (k !== null && s - c * k ** 3 > 0) offer(k, (s - c * k ** 3) / b);
+  const alone = Math.sqrt(Math.max(f, 0));
+  if (s - c * alone ** 3 <= 0) offer(alone, 0);
+  return best;
+}
+
+/** Where a rising function `g`, which gives `[value, slope]`, is 0 between lo and hi: Newton's steps, and a halving wherever one would leave what is still in question. */
+function root(g, lo, hi) {
+  let x = (lo + hi) / 2;
+  for (let i = 0; i < 80; i++) {
+    const [v, slope] = g(x);
+    if (v < 0) lo = x;
+    else hi = x;
+    let to = x - v / slope;
+    if (!(to >= lo && to <= hi)) to = (lo + hi) / 2;
+    if (Math.abs(to - x) <= 1e-15 * (hi + 1e-3) || v === 0) return to;
+    x = to;
+  }
+  return x;
+}
+
+/** The same for two spin states, `[k₁, n₂]`. */
+function withSpins(f, s, c) {
+  const other = (k) => Math.sqrt(Math.max(f - c * k ** 3, 0)); // the first kind's momentum beside the second kind's
+  let [lo, hi] = [0, Math.sqrt(Math.max(s, 0))];
+  if (c < 0) {
+    // The pull lets in more than there would be alone, up to where the two can no longer be still.
+    [lo, hi] = [hi, root((k) => {
+      const q = other(k);
+      return [2.25 * c * c * k * q - 1, 2.25 * c * c * (q + (q > 0 ? (-1.5 * c * k ** 3) / q : 0))];
+    }, 0, 2 / (3 * -c) + 1)];
+    hi = Math.max(hi, lo);
+    if (hi * hi + c * other(hi) ** 3 < s) return null;
+  }
+  if (lo * lo + c * other(lo) ** 3 >= s) return [other(lo), lo ** 3];
+  const k = root((x) => {
+    const q = other(x);
+    return [x * x + c * q ** 3 - s, 2 * x - 4.5 * c * c * x * x * q];
+  }, lo, hi);
+  return [other(k), k ** 3];
+}
+
+/** What a gas of fermions alone holds in these units: ∫ (1 − r²)^{3/2} 4πr² dr. */
+const ALONE = Math.PI ** 2 / 8;
+const ENOUGH = 1e-6; // how well the numbers of atoms have to come out
+
+/** The gas at the chemical potentials `f` and `s`: densities at the places that `space` has, how much each kind holds, and the radii `jumps` at which one of them jumps. */
+function lay(f, s, { local, h, shells }) {
+  const [first, second, jumps] = [new Float64Array(shells + 1), new Float64Array(shells + 1), []];
+  const at = (r) => {
+    const here = local(f - r * r, s - r * r);
+    return here && [here[0] ** 3, here[1]];
+  };
+  const kind = ([x, y]) => (x > 0 ? 1 : 0) + (y > 0 ? 2 : 0);
+  const held = [0, 0];
+  const add = (r0, n0, r1, n1) => {
+    for (const i of [0, 1]) held[i] += 2 * Math.PI * (r1 - r0) * (n0[i] * r0 * r0 + n1[i] * r1 * r1);
+  };
+  let last = null;
+  for (let i = 0; i <= shells; i++) {
+    const r = i * h;
+    const now = at(r);
+    if (!now) return null;
+    [first[i], second[i]] = now;
+    if (last && kind(last) !== kind(now)) {
+      let [lo, hi, before, after] = [r - h, r, last, now];
+      for (let k = 0; k < 30; k++) {
+        const mid = (lo + hi) / 2;
+        const here = at(mid);
+        if (!here) return null;
+        if (kind(here) === kind(before)) [lo, before] = [mid, here];
+        else [hi, after] = [mid, here];
+      }
+      add(r - h, last, lo, before);
+      add(hi, after, r, now);
+      if (Math.abs(before[0] - after[0]) + Math.abs(before[1] - after[1]) > 1e-3) jumps.push(hi);
+    } else if (last) add(r - h, last, r, now);
+    last = now;
+  }
+  return { first, second, held, jumps, mu: [f, s] };
+}
+
+/** Newton's method for the two chemical potentials at which the kinds hold what they should, from a start. Null if it finds none. */
+function settle(want, space, start) {
+  const off = (it) => Math.max(...want.map((n, i) => Math.abs(it.held[i] / n - 1)));
+  let it = lay(...start, space);
+  for (let round = 0; it && round < 30; round++) {
+    if (off(it) < ENOUGH) return it;
+    const d = it.mu.map((v) => 1e-5 * Math.max(Math.abs(v), 0.1));
+    const [x, y] = [lay(it.mu[0] - d[0], it.mu[1], space), lay(it.mu[0], it.mu[1] - d[1], space)];
+    if (!x || !y) return null;
+    const [p, q, r, s] = [(it.held[0] - x.held[0]) / d[0], (it.held[0] - y.held[0]) / d[1], (it.held[1] - x.held[1]) / d[0], (it.held[1] - y.held[1]) / d[1]];
+    const [u, v] = want.map((n, i) => n - it.held[i]);
+    const step = [(s * u - q * v) / (p * s - q * r), (p * v - r * u) / (p * s - q * r)];
+    if (!step.every(Number.isFinite)) return null;
+    let next = null;
+    for (let share = Math.min(1, 0.4 / Math.max(...step.map(Math.abs))); share > 1e-3; share /= 2) {
+      next = lay(it.mu[0] + share * step[0], it.mu[1] + share * step[1], space);
+      if (next && off(next) < off(it)) break;
+      next = null;
+    }
+    if (!next) return null;
+    it = next;
+  }
+  return it && off(it) < 1e-3 ? it : null;
+}
+
+/**
+ * The two gases in the trap: `ratio` atoms of the second kind for each of the first, and the forces `b` (null for a second spin state) and `c`. Gives the places
+ * `r`, the densities `first` and `second` there, the radii `jumps` where one of them jumps, and the chemical potentials `mu`. If there is no such state, `why` is
+ * "collapse" where the two pull each other together, or "strong" where two spin states push as hard as Stoner's limit, k·a = π/2 at the densest place, and `most` is
+ * the force up to which there was one.
+ *
+ * The force is switched on bit by bit, from two gases that do not feel each other or from `from`, another one's `{ c, mu }`, so that a gas is followed for as long as it
+ * lasts.
+ */
+function trapped({ ratio, b = null, c, from = null }) {
+  const want = [ALONE, ALONE * ratio];
+  const local = (at) => (b === null ? (f, s) => withSpins(f, s, at) : (f, s) => withBosons(f, s, b, at));
+  const alone = b === null ? Math.cbrt(ratio) : ((15 * b * want[1]) / (8 * Math.PI)) ** 0.4; // the second kind's chemical potential by itself
+  const widest = Math.sqrt(Math.max(1, alone));
+  const shells = Math.min(Math.round(BEYOND * FINE * Math.sqrt(widest)), 600);
+  const h = (BEYOND * widest) / shells;
+  const near = from && Math.sign(from.c) === Math.sign(c) && Math.abs(from.c) <= Math.abs(c) ? from : { c: 0, mu: [1, alone] };
+  let [on, mu, it, step] = [near.c, near.mu, null, c - near.c];
+  for (let tries = 0; tries < 200; tries++) {
+    const to = Math.abs(c - on) <= Math.abs(step) ? c : on + step;
+    const found = settle(want, { local: local(to), h, shells }, mu);
+    // Stoner's limit at the densest place, `spins_iff` in Lean: from there on two spin states of one density part, and this theory has long stopped being right.
+    const strong = b === null && to > 0 && found !== null && Math.max(...[found.first, found.second].map((v) => v.reduce((m, x) => Math.max(m, x), 0))) >= spinsMix(to) ** 3;
+    const now = strong ? null : found;
+    if (now) {
+      [on, mu, it] = [to, now.mu, now];
+      if (on === c) return { r: Float64Array.from({ length: shells + 1 }, (_, i) => i * h), first: it.first, second: it.second, jumps: it.jumps, mu, c };
+      step *= 1.5;
+    } else {
+      step /= 2;
+      if (Math.abs(step) < 1e-3 * Math.abs(c)) break;
+    }
+  }
+  return { why: c < 0 ? "collapse" : "strong", most: on };
+}
+
+/** A density on shells at any distance from the middle, on the straight line between two shells: `density(x)`. */
+function between({ r }, density) {
+  return (x) => {
+    const i = x / r[1];
+    const j = Math.floor(i);
+    return j >= r.length - 1 ? 0 : density[j] + (i - j) * (density[j + 1] - density[j]);
+  };
+}
+/** Atoms in line with the camera at the distance `p` from the middle: `column(p)`. */
+function through({ r }, density) {
+  const at = between({ r }, density);
+  return (p) => {
+    const far = r.at(-1);
+    if (p >= far) return 0;
+    const end = Math.sqrt(far * far - p * p);
+    const n = 90;
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += at(Math.hypot(p, ((i + 0.5) / n) * end));
+    return (2 * sum * end) / n;
+  };
+}
+return { climb, mixes, spinsMix, withBosons, withSpins, ALONE, trapped, between, through };
+})();
+
+// demos/fermi-sea.js
+const m_demos_fermi_sea_js = (() => {
+// Fermions beside bosons: a few atoms on the levels of a trap, two whole clouds that are cooled together, and two gases that push or pull each other. Two colours
+// tell the two kinds of atom apart, and stand for no phase.
+
+const { axes, even, power } = m_demos_kit_axes_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { count, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { qm } = m_demos_kit_qm_js;
+const { above, bosons, fermions, heat, means } = m_demos_parts_fillings_js;
+const { BOHR, atoms, fieldFor, pairs } = m_demos_parts_isotopes_js;
+const { between, through, trapped } = m_demos_parts_mixture_js;
+
+const { hbar: HBAR, kB: BOLTZMANN } = qm.units.SI;
+const MOST = 24; // atoms of each kind on the levels
+const COLDEST = 0.05; // of the Fermi temperature, where a cooling ends
+const PATH = 24; // steps in which the force between two gases is switched on, for the other picture
+const NX = 176;
+
+const pairOf = (p) => pairs[p.pair];
+const spins = (p) => pairOf(p).first === pairOf(p).second;
+const metres = (a) => a * BOHR;
+const upper = (text) => text[0].toUpperCase() + text.slice(1);
+
+/** The two kinds in their trap. Both feel the same potential, so the heavier one swings more slowly. */
+function kindsOf(p) {
+  const { first, second } = pairOf(p);
+  const radial = 2 * Math.PI * p.across;
+  const kind = (id, n, a) => {
+    const { m = null, mass = m, fermion, name } = atoms[id];
+    const slower = Math.sqrt(atoms[first].mass / mass);
+    const trap = { atoms: n, axial: p.shape * radial * slower, radial: radial * slower, m: mass, hbar: HBAR };
+    return { id, name, fermion, mass, n, gas: fermion ? qm.fermi.trap(trap) : qm.condensate.trap({ ...trap, a }) };
+  };
+  return [kind(first, p.fermions), kind(second, p.partners, metres(p.own))];
+}
+/** The forces between two gases in the units of parts/mixture.js, with those units. */
+function forcesOf(p, [one, two] = kindsOf(p)) {
+  const E = one.gas.EF;
+  const k = Math.sqrt(2 * one.mass * E) / HBAR;
+  const density = k ** 3 / (6 * Math.PI ** 2);
+  const pulled = (one.mass * two.mass) / (one.mass + two.mass);
+  return {
+    ratio: two.n / one.n, k, density, E, edge: one.gas.edge(),
+    b: two.fermion ? null : (((4 * Math.PI * HBAR ** 2 * metres(p.own)) / two.mass) * density) / E,
+    c: (((2 * Math.PI * HBAR ** 2 * metres(p.between)) / pulled) * density) / E,
+  };
+}
+/** A gas's mean energy for each atom over kT_F of the fermions, where nothing but the trap acts on it. */
+function energyOf({ gas, fermion }, kT) {
+  if (fermion) return gas.energy(kT / gas.EF);
+  const t = kT / gas.kTc;
+  if (t < 1e-6) return 0;
+  const { polylog } = qm.condensate;
+  return t <= 1 ? 3 * kT * t ** 3 * (polylog(4, 1) / polylog(3, 1)) : (3 * kT * polylog(4, gas.fugacity(t))) / polylog(3, gas.fugacity(t));
+}
+
+const grid = (n, half) => Float64Array.from({ length: n }, (_, i) => ((2 * i + 1) / n - 1) * half);
+
+class Gases {
+  t = 0;
+  constructor(params, { random = Math.random } = {}) {
+    this.luck = Float64Array.from({ length: MOST }, random); // one draw for both kinds and for every temperature, so cooling only ever lets atoms fall
+    this.#take(params);
+  }
+  #take(params) {
+    this.params = params;
+    if (params.mode === "levels") {
+      const n = params.few;
+      this.hot = 0.5 * n;
+      this.top = Math.max(fermions(above(this.luck.subarray(0, n), Math.exp(-1 / this.hot)))[0], 2 * n) + 1;
+      return;
+    }
+    this.kinds = kindsOf(params);
+    if (params.mode === "clouds") {
+      const flight = params.flight / 1000;
+      const hot = params.hottest * this.kinds[0].gas.EF;
+      const wide = this.kinds.map(({ gas, fermion }) => gas.cloud(hot / (fermion ? gas.EF : gas.kTc), flight));
+      this.half = [0, 1].map((i) => 2.5 * Math.max(...wide.map((w) => w[i]), ...this.kinds.map(({ gas, fermion }) => (fermion ? gas.edge(flight)[i] / 2.2 : 0))));
+      this.curve = null;
+      return;
+    }
+    this.forces = forcesOf(params, this.kinds);
+    const { ratio, b, c } = this.forces;
+    this.free = trapped({ ratio, b, c: 0 });
+    // The force is followed from nothing to its full strength once, and every moment of the run starts from the step before it.
+    this.path = [{ share: 0, it: this.free }];
+    this.limit = null;
+    for (let i = 1; i <= PATH; i++) {
+      const it = trapped({ ratio, b, c: (c * i) / PATH, from: this.path.at(-1).it });
+      if (it.why) {
+        this.limit = { why: it.why, share: it.most / c };
+        const last = trapped({ ratio, b, c: 0.9999 * it.most, from: this.path.at(-1).it });
+        if (!last.why) this.path.push({ share: this.limit.share, it: last });
+        break;
+      }
+      this.path.push({ share: i / PATH, it });
+    }
+  }
+  set(params) {
+    this.#take(params);
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    return { mode: this.params.mode, t: this.t, ...{ levels: () => this.#levels(), clouds: () => this.#clouds(), mixture: () => this.#mixture() }[this.params.mode]() };
+  }
+  #levels() {
+    const n = this.params.few;
+    const T = this.hot * (0.1 / this.hot) ** this.t;
+    const q = Math.exp(-1 / T);
+    const quanta = above(this.luck.subarray(0, n), q);
+    return { n, T, top: this.top, bosons: bosons(quanta), fermions: fermions(quanta), mean: means(n, q, this.top + 1), heat: heat(n, q), sea: (n * (n - 1)) / 2, below: quanta.filter((m) => m === 0).length };
+  }
+  #clouds() {
+    const { kinds, params, half } = this;
+    const EF = kinds[0].gas.EF;
+    const t = params.hottest * (COLDEST / params.hottest) ** this.t;
+    const flight = params.flight / 1000;
+    const ny = Math.min(Math.max(Math.round((NX * half[1]) / half[0]), 24), 3 * NX);
+    const [x, y] = [grid(NX, half[0]), grid(ny, half[1])];
+    const seen = kinds.map(({ gas, fermion, n, mass, name }) => {
+      const share = (t * EF) / (fermion ? gas.EF : gas.kTc);
+      const parts = fermion ? null : gas.column(x, y, { t: share, flight });
+      const image = fermion ? gas.column(x, y, { t: share, flight }) : parts.thermal.map((v, i) => v + parts.core[i]);
+      const line = new Float64Array(NX);
+      for (let i = 0; i < NX; i++) for (let j = 0; j < ny; j++) line[i] += image[i * ny + j];
+      // What the same atoms would look like if they were neither: a Gaussian of the width that the temperature gives.
+      const wide = (Math.sqrt((t * EF) / mass) / gas.axial) * Math.hypot(1, gas.axial * flight);
+      const usual = Float64Array.from(x, (v) => ((n / (Math.sqrt(2 * Math.PI) * wide)) * Math.exp(-((v / wide) ** 2) / 2)) / ((2 * half[1]) / ny));
+      return { name, fermion, image, line, usual, share, condensed: fermion ? 0 : gas.fraction(share), energy: energyOf({ gas, fermion }, t * EF) / EF, edge: fermion ? gas.edge(flight) : null };
+    });
+    this.curve ??= Array.from({ length: 49 }, (_, i) => {
+      const at = (i / 48) * Math.max(params.hottest, 0.4);
+      return [at, ...kinds.map((k) => energyOf(k, Math.max(at, 1e-9) * EF) / EF)];
+    });
+    return { kinds: seen, half, ny, warm: t, kelvin: (t * EF) / BOLTZMANN, fermi: EF / BOLTZMANN, critical: kinds[1].fermion ? null : kinds[1].gas.kTc / BOLTZMANN, curve: this.curve };
+  }
+  #mixture() {
+    const { forces, kinds, free, path, limit, t } = this;
+    const near = path.findLast(({ share }) => share <= t + 1e-12);
+    const gone = limit !== null && t > limit.share;
+    const it = gone || Math.abs(near.share - t) < 1e-12 ? near.it : trapped({ ratio: forces.ratio, b: forces.b, c: forces.c * t, from: near.it });
+    const now = it.why ? near.it : it; // within a hair of the limit the step from the path can fail, and the state before it is as good
+    const most = Math.max(...now.first, ...(kinds[1].fermion ? now.second : [0]));
+    // How much of the first kind is where the second is too.
+    let [both, all] = [0, 0];
+    now.r.forEach((r, i) => {
+      const shell = r * r * now.first[i];
+      all += shell;
+      if (now.second[i] > 1e-6) both += shell;
+    });
+    return {
+      gone: gone ? limit.why : null, now, free, kinds: kinds.map(({ name, fermion }) => ({ name, fermion })), edge: forces.edge, density: forces.density,
+      a: this.params.between * t, strength: Math.cbrt(most) * forces.k * metres(Math.abs(this.params.between)) * t, share: both / all, middle: [now.first[0], now.second[0]],
+      limit: limit && { ...limit, a: this.params.between * limit.share }, path: path.map(({ share, it: { first, second } }) => [share, first[0] / free.first[0], second[0] / free.second[0]]),
+    };
+  }
+}
+
+// --- words -------------------------------------------------------------------------------------------------------------------------
+const long = (m) => (m < 1e-3 ? `${(1e6 * m).toFixed(m < 1e-5 ? 1 : 0)} µm` : `${(1e3 * m).toFixed(1)} mm`);
+const cold = (K) => (K >= 1e-6 ? `${(1e6 * K).toFixed(2)} µK` : `${(1e9 * K).toFixed(0)} nK`);
+const bohrs = (a) => `${signed(a, Math.abs(a) < 10 ? 1 : 0)} a₀`;
+const ofTen = (v) => {
+  const n = Math.floor(Math.log10(v));
+  return `${(v / 10 ** n).toFixed(1)} × ${power(n)}`;
+};
+const second = ({ kinds: [one, two] }) => (one.name === two.name ? `${two.name} in the other spin state` : two.name);
+const trust = (x) => (x < 0.3 ? "small, as this theory needs" : x < 1 ? "so large that this theory is rough" : "too large for this theory");
+const enough = "Fermions of one spin state hardly ever collide when they are cold, so they cannot cool themselves. The other kind does it for them.";
+
+const TOLD = {
+  levels({ n, T, below, bosons: [top] }) {
+    if (T > 0.3 * n) return `Both traps hold ${n} atoms and are equally warm. Bosons may share a level. Of fermions, each level takes one at most. While it is this warm there are levels enough, and the rule hardly shows.`;
+    if (top > 0) return `It gets colder, and the atoms fall. ${below ? `${upper(count(below))} of the bosons ${below === 1 ? "is" : "are"} in the lowest level already.` : "The bosons head for the lowest level."} A fermion can only fall into a level that is empty, and low ones are full.`;
+    return "As cold as it gets. The bosons are all in the lowest level. The fermions have filled the levels from the bottom up, one each: this is the Fermi sea, and its surface is the Fermi energy. None of them can fall any further.";
+  },
+  clouds(frame) {
+    const [one, two] = frame.kinds;
+    if (two.fermion) return frame.warm > 0.5 ? "Two spin states of one atom. Each is a gas of fermions, and atoms of different spin can meet, which is how they cool each other." : `Both have stopped shrinking. ${upper(one.name)} fills its trap level by level in each spin state, and the lowest places are taken. Whatever they do to each other is left out here: press “Two gases that touch” for that.`;
+    if (frame.warm > 0.5) return `${upper(one.name)} is a fermion and ${two.name} a boson. They sit in one trap at one temperature, and as long as it is warm they look the same. ${enough}`;
+    if (two.condensed === 0) return `Still no sharp change. Both clouds shrink as they cool, but the ${one.name} is already a little larger than an ordinary gas would be, and the ${two.name} a little smaller.`;
+    if (one.share > 0.15) return `The ${two.name} has begun to condense: a sharp peak grows in its middle. Nothing sudden ever happens to the ${one.name}. It shrinks less and less.`;
+    return `The ${two.name} is nearly all in one wave. The ${one.name} has stopped shrinking. Its low levels are full, so most atoms have to sit high up, and that holds the cloud open against the trap. The same pressure keeps white dwarf stars from falling in.`;
+  },
+  mixture(frame, p) {
+    const [one, two] = frame.kinds;
+    const other = two.name;
+    if (frame.gone === "collapse") return `There is no such gas. Each kind pulls the other into its own middle, that makes both denser, and the denser they get the harder they pull. Beyond ${bohrs(frame.limit.a)} nothing in this theory stops them. In experiments such a gas collapses within some ten milliseconds and loses atoms.`;
+    if (frame.gone) return "The two push so hard here that this theory would have equal numbers of them part into regions of one spin each. That is where it stops being right, so nothing is drawn: at such strengths atoms also bind into pairs, and experiments do not simply see what it says.";
+    if (frame.a === 0) return "Absolute zero, and so far the two do not feel each other. As the run goes on, the force between them is switched on.";
+    if (one.name === other) return p.between > 0 ? "The two spin states push each other apart a little, so both clouds grow." : "The two spin states attract each other, so both clouds shrink and get denser. Very much colder still, atoms of opposite spin would pair up and flow without friction, if there are as many of each. That hardly changes the shape of the cloud, and is not in this picture.";
+    if (p.between < 0) return `The ${one.name} is drawn into the condensate and gets denser there, and it pulls the ${other} together in turn.`;
+    if (frame.middle[0] === 0) return `The ${other} has pushed the ${one.name} out of its middle altogether. What is left is a ball of one inside a shell of the other${frame.now.jumps.length ? ", with a sharp wall between them" : ""}.`;
+    return `The ${other} pushes the ${one.name} outwards. The fermions are thinnest where the condensate is densest.`;
+  },
+};
+
+function rowsOf(frame, p) {
+  if (frame.mode === "levels") {
+    return [
+      ["Temperature", `${frame.T.toFixed(frame.T < 1 ? 2 : 1)} ħω/k`],
+      ["Bosons in the lowest level", `${frame.below} of ${frame.n}`],
+      ["Bosons' energy", `${frame.bosons.reduce((a, b) => a + b, 0)} ħω, ${frame.heat.toFixed(1)} on average`],
+      ["Fermions' energy", `${frame.fermions.reduce((a, b) => a + b, 0)} ħω, ${(frame.heat + frame.sea).toFixed(1)} on average`],
+    ];
+  }
+  const [one, two] = frame.kinds;
+  if (frame.mode === "clouds") {
+    return [
+      ["Temperature", cold(frame.kelvin)],
+      [`${upper(one.name)}: fermion`, `Fermi temperature ${cold(frame.fermi)}, now at ${percent(Math.min(one.share, 1)) === "100.0%" ? one.share.toFixed(2) + " times that" : percent(one.share)}`],
+      two.fermion ? [`${upper(two.name)}, the other spin`, `now at ${two.share.toFixed(2)} of its Fermi temperature`]
+        : [`${upper(two.name)}: boson`, `condenses at ${cold(frame.critical)}, ${percent(two.condensed)} condensed`],
+      ["Energy for each atom, over kT", frame.kinds.map((k) => (k.energy / frame.warm).toFixed(2)).join(" and ")],
+      ["Width of the picture", long(2 * frame.half[0])],
+    ];
+  }
+  const { first, second: other, error, tuned, own, states, field } = pairOf(p);
+  const measured = pairOf(p).between;
+  const at = tuned ? fieldFor(tuned, p.between) : null;
+  const close = at !== null && Math.abs(at - tuned.at) < 25 * tuned.width; // the formula is for the neighbourhood of one resonance
+  return [
+    ["Between the two, as published", `${error ? bohrs(measured).replace(" a₀", ` ± ${error.toFixed(error < 10 ? 1 : 0)} a₀`) : bohrs(measured)}, ${field}`],
+    ["For", states],
+    ...(own ? [[`Between two atoms of ${two.name}`, bohrs(p.own)]] : []),
+    ...(close ? [["This scattering length at about", `${at.toFixed(1)} G`]] : []),
+    ["Fermi wave number × scattering length", `${frame.strength.toFixed(2)}, ${trust(frame.strength)}`],
+    ...(first === other && p.between < 0 && frame.strength > 0 ? [["Pairs would form below", p.fermions === p.partners ? pairing(frame.strength) : "only known here for as many atoms of each spin"]] : []),
+    ["Densest", `${ofTen(Math.max(...frame.now.first) * frame.density * 1e-6)} and ${ofTen(Math.max(...frame.now.second) * frame.density * 1e-6)} per cm³`],
+  ];
+}
+/** Gor'kov and Melik-Barkhudarov's temperature for pairs of opposite spin that attract each other weakly, as a share of the local Fermi temperature. */
+const pairAt = (x) => ((2 / Math.E) ** (7 / 3) * Math.exp(0.5772156649015329) * Math.exp(-Math.PI / (2 * x))) / Math.PI;
+const pairing = (x) => (x > 0.7 ? "not known from this theory" : pairAt(x) < 1e-3 ? `${power(Math.floor(Math.log10(pairAt(x))))} of the Fermi temperature` : `${percent(pairAt(x))} of the Fermi temperature`);
+
+const NAMES = Object.entries(pairs).map(([id, { first, second: other }]) => [id, first === other ? `${upper(atoms[first].name)}, two spin states` : `${upper(atoms[first].name)} and ${atoms[other].name}`]);
+const usualOf = (id) => ({ between: Number(pairs[id].between.toFixed(1)), ...(pairs[id].own ? { own: Number(pairs[id].own.toFixed(1)) } : {}) });
+const whole = (p) => p.mode !== "levels";
+
+const it_ = define({
+  name: "fermi-sea",
+  title: "Fermi sea and Fermi mixtures",
+  tab: "Fermi sea",
+  line: "Cool fermions beside bosons: one kind piles up, and the other fills a sea.",
+  thumb: { from: 0, to: 1, seconds: 7, hold: 1, params: { mode: "levels", few: 8 } },
+  shape: "full",
+  params: {
+    mode: choice("Look at", [["levels", "A few atoms"], ["clouds", "Two clouds"], ["mixture", "Two gases that touch"]], "clouds"),
+    few: range("Atoms of each kind", [2, MOST, 1], 10, { whole: true, when: (p) => !whole(p) }),
+    pair: choice("The atoms", NAMES, "he3-he4", { when: whole, brings: usualOf }),
+    fermions: range("Fermions", [1e3, 1e7, 1e3], 5e5, { whole: true, log: true, text: (v) => count(Number(v.toPrecision(2))), when: whole }),
+    partners: range("Bosons, or atoms in the other spin state", [1e3, 1e7, 1e3], 5e5, { whole: true, log: true, text: (v) => count(Number(v.toPrecision(2))), when: whole }),
+    between: range("Scattering length between the two kinds", [-1500, 1500, 0.1], usualOf("he3-he4").between, { exact: true, unit: "a₀", text: (v) => bohrs(v), when: (p) => p.mode === "mixture" }),
+    flight: range("Time of flight", [0, 20, 0.5], 0, { text: (v) => (v ? `${v.toFixed(1)} ms` : "in the trap"), when: (p) => p.mode === "clouds" }),
+    seen: choice("The picture is", [["cut", "a cut through the middle"], ["side", "what a camera sees"]], "cut", { advanced: true, look: true, when: (p) => p.mode === "mixture", note: "A camera sees all atoms in line with it, so a hole in the middle hardly shows." }),
+    own: range("Scattering length of two bosons", [1, 500, 0.1], usualOf("he3-he4").own, { advanced: true, text: (v) => bohrs(v), when: (p) => whole(p) && !spins(p), note: "Each pair of atoms brings the published value. Another one needs a resonance of the bosons." }),
+    across: range("The fermions' trap frequency across the axis", [20, 2000, 10], 400, { advanced: true, log: true, text: (v) => `${Math.round(v)} Hz`, when: whole, note: "Both kinds feel the same potential, so heavier atoms swing more slowly." }),
+    shape: range("Pull along the axis, against across it", [0.1, 3, 0.05], 0.3, { advanced: true, text: (v) => v.toFixed(2), when: whole }),
+    hottest: range("Temperature to start from", [0.2, 3, 0.05], 1.2, { advanced: true, text: (v) => `${v.toFixed(2)} × the Fermi temperature`, when: (p) => p.mode === "clouds" }),
+  },
+  modes: "mode",
+  presets: {
+    "Ten and ten": { mode: "levels", few: 10 },
+    "Helium-3 around a helium-4 condensate": { mode: "mixture", pair: "he3-he4", fermions: 5e5, partners: 5e5 },
+    "A shell of lithium": { mode: "mixture", pair: "li6-k41", fermions: 2e5, partners: 2e4, between: 1200 },
+    "Too much pull": { mode: "mixture", pair: "k40-rb87", fermions: 2e6, partners: 3e6, across: 1000 },
+    "Two spin states": { mode: "mixture", pair: "yb173-yb173", fermions: 1e5, partners: 5e4 },
+  },
+  again: "Start again with other atoms",
+  clock: { unit: "of the run", end: 1, rest: 2.5, step: 0.05, pace: (p) => (p.mode === "mixture" ? 1 / 7 : 1 / 12) },
+  still: 0.86,
+  scrub: { label: "How far along", step: 0.002, text: (t) => `${Math.round(100 * t)}%` },
+  simulate: (p, more) => new Gases(p, more),
+  readings: (f) => (f.mode === "levels" ? { temperature: f.T, bosons: f.bosons.reduce((a, b) => a + b, 0), fermions: f.fermions.reduce((a, b) => a + b, 0), lowest: f.below }
+    : f.mode === "clouds" ? { temperature: f.warm, kelvin: f.kelvin, condensed: f.kinds[1].condensed, first: f.kinds[0].energy, second: f.kinds[1].energy }
+      : { length: f.a, strength: f.strength, first: f.middle[0] * f.density, second: f.middle[1] * f.density, shared: f.share, exists: f.gone ? 0 : 1 }),
+  pictures: {
+    stage: canvas(draw, {
+      label: "Atoms in a trap, fermions in one colour and bosons in another. Either a few of them as dots on the trap's levels, or two whole clouds one above the other with their profiles, or two gases in one trap with the density of each along the axis.",
+    }),
+    chart: canvas(chart, { label: "For a few atoms, how full each level is on average. For two clouds, the energy of an atom against temperature. For two gases that touch, the density of each in the middle against the scattering length between them." }),
+  },
+  words: [STORY, "Two colours tell the two kinds of atom apart here. They are not phases, as they are in other labs."],
+  tell: (frame, p) => ({
+    story: TOLD[frame.mode](frame, p),
+    figure: frame.mode === "levels" ? [`${frame.sea} ħω`, "more in the fermions than in the bosons, at every temperature"]
+      : frame.mode === "clouds" ? [frame.kinds[0].energy.toFixed(2), "of the Fermi energy in each fermion. It never falls below 0.75"]
+        : frame.gone ? ["–", "no gas at rest exists with this force"] : [percent(frame.share), `of the ${frame.kinds[0].name} is where the ${second(frame)} is`],
+    key: frame.mode === "levels" ? "How full each level is on average, worked out exactly for this many atoms."
+      : frame.mode === "clouds" ? "Energy of an atom over the Fermi energy, against temperature. Dashed: an ordinary gas."
+        : "Density in the middle, against what it is without the force between the two, as that force grows.",
+    rows: rowsOf(frame, p),
+  }),
+  notes: [
+    ["Two kinds of particle", "Swap two bosons and their wave stays as it is. Swap two fermions and it changes sign, so two of them can never be in the same state. An atom is a fermion if its protons, neutrons and electrons add up to an odd number. That is why two isotopes of one element can differ so much: helium-3 is a fermion and helium-4 a boson. Strontium and ytterbium have isotopes of both kinds."],
+    ["A few atoms", "The trap is a line with levels ħω apart, and the number of atoms is fixed, as it is in a real trap. Fermions on such levels have the same excitations as bosons, one for one: take away the staircase 0, 1, 2 … that they cannot get below, and what is left is a filling that bosons have, with the same odds. So one draw of luck serves both pictures, and the fermions hold n(n − 1)/2 quanta more at every temperature. That is special to a harmonic trap along a line."],
+    ["Two clouds", "Both kinds have the same temperature and feel the same potential. The fermions are an ideal gas, which cold fermions of one spin state very nearly are. The bosons are the gas of the lab Bose–Einstein condensation: an ideal thermal cloud, and a condensate held open by its own repulsion. What the two do to each other is left out in this picture. Each image is lit to its own brightest place, and the dashed line is what an ordinary gas of as many atoms would look like."],
+    ["Two gases that touch", "This is at absolute zero, where each place is taken as a gas of its own, with the energy of a Fermi sea, the repulsion within the condensate and a mean field between the two (Mølmer, Physical Review Letters 80, 1804, 1998). Both densities follow from the least energy. The theory knows when two gases part or collapse, and the formulas for that are those of Viverit, Pethick and Smith (Physical Review A 61, 053605, 2000)."],
+    ["Where it stops being right", "It needs the scattering length to be short against the distance between atoms: the Fermi wave number times the scattering length has to be well below 1. For two spin states the next term is about half that product times the one that is kept. Near a resonance, where the gas is one of the most strongly interacting that there are, it says nothing true, so nothing is drawn there. Pairs of opposite spin, the wave nature of the condensate's edge, a wall between separated gases that costs energy, and any temperature are left out too."],
+    ["The atoms", "Masses are measured, and so are the scattering lengths, or they were worked out from measured spectra. Each holds for the spin states and the field that are named beside it. Every pair names its source in the guide. For two spin states of metastable helium-3 no value was found, so that mixture is not offered."],
+    ["Who did it first", "A Fermi sea of atoms was first seen in potassium-40 by DeMarco and Jin (Science 285, 1703, 1999), who cooled two spin states together. Truscott and others put lithium-6 beside lithium-7 and saw the fermions stop shrinking (Science 291, 2570, 2001). Metastable helium-3 and helium-4 were cooled together by McNamara and others (Physical Review Letters 97, 080404, 2006)."],
+  ],
+});
+
+// --- pictures ----------------------------------------------------------------------------------------------------------------------
+const colours = (theme) => [theme.apart[0], theme.apart[1]];
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+function draw(c, state) {
+  ({ levels, clouds, mixture })[state.frame.mode](c, state, { top: (state.head ?? 0) + 8, bottom: state.h - Math.max(state.room ?? 0, 8) - 4 });
+}
+
+/** Two traps side by side, their levels as rungs, and an atom as a dot. */
+function levels(c, { frame, theme, w }, { top, bottom }) {
+  const { n, top: most } = frame;
+  const from = top + 24;
+  const step = (bottom - 14 - from) / most;
+  const wide = w / 2 - 18;
+  const r = Math.min(0.42 * step, 9, wide / (2.3 * n));
+  [["Bosons", frame.bosons, 1], ["Fermions", frame.fermions, 0]].forEach(([name, held, hue], side) => {
+    const middle = w * (side ? 0.75 : 0.25);
+    const colour = colours(theme)[hue];
+    const y = (level) => bottom - 14 - (level + 0.5) * step;
+    const reach = (level) => (wide / 2) * Math.sqrt((level + 0.5) / (most + 0.5)); // where the parabola is as high as the level
+    const many = new Map();
+    for (const level of held) many.set(level, (many.get(level) ?? 0) + 1);
+    polyline(c, Array.from({ length: 61 }, (_, i) => {
+      const u = i / 30 - 1;
+      return [middle + (u * wide) / 2, bottom - 14 - u * u * (most + 0.5) * step];
+    }), theme.rule, 1.5);
+    for (let level = 0; level < most; level++) polyline(c, [[middle - reach(level), y(level)], [middle + reach(level), y(level)]], many.has(level) ? theme.soft : theme.line, 1);
+    for (const [level, m] of many) for (let i = 0; i < m; i++) disc(c, middle + (i - (m - 1) / 2) * 2.3 * r, y(level), r, colour);
+    if (side) {
+      // The surface of the sea at absolute zero: half a rung above the last full one.
+      const at = (y(n - 1) + y(n)) / 2;
+      polyline(c, [[middle - reach(n), at], [middle + reach(n), at]], colour, 1, [4, 4]);
+      if (frame.T < 0.3 * n && w > 420) {
+        c.fillStyle = theme.ink;
+        c.textAlign = "left";
+        c.fillText("Fermi energy", middle + 14, at - 6);
+      }
+    }
+    c.fillStyle = theme.ink;
+    c.textAlign = "center";
+    c.fillText(name, middle, top + 8);
+  });
+  c.textAlign = "left";
+}
+
+/** One cloud lit to its own brightest place, in a colour of its own on the paper. */
+function light(c, theme, { image, nx, ny, colour, at, keep, key = null }) {
+  const [ink, paper] = [rgb(colour), rgb(theme.paper)];
+  const brightest = image.reduce((a, b) => Math.max(a, b), 0) || 1;
+  pixels(c, { width: nx, height: ny, at, keep, key, fill: (out) => {
+    for (let j = 0, q = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++, q += 4) {
+        const s = Math.sqrt(image[i * ny + ny - 1 - j] / brightest);
+        for (let k = 0; k < 3; k++) out[q + k] = Math.round(paper[k] + (ink[k] - paper[k]) * s);
+        out[q + 3] = 255;
+      }
+    }
+  } });
+}
+/** A filled curve on the line `base`, `tall` points high at 1. */
+function hill(c, points, base, colour, alpha = 0.25) {
+  c.save();
+  c.globalAlpha = alpha;
+  c.beginPath();
+  c.moveTo(points[0][0], base);
+  for (const [x, y] of points) c.lineTo(x, y);
+  c.lineTo(points.at(-1)[0], base);
+  c.closePath();
+  c.fillStyle = colour;
+  c.fill();
+  c.restore();
+  polyline(c, points, colour, 2);
+}
+
+function clouds(c, { frame, theme, w, keep }, { top, bottom }) {
+  const { kinds, half: [a, r], ny } = frame;
+  const gap = 12;
+  const each = (bottom - top - gap) / 2;
+  const words = 20;
+  const room = each - words;
+  const scale = Math.min((w - 16) / (2 * a), (0.6 * room) / (2 * r)); // the same both ways and for both clouds
+  const [wide, high] = [2 * a * scale, 2 * r * scale];
+  const x0 = (w - wide) / 2;
+  kinds.forEach((kind, i) => {
+    const y0 = top + i * (each + gap) + words;
+    const colour = colours(theme)[kind.fermion ? 0 : 1];
+    light(c, theme, { image: kind.image, nx: NX, ny, colour, at: [x0, y0, wide, high], keep: (keep[`cloud${i}`] ??= {}) });
+    if (kind.edge) {
+      c.beginPath();
+      c.ellipse(w / 2, y0 + high / 2, Math.min(kind.edge[0], 1e9) * scale, kind.edge[1] * scale, 0, 0, 2 * Math.PI);
+      c.setLineDash([3, 5]);
+      c.strokeStyle = theme.soft;
+      c.lineWidth = 1;
+      c.stroke();
+      c.setLineDash([]);
+    }
+    const base = y0 + room;
+    const tall = Math.min(room - high - 10, 150);
+    const brightest = kind.line.reduce((m, v) => Math.max(m, v), 0);
+    const curve = (line) => Array.from(line, (v, k) => [x0 + ((k + 0.5) / NX) * wide, base - (v / brightest) * tall]);
+    polyline(c, [[x0, base], [x0 + wide, base]], theme.rule, 1);
+    hill(c, curve(kind.line), base, colour);
+    // The ordinary gas gets far narrower and higher than the plot, and leaves it at the top.
+    const usual = curve(kind.usual);
+    const inside = (points) => points.filter(([, y]) => y > base - 1.12 * tall);
+    if (usual.some(([, y]) => y <= base - 1.12 * tall)) for (const side of [usual.slice(0, NX / 2), usual.slice(NX / 2)]) polyline(c, inside(side), theme.soft, 1.5, [5, 5]);
+    else polyline(c, usual, theme.soft, 1.5, [5, 5]);
+    c.fillStyle = theme.ink;
+    c.textAlign = "left";
+    const other = i && kinds[0].name === kind.name;
+    c.fillText(`${upper(kind.name)}${other ? ", the other spin state" : ""}`, 10, y0 - 6);
+    c.textAlign = "right";
+    c.fillStyle = theme.soft;
+    c.fillText(kind.fermion ? `fermion, at ${kind.share.toFixed(2)} of its Fermi temperature` : kind.condensed ? `boson, ${percent(kind.condensed)} condensed` : `boson, at ${kind.share.toFixed(2)} of where it condenses`, w - 10, y0 - 6);
+  });
+  c.textAlign = "left";
+}
+
+function mixture(c, { frame, params, theme, w, keep }, { top, bottom }) {
+  const { now, free, edge: [a, r], gone, kinds, density } = frame;
+  const hues = [colours(theme)[0], kinds[1].fermion ? theme.apart[2] : colours(theme)[1]];
+  const room = bottom - top;
+  const reach = 0.84 * free.r.at(-1); // of the Fermi radius: somewhat beyond the larger of the two
+  const scale = Math.min((w - 16) / (2 * a * reach), (0.5 * room) / (2 * r * reach));
+  const [wide, high] = [2 * a * reach * scale, 2 * r * reach * scale];
+  const [x0, y0] = [(w - wide) / 2, top + 4];
+  const shown = gone ? null : now;
+  if (shown) {
+    // Both colours in one picture: the paper, then as much of each colour as there are atoms.
+    const n = 220;
+    const look = params.seen === "side" ? [through(shown, shown.first), through(shown, shown.second)] : [between(shown, shown.first), between(shown, shown.second)];
+    const table = look.map((f) => Float64Array.from({ length: 512 }, (_, i) => f((i / 511) * reach * Math.SQRT2)));
+    const brightest = table.map((v) => v.reduce((m, x) => Math.max(m, x), 0) || 1);
+    const [ink, paper] = [hues.map(rgb), rgb(theme.paper)];
+    const tall = Math.max(24, Math.min(Math.round((n * high) / wide), 3 * n));
+    pixels(c, { width: n, height: tall, at: [x0, y0, wide, high], keep: (keep.both ??= {}), fill: (out) => {
+      for (let j = 0, q = 0; j < tall; j++) {
+        for (let i = 0; i < n; i++, q += 4) {
+          const p = Math.hypot((2 * i + 1) / n - 1, (2 * j + 1) / tall - 1) * reach;
+          const x = Math.min((p / (reach * Math.SQRT2)) * 511, 510.999);
+          const k = Math.floor(x);
+          const s = table.map((v, m) => 0.92 * Math.sqrt((v[k] + (x - k) * (v[k + 1] - v[k])) / brightest[m]));
+          for (let m = 0; m < 3; m++) {
+            const under = paper[m] + (ink[0][m] - paper[m]) * s[0];
+            const over = paper[m] + (ink[1][m] - paper[m]) * s[1];
+            // Where both are, the mean of the two colours, each by its share.
+            out[q + m] = Math.round(s[0] + s[1] > 0 ? (under * s[0] + over * s[1]) / (s[0] + s[1]) : paper[m]);
+          }
+          out[q + 3] = 255;
+        }
+      }
+    } });
+  }
+  // Where each would end by itself.
+  [free.first, free.second].forEach((v, i) => {
+    const end = (v.findLastIndex((x) => x > 0) + 0.5) * free.r[1];
+    c.beginPath();
+    c.ellipse(w / 2, y0 + high / 2, end * a * scale, end * r * scale, 0, 0, 2 * Math.PI);
+    c.setLineDash([3, 5]);
+    c.strokeStyle = hues[i];
+    c.lineWidth = 1;
+    c.stroke();
+    c.setLineDash([]);
+  });
+  if (gone) {
+    c.fillStyle = theme.ink;
+    c.textAlign = "center";
+    c.fillText(gone === "collapse" ? "Both collapse" : "Beyond this theory", w / 2, y0 + high / 2 + 4);
+  }
+  // Density along the axis, each on a scale of its own.
+  const line = y0 + high + 34;
+  const base = bottom - 20;
+  const tall = Math.max(base - line, 20);
+  const x = (s) => w / 2 + s * a * scale;
+  polyline(c, [[x0, base], [x0 + wide, base]], theme.rule, 1);
+  [["first", 0], ["second", 1]].forEach(([which, i]) => {
+    const highest = Math.max(...free[which], ...(shown ? shown[which] : [0]));
+    const curve = (v) => {
+      const half = Array.from(v, (y, k) => [free.r[k], y]).filter(([s]) => s <= reach);
+      return [...half.slice(1).reverse().map(([s, y]) => [x(-s), base - (y / highest) * tall]), ...half.map(([s, y]) => [x(s), base - (y / highest) * tall])];
+    };
+    if (shown) hill(c, curve(shown[which]), base, hues[i], 0.2);
+    polyline(c, curve(free[which]), hues[i], 1, [4, 5]);
+    c.fillStyle = hues[i];
+    c.textAlign = i ? "right" : "left";
+    const name = i && kinds[0].name === kinds[1].name ? "other spin state" : kinds[i].name;
+    const small = w < 480;
+    c.fillText(`${upper(name)}${small ? "" : `, up to ${ofTen(highest * density * 1e-6)} per cm³`}`, i ? w - 10 : 10, line - 12);
+  });
+  c.fillStyle = theme.soft;
+  c.textAlign = "center";
+  c.fillText(`density along the axis, ${long(2 * a * reach)} across`, w / 2, base + 15);
+  c.textAlign = "left";
+}
+
+function chart(c, { frame, theme, w, h }) {
+  const box = [40, 8, w - 58, h - 44];
+  const [x0, y0, wide, high] = box;
+  const [cool, warm] = colours(theme);
+  if (frame.mode === "levels") {
+    const { mean, top, n } = frame;
+    const x = (v) => x0 + ((v + 0.5) / (top + 1)) * wide;
+    const y = (v) => y0 + high - Math.sqrt(v / n) * high; // a square root, so that one atom still shows beside all of them
+    axes(c, theme, box, { bottom: { at: x, ticks: even(0, top, w < 320 ? 4 : 8).map(([v, t]) => [v, t]), name: "level" }, left: { at: y, ticks: [0, 1, 4, 9, 16].filter((v) => v <= n).map((v) => [v, String(v)]), name: "atoms" } });
+    polyline(c, [[x0, y(1)], [x0 + wide, y(1)]], theme.line, 1);
+    for (const [v, colour] of [[mean.bosons, warm], [mean.fermions, cool]]) polyline(c, Array.from(v).flatMap((m, i) => [[x(i - 0.5), y(m)], [x(i + 0.5), y(m)]]), colour, 2);
+    return;
+  }
+  if (frame.mode === "clouds") {
+    const { curve, warm: t, kinds } = frame;
+    const [end, most] = [curve.at(-1)[0], Math.max(...curve.map((v) => Math.max(v[1], v[2])))];
+    const x = (v) => x0 + (v / end) * wide;
+    const y = (v) => y0 + high - (v / most) * high;
+    axes(c, theme, box, { bottom: { at: x, ticks: even(0, end), name: "temperature over the Fermi temperature" }, left: { at: y, ticks: even(0, most, 4), name: "energy / Fermi energy" } });
+    c.save();
+    c.beginPath();
+    c.rect(...box);
+    c.clip();
+    polyline(c, [[x(0), y(0)], [x(end), y(3 * end)]], theme.soft, 1.5, [5, 5]);
+    kinds.forEach((kind, i) => polyline(c, curve.map((v) => [x(v[0]), y(v[i + 1])]), kind.fermion ? cool : warm, 2));
+    kinds.forEach((kind) => disc(c, x(t), y(kind.energy), 5, kind.fermion ? cool : warm));
+    c.restore();
+    return;
+  }
+  const { path, t, limit, middle, free, kinds, gone } = frame;
+  const most = Math.max(1.2, ...path.map((v) => Math.max(v[1], v[2])));
+  const x = (v) => x0 + v * wide;
+  const y = (v) => y0 + high - (v / most) * high;
+  const full = t > 1e-9 ? frame.a / t : 0;
+  axes(c, theme, box, { bottom: { at: x, ticks: full ? even(0, Math.abs(full), 4).map(([v]) => [v / Math.abs(full), signed(Math.sign(full) * v, 0)]) : [[0, "0"]], name: "scattering length, a₀" }, left: { at: y, ticks: even(0, most, 4), name: "density" } });
+  if (limit) {
+    c.fillStyle = theme.veil(0.12);
+    c.fillRect(x(limit.share), y0, wide * (1 - limit.share), high);
+  }
+  const hues = [cool, kinds[1].fermion ? theme.apart[2] : warm];
+  polyline(c, [[x0, y(1)], [x0 + wide, y(1)]], theme.line, 1);
+  [1, 2].forEach((i) => polyline(c, path.map((v) => [x(v[0]), y(v[i])]), hues[i - 1], 2));
+  if (!gone) [free.first[0], free.second[0]].forEach((v, i) => disc(c, x(t), y(middle[i] / v), 5, hues[i]));
+}
+return { default: it_, MOST, kindsOf, forcesOf, energyOf, Gases, pairAt };
 })();
 
 // js/free-flight.js
@@ -56529,6 +57531,7 @@ const eigenstates = m_demos_eigenstates_js.default;
 const epr = m_demos_epr_js.default;
 const eraser = m_demos_eraser_js.default;
 const feedbackCooling = m_demos_feedback_cooling_js.default;
+const fermiSea = m_demos_fermi_sea_js.default;
 const fourierFlight = m_demos_fourier_flight_js.default;
 const galton = m_demos_galton_js.default;
 const gateNoughts = m_demos_gate_noughts_js.default;
@@ -56576,7 +57579,7 @@ const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
+  hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,

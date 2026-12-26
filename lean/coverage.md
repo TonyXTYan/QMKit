@@ -36,7 +36,7 @@ public function of the library is on this page and that every theorem named here
 
 | Function | What is proved | Theorem |
 |---|---|---|
-| `polylog` | the sum and both expansions near 1 are within $2\cdot10^{-15}$ of $`\mathrm{Li}_s`$ | `Polylog.loop_error`, `Polylog.li_two_near`, `Polylog.li_three_near` |
+| `polylog` | the sum and both expansions near 1 are within $2\cdot10^{-15}$ of $`\mathrm{Li}_s`$ | `Polylog.loop_error`, `Polylog.li_two_near`, `Polylog.li_three_near`, `Polylog.li_four_near` |
 | `Trap.chemical` | the parabola with this chemical potential holds the condensed atoms | `Trap.chemical_holds` |
 | `Trap.fraction`, `Trap.fugacity` | each equation has one root, and the halving comes to it. At the critical temperature the thermal cloud holds all atoms and no more | `Trap.critical`, `Trap.fraction_root`, `Trap.fraction_halves`, `Trap.fugacity_root`, `Trap.fugacity_halves` |
 | `Trap.scales` | the closed form without interaction, and with it that the loop is the method of Runge and Kutta | `Trap.free_growth`, `Trap.step_kutta`, `Trap.step_line`, `Trap.growth_energy` |
@@ -109,6 +109,19 @@ public function of the library is on this page and that every theorem named here
 | `Oscillator.control`, `Control.force` | the loop is stable, rests in one state, and costs least at its price | `Feedback.loop_stable`, `Feedback.wander_rests`, `Feedback.wander_unique`, `Feedback.control_is_best` |
 
 **Open:** that the equations for the means and variances follow from the master equation. That needs Itô's calculus, which Mathlib does not have. SymPy derives them.
+
+## fermi
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `integral` | the formula from polylogarithms between 0 and 1, and the ones for $u > 0$: each order is the slope of the next, at $u = 0$ too, and all begin at 0. So they are the integrals of Fermi's mean number, and written out as such | `FermiTrap.dual`, `FermiTrap.f2_deriv`, `FermiTrap.f3_deriv`, `FermiTrap.f4_deriv`, `FermiTrap.f1_is`, `FermiTrap.f3_is`, `FermiTrap.f4_is` |
+| `Trap.chemical` | one solution at every temperature above 0, between the two ends from which it is halved: a classical gas's and the Fermi energy | `FermiTrap.level_root` |
+| `Trap.occupation` | Fermi's mean number from its weights, for one level and for one among any others, always between 0 and 1, and a step at absolute zero | `Statistics.fermi_mean`, `Statistics.fermi_level`, `Statistics.fermi_lt_one`, `Statistics.fermi_step_below`, `Statistics.fermi_step_above` |
+| `Trap.energy` | $3kT\cdot F_4/F_3$, above an ordinary gas's $3kT$ and above $\tfrac34E_F$ at every temperature, which it is at 0 | `FermiTrap.energy_eq`, `FermiTrap.energy_gt_classical`, `FermiTrap.energy_gt_floor`, `FermiTrap.energy_cold` |
+| `Trap.edge`, `Trap.cloud` | the stretching in flight | `Trap.free_growth` |
+| `Trap.column` | the picture adds up to the atoms, at absolute zero and above it | `FermiTrap.column_adds`, `FermiTrap.column_cold_adds` |
+
+**Open:** how far a trap with finitely many levels is from $E^2/2$ of them for each energy. `FermiTrap.states_below` counts those of a round trap one by one. That the density of the cloud is Fermi's distribution summed over the line of sight is the model.
 
 ## fluid
 
@@ -465,6 +478,8 @@ What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](.
 | `fluid-run.js`, `spectra.js`, `helium.js` | a grid and a step for which the fluid stays calm, colours that a screen can show, and the lattice of two beams | `FluidParts.lab_calm`, `FluidParts.density_for`, `LabWaves.light_shows`, `BestMoment.lattice_right`, `BestMoment.spins_right` |
 | `stern-gerlach.js`, `zeno.js` | every chain of magnets by its projectors, and a detector that misses by all its patterns | `SternGerlach.chain_right`, `SternGerlach.fly_right`, `Patchy.patchy_eq` |
 | `harper.js`, `hofstadter.js` | the hop in a field, the reach of the energies, the bands at half a flux quantum, the number of the large gap, and the most speed that an edge state has | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` |
+| `fillings.js` | fillings of fermions are those of bosons on a staircase, at a cost of $N(N-1)/2$ whatever the filling, so both have one sum of states. The number drawn for each step comes with its chance, and never grows on cooling | `TrapLine.staircase_energy`, `TrapLine.steps_energy`, `TrapLine.sum_bosons`, `TrapLine.sum_fermions`, `TrapLine.chance_product`, `TrapLine.chance_mean`, `TrapLine.draw_iff`, `TrapLine.draw_length`, `TrapLine.draw_mono` |
+| `mixture.js` | what a place holds is at rest, the root of the cubic by its formula, the densities up to which two gases mix, from where they can lie side by side, and Stoner's limit for two spin states. Open: that Newton's method arrives, and that the state found is the least of all | `Mixture.still_bosons`, `Mixture.climb_solves`, `Mixture.climb_only`, `Mixture.bent_iff`, `Mixture.bent_not`, `Mixture.limit_si`, `Mixture.apart_iff`, `Mixture.spins_iff`, `Mixture.stoner`, `Mixture.virial` |
 | `mot.js` | its shorter sum for slow atoms, the number of photons in a step, a step that is short enough, and helium atoms that vanish in pairs. The push is that of `cooling` | `Cooling.quick_right`, `Cooling.quick_sums`, `Cooling.drawn`, `Cooling.step_short`, `Cooling.pairs_right` |
 | `galton.js` | the walk of a wave down the pegs, and when it is the bell curve | `Galton.pure_chances`, `Galton.watched_bins`, `Galton.bell_only` |
 | `number-states.js` | what an answer teaches on average, and what leaks | `Photons.after_mean`, `Photons.worth_right`, `Photons.leaked_right`, `Photons.taken_mean` |
