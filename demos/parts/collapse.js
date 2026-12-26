@@ -143,8 +143,8 @@ export const RUBIDIUM = { mass: 86.909, density: 1530, time: 0.5 };
 RUBIDIUM.apart = ((4 * PI) / 780.241e-9) * (HBAR / (RUBIDIUM.mass * U)) * 0.25;
 const RUBIDIUM_MOST = 1.27e-5 * RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, 1e-5);
 
-/** The highest frequency in XENONnT's search, 140 keV. It fitted the spectrum of white noise from 1 keV up to there, so for noise that fades its limit holds for certain only when all
- *  of that range is taken to be as weak as this end. A fit of the faded spectrum itself would rule out more. */
+/** The highest frequency in XENONnT's search, 140 keV. It fitted the spectrum of white noise from 1 keV up to there, so for noise that fades this endpoint attenuation gives a sensitivity estimate using the weakest signal factor in the band.
+ *  The changed spectral shape requires a new likelihood fit to establish a confidence limit. */
 const XRAY = 140e3 / 4.135667696e-15;
 const HEAT = { limit: 3.1e-11 / 1e-14, sound: 3000 }; // s⁻¹ m⁻², and m/s in copper
 /** How much of the noise a crystal takes up as sound waves, whose wavelength is about r_C (arXiv:1805.10100, eq. 23). */
@@ -172,7 +172,7 @@ export const LIMITS = [
   { id: "rubidium", name: "Rubidium", source: "Zhu et al., arXiv:2605.26860, May 2026, a preprint", fringes: true,
     most: (rc) => RUBIDIUM_MOST / (RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, rc)) },
 ];
-/** Which of them rule out this pair of numbers. */
+/** Which displayed curves are exceeded, including the illustrative X-ray curve for finite cutoffs. */
 export const ruledOut = ({ rate, rc, cutoff }) => LIMITS.filter(({ most }) => rate > most(rc, cutoff));
 
 /**

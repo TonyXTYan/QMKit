@@ -4,6 +4,7 @@
 import { axes, even, legend } from "../kit/axes.js";
 import { SANS, disc, pixels, polyline } from "../kit/draw.js";
 import { THIN, TIGHT } from "./galaxy.js";
+import { orbitAt } from "./galaxy-run.js";
 
 const { PI, abs, floor, hypot, log10, max, min, sqrt } = Math;
 
@@ -74,7 +75,7 @@ function turning(c, g, which, [cx, cy, r], { theme, hues, keep, small, at }) {
   for (const gas of [true, false]) { // the gas is fainter and lies under the stars
     c.beginPath();
     for (const s of g.stars) {
-      if (s.gas !== gas) continue;
+      if (s.gas !== gas || s[which] === null) continue;
       const [x, y, a, b] = s[which];
       if (hypot(x, y) > g.edge * 1.2) continue;
       c.moveTo(X(a), Y(b));
@@ -93,6 +94,7 @@ function turning(c, g, which, [cx, cy, r], { theme, hues, keep, small, at }) {
     for (const m of g.marks) disc(c, X(m.seen.at(-1)[0]), Y(m.seen.at(-1)[1]), small ? 2.6 : 3.6, null, theme.soft, 1);
   }
   for (const m of g.marks) {
+    if (m[which] === null) continue;
     const [x, y] = m[which].at(-1);
     polyline(c, m[which].map(([a, b]) => [X(a), Y(b)]), theme.strong, small ? 1.2 : 1.8);
     disc(c, X(x), Y(y), small ? 2.4 : 3.3, theme.strong);
@@ -109,7 +111,7 @@ export function drawGalaxy(c, state) {
   const { discs, plot, small } = placed(state);
   const at = keep.at ?? null;
   const [title, line] = [named(g.given), small ? 11 : 12];
-  [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
+  [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : g.invalidRadii || g.invalidMeasured ? "gaps: no circular orbit" : !Number.isFinite(g.off) ? "no valid fit" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
     const [x, y, r] = discs[k];
     turning(c, g, which, discs[k], { theme, hues, keep, small, at });
     const wide = 2 * r + (small ? 4 : 12);
@@ -125,7 +127,7 @@ export function drawGalaxy(c, state) {
   const [px, py, pw, ph] = plot;
   if (ph < 50 || pw < 90) return;
   const wide = g.edge * WIDER;
-  const high = max(g.top, ...g.theory, ...g.shines) * 1.06;
+  const high = max(g.top, ...g.theory.filter((v) => v !== null), ...g.shines) * 1.06;
   const X = (r) => px + (r / wide) * pw;
   const Y = (v) => py + ph - (v / high) * ph;
   c.font = `${small ? 10 : 12}px ${SANS}`;
@@ -141,23 +143,35 @@ export function drawGalaxy(c, state) {
   const alone = g.dark || g.given.gravity !== "einstein";
   if (alone) curve(g.shines, shines, hues ? 2 : 1.5, DASHED);
   if (g.dark) curve(g.dark, dark, hues ? 2 : 1.5, DOTTED);
-  if (!g.gone) curve(g.theory, theme.strong, 2.5);
+  if (!g.gone) {
+    // Never join two valid runs across a missing circular orbit, or show a missing speed at zero.
+    let run = [];
+    const flush = () => { if (run.length > 1) polyline(c, run, theme.strong, 2.5); else if (run.length === 1) disc(c, ...run[0], 1.8, theme.strong); run = []; };
+    g.theory.forEach((v, k) => { if (v === null) flush(); else run.push([X(g.radii[k]), Y(v)]); });
+    flush();
+  }
+  if (g.invalidRadii) {
+    c.font = `${line}px ${SANS}`;
+    c.fillStyle = theme.ink;
+    c.textAlign = "right";
+    c.fillText(fits(c, "Gaps: no circular orbit in this approximation", pw - 8), px + pw - 4, py + 13);
+  }
   for (const [r, v, e] of g.points) {
     if (g.points.length < 40 || !small) polyline(c, [[X(r), Y(v - e)], [X(r), Y(v + e)]], theme.ink, 1);
     disc(c, X(r), Y(v), small ? 1.6 : 2.3, theme.paper, theme.ink, 1.1);
   }
   if (at !== null) {
     polyline(c, [[X(at), py], [X(at), py + ph]], theme.rule, 1);
-    const [seen, made] = [between(g.radii, g.seen, at), g.gone ? 0 : between(g.radii, g.theory, at)];
+    const [seen, made] = [between(g.radii, g.seen, at), g.gone ? 0 : orbitAt(g, at)];
     if (at <= g.edge) {
       disc(c, X(at), Y(seen), 4, null, theme.ink, 1.5);
-      if (!g.gone) disc(c, X(at), Y(made), 4, theme.strong);
-      const text = [`${at.toFixed(at < 10 ? 1 : 0)} kpc: ${Math.round(seen)} km/s measured${g.gone ? "" : `, ${Math.round(made)} here`}`];
+      if (!g.gone && made !== null) disc(c, X(at), Y(made), 4, theme.strong);
+      const text = [`${at.toFixed(at < 10 ? 1 : 0)} kpc: ${Math.round(seen)} km/s measured${g.gone ? "" : made === null ? ", no circular orbit here" : `, ${Math.round(made)} here`}`];
       c.font = `${line}px ${SANS}`;
       const long = c.measureText(text[0]).width;
       c.textAlign = "left";
       c.fillStyle = theme.ink;
-      c.fillText(text[0], min(max(X(at) + 8, px + 4), px + pw - long - 6), py + ph - 8);
+      c.fillText(fits(c, text[0], pw - 8), max(px + 4, min(max(X(at) + 8, px + 4), px + pw - long - 6)), py + ph - 8);
     }
   }
   c.restore();
@@ -193,13 +207,20 @@ export const far = (kpc) => {
 export function gist(g) {
   const { given: { dark, gravity, light, scatter, range, extra, screen }, outer: [seen, made], off } = g;
   if (g.gone) return "Without gravity nothing holds a galaxy together. Each star goes straight on with the speed that it had.";
+  if (g.invalidRadii || g.invalidMeasured) {
+    const fit = g.invalidMeasured || !Number.isFinite(off) ? "No valid fit residual is quoted." : "The residual only compares the measured radii, not the gaps between them.";
+    const ends = made === null ? "The outermost speed is unavailable." : `At the outermost measured point the model predicts ${Math.round(made)} km/s.`;
+    const model = gravity === "massive" ? "The massive-graviton shell approximation can give an outward net pull." : "This model has no defined inward circular speed at some radii.";
+    const halo = g.none ? " The chosen halo also has no valid solution; do not trust its curve." : "";
+    return `${model} There is no inward circular orbit at the missing points in this approximation. Missing stars and gaps in the theory curve mark those radii, not zero rotation speed. ${fit} ${ends} This does not establish that the real flattened galaxy lacks circular orbits.${halo}`;
+  }
   if (g.none && dark === "axion") return "Waves of so light an axion are too long for so light a halo: one lump of them would be wider than all of it. The sum here has no answer, so don't trust the curve.";
   if (g.none) return "With so much scattering the middle of this halo would have fallen in long ago, and the sum here has no answer. The curve is only the closest one that there is.";
   const close = off / max(...g.points.map(([, v]) => v));
   const well = close < 0.065 ? "follows the measured speeds closely" : close < 0.14 ? "follows the measured speeds roughly" : "doesn't follow the measured speeds";
   const ends = `The outermost gas of ${g.words} goes round at ${Math.round(seen)} km/s, and here it would at ${Math.round(made)}.`;
   const more = [];
-  if (gravity === "massive") more.push(`A graviton with a mass makes gravity fade, here beyond about ${far(range)}, so orbits can only get slower. ${range < TIGHT ? "Clusters of galaxies hold together over far greater distances, so a pull that fades this soon is ruled out." : "Lensing by galaxies over hundreds of millions of light years leaves only a reach so long that no galaxy would notice."}`);
+  if (gravity === "massive") more.push(`A graviton with a mass makes gravity fade, here beyond about ${far(range)}, so inward circular orbits can only get slower in this approximation. ${range < TIGHT ? "Clusters of galaxies hold together over far greater distances, so a pull that fades this soon is ruled out." : "Lensing by galaxies over hundreds of millions of light years leaves only a reach so long that no galaxy would notice."}`);
   if (gravity === "scalar") more.push(`A scalar field pulls as well, at most ${Math.round(100 * extra)}% as strongly as gravity, so orbits get ${Math.round(100 * (sqrt(1 + extra) - 1))}% faster at the very most${screen > 0 ? `, and only further out than ${far(screen)}` : ""}. In the solar system it would have been seen, unless it hides there, and galaxies show next to nothing of it either.`);
   if (gravity === "extra") more.push("Rolled-up dimensions are smaller than a thirtieth of a millimetre. A galaxy doesn't notice them, so all is as with Einstein's gravity.");
   if (gravity === "mond" && dark === "none") more.push("Nothing was fitted here: the speeds follow from what shines alone. Clusters of galaxies still lack matter with MOND, and it is hard to square with the orbit of Saturn.");
@@ -218,8 +239,9 @@ export function gist(g) {
 /** The figures beside the picture. */
 export function figures(g) {
   const { given } = g;
-  const rows = [["Outermost speed, measured", `${Math.round(g.outer[0])} km/s`], ["Outermost speed here", g.gone ? "nothing goes round" : `${Math.round(g.outer[1])} km/s`]];
-  if (g.halo) rows.push([g.fits ? "Mass of the halo, fitted" : "Mass of the halo", `${scientific(g.halo)} suns${g.fits && (g.halo > 9.9e12 || g.halo < 1.1e7) ? ", the end of the search" : ""}`], ["Dark inside the last point", `${Math.round(100 * g.share)}%`]);
+  const rows = [["Outermost speed, measured", `${Math.round(g.outer[0])} km/s`], ["Outermost speed here", g.gone ? "nothing goes round" : g.outer[1] === null ? "no circular orbit in this approximation" : `${Math.round(g.outer[1])} km/s`]];
+  if (g.invalidRadii || g.invalidMeasured) rows.push(["No circular speed (model gaps)", `${g.invalidRadii} plotted, ${g.invalidMeasured} measured radii`]);
+  if (g.halo) rows.push([g.fits ? Number.isFinite(g.off) ? "Mass of the halo, fitted" : "Mass of the halo, trial (no valid fit)" : "Mass of the halo", `${scientific(g.halo)} suns${g.fits && (g.halo > 9.9e12 || g.halo < 1.1e7) ? ", the end of the search" : ""}`], ["Dark inside the last point", `${Math.round(100 * g.share)}%`]);
   if (g.wave) rows.push(["Length of the axion's waves", far(g.wave)]);
   if (g.soft) rows.push(["Evened out inside", far(g.soft)]);
   if (given.gravity === "mond") rows.push(["MOND's acceleration", "1.2 × 10⁻¹⁰ m/s², not fitted"]);

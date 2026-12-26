@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as P from "../../../demos/parts/galaxy.js";
 import { GALAXIES } from "../../../demos/parts/galaxy-data.js";
-import { Spinning, TURN, curves } from "../../../demos/parts/galaxy-run.js";
+import { Spinning, TURN, curves, orbitAt } from "../../../demos/parts/galaxy-run.js";
 import { distanceAt, drawGalaxy, far, figures, gist, placed, scientific } from "../../../demos/parts/galaxy-view.js";
 import { DARK, GRAVITY, MILGROM } from "../../../demos/parts/universe-dark.js";
 import { randomFrom } from "../../../demos/kit/run.js";
@@ -273,4 +273,73 @@ test("a pointer reads both curves at its distance, in the chart and in the discs
   assert.equal(distanceAt(state, [2, 2]), null);
   assert.equal(demo.pictures.stage.hand?.key?.("ArrowUp", state, {}) ?? false, false);
   drawGalaxy(new Recorder("y-"), { ...state, keep: { at: 20 } });
+});
+
+test("NGC 2841 invalid shell orbits remain gaps rather than zero speeds in the live lab", () => {
+  for (const dark of ["none", "triplet"]) {
+    const params = { show: "galaxy", galaxy: "ngc2841", gravity: "massive", range: 10, stars: 0.1, dark, weight: 8 };
+    const it = run("universe", params, { seed: 2 });
+    it.seek(3);
+    const g = it.frame.galaxy;
+    const invalid = g.radii.map((r, k) => [r, g.v2[k], g.theory[k]]).filter(([, v2]) => v2 < 0);
+    assert.equal(invalid.length, 6);
+    near(invalid[0][0], 51.4423333333333, 1e-10);
+    if (dark === "none") {
+      near(invalid[0][1], -20.109336825, 1e-8);
+      near(Math.min(...g.v2), -58.43469020095648, 1e-8);
+    }
+    assert.ok(invalid.every(([, , v]) => v === null));
+    assert.equal(g.invalidRadii, 6);
+    assert.equal(g.invalidMeasured, 2);
+    assert.equal(g.off, Infinity);
+    assert.ok(g.outer[1] > 27 && g.outer[1] < 28, "the actual outermost point is still valid");
+    assert.equal(orbitAt(g, invalid[0][0]), null);
+    assert.ok(g.stars.some((s) => s.made === null));
+    assert.ok(g.stars.every((s) => s.seen.every(Number.isFinite)));
+    assert.ok(g.stars.some((s) => s.made?.every(Number.isFinite)));
+    const told = demo.tell(it.frame, it.params);
+    assert.deepEqual(told.figure, ["Unavailable", "no valid circular-speed fit"]);
+    assert.match(told.story, /no inward circular orbit.*not zero rotation speed/);
+    assert.match(told.story, /does not establish that the real flattened galaxy lacks circular orbits/);
+    assert.equal(told.rows.find(([key]) => key === "No circular speed (model gaps)")[1], "6 plotted, 2 measured radii");
+    assert.equal(told.rows.find(([key]) => key === "Outermost speed here")[1], "27 km/s");
+    for (const [w, h] of [[1100, 640], [360, 520], [1100, 360]]) {
+      const c = new Recorder("invalid-orbit-");
+      drawGalaxy(c, { frame: it.frame, params: it.params, w, h, theme: themes.dark, keep: { at: invalid[0][0] } });
+      const svg = c.svg(w, h, { title: "Invalid orbits", paper: themes.dark.paper });
+      assert.doesNotMatch(svg, /NaN|undefined|Infinity/);
+      if (w > 800 && h > 400) {
+        assert.match(svg, /Gaps: no circular orbit/);
+        assert.match(svg, /no circular orbit here/);
+      }
+    }
+    // Switching away restores visible orbits; the no-gravity state still uses its original straight-line animation.
+    it.set({ gravity: "einstein" });
+    assert.equal(it.frame.galaxy.invalidRadii, 0);
+    assert.ok(it.frame.galaxy.stars.every((s) => s.made.every(Number.isFinite)));
+    it.set({ gravity: "massive" });
+    it.set({ gravity: "none" });
+    assert.equal(it.frame.galaxy.invalidRadii, 0);
+    assert.ok(it.frame.galaxy.stars.every((s) => s.made.every(Number.isFinite)));
+  }
+});
+
+test("numeric speed compatibility, signed validity and fit selection distinguish invalid and zero", () => {
+  const p = { ...P.USUAL, galaxy: "ngc2841", gravity: "massive", range: 10, stars: 0.1, bulge: 0.14, dark: "none" };
+  const v = P.speeds(p, [3, 51.4423333333333, 63.64], null);
+  assert.equal(v[1], 0, "legacy numeric placeholder");
+  assert.deepEqual(v.valid, [true, false, true]);
+  near(v.v2[1], -20.109336825, 1e-8);
+  assert.ok(v[0] > 0 && v[2] > 0);
+  const zero = P.speeds({ ...p, gravity: "none" }, [3, 51.4423333333333], null);
+  assert.deepEqual([...zero], [0, 0]);
+  assert.deepEqual(zero.v2, [0, 0]);
+  assert.deepEqual(zero.valid, [true, true]);
+  assert.ok(Number.isFinite(P.misfit({ ...p, gravity: "none" }, null).off));
+  const halo = { ...p, dark: "triplet" };
+  assert.equal(P.misfit(halo, 1e8).chi, Infinity);
+  const best = P.fitted(halo);
+  assert.ok(Number.isFinite(P.misfit(halo, best).chi), "the fit search must prefer a feasible mass");
+  const missingOuter = { ...curves(p), outer: [294, null], given: p, gone: false, pace: 1 };
+  assert.equal(figures(missingOuter).find(([key]) => key === "Outermost speed here")[1], "no circular orbit in this approximation");
 });

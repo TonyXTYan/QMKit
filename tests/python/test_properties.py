@@ -388,6 +388,22 @@ def test_split_step_free_gaussian_matches_closed_form(qm):
     assert np.max(abs(np.asarray(psi) - pk.psi(g.x, 3.0))) < 1e-10      # free evolution is exact per step
 
 
+def test_split_step_rejects_wrong_shapes(qm):
+    grid = qm.Grid.periodic(4, 4.0)
+    V = np.zeros(4)
+    stepper = qm.evolve1d.split_step(grid, V, dt=0.01, mask=np.full(4, 0.5))
+    for bad in (np.zeros(3), np.zeros(5), np.zeros((1, 4)), np.zeros((4, 1)), 0.5):
+        with pytest.raises(ValueError):
+            qm.evolve1d.split_step(grid, bad, dt=0.01)
+        with pytest.raises(ValueError):
+            qm.evolve1d.split_step(grid, V, dt=0.01, mask=bad)
+        with pytest.raises(ValueError):
+            stepper.step(bad)
+        with pytest.raises(ValueError):
+            qm.evolve1d.coupled(grid, [[0]], dt=0.01, mask=bad)
+    assert np.allclose(stepper.step(np.full(4, 1 + 1j), 2), 0.25 * (1 + 1j))
+
+
 def test_split_step_norm_reversibility_and_order(qm):
     g = qm.Grid.periodic(512, 40.0)
     V = 0.5 * 0.3 * np.asarray(g.x) ** 2
