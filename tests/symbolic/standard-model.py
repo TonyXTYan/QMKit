@@ -331,4 +331,47 @@ Ps = [pol(q, M[k]) for q, k in zip(p, ("W", "W", "Z", "Z"))]
 table = [[np.real(np.einsum("mvab,wxyz,mw,vx,ay,bz->", a_, b_.conj(), *Ps, optimize=True)) / 9 for b_ in full] for a_ in full]
 close("bosons", np.array(table), it["table"])
 
-print(f"{passed} checks: rules from the Lagrangian, integrals, and the lab's tables")
+# 4. LEFT AND RIGHT ------------------------------------------------------------------------------------------------------------------
+# The mirror view: how much of a particle the W meets, and the two decays that showed it. Electrons that leave at θ to a spin along z.
+E_, P_, th_, ph_, x_, c_ = sp.symbols("E p theta phi x c", positive=True)
+S = [sp.Matrix(m) for m in ([[0, 1], [1, 0]], [[0, -sp.I], [sp.I, 0]], [[1, 0], [0, -1]])]
+way = sp.Matrix([sp.sin(th_) * sp.cos(ph_), sp.sin(th_) * sp.sin(ph_), sp.cos(th_)])
+turned = sum((way[i] * S[i] for i in range(3)), sp.zeros(2))
+# u = (√(p·σ) χ, √(p·σ̄) χ): the left half squared is χ†(E − p σ·n)χ, and the whole χ†(2E)χ
+against = sp.Matrix([-(sp.cos(ph_) - sp.I * sp.sin(ph_)) * sp.sin(th_ / 2), sp.cos(th_ / 2)])
+along_ = sp.Matrix([sp.cos(th_ / 2), (sp.cos(ph_) + sp.I * sp.sin(ph_)) * sp.sin(th_ / 2)])
+half_ = lambda chi: sp.simplify((chi.H.applyfunc(sp.expand_complex) * (E_ * sp.eye(2) - P_ * turned) * chi)[0] / (2 * E_))
+check("a spin against the flight has (1 + v/c)/2 of itself in the left half, one along it (1 − v/c)/2", half_(against) - (1 + P_ / E_) / 2, half_(along_) - (1 - P_ / E_) / 2)
+# Cobalt gives one unit of spin along z to the electron and the antineutrino, so both spin up. Electrons of either spin count, and only their left half.
+up = sp.Matrix([1, 0])
+cobalt = sp.simplify((up.H * (E_ * sp.eye(2) - P_ * turned) * up)[0] / E_)
+check("cobalt's electrons leave as 1 − (v/c) cos θ", cobalt - (1 - P_ / E_ * sp.cos(th_)))
+# A muon at rest with its spin s along z: |ℳ|² ∝ ((p − m s)·k̄)(p_e·k). Over all ways of the neutrinos, ∫ k̄^α k^β ∝ q² g^αβ + 2 q^α q^β.
+m4 = sp.symbols("m", positive=True)
+flat = sp.diag(1, -1, -1, -1)
+pm, sm = sp.Matrix([m4, 0, 0, 0]), sp.Matrix([0, 0, 0, 1])
+pe = m4 * x_ / 2 * sp.Matrix([1, sp.sqrt(1 - c_**2), 0, c_])
+qq = pm - pe
+low4 = lambda a, b: (a.T * flat * b)[0]
+lead = pm - m4 * sm
+muon = sp.expand((low4(qq, qq) * low4(lead, pe) + 2 * low4(lead, qq) * low4(pe, qq)) * x_)
+check("a muon's electrons leave as x² (3 − 2x − (2x − 1) cos θ)", sp.simplify(muon / muon.subs({x_: sp.Rational(1, 2), c_: 0}) - 2 * x_**2 * (3 - 2 * x_ - (2 * x_ - 1) * c_)))
+u_, a_ = sp.symbols("u a", real=True)
+at_ = (4 * u_ - 2 + a_) / (1 + sp.sqrt(1 - a_ * (2 - a_ - 4 * u_)))
+check("and the angles that the lab draws have these shares", *[sp.nsimplify(sp.simplify(((1 + at_) / 2 + a_ * (at_**2 - 1) / 4 - u_).subs({a_: A, u_: U}))) for A in (sp.Rational(-9, 25), 1, -1, sp.Rational(2, 3)) for U in (0, sp.Rational(1, 5), sp.Rational(7, 10), 1)])
+# Jarlskog's number from the three angles and the phase, and the lab's
+t12, t23, t13, dl = sp.symbols("t12 t23 t13 delta", real=True)
+s1, c1, s2_, c2, s3, c3 = sp.sin(t12), sp.cos(t12), sp.sin(t23), sp.cos(t23), sp.sin(t13), sp.cos(t13)
+phase = sp.exp(sp.I * dl)
+Vus, Vcb, Vub, Vcs = s1 * c3, s2_ * c3, s3 / phase, c1 * c2 - s1 * s2_ * s3 * phase
+J = sp.im(sp.expand(Vus * Vcb * sp.conjugate(Vub) * sp.conjugate(Vcs)))
+check("Im(V_us V_cb V_ub* V_cs*) = c₁₂ c₂₃ c₁₃² s₁₂ s₂₃ s₁₃ sin δ, so it is gone without the phase", sp.simplify(J - c1 * c2 * c3**2 * s1 * s2_ * s3 * sp.sin(dl)))
+mirror = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", """
+import { jarlskog, leftHalf, lean } from "./demos/parts/handedness.js";
+console.log(JSON.stringify({ j: jarlskog(), left: leftHalf("left", "matter", 0.6), anti: leftHalf("left", "anti", 0.6), cobalt: lean("cobalt", "matter", { speed: 0.6, lined: 1 }), muon: lean("muon", "matter", { share: 0.9, lined: 1 }) }));
+"""], cwd=root, text=True))
+known = [float(J.subs({t12: sp.asin(0.22501), t23: sp.asin(0.04183), t13: sp.asin(0.003732), dl: 1.147}).evalf()), 0.8, 0.2, -0.6, -0.8 / 1.2]
+assert np.allclose(list(mirror.values()), known, rtol=1e-9), (mirror, known)
+print("ok  the lab's mirror has these numbers")
+
+print(f"{passed} checks: rules from the Lagrangian, integrals, the lab's tables, and its mirror")

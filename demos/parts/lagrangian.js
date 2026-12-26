@@ -16,7 +16,7 @@ export const termsWith = (id) => ordered([freeOf(id), ...VERTICES.filter((v) => 
 const GLUE = ["g", "f", "ffg", "ggg", "gggg"];
 
 /** What a view needs of the Lagrangian: { now, had, matter, note }, as plain data. `had` is what is there as well but not what the view is about, and `names` says how particles are called. */
-export function needed({ view, loops, event, vertex, particle }, frame, names) {
+export function needed({ view, loops, event, vertex, particle, scene, matter }, frame, names) {
   if (view === "processes") {
     const on = frame.cards.filter((_, i) => frame.on[i]).map(termsOn);
     const all = frame.cards.map(termsOn);
@@ -35,6 +35,11 @@ export function needed({ view, loops, event, vertex, particle }, frame, names) {
   if (view === "vertices") {
     const ids = frame.line.map((code) => kindOf(code).id);
     return { now: ordered(once([vertex, ...frame.line.map(freeOf)])), had: [], matter: once(ids.filter((id) => FERMIONS.includes(id))), note: "Each vertex is one term, and each of its lines has one that says how it travels. Press a term to see its vertex." };
+  }
+  if (view === "mirror") {
+    if (scene !== "one") return { now: ordered(["W", "f", "ffW"]), had: [], matter: scene === "muon" ? ["m", "vm", "e", "ve"] : ["d", "u", "e", "ve"], note: "The W's term takes the left half of each field alone. The world in the mirror would need one that takes the right half, and there is none." };
+    const all = termsWith(matter).filter((id) => id !== "ffH");
+    return { now: ordered(["ffZ", "ffW"]), had: all, matter: [matter], note: "Bright are the two terms that tell left from right. The paler ones do not." };
   }
   if (view === "particles") {
     const now = termsWith(particle);

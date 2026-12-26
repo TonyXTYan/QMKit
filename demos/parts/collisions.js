@@ -111,11 +111,6 @@ export function namesOf(id) {
   const { ins, outs } = REACTIONS[id];
   return id === "compton" ? ["absorbed first", "sent out first"] : namesIn(reactionOf(ins, outs), id !== "pairs");
 }
-/** The arrows of a goal of the sandbox, at 60° and for the spins and colours that bring most of its diagrams to bear. */
-export const goalArrows = (goal) => once(`arrows ${goal.id}`, () => {
-  const r = reactionOf(goal.ins, goal.outs);
-  return goal.E ? arrows(r, collide(r, goal.E, PI / 3), fitting(r, goal.E, running)) : [[1, 0]];
-});
 /** What tells the diagrams of a reaction apart: the line inside, and with `more` also the way it goes where there are several. */
 export function namesIn({ diagrams }, more = true) {
   const several = new Set(diagrams.map((d) => d.channel)).size > 1;

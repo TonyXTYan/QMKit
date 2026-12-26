@@ -16,6 +16,7 @@ export const EMPTY = Object.freeze({ ports: [], vertices: [], joins: [], pins: {
 export const GOALS = Object.freeze([
   ["top", ["t"], ["b", "W+"]], ["muon", ["m"], ["vm", "e", "ve~"]], ["muons", ["e", "e~"], ["m", "m~"], 91.1879], ["compton", ["e", "A"], ["e", "A"], 0.001],
   ["photons", ["e", "e~"], ["A", "A"], 10], ["neutrino", ["ve", "e"], ["ve", "e"], 1], ["higgs", ["e", "e~"], ["Z", "H"], 250], ["pairs", ["e", "e~"], ["W-", "W+"], 200],
+  ["creation", ["A", "A"], ["e", "e~"], 10], ["emu", ["e", "m"], ["e", "m"], 1], ["drellyan", ["u", "u~"], ["m", "m~"], 40], ["moller", ["e", "e"], ["e", "e"], 1],
   ["gluons", ["u", "u~"], ["g", "g"], 500], ["bhabha", ["e", "e~"], ["e", "e~"], 91.1879], ["bosons", ["W+", "W-"], ["Z", "Z"], 1000], ["glue", ["g", "g"], ["g", "g"], 500],
 ].map(([id, ins, outs, E = null]) => Object.freeze({ id, ins, outs, E })));
 export const goalOf = (id) => GOALS.find((g) => g.id === id) ?? null;

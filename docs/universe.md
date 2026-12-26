@@ -30,6 +30,8 @@ One particle can hold several kinds. In our universe $\ell$ is a neutrino above 
 
 The electric charge is $T_3 + Y$, or $`T_{3L} + T_{3R} + \tfrac12(B - L)`$ where left and right are alike, and in the larger groups what that becomes there. This takes for granted that the forces break as ours do. A quark here is what has a quark's three colours, whatever its charge, and a lepton what has no colour and a lepton's charge. Pull a lepton to another charge and it is no longer one of ours, so it turns grey. So does what comes in a representation that none of ours has, such as a weak triplet, and what feels a new force of more than one boson, because the lab can't know what that does to it. In a very small picture the key gives way to the picture. Copies are one particle here, so there is no scheme by generation.
 
+[The galaxy](galaxy.md) takes the same schemes, with one colour for its stars and gas and one for the dark matter around them.
+
 **A puzzle to begin with** is "Only quarks: find the rest". Three scales tip. Which two particles level them?
 
 ## What the scales weigh
@@ -150,17 +152,17 @@ with $`g_{\mu\nu} = \eta_{\mu\nu} + \sqrt{32\pi G}\,h_{\mu\nu}`$, the signs of $
 | Einstein's | the line and the terms above. A graviton has 2 states | It has passed every test |
 | None | the scale "gravity² · Y" is gone, so a few more lists of charges are allowed | |
 | A graviton with a mass | 5 states and the term of Fierz and Pauli, $`-\tfrac12m^2(h_{\mu\nu}h^{\mu\nu} - h^2)`$ | $m < 1.92\cdot10^{-23}$ eV ([LIGO, Virgo and KAGRA, 2026](https://arxiv.org/abs/2603.19020)). The theory holds at most up to $(m^2M)^{1/3}$, with $M = 1/\sqrt{8\pi G}$ ([Hinterbichler, 2012](https://arxiv.org/abs/1105.3735)). That is $10^{-15}$ GeV here, so it has no line |
-| With a scalar field | Brans and Dicke's $\sigma$ in place of $1/G$, one state more | $`\omega > 140\,000`$ ([Voisin and others, 2020](https://arxiv.org/abs/2005.01388)) |
+| With a scalar field | Brans and Dicke's $\sigma$ in place of $1/G$, one state more. It pulls at what is at rest and not at what is nearly as fast as light, so the line is higher by the share $1/(2\omega + 3)$, which nobody can see | $`\omega > 140\,000`$ ([Voisin and others, 2020](https://arxiv.org/abs/2005.01388)) |
 | In more dimensions | the line falls much sooner. "Extra dimensions" under Advanced sets how many | The scale $M_D$ is at least 11.2, 8.5, 7.1, 6.4 and 5.9 TeV for 2 to 6 of them ([ATLAS, 2021](https://arxiv.org/abs/2102.10874)) |
 | MOND | a term for slow and weak gravity, and no line | It fits how galaxies turn, and leaves matter missing in clusters ([Lelli and others, 2026](https://arxiv.org/abs/2612.15663)). There are [relativistic versions](https://arxiv.org/abs/2007.00082), and none is a quantum theory |
 
-**With $n$ extra dimensions**, each a circle of the radius $R$, every wave of the graviton around the circles is a heavier copy of it. Up to the energy $E$ there are $V_n(ER)^n$ of them, with $V_n$ the volume of a ball of radius 1, and each pulls as hard as the first:
+**With $n$ extra dimensions**, each a circle of the radius $R$, every wave of the graviton around the circles is a heavier copy of it. Up to the energy $E$ there are $V_n(ER)^n$ of them, with $V_n$ the volume of a ball of radius 1, and at particles this fast each pulls as hard as the first:
 
 ```math
 \alpha = G E^2\,\big(1 + V_n (ER)^n\big),\qquad \frac{1}{8\pi G} = R^n M_D^{n+2} .
 ```
 
-So $\alpha$ grows as $E^{n+2}$ and reaches 1 at not quite twice $M_D$. The line is drawn for the smallest $M_D$ that is still allowed.
+So $\alpha$ grows as $E^{n+2}$ and reaches 1 at 1.7 times $M_D$ for two extra dimensions, and at 1.2 times for six. The line is drawn for the smallest $M_D$ that is still allowed.
 
 **Why "without a mass" matters.** However light the graviton is, its third kind of state doesn't go away in the simplest theory: it would pull 4/3 as hard for the same turn of light. Such a theory fails in the solar system unless what the third state does to itself hides it there.
 
@@ -266,7 +268,39 @@ A group can go by any of its names in a file: Spin(10) is read as SO(10), and SO
 - **The puzzle** has one answer among all 625 pairs of charges from $-2$ to 2 in steps of 1/6.
 - **A mirror partner** levels whatever its particle tipped, for each representation on offer of all 21 groups.
 - **Dark matter:** each kind leaves every triangle as it was, in every universe that has room for it. Which particles are dark is held against a table made by hand from $T_3 + Y$.
-- **Gravity:** [SymPy](../tests/symbolic/universe-dark.py) derives the sign and the size of both terms from Einstein's action, the 2 and 5 states, Newton's law with the right strength, the 4/3 and 3/4 of a graviton with a mass, and the number of copies in 2 to 6 extra dimensions. For two of them and 11.2 TeV the radius is 3.8 µm, as published.
+- **Gravity:** the action, the states of a graviton and how it pulls, [in the table below](#dark-matter-and-gravity-three-ways). For two extra dimensions and 11.2 TeV the radius is 3.8 µm, as published.
 - **The groups:** their bosons against $n^2 - 1$, $n(n-1)/2$ and $n(n+1)/2$, and that all 32 differ.
-- **Clumping:** SymPy derives how dark matter grows beside light. On the mesh, waves down to a quarter of the box grow as they should to 0.3%, and those of a twelfth to 2%. The strength of today's ripples was compared with the program [CAMB](https://camb.info) for the same universe: within 10% down to 12 Mpc, and 13% less at 3 Mpc. Without dark matter CAMB's strongest ripple has 0.005 for the square of its size in each unit of $\ln k$, and the film's sums 0.007, though the waves of its sound don't all sit at the same places.
+- **Clumping:** the equations, [in the table below](#dark-matter-and-gravity-three-ways). On the mesh, waves down to a quarter of the box grow as they should to 0.3%, and those of a twelfth to 2%. The strength of today's ripples was compared with the program [CAMB](https://camb.info) for the same universe: within 10% down to 12 Mpc, and 13% less at 3 Mpc. Without dark matter CAMB's strongest ripple has 0.005 for the square of its size in each unit of $\ln k$, and the film's sums 0.007, though the waves of its sound don't all sit at the same places.
 - **The strengths** that the universes at high energies start with are what the engine gives for ours there.
+
+### Dark matter and gravity, three ways
+
+[In Lean](proofs.md#a-universe-with-dark-matter-and-gravity) a formula is proved, from the line before it. [SymPy](../tests/symbolic/universe-dark.py) and [the Wolfram Language](../tests/symbolic/universe-dark.wls) derive it anew by algebra, and where it says "numbers" they only compare values. Nothing here rests on Wolfram alone. [A further test](../lean/bridge/parts/cosmos.py) holds the lab's code against these formulas. The formulas for how a galaxy turns are on [its own page](galaxy.md).
+
+| Formula | Lean | SymPy | Wolfram |
+|---|---|---|---|
+| Einstein's action is that of a faint wave $h$, with $`g = \eta + \sqrt{32\pi G}\,h`$ | no | for a wave along one axis | for every wave |
+| A graviton has 2 states, and 5 with a mass | yes | yes | yes |
+| Newton's law from gravitons, and with a mass 4/3 of it at distances far below $1/m$ | yes | yes | yes |
+| $e^{-mr}/r$ is $`4\pi/(k^2 + m^2)`$ as waves | yes | yes | yes |
+| Brans and Dicke's field: $`1 + 1/(2\omega + 3)`$ at rest, nothing for light | yes, from its two equations | yes, from the action | yes, from the action |
+| Copies of the graviton pull alike at what is as fast as light | yes, in every number of dimensions | in four | in four |
+| Their number is $V_n(ER)^n$ | yes, in the limit | numbers | numbers |
+| The size of extra dimensions, and that $\alpha = 1$ once, between $M_D$ and $2M_D$ | yes | numbers | numbers |
+| A massive graviton's theory holds up to $(m^2M)^{1/3}$ | by counting powers | by counting powers | by counting powers |
+| MOND's Lagrangian, and around a round mass $g^2 = a_0g_N$ where gravity is weak | its slope, and the last step | yes | yes |
+| Dark matter leaves every scale level | yes, beside any matter | yes | no |
+| Which states have no electric charge, and which of these feel the Z boson | yes | numbers | numbers |
+| The axion's mass, $`m_af_a = \frac{\sqrt{m_um_d}}{m_u + m_d}m_\pi f_\pi`$ to lowest order | yes, from the energy of pions | yes | yes |
+| The equation for faint ripples | from Newton's law for the growing universe to $\ln a$ | from Newton's law for a fluid | solved with matter, and with dark energy |
+| $1 + 3a/2a_\text{eq}$ beside light, and $a^p$ where some matter is held | yes | yes | yes |
+| Why a flat box will do | yes, until sheets of matter cross | yes | yes |
+| The age of the universe | without light | without light, and numbers with it | the same |
+| The speed of sound, and how a ripple of sound turns | yes | how far it gets | no |
+| How a mesh blurs waves, how large the first ripples are in it, and that no particle pushes itself | yes | the first two | the first |
+
+**Taken from others, and not derived here:**
+
+- **Measured or fitted:** the shares of matter and light, the strength of the first ripples, their shape by Bardeen and others, where light smooths them away by Eisenstein and Hu, and all limits from experiments.
+- **Worked out in the papers:** how heavy a triplet and a doublet would have to be, the axion's 5.70 µeV with its next order (the lowest gives 5.80), and that a massive graviton's worst terms can be made to cancel.
+- **The time steps and the mesh** of the film are tested against the equation for faint ripples, not proved. How clumps look once they have closed in has no formula to hold it against.

@@ -9,5 +9,7 @@ export async function bytes(path) {
 }
 /** The module that opens the library in Rust, whose WebAssembly is among those files. */
 export const rust = () => import("../../rust/qmkit-wasm/js/qmkit_wasm.js");
+/** The one that opens the passes of the quantum fluid in Rust. */
+export const rows = () => import("../../js/fluid-rust.js");
 /** The one that steps a wave on the graphics card. */
 export const webgpu = () => import("../../js/qmkit-webgpu.js");

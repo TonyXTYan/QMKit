@@ -33,11 +33,15 @@ const WHERE = `
 import * as glue from "../../rust/qmkit-wasm/js/qmkit_wasm.js";
 import * as card from "../../js/qmkit-webgpu.js";
 export const bytes = async () => { throw new Error("this one script has only JavaScript in it, not the Rust version"); };
+export const rows = async () => { throw new Error("nor has it the passes of the quantum fluid in Rust"); };
 export const rust = async () => glue;
 export const webgpu = async () => card;`;
 const LATER = `
 import * as it from "./film.js";
 export const film = async () => it;`;
+const INSIDE = `
+import * as it from "./handoff-view.js";
+export const inside = async () => it;`;
 const OPEN = `
 import { find } from "./all.js";
 export const open = async (name) => find(name);`;
@@ -95,7 +99,7 @@ function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
 
 const made = {
   "dist/qmkit-demos.js": bundle("demos/bundle.js", "QMKitDemos", "QMKit's labs as one plain script: window.QMKitDemos, and TeXCast components on a TeXCast deck.", {
-    swap: { "demos/kit/thread.js": THREAD, "demos/kit/where.js": WHERE, "demos/kit/later.js": LATER, "demos/open.js": OPEN }, also: ["demos/kit/worker.js"],
+    swap: { "demos/kit/thread.js": THREAD, "demos/kit/where.js": WHERE, "demos/kit/later.js": LATER, "demos/parts/handoff-later.js": INSIDE, "demos/open.js": OPEN }, also: ["demos/kit/worker.js"],
   }),
   "dist/qmkit.js": bundle("js/qmkit.js", "QMKit", "QMKit as one plain script: window.QMKit."),
 };

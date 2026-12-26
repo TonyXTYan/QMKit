@@ -128,7 +128,7 @@ Under "Single qubits" every dot is one qubit with a pure state of its own. None 
 
 - **Dephasing:** each qubit wanders round the axis by a random angle. If its variance is $2\Gamma t$, the mean of $e^{i\varphi}$ is $e^{-\Gamma t}$.
 - **Depolarising:** each makes small random turns about all three axes, with the variance $\Gamma t$ about each. The dots spread over the whole surface.
-- **Amplitude damping:** in a short time $dt$ a qubit gives off its quantum with the chance $`\Gamma\,|c_1|^2dt`$, and is then in 0. If nothing comes, that is news too. It makes 1 less likely, and the qubit creeps up. Over the whole run a share $`|c_1|^2`$ of the qubits jumps, with $c_1$ as at the start, and the others get to 0 by creeping alone.
+- **Amplitude damping:** in a short time $dt$ a qubit gives off its quantum with the chance $`\Gamma\,|c_1|^2dt`$, and is then in 0. If nothing comes, that is news too. It makes 1 less likely, and the qubit creeps up. In the long run a share $`|c_1|^2`$ of the qubits jumps, with $c_1$ as at the start, and the others get to 0 by creeping alone. After a time $t$ it is $`|c_1|^2(1 - e^{-\Gamma t})`$. That is for cold surroundings: warm ones go on making them jump both ways.
 
 The lab takes 240 steps in a run. Within a step, and at its end, the average is right for each kind of noise by itself. For the turns about all three axes that takes a little care: a turn by a vector of three normal numbers, each with the variance $v$, multiplies the average by
 
@@ -152,10 +152,28 @@ Nor does decoherence need chance. If the surroundings end up in different states
 
 The surroundings forget at once, so there are no revivals and no slow drifts. Slow noise in the phase, which many real qubits have, makes the coherence fall as a Gaussian and not as $e^{-\Gamma t}$, and an echo undoes part of it. Rates don't depend on what is done to the qubit. The turning about $z$ is the only Hamiltonian.
 
+## What works it out
+
+"Worked out by", among the advanced settings, picks QMKit in JavaScript or in Rust, [as in most labs](demos.md#what-works-a-lab-out). Both give the same balls to 10 digits, and the same single qubits to the last bit. It makes no difference to the eye, because there is little to do. Measured with Node.js 22 on a cloud server with four cores:
+
+| | JavaScript | Rust |
+|---|---|---|
+| The master equation for a frame with three balls | 0.20 ms | 0.12 ms |
+| A whole run of 160 single qubits under each of the three | 5 ms | not offered |
+| Drawing a ball, sharp or soft | 3 to 4 ms | the same |
+
+- **The single qubits** are always worked out in JavaScript. The same loop as WebAssembly from Rust took as long, so the lab has no such copy. A frame that plays on takes one step of the run, under 0.1 ms.
+- **A graphics card** has nothing to gain here. The balls are one 3 × 3 matrix each, and a step of a few hundred qubits is over before a card could be asked for it.
+- **Most of a frame is drawing**, which is the page's own work with either.
+
 ## How it was checked
 
 - The library's solution against every closed form on this page, for states all over the ball, to 12 digits, and no state outside the ball: `tests/js/demos/decoherence.test.mjs`.
 - The average of 4,800 single qubits against the arrow, for seven kinds of noise and three times, to four standard errors. Within a step, 40,000 of them at the highest rate and the longest run. The error of the steps themselves without any luck, for 2,160 sets of rates.
 - The soft cloud against 40,000 random pure states of a qubit with 2, 3 and 6 levels beside it.
 - The table, the soft cloud, the condition for $T_2$ and the averages over runs, starting from the master equation, with SymPy: [`tests/symbolic/decoherence.py`](../tests/symbolic/decoherence.py).
-- The same in Lean, in [`Noise.lean`](../lean/QMKitChecks/Noise.lean): [what is proved](../lean/coverage.md#the-labs).
+- **In Lean** ([the statements](proofs.md#three-ways-to-decohere)): the table, the condition for $T_2$, the averages over the random turns and the leaks for any number of steps, that four steps of Newton's rule find $v$, and the soft cloud: its density for any $K$, how thick it looks, the mean of $r^2$, and that a linear map keeps its form. The lab's code is [held against these formulas](../lean/bridge/parts/noise.py).
+- Most of it once more in the Wolfram Language, by other routes: [`tests/symbolic/decoherence.wls`](../tests/symbolic/decoherence.wls). Nothing rests on that alone.
+- In JavaScript and in Rust, for every kind of noise and both ways to show it: `tests/js/backends.test.mjs`.
+
+**Only calculated, not proved:** the bound of 0.01 for kinds of noise that take turns within a step. It is the largest error found over those 2,160 sets of rates.
