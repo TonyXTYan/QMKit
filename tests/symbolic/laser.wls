@@ -83,4 +83,13 @@ check["Sech^(1 + I b) bends by ((1 + I b)^2 - (1 + I b)(2 + I b) Sech^2)/T^2", z
 power[w0_, b0_] := Abs[NIntegrate[Sech[q]^(1 + I b0) Exp[I w0 q], {q, -40, 40}, MaxRecursion -> 20]]^2;
 check["its spectrum goes as 1/(Cosh[Pi w] + Cosh[Pi b])", AllTrue[{{0.7, 0}, {1.3, -0.8}, {3, -2}}, Abs[power @@ #/power[0, #[[2]]] (Cosh[Pi #[[1]]] + Cosh[Pi #[[2]]])/(1 + Cosh[Pi #[[2]]]) - 1] < 10^-6 &]];
 
+(* A crystal that doubles a focused beam. *)
+check["the two halves of a crystal give 2 (Cos[m t] + t Sin[m t])/(1 + t^2)", TrueQ[FullSimplify[ComplexExpand[Exp[I mm tt]/(1 + I tt) + Exp[-I mm tt]/(1 - I tt)] == 2 (Cos[mm tt] + tt Sin[mm tt])/(1 + tt^2), {mm, tt} \[Element] Reals]]];
+kleinman[a_?NumericQ, b_?NumericQ] := Abs[NIntegrate[Exp[I b y]/(1 + I y), {y, -a, a}, MaxRecursion -> 20]]^2/(4 a);
+most = FindMaximum[kleinman[a, b], {a, 2.8}, {b, 0.57}, AccuracyGoal -> 5, PrecisionGoal -> 5];
+check["Boyd and Kleinman's h is at most 1.068, at 2.84 and 0.573", Abs[most[[1]] - 1.0677] < 10^-4 && Abs[(a /. most[[2]]) - 2.84] < 0.01 && Abs[(b /. most[[2]]) - 0.573] < 0.002];
+check["a round beam that is used up", AllTrue[{0.2, 1, 5}, Abs[NIntegrate[2 k Tanh[k]^2, {k, 0, #}] - (#^2 - 2 # Tanh[#] + 2 Log[Cosh[#]])] < 10^-7 &]];
+check["two pulses Sech^2 have 3 (x Coth[x] - 1)/Sinh[x]^2 in common", AllTrue[{0.3, 1., 4.}, Abs[NIntegrate[Sech[y]^2 Sech[y + #]^2, {y, -40, 40}]/(4/3) - 3 (# Coth[#] - 1)/Sinh[#]^2] < 10^-9 &]];
+check["a pulse Sech^2 gives 2/3 of its top", Integrate[Sech[y]^4, {y, -Infinity, Infinity}]/Integrate[Sech[y]^2, {y, -Infinity, Infinity}] == 2/3];
+
 If[AllTrue[results, TrueQ], Print["all checks passed"], Print["some checks failed"]; Exit[1]]
