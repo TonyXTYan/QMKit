@@ -97,6 +97,7 @@ import QMKitChecks.Minkowski
 import QMKitChecks.Mirrored
 import QMKitChecks.Mixing
 import QMKitChecks.Monitor
+import QMKitChecks.Noise
 import QMKitChecks.Normal
 import QMKitChecks.Nucleus
 import QMKitChecks.Numerov

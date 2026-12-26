@@ -12,6 +12,7 @@ import cat from "./cat.js";
 import catchElectron from "./catch.js";
 import collapse from "./collapse.js";
 import condensate from "./condensate.js";
+import decoherence from "./decoherence.js";
 import densityMatrix from "./density-matrix.js";
 import eigenstates from "./eigenstates.js";
 import epr from "./epr.js";
@@ -61,7 +62,7 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
+  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, spdc, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,

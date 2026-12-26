@@ -59,6 +59,7 @@ export const CONTENTS = [
     ["quantum-fluid", "docs/quantum-fluid.md", "A quantum fluid"],
     ["interpretations", "docs/interpretations.md", "Four stories of one slit"],
     ["collapse", "docs/collapse.md", "Quantum or collapse"],
+    ["decoherence", "docs/decoherence.md", "Three ways to decohere"],
     ["spdc", "docs/spdc.md", "Photon pairs from a crystal"],
     ["epr", "docs/epr.md", "The EPR argument of 1935"],
     ["quantum-pool", "docs/quantum-pool.md", "Quantum pool"],
