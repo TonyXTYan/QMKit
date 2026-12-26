@@ -51,6 +51,7 @@ import sculptor from "./sculptor.js";
 import shor from "./shor.js";
 import aharonovBohm from "./aharonov-bohm.js";
 import doubleSlit from "./double-slit.js";
+import spdc from "./spdc.js";
 import squeezing from "./squeezing.js";
 import starlight from "./starlight.js";
 import sternGerlach from "./stern-gerlach.js";
@@ -65,7 +66,7 @@ import { know } from "./kit/known.js";
 
 export const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, qubitDecoherence, collapse, hydrogen,
-  bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
+  bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, spdc, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,

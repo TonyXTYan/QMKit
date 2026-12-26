@@ -53,7 +53,7 @@ export async function rustFrom(library, stepper = null) {
   return module ? { ...qm, evolve2d: { ...qm.evolve2d, splitStep: (options) => new Quick(module, options) } } : qm;
 }
 const DIR = "../gpu/wasm/";
-/** The passes of js/fluid.js in Rust, for the quantum fluid, whichever steps it takes them for. Null where there is no SIMD. */
+/** The passes of js/fluid.js in Rust, for the quantum fluid, and the camera's picture of the photon pairs, whichever steps it takes them for. Null where there is no SIMD. */
 const rows = () => bytes(`${DIR}rows-simd.wasm`).then(rowsFrom).catch(() => null);
 const openers = {
   js: async () => ({ library: js }),

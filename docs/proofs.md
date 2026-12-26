@@ -263,6 +263,18 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 
 The camera's blur is not in it, nor how long a wave stays small. The budget between large and small scales follows from the balance of momentum (`scales_balance` in [`FluidParts.lean`](../lean/QMKitChecks/FluidParts.lean)). That balance, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are [derived with SymPy](../tests/symbolic/fluid.py), not proved. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
 
+## Photon pairs from a crystal
+
+For [the lab](spdc.md) and `js/crystals.js`, in [`Crystals.lean`](../lean/QMKitChecks/Crystals.lean).
+
+- **The waves:** a plane wave exists in a crystal if a determinant vanishes. With one optic axis it falls apart into an ordinary and an extraordinary wave (`one_axis`), with three indices it is Fresnel's equation (`three_indices`), and the $k_z$ that the code works out solves either (`extra_root`, `fresnel_root`). Straight ahead, that gives the textbook's index and walk-off (`straight_index`, `walk_off`). How far $k_z$ falls to the sides is worked out in a form without large numbers that cancel, which a graphics card needs, and it is the same number (`extra_fall`, `third_fall`).
+- **The crystal's length:** slices that are alike add up to $\sin x/x$ with $`x = \Delta k\,L/2`$ (`slices`), and flipping the sign every half period leaves $2/\pi$ of the strength (`poled`).
+- **The pair:** no purity and no overlap of the two orders is above 1 (`purity_most`, `shared_most`), and they are 1 for a product, and for two photons that can be exchanged (`purity_product`, `shared_all`).
+- **The Bell test:** for polarisations of which the share $V$ is still entangled, four settings give $`2\sqrt{1 + V^2}`$ at most, and that much is reached (`bell_most`, `bell_reached`).
+- **Doubling:** the coupled equations keep the power for any mismatch (`power_kept`), and $\tanh$ and $1/\cosh$ solve them without one (`doubled`, `doubled_first`).
+
+What is assumed: Maxwell's equations for a lossless crystal, and that pairs come from every slice alike. The indices are measured numbers.
+
 ## Quantum pool
 
 For [the lab](quantum-pool.md), in [`Pool.lean`](../lean/QMKitChecks/Pool.lean), [`PoolOdds.lean`](../lean/QMKitChecks/PoolOdds.lean) and [`PoolWaves.lean`](../lean/QMKitChecks/PoolWaves.lean).
