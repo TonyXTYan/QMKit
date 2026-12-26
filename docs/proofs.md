@@ -330,7 +330,13 @@ For [`worldlines`](quantum-fluid.md#can-a-pair-vanish-between-pictures), the fol
   For a continuous filling of a convex face, combine that result with `exists_zero_of_winding`. A nonzero winding, even with the allowed vertex errors, forces a zero off the four edge paths.
   For exact vertex phases, `exists_zero_in_convex_face` only needs the true phase change on each edge to be below half a turn in magnitude. The paths must trace the full boundary to conclude that the zero is interior.
 
-The proofs leave the face-centre positions, floating-point tie decisions and the implementation's traversal of the stored segments to numerical checks. [The comparisons](../lean/bridge/compare.py) include two cells sharing a crossing, a cell with all six faces crossed and a crowded pair of pictures.
+[The cell test](../lean/QMKitChecks/FluidFaces.lean) checks for missing vertices before looking for half turns. Face centres in half grid steps have one even coordinate. The two cells on either side of a face use the same key and see opposite windings. Consequently no two retained segments can start at the same key or end at the same key.
+
+[The traversal](../lean/QMKitChecks/FluidWalk.lean) removes the segments of each open path, then each remaining loop. For $E$ segments and $P$ paths there are exactly $E$ successful removals and $E+P$ output points. The [combined proof](../lean/QMKitChecks/FluidTracks.lean) identifies all consecutive pairs in the output with the retained segments, including the last step of each loop. The cost model counts probes of the remaining keys. It gives no bound on hashing or allocation.
+
+[The comparisons](../lean/bridge/check_tracks.py) include a periodic crossing, an omitted frame, a loop and a hole in the data. Exact branch comparisons in Lean leave floating-point decisions near a half turn to testing. [The event check](../lean/QMKitChecks/FluidEvents.lean) distinguishes a turn in a path from a contact between zeros. For the fold $(x^2-f(t), y)$, independent counts of zero and two zeros at opposite ends imply contact in between when $f$ is continuous. A missing segment alone provides no such evidence.
+
+The [four-corner locator](../lean/QMKitChecks/FluidCentre.lean) fits a plane to each field component. Clipping the result to the cell cannot increase either coordinate error against a point inside it. To bound the error we need a zero in that cell, independent slopes and a bound on the residuals there. A singular fit returns the cell centre without an accuracy guarantee.
 
 ## Photon pairs from a crystal
 

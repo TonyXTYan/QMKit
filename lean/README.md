@@ -220,6 +220,18 @@ oscillations, Bragg pulses, Bell's inequality and two photons at a mirror.
 [`physlib_ColdAtoms`](https://github.com/TonyXTYan/physlib_ColdAtoms) gives the structure factor of a uniform gas, the energy in a moving frame and the motion of a vortex pair.
 [`docs/proofs.md`](../docs/proofs.md) relates each result to the formula it covers and explains the assumptions behind the vortex paths.
 
+### Locating and following zeros
+
+[FluidCentre](QMKitChecks/FluidCentre.lean) models the four corners in anticlockwise order. A nearly singular plane fit can locate a zero poorly even if each reading is accurate. The separate accuracy check takes the largest absolute row sum of the inverse slopes after conversion to physical units. It refuses a singular fit even though the locator itself returns the middle of the cell.
+
+[FluidFaces](QMKitChecks/FluidFaces.lean), [FluidWalk](QMKitChecks/FluidWalk.lean) and [FluidTracks](QMKitChecks/FluidTracks.lean) follow the phase samples all the way to the ordered paths. The [comparison](bridge/check_tracks.py) checks the complete result against Python, including the coordinates of every masked and ambiguous cell. It also checks the locator on affine fields with either orientation.
+
+Three further checks explore what a measurement can establish. These are Lean models and experiments in the bridge.
+
+- [FluidEvents](QMKitChecks/FluidEvents.lean) looks for a turn in time with evidence on both sides. Independent counts and a continuous fold parameter can then place a contact between two sections.
+- [FluidRefine](QMKitChecks/FluidRefine.lean) asks for a fresh midpoint sample whenever the bound on phase change is too large. At maximum depth $d$ it asks for at most $2^d+1$ distinct positions. The guarantee needs valid local rate bounds and a bound on the circular measurement error.
+- [FluidObservation](QMKitChecks/FluidObservation.lean) compares [two pairs of intensity readings](bridge/check_observation.py) under a calibrated change. The sign decision is withheld if the resulting interval includes zero.
+
 ### How a core responds to a perturbation
 
 The [moving-zero check](bridge/core_protocol.md) is an algorithm experiment in the bridge. The input is a three by three patch of density, the orientation of a simple zero and bounds on the errors.
@@ -245,6 +257,8 @@ lake exe cache get                        # Mathlib, already built; without it t
 lake build
 lake env python3 bridge/check_core.py --lean  # synthetic moving zeros and rational decisions, with NumPy
 lake env python3 bridge/check_rounded.py       # rounded replay and boundary cases
+lake env python3 bridge/check_tracks.py        # ordered paths, masks and four-corner fits
+lake env python3 bridge/check_observation.py   # calibrated pairs of intensity images
 lake env lean scripts/CheckAxioms.lean    # fails on `sorry` or any axiom beyond Lean's three standard ones
 ```
 
