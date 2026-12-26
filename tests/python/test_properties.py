@@ -1,6 +1,7 @@
 """Properties that hold on every track: transforms, solvers and evolution checked against closed forms."""
 
 import cmath
+import itertools
 import math
 
 import numpy as np
@@ -1397,7 +1398,7 @@ def test_condensation(qm):
     # Castin and Dum for a long cigar: b_radial = √(1 + ω²t²), and the axis hardly grows.
     cigar = c.trap(1e5, 0.001, 1.0, 0.002)
     assert np.allclose(cigar.scales(30.0), [1, math.hypot(1, 30)], rtol=2e-3)
-    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: ideal.cloud(0.5, -1), lambda: ideal.column([0.0], [0.0], 2, -1), lambda: c.polylog(4, 0.5), lambda: c.polylog(2, 1.1)):
+    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: ideal.cloud(0.5, -1), lambda: ideal.column([0.0], [0.0], 2, -1), lambda: c.polylog(5, 0.5), lambda: c.polylog(2, 1.1)):
         with pytest.raises(ValueError):
             call()
 
@@ -1418,6 +1419,44 @@ def test_interactions_push_atoms_out_of_the_condensate(qm):
     assert (1 - f) == pytest.approx(t**3 + math.pi**2 / 6 / c.polylog(3, 1.0) * trap.chemical(f) / trap.kTc * t**2, rel=1e-9)
 
 
+# --- a Fermi gas ---------------------------------------------------------------------------------------------------------------------------
+def test_a_fermi_gas(qm):
+    f, c = qm.fermi, qm.condensate
+    for order in (2, 3, 4):       # both ways to add it up meet at 0, and each order is the slope of the next
+        assert f.integral(order, 1e-9) == pytest.approx(f.integral(order, -1e-9), rel=1e-8)
+        assert f.integral(order, -30) == pytest.approx(math.exp(-30), rel=1e-12)
+    for u in (-3.0, -0.2, 0.4, 6.0):
+        for order in (2, 3):
+            slope = (f.integral(order + 1, u + 1e-4) - f.integral(order + 1, u - 1e-4)) / 2e-4
+            assert slope == pytest.approx(f.integral(order, u), rel=1e-7)
+    gas = f.trap(1e5, 0.25, 1.0, 0.8, 1.3)
+    assert gas.chemical(0) == gas.EF and gas.energy(0) == 0.75 * gas.EF
+    assert gas.occupation(0.5 * gas.EF, 0) == 1 and gas.occupation(gas.EF, 0) == 0.5 and gas.occupation(2 * gas.EF, 0) == 0
+    # Sommerfeld's expansion for a trap, close to absolute zero.
+    t = 0.02
+    assert gas.chemical(t) / gas.EF == pytest.approx(1 - (math.pi * t) ** 2 / 3, abs=2e-6)
+    assert gas.energy(t) / gas.EF == pytest.approx(0.75 + (math.pi * t) ** 2 / 2, abs=2e-5)
+    # Never below what it has at absolute zero nor below that of a classical gas, and close to the latter when it is hot.
+    hot = [gas.energy(t) / gas.EF for t in (0.05, 0.2, 0.5, 1.0, 4.0)]
+    assert all(e > max(0.75, 3 * t) for e, t in zip(hot, (0.05, 0.2, 0.5, 1.0, 4.0))) and hot[-1] < 12.01
+    for t in (0.0, 0.1, 1.2):
+        for flight in (0.0, 9.0):
+            size = np.maximum(gas.cloud(t, flight), gas.edge(flight) / 6)
+            x, y = np.linspace(-9 * size[0], 9 * size[0], 401), np.linspace(-9 * size[1], 9 * size[1], 401)
+            cell = (x[1] - x[0]) * (y[1] - y[0])
+            seen = gas.column(x, y, t, flight)
+            assert np.sum(seen) * cell == pytest.approx(1e5, rel=2e-6)
+            assert np.sum(seen * x[:, None] ** 2) * cell / 1e5 == pytest.approx(gas.cloud(t, flight)[0] ** 2, rel=1e-5)
+    # As many bosons at the same temperature, both hot: the same cloud, but for one part in some hundreds to either side.
+    bosons, t = c.trap(1e5, 0.25, 1.0, 0.0, 0.8, 1.3), 3.0
+    share = t * gas.EF / bosons.kTc
+    top = [gas.column([0.0], [0.0], t)[0, 0], bosons.column([0.0], [0.0], share)["thermal"][0, 0]]
+    assert top[0] < top[1] < 1.01 * top[0]
+    for call in (lambda: f.trap(0, 1, 1), lambda: gas.chemical(-0.1), lambda: gas.energy(math.inf), lambda: gas.edge(-1), lambda: gas.cloud(0.5, -1), lambda: gas.column([0.0], [0.0], -1), lambda: f.integral(1, 0.5), lambda: f.integral(2, math.nan)):
+        with pytest.raises(ValueError):
+            call()
+
+
 # --- teleportation -----------------------------------------------------------------------------------------------------------------------
 def test_teleportation(qm):
     v = [0.36, -0.48, 0.8]
@@ -1429,6 +1468,33 @@ def test_teleportation(qm):
         assert (1 + np.dot(noisy, v)) / 2 == pytest.approx(qm.teleport.fidelity(0.6))
     assert qm.teleport.fidelity(1 / 3) == pytest.approx(2 / 3)    # as well as measuring and telling does
     for call in (lambda: qm.teleport.arrows([1, 1, 0]), lambda: qm.teleport.arrows([1, 0]), lambda: qm.teleport.arrows(v, 1.1), lambda: qm.teleport.fix(v, 4), lambda: qm.teleport.fidelity(-0.1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+def test_teleporting_a_register_and_swapping(qm):
+    rng = np.random.default_rng(4)
+    psi = rng.normal(size=16) + 1j * rng.normal(size=16)
+    psi /= np.linalg.norm(psi)
+    seen = np.zeros((16, 16), dtype=complex)
+    for answers in itertools.product(range(4), repeat=4):
+        there = qm.teleport.register(psi, answers)
+        assert np.allclose(qm.teleport.register(there, answers), psi)              # the same half turns again
+        seen += np.outer(there, there.conj()) / 256
+    assert np.allclose(seen, np.eye(16) / 16)                                      # without the bits Bob has nothing
+    pauli = [np.eye(2), np.diag([1, -1]), np.array([[0, 1], [1, 0]]), np.array([[0, -1j], [1j, 0]])]
+    assert np.allclose(qm.teleport.register(psi, [3, 1, 0, 2]), np.kron(np.kron(pauli[3], pauli[1]), np.kron(pauli[0], pauli[2])) @ psi)
+    v = [0.36, 0.48, 0.8]                                                          # one qubit: the arrow turns as `arrows` says
+    one = np.array([np.sqrt(0.9), (0.36 + 0.48j) / 2 / np.sqrt(0.9)])
+    for answer in range(4):
+        a, b = qm.teleport.register(one, [answer])
+        assert np.allclose([2 * (np.conj(a) * b).real, 2 * (np.conj(a) * b).imag, abs(a) ** 2 - abs(b) ** 2], qm.teleport.arrows(v)[answer])
+    both = qm.teleport.swap(0.9, 0.7)
+    assert np.allclose(np.mean(both, axis=0), 0) and np.allclose(np.abs(both), 0.63)   # nothing shows until the runs are sorted
+    assert qm.teleport.intact(1, 12) == 1 and qm.teleport.intact(0, 2) == pytest.approx(1 / 16)
+    assert qm.teleport.fidelity(0.4) == pytest.approx((2 * qm.teleport.intact(0.4) + 1) / 3)       # over all states of one qubit
+    for call in (lambda: qm.teleport.register(psi, [0, 1, 2]), lambda: qm.teleport.register(psi, [0, 1, 2, 4]), lambda: qm.teleport.register([1.0], []), lambda: qm.teleport.intact(0.5, 0),
+                 lambda: qm.teleport.intact(1.5, 1), lambda: qm.teleport.swap(-0.1, 1)):
         with pytest.raises(ValueError):
             call()
 
@@ -1820,6 +1886,34 @@ def test_fermions(qm):
     for i in range(4):
         for j in range(4):
             assert np.array_equal(c[i] @ c[j].T + c[j].T @ c[i], np.eye(16) * (i == j)) and not np.any(c[i] @ c[j] + c[j] @ c[i])
+
+
+def test_light_that_slows_and_holds(qm):
+    trap = qm.cooling.trap(-1.3, 0.8, gradient=0.6, waist=7, gamma=0.9, k=1.7, hbar=1.1, moment=1.2)
+    rest = qm.cooling.trap(-1.3, 0.8, gradient=0.6, gamma=0.9, k=1.7, hbar=1.1, moment=1.2)
+    r, v = np.array([1.1, -0.4, 0.7]), np.array([0.2, 0.5, -0.3])
+    assert np.allclose(trap.force(-r, -v), -np.array(trap.force(r, v)), rtol=1e-12)                       # the trap is the same seen from the other side
+    a = np.array(trap.rates(r, v))
+    b = np.array(trap.rates([r[1], r[0], r[2]], [v[1], v[0], v[2]]))
+    assert np.allclose(a[[2, 3, 0, 1, 4, 5]], b, rtol=1e-12)                                              # x and y are alike
+    assert np.all(a > 0) and a.sum() < 0.45                                                              # below half of gamma
+    for axis, spring in ((0, rest.stiffness / 2), (1, rest.stiffness / 2), (2, rest.stiffness)):
+        e = 1e-6 * np.eye(3)[axis]
+        assert rest.force(e, [0, 0, 0])[axis] == pytest.approx(-1e-6 * spring, rel=1e-6)
+        assert rest.force([0, 0, 0], e)[axis] == pytest.approx(-1e-6 * rest.damping, rel=1e-6)
+    best = qm.cooling.coldest(0.8, gamma=0.9, hbar=1.1)
+    at = lambda d: qm.cooling.trap(d, 0.8, gamma=0.9, k=1.7, hbar=1.1).kT
+    assert at(best["detuning"]) == pytest.approx(best["kT"], rel=1e-14)
+    assert at(0.9 * best["detuning"]) > best["kT"] < at(1.1 * best["detuning"])
+    assert qm.cooling.coldest()["kT"] == 0.5 and qm.cooling.trap(-0.5, 1e-9).kT == pytest.approx(0.5, rel=1e-8)
+    blue = qm.cooling.trap(0.7, 0.5)
+    assert blue.kT == math.inf and blue.damping < 0 < blue.force([0, 0, 0], [0.1, 0, 0])[0]
+    # An atom so fast that only one beam is on its line: that beam alone, saturated by itself.
+    assert qm.cooling.trap(-400, 2.0).rates([0, 0, 0], [400, 0, 0])[1] == pytest.approx(0.5 * 2 / 3, rel=1e-3)
+    for bad in (lambda: qm.cooling.trap(-1, 0), lambda: qm.cooling.trap(math.nan, 1), lambda: qm.cooling.trap(-1, 1, waist=0), lambda: qm.cooling.trap(-1, 1, gradient=math.inf),
+                lambda: trap.rates([0, 0], [0, 0, 0]), lambda: trap.force([0, 0, 0], [0, math.nan, 0]), lambda: qm.cooling.coldest(-1)):
+        with pytest.raises(ValueError):
+            bad()
 
 
 def test_an_atom_in_a_cavity(qm):

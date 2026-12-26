@@ -119,7 +119,7 @@ test("a link between files of the repository leads to one that is there", () => 
 test("each demo that has a module is linked from the page that explains it", () => {
   const linked = new Set([...html.values()].flatMap((text) => [...text.matchAll(/demo\/([\w-]+)\//g)].map((m) => m[1])));
   for (const name of ["path-integral", "eraser", "bell", "hong-ou-mandel", "ghost", "cat", "reference-frames", "bloch", "zeno", "bloch-oscillations",
-    "hanbury-brown-twiss", "stern-gerlach", "squeezing", "condensate", "grover", "shor", "ion-gate", "teleportation", "hydrogen", "bragg", "superposed-bragg"]) assert.ok(linked.has(name), name);
+    "hanbury-brown-twiss", "stern-gerlach", "squeezing", "condensate", "fermi-sea", "grover", "shor", "ion-gate", "teleportation", "hydrogen", "bragg", "superposed-bragg"]) assert.ok(linked.has(name), name);
 });
 
 test("every demo's page links to a heading of these pages by its words, and says that it is about the demo only where it is", () => {

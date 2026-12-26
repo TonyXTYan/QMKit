@@ -170,6 +170,7 @@ For [Grover's search](computing.md), [teleportation](computing.md) and [the gate
 
 - **The search:** the code follows two numbers. They are what each step makes of a state with one amplitude for each place (`run_eq`, `amplitudes_eq` in [`Search.lean`](../lean/QMKitChecks/Search.lean)), and no whole number of steps comes nearer to the first top than `best` (`best_nearest`).
 - **Teleportation:** worked out on three qubits, with noise in the shared pair. Each answer has the chance ¼, Bob's qubit has the arrow of `arrows`, and `fix` puts it right (`protocol`, `fixed` in [`Teleport.lean`](../lean/QMKitChecks/Teleport.lean)). Without the answer it tells nothing (`nothing_early`).
+- **A register, and swapping:** qubits that go one by one, each with a pair of its own, arrive in the state that they were in together, with whatever they are entangled with, up to the half turns that `register` works out (`register_goes`, `register_eq` in [`TeleportRegister.lean`](../lean/QMKitChecks/TeleportRegister.lean)). Every list of answers is as likely as any other, and without it Bob's qubits are an even mixture, for any number of them (`register_chance`, `register_early`). If the middle two of two worn pairs are measured together, the outer two are left in the entangled state that the answer names, as `swap` has it (`swapped`, `swap_eq`), and over all answers they are two separate coins (`swap_unsorted`). Without entanglement the three numbers of `swap` could come to 1 at most (`separate_le`).
 - **Two ions:** each state of the spins pushes the shared motion round a loop. That solves the Schrödinger equation from any coherent state (`moves` in [`Gate.lean`](../lean/QMKitChecks/Gate.lean)), the phase is the area of the loop (`phase_area`), and the plan of `design` ends in the entangled state with certainty if nothing heats (`design_works`).
 - **An atom in a cavity:** `excited` is the chance for light with any amplitudes, and `levels` are all the energies there are (`excited_eq`, `levels_eq` in [`Cavity.lean`](../lean/QMKitChecks/Cavity.lean)).
 
@@ -185,8 +186,19 @@ For `zeno` in the [API](../spec/api.md#zeno).
 
 - **Wigner's function:** the values of `wigner` add up to $|\psi|^2$ over the momenta, exactly, on the grid (`wigner_density` in [`PhaseSpace.lean`](../lean/QMKitChecks/PhaseSpace.lean)). The closed form of `cat` solves the master equation with loss (`cat_damps`), and its Wigner function, mean and purity are those of that state (`cat_wigner`, `purity_eq`).
 - **Bands of a lattice:** the matrix of `lattice` is the Schrödinger equation on the plane waves that it keeps (`on_waves` in [`Lattice.lean`](../lean/QMKitChecks/Lattice.lean)). Leaving out the others costs the lowest band less than $10^{-18}$ recoil energies at a depth of ten (`cut_off` in [`LatticeBands.lean`](../lean/QMKitChecks/LatticeBands.lean)). `velocity` is the slope of the band (`band_velocity`). `zener` is Landau and Zener's formula with the right gap and pace, and the Schrödinger equation gives its exponent for a weak coupling (`zener_eq`, `weak_coupling` in [`Zener.lean`](../lean/QMKitChecks/Zener.lean)). The formula for any coupling is not proved.
-- **A condensate in a trap:** `polylog` is right to $2\cdot10^{-15}$ (`li_two_near`, `li_three_near` in [`Polylog.lean`](../lean/QMKitChecks/Polylog.lean)). Each equation that `condensate` solves by halving has one root (`fraction_root`, `fugacity_root` in [`Trap.lean`](../lean/QMKitChecks/Trap.lean)), and its pictures add up to the atoms (`core_adds`, `thermal_adds`).
+- **A condensate in a trap:** `polylog` is right to $2\cdot10^{-15}$ (`li_two_near`, `li_three_near`, `li_four_near` in [`Polylog.lean`](../lean/QMKitChecks/Polylog.lean)). Each equation that `condensate` solves by halving has one root (`fraction_root`, `fugacity_root` in [`Trap.lean`](../lean/QMKitChecks/Trap.lean)), and its pictures add up to the atoms (`core_adds`, `thermal_adds`).
 - **Ghost images:** `joint`, `beam`, `click` and `image` belong to one distribution, and entangled pairs have the least product of widths that there is (`beam_marginal`, `image_eq`, `entangled_pure` in [`Ghost.lean`](../lean/QMKitChecks/Ghost.lean)).
+
+## Bosons, fermions and mixtures
+
+For [the Fermi sea](fermi-sea.md) and `fermi` in the [API](../spec/api.md#fermi). All of these proofs are in the repository.
+
+- **How full a level is:** $1/(e^x + 1)$ and $1/(e^x - 1)$ follow from the weights of the numbers that a level can hold (`fermi_mean`, `bose_mean` in [`Statistics.lean`](../lean/QMKitChecks/Statistics.lean)), for fermions also with any number of other levels beside it (`fermi_level`). The one is always below $e^{-x}$ and the other above it (`fermi_lt_classical`, `classical_lt_bose`), and both come to it when $x$ gets large (`alike`).
+- **The lowest filling:** for levels in rising order, one fermion in each of the lowest $N$ has the least energy (`lowest_filling`), and no other filling has it if all levels differ (`lowest_unique`). At a temperature, Fermi's mean number has the least free energy, and no other (`free_energy_least`, `free_energy_unique`).
+- **A few atoms on a line:** taking the staircase away turns every filling of fermions into one of bosons, and each comes up once (`staircase`, `staircase_energy` in [`TrapLine.lean`](../lean/QMKitChecks/TrapLine.lean)). The sums over all fillings are the products on that page (`sum_bosons`, `sum_fermions`). The lab's draw has the right chances (`draw_iff`, `draw_length`, `chance_product`), and no atom rises on cooling (`draw_mono`).
+- **Fermi's integrals:** what `integral` returns is the integral, on both sides of $u = 0$ and at it (`f2_deriv` to `f4_deriv`, `f1_is` to `f4_is` in [`FermiTrap.lean`](../lean/QMKitChecks/FermiTrap.lean)).
+- **A trapped gas:** there is one chemical potential for each temperature, between those of a classical gas and of absolute zero (`level_root`). An atom has more energy than $3kT$ and than $\tfrac34E_F$ (`energy_gt_classical`, `energy_gt_floor`). The pictures add up to the atoms (`column_adds`, `column_cold_adds`).
+- **Mixtures:** fermions and a condensate are stable exactly below $k^*$ (`bent_iff`, `limit_si` in [`Mixture.lean`](../lean/QMKitChecks/Mixture.lean)), and can lie side by side exactly from $\tfrac{15}8k^*$ on (`apart_iff`). Two spin states of one density are stable exactly below $k_F\lvert a\rvert = \pi/2$ (`spins_iff`, `stoner`). The lab's formula for the cubic gives its one root (`climb_solves`, `climb_only`).
 
 ## Parts, frames and units
 
@@ -227,6 +239,17 @@ For [the lab](hofstadter.md). These proofs are in the repository, in [`Hofstadte
 - **Atoms on a chain:** `hubbard.chain` lists every way to put the atoms on the sites once, its matrix is the Hamiltonian, and for $J > 0$ that has one ground state (`occupations_once`, `act_is`, `one_ground` in [`Chain.lean`](../lean/QMKitChecks/Chain.lean)). The search for it ends there, and says at every turn how far off it can be (`ground_found`, `stop_rule` in [`Lanczos.lean`](../lean/QMKitChecks/Lanczos.lean)).
 - **Errors:** `uncertainty.propagate` is exact for straight lines, and its five points are for every polynomial up to the ninth power (`propagate_linear`, `five_exact` in [`Errors.lean`](../lean/QMKitChecks/Errors.lean)).
 
+## Perturbation theory
+
+For [perturbation theory](perturbation.md) and `perturb`, in [`Perturbation.lean`](../lean/QMKitChecks/Perturbation.lean).
+
+- **Any order:** the recursion solves $`(H_0 + \lambda V)\,\Omega = \Omega\,a`$ in every power of $\lambda$, for one level or a group (`solves`). What `expand` gives in the end has states at right angles and of length 1, and a Hermitian matrix $h$ with $`(H_0 + \lambda V)\,U = U\,h`$, again in every power (`orthonormal`, `hermitian`, `solves_hermitian`).
+- **How near a finite sum is:** each energy of the sum up to the order $N$ is within $C|\lambda|^{N+1}$ of a true level, for every strength up to some $\delta$ (`close`). The proof gives no numbers that are of use for $C$ and $\delta$.
+- **The first two orders** are the sums of the textbooks (`first_order`, `first_state`, `second_order`). The second never raises the lowest level (`second_lowers`), and $H_0 + \lambda V$ always has a level that is not above the first order (`first_above`).
+- **Two levels:** the formula for them, and that they never meet at a real strength but do at $-1/(b \pm 2iv)$, which is $1/\sqrt{b^2 + 4v^2}$ from 0 (`two_levels`, `two_apart`, `two_meet`, `two_reach`).
+
+That the series of a level works up to the nearest such point and no further is a theorem of Kato's, which is not proved here. `radius` is an estimate, and tested.
+
 ## A quantum fluid
 
 For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are in the repository too, in [`Fluid.lean`](../lean/QMKitChecks/Fluid.lean), [`FluidLoop.lean`](../lean/QMKitChecks/FluidLoop.lean), [`Camera.lean`](../lean/QMKitChecks/Camera.lean) and the files named below. $\hbar$, $m$ and $gn_0$ are 1 here, as in the guide.
@@ -252,6 +275,18 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 
 The camera's blur is not in it, nor how long a wave stays small. The budget between large and small scales follows from the balance of momentum (`scales_balance` in [`FluidParts.lean`](../lean/QMKitChecks/FluidParts.lean)). That balance, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are [derived with SymPy](../tests/symbolic/fluid.py), not proved. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
 
+## Photon pairs from a crystal
+
+For [the lab](spdc.md) and `js/crystals.js`, in [`Crystals.lean`](../lean/QMKitChecks/Crystals.lean).
+
+- **The waves:** a plane wave exists in a crystal if a determinant vanishes. With one optic axis it falls apart into an ordinary and an extraordinary wave (`one_axis`), with three indices it is Fresnel's equation (`three_indices`), and the $k_z$ that the code works out solves either (`extra_root`, `fresnel_root`). Straight ahead, that gives the textbook's index and walk-off (`straight_index`, `walk_off`). How far $k_z$ falls to the sides is worked out in a form without large numbers that cancel, which a graphics card needs, and it is the same number (`extra_fall`, `third_fall`).
+- **The crystal's length:** slices that are alike add up to $\sin x/x$ with $`x = \Delta k\,L/2`$ (`slices`), and flipping the sign every half period leaves $2/\pi$ of the strength (`poled`).
+- **The pair:** no purity and no overlap of the two orders is above 1 (`purity_most`, `shared_most`), and they are 1 for a product, and for two photons that can be exchanged (`purity_product`, `shared_all`).
+- **The Bell test:** for polarisations of which the share $V$ is still entangled, four settings give $`2\sqrt{1 + V^2}`$ at most, and that much is reached (`bell_most`, `bell_reached`).
+- **Doubling:** the coupled equations keep the power for any mismatch (`power_kept`), and $\tanh$ and $1/\cosh$ solve them without one (`doubled`, `doubled_first`).
+
+What is assumed: Maxwell's equations for a lossless crystal, and that pairs come from every slice alike. The indices are measured numbers.
+
 ## Quantum pool
 
 For [the lab](quantum-pool.md), in [`Pool.lean`](../lean/QMKitChecks/Pool.lean), [`PoolOdds.lean`](../lean/QMKitChecks/PoolOdds.lean) and [`PoolWaves.lean`](../lean/QMKitChecks/PoolWaves.lean).
@@ -267,6 +302,18 @@ For [the lab](quantum-pool.md), in [`Pool.lean`](../lean/QMKitChecks/Pool.lean),
 The readings are proved for a table without edges. After one, the lab sets a middle that lies beyond a cushion on the cushion. That is a rule of the lab and in no proof, as are those that move apart balls which lie in each other. [The guide](quantum-pool.md#what-is-left-out) has their size.
 
 The proof about the wave function has one axis. For two linked axes the kick is [derived with SymPy](../tests/symbolic/pool.py), and the rest is Bayes' rule (`read_bayes`, `read_square`). That balls hit as hard discs do is the lab's assumption. How far the exact waves are from it is worked out in numbers there, and most formulas once more [in the Wolfram Language](../tests/symbolic/pool.wls).
+
+## Laser cooling
+
+For [`cooling` and its lab](laser-cooling.md), in [`Cooling.lean`](../lean/QMKitChecks/Cooling.lean).
+
+- **How a beam is divided:** the shares of the three lines are the squares of the overlaps of circular light with the polarisations about the field at the atom (`share_light`). They add up to 1 (`share_whole`), and six beams together drive the three lines alike, whatever the field's direction (`share_alike`).
+- **How fast light is taken:** at rest as in the steady state of the optical Bloch equations (`at_rest`). No part of the light is taken faster than $\gamma/2$, however strong it is (`taken_most`).
+- **Slow atoms:** the push of the code's own sum over 18 parts, divided by $t$, tends to $-\alpha v - \kappa z$ for an atom at $t\cdot z$ with the speed $t\cdot v$, in every direction, with half of $\kappa$ across the axis of the coils and for beams of any width (`slow_push`). $\alpha$ is above 0 exactly for light below the line (`damping_pos`).
+- **Temperature:** kicks and friction balance at $kT$ (`balance`, with `out_third` for the photons that go out), and every mean energy goes there (`warms`). `coldest` is the lowest one for its light, no other detuning has it, and nothing is below $\hbar\gamma/2$ (`coldest_least`, `coldest_only`, `doppler_limit`).
+- **Only in the lab:** its shorter sum for slow atoms leaves out less than 0.16% of the light that counts (`quick_right`), the photons of a step have Poisson's chances (`drawn`), friction takes at most a fifteenth of a speed in a step (`step_short`), and helium atoms vanish in pairs as $-\beta n^2$ says (`pairs_right`).
+
+The rule for which light counts for a *moving* atom is not proved, because it is no theorem: it goes between two limits that are right. How far it is from the optical Bloch equations is [worked out in numbers](laser-cooling.md#which-light-saturates-an-atom).
 
 ## Energy levels on a grid
 
@@ -320,6 +367,18 @@ For [four stories of one double slit](interpretations.md#pilot-wave), in [`SlitP
 - **The paths are there:** $\psi$ is 0 nowhere behind the slits, so the dark fringes are never quite dark (`two_never_dark` in [`SlitExist.lean`](../lean/QMKitChecks/SlitExist.lean)). From every start there is one path, and only one, for all times (`path_exists`, `path_unique`). It ends where the lab's table of chance says (`end_of_path`).
 
 The proofs say nothing about the steps in which the lab follows a path. Those are tested.
+
+## A galaxy that turns
+
+For [the galaxy of the universe lab](galaxy.md), in [`Galaxy.lean`](../lean/QMKitChecks/Galaxy.lean).
+
+- **Orbits:** a star on a circle obeys Newton's law exactly if $v^2 = rg$ (`orbit`). A thin shell pulls outside as if all its mass were in the middle, and not at all inside (`mean_newton`). The curve is level exactly if the density is $`v^2/4\pi Gr^2`$ (`flat_iff`).
+- **Halos:** the mass of the usual one, whose curve falls in the end (`cusp_mass`, `halo_falls`), that of a wave's core (`lump_mass`), and one with a single warmth that rests (`warm_rests`, `warm_flat`).
+- **A graviton with a mass:** the pull of a shell, outside and inside it (`mean_yukawa`, `shell_out`, `shell_in`). Whatever the masses, no orbit gets faster (`faded_le`).
+- **A scalar field** makes orbits faster by $\sqrt{1+\alpha}$ at most (`scalar_speed`), and **a rolled-up dimension** changes the pull by less than $(4 + 6x)e^{-x}$ of it, with $x = r/R \ge 1$ (`tower`, `rolled_near`).
+- **MOND:** never below Newton's pull nor below $`\sqrt{g_Na_0}`$, never above the two together, and $v^4 = GMa_0$ far out (`mond_ge`, `mond_le`, `deep`).
+
+That a disc may count as shells and that a halo which scatters is solved right is tested. The shapes of halos come from simulations, and their masses from a fit.
 
 ## A collapse
 

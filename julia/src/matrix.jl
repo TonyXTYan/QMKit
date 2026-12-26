@@ -34,11 +34,16 @@ positive, so that it does not jump when `H` changes a little.
 """
 function eigh(H)
     values, vectors = LinearAlgebra.eigen(hermitian(H, "H"))
+    return (; values, vectors = fix_phase!(vectors))
+end
+
+"Turns each column until the first of its largest entries is real and positive."
+function fix_phase!(vectors)
     for v in eachcol(vectors)
         lead = v[findfirst(>((1 - 1e-6) * maximum(abs, v)), abs.(v))]
         v .*= conj(lead) / abs(lead)
     end
-    return (; values, vectors)
+    return vectors
 end
 
 "`e^{−iHt/ħ}` on a state: for one time, or for a vector of them, when it gives a vector of states."

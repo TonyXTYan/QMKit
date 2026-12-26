@@ -25,6 +25,7 @@ use qmkit_core::bragg::{self, Pulse, Shape, Tone};
 use qmkit_core::cavity::JaynesCummings;
 use qmkit_core::condensate::{self, Trap};
 use qmkit_core::conventions::{self, Fourier as Convention};
+use qmkit_core::cooling;
 use qmkit_core::evolve1d::{absorbing_mask, Coupled, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::feedback::{self, Control, Oscillator};
@@ -49,12 +50,12 @@ use qmkit_core::units::Unit;
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
 use qmkit_core::zeno::{self, Decay};
 use qmkit_core::{
-    bell, density, eraser, fock, frames, matrix, qubit, shor, solve1d, solve2d, spin, teleport,
-    units, Error, Grid, Grid2D, Result, C64,
+    bell, density, eraser, fermi, fock, frames, matrix, perturb, qubit, shor, solve1d, solve2d,
+    spin, teleport, units, Error, Grid, Grid2D, Result, C64,
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 15;
+pub const ABI_VERSION: u32 = 17;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -181,11 +182,14 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         430 => fock_op,
         440 => cavity_op,
         450 => levels_op,
+        520 => perturb_op,
         460 => hubbard_op,
         470 => uncertainty_op,
         480 => conventions_op,
         490 => feedback_op,
         500 => fluid_op,
+        510 => fermi_op,
+        530 => cooling_op,
         _ => return None,
     };
     let out = f(&mut a);
@@ -1294,11 +1298,54 @@ fn condensate_op(a: &mut Args) -> Result<Vec<f64>> {
     })
 }
 
-/// what, then an arrow and: 0 quality → Bob's four arrows; 1 answer → the arrow put right. 2 fidelity(quality), with no arrow.
+/// what = 0, then order, u… → the Fermi–Dirac integral at each. Otherwise atoms, axial, radial, m, hbar and: 1 → omega, EF;
+/// 2 chemical(t); 3 t, E… → occupation at each; 4 energy(t); 5 edge(flight); 6 cloud(t, flight); 7 t, flight, count of x, x…, y… →
+/// the columns.
+fn fermi_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    if what == 0 {
+        let order = a.whole("order")?;
+        fermi::integral(order, 0.0)?;
+        return a
+            .rest()
+            .iter()
+            .map(|&u| fermi::integral(order, u))
+            .collect();
+    }
+    let trap = fermi::Trap::new(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(match what {
+        1 => vec![trap.omega, trap.ef],
+        2 => vec![trap.chemical(a.f()?)?],
+        3 => {
+            let t = a.f()?;
+            trap.occupation(a.rest(), t)?
+        }
+        4 => vec![trap.energy(a.f()?)?],
+        5 => trap.edge(a.f()?)?.to_vec(),
+        6 => trap.cloud(a.f()?, a.f()?)?.to_vec(),
+        _ => {
+            let (t, flight) = (a.f()?, a.f()?);
+            let n = a.count("x")?;
+            let x = a.slice(n)?;
+            trap.column(x, a.rest(), t, flight)?
+        }
+    })
+}
+
+/// what, then an arrow and: 0 quality → Bob's four arrows; 1 answer → the arrow put right. With no arrow: 2 fidelity(quality);
+/// 3 intact(quality, qubits); 4 swap(first, second); 5 register(answers, a count and its numbers, then ψ re, ψ im).
 fn teleport_op(a: &mut Args) -> Result<Vec<f64>> {
     let what = a.whole("what")?;
-    if what == 2 {
-        return Ok(vec![teleport::fidelity(a.f()?)?]);
+    match what {
+        2 => return Ok(vec![teleport::fidelity(a.f()?)?]),
+        3 => return Ok(vec![teleport::intact(a.f()?, a.whole("qubits")?)?]),
+        4 => return Ok(teleport::swap(a.f()?, a.f()?)?.concat()),
+        5 => {
+            let answers = a.wholes("answers")?;
+            let n = (a.v.len() - a.i) / 2;
+            return Ok(split(&teleport::register(&a.complex(n)?, &answers)?));
+        }
+        _ => {}
     }
     let v = [a.f()?, a.f()?, a.f()?];
     Ok(match what {
@@ -1386,6 +1433,52 @@ fn matrix_op(a: &mut Args) -> Result<Vec<f64>> {
                 .map(|_| Ok((C64::new(a.f()?, a.f()?), a.numbers()?)))
                 .collect::<Result<Vec<_>>>()?;
             split(&matrix::sum(&terms)?)
+        }
+    })
+}
+
+/// Matrices as in `matrix_op`; levels count from 0. what, then: 0 level, order, within, H0, V → how many levels it is a series of, which, and for
+/// each order the matrix among them, then for each order that of the states, whose columns are theirs; 1 strength, order, how many levels, how
+/// many orders there are, then those matrices as 0 gives them → the energies, and the matrix of the states; 2 level, H0, V → the other levels,
+/// the first-order amplitudes, the parts of the second-order energy; 3 the coefficients → radius, angle, error.
+fn perturb_op(a: &mut Args) -> Result<Vec<f64>> {
+    Ok(match a.whole("what")? {
+        0 => {
+            let (level, order, within) = (a.whole("level")?, a.whole("order")?, a.f()?);
+            let it = perturb::expand(&a.numbers()?, &a.numbers()?, level, order, within)?;
+            let mut out = vec![it.levels.len() as f64];
+            out.extend(it.levels.iter().map(|&i| i as f64));
+            out.extend(each(&it.h));
+            out.extend(each(&it.states));
+            out
+        }
+        1 => {
+            let (strength, order) = (a.f()?, a.nonneg("order")?);
+            let (size, orders) = (a.count("size")?, a.count("orders")?);
+            let h = (0..orders)
+                .map(|_| a.complex(size * size))
+                .collect::<Result<Vec<_>>>()?;
+            let long = a.len()?;
+            let states = (0..orders)
+                .map(|_| a.complex(long))
+                .collect::<Result<Vec<_>>>()?;
+            let it = perturb::Series {
+                levels: (0..size).collect(),
+                h,
+                states,
+            }
+            .at(strength, order)?;
+            [it.values, split(&it.vectors)].concat()
+        }
+        2 => {
+            let level = a.whole("level")?;
+            let it = perturb::mixing(&a.numbers()?, &a.numbers()?, level)?;
+            let levels = it.levels.iter().map(|&i| i as f64).collect();
+            [levels, split(&it.amplitudes), it.parts].concat()
+        }
+        _ => {
+            let it = perturb::radius(a.rest())?;
+            vec![it.radius, it.angle, it.error]
         }
     })
 }
@@ -1706,6 +1799,35 @@ fn cavity_op(a: &mut Args) -> Result<Vec<f64>> {
         1 => Ok(it.levels(a.whole("n")?)?.to_vec()),
         _ => it.excited(&a.numbers()?, a.rest()),
     }
+}
+
+/// what, then: 0 detuning, saturation, gradient, waist, moment, gamma, k, hbar → damping, stiffness, kT; 1 the same, position, velocity → the six rates; 2 the same → the
+/// force; 3 saturation, gamma, hbar → the coldest detuning and its kT.
+fn cooling_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    if what == 3 {
+        let (detuning, kt) = cooling::coldest(a.f()?, a.f()?, a.f()?)?;
+        return Ok(vec![detuning, kt]);
+    }
+    let trap = cooling::Trap::new(cooling::Light {
+        detuning: a.f()?,
+        saturation: a.f()?,
+        gradient: a.f()?,
+        waist: a.f()?,
+        moment: a.f()?,
+        gamma: a.f()?,
+        k: a.f()?,
+        hbar: a.f()?,
+    })?;
+    if what == 0 {
+        return Ok(vec![trap.damping, trap.stiffness, trap.kt]);
+    }
+    let position = [a.f()?, a.f()?, a.f()?];
+    let velocity = [a.f()?, a.f()?, a.f()?];
+    Ok(match what {
+        1 => trap.rates(position, velocity)?.to_vec(),
+        _ => trap.force(position, velocity)?.to_vec(),
+    })
 }
 
 /// Levels and their states as `matrix_op` gives them: how many, the eigenvalues, and a matrix whose columns are the states.

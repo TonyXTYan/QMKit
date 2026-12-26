@@ -23,7 +23,7 @@
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
+// large spins, a condensate, a Fermi gas, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
 // density matrices with loss, continuous measurement and feedback, number states, bosons on a few sites) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
@@ -3470,20 +3470,24 @@ export const spin = Object.freeze({
 // --- a condensate -----------------------------------------------------------------------------------------------------------------
 const ZETA2 = PI ** 2 / 6;
 const ZETA3 = 1.2020569031595942;
+const ZETA4 = PI ** 4 / 90;
 // ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
 const LI2 = [[2, -1 / 4], [3, -1 / 72], [5, 1 / 14400], [7, -1 / 1270080], [9, 1 / 87091200], [11, -1 / 5269017600], [13, 691 / 32760 / 6227020800]];
 const LI3 = [[3, -1 / 12], [4, -1 / 288], [6, 1 / 86400], [8, -1 / 10160640], [10, 1 / 870912000], [12, -1 / 63228211200]];
+const LI4 = [[4, -1 / 48], [5, -1 / 1440], [7, 1 / 604800], [9, -1 / 91445760], [11, 1 / 9580032000], [13, -1 / 821966745600]];
 function li(order, z) {
   if (z < 0.5) {
     let out = 0;
-    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / (order === 2 ? k * k : k * k * k);
+    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / k ** order;
     return out;
   }
   const u = Math.log(z);
-  if (u === 0) return order === 2 ? ZETA2 : ZETA3;
+  if (u === 0) return [ZETA2, ZETA3, ZETA4][order - 2];
   let tail = 0;
-  for (const [k, c] of order === 2 ? LI2 : LI3) tail += c * u ** k;
-  return order === 2 ? ZETA2 + u * (1 - Math.log(-u)) + tail : ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+  for (const [k, c] of [LI2, LI3, LI4][order - 2]) tail += c * u ** k;
+  if (order === 2) return ZETA2 + u * (1 - Math.log(-u)) + tail;
+  if (order === 3) return ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+  return ZETA4 + ZETA3 * u + (ZETA2 * u * u) / 2 + (u ** 3 / 6) * (11 / 6 - Math.log(-u)) + tail;
 }
 function flown(flight) {
   if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
@@ -3572,7 +3576,7 @@ class Trap {
 export const condensate = Object.freeze({
   trap: (opts) => new Trap(opts),
   polylog(order, z) {
-    if (order !== 2 && order !== 3) throw new RangeError(`order must be 2 or 3, got ${order}`);
+    if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
     return mapX(z, (v) => {
       if (!(v >= 0 && v <= 1)) throw new RangeError(`z must lie in [0, 1], got ${v}`);
       return li(order, v);
@@ -3580,9 +3584,88 @@ export const condensate = Object.freeze({
   },
 });
 
+// --- a Fermi gas ------------------------------------------------------------------------------------------------------------------
+/** −Li_s(−z) for z from 0 to 1. The odd terms of Li_s keep their sign and the even ones change it. */
+const below = (order, z) => li(order, z) - 2 ** (1 - order) * li(order, z * z);
+function fermiIntegral(order, u) {
+  if (u <= 0) return below(order, Math.exp(u));
+  const rest = below(order, Math.exp(-u));
+  if (order === 2) return ZETA2 + (u * u) / 2 - rest;
+  if (order === 3) return u * (ZETA2 + (u * u) / 6) + rest;
+  return 0.7 * ZETA2 * ZETA2 + ((u * u) / 2) * (ZETA2 + (u * u) / 12) - rest;
+}
+const COLD = 1e-9; // Below this share of the Fermi temperature the gas is drawn at absolute zero: the difference is of the order t².
+function warmth(t) {
+  if (!(t >= 0 && t < Infinity)) throw new RangeError(`t must not be negative, got ${t}`);
+}
+class FermiTrap {
+  constructor({ atoms, axial, radial, m = 1, hbar = 1 }) {
+    positive({ atoms, axial, radial, m, hbar });
+    const omega = Math.cbrt(axial * radial * radial);
+    Object.assign(this, { atoms, axial, radial, m, hbar, omega, EF: hbar * omega * Math.cbrt(6 * atoms) });
+  }
+  /** The chemical potential over the Fermi energy. It lies between that of a classical gas and 1. */
+  #level(t) {
+    warmth(t);
+    if (t < COLD) return 1;
+    const cube = 6 * t ** 3;
+    return bisect((x) => cube * fermiIntegral(3, x / t) - 1, -t * Math.log(cube), 1);
+  }
+  chemical(t) {
+    return this.EF * this.#level(t);
+  }
+  /** The share of a level of the energy E that is filled. */
+  occupation(E, t) {
+    const level = this.#level(t);
+    return mapX(E, (e) => 0.5 * (1 - (t === 0 ? Math.sign(e / this.EF - 1) : Math.tanh((e / this.EF - level) / (2 * t)))));
+  }
+  /** The mean energy of an atom, half of it in the trap's pull. */
+  energy(t) {
+    const level = this.#level(t);
+    return this.EF * (t < COLD ? 0.75 : 18 * t ** 4 * fermiIntegral(4, level / t));
+  }
+  #grown(flight) {
+    flown(flight);
+    return [this.axial, this.radial].map((w) => Math.hypot(1, w * flight) / w);
+  }
+  /** The Fermi radii, where the cloud ends at t = 0. */
+  edge(flight = 0) {
+    return this.#grown(flight).map((b) => Math.sqrt((2 * this.EF) / this.m) * b);
+  }
+  /** The cloud's two widths, as standard deviations. */
+  cloud(t, flight = 0) {
+    const speed = Math.sqrt(this.energy(t) / (3 * this.m));
+    return this.#grown(flight).map((b) => speed * b);
+  }
+  column(x, y, { t, flight = 0 }) {
+    const level = this.#level(t);
+    const [ra, rr] = this.edge(flight);
+    const most = (3 * this.atoms) / (PI * ra * rr);
+    const out = new Float64Array(x.length * y.length);
+    for (let i = 0, q = 0; i < x.length; i++) {
+      for (let j = 0; j < y.length; j++) {
+        const r2 = (x[i] / ra) ** 2 + (y[j] / rr) ** 2;
+        out[q++] = most * (t < COLD ? Math.max(1 - r2, 0) ** 2 : 2 * t * t * fermiIntegral(2, (level - r2) / t));
+      }
+    }
+    return out;
+  }
+}
+export const fermi = Object.freeze({
+  trap: (opts) => new FermiTrap(opts),
+  integral(order, u) {
+    if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
+    return mapX(u, (v) => {
+      if (!Number.isFinite(v)) throw new RangeError(`u must be a number, got ${v}`);
+      return fermiIntegral(order, v);
+    });
+  },
+});
+
 // --- teleportation ----------------------------------------------------------------------------------------------------------------
 // What each of Alice's four answers has done to Bob's arrow: nothing, or half a turn about z, x or y.
 const TURNS = [[1, 1, 1], [-1, -1, 1], [1, -1, -1], [-1, 1, -1]];
+const ALIKE = [1, -1, 1]; // how the two of |00⟩ + |11⟩ come out along x, y and z
 function arrowOf(v) {
   if (v.length !== 3 || !(v[0] ** 2 + v[1] ** 2 + v[2] ** 2 <= 1 + 1e-9)) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
   return v;
@@ -3600,6 +3683,38 @@ export const teleport = Object.freeze({
   fidelity(quality = 1) {
     share({ quality });
     return (1 + quality) / 2;
+  },
+  intact(quality = 1, qubits = 1) {
+    share({ quality });
+    countOf({ qubits }, 1);
+    return ((1 + 3 * quality) / 4) ** qubits;
+  },
+  /** Every qubit's half turn at once: the answers 2 and 3 flip its digit in the number of the place, 1 and 3 change the sign where it is 1. */
+  register(psi, answers) {
+    const { re, im } = asComplex(psi);
+    const n = re.length;
+    if (!answers.length || !Array.from(answers).every((a) => TURNS[a])) throw new RangeError("answers must be a list of 0, 1, 2 or 3, one for each qubit");
+    if (n !== 2 ** answers.length || im.length !== n) throw new RangeError(`psi must hold 2^${answers.length} amplitudes for ${answers.length} answers, got ${n}`);
+    let [flip, sign, turns] = [0, 0, 0];
+    for (const a of answers) {
+      flip = 2 * flip + (a > 1 ? 1 : 0);
+      sign = 2 * sign + (a % 2);
+      turns += a === 3 ? 1 : 0;
+    }
+    const [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][turns % 4]; // (−i) for each half turn about y
+    const out = { re: new Float64Array(n), im: new Float64Array(n) };
+    for (let i = 0; i < n; i++) {
+      let odd = i & sign;
+      for (let by = 16; by; by >>= 1) odd ^= odd >>> by;
+      const [k, by] = [i ^ flip, odd & 1 ? -1 : 1];
+      out.re[i] = by * (c * re[k] - s * im[k]);
+      out.im[i] = by * (c * im[k] + s * re[k]);
+    }
+    return out;
+  },
+  swap(first = 1, second = 1) {
+    share({ first, second });
+    return TURNS.map((turn) => turn.map((s, i) => first * second * s * ALIKE[i]));
   },
 });
 
@@ -5509,6 +5624,65 @@ class JaynesCummings {
 }
 export const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
 
+// --- atoms in six beams of light ------------------------------------------------------------------------------------------------------
+const three = (name, v) => {
+  if (v?.length !== 3 || !Array.from(v).every(Number.isFinite)) throw new RangeError(`${name} must have three parts, all finite numbers, got ${v}`);
+  return Array.from(v);
+};
+/** The atom has one state below and three above, m = −1, 0 and 1. The field is moment·gradient·(−x/2, −y/2, z). */
+class LightTrap {
+  constructor({ detuning, saturation, gradient = 0, waist = Infinity, moment = 1, gamma = 1, k = 1, hbar = 1 }) {
+    positive({ saturation, waist, gamma, k, hbar });
+    for (const [name, v] of Object.entries({ detuning, saturation, gradient, moment })) if (!Number.isFinite(v)) throw new RangeError(`${name} must be a finite number, got ${v}`);
+    const d = detuning / gamma;
+    const full = 1 + 6 * saturation + 4 * d * d;
+    const damping = (-8 * hbar * k * k * saturation * d) / (full * full);
+    Object.assign(this, {
+      detuning, saturation, gradient, waist, moment, gamma, k, hbar, damping,
+      stiffness: (damping * moment * gradient) / (hbar * k), kT: d < 0 ? (hbar * gamma * full) / (-8 * d) : Infinity,
+    });
+  }
+  rates(position, velocity) {
+    const at = three("position", position);
+    const v = three("velocity", velocity);
+    const { gamma } = this;
+    const shift = (this.moment * this.gradient) / (this.hbar * gamma);
+    const field = [(-shift * at[0]) / 2, (-shift * at[1]) / 2, shift * at[2]];
+    const size = Math.hypot(...field);
+    const parts = []; // the beam, how much light, and its detuning in linewidths
+    for (let axis = 0; axis < 3; axis++) {
+      const off = at.reduce((sum, a, i) => (i === axis ? sum : sum + a * a), 0);
+      const bright = this.saturation * Math.exp((-2 * off) / this.waist ** 2);
+      const along = size ? field[axis] / size : Number(axis === 2);
+      const turn = axis === 2 ? along : -along; // the light on the axis of the coils turns the other way
+      for (const [side, sign] of [1, -1].entries()) {
+        const seen = (this.detuning - sign * this.k * v[axis]) / gamma;
+        for (const [q, share] of [[1, (1 + sign * turn) ** 2 / 4], [0, (1 - along * along) / 2], [-1, (1 - sign * turn) ** 2 / 4]]) parts.push([2 * axis + side, bright * share, seen - q * size]);
+      }
+    }
+    const wide = 1 + parts.reduce((sum, [, s]) => sum + s, 0) / 2;
+    const out = [0, 0, 0, 0, 0, 0];
+    for (const [beam, s, d] of parts) {
+      const full = parts.reduce((sum, [, t, e]) => sum + t / (1 + (4 * (d - e) ** 2) / wide), 0);
+      out[beam] += ((gamma / 2) * s) / (1 + full + 4 * d * d);
+    }
+    return out;
+  }
+  force(position, velocity) {
+    const r = this.rates(position, velocity);
+    return [0, 1, 2].map((i) => this.hbar * this.k * (r[2 * i] - r[2 * i + 1]));
+  }
+}
+export const cooling = Object.freeze({
+  trap: (opts) => new LightTrap(opts),
+  coldest({ saturation = 0, gamma = 1, hbar = 1 } = {}) {
+    positive({ gamma, hbar });
+    if (!(saturation >= 0 && saturation < Infinity)) throw new RangeError(`saturation must be a finite number from 0, got ${saturation}`);
+    const wide = Math.sqrt(1 + 6 * saturation);
+    return { detuning: (-gamma * wide) / 2, kT: (hbar * gamma * wide) / 2 };
+  },
+});
+
 // --- a few levels whose matrix changes -----------------------------------------------------------------------------------------------
 const STEP_ERROR = 1e-10; // how far a step may be off
 const CLOSE = 1e-9; // levels closer than this share of the largest one count as equal
@@ -5721,6 +5895,196 @@ export const levels = Object.freeze({
       out.push(go(places[i - 1], out[i - 1], places[i], there, CLOSE * widestLevel(out[i - 1].values, there.values)));
     }
     return { values: out.map((v) => v.values), vectors: out.map((v) => v.vectors) };
+  },
+});
+
+// --- perturbation theory ---------------------------------------------------------------------------------------------------------------
+const SAME = 1e-9; // levels closer than this share of the largest distance between two count as equal
+const MOST_ORDERS = 200;
+const LEAST_ORDERS = 8; // that say how far a series reaches
+/** a·b for a flat matrix of `rows` × `inner` and one of `inner` × `cols`, times `by` and added to `out`. */
+function addProduct(out, a, b, rows, inner, cols, by = 1) {
+  for (let i = 0; i < rows; i++) {
+    for (let k = 0; k < inner; k++) {
+      const [x, y] = [by * a.re[i * inner + k], by * a.im[i * inner + k]];
+      if (x === 0 && y === 0) continue;
+      for (let j = 0, q = k * cols, to = i * cols; j < cols; j++, q++, to++) {
+        out.re[to] += x * b.re[q] - y * b.im[q];
+        out.im[to] += x * b.im[q] + y * b.re[q];
+      }
+    }
+  }
+  return out;
+}
+/** The adjoint of a flat matrix of `rows` × `cols`. */
+function turnedOver({ re, im }, rows, cols) {
+  const out = zeros(rows * cols);
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      out.re[j * rows + i] = re[i * cols + j];
+      out.im[j * rows + i] = -im[i * cols + j];
+    }
+  }
+  return out;
+}
+/** The levels of H0, ascending, its states as columns, and V between them. */
+function between(H0, V, level) {
+  const a = hermitian(H0, "H0");
+  const b = hermitian(V, "V");
+  const { n } = a;
+  if (b.n !== n) throw new RangeError(`V must have ${n} rows, got ${b.n}`);
+  countOf({ level }, 0, n - 1);
+  const { values, vectors } = hermitianEigen(a);
+  const pushed = addProduct(zeros(n * n), b, vectors, n, n, n);
+  return { n, values, vectors, v: addProduct(zeros(n * n), turnedOver(vectors, n, n), pushed, n, n, n), same: SAME * (values[n - 1] - values[0]) };
+}
+/** The coefficients of a product of two series of matrices, as far as both go. */
+const seriesProduct = (a, b, rows, inner, cols) => a.map((_, k) => {
+  const out = zeros(rows * cols);
+  for (let j = 0; j <= k; j++) addProduct(out, a[j], b[k - j], rows, inner, cols);
+  return out;
+});
+const unitMatrix = (n) => {
+  const out = zeros(n * n);
+  for (let i = 0; i < n; i++) out.re[i * (n + 1)] = 1;
+  return out;
+};
+/** What `expand` gives. */
+class Series {
+  constructor(levels, h, states) {
+    const size = levels.length;
+    Object.assign(this, { levels, h, states, order: h.length - 1 });
+    this.energies = Float64Array.from(h, ({ re }) => levels.reduce((s, _, i) => s + re[i * (size + 1)], 0));
+  }
+  at(strength, { order = this.order } = {}) {
+    countOf({ order }, 0, this.order);
+    if (!Number.isFinite(strength)) throw new RangeError("strength must be finite");
+    const summed = (list) => {
+      const out = { re: list[order].re.slice(), im: list[order].im.slice() };
+      for (let k = order - 1; k >= 0; k--) {
+        for (let q = 0; q < out.re.length; q++) {
+          out.re[q] = list[k].re[q] + strength * out.re[q];
+          out.im[q] = list[k].im[q] + strength * out.im[q];
+        }
+      }
+      return out;
+    };
+    const size = this.levels.length;
+    const { values, vectors: turn } = hermitianEigen(hermitian(summed(this.h), "the sum"));
+    const states = summed(this.states);
+    const n = states.re.length / size;
+    const vectors = addProduct(zeros(n * size), states, turn, n, size, size);
+    for (let j = 0; j < size; j++) {
+      const sizes = Array.from({ length: n }, (_, i) => Math.hypot(vectors.re[i * size + j], vectors.im[i * size + j]));
+      const top = Math.max(...sizes);
+      const lead = sizes.findIndex((v) => v > (1 - 1e-6) * top) * size + j; // real and positive, as in matrix.eigh
+      const by = 1 / (Math.hypot(...sizes) * Math.hypot(vectors.re[lead], vectors.im[lead]));
+      const [x, y] = [vectors.re[lead] * by, -vectors.im[lead] * by];
+      for (let q = j; q < n * size; q += size) [vectors.re[q], vectors.im[q]] = [vectors.re[q] * x - vectors.im[q] * y, vectors.re[q] * y + vectors.im[q] * x];
+    }
+    return { values, vectors };
+  }
+}
+/**
+ * The nearest singular points, r·e^{±iφ}, of a series whose coefficients c_k go as k^{−3/2}·cos(kφ + …)/r^k, as they do near a square root:
+ * [r, φ]. Then a_k = c_k·k^{3/2} has a_k = s·a_{k−1} − q·a_{k−2}, and s and q come from the last orders by least squares.
+ */
+function nearestPoints(c) {
+  const last = c.length - 1;
+  const h = Math.max(3, Math.floor(last / 4));
+  const most = (from, to) => c.slice(from, to).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const [before, after] = [most(last - 2 * h + 1, last - h + 1), most(last - h + 1, last + 1)];
+  if (after === 0) return [Infinity, 0];
+  const grows = before > 0 ? (Math.log(after) - Math.log(before)) / h : 0; // the power goes out first, so that the numbers left are of one size
+  const a = Array.from(c.slice(last - 2 * h), (v, i) => Math.max(last - 2 * h + i, 1) ** 1.5 * (v / after) * Math.exp(-grows * (i - 2 * h)));
+  let [aa, ab, bb, ay, by] = [0, 0, 0, 0, 0];
+  for (let i = 2; i < a.length; i++) {
+    aa += a[i - 1] * a[i - 1];
+    ab -= a[i - 1] * a[i - 2];
+    bb += a[i - 2] * a[i - 2];
+    ay += a[i - 1] * a[i];
+    by -= a[i - 2] * a[i];
+  }
+  const det = aa * bb - ab * ab;
+  const [s, q] = det > 1e-12 * (aa + bb) ** 2 ? [(ay * bb - by * ab) / det, (aa * by - ab * ay) / det] : [aa > 0 ? ay / aa : 0, 0];
+  const under = (s * s) / 4 - q;
+  const [root, angle] = under < 0 ? [Math.sqrt(q), Math.atan2(Math.sqrt(-under), s / 2)] : [Math.abs(s) / 2 + Math.sqrt(under), s >= 0 ? 0 : Math.PI];
+  return [root > 0 ? Math.exp(-grows) / root : Infinity, angle];
+}
+
+export const perturb = Object.freeze({
+  expand(H0, V, { level, order = 2, within = 0 }) {
+    const { n, values, vectors, v, same } = between(H0, V, level);
+    countOf({ order }, 0, MOST_ORDERS);
+    if (!(within >= 0)) throw new RangeError(`within must not be negative, got ${within}`);
+    let [first, last] = [level, level];
+    while (first > 0 && (values[level] - values[first - 1] <= within || values[first] - values[first - 1] <= same)) first--;
+    while (last < n - 1 && (values[last + 1] - values[level] <= within || values[last + 1] - values[last] <= same)) last++;
+    const size = last - first + 1;
+    // Bloch's way: (H0 + sV)Ω = Ωa, where Ω is 1 among the levels themselves. What Ω has of the others goes order by order.
+    const omega = [zeros(n * size)];
+    const a = [zeros(size * size)];
+    for (let i = 0; i < size; i++) {
+      omega[0].re[(first + i) * size + i] = 1;
+      a[0].re[i * (size + 1)] = values[first + i];
+    }
+    for (let k = 1; k <= order; k++) {
+      const pushed = addProduct(zeros(n * size), v, omega[k - 1], n, n, size);
+      a.push({ re: pushed.re.slice(first * size, (last + 1) * size), im: pushed.im.slice(first * size, (last + 1) * size) });
+      for (let j = 1; j < k; j++) addProduct(pushed, omega[j], a[k - j], n, size, size, -1);
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < size; j++) {
+          const by = i < first || i > last ? 1 / (values[first + j] - values[i]) : 0;
+          pushed.re[i * size + j] *= by;
+          pushed.im[i * size + j] *= by;
+        }
+      }
+      omega.push(pushed);
+    }
+    // Ω†Ω = x² with x Hermitian. Then Ωx⁻¹ has orthonormal columns, and x a x⁻¹ is Hermitian, in every order.
+    const overlap = seriesProduct(omega.map((w) => turnedOver(w, n, size)), omega, size, n, size);
+    const [x, y] = [[unitMatrix(size)], [unitMatrix(size)]];
+    for (let k = 1; k <= order; k++) {
+      const next = overlap[k];
+      for (let j = 1; j < k; j++) addProduct(next, x[j], x[k - j], size, size, size, -1);
+      x.push(scaled(next, 0.5));
+      const back = zeros(size * size);
+      for (let j = 1; j <= k; j++) addProduct(back, x[j], y[k - j], size, size, size, -1);
+      y.push(back);
+    }
+    const h = seriesProduct(seriesProduct(x, a, size, size, size), y, size, size, size).map((m) => {
+      const over = turnedOver(m, size, size);
+      return { re: m.re.map((w, q) => (w + over.re[q]) / 2), im: m.im.map((w, q) => (w + over.im[q]) / 2) };
+    });
+    const states = seriesProduct(omega, y, n, size, size).map((w) => addProduct(zeros(n * size), vectors, w, n, n, size));
+    if (![...h, ...states].every(({ re, im }) => re.every(Number.isFinite) && im.every(Number.isFinite))) {
+      throw new RangeError("the coefficients are too large for numbers: take a lower order or a smaller V");
+    }
+    return new Series(Array.from({ length: size }, (_, i) => first + i), h, states);
+  },
+  mixing(H0, V, { level }) {
+    const { n, values, v, same } = between(H0, V, level);
+    const others = Array.from({ length: n }, (_, i) => i).filter((i) => i !== level);
+    const gaps = others.map((i) => values[level] - values[i]);
+    if (gaps.some((gap) => Math.abs(gap) <= same)) throw new RangeError("another level has the same energy: `expand` takes them together");
+    const amplitudes = {
+      re: Float64Array.from(others, (i, k) => v.re[i * n + level] / gaps[k]), im: Float64Array.from(others, (i, k) => v.im[i * n + level] / gaps[k]),
+    };
+    return { levels: others, amplitudes, parts: Float64Array.from(gaps, (gap, k) => gap * (amplitudes.re[k] ** 2 + amplitudes.im[k] ** 2)) };
+  },
+  radius(coefficients) {
+    const c = Float64Array.from(coefficients);
+    if (c.length <= LEAST_ORDERS || !c.every(Number.isFinite)) {
+      throw new RangeError(`coefficients must be a list of finite numbers, those of the orders 0 to ${LEAST_ORDERS} at least`);
+    }
+    const top = c.slice(1).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    // A series in the square of the strength: two pairs of points, so take the square for the variable.
+    const even = c.length > 2 * LEAST_ORDERS && c.every((v, k) => k % 2 === 0 || Math.abs(v) <= 1e-12 * top);
+    const short = c.length - Math.floor(c.length / 6);
+    const part = (list) => (even ? list.filter((_, k) => k % 2 === 0) : list);
+    let [[r, angle], [other]] = [nearestPoints(part(c)), nearestPoints(part(c.slice(0, short)))];
+    if (even) [r, other, angle] = [Math.sqrt(r), Math.sqrt(other), angle / 2];
+    return { radius: r, angle, error: r === other ? 0 : Math.abs(r - other) };
   },
 });
 

@@ -45,7 +45,7 @@ export default ({ qm, c, out, bessel }) => ({
     const waves = qm.evolve1d.coupled({ grid: qm.Grid.periodic({ n, length }), V: V.map((row) => row.map(c)), dt, g, m, hbar }).step(psi.map(c), 3);
     return [waves.flatMap((f) => [...f.re]), waves.flatMap((f) => [...f.im])];
   },
-  polylog: ({ z }) => { const all = [2, 3].flatMap((s) => [...qm.condensate.polylog(s, z)]); return [all, all.map(() => 0)]; },
+  polylog: ({ z }) => { const all = [2, 3, 4].flatMap((s) => [...qm.condensate.polylog(s, z)]); return [all, all.map(() => 0)]; },
   trap: ({ set, t, hot, flight, share, x, y }) => {
     const trap = qm.condensate.trap(set), both = trap.column(x, y, { t, flight }), N = set.atoms;
     const all = [trap.fraction(t), ...trap.scales(flight), trap.fugacity(hot), ...[...both.thermal, ...both.core, trap.kTc, trap.chemical(share)].map((v) => v / N)];
