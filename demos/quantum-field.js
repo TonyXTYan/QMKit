@@ -11,7 +11,7 @@ import { IN_JS, InRust, OnCard, RADII } from "./parts/field-work.js";
 const { PI, abs, cos, exp, ceil, hypot, log10, max, min, round } = Math;
 const POKED = 24; // fm/c that a poke is watched, until a hand has made one
 
-/** The field with a clock in fm/c. Each view goes to any time at once. On a graphics card, `due` promises the heights of the sheet for the frame that is next. */
+/** The field with a clock in fm/c. Each view goes to any time at once. On a graphics card, `pending` promises the heights of the sheet for the frame that is next. */
 export class Field {
   t = 0;
   #random;
@@ -19,7 +19,7 @@ export class Field {
   #asked = null; // what the card is working on, or has done
   constructor(params, { random = Math.random, gpu = null, rows = null, by = "js" } = {}) {
     this.#random = random;
-    this.work = by !== "js" && rows?.module ? new InRust(rows.module) : IN_JS;
+    this.work = by !== "js" && rows?.open ? new InRust(rows.open()) : IN_JS;
     this.card = gpu && new OnCard(gpu);
     this.luck = throwVacuum(random);
     this.params = {};
@@ -77,7 +77,7 @@ export class Field {
   get instead() {
     return this.card && this.params.show !== "poke" ? { backend: this.work.id, why: "the graphics card has work here only in “Poke it”" } : null;
   }
-  get due() {
+  get pending() {
     const { t, params: { show, mass, sheet, size }, pokes } = this;
     if (!this.card || show !== "poke") return null;
     const key = [t, mass, sheet, size, ...pokes.list.flatMap((p) => [p.x, p.y, p.t])].join();
@@ -91,7 +91,7 @@ export class Field {
   /** The poked sheet now: from the card, if it has been waited for. */
   #sheet() {
     const { t, params: { mass, sheet } } = this;
-    void this.due;
+    void this.pending;
     return this.#asked?.heights ? { heights: this.#asked.heights, ...this.#asked.rest } : this.pokes.at(mass, t, sheet);
   }
   frame() {

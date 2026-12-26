@@ -435,8 +435,13 @@ end
     v = [0.36, 0.48, 0.8]
     arrows = qm.Teleport.arrows(v)
     @test all(qm.Teleport.fix(arrows[i+1, :], i) ≈ v for i in 0:3) && near(sum(arrows; dims = 1), 0, 1e-15) && qm.Teleport.fidelity(1 / 3) ≈ 2 / 3
+    psi = [0.1 + 0.2im, 0.5, -0.3im, 0.2 + 0.4im, -0.3, 0.1, 0.2im, 0.35]
+    @test qm.Teleport.register(qm.Teleport.register(psi, [3, 0, 2]), [3, 0, 2]) ≈ psi && near(sum(qm.Teleport.swap(0.9, 0.7); dims = 1), 0, 1e-15)
+    mean = [sum(abs2(qm.Teleport.register(psi, [a, b, c])[i]) for a in 0:3, b in 0:3, c in 0:3) / 64 for i in 1:8]
+    @test all(mean .≈ sum(abs2, psi) / 8) && qm.Teleport.intact(1, 12) == 1 && qm.Teleport.intact(0) == 1 / 4
     for bad in (() -> qm.Grover.search(3; marked = 4), () -> qm.amplitudes(s, -1), () -> shor.order(3, 15), () -> shor.register(period = 9, qubits = 3),
-                () -> qm.amplitude(r, 0; teeth = 50), () -> qm.Ions.gate(coupling = 1, detuning = 0), () -> qm.Teleport.arrows([1, 1, 0]), () -> qm.Teleport.fix(v, 4))
+                () -> qm.amplitude(r, 0; teeth = 50), () -> qm.Ions.gate(coupling = 1, detuning = 0), () -> qm.Teleport.arrows([1, 1, 0]), () -> qm.Teleport.fix(v, 4), () -> qm.Teleport.intact(1, 0),
+                () -> qm.Teleport.register(psi, [0, 4, 1]), () -> qm.Teleport.register(psi, [0, 1]), () -> qm.Teleport.register(psi, Int[]), () -> qm.Teleport.swap(1, 1.1))
         @test_throws ArgumentError bad()
     end
 end
@@ -1050,6 +1055,32 @@ end
                 () -> qm.energy(free, ones(3, 3)), () -> qm.energy(free, one_; V = ones(3)), () -> qm.spectra(free, one_; inside = ones(3)), () -> qm.spectra_at(free, one_, 0), () -> qm.vortices(free, one_; inside = ones(3)), () -> qm.flux(free, one_, [0.0]),
                 () -> qm.Fluid.loop(free, 1, 0), () -> qm.Fluid.loop(free, NaN, 1), () -> qm.Fluid.loop(free, 1, 1; delay = -1), () -> qm.look(qm.Fluid.loop(free, 1, 1), ones(3)), () -> qm.settle(free, one_, one_, 0),
                 () -> qm.imprint(free, one_, [merge(vortex, (x = 9.0,))], 12), () -> qm.imprint(free, one_, [merge(vortex, (sign = 3,))], 12), () -> qm.fastest_fading(free, 1, 0), () -> qm.potential(open_, ones(3)))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "perturbation theory" begin
+    turn = qm.Matrix.eigh([0.3 1-2im 0.4 1im; 1+2im -1 0.2im 2; 0.4 -0.2im 0.7 -1-1im; -1im 2 -1+1im 0]).vectors
+    push = [0.2 0.3+0.1im -0.1 0.2; 0.3-0.1im -0.3 0.25im 0.1; -0.1 -0.25im 0.1 0.3; 0.2 0.1 0.3 0.15]
+    for (levels, level, within, group) in (([0, 1, 2.5, 4], 2, 0, [2]), ([0, 1, 1, 4], 3, 0, [2, 3]), ([0, 1, 1.05, 4], 2, 0.1, [2, 3]))
+        H0 = turn * [i == j ? levels[i] : 0.0 for i in 1:4, j in 1:4] * turn'
+        series = qm.Perturb.expand(H0, push, level; order = 12, within)
+        @test series.levels == group && series.order == 12 && length(series.energies) == length(series.h) == length(series.states) == 13
+        whole, sum12 = qm.Matrix.eigh(H0 + 0.05 * push), qm.at(series, 0.05)
+        @test near(sum12.values, whole.values[group], 1e-10)
+        @test near(sum12.vectors * sum12.vectors', whole.vectors[:, group] * whole.vectors[:, group]', 1e-9)
+        @test all(h -> near(h, h', 1e-12), series.h)
+    end
+    v, b = 0.4, -0.3                                                       # two levels, whose series stops where they meet
+    two = qm.Perturb.expand([0 0; 0 1.0], [0 v; v b], 1; order = 60)
+    @test near(two.energies[1:4], [0, 0, -v^2, v^2 * b], 1e-14)
+    ends = qm.Perturb.radius(two.energies)
+    @test near(ends.radius, 1 / hypot(b, 2v), 5e-3) && near(ends.angle, atan(2v, -b), 1e-2)
+    mixed = qm.Perturb.mixing([0 0 0; 0 1 0; 0 0 3.0], [0 0.5 0.2; 0.5 0 0.4; 0.2 0.4 0], 1)
+    @test mixed.levels == [2, 3] && near(mixed.amplitudes, [-0.5, -0.2 / 3], 1e-14) && near(mixed.parts, [-0.25, -0.04 / 3], 1e-14)
+    flat = [0 0; 0 1.0]
+    for bad in (() -> qm.Perturb.expand(flat, [0 1; 1 0], 3), () -> qm.Perturb.expand(flat, [0 1 0; 1 0 0; 0 0 0], 1), () -> qm.Perturb.expand(flat, [0 1; 2 0], 1), () -> qm.Perturb.expand(flat, [0 1; 1 0], 1; order = 201),
+                () -> qm.Perturb.expand(flat, [0 1; 1 0], 1; within = -1), () -> qm.Perturb.mixing([1 0; 0 1.0], [0 1; 1 0], 1), () -> qm.Perturb.radius(ones(8)), () -> qm.at(two, 0.1; order = 61))
         @test_throws ArgumentError bad()
     end
 end

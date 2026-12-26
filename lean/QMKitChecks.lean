@@ -28,6 +28,7 @@ import QMKitChecks.Continuum
 import QMKitChecks.Contracts
 import QMKitChecks.Cooling
 import QMKitChecks.Coupled
+import QMKitChecks.Crystals
 import QMKitChecks.Decay
 import QMKitChecks.DecayLab
 import QMKitChecks.Density
@@ -50,6 +51,7 @@ import QMKitChecks.FluidParts
 import QMKitChecks.Fock
 import QMKitChecks.Frames
 import QMKitChecks.FreeFlight
+import QMKitChecks.Galaxy
 import QMKitChecks.Galton
 import QMKitChecks.Game
 import QMKitChecks.GamePlay
@@ -109,6 +111,7 @@ import QMKitChecks.Pages
 import QMKitChecks.Partitions
 import QMKitChecks.Patchy
 import QMKitChecks.PathTail
+import QMKitChecks.Perturbation
 import QMKitChecks.PhaseSpace
 import QMKitChecks.Photons
 import QMKitChecks.Pins
@@ -170,6 +173,7 @@ import QMKitChecks.Sums
 import QMKitChecks.Swings
 import QMKitChecks.TableLab
 import QMKitChecks.Teleport
+import QMKitChecks.TeleportRegister
 import QMKitChecks.Textbook
 import QMKitChecks.ThreeBody
 import QMKitChecks.Tones

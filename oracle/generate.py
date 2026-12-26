@@ -11,7 +11,7 @@ its momentum integral, two-photon interference by sums over both frequencies, fr
 bands by carrying the wave across one period, Grover's search by matrices on the whole register, the register of Shor's algorithm gate
 by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
 the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
-their matrices, the condensate in a trap by integrals along the line of sight, teleportation by projecting three qubits, and Bragg pulses by a Taylor series in time of the
+their matrices, the condensate in a trap by integrals along the line of sight, teleportation by projecting three qubits, four or a register that goes one by one, and Bragg pulses by a Taylor series in time of the
 coupled equations, with more states than an implementation keeps. The flat fluid comes from sums over waves written out one by one, and a free field from powers and an exponential of the matrix that couples its points. For small systems see the note at their section. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
 from dense matrices, and what follows a parameter (velocities, displacements, mean places) from derivatives and matrix elements, not from its formula.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
@@ -1289,6 +1289,46 @@ for v, quality in [([0.36, 0.48, 0.8], 1.0), ([-0.6, 0.3, 0.2], 0.7)]:
         for axis, value in (("x", bob[1] + bob[2]), ("y", 1j * (bob[1] - bob[2])), ("z", bob[0] - bob[3])):
             add("teleport.arrow", {"v": v, "quality": quality, "answer": answer, "axis": axis}, mp.re(value), 1e-12, 1e-15)
 
+
+def worn(quality):
+    return quality * answers[0] * answers[0].H + (1 - mp.mpf(quality)) * mp.eye(4) / 4
+
+
+# Two pairs, the middle two qubits projected on each answer: how the outer two then come out along x, y and z.
+for first, second in ((1.0, 1.0), (0.9, 0.7)):
+    both = kron(worn(first), worn(second))
+    for answer, bell in enumerate(answers):
+        look = kron(one, bell * bell.H, one)
+        seen = look * both * look
+        chance = mp.re(sum(seen[i, i] for i in range(16)))
+        assert abs(chance - mp.mpf(1) / 4) < 1e-30
+        for axis, p in (("x", px), ("y", py), ("z", pz)):
+            product = seen * kron(p, one, one, p)
+            add("teleport.swap", {"first": first, "second": second, "answer": answer, "axis": axis}, mp.re(sum(product[i, i] for i in range(16))) / chance, 1e-12, 1e-15)
+
+# A register of two qubits, each entangled with one that stays at home, sent with two worn pairs: how much of the four-qubit state arrives.
+for quality in (1.0, 0.8, 0.0):
+    pairs = kron(worn(quality), worn(quality))
+    whole = kron(answers[0], answers[0])
+    add("teleport.intact", {"quality": quality, "qubits": 2}, mp.re((whole.H * pairs * whole)[0]), 1e-12, 1e-15)
+add("teleport.intact", {"quality": 0.9, "qubits": 12}, mp.re((answers[0].H * worn(0.9) * answers[0])[0]) ** 12, 1e-12)
+
+# Three qubits in an entangled state, sent one by one. Bob's state is fixed up to a phase, so what is kept is an entry of its density matrix.
+start = [mp.mpc(a, b) for a, b in ((0.1, 0.2), (0.5, 0), (0, -0.3), (0.2, 0.4), (-0.3, 0.1), (0.1, 0), (0.2, -0.2), (0.35, 0.05))]
+size = mp.sqrt(sum(abs(z) ** 2 for z in start))
+start = [z / size for z in start]
+for told in ([0, 1, 2], [3, 0, 1], [2, 3, 3]):
+    now = start
+    for answer in told:                                        # the first qubit goes, and Bob's copy joins at the end
+        bell, half = answers[answer], answers[0]
+        now = [sum(mp.conj(bell[2 * s + a]) * now[4 * s + rest] * half[2 * a + b] for s in range(2) for a in range(2)) for rest in range(4) for b in range(2)]
+    chance = sum(abs(z) ** 2 for z in now)
+    assert abs(chance - mp.mpf(1) / 64) < 1e-30
+    for i, j in ((0, 0), (1, 6), (5, 2)):
+        value = now[i] * mp.conj(now[j]) / chance
+        for part, number in (("re", value.real), ("im", value.imag)):
+            add("teleport.register", {"re": [float(z.real) for z in start], "im": [float(z.imag) for z in start], "answers": told, "at": [i, j], "part": part}, number, 1e-12, 1e-15)
+
 # --- Bragg pulses: the coupled equations by Taylor series in time, or for a square pulse by one matrix exponential ---------------------------------
 mp.mp.dps = 20
 
@@ -1815,6 +1855,88 @@ for i in range(401):
 w = mp.eighe(bend[0][1] + bend[1][1] + bend[2][1], eigvals_only=True)
 for which in range(3):                             # these three never meet either, so they stay in order
     add("levels.follow.value", {"terms": [T for T, _ in bend], "values": [0.0, 0.5, 1.0], "place": 2, "line": which}, w[which], 1e-12, 1e-14)
+
+# --- perturbation theory: coefficients as integrals round a circle of complex strengths, on which the levels are those of the matrix itself. For several
+# --- levels the projector P on them gives h = (P₀PP₀)^{−½} P₀PHP₀ (P₀PP₀)^{−½}, which is what Schrieffer and Wolff's rotation leaves ----------------------
+def round_circle(f, orders, r, points=96):
+    """The coefficients of f(s) = Σ f_k s^k from its values where |s| = r. What is left out is f_{k+96} r^96."""
+    at = [(mp.expjpi(mp.mpf(2) * i / points), f(r * mp.expjpi(mp.mpf(2) * i / points))) for i in range(points)]
+    return [sum((v * z**-k for z, v in at), 0 * at[0][1]) / points / mp.mpf(r) ** k for k in orders]
+
+
+def own_block(H0, V, own, r, s):
+    """h and the states at a complex strength, from the levels that began as those of H0 numbered `own`."""
+    n = H0.rows
+    e0, u0 = mp.eighe(H0)
+    for j in range(n):
+        lead = max(range(n), key=lambda i: abs(u0[i, j]))
+        u0[:, j] = u0[:, j] * (mp.conj(u0[lead, j]) / abs(u0[lead, j]))
+    e, left, right = mp.eig(H0 + s * V, left=True, right=True)
+    near = sorted(range(n), key=lambda i: min(abs(e[i] - e0[j]) for j in own))[:len(own)]
+    P = sum((right[:, i] * left[i, :] / (left[i, :] * right[:, i])[0] for i in near), mp.zeros(n))
+    B = mp.matrix([[u0[i, j] for j in own] for i in range(n)])
+    root = B.H * P * B - mp.eye(len(own))          # the inverse root of 1 + root as a binomial series
+    inverse, term = mp.eye(len(own)), mp.eye(len(own))
+    for k in range(1, 60):
+        term = term * root * ((mp.mpf(1) / 2 - k) / k)
+        inverse += term
+    return inverse * B.H * P * (H0 + s * V) * B * inverse, P * B * inverse
+
+
+def perturbation():
+    tilt = [[0.2, 0.5, -0.1, 0.0], [0.5, -0.3, 0.4, 0.2], [-0.1, 0.4, 0.6, 0.3], [0.0, 0.2, 0.3, -0.5]]
+    turn = [[0.0, 0.1, 0.0, 0.3], [-0.1, 0.0, -0.2, 0.0], [0.0, 0.2, 0.0, 0.1], [-0.3, 0.0, -0.1, 0.0]]
+    start = [[0.0, 0.2, 0.0, 0.0], [0.2, 1.0, 0.03, 0.0], [0.0, 0.03, 1.05, 0.1], [0.0, 0.0, 0.1, 3.0]]
+    (T0, start_m), (T1, push_m) = table(start), table(tilt, turn)
+    for level, within, own, r in [(0, 0.0, [0], 0.05), (1, 0.3, [1, 2], 0.05)]:
+        p = {"H0": T0, "V": T1, "level": level, "within": within, "order": 6}
+        out = [round_circle(lambda s: own_block(start_m, push_m, own, r, s)[i], range(7), mp.mpf(r)) for i in (0, 1)]
+        for k in (0, 1, 2, 3, 6):
+            add("perturb.expand.energy", {**p, "k": k}, mp.re(sum(out[0][k][i, i] for i in range(len(own)))), 1e-11, 1e-13)
+            if k and len(own) > 1:
+                parts("perturb.expand.h", {**p, "k": k, "at": [0, 1]}, out[0][k][0, 1], 1e-10, 1e-12)
+            if k in (1, 2, 6):
+                for i in (0, 3):
+                    parts("perturb.expand.states", {**p, "k": k, "at": [i, len(own) - 1]}, out[1][k][i, len(own) - 1], 1e-10, 1e-12)
+        for order in (1, 2, 6):
+            summed = [sum((m * mp.mpf(0.3) ** k for k, m in enumerate(o[:order + 1])), 0 * o[0]) for o in out]
+            w, u = mp.eighe((summed[0] + summed[0].H) / 2)
+            psi = summed[1] * u[:, 0]
+            for i in range(len(own)):
+                add("perturb.at.value", {**p, "upto": order, "strength": 0.3, "line": i}, w[i], 1e-11, 1e-13)
+            for i in (0, 1):
+                add("perturb.at.weight", {**p, "upto": order, "strength": 0.3, "line": 0, "row": i}, abs(psi[i]) ** 2 / mp.norm(psi) ** 2, 1e-11, 1e-13)
+    # Two equal levels that V tells apart only in second order: a particle on a ring in V = cos θ, momenta −3 to 3, whose first pair is ±1.
+    ring = [[0.5 * m * m if m == k else 0.0 for k in range(-3, 4)] for m in range(-3, 4)]
+    wave = [[0.5 if abs(m - k) == 1 else 0.0 for k in range(-3, 4)] for m in range(-3, 4)]
+    (T0, ring_m), (T1, wave_m) = table(ring), table(wave)
+    for k, value in enumerate(round_circle(lambda s: own_block(ring_m, wave_m, [1, 2], 0.05, s)[0], (0, 2, 4), mp.mpf(0.05))):
+        add("perturb.expand.energy", {"H0": T0, "V": T1, "level": 1, "within": 0.0, "order": 4, "k": 2 * k}, mp.re(value[0, 0] + value[1, 1]), 1e-11, 1e-13)
+    for order in (2, 4):
+        coefficients = round_circle(lambda s: own_block(ring_m, wave_m, [1, 2], 0.05, s)[0], range(order + 1), mp.mpf(0.05))
+        summed = sum((m * mp.mpf(0.4) ** k for k, m in enumerate(coefficients)), mp.zeros(2))
+        for i, w in enumerate(mp.eighe((summed + summed.H) / 2, eigvals_only=True)):
+            add("perturb.at.value", {"H0": T0, "V": T1, "level": 1, "within": 0.0, "order": 4, "upto": order, "strength": 0.4, "line": i}, w, 1e-11, 1e-13)
+    # First-order shares and second-order parts as derivatives of the exact state and level.
+    w0, u0 = mp.eighe(start_m)
+    for which, level in enumerate((0, 1, 3)):
+        others = [i for i in range(4) if i != level]
+        c = (u0.H * push_m * u0)[others[1], level]
+        slope = mp.mpf(10) ** -12                     # the level's own part of V alone, so that only one other state answers
+        pair = lambda s: mp.eighe(mp.matrix([[w0[level], s * mp.conj(c)], [s * c, w0[others[1]]]]))
+        e, u = pair(slope)
+        own = max((0, 1), key=lambda i: abs(u[0, i]))
+        add("perturb.mixing.part", {"H0": table(start)[0], "V": table(tilt, turn)[0], "level": level, "at": 1}, (e[own] - w0[level]) / slope**2, 1e-11, 1e-13)
+        add("perturb.mixing.weight", {"H0": table(start)[0], "V": table(tilt, turn)[0], "level": level, "at": 1}, abs(u[1, own]) ** 2 / slope**2, 1e-11, 1e-13)
+    # How far a series reaches: to where the two levels of [[0, sv], [sv, 1 + sb]] meet, (1 + sb)² = −4s²v². An estimate from 60 orders, so within a thousandth.
+    for v, b in [(0.5, 0.0), (0.5, 0.3), (0.2, -0.9)]:
+        p = {"H0": table([[0.0, 0.0], [0.0, 1.0]])[0], "V": table([[0.0, v], [v, b]])[0], "level": 0, "order": 60}
+        meet = 1 / mp.mpc(-mp.mpf(b), 2 * mp.mpf(v))
+        add("perturb.radius.radius", p, abs(meet), 1e-3)
+        add("perturb.radius.angle", p, abs(mp.arg(meet)), 1e-3)
+
+
+perturbation()
 
 # --- bosons on a few sites: aᵢ as matrices on every site's own numbers 0 to N, and then only what holds N atoms; spins as so many halves; and the edge of
 # --- a Mott lobe from how far one site gives way to a small field ⟨a⟩ ----------------------------------------------------------------------------------

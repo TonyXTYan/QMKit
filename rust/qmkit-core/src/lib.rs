@@ -3,7 +3,7 @@
 //! quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a tilted lattice,
 //! Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, correlated atoms, large spins,
 //! a condensate, a Fermi gas, teleportation and Bragg pulses), a flat quantum fluid, a free field, and small systems of any kind: Hermitian matrices, levels
-//! that change in time, density matrices with loss, continuous measurement and feedback, number states,
+//! that change in time, perturbation theory, density matrices with loss, continuous measurement and feedback, number states,
 //! and bosons on a few sites.
 //!
 //! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
@@ -53,6 +53,7 @@ pub mod lindblad;
 pub mod matrix;
 pub mod packets;
 pub mod paths;
+pub mod perturb;
 pub mod phase_space;
 pub mod qubit;
 pub mod scatter;

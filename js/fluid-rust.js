@@ -68,8 +68,8 @@ class Rows {
   }
 }
 
-/** `rows(n)` for a fluid on n × n points, out of the module's bytes, or a promise of them. Fails where there is no WebAssembly with SIMD. */
+/** `rows(n)` for a fluid on n × n points, out of the module's bytes, or a promise of them, and `rows.open()` for the module by itself, which can do other sums too. Fails where there is no WebAssembly with SIMD. */
 export async function rowsFrom(bytes) {
   const module = await WebAssembly.compile(await bytes);
-  return Object.assign((n) => new Rows(module, n), { module }); // which has sums for demos/parts/field-work.js too
+  return Object.assign((n) => new Rows(module, n), { open: () => new WebAssembly.Instance(module, {}).exports });
 }

@@ -78,14 +78,14 @@ export const IN_JS = {
   },
 };
 
-/** The same in Rust. `module` is rows-simd.wasm, compiled. */
+/** The same in Rust. `passes` are those of rows-simd.wasm, by themselves. */
 export class InRust {
   id = "rust";
   #x;
   #rooms = new Map();
   #there = new Map(); // the long tables that lie there already
-  constructor(module) {
-    this.#x = new WebAssembly.Instance(module, {}).exports;
+  constructor(passes) {
+    this.#x = passes;
   }
   /** Room for so many numbers, by name. A room that has become too small is left behind for a larger one. */
   #room(name, length, Kind = Float64Array) {

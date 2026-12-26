@@ -143,6 +143,23 @@ function several(family, name, p)
     return name == "coherence" ? qm.coherence(chain, psi)[index(p)] : qm.momentum(chain, psi, p["k"])
 end
 
+"Of perturbation theory. Levels count from 1 here."
+function perturbed(name, p)
+    H0, V, level = table(p["H0"]), table(p["V"]), p["level"] + 1
+    if startswith(name, "mixing")
+        out = qm.Perturb.mixing(H0, V, level)
+        return name == "mixing.part" ? out.parts[p["at"]+1] : abs2(out.amplitudes[p["at"]+1])
+    end
+    series = qm.Perturb.expand(H0, V, level; order = p["order"], within = get(p, "within", 0))
+    startswith(name, "radius") && return getproperty(qm.Perturb.radius(series.energies), Symbol(name[8:end]))
+    if startswith(name, "at.")
+        out = qm.at(series, p["strength"]; order = p["upto"])
+        return name == "at.value" ? out.values[p["line"]+1] : abs2(out.vectors[p["row"]+1, p["line"]+1])
+    end
+    name == "expand.energy" && return series.energies[p["k"]+1]
+    return getproperty(series, Symbol(name[8:end]))[p["k"]+1][(p["at"] .+ 1)...]
+end
+
 "Of what goes around a formula: units, errors and conventions."
 function around(family, name, p)
     known(x) = x isa AbstractString && x in ("SI", "EV_NM_FS", "ATOMIC", "LAB_ATOM") ? getproperty(qm.Units, Symbol(x)) : x
@@ -181,6 +198,9 @@ function evaluate(func, p)
     end
     if family in ("matrix", "density", "lindblad", "fock", "cavity")
         return endswith(func, "_im") ? imag(small(family, chopsuffix(name, "_im"), p)) : real(small(family, chopsuffix(name, "_re"), p))
+    end
+    if family == "perturb"
+        return endswith(func, "_im") ? imag(perturbed(chopsuffix(name, "_im"), p)) : real(perturbed(chopsuffix(name, "_re"), p))
     end
     family == "feedback" && return watched(name, p)
     family == "cooling" && return cooled(name, p)
@@ -304,6 +324,14 @@ function evaluate(func, p)
             return getproperty(qm.Spin.squeezing(state), what)
         end
         return getproperty(qm.Spin.twist(p["n"], p["angle"]), Symbol(split(name, ".")[2]))
+    elseif func == "teleport.swap"
+        return qm.Teleport.swap(p["first"], p["second"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]
+    elseif func == "teleport.intact"
+        return qm.Teleport.intact(p["quality"], p["qubits"])
+    elseif func == "teleport.register"
+        there = qm.Teleport.register(complex.(p["re"], p["im"]), Int.(p["answers"]))
+        entry = there[p["at"][1]+1] * conj(there[p["at"][2]+1])
+        return p["part"] == "re" ? real(entry) : imag(entry)
     elseif family == "teleport"
         return qm.Teleport.arrows(p["v"], p["quality"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]
     elseif family == "bragg"
