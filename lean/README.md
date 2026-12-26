@@ -230,9 +230,21 @@ oscillations, Bragg pulses, Bell's inequality and two photons at a mirror.
 
 [FluidInclusion](QMKitChecks/FluidInclusion.lean) starts at the clipped centre and tests whether a square around it lies in the cell and admits a contraction. It bounds the first step and the derivative of the correction across the square. The caller supplies bounds on the field error at the centre and the derivative error on the square. [The comparisons](bridge/check_stability.py) exercise both tests, including curved fields whose corner readings agree with an affine field.
 
-[FluidInterval](QMKitChecks/FluidInterval.lean) tests four complex readings at each of two times. The fitted slopes must agree at both times. Even a small change in a slope can cause refusal while the zero stays still, as [one example](QMKitChecks/FluidIntervalCheck.lean) shows. The two clipped centres define a straight path for a square, while the zero inside can move nonlinearly. [The proof](QMKitChecks/FluidIntervalCheck.lean) uses measurement and curvature bounds to control the first step and spatial contraction at every intermediate time. [The join test](QMKitChecks/FluidIntervalJoin.lean) checks that an endpoint error square fits in the next uniqueness square, using common coordinates.
+[FluidInterval](QMKitChecks/FluidInterval.lean) tests four complex readings at each of two times. This first test requires the same fitted slopes at both times. Even a small change in a slope can cause refusal while the zero stays still, as [one example](QMKitChecks/FluidIntervalCheck.lean) shows. The two clipped centres define a straight path for a square, while the zero inside can move nonlinearly. [The proof](QMKitChecks/FluidIntervalCheck.lean) uses measurement and curvature bounds to control the first step and spatial contraction at every intermediate time. [The join test](QMKitChecks/FluidIntervalJoin.lean) checks that an endpoint error square fits in the next uniqueness square, using common coordinates.
 
-[The examples](bridge/check_interval.py) include two positive zeros that stay fixed or exchange places between identical endpoint fields. They start from known analytic positions and test proposed intervals and joins. They include competing branches and a seam with supplied coordinate lifts. Automatic discovery of those candidates remains open.
+[The examples](bridge/check_interval.py) include two positive zeros that stay fixed or exchange places between identical endpoint fields. They start from known analytic positions and test proposed intervals and joins. They include competing branches and a seam with supplied coordinate lifts.
+
+[FluidSlope](QMKitChecks/FluidSlope.lean) lets the fitted slopes change. It replaces each pair by its mean and charges the largest change to any corner component to the error budget. This charge is the smallest possible for equalising the slopes. [FluidRadius](QMKitChecks/FluidRadius.lean) then computes the least radius that passes this test, if any radius passes.
+
+The [grid search](bridge/discovery.py) takes a rectangular sequence of complex readings as pairs of numbers, with `None` for missing data. It uses neither starting positions nor a target count. Rows run towards increasing y. For a square window of side `stride * spacing`, supply `error` including temporal interpolation and two spatial Taylor bounds `lx` and `ly` in window coordinates. These must cover mixed variation. Each elementary tile must satisfy the same hypotheses with the spatial bounds divided by `stride²`. The grid has no periodic wrap. Use exact fractions for measurements or include input rounding in the error.
+
+[FluidExclusion](QMKitChecks/FluidExclusion.lean) rules out a zero throughout a tile when all eight readings of one component lie strictly on the same side beyond the error margin. [FluidFlags](QMKitChecks/FluidFlags.lean) proves that four bits per sample suffice. [FluidSearch](QMKitChecks/FluidSearch.lean) proves that no unmasked window containing a zero is skipped under sound exclusion. The number of distinct windows tested is bounded by the number of surviving unmasked tiles times the square of the stride. This bound excludes the grid scan and pairwise comparisons.
+
+The [experiment](bridge/check_discovery.py) searches overlapping windows in noisy stationary and exchanging fields with changing slopes. It drops duplicate paths by containment, requires separation of retained paths and joins only unambiguous neighbours. The result lists tracks and two sets of tile indices per interval, `masked` and `undecided`. Gaps give no evidence for creation or loss. The comparison replays the local decisions, centres, radii, signs and endpoint containments in Lean. The Python search and the regularity bounds of the synthetic movies are checked separately. This experiment does not change `Gas.vortices` or `worldlines`.
+
+[Adaptive time sampling](bridge/check_refinement.py) begins with two measurements, bisecting any interval with unresolved tiles up to a depth cap. Midpoints are fresh readings. [FluidTimeSearch](QMKitChecks/FluidTimeSearch.lean) proves that the time intervals cover the input span and that each failed leaf reaches the cap. With a cap of d the search requests at most 2ᵈ + 1 frames. For n final intervals it uses n + 1 frames and runs 2n − 1 spatial tests. This counts calls, excluding the cost of the work inside each call. Each of the four measured schedules is replayed in Lean from its spatial verdicts.
+
+On the noisy exchange, depth seven recovered both paths with 64 frames and 45,728 window tests. The regular grid took 129 frames and 6,392 window tests. The choice depends on the cost of each new frame. Both runs used the same spatial grid and error assumptions.
 
 Three further checks explore what a measurement can establish. These are Lean models and experiments in the bridge.
 
@@ -266,6 +278,9 @@ lake build
 lake env python3 bridge/check_core.py --lean  # synthetic moving zeros and rational decisions, with NumPy
 lake env python3 bridge/check_rounded.py       # rounded replay and boundary cases
 lake env python3 bridge/check_interval.py      # moving squares and joins between frames
+lake env python3 bridge/check_search.py        # exhaustive small grids, folds and masks
+lake env python3 bridge/check_discovery.py     # finding both paths in noisy movies
+lake env python3 bridge/check_refinement.py    # longer comparison of sampling schedules
 lake env python3 bridge/check_stability.py     # phase errors and squares around fitted centres
 lake env python3 bridge/check_tracks.py        # ordered paths, masks and four-corner fits
 lake env python3 bridge/check_observation.py   # calibrated pairs of intensity images

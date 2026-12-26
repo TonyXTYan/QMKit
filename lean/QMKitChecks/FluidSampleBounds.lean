@@ -60,10 +60,15 @@ private theorem mix_bound {x p q E L : ℝ} (hx : |x| ≤ 1/2) (hl : 0 ≤ L)
 
 variable {d : Corners ℝ} {x y z a b E Lx Ly : ℝ}
 
-/-- Estimate the value at any point in the closed cell, including an edge. -/
-theorem Observed.value_bound (h : Observed d x y z a b E Lx Ly)
+/-- Interpolate along each row, then between rows, in centred coordinates. -/
+noncomputable def bilinear (c : Corners ℝ) (u v : ℝ) : ℝ :=
+  (1/2-v)*((1/2-u)*c.sw + (1/2+u)*c.se) +
+  (1/2+v)*((1/2-u)*c.nw + (1/2+u)*c.ne)
+
+/-- The bilinear estimate retains the mixed corner difference. -/
+theorem Observed.bilinear_bound (h : Observed d x y z a b E Lx Ly)
     (hx : |x| ≤ 1/2) (hy : |y| ≤ 1/2) (lx : 0 ≤ Lx) (ly : 0 ≤ Ly) :
-    |z - value (fit d) x y| ≤ E + (Lx+Ly)/8 + |d.sw-d.se+d.ne-d.nw|/4 := by
+    |z - bilinear d x y| ≤ E + (Lx+Ly)/8 := by
   let e (v u w : ℝ) := v - (z + (u-x)*a + (w-y)*b)
   let south := mix x (e d.sw (-1/2) (-1/2)) (e d.se (1/2) (-1/2))
   let north := mix x (e d.nw (-1/2) (1/2)) (e d.ne (1/2) (1/2))
@@ -73,11 +78,22 @@ theorem Observed.value_bound (h : Observed d x y z a b E Lx Ly)
     apply mix_bound hx lx <;> unfold e <;> linarith only [h.nw, h.ne]
   have error : |mix y south north| ≤ E + Lx/8 + Ly/8 :=
     mix_bound hy ly (by linarith only [hs]) (by linarith only [hn])
-  have eq : z - value (fit d) x y = x*y*(d.sw-d.se+d.ne-d.nw) - mix y south north := by
-    simp only [value, fit, south, north, mix, e]
+  have eq : z - bilinear d x y = -(mix y south north) := by
+    simp only [bilinear, south, north, mix, e]
+    ring
+  rw [eq, abs_neg]
+  linarith only [error]
+
+/-- Estimate the value at any point in the closed cell, including an edge. -/
+theorem Observed.value_bound (h : Observed d x y z a b E Lx Ly)
+    (hx : |x| ≤ 1/2) (hy : |y| ≤ 1/2) (lx : 0 ≤ Lx) (ly : 0 ≤ Ly) :
+    |z - value (fit d) x y| ≤ E + (Lx+Ly)/8 + |d.sw-d.se+d.ne-d.nw|/4 := by
+  have error := h.bilinear_bound hx hy lx ly
+  have eq : z - value (fit d) x y = x*y*(d.sw-d.se+d.ne-d.nw) + (z - bilinear d x y) := by
+    simp only [value, fit, bilinear]
     ring
   rw [eq]
-  refine (abs_sub _ _).trans ?_
+  refine (abs_add_le _ _).trans ?_
   rw [abs_mul, abs_mul]
   have xy := mul_le_mul hx hy (abs_nonneg y) (by norm_num)
   linarith only [error, mul_le_mul_of_nonneg_right xy (abs_nonneg (d.sw-d.se+d.ne-d.nw))]

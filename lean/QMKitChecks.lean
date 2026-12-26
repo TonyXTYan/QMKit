@@ -53,7 +53,9 @@ import QMKitChecks.FluidCore
 import QMKitChecks.FluidCurvature
 import QMKitChecks.FluidCurvatureError
 import QMKitChecks.FluidEvents
+import QMKitChecks.FluidExclusion
 import QMKitChecks.FluidFaces
+import QMKitChecks.FluidFlags
 import QMKitChecks.FluidInclusion
 import QMKitChecks.FluidInterval
 import QMKitChecks.FluidIntervalBounds
@@ -67,12 +69,16 @@ import QMKitChecks.FluidLoop
 import QMKitChecks.FluidObservation
 import QMKitChecks.FluidParts
 import QMKitChecks.FluidPeriodic
+import QMKitChecks.FluidRadius
 import QMKitChecks.FluidRefine
 import QMKitChecks.FluidResponse
 import QMKitChecks.FluidResponseRound
 import QMKitChecks.FluidSampleBounds
 import QMKitChecks.FluidScan
+import QMKitChecks.FluidSearch
+import QMKitChecks.FluidSlope
 import QMKitChecks.FluidStability
+import QMKitChecks.FluidTimeSearch
 import QMKitChecks.FluidTracks
 import QMKitChecks.FluidWalk
 import QMKitChecks.Fock
