@@ -1,10 +1,12 @@
-// The three pictures of demos/universe.js: the particles by their charge with a pair of scales for each condition, the strengths of the forces against energy, and the
-// Lagrangian. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
+// The pictures of demos/universe.js: the particles by their charge with a pair of scales for each condition, the strengths of the forces against energy, the
+// Lagrangian, and with universe-groups.js and clumping.js all symmetry groups and matter as it clumps. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
 
 import { axes, power } from "../kit/axes.js";
 import { SANS, SERIF, disc, polyline } from "../kit/draw.js";
 import { lagrangian, said, verdict } from "./universe.js";
 import { drawKey, huesOf, keyHigh, single, stripes } from "./universe-colours.js";
+import { drawClumping } from "./clumping.js";
+import { drawGroups, forceFor, groupAt, groupBeside } from "./universe-groups.js";
 import { Fraction } from "../../js/gauge.js";
 
 const { PI, abs, ceil, cos, floor, hypot, max, min, round, sin, sqrt } = Math;
@@ -196,6 +198,15 @@ function marks(c, names, hues, theme, x, y) {
   names.forEach((name, k) => { const px = x + (k - (names.length - 1) / 2) * 11; polyline(c, [[px - 4, y], [px + 4, y]], hues.force(name) ?? theme.ink, 3); });
 }
 const feltBy = (field) => [...field.reps.map((r) => r.force), ...Object.keys(field.charges ?? {}).filter((name) => field.charges[name].value !== 0)];
+/** A moon beside what could be dark matter. */
+function moon(c, x, y, r, theme) {
+  c.beginPath();
+  c.arc(x, y, r, 0.35 * PI, 1.65 * PI);
+  c.arc(x + 0.62 * r, y, 0.9 * r, 1.42 * PI, 0.58 * PI, true);
+  c.closePath();
+  c.fillStyle = theme.strong;
+  c.fill();
+}
 function chip(c, field, [x, y], size, first, { theme, hues, lit, dim, held, words, age = 1 }) {
   const grow = held ? 1.08 : 0.4 + 0.6 * min(1, age);
   const [w, h] = [size.w * grow, size.h * grow];
@@ -205,6 +216,7 @@ function chip(c, field, [x, y], size, first, { theme, hues, lit, dim, held, word
   const below = 15;
   dots(c, field, first, x - w / 2 + 5, y - h / 2 + 3, w - 10, h - below - 4, ink, hues?.states(field));
   if (hues?.felt) marks(c, feltBy(field), hues, theme, x, y - h / 2 + 0.5);
+  if (field.dark?.grade === "could") moon(c, x + w / 2 - 7, y - h / 2 + 8, 4.5, theme);
   c.textAlign = "center";
   c.font = `${field.scalar ? "italic " : ""}14px ${SERIF}`;
   c.fillStyle = ink;
@@ -255,7 +267,9 @@ function stage(c, state) {
   c.font = `13px ${SANS}`;
   c.fillStyle = theme.soft;
   const count = frame.conditions.length ? (tipped ? `${tipped} of ${frame.conditions.length} scales tip` : `${frame.conditions.length} of ${frame.conditions.length} scales level`) : "";
-  if (used + 24 + c.measureText(count).width < tw) c.fillText(count, tx + used + 16, ty + th - 11);
+  const could = fields.filter((f) => f.copies && f.dark?.grade === "could").map((f) => f.id);
+  const dark = could.length ? `${count ? ", " : ""}${could.length > 3 ? "several" : could.join(" or ")} could be dark matter` : "";
+  for (const words of [count + dark, count]) if (words && used + 24 + c.measureText(words).width < tw) { c.fillText(words, tx + used + 16, ty + th - 11); break; }
 
   // The particles by their charge.
   const [mx, my, mw, mh] = on.map;
@@ -424,6 +438,20 @@ function strengths(c, state) {
   c.rect(x, y, a, b);
   c.clip();
   if (!small) polyline(c, [[on.x(frame.at), y], [on.x(frame.at), y + b]], theme.line, 1, [3, 4]);
+  const { gravity } = frame;
+  const falls = gravity.points?.filter(([l, v]) => l <= top + 0.3 && v <= 1.3 * high);
+  if (gravity.end !== null && gravity.end < top) { // where gravity is as strong as can be nobody knows what holds
+    const from = on.x(gravity.end);
+    c.fillStyle = theme.veil(0.07);
+    c.fillRect(from, y, x + a - from, b);
+    if (!small && x + a - from > 120) {
+      c.textAlign = "center";
+      c.fillStyle = theme.soft;
+      c.fillText("Nobody knows", (from + x + a) / 2, y + b / 2 - 4);
+      c.fillText("what holds here", (from + x + a) / 2, y + b / 2 + 13);
+    }
+  }
+  if (falls?.length > 1) polyline(c, falls.map(([l, v]) => [on.x(l), on.y(v)]), theme.strong, small ? 1.5 : 2.5);
   frame.lines.forEach(({ name, points }, k) => {
     const lit = keep.pull?.name === name || keep.over === name;
     polyline(c, points.map(([l, v]) => [on.x(l), on.y(v * by(name))]), hues?.force(name) ?? (lit ? theme.strong : theme.ink), lit ? 3 : small ? 1.5 : 2, DASHES[k % DASHES.length]);
@@ -438,13 +466,18 @@ function strengths(c, state) {
     if (inner.at(-1)[0] >= top && cut > 0 && cut <= high) return { name, px: x + a + 6, py: on.y(cut), away: "left" };
     return { name, ...leaves(inner, on, frame.at) };
   });
+  if (falls?.length > 1) {
+    const [l] = falls.at(-1);
+    const cut = l >= top - 0.05 ? at(falls, top) : null;
+    ends.push(cut !== null && cut > 0 ? { name: "gravity", px: x + a + 6, py: on.y(cut), away: "left" } : { name: "gravity", px: on.x(gravity.end) + 6, py: y + b - 14, away: "start" });
+  }
   const side = ends.filter((e) => e.away === "left").sort((p, q) => p.py - q.py);
   for (let i = 1; i < side.length; i++) side[i].py = max(side[i].py, side[i - 1].py + (small ? 11 : 15));
   c.font = `${small ? 11 : 13}px ${SANS}`;
   for (const e of ends) {
     c.textAlign = e.away;
-    c.fillStyle = hues?.force(e.name) ?? theme.ink;
-    c.fillText(fitted(c, frame.forces.find((f) => f.name === e.name).short, small ? 42 : 86), e.px, e.py + 4);
+    c.fillStyle = (e.name === "gravity" ? null : hues?.force(e.name)) ?? theme.ink;
+    c.fillText(fitted(c, e.name === "gravity" ? "gravity" : frame.forces.find((f) => f.name === e.name).short, small ? 42 : 86), e.px, e.py + 4);
   }
   if (small) return;
   const meet = state.params.charges === "written" ? frame.meet.filter((m) => ![m.one, m.two].some((n) => frame.forces.find((f) => f.name === n).abelian)) : frame.meet; // with no size for a charge, where its line crosses another means nothing
@@ -468,7 +501,13 @@ function strengths(c, state) {
     c.font = `12px ${SANS}`;
     c.textAlign = "right";
     c.fillStyle = theme.soft;
-    c.fillText(scaled_.map(([n, s]) => `${frame.forces.find((f) => f.name === n).short}: 1/α × ${s.text}`).join(", "), x + a - 8, y + 16);
+    c.fillText(scaled_.map(([n, s]) => `${frame.forces.find((f) => f.name === n).short}: 1/α × ${s.text}`).join(", "), min(x + a, falls?.length > 1 ? on.x(falls[0][0]) : Infinity) - 8, y + 16);
+  }
+  if (gravity.why) {
+    c.font = `12px ${SANS}`;
+    c.textAlign = "right";
+    c.fillStyle = theme.soft;
+    c.fillText("No line for this gravity", x + a - 8, y + (scaled_?.length ? 32 : 16));
   }
 }
 const pairOf = (frame, { one, two }) => [one, two].map((n) => frame.forces.find((f) => f.name === n).short).join(" and ");
@@ -538,7 +577,9 @@ export function draw(c, given) {
   const state = { ...given, hues: huesOf(given) };
   const { h, w, room = 0, hues, theme } = state;
   if (hues && keyHigh(state)) drawKey(c, 14, h - room - keyHigh(state), w - 24, hues, theme);
-  ({ balance: stage, forces: strengths, lagrangian: equation })[state.params.show](c, state);
+  const { show } = state.params;
+  if (show === "groups" || show === "clumping") (show === "groups" ? drawGroups : drawClumping)(c, { ...state, room: under(state) });
+  else ({ balance: stage, forces: strengths, lagrangian: equation })[show](c, state);
 }
 export const chart = (c, state) => strengths(c, { ...state, hues: huesOf(state), keyless: true, hands: false, keep: {} });
 
@@ -578,6 +619,13 @@ export const hand = {
     if (params.show === "lagrangian") {
       const l = lineAt(state, p);
       if (l?.field) tell(view, "pick", l.field === frame.picked ? null : l.field);
+      return "loose";
+    }
+    if (params.show === "clumping") return false;
+    if (params.show === "groups") {
+      const it = groupAt({ ...state, room: under(state) }, p);
+      if (it?.add) tell(view, "force", "add", forceFor(frame.group));
+      else tell(view, "look", !it || it.name === frame.group ? null : it.name);
       return "loose";
     }
     const on = layout(state);
@@ -646,20 +694,28 @@ export const hand = {
   },
   over(p, state) {
     const { keep, params } = state;
-    const was = JSON.stringify([keep.near, keep.over, keep.line]);
+    const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group]);
+    const group = params.show === "groups" ? groupAt({ ...state, room: under(state) }, p) : null;
+    keep.group = group?.add ? "add" : group?.name;
     keep.near = params.show === "balance" ? trayed(state).findIndex((it) => inside(it.box, p)) : -1;
     keep.over = params.show === "forces" ? pointAt(state, p)?.name : undefined;
     const l = params.show === "lagrangian" ? lineAt(state, p) : null;
     keep.line = l?.field ?? l?.force;
-    return JSON.stringify([keep.near, keep.over, keep.line]) !== was;
+    return JSON.stringify([keep.near, keep.over, keep.line, keep.group]) !== was;
   },
   leave(_, { keep }) {
     keep.near = -1;
-    keep.over = keep.line = undefined;
+    keep.over = keep.line = keep.group = undefined;
   },
   /** Left and right go from particle to particle, up and down change the charge of the one that is picked, + and − how often it is there, and Delete takes it out. */
   key(key, { frame, params }, view) {
-    if (params.show === "forces") return false;
+    if (params.show === "forces" || params.show === "clumping") return false;
+    if (params.show === "groups") {
+      if (/^Arrow/u.test(key)) return tell(view, "look", groupBeside(frame.group ?? "", key)), true;
+      if (key === "Escape" && frame.group) return tell(view, "look", null), true;
+      if (key === "Enter" && frame.group && forceFor(frame.group)) return tell(view, "force", "add", forceFor(frame.group)), true;
+      return false;
+    }
     const { fields, picked, axis, grain } = frame;
     const k = fields.findIndex((f) => f.id === picked);
     const field = fields[k];

@@ -4,6 +4,7 @@
 // A universe is a theory as js/gauge.js takes it, with a `start`: { at, inverse }, the scale in GeV at which each force has the strength 1/α.
 
 import { Fraction, alike, anomalies, beta, crossing, group, representation, run, theory } from "../../js/gauge.js";
+import { darkness, gravityOf, massText } from "./universe-dark.js";
 
 const { PI, abs, log, log10 } = Math;
 
@@ -19,6 +20,7 @@ const FORCES = {
   X: { words: "new force", short: "X", boson: "X", coupling: "g_X", sign: "+" },
   BL: { words: "force of B − L", short: "B−L", boson: "X", coupling: "g_X", sign: "+" },
   four: { words: "force of four colours", short: "four", boson: "G", coupling: "g_4", index: "a", sign: "−" },
+  dark: { words: "dark force", short: "dark", boson: "G′", coupling: "g_d", index: "a", sign: "−" },
   one: { words: "one force", short: "one", boson: "A", coupling: "g", index: "a", sign: "−" },
 };
 export const forceOf = (name) => (Object.hasOwn(FORCES, name) ? FORCES[name] : { words: `force ${name}`, short: name, boson: name, coupling: `g_${name}`, index: "a", sign: "−" });
@@ -81,6 +83,11 @@ export const UNIVERSES = {
       fermions: { u: { colour: "3", Q: "2/3", copies: n }, uᶜ: { colour: "3bar", Q: "-2/3", copies: n }, d: { colour: "3", Q: "-1/3", copies: n }, dᶜ: { colour: "3bar", Q: "1/3", copies: n }, e: { Q: -1, copies: n }, eᶜ: { Q: 1, copies: n } },
       scalars: {}, start: { at: TODAY.at, inverse: { colour: TODAY.inverse.colour, Q: 127.95 } },
     }),
+  },
+  unseen: {
+    words: "What is the dark matter?",
+    about: "Everything that we see is here, and it is less than a fifth of all matter in our universe. The rest is dark. Drag in a particle that could be it: a moon marks one that would do. Nobody knows the right answer.",
+    make: (n) => ({ name: "Our universe, looking for dark matter", group: OURS, fermions: matter(n), scalars: HIGGS, start: TODAY }),
   },
   four: {
     words: "Four colours",
@@ -168,13 +175,27 @@ export function add(u, spec, { scalar = false, id = newName(u, scalar) } = {}) {
 export function remove(u, id) {
   const out = copy(u);
   delete out[need(u, id)][id];
-  return out;
+  return loosened(out);
+}
+/** Takes the masses away that the symmetry no longer allows, as when one of a pair has changed or gone. */
+function loosened(u) {
+  for (const mass of new Set(Object.values(u.fermions).map((spec) => spec.mass).filter(Boolean))) {
+    const those = Object.entries(u.fermions).filter(([, spec]) => spec.mass === mass);
+    try {
+      theory({ group: u.group, fermions: Object.fromEntries(those) });
+    } catch (e) {
+      if (!/ mass/u.test(e.message)) throw e;
+      for (const [, spec] of those) delete spec.mass;
+    }
+  }
+  return u;
 }
 /** Changes what a field is: its representation or charge under a force by the force's name, `copies`, or `mass`. What is given as null goes. */
 export function change(u, id, what) {
   const out = copy(u);
   const spec = out[need(u, id)][id];
   for (const [key, value] of Object.entries(what)) if (value === null) delete spec[key]; else spec[key] = value;
+  if (!what.mass) loosened(out);
   theory(out);
   return out;
 }
@@ -209,7 +230,7 @@ export function removeForce(u, name) {
   delete out.group[name];
   delete out.start.inverse[name];
   for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
-  return out;
+  return loosened(out);
 }
 /** Another group for a force. A field that had the smallest representation, or its mirror image, has the new one's; any other has to be chosen again. */
 export function changeForce(u, name, kind) {
@@ -227,13 +248,14 @@ export function changeForce(u, name, kind) {
     else delete spec[name];
     if (spec.real) delete spec.real;
   }
+  loosened(out);
   theory(out);
   return out;
 }
-/** The number of families: every fermion there were `from` of now has `to` copies. */
+/** The number of families: every fermion there were `from` of now has `to` copies. One with a mass of its own is no part of a family. */
 export function families(u, from, to) {
   const out = copy(u);
-  for (const spec of Object.values(out.fermions)) if ((spec.copies ?? 1) === from) spec.copies = to;
+  for (const spec of Object.values(out.fermions)) if (!spec.mass && !spec.dark && (spec.copies ?? 1) === from) spec.copies = to;
   return out;
 }
 /** 1/α of a force at the scale where the lines start. */
@@ -333,7 +355,7 @@ function numbered(g, r) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** What lies in the tray for these forces: the simplest fields, as `{ spec, scalar }`. */
-export function tray(u, most = 7) {
+export function tray(u, most = "weak" in u.group && isU1(u.group.Y ?? "") ? 8 : 7) {
   const simple = simpleOf(u);
   const pair = (name) => { const s = smallest(u.group[name]); const m = conjugateOf(u.group[name], s); return same(s, m) ? [s] : [s, m]; };
   const out = [];
@@ -345,6 +367,7 @@ export function tray(u, most = 7) {
     for (const [w] of more.slice(0, 2)) put({ [simple[0]]: w });
   }
   if (abelianOf(u).length || !simple.length) put({});
+  if (u.group.weak === "SU(2)") put({ weak: "3" }); // the one that could be dark
   const last = simple.at(-1);
   const scalar = last ? { [simple.includes("weak") ? "weak" : last]: pair(simple.includes("weak") ? "weak" : last)[0] } : {};
   return [...out.slice(0, most - 1), { spec: scalar, scalar: true }];
@@ -356,10 +379,10 @@ const KNOWN = [ // under the three forces of our universe, as left-handed fields
 ];
 /** What a field would be in our universe, in words, or null. */
 export function known(u, id) {
-  if (u.group.colour !== "SU(3)" || u.group.weak !== "SU(2)" || !("Y" in u.group) || simpleOf(u).length !== 2) return null;
+  if (u.group.colour !== "SU(3)" || u.group.weak !== "SU(2)" || !("Y" in u.group) || simpleOf(u).filter((name) => name !== "dark").length !== 2) return null;
   const kind = kindOf(u, id);
   const spec = u[kind]?.[id];
-  if (!spec) return null;
+  if (!spec || spec.mass || String(spec.dark ?? "1") !== "1") return null; // none of ours has a mass of its own or feels a dark force
   const is = (c, w, y) => String(spec.colour ?? "1") === c && String(spec.weak ?? "1") === w && Fraction.of(spec.Y ?? 0).is(y);
   if (kind === "scalars") return is("1", "2", "1/2") || is("1", "2", "-1/2") ? "the Higgs field" : null;
   return KNOWN.find(([c, w, y]) => is(c, w, y))?.[3] ?? null;
@@ -384,11 +407,12 @@ export const WEIGHS = {
   global: ([a]) => `Matter of the smallest kind that feels the ${forceOf(a).words}, for SU(2) a doublet, counts 1, and a larger kind twice its index T. Every copy counts, and every state under the other forces, so a quark doublet in three colours counts 3. The number has to be even. No triangle shows this one: Witten found it in 1982.`,
 };
 
-/** Everything that the pictures and the panel say about a universe, as plain data. */
-export function judge(u, { top = 19 } = {}) {
+/** Everything that the pictures and the panel say about a universe, as plain data. `gravity` is one of the theories of universe-dark.js, with its number of extra `dimensions`. */
+export function judge(u, { top = 19, gravity = "einstein", dimensions = 2 } = {}) {
   const t = theory(u);
   top = Math.max(top, Math.ceil(log10(u.start.at)) + 1); // the strengths where they start are always on the chart
-  const { free, conditions } = anomalies(t);
+  const conditions = anomalies(t).conditions.filter((c) => gravity !== "none" || c.kind !== "gravity"); // that one is needed only where there are gravitons
+  const free = conditions.every((c) => c.ok);
   const b = beta(t);
   const alpha = Object.fromEntries(Object.entries(u.start.inverse).map(([name, v]) => [name, 1 / v]));
   const r = run(t, { at: u.start.at, alpha });
@@ -423,9 +447,11 @@ export function judge(u, { top = 19 } = {}) {
     const [from, to] = [Math.max(low, strong ?? -Infinity), Math.min(top + 1, landau ?? Infinity)];
     return { name, points: [from, log10(u.start.at), ...kinks.filter((k) => k > from && k < to), to].sort((x, y) => x - y).map((l) => [l, r.inverse(10 ** l)[name]]) };
   });
+  const fields = [...t.fermions.map((f) => field(f, true)), ...t.scalars.map((f) => field(f, false))].map((f) => ({ ...f, dark: darkness(f, forces) }));
+  const ends = Object.fromEntries(forces.map(({ name, strong, landau }) => [name, [strong ?? -Infinity, landau ?? Infinity]]));
+  const others = (l) => { const now = r.inverse(10 ** l); return names.filter((n) => l > ends[n][0] && l < ends[n][1]).map((n) => now[n] * (scales?.[n]?.value ?? 1)); };
   return {
-    name: u.name, free, forces, scales, meet, lines, at: log10(u.start.at), top, mixed: r.poles.some((p) => p.factor.includes(",") && p.log10 < top),
-    fields: [...t.fermions.map((f) => field(f, true)), ...t.scalars.map((f) => field(f, false))],
+    name: u.name, free, forces, scales, meet, lines, fields, gravity: gravityOf(gravity, dimensions, others), at: log10(u.start.at), top, mixed: r.poles.some((p) => p.factor.includes(",") && p.log10 < top),
     states: t.fermions.reduce((s, f) => s + f.dim * f.copies, 0),
     paired: paired(t),
     conditions: conditions.map((c) => {
@@ -522,20 +548,35 @@ export function lagrangian(j) {
       ? { ...(f.real ? around("+ ½ [", ` ${f.id}]²`) : around("+ |", ` ${f.id}|²`)), words: [f.known ? capital(f.known) : `A scalar field, ${feels(f, j.forces)}`, times].filter(Boolean).join(", ") }
       : { ...around(`+ i ${barred(f.id)} γ^μ `, ` ${f.id}`), words: [f.known ? capital(f.known) : capital(feels(f, j.forces)), times].filter(Boolean).join(", ") });
   }
+  lines.push(...massive(j.fields.filter((f) => f.copies && f.mass)));
+  if (j.fields.some(isAxion) && j.forces.some((f) => f.name === "colour")) lines.push({ math: "+ (a/f_a) (g_s^2/32π^2) G^a_{μν} G̃^{aμν}", latex: "+ \\frac{a}{f_a}\\frac{g_s^2}{32\\pi^2}G^a_{\\mu\\nu}\\tilde G^{a\\mu\\nu}", words: "What is left of Q at low energies: the axion meets the gluons" });
   if (j.fields.some((f) => f.scalar && f.copies)) {
     lines.push({ math: `− V(${j.fields.filter((f) => f.scalar && f.copies).map((f) => f.id).join(", ")})`, words: "How the scalars act on themselves: not worked out here" });
     if (j.fields.some((f) => !f.scalar && f.copies)) lines.push({ math: "− (y ψ ψ φ + h.c.)", words: "How scalars and matter meet: not worked out here" });
   }
-  return lines;
+  return [...lines, ...j.gravity.terms.map((l) => ({ ...l, gravity: true }))];
 }
-const GREEK = { μ: "\\mu ", ν: "\\nu ", γ: "\\gamma", τ: "\\tau", ψ: "\\psi", φ: "\\phi", Φ: "\\Phi", Δ: "\\Delta", Σ: "\\Sigma", ℓ: "\\ell", "∂": "\\partial", "½": "\\tfrac12 ", "¼": "\\tfrac14 ", "−": "-", "′": "'", ᶜ: "^c", "²": "^2" };
+const isAxion = (f) => f.id === "a" && f.scalar && f.real && f.copies > 0 && !f.reps.length;
+/** A line for each mass that a field has of its own: a pair shares one, and what is its own mirror image has half of one. */
+function massive(fields) {
+  const done = new Set();
+  return fields.filter((f) => !f.scalar).flatMap((f) => {
+    if (done.has(f.id)) return [];
+    const other = fields.find((o) => o.id !== f.id && !o.scalar && !done.has(o.id) && o.mass === f.mass && f.kind === "complex" && mirrors(f, o));
+    done.add(f.id);
+    if (other) done.add(other.id);
+    return [{ math: other ? `− m (${f.id} ${other.id} + h.c.)` : `− ½ m (${f.id} ${f.id} + h.c.)`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` }];
+  }).concat(fields.filter((f) => f.scalar).map((f) => ({ math: f.real ? `− ½ m^2 ${f.id}^2` : `− m^2 |${f.id}|^2`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` })));
+}
+const mirrors = (f, o) => f.dim === o.dim && Object.keys(f.charges).every((name) => f.charges[name].value === -o.charges[name].value) && f.reps.every((r) => o.reps.some((q) => q.force === r.force && q.dim === r.dim));
+const GREEK = { μ: "\\mu ", ν: "\\nu ", γ: "\\gamma", τ: "\\tau", ψ: "\\psi", φ: "\\phi", Φ: "\\Phi", χ: "\\chi", Δ: "\\Delta", Σ: "\\Sigma", ℓ: "\\ell", "∂": "\\partial", "½": "\\tfrac12 ", "¼": "\\tfrac14 ", "−": "-", "′": "'", ᶜ: "^c", "²": "^2" };
 /** The same as LaTeX, to paste. */
 export function latex(j) {
-  const line = ({ math }) => math.normalize("NFD")
+  const line = ({ math, latex: own }) => own ?? math.normalize("NFD")
     .replace(new RegExp(`(.)${MACRON}`, "gu"), "\\bar{$1}")
     .replace(/(\d+)\/(\d+)/gu, "\\tfrac{$1}{$2}")
     .replace(/[₀-₉]+/gu, (d) => `_{${[...d].map((ch) => LOWER.indexOf(ch)).join("")}}`)
     .replace("h.c.", "\\text{h.c.}")
-    .replace(/[μνγτψφΦΔΣℓ∂½¼−′ᶜ²]/gu, (ch) => GREEK[ch]).replace(/\s+/gu, " ").replace(/ \}/gu, "}");
+    .replace(/[μνγτψφΦχΔΣℓ∂½¼−′ᶜ²]/gu, (ch) => GREEK[ch]).replace(/\s+/gu, " ").replace(/ \}/gu, "}");
   return `\\begin{aligned}\n\\mathcal{L} ={}& ${lagrangian(j).map(line).join(" \\\\\n& ")}\n\\end{aligned}`;
 }
