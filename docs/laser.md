@@ -26,6 +26,20 @@ Hence the threshold is $`I_\mathrm{th} = I_0\,e^{(g_\mathrm{th} + b(\lambda - \l
 \frac{P_2}{P_1} = \frac{(1 - R_2)\sqrt{R_1}}{(1 - R_1)\sqrt{R_2}} .
 ```
 
+## One photon becomes two
+
+The strip under the bench looks inside the gain, atom by atom. The pump lifts atoms. A lifted atom falls after a while and gives a photon that goes anywhere. If a photon of the right colour passes first, the atom may fall right then, and its photon has the same direction, frequency and phase. This is stimulated emission, and it is what the letters of *laser* say: light amplification by stimulated emission of radiation.
+
+[`demos/parts/lasing.js`](../demos/parts/lasing.js) plays this by chance, with 72 atoms. A photon that passes near a lifted atom makes it fall with the probability $q$, and the front mirror lets out 60%. With $N$ lifted atoms of which a photon passes a share $c = 0.4$, a round trip multiplies the light by about $e^{2Ncq}$ and by $1 - 0.6$ at the mirror. $q$ is chosen so that twelve lifted atoms just make good the loss:
+
+```math
+2\cdot12\,c\,q = -\ln(1 - 0.6).
+```
+
+Nothing else about lasers is put in, and a threshold comes out. Below twelve the avalanches die. Above, the light grows until it empties the atoms as fast as they are lifted, and their number stays near twelve however hard they are pumped.
+
+The strip shares one number with the laser on the bench, how many times above threshold it is, drawn as $`1 + 1.6\tanh\frac{r - 1}{1.6}`$ from threshold on, so that there are never too many photons to see. Everything else is scaled to be seen: a real crystal has $10^{14}$ lifted atoms or more, light crosses it in less than a tenth of a nanosecond, and a mirror lets out a few per cent. With so few atoms the light flickers far more than a real laser's. Atoms that take light away are left out: this is a laser of four levels, whose lower level is always empty. In a chip the atoms stand for pairs of an electron and a hole.
+
 ## A chip with a mirror outside
 
 This is the heart of every ECDL, short for extended-cavity diode laser. Light leaves the chip, comes back from a grating or a mirror, and meets the light inside. Seen from inside the chip, its front end $r_2$ and what stands outside, $r_x$, are one mirror. Adding up all the ways to and fro between them gives
@@ -205,7 +219,7 @@ These are usual values or our choice, with no single source: $\alpha = 4$, $`n_\
 
 ## What is checked
 
-[In Lean](proofs.md#a-laser-made-of-parts): the mirror made of two, $1/F$, the turned beam, the stability of two mirrors and the beam that returns, that a crystal and a fibre settle in exactly one way, the threshold, and the swings after switching on. [SymPy](../tests/symbolic/laser.py) derives the formulas again and compares them with what the lab gives, and [the Wolfram Language](../tests/symbolic/laser.wls) finds them by other routes. [The lab's tests](../tests/js/demos/laser.test.mjs) hold it against the published lasers above, and its search for modes against a finer one. The width of the line by chance is taken from the literature.
+[In Lean](proofs.md#a-laser-made-of-parts): the mirror made of two, $1/F$, the turned beam, the stability of two mirrors and the beam that returns, that a crystal and a fibre settle in exactly one way, the threshold, and the swings after switching on. [SymPy](../tests/symbolic/laser.py) derives the formulas again and compares them with what the lab gives, and [the Wolfram Language](../tests/symbolic/laser.wls) finds them by other routes. [The lab's tests](../tests/js/demos/laser.test.mjs) hold the strip of atoms against what a laser does below and above threshold. They hold the rest against the published lasers above, and its search for modes against a finer one. The width of the line by chance is taken from the literature.
 
 ## Use it elsewhere
 

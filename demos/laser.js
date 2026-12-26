@@ -5,6 +5,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { canvas } from "./kit/pictures.js";
 import { signed } from "./kit/draw.js";
 import { C, CHIPS, CRYSTALS, fibre, isChip, jitter, laser, littrow, smeared, swings, switchOn, tapered } from "./parts/laser.js";
+import { Lasing } from "./parts/lasing.js";
 import { MARKS, chart, draw, hand } from "./parts/laser-view.js";
 
 const { abs, exp, floor, log10, max, min, round, sqrt } = Math;
@@ -44,6 +45,7 @@ export class Bench {
   #known = {};
   constructor(params, { random = Math.random } = {}) {
     this.random = random;
+    this.inside = new Lasing(random);
     this.p = params;
     this.temp = params.temp;
     partsOf(params).forEach((name, k) => this.born.set(name, 0.12 + 0.24 * k));
@@ -101,7 +103,9 @@ export class Bench {
       this.t = (this.ticks + 1) * TICK;
       this.#look();
       this.t = at;
-      const { is, p } = this;
+      const { is, p, up } = this;
+      // Between mirrors that hold no beam the atoms are lifted all the same.
+      this.inside.step(TICK, is.why ? 2 * up * (p.pump > 0) : is.over, is.why ? [p.mirror !== "none" && is.why === "open", p.end !== "none" && is.why === "open"] : [true, true]);
       const quick = jitter(is.moves, this.noise);
       this.trace.push([(this.ticks + 1) * TICK, is.works ? is.nu + is.moves.temp * (p.warmth / 1000) * this.slow + quick * fast : null, is.power, is.spacing]);
       if (this.trace.length > KEEPS) this.trace.shift();
@@ -174,7 +178,7 @@ export class Bench {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
       quantum: is.quantum, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
       mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
-      warmer: is.warmer, peak: is.peak, swing, graph, start,
+      inside: p.inside === "on" ? this.inside.frame() : null, warmer: is.warmer, peak: is.peak, swing, graph, start,
       parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
       wide: this.#once("wide", this.key, () => this.#wide()),
       lines: this.#once("lines", this.key, () => near(is)),
@@ -253,7 +257,7 @@ export default define({
   tab: "Build a laser",
   kind: "games",
   line: "Snap gain, mirrors and a grating together, line them up, and tune the light.",
-  thumb: { from: 0, to: 9, seconds: 9, width: 640, params: { scan: 0.4 } },
+  thumb: { from: 3, to: 12, seconds: 9, width: 640, params: { scan: 0.4 } },
   groups: [["parts", "Parts"], ["tune", "Controls"], ["amp", "Amplifier"]],
   params: {
     gain: choice("Gain", GAINS, "diode", { group: "parts", brings: (v) => BRINGS[v] }),
@@ -279,6 +283,7 @@ export default define({
     feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} W`, when: (p) => p.amp === "fibre" }),
     fibre: range("Length of the fibre", [0.5, 20, 0.1], 3, { ...typed, unit: "m", group: "amp", text: (v) => `${digits(v)} m`, when: (p) => p.amp === "fibre" }),
     graph: choice("On the right", [["trace", "Frequency in time"], ["power", "Power against pump"], ["start", "Just after switching on"]], "trace", { group: "parts" }),
+    inside: choice("Look inside the gain", [["on", "Yes"], ["off", "No"]], "on", { group: "parts", look: true }),
     aim: choice("Mark a line of", [["none", "Nothing"], ["rb", "Rubidium, 780 nm"], ["he", "Helium, 1083 nm"]], DIODE.aim, { group: "parts", look: true }),
     hiss: range("Noise of the current", [0, 5000, 1], 100, { ...typed, unit: "nA", advanced: true, text: (v) => `${digits(v)} nA`, when: chips, note: "Its standard deviation. A quiet driver stays under some 100 nA." }),
     shake: range("Shaking of the cavity", [0, 100, 0.1], 2, { ...typed, unit: "pm", advanced: true, text: (v) => `${digits(v)} pm`, note: "How much sound and vibration change its length, as a standard deviation. 2 pm is what the usual width of 100 kHz comes to." }),
@@ -307,7 +312,7 @@ export default define({
     "Ti:sapphire, tuned by a filter": made("tisa", { mirror: "curved", end: "coupler", filter: "on" }, { tune: 850, pass: 1, through: 2, graph: "power" }),
   },
   clock: { unit: "s", pace: () => 1, step: 0.5, rest: null },
-  still: 9,
+  still: 12,
   shape: "desk",
   backends: ["js"],
   simulate: (p, { random }) => new Bench(p, { random }),
@@ -323,7 +328,7 @@ export default define({
     chart: canvas(chart, { label: "Output power against current or pump light" }),
   },
   words: [
-    "Drag parts from the tray onto the bench, or tap them. Drag a part back to take it off. Pull the far mirror along the rail to change the length, and its round knob to turn it. The two boxes with numbers go up and down as you pull them.",
+    "Drag parts from the tray onto the bench, or tap them. Drag a part off the bench to take it away. Pull the far mirror along the rail to change the length, and its round knob to turn it. The boxes with numbers go up and down as you pull them.",
     STORY,
     "A laser needs two things: something that gives light more than it takes, and mirrors that send the light through it again and again. Everything else on this bench decides which colour, how pure and how much.",
   ],
@@ -359,6 +364,7 @@ export default define({
     };
   },
   notes: [
+    ["Stimulated emission", "The strip under the bench looks inside the gain, slowed down and with a few dozen atoms in place of a great many. The pump lifts atoms, which are drawn filled. A lifted atom falls after a while and gives a photon that goes anywhere. But if a photon passes by first, the atom may fall right then, and its photon goes the same way and swings in step: one has become two. The mirrors send them through again. Below threshold such an avalanche dies out, because the front mirror lets out more than is added. Above it the light grows until it empties the atoms as fast as the pump fills them. Count the lifted ones: past threshold there are hardly more, and all the rest of the pump goes into light."],
     ["Which wavelength wins", "Light in a cavity has to be in step with itself after a round trip, which leaves only a comb of frequencies, its modes. Each needs some gain to make good its losses. The first graph has both curves: the gain there is, and the gain it takes. They touch where the laser runs. A grating or a filter makes a dip in what it takes, and turning it moves the dip."],
     ["The chip and the space outside", "In an ECDL light goes round in the chip and also out to the grating and back. The front of the chip and the grating act together as one mirror whose reflectivity goes up and down with the frequency. That is why it jumps: at some point another mode needs less gain. A chip with a coated front jumps less."],
     ["Temperature and current", "A warmer chip is longer for the light, so each mode slides to the red, by 30 GHz a kelvin at 780 nm. The top of the gain moves four times as fast, so now and then the next mode takes over. More current warms the chip too, and that moves a bare diode by 3 GHz a milliampere. With a grating it moves only a twentieth of that."],

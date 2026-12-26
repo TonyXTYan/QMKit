@@ -4,6 +4,7 @@
 import { axes, even, round as upTo } from "../kit/axes.js";
 import { SANS, disc, polyline, signed } from "../kit/draw.js";
 import { C, isChip, littrow } from "./laser.js";
+import { FIELD } from "./lasing.js";
 
 const { PI, abs, cos, exp, floor, hypot, log, log10, max, min, round, sin, sqrt } = Math;
 const clamp = (v, a, b) => min(max(v, a), b);
@@ -25,6 +26,8 @@ export const fits = (id, gain) => {
   if (["filter", "coupler", "grating"].includes(id)) return gain !== "dfb";
   return true;
 };
+/** Why it has none, in a few words, or null. */
+export const why = (id, gain) => (fits(id, gain) ? null : id === "back" ? "Only a crystal needs this one" : id === "lens" || id === "eye" ? (gain === "dfb" ? "This diode needs nothing outside" : "Only a chip needs this one") : "This diode has its own grating inside");
 /** Whether it stands there. */
 export const used = (id, p) => fits(id, p.gain) && (id === "lens" || id === "filter" ? p[id] === "on" : id === "back" ? p.mirror !== "none" : TRAY.find(([it]) => it === id)[1] === "gain" ? p.gain === id : p.end === id || p.amp === id);
 /** The settings that put a part on the bench, or take it off again. */
@@ -43,23 +46,24 @@ export function layout({ w, h, head = 0, room = 0, hands }) {
   const slim = w < 640;
   const rows = slim ? 2 : 1;
   const tray = hands ? (slim ? 74 : 56) : 0;
-  const bench = clamp((high - tray) * (slim ? 0.46 : 0.5), 96, 300);
+  const deep = high > (hands ? 420 : 340); // room for a look inside the gain
+  const bench = clamp((high - tray) * (deep ? 0.6 : slim ? 0.46 : 0.5), 96, 380);
   const under = top + bench + tray + (tray ? 8 : 4);
   const left = bottom - under;
   const n = w >= 820 ? 3 : 2;
   const gap = 10;
   const each = (w - 16 - gap * (n - 1)) / n;
-  return { bench: [8, top, w - 16, bench], tray: tray ? [8, top + bench + 4, w - 16, tray] : null, rows, slim, graphs: left > 60 ? Array.from({ length: n }, (_, i) => [8 + i * (each + gap), under, each, left]) : [] };
+  return { deep, bench: [8, top, w - 16, bench], tray: tray ? [8, top + bench + 4, w - 16, tray] : null, rows, slim, graphs: left > 60 ? Array.from({ length: n }, (_, i) => [8 + i * (each + gap), under, each, left]) : [] };
 }
 const SPAN = (gain) => (isChip(gain) ? [5, 200] : [20, 500]);
 const along = (p) => { const [a, b] = SPAN(p.gain); return clamp(log(p.length / a) / log(b / a), 0, 1); };
 /** Where each part of the bench stands: its middle and half its size. The gain chip has its cavity on the left, because its beam comes out at the back. */
 export function stand(state) {
   const { params: p } = state;
-  const { bench: [x, y, w, h], slim } = layout(state);
+  const { bench: [x, y, w, h], slim, deep } = layout(state);
   const at = (f) => x + f * w;
-  const mid = y + h * (slim ? 0.44 : 0.47);
-  const s = clamp(h / 200, 0.55, 1.15) * (w < 480 ? 0.85 : 1);
+  const s = clamp((deep ? h * 0.7 : h) / 200, 0.55, 1.15) * (w < 480 ? 0.85 : 1);
+  const mid = deep ? y + max(h * 0.27, 66 * s + 12) : y + h * (slim ? 0.44 : 0.47);
   const far = along(p);
   const out = { s, mid, mirrored: p.gain === "chip", rail: mid + 34 * s, places: {} };
   const put = (name, f, half = 14) => { out.places[name] = { x: at(f), y: mid, half: half * s }; };
@@ -84,6 +88,14 @@ export function stand(state) {
   put("amp", 0.76, 26);
   out.places.amp.y = out.level;
   return out;
+}
+/** The strip under the rail that looks inside the gain, as [x, y, w, h], or null if there is no room. */
+function window_(state) {
+  const { bench: [x, y, w, h], deep, slim } = layout(state);
+  if (!deep) return null;
+  const { rail } = stand(state);
+  const [top, bottom] = [rail + (slim ? 24 : 40), y + h - (slim ? 22 : 26) - 12];
+  return bottom - top > 44 ? [x, top, w, bottom - top] : null;
 }
 /** The boxes of the controllers under the gain, as { id: [x, y, w, h] }. */
 function boxes(state) {
@@ -238,6 +250,8 @@ export function draw(c, state) {
   const { params: p, theme, keep } = state;
   const { graphs } = layout(state);
   drawBench(c, state);
+  drawInside(c, state);
+  drawSocket(c, state);
   if (state.hands) drawTray(c, state);
   c.font = `12px ${SANS}`;
   const last = p.graph === "power" ? power : p.graph === "start" ? starting : strip;
@@ -246,10 +260,34 @@ export function draw(c, state) {
   // What a hand carries.
   const held = keep.held;
   if (held?.part && held.away) {
-    c.globalAlpha = 0.85;
     part(c, held.part, held.x, held.y, 1, theme);
-    c.globalAlpha = 1;
+    const say = held.no ? held.no : !held.fresh && !onBench(state, held) ? "Let go to take it away" : null;
+    if (say) {
+      const wide = 6.6 * say.length + 16;
+      const [bx, by] = [clamp(held.x - wide / 2, 4, max(state.w - wide - 4, 4)), held.y - 50];
+      box(c, bx, by, wide, 22, 5, theme.plate, theme.soft, 1);
+      label(c, theme, say, bx + wide / 2, by + 15, { align: "center" });
+    }
   }
+}
+const onBench = (state, at) => { const [x, y, w, h] = layout(state).bench; return inside(at, [x, y, w, h], 8); };
+/** Where the part in the hand goes: its place, marked, and brighter once it is let go there. */
+function drawSocket(c, state) {
+  const { keep, theme, params: p } = state;
+  const held = keep.held;
+  if (!held?.part || !held.away || held.no) return;
+  const { places, s, rail, mid } = stand({ ...state, params: held.fresh ? { ...p, ...putting(held.part, p) } : p });
+  const at = places[nameOf(held.part)];
+  if (!at) return;
+  const over = onBench(state, held);
+  const y = nameOf(held.part) === "amp" ? at.y : mid;
+  const colour = over ? theme.apart[2] : theme.soft;
+  c.globalAlpha = over ? 0.55 : 0.25;
+  part(c, held.part, at.x, y, s, theme, { way: held.part === "back" || p.gain === "chip" ? -1 : 1 });
+  c.globalAlpha = 1;
+  const half = at.half + 8 * s;
+  box(c, at.x - half, y - 24 * s, 2 * half, 48 * s, 6, null, colour, over ? 2 : 1.2);
+  polyline(c, [[at.x, y + 24 * s], [at.x, rail]], colour, 1.2, [3, 3]);
 }
 function label(c, theme, words, x, y, { style = theme.ink, align = "left", font = `12px ${SANS}` } = {}) {
   c.font = font;
@@ -381,6 +419,82 @@ function drawBench(c, state) {
     label(c, theme, reads, bx + bw / 2, by + bh / 2 + 4, { align: "center", font: `${slim ? 11 : 12}px ${SANS}` });
   }
   if (end && !slim) label(c, theme, `${+p.length.toPrecision(3)} mm`, end.x, rail + 18, { align: "center", style: theme.soft });
+}
+/** A photon: a short wave that swings with its place, so that two at one place are in step. */
+function packet(c, x, y, long, high, way, colour, width = 1.5) {
+  const points = [];
+  for (let i = 0; i <= 14; i++) {
+    const u = i / 7 - 1;
+    points.push([x + u * long, y - high * exp(-3 * u * u) * cos(3 * PI * u)]);
+  }
+  polyline(c, points, colour, width);
+  const tip = x + way * (long + 1);
+  polyline(c, [[tip - way * 4, y - 3], [tip, y], [tip - way * 4, y + 3]], colour, width);
+}
+/** Inside the gain: atoms that the pump lifts, light that makes them fall, and mirrors that send it back. */
+function drawInside(c, state) {
+  const at = window_(state);
+  const { frame: f, theme, params: p } = state;
+  if (!at || !f.inside) return;
+  const [x, y, w, h] = at;
+  const { places } = stand(state);
+  const { rail } = stand(state);
+  const { slim } = layout(state);
+  const [, light, green] = theme.apart;
+  const it = f.inside;
+  // From the gain on the bench down to the strip.
+  const g = places.gain;
+  if (!slim) {
+    c.globalAlpha = 0.12;
+    shape(c, [[g.x - g.half * 0.6, rail + 3], [g.x + g.half * 0.6, rail + 3], [x + w, y], [x, y]], theme.soft, null);
+    c.globalAlpha = 1;
+  }
+  box(c, x, y, w, h, 6, theme.well, theme.line, 1);
+  const X = (v) => x + v * w;
+  const Y = (v) => y + 5 + v * (h - 10);
+  const size = clamp(h / 24, 2.4, 4.6);
+  cut(c, at, () => {
+    c.globalAlpha = 0.07;
+    shape(c, [[X(FIELD.from), y], [X(FIELD.to), y], [X(FIELD.to), y + h], [X(FIELD.from), y + h]], green, null);
+    c.globalAlpha = 1;
+    for (const [ax, ay, up, age, by] of it.atoms) {
+      const [px, py] = [X(ax), Y(ay)];
+      if (up) {
+        if (age < 0.25) polyline(c, [[px, py + 16 * (1 - age / 0.25) + size], [px, py + size]], green, 1.4); // the pump
+        disc(c, px, py, size, green);
+      } else {
+        if (by === 2 && age < 0.35) { // light made it fall
+          c.globalAlpha = 1 - age / 0.35;
+          disc(c, px, py, size + 14 * age * (size / 3), null, light, 1.6);
+          c.globalAlpha = 1;
+        }
+        disc(c, px, py, size * 0.8, null, theme.mid, 1.2);
+      }
+    }
+    for (const [sx, sy, dx, dy, age] of it.strays) {
+      c.globalAlpha = 0.7 * (1 - age / 0.7);
+      const [px, py] = [X(sx) + dx * age * 90, Y(sy) + dy * age * 90];
+      polyline(c, [[px, py], [px + dx * 9, py + dy * 9]], light, 1.2);
+    }
+    c.globalAlpha = 1;
+    const long = slim ? 9 : 13;
+    for (const [px, py, way, , gone] of it.photons) {
+      c.globalAlpha = gone ? 0.95 : 0.85;
+      packet(c, X(px), Y(py), long, min(h * 0.06, 6), way, light);
+    }
+    c.globalAlpha = 1;
+    const dead = f.why === "unstable" || f.why === "blind";
+    const [behind, before] = f.kind === "chip" ? [true, true] : [p.mirror !== "none" && !dead, p.end !== "none" && !dead];
+    if (behind) shape(c, [[X(FIELD.back) - 5, y + 3], [X(FIELD.back), y + 3], [X(FIELD.back), y + h - 3], [X(FIELD.back) - 5, y + h - 3]], theme.strong, null);
+    if (before) {
+      c.globalAlpha = 0.55;
+      shape(c, [[X(FIELD.front), y + 3], [X(FIELD.front) + 4, y + 3], [X(FIELD.front) + 4, y + h - 3], [X(FIELD.front), y + h - 3]], theme.strong, null);
+      c.globalAlpha = 1;
+    }
+  });
+  const words = slim ? "Inside the gain, slowed down" : "Inside the gain, slowed down: a photon that passes a lifted atom makes it give another like itself";
+  label(c, theme, words, x + 2, y - 6, { style: theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
+  label(c, theme, slim ? `lifted ${it.lifted}, needed ${FIELD.needed}` : `lifted ${it.lifted}, threshold ${FIELD.needed}`, x + w - 2, y - 6, { align: "right", style: it.lifted >= FIELD.needed ? green : theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
 }
 /** Radius and sideways place of the beam between two mirrors, at even distances. */
 function envelope(f, p) {
@@ -616,17 +730,17 @@ const settle = (v, digits) => +v.toFixed(digits);
 export const hand = {
   scroll: "free",
   cursor: "default",
-  down(at, state, view) {
+  down(at, state) {
     const it = under(state, at);
     if (!it) return false;
     const { params: p, keep } = state;
-    if (it.tray && !fits(it.tray, p.gain)) return "loose";
+    const part = it.tray ?? it.part;
     keep.held = {
-      ...it, from: at, x: at.x, y: at.y, away: false, moved: false,
-      ...(it.tray ? { part: it.tray, fresh: true } : {}), start: it.knob ? (it.knob === "end" ? p.tilt : p.tilt1) : it.box ? p[it.box] : p.length,
+      ...it, part, fresh: Boolean(it.tray), no: it.tray ? why(it.tray, p.gain) : null, from: at, x: at.x, y: at.y, away: false, moved: false,
+      start: it.knob ? (it.knob === "end" ? p.tilt : p.tilt1) : it.box ? p[it.box] : p.length,
     };
-    if (it.name) keep.held.name = null; // it stays drawn in its place until it is pulled off
     keep.held.on = it.name ?? null;
+    keep.held.name = null; // it stays drawn in its place until it is pulled off
     return true;
   },
   move(at, state, view) {
@@ -641,32 +755,26 @@ export const hand = {
       const [step, digits] = NUMBERS[it.box];
       view.set({ [it.box]: settle(max(it.start + (abs(dy) > abs(dx) ? -dy : dx) * step, 0), digits) });
     } else if (it.fresh) it.away = it.moved;
-    else if (it.on) {
-      const pulled = abs(dy) > 34;
-      if (it.on === "end" && !pulled && !it.away) {
-        const { bench: [, , w] } = layout(state);
-        const [a, b] = SPAN(p.gain);
-        const way = p.gain === "chip" ? -1 : 1;
-        view.set({ length: settle(clamp(it.start * (b / a) ** ((way * dx) / (0.2 * w)), a, b), 1) });
-      } else if (pulled && it.on !== "gain") {
-        it.away = true;
-        it.name = it.on;
-      } else if (it.away && !pulled) { it.away = false; it.name = null; }
-    }
+    else if (it.on === "end" && abs(dy) <= 26 && onBench(state, at)) { // along the rail: the length
+      Object.assign(it, { away: false, name: null });
+      const { bench: [, , w] } = layout(state);
+      const [a, b] = SPAN(p.gain);
+      const way = p.gain === "chip" ? -1 : 1;
+      if (it.moved) view.set({ length: settle(clamp(it.start * (b / a) ** ((way * dx) / (0.2 * w)), a, b), 1) });
+    } else if (it.moved) Object.assign(it, { away: true, name: it.on }); // it goes with the hand
   },
   up(at, state, view) {
     const { params: p, keep } = state;
     const it = keep.held;
     keep.held = null;
-    if (!it) return;
+    if (!it || it.knob || it.box) return;
+    const there = onBench(state, at);
     if (it.fresh) {
-      const { bench } = layout(state);
-      const tap = !it.moved;
-      if (tap) {
-        const on = used(it.part, p);
-        if (!on || nameOf(it.part) !== "gain") view.set(putting(it.part, p, !on));
-      } else if (inside(at, bench, 6)) view.set(putting(it.part, p));
-    } else if (it.away) view.set(putting(it.part, p, false));
+      if (it.no) return;
+      const on = used(it.part, p);
+      if (it.moved) { if (there) view.set(putting(it.part, p)); }
+      else if (!on || nameOf(it.part) !== "gain") view.set(putting(it.part, p, !on));
+    } else if (it.away && !there && it.on !== "gain") view.set(putting(it.part, p, false));
   },
   cancel(at, { keep }) { keep.held = null; },
   over(at, state) {

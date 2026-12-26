@@ -4,11 +4,13 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { $, parse, run as pass, settle } from "../page.mjs";
 import { Bench, advice, inUnits, partsOf } from "../../../demos/laser.js";
-import { run } from "../../../demos/index.js";
+import { mount, run } from "../../../demos/index.js";
 import { defaults } from "../../../demos/kit/define.js";
 import { still } from "../../../demos/kit/still.js";
 import { randomFrom } from "../../../demos/kit/run.js";
+import { CHANCE, FIELD, Lasing, eased } from "../../../demos/parts/lasing.js";
 import * as L from "../../../demos/parts/laser.js";
 import { TRAY, fits, hand, layout, putting, stand, used } from "../../../demos/parts/laser-view.js";
 
@@ -235,6 +237,42 @@ test("the curve of power shows where light starts, also from below", () => {
   assert.ok(points.at(-1)[1] > 0.02);
 });
 
+// --- atom by atom -------------------------------------------------------------------------------------------------------------------------------
+const watched = (over, mirrors = [true, true], seconds = 80) => {
+  const it = new Lasing(randomFrom(3));
+  let [lifted, photons, n] = [0, 0, 0];
+  for (let i = 0; i < seconds * 30; i++) {
+    it.step(1 / 30, over, mirrors);
+    if (i > 600) { n++; lifted += it.lifted; photons += it.photons.length; }
+  }
+  return { lifted: lifted / n, photons: photons / n, made: it.made };
+};
+test("a few dozen atoms lase as a laser does: past threshold more pump makes more light and lifts hardly more atoms", () => {
+  const [low, just, high] = [watched(0.5), watched(1.5), watched(4)];
+  near(low.lifted, 6, 1);
+  assert.ok(low.made[0] < 0.4 * low.made[1], "below threshold most light comes by chance");
+  assert.ok(high.photons > 2 * just.photons && high.photons > 10 * low.photons);
+  assert.ok(high.lifted < 1.25 * FIELD.needed && just.lifted > 0.75 * FIELD.needed);
+  assert.ok(high.made[0] > 1.5 * high.made[1]);
+  assert.ok(watched(4, [false, false]).photons < 0.5 * high.photons, "without mirrors the light leaves at once");
+});
+test("a stimulated photon goes the way of the one that made it, from the same place", () => {
+  const it = new Lasing(randomFrom(5));
+  let seen = 0;
+  for (let i = 0; i < 1200; i++) {
+    const was = it.made[0];
+    it.step(1 / 30, 3, [true, true]);
+    const fresh = it.photons.filter((p) => !p.chance);
+    if (it.made[0] > was) for (const p of fresh.slice(-(it.made[0] - was))) { seen++; assert.ok(it.photons.some((q) => q !== p && q.way === p.way && Math.abs(q.x - p.x) < 1e-9)); }
+  }
+  assert.ok(seen > 20);
+});
+test("at threshold as many atoms are lifted as make good a round trip", () => {
+  near(2 * FIELD.needed * 2 * FIELD.near * CHANCE, -Math.log(1 - FIELD.out), 1e-12);
+  assert.equal(eased(0.8), 0.8);
+  assert.ok(eased(30) < 2.7);
+});
+
 // --- by hand -----------------------------------------------------------------------------------------------------------------------------------
 /** A state as the kit gives it to a hand, and a view that keeps what was set. */
 const table = (params) => {
@@ -268,18 +306,54 @@ test("a part goes on when it is dragged from the tray or tapped, and off when it
   assert.equal(state.params.amp, "taper");
   drag(state, view, inTray(state, "coupler"), on);
   assert.equal(state.params.end, "coupler");
-  drag(state, view, inTray(state, "eye"), { x: 2, y: 618 });
+  drag(state, view, inTray(state, "eye"), { x: 500, y: 600 });
   assert.equal(state.params.end, "coupler", "dropped beside the bench it goes back");
   const lens = stand(state).places.lens;
-  drag(state, view, { x: lens.x, y: lens.y }, { x: lens.x, y: lens.y + 90 });
+  drag(state, view, { x: lens.x, y: lens.y }, { x: lens.x + 70, y: lens.y + 20 });
+  assert.equal(state.params.lens, "on", "let go on the bench it goes back to its place");
+  drag(state, view, { x: lens.x, y: lens.y }, { x: lens.x, y: 500 });
   assert.equal(state.params.lens, "off");
+});
+test("the same on a page: a pointer takes parts from the tray that is drawn, and pulls them off again", async () => {
+  parse('<body><div id="a"></div></body>');
+  const view = mount($("a"), "laser", { seed: 2, buttons: true });
+  settle([$("a")]);
+  await pass(5);
+  const { canvas, room, head, keep } = view.main;
+  const state = () => ({ params: view.params, frame: view.shown.frame, w: canvas.clientWidth, h: canvas.clientHeight, hands: true, room, head, keep: {} });
+  const go = async (...way) => {
+    const at = ({ x, y }) => ({ clientX: x, clientY: y, pointerId: 1, pointerType: "mouse", button: 0 });
+    canvas.fire("pointerdown", at(way[0]));
+    for (const to of way.slice(1)) { canvas.fire("pointermove", at(to)); await pass(1); }
+    canvas.fire("pointerup", at(way.at(-1)));
+    await pass(3);
+  };
+  const { bench: [x, y, w, h] } = layout(state());
+  const on = { x: x + w * 0.6, y: y + h * 0.4 };
+  await go(inTray(state(), "filter"), { x: 90, y: 80 }, on);
+  assert.equal(view.params.filter, "on");
+  await go(inTray(state(), "ndyag"), { x: 90, y: 80 }, on);
+  assert.equal(view.params.gain, "ndyag");
+  await go(inTray(state(), "back"), { x: 90, y: 80 }, on);
+  assert.equal(view.params.mirror, "flat");
+  const { filter } = stand(state()).places;
+  await go(filter, { x: filter.x + 9, y: filter.y + 30 }, { x: filter.x, y: 190 });
+  assert.equal(view.params.filter, "off");
+  assert.equal(keep.held, null);
+  view.destroy();
 });
 test("a crystal has no place for a lens, and a chip none for a mirror behind it", () => {
   assert.deepEqual(TRAY.map(([id]) => id).filter((id) => !fits(id, "ndyag")), ["lens", "eye"]);
   assert.deepEqual(TRAY.map(([id]) => id).filter((id) => !fits(id, "diode")), ["back"]);
   for (const [id] of TRAY) for (const gain of ["diode", "ndyag", "dfb"]) if (fits(id, gain)) assert.ok(used(id, { ...own, gain, ...putting(id, { ...own, gain }) }), id);
   const [state, view] = table(set("Nd:YAG between two mirrors"));
-  assert.equal(hand.down(inTray(state, "lens"), state, view), "loose");
+  const { bench: [x, y, w, h] } = layout(state);
+  const before = { ...state.params };
+  hand.down(inTray(state, "lens"), state, view);
+  hand.move({ x: x + w / 2, y: y + h / 2 }, state, view);
+  assert.match(state.keep.held.no, /Only a chip/, "it comes along, and says why it has no place");
+  hand.up({ x: x + w / 2, y: y + h / 2 }, state, view);
+  assert.deepEqual(state.params, before);
 });
 test("the far mirror slides along the rail, and the arrow keys tune and turn", () => {
   const [state, view] = table(set(ECDL));
