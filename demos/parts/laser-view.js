@@ -492,7 +492,7 @@ function drawInside(c, state) {
       c.globalAlpha = 1;
     }
   });
-  const words = slim ? "Inside the gain, slowed down" : "Inside the gain, slowed down: a photon that passes a lifted atom makes it give another like itself";
+  const words = w < 800 ? "Inside the gain, slowed down" : "Inside the gain, slowed down: a photon that passes a lifted atom makes it give another like itself";
   label(c, theme, words, x + 2, y - 6, { style: theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
   label(c, theme, slim ? `lifted ${it.lifted}, needed ${FIELD.needed}` : `lifted ${it.lifted}, threshold ${FIELD.needed}`, x + w - 2, y - 6, { align: "right", style: it.lifted >= FIELD.needed ? green : theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
 }

@@ -7986,7 +7986,7 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *              `floor(x, y)` for the place on the floor of a 3D picture, and the view, to `act` on or `set`. What they return false for goes on to
  *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page, and
  *              `scroll: "free"` does so too, but not for a stroke that `down` took hold with, unless `down` returns "loose": a
- *              press that may still become a scroll. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there if hands are allowed at all
+ *              press that may still become a scroll. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
@@ -31438,6 +31438,111 @@ function fibre({ seed, pump, lambda, length, core = 10e-6, clad = 125e-6, takes 
 return { C, H, Q, CHIPS, CRYSTALS, isChip, tilted, littrow, gratingWidth, compound, CLEAR_FILTER, chipLaser, stability, cavityMode, wander, shared, evenly, crystalLaser, laser, smeared, jitter, hopFree, switchOn, swings, TAPER, tapered, ytterbium, YB_LIFE, fibre };
 })();
 
+// demos/parts/lasing.js
+const m_demos_parts_lasing_js = (() => {
+// Light amplified by stimulated emission, atom by atom: a few dozen atoms between two mirrors, slowed down until each step can be seen. Nothing here draws.
+//
+// It is a game of chance with the rates of a laser of four levels. The pump lifts atoms. A lifted atom falls by itself after a while and gives a photon in any direction, or a photon that passes by makes
+// it fall, and then there are two, alike in direction and in step. The mirrors send the light back through, and the front one lets some of it out. The numbers of atoms and photons are far smaller than in
+// any laser, so it flickers more. What it shares with the laser on the bench is how far that is above threshold.
+
+const { abs, cos, exp, floor, log, max, min, PI, sin, tanh } = Math;
+
+const FIELD = Object.freeze({
+  atoms: 72, needed: 12, // lifted at threshold
+  lives: 1.5, // s, before an atom falls by itself
+  speed: 0.7, // of light, in widths of the picture a second
+  back: 0.04, front: 0.88, // where the mirrors stand
+  from: 0.09, to: 0.83, // the gain between them
+  out: 0.6, // the share that the front mirror lets through
+  near: 0.2, // how close a photon has to pass, in heights
+  aims: 0.2, // the share of the light by chance that is counted as going along the beam
+  most: 140,
+});
+const { atoms: N, needed, lives, speed, back, front, from, to, out, near, aims, most } = FIELD;
+/** The chance that a photon makes a lifted atom fall as it passes: such that `needed` lifted atoms make good what a round trip loses. */
+const CHANCE = -log(1 - out) / (2 * needed * 2 * near);
+/** How far above threshold it is drawn, for a laser that is `r` times above. Far above, there would be too many photons to see one. */
+const eased = (r) => (r <= 1 ? max(r, 0) : 1 + 1.6 * tanh((r - 1) / 1.6));
+
+class Lasing {
+  time = 0;
+  photons = []; // { x, y, way, chance: whether it came by chance }
+  strays = []; // light by chance that leaves sideways: { x, y, dx, dy, age }
+  made = [0, 0, 0]; // by a passing photon, by chance, let out
+  constructor(random = Math.random) {
+    this.random = random;
+    // Spread evenly with some disorder, so that none lie on top of each other.
+    const [across, down] = [18, N / 18];
+    this.atoms = Array.from({ length: N }, (_, i) => ({
+      x: from + ((i % across) + 0.5 + 0.7 * (random() - 0.5)) * ((to - from) / across), y: 0.1 + 0.8 * ((floor(i / across) + 0.5 + 0.7 * (random() - 0.5)) / down), up: false, since: -9, fell: -9, by: 0,
+    }));
+  }
+  get lifted() {
+    return this.atoms.reduce((n, a) => n + a.up, 0);
+  }
+  /** `over`: how far above threshold it is pumped. `mirrors`: whether the back and the front one stand there and keep the light in. */
+  step(dt, over, [hasBack, hasFront]) {
+    const { random, atoms } = this;
+    this.time += dt;
+    // Pumped so that, with no light around, `over` times what threshold needs are lifted.
+    const want = min((eased(over) * needed) / N, 0.9);
+    const lifts = 1 - exp((-dt * want) / (1 - want) / lives);
+    const falls = 1 - exp(-dt / lives);
+    const fresh = [];
+    for (const a of atoms) {
+      if (!a.up) {
+        if (random() < lifts) Object.assign(a, { up: true, since: this.time });
+      } else if (random() < falls) {
+        Object.assign(a, { up: false, fell: this.time, by: 1 });
+        this.made[1]++;
+        if (random() < aims) fresh.push({ x: a.x, y: min(max(a.y, 0.14), 0.86), way: random() < 0.5 ? -1 : 1, chance: true });
+        else {
+          const angle = 2 * PI * random();
+          this.strays.push({ x: a.x, y: a.y, dx: cos(angle), dy: sin(angle), age: 0 });
+        }
+      }
+    }
+    const kept = [];
+    for (const p of this.photons) {
+      const was = p.x;
+      p.x += p.way * speed * dt;
+      const [lo, hi] = [min(was, p.x), max(was, p.x)];
+      if (!p.gone) for (const a of atoms) {
+        if (a.up && a.x > lo && a.x <= hi && abs(a.y - p.y) < near && random() < CHANCE) {
+          Object.assign(a, { up: false, fell: this.time, by: 2 });
+          this.made[0]++;
+          // The new one is like the old one in all but its row, which is only there to tell them apart.
+          const y = p.y + (p.y > 0.5 ? -1 : 1) * (0.06 + 0.1 * random());
+          if (this.photons.length + fresh.length < most) fresh.push({ x: p.x, y: min(max(y, 0.14), 0.86), way: p.way, chance: false });
+        }
+      }
+      if (!p.gone && p.way > 0 && was < front && p.x >= front) {
+        if (hasFront && random() >= out) Object.assign(p, { way: -1, x: 2 * front - p.x });
+        else { p.gone = true; this.made[2]++; }
+      } else if (!p.gone && p.way < 0 && was > back && p.x <= back) {
+        if (hasBack) Object.assign(p, { way: 1, x: 2 * back - p.x });
+        else p.gone = true;
+      }
+      if (p.x < 1.06 && p.x > -0.06) kept.push(p);
+    }
+    this.photons = kept.concat(fresh);
+    for (const s of this.strays) s.age += dt;
+    this.strays = this.strays.filter((s) => s.age < 0.7);
+  }
+  frame() {
+    const { time } = this;
+    return {
+      atoms: this.atoms.map((a) => [a.x, a.y, a.up ? 1 : 0, time - (a.up ? a.since : a.fell), a.up ? 0 : a.by]),
+      photons: this.photons.map((p) => [p.x, p.y, p.way, p.chance ? 1 : 0, p.gone ? 1 : 0]),
+      strays: this.strays.map((s) => [s.x, s.y, s.dx, s.dy, s.age]),
+      lifted: this.lifted, made: [...this.made],
+    };
+  }
+}
+return { FIELD, CHANCE, eased, Lasing };
+})();
+
 // demos/parts/laser-view.js
 const m_demos_parts_laser_view_js = (() => {
 // The pictures of demos/laser.js: the bench with its parts and the tray under it, the gain against wavelength, the modes next to the one that lases, and a strip of the frequency in time. And what a
@@ -31446,6 +31551,7 @@ const m_demos_parts_laser_view_js = (() => {
 const { axes, even, round: upTo } = m_demos_kit_axes_js;
 const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
 const { C, isChip, littrow } = m_demos_parts_laser_js;
+const { FIELD } = m_demos_parts_lasing_js;
 
 const { PI, abs, cos, exp, floor, hypot, log, log10, max, min, round, sin, sqrt } = Math;
 const clamp = (v, a, b) => min(max(v, a), b);
@@ -31467,6 +31573,8 @@ const fits = (id, gain) => {
   if (["filter", "coupler", "grating"].includes(id)) return gain !== "dfb";
   return true;
 };
+/** Why it has none, in a few words, or null. */
+const why = (id, gain) => (fits(id, gain) ? null : id === "back" ? "Only a crystal needs this one" : id === "lens" || id === "eye" ? (gain === "dfb" ? "This diode needs nothing outside" : "Only a chip needs this one") : "This diode has its own grating inside");
 /** Whether it stands there. */
 const used = (id, p) => fits(id, p.gain) && (id === "lens" || id === "filter" ? p[id] === "on" : id === "back" ? p.mirror !== "none" : TRAY.find(([it]) => it === id)[1] === "gain" ? p.gain === id : p.end === id || p.amp === id);
 /** The settings that put a part on the bench, or take it off again. */
@@ -31485,23 +31593,24 @@ function layout({ w, h, head = 0, room = 0, hands }) {
   const slim = w < 640;
   const rows = slim ? 2 : 1;
   const tray = hands ? (slim ? 74 : 56) : 0;
-  const bench = clamp((high - tray) * (slim ? 0.46 : 0.5), 96, 300);
+  const deep = high > (hands ? 420 : 340); // room for a look inside the gain
+  const bench = clamp((high - tray) * (deep ? 0.6 : slim ? 0.46 : 0.5), 96, 380);
   const under = top + bench + tray + (tray ? 8 : 4);
   const left = bottom - under;
   const n = w >= 820 ? 3 : 2;
   const gap = 10;
   const each = (w - 16 - gap * (n - 1)) / n;
-  return { bench: [8, top, w - 16, bench], tray: tray ? [8, top + bench + 4, w - 16, tray] : null, rows, slim, graphs: left > 60 ? Array.from({ length: n }, (_, i) => [8 + i * (each + gap), under, each, left]) : [] };
+  return { deep, bench: [8, top, w - 16, bench], tray: tray ? [8, top + bench + 4, w - 16, tray] : null, rows, slim, graphs: left > 60 ? Array.from({ length: n }, (_, i) => [8 + i * (each + gap), under, each, left]) : [] };
 }
 const SPAN = (gain) => (isChip(gain) ? [5, 200] : [20, 500]);
 const along = (p) => { const [a, b] = SPAN(p.gain); return clamp(log(p.length / a) / log(b / a), 0, 1); };
 /** Where each part of the bench stands: its middle and half its size. The gain chip has its cavity on the left, because its beam comes out at the back. */
 function stand(state) {
   const { params: p } = state;
-  const { bench: [x, y, w, h], slim } = layout(state);
+  const { bench: [x, y, w, h], slim, deep } = layout(state);
   const at = (f) => x + f * w;
-  const mid = y + h * (slim ? 0.44 : 0.47);
-  const s = clamp(h / 200, 0.55, 1.15) * (w < 480 ? 0.85 : 1);
+  const s = clamp((deep ? h * 0.7 : h) / 200, 0.55, 1.15) * (w < 480 ? 0.85 : 1);
+  const mid = deep ? y + max(h * 0.27, 66 * s + 12) : y + h * (slim ? 0.44 : 0.47);
   const far = along(p);
   const out = { s, mid, mirrored: p.gain === "chip", rail: mid + 34 * s, places: {} };
   const put = (name, f, half = 14) => { out.places[name] = { x: at(f), y: mid, half: half * s }; };
@@ -31526,6 +31635,14 @@ function stand(state) {
   put("amp", 0.76, 26);
   out.places.amp.y = out.level;
   return out;
+}
+/** The strip under the rail that looks inside the gain, as [x, y, w, h], or null if there is no room. */
+function window_(state) {
+  const { bench: [x, y, w, h], deep, slim } = layout(state);
+  if (!deep) return null;
+  const { rail } = stand(state);
+  const [top, bottom] = [rail + (slim ? 24 : 40), y + h - (slim ? 22 : 26) - 12];
+  return bottom - top > 44 ? [x, top, w, bottom - top] : null;
 }
 /** The boxes of the controllers under the gain, as { id: [x, y, w, h] }. */
 function boxes(state) {
@@ -31680,6 +31797,8 @@ function draw(c, state) {
   const { params: p, theme, keep } = state;
   const { graphs } = layout(state);
   drawBench(c, state);
+  drawInside(c, state);
+  drawSocket(c, state);
   if (state.hands) drawTray(c, state);
   c.font = `12px ${SANS}`;
   const last = p.graph === "power" ? power : p.graph === "start" ? starting : strip;
@@ -31688,10 +31807,34 @@ function draw(c, state) {
   // What a hand carries.
   const held = keep.held;
   if (held?.part && held.away) {
-    c.globalAlpha = 0.85;
     part(c, held.part, held.x, held.y, 1, theme);
-    c.globalAlpha = 1;
+    const say = held.no ? held.no : !held.fresh && !onBench(state, held) ? "Let go to take it away" : null;
+    if (say) {
+      const wide = 6.6 * say.length + 16;
+      const [bx, by] = [clamp(held.x - wide / 2, 4, max(state.w - wide - 4, 4)), held.y - 50];
+      box(c, bx, by, wide, 22, 5, theme.plate, theme.soft, 1);
+      label(c, theme, say, bx + wide / 2, by + 15, { align: "center" });
+    }
   }
+}
+const onBench = (state, at) => { const [x, y, w, h] = layout(state).bench; return inside(at, [x, y, w, h], 8); };
+/** Where the part in the hand goes: its place, marked, and brighter once it is let go there. */
+function drawSocket(c, state) {
+  const { keep, theme, params: p } = state;
+  const held = keep.held;
+  if (!held?.part || !held.away || held.no) return;
+  const { places, s, rail, mid } = stand({ ...state, params: held.fresh ? { ...p, ...putting(held.part, p) } : p });
+  const at = places[nameOf(held.part)];
+  if (!at) return;
+  const over = onBench(state, held);
+  const y = nameOf(held.part) === "amp" ? at.y : mid;
+  const colour = over ? theme.apart[2] : theme.soft;
+  c.globalAlpha = over ? 0.55 : 0.25;
+  part(c, held.part, at.x, y, s, theme, { way: held.part === "back" || p.gain === "chip" ? -1 : 1 });
+  c.globalAlpha = 1;
+  const half = at.half + 8 * s;
+  box(c, at.x - half, y - 24 * s, 2 * half, 48 * s, 6, null, colour, over ? 2 : 1.2);
+  polyline(c, [[at.x, y + 24 * s], [at.x, rail]], colour, 1.2, [3, 3]);
 }
 function label(c, theme, words, x, y, { style = theme.ink, align = "left", font = `12px ${SANS}` } = {}) {
   c.font = font;
@@ -31823,6 +31966,82 @@ function drawBench(c, state) {
     label(c, theme, reads, bx + bw / 2, by + bh / 2 + 4, { align: "center", font: `${slim ? 11 : 12}px ${SANS}` });
   }
   if (end && !slim) label(c, theme, `${+p.length.toPrecision(3)} mm`, end.x, rail + 18, { align: "center", style: theme.soft });
+}
+/** A photon: a short wave that swings with its place, so that two at one place are in step. */
+function packet(c, x, y, long, high, way, colour, width = 1.5) {
+  const points = [];
+  for (let i = 0; i <= 14; i++) {
+    const u = i / 7 - 1;
+    points.push([x + u * long, y - high * exp(-3 * u * u) * cos(3 * PI * u)]);
+  }
+  polyline(c, points, colour, width);
+  const tip = x + way * (long + 1);
+  polyline(c, [[tip - way * 4, y - 3], [tip, y], [tip - way * 4, y + 3]], colour, width);
+}
+/** Inside the gain: atoms that the pump lifts, light that makes them fall, and mirrors that send it back. */
+function drawInside(c, state) {
+  const at = window_(state);
+  const { frame: f, theme, params: p } = state;
+  if (!at || !f.inside) return;
+  const [x, y, w, h] = at;
+  const { places } = stand(state);
+  const { rail } = stand(state);
+  const { slim } = layout(state);
+  const [, light, green] = theme.apart;
+  const it = f.inside;
+  // From the gain on the bench down to the strip.
+  const g = places.gain;
+  if (!slim) {
+    c.globalAlpha = 0.12;
+    shape(c, [[g.x - g.half * 0.6, rail + 3], [g.x + g.half * 0.6, rail + 3], [x + w, y], [x, y]], theme.soft, null);
+    c.globalAlpha = 1;
+  }
+  box(c, x, y, w, h, 6, theme.well, theme.line, 1);
+  const X = (v) => x + v * w;
+  const Y = (v) => y + 5 + v * (h - 10);
+  const size = clamp(h / 24, 2.4, 4.6);
+  cut(c, at, () => {
+    c.globalAlpha = 0.07;
+    shape(c, [[X(FIELD.from), y], [X(FIELD.to), y], [X(FIELD.to), y + h], [X(FIELD.from), y + h]], green, null);
+    c.globalAlpha = 1;
+    for (const [ax, ay, up, age, by] of it.atoms) {
+      const [px, py] = [X(ax), Y(ay)];
+      if (up) {
+        if (age < 0.25) polyline(c, [[px, py + 16 * (1 - age / 0.25) + size], [px, py + size]], green, 1.4); // the pump
+        disc(c, px, py, size, green);
+      } else {
+        if (by === 2 && age < 0.35) { // light made it fall
+          c.globalAlpha = 1 - age / 0.35;
+          disc(c, px, py, size + 14 * age * (size / 3), null, light, 1.6);
+          c.globalAlpha = 1;
+        }
+        disc(c, px, py, size * 0.8, null, theme.mid, 1.2);
+      }
+    }
+    for (const [sx, sy, dx, dy, age] of it.strays) {
+      c.globalAlpha = 0.7 * (1 - age / 0.7);
+      const [px, py] = [X(sx) + dx * age * 90, Y(sy) + dy * age * 90];
+      polyline(c, [[px, py], [px + dx * 9, py + dy * 9]], light, 1.2);
+    }
+    c.globalAlpha = 1;
+    const long = slim ? 9 : 13;
+    for (const [px, py, way, , gone] of it.photons) {
+      c.globalAlpha = gone ? 0.95 : 0.85;
+      packet(c, X(px), Y(py), long, min(h * 0.06, 6), way, light);
+    }
+    c.globalAlpha = 1;
+    const dead = f.why === "unstable" || f.why === "blind";
+    const [behind, before] = f.kind === "chip" ? [true, true] : [p.mirror !== "none" && !dead, p.end !== "none" && !dead];
+    if (behind) shape(c, [[X(FIELD.back) - 5, y + 3], [X(FIELD.back), y + 3], [X(FIELD.back), y + h - 3], [X(FIELD.back) - 5, y + h - 3]], theme.strong, null);
+    if (before) {
+      c.globalAlpha = 0.55;
+      shape(c, [[X(FIELD.front), y + 3], [X(FIELD.front) + 4, y + 3], [X(FIELD.front) + 4, y + h - 3], [X(FIELD.front), y + h - 3]], theme.strong, null);
+      c.globalAlpha = 1;
+    }
+  });
+  const words = w < 800 ? "Inside the gain, slowed down" : "Inside the gain, slowed down: a photon that passes a lifted atom makes it give another like itself";
+  label(c, theme, words, x + 2, y - 6, { style: theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
+  label(c, theme, slim ? `lifted ${it.lifted}, needed ${FIELD.needed}` : `lifted ${it.lifted}, threshold ${FIELD.needed}`, x + w - 2, y - 6, { align: "right", style: it.lifted >= FIELD.needed ? green : theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
 }
 /** Radius and sideways place of the beam between two mirrors, at even distances. */
 function envelope(f, p) {
@@ -32058,17 +32277,17 @@ const settle = (v, digits) => +v.toFixed(digits);
 const hand = {
   scroll: "free",
   cursor: "default",
-  down(at, state, view) {
+  down(at, state) {
     const it = under(state, at);
     if (!it) return false;
     const { params: p, keep } = state;
-    if (it.tray && !fits(it.tray, p.gain)) return "loose";
+    const part = it.tray ?? it.part;
     keep.held = {
-      ...it, from: at, x: at.x, y: at.y, away: false, moved: false,
-      ...(it.tray ? { part: it.tray, fresh: true } : {}), start: it.knob ? (it.knob === "end" ? p.tilt : p.tilt1) : it.box ? p[it.box] : p.length,
+      ...it, part, fresh: Boolean(it.tray), no: it.tray ? why(it.tray, p.gain) : null, from: at, x: at.x, y: at.y, away: false, moved: false,
+      start: it.knob ? (it.knob === "end" ? p.tilt : p.tilt1) : it.box ? p[it.box] : p.length,
     };
-    if (it.name) keep.held.name = null; // it stays drawn in its place until it is pulled off
     keep.held.on = it.name ?? null;
+    keep.held.name = null; // it stays drawn in its place until it is pulled off
     return true;
   },
   move(at, state, view) {
@@ -32083,32 +32302,26 @@ const hand = {
       const [step, digits] = NUMBERS[it.box];
       view.set({ [it.box]: settle(max(it.start + (abs(dy) > abs(dx) ? -dy : dx) * step, 0), digits) });
     } else if (it.fresh) it.away = it.moved;
-    else if (it.on) {
-      const pulled = abs(dy) > 34;
-      if (it.on === "end" && !pulled && !it.away) {
-        const { bench: [, , w] } = layout(state);
-        const [a, b] = SPAN(p.gain);
-        const way = p.gain === "chip" ? -1 : 1;
-        view.set({ length: settle(clamp(it.start * (b / a) ** ((way * dx) / (0.2 * w)), a, b), 1) });
-      } else if (pulled && it.on !== "gain") {
-        it.away = true;
-        it.name = it.on;
-      } else if (it.away && !pulled) { it.away = false; it.name = null; }
-    }
+    else if (it.on === "end" && abs(dy) <= 26 && onBench(state, at)) { // along the rail: the length
+      Object.assign(it, { away: false, name: null });
+      const { bench: [, , w] } = layout(state);
+      const [a, b] = SPAN(p.gain);
+      const way = p.gain === "chip" ? -1 : 1;
+      if (it.moved) view.set({ length: settle(clamp(it.start * (b / a) ** ((way * dx) / (0.2 * w)), a, b), 1) });
+    } else if (it.moved) Object.assign(it, { away: true, name: it.on }); // it goes with the hand
   },
   up(at, state, view) {
     const { params: p, keep } = state;
     const it = keep.held;
     keep.held = null;
-    if (!it) return;
+    if (!it || it.knob || it.box) return;
+    const there = onBench(state, at);
     if (it.fresh) {
-      const { bench } = layout(state);
-      const tap = !it.moved;
-      if (tap) {
-        const on = used(it.part, p);
-        if (!on || nameOf(it.part) !== "gain") view.set(putting(it.part, p, !on));
-      } else if (inside(at, bench, 6)) view.set(putting(it.part, p));
-    } else if (it.away) view.set(putting(it.part, p, false));
+      if (it.no) return;
+      const on = used(it.part, p);
+      if (it.moved) { if (there) view.set(putting(it.part, p)); }
+      else if (!on || nameOf(it.part) !== "gain") view.set(putting(it.part, p, !on));
+    } else if (it.away && !there && it.on !== "gain") view.set(putting(it.part, p, false));
   },
   cancel(at, { keep }) { keep.held = null; },
   over(at, state) {
@@ -32124,7 +32337,7 @@ const hand = {
     else return false;
   },
 };
-return { MARKS, TRAY, fits, used, putting, layout, stand, draw, chart, under, hand };
+return { MARKS, TRAY, fits, why, used, putting, layout, stand, draw, chart, under, hand };
 })();
 
 // demos/laser.js
@@ -32136,6 +32349,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { signed } = m_demos_kit_draw_js;
 const { C, CHIPS, CRYSTALS, fibre, isChip, jitter, laser, littrow, smeared, swings, switchOn, tapered } = m_demos_parts_laser_js;
+const { Lasing } = m_demos_parts_lasing_js;
 const { MARKS, chart, draw, hand } = m_demos_parts_laser_view_js;
 
 const { abs, exp, floor, log10, max, min, round, sqrt } = Math;
@@ -32175,6 +32389,7 @@ class Bench {
   #known = {};
   constructor(params, { random = Math.random } = {}) {
     this.random = random;
+    this.inside = new Lasing(random);
     this.p = params;
     this.temp = params.temp;
     partsOf(params).forEach((name, k) => this.born.set(name, 0.12 + 0.24 * k));
@@ -32232,7 +32447,9 @@ class Bench {
       this.t = (this.ticks + 1) * TICK;
       this.#look();
       this.t = at;
-      const { is, p } = this;
+      const { is, p, up } = this;
+      // Between mirrors that hold no beam the atoms are lifted all the same.
+      this.inside.step(TICK, is.why ? 2 * up * (p.pump > 0) : is.over, is.why ? [p.mirror !== "none" && is.why === "open", p.end !== "none" && is.why === "open"] : [true, true]);
       const quick = jitter(is.moves, this.noise);
       this.trace.push([(this.ticks + 1) * TICK, is.works ? is.nu + is.moves.temp * (p.warmth / 1000) * this.slow + quick * fast : null, is.power, is.spacing]);
       if (this.trace.length > KEEPS) this.trace.shift();
@@ -32305,7 +32522,7 @@ class Bench {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
       quantum: is.quantum, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
       mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
-      warmer: is.warmer, peak: is.peak, swing, graph, start,
+      inside: p.inside === "on" ? this.inside.frame() : null, warmer: is.warmer, peak: is.peak, swing, graph, start,
       parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
       wide: this.#once("wide", this.key, () => this.#wide()),
       lines: this.#once("lines", this.key, () => near(is)),
@@ -32384,7 +32601,7 @@ const it_ = define({
   tab: "Build a laser",
   kind: "games",
   line: "Snap gain, mirrors and a grating together, line them up, and tune the light.",
-  thumb: { from: 0, to: 9, seconds: 9, width: 640, params: { scan: 0.4 } },
+  thumb: { from: 4, to: 11, seconds: 7, width: 640, params: { scan: 0.4 } },
   groups: [["parts", "Parts"], ["tune", "Controls"], ["amp", "Amplifier"]],
   params: {
     gain: choice("Gain", GAINS, "diode", { group: "parts", brings: (v) => BRINGS[v] }),
@@ -32410,6 +32627,7 @@ const it_ = define({
     feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} W`, when: (p) => p.amp === "fibre" }),
     fibre: range("Length of the fibre", [0.5, 20, 0.1], 3, { ...typed, unit: "m", group: "amp", text: (v) => `${digits(v)} m`, when: (p) => p.amp === "fibre" }),
     graph: choice("On the right", [["trace", "Frequency in time"], ["power", "Power against pump"], ["start", "Just after switching on"]], "trace", { group: "parts" }),
+    inside: choice("Look inside the gain", [["on", "Yes"], ["off", "No"]], "on", { group: "parts", look: true }),
     aim: choice("Mark a line of", [["none", "Nothing"], ["rb", "Rubidium, 780 nm"], ["he", "Helium, 1083 nm"]], DIODE.aim, { group: "parts", look: true }),
     hiss: range("Noise of the current", [0, 5000, 1], 100, { ...typed, unit: "nA", advanced: true, text: (v) => `${digits(v)} nA`, when: chips, note: "Its standard deviation. A quiet driver stays under some 100 nA." }),
     shake: range("Shaking of the cavity", [0, 100, 0.1], 2, { ...typed, unit: "pm", advanced: true, text: (v) => `${digits(v)} pm`, note: "How much sound and vibration change its length, as a standard deviation. 2 pm is what the usual width of 100 kHz comes to." }),
@@ -32438,7 +32656,7 @@ const it_ = define({
     "Ti:sapphire, tuned by a filter": made("tisa", { mirror: "curved", end: "coupler", filter: "on" }, { tune: 850, pass: 1, through: 2, graph: "power" }),
   },
   clock: { unit: "s", pace: () => 1, step: 0.5, rest: null },
-  still: 9,
+  still: 12,
   shape: "desk",
   backends: ["js"],
   simulate: (p, { random }) => new Bench(p, { random }),
@@ -32454,7 +32672,7 @@ const it_ = define({
     chart: canvas(chart, { label: "Output power against current or pump light" }),
   },
   words: [
-    "Drag parts from the tray onto the bench, or tap them. Drag a part back to take it off. Pull the far mirror along the rail to change the length, and its round knob to turn it. The two boxes with numbers go up and down as you pull them.",
+    "Drag parts from the tray onto the bench, or tap them. Drag a part off the bench to take it away. Pull the far mirror along the rail to change the length, and its round knob to turn it. The boxes with numbers go up and down as you pull them.",
     STORY,
     "A laser needs two things: something that gives light more than it takes, and mirrors that send the light through it again and again. Everything else on this bench decides which colour, how pure and how much.",
   ],
@@ -32490,6 +32708,7 @@ const it_ = define({
     };
   },
   notes: [
+    ["Stimulated emission", "The strip under the bench looks inside the gain, slowed down and with a few dozen atoms in place of a great many. The pump lifts atoms, which are drawn filled. A lifted atom falls after a while and gives a photon that goes anywhere. But if a photon passes by first, the atom may fall right then, and its photon goes the same way and swings in step: one has become two. The mirrors send them through again. Below threshold such an avalanche dies out, because the front mirror lets out more than is added. Above it the light grows until it empties the atoms as fast as the pump fills them. Count the lifted ones: past threshold there are hardly more, and all the rest of the pump goes into light."],
     ["Which wavelength wins", "Light in a cavity has to be in step with itself after a round trip, which leaves only a comb of frequencies, its modes. Each needs some gain to make good its losses. The first graph has both curves: the gain there is, and the gain it takes. They touch where the laser runs. A grating or a filter makes a dip in what it takes, and turning it moves the dip."],
     ["The chip and the space outside", "In an ECDL light goes round in the chip and also out to the grating and back. The front of the chip and the grating act together as one mirror whose reflectivity goes up and down with the frequency. That is why it jumps: at some point another mode needs less gain. A chip with a coated front jumps less."],
     ["Temperature and current", "A warmer chip is longer for the light, so each mode slides to the red, by 30 GHz a kelvin at 780 nm. The top of the gain moves four times as fast, so now and then the next mode takes over. More current warms the chip too, and that moves a bare diode by 3 GHz a milliampere. With a grating it moves only a twentieth of that."],
@@ -56225,7 +56444,7 @@ class Shown {
     canvas.style.touchAction = hand.scroll ? "pan-y" : "none";
     const tell = (name, what) => {
       if (!hand[name] || !view.shown) return false;
-      const state = { ...view.shown, params: view.params, ...this.#points(), room: this.room, head: this.head, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
+      const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, room: this.room, head: this.head, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
       const took = hand[name](what, state, view);
       if (took !== false) this.dirty = true;
       return took === "loose" ? took : took !== false;

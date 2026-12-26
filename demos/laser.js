@@ -257,7 +257,7 @@ export default define({
   tab: "Build a laser",
   kind: "games",
   line: "Snap gain, mirrors and a grating together, line them up, and tune the light.",
-  thumb: { from: 3, to: 12, seconds: 9, width: 640, params: { scan: 0.4 } },
+  thumb: { from: 4, to: 11, seconds: 7, width: 640, params: { scan: 0.4 } },
   groups: [["parts", "Parts"], ["tune", "Controls"], ["amp", "Amplifier"]],
   params: {
     gain: choice("Gain", GAINS, "diode", { group: "parts", brings: (v) => BRINGS[v] }),
