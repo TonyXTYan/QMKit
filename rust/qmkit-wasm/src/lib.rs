@@ -1704,7 +1704,8 @@ fn feedback_op(a: &mut Args) -> Result<Vec<f64>> {
 }
 
 /// what, then: 0 a, omega, m, hbar → what a gas becomes that is squeezed flat; 1 2D grid, side, height, edge → the walls of a box; 2 a count, then x, y and
-/// sign of each vortex → the share whose nearest neighbour turns the same way. The rest begin with a 2D grid, g, density, m, hbar: 3 → mu, healing, speed,
+/// sign of each vortex → the share whose nearest neighbour turns the same way. 16 takes two such lists, reach, has period, lengths → counts for both lists then
+/// i, j, dx, dy for each link. The rest begin with a 2D grid, g, density, m, hbar: 3 → mu, healing, speed,
 /// longest step; 4 k… → the frequency at each; 5 time, k… → the fastest fading at each; 6 has V, V, ψ → energy; 7 has inside, inside, ψ → k, then the four parts; 8 the
 /// same → x, y and sign of each vortex; 9 a count, scales, has V, V, has loop, loop, ψ → held, up, pressure, beams and loop for each scale; 10 time, most, rate of every
 /// wave but the first, the last density and this one → the loop's potential; 11 side, vortices as in 2, ψ → ψ; 12 time, V, ψ → ψ; 13 a count, k…, has
@@ -1739,6 +1740,25 @@ fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
             return fluid::walls(&g, a.f()?, a.f()?, a.f()?);
         }
         2 => return Ok(vec![fluid::likeness(&listed(a)?)]),
+        16 => {
+            let (before, after, reach) = (listed(a)?, listed(a)?, a.f()?);
+            let period = if a.f()? != 0.0 {
+                Some([a.f()?, a.f()?])
+            } else {
+                None
+            };
+            let found = fluid::link(&before, &after, reach, period)?;
+            let counts = found
+                .before
+                .into_iter()
+                .chain(found.after)
+                .map(|n| n as f64);
+            let links = found
+                .links
+                .into_iter()
+                .flat_map(|e| [e.i as f64, e.j as f64, e.dx, e.dy]);
+            return Ok(counts.chain(links).collect());
+        }
         _ => {}
     }
     let gas = Gas::new(&a.grid2d()?, a.f()?, a.f()?, a.f()?, a.f()?)?;

@@ -459,6 +459,47 @@ after = FluidGas[sheet]["motion", Outer[Times, kicked, ConstantArray[1, 16]]];
 On a periodic grid choose $q_x = 2\pi j_x/L_x$ and $q_y = 2\pi j_y/L_y$ with integer $j_x,j_y$, so the phase fits across each side.
 Keep every occupied mode strictly within the Nyquist limits $|k_x| < \pi/dx$ and $|k_y| < \pi/dy$ before and after the shift. Beyond a limit the grid aliases the wave. On 16 points, for instance, shifting mode $+7$ by $+2$ gives the same samples as mode $-7$.
 
+### Following a vortex across an edge
+
+A vortex at $x=4.75$ in a periodic box ten units wide may turn up at $x=-4.75$ in the next picture. It need only have moved half a unit to the right.
+Give `link` two lists from `vortices` and an upper bound `reach` on the distance travelled between pictures. For a periodic grid, also give its two lengths. Omit them between walls.
+
+In this example the two vortices turn in opposite directions. Their order in the list changes. The first one crosses both edges.
+
+```python
+earlier = [dict(x=4.75, y=-2.75, sign=1), dict(x=0, y=0, sign=-1)]
+later = [dict(x=0.25, y=0, sign=-1), dict(x=-4.75, y=2.5, sign=1)]
+step = qm.fluid.link(earlier, later, reach=1, period=(10, 6))["links"][0]
+[step["i"], step["j"], step["dx"], step["dy"]]   # [0, 1, 0.5, -0.75]
+```
+
+```js
+const earlier = [{ x: 4.75, y: -2.75, sign: 1 }, { x: 0, y: 0, sign: -1 }];
+const later = [{ x: 0.25, y: 0, sign: -1 }, { x: -4.75, y: 2.5, sign: 1 }];
+const step = qm.fluid.link(earlier, later, { reach: 1, period: [10, 6] }).links[0];
+[step.i, step.j, step.dx, step.dy];              // [0, 1, 0.5, -0.75]
+```
+
+```julia
+earlier = [(x = 4.75, y = -2.75, sign = 1), (x = 0, y = 0, sign = -1)]
+later = [(x = 0.25, y = 0, sign = -1), (x = -4.75, y = 2.5, sign = 1)]
+step = qm.Fluid.link(earlier, later, 1; period = (10, 6)).links[1]
+[step.i, step.j, step.dx, step.dy]               # [1, 2, 0.5, -0.75]
+```
+
+```wl
+earlier = {<|"x" -> 4.75, "y" -> -2.75, "sign" -> 1|>, <|"x" -> 0, "y" -> 0, "sign" -> -1|>};
+later = {<|"x" -> 0.25, "y" -> 0, "sign" -> -1|>, <|"x" -> -4.75, "y" -> 2.5, "sign" -> 1|>};
+step = First[FluidLink[earlier, later, 1, {10, 6}]["links"]];
+Values[step]                                     (* {1, 2, 0.5, -0.75} *)
+```
+
+To follow a path, take `j` as the next `i` and add each displacement to the previous position. This keeps the path continuous across the edges.
+Only vortices of the same sign count as candidates. A link needs exactly one choice in each direction. The counts `before` and `after` show where there were no candidates and where several competed.
+
+Stop when a link is missing. A vortex may have crossed a mask or travelled too far. Two frames alone cannot establish that a vortex appeared or disappeared, and a new vortex close to an old one can fool the test.
+Choose the time between pictures so that even the fastest expected motion, with room for position errors, fits within `reach` and is short compared with the spacing between vortices of the same sign.
+
 ### Vortices and the loop
 
 Now a small box of the fluid with a pair of vortices, and a loop that takes the long sound out. `evolve2d` takes the steps, with `g`, and `potential` gives the same steps in another potential:

@@ -151,6 +151,8 @@ gasOf[p_] := with[FluidGas, p, {"g", "density", "m", "hbar"}, {"grid" -> Grid2DP
 insideOf[p_] := Lookup[p, "inside", None] /. Null -> None
 waveOf[p_] := p["psi", "re"] + I p["psi", "im"]
 value["fluid", name_ /; StringStartsQ[name, "flat"], p_] := with[FluidFlat, p, {"a", "omega", "m", "hbar"}][StringDrop[name, 5]]
+value["fluid", name_ /; StringStartsQ[name, "link."], p_] := With[{links = FluidLink[p["before"], p["after"], p["reach"], p["period"]]["links"]},
+  If[name == "link.count", Length[links], First[links][StringDrop[name, 5]]]]
 value["fluid", "box", p_] := Extract[FluidBox[Grid2DPeriodic[p["n"], p["length"]], p["side"], p["height"], p["edge"]], p["at"] + 1]
 value["fluid", name_ /; StringStartsQ[name, "spectra_at"], p_] := First[gasOf[p]["spectra_at", waveOf[p], p["k"], insideOf[p]][StringDrop[name, 11]]]
 value["fluid", name_ /; StringStartsQ[name, "spectra."], p_] := gasOf[p]["spectra", waveOf[p], insideOf[p]][StringDrop[name, 8]][[p["ring"] + 1]]

@@ -997,6 +997,20 @@ end
     end
 end
 
+@testset "vortex links need a single choice in both directions" begin
+    link = qm.Fluid.link
+    a = (x = 0, y = 0, sign = 1)
+    b, c = merge(a, (x = 1,)), merge(a, (x = 1.25,))
+    @test link([a, c], [b], 1) == (links = [], before = [1, 1], after = [2])
+    @test link([b], [c, a], 1) == (links = [], before = [2], after = [1, 1])
+    @test link([], [a], 1) == (links = [], before = [], after = [0])
+    @test link([a], [merge(a, (sign = -1,)), c], 1).before == [0]
+    @test link([a], [merge(b, (x = -9,))], 1; period = (10, 4)).links == [(i = 1, j = 1, dx = 1, dy = 0)]
+    @test_throws ArgumentError link([], [], 1; period = (2, 4))
+    @test_throws ArgumentError link([], [merge(a, (sign = 0,))], 1)
+    @test_throws ArgumentError link([a], [], Inf)
+end
+
 @testset "a flat quantum fluid" begin
     g = qm.Grid2D(n = 64, length = 64, center = (3, -5))
     gas = qm.Fluid.gas(g; g = 2, density = 0.5)

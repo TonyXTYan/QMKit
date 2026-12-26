@@ -5540,6 +5540,32 @@ const fluid = Object.freeze({
     }
     return same / vortices.length;
   },
+  /** Link vortices of the same sign within reach only when neither has another candidate. Give both lengths for a periodic grid. */
+  link(before, after, { reach, period = null }) {
+    if (!(reach > 0 && Number.isFinite(reach))) throw new RangeError("reach must be finite and positive");
+    if (period !== null && (period.length !== 2 || !Array.from(period).every((v) => Number.isFinite(v) && v > 2 * reach))) {
+      throw new RangeError("period needs two finite lengths above twice the reach");
+    }
+    for (const { x, y, sign } of [...before, ...after]) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || (sign !== 1 && sign !== -1)) throw new RangeError("each vortex needs finite coordinates and sign 1 or -1");
+    }
+    const step = (d, axis) => {
+      if (period === null) return d;
+      const length = period[axis], r = d % length;
+      return Math.abs(r) > length / 2 ? r - Math.sign(r) * length : r;
+    };
+    const left = Array(before.length).fill(0), right = Array(after.length).fill(0), singles = [];
+    for (const [i, a] of before.entries()) for (const [j, b] of after.entries()) {
+      if (a.sign !== b.sign) continue;
+      const dx = step(b.x - a.x, 0), dy = step(b.y - a.y, 1);
+      if (Math.hypot(dx, dy) <= reach) {
+        left[i]++;
+        right[j]++;
+        if (left[i] === 1) singles.push({ i, j, dx, dy });
+      }
+    }
+    return { links: singles.filter(({ i, j }) => left[i] === 1 && right[j] === 1), before: left, after: right };
+  },
 });
 
 // --- a free field -------------------------------------------------------------------------------------------------------------------
@@ -10129,6 +10155,14 @@ function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+    link(before, after, { reach, period = null }) {
+      if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
+      const v = call(OP.fluid, 16, spots(before), spots(after), reach, period === null ? [0] : [1, period]);
+      const n = before.length, m = n + after.length;
+      const links = [];
+      for (let at = m; at < v.length; at += 4) links.push({ i: v[at], j: v[at + 1], dx: v[at + 2], dy: v[at + 3] });
+      return { links, before: Array.from(v.subarray(0, n)), after: Array.from(v.subarray(n, m)) };
+    },
   });
 
   // --- number states ---

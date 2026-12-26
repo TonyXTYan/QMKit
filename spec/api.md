@@ -983,6 +983,10 @@ goes around the steps: walls, vortices to start with, what the energy is made of
   $`\displaystyle \frac{\texttt{height}}{2}\left(1 + \tanh\frac{\max(|x|, |y|) - \texttt{side}/2}{\texttt{edge}}\right).`$
 
 * `fluid.likeness(vortices)`: the share of vortices whose nearest neighbour turns the same way, and ½ for fewer than two.
+* `fluid.link(before, after, reach, period=None)` compares two lists from `vortices`. Candidates have the same sign and are at most `reach` apart. The result gives the candidate counts in each list (`before`, `after`) and
+  `links` in order of the first list. A link `{i, j, dx, dy}` joins entry `i` of the first list to entry `j` of the second only when each is the other's sole candidate. Indices start at 1 in Julia and Wolfram and 0 elsewhere.
+  The displacement is from the first point to the second, by the shortest route if `period=[Lx, Ly]`. Without `period` the edges are separate. Coordinates, lengths and `reach` must be finite, signs $\pm 1$ and
+  `reach` positive. Each period must exceed twice `reach`. In JavaScript use `link(before, after, { reach, period })`, in Julia `qm.Fluid.link(before, after, reach; period)` and in Wolfram `FluidLink[before, after, reach, period]`.
 * `fluid.gas(grid, g=1, density=1, m=1, hbar=1)`: a fluid with $|\psi|^2 = \texttt{density}$ where nothing is in the way, on a `Grid2D` with a power of two from 4 of points along each axis.
   All sums over waves take the grid as closed on itself, and the wave that is its own opposite has no slope.
 

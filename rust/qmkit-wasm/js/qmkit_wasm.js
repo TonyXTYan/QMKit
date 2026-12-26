@@ -1262,6 +1262,14 @@ export function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+    link(before, after, { reach, period = null }) {
+      if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
+      const v = call(OP.fluid, 16, spots(before), spots(after), reach, period === null ? [0] : [1, period]);
+      const n = before.length, m = n + after.length;
+      const links = [];
+      for (let at = m; at < v.length; at += 4) links.push({ i: v[at], j: v[at + 1], dx: v[at + 2], dy: v[at + 3] });
+      return { links, before: Array.from(v.subarray(0, n)), after: Array.from(v.subarray(n, m)) };
+    },
   });
 
   // --- number states ---

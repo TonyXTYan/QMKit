@@ -42,6 +42,40 @@ function likeness(vortices)
     return same / length(vortices)
 end
 
+"""
+    link(before, after, reach; period = nothing)
+
+Link vortices of the same sign within reach when each is the other's only candidate. Give both lengths for a periodic grid.
+The links have indices i, j from 1 and displacements dx, dy. The counts before and after include every candidate.
+"""
+function link(before, after, reach::Real; period = nothing)
+    0 < reach < Inf || invalid("reach must be finite and positive")
+    if !isnothing(period)
+        length(period) == 2 && all(l -> 2 * float(reach) < l < Inf, period) || invalid("period needs two finite lengths above twice the reach")
+    end
+    for v in Iterators.flatten((before, after))
+        isfinite(v.x) && isfinite(v.y) && v.sign in (-1, 1) || invalid("each vortex needs finite coordinates and sign 1 or -1")
+    end
+    function step(d, axis)
+        isnothing(period) && return d
+        l = period[axis]
+        r = rem(d, l)
+        return abs(r) > l / 2 ? r - sign(r) * l : r
+    end
+    left, right, singles = zeros(Int, length(before)), zeros(Int, length(after)), NamedTuple[]
+    for (i, a) in enumerate(before), (j, b) in enumerate(after)
+        a.sign == b.sign || continue
+        dx, dy = step(float(b.x) - a.x, 1), step(float(b.y) - a.y, 2)
+        if hypot(dx, dy) <= reach
+            left[i] += 1
+            right[j] += 1
+            left[i] == 1 && push!(singles, (; i, j, dx, dy))
+        end
+    end
+    links = filter(e -> left[e.i] == 1 && right[e.j] == 1, singles)
+    return (; links, before = left, after = right)
+end
+
 struct Gas{G<:Grid2D,T,A} <: Model
     grid::G
     g::T

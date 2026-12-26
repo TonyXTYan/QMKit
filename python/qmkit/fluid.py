@@ -39,6 +39,39 @@ def likeness(vortices):
     return float(np.mean(sign[np.argmin(far, axis=1)] == sign))
 
 
+def link(before, after, reach, period=None):
+    """Link two lists from vortices(). Keep only sole candidates in both directions and count all candidates at each end."""
+    if not 0 < reach < math.inf:
+        raise ValueError("reach must be finite and positive")
+    if period is not None and (np.shape(period) != (2,) or not all(2 * reach < length < math.inf for length in period)):
+        raise ValueError("period needs two finite lengths above twice the reach")
+
+    def columns(frame):
+        x, y, sign = (np.array([v[name] for v in frame], dtype=float) for name in ("x", "y", "sign"))
+        if not np.all(np.isfinite(x) & np.isfinite(y) & (np.abs(sign) == 1)):
+            raise ValueError("each vortex needs finite coordinates and sign 1 or -1")
+        return x, y, sign
+
+    def step(d, axis):
+        if period is None:
+            return d
+        length = period[axis]
+        r = np.fmod(d, length)
+        return np.where(np.abs(r) > length / 2, r - np.copysign(length, r), r)
+
+    x, y, sign = columns(after)
+    left, right, singles = [], np.zeros(len(after), dtype=int), []
+    for i, (a, b, s) in enumerate(zip(*columns(before))):
+        dx, dy = step(x - a, 0), step(y - b, 1)
+        candidates = np.flatnonzero((s == sign) & (np.hypot(dx, dy) <= reach))
+        left.append(len(candidates))
+        right[candidates] += 1
+        if len(candidates) == 1:
+            j = int(candidates[0])
+            singles.append(dict(i=i, j=j, dx=float(dx[j]), dy=float(dy[j])))
+    return dict(links=[e for e in singles if right[e["j"]] == 1], before=left, after=right.tolist())
+
+
 def _bessel(z):
     """J₀ and J₂, by their series, and by Hankel's from where that loses digits: good to about 1e-11."""
     z = np.asarray(z, dtype=float)

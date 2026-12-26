@@ -81,6 +81,84 @@ pub fn likeness(vortices: &[Vortex]) -> f64 {
     same.count() as f64 / vortices.len() as f64
 }
 
+/// A displacement from vortex i in one picture to vortex j in the next.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Link {
+    pub i: usize,
+    pub j: usize,
+    pub dx: f64,
+    pub dy: f64,
+}
+
+/// Links with a single candidate at each end, and candidate counts for every vortex.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Links {
+    pub links: Vec<Link>,
+    pub before: Vec<usize>,
+    pub after: Vec<usize>,
+}
+
+/// Link vortices of the same sign within reach. For periodic axes give both lengths.
+/// Reach must be less than half either length to exclude a second image.
+pub fn link(
+    before: &[Vortex],
+    after: &[Vortex],
+    reach: f64,
+    period: Option<[f64; 2]>,
+) -> Result<Links> {
+    if !reach.is_finite() || reach <= 0.0 {
+        return invalid("reach must be finite and positive");
+    }
+    if let Some(lengths) = period {
+        if lengths.iter().any(|l| !l.is_finite() || *l <= 2.0 * reach) {
+            return invalid("period needs two finite lengths above twice the reach");
+        }
+    }
+    if before
+        .iter()
+        .chain(after)
+        .any(|v| !v.x.is_finite() || !v.y.is_finite() || !matches!(v.sign, -1 | 1))
+    {
+        return invalid("each vortex needs finite coordinates and sign 1 or -1");
+    }
+    let step = |d: f64, axis: usize| match period {
+        None => d,
+        Some(lengths) => {
+            let l = lengths[axis];
+            let r = d % l;
+            if r.abs() > l / 2.0 {
+                r - l.copysign(r)
+            } else {
+                r
+            }
+        }
+    };
+    let mut left = vec![0; before.len()];
+    let mut right = vec![0; after.len()];
+    let mut links = Vec::new();
+    for (i, a) in before.iter().enumerate() {
+        for (j, b) in after.iter().enumerate() {
+            if a.sign != b.sign {
+                continue;
+            }
+            let (dx, dy) = (step(b.x - a.x, 0), step(b.y - a.y, 1));
+            if dx.hypot(dy) <= reach {
+                left[i] += 1;
+                right[j] += 1;
+                if left[i] == 1 {
+                    links.push(Link { i, j, dx, dy });
+                }
+            }
+        }
+    }
+    links.retain(|e| left[e.i] == 1 && right[e.j] == 1);
+    Ok(Links {
+        links,
+        before: left,
+        after: right,
+    })
+}
+
 /// J₀ or J₂, by its series, and by Hankel's from where that loses digits: good to about 1e-11.
 fn bessel_even(n: usize, z: f64) -> f64 {
     let order = n as f64;

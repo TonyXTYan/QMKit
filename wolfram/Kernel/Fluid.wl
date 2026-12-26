@@ -23,6 +23,24 @@ define[FluidLikeness, {"vortices"}, "the share of vortices whose nearest neighbo
     Mean[MapIndexed[Function[{v, at}, With[{others = Delete[all, at]},
       Boole[First[MinimalBy[others, (#x - v["x"])^2 + (#y - v["y"])^2 &]]["sign"] == v["sign"]]]], all]]]] &]
 
+define[FluidLink, {"before", "after", "reach", "period" -> None},
+  "links between vortices of the same sign within reach when each is the other's only candidate. Give both lengths for a periodic grid.",
+  Module[{a = #before, b = #after, reach = #reach, period = #period, left, right, d, singles, links},
+    If[!TrueQ[0 < reach < Infinity], refuse["reach must be finite and positive"]];
+    If[period =!= None && !(Length[period] == 2 && VectorQ[period, TrueQ[2 reach < # < Infinity] &]), refuse["period needs two finite lengths above twice the reach"]];
+    If[!AllTrue[Join[a, b], TrueQ[-Infinity < #x < Infinity && -Infinity < #y < Infinity && Abs[#sign] == 1] &],
+      refuse["each vortex needs finite coordinates and sign 1 or -1"]];
+    left = ConstantArray[0, Length[a]]; right = ConstantArray[0, Length[b]];
+    singles = Reap[Do[
+      If[a[[i, "sign"]] != b[[j, "sign"]], Continue[]];
+      d = Lookup[b[[j]], {"x", "y"}] - Lookup[a[[i]], {"x", "y"}];
+      If[period =!= None, d = d - period Round[d/period]];
+      If[Norm[d] <= reach, left[[i]]++; right[[j]]++;
+        If[left[[i]] == 1, Sow[<|"i" -> i, "j" -> j, "dx" -> d[[1]], "dy" -> d[[2]]|>]]],
+      {i, Length[a]}, {j, Length[b]}]][[2]];
+    links = Select[Flatten[singles], left[[#i]] == 1 && right[[#j]] == 1 &];
+    <|"links" -> links, "before" -> left, "after" -> right|>] &]
+
 defineObject[FluidGas, {"grid", "g" -> 1, "density" -> 1, Splice[masses]},
   "a flat quantum fluid of the usual density, whose atoms push on each other with g |psi|^2: mu, healing, speed of sound and longest_step, and what it can be asked.",
   Module[{p = #, grid = #grid, mu, kx, ky, still, turn, dt},

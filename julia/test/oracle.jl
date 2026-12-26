@@ -62,6 +62,11 @@ end
 function fluid(name, p)
     startswith(name, "flat") && return getproperty(qm.Fluid.flat(; pick(p, :a, :omega, :m, :hbar)...), Symbol(name[6:end]))
     name == "box" && return qm.Fluid.box(qm.Grid2D(n = p["n"], length = p["length"]), p["side"], p["height"]; edge = p["edge"])[index(p)]
+    if startswith(name, "link.")
+        vortices(key) = [(x = v["x"], y = v["y"], sign = v["sign"]) for v in p[key]]
+        links = qm.Fluid.link(vortices("before"), vortices("after"), p["reach"]; period = p["period"]).links
+        return name == "link.count" ? length(links) : getproperty(first(links), Symbol(name[6:end]))
+    end
     plane(key) = haskey(p, key) ? permutedims(reduce(hcat, Vector{Float64}.(p[key]))) : nothing
     psi = haskey(p, "psi") ? table(p["psi"]) : zeros(8, 4)
     gas = qm.Fluid.gas(qm.Grid2D(n = size(psi), length = Tuple(p["length"])); pick(p, :g, :density, :m, :hbar)...)

@@ -282,6 +282,63 @@ def test_vortices_come_in_pairs_on_a_closed_sheet(qm):
         assert [v for v in found if v["x"] <= g.x[15]] == gas.vortices(smooth(g, seed, 2.0, 3) - 1, left)
 
 
+def test_link_follows_zeros_of_a_translated_periodic_wave(qm):
+    g = qm.Grid2D.periodic((32, 32), (8, 16))
+    gas = qm.fluid.gas(g)
+    # Four simple zeros. A shift by one grid point each way takes one through a corner.
+    wave = np.sin(2 * np.pi * (g.x[:, None] + 0.125) / 8) + 1j * np.sin(2 * np.pi * (g.y[None, :] - 0.25) / 16)
+    first = gas.vortices(wave)
+    second = gas.vortices(np.roll(wave, (1, -1), axis=(0, 1)))
+    assert len(first) == len(second) == 4
+    assert len(qm.fluid.link(first, second, 0.6)["links"]) == 1
+    linked = qm.fluid.link(first, second, 0.6, period=(8, 16))
+    assert linked["before"] == linked["after"] == [1] * 4
+    assert [e["i"] for e in linked["links"]] == list(range(4))
+    assert sorted(e["j"] for e in linked["links"]) == list(range(4))
+    for e in linked["links"]:
+        assert first[e["i"]]["sign"] == second[e["j"]]["sign"]
+        assert (e["dx"], e["dy"]) == pytest.approx((0.25, -0.5))
+
+
+def test_link_accumulates_a_path_across_many_periods_and_reorderings(qm):
+    # A translating pair, with the order of the detections reversed at each step.
+    def picture(k):
+        return [dict(x=(k * 0.75) % 5, y=3 + sign, sign=sign) for sign in ((1, -1) if k % 2 == 0 else (-1, 1))]
+
+    i, x = 0, 0
+    for k in range(20):
+        links = qm.fluid.link(picture(k), picture(k + 1), 1, (5, 6))["links"]
+        e = next(e for e in links if e["i"] == i)
+        i, x = e["j"], x + e["dx"]
+        assert picture(k + 1)[i]["sign"] == 1 and x == (k + 1) * 0.75 and e["dy"] == 0
+
+
+def test_link_stops_at_ambiguous_and_missing_detections(qm):
+    link = qm.fluid.link
+    a = dict(x=0, y=0, sign=1)
+    b, c = dict(a, x=1), dict(a, x=1.25)
+    # Competing candidates can be at different distances. Even the nearer one is uncertain.
+    assert link([a, c], [b], 1) == dict(links=[], before=[1, 1], after=[2])
+    assert link([b], [c, a], 1) == dict(links=[], before=[2], after=[1, 1])
+    assert link([a], [dict(a, sign=-1), c], 1) == dict(links=[], before=[0], after=[0, 0])
+    assert link([], [a], 1) == dict(links=[], before=[], after=[0])
+    assert link([a], [], 1) == dict(links=[], before=[0], after=[])
+    assert link([], [], 1) == dict(links=[], before=[], after=[])
+    assert link([a], [b], 1)["links"] == [dict(i=0, j=0, dx=1, dy=0)]
+    assert link([dict(a, x=20)], [b], 1, (10, 3))["links"] == link([a], [b], 1)["links"]
+
+
+def test_link_refuses_invalid_signs_positions_and_half_turns(qm):
+    for bad in [dict(x=1, y=2, sign=0), dict(x=np.nan, y=2, sign=1), dict(x=1, y=np.inf, sign=-1)]:
+        with pytest.raises(ValueError):
+            qm.fluid.link([bad], [], 1)
+        with pytest.raises(ValueError):
+            qm.fluid.link([], [bad], 1)
+    for reach, period in [(0, None), (-1, None), (np.inf, None), (np.nan, None), (1, (2, 4)), (1, (4, -3)), (1, (4, np.inf)), (1, (4,))]:
+        with pytest.raises(ValueError):
+            qm.fluid.link([], [], reach, period)
+
+
 def test_vortices_put_in_a_box_are_found_there_and_flow_along_its_walls(qm):
     g = qm.Grid2D.periodic(64, 64.0, (3.0, -5.0))
     gas = qm.fluid.gas(g, g=2.0, density=0.5)                                                    # lengths and energies as in the fluid's own units

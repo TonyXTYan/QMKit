@@ -604,6 +604,26 @@ for at in ([1, 3], [4, 4], [6, 7]):
     X, Y = (abs(-mp.mpf(6) + mp.mpf(12) * i / 8) for i in at)
     add("fluid.box", {"n": 8, "length": 12.0, "side": 7.0, "height": 5.0, "edge": 0.8, "at": at}, 5 / (1 + mp.exp(-2 * (max(X, Y) - mp.mpf(3.5)) / mp.mpf(0.8))), 1e-12, 1e-15)
 
+# List all nine images explicitly. Two negative vortices could both lead to the first one in the second picture.
+def vortex_links():
+    before = [dict(x=4.75, y=-2.75, sign=1), dict(x=0, y=0, sign=-1), dict(x=0.5, y=0, sign=-1)]
+    after = [dict(x=0, y=0, sign=-1), dict(x=-4.75, y=2.5, sign=1)]
+    p = dict(before=before, after=after, period=[10, 6], reach=1)
+    candidates = []
+    for i, a in enumerate(before):
+        for j, b in enumerate(after):
+            for u, v in itertools.product((-10, 0, 10), (-6, 0, 6)):
+                d = mp.mpc(b["x"] + u - a["x"], b["y"] + v - a["y"])
+                if abs(d) <= p["reach"] and a["sign"] == b["sign"]:
+                    candidates.append((i, j, d))
+    links = [d for i, j, d in candidates if sum(k == i or l == j for k, l, _ in candidates) == 1]
+    add("fluid.link.count", p, len(links))
+    add("fluid.link.dx", p, links[0].real)
+    add("fluid.link.dy", p, links[0].imag)
+
+
+vortex_links()
+
 # --- damped cat states: amplitude damping applied to the density matrix in the number basis, not the closed form -------------
 def cat_rho(alpha, phase, kappa, omega, t, size=36):
     """ρ_mn(t) of N(|α⟩ + e^{iφ}|−α⟩), from the Kraus sum of a zero-temperature loss channel."""

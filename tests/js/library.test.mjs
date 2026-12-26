@@ -124,6 +124,10 @@ function watched(qm, name, p) {
 function ofFluid(qm, name, p) {
   const [head, more] = name.split(".");
   if (head === "flat") return qm.fluid.flat(p)[more];
+  if (head === "link") {
+    const { links } = qm.fluid.link(p.before, p.after, p);
+    return more === "count" ? links.length : links[0][more];
+  }
   const n = p.psi ? [p.psi.re.length, p.psi.re[0].length] : p.n ?? [8, 4];
   const grid = qm.Grid2D.periodic({ n, length: p.length });
   const at = Array.isArray(p.at) ? p.at[0] * grid.ny + p.at[1] : p.at;
@@ -1713,6 +1717,18 @@ for (const name of wanted) {
       () => fourier({ hbar: 0 }), () => fourier({ factor: -1 }), () => fourier({ factor: NaN }), () => fourier({ scale: 0 }), () => infiniteWell({ size: 1, layout: "left" }), () => infiniteWell({ size: 0 }), () => finiteWell({ V0: 1, size: 1, zero: "top" }), () => rim.energy(99)]) {
       assert.throws(bad, RangeError);
     }
+  });
+
+  test(`${name}: vortex links need a single choice in both directions`, () => {
+    const { link } = qm.fluid, a = { x: 0, y: 0, sign: 1 }, b = { ...a, x: 1 }, c = { ...a, x: 1.25 };
+    assert.deepEqual(link([a, c], [b], { reach: 1 }), { links: [], before: [1, 1], after: [2] });
+    assert.deepEqual(link([b], [c, a], { reach: 1 }), { links: [], before: [2], after: [1, 1] });
+    assert.deepEqual(link([], [], { reach: 1 }), { links: [], before: [], after: [] });
+    assert.deepEqual(link([a], [{ ...a, sign: -1 }, c], { reach: 1 }), { links: [], before: [0], after: [0, 0] });
+    assert.deepEqual(link([a], [{ ...b, x: -9 }], { reach: 1, period: [10, 4] }).links, [{ i: 0, j: 0, dx: 1, dy: 0 }]);
+    for (const period of [[2, 4], [5, -1], [6], [4, Infinity]]) assert.throws(() => link([], [], { reach: 1, period }), RangeError);
+    for (const v of [{ ...a, sign: 0 }, { ...a, y: NaN }]) assert.throws(() => link([], [v], { reach: 1 }), RangeError);
+    for (const reach of [0, -1, NaN, Infinity]) assert.throws(() => link([], [], { reach }), RangeError);
   });
 
   test(`${name}: a Bogoliubov mode carries the density response of a uniform gas`, () => {
