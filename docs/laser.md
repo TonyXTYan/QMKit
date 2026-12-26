@@ -132,6 +132,61 @@ where $\tau_c$ is how long light stays in the cavity and $G$ the gain against th
 
 where $\gamma$ is how fast they fade. That is some 500 kHz for the Nd:YAG laser of the presets and 3 GHz for the bare diode. The graph "Just after switching on" solves the equations as they are, for a pump that comes on at once.
 
+## A giant pulse
+
+A Q-switch holds the light back while the pump goes on. The gain then goes far above threshold, up to what the crystal can store in the lifetime $\tau$ of its atoms. When the gate opens, the light takes it down in so short a time that the pump adds nothing. With the gain $G$ against that at threshold, the two equations above become
+
+```math
+\frac{ds}{dG} = -\frac{\tau}{k\tau_c}\,\frac{G - 1}{G},\qquad\text{so}\qquad s = \frac{\tau}{k\tau_c}\left(G_0 - G - \ln\frac{G_0}{G}\right).
+```
+
+The light is highest where $G = 1$, and gone at the one $G_1 < 1$ at which the bracket is 0 again. The energy of the pulse goes as $\ln(G_0/G_1)$. Between two pulses the crystal fills up again, and the lab looks for the gain that comes back to itself from pulse to pulse. The gate is taken to open at once and to close when the pulse is over, and the light not to leak while it is shut.
+
+Opened ten times a second or a hundred, it gives the same pulse, since the crystal forgets what it was given longer than $\tau$ ago. Opened a million times a second it gives the power of the steady laser. For a known example, Degnan's laser with 90 times the gain that its losses need, this gives his 5.6 ns and 8.9 MW.
+
+With the strongest pulses the lab gives the energy on a square centimetre of the far mirror. Coatings stand a few joules on that for pulses of nanoseconds.
+
+## Modes in step
+
+A mode locker takes less from strong light than from weak. In time that favours one short pulse that goes to and fro, and in frequency it makes thousands of modes swing in step. The lab follows Haus. In one round trip four small things happen to a pulse $a(t)$:
+
+- The gain, which is not endlessly wide, takes from the edges of the spectrum: $`D_g\,\ddot a`$, with $D_g = \frac{ℒ}{2\Omega^2}$ for a gain whose half width at half height is $\Omega$. A filter adds its own part.
+- Dispersion sweeps its colours apart: $`\frac{i}{2}D_2\,\ddot a`$, with the group delay dispersion $D_2$ of a round trip.
+- The locker spares its top: $`\frac q2\,|a|^2a`$, with the top of $|a|^2$ set to 1.
+- The crystal's index goes up with the intensity, by $n_2$ for each watt on a square metre, and turns the phase of its top by $\varphi$: $`-i\varphi\,|a|^2a`$, with
+
+```math
+\varphi = \frac{2\pi n_2}{\lambda}\,\frac{2l}{\pi w^2}\,\hat P .
+```
+
+The pulse $a = \mathrm{sech}(t/T)^{1 + i\beta}$ comes out of all this as it was if
+
+```math
+\left(D_g + \frac i2D_2\right)\frac{(1 + i\beta)(2 + i\beta)}{T^2} = \frac q2 - i\varphi .
+```
+
+Its energy is the steady laser's power times the round trip, so its highest power is $\hat P = E/2T$, and one search over $T$ gives the rest. It is $`1.763\,T`$ long at half its height.
+
+- **A soliton:** where $D_2 < 0$ and the crystal's push is strong, $T = 2|D_2|/\varphi_1E$, with $\varphi_1 = \varphi/\hat P$. Less dispersion makes it shorter.
+- **The gain's limit:** without dispersion or push, $T = 2\sqrt{D_g/q}$. That is what holds for Nd:YAG, with some 10 ps.
+- **A long pulse with a sweep:** with positive dispersion $\beta$ is large.
+
+The spectrum of such a pulse is $\bigl(\cosh(\pi\omega T) + \cosh(\pi\beta)\bigr)^{-1}$, up to a factor.
+
+Two limits are marked. A pulse whose spectrum loses more at the edges of the gain than the locker gives it cannot keep weak light beside it down, which needs $D_g(1 - \beta^2) - \beta D_2 > 0$. And all four changes have to be small. Where $\varphi$ is more than 1 rad the lab gives no pulse: real ones are known to split up then, or need more than this model. The shortest pulses from Ti:sapphire, of two or three swings of the light, are beyond it for that reason. Whether the locker starts by itself, and whether it lets the laser fall into bunches of pulses, is left out.
+
+## The comb
+
+Pulses that leave every $1/f_r$ have a spectrum of lines at
+
+```math
+f_n = nf_r + f_0 .
+```
+
+$f_r$ is the spacing of the modes, which a photodiode counts. $f_0$ is there because the waves run ahead of the pulse in glass: the light swings $L(n_g - n)/\lambda$ times more on the way through a length $L$ than the pulse is late for, with $`n_g - n = -\lambda\,dn/d\lambda`$. What that comes to beyond whole swings, as a share of $f_r$, is $f_0$. The lab takes fused silica for the wedge. At 800 nm a push of 29 µm, passed twice, moves the comb once round. Where it starts with no glass is an accident of the cavity, which the lab sets to 0.3.
+
+To see $f_0$ takes light that reaches from some frequency to twice that. Doubled in a crystal, line $n$ at the red end becomes $2nf_r + 2f_0$, line $2n$ at the blue end is $2nf_r + f_0$, and they beat at $f_0$. No laser here is wide enough by itself, so the light goes through a fibre that widens it. That fibre is not worked out: the lab lets through 60% of the light, as in one published comb, and says that the octave is there. The two lines at $f_0$ and $f_r - f_0$ cannot be told apart by one look: push the glass and see which way they go.
+
 ## How narrow
 
 An excited atom adds a photon with a phase of its own now and then. Such chance alone gives the light a Lorentzian line, first worked out by Schawlow and Townes. For a chip it is
@@ -203,9 +258,13 @@ Real lasers go further without a hop. A mode that runs already holds the gain a 
 | Ytterbium in glass: cross sections, 0.84 ms | J. R. Marciante and J. D. Zuegel, *Applied Optics* **45**, 6798 (2006). Fibre of 10 µm in 125 µm that takes 6.5 dB/m: [arXiv:2105.06699](https://arxiv.org/abs/2105.06699) |
 | Yb:YAG: $2.3\times10^{-20}$ cm², 951 µs, 1.87/cm, 9.7 nm | J. Dong and P. Deng, *J. Phys. Chem. Solids* **64**, 1163 (2003), with 10% ytterbium and some chromium |
 | Nd:YAG: $2.8\times10^{-19}$ cm², 0.6 nm, 0.3%/cm; 228 µs | data sheet of Castech; J. Dong and others, *Phys. Status Solidi A* **202**, 2565 (2005) |
+| $n_2$ of sapphire: $3\times10^{-16}$ cm²/W | S. Yefet and A. Pe'er, [arXiv:1501.01158](https://arxiv.org/abs/1501.01158) |
+| Ti:sapphire comb: 120 MHz, fibre with an octave, 60% through | [arXiv:1807.08683](https://arxiv.org/abs/1807.08683) |
+| Q-switched lasers | J. J. Degnan, *IEEE J. Quantum Electron.* **25**, 214 (1989) |
+| Fused silica | I. H. Malitson, *J. Opt. Soc. Am.* **55**, 1205 (1965) |
 | Ti:sapphire: $3.0\times10^{-19}$ cm², 3.2 µs; 796 nm, 222 nm wide | *Lincoln Laboratory Journal* **3**, no. 3 (1990); H. Burton and others, *Optics Express* **25**, 6954 (2017) |
 
-These are usual values or our choice, with no single source: $\alpha = 4$, $`n_\mathrm{sp} = 2`$, the 120 and 200 K, 90% for the filter's best, 50% for the light that finds back, $g_0$ and $\alpha_i$ of the diodes, how many photons an electron makes, the noise, $g_B$, and the 95% of pumped atoms that end up in the upper level. The mean lifetime of an electron in a chip is taken as 2 ns.
+These are usual values or our choice, with no single source: $\alpha = 4$, $`n_\mathrm{sp} = 2`$, the 120 and 200 K, 90% for the filter's best, 50% for the light that finds back, $g_0$ and $\alpha_i$ of the diodes, how many photons an electron makes, the noise, $g_B$, $n_2 = 6\times10^{-16}$ cm²/W for YAG, the 2% that the locker spares a pulse, and the 95% of pumped atoms that end up in the upper level. The mean lifetime of an electron in a chip is taken as 2 ns.
 
 ## What is left out
 
@@ -215,11 +274,11 @@ These are usual values or our choice, with no single source: $\alpha = 4$, $`n_\
 - **Noise that an amplifier adds.** The line is given as that of the laser before it.
 - **How round the beam is.** Beams of chips are treated as round and as well-shaped as the couplings above say.
 - **Thickness of the filter and the lens**, and that a grating's beam moves sideways as it turns.
-- **Pulses.** These lasers all run steadily.
+- **Pulses in an amplifier.** It is worked out for steady light, and so is the strip of atoms, but for the gate of the Q-switch.
 
 ## What is checked
 
-[In Lean](proofs.md#a-laser-made-of-parts): the mirror made of two, $1/F$, the turned beam, the stability of two mirrors and the beam that returns, that a crystal and a fibre settle in exactly one way, the threshold, and the swings after switching on. [SymPy](../tests/symbolic/laser.py) derives the formulas again and compares them with what the lab gives, and [the Wolfram Language](../tests/symbolic/laser.wls) finds them by other routes. [The lab's tests](../tests/js/demos/laser.test.mjs) hold the strip of atoms against what a laser does below and above threshold. They hold the rest against the published lasers above, and its search for modes against a finer one. The width of the line by chance is taken from the literature.
+[In Lean](proofs.md#a-laser-made-of-parts): what a giant pulse leaves, the pulse that comes back to itself, the mirror made of two, $1/F$, the turned beam, the stability of two mirrors and the beam that returns, that a crystal and a fibre settle in exactly one way, the threshold, and the swings after switching on. [SymPy](../tests/symbolic/laser.py) derives the formulas again and compares them with what the lab gives, and [the Wolfram Language](../tests/symbolic/laser.wls) finds them by other routes. [The lab's tests](../tests/js/demos/laser.test.mjs) hold the strip of atoms against what a laser does below and above threshold. They hold the rest against the published lasers above, and its search for modes against a finer one. The width of the line by chance is taken from the literature.
 
 ## Use it elsewhere
 

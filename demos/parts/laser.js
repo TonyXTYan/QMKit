@@ -345,7 +345,7 @@ export function crystalLaser(p) {
   const reach = min(span, p.filter ? filterWide * sqrt(max(net(best, p.pump, 0) / max(loss, 1e-9), 0)) : Infinity, grating ? half * sqrt(max(2 * net(best, p.pump, 0) - loss, 0)) : Infinity);
   return {
     ...base, works: power > 0, nu, lambda: C / nu, threshold, over: ratio, power, round: round_, off, aside, loss, life: { atom: it.lives, light: life, steep: 1 + (2 * taken) / loss }, ring, quantum, modes: [], could: 1 + 2 * floor(reach / spacing),
-    grip: s, moves: { current: 0, temp: 0, length: -nu / optical }, gainAt: (x) => net(x, min(p.pump, threshold), 0) * 2, needAt: costs, wide,
+    grip: s, long: it.long, band: loss / 2 / (TAU * wide) ** 2 + (p.filter ? 1 / (TAU * filterWide) ** 2 : 0) + (grating ? 0.5 / (TAU * half) ** 2 : 0), moves: { current: 0, temp: 0, length: -nu / optical }, gainAt: (x) => net(x, min(p.pump, threshold), 0) * 2, needAt: costs, wide,
     slopeAt: null,
   };
 }

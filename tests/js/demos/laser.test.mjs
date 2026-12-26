@@ -351,7 +351,7 @@ test("the same on a page: a pointer takes parts from the tray that is drawn, and
 });
 test("a crystal has no place for a lens, and a chip none for a mirror behind it", () => {
   assert.deepEqual(TRAY.map(([id]) => id).filter((id) => !fits(id, "ndyag")), ["lens", "eye"]);
-  assert.deepEqual(TRAY.map(([id]) => id).filter((id) => !fits(id, "diode")), ["back"]);
+  assert.deepEqual(TRAY.map(([id]) => id).filter((id) => !fits(id, "diode")), ["back", "gate", "locker", "octave"]);
   for (const [id] of TRAY) for (const gain of ["diode", "ndyag", "dfb"]) if (fits(id, gain)) assert.ok(used(id, { ...own, gain, ...putting(id, { ...own, gain }) }), id);
   const [state, view] = table(set("Nd:YAG between two mirrors"));
   const { bench: [x, y, w, h] } = layout(state);

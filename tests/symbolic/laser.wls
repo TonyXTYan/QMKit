@@ -75,4 +75,12 @@ wide[lo_, si_] := 2 q /. FindRoot[PDF[VoigtDistribution[lo/2, si], q] == PDF[Voi
 told[lo_, si_] := 0.5346 lo + Sqrt[0.2166 lo^2 + 8 Log[2] si^2];
 check["the width of a Voigt profile is told within 0.03 %", AllTrue[{0.01, 0.1, 0.2, 0.35, 0.5, 1, 2, 10}, Abs[told[1, #]/wide[1, #] - 1] < 0.0003 &]];
 
+(* Pulses. *)
+burst = life/(st tl) (g - x - Log[g/x]);
+check["a giant pulse goes with the gain as the rate equations say", zero[D[burst, x] - ((x - 1)/tl)/(-st x/life)]];
+arch = Sech[p/L]^(1 + I b);
+check["Sech^(1 + I b) bends by ((1 + I b)^2 - (1 + I b)(2 + I b) Sech^2)/T^2", zero[D[arch, {p, 2}]/arch - ((1 + I b)^2 - (1 + I b) (2 + I b) Sech[p/L]^2)/L^2]];
+power[w0_, b0_] := Abs[NIntegrate[Sech[q]^(1 + I b0) Exp[I w0 q], {q, -40, 40}, MaxRecursion -> 20]]^2;
+check["its spectrum goes as 1/(Cosh[Pi w] + Cosh[Pi b])", AllTrue[{{0.7, 0}, {1.3, -0.8}, {3, -2}}, Abs[power @@ #/power[0, #[[2]]] (Cosh[Pi #[[1]]] + Cosh[Pi #[[2]]])/(1 + Cosh[Pi #[[2]]]) - 1] < 10^-6 &]];
+
 If[AllTrue[results, TrueQ], Print["all checks passed"], Print["some checks failed"]; Exit[1]]

@@ -39,8 +39,8 @@ export class Lasing {
   get lifted() {
     return this.atoms.reduce((n, a) => n + a.up, 0);
   }
-  /** `over`: how far above threshold it is pumped. `mirrors`: whether the back and the front one stand there and keep the light in. */
-  step(dt, over, [hasBack, hasFront]) {
+  /** `shut`: whether a gate before the front mirror takes all light that comes there. `over`: how far above threshold it is pumped. `mirrors`: whether the back and the front one stand there and keep the light in. */
+  step(dt, over, [hasBack, hasFront], shut = false) {
     const { random, atoms } = this;
     this.time += dt;
     // Pumped so that, with no light around, `over` times what threshold needs are lifted.
@@ -62,6 +62,7 @@ export class Lasing {
       }
     }
     const kept = [];
+    const gate = to + 0.02;
     for (const p of this.photons) {
       const was = p.x;
       p.x += p.way * speed * dt;
@@ -75,6 +76,7 @@ export class Lasing {
           if (this.photons.length + fresh.length < most) fresh.push({ x: p.x, y: min(max(y, 0.14), 0.86), way: p.way, chance: false });
         }
       }
+      if (shut && !p.gone && was <= gate && p.x > gate) continue;
       if (!p.gone && p.way > 0 && was < front && p.x >= front) {
         if (hasFront && random() >= out) Object.assign(p, { way: -1, x: 2 * front - p.x });
         else { p.gone = true; this.made[2]++; }

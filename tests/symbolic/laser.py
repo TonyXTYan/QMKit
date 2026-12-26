@@ -162,6 +162,27 @@ omega2 = steep * (rr - 1) / (life2 * tc) - damp**2
 lamb = sp.symbols("l")
 check("small swings go as exp(-g t) cos(omega t), g = (1 + b(r - 1))/2 tau, omega^2 = b(r - 1)/(tau tau_l) - g^2", sp.expand((lamb * sp.eye(2) - swing).det() - ((lamb + damp) ** 2 + omega2)))
 
+# --- pulses -----------------------------------------------------------------------------------------------------------------------
+yy, gg = sp.symbols("y g", positive=True)
+burst = life2 / (steep * tc) * (gg - yy - log(gg / yy))
+check("a giant pulse: s goes with the gain as the rate equations without a pump say", sp.diff(burst, yy) - ((yy - 1) / tc) / (-steep * yy / life2), burst.subs(yy, gg))
+tt, TT, be, Dg, D2 = sp.symbols("t T beta D_g D_2", real=True)
+arch = exp((1 + I * be) * log(1 / sp.cosh(tt / TT)))
+bends = sp.simplify(sp.diff(arch, tt, 2) / arch)
+wanted = ((1 + I * be) ** 2 - (1 + I * be) * (2 + I * be) / sp.cosh(tt / TT) ** 2) / TT**2
+check("sech^(1 + i beta) bends by ((1 + i beta)^2 - (1 + i beta)(2 + i beta) sech^2)/T^2", (bends - wanted).rewrite(exp))
+cc = sp.symbols("c", real=True)
+for sign in (1, -1):
+    root = -R(3, 2) * cc + sign * sqrt(R(9, 4) * cc**2 + 2)
+    check("a root for the chirp has the angle asked for", sp.expand((2 - root**2) - 3 * cc * root))
+wave = sp.symbols("omega", positive=True)
+gamma2 = lambda x: sp.pi / sp.cosh(sp.pi * x)  # |Gamma(1/2 + ix)|^2
+check("the spectrum |Gamma(1/2 + i(b + w)/2) Gamma(1/2 + i(b - w)/2)|^2 goes as 1/(cosh pi w + cosh pi b)",
+      (gamma2((be + wave) / 2) * gamma2((be - wave) / 2) * (sp.cosh(pi * wave) + sp.cosh(pi * be)) - 2 * pi**2).rewrite(exp))
+lam3 = sp.symbols("lambda", positive=True)
+index = sp.Function("n")(lam3)
+check("group index less index is -lambda dn/dlambda", (index - lam3 * sp.diff(index, lam3)) - index + lam3 * sp.diff(index, lam3))
+
 # --- a fibre amplifier ------------------------------------------------------------------------------------------------------------
 sa, se, gam, ions, area, zc, wide = sp.symbols("sigma_a sigma_e Gamma rho_i A_c z_c dnu", positive=True)
 xz = sp.Function("X")(zc)
