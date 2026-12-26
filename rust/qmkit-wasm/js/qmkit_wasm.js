@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 16;
+const ABI = 18;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -38,7 +38,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, cooling: 530,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, fermi: 510, perturb: 520, cooling: 530, field: 540,
 };
 
 function cplx(c) {
@@ -870,6 +870,43 @@ export function load(bytes) {
     decay: (opts) => new Decay(opts),
   });
 
+  // --- a free field ---
+  class ScalarField {
+    constructor({ mass = 0, c = 1, hbar = 1 } = {}) {
+      this._p = [mass, c, hbar];
+      Object.assign(this, { mass, c, hbar, gap: one(OP.field, this._p, 0) });
+    }
+    frequency(k) { return scalarOrArray(k, call(OP.field, this._p, 1, xs(k))); }
+    velocity(k) { return scalarOrArray(k, call(OP.field, this._p, 2, xs(k))); }
+    #on(grid, what, ...parts) { return call(OP.field, this._p, what, gridHeader(grid), ...parts); }
+    static #state(v) {
+      const { re: phi, im: pi } = halves(v);
+      return { phi, pi };
+    }
+    static #waves(psi, grid) {
+      const parts = complexParts(psi);
+      if (parts[0].length !== grid.n) throw new RangeError(`psi must have one value per grid point (${grid.n}), got ${parts[0].length}`);
+      return parts;
+    }
+    static #values(name, f, grid) {
+      if (f?.length !== grid.n) throw new RangeError(`${name} must have one value per grid point (${grid.n}), got ${f?.length}`);
+      return f;
+    }
+    static #both(phi, pi, grid) { return [ScalarField.#values("phi", phi, grid), ScalarField.#values("pi", pi, grid)]; }
+    evolve(phi, pi, grid, t) { return ScalarField.#state(this.#on(grid, 3, t, ScalarField.#both(phi, pi, grid))); }
+    energy(phi, pi, grid) { return this.#on(grid, 4, ScalarField.#both(phi, pi, grid)); }
+    ripple(psi, grid, t = 0) { return ScalarField.#state(this.#on(grid, 5, t, ScalarField.#waves(psi, grid))); }
+    particle(psi, grid, t = 0) {
+      const v = this.#on(grid, 6, t, ScalarField.#waves(psi, grid));
+      return { psi: halves(v.slice(0, 2 * grid.n)), energy: v.slice(2 * grid.n) };
+    }
+    quanta(phi, pi, grid) { return this.#on(grid, 7, ScalarField.#both(phi, pi, grid)); }
+    correlation(grid) { return this.#on(grid, 8); }
+    zeroPoint(grid) { return this.#on(grid, 9)[0]; }
+    sample(normals, grid) { return this.#on(grid, 10, ScalarField.#values("normals", normals, grid)); }
+  }
+  const field = Object.freeze({ scalar: (opts) => new ScalarField(opts) });
+
   // --- atoms that arrive together or apart ---
   const hbt = Object.freeze({
     length: ({ size, t, m = 1, hbar = 1 }) => one(OP.hbt, 0, size, t, m, hbar),
@@ -931,6 +968,25 @@ export function load(bytes) {
     polylog: (order, z) => scalarOrArray(z, call(OP.condensate, 0, order, xs(z))),
   });
 
+  // --- a Fermi gas ---
+  class FermiTrap {
+    constructor({ atoms, axial, radial, m = 1, hbar = 1 }) {
+      this._p = [atoms, axial, radial, m, hbar];
+      const [omega, EF] = call(OP.fermi, 1, this._p);
+      Object.assign(this, { atoms, axial, radial, m, hbar, omega, EF });
+    }
+    chemical(t) { return one(OP.fermi, 2, this._p, t); }
+    occupation(E, t) { return scalarOrArray(E, call(OP.fermi, 3, this._p, t, xs(E))); }
+    energy(t) { return one(OP.fermi, 4, this._p, t); }
+    edge(flight = 0) { return Array.from(call(OP.fermi, 5, this._p, flight)); }
+    cloud(t, flight = 0) { return Array.from(call(OP.fermi, 6, this._p, t, flight)); }
+    column(x, y, { t, flight = 0 }) { return Float64Array.from(call(OP.fermi, 7, this._p, t, flight, x.length, xs(x), xs(y))); }
+  }
+  const fermi = Object.freeze({
+    trap: (opts) => new FermiTrap(opts),
+    integral: (order, u) => scalarOrArray(u, call(OP.fermi, 0, order, xs(u))),
+  });
+
   // --- teleportation ---
   const arrowOf = (v) => {
     if (v.length !== 3) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
@@ -943,6 +999,12 @@ export function load(bytes) {
     },
     fix: (v, answer) => Array.from(call(OP.teleport, 1, arrowOf(v), answer)),
     fidelity: (quality = 1) => one(OP.teleport, 2, quality),
+    intact: (quality = 1, qubits = 1) => one(OP.teleport, 3, quality, qubits),
+    register: (psi, answers) => halves(call(OP.teleport, 5, answers.length, xs(answers), ...complexParts(psi))),
+    swap(first = 1, second = 1) {
+      const out = Array.from(call(OP.teleport, 4, first, second));
+      return [0, 3, 6, 9].map((i) => out.slice(i, i + 3));
+    },
   });
 
   // --- Bragg pulses ---
@@ -1296,6 +1358,39 @@ export function load(bytes) {
     },
   });
 
+  // --- perturbation theory ---
+  class Series {
+    constructor(levels, h, states) {
+      const size = levels.length;
+      Object.assign(this, { levels, h, states, order: h.length - 1 });
+      this.energies = Float64Array.from(h, ({ re }) => levels.reduce((s, _, i) => s + re[i * (size + 1)], 0));
+    }
+    at(strength, { order = this.order } = {}) {
+      const size = this.levels.length;
+      const both = (list) => list.map(({ re, im }) => [re, im]);
+      const v = call(OP.perturb, 1, strength, order, size, this.h.length, both(this.h), this.states[0].re.length, both(this.states));
+      return { values: v.slice(0, size), vectors: halves(v.slice(size)) };
+    }
+  }
+  const perturb = Object.freeze({
+    expand(H0, V, { level, order = 2, within = 0 }) {
+      const v = call(OP.perturb, 0, level, order, within, numbers(H0), numbers(V));
+      const [size, orders] = [v[0], order + 1];
+      const from = 1 + size;
+      const to = from + 2 * size * size * orders;
+      return new Series(Array.from(v.slice(1, from)), parted(v.slice(from, to), orders), parted(v.slice(to), orders));
+    },
+    mixing(H0, V, { level }) {
+      const v = call(OP.perturb, 2, level, numbers(H0), numbers(V));
+      const n = v.length / 4;
+      return { levels: Array.from(v.slice(0, n)), amplitudes: halves(v.slice(n, 3 * n)), parts: v.slice(3 * n) };
+    },
+    radius(coefficients) {
+      const [radius, angle, error] = call(OP.perturb, 3, xs(coefficients));
+      return { radius, angle, error };
+    },
+  });
+
   // --- bosons on a few sites ---
   class Chain {
     constructor({ atoms, sites, J = 1, U = 0, ring = false, hbar = 1 }) {
@@ -1491,17 +1586,20 @@ export function load(bytes) {
     hbt,
     spin,
     condensate,
+    fermi,
     teleport,
     bragg,
     matrix,
     density,
     lindblad,
     feedback,
+    field,
     fluid,
     fock,
     cavity,
     cooling,
     levels,
+    perturb,
     hubbard,
     uncertainty,
     conventions,

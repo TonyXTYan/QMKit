@@ -19,6 +19,7 @@ import eigenstates from "./eigenstates.js";
 import epr from "./epr.js";
 import eraser from "./eraser.js";
 import feedbackCooling from "./feedback-cooling.js";
+import fermiSea from "./fermi-sea.js";
 import fourierFlight from "./fourier-flight.js";
 import galton from "./galton.js";
 import gateNoughts from "./gate-noughts.js";
@@ -36,13 +37,16 @@ import ionGate from "./ion-gate.js";
 import jaynesCummings from "./jaynes-cummings.js";
 import laser from "./laser.js";
 import laserAmplifier from "./laser-amplifier.js";
+import noether from "./noether.js";
 import noughts from "./noughts.js";
 import numberStates from "./number-states.js";
 import pathIntegral from "./path-integral.js";
 import periodic from "./periodic.js";
+import perturbation from "./perturbation.js";
 import polarisers from "./polarisers.js";
 import pool from "./pool.js";
 import quantumFluid from "./quantum-fluid.js";
+import quantumField from "./quantum-field.js";
 import qubitDecoherence from "./qubit-decoherence.js";
 import referenceFrames from "./reference-frames.js";
 import sandbox from "./sandbox.js";
@@ -52,11 +56,13 @@ import sculptor from "./sculptor.js";
 import shor from "./shor.js";
 import aharonovBohm from "./aharonov-bohm.js";
 import doubleSlit from "./double-slit.js";
+import spdc from "./spdc.js";
 import squeezing from "./squeezing.js";
 import starlight from "./starlight.js";
 import sternGerlach from "./stern-gerlach.js";
 import stirapCourier from "./stirap-courier.js";
 import superposedBragg from "./superposed-bragg.js";
+import symmetry from "./symmetry.js";
 import teleportation from "./teleportation.js";
 import topologicalConveyor from "./topological-conveyor.js";
 import tunnelling from "./tunnelling.js";
@@ -65,14 +71,14 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, qubitDecoherence, collapse, hydrogen,
-  bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
+  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, quantumField, qubitDecoherence, collapse, hydrogen,
+  bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, spdc, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
+  hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation, noether, symmetry,
   sandbox, laser, laserAmplifier, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
-  bragg, superposedBragg,
+  bragg, superposedBragg, perturbation,
 ];
 demos.forEach(know);
 export const find = (name) => demos.find((demo) => demo.name === name);

@@ -780,7 +780,7 @@ export class View {
 /** The buttons a demo has, on its picture. */
 function buttons(view, box, signal, heard) {
   const { demo } = view;
-  const line = view.demo.compact ? " qmkit-line" : ""; // always one row, which scrolls sideways if it has to
+  const line = demo.compact || demo.oneRow ? " qmkit-line" : ""; // always one row, which scrolls sideways if it has to
   const row = make("div", `qmkit-buttons${line}`, box);
   const add = (text, press, parent = row) => {
     const b = make("button", "", parent, text);

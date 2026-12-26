@@ -201,6 +201,12 @@ row('{#["omega"], #["length"], #["kTc"], #["eta"]} &[CondensateTrap[n, u, v, s, 
 row('CondensateTrap[n, u, v, s, m, h]["cloud", t, f]', T.cloud(0.7, 1.5), **trap, t="7/10", f="3/2")
 row('CondensateTrap[5000, 2/5, 11/10, 1/250, 9/10, 6/5]["core", 7/10, 3/2]', T.core(0.7, 1.5), 1e-8)
 row('CondensateTrap[5000, 2/5, 11/10]["fugacity", 7/5]', T.fugacity(1.4), 1e-10)
+F = qm.fermi.trap(5000, 0.4, 1.1, 0.9, 1.2)
+sea = dict(n="5000", u="2/5", v="11/10", m="9/10", h="6/5")
+row('Join[{#["omega"], #["EF"]}, #["edge", f]] &[FermiTrap[n, u, v, m, h]]', [F.omega, F.EF, F.edge(1.5)], **sea, f="3/2")
+row('FermiTrap[5000, 2/5, 11/10, 9/10, 6/5]["column", {-1, 0, 2}, {1/2}, 3/10, 3/2]', F.column([-1, 0, 2], [0.5], 0.3, 1.5), 1e-10)
+row('FermiTrap[5000, 2/5, 11/10, 9/10, 6/5]["occupation", {1, 20, 40}, 1/20]', F.occupation(np.array([1, 20, 40]), 0.05), 1e-9)
+row('FermiIntegral[3, {a, b}]', qm.fermi.integral(3, np.array([-0.5, 4])), a="-1/2", b="4")
 B = qm.bragg.pulse(2, 9, 0.4, "sine")
 seen = B.trace([-0.1, 0, 0.15], 0.2)["rows"]
 row('With[{b = BraggPulse[2, 9, 2/5, "sine"]}, {b["envelope", {0, 1/10, 1}], b["area"], b["start"], b["end"], b["transfer", 1/5], b["trace", {-1/10, 0, 3/20}, 1/5]["rows"]}]',
@@ -295,6 +301,15 @@ swing = lambda t: np.array([[0.3, 0.2 - 0.5j * t], [0.2 + 0.5j * t, -t * t]])
 row('LevelsEvolve[{{3/10, 1/5 - I #/2}, {1/5 + I #/2, -#^2}} &, {3/5, 4 I/5}, {0, 1/2, 2}, 13/10, "start" -> -1, "step" -> 1/20]', qm.levels.evolve(swing, [0.6, 0.8j], [0, 0.5, 2], 1.3, -1, 0.05), 1e-9)
 kept = qm.levels.follow(swing, [-1, 0, 2])
 row('Lookup[LevelsFollow[{{3/10, 1/5 - I #/2}, {1/5 + I #/2, -#^2}} &, {-1, 0, 2}], {"values", "vectors"}]', vals(kept, "values", "vectors"))
+H0, push = np.diag([0, 1, 1.25, 3]), np.array([[0.5, 0.25, 0, 1j], [0.25, -1, 0.5, 0], [0, 0.5, 0, 0.75], [-1j, 0, 0.75, 1]])
+exact = "DiagonalMatrix[{0, 1, 5/4, 3}], {{1/2, 1/4, 0, I}, {1/4, -1, 1/2, 0}, {0, 1/2, 0, 3/4}, {-I, 0, 3/4, 1}}"
+near = qm.perturb.expand(H0, push, 1, 5, 0.3)
+row(f'With[{{s = PerturbExpand[{exact}, 2, 5, 3/10]}}, {{s["levels"] - 1, s["order"], s["energies"], s["h"], s["states"], s["at", 1/10]["values"], s["at", 1/10, 2]["vectors"]}}]',
+    [near.levels, near.order, near.energies, near.h, near.states, near.at(0.1)["values"], near.at(0.1, 2)["vectors"]])
+shares = qm.perturb.mixing(H0, push, 1)
+row(f'With[{{m = PerturbMixing[{exact}, 2]}}, {{m["levels"] - 1, m["amplitudes"], m["parts"]}}]', vals(shares, "levels", "amplitudes", "parts"))
+far = qm.perturb.expand(H0, push, 0, 24).energies
+row(f'Lookup[PerturbRadius[PerturbExpand[N[{{{exact}}}[[1]]], N[{{{exact}}}[[2]]], 1, 24]["energies"]], {{"radius", "angle", "error"}}]', vals(qm.perturb.radius(far), "radius", "angle", "error"), 1e-6)
 chain = qm.hubbard.chain(2, 3, 0.7, 1.9, True, 1.3)
 state = [0.5, 0, 1j, 1, 0.2, 0]
 row('HubbardChain[2, 3, 7/10, 19/10, True, 13/10]["states"]', chain.states)
@@ -329,6 +344,16 @@ row('UnitsConvert[{v, 2}, "energy", UnitsRelativistic["MeV"], "h kHz"]', u.conve
 row('UncertaintyCovariance[{1/10, 1/5}, {{1, 1/2}, {1/2, 1}}]', qm.uncertainty.covariance([0.1, 0.2], [[1, 0.5], [0.5, 1]]).ravel())
 got = qm.uncertainty.propagate(lambda x, y: [x * y, x + y], [3, 2], qm.uncertainty.covariance([0.1, 0.2], [[1, 0.5], [0.5, 1]]))
 row('Values[KeyDrop[UncertaintyPropagate[{#1 #2, #1 + #2} &, {3, 2}, {{1/100, 1/100}, {1/100, 1/25}}], {"method", "linear"}]]', [v for k, v in got.items() if k not in ("method", "linear")], 1e-10)
+
+# -- a free field --
+f, g = qm.field.scalar(0.7, 1.2, 0.9), qm.Grid.periodic(5, 4, 0.3)
+made = dict(m="7/10", c="6/5", h="9/10")
+row('With[{f = FieldScalar[m, c, h]}, {f["gap"], f["frequency", {-2, 1/2}], f["velocity", {-2, 1/2}]}]', [f.gap, f.frequency([-2, 0.5]), f.velocity([-2, 0.5])], **made)
+row('Module[{f = FieldScalar[7/10, 6/5, 9/10], g = GridPeriodic[5, 4, 3/10], v = {1, -2, 1/2, 3, 0}}, {Values[f["evolve", v, Reverse[v], g, 2]], f["energy", v, Reverse[v], g], f["quanta", v, Reverse[v], g], Values[f["ripple", v + I, g]], '
+    'Values[f["particle", v + I, g, 3]], f["correlation", g], f["zero_point", g], f["sample", v, g]}]',
+    [*f.evolve(v := np.array([1, -2, 0.5, 3, 0]), v[::-1], g, 2).values(), f.energy(v, v[::-1], g), f.quanta(v, v[::-1], g), *f.ripple(v + 1j, g).values(),
+     *f.particle(v + 1j, g, 3).values(), f.correlation(g), f.zero_point(g), f.sample(v, g)])
+row('{FieldScalar[]["velocity", {0, 3}], FieldScalar[0, 2]["evolve", {1, 1}, {1/2, 1/2}, GridPeriodic[2, 1], 3]["phi"]}', [0, 1, 2.5, 2.5])
 
 path = pathlib.Path(__file__).with_name("python.json")
 if "--check" in sys.argv:

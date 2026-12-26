@@ -99,6 +99,20 @@ function watched(name, p)
     return haskey(p, "of") ? getproperty(v, Symbol(p["of"])) : v
 end
 
+"Of a free field."
+function free_field(name, p)
+    f = qm.Field.scalar(p["mass"]; c = p["c"], hbar = p["hbar"])
+    what, part = startswith(name, "particle.psi") ? ("particle", "psi") : contains(name, ".") ? split(name, ".") : (name, "")
+    what == "gap" && return f.gap
+    does = getproperty(qm, Symbol(what))
+    haskey(p, "k") && return does(f, p["k"])
+    given = Any[Float64.(p[key]) for key in ("phi", "pi", "normals") if haskey(p, key)]
+    haskey(p, "psi") && push!(given, [complex(Float64(re), Float64(im)) for (re, im) in p["psi"]])
+    out = does(f, given..., qm.PeriodicGrid(n = p["n"], length = p["length"], center = p["center"]), (p[key] for key in ("t",) if haskey(p, key))...)
+    haskey(p, "at") || return out
+    return (part == "" ? out : getproperty(out, Symbol(part)))[p["at"]+1]
+end
+
 "Of condensates on a line, coupled levels and bosons on sites, likewise."
 function several(family, name, p)
     if family == "condensate1d"
@@ -127,6 +141,23 @@ function several(family, name, p)
     name == "ground" && return psi[p["at"]+1]
     name == "variance" && return qm.variance(chain, psi)[p["site"]+1]
     return name == "coherence" ? qm.coherence(chain, psi)[index(p)] : qm.momentum(chain, psi, p["k"])
+end
+
+"Of perturbation theory. Levels count from 1 here."
+function perturbed(name, p)
+    H0, V, level = table(p["H0"]), table(p["V"]), p["level"] + 1
+    if startswith(name, "mixing")
+        out = qm.Perturb.mixing(H0, V, level)
+        return name == "mixing.part" ? out.parts[p["at"]+1] : abs2(out.amplitudes[p["at"]+1])
+    end
+    series = qm.Perturb.expand(H0, V, level; order = p["order"], within = get(p, "within", 0))
+    startswith(name, "radius") && return getproperty(qm.Perturb.radius(series.energies), Symbol(name[8:end]))
+    if startswith(name, "at.")
+        out = qm.at(series, p["strength"]; order = p["upto"])
+        return name == "at.value" ? out.values[p["line"]+1] : abs2(out.vectors[p["row"]+1, p["line"]+1])
+    end
+    name == "expand.energy" && return series.energies[p["k"]+1]
+    return getproperty(series, Symbol(name[8:end]))[p["k"]+1][(p["at"] .+ 1)...]
 end
 
 "Of what goes around a formula: units, errors and conventions."
@@ -168,9 +199,13 @@ function evaluate(func, p)
     if family in ("matrix", "density", "lindblad", "fock", "cavity")
         return endswith(func, "_im") ? imag(small(family, chopsuffix(name, "_im"), p)) : real(small(family, chopsuffix(name, "_re"), p))
     end
+    if family == "perturb"
+        return endswith(func, "_im") ? imag(perturbed(chopsuffix(name, "_im"), p)) : real(perturbed(chopsuffix(name, "_re"), p))
+    end
     family == "feedback" && return watched(name, p)
     family == "cooling" && return cooled(name, p)
     family == "fluid" && return fluid(name, p)
+    family == "field" && return endswith(name, "_im") ? imag(free_field(name, p)) : real(free_field(name, p))
     if family == "units"
         system, field = split(name, ".")
         return getproperty(getproperty(qm.Units, Symbol(system)), Symbol(field))
@@ -289,12 +324,28 @@ function evaluate(func, p)
             return getproperty(qm.Spin.squeezing(state), what)
         end
         return getproperty(qm.Spin.twist(p["n"], p["angle"]), Symbol(split(name, ".")[2]))
+    elseif func == "teleport.swap"
+        return qm.Teleport.swap(p["first"], p["second"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]
+    elseif func == "teleport.intact"
+        return qm.Teleport.intact(p["quality"], p["qubits"])
+    elseif func == "teleport.register"
+        there = qm.Teleport.register(complex.(p["re"], p["im"]), Int.(p["answers"]))
+        entry = there[p["at"][1]+1] * conj(there[p["at"][2]+1])
+        return p["part"] == "re" ? real(entry) : imag(entry)
     elseif family == "teleport"
         return qm.Teleport.arrows(p["v"], p["quality"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]
     elseif family == "bragg"
         m, psi = qm.amplitudes(qm.Bragg.pulse(; pick(p, :order, :rabi, :width, :shape, :zeros, :tones)..., step = 0.005), p["offset"])
         at(order) = psi[findfirst(==(order), m)]
         return name == "share" ? abs2(at(p["m"])) : angle(at(p["order"]) / at(-p["order"]))
+    elseif func == "fermi.integral"
+        return qm.Fermi.integral(p["order"], p["u"])
+    elseif family == "fermi"
+        trap = qm.Fermi.trap(; pick(p, :atoms, :axial, :radial)..., masses(p)...)
+        name == "occupation" && return qm.occupation(trap, p["E"], p["t"])
+        name == "cloud" && return qm.cloud(trap, p["t"], p["flight"])[1]
+        name == "column" && return only(qm.column(trap, [p["x"]], [p["y"]], p["t"]))
+        return getproperty(qm, Symbol(name))(trap, p["t"])
     elseif func == "condensate.polylog"
         return qm.Condensate.polylog(p["order"], p["z"])
     elseif family == "condensate"
