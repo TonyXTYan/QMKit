@@ -2068,3 +2068,21 @@ fn hubbard_op(a: &mut Args) -> Result<Vec<f64>> {
         _ => it.momentum(&a.numbers()?, a.rest())?,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::dispatch;
+
+    #[test]
+    fn split_step_rejects_short_and_trailing_buffers() {
+        let mut input = vec![0.0, 4.0, 4.0, 0.0, 0.01, 1.0, 1.0, 0.0, 1.0, 1.0];
+        input.extend([0.0; 4]); // potential
+        input.extend([0.5; 4]); // mask
+        input.extend([1.0; 4]); // real state
+        input.extend([1.0; 4]); // imaginary state
+        assert!(dispatch(80, &input[..input.len() - 1]).unwrap().is_err());
+        assert!(dispatch(80, &input).unwrap().is_ok());
+        input.push(0.0);
+        assert!(dispatch(80, &input).unwrap().is_err());
+    }
+}

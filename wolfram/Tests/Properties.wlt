@@ -95,6 +95,12 @@ VerificationTest[Module[{g = GridPeriodic[512, 40], V, start, run, there, exact}
 VerificationTest[Module[{g = GridPeriodic[512, 80], psi}, (* the README's example *)
     psi = Evolve1DSplitStep[g, 6 g["coverage", 0, 0.5], 0.005]["step", PacketsFreeGaussian[1, -15, 3]["psi", g["x"]], 2000];
     Round[g["integrate", Abs[psi]^2 UnitStep[g["x"] - 0.5 - 10^-9]], 0.0001]], 0.4409, SameTest -> Equal, TestID -> "a packet meets a barrier"]
+VerificationTest[Module[{g = GridPeriodic[4, 4], V = ConstantArray[0, 4], stepper, bad},
+    stepper = Evolve1DSplitStep[g, V, 0.01, "mask" -> ConstantArray[0.5, 4]];
+    bad = {Range[3], Range[5], {Range[4]}, List /@ Range[4]};
+    And @@ Flatten[Table[{refused[Evolve1DSplitStep[g, a, 0.01]], refused[Evolve1DSplitStep[g, V, 0.01, "mask" -> a]],
+      refused[stepper["step", a]]}, {a, bad}]] && near[stepper["step", ConstantArray[1 + I, 4], 2], ConstantArray[0.25 + 0.25 I, 4], 10^-12]],
+  True, TestID -> "one-dimensional fields and waves fit the grid"]
 VerificationTest[Module[{g = Grid2DPeriodic[{128, 256}, {56, 64}], x = {1.2, -4, 2}, y = {1.5, 1, -1}},
     near[Evolve2DSplitStep[g, ConstantArray[0, {128, 256}], 0.02, 0.7, 1.3]["step", packet2D[g, x, y, 0, 0.7, 1.3], 50], packet2D[g, x, y, 1, 0.7, 1.3], 10^-9]], True, TestID -> "a free packet in two dimensions"]
 VerificationTest[Module[{g = Grid2DPeriodic[64, 24], s, psi, lost}, s = Evolve2DSplitStep[g, ConstantArray[0, {64, 64}], 0.02, "mask" -> Evolve2DAbsorbingMask[g, {6, 4}]];

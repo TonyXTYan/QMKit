@@ -810,6 +810,26 @@ for (const name of wanted) {
     assert.ok(e1 / e2 > 3.5 && e1 / e2 < 4.5, `Strang order: ratio ${e1 / e2}`);
   });
 
+  test(`${name}: split-step rejects fields and waves of the wrong shape`, () => {
+    const grid = qm.Grid.periodic({ n: 4, length: 4 });
+    const V = new Float64Array(4), mask = new Float64Array(4).fill(0.5);
+    const opts = { grid, V, dt: 0.01 };
+    const stepper = qm.evolve1d.splitStep({ ...opts, mask });
+    const good = new Float64Array(4).fill(1);
+    for (const bad of [new Float64Array(3), new Float64Array(5), [[1], [1], [1], [1]]]) {
+      assert.throws(() => qm.evolve1d.splitStep({ ...opts, V: bad }), RangeError);
+      assert.throws(() => qm.evolve1d.splitStep({ ...opts, mask: bad }), RangeError);
+      assert.throws(() => stepper.step(bad), RangeError);
+      assert.throws(() => stepper.step({ re: bad, im: good }), RangeError);
+      assert.throws(() => stepper.step({ re: good, im: bad }), RangeError);
+      assert.throws(() => qm.evolve1d.coupled({ ...opts, V: [[0]], mask: bad }), RangeError);
+      assert.throws(() => qm.evolve1d.coupled({ ...opts, V: [[0]] }).step([{ re: good, im: bad }]), RangeError);
+    }
+    // Equal total packed length is still wrong when the two components are of different lengths.
+    assert.throws(() => stepper.step({ re: [1, 1, 1], im: [0, 0, 0, 0, 0] }), RangeError);
+    for (const v of stepper.step({ re: good, im: good }, 2).re) assert.ok(close(v, 0.25, 1e-12));
+  });
+
   test(`${name}: a packet on a barrier transmits about T`, () => {
     const g = qm.Grid.periodic({ n: 4096, length: 800 });
     const V0 = 1;

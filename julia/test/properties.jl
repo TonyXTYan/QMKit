@@ -207,6 +207,18 @@ end
     @test maximum(mask) == 1 && mask[1] < 0.02 && mask[257] == 1
 end
 
+@testset "one-dimensional fields and waves fit the grid" begin
+    grid = qm.PeriodicGrid(n = 4, length = 4)
+    V, mask = zeros(4), fill(0.5, 4)
+    stepper = qm.Evolve1D.split_step(grid, V, 0.01; mask)
+    for bad in (zeros(3), zeros(5), zeros(1, 4), zeros(4, 1))
+        @test_throws ArgumentError qm.Evolve1D.split_step(grid, bad, 0.01)
+        @test_throws ArgumentError qm.Evolve1D.split_step(grid, V, 0.01; mask = bad)
+        @test_throws ArgumentError qm.step(stepper, bad)
+    end
+    @test near(qm.step(stepper, fill(1 + 1im, 4), 2), fill(0.25 + 0.25im, 4), 1e-12)
+end
+
 @testset "evolution in two dimensions" begin
     g = qm.Grid2D(n = (128, 256), length = (56, 64))
     m, hbar = 0.7, 1.3

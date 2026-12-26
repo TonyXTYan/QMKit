@@ -79,6 +79,22 @@ fn split_step_is_exact_for_a_free_packet() {
 }
 
 #[test]
+fn split_step_rejects_wrong_lengths() {
+    let g = Grid::periodic(4, 4.0, 0.0).unwrap();
+    let v = [0.0; 4];
+    let mask = [0.5; 4];
+    let stepper = evolve1d::SplitStep::new(&g, &v, 0.01, 1.0, 1.0, Some(&mask), 0.0).unwrap();
+    for n in [3, 5] {
+        let bad = vec![0.0; n];
+        assert!(evolve1d::SplitStep::new(&g, &bad, 0.01, 1.0, 1.0, None, 0.0).is_err());
+        assert!(evolve1d::SplitStep::new(&g, &v, 0.01, 1.0, 1.0, Some(&bad), 0.0).is_err());
+        assert!(stepper.step(&vec![C64::new(1.0, 1.0); n], 1).is_err());
+    }
+    let got = stepper.step(&[C64::new(1.0, 1.0); 4], 2).unwrap();
+    assert!(got.iter().all(|z| (z - C64::new(0.25, 0.25)).norm() < 1e-12));
+}
+
+#[test]
 fn superposition_beats() {
     let w = wells::InfiniteWell::new(1.0, 1.0, 1.0).unwrap();
     let c = [C64::new(1.0, 0.0), C64::new(1.0, 0.0)];

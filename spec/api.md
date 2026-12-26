@@ -253,7 +253,8 @@ On a periodic grid of at least 4 points:
 
 * `evolve1d.split_step(grid, V, dt, m=1, hbar=1, mask=None, g=0)`: Strang splitting (half potential, full kinetic, half
   potential) on a periodic grid. `step(psi, steps=1)` returns the evolved state (JavaScript: a new `{re, im}`).
-  `mask`, if given, is a real array multiplied in after every step, for absorbing edges.
+  `mask`, if given, is a real array multiplied in after every step, for absorbing edges. `V`, `mask` and `psi` must each be
+  one-dimensional with exactly one value per grid point (both real and imaginary parts in JavaScript).
 * With `g` the potential is $V + g|\psi|^2$, with $\psi$ as it is at the start of each half step (Gross–Pitaevskii). $\psi$ is not normalised first.
 * `evolve1d.coupled(grid, V, dt, g=0, m=1, hbar=1, mask=None)`: the same for one wave on each of a few levels,
 

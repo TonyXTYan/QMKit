@@ -1388,13 +1388,28 @@ function groundOfMany({ V, grid, g, m = 1, hbar = 1 }) {
 const solve1d = Object.freeze({ eigen, shoot, condensate: groundOfMany });
 
 // --- evolve1d ---------------------------------------------------------------------------------------------------------------
+// A wave or field on a one-dimensional grid is flat, not a matrix with the same outer length.
+function linePart(part, n, name) {
+  if (part?.length !== n || !(Array.isArray(part) ? Array.from(part).every((v) => typeof v === "number")
+    : ArrayBuffer.isView(part) && typeof part[0] === "number")) {
+    throw new RangeError(`${name} must have one value per grid point (${n})`);
+  }
+}
+function lineWave(psi, n) {
+  if (psi && psi.re !== undefined && psi.im !== undefined) {
+    linePart(psi.re, n, "psi.re");
+    linePart(psi.im, n, "psi.im");
+  } else linePart(psi, n, "psi");
+  return asComplex(psi);
+}
 class SplitStep {
   constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, g = 0 }) {
     if (grid.kind !== "periodic") throw new RangeError("splitStep needs a periodic grid");
     positive({ m, hbar });
     if (!Number.isFinite(g)) throw new RangeError(`g must be finite, got ${g}`);
     const n = grid.n;
-    if (V.length !== n) throw new RangeError(`V must have one value per grid point (${n})`);
+    linePart(V, n, "V");
+    if (mask !== null) linePart(mask, n, "mask");
     this.grid = grid;
     this.dt = dt;
     this._vRe = new Float64Array(n);
@@ -1412,7 +1427,6 @@ class SplitStep {
       this._kRe[j] = Math.cos(pk) / n; // the 1/n of the inverse FFT folded in
       this._kIm[j] = Math.sin(pk) / n;
     }
-    if (mask && mask.length !== n) throw new RangeError(`the mask must have one value per grid point (${n})`);
     this._mask = mask ? Float64Array.from(mask) : null;
     this.g = g;
     this._turn = g ? Float64Array.from(V, (v) => (-v * dt) / hbar) : null; // what a whole step of V turns the phase by
@@ -1450,9 +1464,8 @@ class SplitStep {
   }
   step(psi, steps = 1) {
     positiveInt({ steps });
-    const { re, im } = asComplex(psi);
     const n = this.grid.n;
-    if (re.length !== n || im.length !== n) throw new RangeError(`psi must have one value per grid point (${n})`);
+    const { re, im } = lineWave(psi, n);
     if (this.g) return this._meanField(re, im, steps);
     const { _vRe: vr, _vIm: vi, _kRe: kr, _kIm: ki, _mask: mask } = this;
     for (let s = 0; s < steps; s++) {
@@ -1536,8 +1549,7 @@ class Coupled {
     const { levels, _free: free } = this;
     const { n } = this.grid;
     if (psi.length !== levels) throw new RangeError(`psi must be a list of ${levels} waves`);
-    const waves = Array.from(psi, asComplex);
-    for (const { re } of waves) if (re.length !== n) throw new RangeError(`expected ${n} values, got ${re.length}`);
+    const waves = Array.from(psi, (wave) => lineWave(wave, n));
     const [x, y] = [new Float64Array(levels), new Float64Array(levels)];
     for (let s = 0; s <= steps; s++) {
       if (s) for (const { re, im } of waves) free._kinetic(re, im);
@@ -9317,21 +9329,35 @@ function load(bytes) {
   });
 
   // --- evolve1d ---
+  function linePart(part, n, name) {
+    if (part?.length !== n || !(Array.isArray(part) ? Array.from(part).every((v) => typeof v === "number")
+      : ArrayBuffer.isView(part) && typeof part[0] === "number")) {
+      throw new RangeError(`${name} must have one value per grid point (${n})`);
+    }
+  }
+  function lineWave(psi, n) {
+    if (psi && psi.re !== undefined && psi.im !== undefined) {
+      linePart(psi.re, n, "psi.re");
+      linePart(psi.im, n, "psi.im");
+    } else linePart(psi, n, "psi");
+    return complexParts(psi);
+  }
   class SplitStep {
     constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, g = 0 }) {
       this.grid = grid;
       this.dt = dt;
       this._hdr = gridHeader(grid);
       this._p = [dt, m, hbar, g];
+      linePart(V, grid.n, "V");
+      if (mask !== null) linePart(mask, grid.n, "mask");
       this._v = Float64Array.from(V);
       this._mask = mask ? Float64Array.from(mask) : null;
-      if (this._v.length !== grid.n) throw new RangeError(`V must have one value per grid point (${grid.n})`);
       // Construct once to check the arguments now rather than at the first step.
       this.step(new Float64Array(grid.n), 1);
     }
     step(psi, steps = 1) {
       positiveInt({ steps });
-      const [re, im] = complexParts(psi);
+      const [re, im] = lineWave(psi, this.grid.n);
       const mask = this._mask ? [1, this._v, this._mask] : [0, this._v];
       return halves(call(OP.splitStep, this._hdr, this._p, steps, ...mask, re, im));
     }
@@ -9340,6 +9366,7 @@ function load(bytes) {
   class Coupled {
     constructor({ grid, V, dt, g = 0, m = 1, hbar = 1, mask = null }) {
       const levels = V.length;
+      if (mask !== null) linePart(mask, grid.n, "mask");
       if (V.some((row) => row.length !== levels)) throw new RangeError("V must have as many entries in each row as it has rows");
       const entry = (v) => {
         if (typeof v === "number" || typeof v.re === "number") return cplx(v).map((x) => new Float64Array(grid.n).fill(x));
@@ -9354,8 +9381,8 @@ function load(bytes) {
     }
     step(psi, steps = 1) {
       positiveInt({ steps });
-      const waves = Array.from(psi, complexParts);
-      if (waves.length !== this.levels || waves.some((w) => w.some((p) => p.length !== this.grid.n))) {
+      const waves = Array.from(psi, (wave) => lineWave(wave, this.grid.n));
+      if (waves.length !== this.levels) {
         throw new RangeError(`psi must be a list of ${this.levels} waves of ${this.grid.n} values`);
       }
       const v = call(OP.coupled, this._p, steps, this._v, waves);
