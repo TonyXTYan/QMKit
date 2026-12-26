@@ -112,6 +112,10 @@ value["spin", "evolve_im", p_] := Im[spun[p][[p["at"] + 1]]]
 value["spin", name_ /; StringStartsQ[name, "moments."], p_] := Extract[SpinMoments[spun[p]][StringDrop[name, 8]], p["at"] + 1]
 value["spin", name_ /; StringStartsQ[name, "squeezing."], p_] := SpinSqueezing[spun[p]][StringDrop[name, 10]]
 value["spin", name_, p_] := SpinTwist[p["n"], p["angle"]][StringDrop[name, 6]]
+value["teleport", "swap", p_] := letter[p["axis"], TeleportSwap[p["first"], p["second"]][[p["answer"] + 1]]]
+value["teleport", "intact", p_] := TeleportIntact[p["quality"], p["qubits"]]
+value["teleport", "register", p_] := With[{there = TeleportRegister[p["re"] + I p["im"], p["answers"]]},
+  If[p["part"] === "re", Re, Im][there[[p["at"][[1]] + 1]] Conjugate[there[[p["at"][[2]] + 1]]]]]
 value["teleport", "arrow", p_] := letter[p["axis"], TeleportArrows[p["v"], p["quality"]][[p["answer"] + 1]]]
 value["condensate", "polylog", p_] := CondensatePolylog[p["order"], p["z"]]
 value["condensate", name_, p_] := With[{trap = with[CondensateTrap, p, {"atoms", "axial", "radial", "a", "m", "hbar"}]}, Switch[name,

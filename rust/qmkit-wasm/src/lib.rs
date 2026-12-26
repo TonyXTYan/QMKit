@@ -1294,11 +1294,20 @@ fn condensate_op(a: &mut Args) -> Result<Vec<f64>> {
     })
 }
 
-/// what, then an arrow and: 0 quality → Bob's four arrows; 1 answer → the arrow put right. 2 fidelity(quality), with no arrow.
+/// what, then an arrow and: 0 quality → Bob's four arrows; 1 answer → the arrow put right. With no arrow: 2 fidelity(quality);
+/// 3 intact(quality, qubits); 4 swap(first, second); 5 register(answers, a count and its numbers, then ψ re, ψ im).
 fn teleport_op(a: &mut Args) -> Result<Vec<f64>> {
     let what = a.whole("what")?;
-    if what == 2 {
-        return Ok(vec![teleport::fidelity(a.f()?)?]);
+    match what {
+        2 => return Ok(vec![teleport::fidelity(a.f()?)?]),
+        3 => return Ok(vec![teleport::intact(a.f()?, a.whole("qubits")?)?]),
+        4 => return Ok(teleport::swap(a.f()?, a.f()?)?.concat()),
+        5 => {
+            let answers = a.wholes("answers")?;
+            let n = (a.v.len() - a.i) / 2;
+            return Ok(split(&teleport::register(&a.complex(n)?, &answers)?));
+        }
+        _ => {}
     }
     let v = [a.f()?, a.f()?, a.f()?];
     Ok(match what {

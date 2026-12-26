@@ -3591,6 +3591,7 @@ const condensate = Object.freeze({
 // --- teleportation ----------------------------------------------------------------------------------------------------------------
 // What each of Alice's four answers has done to Bob's arrow: nothing, or half a turn about z, x or y.
 const TURNS = [[1, 1, 1], [-1, -1, 1], [1, -1, -1], [-1, 1, -1]];
+const ALIKE = [1, -1, 1]; // how the two of |00⟩ + |11⟩ come out along x, y and z
 function arrowOf(v) {
   if (v.length !== 3 || !(v[0] ** 2 + v[1] ** 2 + v[2] ** 2 <= 1 + 1e-9)) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
   return v;
@@ -3608,6 +3609,38 @@ const teleport = Object.freeze({
   fidelity(quality = 1) {
     share({ quality });
     return (1 + quality) / 2;
+  },
+  intact(quality = 1, qubits = 1) {
+    share({ quality });
+    countOf({ qubits }, 1);
+    return ((1 + 3 * quality) / 4) ** qubits;
+  },
+  /** Every qubit's half turn at once: the answers 2 and 3 flip its digit in the number of the place, 1 and 3 change the sign where it is 1. */
+  register(psi, answers) {
+    const { re, im } = asComplex(psi);
+    const n = re.length;
+    if (!answers.length || !Array.from(answers).every((a) => TURNS[a])) throw new RangeError("answers must be a list of 0, 1, 2 or 3, one for each qubit");
+    if (n !== 2 ** answers.length || im.length !== n) throw new RangeError(`psi must hold 2^${answers.length} amplitudes for ${answers.length} answers, got ${n}`);
+    let [flip, sign, turns] = [0, 0, 0];
+    for (const a of answers) {
+      flip = 2 * flip + (a > 1 ? 1 : 0);
+      sign = 2 * sign + (a % 2);
+      turns += a === 3 ? 1 : 0;
+    }
+    const [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][turns % 4]; // (−i) for each half turn about y
+    const out = { re: new Float64Array(n), im: new Float64Array(n) };
+    for (let i = 0; i < n; i++) {
+      let odd = i & sign;
+      for (let by = 16; by; by >>= 1) odd ^= odd >>> by;
+      const [k, by] = [i ^ flip, odd & 1 ? -1 : 1];
+      out.re[i] = by * (c * re[k] - s * im[k]);
+      out.im[i] = by * (c * im[k] + s * re[k]);
+    }
+    return out;
+  },
+  swap(first = 1, second = 1) {
+    share({ first, second });
+    return TURNS.map((turn) => turn.map((s, i) => first * second * s * ALIKE[i]));
   },
 });
 

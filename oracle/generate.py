@@ -11,7 +11,7 @@ its momentum integral, two-photon interference by sums over both frequencies, fr
 bands by carrying the wave across one period, Grover's search by matrices on the whole register, the register of Shor's algorithm gate
 by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
 the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
-their matrices, the condensate in a trap by integrals along the line of sight, teleportation by projecting three qubits, and Bragg pulses by a Taylor series in time of the
+their matrices, the condensate in a trap by integrals along the line of sight, teleportation by projecting three qubits, four or a register that goes one by one, and Bragg pulses by a Taylor series in time of the
 coupled equations, with more states than an implementation keeps. The flat fluid comes from sums over waves written out one by one. For small systems see the note at their section. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
 from dense matrices, and what follows a parameter (velocities, displacements, mean places) from derivatives and matrix elements, not from its formula.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
@@ -1246,6 +1246,46 @@ for v, quality in [([0.36, 0.48, 0.8], 1.0), ([-0.6, 0.3, 0.2], 0.7)]:
         bob = [sum(seen[2 * a + i, 2 * a + k] for a in range(4)) / chance for i in range(2) for k in range(2)]
         for axis, value in (("x", bob[1] + bob[2]), ("y", 1j * (bob[1] - bob[2])), ("z", bob[0] - bob[3])):
             add("teleport.arrow", {"v": v, "quality": quality, "answer": answer, "axis": axis}, mp.re(value), 1e-12, 1e-15)
+
+
+def worn(quality):
+    return quality * answers[0] * answers[0].H + (1 - mp.mpf(quality)) * mp.eye(4) / 4
+
+
+# Two pairs, the middle two qubits projected on each answer: how the outer two then come out along x, y and z.
+for first, second in ((1.0, 1.0), (0.9, 0.7)):
+    both = kron(worn(first), worn(second))
+    for answer, bell in enumerate(answers):
+        look = kron(one, bell * bell.H, one)
+        seen = look * both * look
+        chance = mp.re(sum(seen[i, i] for i in range(16)))
+        assert abs(chance - mp.mpf(1) / 4) < 1e-30
+        for axis, p in (("x", px), ("y", py), ("z", pz)):
+            product = seen * kron(p, one, one, p)
+            add("teleport.swap", {"first": first, "second": second, "answer": answer, "axis": axis}, mp.re(sum(product[i, i] for i in range(16))) / chance, 1e-12, 1e-15)
+
+# A register of two qubits, each entangled with one that stays at home, sent with two worn pairs: how much of the four-qubit state arrives.
+for quality in (1.0, 0.8, 0.0):
+    pairs = kron(worn(quality), worn(quality))
+    whole = kron(answers[0], answers[0])
+    add("teleport.intact", {"quality": quality, "qubits": 2}, mp.re((whole.H * pairs * whole)[0]), 1e-12, 1e-15)
+add("teleport.intact", {"quality": 0.9, "qubits": 12}, mp.re((answers[0].H * worn(0.9) * answers[0])[0]) ** 12, 1e-12)
+
+# Three qubits in an entangled state, sent one by one. Bob's state is fixed up to a phase, so what is kept is an entry of its density matrix.
+start = [mp.mpc(a, b) for a, b in ((0.1, 0.2), (0.5, 0), (0, -0.3), (0.2, 0.4), (-0.3, 0.1), (0.1, 0), (0.2, -0.2), (0.35, 0.05))]
+size = mp.sqrt(sum(abs(z) ** 2 for z in start))
+start = [z / size for z in start]
+for told in ([0, 1, 2], [3, 0, 1], [2, 3, 3]):
+    now = start
+    for answer in told:                                        # the first qubit goes, and Bob's copy joins at the end
+        bell, half = answers[answer], answers[0]
+        now = [sum(mp.conj(bell[2 * s + a]) * now[4 * s + rest] * half[2 * a + b] for s in range(2) for a in range(2)) for rest in range(4) for b in range(2)]
+    chance = sum(abs(z) ** 2 for z in now)
+    assert abs(chance - mp.mpf(1) / 64) < 1e-30
+    for i, j in ((0, 0), (1, 6), (5, 2)):
+        value = now[i] * mp.conj(now[j]) / chance
+        for part, number in (("re", value.real), ("im", value.imag)):
+            add("teleport.register", {"re": [float(z.real) for z in start], "im": [float(z.imag) for z in start], "answers": told, "at": [i, j], "part": part}, number, 1e-12, 1e-15)
 
 # --- Bragg pulses: the coupled equations by Taylor series in time, or for a square pulse by one matrix exponential ---------------------------------
 mp.mp.dps = 20

@@ -32,7 +32,7 @@ IonsGate; IonsDesign; ZenoDriven; ZenoPopulation; ZenoDecay;
 HbtLength; HbtG2; HbtFilling;
 SpinMatrices; SpinRotation; SpinKernel; SpinTwisted; SpinTwist; SpinEvolve; SpinMoments; SpinSqueezing;
 CondensateTrap; CondensatePolylog;
-TeleportArrows; TeleportFix; TeleportFidelity;
+TeleportArrows; TeleportFix; TeleportFidelity; TeleportIntact; TeleportRegister; TeleportSwap;
 BraggPulse; BraggEffectiveRabi; BraggTwoLevel;
 MatrixEigh; MatrixEvolve; MatrixKron;
 DensityPure; DensityPartialTrace; DensityReduce; DensityExpect; DensityPurity; DensityEntropy; DensityConcurrence;

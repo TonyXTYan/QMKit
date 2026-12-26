@@ -279,6 +279,14 @@ function evaluate(func, p)
             return getproperty(qm.Spin.squeezing(state), what)
         end
         return getproperty(qm.Spin.twist(p["n"], p["angle"]), Symbol(split(name, ".")[2]))
+    elseif func == "teleport.swap"
+        return qm.Teleport.swap(p["first"], p["second"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]
+    elseif func == "teleport.intact"
+        return qm.Teleport.intact(p["quality"], p["qubits"])
+    elseif func == "teleport.register"
+        there = qm.Teleport.register(complex.(p["re"], p["im"]), Int.(p["answers"]))
+        entry = there[p["at"][1]+1] * conj(there[p["at"][2]+1])
+        return p["part"] == "re" ? real(entry) : imag(entry)
     elseif family == "teleport"
         return qm.Teleport.arrows(p["v"], p["quality"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]
     elseif family == "bragg"

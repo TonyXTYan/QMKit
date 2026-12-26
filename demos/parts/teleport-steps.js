@@ -1,0 +1,26 @@
+// What the pictures of teleporting a cat and of swapping entanglement share.
+
+import { SANS } from "../kit/draw.js";
+
+/** The steps of a run in a row, `[[number, words], …]`, with the one that is on in bright. Where there is no room for all, that one alone. */
+export function step(c, { w, y, theme, list, now }) {
+  c.font = `13px ${SANS}`;
+  c.textBaseline = "middle";
+  const words = list.map(([n, text]) => (n ? `${n}  ${text}` : text));
+  const wide = words.map((text) => c.measureText(text).width);
+  const gap = 26;
+  const all = wide.reduce((a, b) => a + b, 0) + gap * (list.length - 1);
+  if (all > w - 24) {
+    c.textAlign = "center";
+    c.fillStyle = theme.ink;
+    c.fillText(list.length > 1 ? `${list[now][0]} of ${list.length}: ${list[now][1]}` : list[now][1], w / 2, y);
+    return;
+  }
+  c.textAlign = "left";
+  let x = (w - all) / 2;
+  words.forEach((text, i) => {
+    c.fillStyle = i === now ? theme.strong : theme.rule;
+    c.fillText(text, x, y);
+    x += wide[i] + gap;
+  });
+}

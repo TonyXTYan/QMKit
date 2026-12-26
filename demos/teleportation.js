@@ -1,11 +1,15 @@
 // A qubit's state is sent from Alice to Bob with half a pair each and two bits, run after run. What Bob holds at every moment is worked out
-// from the state of all three qubits; only Alice's answers and the check at the end are chance.
+// from the state of all three qubits; only Alice's answers and the check at the end are chance. That is `send: "qubit"`, and it is in this file. A cat
+// written in many qubits is in parts/teleport-cat.js, and half of a pair, with entanglement swapped, in parts/swapping.js.
 
 import { qm } from "./kit/qm.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, glow, percent, polyline } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
+import * as Swap from "./parts/swapping.js";
+import * as Cat from "./parts/teleport-cat.js";
+import { step } from "./parts/teleport-steps.js";
 
 export const SHOWN = 6; // seconds that a drawn run takes
 /** The steps of a drawn run, as shares of it. */
@@ -48,6 +52,7 @@ export class Teleporting {
   }
   /** Another state, pair or pace: the count starts afresh, and the chart keeps what other pairs gave. */
   set(params, changed) {
+    if (changed.includes("send")) return false;
     const count = changed.some((k) => k !== "rate");
     this.#take(params);
     if (count) {
@@ -130,80 +135,130 @@ function slowly(s, answer, quality, slip) {
   return `The bits say ${BITS[answer]}, ${does}. ${has}`;
 }
 
+/** The words of one qubit on its way. */
+function tellQubit({ s, answer, runs, share, error, expected, answers, quality }, p) {
+  const slow = p.rate < 1;
+  return {
+    story: p.bits === "ignore"
+      ? `${quality ? "Without the two bits Bob has one of four arrows and no way to know which. Over many runs they cancel out." : "Nothing is left of the link between the pair, and the two bits never arrive."} Whatever he measures, he gets a coin toss, and Alice's state has not reached him.`
+      : !slow
+        ? quality < 1 / 3 + 0.005
+          ? "This pair is so worn that Alice might as well measure her qubit and phone Bob the result. A pair has to be better than this to be of any use."
+          : quality < 0.995
+            ? "A worn pair makes Bob's arrow shorter than Alice's was. Some runs then fail the check, and more often the worse the pair is."
+            : p.slip ? "The pair is perfect, but Bob's half turns are not, so his arrow often ends up beside the one that Alice had. Some runs then fail the check."
+            : "With a perfect pair the state arrives every time. Each run is checked by measuring Bob's qubit along the arrow that Alice sent."
+        : slowly(s, answer, quality, p.slip),
+    figure: [share === null ? "–" : percent(share), share === null ? "of runs pass the check, once the first ends" : `of runs pass the check, ± ${(100 * error).toFixed(1)}%`],
+    key: "Line: expected. Dots: runs so far, for each pair that was tried. Dashed: two thirds, the best on average with no pair at all.",
+    rows: [
+      ["Expected", percent(expected)],
+      ["Alice's answers 00, 01, 10, 11", runs ? answers.map((a) => `${Math.round((100 * a) / runs)}%`).join(", ") : "–"],
+      ["Length of Bob's arrow before the bits", "0"],
+      ["and after", p.bits === "use" ? quality.toFixed(2) : "0"],
+      ["Runs", count(runs)],
+    ],
+  };
+}
+
+const one = ({ send }) => send === "qubit";
+const swapping = {
+  Run: Swap.Swapping, draw: Swap.drawSwap, chart: Swap.chartSwap, tell: Swap.tellSwap, lasts: Swap.LASTS, still: 60.7,
+  readings: ({ all, strength, error, expected, quality }) => ({ runs: all, strength, error, expected, quality }),
+};
+/** What each thing that can be sent has of its own. */
+const KINDS = {
+  qubit: { Run: Teleporting, draw, chart, tell: tellQubit, lasts: SHOWN, still: 60.72, readings: ({ runs, share, error, expected, quality }) => ({ runs, share, error, expected, quality }) },
+  half: swapping,
+  swap: swapping,
+  cat: {
+    Run: Cat.Shipping, draw: Cat.drawCat, chart: Cat.chartCat, tell: Cat.tellCat, lasts: Cat.LASTS, still: 60.7,
+    readings: ({ runs, qubits, gone, right, intact, quality }) => ({ runs, qubits, measured: gone, right, intact, quality }),
+  },
+};
+
 export default define({
   name: "teleportation",
   title: "Teleportation",
-  thumb: { from: 0, to: 1, seconds: 7, hold: 0.6, width: 640 },
-  line: "Send an unknown quantum state across with one shared pair and two bits.",
+  thumb: { from: 0, to: 0.99, params: { send: "cat" }, seconds: 9, hold: 1.2, width: 640 },
+  line: "Send a qubit, half of an entangled pair or a whole cat, with shared pairs and a few bits.",
   params: {
-    tilt: range("Tilt of Alice's arrow", [0, 180, 5], 60, { text: (v) => `${Math.round(v)}°` }),
-    turn: range("Its phase", [0, 355, 5], 130, { text: (v) => `${Math.round(v)}°` }),
-    quality: range("Quality of the shared pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
-    bits: choice("When the two bits arrive", [["use", "Bob does what they say"], ["ignore", "Bob never hears them"]], "use"),
+    send: choice("What is sent", [["qubit", "One qubit"], ["half", "Half a pair"], ["swap", "Swapping"], ["cat", "A cat"]], "qubit"),
+    tilt: range("Tilt of Alice's arrow", [0, 180, 5], 60, { text: (v) => `${Math.round(v)}°`, when: one }),
+    turn: range("Its phase", [0, 355, 5], 130, { text: (v) => `${Math.round(v)}°`, when: one }),
+    quality: range(({ send }) => ({ swap: "Quality of both pairs", cat: "Quality of each pair" })[send] ?? "Quality of the shared pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
+    bits: choice("When the bits arrive", [["use", "Bob does what they say"], ["ignore", "Bob never hears them"]], "use", { when: ({ send }) => send !== "swap" }),
+    order: choice("The middle measures", [["first", "Before Alice and Bob"], ["last", "After them"]], "first", { when: ({ send }) => send === "swap" }),
+    middle: choice("It measures its two qubits", [["together", "Together"], ["apart", "One by one"]], "together", { when: ({ send }) => send === "swap" }),
     rate: choice("Runs each second", [[1 / SHOWN, "One at a time"], [50, "50"], [2000, "2,000"]], 1 / SHOWN),
+    pixels: choice("Pixels of the cat", [[16, "16 × 16"], [32, "32 × 32"], [64, "64 × 64"], [128, "128 × 128"]], 64, {
+      advanced: true, whole: true, when: ({ send }) => send === "cat", note: "Twice as many each way take two more qubits, two more pairs and four more bits. The largest has 16,384 pixels in 14 qubits.",
+    }),
     slip: range("Bob's half turns are out by", [-90, 90, 1], 0, {
-      advanced: true, exact: true, unit: "°", text: (v) => `${+v.toFixed(1)}°`.replace("-", "−"), off: ({ bits }) => bits === "ignore", note: "He turns his qubit by half a turn and this much more, for three of Alice's four answers.",
+      when: one, advanced: true, exact: true, unit: "°", text: (v) => `${+v.toFixed(1)}°`.replace("-", "−"), off: ({ bits }) => bits === "ignore", note: "He turns his qubit by half a turn and this much more, for three of Alice's four answers.",
     }),
   },
-  presets: { "A worn-out pair": { quality: 33, rate: 2000 }, "Cut the line": { bits: "ignore", rate: 2000 } },
-  clock: { unit: "runs", step: 0.1, pace: (p) => p.rate },
-  still: 60.72,
-  simulate: (p, more) => new Teleporting(p, more),
-  readings: ({ runs, share, error, expected, quality }) => ({ runs, share, error, expected, quality }),
+  presets: {
+    "A worn-out pair": { send: "qubit", quality: 33, rate: 2000 },
+    "Cut the line": { send: "qubit", bits: "ignore", rate: 2000 },
+    "The cat, dot by dot": { send: "cat", quality: 100, bits: "use", rate: 2000 },
+    "A cat with ghosts": { send: "cat", quality: 90, bits: "use", rate: 2000 },
+    "Entangled after the fact": { send: "swap", quality: 100, order: "last", middle: "together", rate: 1 / SHOWN },
+  },
+  modes: "send",
+  // A run that is drawn step by step takes longer where there is more to see.
+  clock: { unit: "runs", step: 0.05, pace: (p) => (p.rate > 1 ? p.rate : 1 / KINDS[p.send].lasts), most: 4000 },
+  still: (p) => (p.rate > 1 ? 40000 : KINDS[p.send].still),
+  simulate: (p, more) => new KINDS[p.send].Run(p, more),
+  readings: (frame, p) => KINDS[p.send].readings(frame),
 
   pictures: {
-    stage: canvas(draw, {
+    stage: canvas((c, state) => KINDS[state.params.send].draw(c, state), {
       home: () => ({ yaw: 2.6, pitch: 0.3 }),
       low: -1.2,
       high: 1.2,
-      label: "Two balls. On the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both.",
+      label: "One qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both. A cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Half a pair, and swapping: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
     }),
-    chart: canvas(chart, { label: "How well the state arrives, against the quality of the pair, with the best that works without a pair" }),
+    chart: canvas((c, state) => KINDS[state.params.send].chart(c, state), { label: "How well the state arrives, or how much entanglement does, against the quality of the pairs, with the best that works without any" }),
   },
 
-  words: [STORY, "Nothing travels but the two bits, and they say nothing about the state: all four answers are equally likely whatever Alice sends. Until they arrive Bob's qubit is pure chance to him, so this is never faster than light."],
-  tell: ({ s, answer, runs, share, error, expected, answers, quality }, p) => {
-    const slow = p.rate < 1;
-    return {
-      story: p.bits === "ignore"
-        ? `${quality ? "Without the two bits Bob has one of four arrows and no way to know which. Over many runs they cancel out." : "Nothing is left of the link between the pair, and the two bits never arrive."} Whatever he measures, he gets a coin toss, and Alice's state has not reached him.`
-        : !slow
-          ? quality < 1 / 3 + 0.005
-            ? "This pair is so worn that Alice might as well measure her qubit and phone Bob the result. A pair has to be better than this to be of any use."
-            : quality < 0.995
-              ? "A worn pair makes Bob's arrow shorter than Alice's was. Some runs then fail the check, and more often the worse the pair is."
-              : p.slip ? "The pair is perfect, but Bob's half turns are not, so his arrow often ends up beside the one that Alice had. Some runs then fail the check."
-              : "With a perfect pair the state arrives every time. Each run is checked by measuring Bob's qubit along the arrow that Alice sent."
-          : slowly(s, answer, quality, p.slip),
-      figure: [share === null ? "–" : percent(share), share === null ? "of runs pass the check, once the first ends" : `of runs pass the check, ± ${(100 * error).toFixed(1)}%`],
-      key: "Line: expected. Dots: runs so far, for each pair that was tried. Dashed: two thirds, the best on average with no pair at all.",
-      rows: [
-        ["Expected", percent(expected)],
-        ["Alice's answers 00, 01, 10, 11", runs ? answers.map((a) => `${Math.round((100 * a) / runs)}%`).join(", ") : "–"],
-        ["Length of Bob's arrow before the bits", "0"],
-        ["and after", p.bits === "use" ? quality.toFixed(2) : "0"],
-        ["Runs", count(runs)],
-      ],
-    };
-  },
+  words: [
+    STORY,
+    "Four things to keep straight. Nothing is copied: measuring destroys the original. Nothing outruns light: until the ordinary bits arrive, all is noise at the other end. Nobody learns the state: every answer is equally likely, whatever is sent. And no matter travels, only the state it is in, onto matter that is already there.",
+  ],
+  tell: (frame, p) => KINDS[p.send].tell(frame, p),
   notes: [
-    ["The steps", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
+    ["The steps, for one qubit", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
     ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches 2/3 on average over all states, so a pair helps only above a quality of 1/3."],
     ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect, unless you put Bob's half turns out in the advanced settings: by an angle δ, his arrow keeps on average (1 + cos δ)/2 of what it had along Alice's."],
+    ["The cat as a state", "It has 64 × 64 = 4,096 pixels, and 12 qubits have 2¹² = 4,096 amplitudes: six qubits count the rows in binary, and six the columns. The size of each amplitude squared is the brightness of its pixel, and its phase is the colour. So the picture is not a cat, but it is one quantum state. The 12 qubits go one by one, each with a pair and two bits of its own, and that sends the whole, with everything between them. While some have gone and some have not, neither side has a picture: the grey left on both is what is entangled across."],
+    ["What a scramble does", "Each answer leaves Bob's qubit as it was, or flips it, or changes the sign of its |1⟩, or both. A flip swaps neighbouring stripes of the picture, half of it wide for the first qubit and one pixel for the last. A sign turns every other stripe over to the opposite colour. Before the bits arrive the picture runs through a few of the 4¹² ways, at random, because nobody on Bob's side can say which it is. The mean over all of them is an even grey."],
+    ["What Bob can see", "Never the picture itself. Whoever looks at the 12 qubits finds one pixel, and the state is gone. The still picture is worked out here from all amplitudes, which only a computer that follows the qubits has. With 50 runs a second or more, Alice sends a new cat each time and Bob's looks are drawn as dots."],
+    ["Worn pairs", "Each pair does what a perfect one would with the chance (1 + 3 × quality)/4, and all 12 do with that to the power 12. At a quality of 99% that is 91%, and at 90% it is 39%. A look then finds each digit of a pixel's address flipped with the chance (1 − quality)/2."],
+    ["Half a pair, and swapping", "They are the same act. Alice's measurement joins her half of one pair to her half of another, and that leaves the two far ends in one of four entangled states. Told from Bob's end, half of a pair was teleported to him. Told from the middle, the entanglement of two pairs was swapped. Żukowski and others proposed it in 1993, and Pan and others did it with photons in 1998 (Physical Review Letters 80, 3891)."],
+    ["The heaps", "In each run both ends measure along x, y or z, the same for both. A bar shows how often they came out alike less how often opposite. For any two qubits that are not entangled, the sizes of the three bars add up to 1 at most, and here they can reach 3. In one heap the four kinds of runs cancel out, so there is nothing to see until the middle's answers come."],
+    ["If the middle measures last", "The numbers do not change, since the quantum probabilities do not ask who measured first. It has been done, with four photons: Ma and others, Nature Physics 8, 480 (2012). Nothing in the past is altered. The lists at the ends stay as they are, and the late answer only sorts them. If the middle looks at its qubits one by one instead, there is a way to sort too, but none that shows entanglement."],
+    ["How far experiments are", "Among the largest: the state of two photons at once (Zhang and others, Nature Physics 2, 678 (2006)), one logical qubit spread over seven ions (Ryan-Anderson and others, arXiv:2404.16728), and the common swing of the spins of 10¹¹ to 10¹² caesium atoms, half a metre away (Krauter and others, arXiv:1212.6746). The furthest here is a photon's polarisation, up to 1,400 km to a satellite (Ren and others, arXiv:1707.00934). A real cat has some 10²⁶ atoms, each with a place and a motion entangled with the rest and with the air. Nobody knows how to do that, and Bob would need as many atoms at his end."],
   ],
 });
 
-function draw(c, { frame, params, angle, theme, w, h, keep, room }) {
+function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   const { s, answer, v, arrows, held } = frame;
   const fast = params.rate > 1;
   const small = w < 620;
   const stacked = w < 0.95 * h;
   const bottom = h - room;
-  const radius = stacked ? Math.min(w * 0.27, bottom * 0.16) : Math.min(w * 0.17, bottom * 0.34, 210);
-  const [ax, ay] = stacked ? [w * 0.5, bottom * 0.07 + 24 + radius] : [Math.max(w * 0.2, radius * 1.25), bottom * 0.52];
+  const above = head && head + 14; // under the buttons along the top, and the steps, which only stand there with them
+  const tall = bottom - above;
+  const radius = stacked ? Math.min(w * 0.27, tall * 0.16) : Math.min(w * 0.17, tall * 0.34, 210);
+  const [ax, ay] = stacked ? [w * 0.5, above + tall * 0.07 + 24 + radius] : [Math.max(w * 0.2, radius * 1.25), above + tall * 0.52];
   const [bx, by] = stacked ? [w * 0.5, bottom - 24 - radius * 1.12] : [w - ax, ay];
   const size = small ? 15 : 17;
   c.textBaseline = "middle";
+  if (head && !fast) {
+    const cut = params.bits === "ignore";
+    step(c, { w, y: head + 13, theme, now: s < STEPS.ask ? 0 : s < STEPS.send ? 1 : s < STEPS.turn || cut ? 2 : 3, list: [["1", "A state to send"], ["2", "Alice measures it"], ["3", cut ? "The bits are lost" : "The bits travel"], ["4", "Bob puts it right"]] });
+  }
   for (const [name, x, y, part] of [["Alice", ax, ay, "alice"], ["Bob", bx, by, "bob"]]) {
     const ball = new Globe(angle, [x, y], radius);
     ball.skin(c, { theme, keep: (keep[part] ??= {}) });

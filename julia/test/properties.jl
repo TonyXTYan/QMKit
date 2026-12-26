@@ -435,8 +435,13 @@ end
     v = [0.36, 0.48, 0.8]
     arrows = qm.Teleport.arrows(v)
     @test all(qm.Teleport.fix(arrows[i+1, :], i) ≈ v for i in 0:3) && near(sum(arrows; dims = 1), 0, 1e-15) && qm.Teleport.fidelity(1 / 3) ≈ 2 / 3
+    psi = [0.1 + 0.2im, 0.5, -0.3im, 0.2 + 0.4im, -0.3, 0.1, 0.2im, 0.35]
+    @test qm.Teleport.register(qm.Teleport.register(psi, [3, 0, 2]), [3, 0, 2]) ≈ psi && near(sum(qm.Teleport.swap(0.9, 0.7); dims = 1), 0, 1e-15)
+    mean = [sum(abs2(qm.Teleport.register(psi, [a, b, c])[i]) for a in 0:3, b in 0:3, c in 0:3) / 64 for i in 1:8]
+    @test all(mean .≈ sum(abs2, psi) / 8) && qm.Teleport.intact(1, 12) == 1 && qm.Teleport.intact(0) == 1 / 4
     for bad in (() -> qm.Grover.search(3; marked = 4), () -> qm.amplitudes(s, -1), () -> shor.order(3, 15), () -> shor.register(period = 9, qubits = 3),
-                () -> qm.amplitude(r, 0; teeth = 50), () -> qm.Ions.gate(coupling = 1, detuning = 0), () -> qm.Teleport.arrows([1, 1, 0]), () -> qm.Teleport.fix(v, 4))
+                () -> qm.amplitude(r, 0; teeth = 50), () -> qm.Ions.gate(coupling = 1, detuning = 0), () -> qm.Teleport.arrows([1, 1, 0]), () -> qm.Teleport.fix(v, 4), () -> qm.Teleport.intact(1, 0),
+                () -> qm.Teleport.register(psi, [0, 4, 1]), () -> qm.Teleport.register(psi, [0, 1]), () -> qm.Teleport.register(psi, Int[]), () -> qm.Teleport.swap(1, 1.1))
         @test_throws ArgumentError bad()
     end
 end

@@ -1419,6 +1419,20 @@ class _Teleport:
     def fidelity(quality=1.0):
         return _one("teleport", 2, quality)
 
+    @staticmethod
+    def intact(quality=1.0, qubits=1):
+        return _one("teleport", 3, quality, qubits)
+
+    @staticmethod
+    def register(psi, answers):
+        if np.ndim(answers) != 1 or np.ndim(psi) != 1:
+            raise ValueError("psi and answers must be lists")
+        return _halves(_call("teleport", 5, len(answers), list(answers), _parts(psi)))
+
+    @staticmethod
+    def swap(first=1.0, second=1.0):
+        return _call("teleport", 4, first, second).reshape(4, 3)
+
 
 teleport = _Teleport()
 

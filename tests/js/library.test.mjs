@@ -341,6 +341,13 @@ function evaluate(qm, func, p) {
     case "condensate.thermal": return qm.condensate.trap(p).column([p.x], [p.y], p)[func.slice(11)][0];
     case "condensate.scales": return qm.condensate.trap(p).scales(p.flight)[p.along === "axial" ? 0 : 1];
     case "teleport.arrow": return qm.teleport.arrows(p.v, p)[p.answer]["xyz".indexOf(p.axis)];
+    case "teleport.swap": return qm.teleport.swap(p.first, p.second)[p.answer]["xyz".indexOf(p.axis)];
+    case "teleport.intact": return qm.teleport.intact(p.quality, p.qubits);
+    case "teleport.register": {
+      const { re, im } = qm.teleport.register({ re: p.re, im: p.im }, p.answers);
+      const [i, j] = p.at;
+      return p.part === "re" ? re[i] * re[j] + im[i] * im[j] : im[i] * re[j] - re[i] * im[j];
+    }
     case "bragg.share":
     case "bragg.turn": {
       const { orders, re, im } = qm.bragg.pulse({ ...p, step: 0.005 }).amplitudes(p.offset);
@@ -1046,10 +1053,15 @@ for (const name of wanted) {
     assert.ok(trap.core(0.5)[0] > trap.core(0.5)[1] && trap.core(0.5, 100)[0] < trap.core(0.5, 100)[1], "the aspect ratio turns over");
     const v = [0.6, 0, -0.8];
     teleport.arrows(v).forEach((a, i) => assert.deepEqual(teleport.fix(a, i).map((c) => c + 0), v));
+    const sent = spin.twisted({ n: 7, angle: 0.4 });
+    const back = teleport.register(teleport.register(sent, [3, 1, 2]), [3, 1, 2]);
+    assert.ok(sent.re.every((x, i) => close(back.re[i], x, 1e-14, 1e-15) && close(back.im[i], sent.im[i], 1e-14, 1e-15)), "the same half turns again");
+    assert.ok([0, 1, 2].every((k) => Math.abs(teleport.swap(0.9, 0.7).reduce((s, row) => s + row[k], 0)) < 1e-15) && teleport.intact(1, 12) === 1);
     for (const f of [() => hbt.g2(0, { length: 1, statistics: "anyons" }), () => hbt.g2(0, { length: 1, blur: -1 }), () => hbt.length({ size: 0, t: 1 }), () => spin.rotation({ j: 0.3, angle: 1 }),
       () => spin.kernel(-1), () => spin.kernel(1, 2), () => spin.moments([0, 0]), () => spin.squeezing([1]), () => spin.evolve([1, 0], {}), () => spin.evolve([1, 0], { t: 1e9, field: [1, 0, 0] }),
       () => spin.evolve([1, 0], { t: 1, twist: [[0, 1, 0], [0, 0, 0], [0, 0, 0]] }), () => spin.evolve([1, 0], { t: 1, field: [1, 0] }), () => spin.twist({ n: 1, angle: 1 }), () => condensate.trap({ atoms: 1, axial: 0, radial: 1 }), () => trap.fraction(0), () => trap.scales(-1), () => trap.cloud(0.5, -1), () => trap.column([0], [0], { t: 2, flight: -1 }),
-      () => condensate.polylog(1, 0.5), () => condensate.polylog(2, 2), () => teleport.arrows([1, 1, 1]), () => teleport.arrows([1]), () => teleport.fix(v, 4), () => teleport.fidelity(2)]) assert.throws(f, RangeError);
+      () => condensate.polylog(1, 0.5), () => condensate.polylog(2, 2), () => teleport.arrows([1, 1, 1]), () => teleport.arrows([1]), () => teleport.fix(v, 4), () => teleport.fidelity(2), () => teleport.intact(1, 0), () => teleport.swap(2, 1),
+      () => teleport.register(sent, [0, 1]), () => teleport.register(sent, [0, 1, 4]), () => teleport.register([1], [])]) assert.throws(f, RangeError);
   });
 
   test(`${name}: what the 2D mask absorbs is counted exactly`, () => {
@@ -1783,7 +1795,8 @@ if (loaded["qmkit.js"] && loaded.wasm) {
           return [[t.omega, t.length, t.kTc, t.eta, t.chemical(0.4), t.fraction(0.6), t.fugacity(1.3)], t.scales(7), t.cloud(0.6, 2), t.core(0.6, 2),
             ...[0.6, 1.3].flatMap((share) => Object.values(t.column(x, [0, 0.5], { t: share, flight: 2 })))];
         }),
-        qm.teleport.arrows([0.1, -0.5, 0.7], { quality: 0.8 }).flat(), qm.teleport.fix([0.1, -0.5, 0.7], 3), [qm.teleport.fidelity(0.4)],
+        qm.teleport.arrows([0.1, -0.5, 0.7], { quality: 0.8 }).flat(), qm.teleport.fix([0.1, -0.5, 0.7], 3), [qm.teleport.fidelity(0.4), qm.teleport.intact(0.8, 12), qm.teleport.intact()],
+        both(qm.teleport.register(qm.spin.twisted({ n: 15, angle: 0.4 }), [3, 1, 2, 3])), qm.teleport.swap(0.9, 0.3).flat(),
       ];
     });
     a.forEach((v, i) => near(v, b[i], 1e-10, 1e-11));
