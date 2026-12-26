@@ -1980,9 +1980,17 @@ class _Fluid:
 
     @staticmethod
     def link(before, after, reach, period=None):
+        return _Fluid._links(16, before, after, reach, period)
+
+    @staticmethod
+    def nearest(before, after, reach, period=None):
+        return _Fluid._links(18, before, after, reach, period)
+
+    @staticmethod
+    def _links(what, before, after, reach, period):
         if period is not None and np.shape(period) != (2,):
             raise ValueError("period needs two lengths")
-        v = _call("fluid", 16, _listed(before), _listed(after), reach, [0] if period is None else [1, period])
+        v = _call("fluid", what, _listed(before), _listed(after), reach, [0] if period is None else [1, period])
         n, m = len(before), len(before) + len(after)
         links = [dict(i=int(i), j=int(j), dx=dx, dy=dy) for i, j, dx, dy in v[m:].reshape(-1, 4).tolist()]
         return dict(links=links, before=v[:n].astype(int).tolist(), after=v[n:m].astype(int).tolist())

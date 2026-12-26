@@ -1269,6 +1269,14 @@ export function load(bytes) {
     imprint(psi, { vortices, side }) { return halves(this._ask(11, side, spots(vortices), ...this.#psi(psi))); }
     settle(psi, { V, time }) { return halves(this._ask(12, time, this.#field("V", V), ...this.#psi(psi))); }
   }
+  function vortexLinks(what, before, after, { reach, period = null }) {
+    if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
+    const v = call(OP.fluid, what, spots(before), spots(after), reach, period === null ? [0] : [1, period]);
+    const n = before.length, m = n + after.length;
+    const links = [];
+    for (let at = m; at < v.length; at += 4) links.push({ i: v[at], j: v[at + 1], dx: v[at + 2], dy: v[at + 3] });
+    return { links, before: Array.from(v.subarray(0, n)), after: Array.from(v.subarray(n, m)) };
+  }
   const fluid = Object.freeze({
     gas: (opts) => new Gas(opts),
     flat({ a, omega, m = 1, hbar = 1 }) {
@@ -1289,14 +1297,8 @@ export function load(bytes) {
       while (at < v.length) paths.push(triples(v[at++]));
       return { paths, ambiguous, masked };
     },
-    link(before, after, { reach, period = null }) {
-      if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
-      const v = call(OP.fluid, 16, spots(before), spots(after), reach, period === null ? [0] : [1, period]);
-      const n = before.length, m = n + after.length;
-      const links = [];
-      for (let at = m; at < v.length; at += 4) links.push({ i: v[at], j: v[at + 1], dx: v[at + 2], dy: v[at + 3] });
-      return { links, before: Array.from(v.subarray(0, n)), after: Array.from(v.subarray(n, m)) };
-    },
+    link: (before, after, options) => vortexLinks(16, before, after, options),
+    nearest: (before, after, options) => vortexLinks(18, before, after, options),
   });
 
   // --- number states ---

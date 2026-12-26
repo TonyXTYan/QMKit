@@ -121,6 +121,29 @@ fn evolve2d_is_exact_for_a_free_packet() {
 }
 
 #[test]
+fn vortex_links_need_a_unique_nearest_candidate_in_both_directions() {
+    let at = |x| fluid::Vortex { x, y: 0., sign: 1 };
+    let (a, b) = ([at(0.)], [at(-1.), at(1.)]);
+    assert!(fluid::nearest(&a, &b, 1., None).unwrap().links.is_empty());
+    assert!(fluid::nearest(&b, &a, 1., None).unwrap().links.is_empty());
+    let c = [b[0], b[1], at(9.5)];
+    let box_size = Some([10., 4.]);
+    let found = fluid::nearest(&a, &c, 1., box_size).unwrap();
+    assert_eq!(found.before, [3]);
+    assert_eq!(found.after, [1, 1, 1]);
+    assert_eq!(
+        found.links,
+        [fluid::Link {
+            i: 0,
+            j: 2,
+            dx: -0.5,
+            dy: 0.
+        }]
+    );
+    assert!(fluid::link(&a, &c, 1., box_size).unwrap().links.is_empty());
+}
+
+#[test]
 fn phase_winding_orients_paths_and_stops_at_a_mask() {
     let pattern = [-2.4, -0.8, 2.4, 0.8];
     let mut phases = pattern.repeat(5);

@@ -23,23 +23,36 @@ define[FluidLikeness, {"vortices"}, "the share of vortices whose nearest neighbo
     Mean[MapIndexed[Function[{v, at}, With[{others = Delete[all, at]},
       Boole[First[MinimalBy[others, (#x - v["x"])^2 + (#y - v["y"])^2 &]]["sign"] == v["sign"]]]], all]]]] &]
 
+vortexLinks[p_, nearest_] := Module[{a = p["before"], b = p["after"], reach = p["reach"], period = p["period"],
+    left, right, choose, d, distance, score, pair, links},
+  If[!TrueQ[0 < reach < Infinity], refuse["reach must be finite and positive"]];
+  If[period =!= None && !(Length[period] == 2 && VectorQ[period, TrueQ[2 reach < # < Infinity] &]), refuse["period needs two finite lengths above twice the reach"]];
+  If[!AllTrue[Join[a, b], TrueQ[-Infinity < #x < Infinity && -Infinity < #y < Infinity && (#sign == 1 || #sign == -1)] &],
+    refuse["each vortex needs finite coordinates and sign 1 or -1"]];
+  (* Keep the minimum even when two candidates tie for it. *)
+  choose[{count_, best_, old_}, cost_, edge_] := Which[
+    cost < best, {count + 1, cost, edge}, cost > best, {count + 1, best, old}, True, {count + 1, best, None}];
+  left = ConstantArray[{0, Infinity, None}, Length[a]]; right = ConstantArray[{0, Infinity, None}, Length[b]];
+  Do[
+    If[a[[i, "sign"]] != b[[j, "sign"]], Continue[]];
+    d = Lookup[b[[j]], {"x", "y"}] - Lookup[a[[i]], {"x", "y"}];
+    If[period =!= None, d = d - period Round[d/period]];
+    distance = Norm[d];
+    If[distance <= reach,
+      score = If[nearest, distance, 0];
+      pair = <|"i" -> i, "j" -> j, "dx" -> d[[1]], "dy" -> d[[2]]|>;
+      left[[i]] = choose[left[[i]], score, pair];
+      right[[j]] = choose[right[[j]], score, pair]],
+    {i, Length[a]}, {j, Length[b]}];
+  links = Select[Cases[Last /@ left, _Association], right[[#j, 3]] === # &];
+  <|"links" -> links, "before" -> (First /@ left), "after" -> (First /@ right)|>]
+
 define[FluidLink, {"before", "after", "reach", "period" -> None},
   "links between vortices of the same sign within reach when each is the other's only candidate. Give both lengths for a periodic grid.",
-  Module[{a = #before, b = #after, reach = #reach, period = #period, left, right, d, singles, links},
-    If[!TrueQ[0 < reach < Infinity], refuse["reach must be finite and positive"]];
-    If[period =!= None && !(Length[period] == 2 && VectorQ[period, TrueQ[2 reach < # < Infinity] &]), refuse["period needs two finite lengths above twice the reach"]];
-    If[!AllTrue[Join[a, b], TrueQ[-Infinity < #x < Infinity && -Infinity < #y < Infinity && (#sign == 1 || #sign == -1)] &],
-      refuse["each vortex needs finite coordinates and sign 1 or -1"]];
-    left = ConstantArray[0, Length[a]]; right = ConstantArray[0, Length[b]];
-    singles = Reap[Do[
-      If[a[[i, "sign"]] != b[[j, "sign"]], Continue[]];
-      d = Lookup[b[[j]], {"x", "y"}] - Lookup[a[[i]], {"x", "y"}];
-      If[period =!= None, d = d - period Round[d/period]];
-      If[Norm[d] <= reach, left[[i]]++; right[[j]]++;
-        If[left[[i]] == 1, Sow[<|"i" -> i, "j" -> j, "dx" -> d[[1]], "dy" -> d[[2]]|>]]],
-      {i, Length[a]}, {j, Length[b]}]][[2]];
-    links = Select[Flatten[singles], left[[#i]] == 1 && right[[#j]] == 1 &];
-    <|"links" -> links, "before" -> left, "after" -> right|>] &]
+  vortexLinks[#, False] &]
+define[FluidNearest, {"before", "after", "reach", "period" -> None},
+  "links between vortices of the same sign within reach when each is the other's unique nearest candidate. Give both lengths for a periodic grid.",
+  vortexLinks[#, True] &]
 
 define[FluidWorldlines, {"phases", "shape", "periodic" -> False},
   "oriented vortex paths through face centres and the lower corners of ambiguous and masked cells, in grid steps from zero. Give a flat list of phases from -Pi to Pi or Indeterminate, with x changing fastest, then y, then time. Only the spatial axes wrap.",

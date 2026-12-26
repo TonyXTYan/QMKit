@@ -404,15 +404,65 @@ def test_link_stops_at_ambiguous_and_missing_detections(qm):
     assert link([dict(a, x=20)], [b], 1, (10, 3))["links"] == link([a], [b], 1)["links"]
 
 
-def test_link_refuses_invalid_signs_positions_and_half_turns(qm):
+def test_nearest_rejects_ties_on_either_end_and_keeps_all_counts(qm):
+    nearest = qm.fluid.nearest
+    a = dict(x=0, y=0, sign=1)
+    b, c = dict(a, x=1), dict(a, x=-1)
+    assert nearest([a], [b, c], 1) == dict(links=[], before=[2], after=[1, 1])
+    assert nearest([a, a], [b], 1) == dict(links=[], before=[1, 1], after=[2])
+    # A later, closer row can break an earlier tie. A later tie can also erase a winner.
+    p = dict(a, x=0.25)
+    assert nearest([b, c, p], [a], 1) == dict(links=[dict(i=2, j=0, dx=-0.25, dy=0)], before=[1]*3, after=[3])
+    assert nearest([b, p, p], [a], 1)["links"] == []
+    # The first row ties but still blocks a more distant row in the first column.
+    assert nearest([a, dict(a, x=2.5)], [b, c], 1.5)["links"] == []
+    assert nearest([a], [dict(a, sign=-1), b], 1)["links"] == [dict(i=0, j=1, dx=1, dy=0)]
+    assert nearest([], [b], 1) == dict(links=[], before=[], after=[0])
+    assert nearest([b], [], 1) == dict(links=[], before=[0], after=[])
+
+
+def test_sampling_a_separated_noisy_cohort_preserves_identities(qm):
+    # Three persistent labels. True spacing 8, speed 1, localisation error at
+    # most 1/4, largest gap 3. Thus every allowed search radius is below 4.
+    def frame(t):
+        points = [dict(x=(23 + 8*i + t + (-1)**(i+t)/4) % 24, y=0, sign=1) for i in range(3)]
+        return points[t % 3:] + points[:t % 3]
+
+    for match in [qm.fluid.link, qm.fluid.nearest]:
+        for schedule in [range(13), (0, 3, 6, 9, 12), (0, 1, 4, 6, 9, 10, 12)]:
+            ids = list(range(3))
+            for t, u in zip(schedule, schedule[1:]):
+                r = match(frame(t), frame(u), u - t + 0.5, (24, 12))
+                assert r["before"] == r["after"] == [1]*3
+                ids = [r["links"][k]["j"] for k in ids]
+                assert ids == [(i-u) % 3 for i in range(3)]
+
+
+def test_nearest_can_swap_tracks_and_cannot_certify_survival(qm):
+    # Two positive cores rotate half a turn in four steps. Sparse pictures
+    # have identical sets of positions, with the physical labels exchanged.
+    path = [(4, 0), (3, 3), (0, 4), (-3, 3), (-4, 0)]
+    frames = [[dict(x=x*s, y=y*s, sign=1) for s in (1, -1)] for x, y in path]
+    for a, b in zip(frames, frames[1:]):
+        assert [(e["i"], e["j"]) for e in qm.fluid.nearest(a, b, 3.5)["links"]] == [(0, 0), (1, 1)]
+    direct = qm.fluid.nearest(frames[0], frames[-1], 14)
+    assert [(e["i"], e["j"]) for e in direct["links"]] == [(0, 1), (1, 0)]
+    assert qm.fluid.link(frames[0], frames[-1], 14)["links"] == []
+    # A missing intermediate frame breaks both chains, even at zero endpoint distance.
+    assert qm.fluid.nearest(frames[0], [], 3.5)["links"] == []
+
+
+@pytest.mark.parametrize("method", ["link", "nearest"])
+def test_link_refuses_invalid_signs_positions_and_half_turns(qm, method):
+    link = getattr(qm.fluid, method)
     for bad in [dict(x=1, y=2, sign=0), dict(x=np.nan, y=2, sign=1), dict(x=1, y=np.inf, sign=-1)]:
         with pytest.raises(ValueError):
-            qm.fluid.link([bad], [], 1)
+            link([bad], [], 1)
         with pytest.raises(ValueError):
-            qm.fluid.link([], [bad], 1)
+            link([], [bad], 1)
     for reach, period in [(0, None), (-1, None), (np.inf, None), (np.nan, None), (1, (2, 4)), (1, (4, -3)), (1, (4, np.inf)), (1, (4,))]:
         with pytest.raises(ValueError):
-            qm.fluid.link([], [], reach, period)
+            link([], [], reach, period)
 
 
 def test_vortices_put_in_a_box_are_found_there_and_flow_along_its_walls(qm):

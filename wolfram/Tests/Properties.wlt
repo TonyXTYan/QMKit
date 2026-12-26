@@ -381,6 +381,13 @@ VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c},
     {Values[FluidLink[{a, c}, {b}, 1]], Values[FluidLink[{b}, {c, a}, 1]], FluidLink[{a}, {Join[a, <|"sign" -> -1|>]}, 1]["before"],
      Values[First[FluidLink[{a}, {Join[b, <|"x" -> -9|>]}, 1, {10, 4}]["links"]]], refused[FluidLink[{}, {}, 1, {2, 4}]]}],
   {{{}, {1, 1}, {2}}, {{}, {2}, {1, 1}}, {0}, {1, 1, 1, 0}, True}, TestID -> "vortex links need a single choice in both directions"]
+VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c, found},
+    b = {Join[a, <|"x" -> -1|>], Join[a, <|"x" -> 1|>]};
+    c = Append[b, Join[a, <|"x" -> 19/2|>]];
+    found = FluidNearest[{a}, c, 1, {10, 4}];
+    {FluidNearest[{a}, b, 1]["links"], FluidNearest[b, {a}, 1]["links"], Values[First[found["links"]]], found["before"], found["after"],
+      refused[FluidNearest[{}, {}, 1, {2, 4}]]}],
+  {{}, {}, {1, 3, -1/2, 0}, {3}, {1, 1, 1}, True}, TestID -> "nearest links drop ties at either end and keep a closer candidate across a seam"]
 VerificationTest[Module[{r = FluidGas[Grid2DPeriodic[16, 16], g, n, m, h], flat, positive = {g > 0, n > 0, m > 0, h > 0, k > 0, t > 0, w > 0, a > 0}, c}, flat = FluidFlat[a, w, m, h]; c = r["speed"];
     {FullSimplify[r["healing"] c m/h, positive], FullSimplify[flat["strength"] - Sqrt[8 Pi] a/flat["thickness"], positive], FullSimplify[r["frequency", k]^2 - (c k)^2 (1 + (k r["healing"])^2/4), positive]}],
   {1, 0, 0}, TestID -> "a flat quantum fluid, as formulas"]

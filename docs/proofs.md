@@ -319,6 +319,20 @@ Given the resulting candidate matrix, `mem_links_iff` keeps exactly the pairs wi
 
 [The scan](../lean/QMKitChecks/FluidScan.lean) counts candidates by row and column. A row with two candidates still contributes to both column counts. Waiting for all rows before accepting pairs gives exactly the list above. For $m$ and $n$ detections the model counts $mn$ candidate tests, $m+n$ counters and at most $m$ provisional pairs. These are counts of mathematical operations and slots. Rounding near a tie or the reach limit can affect a decision. Even a unique candidate need not be the same physical vortex in both pictures.
 
+[The reciprocal scan](../lean/QMKitChecks/FluidNearest.lean) used for `fluid.nearest` keeps the minimum cost even when a tie erases the winning index.
+Only a strictly closer candidate can then win. Checking both scans gives exactly the pairs that minimise distance strictly in their row and column.
+Every pair accepted by `link` is among them for the same candidate matrix. The file ends with two points making a half turn. Four short steps follow both correctly,
+a quarter turn gives a tie and matching just the start and finish exchanges their identities.
+
+[The sampling theorem](../lean/QMKitChecks/FluidSampling.lean) gives a sufficient condition for a particular vortex. Write $R=v\Delta t+2\varepsilon$.
+A speed bound $v$ and position errors at most $\varepsilon$ keep the two detections within $R$.
+If all true same-sign rivals start more than $2R$ away, a rival pair within reach would contradict the triangle inequality.
+This requires one detection of each persistent vortex in both pictures, with the right signs. The order may differ.
+Both rules recover the pair (`recover`). Following reciprocal nearest links gives the same final index on two schedules if the condition holds at every gap on both (`thinning`).
+
+There is also a check for incomplete pictures (`local_link`). Take a proposed same-sign pair within reach. If each end is more than $2R$ from every other detection
+of that sign in its own picture, the pair passes both rules. This proves a statement about the supplied detections. The true partner could be missing.
+
 For [`worldlines`](quantum-fluid.md#can-a-pair-vanish-between-pictures), the following results concern the geometry of the samples. They are in the local vortex modules of `physlib_ColdAtoms`, added after the version linked above. Turn a phase in radians into turns by dividing by $2\pi$.
 
 - **Balance.** `VortexCell.outward_sum` cancels the twelve edges of a regular cell. Pair the shared faces in reverse order from the same corner, with phases agreeing modulo whole turns.

@@ -988,6 +988,11 @@ goes around the steps: walls, vortices to start with, what the energy is made of
   `links` in order of the first list. A link `{i, j, dx, dy}` joins entry `i` of the first list to entry `j` of the second only when each is the other's sole candidate. Indices start at 1 in Julia and Wolfram and 0 elsewhere.
   The displacement is from the first point to the second, by the shortest route if `period=[Lx, Ly]`. Without `period` the edges are separate. Coordinates, lengths and `reach` must be finite, signs $\pm 1$ and
   `reach` positive. Each period must exceed twice `reach`. In JavaScript use `link(before, after, { reach, period })`, in Julia `qm.Fluid.link(before, after, reach; period)` and in Wolfram `FluidLink[before, after, reach, period]`.
+* `fluid.nearest(before, after, reach, period=None)` takes the same inputs as `fluid.link` and returns the same fields. Each vortex must be the other's unique nearest candidate.
+  A tie for shortest distance at either end rules out a link. Both ends consider all candidates, even those already ruled out at the other end. The counts include all of them.
+  The comparisons use the computed distances directly, so roundoff can affect close decisions. Neither rule can tell from two pictures whether a vortex survived between them.
+  In JavaScript use `nearest(before, after, { reach, period })`, in Julia `qm.Fluid.nearest(before, after, reach; period)`, in Wolfram `FluidNearest[before, after, reach, period]`
+  and in Rust `fluid::nearest(&before, &after, reach, period)`.
 * `fluid.worldlines(phases, shape, periodic=False)` follows the winding through a stack of phase images. In JavaScript use `worldlines(phases, shape, { periodic })`, in Julia
   `qm.Fluid.worldlines(phases, shape; periodic)`, in Wolfram `FluidWorldlines[phases, shape, periodic]` and in Rust `fluid::worldlines(&phases, [nx, ny, nt], periodic)`.
   * `shape` gives the three integer sample counts `[nx, ny, nt]`, each at least two. The flat list `phases` holds radians from $-\pi$ to $\pi$ at offsets `x + nx*(y + ny*t)` from zero.

@@ -90,7 +90,7 @@ pub struct Link {
     pub dy: f64,
 }
 
-/// Links with a single candidate at each end, and candidate counts for every vortex.
+/// Reciprocal links and counts of all candidates within reach for each vortex.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Links {
     pub links: Vec<Link>,
@@ -98,7 +98,7 @@ pub struct Links {
     pub after: Vec<usize>,
 }
 
-/// Link vortices of the same sign within reach. For periodic axes give both lengths.
+/// Link same-sign vortices only when each is the other’s sole candidate within reach.
 /// Reach must be less than half either length to exclude a second image.
 pub fn link(
     before: &[Vortex],
@@ -106,6 +106,33 @@ pub fn link(
     reach: f64,
     period: Option<[f64; 2]>,
 ) -> Result<Links> {
+    match_vortices(before, after, reach, period, false)
+}
+
+/// As in [`link`], but require each vortex to be the unique nearest candidate of the other.
+/// A tie for the shortest distance at either end leaves the pair unlinked.
+pub fn nearest(
+    before: &[Vortex],
+    after: &[Vortex],
+    reach: f64,
+    period: Option<[f64; 2]>,
+) -> Result<Links> {
+    match_vortices(before, after, reach, period, true)
+}
+
+fn match_vortices(
+    before: &[Vortex],
+    after: &[Vortex],
+    reach: f64,
+    period: Option<[f64; 2]>,
+    nearest: bool,
+) -> Result<Links> {
+    #[derive(Clone, Default)]
+    struct Choice {
+        count: usize,
+        best: f64,
+        link: Option<Link>,
+    }
     if !reach.is_finite() || reach <= 0.0 {
         return invalid("reach must be finite and positive");
     }
@@ -133,29 +160,40 @@ pub fn link(
             }
         }
     };
-    let mut left = vec![0; before.len()];
-    let mut right = vec![0; after.len()];
-    let mut links = Vec::new();
+    let mut left = vec![Choice::default(); before.len()];
+    let mut right = vec![Choice::default(); after.len()];
     for (i, a) in before.iter().enumerate() {
         for (j, b) in after.iter().enumerate() {
             if a.sign != b.sign {
                 continue;
             }
             let (dx, dy) = (step(b.x - a.x, 0), step(b.y - a.y, 1));
-            if dx.hypot(dy) <= reach {
-                left[i] += 1;
-                right[j] += 1;
-                if left[i] == 1 {
-                    links.push(Link { i, j, dx, dy });
+            let distance = dx.hypot(dy);
+            if distance <= reach {
+                // For the sole-candidate rule all choices tie. A tie erases the
+                // choice but keeps the minimum in case a closer one follows.
+                let score = if nearest { distance } else { 0.0 };
+                for end in [&mut left[i], &mut right[j]] {
+                    end.count += 1;
+                    if end.count == 1 || score < end.best {
+                        end.best = score;
+                        end.link = Some(Link { i, j, dx, dy });
+                    } else if score == end.best {
+                        end.link = None;
+                    }
                 }
             }
         }
     }
-    links.retain(|e| left[e.i] == 1 && right[e.j] == 1);
+    let links = left
+        .iter()
+        .filter_map(|a| a.link)
+        .filter(|e| right[e.j].link == Some(*e))
+        .collect();
     Ok(Links {
         links,
-        before: left,
-        after: right,
+        before: left.into_iter().map(|a| a.count).collect(),
+        after: right.into_iter().map(|b| b.count).collect(),
     })
 }
 

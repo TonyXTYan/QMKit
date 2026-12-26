@@ -499,8 +499,14 @@ Values[step]                                     (* {1, 2, 0.5, -0.75} *)
 To follow a path, take `j` as the next `i` and add each displacement to the previous position. This keeps the path continuous across the edges.
 Only vortices of the same sign count as candidates. A link needs exactly one choice in each direction. The counts `before` and `after` show where there were no candidates and where several competed.
 
+When several candidates compete, `nearest` uses the same arguments and counts but accepts a pair if each is the other's unique nearest candidate.
+A tie at either end gives no link. Two vortices can exchange places between pictures without changing the set of positions, so a complete list of links can still be wrong.
+
 Stop when a link is missing. A vortex may have crossed a mask or travelled too far. Two frames alone cannot establish that a vortex appeared or disappeared, and a new vortex close to an old one can fool the test.
-Choose the time between pictures so that even the fastest expected motion, with room for position errors, fits within `reach` and is short compared with the spacing between vortices of the same sign.
+For a [sufficient spacing check](proofs.md#from-pictures-to-paths), suppose every vortex persists and is detected exactly once with the right sign.
+If the speed is at most $v$ and each position error is at most $\varepsilon$, choose `reach` equal to $v\Delta t+2\varepsilon$ for pictures $\Delta t$ apart.
+Both rules recover a vortex if every other vortex of its sign starts farther than twice this reach from its true position.
+Check the condition again for each longer gap when skipping pictures. A failed spacing check alone does not imply a wrong match.
 
 ### Can a pair vanish between pictures?
 

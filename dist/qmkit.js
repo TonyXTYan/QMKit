@@ -5590,6 +5590,44 @@ function worldlines(phases, shape, { periodic = false } = {}) {
   return { paths, ambiguous, masked };
 }
 
+function vortexLinks(before, after, { reach, period = null }, nearest) {
+  if (!(reach > 0 && Number.isFinite(reach))) throw new RangeError("reach must be finite and positive");
+  if (period !== null && (period.length !== 2 || !Array.from(period).every((v) => Number.isFinite(v) && v > 2 * reach))) {
+    throw new RangeError("period needs two finite lengths above twice the reach");
+  }
+  for (const { x, y, sign } of [...before, ...after]) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || (sign !== 1 && sign !== -1)) throw new RangeError("each vortex needs finite coordinates and sign 1 or -1");
+  }
+  const step = (d, axis) => {
+    if (period === null) return d;
+    const length = period[axis], r = d % length;
+    return Math.abs(r) > length / 2 ? r - Math.sign(r) * length : r;
+  };
+  const choices = (frame) => Array.from(frame, () => ({ count: 0, best: Infinity, link: null }));
+  const left = choices(before), right = choices(after);
+  for (const [i, a] of before.entries()) for (const [j, b] of after.entries()) {
+    if (a.sign !== b.sign) continue;
+    const dx = step(b.x - a.x, 0), dy = step(b.y - a.y, 1);
+    // Scaling each pair separately in hypot can split an exact grid tie, e.g. (7,6) and (9,2).
+    // For nearest, sum the squares directly unless they risk underflow or overflow.
+    const square = dx * dx + dy * dy;
+    const distance = nearest && square >= 2 ** -1022 && square < Infinity ? Math.sqrt(square) : Math.hypot(dx, dy);
+    if (distance <= reach) {
+      // In link all candidates tie. In nearest retain a tied minimum in case a closer candidate follows.
+      const score = nearest ? distance : 0, link = { i, j, dx, dy };
+      for (const end of [left[i], right[j]]) {
+        end.count++;
+        if (score < end.best) {
+          end.best = score;
+          end.link = link;
+        } else if (score === end.best) end.link = null;
+      }
+    }
+  }
+  const links = left.map((a) => a.link).filter((e) => e && right[e.j].link === e);
+  return { links, before: left.map((a) => a.count), after: right.map((b) => b.count) };
+}
+
 const fluid = Object.freeze({
   worldlines,
   gas: (opts) => new Gas(opts),
@@ -5622,32 +5660,10 @@ const fluid = Object.freeze({
     }
     return same / vortices.length;
   },
-  /** Link vortices of the same sign within reach only when neither has another candidate. Give both lengths for a periodic grid. */
-  link(before, after, { reach, period = null }) {
-    if (!(reach > 0 && Number.isFinite(reach))) throw new RangeError("reach must be finite and positive");
-    if (period !== null && (period.length !== 2 || !Array.from(period).every((v) => Number.isFinite(v) && v > 2 * reach))) {
-      throw new RangeError("period needs two finite lengths above twice the reach");
-    }
-    for (const { x, y, sign } of [...before, ...after]) {
-      if (!Number.isFinite(x) || !Number.isFinite(y) || (sign !== 1 && sign !== -1)) throw new RangeError("each vortex needs finite coordinates and sign 1 or -1");
-    }
-    const step = (d, axis) => {
-      if (period === null) return d;
-      const length = period[axis], r = d % length;
-      return Math.abs(r) > length / 2 ? r - Math.sign(r) * length : r;
-    };
-    const left = Array(before.length).fill(0), right = Array(after.length).fill(0), singles = [];
-    for (const [i, a] of before.entries()) for (const [j, b] of after.entries()) {
-      if (a.sign !== b.sign) continue;
-      const dx = step(b.x - a.x, 0), dy = step(b.y - a.y, 1);
-      if (Math.hypot(dx, dy) <= reach) {
-        left[i]++;
-        right[j]++;
-        if (left[i] === 1) singles.push({ i, j, dx, dy });
-      }
-    }
-    return { links: singles.filter(({ i, j }) => left[i] === 1 && right[j] === 1), before: left, after: right };
-  },
+  /** Keep pairs of the same sign within reach only when neither end has another candidate. */
+  link: (before, after, options) => vortexLinks(before, after, options, false),
+  /** Keep pairs of the same sign within reach only when each is the unique nearest candidate of the other. */
+  nearest: (before, after, options) => vortexLinks(before, after, options, true),
 });
 
 // --- a free field -------------------------------------------------------------------------------------------------------------------

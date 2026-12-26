@@ -138,8 +138,8 @@ def less(a): return a - np.sin(a)
 
 # FluidLink.lean and the oriented faces of a space-time cell -----------------------------------------------------------------
 
-def links(before, after, reach, period):
-    """FluidLink.links. Supply shortest displacements by reducing integer coordinates modulo each period."""
+def links(before, after, reach, period, nearest=False):
+    """FluidLink.links and FluidNearest.mem_links_iff, using integer squared distances."""
     def candidate(a, b):
         dx, dy = b["x"] - a["x"], b["y"] - a["y"]
         if period:
@@ -150,7 +150,12 @@ def links(before, after, reach, period):
     c = [[candidate(a, b) for b in after] for a in before]
     rows = [[j for j, d in enumerate(row) if d is not None] for row in c]
     counts = [sum(j in row for row in rows) for j in range(len(after))]
-    pairs = [(i, j, *c[i][j]) for i, row in enumerate(rows) if len(row) == 1 for j in row if counts[j] == 1]
+    if nearest:
+        edges = {(i, j): dx**2 + dy**2 for i, row in enumerate(rows) for j in row for dx, dy in [c[i][j]]}
+        pairs = [(i, j, *c[i][j]) for (i, j), d in edges.items()
+                 if all(d < e for (k, l), e in edges.items() if (i == k) != (j == l))]
+    else:
+        pairs = [(i, j, *c[i][j]) for i, row in enumerate(rows) if len(row) == 1 for j in row if counts[j] == 1]
     return [len(before), len(after), *map(len, rows), *counts, *np.ravel(pairs)]
 
 

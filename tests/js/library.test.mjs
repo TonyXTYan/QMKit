@@ -130,8 +130,8 @@ function ofFluid(qm, name, p) {
     if (more === "dt") return result.paths.reduce((dt, path) => dt + path.at(-1)[2] - path[0][2], 0);
     return result[more].length;
   }
-  if (head === "link") {
-    const { links } = qm.fluid.link(p.before, p.after, p);
+  if (head === "link" || head === "nearest") {
+    const { links } = qm.fluid[head](p.before, p.after, p);
     return more === "count" ? links.length : links[0][more];
   }
   const n = p.psi ? [p.psi.re.length, p.psi.re[0].length] : p.n ?? [8, 4];
@@ -1786,6 +1786,24 @@ for (const name of wanted) {
     for (const period of [[2, 4], [5, -1], [6], [4, Infinity]]) assert.throws(() => link([], [], { reach: 1, period }), RangeError);
     for (const v of [{ ...a, sign: 0 }, { ...a, y: NaN }]) assert.throws(() => link([], [v], { reach: 1 }), RangeError);
     for (const reach of [0, -1, NaN, Infinity]) assert.throws(() => link([], [], { reach }), RangeError);
+  });
+
+  test(`${name}: nearest requires strict minima at both ends, including across a seam`, () => {
+    const { nearest } = qm.fluid, a = { x: 0, y: 0, sign: 1 }, b = { ...a, x: 1 }, c = { ...a, x: 9 };
+    const opts = { reach: 1, period: [10, 4] };
+    assert.deepEqual(nearest([a], [b, c], opts), { links: [], before: [2], after: [1, 1] });
+    assert.deepEqual(nearest([b, c], [a], opts), { links: [], before: [1, 1], after: [2] });
+    // Both squared distances are 85, even if a scaled hypot rounds them differently.
+    assert.deepEqual(nearest([a], [{ ...a, x: 7, y: 6 }, { ...a, x: 9, y: 2 }], { reach: 10 }).links, []);
+    const p = { ...a, x: 9.75 };
+    assert.deepEqual(nearest([b, c, p], [a], opts), {
+      links: [{ i: 2, j: 0, dx: 0.25, dy: 0 }], before: [1, 1, 1], after: [3],
+    });
+    assert.deepEqual(nearest([p, b, p], [a], opts).links, []);
+    assert.deepEqual(nearest([a], [{ ...a, sign: -1 }, b], opts).links, [{ i: 0, j: 1, dx: 1, dy: 0 }]);
+    assert.deepEqual(nearest([], [a], opts), { links: [], before: [], after: [0] });
+    assert.throws(() => nearest([a], [{ ...b, sign: 0 }], opts), RangeError);
+    assert.throws(() => nearest([], [], { reach: 2, period: [10, 4] }), RangeError);
   });
 
   test(`${name}: a Bogoliubov mode carries the density response of a uniform gas`, () => {

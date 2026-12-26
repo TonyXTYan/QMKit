@@ -620,6 +620,12 @@ def vortex_links():
     add("fluid.link.count", p, len(links))
     add("fluid.link.dx", p, links[0].real)
     add("fluid.link.dy", p, links[0].imag)
+    # Compare each edge with every other edge incident to either end.
+    nearest = [d for i, j, d in candidates
+               if all(abs(d) < abs(e) for k, l, e in candidates if (k == i) != (l == j))]
+    add("fluid.nearest.count", p, len(nearest))
+    add("fluid.nearest.dx", p, nearest[0].real)
+    add("fluid.nearest.dy", p, nearest[0].imag)
 
 
 vortex_links()

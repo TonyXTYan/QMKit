@@ -148,17 +148,21 @@ def check_links(label, left, right, reach, period=None):
         return [dict(x=x, y=y, sign=s) for x, y, s in v]
 
     def run(qm):
-        r = qm.fluid.link(**args)
+        r = getattr(qm.fluid, method)(**args)
         return [len(r["before"]), len(r["after"]), *r["before"], *r["after"], *(p[k] for p in r["links"] for k in ("i", "j", "dx", "dy"))]
 
     args = dict(before=picture(left), after=picture(right), reach=reach, period=period)
-    case(f"vortex links {label}", M.links(**args), run, ["link", args])
+    for method in ("link", "nearest"):
+        case(f"vortex {method} {label}", M.links(**args, nearest=method == "nearest"),
+             run, ["link", dict(args, method=method)])
 
 
 def detections(k):
     return [(x, y, (-1)**s) for x, y, s in vortex_rng.integers([-12, -12, 0], [13, 13, 2], size=(k, 3)).tolist()]
 
 
+check_links("equal squared distances", [(0, 0, 1)], [(7, 6, 1), (9, 2, 1)], 10)
+check_links("closer after tie", [(1, 0, 1), (-1, 0, 1), (0, 0, 1)], [(0, 0, 1)], 1)
 check_links("crowded", [(0, 0, 1), (1, 0, 1), (4, 0, 1)], [(0, 0, 1), (2, 0, 1), (5, 0, 1), (4, 0, -1)], 1)
 check_links("across two edges", [(19, -11, 1), (0, 0, -1)], [(1, 0, -1), (-19, 10, 1)], 4, [40, 24])
 check_links("coincident rows", [(0, 0, 1), (0, 0, 1)], [(0, 0, 1)], 1)

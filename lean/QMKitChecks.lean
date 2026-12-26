@@ -69,6 +69,7 @@ import QMKitChecks.FluidLimit
 import QMKitChecks.FluidLink
 import QMKitChecks.FluidLoop
 import QMKitChecks.FluidObservation
+import QMKitChecks.FluidNearest
 import QMKitChecks.FluidParts
 import QMKitChecks.FluidPeriodic
 import QMKitChecks.FluidPopulation
@@ -78,6 +79,7 @@ import QMKitChecks.FluidRefine
 import QMKitChecks.FluidResponse
 import QMKitChecks.FluidResponseRound
 import QMKitChecks.FluidSampleBounds
+import QMKitChecks.FluidSampling
 import QMKitChecks.FluidScan
 import QMKitChecks.FluidSearch
 import QMKitChecks.FluidSlope

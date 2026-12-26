@@ -48,7 +48,23 @@ end
 Link vortices of the same sign within reach when each is the other's only candidate. Give both lengths for a periodic grid.
 The links have indices i, j from 1 and displacements dx, dy. The counts before and after include every candidate.
 """
-function link(before, after, reach::Real; period = nothing)
+link(before, after, reach::Real; period = nothing) = match_vortices(before, after, reach, period, false)
+
+"""
+    nearest(before, after, reach; period = nothing)
+
+As in [`link`](@ref), but keep a pair when each is the other's unique nearest candidate.
+A tie for the shortest distance at either end leaves the pair unlinked. The counts still include every candidate.
+"""
+nearest(before, after, reach::Real; period = nothing) = match_vortices(before, after, reach, period, true)
+
+mutable struct VortexChoice
+    count::Int
+    best::Real
+    link::Union{NamedTuple, Nothing}
+end
+
+function match_vortices(before, after, reach, period, by_distance)
     0 < reach < Inf || invalid("reach must be finite and positive")
     if !isnothing(period)
         length(period) == 2 && all(l -> 2 * float(reach) < l < Inf, period) || invalid("period needs two finite lengths above twice the reach")
@@ -62,18 +78,28 @@ function link(before, after, reach::Real; period = nothing)
         r = rem(d, l)
         return abs(r) > l / 2 ? r - sign(r) * l : r
     end
-    left, right, singles = zeros(Int, length(before)), zeros(Int, length(after)), NamedTuple[]
+    choices(frame) = [VortexChoice(0, Inf, nothing) for _ in 1:length(frame)]
+    left, right = choices(before), choices(after)
     for (i, a) in enumerate(before), (j, b) in enumerate(after)
         a.sign == b.sign || continue
         dx, dy = step(float(b.x) - a.x, 1), step(float(b.y) - a.y, 2)
-        if hypot(dx, dy) <= reach
-            left[i] += 1
-            right[j] += 1
-            left[i] == 1 && push!(singles, (; i, j, dx, dy))
+        distance = hypot(dx, dy)
+        if distance <= reach
+            # For the sole-candidate rule all choices tie.
+            score = by_distance ? distance : 0
+            for side in (left[i], right[j])
+                side.count += 1
+                if score < side.best
+                    side.best = score
+                    side.link = (; i, j, dx, dy)
+                elseif score == side.best
+                    side.link = nothing
+                end
+            end
         end
     end
-    links = filter(e -> left[e.i] == 1 && right[e.j] == 1, singles)
-    return (; links, before = left, after = right)
+    links = NamedTuple[a.link for a in left if !isnothing(a.link) && right[a.link.j].link == a.link]
+    return (; links, before = [a.count for a in left], after = [b.count for b in right])
 end
 
 # Number the eight corners from one, with x changing fastest, then y, then time.

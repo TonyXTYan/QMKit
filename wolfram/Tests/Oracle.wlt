@@ -155,8 +155,9 @@ value["fluid", name_ /; StringStartsQ[name, "worldlines."], p_] := With[{lines =
   Switch[name, "worldlines.points", Total[Length /@ lines["paths"]],
     "worldlines.dt", Total[(Last[#][[3]] - First[#][[3]]) & /@ lines["paths"]],
     _, Length[lines[StringDrop[name, 11]]]]]
-value["fluid", name_ /; StringStartsQ[name, "link."], p_] := With[{links = FluidLink[p["before"], p["after"], p["reach"], p["period"]]["links"]},
-  If[name == "link.count", Length[links], First[links][StringDrop[name, 5]]]]
+value["fluid", name_ /; StringStartsQ[name, "link." | "nearest."], p_] := With[{rule = If[StringStartsQ[name, "link."], FluidLink, FluidNearest]},
+  With[{links = rule[p["before"], p["after"], p["reach"], p["period"]]["links"], field = Last[StringSplit[name, "."]]},
+    If[field == "count", Length[links], First[links][field]]]]
 value["fluid", "box", p_] := Extract[FluidBox[Grid2DPeriodic[p["n"], p["length"]], p["side"], p["height"], p["edge"]], p["at"] + 1]
 value["fluid", name_ /; StringStartsQ[name, "spectra_at"], p_] := First[gasOf[p]["spectra_at", waveOf[p], p["k"], insideOf[p]][StringDrop[name, 11]]]
 value["fluid", name_ /; StringStartsQ[name, "spectra."], p_] := gasOf[p]["spectra", waveOf[p], insideOf[p]][StringDrop[name, 8]][[p["ring"] + 1]]

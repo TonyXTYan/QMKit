@@ -1023,6 +1023,22 @@ end
     @test_throws ArgumentError link([a], [], Inf)
 end
 
+@testset "vortices must be unique nearest candidates in both directions" begin
+    nearest = qm.Fluid.nearest
+    at(x) = (x = x, y = 0, sign = 1)
+    a, b = [at(0)], [at(-1), at(1)]
+    @test isempty(nearest(a, b, 1).links)
+    @test isempty(nearest(b, a, 1).links)
+    # A closer point across the seam breaks the tie.
+    c = [b; at(9.5)]
+    found = nearest(a, c, 1; period = (10, 4))
+    @test found == (links = [(i = 1, j = 3, dx = -0.5, dy = 0)], before = [3], after = [1, 1, 1])
+    @test nearest(c, a, 1; period = (10, 4)).links == [(i = 3, j = 1, dx = 0.5, dy = 0)]
+    @test nearest(a, [], 1) == (links = [], before = [0], after = [])
+    @test nearest(a, [at(1), merge(at(0), (sign = -1,))], 1).after == [1, 0]
+    @test_throws ArgumentError nearest([], [], 1; period = (2, 4))
+end
+
 @testset "vortex worldlines" begin
     trace = qm.Fluid.worldlines
     stationary = repeat([0, π/2, -π/2, π], 3)

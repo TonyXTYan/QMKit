@@ -118,6 +118,15 @@ def worldlines(phases, shape, periodic=False):
 
 def link(before, after, reach, period=None):
     """Link two lists from vortices(). Keep only sole candidates in both directions and count all candidates at each end."""
+    return _match(before, after, reach, period, nearest=False)
+
+
+def nearest(before, after, reach, period=None):
+    """Keep only mutual, uniquely nearest candidates. Counts include every candidate within reach."""
+    return _match(before, after, reach, period, nearest=True)
+
+
+def _match(before, after, reach, period, nearest):
     if not 0 < reach < math.inf:
         raise ValueError("reach must be finite and positive")
     if period is not None and (np.shape(period) != (2,) or not all(2 * reach < length < math.inf for length in period)):
@@ -137,16 +146,32 @@ def link(before, after, reach, period=None):
         return np.where(np.abs(r) > length / 2, r - np.copysign(length, r), r)
 
     x, y, sign = columns(after)
-    left, right, singles = [], np.zeros(len(after), dtype=int), []
+    left, right, choices = [], np.zeros(len(after), dtype=int), []
+    if nearest:
+        best = np.full(len(after), np.inf)
+        owner = np.full(len(after), -1)
     for i, (a, b, s) in enumerate(zip(*columns(before))):
         dx, dy = step(x - a, 0), step(y - b, 1)
-        candidates = np.flatnonzero((s == sign) & (np.hypot(dx, dy) <= reach))
+        distance = np.hypot(dx, dy)
+        candidates = np.flatnonzero((s == sign) & (distance <= reach))
         left.append(len(candidates))
         right[candidates] += 1
+        if nearest and len(candidates):
+            # Even a row with a tie can defeat a more distant match in a column.
+            d = distance[candidates]
+            old = best[candidates]
+            owner[candidates[d == old]] = -1
+            owner[candidates[d < old]] = i
+            best[candidates] = np.minimum(old, d)
+            candidates = candidates[d == d.min()]
         if len(candidates) == 1:
             j = int(candidates[0])
-            singles.append(dict(i=i, j=j, dx=float(dx[j]), dy=float(dy[j])))
-    return dict(links=[e for e in singles if right[e["j"]] == 1], before=left, after=right.tolist())
+            choices.append(dict(i=i, j=j, dx=float(dx[j]), dy=float(dy[j])))
+    if nearest:
+        links = [e for e in choices if owner[e["j"]] == e["i"]]
+    else:
+        links = [e for e in choices if right[e["j"]] == 1]
+    return dict(links=links, before=left, after=right.tolist())
 
 
 def _bessel(z):
