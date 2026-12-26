@@ -279,6 +279,18 @@ The readings are proved for a table without edges. After one, the lab sets a mid
 
 The proof about the wave function has one axis. For two linked axes the kick is [derived with SymPy](../tests/symbolic/pool.py), and the rest is Bayes' rule (`read_bayes`, `read_square`). That balls hit as hard discs do is the lab's assumption. How far the exact waves are from it is worked out in numbers there, and most formulas once more [in the Wolfram Language](../tests/symbolic/pool.wls).
 
+## Laser cooling
+
+For [`cooling` and its lab](laser-cooling.md), in [`Cooling.lean`](../lean/QMKitChecks/Cooling.lean).
+
+- **How a beam is divided:** the shares of the three lines are the squares of the overlaps of circular light with the polarisations about the field at the atom (`share_light`). They add up to 1 (`share_whole`), and six beams together drive the three lines alike, whatever the field's direction (`share_alike`).
+- **How fast light is taken:** at rest as in the steady state of the optical Bloch equations (`at_rest`). No part of the light is taken faster than $\gamma/2$, however strong it is (`taken_most`).
+- **Slow atoms:** the push of the code's own sum over 18 parts, divided by $t$, tends to $-\alpha v - \kappa z$ for an atom at $t\cdot z$ with the speed $t\cdot v$, in every direction, with half of $\kappa$ across the axis of the coils and for beams of any width (`slow_push`). $\alpha$ is above 0 exactly for light below the line (`damping_pos`).
+- **Temperature:** kicks and friction balance at $kT$ (`balance`, with `out_third` for the photons that go out), and every mean energy goes there (`warms`). `coldest` is the lowest one for its light, no other detuning has it, and nothing is below $\hbar\gamma/2$ (`coldest_least`, `coldest_only`, `doppler_limit`).
+- **Only in the lab:** its shorter sum for slow atoms leaves out less than 0.16% of the light that counts (`quick_right`), the photons of a step have Poisson's chances (`drawn`), friction takes at most a fifteenth of a speed in a step (`step_short`), and helium atoms vanish in pairs as $-\beta n^2$ says (`pairs_right`).
+
+The rule for which light counts for a *moving* atom is not proved, because it is no theorem: it goes between two limits that are right. How far it is from the optical Bloch equations is [worked out in numbers](laser-cooling.md#which-light-saturates-an-atom).
+
 ## Energy levels on a grid
 
 For [`solve1d.eigen`](states.md#any-potential), which finds the levels of a matrix, not those of the Schrödinger equation. How far apart the two can be is proved in [`GridError.lean`](../lean/QMKitChecks/GridError.lean), and in the files named below.

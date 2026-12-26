@@ -67,6 +67,7 @@ step "Build a laser, derived with SymPy"; "$venv/bin/python" tests/symbolic/lase
 step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py; "$venv/bin/python" tests/symbolic/universe-dark.py
 step "Standard Model, derived with SymPy"; "$venv/bin/python" tests/symbolic/standard-model.py; "$venv/bin/python" tests/symbolic/standard-model-equations.py; "$venv/bin/python" tests/symbolic/two-loops.py
 step "Quantum pool, derived with SymPy"; "$venv/bin/python" tests/symbolic/pool.py
+step "Laser cooling, derived with SymPy"; "$venv/bin/python" tests/symbolic/cooling.py
 step "Benchmark: all tracks agree";     "$venv/bin/python" tools/bench.py run --tracks "python,js,wasm,rust,rust-python${WEBGPU_MODULE:+,webgpu}" --rounds 1 --repeats 1 --warmups 0 --min-ms 0
 step "CPU and GPU benchmark";           tools/build_wasm.sh demos/gpu/wasm; QMKIT_STRICT=1 node tests/js/gpu-page.test.mjs
 step "every demo on every backend";    QMKIT_STRICT=1 node tests/js/backends.test.mjs
