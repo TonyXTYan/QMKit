@@ -110,11 +110,17 @@ and the curve is level. In between, $`\sqrt{GMa_0} \le v^2 \le GM/r + \sqrt{GMa_
 ```js
 import { curves, Spinning } from "./demos/parts/galaxy-run.js";
 import { drawGalaxy } from "./demos/parts/galaxy-view.js";
+import { Recorder } from "./demos/kit/draw.js";
+import { themes } from "./demos/kit/style.js";
 
-const { off, halo, theory } = curves({ galaxy: "ngc3198", dark: "triplet" }); // km/s, suns, and a speed for each of `radii`
+const { off, halo } = curves({ galaxy: "ngc3198", dark: "triplet" });
+console.log(off.toFixed(1), halo.toExponential(1)); // 8.2 5.3e+11, in km/s and suns
+
 const galaxy = new Spinning({ gravity: "mond" }, Math.random);
-galaxy.advance(1 / 60);
-drawGalaxy(context, { frame: { galaxy: galaxy.frame() }, w: 900, h: 600, theme, keep: {} }); // a theme of demos/kit/style.js
+galaxy.advance(5); // seconds
+const picture = new Recorder("galaxy-"); // draws SVG. The 2D context of a canvas does as well
+drawGalaxy(picture, { frame: { galaxy: galaxy.frame() }, w: 900, h: 600, theme: themes.dark });
+console.log(picture.svg(900, 600, { title: "A galaxy", paper: themes.dark.paper }).slice(0, 4)); // <svg
 ```
 
 `USUAL` in `galaxy.js` lists every setting with its unit. `speeds(given, radii, halo)` gives the speeds alone, and `fitted(given)` the best mass.
