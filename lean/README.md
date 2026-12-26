@@ -81,6 +81,7 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | The Standard Model is free of anomalies for any number of generations, and with other hypercharges it is not | `GaugeTheories.sm_free`, `GaugeTheories.sm_only` | the tests |
 | At every filling of the Standard Model's vertices charge, quarks and leptons are kept, and so they are over the outer lines of any diagram, loops or not | `StandardModel.vertices_balance`, `StandardModel.diagram_balance` | the Standard Model lab |
 | The equation for the strong coupling is its running with two loops, and has one solution | `StandardModel.running_solves`, `StandardModel.running_one` | the same |
+| How much of a particle the $W$ meets, for which forces and speeds a mirror image is what nature does, and the angles of what flies out | `Handedness.left_part`, `Handedness.same_iff`, `Handedness.both_swapped`, `Handedness.cosine_solves` | the same |
 | The seven diagrams of the electron's magnetism with two loops add up to the same in every gauge | `TwoLoops.sum_seven` | the same |
 | In [quantum pool](../docs/quantum-pool.md), `meets` gives the first time at which two balls touch, and a hit keeps momentum, energy and angular momentum and undoes itself | `Pool.meets_first`, `Pool.meets_never`, `Pool.knock_keeps`, `Pool.knock_twice` | the pool lab |
 | Beams drawn from a Gaussian wave are spread as the wave is, whenever it is cut, and those that have met nothing land where $\lvert\psi\rvert^2$ says | `Pool.beam_law`, `Pool.flight_law`, `Pool.beams_land` | the same |
