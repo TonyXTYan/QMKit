@@ -25,6 +25,7 @@ export const eased = (r) => (r <= 1 ? max(r, 0) : 1 + 1.6 * tanh((r - 1) / 1.6))
 
 export class Lasing {
   time = 0;
+  dt = 0; // the last step
   photons = []; // { x, y, way, chance: whether it came by chance }
   strays = []; // light by chance that leaves sideways: { x, y, dx, dy, age }
   made = [0, 0, 0]; // by a passing photon, by chance, let out
@@ -43,6 +44,7 @@ export class Lasing {
   step(dt, over, [hasBack, hasFront], shut = false) {
     const { random, atoms } = this;
     this.time += dt;
+    this.dt = dt;
     // Pumped so that, with no light around, `over` times what threshold needs are lifted.
     const want = min((eased(over) * needed) / N, 0.9);
     const lifts = 1 - exp((-dt * want) / (1 - want) / lives);
@@ -65,6 +67,7 @@ export class Lasing {
     const gate = to + 0.02;
     for (const p of this.photons) {
       const was = p.x;
+      Object.assign(p, { was, went: p.way });
       p.x += p.way * speed * dt;
       const [lo, hi] = [min(was, p.x), max(was, p.x)];
       if (!p.gone) for (const a of atoms) {
@@ -90,12 +93,25 @@ export class Lasing {
     for (const s of this.strays) s.age += dt;
     this.strays = this.strays.filter((s) => s.age < 0.7);
   }
-  frame() {
+  /** As it stands, or the share `u` of the way from the step before to this one: the steps are fewer than the frames of a screen. */
+  frame(u = 1) {
     const { time } = this;
+    const [ago, behind] = [(1 - u) * this.dt, (1 - u) * this.dt * speed];
+    const place = (p) => {
+      if (u === 1) return [p.x, p.way];
+      if (p.was === undefined) return [p.x - p.way * behind, p.way]; // it has only just come
+      const x = p.was + p.went * (this.dt * speed - behind);
+      if (p.way === p.went) return [x, p.way];
+      const at = p.went > 0 ? front : back;
+      return (x - at) * p.went > 0 ? [2 * at - x, p.way] : [x, p.went];
+    };
     return {
-      atoms: this.atoms.map((a) => [a.x, a.y, a.up ? 1 : 0, time - (a.up ? a.since : a.fell), a.up ? 0 : a.by]),
-      photons: this.photons.map((p) => [p.x, p.y, p.way, p.chance ? 1 : 0, p.gone ? 1 : 0]),
-      strays: this.strays.map((s) => [s.x, s.y, s.dx, s.dy, s.age]),
+      atoms: this.atoms.map((a) => [a.x, a.y, a.up ? 1 : 0, max(time - (a.up ? a.since : a.fell) - ago, 0), a.up ? 0 : a.by]),
+      photons: this.photons.map((p) => {
+        const [x, way] = place(p);
+        return [x, p.y, way, p.chance ? 1 : 0, p.gone ? 1 : 0];
+      }),
+      strays: this.strays.map((s) => [s.x, s.y, s.dx, s.dy, max(s.age - ago, 0)]),
       lifted: this.lifted, made: [...this.made],
     };
   }

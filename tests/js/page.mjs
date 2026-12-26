@@ -133,9 +133,11 @@ class Element {
 class Context {
   constructor(canvas) {
     Object.assign(this, { canvas, rects: 0, images: [], put: null, words: [] });
-    for (const f of ["setTransform", "transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "fill", "stroke", "clearRect", "rect", "clip", "ellipse", "translate", "rotate", "scale", "quadraticCurveTo", "setLineDash", "strokeRect"]) this[f] = () => {};
+    for (const f of ["transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "fill", "stroke", "clearRect", "rect", "clip", "ellipse", "translate", "rotate", "scale", "quadraticCurveTo", "setLineDash", "strokeRect"]) this[f] = () => {};
     for (const f of ["createLinearGradient", "createRadialGradient"]) this[f] = () => ({ addColorStop() {} });
   }
+  setTransform(...how) { this.how = how; }
+  getTransform() { return Object.fromEntries([..."abcdef"].map((k, i) => [k, (this.how ?? [1, 0, 0, 1, 0, 0])[i]])); }
   fillRect() { this.rects++; }
   strokeRect() {}
   fillText(text) { this.words.push(text); }

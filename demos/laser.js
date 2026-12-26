@@ -168,7 +168,7 @@ export class Bench {
       return { run, ...laser({ ...inUnits(p), current: run }) };
     });
     const to = chip ? max(p.current * 1.25, 60) : max(p.pump * 1.25, 1);
-    return { to, mark: chip ? p.current * this.up : p.pump * this.up, power: is.power, points: Array.from({ length: 33 }, (_, i) => {
+    return { to, mark: chip ? p.current * this.up : p.pump * this.up, power: is.power, points: this.#once("points", JSON.stringify([inUnits(p)]), () => Array.from({ length: 33 }, (_, i) => {
       const x = (to * i) / 32;
       if (chip) { // with the mode that lases now
         const it = CHIPS[p.gain];
@@ -178,7 +178,7 @@ export class Bench {
         return [x, over * steep];
       }
       return [x, full.mode ? laser({ ...inUnits(p), pump: x }).power : 0];
-    }) };
+    })) };
   }
   frame() {
     const { is, p, now, up } = this;
@@ -200,7 +200,7 @@ export class Bench {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
       quantum: Number.isFinite(is.quantum) ? is.quantum : null, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
       mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
-      inside: p.inside === "on" ? this.inside.frame() : null, warmer: is.warmer, peak: is.peak, swing, graph, start, pulse, shut: this.shut, flash: pulse?.kind === "gate" && pulse.works ? this.t % GATE.every - GATE.opens : null,
+      inside: p.inside === "on" ? this.inside.frame(min((this.t - this.ticks * TICK) / TICK, 1)) : null, warmer: is.warmer, peak: is.peak, swing, graph, start, pulse, shut: this.shut, flash: pulse?.kind === "gate" && pulse.works ? this.t % GATE.every - GATE.opens : null,
       parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
       wide: this.#once("wide", this.key, () => this.#wide()),
       lines: pulse?.kind === "lock" && pulse.works ? near(is).map(([d]) => [d, spectrum(2 * Math.PI * d, pulse)]) : this.#once("lines", this.key, () => near(is)),
