@@ -92,9 +92,11 @@ for (const demo of demos) {
     run.advance(run.pace / 2);
     void run.frame;
     const pick = Object.entries(demo.params).find(([, p]) => p.kind === "choice" && !p.advanced && !p.look);
-    if (pick) run.set({ [pick[0]]: pick[1].options.at(-1)[0] }); // some keep what they have once worked out
-    run.advance(run.pace / 2);
-    void run.frame;
+    for (const [option] of pick?.[1].options.slice(1) ?? [[]]) { // some keep what they have once worked out, and some need it for one picture only
+      if (option !== undefined) run.set({ [pick[0]]: option });
+      run.advance(run.pace / 2);
+      void run.frame;
+    }
     assert.equal(used > 0, demo.backends.length > 1, `${used} calls`);
     assert.equal(Boolean(demo.params.backend), demo.backends.length > 1);
     if (demo.params.backend) assert.deepEqual([demo.params.backend.value, demo.params.backend.advanced], ["auto", true]);

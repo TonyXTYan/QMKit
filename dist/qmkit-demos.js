@@ -53897,7 +53897,7 @@ const PLAIN = { matter: ["a", "b", "c"], carriers: ["d", "e", "f", "g"], steps: 
  * marks show what feels which force, and the key as [[colour, words], …], empty where nothing in the picture has a colour.
  */
 function huesOf({ params: { colours, show }, frame: { forces }, theme = PLAIN }) {
-  if (show === "clumping") return null; // nothing there is a particle of this universe
+  if (show === "clumping" || show === "galaxy") return null; // nothing there is a particle of this universe
   const { matter, carriers, steps, bar, ink } = theme;
   const force = (name) => carriers[LIKE[name]] ?? null;
   const states = (f, by) => { const all = statesOf(f, forces).map(by); return all.some((it) => it) ? all : null; };
@@ -55200,6 +55200,835 @@ const NOW = log10(age(kind(true), 1) * 1e9);
 return { COSMOS, FREE, EQUAL, kind, rate, age, transfer, strengthNow, swinging, grown, Growing, BOX, FILM, sizeAt, Clumping, aged, squares, drawClumping };
 })();
 
+// demos/parts/galaxy-data.js
+const m_demos_parts_galaxy_data_js = (() => {
+// Five measured galaxies from SPARC, the smallest first: Lelli, McGaugh and Schombert, Astronomical Journal 152, 157 (2016), doi:10.5281/zenodo.16284118, under the
+// licence CC BY 4.0. The numbers are those of the table "Mass Models", unchanged. Nothing in here is worked out by QMKit.
+//
+// Each row is a distance from the middle in kpc; the measured speed of the orbits there and its random error; and the speeds that gas, the disc of stars and the bulge
+// would give by themselves with Newton's gravity, all in km/s; and the light of the disc in solar luminosities for each square parsec. The speeds of stars are for one
+// solar mass to each solar luminosity at 3.6 µm, those of gas with 1.33 for helium. A speed below 0 stands for a pull outwards, so that its square counts as less than 0.
+// `distance` is in Mpc. The errors leave out those of the distance and the tilt, which move a whole curve up or down.
+
+const rows = (text) => text.trim().split("\n").map((line) => line.trim().split(/\s+/u).map(Number));
+
+const GALAXIES = {
+  ddo154: {
+    words: "DDO 154", kind: "a dwarf, mostly gas", distance: 4.04,
+    rows: rows(`
+      0.49 13.80 1.60 3.74 12.31 0.00 15.93
+      0.99 21.60 0.80 7.46 14.55 0.00 5.52
+      1.48 28.90 0.70 10.87 12.95 0.00 1.26
+      1.97 34.30 0.50 13.32 11.54 0.00 0.29
+      2.47 38.20 0.40 14.77 10.18 0.00 0.08
+      2.96 42.00 0.20 16.20 9.16 0.00 0.02
+      3.46 44.60 0.20 17.60 8.37 0.00 0.01
+      3.95 46.30 0.20 17.91 7.77 0.00 0.00
+      4.44 47.40 0.30 17.48 7.29 0.00 0.00
+      4.94 48.20 0.60 16.93 6.89 0.00 0.00
+      5.43 47.40 0.70 16.28 6.55 0.00 0.00
+      5.92 45.50 1.30 15.64 6.26 0.00 0.00
+    `),
+  },
+  ic2574: {
+    words: "IC 2574", kind: "a dwarf with a wide, soft middle", distance: 3.91,
+    rows: rows(`
+      0.85 10.30 0.20 0.00 9.59 0.00 16.75
+      1.14 12.90 2.70 0.00 11.99 0.00 14.92
+      1.42 16.40 1.80 0.94 13.83 0.00 13.07
+      1.71 18.60 2.10 3.44 15.27 0.00 11.58
+      1.99 19.80 2.00 5.14 16.76 0.00 10.80
+      2.28 26.10 0.60 5.82 17.77 0.00 9.24
+      2.55 27.70 2.70 6.87 18.70 0.00 8.42
+      2.84 29.70 2.60 7.58 19.36 0.00 7.37
+      3.13 33.00 3.40 8.21 19.89 0.00 6.93
+      3.41 34.80 1.20 8.78 20.19 0.00 5.88
+      3.70 35.00 0.90 8.64 20.15 0.00 5.69
+      3.98 39.00 10.20 7.98 20.39 0.00 5.87
+      4.26 35.90 5.40 7.97 21.28 0.00 6.08
+      4.55 40.00 4.10 10.01 22.72 0.00 6.50
+      4.84 38.70 1.40 11.42 24.60 0.00 5.76
+      5.12 41.80 0.50 12.67 25.34 0.00 4.60
+      5.41 42.90 0.40 13.13 25.74 0.00 4.30
+      5.68 44.40 1.70 13.93 26.48 0.00 4.03
+      5.97 46.10 1.30 14.50 27.15 0.00 3.42
+      6.26 49.00 0.90 15.98 27.39 0.00 2.76
+      6.54 51.90 0.60 17.58 27.31 0.00 2.14
+      6.83 53.10 2.10 18.38 26.75 0.00 1.67
+      7.10 54.00 0.50 19.29 26.25 0.00 1.55
+      7.39 55.90 1.10 19.86 26.04 0.00 1.54
+      7.68 58.80 3.60 21.01 25.86 0.00 1.40
+      7.96 57.30 4.60 21.81 25.77 0.00 1.25
+      8.25 54.00 9.00 22.49 25.57 0.00 1.12
+      8.52 63.80 12.00 22.38 25.47 0.00 1.02
+      8.81 60.50 6.20 22.60 25.41 0.00 0.92
+      9.10 61.00 5.70 22.95 25.38 0.00 0.83
+      9.38 66.00 1.30 23.63 25.51 0.00 0.75
+      9.67 65.20 3.40 24.89 25.74 0.00 0.67
+      9.96 67.10 4.70 25.80 24.84 0.00 0.00
+      10.23 67.50 9.30 27.17 23.97 0.00 0.00
+    `),
+  },
+  ngc2403: {
+    words: "NGC 2403", kind: "a small spiral", distance: 3.16,
+    rows: rows(`
+      0.16 24.50 2.83 0.00 23.21 0.00 1105.79
+      0.26 35.30 2.46 0.00 35.33 0.00 1006.36
+      0.36 43.20 1.12 1.92 46.97 0.00 938.26
+      0.46 52.00 1.25 2.29 56.68 0.00 789.78
+      0.56 60.90 2.93 2.64 63.77 0.00 624.65
+      0.66 65.80 1.25 3.00 67.56 0.00 511.64
+      0.76 71.70 1.25 3.34 70.83 0.00 469.31
+      0.86 74.60 1.60 3.68 72.80 0.00 402.53
+      0.96 74.60 1.03 4.02 74.87 0.00 381.19
+      1.06 76.60 1.12 4.37 77.12 0.00 359.63
+      1.16 78.50 1.60 4.75 79.47 0.00 345.41
+      1.27 83.40 1.80 5.15 82.18 0.00 332.26
+      1.36 86.40 1.60 5.51 85.19 0.00 317.57
+      1.47 87.40 1.41 5.76 87.94 0.00 297.25
+      1.57 90.30 1.41 5.98 90.77 0.00 286.72
+      1.67 93.30 1.60 6.21 93.98 0.00 271.01
+      1.77 93.30 1.41 6.42 96.86 0.00 252.38
+      1.87 95.20 1.25 6.61 99.21 0.00 231.06
+      1.97 97.20 1.60 6.81 101.42 0.00 214.50
+      2.08 99.10 2.02 7.01 103.79 0.00 203.15
+      2.18 98.20 2.02 7.27 106.07 0.00 177.77
+      2.28 98.20 1.60 7.54 106.73 0.00 143.26
+      2.37 98.20 1.00 7.81 106.19 0.00 125.45
+      2.47 97.20 1.12 8.25 105.57 0.00 115.50
+      2.57 98.20 1.41 8.77 105.08 0.00 108.64
+      2.68 98.20 1.12 9.31 104.39 0.00 99.02
+      2.78 98.20 1.60 9.95 103.80 0.00 91.66
+      2.88 99.10 2.69 10.97 103.16 0.00 86.76
+      2.98 100.00 2.69 11.96 102.68 0.00 83.79
+      3.08 102.00 3.16 13.06 102.46 0.00 81.80
+      3.19 101.00 3.40 14.06 102.29 0.00 78.36
+      3.29 101.00 3.40 15.05 102.51 0.00 75.36
+      3.39 103.00 2.93 16.15 102.82 0.00 71.99
+      3.49 107.00 2.46 17.15 103.06 0.00 67.49
+      3.59 110.00 2.46 18.14 102.95 0.00 62.39
+      3.69 112.00 3.40 19.24 103.12 0.00 56.77
+      3.79 114.00 5.10 20.24 102.93 0.00 52.43
+      3.90 118.00 5.10 21.03 102.50 0.00 47.97
+      3.99 118.00 4.85 21.83 101.99 0.00 44.58
+      4.47 118.00 5.36 25.72 99.49 0.00 31.94
+      4.97 121.00 2.57 27.81 97.06 0.00 24.17
+      5.47 124.00 0.22 29.41 94.40 0.00 15.97
+      5.96 125.00 0.88 30.70 91.13 0.00 11.31
+      6.46 126.00 0.45 31.70 87.90 0.00 7.90
+      6.96 126.00 0.55 33.29 84.95 0.00 5.51
+      7.45 126.00 0.45 34.99 81.98 0.00 3.88
+      7.95 126.00 0.24 36.58 79.11 0.00 2.71
+      8.45 127.00 1.45 38.38 76.42 0.00 1.90
+      8.94 128.00 1.12 39.97 74.09 0.00 1.34
+      9.44 128.00 1.68 41.47 71.75 0.00 0.93
+      9.94 127.00 2.56 42.57 69.58 0.00 0.65
+      10.43 127.00 1.24 43.96 67.61 0.00 0.46
+      10.93 128.00 0.21 45.06 65.75 0.00 0.32
+      11.43 130.00 1.13 45.76 64.12 0.00 0.22
+      11.92 130.00 2.23 46.15 62.55 0.00 0.16
+      12.42 132.00 2.68 46.65 61.06 0.00 0.11
+      12.92 133.00 2.68 46.95 59.67 0.00 0.08
+      13.42 133.00 3.37 46.75 58.37 0.00 0.05
+      13.91 133.00 3.81 46.25 57.26 0.00 0.04
+      14.41 133.00 2.56 45.95 56.12 0.00 0.03
+      14.91 134.00 0.56 45.66 55.05 0.00 0.02
+      15.40 134.00 0.79 45.26 54.06 0.00 0.01
+      15.90 133.00 0.67 44.76 53.11 0.00 0.01
+      16.40 134.00 2.35 44.16 52.26 0.00 0.01
+      16.89 134.00 4.13 43.36 51.43 0.00 0.00
+      17.39 136.00 3.91 42.67 50.61 0.00 0.00
+      17.89 136.00 6.38 41.87 49.84 0.00 0.00
+      18.38 135.00 8.39 41.07 49.16 0.00 0.00
+      18.88 133.00 7.83 40.27 48.46 0.00 0.00
+      19.38 134.00 6.26 39.87 47.78 0.00 0.00
+      19.87 136.00 5.60 39.87 47.15 0.00 0.00
+      20.37 135.00 5.24 39.87 46.52 0.00 0.00
+      20.87 134.00 3.12 39.87 45.97 0.00 0.00
+    `),
+  },
+  ngc3198: {
+    words: "NGC 3198", kind: "a spiral, the classic case", distance: 13.8,
+    rows: rows(`
+      0.32 24.40 35.90 0.00 63.28 0.00 1084.92
+      0.64 43.30 16.30 0.00 73.66 0.00 590.57
+      0.96 45.50 16.10 0.00 78.98 0.00 410.97
+      1.28 58.50 15.40 0.35 82.70 0.00 329.34
+      1.61 68.80 7.61 0.15 84.22 0.00 268.62
+      1.93 76.90 10.30 -0.05 83.17 0.00 247.67
+      2.24 82.00 8.09 -0.47 87.04 0.00 227.56
+      2.57 86.90 7.60 -0.95 88.91 0.00 205.02
+      2.89 97.60 3.03 -1.43 88.98 0.00 200.20
+      3.21 100.00 5.31 -1.14 93.81 0.00 208.58
+      3.54 107.00 7.51 -0.39 101.22 0.00 208.47
+      3.85 113.00 7.32 0.36 108.53 0.00 196.07
+      4.17 117.00 5.21 1.52 115.51 0.00 179.96
+      4.50 119.00 5.67 3.07 120.51 0.00 164.19
+      4.82 127.00 5.39 4.63 125.42 0.00 150.99
+      5.15 132.00 4.34 6.02 129.40 0.00 138.08
+      5.46 134.00 2.36 7.16 133.15 0.00 126.00
+      5.78 137.00 0.89 8.31 136.45 0.00 113.63
+      6.10 140.00 2.84 9.46 139.41 0.00 101.19
+      6.43 142.00 0.88 10.61 141.85 0.00 86.52
+      6.74 144.00 1.23 11.77 142.32 0.00 70.23
+      7.06 146.00 1.57 12.87 140.94 0.00 57.67
+      8.04 147.00 3.00 16.39 135.68 0.00 40.74
+      9.04 148.00 3.00 20.03 130.79 0.00 31.83
+      10.04 152.00 2.00 23.68 128.10 0.00 26.64
+      11.04 155.00 2.00 27.08 126.67 0.00 21.02
+      12.05 156.00 2.00 30.11 124.98 0.00 15.42
+      14.05 157.00 2.00 34.48 118.12 0.00 6.42
+      16.07 153.00 2.00 36.43 108.22 0.00 2.95
+      18.13 153.00 2.00 37.76 101.10 0.00 2.39
+      20.05 154.00 2.00 39.83 96.40 0.00 1.44
+      22.12 153.00 2.00 40.92 91.56 0.00 0.72
+      24.03 150.00 2.00 41.77 87.03 0.00 0.28
+      26.10 149.00 2.00 43.71 82.67 0.00 0.16
+      28.16 148.00 2.00 45.41 79.06 0.00 0.08
+      30.08 146.00 2.00 45.29 76.07 0.00 0.04
+      32.14 147.00 2.00 44.56 73.27 0.00 0.02
+      34.06 148.00 2.00 44.81 70.91 0.00 0.01
+      36.12 148.00 2.00 45.90 68.62 0.00 0.01
+      38.19 149.00 2.00 46.75 66.59 0.00 0.00
+      40.10 150.00 2.00 47.48 64.84 0.00 0.00
+      42.17 150.00 3.00 48.93 63.10 0.00 0.00
+      44.08 149.00 3.00 47.84 61.63 0.00 0.00
+    `),
+  },
+  ngc2841: {
+    words: "NGC 2841", kind: "a giant spiral with a bulge", distance: 14.1,
+    rows: rows(`
+      3.44 285.00 14.40 -0.57 163.40 239.50 560.42
+      3.77 297.00 13.60 -0.57 171.13 229.25 537.66
+      4.13 303.00 8.47 -0.43 180.88 219.24 507.23
+      4.47 306.00 5.93 -0.10 188.37 210.91 465.98
+      4.80 307.00 5.93 -0.19 194.64 203.54 438.69
+      5.13 304.00 8.47 -0.28 200.57 196.88 413.05
+      5.48 308.00 8.47 -0.38 206.64 190.44 383.91
+      5.83 313.00 12.70 -0.48 211.29 184.57 352.60
+      6.16 314.00 9.32 -0.53 215.14 179.57 340.73
+      6.51 315.00 6.78 3.83 221.84 174.68 329.32
+      6.86 317.00 8.47 8.02 227.72 170.15 300.88
+      7.18 320.00 7.63 12.15 231.73 166.32 276.70
+      7.51 316.00 20.50 16.24 235.48 162.63 259.76
+      7.85 318.00 23.40 20.27 239.96 159.08 241.28
+      8.21 321.00 8.48 24.66 243.42 155.54 214.54
+      8.57 323.00 8.66 27.10 245.15 152.23 187.05
+      8.90 321.00 12.70 29.42 245.80 149.38 167.67
+      9.24 323.00 11.00 31.74 245.24 146.61 150.42
+      9.60 323.00 10.40 34.31 244.14 143.83 136.11
+      9.93 322.00 13.60 36.63 243.64 141.42 126.37
+      10.27 321.00 13.60 38.95 243.60 139.06 118.70
+      10.60 323.00 9.32 41.02 243.38 136.88 108.16
+      10.93 322.00 11.90 43.22 243.08 134.80 97.33
+      11.27 321.00 11.00 45.42 242.44 132.75 86.07
+      12.31 323.00 4.24 52.25 237.30 127.02 60.76
+      14.35 319.00 4.24 56.77 222.06 117.64 30.36
+      16.40 308.00 4.24 51.89 207.98 110.04 19.68
+      18.48 299.00 5.66 48.35 196.87 103.67 11.59
+      20.57 299.00 5.66 54.45 185.72 98.26 7.00
+      22.51 298.00 5.66 63.61 176.98 93.93 4.66
+      24.59 296.00 5.66 66.17 168.93 89.87 3.04
+      26.68 293.00 4.24 61.90 161.21 86.28 1.15
+      28.77 289.00 4.24 58.85 153.59 83.08 0.69
+      30.70 289.00 4.24 57.01 147.56 80.43 0.41
+      32.79 288.00 4.24 57.38 141.95 77.82 0.23
+      34.88 285.00 4.24 60.43 136.82 75.46 0.13
+      36.96 283.00 2.83 64.09 132.38 73.30 0.07
+      38.90 275.00 2.83 66.90 128.66 71.45 0.04
+      40.99 272.00 2.83 68.61 124.87 69.61 0.02
+      43.08 271.00 2.83 68.98 121.52 67.90 0.01
+      45.16 274.00 4.24 67.76 118.47 66.31 0.01
+      47.10 277.00 4.24 65.19 115.75 64.93 0.00
+      49.19 281.00 4.24 62.26 113.11 63.54 0.00
+      51.27 286.00 4.24 60.55 110.59 62.24 0.00
+      53.36 282.00 4.24 60.55 108.30 61.01 0.00
+      55.30 283.00 4.24 62.39 106.31 59.93 0.00
+      57.38 288.00 5.66 64.95 104.23 58.83 0.00
+      59.47 287.00 5.66 67.27 102.32 57.79 0.00
+      61.56 289.00 7.07 68.49 100.51 56.80 0.00
+      63.64 294.00 7.07 68.73 98.76 55.86 0.00
+    `),
+  },
+};
+return { GALAXIES };
+})();
+
+// demos/parts/galaxy.js
+const m_demos_parts_galaxy_js = (() => {
+// How fast stars orbit in a galaxy, from what shines in it and from what else is put in: a halo of dark matter, another law of gravity, or both.
+//
+// Lengths in kpc, speeds in km/s, masses in solar masses. An orbit is a circle, so its speed is v² = r g with g the pull inwards at its distance r. What shines comes as
+// the speeds that gas, disc and bulge would give by themselves (galaxy-data.js), and v² of parts adds up as long as gravity does. docs/galaxy.md derives all of it, with
+// the sources, and says what is measured, what is fitted and where each model stops.
+
+const { GALAXIES } = m_demos_parts_galaxy_data_js;
+
+const { PI, abs, atan, cbrt, cosh, exp, expm1, floor, hypot, log, max, min, sinh, sqrt, tanh } = Math;
+const KPC = 3.0856775814913673e19; // m
+const G = 1.3271244e20 / KPC / 1e6; // kpc (km/s)² for each solar mass: the IAU's nominal GM of the sun
+const H0 = 67.4e-3; // km/s for each kpc: Planck 2018
+const SMALL_H = 0.671; // the Hubble constant over 100 km/s/Mpc in the simulations of Dutton and Macciò
+const GYR = 1e9 * 365.25 * 86400 / (KPC / 1e3); // a billion years in kpc/(km/s)
+const A0 = 1.2e-10; // m/s²: McGaugh, Lelli and Schombert 2016, with 0.02 for chance and 0.24 for the masses of stars
+const ACCEL = KPC / 1e6; // (km/s)²/kpc for each m/s²
+/** Solar masses for each solar luminosity at 3.6 µm, in the disc and in the bulge: what McGaugh, Lelli and Schombert take for every galaxy. */
+const STARS = Object.freeze({ disc: 0.5, bulge: 0.7 });
+
+// --- the theories: their names here, and what goes into them ----------------------------------------------------------------------------------------------------
+/**
+ * What the dark matter is made of, by the names that the universe lab has for it. Orbits feel only its mass, so what matters is `halo`, which of the shapes below it has:
+ * all heavy and slow particles have the same. `eV` is the mass of one, for its wavelength; for the first three that is what makes the right amount of it, or a usual guess.
+ */
+const DARK = {
+  none: { words: "None" },
+  triplet: { words: "Weak triplet", halo: "cold", eV: 2.86e12 },
+  doublet: { words: "Weak doublet", halo: "cold", eV: 1.08e12 },
+  sterile: { words: "Sterile neutrino", halo: "cold", eV: 7e3 },
+  axion: { words: "Axion", halo: "wave" },
+  portal: { words: "Higgs portal", halo: "cold", eV: 1e12 },
+  hidden: { words: "Hidden sector", halo: "warm", eV: 1e10 },
+};
+const GRAVITY = {
+  einstein: { words: "Einstein's gravity" },
+  none: { words: "No gravity" },
+  massive: { words: "A massive graviton" },
+  scalar: { words: "An extra scalar field" },
+  extra: { words: "Extra dimensions" },
+  mond: { words: "MOND" },
+};
+/** What a setting is where nobody has set it. */
+const USUAL = Object.freeze({
+  galaxy: "ngc3198", dark: "none", gravity: "einstein", stars: STARS.disc, bulge: STARS.bulge,
+  halo: null, // the halo's mass M₂₀₀. Without it, the one that fits the measured speeds best
+  spread: 0, // how much denser its middle is than the usual one of simulations, in powers of ten. The scatter there is 0.11
+  light: 5.7e-6, // eV, the mass of the axion: this one also explains why the strong force has no preferred direction of time (Borsanyi et al. 2016)
+  scatter: 3, // cm²/g, how readily dark matter of a hidden sector scatters on itself: what Ren et al. 2019 take for galaxies
+  age: 10, // billions of years that it has had for that
+  range: 100, // kpc, how far a massive graviton carries: ħ/mc
+  extra: 1 / 3, // how strong the scalar's pull is against gravity's: 1/3 in f(R) theories
+  screen: 0, // kpc, the distance from the middle inside which the scalar is hidden
+  a0: A0,
+});
+
+/** Waves longer than this, in kpc, change what a galaxy does: shorter ones and heavy particles are the same to it. */
+const THIN = 0.003;
+/** The reach of a graviton, in kpc, that clusters of galaxies ask for at least: ħ/mc for 10⁻²⁹ eV, the weaker of the limits that the Particle Data Group lists for them. */
+const TIGHT = 640;
+
+// --- a halo ----------------------------------------------------------------------------------------------------------------------------------------------------
+/** ln(1 + x) − x/(1 + x), the mass inside x scale radii of the usual halo, in units of 4πρ_s r_s³. */
+const cusp = (x) => (x < 1e-3 ? x * x * (0.5 - (2 / 3) * x + 0.75 * x * x) : log(1 + x) - x / (1 + x));
+/** How dense the middle of a halo of the mass M₂₀₀ usually is, as c₂₀₀ = r₂₀₀/r_s: Dutton and Macciò 2014, equation 8. */
+const concentration = (mass) => 10 ** (0.905 - 0.101 * log(mass * SMALL_H / 1e12) / Math.LN10);
+/** The radius inside which the mean density is 200 times that of a flat universe, from 100 H² r³ = GM. */
+const reach = (mass) => cbrt((G * mass) / (100 * H0 * H0));
+
+/** Navarro, Frenk and White's halo, ρ = ρ_s/(x (1 + x)²) with x = r/r_s, which simulations of cold dark matter find: { mass(r), density(r), edge, scale, core }. */
+function cold(mass, spread = 0) {
+  const edge = reach(mass);
+  const c = concentration(mass) * 10 ** spread;
+  const scale = edge / c;
+  const core = mass / (4 * PI * scale ** 3 * cusp(c));
+  return {
+    edge, scale, core, total: mass,
+    density: (r) => core / ((r / scale) * (1 + r / scale) ** 2),
+    mass: (r) => (mass * cusp(r / scale)) / cusp(c),
+  };
+}
+
+const [DIP, FIT] = [0.091, 1.9e9]; // the shape of the wave's core and its density in solar masses for each kpc³: Schive et al. 2014, equation 3
+/** The mass inside u = √0.091 r/r_c of ρ = 1/(1 + u²)⁸, over 4π: ∫ u²/(1 + u²)⁸ du, done by parts. */
+function lump(u) {
+  if (u < 0.05) return u ** 3 / 3 - (8 / 5) * u ** 5 + (36 / 7) * u ** 7;
+  const q = 1 / (1 + u * u);
+  let [part, power] = [atan(u), 1]; // ∫ du/(1 + u²)ⁿ from the one with n − 1
+  for (let n = 2; n <= 8; n++) {
+    power *= q;
+    const before = part;
+    part = (u * power) / (2 * (n - 1)) + ((2 * n - 3) / (2 * (n - 1))) * part;
+    if (n === 8) return before - part;
+  }
+  return 0;
+}
+/**
+ * The halo of an axion so light that its waves are as wide as a galaxy's middle: one lump of standing wave there and the usual halo around it.
+ * `light` is the particle's mass in eV. How wide the lump is goes by the halo's mass, as in the simulations of Schive et al. 2014, equation 7. It ends at the outermost place
+ * where it is as thin as the halo around it. Where it would be thinner everywhere it is made narrower, by as little as it takes to touch: a third at most, and simulations
+ * scatter. The halo around it is then as dense as it takes for all of it to weigh `mass`. `missed` is 1 where a lump that wide has no place in a halo so light.
+ */
+function fuzzy(mass, light, spread = 0) {
+  const usual = cold(mass, spread);
+  const mean = (1.6 / (light / 1e-22)) * (mass / 1e9) ** (-1 / 3);
+  const lumped = (wide) => {
+    const middle = (FIT / (light / 1e-23) ** 2) / wide ** 4;
+    return { wide, middle, density: (r) => middle / (1 + DIP * (r / wide) ** 2) ** 8, mass: (r) => 4 * PI * middle * (wide / sqrt(DIP)) ** 3 * lump((sqrt(DIP) * r) / wide) };
+  };
+  const [NEAREST, FURTHEST, PLACES] = [0.3, 60, 130];
+  const place = (k) => NEAREST * (FURTHEST / NEAREST) ** (k / PLACES); // in widths of the lump
+  /** The outermost of some places at which the lump is denser than the halo around it, or 0. Far out the lump thins faster than the halo, so that a step at a time finds it there. */
+  const outermost = (core, part) => {
+    const denser = (r) => core.density(r) > part * usual.density(r);
+    let r = core.wide * FURTHEST;
+    if (denser(r)) { while (denser(r)) r *= 1.1; return r / 1.1; }
+    for (let k = PLACES; k >= 0; k--) if (denser(core.wide * place(k))) return core.wide * place(k);
+    return 0;
+  };
+  let [part, core, end, missed] = [1, lumped(mean), 0, 0];
+  for (let turn = 0; turn < 40; turn++) {
+    core = lumped(mean);
+    end = outermost(core, part);
+    if (!end) {
+      let [lo, hi] = [0.5, 1]; // of the usual width: at lo it touches
+      for (let k = 0; k < 24; k++) { const c = (lo + hi) / 2; if (outermost(lumped(c * mean), part)) lo = c; else hi = c; }
+      core = lumped(lo * mean);
+      end = outermost(core, part);
+    }
+    let far = end * 1.1;
+    for (let k = 0; k < 40; k++) { const r = (end + far) / 2; if (core.density(r) > part * usual.density(r)) end = r; else far = r; }
+    const next = (mass - core.mass(end)) / (mass - usual.mass(end));
+    if (!(end > 0 && end < usual.edge && next > 0 && next < 10)) { missed = 1; break; }
+    const change = abs(next - part);
+    part = next;
+    if (change < 1e-10) break;
+  }
+  if (missed) [part, core, end] = [1, lumped(mean), min(end || mean, usual.edge)];
+  const inner = core.mass(end);
+  return {
+    ...usual, wide: core.wide, end, missed,
+    density: (r) => (r < end ? core.density(r) : part * usual.density(r)), mass: (r) => (r < end ? core.mass(r) : inner + part * (usual.mass(r) - usual.mass(end))),
+  };
+}
+
+const CM2G = (1e-4 / KPC / KPC) * 1e3 * (1.3271244e20 / 6.6743e-11); // kpc² for each solar mass, for one cm²/g
+/** How far the two sides of a scattering halo may miss each other where they meet, as a part of the density and of the mass there: a tenth, no more than the sum itself is good for. */
+const NEAR = 0.1;
+const [HEAT, PARTS] = [100, 6]; // steps from the middle to where scattering has done its work, and stages in which what shines is put in
+/**
+ * The halo of dark matter that scatters on itself. Where each particle has been hit at least once by now, inside r₁, all have the same warmth, as in a gas: the pressure
+ * ρσ² holds against the pull of dark matter and of what shines, M_b(r) = `shines`. Outside it is the usual halo, and at r₁ the density and the mass inside go on without a
+ * jump. That fixes σ and the middle's density. It is the model with which Ren, Kwa, Kaplinghat and Yu (2019) fitted these galaxies; `scatter` is in cm²/g, `age` in 10⁹ years.
+ */
+function hidden(mass, scatter, age, spread = 0, shines = () => 0) {
+  const outer = cold(mass, spread);
+  const often = scatter * CM2G * age * GYR * (4 / sqrt(PI)); // hits a particle by now, for the density 1 and the warmth σ = 1 km/s
+  /** Where a particle of the outer halo has been hit once. */
+  const once = (warm) => {
+    let [lo, hi] = [log(1e-6 * outer.scale), log(outer.edge)];
+    for (let k = 0; k < 40; k++) { const x = (lo + hi) / 2; if (outer.density(exp(x)) * often * warm > 1) lo = x; else hi = x; }
+    return exp(lo);
+  };
+  /** Goes outwards from the middle: ln of the density over that in the middle, h' = −G(M + M_b)/(σ² r²), and M' = 4πr²ρ. Even steps of √r, because h' is largest near 0. */
+  const climb = (middle, warm, r1, lit, keep) => {
+    const slope = (r, h, m) => [(-G * (m + lit * shines(r))) / (warm * warm * r * r), 4 * PI * r * r * middle * exp(min(h, 50))];
+    const at = (k) => r1 * (k / HEAT) ** 2;
+    let r = at(1) * 1e-3;
+    let [h, m] = [0, (4 / 3) * PI * middle * r ** 3];
+    if (keep) keep.push([r, h, m / r ** 3]);
+    for (let k = 1; k <= HEAT; k++) {
+      const next = at(k);
+      const d = next - r;
+      const [a, p] = slope(r, h, m);
+      const [b, q] = slope(r + d / 2, h + (a * d) / 2, m + (p * d) / 2);
+      const [c, s] = slope(r + d / 2, h + (b * d) / 2, m + (q * d) / 2);
+      const [e, u] = slope(next, h + c * d, m + s * d);
+      [h, m, r] = [h + (d * (a + 2 * b + 2 * c + e)) / 6, m + (d * (p + 2 * q + 2 * s + u)) / 6, next];
+      if (keep) keep.push([r, h, m / r ** 3]);
+    }
+    return [h, m];
+  };
+  const miss = ([x, y], lit) => {
+    const r1 = once(exp(y));
+    const [h, m] = climb(exp(x), exp(y), r1, lit);
+    return [x + h - log(outer.density(r1)), log(m / outer.mass(r1))];
+  };
+  // Newton's steps for ln ρ and ln σ, from the warmth and the density that the halo itself has around r₁. What shines is put in little by little, because with all of it at
+  // once the steps can end at the other solution, a middle that has long fallen in.
+  const top = sqrt(G * outer.mass(2.163 * outer.scale) / (2.163 * outer.scale));
+  let y = log(0.65 * top);
+  let x = log(outer.density(once(0.65 * top))) + 0.7;
+  let off = [1, 1];
+  for (let part = 0; part <= PARTS; part++) {
+    const lit = part / PARTS;
+    off = miss([x, y], lit);
+    for (let k = 0; k < 25 && hypot(...off) > (part < PARTS ? 1e-3 : 1e-8); k++) {
+      const e = 1e-5;
+      const [p, q] = [miss([x + e, y], lit), miss([x, y + e], lit)];
+      const [a, b, c, d] = [(p[0] - off[0]) / e, (q[0] - off[0]) / e, (p[1] - off[1]) / e, (q[1] - off[1]) / e];
+      const det = a * d - b * c;
+      let [dx, dy] = [(b * off[1] - d * off[0]) / det, (c * off[0] - a * off[1]) / det];
+      const long = max(abs(dx) / 0.7, abs(dy) / 0.2, 1);
+      [dx, dy] = [dx / long, dy / long];
+      let after = miss([x + dx, y + dy], lit);
+      for (let halved = 0; halved < 8 && !(hypot(...after) < hypot(...off)); halved++) { [dx, dy] = [dx / 2, dy / 2]; after = miss([x + dx, y + dy], lit); }
+      [x, y, off] = [x + dx, y + dy, after];
+    }
+  }
+  // Where the pull of the stars is strong there may be no answer at all, only a closest one: from there, damped steps (Levenberg and Marquardt) go down to the least miss.
+  for (let k = 0, damp = 1e-2; k < 40 && hypot(...off) > 1e-8 && damp < 1e8; k++) {
+    const e = 1e-5;
+    const [p, q] = [miss([x + e, y], 1), miss([x, y + e], 1)];
+    const [a, b, c, d] = [(p[0] - off[0]) / e, (q[0] - off[0]) / e, (p[1] - off[1]) / e, (q[1] - off[1]) / e];
+    const [aa, bb, ab] = [(a * a + c * c) * (1 + damp), (b * b + d * d) * (1 + damp), a * b + c * d];
+    const [u, v] = [a * off[0] + c * off[1], b * off[0] + d * off[1]];
+    const det = aa * bb - ab * ab;
+    const [dx, dy] = [min(max((ab * v - bb * u) / det, -0.7), 0.7), min(max((ab * u - aa * v) / det, -0.2), 0.2)];
+    const after = miss([x + dx, y + dy], 1);
+    const gain = hypot(...off) - hypot(...after);
+    if (gain > 0) { [x, y, off, damp] = [x + dx, y + dy, after, damp / 5]; if (gain < 1e-6 * hypot(...off)) break; } else damp *= 4;
+  }
+  const [middle, warm] = [exp(x), exp(y)];
+  const soft = once(warm);
+  const steps = [];
+  climb(middle, warm, soft, 1, steps);
+  const inside = (r, which) => { // between two steps, even in √r
+    const at = min(max(HEAT * sqrt(r / soft), 0), HEAT - 1e-9);
+    const k = floor(at);
+    return steps[k][which] + (at - k) * (steps[k + 1][which] - steps[k][which]);
+  };
+  return {
+    ...outer, soft, warm, middle, missed: hypot(...off),
+    density: (r) => (r < soft ? middle * exp(inside(r, 1)) : outer.density(r)),
+    mass: (r) => (r < soft ? inside(r, 2) * r ** 3 : outer.mass(r)),
+  };
+}
+/** The halo that a setting asks for, of the mass M₂₀₀, or null. */
+function haloOf({ dark, spread, light, scatter, age }, mass, shines) {
+  const shape = DARK[dark].halo;
+  if (!shape || !(mass > 0)) return null;
+  return shape === "wave" ? fuzzy(mass, light, spread) : shape === "warm" ? hidden(mass, scatter, age, spread, shines) : cold(mass, spread);
+}
+/** The de Broglie wavelength h/mv in metres of a particle of so many eV at a speed in km/s. */
+const wavelength = (eV, speed) => 1.239841984e-6 / (eV * (speed / 299792.458));
+
+// --- gravity. Each law takes a mass that grows outwards, mass(r), and gives v² ---------------------------------------------------------------------------------
+/** What is left of the pull of a point on something x = r/λ away, if the graviton has a mass and so carries only about λ far. */
+const fading = (x) => (1 + x) * exp(-x);
+const sinhc = (x) => (x < 0.02 ? 1 + (x * x) / 6 : sinh(x) / x);
+const lean = (x) => (x < 0.1 ? (x ** 3 / 3) * (1 + (x * x) / 10 + x ** 4 / 280) : x * cosh(x) - sinh(x));
+const SHELLS = 120;
+/**
+ * v² at r for a massive graviton, whose potential is −GM e^(−r/λ)/r. It has no shell theorem, so shells further out count too, and pull outwards. A disc is taken as if its
+ * mass were in shells, which for λ of three disc lengths is off by 4% of the highest speed at most, and for ten by 0.6%.
+ */
+function faded(mass, r, range, edge) {
+  const over = (from, to, weight) => {
+    let [sum, was] = [0, mass(from)];
+    const ratio = (to / from) ** (1 / SHELLS);
+    for (let k = 1; k <= SHELLS; k++) { const now = mass(from * ratio ** k); sum += (now - was) * weight((from * ratio ** (k - 0.5)) / range); was = now; }
+    return sum;
+  };
+  const inner = mass(r * 1e-3) + over(r * 1e-3, r, sinhc);
+  const outer = edge > r ? over(r, edge, (x) => exp(-x) / x) : 0;
+  return (G / r) * (fading(r / range) * inner - lean(r / range) * outer);
+}
+/**
+ * How many times stronger a scalar field makes the pull at r: 1 + α(1 − M(r_s)/M(r)) beyond the distance r_s inside which it is hidden, and nothing within. For a field that
+ * reaches further than the galaxy. In f(R) theories α = 1/3. The mass that a disc's own pull stands for can fall a little further out, and then none is left to pull: 1.
+ */
+const boost = (mass, r, extra, screen) => (r <= screen ? 1 : 1 + extra * (screen > 0 ? min(max(1 - mass(screen) / mass(r), 0), 1) : 1));
+/** The pull that MOND makes of Newton's: g/(1 − e^(−√(g/a₀))), the curve of McGaugh, Lelli and Schombert 2016. Far below a₀ it is √(g a₀), and far above g itself. */
+const mond = (g, a0) => (g > 0 ? g / -expm1(-sqrt(g / a0)) : 0);
+/**
+ * How many times stronger the pull of a point is at a distance of x = r/R if there is one more dimension, rolled up to a circle of the radius R: coth ½x + ½x/sinh² ½x,
+ * for G as it is measured far away. It is 1 but for something of the size of e^(−x), and x is above 10²⁴ here, so the lab leaves it at 1.
+ */
+const rolled = (x) => (x > 700 ? 1 : 1 / tanh(x / 2) + x / 2 / sinh(x / 2) ** 2);
+
+// --- a galaxy --------------------------------------------------------------------------------------------------------------------------------------------------
+const square = (v) => v * abs(v);
+/** Between two points of a list a straight line, before the first one a line to 0, and beyond the last what `after` says. */
+function between(R, S, after) {
+  const last = R.length - 1;
+  let at = 0;
+  return (r) => {
+    if (r >= R[last]) return after(r, R[last], S[last]);
+    if (r < R[0]) return (S[0] * r) / R[0];
+    if (!(R[at] <= r && r < R[at + 1])) { at = 0; while (R[at + 1] <= r) at++; }
+    return S[at] + ((S[at + 1] - S[at]) * (r - R[at])) / (R[at + 1] - R[at]);
+  };
+}
+/** What shines, as v² = GM/r for the masses of stars given: `square(r)`, between the points of the table and with no more mass beyond them. */
+function shining(galaxy, { stars, bulge }) {
+  const { rows } = GALAXIES[galaxy];
+  const R = rows.map(([r]) => r);
+  return between(R, rows.map(([, , , gas, disc, middle]) => square(gas) + stars * square(disc) + bulge * square(middle)), (r, far, s) => (s * far) / r);
+}
+/** What was measured there, in the same way, as a speed. Beyond the last point nobody knows, so there it is null. */
+const measured = (galaxy) => between(GALAXIES[galaxy].rows.map(([r]) => r), GALAXIES[galaxy].rows.map(([, v]) => v), (r, far, v) => (r <= far ? v : null));
+
+/** v at every distance of a list, for a galaxy with a halo of the mass `halo`, or none. The list also has the `halo` itself, and `missed`, above NEAR if none can rest there. */
+function speeds(given, radii, halo = given.halo) {
+  const p = { ...USUAL, ...given };
+  const shines = shining(p.galaxy, p);
+  const dark = haloOf(p, halo, (r) => max((r * shines(r)) / G, 0));
+  const mass = (r) => (r * shines(r)) / G + (dark ? dark.mass(r) : 0);
+  const v = radii.map((r) => {
+    if (p.gravity === "none") return 0;
+    const s = shines(r) + (dark ? (G * dark.mass(r)) / r : 0); // v² with Newton's gravity
+    const v2 = p.gravity === "massive" ? faded(mass, r, p.range, max(dark?.edge ?? 0, GALAXIES[p.galaxy].rows.at(-1)[0]))
+      : p.gravity === "scalar" ? s * boost(mass, r, p.extra, p.screen)
+      : p.gravity === "mond" ? r * mond(s / r, p.a0 * ACCEL)
+      : s;
+    return sqrt(max(v2, 0));
+  });
+  return Object.assign(v, { halo: dark, missed: dark?.missed ?? 0 });
+}
+/** How far a curve is from the measured one: the mean of squares over the errors, as χ² for each point, and the plain root mean square in km/s. */
+function misfit(given, halo = given.halo) {
+  const { rows } = GALAXIES[given.galaxy ?? USUAL.galaxy];
+  const v = speeds(given, rows.map(([r]) => r), halo);
+  if (v.missed > NEAR) return { chi: Infinity, off: Infinity }; // there is no such halo
+  const [chi, plain] = rows.reduce(([a, b], [, seen, error], k) => [a + ((v[k] - seen) / error) ** 2, b + (v[k] - seen) ** 2], [0, 0]);
+  return { chi: chi / rows.length, off: sqrt(plain / rows.length) };
+}
+/** The halo mass that fits best, between 10⁷ and 10¹³ solar masses: the least of a coarse search, closed in on by golden sections. */
+function fitted(given) {
+  if (!DARK[given.dark ?? USUAL.dark].halo || given.gravity === "none") return null;
+  const at = (x) => misfit(given, 10 ** x).chi;
+  let best = 7;
+  let least = Infinity;
+  for (let x = 7; x <= 13; x += 0.25) { const c = at(x); if (c < least) [best, least] = [x, c]; }
+  let [a, b] = [max(best - 0.25, 7), min(best + 0.25, 13)];
+  const part = (sqrt(5) - 1) / 2;
+  let [x, y] = [b - part * (b - a), a + part * (b - a)];
+  let [p, q] = [at(x), at(y)];
+  for (let k = 0; k < 22; k++) {
+    if (p < q) { [b, y, q] = [y, x, p]; x = b - part * (b - a); p = at(x); } else { [a, x, p] = [x, y, q]; y = a + part * (b - a); q = at(y); }
+  }
+  return 10 ** ((a + b) / 2);
+}
+return { G, A0, STARS, DARK, GRAVITY, USUAL, THIN, TIGHT, cusp, concentration, reach, cold, lump, fuzzy, NEAR, hidden, haloOf, wavelength, fading, faded, boost, mond, rolled, shining, measured, speeds, misfit, fitted };
+})();
+
+// demos/parts/galaxy-view.js
+const m_demos_parts_galaxy_view_js = (() => {
+// The picture of a galaxy that turns as it was measured, beside one that turns as a theory says, over a chart of both; and what can be said about each choice of settings.
+// `drawGalaxy` takes the frame of galaxy-run.js and can stand on any canvas.
+
+const { axes, even, legend } = m_demos_kit_axes_js;
+const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { THIN, TIGHT } = m_demos_parts_galaxy_js;
+
+const { PI, abs, floor, hypot, log10, max, min, sqrt } = Math;
+
+/** Where the two discs and the chart stand: { discs: [[x, y, radius], …], plot, small }, with the chart under the discs, or beside them where there is little height. */
+function placed({ w, h, head = 0, room = 0 }) {
+  const small = w < 560;
+  const [top, high] = [head + (small ? 6 : 10), h - head - room - (small ? 10 : 18)];
+  const words = small ? 34 : 38;
+  const [pad, gap] = small ? [8, 10] : [18, 22];
+  const [left, under] = [small ? 38 : 50, small ? 32 : 36]; // what the axes need
+  const row = (wide, r, y) => { const from = (wide - 4 * r - gap) / 2; return [[from + r, y + words + r, r], [from + 3 * r + gap, y + words + r, r]]; };
+  if (w > 2.1 * high && high < 420) {
+    const r = min((0.56 * w - 2 * pad - gap) / 4, (high - words) / 2);
+    const wide = 4 * r + gap + 2 * pad;
+    return { small, discs: row(wide, r, top + (high - words - 2 * r) / 2), plot: [wide + left, top + 26, w - wide - left - pad, high - 26 - under] };
+  }
+  const r = min((w - 2 * pad - gap) / 4, max((high - words) * 0.31, (high - words - 330) / 2));
+  const from = top + words + 2 * r + (small ? 30 : 40);
+  const wide = min(w - left - pad - (small ? 0 : 20), 860);
+  return { small, discs: row(w, r, top), plot: [(w - wide + left - pad) / 2, from, wide, max(top + high - from - under, 20)] };
+}
+/** The distance from the middle that a point of the picture stands for, or null. */
+function distanceAt(state, [x, y]) {
+  const { galaxy } = state.frame;
+  if (!galaxy) return null;
+  const { discs, plot: [px, py, pw, ph] } = placed(state);
+  if (x >= px && x <= px + pw && y >= py && y <= py + ph) return max(((x - px) / pw) * galaxy.edge * WIDER, galaxy.edge * 0.02);
+  for (const [cx, cy, r] of discs) { const d = hypot(x - cx, y - cy); if (d <= r) return max((d / r) * galaxy.edge * FULLER, galaxy.edge * 0.02); }
+  return null;
+}
+const [WIDER, FULLER] = [1.03, 1.05]; // how much further than the last point the chart and the discs go
+
+function fits(c, text, wide) {
+  if (c.measureText(text).width <= wide) return text;
+  let end = text.length;
+  while (end > 1 && c.measureText(`${text.slice(0, end)}…`).width > wide) end--;
+  return `${text.slice(0, end).trimEnd()}…`;
+}
+const between = (radii, list, r) => { const k = min(max(radii.findIndex((it) => it >= r), 1), radii.length - 1); const s = min(max((r - radii[k - 1]) / (radii[k] - radii[k - 1]), 0), 1); return list[k - 1] + s * (list[k] - list[k - 1]); };
+
+/** One galaxy, seen from straight above. */
+function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
+  const scale = r / (g.edge * FULLER);
+  const X = (x) => cx + x * scale;
+  const Y = (y) => cy - y * scale;
+  if (which === "made" && g.column && !g.gone) {
+    const n = 72;
+    const shade = (d) => { const k = min((d / g.edge) * (g.column.length - 1), g.column.length - 1); const a = floor(min(k, g.column.length - 2)); return log10(g.column[a][1]) * (1 - (k - a)) + log10(g.column[a + 1][1]) * (k - a); };
+    pixels(c, {
+      width: n, height: n, at: [cx - r, cy - r, 2 * r, 2 * r], keep: (keep.shade ??= {}), key: `${theme.name} ${g.galaxy} ${g.column.map(([, v]) => v.toPrecision(3)).join()}`,
+      fill: (data) => {
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const d = hypot((i + 0.5) / n - 0.5, (j + 0.5) / n - 0.5) * 2;
+          const o = 4 * (j * n + i);
+          const s = min(max(0.13 * (shade(d * g.edge * FULLER) - 0.6), 0), 0.42) * min(max((1 - d) * 12, 0), 1); // each factor of ten is a step
+          for (let q = 0; q < 3; q++) data[o + q] = theme.tone(q, s);
+          data[o + 3] = 255;
+        }
+      },
+    });
+  }
+  c.save();
+  c.beginPath();
+  c.arc(cx, cy, r, 0, 2 * PI);
+  c.clip();
+  for (const gas of [true, false]) { // the gas is fainter and lies under the stars
+    c.beginPath();
+    for (const s of g.stars) {
+      if (s.gas !== gas) continue;
+      const [x, y, a, b] = s[which];
+      if (hypot(x, y) > g.edge * 1.2) continue;
+      c.moveTo(X(a), Y(b));
+      c.lineTo(X(x) + 0.8, Y(y));
+    }
+    c.setLineDash([]);
+    c.strokeStyle = gas ? theme.rule : theme.soft;
+    c.lineWidth = gas ? 1 : small ? 1.1 : 1.5;
+    c.stroke();
+  }
+  if (at !== null) disc(c, cx, cy, at * scale, null, theme.rule, 1);
+  c.globalAlpha = max(g.age, 0.05);
+  if (which === "made") {
+    for (const m of g.marks) disc(c, X(m.seen.at(-1)[0]), Y(m.seen.at(-1)[1]), small ? 2.6 : 3.6, null, theme.soft, 1);
+  }
+  for (const m of g.marks) {
+    const [x, y] = m[which].at(-1);
+    polyline(c, m[which].map(([a, b]) => [X(a), Y(b)]), theme.strong, small ? 1.2 : 1.8);
+    disc(c, X(x), Y(y), small ? 2.4 : 3.3, theme.strong);
+  }
+  c.globalAlpha = 1;
+  c.restore();
+  disc(c, cx, cy, r, null, theme.line, 1);
+}
+
+function drawGalaxy(c, state) {
+  const { frame: { galaxy: g }, theme, keep = {} } = state;
+  if (!g) return;
+  const { discs, plot, small } = placed(state);
+  const at = keep.at ?? null;
+  const [title, line] = [named(g.given), small ? 11 : 12];
+  [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
+    const [x, y, r] = discs[k];
+    turning(c, g, which, discs[k], { theme, keep, small, at });
+    const wide = 2 * r + (small ? 4 : 12);
+    c.textAlign = "center";
+    c.font = `${small ? 12 : 14}px ${SANS}`;
+    c.fillStyle = theme.ink;
+    c.fillText(fits(c, name, wide), x, y - r - (small ? 20 : 22));
+    c.font = `${line}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.fillText(fits(c, more, wide), x, y - r - 6);
+  });
+
+  const [px, py, pw, ph] = plot;
+  if (ph < 50 || pw < 90) return;
+  const wide = g.edge * WIDER;
+  const high = max(g.top, ...g.theory, ...g.shines) * 1.06;
+  const X = (r) => px + (r / wide) * pw;
+  const Y = (v) => py + ph - (v / high) * ph;
+  c.font = `${small ? 10 : 12}px ${SANS}`;
+  axes(c, theme, plot, {
+    bottom: { at: X, ticks: even(0, wide, small ? 4 : 7), name: small ? "kpc from the middle" : "Distance from the middle, in kpc (1 kpc is 3262 light years)" },
+    left: { at: Y, ticks: even(0, high, ph < 120 ? 3 : 5), name: ph > 110 ? "Speed, km/s" : null },
+  });
+  c.save();
+  c.beginPath();
+  c.rect(px, py, pw, ph);
+  c.clip();
+  const curve = (list, ...style) => polyline(c, g.radii.map((r, k) => [X(r), Y(list[k])]), ...style);
+  const alone = g.dark || g.given.gravity !== "einstein";
+  if (alone) curve(g.shines, theme.soft, 1.5, DASHED);
+  if (g.dark) curve(g.dark, theme.soft, 1.5, DOTTED);
+  if (!g.gone) curve(g.theory, theme.strong, 2.5);
+  for (const [r, v, e] of g.points) {
+    if (g.points.length < 40 || !small) polyline(c, [[X(r), Y(v - e)], [X(r), Y(v + e)]], theme.ink, 1);
+    disc(c, X(r), Y(v), small ? 1.6 : 2.3, theme.paper, theme.ink, 1.1);
+  }
+  if (at !== null) {
+    polyline(c, [[X(at), py], [X(at), py + ph]], theme.rule, 1);
+    const [seen, made] = [between(g.radii, g.seen, at), g.gone ? 0 : between(g.radii, g.theory, at)];
+    if (at <= g.edge) {
+      disc(c, X(at), Y(seen), 4, null, theme.ink, 1.5);
+      if (!g.gone) disc(c, X(at), Y(made), 4, theme.strong);
+      const text = [`${at.toFixed(at < 10 ? 1 : 0)} kpc: ${Math.round(seen)} km/s measured${g.gone ? "" : `, ${Math.round(made)} here`}`];
+      c.font = `${line}px ${SANS}`;
+      const long = c.measureText(text[0]).width;
+      c.textAlign = "left";
+      c.fillStyle = theme.ink;
+      c.fillText(text[0], min(max(X(at) + 8, px + 4), px + pw - long - 6), py + ph - 8);
+    }
+  }
+  c.restore();
+  c.font = `${line}px ${SANS}`;
+  const list = [["this theory", theme.strong, 2.5], ...(alone ? [["stars and gas alone", theme.soft, 1.5, DASHED]] : []), ...(g.dark ? [["dark matter alone", theme.soft, 1.5, DOTTED]] : [])];
+  c.textAlign = "left";
+  disc(c, px + 4, py - 13, small ? 1.8 : 2.3, theme.paper, theme.ink, 1.1);
+  c.fillStyle = theme.ink;
+  c.fillText("measured", px + 12, py - 9);
+  const from = px + 12 + c.measureText("measured").width + 12;
+  legend(c, theme, g.gone ? list.slice(1) : list, [from, py - 9, px + pw - from]);
+}
+const [DASHED, DOTTED] = [[7, 5], [2, 4]];
+
+// --- in words --------------------------------------------------------------------------------------------------------------------------------------------------
+const SHORT = {
+  gravity: { einstein: "Einstein's gravity", none: "No gravity", massive: "Massive graviton", scalar: "A scalar field besides", extra: "Extra dimensions", mond: "MOND" },
+  dark: { none: "stars and gas alone", triplet: "a heavy triplet", doublet: "heavy doublets", sterile: "sterile neutrinos", axion: "axions", portal: "the Higgs portal", hidden: "a dark force" },
+};
+const named = ({ dark, gravity }) => (gravity === "none" ? SHORT.gravity.none : gravity === "einstein" ? (dark === "none" ? "Only what shines" : `With ${SHORT.dark[dark]}`) : `${SHORT.gravity[gravity]}${dark === "none" ? "" : ` and ${SHORT.dark[dark]}`}`);
+const rounded = (v) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+const UP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+/** 5.3 × 10¹¹, and for a power below one 5.7 × 10⁻⁶. */
+const scientific = (v, digits = 2) => { let e = floor(log10(v) + 1e-12); let m = Number((v / 10 ** e).toPrecision(digits)); if (m >= 10) { m /= 10; e++; } const p = [...String(abs(e))].map((d) => UP[d]).join(""); return `${m === 1 ? "" : `${m} × `}10${e < 0 ? "⁻" : ""}${p}`; };
+/** A distance in kpc, as it is read. */
+const far = (kpc) => {
+  const [unit, name] = [[1000, "Mpc"], [1, "kpc"], [1e-6, "pc"], [3.2408e-17, "km"], [0, "m"]].find(([v]) => kpc >= 0.95 * v);
+  const v = Number((kpc / (name === "pc" ? 1e-3 : unit || 3.2408e-20)).toPrecision(2));
+  return `${v < 1 ? v : v < 1e5 ? v.toLocaleString("en-AU") : scientific(v)} ${name}`;
+};
+
+/** How the choice does in this galaxy: a sentence or two on what comes out, and one on what else is known about it. */
+function gist(g) {
+  const { given: { dark, gravity, light, scatter, range, extra, screen }, outer: [seen, made], off } = g;
+  if (g.gone) return "Without gravity nothing holds a galaxy together. Each star goes straight on with the speed that it had.";
+  if (g.none && dark === "axion") return "Waves of so light an axion are too long for so light a halo: one lump of them would be wider than all of it. The sum here has no answer, so don't trust the curve.";
+  if (g.none) return "With so much scattering the middle of this halo would have fallen in long ago, and the sum here has no answer. The curve is only the closest one that there is.";
+  const close = off / max(...g.points.map(([, v]) => v));
+  const well = close < 0.065 ? "follows the measured speeds closely" : close < 0.14 ? "follows the measured speeds roughly" : "doesn't follow the measured speeds";
+  const ends = `The outermost gas of ${g.words} goes round at ${Math.round(seen)} km/s, and here it would at ${Math.round(made)}.`;
+  const more = [];
+  if (gravity === "massive") more.push(`A graviton with a mass makes gravity fade, here beyond about ${far(range)}, so orbits can only get slower. ${range < TIGHT ? "Clusters of galaxies hold together over far greater distances, so a pull that fades this soon is ruled out." : "Lensing by galaxies over hundreds of millions of light years leaves only a reach so long that no galaxy would notice."}`);
+  if (gravity === "scalar") more.push(`A scalar field pulls as well, at most ${Math.round(100 * extra)}% as strongly as gravity, so orbits get ${Math.round(100 * (sqrt(1 + extra) - 1))}% faster at the very most${screen > 0 ? `, and only further out than ${far(screen)}` : ""}. In the solar system it would have been seen, unless it hides there, and galaxies show next to nothing of it either.`);
+  if (gravity === "extra") more.push("Rolled-up dimensions are smaller than a thirtieth of a millimetre. A galaxy doesn't notice them, so all is as with Einstein's gravity.");
+  if (gravity === "mond" && dark === "none") more.push("Nothing was fitted here: the speeds follow from what shines alone. Clusters of galaxies still lack matter with MOND, and it is hard to square with the orbit of Saturn.");
+  if (gravity === "mond" && dark !== "none") more.push("MOND is meant to do without dark matter, and with both there is little left for the halo to do.");
+  if (dark !== "none") {
+    const ruled = dark !== "axion" ? "" : light < 2e-20 ? " Gas between the galaxies shows structure that such long waves would have washed out, so this mass is ruled out for all of dark matter." : light < 3e-19 ? " The calm stars of the faintest dwarf galaxies speak against this mass." : "";
+    if (dark === "axion" && g.wave > THIN) more.push(`Waves of so light an axion are ${far(g.wave)} long here, so they pile up into one soft lump in the middle.${ruled}`);
+    else if (dark === "hidden") more.push(`Its particles bounce off each other, which evens out the middle, inside ${far(g.soft)}. ${scatter > 0.13 ? "Clusters of galaxies allow no more than 0.13 cm²/g, so it must scatter less at their higher speeds." : "Clusters of galaxies allow this much."}`);
+    else more.push(`${dark === "axion" ? `Its waves are only ${far(g.wave)} long, so from afar it acts like heavy particles.` : "It is heavy, slow and hardly touches anything."} A galaxy can't tell this from any other cold dark matter: the curve is the same.${ruled}`);
+    if (gravity === "einstein" || gravity === "extra") more.push(g.fits ? `Only the mass of the halo was fitted, to ${scientific(g.halo)} suns.` : "");
+    return `The curve ${well}. ${more.filter(Boolean).join(" ")}`;
+  }
+  if (gravity === "einstein") return `${ends} ${close < 0.14 ? "" : "So either most of a galaxy is matter that we don't see, or gravity isn't what we think. Try both."}`.trim();
+  return `The curve ${well}. ${gravity === "mond" ? "" : `${ends} `}${more.join(" ")}`;
+}
+/** The figures beside the picture. */
+function figures(g) {
+  const { given } = g;
+  const rows = [["Outermost speed, measured", `${Math.round(g.outer[0])} km/s`], ["Outermost speed here", g.gone ? "nothing goes round" : `${Math.round(g.outer[1])} km/s`]];
+  if (g.halo) rows.push([g.fits ? "Mass of the halo, fitted" : "Mass of the halo", `${scientific(g.halo)} suns${g.fits && (g.halo > 9.9e12 || g.halo < 1.1e7) ? ", the end of the search" : ""}`], ["Dark inside the last point", `${Math.round(100 * g.share)}%`]);
+  if (g.wave) rows.push(["Length of the axion's waves", far(g.wave)]);
+  if (g.soft) rows.push(["Evened out inside", far(g.soft)]);
+  if (given.gravity === "mond") rows.push(["MOND's acceleration", "1.2 × 10⁻¹⁰ m/s², not fitted"]);
+  rows.push(["One second here", `${Math.round(g.pace)} million years`]);
+  return rows;
+}
+return { placed, distanceAt, drawGalaxy, rounded, scientific, far, gist, figures };
+})();
+
 // demos/parts/universe-groups.js
 const m_demos_parts_universe_groups_js = (() => {
 // All symmetry groups that a force can have, in one picture for demos/universe.js: the four families that never end, the five that belong to none, and U(1). For each its Dynkin
@@ -55434,13 +56263,14 @@ return { RANKS, isU1, about, forceFor, told, arranged, groupAt, groupBeside, dra
 // demos/parts/universe-view.js
 const m_demos_parts_universe_view_js = (() => {
 // The pictures of demos/universe.js: the particles by their charge with a pair of scales for each condition, the strengths of the forces against energy, the
-// Lagrangian, and with universe-groups.js and clumping.js all symmetry groups and matter as it clumps. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
+// Lagrangian, and with universe-groups.js and clumping.js all symmetry groups and matter as it clumps, and with galaxy-view.js a galaxy that turns. And what a hand can do in them: pull a particle up and down, drag one in from the tray or out again, tap a pair of scales, pull at a strength.
 
 const { axes, power } = m_demos_kit_axes_js;
 const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
 const { lagrangian, said, verdict } = m_demos_parts_universe_js;
 const { drawKey, huesOf, keyHigh, single, stripes } = m_demos_parts_universe_colours_js;
 const { drawClumping } = m_demos_parts_clumping_js;
+const { distanceAt, drawGalaxy } = m_demos_parts_galaxy_view_js;
 const { drawGroups, forceFor, groupAt, groupBeside } = m_demos_parts_universe_groups_js;
 const { Fraction } = m_js_gauge_js;
 
@@ -56029,7 +56859,8 @@ function draw(c, given) {
   const { h, w, room = 0, hues, theme } = state;
   if (hues && keyHigh(state)) drawKey(c, 14, h - room - keyHigh(state), w - 24, hues, theme);
   const { show } = state.params;
-  if (show === "groups" || show === "clumping") (show === "groups" ? drawGroups : drawClumping)(c, { ...state, room: under(state) });
+  const more = { groups: drawGroups, clumping: drawClumping, galaxy: drawGalaxy }[show];
+  if (more) more(c, { ...state, room: under(state) });
   else ({ balance: stage, forces: strengths, lagrangian: equation })[show](c, state);
 }
 const chart = (c, state) => strengths(c, { ...state, hues: huesOf(state), keyless: true, hands: false, keep: {} });
@@ -56073,6 +56904,7 @@ const hand = {
       return "loose";
     }
     if (params.show === "clumping") return false;
+    if (params.show === "galaxy") { keep.at = distanceAt({ ...state, room: under(state) }, p); return "loose"; }
     if (params.show === "groups") {
       const it = groupAt({ ...state, room: under(state) }, p);
       if (it?.add) tell(view, "force", "add", forceFor(frame.group));
@@ -56145,22 +56977,24 @@ const hand = {
   },
   over(p, state) {
     const { keep, params } = state;
-    const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group]);
+    const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group, keep.at]);
+    keep.at = params.show === "galaxy" ? distanceAt({ ...state, room: under(state) }, p) : null;
     const group = params.show === "groups" ? groupAt({ ...state, room: under(state) }, p) : null;
     keep.group = group?.add ? "add" : group?.name;
     keep.near = params.show === "balance" ? trayed(state).findIndex((it) => inside(it.box, p)) : -1;
     keep.over = params.show === "forces" ? pointAt(state, p)?.name : undefined;
     const l = params.show === "lagrangian" ? lineAt(state, p) : null;
     keep.line = l?.field ?? l?.force;
-    return JSON.stringify([keep.near, keep.over, keep.line, keep.group]) !== was;
+    return JSON.stringify([keep.near, keep.over, keep.line, keep.group, keep.at]) !== was;
   },
   leave(_, { keep }) {
     keep.near = -1;
+    keep.at = null;
     keep.over = keep.line = keep.group = undefined;
   },
   /** Left and right go from particle to particle, up and down change the charge of the one that is picked, + and − how often it is there, and Delete takes it out. */
   key(key, { frame, params }, view) {
-    if (params.show === "forces" || params.show === "clumping") return false;
+    if (params.show === "forces" || ["clumping", "galaxy"].includes(params.show)) return false;
     if (params.show === "groups") {
       if (/^Arrow/u.test(key)) return tell(view, "look", groupBeside(frame.group ?? "", key)), true;
       if (key === "Escape" && frame.group) return tell(view, "look", null), true;
@@ -56189,6 +57023,141 @@ const hand = {
   },
 };
 return { layout, places, scaled, charted, written, draw, chart, hand };
+})();
+
+// demos/parts/galaxy-run.js
+const m_demos_parts_galaxy_run_js = (() => {
+// A galaxy that turns, twice over: once as it was measured and once as a theory of gravity and dark matter says, from the same stars at the same places. The speeds are
+// those of galaxy.js, so nothing here knows any physics besides going round at a given speed.
+
+const { DARK, G, NEAR, USUAL, fitted, measured, misfit, shining, speeds, wavelength } = m_demos_parts_galaxy_js;
+const { GALAXIES } = m_demos_parts_galaxy_data_js;
+
+const { PI, cos, floor, hypot, max, min, sin, sqrt } = Math;
+/** Seconds in which the outermost point goes round once, as measured. After that the marked stars line up again. */
+const TURN = 18;
+/** Without gravity all is gone sooner. */
+const GONE = 7;
+/** How long a tail is, in seconds: that of a marked star, and of the others. */
+const [LONG, SHORT] = [0.9, 0.3];
+const [STARS, GAS, MARKED, STEPS] = [620, 260, 9, 120];
+const MYR = 977.792; // million years that 1 km/s takes for 1 kpc
+const METRES = 3.0856775814913673e19; // in 1 kpc
+
+/** The numbers behind a picture for one choice of settings: speeds against distance, the halo and how well all of it fits. `radii` in kpc, speeds in km/s. */
+function curves(given) {
+  const p = { ...USUAL, ...given };
+  const { rows, words, kind } = GALAXIES[p.galaxy];
+  const edge = rows.at(-1)[0];
+  const radii = Array.from({ length: STEPS + 1 }, (_, k) => (edge * max(k, 0.05)) / STEPS);
+  const halo = DARK[p.dark].halo && p.gravity !== "none" ? p.halo ?? fitted(p) : null;
+  const theory = speeds(p, radii, halo);
+  const [light, seen] = [shining(p.galaxy, p), measured(p.galaxy)];
+  const dark = theory.halo;
+  const here = speeds(p, rows.map(([r]) => r), halo);
+  const [off, last] = [misfit(p, halo), rows.at(-1)];
+  const within = dark ? dark.mass(edge) : 0;
+  return {
+    galaxy: p.galaxy, words, kind, edge, radii, theory: Array.from(theory), missed: theory.missed, none: theory.missed > NEAR,
+    shines: radii.map((r) => sqrt(max(light(r), 0))), dark: dark ? radii.map((r) => sqrt((G * dark.mass(r)) / r)) : null,
+    seen: radii.map((r) => seen(r) ?? last[1]), points: rows.map(([r, v, e]) => [r, v, e]), top: max(...rows.map(([, v, e]) => v + e)),
+    halo, fits: p.halo === null, off: off.off, chi: off.chi, outer: [last[1], here.at(-1)],
+    share: dark ? within / (within + (edge * max(light(edge), 0)) / G) : 0, // how much of the mass inside the last point is dark
+    column: dark ? radii.filter((_, k) => k % 4 === 0).map((r) => [r, columnOf(dark, max(r, edge / 200))]) : null,
+    wave: DARK[p.dark].halo === "wave" ? wavelength(p.light, last[1]) / METRES : null, wide: dark?.wide ?? null, soft: dark?.soft ?? null, warm: dark?.warm ?? null,
+  };
+}
+/** All dark matter along a line of sight that passes the middle at R, in solar masses for each square parsec. */
+function columnOf(halo, R) {
+  let sum = 0;
+  let was = 0;
+  for (let k = 0; k < 60; k++) { const next = 0.05 * R * 1.16 ** (k + 1); const z = (was + next) / 2; sum += halo.density(hypot(R, z)) * (next - was); was = next; }
+  return (2 * sum) / 1e6;
+}
+/** Values on even steps from the middle to the edge, read between two of them. */
+const reads = (list, edge) => (r) => {
+  const at = min(max((r / edge) * STEPS, 0), STEPS - 1e-9);
+  const k = floor(at);
+  return list[k] + (at - k) * (list[k + 1] - list[k]);
+};
+/** What of the settings changes a speed. */
+const keyOf = (p) => JSON.stringify(["galaxy", "dark", "gravity", "stars", "bulge", "halo", "spread", "light", "scatter", "age", "range", "extra", "screen", "a0"].map((k) => p[k]));
+
+class Spinning {
+  t = 0;
+  /** `given` as USUAL of galaxy.js has it. The dots stand for stars where the light of the disc is, and for gas evenly over all of it. */
+  constructor(given, random) {
+    this.random = random;
+    this.#take(given);
+  }
+  #take(given) {
+    this.given = { ...USUAL, ...given };
+    this.key = keyOf(this.given);
+    const was = this.it;
+    this.it = curves(this.given);
+    const { edge, points } = this.it;
+    if (was?.galaxy !== this.it.galaxy) this.#scatter();
+    else this.angles = this.stars.map(({ r }, k) => { const a = this.#turned(k); return { r, seen: a[0], made: a[1] }; }); // go on from where each one is
+    this.from = this.t;
+    this.pace = ((2 * PI * edge) / points.at(-1)[1]) * MYR / TURN; // million years in a second
+    const [seen, made] = [reads(this.it.seen, edge), reads(this.it.theory, edge)];
+    const turn = (v, r) => ((v / r) * this.pace) / MYR; // radians in a second
+    // How fast each one leaves when gravity goes: as it went until then, or, where there was no gravity to begin with, as measured.
+    const gone = this.given.gravity === "none";
+    const old = was?.galaxy === this.it.galaxy ? this.marks : null;
+    const go = (s, r, before) => { const [a, b] = [turn(seen(r), r), turn(made(r), r)]; return { ...s, r, seen: a, made: b, leaves: gone ? before?.leaves ?? a : b }; };
+    this.stars = this.stars.map((s) => go(s, s.r, old && s));
+    this.marks = Array.from({ length: MARKED }, (_, k) => go({}, (edge * (k + 1)) / MARKED, old?.[k]));
+    this.loop = this.given.gravity === "none" ? GONE : TURN;
+  }
+  #scatter() {
+    const { rows } = GALAXIES[this.it.galaxy];
+    const { random } = this;
+    const { edge } = this.it;
+    // How much light there is inside each distance: straight lines between the points of the table, and the first value to the middle.
+    const light = (r) => { const k = rows.findIndex(([R]) => R >= r); if (k <= 0) return k ? 0 : rows[0][6]; const [a, b] = [rows[k - 1], rows[k]]; return a[6] + ((b[6] - a[6]) * (r - a[0])) / (b[0] - a[0]); };
+    const sums = [0];
+    for (let k = 1; k <= 400; k++) { const r = (edge * (k - 0.5)) / 400; sums.push(sums.at(-1) + r * light(r)); }
+    const drawn = () => { const goal = random() * sums.at(-1); let k = 1; while (sums[k] < goal) k++; return (edge * (k - 1 + (goal - sums[k - 1]) / (sums[k] - sums[k - 1] || 1))) / 400; };
+    this.stars = Array.from({ length: STARS + GAS }, (_, k) => ({ r: max(k < STARS ? drawn() : edge * sqrt(random()), edge * 0.012), gas: k >= STARS }));
+    this.angles = this.stars.map(() => { const a = 2 * PI * random(); return { seen: a, made: a }; });
+  }
+  #turned(k, t = this.t) {
+    const [s, a] = [this.stars[k], this.angles[k]];
+    return [a.seen + s.seen * (t - this.from), a.made + s.made * (t - this.from)];
+  }
+  /** Another choice of settings. The stars go on from where they are, and the marked ones line up again. */
+  set(given) {
+    const next = { ...USUAL, ...given };
+    if (keyOf(next) !== this.key) this.#take(next);
+  }
+  /** Lines the marked stars up again. */
+  line() {
+    this.angles = this.stars.map((_, k) => { const [seen, made] = this.#turned(k); return { seen, made }; });
+    this.from = this.t;
+  }
+  advance(by) { this.t += by; }
+  /** Every dot as [x, y, x, y a moment ago], and every marked star as the places on its way until now, in kpc, for the galaxy as it was measured and as the theory has it. */
+  frame() {
+    const { it, loop } = this;
+    const since = (this.t - this.from) % loop;
+    const start = this.t - since; // when the marked stars were last in line
+    const gone = this.given.gravity === "none";
+    const around = (r, angle, turn, tail) => { const back = angle - min(turn * tail, 0.5); return [r * cos(angle), r * sin(angle), r * cos(back), r * sin(back)]; };
+    const straight = (r, angle, turn, tail) => { const [s, b] = [r * turn * since, r * turn * max(since - tail, 0)]; const [c, d] = [cos(angle), sin(angle)]; return [r * c - s * d, r * d + s * c, r * c - b * d, r * d + b * c]; };
+    const all = this.stars.map((s, k) => {
+      const [seen, made] = this.#turned(k);
+      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[1], s.leaves, SHORT) : around(s.r, made, s.made, SHORT) };
+    });
+    const top = PI / 2;
+    const tail = min(LONG, since);
+    const trail = (at) => Array.from({ length: 9 }, (_, k) => at(since - (tail * (8 - k)) / 8)); // where it was, the newest place last
+    const circle = (r, turn) => trail((s) => [r * cos(top + turn * s), r * sin(top + turn * s)]);
+    const marks = this.marks.map(({ r, seen, made, leaves }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * leaves * s, r]) : circle(r, made) }));
+    return { ...it, given: this.given, stars: all, marks, gone, since: since * this.pace, age: min(1, since / 0.6, (loop - since) / 0.6), pace: this.pace };
+  }
+}
+return { TURN, curves, Spinning };
 })();
 
 // demos/kit/controls.js
@@ -56727,7 +57696,7 @@ return { bench };
 const m_demos_universe_js = (() => {
 // Build your own universe: choose its forces and its particles, and see at once whether it holds together. For every condition that a quantum theory of forces has to
 // meet there is a pair of scales. js/gauge.js works them out, demos/parts/universe.js has the presets and the words, demos/parts/universe-view.js the pictures and the
-// hand, demos/parts/universe-dark.js the ideas for dark matter and gravity, universe-groups.js the chart of all symmetry groups, clumping.js how matter clumps,
+// hand, demos/parts/universe-dark.js the ideas for dark matter and gravity, universe-groups.js the chart of all symmetry groups, clumping.js how matter clumps, galaxy.js, galaxy-run.js and galaxy-view.js how a galaxy turns,
 // demos/parts/universe-tools.js the controls that only the site has, and docs/universe.md what it all means.
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
@@ -56739,6 +57708,10 @@ const { SCHEMES } = m_demos_parts_universe_colours_js;
 const { DARK, GRAVITY, LARGE, massText, withDark, withoutDark } = m_demos_parts_universe_dark_js;
 const { told } = m_demos_parts_universe_groups_js;
 const { Clumping, FILM, aged } = m_demos_parts_clumping_js;
+const { USUAL } = m_demos_parts_galaxy_js;
+const { GALAXIES } = m_demos_parts_galaxy_data_js;
+const { Spinning } = m_demos_parts_galaxy_run_js;
+const { far, figures, gist, rounded, scientific } = m_demos_parts_galaxy_view_js;
 const { bench } = m_demos_parts_universe_tools_js;
 
 const { abs, cos, exp, floor, max, min, sign, sin, sqrt } = Math;
@@ -56767,10 +57740,11 @@ class Universe {
   glide = new Map(); // where a particle was before its charge changed, and when
   group = null; // the symmetry group that is looked at
   clumps = null;
+  spinning = null;
   #known = null;
   #random;
   #calm = 0; // when all but the film is at rest
-  get end() { return max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
+  get end() { return this.params.show === "galaxy" ? Infinity : max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
   constructor(params, { random = () => 0.5 } = {}) {
     this.params = params;
     this.#random = random;
@@ -56780,6 +57754,7 @@ class Universe {
     this.now = { ...this.full, fermions: {}, scalars: {} };
     this.#show();
     this.#film();
+    this.#spin();
   }
   #made() {
     const { universe: it, missing } = withDark(universe(this.params.universe, this.params.families), this.params.dark);
@@ -56791,6 +57766,16 @@ class Universe {
     if (this.params.show !== "clumping" || this.clumps) return;
     this.clumps = new Clumping(this.#random);
     this.reel = 0; // seconds of it that have been shown
+  }
+  /** Lets a galaxy turn where that is what shows. */
+  #spin() {
+    if (this.params.show !== "galaxy") return;
+    if (this.spinning) this.spinning.set(galaxyOf(this.params));
+    else this.spinning = new Spinning(galaxyOf(this.params), this.#random);
+  }
+  /** Lines the marked stars of the galaxy up again. */
+  line() {
+    this.spinning?.line();
   }
   /** The film once more, from other ripples. */
   sky() {
@@ -56865,6 +57850,7 @@ class Universe {
     }
     this.t = to;
     if (this.params.show === "clumping") this.clumps.to((this.reel += by) / FILM);
+    if (this.params.show === "galaxy") this.spinning.advance(by);
   }
   set(params, changed) {
     if (changed.includes("universe")) return false;
@@ -56889,6 +57875,7 @@ class Universe {
     this.params = params;
     this.#weigh();
     this.#film();
+    this.#spin();
     return true;
   }
 
@@ -57051,6 +58038,7 @@ class Universe {
       tray: this.#tray(), order: [...Object.keys(this.full.fermions), ...Object.keys(this.full.scalars)],
       universe: this.full, coming: this.now !== this.full && this.script.length > 0 && !this.touched,
       missing: this.missing, group: this.group, clumps: this.params.show === "clumping" ? this.clumps.frame() : null,
+      galaxy: this.params.show === "galaxy" ? this.spinning.frame() : null,
     };
   }
 }
@@ -57061,6 +58049,12 @@ function same(u, a, b) {
 
 /** A setting that shows only beside the pictures that it changes most. It holds in all of them. */
 const beside = (...views) => ({ when: ({ show }) => views.includes(show) });
+/** The settings of the galaxy, as galaxy.js takes them. The bulge's stars are heavier for their light than those of the disc, always by the same factor. */
+const galaxyOf = (p) => ({
+  galaxy: p.galaxy, dark: p.dark, gravity: p.gravity, stars: p.stars, bulge: (p.stars * USUAL.bulge) / USUAL.stars, halo: p.weight < 8 ? null : 10 ** p.weight, spread: p.spread,
+  light: 10 ** p.light, scatter: p.scatter, range: p.range, extra: p.extra, screen: p.screen,
+});
+const turning = (p) => p.show === "galaxy";
 const PLAIN = { universe: "ours", families: 3, dark: "none", gravity: "einstein" };
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 /** What a picked particle is, in a sentence. */
@@ -57101,14 +58095,23 @@ const it_ = define({
   backends: ["js", "rust"],
   thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
   params: {
-    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"]], "balance"),
+    show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"], ["galaxy", "Galaxy"]], "balance"),
     colours: choice("Colours", SCHEMES, "plain", { look: true, ...beside("balance", "forces", "lagrangian", "groups") }),
     universe: choice("Start from", Object.entries(UNIVERSES).map(([id, { words }]) => [id, words]), PLAIN.universe, beside("balance", "forces", "lagrangian", "groups")),
-    dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark, beside("balance", "lagrangian")),
-    gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity, beside("forces", "lagrangian")),
+    dark: choice("Dark matter", Object.entries(DARK).map(([id, { words }]) => [id, words]), PLAIN.dark, beside("balance", "lagrangian", "galaxy")),
+    gravity: choice("Gravity", Object.entries(GRAVITY).map(([id, { words }]) => [id, words]), PLAIN.gravity, beside("forces", "lagrangian", "galaxy")),
+    galaxy: choice("Galaxy", Object.entries(GALAXIES).map(([id, { words }]) => [id, words]), USUAL.galaxy, beside("galaxy")),
     families: range("Families of matter", [1, 9, 1], PLAIN.families, { whole: true, ...beside("balance", "forces"), note: "Copies of each kind of matter. Nobody knows why ours has three." }),
+    stars: range("Weight of the stars", [0.1, 1, 0.05], USUAL.stars, { advanced: true, when: turning, text: (v) => `${v} suns for the light of one`, note: "In infrared light. 0.5 is what the colours of stars tell, and nobody knows it better than to a quarter or so." }),
+    weight: range("Mass of the halo", [7.95, 13, 0.05], 7.95, { advanced: true, when: (p) => turning(p) && p.dark !== "none", text: (v) => (v < 8 ? "what fits best" : `${scientific(10 ** v)} suns`), note: "At the left end the lab takes the one that comes closest to the measured speeds." }),
+    spread: range("How dense its middle is", [-0.3, 0.3, 0.01], USUAL.spread, { advanced: true, when: (p) => turning(p) && p.dark !== "none", text: (v) => `${(10 ** v).toFixed(2)}×`, note: "How much smaller its core is than usual for a halo of this mass. Simulations scatter by about 1.3 times either way." }),
+    light: range("Mass of the axion", [-22.5, -3, 0.1], -5.2, { advanced: true, when: (p) => turning(p) && p.dark === "axion", text: (v) => `${scientific(10 ** v)} eV`, note: "About 6 × 10⁻⁶ eV also explains a riddle of the strong force. Below 10⁻²⁰ eV its waves get as long as the middle of a galaxy." }),
+    scatter: range("How much it scatters", [0.1, 10, 0.1], USUAL.scatter, { advanced: true, log: true, when: (p) => turning(p) && p.dark === "hidden", text: (v) => `${v} cm²/g`, note: "The area that a gram of it has for its own kind. Clusters of galaxies allow 0.13." }),
+    range: range("Gravity reaches about", [10, 5000, 10], USUAL.range, { advanced: true, log: true, when: (p) => turning(p) && p.gravity === "massive", text: far, note: "The heavier a graviton, the shorter: ħ/mc." }),
+    extra: range("The scalar's pull, against gravity", [0, 1, 0.01], 0.33, { advanced: true, when: (p) => turning(p) && p.gravity === "scalar", text: (v) => `${Math.round(100 * v)}%`, note: "One third is what theories have that change the curvature in Einstein's equation, f(R)." }),
+    screen: range("It hides inside", [0, 40, 0.5], USUAL.screen, { advanced: true, when: (p) => turning(p) && p.gravity === "scalar", text: (v) => `${v} kpc`, note: "In dense places such a field can hide. It must do so near the sun." }),
     top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as can be, and nobody knows what holds beyond. The chart always reaches past the energy where the forces start." }),
-    dimensions: range("Extra dimensions", [2, 6, 1], 2, { advanced: true, whole: true, when: (p) => p.gravity === "extra", note: `They are small circles that only gravity feels. The line is drawn for the lowest scale that the LHC leaves, ${Object.entries(LARGE).map(([n, v]) => `${v / 1000} TeV for ${n}`).join(", ")}.` }),
+    dimensions: range("Extra dimensions", [2, 6, 1], 2, { advanced: true, whole: true, when: (p) => p.gravity === "extra" && !turning(p), note: `They are small circles that only gravity feels. The line is drawn for the lowest scale that the LHC leaves, ${Object.entries(LARGE).map(([n, v]) => `${v / 1000} TeV for ${n}`).join(", ")}.` }),
     charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
       look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes 1/α three fifths as large. It counts only where the matter could be part of such a force.",
     }),
@@ -57121,25 +58124,29 @@ const it_ = define({
     "So much matter that the strong force is weak": { ...PLAIN, families: 9, show: "forces" },
     "Gravity with extra dimensions": { ...PLAIN, gravity: "extra", show: "forces", top: 8 },
     "Matter clumps, with dark matter and without": { ...PLAIN, show: "clumping" },
+    "A galaxy turns too fast": { ...PLAIN, show: "galaxy" },
+    "A galaxy in its dark halo": { ...PLAIN, dark: "triplet", show: "galaxy" },
+    "A galaxy with MOND": { ...PLAIN, gravity: "mond", show: "galaxy" },
     "All symmetry groups": { ...PLAIN, show: "groups" },
     "The equation of our universe": { ...PLAIN, show: "lagrangian" },
     "The equation of one force": { ...PLAIN, universe: "georgi", show: "lagrangian" },
   },
   clock: { unit: "s", pace: () => 1, step: 0.25, rest: null, hold: false },
-  still: (p) => (p.show === "clumping" ? FILM : 5.9 + (p.universe === "empty" ? -4 : 0)),
+  still: (p) => (p.show === "clumping" ? FILM : p.show === "galaxy" ? 4 : 5.9 + (p.universe === "empty" ? -4 : 0)),
   simulate: (params, { random }) => new Universe(params, { random }),
   readings: ({ free, conditions, forces, states }) => ({
     possible: free ? 1 : 0, scales: conditions.length, tipped: conditions.filter((c) => !c.ok).length, states, ...Object.fromEntries(forces.map((f) => [`b_${f.name}`, f.slope])),
   }),
   buttons: [
-    { label: "Undo", act: "undo", off: ({ undone }) => !undone, when: ({ show }) => show !== "clumping" },
+    { label: "Undo", act: "undo", off: ({ undone }) => !undone, when: ({ show }) => show !== "clumping" && show !== "galaxy" },
+    { label: "Line the stars up again", act: "line", when: turning },
     { label: "Another sky", act: "sky", when: ({ show }) => show === "clumping" },
   ],
 
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "Five pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
+      label: "Six pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. The sixth is a galaxy from above, as it was measured and as the chosen gravity and dark matter have it, over a chart of the speeds. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
     }),
     chart: canvas(chart, { label: "The strength of each force and of gravity against energy, as 1 over α" }),
   },
@@ -57159,6 +58166,7 @@ const it_ = define({
     const story = () => {
       if (f.refused) return `That doesn't work: ${f.refused}.`;
       if (f.clumps) return film(f.clumps);
+      if (f.galaxy) return gist(f.galaxy);
       if (p.show === "groups") return f.group ? told(f.group) : "Every force rests on a symmetry, and these are all that there can be: four families that go on for ever, five that belong to none, and U(1). Tap one to see what it is, and add it to your universe.";
       if (f.coming) return "Particle by particle, a universe comes together. Each one tips some scales, and only all of them together leave every scale level.";
       if (f.missing) return `That kind of dark matter can't be here: ${f.missing}.`;
@@ -57180,6 +58188,13 @@ const it_ = define({
           ...[["dark", "Dark matter"], ["gas", "Gas with dark matter"], ["bare", "Gas without it"]].map(([key, words]) => [`${words}, lumpiness`, rough[key] ? String(Number(rough[key].toPrecision(2))) : "0"])],
       };
     }
+    if (f.galaxy) {
+      const { gone, off, points } = f.galaxy;
+      return {
+        story: story(), figure: gone ? ["None", "of the stars stays"] : [`${rounded(off)} km/s`, "off the measured speeds, on average"], bar: { value: gone ? 0 : max(0, 1 - off / max(...points.map(([, v]) => v))), mark: null },
+        key: "1/α of each force against energy: this belongs to the other pictures.", rows: figures(f.galaxy),
+      };
+    }
     return {
       story: story(),
       figure: [f.conditions.length ? `${f.conditions.length - tipped.length} of ${f.conditions.length}` : "None", f.conditions.length ? `scale${f.conditions.length === 1 ? "" : "s"} level` : "scales, so none can tip"],
@@ -57199,6 +58214,8 @@ const it_ = define({
     ["Gravity among the forces", "Gravity pulls at energy itself, so it grows with the square of the energy, while the other forces hardly change. That is why its line falls like a cliff near 10^19 GeV. Gravitons carry it, as photons carry light, and at low energies that is a sound quantum theory. Beyond the cliff nobody knows. “Gravity” has other ideas. MOND, which does without dark matter, has no quantum theory, so it has no line."],
     ["All the symmetries", "Wilhelm Killing and Élie Cartan found around 1890 that there are no others. The little pictures are Dynkin diagrams, a complete description of each group. SU(3) is our strong force and SU(2) our weak one. The families go on for ever, and the chart stops at eight charges. Some small groups are the same as others, and say so."],
     ["How matter clumps", "A flat piece of space 330 million light years wide, which grows with the universe, with 16 384 points for each kind of matter. Each pulls at all others. The first ripples are those that the afterglow of the Big Bang shows, the same in both universes. Real gas also has pressure, cools and makes stars, and that isn't in here. The two squares of gas are compared when their universes have the same size."],
+    ["How a galaxy turns", "Five galaxies as they were measured, from the SPARC catalogue (Lelli, McGaugh and Schombert, 2016). On the left the stars go round as fast as the gas there does. On the right are the same stars, as fast as the gravity and the dark matter that you choose would have them, and rings show where the marked ones really are. From the light the lab knows how much the stars and the gas weigh. Dots are drawn where the light is, with fainter ones for gas, and shade is dark matter, which nobody can see."],
+    ["What the galaxy can't tell", "The mass of a dark halo is fitted to the speeds, and its shape comes from simulations, so a good fit shows that a halo could be there and not that it is. All heavy and slow kinds of dark matter give the same curve. With MOND nothing is fitted. An error in the distance or the tilt of a galaxy moves the whole curve, and isn't in the bars. A disc is weighed as it is with Einstein's gravity, and as if it were a ball in the other theories."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
     ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has."],
