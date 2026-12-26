@@ -44,8 +44,9 @@ function fits(c, text, wide) {
 }
 const between = (radii, list, r) => { const k = min(max(radii.findIndex((it) => it >= r), 1), radii.length - 1); const s = min(max((r - radii[k - 1]) / (radii[k] - radii[k - 1]), 0), 1); return list[k - 1] + s * (list[k] - list[k - 1]); };
 
+const parts = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
 /** One galaxy, seen from straight above. */
-function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
+function turning(c, g, which, [cx, cy, r], { theme, hues, keep, small, at }) {
   const scale = r / (g.edge * FULLER);
   const X = (x) => cx + x * scale;
   const Y = (y) => cy - y * scale;
@@ -53,13 +54,14 @@ function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
     const n = 72;
     const shade = (d) => { const k = min((d / g.edge) * (g.column.length - 1), g.column.length - 1); const a = floor(min(k, g.column.length - 2)); return log10(g.column[a][1]) * (1 - (k - a)) + log10(g.column[a + 1][1]) * (k - a); };
     pixels(c, {
-      width: n, height: n, at: [cx - r, cy - r, 2 * r, 2 * r], keep: (keep.shade ??= {}), key: `${theme.name} ${g.galaxy} ${g.column.map(([, v]) => v.toPrecision(3)).join()}`,
+      width: n, height: n, at: [cx - r, cy - r, 2 * r, 2 * r], keep: (keep.shade ??= {}), key: `${theme.name} ${hues?.dark} ${g.galaxy} ${g.column.map(([, v]) => v.toPrecision(3)).join()}`,
       fill: (data) => {
+        const halo = hues?.dark ? parts(hues.dark) : null;
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
           const d = hypot((i + 0.5) / n - 0.5, (j + 0.5) / n - 0.5) * 2;
           const o = 4 * (j * n + i);
           const s = min(max(0.13 * (shade(d * g.edge * FULLER) - 0.6), 0), 0.42) * min(max((1 - d) * 12, 0), 1); // each factor of ten is a step
-          for (let q = 0; q < 3; q++) data[o + q] = theme.tone(q, s);
+          for (let q = 0; q < 3; q++) data[o + q] = halo ? theme.tone(q, 0) * (1 - 1.5 * s) + halo[q] * 1.5 * s : theme.tone(q, s);
           data[o + 3] = 255;
         }
       },
@@ -79,10 +81,12 @@ function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
       c.lineTo(X(x) + 0.8, Y(y));
     }
     c.setLineDash([]);
-    c.strokeStyle = gas ? theme.rule : theme.soft;
+    c.strokeStyle = hues?.shines ?? (gas ? theme.rule : theme.soft);
+    c.globalAlpha = hues ? (gas ? 0.4 : 0.85) : 1;
     c.lineWidth = gas ? 1 : small ? 1.1 : 1.5;
     c.stroke();
   }
+  c.globalAlpha = 1;
   if (at !== null) disc(c, cx, cy, at * scale, null, theme.rule, 1);
   c.globalAlpha = max(g.age, 0.05);
   if (which === "made") {
@@ -99,14 +103,15 @@ function turning(c, g, which, [cx, cy, r], { theme, keep, small, at }) {
 }
 
 export function drawGalaxy(c, state) {
-  const { frame: { galaxy: g }, theme, keep = {} } = state;
+  const { frame: { galaxy: g }, theme, hues = null, keep = {} } = state;
+  const [shines, dark] = [hues?.shines ?? theme.soft, hues?.dark ?? theme.soft];
   if (!g) return;
   const { discs, plot, small } = placed(state);
   const at = keep.at ?? null;
   const [title, line] = [named(g.given), small ? 11 : 12];
   [["seen", "As measured", `${g.words}, ${g.kind}`], ["made", title, g.gone ? "nothing holds it" : `off by ${rounded(g.off)} km/s`]].forEach(([which, name, more], k) => {
     const [x, y, r] = discs[k];
-    turning(c, g, which, discs[k], { theme, keep, small, at });
+    turning(c, g, which, discs[k], { theme, hues, keep, small, at });
     const wide = 2 * r + (small ? 4 : 12);
     c.textAlign = "center";
     c.font = `${small ? 12 : 14}px ${SANS}`;
@@ -134,8 +139,8 @@ export function drawGalaxy(c, state) {
   c.clip();
   const curve = (list, ...style) => polyline(c, g.radii.map((r, k) => [X(r), Y(list[k])]), ...style);
   const alone = g.dark || g.given.gravity !== "einstein";
-  if (alone) curve(g.shines, theme.soft, 1.5, DASHED);
-  if (g.dark) curve(g.dark, theme.soft, 1.5, DOTTED);
+  if (alone) curve(g.shines, shines, hues ? 2 : 1.5, DASHED);
+  if (g.dark) curve(g.dark, dark, hues ? 2 : 1.5, DOTTED);
   if (!g.gone) curve(g.theory, theme.strong, 2.5);
   for (const [r, v, e] of g.points) {
     if (g.points.length < 40 || !small) polyline(c, [[X(r), Y(v - e)], [X(r), Y(v + e)]], theme.ink, 1);
@@ -157,7 +162,7 @@ export function drawGalaxy(c, state) {
   }
   c.restore();
   c.font = `${line}px ${SANS}`;
-  const list = [["this theory", theme.strong, 2.5], ...(alone ? [["stars and gas alone", theme.soft, 1.5, DASHED]] : []), ...(g.dark ? [["dark matter alone", theme.soft, 1.5, DOTTED]] : [])];
+  const list = [["this theory", theme.strong, 2.5], ...(alone ? [["stars and gas alone", shines, hues ? 2 : 1.5, DASHED]] : []), ...(g.dark ? [["dark matter alone", dark, hues ? 2 : 1.5, DOTTED]] : [])];
   c.textAlign = "left";
   disc(c, px + 4, py - 13, small ? 1.8 : 2.3, theme.paper, theme.ink, 1.1);
   c.fillStyle = theme.ink;

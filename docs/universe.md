@@ -30,6 +30,8 @@ One particle can hold several kinds. In our universe $\ell$ is a neutrino above 
 
 The electric charge is $T_3 + Y$, or $`T_{3L} + T_{3R} + \tfrac12(B - L)`$ where left and right are alike, and in the larger groups what that becomes there. This takes for granted that the forces break as ours do. A quark here is what has a quark's three colours, whatever its charge, and a lepton what has no colour and a lepton's charge. Pull a lepton to another charge and it is no longer one of ours, so it turns grey. So does what comes in a representation that none of ours has, such as a weak triplet, and what feels a new force of more than one boson, because the lab can't know what that does to it. In a very small picture the key gives way to the picture. Copies are one particle here, so there is no scheme by generation.
 
+[The galaxy](galaxy.md) takes the same schemes, with one colour for its stars and gas and one for the dark matter around them.
+
 **A puzzle to begin with** is "Only quarks: find the rest". Three scales tip. Which two particles level them?
 
 ## What the scales weigh
