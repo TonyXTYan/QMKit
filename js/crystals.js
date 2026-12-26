@@ -276,17 +276,19 @@ export const matching = (x, profile = "even") => (profile === "gauss" ? exp((-x 
 
 const REACH = 40;
 const FINE = 0.02;
-const tables = [];
-function build() {
+const tables = {};
+/** The areas under the square of it, from 0 to each multiple of `FINE`, and the areas under those. */
+function tableOf(profile) {
+  if (tables[profile]) return tables[profile];
   const n = REACH / FINE;
   const [once, twice] = [new Float64Array(n + 2), new Float64Array(n + 2)];
   for (let i = 0; i <= n; i++) {
-    const [a, m, b] = [i * FINE, (i + 0.5) * FINE, (i + 1) * FINE].map((v) => square(sinc(v)));
+    const [a, m, b] = [i * FINE, (i + 0.5) * FINE, (i + 1) * FINE].map((v) => square(matching(v, profile)));
     once[i + 1] = once[i] + ((a + 4 * m + b) * FINE) / 6;
     // Simpson's rule again, with the half step from the parabola through the three
     twice[i + 1] = twice[i] + (FINE * (once[i] + 4 * (once[i] + ((5 * a + 8 * m - b) * FINE) / 24) + once[i + 1])) / 6;
   }
-  tables.push(once, twice);
+  return (tables[profile] = [once, twice]);
 }
 const look = (table, v) => {
   const at = v / FINE;
@@ -294,26 +296,26 @@ const look = (table, v) => {
   return table[i] + (at - i) * (table[i + 1] - table[i]);
 };
 /**
- * ∫ sin²u/u² du from 0 to x, which is Si(2x) − sin²x/x. With a `blur`, the mean of that over all places within so much of x. Differences of it say how bright a stretch of colours or
- * directions is, for a picture whose points are coarser than its lines.
+ * The area under the square of `matching` from 0 to x: for a crystal that is alike all along ∫ sin²u/u² du, which is Si(2x) − sin²x/x. With a `blur`, the mean of that over all places
+ * within so much of x. Differences of it say how bright a stretch of colours or directions is, for a picture whose points are coarser than its lines.
  */
-export function matchingArea(x, blur = 0) {
-  if (!tables.length) build();
-  const [once, twice] = tables;
+export function matchingArea(x, blur = 0, profile = "even") {
+  const [once, twice] = tableOf(profile);
   const v = Math.abs(x);
+  const [all, tail] = profile === "gauss" ? [sqrt(3 * Math.PI) / 2, 0] : [Math.PI / 2, 1 / 2]; // from 0 to the end, and what is missing at w is tail/w
   if (blur > 0.02) {
-    const all = (u) => {
+    const under = (u) => {
       const w = Math.abs(u);
-      return w < REACH ? look(twice, w) : twice[REACH / FINE] + (Math.PI / 2) * (w - REACH) - Math.log(w / REACH) / 2;
+      return w < REACH ? look(twice, w) : twice[REACH / FINE] + all * (w - REACH) - tail * Math.log(w / REACH);
     };
-    return (all(x + blur) - all(x - blur)) / (2 * blur);
+    return (under(x + blur) - under(x - blur)) / (2 * blur);
   }
-  const y = v >= REACH ? Math.PI / 2 - 1 / (2 * v) : look(once, v);
+  const y = v >= REACH ? all - tail / v : look(once, v);
   return x < 0 ? -y : y;
 }
-/** The mean of sin²x/x² between two mismatches. */
-export function meanMatching(a, b) {
-  return Math.abs(b - a) < 0.05 ? square(sinc((a + b) / 2)) : (matchingArea(b) - matchingArea(a)) / (b - a);
+/** The mean of that square between two mismatches. */
+export function meanMatching(a, b, profile = "even") {
+  return Math.abs(b - a) < 0.05 ? square(matching((a + b) / 2, profile)) : (matchingArea(b, 0, profile) - matchingArea(a, 0, profile)) / (b - a);
 }
 
 // --- the two photons of a pair ----------------------------------------------------------------------------------------------------

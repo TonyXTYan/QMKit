@@ -68,6 +68,8 @@ So a long crystal is pickier than a short one: twice the length, half the width 
 
 **The colours.** The map shows which colours go straight on for each angle, temperature or period. Beside it are all colours and angles for the crystal as it is set now.
 
+**The filter** lets through two colours, those of the pair that the detectors are set for: twice the laser's wavelength where equal colours match, and otherwise the two that go straight on. It is the same in every picture. In "Photon by photon" a pair is drawn if at least one of its photons lands in the picture.
+
 ## The joint spectrum
 
 A laser of one exact colour leaves $\omega_s + \omega_i$ no choice. A pulse has a spread, and the amplitude of a pair is a product of two things, one from the laser and one from the crystal:
@@ -131,7 +133,7 @@ rate(ktp, { pump: 0.405, length: 10000, power: 1e-3, waist: 50 });   // 80460, f
 
 The number goes with the laser's power. With $n$ pairs in a pulse on average, two at once come about $n/2$ times as often as one alone, or $n$ times if all pairs share one mode. So a source that is bright for each pulse is no longer one of single pairs. The lab draws one pair at a time and says so when a pulse has more than 0.1. Far above that the picture of pairs ends: the light is squeezed, as the vacuum is amplified, and its brightness grows as $`\sinh^2`$ and no longer as the power.
 
-No rate is given for the rings of BBO and KDP. The formula is for one narrow beam and not for a cone.
+No rate is given for the rings of BBO and KDP, since the formula is for one narrow beam and not for a cone, nor for a crystal whose strength rises and falls.
 
 `double` is the reverse, two photons of the laser that become one of twice the frequency. It solves the coupled equations of the two waves, so that the first one's loss counts. With perfect matching the share is $\tanh^2$.
 
@@ -175,6 +177,6 @@ A laser at 405 nm lies outside the range in which KTP's index was measured, and 
 
 - **SymPy** derives the waves for any direction from Maxwell's equations, the walk-off, the sum over slices, the triangle of overlaps, the state's Bell value and the doubling: [`tests/symbolic/spdc.py`](../tests/symbolic/spdc.py). The same file works out indices, waves, angles, periods, purities, overlaps and rates a second time in NumPy, from the published formulas and by other methods.
 - [`tests/js/crystals.test.mjs`](../tests/js/crystals.test.mjs) holds the module against those numbers and against the experiments above.
-- [`tests/js/demos/spdc.test.mjs`](../tests/js/demos/spdc.test.mjs) checks in the lab that every pair on the camera has opposite momenta, that 40,000 of them land as the map says, and that counts behind the polarisers follow the state.
+- [`tests/js/demos/spdc.test.mjs`](../tests/js/demos/spdc.test.mjs) checks in the lab that every pair on the camera has opposite momenta, that 40,000 of them land as the long exposure says, that every picture has the same filter, and that counts behind the polarisers follow the state.
 - **Lean** proves the waves in a crystal, the sum over slices, the factor $2/\pi$, that purities and overlaps are 1 at most and when they are 1, the best Bell value, and the equations of doubling: [what is proved](proofs.md#photon-pairs-from-a-crystal).
 - **The Wolfram Language** derives the same from scratch in [`tests/symbolic/spdc.wls`](../tests/symbolic/spdc.wls). Nothing here depends on it.

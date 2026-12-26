@@ -77,7 +77,7 @@ function crystal(c, { frame, params: p, theme, t, hands, keep }, box) {
   const out = [cx + wide / 2, cy];
   const long = x + w - out[0];
   if (told.matched) {
-    const band = bandOf(p);
+    const band = bandOf(p, told.signal);
     const place = (l) => (2 * (p.pump / l - band[0])) / (band[1] - band[0]) - 1;
     const lean = max(min(6 * told.angle * DEGREE, 0.6), told.angle ? 0.1 : 0.05);
     [[told.signal, -1], [told.idler, 1]].forEach(([l, side]) => {
@@ -215,8 +215,7 @@ function squareIn([x, y, w, h], { beside = 8, under = 34, over = TITLE } = {}) {
   const side = max(40, min(w - beside - 6, h - over - under));
   return [x + beside + (w - beside - 6 - side) / 2, y + over + (h - over - under - side) / 2, side];
 }
-function colourBar(c, theme, p, [x, y, w]) {
-  const [low, high] = bandOf(p);
+function colourBar(c, theme, p, [low, high], [x, y, w]) {
   const n = 60;
   for (let i = 0; i < n; i++) {
     c.fillStyle = ink(hue(1 - (2 * (i + 0.5)) / n));
@@ -246,7 +245,7 @@ function rings(c, { frame, params: p, theme, t, keep, still }, box) {
   // What counts as bright: for a long exposure its brightest point, and for single photons what a point of the picture would have on average, or a single one
   const top = long ? 0.55 * seen.top : max(1, (3 * landed) / 4000);
   pixels(c, {
-    width: seen.n, height: seen.n, at: [x, y, side, side], smooth: long, keep: (keep.camera ??= {}), key: long ? `${p.paint} ${theme.name}` : null,
+    width: seen.n, height: seen.n, at: [x, y, side, side], smooth: long, keep: (keep.camera ??= {}), key: long ? `${frame.id} ${p.paint} ${theme.name}` : null,
     fill: (data) => {
       for (let i = 0; i < seen.n ** 2; i++) {
         for (let k = 0; k < 3; k++) {
@@ -273,7 +272,7 @@ function rings(c, { frame, params: p, theme, t, keep, still }, box) {
     if (!a) continue;
     const [one, other] = [at(it.x, it.y), at(it.X, it.Y)];
     polyline(c, [one, other], NIGHT.white, 1.1 * a, [3, 4]);
-    const [low, high] = bandOf(p);
+    const [low, high] = bandOf(p, frame.told.signal);
     [[one, it.share], [other, 1 - it.share]].forEach(([q, share], k) => {
       const colour = apart ? pair[k] : hue(((share - low) / (high - low)) * 2 - 1);
       disc(c, ...q, 5.5, ink(colour, a), `rgb(255 255 255 / ${a})`, 1.5);
@@ -290,7 +289,7 @@ function rings(c, { frame, params: p, theme, t, keep, still }, box) {
       c.fillText(words, left + 14, y + side + 16);
       left += c.measureText(words).width + 28;
     });
-  } else colourBar(c, theme, p, [x, y + side + 7, side]);
+  } else colourBar(c, theme, p, bandOf(p, frame.told.signal), [x, y + side + 7, side]);
 }
 /** What the polarisations of signal and idler are called. */
 export const poles = (p) => (typeOf(p) === "II" ? (poled(p) ? ["horizontal", "vertical"] : ["extraordinary", "ordinary"]) : typeOf(p) === "I" ? ["ordinary", "ordinary"] : ["vertical", "vertical"]);
@@ -321,7 +320,7 @@ function tuning(c, { frame, params: p, theme, keep }, box) {
   const stretched = (j) => hue(1 - (2 * (j + 0.5)) / it.rows);
   const tone = it.reach < 0.1 ? stretched : colour;
   const show = (data, box2, key) => pixels(c, {
-    width: it.columns, height: it.rows, at: box2, keep: (keep[key] ??= {}), key: theme.name,
+    width: it.columns, height: it.rows, at: box2, keep: (keep[key] ??= {}), key: `${frame.id} ${theme.name}`,
     fill: (out) => {
       for (let j = 0; j < it.rows; j++) {
         const rgb = tone(j);
@@ -407,7 +406,7 @@ function joint(c, { frame, params: p, theme, keep }, box) {
   const n = f.n;
   const top = max(...f.f.map(abs));
   pixels(c, {
-    width: n, height: n, at: [x, y, side, side], keep: (keep.joint ??= {}), key: theme.name,
+    width: n, height: n, at: [x, y, side, side], keep: (keep.joint ??= {}), key: `${frame.id} ${theme.name}`,
     fill: (data) => {
       const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
       for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {

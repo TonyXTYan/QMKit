@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find } from "../../../demos/all.js";
 
-import { ANGLES, DEGREE, NONE, SOURCES, Spdc, aimOf, bellOf, bothPass, camera, cutOf, dipOf, jointOf, matched, throwerOf, twinsOf } from "../../../demos/parts/spdc.js";
+import { ANGLES, DEGREE, NONE, SOURCES, Spdc, aimOf, bellOf, bothPass, camera, cutOf, dipOf, filterOf, jointOf, matched, throwerOf, tuningOf, twinsOf } from "../../../demos/parts/spdc.js";
 import { hue } from "../../../demos/parts/spdc-view.js";
 import { matching, ring, turn } from "../../../js/crystals.js";
 
@@ -51,12 +51,13 @@ test("a pair on the camera has opposite momenta, and lands where and with the co
     const [want, got] = [new Float64Array(B * B), new Float64Array(B * B)];
     const box = (x) => Math.min(B - 1, Math.floor(((x + 1) / 2) * B));
     seen.signal.forEach((v, i) => (want[box((2 * (Math.floor(i / n) + 0.5)) / n - 1) * B + box((2 * ((i % n) + 0.5)) / n - 1)] += v / all));
-    let good = 0;
+    let [good, landed] = [0, 0];
     for (let i = 0; i < N; i++) {
       const pair = draw();
       near(pair.share * pair.x + (1 - pair.share) * pair.X, 0, 1e-5);
       near(pair.share * pair.y + (1 - pair.share) * pair.Y, 0, 1e-5);
-      got[box(pair.y) * B + box(pair.x)] += 1 / N;
+      // In type I either photon can be called the signal, so both count
+      for (const [x, y] of name === "bbo1" ? [[pair.x, pair.y], [pair.X, pair.Y]] : [[pair.x, pair.y]]) if (Math.abs(x) < 1 && Math.abs(y) < 1) (got[box(y) * B + box(x)]++, landed++);
       if (i < 4000) {
         // Where a pair lands, the crystal keeps it in step
         const w = pair.share * turn(p.pump / 1000);
@@ -64,9 +65,65 @@ test("a pair on the camera has opposite momenta, and lands where and with the co
         if (Math.abs(it.mismatch(turn(p.pump / 1000), w, q) * p.length * 500) < 6) good++;
       }
     }
-    want.forEach((v, i) => near(got[i], v, 5 * Math.sqrt((v + 1e-4) / N), `${name} box ${i}`));
+    want.forEach((v, i) => near(got[i] / landed, v, 5 * Math.sqrt((v + 1e-4) / N), `${name} box ${i}`));
     assert.ok(good > 0.93 * 4000, `${name}: ${good} of 4000 in step`);
   }
+});
+
+test("photon by photon and in a long exposure each kind of photon gets the same share of the picture, also where only one of a pair lands", () => {
+  for (const [name, wide] of [["bbo2", 4], ["ktp2", 2]]) {
+    const p = of(name, { detail: "coarse", waist: 1e6, filter: NONE });
+    const it = cutOf(p);
+    const seen = camera(it, p, hue, wide);
+    const [signal, idler] = seen.kinds.map((kind) => seen[kind].reduce((s, v) => s + v, 0));
+    const draw = throwerOf(it, p, seen, chance(6));
+    const got = [0, 0, 0];
+    for (let i = 0; i < 40000; i++) {
+      const pair = draw();
+      const [a, b] = [[pair.x, pair.y], [pair.X, pair.Y]].map(([x, y]) => Math.abs(x) < 1 && Math.abs(y) < 1);
+      assert.ok(a || b);
+      if (a) got[0]++;
+      if (b) got[1]++;
+      if (a && b) got[2]++;
+    }
+    near(got[1] / got[0], idler / signal, 0.02, name);
+    assert.ok(got[2] < Math.min(got[0], got[1]), `${name}: some land alone`);
+  }
+});
+
+test("the filter is the same one in every picture: centred on the pair that the detectors are set for", () => {
+  const p = of("ktp0", { temperature: 40, filter: 0.5 });
+  const it = new Spdc({ ...p, show: "rings" }, { random: chance(2), hue });
+  const { signal, idler } = it.told;
+  near(signal, 795.43, 0.01);
+  near(idler, 825.12, 0.01);
+  const { windows, pass } = filterOf(p, signal);
+  assert.equal(windows.length, 2);
+  near(pass(p.pump / signal), 1, 1e-9);
+  assert.ok(pass(0.5) < 1e-9 && it.seen.top > 0);
+  it.advance(300);
+  for (const { share } of it.latest) assert.ok(Math.min(Math.abs(p.pump / share - signal), Math.abs(p.pump / share - idler)) < 1.5, `${p.pump / share} nm`);
+  // Half as many get through at half the width, for one photon as for the other
+  for (const [centre, far] of [[signal, 0.25], [idler, 0.25]]) near(Math.sqrt(filterOf({ ...p, filter: 0.5 }, signal).pass(p.pump / (centre + far))), 0.5, 0.03);
+  // The strength along the crystal reaches the camera and the map too
+  const lobes = (profile) => {
+    const q = of("ktp0", { ...matched(of("ktp0")), profile, detail: "coarse" });
+    const { signal: light, n } = camera(cutOf(q), q, hue, 4);
+    return { corner: light[0] / Math.max(...light), n, map: tuningOf(cutOf(q), q, [40, 40]).map };
+  };
+  const [even, gauss] = ["even", "gauss"].map(lobes);
+  assert.ok(gauss.corner < even.corner);
+  assert.notDeepEqual(even.map, gauss.map);
+});
+
+test("a picture is drawn again when a setting changes the crystal, and not for a setting that doesn't", () => {
+  const p = of("bbo1", { show: "tuning" });
+  const frame = (more) => new Spdc({ ...p, ...more }, { random: chance(1), hue });
+  const one = frame({});
+  const before = one.frame().id;
+  assert.ok(one.set({ ...p, rate: 2 }, ["rate"]));
+  assert.equal(one.frame().id, before);
+  assert.notEqual(frame({ angle: 30.3 }).frame().id, before);
 });
 
 test("the ring on the camera is where the crystal's ring is, above and below alike", () => {

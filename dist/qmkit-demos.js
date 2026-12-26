@@ -47402,17 +47402,19 @@ const matching = (x, profile = "even") => (profile === "gauss" ? exp((-x * x) / 
 
 const REACH = 40;
 const FINE = 0.02;
-const tables = [];
-function build() {
+const tables = {};
+/** The areas under the square of it, from 0 to each multiple of `FINE`, and the areas under those. */
+function tableOf(profile) {
+  if (tables[profile]) return tables[profile];
   const n = REACH / FINE;
   const [once, twice] = [new Float64Array(n + 2), new Float64Array(n + 2)];
   for (let i = 0; i <= n; i++) {
-    const [a, m, b] = [i * FINE, (i + 0.5) * FINE, (i + 1) * FINE].map((v) => square(sinc(v)));
+    const [a, m, b] = [i * FINE, (i + 0.5) * FINE, (i + 1) * FINE].map((v) => square(matching(v, profile)));
     once[i + 1] = once[i] + ((a + 4 * m + b) * FINE) / 6;
     // Simpson's rule again, with the half step from the parabola through the three
     twice[i + 1] = twice[i] + (FINE * (once[i] + 4 * (once[i] + ((5 * a + 8 * m - b) * FINE) / 24) + once[i + 1])) / 6;
   }
-  tables.push(once, twice);
+  return (tables[profile] = [once, twice]);
 }
 const look = (table, v) => {
   const at = v / FINE;
@@ -47420,26 +47422,26 @@ const look = (table, v) => {
   return table[i] + (at - i) * (table[i + 1] - table[i]);
 };
 /**
- * ∫ sin²u/u² du from 0 to x, which is Si(2x) − sin²x/x. With a `blur`, the mean of that over all places within so much of x. Differences of it say how bright a stretch of colours or
- * directions is, for a picture whose points are coarser than its lines.
+ * The area under the square of `matching` from 0 to x: for a crystal that is alike all along ∫ sin²u/u² du, which is Si(2x) − sin²x/x. With a `blur`, the mean of that over all places
+ * within so much of x. Differences of it say how bright a stretch of colours or directions is, for a picture whose points are coarser than its lines.
  */
-function matchingArea(x, blur = 0) {
-  if (!tables.length) build();
-  const [once, twice] = tables;
+function matchingArea(x, blur = 0, profile = "even") {
+  const [once, twice] = tableOf(profile);
   const v = Math.abs(x);
+  const [all, tail] = profile === "gauss" ? [sqrt(3 * Math.PI) / 2, 0] : [Math.PI / 2, 1 / 2]; // from 0 to the end, and what is missing at w is tail/w
   if (blur > 0.02) {
-    const all = (u) => {
+    const under = (u) => {
       const w = Math.abs(u);
-      return w < REACH ? look(twice, w) : twice[REACH / FINE] + (Math.PI / 2) * (w - REACH) - Math.log(w / REACH) / 2;
+      return w < REACH ? look(twice, w) : twice[REACH / FINE] + all * (w - REACH) - tail * Math.log(w / REACH);
     };
-    return (all(x + blur) - all(x - blur)) / (2 * blur);
+    return (under(x + blur) - under(x - blur)) / (2 * blur);
   }
-  const y = v >= REACH ? Math.PI / 2 - 1 / (2 * v) : look(once, v);
+  const y = v >= REACH ? all - tail / v : look(once, v);
   return x < 0 ? -y : y;
 }
-/** The mean of sin²x/x² between two mismatches. */
-function meanMatching(a, b) {
-  return Math.abs(b - a) < 0.05 ? square(sinc((a + b) / 2)) : (matchingArea(b) - matchingArea(a)) / (b - a);
+/** The mean of that square between two mismatches. */
+function meanMatching(a, b, profile = "even") {
+  return Math.abs(b - a) < 0.05 ? square(matching((a + b) / 2, profile)) : (matchingArea(b, 0, profile) - matchingArea(a, 0, profile)) / (b - a);
 }
 
 // --- the two photons of a pair ----------------------------------------------------------------------------------------------------
@@ -47773,19 +47775,43 @@ function matched(p) {
   return angle === null ? null : { angle: angle / DEGREE };
 }
 
+const profileOf = (p) => (poled(p) ? p.profile : "even");
 const BAND = [0.3, 0.7]; // what share of the pump's energy a photon can have and still be shown
-/** The shares of the pump's energy that get to the camera. */
-function bandOf(p) {
-  if (p.filter >= NONE) return BAND;
-  const half = min((0.85 * p.filter) / (4 * p.pump), 0.2);
-  return [0.5 - half, 0.5 + half];
-}
 const FWHM = 2 * sqrt(2 * log(2));
-const through = (p) => {
-  if (p.filter >= NONE) return () => 1;
-  const wide = p.filter / (4 * p.pump) / FWHM; // of the share
-  return (share) => exp(-(((share - 0.5) / wide) ** 2) / 2);
-};
+/**
+ * What the filter lets through: `windows` of shares of the pump's energy, and `pass(share)`, the odds that a photon with that share and its partner both get through. It is one filter
+ * in every picture, centred on the two colours of the pair that the detectors are set for, `signal` being the one in nm. For equal colours that is twice the laser's wavelength.
+ */
+function filterOf(p, signal = 2 * p.pump) {
+  if (p.filter >= NONE) return { windows: [BAND], pass: () => 1 };
+  const centres = [p.pump / signal, 1 - p.pump / signal];
+  const wide = centres.map((share) => (p.filter * share * share) / p.pump / FWHM); // a width in wavelength as one in share
+  const one = (share) => max(...centres.map((c, k) => exp(-(((share - c) / wide[k]) ** 2) / 2)));
+  const half = min(2 * max(...wide), 0.2);
+  const [a, b] = [min(...centres), max(...centres)];
+  return { windows: b - a < 2 * half ? [[a - half, b + half]] : [[a - half, a + half], [b - half, b + half]], pass: (share) => one(share) * one(1 - share) };
+}
+/** From the reddest to the bluest share that gets to the camera. */
+function bandOf(p, signal) {
+  const { windows } = filterOf(p, signal);
+  return [windows[0][0], windows[windows.length - 1][1]];
+}
+/** Those windows in some `n` steps of colour: for each its edges, and in the `cells` between them their middles and widths, against the mean width. */
+function stepsOf(p, signal, n) {
+  const { windows, pass } = filterOf(p, signal);
+  const each = Math.ceil(n / windows.length);
+  const mean = windows.reduce((sum, [a, b]) => sum + b - a, 0) / (each * windows.length);
+  return windows.map(([a, b]) => {
+    const edges = Array.from({ length: each + 1 }, (_, j) => a + ((b - a) * j) / each);
+    return {
+      edges,
+      cells: Array.from({ length: each }, (_, j) => {
+        const share = (edges[j] + edges[j + 1]) / 2;
+        return { share, wide: edges[j + 1] - edges[j], size: (weight(share) * pass(share) * (edges[j + 1] - edges[j])) / mean };
+      }),
+    };
+  });
+}
 
 /**
  * Which pair the two detectors are set for. Where the light of twice the pump's wavelength comes out in rings, they stand on opposite sides of the pump, above and below the plane of
@@ -47812,14 +47838,14 @@ function aimOf(it, p) {
 const DETAIL = { coarse: [90, 30], usual: [170, 60], fine: [260, 100] };
 const WINDOWS = [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12];
 /** How far the camera sees to each side, in degrees: enough for most of the rings. */
-function windowOf(it, p) {
+function windowOf(it, p, signal) {
   const pump = p.pump * NANO;
-  const [low, high] = p.filter >= NONE && it.signal !== it.idler ? [0.47, 0.53] : bandOf(p); // rings of type II soon leave any picture
+  const windows = p.filter >= NONE && it.signal !== it.idler ? [[0.47, 0.53]] : filterOf(p, signal).windows; // rings of type II soon leave any picture
   const most = 12 * DEGREE;
   const all = [];
-  for (let i = 0; i <= 8; i++) {
-    const signal = pump / (low + ((high - low) * (i + 0.5)) / 9);
-    for (const side of [0, PI / 2, PI]) all.push(...ring(it, { pump, signal, side, most }));
+  for (const [low, high] of windows) for (let i = 0; i <= 8; i++) {
+    const wavelength = pump / (low + ((high - low) * (i + 0.5)) / 9);
+    for (const side of [0, PI / 2, PI]) all.push(...ring(it, { pump, signal: wavelength, side, most }));
   }
   all.sort((a, b) => a - b);
   // Without rings: how far a spot reaches whose Δk·L/2 grows as q²L/(2k)
@@ -47847,81 +47873,86 @@ function lags(it, p, which) {
 /** How much light of a colour each bit of the screen gets, but for the matching: ω₁ω₂ for the pair and (ω/c)² for the bit's share of directions. */
 const weight = (share) => share ** 3 * (1 - share);
 
-/** What a camera far behind the crystal sees: for each kind of photon the light at each point, and in `rgb` its colours, `hue(u)` for u from −1 to 1 across the band. */
-function camera(it, p, hue, wide) {
+/**
+ * What a camera far behind the crystal sees: for each kind of photon the light at each point, and in `rgb` its colours, `hue(u)` for u from −1 to 1 across the band. `signal` is what the
+ * filter is centred on, in nm.
+ */
+function camera(it, p, hue, wide, signal) {
   const [n, CELLS] = DETAIL[p.detail];
-  const [low, high] = bandOf(p);
-  const pass = through(p);
+  const profile = profileOf(p);
+  const [low, high] = bandOf(p, signal);
+  const steps = stepsOf(p, signal, CELLS);
+  const colours = steps.map(({ cells }) => cells.map(({ share }) => hue((2 * (share - low)) / (high - low) - 1)));
   const kinds = it.signal === it.idler ? ["signal"] : ["signal", "idler"];
-  const edge = (j) => low + ((high - low) * j) / CELLS;
-  const cells = Array.from({ length: CELLS }, (_, j) => {
-    const share = edge(j + 0.5);
-    return { size: weight(share) * pass(share) * pass(1 - share), rgb: hue((2 * (j + 0.5)) / CELLS - 1) };
-  });
   const rgb = new Float32Array(3 * n * n);
   const out = {};
   const reach = sin(wide * DEGREE);
   const at = (i) => ((2 * (i + 0.5)) / n - 1) * reach;
   for (const kind of kinds) {
     const of = lags(it, p, kind);
-    const maps = Array.from({ length: CELLS + 1 }, (_, j) => of(edge(j)));
     const light = (out[kind] = new Float64Array(n * n));
-    // The picture is the same above and below the plane of the optic axis
-    let above = null;
-    for (let b = 0; b < n / 2; b++) {
-      const row = [];
-      let left = null;
-      for (let a = 0; a < n; a++) {
-        const here = new Float64Array(CELLS + 1);
-        for (let j = 0; j <= CELLS; j++) here[j] = maps[j](at(a), at(b));
-        row.push(here);
-        const [x, y] = [left ?? here, above?.[a] ?? here];
-        // As coarse as the picture is: blurred over the directions of the point, and summed over the colours of each cell
-        const blur = (j) => 0.5 * (abs(here[j] - x[j]) + abs(here[j] - y[j]));
-        let [sum, near, last] = [0, blur(0), 0];
-        last = matchingArea(here[0], near);
-        const [m, m2] = [3 * (b * n + a), 3 * ((n - 1 - b) * n + a)];
-        for (let j = 0; j < CELLS; j++) {
-          near = blur(j + 1);
-          const next = matchingArea(here[j + 1], near);
-          const over = here[j + 1] - here[j];
-          const middle = (here[j] + here[j + 1]) / 2;
-          const v = cells[j].size * (abs(over) > 0.05 ? max((next - last) / over, 0) : meanMatching(middle - near, middle + near));
-          last = next;
-          sum += v;
-          if (v < 1e-7) continue;
-          for (let k = 0; k < 3; k++) {
-            rgb[m + k] += v * cells[j].rgb[k];
-            rgb[m2 + k] += v * cells[j].rgb[k];
+    steps.forEach(({ edges, cells }, k) => {
+      const maps = edges.map(of);
+      const E = edges.length;
+      // The picture is the same above and below the plane of the optic axis
+      let above = null;
+      for (let b = 0; b < n / 2; b++) {
+        const row = [];
+        let left = null;
+        for (let a = 0; a < n; a++) {
+          const here = new Float64Array(E);
+          for (let j = 0; j < E; j++) here[j] = maps[j](at(a), at(b));
+          row.push(here);
+          const [x, y] = [left ?? here, above?.[a] ?? here];
+          // As coarse as the picture is: blurred over the directions of the point, and summed over the colours of each cell
+          const blur = (j) => 0.5 * (abs(here[j] - x[j]) + abs(here[j] - y[j]));
+          let [sum, near] = [0, blur(0)];
+          let last = matchingArea(here[0], near, profile);
+          const [m, m2] = [3 * (b * n + a), 3 * ((n - 1 - b) * n + a)];
+          for (let j = 0; j < cells.length; j++) {
+            near = blur(j + 1);
+            const next = matchingArea(here[j + 1], near, profile);
+            const over = here[j + 1] - here[j];
+            const middle = (here[j] + here[j + 1]) / 2;
+            const v = cells[j].size * (abs(over) > 0.05 ? max((next - last) / over, 0) : meanMatching(middle - near, middle + near, profile));
+            last = next;
+            sum += v;
+            if (v < 1e-7) continue;
+            for (let i = 0; i < 3; i++) {
+              rgb[m + i] += v * colours[k][j][i];
+              rgb[m2 + i] += v * colours[k][j][i];
+            }
           }
+          light[b * n + a] += sum;
+          left = here;
         }
-        light[b * n + a] = light[(n - 1 - b) * n + a] = sum;
-        left = here;
+        above = row;
       }
-      above = row;
-    }
+    });
+    for (let b = 0; b < n / 2; b++) for (let a = 0; a < n; a++) light[(n - 1 - b) * n + a] = light[b * n + a];
   }
   let top = 0;
   for (const kind of kinds) for (const v of out[kind]) top = max(top, v);
   return { n, wide, kinds, rgb, top, ...out };
 }
 
-/** Draws pairs for the camera: where the signal goes and with which colour, from the light it gets, and the idler from what the pump has left over. */
-function throwerOf(it, p, seen, random) {
-  const { n, wide, signal: light } = seen;
-  const CELLS = DETAIL[p.detail][1];
-  const sums = new Float64Array(n * n);
+/**
+ * Draws pairs for the camera, all of which at least one photon lands in the picture: a photon from the light that the picture gets, with a colour, and its partner from what the pump has left
+ * over. A pair that lands with both photons could be drawn from either, so half of those are drawn again.
+ */
+function throwerOf(it, p, seen, random, signal) {
+  const { n, wide, kinds } = seen;
+  const profile = profileOf(p);
+  const sums = new Float64Array(kinds.length * n * n);
   let all = 0;
-  for (let i = 0; i < light.length; i++) sums[i] = all += light[i];
+  kinds.forEach((kind, k) => seen[kind].forEach((v, i) => (sums[k * n * n + i] = all += v)));
   if (!(all > 0)) return null;
-  const [low, high] = bandOf(p);
-  const pass = through(p);
-  const of = lags(it, p, "signal");
-  const maps = Array.from({ length: CELLS + 1 }, (_, j) => of(low + ((high - low) * j) / CELLS));
+  const steps = stepsOf(p, signal, DETAIL[p.detail][1]);
+  const maps = kinds.map((kind) => steps.map(({ edges }) => edges.map(lags(it, p, kind))));
   const reach = sin(wide * DEGREE);
   const [omega, spot] = [turn(p.pump * NANO), p.waist];
   const normal = () => sqrt(-2 * log(1 - random())) * cos(2 * PI * random());
-  return () => {
+  const draw = () => {
     const u = random() * all;
     let [a, b] = [0, sums.length - 1];
     while (a < b) {
@@ -47929,24 +47960,33 @@ function throwerOf(it, p, seen, random) {
       if (sums[m] <= u) a = m + 1;
       else b = m;
     }
+    const kind = floor(a / (n * n));
+    a -= kind * n * n;
     const x = ((2 * ((a % n) + random())) / n - 1) * reach;
     const y = ((2 * (floor(a / n) + random())) / n - 1) * reach;
     const parts = [];
     let sum = 0;
-    let last = maps[0](x, y);
-    for (let j = 0; j < CELLS; j++) {
-      const next = maps[j + 1](x, y);
-      const share = low + ((high - low) * (j + 0.5)) / CELLS;
-      sum += weight(share) * pass(share) * pass(1 - share) * meanMatching(last, next);
-      parts.push(sum);
-      last = next;
-    }
+    steps.forEach(({ cells }, k) => {
+      let last = maps[kind][k][0](x, y);
+      cells.forEach((cell, j) => {
+        const next = maps[kind][k][j + 1](x, y);
+        parts.push([(sum += cell.size * meanMatching(last, next, profile)), cell]);
+        last = next;
+      });
+    });
     const v = random() * sum;
-    const j = max(0, parts.findIndex((s) => s >= v));
-    const share = low + ((high - low) * (j + random())) / CELLS;
-    // The pump is a beam as wide as its waist, so it is not all one direction, and the idler has that too
+    const cell = (parts.find(([s]) => s >= v) ?? parts[parts.length - 1])[1];
+    const share = cell.share + (random() - 0.5) * cell.wide;
+    // The pump is a beam as wide as its waist, so it is not all one direction, and the partner has that too
     const [q, r] = [(share * omega) / LIGHT, ((1 - share) * omega) / LIGHT];
-    return { share, x: x / reach, y: y / reach, X: (-q * x + normal() / spot) / r / reach, Y: (-q * y + normal() / spot) / r / reach };
+    const [X, Y] = [x, y].map((v) => (-q * v + normal() / spot) / r / reach);
+    return kind ? { share: 1 - share, x: X, y: Y, X: x / reach, Y: y / reach } : { share, x: x / reach, y: y / reach, X, Y };
+  };
+  const inside = (x, y) => abs(x) < 1 && abs(y) < 1;
+  return () => {
+    let pair = draw();
+    while (inside(pair.x, pair.y) && inside(pair.X, pair.Y) && random() < 0.5) pair = draw();
+    return pair;
   };
 }
 
@@ -47964,6 +48004,7 @@ function tuningRange(p) {
 }
 /** How much of each colour comes out straight ahead at each place of the knob, and at the present one how much at each angle and straight ahead. Rows go from blue to red. */
 function tuningOf(it, p, [columns, rows] = [260, 240]) {
+  const profile = profileOf(p);
   const pump = p.pump * NANO;
   const omega = turn(pump);
   const knob = knobOf(p);
@@ -47992,10 +48033,10 @@ function tuningOf(it, p, [columns, rows] = [260, 240]) {
   const flip = (a, j) => a[rows - j];
   for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) {
     const four = [lagAt[i][j], lagAt[i][j + 1], lagAt[i + 1][j], lagAt[i + 1][j + 1]];
-    let v = meanMatching(min(...four), max(...four));
+    let v = meanMatching(min(...four), max(...four), profile);
     if (!same) {
       const back = [flip(lagAt[i], j), flip(lagAt[i], j + 1), flip(lagAt[i + 1], j), flip(lagAt[i + 1], j + 1)];
-      v += meanMatching(min(...back), max(...back));
+      v += meanMatching(min(...back), max(...back), profile);
     }
     map[j * columns + i] = v;
   }
@@ -48009,11 +48050,11 @@ function tuningOf(it, p, [columns, rows] = [260, 240]) {
     const grid = maps.map((f) => Float64Array.from({ length: columns + 1 }, (_, i) => f(x(i), 0)));
     for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) {
       const four = [grid[j][i], grid[j][i + 1], grid[j + 1][i], grid[j + 1][i + 1]];
-      fan[j * columns + i] += meanMatching(min(...four), max(...four));
+      fan[j * columns + i] += meanMatching(min(...four), max(...four), profile);
     }
   }
   const lag = straight(it, it.order(pump));
-  const line = Float64Array.from({ length: rows }, (_, j) => meanMatching(lag[j], lag[j + 1]) + (same ? 0 : meanMatching(flip(lag, j), flip(lag, j + 1))));
+  const line = Float64Array.from({ length: rows }, (_, j) => meanMatching(lag[j], lag[j + 1], profile) + (same ? 0 : meanMatching(flip(lag, j), flip(lag, j + 1), profile)));
   return { columns, rows, knob, from, to, reach, map, fan, most, line };
 }
 
@@ -48021,7 +48062,7 @@ function tuningOf(it, p, [columns, rows] = [260, 240]) {
 const JOINT = 96;
 const optionsOf = (p, aim) => ({
   pump: p.pump * NANO, width: pulsed(p) ? p.bandwidth * NANO : 1e-9, length: p.length * MILLI, signal: aim.signal, q: aim.q,
-  filter: p.filter >= NONE ? Infinity : p.filter * NANO, profile: poled(p) ? p.profile : "even",
+  filter: p.filter >= NONE ? Infinity : p.filter * NANO, profile: profileOf(p),
 });
 function jointOf(it, p, aim) {
   const options = optionsOf(p, aim);
@@ -48051,9 +48092,9 @@ function dipOf(it, p, aim) {
 function jointWidth(it, p, aim) {
   const pair = pairOf(it, optionsOf(p, aim));
   // The half width at half height, by steps that grow
-  const top = matching(pair.lag(pair.s0, pair.i0)) ** 2 || 1;
+  const top = matching(pair.lag(pair.s0, pair.i0), pair.profile) ** 2 || 1;
   let v = 1e-6;
-  while (v < 0.5 && matching(pair.lag(pair.s0 + v, pair.i0 - v)) ** 2 * exp(-((v / pair.fs) ** 2)) > top / 2) v *= 1.08;
+  while (v < 0.5 && matching(pair.lag(pair.s0 + v, pair.i0 - v), pair.profile) ** 2 * exp(-((v / pair.fs) ** 2)) > top / 2) v *= 1.08;
   return v;
 }
 
@@ -48105,7 +48146,9 @@ const ANGLES = 37;
 const SWEEP = 14; // seconds for the second polariser to turn by half a circle
 const LOOK = ["exposure", "paint", "rate"];
 
+let count = 0;
 class Spdc {
+  id = ++count; // another for every crystal and laser, by which a picture knows that it has to be drawn again
   due = 0;
   n = 0;
   constructor(params, { random = Math.random, hue }) {
@@ -48116,8 +48159,8 @@ class Spdc {
     this.latest = [];
     const { show } = params;
     if (show === "rings") {
-      this.seen = camera(this.it, params, hue, params.zoom === "auto" ? windowOf(this.it, params) : Number(params.zoom));
-      this.throw = throwerOf(this.it, params, this.seen, random);
+      this.seen = camera(this.it, params, hue, params.zoom === "auto" ? windowOf(this.it, params, this.told.signal) : Number(params.zoom), this.told.signal);
+      this.throw = throwerOf(this.it, params, this.seen, random, this.told.signal);
       const points = this.seen.n ** 2;
       this.shots = new Float32Array(3 * points);
       this.kinds = [new Float32Array(points), new Float32Array(points)];
@@ -48138,7 +48181,7 @@ class Spdc {
     const { it, aim, params: p } = this;
     const pump = p.pump * NANO;
     const lag = (it.mismatch(turn(pump), turn(2 * pump)) * p.length * MILLI) / 2;
-    const out = { lag, share: matching(lag, poled(p) ? p.profile : "even") ** 2, matched: Boolean(aim), walkOff: it.walkOff(it.pump, pump) / DEGREE };
+    const out = { lag, share: matching(lag, profileOf(p)) ** 2, matched: Boolean(aim), walkOff: it.walkOff(it.pump, pump) / DEGREE };
     const { from, to } = it.of;
     out.beyond = pump < from || Boolean(aim && 1 / (1 / pump - 1 / aim.signal) > to);
     if (!aim) return out;
@@ -48147,7 +48190,7 @@ class Spdc {
     out.width = (jointWidth(it, p, aim) * 2 * aim.signal ** 2) / (2 * PI * LIGHT) / NANO;
     const delay = (it.groupIndex(it.signal, aim.signal) - it.groupIndex(it.idler, idler)) / LIGHT;
     out.delay = delay * p.length * MILLI;
-    if (it.of.d && !aim.angle) {
+    if (it.of.d && !aim.angle && profileOf(p) === "even") {
       const power = p.power * 1e-3;
       out.rate = rate(it, { pump, length: p.length * MILLI, power, waist: p.waist, signal: aim.signal, filter: p.filter >= NONE ? Infinity : p.filter * NANO });
       out.each = pulsed(p) ? out.rate / (p.repetition * 1e6) : out.rate * 1e-9; // pairs in a pulse, or in a nanosecond
@@ -48180,7 +48223,7 @@ class Spdc {
     const pair = this.throw();
     const every = max(1, Math.ceil(this.params.rate / 2));
     if (this.n % every === 0) this.latest = [...this.latest.slice(-2), { n: this.n, ...pair }];
-    const [low, high] = bandOf(this.params);
+    const [low, high] = bandOf(this.params, this.told.signal);
     const PIXELS = this.seen.n;
     [[pair.x, pair.y, pair.share], [pair.X, pair.Y, 1 - pair.share]].forEach(([x, y, share], k) => {
       const [a, b] = [floor(((x + 1) / 2) * PIXELS), floor(((y + 1) / 2) * PIXELS)];
@@ -48211,11 +48254,11 @@ class Spdc {
     if (this.random() < chance) this.each[bin][1]++;
   }
   frame() {
-    const { n, told, latest, seen, shots, kinds, landed, tuning, joint: f, dip, dots, twins, each } = this;
-    return { n, told, latest, seen, shots, kinds, landed, tuning, joint: f, dip, dots, twins, each, bin: twins ? this.bin : 0, alive: Boolean(this.throw) };
+    const { id, n, told, latest, seen, shots, kinds, landed, tuning, joint: f, dip, dots, twins, each } = this;
+    return { id, n, told, latest, seen, shots, kinds, landed, tuning, joint: f, dip, dots, twins, each, bin: twins ? this.bin : 0, alive: Boolean(this.throw) };
   }
 }
-return { DEGREE, SOURCES, NONE, poled, typeOf, pulsed, limitsOf, cutOf, matched, bandOf, aimOf, DETAIL, windowOf, camera, throwerOf, knobOf, tuningRange, tuningOf, JOINT, optionsOf, jointOf, dipOf, twinsOf, bothPass, bellOf, ANGLES, Spdc };
+return { DEGREE, SOURCES, NONE, poled, typeOf, pulsed, limitsOf, cutOf, matched, filterOf, bandOf, aimOf, DETAIL, windowOf, camera, throwerOf, knobOf, tuningRange, tuningOf, JOINT, optionsOf, jointOf, dipOf, twinsOf, bothPass, bellOf, ANGLES, Spdc };
 })();
 
 // demos/parts/spdc-view.js
@@ -48299,7 +48342,7 @@ function crystal(c, { frame, params: p, theme, t, hands, keep }, box) {
   const out = [cx + wide / 2, cy];
   const long = x + w - out[0];
   if (told.matched) {
-    const band = bandOf(p);
+    const band = bandOf(p, told.signal);
     const place = (l) => (2 * (p.pump / l - band[0])) / (band[1] - band[0]) - 1;
     const lean = max(min(6 * told.angle * DEGREE, 0.6), told.angle ? 0.1 : 0.05);
     [[told.signal, -1], [told.idler, 1]].forEach(([l, side]) => {
@@ -48437,8 +48480,7 @@ function squareIn([x, y, w, h], { beside = 8, under = 34, over = TITLE } = {}) {
   const side = max(40, min(w - beside - 6, h - over - under));
   return [x + beside + (w - beside - 6 - side) / 2, y + over + (h - over - under - side) / 2, side];
 }
-function colourBar(c, theme, p, [x, y, w]) {
-  const [low, high] = bandOf(p);
+function colourBar(c, theme, p, [low, high], [x, y, w]) {
   const n = 60;
   for (let i = 0; i < n; i++) {
     c.fillStyle = ink(hue(1 - (2 * (i + 0.5)) / n));
@@ -48468,7 +48510,7 @@ function rings(c, { frame, params: p, theme, t, keep, still }, box) {
   // What counts as bright: for a long exposure its brightest point, and for single photons what a point of the picture would have on average, or a single one
   const top = long ? 0.55 * seen.top : max(1, (3 * landed) / 4000);
   pixels(c, {
-    width: seen.n, height: seen.n, at: [x, y, side, side], smooth: long, keep: (keep.camera ??= {}), key: long ? `${p.paint} ${theme.name}` : null,
+    width: seen.n, height: seen.n, at: [x, y, side, side], smooth: long, keep: (keep.camera ??= {}), key: long ? `${frame.id} ${p.paint} ${theme.name}` : null,
     fill: (data) => {
       for (let i = 0; i < seen.n ** 2; i++) {
         for (let k = 0; k < 3; k++) {
@@ -48495,7 +48537,7 @@ function rings(c, { frame, params: p, theme, t, keep, still }, box) {
     if (!a) continue;
     const [one, other] = [at(it.x, it.y), at(it.X, it.Y)];
     polyline(c, [one, other], NIGHT.white, 1.1 * a, [3, 4]);
-    const [low, high] = bandOf(p);
+    const [low, high] = bandOf(p, frame.told.signal);
     [[one, it.share], [other, 1 - it.share]].forEach(([q, share], k) => {
       const colour = apart ? pair[k] : hue(((share - low) / (high - low)) * 2 - 1);
       disc(c, ...q, 5.5, ink(colour, a), `rgb(255 255 255 / ${a})`, 1.5);
@@ -48512,7 +48554,7 @@ function rings(c, { frame, params: p, theme, t, keep, still }, box) {
       c.fillText(words, left + 14, y + side + 16);
       left += c.measureText(words).width + 28;
     });
-  } else colourBar(c, theme, p, [x, y + side + 7, side]);
+  } else colourBar(c, theme, p, bandOf(p, frame.told.signal), [x, y + side + 7, side]);
 }
 /** What the polarisations of signal and idler are called. */
 const poles = (p) => (typeOf(p) === "II" ? (poled(p) ? ["horizontal", "vertical"] : ["extraordinary", "ordinary"]) : typeOf(p) === "I" ? ["ordinary", "ordinary"] : ["vertical", "vertical"]);
@@ -48543,7 +48585,7 @@ function tuning(c, { frame, params: p, theme, keep }, box) {
   const stretched = (j) => hue(1 - (2 * (j + 0.5)) / it.rows);
   const tone = it.reach < 0.1 ? stretched : colour;
   const show = (data, box2, key) => pixels(c, {
-    width: it.columns, height: it.rows, at: box2, keep: (keep[key] ??= {}), key: theme.name,
+    width: it.columns, height: it.rows, at: box2, keep: (keep[key] ??= {}), key: `${frame.id} ${theme.name}`,
     fill: (out) => {
       for (let j = 0; j < it.rows; j++) {
         const rgb = tone(j);
@@ -48629,7 +48671,7 @@ function joint(c, { frame, params: p, theme, keep }, box) {
   const n = f.n;
   const top = max(...f.f.map(abs));
   pixels(c, {
-    width: n, height: n, at: [x, y, side, side], keep: (keep.joint ??= {}), key: theme.name,
+    width: n, height: n, at: [x, y, side, side], keep: (keep.joint ??= {}), key: `${frame.id} ${theme.name}`,
     fill: (data) => {
       const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
       for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
@@ -48943,9 +48985,9 @@ const it_ = define({
     ["Turn it, heat it, flip it", "In BBO and KDP the laser has the polarisation whose speed depends on the angle to the optic axis, so turning the crystal sets it. In KTP and lithium niobate the sign of the crystal's response is flipped every few micrometres, just when the light has got out of step. Warmth then does the fine tuning."],
     ["Types", "In type 0 all three waves have the same polarisation. In type I the pair has the other one than the laser. In type II the two photons have one each."],
     ["The rings", "Each point adds up all colours that reach it, with plane waves for the laser. For type II the ring of the extraordinary light leans towards the optic axis, which here lies in the horizontal plane. In “Photon by photon” each dot is drawn from the same odds, and its partner a moment later on the other side, blurred by the spread of directions in the laser's beam."],
-    ["The detectors", "For the joint spectrum and the polarisations two detectors stand where the pairs of equal colours go: on opposite sides, above and below the laser, if there is a ring, and otherwise straight ahead."],
+    ["The detectors", "For the joint spectrum and the polarisations two detectors stand where the pairs of equal colours go: on opposite sides, above and below the laser, if there is a ring, and otherwise straight ahead. The filter is centred on the two colours of that pair, in every picture."],
     ["Which came first", "In type II one photon is faster. A pair is born anywhere in the crystal, so the head start is anything from nothing to the whole length's worth. A second crystal of half the length, turned by 90°, moves the middle of that to 0, and then both stories look alike."],
-    ["How many pairs", "For the poled crystals the number is worked out for a laser and a collected beam that stay as narrow as they are all through the crystal, from a published formula that agreed within 1% to a third with three measurements. For the rings of BBO no such number is given."],
+    ["How many pairs", "For the poled crystals the number is worked out for a laser and a collected beam that stay as narrow as they are all through the crystal, from a published formula that agreed within 1% to a third with three measurements. For the rings of BBO no such number is given, nor for a strength that rises and falls."],
     ["What the model leaves out", "One pair at a time: the more power, the more often two pairs come at once, and at very high power the light is squeezed light and not pairs. The crystal has no losses and no reflections. Its response has the same strength in all directions shown. Focusing, and the walk-off that makes rings patchy in thick crystals, are left out of the pictures."],
     ["Where the numbers come from", "Refractive indices: BBO from Tamošauskas and others (2018), KDP from Zernike (1964), KTP from Kato and Takaoka (2002) with Emanueli and Arie (2003) for warmth, lithium niobate with 5% magnesium oxide from Gayer and others (2008). Other published formulas for the same crystals move a matching temperature by some 10 to 30 °C. So a real crystal is tuned until it works."],
   ],

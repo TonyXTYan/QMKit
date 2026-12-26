@@ -140,6 +140,12 @@ test("areas under sin²x/x², with and without blur", () => {
     const mean = Array.from({ length: 400 }, (_, i) => X.matchingArea(x - blur + (2 * blur * (i + 0.5)) / 400)).reduce((s, v) => s + v) / 400;
     near(X.matchingArea(x, blur), mean, 3e-5);
   }
+  const g = (x) => X.matching(x, "gauss") ** 2;
+  const under = (a, b, n = 4000) => Array.from({ length: n }, (_, i) => g(a + ((b - a) * (i + 0.5)) / n)).reduce((s, v) => s + v) * ((b - a) / n);
+  for (const x of [0.4, -2, 7]) near(X.matchingArea(x, 0, "gauss"), under(0, x), 1e-6);
+  near(X.matchingArea(500, 0, "gauss"), Math.sqrt(3 * Math.PI) / 2, 1e-9);
+  near(X.matchingArea(41, 3, "gauss"), Math.sqrt(3 * Math.PI) / 2, 1e-9);
+  near(X.meanMatching(-1, 2, "gauss"), under(-1, 2) / 3, 1e-6);
   near(X.meanMatching(1, 4), sum(1, 4) / 3, 1e-6);
   near(X.meanMatching(2, 2.01), f(2.005), 1e-9);
   near(X.matching(1.3, "gauss"), Math.exp((-1.3 * 1.3) / 6), 1e-15);
