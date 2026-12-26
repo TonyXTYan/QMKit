@@ -226,6 +226,10 @@ oscillations, Bragg pulses, Bell's inequality and two photons at a mirror.
 
 [FluidFaces](QMKitChecks/FluidFaces.lean), [FluidWalk](QMKitChecks/FluidWalk.lean) and [FluidTracks](QMKitChecks/FluidTracks.lean) follow the phase samples all the way to the ordered paths. The [comparison](bridge/check_tracks.py) checks the complete result against Python, including the coordinates of every masked and ambiguous cell. It also checks the locator on affine fields with either orientation.
 
+[FluidStability](QMKitChecks/FluidStability.lean) tests whether each visible edge stays clear of a half turn after allowing for phase error at both ends and rounding in both subtractions. An accepted stack keeps the same ordered result even if a phase wraps. The missing samples must stay missing and all other samples must stay visible.
+
+[FluidInclusion](QMKitChecks/FluidInclusion.lean) starts at the clipped centre and tests whether a square around it lies in the cell and admits a contraction. It bounds the first step and the derivative of the correction across the square. The caller supplies bounds on the field error at the centre and the derivative error on the square. [The comparisons](bridge/check_stability.py) exercise both tests, including curved fields whose corner readings agree with an affine field.
+
 Three further checks explore what a measurement can establish. These are Lean models and experiments in the bridge.
 
 - [FluidEvents](QMKitChecks/FluidEvents.lean) looks for a turn in time with evidence on both sides. Independent counts and a continuous fold parameter can then place a contact between two sections.
@@ -257,6 +261,7 @@ lake exe cache get                        # Mathlib, already built; without it t
 lake build
 lake env python3 bridge/check_core.py --lean  # synthetic moving zeros and rational decisions, with NumPy
 lake env python3 bridge/check_rounded.py       # rounded replay and boundary cases
+lake env python3 bridge/check_stability.py     # phase errors and squares around fitted centres
 lake env python3 bridge/check_tracks.py        # ordered paths, masks and four-corner fits
 lake env python3 bridge/check_observation.py   # calibrated pairs of intensity images
 lake env lean scripts/CheckAxioms.lean    # fails on `sorry` or any axiom beyond Lean's three standard ones

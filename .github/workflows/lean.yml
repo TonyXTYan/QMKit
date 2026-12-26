@@ -51,4 +51,5 @@ jobs:
           lake env python bridge/check_core.py --lean
           lake env python bridge/check_rounded.py
           lake env python bridge/check_tracks.py
+          lake env python bridge/check_stability.py
           lake env python bridge/check_observation.py
