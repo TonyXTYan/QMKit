@@ -90,7 +90,7 @@ function madgraph(ins, outs, { E, k, ...it }) {
   return lines.map((line) => line.trimEnd()).join("\n") + "\n";
 }
 /** In how many orders the lines that go out are the same. MadGraph divides by it. */
-const share = (outs) => outs.reduce((n, c, i) => n * outs.slice(0, i + 1).filter((d) => d === c).length, 1);
+export const share = (outs) => outs.reduce((n, c, i) => n * outs.slice(0, i + 1).filter((d) => d === c).length, 1);
 /** How two particles meet in it, and what the lab leaves out of the rate, if anything. Only for a rate that the lab has: with three or more going out some are infinite without cuts, and it works out none. */
 function run(ins, outs, { momenta, cut }) {
   if (ins.length === 1) return [];

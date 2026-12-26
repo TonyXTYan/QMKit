@@ -43020,13 +43020,12 @@ function handoff(program, ins, outs, { E = null, angle = PI / 3 } = {}) {
     says: SAYS[program][+(program === "madgraph" ? rateIn(it) === null : ins.length + outs.length > 4)],
   };
 }
-return { PROGRAMS, plainly, expected, fits, madName, madCard, madProcess, artName, handoff };
+return { PROGRAMS, plainly, expected, fits, madName, madCard, madProcess, share, artName, handoff };
 })();
 
 // demos/parts/handoff-view.js
 const m_demos_parts_handoff_view_js = (() => {
-// Under the settings of demos/standard-model.js: the reaction on the board as a file for other programs, to copy or to save. What stands in it is worked out in handoff.js.
-// Only the site calls this.
+// The inside of calculators.js: the reaction on the board as a file for other programs, to copy or to save. What stands in it is worked out in handoff.js.
 
 const { make, put } = m_demos_kit_controls_js;
 const { PROGRAMS, handoff } = m_demos_parts_handoff_js;
@@ -43037,10 +43036,9 @@ const button = (parent, text, press) => {
   b.addEventListener("click", press);
   return b;
 };
-function calculators(view, parent) {
-  const box = make("details", "calculators bench", parent);
-  make("summary", "", box, "Check it in another calculator");
-  const inner = make("div", "rows", box);
+
+/** Fills `inner`, which lies in the part `box` that opens and closes. */
+function fill(view, box, inner) {
   const row = make("div", "line", inner);
   const pick = make("select", "", row);
   pick.setAttribute("aria-label", "Program");
@@ -43069,10 +43067,8 @@ function calculators(view, parent) {
 
   let was = "";
   const show = () => {
-    const { frame, params } = view.shown ?? {};
-    const sandbox = Boolean(frame) && (params.view === "sandbox" || Boolean(frame.book));
-    box.hidden = !sandbox;
-    if (!sandbox || !box.open) return;
+    const { frame } = view.shown ?? {};
+    if (!frame || box.hidden || !box.open) return;
     const it = frame.numbers;
     const key = it ? `${pick.value} ${it.codes} ${frame.of} ${it.E} ${it.angle}` : `${pick.value} none`;
     if (key === was) return;
@@ -43088,6 +43084,49 @@ function calculators(view, parent) {
   };
   pick.addEventListener("change", show);
   box.addEventListener("toggle", show);
+  view.on("frame", show);
+  show();
+}
+return { fill };
+})();
+
+// demos/parts/handoff-later.js
+const m_demos_parts_handoff_later_js = (() => {
+const it = m_demos_parts_handoff_view_js;
+const inside = async () => it;
+return { inside };
+})();
+
+// demos/parts/calculators.js
+const m_demos_parts_calculators_js = (() => {
+// Under the settings of demos/standard-model.js: a part to open, for taking the reaction on the board to another program. handoff-view.js fills it.
+// Only the site calls this.
+
+const { make, put } = m_demos_kit_controls_js;
+const { inside } = m_demos_parts_handoff_later_js;
+
+function calculators(view, parent) {
+  const box = make("details", "calculators bench", parent);
+  make("summary", "", box, "Check it in another calculator");
+  const inner = make("div", "rows", box);
+  const words = make("p", "key", inner);
+  words.setAttribute("role", "status");
+  let asked = false;
+  box.addEventListener("toggle", async () => {
+    if (!box.open || asked) return;
+    asked = true;
+    try {
+      const { fill } = await inside();
+      words.remove();
+      fill(view, box, inner);
+    } catch {
+      put(words, "This part could not be fetched. Load the page again to try once more.");
+    }
+  });
+  const show = () => {
+    const { frame, params } = view.shown ?? {};
+    box.hidden = !frame || (params.view !== "sandbox" && !frame.book);
+  };
   view.on("frame", show);
   show();
 }
@@ -46553,7 +46592,7 @@ const { GOALS, boardFor, counts, cut, goalOf, join, laidOut, moved, reachOut, re
 const { OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, lightArrows, lightCurve, momentGaps, moment, namesIn, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf } = m_demos_parts_collisions_js;
 const { ALL, CLASSICS, LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, starsIn, startOf } = m_demos_parts_diagram_levels_js;
 const { handsOf, numberRows, numbersOf, spinWords, spinsOf } = m_demos_parts_diagram_numbers_js;
-const { calculators } = m_demos_parts_handoff_view_js;
+const { calculators } = m_demos_parts_calculators_js;
 const { termsOf } = m_demos_parts_diagram_equation_js;
 const { needed } = m_demos_parts_lagrangian_js;
 const { termsHand, withTerms } = m_demos_parts_lagrangian_view_js;

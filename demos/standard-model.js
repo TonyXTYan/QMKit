@@ -14,7 +14,7 @@ import {
 } from "./parts/collisions.js";
 import { ALL, CLASSICS, LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, starsIn, startOf } from "./parts/diagram-levels.js";
 import { handsOf, numberRows, numbersOf, spinWords, spinsOf } from "./parts/diagram-numbers.js";
-import { calculators } from "./parts/handoff-view.js";
+import { calculators } from "./parts/calculators.js";
 import { termsOf } from "./parts/diagram-equation.js";
 import { needed } from "./parts/lagrangian.js";
 import { termsHand, withTerms } from "./parts/lagrangian-view.js";

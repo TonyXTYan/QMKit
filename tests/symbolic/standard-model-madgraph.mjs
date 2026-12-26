@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { expected, madCard, madProcess } from "../../demos/parts/handoff.js";
+import { expected, madCard, madProcess, share } from "../../demos/parts/handoff.js";
 import { GOALS } from "../../demos/parts/feynman-sandbox.js";
 import { helicities, reactionOf, squared, total } from "../../demos/parts/feynman.js";
 import { CKM, MZ, kindOf, strong } from "../../demos/parts/standard-model.js";
@@ -99,10 +99,9 @@ async function hold(c) {
   await run("make", [], { cwd: join(base, "Source/MODEL"), maxBuffer: 1e8 });
   await run("make", ["check"], { cwd: sub, maxBuffer: 1e8 });
   const said = execFileSync("./check", { cwd: sub, input: momenta.map((p) => p.map((v) => v.toExponential(16)).join(" ")).join("\n") + "\n", encoding: "utf8" }).replaceAll("D", "E").split("\n").map((l) => l.trim().split(/\s+/));
-  const alike = Object.values(outs.reduce((n, x) => ({ ...n, [x]: (n[x] ?? 0) + 1 }), {})).reduce((a, n) => a * [1, 1, 2, 6][n], 1);
   const number = (v) => +v.replace(/^([-+]?[\d.]+)([-+]\d+)$/, "$1e$2"); // Fortran leaves out the E before three digits
   const rows = said.filter((r) => r[0] === "ONE");
-  const theirs = new Map(rows.map((r) => [r.slice(1, -1).join(" "), number(r.at(-1)) * alike]));
+  const theirs = new Map(rows.map((r) => [r.slice(1, -1).join(" "), number(r.at(-1)) * share(outs)]));
   const list = new Map();
   for (const hels of theirs.keys()) {
     const h = hels.split(" ").map(Number);

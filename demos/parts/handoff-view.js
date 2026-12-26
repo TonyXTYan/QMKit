@@ -1,5 +1,4 @@
-// Under the settings of demos/standard-model.js: the reaction on the board as a file for other programs, to copy or to save. What stands in it is worked out in handoff.js.
-// Only the site calls this.
+// The inside of calculators.js: the reaction on the board as a file for other programs, to copy or to save. What stands in it is worked out in handoff.js.
 
 import { make, put } from "../kit/controls.js";
 import { PROGRAMS, handoff } from "./handoff.js";
@@ -10,10 +9,9 @@ const button = (parent, text, press) => {
   b.addEventListener("click", press);
   return b;
 };
-export function calculators(view, parent) {
-  const box = make("details", "calculators bench", parent);
-  make("summary", "", box, "Check it in another calculator");
-  const inner = make("div", "rows", box);
+
+/** Fills `inner`, which lies in the part `box` that opens and closes. */
+export function fill(view, box, inner) {
   const row = make("div", "line", inner);
   const pick = make("select", "", row);
   pick.setAttribute("aria-label", "Program");
@@ -42,10 +40,8 @@ export function calculators(view, parent) {
 
   let was = "";
   const show = () => {
-    const { frame, params } = view.shown ?? {};
-    const sandbox = Boolean(frame) && (params.view === "sandbox" || Boolean(frame.book));
-    box.hidden = !sandbox;
-    if (!sandbox || !box.open) return;
+    const { frame } = view.shown ?? {};
+    if (!frame || box.hidden || !box.open) return;
     const it = frame.numbers;
     const key = it ? `${pick.value} ${it.codes} ${frame.of} ${it.E} ${it.angle}` : `${pick.value} none`;
     if (key === was) return;

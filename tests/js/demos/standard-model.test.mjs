@@ -21,7 +21,7 @@ import { besides } from "../../../demos/parts/lagrangian-view.js";
 import { SCHEMES, keyHigh, lineIn, termIn, tinted, vertexIn } from "../../../demos/parts/diagram-colours.js";
 import { NAMES, galleryPlaces, mapPlaces, processPlaces, room, sandboxPlaces, smooth, tablePlaces } from "../../../demos/parts/standard-model-view.js";
 import { COBALT_FASTEST, cosineAt, exists, jarlskog, lean, leftHalf, mirrored, strengthsOf, swapped, withSpin } from "../../../demos/parts/handedness.js";
-import { PROGRAMS, expected, handoff } from "../../../demos/parts/handoff.js";
+import { PROGRAMS, expected, handoff, share } from "../../../demos/parts/handoff.js";
 import * as nucleons from "../../../demos/parts/nucleons.js";
 import { nucleonPlaces } from "../../../demos/parts/nucleon-view.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
@@ -1448,4 +1448,5 @@ test("a reaction can be taken to MadGraph and FeynCalc, with the numbers that ma
   assert.match(many.says, /stops before the square/);
   assert.equal(handoff("madgraph", ["e", "e~"], ["W-", "W+"], { E: 100 }), null, "too little energy");
   assert.equal(handoff("madgraph", ["e"], ["m", "A"]), null, "no such diagram");
+  assert.deepEqual([["u", "u~"], ["g", "g"], ["g", "g", "g"], ["g", "g", "g", "g"], ["g", "u", "g", "u"]].map(share), [1, 2, 6, 24, 4]);
 });
