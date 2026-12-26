@@ -127,7 +127,7 @@ def cases(case, rng, qmkit, modules, wave, split):
              ["coupled", dict(n=n, length=L, V=[[split(V[:, i, j]) for j in range(levels_)] for i in range(levels_)], dt=dt, g=g, m=m, hbar=hb, psi=[split(f) for f in psi])])
 
     z = np.concatenate([rng.uniform(0, .5, 8), [.4999999, .5], rng.uniform(.5, 1, 8), [.999, .99999, 1.0]])   # Polylog.lean, Trap.lean
-    case("polylog", [M.li(s, v) for s in (2, 3) for v in z], lambda qm: np.concatenate([qm.condensate.polylog(s, z) for s in (2, 3)]), ["polylog", dict(z=z.tolist())], 1e-13)
+    case("polylog", [M.li(s, v) for s in (2, 3, 4) for v in z], lambda qm: np.concatenate([qm.condensate.polylog(s, z) for s in (2, 3, 4)]), ["polylog", dict(z=z.tolist())], 1e-13)
     for a in (0.0, 0.004, 0.03):
         N, wa, wr, m, hb, t, hot, fly, share = rng.uniform(1e3, 1e5), rng.uniform(.3, 2), rng.uniform(.3, 2), *rng.uniform(.5, 2, 2), rng.uniform(.2, .9), rng.uniform(1.1, 2), rng.uniform(.1, 2), rng.uniform(.1, 1)
         steps = max(1, int(np.ceil(50 * max(wa, wr) * fly)))

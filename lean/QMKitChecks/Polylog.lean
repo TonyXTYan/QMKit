@@ -1,5 +1,5 @@
 /-
-The polylogarithms `Li₂` and `Li₃` of QMKit's `condensate`: the series away from 1 and the expansion near it.
+The polylogarithms `Li₂`, `Li₃` and `Li₄` of QMKit's `condensate`: the series away from 1 and the expansion near it.
 -/
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.SmoothSeries
@@ -17,6 +17,7 @@ besides.
 * `loop_error` : below 0.5 the loop stops when what it has left out is less than `2·10⁻¹⁸ z`.
 * `li_two_near`, `li_three_near` : from 0.5 to 1 the expansions of the code are within `10⁻¹⁵` and `2·10⁻¹⁵` of `Li₂` and `Li₃`. So the coefficients of the code are
 right, all of them.
+* `li_four_near` : and the third table within `2·10⁻¹⁵` of `Li₄`, which `fermi` needs.
 * `li_mono` : `Li_s` increases with `z`, and `li_cont` : it has no jump up to `z = 1`. `Trap.lean` needs that for `fugacity`.
 
 `ζ(2)` is `π²/6` in the code and here. `ζ(3)` stands for the sum itself here, and that `1.2020569031595942` is that sum to rounding is not proved.
@@ -435,6 +436,52 @@ theorem li_three_near {z : ℝ} (h1 : 1 / 2 ≤ z) (h2 : z < 1) : |li 3 z - near
       have := (((hu.const_mul (π ^ 2 / 6)).const_add (li 3 1)).add (((hu.mul hu).const_mul (3 / 4)).sub ((hu.mul u_log).div_const 2))).add hs
       simp only [mul_zero, add_zero, zero_div, sub_self] at this
       exact this.congr fun u => by unfold near3; ring
+    simpa using h3.sub h4
+
+/-- `_LI4`. -/
+noncomputable def series4 (u : ℝ) : ℝ :=
+  -1 / 48 * u ^ 4 + -1 / 1440 * u ^ 5 + 1 / 604800 * u ^ 7 + -1 / 91445760 * u ^ 9 + 1 / 9580032000 * u ^ 11 + -1 / 821966745600 * u ^ 13
+/-- What `_li` returns of order 4 for `z ≥ 0.5`. -/
+noncomputable def near4 (u : ℝ) : ℝ := li 4 1 + li 3 1 * u + π ^ 2 / 6 * u * u / 2 + u ^ 3 / 6 * (11 / 6 - log (-u)) + series4 u
+
+/-- **And within `2·10⁻¹⁵` of `Li₄`**, but for the last digits of `ζ(3)` and `ζ(4)`. -/
+theorem li_four_near {z : ℝ} (h1 : 1 / 2 ≤ z) (h2 : z < 1) : |li 4 z - near4 (log z)| ≤ 2 / 10 ^ 15 := by
+  have hz : 0 < z := by linarith
+  have hu := log_neg hz h2
+  have ha := log_ge h1
+  have hlog : ∀ v : ℝ, v < 0 → HasDerivAt (fun v => log (-v)) (1 / v) v := fun v hv => by
+    simp only [log_neg_eq_log]; simpa using hasDerivAt_log hv.ne
+  have := from_zero (f := fun v => li 4 (exp v) - near4 v) (f' := fun v => li 3 (exp v) - near3 v) (a := log z) (C := 2 / 10 ^ 15) (n := 0)
+    (fun w _ hw => ?_) (fun w h5 h6 => ?_) ?_ le_rfl hu
+  · rw [exp_log hz] at this
+    refine this.trans ?_
+    norm_num; linarith
+  · have d1 := li_deriv 3 hw
+    have h := fun n : ℕ => hasDerivAt_pow n w
+    have d3 : HasDerivAt series4 (series3 w) w := by
+      have := ((((((h 4).const_mul (-1 / 48)).fun_add ((h 5).const_mul (-1 / 1440))).fun_add ((h 7).const_mul (1 / 604800))).fun_add ((h 9).const_mul (-1 / 91445760))).fun_add
+        ((h 11).const_mul (1 / 9580032000))).fun_add ((h 13).const_mul (-1 / 821966745600))
+      refine this.congr_deriv ?_
+      unfold series3; norm_num; ring
+    have d2 := ((((((hasDerivAt_id w).const_mul (li 3 1)).const_add (li 4 1)).fun_add ((((hasDerivAt_id w).const_mul (π ^ 2 / 6)).fun_mul (hasDerivAt_id w)).div_const 2)).fun_add
+      (((h 3).div_const 6).fun_mul ((hlog w hw).const_sub (11 / 6))))).fun_add d3
+    refine (d1.fun_sub d2).congr_deriv ?_
+    have := hw.ne
+    simp only [id, near3]; field_simp; ring
+  · have h3 := li_three_near (z := exp w) (h1.trans ((log_le_iff_le_exp hz).1 h5)) (exp_lt_one_iff.2 h6)
+    rw [log_exp] at h3
+    simpa using h3
+  · have h3 := li_to_one (s := 4) (by norm_num)
+    have hs : Tendsto series4 (𝓝[<] 0) (𝓝 0) := by
+      have : Tendsto series4 (𝓝 0) (𝓝 (series4 0)) := Continuous.tendsto (by unfold series4; fun_prop) 0
+      simp only [series4] at this; norm_num at this
+      exact this.mono_left nhdsWithin_le_nhds
+    have hu : Tendsto (fun u : ℝ => u) (𝓝[<] 0) (𝓝 0) := tendsto_id.mono_left nhdsWithin_le_nhds
+    have h4 : Tendsto near4 (𝓝[<] 0) (𝓝 (li 4 1)) := by
+      have := (((hu.const_mul (li 3 1)).const_add (li 4 1)).add (((hu.mul hu).const_mul (π ^ 2 / 12)).add (((hu.mul (hu.mul hu)).const_mul (11 / 36)).sub
+        (((hu.mul hu).mul u_log).div_const 6)))).add hs
+      simp only [mul_zero, add_zero, zero_div, sub_self] at this
+      exact this.congr fun u => by unfold near4; ring
     simpa using h3.sub h4
 
 end QMKitChecks.Polylog

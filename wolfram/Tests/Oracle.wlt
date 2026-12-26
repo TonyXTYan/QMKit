@@ -112,11 +112,18 @@ value["spin", "evolve_im", p_] := Im[spun[p][[p["at"] + 1]]]
 value["spin", name_ /; StringStartsQ[name, "moments."], p_] := Extract[SpinMoments[spun[p]][StringDrop[name, 8]], p["at"] + 1]
 value["spin", name_ /; StringStartsQ[name, "squeezing."], p_] := SpinSqueezing[spun[p]][StringDrop[name, 10]]
 value["spin", name_, p_] := SpinTwist[p["n"], p["angle"]][StringDrop[name, 6]]
+value["teleport", "swap", p_] := letter[p["axis"], TeleportSwap[p["first"], p["second"]][[p["answer"] + 1]]]
+value["teleport", "intact", p_] := TeleportIntact[p["quality"], p["qubits"]]
+value["teleport", "register", p_] := With[{there = TeleportRegister[p["re"] + I p["im"], p["answers"]]},
+  If[p["part"] === "re", Re, Im][there[[p["at"][[1]] + 1]] Conjugate[there[[p["at"][[2]] + 1]]]]]
 value["teleport", "arrow", p_] := letter[p["axis"], TeleportArrows[p["v"], p["quality"]][[p["answer"] + 1]]]
 value["condensate", "polylog", p_] := CondensatePolylog[p["order"], p["z"]]
 value["condensate", name_, p_] := With[{trap = with[CondensateTrap, p, {"atoms", "axial", "radial", "a", "m", "hbar"}]}, Switch[name,
   "scales", trap[name, p["flight"]][[p["along"] /. {"axial" -> 1, "radial" -> 2}]],
   "fraction", trap[name, p["t"]], _, trap["column", p["x"], p["y"], p["t"]][name]]]
+value["fermi", "integral", p_] := FermiIntegral[p["order"], p["u"]]
+value["fermi", name_, p_] := With[{trap = with[FermiTrap, p, {"atoms", "axial", "radial", "m", "hbar"}]}, Switch[name,
+  "occupation", trap[name, p["E"], p["t"]], "cloud", First[trap[name, p["t"], p["flight"]]], "column", trap[name, p["x"], p["y"], p["t"]], _, trap[name, p["t"]]]]
 value["bragg", name_, p_] := Module[{out = with[BraggPulse, p, {"order", "rabi", "width", "shape", "zeros", "tones"}, {"step" -> 0.005}]["amplitudes", p["offset"]], at},
   at[order_] := Extract[out["psi"], FirstPosition[out["orders"], order]];
   If[name === "share", Abs[at[p["m"]]]^2, Arg[at[p["order"]]/at[-p["order"]]]]]
@@ -165,6 +172,12 @@ value["feedback", name_ /; StringStartsQ[name, "step"], p_] := With[{out = watch
   If[name === "step.record", out["record"], out["state"][p["of"]]]]
 value["feedback", name_, p_] := With[{v = If[StringStartsQ[name, "control"], watched[p]["control", p["gain"], p["stiffness"] /. Null -> Automatic][StringDrop[name, 8]], watched[p][name]]},
   If[KeyExistsQ[p, "of"], v[p["of"]], v]]
+value["field", name_, p_] := Module[{f = with[FieldScalar, p, {"mass", "c", "hbar"}], what = StringSplit[name, "."], given, out},
+  If[name === "gap", Return[f["gap"], Module]];
+  If[KeyExistsQ[p, "k"], Return[f[name, p["k"]], Module]];
+  given = Join[Lookup[p, Select[{"phi", "pi", "normals"}, KeyExistsQ[p, #] &]], If[KeyExistsQ[p, "psi"], {vector[p["psi"]]}, {}], {GridPeriodic[p["n"], p["length"], p["center"]]}, If[KeyExistsQ[p, "t"], {p["t"]}, {}]];
+  out = f[First[what], Sequence @@ given];
+  Which[Not[KeyExistsQ[p, "at"]], out, Length[what] == 1, out[[p["at"] + 1]], StringStartsQ[Last[what], "psi"], part[name, out["psi"][[p["at"] + 1]]], True, out[Last[what]][[p["at"] + 1]]]]
 value["fock", "poisson", p_] := FockPoisson[p["mean"], p["n"]]
 value["fock", name_, p_] := With[{out = If[StringStartsQ[name, "coherent"], FockCoherent[vector[p["alpha"]], p["size"]],
     FockBeamSplitter[vector[p["psi"]], p["sizes"], p["theta"], p["phase"]]]},
@@ -182,6 +195,14 @@ matrixOf[terms_][x_] := Total[MapIndexed[If[#2 === {1}, 1, x^(First[#2] - 1)] ta
 value["levels", name : "evolve_re" | "evolve_im", p_] := part[name, LevelsEvolve[matrixOf[p["terms"]], vector[p["psi"]], {p["t"]}, "hbar" -> p["hbar"]][[1, p["at"] + 1]]]
 value["levels", name_, p_] := With[{out = LevelsFollow[matrixOf[p["terms"]], p["values"]]}, If[name === "follow.value",
   out["values"][[p["place"] + 1, p["line"] + 1]], out["vectors"][[p["place"] + 1, p["at"] + 1, p["line"] + 1]]]]
+perturbed[p_] := PerturbExpand[table[p["H0"]], table[p["V"]], p["level"] + 1, p["order"], Lookup[p, "within", 0]]
+value["perturb", "mixing.part", p_] := PerturbMixing[table[p["H0"]], table[p["V"]], p["level"] + 1]["parts"][[p["at"] + 1]]
+value["perturb", "mixing.weight", p_] := Abs[PerturbMixing[table[p["H0"]], table[p["V"]], p["level"] + 1]["amplitudes"][[p["at"] + 1]]]^2
+value["perturb", "expand.energy", p_] := perturbed[p]["energies"][[p["k"] + 1]]
+value["perturb", "at.value", p_] := perturbed[p]["at", p["strength"], p["upto"]]["values"][[p["line"] + 1]]
+value["perturb", "at.weight", p_] := Abs[perturbed[p]["at", p["strength"], p["upto"]]["vectors"][[p["row"] + 1, p["line"] + 1]]]^2
+value["perturb", name_ /; StringStartsQ[name, "radius"], p_] := PerturbRadius[perturbed[p]["energies"]][StringDrop[name, 7]]
+value["perturb", name_, p_] := part[name, Extract[perturbed[p][StringTake[name, {8, -4}]][[p["k"] + 1]], p["at"] + 1]]
 value["hubbard", "lobe", p_] := HubbardLobe[p["mu"], p["filling"]]
 value["hubbard", name_, p_] := With[{chain = with[HubbardChain, p, {"atoms", "sites", "J", "U", "ring", "hbar"}]}, Switch[name,
   "energy", chain["ground"]["energy"],

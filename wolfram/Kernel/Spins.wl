@@ -124,3 +124,15 @@ define[TeleportArrows, {"v", "quality" -> 1}, "Bob's arrow after each of the fou
 define[TeleportFix, {"v", "answer"}, "what Bob does when he hears the answer: the same half turn again.",
   (within[#, "answer", 0, 3]; halfTurns[[#answer + 1]] arrow[#v]) &]
 define[TeleportFidelity, {"quality" -> 1}, "how well the state that arrives matches the one that was sent.", (share[#, "quality"]; (1 + #quality)/2) &]
+define[TeleportIntact, {"quality" -> 1, "qubits" -> 1}, "the chance that every one of the pairs does what a perfect one would.",
+  (share[#, "quality"]; whole[#, 1, "qubits"]; ((1 + 3 #quality)/4)^#qubits) &]
+define[TeleportRegister, {"psi", "answers"}, "what Bob's qubits hold after Alice's answers, one for each qubit of psi, up to a phase of the whole. The same again undoes it.",
+  Module[{psi = #psi, answers = #answers, places, digit, one},
+    If[Not[VectorQ[answers, MemberQ[{0, 1, 2, 3}, #] &] && answers =!= {}], refuse["answers must be a list of 0, 1, 2 or 3, one for each qubit"]];
+    If[Not[VectorQ[psi] && Length[psi] == 2^Length[answers]], refuse["psi must hold 2^", Length[answers], " amplitudes for ", Length[answers], " answers"]];
+    places = Range[0, Length[psi] - 1];
+    digit[test_] := FromDigits[Boole[test /@ answers], 2];
+    one = digit[OddQ];
+    (-I)^Count[answers, 3] (-1)^(DigitCount[BitAnd[#, one], 2, 1] & /@ places) psi[[BitXor[places, digit[# > 1 &]] + 1]]] &]
+define[TeleportSwap, {"first" -> 1, "second" -> 1}, "how the outer two of two pairs come out along x, y and z, for each answer about the middle two, a row each.",
+  (share[#, "first", "second"]; With[{both = #first #second}, both {1, -1, 1} # & /@ halfTurns]) &]

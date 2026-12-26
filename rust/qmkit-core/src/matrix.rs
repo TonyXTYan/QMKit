@@ -72,6 +72,14 @@ pub(crate) fn state(psi: &[C64], name: &str, size: Option<usize>) -> Result<()> 
     Ok(())
 }
 
+/// Turns a vector until the first of its largest entries is real and positive. Sizes that differ by round-off count as equal.
+pub(crate) fn fix_phase(v: &mut [C64]) {
+    let top = v.iter().fold(0.0, |m: f64, z| m.max(z.norm()));
+    if let Some(lead) = v.iter().find(|z| z.norm() > (1.0 - 1e-6) * top).copied() {
+        v.iter_mut().for_each(|z| *z *= lead.conj() / lead.norm());
+    }
+}
+
 /// Eigenvalues, ascending, and the eigenvectors, one after the other. Each has the first of its largest entries real and positive.
 #[derive(Debug, Clone)]
 pub struct Eigh {
@@ -156,13 +164,7 @@ fn eigen(n: usize, mut a: Vec<C64>) -> Eigh {
             }
         }
     }
-    for v in &mut vectors {
-        let top = v.iter().fold(0.0, |m: f64, z| m.max(z.norm()));
-        // Sizes that differ by round-off count as equal.
-        if let Some(lead) = v.iter().find(|z| z.norm() > (1.0 - 1e-6) * top).copied() {
-            v.iter_mut().for_each(|z| *z *= lead.conj() / lead.norm());
-        }
-    }
+    vectors.iter_mut().for_each(|v| fix_phase(v));
     Eigh {
         values: values.iter().map(|w| w * most).collect(),
         vectors,

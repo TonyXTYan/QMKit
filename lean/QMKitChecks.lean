@@ -28,6 +28,7 @@ import QMKitChecks.Continuum
 import QMKitChecks.Contracts
 import QMKitChecks.Cooling
 import QMKitChecks.Coupled
+import QMKitChecks.Crystals
 import QMKitChecks.Decay
 import QMKitChecks.DecayLab
 import QMKitChecks.Density
@@ -39,8 +40,10 @@ import QMKitChecks.Elimination
 import QMKitChecks.Errors
 import QMKitChecks.Fades
 import QMKitChecks.Feedback
+import QMKitChecks.FermiTrap
 import QMKitChecks.Fermions
 import QMKitChecks.Fft
+import QMKitChecks.Field
 import QMKitChecks.FiniteWell
 import QMKitChecks.Fluid
 import QMKitChecks.FluidLoop
@@ -48,6 +51,7 @@ import QMKitChecks.FluidParts
 import QMKitChecks.Fock
 import QMKitChecks.Frames
 import QMKitChecks.FreeFlight
+import QMKitChecks.Galaxy
 import QMKitChecks.Galton
 import QMKitChecks.Game
 import QMKitChecks.GamePlay
@@ -98,6 +102,7 @@ import QMKitChecks.Minimise
 import QMKitChecks.Minkowski
 import QMKitChecks.Mirrored
 import QMKitChecks.Mixing
+import QMKitChecks.Mixture
 import QMKitChecks.Monitor
 import QMKitChecks.Noise
 import QMKitChecks.Normal
@@ -108,6 +113,7 @@ import QMKitChecks.Pages
 import QMKitChecks.Partitions
 import QMKitChecks.Patchy
 import QMKitChecks.PathTail
+import QMKitChecks.Perturbation
 import QMKitChecks.PhaseSpace
 import QMKitChecks.Photons
 import QMKitChecks.Pins
@@ -154,6 +160,7 @@ import QMKitChecks.StandardModel
 import QMKitChecks.StandardRules
 import QMKitChecks.StandardTheory
 import QMKitChecks.StandardTravel
+import QMKitChecks.Statistics
 import QMKitChecks.Steady
 import QMKitChecks.SteadyCount
 import QMKitChecks.StepBounds
@@ -168,12 +175,14 @@ import QMKitChecks.Sums
 import QMKitChecks.Swings
 import QMKitChecks.TableLab
 import QMKitChecks.Teleport
+import QMKitChecks.TeleportRegister
 import QMKitChecks.Textbook
 import QMKitChecks.ThreeBody
 import QMKitChecks.Tones
 import QMKitChecks.Traces
 import QMKitChecks.Transfer
 import QMKitChecks.Trap
+import QMKitChecks.TrapLine
 import QMKitChecks.Trees
 import QMKitChecks.Turned
 import QMKitChecks.TwoLoops
