@@ -43,8 +43,9 @@ export function layout({ w, h, room = 0, head = 0, params = {} }) {
   const all = h - top - (room ? room + 4 : 4);
   const low = params.show === "equations" ? 0 : stripHeight(w, all);
   const free = all - (low && low + 8);
-  const strip = low ? [12, top + free + 8, w - 24, low] : null;
-  if (w > 1.05 * free) return { left: [8, top, 0.46 * w - 16, free], right: [0.46 * w + 4, top, 0.54 * w - 12, free], strip };
+  const strip = low ? [12, top + free + 4, w - 24, low] : null;
+  const part = params.show === "equations" && w < 640 ? 0.34 : 0.46; // lines of numbers need the room more than the picture does
+  if (w > 1.05 * free) return { left: [8, top, part * w - 16, free], right: [part * w + 4, top, (1 - part) * w - 12, free], strip };
   return { left: [8, top, w - 16, 0.48 * free - 4], right: [8, top + 0.48 * free + 4, w - 16, 0.52 * free - 4], strip };
 }
 /** The well above, and the change on its own below. */
@@ -199,7 +200,7 @@ function drawMatrix(c, { frame: f, params, theme }, [x, y, w, h]) {
     }
   }
   const from = y0 + n * tall + 24;
-  title(c, theme, "The state: how much of each old one is in it", x, from);
+  title(c, theme, w < 260 ? "The state, in the old ones" : "The state: how much of each old one is in it", x, from);
   shareBars(c, f, theme, Array.from({ length: n }, (_, i) => i), [x + 30, from + 10, w - 36, y + h - from - 32], params);
 }
 
