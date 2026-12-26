@@ -271,7 +271,7 @@ These are usual values or our choice, with no single source: $\alpha = 4$, $`n_\
 - **Two modes at once in a chip**, and the pull that a running mode has on the gain. What the lab gives for the other modes is only light by chance.
 - **Holes in the gain.** In a crystal the standing wave leaves gain unused in its dark places, so real ones run in several modes without a filter. The lab works out one and says how many could.
 - **Heat** in a crystal, which bends light as a lens does and limits real ones.
-- **Noise that an amplifier adds.** The line is given as that of the laser before it.
+- **Noise that an amplifier adds.** The line is given as that of the laser before it. [Amplify light](laser-amplifier.md) is about that noise.
 - **How round the beam is.** Beams of chips are treated as round and as well-shaped as the couplings above say.
 - **Thickness of the filter and the lens**, and that a grating's beam moves sideways as it turns.
 - **Pulses in an amplifier.** It is worked out for steady light, and so is the strip of atoms, but for the gate of the Q-switch.

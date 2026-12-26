@@ -45,6 +45,7 @@ const own = {
   "fourier-flight": ["fourier-flight/", "Fourier flight: a playable time-of-flight instrument"],
   "stirap-courier": ["stirap-courier/", "Quantum Courier: a game of STIRAP"],
   laser: ["laser/", "Build a laser"],
+  "laser-amplifier": ["laser-amplifier/", "Amplify light"],
   noether: ["noether/", "Noether's theorem, taken apart"],
   symmetry: ["symmetry/", "Symmetry, taken apart"],
   universe: ["universe/", "Build your own universe"],
