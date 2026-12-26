@@ -744,6 +744,41 @@ end
     end
 end
 
+@testset "a free field" begin
+    g = qm.PeriodicGrid(n = 256, length = 80)
+    psi = qm.psi.(qm.Packets.free_gaussian(sigma0 = 3, x0 = -12, k0 = 2), g.x)
+    weight = abs2.(qm.to_k(g, psi)) .* g.dk
+    for (mass, c, hbar) in ((0, 1, 1), (0.6, 1.4, 0.7))
+        f = qm.Field.scalar(mass; c, hbar)
+        first, later = qm.ripple(f, psi, g), qm.ripple(f, psi, g, 9)
+        moved = qm.evolve(f, first.phi, first.pi, g, 9)
+        @test maximum(abs, moved.phi - later.phi) < 1e-11 && maximum(abs, moved.pi - later.pi) < 1e-11
+        @test qm.quanta(f, later.phi, later.pi, g) ≈ weight
+        all = sum(hbar .* qm.frequency.(f, g.k) .* weight)
+        one = qm.particle(f, psi, g, 9)
+        @test qm.integrate(g, qm.energy(f, later.phi, later.pi, g)) ≈ all && qm.integrate(g, one.energy) ≈ all
+        speed = (qm.moments(g, one.psi).mean + 12) / 9
+        @test speed ≈ sum(qm.velocity.(f, g.k) .* weight) rtol = 1e-7
+        @test mass == 0 ? isapprox(speed, c; rtol = 1e-7) : speed < 0.98c
+    end
+    # A massless field has no particle at rest: that part of psi is left out.
+    few = qm.PeriodicGrid(n = 8, length = 8)
+    moving = cis.(2π .* few.x ./ 8) ./ sqrt(8)
+    @test maximum(abs, qm.particle(qm.Field.scalar(), fill(sqrt(1 / 8), 8), few).psi) < 1e-15
+    @test qm.particle(qm.Field.scalar(), 0.6 * fill(sqrt(1 / 8), 8) .+ 0.8 .* moving, few).psi ≈ 0.8 .* moving
+    f, small = qm.Field.scalar(0.9; c = 1.1, hbar = 0.7), qm.PeriodicGrid(n = 16, length = 6, center = 1)
+    C = qm.correlation(f, small)
+    A = reduce(hcat, (qm.sample(f, [i == j for i in 1:16], small) for j in 1:16))
+    @test A * A' ≈ [C[abs(i - j)+1] for i in 1:16, j in 1:16]
+    @test qm.zero_point(f, small) ≈ 0.35 * sum(qm.frequency.(f, small.k))
+    @test qm.velocity(qm.Field.scalar(), 0) == 0
+    flat = zeros(16)
+    for bad in (() -> qm.Field.scalar(-1), () -> qm.Field.scalar(NaN), () -> qm.Field.scalar(1; c = 0), () -> qm.evolve(f, flat, flat[1:7], small, 1), () -> qm.sample(f, zeros(9), small),
+                () -> qm.correlation(f, qm.DirichletGrid(n = 16, x_min = 0, x_max = 1)))
+        @test_throws ArgumentError bad()
+    end
+end
+
 @testset "light that slows atoms and holds them" begin
     trap = qm.Cooling.trap(detuning = -1.3, saturation = 0.8, gradient = 0.6, waist = 7, k = 1.7)
     @test qm.force(trap, [1.1, -0.4, 0.7], [0.2, 0.5, -0.3]) ≈ -qm.force(trap, [-1.1, 0.4, -0.7], [-0.2, -0.5, 0.3])

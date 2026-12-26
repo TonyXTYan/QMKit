@@ -44,6 +44,7 @@ import perturbation from "./perturbation.js";
 import polarisers from "./polarisers.js";
 import pool from "./pool.js";
 import quantumFluid from "./quantum-fluid.js";
+import quantumField from "./quantum-field.js";
 import qubitDecoherence from "./qubit-decoherence.js";
 import referenceFrames from "./reference-frames.js";
 import sandbox from "./sandbox.js";
@@ -68,7 +69,7 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, qubitDecoherence, collapse, hydrogen,
+  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, quantumField, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, spdc, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation, noether, symmetry,

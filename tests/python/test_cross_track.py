@@ -178,6 +178,20 @@ def test_paths_hom_frames_lattice_and_zeno(pair):
         close(a, b, rtol=1e-10, atol=1e-11)
 
 
+def test_a_free_field(pair):
+    r = np.random.default_rng(8)
+    k = np.linspace(-9, 9, 37)
+    for n, mass in ((48, 0.0), (45, 0.7)):
+        phi, pi, psi = r.normal(size=n), r.normal(size=n), r.normal(size=n) + 1j * r.normal(size=n)
+        out = []
+        for qm in pair:
+            f, g = qm.field.scalar(mass, 1.2, 0.9), qm.Grid.periodic(n, 11, 0.3)
+            out.append([f.gap, f.frequency(k), f.velocity(k), f.velocity(1.3), *f.evolve(phi, pi, g, 4.3).values(), f.energy(phi, pi, g), *f.ripple(psi, g).values(), *f.ripple(psi, g, 2.0).values(),
+                        *f.particle(psi, g, -1.4).values(), f.quanta(phi, pi, g), f.correlation(g), f.zero_point(g), f.sample(phi, g)])
+        for a, b in zip(*out):
+            close(a, b, rtol=1e-10, atol=1e-11)
+
+
 def test_grover_shor_and_ions(pair):
     t = np.linspace(0, 9, 31)
     out = []

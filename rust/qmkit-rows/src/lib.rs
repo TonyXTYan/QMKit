@@ -5,8 +5,11 @@
 //! them. Nothing is planned, copied or allocated here, so the memory never grows and the page's views of it stay good. Each does the same
 //! operations in the same order as its twin in js/fluid.js and so gives the same numbers to the last bit. With SIMD they go two at a time: rows are
 //! combined with rows, number by number, which the compiler turns into that by itself.
+//!
+//! `field` has the sums of another lab, the quantum field.
 
 mod camera;
+mod field;
 
 use core::slice::{from_raw_parts, from_raw_parts_mut};
 

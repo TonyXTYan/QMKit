@@ -294,6 +294,34 @@ test("quantum-fluid: the graphics card gives JavaScript's fluid, and hands over 
   }
 });
 
+test("quantum-field: a poked sheet and a trail come out the same from Rust and from the graphics card, and the card says where it has no work", { skip: noCard || noRust }, async () => {
+  provide("webgpu", card());
+  for (const sheet of [37, 145]) {
+    const frames = [];
+    for (const id of ["js", "rust", "webgpu"]) {
+      const { ask, first, close } = told(find("quantum-field"), { params: { show: "poke", sheet, mass: 135, backend: id }, seed: 3 });
+      assert.equal((await first).using.backend, id);
+      await ask({ advance: 1.5 });
+      await ask({ acts: [["poke", 2.2, -3.1]], advance: 0.8 });
+      const { frame, using } = await ask({ acts: [["poke", -6, 5]], advance: 3.3 });
+      assert.deepEqual([using.backend, using.why, frame.fronts.length], [id, null, 2]);
+      frames.push(frame);
+      const lighter = await ask({ set: { mass: 0 } }); // where it stands, without the clock
+      assert.ok(numbers(lighter.frame).get(".heights").some((v, q) => Math.abs(v - frame.heights[q]) > 0.01));
+      const other = await ask({ set: { show: "race" } });
+      assert.deepEqual([other.using.backend, other.using.why === null], id === "webgpu" ? ["rust", false] : [id, true]);
+      close();
+    }
+    same(frames[1], frames[0], 3e-7, "Rust ");
+    same(frames[2], frames[0], 2e-6, "the card ");
+  }
+  const [js, rust] = [JS, await backend("rust")].map((on) => new Run(find("quantum-field"), { mass: 77 }, { seed: 1, on }).frame.trail);
+  same(rust, js, 1e-7, "the trail ");
+  // Left to itself it does not wait for a card: there is too little for it to do.
+  const { first, close } = told(find("quantum-field"));
+  assert.equal((await first).using.backend, "js");
+  close();
+});
 test("light that only switches does the same on the graphics card, but where JavaScript's own number is at the edge", { skip: noCard }, async () => {
   const [n, most, every] = [64, 0.02, 2];
   let looks = 0;

@@ -1,6 +1,6 @@
 [package]
 name = "qmkit-rows"
-description = "The slow sums of two labs in WebAssembly, in the page's own arrays: the passes of js/fluid.js, and the camera's picture of photon pairs"
+description = "The slow sums of three labs in WebAssembly, in the page's own arrays: the passes of js/fluid.js, the camera's picture of photon pairs, and the waves of a quantum field"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

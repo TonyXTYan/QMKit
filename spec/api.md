@@ -3,7 +3,7 @@
 This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `solve2d`, and `evolve2d` with a
 vector potential), and the physics behind the labs (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
 `frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `fermi`, `teleport`, `bragg` and `cooling`), and small systems held in a matrix
-(`matrix`, `levels`, `perturb`, `density`, `lindblad`, `feedback`, `fock`, `cavity` and `hubbard`), and a flat quantum fluid (`fluid`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
+(`matrix`, `levels`, `perturb`, `density`, `lindblad`, `feedback`, `fock`, `cavity` and `hubbard`), a flat quantum fluid (`fluid`), and a free field (`field`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
 Bragg potentials on a grid are step 2 of [`docs/notes/design.md`](../docs/notes/design.md) and are not built yet.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build, the Julia package `QMKit`, and the
@@ -905,6 +905,31 @@ $\langle p^2\rangle$ grows by $\hbar^2(\texttt{strength} + \texttt{heating})$ a 
 | `energy` | the mean energy in the long run, always above `floor`. It tends to `floor` as `gain` grows if `stiffness` is left out. With a `stiffness` that stays the same it grows without end instead |
 
 The force acts at once and is not limited.
+
+## `field`
+
+`field.scalar(mass=0, c=1, hbar=1)`: a free real field $\varphi$ on a line, with one value at each place and with $\partial_t^2\varphi = c^2\partial_x^2\varphi - \omega_0^2\varphi$. `pi` is $\partial_t\varphi$, and the energy density
+is $`\tfrac12\big(\pi^2 + c^2(\partial_x\varphi)^2 + \omega_0^2\varphi^2\big)`$, so $\varphi^2$ is in units of $\hbar$ over a velocity. In JavaScript `field.scalar({ mass, c, hbar })`. There are no interactions.
+
+| Member | Value |
+|---|---|
+| `gap` | $\omega_0 = mc^2/\hbar$, the angular frequency at which the whole field swings where nothing moves |
+| `frequency(k)` | $\omega(k) = \sqrt{c^2k^2 + \omega_0^2}$ |
+| `velocity(k)` | the group velocity $c^2k/\omega$, which is a particle's. 0 for a massless field at $k = 0$, where it has two |
+| `evolve(phi, pi, grid, t)` | `{phi, pi}` a time `t` later |
+| `energy(phi, pi, grid)` | the energy density at each point |
+| `ripple(psi, grid, t=0)` | `{phi, pi}`, the mean field of the coherent state whose particles all have the wavefunction `psi`: $`\varphi = 2\,\mathrm{Re}\,u`$, where $`u(k) = \sqrt{\hbar/2\omega}\;\psi(k)\,e^{-i\omega t}`$. It holds $\sum\lvert\psi\rvert^2dx$ particles on average |
+| `particle(psi, grid, t=0)` | `{psi, energy}` for exactly one particle, whose mean field is zero: its wavefunction at `t`, and the energy density above the vacuum's, $`\lvert\partial_tu\rvert^2 + c^2\lvert\partial_xu\rvert^2 + \omega_0^2\lvert u\rvert^2`$ with the same $u$ |
+| `quanta(phi, pi, grid)` | the mean number of particles in each wave of `grid.k`, $\lvert\omega\varphi(k) + i\pi(k)\rvert^2dk/2\hbar\omega$ |
+| `correlation(grid)` | $`\langle\varphi(x)\varphi(x + j\,dx)\rangle`$ in the vacuum for $j = 0 \dots n - 1$: $`\frac1L\sum_k\frac{\hbar}{2\omega}\cos(kj\,dx)`$ |
+| `zero_point(grid)` | $\sum_k\tfrac12\hbar\omega$, which grows without end as the points get closer |
+| `sample(normals, grid)` | what a measurement of the field at every point of the vacuum might find, from one standard normal number for each point |
+
+All of it needs a periodic grid. Each wave of the grid turns at its true $\omega(k)$, so any `t` is exact and nothing on the grid runs slower than it should. A massless field has no lowest state at $k = 0$, where it can drift for nothing.
+`ripple`, `particle`, `quanta`, `correlation` and `sample` leave that wave out, and `evolve` lets it drift.
+So a massless field has no particle at rest: what `psi` has at $k = 0$ is lost, `particle` gives back the rest of it, not normalised again, and a ripple holds as many particles fewer.
+
+`psi` is the wavefunction whose Fourier transform is the amplitude of each momentum (Newton and Wigner's). A particle's energy is not all where $\lvert\psi\rvert^2$ is: some lies within about $\hbar/mc$ around it.
 
 ## `fock`
 

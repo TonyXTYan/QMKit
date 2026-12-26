@@ -21,6 +21,7 @@ and the whole API. AI agents and other programs find it as Markdown in [`llms.tx
 | Two dimensions | `solve2d`, eigenstates between walls of any shape; `evolve2d`, with absorbing edges, a vector potential and atoms that push on each other; `fluid`, a flat quantum fluid with its vortices, its energies by scale and a loop that calms it |
 | Atoms and spins | `hydrogen`, `qubit`, `spin`, `hbt`, `condensate`, `fermi`, `bragg`, `cooling` |
 | Foundations of quantum theory | `phase_space`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`, `zeno` |
+| Quantum fields | `field`, a free field on a line whose particles have a mass or none: its waves, one particle, a ripple of many, and empty space |
 | Small systems, up to about 60 states | `matrix`, `density`, `lindblad`, `fock`, `cavity`, with loss, single runs and continuous measurement; `feedback`, an oscillator that is watched and steered; `levels` that change in time; `perturb`, perturbation theory to any order; `hubbard`, bosons on a few sites |
 | Quantum information | `grover`, `shor`, `ions`, `teleport` |
 
@@ -119,7 +120,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-stepper/` | one 2D stepper in WebAssembly that keeps its wave, for the labs and the benchmark page |
-| `rust/qmkit-rows/` | the passes of `js/fluid.js` in WebAssembly, for the quantum fluid, and the camera's picture of the photon pairs |
+| `rust/qmkit-rows/` | the passes of `js/fluid.js` in WebAssembly, for the quantum fluid, the camera's picture of the photon pairs, and the sums of the quantum field lab |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `julia/` | the Julia package, with its own tests |
 | `wolfram/` | the Wolfram Language paclet, with its own tests |
