@@ -317,7 +317,7 @@ function drawReach(c, { frame: f, params, theme }, box) {
   const [x, y, w, h] = box;
   const upper = 0.52 * h;
   const { kind, radius, angles } = f.reach;
-  title(c, theme, "How far the series reaches: the strength as a complex number", x, y + 12);
+  title(c, theme, "Complex strengths where the series works", x, y + 12);
   const pane = [x, y + TITLE + 4, w, upper - TITLE - 8];
   const middle = [x + w / 2, pane[1] + pane[3] / 2];
   const near = radius ? min(radius, 2.2 * f.most) : f.most;
