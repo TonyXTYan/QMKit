@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 15;
+const ABI = 16;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -38,7 +38,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, perturb: 520,
 };
 
 function cplx(c) {
@@ -1273,6 +1273,39 @@ export function load(bytes) {
     },
   });
 
+  // --- perturbation theory ---
+  class Series {
+    constructor(levels, h, states) {
+      const size = levels.length;
+      Object.assign(this, { levels, h, states, order: h.length - 1 });
+      this.energies = Float64Array.from(h, ({ re }) => levels.reduce((s, _, i) => s + re[i * (size + 1)], 0));
+    }
+    at(strength, { order = this.order } = {}) {
+      const size = this.levels.length;
+      const both = (list) => list.map(({ re, im }) => [re, im]);
+      const v = call(OP.perturb, 1, strength, order, size, this.h.length, both(this.h), this.states[0].re.length, both(this.states));
+      return { values: v.slice(0, size), vectors: halves(v.slice(size)) };
+    }
+  }
+  const perturb = Object.freeze({
+    expand(H0, V, { level, order = 2, within = 0 }) {
+      const v = call(OP.perturb, 0, level, order, within, numbers(H0), numbers(V));
+      const [size, orders] = [v[0], order + 1];
+      const from = 1 + size;
+      const to = from + 2 * size * size * orders;
+      return new Series(Array.from(v.slice(1, from)), parted(v.slice(from, to), orders), parted(v.slice(to), orders));
+    },
+    mixing(H0, V, { level }) {
+      const v = call(OP.perturb, 2, level, numbers(H0), numbers(V));
+      const n = v.length / 4;
+      return { levels: Array.from(v.slice(0, n)), amplitudes: halves(v.slice(n, 3 * n)), parts: v.slice(3 * n) };
+    },
+    radius(coefficients) {
+      const [radius, angle, error] = call(OP.perturb, 3, xs(coefficients));
+      return { radius, angle, error };
+    },
+  });
+
   // --- bosons on a few sites ---
   class Chain {
     constructor({ atoms, sites, J = 1, U = 0, ring = false, hbar = 1 }) {
@@ -1478,6 +1511,7 @@ export function load(bytes) {
     fock,
     cavity,
     levels,
+    perturb,
     hubbard,
     uncertainty,
     conventions,

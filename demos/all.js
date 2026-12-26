@@ -36,6 +36,7 @@ import noughts from "./noughts.js";
 import numberStates from "./number-states.js";
 import pathIntegral from "./path-integral.js";
 import periodic from "./periodic.js";
+import perturbation from "./perturbation.js";
 import pool from "./pool.js";
 import quantumFluid from "./quantum-fluid.js";
 import qubitDecoherence from "./qubit-decoherence.js";
@@ -67,7 +68,7 @@ export const demos = [
   sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
-  bragg, superposedBragg,
+  bragg, superposedBragg, perturbation,
 ];
 demos.forEach(know);
 export const find = (name) => demos.find((demo) => demo.name === name);

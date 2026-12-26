@@ -26,11 +26,12 @@ inOrder[times_] := If[ListQ[times] && (Not[VectorQ[times, NumericQ]] || (Ordered
 (* -- Hermitian matrices -- *)
 
 (* Lowest first, one vector to a row, each with the first of its largest entries real and positive. *)
+leading[row_] := With[{size = N[Abs[row]]}, With[{lead = row[[First[FirstPosition[size, s_ /; s > (1 - 10^-6) Max[size]]]]]}, row Conjugate[lead]/Abs[lead]]]
 spectrum[h_] := Module[{w, v},
   {w, v} = Eigensystem[h];
   {w, v} = With[{o = Ordering[N[Re[w]]]}, {w[[o]], v[[o]]}];
   If[inexact[h], w = Re[w], v = Quiet[Orthogonalize[v], N::meprec]];
-  {w, Function[row, With[{size = N[Abs[row]]}, With[{lead = row[[First[FirstPosition[size, s_ /; s > (1 - 10^-6) Max[size]]]]]}, row Conjugate[lead]/Abs[lead]]]] /@ v}]
+  {w, leading /@ v}]
 define[MatrixEigh, {"H"}, "the eigenvalues of a Hermitian matrix, lowest first, and the matrix that has the eigenvectors as its columns.",
   Module[{h = hermitian[#H, "H"], w, v},
     If[Not[numeric[h]], refuse["H must hold numbers"]];

@@ -5732,6 +5732,196 @@ const levels = Object.freeze({
   },
 });
 
+// --- perturbation theory ---------------------------------------------------------------------------------------------------------------
+const SAME = 1e-9; // levels closer than this share of the largest distance between two count as equal
+const MOST_ORDERS = 200;
+const LEAST_ORDERS = 8; // that say how far a series reaches
+/** a·b for a flat matrix of `rows` × `inner` and one of `inner` × `cols`, times `by` and added to `out`. */
+function addProduct(out, a, b, rows, inner, cols, by = 1) {
+  for (let i = 0; i < rows; i++) {
+    for (let k = 0; k < inner; k++) {
+      const [x, y] = [by * a.re[i * inner + k], by * a.im[i * inner + k]];
+      if (x === 0 && y === 0) continue;
+      for (let j = 0, q = k * cols, to = i * cols; j < cols; j++, q++, to++) {
+        out.re[to] += x * b.re[q] - y * b.im[q];
+        out.im[to] += x * b.im[q] + y * b.re[q];
+      }
+    }
+  }
+  return out;
+}
+/** The adjoint of a flat matrix of `rows` × `cols`. */
+function turnedOver({ re, im }, rows, cols) {
+  const out = zeros(rows * cols);
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      out.re[j * rows + i] = re[i * cols + j];
+      out.im[j * rows + i] = -im[i * cols + j];
+    }
+  }
+  return out;
+}
+/** The levels of H0, ascending, its states as columns, and V between them. */
+function between(H0, V, level) {
+  const a = hermitian(H0, "H0");
+  const b = hermitian(V, "V");
+  const { n } = a;
+  if (b.n !== n) throw new RangeError(`V must have ${n} rows, got ${b.n}`);
+  countOf({ level }, 0, n - 1);
+  const { values, vectors } = hermitianEigen(a);
+  const pushed = addProduct(zeros(n * n), b, vectors, n, n, n);
+  return { n, values, vectors, v: addProduct(zeros(n * n), turnedOver(vectors, n, n), pushed, n, n, n), same: SAME * (values[n - 1] - values[0]) };
+}
+/** The coefficients of a product of two series of matrices, as far as both go. */
+const seriesProduct = (a, b, rows, inner, cols) => a.map((_, k) => {
+  const out = zeros(rows * cols);
+  for (let j = 0; j <= k; j++) addProduct(out, a[j], b[k - j], rows, inner, cols);
+  return out;
+});
+const unitMatrix = (n) => {
+  const out = zeros(n * n);
+  for (let i = 0; i < n; i++) out.re[i * (n + 1)] = 1;
+  return out;
+};
+/** What `expand` gives. */
+class Series {
+  constructor(levels, h, states) {
+    const size = levels.length;
+    Object.assign(this, { levels, h, states, order: h.length - 1 });
+    this.energies = Float64Array.from(h, ({ re }) => levels.reduce((s, _, i) => s + re[i * (size + 1)], 0));
+  }
+  at(strength, { order = this.order } = {}) {
+    countOf({ order }, 0, this.order);
+    if (!Number.isFinite(strength)) throw new RangeError("strength must be finite");
+    const summed = (list) => {
+      const out = { re: list[order].re.slice(), im: list[order].im.slice() };
+      for (let k = order - 1; k >= 0; k--) {
+        for (let q = 0; q < out.re.length; q++) {
+          out.re[q] = list[k].re[q] + strength * out.re[q];
+          out.im[q] = list[k].im[q] + strength * out.im[q];
+        }
+      }
+      return out;
+    };
+    const size = this.levels.length;
+    const { values, vectors: turn } = hermitianEigen(hermitian(summed(this.h), "the sum"));
+    const states = summed(this.states);
+    const n = states.re.length / size;
+    const vectors = addProduct(zeros(n * size), states, turn, n, size, size);
+    for (let j = 0; j < size; j++) {
+      const sizes = Array.from({ length: n }, (_, i) => Math.hypot(vectors.re[i * size + j], vectors.im[i * size + j]));
+      const top = Math.max(...sizes);
+      const lead = sizes.findIndex((v) => v > (1 - 1e-6) * top) * size + j; // real and positive, as in matrix.eigh
+      const by = 1 / (Math.hypot(...sizes) * Math.hypot(vectors.re[lead], vectors.im[lead]));
+      const [x, y] = [vectors.re[lead] * by, -vectors.im[lead] * by];
+      for (let q = j; q < n * size; q += size) [vectors.re[q], vectors.im[q]] = [vectors.re[q] * x - vectors.im[q] * y, vectors.re[q] * y + vectors.im[q] * x];
+    }
+    return { values, vectors };
+  }
+}
+/**
+ * The nearest singular points, r·e^{±iφ}, of a series whose coefficients c_k go as k^{−3/2}·cos(kφ + …)/r^k, as they do near a square root:
+ * [r, φ]. Then a_k = c_k·k^{3/2} has a_k = s·a_{k−1} − q·a_{k−2}, and s and q come from the last orders by least squares.
+ */
+function nearestPoints(c) {
+  const last = c.length - 1;
+  const h = Math.max(3, Math.floor(last / 4));
+  const most = (from, to) => c.slice(from, to).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const [before, after] = [most(last - 2 * h + 1, last - h + 1), most(last - h + 1, last + 1)];
+  if (after === 0) return [Infinity, 0];
+  const grows = before > 0 ? (Math.log(after) - Math.log(before)) / h : 0; // the power goes out first, so that the numbers left are of one size
+  const a = Array.from(c.slice(last - 2 * h), (v, i) => Math.max(last - 2 * h + i, 1) ** 1.5 * (v / after) * Math.exp(-grows * (i - 2 * h)));
+  let [aa, ab, bb, ay, by] = [0, 0, 0, 0, 0];
+  for (let i = 2; i < a.length; i++) {
+    aa += a[i - 1] * a[i - 1];
+    ab -= a[i - 1] * a[i - 2];
+    bb += a[i - 2] * a[i - 2];
+    ay += a[i - 1] * a[i];
+    by -= a[i - 2] * a[i];
+  }
+  const det = aa * bb - ab * ab;
+  const [s, q] = det > 1e-12 * (aa + bb) ** 2 ? [(ay * bb - by * ab) / det, (aa * by - ab * ay) / det] : [aa > 0 ? ay / aa : 0, 0];
+  const under = (s * s) / 4 - q;
+  const [root, angle] = under < 0 ? [Math.sqrt(q), Math.atan2(Math.sqrt(-under), s / 2)] : [Math.abs(s) / 2 + Math.sqrt(under), s >= 0 ? 0 : Math.PI];
+  return [root > 0 ? Math.exp(-grows) / root : Infinity, angle];
+}
+
+const perturb = Object.freeze({
+  expand(H0, V, { level, order = 2, within = 0 }) {
+    const { n, values, vectors, v, same } = between(H0, V, level);
+    countOf({ order }, 0, MOST_ORDERS);
+    if (!(within >= 0)) throw new RangeError(`within must not be negative, got ${within}`);
+    let [first, last] = [level, level];
+    while (first > 0 && (values[level] - values[first - 1] <= within || values[first] - values[first - 1] <= same)) first--;
+    while (last < n - 1 && (values[last + 1] - values[level] <= within || values[last + 1] - values[last] <= same)) last++;
+    const size = last - first + 1;
+    // Bloch's way: (H0 + sV)Ω = Ωa, where Ω is 1 among the levels themselves. What Ω has of the others goes order by order.
+    const omega = [zeros(n * size)];
+    const a = [zeros(size * size)];
+    for (let i = 0; i < size; i++) {
+      omega[0].re[(first + i) * size + i] = 1;
+      a[0].re[i * (size + 1)] = values[first + i];
+    }
+    for (let k = 1; k <= order; k++) {
+      const pushed = addProduct(zeros(n * size), v, omega[k - 1], n, n, size);
+      a.push({ re: pushed.re.slice(first * size, (last + 1) * size), im: pushed.im.slice(first * size, (last + 1) * size) });
+      for (let j = 1; j < k; j++) addProduct(pushed, omega[j], a[k - j], n, size, size, -1);
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < size; j++) {
+          const by = i < first || i > last ? 1 / (values[first + j] - values[i]) : 0;
+          pushed.re[i * size + j] *= by;
+          pushed.im[i * size + j] *= by;
+        }
+      }
+      omega.push(pushed);
+    }
+    // Ω†Ω = x² with x Hermitian. Then Ωx⁻¹ has orthonormal columns, and x a x⁻¹ is Hermitian, in every order.
+    const overlap = seriesProduct(omega.map((w) => turnedOver(w, n, size)), omega, size, n, size);
+    const [x, y] = [[unitMatrix(size)], [unitMatrix(size)]];
+    for (let k = 1; k <= order; k++) {
+      const next = overlap[k];
+      for (let j = 1; j < k; j++) addProduct(next, x[j], x[k - j], size, size, size, -1);
+      x.push(scaled(next, 0.5));
+      const back = zeros(size * size);
+      for (let j = 1; j <= k; j++) addProduct(back, x[j], y[k - j], size, size, size, -1);
+      y.push(back);
+    }
+    const h = seriesProduct(seriesProduct(x, a, size, size, size), y, size, size, size).map((m) => {
+      const over = turnedOver(m, size, size);
+      return { re: m.re.map((w, q) => (w + over.re[q]) / 2), im: m.im.map((w, q) => (w + over.im[q]) / 2) };
+    });
+    const states = seriesProduct(omega, y, n, size, size).map((w) => addProduct(zeros(n * size), vectors, w, n, n, size));
+    if (![...h, ...states].every(({ re, im }) => re.every(Number.isFinite) && im.every(Number.isFinite))) {
+      throw new RangeError("the coefficients are too large for numbers: take a lower order or a smaller V");
+    }
+    return new Series(Array.from({ length: size }, (_, i) => first + i), h, states);
+  },
+  mixing(H0, V, { level }) {
+    const { n, values, v, same } = between(H0, V, level);
+    const others = Array.from({ length: n }, (_, i) => i).filter((i) => i !== level);
+    const gaps = others.map((i) => values[level] - values[i]);
+    if (gaps.some((gap) => Math.abs(gap) <= same)) throw new RangeError("another level has the same energy: `expand` takes them together");
+    const amplitudes = {
+      re: Float64Array.from(others, (i, k) => v.re[i * n + level] / gaps[k]), im: Float64Array.from(others, (i, k) => v.im[i * n + level] / gaps[k]),
+    };
+    return { levels: others, amplitudes, parts: Float64Array.from(gaps, (gap, k) => gap * (amplitudes.re[k] ** 2 + amplitudes.im[k] ** 2)) };
+  },
+  radius(coefficients) {
+    const c = Float64Array.from(coefficients);
+    if (c.length <= LEAST_ORDERS || !c.every(Number.isFinite)) {
+      throw new RangeError(`coefficients must be a list of finite numbers, those of the orders 0 to ${LEAST_ORDERS} at least`);
+    }
+    const top = c.slice(1).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    // A series in the square of the strength: two pairs of points, so take the square for the variable.
+    const even = c.length > 2 * LEAST_ORDERS && c.every((v, k) => k % 2 === 0 || Math.abs(v) <= 1e-12 * top);
+    const short = c.length - Math.floor(c.length / 6);
+    const part = (list) => (even ? list.filter((_, k) => k % 2 === 0) : list);
+    let [[r, angle], [other]] = [nearestPoints(part(c)), nearestPoints(part(c.slice(0, short)))];
+    if (even) [r, other, angle] = [Math.sqrt(r), Math.sqrt(other), angle / 2];
+    return { radius: r, angle, error: r === other ? 0 : Math.abs(r - other) };
+  },
+});
+
 // --- bosons on a few sites -----------------------------------------------------------------------------------------------------------
 const MOST_STATES = 10000;
 const MOST_SITES = 200;
@@ -6197,7 +6387,7 @@ const conventions = Object.freeze({
 });
 
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, levels, hubbard, uncertainty, conventions, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, levels, perturb, hubbard, uncertainty, conventions, version };
 })();
 
 // demos/kit/style.js
@@ -6690,7 +6880,7 @@ const KINDS = {
   educational: ["Educational", "Watch an effect happen, change what causes it, and read how it is worked out."],
   games: ["Games and sandboxes", "Throw, trap, sculpt and catch a wavefunction."],
   research: ["Research", "Questions from the research literature that have no ready formula, worked out in real units. Each says which model it solves, what it was checked against and where it stops."],
-  utilities: ["Utilities", "Calculators for an experiment, and a check of your graphics card."],
+  utilities: ["Utilities", "Calculators for experiments and problems, and a check of your graphics card."],
 };
 
 /** Whether a time means the same from one setting to the next, so that a run can stay at it. A game's does not, where a hand decides what happens. */
@@ -8312,7 +8502,7 @@ const m_rust_qmkit_wasm_js_qmkit_wasm_js = (() => {
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 15;
+const ABI = 16;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -8321,7 +8511,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, perturb: 520,
 };
 
 function cplx(c) {
@@ -9556,6 +9746,39 @@ function load(bytes) {
     },
   });
 
+  // --- perturbation theory ---
+  class Series {
+    constructor(levels, h, states) {
+      const size = levels.length;
+      Object.assign(this, { levels, h, states, order: h.length - 1 });
+      this.energies = Float64Array.from(h, ({ re }) => levels.reduce((s, _, i) => s + re[i * (size + 1)], 0));
+    }
+    at(strength, { order = this.order } = {}) {
+      const size = this.levels.length;
+      const both = (list) => list.map(({ re, im }) => [re, im]);
+      const v = call(OP.perturb, 1, strength, order, size, this.h.length, both(this.h), this.states[0].re.length, both(this.states));
+      return { values: v.slice(0, size), vectors: halves(v.slice(size)) };
+    }
+  }
+  const perturb = Object.freeze({
+    expand(H0, V, { level, order = 2, within = 0 }) {
+      const v = call(OP.perturb, 0, level, order, within, numbers(H0), numbers(V));
+      const [size, orders] = [v[0], order + 1];
+      const from = 1 + size;
+      const to = from + 2 * size * size * orders;
+      return new Series(Array.from(v.slice(1, from)), parted(v.slice(from, to), orders), parted(v.slice(to), orders));
+    },
+    mixing(H0, V, { level }) {
+      const v = call(OP.perturb, 2, level, numbers(H0), numbers(V));
+      const n = v.length / 4;
+      return { levels: Array.from(v.slice(0, n)), amplitudes: halves(v.slice(n, 3 * n)), parts: v.slice(3 * n) };
+    },
+    radius(coefficients) {
+      const [radius, angle, error] = call(OP.perturb, 3, xs(coefficients));
+      return { radius, angle, error };
+    },
+  });
+
   // --- bosons on a few sites ---
   class Chain {
     constructor({ atoms, sites, J = 1, U = 0, ring = false, hbar = 1 }) {
@@ -9761,6 +9984,7 @@ function load(bytes) {
     fock,
     cavity,
     levels,
+    perturb,
     hubbard,
     uncertainty,
     conventions,
@@ -33782,6 +34006,917 @@ const it_ = define({
 return { default: it_, TIME, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, given, lightName, strength, message };
 })();
 
+// demos/parts/perturbed.js
+const m_demos_parts_perturbed_js = (() => {
+// What the perturbation theory lab works out, with no drawing: a system whose states are known, a change that is turned up, the levels and states of the two
+// together, and what each order of the series in the strength makes of them. All of it is done in a table of the known states: H0 is a diagonal matrix of their
+// energies and V one of integrals between them, so that the exact answer and every order start from the same numbers. docs/perturbation.md derives the series.
+
+const { qm } = m_demos_kit_qm_js;
+
+const { PI, abs, exp, floor, max, min, round, sign, sin, sqrt } = Math;
+
+/** Which systems there are, and which of them have a well to draw. */
+const WELLS = ["box", "oscillator"];
+const REACH = 5; // the oscillator is drawn from −5 to 5, in √(ħ/mω)
+const POINTS = 161; // places on a picture of a well
+const FINE = 400; // and those that an integral is summed over
+const HANDLES = 41; // places that a change drawn by hand is given at, with straight lines between them
+const MOST = 30; // the highest order that is shown
+const FAR = 40; // the orders from which it is told how far the series reaches
+const LINES = 33; // strengths at which the exact lines of the chart are worked out
+const DOTS = 129; // and those of the series
+const SHOWN = 12; // states whose shares are shown
+
+/** How strong the change can get, in the unit of the system: enough to see the series fail, where it does. */
+function strongest({ system, change, change2, coupling, lean, far }) {
+  const usual = {
+    box: { tilt: 8, bump: 16, dip: 16, quartic: 60, drawn: 16 }[change],
+    oscillator: { tilt: 1.5, bump: 5, dip: 5, quartic: 0.4, drawn: 5 }[change],
+    square: { bump: 12, dip: 12, tilt: 12, saddle: 12 }[change2],
+    two: min(1.8 / sqrt(coupling * coupling * 4 + lean * lean), 8),
+    matrix: 2,
+  }[system];
+  return usual * far;
+}
+
+/** A change drawn by hand, to begin with. */
+const sketch = () => Float64Array.from({ length: HANDLES }, (_, i) => 0.8 * sin((3 * PI * i) / (HANDLES - 1)) * (1 - (0.6 * i) / (HANDLES - 1)));
+const between = (shape, u) => { // u from 0 to 1 along it, and its ends go on beyond
+  const at = min(max(u, 0), 1) * (HANDLES - 1);
+  const i = min(floor(at), HANDLES - 2);
+  return shape[i] + (at - i) * (shape[i + 1] - shape[i]);
+};
+
+/** ∫ φ_a f φ_b over each pair of waves, sampled at places `dx` apart. */
+function integrals(waves, f, dx) {
+  const n = waves.length;
+  const out = new Float64Array(n * n);
+  for (let a = 0; a < n; a++) {
+    const pushed = waves[a].map((v, i) => v * f[i] * dx);
+    for (let b = a; b < n; b++) {
+      let s = 0;
+      for (let i = 0; i < pushed.length; i++) s += pushed[i] * waves[b][i];
+      out[a * n + b] = out[b * n + a] = s;
+    }
+  }
+  return out;
+}
+/** The middles of `count` pieces from a to b. */
+const middles = (a, b, count) => Float64Array.from({ length: count }, (_, i) => a + ((i + 0.5) * (b - a)) / count);
+
+const MASS = (PI * PI) / 2; // with ħ = 1 and a box of width 1 its levels are then n²
+const hill = (x, at, width) => exp(-((x - at) ** 2) / (2 * width * width));
+/** The change as a function of the place, in the box from 0 to 1 or beside the middle of the oscillator. Its size is 1, but for the powers of x of the oscillator. */
+function changeOf({ system, change, place, width }, drawn) {
+  const box = system === "box";
+  const [at, wide] = box ? [(1 + place) / 2, width / 2] : [3 * place, 3 * width];
+  return {
+    tilt: box ? (x) => 2 * x - 1 : (x) => x,
+    bump: (x) => hill(x, at, wide),
+    dip: (x) => -hill(x, at, wide),
+    quartic: box ? (x) => (2 * x - 1) ** 4 : (x) => x ** 4,
+    drawn: (x) => between(drawn, box ? x : (x + REACH) / (2 * REACH)),
+  }[change];
+}
+
+/** A well in one dimension: the lowest `n` states, their energies, and the change between them. */
+function well(params, drawn, n) {
+  const box = params.system === "box";
+  const basis = box ? qm.wells.infinite({ L: 1, m: MASS }) : qm.wells.harmonic({ omega: 1 });
+  const first = box ? 1 : 0;
+  const f = changeOf(params, drawn);
+  let V;
+  if (!box && params.change === "quartic") { // from the ladder of the oscillator, without a grid
+    const size = n + 4;
+    const lower = qm.fock.lower(size).re;
+    const x = Float64Array.from(lower, (v, q) => (v + lower[(q % size) * size + floor(q / size)]) / sqrt(2));
+    const square = qm.matrix.multiply(x, x);
+    V = qm.matrix.multiply(square, square).re.filter((_, q) => q % size < n && q < n * size);
+  } else {
+    const [a, b] = box ? [0, 1] : [-13, 13];
+    const xs = middles(a, b, FINE);
+    V = integrals(Array.from({ length: n }, (_, k) => basis.psi(k + first, xs)), xs.map(f), (b - a) / FINE);
+  }
+  const [low, high] = box ? [0, 1] : [-REACH, REACH];
+  const x = Float64Array.from({ length: POINTS }, (_, i) => low + (i * (high - low)) / (POINTS - 1));
+  return {
+    e: Float64Array.from({ length: n }, (_, k) => basis.energy(k + first)), V, first, x,
+    ground: x.map((u) => (box ? 0 : (u * u) / 2)), shape: x.map(f),
+    waves: Array.from({ length: n }, (_, k) => Float32Array.from(basis.psi(k + first, x))),
+    /** The same levels without the table of states: on two grids, by the three-point rule, whose error in the square of the distance between points cancels between them. */
+    grid: (strength, count) => {
+      const [rough, half] = [499, 999].map((points) => {
+        const on = qm.Grid.dirichlet({ n: points, xMin: box ? 0 : -11, xMax: box ? 1 : 11 });
+        return qm.solve1d.eigen({ V: on.x.map((u) => (box ? 0 : (u * u) / 2) + strength * f(u)), grid: on, count, m: box ? MASS : 1 }).energies;
+      });
+      return half.map((v, i) => (4 * v - rough[i]) / 3);
+    },
+  };
+}
+
+/** A square box, or one a little longer along y: products of two boxes' states, the `n` lowest of them. */
+const PAIRS = 36; // states of a square in the table: more take too long to follow
+const SIDE = 48; // places each way on its pictures
+function square({ change2, place, placeY, width, stretch }, n) {
+  const most = 12;
+  const pairs = [];
+  for (let a = 1; a <= most; a++) for (let b = 1; b <= most; b++) pairs.push({ a, b, energy: a * a + (b * b) / (stretch * stretch) });
+  pairs.sort((p, q) => p.energy - q.energy || p.a - q.a);
+  const used = pairs.slice(0, n);
+  const xs = middles(0, 1, 200);
+  const one = qm.wells.infinite({ L: 1 });
+  const waves = Array.from({ length: most }, (_, k) => one.psi(k + 1, xs));
+  const along = (f) => integrals(waves, xs.map(f), 1 / xs.length);
+  const [f, g] = {
+    bump: [(x) => hill(x, (1 + place) / 2, width / 2), (y) => hill(y, (1 + placeY) / 2, width / 2)],
+    dip: [(x) => -hill(x, (1 + place) / 2, width / 2), (y) => hill(y, (1 + placeY) / 2, width / 2)],
+    tilt: [(x) => 2 * x - 1, () => 1],
+    saddle: [(x) => 2 * x - 1, (y) => 2 * y - 1],
+  }[change2];
+  const [F, G] = [along(f), along(g)];
+  const V = new Float64Array(n * n);
+  used.forEach((p, i) => used.forEach((q, j) => (V[i * n + j] = F[(p.a - 1) * most + q.a - 1] * G[(p.b - 1) * most + q.b - 1])));
+  const seen = middles(0, 1, SIDE);
+  const picture = Array.from({ length: most }, (_, k) => one.psi(k + 1, seen));
+  return { e: Float64Array.from(used, ({ energy }) => energy), V, first: 1, pairs: used.map(({ a, b }) => [a, b]), picture };
+}
+
+/** The matrix that is typed in, as its levels and what is between them. */
+const cells = (size) => Array.from({ length: size }, (_, i) => Array.from({ length: size - i }, (_, k) => [i + 1, i + k + 1])).flat();
+function typed(params) {
+  const n = params.system === "two" ? 2 : params.size;
+  const e = Float64Array.from({ length: n }, (_, i) => (params.system === "two" ? i : params[`e${i + 1}`]));
+  const V = new Float64Array(n * n);
+  if (params.system === "two") V.set([0, params.coupling, params.coupling, params.lean]);
+  else for (const [i, j] of cells(n)) V[(i - 1) * n + j - 1] = V[(j - 1) * n + i - 1] = params[`v${i}${j}`];
+  // In the order of their energies, so that a level's number is its place there too.
+  const order = Array.from(e, (_, i) => i).sort((a, b) => e[a] - e[b] || a - b);
+  return { e: Float64Array.from(order, (i) => e[i]), V: Float64Array.from(V, (_, q) => V[order[floor(q / n)] * n + order[q % n]]), first: 1, order };
+}
+
+/** How many levels there are to choose from. */
+const levelsOf = ({ system, size }) => (system === "two" ? 2 : system === "matrix" ? size : 8);
+
+class Perturbed {
+  t = 0;
+  drawn = sketch();
+  constructor(params) {
+    this.set(params);
+  }
+  set(params, changed = null) {
+    const was = this.params;
+    this.params = params;
+    const only = (...names) => changed && was && changed.every((name) => names.includes(name));
+    if (only("order")) this.#sum();
+    else if (only("level", "within", "order")) this.#expand();
+    else this.#build();
+    this.seek(this.t);
+    return true;
+  }
+  get most() {
+    return strongest(this.params);
+  }
+  /** H0 + strength·V as a flat matrix. */
+  #matrix(strength) {
+    const { e, V, n } = this;
+    const out = V.map((v) => strength * v);
+    for (let i = 0; i < n; i++) out[i * (n + 1)] += e[i];
+    return out;
+  }
+  #build() {
+    const { params } = this;
+    const { system, change, states } = params;
+    const made = system === "square" ? square(params, PAIRS) : WELLS.includes(system) ? well(params, this.drawn, change === "quartic" && system === "oscillator" ? max(states, 72) : states) : typed(params);
+    Object.assign(this, { it: made, e: made.e, V: made.V, n: made.e.length });
+    // The exact lines. In a well no two levels ever meet, so they stay in order; elsewhere they can cross, and are followed through.
+    const strengths = Float64Array.from({ length: LINES }, (_, i) => (i * this.most) / (LINES - 1));
+    const H = (s) => this.#matrix(s);
+    const values = WELLS.includes(system) ? Array.from(strengths, (s) => qm.matrix.eigh(H(s)).values) : qm.levels.follow({ H, values: strengths }).values;
+    Object.assign(this, { strengths, exact: values });
+    // The levels of a grid, or of a larger table of states, where the change is strongest.
+    this.other = made.grid ? made.grid(this.most, levelsOf(params)) : system === "square" ? this.#larger() : null;
+    this.#expand();
+  }
+  #larger() {
+    const { e, V } = square(this.params, 90);
+    return qm.matrix.eigh(V.map((v, q) => this.most * v + (q % 91 === 0 ? e[q / 91] : 0))).values;
+  }
+  #expand() {
+    const { params, e, V, n } = this;
+    const at = min(params.level, levelsOf(params)) - 1;
+    const H0 = this.#matrix(0);
+    this.at = at;
+    const within = params.within;
+    this.series = qm.perturb.expand(H0, V, { level: at, order: MOST, within });
+    const group = this.series.levels;
+    this.group = group;
+    const last = this.exact.at(-1);
+    this.checked = this.other && max(...group.map((g) => {
+      const place = last.reduce((k, v) => k + (v < last[g]), 0);
+      return place < this.other.length ? abs(this.other[place] - last[g]) : 0;
+    }));
+    // Alone, whatever is near.
+    const { energies } = params.system === "oscillator" && params.change === "quartic" ? this.series : qm.perturb.expand(H0, V, { level: at, order: FAR, within });
+    this.reach = this.#reaches(energies);
+    this.next = min(...e.filter((_, i) => !group.includes(i)).map((v) => min(...group.map((g) => abs(v - e[g])))));
+    this.mixing = group.length === 1 ? qm.perturb.mixing(H0, V, { level: at }) : null;
+    this.near = n > 1 && group.length === 1 ? this.next : 0;
+    this.#sum();
+  }
+  /** Where the series stops working: `kind`, the radius, and the angles of the strengths at which its level meets another. */
+  #reaches(energies) {
+    const { system, change } = this.params;
+    if (system === "oscillator" && change === "quartic") return { kind: "never", radius: 0, angles: [], error: 0 };
+    if (system === "oscillator" && change === "tilt") return { kind: "always", radius: null, angles: [], error: 0 };
+    if (system === "two") { // where its levels meet, exactly
+      const { coupling: v, lean: b } = this.params;
+      if (!v) return { kind: "always", radius: null, angles: [], error: 0 };
+      const angle = Math.atan2(2 * abs(v), -b);
+      return { kind: "exact", radius: 1 / sqrt(b * b + 4 * v * v), angles: [angle, -angle], error: 0 };
+    }
+    const scale = max(...energies.map((v, k) => abs(v) * this.most ** k).slice(1, 9), 1e-300);
+    if (energies.slice(9).every((v, k) => abs(v) * this.most ** (k + 9) < 1e-10 * scale)) return { kind: "always", radius: null, angles: [], error: 0 };
+    const { radius, angle, error } = qm.perturb.radius(energies);
+    const even = energies.every((v, k) => k % 2 === 0 || abs(v) * radius ** k < 1e-9 * max(...energies.map((w, j) => (j ? abs(w) * radius ** j : 0))));
+    return { kind: "found", radius, angles: [...new Set([angle, -angle, ...(even ? [PI - angle, angle - PI] : [])].map((a) => +a.toFixed(9)))], error };
+  }
+  /** The level's energies in the sums up to an order. */
+  #upTo(order, strength) {
+    const { series, group } = this;
+    if (group.length > 1) return series.at(strength, { order }).values;
+    let s = 0;
+    for (let k = order; k >= 0; k--) s = s * strength + series.energies[k];
+    return [s];
+  }
+  /** The curves of the orders 1, 2 and the highest shown. */
+  #sum() {
+    this.orders = [...new Set([1, 2, this.params.order])].filter((k) => k <= this.params.order);
+    const dots = this.group.length > 1 ? LINES * 2 - 1 : DOTS;
+    this.curves = this.orders.map((k) => Array.from({ length: dots }, (_, i) => Float64Array.from(this.#upTo(k, (this.most * i) / (dots - 1)))));
+  }
+  advance(by) {
+    this.seek(this.t + by);
+  }
+  seek(t) {
+    this.t = t;
+    this.strength = t * this.most;
+  }
+  /** The places in order, at one strength, of the lines that began as the group's. */
+  #ranks() {
+    const j = min(round((this.strength / (this.most || 1)) * (LINES - 1)), LINES - 1);
+    const values = this.exact[j];
+    const ranks = Array.from(values, (_, i) => i).sort((a, b) => values[a] - values[b]);
+    // From the nearest strength on the chart to this one a pair can still cross, so go by the lines themselves.
+    const { system } = this.params;
+    if (WELLS.includes(system) || this.strength === this.strengths[j]) return this.group.map((g) => ranks.indexOf(g));
+    const { values: [, here] } = qm.levels.follow({ H: (s) => this.#matrix(s), values: [this.strengths[j], this.strength] });
+    const now = Array.from(here, (_, i) => i).sort((a, b) => here[a] - here[b]);
+    return this.group.map((g) => now.indexOf(ranks.indexOf(g)));
+  }
+  // --- by hand ---
+  /** The change becomes the one that is drawn, which starts as what it is now. */
+  take() {
+    const { system } = this.params;
+    if (!WELLS.includes(system) || this.params.change === "drawn") return;
+    const f = changeOf(this.params, this.drawn);
+    this.drawn = Float64Array.from({ length: HANDLES }, (_, i) => {
+      const u = i / (HANDLES - 1);
+      return min(max(f(system === "box" ? u : REACH * (2 * u - 1)), -1), 1);
+    });
+  }
+  draw(u0, v0, u1 = u0, v1 = v0) {
+    const [a, b] = [u0, u1].map((u) => round(min(max(u, 0), 1) * (HANDLES - 1)));
+    for (let i = min(a, b); i <= max(a, b); i++) this.drawn[i] = min(max(a === b ? v1 : v0 + ((i - a) / (b - a)) * (v1 - v0), -1), 1);
+    this.sketching = true;
+  }
+  settle() {
+    this.sketching = false;
+    if (this.params.change === "drawn") this.set(this.params);
+  }
+
+  frame() {
+    const { params, it, e, n, group, at, strength, series, orders } = this;
+    const { values, vectors } = qm.matrix.eigh(this.#matrix(strength));
+    const ranks = this.#ranks().sort((a, b) => a - b);
+    const mine = group.indexOf(at);
+    const energies = ranks.map((r) => values[r]);
+    const column = (r) => Float64Array.from({ length: n }, (_, i) => vectors.re[i * n + r]);
+    // A state with nothing in it is told by the order, up to its sign, which is that of the exact one.
+    const exact = column(ranks[mine]);
+    const lead = exact.reduce((best, v, i) => (abs(v) > abs(exact[best]) ? i : best), 0);
+    const turned = (v) => {
+      const s = sign(v.reduce((sum, c, i) => sum + c * exact[i], 0)) || 1;
+      return v.map((c) => c * s);
+    };
+    const summed = (k, s = strength) => {
+      const out = series.at(s, { order: k });
+      return turned(Float64Array.from({ length: n }, (_, i) => out.vectors.re[i * group.length + mine]));
+    };
+    const best = params.order;
+    const waves = { before: summed(1, 1e-7 * (this.most || 1)), first: summed(1), last: summed(best), exact };
+    const errors = Float64Array.from({ length: MOST + 1 }, (_, k) => abs(this.#upTo(k, strength)[mine] - energies[mine]));
+    const levels = levelsOf(params);
+    const near = Array.from({ length: n }, (_, i) => i).filter((i) => i < max(levels, group.at(-1) + 2) && i >= group[0] - 2 && i <= group.at(-1) + 2);
+    const share = (v) => waves[v].slice(0, SHOWN);
+    const out = {
+      t: this.t, strength, most: this.most, system: params.system, group, mine, at, first: it.first, e: e.slice(0, max(levels, SHOWN)), energy: energies[mine], energies, errors, orders,
+      now: orders.map((k) => this.#upTo(k, strength)[mine]), 
+      lines: near.map((i) => ({ level: i, own: group.includes(i), values: Float64Array.from(this.exact, (row) => row[i]) })), curves: this.curves,
+      reach: this.reach, next: this.next, checked: this.checked, count: n, sketching: Boolean(this.sketching), strong: lead !== at,
+      shares: { before: share("before"), first: share("first"), last: share("last"), exact: share("exact") },
+      mixing: this.mixing && {
+        amplitudes: this.mixing.amplitudes.re.slice(0, SHOWN), parts: this.mixing.parts.slice(0, SHOWN), all: this.mixing.parts.reduce((s, v) => s + v, 0),
+      },
+      coefficients: Float64Array.from(series.energies), pairs: it.pairs?.slice(0, max(levels, SHOWN)) ?? null, order: it.order ?? null,
+      overlap: abs(waves.last.reduce((s, v, i) => s + v * exact[i], 0)) ** 2,
+    };
+    if (it.waves) {
+      const add = (c) => Float32Array.from(it.x, (_, i) => c.reduce((s, v, k) => s + v * it.waves[k][i], 0));
+      Object.assign(out, { x: it.x, ground: it.ground, shape: this.sketching ? it.x.map((_, i) => between(this.drawn, i / (POINTS - 1))) : it.shape });
+      out.psi = Object.fromEntries(Object.entries(waves).map(([name, c]) => [name, add(c)]));
+    } else if (it.picture) {
+      out.side = SIDE;
+      const map = (c) => {
+        const psi = new Float32Array(SIDE * SIDE);
+        it.pairs.forEach(([a, b], k) => {
+          if (abs(c[k]) < 1e-4) return;
+          for (let i = 0; i < SIDE; i++) for (let j = 0; j < SIDE; j++) psi[i * SIDE + j] += c[k] * it.picture[a - 1][i] * it.picture[b - 1][j];
+        });
+        return psi;
+      };
+      out.psi = Object.fromEntries(["before", "exact", "last"].map((name) => [name, map(waves[name])]));
+    } else out.matrix = this.#matrix(strength);
+    out.spare = [out.errors, ...Object.values(out.psi ?? {})];
+    return out;
+  }
+}
+return { WELLS, HANDLES, MOST, strongest, sketch, cells, levelsOf, Perturbed };
+})();
+
+// demos/perturbation.js
+const m_demos_perturbation_js = (() => {
+// Perturbation theory: a system whose states are known, a small change that is turned up, and what each order of the series in its strength makes of the levels
+// and the states, beside the exact ones. The physics is in parts/perturbed.js, and docs/perturbation.md derives it.
+
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { axes, decades, even, legend } = m_demos_kit_axes_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { MOST, Perturbed, WELLS, cells, levelsOf, strongest } = m_demos_parts_perturbed_js;
+
+const { PI, abs, cos, hypot, max, min, round, sin, sqrt } = Math;
+const TITLE = 18;
+
+const UNIT = { box: "E₁", oscillator: "ħω", square: "E₁", two: "of the gap", matrix: "" };
+const inUnits = (words, system) => (UNIT[system] ? `${words} ${UNIT[system]}` : words);
+/** A strength is an energy where the change has the size 1, and a bare number where the change is a matrix with energies in it. */
+const strengthOf = (v, system) => (["two", "matrix"].includes(system) ? short(v) : inUnits(short(v), system));
+/** A number with three figures or so, and powers of ten where it is small or large. */
+const short = (v) => {
+  const size = abs(v);
+  if (size === 0) return "0";
+  if (!Number.isFinite(size)) return "too large";
+  if (size >= 1e5 || size < 1e-3) {
+    const [m, e] = size.toExponential(1).split("e");
+    return `${v < 0 ? "−" : ""}${m} × 10${[...String(+e)].map((d) => (d === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])).join("")}`;
+  }
+  return signed(v, size >= 100 ? 1 : size >= 10 ? 2 : 3);
+};
+const th = (k) => `${k}${k % 100 > 3 && k % 100 < 21 ? "th" : ["th", "st", "nd", "rd"][k % 10] ?? "th"}`;
+const ordinal = (k) => ({ 1: "first", 2: "second", 3: "third", 4: "fourth" }[k] ?? th(k));
+/** What a level is called: by its number in its system, or by the two numbers of a square box. */
+const named = ({ first, pairs, order }, i) => (pairs?.[i] ? `(${pairs[i].join(", ")})` : order ? String(order[i] + 1) : String(i + first));
+const listed = (f) => f.group.map((i) => named(f, i)).join(" and ");
+
+// --- pictures ---------------------------------------------------------------------------------------------------------------------------
+/** One hue for each order. The exact answer is the strongest line there is. The notes say that these hues are no phases. */
+const hues = (theme, orders) => orders.map((k) => (k === 1 ? theme.apart[0] : k === 2 ? theme.apart[2] : theme.apart[1]));
+
+/** The system and the chart, side by side or one above the other: [x, y, w, h] of each. */
+function layout({ w, h, room = 0, head = 0 }) {
+  const top = head ? head + 2 : 4;
+  const free = h - top - (room ? room + 4 : 4);
+  if (w > 1.05 * free) return { left: [8, top, 0.46 * w - 16, free], right: [0.46 * w + 4, top, 0.54 * w - 12, free] };
+  return { left: [8, top, w - 16, 0.48 * free - 4], right: [8, top + 0.48 * free + 4, w - 16, 0.52 * free - 4] };
+}
+/** The well above, and the change on its own below. */
+function wellParts([x, y, w, h]) {
+  const low = max(54, 0.24 * h);
+  return { well: [x, y + TITLE, w, h - low - 2 * TITLE - 4], change: [x, y + h - low, w, low] };
+}
+/** Four maps: before, exact, the highest order, and the change. */
+function maps([x, y, w, h]) {
+  const side = max(20, min((w - 10) / 2, h / 2 - TITLE - 3));
+  const [x0, y0] = [x + (w - 2 * side - 10) / 2, y + (h - 2 * side - 2 * TITLE - 6) / 2];
+  return [0, 1, 2, 3].map((k) => [x0 + (k % 2) * (side + 10), y0 + TITLE + (k > 1 ? side + TITLE + 6 : 0), side, side]);
+}
+/** The frame of a chart inside its part. */
+const inner = ([x, y, w, h]) => ({ x: x + 42, y: y + 2 * TITLE + 2, w: max(20, w - 50), h: max(20, h - 2 * TITLE - 36) });
+
+const title = (c, theme, words, x, y) => {
+  c.font = `12px ${SANS}`;
+  c.textAlign = "left";
+  c.fillStyle = theme.soft;
+  c.fillText(words, x, y);
+};
+const clipped = (c, [x, y, w, h], what) => {
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  what();
+  c.restore();
+};
+/** A curve with the places taken out where it is far off the picture, so that no line has to go there and back. */
+const kept = (points, [, y, , h]) => {
+  const runs = [[]];
+  for (const p of points) {
+    if (Number.isFinite(p[1]) && p[1] > y - 3 * h && p[1] < y + 4 * h) runs.at(-1).push(p);
+    else if (runs.at(-1).length) runs.push([]);
+  }
+  return runs.filter((run) => run.length > 1);
+};
+
+function drawWell(c, { frame: f, params, theme, hands }, box) {
+  const { well, change } = wellParts(box);
+  const [x, y, w, h] = well;
+  const xOf = (i) => x + (i / (f.x.length - 1)) * w;
+  const full = Array.from(f.x, (_, i) => f.ground[i] + f.strength * f.shape[i]);
+  // The level stands where its energy is, with the wave on it, and what there is of the well around it.
+  const deep = min(...full, ...f.ground);
+  const step = max(f.next, 0.2 * abs(f.energy - deep), 0.3);
+  const [low, high] = [min(deep, f.energy) - 0.12 * step, f.energy + 1.15 * step + 0.25 * (f.energy - deep)];
+  const yOf = (v) => y + h - ((v - low) / (high - low)) * h;
+  const peak = max(...["before", "exact"].map((k) => max(...f.psi[k].map(abs))));
+  const tall = min(0.3 * h, 0.8 * abs(yOf(f.energy + step) - yOf(f.energy)) + 10) / peak;
+  const curve = (psi) => Array.from(psi, (v, i) => [xOf(i), yOf(f.energy) - tall * v]);
+  title(c, theme, params.system === "box" ? "The box and its wave (dotted: before)" : "The oscillator and its wave (dotted: before)", x, box[1] + 12);
+  clipped(c, [x, y, w, h], () => {
+    c.fillStyle = theme.well;
+    c.beginPath();
+    c.moveTo(x, y + h);
+    full.forEach((v, i) => c.lineTo(xOf(i), max(yOf(v), y - 20)));
+    c.lineTo(x + w, y + h);
+    c.closePath();
+    c.fill();
+    polyline(c, Array.from(f.ground, (v, i) => [xOf(i), yOf(v)]), theme.rule, 1.2, [3, 4]);
+    polyline(c, full.map((v, i) => [xOf(i), yOf(v)]), theme.bar, 1.8);
+    polyline(c, [[x, yOf(f.energy)], [x + w, yOf(f.energy)]], theme.line, 1);
+    polyline(c, curve(f.psi.before), theme.soft, 1.4, [2, 4]);
+    polyline(c, curve(f.psi.exact), theme.strong, 3.2);
+    const [first, , last] = [theme.apart[0], 0, hues(theme, f.orders).at(-1)];
+    polyline(c, curve(f.psi.first), first, 1.8, f.orders.length > 1 ? [6, 4] : []);
+    if (f.orders.length > 1) polyline(c, curve(f.psi.last), last, 1.8);
+  });
+  if (params.system === "box") for (const at of [x, x + w]) polyline(c, [[at, y], [at, y + h]], theme.ink, 3);
+  // The change by itself, at its full size.
+  const [, cy, , ch] = change;
+  title(c, theme, hands ? "The change: draw your own here" : "The change", x, cy - 5);
+  c.fillStyle = theme.well;
+  c.fillRect(x, cy, w, ch);
+  const most = max(1, ...f.shape.map(abs));
+  const zero = cy + ch / 2;
+  polyline(c, [[x, zero], [x + w, zero]], theme.rule, 1);
+  polyline(c, Array.from(f.shape, (v, i) => [xOf(i), zero - (v / most) * (ch / 2 - 4)]), theme.ink, 2);
+}
+
+function drawSquare(c, { frame: f, params, theme, keep, hands }, box) {
+  const [before, exact, last, change] = maps(box);
+  const { side } = f;
+  const top = max(...f.psi.before.map(abs), ...f.psi.exact.map(abs));
+  const wave = (at, name, words) => {
+    title(c, theme, words, at[0], at[1] - 5);
+    pixels(c, {
+      width: side, height: side, at, keep: (keep[name] ??= {}),
+      fill: (out) => {
+        for (let j = 0, q = 0; j < side; j++) {
+          for (let i = 0; i < side; i++, q += 4) {
+            const v = f.psi[name][i * side + side - 1 - j] / top;
+            const share = min(abs(v), 1);
+            const m = /(\d+) (\d+) (\d+)/.exec(css(phaseColour(v, 0).map((p, k) => theme.ground[k] * (1 - share) + p * theme.look.strength * share)));
+            for (let k = 0; k < 3; k++) out[q + k] = m[k + 1];
+            out[q + 3] = 255;
+          }
+        }
+      },
+    });
+    c.strokeStyle = theme.rule;
+    c.lineWidth = 1.2;
+    c.strokeRect(...at);
+  };
+  const small = before[2] < 150;
+  wave(before, "before", small ? "Before" : "Before the change");
+  wave(exact, "exact", "Exact");
+  wave(last, "last", `${ordinal(params.order)[0].toUpperCase()}${ordinal(params.order).slice(1)} order`);
+  const [x, y, w] = change;
+  const { change2, place, placeY, width } = params;
+  const hill = change2 === "bump" || change2 === "dip";
+  title(c, theme, hill && hands && !small ? "The change: drag it" : "The change", x, y - 5);
+  const shape = (u, v) => (hill ? Math.exp(-((u - (1 + place) / 2) ** 2 + (v - (1 + placeY) / 2) ** 2) / (width * width / 2)) * (change2 === "dip" ? -1 : 1) : change2 === "tilt" ? 2 * u - 1 : (2 * u - 1) * (2 * v - 1));
+  pixels(c, {
+    width: side, height: side, at: change, keep: (keep.change ??= {}),
+    fill: (out) => {
+      for (let j = 0, q = 0; j < side; j++) {
+        for (let i = 0; i < side; i++, q += 4) {
+          const v = shape((i + 0.5) / side, 1 - (j + 0.5) / side);
+          for (let k = 0; k < 3; k++) out[q + k] = theme.tone(k, 0.35 + 0.35 * v);
+          out[q + 3] = 255;
+        }
+      }
+    },
+  });
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1.2;
+  c.strokeRect(...change);
+  if (hill) disc(c, x + ((1 + place) / 2) * w, y + ((1 - placeY) / 2) * w, 5, change2 === "dip" ? theme.ink : theme.paper, theme.strong, 1.5);
+}
+
+/** The matrix as numbers, and what the state is made of. */
+function drawMatrix(c, { frame: f, params, theme }, [x, y, w, h]) {
+  const n = f.count;
+  title(c, theme, "The matrix at this strength", x, y + 12);
+  const tall = min(34, (0.45 * h - TITLE) / n);
+  const wide = min(74, w / n);
+  const [x0, y0] = [x + (w - n * wide) / 2, y + TITLE + 4];
+  const top = max(...f.matrix.map(abs), 1e-9);
+  c.textAlign = "center";
+  c.font = `${min(14, 0.42 * tall + 2)}px ${SANS}`;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const v = f.matrix[i * n + j];
+      c.fillStyle = theme.veil(0.04 + 0.22 * (abs(v) / top));
+      c.fillRect(x0 + j * wide + 1.5, y0 + i * tall + 1.5, wide - 3, tall - 3);
+      c.fillStyle = i === j ? theme.strong : theme.ink;
+      c.fillText(signed(v, 2) || "0", x0 + (j + 0.5) * wide, y0 + (i + 0.5) * tall + 5);
+    }
+  }
+  const from = y0 + n * tall + 24;
+  title(c, theme, "The state: how much of each old one is in it", x, from);
+  shareBars(c, f, theme, Array.from({ length: n }, (_, i) => i), [x + 30, from + 10, w - 36, y + h - from - 32], params);
+}
+
+/** Bars for the amplitudes of the old states: the exact ones behind, and the first and the highest order in front. */
+function shareBars(c, f, theme, levels, [x, y, w, h], params) {
+  const [first, , last] = [f.shares.first, 0, f.shares.last];
+  const all = levels.flatMap((i) => [f.shares.exact[i], first[i], last[i]]);
+  let [low, high] = [min(0, ...all), max(0, ...all)];
+  const least = max(0.12 * (high - low), 1e-6);
+  [low, high] = [min(low, -least), max(high, least)];
+  const yOf = (v) => y + (h * (high - v)) / (high - low);
+  const zero = yOf(0);
+  const wide = w / levels.length;
+  const bar = min(wide * 0.7, 60);
+  c.font = `12px ${SANS}`;
+  axes(c, theme, [x, y, w, h], { left: { at: yOf, ticks: even(low, high, 4) } });
+  polyline(c, [[x, zero], [x + w, zero]], theme.rule, 1);
+  const hue = hues(theme, f.orders);
+  levels.forEach((i, k) => {
+    const mid = x + (k + 0.5) * wide;
+    const at = (v, left, size, colour) => {
+      c.fillStyle = colour;
+      c.fillRect(mid + left, min(zero, yOf(v)), size, max(abs(yOf(v) - zero), 0.8));
+    };
+    at(f.shares.exact[i], -bar / 2, bar, theme.bar);
+    at(first[i], -bar * 0.36, bar * 0.3, hue[0]);
+    if (params.order > 1) at(last[i], bar * 0.06, bar * 0.3, hue.at(-1));
+    c.fillStyle = theme.soft;
+    c.textAlign = "center";
+    if (wide > 16 || k % 2 === 0) c.fillText(named(f, i), mid, y + h + 14);
+  });
+}
+
+const orderNames = (orders) => orders.map((k) => (k === 1 ? "1st order" : k === 2 ? "2nd" : th(k)));
+/** The row that says which line is which. */
+const key = (c, theme, f, [x, y, w], y0) => legend(c, theme, [["Exact", theme.strong, 3], ...orderNames(f.orders).map((name, i) => [name, hues(theme, f.orders)[i], 2])], [x, y0 ?? y, w]);
+
+/** The energies that the chart of levels shows: the lines of the level that is followed, and some room to its neighbours. */
+function span(f) {
+  const own = f.lines.filter(({ own: mine }) => mine).flatMap(({ values }) => Array.from(values));
+  const near = f.lines.filter(({ own: mine }) => !mine).map(({ values }) => values[0]);
+  const [low, high] = [min(...own), max(...own)];
+  const [below, above] = [near.filter((v) => v < low + 1e-9), near.filter((v) => v > high - 1e-9)];
+  const room = 0.35 * (high - low) + 0.35 * f.next;
+  return [below.length ? max(max(...below) - 0.15 * f.next, low - room) : low - 0.6 * room, above.length ? min(min(...above) + 0.15 * f.next, high + 1.6 * room) : high + room];
+}
+function drawLevels(c, { frame: f, params, theme }, box) {
+  const at = inner(box);
+  const [low, high] = span(f);
+  const pane = [at.x, at.y, at.w, at.h];
+  const xOf = (s) => at.x + (s / f.most) * at.w;
+  const yOf = (E) => at.y + (1 - (E - low) / (high - low)) * at.h;
+  title(c, theme, "Levels as the change is turned up", box[0], box[1] + 12);
+  key(c, theme, f, [at.x, 0, at.w], box[1] + 12 + TITLE);
+  const { kind, radius } = f.reach;
+  const ends = kind === "never" ? 0 : (radius ?? Infinity);
+  if (ends < f.most) {
+    c.fillStyle = theme.veil(theme.light ? 0.05 : 0.08);
+    c.fillRect(xOf(ends), at.y, at.x + at.w - xOf(ends), at.h);
+  }
+  axes(c, theme, pane, {
+    bottom: { at: xOf, ticks: even(0, f.most), name: `Strength of the change${["two", "matrix"].includes(params.system) ? "" : ` / ${UNIT[params.system]}`}` },
+    left: { at: yOf, ticks: even(low, high) },
+  });
+  clipped(c, pane, () => {
+    const curve = (values) => Array.from(values, (v, j) => [xOf((f.most * j) / (values.length - 1)), yOf(v)]);
+    for (const { own, values } of f.lines) if (!own) polyline(c, curve(values), theme.bar, 1.2);
+    for (const { own, values } of f.lines) if (own) polyline(c, curve(values), theme.strong, 4);
+    f.curves.forEach((rows, k) => {
+      for (let g = 0; g < f.group.length; g++) for (const run of kept(curve(rows.map((row) => row[g])), pane)) polyline(c, run, hues(theme, f.orders)[k], 2);
+    });
+    if (ends < f.most) polyline(c, [[xOf(ends), at.y], [xOf(ends), at.y + at.h]], theme.ink, 1.2, [4, 4]);
+    polyline(c, [[xOf(f.strength), at.y], [xOf(f.strength), at.y + at.h]], theme.veil(0.5), 1);
+    f.now.forEach((E, k) => disc(c, xOf(f.strength), yOf(E), 4, hues(theme, f.orders)[k], theme.paper, 1));
+    disc(c, xOf(f.strength), yOf(f.energy), 5, theme.strong, theme.paper, 1.5);
+  });
+  if (ends < f.most) {
+    c.fillStyle = theme.ink;
+    const words = kind === "never" ? "the series never settles" : "the series breaks down";
+    const left = xOf(ends) + 6 + c.measureText(words).width < at.x + at.w;
+    c.textAlign = left ? "left" : "right";
+    c.fillText(words, xOf(ends) + (left ? 6 : -6), at.y + at.h - 8);
+  }
+}
+
+function drawMixing(c, { frame: f, params, theme }, box) {
+  const [x, y, w, h] = box;
+  const all = Array.from({ length: min(f.count, f.shares.exact.length) }, (_, i) => i);
+  const others = f.mixing ? all.filter((i) => i !== f.at) : all;
+  title(c, theme, f.mixing ? `Which other states mix into level ${named(f, f.at)}` : "Which old states make up this one", x, y + 12);
+  key(c, theme, f, [x + 42, 0, w - 50], y + 12 + TITLE);
+  const parts = f.mixing;
+  const upper = parts ? 0.52 * h : h;
+  shareBars(c, f, theme, others, [x + 42, y + 2 * TITLE + 4, w - 50, upper - 2 * TITLE - 28], params);
+  if (!parts) return;
+  // What each of them adds to the energy in the second order.
+  const top = y + upper + 6;
+  title(c, theme, "What each adds to the second order of the energy", x, top + 12);
+  const pane = [x + 42, top + TITLE + 4, w - 50, y + h - top - TITLE - 40];
+  const values = others.map((i) => (parts.parts[i - (i > f.at)] ?? 0) * f.strength ** 2);
+  const [low, high] = [min(0, ...values), max(0, ...values)];
+  const size = max(high - low, 1e-9);
+  const yOf = (v) => pane[1] + pane[3] * (0.06 + (0.88 * (high - v)) / size);
+  axes(c, theme, pane, { left: { at: yOf, ticks: size < 2e-9 ? [[0, "0"]] : even(low, high, 3) } });
+  polyline(c, [[pane[0], yOf(0)], [pane[0] + pane[2], yOf(0)]], theme.rule, 1);
+  const wide = pane[2] / values.length;
+  others.forEach((i, k) => {
+    c.fillStyle = theme.apart[2];
+    c.fillRect(pane[0] + (k + 0.2) * wide, min(yOf(0), yOf(values[k])), 0.6 * wide, max(abs(yOf(values[k]) - yOf(0)), 0.8));
+    c.fillStyle = theme.soft;
+    c.textAlign = "center";
+    if (wide > 16 || k % 2 === 0) c.fillText(named(f, i), pane[0] + (k + 0.5) * wide, pane[1] + pane[3] + 14);
+  });
+  c.fillText("The other level", pane[0] + pane[2] / 2, pane[1] + pane[3] + 29);
+}
+
+/** The strengths as complex numbers, with the circle inside which the series works, and the error of each order. */
+function drawReach(c, { frame: f, params, theme }, box) {
+  const [x, y, w, h] = box;
+  const upper = 0.52 * h;
+  const { kind, radius, angles } = f.reach;
+  title(c, theme, "How far the series reaches: the strength as a complex number", x, y + 12);
+  const pane = [x, y + TITLE + 4, w, upper - TITLE - 8];
+  const middle = [x + w / 2, pane[1] + pane[3] / 2];
+  const near = radius ? min(radius, 2.2 * f.most) : f.most;
+  const scale = (pane[3] / 2 - 6) / (1.12 * max(near, 0.55 * f.most));
+  clipped(c, pane, () => {
+    c.fillStyle = theme.well;
+    c.fillRect(...pane);
+    if (kind === "always") {
+      c.fillStyle = theme.veil(0.1);
+      c.fillRect(...pane);
+    } else if (radius) disc(c, ...middle, radius * scale, theme.veil(0.1), theme.ink, 1.2);
+    polyline(c, [[x, middle[1]], [x + w, middle[1]]], theme.rule, 1);
+    polyline(c, [[middle[0], pane[1]], [middle[0], pane[1] + pane[3]]], theme.rule, 1);
+    polyline(c, [middle, [middle[0] + f.most * scale, middle[1]]], theme.bar, 3);
+    for (const a of kind === "never" ? [0] : angles) {
+      const [u, v] = kind === "never" ? middle : [middle[0] + radius * scale * cos(a), middle[1] - radius * scale * sin(a)];
+      for (const s of [1, -1]) polyline(c, [[u - 5, v - 5 * s], [u + 5, v + 5 * s]], theme.strong, 2.4);
+    }
+    disc(c, middle[0] + f.strength * scale, middle[1], 5, theme.strong, theme.paper, 1.5);
+  });
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  c.fillText("real", x + w - 6, middle[1] - 6);
+  c.textAlign = "left";
+  c.fillText("imaginary", middle[0] + 6, pane[1] + 13);
+  if (kind !== "always") c.fillText(kind === "never" ? "× where it fails: at 0" : "× two levels meet", x + 6, pane[1] + pane[3] - 7);
+  // The error after each order.
+  const top = y + upper + 4;
+  title(c, theme, "How far each order is off the exact level", x, top + 12);
+  const at = [x + 42, top + TITLE + 2, w - 50, y + h - top - TITLE - 34];
+  const floor = 1e-14;
+  const logs = f.errors.map((v) => Math.log10(max(v, floor)));
+  const lowest = Math.floor(min(...logs));
+  const highest = max(min(Math.ceil(max(...logs)), lowest + 18, 4), lowest + 2);
+  const yOf = (v) => at[1] + at[3] * (1 - (Math.log10(max(v, floor)) - lowest) / (highest - lowest));
+  const xOf = (k) => at[0] + ((k + 0.5) / (MOST + 1)) * at[2];
+  axes(c, theme, at, { bottom: { at: xOf, ticks: [0, 5, 10, 15, 20, 25, 30].map((k) => [k, String(k)]), name: "Orders added up" }, left: { at: yOf, ticks: decades(lowest, highest) } });
+  const best = bestOf(f);
+  clipped(c, at, () => {
+    polyline(c, Array.from(f.errors, (v, k) => [xOf(k), max(yOf(v), at[1] - 50)]), theme.rule, 1);
+    f.errors.forEach((v, k) => {
+      const i = f.orders.indexOf(k);
+      disc(c, xOf(k), yOf(v), i >= 0 ? 4.5 : 2.6, i >= 0 ? hues(theme, f.orders)[i] : theme.bar);
+    });
+    if (best < MOST && best > 0) disc(c, xOf(best), yOf(f.errors[best]), 8, null, theme.strong, 1.5);
+  });
+}
+/** The first order that is as near as the series ever gets, to the last digit or two. */
+const bestOf = ({ errors, energy }) => {
+  const least = min(...errors);
+  return errors.findIndex((v) => v <= least + 3e-13 * max(1, abs(energy)));
+};
+
+const charts = { levels: drawLevels, mixing: drawMixing, reach: drawReach };
+function draw(c, state) {
+  const { left, right } = layout(state);
+  const { frame, params } = state;
+  (WELLS.includes(params.system) && frame.x ? drawWell : frame.side ? drawSquare : frame.matrix ? drawMatrix : () => {})(c, state, left);
+  c.font = `12px ${SANS}`;
+  charts[params.show](c, state, right);
+}
+
+// --- a hand -----------------------------------------------------------------------------------------------------------------------------
+const within = ([x, y, w, h], p, more = 4) => p.x >= x - more && p.x <= x + w + more && p.y >= y - more && p.y <= y + h + more;
+/** What a press is on: the change of a well, to draw, that of a square, to move, or the chart, whose place across is a strength. */
+function under(p, state) {
+  const { left, right } = layout(state);
+  const { params, frame } = state;
+  if (frame.x && within(wellParts(left).change, p)) return "draw";
+  if (frame.side && ["bump", "dip"].includes(params.change2) && within(maps(left)[3], p)) return "move";
+  const at = inner(right);
+  if (params.show === "levels" && within([at.x, at.y, at.w, at.h], p, 8)) return "seek";
+  return null;
+}
+const over = ([x, y, w, h], p) => [min(max((p.x - x) / w, 0), 1), min(max((p.y - y) / h, 0), 1)];
+const put = {
+  draw(p, state, view) {
+    const [u, v] = over(wellParts(layout(state).left).change, p);
+    const now = [u, min(max(1.08 * (1 - 2 * v), -1), 1)];
+    view.act("draw", ...(state.keep.last ?? now), ...now);
+    state.keep.last = now;
+  },
+  move(p, state, view) {
+    const [u, v] = over(maps(layout(state).left)[3], p);
+    view.set({ place: round(50 * (2 * u - 1)) / 50, placeY: round(50 * (1 - 2 * v)) / 50 });
+  },
+  seek(p, state, view) {
+    const at = inner(layout(state).right);
+    view.seek(over([at.x, at.y, at.w, at.h], p)[0]);
+  },
+};
+const done = (_, { keep }, view) => {
+  const had = keep.doing;
+  if (had === "draw") view.act("settle");
+  keep.doing = keep.last = null;
+  return Boolean(had);
+};
+const hand = {
+  down(p, state, view) {
+    const doing = under(p, state);
+    if (!doing) return false;
+    state.keep.doing = doing;
+    state.keep.last = null;
+    if (doing === "draw" && state.params.change !== "drawn") {
+      view.act("take");
+      view.set({ change: "drawn" });
+    }
+    put[doing](p, state, view);
+    return true;
+  },
+  move(p, state, view) {
+    if (!state.keep.doing) return false;
+    put[state.keep.doing](p, state, view);
+    return true;
+  },
+  up: done,
+  cancel: done,
+};
+
+// --- the lab ----------------------------------------------------------------------------------------------------------------------------
+const is = (...systems) => ({ system }) => systems.includes(system);
+const hilly = (p) => (WELLS.includes(p.system) && ["bump", "dip"].includes(p.change)) || (p.system === "square" && ["bump", "dip"].includes(p.change2));
+const entry = (label, value, more) => range(label, [-5, 5, 0.01], value, { text: (v) => signed(v, 2), exact: true, ...more });
+const LEVELS = { e1: 0, e2: 1, e3: 1.2, e4: 3 };
+const CHANGE = { v11: 0, v12: 0.5, v13: 0.3, v14: 0.2, v22: 0.1, v23: 0.4, v24: 0.3, v33: -0.1, v34: 0.5, v44: 0 };
+const PLAIN = { system: "box", change: "tilt", change2: "bump", level: 1, order: 4, far: 1, within: 0, place: -0.3, placeY: 0.2, width: 0.3, stretch: 1, coupling: 0.5, lean: 0 };
+
+const it_ = define({
+  name: "perturbation",
+  title: "Perturbation theory",
+  kind: "utilities",
+  line: "Turn up a small change, and see how far each order can be trusted.",
+  shape: "desk",
+  modes: "show",
+  heavy: true,
+  thumb: { from: 0, to: 1, seconds: 8, width: 640 },
+  groups: [["system", "System"], ["change", "Change"], ["series", "Series"]],
+  params: {
+    show: choice("Chart", [["levels", "Levels"], ["mixing", "What mixes in"], ["reach", "Where it fails"]], "levels", { look: true, group: "series" }),
+    system: choice("System", [["box", "Box"], ["oscillator", "Oscillator"], ["square", "Square box"], ["two", "Two levels"], ["matrix", "Your own matrix"]], PLAIN.system, {
+      group: "system", brings: (system) => ({ level: system === "square" ? 2 : 1 }),
+    }),
+    level: range("Level to follow", [1, 8, 1], PLAIN.level, {
+      group: "system", whole: true, limits: (p) => [1, levelsOf(p)], text: (v, p) => (p?.system === "oscillator" ? String(v - 1) : String(v)),
+    }),
+    size: range("Rows of the matrix", [2, 4, 1], 3, { group: "system", whole: true, when: is("matrix") }),
+    ...Object.fromEntries(Object.entries(LEVELS).map(([name, v], i) => [name, entry(`Level ${i + 1}`, v, { group: "system", when: (p) => p.system === "matrix" && i < p.size })])),
+    stretch: range("Longer one way by", [1, 1.5, 0.01], PLAIN.stretch, { group: "system", when: is("square"), text: (v) => (v === 1 ? "nothing: a square" : `${round(100 * (v - 1))}%`) }),
+    change: choice("The change", [["tilt", "Tilt"], ["bump", "Bump"], ["dip", "Dip"], ["quartic", "x⁴"], ["drawn", "Drawn by hand"]], PLAIN.change, { group: "change", when: ({ system }) => WELLS.includes(system) }),
+    change2: choice("The change of the square", [["bump", "Bump"], ["dip", "Dip"], ["tilt", "Tilt"], ["saddle", "Saddle"]], PLAIN.change2, { group: "change", when: is("square") }),
+    place: range("Where, across", [-1, 1, 0.02], PLAIN.place, { group: "change", when: hilly, text: (v) => signed(v, 2, "+") || "0" }),
+    placeY: range("Where, up", [-1, 1, 0.02], PLAIN.placeY, { group: "change", when: (p) => p.system === "square" && hilly(p), text: (v) => signed(v, 2, "+") || "0" }),
+    width: range("How wide", [0.1, 1, 0.02], PLAIN.width, { group: "change", when: hilly, limits: (p) => [p.system === "square" ? 0.2 : 0.1, 1], text: (v) => v.toFixed(2) }),
+    coupling: range("Coupling of the two levels", [0, 1, 0.01], PLAIN.coupling, { group: "change", when: is("two"), exact: true, text: (v) => v.toFixed(2) }),
+    lean: range("Moves the upper level by", [-1, 1, 0.01], PLAIN.lean, { group: "change", when: is("two"), exact: true, text: (v) => signed(v, 2, "+") || "0" }),
+    ...Object.fromEntries(cells(4).map(([i, j]) => [`v${i}${j}`, entry(i === j ? `Change of level ${i}` : `Between ${i} and ${j}`, CHANGE[`v${i}${j}`], { group: "change", when: (p) => p.system === "matrix" && j <= p.size })])),
+    order: range("Orders added up", [1, MOST, 1], PLAIN.order, { group: "series", whole: true }),
+    far: range("Turn the change up to", [0.1, 3, 0.05], PLAIN.far, { group: "series", limits: (p) => [0.1, p.system === "square" ? 1.5 : 3], text: (v, p) => (p?.system ? strengthOf(strongest({ ...p, far: v }), p.system) : `${v}×`) }),
+    within: range("Take together levels as near as", [0, 3, 0.05], PLAIN.within, {
+      group: "series", advanced: true, text: (v, p) => (v ? inUnits(v.toFixed(2), p?.system) : "equal ones only"),
+      note: "Levels that lie close make the series fail early. Taken together, they are mixed exactly and only the others are left to the series.",
+    }),
+    states: choice("Known states in the table", [24, 40, 64].map((n) => [n, String(n)]), 40, {
+      group: "series", advanced: true, whole: true, when: ({ system }) => WELLS.includes(system), note: "How many states of the system without the change everything is made of, the exact answer too.",
+    }),
+  },
+  presets: {
+    "Box, tilted": { ...PLAIN },
+    "Second level, tilted": { ...PLAIN, level: 2 },
+    "Bump in the box": { ...PLAIN, change: "bump", place: 0, width: 0.2 },
+    "Exact in two orders": { ...PLAIN, system: "oscillator", change: "tilt", order: 2 },
+    "Never settles: x⁴": { ...PLAIN, system: "oscillator", change: "quartic", order: 8 },
+    "Two equal levels": { ...PLAIN, system: "square", level: 2 },
+    "Nearly equal levels": { ...PLAIN, system: "square", level: 2, stretch: 1.03, order: 6 },
+    "Nearly equal, together": { ...PLAIN, system: "square", level: 2, stretch: 1.03, within: 0.4, order: 6 },
+    "Two levels": { ...PLAIN, system: "two", order: 6 },
+    "Your own matrix": { ...PLAIN, system: "matrix", size: 3, ...LEVELS, ...CHANGE },
+  },
+  clock: { unit: "of the greatest strength", end: 1, rest: 1.6, step: 0.02, pace: () => 0.1 },
+  scrub: { label: "Strength of the change", step: 0.002, text: (t, p) => strengthOf(t * strongest(p), p.system) },
+  still: 0.62,
+  simulate: (params) => new Perturbed(params),
+  readings: (f) => ({
+    strength: f.strength, exact: f.energy, first: f.now[0], ...(f.orders.includes(2) ? { second: f.now[f.orders.indexOf(2)] } : {}), last: f.now.at(-1), error: f.errors[f.orders.at(-1)],
+    radius: f.reach.radius, best: bestOf(f), overlap: f.overlap,
+  }),
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "On the left the system with its wave before the change, in the exact answer and in two orders of the series, and the change itself, which a hand can draw. On the right the levels against the strength of the change, with a curve for each order. Two other charts show which states mix in, and where the series fails.",
+    }),
+  },
+  words: [
+    STORY,
+    "Perturbation theory starts from a system that is solved and corrects it, one power of the change at a time. The white lines are the exact answer. Each coloured one adds up the series to some order.",
+    "Draw a change of your own under the well, or drag the bump of the square. Press the chart of levels to pick a strength.",
+  ],
+  tell: (f, p) => {
+    const [first, last] = [f.errors[1], f.errors[f.orders.at(-1)]];
+    const { kind, radius } = f.reach;
+    const many = f.group.length > 1;
+    const best = bestOf(f);
+    const unit = (v) => inUnits(short(v), p.system);
+    const story = () => {
+      if (kind === "never") return `No strength is small enough here. The orders come closer at first, up to the ${best ? th(best) : "first"} at this strength, and then run away. The first few are still good for a weak change.`;
+      if (kind === "always" && p.system === "oscillator") return "A tilt only moves the oscillator aside and lowers it. Two orders give its energy exactly, at any strength.";
+      if (kind === "always") return "Here the series works at any strength.";
+      if (many && f.t < 0.02) return `Levels ${listed(f)} are equal, or taken as if they were. The change itself picks which mixtures of them to start from, so they are worked out together.`;
+      if (f.strength > radius) return `Past ${strengthOf(radius, p.system)} more orders make it worse. The level meets another one there, at a strength that is a complex number, and the series cannot see past that.`;
+      if (many) return `The change splits levels ${listed(f)}. Taken together they are mixed exactly, and the series only has to deal with the others.`;
+      if (f.near < 0.25 * abs(f.e[f.at] || 1) && f.near < 0.5 * f.next + 1e-9 && p.system === "square") return "The next level is very near, so even a weak change mixes the two strongly. Take them together, in the advanced part.";
+      return f.strength < 0.02 * f.most ? "Without the change every order is right. Turn it up and see which one leaves the white line first." : `Each order holds on a little longer than the one before. Beyond ${strengthOf(radius, p.system)} none does.`;
+    };
+    return {
+      story: story(),
+      figure: [short(last), `is how far ${ordinal(p.order)} order is off the exact level${UNIT[p.system] ? `, in units of ${p.system === "two" ? "the gap" : UNIT[p.system]}` : ""}`],
+      rows: [
+        ["Strength", strengthOf(f.strength, p.system)],
+        [`Level ${named(f, f.at)}, exact`, unit(f.energy)],
+        ["First order", `${short(f.now[0])}, off by ${short(first)}`],
+        ...(p.order > 1 ? [["Second order", `${short(f.now[1])}, off by ${short(f.errors[2])}`]] : []),
+        ...(p.order > 2 ? [[`${ordinal(p.order)[0].toUpperCase()}${ordinal(p.order).slice(1)} order`, `${short(f.now.at(-1))}, off by ${short(last)}`]] : []),
+        ["The series works up to", kind === "never" ? "no strength" : kind === "always" ? "any strength" : `${kind === "found" ? "about " : ""}${strengthOf(radius, p.system)}`],
+        ["Closest order here", best >= MOST ? `${MOST} or more` : String(best)],
+        ...(f.checked === null ? [] : [["The exact level is good to", unit(f.checked)]]),
+        [`State of ${ordinal(p.order)} order`, `${percent(f.overlap)} right`],
+      ],
+    };
+  },
+  notes: [
+    ["What is computed", `The system without the change has known states. Some 40 of them make a table: their energies, and an integral of the change between each two. Everything is worked out in that table: the exact levels by diagonalising it at each strength, and the series by a recursion that gives any order, here up to ${MOST}. Levels that are equal are taken together from the start.`],
+    ["How exact is \"exact\"", "To better than a line's width. A second method is run beside it, and the figures show how far the two are apart in the level that is followed, at the greatest strength. For the box and the oscillator it uses a grid and no table, and the two mostly agree to a millionth, or to a ten-thousandth for a change drawn by hand, which has corners. For the square it is a table two and a half times as large, and the difference is mostly some thousandths. It grows for a narrow bump, a high level and a strong change. Two levels and your own matrix have no such error."],
+    ["Why it stops", "As a function of a complex strength, a level goes smoothly until it meets another. The nearest such meeting, though it is hardly ever at a real strength, sets how far the series reaches. For two levels the place is known exactly. For the others it is read off from how fast 40 orders of the series grow, which is an estimate, good to about a thousandth where the pattern is clear."],
+    ["The one that never settles", "For x⁴ on an oscillator a negative strength, however small, turns the well over far out and nothing is bound. A series that worked for small strengths would have to work there too, so it works for none: its terms grow like factorials (Bender and Wu, 1969). It is still useful, if one stops in time."],
+    ["What is left out", "x³ on an oscillator and hydrogen in a field: there the change leaves nothing bound, and an exact level to compare with does not exist. Changes that come and go in time, and the golden rule, are another theory and not in here."],
+    ["The colours", "The hues of the orders are no phases. In the maps of the square box they are: one hue where the wave is positive and the opposite one where it is negative."],
+  ],
+});
+return { default: it_, short, layout, bestOf };
+})();
+
 // demos/parts/pool.js
 const m_demos_parts_pool_js = (() => {
 // A pool table on which every ball is a wave from the moment the cue ball is struck. No drawing here.
@@ -52519,6 +53654,7 @@ const noughts = m_demos_noughts_js.default;
 const numberStates = m_demos_number_states_js.default;
 const pathIntegral = m_demos_path_integral_js.default;
 const periodic = m_demos_periodic_js.default;
+const perturbation = m_demos_perturbation_js.default;
 const pool = m_demos_pool_js.default;
 const quantumFluid = m_demos_quantum_fluid_js.default;
 const qubitDecoherence = m_demos_qubit_decoherence_js.default;
@@ -52550,7 +53686,7 @@ const demos = [
   sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
-  bragg, superposedBragg,
+  bragg, superposedBragg, perturbation,
 ];
 demos.forEach(know);
 const find = (name) => demos.find((demo) => demo.name === name);

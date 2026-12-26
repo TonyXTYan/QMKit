@@ -42,6 +42,7 @@ const own = {
   universe: ["universe/", "Build your own universe"],
   "topological-conveyor": ["topological-conveyor/", "Topological conveyor: a game of Thouless pumping"],
   hofstadter: ["hofstadter/", "Hofstadter butterfly"],
+  perturbation: ["perturbation/", "Perturbation theory"],
   "density-matrix": ["small-systems/#one-part-of-a-state", "One part of a state"],
   "number-states": ["quanta/#light-in-a-mode", "Light in a mode"],
   "quantum-fluid": ["quantum-fluid/", "A quantum fluid under control"],

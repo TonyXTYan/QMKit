@@ -15,7 +15,7 @@ from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
 __all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "density", "eraser", "evolve1d", "evolve2d", "feedback", "fluid", "fock", "fourier",
-           "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
+           "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "perturb", "phase_space", "qubit",
            "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
@@ -25,7 +25,7 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
            grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
-           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500)
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500, perturb=520)
 
 
 def _flat(parts, out):
@@ -1950,6 +1950,43 @@ class _Levels:
 
 
 levels = _Levels()
+
+
+# --- perturbation theory -----------------------------------------------------------------------------------------------
+class PerturbSeries:
+    def __init__(self, levels, h, states):
+        self.levels, self.h, self.states = levels, h, states
+        self.order = len(h) - 1
+        self.energies = np.trace(h, axis1=1, axis2=2).real
+
+    def at(self, strength, order=None):
+        size = len(self.levels)
+        parts = lambda list_: [_parts(a) for a in list_]
+        v = _call("perturb", 1, strength, self.order if order is None else order, size, self.order + 1, parts(self.h), self.states[0].size, parts(self.states))
+        return {"values": v[:size], "vectors": _halves(v[size:]).reshape(-1, size)}
+
+
+class _Perturb:
+    @staticmethod
+    def expand(H0, V, level, order=2, within=0.0):
+        v = _call("perturb", 0, level, order, within, _matrix(H0, "H0"), _matrix(V, "V"))
+        size, orders = int(v[0]), int(order) + 1
+        rest, split = v[1 + size:], 2 * size * size * orders
+        taken = lambda a: np.array([_halves(part).reshape(-1, size) for part in np.split(a, orders)])
+        return PerturbSeries([int(k) for k in v[1:1 + size]], taken(rest[:split]), taken(rest[split:]))
+
+    @staticmethod
+    def mixing(H0, V, level):
+        v = _call("perturb", 2, level, _matrix(H0, "H0"), _matrix(V, "V"))
+        n = v.size // 4
+        return {"levels": [int(k) for k in v[:n]], "amplitudes": _halves(v[n:3 * n]), "parts": v[3 * n:]}
+
+    @staticmethod
+    def radius(coefficients):
+        return dict(zip(("radius", "angle", "error"), _call("perturb", 3, np.asarray(coefficients, dtype=float)).tolist()))
+
+
+perturb = _Perturb()
 
 
 # --- bosons on a few sites ---------------------------------------------------------------------------------------------

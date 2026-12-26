@@ -166,6 +166,8 @@ mixed["values"][[21]]                                       (* {-1, -0.5, 0.0, 0
 
 For levels that move as well, each with a wave of its own, see [`evolve1d.coupled`](evolution.md#several-levels-at-once).
 
+A matrix that is known but for a small part, $H_0 + \lambda V$, can also be worked out in powers of $\lambda$: that is [perturbation theory](perturbation.md), and `perturb` does it to any order.
+
 ## One part of a state
 
 `density`

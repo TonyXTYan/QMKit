@@ -42,6 +42,7 @@ FluidFlat; FluidBox; FluidLikeness; FluidGas;
 FockLower; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
 CavityJaynesCummings;
 LevelsEvolve; LevelsFollow;
+PerturbExpand; PerturbMixing; PerturbRadius;
 HubbardChain; HubbardLobe;
 UncertaintyCovariance; UncertaintyPropagate;
 ConventionsConvert; ConventionsFourier; ConventionsInfiniteWell; ConventionsFiniteWell;
@@ -49,7 +50,7 @@ ConventionsConvert; ConventionsFourier; ConventionsInfiniteWell; ConventionsFini
 Begin["`Private`"];
 
 Get[FileNameJoin[{DirectoryName[$InputFileName], # <> ".wl"}]] & /@
-  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems", "Feedback", "Fluid", "Levels", "Hubbard", "Around"};
+  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems", "Feedback", "Fluid", "Levels", "Perturb", "Hubbard", "Around"};
 
 End[];
 EndPackage[];
