@@ -220,7 +220,7 @@ It takes all three generations at once, and was first seen in [kaons in 1964](ht
 import { felt, jarlskog, lean, leftHalf, mirrored } from "./demos/parts/handedness.js";
 
 leftHalf("right", "matter", 0.99);                                    // 0.005  of a fast right-handed electron is there for the W
-felt("e", "right", "matter", 0.99).map((f) => f.share.toFixed(3));    // 1.000, 0.745, 0.005  for the photon, the Z and the W
+felt("e", "right", "matter", 0.99).map((f) => f.share);               // [1, 0.745, 0.005]  for the photon, the Z and the W
 lean("cobalt", "matter", { speed: 0.6, lined: 0.6 });                 // -0.36  with Wu's numbers
 jarlskog();                                                           // 3.117e-5
 ```
