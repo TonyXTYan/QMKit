@@ -50,12 +50,12 @@ use qmkit_core::units::Unit;
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
 use qmkit_core::zeno::{self, Decay};
 use qmkit_core::{
-    bell, density, eraser, fermi, fock, frames, matrix, qubit, shor, solve1d, solve2d, spin,
-    teleport, units, Error, Grid, Grid2D, Result, C64,
+    bell, density, eraser, fermi, fock, frames, matrix, perturb, qubit, shor, solve1d, solve2d,
+    spin, teleport, units, Error, Grid, Grid2D, Result, C64,
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 16;
+pub const ABI_VERSION: u32 = 17;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -182,6 +182,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         430 => fock_op,
         440 => cavity_op,
         450 => levels_op,
+        520 => perturb_op,
         460 => hubbard_op,
         470 => uncertainty_op,
         480 => conventions_op,
@@ -1432,6 +1433,52 @@ fn matrix_op(a: &mut Args) -> Result<Vec<f64>> {
                 .map(|_| Ok((C64::new(a.f()?, a.f()?), a.numbers()?)))
                 .collect::<Result<Vec<_>>>()?;
             split(&matrix::sum(&terms)?)
+        }
+    })
+}
+
+/// Matrices as in `matrix_op`; levels count from 0. what, then: 0 level, order, within, H0, V → how many levels it is a series of, which, and for
+/// each order the matrix among them, then for each order that of the states, whose columns are theirs; 1 strength, order, how many levels, how
+/// many orders there are, then those matrices as 0 gives them → the energies, and the matrix of the states; 2 level, H0, V → the other levels,
+/// the first-order amplitudes, the parts of the second-order energy; 3 the coefficients → radius, angle, error.
+fn perturb_op(a: &mut Args) -> Result<Vec<f64>> {
+    Ok(match a.whole("what")? {
+        0 => {
+            let (level, order, within) = (a.whole("level")?, a.whole("order")?, a.f()?);
+            let it = perturb::expand(&a.numbers()?, &a.numbers()?, level, order, within)?;
+            let mut out = vec![it.levels.len() as f64];
+            out.extend(it.levels.iter().map(|&i| i as f64));
+            out.extend(each(&it.h));
+            out.extend(each(&it.states));
+            out
+        }
+        1 => {
+            let (strength, order) = (a.f()?, a.nonneg("order")?);
+            let (size, orders) = (a.count("size")?, a.count("orders")?);
+            let h = (0..orders)
+                .map(|_| a.complex(size * size))
+                .collect::<Result<Vec<_>>>()?;
+            let long = a.len()?;
+            let states = (0..orders)
+                .map(|_| a.complex(long))
+                .collect::<Result<Vec<_>>>()?;
+            let it = perturb::Series {
+                levels: (0..size).collect(),
+                h,
+                states,
+            }
+            .at(strength, order)?;
+            [it.values, split(&it.vectors)].concat()
+        }
+        2 => {
+            let level = a.whole("level")?;
+            let it = perturb::mixing(&a.numbers()?, &a.numbers()?, level)?;
+            let levels = it.levels.iter().map(|&i| i as f64).collect();
+            [levels, split(&it.amplitudes), it.parts].concat()
+        }
+        _ => {
+            let it = perturb::radius(a.rest())?;
+            vec![it.radius, it.angle, it.error]
         }
     })
 }

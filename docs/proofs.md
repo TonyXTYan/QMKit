@@ -239,6 +239,17 @@ For [the lab](hofstadter.md). These proofs are in the repository, in [`Hofstadte
 - **Atoms on a chain:** `hubbard.chain` lists every way to put the atoms on the sites once, its matrix is the Hamiltonian, and for $J > 0$ that has one ground state (`occupations_once`, `act_is`, `one_ground` in [`Chain.lean`](../lean/QMKitChecks/Chain.lean)). The search for it ends there, and says at every turn how far off it can be (`ground_found`, `stop_rule` in [`Lanczos.lean`](../lean/QMKitChecks/Lanczos.lean)).
 - **Errors:** `uncertainty.propagate` is exact for straight lines, and its five points are for every polynomial up to the ninth power (`propagate_linear`, `five_exact` in [`Errors.lean`](../lean/QMKitChecks/Errors.lean)).
 
+## Perturbation theory
+
+For [perturbation theory](perturbation.md) and `perturb`, in [`Perturbation.lean`](../lean/QMKitChecks/Perturbation.lean).
+
+- **Any order:** the recursion solves $`(H_0 + \lambda V)\,\Omega = \Omega\,a`$ in every power of $\lambda$, for one level or a group (`solves`). What `expand` gives in the end has states at right angles and of length 1, and a Hermitian matrix $h$ with $`(H_0 + \lambda V)\,U = U\,h`$, again in every power (`orthonormal`, `hermitian`, `solves_hermitian`).
+- **How near a finite sum is:** each energy of the sum up to the order $N$ is within $C|\lambda|^{N+1}$ of a true level, for every strength up to some $\delta$ (`close`). The proof gives no numbers that are of use for $C$ and $\delta$.
+- **The first two orders** are the sums of the textbooks (`first_order`, `first_state`, `second_order`). The second never raises the lowest level (`second_lowers`), and $H_0 + \lambda V$ always has a level that is not above the first order (`first_above`).
+- **Two levels:** the formula for them, and that they never meet at a real strength but do at $-1/(b \pm 2iv)$, which is $1/\sqrt{b^2 + 4v^2}$ from 0 (`two_levels`, `two_apart`, `two_meet`, `two_reach`).
+
+That the series of a level works up to the nearest such point and no further is a theorem of Kato's, which is not proved here. `radius` is an estimate, and tested.
+
 ## A quantum fluid
 
 For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are in the repository too, in [`Fluid.lean`](../lean/QMKitChecks/Fluid.lean), [`FluidLoop.lean`](../lean/QMKitChecks/FluidLoop.lean), [`Camera.lean`](../lean/QMKitChecks/Camera.lean) and the files named below. $\hbar$, $m$ and $gn_0$ are 1 here, as in the guide.

@@ -24,6 +24,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | `solve1d.condensate` | the grid, whose error falls faster than any power of $dx$ for a smooth $V$ once $dx$ is well below the healing length. Energies and $\mu$ then to about $10^{-11}$, the state to $10^{-8}$, because the energy is flat at its least |
 | `evolve1d` with `g`, `evolve1d.coupled` | the time step, as $dt^2$, like the split step without them |
 | `levels.evolve` | each step to $10^{-10}$ of the state. A change that is over before the function is next asked is missed, unless `step` is shorter. The function is asked with the time itself, so let time start near 0 if it changes fast |
+| `perturb` | round-off, times how much larger than the energies the numbers in the recursion get. `radius` is [an estimate](perturbation.md#how-far-it-reaches) with an error of its own |
 | `levels.follow`, `hubbard` | round-off. Two levels closer than $10^{-9}$ of the largest count as meeting |
 | `matrix`, `density`, `lindblad`, `cavity` | round-off. `lindblad.steady` goes on until two different starts agree, and loses digits as the slowest rate falls behind the fastest |
 | `lindblad.monitor` | the time step. One step is off by about $dt^3$ on average over the noise if the watched jumps commute, and by $dt^2$ if not; a single run comes nearer to the true one with the same record as $dt$ gets shorter |

@@ -110,6 +110,7 @@ import QMKitChecks.Pages
 import QMKitChecks.Partitions
 import QMKitChecks.Patchy
 import QMKitChecks.PathTail
+import QMKitChecks.Perturbation
 import QMKitChecks.PhaseSpace
 import QMKitChecks.Photons
 import QMKitChecks.Pins

@@ -21,7 +21,7 @@ and the whole API. AI agents and other programs find it as Markdown in [`llms.tx
 | Two dimensions | `solve2d`, eigenstates between walls of any shape; `evolve2d`, with absorbing edges, a vector potential and atoms that push on each other; `fluid`, a flat quantum fluid with its vortices, its energies by scale and a loop that calms it |
 | Atoms and spins | `hydrogen`, `qubit`, `spin`, `hbt`, `condensate`, `fermi`, `bragg`, `cooling` |
 | Foundations of quantum theory | `phase_space`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`, `zeno` |
-| Small systems, up to about 60 states | `matrix`, `density`, `lindblad`, `fock`, `cavity`, with loss, single runs and continuous measurement; `feedback`, an oscillator that is watched and steered; `levels` that change in time; `hubbard`, bosons on a few sites |
+| Small systems, up to about 60 states | `matrix`, `density`, `lindblad`, `fock`, `cavity`, with loss, single runs and continuous measurement; `feedback`, an oscillator that is watched and steered; `levels` that change in time; `perturb`, perturbation theory to any order; `hubbard`, bosons on a few sites |
 | Quantum information | `grover`, `shor`, `ions`, `teleport` |
 
 Everything is built twice, so that the two can be compared: a Python track (NumPy, with a JavaScript module beside it) and a Rust track

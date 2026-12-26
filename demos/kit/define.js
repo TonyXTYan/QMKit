@@ -53,7 +53,7 @@ export const KINDS = {
   educational: ["Educational", "Watch an effect happen, change what causes it, and read how it is worked out."],
   games: ["Games and sandboxes", "Throw, trap, sculpt and catch a wavefunction."],
   research: ["Research", "Questions from the research literature that have no ready formula, worked out in real units. Each says which model it solves, what it was checked against and where it stops."],
-  utilities: ["Utilities", "Calculators for an experiment, and a check of your graphics card."],
+  utilities: ["Utilities", "Calculators for experiments and problems, and a check of your graphics card."],
 };
 
 /** Whether a time means the same from one setting to the next, so that a run can stay at it. A game's does not, where a hand decides what happens. */

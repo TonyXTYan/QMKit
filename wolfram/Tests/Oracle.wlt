@@ -189,6 +189,14 @@ matrixOf[terms_][x_] := Total[MapIndexed[If[#2 === {1}, 1, x^(First[#2] - 1)] ta
 value["levels", name : "evolve_re" | "evolve_im", p_] := part[name, LevelsEvolve[matrixOf[p["terms"]], vector[p["psi"]], {p["t"]}, "hbar" -> p["hbar"]][[1, p["at"] + 1]]]
 value["levels", name_, p_] := With[{out = LevelsFollow[matrixOf[p["terms"]], p["values"]]}, If[name === "follow.value",
   out["values"][[p["place"] + 1, p["line"] + 1]], out["vectors"][[p["place"] + 1, p["at"] + 1, p["line"] + 1]]]]
+perturbed[p_] := PerturbExpand[table[p["H0"]], table[p["V"]], p["level"] + 1, p["order"], Lookup[p, "within", 0]]
+value["perturb", "mixing.part", p_] := PerturbMixing[table[p["H0"]], table[p["V"]], p["level"] + 1]["parts"][[p["at"] + 1]]
+value["perturb", "mixing.weight", p_] := Abs[PerturbMixing[table[p["H0"]], table[p["V"]], p["level"] + 1]["amplitudes"][[p["at"] + 1]]]^2
+value["perturb", "expand.energy", p_] := perturbed[p]["energies"][[p["k"] + 1]]
+value["perturb", "at.value", p_] := perturbed[p]["at", p["strength"], p["upto"]]["values"][[p["line"] + 1]]
+value["perturb", "at.weight", p_] := Abs[perturbed[p]["at", p["strength"], p["upto"]]["vectors"][[p["row"] + 1, p["line"] + 1]]]^2
+value["perturb", name_ /; StringStartsQ[name, "radius"], p_] := PerturbRadius[perturbed[p]["energies"]][StringDrop[name, 7]]
+value["perturb", name_, p_] := part[name, Extract[perturbed[p][StringTake[name, {8, -4}]][[p["k"] + 1]], p["at"] + 1]]
 value["hubbard", "lobe", p_] := HubbardLobe[p["mu"], p["filling"]]
 value["hubbard", name_, p_] := With[{chain = with[HubbardChain, p, {"atoms", "sites", "J", "U", "ring", "hbar"}]}, Switch[name,
   "energy", chain["ground"]["energy"],

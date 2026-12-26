@@ -283,6 +283,7 @@ made of it, and is also the pattern for dots that keep their luck, so that they 
 `demos/parts/slit-paths.js` has the wave behind two soft slits and the paths that the pilot wave gives a particle in it, `demos/parts/bets.js` has agents who learn the phase between the slits from the dots, `demos/parts/branches.js` has the weights of the branches of many worlds, and `demos/interpretations.js`, made of the three, is the pattern for
 several pictures of one run side by side: [its page](interpretations.md) says how each is meant.
 `demos/parts/harper.js` has the bands, the gaps and the edge states of a square lattice in a magnetic field, and `demos/hofstadter.js`, made of it, a wave on such a lattice with sites that a hand cuts out: [its page](hofstadter.md) derives both.
+`demos/parts/perturbed.js` has a system with known states and a change that is turned up, exactly and in any order of the series, and `demos/perturbation.js`, made of it, charts of both with a change that a hand draws: [its page](perturbation.md) derives them. `demos/parts/perturbed-equations.js` writes its equations with their numbers.
 `demos/parts/pool.js` has balls that are Gaussian waves, cut into thin beams where they meet, in all the branches of a shot at once: [its page](quantum-pool.md) says how good that is, and `demos/pool.js` is the game.
 `demos/parts/mot.js` has atoms as points that single photons kick about, in six beams of light and a field, and `demos/parts/mot-rounds.js` the rounds that are played with them: [their page](laser-cooling.md) derives the push, and `demos/cooling-arcade.js` is the game.
 `demos/parts/gate-rules.js` has nine spins under gates and measurements as a stabiliser state, exactly and in 27 small numbers, with the rules of a game and three players: [its page](gate-noughts.md) derives them, and `demos/gate-noughts.js` is the game. `demos/parts/spin-ball.js` draws one spin's ball, small, with an arrow that looks different along each of the six axes and with the names of the states.
@@ -372,7 +373,7 @@ const warm = mount(element, "double-slit", { theme: cream });
 
 What stays as it is in every style:
 
-- **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. Quantum Courier and the Fermi sea have hues that are none, `apart` in a style, and say so. The Standard Model lab and Build your own universe have colour schemes from `matter`, `carriers` and `steps`, which are off to begin with, and say so too.
+- **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. Quantum Courier and the Fermi sea have hues that are none, `apart` in a style, and say so. The Standard Model lab and Build your own universe have colour schemes from `matter`, `carriers` and `steps`, which are off to begin with, and say so too. The orders in the perturbation theory lab have the three of `apart`, and it says so.
 - **Light itself:** the spectra in Name that star and the camera pictures in Ghost imaging are black where there is no light.
 - **A photograph:** Schrödinger's portrait in Fourier flight, and the maps beside it, stay dark on a light page, where they would be a negative.
 - **The headset:** the scenes are dark, because what they draw glows.

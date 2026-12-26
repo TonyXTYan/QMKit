@@ -301,6 +301,15 @@ swing = lambda t: np.array([[0.3, 0.2 - 0.5j * t], [0.2 + 0.5j * t, -t * t]])
 row('LevelsEvolve[{{3/10, 1/5 - I #/2}, {1/5 + I #/2, -#^2}} &, {3/5, 4 I/5}, {0, 1/2, 2}, 13/10, "start" -> -1, "step" -> 1/20]', qm.levels.evolve(swing, [0.6, 0.8j], [0, 0.5, 2], 1.3, -1, 0.05), 1e-9)
 kept = qm.levels.follow(swing, [-1, 0, 2])
 row('Lookup[LevelsFollow[{{3/10, 1/5 - I #/2}, {1/5 + I #/2, -#^2}} &, {-1, 0, 2}], {"values", "vectors"}]', vals(kept, "values", "vectors"))
+H0, push = np.diag([0, 1, 1.25, 3]), np.array([[0.5, 0.25, 0, 1j], [0.25, -1, 0.5, 0], [0, 0.5, 0, 0.75], [-1j, 0, 0.75, 1]])
+exact = "DiagonalMatrix[{0, 1, 5/4, 3}], {{1/2, 1/4, 0, I}, {1/4, -1, 1/2, 0}, {0, 1/2, 0, 3/4}, {-I, 0, 3/4, 1}}"
+near = qm.perturb.expand(H0, push, 1, 5, 0.3)
+row(f'With[{{s = PerturbExpand[{exact}, 2, 5, 3/10]}}, {{s["levels"] - 1, s["order"], s["energies"], s["h"], s["states"], s["at", 1/10]["values"], s["at", 1/10, 2]["vectors"]}}]',
+    [near.levels, near.order, near.energies, near.h, near.states, near.at(0.1)["values"], near.at(0.1, 2)["vectors"]])
+shares = qm.perturb.mixing(H0, push, 1)
+row(f'With[{{m = PerturbMixing[{exact}, 2]}}, {{m["levels"] - 1, m["amplitudes"], m["parts"]}}]', vals(shares, "levels", "amplitudes", "parts"))
+far = qm.perturb.expand(H0, push, 0, 24).energies
+row(f'Lookup[PerturbRadius[PerturbExpand[N[{{{exact}}}[[1]]], N[{{{exact}}}[[2]]], 1, 24]["energies"]], {{"radius", "angle", "error"}}]', vals(qm.perturb.radius(far), "radius", "angle", "error"), 1e-6)
 chain = qm.hubbard.chain(2, 3, 0.7, 1.9, True, 1.3)
 state = [0.5, 0, 1j, 1, 0.2, 0]
 row('HubbardChain[2, 3, 7/10, 19/10, True, 13/10]["states"]', chain.states)

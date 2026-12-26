@@ -45,6 +45,7 @@ export const CONTENTS = [
     ["atoms", "docs/atoms.md", "Atoms and spins"],
     ["computing", "docs/computing.md", "Quantum information"],
     ["small-systems", "docs/small-systems.md", "Small systems"],
+    ["perturbation", "docs/perturbation.md", "Perturbation theory"],
     ["quanta", "docs/quanta.md", "Counting quanta"],
     ["feedback", "docs/feedback.md", "Measurement and feedback"],
     ["gauge", "docs/gauge.md", "Gauge theories"],
