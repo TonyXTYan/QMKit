@@ -378,7 +378,7 @@ const LABEL = {
 /** What each kind of scale weighs, in a sentence. */
 export const WEIGHS = {
   cubic: ([a]) => `Three bosons of the ${forceOf(a).words} at the corners of a triangle of matter. Each field weighs its A: 1 for the smallest kind, −1 for its mirror image, and another number for each larger kind. Every copy counts, and every state under the other forces.`,
-  mixed: ([a, b]) => `Two bosons of the ${forceOf(a).words} and one of ${b === "Y" ? "hypercharge" : forceOf(b).short}. Each field weighs its charge ${forceOf(b).short} times its index T for the ${forceOf(a).words}: ½ for a doublet or a triplet, and more for larger kinds. Every copy counts, and every state under the other forces.`,
+  mixed: ([a, b]) => `Two bosons of the ${forceOf(a).words} and one of ${b === "Y" ? "hypercharge" : forceOf(b).short}. Each field weighs its charge ${forceOf(b).short} times its index T for the ${forceOf(a).words}: ½ for a doublet of SU(2) or a triplet of SU(3), and more for larger kinds. Every copy counts, and every state under the other forces.`,
   charges: (all) => `Three bosons that feel charges. Each state weighs ${all.map((f) => forceOf(f).short).join(" × ")}.`,
   gravity: ([a]) => `One boson and two gravitons. Each state weighs its charge ${forceOf(a).short}.`,
   global: ([a]) => `Matter of the smallest kind that feels the ${forceOf(a).words}, for SU(2) a doublet, counts 1, and a larger kind twice its index T. Every copy counts, and every state under the other forces, so a quark doublet in three colours counts 3. The number has to be even. No triangle shows this one: Witten found it in 1982.`,

@@ -45,7 +45,7 @@ Each pair of scales is one such sum over the left-handed matter. Positive shares
 | gravity² · Y | two gravitons and one of hypercharge | $Y$, for each state |
 | weak pairs | none: this is Witten's condition | 1 for each doublet, and $2T$ for a larger kind. The number has to be even |
 
-Larger representations weigh more. With one boson of a U(1) a particle in the representation $R$ weighs its charge times the index $T(R)$, which is ½ for a triplet or a doublet. Witten's condition counts $2T(R)$, which is 1 for a doublet, 4 for a triplet of SU(2) and 35 for its six states. Other groups go the same way. For some there is nothing to weigh, as for SO(10), whose matter can't have an anomaly at all.
+Larger representations weigh more. With one boson of a U(1) a particle in the representation $R$ weighs its charge times the index $T(R)$, which is ½ for a doublet of SU(2) or a triplet of SU(3), and 2 for a triplet of SU(2). Witten's condition counts $2T(R)$, which is 1 for a doublet, 4 for a triplet of SU(2) and 35 for its six states. Other groups go the same way. For some there is nothing to weigh with three bosons of the group itself, as for SO(10), whose matter is always level there. Beside a U(1) it does weigh: the 16 of SO(10) with charge 1 puts +2 on the scale with two bosons of SO(10).
 
 ## Why our charges are what they are
 
