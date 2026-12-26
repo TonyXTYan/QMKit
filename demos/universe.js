@@ -163,7 +163,7 @@ export class Universe {
     if (changed.includes("families") || changed.includes("dark")) {
       if (this.touched) {
         const was = this.params;
-        const next = withDark(families(withoutDark(this.full, was.dark), was.families, params.families), params.dark);
+        const next = withDark(families(withoutDark(this.full), was.families, params.families), params.dark);
         this.missing = next.missing;
         this.#keep("families");
         this.#take(next.universe);

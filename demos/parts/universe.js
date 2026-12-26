@@ -175,6 +175,7 @@ export function add(u, spec, { scalar = false, id = newName(u, scalar) } = {}) {
 export function remove(u, id) {
   const out = copy(u);
   delete out[need(u, id)][id];
+  if (out.added) out.added.fields = out.added.fields.filter((name) => name !== id);
   return loosened(out);
 }
 /** Takes the masses away that the symmetry no longer allows, as when one of a pair has changed or gone. */
@@ -229,6 +230,7 @@ export function removeForce(u, name) {
   const out = copy(u);
   delete out.group[name];
   delete out.start.inverse[name];
+  if (out.added) out.added.forces = out.added.forces.filter((it) => it !== name);
   for (const spec of [...Object.values(out.fermions), ...Object.values(out.scalars)]) delete spec[name];
   return loosened(out);
 }
@@ -287,7 +289,10 @@ export function opened(text) {
   }));
   const at = Number(given.start?.at ?? TODAY.at);
   if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
-  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars: given.scalars ?? {}, start: { at, inverse } };
+  const scalars = given.scalars ?? {};
+  const known = (list, all) => (Array.isArray(list) ? list.filter((name) => typeof name === "string" && all.some((it) => Object.hasOwn(it, name))) : []);
+  const added = { kind: String(given.added?.kind ?? ""), fields: known(given.added?.fields, [fermions, scalars]), forces: known(given.added?.forces, [given.group]) }; // the dark matter that the lab put in
+  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars, start: { at, inverse }, ...(added.fields.length + added.forces.length ? { added } : {}) };
 }
 /** The universe as text, with fractions in lowest terms and strengths to six digits. */
 export const file = (u) => JSON.stringify(u, (key, v) => (typeof v === "string" && /^-?\d+\/[1-9]\d*$/u.test(v) ? String(Fraction.of(v)) : typeof v === "number" ? Number(v.toPrecision(6)) : v), 2);
@@ -421,7 +426,7 @@ export function judge(u, { top = 19, gravity = "einstein", dimensions = 2 } = {}
   const [simple, abelian] = [t.simple.map((s) => s.name), t.abelian];
   const bosons = Object.fromEntries(t.simple.map((s) => [s.name, s.group.dim]));
   const field = (f, spin) => ({
-    id: f.id, scalar: !spin, copies: f.copies, mass: f.mass, dim: f.dim, kind: f.kind, real: f.real,
+    id: f.id, scalar: !spin, copies: f.copies, mass: f.mass, dim: f.dim, kind: f.kind, real: f.real, labels: f.parts.map((p) => `${p.labels}`).join("|"), turned: f.parts.map((p) => `${p.conjugate}`).join("|"),
     reps: f.parts.map((p, i) => ({ force: simple[i], dim: p.dim, text: readRep(u.group[simple[i]], p) })).map((p) => ({ ...p, barred: p.text.includes(MACRON) })).filter((p) => p.dim > 1),
     charges: Object.fromEntries(abelian.map((name, i) => [name, { value: Number(f.charges[i]), text: said(f.charges[i], true) }])),
     known: known(u, f.id),
@@ -453,7 +458,7 @@ export function judge(u, { top = 19, gravity = "einstein", dimensions = 2 } = {}
   const ends = Object.fromEntries(forces.map(({ name, strong, landau }) => [name, [strong ?? -Infinity, landau ?? Infinity]]));
   const others = (l) => { const now = r.inverse(10 ** l); return names.filter((n) => l > ends[n][0] && l < ends[n][1]).map((n) => now[n] * (scales?.[n]?.value ?? 1)); };
   return {
-    name: u.name, free, forces, scales, meet, lines, fields, gravity: gravityOf(gravity, dimensions, others), at: log10(u.start.at), top, mixed: r.poles.some((p) => p.factor.includes(",") && p.log10 < top),
+    name: u.name, axion: axion(u, fields), free, forces, scales, meet, lines, fields, gravity: gravityOf(gravity, dimensions, others), at: log10(u.start.at), top, mixed: r.poles.some((p) => p.factor.includes(",") && p.log10 < top),
     states: t.fermions.reduce((s, f) => s + f.dim * f.copies, 0),
     paired: paired(t),
     conditions: conditions.map((c) => {
@@ -551,27 +556,44 @@ export function lagrangian(j) {
       : { ...around(`+ i ${barred(f.id)} γ^μ `, ` ${f.id}`), words: [f.known ? capital(f.known) : capital(feels(f, j.forces)), times].filter(Boolean).join(", ") });
   }
   lines.push(...massive(j.fields.filter((f) => f.copies && f.mass)));
-  if (j.fields.some(isAxion) && j.forces.some((f) => f.name === "colour")) lines.push({ math: "+ (a/f_a) (g_s^2/32π^2) G^a_{μν} G̃^{aμν}", latex: "+ \\frac{a}{f_a}\\frac{g_s^2}{32\\pi^2}G^a_{\\mu\\nu}\\tilde G^{a\\mu\\nu}", words: "What is left of Q at low energies: the axion meets the gluons" });
+  if (j.axion) lines.push({ math: "+ (a/f_a) (g_s^2/32π^2) G^a_{μν} G̃^{aμν}", latex: "+ \\frac{a}{f_a}\\frac{g_s^2}{32\\pi^2}G^a_{\\mu\\nu}\\tilde G^{a\\mu\\nu}", words: "What is left of Q at low energies: the axion meets the gluons" });
   if (j.fields.some((f) => f.scalar && f.copies)) {
     lines.push({ math: `− V(${j.fields.filter((f) => f.scalar && f.copies).map((f) => f.id).join(", ")})`, words: "How the scalars act on themselves: not worked out here" });
     if (j.fields.some((f) => !f.scalar && f.copies)) lines.push({ math: "− (y ψ ψ φ + h.c.)", words: "How scalars and matter meet: not worked out here" });
   }
   return [...lines, ...j.gravity.terms.map((l) => ({ ...l, gravity: true }))];
 }
-const isAxion = (f) => f.id === "a" && f.scalar && f.real && f.copies > 0 && !f.reps.length;
-/** A line for each mass that a field has of its own: a pair shares one, and what is its own mirror image has half of one. */
+/** Whether the lab's own axion is here, with the heavy quarks that let it meet the gluons. A scalar that is only called a could be anything. */
+const axion = ({ added }, fields) => added?.kind === "axion" && ["Q", "Qᶜ", "a"].every((id) => added.fields.includes(id) && fields.some((f) => f.id === id && f.copies > 0 && f.reps.some((r) => r.force === "colour") === (id !== "a")));
+/** The copies of a field, one by one. */
+const oneByOne = (f) => (f.copies === 1 ? [f.id] : Array.from({ length: f.copies }, (_, k) => `${/[₀-₉]/u.test(f.id) ? `(${f.id})` : f.id}_${k + 1 > 9 ? `{${k + 1}}` : k + 1}`));
+/**
+ * A line for each mass that fields have of their own. A mass joins a field to its mirror image. What is its own mirror image is joined to itself, with half of one. Where that holds but for a sign, as for
+ * a pair of the weak force, a field's mass with itself is 0, so there it takes two copies or two fields.
+ */
 function massive(fields) {
+  const matter = fields.filter((f) => !f.scalar);
   const done = new Set();
-  return fields.filter((f) => !f.scalar).flatMap((f) => {
-    if (done.has(f.id)) return [];
-    const other = fields.find((o) => o.id !== f.id && !o.scalar && !done.has(o.id) && o.mass === f.mass && f.kind === "complex" && mirrors(f, o));
-    done.add(f.id);
-    if (other) done.add(other.id);
-    return [{ math: other ? `− m (${f.id} ${other.id} + h.c.)` : `− ½ m (${f.id} ${f.id} + h.c.)`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` }];
-  }).concat(fields.filter((f) => f.scalar).map((f) => ({ math: f.real ? `− ½ m^2 ${f.id}^2` : `− m^2 |${f.id}|^2`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` })));
+  const say = (those, sum, half = "") => { those.forEach((f) => done.add(f.id)); return [{ math: `− ${half}m (${sum} + h.c.)`, words: `${those.map((f) => f.id).join(", ")} ${those.length > 1 ? "have a mass of their" : "has a mass of its"} own: ${massText(those[0].mass)}` }]; };
+  const partners = (f) => matter.filter((o) => o !== f && !done.has(o.id) && o.mass === f.mass && mirrors(f, o));
+  const lines = matter.flatMap((f) => { // a field and another with as many copies
+    const other = !done.has(f.id) && f.kind !== "real" && partners(f).find((o) => o.copies === f.copies);
+    return other ? say([f, other], `${f.id} ${other.id}`) : [];
+  });
+  for (const f of matter) {
+    if (done.has(f.id)) continue;
+    if (f.kind === "real") { lines.push(...say([f], `${f.id} ${f.id}`, "½ ")); continue; }
+    const others = partners(f);
+    const like = [f, ...(f.kind === "complex" && others.length ? partners(others[0]).filter((o) => o !== f) : [])];
+    const [left, right] = [like, others].map((all) => all.flatMap(oneByOne));
+    const pairs = f.kind === "complex" ? left.map((id, k) => [id, right[k]]) : [...left, ...right].flatMap((id, k, all) => (k % 2 ? [] : [[id, all[k + 1]]]));
+    const words = pairs.map((pair) => pair.join(" "));
+    lines.push(...say([...like, ...others], (words.length > 3 ? [words[0], words[1], "…", words.at(-1)] : words).join(" + ")));
+  }
+  return [...lines, ...fields.filter((f) => f.scalar).map((f) => ({ math: f.real ? `− ½ m^2 ${f.id}^2` : `− m^2 |${f.id}|^2`, words: `${f.id} has a mass of its own: ${massText(f.mass)}` }))];
 }
-const mirrors = (f, o) => f.dim === o.dim && Object.keys(f.charges).every((name) => f.charges[name].value === -o.charges[name].value) && f.reps.every((r) => o.reps.some((q) => q.force === r.force && q.dim === r.dim));
-const GREEK = { μ: "\\mu ", ν: "\\nu ", γ: "\\gamma", τ: "\\tau", ψ: "\\psi", φ: "\\phi", Φ: "\\Phi", χ: "\\chi", Δ: "\\Delta", Σ: "\\Sigma", ℓ: "\\ell", "∂": "\\partial", "½": "\\tfrac12 ", "¼": "\\tfrac14 ", "−": "-", "′": "'", ᶜ: "^c", "²": "^2" };
+const mirrors = (f, o) => f.turned === o.labels && Object.keys(f.charges).every((name) => f.charges[name].value === -o.charges[name].value);
+const GREEK = { μ: "\\mu ", ν: "\\nu ", γ: "\\gamma", τ: "\\tau", ψ: "\\psi", φ: "\\phi", Φ: "\\Phi", χ: "\\chi", Δ: "\\Delta", Σ: "\\Sigma", ℓ: "\\ell", "∂": "\\partial", "½": "\\tfrac12 ", "¼": "\\tfrac14 ", "−": "-", "′": "'", ᶜ: "^c", "²": "^2", "…": "\\dots" };
 /** The same as LaTeX, to paste. */
 export function latex(j) {
   const line = ({ math, latex: own }) => own ?? math.normalize("NFD")
@@ -579,6 +601,6 @@ export function latex(j) {
     .replace(/(\d+)\/(\d+)/gu, "\\tfrac{$1}{$2}")
     .replace(/[₀-₉]+/gu, (d) => `_{${[...d].map((ch) => LOWER.indexOf(ch)).join("")}}`)
     .replace("h.c.", "\\text{h.c.}")
-    .replace(/[μνγτψφΦχΔΣℓ∂½¼−′ᶜ²]/gu, (ch) => GREEK[ch]).replace(/\s+/gu, " ").replace(/ \}/gu, "}");
+    .replace(/[μνγτψφΦχΔΣℓ∂½¼−′ᶜ²…]/gu, (ch) => GREEK[ch]).replace(/\s+/gu, " ").replace(/ \}/gu, "}");
   return `\\begin{aligned}\n\\mathcal{L} ={}& ${lagrangian(j).map(line).join(" \\\\\n& ")}\n\\end{aligned}`;
 }

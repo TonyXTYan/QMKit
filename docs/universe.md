@@ -172,7 +172,7 @@ So $\alpha$ grows as $E^{n+2}$ and reaches 1 at not quite twice $M_D$. The line 
 - **The column** is the rank: how many charges of one force a particle can have at once. A quark has two that together say which colour it has.
 - **The small picture** is the Dynkin diagram, which holds all there is to know about the group. Each ring or dot is one of the basic steps between states, a root. Lines say at which angle two of them stand: 120° for one, 135° for two and 150° for three. A dot is the shorter of two lengths.
 - **Bosons** are as many as the group has directions, such as $n^2 - 1$ for SU($n$).
-- **The half-filled disc** marks groups that can tell matter from its mirror image: SU($n$) from 3 on, SO(10), SO(14) and so on, and E₆. A universe whose weak force feels only left-handed matter, like ours, needs such a group or a U(1) beside another force. That is why SU(5), SO(10) and E₆ are the ones that people try for one force in place of three.
+- **The half-filled disc** marks groups that can tell matter from its mirror image, because they have representations that differ from their conjugates: SU($n$) from 3 on, SO(10), SO(14) and so on, and E₆. Our families of matter are of that kind, so one force in place of our three needs such a group. That is why people try SU(5), SO(10) and E₆. It isn't the only way for a symmetry to forbid a mass, though. A single left-handed field with four states under SU(2) is its own mirror image but for a sign. It can't have a mass alone, and tips no scale either.
 - **The same under two names:** SO(3) and Sp(2) are SU(2), SO(5) is Sp(4), SO(6) is SU(4), SO(2) is U(1), and SO(4) is SU(2) twice. This is about the forces, which depend on the Lie algebra alone. As groups they can differ by a few elements.
 
 Other symmetries have no place in the chart, because no force of this kind rests on them: those of space and time, symmetries with finitely many elements, and supersymmetry.
@@ -214,7 +214,7 @@ The third picture writes the theory down as physicists do, with a line for each 
 
 - **Signs** are $D_\mu = \partial_\mu - ig_sT^aG^a_\mu$ for the strong force and for any force you add yourself, and $`D_\mu = \partial_\mu + ig\,\tfrac12\tau^iW^i_\mu + ig'YB_\mu`$ for the weak force and hypercharge, with the metric $(+,-,-,-)$. A sign in front of $g$ changes nothing that can be measured.
 - **All matter is left-handed.** The right-handed electron appears as its antiparticle, $e^c$, which is left-handed and has the charge $+1$. $T^a$ are the generators in the particle's own representation, so for a $\bar 3$ they are $-(T^a)^*$.
-- **Masses of their own**, as dark matter can have, are written out: $`m\,\chi\chi^c`$ for a pair, and $`\tfrac12m\,\chi\chi`$ for a particle that is its own mirror image.
+- **Masses of their own**, as dark matter can have, are written out: $`m\,\chi\chi^c`$ for a pair, and $`\tfrac12m\,\chi\chi`$ for a particle that is its own mirror image. Two copies of a pair under the weak force have a mass only with each other, $`m\,\chi_1\chi_2`$.
 - **What it names and doesn't list:** the terms between scalars and matter, which give our particles their masses, and the potential of the scalars.
 
 ## The universes to start from
