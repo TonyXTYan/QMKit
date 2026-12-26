@@ -41577,7 +41577,7 @@ const tooMany = (codes) => codes.filter((c) => c === "g").length > 4;
  *   list, sum     ℳ of each diagram and of all, as [re, im], turned together so that the first is real and positive
  *   alone         Σ|ℳᵢ|², what there would be if the diagrams did not know of each other
  *   mean          |ℳ|² with all of them, averaged over the spins and colours that come in and added up over those that go out
- *   area          dσ/dΩ in pb, for two into two
+ *   area          dσ/dΩ in pb, for two into two. If both that come out are `alike`, it counts either of them, so over the whole sphere it adds up to twice the rate
  *   spins, colours   the choice that `list` is for. `colours` is null where there are none
  *   power         ℳ is in GeV to this power
  */
@@ -41610,7 +41610,7 @@ function work(ins, outs, E, angle, spins) {
   return {
     list, sum: clean(list.reduce((s, v) => [s[0] + v[0], s[1] + v[1]], [0, 0]), most), alone: list.reduce((s, [a, b]) => s + a * a + b * b, 0), mean,
     area: two ? (mean * PB * momentum(E, masses[2], masses[3])) / (64 * PI * PI * E * E * momentum(E, masses[0], masses[1])) : null,
-    spins: it.helicities, colours: reaction.which, codes, power: 4 - codes.length, names: namesIn(reaction), E: energy, angle,
+    alike: two && outs[0] === outs[1], spins: it.helicities, colours: reaction.which, codes, power: 4 - codes.length, names: namesIn(reaction), E: energy, angle,
   };
 }
 
@@ -41682,9 +41682,9 @@ function numberRows(it, codes, { on = it.list.map(() => true), here = null, amou
     ...each,
     [n === 2 ? "Both added" : `All ${n} added`, n > 1 ? inUnits(complex(it.sum), it.power) : null],
     ["|ℳ|² for these spins", inUnits(digits(size), 2 * it.power)],
-    ["Interference", shareOf(it)],
+    ["Interference, in this gauge", shareOf(it)],
     ["|ℳ|² over all spins", inUnits(digits(it.mean), 2 * it.power)],
-    ["dσ/dΩ at this angle", it.area === null ? null : amount(it.area)],
+    [it.alike ? "dσ/dΩ for either of the two" : "dσ/dΩ at this angle", it.area === null ? null : amount(it.area)],
     ["Colours", coloursIn(it, codes)],
   ];
 }
@@ -45797,7 +45797,7 @@ const it_ = define({
     }),
     light: range("Energy of the light", [slow[0], slow[1], 0.0001], 0.5, { log: true, text: (v) => energy(v * 1e-3), when: has("compton") }),
     angle: range((p) => ({ nucleons: "Angle at which it leaves", sandbox: "Angle of the first that comes out" }[p.view] ?? "Angle that the arrows are for"), [5, 175, 1], 60, { text: (v) => `${Math.round(v)}°`, when: (p) => p.view === "sandbox" || has(...Object.keys(REACTIONS))(p) || during("hit")(p) }),
-    spins: letters("Spins along the flight", [["L", "against it"], ["0", "across it"], ["R", "along it"]], "auto", { when: (p) => p.view === "sandbox", places: spinPlaces }),
+    spins: letters("Spins along the flight", [["L", "against it"], ["0", "none along it"], ["R", "along it"]], "auto", { when: (p) => p.view === "sandbox", places: spinPlaces }),
     colours: choice("Colours", SCHEMES, "plain", { look: true, preview: swatch }),
     carries: range("Momentum that the photon carries", [0.0005, 1000, 0.0001], MZ, { log: true, text: energy, when: has("charge") }),
     loops: range("Loops", [1, 5, 1], 1, { whole: true, when: (p) => p.view === "loops" || has("moment")(p) }),
@@ -45875,7 +45875,7 @@ const it_ = define({
   tell: (f, p) => ({ sandbox: tellSandbox, levels: f.book ? tellSandbox : tellLevel, processes: tellProcess, nucleons: tellNucleon, loops: tellLoops, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
-    ["One amplitude as a number", "In the sandbox you pick the energy, the angle and the spins, and the lab says what each diagram gives. The angle is that of the first that comes out, about the common middle, or for a decay from the axis of the spin. More than two that come out share the momentum evenly. Spins are told along each particle's own flight. The phase that all diagrams have in common means nothing, so they are turned together until the first is real, and the angles between them are what counts. What one diagram gives by itself can depend on how light, W and Z are written down, here in unitary gauge. The sum does not. Interference is how much the square of the sum is above or below the sum of the squares. With quarks or gluons outside, the numbers are for one choice of colours, which is told, and |ℳ|² over all spins has all of them."],
+    ["One amplitude as a number", "In the sandbox you pick the energy, the angle and the spins, and the lab says what each diagram gives. The angle is that of the first that comes out, about the common middle, or for a decay from the axis of the spin. More than two that come out share the momentum evenly. Spins are told along each particle's own flight. The phase that all diagrams have in common means nothing, so they are turned together until the first is real. What each diagram gives, the angle between two of them and with it their interference can depend on how light, W and Z are written down, here in unitary gauge. Only the sum is the same in every way of writing them, so only the sum can be measured. Interference is how much its square is above or below the sum of the squares. If the two that come out are alike, dσ/dΩ counts either of them. With quarks or gluons outside, the numbers are for one choice of colours, which is told, and |ℳ|² over all spins has all of them."],
     ["The equation beside the diagram", "It is written as you draw. An outer line gives a spinor or a polarisation, a vertex its rule, a line inside a propagator, and matter is written against its arrow. A loose end has no factor yet, so its index stays open. Two diagrams in which two alike have changed places differ in sign, and that stands in front. A loop is an integral over its momentum: the lab writes it with its signs and with how often it counts, 1/2 for two gluons that can change places, but does not work it out from there. This equation is of the one diagram on the board, and the rate needs the sum of all of them. Tests read these equations sign by sign, and all come to the lab's numbers to 13 digits."],
     ["The Lagrangian", "All 25 terms of it, once the Higgs field has settled: six say how each kind of particle travels, and nineteen what may meet what. Those that the diagram needs are bright, those that you have used before are paler. It stands in every view: point at a term to see what has it, and press one to see its vertex. All 12,672 diagrams with five loops come from three of the terms. i times a term, with a wave put in for each field, is the rule of its vertex. A W, Z or F with two indices is made of slopes, as the electric and magnetic field are of A. For light and gluons the last part of the first term is a choice of gauge, and no rate depends on it. Neutrinos have no mass here, and the ghosts that gluon loops need are left out, as are terms that only count in empty space."],
     ["The colours", "Lines, vertices and what belongs to them in the equation and the Lagrangian can have a colour: one for each kind of particle, for the force that acts, for the size of the electric charge, or for the generation. The key is at the bottom of the picture. Where a scheme says nothing about something, it stays as it was, like matter by force, or a vertex by particle. At a vertex with a Higgs line the Higgs counts as what acts, and W, photon and Z together count as the weak force. These colours are no phases. Only the arrows that add up have a colour that means one, with every scheme."],
