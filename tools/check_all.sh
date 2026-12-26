@@ -64,6 +64,7 @@ step "The EPR argument, derived with SymPy"; "$venv/bin/python" tests/symbolic/e
 step "The Fermi sea, derived with SymPy";  "$venv/bin/python" tests/symbolic/fermi-sea.py
 step "Three polarisers, derived with SymPy"; "$venv/bin/python" tests/symbolic/polarisers.py
 step "Crystals and photon pairs";       node tests/js/crystals.test.mjs; "$venv/bin/python" tests/symbolic/spdc.py
+step "Finite complex series";           node --test tests/js/finite-series.test.mjs
 step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
 step "Build a laser, derived with SymPy"; "$venv/bin/python" tests/symbolic/laser.py; "$venv/bin/python" tests/symbolic/laser-amplifier.py; "$venv/bin/python" tests/symbolic/laser-doubling.py
 step "Perturbation theory, derived with SymPy"; "$venv/bin/python" tests/symbolic/perturb.py
