@@ -84,6 +84,7 @@ import QMKitChecks.LabPaths
 import QMKitChecks.LabWaves
 import QMKitChecks.Ladder
 import QMKitChecks.Lanczos
+import QMKitChecks.Laser
 import QMKitChecks.Lattice
 import QMKitChecks.LatticeBands
 import QMKitChecks.Levels

@@ -291,6 +291,7 @@ several pictures of one run side by side: [its page](interpretations.md) says ho
 `demos/parts/pool.js` has balls that are Gaussian waves, cut into thin beams where they meet, in all the branches of a shot at once: [its page](quantum-pool.md) says how good that is, and `demos/pool.js` is the game.
 `demos/parts/mot.js` has atoms as points that single photons kick about, in six beams of light and a field, and `demos/parts/mot-rounds.js` the rounds that are played with them: [their page](laser-cooling.md) derives the push, and `demos/cooling-arcade.js` is the game.
 `demos/parts/gate-rules.js` has nine spins under gates and measurements as a stabiliser state, exactly and in 27 small numbers, with the rules of a game and three players: [its page](gate-noughts.md) derives them, and `demos/gate-noughts.js` is the game. `demos/parts/spin-ball.js` draws one spin's ball, small, with an arrow that looks different along each of the six axes and with the names of the states.
+`demos/parts/laser.js` has diodes, gain chips and laser crystals with what stands around them, and two amplifiers: [its page](laser.md) derives them. `demos/parts/lasing.js` plays stimulated emission atom by atom. `demos/laser.js` is the bench, and `demos/parts/laser-view.js` the pattern for a tray of parts to drag onto a picture.
 `demos/parts/path-sums.js` adds up the paths of a particle in four ways, with their arrows or, in imaginary time, their weights: `demos/path-integral.js` shows them.
 `demos/parts/feynman.js` finds all tree diagrams of a reaction in the Standard Model and works out what each gives, and `demos/parts/diagram-picture.js` draws them: [their page](standard-model.md) has the rules. `demos/standard-model.js`, made of both, is
 the pattern for building something by hand on a board, with every step to take back. `demos/parts/loops.js` finds and counts all diagrams of the electron's magnetism with a number of loops.
@@ -347,6 +348,7 @@ lab. `node tests/js/gallery.test.mjs` fails if a page grows past 300 KB of compr
   `theme.ground`, the paper in linear light. Ask for `theme.light` and never for a style by its name. See [The look](#the-look).
 - Lay out in `w` and `h`, which are points. On a slide they are often around 440 by 260.
 - `c` may be the SVG recorder in `kit/draw.js`, which has the usual calls. For a picture made of pixels, use `pixels()` there.
+- Drawing takes the time, more than the physics of most labs. What seldom changes goes in a `layer()` of `kit/draw.js`, which is painted once for a key and then copied. Many small things that look alike go in `stamps()`. A long line through many points is cheap, and many short ones are not: `polylines()` draws them as one.
 - Nothing at the top of a file may touch the page, because the file is also loaded in Node and in a worker.
 
 `node tests/js/kit.test.mjs` checks these for every lab in `demos/all.js`. `node tests/js/sliders.test.mjs <name>` moves every control to both of

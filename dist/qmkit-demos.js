@@ -6818,6 +6818,15 @@ function polyline(c, points, style, width = 2, dash = []) {
   c.stroke();
   c.setLineDash([]);
 }
+/** Many lines as one: a canvas needs a tenth of the time for that. Where they cross they do not add up. */
+function polylines(c, lines, style, width = 2) {
+  if (!lines.length) return;
+  c.beginPath();
+  for (const points of lines) points.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
+  c.strokeStyle = style;
+  c.lineWidth = width;
+  c.stroke();
+}
 function disc(c, x, y, r, fill, edge = null, width = 1.5) {
   c.beginPath();
   c.arc(x, y, r, 0, 2 * Math.PI);
@@ -6866,6 +6875,50 @@ function pixels(c, { width, height, fill, at: [x, y, w, h], smooth = true, keep 
   c.imageSmoothingEnabled = smooth;
   c.drawImage(keep.canvas, x, y, w, h);
   c.imageSmoothingEnabled = true;
+}
+
+/**
+ * Part of a picture that is drawn once and then only copied, for as long as `key` stays the same: `paint(c)` draws on a canvas of its own, in the coordinates of the whole picture, and nothing of it
+ * shows more than `spill` points outside `at`. `keep` is an object of the caller's. For a still it simply draws.
+ */
+function layer(c, { at: [x, y, w, h], spill = 8, keep, key, theme }, paint) {
+  if (c instanceof Recorder || typeof document === "undefined") return void paint(c);
+  const { a, d, e, f } = c.getTransform();
+  const [left, top] = [Math.floor((x - spill) * a + e), Math.floor((y - spill) * d + f)];
+  const [width, height] = [Math.ceil((x + w + spill) * a + e) - left, Math.ceil((y + h + spill) * d + f) - top];
+  if (width < 1 || height < 1) return;
+  const whole = [key, left, top, width, height, a, d].join(" ");
+  prepared(c, keep, theme, whole, width, height, [a, 0, 0, d, e - left, f - top], paint);
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(keep.canvas, left, top);
+  c.restore();
+}
+/**
+ * The same small thing at many places: drawn once, then stamped. `paint(c, x, y)` draws it around a point, and none of it is further from there than `half`, [across, down]. A canvas on a graphics card
+ * does hundreds of these in the time of a few strokes.
+ */
+function stamps(c, places, { half: [across, down], keep, key, theme }, paint) {
+  if (c instanceof Recorder || typeof document === "undefined") {
+    for (const [x, y] of places) paint(c, x, y);
+    return;
+  }
+  const { a, d } = c.getTransform();
+  const [width, height] = [Math.ceil(2 * across * a), Math.ceil(2 * down * d)];
+  prepared(c, keep, theme, [key, width, height, a, d].join(" "), width, height, [a, 0, 0, d, 0, 0], (on) => paint(on, across, down));
+  for (const [x, y] of places) c.drawImage(keep.canvas, x - across, y - down, width / a, height / d);
+}
+function prepared(c, keep, theme, key, width, height, how, paint) {
+  if (keep.key === key && keep.theme === theme) return;
+  const canvas = (keep.canvas ??= document.createElement("canvas"));
+  if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+  const on = canvas.getContext("2d");
+  on.setTransform(1, 0, 0, 1, 0, 0);
+  on.clearRect(0, 0, width, height);
+  on.setTransform(...how);
+  for (const name of ["lineJoin", "lineCap", "textAlign", "textBaseline", "font"]) on[name] = c[name];
+  paint(on);
+  Object.assign(keep, { key, theme });
 }
 
 // --- SVG ----------------------------------------------------------------------------------------------------------------------
@@ -7089,7 +7142,7 @@ function png(width, height, rgba) {
   }
   return `data:image/png;base64,${base64(file)}`;
 }
-return { NIGHT: m_demos_kit_style_js.NIGHT, SANS: m_demos_kit_style_js.SANS, SERIF: m_demos_kit_style_js.SERIF, themeOf: m_demos_kit_style_js.themeOf, themes: m_demos_kit_style_js.themes, percent, count, signed, lowestOf, polyline, disc, glow, pixels, Recorder, png };
+return { NIGHT: m_demos_kit_style_js.NIGHT, SANS: m_demos_kit_style_js.SANS, SERIF: m_demos_kit_style_js.SERIF, themeOf: m_demos_kit_style_js.themeOf, themes: m_demos_kit_style_js.themes, percent, count, signed, lowestOf, polyline, polylines, disc, glow, pixels, layer, stamps, Recorder, png };
 })();
 
 // demos/kit/known.js
@@ -8457,7 +8510,7 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *              `floor(x, y)` for the place on the floor of a 3D picture and the `angle` it is seen from, and the view, to `act` on or `set`. What they return false for goes on to
  *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page, and
  *              `scroll: "free"` does so too, but not for a stroke that `down` took hold with, unless `down` returns "loose": a
- *              press that may still become a scroll. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there if hands are allowed at all
+ *              press that may still become a scroll. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
  *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
@@ -33847,6 +33900,1804 @@ function chart(c, { frame: { numbers, first }, theme, w, h }) {
   polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
 }
 return { default: it_, lightOf, revival, drowned, AtomAndLight };
+})();
+
+// demos/parts/laser.js
+const m_demos_parts_laser_js = (() => {
+// A laser put together from parts: what each combination of gain, mirrors, grating, filter and amplifier gives, and why. Nothing here draws. SI units, but where a name says otherwise.
+//
+// A laser on a chip has light going round in the chip and, if something outside sends light back, in the space outside as well. Whatever stands on one side of the chip is one mirror whose
+// reflectivity depends on the frequency,
+//
+//     r(ν) = (r₂ + r_x e^{iθ}) / (1 + r₂ r_x e^{iθ}),     θ = 4πνL_x/c,
+//
+// with r₂ the facet and r_x what comes back from outside. A mode is a frequency at which the light is in step with itself after a round trip. The one that needs the least gain is the one that lases.
+// A crystal between two mirrors has only the outer cavity. docs/laser.md derives what is here.
+
+const { PI, abs, asin, atan2, ceil, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Math;
+const C = 299792458;
+const H = 6.62607015e-34;
+const Q = 1.602176634e-19;
+const TAU = 2 * PI;
+
+// --- what can be bought ---------------------------------------------------------------------------------------------------------
+/**
+ * Lasers and gain on a chip. Lengths in m, losses and gains in 1/m, λ in nm.
+ *   peak, hot      where the gain is largest at 25 °C and no current, and how far that moves in nm/K
+ *   back, front    reflectivities of the two facets. Outside mirrors stand before the front one
+ *   loss, gain, clear, bend   the gain is gain·ln(I/clear) − bend·(λ − peak)², less the loss
+ *   turn           how much the frequency of a mode of the chip falls with a kelvin, as a share of itself
+ *   heat           how much warmer the junction gets with an ampere, in K/A
+ *   warm           clear grows by a factor e over this many K
+ *   made           photons for each electron over threshold
+ */
+const CHIPS = Object.freeze({
+  diode: { long: 0.25e-3, n: 3.5, back: 0.85, front: 0.02, peak: 777.9, hot: 0.254, loss: 1000, gain: 6900, clear: 8e-3, bend: 29, turn: 7.8e-5, heat: 100, warm: 120, made: 0.76, most: 0.15 },
+  coated: { long: 0.25e-3, n: 3.5, back: 0.85, front: 1e-4, peak: 777.9, hot: 0.254, loss: 1000, gain: 6900, clear: 8e-3, bend: 29, turn: 7.8e-5, heat: 100, warm: 120, made: 0.76, most: 0.15 },
+  dfb: { long: 1e-3, n: 3.5, back: 0.9, front: 0.03, peak: 777.9, hot: 0.2, loss: 1000, gain: 5000, clear: 20e-3, bend: 29, turn: 6.5e-5, heat: 48, warm: 120, made: 0.95, most: 0.15, line: 780 },
+  chip: { long: 3e-3, n: 3.5, back: 0.1, front: 1e-5, peak: 1079, hot: 0.33, loss: 100, gain: 1430, clear: 32e-3, bend: 0.78, turn: 6.6e-5, heat: 12.4, warm: 200, made: 0.9, most: 0.6 },
+});
+/**
+ * Crystals, pumped by light. `sigma` is the cross section in m² for emission and absorption together, at the line's top, and `slope` how it falls with a kelvin, `takes` what the crystal takes of its own light when nothing pumps it, in 1/m,
+ * `gives` the share of `sigma` that is emission, 1 if not said, `lives` how long an atom stays excited, `wide` the full width of the line in nm.
+ */
+const CRYSTALS = Object.freeze({
+  ndyag: { peak: 1064.2, wide: 0.6, sigma: 2.8e-23, takes: 0, lives: 228e-6, pump: 808, n: 1.82, long: 10e-3, loss: 0.3 },
+  ybyag: { peak: 1030, wide: 9.7, sigma: 2.436e-24, gives: 0.944, takes: 187, lives: 951e-6, pump: 940, n: 1.82, long: 2e-3, loss: 0 },
+  tisa: { peak: 796, wide: 222, sigma: 3.0e-23, takes: 0, lives: 3.2e-6, pump: 532, n: 1.76, long: 10e-3, loss: 0 },
+});
+const isChip = (gain) => Object.hasOwn(CHIPS, gain);
+
+// --- light that comes back ------------------------------------------------------------------------------------------------------
+/** The share of a Gaussian beam of radius w that is still in the same beam after it was turned by `angle`: |∫E*E′|² = exp(−(πwα/λ)²). */
+const tilted = (w, angle, lambda) => exp(-(((PI * w * angle) / lambda) ** 2));
+/** The angle, in radians, at which a grating with this many lines to the metre sends λ straight back: λ = 2d sin θ. NaN if none does. */
+const littrow = (lambda, lines) => asin((lambda * lines) / 2);
+/** How far λ may be off, in m, before exp(−1) of the light comes back into the beam: the first order turns by dλ/(d cos θ). */
+const gratingWidth = (lambda, lines, w) => (lambda * cos(littrow(lambda, lines))) / (PI * w * lines);
+
+/** Whether the far end is a grating so fine that it sends λ back at no angle at all. */
+const toofine = (p) => p.end === "grating" && p.tune * 1e-9 * p.lines >= 2;
+
+/** The part of θ that ends up in r: D = z(1 − r₂²)/((r₂ + z)(1 + r₂z)) with z = r_x e^{iθ}. Then d ln r = D d ln z. As [Re r, Im r, Re D, Im D]. */
+function compound(r2, rx, theta) {
+  const [a, b] = [rx * cos(theta), rx * sin(theta)];
+  const [n, d] = [[r2 + a, b], [1 + r2 * a, r2 * b]];
+  const size = d[0] ** 2 + d[1] ** 2;
+  const r = [(n[0] * d[0] + n[1] * d[1]) / size, (n[1] * d[0] - n[0] * d[1]) / size];
+  const both = [n[0] * d[0] - n[1] * d[1], n[0] * d[1] + n[1] * d[0]];
+  const s = both[0] ** 2 + both[1] ** 2 || 1e-300;
+  const k = 1 - r2 * r2;
+  return [r[0], r[1], (k * (a * both[0] + b * both[1])) / s, (k * (b * both[0] - a * both[1])) / s];
+}
+
+/** What stands in front of a chip, as a function of frequency: the amplitude r_x and its slope d ln r_x/dν, how much gets out, and the time to there and back. */
+function outside(p, chip) {
+  if (chip.line || !p.lens || p.end === "none" || toofine(p)) return null;
+  const lambda = p.tune * 1e-9;
+  const w = p.end === "eye" ? 10e-6 : p.beam;
+  const back = p.reflect * p.couple * tilted(w, 2 * p.tilt, lambda);
+  const at = C / lambda;
+  const grating = p.end === "grating";
+  const lineWide = grating ? (gratingWidth(lambda, p.lines, p.beam) * at) / lambda : Infinity; // 1/e in frequency
+  const filterWide = p.filter ? (p.pass * 1e-9 * at) / lambda / 2 : Infinity; // half width at half height
+  const wide = min(lineWide * 4.6, filterWide * 16);
+  return {
+    at, wide, length: p.length + p.piezo, round: (2 * (p.length + p.piezo)) / C, back,
+    amplitude(nu) {
+      const [x, y] = [(nu - at) / lineWide, (nu - at) / filterWide];
+      return sqrt(back) * exp(-x * x / 2) * (p.filter ? CLEAR_FILTER / (1 + y * y) : 1);
+    },
+    slope(nu) {
+      const [x, y] = [(nu - at) / lineWide, (nu - at) / filterWide];
+      return (grating ? -x / lineWide : 0) - (p.filter ? (2 * y) / (1 + y * y) / filterWide : 0);
+    },
+    /** What gets through to the outside of what leaves the chip. */
+    through(nu) {
+      const y = (nu - at) / filterWide;
+      return (1 - p.reflect) * (p.filter ? CLEAR_FILTER / (1 + y * y) : 1);
+    },
+  };
+}
+const CLEAR_FILTER = 0.9; // what a filter lets through at its best
+
+// --- a chip ---------------------------------------------------------------------------------------------------------------------
+const PLAIN = { alpha: 4, spread: 2 };
+
+/**
+ * What a laser on a chip does. `p` holds
+ *   gain ("diode", "coated", "dfb", "chip"), current in A, temp in °C
+ *   lens, filter (true or false), end ("none", "coupler", "eye", "grating"), reflect, tilt in rad, length and piezo in m, tune in nm
+ *   beam (radius in m), couple, lines (1/m), pass (nm), alpha, spread, back (another reflectivity for the back facet)
+ */
+function chipLaser(p) {
+  const chip = { ...CHIPS[p.gain], ...(p.back === undefined ? {} : { back: p.back }) };
+  const { long, n, loss, gain, bend } = chip;
+  const { alpha, spread } = { ...PLAIN, ...p };
+  const [rl, r2] = [sqrt(chip.back), sqrt(chip.front)];
+  const warmer = p.temp - 25 + chip.heat * p.current; // of the junction, against 25 °C
+  const peak = chip.peak + chip.hot * warmer;
+  const within = (2 * n * long) / C;
+  const bare = loss + log(1 / (rl * r2)) / long; // what the chip needs alone
+  const top = C / (peak * 1e-9);
+  // A mode of the chip alone stands at `home`, which moves with the junction's temperature. How far from the peak it is at 25 °C is an accident of the chip.
+  const home = (C / ((chip.line ?? chip.peak) * 1e-9)) * (1 - chip.turn * warmer);
+  const out = outside(p, chip);
+  const falls = (nu) => bend * ((C / nu) * 1e9 - peak) ** 2; // how much less gain there is than at the peak
+  const clear = chip.clear * exp((warmer - chip.heat * 0.03) / chip.warm);
+  const starts = (need) => clear * exp(need / gain);
+
+  /** All there is to know at one frequency: the phase of a round trip, in turns, the gain that lasing here takes, and how the phase grows. */
+  function look(nu) {
+    const rx = out ? out.amplitude(nu) : 0;
+    const theta = out ? TAU * ((nu * out.round) % 1) : 0;
+    const [a, b, re, im] = compound(r2, rx, theta);
+    const size = hypot(a, b);
+    const need = loss + log(1 / (rl * size)) / long;
+    const phase = TAU * (nu - home) * within + atan2(b, a) - alpha * (need - bare) * long;
+    const sx = out ? out.slope(nu) / TAU : 0;
+    const grows = 1 + ((out ? out.round : 0) * (re - alpha * im) + sx * (im + alpha * re)) / within; // F: how many times as slowly the frequency follows the chip
+    return { nu, rx, theta, size, need, phase, grows, pull: re - alpha * im };
+  }
+  const modes = [];
+  const cost = (it) => it.need + falls(it.nu);
+  if (chip.line) modes.push(look(home));
+  else {
+    // The chip's own modes, where nothing comes back from outside.
+    const gap = 1 / within;
+    const reach = sqrt((1.5 * gain) / bend) * 1e-9 * (top / (peak * 1e-9));
+    const lonely = (nu) => !out || abs(nu - out.at) > out.wide;
+    for (let m = ceil((top - reach - home) / gap); home + m * gap < top + reach; m++) if (lonely(home + m * gap)) modes.push(look(home + m * gap));
+    if (out) {
+      const [from, to] = Number.isFinite(out.wide) ? [out.at - out.wide, out.at + out.wide] : [top - max(3 * gap, 25 / out.round), top + max(3 * gap, 25 / out.round)];
+      const step = 1 / (out.round + within) / 14;
+      const count = min(ceil((to - from) / step), 40000);
+      const by = (to - from) / count;
+      const fold = (x) => x - TAU * round(x / TAU);
+      /** Looks for modes between two frequencies, more finely where the phase turns fast, as it does where the two reflections nearly cancel. */
+      const between = (was, now, deeper) => {
+        const [a, b] = [fold(was.phase), fold(now.phase)];
+        if (deeper && abs(fold(b - a)) > 0.8) {
+          const mid = look((was.nu + now.nu) / 2);
+          between(was, mid, deeper - 1);
+          between(mid, now, deeper - 1);
+        } else if (a < 0 && b >= 0 && b - a < PI) { // it comes into step here, and with the right slope to be stable
+          let [lo, hi] = [was.nu, now.nu];
+          let at = now;
+          for (let k = 0; k < 40 && hi - lo > 1; k++) {
+            at = look((lo + hi) / 2);
+            if (fold(at.phase) < 0) lo = at.nu;
+            else hi = at.nu;
+          }
+          if (at.grows > 0) modes.push(at);
+        }
+      };
+      let was = look(from);
+      for (let i = 1; i <= count; i++) {
+        const now = look(from + i * by);
+        between(was, now, 5);
+        was = now;
+      }
+    }
+  }
+  modes.sort((a, b) => cost(a) - cost(b));
+  const best = modes[0];
+  const need = cost(best);
+  const threshold = starts(need);
+  const hv = H * best.nu;
+  const over = max(p.current - threshold, 0);
+  const speed = C / n;
+  const mirror = log(1 / (rl * best.size)) / long;
+  const inside = chip.made * (hv / Q) * over; // power made
+  const leaves = (inside * mirror) / (mirror + loss);
+  const front = ((1 - best.size ** 2) * rl) / ((1 - best.size ** 2) * rl + (1 - rl * rl) * best.size); // the share of it that goes to the front
+  const passes = out ? ((1 - chip.front) * out.through(best.nu)) / (1 + 2 * r2 * best.rx * cos(best.theta) + (r2 * best.rx) ** 2) / (1 - best.size ** 2) : 1;
+  const [ahead, behind] = [leaves * front * passes, leaves * (1 - front)];
+  const photons = leaves / (hv * speed * mirror); // in the chip
+  const born = spread * speed * best.need; // a photon by chance, a second
+  const quantum = over > 0 ? (born * (1 + alpha ** 2)) / (4 * PI * photons) / best.grows ** 2 : NaN;
+  // The others get only light by chance, and as much as their lack of gain lets stay.
+  const lines = modes.slice(1).map((m) => ({ nu: m.nu, share: over > 0 ? born / (speed * max(cost(m) - need, 1e-12)) / photons : 0 }));
+  const second = max(...lines.map((l) => l.share), 0);
+  return {
+    kind: "chip", works: over > 0, nu: best.nu, lambda: C / best.nu, threshold, over: p.current / threshold, power: p.gain === "chip" ? behind : ahead, other: p.gain === "chip" ? ahead : behind,
+    lost: leaves - ahead - behind, made: inside, need: best.need, best, modes, lines, peak, warmer, bare, quantum, second,
+    outside: out, feedback: out ? out.amplitude(best.nu) ** 2 : 0, slowed: best.grows,
+    spacing: out ? 1 / (out.round + within) : 1 / within, chipSpacing: 1 / within,
+    ring: 1 / (TAU * photonLife(speed, best.need, best.grows)), // the full width of the cavity with nothing in it
+    moves: { // of the frequency, in Hz for 1 A, 1 K and 1 m
+      current: (-home * chip.turn * chip.heat) / best.grows, temp: (-(C / ((chip.line ?? chip.peak) * 1e-9)) * chip.turn) / best.grows, length: out ? (-best.nu * (2 / C) * best.pull) / (within * best.grows) : 0,
+    },
+    gainAt: (nu) => gain * log(max(min(p.current, threshold), 1e-6) / clear) - falls(nu), needAt: (nu) => look(nu).need, life: { atom: 2e-9, light: photonLife(speed, best.need, best.grows), steep: gain / need },
+  };
+}
+const photonLife = (speed, need, slowed) => max(slowed, 1) / (speed * need);
+
+// --- a crystal between two mirrors -----------------------------------------------------------------------------------------------
+/** ABCD matrices act on [height, angle]. */
+const times = ([a, b, c, d], [e, f, g, h]) => [a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h];
+const free = (l) => [1, l, 0, 1];
+const bounce = (r) => [1, 0, -2 / r, 1];
+/** The two numbers that tell whether light stays between two mirrors, g = 1 − L/R, for a length without a crystal. */
+const stability = (length, r1, r2) => [1 - length / r1, 1 - length / r2];
+/**
+ * The beam that comes back to itself between two mirrors: its radius at a distance `at` from the first one, and on both. Null if there is none, because the light walks out sideways.
+ * `length` is the length for a ray, in which a crystal counts as its length over its index.
+ */
+function cavityMode(length, r1, r2, lambda, at = 0) {
+  const [g1, g2] = stability(length, r1, r2);
+  if (!(g1 * g2 > 0 && g1 * g2 < 1)) return null;
+  const [a, b, , d] = [free(length - at), bounce(r2), free(length), bounce(r1), free(at)].reduce((m, next) => times(next, m));
+  const [a0, b0, , d0] = [free(length), bounce(r2), free(length), bounce(r1)].reduce((m, next) => times(next, m));
+  const [a1, b1, , d1] = [free(length), bounce(r1), free(length), bounce(r2)].reduce((m, next) => times(next, m));
+  const radius = (A, B, D) => sqrt((lambda * abs(B)) / (PI * sqrt(max(1 - ((A + D) / 2) ** 2, 1e-18))));
+  return { here: radius(a, b, d), first: radius(a0, b0, d0), second: radius(a1, b1, d1), g1, g2 };
+}
+/** How far from the middle the light runs, at a distance `at` from the first mirror, once the mirrors are turned by these angles: along the line through both centres of curvature. */
+function wander(length, r1, r2, tilt1, tilt2, at) {
+  const [g1, g2] = stability(length, r1, r2);
+  const k = length / (1 - g1 * g2);
+  const [x1, x2] = [k * (g2 * tilt1 + tilt2), k * (tilt1 + g1 * tilt2)];
+  return { first: x1, second: x2, here: x1 + ((x2 - x1) * at) / length };
+}
+// Points and weights of Gauss and Legendre on (0, 1).
+const RULE = (() => {
+  const n = 24;
+  return Array.from({ length: n }, (_, i) => {
+    let x = cos((PI * (i + 0.75)) / (n + 0.5));
+    let slope = 1;
+    for (let k = 0; k < 50; k++) {
+      let [p0, p1] = [1, x];
+      for (let j = 2; j <= n; j++) [p0, p1] = [p1, ((2 * j - 1) * x * p1 - (j - 1) * p0) / j];
+      slope = (n * (x * p1 - p0)) / (x * x - 1);
+      const by = p1 / slope;
+      x -= by;
+      if (abs(by) < 1e-15) break;
+    }
+    return [(1 - x) / 2, 1 / ((1 - x * x) * slope * slope)];
+  });
+})();
+/** a∫₀¹ uᵃ/(1 + Su) du: how much of the pumped crystal's gain a beam still finds once it is S times as strong as saturates it. a is (radius of the beam / radius of the pump)². */
+function shared(a, s) {
+  // With v = uᵃ the kink at 0 is gone where a is small. Where a is large nearly all of it sits next to u = 1, and v = uᵃ⁺¹ spreads that out.
+  if (a < 1) return RULE.reduce((sum, [v, w]) => sum + (w * v ** (1 / a)) / (1 + s * v ** (1 / a)), 0);
+  if (a > 30) return (a / (a + 1)) * RULE.reduce((sum, [v, w]) => sum + w / (1 + s * v ** (1 / (a + 1))), 0);
+  return RULE.reduce((sum, [u, w]) => sum + (a * w * u ** a) / (1 + s * u), 0);
+}
+/** ∫₀¹ du/(1 + Su), the same for what an evenly filled crystal takes. */
+const evenly = (s) => (s < 1e-6 ? 1 - s / 2 : log(1 + s) / s);
+
+/**
+ * What a crystal between two mirrors does. `p` holds gain ("ndyag", "ybyag", "tisa"), pump (the W that the crystal takes up), spot (radius of the pump in m), length (from mirror to mirror in m),
+ * piezo, curve1 and curve2 (radii of the mirrors in m, Infinity if flat), tilt and tilt1 in rad, reflect (of the front mirror), lossy (other losses in a round trip), filter, tune, pass, and
+ * mirror and end ("none" if one is missing).
+ */
+function crystalLaser(p) {
+  const it = CRYSTALS[p.gain];
+  const grating = p.end === "grating";
+  const long = p.length + p.piezo;
+  const gone = 0.01; // the crystal stands this far from the first mirror, at its middle
+  const ray = long - it.long * (1 - 1 / it.n);
+  const optical = long + it.long * (it.n - 1);
+  const spacing = C / (2 * optical);
+  const bothThere = p.mirror !== "none" && p.end !== "none";
+  const r2 = grating || p.end === "eye" ? Infinity : p.curve2;
+  const top = C / (it.peak * 1e-9);
+  const centre = C / (p.tune * 1e-9);
+  const lambda = it.peak * 1e-9;
+  const blind = toofine(p);
+  const mode = bothThere && !blind ? cavityMode(ray, p.curve1, r2, lambda, gone) : null;
+  const wide = ((it.wide * 1e-9) / 2) * (top / lambda); // half width of the line in Hz
+  const shape = (nu) => 1 / (1 + ((nu - top) / wide) ** 2);
+  const sigma = it.sigma;
+  const taken = it.takes * it.long;
+  const base = { kind: "crystal", works: false, power: 0, other: 0, mode, spacing, optical, ray, modes: [], lines: [], peak: it.peak, sigma, over: 0, threshold: Infinity, outside: null, feedback: 0, slowed: 1, moves: { current: 0, temp: 0, length: 0 }, quantum: NaN, second: 0, warmer: 0 };
+  if (!mode) return { ...base, nu: top, lambda, why: !bothThere ? "open" : blind ? "blind" : "unstable", off: null };
+  const off = wander(ray, p.curve1, r2, p.tilt1, p.tilt, gone);
+  const w = mode.here;
+  const half = grating ? (gratingWidth(p.tune * 1e-9, p.lines, mode.second) * centre) / (p.tune * 1e-9) : Infinity;
+  const filterWide = p.filter ? (p.pass * 1e-9 * centre) / (p.tune * 1e-9) / 2 : Infinity;
+  const passes = (nu) => (p.filter ? CLEAR_FILTER / (1 + ((nu - centre) / filterWide) ** 2) : 1);
+  const bends = (nu) => (grating ? ((nu - centre) / half) ** 2 : 0);
+  /** What a round trip loses, as −ln. */
+  const costs = (nu) => -log(p.reflect) + p.lossy + 2 * it.loss * it.long - 2 * log(passes(nu)) + bends(nu);
+  const spare = sigma * it.lives * p.made;
+  const hp = H * (C / (it.pump * 1e-9));
+  const square = p.spot ** 2 + w * w;
+  const aside = exp((-2 * off.here ** 2) / square);
+  /** Gain in one pass at a line's top, for a beam S times as strong as saturates it. */
+  const passed = (watts, s) => (spare * watts * 2 * aside * shared((w / p.spot) ** 2, s)) / (hp * PI * w * w);
+  const net = (nu, watts, s) => shape(nu) * (passed(watts, s) - taken * evenly(s));
+  // The modes stand `spacing` apart. The one that needs the least pumping starts.
+  const needs = (nu) => ((costs(nu) / 2 / shape(nu) + taken) * hp * PI * square) / (2 * spare) / aside;
+  // What it needs is a smooth curve with a dip at the line's top and one where the grating or the filter points. Look along it for the lowest place, then at the modes next to that.
+  const sharp = min(half, filterWide);
+  const tries = [top, centre];
+  for (let k = -60; k <= 60; k++) tries.push(top + (k * (centre - top)) / 60, top + (k * wide) / 20);
+  if (Number.isFinite(sharp)) for (let k = -40; k <= 40; k++) tries.push(centre + (k * sharp) / 10);
+  tries.sort((a, b) => a - b);
+  const low = tries.reduce((at, nu, i) => (needs(nu) < needs(tries[at]) ? i : at), 0);
+  let [from, to] = [tries[max(low - 1, 0)], tries[min(low + 1, tries.length - 1)]];
+  for (let k = 0; k < 60 && to - from > spacing / 4; k++) {
+    const [a, b] = [from + (to - from) / 3, to - (to - from) / 3];
+    if (needs(a) < needs(b)) to = b;
+    else from = a;
+  }
+  const near = round((from + to) / 2 / spacing);
+  let best = near * spacing;
+  for (let m = near - 3; m <= near + 3; m++) if (needs(m * spacing) < needs(best)) best = m * spacing;
+  const threshold = needs(best);
+  const loss = costs(best);
+  let s = 0;
+  if (p.pump > threshold) {
+    let [lo, hi] = [0, 1];
+    while (2 * net(best, p.pump, hi) > loss) hi *= 2;
+    for (let k = 0; k < 60; k++) {
+      s = (lo + hi) / 2;
+      if (2 * net(best, p.pump, s) > loss) lo = s;
+      else hi = s;
+    }
+  }
+  const nu = best;
+  const full = (H * nu) / (sigma * shape(nu) * it.lives);
+  const round_ = (s * full * PI * w * w) / 4; // the power going one way inside
+  const power = round_ * (1 - p.reflect);
+  const life = (2 * optical) / (C * loss);
+  const ring = 1 / (TAU * life);
+  const quantum = power > 0 ? (PI * H * nu * ring * ring * (-log(p.reflect) / loss)) / power * (it.gives ?? 1) * (1 + taken / max(loss / 2, 1e-12)) : NaN;
+  // How many modes would have more gain than loss, had the first one not taken it.
+  const ratio = p.pump / threshold;
+  const span = ratio > 1 ? wide * sqrt(ratio - 1) : 0;
+  const reach = min(span, p.filter ? filterWide * sqrt(max(net(best, p.pump, 0) / max(loss, 1e-9), 0)) : Infinity, grating ? half * sqrt(max(2 * net(best, p.pump, 0) - loss, 0)) : Infinity);
+  return {
+    ...base, works: power > 0, nu, lambda: C / nu, threshold, over: ratio, power, round: round_, off, aside, loss, life: { atom: it.lives, light: life, steep: 1 + (2 * taken) / loss }, ring, quantum, modes: [], could: 1 + 2 * floor(reach / spacing),
+    grip: s, moves: { current: 0, temp: 0, length: -nu / optical }, gainAt: (x) => net(x, min(p.pump, threshold), 0) * 2, needAt: costs, wide,
+    slopeAt: null,
+  };
+}
+
+// --- both ------------------------------------------------------------------------------------------------------------------------
+const laser = (p) => (isChip(p.gain) ? chipLaser(p) : crystalLaser(p));
+
+/** How wide a line looks whose own shape is `lorentz` wide, smeared by a jitter with this standard deviation: the Voigt profile after Olivero and Longbothum (1977), good to 0.03 %. */
+const smeared = (lorentz, sigma) => 0.5346 * lorentz + sqrt(0.2166 * lorentz ** 2 + 8 * log(2) * sigma ** 2);
+/** The jitter of the frequency, in Hz, that a noisy current (A) and shaking mirrors (m) make. */
+const jitter = (moves, noise) => hypot(moves.current * noise.current, moves.length * noise.length);
+
+/** How far the outer mirror can move the frequency before it jumps, in Hz, with the gain, grating or filter left where they are or, for `track` = 1, moving along. */
+function hopFree(p, { track = p.track ?? 0, feed = 0, steps = 60 } = {}) {
+  const start = laser(p);
+  if (!start.outside) return 0;
+  const gap = start.spacing;
+  let total = 0;
+  for (const way of [1, -1]) {
+    let last = start.nu;
+    for (let i = 1; i <= 40 * steps; i++) {
+      const moved = (way * i * C) / start.nu / 2 / steps; // half a wavelength is one spacing of the outer cavity
+      const now = laser({ ...p, piezo: p.piezo + moved, tune: C / (C / (p.tune * 1e-9) - (track * start.nu * moved) / (p.length + p.piezo)) * 1e9, current: p.current + feed * moved });
+      if (abs(now.nu - last) > gap / 3) break;
+      last = now.nu;
+    }
+    total += abs(last - start.nu);
+  }
+  return total;
+}
+
+// --- when it is switched on -------------------------------------------------------------------------------------------------------
+/**
+ * Atoms and light after the pump comes on at once, r times as strong as threshold: dx/dt = (r − x − Gs)/τ, ds/dt = ((G − 1)s + chance·x)/τ_c.
+ * G = 1 + steep·(x − 1) is the gain against that at threshold. x is the excitation against that at threshold,
+ * s the light, which settles at r − 1. Gives [t, x, s] at `points` even times up to `end`.
+ */
+function switchOn(r, { atom, light, steep }, end, points = 400, chance = 1e-6) {
+  const stiff = light / atom;
+  const f = ([x, y]) => { const s = exp(y); const more = steep * (x - 1); return [r - x - (1 + more) * s, (more + (chance * x) / s) / stiff]; }; // y = ln s, so that a pulse and the darkness before it are as easy
+  const out = [[0, 0, chance]];
+  let v = [0, log(chance)];
+  let step = min(1e-3, stiff);
+  let t = 0;
+  for (let i = 1; i < points; i++) {
+    const to = (i * end) / (points - 1) / atom;
+    for (let n = 0; t < to && n < 20000; n++) {
+      const h = min(step, to - t);
+      const add = (a, b, k) => [a[0] + k * b[0], a[1] + k * b[1]];
+      const k1 = f(v);
+      const k2 = f(add(v, k1, h / 2));
+      const k3 = f(add(v, k2, h * 0.75));
+      const next = [0, 1].map((j) => v[j] + (h * (2 * k1[j] + 3 * k2[j] + 4 * k3[j])) / 9);
+      const k4 = f(next);
+      const wrong = max(...[0, 1].map((j) => abs((h * (-5 * k1[j] + 6 * k2[j] + 8 * k3[j] - 9 * k4[j])) / 72)));
+      if (wrong < 1e-5 || h < 1e-12) { v = next; t += h; }
+      step = h * min(max(0.9 * (1e-5 / (wrong + 1e-300)) ** (1 / 3), 0.2), 4);
+    }
+    out.push([t * atom, v[0], exp(v[1])]);
+  }
+  return out;
+}
+/** The angular frequency and the damping, in 1/s, of the small swings with which the light settles: ω² = steep(r − 1)/(ττ_c) − γ², where γ = (1 + steep(r − 1))/2τ is the damping. */
+function swings(r, { atom, light, steep }) {
+  const damp = (1 + steep * (r - 1)) / (2 * atom);
+  const square = (steep * (r - 1)) / (atom * light) - damp * damp;
+  return { omega: square > 0 ? sqrt(square) : 0, damp };
+}
+
+// --- amplifiers ------------------------------------------------------------------------------------------------------------------
+/** A tapered amplifier at 780 nm: its output for a seed, after what Voigt and others measured, 140 times 2 mW and 80 times 4 mW at 1.2 A. `current` in A, λ in nm. */
+const TAPER = Object.freeze({ slope: 0.45, starts: 0.37, seed: 0.667e-3, at: 780, wide: 10, most: 2 });
+function tapered(seed, current, lambda) {
+  const best = max(TAPER.slope * (current - TAPER.starts), 0);
+  const fits = max(1 - ((lambda - TAPER.at) / TAPER.wide) ** 2, 0); // how much gain there is at this wavelength
+  return { power: seed > 0 ? (best * fits * seed) / (seed + TAPER.seed) : 0, best, fits };
+}
+
+/** Cross sections of ytterbium in glass, in m², for absorbing and for giving light: Marciante and Zuegel's sums of Gaussians. λ in nm. */
+const YB = [[180, 950, 70, 1, 0], [360, 895, 24, 1, 0], [510, 918, 22, 1, 0], [160, 971, 12, 1, 0], [2325, 975, 4, 1, 1], [160, 978, 12, 0, 1], [340, 1025, 20, 0, 1], [175, 1050, 60, 0, 1], [150, 1030, 90, 0, 1]];
+const ytterbium = (lambda) => YB.reduce(([a, e], [size, at, wide, takes, gives]) => {
+  const v = size * 1e-27 * exp(-(((lambda - at) / wide) ** 2));
+  return [a + takes * v, e + gives * v];
+}, [0, 0]);
+const YB_LIFE = 0.84e-3;
+const BINS = Array.from({ length: 71 }, (_, i) => 1000 + 2 * i); // nm, for the light that the fibre gives by itself
+
+/**
+ * An ytterbium fibre pumped at 976 nm in its cladding. The gain of every wavelength depends only on the mean share x of excited ions, ln G = Γρ L[(σₑ + σₐ)x − σₐ], and photons are neither lost
+ * nor made: those that the pump and the seed leave in the fibre are those that fall out again. That fixes x. Light that the fibre gives by itself is counted at the mean x, in both directions.
+ *   seed, pump in W, λ in nm, length in m, core and clad (diameters in m), takes (1/m of the pump at its weakest)
+ */
+function fibre({ seed, pump, lambda, length, core = 10e-6, clad = 125e-6, takes = 6.5 / (10 * Math.log10(Math.E)) }) {
+  const area = (PI * core * core) / 4;
+  const [ga, gp] = [0.85, (core / clad) ** 2];
+  const [pa, pe] = ytterbium(976);
+  const ions = takes / (gp * pa); // 1/m³
+  const load = (sa, se, g, x) => g * ions * length * ((sa + se) * x - sa);
+  const [sa, se] = ytterbium(lambda);
+  const [hp, hs] = [(H * C) / 976e-9, (H * C) / (lambda * 1e-9)];
+  const [store, own] = [(ions * area * length) / YB_LIFE, BINS.map((l) => [l, ...ytterbium(l), (2 * C * 2e-9) / (l * 1e-9) ** 2])]; // two polarisations
+  const byItself = (x) => own.map(([l, a, e, wide]) => {
+    const u = load(a, e, ga, x);
+    return [l, (wide * e * x * (abs(u) < 1e-6 ? ga * ions * length : (ga * ions * length * Math.expm1(u)) / u))]; // photons a second, one way
+  });
+  const left = (x) => (pump / hp) * (1 - exp(load(pa, pe, gp, x))) + (seed / hs) * (1 - exp(load(sa, se, ga, x))) - 2 * byItself(x).reduce((s, [, v]) => s + v, 0) - store * x;
+  let [lo, hi] = [0, 1];
+  for (let k = 0; k < 60; k++) {
+    const x = (lo + hi) / 2;
+    if (left(x) > 0) lo = x;
+    else hi = x;
+  }
+  const x = (lo + hi) / 2;
+  const gain = exp(load(sa, se, ga, x));
+  const spill = byItself(x).reduce((s, [l, v]) => s + (v * H * C) / (l * 1e-9), 0);
+  const mode = (area * 2) / log(1 / (1 - ga)); // the area πw² of the Gaussian beam of which this share runs in the core
+  const grown = log(max(gain, 1 + 1e-9));
+  const effective = (length * (1 - exp(-grown))) / grown;
+  return {
+    power: seed * gain, gain, excited: x, spill, spare: pump * exp(load(pa, pe, gp, x)), noise: (se * x) / max((se + sa) * x - sa, 1e-9 * se), best: max(...own.map(([, a, e]) => load(a, e, ga, x))),
+    scatters: (21 * mode) / (5e-11 * effective), ions,
+  };
+}
+return { C, H, Q, CHIPS, CRYSTALS, isChip, tilted, littrow, gratingWidth, compound, CLEAR_FILTER, chipLaser, stability, cavityMode, wander, shared, evenly, crystalLaser, laser, smeared, jitter, hopFree, switchOn, swings, TAPER, tapered, ytterbium, YB_LIFE, fibre };
+})();
+
+// demos/parts/lasing.js
+const m_demos_parts_lasing_js = (() => {
+// Light amplified by stimulated emission, atom by atom: a few dozen atoms between two mirrors, slowed down until each step can be seen. Nothing here draws.
+//
+// It is a game of chance with the rates of a laser of four levels. The pump lifts atoms. A lifted atom falls by itself after a while and gives a photon in any direction, or a photon that passes by makes
+// it fall, and then there are two, alike in direction and in step. The mirrors send the light back through, and the front one lets some of it out. The numbers of atoms and photons are far smaller than in
+// any laser, so it flickers more. What it shares with the laser on the bench is how far that is above threshold.
+
+const { abs, cos, exp, floor, log, max, min, PI, sin, tanh } = Math;
+
+const FIELD = Object.freeze({
+  atoms: 72, needed: 12, // lifted at threshold
+  lives: 1.5, // s, before an atom falls by itself
+  speed: 0.7, // of light, in widths of the picture a second
+  back: 0.04, front: 0.88, // where the mirrors stand
+  from: 0.09, to: 0.83, // the gain between them
+  out: 0.6, // the share that the front mirror lets through
+  near: 0.2, // how close a photon has to pass, in heights
+  aims: 0.2, // the share of the light by chance that is counted as going along the beam
+  most: 140,
+});
+const { atoms: N, needed, lives, speed, back, front, from, to, out, near, aims, most } = FIELD;
+/** The chance that a photon makes a lifted atom fall as it passes: such that `needed` lifted atoms make good what a round trip loses. */
+const CHANCE = -log(1 - out) / (2 * needed * 2 * near);
+/** How far above threshold it is drawn, for a laser that is `r` times above. Far above, there would be too many photons to see one. */
+const eased = (r) => (r <= 1 ? max(r, 0) : 1 + 1.6 * tanh((r - 1) / 1.6));
+
+class Lasing {
+  time = 0;
+  dt = 0; // the last step
+  photons = []; // { x, y, way, chance: whether it came by chance }
+  strays = []; // light by chance that leaves sideways: { x, y, dx, dy, age }
+  made = [0, 0, 0]; // by a passing photon, by chance, let out
+  constructor(random = Math.random) {
+    this.random = random;
+    // Spread evenly with some disorder, so that none lie on top of each other.
+    const [across, down] = [18, N / 18];
+    this.atoms = Array.from({ length: N }, (_, i) => ({
+      x: from + ((i % across) + 0.5 + 0.7 * (random() - 0.5)) * ((to - from) / across), y: 0.1 + 0.8 * ((floor(i / across) + 0.5 + 0.7 * (random() - 0.5)) / down), up: false, since: -9, fell: -9, by: 0,
+    }));
+  }
+  get lifted() {
+    return this.atoms.reduce((n, a) => n + a.up, 0);
+  }
+  /** `over`: how far above threshold it is pumped. `mirrors`: whether the back and the front one stand there and keep the light in. */
+  step(dt, over, [hasBack, hasFront]) {
+    const { random, atoms } = this;
+    this.time += dt;
+    this.dt = dt;
+    // Pumped so that, with no light around, `over` times what threshold needs are lifted.
+    const want = min((eased(over) * needed) / N, 0.9);
+    const lifts = 1 - exp((-dt * want) / (1 - want) / lives);
+    const falls = 1 - exp(-dt / lives);
+    const fresh = [];
+    for (const a of atoms) {
+      if (!a.up) {
+        if (random() < lifts) Object.assign(a, { up: true, since: this.time });
+      } else if (random() < falls) {
+        Object.assign(a, { up: false, fell: this.time, by: 1 });
+        this.made[1]++;
+        if (random() < aims) fresh.push({ x: a.x, y: min(max(a.y, 0.14), 0.86), way: random() < 0.5 ? -1 : 1, chance: true });
+        else {
+          const angle = 2 * PI * random();
+          this.strays.push({ x: a.x, y: a.y, dx: cos(angle), dy: sin(angle), age: 0 });
+        }
+      }
+    }
+    const kept = [];
+    for (const p of this.photons) {
+      const was = p.x;
+      Object.assign(p, { was, went: p.way });
+      p.x += p.way * speed * dt;
+      const [lo, hi] = [min(was, p.x), max(was, p.x)];
+      if (!p.gone) for (const a of atoms) {
+        if (a.up && a.x > lo && a.x <= hi && abs(a.y - p.y) < near && random() < CHANCE) {
+          Object.assign(a, { up: false, fell: this.time, by: 2 });
+          this.made[0]++;
+          // The new one is like the old one in all but its row, which is only there to tell them apart.
+          const y = p.y + (p.y > 0.5 ? -1 : 1) * (0.06 + 0.1 * random());
+          if (this.photons.length + fresh.length < most) fresh.push({ x: p.x, y: min(max(y, 0.14), 0.86), way: p.way, chance: false });
+        }
+      }
+      if (!p.gone && p.way > 0 && was < front && p.x >= front) {
+        if (hasFront && random() >= out) Object.assign(p, { way: -1, x: 2 * front - p.x });
+        else { p.gone = true; this.made[2]++; }
+      } else if (!p.gone && p.way < 0 && was > back && p.x <= back) {
+        if (hasBack) Object.assign(p, { way: 1, x: 2 * back - p.x });
+        else p.gone = true;
+      }
+      if (p.x < 1.06 && p.x > -0.06) kept.push(p);
+    }
+    this.photons = kept.concat(fresh);
+    for (const s of this.strays) s.age += dt;
+    this.strays = this.strays.filter((s) => s.age < 0.7);
+  }
+  /** As it stands, or the share `u` of the way from the step before to this one: the steps are fewer than the frames of a screen. */
+  frame(u = 1) {
+    const { time } = this;
+    const [ago, behind] = [(1 - u) * this.dt, (1 - u) * this.dt * speed];
+    const place = (p) => {
+      if (u === 1) return [p.x, p.way];
+      if (p.was === undefined) return [p.x - p.way * behind, p.way]; // it has only just come
+      const x = p.was + p.went * (this.dt * speed - behind);
+      if (p.way === p.went) return [x, p.way];
+      const at = p.went > 0 ? front : back;
+      return (x - at) * p.went > 0 ? [2 * at - x, p.way] : [x, p.went];
+    };
+    return {
+      atoms: this.atoms.map((a) => [a.x, a.y, a.up ? 1 : 0, max(time - (a.up ? a.since : a.fell) - ago, 0), a.up ? 0 : a.by]),
+      photons: this.photons.map((p) => {
+        const [x, way] = place(p);
+        return [x, p.y, way, p.chance ? 1 : 0, p.gone ? 1 : 0];
+      }),
+      strays: this.strays.map((s) => [s.x, s.y, s.dx, s.dy, max(s.age - ago, 0)]),
+      lifted: this.lifted, made: [...this.made],
+    };
+  }
+}
+return { FIELD, CHANCE, eased, Lasing };
+})();
+
+// demos/parts/laser-view.js
+const m_demos_parts_laser_view_js = (() => {
+// The pictures of demos/laser.js: the bench with its parts and the tray under it, the gain against wavelength, the modes next to the one that lases, and a strip of the frequency in time. And what a
+// hand can do there: put parts on and take them off, pull the far mirror along the rail, turn mirrors, and pull at the numbers of the two controllers.
+
+const { axes, even, round: upTo } = m_demos_kit_axes_js;
+const { SANS, disc, layer, polyline, polylines, signed, stamps } = m_demos_kit_draw_js;
+const { C, isChip, littrow } = m_demos_parts_laser_js;
+const { FIELD } = m_demos_parts_lasing_js;
+
+const { PI, abs, cos, exp, floor, hypot, log, log10, max, min, round, sin, sqrt } = Math;
+const clamp = (v, a, b) => min(max(v, a), b);
+const TURN = 0.055; // radians that a mirror is drawn turned for each mrad
+/** Lines of atoms that can be marked: vacuum wavelength in nm, and a name. */
+const MARKS = { rb: [780.241, "Rb"], he: [1083.331, "He"] };
+
+/** The tray: a name for each part, the setting that it stands for, and its words. */
+const TRAY = [
+  ["diode", "gain", "Diode"], ["coated", "gain", "Coated"], ["dfb", "gain", "DFB"], ["chip", "gain", "Gain chip"], ["ndyag", "gain", "Nd:YAG"], ["ybyag", "gain", "Yb:YAG"], ["tisa", "gain", "Ti:sapph."],
+  ["lens", "lens", "Lens"], ["filter", "filter", "Filter"], ["coupler", "end", "Mirror"], ["eye", "end", "Cat’s eye"], ["grating", "end", "Grating"], ["back", "mirror", "Rear"],
+  ["taper", "amp", "Taper"], ["fibre", "amp", "Yb fibre"],
+];
+/** Whether a part has a place on the bench with this gain. */
+const fits = (id, gain) => {
+  const chip = isChip(gain);
+  if (id === "lens" || id === "eye") return chip && gain !== "dfb";
+  if (id === "back") return !chip;
+  if (["filter", "coupler", "grating"].includes(id)) return gain !== "dfb";
+  return true;
+};
+/** Why it has none, in a few words, or null. */
+const why = (id, gain) => (fits(id, gain) ? null : id === "back" ? "Only a crystal needs this one" : id === "lens" || id === "eye" ? (gain === "dfb" ? "This diode needs nothing outside" : "Only a chip needs this one") : "This diode has its own grating inside");
+/** Whether it stands there. */
+const used = (id, p) => fits(id, p.gain) && (id === "lens" || id === "filter" ? p[id] === "on" : id === "back" ? p.mirror !== "none" : TRAY.find(([it]) => it === id)[1] === "gain" ? p.gain === id : p.end === id || p.amp === id);
+/** The settings that put a part on the bench, or take it off again. */
+function putting(id, p, on = true) {
+  if (id === "lens" || id === "filter") return { [id]: on ? "on" : "off" };
+  if (id === "back") return { mirror: on ? (p.gain === "tisa" ? "curved" : "flat") : "none" };
+  const [, setting] = TRAY.find(([it]) => it === id);
+  if (setting === "gain") return on ? { gain: id } : {};
+  return { [setting]: on ? id : "none" };
+}
+
+// --- where things are ------------------------------------------------------------------------------------------------------------
+function layout({ w, h, head = 0, room = 0, hands }) {
+  const [top, bottom] = [head + 4, h - room - 6];
+  const high = bottom - top;
+  const slim = w < 640;
+  const rows = slim ? 2 : 1;
+  const tray = hands ? (slim ? 74 : 56) : 0;
+  const deep = high > (hands ? 420 : 340); // room for a look inside the gain
+  const bench = clamp((high - tray) * (deep ? 0.6 : slim ? 0.46 : 0.5), 96, 380);
+  const under = top + bench + tray + (tray ? 8 : 4);
+  const left = bottom - under;
+  const n = w >= 820 ? 3 : 2;
+  const gap = 10;
+  const each = (w - 16 - gap * (n - 1)) / n;
+  return { deep, bench: [8, top, w - 16, bench], tray: tray ? [8, top + bench + 4, w - 16, tray] : null, rows, slim, graphs: left > 60 ? Array.from({ length: n }, (_, i) => [8 + i * (each + gap), under, each, left]) : [] };
+}
+const SPAN = (gain) => (isChip(gain) ? [5, 200] : [20, 500]);
+const along = (p) => { const [a, b] = SPAN(p.gain); return clamp(log(p.length / a) / log(b / a), 0, 1); };
+/** Where each part of the bench stands: its middle and half its size. The gain chip has its cavity on the left, because its beam comes out at the back. */
+function stand(state) {
+  const { params: p } = state;
+  const { bench: [x, y, w, h], slim, deep } = layout(state);
+  const at = (f) => x + f * w;
+  const s = clamp((deep ? h * 0.7 : h) / 200, 0.55, 1.15) * (w < 480 ? 0.85 : 1);
+  const mid = deep ? y + max(h * 0.27, 66 * s + 12) : y + h * (slim ? 0.44 : 0.47);
+  const far = along(p);
+  const out = { s, mid, mirrored: p.gain === "chip", rail: mid + 34 * s, places: {} };
+  const put = (name, f, half = 14) => { out.places[name] = { x: at(f), y: mid, half: half * s }; };
+  if (p.gain === "chip") {
+    put("end", 0.27 - 0.2 * far);
+    put("filter", 0.34);
+    put("lens", 0.42);
+    put("gain", 0.53, 30);
+  } else if (isChip(p.gain)) {
+    put("gain", 0.11, 22);
+    put("lens", 0.22);
+    put("filter", 0.31);
+    put("end", 0.39 + 0.2 * far);
+  } else {
+    put("mirror", 0.09);
+    put("gain", 0.21, 24);
+    put("filter", 0.33);
+    put("end", 0.41 + 0.2 * far);
+  }
+  // Behind a grating the useful beam is the one that it reflects like a mirror, sent on by a small mirror that is fixed to it.
+  out.level = p.end === "grating" && p.gain !== "chip" && p.gain !== "dfb" ? mid - 44 * s : mid;
+  put("amp", 0.76, 26);
+  out.places.amp.y = out.level;
+  return out;
+}
+/** The strip under the rail that looks inside the gain, as [x, y, w, h], or null if there is no room. */
+function window_(state) {
+  const { bench: [x, y, w, h], deep, slim } = layout(state);
+  if (!deep) return null;
+  const { rail } = stand(state);
+  const [top, bottom] = [rail + (slim ? 24 : 40), y + h - (slim ? 22 : 26) - 12];
+  return bottom - top > 44 ? [x, top, w, bottom - top] : null;
+}
+/** The boxes of the controllers under the gain, as { id: [x, y, w, h] }. */
+function boxes(state) {
+  const { params: p } = state;
+  const { bench: [x, y, w, h], slim } = layout(state);
+  const { places: { gain, amp } } = stand(state);
+  const [bw, bh] = [slim ? 66 : 78, slim ? 22 : 26];
+  const base = y + h - bh - 4;
+  const out = {};
+  const put = (id, mid) => { out[id] = [clamp(mid - bw / 2, x, x + w - bw), base, bw, bh]; };
+  if (isChip(p.gain)) {
+    const first = clamp(gain.x - bw / 2 - 3, x + bw / 2, x + w);
+    put("current", first);
+    put("temp", first + bw + 6);
+  } else put("pump", gain.x);
+  if (p.amp === "taper") put("drive", amp.x);
+  if (p.amp === "fibre") put("feedin", amp.x);
+  return out;
+}
+function cells(state) {
+  const { tray, rows } = layout(state);
+  if (!tray) return [];
+  const [x, y, w, h] = tray;
+  const per = Math.ceil(TRAY.length / rows);
+  return TRAY.map(([id], i) => ({ id, at: [x + ((i % per) * w) / per, y + (floor(i / per) * h) / rows, w / per, h / rows] }));
+}
+const inside = ({ x, y }, [a, b, w, h], more = 0) => x >= a - more && x <= a + w + more && y >= b - more && y <= b + h + more;
+
+// --- small things to draw ---------------------------------------------------------------------------------------------------------
+function box(c, x, y, w, h, r, fill, edge, width = 1) {
+  c.beginPath();
+  c.arc(x + r, y + r, r, PI, 1.5 * PI);
+  c.arc(x + w - r, y + r, r, 1.5 * PI, 2 * PI);
+  c.arc(x + w - r, y + h - r, r, 0, 0.5 * PI);
+  c.arc(x + r, y + h - r, r, 0.5 * PI, PI);
+  c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (edge) { c.strokeStyle = edge; c.lineWidth = width; c.stroke(); }
+}
+function shape(c, points, fill, edge, width = 1.4) {
+  c.beginPath();
+  points.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
+  c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (edge) { c.strokeStyle = edge; c.lineWidth = width; c.stroke(); }
+}
+/** A mirror's or lens's side, from (x, −r) to (x, r), bulging by b. */
+const curveTo = (c, x, r, b) => c.quadraticCurveTo(x + 2 * b, 0, x, r);
+
+/** One part, around (x, y). `turn` in radians, `way` −1 if it stands the other way round. */
+function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = false } = {}) {
+  c.save();
+  c.translate(x, y);
+  if (turn) c.rotate(turn);
+  c.scale(way * s, s);
+  c.lineJoin = "round";
+  const [ink, soft, body] = [theme.ink, theme.soft, theme.plate];
+  const [cool, light, green] = theme.apart;
+  if (id === "diode" || id === "coated" || id === "dfb") {
+    shape(c, [[-22, -15], [6, -15], [6, 15], [-22, 15]], body, soft);
+    shape(c, [[6, -9], [16, -9], [16, 9], [6, 9]], theme.well, soft);
+    shape(c, [[8, -2.2], [16, -2.2], [16, 2.2], [8, 2.2]], on ? light : theme.mid, null);
+    if (id === "coated") polyline(c, [[17.5, -7], [17.5, 7]], cool, 2);
+    if (id === "dfb") for (let k = 0; k < 5; k++) polyline(c, [[-17 + 4.4 * k, -6], [-17 + 4.4 * k, 6]], cool, 1.4);
+    else { shape(c, [[-15, -5], [-6, 0], [-15, 5]], null, ink, 1.3); polyline(c, [[-6, -5], [-6, 5]], ink, 1.3); }
+  } else if (id === "chip") {
+    shape(c, [[-30, -8], [28, -8], [30, 8], [-30, 8]], body, soft);
+    shape(c, [[-30, -1.8], [30, -1.8], [30, 1.8], [-30, 1.8]], on ? light : theme.mid, null);
+    polyline(c, [[-31.5, -8], [-31.5, 8]], cool, 2);
+    shape(c, [[-26, 8], [26, 8], [26, 14], [-26, 14]], theme.well, soft, 1);
+  } else if (id === "ndyag" || id === "ybyag" || id === "tisa") {
+    const wide = { ndyag: 22, ybyag: 9, tisa: 20 }[id];
+    const lean = id === "tisa" ? 5 : 0;
+    shape(c, [[-wide - lean, -11], [wide - lean, -11], [wide + lean, 11], [-wide + lean, 11]], theme.veil(0.13), ink, 1.4);
+    if (on) { c.globalAlpha = 0.4; shape(c, [[-wide, -4], [wide, -4], [wide, 4], [-wide, 4]], green, null); c.globalAlpha = 1; }
+  } else if (id === "lens") {
+    c.beginPath();
+    c.moveTo(0, -17);
+    curveTo(c, 0, 17, 5);
+    c.quadraticCurveTo(-10, 0, 0, -17);
+    c.closePath();
+    c.fillStyle = theme.veil(0.16);
+    c.fill();
+    c.strokeStyle = ink;
+    c.lineWidth = 1.4;
+    c.stroke();
+  } else if (id === "filter") {
+    c.rotate(0.12);
+    shape(c, [[-2.5, -16], [2.5, -16], [2.5, 16], [-2.5, 16]], cool, null);
+  } else if (id === "coupler" || id === "back" || id === "eye") {
+    if (id === "eye") {
+      c.save();
+      c.translate(-11, 0);
+      c.beginPath();
+      c.moveTo(0, -13);
+      curveTo(c, 0, 13, 4);
+      c.quadraticCurveTo(-8, 0, 0, -13);
+      c.closePath();
+      c.strokeStyle = ink;
+      c.lineWidth = 1.3;
+      c.stroke();
+      c.restore();
+    }
+    const bow = flat || id === "eye" ? 0 : 3.4;
+    c.beginPath();
+    c.moveTo(-bow, -17);
+    c.quadraticCurveTo(bow, 0, -bow, 17);
+    c.lineTo(6, 17);
+    c.lineTo(6, -17);
+    c.closePath();
+    c.fillStyle = body;
+    c.fill();
+    c.strokeStyle = soft;
+    c.lineWidth = 1;
+    c.stroke();
+    c.beginPath();
+    c.moveTo(-bow, -17);
+    c.quadraticCurveTo(bow, 0, -bow, 17);
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 2.4;
+    c.stroke();
+  } else if (id === "grating") {
+    const teeth = [];
+    for (let k = 0; k < 9; k++) teeth.push([0, -18 + 4 * k], [-3.2, -15 + 4 * k]);
+    shape(c, [...teeth, [0, 18], [8, 18], [8, -18]], body, theme.strong, 1.3);
+  } else if (id === "taper") {
+    shape(c, [[-22, -14], [22, -14], [22, 14], [-22, 14]], body, soft);
+    shape(c, [[-20, -1.5], [-6, -1.5], [20, -8], [20, 8], [-6, 1.5], [-20, 1.5]], on ? light : theme.mid, null);
+  } else if (id === "fibre") {
+    for (const [dx, r] of [[-5, 12], [0, 12], [5, 12]]) disc(c, dx, -2, r, null, on ? light : ink, 1.6);
+    polyline(c, [[-24, 11], [22, 11]], on ? light : ink, 1.8);
+  }
+  c.restore();
+}
+
+/** Light: a strip from (x0, y0) to (x1, y1), r0 and r1 wide to either side, with a bright middle. */
+function beam(c, [x0, y0, r0], [x1, y1, r1], colour, alpha) {
+  if (alpha <= 0.004) return;
+  for (const [k, a] of [[1, 0.35], [0.55, 0.45], [0.2, 0.9]]) {
+    c.globalAlpha = min(alpha * a, 1);
+    shape(c, [[x0, y0 - r0 * k], [x1, y1 - r1 * k], [x1, y1 + r1 * k], [x0, y0 + r0 * k]], colour, null);
+  }
+  c.globalAlpha = 1;
+}
+/** How bright a power looks: by its logarithm, from a microwatt to ten watts. */
+const bright = (watts) => (watts <= 0 ? 0 : clamp((log10(watts) + 6) / 7, 0.06, 1));
+/** A part comes down onto its place and stops there. */
+const drop = (age, still) => (still || age > 0.5 ? 0 : -46 * (1 - clamp(age / 0.35, 0, 1)) ** 2);
+
+// --- the bench --------------------------------------------------------------------------------------------------------------------
+function draw(c, state) {
+  const { params: p, theme, keep } = state;
+  const { graphs } = layout(state);
+  drawBench(c, state);
+  drawInside(c, state);
+  drawSocket(c, state);
+  if (state.hands) {
+    const on = TRAY.map(([id]) => (used(id, p) ? 1 : 0)).join("");
+    const over = keep.near?.startsWith("tray") ? keep.near : "";
+    layer(c, { at: around(cells(state).map((it) => it.at)), keep: (keep.tray ??= {}), key: `${p.gain} ${on} ${over}`, theme }, (on) => drawTray(on, state));
+  }
+  c.font = `12px ${SANS}`;
+  const last = p.graph === "power" ? power : p.graph === "start" ? starting : strip;
+  const which = graphs.length === 3 ? [curves, modes, last] : [curves, last];
+  // Most of the graphs change only with the settings, or while the pump, the temperature or the piezo moves.
+  const f = state.frame;
+  const key = JSON.stringify([p, f.up, f.temp, f.swept, f.tune]);
+  graphs.forEach((at, i) => {
+    const graph = which[i];
+    if (!graph) return;
+    if (graph === strip) graph(c, state, at);
+    else layer(c, { at, keep: ((keep.graphs ??= [])[i] ??= {}), key, theme }, (on) => graph(on, state, at));
+  });
+  // What a hand carries.
+  const held = keep.held;
+  if (held?.part && held.away) {
+    part(c, held.part, held.x, held.y, 1, theme);
+    const say = held.no ? held.no : !held.fresh && !onBench(state, held) ? "Let go to take it away" : null;
+    if (say) {
+      const wide = 6.6 * say.length + 16;
+      const [bx, by] = [clamp(held.x - wide / 2, 4, max(state.w - wide - 4, 4)), held.y - 50];
+      box(c, bx, by, wide, 22, 5, theme.plate, theme.soft, 1);
+      label(c, theme, say, bx + wide / 2, by + 15, { align: "center" });
+    }
+  }
+}
+/** The rectangle around some others. */
+function around(list) {
+  const [x, y] = [min(...list.map((r) => r[0])), min(...list.map((r) => r[1]))];
+  return [x, y, max(...list.map((r) => r[0] + r[2])) - x, max(...list.map((r) => r[1] + r[3])) - y];
+}
+const onBench = (state, at) => { const [x, y, w, h] = layout(state).bench; return inside(at, [x, y, w, h], 8); };
+/** Where the part in the hand goes: its place, marked, and brighter once it is let go there. */
+function drawSocket(c, state) {
+  const { keep, theme, params: p } = state;
+  const held = keep.held;
+  if (!held?.part || !held.away || held.no) return;
+  const { places, s, rail, mid } = stand({ ...state, params: held.fresh ? { ...p, ...putting(held.part, p) } : p });
+  const at = places[nameOf(held.part)];
+  if (!at) return;
+  const over = onBench(state, held);
+  const y = nameOf(held.part) === "amp" ? at.y : mid;
+  const colour = over ? theme.apart[2] : theme.soft;
+  c.globalAlpha = over ? 0.55 : 0.25;
+  part(c, held.part, at.x, y, s, theme, { way: held.part === "back" || p.gain === "chip" ? -1 : 1 });
+  c.globalAlpha = 1;
+  const half = at.half + 8 * s;
+  box(c, at.x - half, y - 24 * s, 2 * half, 48 * s, 6, null, colour, over ? 2 : 1.2);
+  polyline(c, [[at.x, y + 24 * s], [at.x, rail]], colour, 1.2, [3, 3]);
+}
+function label(c, theme, words, x, y, { style = theme.ink, align = "left", font = `12px ${SANS}` } = {}) {
+  c.font = font;
+  c.textAlign = align;
+  c.textBaseline = "alphabetic";
+  c.fillStyle = style;
+  c.fillText(words, x, y);
+}
+const say = (v) => (v >= 0.9995 ? `${+v.toPrecision(3)} W` : v >= 0.9995e-3 ? `${+(v * 1e3).toPrecision(3)} mW` : `${+(v * 1e6).toPrecision(2)} µW`);
+
+function drawBench(c, state) {
+  const { frame: f, params: p, theme, keep, still } = state;
+  const { bench: [x, y, w, h], slim } = layout(state);
+  const { places, s, mid, rail, level, mirrored } = stand(state);
+  const chip = isChip(p.gain);
+  const [cool, light, green] = theme.apart;
+  const ages = Object.fromEntries(f.parts.map((it) => [it.name, it.age]));
+  const has = (name) => name in ages && keep.held?.name !== name;
+  const down = (name) => drop(ages[name] ?? 1, still);
+  // The rail and its table.
+  polyline(c, [[x, rail], [x + w, rail]], theme.rule, 2);
+  polylines(c, Array.from({ length: 41 }, (_, k) => [[x + (k * w) / 40, rail], [x + (k * w) / 40, rail + (k % 5 ? 3 : 6)]]), theme.line, 1);
+  for (const [name, at] of Object.entries(places)) {
+    if (!has(name)) continue;
+    polyline(c, [[at.x, at.y + 14 * s], [at.x, rail]], theme.rule, 2.5);
+    shape(c, [[at.x - 9 * s, rail - 5 * s], [at.x + 9 * s, rail - 5 * s], [at.x + 9 * s, rail], [at.x - 9 * s, rail]], theme.mid, null);
+  }
+
+  const pumped = f.up > 0;
+  const lasing = f.works;
+  const g = places.gain;
+  const way = mirrored ? -1 : 1;
+  const face = g.x + way * (chip ? (mirrored ? 30 : 16) * s : 0); // where light leaves a chip towards the outer mirror
+  const end = has("end") ? places.end : null;
+  const wideAt = 8 * s;
+  const glow = pumped ? 0.1 * f.up : 0;
+  let from = face; // where the beam to the outside starts
+  const open = !chip || mirrored || p.gain === "dfb" || has("lens"); // without a lens there is no beam to use
+  if (chip) {
+    const inner = lasing ? 0.35 + 0.5 * bright(f.power) : glow;
+    if (p.gain === "dfb" || !has("lens")) {
+      // Without a lens the light goes out in a cone.
+      if (p.gain === "dfb" && lasing) beam(c, [face, mid, 2 * s], [x + w * 0.7, mid, 5 * s], light, inner);
+      else beam(c, [face, mid, 1.5 * s], [face + way * 0.24 * w, mid, 40 * s], light, inner * 0.7);
+      from = x + w * 0.7;
+    } else {
+      const lens = places.lens;
+      beam(c, [face, mid, 1.5 * s], [lens.x, mid, wideAt], light, inner);
+      const stop = end ? end.x : mirrored ? x : x + w * 0.7;
+      const focus = p.end === "eye" && end;
+      if (focus) {
+        beam(c, [lens.x, mid, wideAt], [end.x - way * 11 * s, mid, wideAt], light, inner);
+        beam(c, [end.x - way * 11 * s, mid, wideAt], [end.x, mid, 1.2 * s], light, inner);
+      } else beam(c, [lens.x, mid, wideAt], [stop, mid, wideAt], light, inner);
+      from = stop;
+      if (end && pumped && abs(p.tilt) > 0.004) { // the way back, turned by twice the angle, drawn much larger than it is
+        const off = clamp(2 * p.tilt * TURN * (end.x - lens.x) * (p.end === "eye" ? 0.08 : 1), -60 * s, 60 * s);
+        polyline(c, [[end.x, mid], [lens.x, mid + way * off]], light, 1.4, [5, 4]);
+      }
+    }
+  } else {
+    // The pump comes in through the near mirror, and the beam between the mirrors has the shape that was worked out, much wider than it is.
+    if (pumped) beam(c, [x, mid, 7 * s], [g.x, mid, 4 * s], green, 0.5 * f.up);
+    if (f.mode && end && has("mirror")) {
+      const m = places.mirror;
+      const widest = max(f.mode.first, f.mode.second, f.mode.here);
+      const waves = envelope(f, p);
+      const slide = (9 * s) / widest; // points to a metre, sideways
+      const at = waves.map(({ z, r, x: aside }) => [m.x + z * (end.x - m.x), mid - clamp(aside * slide, -26 * s, 26 * s), max(r * slide, 0.8)]);
+      const inner = lasing ? 0.45 + 0.45 * bright(f.power) : 0.12 * f.up;
+      for (const [k, a] of [[1, 0.35], [0.5, 0.6], [0.16, 0.95]]) {
+        c.globalAlpha = min(1, inner * a);
+        shape(c, [...at.map(([px, py, r]) => [px, py - r * k]), ...at.slice().reverse().map(([px, py, r]) => [px, py + r * k])], light, null);
+      }
+      c.globalAlpha = 1;
+      from = end.x;
+    } else if (pumped) { // it only glows
+      for (const d of [-1, 1]) beam(c, [g.x, mid, 3 * s], [g.x + d * 0.12 * w, mid, 26 * s], light, 0.1 * f.up);
+    }
+  }
+  // The beam that is used.
+  const edge = x + w - 2;
+  const amp = has("amp") ? places.amp : null;
+  if (lasing) {
+    const seed = bright(f.power);
+    const start = mirrored ? g.x + 30 * s : from;
+    const upTo_ = amp ? amp.x - 22 * s : edge;
+    if (level !== mid && end) {
+      beam(c, [end.x - 1, mid, 4 * s], [end.x - 1, level, 4 * s], light, seed);
+      const m = [end.x, level];
+      polyline(c, [[m[0] - 7 * s, m[1] + 7 * s], [m[0] + 7 * s, m[1] - 7 * s]], theme.strong, 3);
+    }
+    if (open) beam(c, [start, level, 5 * s], [upTo_, level, 5 * s], light, seed);
+    if (amp && f.out > 0) beam(c, [amp.x + 22 * s, level, 6 * s], [edge, level, 7 * s], light, bright(f.out));
+    if (mirrored && end && p.end === "grating") beam(c, [end.x, mid, 3 * s], [end.x, mid - 40 * s, 3 * s], light, 0.4 * bright(f.other));
+    const words = `${f.lambda.toFixed(3)} nm`;
+    label(c, theme, words, edge - 2, level - 14 * s, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: theme.strong });
+    label(c, theme, say(f.out), edge - 2, level + 22 * s + 4, { align: "right", font: `600 ${slim ? 12 : 14}px ${SANS}`, style: light });
+  }
+  // The parts.
+  const on = f.up > 0;
+  if (!chip && has("mirror")) part(c, "back", places.mirror.x, mid + down("mirror"), s, theme, { way: -1, turn: p.tilt1 * TURN, flat: p.mirror === "flat" });
+  if (has("gain")) part(c, p.gain, g.x, mid + down("gain"), s, theme, { way: way, on });
+  if (has("lens")) part(c, "lens", places.lens.x, mid + down("lens"), s, theme, {});
+  if (has("filter")) part(c, "filter", places.filter.x, mid + down("filter"), s, theme, { way });
+  if (end) {
+    const angle = p.end === "grating" ? way * (littrow(p.tune * 1e-9, p.lines * 1000) || 0.7) : 0;
+    part(c, p.end, end.x, mid + down("end"), s, theme, { way, turn: angle + p.tilt * TURN, flat: chip || p.curve2 >= 10000 });
+  }
+  if (amp) part(c, p.amp, amp.x, amp.y + down("amp"), s, theme, { on: lasing });
+  // Knobs to turn the mirrors by.
+  if (state.hands) {
+    for (const { name, x: kx, y: ky } of knobs(state)) {
+      if (!has(name)) continue;
+      const [value, live] = [name === "end" ? p.tilt : p.tilt1, keep.held?.knob === name || keep.near === `knob ${name}`];
+      disc(c, kx, ky, 8, live ? theme.plate : theme.well, live ? theme.strong : theme.soft, live ? 2 : 1.3);
+      const a = -PI / 2 + value * 0.9;
+      polyline(c, [[kx, ky], [kx + 7 * cos(a), ky + 7 * sin(a)]], theme.strong, 2);
+    }
+  }
+  // The two controllers and the wires to them.
+  for (const [id, [bx, by, bw, bh]] of Object.entries(boxes(state))) {
+    const at = id === "drive" || id === "feedin" ? places.amp : g;
+    if (id === "drive" || id === "feedin" ? !amp : !has("gain")) continue;
+    polyline(c, [[bx + bw / 2, by], [at.x + (id === "temp" ? 6 : id === "current" ? -6 : 0) * s, rail - 4]], id === "temp" ? cool : theme.rule, 1.2);
+    const live = keep.held?.box === id || keep.near === id;
+    box(c, bx, by, bw, bh, 5, theme.well, live ? theme.strong : id === "temp" ? cool : theme.soft, live ? 1.8 : 1);
+    const reads = { current: () => `${(p.current * f.up).toFixed(1)} mA`, temp: () => `${f.temp.toFixed(2)} °C`, pump: () => `${(p.pump * f.up).toFixed(2)} W`, drive: () => `${p.drive.toFixed(2)} A`, feedin: () => `${p.feedin.toFixed(1)} W` }[id]();
+    label(c, theme, reads, bx + bw / 2, by + bh / 2 + 4, { align: "center", font: `${slim ? 11 : 12}px ${SANS}` });
+  }
+  if (end && !slim) label(c, theme, `${+p.length.toPrecision(3)} mm`, end.x, rail + 18, { align: "center", style: theme.soft });
+}
+/** A photon: a short wave that swings with its place, so that two at one place are in step. */
+function packet(x, y, long, high, way) {
+  const points = [];
+  for (let i = 0; i <= 14; i++) {
+    const u = i / 7 - 1;
+    points.push([x + u * long, y - high * exp(-3 * u * u) * cos(3 * PI * u)]);
+  }
+  const tip = x + way * (long + 1);
+  return [points, [[tip - way * 4, y - 3], [tip, y], [tip - way * 4, y + 3]]];
+}
+/** Inside the gain: atoms that the pump lifts, light that makes them fall, and mirrors that send it back. */
+function drawInside(c, state) {
+  const at = window_(state);
+  const { frame: f, theme, params: p } = state;
+  if (!at || !f.inside) return;
+  const [x, y, w, h] = at;
+  const { places } = stand(state);
+  const { rail } = stand(state);
+  const { slim } = layout(state);
+  const [, light, green] = theme.apart;
+  const it = f.inside;
+  // From the gain on the bench down to the strip.
+  const g = places.gain;
+  if (!slim) {
+    c.globalAlpha = 0.12;
+    shape(c, [[g.x - g.half * 0.6, rail + 3], [g.x + g.half * 0.6, rail + 3], [x + w, y], [x, y]], theme.soft, null);
+    c.globalAlpha = 1;
+  }
+  box(c, x, y, w, h, 6, theme.well, theme.line, 1);
+  const X = (v) => x + v * w;
+  const Y = (v) => y + 5 + v * (h - 10);
+  const size = clamp(h / 24, 2.4, 4.6);
+  cut(c, at, () => {
+    c.globalAlpha = 0.07;
+    shape(c, [[X(FIELD.from), y], [X(FIELD.to), y], [X(FIELD.to), y + h], [X(FIELD.from), y + h]], green, null);
+    c.globalAlpha = 1;
+    const [lifted, low] = [[], []];
+    for (const [ax, ay, up, age, by] of it.atoms) {
+      const [px, py] = [X(ax), Y(ay)];
+      if (up) {
+        if (age < 0.25) polyline(c, [[px, py + 16 * (1 - age / 0.25) + size], [px, py + size]], green, 1.4); // the pump
+        lifted.push([px, py]);
+      } else {
+        if (by === 2 && age < 0.35) { // light made it fall
+          c.globalAlpha = 1 - age / 0.35;
+          disc(c, px, py, size + 14 * age * (size / 3), null, light, 1.6);
+          c.globalAlpha = 1;
+        }
+        low.push([px, py]);
+      }
+    }
+    const same = (name, half, key) => ({ half, key, keep: ((state.keep.stamps ??= {})[name] ??= {}), theme });
+    stamps(c, lifted, same("lifted", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size, green));
+    stamps(c, low, same("low", [size + 1, size + 1], size), (on, px, py) => disc(on, px, py, size * 0.8, null, theme.mid, 1.2));
+    for (const [sx, sy, dx, dy, age] of it.strays) {
+      c.globalAlpha = 0.7 * (1 - age / 0.7);
+      const [px, py] = [X(sx) + dx * age * 90, Y(sy) + dy * age * 90];
+      polyline(c, [[px, py], [px + dx * 9, py + dy * 9]], light, 1.2);
+    }
+    c.globalAlpha = 1;
+    const long = slim ? 9 : 13;
+    c.globalAlpha = 0.88;
+    const high = min(h * 0.06, 6);
+    for (const way of [-1, 1]) {
+      stamps(c, it.photons.filter((q) => q[2] === way).map(([px, py]) => [X(px), Y(py)]), same(`photon ${way}`, [long + 3, high + 3], `${long} ${high}`), (on, px, py) => polylines(on, packet(px, py, long, high, way), light, 1.5));
+    }
+    c.globalAlpha = 1;
+    const dead = f.why === "unstable" || f.why === "blind";
+    const [behind, before] = f.kind === "chip" ? [true, true] : [p.mirror !== "none" && !dead, p.end !== "none" && !dead];
+    if (behind) shape(c, [[X(FIELD.back) - 5, y + 3], [X(FIELD.back), y + 3], [X(FIELD.back), y + h - 3], [X(FIELD.back) - 5, y + h - 3]], theme.strong, null);
+    if (before) {
+      c.globalAlpha = 0.55;
+      shape(c, [[X(FIELD.front), y + 3], [X(FIELD.front) + 4, y + 3], [X(FIELD.front) + 4, y + h - 3], [X(FIELD.front), y + h - 3]], theme.strong, null);
+      c.globalAlpha = 1;
+    }
+  });
+  const words = w < 800 ? "Inside the gain, slowed down" : "Inside the gain, slowed down: a photon that passes a lifted atom makes it give another like itself";
+  label(c, theme, words, x + 2, y - 6, { style: theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
+  label(c, theme, slim ? `lifted ${it.lifted}, needed ${FIELD.needed}` : `lifted ${it.lifted}, threshold ${FIELD.needed}`, x + w - 2, y - 6, { align: "right", style: it.lifted >= FIELD.needed ? green : theme.soft, font: `${slim ? 11 : 12}px ${SANS}` });
+}
+/** Radius and sideways place of the beam between two mirrors, at even distances. */
+function envelope(f, p) {
+  const [a, b] = [f.mode.first, f.mode.second];
+  const L = f.ray;
+  const lambda = f.lambda * 1e-9;
+  // A Gaussian beam with these radii at 0 and L: w² = w₀²(1 + (z − z₀)²/z_R²), from g₁ and g₂.
+  const { g1, g2 } = f.mode;
+  const d = g1 + g2 - 2 * g1 * g2;
+  const flat = abs(d) < 1e-9;
+  const zr = flat ? 1e9 : (L * sqrt(max(g1 * g2 * (1 - g1 * g2), 0))) / abs(d);
+  const z0 = flat ? 0 : (L * g2 * (1 - g1)) / d;
+  const w0 = sqrt((lambda * zr) / PI);
+  return Array.from({ length: 25 }, (_, i) => {
+    const z = i / 24;
+    const r = flat ? a + (b - a) * z : w0 * hypot(1, (z * L - z0) / zr);
+    return { z, r, x: f.off.first + (f.off.second - f.off.first) * z };
+  });
+}
+function knobs(state) {
+  const { places: { end, mirror }, s, mid } = stand(state);
+  const y = mid - 32 * s - 4;
+  const p = state.params;
+  const out = [];
+  if (p.gain !== "dfb" && p.end !== "none") out.push({ name: "end", x: end.x + (p.end === "grating" && p.gain !== "chip" ? 34 * s : 0), y: p.end === "grating" && p.gain !== "chip" ? mid : y });
+  if (!isChip(p.gain) && p.mirror !== "none") out.push({ name: "mirror", x: mirror.x, y });
+  return out;
+}
+
+function drawTray(c, state) {
+  const { params: p, theme, keep } = state;
+  const { slim } = layout(state);
+  for (const { id, at: [x, y, w, h] } of cells(state)) {
+    const [can, on] = [fits(id, p.gain), used(id, p)];
+    const near = keep.near === `tray ${id}`;
+    box(c, x + 1.5, y + 1, w - 3, h - 2, 5, on || (near && can) ? theme.well : null, on ? theme.strong : theme.line, on ? 1.4 : 1);
+    c.globalAlpha = can ? 1 : 0.3;
+    const named = !slim || w > 43;
+    part(c, id, x + w / 2, y + (named ? h * 0.36 : h / 2), min((w - 12) / 62, (h - 16) / 36, 0.8), theme);
+    if (named) label(c, theme, TRAY.find(([it]) => it === id)[2], x + w / 2, y + h - (slim ? 5 : 7), { align: "center", font: `${slim ? 9 : 11}px ${SANS}`, style: on ? theme.strong : theme.soft });
+    c.globalAlpha = 1;
+  }
+}
+
+// --- the graphs ------------------------------------------------------------------------------------------------------------------
+/** The room for a graph's curves, with its title over it. */
+function pane(c, theme, [x, y, w, h], title, left = 40) {
+  c.font = `12px ${SANS}`;
+  label(c, theme, title, x + 2, y + 12, { style: theme.soft });
+  return [x + left, y + 20, w - left - 4, max(h - 20 - 34, 10)];
+}
+function cut(c, [x, y, w, h], f) {
+  c.save();
+  c.beginPath();
+  c.moveTo(x, y);
+  c.lineTo(x + w, y);
+  c.lineTo(x + w, y + h);
+  c.lineTo(x, y + h);
+  c.closePath();
+  c.clip();
+  f();
+  c.restore();
+}
+/** What gain there is and what lasing takes. */
+function curves(c, { frame: f, params: p, theme }, at) {
+  const [, light, green] = theme.apart;
+  const frame = pane(c, theme, at, f.kind === "chip" ? "Gain, 1/cm" : "Gain in a round trip, %");
+  const [x, y, w, h] = frame;
+  const [from, to] = [f.wide[0][0], f.wide.at(-1)[0]];
+  const needs = f.wide.map((r) => r[2]).filter((v) => v !== null);
+  const [least, plain] = needs.length ? [min(...needs), needs[0]] : [0.5, 0.5];
+  const top = upTo(max(least * 2.1, plain < 3 * least ? plain * 1.4 : 0, max(...f.wide.map((r) => r[1] ?? 0)) * 1.15, 0.1));
+  const X = (l) => x + ((l - from) / (to - from)) * w;
+  const Y = (v) => y + h - (v / top) * h;
+  axes(c, theme, frame, { bottom: { at: X, ticks: even(from, to, 4), name: "Wavelength, nm" }, left: { at: Y, ticks: even(0, top, 4) } });
+  cut(c, frame, () => {
+    const gain = f.wide.filter((r) => r[1] !== null).map(([l, v]) => [X(l), Y(max(v, 0))]);
+    if (gain.length) {
+      c.globalAlpha = 0.18;
+      shape(c, [[gain[0][0], Y(0)], ...gain, [gain.at(-1)[0], Y(0)]], green, null);
+      c.globalAlpha = 1;
+      polyline(c, gain, green, 2);
+      polyline(c, f.wide.map(([l, , v]) => [X(l), Y(min(v, 3 * top))]), theme.strong, 1.8);
+    }
+    const mark = MARKS[p.aim];
+    if (mark) polyline(c, [[X(mark[0]), y], [X(mark[0]), y + h]], theme.rule, 1, [3, 3]);
+    if (f.works) {
+      polyline(c, [[X(f.lambda), y], [X(f.lambda), y + h]], light, 2);
+      disc(c, X(f.lambda), Y(needAt(f)), 4, light);
+    }
+  });
+  c.font = `12px ${SANS}`;
+  if (w > 150) {
+    label(c, theme, "what lasing takes", x + 6, y + 14, { style: theme.strong });
+    label(c, theme, "what there is", x + 6, y + 29, { style: green });
+  }
+}
+const needAt = (f) => {
+  const k = f.wide.findIndex((r) => r[0] >= f.lambda);
+  const r = f.wide[max(k, 0)];
+  return min(r[1] ?? 0, r[2] ?? 0) || 0;
+};
+const DEEP = 60; // dB
+/** The modes on either side of the one that lases. */
+function modes(c, { frame: f, params: p, theme }, at) {
+  const light = theme.apart[1];
+  const frame = pane(c, theme, at, "Modes, dB");
+  const [x, y, w, h] = frame;
+  const reach = max(f.spacing * 6, f.kind === "chip" && f.slowed < 1.01 ? (f.chipSpacing ?? 0) * 3 : 0) / 1e9;
+  const X = (ghz) => x + w / 2 + (ghz / reach) * (w / 2);
+  const Y = (db) => y + ((8 + db) / (DEEP + 8)) * h;
+  axes(c, theme, frame, { bottom: { at: X, ticks: even(-reach, reach, 5), name: "Distance from the laser line, GHz" }, left: { at: (v) => Y(-v), ticks: [-60, -40, -20, 0].map((v) => [v, v ? `−${-v}` : "0"]) } });
+  if (!f.works) return label(c, theme, "no line yet", x + w / 2, y + h / 2, { align: "center", style: theme.soft });
+  cut(c, frame, () => {
+    for (const [d, share] of f.lines) {
+      const px = X(d / 1e9);
+      polyline(c, [[px, y + h], [px, share > 10 ** (-DEEP / 10) ? Y(-10 * log10(share)) : y + h - 5]], share > 0 ? theme.ink : theme.rule, 1.5);
+    }
+    const mark = MARKS[p.aim];
+    if (mark) {
+      const ghz = (C / (mark[0] * 1e-9) - f.nu) / 1e9;
+      if (abs(ghz) < reach) {
+        polyline(c, [[X(ghz), y], [X(ghz), y + h]], theme.apart[0], 1.6, [4, 3]);
+        label(c, theme, mark[1], X(ghz) + (ghz > 0.8 * reach ? -5 : 5), y + 13, { align: ghz > 0.8 * reach ? "right" : "left", style: theme.apart[0] });
+      }
+    }
+    polyline(c, [[X(0), y + h], [X(0), Y(0)]], light, 3);
+    disc(c, X(0), Y(0), 3.5, light);
+  });
+}
+/** The frequency on a strip of paper that runs to the left. */
+function strip(c, { frame: f, params: p, theme, t }, at) {
+  const mark = MARKS[p.aim];
+  const seen = f.trace.filter(([, nu]) => nu !== null);
+  const [last] = [seen.at(-1)?.[1] ?? f.nu];
+  const line = mark ? C / (mark[0] * 1e-9) : 0;
+  const near = mark && abs(line - last) < max(40 * f.spacing, 400e9);
+  const zero = near ? line : seen.length ? round(seen[0][1] / 1e9) * 1e9 : last;
+  const frame = pane(c, theme, at, near ? `Frequency, GHz from ${mark[1]}` : "Frequency, GHz from the first", 44);
+  const [x, y, w, h] = frame;
+  const all = seen.filter(([time]) => time > t - 5).map(([, nu]) => (nu - zero) / 1e9);
+  let [lo, hi] = all.length ? [min(...all), max(...all)] : [-1, 1];
+  const least = (1.6 * min(f.spacing, 60e9)) / 1e9;
+  const mid = (lo + hi) / 2;
+  const half = max((hi - lo) * 0.6, least);
+  [lo, hi] = [mid - half, mid + half];
+  const long = 12;
+  const X = (time) => x + w - ((t - time) / long) * w;
+  const Y = (v) => y + h - ((v - lo) / (hi - lo)) * h;
+  axes(c, theme, frame, { bottom: { at: (v) => x + w + (v / long) * w, ticks: [-12, -9, -6, -3, 0].map((v) => [v, v ? `−${-v}` : "now"]), name: "Time, s" }, left: { at: Y, ticks: even(lo, hi, 4) } });
+  cut(c, frame, () => {
+    if (near && line) polyline(c, [[x, Y(0)], [x + w, Y(0)]], theme.apart[0], 1.4, [4, 3]);
+    let run = [];
+    let before = null;
+    const flush = () => { if (run.length > 1) polyline(c, run, theme.apart[1], 2); run = []; };
+    for (const [time, nu, , gap] of f.trace) {
+      if (nu === null) { flush(); before = null; continue; }
+      const jumped = before !== null && abs(nu - before) > 0.4 * gap;
+      const here = [X(time), Y((nu - zero) / 1e9)];
+      if (jumped) {
+        const from = run.at(-1);
+        flush();
+        if (from) polyline(c, [from, here], theme.soft, 1, [2, 3]);
+      }
+      run.push(here);
+      before = nu;
+    }
+    flush();
+  });
+  if (!seen.length) label(c, theme, "no light yet", x + w / 2, y + h / 2, { align: "center", style: theme.soft });
+}
+/** Power against current or pump light. */
+function power(c, { frame: f, theme }, at) {
+  if (!f.curve) return;
+  const most = max(...f.curve.points.map(([, v]) => v), 1e-9);
+  const [unit, words] = most >= 1 ? [1, "W"] : most >= 1e-3 ? [1e-3, "mW"] : [1e-6, "µW"];
+  const frame = pane(c, theme, at, `Power, ${words}`, 40);
+  const [x, y, w, h] = frame;
+  const top = upTo((most * 1.05) / unit);
+  const X = (v) => x + (v / f.curve.to) * w;
+  const Y = (v) => y + h - (v / unit / top) * h;
+  axes(c, theme, frame, { bottom: { at: X, ticks: even(0, f.curve.to, 4), name: f.kind === "chip" ? "Current, mA" : "Pump light, W" }, left: { at: (v) => Y(v * unit), ticks: even(0, top, 4) } });
+  cut(c, frame, () => {
+    polyline(c, f.curve.points.map(([a, b]) => [X(a), Y(b)]), theme.strong, 2);
+  });
+  disc(c, X(f.curve.mark), Y(min(f.curve.power, top * unit)), 4.5, theme.apart[1]);
+}
+/** The light just after the pump came on. */
+function starting(c, { frame: f, theme }, at) {
+  const span = f.start?.at(-1)[0] ?? 1e-6;
+  const [unit, words] = span > 2e-3 ? [1e-3, "ms"] : span > 2e-6 ? [1e-6, "µs"] : [1e-9, "ns"];
+  const frame = pane(c, theme, at, "Light, against where it settles", 40);
+  const [x, y, w, h] = frame;
+  const top = upTo(f.start ? max(...f.start.map(([, s]) => s)) * 1.05 : 2);
+  const X = (v) => x + (v / (span / unit)) * w;
+  const Y = (v) => y + h - (v / top) * h;
+  axes(c, theme, frame, { bottom: { at: X, ticks: even(0, span / unit, 4), name: `Time, ${words}` }, left: { at: Y, ticks: even(0, top, 4) } });
+  if (!f.start) return label(c, theme, "it has to lase first", x + w / 2, y + h / 2, { align: "center", style: theme.soft });
+  cut(c, frame, () => {
+    polyline(c, [[x, Y(1)], [x + w, Y(1)]], theme.rule, 1, [3, 3]);
+    polyline(c, f.start.map(([t, s]) => [X(t / unit), Y(s)]), theme.apart[1], 1.8);
+  });
+}
+function chart(c, state) {
+  const { frame: f, w, h } = state;
+  c.font = `12px ${SANS}`;
+  const at = [0, 0, w, h];
+  if (f.curve) return power(c, state, at);
+  if (state.params.graph === "start") return starting(c, state, at);
+  return strip(c, state, at);
+}
+
+// --- a hand ----------------------------------------------------------------------------------------------------------------------
+const NUMBERS = { current: [0.25, 1], temp: [0.05, 2], pump: [0.05, 2], drive: [0.01, 2], feedin: [0.1, 1] };
+const nameOf = (id) => ({ lens: "lens", filter: "filter", back: "mirror", taper: "amp", fibre: "amp" })[id] ?? (["coupler", "eye", "grating"].includes(id) ? "end" : "gain");
+const partOn = (name, p) => ({ gain: p.gain, lens: "lens", filter: "filter", mirror: "back", end: p.end, amp: p.amp })[name];
+/** What is under a point. */
+function under(state, at) {
+  const { params: p, frame: f } = state;
+  const reach = at.touch ? 9 : 3;
+  for (const k of knobs(state)) if (hypot(at.x - k.x, at.y - k.y) < 9 + reach) return { knob: k.name };
+  for (const [id, r] of Object.entries(boxes(state))) if (inside(at, r, reach)) return { box: id };
+  const { places, s } = stand(state);
+  for (const { name } of f.parts) {
+    const it = places[name];
+    if (it && abs(at.x - it.x) < it.half + reach && abs(at.y - it.y) < 20 * s + reach) return { name, part: partOn(name, p) };
+  }
+  for (const { id, at: r } of cells(state)) if (inside(at, r)) return { tray: id };
+  return null;
+}
+const settle = (v, digits) => +v.toFixed(digits);
+
+const hand = {
+  scroll: "free",
+  cursor: "default",
+  down(at, state) {
+    const it = under(state, at);
+    if (!it) return false;
+    const { params: p, keep } = state;
+    const part = it.tray ?? it.part;
+    keep.held = {
+      ...it, part, fresh: Boolean(it.tray), no: it.tray ? why(it.tray, p.gain) : null, from: at, x: at.x, y: at.y, away: false, moved: false,
+      start: it.knob ? (it.knob === "end" ? p.tilt : p.tilt1) : it.box ? p[it.box] : p.length,
+    };
+    keep.held.on = it.name ?? null;
+    keep.held.name = null; // it stays drawn in its place until it is pulled off
+    return true;
+  },
+  move(at, state, view) {
+    const { params: p, keep } = state;
+    const it = keep.held;
+    if (!it) return;
+    const [dx, dy] = [at.x - it.from.x, at.y - it.from.y];
+    [it.x, it.y] = [at.x, at.y];
+    if (hypot(dx, dy) > 4) it.moved = true;
+    if (it.knob) view.set({ [it.knob === "end" ? "tilt" : "tilt1"]: settle((it.start + (abs(dx) > abs(dy) ? dx : -dy) * 0.005), 3) });
+    else if (it.box) {
+      const [step, digits] = NUMBERS[it.box];
+      view.set({ [it.box]: settle(max(it.start + (abs(dy) > abs(dx) ? -dy : dx) * step, 0), digits) });
+    } else if (it.fresh) it.away = it.moved;
+    else if (it.on === "end" && abs(dy) <= 26 && onBench(state, at)) { // along the rail: the length
+      Object.assign(it, { away: false, name: null });
+      const { bench: [, , w] } = layout(state);
+      const [a, b] = SPAN(p.gain);
+      const way = p.gain === "chip" ? -1 : 1;
+      if (it.moved) view.set({ length: settle(clamp(it.start * (b / a) ** ((way * dx) / (0.2 * w)), a, b), 1) });
+    } else if (it.moved) Object.assign(it, { away: true, name: it.on }); // it goes with the hand
+  },
+  up(at, state, view) {
+    const { params: p, keep } = state;
+    const it = keep.held;
+    keep.held = null;
+    if (!it || it.knob || it.box) return;
+    const there = onBench(state, at);
+    if (it.fresh) {
+      if (it.no) return;
+      const on = used(it.part, p);
+      if (it.moved) { if (there) view.set(putting(it.part, p)); }
+      else if (!on || nameOf(it.part) !== "gain") view.set(putting(it.part, p, !on));
+    } else if (it.away && !there && it.on !== "gain") view.set(putting(it.part, p, false));
+  },
+  cancel(at, { keep }) { keep.held = null; },
+  over(at, state) {
+    const it = under(state, at);
+    state.keep.near = !it ? null : it.knob ? `knob ${it.knob}` : it.box ?? (it.tray ? `tray ${it.tray}` : it.name);
+  },
+  leave(at, { keep }) { if (keep) keep.near = null; },
+  key(name, { params: p }, view) {
+    const far = p.gain !== "dfb" && p.end !== "none";
+    if (!far) return false;
+    if (name === "ArrowLeft" || name === "ArrowRight") view.set({ piezo: settle(p.piezo + (name === "ArrowRight" ? 0.01 : -0.01), 3) });
+    else if (name === "ArrowUp" || name === "ArrowDown") view.set({ tilt: settle(p.tilt + (name === "ArrowUp" ? 0.01 : -0.01), 3) });
+    else return false;
+  },
+};
+return { MARKS, TRAY, fits, why, used, putting, layout, stand, draw, chart, under, hand };
+})();
+
+// demos/laser.js
+const m_demos_laser_js = (() => {
+// Build a laser: drag gain, a lens, mirrors, a grating, a filter and an amplifier onto a bench, line them up, and set the current and the temperature. The physics is in parts/laser.js, the
+// pictures and the hand in parts/laser-view.js, and docs/laser.md derives what is shown.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { signed } = m_demos_kit_draw_js;
+const { C, CHIPS, CRYSTALS, fibre, isChip, jitter, laser, littrow, smeared, swings, switchOn, tapered } = m_demos_parts_laser_js;
+const { Lasing } = m_demos_parts_lasing_js;
+const { MARKS, chart, draw, hand } = m_demos_parts_laser_view_js;
+
+const { abs, exp, floor, log10, max, min, round, sqrt } = Math;
+const TICK = 1 / 30; // s, from one look at the laser to the next
+const SETTLES = 0.7; // s, how fast the temperature controller gets there
+const [ON, RISES] = [1.6, 1.6]; // s: when the pump comes on, and how long it takes to come up
+const KEEPS = 360; // looks on the strip of paper
+const SWEEP = 4; // s, for one sweep of the piezo there and back
+
+/** Which parts stand on the bench, by name, in the order in which they go on. */
+function partsOf(p) {
+  const chip = isChip(p.gain);
+  const alone = p.gain === "dfb";
+  return [
+    "gain", ...(!chip && p.mirror !== "none" ? ["mirror"] : []), ...(chip && !alone && p.lens === "on" ? ["lens"] : []), ...(!alone && p.filter === "on" ? ["filter"] : []),
+    ...(!alone && p.end !== "none" ? ["end"] : []), ...(p.amp !== "none" ? ["amp"] : []),
+  ];
+}
+/** The settings of the lab in SI units, as parts/laser.js wants them. */
+function inUnits(p) {
+  const flat = (mm) => (mm >= 10000 ? Infinity : mm / 1000);
+  const chip = isChip(p.gain);
+  return {
+    gain: p.gain, current: p.current / 1000, temp: p.temp, lens: p.lens === "on", filter: p.filter === "on", end: p.end === "eye" && !chip ? "coupler" : p.end,
+    reflect: chip ? p.reflect / 100 : 1 - p.through / 100, tilt: p.tilt / 1000, tilt1: p.tilt1 / 1000, length: p.length / 1000, piezo: p.piezo / 1e6, tune: p.tune, beam: p.beam / 1000, couple: p.couple / 100,
+    lines: p.lines * 1000, pass: p.pass, alpha: p.alpha, spread: 2, mirror: p.mirror, curve1: p.mirror === "flat" ? Infinity : flat(p.curve1), curve2: flat(p.curve2), pump: p.pump, spot: p.spot / 1e6,
+    lossy: p.lossy / 100, made: 0.95, track: p.track / 100, ...(chip && p.gain === "chip" ? { back: p.facet / 100 } : {}),
+  };
+}
+
+class Bench {
+  t = 0;
+  ticks = 0;
+  trace = [];
+  born = new Map();
+  slow = 0; // the wandering of the temperature, in units of its spread
+  #known = {};
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.inside = new Lasing(random);
+    this.p = params;
+    this.temp = params.temp;
+    partsOf(params).forEach((name, k) => this.born.set(name, 0.12 + 0.24 * k));
+    this.#look();
+  }
+  set(params, changed) {
+    this.p = params;
+    const now = partsOf(params);
+    for (const name of [...this.born.keys()]) if (!now.includes(name)) this.born.delete(name);
+    for (const name of now) if (!this.born.has(name) || (changed.includes(name) && name !== "lens")) this.born.set(name, this.t);
+    this.#look();
+    return true;
+  }
+  /** How far the pump has come up. */
+  get up() {
+    const s = min(max((this.t - ON) / RISES, 0), 1);
+    return s * s * (3 - 2 * s);
+  }
+  get swept() {
+    if (!this.p.scan) return 0;
+    const s = (this.t / SWEEP) % 1;
+    return (this.p.scan / 2) * (s < 0.25 ? 4 * s : s < 0.75 ? 2 - 4 * s : 4 * s - 4);
+  }
+  /** Works something out only when what it depends on has changed. */
+  #once(name, key, make) {
+    const had = this.#known[name];
+    if (had?.key === key) return had.is;
+    const is = make();
+    this.#known[name] = { key, is };
+    return is;
+  }
+  #look() {
+    const { p, up } = this;
+    const temp = round(this.temp * 1e3) / 1e3;
+    const swept = this.swept;
+    const now = { ...inUnits(p), temp };
+    now.current *= up;
+    now.pump *= up;
+    now.piezo += swept / 1e6;
+    now.current = max(now.current + (p.feed / 1000) * swept, 0);
+    // A mirror that is moved by a well-placed pivot turns the grating along with it.
+    if (now.track && (p.piezo || swept)) now.tune = 1 / (1 / now.tune - (now.track * now.piezo) / now.length / now.tune);
+    this.now = now;
+    this.key = JSON.stringify([now, p.gain]);
+    this.is = this.#once("laser", this.key, () => laser(now));
+  }
+  advance(by) {
+    this.t += by;
+    for (const last = floor(this.t / TICK + 1e-6); this.ticks < last; this.ticks++) {
+      const to = this.p.temp;
+      this.temp = abs(to - this.temp) < 1e-3 ? to : this.temp + (to - this.temp) * (1 - exp(-TICK / SETTLES));
+      this.slow = this.slow * (1 - TICK / 3) + sqrt((2 * TICK) / 3) * this.#chance();
+      const fast = this.#chance();
+      const at = this.t;
+      this.t = (this.ticks + 1) * TICK;
+      this.#look();
+      this.t = at;
+      const { is, p, up } = this;
+      // Between mirrors that hold no beam the atoms are lifted all the same.
+      this.inside.step(TICK, is.why ? 2 * up * (p.pump > 0) : is.over, is.why ? [p.mirror !== "none" && is.why === "open", p.end !== "none" && is.why === "open"] : [true, true]);
+      const quick = jitter(is.moves, this.noise);
+      this.trace.push([(this.ticks + 1) * TICK, is.works ? is.nu + is.moves.temp * (p.warmth / 1000) * this.slow + quick * fast : null, is.power, is.spacing]);
+      if (this.trace.length > KEEPS) this.trace.shift();
+    }
+  }
+  #chance() { // a bell curve of spread 1
+    return sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random());
+  }
+  get noise() {
+    return { current: this.p.hiss / 1e9, length: this.p.shake / 1e12 };
+  }
+  /** The curves over wavelength: what gain there is and what lasing takes, in % of a round trip for a crystal and in 1/cm for a chip. */
+  #wide() {
+    const { is, now, p } = this;
+    const chip = isChip(p.gain);
+    const [from, to] = VIEW[p.gain];
+    const at = Array.from({ length: 141 }, (_, i) => from + ((to - from) * i) / 140);
+    const near = is.outside || now.filter || now.end === "grating" ? [0, 0.05, 0.1, 0.2, 0.35, 0.6, 1, 1.6, 2.5, 4].flatMap((d) => [now.tune - d * 0.3, now.tune + d * 0.3]) : [];
+    const all = [...at, ...near.filter((l) => l > from && l < to), now.tune].filter((l) => l >= from && l <= to).sort((a, b) => a - b);
+    if (is.kind === "crystal" && !is.mode) return all.map((l) => [l, null, null]);
+    return all.map((l) => {
+      const nu = C / (l * 1e-9);
+      if (!chip) return [l, 100 * is.gainAt(nu), 100 * is.needAt(nu)];
+      const it = CHIPS[p.gain];
+      const [r2, rx] = [sqrt(it.front), is.outside?.amplitude(nu) ?? 0];
+      const rl = sqrt(now.back ?? it.back);
+      const need = p.gain === "dfb" ? (abs(l - is.lambda * 1e9) < (to - from) / 200 ? is.bare : 2.2 * is.bare) : it.loss + Math.log((1 + r2 * rx) / (rl * (r2 + rx))) / it.long; // at the best phase
+      return [l, is.gainAt(nu) / 100, need / 100];
+    });
+  }
+  /** Power against pump, up to a bit past where it stands. */
+  #curve() {
+    const { p, is } = this;
+    const full = this.#once("full", JSON.stringify([inUnits(p)]), () => laser(inUnits(p)));
+    const chip = isChip(p.gain);
+    // Below threshold the line is that of the same laser with a little more than it takes.
+    const lit = chip && this.#once("lit", JSON.stringify([inUnits(p)]), () => {
+      const run = full.works ? p.current / 1000 : 1.2 * full.threshold;
+      return { run, ...laser({ ...inUnits(p), current: run }) };
+    });
+    const to = chip ? max(p.current * 1.25, 60) : max(p.pump * 1.25, 1);
+    return { to, mark: chip ? p.current * this.up : p.pump * this.up, power: is.power, points: this.#once("points", JSON.stringify([inUnits(p)]), () => Array.from({ length: 33 }, (_, i) => {
+      const x = (to * i) / 32;
+      if (chip) { // with the mode that lases now
+        const it = CHIPS[p.gain];
+        const less = full.threshold * exp(((x / 1000 - p.current / 1000) * it.heat) / it.warm);
+        const over = max(x / 1000 - less, 0);
+        const steep = lit.power / (lit.run - lit.threshold);
+        return [x, over * steep];
+      }
+      return [x, full.mode ? laser({ ...inUnits(p), pump: x }).power : 0];
+    })) };
+  }
+  frame() {
+    const { is, p, now, up } = this;
+    const seed = p.lens === "off" && (p.gain === "diode" || p.gain === "coated") ? 0 : is.power; // a wide cone finds no way into an amplifier
+    const lambda = is.lambda * 1e9;
+    const amp = p.amp === "none" ? null : this.#once("amp", JSON.stringify([p.amp, seed, lambda, p.drive, p.feedin, p.fibre]), () => (p.amp === "taper"
+      ? { kind: "taper", ...tapered(seed, p.drive, lambda) } : { kind: "fibre", ...fibre({ seed, pump: p.feedin, lambda, length: p.fibre }) }));
+    const shaking = jitter(is.moves, this.noise);
+    const drift = abs(is.moves.temp) * (p.warmth / 1000);
+    const graph = p.graph;
+    const swing = is.works && is.over > 1.02 ? swings(is.over, is.life) : null;
+    const start = graph === "start" && swing ? this.#once("start", `${is.over.toPrecision(5)} ${JSON.stringify(is.life)}`, () => {
+      const [{ atom }, r] = [is.life, is.over];
+      const end = swing.omega > swing.damp ? min(1.3 * atom * Math.log(r / (r - 1)) + (2 * Math.PI * 24) / swing.omega, 6 * atom) : 6 * atom; // some two dozen swings
+      return switchOn(is.over, is.life, end, 700).map(([t, , s]) => [t, s / (is.over - 1)]);
+    }) : null;
+    return {
+      kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
+      quantum: Number.isFinite(is.quantum) ? is.quantum : null, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
+      mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
+      inside: p.inside === "on" ? this.inside.frame(min((this.t - this.ticks * TICK) / TICK, 1)) : null, warmer: is.warmer, peak: is.peak, swing, graph, start,
+      parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
+      wide: this.#once("wide", this.key, () => this.#wide()),
+      lines: this.#once("lines", this.key, () => near(is)),
+      curve: graph === "power" ? this.#curve() : null,
+      trace: this.trace.slice(),
+    };
+  }
+}
+/** What the picture of the wavelengths reaches over, in nm. */
+const VIEW = { diode: [760, 800], coated: [760, 800], dfb: [772, 788], chip: [1010, 1150], ndyag: [1062.4, 1066], ybyag: [1012, 1056], tisa: [650, 1000] };
+/** The modes next to the one that lases, as [distance in Hz, how much light, against it]. */
+function near(is) {
+  if (!is.works) return [];
+  const reach = max(is.spacing * 6, is.kind === "chip" && !is.outside ? is.chipSpacing * 3 : 0);
+  if (is.kind === "chip") return is.lines.filter((l) => abs(l.nu - is.nu) < reach * 1.05).map((l) => [l.nu - is.nu, min(l.share, 1)]);
+  return Array.from({ length: 13 }, (_, i) => [(i - 6) * is.spacing, 0]).filter(([d]) => d);
+}
+
+// --- in words ---------------------------------------------------------------------------------------------------------------------
+const digits = (v, n = 3) => String(+v.toPrecision(n));
+const unitOf = (v, list) => { const [size, name] = list.find(([s]) => abs(v) >= s * 0.9995) ?? list.at(-1); return `${digits(v / size)} ${name}`.replace("-", "−"); };
+const watts = (v) => (v <= 0 ? "0 mW" : unitOf(v, [[1, "W"], [1e-3, "mW"], [1e-6, "µW"], [1e-9, "nW"]]));
+const hertz = (v) => unitOf(v, [[1e12, "THz"], [1e9, "GHz"], [1e6, "MHz"], [1e3, "kHz"], [1, "Hz"], [1e-3, "mHz"], [1e-6, "µHz"]]);
+const metres = (v) => unitOf(v, [[1, "m"], [1e-3, "mm"], [1e-6, "µm"]]);
+const GAINS = [["diode", "Laser diode, 780 nm"], ["coated", "Coated diode, 780 nm"], ["dfb", "DFB diode, 780 nm"], ["chip", "Gain chip, 1080 nm"], ["ndyag", "Nd:YAG crystal, 1064 nm"], ["ybyag", "Yb:YAG crystal, 1030 nm"], ["tisa", "Ti:sapphire crystal, 800 nm"]];
+const percentOf = (v) => (v >= 0.995 ? "100%" : v < 1e-4 ? "nothing" : `${digits(100 * v, 2)}%`);
+
+/** What is wrong, or what to try next. */
+function advice(f, p) {
+  const chip = isChip(p.gain);
+  if (f.up < 1 && !f.works) return "The parts go on one after the other. Then the pump comes up, and once the gain makes good every loss of a round trip, the light starts.";
+  if (!chip) {
+    if (f.why === "open") return `The pumped crystal only glows. Light has to go through it many times: ${p.mirror === "none" ? "put a mirror behind it" : "put a mirror in front of it"}${p.mirror === "none" && p.end === "none" ? " and one in front" : ""}.`;
+    if (f.why === "blind") return "This grating is too fine: at no angle does it send light of this wavelength straight back. Take one with fewer lines.";
+    if (f.why === "unstable") return "No beam stays between these mirrors: after some round trips it has walked out sideways. Bring them closer together, or make one of them more or less curved.";
+    if (!f.works) return `${f.threshold < 1000 ? `It takes ${watts(f.threshold)} of pump light to start, and there are ${watts(p.pump * f.up)}.` : "No pump could start this laser."} ${abs(f.off.here) > f.mode.here ? "The mirrors are turned so far that the beam misses the pumped spot. Turn them back." : "Pump harder, let less light out, or make the pumped spot smaller."}`;
+    const aside = abs(f.off.here);
+    return `${aside > 0.3 * f.mode.here ? `The mirrors are turned, so the beam runs ${metres(aside)} beside the middle of the pumped spot and finds less gain. ` : ""}Light goes to and fro between the mirrors as a beam with a waist, and the crystal gives it back what it loses.${f.could > 1 && p.filter === "off" ? " Without a filter several modes can run at once, because each leaves some gain unused where its own standing wave is dark." : ""}`;
+  }
+  if (p.gain === "dfb") return f.works ? "This diode has its grating etched along the chip, so it needs nothing outside. Its wavelength follows the temperature and the current, without a jump." : "Raise the current: this diode is still below threshold.";
+  const outside = p.end !== "none";
+  if (p.end === "grating" && !Number.isFinite(littrow(p.tune * 1e-9, p.lines * 1000))) return "This grating is too fine: at no angle does it send light of this wavelength straight back. Take one with fewer lines.";
+  if (outside && p.lens === "off") return "The beam leaves the chip in a wide cone, so nearly nothing finds its way back from out there. Put a lens in front of the chip.";
+  if (!f.works) {
+    if (!outside && p.gain !== "diode") return "The front of this chip is coated so that light leaves it. By itself it hardly lases: put a lens and a grating in front, and they become the missing mirror.";
+    return `Below threshold: it takes ${digits(1000 * f.threshold)} mA. ${outside && abs(p.tilt) > 0.15 ? "The mirror sends the light past the chip. Turn it back." : "Raise the current."}`;
+  }
+  if (!outside) return "The two ends of the chip are its mirrors. Its modes stand far apart, and the one nearest to the top of the gain wins. Warm the chip and the wavelength slides, then jumps to the next mode.";
+  const picks = p.end === "grating" || p.filter === "on";
+  if (!picks) return "The mirror outside makes the line narrow, but nothing says which wavelength. Put a filter in, or a grating in place of the mirror.";
+  if (abs(f.lambda - f.tune) > 0.6) return `The ${p.end === "grating" ? "grating" : "filter"} is set for ${f.tune.toFixed(2)} nm, but the chip does as it likes: ${abs(p.tilt) > 0.12 ? "too little light comes back, because the mirror is turned." : "out there it has too little gain."}`;
+  const mark = MARKS[p.aim];
+  const off = mark ? C / (mark[0] * 1e-9) - f.nu : Infinity;
+  const atom = p.aim === "rb" ? "rubidium" : "helium";
+  if (f.graph === "trace" && p.scan) return "The piezo moves the mirror to and fro. The frequency follows it, until another mode has less loss, and then it jumps back.";
+  if (abs(off) < 0.1e9) return `On the line of ${atom}, to ${hertz(abs(off))}. Here an experiment would lock it. A look at the figures says how far a milliampere or a millikelvin would carry it off again.`;
+  if (abs(off) < 100e9) return `The line of ${atom} is ${hertz(abs(off))} to the ${off > 0 ? "blue" : "red"}. The piezo moves the laser smoothly until it jumps. The ${p.end === "grating" ? "grating" : "filter"}, the current and the temperature take it further.`;
+  return `The ${p.end === "grating" ? "grating" : "filter"} picks the wavelength, and the long way outside makes the line ${digits(f.slowed ** 2, 2)} times as narrow as the chip's own. The strip shows the frequency in time: move the piezo, the current or the temperature, and watch for jumps.`;
+}
+
+const typed = { exact: true };
+const chips = (p) => isChip(p.gain);
+const crystals = (p) => !isChip(p.gain);
+const cavity = (p) => p.gain !== "dfb" && p.end !== "none";
+const picking = (p) => p.gain !== "dfb" && ((p.end === "grating") || p.filter === "on");
+const DIODE = { current: 80, temp: 25, tune: 780.241, length: 15, reflect: 20, lines: 1800, beam: 1.1, tilt: 0, tilt1: 0, piezo: 0, aim: "rb" };
+const CHIP = { ...DIODE, current: 195, tune: 1083.331, length: 25, reflect: 80, lines: 1200, beam: 1.5, aim: "he" };
+const CRYSTAL = { ...DIODE, length: 100, pump: 5, spot: 200, curve1: 10000, curve2: 300, through: 5, aim: "none" };
+const BRINGS = { diode: DIODE, coated: DIODE, dfb: DIODE, chip: CHIP, ndyag: { ...CRYSTAL, tune: 1064.2 }, ybyag: { ...CRYSTAL, tune: 1030, pump: 10, spot: 100, curve2: 110 }, tisa: { ...CRYSTAL, tune: 796, spot: 25, curve1: 10.2, curve2: 90.5 } };
+const PARTS = { lens: "off", filter: "off", end: "none", mirror: "none", amp: "none", scan: 0 };
+const made = (gain, parts, more = {}) => ({ gain, ...BRINGS[gain], ...PARTS, ...parts, ...more });
+
+const it_ = define({
+  name: "laser",
+  title: "Build a laser",
+  tab: "Build a laser",
+  kind: "games",
+  line: "Snap gain, mirrors and a grating together, line them up, and tune the light.",
+  thumb: { from: 4, to: 11, seconds: 7, width: 640, params: { scan: 0.4 } },
+  groups: [["parts", "Parts"], ["tune", "Controls"], ["amp", "Amplifier"]],
+  params: {
+    gain: choice("Gain", GAINS, "diode", { group: "parts", brings: (v) => BRINGS[v] }),
+    mirror: choice("Mirror behind", [["none", "None"], ["flat", "Flat"], ["curved", "Curved"]], "none", { group: "parts", when: crystals }),
+    lens: choice("Lens", [["off", "None"], ["on", "In front of the chip"]], "on", { group: "parts", when: (p) => chips(p) && p.gain !== "dfb" }),
+    filter: choice("Filter", [["off", "None"], ["on", "In the cavity"]], "off", { group: "parts", when: (p) => p.gain !== "dfb" }),
+    end: choice("At the far end", [["none", "Nothing"], ["coupler", "Half-silvered mirror"], ["eye", "Cat's eye"], ["grating", "Grating"]], "grating", { group: "parts", when: (p) => p.gain !== "dfb" }),
+    amp: choice("Amplifier", [["none", "None"], ["taper", "Tapered chip, 780 nm"], ["fibre", "Ytterbium fibre"]], "none", { group: "amp" }),
+    current: range("Current", [0, 600, 0.1], DIODE.current, { ...typed, unit: "mA", group: "tune", text: (v) => `${digits(v, 4)} mA`, when: chips, limits: (p) => (isChip(p.gain) ? [0, 1000 * CHIPS[p.gain].most] : [0, 600]) }),
+    temp: range("Temperature", [5, 50, 0.01], DIODE.temp, { ...typed, unit: "°C", group: "tune", text: (v) => `${v.toFixed(2)} °C`, when: chips }),
+    pump: range("Pump light taken up", [0, 20, 0.05], 5, { ...typed, unit: "W", group: "tune", text: (v) => `${digits(v)} W`, when: crystals }),
+    tune: range("Grating or filter set for", [700, 1150, 0.001], DIODE.tune, { ...typed, unit: "nm", group: "tune", text: (v) => `${v.toFixed(3)} nm`, when: picking, limits: (p) => VIEW[p.gain] }),
+    piezo: range("Piezo", [-2, 2, 0.001], 0, { ...typed, unit: "µm", group: "tune", text: (v) => `${signed(v, 3)} µm`, when: cavity }),
+    tilt: range("Far mirror turned by", [-3, 3, 0.005], 0, { ...typed, unit: "mrad", group: "tune", text: (v) => `${signed(v, 3)} mrad`, when: cavity }),
+    tilt1: range("Near mirror turned by", [-3, 3, 0.005], 0, { ...typed, unit: "mrad", group: "tune", text: (v) => `${signed(v, 3)} mrad`, when: (p) => crystals(p) && p.mirror !== "none" }),
+    length: range("Length of the cavity", [5, 500, 0.1], DIODE.length, { ...typed, log: true, unit: "mm", group: "tune", text: (v) => `${digits(v, 4)} mm`, when: cavity, limits: (p) => (isChip(p.gain) ? [5, 200] : [20, 500]) }),
+    scan: range("Sweep the piezo by", [0, 2, 0.01], 0, { group: "tune", text: (v) => (v ? `${v} µm` : "not at all"), when: cavity }),
+    reflect: range("The far end sends back", [1, 99, 0.5], DIODE.reflect, { ...typed, unit: "%", group: "tune", text: (v) => `${v}%`, when: (p) => chips(p) && cavity(p) }),
+    through: range("The far mirror lets out", [0.1, 50, 0.1], 5, { ...typed, log: true, unit: "%", group: "tune", text: (v) => `${digits(v)}%`, when: (p) => crystals(p) && cavity(p) }),
+    curve1: range("Radius of the near mirror", [10, 10000, 0.1], 10000, { ...typed, log: true, unit: "mm", group: "tune", text: (v) => (v >= 10000 ? "flat" : `${digits(v, 4)} mm`), when: (p) => crystals(p) && p.mirror === "curved" }),
+    curve2: range("Radius of the far mirror", [10, 10000, 0.1], 300, { ...typed, log: true, unit: "mm", group: "tune", text: (v) => (v >= 10000 ? "flat" : `${digits(v, 4)} mm`), when: (p) => crystals(p) && p.end === "coupler" }),
+    drive: range("Current of the tapered chip", [0, 2, 0.01], 1.2, { ...typed, unit: "A", group: "amp", text: (v) => `${v} A`, when: (p) => p.amp === "taper" }),
+    feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} W`, when: (p) => p.amp === "fibre" }),
+    fibre: range("Length of the fibre", [0.5, 20, 0.1], 3, { ...typed, unit: "m", group: "amp", text: (v) => `${digits(v)} m`, when: (p) => p.amp === "fibre" }),
+    graph: choice("On the right", [["trace", "Frequency in time"], ["power", "Power against pump"], ["start", "Just after switching on"]], "trace", { group: "parts" }),
+    inside: choice("Look inside the gain", [["on", "Yes"], ["off", "No"]], "on", { group: "parts", look: true }),
+    aim: choice("Mark a line of", [["none", "Nothing"], ["rb", "Rubidium, 780 nm"], ["he", "Helium, 1083 nm"]], DIODE.aim, { group: "parts", look: true }),
+    hiss: range("Noise of the current", [0, 5000, 1], 100, { ...typed, unit: "nA", advanced: true, text: (v) => `${digits(v)} nA`, when: chips, note: "Its standard deviation. A quiet driver stays under some 100 nA." }),
+    shake: range("Shaking of the cavity", [0, 100, 0.1], 2, { ...typed, unit: "pm", advanced: true, text: (v) => `${digits(v)} pm`, note: "How much sound and vibration change its length, as a standard deviation. 2 pm is what the usual width of 100 kHz comes to." }),
+    warmth: range("Wandering of the temperature", [0, 50, 0.1], 1, { ...typed, unit: "mK", advanced: true, text: (v) => `${digits(v)} mK`, when: chips, note: "It is slow, so it moves the line and does not make it wide." }),
+    couple: range("Light that finds back into the chip", [5, 100, 1], 50, { advanced: true, text: (v) => `${v}%`, when: (p) => chips(p) && cavity(p), note: "Of what the far end sends back with everything in line. A lens never makes the beam quite round." }),
+    beam: range("Radius of the beam", [0.2, 5, 0.05], DIODE.beam, { ...typed, unit: "mm", advanced: true, text: (v) => `${v} mm`, when: (p) => chips(p) && cavity(p), note: "A wide beam lights more lines of a grating, so it picks more sharply, and it is harder to line up." }),
+    lines: range("Lines of the grating", [600, 2400, 100], DIODE.lines, { advanced: true, text: (v) => `${v} to the mm`, when: (p) => p.gain !== "dfb" && p.end === "grating" }),
+    pass: range("Width of the filter", [0.05, 3, 0.01], 0.3, { ...typed, unit: "nm", advanced: true, text: (v) => `${digits(v)} nm`, when: (p) => p.gain !== "dfb" && p.filter === "on", note: "The full width at half its height. At its best it lets 90% through." }),
+    track: range("Grating turns with the piezo", [0, 100, 1], 0, { advanced: true, text: (v) => `${v}%`, when: picking, note: "With the pivot in the right place, 100%, the grating keeps up with the mode, and the laser tunes much further without a jump." }),
+    feed: range("Current goes with the piezo", [-50, 50, 0.5], 0, { ...typed, unit: "mA/µm", advanced: true, text: (v) => `${signed(v, 1)} mA/µm`, when: (p) => chips(p) && cavity(p), note: "It moves the chip's own modes along with those of the cavity. It works while the piezo is swept." }),
+    alpha: range("Henry's factor", [0, 8, 0.1], 4, { advanced: true, text: String, when: chips, note: "How much the chip's index changes along with its gain. 2 to 5 is usual, and it widens the line by 1 + α²." }),
+    facet: range("The back of the gain chip reflects", [1, 99, 1], 10, { advanced: true, text: (v) => `${v}%`, when: (p) => p.gain === "chip", note: "The useful beam leaves there." }),
+    spot: range("Radius of the pumped spot", [10, 1000, 1], 200, { ...typed, log: true, unit: "µm", advanced: true, text: (v) => `${digits(v)} µm`, when: crystals }),
+    lossy: range("Other losses in a round trip", [0, 20, 0.1], 1, { ...typed, unit: "%", advanced: true, text: (v) => `${v}%`, when: crystals }),
+  },
+  presets: {
+    "Plain laser diode": made("diode", { lens: "on" }, { graph: "trace" }),
+    "ECDL with a grating": made("diode", { lens: "on", end: "grating" }, { graph: "trace" }),
+    "ECDL, swept until it jumps": made("diode", { lens: "on", end: "grating" }, { graph: "trace", scan: 0.6 }),
+    "ECDL with a filter and a cat's eye": made("diode", { lens: "on", end: "eye", filter: "on" }, { length: 70, reflect: 30, graph: "trace" }),
+    "Gain chip and grating, at 1083 nm": made("chip", { lens: "on", end: "grating" }, { graph: "trace" }),
+    "The same with a fibre amplifier": made("chip", { lens: "on", end: "grating", amp: "fibre" }, { graph: "power" }),
+    "DFB diode": made("dfb", {}, { graph: "trace" }),
+    "Nd:YAG between two mirrors": made("ndyag", { mirror: "flat", end: "coupler" }, { graph: "start" }),
+    "Yb:YAG between two mirrors": made("ybyag", { mirror: "flat", end: "coupler" }, { graph: "power" }),
+    "Ti:sapphire, tuned by a filter": made("tisa", { mirror: "curved", end: "coupler", filter: "on" }, { tune: 850, pass: 1, through: 2, graph: "power" }),
+  },
+  clock: { unit: "s", pace: () => 1, step: 0.5, rest: null },
+  still: 12,
+  shape: "desk",
+  backends: ["js"],
+  simulate: (p, { random }) => new Bench(p, { random }),
+  readings: (f) => ({
+    works: f.works ? 1 : 0, wavelength: f.lambda, frequency: f.nu, power: f.power, output: f.out, threshold: Number.isFinite(f.threshold) ? f.threshold : null, feedback: f.feedback, slowed: f.slowed, spacing: f.spacing,
+    quantumLinewidth: f.works ? f.quantum : null, linewidth: f.works ? f.seen : null, sideModes: f.second, currentTuning: f.moves.current, temperatureTuning: f.moves.temp, lengthTuning: f.moves.length, temperature: f.temp,
+  }),
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "An optical bench seen from the side, with a chip or crystal that gives light, and what stands in its beam. Under it a tray of parts, then the gain against wavelength with what lasing takes, the modes next to the one that lases, and a strip of the frequency in time. The arrow keys move the piezo and turn the far mirror.",
+    }),
+    chart: canvas(chart, { label: "Output power against current or pump light" }),
+  },
+  words: [
+    "Drag parts from the tray onto the bench, or tap them. Drag a part off the bench to take it away. Pull the far mirror along the rail to change the length, and its round knob to turn it. The boxes with numbers go up and down as you pull them.",
+    STORY,
+    "A laser needs two things: something that gives light more than it takes, and mirrors that send the light through it again and again. Everything else on this bench decides which colour, how pure and how much.",
+  ],
+  tell: (f, p) => {
+    const chip = isChip(p.gain);
+    const rows = [];
+    if (f.works) {
+      rows.push(["Wavelength, in vacuum", `${f.lambda.toFixed(4)} nm`], ["Frequency", `${(f.nu / 1e12).toFixed(4)} THz`]);
+      rows.push(["Threshold", chip ? `${digits(1000 * f.threshold)} mA` : `${watts(f.threshold)} of pump light`]);
+      rows.push(["Line, by quantum chance alone", hertz(f.quantum)], ["Line, with the noise of this bench", `about ${hertz(f.seen)}`]);
+      if (chip) rows.push(["Strongest other mode", f.second > 0 ? `${digits(-10 * log10(f.second), 2)} dB below` : "none"]);
+      if (chip && f.slowed > 1.05) rows.push(["Light that comes back into the chip", percentOf(f.feedback)], ["Modes of the cavity, apart by", hertz(f.spacing)]);
+      if (chip) rows.push(["1 mA more moves it by", hertz(f.moves.current / 1000)], ["1 mK more moves it by", hertz(f.moves.temp / 1000)]);
+      if (f.moves.length) rows.push(["1 nm longer moves it by", hertz(f.moves.length * 1e-9)]);
+    }
+    if (!chip && f.mode) rows.push(["Beam in the crystal, radius", metres(f.mode.here)], ["Beam on the far mirror, radius", metres(f.mode.second)], ["Modes, apart by", hertz(f.spacing)]);
+    if (!chip && f.works && f.could > 1) rows.push(["Modes that have gain", f.could > 999 ? "over 1,000" : String(f.could)]);
+    if (chip && picking(p) && p.end === "grating" && Number.isFinite(littrow(f.tune * 1e-9, p.lines * 1000))) rows.push(["Grating stands at", `${((180 / Math.PI) * littrow(f.tune * 1e-9, p.lines * 1000)).toFixed(3)}°`]);
+    if (f.swing?.omega) rows.push(["It rings on switching on at", hertz(f.swing.omega / (2 * Math.PI))]);
+    if (f.amp) {
+      rows.push(["Seed, then amplified", `${watts(f.power)}, then ${watts(f.amp.power)}`]);
+      if (f.amp.kind === "taper" && f.works && !f.amp.fits) rows.push(["Tapered chip", "has no gain at this wavelength"]);
+      if (f.amp.kind === "fibre") {
+        rows.push(["Light the fibre gives by itself", `${watts(f.amp.spill)} each way`], ["Pump light left over", watts(f.amp.spare)], ["Brillouin scattering starts at about", watts(f.amp.scatters)]);
+        if (f.amp.best > 8) rows.push(["Highest gain in the fibre", `${digits(4.343 * f.amp.best, 2)} dB: it could lase by itself`]);
+      }
+    }
+    return {
+      story: advice(f, p),
+      figure: [f.works ? watts(f.out) : "Dark", f.works ? `at ${f.lambda.toFixed(3)} nm${f.amp ? ", after the amplifier" : ""}` : f.why === "open" ? "it needs mirrors" : "no laser light yet"],
+      key: chip ? "Power against current. The dot is where it stands." : "Power against the pump light that the crystal takes up. The dot is where it stands.",
+      rows,
+    };
+  },
+  notes: [
+    ["Stimulated emission", "The strip under the bench looks inside the gain, slowed down and with a few dozen atoms in place of a great many. The pump lifts atoms, which are drawn filled. A lifted atom falls after a while and gives a photon that goes anywhere. But if a photon passes by first, the atom may fall right then, and its photon goes the same way and swings in step: one has become two. The mirrors send them through again. Below threshold such an avalanche dies out, because the front mirror lets out more than is added. Above it the light grows until it empties the atoms as fast as the pump fills them. Count the lifted ones: past threshold there are hardly more, and all the rest of the pump goes into light."],
+    ["Which wavelength wins", "Light in a cavity has to be in step with itself after a round trip, which leaves only a comb of frequencies, its modes. Each needs some gain to make good its losses. The first graph has both curves: the gain there is, and the gain it takes. They touch where the laser runs. A grating or a filter makes a dip in what it takes, and turning it moves the dip."],
+    ["The chip and the space outside", "In an ECDL light goes round in the chip and also out to the grating and back. The front of the chip and the grating act together as one mirror whose reflectivity goes up and down with the frequency. That is why it jumps: at some point another mode needs less gain. A chip with a coated front jumps less."],
+    ["Temperature and current", "A warmer chip is longer for the light, so each mode slides to the red, by 30 GHz a kelvin at 780 nm. The top of the gain moves four times as fast, so now and then the next mode takes over. More current warms the chip too, and that moves a bare diode by 3 GHz a milliampere. With a grating it moves only a twentieth of that."],
+    ["Lining up", "A mirror that is turned by an angle sends the light back at twice that angle. For a beam 1 mm in radius a tenth of a milliradian is much. In a cat's eye the light is focused onto the mirror and the spot is 10 µm small, so the mirror may be turned a hundred times as far. Between two mirrors the light runs through both centres of curvature, and turning a mirror moves that line off the pumped spot."],
+    ["How narrow is the line?", "Now and then an atom adds a photon with a phase of its own. That sets a floor, found by Schawlow and Townes, and on a chip 1 + α² times as high, after Henry. Light that spends most of its time outside the chip has a floor hundreds of times lower. What people measure is mostly something else: noise in the current, sound and vibration. Both are among the figures, and the second is only as good as the noise under Advanced."],
+    ["Open cavities", "Two mirrors keep a beam only if 0 < (1 − L/R₁)(1 − L/R₂) < 1. The beam drawn there is worked out, but much wider than it is. For Nd:YAG the lower level is empty, so any pump light helps. Yb:YAG takes some of its own light even at rest, so a good part of the pump goes into making it clear first."],
+    ["Amplifiers", "The tapered chip follows a curve through published measurements at 780 nm. In the ytterbium fibre every photon is accounted for: pump and seed in, both out, and what the fibre gives by itself. Seed it too weakly and that last part takes over. Light of one pure frequency has another limit, sound waves in the glass that throw it back. The figure for that is a rule of thumb."],
+    ["Where the numbers come from", "The 780 nm diode is the one of Saliba and others (Applied Optics 48, 6692), with the threshold and slope of common data sheets. The gain chip is the one of Shin and others (arXiv:1610.05877), who measured 50 mA, −67 MHz a milliampere and −5.4 GHz a kelvin. The lab gives 51, −68 and −5.5. The guide has the source of every number, and which ones are only usual values."],
+    ["What is left out", "Two modes at once in a chip, and that a mode which runs already holds on a little: real ECDLs often tune twice as far before they jump. Heat makes a lens of a strongly pumped crystal, which is not here either. The amplified line keeps its width, and noise that an amplifier adds to it is left out. Pulses come later."],
+  ],
+});
+return { default: it_, partsOf, inUnits, Bench, watts, hertz, advice };
 })();
 
 // demos/parts/glide.js
@@ -69414,6 +71265,7 @@ const interferometer = m_demos_interferometer_js.default;
 const interpretations = m_demos_interpretations_js.default;
 const ionGate = m_demos_ion_gate_js.default;
 const jaynesCummings = m_demos_jaynes_cummings_js.default;
+const laser = m_demos_laser_js.default;
 const noether = m_demos_noether_js.default;
 const noughts = m_demos_noughts_js.default;
 const numberStates = m_demos_number_states_js.default;
@@ -69452,7 +71304,7 @@ const demos = [
   bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, spdc, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation, noether, symmetry,
-  sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
+  sandbox, laser, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
   bragg, superposedBragg, perturbation,
@@ -70804,7 +72656,7 @@ class Shown {
     canvas.style.touchAction = hand.scroll ? "pan-y" : "none";
     const tell = (name, what) => {
       if (!hand[name] || !view.shown) return false;
-      const state = { ...view.shown, params: view.params, ...this.#points(), room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
+      const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
       const took = hand[name](what, state, view);
       if (took !== false) this.dirty = true;
       return took === "loose" ? took : took !== false;

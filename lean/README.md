@@ -79,6 +79,9 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | With many parts at the lab's rates the fringe never comes back whole | `Clock.overlap_whole`, `Clock.rates_irrational`, `Clock.never_whole` | `overlap`, `rates` |
 | The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
 | Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
+| A chip with a mirror outside reflects as one mirror, and its light follows the chip's own modes by $1/F$ of what they move. A Gaussian beam turned by $\alpha$ keeps $e^{-(\pi w\alpha/\lambda)^2}$ of itself | `Laser.front_best`, `Laser.phase_slope`, `Laser.follows`, `Laser.tilted_right` | the laser lab |
+| Above threshold the light in a pumped crystal has exactly one strength at which gain and loss are equal, also if the crystal takes some of its own light, and exactly one share of excited ions balances the photons of a fibre | `Laser.net_falls`, `Laser.settles_once`, `Laser.threshold_right`, `Laser.fibre_once` | the same |
+| Between two mirrors a beam stays if $0 < g_1g_2 < 1$, and after switching on the light rings with $\omega^2 = (r - 1)k/\tau\tau_c - \gamma^2$ | `Laser.stable_iff`, `Laser.beam_returns`, `Laser.axis_only`, `Laser.rings` | the same |
 | **Bose and Fermi, in general.** The mean numbers $1/(e^x + 1)$ and $1/(e^x - 1)$ from the weights of a level, the first also for a level among any others. Each differs from the classical $e^{-x}$ by itself times $e^{-x}$, one below and one above | `Statistics.fermi_level`, `Statistics.bose_mean`, `Statistics.classical_sub_fermi`, `Statistics.bose_sub_classical`, `Statistics.alike` | `fermi`, `condensate`, the Fermi lab |
 | One fermion in each of the lowest levels has the least energy of all fillings, and if no two levels are equal no other has it. At a temperature, Fermi's mean number is the only one with the least free energy | `Statistics.lowest_filling`, `Statistics.lowest_unique`, `Statistics.free_energy_least`, `Statistics.free_energy_unique` | the same |
 | $N$ fermions on levels at equal distances have the fillings of $N$ bosons, each with $N(N-1)/2$ more energy. So one sum of states serves both, $\prod 1/(1 - q^k)$, and one draw | `TrapLine.staircase_energy`, `TrapLine.sum_bosons`, `TrapLine.sum_fermions`, `TrapLine.draw_iff` | the Fermi lab |
@@ -223,6 +226,7 @@ python3 lean/bridge/leading_term.py       # the error's first term is -[A,[A,B]]
 python3 tests/symbolic/feedback.py        # the formulas of `feedback`, from the master equation; needs SymPy
 python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; needs SymPy and NumPy
 python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; needs SymPy and NumPy
+python3 tests/symbolic/laser.py           # the formulas of the laser lab; needs SymPy
 python3 tests/symbolic/hofstadter.py      # the formulas of the Hofstadter lab; needs SymPy
 python3 tests/symbolic/standard-model.py  # the diagrams of the Standard Model lab; needs SymPy, NumPy and Node
 python3 tests/symbolic/standard-model-equations.py  # the equations that it writes; needs NumPy and Node

@@ -65,6 +65,7 @@ step "The Fermi sea, derived with SymPy";  "$venv/bin/python" tests/symbolic/fer
 step "Three polarisers, derived with SymPy"; "$venv/bin/python" tests/symbolic/polarisers.py
 step "Crystals and photon pairs";       node tests/js/crystals.test.mjs; "$venv/bin/python" tests/symbolic/spdc.py
 step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
+step "Build a laser, derived with SymPy"; "$venv/bin/python" tests/symbolic/laser.py
 step "Perturbation theory, derived with SymPy"; "$venv/bin/python" tests/symbolic/perturb.py
 step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py; "$venv/bin/python" tests/symbolic/universe-dark.py; "$venv/bin/python" tests/symbolic/galaxy.py
 step "Standard Model, derived with SymPy"; "$venv/bin/python" tests/symbolic/standard-model.py; "$venv/bin/python" tests/symbolic/standard-model-equations.py; "$venv/bin/python" tests/symbolic/two-loops.py
@@ -112,7 +113,7 @@ fi
 
 if part wolfram; then
 step "Wolfram paclet"
-if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/hofstadter.wls; wolframscript -file tests/symbolic/standard-model.wls; wolframscript -file tests/symbolic/gauge.wls; wolframscript -file tests/symbolic/pool.wls; wolframscript -file tests/symbolic/teleport.wls; wolframscript -file tests/symbolic/galaxy.wls; wolframscript -file tests/symbolic/fermi-sea.wls; wolframscript -file tests/symbolic/polarisers.wls; wolframscript -file tests/symbolic/quantum-field.wls; wolframscript -file tests/symbolic/spdc.wls; wolframscript -file tests/symbolic/perturb.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
+if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/hofstadter.wls; wolframscript -file tests/symbolic/laser.wls; wolframscript -file tests/symbolic/standard-model.wls; wolframscript -file tests/symbolic/gauge.wls; wolframscript -file tests/symbolic/pool.wls; wolframscript -file tests/symbolic/teleport.wls; wolframscript -file tests/symbolic/galaxy.wls; wolframscript -file tests/symbolic/fermi-sea.wls; wolframscript -file tests/symbolic/polarisers.wls; wolframscript -file tests/symbolic/quantum-field.wls; wolframscript -file tests/symbolic/spdc.wls; wolframscript -file tests/symbolic/perturb.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
 else skip Wolfram "there is no wolframscript with a licence on this machine"; fi
 fi
 

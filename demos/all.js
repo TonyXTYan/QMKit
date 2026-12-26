@@ -35,6 +35,7 @@ import interferometer from "./interferometer.js";
 import interpretations from "./interpretations.js";
 import ionGate from "./ion-gate.js";
 import jaynesCummings from "./jaynes-cummings.js";
+import laser from "./laser.js";
 import noether from "./noether.js";
 import noughts from "./noughts.js";
 import numberStates from "./number-states.js";
@@ -73,7 +74,7 @@ export const demos = [
   bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, spdc, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation, noether, symmetry,
-  sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
+  sandbox, laser, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
   bragg, superposedBragg, perturbation,
