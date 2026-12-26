@@ -113,6 +113,22 @@ test("what it cannot do is said, and an amplifier before it helps", () => {
   assert.ok(strong.green.power > 100 * weak.green.power);
   assert.equal(bench(set("Plain laser diode", { double: "ktp" })).frame().green, null, "and none at 780 nm");
 });
+test("the graph stays put while the oven moves, and shows all of its range where no temperature fits", () => {
+  for (const more of [{ made: 1150 }, {}]) {
+    const it = bench(set(GREEN, { ...more, oven: 40 }));
+    const range = ({ curve }) => [curve[0][0], curve.at(-1)[0]];
+    const was = range(it.frame().green);
+    it.set(set(GREEN, { ...more, oven: 150 }), ["oven"]);
+    const now = it.frame().green;
+    assert.deepEqual(range(now), was);
+    assert.equal(now.best === null, Boolean(more.made));
+    if (more.made) {
+      assert.ok(was[0] <= 40 && was[1] >= 150);
+      const [t, power] = now.curve.reduce((a, b) => (Math.abs(b[0] - 150) < Math.abs(a[0] - 150) ? b : a));
+      assert.ok(Math.abs(t - 150) < 1 && Math.abs(power - now.power) <= Math.max(...now.curve.map((r) => r[1])));
+    }
+  }
+});
 test("the picture has its words and nothing that is no number", () => {
   for (const params of [demo.presets[GREEN], demo.presets[PULSES], { ...demo.presets[GREEN], pump: 0.1 }]) {
     for (const [width, height] of [[960, 640], [360, 640]]) {

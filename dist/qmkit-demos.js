@@ -36641,9 +36641,9 @@ class Bench {
     return this.#once("green", `${key} ${p.oven}`, () => {
       const { at, ...it } = doubled({ ...all, oven: p.oven });
       const curve = this.#once("ovens", key, () => {
-        const mid = it.best ?? p.oven;
         const half = min(4 * (it.width ?? 10), 60);
-        return Array.from({ length: 121 }, (_, i) => mid - half + (half * i) / 60).filter((t) => t >= it.coldest && t <= it.hottest).map((t) => [t, at(t)]);
+        const [from, to] = it.best === null ? [it.coldest, it.hottest] : [max(it.best - half, it.coldest), min(it.best + half, it.hottest)];
+        return Array.from({ length: 121 }, (_, i) => from + ((to - from) * i) / 120).map((t) => [t, at(t)]);
       });
       return { why: null, ...it, curve };
     });
