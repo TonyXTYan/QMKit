@@ -100,6 +100,11 @@ for (const demo of demos) {
   });
 }
 
+test("universe: matter clumps the same in Rust", { skip: noRust }, async () => {
+  const [a, b] = [JS, await backend("rust")].map((on) => new Run(find("universe"), { show: "clumping" }, { seed: 3, on }));
+  for (const run of [a, b]) run.seek(8);
+  same(a.frame.clumps, b.frame.clumps, 3e-6, "universe");
+});
 test("what works a demo out is changed by a setting, and the same moment looks the same after it", { skip: noRust }, async () => {
   const { ask, first } = told(find("reference-frames"), { params: { backend: "js" }, seed: 5 });
   assert.equal((await first).using.backend, "js");
