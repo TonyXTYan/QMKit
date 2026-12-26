@@ -63,9 +63,10 @@ test("a note starts and ends at nothing, has the pitch it says, and glides where
 
 test("every sounding demo gives notes that can be heard, the same ones for the same seed, and never too loud", () => {
   const acts = { sandbox: { 5: [["find"]], 20: [["lookAt", 0, 0]], 40: [["clear"]], 60: [["put", { x: 0, y: 0, kx: 4, ky: 0, sigma: 1.5 }]] } };
+  const quiet = { polarisers: { light: "photons", piece2: "none", piece3: "none" } }; // a bright beam makes no sound, and an eighth of a few photons may be none
   for (const { name } of sounding) {
     if (name === "aharonov-bohm") continue; // the double slit's own, and slow to work out
-    const given = { seconds: { "double-slit": 6.5, interferometer: 2 }[name] ?? 6, fps: 20, acts: acts[name] };
+    const given = { seconds: { "double-slit": 6.5, interferometer: 2 }[name] ?? 6, fps: 20, acts: acts[name], params: quiet[name] };
     const notes = listen(name, given);
     assert.ok(notes.length, `${name} is silent`);
     for (const { pitch, to = pitch, loud, side = 0, at, body = "tone" } of notes) {
@@ -312,6 +313,6 @@ test("a slide is silent unless it asks for sound, and a picture for print takes 
 });
 
 test("each sounding demo says in its notes what is heard", () => {
-  assert.equal(sounding.length, 21);
+  assert.equal(sounding.length, 22);
   for (const demo of sounding) assert.deepEqual(demo.notes.at(-1), ["What you hear", demo.sound.says], demo.name);
 });
