@@ -158,6 +158,13 @@ test("every preset lases, says so, and has its parts", () => {
     assert.deepEqual(f.parts.map((it) => it.name), partsOf(p));
   }
 });
+test("a frame has only finite numbers, also in the dark and at threshold", () => {
+  const all = (v, at) => {
+    if (typeof v === "number") assert.ok(Number.isFinite(v), `${at} is ${v}`);
+    else if (v && typeof v === "object") for (const [k, one] of Object.entries(v)) all(one, `${at}.${k}`);
+  };
+  for (const name of Object.keys(demo.presets)) for (const seconds of [0, 1, 2]) all(bench(set(name), seconds).frame(), `${name} ${seconds}`);
+});
 test("it starts dark, and the light comes when the pump is up", () => {
   const it = new Bench(set(ECDL), { random: randomFrom(1) });
   assert.equal(it.frame().works, false);

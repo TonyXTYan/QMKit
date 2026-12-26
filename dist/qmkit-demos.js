@@ -32520,7 +32520,7 @@ class Bench {
     }) : null;
     return {
       kind: is.kind, works: is.works, why: is.why ?? null, lambda, nu: is.nu, power: is.power, other: is.other, threshold: is.threshold, over: is.over, slowed: is.slowed, spacing: is.spacing, feedback: is.feedback,
-      quantum: is.quantum, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
+      quantum: Number.isFinite(is.quantum) ? is.quantum : null, shaking, drift, seen: smeared(is.quantum || 0, shaking), second: is.second, moves: is.moves, could: is.could ?? null, ring: is.ring, chipSpacing: is.chipSpacing ?? null,
       mode: is.mode ? { ...is.mode } : null, off: is.off ? { ...is.off } : null, amp, out: amp ? amp.power : is.power, temp: this.temp, up, swept: this.swept, piezo: now.piezo * 1e6, tune: now.tune, ray: is.ray ?? null,
       inside: p.inside === "on" ? this.inside.frame() : null, warmer: is.warmer, peak: is.peak, swing, graph, start,
       parts: partsOf(p).map((name) => ({ name, age: this.t - this.born.get(name) })),
