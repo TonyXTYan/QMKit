@@ -131,7 +131,7 @@ const HANDS = {
   sandbox: { tool: {}, brush: { tool: "wall" }, strength: { tool: "wall" }, width: { tool: "throw" }, join: { tool: "throw" } },
 };
 const BUTTONS = ["eigenstates, sound"]; // on the picture, and nowhere among the controls
-const POINTED = ["gate-noughts, preview"]; // it shows only under a pointer, and the test of that lab looks there
+const POINTED = ["gate-noughts, preview", "gate-noughts, names"]; // under a pointer only, and too small to write here: the test of that lab looks there
 /** Settings with which the one called `name` counts: the usual ones if they do, or with one or two others changed. */
 function* places(demo, name) {
   const p = demo.params[name];

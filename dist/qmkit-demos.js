@@ -22281,6 +22281,145 @@ const takes = (position, side, what) => {
 return { LINES, ALL, GATES, NAMES, spins, gate, reduced, certain, arrows, sure, shared, links, collapse, boards, LEAD, start, fresh, RULES, winner, lines, over, open, allowed, moves, leads, all, chances, key, careful, careless, ordinary, takes };
 })();
 
+// demos/parts/spin-ball.js
+const m_demos_parts_spin_ball_js = (() => {
+// The ball of one spin, small enough for nine on a board: an arrow in three dimensions, with a look of its own for each of the six ways
+// along the axes, and their names in kets where they are asked for.
+
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { SERIF, disc, polyline } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+
+const { PI, cos, hypot, max, sin } = Math;
+/** Seen so that x comes towards you and y goes to the right. So +x is short and near, −x short and far, and ±y long, one to each side. */
+const VIEW = { yaw: 2.04, pitch: 0.5 };
+/** `[axis, sign]`, with axis 1, 2 or 3 for x, y or z, as a point of the ball. */
+const vector = ([axis, sign]) => [1, 2, 3].map((k) => (k === axis ? sign : 0));
+const SIX = [1, 2, 3].flatMap((axis) => [[axis, 1], [axis, -1]]);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Hue is the phase, which is the angle round the equator. Up and down have none. */
+const tint = (theme, v) => (hypot(v[0], v[1]) < 0.02 ? theme.strong : css(phaseColour(v[0], v[1])));
+
+/** The state of a spin along `[axis, sign]`, as a ket with its middle at (x, y): an arrow up for +1 and down for −1, and its axis below.
+ *  All but the letter is drawn as lines, for few fonts have the arrows. */
+function ket(c, x, y, [axis, sign], size, style) {
+  const at = (u, v) => [x + u * size, y - v * size];
+  const line = max(1, 0.075 * size);
+  polyline(c, [at(-0.68, 0.52), at(-0.68, -0.52)], style, line);
+  polyline(c, [at(-0.36, -0.42 * sign), at(-0.36, 0.42 * sign)], style, 1.15 * line);
+  polyline(c, [at(-0.56, 0.16 * sign), at(-0.36, 0.44 * sign), at(-0.16, 0.16 * sign)], style, 1.15 * line);
+  polyline(c, [at(0.48, 0.52), at(0.68, 0), at(0.48, -0.52)], style, line);
+  c.font = `italic ${(0.78 * size).toFixed(1)}px ${SERIF}`;
+  c.textAlign = "center";
+  c.textBaseline = "alphabetic";
+  c.fillStyle = style;
+  c.fillText("xyz"[axis - 1], ...at(0.14, -0.52));
+}
+
+/** The outline round some points. */
+function hull(points) {
+  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const half = (list) => {
+    const out = [];
+    for (const p of list) {
+      while (out.length > 1 && (out.at(-1)[0] - out.at(-2)[0]) * (p[1] - out.at(-2)[1]) <= (out.at(-1)[1] - out.at(-2)[1]) * (p[0] - out.at(-2)[0])) out.pop();
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+function area(c, points, fill, edge = null, width = 1, dash = []) {
+  c.beginPath();
+  points.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p)));
+  c.closePath();
+  if (fill) {
+    c.fillStyle = fill;
+    c.fill();
+  }
+  if (!edge) return;
+  c.strokeStyle = edge;
+  c.lineWidth = width;
+  c.setLineDash(dash);
+  c.stroke();
+  c.setLineDash([]);
+}
+
+class SpinBall extends Globe {
+  constructor(at, radius) {
+    super(VIEW, at, radius);
+  }
+  /** Where a word belongs that is `far` radii from the middle, the way that `v` goes on the picture. */
+  beside(v, far) {
+    const [x, y] = this.put(v);
+    const d = hypot(x - this.x, y - this.y);
+    return [this.x + ((x - this.x) * far * this.radius) / d, this.y + ((y - this.y) * far * this.radius) / d];
+  }
+  /** The ball, its level circle and the three axes. The four ends of the level ones have the colour that an arrow there has. */
+  glass(c, theme, { filled = false, line = 1 } = {}) {
+    const { x, y, radius } = this;
+    disc(c, x, y, radius, filled ? theme.veil(0.16) : null, theme.veil(filled ? 0.6 : 0.4), line);
+    const level = Array.from({ length: 49 }, (_, i) => this.put([cos((i * PI) / 24), sin((i * PI) / 24), 0]));
+    area(c, level.slice(0, -1), theme.veil(0.06));
+    this.circle(c, theme, (a) => [cos(a), sin(a), 0], [0.4, 0.2]);
+    if (filled) return;
+    for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) polyline(c, [this.put(v.map((q) => -q)), this.put(v)], theme.veil(0.2), line);
+    const was = c.globalAlpha;
+    c.globalAlpha = 0.75 * was;
+    for (const it of SIX.slice(0, 4)) disc(c, ...this.put(vector(it)), max(1.4, 0.05 * radius), tint(theme, vector(it)), tint(theme, vector(it)), 0);
+    c.globalAlpha = was;
+  }
+  /** An arrow in three dimensions: thick and with its point to you when it comes near, thin and with its back to you when it goes away. */
+  spear(c, theme, v, { strength = 1, hollow = false } = {}) {
+    const { back, radius } = this;
+    const size = hypot(...v);
+    const u = v.map((q) => q / size);
+    const near = dot(u, back);
+    const [long, wide] = [0.42, 0.155];
+    const e = cross(u, Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]);
+    const e1 = e.map((q) => q / hypot(...e));
+    const e2 = cross(u, e1);
+    const neck = v.map((q, k) => q - long * u[k]);
+    const swell = 1 + 0.22 * near;
+    const ring = Array.from({ length: 24 }, (_, i) => this.put(neck.map((q, k) => q + wide * swell * (e1[k] * cos((i * PI) / 12) + e2[k] * sin((i * PI) / 12)))));
+    const colour = tint(theme, v);
+    const was = c.globalAlpha;
+    c.globalAlpha = was * strength;
+    const [ax, ay] = [this.x, this.y];
+    const [bx, by] = this.put(neck);
+    const far = hypot(bx - ax, by - ay) || 1;
+    const [nx, ny] = [-(by - ay) / far, (bx - ax) / far];
+    const [w0, w1] = [0.035 * radius, 0.05 * swell * radius].map((w) => max(w, 0.7));
+    const shaft = [[ax - nx * w0, ay - ny * w0], [bx - nx * w1, by - ny * w1], [bx + nx * w1, by + ny * w1], [ax + nx * w0, ay + ny * w0]];
+    const line = max(1, 0.03 * radius);
+    const parts = [
+      () => (hollow ? polyline(c, [[ax, ay], [bx, by]], colour, 1.6 * line, [3, 3]) : area(c, shaft, colour)),
+      () => area(c, hull([...ring, this.put(v)]), hollow ? theme.paper : colour, hollow ? colour : theme.paper, hollow ? 1.3 * line : 0.7 * line),
+      () => near < -0.05 && area(c, ring, hollow ? theme.paper : colour, hollow ? colour : theme.paper, line),
+    ];
+    if (near < -0.05) parts.push(parts.shift()); // it goes away, so its shaft is in front of its head
+    if (strength < 1) parts.unshift(() => {
+      c.globalAlpha = was;
+      area(c, hull([...ring, this.put(v)]), theme.paper);
+      c.globalAlpha = was * strength;
+    });
+    for (const part of parts) part();
+    c.globalAlpha = was;
+  }
+  /** The kets of some directions, beside the ends of their arrows. `lit` is the one that the arrow has, if it has one. */
+  names(c, theme, list, size, lit = null) {
+    for (const it of list) {
+      const own = lit && String(lit) === String(it);
+      const [x, y] = this.beside(vector(it), it[0] === 3 ? 1.4 : it[0] === 2 ? 1 + (1.02 * size) / this.radius : 1 + (0.9 * size) / this.radius);
+      const aside = it[0] === 3 ? 0.2 * this.radius + size : 0; // the marks of up and down have that place
+      ket(c, x + aside, y, it, size, own ? theme.strong : theme.soft);
+    }
+  }
+}
+return { VIEW, vector, SIX, ket, SpinBall };
+})();
+
 // demos/gate-noughts.js
 const m_demos_gate_noughts_js = (() => {
 // Noughts and crosses with gates: nine boxes hold a spin each, and a move is a quantum gate on one, a CNOT between two, or a measurement
@@ -22289,9 +22428,9 @@ const m_demos_gate_noughts_js = (() => {
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, SERIF, disc, percent, polyline } = m_demos_kit_draw_js;
 const { scale } = m_demos_kit_effects_js;
-const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { GATES, NAMES, RULES, all, allowed, arrows, careful, careless, chances, fresh, gate, key, leads, lines, links, open, ordinary, over, spins, start, takes, winner } = m_demos_parts_gate_rules_js;
+const { SIX, SpinBall, vector } = m_demos_parts_spin_ball_js;
 
 const { cos, floor, hypot, max, min, sin } = Math;
 const clamp = (v) => min(max(v, 0), 1);
@@ -22467,7 +22606,7 @@ class GateNoughts {
   set(params, changed) {
     this.params = params;
     // Points so far belong to who played whom, and by what rules. How well and how fast the computer plays can change on the way.
-    if (changed.some((name) => !["level", "pause", "slips", "preview"].includes(name))) {
+    if (changed.some((name) => !["level", "pause", "slips", "preview", "names"].includes(name))) {
       this.#clear();
       if (this.show) this.#open();
       else this.begin();
@@ -22492,7 +22631,8 @@ const rulesOf = ({ closes, meters, straight }) => ({ closes: closes || Infinity,
 const moment = (round, done) => `${round} ${done}`;
 
 // --- the picture --------------------------------------------------------------------------------------------------------------------------
-/** Where things are: the board, a square of `size` at (x, y), and beside or below it the gates, with a strip of words under them. */
+/** Where things are: the board, a square of `size` at (x, y), and beside or below it the gates, with a strip of words under them. Where
+ *  there is room below those, a large ball shows one box more closely. */
 function lay({ w, h, room, head = 0 }) {
   const edge = min(14, 0.03 * min(w, h) + 4);
   const [top, tall, wide] = [head + edge, h - room - head - 2 * edge - (room ? 4 : 0), w - 2 * edge];
@@ -22512,14 +22652,15 @@ function lay({ w, h, room, head = 0 }) {
     const more = min(wide - gap - size, 0.75 * size);
     const x = (w - size - gap - more) / 2;
     const y = top + (tall - size) / 2;
-    return { x, y, size, ...gates(x + size + gap, y, more, size, 3) };
+    const beside = gates(x + size + gap, y, more, size, 3);
+    const from = beside.says.y + beside.says.h;
+    const r = min((y + size - from) / 3.3, more / 3.9, 110);
+    return { x, y, size, ...beside, close: r < 34 ? null : { x: x + size + gap + more / 2, y: (from + y + size) / 2 + 0.12 * r, r } };
   }
   const size = min(wide, 0.7 * tall);
   return { x: (w - size) / 2, y: top, size, ...gates(edge, top + size + 8, wide, tall - size - 8, 6) };
 }
 const middle = ({ x, y, size }, s) => [x + ((s % 3) + 0.5) * (size / 3), y + (floor(s / 3) + 0.5) * (size / 3)];
-const VIEW = { yaw: 2.3, pitch: 0.38 };
-const vector = ([axis, sign]) => [1, 2, 3].map((k) => (k === axis ? sign : 0));
 /** `v` turned about `axis` by an angle. */
 function turned(v, axis, angle) {
   const [c, s] = [cos(angle), sin(angle)];
@@ -22694,7 +22835,7 @@ function foretell(frame, move) {
   const v = arrows(its[0][1].t)[box];
   if (!v) return move.gate === "cnot" && !frame.arrows[box] ? "Still entangled." : "Entangled: no arrow of its own.";
   if (frame.arrows[box] && String(v) === String(frame.arrows[box])) return "Its arrow stays as it is.";
-  return v[0] === 3 ? `The arrow points ${v[1] > 0 ? "up: a sure cross" : "down: a sure nought"}, for now.` : "The arrow lies level: cross or nought, an even chance.";
+  return v[0] === 3 ? `The arrow points ${v[1] > 0 ? "up: a sure cross" : "down: a sure nought"}, for now.` : `The arrow lies level, along ${v[1] > 0 ? "+" : "−"}${"xyz"[v[0] - 1]}: cross or nought, an even chance.`;
 }
 
 function draw(c, state) {
@@ -22753,33 +22894,8 @@ function draw(c, state) {
       const inLine = won.some((l) => l.includes(s));
       mark(c, (down >> s) & 1, x, y, 0.3 * cell * (0.6 + 0.4 * grown), theme.veil((won.length && !inLine ? 0.45 : 1) * (0.3 + 0.7 * grown)), 0.055 * cell);
     } else {
-      const globe = new Globe(VIEW, [x, y], r);
-      const v = arms[s];
-      disc(c, x, y, r, v ? null : theme.veil(0.16), theme.veil(v ? 0.4 : 0.6), thin);
-      globe.circle(c, theme, (q) => [cos(q), sin(q), 0], [0.34, 0.14]);
-      if (cell > 44) {
-        mark(c, 0, ...globe.put([0, 0, 1.33]), 0.045 * cell, theme.veil(v?.[0] === 3 && v[1] > 0 ? 1 : 0.42), thin);
-        mark(c, 1, ...globe.put([0, 0, -1.33]), 0.045 * cell, theme.veil(v?.[0] === 3 && v[1] < 0 ? 1 : 0.42), thin);
-      }
-      // The axis that the gate in hand turns about.
-      const about = s === spot && can ? GATES[next.gate].axis : null;
-      if (about) {
-        polyline(c, [globe.put(about.map((q) => -1.2 * q)), globe.put(about.map((q) => 1.2 * q))], theme.soft, thin, [2, 3]);
-        if (cell > 90) globe.letters(c, theme, [[next.gate === "h" ? "x+z" : next.gate[0], about, 1.42]], 13);
-        c.textBaseline = "alphabetic";
-      }
-      const changed = after && String(after[s]) !== String(v);
-      const slim = { tip: max(2.4, 0.045 * cell), width: max(1.4, 0.022 * cell) };
-      if (v) {
-        const was = move?.was?.[s];
-        const { axis, turn } = (move && GATES[move.gate]) ?? {};
-        const moving = fresh < 1 && was && axis && move.a === s;
-        globe.arrow(c, theme, moving ? turned(vector(was), axis, turn * fresh) : vector(v), { ...slim, strength: (changed ? 0.45 : 1) * (was || !move ? 1 : fresh) });
-      }
-      if (changed && after[s]) {
-        polyline(c, [[x, y], globe.put(vector(after[s]))], theme.strong, slim.width, [3, 3]);
-        disc(c, ...globe.put(vector(after[s])), slim.tip, theme.paper, theme.strong, 1.5);
-      } else if (changed) disc(c, x, y, 0.8 * r, null, theme.strong, 1.5 * thin);
+      const globe = new SpinBall([x, y], r);
+      spin(c, state, globe, s, { after, about: s === spot && can ? next.gate : null, names: cell < 70 ? "off" : params.names, letters: min(15, max(9, 0.085 * cell)), thin });
     }
     if (cell < 70) continue;
     // Its number, and the gates stacked on it so far.
@@ -22803,6 +22919,51 @@ function draw(c, state) {
     polyline(c, [[x0, y0], [x0 + (x1 - x0) * s, y0 + (y1 - y0) * s]], theme.veil(0.85), 3.5 * thin);
   });
   tray(c, state, at, { name, next, from, can, spot });
+  if (at.close) closely(c, state, at.close, spot ?? (last >= 0 ? last : move?.a ?? 4), { after, about: spot !== null && can ? next.gate : null, thin });
+}
+
+/** One box again, large and with every direction named: the box under the pointer, or else the one played on last. */
+function closely(c, state, { x, y, r }, s, { after, about, thin }) {
+  const { frame, theme } = state;
+  spin(c, state, new SpinBall([x, y], r), s, { after, about, names: "all", letters: min(19, 0.21 * r), thin: 1.2 * thin });
+  c.font = `${min(13, 0.2 * r).toFixed(1)}px ${SANS}`;
+  c.textAlign = "left";
+  c.fillStyle = theme.soft;
+  c.fillText(`Box ${s + 1}`, x - 1.75 * r, y - 1.42 * r);
+}
+
+/** One box's ball: the arrow, the marks at its two ends, the axis that the gate in hand turns it about, and dashed what that gate would do. */
+function spin(c, { frame, theme }, globe, s, { after, about, names: told, letters, thin }) {
+  const { arrows: arms, move, since } = frame;
+  const { x, y, radius: r } = globe;
+  const v = arms[s];
+  const fresh = ease(since / 0.45);
+  globe.glass(c, theme, { filled: !v, line: thin });
+  if (r > 11) for (const side of [0, 1]) mark(c, side, ...globe.put([0, 0, side ? -1.4 : 1.4]), 0.18 * r, theme.veil(v?.[0] === 3 && v[1] === (side ? -1 : 1) ? 1 : 0.42), thin);
+  const { axis } = GATES[about] ?? {};
+  if (axis) {
+    const far = told === "off" ? 1.16 : 1;
+    polyline(c, [globe.beside(axis, -far), globe.beside(axis, far)], theme.soft, thin, [2, 3]);
+    if (r > 22 && told === "off") {
+      c.font = `italic 13px ${SERIF}`;
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillStyle = theme.ink;
+      c.fillText(about === "h" ? "x+z" : about[0], ...globe.beside(axis, 1.42));
+      c.textBaseline = "alphabetic";
+    }
+  }
+  const changed = after && String(after[s]) !== String(v);
+  if (v) {
+    const was = move?.was?.[s];
+    const { axis: about, turn } = (move && GATES[move.gate]) ?? {};
+    const moving = fresh < 1 && was && about && move.a === s;
+    globe.spear(c, theme, moving ? turned(vector(was), about, turn * fresh) : vector(v), { strength: (changed ? 0.45 : 1) * (was || !move ? 1 : fresh) });
+  }
+  if (changed && after[s]) globe.spear(c, theme, vector(after[s]), { hollow: true });
+  else if (changed) disc(c, x, y, 0.8 * r, null, theme.strong, 1.5 * thin);
+  const will = changed ? after[s] : v;
+  if (told !== "off") globe.names(c, theme, told === "all" ? SIX : will ? [will] : [], letters, will);
 }
 
 /** The gates, and under them what the one in hand would do. */
@@ -22913,6 +23074,7 @@ const it_ = define({
     side: choice("You are", [["crosses", "Crosses"], ["noughts", "Noughts"]], "crosses", { when: ({ rival }) => rival === "computer" }),
     starts: choice("Who starts", [["turns", "In turns"], ["crosses", "Crosses"], ["noughts", "Noughts"]], "turns"),
     preview: choice("Show what a gate would do", [["on", "Yes"], ["off", "No"]], "on", { look: true, advanced: true, note: "A dashed arrow in the box under the pointer, and in every other that would change." }),
+    names: choice("Names on the balls", [["off", "None"], ["own", "Where the arrow points"], ["all", "Every direction"]], "off", { look: true, note: "|↑z⟩ is up along z and |↓z⟩ down, and so for x and y." }),
     straight: choice("Play straight back on the same box", [["no", "Not allowed"], ["yes", "Allowed"]], "no", {
       advanced: true, when: ({ rules }) => rules === "free", note: "Allowed, two players can undo each other for as long as they like, until they agree on a tie.",
     }),
@@ -22938,7 +23100,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "A board of three by three boxes. Each open box holds a ball with an arrow: up is a cross and down is a nought. An entangled box has no arrow, and a thread to those it is entangled with. Beside the board are twelve gates. Press a gate, then the box to play it on. For a CNOT press the box that decides and then the one that it flips, or drag from one to the other. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first box.",
+      label: "A board of three by three boxes. Each open box holds a ball with an arrow: up is a cross and down is a nought. A level one comes towards you or goes away along x, and points right or left along y, each with a colour of its own. An entangled box has no arrow, and a thread to those it is entangled with. Beside the board are twelve gates and, where there is room, one ball again with every direction named. Press a gate, then the box to play it on. For a CNOT press the box that decides and then the one that it flips, or drag from one to the other. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first box.",
     }),
     chart: canvas(course, { label: "The chances of crosses and of noughts to win if every box had been measured, after each move" }),
   },
@@ -22980,6 +23142,7 @@ const it_ = define({
   notes: [
     ["What is quantum mechanics", "All of the state, exactly. These gates take arrows along an axis to arrows along an axis, or entangle them, so nine products of X, Y and Z describe all nine spins (a stabiliser state). A measurement finds up or down by Born's rule, and what is entangled with the box changes at once. For such states a single box is found up with the chance 0, ½ or 1. Boards of several boxes come with smaller ones, such as ¼ for each way that two level boxes can turn out."],
     ["What is the game's", "That a box is locked once it is measured, that you cannot play straight back, and that a second gate measures by itself. In a laboratory the gates would also slip now and then."],
+    ["Which way an arrow points", "You look at the balls from the front, a little from above. +x (pink) comes towards you and −x (green) goes away, so both look short. +y (gold) points to the right and −y (blue) to the left. The colour is the phase between up and down: none for +x, half a turn for −x, a quarter turn for ±y. Up and down have no phase, and so no colour. An arrow up is written |↑z⟩ and one down |↓z⟩, and along x and y in the same way. You can have those names on the balls."],
     ["An arrow that is gone", "An entangled box has no arrow of its own: whichever way you measure it alone, both answers are as likely. The threads show what it shares. With an = the two are sure to be found alike, with a ≠ opposite. A dashed thread means that they are linked in another way, which measuring up or down does not show."],
     ["Take it back", "Every gate has another that undoes it, for the state never forgets. H undoes H, a quarter turn is undone by the one the other way, and a second CNOT between the same boxes undoes the first. Only a measurement is for good."],
     ["Quantum or not?", "Set the computer to play as if nothing were quantum: it turns a box to its own mark, locks it with the next move and plays the ordinary game. On the free level that does well. On the level of two gates it loses about four games in five to a player who looks two moves ahead, because a box with one gate on it can be turned over and closed by the other side. An entangled box cannot, for it has no arrow to turn."],
