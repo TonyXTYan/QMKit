@@ -7,7 +7,7 @@ import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { Run } from "../../../demos/kit/run.js";
 import { generation, minds, sums } from "../../../demos/parts/everything.js";
 import { FAMILIES, foretold, madeOf, massOf, members, okubo } from "../../../demos/parts/families.js";
-import { Hat, RUNNERS, speedOf } from "../../../demos/parts/hat.js";
+import { Hat, RUNNERS, energyAt, speedOf } from "../../../demos/parts/hat.js";
 import { particle } from "../../../demos/parts/standard-model.js";
 import { $, parse, run as pass, settle as watch } from "../page.mjs";
 
@@ -160,6 +160,8 @@ for (const [heat, tip] of [[160, 1], [230, 0.5], [0, 1], [80, 0.3]]) {
   const { re, im, size, masses } = hat.frame();
   near(Math.hypot(re[0], im[0]), size, 1e-3);
   near(masses[4], particle("W").mass * size, 1e-9);
+  const drawn = Array.from({ length: 3001 }, (_, i) => i / 2000).reduce((a, b) => (energyAt(b, 0, heat, tip) < energyAt(a, 0, heat, tip) ? b : a));
+  near(drawn, size, 1e-3); // and so is the lowest point of the hat in the picture
 }
 
 // A screen with more frames a second shows the same motion

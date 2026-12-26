@@ -53925,6 +53925,8 @@ const HOT = 160; // GeV
 const TIP = 3; // how steep a hat is that is tipped all the way
 /** What the brim's radius squared is at a temperature. Below nought the hat is a bowl. */
 const brim = (T) => 1 - (T / HOT) ** 2;
+/** The hat: how much energy the field has at a point of it, up to a constant. The motion, the size and the picture all go by this one. */
+const energyAt = (re, im, T, tip) => (DEEP / 4) * (re * re + im * im - brim(T)) ** 2 - TIP * tip * re;
 /** Where the field comes to rest: the lowest point of the hat, which a tip moves outwards. DEEP (r² − brim) r = TIP · tip */
 function sizeAt(T, tip = 0) {
   const [g, q] = [brim(T), (TIP * tip) / DEEP];
@@ -54044,7 +54046,7 @@ const css = (theme, angle) => { // a hue of the map as a colour for a dot
 /** The hat, seen from above at a slant, with a dot for φ at each of some places. */
 function hat(c, [x, y, s], theme, { re, im, heat, tip }) {
   const goal = brim(heat);
-  const high = (u, v) => 0.55 * ((u * u + v * v - goal) ** 2 - 0.35) - 0.28 * tip * u;
+  const high = (u, v) => 0.22 * energyAt(u, v, heat, tip) - 0.19;
   const [cx, cy, k] = [x + s / 2, y + 0.55 * s, 0.33 * s];
   const spot = (u, v) => [cx + u * k, cy + 0.42 * v * k - 0.62 * k * min(high(u, v), 1.6)];
   c.save();
@@ -54101,7 +54103,7 @@ function draw(c, state) {
   hat(c, its.two, theme, frame);
   course(c, its.chart, theme, frame);
 }
-return { N, HOT, sizeAt, RUNNERS, speedOf, Hat, sheet, course, draw };
+return { N, HOT, energyAt, sizeAt, RUNNERS, speedOf, Hat, sheet, course, draw };
 })();
 
 // demos/parts/turned.js
