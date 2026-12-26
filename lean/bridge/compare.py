@@ -477,7 +477,8 @@ for name, files in scripts.items():
 worst, bad = {name: 0.0 for name in (*modules, *scripts)}, 0
 for label, want, got, tol in rows:
     for name, values in got.items():
-        error = np.max(np.abs(values - want)) / np.max(np.abs(want))
+        # An empty schedule gives two zero counts. Use absolute error for all-zero answers.
+        error = np.max(np.abs(values - want)) / (np.max(np.abs(want)) or 1.0)
         if tol is None:
             worst[name] = max(worst[name], error)
         if not error < (tol or 1e-11):
