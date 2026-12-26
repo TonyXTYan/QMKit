@@ -929,11 +929,14 @@ function tellVertex(f, p) {
 function tellParticle(p) {
   const it = particle(p.particle);
   const mine = ofParticle(it.id).map(([id]) => vertexOf(id));
+  const half = it.spin === 1 / 2;
+  const sign = half && p.side === "anti" ? -1 : 1;
+  const whole = (v) => (v ? signed(v, abs(v) === 1 ? 0 : 2, "+") : "0");
   return {
-    story: it.spin === 1 / 2 ? `${ABOUT[it.id]} ${handTold(p)}` : ABOUT[it.id],
-    figure: [massOf(it.mass), `mass of the ${NAMES[it.id]}`],
+    story: half ? `${ABOUT[it.id]} ${handTold(p)}` : ABOUT[it.id],
+    figure: [massOf(it.mass), `mass of the ${half ? calling(it.id, p.side, NAMES) : NAMES[it.id]}`],
     key: "Press a particle. Those with a bright edge are the ones it can meet at a vertex. Press a vertex to look at it more closely.",
-    rows: [["Vertices with it", mine.map((v) => v.name).join(", ")], ["Charge", it.id === "W" ? "+1 or −1" : it.Q ? signed(it.Q, abs(it.Q) === 1 ? 0 : 2, "+") : "0"], ["Lepton number", it.spin === 1 / 2 ? String(it.L) : null], ["Baryon number", it.B ? "⅓" : null]],
+    rows: [["Vertices with it", mine.map((v) => v.name).join(", ")], ["Charge", it.id === "W" ? "+1 or −1" : whole(sign * it.Q)], ["Lepton number", half ? whole(sign * it.L) : null], ["Baryon number", it.B ? `${sign > 0 ? "+" : "−"}⅓` : null]],
   };
 }
 /** What the hand means for the particle that is picked. */
@@ -954,7 +957,8 @@ function tellMirror(f, p) {
     const image = `${f.image.hand}-handed ${name}`;
     const slow = kindOf(f.f).mass > 0 && p.speed < 0.9;
     let story;
-    if (!f.here.there) story = `There is no ${f.here.hand}-handed ${calling(f.f, f.here.side, NAMES)}. The mirror shows one that there is.`;
+    if (!f.here.there && !f.image.there) story = `There is no ${f.here.hand}-handed ${calling(f.f, f.here.side, NAMES)}, and no ${image} either. Nothing stands on either side of the mirror.`;
+    else if (!f.here.there) story = `There is no ${f.here.hand}-handed ${calling(f.f, f.here.side, NAMES)}. The mirror shows one that there is.`;
     else if (both) story = `This mirror turns left into right and matter into antimatter. A ${image} is felt by every force just as the ${f.here.hand}-handed ${calling(f.f, f.here.side, NAMES)} is, so nature does what it shows. Almost: the phase in the mixing of quarks tells the two apart by a hair.`;
     else if (!f.image.there) story = `In a mirror the spin turns over and the flight does not, so left becomes right. But a ${image} has never been seen. The world in the mirror is not one that there could be.`;
     else if (slow) story = "It flies slower than light, and a spin along or against its flight is then not quite the hand that the W goes by. At rest the W would meet both alike. Make it faster, and one of the two fades from the W's sight.";
@@ -966,17 +970,25 @@ function tellMirror(f, p) {
     };
   }
   const cobalt = f.scene === "cobalt";
-  const against = f.here.rows[1][2];
-  const flat = abs(f.here.lean) < 5e-3;
+  const a = f.here.lean;
+  const [out, back] = [f.here, f.image].map(({ side }) => (side === "matter" ? "electrons" : "positrons"));
+  const ways = a > 0 ? ["along", "against"] : ["against", "along"]; // where more go here, and where more go in the mirror
+  const i = a > 0 ? 0 : 1;
+  const matter = f.here.side === "matter";
   let story;
-  if (flat) story = cobalt ? "Like this no side is better than the other, and the mirror shows nothing odd. It takes nuclei whose spins line up and electrons that are fast." : "Electrons of half the most energy go to both sides alike. Give them more.";
-  else if (both) story = cobalt ? "With anticobalt in the mirror, its positrons would go the way that the image shows. Nobody has enough of it to try, but antimuons do just this." : "An antimuon sends its positrons the way that the image shows. So nature does not mind this mirror, or hardly: only quarks of all three kinds together give it away.";
-  else if (cobalt) story = "The nuclei are cold, and a magnet lines up their spins. More electrons leave against the spin than along it. The mirror turns the spin over but not the electrons' way, so there more leave along it. Nature never does that. Wu and others saw it in 1957, months after Lee and Yang had asked whether anybody had ever looked.";
-  else story = p.share < 0.5 ? "Slow electrons lean the other way, but in the mirror still not as nature does it." : "A muon's fast electrons leave against its spin, since both neutrinos go the other way and the W takes only left-handed ones. The mirror shows them leaving along it, and that does not happen. Garwin, Lederman and Weinrich saw this in 1957, days after Wu.";
+  if (abs(a) < 5e-3) {
+    story = `${p.lined < 0.02 ? "The spins point every way, so no side is better than another" : cobalt ? `These ${out} are slow, and then the W does not mind which way they spin` : `With half of the most energy the ${out} go to both sides alike`}. The mirror shows nothing odd. ${p.lined < 0.02 ? "Line the spins up to see it." : cobalt ? "Make them faster." : "Give them more, or less."}`;
+  } else if (both) {
+    story = cobalt ? (matter ? "With anticobalt in the mirror, its positrons would go the way that the image shows. Nobody has enough of it to try, but antimuons do just this." : "Cobalt in the mirror sends its electrons the way that the image shows. That is how Wu and others saw it in 1957. Nobody has enough anticobalt to try what stands on the left.")
+      : `${matter ? "An antimuon" : "A muon"} sends its ${back} the way that the image shows. So nature does not mind this mirror, or hardly: only quarks of all three kinds together give it away.`;
+  } else if (cobalt) {
+    story = `The nuclei are cold, and a magnet lines up their spins. More ${out} leave ${ways[0]} the spin than ${ways[1]} it. The mirror turns the spin over but not the way that they fly, so there more leave ${ways[1]} it. Nature never does that. ${matter ? "Wu and others saw it in 1957, months after Lee and Yang had asked whether anybody had ever looked." : "This is what the Standard Model says of anticobalt. Nobody has enough of it to try."}`;
+  } else if (p.share < 0.5) story = `Slow ${out} lean the other way from fast ones, ${ways[0]} the spin. Still nature does not do what the mirror shows.`;
+  else story = `${matter ? "A muon's" : "An antimuon's"} fast ${out} leave ${ways[0]} its spin, since both neutrinos go the other way and the W takes only ${matter ? "left-handed matter" : "right-handed antimatter"}. The mirror shows them leaving ${ways[1]} it, and that does not happen. Garwin, Lederman and Weinrich saw such a lean in 1957, days after Wu, with antimuons.`;
   return {
-    story, figure: [part(against), `of the ${f.here.side === "matter" ? "electrons" : "positrons"} here leave against the spin`],
+    story, figure: [part(f.here.rows[i][2]), `of the ${out} here leave ${ways[0]} the spin`],
     key: "The shape behind is how nature does it for a spin like that, longer where more go. The lines are what the mirror shows.",
-    rows: [["The mirror shows", part(f.image.rows[1][1])], ["Nature, for the same spin", part(f.image.rows[1][2])], ["Lean, a in 1 + a cos θ", signed(f.here.lean, 2, "+")], ["Most energy of an electron", cobalt ? `${three(COBALT * 1e3)} keV` : "52.8 MeV"], rest],
+    rows: [["The mirror shows", part(f.image.rows[i][1])], ["Nature, for the same spin", part(f.image.rows[i][2])], ["Lean, a in 1 + a cos θ", signed(a, 2, "+")], [`Most energy of ${matter ? "an electron" : "a positron"}`, cobalt ? `${three(COBALT * 1e3)} keV` : "52.8 MeV"], rest],
   };
 }
 const ABOUT = {

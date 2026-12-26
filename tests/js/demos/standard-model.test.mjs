@@ -1375,3 +1375,31 @@ test("only the sum of the diagrams is the same in every gauge, and dσ/dΩ of tw
     assert.ok(rows.includes(times === 2 ? "dσ/dΩ for either of the two" : "dσ/dΩ at this angle"));
   }
 });
+
+test("what is said of antimatter is what the picture shows: charges, where positrons go, and why neither side has a neutrino", () => {
+  const row = (params, name) => demo.tell({}, new Run(demo, { view: "particles", ...params }, { seed: 1 }).params).rows.find(([k]) => k === name)[1];
+  assert.deepEqual(["Charge", "Lepton number"].map((k) => row({ particle: "e", side: "anti" }, k)), ["+1", "−1"]);
+  assert.deepEqual(["Charge", "Lepton number"].map((k) => row({ particle: "e" }, k)), ["−1", "+1"]);
+  assert.deepEqual(["matter", "anti"].map((side) => [row({ particle: "u", side }, "Charge"), row({ particle: "u", side }, "Baryon number")]), [["+0.67", "+⅓"], ["−0.67", "−⅓"]]);
+  assert.equal(row({ particle: "Z", side: "anti" }, "Charge"), "0");
+  const told = (params) => {
+    const run = new Run(demo, { view: "mirror", ...params }, { seed: 1 });
+    return { ...demo.tell(run.frame, run.params), lean: run.frame.here.lean };
+  };
+  // The story and the figure name the side that more go to, and what goes there, for every setting.
+  for (const scene of ["cobalt", "muon"]) for (const side of ["matter", "anti"]) for (const share of [0.2, 0.9]) for (const swap of ["plain", "both"]) {
+    const it = told({ scene, side, share, swap, speed: 0.6, lined: 0.6 });
+    const [way, who] = [it.lean > 0 ? "along" : "against", side === "matter" ? "electrons" : "positrons"];
+    assert.equal(it.figure[1], `of the ${who} here leave ${way} the spin`);
+    assert.ok(parseFloat(it.figure[0]) > 50);
+    if (swap === "plain") {
+      assert.ok(it.story.includes(`${who} l`) && !it.story.includes(side === "matter" ? "positrons" : "electrons"), it.story);
+      assert.ok(it.story.indexOf(way) >= 0 && (scene === "muon" && share < 0.5 || it.story.indexOf(way) < it.story.indexOf(way === "along" ? "against" : "along")), it.story);
+    } else assert.ok(it.story.includes(`its ${side === "matter" ? "positrons" : "electrons"}`), it.story);
+  }
+  assert.match(told({ scene: "muon", side: "matter", share: 0.9, lined: 0 }).story, /point every way/);
+  assert.match(told({ scene: "muon", share: 0.5, lined: 1 }).story, /half of the most energy/);
+  assert.match(told({ scene: "cobalt", speed: 0, lined: 1 }).story, /slow/);
+  assert.match(told({ matter: "ve", hand: "right", swap: "both" }).story, /Nothing stands on either side/);
+  assert.match(told({ matter: "ve", hand: "right" }).story, /The mirror shows one that there is/);
+});
