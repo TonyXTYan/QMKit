@@ -35,7 +35,7 @@ export class Field {
       if (!this.race || other("momentum", "packet")) this.race = new Race({ mass: params.mass, momentum: params.momentum, size: params.packet });
       else if (this.race.mass !== params.mass) this.race.set(params.mass);
     }
-    if (params.show === "vacuum" && (!this.empty || other("mass", "points", "show"))) this.#measure();
+    if (params.show === "vacuum" && (!this.empty || other("mass", "balls", "show"))) this.#measure();
     this.t = min(this.t, this.end);
     return true;
   }
@@ -44,7 +44,7 @@ export class Field {
     return show === "race" ? RACE.end : show === "poke" && !this.#own ? POKED : Infinity;
   }
   #measure() {
-    const { mass, points: n } = this.params;
+    const { mass, balls: n } = this.params;
     const heights = vacuumOf(mass, n, this.luck);
     this.empty = { heights, n, step: PATCH / n, ...expected(mass, n), seen: seenIn(heights, n) };
   }
@@ -126,7 +126,7 @@ export default define({
     momentum: range("Momentum", [150, 600, 10], 250, { text: (v) => `${v} MeV/c`, when: on("race") }),
     number: range("Waves along the line", [0, 8, 1], 2, { whole: true, when: on("modes") }),
     quanta: range("Particles", [0, MOST, 1], 3, { whole: true, when: on("modes"), text: (v, p) => (p?.state === "ripple" ? `${v} on average` : String(v)) }),
-    points: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
+    balls: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
     packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
     size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by (1 − r²/a²)³ within this radius a, and not at all outside." }),
   },

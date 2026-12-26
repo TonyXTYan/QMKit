@@ -248,7 +248,8 @@ with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 states, as a field for a `surface`, and `SpinMap` with `paint` for a spin's, on a `Globe`. A `SpinMap` can be any picture
 from Husimi's to the P function: `new SpinMap(n, { s, ...finely(n) })`, as in `demos/squeezing.js`. The file also has the states to start from. `demos/parts/decay.js`
 fades such a matrix under loss, warmth, phase noise and random turns, at any time at once: `demos/cat.js` and `demos/qubit-decoherence.js` are
-made of the two. `demos/jaynes-cummings.js` has both maps in one picture, of an atom and light that share a state. `demos/parts/quantum-field.js` takes a free field to any time at once, along a line or round a poke on a sheet, and draws its vacuum by lot; `demos/parts/field-view.js` shows either
+made of the two. `demos/parts/qubit-noise.js` takes all states of a qubit at once through noise, as a matrix and a shift of the Bloch vector, or many single qubits that stay pure, and `demos/parts/ball-image.js`
+draws such an image of the ball in a `Globe`: [their page](decoherence.md) derives it, and `demos/decoherence.js` shows it. `demos/jaynes-cummings.js` has both maps in one picture, of an atom and light that share a state. `demos/parts/quantum-field.js` takes a free field to any time at once, along a line or round a poke on a sheet, and draws its vacuum by lot; `demos/parts/field-view.js` shows either
 as balls on springs: [their page](quantum-field.md) derives it.
 
 A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave`, `key` and `lift`, each called with a point (or a key's

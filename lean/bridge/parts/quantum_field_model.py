@@ -38,9 +38,14 @@ def field(f, g, a, b, t):
     return waves @ [turn(*q, t) for q in zip(w, a, b)], waves @ [push(*q, t) for q in zip(w, a, b)]
 
 
+def fromK(g, a):
+    """`Sums.fromK_eq`."""
+    return g.dk / np.sqrt(2 * np.pi) * np.exp(1j * np.outer(g.x, g.k)) @ a
+
+
 def density(f, g, phi, pi):
     """The summand on the left of `energy_whole`."""
-    slope = g.fromK(1j * g.k * g.toK(phi))
+    slope = fromK(g, 1j * g.k * g.toK(phi))
     return (abs(pi) ** 2 + f.c**2 * abs(slope) ** 2 + f.gap**2 * abs(phi) ** 2) / 2
 
 
