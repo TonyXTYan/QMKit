@@ -26,6 +26,12 @@ check["a filter: S0, the part along n, and the part across it",
 turned = stokes[plate[th, de] . rho . ConjugateTranspose[plate[th, de]]];
 check["a plate turns the sphere by delta about n", zero[turned - Prepend[RotationMatrix[de, n[th]] . s, s0]]];
 
+port[r_, t_] := Tr[r . (IdentityMatrix[2] + along[t])/2];
+check["the two ways out of the beam splitter add up to all that came, and differ by the part along n",
+  zero[port[rho, th] + port[rho, th + Pi/2] - s0] && zero[port[rho, th] - port[rho, th + Pi/2] - n[th] . s]];
+check["a half-wave plate at half the angle does what turning the splitter does",
+  zero[port[plate[th, Pi] . rho . ConjugateTranspose[plate[th, Pi]], ph] - port[rho, 2 th - ph]]];
+
 light[t_] := {Cos[t], Sin[t]};
 share[ts__] := Times @@ (Abs[light[#1] . light[#2]]^2 & @@@ Partition[{ts}, 2, 1])/2;
 check["three filters let sin^2(2 theta)/8 through, at most an eighth", zero[share[0, th, Pi/2] - Sin[2 th]^2/8] && MaxValue[Sin[2 x]^2/8, x] === 1/8];

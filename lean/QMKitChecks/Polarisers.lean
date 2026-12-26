@@ -23,6 +23,7 @@ its slow axis back. Angles are in radians.
 * `half_wave`, `quarter_wave`, `round_half` : a half-wave plate mirrors the direction at its fast axis, a quarter-wave plate at 45° makes the light go round, and of
   that every filter lets half through.
 * `plate_back`, `plate_across` : a plate can be undone, also by another one like it that is turned by 90°.
+* `split_whole`, `split_linear`, `split_steer` : a polarising beam splitter at the end loses nothing, shares the light by cos² and sin², and can stay where it is while a half-wave plate turns the light.
 * `chance_unit`, `photons` : what the lab takes for a photon's chance at each piece is one, and the product of these chances is the share of the bright beam.
 * `no_sieve` : if filters only sorted the light by what it brings along, a third one could not open two that are crossed.
 -/
@@ -298,6 +299,25 @@ theorem plate_quarter_turn (s : Light) (θ delay : ℝ) : plate s (θ + π / 2) 
 
 /-- So two plates that are alike, one at 90° to the other, leave the light as it was. -/
 theorem plate_across (s : Light) (θ delay : ℝ) : plate (plate s θ delay) (θ + π / 2) delay = s := by rw [plate_quarter_turn, plate_back]
+
+/-! ### The beam splitter -/
+
+/-- **The two ways out of a polarising beam splitter add up to all that came in**, for any light and any angle, so no photon is lost and the chances of the two buckets are 1 in all. -/
+theorem split_whole (s : Light) (θ : ℝ) : (pass s θ).s0 + (pass s (θ + π / 2)).s0 = s.s0 := by
+  have e : 2 * (θ + π / 2) = 2 * θ + π := by ring
+  simp only [pass, filter, e, cos_add_pi, sin_add_pi]
+  ring
+
+/-- Of light along φ the way ahead gets cos² and the way aside sin² of the angle between them. -/
+theorem split_linear (φ θ : ℝ) : (pass (linear φ) θ).s0 = cos (θ - φ) ^ 2 ∧ (pass (linear φ) (θ + π / 2)).s0 = sin (θ - φ) ^ 2 := by
+  refine ⟨malus φ θ, ?_⟩
+  rw [malus, show θ + π / 2 - φ = θ - φ + π / 2 by ring, cos_add_pi_div_two, neg_sq]
+
+/-- **To turn the light with a half-wave plate at θ is as good as to turn the splitter**, from χ to 2θ − χ. -/
+theorem split_steer (φ θ χ : ℝ) : (pass (plate (linear φ) θ π) χ).s0 = (pass (linear φ) (2 * θ - χ)).s0 := by
+  rw [half_wave, malus, malus, ← cos_neg]
+  congr 2
+  ring
 
 /-! ### One photon at a time -/
 

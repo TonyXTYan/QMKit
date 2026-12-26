@@ -27,6 +27,9 @@ export function filter([s0, s1, s2, s3], { angle, passes = 1, leaks = 0 }) {
   return [((passes + leaks) * s0 + (passes - leaks) * along) / 2, a * c - both * across * s, a * s + both * across * c, both * s3];
 }
 
+/** A polarising beam splitter, which absorbs nothing: the light that goes ahead, polarised along `angle`, and the light that goes aside, polarised across it. */
+export const split = (s, angle) => [filter(s, { angle }), filter(s, { angle: angle + 90 })];
+
 /** A wave plate with its fast axis at an angle, whose slow axis comes out `delay` degrees later: 180 for a half-wave plate, 90 for a quarter-wave plate. */
 export function plate([s0, s1, s2, s3], { angle, delay }) {
   const [c, s] = round(angle);
@@ -85,23 +88,33 @@ export function through([x, y], { angle, passes = 1, leaks = 0, delay }) {
   return [[0, 1].map((k) => u[k] * c - v[k] * s), [0, 1].map((k) => u[k] * s + v[k] * c)];
 }
 
-/** Single photons sent into a row one after the other. At each piece a photon goes on whole or is gone, by the chance for the state that it has there. */
+/**
+ * Single photons sent into a row one after the other. At each piece a photon goes on whole or is gone, by the chance for the state that it has there.
+ * With a beam splitter at the end, passing on what is polarised along `splitter`, it goes whole one way or the other.
+ */
 export class Photons {
   n = 0; // that have been counted
-  constructor(start, pieces, { random = Math.random } = {}) {
+  constructor(start, pieces, { random = Math.random, splitter = null } = {}) {
     this.random = random;
     this.states = stages(start, pieces);
     this.chances = pieces.map((piece, i) => chance(this.states[i], piece));
     this.passed = pieces.map(() => 0); // those of them that got through each piece
+    this.ways = [0, 0]; // those that went ahead at the beam splitter, and aside
+    this.ahead = splitter === null ? 1 : chance(this.states.at(-1), { angle: splitter });
   }
   /** Sends one photon, and says which piece will stop it, from 0, or null if none does. */
   send() {
     const stop = this.chances.findIndex((p) => p < 1 && !(this.random() < p));
     return stop < 0 ? null : stop;
   }
+  /** The way that a photon takes which no piece has stopped: 0 for ahead and 1 for aside. */
+  choose() {
+    return this.ahead >= 1 || (this.ahead > 0 && this.random() < this.ahead) ? 0 : 1;
+  }
   /** Counts a photon that has come to its end. */
-  count(stop) {
+  count(stop, way = 0) {
     this.n++;
+    if (stop === null) this.ways[way]++;
     for (let i = 0; i < (stop ?? this.passed.length); i++) this.passed[i]++;
   }
   get through() {

@@ -74,6 +74,14 @@ With $p = 1$ and $q = 0$ the light goes to the point $\hat n$, wherever it was b
 - **Quarter-wave plate,** $\delta = 90°$, at 45° to the light: the field goes round in a circle, and a filter behind it lets half through at any angle.
 - **Undone:** a plate absorbs nothing and asks nothing, so a second one like it at 90° to the first brings the light back to what it was. No filter can do that for another.
 
+**A polarising beam splitter** at the end sorts the light and absorbs none. What is polarised along $\theta$ goes ahead and what is polarised across that goes aside, each to a bucket that counts anything that comes:
+
+```math
+P_\text{ahead} = \frac{S_0 + \hat n\cdot\vec S}{2}, \qquad P_\text{aside} = \frac{S_0 - \hat n\cdot\vec S}{2}, \qquad P_\text{ahead} + P_\text{aside} = S_0 .
+```
+
+A filter loses the photons that it says no to. Here each answer has its own bucket, and a photon clicks in one or in the other. On the sphere the two states are the ends of a line through the middle. Turning the splitter from $\chi$ to $2\theta - \chi$ and putting a half-wave plate at $\theta$ before it do the same, so laboratories leave the splitter alone and turn the plate.
+
 A plate is right for one colour. For another its delay is off by about the ratio of the wavelengths, which is a setting under "Advanced".
 
 ## Signs
@@ -86,15 +94,16 @@ A plate is right for one colour. For another its delay is off by about the ratio
 ## In code
 
 ```js
-import { chance, ladder, light, share, stages } from "./demos/parts/polarisers.js";
+import { chance, ladder, light, share, split, stages } from "./demos/parts/polarisers.js";
 
 share(light("plain"), [{ angle: 0 }, { angle: 45 }, { angle: 90 }]);               // 0.125
 share(light("plain"), ladder(20));                                                 // 0.4445, twenty filters between the two
 share(light("plain"), [{ angle: 0 }, { angle: 45, delay: 180 }, { angle: 90 }]);   // 0.5
 stages(light("linear", 0), [{ angle: 45, delay: 90 }]).at(-1);                     // [1, 0, 0, -1], circular ↻
+split(light("linear", 30), 0).map(([power]) => power);                             // [0.75, 0.25], ahead and aside
 ```
 
-A piece with a `delay`, in degrees, is a wave plate. Any other is a filter, with `passes` and `leaks` if it is not a perfect one. In a frame or on a slide the lab has the settings `piece1` to `piece5` and `angle1` to `angle5`:
+A piece with a `delay`, in degrees, is a wave plate. Any other is a filter, with `passes` and `leaks` if it is not a perfect one. In a frame or on a slide the lab has the settings `piece1` to `piece5` and `angle1` to `angle5`, and `detector=two` with `split` for the beam splitter and the angle that goes ahead:
 
 ```html
 <iframe src="https://tonyxtyan.github.io/QMKit/embed/polarisers/?light=photons&rate=100&angle2=30"></iframe>
@@ -103,8 +112,8 @@ A piece with a `delay`, in degrees, is a wave plate. Any other is a filter, with
 ## Checked against
 
 - **Another way to the same numbers:** the tests multiply the field by 2 × 2 matrices, for 200 rows of random pieces and mixtures of up to three fields, and measure the four numbers with six filters.
-- **Chance:** 200,000 photons in three rows stop at each piece as often as they should, within the scatter.
+- **Chance:** 200,000 photons in three rows stop at each piece as often as they should, within the scatter. At the beam splitter 80,000 go each way as often as they should, and none is lost.
 - **Symbols:** [SymPy](../tests/symbolic/polarisers.py) derives every formula on this page from the field alone. [The Wolfram Language](../tests/symbolic/polarisers.wls) does it once more by other means, and nothing needs it.
-- **Proof:** [`Polarisers.lean`](../lean/QMKitChecks/Polarisers.lean) proves that the four numbers follow the field through any filter and plate, the table above with its limit, and that the photons' chances multiply to the share of the beam.
+- **Proof:** [`Polarisers.lean`](../lean/QMKitChecks/Polarisers.lean) proves that the four numbers follow the field through any filter and plate, the table above with its limit, that the two ways out of the beam splitter add up to all that came, and that the photons' chances multiply to the share of the beam.
 
 **What it leaves out:** reflections between the pieces, the spread of a real beam in angle and colour, and what a real source and detector do: two photons at once, photons that are missed, and clicks in the dark.

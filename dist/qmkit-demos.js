@@ -34606,6 +34606,9 @@ function filter([s0, s1, s2, s3], { angle, passes = 1, leaks = 0 }) {
   return [((passes + leaks) * s0 + (passes - leaks) * along) / 2, a * c - both * across * s, a * s + both * across * c, both * s3];
 }
 
+/** A polarising beam splitter, which absorbs nothing: the light that goes ahead, polarised along `angle`, and the light that goes aside, polarised across it. */
+const split = (s, angle) => [filter(s, { angle }), filter(s, { angle: angle + 90 })];
+
 /** A wave plate with its fast axis at an angle, whose slow axis comes out `delay` degrees later: 180 for a half-wave plate, 90 for a quarter-wave plate. */
 function plate([s0, s1, s2, s3], { angle, delay }) {
   const [c, s] = round(angle);
@@ -34664,30 +34667,40 @@ function through([x, y], { angle, passes = 1, leaks = 0, delay }) {
   return [[0, 1].map((k) => u[k] * c - v[k] * s), [0, 1].map((k) => u[k] * s + v[k] * c)];
 }
 
-/** Single photons sent into a row one after the other. At each piece a photon goes on whole or is gone, by the chance for the state that it has there. */
+/**
+ * Single photons sent into a row one after the other. At each piece a photon goes on whole or is gone, by the chance for the state that it has there.
+ * With a beam splitter at the end, passing on what is polarised along `splitter`, it goes whole one way or the other.
+ */
 class Photons {
   n = 0; // that have been counted
-  constructor(start, pieces, { random = Math.random } = {}) {
+  constructor(start, pieces, { random = Math.random, splitter = null } = {}) {
     this.random = random;
     this.states = stages(start, pieces);
     this.chances = pieces.map((piece, i) => chance(this.states[i], piece));
     this.passed = pieces.map(() => 0); // those of them that got through each piece
+    this.ways = [0, 0]; // those that went ahead at the beam splitter, and aside
+    this.ahead = splitter === null ? 1 : chance(this.states.at(-1), { angle: splitter });
   }
   /** Sends one photon, and says which piece will stop it, from 0, or null if none does. */
   send() {
     const stop = this.chances.findIndex((p) => p < 1 && !(this.random() < p));
     return stop < 0 ? null : stop;
   }
+  /** The way that a photon takes which no piece has stopped: 0 for ahead and 1 for aside. */
+  choose() {
+    return this.ahead >= 1 || (this.ahead > 0 && this.random() < this.ahead) ? 0 : 1;
+  }
   /** Counts a photon that has come to its end. */
-  count(stop) {
+  count(stop, way = 0) {
     this.n++;
+    if (stop === null) this.ways[way]++;
     for (let i = 0; i < (stop ?? this.passed.length); i++) this.passed[i]++;
   }
   get through() {
     return this.passed.at(-1) ?? this.n;
   }
 }
-return { light, filter, plate, stages, share, ladder, chance, degree, field, through, Photons };
+return { light, filter, split, plate, stages, share, ladder, chance, degree, field, through, Photons };
 })();
 
 // demos/polarisers.js
@@ -34701,9 +34714,10 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, count, disc, glow, percent, polyline } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { Photons, degree, field, ladder, light, plate, share, stages } = m_demos_parts_polarisers_js;
+const { Photons, degree, field, ladder, light, plate, split, stages } = m_demos_parts_polarisers_js;
 
 const PLACES = 5;
+const SPLITTER = PLACES + 1; // stands for the beam splitter where a number says which piece is meant
 const FLIGHT = 2.4; // seconds that a drawn photon takes from the lamp to the detector, at two photons a second and at fewer
 const SHOWN = 24; // photons drawn in the row at once, at most
 const TURN = 1.6; // seconds in which the drawn wave moves on by one length
@@ -34722,6 +34736,9 @@ function look(rate) {
 }
 const own = (p) => p.row === "own";
 const single = (p) => p.light === "photons";
+const two = (p) => p.detector === "two";
+/** The setting that turns a piece, or the beam splitter. */
+const angleOf = (i) => (i === SPLITTER ? "split" : `angle${i}`);
 const degrees = (v) => `${+(+v).toFixed(1)}°`;
 const turned = (v) => ((v % 180) + 180) % 180;
 
@@ -34739,17 +34756,22 @@ function rowOf(p) {
 }
 const startOf = (p) => light(p.source, p.aim);
 
-/** The share that gets through against the angle of one piece, or against the number of filters in between. */
+/** The shares that reach the detectors against the angle of one piece, or against the number of filters in between: one line for each detector. */
 function curveOf(p) {
   const start = startOf(p);
+  const lines = (at, row, angle = p.split) => {
+    const last = stages(start, row).at(-1);
+    return [at, ...(two(p) ? split(last, angle).map(([s0]) => s0) : [last[0]])];
+  };
   if (!own(p)) {
     const more = { passes: p.passes / 100, leaks: p.leaks / 100 };
-    return { of: "steps", at: p.steps, points: Array.from({ length: TRIED + 1 }, (_, n) => [n, share(start, ladder(n, more))]) };
+    return { of: "steps", at: p.steps, points: Array.from({ length: TRIED + 1 }, (_, n) => lines(n, ladder(n, more))) };
   }
   const row = rowOf(p);
+  if (two(p) && (p.swept === SPLITTER || !row.length)) return { of: "angle", i: SPLITTER, at: p.split, points: Array.from({ length: 91 }, (_, k) => lines(2 * k, row, 2 * k)) };
   const it = row.find(({ i }) => i === p.swept) ?? row[0];
   if (!it) return null;
-  return { of: "angle", i: it.i, at: it.angle, points: Array.from({ length: 91 }, (_, k) => [2 * k, share(start, row.map((piece) => (piece === it ? { ...it, angle: 2 * k } : piece)))]) };
+  return { of: "angle", i: it.i, at: it.angle, points: Array.from({ length: 91 }, (_, k) => lines(2 * k, row.map((piece) => (piece === it ? { ...it, angle: 2 * k } : piece)))) };
 }
 
 /** Sends photons at a steady rate, and counts each once it has come to its end. */
@@ -34761,7 +34783,7 @@ class Bench {
   constructor(params, { random = Math.random } = {}) {
     this.params = params;
     this.pieces = rowOf(params);
-    this.photons = new Photons(startOf(params), this.pieces, { random });
+    this.photons = new Photons(startOf(params), this.pieces, { random, splitter: two(params) ? params.split : null });
     this.curve = curveOf(params);
     this.from = [0, 0]; // the time and the photon from which the rate counts
   }
@@ -34781,14 +34803,15 @@ class Bench {
     while (this.sent < n0 + Math.floor((this.t - t0) * rate + 1e-6)) {
       this.sent++;
       const stop = this.photons.send();
+      const way = stop === null ? this.photons.choose() : 0;
       const at = t0 + (this.sent - n0) / rate;
-      this.waiting.push({ end: at + flight, stop });
-      if (this.sent % every === 0) drawn.push({ n: this.sent, at, stop, flight, size });
+      this.waiting.push({ end: at + flight, stop, way });
+      if (this.sent % every === 0) drawn.push({ n: this.sent, at, stop, way, flight, size });
     }
     this.latest = drawn.slice(-2 * SHOWN - 40);
-    this.waiting = this.waiting.filter(({ end, stop }) => { // after a change of rate the later ones may be the first to arrive
+    this.waiting = this.waiting.filter(({ end, stop, way }) => { // after a change of rate the later ones may be the first to arrive
       if (end > this.t + 1e-6) return true;
-      this.photons.count(stop);
+      this.photons.count(stop, way);
       return false;
     });
   }
@@ -34796,8 +34819,17 @@ class Bench {
     const { photons, latest, curve } = this;
     const { n, passed, through, states, chances } = photons;
     const expected = states.at(-1)[0];
-    const mean = (through + 1) / (n + 2);
-    return { states, chances, share: expected, n, passed: passed.slice(), through, measured: n ? through / n : null, error: Math.sqrt((mean * (1 - mean)) / (n + 3)), latest, curve };
+    const off = (k) => { // the standard error of a share, not zero for none or for all
+      const mean = (k + 1) / (n + 2);
+      return Math.sqrt((mean * (1 - mean)) / (n + 3));
+    };
+    const both = two(this.params) ? split(states.at(-1), this.params.split) : null; // the light on its two ways
+    // What each detector sees: the share expected, those counted and their share with its error.
+    const seen = (both ?? [states.at(-1)]).map(([s0], way) => {
+      const k = both ? photons.ways[way] : through;
+      return { share: s0, count: k, measured: n ? k / n : null, error: off(k) };
+    });
+    return { both, seen, states, chances, share: expected, n, passed: passed.slice(), through, measured: n ? through / n : null, error: off(through), latest, curve };
   }
 }
 
@@ -34807,7 +34839,16 @@ const isFilter = ({ kind }) => kind === "filter";
 /** Whether a row is, but for empty places, just these filters at just these angles, none with a flaw. */
 const areFilters = (p, row, angles) => p.source === "plain" && p.passes === 100 && p.leaks === 0 && row.length === angles.length && row.every((it, i) => isFilter(it) && it.angle % 180 === angles[i] % 180);
 
-function story(p, { share: out, states }) {
+/** What the row does, and then what the beam splitter does with the light that comes to it. */
+function story(p, frame) {
+  const row = storyOfRow(p, frame);
+  if (!two(p) || none(frame.share)) return row;
+  const ahead = degrees(p.split);
+  return `${row} ${single(p)
+    ? `At the beam splitter a photon goes whole one way or the other, never both: ahead with the chance that a filter at ${ahead} would let it through, and aside otherwise.`
+    : `The beam splitter sends the part of the field along ${ahead} ahead and the part across that aside. It absorbs nothing, so the two add up to all that came.`}`;
+}
+function storyOfRow(p, { share: out, states }) {
   const row = rowOf(p);
   const photons = single(p);
   const flawless = p.passes === 100 && p.leaks === 0;
@@ -34833,11 +34874,11 @@ function story(p, { share: out, states }) {
       : "A filter keeps the part of the field along its own axis. The middle one makes light at 45°, and that has a part along the last filter. So ½ · ½ · ½ = ⅛ of the power gets through, where without the middle filter there was none.";
   }
   if (none(out)) return `By the time the light gets to the last filter it is polarised across that filter's axis, so ${photons ? "no photon gets" : "nothing is let"} through.`;
-  if (!row.some(isFilter)) return `Wave plates turn the polarisation and take nothing away, so all the ${photons ? "photons arrive" : "light arrives"}. It takes a filter behind them to see that they did anything.`;
+  if (!row.some(isFilter)) return `Wave plates turn the polarisation and take nothing away, so all the ${photons ? "photons arrive" : "light arrives"}. ${two(p) ? "The two buckets show what they did." : "It takes a filter behind them, or a beam splitter, to see that they did anything."}`;
   if (!row.every(isFilter)) {
     return photons
-      ? "A wave plate stops no photon. It turns the state, and with that the chance at the next filter."
-      : "A wave plate holds back the part of the field along its slow axis, and takes no power away. That turns the light's direction or makes it go round, and so changes what the next filter lets through.";
+      ? "A wave plate stops no photon. It turns the state, and with that the chance at what comes next."
+      : "A wave plate holds back the part of the field along its slow axis, and takes no power away. That turns the light's direction or makes it go round, and so changes what a filter or a beam splitter after it does.";
   }
   const but = flawless ? "" : " These filters are not perfect, so the numbers differ from that.";
   return (photons
@@ -34855,7 +34896,7 @@ function planeAt({ eye, middle }, x, p) {
 }
 const reached = (scene, p) => {
   const near = scene.eye.back[0] < 0 ? scene.spots : [...scene.spots].reverse();
-  return near.find((it) => it.i !== null && Math.hypot(...planeAt(scene, it.x, p)) < (it.kind === "none" ? 0.6 : 1.2) * (p.touch ? 1.1 : 1))?.i ?? null;
+  return near.find((it) => it.i !== null && Math.hypot(...planeAt(scene, it.x, p)) < ({ none: 0.6, splitter: 0.75 }[it.kind] ?? 1.2) * (p.touch ? 1.1 : 1))?.i ?? null;
 };
 const chipAt = (scene, { x, y }) => scene.chips.find(({ box: [a, b, wide, high] }) => x >= a && x <= a + wide && y >= b && y <= b + high)?.i ?? null;
 const onBall = ({ ball: { centre, radius } }, { x, y }) => Math.hypot(x - centre[0], y - centre[1]) < radius;
@@ -34884,14 +34925,14 @@ const hand = {
     }
     const i = reached(scene, p);
     const chip = i === null ? chipAt(scene, p) : null;
-    if (chip !== null) view.set({ [`piece${chip}`]: next(params, chip) });
+    if (chip !== null) view.set(chip === SPLITTER ? { detector: two(params) ? "one" : "two" } : { [`piece${chip}`]: next(params, chip) });
     if (i === null) return chip !== null;
     delete keep.pick;
     if (params[`piece${i}`] === "none") {
       view.set({ [`piece${i}`]: "filter" });
       return true;
     }
-    keep.held = { i, start: params[`angle${i}`], round: 0, last: angleIn(scene, i, p) };
+    keep.held = { i, start: params[angleOf(i)], round: 0, last: angleIn(scene, i, p) };
     return true;
   },
   move(p, state, view) {
@@ -34909,7 +34950,7 @@ const hand = {
     if (!held.moved && Math.abs(held.round) < STEP) return false;
     held.moved = true;
     const to = turned(STEP * Math.round((held.start + held.round) / STEP));
-    if (to !== params[`angle${held.i}`]) view.set({ [`angle${held.i}`]: to, swept: held.i });
+    if (to !== params[angleOf(held.i)]) view.set({ [angleOf(held.i)]: to, swept: held.i });
     return true;
   },
   up(p, { keep }) {
@@ -34939,14 +34980,13 @@ const hand = {
     return true;
   },
   key(name, { params, keep }, view) {
-    if (!own(params)) return false;
-    const i = ["1", "2", "3", "4", "5"].indexOf(name) + 1;
+    const i = (own(params) && all.includes(+name)) || (two(params) && +name === SPLITTER) ? +name : 0;
     const by = { ArrowLeft: 1, ArrowRight: -1 }[name]; // the left one goes anticlockwise
     if (i > 0) keep.pick = i;
     else if (keep.pick === undefined) return false;
     else if (name === "Escape") delete keep.pick;
-    else if (name === "Enter") view.set({ [`piece${keep.pick}`]: next(params, keep.pick) });
-    else if (by && params[`piece${keep.pick}`] !== "none") view.set({ [`angle${keep.pick}`]: turned(STEP * Math.round(params[`angle${keep.pick}`] / STEP + by)), swept: keep.pick });
+    else if (name === "Enter") view.set(keep.pick === SPLITTER ? { detector: "one" } : { [`piece${keep.pick}`]: next(params, keep.pick) });
+    else if (by && params[`piece${keep.pick}`] !== "none") view.set({ [angleOf(keep.pick)]: turned(STEP * Math.round(params[angleOf(keep.pick)] / STEP + by)), swept: keep.pick });
     else return false;
     return true;
   },
@@ -34969,7 +35009,7 @@ const it_ = define({
   thumb: { from: 0, to: 3 * TURN, seconds: 3 * TURN, fade: 0, width: 560 },
   shape: "full",
   backends: ["js"],
-  groups: [["light", "Light"], ...all.map((i) => [`p${i}`, String(i)])],
+  groups: [["light", "Light"], ...all.map((i) => [`p${i}`, String(i)]), ["end", "Detector"]],
   params: {
     light: choice("The light is", [["wave", "A bright beam"], ["photons", "Single photons"]], "wave", { group: "light" }),
     row: choice("In the row", [["own", "Up to five pieces"], ["steps", "Many small steps"]], "own", { group: "light" }),
@@ -34982,7 +35022,9 @@ const it_ = define({
     ...place(3, ["filter", 90]),
     ...place(4, ["none", 0]),
     ...place(5, ["none", 0]),
-    swept: choice("The curve is for turning piece", all.map((i) => [i, String(i)]), 2, { advanced: true, when: own, note: "A piece that is turned by hand in the picture is picked by itself." }),
+    detector: choice("At the end", [["one", "One bucket"], ["two", "A beam splitter and two buckets"]], "one", { group: "end", note: "A bucket detector counts whatever comes in, of any polarisation. A polarising beam splitter sorts the light first and absorbs none." }),
+    split: range("Angle that goes ahead", [0, 180, 0.5], 90, { group: "end", text: degrees, when: two, note: "What is polarised across it goes aside. The arm turns with the splitter." }),
+    swept: choice("The curve is for turning", [...all.map((i) => [i, String(i)]), [SPLITTER, "Splitter"]], 2, { advanced: true, when: own, note: "A piece that is turned by hand in the picture is picked by itself." }),
     passes: range("A filter lets through, along its axis", [50, 100, 1], 100, { advanced: true, text: (v) => `${Math.round(v)}%`, note: "Of the power. Plastic sheets manage about 80%, a calcite prism more than 90%." }),
     leaks: range("A filter lets through, across its axis", [0, 10, 0.1], 0, { advanced: true, text: (v) => `${+v.toFixed(1)}%`, note: "With any leak two crossed filters are never quite dark, and unpolarised light comes out of one only partly polarised: its point lies inside the sphere." }),
     delay: range("What the plates delay, against what they should", [0.5, 1.5, 0.05], 1, { advanced: true, text: (v) => `${+v.toFixed(2)}×`, note: "A plate is right for one colour of light only. For light of a shorter wave it delays by more, for a longer one by less." }),
@@ -34994,6 +35036,7 @@ const it_ = define({
     "A half-wave plate instead": bench(["filter", 0], ["half", 45], ["filter", 90]),
     "Light that goes round": bench(["filter", 0], ["quarter", 45], ["filter", 90]),
     "Round, and back again": bench(["filter", 0], ["quarter", 45], ["quarter", 135], ["filter", 90]),
+    "Two buckets, steered by a plate": { ...bench(["filter", 0], ["half", 22.5]), detector: "two", split: 90, swept: 2 },
   },
   modes: "light",
   buttons: [
@@ -35003,7 +35046,11 @@ const it_ = define({
   clock: { unit: "s", step: 0.1, pace: () => 1 },
   still: (p) => (single(p) ? 4000 / p.rate + look(p.rate).flight + 0.7 : 0.2),
   simulate: (p, more) => new Bench(p, more),
-  readings: ({ share: expected, n, through, measured, error }, p) => ({ share: expected, ...(single(p) ? { n, through, measured, error } : {}) }),
+  readings: ({ share: expected, n, through, measured, error, both, seen }, p) => ({
+    share: expected,
+    ...(both ? { ahead: seen[0].share, aside: seen[1].share } : {}),
+    ...(single(p) ? { n, through, measured, error, ...(both ? { "counted ahead": seen[0].count, "counted aside": seen[1].count } : {}) } : {}),
+  }),
 
   pictures: {
     stage: canvas(draw, {
@@ -35011,16 +35058,16 @@ const it_ = define({
       low: -0.3,
       high: 1.2,
       hand,
-      label: "A lamp sends light through a row of round filters and wave plates to a detector. The light is drawn as a wave that each filter makes smaller, or as single photons that go on whole or stop. Beside it, a ball on which each state of polarisation is a point. Arrow keys turn the view. Press 1 to 5 to take hold of a piece: the left and right arrow keys then turn it, Enter changes what it is, and Escape lets go.",
+      label: "A lamp sends light through a row of round filters and wave plates to a detector. The light is drawn as a wave that each filter makes smaller, or as single photons that go on whole or stop. Beside it, a ball on which each state of polarisation is a point. Arrow keys turn the view. Press 1 to 5 to take hold of a piece, or 6 for the beam splitter: the left and right arrow keys then turn it, Enter changes what it is, and Escape lets go.",
     }),
     chart: canvas(chart, { label: "The share of the light that gets through, against the angle of one piece or the number of filters" }),
   },
 
   sound: {
-    says: "With single photons, each one that is drawn ticks when it reaches the detector, always equally loud, because a click is a whole photon or nothing. Those that a filter stops are silent, and so is a bright beam.",
-    hear: ({ frame, params, t }, was) => (single(params) ? frame.latest.flatMap(({ at, stop, flight, size }) => {
+    says: "With single photons, each one that is drawn ticks when it reaches the detector, always equally loud, because a click is a whole photon or nothing. With a beam splitter the bucket aside ticks lower. Those that a filter stops are silent, and so is a bright beam.",
+    hear: ({ frame, params, t }, was) => (single(params) ? frame.latest.flatMap(({ at, stop, way, flight, size }) => {
       const end = at + flight;
-      return stop !== null || end <= was.t || end > t ? [] : [{ body: "tick", pitch: 900, seconds: 0.12, loud: 0.3 * size, side: 0.5, t: end }];
+      return stop !== null || end <= was.t || end > t ? [] : [{ body: "tick", pitch: way ? 600 : 900, seconds: 0.12, loud: 0.3 * size, side: way ? -0.5 : 0.5, t: end }];
     }) : []),
   },
   words: [
@@ -35028,17 +35075,20 @@ const it_ = define({
     "The shares are the same in both pictures, and Maxwell's equations explain all of them. So three filters by themselves do not prove quantum mechanics, though that is often said. Photons are needed for something else: a photon arrives whole or not at all, and never an eighth of one.",
   ],
   tell: (frame, p) => {
-    const { share: expected, n, passed, measured, error, states } = frame;
+    const { share: expected, n, passed, measured, error, states, both, seen } = frame;
     const row = rowOf(p);
     const photons = single(p);
     // Names and lines of one length whatever the angles and the counts are, so that nothing moves up or down while a hand turns a piece.
     const name = ({ i, kind }) => `After ${kind === "filter" ? "filter" : "plate"} ${i}`;
     const left = (k) => (photons ? count(passed[k]) : percent(states[k + 1][0]));
-    const counted = photons ? [["Photons", count(n)], ["Expected", percent(expected)], ["Error so far", n > 9 ? `± ${(100 * error).toFixed(1)}%` : "–"]] : [];
+    const counted = [
+      ...(both ? [["Ahead", photons ? count(seen[0].count) : percent(seen[0].share)], ["Aside", photons ? count(seen[1].count) : percent(seen[1].share)]] : []),
+      ...(photons ? [["Photons", count(n)], ...(both ? [["Expect ahead", percent(seen[0].share)], ["Expect aside", percent(seen[1].share)]] : [["Expected", percent(expected)], ["Error so far", n > 9 ? `± ${(100 * error).toFixed(1)}%` : "–"]])] : []),
+    ];
     return {
       story: story(p, frame),
       figure: photons ? [n > 9 ? percent(measured) : "–", "of photons got through"] : [percent(expected), "of the light gets through"],
-      key: frame.curve ? `${frame.curve.of === "steps" ? "Against the number of filters in between" : `What turning piece ${frame.curve.i} would do`}. ${photons ? "Line: expected. Dot: counted so far, with its error." : "Dot: as it is now."}` : "",
+      key: frame.curve ? `${frame.curve.of === "steps" ? "Against the number of filters in between" : `What turning ${frame.curve.i === SPLITTER ? "the splitter" : `piece ${frame.curve.i}`} would do`}${both ? ", ahead and aside" : ""}. ${photons ? `${both ? "Lines" : "Line"}: expected. ${both ? "Dots: counted so far, with their errors." : "Dot: counted so far, with its error."}` : `${both ? "Dots" : "Dot"}: as it is now.`}` : "",
       rows: [
         ...(own(p) ? row.map((it, k) => [name(it), left(k)]) : [["Filters", String(row.length)], ["Each step", degrees(90 / (p.steps + 1))], ["After the first", left(0)], ["After the last", left(row.length - 1)]]),
         ...counted,
@@ -35051,6 +35101,7 @@ const it_ = define({
     ["What the middle filter shows in any case", "That a filter is no sieve. A sieve picks out what was there before, and one more sieve never lets more through. The middle filter changes the light: what comes out is polarised along it, whatever went in. In the photon picture that is a measurement that leaves its answer behind as the new state. The lab “Stern–Gerlach” shows the same with spins, where “Scramble it” is the middle filter. An angle between magnets there counts half as much: 90° does what 45° does here."],
     ["What no wave can explain", "Two photons that share one state, each with a filter of its own far from the other. How often they agree is more than Maxwell's waves, or any answers fixed in advance, can give. The lab “Bell test” counts such pairs."],
     ["The wave plates", "A wave plate is a slice of crystal in which light that swings along one axis, the slow one, is held back against light along the other, the fast one. A half-wave plate holds it back by half a wave and mirrors the direction at the fast axis: light at φ comes out at 2θ − φ. A quarter-wave plate at 45° to the light makes the field go round in a circle, and then a filter lets half through at any angle. A plate changes the state and asks nothing, so it stops no photon, and what it did can be undone: try “Round, and back again”."],
+    ["The two buckets", "A bucket detector takes in all the light and says how much, or that a photon came. It is blind to polarisation. A polarising beam splitter, two prisms with a thin coating between them, sorts the light for it: what is polarised one way goes ahead, and what is polarised across that goes aside. A filter says yes or loses the photon; here each answer has a bucket of its own, and no photon is lost. The two never click for the same photon. This is how laboratories measure polarisation, though most leave the splitter alone and turn the light instead, with a half-wave plate at half the angle."],
     ["The ball", "Every state of polarisation is a point on the Poincaré sphere. Round its equator are the directions, at its poles the two circular states, and unpolarised light is in the middle. For one photon the same ball is the Bloch sphere of its state. An angle there is twice the angle on the bench: 0° and 90°, which exclude each other, stand at opposite ends, and after 180° a filter is back where it was. A filter takes the state to the point of its own axis, dashed here. A plate turns the ball about its fast axis, along a full line."],
     ["Which way round", "↺ means that the field goes anticlockwise for someone who faces the light, and it is at the top of the ball. Such a photon carries the spin +ħ along its flight, so particle physics calls it right-handed. Most books on optics call the same light left-handed. That is why this lab uses arrows and neither word."],
     ["Angles and lines", "Angles go anticlockwise from the horizontal for someone who faces the light, as this view does. The lines on a filter are the direction that it lets through. In a wire grid or a plastic sheet the wires or molecules run across that."],
@@ -35060,13 +35111,16 @@ const it_ = define({
 });
 
 // --- the scene ----------------------------------------------------------------------------------------------------------------------
+const ARM = 1.9; // from the beam splitter to each of its two buckets
 const FIRST = 2; // from the lamp to the first piece, whose radius is 1
 const GAP = 2.2; // from one piece to the next
+const FACE = 0.55; // half the side of each of two buckets
+const CUBE = 0.42; // half the side of the beam splitter
 const LENGTH = 1.1; // of the drawn wave
 const HIGH = 0.86; // the field of the light as it starts out
 /** Where everything stands along the light: the places that show, and the end. With hands there is an empty place to fill after the last piece. */
 function layout(p, hands, small = false) {
-  const AFTER = small ? 2.3 : 1.7; // from the last piece to the detector, and further where the words have less room
+  const AFTER = small ? (two(p) ? 2.9 : 2.3) : 1.7; // from the last piece to the detector, and further where the words have less room
   if (!own(p)) {
     const row = rowOf(p);
     const gap = Math.min(GAP, 9 / (row.length - 1));
@@ -35096,42 +35150,61 @@ function draw(c, state) {
   const ball = stacked ? Math.min((bottom - top) * 0.16, w * 0.24) : Math.min((bottom - top) * 0.3, w * 0.1);
   const centre = stacked ? [w / 2, bottom - ball * 1.2 - 24] : [w - gutter - ball * 1.35, (top + bottom) / 2 + 4];
   const under = small ? 46 : 42; // room for the words below a piece
+  const lines = 2 * (small ? 15.5 : 18) + 14; // for the words over the bucket aside
   const box = [gutter, top, stacked ? w - gutter : centre[0] - ball * 1.45, stacked ? centre[1] - ball * 1.35 - 24 : bottom];
   const { spots, end } = layout(params, hands, small);
-  const middle = end / 2;
+  const last = two(params) ? end + ARM : end;
+  const middle = last / 2;
+  // The arm for the light that goes aside: along the direction that the splitter lets ahead, so that the field in it lies across both.
+  const [ay, az] = axisOf(params.split);
+  const aside = (x, y = 0, z = 0) => [end, (x - end) * ay + y, (x - end) * az + z];
 
   // Turned, and as large as the space allows with room for the words under each piece.
   const flat = new Globe(angle, [0, 0], 1);
   const rim = Array.from({ length: 16 }, (_, i) => [1.12 * Math.cos((i * Math.PI) / 8), 1.12 * Math.sin((i * Math.PI) / 8)]);
-  const seen = [flat.put([-0.35 - middle, 0, 0]), ...[...spots.map(({ x }) => x), end].flatMap((x) => rim.map(([y, z]) => flat.put([x - middle, y, z])))];
+  const corners = two(params) ? [[-FACE, -FACE], [FACE, -FACE], [FACE, FACE], [-FACE, FACE]].flatMap(([p, q]) => [[last, p, q], [end + p, ...aside(last, -q * az, q * ay).slice(1)]]) : [];
+  const seen = [[-0.35, 0, 0], ...corners, ...[...spots.map(({ x }) => x), end].flatMap((x) => rim.map(([y, z]) => [x, y, z]))].map(([x, y, z]) => flat.put([x - middle, y, z]));
   const [xs, ys] = [0, 1].map((k) => [Math.min(...seen.map((q) => q[k])), Math.max(...seen.map((q) => q[k]))]);
+  const above = two(params) && flat.put(aside(last))[1] < flat.put([last, 0, 0])[1]; // its words where the other bucket's are not
+  if (above) box[1] += lines;
   const scale = Math.min((box[2] - box[0]) / (xs[1] - xs[0]), (box[3] - box[1] - under) / (ys[1] - ys[0]));
   const eye = new Globe(angle, [(box[0] + box[2]) / 2 - (scale * (xs[0] + xs[1])) / 2, (box[1] + box[3] - under) / 2 - (scale * (ys[0] + ys[1])) / 2], scale);
   const put = (x, y = 0, z = 0) => eye.put([x - middle, y, z]);
-  const scene = { eye, middle, spots, small, chips: [], ball: { centre, radius: ball } };
+  const scene = { eye, middle, spots: two(params) ? [...spots, { i: SPLITTER, kind: "splitter", k: -1, x: end }] : spots, small, chips: [], ball: { centre, radius: ball } };
 
   const fields = [];
-  frame.states.forEach((s, k) => fields.push(field(s, fields[k - 1], scene.spots.find((it) => it.k === k - 1 && it.kind !== "none"))));
+  frame.states.forEach((s, k) => fields.push(field(s, fields[k - 1], spots.find((it) => it.k === k - 1 && it.kind !== "none"))));
   const pieces = spots.filter(({ kind }) => kind !== "none");
   const edges = [0, ...pieces.map(({ x }) => x), end];
   const parts = [];
   edges.slice(1).forEach((to, k) => {
-    parts.push(() => (single(params) ? packets(c, state, { put, edges, k, fields, end }) : beam(c, state, { put, from: edges[k], to, k, fields })));
-    if (k < pieces.length) parts.push(() => pieceAt(c, state, pieces[k], { put, end, crowded: !own(params) && pieces.length > 8 }));
+    parts.push(() => stretch(c, state, { put, from: edges[k], to, s: frame.states[k], J: fields[k], last, goes: ({ stop }) => stop === null || stop >= k }));
+    if (k < pieces.length) parts.push(() => pieceAt(c, state, pieces[k], { put, end: last, crowded: !own(params) && pieces.length > 8 }));
   });
+  const buckets = [{ way: 0, at: (p, q) => put(last, p, q), seen: frame.seen[0] }];
+  if (two(params)) {
+    buckets.push({ way: 1, at: (p, q) => put(...aside(last, -q * az, q * ay).map((v, i) => v + (i ? 0 : p))), seen: frame.seen[1] });
+    parts.push(() => splitter(c, state, { put, x: end, ay, az }));
+    frame.both.forEach((s, way) => parts.push(() => stretch(c, state, {
+      put: way ? (...at) => put(...aside(...at)) : put, from: end, to: last, s, J: field(s, fields.at(-1), { angle: params.split + 90 * way }), last, goes: (it) => it.stop === null && it.way === way,
+    })));
+  }
   if (hands) for (const it of spots.filter(({ kind }) => kind === "none")) parts.push(() => emptyAt(c, state, it, { put, scale }));
-  parts.push(() => detector(c, state, { put, end }));
-  polyline(c, [put(0), put(end)], theme.line, 1);
+  for (const it of buckets) parts.push(() => bucket(c, state, it));
+  polyline(c, [put(0), put(last)], theme.line, 1);
+  if (two(params)) polyline(c, [put(end), put(...aside(last))], theme.line, 1);
   glow(c, ...put(0), small ? 16 : 26, theme);
   for (const part of eye.back[0] < 0 ? parts.reverse() : parts) part();
-  lettering(c, state, { put, spots, end, scale, scene, eye });
+  lettering(c, state, { put, spots, end, last, buckets, above, scale, scene, eye });
   sphere(c, state, { centre, ball, stacked, small });
   if (hands) keep.scene = scene;
 }
 
+/** Some of the way: from one piece to the next, or from the beam splitter to a bucket. `s` is the light there, `J` its field and `goes` says whether a photon gets there. */
+const stretch = (c, state, it) => (single(state.params) ? packets : beam)(c, state, it);
+
 /** A stretch of the bright beam: its polarised part as one wave, with the field drawn out from the middle, and the rest as four at once. */
-function beam(c, { frame, theme, t, w }, { put, from, to, k, fields }) {
-  const s = frame.states[k];
+function beam(c, { theme, t, w }, { put, from, to, s, J: main }) {
   const polarised = degree(s);
   const wave = (J, x) => {
     const a = 2 * Math.PI * (x / LENGTH - t / TURN);
@@ -35148,23 +35221,22 @@ function beam(c, { frame, theme, t, w }, { put, from, to, k, fields }) {
   }
   if (polarised * s[0] < 1e-5) return;
   const colour = tint(theme, s);
-  const J = fields[k];
   c.save();
   c.globalAlpha = 0.45;
   for (let i = Math.ceil((from * 10) / LENGTH + 1e-9); (i * LENGTH) / 10 < to; i++) {
     const x = (i * LENGTH) / 10;
-    polyline(c, [put(x), put(x, ...wave(J, x))], colour, 1);
+    polyline(c, [put(x), put(x, ...wave(main, x))], colour, 1);
   }
   c.restore();
-  polyline(c, line(J), colour, w < 620 ? 1.6 : 2.4);
+  polyline(c, line(main), colour, w < 620 ? 1.6 : 2.4);
 }
 
-/** The photons that are in one stretch of the row: short waves of full height, each with the polarisation that it has there. */
-function packets(c, { frame, theme, t, w }, { put, edges, k, fields, end }) {
-  for (const { at, stop, flight, size: small } of frame.latest) {
-    const x = ((t - at) / flight) * end;
-    if (x < edges[k] || x >= edges[k + 1] || (stop !== null && k > stop)) continue;
-    const s = frame.states[k];
+/** The photons that are in one stretch: short waves of full height, each with the polarisation that it has there. */
+function packets(c, { frame, theme, t, w }, { put, from, to, s, J: main, last, goes }) {
+  for (const it of frame.latest) {
+    const small = it.size;
+    const x = ((t - it.at) / it.flight) * last;
+    if (x < from || x >= to || !goes(it)) continue;
     const size = Math.sqrt(Math.max(s[0] * degree(s), 1e-30));
     const shape = (J) => Array.from({ length: 61 }, (_, i) => {
       const d = small * (-0.9 + 0.03 * i);
@@ -35174,7 +35246,7 @@ function packets(c, { frame, theme, t, w }, { put, edges, k, fields, end }) {
     });
     const polarised = degree(s);
     if (polarised < 0.99) for (const angle of [0, 45, 90, 135]) polyline(c, shape(axisOf(angle).map((v) => [v * Math.sqrt(1 - polarised), 0])), theme.veil(0.55), 1);
-    if (polarised > 0.01) polyline(c, shape(fields[k].map((z) => z.map((v) => (v / size) * Math.sqrt(polarised)))), tint(theme, s), w < 620 ? 1.6 : 2.2);
+    if (polarised > 0.01) polyline(c, shape(main.map((z) => z.map((v) => (v / size) * Math.sqrt(polarised)))), tint(theme, s), w < 620 ? 1.6 : 2.2);
     disc(c, ...put(x), (w < 620 ? 3 : 4.5) * small, theme.strong);
   }
 }
@@ -35229,20 +35301,38 @@ function emptyAt(c, { theme, keep }, { x, i }, { put, scale }) {
   const r = Math.min(0.16 * scale, 9);
   for (const [dx, dy] of [[r, 0], [0, r]]) polyline(c, [[px - dx, py - dy], [px + dx, py + dy]], hot ? theme.strong : theme.soft, 2);
 }
-function detector(c, { frame, params, theme, t }, { put, end }) {
-  const face = [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8], [-0.8, -0.8]].map(([y, z]) => put(end, y, z));
-  const clicked = single(params) ? Math.max(0, ...frame.latest.filter(({ stop }) => stop === null).map(({ at, flight }) => t - at - flight).filter((age) => age >= 0).map((age) => 1 - age / 0.35)) : 0;
+/** The cube of two prisms, turned with the direction that it lets ahead. The coating between them sends the rest aside. */
+function splitter(c, { params, theme, hands, keep }, { put, x, ay, az }) {
+  const hot = hands && (keep.held?.i ?? keep.over ?? keep.pick) === SPLITTER;
+  const at = (p, q, r) => put(x + CUBE * p, CUBE * (q * ay - r * az), CUBE * (q * az + r * ay)); // along the light, along the arm and across both
+  const coating = [at(-1, -1, -1), at(1, 1, -1), at(1, 1, 1), at(-1, -1, 1)];
+  c.beginPath();
+  coating.forEach((q, i) => c[i ? "lineTo" : "moveTo"](...q));
+  c.closePath();
+  c.fillStyle = theme.veil(0.16);
+  c.fill();
+  polyline(c, [...coating, coating[0]], theme.veil(0.5), 1);
+  const line = hot ? theme.strong : theme.veil(0.7);
+  for (const r of [-1, 1]) polyline(c, [at(-1, -1, r), at(1, -1, r), at(1, 1, r), at(-1, 1, r), at(-1, -1, r)], line, hot ? 2 : 1.3);
+  for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) polyline(c, [at(p, q, -1), at(p, q, 1)], line, hot ? 2 : 1.3);
+  if (hands) disc(c, ...at(0, -1.25, 0), hot ? 7 : 5, hot ? theme.strong : theme.paper, theme.strong, 1.5); // to turn it by
+}
+/** A bucket detector, brighter the more light it gets, or lit for a moment by each photon. */
+function bucket(c, { frame, params, theme, t }, { way, at, seen }) {
+  const side = two(params) ? FACE : 0.8;
+  const face = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([p, q]) => at(side * p, side * q));
+  const clicked = Math.max(0, ...frame.latest.filter((it) => it.stop === null && it.way === way).map((it) => t - it.at - it.flight).filter((age) => age >= 0).map((age) => 1 - age / 0.35));
   c.beginPath();
   face.forEach((q, i) => c[i ? "lineTo" : "moveTo"](...q));
   c.closePath();
   c.fillStyle = theme.sheer(0.55);
   c.fill();
-  c.fillStyle = theme.veil(0.06 + 0.9 * (single(params) ? clicked : frame.share));
+  c.fillStyle = theme.veil(0.06 + 0.9 * (single(params) ? clicked : seen.share));
   c.fill();
   polyline(c, face, theme.strong, 2);
 }
 
-function lettering(c, { frame, params, theme, hands, keep, w }, { put, spots, end, scale, scene, eye }) {
+function lettering(c, { frame, params, theme, hands, keep, w }, { put, spots, end, last, buckets, above, scale, scene, eye }) {
   const { small } = scene;
   const size = small ? 11.5 : 14;
   const photons = single(params);
@@ -35255,6 +35345,17 @@ function lettering(c, { frame, params, theme, hands, keep, w }, { put, spots, en
     c.fillStyle = style;
     c.fillText(text, x, y + i * (size + 4));
   });
+  /** A name that can be pressed. */
+  const chip = (i, name, [x, y]) => {
+    c.font = `600 ${size}px ${SANS}`;
+    const wide = Math.max(c.measureText(name).width + 14, 44);
+    const box = [x - wide / 2, y - size - 5, wide, size + 13];
+    scene.chips.push({ i, box });
+    if (keep.chip !== i) return;
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 1;
+    c.strokeRect(...box);
+  };
   c.textAlign = "center";
   c.textBaseline = "alphabetic";
   const left = (k) => (photons ? count(frame.passed[k]) : percent(frame.states[k + 1][0])) + (small ? "" : photons ? " pass" : " left");
@@ -35268,22 +35369,23 @@ function lettering(c, { frame, params, theme, hands, keep, w }, { put, spots, en
       const name = small ? SHORT[it.kind].split(" ")[0] : `${SHORT[it.kind]} ${degrees(it.angle)}`;
       write([x, y], [[name, theme.ink], ...(small ? [[degrees(it.angle), theme.ink]] : []), [left(it.k), theme.soft]]);
       if (!hands) continue;
-      const wide = Math.max(c.measureText(name).width + 14, 44);
-      const chip = [x - wide / 2, y - size - 5, wide, size + 13];
-      scene.chips.push({ i: it.i, box: chip });
-      if (keep.chip === it.i) {
-        c.strokeStyle = theme.strong;
-        c.lineWidth = 1;
-        c.strokeRect(...chip);
-      }
+      chip(it.i, name, [x, y]);
     }
   } else {
     const ends = [spots[0], spots.at(-1)];
     ends.forEach((it) => write(below(it.x, 1.12), [[`Filter ${degrees(it.angle)}`, theme.ink], [left(it.k), theme.soft]]));
   }
-  const of = [count(frame.through), `of ${count(frame.n)}`];
-  const seen = !photons ? [percent(frame.share)] : small ? of : [of.join(" ")];
-  write(below(end, 0.95), [["Detector", theme.ink], ...seen.map((it) => [it, theme.strong])]);
+  const says = ({ share: expected, count: k }) => (!photons ? [percent(expected)] : small ? [count(k), `of ${count(frame.n)}`] : [`${count(k)} of ${count(frame.n)}`]).map((it) => [it, theme.strong]);
+  const name = two(params) ? (small ? "Split" : "Splitter") : "Detector";
+  const spot = below(end, two(params) ? 0.8 : 0.95);
+  write(spot, [[name, theme.ink], ...(two(params) ? [] : says(frame.seen[0]))]);
+  if (hands) chip(SPLITTER, name, spot);
+  if (two(params)) {
+    write(below(last, 0.65), [[degrees(params.split), theme.ink], ...says(frame.seen[0])]);
+    const words = [[degrees(turned(params.split + 90)), theme.ink], ...says(frame.seen[1])];
+    const rim = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => buckets[1].at(FACE * p, FACE * q)[1]);
+    write([buckets[1].at(0, 0)[0], above ? Math.min(...rim) - 10 - (words.length - 1) * (size + 4) : Math.max(...rim) + (small ? 16 : 20)], words);
+  }
   const [x, y] = below(0, 0.95);
   write([x, y], [[photons ? "Photons" : "Lamp", theme.soft]]);
   c.textAlign = "left";
@@ -35307,6 +35409,11 @@ function sphere(c, { frame, params, theme, keep, ratio, w }, { centre: [x, y], b
     const n = 40;
     polyline(c, Array.from({ length: n + 1 }, (_, i) => globe.put(plate([1, ...from], { angle: piece.angle, delay: (piece.delay * i) / n }).slice(1))), theme.strong, 2);
   });
+  if (two(params)) { // the two states that the beam splitter tells apart, at opposite ends
+    const ends = [0, 90].map((more) => light("linear", params.split + more).slice(1));
+    polyline(c, ends.map((p) => globe.put(p)), theme.strong, 1.5, [1, 4]);
+    for (const p of ends) disc(c, ...globe.put(p), small ? 4 : 5, theme.paper, theme.strong, 2);
+  }
   points.forEach((p, k) => p && disc(c, ...globe.put(p), small || !own(params) ? 3 : 4, globe.near(p) ? theme.strong : theme.soft, theme.paper, 1));
   const last = points.findLast(Boolean);
   if (last && Math.hypot(...last) > 0.02) polyline(c, [[x, y], globe.put(last)], theme.strong, 2.5);
@@ -35320,25 +35427,31 @@ function sphere(c, { frame, params, theme, keep, ratio, w }, { centre: [x, y], b
   c.textAlign = "left";
 }
 
-function chart(c, { frame: { curve, measured, error, n, share: now }, params, theme, w, h }) {
+function chart(c, { frame: { curve, seen, both, n }, params, theme, w, h }) {
   if (!curve) return;
   const [left, right, top, bottom] = [42, w - 10, 8, h - 34];
   const steps = curve.of === "steps";
   const counted = single(params) && n > 9;
-  const most = Math.max(...curve.points.map(([, v]) => v), counted ? Math.min(measured + error, 0.98) : 0, 0.02); // the first few photons can be far from the curve
+  const most = Math.max(...curve.points.flatMap(([, ...shares]) => shares), ...(counted ? seen.map(({ measured, error }) => Math.min(measured + error, 0.98)) : []), 0.02); // the first few photons can be far from the curve
   const high = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.5, 0.75, 1].find((v) => v >= most * 1.02) ?? 1;
   const [x, y] = [(v) => left + (v / (steps ? TRIED : 180)) * (right - left), (v) => bottom - (v / high) * (bottom - top)];
   axes(c, theme, [left, top, right - left, bottom - top], {
-    bottom: { at: x, ticks: steps ? even(0, TRIED, 5) : [0, 45, 90, 135, 180].map((v) => [v, `${v}°`]), name: steps ? "filters in between" : `angle of piece ${curve.i}` },
+    bottom: { at: x, ticks: steps ? even(0, TRIED, 5) : [0, 45, 90, 135, 180].map((v) => [v, `${v}°`]), name: steps ? "filters in between" : curve.i === SPLITTER ? "angle of the splitter" : `angle of piece ${curve.i}` },
     left: { at: y, ticks: even(0, high, 4).map(([v]) => [v, `${+(100 * v).toFixed(1)}%`]) },
   });
-  const line = curve.points.map(([a, v]) => [x(a), y(v)]);
-  if (steps) for (const q of line) disc(c, ...q, 2, theme.soft);
-  polyline(c, line, theme.soft, steps ? 1 : 1.8);
-  if (counted) {
-    polyline(c, [[x(curve.at), y(Math.max(measured - error, 0))], [x(curve.at), y(Math.min(measured + error, high))]], theme.strong, 2);
-    disc(c, x(curve.at), y(Math.min(measured, high)), 4, theme.strong);
-  } else if (!single(params)) disc(c, x(curve.at), y(now), 5, theme.strong);
+  curve.points[0].slice(1).forEach((_, way) => {
+    const line = curve.points.map((q) => [x(q[0]), y(q[1 + way])]);
+    const colour = both ? tint(theme, light("linear", params.split + 90 * way)) : theme.soft;
+    if (steps) for (const q of line) disc(c, ...q, 2, colour);
+    polyline(c, line, colour, steps ? 1 : 1.8);
+  });
+  seen.forEach(({ share: now, measured, error }, way) => {
+    const colour = both ? tint(theme, light("linear", params.split + 90 * way)) : theme.strong;
+    if (counted) {
+      polyline(c, [[x(curve.at), y(Math.max(measured - error, 0))], [x(curve.at), y(Math.min(measured + error, high))]], theme.strong, 2);
+      disc(c, x(curve.at), y(Math.min(measured, high)), 4, colour, both ? theme.strong : null);
+    } else if (!single(params)) disc(c, x(curve.at), y(now), 5, colour, both ? theme.strong : null);
+  });
 }
 return { default: it_, look, rowOf };
 })();

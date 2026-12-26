@@ -10,7 +10,7 @@ import { defaults } from "../../../demos/kit/define.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { randomFrom } from "../../../demos/kit/run.js";
 import demo, { look, rowOf } from "../../../demos/polarisers.js";
-import { Photons, chance, degree, field, filter, ladder, light, plate, share, stages, through } from "../../../demos/parts/polarisers.js";
+import { Photons, chance, degree, field, filter, ladder, light, plate, share, split, stages, through } from "../../../demos/parts/polarisers.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const alike = (a, b, tolerance = 1e-12, words = "") => a.forEach((v, k) => near(v, b[k], tolerance, `${words} [${k}]`));
@@ -165,14 +165,44 @@ test("a higher rate looks it: the photons fly faster and closer together, and a 
   near(it.frame.n, sent, 2);
 });
 
+test("a beam splitter sorts the light by its field and loses none, and every photon that comes to it clicks in one of the two buckets", () => {
+  for (let i = 0; i < 100; i++) {
+    const v = [[random() - 0.5, random() - 0.5], [random() - 0.5, random() - 0.5]];
+    const angle = 180 * random();
+    const ways = split(measured(v), angle);
+    ways.forEach((s, way) => alike(s, measured(by(onto(across(angle + 90 * way), [1, 0]), v))));
+    near(ways[0][0] + ways[1][0], power(v), 1e-12);
+  }
+  const row = { light: "photons", detector: "two", rate: 4000, piece2: "half", angle2: 15, piece3: "none", split: 90 }; // light at 30°
+  const it = run("polarisers", row, { seed: 4 });
+  it.seek(20);
+  const { seen, both, through, n } = it.frame;
+  near(both[0][0], 1 / 8, 1e-12);
+  near(both[1][0], 3 / 8, 1e-12);
+  assert.equal(seen[0].count + seen[1].count, through);
+  seen.forEach((it) => near(it.count / n, it.share, 5 * it.error));
+  assert.equal(it.frame.latest.filter(({ stop, way }) => stop !== null && way).length, 0);
+  const sure = run("polarisers", { ...row, angle2: 45 }, { seed: 4 });
+  sure.seek(20);
+  assert.equal(sure.frame.seen[1].count, 0, "light along the splitter's own angle all goes ahead");
+  // One bucket gives the same photons as before the splitter was there to be chosen.
+  const bucket = run("polarisers", { ...row, detector: "one" }, { seed: 4 });
+  bucket.seek(20);
+  assert.equal(bucket.frame.seen.length, 1);
+  assert.equal(bucket.frame.seen[0].count, bucket.frame.through);
+  const { curve } = run("polarisers", { ...row, swept: 6 }).frame;
+  assert.deepEqual([curve.i, curve.at], [6, 90]);
+  for (const [angle, ahead, aside] of curve.points) near(ahead + aside, 1 / 2, 1e-12, angle);
+});
+
 test("the numbers keep their places while a hand turns a piece", () => {
-  const lines = (light, angle2, t) => {
-    const it = run("polarisers", { light, angle2 }, { seed: 1 });
+  const lines = (light, angle2, t, detector = "one") => {
+    const it = run("polarisers", { light, angle2, detector, split: angle2 }, { seed: 1 });
     it.seek(t);
     const { rows, figure } = demo.tell(it.frame, it.params);
     return [figure[1], ...rows.map(([name]) => name)];
   };
-  for (const light of ["wave", "photons"]) for (const angle of [0, 2.5, 90, 177.5]) for (const t of [0, 40]) assert.deepEqual(lines(light, angle, t), lines(light, 45, 40));
+  for (const light of ["wave", "photons"]) for (const angle of [0, 2.5, 90, 177.5]) for (const t of [0, 40]) for (const end of ["one", "two"]) assert.deepEqual(lines(light, angle, t, end), lines(light, 45, 40, end));
 });
 
 test("the chart has room for what was counted, also when the first few photons are far from the curve", () => {
@@ -284,5 +314,19 @@ test("a hand turns a piece, changes it by its name, fills an empty place and tur
   press("Put a filter between");
   await view.settled();
   assert.deepEqual([view.params.piece2, view.params.angle2], ["filter", 45]);
+  const named = async (i) => {
+    const [x, y, w, tall] = scene().chips.find((it) => it.i === i).box;
+    await drag([x + w / 2, y + tall / 2]);
+  };
+  await named(6);
+  assert.equal(view.params.detector, "two", "a press on the detector's name puts the beam splitter there");
+  await drag(on(6, 90, 0.7), on(6, 110, 0.7), on(6, 130, 0.7));
+  assert.deepEqual([view.params.split, view.params.swept], [130, 6]);
+  await key("6");
+  await key("ArrowRight");
+  assert.equal(view.params.split, 127.5);
+  await key("Escape");
+  await named(6);
+  assert.equal(view.params.detector, "one");
   view.destroy();
 });

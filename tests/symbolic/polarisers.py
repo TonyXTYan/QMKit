@@ -78,6 +78,12 @@ check("light that goes round gets through any filter by half", behind(axis(th), 
 check("a second plate at 90 degrees to the first undoes it, but for a common phase", plate.subs(th, th + pi / 2) * plate - exp(I * de) * sp.eye(2))
 check("a half-wave plate at 45 degrees between crossed filters loses nothing", behind(axis(pi / 2), plate.subs({de: pi, th: pi / 4}) * axis(0)) - 1)
 
+# The beam splitter: ahead what is polarised along theta, aside what is polarised across it.
+ahead, aside = behind(axis(th), J), behind(axis(th + pi / 2), J)
+check("the two ways out of the beam splitter add up to all that came", ahead + aside - S[0])
+check("and differ by the part of the point along n", ahead - aside - along)
+check("a half-wave plate at half the angle does what turning the splitter does", plate.subs(de, pi).H * axis(ph) - axis(2 * th - ph))
+
 # Which way round, and the hue.
 field = lambda j: Matrix([sp.re(sp.expand(z * exp(-I * wt), complex=True)) for z in j])
 check("(1, i)/sqrt 2 turns from the horizontal to the vertical as time goes on", field(left) - axis(wt) / sqrt(2))
