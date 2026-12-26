@@ -962,6 +962,12 @@ export function load(bytes) {
     },
     fix: (v, answer) => Array.from(call(OP.teleport, 1, arrowOf(v), answer)),
     fidelity: (quality = 1) => one(OP.teleport, 2, quality),
+    intact: (quality = 1, qubits = 1) => one(OP.teleport, 3, quality, qubits),
+    register: (psi, answers) => halves(call(OP.teleport, 5, answers.length, xs(answers), ...complexParts(psi))),
+    swap(first = 1, second = 1) {
+      const out = Array.from(call(OP.teleport, 4, first, second));
+      return [0, 3, 6, 9].map((i) => out.slice(i, i + 3));
+    },
   });
 
   // --- Bragg pulses ---

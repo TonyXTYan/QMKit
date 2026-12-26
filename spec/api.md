@@ -702,6 +702,9 @@ $|00\rangle + |11\rangle$, 1 for $|00\rangle - |11\rangle$, 2 for $|01\rangle + 
 | `arrows(v, quality=1)` | Bob's arrow after each answer, before he does anything: $\texttt{quality}\cdot v$, turned half round about nothing, z, x or y. They add up to zero, so without the answer his qubit says nothing |
 | `fix(v, answer)` | the same half turn again, which is what Bob does when he hears the answer |
 | `fidelity(quality=1)` | how well the state that arrives matches a pure one that was sent, $(1 + \texttt{quality})/2$. Measuring and telling reaches 2/3, so a pair is of use from `quality = 1/3` |
+| `register(psi, answers)` | $n$ qubits sent one by one, each with a pair and an answer of its own: Bob's $2^n$ amplitudes before he does anything, up to a phase of the whole. `answers[0]` belongs to the first qubit, which is the first binary digit of an amplitude's number. $\sigma$ being 1, $\sigma_z$, $\sigma_x$ and $\sigma_y$ for the four answers, this is $(\sigma_{a_1}\otimes\sigma_{a_2}\otimes\ldots)\psi$, so the same call undoes it. `psi` need not be normalised, and may hold an entangled state |
+| `intact(quality=1, qubits=1)` | the chance that so many pairs all do what perfect ones do, $((1 + 3\cdot\texttt{quality})/4)^\texttt{qubits}$. No state of a register arrives with a lower fidelity |
+| `swap(first=1, second=1)` | entanglement swapping: two pairs of these qualities, and a measurement of one half of each together. A row for each answer with $\langle\sigma_x\sigma_x\rangle$, $\langle\sigma_y\sigma_y\rangle$ and $\langle\sigma_z\sigma_z\rangle$ of the other two halves. The rows add up to zero |
 
 ## `bragg`
 

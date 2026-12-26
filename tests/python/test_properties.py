@@ -1,6 +1,7 @@
 """Properties that hold on every track: transforms, solvers and evolution checked against closed forms."""
 
 import cmath
+import itertools
 import math
 
 import numpy as np
@@ -1467,6 +1468,33 @@ def test_teleportation(qm):
         assert (1 + np.dot(noisy, v)) / 2 == pytest.approx(qm.teleport.fidelity(0.6))
     assert qm.teleport.fidelity(1 / 3) == pytest.approx(2 / 3)    # as well as measuring and telling does
     for call in (lambda: qm.teleport.arrows([1, 1, 0]), lambda: qm.teleport.arrows([1, 0]), lambda: qm.teleport.arrows(v, 1.1), lambda: qm.teleport.fix(v, 4), lambda: qm.teleport.fidelity(-0.1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+def test_teleporting_a_register_and_swapping(qm):
+    rng = np.random.default_rng(4)
+    psi = rng.normal(size=16) + 1j * rng.normal(size=16)
+    psi /= np.linalg.norm(psi)
+    seen = np.zeros((16, 16), dtype=complex)
+    for answers in itertools.product(range(4), repeat=4):
+        there = qm.teleport.register(psi, answers)
+        assert np.allclose(qm.teleport.register(there, answers), psi)              # the same half turns again
+        seen += np.outer(there, there.conj()) / 256
+    assert np.allclose(seen, np.eye(16) / 16)                                      # without the bits Bob has nothing
+    pauli = [np.eye(2), np.diag([1, -1]), np.array([[0, 1], [1, 0]]), np.array([[0, -1j], [1j, 0]])]
+    assert np.allclose(qm.teleport.register(psi, [3, 1, 0, 2]), np.kron(np.kron(pauli[3], pauli[1]), np.kron(pauli[0], pauli[2])) @ psi)
+    v = [0.36, 0.48, 0.8]                                                          # one qubit: the arrow turns as `arrows` says
+    one = np.array([np.sqrt(0.9), (0.36 + 0.48j) / 2 / np.sqrt(0.9)])
+    for answer in range(4):
+        a, b = qm.teleport.register(one, [answer])
+        assert np.allclose([2 * (np.conj(a) * b).real, 2 * (np.conj(a) * b).imag, abs(a) ** 2 - abs(b) ** 2], qm.teleport.arrows(v)[answer])
+    both = qm.teleport.swap(0.9, 0.7)
+    assert np.allclose(np.mean(both, axis=0), 0) and np.allclose(np.abs(both), 0.63)   # nothing shows until the runs are sorted
+    assert qm.teleport.intact(1, 12) == 1 and qm.teleport.intact(0, 2) == pytest.approx(1 / 16)
+    assert qm.teleport.fidelity(0.4) == pytest.approx((2 * qm.teleport.intact(0.4) + 1) / 3)       # over all states of one qubit
+    for call in (lambda: qm.teleport.register(psi, [0, 1, 2]), lambda: qm.teleport.register(psi, [0, 1, 2, 4]), lambda: qm.teleport.register([1.0], []), lambda: qm.teleport.intact(0.5, 0),
+                 lambda: qm.teleport.intact(1.5, 1), lambda: qm.teleport.swap(-0.1, 1)):
         with pytest.raises(ValueError):
             call()
 

@@ -400,6 +400,14 @@ def evaluate(qm, func, p):
             return np.real(v) if func.endswith("re") else np.imag(v)
         case "teleport.arrow":
             return qm.teleport.arrows(p["v"], p["quality"])[p["answer"], "xyz".index(p["axis"])]
+        case "teleport.swap":
+            return qm.teleport.swap(p["first"], p["second"])[p["answer"], "xyz".index(p["axis"])]
+        case "teleport.intact":
+            return qm.teleport.intact(p["quality"], p["qubits"])
+        case "teleport.register":
+            z = qm.teleport.register(np.array(p["re"]) + 1j * np.array(p["im"]), p["answers"])
+            z = z[p["at"][0]] * np.conj(z[p["at"][1]])
+            return z.real if p["part"] == "re" else z.imag
         case "bragg.share" | "bragg.turn":
             out = qm.bragg.pulse(p["order"], p["rabi"], p["width"], p["shape"], step=0.005, **{k: p[k] for k in ("zeros", "tones") if k in p}).amplitudes(p["offset"])
             at = dict(zip(out["orders"].tolist(), out["psi"]))

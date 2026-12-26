@@ -214,6 +214,7 @@ def test_hbt_spin_condensate_and_teleport(pair):
             row += [[t.omega, t.length, t.kTc, t.eta, t.chemical(0.4), t.fraction(0.6), t.fraction(1.2), t.fugacity(1.3)], t.scales(7.0), t.cloud(0.6, 2.0), t.core(0.6, 2.0)]
             row += [t.column(d, z, share, 2.0)[part] for share in (0.6, 1.3) for part in ("thermal", "core")]
         row += [qm.teleport.arrows([0.1, -0.5, 0.7], 0.8), qm.teleport.fix([0.1, -0.5, 0.7], 3), qm.teleport.fidelity(0.4)]
+        row += [qm.teleport.register(qm.spin.twisted(7, 0.4), [3, 1, 2]), qm.teleport.swap(0.9, 0.3), [qm.teleport.intact(0.9, 12), qm.teleport.intact()]]
         out.append(row)
     for a, b in zip(*out):
         close(a, b, rtol=1e-10, atol=1e-11)

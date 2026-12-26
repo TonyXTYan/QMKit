@@ -171,6 +171,7 @@ import QMKitChecks.Sums
 import QMKitChecks.Swings
 import QMKitChecks.TableLab
 import QMKitChecks.Teleport
+import QMKitChecks.TeleportRegister
 import QMKitChecks.Textbook
 import QMKitChecks.ThreeBody
 import QMKitChecks.Tones
