@@ -3,7 +3,9 @@
 See core_protocol.md for the thresholds. The locator uses complex samples,
 the stencil uses densities and the trajectory oracle supplies the comparison.
 """
+import subprocess
 import sys
+from pathlib import Path
 from collections import Counter
 from math import pi
 
@@ -61,12 +63,12 @@ def check_time(case, start):
             worst = max(worst, max(abs(r - case.root(t))))
             roots.append(r)
         v = (roots[0] - roots[1])/(2*lag)
-        errors.append(max(abs(v - case.velocity())))
+        errors.append(abs(v - case.velocity()))
     assert worst <= 1e-7, (case.name, worst)
     return errors, worst
 
 
-def trial(case, fitted, h, noise):
+def trial(case, fitted, h, noise, guard_inputs):
     start = np.array([case.x0, case.y0])
     centre, sign = fitted_centre(case.field, start, h) if fitted else (start, case.s)
     assert sign == case.s, case.name
@@ -77,10 +79,22 @@ def trial(case, fitted, h, noise):
     # Worst-case diagonal noise in both axes, with independent corner errors.
     density += noise * np.array([[1, 1, -1], [1, -1, 1], [-1, 1, 1]])
     e = entry_error(*h, case.fourth(), noise, allowance*case.third())
-    return response(stencil(density, *h), e, sign, case.b, TOL)
+    curvature = stencil(density, *h)
+    estimate = response(curvature, e, sign, case.b, TOL)
+    # Check the entry premise even on patches that the guard has refused.
+    exact = 2*np.array([case.A**2, case.A*case.C, case.B**2 + case.C**2])
+    assert np.all(abs(exact - curvature) <= e), (case.name, curvature, exact, e)
+    if guard_inputs is not None:
+        hx, hy = h
+        xxxx, xxxy, xyyy, yyyy = case.fourth()
+        mesh = xxxx*hx**2/12, (xxxy*hx**2 + xyyy*hy**2)/6, yyyy*hy**2/12
+        values = [*h, noise, allowance*case.third(), *mesh, case.b, TOL, *density.flat]
+        flag = int(estimate.status == "accepted")
+        guard_inputs.append(str(flag) + " " + " ".join("%d/%d" % float(v).as_integer_ratio() for v in values))
+    return estimate
 
 
-def run(held_out):
+def run(held_out, guard_inputs=None):
     counts, fine = Counter(), Counter()
     rows = []
     for case in cases(held_out):
@@ -89,11 +103,11 @@ def run(held_out):
             for n in MESHES:
                 h = PERIOD/np.array([n, 2*n])
                 for noise in NOISE:
-                    result = trial(case, fitted, h, noise)
+                    result = trial(case, fitted, h, noise, guard_inputs)
                     counts[result.status] += 1
                     row = dict(case=case.name, sign=case.s, centre="fitted" if fitted else "known",
                                n=n, noise=noise, status=result.status, root_error=root_error,
-                               time_coarse=temporal[0], time_fine=temporal[-1])
+                               time_coarse=max(temporal[0]), time_fine=max(temporal[-1]))
                     if result.status == "accepted":
                         errors = abs(np.array(result.velocity) - case.velocity())
                         assert np.all(errors <= np.array(result.bounds)+1e-10), (row, errors, result.bounds)
@@ -101,7 +115,7 @@ def run(held_out):
                         if n == MESHES[-1] and noise == 0:
                             fine[fitted, case.s] += 1
                             if not fitted:
-                                assert temporal[-1] <= temporal[0]/8 + 1e-9, (row, temporal)
+                                assert np.all(temporal[-1] <= temporal[0]/8 + 1e-9), (row, temporal)
                     rows.append(row)
     for s in (-1, 1):
         assert fine[False, s] >= 2 and fine[True, s] >= 1, fine
@@ -129,7 +143,13 @@ def controls():
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        sys.exit("Run the comparisons with assertions enabled")
     controls()
-    run(False)
+    inputs = [] if "--lean" in sys.argv else None
+    run(False, inputs)
     if "--calibration" not in sys.argv:
-        run(True)
+        run(True, inputs)
+    if inputs is not None:
+        subprocess.run(["lean", "--run", "bridge/CoreGuard.lean"], cwd=Path(__file__).resolve().parents[1],
+                       input="\n".join(inputs) + "\n", text=True, check=True)

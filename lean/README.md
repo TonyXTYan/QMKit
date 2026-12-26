@@ -219,6 +219,19 @@ oscillations, Bragg pulses, Bell's inequality and two photons at a mirror.
 [`physlib_ColdAtoms`](https://github.com/TonyXTYan/physlib_ColdAtoms) gives the structure factor of a uniform gas, the energy in a moving frame and the motion of a vortex pair.
 [`docs/proofs.md`](../docs/proofs.md) relates each result to the formula it covers and explains the assumptions behind the vortex paths.
 
+### How a core responds to a perturbation
+
+The [moving-zero check](bridge/core_protocol.md) is an algorithm experiment in the bridge. The input is a three by three patch of density, the orientation of a simple zero and bounds on the errors.
+For a field written as a pair of real functions, let $J$ be its spatial derivative. Compare two motions with the same $J$ at a zero, when the partial time derivative changes by $-b$ times the first column of $J$ turned anticlockwise by a right angle.
+For a density Hessian $H$ and known orientation $s$, the velocity change is $s b (-H_{xy}, H_{xx})/\sqrt{\det H}$. This is an instantaneous comparison.
+
+- [FluidCurvature](QMKitChecks/FluidCurvature.lean) proves exactness on quadratics and sharp noise bounds for the three second differences.
+- [FluidResponse](QMKitChecks/FluidResponse.lean) checks whether the determinant stays positive and both error bounds fit. Its rational test agrees with the real one.
+- [FluidCore](QMKitChecks/FluidCore.lean) combines sample, mesh and centring errors. For an entry with a bound $a h^2+c/h^2$, halving both spacings improves the bound exactly when the truncation term exceeds four times the noise term.
+
+The clean mesh and centre bounds are assumptions of the Lean proof. The [comparison](bridge/check_core.py) checks them against known solutions and [runs Lean](bridge/CoreGuard.lean) on the sampled patches as exact rationals.
+This checks individual decisions. A proof of floating-point arithmetic, determining orientation from the samples and justifying the assumed bounds for general fields remain open.
+
 ## Checking
 
 With [elan](https://github.com/leanprover/elan), which fetches the pinned Lean by itself, in this folder:
@@ -226,6 +239,7 @@ With [elan](https://github.com/leanprover/elan), which fetches the pinned Lean b
 ```sh
 lake exe cache get                        # Mathlib, already built; without it the build takes most of an hour
 lake build
+lake env python3 bridge/check_core.py --lean  # synthetic moving zeros and rational decisions, with NumPy
 lake env lean scripts/CheckAxioms.lean    # fails on `sorry` or any axiom beyond Lean's three standard ones
 ```
 

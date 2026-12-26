@@ -158,6 +158,14 @@ A chain of real balls would be slower than light even without a mass (`Field.cha
 
 [The hypotheses and conventions](../docs/proofs.md#from-pictures-to-paths) matter. The proofs leave open the numerical reduction across periodic edges, the treatment of the Nyquist mode in `motion`, the rounding of near half turns and the recovery of physical identities between frames. A pair can disappear and another appear between identical pictures.
 
+The [core response experiment](README.md#how-a-core-responds-to-a-perturbation) uses a separate estimator in the bridge. It does not change the four-corner locator of `Gas.vortices`.
+
+| Algorithm in the bridge | What is proved | Theorem |
+|---|---|---|
+| Nine density samples | missing data, exactness on quadratics, sharp input noise bounds | `FluidCurvature.estimate_none`, `FluidCurvature.quadratic`, `FluidCurvature.noise`, `FluidCurvature.sharp` |
+| Acceptance test | rational and real decisions agree, the guard is invariant under a positive change of density units, and both errors fit the tolerance under the stated bounds | `FluidResponse.accept_rat`, `FluidResponse.accept_scale`, `FluidResponse.accept_iff`, `FluidCore.patch_enclosure` |
+| Choice of spacing | for a sum of quadratic and inverse quadratic errors, when halving the spacing improves the bound and where the minimum lies | `FluidCore.halve_iff`, `FluidCore.balanced_min` |
+
 **Open:** how long a solution stays near a small wave of the linear equation, Hankel's expansion from 14 on, the wall on the far side in `imprint`, and that each step of `settle` lowers the energy.
 
 ## fock

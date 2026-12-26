@@ -48,9 +48,12 @@ import QMKitChecks.Fft
 import QMKitChecks.Field
 import QMKitChecks.FiniteWell
 import QMKitChecks.Fluid
+import QMKitChecks.FluidCore
+import QMKitChecks.FluidCurvature
 import QMKitChecks.FluidLink
 import QMKitChecks.FluidLoop
 import QMKitChecks.FluidParts
+import QMKitChecks.FluidResponse
 import QMKitChecks.Fock
 import QMKitChecks.Frames
 import QMKitChecks.FreeFlight
