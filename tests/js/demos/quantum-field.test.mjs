@@ -8,11 +8,14 @@ import { Field, share } from "../../../demos/quantum-field.js";
 import { find } from "../../../demos/all.js";
 import { qm } from "../../../demos/kit/qm.js";
 import { randomFrom } from "../../../demos/kit/run.js";
+import { mount } from "../../../demos/index.js";
+import { lookAt } from "../../../demos/parts/field-view.js";
 import { between } from "../../../demos/parts/field-glass.js";
 import { IN_JS } from "../../../demos/parts/field-work.js";
 import {
-  FINEST, HBARC, MOST, NEUTRAL_PION, PATCH, Pokes, RACE, RING, Race, besselJ0, chanceOf, expected, pokeWave, ringsOf, seenIn, speedOf, throwVacuum, turning, vacuumOf, waveOf,
+  FINEST, HBARC, MOST, NEUTRAL_PION, PATCH, Pokes, RACE, RING, Race, SHEET, besselJ0, chanceOf, expected, pokeWave, ringsOf, seenIn, speedOf, throwVacuum, turning, vacuumOf, waveOf,
 } from "../../../demos/parts/quantum-field.js";
+import { $, parse, run as pass, settle } from "../page.mjs";
 
 const { PI, abs, cos, exp, hypot, max, sin, sqrt } = Math;
 const near = (a, b, by, words = "") => assert.ok(abs(a - b) <= by, `${words} got ${a}, wanted ${b} to ${by}`);
@@ -274,4 +277,33 @@ test("the lab: what it reads out, and another measurement changes the sheet and 
   assert.equal(share(1), "1");
   assert.equal(share(0.70711), "0.71");
   assert.equal(share(0.999993), "0.9999930");
+});
+
+test("a press on the sheet pokes it there, from wherever it is looked at, and a drag turns it", async () => {
+  parse('<body><div id="a"></div></body>');
+  for (const yaw of [0.52, -1.1]) {
+    const view = mount($("a"), "quantum-field", { seed: 1, params: { show: "poke" }, play: false, yaw });
+    settle([$("a")]);
+    await pass(4);
+    const { canvas, room, head } = view.main;
+    const eye = () => lookAt({ w: canvas.clientWidth, h: canvas.clientHeight, room, head, angle: view.main.table }, SHEET.size, 2.2);
+    const fire = (type, [clientX, clientY]) => canvas.fire(type, { clientX, clientY, pointerId: 1, pointerType: "mouse", button: 0 });
+    const at = eye().put(3, -2, 0);
+    fire("pointerdown", at);
+    fire("pointerup", at);
+    await view.settled();
+    view.pause();
+    const { fronts } = view.shown.frame;
+    assert.equal(fronts.length, 1, "in the place of the one that was there");
+    near(fronts[0].x, 3, 1e-9);
+    near(fronts[0].y, -2, 1e-9);
+    // Further than a press shakes, and it is the view that moves.
+    fire("pointerdown", at);
+    for (const by of [5, 40, 90]) fire("pointermove", [at[0] - by, at[1]]);
+    fire("pointerup", [at[0] - 90, at[1]]);
+    await view.settled();
+    assert.equal(view.shown.frame.fronts.length, 1);
+    near(view.main.table.yaw, yaw + 0.006 * 85, 1e-9);
+    view.destroy();
+  }
 });

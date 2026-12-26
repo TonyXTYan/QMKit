@@ -192,14 +192,17 @@ export default define({
       hand: {
         scroll: "free",
         down(p, state) {
-          if (state.params.show !== "poke") return false;
+          if (state.params.show !== "poke" || !state.angle) return false;
           const [x, y] = lookAt(state, SHEET.size, 2.2).under(p.x, p.y);
           if (max(abs(x), abs(y)) > SHEET.size / 2) return false;
           state.keep.press = { x: p.x, y: p.y, at: [x, y] };
+          state.keep.from = { x: p.x, y: p.y };
           return "loose";
         },
-        move(p, { keep }) {
+        move(p, { keep }, view) {
           if (keep.press && hypot(p.x - keep.press.x, p.y - keep.press.y) > 8) keep.press = null; // a drag turns the view
+          if (!keep.press && keep.from) view.turn((keep.from.x - p.x) * 0.006, p.touch ? 0 : (p.y - keep.from.y) * 0.005);
+          keep.from = { x: p.x, y: p.y };
           return false;
         },
         up(p, { keep }, view) {

@@ -8507,7 +8507,7 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *   hand       what a hand can do on it: functions `down`, `move`, `up`, `cancel`, `over` (no button pressed) and `leave`, each
  *              called with a point { x, y, touch } in the picture, `key` with a key's name, and
  *              `lift` with it when it comes up, or with null once the picture has lost sight of the keys. Then come the state, with
- *              `floor(x, y)` for the place on the floor of a 3D picture, and the view, to `act` on or `set`. What they return false for goes on to
+ *              `floor(x, y)` for the place on the floor of a 3D picture and the `angle` it is seen from, and the view, to `act` on or `set`. What they return false for goes on to
  *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page, and
  *              `scroll: "free"` does so too, but not for a stroke that `down` took hold with, unless `down` returns "loose": a
  *              press that may still become a scroll. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
@@ -52247,14 +52247,17 @@ const it_ = define({
       hand: {
         scroll: "free",
         down(p, state) {
-          if (state.params.show !== "poke") return false;
+          if (state.params.show !== "poke" || !state.angle) return false;
           const [x, y] = lookAt(state, SHEET.size, 2.2).under(p.x, p.y);
           if (max(abs(x), abs(y)) > SHEET.size / 2) return false;
           state.keep.press = { x: p.x, y: p.y, at: [x, y] };
+          state.keep.from = { x: p.x, y: p.y };
           return "loose";
         },
-        move(p, { keep }) {
+        move(p, { keep }, view) {
           if (keep.press && hypot(p.x - keep.press.x, p.y - keep.press.y) > 8) keep.press = null; // a drag turns the view
+          if (!keep.press && keep.from) view.turn((keep.from.x - p.x) * 0.006, p.touch ? 0 : (p.y - keep.from.y) * 0.005);
+          keep.from = { x: p.x, y: p.y };
           return false;
         },
         up(p, { keep }, view) {
@@ -73599,7 +73602,7 @@ class Shown {
     canvas.style.touchAction = hand.scroll ? "pan-y" : "none";
     const tell = (name, what) => {
       if (!hand[name] || !view.shown) return false;
-      const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, room: this.room, head: this.head, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
+      const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
       const took = hand[name](what, state, view);
       if (took !== false) this.dirty = true;
       return took === "loose" ? took : took !== false;
@@ -73676,7 +73679,7 @@ class Shown {
     const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
-      state.angle = table.angles(state.home);
+      state.angle = this.angle = table.angles(state.home); // a hand is told the one that it sees
     }
     const pins = this.drawn.draw(state) ?? [];
     if (this.drawn.failed && this.notice.hidden) this.#say("This picture's graphics did not start in this browser.");
