@@ -101,7 +101,9 @@ export class GateNoughts {
     const { position, random, rules, next, offer, params: { level, slips = 100 * SLIPS.slips } } = this;
     if (next === "show") {
       const [name, a, b] = SHOW[this.params.rules].moves[this.past.length] ?? [];
-      return this.#move(name ? { gate: name, a, b } : careful(position, rules, random), SHOW[this.params.rules].out);
+      const move = { gate: name, a, b };
+      // The script goes by the usual rules. Where others are set and forbid its move, a careful player goes on.
+      return this.#move(name && allowed(position, rules, move) ? move : careful(position, rules, random), SHOW[this.params.rules].out);
     }
     if (offer) return this.answer(takes(position, 1 - offer.by, offer.what), true);
     // Round in circles: it offers a tie, as people do, but not twice in ten moves.
@@ -691,7 +693,7 @@ export default define({
     };
   },
   notes: [
-    ["What is quantum mechanics", "All of the state, exactly. These gates take arrows along an axis to arrows along an axis, or entangle them, so nine products of X, Y and Z describe all nine spins (a stabiliser state). A measurement finds up or down by Born's rule, and what is entangled with the box changes at once. For such states every chance is 0, ½ or 1."],
+    ["What is quantum mechanics", "All of the state, exactly. These gates take arrows along an axis to arrows along an axis, or entangle them, so nine products of X, Y and Z describe all nine spins (a stabiliser state). A measurement finds up or down by Born's rule, and what is entangled with the box changes at once. For such states a single box is found up with the chance 0, ½ or 1. Boards of several boxes come with smaller ones, such as ¼ for each way that two level boxes can turn out."],
     ["What is the game's", "That a box is locked once it is measured, that you cannot play straight back, and that a second gate measures by itself. In a laboratory the gates would also slip now and then."],
     ["An arrow that is gone", "An entangled box has no arrow of its own: whichever way you measure it alone, both answers are as likely. The threads show what it shares. With an = the two are sure to be found alike, with a ≠ opposite. A dashed thread means that they are linked in another way, which measuring up or down does not show."],
     ["Take it back", "Every gate has another that undoes it, for the state never forgets. H undoes H, a quarter turn is undone by the one the other way, and a second CNOT between the same boxes undoes the first. Only a measurement is for good."],

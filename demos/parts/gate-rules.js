@@ -390,10 +390,10 @@ export function careful(position, rules, random) {
   }
   return pick(tops, random);
 }
-/** Any move at all: first one of the three kinds, so that the many ways to place a CNOT do not crowd out the others. */
-export function careless(position, rules, random) {
+/** Any move at all out of `from`: first one of the three kinds, so that the many ways to place a CNOT do not crowd out the others. */
+export function careless(position, rules, random, from = moves(position, rules)) {
   const kinds = [[], [], []];
-  for (const move of moves(position, rules)) kinds[move.gate === "cnot" ? 1 : move.gate === "measure" ? 2 : 0].push(move);
+  for (const move of from) kinds[move.gate === "cnot" ? 1 : move.gate === "measure" ? 2 : 0].push(move);
   return pick(pick(kinds.filter((k) => k.length), random), random);
 }
 /**
@@ -407,8 +407,8 @@ export function ordinary(position, rules, random) {
   const would = (set, a) => MASKS.some((l) => (l >> a) & 1 && ((set | (1 << a)) & l) === l);
   const now = BOXES.map((a) => ((locked >> a) & 1 ? 0 : sign * sure(t, a)));
   let [best, tops] = [-9, []];
-  for (const move of moves(position, rules)) {
-    if (move.gate === "cnot") continue;
+  const own = moves(position, rules).filter((move) => move.gate !== "cnot"); // never empty: where a CNOT can go, so can any gate on that box alone
+  for (const move of own) {
     const { a } = move;
     const [win, stop, place] = [would(mine, a), would(theirs, a), a === 4 ? 0.3 : a % 2 ? 0.1 : 0.2];
     let v;
@@ -420,7 +420,7 @@ export function ordinary(position, rules, random) {
     if (v > best) [best, tops] = [v, [move]];
     else if (v === best) tops.push(move);
   }
-  return tops.length ? pick(tops, random) : careless(position, rules, random);
+  return tops.length ? pick(tops, random) : careless(position, rules, random, own);
 }
 /** Whether a side would take an offer: a tie if it is no better than level, and everything measured if it is no worse. */
 export const takes = (position, side, what) => {

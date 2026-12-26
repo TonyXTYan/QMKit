@@ -241,6 +241,19 @@ test("every player keeps to the rules, and a game of careless ones ends", () => 
     }
   }
 });
+test("who plays as if nothing were quantum never plays a CNOT, whatever is left", () => {
+  assert.notEqual(ordinary(board(BOXES.map(() => up)), { closes: 2, meters: 0, back: true }, () => 0.75).gate, "cnot");
+  const random = randomFrom(8);
+  for (let g = 0; g < 120; g++) {
+    const rules = [RULES.free, RULES.two, { closes: 3, meters: 0, back: true }][g % 3];
+    let it = start(random);
+    for (let k = 0; !over(it) && k < 100; k++) {
+      const move = (it.turn === g % 2 ? ordinary : careless)(it, rules, random);
+      assert.ok(allowed(it, rules, move) && (it.turn !== g % 2 || move.gate !== "cnot"));
+      it = pick(leads(it, rules, move), random)[1];
+    }
+  }
+});
 test("to play the ordinary game loses on the level of two gates, and not on the free one", () => {
   const random = randomFrom(7);
   for (const [name, least, most] of [["free", 0.3, 0.8], ["two", 0, 0.4]]) {
@@ -277,6 +290,18 @@ test("each show plays its script by the rules to a line, rests and starts over",
     const still = run("gate-noughts", { rules }, { seed: 1 });
     still.seek(still.demo.still(still.params));
     assert.ok(still.frame.links.length >= (rules === "free" ? 2 : 1), "a still shows boxes that are entangled");
+  }
+});
+test("a show keeps to the rules that are set", () => {
+  for (const more of [{ meters: 0 }, { meters: 0, closes: 4 }, { closes: 3 }, { meters: 3 }]) {
+    const it = game({ rules: "two", ...more }, 4);
+    for (let k = 0; k < 40 && !it.over; k++) {
+      const before = it.position;
+      it.advance(WAIT.move);
+      assert.ok(allowed(before, it.rules, it.last), `${JSON.stringify(more)}: ${it.last.gate}`);
+      assert.ok(Math.max(...it.position.used) <= it.rules.meters);
+    }
+    assert.ok(it.over);
   }
 });
 test("a hand plays, the computer answers after a while, and a step back gives the turn back", () => {

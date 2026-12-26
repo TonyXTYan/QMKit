@@ -43,7 +43,7 @@ If the second box lies along $\pm x$, the CNOT leaves it alone, and with $-x$ it
 
 Nine spins have 512 amplitudes. These gates never need them. The state is named by nine products of $X$, $Y$ and $Z$, each with a sign, that are certain to be found: at the start $\pm X_1$ or $\pm Y_1$, and so on. A gate $U$ takes each product $P$ to $`U P U^\dagger`$, which is again such a product. This is a stabiliser state, and the bookkeeping is that of Aaronson and Gottesman, *Physical Review A* 70, 052328 (2004).
 
-- **A box is certain** if none of the nine products has an $X$ or a $Y$ in it. The sign of $Z$ then says up or down. Otherwise both answers have the chance ½. No other chances come up.
+- **A box is certain** if none of the nine products has an $X$ or a $Y$ in it. The sign of $Z$ then says up or down. Otherwise both answers have the chance ½. No other chances come up for a single box.
 - **A box is entangled** if none of $X$, $Y$ and $Z$ on it alone is certain. The entanglement of a set of boxes with the rest, in bits, is the rank of the nine products cut down to that set, less the number of its boxes.
 - **A thread** joins two boxes that share information. It has an = where the product $`Z_a Z_b`$ is certainly $+1$, so that both are found alike, and a ≠ where it is $-1$. A dashed one means that neither is certain.
 - **All boxes measured** give $2^n$ boards, all as likely, with $n$ from 0 to 9. The lab counts the lines on each of them, and the figure beside the game is that share.
@@ -54,7 +54,7 @@ Two kinds of player met. One is careful: it tries every gate and every answer to
 
 | | Free | Two gates |
 |---|---|---|
-| Not quantum against careful: wins, losses | 51% to 37%, 296 games | 21% to 78%, 1,060 games |
+| Not quantum against careful: wins, losses | 52% to 37%, 756 games | 22% to 78%, 731 games |
 | Careful against one that makes four moves in ten anyhow | 75% to 17%, 127 games | 62% to 35%, 182 games |
 | Moves in those games | 20 | 13 |
 | Who starts wins, and who does not, in those games | 54% to 37% | 37% to 59% |
@@ -64,7 +64,7 @@ Two kinds of player met. One is careful: it tries every gate and every answer to
 - **Playing straight back** is left out of the free level because careful players then undo each other without end. You can allow it among the advanced settings, and agree on a tie, as in chess.
 - **Who starts** matters on both levels, so the two sides take turns at it.
 
-These are computers that look two moves ahead, not perfect players and not people. The figures are good to about 5 points where there are a few hundred games, and to 2 for the 1,060.
+These are computers that look two moves ahead, not perfect players and not people. The figures in the first row are good to about 2 points, and the others to about 4.
 
 ## How it was checked
 

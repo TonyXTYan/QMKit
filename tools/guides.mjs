@@ -39,6 +39,7 @@ const own = {
   eigenstates: ["states/#walls-of-any-shape", "Walls of any shape"],
   "fourier-flight": ["fourier-flight/", "Fourier flight: a playable time-of-flight instrument"],
   "stirap-courier": ["stirap-courier/", "Quantum Courier: a game of STIRAP"],
+  universe: ["universe/", "Build your own universe"],
   "topological-conveyor": ["topological-conveyor/", "Topological conveyor: a game of Thouless pumping"],
   hofstadter: ["hofstadter/", "Hofstadter butterfly"],
   "density-matrix": ["small-systems/#one-part-of-a-state", "One part of a state"],
