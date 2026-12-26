@@ -373,7 +373,7 @@ export default define({
   shape: "full",
   modes: "show",
   compact: true,
-  backends: ["js"],
+  backends: ["js", "rust"],
   thumb: { from: 0, to: 12.5, seconds: 9, width: 640 },
   params: {
     show: choice("Large picture", [["balance", "Balance"], ["forces", "Forces"], ["lagrangian", "Lagrangian"], ["groups", "Symmetries"], ["clumping", "Clumping"]], "balance"),
