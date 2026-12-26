@@ -376,7 +376,7 @@ Under the settings of the sandbox, "Check it in another calculator" writes the r
 | [MadGraph5_aMC@NLO](https://launchpad.net/mg5amcnlo) | draws all diagrams, and finds the rate of a decay or $`\sigma`$ by trying events | at most twice its own error, which is 0.03 to 0.3%, in eight of the sandbox's reactions, 1% below at 1 MeV, and 0.2% above for the top quark |
 | [FeynCalc](https://feyncalc.github.io) with [FeynArts](https://feynarts.de), in Mathematica | derives $`\lvertℳ\rvert^2`$ as a formula, and puts the lab's energy and angle into it | 13 digits or more |
 
-With three or more lines going out, such as $`e^+e^- \to \mu^+\mu^-\gamma`$, there is no rate without a choice of cuts: the softer the light, the more often it happens. MadGraph's file then makes a program for $`\lvertℳ\rvert^2`$ alone, and has the lab's value and its momenta in a comment. FeynCalc's file stops at the amplitudes, because the square of so many lines may take very long.
+For some reactions the lab has no rate, such as $`e^+e^- \to \mu^+\mu^-\gamma`$, which happens the more often the softer the light is, so that only a choice of cuts gives a number. MadGraph's file then makes a program for $`\lvertℳ\rvert^2`$ alone, and has the lab's value and its momenta in a comment. With more than four lines outside, FeynCalc's file stops at the amplitudes, because the square may take very long.
 
 Three things differ on purpose.
 
