@@ -1,0 +1,173 @@
+// Noise on one qubit: the ball's image by the library against the closed forms of docs/decoherence.md, the single qubits against the image, and the picture.
+//
+//     node tests/js/demos/decoherence.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { layoutOf } from "../../../demos/decoherence.js";
+import { find } from "../../../demos/all.js";
+import { Run, randomFrom } from "../../../demos/kit/run.js";
+import { AXES, LUCK, Single, arrowOf, imageOf, jumpsOf, meanOf, moved, pathOf, pointAt, throwLuck, turningBy, volumeOf } from "../../../demos/parts/qubit-noise.js";
+import { $, parse, run as pass, settle } from "../page.mjs";
+import { mount } from "../../../demos/index.js";
+import { lindblad } from "../../../js/qmkit.js";
+
+const { PI, abs, cos, exp, hypot, max, sin, sqrt } = Math;
+const near = (a, b, by, words = "") => assert.ok(abs(a - b) <= by, `${words} got ${a}, wanted ${b} to ${by}`);
+const all = (a, b, by, words) => a.forEach((v, k) => near(v, b[k], by, `${words} [${k}]`));
+/** Points all over the ball, inside it too. */
+const points = (n) => Array.from({ length: n }, (_, i) => {
+  const z = 1 - (2 * i + 1) / n;
+  return [sqrt(1 - z * z) * cos(2.4 * i), sqrt(1 - z * z) * sin(2.4 * i), z].map((v) => v * (i % 3 ? 1 : 0.6));
+});
+
+test("each kind of noise takes the arrow where its closed form says", () => {
+  for (const rate of [0.3, 2]) for (const t of [0, 0.4, 3, 12]) {
+    const keep = exp(-rate * t);
+    for (const v of points(20)) {
+      const [x, y, z] = v;
+      all(moved(imageOf({ depolarise: rate }, t), v), [keep * x, keep * y, keep * z], 1e-12, "depolarising");
+      for (const axis of AXES) all(moved(imageOf({ dephase: rate, axis }, t), v), v.map((q, k) => (AXES[k] === axis ? q : keep * q)), 1e-12, `dephasing about ${axis}`);
+      for (const warm of [0, 0.2, 0.5]) {
+        const end = 1 - 2 * warm;
+        all(moved(imageOf({ damp: rate, warm }, t), v), [sqrt(keep) * x, sqrt(keep) * y, end + keep * (z - end)], 1e-12, `damping, ${warm}`);
+      }
+    }
+  }
+});
+
+test("turning goes with the clock, once in 1/turning, and with everything at once the times are T1 and T2", () => {
+  const noise = { dephase: 0.4, depolarise: 0.25, damp: 0.6, warm: 0.1, turning: 0.7 };
+  const t = 0.9;
+  const [across, along] = [exp(-(0.4 + 0.25 + 0.3) * t), exp(-(0.25 + 0.6) * t)];
+  const a = -2 * PI * 0.7 * t;
+  const settled = (0.6 * 0.8) / (0.25 + 0.6);
+  for (const [x, y, z] of points(12)) {
+    all(moved(imageOf(noise, t), [x, y, z]), [across * (x * cos(a) - y * sin(a)), across * (x * sin(a) + y * cos(a)), settled + along * (z - settled)], 1e-12, "at once");
+  }
+});
+
+test("a state sent through the library by itself lands on the image", () => {
+  const noise = { dephase: 0.5, axis: "x", depolarise: 0.1, damp: 0.7, warm: 0.3, turning: 1.3 };
+  for (const [x, y, z] of points(9)) {
+    const rho = { re: [(1 + z) / 2, x / 2, x / 2, (1 - z) / 2], im: [0, -y / 2, y / 2, 0] };
+    all(arrowOf(rho), [x, y, z], 1e-15, "there and back");
+    const [one] = lindblad.evolve({ H: turningBy(1.3), jumps: jumpsOf(noise), rho, times: [1.7] });
+    all(moved(imageOf(noise, 1.7), [x, y, z]), arrowOf(one), 1e-12, "one state");
+  }
+});
+
+test("no state leaves the ball, and what is left of its volume is the product of the three", () => {
+  for (const noise of [{ dephase: 1 }, { depolarise: 1 }, { damp: 1 }, { damp: 1, warm: 0.3 }, { dephase: 0.7, axis: "y", depolarise: 0.2, damp: 0.4, turning: 0.6 }]) {
+    for (const t of [0.05, 0.7, 4]) for (const v of points(60)) assert.ok(hypot(...moved(imageOf(noise, t), v)) <= 1 + 1e-12);
+  }
+  near(volumeOf(imageOf({ dephase: 0.8 }, 1.5)), exp(-2 * 0.8 * 1.5), 1e-12);
+  near(volumeOf(imageOf({ depolarise: 0.8 }, 1.5)), exp(-3 * 0.8 * 1.5), 1e-12);
+  near(volumeOf(imageOf({ damp: 0.8 }, 1.5)), exp(-2 * 0.8 * 1.5), 1e-12);
+  // From state 1 the arrow passes the centre when half is gone, and is whole again at the end.
+  const from1 = (t) => moved(imageOf({ damp: 0.8 }, t), [0, 0, -1])[2];
+  near(from1(Math.LN2 / 0.8), 0, 1e-12);
+  near(from1(60), 1, 1e-12);
+});
+
+test("the way of the arrow, step after step, is where one long step ends", () => {
+  const noise = { dephase: 0.9, axis: "x", depolarise: 0.2, damp: 0.5, warm: 0.1, turning: 1.1 };
+  const start = pointAt(1.1, 0.4);
+  const path = pathOf(noise, start, 6, 120);
+  assert.equal(path.length, 121);
+  for (const k of [0, 1, 37, 120]) all(path[k], moved(imageOf(noise, (6 * k) / 120), start), 1e-11, `step ${k}`);
+});
+
+test("the single qubits stay pure, and their average is the arrow to within what so many can tell", () => {
+  const start = pointAt(1.9, 0.8);
+  const kinds = [{ dephase: 0.8 }, { dephase: 0.8, axis: "x" }, { depolarise: 0.8 }, { damp: 0.8 }, { damp: 0.8, warm: 0.3 }, { dephase: 0.4, turning: 0.9 }, { dephase: 0.5, depolarise: 0.3, damp: 0.6, warm: 0.1, axis: "y", turning: 0.6 }];
+  const SAMPLES = 12;
+  const lucks = Array.from({ length: SAMPLES }, (_, seed) => throwLuck(randomFrom(seed + 11)));
+  const n = SAMPLES * LUCK.qubits;
+  for (const noise of kinds) for (const t of [0.6, 2.013, 5]) {
+    const sum = [0, 0, 0];
+    for (const luck of lucks) {
+      const dots = new Single(luck, noise, start, 5, LUCK.qubits).at(t);
+      for (let i = 0; i < dots.length; i += 3) near(hypot(dots[i], dots[i + 1], dots[i + 2]), 1, 1e-6);
+      meanOf(dots).forEach((v, k) => (sum[k] += v / SAMPLES));
+    }
+    const arrow = moved(imageOf(noise, t), start);
+    // Each qubit's part along an axis is within ±1, with the variance 1 − (its mean)² at most. The steps themselves add a little when kinds that do not commute act together.
+    sum.forEach((v, k) => near(v, arrow[k], 4.2 * sqrt(max(1 - arrow[k] ** 2, 0) / n) + 0.004, `${JSON.stringify(noise)}, ${t}, ${AXES[k]}`));
+  }
+});
+
+test("one qubit moves without a jump in time but for its quanta, and a jump stays done", () => {
+  const luck = throwLuck(randomFrom(3));
+  const calm = new Single(luck, { dephase: 0.8, depolarise: 0.8 }, pointAt(1.2, 0), 5, 50);
+  const leaky = new Single(luck, { damp: 1 }, pointAt(2, 0), 5, 200);
+  let [was, up] = [calm.at(0), new Set()];
+  for (let k = 1; k <= 900; k++) {
+    const now = calm.at((5 * k) / 900);
+    now.forEach((v, q) => assert.ok(abs(v - was[q]) < 0.45));
+    was = now;
+    const dots = leaky.at((5 * k) / 900);
+    for (const i of up) assert.equal(dots[3 * i + 2], 1);
+    for (let i = 0; i < 200; i++) if (dots[3 * i + 2] === 1) up.add(i);
+  }
+  // Not all of them jump: as many as were in 1. The others only creep up, since no quantum ever came.
+  near(up.size, (200 * (1 - cos(2)) * (1 - exp(-5))) / 2, 4 * sqrt(200 * 0.7 * 0.3));
+  assert.deepEqual(leaky.at(1.234), new Single(luck, { damp: 1 }, pointAt(2, 0), 5, 200).at(1.234), "a time shows the same whatever was asked before");
+});
+
+test("the lab: one ball for each kind, settings that leave the time alone, and words that fit", () => {
+  const demo = find("decoherence");
+  const run = new Run(demo, {}, { seed: 1 });
+  run.seek(1.1);
+  assert.deepEqual(run.frame.balls.map(({ id }) => id), ["dephase", "depolarise", "damp"]);
+  assert.equal(run.set({ dephase: 0.3 }), "kept");
+  assert.equal(run.t, 1.1);
+  near(run.readings.dephaseVolume, exp(-0.6 * 1.1), 1e-12);
+  run.set({ show: "qubits", kind: "damp" });
+  assert.equal(run.frame.balls.length, 1);
+  assert.equal(run.frame.balls[0].qubits.length, 3 * 160);
+  run.set({ kind: "together", span: 2 });
+  assert.equal(run.end, 2);
+  // Pure at the start, mixed on the way, pure again.
+  const back = new Run(demo, { ...demo.presets["Pure, mixed, pure again"], span: 12 }, { seed: 1 });
+  const lengths = [0, Math.LN2 / 0.8, 12].map((t) => (back.seek(t), back.readings.dampLength));
+  all(lengths, [1, 0, 1], 2e-4, "the length of the arrow");
+});
+
+test("the balls fit the picture and keep apart, whatever its shape", () => {
+  for (const count of [1, 3]) for (const [w, h] of [[900, 560], [390, 520], [340, 700], [440, 260], [1400, 700], [320, 200]]) {
+    const { radius, balls } = layoutOf(count, { w, h, room: 50, head: 50 });
+    assert.equal(balls.length, count);
+    assert.ok(radius > 12);
+    for (const { x, y, words } of balls) {
+      assert.ok(x - radius > 0 && x + radius < w && y - radius > 50 && words < h - 50, `${count} on ${w} by ${h}`);
+    }
+    for (const a of balls) for (const b of balls) if (a !== b) assert.ok(hypot(a.x - b.x, a.y - b.y) > 2 * radius);
+  }
+});
+
+test("the ring is dragged to another start, and over the rim to the far side", async () => {
+  parse('<!DOCTYPE html><div id="a"></div>');
+  const view = mount($("a"), "decoherence", { seed: 1, play: false, params: { kind: "damp" } });
+  settle([$("a")]);
+  await pass(3);
+  await view.settled();
+  const at = (clientX, clientY) => ({ clientX, clientY, pointerId: 1, pointerType: "mouse", button: 0 });
+  const { canvas, keep } = view.main;
+  const [{ at: [x, y], ball }] = keep.starts;
+  const angle = { ...view.main.angle };
+  canvas.fire("pointerdown", at(x, y));
+  canvas.fire("pointermove", at(ball.x, ball.y - 0.3 * ball.radius));
+  await view.settled();
+  const facing = pointAt((view.params.polar * PI) / 180, (view.params.azimuth * PI) / 180);
+  assert.ok(ball.near(facing));
+  all(ball.put(facing), [ball.x, ball.y - 0.3 * ball.radius], 0.02 * ball.radius, "under the pointer");
+  canvas.fire("pointermove", at(ball.x + 1.2 * ball.radius, ball.y));
+  canvas.fire("pointermove", at(ball.x + 0.4 * ball.radius, ball.y));
+  canvas.fire("pointerup", at(ball.x + 0.4 * ball.radius, ball.y));
+  await view.settled();
+  const behind = pointAt((view.params.polar * PI) / 180, (view.params.azimuth * PI) / 180);
+  assert.ok(!ball.near(behind));
+  assert.deepEqual({ ...view.main.angle }, angle, "the view stayed as it was");
+  view.destroy();
+});
