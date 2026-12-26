@@ -1,0 +1,227 @@
+// A quantum field: a line or a sheet of balls on springs, one at each place. A ripple of it races light and draws level as its mass goes to zero, a poke spreads,
+// one wave of it is an oscillator whose rungs are particles, and with none of them it still jitters. The physics is in demos/parts/quantum-field.js.
+
+import { STORY, choice, define, range } from "./kit/define.js";
+import { percent } from "./kit/draw.js";
+import { canvas } from "./kit/pictures.js";
+import { ETA, FINEST, HBARC, MOST, NEUTRAL_PION, PATCH, Pokes, RACE, Race, SHEET, expected, seenIn, speedOf, throwVacuum, vacuumOf, waveOf } from "./parts/quantum-field.js";
+import { chart, draw, lookAt } from "./parts/field-view.js";
+
+const { PI, abs, cos, exp, ceil, hypot, log10, max, min, round } = Math;
+const POKED = 24; // fm/c that a poke is watched, until a hand has made one
+
+/** The field with a clock in fm/c. Each view goes to any time at once. */
+export class Field {
+  t = 0;
+  #random;
+  #own = false; // whether a hand has poked it
+  constructor(params, { random = Math.random } = {}) {
+    this.#random = random;
+    this.luck = throwVacuum(random);
+    this.params = {};
+    this.set(params);
+  }
+  set(params) {
+    const was = this.params;
+    this.params = params;
+    const other = (...names) => names.some((name) => params[name] !== was[name]);
+    if (other("show")) this.t = 0;
+    if (other("show", "size")) {
+      this.pokes = new Pokes(params.size);
+      this.#own = false;
+      this.pokes.add(0, 0, 0);
+    }
+    if (params.show === "race") {
+      if (!this.race || other("momentum", "packet")) this.race = new Race({ mass: params.mass, momentum: params.momentum, size: params.packet });
+      else if (this.race.mass !== params.mass) this.race.set(params.mass);
+    }
+    if (params.show === "vacuum" && (!this.empty || other("mass", "points", "show"))) this.#measure();
+    this.t = min(this.t, this.end);
+    return true;
+  }
+  get end() {
+    const { show } = this.params;
+    return show === "race" ? RACE.end : show === "poke" && !this.#own ? POKED : Infinity;
+  }
+  #measure() {
+    const { mass, points: n } = this.params;
+    const heights = vacuumOf(mass, n, this.luck);
+    this.empty = { heights, n, step: PATCH / n, ...expected(mass, n), seen: seenIn(heights, n) };
+  }
+  seek(t) {
+    this.t = min(max(t, 0), this.end);
+  }
+  advance(by) {
+    this.seek(this.t + by);
+  }
+  /** A poke at a place on the sheet, in fm from its middle. */
+  poke(x, y) {
+    if (this.params.show !== "poke" || max(abs(x), abs(y)) > SHEET.size / 2) return;
+    if (!this.#own) this.pokes.list = []; // the one that was there to begin with
+    this.#own = true;
+    this.pokes.add(x, y, this.t);
+  }
+  /** Another measurement of the vacuum. */
+  again() {
+    this.luck = throwVacuum(this.#random);
+    if (this.params.show === "vacuum") this.#measure();
+  }
+  frame() {
+    const { t, params: { show, mass, number, state, quanta, size } } = this;
+    const base = { show, mass, t };
+    if (show === "race") return { ...base, race: { ...this.race.at(t), speed: this.race.own.speed, energy0: this.race.own.energy }, trail: this.race.trail };
+    if (show === "poke") return { ...base, ...this.pokes.at(mass, t), radius: size, step: 0.2 };
+    if (show === "vacuum") return { ...base, ...this.empty };
+    const wave = waveOf(mass, number);
+    let share = exp(-quanta);
+    const chances = Array.from({ length: MOST + 1 }, (_, n) => {
+      if (state !== "ripple") return n === quanta ? 1 : 0;
+      if (n) share *= quanta / n;
+      return share;
+    });
+    return { ...base, wave, angle: wave.omega * t, chances };
+  }
+}
+
+/** A share of c with as many digits as tell it from 1. */
+export const share = (v) => (v > 1 - 1e-12 ? "1" : v.toFixed(min(max(2, ceil(-log10(1 - v)) + 1), 9)));
+const mev = (v) => (v >= 9999.5 ? `${(v / 1000).toPrecision(3)} GeV` : `${v < 99.5 ? +v.toPrecision(3) : round(v)} MeV`);
+const NAMED = [[NEUTRAL_PION, "the neutral pion's"], [ETA, "the eta's"]];
+const massText = (v) => (v === 0 ? "none" : `${v} MeV/c²${NAMED.filter(([m]) => abs(m - v) < 1).map(([, name]) => `, ${name}`).join("")}`);
+const on = (...shows) => (p) => shows.includes(p.show);
+
+const STORIES = {
+  race(f, p) {
+    const { speed, light, place } = f.race;
+    const who = p.state === "particle" ? "The particle" : "The ripple";
+    if (f.mass === 0) return `${who} has no mass, so it keeps level with light all the way. Every wave in it travels at exactly c, short or long, so it also keeps its shape.`;
+    if (speed > 0.995) return `Nearly level with light: after ${RACE.end} fm it will be ${(RACE.end * (1 - speed)).toPrecision(2)} fm behind. Take the last of the mass away and there is nothing left between them.`;
+    return `${who} is ${light - place < 0.05 ? "about to fall" : "falling"} behind the flash of light. Slide the mass down to zero and watch its trail swing over onto light's.`;
+  },
+  poke: (f) => (f.mass === 0 ? "Without a mass the front of the ripple runs with the ring, which is light. Press anywhere on the sheet to poke it."
+    : `The front still runs with the ring, which is light, but it is faint: with a mass most of the ripple lags behind and goes on swinging where you poked. Press anywhere on the sheet to poke it.`),
+  modes(f, p) {
+    const { n, energy, momentum } = f.wave;
+    const many = p.quanta === 1 ? "one particle" : p.quanta ? `${p.quanta} particles` : "no particles";
+    if (p.quanta === 0) return "No particles, on the lowest rung. The wave still has half a rung of energy, and the haze shows where each ball might be found: never quite at rest.";
+    const cost = n === 0 ? (f.mass === 0 ? "Without a mass nothing pulls the line back, so this wave has no rungs at all." : `Each rung is a particle at rest and costs its mc², ${mev(energy)}.`)
+      : `Each rung is one more particle with a momentum of ${round(momentum)} MeV/c, and costs ${mev(energy)}.`;
+    return p.state === "ripple" ? `A ripple: the line swings, and holds ${many} on average but no exact number. ${cost}` : `Exactly ${many}. The balls stay put on average, and only the haze of where they might be has changed. ${cost}`;
+  },
+  vacuum: (f) => (f.mass === 0 ? "There is no particle here, and the field is not zero all the same. Without a mass even places far apart jitter partly together."
+    : `There is no particle here, and the field is not zero all the same. Places closer than about ${(HBARC / f.mass).toPrecision(2)} fm jitter together. More mass makes that shorter.`),
+};
+
+export default define({
+  name: "quantum-field",
+  title: "A quantum field",
+  line: "Springs at every place, ripples that are particles, and a mass to take away.",
+  modes: "show",
+  shape: "tall",
+  thumb: { from: 0, to: RACE.end, params: { mass: 180 }, seconds: 7, hold: 0.8, width: 620 },
+  params: {
+    show: choice("Show", [["race", "Race light"], ["poke", "Poke it"], ["modes", "Particles"], ["vacuum", "Empty space"]], "race"),
+    mass: range("Mass", [0, 600, 1], 250, { text: massText }),
+    state: choice("The field holds", [["ripple", "a ripple"], ["particle", "an exact number of particles"]], "ripple", { when: on("race", "modes") }),
+    momentum: range("Momentum", [150, 600, 10], 250, { text: (v) => `${v} MeV/c`, when: on("race") }),
+    number: range("Waves along the line", [0, 8, 1], 2, { whole: true, when: on("modes") }),
+    quanta: range("Particles", [0, MOST, 1], 3, { whole: true, when: on("modes"), text: (v, p) => (p?.state === "ripple" ? `${v} on average` : String(v)) }),
+    points: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
+    packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
+    size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by (1 − r²/a²)³ within this radius a, and not at all outside." }),
+  },
+  presets: {
+    "Take the mass away": { show: "race", mass: 0 },
+    "A neutral pion": { show: "race", mass: round(NEUTRAL_PION), momentum: 200 },
+    "Heavy and slow": { show: "race", mass: 600, momentum: 200 },
+    "A particle at rest": { show: "modes", number: 0, quanta: 1, mass: round(NEUTRAL_PION) },
+  },
+  buttons: [
+    { label: "Measure again", act: "again", main: true, when: (p) => p.show === "vacuum" },
+  ],
+  clock: { unit: "fm/c", rest: 2, step: 1, pace: (p) => (p.show === "modes" ? 1.6 : p.show === "poke" ? 3.4 : 7.5), real: { unit: "ys", per: () => 3.33564 } },
+  still: 40,
+  simulate: (params, more) => new Field(params, more),
+  readings: (f) => ({
+    mass: f.mass,
+    ...(f.race && { speed: f.race.speed, behind: f.race.light - f.race.place, energy: f.race.energy0 }),
+    ...(f.wave && { energy: f.wave.energy, momentum: f.wave.momentum, speed: f.wave.speed }),
+    ...(f.correlation && { spread: Math.sqrt(f.correlation[0]), restEnergy: f.energy }),
+    ...(f.fronts && { front: f.fronts.at(-1)?.r ?? null }),
+  }),
+  pictures: {
+    stage: canvas(draw, {
+      home: (aspect) => ({ yaw: 0.52, pitch: aspect < 0.9 ? 0.82 : 0.66 }),
+      low: 0.2,
+      high: 1.35,
+      label: "A flash of light and a ripple on a line of balls on springs, let go together, with their trails under them. With a mass the ripple falls behind, and without one it keeps level. Other views show a sheet of balls that can be poked, one wave beside its ladder of particles, and the jitter of empty space.",
+      hand: {
+        scroll: "free",
+        down(p, state) {
+          if (state.params.show !== "poke") return false;
+          const [x, y] = lookAt(state, SHEET.size, 2.2).under(p.x, p.y);
+          if (max(abs(x), abs(y)) > SHEET.size / 2) return false;
+          state.keep.press = { x: p.x, y: p.y, at: [x, y] };
+          return "loose";
+        },
+        move(p, { keep }) {
+          if (keep.press && hypot(p.x - keep.press.x, p.y - keep.press.y) > 8) keep.press = null; // a drag turns the view
+          return false;
+        },
+        up(p, { keep }, view) {
+          if (!keep.press) return false;
+          view.act("poke", ...keep.press.at);
+          view.play();
+          keep.press = null;
+          return true;
+        },
+        cancel: (p, { keep }) => Boolean((keep.press = null)),
+      },
+    }),
+    chart: canvas(chart, { label: "Speed against mass, a cut through the ripple, energy against momentum, or how alike the field is at two places, for each of the four views" }),
+  },
+  words: [
+    "A field has a value at every place. Picture a ball at each, joined to its neighbours by springs. The mass of the field's particles is a second spring, which ties every ball to its own place.",
+    STORY,
+  ],
+  tell(f, p) {
+    const story = STORIES[f.show](f, p);
+    if (f.show === "race") {
+      const { speed, light, place, energy0 } = f.race;
+      return {
+        story,
+        figure: [f.mass === 0 ? "c" : `${share(speed)} c`, "speed of the ripple"],
+        key: `Speed against mass, at a momentum of ${p.momentum} MeV/c. It reaches c at no mass, and only there.`,
+        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "c" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} c`]],
+      };
+    }
+    if (f.show === "poke") return { story, figure: [f.fronts.length ? `${f.fronts.at(-1).r.toFixed(1)} fm` : "none", "where light has got to since the last poke"], key: "The ripple along a line from the middle of the last poke, drawn to its own height. Dashed: light." };
+    if (f.show === "modes") {
+      const { n, energy, momentum, speed } = f.wave;
+      return {
+        story,
+        figure: [mev(energy), "for each particle in this wave"],
+        key: "Energy of one particle against its momentum, with a dot for every wave that fits. The dashed line is light's.",
+        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? "0" : f.mass === 0 ? "c" : `${share(speed)} c`], ["Found with three or more", percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
+      };
+    }
+    return {
+      story,
+      figure: [mev(f.energy), "of energy at rest in each square fm, with balls this far apart"],
+      key: "How much the field at two places has in common, against their distance. Line: the average over many measurements. Dots: this one.",
+      rows: [["Balls are apart by", `${f.step.toFixed(2)} fm`], ["Range that the mass gives, ħ/mc", f.mass === 0 ? "none" : `${(HBARC / f.mass).toPrecision(3)} fm`]],
+    };
+  },
+  notes: [
+    ["The field", "A real field φ without interactions: ∂²φ/∂t² = c²∇²φ − (mc²/ħ)²φ. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at ω² = c²k² + (mc²/ħ)², which times ħ² is Einstein's E² = p²c² + m²c⁴."],
+    ["Why no mass means c", "A packet travels at the slope of ω against k, v = c²k/ω = pc²/E. With a mass that is always less than c. Without one ω is ck, a straight line, so the slope is c for every wave. That is also why the packet keeps its shape. With a mass long waves are slower than short ones, and it spreads."],
+    ["The crests are faster than light", "The coloured stripes in the trail run at ω/k, which is c²/v and so above c. They carry nothing. What can be noticed is the packet, and its front."],
+    ["A ripple or a particle", "A ripple in which the balls really move has no exact number of particles. It is what a laser makes of light. With exactly one particle the mean of every ball is zero, all the time, and what travels is energy, drawn as bars. Both have the same wavefunction, so both have the same trail. Colour is its phase."],
+    ["Nothing outruns the ring", "A poke spreads no further than light, whatever the mass. On the sheet, unlike on the line, it leaves some of itself behind even without a mass, because a flat world has echoes."],
+    ["A wave is an oscillator", "Every wave of the line swings by itself, like one ball on one spring. So its energy goes in equal steps of ħω, and a step is a particle. The haze is where the balls might be found, and the heights are in units of the lowest state's own spread."],
+    ["Empty space", "The sheet shows one result of measuring the field at every ball in its lowest state. It is not a film: the lowest state does not change with time, and nothing in it carries a message. Finer balls let in shorter waves, so the jitter and the energy at rest grow without end. In a square fm the energy goes up eightfold for balls half as far apart. How empty space really keeps this from mattering is not settled by this model."],
+    ["The numbers", "Lengths are in fm, 10⁻¹⁵ m, and light crosses one in 3.3 × 10⁻²⁴ s. The neutral pion, 135 MeV/c², is a particle of just this kind of field, as long as one does not look closely enough to see its quarks. The flash of light has the same waves as the packet and no mass. That light also has a polarisation makes no difference to its speed."],
+    ["How it is worked out", "Every wave turns at its true ω, so nothing here is slower than it should be because of the grid. A chain of real balls would be: its short waves lag even without a mass. The balls are only where the smooth field is looked at. Empty space is the exception. There the balls set the shortest wave."],
+    ["Next to the other labs", "Nothing meets anything here. How particles of several fields meet is in the Standard Model lab. One wave of light by itself is in Count the photons, and with an atom in An atom and light trading a quantum."],
+  ],
+});

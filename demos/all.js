@@ -38,6 +38,7 @@ import pathIntegral from "./path-integral.js";
 import periodic from "./periodic.js";
 import pool from "./pool.js";
 import quantumFluid from "./quantum-fluid.js";
+import quantumField from "./quantum-field.js";
 import qubitDecoherence from "./qubit-decoherence.js";
 import referenceFrames from "./reference-frames.js";
 import sandbox from "./sandbox.js";
@@ -60,7 +61,7 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
+  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, quantumField, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,

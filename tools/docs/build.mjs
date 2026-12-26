@@ -57,6 +57,7 @@ export const CONTENTS = [
   ]],
   ["Single labs", [
     ["quantum-fluid", "docs/quantum-fluid.md", "A quantum fluid"],
+    ["quantum-field", "docs/quantum-field.md", "A quantum field"],
     ["interpretations", "docs/interpretations.md", "Four stories of one slit"],
     ["collapse", "docs/collapse.md", "Quantum or collapse"],
     ["epr", "docs/epr.md", "The EPR argument of 1935"],
