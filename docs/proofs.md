@@ -246,6 +246,14 @@ For [the lab](laser.md). These proofs are in the repository, in [`Laser.lean`](.
 - **The comb:** twice line $n$ lies above line $2n$ by the offset (`doubled`).
 - **A fibre:** its gain depends only on the mean share of excited ions (`gain_by_mean`), and exactly one share balances the photons that go in and out (`fibre_once`).
 
+## An amplifier photon by photon
+
+For [the lab](laser-amplifier.md), in [`LaserAmplifier.lean`](../lean/QMKitChecks/LaserAmplifier.lean). The proofs start from the chances of one atom.
+
+- **Weak light:** from $n \to n + 1$ at the rate $a(n + 1)$ and $n \to n - 1$ at $bn$ follow the equations for the mean and the mean square (`turns_mean`, `turns_square`), and the guide's $Gn_0 + S$ and its spread solve them (`mean_right`, `spread_right`).
+- **Noise:** $(1 + 2S)/G \ge 2 - 1/G$ (`figure_least`), and it is equal where only lifted atoms count (`figure_plain`).
+- **Strong light:** by Frantz and Nodvik's formula each stretch adds as many photons as atoms fall in it (`frantz`). Weak light grows by $G$ (`frantz_weak`), and none gains more than there was (`frantz_most`).
+
 ## Levels that change, chains and errors
 
 - **A power series that knows when to stop:** `levels`, `hubbard`, `spin`, `lindblad` and `bragg` add up an exponential and stop when two terms are small. What is left out is then below the last term times a known factor, for any matrix (`left_out` in [`Series.lean`](../lean/QMKitChecks/Series.lean)).
