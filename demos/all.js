@@ -12,6 +12,7 @@ import cat from "./cat.js";
 import catchElectron from "./catch.js";
 import collapse from "./collapse.js";
 import condensate from "./condensate.js";
+import coolingArcade from "./cooling-arcade.js";
 import decoherence from "./decoherence.js";
 import densityMatrix from "./density-matrix.js";
 import eigenstates from "./eigenstates.js";
@@ -68,7 +69,7 @@ export const demos = [
   bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
-  sandbox, laser, laserAmplifier, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
+  sandbox, laser, laserAmplifier, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
   bragg, superposedBragg,
