@@ -64,7 +64,7 @@ WEBGPU_MODULE=~/.cache/qmkit-gpu/node_modules/webgpu/index.js .venv/bin/python t
 
 ## Files of a run
 
-`--out` writes one JSON file, `"schema": 3`: `machine`, `policy`, and for each of `tracks` its `rows`. A row has `case`, the line of `cases.txt`, `samples_ms`, a list for each round, and `check`.
+`--out` writes one JSON file, `"schema": 3`: `machine`, `policy`, and for each of `tracks` its `rows`. A row has `case`, the line of `cases.txt`, `samples_ms`, a list for each round, and `checks`, the check values for every round. The first round remains in `check` for older readers. Older schema 3 runs with only `check` cannot establish agreement in later rounds.
 `tools/bench.py show` prints any of them.
 
 The runs in [`results/`](results/RESULTS.md) and [`results/m5-max/`](results/m5-max/RESULTS.md) are from before this tool. Their cases have other names, and in them a short call was a sample by itself, so what they say below a millisecond is not worth much.

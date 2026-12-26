@@ -95,7 +95,7 @@ Where stars pull very hard, as in NGC 2841, there can be no answer at all. The l
 | Extra dimensions | nothing changes | a circle has a radius below 30 µm ([Lee and others, 2020](https://arxiv.org/abs/2002.11761)), and the pull at a distance $r$ differs by about $e^{-r/R}$, with $r/R > 10^{24}$ |
 | MOND | $`g = g_N/\big(1 - e^{-\sqrt{g_N/a_0}}\big)`$ with $a_0 = 1.2\cdot10^{-10}$ m/s² ([McGaugh, Lelli and Schombert, 2016](https://arxiv.org/abs/1609.05917)) | it leaves matter missing in clusters, and its usual forms disagree with Saturn's orbit, by $8.7\sigma$ in one study ([Desmond, Hees and Famaey, 2024](https://arxiv.org/abs/2401.04796)) |
 
-**A graviton with a mass only slows orbits.** Its pull fades and never grows, and shells beyond the orbit pull outwards. So it can't stand in for dark matter, whatever its mass. The extra pull of its third kind of state, which [the lab's guide](universe.md#gravity) tells of, is left out here: it would act like the scalar field.
+**A graviton with a mass only slows inward circular orbits in this model.** Its pull fades and never grows, and shells beyond the orbit pull outwards. A negative signed circular-speed-squared value means the shell approximation predicts a net outward pull and no inward circular orbit at that radius. It is not a zero speed. The lab leaves gaps in the theory curve and omits the corresponding theoretical stars; it does not integrate their trajectories. A fit residual is unavailable if any measured radius has no predicted circular speed. This does not establish that the real flattened galaxy lacks circular orbits. So it can't stand in for dark matter, whatever its mass. The extra pull of its third kind of state, which [the lab's guide](universe.md#gravity) tells of, is left out here: it would act like the scalar field.
 
 **MOND's two limits** follow from the formula. Where the pull is strong it is Newton's, and where it is weak it is $`\sqrt{g_N a_0}`$, so that far out
 
@@ -109,7 +109,7 @@ and the curve is level. In between, $`\sqrt{GMa_0} \le v^2 \le GM/r + \sqrt{GMa_
 
 - **Errors of distance and tilt.** They move a whole curve, and the bars in the chart are without them. For NGC 2841 they matter most.
 - **Halos that respond.** Gas that sinks into the middle pulls dark matter along, and exploding stars push it out. Both change the middle of a halo.
-- **A disc as shells.** For a graviton with a mass, scattering dark matter, and a scalar field that hides, the disc counts as if its mass lay in shells. Held against the exact disc, that is off by at most 4% of the highest speed for $\lambda$ of three disc lengths, and 0.6% for ten.
+- **A disc as shells.** For a graviton with a mass, scattering dark matter, and a scalar field that hides, the disc counts as if its mass lay in shells. For a thin exponential disc at radii of one, three and eight disc lengths, the shell approximation to a Yukawa force differs from the exact disc by less than 4% of the highest speed for $\lambda$ of three disc lengths, and 0.6% for ten. These are sampled discrepancies, not bounds over all radii, disc shapes or gravity laws.
 - **What a disc's pull stands for.** The mass $rv^2/G$ of a disc can fall a little further out, because a disc pulls harder than a ball at its edge. A scalar field that hides inside such a place adds nothing there.
 - **Circles only.** Stars bob up and down, drift, and gather in arms and bars. A flat disc of the measured speeds has none of that.
 - **Other theories:** there are many more of both kinds. Black holes from the first second would act like cold dark matter.
@@ -133,7 +133,7 @@ drawGalaxy(picture, { frame: { galaxy: galaxy.frame() }, w: 900, h: 600, theme: 
 const svg = picture.svg(900, 600, { title: "A galaxy", paper: themes.dark.paper });
 ```
 
-`USUAL` in `galaxy.js` lists every setting with its unit. `speeds(given, radii, halo)` gives the speeds alone, and `fitted(given)` the best mass.
+`USUAL` in `galaxy.js` lists every setting with its unit. `speeds(given, radii, halo)` gives the numeric speeds, alongside an array `v2` of signed circular-speed-squared values and `valid` marking whether each speed is defined. A numeric zero at an invalid point is only a legacy placeholder; use the validity flag to distinguish it from a genuine zero. `curves().theory` and the outer theory speed use `null` for invalid values. `fitted(given)` searches for the best valid mass; if no valid residual is found, the UI labels the mass as a trial, not a fit.
 
 ## What was checked
 
@@ -142,6 +142,7 @@ const svg = picture.svg(900, 600, { title: "A galaxy", paper: themes.dark.paper 
 | **Proved in Lean** ([`Galaxy.lean`](../lean/QMKitChecks/Galaxy.lean)) | $v^2 = rg$; the potential of a shell with Newton's gravity and with a graviton that has a mass; that the latter never makes an orbit faster; which density gives a level curve; the mass of the usual halo and of a wave's core; a gas with one warmth that rests; the $\sqrt{1+\alpha}$ of a scalar field; the rolled-up dimension and how little it does; and all bounds for MOND above |
 | **Derived with SymPy** ([`galaxy.py`](../tests/symbolic/galaxy.py)) | the same formulas from the equation of each theory, the series that stand for them at small numbers, and the exact disc against shells |
 | **Derived again in Wolfram** ([`galaxy.wls`](../tests/symbolic/galaxy.wls)) | 18 of them by other routes, and one scattering halo with Wolfram's own solver |
+| **Independent scattering solver (optional SciPy)** | [`galaxy-sidm-reference.py`](../tests/symbolic/optional/galaxy-sidm-reference.py): adaptive DOP853 integration and an independent root solve, compared directly with the lab's JavaScript. Three exactly matched spherical fixtures (one with a Hernquist luminous mass), including five inner radii per fixture; the largest relative enclosed-mass discrepancy is 0.037% and density discrepancy 0.011%. This does not validate the closest-match branch or the spherical approximation for the disc. |
 | **The code against Lean's definitions** | [`lean/bridge/compare.py`](../lean/bridge/compare.py) |
 | **Halos, fits and the picture** | `node --test tests/js/demos/galaxy.test.mjs`: each halo has the mass that its density adds up to, one that scatters rests, and the stars go as fast as the curve says |
 

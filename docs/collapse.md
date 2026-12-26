@@ -1,7 +1,7 @@
 # Quantum mechanics or collapse
 
 [Quantum mechanics or collapse](https://tonyxtyan.github.io/QMKit/demo/collapse/) sends the same particles through one interferometer twice: once as quantum mechanics has it, and once with
-continuous spontaneous localisation, CSL, the best known theory in which quantum mechanics breaks down for heavy things. Beside it is a map of the theory's two numbers, with what experiments have ruled out.
+continuous spontaneous localisation, CSL, the best known theory in which quantum mechanics breaks down for heavy things. Beside it is a map of the theory's two numbers, with experimental limits and, for finite-cutoff X-rays, an illustrative sensitivity estimate.
 This page has the formulas, where each limit comes from, and how they were checked. The code is `demos/parts/collapse.js`.
 
 Many worlds and Copenhagen are not compared, because they predict the same numbers in every experiment. CSL does not: it changes the equation.
@@ -58,7 +58,7 @@ Fewer fringes alone prove nothing. What an experiment can do is change one thing
 - **The gas:** its share goes down in step with the pressure, and can be carried on to zero.
 - **The temperature** of the particle and of the walls: heat radiation goes up steeply with it, and a collapse does not.
 - **The mass and the material:** a collapse asks only for the mass and the shape. Gas and radiation ask for the surface, the charge or the colour.
-- **The distance:** a collapse stops growing once the paths are further apart than $r_C$.
+- **The distance:** for a body much smaller than $r_C$, the collapse rate saturates when the separation is well above $r_C$; for a large body it also depends on its size and the overlap of the two mass distributions.
 
 A loss that is left after all that would be news. A limit needs less: whatever was lost, a collapse did not take more.
 
@@ -90,8 +90,7 @@ What each of them assumes:
 - **All of them:** the noise is coupled to mass, as here. A test of one length says little about another, and each line is only as good as the model at that $r_C$.
 - **White noise.** With a cutoff $f_c$, the noise is weaker by $1 + (f/f_c)^2$ at a frequency $f$. X-rays need the noise to reach $10^{17}$ Hz and more, while guesses for a cutoff start at about $10^{10}$ Hz. So this limit, the only one here that reaches the first
   proposal, is also the easiest to escape. The search was fitted to white noise from 1 to 140 keV, and a cutoff in
-  between changes the shape of the spectrum and not only its size, so the published number can't simply be scaled. The lab takes the whole range to be as faint as at 140 keV. The true signal is stronger than that at every energy below, so what is ruled out here is
-  ruled out, and a fit to the faded spectrum would rule out more. For cutoffs between about $10^{17}$ and $10^{20}$ Hz the line is therefore an upper bound on the limit. For heat the lab uses eq. 23 of [Carlesso, Ferialdi and Bassi 2018](https://arxiv.org/abs/1805.10100), with sound at 3 km/s.
+  between changes the shape of the spectrum and not only its size, so the published number can't simply be scaled. The lab takes the whole range to be as faint as at 140 keV. This is a pointwise lower signal template, useful as a sensitivity estimate. But the observed confidence limit need not be ordered by pointwise signal strength: a stronger template can place more counts where the data fluctuate upwards and give a weaker observed limit. The finite-cutoff curve is illustrative, not a confidence exclusion or a guaranteed upper bound on a refitted limit. The published white-noise limit is unchanged; a fit to the actual spectrum (including background and response) would be needed to quote a finite-cutoff confidence limit. For heat the lab uses eq. 23 of [Carlesso, Ferialdi and Bassi 2018](https://arxiv.org/abs/1805.10100), with sound at 3 km/s.
 - **No dissipation.** If the noise has a temperature of its own, bodies stop heating once they reach it. That weakens the limits from heat and from pushes, and hardly those from fringes ([Toroš and others 2017](https://arxiv.org/abs/1601.03672)).
 - **LISA Pathfinder** counts all the noise it saw as collapse, so its limit is on the safe side. LIGO's, worked out the same way from its first runs, is weaker over the whole of this map, and so are those of
   [a mirror of 8 mg](https://arxiv.org/abs/2611.37853) and the pendulums it is compared with, although they listen at other frequencies.

@@ -28,10 +28,14 @@ class SplitStep:
         k = 2 * math.pi * np.fft.fftfreq(grid.n, grid.dx)
         self._kin = np.exp(-1j * hbar * k * k * dt / (2 * m))
         self._mask = None if mask is None else np.asarray(mask, dtype=float)
+        if self._mask is not None and self._mask.shape != (grid.n,):
+            raise ValueError(f"mask must have one value per grid point ({grid.n})")
 
     def step(self, psi, steps=1):
         positive_int(steps=steps)
         psi = np.array(psi, dtype=complex)
+        if psi.shape != (self.grid.n,):
+            raise ValueError(f"psi must have one value per grid point ({self.grid.n})")
         for _ in range(steps):
             psi *= self._half(psi)
             psi = np.fft.ifft(np.fft.fft(psi) * self._kin)

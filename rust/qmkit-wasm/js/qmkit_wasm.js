@@ -491,21 +491,35 @@ export function load(bytes) {
   });
 
   // --- evolve1d ---
+  function linePart(part, n, name) {
+    if (part?.length !== n || !(Array.isArray(part) ? Array.from(part).every((v) => typeof v === "number")
+      : ArrayBuffer.isView(part) && typeof part[0] === "number")) {
+      throw new RangeError(`${name} must have one value per grid point (${n})`);
+    }
+  }
+  function lineWave(psi, n) {
+    if (psi && psi.re !== undefined && psi.im !== undefined) {
+      linePart(psi.re, n, "psi.re");
+      linePart(psi.im, n, "psi.im");
+    } else linePart(psi, n, "psi");
+    return complexParts(psi);
+  }
   class SplitStep {
     constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, g = 0 }) {
       this.grid = grid;
       this.dt = dt;
       this._hdr = gridHeader(grid);
       this._p = [dt, m, hbar, g];
+      linePart(V, grid.n, "V");
+      if (mask !== null) linePart(mask, grid.n, "mask");
       this._v = Float64Array.from(V);
       this._mask = mask ? Float64Array.from(mask) : null;
-      if (this._v.length !== grid.n) throw new RangeError(`V must have one value per grid point (${grid.n})`);
       // Construct once to check the arguments now rather than at the first step.
       this.step(new Float64Array(grid.n), 1);
     }
     step(psi, steps = 1) {
       positiveInt({ steps });
-      const [re, im] = complexParts(psi);
+      const [re, im] = lineWave(psi, this.grid.n);
       const mask = this._mask ? [1, this._v, this._mask] : [0, this._v];
       return halves(call(OP.splitStep, this._hdr, this._p, steps, ...mask, re, im));
     }
@@ -514,6 +528,7 @@ export function load(bytes) {
   class Coupled {
     constructor({ grid, V, dt, g = 0, m = 1, hbar = 1, mask = null }) {
       const levels = V.length;
+      if (mask !== null) linePart(mask, grid.n, "mask");
       if (V.some((row) => row.length !== levels)) throw new RangeError("V must have as many entries in each row as it has rows");
       const entry = (v) => {
         if (typeof v === "number" || typeof v.re === "number") return cplx(v).map((x) => new Float64Array(grid.n).fill(x));
@@ -528,8 +543,8 @@ export function load(bytes) {
     }
     step(psi, steps = 1) {
       positiveInt({ steps });
-      const waves = Array.from(psi, complexParts);
-      if (waves.length !== this.levels || waves.some((w) => w.some((p) => p.length !== this.grid.n))) {
+      const waves = Array.from(psi, (wave) => lineWave(wave, this.grid.n));
+      if (waves.length !== this.levels) {
         throw new RangeError(`psi must be a list of ${this.levels} waves of ${this.grid.n} values`);
       }
       const v = call(OP.coupled, this._p, steps, this._v, waves);

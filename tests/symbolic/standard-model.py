@@ -346,6 +346,31 @@ check("a spin against the flight has (1 + v/c)/2 of itself in the left half, one
 up = sp.Matrix([1, 0])
 cobalt = sp.simplify((up.H * (E_ * sp.eye(2) - P_ * turned) * up)[0] / E_)
 check("cobalt's electrons leave as 1 − (v/c) cos θ", cobalt - (1 - P_ / E_ * sp.cos(th_)))
+# The integrated neutrino tensor used below follows from the isotropic two-body angular average in the rest frame of a timelike q.
+# This is the angular average alone, with the common two-body phase-space factor omitted; it is not a proof of the weak matrix element.
+Q = sp.symbols("Q", positive=True)
+z_, az_ = sp.symbols("z az", real=True)
+n = sp.Matrix([sp.sqrt(1 - z_**2) * sp.cos(az_), sp.sqrt(1 - z_**2) * sp.sin(az_), z_])
+average = lambda f: sp.integrate(sp.integrate(f, (az_, 0, 2 * sp.pi)), (z_, -1, 1)) / (4 * sp.pi)
+k = Q / 2 * sp.Matrix([1, *n])
+kbar = Q / 2 * sp.Matrix([1, *(-n)])
+qrest = k + kbar
+averaged_tensor = (kbar * k.T).applyfunc(average)
+check("massless neutrino angular average has the covariant tensor form",
+      *(12 * averaged_tensor - (Q**2 * metric + 2 * qrest * qrest.T)))
+# Verify covariance explicitly under a boost, complementing the rest-frame integral.
+rapidity = sp.symbols("rapidity", real=True)
+B = sp.Matrix([[sp.cosh(rapidity), 0, 0, sp.sinh(rapidity)], [0, 1, 0, 0], [0, 0, 1, 0],
+               [sp.sinh(rapidity), 0, 0, sp.cosh(rapidity)]])
+qboost = B * qrest
+check("the averaged tensor transforms with both contravariant indices",
+      *(12 * B * averaged_tensor * B.T - (Q**2 * metric + 2 * qboost * qboost.T)))
+# For a partially polarised allowed cobalt transition the spin ensemble gives the same coefficient linearly in the polarisation.
+pol = sp.symbols("P", real=True)
+rho_spin = sp.diag((1 + pol) / 2, (1 - pol) / 2)
+check("cobalt angular distribution for a partially polarised ensemble",
+      sp.trace(rho_spin * (E_ * sp.eye(2) - P_ * turned)) / E_
+      - (1 - pol * P_ / E_ * sp.cos(th_)))
 # A muon at rest with its spin s along z: |ℳ|² ∝ ((p − m s)·k̄)(p_e·k). Over all ways of the neutrinos, ∫ k̄^α k^β ∝ q² g^αβ + 2 q^α q^β.
 m4 = sp.symbols("m", positive=True)
 flat = sp.diag(1, -1, -1, -1)
@@ -356,6 +381,39 @@ low4 = lambda a, b: (a.T * flat * b)[0]
 lead = pm - m4 * sm
 muon = sp.expand((low4(qq, qq) * low4(lead, pe) + 2 * low4(lead, qq) * low4(pe, qq)) * x_)
 check("a muon's electrons leave as x² (3 − 2x − (2x − 1) cos θ)", sp.simplify(muon / muon.subs({x_: sp.Rational(1, 2), c_: 0}) - 2 * x_**2 * (3 - 2 * x_ - (2 * x_ - 1) * c_)))
+# Keep the overall normalisation explicit instead of dividing by a sample point.
+lead_pol = pm - pol * m4 * sm
+contracted = sp.expand((low4(qq, qq) * low4(lead_pol, pe) + 2 * low4(lead_pol, qq) * low4(pe, qq)) * x_)
+michel = x_**2 * (3 - 2 * x_ - pol * (2 * x_ - 1) * c_)
+check("Michel polynomial including arbitrary longitudinal polarisation and mass scale",
+      contracted - m4**4 / 2 * michel)
+# The x=0 differential rate vanishes; the conditional angular shape is its limiting shape, not a finite event rate there.
+check("energy-integrated Michel shape and total probability",
+      sp.integrate(michel, (x_, 0, 1)) - (1 - pol * c_ / 3) / 2,
+      sp.integrate(sp.integrate(michel, (x_, 0, 1)), (c_, -1, 1)) - 1)
+# Compare the actual JS angular coefficient and hemisphere probability for both charge conventions,
+# with zero, partial and full polarisation and energy/speed endpoints.
+samples = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", """
+import { lean, withSpin } from "./demos/parts/handedness.js";
+const rows = [];
+for (const scene of ["cobalt", "muon"]) for (const side of ["matter", "anti"])
+  for (const lined of [0, .25, 1]) for (const value of [0, .125, .5, .9, 1]) {
+    const a = lean(scene, side, { speed: value, share: value, lined });
+    rows.push({ scene, side, lined, value, a, fraction: withSpin(a) });
+  }
+console.log(JSON.stringify(rows));
+"""], cwd=root, text=True))
+for row in samples:
+    v, P = sp.Rational(str(row["value"])), sp.Rational(str(row["lined"]))
+    sign = 1 if row["side"] == "matter" else -1
+    a = -sign * P * (v if row["scene"] == "cobalt" else (2 * v - 1) / (3 - 2 * v))
+    assert -1 <= a <= 1, row
+    assert np.isclose(row["a"], float(a), rtol=1e-13, atol=1e-15), row
+    fraction = sp.integrate((1 + a * c_) / 2, (c_, 0, 1))
+    assert np.isclose(row["fraction"], float(fraction), rtol=1e-13, atol=1e-15), row
+assert len(samples) == 60
+print("ok  60 mirror angular-coefficient and hemisphere-fraction cases, including charge and endpoints")
+
 u_, a_ = sp.symbols("u a", real=True)
 at_ = (4 * u_ - 2 + a_) / (1 + sp.sqrt(1 - a_ * (2 - a_ - 4 * u_)))
 check("and the angles that the lab draws have these shares", *[sp.nsimplify(sp.simplify(((1 + at_) / 2 + a_ * (at_**2 - 1) / 4 - u_).subs({a_: A, u_: U}))) for A in (sp.Rational(-9, 25), 1, -1, sp.Rational(2, 3)) for U in (0, sp.Rational(1, 5), sp.Rational(7, 10), 1)])

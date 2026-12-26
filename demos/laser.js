@@ -7,6 +7,7 @@ import { signed } from "./kit/draw.js";
 import { C, CHIPS, CRYSTALS, fibre, isChip, jitter, laser, littrow, smeared, swings, switchOn, tapered } from "./parts/laser.js";
 import { Lasing } from "./parts/lasing.js";
 import { doubled, reaches } from "./parts/doubling.js";
+import { crystalStatus } from "./parts/crystal-status.js";
 import { KERR, comb, giant, locked, spectrum } from "./parts/pulses.js";
 import { MARKS, chart, draw, hand } from "./parts/laser-view.js";
 
@@ -263,13 +264,13 @@ function greener(f, p) {
   if (!it || !f.works || p.graph !== "double") return null;
   if (it.why === "wide") return "After the octave fibre there is light of every colour, and one crystal doubles only a narrow piece of it. Take the fibre away, or leave out the crystal.";
   if (it.why === "short") return `Half of ${f.lambda.toFixed(0)} nm lies outside what was measured of this crystal. KTP is known down to 430 nm, lithium niobate to 500.`;
-  if (it.best === null) return "At no temperature of this oven do the two colours keep step. A crystal poled for this wavelength would do it.";
+  if (it.best === null) return "At no temperature of this oven do the two colours keep step. This is a result of the idealised index model.";
   const off = p.oven - it.best;
-  if (it.width && abs(off) > 0.6 * it.width) return `Two photons become one of half the wavelength, but only if light made at the front of the crystal is in step with what is made at the back. At ${p.oven.toFixed(1)} °C it is not. The oven has to come to ${it.best.toFixed(1)} °C, within a degree or two.`;
+  if (it.width && abs(off) > 0.6 * it.width) return `Two photons become one of half the wavelength, but only if light made at the front of the crystal is in step with what is made at the back. At ${p.oven.toFixed(1)} °C it is not. This idealised model peaks at ${it.best.toFixed(1)} °C; that is not a calibrated temperature.`;
   const share = it.power / (it.power + it.left);
-  if (f.pulse?.kind === "lock" && f.pulse.works && it.keeps < 0.5 && share < 0.3) return `Such short pulses fall apart in the crystal: the doubled one lags by ${seconds(it.delay)} at the end, so only ${percentOf(it.keeps)} of what each slice makes adds up. A shorter crystal helps.`;
+  if (f.pulse?.kind === "lock" && f.pulse.works && it.keeps < 0.5 && share < 0.3) return `Such short pulses fall apart in the crystal: the doubled one lags by ${seconds(it.delay)} at the end, so only ${percentOf(it.keeps)} of what each slice makes adds up. The illustration assumes idealised propagation.`;
   if (share > 0.3) return `${percentOf(share)} of the light is doubled. Strong light doubles much better than weak light, and a pulse is strong, because a laser's whole power comes in short bursts.`;
-  return `In step from front to back. Even so, only ${percentOf(share)} of ${watts(it.power + it.left)} is doubled, since twice the power would give four times as much. A sharper focus helps until the light spreads out again inside the crystal. Pulses help far more.`;
+  return `In step from front to back. Even so, only ${percentOf(share)} of ${watts(it.power + it.left)} is doubled, since twice the power would give four times as much. This is the lossless model, not a real-equipment prediction.`;
 }
 /** What is wrong, or what to try next. */
 export function advice(f, p) {
@@ -460,9 +461,13 @@ export default define({
       }
     }
     const green = f.green && !f.green.why ? f.green : null;
+    if (doubles(p)) {
+      const wavelengths = f.green?.why === "wide" ? [] : [f.lambda, f.lambda / 2, p.made, p.made / 2].map((v) => v / 1000);
+      rows.unshift(...crystalStatus(p.double, wavelengths, p.oven));
+    }
     if (green) {
       rows.push(["Doubled light", `${watts(green.power)} at ${green.lambda.toFixed(3)} nm`], ["Share that is doubled", percentOf(green.power / (green.power + green.left))], ["Brightest place in the crystal", `${digits(green.inside / 1e6)} MW/cm²`]);
-      rows.push(["Its stripes, up and down again", `${digits(green.period, 4)} µm`], ["Best temperature", green.best === null ? "none in reach" : `${green.best.toFixed(1)} °C`]);
+      rows.push(["Its stripes, up and down again", `${digits(green.period, 4)} µm`], ["Model peak temperature", green.best === null ? "none in reach" : `${green.best.toFixed(1)} °C`]);
       if (green.width) rows.push(["Half as much light within", `${digits(green.width, 2)} °C`]);
       rows.push(["The crystal's length, over twice the Rayleigh length", digits(green.sharp, 2)]);
       if (it?.works && it.kind === "lock") rows.push(["The doubled pulse lags by", seconds(green.delay)]);

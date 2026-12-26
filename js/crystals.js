@@ -96,6 +96,22 @@ const known = (name) => {
   return crystals[name];
 };
 
+/** Recorded index-model provenance and domain for nominal wavelengths (µm) and temperature (°C).
+ * Metadata only: no index evaluation, spectrum validation, uncertainty estimation or numerical change.
+ * Temperature bounds in the records are the lab's limits, not certified temperature fit domains.
+ */
+export function modelDomain(crystal, { wavelengths = [], temperature = null } = {}) {
+  const { from, to, coldest, hottest, source } = known(crystal);
+  const valid = wavelengths.every((v) => Number.isFinite(v) && v > 0);
+  return {
+    source, wavelengthRange: [from, to],
+    wavelength: !valid ? "unavailable" : !wavelengths.length ? "unknown" : wavelengths.some((v) => v < from || v > to) ? "outside" : "within",
+    temperatureRange: coldest === undefined ? null : [coldest, hottest],
+    temperature: temperature === null ? "unknown" : !Number.isFinite(temperature) ? "unavailable" : coldest === undefined ? "unknown" : temperature < coldest || temperature > hottest ? "outside-lab" : "within-lab",
+    temperatureFit: "unknown", uncertainty: null,
+  };
+}
+
 /** The refractive index for light of one polarisation, `"o"` and `"e"` or `"x"`, `"y"` and `"z"`, at a wavelength in vacuum. */
 export function index(crystal, polarisation, wavelength, temperature = 25) {
   const it = known(crystal);

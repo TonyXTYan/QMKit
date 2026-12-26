@@ -150,7 +150,7 @@ No rate is given for the rings of BBO and KDP, since the formula is for one narr
 
 The strengths are [Shoji and others'](https://doi.org/10.1364/JOSAB.14.002268), measured at 1064 nm and used at every colour. The coefficients of KTP's index were read in the database of refractiveindex.info, and those for its warmth in a thesis that quotes them and in [another paper's table](https://arxiv.org/abs/1607.03964), not in the originals.
 
-A laser at 405 nm lies outside the range in which KTP's index was measured, and the lab says so whenever that is the case.
+A laser at 405 nm lies outside the range in which KTP's index was measured, and the lab says so whenever that is the case. The wavelength ranges are those of the index fits, not guarantees of transparency, nonlinear response or agreement with a particular specimen. A value outside them is an extrapolation of the formula, not a measurement. The temperature limits used by the lab do not establish the accuracy of the predicted absolute matching temperature, even within them. The strength is also assumed constant with wavelength, rather than independently measured throughout these ranges.
 
 ## Against experiments
 

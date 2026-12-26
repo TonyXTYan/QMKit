@@ -6,6 +6,7 @@ import { count, percent, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { NONE, SOURCES, Spdc, bellOf, limitsOf, matched, poled, pulsed, typeOf } from "./parts/spdc.js";
 import { draw, hand, hue, nm, poles, time } from "./parts/spdc-view.js";
+import { crystalStatus } from "./parts/crystal-status.js";
 
 const { PI, abs } = Math;
 const only = (...views) => (p) => views.includes(p.show);
@@ -127,7 +128,8 @@ export default define({
       row.push([pulsed(p) ? "Pairs in each pulse" : "Pairs in each nanosecond", `${each < 1e-3 ? each.toExponential(1).replace("e-", " · 10⁻").replace(/⁻(\d+)$/, (_, d) => `⁻${[...d].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")}`) : each.toFixed(3)}${each > 0.1 ? ", so often two at once" : ""}`]);
     }
     if (twins) row.push(["Bell value S, at best", `${bellOf(twins.alike).toFixed(2)}, 2 without entanglement`]);
-    if (told.beyond) row.push(["Beyond what was measured", "the index formula is stretched past its range here"]);
+    const wavelengths = [p.pump, 2 * p.pump, ...(told.matched ? [told.signal, told.idler] : [])].map((v) => v / 1000);
+    row.unshift(...crystalStatus(SOURCES[p.source].crystal, wavelengths, poled(p) ? p.temperature : null));
     row.push(["Pairs shown", count(n)]);
     return {
       story: tale(frame, p),

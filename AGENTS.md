@@ -47,6 +47,8 @@ tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 ```
 
 The top of `tools/check_all.sh` says what each part needs. On GitHub every pull request runs all of them but `wolfram`.
+When changes touch `demos/parts/feynman.js`, `collisions.js` or `handoff.js`, also run the optional independent Standard Model comparisons described in
+[`docs/notes/standard-model-validation.md`](docs/notes/standard-model-validation.md) where the external programs are installed. Report unavailable tools explicitly; generating files is not running an independent comparison.
 
 ## Records
 

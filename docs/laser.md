@@ -253,6 +253,8 @@ where $G$ is what two pulses $\mathrm{sech}^2$ have in common $x$ apart. With a 
 
 Half of 780 nm lies outside the wavelengths at which these two crystals were measured, so the lab has no doubling for its diodes at 780 nm.
 
+**How to read the crystal's figures.** The oven graph illustrates the matching predicted by one material model, not a calibration of a particular crystal. Its absolute temperature can differ from measured values by tens of degrees even within the stated index-fit range. The graph's shape and the best temperature are model results, not measured uncertainty bounds. The conversion estimate also assumes an ideal lossless crystal; at high strength it can disagree substantially with experiments. There is no calibrated threshold for the onset of this discrepancy in the lab. Neither the oven reading nor the converted power is a specification of real equipment.
+
 ## Against real lasers
 
 These were not fitted, but for what the last column says.
@@ -309,7 +311,7 @@ These are usual values or our choice, with no single source: $\alpha = 4$, $`n_\
 - **How round the beam is.** Beams of chips are treated as round and as well-shaped as the couplings above say.
 - **Thickness of the filter and the lens**, and that a grating's beam moves sideways as it turns.
 - **What strong light does to a doubling crystal.** It heats it, and at some point cracks it. The lab shows how bright the brightest place is. That a laser runs in several modes at once, which helps the doubling, is left out too.
-- **Pulses in an amplifier.** It is worked out for steady light, and so is the strip of atoms, but for the gate of the Q-switch.
+- **Pulses in an amplifier.** It is worked out for steady light, and so is the strip of atoms, but for the gate of the Q-switch. Scaling an input pulse by this average gain is an illustration, not a calculation of the amplified temporal envelope, peak power, spectrum or phase. The separate [amplifier lab](laser-amplifier.md) shows finite stored energy and fluctuations in a different model.
 
 ## What is checked
 

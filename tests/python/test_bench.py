@@ -63,6 +63,43 @@ def test_tracks_that_do_not_agree_are_named():
     assert "do not agree" in bench.table(made(times, {"js": {"norm": 1.001}}))
 
 
+def test_each_round_is_checked():
+    done, lines = {}, ["free1d n=8"]
+
+    def gather(name, norm, tolerance=bench.DOUBLE, *, turn=None):
+        bench.gather(done, name, tolerance, lines, {"runtime": "test", "rows": [
+            {"line": 0, "calls": 1, "samples_ms": [1], "check": {"norm": norm}}]}, turn=turn)
+
+    def result(rounds=2):
+        return {"policy": {"rounds": rounds}, "tracks": list(done.values())}
+
+    gather("python", 1.0)
+    gather("js", 1.0)
+    gather("python", 1.0)
+    gather("js", 0.5)
+    [said] = bench.disagreements(result())
+    assert "round 2" in said and "norm is 0.5 in js" in said
+    assert done["js"]["rows"][0]["check"] == {"norm": 1.0}
+    done["js"]["rows"][0]["checks"][1]["norm"] = 1.0
+    assert bench.disagreements(result()) == []
+
+    # A failed value even in the reference track, or alone, is not agreement.
+    done["python"]["rows"][0]["checks"][1]["norm"] = float("inf")
+    assert "not finite in python" in bench.disagreements(result())[0]
+    assert bench.disagreements({"tracks": [done["python"]]})
+    done["python"]["rows"][0]["checks"][1]["norm"] = 1.0
+
+    # A single-precision track keeps its wider tolerance in every round.
+    gather("gpu", 1.0, bench.SINGLE)
+    gather("gpu", 1.0 + 1e-6, bench.SINGLE)
+    assert bench.disagreements(result()) == []
+    done["gpu"]["rows"][0]["checks"][1]["norm"] = 1.0 + 1e-4
+    assert "round 2" in bench.disagreements(result())[0]
+    done["gpu"]["rows"][0]["checks"][1]["norm"] = 1.0
+    assert bench.disagreements(result(3))  # an absent later round is a failure
+
+
+
 def test_the_table():
     text = bench.table(made({"python": [[4.0], [4.0], [4.0]], "js": [[2.0], [2.0], [3.0]]}))
     assert "| free1d n=8 | 4.00 | **2.00** +50% |" in text

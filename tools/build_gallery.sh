@@ -15,5 +15,6 @@ for f in "$root"/demos/gpu/*.js; do beside "$f" "$out/gpu/${f##*/}"; done # a pa
 for f in "$root"/demos/thumbs/*.{mp4,webp}; do
   if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi
 done
+node "$root/tools/strip_comments.mjs" "$out"
 node "$root/tools/pages.mjs" "$@"
 printf 'site written to %s\n' "$out"

@@ -745,3 +745,25 @@ test("starts are even between the signs, apart from each other and in the box, a
     assert.ok(dx <= 1.13 && dx > 0.45 && dt <= (dx * dx) / Math.PI && side / dx <= n - 18, `${side}: ${n}, ${dx}`);
   }
 });
+
+test("the library ring diagnostics can omit kinetic energy at Nyquist slopes and exact nodes", async () => {
+  const qm = await import("../../../js/qmkit.js");
+  const grid = qm.Grid2D.periodic({ n: 16, length: 16 });
+  const gas = qm.fluid.gas({ grid });
+  const samples = (f) => Float64Array.from({ length: grid.size }, (_, q) => f(Math.floor(q / 16)));
+  const integrated = (psi) => {
+    const parts = gas.spectra(psi);
+    return Object.fromEntries(["vortical", "sound", "pressure", "squeezed"].map((key) => [key, sum(parts[key]) * parts.k[1]]));
+  };
+  const nyquist = samples((i) => (-1) ** i);
+  near(gas.energy(nyquist), 128 * Math.PI ** 2, 1e-10);
+  Object.values(integrated(nyquist)).forEach((v) => near(v, 0, 1e-10));
+  // Two exact nodes: gradients there are nonzero but ψ*∇ψ/|ψ| is defined as zero at the nodes.
+  const nodes = samples((i) => i === 0 || i === 8 ? 0 : Math.SQRT2 * sin(2 * Math.PI * i / 16));
+  const kinetic = 2 * Math.PI ** 2;
+  near(gas.energy(nodes), 64 + kinetic, 1e-10);
+  const { vortical, sound, pressure, squeezed } = integrated(nodes);
+  near(vortical + sound, 0, 1e-10);
+  near(squeezed, 64, 1e-10);
+  near(pressure, 0.75 * kinetic, 1e-10);
+});

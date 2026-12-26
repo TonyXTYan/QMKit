@@ -200,6 +200,18 @@ on a mesh of 128² points. Dark matter's ripples today, if they had only grown i
 - **The kinds of dark matter** look alike at this size. A sterile neutrino would smooth out clumps smaller than a galaxy.
 - **The two universes** are compared when they have the same size. Without dark matter there is more dark energy in its place, so that space stays flat, and today comes later.
 
+**Independent numerical check of a collapsed sheet.** The [planar-collapse reference](../tests/symbolic/optional/clumping-sheet-reference.py) evolves a sinusoidal growing perturbation in a pure matter universe from scale factor 0.1 (initial displacement divergence of amplitude 0.2). The initial phase, displacement and momentum are identical in the lab's particle mesh and in an independent one-dimensional periodic sheet solver. The latter computes gravity by ranking sheet positions, without a force mesh, and uses explicit midpoint steps in the logarithm of the scale factor instead of the lab's kick-drift-kick steps. Before the first crossing at scale factor 0.5, it also agrees with the exact growing planar solution.
+
+At scale factor 0.8, after the sheets have crossed and produced multiple streams at one position, these are the differences between the lab (step 0.02) and the reference (step 0.00025):
+
+| Mesh | RMS position (share of box side) | RMS canonical momentum (box side units, $H_0=1$) | Largest absolute difference in the first four density Fourier coefficients |
+|---|---:|---:|---:|
+| 32² | 0.00221 | 0.00432 | 0.01442 |
+| 64² | 0.00079 | 0.00110 | 0.00093 |
+| 128² | 0.00028 | 0.00044 | 0.00037 |
+
+Halving the reference time step from 0.0005 changed these quantities by at most 0.000014 across the tested cases. Halving the lab step from 0.04 to 0.02 changed them by at most 0.00019. The benchmark checks the nonlinear planar limit of the actual particle mesh and its convergence, not collapsed knots with arbitrary two-dimensional initial conditions, the radiation-to-matter transition, gas release, or physical three-dimensional structure. In particular, the test makes no claim about the structure or density of simulated galaxies. The reference is run separately with Python/NumPy and Node.
+
 It is known from full calculations too that a universe with gas alone stays smooth, unless gravity itself is different ([Dodelson and Liguori, 2006](https://arxiv.org/abs/astro-ph/0608602)).
 
 ## How a galaxy turns

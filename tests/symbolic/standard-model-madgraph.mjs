@@ -4,7 +4,7 @@
 // MadGraph writes a program for each reaction, with all its tree diagrams. Here each gets the lab's masses, strengths and momenta, and |ℳ|² has to come out the same for every
 // choice of helicities, added up over colours. It needs python3 and gfortran, and takes some minutes, so it is no part of tools/check_all.sh. Nothing in QMKit rests on it.
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -16,8 +16,11 @@ import { CKM, MZ, kindOf, strong } from "../../demos/parts/standard-model.js";
 const [mg, folder] = process.argv.slice(2);
 if (!mg) throw new Error("usage: node tests/symbolic/standard-model-madgraph.mjs PATH_TO_MADGRAPH [WORK_FOLDER]");
 const run = promisify(execFile);
-const work = folder ? resolve(folder) : mkdtempSync(join(tmpdir(), "madgraph-"));
-mkdirSync(work, { recursive: true });
+const parent = folder ? resolve(folder) : tmpdir();
+mkdirSync(parent, { recursive: true });
+// Never reuse generated Fortran: an older process list or generator version could silently supply stale amplitudes.
+const work = mkdtempSync(join(parent, "madgraph-"));
+console.log(`MadGraph working files: ${work}`);
 const ANGLE = 1.1;
 const split = (text) => text.split(" > ").map((s) => s.split(" "));
 const REACTIONS = [
@@ -42,8 +45,7 @@ writeFileSync(join(work, "make.mg5"), [
   "set automatic_html_opening False", "set group_subprocesses False", "import model sm-full",
   ...cases.flatMap((c) => [`generate ${madProcess(c.ins, c.outs)}`, `output standalone ${join(work, c.name)} -f`]), "",
 ].join("\n"));
-// A work folder that has the programs already is used as it is.
-if (!cases.every((c) => existsSync(join(work, c.name, "SubProcesses")))) execFileSync("python3", [join(mg, "bin/mg5_aMC"), join(work, "make.mg5")], { cwd: work, stdio: ["ignore", "ignore", "inherit"], maxBuffer: 1e9 });
+execFileSync("python3", [join(resolve(mg), "bin/mg5_aMC"), join(work, "make.mg5")], { cwd: work, stdio: ["ignore", "ignore", "inherit"], maxBuffer: 1e9 });
 
 /** A card like the one that MadGraph wrote, with the lab's numbers in place of its own. */
 function card(text, wanted) {
