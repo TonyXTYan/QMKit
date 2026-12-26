@@ -15,5 +15,6 @@ cp "$root/xr/style.css" "$out/style.css"
 for f in "$root"/xr/thumbs/*.{mp4,webp}; do
   if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi
 done
+node "$root/tools/strip_comments.mjs" "$out"
 node "$root/tools/xr_pages.mjs" "$out"
 printf 'WebXR scenes written to %s\n' "$out"

@@ -21,6 +21,8 @@ import { open as byName } from "../../demos/open.js";
 import { ahead } from "../../tools/ahead.mjs";
 import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
 import { fresh } from "../../tools/fresh.mjs";
+import { stripComments } from "../../tools/strip_comments.mjs";
+import { parse as parseJS } from "../../tools/vendor/acorn.mjs";
 import { guideOf } from "../../tools/guides.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -677,6 +679,30 @@ test("a page names every script it will need, and none that waits to be asked fo
   }
 });
 
+test("published comment removal preserves the programme and its literal text", () => {
+  const licence = readFileSync(join(root, "LICENSE"), "utf8").trimEnd().split("\n").map(line => `// ${line}`.trimEnd()).join("\n");
+  const before = licence + "\n" + [
+    "/*! other notice */",
+    "// discard this comment",
+    'const url = "https://a/b/*c*/";',
+    'const re = /https?:\\/\\/[^/]+/;',
+    'const shader = `// keep shader comments\nvoid main() { /* keep this */ } ${1 /* discard inside expression */ + 2}`;',
+    "function a() { return /* newline\n */ 42; }",
+    "const b = typeof/* separating tokens */ a;",
+    "const c = 4 / /* divide, not a regex */ 2;",
+  ].join("\n");
+  const after = stripComments(before);
+  assert.ok(after.startsWith(licence + "\n/*! other notice */"));
+  assert.ok(!after.includes("discard"));
+  const parsed = source => {
+    const tokens = [];
+    const tree = parseJS(source, { ecmaVersion: "latest", sourceType: "module", onToken: tokens });
+    return { tree: JSON.stringify(tree, (key, value) => key === "start" || key === "end" ? undefined : value),
+      tokens: tokens.map(({ start, end }) => source.slice(start, end)) };
+  };
+  assert.deepEqual(parsed(after), parsed(before));
+});
+
 test("tools/build_site.sh writes every file that the pages and scripts need", { skip: process.platform === "win32" }, () => {
   const site = mkdtempSync(join(tmpdir(), "qmkit-site-"));
   try {
@@ -716,6 +742,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
         const others = own.filter((file) => demos.some((d) => d.name !== name && file === `${d.name}.js`));
         assert.ok(others.length < 3, `${under}/${name} loads other labs: ${others}`);
         assert.ok(sizes < 320, `${under}/${name} loads ${sizes.toFixed(0)} KB of scripts`);
+        if (name === "standard-model") assert.ok(sizes < 310, `${under}/${name} needs 10 KB of headroom`);
       }
     }
     // The licence goes with the site, and whole with each script that is made to be copied by itself.
