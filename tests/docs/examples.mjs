@@ -76,7 +76,7 @@ for (const page of pages) {
     .replace(/"\.\/qmkit-webgpu\.js"/g, JSON.stringify(at("js/qmkit-webgpu.js")))
     .replace(/"\.\/qmkit_wasm\.js"/g, JSON.stringify(at("rust/qmkit-wasm/js/qmkit_wasm.js")))
     .replace(/"\.\/demos\/index\.js"/g, JSON.stringify(at("demos/index.js")))
-    .replace(/"\.\/((?:js|demos\/parts)\/[a-z-]+\.js)"/g, (_, module) => JSON.stringify(at(module))); // the modules beside the library, and what demos are made of
+    .replace(/"\.\/((?:js|demos\/(?:parts|kit))\/[a-z-]+\.js)"/g, (_, module) => JSON.stringify(at(module))); // the modules beside the library, and what demos are made of
   if (wasm) writeFileSync(join(temporary, "wasm.mjs"), `import { readFileSync } from "node:fs";
 import { load } from ${JSON.stringify(at("rust/qmkit-wasm/js/qmkit_wasm.js"))};
 export const { Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, solve2d, evolve1d, evolve2d, phaseSpace, hydrogen, units, qubit, spin, matrix, levels, density, feedback, fluid, lindblad, fock, cavity, hubbard, uncertainty, conventions } = load(readFileSync(${JSON.stringify(wasm)}));\n`);

@@ -97,6 +97,8 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | Thinning the branches by lot gives every branch its own weight on average, keeps exactly as many as there is room for, and leaves the sum of the weights as it was | `Pool.kept_mean`, `Pool.kept_whole`, `Pool.room_right` | the same |
 | The collapse leaves every branch its weight on average, until the code drops those below a millionth, which moves no chance by more than what is dropped. What it does to a wave is what a weak reading of its place does, the kick $\hbar^2/4V$ included | `Pool.weigh_mean`, `Pool.drop_small`, `Pool.read_wave`, `Pool.read_square`, `Pool.read_rate` | the same |
 | **What the pool leaves out.** A cushion's fringes move no chance by more than $e^{-d^2/2\sigma^2}$, with $d$ the distance of the wave's middle from it. Branches added as chances and not as waves move none by more than the overlaps of the other balls' waves, $e^{-d^2/8s^2}$ for one whose middle is $d$ apart in two of them | `Pool.mirror_error`, `Pool.records`, `Pool.recoil` | the same |
+| For [a galaxy that turns](../docs/galaxy.md): only what is within the orbit pulls, the curve is level exactly if the density falls as $1/r^2$, and the halos have the mass that the code gives | `Galaxy.mean_newton`, `Galaxy.flat_iff`, `Galaxy.cusp_mass`, `Galaxy.lump_mass` | the universe lab |
+| A graviton with a mass never makes an orbit faster, a scalar field at most by $\sqrt{1+\alpha}$, and a rolled-up dimension of the size $R$ by about $e^{-r/R}$. With MOND $`\sqrt{GMa_0} \le v^2 \le GM/r + \sqrt{GMa_0}`$ | `Galaxy.faded_le`, `Galaxy.scalar_speed`, `Galaxy.rolled_near`, `Galaxy.mond_floor`, `Galaxy.mond_roof` | the same |
 
 ## What is not
 
