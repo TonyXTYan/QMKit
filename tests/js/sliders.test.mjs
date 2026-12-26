@@ -38,6 +38,7 @@ class Bench {
   get params() { return this.run.params; }
   get t() { return this.run.t; }
   get end() { return this.run.end; }
+  get shown() { return { frame: this.run.frame, params: this.run.params }; }
   get real() { return this.run.real; }
   set(params) {
     this.run.set(params);
@@ -75,7 +76,7 @@ function sound(demo, run, about) {
 }
 
 const applies = (p, params) => !p.off?.(params) && (!p.when || p.when(params));
-const ends = (p, params) => (p.kind === "range" ? p.limits?.(params) ?? [p.min, p.max] : p.kind === "choice" ? p.options.map(([v]) => v).filter((v) => v !== "finest") : ["none", ...p.options.map(([v]) => v)]);
+const ends = (p, params) => (p.kind === "range" ? p.limits?.(params) ?? [p.min, p.max] : p.kind === "choice" ? p.options.map(([v]) => v).filter((v) => v !== "finest") : p.kind === "letters" ? ["auto", ...p.options.map(([v]) => v.repeat(4))] : ["none", ...p.options.map(([v]) => v)]);
 /** Where a demo has settings for a quick look, they do here, and so do a small box of fluid, whose grid is a small one, and a short, weak pulse. */
 const QUICK = { "quantum-fluid": { box: 30, healing: 0.8 }, "superposed-bragg": { duration: 10, rabi: 1 }, bragg: { duration: 3 } };
 const quickly = (demo, name) => Object.fromEntries(Object.entries({ ...demo.clock.quick, ...QUICK[demo.name] }).filter(([k]) => k !== name));
@@ -199,6 +200,20 @@ for (const demo of all) {
       }
       const inputs = form(view).filter((e) => e.dataset.param === name);
       view.run.advance(short / 8);
+      if (p.kind === "letters") { // a row for each thing, whose letters change that one alone, and a button that leaves all to the lab
+        const start = view.params[name];
+        for (const input of inputs) {
+          input.fire("input");
+          const [i, places] = [Number(input.name.split("-").at(-1)), p.places(view.params, view.run.frame)];
+          assert.equal(view.params[name][i], input.value, about);
+          assert.deepEqual(places.map(([, , letter]) => letter), [...view.params[name]], `${about}: what is set is what counts`);
+          sound(demo, view.run, `${about}=${view.params[name]}`);
+        }
+        $("a").querySelectorAll("fieldset.each button")[0].fire("click");
+        assert.equal(view.params[name], start, about);
+        assert.ok(matters(demo, name, p, short), about);
+        continue;
+      }
       const came = [];
       for (const value of ends(p, view.params)) {
         if (p.kind === "several") {
@@ -268,7 +283,7 @@ for (const demo of all.filter(({ compact }) => compact)) {
       await view.settled();
       assert.equal(view.params[demo.modes], value);
       const open = panel.children.filter((row) => ["label", "fieldset"].includes(row.tag) && !row.hidden).length;
-      assert.ok(open <= 4, `${value} has ${open} settings in sight`);
+      assert.ok(open <= (["sandbox", "mirror"].includes(value) ? 5 : 4), `${value} has ${open} settings in sight`);
     }
     view.destroy();
     // What is hidden has to be so on the page too, where a rule for the layout of a row could show it again.

@@ -78,7 +78,7 @@ function build(ins, outs) {
   }
   const diagrams = [...found.values()].map((d) => ({ ...d, sign: sign(d.terms[0], outer), ...shape(d.terms[0], ins.length, last) }));
   diagrams.sort((a, b) => ORDER.indexOf(a.channel) - ORDER.indexOf(b.channel) || rank(a) - rank(b));
-  let colour = outer.some((c) => kindOf(c).colours > 1) ? null : { colours: null, pick: null };
+  let colour = outer.some((c) => kindOf(c).colours > 1) ? null : { colours: null, pick: null, which: null };
   const table = () => (colour ??= colourTable(outer, diagrams)); // only once a number is asked for, because five gluons have 32,768 choices of colour
   return {
     ins, outs, outer, diagrams,
@@ -87,6 +87,9 @@ function build(ins, outs) {
     },
     get pick() {
       return table().pick;
+    },
+    get which() {
+      return table().which;
     },
   };
 }
@@ -206,7 +209,7 @@ function colourOf(node, given, memo) {
 }
 /**
  * `colours` is Σ over all colours of c_i c_j* for each two terms, the average over those that come in not taken yet. `pick` has the c_i themselves, as re, im pairs, for one
- * choice of colours that as many terms as possible take part in.
+ * choice of colours that as many terms as possible take part in, and `which` that choice: a number from 0 for each outer line, of three colours or of eight gluons.
  */
 function colourTable(outer, diagrams) {
   const terms = diagrams.flatMap((d) => d.terms);
@@ -217,7 +220,7 @@ function colourTable(outer, diagrams) {
     v[2 * k] = 1;
     return v;
   }));
-  let [pick, best] = [null, -1];
+  let [pick, best, which] = [null, -1, null];
   for (const given of product(unit)) {
     const memo = new Map();
     const end = given.at(-1);
@@ -228,13 +231,13 @@ function colourTable(outer, diagrams) {
       return [re, im];
     });
     const size = c.reduce((sum, [re, im]) => sum + min(Math.hypot(re, im), 0.25), 0);
-    if (size > best + 1e-9) [pick, best] = [c, size];
+    if (size > best + 1e-9) [pick, best, which] = [c, size, given.map((v) => v.indexOf(1) / 2)];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       table[2 * (i * n + j)] += c[i][0] * c[j][0] + c[i][1] * c[j][1];
       table[2 * (i * n + j) + 1] += c[i][1] * c[j][0] - c[i][0] * c[j][1];
     }
   }
-  return { colours: table, pick };
+  return { colours: table, pick, which };
 }
 
 // --- waves of the outer lines ---------------------------------------------------------------------------------------------------
@@ -590,12 +593,13 @@ export function squared(reaction, momenta, k, options) {
   return out;
 }
 /**
- * One complex number for each diagram, as [re, im], for one choice of helicities and, where there are colours, of those too. They are turned together so that the first that
- * is not 0 points along +x: only the angles between them mean anything. Without `spins` it is the choice that brings most diagrams to bear.
+ * One complex number for each diagram, as [re, im], for one choice of helicities and, where there are colours, of those too: { list, helicities }. They are turned together so
+ * that the first that is not 0 points along +x: only the angles between them mean anything. `spins` has a helicity for each outer line, or null where it is left open. Of the
+ * choices that are left it is the one that brings most diagrams to bear.
  */
-export function arrows(reaction, momenta, k, spins = null) {
+export function picked(reaction, momenta, k, spins = null) {
   const { diagrams, pick } = reaction;
-  const { terms } = amplitudes(reaction, momenta, k, spins ? { only: spins.map((h) => [h]) } : {});
+  const { terms, helicities: all } = amplitudes(reaction, momenta, k, spins ? { only: spins.map((h) => (h === null ? null : [h])) } : {});
   const owner = diagrams.flatMap((d, i) => d.terms.map(() => i));
   const lists = terms.map((t) => {
     const list = diagrams.map(() => [0, 0]);
@@ -608,12 +612,16 @@ export function arrows(reaction, momenta, k, spins = null) {
   });
   const long = (v) => Math.hypot(v[0], v[1]);
   const most = max(...lists.flat().map(long)) || 1;
-  const worth = (list) => list.reduce((sum, v) => sum + min(long(v) / most, 0.3), 0);
-  const list = lists.reduce((a, b) => (worth(b) > worth(a) + 1e-9 ? b : a));
+  // A choice whose diagrams cancel to nothing never happens, so any other comes before it.
+  const sumOf = (list) => list.reduce((s, v) => [s[0] + v[0], s[1] + v[1]], [0, 0]);
+  const worth = lists.map((list) => [...list, sumOf(list)].reduce((sum, v) => sum + min(long(v) / most, 0.3), long(sumOf(list)) > 1e-6 * max(...list.map(long)) ? list.length : 0));
+  const best = worth.reduce((a, w, i) => (w > worth[a] + 1e-9 ? i : a), 0);
+  const list = lists[best];
   const [a, b] = list.find((v) => long(v) > 1e-12 * max(...list.map(long))) ?? [1, 0];
   const l = long([a, b]);
-  return list.map(([re, im]) => [(re * a + im * b) / l, (im * a - re * b) / l]);
+  return { list: list.map(([re, im]) => [(re * a + im * b) / l, (im * a - re * b) / l]), helicities: all[best] };
 }
+export const arrows = (...given) => picked(...given).list;
 /** The sum of a table over the diagrams that are `on`, or over all. */
 export function total(table, on = null) {
   const n = sqrt(table.length);
@@ -632,6 +640,30 @@ export function collide(reaction, E, theta) {
   const [p, q] = [momentum(E, a, b), momentum(E, c, d)];
   const [s, z] = [sin(theta), cos(theta)];
   return [[Math.hypot(p, a), 0, 0, p], [Math.hypot(p, b), 0, 0, -p], [Math.hypot(q, c), q * s, 0, q * z], [Math.hypot(q, d), -q * s, 0, -q * z]];
+}
+/**
+ * Four momenta for any reaction: what comes in along z, about the common middle, or one alone at rest, and what goes out all with the same |p|. Two fly apart back to back, and more
+ * as evenly as they can: three in a plane at 120°, four to the corners of a tetrahedron. The first goes at an angle θ to z. Null where the energy is not enough.
+ */
+export function placed(reaction, E, theta) {
+  const { ins, outs } = reaction;
+  if (ins.length === 2 && outs.length === 2) return E > threshold(reaction) ? collide(reaction, E, theta) : null;
+  const all = masses(reaction);
+  const [a, b] = all;
+  const out = all.slice(ins.length);
+  const n = out.length;
+  const M = ins.length === 1 ? a : E;
+  if (n < 2 || M <= out.reduce((x, y) => x + y, 0) || (ins.length === 2 && E <= a + b)) return null;
+  let p = M / n; // Newton's steps to Σ √(p² + m²) = M come down to it from above, where the sum bends upwards
+  for (let i = 0; i < 60; i++) p -= (out.reduce((s, m) => s + Math.hypot(p, m), 0) - M) / out.reduce((s, m) => s + p / Math.hypot(p, m), 0);
+  const [s, c] = [sin(theta), cos(theta)];
+  const [low, wide] = [-1 / (n - 1), sqrt(max(0, 1 - 1 / (n - 1) ** 2))];
+  const ways = [[s, 0, c], ...Array.from({ length: n - 1 }, (_, j) => {
+    const [y, e] = [wide * cos((2 * PI * j) / (n - 1)), wide * sin((2 * PI * j) / (n - 1))].map((v) => (abs(v) < 1e-15 ? 0 : v));
+    return [low * s + e * c, y, low * c - e * s];
+  })];
+  const q = ins.length === 2 ? momentum(E, a, b) : 0;
+  return [...(ins.length === 2 ? [[Math.hypot(q, a), 0, 0, q], [Math.hypot(q, b), 0, 0, -q]] : [[M, 0, 0, 0]]), ...ways.map((d, i) => [Math.hypot(p, out[i]), ...d.map((v) => p * v)])];
 }
 /** The least energy at which there is anything to see. */
 export const threshold = (reaction) => {

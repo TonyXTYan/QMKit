@@ -412,7 +412,7 @@ test("what a scheme can't tell stays grey", () => {
   assert.equal(huesOf({ params: { colours: "plain", show: "balance" }, frame: U.judge(ours), theme: themes.dark }), null);
 });
 test("a scheme shows in every picture and both styles with its key, and only then is there a colour", () => {
-  for (const [colours] of SCHEMES) for (const theme of Object.values(themes)) for (const show of ["balance", "forces", "lagrangian", "groups"]) for (const id of ["ours", "patisalam", "extra", "empty"]) for (const [w, h] of [[1100, 640], [360, 520]]) {
+  for (const [colours] of SCHEMES) for (const theme of Object.values(themes)) for (const show of ["balance", "forces", "lagrangian", "groups", "galaxy"]) for (const id of ["ours", "patisalam", "extra", "empty"]) for (const [w, h] of [[1100, 640], [360, 520]]) {
     const it = make({ universe: id, colours, show });
     it.seek(30);
     const state = { frame: it.frame, params: it.params, t: 30, w, h, theme, keep: {}, hands: true, still: false, head: 0, room: 0, ratio: 1 };
@@ -427,6 +427,18 @@ test("a scheme shows in every picture and both styles with its key, and only the
     for (const hue of here) assert.ok(key.some(([it]) => it === hue), `${what}: a colour without a word`);
     if (id !== "empty") assert.ok(here.some((hue) => svg.split(hue).length > 2), `${what}: only the key has a colour`);
     assert.ok(keyHigh(state) < 0.16 * h, what);
+  }
+});
+test("in the galaxy dark matter has the hue that its particle has in the other pictures, and stars have another", () => {
+  const theme = themes.dark;
+  for (const dark of ["triplet", "doublet", "sterile", "axion", "portal", "hidden"]) {
+    const hues = (colours, show, more) => { const it = make({ dark, colours, show, ...more }); it.seek(30); return [huesOf({ params: it.params, frame: it.frame, theme }), it.frame]; };
+    const [there, frame] = hues("particles", "balance");
+    const own = there.states(frame.fields.find((f) => f.id === { axion: "a", portal: "S", sterile: "N" }[dark] || (!["axion", "portal", "sterile"].includes(dark) && f.id === "χ")));
+    const [here] = hues("particles", "galaxy");
+    if (here.dark) assert.ok(own.includes(here.dark), dark); else assert.equal(own, null, dark);
+    assert.equal(here.shines, theme.matter[0]);
+    for (const [colours] of SCHEMES.slice(1)) { const [it] = hues(colours, "galaxy"); assert.notEqual(it.shines, it.dark); assert.equal(it.key.length, 2); assert.equal(hues(colours, "galaxy", { gravity: "none" })[0].key.length, 1, "no halo without gravity"); }
   }
 });
 
@@ -565,6 +577,8 @@ test("gravity grows with the square of the energy, and in more dimensions as pub
     assert.ok(reaches("extra", 1, n) > Math.log10(LARGE[n]) && reaches("extra", 1, n) < Math.log10(2 * LARGE[n]), `strong near its own scale for ${n}`);
     near(Math.log10(weakness("extra", 3, n) / weakness("extra", 4, n)), n + 2, 1e-6, "it grows as E to the n + 2");
   }
+  // A scalar field pulls at what is at rest and not at what is fast, so for the same measured G its line is above Einstein's, by 1/(2ω + 3).
+  near((weakness("scalar", 18) / weakness("einstein", 18) - 1) * 280003, 1, 1e-6);
   near(massiveEnd(), 9.65e-16, 1e-18);
   near(axionMass(1e12), 5.7e-15, 1e-27);
   for (const which of ["none", "massive", "mond"]) assert.equal(weakness(which, 10), null);
@@ -666,6 +680,18 @@ test("particles on the mesh follow the same growth while they are faint, and kee
   near(wave(it.with.clouds[1].cloud) / first / (grew.gas[0] / 2.5), 1, 0.005, "gas");
   const drift = (c) => Math.hypot(c.u.reduce((s, v) => s + v, 0), c.v.reduce((s, v) => s + v, 0)) / c.u.reduce((s, v) => s + Math.abs(v), 0);
   assert.ok(drift(it.with.clouds[1].cloud) < 1e-9, "nothing pushes itself along");
+});
+test("the gas doesn't move before light lets it go, and then its sums don't depend on the steps", () => {
+  const it = new C.Clumping(randomFrom(3), { n: 32 }).with;
+  const gas = it.clouds[1].cloud;
+  const steps = 20;
+  for (let i = 0, du = Math.log(C.FREE / it.a) / steps; i < steps; i++) it.step(du);
+  near(it.a, C.FREE, 1e-12);
+  assert.ok(gas.u.every((v) => v === 0) && gas.v.every((v) => v === 0), "not even half a push");
+  it.step(0.01);
+  assert.ok(gas.u.some((v) => v !== 0), "and then it falls");
+  const [coarse, fine] = [0.002, 0.0005].map((step) => C.grown(C.kind(true), { from: C.EQUAL, dark: [2.5, 1.5] }, step).gas[0]);
+  near(coarse / fine, 1, 1e-9);
 });
 test("the lines of the Lagrangian stand in two columns where they would be too small in one, and each is where a hand finds it", () => {
   const it = run("universe", { universe: "unseen", dark: "triplet", show: "lagrangian" });

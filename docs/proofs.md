@@ -390,6 +390,21 @@ For [four stories of one double slit](interpretations.md#pilot-wave), in [`SlitP
 
 The proofs say nothing about the steps in which the lab follows a path. Those are tested.
 
+## A universe with dark matter and gravity
+
+For [the lab of universes](universe.md), in [`Gravitons.lean`](../lean/QMKitChecks/Gravitons.lean), [`PlanckLine.lean`](../lean/QMKitChecks/PlanckLine.lean), [`DarkMatter.lean`](../lean/QMKitChecks/DarkMatter.lean) and [`Clumping.lean`](../lean/QMKitChecks/Clumping.lean).
+
+- **Gravitons:** from the Lagrangian of a faint wave, which SymPy and Wolfram get from Einstein's action: a graviton has two states, and five with a mass (`two_states`, `five_states`). Whatever coordinates are used, it makes two bodies at rest pull at each other by Newton's law (`newton`). With a mass $m$ and the same $G$ in the action the pull is 4/3 as hard close by, however small $m$ is, and falls off as $e^{-mr}$ beyond the distance $1/m$ (`heavy_newton`, `yukawa_wave`). What has no trace, like light, is pulled alike by both, but for that fall (`fast_same`). All of this is for faint waves.
+- **A scalar field besides** makes the pull at rest $`1 + 1/(2\omega + 3)`$ times as strong, for the same $G$ in the action, and does nothing to light (`scalar_rest`, `scalar_fast`).
+- **Extra dimensions:** up to the energy $E$ the graviton has $V_n(ER)^n$ heavier copies, the more exactly the more there are (`copies`). $\alpha$ of gravity is 1 at one energy only, between $M_D$ and $2M_D$ for 2 to 6 of them (`own_scale`).
+- **MOND's Lagrangian** gives $`\nabla\cdot(\mu\nabla\Phi) = 4\pi G\rho`$, by the slope that is proved (`mond_slope`). Around a round mass that is $\mu g = g_N$ by Gauss's theorem, which is taken for granted here, and from there $g^2 = a_0 g_N$ follows where gravity is weak (`mond_deep`). For masses of any other shape the two pulls differ by more than a factor.
+- **Dark matter** of every kind in the lab leaves the scales as they were, beside any matter (`kinds_free`). A particle with $T$ and $Y$ has a state without electric charge exactly if $\lvert Y\rvert \le T$ and $T + Y$ is whole, and that one feels the Z boson exactly if $Y \ne 0$ (`neutral_iff`, `neutral_z`).
+- **The axion's mass** to lowest order, from the energy that it shares with pions (`pions_settle`, `axion_mass`).
+- **Ripples:** Newton's law in a growing universe is the equation that the lab solves (`in_log`). Beside light, dark matter grows as $1 + 3a/2a_\text{eq}$ (`beside_light`). Sheets of matter follow the same law exactly until they cross, so a flat box will do (`sheets_push`, `sheets_move`).
+- **The mesh:** spreading a particle over the points around it blurs a wave by $(\sin q/q)^2$ (`hat_wave`), and nothing pushes itself (`none_pushed`).
+
+[The guide](universe.md#dark-matter-and-gravity-three-ways) lists what is proved, what is only calculated, and what is taken from experiments and papers.
+
 ## A galaxy that turns
 
 For [the galaxy of the universe lab](galaxy.md), in [`Galaxy.lean`](../lean/QMKitChecks/Galaxy.lean).
@@ -440,6 +455,20 @@ For [the clock lab](interference.md#a-clock-at-two-heights), in [`Clock.lean`](.
 
 The proofs start from redshifts to first order in $1/c^2$.
 
+## Three ways to decohere
+
+For [the lab](decoherence.md), in [`Noise.lean`](../lean/QMKitChecks/Noise.lean), [`NoiseRuns.lean`](../lean/QMKitChecks/NoiseRuns.lean) and [`NoiseCloud.lean`](../lean/QMKitChecks/NoiseCloud.lean).
+
+- **The balls:** the master equation moves the Bloch vector as the table says, for dephasing, depolarising and damping, in warm surroundings too, and nothing else solves it (`dephased`, `depolarised`, `damped`, `fades_only`). Damping keeps every state in the ball (`inside`), and a map that draws the ball up to state 0 can do so only if $T_2 \le 2T_1$ (`times_iff`).
+- **Single qubits stay pure:** a turn about any axis keeps the length of the arrow, and so does a leak that gives nothing off (`turn_keeps`, `leak_pure`, `leak_pure_warm`).
+- **Random turns about one axis:** by a normal angle of the variance $v$ they leave $e^{-v/2}$ of the average across the axis (`dephased_mean`), and $e^{-kv/2}$ after $k$ steps (`dephased_steps`).
+- **Random turns about all three:** by a vector of three normal numbers of the variance $v$ they multiply the average by $\tfrac13(1 + 2(1 - v)e^{-v/2})$, whichever way it points (`shaken_mean`, `shaken_steps`). For every share up to $1 - e^{-1/10}$ there is a $v$ that takes just that, and four steps of Newton's rule, as the lab takes them, find it to $10^{-30}$ (`four_steps`). In the lab no step takes more.
+- **Leaks:** the chances of a step add up to 1, and its average is the channel's (`leak_whole`, `leak_across`, `leak_height`). In cold surroundings, after $k$ steps that each take the share $l > 0$, $`|c_1|^2\big(1 - (1 - l)^k\big)`$ of the qubits have jumped (`quiet_chance`). In the limit of a long run that is $`|c_1|^2`$, with $c_1$ as at the start (`quiet_end`).
+- **The soft cloud:** let a qubit and $K \ge 2$ more levels be in a pure state picked at random. Its $2K$ amplitudes are complex, and their real and imaginary parts are $4K$ independent normal numbers of one variance, divided by the length of the whole, so that all directions are alike. Then the Bloch vector has the density $(1 - r^2)^{K-2}$ in the ball (`cloud_law`, with `arrow_state` for what the Bloch vector is). The mean of $r^2$ is $3/(2K + 1)$ (`cloud_size`).
+- **Its picture:** seen through, it is $(1 - s)^{K - 3/2}$ as thick at the share $\sqrt s$ of the way out as in the middle (`column_thickness`), and any linear map that doesn't flatten it keeps that form, on an ellipse (`seen_through`).
+
+Where kinds of noise that disturb each other take turns within a step, the size of the error is worked out in numbers for the lab's settings, not proved. That the hue is the phase of the mean state along the line of sight follows from symmetry, and is in no proof either. The formulas are also [derived with SymPy](../tests/symbolic/decoherence.py) and [once more in the Wolfram Language](../tests/symbolic/decoherence.wls).
+
 ## Gauge theories
 
 For [gauge theories by the list](gauge.md), in [`Anomalies.lean`](../lean/QMKitChecks/Anomalies.lean), [`GaugeReps.lean`](../lean/QMKitChecks/GaugeReps.lean), [`GaugeRunning.lean`](../lean/QMKitChecks/GaugeRunning.lean) and [`GaugeTheories.lean`](../lean/QMKitChecks/GaugeTheories.lean).
@@ -462,6 +491,7 @@ For [the Feynman diagrams](standard-model.md#what-a-vertex-keeps), in [`Standard
 - **Vertices:** at each of the 74 fillings of the lab's nineteen vertices, electric charge, quark number and the lepton number of each generation add up to 0 (`vertices_balance`). Only the mixing of quarks crosses from one generation to another.
 - **Diagrams:** what every vertex keeps, every diagram keeps from end to end, however its vertices hang together and with any number of loops (`diagram_balance`). The joins are a pairing of ends, each end used once. Colour tensors are not part of this proof.
 - **Two loops:** from the formulas for the seven diagrams of the electron's magnetism, their sum is the number of Petermann and Sommerfield in every gauge and for any mass lent to the photon (`sum_seven`, in [`TwoLoops.lean`](../lean/QMKitChecks/TwoLoops.lean)). The crossed one and the ladder make a set by themselves, and so do the corners and those on the line (`crossed_ladder`, `corner_self`). In the gauge of Fried and Yennie no diagram feels that mass (`yennie`). The formulas themselves come from [`two-loops.py`](../tests/symbolic/two-loops.py), not from Lean.
+- **The mirror:** the spinor of a particle with energy $E$ and momentum $p$ has the share $(1 + p/E)/2$ in the half that the $W$ meets (`left_part` in [`Handedness.lean`](../lean/QMKitChecks/Handedness.lean)). A mirror image is what nature does exactly if the particle is at rest or the force likes both halves alike (`same_iff`), and with matter and antimatter swapped it has the right hand again (`both_swapped`). The angles that the lab draws have the right shares (`cosine_solves`).
 - **From the Lagrangian up:** the field equations of the Standard Model, with fields that anticommute, are solved by the sum of the lab's diagrams, each with its sign (`standard_model` in [`StandardTheory.lean`](../lean/QMKitChecks/StandardTheory.lean)). [The chain](../lean/standard-model.md) starts from the Lagrangian and has every rule, spinor, polarisation and colour in it. A program that solves those equations without diagrams gets the lab's numbers.
 - **Some of the diagrams:** the entries of the lab's table that belong to a choice of diagrams add up to $`|\sumℳ_i|^2`$ over that choice (`subset_sum`).
 - **Two particles about their middle:** with the momentum that the lab gives them, their energies add up to $E$ (`momentum_energy`).

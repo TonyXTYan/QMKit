@@ -1,9 +1,8 @@
 // What can do a demo's physics: QMKit in JavaScript, QMKit in Rust as WebAssembly, and for a wave on a grid the graphics card. The answers
 // are the same to 9 digits or more between the first two, and to about 4 on the card, which works in single precision.
 
-import { rowsFrom } from "../../js/fluid-rust.js";
 import * as js from "../../js/qmkit.js";
-import { bytes, rust, webgpu } from "./where.js";
+import { bytes, rows as opener, rust, webgpu } from "./where.js";
 
 /** Graphics cards that are not there: the work is done by the processor. */
 export const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;
@@ -54,7 +53,7 @@ export async function rustFrom(library, stepper = null) {
 }
 const DIR = "../gpu/wasm/";
 /** The passes of js/fluid.js in Rust, for the quantum fluid, and the camera's picture of the photon pairs, whichever steps it takes them for. Null where there is no SIMD. */
-const rows = () => bytes(`${DIR}rows-simd.wasm`).then(rowsFrom).catch(() => null);
+const rows = () => Promise.all([opener(), bytes(`${DIR}rows-simd.wasm`)]).then(([{ rowsFrom }, file]) => rowsFrom(file)).catch(() => null);
 const openers = {
   js: async () => ({ library: js }),
   async rust() {
