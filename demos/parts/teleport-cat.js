@@ -351,7 +351,7 @@ export function drawCat(c, { frame, params, theme, w, h, keep, room, head = 0 })
   });
 
   if (circuit) {
-    drawCircuit(c, theme, frame, circuit, { cut });
+    drawCircuit(c, theme, frame, circuit, { cut, seconds: lastsOf(params) });
     if (!small) {
       c.textAlign = "center";
       c.font = `13px ${SANS}`;

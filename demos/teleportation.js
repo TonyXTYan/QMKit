@@ -9,13 +9,14 @@ import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
 import * as Swap from "./parts/swapping.js";
 import * as Cat from "./parts/teleport-cat.js";
-import { bound, step } from "./parts/teleport-steps.js";
+import { bound, bounce, ease, flash, step } from "./parts/teleport-steps.js";
 
 export const SHOWN = 6; // seconds that a drawn run takes
 /** The steps of a drawn run, as shares of it. */
 export const STEPS = { ask: 0.2, send: 0.34, turn: 0.64, there: 0.8 };
 const AXES = [null, [0, 0, 1], [1, 0, 0], [0, 1, 0]]; // what Bob turns about after each answer
 const BITS = ["00", "01", "10", "11"];
+const GATES = ["–", "Z", "X", "Y"]; // the half turn that Bob gives his qubit after each answer
 const CLASSICAL = 2 / 3;
 
 export const arrowOf = ({ tilt, turn }) => {
@@ -221,7 +222,7 @@ export default define({
       home: () => ({ yaw: 2.6, pitch: 0.3 }),
       low: -1.2,
       high: 1.2,
-      label: "Qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both. Cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Between them is the circuit, a row for each qubit, and under them a log of the bits that were measured. Half a pair, and swap: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
+      label: "Qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both. Cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Between them is the circuit, a row for each qubit, and under them a log of the bits that were measured. Dots run along the rows, a gate grows when it acts, and a measurement flashes. Half a pair, and swap: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
     }),
     chart: canvas((c, state) => KINDS[state.params.send].chart(c, state), { label: "How well the state arrives, or how much entanglement does, against the quality of the pairs, with the best that works without any" }),
   },
@@ -241,7 +242,7 @@ export default define({
     ["Worn pairs", "Each pair does what a perfect one would with the chance (1 + 3 × quality)/4, and all 12 do with that to the power 12. At a quality of 99% that is 91%, and at 90% it is 39%. A look then finds each digit of a pixel's address flipped with the chance (1 − quality)/2."],
     ["One by one, or in one batch", "In a batch, Alice measures all qubits, then all bits travel, and then Bob puts all of them right. One by one, each qubit goes through all three before the next one starts. The cat that arrives is the same, and so are the chances of all results, because what is done to one qubit does not disturb the others. What differs is the cost. One by one, Bob waits for bits 12 times and not once, but the two need to keep only one pair at a time. Halfway, some of the qubits are at each end and still belong to one state."],
     ["Lost pairs", "Light in a good fibre loses 0.2 dB each kilometre, so 5% of the photons are gone after 1 km, half after 15 km and 90% after 50 km. If Bob's half of a pair is lost and Alice measures all the same, that qubit of the cat is destroyed and Bob has nothing for it. He takes a coin instead: a qubit that is 0 or 1 with even odds. The cat is then mixed with itself, moved by what that digit is worth. If nobody notes which pairs were lost, this is exactly a pair of the quality (1 − loss) × quality. If they note it, there is something better to do: wait until all pairs have arrived, and measure the cat only then. That takes 12/(1 − loss) pairs on average, and the cat takes no harm. The cat itself never travels the lossy road, only halves of pairs do, and those can be sent again."],
-    ["The circuit and the log", "Each row is one qubit of the cat, named by the digit that it stands for: 'row 4' is worth 4 in the number of the row. From the left come the cat's qubit and the two halves of a pair. A CNOT from the cat's qubit onto Alice's half, a Hadamard gate H on the cat's qubit and a reading of both are what measuring the two together means. Of the two bits, the first says whether Bob has to flip his qubit, X, and the second whether to change the sign of its |1⟩, Z. For 11 he does both, which is half a turn about y. Where rows are low, one box stands for all of Alice's gates. A cross is a lost pair, and ×3 after a name says that it took three pairs until one arrived. The log keeps the two bits of every qubit and the pixel that a look at Bob's qubits found at the end. Read down a column: 00, 01, 10 and 11 come equally often, whatever the picture is."],
+    ["The circuit and the log", "Each row is one qubit of the cat, named by the digit that it stands for: 'row 4' is worth 4 in the number of the row. From the left come the cat's qubit and the two halves of a pair. A CNOT from the cat's qubit onto Alice's half, a Hadamard gate H on the cat's qubit and a reading of both are what measuring the two together means. A full dot is a qubit with the state that is sent, and an open one half of a pair, which has no state of its own. A gate grows for a moment when it acts, and a measurement flashes. No dot goes from Alice to Bob, because only the bits do. Of the two bits, the first says whether Bob has to flip his qubit, X, and the second whether to change the sign of its |1⟩, Z. For 11 he does both, which is half a turn about y. Where rows are low, one box stands for all of Alice's gates. A cross is a lost pair, and ×3 after a name says that it took three pairs until one arrived. The log keeps the two bits of every qubit and the pixel that a look at Bob's qubits found at the end. Read down a column: 00, 01, 10 and 11 come equally often, whatever the picture is."],
     ["Half a pair, and swapping", "They are the same act. Alice's measurement joins her half of one pair to her half of another, and that leaves the two far ends in one of four entangled states. Told from Bob's end, half of a pair was teleported to him. Told from the middle, the entanglement of two pairs was swapped. Żukowski and others proposed it in 1993, and Pan and others did it with photons in 1998 (Physical Review Letters 80, 3891)."],
     ["The heaps", "In each run both ends measure along x, y or z, the same for both. A bar shows how often they came out alike less how often opposite. For any two qubits that are not entangled, the sizes of the three bars add up to 1 at most, and here they can reach 3. In one heap the four kinds of runs cancel out, so there is nothing to see until the middle's answers come."],
     ["If the middle measures last", "The numbers do not change, since the quantum probabilities do not ask who measured first. It has been done, with four photons: Ma and others, Nature Physics 8, 480 (2012). Nothing in the past is altered. The lists at the ends stay as they are, and the late answer only sorts them. If the middle looks at its qubits one by one instead, there is a way to sort too, but none that shows entanglement."],
@@ -304,10 +305,16 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   const linked = Math.max(0, 1 - Math.max(0, s - STEPS.ask) / 0.05) * (0.25 + 0.75 * frame.quality);
   const wavy = bound(frame.quality);
   const wave = Array.from({ length: 81 }, (_, i) => at(i / 80, pair + (wavy ? (small ? 5 : 8) : 0) * Math.sin((i / 80) * 10 * Math.PI) * Math.sin((Math.PI * i) / 80)));
+  const share = fast ? 1 : ease(s * SHOWN, 0.9); // the pair is made halfway, and its halves go to the two ends
+  const [first, last] = [40 - Math.round(40 * share), 40 + Math.round(40 * share)];
   if (linked > 0 && frame.quality) {
-    polyline(c, wave, theme.veil(0.85 * linked), wavy ? 2 : 1.5, wavy ? [] : [3, 6]);
-    for (const u of [0, 1]) glow(c, ...at(u, pair), small ? 10 : 16, theme);
+    polyline(c, wave.slice(first, last + 1), theme.veil(0.85 * linked), wavy ? 2 : 1.5, wavy ? [] : [3, 6]);
+    for (const u of [0.5 - share / 2, 0.5 + share / 2]) {
+      glow(c, ...at(u, pair), small ? 10 : 16, theme);
+      if (!fast && answer === null) disc(c, ...at(u, pair), small ? 3 : 4, theme.paper, theme.strong, 1.5);
+    }
   }
+  if (answer !== null && !fast) flash(c, ax, ay, radius * 0.9, theme, (s - STEPS.ask) * SHOWN);
   const word = (text, off, side) => {
     c.fillStyle = theme.soft;
     c.textAlign = stacked ? (side < 0 ? "right" : "left") : "center";
@@ -318,10 +325,11 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
   polyline(c, [at(0, wire), at(cut ? 0.55 : 1, wire)], theme.rule, 1.5);
   if (cut) polyline(c, [at(0.7, wire), at(1, wire)], theme.rule, 1.5);
   word(cut ? "wire cut" : small ? "two bits" : "two ordinary bits", wire, 1);
-  if (answer !== null && !fast && s < STEPS.turn + 0.02) {
+  if (answer !== null && !fast) {
     const u = Math.min(Math.max((s - STEPS.send) / (STEPS.turn - STEPS.send), 0), cut ? 0.5 : 1);
     const [x, y] = at(u, wire);
-    const half = small ? 13 : 17;
+    const turn = !cut && s >= STEPS.turn; // the bits have become the gate that they ask for
+    const half = (small ? 13 : 17) * (turn && answer ? bounce((s - STEPS.turn) * SHOWN) : 1);
     c.fillStyle = theme.paper;
     c.fillRect(x - half, y - half * 0.75, 2 * half, 1.5 * half);
     c.strokeStyle = theme.strong;
@@ -329,7 +337,7 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
     c.strokeRect(x - half, y - half * 0.75, 2 * half, 1.5 * half);
     c.fillStyle = theme.ink;
     c.textAlign = "center";
-    c.fillText(BITS[answer], x, y + 0.5);
+    c.fillText((turn ? GATES : BITS)[answer], x, y + 0.5);
   }
 }
 

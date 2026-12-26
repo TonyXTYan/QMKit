@@ -3,7 +3,7 @@
 
 import { SANS, count, disc, glow, polyline } from "../kit/draw.js";
 import { qm } from "../kit/qm.js";
-import { bound, step } from "./teleport-steps.js";
+import { bound, bounce, ease, flash, step } from "./teleport-steps.js";
 
 export const LASTS = 9; // seconds that a drawn run takes
 const HALF = { ask: 0.2, send: 0.36, turn: 0.6, there: 0.72, look: 0.8 };
@@ -12,6 +12,7 @@ const LAST = { look: 0.24, ask: 0.52, sort: 0.76 };
 export const stepsOf = ({ send, order }) => (send === "half" ? HALF : order === "last" ? LAST : FIRST);
 export const AXES = ["x", "y", "z"];
 const BITS = ["00", "01", "10", "11"];
+const GATES = ["–", "Z", "X", "Y"]; // what Bob does after each answer
 
 /** How the outer two qubits come out along x, y and z after each answer of the middle, a row each, with nothing done to them. */
 export function expected({ send, quality, middle }) {
@@ -250,7 +251,13 @@ export function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   const edge = Math.max(34, 0.09 * w);
   const near = small ? 20 : 34; // half of what is between the middle two
   const middle = half ? 0.42 * w : 0.5 * w;
-  const xs = [edge, middle - near, middle + near, w - edge];
+  const share = fast ? 1 : ease(s * LASTS, 1); // each pair is made in one place, and its halves go to the two ends
+  const since = (from) => (fast ? Infinity : (s - from) * LASTS);
+  const ends = [edge, middle - near, middle + near, w - edge];
+  const xs = ends.map((x, i) => {
+    const source = (ends[i < 2 ? 0 : 2] + ends[i < 2 ? 1 : 3]) / 2;
+    return source + share * (x - source);
+  });
   const r = small ? 9 : 12;
   const asked = !fast && s >= at.ask;
   const looked = !fast && s >= at.look;
@@ -259,7 +266,7 @@ export function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   const worn = 0.3 + 0.7 * quality;
   const size = small ? 4 : 5;
   const gap = r + 4;
-  const wave = (a, b, more) => link(c, theme, [xs[a] + gap, y], [xs[b] - gap, y], { size, ...more });
+  const wave = (a, b, more) => xs[b] - xs[a] > 2 * gap + 20 && link(c, theme, [xs[a] + gap, y], [xs[b] - gap, y], { size, ...more });
   const [endsUsed, middleUsed] = [looked ? fade(at.look) : 0, asked ? fade(at.ask) : 0];
   const linked = 1 - Math.max(middleUsed, endsUsed);
   if (linked > 0) {
@@ -270,24 +277,26 @@ export function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   c.textAlign = "center";
   if (asked && together && (first || half)) {
     const clear = middleUsed * (1 - 0.65 * endsUsed);
-    const share = half ? quality : quality * quality;
-    const ends = bound(share);
-    link(c, theme, [xs[0], y - gap], [xs[3], y - gap], { lift: lift * 0.8, size, strength: clear * (half ? worn : worn * worn), share });
+    const left = half ? quality : quality * quality;
+    link(c, theme, [xs[0], y - gap], [xs[3], y - gap], { lift: lift * 0.8, size, strength: clear * (half ? worn : worn * worn), share: left });
     c.fillStyle = theme.soft;
-    if (!endsUsed && lift > 44) c.fillText(!share ? "no link" : !ends ? (small ? "not entangled" : "linked, but not entangled") : half ? (told && s >= at.turn ? "entangled as Alice's was" : small ? "one of four links" : "entangled in one of four ways") : small ? "linked, and never met" : "entangled, though they never met", (xs[0] + xs[3]) / 2, y - gap - 0.8 * lift + (lift > 60 ? 22 : -14));
+    if (!endsUsed && lift > 44) c.fillText(!left ? "no link" : !bound(left) ? (small ? "not entangled" : "linked, but not entangled") : half ? (told && s >= at.turn ? "entangled as Alice's was" : small ? "one of four links" : "entangled in one of four ways") : small ? "linked, and never met" : "entangled, though they never met", (xs[0] + xs[3]) / 2, y - gap - 0.8 * lift + (lift > 60 ? 22 : -14));
   }
   if (asked) {
     c.strokeStyle = theme.strong;
     c.lineWidth = 1.5;
-    if (together) c.strokeRect(xs[1] - r - 8, y - r - 8, xs[2] - xs[1] + 2 * r + 16, 2 * r + 16);
-    else for (const x of [xs[1], xs[2]]) c.strokeRect(x - r - 5, y - r - 5, 2 * r + 10, 2 * r + 10);
+    const grown = bounce(since(at.ask));
+    const square = (x, wide, high) => c.strokeRect(x - (wide * grown) / 2, y - (high * grown) / 2, wide * grown, high * grown);
+    if (together) square(middle, xs[2] - xs[1] + 2 * r + 16, 2 * r + 16);
+    else for (const x of [xs[1], xs[2]]) square(x, 2 * r + 10, 2 * r + 10);
   }
   const sign = (v) => (v > 0 ? "+" : "−");
   xs.forEach((x, i) => {
     const end = i === 0 || i === 3;
     const done = end ? looked : asked;
     if (!done) glow(c, x, y, r * 2.1, theme);
-    disc(c, x, y, r, done ? theme.paper : theme.strong, theme.strong, 1.5);
+    const turned = i === 3 && half && !cut && answer ? bounce(since(at.turn)) : 1;
+    disc(c, x, y, r * turned, done ? theme.paper : theme.strong, theme.strong, 1.5);
     if (!done) return;
     c.fillStyle = theme.ink;
     c.font = `${small ? 13 : 16}px ${SANS}`;
@@ -298,21 +307,25 @@ export function drawSwap(c, { frame, params, theme, w, h, room, head = 0 }) {
   c.font = `${small ? 13 : 15}px ${SANS}`;
   c.fillStyle = theme.ink;
   const names = half ? ["Charlie", "Alice", "Bob"] : ["Alice", small ? "the middle" : "a station in the middle", "Bob"];
-  [xs[0], middle, xs[3]].forEach((x, i) => c.fillText(names[i], i === 0 ? Math.max(x, 30) : x, y + r + 24));
+  if (asked) for (const x of together ? [middle] : [xs[1], xs[2]]) flash(c, x, y, together ? near + 3.5 * r : 3.5 * r, theme, since(at.ask));
+  if (looked) for (const x of [xs[0], xs[3]]) flash(c, x, y, 3.5 * r, theme, since(at.look));
+  [ends[0], middle, ends[3]].forEach((x, i) => c.fillText(names[i], i === 0 ? Math.max(x, 30) : x, y + r + 24));
   c.font = `${small ? 12 : 13}px ${SANS}`;
   c.fillStyle = theme.soft;
   if (looked) for (const x of [xs[0], xs[3]]) c.fillText(`along ${AXES[axis]}`, x, y + r + 42);
   if (asked && together) {
     const reach = half ? Math.min(1, Math.max(0, (s - at.send) / (at.turn - at.send))) : 0;
-    if (!half || s < at.turn + 0.02 || cut) {
+    const turn = half && !cut && s >= at.turn; // the bits have become the gate that they ask for
+    if (!turn || s < at.look) {
       const x = middle + (half ? (cut ? Math.min(reach, 0.5) : reach) * (xs[3] - middle) : 0);
       const v = half ? y + r + 48 : y - r - 24;
+      const [a, b] = [17, 11].map((size) => size * (turn && answer ? bounce(since(at.turn)) : 1));
       c.fillStyle = theme.paper;
-      c.fillRect(x - 17, v - 11, 34, 22);
+      c.fillRect(x - a, v - b, 2 * a, 2 * b);
       c.strokeStyle = theme.strong;
-      c.strokeRect(x - 17, v - 11, 34, 22);
+      c.strokeRect(x - a, v - b, 2 * a, 2 * b);
       c.fillStyle = theme.ink;
-      c.fillText(BITS[answer], x, v + 0.5);
+      c.fillText((turn ? GATES : BITS)[answer], x, v + 0.5);
     }
   }
 

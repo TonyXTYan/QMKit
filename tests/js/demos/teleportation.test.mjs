@@ -9,6 +9,8 @@ import { defaults } from "../../../demos/kit/define.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
 import * as Cat from "../../../demos/parts/teleport-cat.js";
+import { bounce, ease } from "../../../demos/parts/teleport-steps.js";
+import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { STEPS, Teleporting, arrowOf } from "../../../demos/teleportation.js";
 
 const settings = (more = {}) => ({ ...defaults(find("teleportation")), ...more });
@@ -272,4 +274,52 @@ test("in a batch too, one qubit follows another, slowly enough to be seen", () =
     was = rows;
   }
   assert.equal(Object.keys(last).length, 3);
+});
+test("a gate grows and settles, and what flashes or grows does so when the qubit is measured or put right", () => {
+  for (const t of [-1, 0, 1, 5, Infinity, NaN]) assert.equal(bounce(t), 1);
+  const sizes = Array.from({ length: 1000 }, (_, i) => bounce(i / 1000));
+  near(Math.max(...sizes), 1.45, 1e-3);
+  assert.ok(Math.min(...sizes) > 0.7);
+  sizes.slice(1).forEach((v, i) => assert.ok(Math.abs(v - sizes[i]) < 0.01, "no jumps"));
+  assert.deepEqual([ease(-1, 2), ease(1, 2), ease(3, 2)], [0, 0.5, 1]);
+  for (const more of [{}, { way: "single" }, { pixels: 16 }]) for (let s = 0.003; s < 1; s += 0.007) {
+    for (const { ask, fix, asked, mended } of at({ send: "cat", ...more }, s).frame.rows) assert.deepEqual([asked, mended], [s >= ask, s >= fix]);
+  }
+});
+/** Notes each disc that is filled, with its colour. */
+class Discs extends Recorder {
+  discs = [];
+  beginPath() {
+    super.beginPath();
+    this.round = null;
+  }
+  arc(x, y, r, ...more) {
+    super.arc(x, y, r, ...more);
+    this.round = [x, y];
+  }
+  fill(...more) {
+    super.fill(...more);
+    if (this.round) this.discs.push({ at: this.round, colour: this.fillStyle });
+  }
+}
+test("the dots: full ones for the cat's qubits, open ones for halves of pairs, and none that goes from Alice to Bob", () => {
+  const { pictures: { stage } } = find("teleportation");
+  const drawn = (more, s) => {
+    const { frame, params, t } = at({ send: "cat", ...more }, s);
+    const c = new Discs("t");
+    stage.still(c, { frame, params, t, w: 900, h: 560, theme: themes.dark, angle: { yaw: 0, pitch: 0 }, keep: {}, still: true, room: 0, head: 0, ratio: 1 });
+    const of = (colour) => c.discs.filter((it) => it.colour === colour).map((it) => it.at);
+    return { full: of(themes.dark.strong), open: of(themes.dark.paper), svg: c.svg(900, 560, { title: "" }) };
+  };
+  const { ask, done, send, turn } = Cat.STEPS;
+  const count = ({ full, open }) => [full.length, open.length];
+  assert.deepEqual(count(drawn({}, ask - 0.001)), [12, 24]);
+  assert.deepEqual(count(drawn({}, (ask + done) / 2 + 0.001)), [5, 17]); // seven are measured
+  const waits = drawn({}, send);
+  assert.deepEqual(count(waits), [0, 12]);
+  assert.deepEqual(drawn({}, turn - 0.001).open, waits.open, "Bob's halves stay where they are while the bits travel");
+  assert.deepEqual(count(drawn({}, 0.99)), [0, 0]);
+  assert.notEqual(drawn({}, 0.075).svg, drawn({}, 0.077).svg, "the first one runs into the measurement");
+  const many = drawn({ rate: 50 }, 100.1);
+  assert.deepEqual([count(many), many.svg], [[0, 0], drawn({ rate: 50 }, 100.4).svg]); // a heap of looks, with nothing that moves
 });
