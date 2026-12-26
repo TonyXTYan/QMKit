@@ -61,6 +61,7 @@ step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/b
 step "Feedback, derived with SymPy";    "$venv/bin/python" tests/symbolic/monitor.py; "$venv/bin/python" tests/symbolic/feedback.py
 step "Quantum fluid, derived with SymPy"; "$venv/bin/python" tests/symbolic/fluid.py
 step "The EPR argument, derived with SymPy"; "$venv/bin/python" tests/symbolic/epr.py
+step "Three polarisers, derived with SymPy"; "$venv/bin/python" tests/symbolic/polarisers.py
 step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
 step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py
 step "Standard Model, derived with SymPy"; "$venv/bin/python" tests/symbolic/standard-model.py; "$venv/bin/python" tests/symbolic/standard-model-equations.py; "$venv/bin/python" tests/symbolic/two-loops.py
@@ -104,7 +105,7 @@ fi
 
 if part wolfram; then
 step "Wolfram paclet"
-if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/hofstadter.wls; wolframscript -file tests/symbolic/standard-model.wls; wolframscript -file tests/symbolic/gauge.wls; wolframscript -file tests/symbolic/pool.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
+if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls; wolframscript -file tests/symbolic/hofstadter.wls; wolframscript -file tests/symbolic/standard-model.wls; wolframscript -file tests/symbolic/gauge.wls; wolframscript -file tests/symbolic/pool.wls; wolframscript -file tests/symbolic/polarisers.wls; "$py" tools/bench.py run --tracks wolfram --rounds 1 --repeats 1 --warmups 0 --min-ms 0
 else skip Wolfram "there is no wolframscript with a licence on this machine"; fi
 fi
 
