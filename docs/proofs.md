@@ -264,6 +264,8 @@ For [the lab](quantum-pool.md), in [`Pool.lean`](../lean/QMKitChecks/Pool.lean),
 - **What is left out at a cushion:** the fringe between a wave and its image. It moves no chance by more than $e^{-d^2/2\sigma^2}$, for a wave whose middle is $d$ from the cushion (`mirror_error`).
 - **What is left out between branches:** interference. For any question about one ball it moves the odds by no more than the sum of $|a_j||a_k|$ times the overlap of what all the other balls do in the branches $j$ and $k$ (`records`). For a ball whose wave is $s$ wide and whose middle lies $d$ apart in the two, that overlap is at most $e^{-d^2/8s^2}$ (`recoil`).
 
+The readings are proved for a table without edges. After one, the lab sets a middle that lies beyond a cushion on the cushion. That is a rule of the lab and in no proof, as are those that move apart balls which lie in each other. [The guide](quantum-pool.md#what-is-left-out) has their size.
+
 The proof about the wave function has one axis. For two linked axes the kick is [derived with SymPy](../tests/symbolic/pool.py), and the rest is Bayes' rule (`read_bayes`, `read_square`). That balls hit as hard discs do is the lab's assumption. How far the exact waves are from it is worked out in numbers there, and most formulas once more [in the Wolfram Language](../tests/symbolic/pool.wls).
 
 ## Energy levels on a grid

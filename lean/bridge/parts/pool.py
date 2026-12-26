@@ -71,24 +71,28 @@ def cases(case, rng, qmkit, modules, wave, split):
         assert sum(kept > 0) == goal and np.isclose(kept.sum(), 1)
         case("pool: thinning", [*kept, *np.where(kept > 0, np.maximum(least / w, 1), 0)], None, ["thin", dict(weights=w.tolist(), most=most, drawn=u)])
 
-    for tiny in (False, False, False, False, True):                                # read_bayes, read_square, read_code, read_wave, weigh_whole, read_rate, drop_small
-        hb, rate, dt, n = rng.uniform(.01, .1), rng.uniform(.5, 5), .05, 200 if tiny else 5
+    for kind in ("", "", "", "", "tiny", "edge"):                                 # read_bayes, read_square, read_code, read_wave, weigh_whole, read_rate, drop_small
+        hb, rate, dt, n = rng.uniform(.01, .1), rng.uniform(.5, 5), .05, 200 if kind == "tiny" else 5
         V, w, drawn = M.noise(D, rate, dt), rng.uniform(.5, 1, n), rng.uniform(size=9)
-        if tiny: w[1:] = 10 ** rng.uniform(-7, -5, n - 1); w[0] = 1 - w[1:].sum()  # many on either side of the limit below which they are dropped
+        if kind == "tiny": w[1:] = 10 ** rng.uniform(-7, -5, n - 1); w[0] = 1 - w[1:].sum()  # many on either side of the limit below which they are dropped
         w /= w.sum()
         at = np.concatenate([rng.uniform(-2, 2, (n, 2)), rng.normal(size=(n, 2))], 1)
         cs = [M.spreads(rng.uniform(0, 4), M.wave(*rng.uniform(.2, .6, 2), hb, *(lambda q: (np.cos(q), np.sin(q)))(rng.uniform(0, 6)))) for _ in range(n)]
-        if tiny: at[:, :2], cs = at[0, :2], cs[:1] * n                             # all in one place, so that no reading tells them apart
+        if kind == "tiny": at[:, :2], cs = at[0, :2], cs[:1] * n                   # all in one place, so that no reading tells them apart
+        if kind == "edge": at[:, 0], drawn[[1, 2, 5, 6]] = HX - np.linspace(0, 2, n), (.5, 0, .5, 0)      # at a cushion, with a reading beyond it
         k = int(np.searchsorted(np.cumsum(w), drawn[0], side="right"))
         z = [M.draw(u, v)[0] for u, v in drawn[1:].reshape(4, 2)]                  # one_normal: the module takes the cosine alone
         read = at[k, :2] + M.roots(cs[k][:2, :2]) @ z[:2] + np.sqrt(V) * np.array(z[2:])
         new = w * [M.like(read - q[:2], M.seen(c, M.places, V)) for q, c in zip(at, cs)]
         stay, left = M.drop(new / new.sum())
-        assert stay.all() != tiny
-        if tiny:
+        assert stay.all() == (kind != "tiny")
+        if kind == "tiny":
             fast, lost = at[:, 2] > 0, w[~stay].sum()
             assert 1e-5 < lost <= (~stay).sum() * 1e-6 and abs(left[fast[stay]].sum() - w[fast].sum()) <= lost
-        want = [np.concatenate([[p], q + M.gain(c, M.places, V) @ (read - q[:2]), (M.told(c, M.places, V) + M.kick(hb, V) * np.diag([0, 0, 1, 1])).ravel()]) for p, q, c in zip(left, at[stay], [c for c, s in zip(cs, stay) if s])]
+        moved = [q + M.gain(c, M.places, V) @ (read - q[:2]) for q, c in zip(at, cs)]
+        off = [abs(q[0]) > HX for q in moved]
+        assert (off[0] and not off[-1]) if kind == "edge" else not any(off)
+        want = [np.concatenate([[p], M.on_table(q), (M.told(c, M.places, V) + M.kick(hb, V) * np.diag([0, 0, 1, 1])).ravel()]) for p, q, c in zip(left, np.array(moved)[stay], [c for c, s in zip(cs, stay) if s])]
         assert all(np.isclose(np.linalg.det(q[5:].reshape(4, 4)), (hb / 2)**4) for q in want)            # read_pure, for both axes
         case("pool: a tick of the collapse", np.concatenate(want), None,
              ["collapse", dict(weights=w.tolist(), waves=[dict(zip(("x", "y", "vx", "vy"), q.tolist()), c=c.ravel().tolist()) for q, c in zip(at, cs)], hbar=hb, rate=rate, dt=dt, drawn=drawn.tolist())], 1e-9)

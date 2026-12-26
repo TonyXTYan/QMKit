@@ -93,6 +93,11 @@ def drop(ws, least=1e-6):
     return stay, ws[stay] / ws[stay].sum()
 
 
+def on_table(q, half=(16.8, 7.8)):
+    """Not in Lean: the lab puts a middle that a reading takes beyond a cushion back on it."""
+    return np.concatenate([np.clip(q[:2], -np.array(half), half), q[2:]])
+
+
 # --- PoolWaves.lean
 
 

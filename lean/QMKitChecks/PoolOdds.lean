@@ -19,8 +19,8 @@ import QMKitChecks.Pool
   branch that is kept for certain.
 * `weigh_mean`, `weigh_whole` : **a reading leaves the odds as they were on average**, whatever is read: Born's rule for the collapse.
   `drop_small` : the code then drops branches below a millionth. That moves no chance by more than the weight that is dropped.
-* `read_bayes`, `read_square`, `read_code` : the gain and the spreads after a reading are those of Bayes' rule for places and velocities, but for the kick, which is in
-  `PoolWaves.lean`.
+* `read_bayes`, `read_square`, `read_code` : on a table without edges, the gain and the spreads after a reading are those of Bayes' rule for places and velocities, but
+  for the kick, which is in `PoolWaves.lean`.
 * `given_spread` : the velocity that `given` draws for a ball at a chosen place has the spread that is left there.
 -/
 
@@ -396,7 +396,8 @@ end bayes
 /-- The places among the four numbers. -/
 def places : Matrix (Fin 2) (Fin 4) ℝ := !![1, 0, 0, 0; 0, 1, 0, 0]
 
-/-- **`gain` of the module is this one**, written out with the inverse of a 2 × 2 table. -/
+/-- **`gain` of the module is this one**, written out with the inverse of a 2 × 2 table. What it adds to the place is what
+the code adds before it sets a middle that lies beyond a cushion on the cushion. -/
 theorem read_code {c : Table} (hs : cᵀ = c) (V : ℝ) (i : Fin 4) : let p := c 0 0 + V; let q := c 1 1 + V; let s := c 0 1; let det := p * q - s * s
     det ≠ 0 → gain c places V i 0 = (c i 0 * q - c i 1 * s) / det ∧ gain c places V i 1 = (c i 1 * p - c i 0 * s) / det := by
   intro p q s det hd
