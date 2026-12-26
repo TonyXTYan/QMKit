@@ -21,6 +21,7 @@ import { besides } from "../../../demos/parts/lagrangian-view.js";
 import { SCHEMES, keyHigh, lineIn, termIn, tinted, vertexIn } from "../../../demos/parts/diagram-colours.js";
 import { NAMES, galleryPlaces, mapPlaces, processPlaces, room, sandboxPlaces, smooth, tablePlaces } from "../../../demos/parts/standard-model-view.js";
 import { COBALT_FASTEST, cosineAt, exists, jarlskog, lean, leftHalf, mirrored, strengthsOf, swapped, withSpin } from "../../../demos/parts/handedness.js";
+import { PROGRAMS, expected, handoff, share } from "../../../demos/parts/handoff.js";
 import * as nucleons from "../../../demos/parts/nucleons.js";
 import { nucleonPlaces } from "../../../demos/parts/nucleon-view.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
@@ -1402,4 +1403,50 @@ test("what is said of antimatter is what the picture shows: charges, where posit
   assert.match(told({ scene: "cobalt", speed: 0, lined: 1 }).story, /slow/);
   assert.match(told({ matter: "ve", hand: "right", swap: "both" }).story, /Nothing stands on either side/);
   assert.match(told({ matter: "ve", hand: "right" }).story, /The mirror shows one that there is/);
+});
+
+test("a reaction can be taken to MadGraph and FeynCalc, with the numbers that make them agree", () => {
+  const mad = handoff("madgraph", ["e", "e~"], ["m", "m~"], { E: 91.1879 });
+  assert.equal(mad.file, "qmkit_e_ebar_to_mu_mubar.mg5");
+  assert.match(mad.text, /^import model sm-full\ngenerate e- e\+ > mu- mu\+ QCD<=99 QED<=99$/m);
+  // The W's mass that MadGraph works out from its three numbers is the lab's, and the sum over quarks that mix is right to λ⁴.
+  const card = Object.fromEntries([...mad.text.matchAll(/^set param_card (\w+ \d+) (\S+)/gm)].map(([, name, v]) => [name, +v]));
+  const [alpha, G, Z] = [1 / card["sminputs 1"], card["sminputs 2"], card["mass 23"]];
+  near(Math.sqrt(Z * Z / 2 + Math.sqrt(Z ** 4 / 4 - (alpha * Math.PI * Z * Z) / (G * Math.SQRT2))), MW, 1e-8);
+  const [lam, A] = [card["wolfenstein 1"], card["wolfenstein 2"]];
+  near(A * lam * lam, CKM.cb[0], 1e-9);
+  near(A * lam ** 3 * Math.hypot(card["wolfenstein 3"], card["wolfenstein 4"]), Math.hypot(...CKM.ub), 1e-9);
+  // What MadGraph 3.6.3 gives for these files, and its error: tests/symbolic/standard-model-madgraph.mjs holds |ℳ|² itself.
+  for (const [ins, outs, E, theirs, error] of [
+    [["e", "e~"], ["m", "m~"], 91.1879, 2006, 0.652], [["e", "e~"], ["e", "e~"], 91.1879, 2209, 1.361], [["u", "u~"], ["m", "m~"], 40, 8.74, 0.0037], [["e", "e~"], ["A", "A"], 10, 2660, 1.514],
+    [["g", "g"], ["g", "g"], 500, 3448, 3.51], [["u", "u~"], ["g", "g"], 500, 73.64, 0.051], [["e", "e~"], ["W-", "W+"], 200, 19.32, 0.0456], [["m"], ["vm", "e", "ve~"], null, 3e-19, 5.35e-22],
+  ]) {
+    const it = expected(ins, outs, { E });
+    assert.ok(Math.abs((it.sigma ?? it.width) - theirs) < 3 * error, `${ins} > ${outs}: ${it.sigma ?? it.width} and ${theirs}`);
+  }
+  const calc = handoff("feyncalc", ["t"], ["b", "W+"]);
+  assert.match(calc.text, /\{F\[3, \{3\}\]\} -> \{F\[4, \{3\}\], -V\[3\]\}/);
+  assert.match(calc.text, /SMP\["V_tb", -I\] -> 0\.999/);
+  assert.match(handoff("feyncalc", ["u", "u~"], ["g", "g"], { E: 500 }).text, /DoPolarizationSums\[#, k1, k2\]&/);
+  // Every reaction of the sandbox can go to both, and every bracket in the file is closed.
+  for (const { ins, outs, E } of GOALS) for (const program of Object.keys(PROGRAMS)) {
+    const { text } = handoff(program, ins, outs, { E });
+    for (const [open, close] of ["()", "[]", "{}"]) assert.equal(text.split(open).length, text.split(close).length, `${program} ${ins} > ${outs}`);
+    assert.doesNotMatch(text, /undefined|NaN|null|Infinity/);
+  }
+  // Light that goes out with two others has no rate without cuts, so nothing in the file asks for one, and the panel says what comes instead.
+  for (const [ins, outs, E, alike] of [[["e", "e~"], ["m", "m~", "A"], 200, 1], [["u", "u~"], ["g", "g", "g"], 800, 6], [["Z"], ["e", "e~", "A"], null, 1]]) {
+    const { text, says } = handoff("madgraph", ins, outs, { E });
+    assert.match(text, /^output standalone /m);
+    assert.doesNotMatch(text, /σ|Γ|no_parton_cut|ebeam/);
+    assert.match(says, /no rate/);
+    near(+/\|M\|\^2 = (\S+)/.exec(text)[1], expected(ins, outs, { E }).mean / alike, 1e-10);
+    assert.equal(text.match(/^#   \S+ +(\S+ +){3}\S+$/gm).length, ins.length + outs.length, "a momentum for each line");
+  }
+  const many = handoff("feyncalc", ["e", "e~"], ["m", "m~", "A"], { E: 200 });
+  assert.doesNotMatch(many.text, /squared|The lab: /);
+  assert.match(many.says, /stops before the square/);
+  assert.equal(handoff("madgraph", ["e", "e~"], ["W-", "W+"], { E: 100 }), null, "too little energy");
+  assert.equal(handoff("madgraph", ["e"], ["m", "A"]), null, "no such diagram");
+  assert.deepEqual([["u", "u~"], ["g", "g"], ["g", "g", "g"], ["g", "g", "g", "g"], ["g", "u", "g", "u"]].map(share), [1, 2, 6, 24, 4]);
 });

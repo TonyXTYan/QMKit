@@ -54109,6 +54109,655 @@ function numberRows(it, codes, { on = it.list.map(() => true), here = null, amou
 return { HANDS, spinWords, handsOf, spinsOf, numbersOf, digits, complex, called, valueOf, coloursIn, numberLines, numberRows };
 })();
 
+// demos/kit/controls.js
+const m_demos_kit_controls_js = (() => {
+// A demo's settings as a form, and the small things that it shares with the rest of a panel.
+
+const { chosen, holds } = m_demos_kit_define_js;
+
+const make = (tag, name, parent, text) => {
+  const e = document.createElement(tag);
+  if (name) e.className = name;
+  if (text !== undefined) e.textContent = text;
+  parent?.append(e);
+  return e;
+};
+/** Sets a text only where it changed, so that a selection in it survives. */
+const put = (e, text) => e.textContent !== text && (e.textContent = text);
+/** Whether somebody is typing in a field, which then keeps what they have so far. It may have been moved to another window. */
+const typing = (field) => (field.ownerDocument ?? document).activeElement === field;
+
+/** A number as a field shows it. A long one goes by powers of ten, 1e8 for 100000000, or its box would cut it off. */
+const tidy = (v) => {
+  const kept = +v.toPrecision(5);
+  const [plain, short] = [String(kept), kept.toExponential().replace("e+", "e")];
+  return plain.length > 7 && short.length < plain.length ? short : plain;
+};
+/** A field for a number, with its unit after it. */
+function box(parent, p) {
+  const wrap = make("span", "exact", parent);
+  const field = make("input", "", wrap);
+  Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
+  if (p.unit) make("span", "", wrap, p.unit);
+  return field;
+}
+/** How large the small picture of a choice is, in points of a page. */
+const SMALL = [56, 34];
+function preview(canvas, { preview: draw }, value, theme) {
+  const ratio = Math.max(globalThis.devicePixelRatio || 1, 2);
+  Object.assign(canvas, { width: SMALL[0] * ratio, height: SMALL[1] * ratio });
+  const c = canvas.getContext("2d");
+  if (!c || !theme) return;
+  c.setTransform(ratio, 0, 0, ratio, 0, 0);
+  draw(c, ...SMALL, value, theme);
+}
+/** Puts [[value, words, name of the option], …] in a list that opens. `chapters` is { heading: [value, …] } for those that stand together under a heading, after all others. */
+function listed(pick, all, chapters = {}) {
+  const put = (parent, [, words, name]) => (make("option", "", parent, words).value = name);
+  const own = new Set(Object.values(chapters).flat());
+  all.filter(([value]) => !own.has(value)).forEach((it) => put(pick, it));
+  for (const [heading, values] of Object.entries(chapters)) {
+    const group = make("optgroup", "", pick);
+    group.label = heading;
+    all.filter(([value]) => values.includes(value)).forEach((it) => put(group, it));
+  }
+}
+/** From how many letters on the words of a choice are a list that opens, and no row of buttons, in a panel that has little room. */
+const LONG = 45;
+let forms = 0;
+/**
+ * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
+ * with `advanced: true` they are the only ones. Where a demo has `groups`, each is a page of the form with a tab for it, and has all of its settings,
+ * advanced or not. Where a demo is `compact`, long choices and the presets are lists that open, the choice that already stands on the picture as `modes` is
+ * left out, and staying at a time is among the advanced ones. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
+ */
+function controls(view, parent, { advanced = false } = {}) {
+  const { demo } = view;
+  const form = make("form", "controls", parent);
+  const id = `qmkit${++forms}`;
+  form.addEventListener("submit", (e) => e.preventDefault());
+  const pages = demo.groups && !advanced ? tabs(demo, form, id) : null;
+  const close = Boolean(pages) || Boolean(demo.compact);
+  const rows = Object.entries(demo.params).filter(([name, p]) => !(demo.compact && name === demo.modes) && (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
+    const place = p.group ? pages[p.group] : form;
+    const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
+    const off = () => Boolean(p.off?.(view.params));
+    const gone = () => Boolean(p.when && !p.when(view.params));
+    const note = (parent) => p.note && make("small", "", parent, p.note);
+    if (p.kind === "several") {
+      const set = make("fieldset", "choice several", place);
+      const legend = make("legend", "", set, label());
+      const inputs = p.options.map(([value, text]) => {
+        const l = make("label", "", set);
+        const input = Object.assign(make("input", "", l), { type: "checkbox", name: `${id}-${name}`, value });
+        input.dataset.param = name;
+        make("span", "", l, text);
+        input.addEventListener("input", () => {
+          const others = chosen(view.params[name]).filter((v) => v !== value);
+          change({ [name]: [...others, ...(input.checked ? [value] : [])].join("+") || "none" });
+        });
+        return [input, value];
+      });
+      note(set);
+      return () => {
+        put(legend, label());
+        set.disabled = off();
+        set.hidden = gone();
+        const now = chosen(view.params[name]);
+        for (const [input, value] of inputs) input.checked = now.includes(value);
+      };
+    }
+    if (p.kind === "letters") {
+      const set = make("fieldset", "choice each", place);
+      const top = make("legend", "", set);
+      const legend = make("span", "", top, label());
+      const auto = Object.assign(make("button", "", top, p.auto), { type: "button" });
+      auto.addEventListener("click", () => change({ [name]: "auto" }));
+      const list = make("div", "each-of", set);
+      note(set);
+      let [made, inputs, now] = ["", [], []];
+      return () => {
+        put(legend, label());
+        const places = p.places(view.params, view.shown?.frame) ?? [];
+        set.disabled = off();
+        set.hidden = gone() || !places.some(([, options]) => options.length > 1);
+        auto.setAttribute("aria-pressed", String(view.params[name] === "auto"));
+        now = places.map(([, , letter]) => letter);
+        const shape = JSON.stringify(places.map(([words, options]) => [words, options]));
+        if (shape !== made) {
+          made = shape;
+          list.replaceChildren();
+          inputs = places.flatMap(([words, options], i) => {
+            if (options.length < 2) return [];
+            const row = make("div", "", list);
+            row.setAttribute("role", "radiogroup");
+            row.setAttribute("aria-label", words);
+            make("b", "", row, words);
+            return options.map(([value, text]) => {
+              const l = make("label", "", row);
+              const input = Object.assign(make("input", "", l), { type: "radio", name: `${id}-${name}-${i}`, value });
+              input.dataset.param = name;
+              make("span", "", l, text);
+              // The others stay as they are now, also where the lab picked them.
+              input.addEventListener("input", () => change({ [name]: now.map((letter, k) => (k === i ? value : letter)).join("") }));
+              return [input, i, value];
+            });
+          });
+        }
+        for (const [input, i, value] of inputs) input.checked = now[i] === value;
+      };
+    }
+    if (p.kind === "choice" && close && !p.preview && p.options.length > 3 && p.options.reduce((n, [, text]) => n + text.length, 0) > LONG) {
+      const row = make("label", "field pick", place);
+      const words = make("span", "", row);
+      const pick = make("select", "", row);
+      pick.dataset.param = name;
+      listed(pick, p.options.map(([value, text], i) => [value, text, String(i)]), p.chapters);
+      note(row);
+      pick.addEventListener("change", () => change({ [name]: p.options[pick.value][0] }));
+      return () => {
+        put(words, label());
+        pick.disabled = off();
+        row.hidden = gone();
+        const now = String(p.options.findIndex(([value]) => value === view.params[name]));
+        if (pick.value !== now) pick.value = now;
+      };
+    }
+    if (p.kind === "choice") {
+      const set = make("fieldset", p.preview ? "choice looks" : "choice", place);
+      const legend = make("legend", "", set, label());
+      const previews = [];
+      const inputs = p.options.map(([value, text]) => {
+        const l = make("label", "", set);
+        const input = Object.assign(make("input", "", l), { type: "radio", name: `${id}-${name}`, value: String(value) });
+        input.dataset.param = name;
+        const words = make("span", "", l, p.preview ? undefined : text);
+        if (p.preview) {
+          previews.push([make("canvas", "", words), value]);
+          previews.at(-1)[0].setAttribute("aria-hidden", "true");
+          make("i", "", words, text);
+        }
+        input.addEventListener("input", () => change({ [name]: value }));
+        return [input, value];
+      });
+      const paint = () => previews.forEach(([canvas, value]) => preview(canvas, p, value, view.theme));
+      if (previews.length) {
+        paint();
+        view.on("theme", paint);
+      }
+      note(set);
+      return () => {
+        put(legend, label());
+        set.disabled = off();
+        set.hidden = gone();
+        for (const [input, value] of inputs) input.checked = view.params[name] === value;
+      };
+    }
+    const row = make("label", "slide", place);
+    const words = make("span", "", row);
+    const field = p.exact ? box(row, p) : null;
+    const output = field ? null : make("output", "", row);
+    const input = make("input", "", row);
+    const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
+    Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
+    input.dataset.param = name;
+    note(row);
+    // On a slider that goes by ratios, three digits are as fine as a hand is. It runs over what the setting can be now.
+    const span = () => p.limits?.(view.params) ?? [p.min, p.max];
+    const from = (s) => {
+      if (!p.log) return s;
+      const [min, max] = span();
+      return s <= 0 ? min : s >= 1000 ? max : Math.min(Math.max(+(min * (max / min) ** (s / 1000)).toPrecision(3), min), max);
+    };
+    const to = (v) => {
+      const [min, max] = span();
+      return p.log ? Math.round((1000 * Math.log(v / min)) / Math.log(max / min)) : v;
+    };
+    input.addEventListener("input", () => change({ [name]: from(+input.value) }));
+    if (field) {
+      field.dataset.exact = name;
+      field.addEventListener("change", () => {
+        const v = Number(field.value);
+        if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
+        field.value = tidy(view.params[name]);
+      });
+    }
+    return () => {
+      const v = view.params[name];
+      put(words, label());
+      // The label around them names the first of the two, which is what shows the value, so the slider has to be told its own name.
+      input.setAttribute("aria-label", label());
+      input.setAttribute("aria-valuetext", p.text(v, view.params));
+      const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
+      if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
+      if (output) output.value = p.text(v, view.params);
+      else if (!typing(field)) field.value = tidy(v);
+      if (+input.value !== to(v)) input.value = to(v);
+      input.disabled = off();
+      if (field) field.disabled = off();
+      row.hidden = gone();
+      row.classList.toggle("off", input.disabled);
+    };
+  });
+  const show = () => rows.forEach((f) => f());
+  const change = (params) => {
+    view.set(params);
+    show();
+  };
+  const presets = advanced ? [] : Object.entries(demo.presets ?? {});
+  if (presets.length && close) {
+    const pick = make("select", "presets");
+    pick.setAttribute("aria-label", "Something to try");
+    make("option", "", pick, "Something to try…").value = "";
+    listed(pick, presets.map(([text]) => [text, text, text]), demo.chapters);
+    pick.addEventListener("change", () => demo.presets[pick.value] && change(demo.presets[pick.value]));
+    form.prepend(pick);
+    rows.push(() => { // it goes on naming a preset for as long as everything is as that has it
+      const now = presets.find(([, params]) => Object.entries(params).every(([k, v]) => view.params[k] === v))?.[0] ?? "";
+      if (pick.value !== now) pick.value = now;
+    });
+  } else if (presets.length) {
+    const row = make("div", "buttons inline", form);
+    for (const [text, params] of presets) {
+      const b = make("button", "", row, text);
+      b.type = "button";
+      b.addEventListener("click", () => change(params));
+    }
+  }
+  if (advanced === Boolean(demo.compact) && demo.clock && holds(demo)) rows.push(staying(view, form));
+  show();
+  view.on("frame", show);
+  return form;
+}
+
+/** A row of tabs and a page for each of a demo's groups, of which one shows. The arrow keys go from tab to tab. */
+function tabs({ groups }, form, id) {
+  const row = make("div", "groups", form);
+  row.setAttribute("role", "tablist");
+  const all = groups.map(([group, words]) => {
+    const tab = make("button", "", row, words);
+    Object.assign(tab, { type: "button", id: `${id}-tab-${group}` });
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", `${id}-${group}`);
+    const page = make("div", "group", form);
+    page.id = `${id}-${group}`;
+    page.setAttribute("role", "tabpanel");
+    page.setAttribute("aria-labelledby", tab.id);
+    return { group, tab, page };
+  });
+  const open = (it) => {
+    for (const { tab, page } of all) {
+      const on = page === it.page;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      page.hidden = !on;
+    }
+  };
+  all.forEach((it, i) => {
+    it.tab.addEventListener("click", () => open(it));
+    it.tab.addEventListener("keydown", (e) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      const next = all[(i + by + all.length) % all.length];
+      open(next);
+      next.tab.focus();
+    });
+  });
+  open(all[0]);
+  return Object.fromEntries(all.map(({ group, page }) => [group, page]));
+}
+
+/** Whether the picture stays at one time whatever is set, and at which. */
+function staying(view, form) {
+  const { clock } = view.demo;
+  const row = make("div", "stay", form);
+  const label = make("label", "", row);
+  const on = Object.assign(make("input", "", label), { type: "checkbox" });
+  make("span", "", label, "Stay at t =");
+  const field = box(row, { min: 0, unit: clock.real?.unit ?? clock.unit });
+  field.setAttribute("aria-label", "The time to stay at");
+  const note = make("small", "", row);
+  note.setAttribute("role", "status");
+  const now = () => view.probing ?? view.t * (clock.real ? view.real : 1);
+  on.addEventListener("input", () => (view.probe(on.checked ? undefined : null), show()));
+  field.addEventListener("change", () => {
+    if (field.value !== "" && Number(field.value) >= 0) view.probe(Number(field.value), { real: true });
+    show();
+  });
+  const show = () => {
+    const held = view.probing !== null;
+    if (on.checked !== held) on.checked = held;
+    if (!typing(field)) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
+    const short = held && now() > view.end * view.real * (1 + 1e-9);
+    put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
+      : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
+  };
+  view.on("way", show);
+  view.on("play", show);
+  return show;
+}
+return { make, put, typing, controls };
+})();
+
+// demos/parts/handoff.js
+const m_demos_parts_handoff_js = (() => {
+// A reaction as input for programs that others use to work out Feynman diagrams, with the lab's masses and strengths, and the number that the lab has for just that. Nothing here
+// draws. docs/standard-model.md says how far they agree.
+
+const { ALPHA, CKM, GF, MW, MZ, PARTICLES, kindOf, particle, strengths } = m_demos_parts_standard_model_js;
+const { CUT, crossSection, endless, fitting, peaked, placed, reactionOf, squared, threshold, total, width } = m_demos_parts_feynman_js;
+
+const { PI, atanh, max, sqrt } = Math;
+const short = (v, n = 10) => String(+v.toPrecision(n));
+const PLAIN = { m: "mu", l: "tau" };
+const plain = (id) => PLAIN[id] ?? id; // μ and τ in letters that any program can read
+
+/** What each program is called, the file it takes, and how to start it. */
+const PROGRAMS = Object.freeze({
+  madgraph: { name: "MadGraph5_aMC@NLO", kind: "mg5", page: "https://launchpad.net/mg5amcnlo", run: "Run it with  bin/mg5_aMC  and the name of the file." },
+  feyncalc: { name: "FeynCalc with FeynArts", kind: "wl", page: "https://feyncalc.github.io", run: "Open it in Mathematica, with FeynCalc and FeynArts installed." },
+});
+
+/**
+ * The strengths for a comparison. These programs have one set for all vertices, so that they fit together, where the lab takes the measured angle for fermions alone and lets the
+ * charge run. Light and electrons by themselves have the slow charge in both.
+ */
+function plainly(reaction, E) {
+  const k = fitting(reaction, E, null);
+  return k.scheme === "pole" ? { ...strengths("weak", max(E, 1)), gs: k.gs, run: null, widths: k.widths } : k;
+}
+/** What the lab has for it with those strengths: { mean } = |ℳ|² at an angle, or null, { sigma, cut } for two into two, or { width } for a decay into two or three. */
+function expected(ins, outs, { E = null, angle = PI / 3 } = {}) {
+  const reaction = reactionOf(ins, outs);
+  const energy = ins.length === 1 ? kindOf(ins[0]).mass : E;
+  const k = plainly(reaction, energy);
+  const momenta = placed(reaction, energy, angle);
+  const cut = ins.length === 2 && outs.length === 2 && peaked(reaction, E) ? CUT : 1;
+  return {
+    k, energy, momenta, cut,
+    mean: momenta ? total(squared(reaction, momenta, k)) : null,
+    sigma: ins.length === 2 && outs.length === 2 && momenta ? total(crossSection(reaction, E, k, { cut, points: 24 })) : null,
+    width: ins.length === 1 && outs.length < 4 && momenta && !endless(reaction) ? total(width(reaction, k)) : null,
+  };
+}
+/** Whether a reaction is one that can be handed on: it can happen, and has diagrams without loops. */
+function fits(ins, outs, E) {
+  if (!ins?.length || !outs?.length || ins.length > 2) return false;
+  const reaction = reactionOf(ins, outs);
+  return reaction.diagrams.length > 0 && outs.length > 1 && (ins.length === 1 ? kindOf(ins[0]).mass > outs.reduce((s, c) => s + kindOf(c).mass, 0) : E > threshold(reaction));
+}
+
+// --- MadGraph -------------------------------------------------------------------------------------------------------------------
+const MG = { A: "a", H: "h", "W+": "w+", "W-": "w-", Z: "z", g: "g", e: "e-", "e~": "e+", m: "mu-", "m~": "mu+", l: "ta-", "l~": "ta+" };
+const madName = (code) => MG[code] ?? code;
+const PDG = { d: 1, u: 2, s: 3, c: 4, b: 5, t: 6, e: 11, ve: 12, m: 13, vm: 14, l: 15, vt: 16, g: 21, A: 22, Z: 23, W: 24, H: 25 };
+const [S12, S23, UB] = [Math.hypot(...CKM.us), Math.hypot(...CKM.cb), CKM.ub];
+/** What MadGraph's own file of numbers has to be set to: [[block, number, value, words], …]. Its W mass follows from the charge, so the charge is what gives the lab's W mass. */
+function madCard(k, alphaS) {
+  const slow = k.scheme === "slow";
+  const alpha = slow ? ALPHA : (Math.SQRT2 * GF * MW * MW * (1 - (MW / MZ) ** 2)) / PI;
+  const A = S23 / S12 ** 2;
+  const bar = [UB[0] / (A * S12 ** 3), -UB[1] / (A * S12 ** 3)];
+  const weighed = PARTICLES.filter((p) => p.mass && !["W", "u", "d", "s"].includes(p.id)); // MadGraph's three light quarks weigh nothing
+  return [
+    ["sminputs", 1, 1 / alpha, slow ? "1/α of slow charges, as only light and electrons take part" : "1/α that gives the W its mass"],
+    ["sminputs", 2, GF, "G_F"], ["sminputs", 3, alphaS, "αs at this energy"],
+    ...weighed.map((p) => ["mass", PDG[p.id], p.mass, `mass of ${plain(p.id)}`]),
+    ...weighed.filter((p) => p.spin === 1 / 2).map((p) => ["yukawa", PDG[p.id], p.mass, `what the Higgs goes by for ${plain(p.id)}`]),
+    ...["t", "Z", "W", "H"].map((id) => ["decay", PDG[id], k.widths ? particle(id).width : 0, `width of ${id}`]),
+    ["wolfenstein", 1, S12, "λ"], ["wolfenstein", 2, A, "A"], ["wolfenstein", 3, bar[0], "ρ"], ["wolfenstein", 4, bar[1], "η"],
+  ];
+}
+const madProcess = (ins, outs) => `${ins.map(madName).join(" ")} > ${outs.map(madName).join(" ")} QCD<=99 QED<=99`;
+const list = (rows, gap = 40) => rows.map(([line, words]) => `${line.padEnd(gap)} ${words}`);
+const written = (ins, outs) => `${ins.map(madName).join(" ")} > ${outs.map(madName).join(" ")}`;
+const fileOf = (ins, outs) => `qmkit_${[...ins, "to", ...outs].map((c) => plain(c.replace("~", "")) + (c.endsWith("~") ? "bar" : "")).join("_").replaceAll("+", "plus").replaceAll("-", "minus")}`;
+/** The rate that the lab has, in words that can stand in a file, or null where it has only |ℳ|². */
+const rateIn = (it) => (it.width !== null ? `Γ = ${short(it.width, 5)} GeV` : it.sigma !== null ? `σ = ${short(it.sigma, 5)} pb${it.cut < 1 ? `, for |cos θ| below ${it.cut}` : ""}` : null);
+function madgraph(ins, outs, { E, k, ...it }) {
+  const card = list(madCard(k, (k.gs * k.gs) / (4 * PI)).map(([block, n, v, words]) => [`set param_card ${block} ${n} ${short(v)}`, `# ${words}`]));
+  const rate = rateIn(it);
+  const head = [`# ${written(ins, outs)}${E ? ` at ${short(E)} GeV` : ""}, from the Standard Model lab of QMKit.`];
+  const lines = rate ? [
+    ...head, `# The lab, with these numbers: ${rate}`,
+    ...(k.scheme === "slow" ? [] : ["# Its own page has the measured angle of the weak force for fermions alone, and so a rate that is some percent off this one."]),
+    "import model sm-full", `generate ${madProcess(ins, outs)}`, `output ${fileOf(ins, outs)}`, "launch", ...run(ins, outs, it), ...card,
+  ] : [
+    ...head,
+    "# The lab has no rate for this, only |M|^2. Where light or a gluon goes out, a rate depends on what is cut away.",
+    "# This makes a program that works out |M|^2 at momenta of its own choice. For others, write them into check_sa.f, where it says how.",
+    `# The lab, with these numbers: |M|^2 = ${short(it.mean / share(outs), 12)} GeV^${2 * (4 - ins.length - outs.length)}${share(outs) > 1 ? `, divided by ${share(outs)} for what is alike, as MadGraph does` : ""}, at these E, px, py, pz:`,
+    ...it.momenta.map((p, i) => `#   ${madName([...ins, ...outs][i]).padEnd(4)} ${p.map((v) => short(v, 16)).join("  ")}`),
+    "import model sm-full", `generate ${madProcess(ins, outs)}`, `output standalone ${fileOf(ins, outs)}`, "launch", ...card,
+  ];
+  return lines.map((line) => line.trimEnd()).join("\n") + "\n";
+}
+/** In how many orders the lines that go out are the same. MadGraph divides by it. */
+const share = (outs) => outs.reduce((n, c, i) => n * outs.slice(0, i + 1).filter((d) => d === c).length, 1);
+/** How two particles meet in it, and what the lab leaves out of the rate, if anything. Only for a rate that the lab has: with three or more going out some are infinite without cuts, and it works out none. */
+function run(ins, outs, { momenta, cut }) {
+  if (ins.length === 1) return [];
+  // MadGraph names what weighs nothing by kind, and the rest by number.
+  const seen = [...new Set(outs.map((c) => kindOf(c)))];
+  const rapid = short(atanh(cut), 8);
+  const cuts = cut === 1 ? [] : [
+    ...(seen.some((p) => p.kind === "gluon" || ["u", "d", "s"].includes(p.id)) ? [`set etaj ${rapid}`] : []), ...(outs.includes("A") ? [`set etaa ${rapid}`] : []),
+    ...[seen.filter((p) => p.mass && !["u", "d", "s"].includes(p.id))].filter((heavy) => heavy.length).map((heavy) => `set eta_max_pdg {${heavy.map((p) => `${PDG[p.id]}: ${rapid}`).join(", ")}}`),
+  ];
+  return list([
+    ["set lpp1 0", "# no protons around what comes in"], ["set lpp2 0", ""], ["set pdlabel none", "# and so no αs of theirs"],
+    [`set ebeam1 ${short(momenta[0][0], 12)}`, ""], [`set ebeam2 ${short(momenta[1][0], 12)}`, ""],
+    ["set no_parton_cut", "# nothing is left out"], ...cuts.map((line) => [line, `# but what has |cos θ| above ${cut}`]),
+    ["set fixed_ren_scale True", "# αs stays as it is below"], [`set scale ${MZ}`, ""],
+  ]);
+}
+
+// --- FeynCalc -------------------------------------------------------------------------------------------------------------------
+const KIND = { neutrino: 1, lepton: 2 };
+/** A line as FeynArts has it. Its W without a sign is the W⁻. */
+function artName(code) {
+  const it = kindOf(code);
+  if (it.kind === "W") return code === "W-" ? "V[3]" : "-V[3]";
+  const named = { photon: "V[1]", Z: "V[2]", gluon: "V[5]", higgs: "S[1]" }[it.kind] ?? `F[${KIND[it.kind] ?? (it.T3 > 0 ? 3 : 4)}, {${it.gen}}]`;
+  return `${code.endsWith("~") ? "-" : ""}${named}`;
+}
+const massIn = (id) => (particle(id).mass ? `SMP["m_${plain(id)}"]` : "0");
+const wl = (v, n = 17) => String(+v.toPrecision(n)).replace("e", "*^").replace("+", "");
+const pairOf = ([re, im]) => `${wl(re)}${im ? ` ${im < 0 ? "-" : "+"} ${wl(Math.abs(im))} I` : ""}`;
+function feyncalc(ins, outs, { E, angle, k, ...it }) {
+  const codes = [...ins, ...outs];
+  const names = [...ins.map((_, i) => `p${i + 1}`), ...outs.map((_, i) => `k${i + 1}`)];
+  const [first, second] = [names.slice(0, ins.length), names.slice(ins.length)];
+  const reaction = reactionOf(ins, outs);
+  const { momenta } = it;
+  const dot = (p, q) => p[0] * q[0] - p[1] * q[1] - p[2] * q[2] - p[3] * q[3];
+  const light = names.filter((_, i) => ["photon", "gluon"].includes(kindOf(codes[i]).kind));
+  const heavy = names.filter((_, i) => ["W", "Z"].includes(kindOf(codes[i]).kind));
+  // One light boson can have −g for its sum over polarisations. Of two, each has the other's momentum for a gauge without ghosts.
+  const sums = [...heavy.map((n) => `DoPolarizationSums[#, ${n}]&`), ...light.map((n, i) => `DoPolarizationSums[#, ${n}, ${light.length > 1 ? light[i ? 0 : 1] : 0}]&`)];
+  const share = ins.reduce((s, c) => s * (kindOf(c).kind === "neutrino" ? 1 : ["photon", "gluon"].includes(kindOf(c).kind) ? 2 : kindOf(c).kind === "higgs" ? 1 : kindOf(c).spin === 1 ? 3 : 2) * kindOf(c).colours, 1);
+  const inner = [...new Set(reaction.diagrams.flatMap((d) => d.inner.map((c) => kindOf(c).id)))];
+  const real = k.widths ? inner.filter((id) => particle(id).width) : [];
+  const weights = [...new Set([...codes.map((c) => kindOf(c).id), ...inner, "W"])].filter((id) => particle(id).mass);
+  const turns = Object.entries(CKM).filter(([name]) => [...name].every((q) => codes.concat(inner).some((c) => kindOf(c).id === q)));
+  const products = names.flatMap((a, i) => names.slice(i + 1).map((b, j) => [`SP[${a}, ${b}]`, dot(momenta[i], momenta[i + 1 + j])]));
+  return `(* ${written(ins, outs)}${E ? ` at ${short(E)} GeV` : ""}, from the Standard Model lab of QMKit. It needs FeynCalc and FeynArts. *)
+$LoadAddOns = {"FeynArts"};
+<< FeynCalc\`
+$FAVerbose = 0;
+$CKM = True;
+
+(* All diagrams without loops. FeynArts draws the parts of the Higgs field that W and Z have taken up as lines of their own. *)
+diagrams = InsertFields[CreateTopologies[0, ${ins.length} -> ${outs.length}],
+  {${ins.map(artName).join(", ")}} -> {${outs.map(artName).join(", ")}},
+  InsertionLevel -> {Particles}, Model -> "SMQCD"];
+Paint[diagrams, Numbering -> Simple, SheetHeader -> None];
+
+amplitudes = FCFAConvert[CreateFeynAmp[diagrams],
+  IncomingMomenta -> {${first.join(", ")}}, OutgoingMomenta -> {${second.join(", ")}},
+  TransversePolarizationVectors -> {${light.join(", ")}},
+  UndoChiralSplittings -> True, ChangeDimension -> 4, List -> True, SMP -> True, Contract -> True, DropSumOver -> True];
+
+(* Every line outside has its mass. *)
+FCClearScalarProducts[];
+${names.map((n, i) => `SP[${n}, ${n}] = ${massIn(kindOf(codes[i]).id)}^2;`.replace("0^2", "0")).join("\n")}
+
+(* The lab's numbers${ins.length === 2 && outs.length === 2 ? `, at an angle of ${short((180 * angle) / PI, 6)} degrees` : ""}. *)
+numbers = {
+  SUNN -> 3, SMP["e"] -> ${wl(k.e)}, SMP["g_s"] -> ${wl(k.gs)}, SMP["sin_W"] -> ${wl(sqrt(k.s2))}, SMP["cos_W"] -> ${wl(sqrt(1 - k.s2))},
+  ${weights.map((id) => `${massIn(id)} -> ${wl(particle(id).mass)}`).join(", ")}${turns.length ? `,\n  ${turns.map(([name, v]) => `SMP["V_${name}", -I] -> ${pairOf(v)}, SMP["V_${name}", I] -> ${pairOf([v[0], -v[1]])}`).join(",\n  ")}` : ""},
+  ${products.map(([n, v]) => `${n} -> ${wl(v)}`).join(",\n  ")}${codes.length === 4 ? ",\n  LC[][__] -> 0 (* four momenta that add up span no volume *)" : ""}};
+${real.length ? `
+(* A line inside that could be real has a width. In the square it stands as line[m, q^2], and back[m, q^2] is its conjugate. *)
+width = <|${real.map((id) => `${massIn(id)} -> ${particle(id).width}`).join(", ")}|>;
+inside[PropagatorDenominator[q_, m_:0]] := With[{q2 = ExpandScalarProduct[Pair[q, q]]}, With[{v = FCE[q2] /. numbers},
+  If[KeyExistsQ[width, m] && v > 0, line[m, v], 1/(q2 - m^2)]]];
+amplitudes = amplitudes /. FeynAmpDenominator[lines__] :> Times @@ inside /@ {lines};
+numbers = Join[numbers, {line[m_, v_] :> 1/(v - m^2 + I m width[m]), back[m_, v_] :> 1/(v - m^2 - I m width[m])}];
+` : ""}
+${codes.length > 4 ? "(* The square of these may take very long, so it is left to you. *)\namplitudes" : `(* |M|^2, added up over all spins and colours that go out, and averaged over those that come in. *)
+together = Total[amplitudes] // FeynAmpDenominatorExplicit // SUNSimplify // DiracSimplify;
+squared = together ${real.length ? "(ComplexConjugate[together] /. line -> back)" : "ComplexConjugate[together]"} // FermionSpinSum[#, ExtraFactor -> 1/${share}]& //
+  SUNSimplify[#, Explicit -> True, SUNNToCACF -> False]& // DiracSimplify${sums.map((x) => ` //\n  ${x}`).join("")};
+FCE[squared] //. numbers
+
+(* The lab: ${wl(it.mean)}${codes.length === 4 ? "" : ` GeV^${2 * (4 - codes.length)}`} *)`}
+`;
+}
+
+const SAYS = {
+  madgraph: [
+    "Draws all diagrams, and works out the rate by trying events. The file sets it to the lab's masses and strengths, and says what the lab has for the same.",
+    "Draws all diagrams, and works out |ℳ|² at momenta of its own choice. The lab has no rate for this, so the file has its |ℳ|² and its momenta to compare.",
+  ],
+  feyncalc: [
+    "Works out |ℳ|² as a formula, in Mathematica. The file ends with its number at this energy and angle, and the lab's below it.",
+    "Draws all diagrams and writes down their amplitudes, in Mathematica. With this many lines outside, the file stops before the square, which may take very long.",
+  ],
+};
+/** The input for a program: { text, file, says }, with a line on what comes of it, or null if the reaction can't be handed on. */
+function handoff(program, ins, outs, { E = null, angle = PI / 3 } = {}) {
+  if (!Object.hasOwn(PROGRAMS, program) || !fits(ins, outs, E)) return null;
+  const it = { ...expected(ins, outs, { E, angle }), E: ins.length === 1 ? null : E, angle };
+  return {
+    text: { madgraph, feyncalc }[program](ins, outs, it), file: `${fileOf(ins, outs)}.${PROGRAMS[program].kind}`,
+    says: SAYS[program][+(program === "madgraph" ? rateIn(it) === null : ins.length + outs.length > 4)],
+  };
+}
+return { PROGRAMS, plainly, expected, fits, madName, madCard, madProcess, share, artName, handoff };
+})();
+
+// demos/parts/handoff-view.js
+const m_demos_parts_handoff_view_js = (() => {
+// The inside of calculators.js: the reaction on the board as a file for other programs, to copy or to save. What stands in it is worked out in handoff.js.
+
+const { make, put } = m_demos_kit_controls_js;
+const { PROGRAMS, handoff } = m_demos_parts_handoff_js;
+
+const button = (parent, text, press) => {
+  const b = make("button", "", parent, text);
+  b.type = "button";
+  b.addEventListener("click", press);
+  return b;
+};
+
+/** Fills `inner`, which lies in the part `box` that opens and closes. */
+function fill(view, box, inner) {
+  const row = make("div", "line", inner);
+  const pick = make("select", "", row);
+  pick.setAttribute("aria-label", "Program");
+  pick.append(...Object.entries(PROGRAMS).map(([value, { name }]) => Object.assign(document.createElement("option"), { value, textContent: name })));
+  const away = Object.assign(make("a", "", row, "Get it"), { target: "_blank", rel: "noopener" });
+  const words = make("p", "key", inner);
+  const text = Object.assign(make("textarea", "", inner), { rows: 10, readOnly: true, spellcheck: false, wrap: "off" });
+  text.setAttribute("aria-label", "The file for it");
+  const last = make("div", "line", inner);
+  const said = make("p", "key", inner, "");
+  said.setAttribute("role", "status");
+  let now = null;
+  button(last, "Copy", async () => {
+    try {
+      await (box.ownerDocument.defaultView ?? globalThis).navigator.clipboard.writeText(now.text); // of the window that it is in
+      put(said, "Copied.");
+    } catch {
+      put(said, "This browser doesn't let a page copy. Select the text instead.");
+    }
+  });
+  button(last, "Save", () => {
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([now.text], { type: "text/plain" })), download: now.file });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+
+  let was = "";
+  const show = () => {
+    const { frame } = view.shown ?? {};
+    if (!frame || box.hidden || !box.open) return;
+    const it = frame.numbers;
+    const key = it ? `${pick.value} ${it.codes} ${frame.of} ${it.E} ${it.angle}` : `${pick.value} none`;
+    if (key === was) return;
+    was = key;
+    now = it ? handoff(pick.value, it.codes.slice(0, frame.of), it.codes.slice(frame.of), { E: frame.of > 1 ? it.E : null, angle: it.angle }) : null;
+    const { page, run } = PROGRAMS[pick.value];
+    away.href = page;
+    put(words, now ? `${now.says} ${run}` : "There is a file as soon as the board has a whole diagram without loops that can happen at this energy.");
+    text.hidden = !now;
+    last.hidden = !now;
+    put(said, "");
+    if (text.value !== (now?.text ?? "")) text.value = now?.text ?? "";
+  };
+  pick.addEventListener("change", show);
+  box.addEventListener("toggle", show);
+  view.on("frame", show);
+  show();
+}
+return { fill };
+})();
+
+// demos/parts/handoff-later.js
+const m_demos_parts_handoff_later_js = (() => {
+const it = m_demos_parts_handoff_view_js;
+const inside = async () => it;
+return { inside };
+})();
+
+// demos/parts/calculators.js
+const m_demos_parts_calculators_js = (() => {
+// Under the settings of demos/standard-model.js: a part to open, for taking the reaction on the board to another program. handoff-view.js fills it.
+// Only the site calls this.
+
+const { make, put } = m_demos_kit_controls_js;
+const { inside } = m_demos_parts_handoff_later_js;
+
+function calculators(view, parent) {
+  const box = make("details", "calculators bench", parent);
+  make("summary", "", box, "Check it in another calculator");
+  const inner = make("div", "rows", box);
+  const words = make("p", "key", inner);
+  words.setAttribute("role", "status");
+  let asked = false;
+  box.addEventListener("toggle", async () => {
+    if (!box.open || asked) return;
+    asked = true;
+    try {
+      const { fill } = await inside();
+      words.remove();
+      fill(view, box, inner);
+    } catch {
+      put(words, "This part could not be fetched. Load the page again to try once more.");
+    }
+  });
+  const show = () => {
+    const { frame, params } = view.shown ?? {};
+    box.hidden = !frame || (params.view !== "sandbox" && !frame.book);
+  };
+  view.on("frame", show);
+  show();
+}
+return { calculators };
+})();
+
 // demos/parts/diagram-equation.js
 const m_demos_parts_diagram_equation_js = (() => {
 // What a board of feynman-sandbox.js says as an equation, piece by piece, also while it is not finished: one factor for each vertex and each line. And the Lagrangian of the
@@ -57121,6 +57770,7 @@ const { GOALS, boardFor, counts, cut, goalOf, join, laidOut, moved, reachOut, re
 const { OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, lightArrows, lightCurve, momentGaps, moment, namesIn, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf } = m_demos_parts_collisions_js;
 const { ALL, CLASSICS, LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, starsIn, startOf } = m_demos_parts_diagram_levels_js;
 const { handsOf, numberRows, numbersOf, spinWords, spinsOf } = m_demos_parts_diagram_numbers_js;
+const { calculators } = m_demos_parts_calculators_js;
 const { termsOf } = m_demos_parts_diagram_equation_js;
 const { needed } = m_demos_parts_lagrangian_js;
 const { termsHand, withTerms } = m_demos_parts_lagrangian_view_js;
@@ -58252,7 +58902,10 @@ const it_ = define({
     "A Feynman diagram is a term of a sum. Lines are particles, and each point where they meet is a vertex, one of the few things that the Standard Model lets happen. Every diagram stands for a complex number, its amplitude, drawn here as an arrow. Nature adds the arrows of all diagrams with the same lines outside, and the square of what comes out is the rate.",
     "The lab works these numbers out from the diagrams themselves, with nothing about any reaction put in beforehand.",
   ],
-  tools: keeper,
+  tools: (view, parent) => {
+    keeper(view, parent);
+    calculators(view, parent);
+  },
   tell: (f, p) => ({ sandbox: tellSandbox, levels: f.book ? tellSandbox : tellLevel, processes: tellProcess, nucleons: tellNucleon, loops: tellLoops, mirror: tellMirror, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
@@ -58272,7 +58925,7 @@ const it_ = define({
     ["A neutron's life", `The rate is G_F²|V_ud|²(1 + 3g_A²) times the room that electron and neutrino have, with the pull of the proton on the electron and 3.9% for light that is sent out and taken back (Czarnecki, Marciano and Sirlin, Physical Review D 100, 073008, 2019). It comes to ${Math.round(1 / betaRate())} s, against ${LIFE[0]} ± ${LIFE[1]} s as measured. Where the slider makes the neutron heavier or lighter, g_A and the rest stay as they are. The antineutrino that a proton catches has the same strengths, with the recoil to first order (Vogel and Beacom, Physical Review D 60, 053003, 1999). A reactor is taken as uranium-235 alone (Huber and Schwetz, Physical Review D 70, 053011, 2004).`],
     ["What an electron sees in a proton", "The curves are Rosenbluth's formula. How much of the charge and of the magnet answers falls as (1 + Q²/0.71 GeV²)⁻², as Hofstadter found, which is good to some percent up to a few GeV. The charge inside a neutron follows Galster's fit. The three small arrows are the charges of the quarks, which add up like this only for a photon that is too coarse to tell them apart."],
     ["Two of them hold on", "Yukawa's thought of 1935: what is passed across lives on borrowed energy mc², and gets no further than about ħ/mc. The pull then falls as exp(−r/λ) on top of what light would do, and only that factor is drawn. The pion is the lightest thing that can cross, so it reaches furthest. The part of the pull that holds most of a nucleus together is shorter, and takes two pions or heavier things."],
-    ["What was checked", "The amplitudes were held against the formulas in textbooks for muon pairs, Compton scattering, Bhabha scattering, a quark pair into two gluons and gluons on gluons, and agree to many digits. The Z peak is 1,983 pb, as its measured widths say. The muon lasts 2.19 µs, measured 2.197. A Z falls apart into e⁻e⁺ at a rate of 83.4 MeV, measured 84.0. With all diagrams, W pairs fall with energy, and photon or gluon by gluon the symmetry holds to 15 digits."],
+    ["What was checked", "The amplitudes were held against the formulas in textbooks for muon pairs, Compton scattering, Bhabha scattering, a quark pair into two gluons and gluons on gluons, and agree to many digits. The Z peak is 1,983 pb, as its measured widths say. The muon lasts 2.19 µs, measured 2.197. A Z falls apart into e⁻e⁺ at a rate of 83.4 MeV, measured 84.0. With all diagrams, W pairs fall with energy, and photon or gluon by gluon the symmetry holds to 15 digits. MadGraph, a program that others use for this, has the same |ℳ|² in 47 reactions for every choice of spins, and FeynCalc has it as a formula in 13. Under the settings of the sandbox the lab writes a file for either."],
     ["W pairs and the measurement", "The points are those of OPAL, one of the four experiments at LEP (European Physical Journal C 52, 767, 2007). The lab's curve is above them by 10 to 25%, more so near the start. That is mostly light sent out by the electrons before they meet, which takes away energy, and at the very start the W's short life, which lets a pair be made slightly early. Calculations with both agree with the points."],
     ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The small chart has one Z in every direction, so each event is in it twice, once for each Z, while the rate counts it once. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],
     ["The charge that runs", "Loops of electrons, muons and taus are worked out at one loop. What quarks add is taken from measured rates of e⁻e⁺ into hadrons (Burkhardt and Pietrzyk, Physical Review D 84, 037502, 2011), each stretch of energy put at one place, which is good to some 5% of it at 1 GeV and better above. The curve is for a photon that is passed across, whose momentum squared is negative. At the mass of the Z the sum is 1/α = 128.96."],
@@ -70959,337 +71612,6 @@ class Spinning {
   }
 }
 return { TURN, curves, Spinning };
-})();
-
-// demos/kit/controls.js
-const m_demos_kit_controls_js = (() => {
-// A demo's settings as a form, and the small things that it shares with the rest of a panel.
-
-const { chosen, holds } = m_demos_kit_define_js;
-
-const make = (tag, name, parent, text) => {
-  const e = document.createElement(tag);
-  if (name) e.className = name;
-  if (text !== undefined) e.textContent = text;
-  parent?.append(e);
-  return e;
-};
-/** Sets a text only where it changed, so that a selection in it survives. */
-const put = (e, text) => e.textContent !== text && (e.textContent = text);
-/** Whether somebody is typing in a field, which then keeps what they have so far. It may have been moved to another window. */
-const typing = (field) => (field.ownerDocument ?? document).activeElement === field;
-
-/** A number as a field shows it. A long one goes by powers of ten, 1e8 for 100000000, or its box would cut it off. */
-const tidy = (v) => {
-  const kept = +v.toPrecision(5);
-  const [plain, short] = [String(kept), kept.toExponential().replace("e+", "e")];
-  return plain.length > 7 && short.length < plain.length ? short : plain;
-};
-/** A field for a number, with its unit after it. */
-function box(parent, p) {
-  const wrap = make("span", "exact", parent);
-  const field = make("input", "", wrap);
-  Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
-  if (p.unit) make("span", "", wrap, p.unit);
-  return field;
-}
-/** How large the small picture of a choice is, in points of a page. */
-const SMALL = [56, 34];
-function preview(canvas, { preview: draw }, value, theme) {
-  const ratio = Math.max(globalThis.devicePixelRatio || 1, 2);
-  Object.assign(canvas, { width: SMALL[0] * ratio, height: SMALL[1] * ratio });
-  const c = canvas.getContext("2d");
-  if (!c || !theme) return;
-  c.setTransform(ratio, 0, 0, ratio, 0, 0);
-  draw(c, ...SMALL, value, theme);
-}
-/** Puts [[value, words, name of the option], …] in a list that opens. `chapters` is { heading: [value, …] } for those that stand together under a heading, after all others. */
-function listed(pick, all, chapters = {}) {
-  const put = (parent, [, words, name]) => (make("option", "", parent, words).value = name);
-  const own = new Set(Object.values(chapters).flat());
-  all.filter(([value]) => !own.has(value)).forEach((it) => put(pick, it));
-  for (const [heading, values] of Object.entries(chapters)) {
-    const group = make("optgroup", "", pick);
-    group.label = heading;
-    all.filter(([value]) => values.includes(value)).forEach((it) => put(group, it));
-  }
-}
-/** From how many letters on the words of a choice are a list that opens, and no row of buttons, in a panel that has little room. */
-const LONG = 45;
-let forms = 0;
-/**
- * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
- * with `advanced: true` they are the only ones. Where a demo has `groups`, each is a page of the form with a tab for it, and has all of its settings,
- * advanced or not. Where a demo is `compact`, long choices and the presets are lists that open, the choice that already stands on the picture as `modes` is
- * left out, and staying at a time is among the advanced ones. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
- */
-function controls(view, parent, { advanced = false } = {}) {
-  const { demo } = view;
-  const form = make("form", "controls", parent);
-  const id = `qmkit${++forms}`;
-  form.addEventListener("submit", (e) => e.preventDefault());
-  const pages = demo.groups && !advanced ? tabs(demo, form, id) : null;
-  const close = Boolean(pages) || Boolean(demo.compact);
-  const rows = Object.entries(demo.params).filter(([name, p]) => !(demo.compact && name === demo.modes) && (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
-    const place = p.group ? pages[p.group] : form;
-    const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
-    const off = () => Boolean(p.off?.(view.params));
-    const gone = () => Boolean(p.when && !p.when(view.params));
-    const note = (parent) => p.note && make("small", "", parent, p.note);
-    if (p.kind === "several") {
-      const set = make("fieldset", "choice several", place);
-      const legend = make("legend", "", set, label());
-      const inputs = p.options.map(([value, text]) => {
-        const l = make("label", "", set);
-        const input = Object.assign(make("input", "", l), { type: "checkbox", name: `${id}-${name}`, value });
-        input.dataset.param = name;
-        make("span", "", l, text);
-        input.addEventListener("input", () => {
-          const others = chosen(view.params[name]).filter((v) => v !== value);
-          change({ [name]: [...others, ...(input.checked ? [value] : [])].join("+") || "none" });
-        });
-        return [input, value];
-      });
-      note(set);
-      return () => {
-        put(legend, label());
-        set.disabled = off();
-        set.hidden = gone();
-        const now = chosen(view.params[name]);
-        for (const [input, value] of inputs) input.checked = now.includes(value);
-      };
-    }
-    if (p.kind === "letters") {
-      const set = make("fieldset", "choice each", place);
-      const top = make("legend", "", set);
-      const legend = make("span", "", top, label());
-      const auto = Object.assign(make("button", "", top, p.auto), { type: "button" });
-      auto.addEventListener("click", () => change({ [name]: "auto" }));
-      const list = make("div", "each-of", set);
-      note(set);
-      let [made, inputs, now] = ["", [], []];
-      return () => {
-        put(legend, label());
-        const places = p.places(view.params, view.shown?.frame) ?? [];
-        set.disabled = off();
-        set.hidden = gone() || !places.some(([, options]) => options.length > 1);
-        auto.setAttribute("aria-pressed", String(view.params[name] === "auto"));
-        now = places.map(([, , letter]) => letter);
-        const shape = JSON.stringify(places.map(([words, options]) => [words, options]));
-        if (shape !== made) {
-          made = shape;
-          list.replaceChildren();
-          inputs = places.flatMap(([words, options], i) => {
-            if (options.length < 2) return [];
-            const row = make("div", "", list);
-            row.setAttribute("role", "radiogroup");
-            row.setAttribute("aria-label", words);
-            make("b", "", row, words);
-            return options.map(([value, text]) => {
-              const l = make("label", "", row);
-              const input = Object.assign(make("input", "", l), { type: "radio", name: `${id}-${name}-${i}`, value });
-              input.dataset.param = name;
-              make("span", "", l, text);
-              // The others stay as they are now, also where the lab picked them.
-              input.addEventListener("input", () => change({ [name]: now.map((letter, k) => (k === i ? value : letter)).join("") }));
-              return [input, i, value];
-            });
-          });
-        }
-        for (const [input, i, value] of inputs) input.checked = now[i] === value;
-      };
-    }
-    if (p.kind === "choice" && close && !p.preview && p.options.length > 3 && p.options.reduce((n, [, text]) => n + text.length, 0) > LONG) {
-      const row = make("label", "field pick", place);
-      const words = make("span", "", row);
-      const pick = make("select", "", row);
-      pick.dataset.param = name;
-      listed(pick, p.options.map(([value, text], i) => [value, text, String(i)]), p.chapters);
-      note(row);
-      pick.addEventListener("change", () => change({ [name]: p.options[pick.value][0] }));
-      return () => {
-        put(words, label());
-        pick.disabled = off();
-        row.hidden = gone();
-        const now = String(p.options.findIndex(([value]) => value === view.params[name]));
-        if (pick.value !== now) pick.value = now;
-      };
-    }
-    if (p.kind === "choice") {
-      const set = make("fieldset", p.preview ? "choice looks" : "choice", place);
-      const legend = make("legend", "", set, label());
-      const previews = [];
-      const inputs = p.options.map(([value, text]) => {
-        const l = make("label", "", set);
-        const input = Object.assign(make("input", "", l), { type: "radio", name: `${id}-${name}`, value: String(value) });
-        input.dataset.param = name;
-        const words = make("span", "", l, p.preview ? undefined : text);
-        if (p.preview) {
-          previews.push([make("canvas", "", words), value]);
-          previews.at(-1)[0].setAttribute("aria-hidden", "true");
-          make("i", "", words, text);
-        }
-        input.addEventListener("input", () => change({ [name]: value }));
-        return [input, value];
-      });
-      const paint = () => previews.forEach(([canvas, value]) => preview(canvas, p, value, view.theme));
-      if (previews.length) {
-        paint();
-        view.on("theme", paint);
-      }
-      note(set);
-      return () => {
-        put(legend, label());
-        set.disabled = off();
-        set.hidden = gone();
-        for (const [input, value] of inputs) input.checked = view.params[name] === value;
-      };
-    }
-    const row = make("label", "slide", place);
-    const words = make("span", "", row);
-    const field = p.exact ? box(row, p) : null;
-    const output = field ? null : make("output", "", row);
-    const input = make("input", "", row);
-    const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
-    Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
-    input.dataset.param = name;
-    note(row);
-    // On a slider that goes by ratios, three digits are as fine as a hand is. It runs over what the setting can be now.
-    const span = () => p.limits?.(view.params) ?? [p.min, p.max];
-    const from = (s) => {
-      if (!p.log) return s;
-      const [min, max] = span();
-      return s <= 0 ? min : s >= 1000 ? max : Math.min(Math.max(+(min * (max / min) ** (s / 1000)).toPrecision(3), min), max);
-    };
-    const to = (v) => {
-      const [min, max] = span();
-      return p.log ? Math.round((1000 * Math.log(v / min)) / Math.log(max / min)) : v;
-    };
-    input.addEventListener("input", () => change({ [name]: from(+input.value) }));
-    if (field) {
-      field.dataset.exact = name;
-      field.addEventListener("change", () => {
-        const v = Number(field.value);
-        if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
-        field.value = tidy(view.params[name]);
-      });
-    }
-    return () => {
-      const v = view.params[name];
-      put(words, label());
-      // The label around them names the first of the two, which is what shows the value, so the slider has to be told its own name.
-      input.setAttribute("aria-label", label());
-      input.setAttribute("aria-valuetext", p.text(v, view.params));
-      const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
-      if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
-      if (output) output.value = p.text(v, view.params);
-      else if (!typing(field)) field.value = tidy(v);
-      if (+input.value !== to(v)) input.value = to(v);
-      input.disabled = off();
-      if (field) field.disabled = off();
-      row.hidden = gone();
-      row.classList.toggle("off", input.disabled);
-    };
-  });
-  const show = () => rows.forEach((f) => f());
-  const change = (params) => {
-    view.set(params);
-    show();
-  };
-  const presets = advanced ? [] : Object.entries(demo.presets ?? {});
-  if (presets.length && close) {
-    const pick = make("select", "presets");
-    pick.setAttribute("aria-label", "Something to try");
-    make("option", "", pick, "Something to try…").value = "";
-    listed(pick, presets.map(([text]) => [text, text, text]), demo.chapters);
-    pick.addEventListener("change", () => demo.presets[pick.value] && change(demo.presets[pick.value]));
-    form.prepend(pick);
-    rows.push(() => { // it goes on naming a preset for as long as everything is as that has it
-      const now = presets.find(([, params]) => Object.entries(params).every(([k, v]) => view.params[k] === v))?.[0] ?? "";
-      if (pick.value !== now) pick.value = now;
-    });
-  } else if (presets.length) {
-    const row = make("div", "buttons inline", form);
-    for (const [text, params] of presets) {
-      const b = make("button", "", row, text);
-      b.type = "button";
-      b.addEventListener("click", () => change(params));
-    }
-  }
-  if (advanced === Boolean(demo.compact) && demo.clock && holds(demo)) rows.push(staying(view, form));
-  show();
-  view.on("frame", show);
-  return form;
-}
-
-/** A row of tabs and a page for each of a demo's groups, of which one shows. The arrow keys go from tab to tab. */
-function tabs({ groups }, form, id) {
-  const row = make("div", "groups", form);
-  row.setAttribute("role", "tablist");
-  const all = groups.map(([group, words]) => {
-    const tab = make("button", "", row, words);
-    Object.assign(tab, { type: "button", id: `${id}-tab-${group}` });
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", `${id}-${group}`);
-    const page = make("div", "group", form);
-    page.id = `${id}-${group}`;
-    page.setAttribute("role", "tabpanel");
-    page.setAttribute("aria-labelledby", tab.id);
-    return { group, tab, page };
-  });
-  const open = (it) => {
-    for (const { tab, page } of all) {
-      const on = page === it.page;
-      tab.setAttribute("aria-selected", String(on));
-      tab.tabIndex = on ? 0 : -1;
-      page.hidden = !on;
-    }
-  };
-  all.forEach((it, i) => {
-    it.tab.addEventListener("click", () => open(it));
-    it.tab.addEventListener("keydown", (e) => {
-      const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-      if (!by) return;
-      e.preventDefault();
-      const next = all[(i + by + all.length) % all.length];
-      open(next);
-      next.tab.focus();
-    });
-  });
-  open(all[0]);
-  return Object.fromEntries(all.map(({ group, page }) => [group, page]));
-}
-
-/** Whether the picture stays at one time whatever is set, and at which. */
-function staying(view, form) {
-  const { clock } = view.demo;
-  const row = make("div", "stay", form);
-  const label = make("label", "", row);
-  const on = Object.assign(make("input", "", label), { type: "checkbox" });
-  make("span", "", label, "Stay at t =");
-  const field = box(row, { min: 0, unit: clock.real?.unit ?? clock.unit });
-  field.setAttribute("aria-label", "The time to stay at");
-  const note = make("small", "", row);
-  note.setAttribute("role", "status");
-  const now = () => view.probing ?? view.t * (clock.real ? view.real : 1);
-  on.addEventListener("input", () => (view.probe(on.checked ? undefined : null), show()));
-  field.addEventListener("change", () => {
-    if (field.value !== "" && Number(field.value) >= 0) view.probe(Number(field.value), { real: true });
-    show();
-  });
-  const show = () => {
-    const held = view.probing !== null;
-    if (on.checked !== held) on.checked = held;
-    if (!typing(field)) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
-    const short = held && now() > view.end * view.real * (1 + 1e-9);
-    put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
-      : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
-  };
-  view.on("way", show);
-  view.on("play", show);
-  return show;
-}
-return { make, put, typing, controls };
 })();
 
 // demos/parts/universe-tools.js
