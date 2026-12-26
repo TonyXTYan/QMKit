@@ -93,22 +93,22 @@ In the sandbox three things can be set for the reaction, and the lab then says w
 
 - **Energy** is $`\sqrt s`$, that of the two together about their common middle. For something that falls apart it is its mass.
 - **Angle** is that between the first that comes out and the first that comes in, about the same middle. For a decay it is measured from the axis that the spin of what falls apart is told along. Two fly apart back to back. Three or four are taken with equal momenta and as far from each other as they can be, at 120° or towards the corners of a tetrahedron: of all the ways to share out the energy this is one.
-- **Spins** are told along each particle's own flight, in $`\hbar`$: $`\pm\frac12`$ for matter, $`\pm1`$ for light and gluons, and $0$ or $`\pm1`$ for $W$ and $Z$. "Let the lab pick" takes the spins that bring most diagrams to bear, and never those for which they cancel to nothing.
+- **Spins** are told along each particle's own flight, in $`\hbar`$: $`\pm\frac12`$ for matter, $`\pm1`$ for light and gluons, and $`\pm1`$ or $0$ for $W$ and $Z$, where $0$ is one that swings along its flight. "Let the lab pick" takes the spins that bring most diagrams to bear, and never those for which they cancel to nothing.
 
 | Row | What it is |
 |---|---|
 | $`ℳ_1, ℳ_2, \dots`$ | each diagram, for these spins. On a board only what has been found |
 | All added | $`\sum_iℳ_i`$ |
 | $`\lvertℳ\rvert^2`$ for these spins | $`\lvert\sum_iℳ_i\rvert^2`$ |
-| Interference | how much more or less that is than $`\sum_i\lvertℳ_i\rvert^2`$, which is what there would be if the diagrams did not know of each other |
+| Interference | how much more or less that is than $`\sum_i\lvertℳ_i\rvert^2`$, which is what there would be if the diagrams did not know of each other. How it is split depends on the gauge |
 | $`\lvertℳ\rvert^2`$ over all spins | the average over spins and colours that come in, of the sum over those that go out |
-| $`d\sigma/d\Omega`$ at this angle | $`\frac{1}{64\pi^2s}\frac{p_{\text{out}}}{p_{\text{in}}}`$ times that, for two into two |
+| $`d\sigma/d\Omega`$ at this angle | $`\frac{1}{64\pi^2s}\frac{p_{\text{out}}}{p_{\text{in}}}`$ times that, for two into two. If the two that come out are alike it counts either of them, so over the whole sphere it adds up to $`2\sigma`$, as [the chart against the angle](#from-a-diagram-to-a-rate) does |
 | Colours | which ones the numbers are for, where there are any |
 
 Three things have to be known to read them.
 
-- **The phase of all together means nothing**, and depends on how spinors are written down. So all $`ℳ_i`$ of a reaction are turned by the same angle, until the first that is not 0 is real and positive. The angles between them are real physics.
-- **One diagram by itself can depend on the gauge.** Here $W$ and $Z$ are in unitary gauge, and light has polarisations without a part along time. Only the sum is the same in all of them.
+- **The phase of all together means nothing**, and depends on how spinors are written down. So all $`ℳ_i`$ of a reaction are turned by the same angle, until the first that is not 0 is real and positive.
+- **One diagram by itself can depend on the gauge**, and so can the angle between two of them. Here $W$ and $Z$ are in unitary gauge, and light has polarisations without a part along time. For an electron and a photon at 1 GeV, 60° and all spins against the flight the two diagrams give $-0.159$ and $-0.053$. Add $`4k/\text{GeV}`$ to the first photon's polarisation, which changes nothing that can be measured, and they give $+0.101$ and $-0.312$: now they pull against each other. The sum is $-0.212$ both times. Only that is physics.
 - **The unit** is $`\text{GeV}^{4 - n}`$ with $n$ lines outside, so two into two has none.
 
 At 10 GeV, with a left-handed electron and muon and their antiparticles right-handed, the photon's diagram for muon pairs gives $`e^2(1 + \cos\theta) = 0.1427`$ at 60° and the Z's $-0.0007$. At the mass of the $Z$ the second is $`-2.17\,i`$: a quarter turn from the first, so they do not interfere there at all.
@@ -122,7 +122,7 @@ complex(it.sum);                     // "0.1420"
 it.mean;                             // 0.01123  |ℳ|² over all spins
 ```
 
-`spins` has a letter for each line in order, those that come in first: `L` for against the flight, `R` for along it and `0` for across, or `auto`. The same words set it in an address: `?goal=muons&total=10&angle=60&spins=LRLR`.
+`spins` has a letter for each line in order, those that come in first: `L` for against the flight, `R` for along it and `0` for no spin along it, or `auto`. The same words set it in an address: `?goal=muons&total=10&angle=60&spins=LRLR`.
 
 ### The levels
 

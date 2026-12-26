@@ -30,7 +30,7 @@ const tooMany = (codes) => codes.filter((c) => c === "g").length > 4;
  *   list, sum     ℳ of each diagram and of all, as [re, im], turned together so that the first is real and positive
  *   alone         Σ|ℳᵢ|², what there would be if the diagrams did not know of each other
  *   mean          |ℳ|² with all of them, averaged over the spins and colours that come in and added up over those that go out
- *   area          dσ/dΩ in pb, for two into two
+ *   area          dσ/dΩ in pb, for two into two. If both that come out are `alike`, it counts either of them, so over the whole sphere it adds up to twice the rate
  *   spins, colours   the choice that `list` is for. `colours` is null where there are none
  *   power         ℳ is in GeV to this power
  */
@@ -63,7 +63,7 @@ function work(ins, outs, E, angle, spins) {
   return {
     list, sum: clean(list.reduce((s, v) => [s[0] + v[0], s[1] + v[1]], [0, 0]), most), alone: list.reduce((s, [a, b]) => s + a * a + b * b, 0), mean,
     area: two ? (mean * PB * momentum(E, masses[2], masses[3])) / (64 * PI * PI * E * E * momentum(E, masses[0], masses[1])) : null,
-    spins: it.helicities, colours: reaction.which, codes, power: 4 - codes.length, names: namesIn(reaction), E: energy, angle,
+    alike: two && outs[0] === outs[1], spins: it.helicities, colours: reaction.which, codes, power: 4 - codes.length, names: namesIn(reaction), E: energy, angle,
   };
 }
 
@@ -135,9 +135,9 @@ export function numberRows(it, codes, { on = it.list.map(() => true), here = nul
     ...each,
     [n === 2 ? "Both added" : `All ${n} added`, n > 1 ? inUnits(complex(it.sum), it.power) : null],
     ["|ℳ|² for these spins", inUnits(digits(size), 2 * it.power)],
-    ["Interference", shareOf(it)],
+    ["Interference, in this gauge", shareOf(it)],
     ["|ℳ|² over all spins", inUnits(digits(it.mean), 2 * it.power)],
-    ["dσ/dΩ at this angle", it.area === null ? null : amount(it.area)],
+    [it.alike ? "dσ/dΩ for either of the two" : "dσ/dΩ at this angle", it.area === null ? null : amount(it.area)],
     ["Colours", coloursIn(it, codes)],
   ];
 }

@@ -1143,7 +1143,7 @@ test("a number is written with as many digits as it has, and a reader can tell w
   // Interference: what the diagrams make together, over what they would make without knowing of each other.
   const zz = numbersOf(["W+", "W-"], ["Z", "Z"], { E: 1000, spins: "0000" });
   const rows = Object.fromEntries(numberRows(zz, zz.codes, { amount: String }));
-  assert.equal(rows.Interference, "takes away nearly all");
+  assert.equal(rows["Interference, in this gauge"], "takes away nearly all");
   assert.equal(rows["ℳ₄, contact"], complex(zz.list[3]));
   // Two for two is without a unit, a decay into two is in GeV.
   const top = numbersOf(["t"], ["b", "W+"]);
@@ -1323,7 +1323,7 @@ test("the mirror: light and gluons do not mind it, the W does, and with antimatt
   // Wu's numbers: about 60% lined up and 60% of light's speed
   close(mirrored({ ...usual, scene: "cobalt", speed: 0.6, lined: 0.6 }).here.lean, -0.36, 1e-12);
   close(COBALT_FASTEST, 0.787, 1e-3);
-  close(jarlskog(), 3.12e-5, 0.01);
+  close(jarlskog(), 3.12e-5, 1e-7);
   // Angles that are drawn come out as they should
   for (const a of [-1, -0.36, 0, 1e-9, 0.8, 1]) {
     const all = Array.from({ length: 2000 }, (_, i) => cosineAt((i + 0.5) / 2000, a));
@@ -1355,4 +1355,23 @@ test("the mirror view and the table of particles say and draw what hand they sho
   assert.equal((table({ hand: "right" }).match(/>not there</g) ?? []).length, 3);
   const weak = (params) => demo.readings({}, { particle: "e", hand: "left", side: "matter", view: "particles", ...params }).weak;
   assert.deepEqual([weak({}), weak({ hand: "right" }), weak({ side: "anti" }), weak({ side: "anti", hand: "right" }), weak({ particle: "u" })], [-0.5, 0, 0, 0.5, 0.5]);
+});
+
+test("only the sum of the diagrams is the same in every gauge, and dσ/dΩ of two alike counts either of them", () => {
+  // A photon's polarisation with some of its momentum added: the amplitudes are linear in it.
+  const reaction = reactionOf(["e", "A"], ["e", "A"]);
+  const at = (options) => amplitudes(reaction, collide(reaction, 1, PI / 3), fitting(reaction, 1), options).terms[0];
+  const left = { only: [[-1], [-1], [-1], [-1]] };
+  const [plain, shift] = [at(left), at({ ...left, pure: 1 })];
+  const moved = plain.map((v, i) => v + 2 * shift[i]); // the shift by itself is k over its energy of ½ GeV
+  [[plain, [-0.159, -0.053]], [moved, [0.101, -0.312]]].forEach(([it, told]) => told.forEach((v, i) => assert.ok(abs(it[2 * i] - v) < 5e-4, "as the guide tells")));
+  assert.ok(abs(plain[0] + plain[2] - moved[0] - moved[2]) < 1e-12 && abs(plain[1] + plain[3] - moved[1] - moved[3]) < 1e-12, "the sum stays");
+  assert.ok(plain[0] * plain[2] > 0 && moved[0] * moved[2] < 0, "and what each gives, and the angle between them, does not");
+  for (const [ins, outs, times] of [[["e", "e~"], ["m", "m~"], 1], [["e", "e~"], ["A", "A"], 2]]) {
+    const r = reactionOf(ins, outs);
+    const sphere = 2 * PI * integral((c) => numbersOf(ins, outs, { E: 10, angle: Math.acos(c) }).area, -0.9, 0.9, 24);
+    near(sphere, times * total(crossSection(r, 10, fitting(r, 10, running), { cut: 0.9 })), 1e-6, `${outs}`);
+    const rows = numberRows(numbersOf(ins, outs, { E: 10 }), [...ins, ...outs], { amount: String }).map(([name]) => name);
+    assert.ok(rows.includes(times === 2 ? "dσ/dΩ for either of the two" : "dσ/dΩ at this angle"));
+  }
 });
