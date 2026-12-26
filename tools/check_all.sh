@@ -62,7 +62,7 @@ step "Feedback, derived with SymPy";    "$venv/bin/python" tests/symbolic/monito
 step "Quantum fluid, derived with SymPy"; "$venv/bin/python" tests/symbolic/fluid.py
 step "The EPR argument, derived with SymPy"; "$venv/bin/python" tests/symbolic/epr.py
 step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
-step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py
+step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py; "$venv/bin/python" tests/symbolic/universe-dark.py
 step "Standard Model, derived with SymPy"; "$venv/bin/python" tests/symbolic/standard-model.py; "$venv/bin/python" tests/symbolic/standard-model-equations.py; "$venv/bin/python" tests/symbolic/two-loops.py
 step "Quantum pool, derived with SymPy"; "$venv/bin/python" tests/symbolic/pool.py
 step "Laser cooling, derived with SymPy"; "$venv/bin/python" tests/symbolic/cooling.py
