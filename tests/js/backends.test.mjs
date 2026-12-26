@@ -16,12 +16,9 @@ import { JS, backend, provide, rustFrom } from "../../demos/kit/backends.js";
 import { defaults } from "../../demos/kit/define.js";
 import { qm as behind, within } from "../../demos/kit/qm.js";
 import { Run, engine } from "../../demos/kit/run.js";
-<<<<<<< HEAD
 import { imageOf, moved } from "../../demos/parts/qubit-noise.js";
-=======
 import { SOURCES, aimOf, cameraJob, cutOf, windowOf } from "../../demos/parts/spdc.js";
 import { expose, exposeInRust, exposeOnCard } from "../../demos/parts/spdc-camera.js";
->>>>>>> origin/main
 
 const file = (name) => new URL(`../../demos/gpu/wasm/${name}.wasm`, import.meta.url);
 const built = ["qmkit", "stepper-simd", "rows-simd"].every((name) => existsSync(file(name)));
@@ -113,7 +110,6 @@ test("universe: matter clumps the same in Rust", { skip: noRust }, async () => {
   for (const run of [a, b]) run.seek(8);
   same(a.frame.clumps, b.frame.clumps, 3e-6, "universe");
 });
-<<<<<<< HEAD
 test("decoherence: Rust gives JavaScript's balls and the same single qubits, for every kind of noise and at any time", { skip: noRust }, async () => {
   const demo = find("decoherence");
   const on = await backend("rust");
@@ -148,7 +144,7 @@ test("decoherence: Rust gives JavaScript's balls and the same single qubits, for
   assert.deepEqual([before.using.backend, after.using.backend, after.t], ["js", "rust", before.t]);
   same(before.frame, after.frame, 1e-10, "after the change");
   close();
-=======
+});
 /** The camera of the photon pairs, for crystals cut along an axis and not, both kinds of profile, and settings that ask much of single precision. */
 const CAMERAS = Object.entries(SOURCES).flatMap(([source, { start }]) => [{}, { length: 40 }, { length: 30, detail: "coarse", profile: "gauss", zoom: "12" }].map((more) => ({ source, ...start, ...more })));
 test("spdc: Rust and the graphics card give JavaScript's picture of the light", { skip: noRust && noCard }, async () => {
@@ -196,7 +192,6 @@ test("a trial that finds nothing for Rust to do is made again when the settings 
   await ask({ set: { grid: "usual" } });
   assert.equal((await ask({ advance: 0.05 })).using.backend, "rust");
   provide("rust", built ? openRust : without);
->>>>>>> origin/main
 });
 test("what works a demo out is changed by a setting, and the same moment looks the same after it", { skip: noRust }, async () => {
   const { ask, first } = told(find("reference-frames"), { params: { backend: "js" }, seed: 5 });
