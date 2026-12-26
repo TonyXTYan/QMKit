@@ -52412,22 +52412,51 @@ function lump(u) {
 }
 /**
  * The halo of an axion so light that its waves are as wide as a galaxy's middle: one lump of standing wave there and the usual halo around it.
- * `light` is the particle's mass in eV. How wide the lump is goes by the halo's mass, as in the simulations of Schive et al. 2014, equation 7.
+ * `light` is the particle's mass in eV. How wide the lump is goes by the halo's mass, as in the simulations of Schive et al. 2014, equation 7. It ends at the outermost place
+ * where it is as thin as the halo around it. Where it would be thinner everywhere it is made narrower, by as little as it takes to touch: a third at most, and simulations
+ * scatter. The halo around it is then as dense as it takes for all of it to weigh `mass`. `missed` is 1 where a lump that wide has no place in a halo so light.
  */
 function fuzzy(mass, light, spread = 0) {
-  const outer = cold(mass, spread);
-  const wide = (1.6 / (light / 1e-22)) * (mass / 1e9) ** (-1 / 3);
-  const middle = (FIT / (light / 1e-23) ** 2) / wide ** 4;
-  const inner = (r) => middle / (1 + DIP * (r / wide) ** 2) ** 8;
-  const inside = (r) => 4 * PI * middle * (wide / sqrt(DIP)) ** 3 * lump((sqrt(DIP) * r) / wide);
-  // The lump ends at the outermost place where it is as thin as the halo around it, or, where it is thinner everywhere, where it comes closest.
-  const over = (r) => inner(r) / outer.density(r);
-  const far = 6 * wide;
-  let [lo, near] = [0, far];
-  for (let k = 240; k > 0 && !lo; k--) { const r = (far * k) / 240; if (over(r) > 1) lo = r; else if (over(r) > over(near)) near = r; }
-  if (lo) { let hi = lo + far / 240; for (let k = 0; k < 50; k++) { const r = (lo + hi) / 2; if (over(r) > 1) lo = r; else hi = r; } } else lo = near;
-  const step = inside(lo) - outer.mass(lo);
-  return { ...outer, wide, end: lo, density: (r) => (r < lo ? inner(r) : outer.density(r)), mass: (r) => (r < lo ? inside(r) : outer.mass(r) + step) };
+  const usual = cold(mass, spread);
+  const mean = (1.6 / (light / 1e-22)) * (mass / 1e9) ** (-1 / 3);
+  const lumped = (wide) => {
+    const middle = (FIT / (light / 1e-23) ** 2) / wide ** 4;
+    return { wide, middle, density: (r) => middle / (1 + DIP * (r / wide) ** 2) ** 8, mass: (r) => 4 * PI * middle * (wide / sqrt(DIP)) ** 3 * lump((sqrt(DIP) * r) / wide) };
+  };
+  const [NEAREST, FURTHEST, PLACES] = [0.3, 60, 130];
+  const place = (k) => NEAREST * (FURTHEST / NEAREST) ** (k / PLACES); // in widths of the lump
+  /** The outermost of some places at which the lump is denser than the halo around it, or 0. Far out the lump thins faster than the halo, so that a step at a time finds it there. */
+  const outermost = (core, part) => {
+    const denser = (r) => core.density(r) > part * usual.density(r);
+    let r = core.wide * FURTHEST;
+    if (denser(r)) { while (denser(r)) r *= 1.1; return r / 1.1; }
+    for (let k = PLACES; k >= 0; k--) if (denser(core.wide * place(k))) return core.wide * place(k);
+    return 0;
+  };
+  let [part, core, end, missed] = [1, lumped(mean), 0, 0];
+  for (let turn = 0; turn < 40; turn++) {
+    core = lumped(mean);
+    end = outermost(core, part);
+    if (!end) {
+      let [lo, hi] = [0.5, 1]; // of the usual width: at lo it touches
+      for (let k = 0; k < 24; k++) { const c = (lo + hi) / 2; if (outermost(lumped(c * mean), part)) lo = c; else hi = c; }
+      core = lumped(lo * mean);
+      end = outermost(core, part);
+    }
+    let far = end * 1.1;
+    for (let k = 0; k < 40; k++) { const r = (end + far) / 2; if (core.density(r) > part * usual.density(r)) end = r; else far = r; }
+    const next = (mass - core.mass(end)) / (mass - usual.mass(end));
+    if (!(end > 0 && end < usual.edge && next > 0 && next < 10)) { missed = 1; break; }
+    const change = abs(next - part);
+    part = next;
+    if (change < 1e-10) break;
+  }
+  if (missed) [part, core, end] = [1, lumped(mean), min(end || mean, usual.edge)];
+  const inner = core.mass(end);
+  return {
+    ...usual, wide: core.wide, end, missed,
+    density: (r) => (r < end ? core.density(r) : part * usual.density(r)), mass: (r) => (r < end ? core.mass(r) : inner + part * (usual.mass(r) - usual.mass(end))),
+  };
 }
 
 const CM2G = (1e-4 / KPC / KPC) * 1e3 * (1.3271244e20 / 6.6743e-11); // kpc² for each solar mass, for one cm²/g
@@ -52554,9 +52583,9 @@ function faded(mass, r, range, edge) {
 }
 /**
  * How many times stronger a scalar field makes the pull at r: 1 + α(1 − M(r_s)/M(r)) beyond the distance r_s inside which it is hidden, and nothing within. For a field that
- * reaches further than the galaxy. In f(R) theories α = 1/3.
+ * reaches further than the galaxy. In f(R) theories α = 1/3. The mass that a disc's own pull stands for can fall a little further out, and then none is left to pull: 1.
  */
-const boost = (mass, r, extra, screen) => (r <= screen ? 1 : 1 + extra * (1 - (screen > 0 ? mass(screen) / mass(r) : 0)));
+const boost = (mass, r, extra, screen) => (r <= screen ? 1 : 1 + extra * (screen > 0 ? min(max(1 - mass(screen) / mass(r), 0), 1) : 1));
 /** The pull that MOND makes of Newton's: g/(1 − e^(−√(g/a₀))), the curve of McGaugh, Lelli and Schombert 2016. Far below a₀ it is √(g a₀), and far above g itself. */
 const mond = (g, a0) => (g > 0 ? g / -expm1(-sqrt(g / a0)) : 0);
 /**
@@ -52596,7 +52625,7 @@ function speeds(given, radii, halo = given.halo) {
   const v = radii.map((r) => {
     if (p.gravity === "none") return 0;
     const s = shines(r) + (dark ? (G * dark.mass(r)) / r : 0); // v² with Newton's gravity
-    const v2 = p.gravity === "massive" ? faded(mass, r, p.range, dark ? dark.edge : r)
+    const v2 = p.gravity === "massive" ? faded(mass, r, p.range, max(dark?.edge ?? 0, GALAXIES[p.galaxy].rows.at(-1)[0]))
       : p.gravity === "scalar" ? s * boost(mass, r, p.extra, p.screen)
       : p.gravity === "mond" ? r * mond(s / r, p.a0 * ACCEL)
       : s;
@@ -52619,7 +52648,7 @@ function fitted(given) {
   let best = 7;
   let least = Infinity;
   for (let x = 7; x <= 13; x += 0.25) { const c = at(x); if (c < least) [best, least] = [x, c]; }
-  let [a, b] = [best - 0.25, min(best + 0.25, 13)];
+  let [a, b] = [max(best - 0.25, 7), min(best + 0.25, 13)];
   const part = (sqrt(5) - 1) / 2;
   let [x, y] = [b - part * (b - a), a + part * (b - a)];
   let [p, q] = [at(x), at(y)];
@@ -52823,6 +52852,7 @@ const far = (kpc) => {
 function gist(g) {
   const { given: { dark, gravity, light, scatter, range, extra, screen }, outer: [seen, made], off } = g;
   if (g.gone) return "Without gravity nothing holds a galaxy together. Each star goes straight on with the speed that it had.";
+  if (g.none && dark === "axion") return "Waves of so light an axion are too long for so light a halo: one lump of them would be wider than all of it. The sum here has no answer, so don't trust the curve.";
   if (g.none) return "With so much scattering the middle of this halo would have fallen in long ago, and the sum here has no answer. The curve is only the closest one that there is.";
   const close = off / max(...g.points.map(([, v]) => v));
   const well = close < 0.065 ? "follows the measured speeds closely" : close < 0.14 ? "follows the measured speeds roughly" : "doesn't follow the measured speeds";
@@ -53931,8 +53961,12 @@ class Spinning {
     this.pace = ((2 * PI * edge) / points.at(-1)[1]) * MYR / TURN; // million years in a second
     const [seen, made] = [reads(this.it.seen, edge), reads(this.it.theory, edge)];
     const turn = (v, r) => ((v / r) * this.pace) / MYR; // radians in a second
-    this.stars = this.stars.map((s) => ({ ...s, seen: turn(seen(s.r), s.r), made: turn(made(s.r), s.r) }));
-    this.marks = Array.from({ length: MARKED }, (_, k) => { const r = (edge * (k + 1)) / MARKED; return { r, seen: turn(seen(r), r), made: turn(made(r), r) }; });
+    // How fast each one leaves when gravity goes: as it went until then, or, where there was no gravity to begin with, as measured.
+    const gone = this.given.gravity === "none";
+    const old = was?.galaxy === this.it.galaxy ? this.marks : null;
+    const go = (s, r, before) => { const [a, b] = [turn(seen(r), r), turn(made(r), r)]; return { ...s, r, seen: a, made: b, leaves: gone ? before?.leaves ?? a : b }; };
+    this.stars = this.stars.map((s) => go(s, s.r, old && s));
+    this.marks = Array.from({ length: MARKED }, (_, k) => go({}, (edge * (k + 1)) / MARKED, old?.[k]));
     this.loop = this.given.gravity === "none" ? GONE : TURN;
   }
   #scatter() {
@@ -53972,13 +54006,13 @@ class Spinning {
     const straight = (r, angle, turn, tail) => { const [s, b] = [r * turn * since, r * turn * max(since - tail, 0)]; const [c, d] = [cos(angle), sin(angle)]; return [r * c - s * d, r * d + s * c, r * c - b * d, r * d + b * c]; };
     const all = this.stars.map((s, k) => {
       const [seen, made] = this.#turned(k);
-      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[0], s.seen, SHORT) : around(s.r, made, s.made, SHORT) };
+      return { gas: s.gas, seen: around(s.r, seen, s.seen, SHORT), made: gone ? straight(s.r, this.#turned(k, start)[1], s.leaves, SHORT) : around(s.r, made, s.made, SHORT) };
     });
     const top = PI / 2;
     const tail = min(LONG, since);
     const trail = (at) => Array.from({ length: 9 }, (_, k) => at(since - (tail * (8 - k)) / 8)); // where it was, the newest place last
     const circle = (r, turn) => trail((s) => [r * cos(top + turn * s), r * sin(top + turn * s)]);
-    const marks = this.marks.map(({ r, seen, made }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * seen * s, r]) : circle(r, made) }));
+    const marks = this.marks.map(({ r, seen, made, leaves }) => ({ r, seen: circle(r, seen), made: gone ? trail((s) => [-r * leaves * s, r]) : circle(r, made) }));
     return { ...it, given: this.given, stars: all, marks, gone, since: since * this.pace, age: min(1, since / 0.6, (loop - since) / 0.6), pace: this.pace };
   }
 }
