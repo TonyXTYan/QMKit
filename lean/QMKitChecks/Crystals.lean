@@ -5,7 +5,7 @@ of a pair share, and doubling.
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.Algebra.Order.Chebyshev
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Probability.Distributions.Gaussian.Real
 
 /-!
@@ -117,7 +117,7 @@ theorem walk_off {u v : ℝ} (hu : 0 < u) (hv : 0 < v) (θ : ℝ) {k0 : ℝ} (hk
     have h1 := ((hasDerivAt_id (0 : ℝ)).const_mul (sin θ * cos θ * (u - v))).pow 2
     have h2 := ((((hasDerivAt_id (0 : ℝ)).pow 2).const_mul (sin θ ^ 2 * (u - v) + v)).add_const (v * 0 ^ 2 - k0 ^ 2)).const_mul (lead u v θ)
     refine ((h1.sub h2).congr_deriv (by simp)).congr_of_eventuallyEq (Filter.Eventually.of_forall fun x => ?_)
-    simp; ring
+    simp only [Pi.sub_apply, Pi.pow_apply, id]; ring
   have hne : (sin θ * cos θ * (u - v) * (0 : ℝ)) ^ 2 - lead u v θ * ((sin θ ^ 2 * (u - v) + v) * (0 : ℝ) ^ 2 + v * 0 ^ 2 - k0 ^ 2) ≠ 0 := by
     have : 0 < lead u v θ * k0 ^ 2 := by positivity
     intro h0; apply this.ne'; linarith [h0, show (sin θ * cos θ * (u - v) * (0 : ℝ)) ^ 2 - lead u v θ * ((sin θ ^ 2 * (u - v) + v) * (0 : ℝ) ^ 2 + v * 0 ^ 2 - k0 ^ 2) = lead u v θ * k0 ^ 2 by ring]
@@ -147,17 +147,17 @@ theorem fresnel_root {a b c k0 way x y : ℝ} (ha : 0 < a) (hw : way ^ 2 = 1)
       (b * y ^ 2 + c * x ^ 2 + a * (y ^ 2 + x ^ 2) - k0 ^ 2 * a * (b + c))) :
     (waves a b c k0 ![third a b c k0 way x y, y, x]).det = 0 := by
   rw [three_indices]
-  simp only [cons_val_zero, cons_val_one, cons_val]
+  simp only [Matrix.cons_val]
   set B := b * y ^ 2 + c * x ^ 2 + a * (y ^ 2 + x ^ 2) - k0 ^ 2 * a * (b + c) with hB
   set D := (y ^ 2 + x ^ 2) * (b * y ^ 2 + c * x ^ 2) - k0 ^ 2 * (b * (a + c) * y ^ 2 + c * (a + b) * x ^ 2) + (k0 ^ 2) ^ 2 * a * b * c with hD
   have ht : third a b c k0 way x y ^ 2 = (way * √(B ^ 2 - 4 * a * D) - B) / (2 * a) := by
     rw [third]; exact sq_sqrt (div_nonneg hz (by positivity))
   rw [ht]
-  have hr := sq_sqrt hd
-  have : a * ((way * √(B ^ 2 - 4 * a * D) - B) / (2 * a)) ^ 2 + B * ((way * √(B ^ 2 - 4 * a * D) - B) / (2 * a)) + D = 0 := by
+  have e : (way * √(B ^ 2 - 4 * a * D)) ^ 2 = B ^ 2 - 4 * a * D := by rw [mul_pow, hw, sq_sqrt hd, one_mul]
+  generalize way * √(B ^ 2 - 4 * a * D) = r at e
+  have : a * ((r - B) / (2 * a)) ^ 2 + B * ((r - B) / (2 * a)) + D = 0 := by
     field_simp
-    have e : (way * √(B ^ 2 - 4 * a * D)) ^ 2 = B ^ 2 - 4 * a * D := by rw [mul_pow, hw, hr, one_mul]
-    nlinarith [e]
+    linear_combination e
   rw [this, mul_zero]
 
 /-- **Straight ahead** its two waves have the indices of the second and the third axis. -/
@@ -231,7 +231,7 @@ theorem purity_product {ι κ : Type*} [Fintype ι] [Fintype κ] (g : ι → ℝ
     pure (fun a b => g a * h b) = (∑ a, ∑ b, (g a * h b) ^ 2) ^ 2 := by
   have e : ∀ a c, ∑ b, g a * h b * (g c * h b) = g a * g c * ∑ b, h b ^ 2 := fun a c => by rw [mul_sum]; exact sum_congr rfl fun b _ => by ring
   simp_rw [pure, e, mul_pow, ← mul_sum, ← sum_mul, ← mul_sum]
-  ring
+  rw [← sum_mul]; ring
 
 /-- `bothPass`: the odds that both photons pass, for `H V` or `V H` with the share `V` of the amplitude in common. -/
 noncomputable def bothPass (a b V : ℝ) : ℝ := ((cos a * sin b) ^ 2 + (sin a * cos b) ^ 2 + 2 * V * cos a * sin b * sin a * cos b) / 2
@@ -245,9 +245,7 @@ theorem both_pass (a b V : ℝ) : same a b V = V * sin (2 * a) * sin (2 * b) - c
 /-- **`bellOf` is the most that four settings of the polarisers give.** -/
 theorem bell_most (a a' b b' V : ℝ) : same a b V + same a b' V + same a' b V - same a' b' V ≤ 2 * √(1 + V ^ 2) := by
   simp only [both_pass]
-  set s := b + b'; set d := b - b'
-  have hb : 2 * b = s + d := by simp only [s, d]; ring
-  have hb' : 2 * b' = s - d := by simp only [s, d]; ring
+  obtain ⟨s, d, hb, hb'⟩ : ∃ s d, 2 * b = s + d ∧ 2 * b' = s - d := ⟨b + b', b - b', by ring, by ring⟩
   rw [hb, hb', sin_add, cos_add, sin_sub, cos_sub]
   set p := V * sin (2 * a) * sin s - cos (2 * a) * cos s with hp
   set q := V * sin (2 * a') * cos s + cos (2 * a') * sin s with hq
@@ -297,9 +295,13 @@ theorem power_kept {a₁ a₂ : ℝ → ℂ} {g Δ : ℝ}
     have all := ((((re (h₁ z)).mul (re (h₁ z))).add ((im (h₁ z)).mul (im (h₁ z)))).add (((re (h₂ z)).mul (re (h₂ z))).add ((im (h₂ z)).mul (im (h₂ z)))))
     refine (all.congr_deriv ?_).congr_of_eventuallyEq (Filter.Eventually.of_forall fun x => by simp [Complex.normSq_apply])
     have c1 : Complex.exp (-(Δ * z : ℝ) * Complex.I) = ⟨cos (Δ * z), -sin (Δ * z)⟩ := by
-      apply Complex.ext <;> rw [← Complex.ofReal_neg] <;> simp [Complex.exp_ofReal_mul_I_re, Complex.exp_ofReal_mul_I_im]
+      rw [← Complex.ofReal_neg]; apply Complex.ext
+      · rw [Complex.exp_ofReal_mul_I_re, cos_neg]
+      · rw [Complex.exp_ofReal_mul_I_im, sin_neg]
     have c2 : Complex.exp ((Δ * z : ℝ) * Complex.I) = ⟨cos (Δ * z), sin (Δ * z)⟩ := by
-      apply Complex.ext <;> simp [Complex.exp_ofReal_mul_I_re, Complex.exp_ofReal_mul_I_im]
+      apply Complex.ext
+      · rw [Complex.exp_ofReal_mul_I_re]
+      · rw [Complex.exp_ofReal_mul_I_im]
     rw [c1, c2]
     simp [sq, Complex.mul_re, Complex.mul_im]
     ring

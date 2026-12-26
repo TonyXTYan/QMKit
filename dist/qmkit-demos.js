@@ -47452,6 +47452,8 @@ const time = (fs) => (abs(fs) >= 995 ? `${signed(fs / 1000, abs(fs) < 9950 ? 2 :
 const TITLE = 18;
 /** Ticks for wavelengths on an axis that goes by frequency, from the red end: `axes` wants values that grow along it, so they are taken with a minus sign. */
 const reversed = (at, ends, most) => ({ at: (v) => at(-v), ticks: even(...ends, most).map(([v, words]) => [-v, words]) });
+/** The same along the bottom, where `axes` goes from left to right. */
+const backwards = (...of) => (({ at, ticks }) => ({ at, ticks: ticks.reverse() }))(reversed(...of));
 /** Where everything goes: the crystal, its matching, and the large picture. Beside each other if there is room, or the first two in a row above it. */
 function layout({ w, h, room = 0, head = 0 }) {
   const top = head ? head + 6 : 6;
@@ -47855,7 +47857,7 @@ function joint(c, { frame, params: p, theme, keep }, box) {
   const ends = (list) => [wave(list[n - 1] + step / 2), wave(list[0] - step / 2)];
   const place = (list) => (l) => ((wave(1) / l - list[0]) / step + 0.5) / n;
   axes(c, theme, [x, y, side, side], {
-    bottom: { ...reversed((l) => x + place(f.s)(l) * side, ends(f.s), 4), name: "Signal / nm" },
+    bottom: { ...backwards((l) => x + place(f.s)(l) * side, ends(f.s), 4), name: "Signal / nm" },
     left: { ...reversed((l) => y + (1 - place(f.i)(l)) * side, ends(f.i), 5), name: "Idler / nm" },
   });
   // What each photon has by itself
@@ -47881,7 +47883,7 @@ function joint(c, { frame, params: p, theme, keep }, box) {
     small(c, theme);
     c.textAlign = "center";
     c.fillText(`purity of one photon ${percent(f.pure)}`, bx + bw / 2, by + bh + 18);
-  } else none(c, theme, p, [bx - 20, by, bw + 20, bh], pulsed(p) ? (f.pure > 0.5 ? `Mostly one, with a purity of ${percent(f.pure)}` : f.pure ? `Some ${round(1 / f.pure)} of them, all small` : "A great many, all small") : "Endlessly many: a laser of one colour ties the two photons' colours together");
+  } else none(c, theme, p, [bx - 20, by, bw + 20, bh], pulsed(p) ? (f.pure > 0.5 ? `Mostly one, with a purity of ${percent(f.pure)}` : f.pure ? `Some ${round(1 / f.pure)} that count` : "A great many, all small") : "Endlessly many: a laser of one colour ties the two photons' colours together");
 
   title(c, theme, at.two[2] < 210 ? "At a half mirror" : "At a half mirror: how often they part", at.two);
   const [dx, dy, dw, dh] = inner(at.two);
