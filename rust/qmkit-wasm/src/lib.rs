@@ -28,6 +28,7 @@ use qmkit_core::conventions::{self, Fourier as Convention};
 use qmkit_core::evolve1d::{absorbing_mask, Coupled, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::feedback::{self, Control, Oscillator};
+use qmkit_core::field::Scalar;
 use qmkit_core::fluid::{self, Gas, Loop, Vortex};
 use qmkit_core::fourier::Box as FBox;
 use qmkit_core::ghost::{Plane, Rect, Source};
@@ -186,6 +187,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         480 => conventions_op,
         490 => feedback_op,
         500 => fluid_op,
+        510 => field_op,
         _ => return None,
     };
     let out = f(&mut a);
@@ -1061,6 +1063,43 @@ fn frames_op(a: &mut Args) -> Result<Vec<f64>> {
     Ok(match what {
         0 => split(&frames::change(&psi)?),
         _ => vec![frames::purity(&psi)?],
+    })
+}
+
+/// mass, c, hbar, what, then: 0 → gap; 1 frequency(k…); 2 velocity(k…); or a grid and: 3 evolve(t, φ, π) → φ, π; 4 energy(φ, π);
+/// 5 ripple(t, ψ re, ψ im) → φ, π; 6 particle(t, ψ re, ψ im) → ψ re, ψ im, energy; 7 quanta(φ, π); 8 correlation; 9 zero_point;
+/// 10 sample(normals).
+fn field_op(a: &mut Args) -> Result<Vec<f64>> {
+    let f = Scalar::new(a.f()?, a.f()?, a.f()?)?;
+    let what = a.whole("what")?;
+    match what {
+        0 => return Ok(vec![f.gap]),
+        1 => return Ok(a.rest().iter().map(|&k| f.frequency(k)).collect()),
+        2 => return Ok(a.rest().iter().map(|&k| f.velocity(k)).collect()),
+        _ => {}
+    }
+    let g = a.grid()?;
+    Ok(match what {
+        3 => {
+            let t = a.f()?;
+            let s = f.evolve(a.slice(g.n)?, a.slice(g.n)?, &g, t)?;
+            [s.phi, s.pi].concat()
+        }
+        4 => f.energy(a.slice(g.n)?, a.slice(g.n)?, &g)?,
+        5 => {
+            let t = a.f()?;
+            let s = f.ripple(&a.complex(g.n)?, &g, t)?;
+            [s.phi, s.pi].concat()
+        }
+        6 => {
+            let t = a.f()?;
+            let p = f.particle(&a.complex(g.n)?, &g, t)?;
+            [split(&p.psi), p.energy].concat()
+        }
+        7 => f.quanta(a.slice(g.n)?, a.slice(g.n)?, &g)?,
+        8 => f.correlation(&g)?,
+        9 => vec![f.zero_point(&g)?],
+        _ => f.sample(a.slice(g.n)?, &g)?,
     })
 }
 

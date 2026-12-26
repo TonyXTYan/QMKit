@@ -90,6 +90,20 @@ function watched(name, p)
     return haskey(p, "of") ? getproperty(v, Symbol(p["of"])) : v
 end
 
+"Of a free field."
+function field(name, p)
+    f = qm.Field.scalar(p["mass"]; c = p["c"], hbar = p["hbar"])
+    what, part = startswith(name, "particle.psi") ? ("particle", "psi") : contains(name, ".") ? split(name, ".") : (name, "")
+    what == "gap" && return f.gap
+    does = getproperty(qm, Symbol(what))
+    haskey(p, "k") && return does(f, p["k"])
+    given = Any[Float64.(p[key]) for key in ("phi", "pi", "normals") if haskey(p, key)]
+    haskey(p, "psi") && push!(given, [complex(Float64(re), Float64(im)) for (re, im) in p["psi"]])
+    out = does(f, given..., qm.PeriodicGrid(n = p["n"], length = p["length"], center = p["center"]), (p[key] for key in ("t",) if haskey(p, key))...)
+    haskey(p, "at") || return out
+    return (part == "" ? out : getproperty(out, Symbol(part)))[p["at"]+1]
+end
+
 "Of condensates on a line, coupled levels and bosons on sites, likewise."
 function several(family, name, p)
     if family == "condensate1d"
@@ -161,6 +175,7 @@ function evaluate(func, p)
     end
     family == "feedback" && return watched(name, p)
     family == "fluid" && return fluid(name, p)
+    family == "field" && return endswith(name, "_im") ? imag(field(name, p)) : real(field(name, p))
     if family == "units"
         system, field = split(name, ".")
         return getproperty(getproperty(qm.Units, Symbol(system)), Symbol(field))

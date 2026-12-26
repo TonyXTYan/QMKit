@@ -89,6 +89,18 @@ function small(qm, func, p) {
   return name === "level" ? atom.levels(p.n)[p.upper] : atom.excited(qm.fock.coherent(p.alpha, p.size), p.t);
 }
 
+/** Of a free field. */
+function ofField(qm, name, p) {
+  const f = qm.field.scalar(p);
+  const [what, part] = name.split(".");
+  if (what === "gap") return f.gap;
+  if ("k" in p) return f[what](p.k);
+  const given = ["phi", "pi", "normals"].filter((key) => key in p).map((key) => p[key]);
+  if (p.psi) given.push({ re: p.psi.map(([re]) => re), im: p.psi.map(([, im]) => im) });
+  const out = f[what === "zero_point" ? "zeroPoint" : what](...given, qm.Grid.periodic(p), ...("t" in p ? [p.t] : []));
+  if (!("at" in p)) return out;
+  return (part?.startsWith("psi_") ? out.psi[part.slice(4)] : part ? out[part] : out)[p.at];
+}
 /** Of an oscillator that is watched and steered. */
 function watched(qm, name, p) {
   const atom = qm.feedback.oscillator(p);
@@ -207,6 +219,7 @@ function evaluate(qm, func, p) {
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
   }
   if (func.startsWith("feedback.")) return watched(qm, func.slice(9), p);
+  if (func.startsWith("field.")) return ofField(qm, func.slice(6), p);
   if (func.startsWith("fluid.")) {
     const v = ofFluid(qm, func.slice(6).replace(/_(re|im)$/, ""), p);
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
@@ -1746,6 +1759,27 @@ if (loaded["qmkit.js"] && loaded.wasm) {
       ];
     });
     a.forEach((v, i) => near(v, b[i], 1e-10, 1e-11));
+  });
+
+  test("qmkit.js and wasm agree on a free field", () => {
+    const [a, b] = [js, rs].map((qm) => {
+      const g = qm.Grid.periodic({ n: 45, length: 11, center: 0.3 });
+      const [phi, pi] = [1.7, 2.9].map((v) => Float64Array.from(g.x, (x, j) => Math.sin(v * x + j * j)));
+      return [0, 0.7].flatMap((mass) => {
+        const f = qm.field.scalar({ mass, c: 1.2, hbar: 0.9 });
+        const { psi, energy } = f.particle({ re: phi, im: pi }, g, -1.4);
+        return [[f.gap, f.frequency(2), f.velocity(-2), f.velocity(0), f.zeroPoint(g)], f.frequency(g.k), f.velocity(g.k), ...Object.values(f.evolve(phi, pi, g, 4.3)), f.energy(phi, pi, g),
+          ...Object.values(f.ripple({ re: phi, im: pi }, g, 2)), ...Object.values(f.ripple(phi, g)), psi.re, psi.im, energy, f.quanta(phi, pi, g), f.correlation(g), f.sample(phi, g)];
+      });
+    });
+    a.forEach((v, i) => near(v, b[i], 1e-10, 1e-11));
+    for (const qm of [js, rs]) {
+      const [f, g] = [qm.field.scalar({ mass: 1 }), qm.Grid.periodic({ n: 8, length: 4 })];
+      const flat = new Float64Array(8);
+      for (const bad of [() => qm.field.scalar({ mass: -1 }), () => qm.field.scalar({ c: 0 }), () => f.evolve(flat, new Float64Array(7), g, 1), () => f.sample(new Float64Array(9), g), () => f.ripple(new Float64Array(9), g),
+        () => f.correlation(qm.Grid.dirichlet({ n: 8, xMin: 0, xMax: 1 }))]) assert.throws(bad);
+      assert.equal(qm.field.scalar().velocity(0), 0);
+    }
   });
 
   test("qmkit.js and wasm agree on Grover's search, Shor's algorithm and the ions", () => {

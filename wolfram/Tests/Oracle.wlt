@@ -165,6 +165,12 @@ value["feedback", name_ /; StringStartsQ[name, "step"], p_] := With[{out = watch
   If[name === "step.record", out["record"], out["state"][p["of"]]]]
 value["feedback", name_, p_] := With[{v = If[StringStartsQ[name, "control"], watched[p]["control", p["gain"], p["stiffness"] /. Null -> Automatic][StringDrop[name, 8]], watched[p][name]]},
   If[KeyExistsQ[p, "of"], v[p["of"]], v]]
+value["field", name_, p_] := Module[{f = with[FieldScalar, p, {"mass", "c", "hbar"}], what = StringSplit[name, "."], given, out},
+  If[name === "gap", Return[f["gap"], Module]];
+  If[KeyExistsQ[p, "k"], Return[f[name, p["k"]], Module]];
+  given = Join[Lookup[p, Select[{"phi", "pi", "normals"}, KeyExistsQ[p, #] &]], If[KeyExistsQ[p, "psi"], {vector[p["psi"]]}, {}], {GridPeriodic[p["n"], p["length"], p["center"]]}, If[KeyExistsQ[p, "t"], {p["t"]}, {}]];
+  out = f[First[what], Sequence @@ given];
+  Which[Not[KeyExistsQ[p, "at"]], out, Length[what] == 1, out[[p["at"] + 1]], StringStartsQ[Last[what], "psi"], part[name, out["psi"][[p["at"] + 1]]], True, out[Last[what]][[p["at"] + 1]]]]
 value["fock", "poisson", p_] := FockPoisson[p["mean"], p["n"]]
 value["fock", name_, p_] := With[{out = If[StringStartsQ[name, "coherent"], FockCoherent[vector[p["alpha"]], p["size"]],
     FockBeamSplitter[vector[p["psi"]], p["sizes"], p["theta"], p["phase"]]]},

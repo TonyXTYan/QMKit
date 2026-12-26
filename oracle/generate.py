@@ -12,7 +12,7 @@ bands by carrying the wave across one period, Grover's search by matrices on the
 by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
 the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
 their matrices, the condensate in a trap by integrals along the line of sight, teleportation by projecting three qubits, and Bragg pulses by a Taylor series in time of the
-coupled equations, with more states than an implementation keeps. The flat fluid comes from sums over waves written out one by one. For small systems see the note at their section. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
+coupled equations, with more states than an implementation keeps. The flat fluid comes from sums over waves written out one by one, and a free field from powers and an exponential of the matrix that couples its points. For small systems see the note at their section. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
 from dense matrices, and what follows a parameter (velocities, displacements, mean places) from derivatives and matrix elements, not from its formula.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
@@ -1972,6 +1972,78 @@ for V0, a, m, hb, size, layout, zero in [(10.0, 1.0, 1.0, 1.0, 1.0, "half_width"
         add("conventions.finite.energy", p, E + (mp.mpf(V0) if zero == "bottom" else 0), 1e-11, 1e-13)
         for x in (0.2, 2.9):
             add("conventions.finite.psi", {**p, "x": x}, f(mp.mpf(x) - (mp.mpf(a) if layout == "from_zero" else 0)) / norm, 1e-10, 1e-13)
+
+# --- a free field: on n points it is n coupled oscillators, φ̈ = −Mφ. So its motion is an exponential of a matrix, and its vacuum has powers of M ------
+def field_matrix(mass, c, n, length, hb):
+    """M, whose entries are sums over the waves of the ring of points."""
+    ks = [2 * pi * (m - n // 2) / length for m in range(n)]
+    dx = mp.mpf(length) / n
+    return ks, dx, mp.matrix([[mp.fsum((c**2 * k**2 + (mass * c**2 / hb) ** 2) * mp.cos(k * dx * (i - j)) for k in ks) / n for j in range(n)] for i in range(n)])
+
+
+def matrix_power(M, power, least=mp.mpf("1e-25")):
+    """M to a power by its eigenvectors, without those that it takes to zero."""
+    E, Q = mp.eighe(M)
+    return Q * mp.diag([e**power if e > least else 0 for e in E]) * Q.H
+
+
+FIELD = [({"mass": 0.7, "c": 1.0, "hbar": 1.0}, 6, 5.0, 0.0), ({"mass": 0.9, "c": 1.3, "hbar": 0.8}, 7, 6.0, 0.4), ({"mass": 0.0, "c": 1.2, "hbar": 1.1}, 8, 7.0, -1.0)]
+for f, n, length, center in FIELD:
+    mass, c0, hb = (mp.mpf(f[q]) for q in ("mass", "c", "hbar"))
+    omega = lambda k: mp.sqrt((c0 * k) ** 2 + (mass * c0**2 / hb) ** 2)
+    add("field.gap", f, omega(0), 1e-14, 1e-300)
+    for k in (-2.5, 0.3, 40.0):
+        add("field.frequency", {**f, "k": k}, omega(mp.mpf(k)), 1e-14)
+        add("field.velocity", {**f, "k": k}, mp.diff(omega, mp.mpf(k)), 1e-13)
+    ks, dx, M = field_matrix(mass, c0, n, length, hb)
+    g = {**f, "n": n, "length": length, "center": center}
+    x = [mp.mpf(center) - mp.mpf(length) / 2 + j * dx for j in range(n)]
+    phi, rate = [round(0.9 * (-1) ** j / (1 + j), 3) for j in range(n)], [round(0.3 * j - 0.02 * j**2 - 0.4, 3) for j in range(n)]
+    flow = mp.zeros(2 * n, 2 * n)
+    for i in range(n):
+        flow[i, n + i] = 1
+        for j in range(n):
+            flow[n + i, j] = -M[i, j]
+    for t in (0.8, -3.1):
+        after = mp.expm(flow * mp.mpf(t)) * mp.matrix(phi + rate)
+        for name, at in (("phi", 0), ("phi", n - 2), ("pi", 1)):
+            add(f"field.evolve.{name}", {**g, "phi": phi, "pi": rate, "t": t, "at": at}, after[at + (n if name == "pi" else 0)], 1e-11, 1e-13)
+    waves = lambda v: [mp.fsum(mp.mpc(q) * mp.expj(-k * a) for q, a in zip(v, x)) / n for k in ks]        # so that v_j = Σ_k e^{ikx_j} waves_k
+    slope = lambda v, at: mp.fsum(1j * k * u * mp.expj(k * x[at]) for k, u in zip(ks, waves(v)))
+    for at in (0, 3):
+        add("field.energy", {**g, "phi": phi, "pi": rate, "at": at},
+            (mp.mpf(rate[at]) ** 2 + c0**2 * abs(slope(phi, at)) ** 2 + (mass * c0**2 / hb) ** 2 * mp.mpf(phi[at]) ** 2) / 2, 1e-12)
+    # A state made of the waves above 0 alone, so that its mean field at a later time is also what the exponential makes of the first one.
+    size = [mp.mpf(m - n // 2) * mp.exp(-mp.mpf(m - n // 2) ** 2 / 3) * mp.expj(m) if m > n // 2 else mp.mpf(0) for m in range(n)]
+    psi = [mp.fsum(s * mp.expj(k * a) for s, k in zip(size, ks)) for a in x]
+    psi = [[round(float(v.real), 12), round(float(v.imag), 12)] for v in psi]
+    spin = waves([mp.mpc(*v) for v in psi])
+    root = [mp.sqrt(hb / (2 * omega(k))) if omega(k) > 0 else mp.mpf(0) for k in ks]
+    mean = [2 * mp.fsum(r * s * mp.expj(k * a) for r, s, k in zip(root, spin, ks)).real for a in x]
+    turn = [2 * mp.fsum(-1j * omega(k) * r * s * mp.expj(k * a) for r, s, k in zip(root, spin, ks)).real for a in x]
+    after = mp.expm(flow * mp.mpf("1.7")) * mp.matrix(mean + turn)
+    for name, at in (("phi", 2), ("pi", 0), ("pi", n - 1)):
+        add(f"field.ripple.{name}", {**g, "psi": psi, "t": 1.7, "at": at}, after[at + (n if name == "pi" else 0)], 1e-11, 1e-12)
+    for t, at in ((0.0, 1), (1.7, n - 2)):
+        moved = [s * mp.expj(-omega(k) * t) for s, k in zip(spin, ks)]
+        value = mp.fsum(s * mp.expj(k * x[at]) for s, k in zip(moved, ks))
+        parts_of = [mp.fsum(w(k) * r * s * mp.expj(k * x[at]) for r, s, k in zip(root, moved, ks)) for w in (omega, lambda k: c0 * k, lambda k: mass * c0**2 / hb)]
+        q = {**g, "psi": psi, "t": t, "at": at}
+        add("field.particle.psi_re", q, value.real, 1e-11, 1e-12)
+        add("field.particle.psi_im", q, value.imag, 1e-11, 1e-12)
+        add("field.particle.energy", q, mp.fsum(abs(v) ** 2 for v in parts_of), 1e-11, 1e-12)
+    for at in (n // 2 + 1, n // 2 + 2, 1):
+        k = ks[at]                                        # |⟨n⟩| of one oscillator: its energy over ħω, with the two waves ±k told apart by their phase
+        a = (omega(k) * waves(phi)[at] + 1j * waves(rate)[at]) * mp.sqrt(mp.mpf(length) / (2 * hb * omega(k)))
+        add("field.quanta", {**g, "phi": phi, "pi": rate, "at": at}, abs(a) ** 2, 1e-11, 1e-13)
+    spread = matrix_power(M, mp.mpf(-1) / 2) * hb / (2 * dx)
+    for at in (0, 1, n // 2):
+        add("field.correlation", {**g, "at": at}, mp.re(spread[at, 0]), 1e-11, 1e-13)
+    add("field.zero_point", g, hb / 2 * mp.fsum(mp.re(matrix_power(M, mp.mpf(1) / 2)[j, j]) for j in range(n)), 1e-12)
+    normals = [round(1.7 * float(mp.sin(2.3 * j + 0.4)), 3) for j in range(n)]
+    drawn = matrix_power(M, mp.mpf(-1) / 4) * mp.matrix(normals) * mp.sqrt(hb / (2 * dx))
+    for at in (0, n - 1):
+        add("field.sample", {**g, "normals": normals, "at": at}, mp.re(drawn[at]), 1e-11, 1e-13)
 
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:

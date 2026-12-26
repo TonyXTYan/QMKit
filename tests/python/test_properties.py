@@ -2108,3 +2108,70 @@ def test_these_refuse_bad_input(qm):
     for call in (lambda: le.evolve(broken, up, [1.0]), lambda: le.follow(broken, [0.0, 1.0])):               # what H raises comes out as it is
         with pytest.raises(KeyError, match="mine"):
             call()
+
+
+# --- a free field ------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("mass, c, hbar", [(0.0, 1.0, 1.0), (0.8, 1.0, 1.0), (0.6, 1.4, 0.7)])
+def test_a_field_carries_its_particles(qm, mass, c, hbar):
+    f, g = qm.field.scalar(mass, c, hbar), qm.Grid.periodic(256, 80)
+    psi = qm.packets.free_gaussian(3, -12, 2.0).psi(g.x)
+    weight = np.abs(g.to_k(psi)) ** 2 * g.dk
+    first, later = f.ripple(psi, g), f.ripple(psi, g, 9.0)
+    moved = f.evolve(first["phi"], first["pi"], g, 9.0)
+    assert all(np.allclose(moved[name], later[name], atol=1e-11) for name in ("phi", "pi"))
+    # Each wave keeps its particles, and each of them has the energy ħω.
+    for state in (first, later):
+        assert np.allclose(f.quanta(state["phi"], state["pi"], g), weight, atol=1e-11)
+        assert np.sum(f.energy(state["phi"], state["pi"], g)) * g.dx == pytest.approx(np.sum(hbar * f.frequency(g.k) * weight), rel=1e-12)
+    one = f.particle(psi, g, 9.0)
+    assert np.sum(one["energy"]) * g.dx == pytest.approx(np.sum(hbar * f.frequency(g.k) * weight), rel=1e-12)
+    # Its mean place moves at the mean of the group velocities, which is c for no mass and less with one.
+    speed = (g.moments(one["psi"])["mean"] - g.moments(psi)["mean"]) / 9
+    assert speed == pytest.approx(np.sum(f.velocity(g.k) * weight), rel=1e-7)
+    assert speed == pytest.approx(c, rel=1e-7) if mass == 0 else speed < 0.98 * c
+
+
+def test_a_massless_pulse_keeps_its_shape_and_a_massive_one_does_not(qm):
+    g = qm.Grid.periodic(256, 64)
+    bump = np.exp(-g.x**2)
+    for mass in (0.0, 1.0):
+        out = qm.field.scalar(mass).evolve(bump, np.zeros(g.n), g, 12.0)["phi"]
+        halves = 0.5 * (np.roll(bump, 48) + np.roll(bump, -48))             # one half each way, 12 or 48 points along
+        assert (np.max(np.abs(out - halves)) < 1e-12) == (mass == 0)
+        # Whatever the mass, nothing gets there before light.
+        assert np.max(np.abs(out[np.abs(g.x) > 12 + 6])) < 1e-13
+
+
+def test_a_field_without_waves_swings_at_its_gap_or_drifts(qm):
+    g, still = qm.Grid.periodic(8, 4), np.ones(8)
+    out = qm.field.scalar(0.5, 2, 0.8).evolve(still, 0 * still, g, 0.7)["phi"]
+    assert np.allclose(out, np.cos(2.5 * 0.7), atol=1e-14)
+    assert np.allclose(qm.field.scalar().evolve(still, 0.3 * still, g, 5.0)["phi"], 2.5, atol=1e-13)
+
+
+def test_the_vacuum_of_a_field(qm):
+    f, g = qm.field.scalar(0.9, 1.1, 0.7), qm.Grid.periodic(16, 6, 1.0)
+    C = f.correlation(g)
+    assert np.allclose(C[1:], C[:0:-1]) and C[0] == pytest.approx(np.sum(0.35 / f.frequency(g.k)) / 6)
+    # What is drawn is a matrix times the normal numbers. That matrix times its transpose is the covariance.
+    A = np.array([f.sample(row, g) for row in np.eye(16)]).T
+    assert np.allclose(A @ A.T, C[np.abs(np.subtract.outer(range(16), range(16)))], atol=1e-13)
+    # On a finer grid of the same length there are more waves, so more energy at rest: in one dimension about four times as much for half the step.
+    fine = [f.zero_point(qm.Grid.periodic(n, 6)) for n in (512, 1024)]
+    assert fine[1] / fine[0] == pytest.approx(4, rel=1e-3)
+    # Far apart, two places know little of each other: the correlation falls off as e^{-mc r/ħ}, or a little faster. The shortest wave, at which the
+    # grid stops, leaves a ripple of its own on that, which goes from point to point.
+    far = np.convolve(qm.field.scalar(2.0).correlation(qm.Grid.periodic(4096, 40)), [1, 4, 6, 4, 1], "same") / 16
+    fall = -np.log(far[232:400:24] / far[208:376:24]) / (24 * 40 / 4096)
+    assert np.all((fall > 2.0) & (fall < 2.25)) and np.all(np.diff(fall) < 0)
+
+
+def test_a_field_refuses_what_makes_no_sense(qm):
+    g, f = qm.Grid.periodic(8, 4), qm.field.scalar(1.0)
+    flat = np.zeros(8)
+    for bad in (lambda: qm.field.scalar(-1), lambda: qm.field.scalar(math.nan), lambda: qm.field.scalar(math.inf), lambda: qm.field.scalar(1, 0), lambda: qm.field.scalar(1, 1, -1),
+                lambda: f.evolve(flat, flat[:7], g, 1), lambda: f.sample(np.zeros(9), g), lambda: f.correlation(qm.Grid.dirichlet(8, 0, 1)),
+                lambda: f.evolve(flat, flat, qm.Grid.dirichlet(8, 0, 1), 1)):
+        with pytest.raises(ValueError):
+            bad()
+    assert qm.field.scalar().velocity(0.0) == 0 and qm.field.scalar().velocity([-3.0, 1e-300]).tolist() == [-1, 1]

@@ -720,6 +720,36 @@ end
     end
 end
 
+@testset "a free field" begin
+    g = qm.PeriodicGrid(n = 256, length = 80)
+    psi = qm.psi.(qm.Packets.free_gaussian(sigma0 = 3, x0 = -12, k0 = 2), g.x)
+    weight = abs2.(qm.to_k(g, psi)) .* g.dk
+    for (mass, c, hbar) in ((0, 1, 1), (0.6, 1.4, 0.7))
+        f = qm.Field.scalar(mass; c, hbar)
+        first, later = qm.ripple(f, psi, g), qm.ripple(f, psi, g, 9)
+        moved = qm.evolve(f, first.phi, first.pi, g, 9)
+        @test maximum(abs, moved.phi - later.phi) < 1e-11 && maximum(abs, moved.pi - later.pi) < 1e-11
+        @test qm.quanta(f, later.phi, later.pi, g) ≈ weight
+        all = sum(hbar .* qm.frequency.(f, g.k) .* weight)
+        one = qm.particle(f, psi, g, 9)
+        @test qm.integrate(g, qm.energy(f, later.phi, later.pi, g)) ≈ all && qm.integrate(g, one.energy) ≈ all
+        speed = (qm.moments(g, one.psi).mean + 12) / 9
+        @test speed ≈ sum(qm.velocity.(f, g.k) .* weight) rtol = 1e-7
+        @test mass == 0 ? isapprox(speed, c; rtol = 1e-7) : speed < 0.98c
+    end
+    f, small = qm.Field.scalar(0.9; c = 1.1, hbar = 0.7), qm.PeriodicGrid(n = 16, length = 6, center = 1)
+    C = qm.correlation(f, small)
+    A = reduce(hcat, (qm.sample(f, [i == j for i in 1:16], small) for j in 1:16))
+    @test A * A' ≈ [C[abs(i - j)+1] for i in 1:16, j in 1:16]
+    @test qm.zero_point(f, small) ≈ 0.35 * sum(qm.frequency.(f, small.k))
+    @test qm.velocity(qm.Field.scalar(), 0) == 0
+    flat = zeros(16)
+    for bad in (() -> qm.Field.scalar(-1), () -> qm.Field.scalar(NaN), () -> qm.Field.scalar(1; c = 0), () -> qm.evolve(f, flat, flat[1:7], small, 1), () -> qm.sample(f, zeros(9), small),
+                () -> qm.correlation(f, qm.DirichletGrid(n = 16, x_min = 0, x_max = 1)))
+        @test_throws ArgumentError bad()
+    end
+end
+
 @testset "number states and a cavity" begin
     a = qm.Fock.lower(5)
     @test a * a' - a' * a ≈ [i == j ? (i == 5 ? -4 : 1) : 0 for i in 1:5, j in 1:5]

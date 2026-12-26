@@ -328,6 +328,16 @@ row('UncertaintyCovariance[{1/10, 1/5}, {{1, 1/2}, {1/2, 1}}]', qm.uncertainty.c
 got = qm.uncertainty.propagate(lambda x, y: [x * y, x + y], [3, 2], qm.uncertainty.covariance([0.1, 0.2], [[1, 0.5], [0.5, 1]]))
 row('Values[KeyDrop[UncertaintyPropagate[{#1 #2, #1 + #2} &, {3, 2}, {{1/100, 1/100}, {1/100, 1/25}}], {"method", "linear"}]]', [v for k, v in got.items() if k not in ("method", "linear")], 1e-10)
 
+# -- a free field --
+f, g = qm.field.scalar(0.7, 1.2, 0.9), qm.Grid.periodic(5, 4, 0.3)
+made = dict(m="7/10", c="6/5", h="9/10")
+row('With[{f = FieldScalar[m, c, h]}, {f["gap"], f["frequency", {-2, 1/2}], f["velocity", {-2, 1/2}]}]', [f.gap, f.frequency([-2, 0.5]), f.velocity([-2, 0.5])], **made)
+row('Module[{f = FieldScalar[7/10, 6/5, 9/10], g = GridPeriodic[5, 4, 3/10], v = {1, -2, 1/2, 3, 0}}, {Values[f["evolve", v, Reverse[v], g, 2]], f["energy", v, Reverse[v], g], f["quanta", v, Reverse[v], g], Values[f["ripple", v + I, g]], '
+    'Values[f["particle", v + I, g, 3]], f["correlation", g], f["zero_point", g], f["sample", v, g]}]',
+    [*f.evolve(v := np.array([1, -2, 0.5, 3, 0]), v[::-1], g, 2).values(), f.energy(v, v[::-1], g), f.quanta(v, v[::-1], g), *f.ripple(v + 1j, g).values(),
+     *f.particle(v + 1j, g, 3).values(), f.correlation(g), f.zero_point(g), f.sample(v, g)])
+row('{FieldScalar[]["velocity", {0, 3}], FieldScalar[0, 2]["evolve", {1, 1}, {1/2, 1/2}, GridPeriodic[2, 1], 3]["phi"]}', [0, 1, 2.5, 2.5])
+
 path = pathlib.Path(__file__).with_name("python.json")
 if "--check" in sys.argv:
     kept = json.loads(path.read_text())

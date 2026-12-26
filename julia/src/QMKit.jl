@@ -46,6 +46,7 @@ function coherence end
 function column end
 function control end
 function core end
+function correlation end
 function density end
 function displacement end
 function drive end
@@ -77,6 +78,7 @@ function momentum end
 function numbers end
 function opening end
 function packet end
+function particle end
 function parts end
 function phase end
 function phi end
@@ -92,7 +94,10 @@ function purity end
 function r_matrix end
 function radial end
 function R end
+function quanta end
 function rabi end
+function ripple end
+function sample end
 function scales end
 function series_coeff end
 function settle end
@@ -125,6 +130,7 @@ function watched_rate end
 function wigner end
 function x_matrix end
 function zener end
+function zero_point end
 
 "The number of a basis's lowest level: 0 for the oscillator, 1 for everything else unless it says so."
 n_min(basis) = 1
@@ -163,6 +169,7 @@ include("bragg.jl")
 include("density.jl")
 include("lindblad.jl")
 include("feedback.jl")
+include("field.jl")
 include("fluid.jl")
 include("fock.jl")
 include("cavity.jl")

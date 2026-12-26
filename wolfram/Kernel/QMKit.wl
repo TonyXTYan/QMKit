@@ -37,7 +37,7 @@ BraggPulse; BraggEffectiveRabi; BraggTwoLevel;
 MatrixEigh; MatrixEvolve; MatrixKron;
 DensityPure; DensityPartialTrace; DensityReduce; DensityExpect; DensityPurity; DensityEntropy; DensityConcurrence;
 LindbladEvolve; LindbladSteady; LindbladStepper; LindbladTrajectory; LindbladMonitor;
-FeedbackOscillator;
+FeedbackOscillator; FieldScalar;
 FluidFlat; FluidBox; FluidLikeness; FluidGas;
 FockLower; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
 CavityJaynesCummings;
@@ -49,7 +49,7 @@ ConventionsConvert; ConventionsFourier; ConventionsInfiniteWell; ConventionsFini
 Begin["`Private`"];
 
 Get[FileNameJoin[{DirectoryName[$InputFileName], # <> ".wl"}]] & /@
-  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems", "Feedback", "Fluid", "Levels", "Hubbard", "Around"};
+  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems", "Feedback", "Field", "Fluid", "Levels", "Hubbard", "Around"};
 
 End[];
 EndPackage[];

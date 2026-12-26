@@ -23,7 +23,7 @@
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
+// large spins, a condensate, teleportation, Bragg pulses), a flat quantum fluid, a free field, and small systems of any kind (Hermitian matrices, levels that change in time,
 // density matrices with loss, continuous measurement and feedback, number states, bosons on a few sites) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
@@ -5377,6 +5377,111 @@ export const fluid = Object.freeze({
     return same / vortices.length;
   },
 });
+
+// --- a free field -------------------------------------------------------------------------------------------------------------------
+class ScalarField {
+  constructor({ mass = 0, c = 1, hbar = 1 } = {}) {
+    positive({ c, hbar });
+    if (!(mass >= 0 && mass < Infinity)) throw new RangeError(`mass must be zero or positive, got ${mass}`);
+    Object.assign(this, { mass, c, hbar, gap: (mass * c * c) / hbar });
+  }
+  frequency(k) {
+    return mapX(k, (q) => Math.hypot(this.c * q, this.gap));
+  }
+  /** The group velocity c²k/ω, and 0 for a massless field at k = 0, where it has two. */
+  velocity(k) {
+    return mapX(k, (q) => {
+      const w = Math.hypot(this.c * q, this.gap);
+      return w > 0 ? (this.c * this.c * q) / w : 0;
+    });
+  }
+  #on(grid) {
+    if (grid.kind !== "periodic") throw new RangeError("a field needs a periodic grid");
+    const w = this.frequency(grid.k);
+    // √(ħ/2ω) for each wave. A massless field has none at k = 0, and that one is left out.
+    return { w, root: w.map((v) => (v > 0 ? Math.sqrt(this.hbar / (2 * v)) : 0)) };
+  }
+  static #waves(name, f, grid) {
+    const { length } = f?.re ?? f;
+    if (length !== grid.n) throw new RangeError(`${name} must have one value per grid point (${grid.n}), got ${length}`);
+    return grid.toK(f);
+  }
+  /** φ and π = ∂φ/∂t a time `t` later, exactly: every wave turns at its own ω. */
+  evolve(phi, pi, grid, t) {
+    const { w } = this.#on(grid);
+    const a = ScalarField.#waves("phi", phi, grid);
+    const b = ScalarField.#waves("pi", pi, grid);
+    for (let m = 0; m < grid.n; m++) {
+      const [cos, sin] = [Math.cos(w[m] * t), Math.sin(w[m] * t)];
+      const over = w[m] > 0 ? sin / w[m] : t;
+      for (const part of ["re", "im"]) {
+        const [u, v] = [a[part][m], b[part][m]];
+        a[part][m] = u * cos + v * over;
+        b[part][m] = v * cos - u * w[m] * sin;
+      }
+    }
+    return { phi: grid.fromK(a).re, pi: grid.fromK(b).re };
+  }
+  /** The energy density ½(π² + c²(∂φ/∂x)² + ω₀²φ²). */
+  energy(phi, pi, grid) {
+    this.#on(grid);
+    const a = ScalarField.#waves("phi", phi, grid);
+    ScalarField.#waves("pi", pi, grid);
+    const slope = grid.fromK({ re: a.im.map((v, m) => -grid.k[m] * v), im: a.re.map((v, m) => grid.k[m] * v) });
+    const [cc, gg] = [this.c * this.c, this.gap * this.gap];
+    return Float64Array.from({ length: grid.n }, (_, j) => 0.5 * (pi[j] * pi[j] + cc * (slope.re[j] ** 2 + slope.im[j] ** 2) + gg * phi[j] * phi[j]));
+  }
+  #wave(psi, grid, t) {
+    const { w, root } = this.#on(grid);
+    const a = ScalarField.#waves("psi", psi, grid);
+    for (let m = 0; m < grid.n; m++) {
+      const [cos, sin] = [Math.cos(w[m] * t), Math.sin(w[m] * t)];
+      const re = a.re[m] * cos + a.im[m] * sin;
+      a.im[m] = a.im[m] * cos - a.re[m] * sin;
+      a.re[m] = re;
+    }
+    return { a, w, root, by: (f) => grid.fromK({ re: a.re.map((v, m) => v * f[m]), im: a.im.map((v, m) => v * f[m]) }) };
+  }
+  /** The mean field of the coherent state whose particles all have the wavefunction `psi`, Σ|ψ|² dx of them on average. */
+  ripple(psi, grid, t = 0) {
+    const { w, root, by } = this.#wave(psi, grid, t);
+    return { phi: by(root).re.map((v) => 2 * v), pi: by(root.map((v, m) => v * w[m])).im.map((v) => 2 * v) };
+  }
+  /** One particle: its wavefunction at `t`, and the energy density above that of the vacuum. */
+  particle(psi, grid, t = 0) {
+    const { a, w, root, by } = this.#wave(psi, grid, t);
+    const energy = new Float64Array(grid.n);
+    for (const f of [w, grid.k.map((k) => this.c * k), w.map(() => this.gap)]) {
+      const { re, im } = by(root.map((v, m) => v * f[m]));
+      for (let j = 0; j < grid.n; j++) energy[j] += re[j] * re[j] + im[j] * im[j];
+    }
+    return { psi: grid.fromK(a), energy };
+  }
+  /** The mean number of particles in each wave of `grid.k`. */
+  quanta(phi, pi, grid) {
+    const { w, root } = this.#on(grid);
+    const a = ScalarField.#waves("phi", phi, grid);
+    const b = ScalarField.#waves("pi", pi, grid);
+    return w.map((v, m) => ((v * a.re[m] - b.im[m]) ** 2 + (v * a.im[m] + b.re[m]) ** 2) * (root[m] / this.hbar) ** 2 * grid.dk);
+  }
+  /** ⟨φ(x)φ(x + j dx)⟩ in the vacuum, for each j. */
+  correlation(grid) {
+    const { root } = this.#on(grid);
+    const [re, im] = [Math.cos, Math.sin].map((f) => root.map((v, m) => v * v * f(-grid.k[m] * grid.x[0])));
+    return grid.fromK({ re, im }).re.map((v) => v / SQRT_2PI);
+  }
+  /** Σ ½ħω over the waves of the grid. */
+  zeroPoint(grid) {
+    return 0.5 * this.hbar * this.#on(grid).w.reduce((sum, v) => sum + v, 0);
+  }
+  /** A field drawn from the vacuum, made of one standard normal number for each point. */
+  sample(normals, grid) {
+    const { root } = this.#on(grid);
+    const { re, im } = ScalarField.#waves("normals", normals, grid);
+    return grid.fromK({ re: re.map((v, m) => v * root[m]), im: im.map((v, m) => v * root[m]) }).re.map((v) => v / Math.sqrt(grid.dx));
+  }
+}
+export const field = Object.freeze({ scalar: (opts) => new ScalarField(opts) });
 
 // --- number states -------------------------------------------------------------------------------------------------------------------
 const MODES = 8; // the most fermion modes, which make 256 states

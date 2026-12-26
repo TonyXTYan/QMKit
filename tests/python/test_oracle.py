@@ -109,6 +109,17 @@ def _fluid(qm, name, p):
     return getattr(gas, name)
 
 
+def _field(qm, name, p):
+    """Of a free field. `particle.psi` comes back complex."""
+    f = qm.field.scalar(p["mass"], p["c"], p["hbar"])
+    name, _, part = name.partition(".")
+    if name in ("gap", "frequency", "velocity"):
+        return getattr(f, name)(p["k"]) if "k" in p else f.gap
+    given = [np.array(p[key]) for key in ("phi", "pi", "normals") if key in p] + ([np.array(p["psi"]) @ [1, 1j]] if "psi" in p else [])
+    out = getattr(f, name)(*given, qm.Grid.periodic(p["n"], p["length"], p["center"]), *([p["t"]] if "t" in p else []))
+    return (out[part] if part else out)[p["at"]] if "at" in p else out
+
+
 def _several(qm, func, p):
     """Of condensates on a line, coupled levels and bosons on sites."""
     module, name = func.split(".", 1)
@@ -192,6 +203,9 @@ def evaluate(qm, func, p):
         return _watched(qm, func[9:], p)
     if module == "fluid":
         v = _fluid(qm, func[6:].removesuffix("_re").removesuffix("_im"), p)
+        return np.imag(v) if func.endswith("_im") else np.real(v)
+    if module == "field":
+        v = _field(qm, func[6:].removesuffix("_re").removesuffix("_im"), p)
         return np.imag(v) if func.endswith("_im") else np.real(v)
     mh = _mp(p, "m", "hbar")
     if func.startswith("units."):
@@ -424,5 +438,5 @@ def test_every_function_is_covered():
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
                                                         "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg",
                                                         "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space",
-                                                        "matrix", "density", "lindblad", "feedback", "fluid", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
+                                                        "matrix", "density", "lindblad", "feedback", "field", "fluid", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
     assert not math.isnan(len(ROWS))

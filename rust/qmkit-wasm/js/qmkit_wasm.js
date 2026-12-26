@@ -38,7 +38,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, field: 510,
 };
 
 function cplx(c) {
@@ -870,6 +870,43 @@ export function load(bytes) {
     decay: (opts) => new Decay(opts),
   });
 
+  // --- a free field ---
+  class ScalarField {
+    constructor({ mass = 0, c = 1, hbar = 1 } = {}) {
+      this._p = [mass, c, hbar];
+      Object.assign(this, { mass, c, hbar, gap: one(OP.field, this._p, 0) });
+    }
+    frequency(k) { return scalarOrArray(k, call(OP.field, this._p, 1, xs(k))); }
+    velocity(k) { return scalarOrArray(k, call(OP.field, this._p, 2, xs(k))); }
+    #on(grid, what, ...parts) { return call(OP.field, this._p, what, gridHeader(grid), ...parts); }
+    static #state(v) {
+      const { re: phi, im: pi } = halves(v);
+      return { phi, pi };
+    }
+    static #waves(psi, grid) {
+      const parts = complexParts(psi);
+      if (parts[0].length !== grid.n) throw new RangeError(`psi must have one value per grid point (${grid.n}), got ${parts[0].length}`);
+      return parts;
+    }
+    static #values(name, f, grid) {
+      if (f?.length !== grid.n) throw new RangeError(`${name} must have one value per grid point (${grid.n}), got ${f?.length}`);
+      return f;
+    }
+    static #both(phi, pi, grid) { return [ScalarField.#values("phi", phi, grid), ScalarField.#values("pi", pi, grid)]; }
+    evolve(phi, pi, grid, t) { return ScalarField.#state(this.#on(grid, 3, t, ScalarField.#both(phi, pi, grid))); }
+    energy(phi, pi, grid) { return this.#on(grid, 4, ScalarField.#both(phi, pi, grid)); }
+    ripple(psi, grid, t = 0) { return ScalarField.#state(this.#on(grid, 5, t, ScalarField.#waves(psi, grid))); }
+    particle(psi, grid, t = 0) {
+      const v = this.#on(grid, 6, t, ScalarField.#waves(psi, grid));
+      return { psi: halves(v.slice(0, 2 * grid.n)), energy: v.slice(2 * grid.n) };
+    }
+    quanta(phi, pi, grid) { return this.#on(grid, 7, ScalarField.#both(phi, pi, grid)); }
+    correlation(grid) { return this.#on(grid, 8); }
+    zeroPoint(grid) { return this.#on(grid, 9)[0]; }
+    sample(normals, grid) { return this.#on(grid, 10, ScalarField.#values("normals", normals, grid)); }
+  }
+  const field = Object.freeze({ scalar: (opts) => new ScalarField(opts) });
+
   // --- atoms that arrive together or apart ---
   const hbt = Object.freeze({
     length: ({ size, t, m = 1, hbar = 1 }) => one(OP.hbt, 0, size, t, m, hbar),
@@ -1474,6 +1511,7 @@ export function load(bytes) {
     density,
     lindblad,
     feedback,
+    field,
     fluid,
     fock,
     cavity,
