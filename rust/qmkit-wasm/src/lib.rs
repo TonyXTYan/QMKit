@@ -187,7 +187,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         480 => conventions_op,
         490 => feedback_op,
         500 => fluid_op,
-        510 => cooling_op,
+        530 => cooling_op,
         _ => return None,
     };
     let out = f(&mut a);
