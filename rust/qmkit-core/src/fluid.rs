@@ -1,7 +1,7 @@
 //! A flat quantum fluid: its energies by scale, its vortices, the flow of energy between scales, and a loop that acts on its sound
 //! (spec/api.md, `fluid`).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
@@ -157,6 +157,127 @@ pub fn link(
         before: left,
         after: right,
     })
+}
+
+/// Vortex paths in grid units. The points are face centres, and a closed path
+/// repeats its first point. The two lists of cells give their lower corners.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Worldlines {
+    pub paths: Vec<Vec<[f64; 3]>>,
+    pub ambiguous: Vec<[usize; 3]>,
+    pub masked: Vec<[usize; 3]>,
+}
+
+enum Cell {
+    Empty,
+    Ambiguous,
+    Segment([usize; 2]),
+}
+
+/// The inward and outward crossings, if present. Indices run round each face
+/// anticlockwise as seen from outside, with vertex number x + 2y + 4t.
+fn crossings(p: [f64; 8]) -> Cell {
+    let faces = [
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+    ];
+    let mut pair = [None; 2];
+    for (face, corners) in faces.iter().enumerate() {
+        // Unwrapped differences telescope. Only integer turns survive.
+        let mut turns = 0;
+        for i in 0..4 {
+            let d = p[corners[(i + 1) % 4]] - p[corners[i]];
+            if (d.abs() - PI).abs() <= 1e-12 {
+                return Cell::Ambiguous;
+            }
+            turns += i32::from(d < -PI) - i32::from(d > PI);
+        }
+        if turns != 0 && pair[usize::from(turns > 0)].replace(face).is_some() {
+            return Cell::Ambiguous;
+        }
+    }
+    match pair {
+        [None, None] => Cell::Empty,
+        [Some(entry), Some(exit)] => Cell::Segment([entry, exit]),
+        _ => Cell::Ambiguous,
+    }
+}
+
+/// Follow the winding of the phase through space and time. Phases run fastest
+/// in x, then y, then time. Use NaN where the phase is undefined. Only the
+/// spatial axes can wrap. Stop at a mask or an ambiguous cell without pairing
+/// its crossings. A coarse sample can miss a whole turn of the phase.
+pub fn worldlines(phases: &[f64], shape: [usize; 3], periodic: bool) -> Result<Worldlines> {
+    let [nx, ny, nt] = shape;
+    let minimum = if periodic { 3 } else { 2 };
+    if nx < minimum
+        || ny < minimum
+        || nt < 2
+        || nx.checked_mul(ny).and_then(|n| n.checked_mul(nt)) != Some(phases.len())
+    {
+        return invalid("expected nx × ny × nt samples, at least two along each axis and three along periodic axes");
+    }
+    if phases.iter().any(|p| p.abs() > PI) {
+        return invalid("phases must lie in [-π, π] or be NaN");
+    }
+    // Integer half-steps make two copies of a shared face identical.
+    let mut result = Worldlines::default();
+    let mut starts = Vec::new();
+    let mut next = HashMap::new();
+    let mut incoming = HashSet::new();
+    let trim = usize::from(!periodic);
+    for t in 0..nt - 1 {
+        for y in 0..ny - trim {
+            for x in 0..nx - trim {
+                let p = std::array::from_fn(|i| {
+                    let u = (x + (i & 1)) % nx;
+                    let v = (y + ((i >> 1) & 1)) % ny;
+                    phases[u + nx * (v + ny * (t + (i >> 2)))]
+                });
+                if p.iter().any(|v| v.is_nan()) {
+                    result.masked.push([x, y, t]);
+                    continue;
+                }
+                match crossings(p) {
+                    Cell::Ambiguous => result.ambiguous.push([x, y, t]),
+                    Cell::Empty => {}
+                    Cell::Segment(faces) => {
+                        let [a, b] = faces.map(|face| {
+                            let mut point = [2 * x + 1, 2 * y + 1, 2 * t + 1];
+                            let axis = face / 2;
+                            point[axis] = (point[axis] - 1 + 2 * (face % 2)) % (2 * shape[axis]);
+                            point
+                        });
+                        starts.push(a);
+                        next.insert(a, b);
+                        incoming.insert(b);
+                    }
+                }
+            }
+        }
+    }
+    // Walk open paths first. Remaining segments belong to cycles, which
+    // start at the first unused segment in scan order.
+    let centre = |point: [usize; 3]| point.map(|c| c as f64 / 2.0);
+    for cycle in [false, true] {
+        for &start in &starts {
+            if incoming.contains(&start) != cycle || !next.contains_key(&start) {
+                continue;
+            }
+            let mut path = vec![centre(start)];
+            let mut at = start;
+            while let Some(to) = next.remove(&at) {
+                path.push(centre(to));
+                at = to;
+            }
+            result.paths.push(path);
+        }
+    }
+    Ok(result)
 }
 
 /// J₀ or J₂, by its series, and by Hankel's from where that loses digits: good to about 1e-11.

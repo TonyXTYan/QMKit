@@ -39,6 +39,83 @@ def likeness(vortices):
     return float(np.mean(sign[np.argmin(far, axis=1)] == sign))
 
 
+# Bits of a vertex index are x, y and time. Walk each face as seen from outside.
+_FACES = ((0, 4, 6, 2), (1, 3, 7, 5), (0, 1, 5, 4), (2, 6, 7, 3), (0, 2, 3, 1), (4, 5, 7, 6))
+
+
+def worldlines(phases, shape, periodic=False):
+    """Trace oriented vortex paths over a stack of phase images, x varying fastest.
+
+    Give principal phases in radians, marking undefined vertices with NaN.
+    Paths visit face centres in grid units. Multi-crossings and half-turns
+    interrupt them. No connection is inferred through a masked cell.
+    """
+    if np.shape(shape) != (3,) or any(isinstance(n, bool) or not isinstance(n, (int, np.integer)) or n < 2 for n in shape):
+        raise ValueError("shape needs three integer lengths of at least two")
+    if not isinstance(periodic, (bool, np.bool_)):
+        raise ValueError("periodic must be a boolean")
+    nx, ny, nt = map(int, shape)
+    if periodic and min(nx, ny) < 3:
+        raise ValueError("a periodic plane needs at least three points per axis")
+    data = np.asarray(phases)
+    if data.shape != (nx*ny*nt,) or data.dtype.kind not in "iuf":
+        raise ValueError("phases must be a flat array of real numbers")
+    data = data.astype(float, copy=False)
+    if np.any(np.abs(data) > math.pi):
+        raise ValueError("give one flat array of principal phases in radians or NaN")
+    data = data.reshape(nt, ny, nx)
+    edges, incoming, ambiguous, masked = {}, set(), [], []
+
+    def centre(x, y, t, face):
+        p = [x+.5, y+.5, t+.5]
+        axis, side = divmod(face, 2)
+        p[axis] += side-.5
+        if periodic and axis < 2:
+            p[axis] %= (nx, ny)[axis]
+        return tuple(p)
+
+    # Keep only two adjacent planes of working storage. Cancellation of
+    # the raw differences leaves the integer branch corrections alone.
+    for t in range(nt-1):
+        slab = data[t:t+2]
+        if periodic:
+            slab = np.pad(slab, ((0, 0), (0, 1), (0, 1)), mode="wrap")
+        v = [plane[j:j+slab.shape[1]-1, i:i+slab.shape[2]-1] for plane in slab for j in range(2) for i in range(2)]
+        hidden = np.logical_or.reduce([np.isnan(a) for a in v])
+        unsure = np.zeros_like(hidden)
+        winding = np.zeros((6, *hidden.shape), dtype=np.int8)
+        for k, face in enumerate(_FACES):
+            for a, b in zip(face, face[1:] + face[:1]):
+                d = v[b] - v[a]
+                unsure |= np.abs(np.abs(d)-math.pi) <= 1e-12
+                winding[k] += d < -math.pi
+                winding[k] -= d > math.pi
+        count = np.count_nonzero(winding, axis=0)
+        for y, x in zip(*np.nonzero(hidden | unsure | (count > 0))):
+            cell = (int(x), int(y), t)
+            if hidden[y, x]:
+                masked.append(list(cell))
+            elif unsure[y, x] or count[y, x] != 2:
+                ambiguous.append(list(cell))
+            else:
+                flux = winding[:, y, x]
+                start, end = centre(*cell, int(flux.argmin())), centre(*cell, int(flux.argmax()))
+                edges[start] = end
+                incoming.add(end)
+
+    paths = []
+    for loop in (False, True):
+        for point in list(edges):
+            if point not in edges or (not loop and point in incoming):
+                continue
+            path = [list(point)]
+            while point in edges:
+                point = edges.pop(point)
+                path.append(list(point))
+            paths.append(path)
+    return dict(paths=paths, ambiguous=ambiguous, masked=masked)
+
+
 def link(before, after, reach, period=None):
     """Link two lists from vortices(). Keep only sole candidates in both directions and count all candidates at each end."""
     if not 0 < reach < math.inf:

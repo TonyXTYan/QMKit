@@ -76,6 +76,98 @@ function link(before, after, reach::Real; period = nothing)
     return (; links, before = left, after = right)
 end
 
+# Number the eight corners from one, with x changing fastest, then y, then time.
+# Seen from outside the cell each of these loops goes anticlockwise.
+const FACES = ((1, 5, 7, 3), (2, 4, 8, 6), (1, 2, 6, 5), (3, 7, 8, 4), (1, 3, 4, 2), (5, 6, 8, 7))
+const NORMALS = ((-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1))
+
+# The raw phase differences around each face cancel. Count just the turns added to wrap them.
+function crossings(phase)
+    inward = outward = 0
+    for (i, face) in enumerate(FACES)
+        winding = 0
+        previous = phase[last(face)]
+        for vertex in face
+            d = phase[vertex] - previous
+            abs(abs(d) - π) <= 1e-12 && return nothing
+            winding += (d < -π) - (d > π)
+            previous = phase[vertex]
+        end
+        if winding == -1 && inward == 0
+            inward = i
+        elseif winding == 1 && outward == 0
+            outward = i
+        elseif winding != 0
+            return nothing  # several possible continuations
+        end
+    end
+    return inward, outward
+end
+
+"""
+    worldlines(phases, shape; periodic = false)
+
+Trace signed vortex lines across pictures of a plane. Supply a flat list of phases in radians
+from −π to π, with x changing fastest, then y, then time, and the three sample counts in that
+order. Use NaN where the phase is unknown. The periodic option wraps both spatial axes only.
+
+Return oriented paths through face centres and the lower corners of ambiguous and masked cells.
+All coordinates are in grid steps from zero. A positive vortex travels towards increasing time.
+A missing link can reflect sampling alone. Two pictures cannot reveal events between them.
+"""
+function worldlines(phases, shape; periodic = false)
+    periodic isa Bool || invalid("periodic must be true or false")
+    shape isa Union{Tuple,AbstractVector} && length(shape) == 3 && all(n -> n isa Integer && n >= 2, shape) ||
+        invalid("shape needs three integer sample counts of at least two")
+    phases isa Union{Tuple,AbstractVector} && prod(big, shape) == length(phases) ||
+        invalid("give one phase per vertex in a flat list")
+    nx, ny, nt = Int.(shape)
+    periodic && min(nx, ny) < 3 && invalid("a periodic plane needs at least three samples per axis")
+    all(p -> p isa Real && (isnan(p) || -π <= p <= π), phases) ||
+        invalid("each phase must be in [−π, π] or NaN")
+    values = phases isa Vector{Float64} ? phases : Float64.(phases)
+    ambiguous, masked = NTuple{3,Int}[], NTuple{3,Int}[]
+    point = NTuple{3,Float64}
+    next, incoming, order = Dict{point,point}(), Set{point}(), point[]
+    # Shared face centres have exact integer or half-integer coordinates.
+    function centre(x, y, t, i)
+        a, b, c = NORMALS[i]
+        u, v = x + (1 + a) / 2, y + (1 + b) / 2
+        return (periodic && u == nx ? 0.0 : u, periodic && v == ny ? 0.0 : v, t + (1 + c) / 2)
+    end
+    for t in 0:nt-2, y in 0:(periodic ? ny-1 : ny-2), x in 0:(periodic ? nx-1 : nx-2)
+        base = 1 + x + nx * (y + ny * t)
+        dx, dy, dt = x == nx - 1 ? 1 - nx : 1, y == ny - 1 ? nx * (1 - ny) : nx, nx * ny
+        offsets = (0, dx, dy, dx+dy, dt, dx+dt, dy+dt, dx+dy+dt)
+        phase = map(d -> values[base+d], offsets)
+        if any(isnan, phase)
+            push!(masked, (x, y, t))
+            continue
+        end
+        faces = crossings(phase)
+        if isnothing(faces)
+            push!(ambiguous, (x, y, t))
+        elseif first(faces) != 0
+            a, b = map(i -> centre(x, y, t, i), faces)
+            next[a] = b
+            push!(incoming, b)
+            push!(order, a)
+        end
+    end
+    # Visit open paths first. Every remaining segment belongs to a closed loop.
+    paths = Vector{point}[]
+    for closed in (false, true), start in order
+        !closed && start in incoming && continue
+        haskey(next, start) || continue
+        path = [start]
+        while haskey(next, last(path))
+            push!(path, pop!(next, last(path)))
+        end
+        push!(paths, path)
+    end
+    return (; paths, ambiguous, masked)
+end
+
 struct Gas{G<:Grid2D,T,A} <: Model
     grid::G
     g::T

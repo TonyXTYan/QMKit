@@ -345,6 +345,29 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
 
 (* A flat quantum fluid. *)
+VerificationTest[With[{p = Flatten[ConstantArray[{0, Pi/2, -Pi/2, Pi}, 3]]},
+    {FluidWorldlines[p, {2, 2, 3}]["paths"], FluidWorldlines[-p, {2, 2, 3}]["paths"]}],
+  With[{path = Table[{1/2, 1/2, t}, {t, 0, 2}]}, {{path}, {Reverse[path]}}], TestID -> "a vortex changes direction under conjugation"]
+VerificationTest[With[{loop = Flatten[Table[ArcTan[(x - 1)^2 + (t - 1)^2 - 1/2, y - 1/2], {t, 0, 2}, {y, 0, 1}, {x, 0, 2}]]},
+    FluidWorldlines[loop, {3, 2, 3}]["paths"]],
+  {{{1/2, 1/2, 1}, {1, 1/2, 1/2}, {3/2, 1/2, 1}, {1, 1/2, 3/2}, {1/2, 1/2, 1}}}, TestID -> "a pair between two empty pictures closes a loop"]
+VerificationTest[With[{pairs = Flatten[Table[ArcTan[(x - 1)^2 + t (2 - t) - 1/2, y - 1/2], {t, 0, 2}, {y, 0, 1}, {x, 0, 2}]]},
+    {FluidWorldlines[pairs, {3, 2, 3}]["paths"][[All, All, 3]], FluidWorldlines[Drop[pairs, {7, 12}], {3, 2, 2}]["paths"][[All, All, 3]]}],
+  {{{0, 1/2, 0}, {2, 3/2, 2}}, {{1, 0}, {0, 1}}}, TestID -> "missing the empty middle picture makes two pairs look like one"]
+VerificationTest[Module[{wave, lines},
+    wave = N[Flatten[Table[ArcTan[Sin[Pi (x - 1/4 + t/2)/2], Sin[Pi (y - 1/4)/2]], {t, 0, 1}, {y, 0, 3}, {x, 0, 3}]]];
+    lines = FluidWorldlines[wave, {4, 4, 2}, True];
+    {Length[lines["paths"]], First[lines["paths"]], lines["ambiguous"], lines["masked"]}],
+  {4, {{1/2, 1/2, 0}, {0, 1/2, 1/2}, {7/2, 1/2, 1}}, {}, {}}, TestID -> "a vortex passes through a periodic seam"]
+VerificationTest[With[{cube = {2, 2, 2}},
+    {FluidWorldlines[PadRight[{Pi - 10^-13}, 8], cube]["ambiguous"], FluidWorldlines[{0, 0, 0, 0, 2, -2, -2, 2}, cube]["ambiguous"],
+     Values[FluidWorldlines[PadRight[{Pi, Indeterminate}, 12], {3, 2, 2}]]}],
+  {{{0, 0, 0}}, {{0, 0, 0}}, {{}, {}, {{0, 0, 0}, {1, 0, 0}}}}, TestID -> "a half turn or four crossings leave a cell ambiguous, a missing phase masks it"]
+VerificationTest[With[{cube = {2, 2, 2}, p = ConstantArray[0, 8]},
+    {refused[FluidWorldlines[p, cube, True]], refused[FluidWorldlines[p, {2, 2, 2.}]], refused[FluidWorldlines[p, {1, 4, 2}]],
+     refused[FluidWorldlines[Rest[p], cube]], refused[FluidWorldlines[Partition[p, 4], cube]], refused[FluidWorldlines[PadRight[{Infinity}, 8], cube]],
+     refused[FluidWorldlines[PadRight[{Pi + 1/10}, 8], cube]]}],
+  ConstantArray[True, 7], TestID -> "worldlines require a sampled volume of principal phases"]
 VerificationTest[refused[FluidLink[{<|"x" -> 0, "y" -> 0, "sign" -> I|>}, {}, 1]], True,
   TestID -> "a vortex sign must be plus or minus one"]
 VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c},

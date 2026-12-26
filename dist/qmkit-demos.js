@@ -5509,7 +5509,77 @@ class Loop {
     return this.#waiting.length > this.delay ? this.#waiting.shift() : new Float64Array(size);
   }
 }
+
+// Right-handed boundary walks for x−, x+, y−, y+, t−, t+. The vertex bits are x, y and t.
+const vortexFaces = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+
+/** Trace signed paths on successive phase images, with x varying fastest and NaN at undefined vertices. */
+function worldlines(phases, shape, { periodic = false } = {}) {
+  if (typeof periodic !== "boolean") throw new RangeError("periodic must be a boolean");
+  if (shape?.length !== 3 || !Array.from(shape).every((n) => Number.isSafeInteger(n) && n >= 2)) throw new RangeError("shape needs three integer lengths of at least two");
+  const [nx, ny, nt] = shape;
+  if (periodic && Math.min(nx, ny) < 3) throw new RangeError("a periodic plane needs at least three points per axis");
+  if (phases?.length !== nx * ny * nt) throw new RangeError("give one phase per vertex");
+  for (const a of phases) if (typeof a !== "number" || Math.abs(a) > PI) throw new RangeError("give principal phases in radians or NaN");
+  const edges = new Map(), incoming = new Set(), paths = [], ambiguous = [], masked = [];
+  const v = new Float64Array(8);
+  function centre(x, y, t, face) {
+    const p = [x + 0.5, y + 0.5, t + 0.5];
+    const axis = face >> 1;
+    p[axis] += (face & 1) - 0.5;
+    if (periodic && axis < 2) p[axis] %= shape[axis];
+    return p;
+  }
+  for (let t = 0; t < nt - 1; t++) for (let y = 0; y < (periodic ? ny : ny - 1); y++) for (let x = 0; x < (periodic ? nx : nx - 1); x++) {
+    let hidden = false;
+    for (let i = 0; i < 8; i++) {
+      const col = (x + (i & 1)) % nx, row = (y + ((i >> 1) & 1)) % ny;
+      v[i] = phases[col + nx * (row + ny * (t + (i >> 2)))];
+      if (Number.isNaN(v[i])) hidden = true;
+    }
+    if (hidden) {
+      masked.push([x, y, t]);
+      continue;
+    }
+    let enter = -1, exit = -1, count = 0, unsure = false;
+    for (let f = 0; f < 6; f++) {
+      const face = vortexFaces[f];
+      let winding = 0;
+      for (let i = 0; i < 4; i++) {
+        const d = v[face[(i + 1) % 4]] - v[face[i]];
+        if (Math.abs(Math.abs(d) - PI) <= 1e-12) unsure = true;
+        // Raw differences telescope. Each wrap contributes an integer.
+        winding += d < -PI ? 1 : d > PI ? -1 : 0;
+      }
+      if (winding) count++;
+      if (winding < 0) enter = f;
+      if (winding > 0) exit = f;
+    }
+    if (unsure || count > 2) ambiguous.push([x, y, t]);
+    else if (count === 2) {
+      const a = centre(x, y, t, enter), b = centre(x, y, t, exit);
+      edges.set(a.join(), [a, b]);
+      incoming.add(b.join());
+    }
+  }
+  // Open paths start where no segment arrives. What remains is a set of cycles.
+  for (const loop of [false, true]) for (const [key, [point]] of edges) {
+    if (!loop && incoming.has(key)) continue;
+    const path = [point];
+    let at = key;
+    while (edges.has(at)) {
+      const next = edges.get(at)[1];
+      edges.delete(at);
+      path.push(next);
+      at = next.join();
+    }
+    paths.push(path);
+  }
+  return { paths, ambiguous, masked };
+}
+
 const fluid = Object.freeze({
+  worldlines,
   gas: (opts) => new Gas(opts),
   /** What a gas becomes that a trap with the angular frequency `omega` squeezes flat: `strength` is √(8π)·a/thickness, and `g` that times ħ²/m. */
   flat({ a, omega, m = 1, hbar = 1 }) {
@@ -8922,7 +8992,7 @@ const m_rust_qmkit_wasm_js_qmkit_wasm_js = (() => {
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 19;
+const ABI = 20;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -10155,6 +10225,18 @@ function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+    worldlines(phases, shape, { periodic = false } = {}) {
+      if (shape?.length !== 3 || !Array.from(shape).every(Number.isSafeInteger)) throw new RangeError("shape needs three integer lengths");
+      if (typeof periodic !== "boolean") throw new RangeError("periodic must be a boolean");
+      if (phases?.length !== shape[0] * shape[1] * shape[2]) throw new RangeError("give one phase per vertex");
+      for (const v of phases) if (typeof v !== "number") throw new RangeError("phases must be a flat list of numbers");
+      const v = call(OP.fluid, 17, shape, Number(periodic), phases);
+      let at = 2;
+      const triples = (n) => Array.from({ length: n }, () => [v[at++], v[at++], v[at++]]);
+      const ambiguous = triples(v[0]), masked = triples(v[1]), paths = [];
+      while (at < v.length) paths.push(triples(v[at++]));
+      return { paths, ambiguous, masked };
+    },
     link(before, after, { reach, period = null }) {
       if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
       const v = call(OP.fluid, 16, spots(before), spots(after), reach, period === null ? [0] : [1, period]);

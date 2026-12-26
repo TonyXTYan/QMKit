@@ -1011,6 +1011,43 @@ end
     @test_throws ArgumentError link([a], [], Inf)
 end
 
+@testset "vortex worldlines" begin
+    trace = qm.Fluid.worldlines
+    stationary = repeat([0, π/2, -π/2, π], 3)
+    path = [(0.5, 0.5, t) for t in 0:2]
+    @test trace(stationary, [2, 2, 3]).paths == [path]
+    @test trace(-stationary, (2, 2, 3)).paths == [reverse(path)]
+
+    # A pair appears and disappears between two empty pictures.
+    loop = [atan(y-0.5, (x-1)^2 + (t-1)^2 - 0.5) for t in 0:2 for y in 0:1 for x in 0:2]
+    @test trace(loop, (3, 2, 3)).paths ==
+        [[(0.5, 0.5, 1), (1, 0.5, 0.5), (1.5, 0.5, 1), (1, 0.5, 1.5), (0.5, 0.5, 1)]]
+    # Conversely, losing the empty middle picture makes two pairs look like one persistent pair.
+    pairs = [atan(y-0.5, (x-1)^2 + t*(2-t) - 0.5) for t in 0:2 for y in 0:1 for x in 0:2]
+    @test [last.(p) for p in trace(pairs, (3, 2, 3)).paths] == [[0, 0.5, 0], [2, 1.5, 2]]
+    @test [last.(p) for p in trace(pairs[[1:6; 13:18]], (3, 2, 2)).paths] == [[1, 0], [0, 1]]
+
+    wave = [atan(sinpi((y-0.25)/2), sinpi((x-0.25+0.5t)/2)) for t in 0:1 for y in 0:3 for x in 0:3]
+    seam = trace(wave, (4, 4, 2); periodic = true)
+    @test length(seam.paths) == 4 && isempty(seam.ambiguous) && isempty(seam.masked)
+    @test first(seam.paths) == [(0.5, 0.5, 0), (0, 0.5, 0.5), (3.5, 0.5, 1)]
+
+    cube = (2, 2, 2)
+    for p in ([π - 1e-13; zeros(7)], [0, 0, 0, 0, 2, -2, -2, 2])
+        unresolved = trace(p, cube)
+        @test isempty(unresolved.paths) && unresolved.ambiguous == [(0, 0, 0)]
+    end
+    missing_phase = trace([π; NaN; zeros(10)], (3, 2, 2))
+    @test isempty(missing_phase.ambiguous) && missing_phase.masked == [(0, 0, 0), (1, 0, 0)]
+    @test_throws ArgumentError trace(zeros(8), cube; periodic = true)
+    @test_throws ArgumentError trace(zeros(8), (2, 2, 2.0))
+    @test_throws ArgumentError trace(zeros(8), (1, 4, 2))
+    @test_throws ArgumentError trace(zeros(7), cube)
+    @test_throws ArgumentError trace(zeros(cube), cube)
+    @test_throws ArgumentError trace([Inf; zeros(7)], cube)
+    @test_throws ArgumentError trace([π + 0.1; zeros(7)], cube)
+end
+
 @testset "a flat quantum fluid" begin
     g = qm.Grid2D(n = 64, length = 64, center = (3, -5))
     gas = qm.Fluid.gas(g; g = 2, density = 0.5)

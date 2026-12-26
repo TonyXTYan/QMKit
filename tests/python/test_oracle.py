@@ -89,6 +89,14 @@ def _fluid(qm, name, p):
         return qm.fluid.flat(p["a"], p["omega"], p["m"], p["hbar"])[name[5:]]
     if name == "box":
         return qm.fluid.box(qm.Grid2D.periodic(p["n"], p["length"]), p["side"], p["height"], p["edge"])[tuple(p["at"])]
+    if name.startswith("worldlines."):
+        result = qm.fluid.worldlines(**p)
+        key = name.split(".")[1]
+        if key == "points":
+            return sum(map(len, result["paths"]))
+        if key == "dt":
+            return sum(path[-1][2] - path[0][2] for path in result["paths"])
+        return len(result[key])
     if name.startswith("link."):
         links = qm.fluid.link(**p)["links"]
         return len(links) if name == "link.count" else links[0][name[5:]]

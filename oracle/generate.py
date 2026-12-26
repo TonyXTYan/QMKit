@@ -624,6 +624,27 @@ def vortex_links():
 
 vortex_links()
 
+# The roots of x²+t²−0.4+i y lie on a circle in the x,t plane. Only the middle
+# sample cuts the circle, giving four crossings and a repeated starting point.
+# A straight unit vortex on three planes meets all three at the same position.
+def vortex_histories():
+    straight = [0, 1.4, -1.4, 3]
+    circle = [float(mp.arg(mp.mpc(x*x+t*t-mp.mpf("0.4"), y)))
+              for t in (-1, 0, 1) for y in (-.5, .5) for x in (-1, 0, 1)]
+    for shape, phases, n, points, dt, ambiguous in [
+        ([2, 2, 3], straight * 3, 1, 3, 2, 0),
+        ([2, 2, 3], [-v for v in straight] * 3, 1, 3, -2, 0),
+        ([3, 2, 3], circle, 1, 5, 0, 0),
+        # Reversing the sign on the second plane forces additional side crossings.
+        ([2, 2, 2], straight + [-v for v in straight], 0, 0, 0, 1),
+    ]:
+        p = dict(phases=phases, shape=shape, periodic=False)
+        for key, value in (("paths", n), ("points", points), ("dt", dt), ("ambiguous", ambiguous), ("masked", 0)):
+            add("fluid.worldlines." + key, p, value, 0, 0)
+
+
+vortex_histories()
+
 # --- damped cat states: amplitude damping applied to the density matrix in the number basis, not the closed form -------------
 def cat_rho(alpha, phase, kappa, omega, t, size=36):
     """ρ_mn(t) of N(|α⟩ + e^{iφ}|−α⟩), from the Kraus sum of a zero-temperature loss channel."""

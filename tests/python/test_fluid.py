@@ -282,6 +282,82 @@ def test_vortices_come_in_pairs_on_a_closed_sheet(qm):
         assert [v for v in found if v["x"] <= g.x[15]] == gas.vortices(smooth(g, seed, 2.0, 3) - 1, left)
 
 
+def test_worldlines_distinguish_a_pair_returning_from_a_pair_that_stayed(qm):
+    # x² − t² + 0.4 + i y vanishes at two points, then nowhere, then at two points again.
+    phases = [np.angle(x*x - t*t + .4 + 1j*y) for t in (-1, 0, 1) for y in (-.5, .5) for x in (-1, 0, 1)]
+    trace = qm.fluid.worldlines
+    assert trace(phases, (3, 2, 3)) == dict(ambiguous=[], masked=[], paths=[
+        [[1.5, .5, 0], [1, .5, .5], [.5, .5, 0]],
+        [[.5, .5, 2], [1, .5, 1.5], [1.5, .5, 2]],
+    ])
+    # Removing the middle frame leaves two apparently persistent vortices of opposite signs.
+    assert trace(phases[:6] + phases[-6:], (3, 2, 2))["paths"] == [
+        [[.5, .5, 1], [.5, .5, 0]], [[1.5, .5, 0], [1.5, .5, 1]],
+    ]
+    circle = [np.angle(x*x + t*t - .4 + 1j*y) for t in (-1, 0, 1) for y in (-.5, .5) for x in (-1, 0, 1)]
+    assert trace(circle, (3, 2, 3))["paths"] == [[[.5, .5, 1], [1, .5, .5], [1.5, .5, 1], [1, .5, 1.5], [.5, .5, 1]]]
+    assert trace(circle[:6] + circle[-6:], (3, 2, 2))["paths"] == []
+
+
+def test_worldlines_follow_the_zeros_of_an_exact_free_schrodinger_wave(qm):
+    # In units m = ħ = 1, the two standing waves have energy k²/2. A boost by k
+    # translates both by kt and adds another k²/2 to their common phase rate.
+    n, length, frames = 32, 8, 13
+    dx, k = length/n, 2*np.pi/length
+    y, x = np.mgrid[:n, :n]*dx
+    t = np.arange(frames)[:, None, None]*dx/(2*k)
+    psi = np.exp(1j*(k*x - k*k*t)) * (np.sin(k*(x + 1.25*dx - k*t)) + 1j*np.sin(k*(y - .25*dx)))
+    result = qm.fluid.worldlines(np.angle(psi).ravel(), (n, n, frames), periodic=True)
+    assert result["ambiguous"] == result["masked"] == []
+    assert len(result["paths"]) == 4
+    # The two sine zeros on each axis yield four paths. On each plane the
+    # containing square is known, including when x crosses the periodic seam.
+    crossings = set()
+    for path in result["paths"]:
+        sign = np.sign(path[-1][2] - path[0][2])
+        points = [(x, y, t) for x, y, t in path if float(t).is_integer()]
+        assert len(points) == frames
+        crossings.update((x, y, t, sign) for x, y, t in points)
+    assert crossings == {
+        (math.floor((-1.25 + i*n/2 + t/2) % n) + .5, j*n/2 + .5, t, (-1)**(i+j))
+        for i in range(2) for j in range(2) for t in range(frames)
+    }
+
+
+def test_worldlines_cross_a_periodic_seam_without_splitting_or_wrapping_time(qm):
+    x = np.arange(8)
+    psi = [np.sin(2*np.pi*(x-s)/8) + 1j*np.sin(2*np.pi*(x[:, None]-.5)/8) for s in (-.5, .5, 1.5)]
+    result = qm.fluid.worldlines(np.angle(psi).ravel(), [8, 8, 3], periodic=True)
+    assert result["ambiguous"] == result["masked"] == []
+    paths = result["paths"]
+    assert len(paths) == 4 and all(len(path) == 5 for path in paths)
+    assert paths[0] == [[7.5, .5, 0], [0, .5, .5], [.5, .5, 1], [1, .5, 1.5], [1.5, .5, 2]]
+    assert [p[-1][2]-p[0][2] for p in paths] == [2, 2, -2, -2]
+
+
+def test_worldlines_stop_at_masks_half_turns_and_multiple_crossings(qm):
+    trace = qm.fluid.worldlines
+    plane = [0, 1.4, -1.4, 3]
+    result = trace(plane*2 + [np.nan, math.pi, 0, 0] + plane*2, (2, 2, 5))
+    assert result == dict(ambiguous=[], masked=[[0, 0, 1], [0, 0, 2]], paths=[
+        [[.5, .5, 0], [.5, .5, 1]], [[.5, .5, 3], [.5, .5, 4]],
+    ])
+    # Three entrances and three exits, with no half turn anywhere on the cube.
+    six = np.array([0, 0, 1, -2, -2, 2, 1, -1]) * (2*math.pi/5)
+    for phases in ([0]*7 + [math.pi - 5e-13], plane + [-v for v in plane], six):
+        assert trace(phases, (2, 2, 2)) == dict(paths=[], masked=[], ambiguous=[[0, 0, 0]])
+    assert trace([0]*7 + [math.pi - 2e-12], (2, 2, 2))["ambiguous"] == []
+    for bad in (math.inf, -3.15, None, 1j, "1"):
+        with pytest.raises(ValueError):
+            trace([0]*7 + [bad], (2, 2, 2))
+    for shape in (None, (2, 2), (4, 2, 1), (3, 2, 2), (2., 2, 2)):
+        with pytest.raises(ValueError):
+            trace(plane*2, shape)
+    for periodic in (True, 1):
+        with pytest.raises(ValueError):
+            trace(plane*2, (2, 2, 2), periodic)
+
+
 def test_link_follows_zeros_of_a_translated_periodic_wave(qm):
     g = qm.Grid2D.periodic((32, 32), (8, 16))
     gas = qm.fluid.gas(g)

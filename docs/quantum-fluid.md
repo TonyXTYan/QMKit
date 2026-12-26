@@ -500,6 +500,61 @@ Only vortices of the same sign count as candidates. A link needs exactly one cho
 Stop when a link is missing. A vortex may have crossed a mask or travelled too far. Two frames alone cannot establish that a vortex appeared or disappeared, and a new vortex close to an old one can fool the test.
 Choose the time between pictures so that even the fastest expected motion, with room for position errors, fits within `reach` and is short compared with the spacing between vortices of the same sign.
 
+### Can a pair vanish between pictures?
+
+A field with two identical end pictures makes a useful test. Take $\psi(x,y,t)=x^2-t^2+0.4+i y$. At $t=-1$ and $t=1$ its zeros are at $x=\pm\sqrt{0.6}$, $y=0$.
+At $t=0$ there are none. The pair meets at $t=-\sqrt{0.4}$ and a new pair appears at $t=\sqrt{0.4}$. This field is a test of sampling. It need not solve an equation of motion.
+
+Give `worldlines` the phases on three planes. Vary $x$ first, then $y$, then time. The first path starts and ends on the first plane, the second on the last.
+
+```python
+import numpy as np
+phases = [np.angle(x*x - t*t + 0.4 + 1j*y) for t in (-1, 0, 1) for y in (-0.5, 0.5) for x in (-1, 0, 1)]
+paths = qm.fluid.worldlines(phases, (3, 2, 3))["paths"]
+[point[2] for point in paths[0]]                  # [0, 0.5, 0]
+[point[2] for point in paths[1]]                  # [2, 1.5, 2]
+```
+
+```js
+const phases = [-1, 0, 1].flatMap(t => [-0.5, 0.5].flatMap(y => [-1, 0, 1].map(x => Math.atan2(y, x*x - t*t + 0.4))));
+const paths = qm.fluid.worldlines(phases, [3, 2, 3]).paths;
+paths[0].map(p => p[2]);                           // [0, 0.5, 0]
+paths[1].map(p => p[2]);                           // [2, 1.5, 2]
+```
+
+```julia
+phases = [angle(x*x - t*t + 0.4 + im*y) for t in (-1, 0, 1) for y in (-0.5, 0.5) for x in (-1, 0, 1)]
+paths = qm.Fluid.worldlines(phases, (3, 2, 3)).paths
+[p[3] for p in paths[1]]                          # [0, 0.5, 0]
+[p[3] for p in paths[2]]                          # [2, 1.5, 2]
+```
+
+```wl
+phases = Flatten[Table[Arg[x^2 - t^2 + 0.4 + I y], {t, -1, 1}, {y, {-0.5, 0.5}}, {x, -1, 1}]];
+paths = FluidWorldlines[phases, {3, 2, 3}]["paths"];
+paths[[1, All, 3]]                                (* {0, 0.5, 0} *)
+paths[[2, All, 3]]                                (* {2, 1.5, 2} *)
+```
+
+Each point is a face centre in grid steps. Here a time coordinate of 0.5 means halfway between the first two pictures. It locates a time interval, with no claim to the exact instant of contact.
+Drop the middle picture and both paths run straight across the gap. The same samples would fit two stationary vortices. Try changing the number of pictures in `examples/worldlines.html`.
+
+The reason a path can turn back in time is that a positive vortex travels along the path and a negative vortex against it. Count windings on all six faces of a cell, including its four sides.
+Each edge occurs twice with opposite directions, so the six windings sum to zero when the shorter turn on each edge is well defined. With two crossings there is one way to join them.
+With four or six, several pairings fit. Such cells and those with an edge too close to a half turn are listed in `ambiguous`.
+
+Mark a missing phase, including a zero of the field on a sample point, with NaN (`Indeterminate` in Wolfram) before tracing. This interrupts the paths at every cell in `masked`.
+For a stack of NumPy fields with axes $(t,x,y)$, swap the last two axes before flattening. Multiply the resulting coordinates by the grid spacings and add the origin to obtain physical positions and times.
+Check a finer sample whenever possible. Even a perfectly balanced set of crossings may miss an entire loop.
+
+A second test uses an exact solution of the free Schrödinger equation with $m=\hbar=1$. Choose $k=2\pi/L$ on a square of side $L$. A boost translates a pair of standing waves,
+
+```math
+\psi=e^{i(kx-k^2t)} \left[\sin(k(x-x_0-kt))+i\sin(k(y-y_0))\right].
+```
+
+Its four zeros move at speed $k$. Adjacent zeros have opposite signs. The [test](../tests/python/test_fluid.py) checks the occupied square and sign at every sample, including across a periodic edge.
+
 ### Vortices and the loop
 
 Now a small box of the fluid with a pair of vortices, and a loop that takes the long sound out. `evolve2d` takes the steps, with `g`, and `potential` gives the same steps in another potential:

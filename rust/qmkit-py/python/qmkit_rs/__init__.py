@@ -1950,6 +1950,27 @@ class _Fluid:
         return _one("fluid", 2, _listed(vortices))
 
     @staticmethod
+    def worldlines(phases, shape, periodic=False):
+        if np.shape(shape) != (3,) or any(isinstance(n, bool) or not isinstance(n, (int, np.integer)) for n in shape):
+            raise ValueError("shape needs three integer lengths")
+        if not isinstance(periodic, (bool, np.bool_)):
+            raise ValueError("periodic must be a boolean")
+        phase = np.asarray(phases)
+        if phase.ndim != 1 or phase.dtype.kind not in "iuf":
+            raise ValueError("phases must be a flat list of numbers")
+        v = _call("fluid", 17, shape, periodic, phase)
+        stop = 2 + 3 * int(v[0])
+        at = stop + 3 * int(v[1])
+        ambiguous = v[2:stop].astype(int).reshape(-1, 3).tolist()
+        masked = v[stop:at].astype(int).reshape(-1, 3).tolist()
+        paths = []
+        while at < len(v):
+            stop = at + 1 + 3 * int(v[at])
+            paths.append(v[at+1:stop].reshape(-1, 3).tolist())
+            at = stop
+        return dict(paths=paths, ambiguous=ambiguous, masked=masked)
+
+    @staticmethod
     def link(before, after, reach, period=None):
         if period is not None and np.shape(period) != (2,):
             raise ValueError("period needs two lengths")

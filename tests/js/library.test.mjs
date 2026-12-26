@@ -124,6 +124,12 @@ function watched(qm, name, p) {
 function ofFluid(qm, name, p) {
   const [head, more] = name.split(".");
   if (head === "flat") return qm.fluid.flat(p)[more];
+  if (head === "worldlines") {
+    const result = qm.fluid.worldlines(p.phases, p.shape, p);
+    if (more === "points") return result.paths.reduce((n, path) => n + path.length, 0);
+    if (more === "dt") return result.paths.reduce((dt, path) => dt + path.at(-1)[2] - path[0][2], 0);
+    return result[more].length;
+  }
   if (head === "link") {
     const { links } = qm.fluid.link(p.before, p.after, p);
     return more === "count" ? links.length : links[0][more];
@@ -1717,6 +1723,37 @@ for (const name of wanted) {
       () => fourier({ hbar: 0 }), () => fourier({ factor: -1 }), () => fourier({ factor: NaN }), () => fourier({ scale: 0 }), () => infiniteWell({ size: 1, layout: "left" }), () => infiniteWell({ size: 0 }), () => finiteWell({ V0: 1, size: 1, zero: "top" }), () => rim.energy(99)]) {
       assert.throws(bad, RangeError);
     }
+  });
+
+  test(`${name}: vortex worldlines resolve a transient pair when the middle frame is kept`, () => {
+    const { worldlines } = qm.fluid;
+    const circle = [-1, 0, 1].flatMap(t => [-0.5, 0.5].flatMap(y => [-1, 0, 1].map(x => Math.atan2(y, x*x + t*t - 0.4))));
+    assert.deepEqual(worldlines(circle, [3, 2, 3]), { ambiguous: [], masked: [], paths: [
+      [[0.5, 0.5, 1], [1, 0.5, 0.5], [1.5, 0.5, 1], [1, 0.5, 1.5], [0.5, 0.5, 1]],
+    ] });
+    assert.deepEqual(worldlines([...circle.slice(0, 6), ...circle.slice(-6)], [3, 2, 2]).paths, []);
+    const seam = Float64Array.from({ length: 8 * 8 * 3 }, (_, i) =>
+      Math.atan2(Math.sin(Math.PI * ((i >> 3) % 8 - 0.5) / 4), Math.sin(Math.PI * (i % 8 - (i >> 6) + 0.5) / 4)));
+    const { paths, ambiguous, masked } = worldlines(seam, [8, 8, 3], { periodic: true });
+    assert.deepEqual([ambiguous, masked], [[], []]);
+    assert.deepEqual(paths[0], [[7.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0.5, 1], [1, 0.5, 1.5], [1.5, 0.5, 2]]);
+    assert.deepEqual(paths.map(p => p.at(-1)[2] - p[0][2]), [2, 2, -2, -2]);
+  });
+
+  test(`${name}: worldlines leave uncertain cells open and reject malformed grids`, () => {
+    const { worldlines } = qm.fluid, plane = [0, 1.4, -1.4, 3], shape = [2, 2, 2];
+    const result = worldlines([...plane, ...plane, NaN, Math.PI, 0, 0, ...plane, ...plane], [2, 2, 5]);
+    assert.deepEqual(result, { ambiguous: [], masked: [[0, 0, 1], [0, 0, 2]], paths: [
+      [[0.5, 0.5, 0], [0.5, 0.5, 1]], [[0.5, 0.5, 3], [0.5, 0.5, 4]],
+    ] });
+    const seven = Array(7).fill(0);
+    for (const phases of [[...seven, Math.PI - 5e-13], [...plane, ...plane.map(x => -x)]]) {
+      assert.deepEqual(worldlines(phases, shape), { paths: [], masked: [], ambiguous: [[0, 0, 0]] });
+    }
+    assert.deepEqual(worldlines([...seven, Math.PI - 2e-12], shape).ambiguous, []);
+    for (const bad of [Infinity, -3.15, null, "1"]) assert.throws(() => worldlines([...seven, bad], shape), RangeError);
+    for (const bad of [null, [2, 2], [4, 2, 1], [3, 2, 2], [2.5, 2, 2]]) assert.throws(() => worldlines([...plane, ...plane], bad), RangeError);
+    for (const periodic of [true, 1]) assert.throws(() => worldlines([...plane, ...plane], shape, { periodic }), RangeError);
   });
 
   test(`${name}: vortex links need a single choice in both directions`, () => {

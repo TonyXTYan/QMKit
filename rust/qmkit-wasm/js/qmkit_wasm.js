@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 19;
+const ABI = 20;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -1262,6 +1262,18 @@ export function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+    worldlines(phases, shape, { periodic = false } = {}) {
+      if (shape?.length !== 3 || !Array.from(shape).every(Number.isSafeInteger)) throw new RangeError("shape needs three integer lengths");
+      if (typeof periodic !== "boolean") throw new RangeError("periodic must be a boolean");
+      if (phases?.length !== shape[0] * shape[1] * shape[2]) throw new RangeError("give one phase per vertex");
+      for (const v of phases) if (typeof v !== "number") throw new RangeError("phases must be a flat list of numbers");
+      const v = call(OP.fluid, 17, shape, Number(periodic), phases);
+      let at = 2;
+      const triples = (n) => Array.from({ length: n }, () => [v[at++], v[at++], v[at++]]);
+      const ambiguous = triples(v[0]), masked = triples(v[1]), paths = [];
+      while (at < v.length) paths.push(triples(v[at++]));
+      return { paths, ambiguous, masked };
+    },
     link(before, after, { reach, period = null }) {
       if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
       const v = call(OP.fluid, 16, spots(before), spots(after), reach, period === null ? [0] : [1, period]);

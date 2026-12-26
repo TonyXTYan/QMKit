@@ -41,6 +41,47 @@ define[FluidLink, {"before", "after", "reach", "period" -> None},
     links = Select[Flatten[singles], left[[#i]] == 1 && right[[#j]] == 1 &];
     <|"links" -> links, "before" -> left, "after" -> right|>] &]
 
+define[FluidWorldlines, {"phases", "shape", "periodic" -> False},
+  "oriented vortex paths through face centres and the lower corners of ambiguous and masked cells, in grid steps from zero. Give a flat list of phases from -Pi to Pi or Indeterminate, with x changing fastest, then y, then time. Only the spatial axes wrap.",
+  Module[{p = #phases, shape = #shape, periodic = #periodic, nx, ny, nt, faces, normals, centre, node, base, dx, dy, dt,
+      phase, deltas, turns, a, b, next = <||>, incoming = <||>, issues, order, paths, path, k},
+    If[!MemberQ[{True, False}, periodic], refuse["periodic must be True or False"]];
+    If[!MatchQ[shape, {_Integer, _Integer, _Integer}] || Min[shape] < 2, refuse["shape needs three integer sample counts of at least two"]];
+    {nx, ny, nt} = shape;
+    If[periodic && Min[nx, ny] < 3, refuse["a periodic plane needs at least three samples per axis"]];
+    If[!ListQ[p] || Length[p] != nx ny nt || !AllTrue[p, # === Indeterminate || (NumericQ[#] && TrueQ[-Pi <= # <= Pi]) &],
+      refuse["give one phase from -Pi to Pi or Indeterminate per vertex in a flat list"]];
+    (* Outward loops around the six faces. A shared centre is an exact key, including at a periodic seam. *)
+    faces = {{1, 5, 7, 3}, {2, 4, 8, 6}, {1, 2, 6, 5}, {3, 7, 8, 4}, {1, 3, 4, 2}, {5, 6, 8, 7}};
+    normals = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
+    node[origin_, i_] := With[{r = origin + (1 + normals[[i]])/2},
+      If[periodic, centre[Mod[r[[1]], nx], Mod[r[[2]], ny], r[[3]]], centre @@ r]];
+    dt = nx ny;
+    issues = Reap[Do[
+      base = 1 + x + nx (y + ny t);
+      dx = If[x == nx - 1, 1 - nx, 1]; dy = If[y == ny - 1, nx (1 - ny), nx];
+      phase = p[[base + {0, dx, dy, dx + dy, dt, dx + dt, dy + dt, dx + dy + dt}]];
+      If[MemberQ[phase, Indeterminate], Sow[{x, y, t}, "masked"]; Continue[]];
+      deltas = (RotateLeft[#] - # &) /@ (phase[[#]] & /@ faces);
+      If[Min[Abs[Abs[Flatten[deltas]] - Pi]] <= 10^-12, Sow[{x, y, t}, "ambiguous"]; Continue[]];
+      (* Raw increments sum to zero on a face. Only the wrapping corrections contribute. *)
+      turns = -Total[Round[deltas/(2 Pi)], {2}];
+      If[Total[Abs[turns]] > 2, Sow[{x, y, t}, "ambiguous"]; Continue[]];
+      If[MemberQ[turns, 1],
+        {a, b} = node[{x, y, t}, First[FirstPosition[turns, #]]] & /@ {-1, 1};
+        AssociateTo[next, a -> b]; AssociateTo[incoming, b -> True]],
+      {t, 0, nt - 2}, {y, 0, ny - If[periodic, 1, 2]}, {x, 0, nx - If[periodic, 1, 2]}], _, Rule][[2]];
+    issues = Association @@ issues;
+    (* Start at free ends first, then close each remaining loop in cell order. *)
+    order = Keys[next];
+    paths = Reap[Do[
+      If[(!closed && KeyExistsQ[incoming, start]) || !KeyExistsQ[next, start], Continue[]];
+      k = start;
+      path = Reap[Sow[List @@ k];
+        While[KeyExistsQ[next, k], b = next[k]; KeyDropFrom[next, k]; k = b; Sow[List @@ k]]][[2, 1]];
+      Sow[path], {closed, {False, True}}, {start, order}]][[2]];
+    <|"paths" -> Flatten[paths, 1], "ambiguous" -> Lookup[issues, "ambiguous", {}], "masked" -> Lookup[issues, "masked", {}]|>] &]
+
 defineObject[FluidGas, {"grid", "g" -> 1, "density" -> 1, Splice[masses]},
   "a flat quantum fluid of the usual density, whose atoms push on each other with g |psi|^2: mu, healing, speed of sound and longest_step, and what it can be asked.",
   Module[{p = #, grid = #grid, mu, kx, ky, still, turn, dt},
