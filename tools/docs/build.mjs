@@ -60,6 +60,7 @@ export const CONTENTS = [
     ["interpretations", "docs/interpretations.md", "Four stories of one slit"],
     ["collapse", "docs/collapse.md", "Quantum or collapse"],
     ["epr", "docs/epr.md", "The EPR argument of 1935"],
+    ["laser-cooling", "docs/laser-cooling.md", "Laser cooling"],
     ["quantum-pool", "docs/quantum-pool.md", "Quantum pool"],
     ["gate-noughts", "docs/gate-noughts.md", "Noughts and gates"],
     ["gravity-entanglement", "docs/gravity-entanglement.md", "Entangled by gravity"],
