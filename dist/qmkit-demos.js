@@ -49733,7 +49733,7 @@ const it_ = define({
   thumb: { from: 0, to: 0.99, params: { send: "cat" }, seconds: 9, hold: 1.2, width: 640 },
   line: "Send a qubit, half of an entangled pair or a whole cat, with shared pairs and a few bits.",
   params: {
-    send: choice("What is sent", [["qubit", "One qubit"], ["half", "Half a pair"], ["swap", "Swapping"], ["cat", "A cat"]], "qubit"),
+    send: choice("What is sent", [["qubit", "Qubit"], ["half", "Half a pair"], ["swap", "Swap"], ["cat", "Cat"]], "qubit"),
     tilt: range("Tilt of Alice's arrow", [0, 180, 5], 60, { text: (v) => `${Math.round(v)}°`, when: one }),
     turn: range("Its phase", [0, 355, 5], 130, { text: (v) => `${Math.round(v)}°`, when: one }),
     quality: range(({ send }) => ({ swap: "Quality of both pairs", cat: "Quality of each pair" })[send] ?? "Quality of the shared pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
@@ -49767,7 +49767,7 @@ const it_ = define({
       home: () => ({ yaw: 2.6, pitch: 0.3 }),
       low: -1.2,
       high: 1.2,
-      label: "One qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both. A cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Half a pair, and swapping: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
+      label: "Qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both. Cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Half a pair, and swap: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
     }),
     chart: canvas((c, state) => KINDS[state.params.send].chart(c, state), { label: "How well the state arrives, or how much entanglement does, against the quality of the pairs, with the best that works without any" }),
   },
