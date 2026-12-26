@@ -106,6 +106,9 @@ import QMKitChecks.Pins
 import QMKitChecks.Plain
 import QMKitChecks.Polarisation
 import QMKitChecks.Polylog
+import QMKitChecks.Pool
+import QMKitChecks.PoolOdds
+import QMKitChecks.PoolWaves
 import QMKitChecks.Pulling
 import QMKitChecks.PumpIndex
 import QMKitChecks.PumpMesh
