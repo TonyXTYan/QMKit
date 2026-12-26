@@ -17618,8 +17618,8 @@ const RUBIDIUM = { mass: 86.909, density: 1530, time: 0.5 };
 RUBIDIUM.apart = ((4 * PI) / 780.241e-9) * (HBAR / (RUBIDIUM.mass * U)) * 0.25;
 const RUBIDIUM_MOST = 1.27e-5 * RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, 1e-5);
 
-/** The highest frequency in XENONnT's search, 140 keV. It fitted the spectrum of white noise from 1 keV up to there, so for noise that fades its limit holds for certain only when all
- *  of that range is taken to be as weak as this end. A fit of the faded spectrum itself would rule out more. */
+/** The highest frequency in XENONnT's search, 140 keV. It fitted the spectrum of white noise from 1 keV up to there, so for noise that fades this endpoint attenuation gives a sensitivity estimate using the weakest signal factor in the band.
+ *  The changed spectral shape requires a new likelihood fit to establish a confidence limit. */
 const XRAY = 140e3 / 4.135667696e-15;
 const HEAT = { limit: 3.1e-11 / 1e-14, sound: 3000 }; // s⁻¹ m⁻², and m/s in copper
 /** How much of the noise a crystal takes up as sound waves, whose wavelength is about r_C (arXiv:1805.10100, eq. 23). */
@@ -17647,7 +17647,7 @@ const LIMITS = [
   { id: "rubidium", name: "Rubidium", source: "Zhu et al., arXiv:2605.26860, May 2026, a preprint", fringes: true,
     most: (rc) => RUBIDIUM_MOST / (RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, rc)) },
 ];
-/** Which of them rule out this pair of numbers. */
+/** Which displayed curves are exceeded, including the illustrative X-ray curve for finite cutoffs. */
 const ruledOut = ({ rate, rc, cutoff }) => LIMITS.filter(({ most }) => rate > most(rc, cutoff));
 
 /**
@@ -17846,13 +17846,14 @@ function story(f, p) {
     : collapse > 0.98 * quantum ? "The two screens look the same: for this mass and this flight, the collapse is too slow to matter. Raise the mass."
       : collapse < 0.02 * quantum ? "Quantum mechanics keeps its fringes. The collapse has localised every particle on one path or the other, and only an even spread is left."
         : "The same particles, with the same luck. Quantum mechanics keeps its fringes, and the collapse has blurred some of them away.";
-  const { out } = f;
+  const estimatedXray = p.noise !== "white" && f.out.includes("xray");
+  const out = f.out.filter((id) => !estimatedXray || id !== "xray");
   const seenOut = out.filter((id) => id !== "xray");
   const verdict = f.weak && !out.length ? "This collapse is so weak that a speck just large enough to see could stay in two places for longer than a blink, so it would not do what the theory was made for."
-    : !out.length ? "No experiment here rules this collapse out."
+    : !out.length ? "No established limit displayed here rules this collapse out under the chosen assumptions."
       : !seenOut.length ? `Only ${SAID.xray} rules this collapse out${p.noise === "white" ? ", and only if its noise is white up to the frequencies of X-rays" : ""}.`
         : `${list(out.map((id) => SAID[id])).replace(/^./, (c) => c.toUpperCase())} ${out.length > 1 || /s$/.test(SAID[out[0]]) ? "rule" : "rules"} this collapse out.`;
-  return `${fringes} ${verdict}`;
+  return `${fringes} ${verdict}${estimatedXray ? " The illustrative finite-cutoff X-ray curve is exceeded; a new spectral fit is needed for a confidence exclusion." : ""}`;
 }
 
 // --- the lab ------------------------------------------------------------------------------------------------------------------------------
@@ -17888,14 +17889,14 @@ const it_ = define({
   shape: "tall",
   backends: ["js"],
   simulate: (p, { random }) => new Flights(p, { random }),
-  readings: ({ n, contrast, seen: { quantum, collapse }, loss, radius, power: grows, hits, notices, out }) => ({
+  readings: ({ n, contrast, seen: { quantum, collapse }, loss, radius, power: grows, hits, notices, out }, p) => ({
     n, quantum: contrast.quantum, collapse: contrast.collapse, seenQuantum: quantum.contrast, seenCollapse: collapse.contrast, error: collapse.error,
-    exponent: loss, radius, grows, hits, notices, ruledOutBy: out,
+    exponent: loss, radius, grows, hits, notices, ruledOutBy: out.filter((id) => p.noise === "white" || id !== "xray"),
   }),
 
   pictures: {
     stage: canvas(draw, {
-      label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with the parts that experiments have ruled out. A cross on the map marks the collapse in use. The arrow keys move it.",
+      label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with experimental limits and illustrative estimates. A cross on the map marks the collapse in use. The arrow keys move it.",
       hand: {
         scroll: true,
         down: (at, state, view) => pick(at, state, view),
@@ -17914,7 +17915,7 @@ const it_ = define({
     STORY,
     "Quantum mechanics has no size at which it stops. Theories of collapse add one: a faint noise everywhere, which picks one place for anything heavy enough. The best known is CSL, continuous spontaneous localisation. It makes other predictions than quantum mechanics, so experiments can find it or rule it out.",
     "Many worlds and Copenhagen are not compared here, because they cannot be. They are two readings of the same equations and predict the same numbers in every experiment.",
-    "On the map, whatever lies above a line is ruled out by that experiment. Press on the map to try another collapse. The dashed line is what the flight on the left could still notice.",
+    "On the map, being above a published-model limit excludes that collapse under its assumptions. For finite cutoffs the X-ray curve is only a sensitivity estimate, not a confidence exclusion. Press on the map to try another collapse. The dashed line is what the flight on the left could still notice.",
   ],
   tell: (f, p) => {
     const { quantum, collapse } = f.contrast;
@@ -17925,7 +17926,8 @@ const it_ = define({
       figure: [percent(collapse), `contrast with collapse, ${percent(quantum)} without`],
       key: "What is left of the fringes for particles from 1 to 10¹² u, on the same flight. Solid: quantum mechanics. Coloured: with collapse.",
       rows: [
-        ["Ruled out by", f.out.length ? f.out.map(nameOf).join(", ") : "none of these"],
+        ["Ruled out by", f.out.filter((id) => p.noise === "white" || id !== "xray").map(nameOf).join(", ") || "none of these"],
+        ...(p.noise !== "white" ? [["X-ray sensitivity estimate", f.out.includes("xray") ? "curve exceeded; not a confidence exclusion" : "curve not exceeded"]] : []),
         ["Seen in these particles", f.n < 20 ? "too few yet" : `${percent(f.seen.collapse.contrast)} with collapse, ${percent(f.seen.quantum.contrast)} without, ± ${(100 * f.seen.collapse.error).toFixed(1)}`],
         ["Particles to notice the loss, 5σ", apart < 1e15 ? `about ${apart < 1e6 ? count(max(Number(apart.toPrecision(2)), 10)) : sci(apart)}` : "out of reach"],
         ["Smallest λ this flight would notice", `${sci(f.notices)} a second`],
@@ -17939,13 +17941,13 @@ const it_ = define({
   notes: [
     ["The model", "CSL with a coupling to mass. A body of mass m, in u, that is in two places Δ apart loses its coherence at the rate λm²[1 − exp(−Δ²/4r_C²)] while it is small against r_C. The paths move apart evenly and come back, so for a flight of time T the contrast is left at exp(−λm²T[1 − √π erf(x)/2x]) with x = Δ/2r_C. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
     ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as m². Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as m. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
-    ["Collapse or ordinary decoherence?", "Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass and no longer with the distance once that is past r_C. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out."],
+    ["Collapse or ordinary decoherence?", "Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass for a body much smaller than r_C and saturating at separations well beyond r_C for that body. Larger bodies follow the size-dependent scaling above. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out."],
     ["What each line rules out", "Most are at 95% confidence. LISA Pathfinder's put all the noise that it measured down to collapse, and those from heat and rubidium are what their authors allow at most. Fringes test the collapse itself: 7,000-atom sodium clusters (Nature 649, 866, 2026) and rubidium atoms 3 mm apart (arXiv:2605.26860, a preprint). The others look for its side effect, a random push on everything: LISA Pathfinder's cubes in free fall (New Journal of Physics 20, 083022, and arXiv:2501.08971 for their rotation), a layered weight on a cold cantilever (Physical Review Letters 125, 100404), a cloud of atoms at 50 pK (Physica A 462, 764), metals near absolute zero that do not warm up (Physical Review A 97, 052119), and X-rays that pushed charges would give off (XENONnT, arXiv:2506.05507). Read on 25 December 2026. LIGO's and other pendulums' limits lie above LISA Pathfinder's all over this map."],
-    ["White or not", "The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about 10¹⁰ Hz. The search for X-rays listens from 2·10¹⁷ to 3·10¹⁹ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. For a cutoff up there its line is drawn on the safe side, as if all of that range were as faint as its upper end. A search for the faded spectrum itself would rule out more. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as 1/(1 + f²/f_c²). The published treatment of molecules in a beam holds for cutoffs well over 10¹³ Hz."],
+    ["White or not", "The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about 10¹⁰ Hz. The search for X-rays listens from 2·10¹⁷ to 3·10¹⁹ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. For a finite cutoff the line is illustrative: it treats all of that range as faint as its upper end. A new fit to the changed spectrum is needed to establish a confidence limit, which need not be stronger than this estimate. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as 1/(1 + f²/f_c²). The published treatment of molecules in a beam holds for cutoffs well over 10¹³ Hz."],
     ["What else could change them", "A noise field with a temperature of its own would also take energy away. If it is cold, that weakens the limits from heat and from pushes. Those from fringes change only if it is far colder than the 1 K that is usually proposed. That variant is not drawn."],
     ["Two proposals", "The dot is the first proposal, λ = 10⁻¹⁶ a second at r_C = 100 nm, from Ghirardi, Rimini and Weber (1986). The bars are Adler's (2007), 10⁻⁸ at 100 nm and 10⁻⁶ at 1 µm, each good to a hundred times either way: strong enough for a photograph's silver grains to collapse as they form."],
     ["The grey floor", "Under it the theory would miss its purpose: a disc of graphene 10 µm in radius, just large enough to see, could be in two places 10 µm apart for longer than the 10 ms an eye takes. That criterion is from Toroš, Gasbarri and Bassi (Physics Letters A 381, 3921). Another one moves the floor by some powers of ten, so it is not a limit like the others."],
-    ["How it is worked out", "The lines are not traced from the papers' figures. Each is worked out from the number that the experiment measured, with the shape and density of its test mass, and agrees with the published curve to within what can be read off it. The colour here is not a phase, as it is elsewhere on this site."],
+    ["How it is worked out", "The lines are not traced from the papers' figures. Each is worked out from the number that the experiment measured, with the shape and density of its test mass. For the published models the curves agree to within what can be read off them; the finite-cutoff X-ray curve is an illustrative extrapolation. The colour here is not a phase, as it is elsewhere on this site."],
   ],
 });
 
@@ -18040,7 +18042,7 @@ function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
     c.fillStyle = style;
     c.fill();
   };
-  for (const { id, line } of f.limits) if (Math.min(...line) < MAP.y[1]) fill(line, top, theme.veil(id === "xray" ? 0.07 : 0.1));
+  for (const { id, line } of f.limits) if (Math.min(...line) < MAP.y[1] && (p.noise === "white" || id !== "xray")) fill(line, top, theme.veil(id === "xray" ? 0.07 : 0.1));
   fill(f.floor, bottom, theme.veil(0.05));
   const drawn = (line, style, width, dash) => { // only what is inside the frame, cut where it crosses
     let run = [];
@@ -18067,7 +18069,7 @@ function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
     left: { at: (v) => Y(log10(v)), ticks: decades(...MAP.y).filter((_, i) => i % 4 === 0), name: "Rate λ, 1/s" },
   });
   const hit = new Set(f.out);
-  for (const { id, line } of f.limits) drawn(line, hit.has(id) ? theme.strong : theme.soft, hit.has(id) ? 2 : 1.25, LIMITS.find((it) => it.id === id).fringes ? [5, 3] : []);
+  for (const { id, line } of f.limits) drawn(line, hit.has(id) ? theme.strong : theme.soft, hit.has(id) ? 2 : 1.25, id === "xray" && p.noise !== "white" ? [2, 4] : LIMITS.find((it) => it.id === id).fringes ? [5, 3] : []);
   drawn(f.floor, theme.rule, 1, [1, 4]);
   drawn(f.reach, tint, 2, [7, 5]);
 
@@ -18088,7 +18090,7 @@ function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
     c.fillText(words, 0, side > 0 ? -5 : 14);
     c.restore();
   };
-  for (const { id, line } of f.limits) tag(line, TAGS[id], nameOf(id), hit.has(id) ? theme.ink : theme.soft);
+  for (const { id, line } of f.limits) tag(line, TAGS[id], id === "xray" && p.noise !== "white" ? "X-rays (estimate)" : nameOf(id), hit.has(id) ? theme.ink : theme.soft);
   tag(f.reach, [-3.1, -1, 1], "this flight would notice", tint);
   if (level > 0) {
     c.textAlign = "center";
@@ -22601,10 +22603,12 @@ const width = (v) => v.toFixed(v < 0.0995 ? 3 : 2);
 const spread = (label, more) => range(label, [0.15, 1, 0.05], 0.25, { text: (v) => v.toFixed(2), ...more });
 
 const ARGUMENT = {
-  same: "Once the two have parted, ask particle I for its position or for its momentum. Either answer tells what the same question would find on particle II, which nobody has touched. So II must have had both all along, said Einstein, Podolsky and Rosen, and a wave function, which cannot say both, leaves something out.",
-  other: "One number for II is worked out from I, and the other is measured on II itself. Together they are sharper than any wave function allows. Yet they do not say what comes next: after its momentum has been measured, nothing holds II any more to the place that I told of.",
+  same: "Once the two have parted, ask particle I for its position or for its momentum. For these settings the predicted errors, over separate groups of pairs, multiply to less than 0.5. In the ideal limit of certainty, Einstein, Podolsky and Rosen argued that II must have had both values all along. A wave function cannot say both.",
+  other: "One number for II is worked out from I, and the other is measured on II itself. For these settings their expected errors multiply to less than 0.5. They are not simultaneous predictions of both quantities on II: measuring II itself need not preserve its other quantity.",
+  independent: "At these spreads the two particles are separable and independent. A reading on I tells nothing about the value on II; their expected prediction-error product is at least 0.5.",
+  broad: "The source is entangled, but with these spreads and detector errors the expected prediction-error product is at least 0.5. These settings do not demonstrate the Reid EPR criterion; that does not mean the source has become separable.",
   values: "Here each pair sets out with a position and a momentum for both particles, and a detector only reads them. The white dot is what II carries, and the question put to I does not move it. All results come out as before. This is a theory of the kind that the authors believed in, and for positions and momenta of these pairs it works.",
-  classical: "These two start close together, but are not entangled. Position still tells of position. Momentum tells nothing, and with that the argument is gone: the two predictions together are no sharper than one wave function can be.",
+  classical: "These two start close together, but are not entangled. Position can still tell something of position. Momentum tells nothing, and the expected prediction-error product is at least 0.5.",
 };
 
 const it_ = define({
@@ -22642,16 +22646,16 @@ const it_ = define({
   readings: ({ counted, found, product, sigma, state }) => ({ pairs: counted, x: found.x.left, p: found.p.left, product, sigma, expected: state.product }),
   pictures: {
     stage: canvas(draw, {
-      label: "A source sends particle I to the left, where its position or its momentum is measured, and particle II to the right. Both are grey clouds until I is measured, and then II is a wave: a spike, or a long ripple. Below, position and momentum of particle II: a wide cloud that shrinks to an upright sliver when the position of I is read, and to a flat one when its momentum is. Beside it, how sharp each prediction is, against the curve below which no wave function can be.",
+      label: "A source sends particle I to the left, where its position or its momentum is measured, and particle II to the right. Both are grey clouds until I is measured, and then II shows its conditional state. Below, position and momentum of particle II: its cloud can narrow in the measured quantity when the reading on I is informative. Beside it, how sharp each prediction is, against the curve below which no wave function can be.",
     }),
     chart: canvas(chart, { label: "Two pictures of the results, a dot for each pair: the position of II against that of I, along a rising line, and the momentum of II against that of I, along a falling line" }),
   },
   words: [
     STORY,
-    "The curve on the other picture is the uncertainty relation. Any one wave function for II lies on it or above. What a position on I tells, and what a momentum on I tells, are each on or above it too. The two together lie far below.",
+    "The curve on the other picture is the uncertainty relation. Any one wave function for II lies on it or above. What a position on I tells, and what a momentum on I tells, are each on or above it too. The square can lie below the curve for sufficiently sharp correlations. Its position depends on the source and detector errors.",
   ],
   tell: ({ found, product, sigma, state, counted }, p) => ({
-    story: !entangled(p) ? ARGUMENT.classical : !same(p) ? ARGUMENT.other : quantum(p) ? ARGUMENT.same : ARGUMENT.values,
+    story: (!entangled(p) ? ARGUMENT.classical : p.dx * p.dp === 1 ? ARGUMENT.independent : state.product >= LEAST ? ARGUMENT.broad : !same(p) ? ARGUMENT.other : ARGUMENT.same) + (!quantum(p) ? " " + ARGUMENT.values : ""),
     figure: product && Math.min(found.x.n, found.p.n) > 4
       ? [product.toFixed(3), `± ${sigma.toFixed(3)}, both predictions' errors multiplied. A wave function needs at least 0.5`]
       : ["–", "both predictions' errors multiplied, once there are enough pairs. A wave function needs at least 0.5"],
@@ -22671,7 +22675,7 @@ const it_ = define({
     ["What Bohr answered", "In the same year, under the same title: nothing pushes particle II, but the choice made at I decides which predictions about II can be made at all, and so what can be said of it. The words “without in any way disturbing” are not clear, he wrote, and so the conclusion does not follow."],
     ["What Bell added", "Values from the start give all the results here, because the Wigner function of these pairs is nowhere negative and can be read as odds for such values. So this lab cannot decide between the two stories. Other measurements can. With spins, as in the lab “Bell test”, no values from the start give the quantum results, and experiments side with quantum mechanics."],
     ["What is not as in the paper", "The paper's pairs have exactly x₂ − x₁ = x₀ and p₁ + p₂ = 0. That state cannot be normalised, so here both have a small spread and predictions are nearly certain, not quite. The test with a product of errors is not in the paper either: Margaret Reid gave it in 1989, for laboratories."],
-    ["The waves at the top", "Before a measurement neither particle has a wave function of its own, only the pair has. So each is a grey cloud with some of the waves in it that the pair is a sum of, and each wave has a partner of the same length in the other cloud. Measuring I projects the pair on what was found, and leaves II with a wave function: a spike if it was a position, and if it was a momentum a long ripple, the shorter the larger the momentum. Colour is its phase. With “Both values from the start” the two are dots, since there each is somewhere."],
+    ["The waves at the top", "For the pure entangled source before a measurement neither particle has a wave function of its own; at the separable endpoint each does. The classical source is a mixture. So each is a grey cloud with some of the waves in it that the pair is a sum of, and each wave has a partner of the same length in the other cloud. With the pure entangled source and perfect detectors, measuring I leaves II with a pure conditional wave function: a spike for a sharp position prediction or a rippling Gaussian for momentum. With noisy readings or a mixed source the picture represents a conditional density matrix instead. Colour is its phase. With “Both values from the start” the two are dots, since there each is somewhere."],
     ["The numbers", "ħ is 1. Results are drawn from the quantum probabilities, and particle II is where the two are when they are measured, with x₀ taken off. The grey cloud is the Wigner function of II, given what is known. The thin lines are two standard errors to each side of what a reading on I tells. The small circle in the corner has the size of the smallest cloud that a wave function can make."],
   ],
 });
