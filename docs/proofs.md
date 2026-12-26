@@ -359,6 +359,21 @@ For [the clock lab](interference.md#a-clock-at-two-heights), in [`Clock.lean`](.
 
 The proofs start from redshifts to first order in $1/c^2$.
 
+## Gauge theories
+
+For [gauge theories by the list](gauge.md), in [`Anomalies.lean`](../lean/QMKitChecks/Anomalies.lean), [`GaugeReps.lean`](../lean/QMKitChecks/GaugeReps.lean), [`GaugeRunning.lean`](../lean/QMKitChecks/GaugeRunning.lean) and [`GaugeTheories.lean`](../lean/QMKitChecks/GaugeTheories.lean).
+
+- **No condition is missing:** for any number of fields, simple factors and U(1)s, every triangle vanishes exactly if the sums called `cubic`, `mixed` and `charges` are 0 (`free_iff`, with `triangle_iff_cube` and `cube_field`), and every trace exactly if those called `gravity` are (`gravity_iff`). What gives a representation its $T$ and $A$ may be any matrices.
+- **Nothing from pairs:** a conjugate has the opposite cube (`conj_cube`), and a representation equivalent to its conjugate has none (`real_cube`). So only SU($n$) with $n > 2$, SO($4k + 2$) and E₆ could have a cubic condition, and for the 16 of SO(10) and the 27 of E₆ it is 0 (`spinor_cube`, `e6_cube`).
+- **Representations:** for every $n$, two indices of SU($n$) have $T = (n \mp 2)/2$ and $A = n \mp 4$ (`pairs`), and the adjoint has $T = n$ and $A = 0$ (`adjoint`). Every representation of SU(3) has the number of states, $T$ and $A$ that the code works out (`su3_states`, `su3_square`, `su3_cube`), and every one of SU(2) its $T$ (`doublet_index`).
+- **Witten's condition:** $2T$ for $m$ states of SU(2) is a whole number, and odd exactly for $m = 2, 6, 10, \dots$ (`doublets`).
+- **The Standard Model** has no anomaly for any number of generations (`sm_free`), and its hypercharges are the only ones for which that is so, up to a common factor and which antiquark is called $u$ (`sm_only`).
+- **One loop:** the terms with $B^2$ (`share`) and from them $-\tfrac{11}{3}$, $\tfrac23$ and $\tfrac13$ (`boson`, `weyl`, `scalar`).
+- **Running:** every solution of the equation for $g$ has a straight $1/\alpha$ (`straight`), there is one as long as that is above 0 (`solves`), and none gets as far as the pole (`pole`). For several U(1)s the matrix $1/\alpha$ is straight exactly if the couplings obey their equation (`mixed_iff`), and it is positive up to one place, their common pole (`mixed_pole`).
+- **Unification:** when three lines meet (`meet_iff`), that whole multiplets don't change it (`whole_multiplets`), and $\sin^2\theta = \tfrac38$ there (`weak_angle`).
+
+What is assumed: that triangles are all there is to an anomaly, besides Witten's, and that a wrong one is fatal. That the energy of empty space in a magnetic field gives $b$, with the energies for a particle of helicity $h$ as they are in [the guide](gauge.md#how-strong-are-its-forces). That the states of a representation of SU(2) and SU(3), of the 16 and of the 27 are those of the books. For larger representations of other groups Weyl's formula and the one for $A$ are tested, not proved. Physlib has [much more](https://github.com/leanprover-community/physlib/tree/d577e9393539346decbdec8d38553ed9aa9fdd24/Physlib/Particles/StandardModel/AnomalyCancellation) on which charges the Standard Model and its extensions by a U(1) can have.
+
 ## The Standard Model lab
 
 For [the Feynman diagrams](standard-model.md#what-a-vertex-keeps), in [`StandardModel.lean`](../lean/QMKitChecks/StandardModel.lean).

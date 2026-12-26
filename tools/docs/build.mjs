@@ -47,6 +47,7 @@ export const CONTENTS = [
     ["small-systems", "docs/small-systems.md", "Small systems"],
     ["quanta", "docs/quanta.md", "Counting quanta"],
     ["feedback", "docs/feedback.md", "Measurement and feedback"],
+    ["gauge", "docs/gauge.md", "Gauge theories"],
   ]],
   ["Labs", [
     ["embed", "docs/embed.md", "In your own page or slides"],

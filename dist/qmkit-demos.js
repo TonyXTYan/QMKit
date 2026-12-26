@@ -40348,8 +40348,12 @@ function real(reaction, M) {
   reaction.diagrams.forEach((d) => d.terms.forEach(walk));
   return best;
 }
-/** The rate of a decay in GeV, as a table over the diagrams: into two, or into three. */
+/**
+ * The rate of a decay in GeV, as a table over the diagrams: into two, or into three. How what falls apart is turned makes no difference to that, so `only` can pick helicities of
+ * what comes out, and one for what falls apart changes nothing: the rate is the average over all of them, which each has.
+ */
 function width(reaction, k, { points = 16, ...options } = {}) {
+  if (options.only) options.only = options.only.map((h, i) => (i ? h : null)); // the integral below holds the directions still, and is right for the average alone
   const [M, ...m] = masses(reaction);
   const n = reaction.diagrams.length;
   const same = alike(reaction.outs);
