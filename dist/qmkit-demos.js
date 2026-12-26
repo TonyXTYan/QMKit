@@ -18601,6 +18601,7 @@ const SAYS = {
  * else, between the rows of buttons, or behind them if they leave no room at all.
  */
 function layoutOf(count, { w, h, room = 0, head = 0 }) {
+  const line = head + (head ? 22 : 15); // the buttons at the top end a little under `head`
   const lay = (top, high, words) => {
     const [radius, rows] = (count === 1 ? [[1]] : [[3], [2, 1], [1, 1, 1]]).map((rows) => {
       const cell = [w / max(...rows), high / rows.length];
@@ -18608,7 +18609,7 @@ function layoutOf(count, { w, h, room = 0, head = 0 }) {
     }).reduce((a, b) => (b[0] > a[0] * 1.02 ? b : a));
     const cell = high / rows.length;
     return {
-      radius, line: head + 15, bare: words === 0,
+      radius, line, bare: words === 0,
       balls: rows.flatMap((n, j) => Array.from({ length: n }, (_, i) => {
         // Not all the way to the edges of a wide picture.
         const wide = min(w / n, radius * 2.9);
@@ -18618,7 +18619,7 @@ function layoutOf(count, { w, h, room = 0, head = 0 }) {
     };
   };
   // Under a line of words, and with some under each ball.
-  const full = lay(head + 22, h - room - head - 26, w < 520 ? 36 : 42);
+  const full = lay(line + 7, h - room - line - 11, w < 520 ? 36 : 42);
   if (full.radius >= 12) return full;
   const between = lay(head, h - room - head, 0);
   if (between.radius >= 6) return between;
