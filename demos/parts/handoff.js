@@ -81,7 +81,7 @@ function madgraph(ins, outs, { E, k, ...it }) {
     "import model sm-full", `generate ${madProcess(ins, outs)}`, `output ${fileOf(ins, outs)}`, "launch", ...run(ins, outs, it), ...card,
   ] : [
     ...head,
-    "# No rate, only |M|^2. The softer or the more straight on something light goes, the more often this happens, so a rate depends on what is cut away.",
+    "# The lab has no rate for this, only |M|^2. Where light or a gluon goes out, a rate depends on what is cut away.",
     "# This makes a program that works out |M|^2 at momenta of its own choice. For others, write them into check_sa.f, where it says how.",
     `# The lab, with these numbers: |M|^2 = ${short(it.mean / share(outs), 12)} GeV^${2 * (4 - ins.length - outs.length)}${share(outs) > 1 ? `, divided by ${share(outs)} for what is alike, as MadGraph does` : ""}, at these E, px, py, pz:`,
     ...it.momenta.map((p, i) => `#   ${madName([...ins, ...outs][i]).padEnd(4)} ${p.map((v) => short(v, 16)).join("  ")}`),
@@ -91,7 +91,7 @@ function madgraph(ins, outs, { E, k, ...it }) {
 }
 /** In how many orders the lines that go out are the same. MadGraph divides by it. */
 const share = (outs) => outs.reduce((n, c, i) => n * outs.slice(0, i + 1).filter((d) => d === c).length, 1);
-/** How two particles meet in it, and what the lab leaves out of the rate, if anything. Only for a rate that is finite: with three or more going out there is none without cuts. */
+/** How two particles meet in it, and what the lab leaves out of the rate, if anything. Only for a rate that the lab has: with three or more going out some are infinite without cuts, and it works out none. */
 function run(ins, outs, { momenta, cut }) {
   if (ins.length === 1) return [];
   // MadGraph names what weighs nothing by kind, and the rest by number.
@@ -185,7 +185,7 @@ FCE[squared] //. numbers
 const SAYS = {
   madgraph: [
     "Draws all diagrams, and works out the rate by trying events. The file sets it to the lab's masses and strengths, and says what the lab has for the same.",
-    "Draws all diagrams, and works out |ℳ|² at momenta of its own choice. There is no rate for this without cuts, so the file has the lab's |ℳ|² and its momenta to compare.",
+    "Draws all diagrams, and works out |ℳ|² at momenta of its own choice. The lab has no rate for this, so the file has its |ℳ|² and its momenta to compare.",
   ],
   feyncalc: [
     "Works out |ℳ|² as a formula, in Mathematica. The file ends with its number at this energy and angle, and the lab's below it.",
