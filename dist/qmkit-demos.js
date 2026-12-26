@@ -50043,8 +50043,12 @@ const m_demos_parts_teleport_circuit_js = (() => {
 const { SANS, disc, polyline } = m_demos_kit_draw_js;
 const { bound } = m_demos_parts_teleport_steps_js;
 
-/** The steps of a drawn run, as shares of it: the first qubit measured and the last, the bits on their way, and the first qubit put right and the last. */
-const STEPS = { ask: 0.14, done: 0.34, send: 0.37, turn: 0.54, there: 0.84 };
+/**
+ * The steps of a drawn run in one batch, as shares of it: the first qubit measured and the last, the first bits set out and the last arrive, and the first
+ * qubit put right and the last. The qubits follow each other in every step, so that each change can be seen.
+ */
+const STEPS = { ask: 0.09, done: 0.37, send: 0.39, turn: 0.61, there: 0.91 };
+const FLIGHT = 0.09; // how long two bits are on their way
 /** The digit of a pixel's row or column that a qubit stands for, by what it is worth. */
 const digit = (q, qubits) => (q < qubits / 2 ? `row ${2 ** (qubits / 2 - 1 - q)}` : `column ${2 ** (qubits - 1 - q)}`);
 
@@ -50068,7 +50072,8 @@ function rowsAt(s, qubits, { single, cut }) {
   const along = (from, to) => Math.min(Math.max(Math.floor(((s - from) / (to - from)) * qubits + 1e-9), 0), qubits);
   const gone = s < STEPS.ask ? 0 : Math.min(qubits, along(STEPS.ask, STEPS.done) + 1);
   const right = cut || s < STEPS.turn ? 0 : Math.min(qubits, along(STEPS.turn, STEPS.there) + 1);
-  return Array.from({ length: qubits }, (_, k) => row(k < gone, (s - STEPS.send) / (STEPS.turn - STEPS.send), k < right, (k === gone - 1 && s < STEPS.done) || (k === right - 1 && s < STEPS.there)));
+  const later = (STEPS.turn - STEPS.send - FLIGHT) / Math.max(1, qubits - 1);
+  return Array.from({ length: qubits }, (_, k) => row(k < gone, (s - STEPS.send - k * later) / FLIGHT + 1e-9, k < right, (k === gone - 1 && s < STEPS.done) || (k === right - 1 && s < STEPS.there)));
 }
 
 const BITS = ["00", "01", "10", "11"];
@@ -50237,8 +50242,8 @@ const { BITS, STEPS, digit, drawCircuit, drawLog, linesFor, rowsAt } = m_demos_p
 const { bound, step } = m_demos_parts_teleport_steps_js;
 
 
-const LASTS = 15; // seconds that a drawn run takes, and with one qubit after another
-const LONGER = 27;
+const LASTS = 24; // seconds that a drawn run takes, and with one qubit after another
+const LONGER = 30;
 const lastsOf = ({ way }) => (way === "single" ? LONGER : LASTS);
 const GUESSES = 2.5; // a second, of what Bob's qubits might hold
 

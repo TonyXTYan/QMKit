@@ -9,8 +9,8 @@ import { BITS, STEPS, digit, drawCircuit, drawLog, linesFor, rowsAt } from "./te
 import { bound, step } from "./teleport-steps.js";
 
 export { STEPS };
-export const LASTS = 15; // seconds that a drawn run takes, and with one qubit after another
-export const LONGER = 27;
+export const LASTS = 24; // seconds that a drawn run takes, and with one qubit after another
+export const LONGER = 30;
 export const lastsOf = ({ way }) => (way === "single" ? LONGER : LASTS);
 const GUESSES = 2.5; // a second, of what Bob's qubits might hold
 

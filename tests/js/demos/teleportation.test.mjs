@@ -255,3 +255,21 @@ test("one by one or in one batch, the same cat arrives, and halfway through it i
   const said = Array.from({ length: 98 }, (_, i) => at({ send: "cat", way: "single" }, i / 100)).map((run) => demo.tell(run.frame, run.params).story).join(" ");
   for (const n of [1, 7, 12]) assert.match(said, new RegExp(`Qubit ${n} of 12, .*gone from her picture.*Qubit ${n} of 12, .*travel to Bob.*Qubit ${n} of 12, .*the bits say`));
 });
+test("in a batch too, one qubit follows another, slowly enough to be seen", () => {
+  const step = 1 / 60 / Cat.LASTS;
+  let was = at({ send: "cat" }, 0).frame.rows;
+  const last = {};
+  for (let s = step; s < 0.99; s += step) {
+    const { rows } = at({ send: "cat", pixels: 16 }, s).frame;
+    if (was.length !== rows.length) was = rows;
+    for (const what of ["asked", "told", "mended"]) {
+      const now = rows.filter((r, k) => r[what] && !was[k][what]).length;
+      assert.ok(now <= 1, `${what} for ${now} at once at ${s}`);
+      if (!now) continue;
+      if (last[what] !== undefined) assert.ok((s - last[what]) * Cat.LASTS > 0.2, `${what} again after ${(s - last[what]) * Cat.LASTS} s`);
+      last[what] = s;
+    }
+    was = rows;
+  }
+  assert.equal(Object.keys(last).length, 3);
+});
