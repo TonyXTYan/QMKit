@@ -21511,6 +21511,1469 @@ const it_ = define({
 return { default: it_, walk, bins, binomial, spread, roughness, LANDS, Board };
 })();
 
+// demos/parts/noughts-rules.js
+const m_demos_parts_noughts_rules_js = (() => {
+// The rules of quantum noughts and crosses, the quantum state behind a position, and a search that plays it without a mistake.
+// Allan Goff's rules: American Journal of Physics 74, 962 (2006). What draws and plays it is in noughts.js.
+
+/** Rows, columns and diagonals. Squares count from 0, row by row. */
+const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+/** Whose turn it is once `n` moves are made, and also who picks if the last of them closed a loop. Crosses are 0 and noughts 1. */
+const mover = (n) => n % 2;
+
+/**
+ * A position is `marks`, the two squares of each move in turn, the same square twice once it is settled, and `loop`: the numbers of the
+ * moves in the loop that the last one closed, while it waits to be settled, or null. Moves are numbered from 0 here and from 1 on the board.
+ */
+const START = Object.freeze({ marks: Object.freeze([]), loop: null });
+const settled = ([a, b]) => a === b;
+
+/** The squares that a mark can still go to. */
+function free({ marks }) {
+  const taken = new Set(marks.filter(settled).map(([a]) => a));
+  return [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((s) => !taken.has(s));
+}
+
+/** The moves that lead from square `a` to square `b` through squares they share, or null if none do. There is never more than one way. */
+function path(marks, a, b, used = []) {
+  if (a === b) return [];
+  for (let i = 0; i < marks.length; i++) {
+    const [c, d] = marks[i];
+    if (c === d || used.includes(i) || (a !== c && a !== d)) continue;
+    const rest = path(marks, a === c ? d : c, b, [...used, i]);
+    if (rest) return [i, ...rest];
+  }
+  return null;
+}
+
+/** The position after a mark in squares `a` and `b`. Only the last free square takes both halves of a mark. */
+function place(position, a, b) {
+  const { marks, loop } = position;
+  const open = free(position);
+  if (loop || !open.includes(a) || !open.includes(b) || (a === b) !== (open.length === 1)) throw new RangeError(`no mark can go to ${a} and ${b}`);
+  const way = a === b ? null : path(marks, a, b);
+  return { marks: [...marks, [a, b]], loop: way && [...way, marks.length] };
+}
+
+/** Settles move `i` in `square`, and with it every mark that this pushes out of a square. `order` is how it ran through them. */
+function settle(marks, i, square) {
+  const out = marks.slice();
+  const order = [];
+  for (const queue = [[i, square]]; queue.length;) {
+    const [k, s] = queue.shift();
+    if (settled(out[k])) continue;
+    out[k] = [s, s];
+    order.push(k);
+    out.forEach(([a, b], j) => a !== b && (a === s || b === s) && queue.push([j, a === s ? b : a]));
+  }
+  return { marks: out, order };
+}
+/** The two ways to settle the loop that waits. */
+const outcomes = ({ marks }) => marks.at(-1).map((s) => settle(marks, marks.length - 1, s));
+
+/**
+ * The points of crosses and noughts, the lines that earned them, and whether the game is over. Only settled marks count. If both
+ * have a line at once, the one that was complete with an earlier move is worth a point and the other half a point.
+ */
+function score(marks) {
+  const at = Array(9).fill(null);
+  marks.forEach(([a, b], i) => a === b && (at[a] = i));
+  const best = [null, null];
+  for (const squares of LINES) {
+    const moves = squares.map((s) => at[s]);
+    if (moves.includes(null) || new Set(moves.map(mover)).size > 1) continue;
+    const who = mover(moves[0]);
+    const last = Math.max(...moves);
+    if (!best[who] || last < best[who].last) best[who] = { who, squares, last };
+  }
+  const lines = best.filter(Boolean).sort((p, q) => p.last - q.last);
+  const points = [0, 0];
+  lines.forEach(({ who }, i) => (points[who] = i ? 0.5 : 1));
+  return { points, lines, over: lines.length > 0 || !at.includes(null) };
+}
+
+// --- the state ------------------------------------------------------------------------------------------------------------------------
+/**
+ * Every board that the marks can still settle to: the square of each move, no two in the same one. A position's state is the sum of
+ * them all with equal amplitudes. That is what is left of (|a⟩ + |b⟩)/√2 for each move once the terms with two marks in a square are gone.
+ * There are at most 27.
+ */
+function boards(marks) {
+  return marks.reduce((all, mark) => all.flatMap((board) => [...new Set(mark)].filter((s) => !board.includes(s)).map((s) => [...board, s])), [[]]);
+}
+
+/** For each move the odds that it is in its first square, and how entangled it is with all the others, in bits. */
+function odds(marks) {
+  const all = boards(marks);
+  const known = new Set(all.map(String));
+  return marks.map(([a, b], i) => {
+    if (a === b) return { first: 1, bits: 0 };
+    const here = all.filter((board) => board[i] === a);
+    // The mark's own state is [[p, c], [c, 1 − p]]: c counts the boards that stay possible when this mark alone changes places.
+    const p = here.length / all.length;
+    const c = here.filter((board) => known.has(String(board.map((s, j) => (j === i ? b : s))))).length / all.length;
+    const r = Math.hypot(2 * p - 1, 2 * c);
+    return { first: p, bits: [(1 + r) / 2, (1 - r) / 2].reduce((s, v) => (v > 1e-12 ? s - v * Math.log2(v) : s), 0) };
+  });
+}
+
+/** Of runs in which every mark goes to either of its squares at random, the share that never puts two in one: what a laboratory would keep. */
+const kept = (marks) => boards(marks).length / 2 ** marks.filter((m) => !settled(m)).length;
+
+// --- perfect play -----------------------------------------------------------------------------------------------------------------------
+// Pairs of squares, a ≤ b, have numbers from 0 to 44. A position is then a number in base 46 with a digit for each move, which a
+// double holds exactly, and of the eight ways to turn and flip the board the least one stands for all.
+const PAIR = Array.from({ length: 9 }, () => new Uint8Array(9));
+const PAIRS = [];
+for (let a = 0; a < 9; a++) for (let b = a; b < 9; b++) PAIR[a][b] = PAIR[b][a] = PAIRS.push([a, b]) - 1;
+const TURNS = Array.from({ length: 8 }, (_, s) => Array.from({ length: 9 }, (_, i) => {
+  let [r, c] = [Math.floor(i / 3), i % 3];
+  if (s & 4) [r, c] = [c, r];
+  if (s & 1) r = 2 - r;
+  if (s & 2) c = 2 - c;
+  return 3 * r + c;
+}));
+const DIGIT = Float64Array.from({ length: 8 * 9 * 81 }, (_, q) => {
+  const [turn, i, a, b] = [Math.floor(q / 729), Math.floor(q / 81) % 9, Math.floor(q / 9) % 9, q % 9];
+  return (PAIR[TURNS[turn][a]][TURNS[turn][b]] + 1) * 46 ** i;
+});
+const MASKS = LINES.map((l) => l.reduce((m, s) => m | (1 << s), 0));
+
+/**
+ * Searches every way that a game can go on. A value is the points of crosses less those of noughts, with best play from both.
+ * With `chance` a loop settles either way with odds of one half, and a value is an average.
+ */
+class Search {
+  #known = new Map();
+  #a = Array.from({ length: 10 }, () => new Uint8Array(9)); // the squares of each move, for each depth
+  #b = Array.from({ length: 10 }, () => new Uint8Array(9));
+  constructor({ chance = false } = {}) {
+    this.chance = chance;
+  }
+  /** What a position is worth. */
+  value({ marks, loop }, low = -1, high = 1) {
+    if (score(marks).over) return score(marks).points.reduce((x, o) => x - o);
+    const [a, b] = [this.#a[marks.length], this.#b[marks.length]];
+    marks.forEach(([p, q], i) => ([a[i], b[i]] = [p, q]));
+    return loop ? this.#settle(marks.length, a[marks.length - 1], b[marks.length - 1], low, high) : this.#turn(marks.length, low, high);
+  }
+  /** All the moves, or ways to settle, that are worth the most to whoever has to choose: pairs of squares, or 0 and 1. */
+  best(position) {
+    const { marks, loop } = position;
+    const sign = mover(marks.length) ? -1 : 1;
+    const open = free(position);
+    const options = loop
+      ? outcomes(position).map(({ marks: next }, i) => [i, { marks: next, loop: null }])
+      : open.length === 1 ? [[[open[0], open[0]], place(position, open[0], open[0])]]
+        : open.flatMap((a) => open.filter((b) => b > a).map((b) => [[a, b], place(position, a, b)]));
+    const top = loop ? Math.max(...options.map(([, next]) => sign * this.value(next))) : sign * this.value(position);
+    // Whether a move is as good as the best takes less work to find out than what it is worth.
+    const least = top - 1 / 1024;
+    return options.filter(([, next]) => (sign > 0 ? this.value(next, least, top) >= top : -this.value(next, -top, -least) >= top)).map(([it]) => it);
+  }
+  /** The least of the eight numbers of a position. */
+  #key(n) {
+    const [a, b] = [this.#a[n], this.#b[n]];
+    let key = Infinity;
+    for (let turn = 0; turn < 8; turn++) {
+      let k = 0;
+      for (let i = 0, q = 729 * turn; i < n; i++, q += 81) k += DIGIT[q + 9 * a[i] + b[i]];
+      if (k < key) key = k;
+    }
+    return key;
+  }
+  /** Worth with `n` moves made and nothing waiting to settle, exact between `low` and `high`, and otherwise a bound on the right side. */
+  #turn(n, low, high) {
+    const key = this.#key(n);
+    const seen = this.#known.get(key);
+    let [least, most] = seen ?? [-1, 1];
+    if (least >= high || least === most) return least;
+    if (most <= low) return most;
+    const [from, to] = [low = Math.max(low, least), high = Math.min(high, most)];
+    const crosses = mover(n) === 0;
+    const [a, b, group] = [this.#a[n], this.#b[n], [0, 1, 2, 3, 4, 5, 6, 7, 8]];
+    let full = 0;
+    for (let i = 0; i < n; i++) {
+      if (a[i] === b[i]) full |= 1 << a[i];
+      else {
+        const [g, h] = [group[a[i]], group[b[i]]];
+        for (let s = 0; s < 9; s++) if (group[s] === g) group[s] = h;
+      }
+    }
+    let value = crosses ? -Infinity : Infinity;
+    const last = 31 - Math.clz32(511 & ~full);
+    if (full === (511 & ~(1 << last))) value = this.#put(n, last, last, false, low, high);
+    // Loops first: they leave the least to look at.
+    else search: for (const closes of [true, false]) {
+      for (let p = 0; p < 9; p++) {
+        if (full & (1 << p)) continue;
+        for (let q = p + 1; q < 9; q++) {
+          if (full & (1 << q) || (group[p] === group[q]) !== closes) continue;
+          const v = this.#put(n, p, q, closes, low, high);
+          if (crosses) {
+            if (v > value) value = v;
+            if (v > low) low = v;
+          } else {
+            if (v < value) value = v;
+            if (v < high) high = v;
+          }
+          if (low >= high) break search;
+        }
+      }
+    }
+    if (value <= from) most = Math.min(most, value);
+    else if (value >= to) least = Math.max(least, value);
+    else least = most = value;
+    this.#known.set(key, [least, most]);
+    return value;
+  }
+  #put(n, p, q, closes, low, high) {
+    const [a, b] = [this.#a[n + 1], this.#b[n + 1]];
+    a.set(this.#a[n]);
+    b.set(this.#b[n]);
+    [a[n], b[n]] = [p, q];
+    if (p === q) return this.#points(n + 1) ?? 0;
+    return closes ? this.#settle(n + 1, p, q, low, high) : this.#turn(n + 1, low, high);
+  }
+  /** Worth once the last move has closed a loop between `p` and `q`. */
+  #settle(n, p, q, low, high) {
+    const [a, b] = [this.#a[n].slice(), this.#b[n].slice()];
+    const one = (square, low, high) => {
+      this.#a[n].set(a);
+      this.#b[n].set(b);
+      this.#push(n, n - 1, square);
+      return this.#points(n) ?? this.#turn(n, low, high);
+    };
+    let value;
+    if (this.chance) {
+      // The other half is worth between −1 and 1, which says how closely this one has to be known.
+      const first = one(p, 2 * low - 1, 2 * high + 1);
+      if (first + 1 <= 2 * low) value = (first + 1) / 2;
+      else if (first - 1 >= 2 * high) value = (first - 1) / 2;
+      else value = (first + one(q, 2 * low - first, 2 * high - first)) / 2;
+    } else if (mover(n) === 0) {
+      value = one(p, low, high);
+      if (value < high) value = Math.max(value, one(q, Math.max(low, value), high));
+    } else {
+      value = one(p, low, high);
+      if (value > low) value = Math.min(value, one(q, low, Math.min(high, value)));
+    }
+    this.#a[n].set(a);
+    this.#b[n].set(b);
+    return value;
+  }
+  #push(n, i, square) {
+    const [a, b] = [this.#a[n], this.#b[n]];
+    if (a[i] === b[i]) return;
+    a[i] = b[i] = square;
+    for (let j = 0; j < n; j++) {
+      if (a[j] === b[j]) continue;
+      if (a[j] === square) this.#push(n, j, b[j]);
+      else if (b[j] === square) this.#push(n, j, a[j]);
+    }
+  }
+  /** Points of crosses less those of noughts, or null while there is no line and a square is free. */
+  #points(n) {
+    const [a, b] = [this.#a[n], this.#b[n]];
+    const masks = [0, 0];
+    for (let i = 0; i < n; i++) if (a[i] === b[i]) masks[i % 2] |= 1 << a[i];
+    let [x, o] = [Infinity, Infinity];
+    for (const line of MASKS) {
+      const mine = (masks[0] & line) === line ? 0 : (masks[1] & line) === line ? 1 : -1;
+      if (mine < 0) continue;
+      let last = 0;
+      for (let i = mine; i < n; i += 2) if (a[i] === b[i] && line & (1 << a[i])) last = i;
+      if (mine) o = Math.min(o, last);
+      else x = Math.min(x, last);
+    }
+    if (x < Infinity && o < Infinity) return x < o ? 0.5 : -0.5;
+    return x < Infinity ? 1 : o < Infinity ? -1 : (masks[0] | masks[1]) === 511 ? 0 : null;
+  }
+}
+
+/** What `Search.best` gives for the first two moves, which take it seconds: by who settles a loop, then by the first mark. */
+const BOOK = {
+  player: {
+    "": [[0, 8], [2, 6]],
+    "0,1": [[0, 2], [0, 4], [2, 4], [2, 8], [4, 8]],
+    "0,2": [[1, 4]],
+    "0,4": [[0, 2], [0, 4], [0, 6]],
+    "0,5": [[0, 2], [1, 4], [2, 3], [2, 4], [2, 8], [3, 4], [4, 7], [4, 8], [6, 8]],
+    "0,8": [[0, 2], [0, 4], [0, 6], [2, 4], [2, 6], [2, 8], [4, 6], [4, 8], [6, 8]],
+    "1,3": [[0, 2], [0, 4], [0, 6], [0, 8], [1, 7], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8], [3, 5], [4, 5], [4, 6], [4, 7], [4, 8], [5, 6], [6, 7], [6, 8]],
+    "1,4": [[0, 8], [2, 6], [4, 7], [6, 8]],
+    "1,7": [[0, 1], [0, 2], [0, 4], [0, 6], [0, 7], [0, 8], [1, 2], [1, 4], [1, 6], [1, 7], [1, 8], [2, 4], [2, 6], [2, 7], [2, 8], [3, 4], [4, 5], [4, 6], [4, 7], [4, 8], [6, 7], [6, 8], [7, 8]],
+  },
+  chance: {
+    "": [[0, 2], [0, 6], [2, 8], [6, 8]],
+    "0,1": [[4, 6]],
+    "0,2": [[0, 1], [0, 2], [0, 4], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [2, 4], [3, 4], [4, 5], [4, 7], [6, 8]],
+    "0,4": [[0, 4], [0, 8]],
+    "0,5": [[0, 6]],
+    "0,8": [[0, 8], [2, 6]],
+    "1,3": [[2, 4], [2, 8], [4, 6], [6, 8]],
+    "1,4": [[6, 8]],
+    "1,7": [[0, 4], [2, 4], [4, 6], [4, 8]],
+  },
+};
+const known = {};
+/** All the best moves in a position, or ways to settle its loop. Where chance settles loops, the best on average. */
+function best(position, chance = false) {
+  const { marks } = position;
+  const book = BOOK[chance ? "chance" : "player"];
+  if (!marks.length) return book[""];
+  if (marks.length === 1) {
+    for (const turn of TURNS) {
+      const found = book[marks[0].map((s) => turn[s]).sort()];
+      if (found) return found.map((pair) => pair.map((s) => turn.indexOf(s)));
+    }
+  }
+  return (known[chance] ??= new Search({ chance })).best(position);
+}
+return { LINES, mover, START, settled, free, path, place, settle, outcomes, score, boards, odds, kept, TURNS, Search, BOOK, best };
+})();
+
+// demos/parts/gate-rules.js
+const m_demos_parts_gate_rules_js = (() => {
+// Noughts and crosses played with quantum gates: the state of nine spins, the rules, and players for the computer. What draws it is in
+// demos/gate-noughts.js, and docs/gate-noughts.md derives and tests it.
+//
+// Every gate here takes an arrow along an axis to one along an axis, or links two such spins with a CNOT. So the state of all nine is always
+// a stabiliser state: nine products of X, Y and Z, each with a sign, whose value is certain. That is exact, and takes 27 small numbers in
+// place of 512 amplitudes.
+
+const { LINES } = m_demos_parts_noughts_rules_js;
+
+
+const BOXES = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const ALL = 511;
+const H = Math.SQRT1_2;
+
+/**
+ * The gates by name. `axis` and `turn` say how each turns an arrow, in radians. Up is a cross and down is a nought.
+ * A quarter turn goes the way that a right hand's fingers curl round the axis.
+ */
+const GATES = {
+  x: { label: "X", axis: [1, 0, 0], turn: Math.PI, does: "half a turn about x" },
+  xp: { label: "√X", axis: [1, 0, 0], turn: Math.PI / 2, does: "a quarter turn about x" },
+  xm: { label: "√X†", axis: [1, 0, 0], turn: -Math.PI / 2, does: "a quarter turn about x, the other way" },
+  y: { label: "Y", axis: [0, 1, 0], turn: Math.PI, does: "half a turn about y" },
+  yp: { label: "√Y", axis: [0, 1, 0], turn: Math.PI / 2, does: "a quarter turn about y" },
+  ym: { label: "√Y†", axis: [0, 1, 0], turn: -Math.PI / 2, does: "a quarter turn about y, the other way" },
+  z: { label: "Z", axis: [0, 0, 1], turn: Math.PI, does: "half a turn about z" },
+  zp: { label: "S", axis: [0, 0, 1], turn: Math.PI / 2, does: "a quarter turn about z" },
+  zm: { label: "S†", axis: [0, 0, 1], turn: -Math.PI / 2, does: "a quarter turn about z, the other way" },
+  h: { label: "H", axis: [H, 0, H], turn: Math.PI, does: "swaps x and z" },
+  cnot: { label: "CNOT", pair: true, does: "flips the second box where the first is down" },
+  measure: { label: "Measure", does: "up or down, and the box is locked" },
+};
+const NAMES = Object.keys(GATES);
+const TURNS = NAMES.filter((g) => GATES[g].axis);
+
+// --- the state: x parts at 0 to 8, z parts at 9 to 17, signs at 18 to 26. Both parts in a box are a Y. ----------------------------------------
+/** Nine spins, each along an axis: `[axis, sign]` with axis 1, 2 or 3 for x, y or z. */
+function spins(arrows) {
+  const t = Array(27).fill(0);
+  arrows.forEach(([axis, sign], a) => {
+    t[a] = axis < 3 ? 1 << a : 0;
+    t[9 + a] = axis > 1 ? 1 << a : 0;
+    t[18 + a] = sign < 0 ? 1 : 0;
+  });
+  return t;
+}
+function hadamard(t, a) {
+  const m = 1 << a;
+  for (let i = 0; i < 9; i++) {
+    const [x, z] = [t[i] & m, t[9 + i] & m];
+    if (x && z) t[18 + i] ^= 1;
+    else if (x !== z) {
+      t[i] ^= m;
+      t[9 + i] ^= m;
+    }
+  }
+}
+function quarter(t, a) { // about z
+  const m = 1 << a;
+  for (let i = 0; i < 9; i++) {
+    if (!(t[i] & m)) continue;
+    if (t[9 + i] & m) t[18 + i] ^= 1;
+    t[9 + i] ^= m;
+  }
+}
+/** Half a turn about x with `part` 9, and about z with 0: the signs of what does not commute with it. */
+function half(t, a, part) {
+  for (let i = 0; i < 9; i++) t[18 + i] ^= (t[part + i] >> a) & 1;
+}
+function controlled(t, a, b) {
+  for (let i = 0; i < 9; i++) {
+    const [xa, xb, za, zb] = [(t[i] >> a) & 1, (t[i] >> b) & 1, (t[9 + i] >> a) & 1, (t[9 + i] >> b) & 1];
+    t[18 + i] ^= xa & zb & (xb ^ za ^ 1);
+    t[i] ^= xa << b;
+    t[9 + i] ^= zb << a;
+  }
+}
+/** The state after a gate, `t` itself left as it was. `b` is the box that a CNOT flips. */
+function gate(t, name, a, b) {
+  const out = t.slice();
+  switch (name) {
+    case "x": half(out, a, 9); break;
+    case "z": half(out, a, 0); break;
+    case "y": half(out, a, 9); half(out, a, 0); break;
+    case "h": hadamard(out, a); break;
+    case "xp": case "xm":
+      hadamard(out, a);
+      quarter(out, a);
+      hadamard(out, a);
+      if (name === "xm") half(out, a, 9);
+      break;
+    case "yp": case "ym":
+      hadamard(out, a);
+      half(out, a, name === "yp" ? 9 : 0);
+      break;
+    case "zp": case "zm":
+      quarter(out, a);
+      if (name === "zm") half(out, a, 0);
+      break;
+    case "cnot": controlled(out, a, b); break;
+    default: throw new RangeError(`there is no gate called ${name}`);
+  }
+  return out;
+}
+const bits = (v) => {
+  let n = 0;
+  for (; v; v &= v - 1) n++;
+  return n;
+};
+/** Row i becomes the product of rows i and j, which commute, with its sign. */
+function multiply(t, i, j) {
+  const [x1, z1, x2, z2] = [t[j], t[9 + j], t[i], t[9 + i]];
+  const [y, x, z] = [x1 & z1, x1 & ~z1, z1 & ~x1];
+  const plus = bits(y & z2 & ~x2) + bits(x & z2 & x2) + bits(z & x2 & ~z2);
+  const minus = bits(y & x2 & ~z2) + bits(x & z2 & ~x2) + bits(z & x2 & z2);
+  t[18 + i] = ((2 * t[18 + i] + 2 * t[18 + j] + plus - minus) & 3) >> 1;
+  t[i] ^= x1;
+  t[9 + i] ^= z1;
+}
+function exchange(t, i, j) {
+  if (i !== j) for (const k of [0, 9, 18]) [t[k + i], t[k + j]] = [t[k + j], t[k + i]];
+}
+/** The same state with its rows in their one simplest form, so that two states are the same where these are. `pivots[i]` is the column of row i. */
+function reduced(t) {
+  const out = t.slice();
+  const pivots = [];
+  for (let c = 0; c < 18 && pivots.length < 9; c++) {
+    const [part, m] = c < 9 ? [0, 1 << c] : [9, 1 << (c - 9)];
+    const r = pivots.length;
+    let p = r;
+    while (p < 9 && !(out[part + p] & m)) p++;
+    if (p === 9) continue;
+    exchange(out, p, r);
+    for (let i = 0; i < 9; i++) if (i !== r && out[part + i] & m) multiply(out, i, r);
+    pivots.push(c);
+  }
+  return { rows: out, pivots };
+}
+/** What a product of X parts `x` and Z parts `z` is certain to give: 1, −1, or 0 if it is not certain. It is worked out from `reduced(t)`. */
+function certain({ rows, pivots }, x, z) {
+  for (let i = 0; i < 9; i++) if ((bits(rows[i] & z) + bits(rows[9 + i] & x)) & 1) return 0;
+  const it = Array(27).fill(0); // row 0 collects the product, row 1 holds the one to take in
+  for (let i = 0; i < 9; i++) {
+    const c = pivots[i];
+    if (!(((c < 9 ? x : z) >> c % 9) & 1)) continue;
+    for (const k of [0, 9, 18]) it[k + 1] = rows[k + i];
+    multiply(it, 0, 1);
+  }
+  return it[18] ? -1 : 1;
+}
+/** The arrow of each box, `[axis, sign]`, or null for one that is entangled and has none of its own. */
+function arrows(t) {
+  const it = reduced(t);
+  return BOXES.map((a) => {
+    for (let axis = 1; axis <= 3; axis++) {
+      const sign = certain(it, axis < 3 ? 1 << a : 0, axis > 1 ? 1 << a : 0);
+      if (sign) return [axis, sign];
+    }
+    return null;
+  });
+}
+/** 1 if box `a` is certain to be found up, −1 for down, 0 if either can happen, which is then as likely as the other. */
+function sure(t, a) {
+  for (let i = 0; i < 9; i++) if ((t[i] >> a) & 1) return 0;
+  return certain(reduced(t), 0, 1 << a);
+}
+/** Bits of entanglement between the boxes in `set`, a mask, and all the others. */
+function shared(t, set) {
+  const rows = [];
+  for (let i = 0; i < 9; i++) {
+    let v = (t[i] & set) | ((t[9 + i] & set) << 9);
+    for (const r of rows) v = Math.min(v, v ^ r);
+    if (v) rows.push(v);
+  }
+  return rows.length - bits(set);
+}
+/** What holds the entangled boxes together: `[a, b, alike]` for two that share something, with `alike` 1 if both are sure to be found the same, −1 for opposite, 0 if neither. */
+function links(t) {
+  const it = reduced(t);
+  const own = BOXES.map((a) => shared(t, 1 << a));
+  const out = [];
+  for (const a of BOXES) for (let b = a + 1; b < 9; b++) {
+    if (own[a] && own[b] && own[a] + own[b] > shared(t, (1 << a) | (1 << b))) out.push([a, b, certain(it, 0, (1 << a) | (1 << b))]);
+  }
+  // Boxes can be entangled as a group with nothing between any two of them. Those that belong together are then joined in a chain.
+  const group = [...BOXES];
+  const join = (a, b) => {
+    const [g, h] = [group[a], group[b]];
+    group.forEach((v, i) => v === h && (group[i] = g));
+  };
+  out.forEach(([a, b]) => join(a, b));
+  for (let size = 2; size <= 9; size++) {
+    for (let set = 1; set <= ALL; set++) {
+      if (bits(set) !== size) continue;
+      const its = BOXES.filter((a) => (set >> a) & 1);
+      if (its.some((a) => !own[a]) || new Set(its.map((a) => group[a])).size < 2 || shared(t, set) || splits(t, set)) continue;
+      for (let i = 1; i < its.length; i++) if (group[its[i]] !== group[its[i - 1]]) {
+        out.push([its[i - 1], its[i], 0]);
+        join(its[i - 1], its[i]);
+      }
+    }
+  }
+  return out;
+}
+/** Whether a set of boxes that shares nothing with the others falls into two that share nothing with each other. */
+function splits(t, set) {
+  for (let part = (set - 1) & set; part; part = (part - 1) & set) if (!shared(t, part)) return true;
+  return false;
+}
+/** Box `a` is found up, or down with `out` 1. For a box that is certain only what it has to be will do. */
+function collapse(t, a, out) {
+  const next = t.slice();
+  let p = -1;
+  for (let i = 0; i < 9; i++) {
+    if (!((next[i] >> a) & 1)) continue;
+    if (p < 0) p = i;
+    else multiply(next, i, p);
+  }
+  if (p < 0) return next;
+  [next[p], next[9 + p], next[18 + p]] = [0, 1 << a, out];
+  return next;
+}
+/**
+ * What is found if every box is measured now: 2ⁿ boards, all as likely. `base` is one of them, a bit for each box that is down, and the
+ * others come from it by any of the n `ways` added in.
+ */
+function boards(t) {
+  const it = t.slice();
+  let r = 0;
+  for (let b = 0; b < 9; b++) {
+    let p = r;
+    while (p < 9 && !((it[p] >> b) & 1)) p++;
+    if (p === 9) continue;
+    exchange(it, p, r);
+    for (let i = r + 1; i < 9; i++) if ((it[i] >> b) & 1) multiply(it, i, r);
+    r++;
+  }
+  const pivots = [];
+  for (let b = 0, k = r; b < 9 && k < 9; b++) {
+    let p = k;
+    while (p < 9 && !((it[9 + p] >> b) & 1)) p++;
+    if (p === 9) continue;
+    exchange(it, p, k);
+    for (let i = r; i < 9; i++) if (i !== k && (it[9 + i] >> b) & 1) {
+      it[9 + i] ^= it[9 + k];
+      it[18 + i] ^= it[18 + k];
+    }
+    pivots.push(b);
+    k++;
+  }
+  return { base: pivots.reduce((m, b, i) => m | (it[18 + r + i] << b), 0), ways: it.slice(0, r) };
+}
+
+// --- the board ----------------------------------------------------------------------------------------------------------------------------
+const MASKS = LINES.map((l) => l.reduce((m, s) => m | (1 << s), 0));
+/** 1 if a full board has more lines of crosses, −1 for noughts, 0 if neither: for each of the 512, by its boxes that are down. */
+const LEAD = Int8Array.from({ length: 512 }, (_, down) => Math.sign(MASKS.reduce((n, l) => n + ((down & l) === 0) - ((down & l) === l), 0)));
+
+/** A board to start from: every spin along +x, −x, +y or −y, by chance. */
+const start = (random, turn = 0) => fresh(spins(BOXES.map(() => [1 + Math.floor(2 * random()), random() < 0.5 ? 1 : -1])), turn);
+/**
+ * `locked` and `down` are masks of the boxes that are measured and of those found down. `count` is how many gates each box has had, a CNOT's
+ * control not counted, and `last` the box that the last move was on. Crosses are 0 and noughts 1, in `turn` and in `used`, the measuring gates played.
+ */
+const fresh = (t, turn = 0) => ({ t, locked: 0, down: 0, count: Array(9).fill(0), last: -1, turn, used: [0, 0] });
+
+/** The rules of the two levels. `closes`: a box is measured by itself after so many gates. `meters`: measuring gates for each side. `back`: one may play straight on the box just played on. */
+const RULES = {
+  free: { closes: Infinity, meters: Infinity, back: false },
+  two: { closes: 2, meters: 1, back: true },
+};
+/** Who has a line of locked boxes: 1 for crosses, −1 for noughts, 0 for nobody. If both do, as can happen when all are measured at once, the one with more. */
+function winner({ locked, down }) {
+  let n = 0;
+  for (const l of MASKS) if ((locked & l) === l) n += ((down & l) === 0) - ((down & l) === l);
+  return Math.sign(n);
+}
+/** The lines of locked boxes that are all alike. */
+const lines = ({ locked, down }) => LINES.filter((_, i) => (locked & MASKS[i]) === MASKS[i] && ((down & MASKS[i]) === 0 || (down & MASKS[i]) === MASKS[i]));
+const over = (position) => position.locked === ALL || winner(position) !== 0;
+
+/** Whether the box can be measured or have a gate put on it now. The last open box always can, or the game would be stuck. */
+const open = ({ locked, last }, rules, a) => a >= 0 && a < 9 && !((locked >> a) & 1) && (rules.back || last !== a || (locked | (1 << a)) === ALL);
+/** Whether `{ gate, a, b }` is a move. `a` is the box it is on, or for a CNOT the one that decides, and `b` the one that this flips. */
+function allowed(position, rules, { gate: name, a, b }) {
+  if (!GATES[name]) return false;
+  if (name === "measure") return open(position, rules, a) && position.used[position.turn] < rules.meters;
+  if (name !== "cnot") return open(position, rules, a);
+  return a !== b && a >= 0 && a < 9 && !((position.locked >> a) & 1) && open(position, rules, b);
+}
+function moves(position, rules) {
+  const out = [];
+  for (const name of NAMES) for (const a of BOXES) {
+    if (name === "cnot") for (const b of BOXES) out.push({ gate: name, a, b });
+    else out.push({ gate: name, a });
+  }
+  return out.filter((move) => allowed(position, rules, move));
+}
+
+/** What a move can lead to: `[[chance, position], …]`, one or two of them. */
+function leads(position, rules, { gate: name, a, b }) {
+  const box = name === "cnot" ? b : a;
+  const next = { ...position, count: position.count, last: box, turn: 1 - position.turn };
+  if (name === "measure") next.used = position.used.map((n, i) => n + (i === position.turn));
+  else {
+    next.t = gate(position.t, name, a, b);
+    next.count = position.count.map((n, i) => n + (i === box));
+    if (next.count[box] < rules.closes) return [[1, next]];
+  }
+  const certainly = sure(next.t, box);
+  return certainly ? [[1, lock(next, box, certainly < 0 ? 1 : 0)]] : [[0.5, lock(next, box, 0)], [0.5, lock(next, box, 1)]];
+}
+const lock = (position, a, out) => ({ ...position, t: collapse(position.t, a, out), locked: position.locked | (1 << a), down: position.down | (out << a) });
+/** Every open box measured at once. `random` decides, one box after the other. */
+function all(position, random) {
+  return BOXES.filter((a) => !((position.locked >> a) & 1)).reduce((it, a) => {
+    const now = sure(it.t, a);
+    return lock(it, a, now ? (now < 0 ? 1 : 0) : random() < 0.5 ? 0 : 1);
+  }, position);
+}
+
+// --- what a position is worth, and who plays it ------------------------------------------------------------------------------------------------
+/** The chances of crosses and of noughts to win if every open box were measured now. */
+function chances(position) {
+  const now = winner(position);
+  if (now) return now > 0 ? [1, 0] : [0, 1];
+  const { base, ways } = boards(position.t);
+  const [n, won] = [2 ** ways.length, [0, 0]];
+  for (let i = 0, v = base; i < n; ) {
+    const lead = LEAD[v];
+    if (lead) won[lead > 0 ? 0 : 1]++;
+    if (++i < n) v ^= ways[31 - Math.clz32(i & -i)];
+  }
+  return won.map((w) => w / n);
+}
+const margin = (position) => {
+  const [x, o] = chances(position);
+  return x - o;
+};
+const mean = new Map();
+/** The mean over all ways to fill up the boxes that are not locked. */
+function filled({ locked, down }) {
+  const key = (locked << 9) | down;
+  if (!mean.has(key)) {
+    let [n, sum] = [0, 0];
+    for (let rest = ALL & ~locked; ; rest = (rest - 1) & ALL & ~locked) {
+      sum += LEAD[down | rest];
+      n++;
+      if (!rest) break;
+    }
+    mean.set(key, sum / n);
+  }
+  return mean.get(key);
+}
+const HELD = 0.3; // how much a player who looks ahead goes by the locked boxes alone. Without it, to lock a box that is sure looks like a wasted move
+const guess = (position) => winner(position) || (1 - HELD) * margin(position) + HELD * filled(position);
+/** The same text for two positions from which the game goes on in the same way. */
+const key = (position, rules) => [reduced(position.t).rows, position.locked, position.down, position.turn, rules.closes < Infinity ? position.count : "", rules.back ? "" : position.last, rules.meters < Infinity ? position.used : ""].join();
+
+/** Worth to crosses, with `depth` more moves looked at, all collapses weighed by their chances. */
+function worth(position, rules, depth, seen) {
+  if (!depth || over(position)) return over(position) ? winner(position) : guess(position);
+  const at = key(position, rules);
+  if (seen.has(at)) return seen.get(at);
+  const sign = position.turn ? -1 : 1;
+  let best = -2;
+  for (const move of moves(position, rules)) {
+    let v = 0;
+    for (const [p, next] of leads(position, rules, move)) v += p * worth(next, rules, depth - 1, seen);
+    best = Math.max(best, sign * v);
+    if (best >= 1) break;
+  }
+  seen.set(at, sign * best);
+  return sign * best;
+}
+const pick = (list, random) => list[Math.floor(random() * list.length)];
+
+/** Looks two moves ahead: its own and the answer. */
+function careful(position, rules, random) {
+  const [seen, known, sign] = [new Map(), new Map(), position.turn ? -1 : 1];
+  let [best, tops] = [-2, []];
+  for (const move of moves(position, rules)) {
+    const its = leads(position, rules, move);
+    const same = its.map(([, next]) => key(next, rules)).join(" "); // many gates do the same to an arrow
+    if (known.has(same)) continue;
+    const v = sign * its.reduce((sum, [p, next]) => sum + p * worth(next, rules, 1, seen), 0);
+    known.set(same, v);
+    if (v > best + 1e-6) [best, tops] = [v, [move]];
+    else if (v > best - 1e-6) tops.push(move);
+  }
+  return pick(tops, random);
+}
+/** Any move at all: first one of the three kinds, so that the many ways to place a CNOT do not crowd out the others. */
+function careless(position, rules, random) {
+  const kinds = [[], [], []];
+  for (const move of moves(position, rules)) kinds[move.gate === "cnot" ? 1 : move.gate === "measure" ? 2 : 0].push(move);
+  return pick(pick(kinds.filter((k) => k.length), random), random);
+}
+/**
+ * Plays it as the ordinary game, with no thought for anything quantum and never a CNOT: turn a box to your own mark, lock it with the next move,
+ * make a line, stop a line, else take the middle, then a corner.
+ */
+function ordinary(position, rules, random) {
+  const { t, locked, down, turn } = position;
+  const sign = turn ? -1 : 1;
+  const [mine, theirs] = turn ? [down, locked & ~down] : [locked & ~down, down];
+  const would = (set, a) => MASKS.some((l) => (l >> a) & 1 && ((set | (1 << a)) & l) === l);
+  const now = BOXES.map((a) => ((locked >> a) & 1 ? 0 : sign * sure(t, a)));
+  let [best, tops] = [-9, []];
+  for (const move of moves(position, rules)) {
+    if (move.gate === "cnot") continue;
+    const { a } = move;
+    const [win, stop, place] = [would(mine, a), would(theirs, a), a === 4 ? 0.3 : a % 2 ? 0.1 : 0.2];
+    let v;
+    if (move.gate === "measure") v = now[a] > 0 ? (win ? 100 : stop ? 30 : 20 + place) : now[a] < 0 ? -5 : win ? 12 : stop ? 11 : -1;
+    else {
+      if (now[a] > 0 || sign * sure(gate(t, move.gate, a), a) <= 0) continue;
+      v = now[a] < 0 && stop ? 50 : win ? 15 : stop ? 14 : (now[a] < 0 ? 5 : 4) + place;
+    }
+    if (v > best) [best, tops] = [v, [move]];
+    else if (v === best) tops.push(move);
+  }
+  return tops.length ? pick(tops, random) : careless(position, rules, random);
+}
+/** Whether a side would take an offer: a tie if it is no better than level, and everything measured if it is no worse. */
+const takes = (position, side, what) => {
+  const ahead = (side ? -1 : 1) * margin(position);
+  return what === "tie" ? ahead < 0.15 : ahead > -0.05;
+};
+return { LINES, ALL, GATES, NAMES, spins, gate, reduced, certain, arrows, sure, shared, links, collapse, boards, LEAD, start, fresh, RULES, winner, lines, over, open, allowed, moves, leads, all, chances, key, careful, careless, ordinary, takes };
+})();
+
+// demos/gate-noughts.js
+const m_demos_gate_noughts_js = (() => {
+// Noughts and crosses with gates: nine boxes hold a spin each, and a move is a quantum gate on one, a CNOT between two, or a measurement
+// that locks one for good. The state, the rules and the computer's play are in parts/gate-rules.js.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, SERIF, disc, percent, polyline } = m_demos_kit_draw_js;
+const { scale } = m_demos_kit_effects_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { GATES, NAMES, RULES, all, allowed, arrows, careful, careless, chances, fresh, gate, key, leads, lines, links, open, ordinary, over, spins, start, takes, winner } = m_demos_parts_gate_rules_js;
+
+const { cos, floor, hypot, max, min, sin } = Math;
+const clamp = (v) => min(max(v, 0), 1);
+const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
+
+/** Seconds: before a move that is not yours, before an offer is answered, and after a show game. */
+const WAIT = { move: 1, offer: 1.2, over: 4.5 };
+const SLIPS = { slips: 0.3, careful: 0 };
+const [px, mx, py, my] = [[1, 1], [1, -1], [2, 1], [2, -1]];
+/** The show games, one for each level: the arrows at the start, then `[gate, box, box that a CNOT flips]`, with `out` 1 where a box is found down by chance. */
+const SHOW = {
+  free: {
+    start: [mx, py, py, px, px, py, py, px, py],
+    moves: [["h", 4], ["xm", 2], ["measure", 4], ["xm", 6], ["cnot", 3, 1], ["h", 0], ["x", 2], ["measure", 6], ["x", 0], ["xm", 8], ["h", 7], ["x", 0], ["x", 8], ["measure", 0],
+      ["xp", 3], ["cnot", 5, 7], ["cnot", 1, 3], ["x", 2], ["measure", 3], ["cnot", 5, 8], ["measure", 5]],
+    out: [],
+  },
+  two: {
+    start: [py, px, my, mx, mx, my, py, mx, my],
+    moves: [["cnot", 2, 6], ["ym", 3], ["x", 3], ["xp", 5], ["x", 5], ["cnot", 4, 8], ["measure", 4], ["xm", 8], ["cnot", 2, 0], ["z", 2], ["yp", 0]],
+    out: [6, 10],
+  },
+};
+
+/** A game with its clock, in seconds. Until somebody plays, it shows a game of its own, over and over. */
+class GateNoughts {
+  t = 0;
+  constructor(params, { random }) {
+    Object.assign(this, { random, params, show: true, round: 0 }); // `round` goes up with each new game and each step back
+    this.#clear();
+    this.#open();
+  }
+  get rules() {
+    const { rules, straight, closes, meters } = this.params;
+    return rules === "two" ? { closes: closes ?? 2, meters: meters ?? 1, back: true } : { ...RULES.free, back: straight === "yes" };
+  }
+  #clear() {
+    this.points = [0, 0];
+    this.games = 0;
+  }
+  #open() {
+    const { starts } = this.params;
+    this.past = [];
+    const first = this.show ? 0 : starts === "turns" ? this.games % 2 : starts === "noughts" ? 1 : 0;
+    this.#take({ position: this.show ? fresh(spins(SHOW[this.params.rules].start)) : start(this.random, first), last: null, stacks: Array.from({ length: 9 }, () => []), offer: null, said: null, result: null });
+  }
+  #take(state) {
+    Object.assign(this, state, { since: 0 });
+    this.arrows = arrows(this.position.t);
+    this.links = links(this.position.t);
+    this.odds = chances(this.position);
+  }
+  /** The position and all that belongs to it, to come back to. */
+  get #now() {
+    const { position, last, stacks, offer, said, result, odds } = this;
+    return { position, last, stacks, offer, said, result, odds };
+  }
+  #go(more) {
+    this.past.push(this.#now);
+    this.#take({ offer: null, said: null, ...more });
+    if (this.over && !this.show) this.#count(1);
+  }
+  #count(sign) {
+    const { winner: won } = this;
+    this.games += sign;
+    this.points = this.points.map((v, i) => v + sign * (won ? (won > 0) === (i === 0) : 0.5));
+  }
+  get winner() {
+    return winner(this.position);
+  }
+  get over() {
+    return Boolean(this.result) || over(this.position);
+  }
+  #hand(side) {
+    const { rival, side: own } = this.params;
+    return rival === "friend" || side === (own === "crosses" ? 0 : 1);
+  }
+  /** Who does the next thing: "hand", "computer", or "show" while nobody plays. An offer is for the other side to answer. */
+  get next() {
+    if (this.over) return null;
+    if (this.show) return "show";
+    return this.#hand(this.offer ? 1 - this.offer.by : this.position.turn) ? "hand" : "computer";
+  }
+  #wait() {
+    const { next } = this;
+    if (next === null) return this.show ? WAIT.over : Infinity;
+    if (next === "hand") return Infinity;
+    return next === "show" ? WAIT.move : (this.params.pause ?? 1) * (this.offer ? WAIT.offer : WAIT.move);
+  }
+  #act() {
+    if (this.over) return this.#open();
+    const { position, random, rules, next, offer, params: { level, slips = 100 * SLIPS.slips } } = this;
+    if (next === "show") {
+      const [name, a, b] = SHOW[this.params.rules].moves[this.past.length] ?? [];
+      return this.#move(name ? { gate: name, a, b } : careful(position, rules, random), SHOW[this.params.rules].out);
+    }
+    if (offer) return this.answer(takes(position, 1 - offer.by, offer.what), true);
+    // Round in circles: it offers a tie, as people do, but not twice in ten moves.
+    const at = key(position, rules);
+    const again = this.past.filter((it) => key(it.position, rules) === at).length;
+    if (again >= 2 && rules.closes === Infinity && !this.past.slice(-10).some((it) => it.offer) && takes(position, position.turn, "tie")) return this.#go({ offer: { what: "tie", by: position.turn } });
+    const slip = level === "any" ? 1 : level === "slips" ? slips / 100 : 0;
+    this.#move(level === "ordinary" ? ordinary(position, rules, random) : random() < slip ? careless(position, rules, random) : careful(position, rules, random));
+  }
+  #move(move, out = null) {
+    const { position, rules, random, stacks } = this;
+    const { gate: name, a, b } = move;
+    const its = leads(position, rules, move);
+    const box = name === "cnot" ? b : a;
+    const drawn = its.length === 1 ? 0 : out ? Number(out.includes(this.past.length)) : random() < 0.5 ? 0 : 1;
+    const next = its[drawn][1];
+    const fell = next.locked !== position.locked ? { box, down: (next.down >> box) & 1, sure: its.length === 1 } : null;
+    this.#go({
+      position: next, last: { ...move, by: position.turn, was: this.arrows, fell, linked: Boolean(this.links.find((l) => l[0] === box || l[1] === box)) },
+      stacks: name === "measure" ? stacks : stacks.map((its, i) => (i === box ? [...its, name === "cnot" ? "⊕" : GATES[name].label] : i === a && name === "cnot" ? [...its, "●"] : its)),
+    });
+  }
+  // --- what a hand can do ---
+  /** Clears the board for a game that somebody plays. */
+  begin() {
+    this.show = false;
+    this.round++;
+    this.#open();
+  }
+  play(move) {
+    if (this.show) return this.begin();
+    if (this.next === "hand" && !this.offer && allowed(this.position, this.rules, move)) this.#move(move);
+  }
+  /** Offers the other side a tie, or to measure all boxes at once ("all"). */
+  suggest(what) {
+    const { next, offer, position, rules } = this;
+    if (this.show || next !== "hand" || offer || rules.closes < Infinity || !["tie", "all"].includes(what)) return;
+    this.#go({ offer: { what, by: position.turn } });
+  }
+  tie() {
+    this.suggest("tie");
+  }
+  whole() {
+    this.suggest("all");
+  }
+  agree() {
+    this.answer(true);
+  }
+  refuse() {
+    this.answer(false);
+  }
+  answer(yes, own = false) {
+    const { offer, position, random } = this;
+    if (!offer || (!own && this.next !== "hand")) return;
+    if (!yes) return this.#go({ said: { what: offer.what, by: 1 - offer.by } });
+    if (offer.what === "tie") return this.#go({ result: "tie" });
+    const next = all(position, random);
+    this.#go({ position: next, result: "all", last: { gate: "all", by: offer.by, was: this.arrows, fell: null } });
+  }
+  /** Back to the last thing that a hand decided. */
+  back() {
+    if (this.show || !this.past.length) return;
+    if (this.over) this.#count(-1);
+    this.round++;
+    do this.#take(this.past.pop()); while (this.past.length && (this.next !== "hand" || this.offer));
+  }
+  advance(by) {
+    this.t += by;
+    for (let left = by; left > 1e-9;) {
+      const go = min(left, max(this.#wait() - this.since, 0));
+      this.since += go;
+      left -= go;
+      if (this.since >= this.#wait() - 1e-9) this.#act();
+    }
+  }
+  set(params, changed) {
+    this.params = params;
+    // Points so far belong to who played whom, and by what rules. How well and how fast the computer plays can change on the way.
+    if (changed.some((name) => !["level", "pause", "slips", "preview"].includes(name))) {
+      this.#clear();
+      if (this.show) this.#open();
+      else this.begin();
+    }
+    return true;
+  }
+  frame() {
+    const { position, past, last, stacks, offer, said, result, since, show, next, points, round, games, odds, rules } = this;
+    const { t, locked, down, count, turn, used, last: box } = position;
+    const history = Float64Array.from([...past.map((it) => it.odds), odds].flat()); // for crosses and for noughts, after each move
+    return {
+      t, locked, down, count, turn, used, last: box, // a position, as the rules take it
+      arrows: this.arrows, links: this.links, stacks, move: last, offer, said, result, since, show, next, points, round, games, odds,
+      closes: rules.closes === Infinity ? 0 : rules.closes, meters: rules.meters === Infinity ? null : rules.meters, straight: rules.back,
+      over: this.over, won: this.winner, lines: lines(position), entangled: this.arrows.filter((v, a) => !v && !((locked >> a) & 1)).length,
+      history, moves: past.filter((it, i) => (past[i + 1] ?? this).position !== it.position).length,
+      at: moment(round, past.length), back: !show && past.length > 0, spare: [history],
+    };
+  }
+}
+const rulesOf = ({ closes, meters, straight }) => ({ closes: closes || Infinity, meters: meters ?? Infinity, back: straight });
+const moment = (round, done) => `${round} ${done}`;
+
+// --- the picture --------------------------------------------------------------------------------------------------------------------------
+/** Where things are: the board, a square of `size` at (x, y), and beside or below it the gates, with a strip of words under them. */
+function lay({ w, h, room, head = 0 }) {
+  const edge = min(14, 0.03 * min(w, h) + 4);
+  const [top, tall, wide] = [head + edge, h - room - head - 2 * edge - (room ? 4 : 0), w - 2 * edge];
+  const says = min(46, 0.14 * tall);
+  const gates = (x, y, tw, th, columns) => {
+    const rows = NAMES.length / columns;
+    const gap = min(6, 0.02 * tw);
+    const [cw, ch] = [(tw - (columns - 1) * gap) / columns, min((th - says - rows * gap) / rows, 54)];
+    return {
+      cards: NAMES.map((name, i) => ({ name, x: x + (i % columns) * (cw + gap), y: y + floor(i / columns) * (ch + gap), w: cw, h: ch })),
+      says: { x, y: y + rows * (ch + gap) + 4, w: tw, h: says },
+    };
+  };
+  if (wide > 1.15 * tall) {
+    const gap = 0.05 * tall;
+    const size = min(tall, 0.62 * (wide - gap));
+    const more = min(wide - gap - size, 0.75 * size);
+    const x = (w - size - gap - more) / 2;
+    const y = top + (tall - size) / 2;
+    return { x, y, size, ...gates(x + size + gap, y, more, size, 3) };
+  }
+  const size = min(wide, 0.7 * tall);
+  return { x: (w - size) / 2, y: top, size, ...gates(edge, top + size + 8, wide, tall - size - 8, 6) };
+}
+const middle = ({ x, y, size }, s) => [x + ((s % 3) + 0.5) * (size / 3), y + (floor(s / 3) + 0.5) * (size / 3)];
+const VIEW = { yaw: 2.3, pitch: 0.38 };
+const vector = ([axis, sign]) => [1, 2, 3].map((k) => (k === axis ? sign : 0));
+/** `v` turned about `axis` by an angle. */
+function turned(v, axis, angle) {
+  const [c, s] = [cos(angle), sin(angle)];
+  const d = v.reduce((sum, q, k) => sum + q * axis[k], 0) * (1 - c);
+  return v.map((q, k) => {
+    const [i, j] = [(k + 1) % 3, (k + 2) % 3];
+    return q * c + (axis[i] * v[j] - axis[j] * v[i]) * s + axis[k] * d;
+  });
+}
+/** A cross, or a nought for 1, `r` from its middle to its edge. */
+function mark(c, side, x, y, r, style, width = 0.2 * r) {
+  if (side) return disc(c, x, y, 0.92 * r, null, style, width);
+  const d = 0.8 * r;
+  c.beginPath(); // in one stroke, so that a faint cross is no brighter where its lines meet
+  c.moveTo(x - d, y - d);
+  c.lineTo(x + d, y + d);
+  c.moveTo(x - d, y + d);
+  c.lineTo(x + d, y - d);
+  c.strokeStyle = style;
+  c.lineWidth = width;
+  c.stroke();
+}
+/** The thread between two boxes, bent so that it passes a box between them. */
+function thread(c, [x, y], [u, v], r, style, width, dash) {
+  const [n, bend, points] = [24, 0.17, []];
+  const off = r / hypot(u - x, v - y);
+  let half = null;
+  for (let k = 0; k <= n; k++) {
+    const s = off + (1 - 2 * off) * (k / n);
+    const side = 4 * bend * s * (1 - s);
+    points.push([x + (u - x) * s - (v - y) * side, y + (v - y) * s + (u - x) * side]);
+    if (k === n / 2) half = points.at(-1);
+  }
+  polyline(c, points, style, width, dash);
+  return half;
+}
+/** Text in lines of at most `w` points, guessed from the size of its letters. */
+function lined(text, w, size) {
+  const most = max(8, floor(w / (0.5 * size)));
+  const out = [""];
+  for (const word of text.split(" ")) {
+    if (out.at(-1) && out.at(-1).length + word.length >= most) out.push("");
+    out[out.length - 1] += (out.at(-1) ? " " : "") + word;
+  }
+  return out;
+}
+
+const playing = ({ next, offer }) => next === "hand" && !offer;
+/** What lies under a point: a gate, a box, or nothing. */
+function under({ x, y }, state) {
+  const at = lay(state);
+  const card = at.cards.find((it) => x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h);
+  if (card) return { card: card.name };
+  const [i, j] = [floor((3 * (x - at.x)) / at.size), floor((3 * (y - at.y)) / at.size)];
+  return min(i, j) >= 0 && max(i, j) < 3 ? { box: 3 * j + i } : null;
+}
+const same = (p, q) => p && q && p.box === q.box && p.card === q.card;
+/** The gate in hand. One starts with H, which every arrow along x takes to a sure mark. */
+const held = ({ gate: name }) => name ?? "h";
+/** The box that decides, for a CNOT that is half made. A turn's end or a new game forgets it. */
+const first = ({ from }, frame) => (from && from.at === frame.at && !((frame.locked >> from.box) & 1) ? from.box : null);
+/** The move that a press on box `s` would be, or null while it is the first of two boxes. */
+function moveOf(keep, frame, s) {
+  const name = held(keep);
+  if (name !== "cnot") return { gate: name, a: s };
+  const from = first(keep, frame);
+  return from === null || from === s ? null : { gate: name, a: from, b: s };
+}
+/** What a press on `it` does. */
+function press(it, { frame, keep }, view) {
+  if (it?.card) {
+    [keep.gate, keep.from] = [it.card, null];
+    return;
+  }
+  if (frame.show || frame.over) {
+    if (!frame.show && frame.since < 1) return; // the press that ended the game may have been one of two
+    keep.from = null;
+    view.act("begin");
+  } else if (it?.box !== undefined && playing(frame)) {
+    const move = moveOf(keep, frame, it.box);
+    if (!move) {
+      const again = first(keep, frame) === it.box;
+      keep.from = again || (frame.locked >> it.box) & 1 ? null : { box: it.box, at: frame.at };
+      return;
+    }
+    if (!allowed(frame, rulesOf(frame), move)) return;
+    keep.from = null;
+    view.act("play", move);
+  } else return;
+  view.play();
+}
+const hand = {
+  cursor: "pointer",
+  scroll: true,
+  down(p, state) {
+    const { keep } = state;
+    keep.down = keep.over = under(p, state);
+    return true;
+  },
+  move(p, state) {
+    state.keep.over = under(p, state);
+    return true;
+  },
+  over(p, state) {
+    const it = under(p, state);
+    if (same(it, state.keep.over) || (!it && !state.keep.over)) return false;
+    state.keep.over = it;
+    return true;
+  },
+  up(p, state, view) {
+    const { keep, frame } = state;
+    const [it, { down }] = [under(p, state), keep];
+    keep.down = null;
+    if (same(it, down) || (!it && !down)) press(it, state, view);
+    // With a CNOT in hand a drag from one box to another plays it between them. With any other gate it lets go of it.
+    else if (held(keep) === "cnot" && down?.box !== undefined && it?.box !== undefined && playing(frame)) {
+      keep.from = (frame.locked >> down.box) & 1 ? null : { box: down.box, at: frame.at };
+      if (keep.from) press(it, state, view);
+    }
+    if (p.touch) keep.over = null;
+    return true;
+  },
+  cancel(p, { keep }) {
+    keep.down = keep.over = null;
+    return true;
+  },
+  leave(p, { keep }) {
+    keep.over = null;
+    return true;
+  },
+  /** Arrow keys go to the nearest box or gate that way. Enter or the space bar presses, and Escape lets go of a CNOT's first box. */
+  key(name, state, view) {
+    const { keep } = state;
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[name];
+    if (step) {
+      const at = lay(state);
+      const places = [...NAMES.keys()].map((i) => ({ it: { card: NAMES[i] }, at: [at.cards[i].x + at.cards[i].w / 2, at.cards[i].y + at.cards[i].h / 2] }));
+      for (let s = 0; s < 9; s++) places.push({ it: { box: s }, at: middle(at, s) });
+      const from = places.find(({ it }) => same(it, keep.over));
+      if (!from) keep.over = { box: 4 };
+      else {
+        let best = Infinity;
+        for (const { it, at: [x, y] } of places) {
+          const [along, aside] = [(x - from.at[0]) * step[0] + (y - from.at[1]) * step[1], Math.abs((x - from.at[0]) * step[1]) + Math.abs((y - from.at[1]) * step[0])];
+          if (along > 1 && along + 2.5 * aside < best) [best, keep.over] = [along + 2.5 * aside, it];
+        }
+      }
+      return true;
+    }
+    if (name === "Escape") {
+      keep.from = null;
+      return true;
+    }
+    if (name !== "Enter" && name !== " ") return false;
+    press(keep.over ?? null, state, view);
+    return true;
+  },
+};
+
+/** What a move would do to its box, in a few words, or why it cannot be made. */
+function foretell(frame, move) {
+  const rules = rulesOf(frame);
+  const box = move.b ?? move.a;
+  if ((frame.locked >> box) & 1 || (frame.locked >> move.a) & 1) return "This box is locked.";
+  if (move.gate === "measure" && frame.used[frame.turn] >= rules.meters) return "No measuring gate is left.";
+  if (!open(frame, rules, box)) return "The other player has just played here.";
+  const its = leads(frame, rules, move);
+  if (its[0][1].locked !== frame.locked) {
+    const why = move.gate === "measure" ? "It locks" : "It is full, so it locks";
+    return its.length > 1 ? `${why}: cross or nought, an even chance.` : `${why} as a ${(its[0][1].down >> box) & 1 ? "nought" : "cross"}, for sure.`;
+  }
+  const v = arrows(its[0][1].t)[box];
+  if (!v) return move.gate === "cnot" && !frame.arrows[box] ? "Still entangled." : "Entangled: no arrow of its own.";
+  if (frame.arrows[box] && String(v) === String(frame.arrows[box])) return "Its arrow stays as it is.";
+  return v[0] === 3 ? `The arrow points ${v[1] > 0 ? "up: a sure cross" : "down: a sure nought"}, for now.` : "The arrow lies level: cross or nought, an even chance.";
+}
+
+function draw(c, state) {
+  const { frame, theme, keep, params } = state;
+  const { arrows: arms, locked, down, links: joined, stacks, move, since, count, closes, lines: won, last } = frame;
+  const at = lay(state);
+  const { size } = at;
+  const cell = size / 3;
+  const r = 0.25 * cell;
+  const thin = max(1, size / 300);
+  const rules = rulesOf(frame);
+  const mine = playing(frame);
+  const name = held(keep);
+  const from = mine && name === "cnot" ? first(keep, frame) : null;
+  const spot = mine ? keep.over?.box ?? null : null;
+  const next = spot === null ? null : moveOf(keep, frame, spot);
+  const can = next && allowed(frame, rules, next);
+  const shut = (s) => (locked >> s) & 1;
+  const ball = (s) => middle(at, s).map((v, k) => v - 0.03 * k * cell); // a little above the middle, for the words under it
+  const box = (s, inset, style, dash = []) => {
+    const [x, y] = middle(at, s);
+    const d = cell / 2 - inset;
+    polyline(c, [[x - d, y - d], [x + d, y - d], [x + d, y + d], [x - d, y + d], [x - d, y - d]], style, thin, dash);
+  };
+  for (const [s, light] of [[can || (spot !== null && !next && !shut(spot)) ? spot : null, 0.07], [from, 0.14]]) {
+    if (s === null) continue;
+    const [x, y] = middle(at, s);
+    c.fillStyle = theme.veil(light);
+    c.fillRect(x - cell / 2, y - cell / 2, cell, cell);
+  }
+  for (const k of [1, 2]) {
+    polyline(c, [[at.x + k * cell, at.y], [at.x + k * cell, at.y + size]], theme.rule, 1.4 * thin);
+    polyline(c, [[at.x, at.y + k * cell], [at.x + size, at.y + k * cell]], theme.rule, 1.4 * thin);
+  }
+  // The box just played on, dashed where nobody may play on it now.
+  if (last >= 0 && !shut(last) && !frame.over) box(last, 0.02 * cell, theme.soft, frame.straight ? [] : [4, 5]);
+
+  const fresh = ease(since / 0.45);
+  for (const [a, b, alike] of joined) {
+    const lit = spot === a || spot === b || from === a || from === b;
+    const half = thread(c, ball(a), ball(b), 1.04 * r, theme.veil(lit ? 0.95 : 0.55), lit ? 2 * thin : 1.3 * thin, alike ? [] : [3, 4]);
+    if (!alike || cell < 60) continue;
+    disc(c, ...half, 8, theme.paper, theme.soft, 1);
+    c.font = `13px ${SANS}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = theme.ink;
+    c.fillText(alike > 0 ? "=" : "≠", half[0], half[1] + 0.5);
+  }
+  const after = can && params.preview !== "off" && next.gate !== "measure" ? arrows(gate(frame.t, next.gate, next.a, next.b)) : null;
+  for (let s = 0; s < 9; s++) {
+    const [x, y] = ball(s);
+    const fall = shut(s) && move && (move.fell?.box === s || (move.gate === "all" && since < 2));
+    if (shut(s)) {
+      const grown = fall ? fresh : 1;
+      const inLine = won.some((l) => l.includes(s));
+      mark(c, (down >> s) & 1, x, y, 0.3 * cell * (0.6 + 0.4 * grown), theme.veil((won.length && !inLine ? 0.45 : 1) * (0.3 + 0.7 * grown)), 0.055 * cell);
+    } else {
+      const globe = new Globe(VIEW, [x, y], r);
+      const v = arms[s];
+      disc(c, x, y, r, v ? null : theme.veil(0.16), theme.veil(v ? 0.4 : 0.6), thin);
+      globe.circle(c, theme, (q) => [cos(q), sin(q), 0], [0.34, 0.14]);
+      if (cell > 44) {
+        mark(c, 0, ...globe.put([0, 0, 1.33]), 0.045 * cell, theme.veil(v?.[0] === 3 && v[1] > 0 ? 1 : 0.42), thin);
+        mark(c, 1, ...globe.put([0, 0, -1.33]), 0.045 * cell, theme.veil(v?.[0] === 3 && v[1] < 0 ? 1 : 0.42), thin);
+      }
+      // The axis that the gate in hand turns about.
+      const about = s === spot && can ? GATES[next.gate].axis : null;
+      if (about) {
+        polyline(c, [globe.put(about.map((q) => -1.2 * q)), globe.put(about.map((q) => 1.2 * q))], theme.soft, thin, [2, 3]);
+        if (cell > 90) globe.letters(c, theme, [[next.gate === "h" ? "x+z" : next.gate[0], about, 1.42]], 13);
+        c.textBaseline = "alphabetic";
+      }
+      const changed = after && String(after[s]) !== String(v);
+      const slim = { tip: max(2.4, 0.045 * cell), width: max(1.4, 0.022 * cell) };
+      if (v) {
+        const was = move?.was?.[s];
+        const { axis, turn } = (move && GATES[move.gate]) ?? {};
+        const moving = fresh < 1 && was && axis && move.a === s;
+        globe.arrow(c, theme, moving ? turned(vector(was), axis, turn * fresh) : vector(v), { ...slim, strength: (changed ? 0.45 : 1) * (was || !move ? 1 : fresh) });
+      }
+      if (changed && after[s]) {
+        polyline(c, [[x, y], globe.put(vector(after[s]))], theme.strong, slim.width, [3, 3]);
+        disc(c, ...globe.put(vector(after[s])), slim.tip, theme.paper, theme.strong, 1.5);
+      } else if (changed) disc(c, x, y, 0.8 * r, null, theme.strong, 1.5 * thin);
+    }
+    if (cell < 70) continue;
+    // Its number, and the gates stacked on it so far.
+    c.font = `${min(12, 0.1 * cell).toFixed(1)}px ${SANS}`;
+    c.textBaseline = "alphabetic";
+    c.textAlign = "left";
+    c.fillStyle = theme.soft;
+    c.fillText(String(s + 1), x - 0.44 * cell, y - 0.32 * cell);
+    const its = stacks[s];
+    const most = floor(cell / 26);
+    c.textAlign = "right";
+    if (closes && !shut(s)) for (let k = 0; k < closes; k++) disc(c, x + (0.42 - 0.075 * (closes - 1 - k)) * cell, y - 0.355 * cell, 0.022 * cell + 1, k < count[s] ? theme.ink : null, theme.soft, 1);
+    c.textAlign = "center";
+    if (its.length) c.fillText((its.length > most ? "… " : "") + its.slice(-most).join(" "), x, y + 0.485 * cell);
+  }
+  won.forEach((line, k) => {
+    const s = ease((since - 0.4 - 0.3 * k) / 0.45);
+    if (!s) return;
+    const [[x, y], [u, v]] = [middle(at, line[0]), middle(at, line[2])];
+    const [x0, y0, x1, y1] = [x - 0.14 * (u - x), y - 0.14 * (v - y), u + 0.14 * (u - x), v + 0.14 * (v - y)];
+    polyline(c, [[x0, y0], [x0 + (x1 - x0) * s, y0 + (y1 - y0) * s]], theme.veil(0.85), 3.5 * thin);
+  });
+  tray(c, state, at, { name, next, from, can, spot });
+}
+
+/** The gates, and under them what the one in hand would do. */
+function tray(c, { frame, theme, keep }, { cards, says }, { name, next, from, spot }) {
+  const shown = frame.show || frame.over ? null : name;
+  const played = !playing(frame) || frame.show ? frame.move?.gate : null;
+  for (const it of cards) {
+    const { label } = GATES[it.name];
+    const none = it.name === "measure" && frame.meters !== null && frame.used[frame.turn] >= frame.meters;
+    const on = it.name === shown;
+    const lit = on || (it.name === played && frame.since < 0.9);
+    c.fillStyle = theme.veil(lit ? 0.16 : keep.over?.card === it.name ? 0.08 : 0.03);
+    c.fillRect(it.x, it.y, it.w, it.h);
+    c.strokeStyle = lit ? theme.strong : theme.rule;
+    c.lineWidth = lit ? 1.8 : 1;
+    c.strokeRect(it.x, it.y, it.w, it.h);
+    const long = label.length > 3;
+    const size = min(0.5 * it.h, long ? (1.55 * it.w) / label.length : 0.38 * it.w, long ? 15 : 21);
+    c.font = `${size.toFixed(1)}px ${long ? SANS : SERIF}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = none ? theme.rule : lit ? theme.strong : theme.ink;
+    c.fillText(label, it.x + it.w / 2, it.y + it.h / 2);
+  }
+  c.textBaseline = "alphabetic";
+  const size = min(13, max(9, says.w / 24));
+  if (says.h < 1.3 * size) return;
+  const over = keep.over?.card;
+  const about = over ?? (shown && playing(frame) ? name : null);
+  let text = "";
+  if (next) text = foretell(frame, next);
+  else if (from !== null) text = `CNOT from box ${from + 1}. Now the box that it flips.`;
+  else if (about === "cnot" && spot !== null) text = "First the box that decides, then the one that it flips.";
+  else if (about) text = `${GATES[about].label}: ${GATES[about].does}.`;
+  else if (frame.move && frame.move.gate !== "all" && !frame.over) text = told(frame.move);
+  c.font = `${size.toFixed(1)}px ${SANS}`;
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  lined(text, says.w, size).slice(0, floor(says.h / (1.3 * size))).forEach((line, i) => c.fillText(line, says.x, says.y + (1 + 1.3 * i) * size));
+}
+
+/** How the chances went, had every box been measured after each move: crosses above, noughts below. */
+function course(c, { frame: { history }, theme, w, h }) {
+  const [left, base, tall] = [22, h - 18, h - 26];
+  const steps = history.length / 2;
+  const n = max(steps - 1, 12);
+  const at = (i, p) => [left + ((w - left - 8) * i) / n, base - tall * p];
+  for (const p of [0, 0.5, 1]) polyline(c, [at(0, p), at(n, p)], p ? theme.line : theme.rule, 1, p === 0.5 ? [3, 4] : []);
+  c.font = `11px ${SANS}`;
+  c.textAlign = "right";
+  c.fillStyle = theme.soft;
+  [["0", 0], ["½", 0.5], ["1", 1]].forEach(([text, p]) => c.fillText(text, left - 5, at(0, p)[1] + 4));
+  c.textAlign = "center";
+  c.fillText("moves", at(n / 2, 0)[0], h - 4);
+  [1, 0].forEach((side) => {
+    const points = Array.from({ length: steps }, (_, i) => at(i, history[2 * i + side]));
+    polyline(c, points, side ? theme.soft : theme.strong, side ? 1.5 : 2.2, side ? [6, 3] : []);
+    mark(c, side, ...points.at(-1), 5, side ? theme.soft : theme.strong, 1.6);
+  });
+}
+
+// --- words --------------------------------------------------------------------------------------------------------------------------------
+const points = (v) => (v % 1 ? `${floor(v) || ""}½` : String(v));
+const names = ({ show }, { rival, side }) => (show || rival === "friend" ? ["Crosses", "Noughts"] : side === "crosses" ? ["You", "The computer"] : ["The computer", "You"]);
+/** The last move in words. */
+function told({ gate: name, a, b, fell }) {
+  const what = name === "measure" ? `Box ${a + 1} measured` : name === "cnot" ? `CNOT from box ${a + 1} to ${b + 1}` : `${GATES[name].label} on box ${a + 1}`;
+  if (!fell) return `${what}.`;
+  return `${what}${name === "measure" ? "" : ", which was its last gate"}: ${fell.sure ? "a sure" : "by chance a"} ${fell.down ? "nought" : "cross"}.`;
+}
+function story(frame, params) {
+  const { over: ended, won, next, turn, offer, said, show, move, moves, result } = frame;
+  const who = names(frame, params);
+  const plural = (i) => who[i] !== "The computer";
+  const intro = show ? "This is a show game: press the board to play. " : "";
+  const again = show ? "" : " Press the board for the next game.";
+  if (ended) {
+    if (result === "tie") return `You agreed on a tie.${again}`;
+    const how = result === "all" ? "Every box was measured at once. " : "";
+    if (!won) return `${intro}${how}${frame.lines.length ? "Both have as many lines, so nobody wins." : "Nobody has a line."}${again}`;
+    const i = won > 0 ? 0 : 1;
+    return `${intro}${how}${who[i]} ${plural(i) ? "have" : "has"} three in a row.${again}`;
+  }
+  if (offer) {
+    const [by, to] = [offer.by, 1 - offer.by];
+    const what = offer.what === "tie" ? "a tie" : "to measure every box at once";
+    return next === "computer" ? `You offer ${what}. The computer thinks it over.` : `${who[by]} ${plural(by) ? "offer" : "offers"} ${what}. ${params.rival === "friend" ? `${who[to]} can agree or play on.` : "You can agree or play on."}`;
+  }
+  const no = said ? `${who[said.by]} ${plural(said.by) ? "want" : "wants"} to play on. ` : "";
+  const last = move && !said ? `${told(move)} ` : "";
+  if (next === "hand" && !moves) return `${params.rival === "friend" ? `${who[turn]} start. ` : who[turn] === "You" ? "You start. " : ""}Pick a gate, then press a box. ${turn ? "Noughts are arrows that point down." : "Crosses are arrows that point up."}`;
+  const now = next === "hand" ? (params.rival === "friend" ? `${who[turn]} are next.` : `It is your turn, with ${turn ? "noughts" : "crosses"}.`) : next === "computer" ? "The computer is about to move." : "";
+  return `${intro}${no}${last}${now}`.trim();
+}
+
+const it_ = define({
+  name: "gate-noughts",
+  title: "Noughts and crosses with gates",
+  tab: "Noughts and gates",
+  shape: "full",
+  kind: "games",
+  line: "Turn spins with quantum gates, entangle them, and measure three in a row.",
+  thumb: { from: 12.6, to: 23.4, seconds: 9, width: 520 },
+  params: {
+    rules: choice("Level", [["free", "Free"], ["two", "Two gates"]], "free"),
+    rival: choice("Play against", [["computer", "The computer"], ["friend", "Someone beside you"]], "computer"),
+    level: choice("How the computer plays", [["any", "Anyhow"], ["slips", "With slips"], ["careful", "With care"], ["ordinary", "As if nothing were quantum"]], "slips", { when: ({ rival }) => rival === "computer" }),
+    side: choice("You are", [["crosses", "Crosses"], ["noughts", "Noughts"]], "crosses", { when: ({ rival }) => rival === "computer" }),
+    starts: choice("Who starts", [["turns", "In turns"], ["crosses", "Crosses"], ["noughts", "Noughts"]], "turns"),
+    preview: choice("Show what a gate would do", [["on", "Yes"], ["off", "No"]], "on", { look: true, advanced: true, note: "A dashed arrow in the box under the pointer, and in every other that would change." }),
+    straight: choice("Play straight back on the same box", [["no", "Not allowed"], ["yes", "Allowed"]], "no", {
+      advanced: true, when: ({ rules }) => rules === "free", note: "Allowed, two players can undo each other for as long as they like, until they agree on a tie.",
+    }),
+    closes: range("Gates that fill a box", [2, 4, 1], 2, { advanced: true, whole: true, when: ({ rules }) => rules === "two", note: "After so many it is measured and locked by itself. A CNOT counts for the box that it flips." }),
+    meters: range("Measuring gates for each side", [0, 3, 1], 1, { advanced: true, whole: true, when: ({ rules }) => rules === "two" }),
+    slips: range("Moves that the computer makes anyhow", [0, 100, 5], 100 * SLIPS.slips, { advanced: true, text: (v) => `${Math.round(v)}%`, when: ({ rival, level }) => rival === "computer" && level === "slips", note: "For the others it looks two moves ahead." }),
+    pause: range("Seconds before a move that is not yours", [0.2, 3, 0.2], WAIT.move, { advanced: true, text: (v) => v.toFixed(1), when: ({ rival }) => rival === "computer" }),
+  },
+  clock: { unit: "s", step: 0.5, most: 0.1, pace: () => 1 },
+  still: ({ rules }) => (rules === "two" ? 6.7 : 16.7),
+  heavy: true, // the computer thinks for up to a fifth of a second
+  backends: ["js"], // the state is made of whole numbers, which the library has no use for
+  simulate: (params, { random }) => new GateNoughts(params, { random }),
+  readings: ({ odds: [crosses, noughts], entangled, moves, locked, points: [x, o] }) => ({ crosses, noughts, entangled, moves, locked: [...Array(9).keys()].filter((a) => (locked >> a) & 1).length, crossesPoints: x, noughtsPoints: o }),
+  again: { label: "New game", act: "begin", play: true },
+  buttons: [
+    { label: "Take back", act: "back", off: ({ back }) => !back },
+    { label: "Offer a tie", act: "tie", play: true, when: ({ rules }) => rules === "free", off: (frame) => frame.show || !playing(frame) },
+    { label: "Measure all", act: "whole", play: true, when: ({ rules }) => rules === "free", off: (frame) => frame.show || !playing(frame) },
+    { label: "Agree", act: "agree", play: true, when: ({ rules }) => rules === "free", off: ({ offer, next }) => !offer || next !== "hand" },
+    { label: "Play on", act: "refuse", play: true, when: ({ rules }) => rules === "free", off: ({ offer, next }) => !offer || next !== "hand" },
+  ],
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "A board of three by three boxes. Each open box holds a ball with an arrow: up is a cross and down is a nought. An entangled box has no arrow, and a thread to those it is entangled with. Beside the board are twelve gates. Press a gate, then the box to play it on. For a CNOT press the box that decides and then the one that it flips, or drag from one to the other. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first box.",
+    }),
+    chart: canvas(course, { label: "The chances of crosses and of noughts to win if every box had been measured, after each move" }),
+  },
+  sound: {
+    says: "Each box has a note of its own, rising from the top left to the bottom right. A gate sounds it, a CNOT sounds the two boxes that it joins one after the other, and a measurement is a knock, high for a cross and low for a nought. A line of three ends in a chord.",
+    hear: ({ frame }, { frame: was }) => {
+      if (frame.at === was.at || frame.round !== was.round || frame.moves <= was.moves || !frame.move) return [];
+      const { move: { gate: name, a, b, fell }, lines: won } = frame;
+      const side = (s) => 0.6 * ((s % 3) - 1);
+      const note = (s, after = 0) => ({ pitch: scale(s), side: side(s), seconds: 0.5, loud: 0.18, after });
+      const out = name === "all" ? [0, 1, 2].map((i) => ({ body: "knock", pitch: 220, loud: 0.25, after: 0.09 * i })) : name === "measure" ? [] : b === undefined ? [note(a)] : [note(a), note(b, 0.12)];
+      if (fell) out.push({ body: "knock", pitch: fell.down ? 150 : 330, side: side(fell.box), loud: 0.3, after: out.length ? 0.22 : 0 });
+      return won.length && !was.lines.length ? [...out, ...[262, 392, 523, 659].map((pitch) => ({ pitch, seconds: 1.4, loud: 0.12, after: 0.4 }))] : out;
+    },
+  },
+  words: [
+    "Every box holds a spin. Up is a cross and down is a nought, but all nine start level, where a measurement gives either with an even chance. Each turn is one quantum gate on an open box, or a measurement, which locks the box for good. Three locked in a row win.",
+    STORY,
+    "On the free level any number of gates can go on a box, but not straight on the one that the other player has just played on. You can offer a tie, or to measure every box at once. On the level of two gates the second gate on a box measures it, and each side has a single measuring gate. A dashed arrow shows what the gate in your hand would do.",
+  ],
+  tell: (frame, params) => {
+    const { odds: [x, o], points: [crosses, noughts], show, entangled, moves, meters, used, closes } = frame;
+    const who = names(frame, params);
+    const left = (i) => (meters === null ? "" : `, ${max(meters - used[i], 0)} to measure with`);
+    return {
+      story: story(frame, params),
+      figure: [percent(x), "for crosses if every box were measured now"],
+      key: "The chances to win if every box had been measured after each move. Solid: crosses. Dashed: noughts.",
+      rows: [
+        ["For noughts", percent(o)],
+        [`${who[0]}, points`, show ? "–" : points(crosses) + left(0)],
+        [`${who[1]}, points`, show ? "–" : points(noughts) + left(1)],
+        ["Moves", String(moves)],
+        ["Entangled boxes", String(entangled)],
+        ...(closes ? [["Gates that fill a box", String(closes)]] : []),
+      ],
+    };
+  },
+  notes: [
+    ["What is quantum mechanics", "All of the state, exactly. These gates take arrows along an axis to arrows along an axis, or entangle them, so nine products of X, Y and Z describe all nine spins (a stabiliser state). A measurement finds up or down by Born's rule, and what is entangled with the box changes at once. For such states every chance is 0, ½ or 1."],
+    ["What is the game's", "That a box is locked once it is measured, that you cannot play straight back, and that a second gate measures by itself. In a laboratory the gates would also slip now and then."],
+    ["An arrow that is gone", "An entangled box has no arrow of its own: whichever way you measure it alone, both answers are as likely. The threads show what it shares. With an = the two are sure to be found alike, with a ≠ opposite. A dashed thread means that they are linked in another way, which measuring up or down does not show."],
+    ["Take it back", "Every gate has another that undoes it, for the state never forgets. H undoes H, a quarter turn is undone by the one the other way, and a second CNOT between the same boxes undoes the first. Only a measurement is for good."],
+    ["Quantum or not?", "Set the computer to play as if nothing were quantum: it turns a box to its own mark, locks it with the next move and plays the ordinary game. On the free level that does well. On the level of two gates it loses about four games in five to a player who looks two moves ahead, because a box with one gate on it can be turned over and closed by the other side. An entangled box cannot, for it has no arrow to turn."],
+    ["How the computer plays", "With care it goes through every gate that it has and every answer to it, with each collapse weighed by its chance. It goes by the chances if all were measured then, and a little by what is locked. That is good play, not perfect play. It takes a tie if it is not ahead, and measures everything if it is not behind."],
+    ["Others like it", "Allan Goff's game puts each mark in two squares, and has a lab here too. Qubit Tic Tac Toe, made at a Qiskit hackathon in Singapore in 2019, already had gates and measurements on nine qubits, which start at zero. The level start, the lock after two gates and the rule against playing straight back were chosen for this lab by letting computers play thousands of games."],
+  ],
+});
+return { default: it_, WAIT, SHOW, GateNoughts, lay, under, foretell };
+})();
+
 // demos/ghost.js
 const m_demos_ghost_js = (() => {
 // Ghost imaging, one simulated pair at a time: an object in one beam with a detector behind it that only clicks, and a camera in the
@@ -28539,328 +30002,6 @@ function chart(c, { frame: { numbers, first }, theme, w, h }) {
   polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
 }
 return { default: it_, lightOf, revival, drowned, AtomAndLight };
-})();
-
-// demos/parts/noughts-rules.js
-const m_demos_parts_noughts_rules_js = (() => {
-// The rules of quantum noughts and crosses, the quantum state behind a position, and a search that plays it without a mistake.
-// Allan Goff's rules: American Journal of Physics 74, 962 (2006). What draws and plays it is in noughts.js.
-
-/** Rows, columns and diagonals. Squares count from 0, row by row. */
-const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
-/** Whose turn it is once `n` moves are made, and also who picks if the last of them closed a loop. Crosses are 0 and noughts 1. */
-const mover = (n) => n % 2;
-
-/**
- * A position is `marks`, the two squares of each move in turn, the same square twice once it is settled, and `loop`: the numbers of the
- * moves in the loop that the last one closed, while it waits to be settled, or null. Moves are numbered from 0 here and from 1 on the board.
- */
-const START = Object.freeze({ marks: Object.freeze([]), loop: null });
-const settled = ([a, b]) => a === b;
-
-/** The squares that a mark can still go to. */
-function free({ marks }) {
-  const taken = new Set(marks.filter(settled).map(([a]) => a));
-  return [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((s) => !taken.has(s));
-}
-
-/** The moves that lead from square `a` to square `b` through squares they share, or null if none do. There is never more than one way. */
-function path(marks, a, b, used = []) {
-  if (a === b) return [];
-  for (let i = 0; i < marks.length; i++) {
-    const [c, d] = marks[i];
-    if (c === d || used.includes(i) || (a !== c && a !== d)) continue;
-    const rest = path(marks, a === c ? d : c, b, [...used, i]);
-    if (rest) return [i, ...rest];
-  }
-  return null;
-}
-
-/** The position after a mark in squares `a` and `b`. Only the last free square takes both halves of a mark. */
-function place(position, a, b) {
-  const { marks, loop } = position;
-  const open = free(position);
-  if (loop || !open.includes(a) || !open.includes(b) || (a === b) !== (open.length === 1)) throw new RangeError(`no mark can go to ${a} and ${b}`);
-  const way = a === b ? null : path(marks, a, b);
-  return { marks: [...marks, [a, b]], loop: way && [...way, marks.length] };
-}
-
-/** Settles move `i` in `square`, and with it every mark that this pushes out of a square. `order` is how it ran through them. */
-function settle(marks, i, square) {
-  const out = marks.slice();
-  const order = [];
-  for (const queue = [[i, square]]; queue.length;) {
-    const [k, s] = queue.shift();
-    if (settled(out[k])) continue;
-    out[k] = [s, s];
-    order.push(k);
-    out.forEach(([a, b], j) => a !== b && (a === s || b === s) && queue.push([j, a === s ? b : a]));
-  }
-  return { marks: out, order };
-}
-/** The two ways to settle the loop that waits. */
-const outcomes = ({ marks }) => marks.at(-1).map((s) => settle(marks, marks.length - 1, s));
-
-/**
- * The points of crosses and noughts, the lines that earned them, and whether the game is over. Only settled marks count. If both
- * have a line at once, the one that was complete with an earlier move is worth a point and the other half a point.
- */
-function score(marks) {
-  const at = Array(9).fill(null);
-  marks.forEach(([a, b], i) => a === b && (at[a] = i));
-  const best = [null, null];
-  for (const squares of LINES) {
-    const moves = squares.map((s) => at[s]);
-    if (moves.includes(null) || new Set(moves.map(mover)).size > 1) continue;
-    const who = mover(moves[0]);
-    const last = Math.max(...moves);
-    if (!best[who] || last < best[who].last) best[who] = { who, squares, last };
-  }
-  const lines = best.filter(Boolean).sort((p, q) => p.last - q.last);
-  const points = [0, 0];
-  lines.forEach(({ who }, i) => (points[who] = i ? 0.5 : 1));
-  return { points, lines, over: lines.length > 0 || !at.includes(null) };
-}
-
-// --- the state ------------------------------------------------------------------------------------------------------------------------
-/**
- * Every board that the marks can still settle to: the square of each move, no two in the same one. A position's state is the sum of
- * them all with equal amplitudes. That is what is left of (|a⟩ + |b⟩)/√2 for each move once the terms with two marks in a square are gone.
- * There are at most 27.
- */
-function boards(marks) {
-  return marks.reduce((all, mark) => all.flatMap((board) => [...new Set(mark)].filter((s) => !board.includes(s)).map((s) => [...board, s])), [[]]);
-}
-
-/** For each move the odds that it is in its first square, and how entangled it is with all the others, in bits. */
-function odds(marks) {
-  const all = boards(marks);
-  const known = new Set(all.map(String));
-  return marks.map(([a, b], i) => {
-    if (a === b) return { first: 1, bits: 0 };
-    const here = all.filter((board) => board[i] === a);
-    // The mark's own state is [[p, c], [c, 1 − p]]: c counts the boards that stay possible when this mark alone changes places.
-    const p = here.length / all.length;
-    const c = here.filter((board) => known.has(String(board.map((s, j) => (j === i ? b : s))))).length / all.length;
-    const r = Math.hypot(2 * p - 1, 2 * c);
-    return { first: p, bits: [(1 + r) / 2, (1 - r) / 2].reduce((s, v) => (v > 1e-12 ? s - v * Math.log2(v) : s), 0) };
-  });
-}
-
-/** Of runs in which every mark goes to either of its squares at random, the share that never puts two in one: what a laboratory would keep. */
-const kept = (marks) => boards(marks).length / 2 ** marks.filter((m) => !settled(m)).length;
-
-// --- perfect play -----------------------------------------------------------------------------------------------------------------------
-// Pairs of squares, a ≤ b, have numbers from 0 to 44. A position is then a number in base 46 with a digit for each move, which a
-// double holds exactly, and of the eight ways to turn and flip the board the least one stands for all.
-const PAIR = Array.from({ length: 9 }, () => new Uint8Array(9));
-const PAIRS = [];
-for (let a = 0; a < 9; a++) for (let b = a; b < 9; b++) PAIR[a][b] = PAIR[b][a] = PAIRS.push([a, b]) - 1;
-const TURNS = Array.from({ length: 8 }, (_, s) => Array.from({ length: 9 }, (_, i) => {
-  let [r, c] = [Math.floor(i / 3), i % 3];
-  if (s & 4) [r, c] = [c, r];
-  if (s & 1) r = 2 - r;
-  if (s & 2) c = 2 - c;
-  return 3 * r + c;
-}));
-const DIGIT = Float64Array.from({ length: 8 * 9 * 81 }, (_, q) => {
-  const [turn, i, a, b] = [Math.floor(q / 729), Math.floor(q / 81) % 9, Math.floor(q / 9) % 9, q % 9];
-  return (PAIR[TURNS[turn][a]][TURNS[turn][b]] + 1) * 46 ** i;
-});
-const MASKS = LINES.map((l) => l.reduce((m, s) => m | (1 << s), 0));
-
-/**
- * Searches every way that a game can go on. A value is the points of crosses less those of noughts, with best play from both.
- * With `chance` a loop settles either way with odds of one half, and a value is an average.
- */
-class Search {
-  #known = new Map();
-  #a = Array.from({ length: 10 }, () => new Uint8Array(9)); // the squares of each move, for each depth
-  #b = Array.from({ length: 10 }, () => new Uint8Array(9));
-  constructor({ chance = false } = {}) {
-    this.chance = chance;
-  }
-  /** What a position is worth. */
-  value({ marks, loop }, low = -1, high = 1) {
-    if (score(marks).over) return score(marks).points.reduce((x, o) => x - o);
-    const [a, b] = [this.#a[marks.length], this.#b[marks.length]];
-    marks.forEach(([p, q], i) => ([a[i], b[i]] = [p, q]));
-    return loop ? this.#settle(marks.length, a[marks.length - 1], b[marks.length - 1], low, high) : this.#turn(marks.length, low, high);
-  }
-  /** All the moves, or ways to settle, that are worth the most to whoever has to choose: pairs of squares, or 0 and 1. */
-  best(position) {
-    const { marks, loop } = position;
-    const sign = mover(marks.length) ? -1 : 1;
-    const open = free(position);
-    const options = loop
-      ? outcomes(position).map(({ marks: next }, i) => [i, { marks: next, loop: null }])
-      : open.length === 1 ? [[[open[0], open[0]], place(position, open[0], open[0])]]
-        : open.flatMap((a) => open.filter((b) => b > a).map((b) => [[a, b], place(position, a, b)]));
-    const top = loop ? Math.max(...options.map(([, next]) => sign * this.value(next))) : sign * this.value(position);
-    // Whether a move is as good as the best takes less work to find out than what it is worth.
-    const least = top - 1 / 1024;
-    return options.filter(([, next]) => (sign > 0 ? this.value(next, least, top) >= top : -this.value(next, -top, -least) >= top)).map(([it]) => it);
-  }
-  /** The least of the eight numbers of a position. */
-  #key(n) {
-    const [a, b] = [this.#a[n], this.#b[n]];
-    let key = Infinity;
-    for (let turn = 0; turn < 8; turn++) {
-      let k = 0;
-      for (let i = 0, q = 729 * turn; i < n; i++, q += 81) k += DIGIT[q + 9 * a[i] + b[i]];
-      if (k < key) key = k;
-    }
-    return key;
-  }
-  /** Worth with `n` moves made and nothing waiting to settle, exact between `low` and `high`, and otherwise a bound on the right side. */
-  #turn(n, low, high) {
-    const key = this.#key(n);
-    const seen = this.#known.get(key);
-    let [least, most] = seen ?? [-1, 1];
-    if (least >= high || least === most) return least;
-    if (most <= low) return most;
-    const [from, to] = [low = Math.max(low, least), high = Math.min(high, most)];
-    const crosses = mover(n) === 0;
-    const [a, b, group] = [this.#a[n], this.#b[n], [0, 1, 2, 3, 4, 5, 6, 7, 8]];
-    let full = 0;
-    for (let i = 0; i < n; i++) {
-      if (a[i] === b[i]) full |= 1 << a[i];
-      else {
-        const [g, h] = [group[a[i]], group[b[i]]];
-        for (let s = 0; s < 9; s++) if (group[s] === g) group[s] = h;
-      }
-    }
-    let value = crosses ? -Infinity : Infinity;
-    const last = 31 - Math.clz32(511 & ~full);
-    if (full === (511 & ~(1 << last))) value = this.#put(n, last, last, false, low, high);
-    // Loops first: they leave the least to look at.
-    else search: for (const closes of [true, false]) {
-      for (let p = 0; p < 9; p++) {
-        if (full & (1 << p)) continue;
-        for (let q = p + 1; q < 9; q++) {
-          if (full & (1 << q) || (group[p] === group[q]) !== closes) continue;
-          const v = this.#put(n, p, q, closes, low, high);
-          if (crosses) {
-            if (v > value) value = v;
-            if (v > low) low = v;
-          } else {
-            if (v < value) value = v;
-            if (v < high) high = v;
-          }
-          if (low >= high) break search;
-        }
-      }
-    }
-    if (value <= from) most = Math.min(most, value);
-    else if (value >= to) least = Math.max(least, value);
-    else least = most = value;
-    this.#known.set(key, [least, most]);
-    return value;
-  }
-  #put(n, p, q, closes, low, high) {
-    const [a, b] = [this.#a[n + 1], this.#b[n + 1]];
-    a.set(this.#a[n]);
-    b.set(this.#b[n]);
-    [a[n], b[n]] = [p, q];
-    if (p === q) return this.#points(n + 1) ?? 0;
-    return closes ? this.#settle(n + 1, p, q, low, high) : this.#turn(n + 1, low, high);
-  }
-  /** Worth once the last move has closed a loop between `p` and `q`. */
-  #settle(n, p, q, low, high) {
-    const [a, b] = [this.#a[n].slice(), this.#b[n].slice()];
-    const one = (square, low, high) => {
-      this.#a[n].set(a);
-      this.#b[n].set(b);
-      this.#push(n, n - 1, square);
-      return this.#points(n) ?? this.#turn(n, low, high);
-    };
-    let value;
-    if (this.chance) {
-      // The other half is worth between −1 and 1, which says how closely this one has to be known.
-      const first = one(p, 2 * low - 1, 2 * high + 1);
-      if (first + 1 <= 2 * low) value = (first + 1) / 2;
-      else if (first - 1 >= 2 * high) value = (first - 1) / 2;
-      else value = (first + one(q, 2 * low - first, 2 * high - first)) / 2;
-    } else if (mover(n) === 0) {
-      value = one(p, low, high);
-      if (value < high) value = Math.max(value, one(q, Math.max(low, value), high));
-    } else {
-      value = one(p, low, high);
-      if (value > low) value = Math.min(value, one(q, low, Math.min(high, value)));
-    }
-    this.#a[n].set(a);
-    this.#b[n].set(b);
-    return value;
-  }
-  #push(n, i, square) {
-    const [a, b] = [this.#a[n], this.#b[n]];
-    if (a[i] === b[i]) return;
-    a[i] = b[i] = square;
-    for (let j = 0; j < n; j++) {
-      if (a[j] === b[j]) continue;
-      if (a[j] === square) this.#push(n, j, b[j]);
-      else if (b[j] === square) this.#push(n, j, a[j]);
-    }
-  }
-  /** Points of crosses less those of noughts, or null while there is no line and a square is free. */
-  #points(n) {
-    const [a, b] = [this.#a[n], this.#b[n]];
-    const masks = [0, 0];
-    for (let i = 0; i < n; i++) if (a[i] === b[i]) masks[i % 2] |= 1 << a[i];
-    let [x, o] = [Infinity, Infinity];
-    for (const line of MASKS) {
-      const mine = (masks[0] & line) === line ? 0 : (masks[1] & line) === line ? 1 : -1;
-      if (mine < 0) continue;
-      let last = 0;
-      for (let i = mine; i < n; i += 2) if (a[i] === b[i] && line & (1 << a[i])) last = i;
-      if (mine) o = Math.min(o, last);
-      else x = Math.min(x, last);
-    }
-    if (x < Infinity && o < Infinity) return x < o ? 0.5 : -0.5;
-    return x < Infinity ? 1 : o < Infinity ? -1 : (masks[0] | masks[1]) === 511 ? 0 : null;
-  }
-}
-
-/** What `Search.best` gives for the first two moves, which take it seconds: by who settles a loop, then by the first mark. */
-const BOOK = {
-  player: {
-    "": [[0, 8], [2, 6]],
-    "0,1": [[0, 2], [0, 4], [2, 4], [2, 8], [4, 8]],
-    "0,2": [[1, 4]],
-    "0,4": [[0, 2], [0, 4], [0, 6]],
-    "0,5": [[0, 2], [1, 4], [2, 3], [2, 4], [2, 8], [3, 4], [4, 7], [4, 8], [6, 8]],
-    "0,8": [[0, 2], [0, 4], [0, 6], [2, 4], [2, 6], [2, 8], [4, 6], [4, 8], [6, 8]],
-    "1,3": [[0, 2], [0, 4], [0, 6], [0, 8], [1, 7], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8], [3, 5], [4, 5], [4, 6], [4, 7], [4, 8], [5, 6], [6, 7], [6, 8]],
-    "1,4": [[0, 8], [2, 6], [4, 7], [6, 8]],
-    "1,7": [[0, 1], [0, 2], [0, 4], [0, 6], [0, 7], [0, 8], [1, 2], [1, 4], [1, 6], [1, 7], [1, 8], [2, 4], [2, 6], [2, 7], [2, 8], [3, 4], [4, 5], [4, 6], [4, 7], [4, 8], [6, 7], [6, 8], [7, 8]],
-  },
-  chance: {
-    "": [[0, 2], [0, 6], [2, 8], [6, 8]],
-    "0,1": [[4, 6]],
-    "0,2": [[0, 1], [0, 2], [0, 4], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [2, 4], [3, 4], [4, 5], [4, 7], [6, 8]],
-    "0,4": [[0, 4], [0, 8]],
-    "0,5": [[0, 6]],
-    "0,8": [[0, 8], [2, 6]],
-    "1,3": [[2, 4], [2, 8], [4, 6], [6, 8]],
-    "1,4": [[6, 8]],
-    "1,7": [[0, 4], [2, 4], [4, 6], [4, 8]],
-  },
-};
-const known = {};
-/** All the best moves in a position, or ways to settle its loop. Where chance settles loops, the best on average. */
-function best(position, chance = false) {
-  const { marks } = position;
-  const book = BOOK[chance ? "chance" : "player"];
-  if (!marks.length) return book[""];
-  if (marks.length === 1) {
-    for (const turn of TURNS) {
-      const found = book[marks[0].map((s) => turn[s]).sort()];
-      if (found) return found.map((pair) => pair.map((s) => turn.indexOf(s)));
-    }
-  }
-  return (known[chance] ??= new Search({ chance })).best(position);
-}
-return { LINES, mover, START, settled, free, path, place, settle, outcomes, score, boards, odds, kept, TURNS, Search, BOOK, best };
 })();
 
 // demos/noughts.js
@@ -48432,6 +49573,7 @@ const eraser = m_demos_eraser_js.default;
 const feedbackCooling = m_demos_feedback_cooling_js.default;
 const fourierFlight = m_demos_fourier_flight_js.default;
 const galton = m_demos_galton_js.default;
+const gateNoughts = m_demos_gate_noughts_js.default;
 const ghost = m_demos_ghost_js.default;
 const golf = m_demos_golf_js.default;
 const gravityEntanglement = m_demos_gravity_entanglement_js.default;
@@ -48475,7 +49617,7 @@ const demos = [
   bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool,
+  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
   bragg, superposedBragg,

@@ -59,6 +59,7 @@ export const CONTENTS = [
     ["collapse", "docs/collapse.md", "Quantum or collapse"],
     ["epr", "docs/epr.md", "The EPR argument of 1935"],
     ["quantum-pool", "docs/quantum-pool.md", "Quantum pool"],
+    ["gate-noughts", "docs/gate-noughts.md", "Noughts and gates"],
     ["gravity-entanglement", "docs/gravity-entanglement.md", "Entangled by gravity"],
     ["fourier-flight", "docs/fourier-flight.md", "Fourier flight"],
     ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier"],
