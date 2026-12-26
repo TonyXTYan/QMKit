@@ -48,6 +48,7 @@ import QMKitChecks.Fft
 import QMKitChecks.Field
 import QMKitChecks.FiniteWell
 import QMKitChecks.Fluid
+import QMKitChecks.FluidLink
 import QMKitChecks.FluidLoop
 import QMKitChecks.FluidParts
 import QMKitChecks.Fock

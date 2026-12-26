@@ -547,6 +547,19 @@ Mark a missing phase, including a zero of the field on a sample point, with NaN 
 For a stack of NumPy fields with axes $(t,x,y)$, swap the last two axes before flattening. Multiply the resulting coordinates by the grid spacings and add the origin to obtain physical positions and times.
 Check a finer sample whenever possible. Even a perfectly balanced set of crossings may miss an entire loop.
 
+**How often should the field be sampled?** Measure phase in turns. On each edge let $R$ bound the magnitude of the true phase derivative along that edge,
+$h$ be the spacing in space or time, and $\epsilon$ bound the circular error in each vertex phase. For a continuous phase on each nonzero edge, a sufficient condition is
+
+```math
+R h + 2\epsilon < \frac12.
+```
+
+The two endpoint errors can have opposite signs. A quarter turn with an error of at most a tenth of a turn at each end leaves a margin of 0.05 turns.
+A full turn on each edge leaves identical vertex phases and hides four turns. The samples alone cannot give the required bound on $R$.
+
+Under the bound, a nonzero recovered winding around the entire boundary of a filled rectangle guarantees at least one zero of a continuous field inside.
+It gives neither its position nor the number of zeros. The [proofs of the sampling and connection rules](proofs.md#from-pictures-to-paths) explain why the paths stop at a mask.
+
 A second test uses an exact solution of the free Schrödinger equation with $m=\hbar=1$. Choose $k=2\pi/L$ on a square of side $L$. A boost translates a pair of standing waves,
 
 ```math

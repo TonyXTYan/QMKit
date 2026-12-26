@@ -1,6 +1,6 @@
 # Proofs in Lean
 
-Many of the formulas QMKit computes are theorems in two other libraries, checked by [Lean](https://lean-lang.org): [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics) and [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
+Many of the formulas QMKit computes are theorems in three other libraries checked by [Lean](https://lean-lang.org). They are [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics), [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics) and [physlib_ColdAtoms](https://github.com/TonyXTYan/physlib_ColdAtoms). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
 
 A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms is in [`lean/`](../lean/README.md), and [a list of all functions](../lean/coverage.md) says what is proved about each.
 
@@ -296,6 +296,39 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 - **The spectra:** what the rings hold and what they miss is known exactly (`rings_miss` in [`Rings.lean`](../lean/QMKitChecks/Rings.lean)), and the vortices of a grid that closes on itself add up to 0 (`turns_cancel`).
 
 The camera's blur is not in it, nor how long a wave stays small. The budget between large and small scales follows from the balance of momentum (`scales_balance` in [`FluidParts.lean`](../lean/QMKitChecks/FluidParts.lean)). That balance, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are [derived with SymPy](../tests/symbolic/fluid.py), not proved. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
+
+### Modes, motion and vortices
+
+The cold-atom results use the same mass $m$ and Planck constant $\hbar$ as the [fluid guide](quantum-fluid.md). In the Bogoliubov formulas $G$ is $gn_0$, and $q$ is the guide's wave number $k$.
+
+- **Density response.** For $m>0$, $G\geq 0$ and $k\ne 0$, the mode amplitudes satisfy $u^2-v^2=1$ ([`amp_sq_sub`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/Bogoliubov.lean#L328)).
+  For a uniform gas in the Bogoliubov approximation, $(u-v)^2=\varepsilon/E$ ([`structureFactor_eq`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/StaticStructureFactor.lean#L41)).
+  This is the structure factor in `bogoliubov`. Repulsion makes it strictly between zero and one ([`structureFactor_bounds`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/StaticStructureFactor.lean#L53)).
+- **Motion.** For a finite collection of mass weights of positive total mass, the centre-of-mass frame uniquely minimises the kinetic energy
+  ([`energy_about_centre`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Simulation/MovingFrame.lean#L59), [`frameEnergy_min_iff`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Simulation/MovingFrame.lean#L68)). A prescribed uniform kick changes the energy by the work of the kick
+  ([`work_of_kick`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Simulation/MovingFrame.lean#L112)) and leaves the internal energy unchanged ([`internal_energy_after_kick`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Simulation/MovingFrame.lean#L128)).
+  These identities apply to prescribed velocities. A kick on a sampled wave can move a Fourier mode across the grid cut-off.
+- **Point vortices.** In the unbounded plane, two distinct point vortices with opposite circulations keep their separation and translate
+  ([`IsDipole.separation`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/VortexDipole.lean#L82), [`IsDipole.translation`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/VortexDipole.lean#L97)). The point vortex law is assumed, with no walls, background flow or dissipation.
+
+### From pictures to paths
+
+[`FluidLink.lean`](../lean/QMKitChecks/FluidLink.lean) proves the matching rule of `fluid.link`. For a supplied displacement and nonnegative reach, `candidate_iff` gives the sign and distance test.
+Given the resulting candidate matrix, `mem_links_iff` keeps exactly the pairs with no alternative at either end. Each index occurs at most once (`matching`), in first-picture order (`links_ordered`).
+The proof assumes that a periodic displacement has already been reduced. A unique candidate does not establish physical identity between pictures.
+
+For [`worldlines`](quantum-fluid.md#can-a-pair-vanish-between-pictures), the following results concern the geometry of the samples. They are in the local vortex modules of `physlib_ColdAtoms`, added after the version linked above. Turn a phase in radians into turns by dividing by $2\pi$.
+
+- **Balance.** `VortexCell.outward_sum` cancels the twelve edges of a regular cell. Pair the shared faces in reverse order from the same corner, with phases agreeing modulo whole turns.
+  The two copies then have opposite winding (`VortexGrid.Glued.opposite`). On any finite selection, the total outward winding on the boundary is zero (`VortexGrid.Glued.region_sum`).
+  For a slab with zero net side flux, `VortexGrid.Glued.time_slices` equates the initial and final signed windings. With a mask, the sums include every exposed time face beside a missing cell.
+- **Connections.** On the retained cells with two crossings each, `VortexPaths` proves a `decomposition` into disjoint open paths and loops. A cell represents one directed segment.
+  `region_decomposition` puts the open ends on the boundary of the selection. `Worldline.order` fixes the order, up to a rotation of a loop. No pairing is asserted in a cell with several entrances.
+- **Sampling.** Given continuous phase lifts of a field that stays nonzero along the edges, `VortexSampling` proves `winding_of_rate` under the [spacing and error bound](quantum-fluid.md#can-a-pair-vanish-between-pictures).
+  For a continuous filling of a convex face, combine that result with `exists_zero_of_winding`. A nonzero winding, even with the allowed vertex errors, forces a zero off the four edge paths.
+  For exact vertex phases, `exists_zero_in_convex_face` only needs the true phase change on each edge to be below half a turn in magnitude. The paths must trace the full boundary to conclude that the zero is interior.
+
+The proofs leave the face-centre positions, floating-point tie decisions and the implementation's traversal of the stored segments to numerical checks. [The comparisons](../lean/bridge/compare.py) include two cells sharing a crossing, a cell with all six faces crossed and a crowded pair of pictures.
 
 ## Photon pairs from a crystal
 

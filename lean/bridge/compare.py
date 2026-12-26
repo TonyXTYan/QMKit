@@ -142,6 +142,44 @@ for n, count in ((2, 1), (2, 2), (3, 1), (3, 3), (4, 2)):
     case(f"monitor n={n} jumps={count}", want, lambda qm: qm.lindblad.monitor(H, jumps, dt, eta, [F], hb).follow(rho, y, [u]),
          ["monitor", dict(H=split(H), jumps=[split(L) for L in jumps], dt=dt, efficiency=eta.tolist(), drives=[split(F)], hbar=hb, rho=split(rho), record=y.tolist(), drive=[u])])
 
+
+def check_links(label, left, right, reach, period=None):
+    def picture(v):
+        return [dict(x=x, y=y, sign=s) for x, y, s in v]
+
+    def run(qm):
+        r = qm.fluid.link(**args)
+        return [len(r["before"]), len(r["after"]), *r["before"], *r["after"], *(p[k] for p in r["links"] for k in ("i", "j", "dx", "dy"))]
+
+    args = dict(before=picture(left), after=picture(right), reach=reach, period=period)
+    case(f"vortex links {label}", M.links(**args), run, ["link", args])
+
+
+def detections(k):
+    return [(x, y, (-1)**s) for x, y, s in vortex_rng.integers([-12, -12, 0], [13, 13, 2], size=(k, 3)).tolist()]
+
+
+check_links("crowded", [(0, 0, 1), (1, 0, 1), (4, 0, 1)], [(0, 0, 1), (2, 0, 1), (5, 0, 1), (4, 0, -1)], 1)
+check_links("across two edges", [(19, -11, 1), (0, 0, -1)], [(1, 0, -1), (-19, 10, 1)], 4, [40, 24])
+vortex_rng = np.random.default_rng(20261227)
+for n in (0, 1, 3, 6, 9):
+    check_links(f"n={n}", detections(n), detections(9 - n), 3, [11, 9])
+
+
+def line_values(r):
+    # Keep the path lengths and a nonzero scale even for a cell without crossings.
+    paths = r["paths"]
+    return [1 + len(paths), len(r["ambiguous"]), len(r["masked"]), *map(len, paths), *(x for path in paths for p in path for x in p), *np.ravel(r["ambiguous"])]
+
+
+# Join two segments at the middle face in either direction. Six crossings have no unique pairing.
+middle = [0] * 4 + [0, 1, -1, 2] + [0] * 4
+six = [0, 0, 1, -2, -2, 2, 1, -1]
+samples = [vortex_rng.integers(-2, 3, size=n).tolist() for n in (8, 12) * 12]
+for k, q in enumerate([six, middle, [-a for a in middle], *samples]):
+    args = dict(phases=[a * (2 * np.pi / 5) for a in q], shape=[2, 2, len(q) // 4])
+    case(f"vortex faces {k}", line_values(M.fifths(q)), lambda qm: line_values(qm.fluid.worldlines(**args)), ["worldlines", args])
+
 for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):                 # js/fluid.js, which only the demo has
     dt, every, steps, rate, last = 0.2 * dx * dx, max(turns, 1), 3 * max(turns, 1) + 1, 0.08, 1.4
     wild, V = wave((n, n)) / 2, rng.normal(size=(n, n))

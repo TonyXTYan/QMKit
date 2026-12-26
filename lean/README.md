@@ -38,6 +38,7 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | With nothing missed a pure state stays pure, and the step done on $\psi$ is the same step | `Monitor.step_pure` | the same |
 | A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `evolve2d` with `g`, `js/fluid.js` |
 | The fluid at rest stays calm if $`\hbar(\pi^2/dx^2 + \pi^2/dy^2)\,dt/2m + 2\arctan(g n_0\,dt/\hbar) < \pi`$, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep`, and `longest_step` of `fluid.gas` |
+| For a given displacement the sign and distance select candidates. Only mutual sole candidates survive, with each endpoint used at most once and earlier indices in order | `FluidLink.candidate_iff`, `FluidLink.mem_links_iff`, `FluidLink.matching`, `FluidLink.links_ordered` | `fluid.link` |
 | A loop that answers $\gamma_k \partial n_k/\partial t$ with no $\gamma_k < 0$ never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool`, and `loop` of `fluid.gas` |
 | Sound under the loop fades as $e^{-\Gamma t}$; an answer $T$ late damps at $\Gamma\cos\omega T$ to first order in $\Gamma$ | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
 | A loop that looks every $\tau$ and holds its answer cools a wave exactly up to a certain $\Gamma$, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading`, and `fastest_fading` of `fluid.gas` |
@@ -214,8 +215,9 @@ It fails for a public function without a row there. A row may say that nothing i
 
 [`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) and
 [`physlib_QuantumOptics`](https://github.com/TonyXTYan/physlib_QuantumOptics) prove many of the closed forms, among them the wells, barriers, Rabi
-oscillations, Bragg pulses, Bell's inequality and two photons at a mirror. [`docs/proofs.md`](../docs/proofs.md) links each to the formula it
-covers, and none is repeated here. They have no grids, transforms or time steppers.
+oscillations, Bragg pulses, Bell's inequality and two photons at a mirror.
+[`physlib_ColdAtoms`](https://github.com/TonyXTYan/physlib_ColdAtoms) gives the structure factor of a uniform gas, the energy in a moving frame and the motion of a vortex pair.
+[`docs/proofs.md`](../docs/proofs.md) relates each result to the formula it covers and explains the assumptions behind the vortex paths.
 
 ## Checking
 

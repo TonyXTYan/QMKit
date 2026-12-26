@@ -1,7 +1,7 @@
 # What is proved about each function
 
 One section for each module of the library, then the code that only JavaScript has, then the labs. `Fock.counts` is the theorem `counts` in [`QMKitChecks/Fock.lean`](QMKitChecks/Fock.lean), and what a theorem says
-exactly stands above it there. *Physlib* means a theorem of the two physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. Everything is in exact arithmetic, but for the search for levels.
+exactly stands above it there. *Physlib* means a theorem from one of the three physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. Everything is in exact arithmetic, but for the search for levels.
 
 A row says what a mistake in the code would run into. **Open** under a table is what has no proof, and why. [`bridge/compare.py`](bridge/compare.py) holds the code against the definitions that the theorems are about, and checks that every
 public function of the library is on this page and that every theorem named here exists.
@@ -143,17 +143,20 @@ A chain of real balls would be slower than light even without a mass (`Field.cha
 | Function | What is proved | Theorem |
 |---|---|---|
 | `flat`, `box` | $g$ from the lowest state of the squeezing trap, and the height of the walls | `FluidParts.flat_strength`, `FluidParts.box_eq`, `FluidParts.scales_mu`, `FluidParts.scales_units` |
-| `Gas.frequency`, `Gas.bogoliubov` | Bogoliubov's $\omega$, from the Gross–Pitaevskii equation for small waves | `SmallWaves.sound`, `SmallWaves.frequency_units`, `SmallWaves.step_slope` |
+| `Gas.frequency` | Bogoliubov's $\omega$, from the Gross–Pitaevskii equation for small waves | `SmallWaves.sound`, `SmallWaves.frequency_units`, `SmallWaves.step_slope` |
+| `Gas.bogoliubov` | the two amplitudes obey $u^2-v^2=1$ and give the static structure factor of a uniform gas for nonzero wave number | `amp_sq_sub`, `structureFactor_eq`, `structureFactor_bounds` |
 | `Gas.fastest_fading`, `Gas.loop`, `Loop.look` | the loop never heats if it answers at once, fades sound as asked, and the limit when it looks now and then | `FluidLoop.loop_cools`, `FluidLoop.fades`, `FluidLoop.look_limit`, `FluidLoop.switch_cools` |
-| `Gas.motion` | the weights in momentum space give the same total mass as in position space and each stays constant in free flight | `FreeFlight.parseval2`, `FreeFlight.at_momentum` |
+| `Gas.motion` | momentum weights give the same total mass as in position space. For positive total mass the centre-of-mass frame uniquely minimises kinetic energy | `FreeFlight.parseval2`, `FreeFlight.at_momentum`, `energy_about_centre`, `frameEnergy_min_iff` |
 | `Gas.energy` | the equation keeps it | `FluidParts.energy_kept` |
 | `Gas.spectra`, `Gas.spectra_at` | what the rings hold and what they miss, exactly, and the sums for $J_0$ and $J_2$ below 14 | `Rings.rings_miss`, `Rings.along_le`, `Rings.directions`, `Rings.bessel_tail` |
-| `Gas.vortices`, `link`, `worldlines` | the windings on squares are integers and sum to zero over the full periodic grid | `Rings.turns_whole`, `Rings.turns_cancel`, `Rings.plane_zero` |
+| `Gas.vortices` | the windings on squares are integers and sum to zero over the full periodic grid | `Rings.turns_whole`, `Rings.turns_cancel`, `Rings.plane_zero` |
+| `link` | given displacements, the sign and distance test and the exact mutual-choice rule give an injective partial matching in first-picture order | `FluidLink.candidate_iff`, `FluidLink.mem_links_iff`, `FluidLink.matching`, `FluidLink.links_ordered` |
+| `worldlines` | under the phase-rate and error bounds, winding agrees with the continuous boundary winding. Regular cells with two crossings each form disjoint open paths and loops under consistent gluing | `winding_of_rate`, `exists_zero_of_winding`, `exists_zero_in_convex_face`, `decomposition`, `region_decomposition` |
 | `Gas.flux` | what is held at a wave number changes by its four terms and by flow from place to place only | `FluidParts.scales_balance` |
 | `Gas.imprint`, `Gas.settle` | no flow goes through three of the walls. The steps of `settle` are short enough | `FluidParts.mirror_left`, `FluidParts.mirror_right`, `FluidParts.mirror_below`, `FluidParts.settle_steps`, `FluidParts.settle_toward` |
 | `likeness` | a half on average for signs drawn by lot | `FluidParts.likeness_mean` |
 
-The proofs here stop short of the mode amplitudes, the split of kinetic energy in the centre-of-mass frame, the matching rule in `link` and the stitching of faces in `worldlines`. Even a unique match between pictures can miss a pair that disappeared and another that appeared.
+[The hypotheses and conventions](../docs/proofs.md#from-pictures-to-paths) matter. The proofs leave open the numerical reduction across periodic edges, the treatment of the Nyquist mode in `motion`, the rounding of near half turns and the recovery of physical identities between frames. A pair can disappear and another appear between identical pictures.
 
 **Open:** how long a solution stays near a small wave of the linear equation, Hankel's expansion from 14 on, the wall on the far side in `imprint`, and that each step of `settle` lowers the energy.
 

@@ -990,9 +990,9 @@ goes around the steps: walls, vortices to start with, what the energy is made of
 * `fluid.worldlines(phases, shape, periodic=False)` follows the winding through a stack of phase images. In JavaScript use `worldlines(phases, shape, { periodic })`, in Julia
   `qm.Fluid.worldlines(phases, shape; periodic)`, in Wolfram `FluidWorldlines[phases, shape, periodic]` and in Rust `fluid::worldlines(&phases, [nx, ny, nt], periodic)`.
   * `shape` gives the three integer sample counts `[nx, ny, nt]`, each at least two. The flat list `phases` holds radians from $-\pi$ to $\pi$ at offsets `x + nx*(y + ny*t)` from zero.
-    Mark an undefined phase with NaN (`Indeterminate` in Wolfram). A true `periodic` joins both spatial edges to their opposites and requires at least three samples along each. Time stays open.
+    Mark a missing phase with NaN (`Indeterminate` in Wolfram). A true `periodic` joins both spatial edges to their opposites and requires at least three samples along each. Time stays open.
   * The result has `paths`, `ambiguous` and `masked`. Every point is a triple $(x,y,t)$ in grid steps from zero in **all** languages. Reduce a periodic coordinate modulo its sample count.
-    The last two lists give the lower corners of omitted cells in order of increasing offset. First exclude cells touching an undefined vertex as `masked`.
+    The last two lists give the lower corners of omitted cells in order of increasing offset. First exclude cells touching a vertex with a missing phase as `masked`.
   * Traverse each face anticlockwise as seen from outside. For each directed edge with raw phase change $d$, count $+1$ if $d < -\pi$, $-1$ if $d > \pi$, and zero otherwise.
     The sum gives the winding. Mark a cell `ambiguous` if any edge is within $10^{-12}$ radians of a half turn, inclusive, or if more than two faces have nonzero winding.
   * In each remaining occupied cell draw a segment from the centre of the face with winding $-1$ to the centre of the face with winding $+1$. Join segments at shared centres.

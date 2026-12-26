@@ -49,7 +49,13 @@ test("a link to a Lean proof names one version of the library and the line of th
   const links = [...html].flatMap(([slug, text]) => [...text.matchAll(/href="(https:\/\/github\.com\/TonyXTYan\/physlib_\w+\/[^"]+)"/g)].map((m) => [slug, m[1]]));
   assert.ok(links.length > 50);
   for (const [slug, href] of links) assert.match(href, /\/physlib_\w+\/blob\/[0-9a-f]{40}\/[\w/]+\.lean#L\d+$/, slug);
-  assert.equal(new Set(links.map(([, href]) => href.match(/physlib_\w+\/blob\/\w+/)[0])).size, 2, "one version of each library");
+  const pins = new Map();
+  for (const [, href] of links) {
+    const [, library, sha] = href.match(/(physlib_\w+)\/blob\/(\w+)/);
+    if (pins.has(library)) assert.equal(sha, pins.get(library), library);
+    pins.set(library, sha);
+  }
+  assert.deepEqual([...pins.keys()].sort(), ["physlib_ColdAtoms", "physlib_QuantumMechanics", "physlib_QuantumOptics"]);
 });
 
 test("no Markdown or LaTeX is left in the words, and nothing is undefined", () => {
