@@ -128,7 +128,7 @@ Under "Single qubits" every dot is one qubit with a pure state of its own. None 
 
 - **Dephasing:** each qubit wanders round the axis by a random angle. If its variance is $2\Gamma t$, the mean of $e^{i\varphi}$ is $e^{-\Gamma t}$.
 - **Depolarising:** each makes small random turns about all three axes, with the variance $\Gamma t$ about each. The dots spread over the whole surface.
-- **Amplitude damping:** in a short time $dt$ a qubit gives off its quantum with the chance $`\Gamma\,|c_1|^2dt`$, and is then in 0. If nothing comes, that is news too. It makes 1 less likely, and the qubit creeps up. Over the whole run a share $`|c_1|^2`$ of the qubits jumps, with $c_1$ as at the start, and the others get to 0 by creeping alone.
+- **Amplitude damping:** in a short time $dt$ a qubit gives off its quantum with the chance $`\Gamma\,|c_1|^2dt`$, and is then in 0. If nothing comes, that is news too. It makes 1 less likely, and the qubit creeps up. In the long run a share $`|c_1|^2`$ of the qubits jumps, with $c_1$ as at the start, and the others get to 0 by creeping alone. After a time $t$ it is $`|c_1|^2(1 - e^{-\Gamma t})`$. That is for cold surroundings: warm ones go on making them jump both ways.
 
 The lab takes 240 steps in a run. Within a step, and at its end, the average is right for each kind of noise by itself. For the turns about all three axes that takes a little care: a turn by a vector of three normal numbers, each with the variance $v$, multiplies the average by
 

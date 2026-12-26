@@ -12,7 +12,8 @@ import Mathlib.MeasureTheory.Integral.Prod
 
 A qubit is one part of a larger system, whose other part has `K = n + 2` levels, and the whole is in a pure state picked at random.
 
-* `cloud_law` : **the states of the qubit then have the density `(1 - r²)^(K-2)` in the ball**. The amplitudes are normal numbers, all alike, as in the test, and the mean of
+* `cloud_law` : **the states of the qubit then have the density `(1 - r²)^(K-2)` in the ball**. The real and the imaginary parts of the
+  `2K` amplitudes are independent normal numbers of one variance, as in the test, and the mean of
   any function of the Bloch vector over them is its mean over that cloud. `arrow_state` : that is the Bloch vector of the qubit's own density matrix.
 * `column` : seen through, the cloud is `(1 - s)^(K - 3/2)` as thick at the share `√s` of the way to the rim as in the middle, which is `thickness`.
 * `cloud_size` : the mean of `r²` is `3/(2K + 1)`.
@@ -380,8 +381,8 @@ lemma in_order (hF : Measurable F) : ∫⁻ A, ∫⁻ p : ℝ × ℝ, ∫⁻ T, 
 
 end law
 
-/-- **The soft cloud.** Let a qubit and `K = n + 2` more levels be in a pure state whose amplitudes are normal numbers, all alike. That is every direction alike, and
-the Bloch vector doesn't ask for the length. Then for any function `F` of the Bloch vector, its mean is that over the ball with the density `(1 - r²)^(K - 2)`,
+/-- **The soft cloud.** Let a qubit and `K = n + 2` more levels be in a pure state whose `2K` complex amplitudes have independent normal numbers of one variance for their
+real and imaginary parts (`Amps` has them all). Then every direction is alike, and the Bloch vector doesn't ask for the length. Then for any function `F` of the Bloch vector, its mean is that over the ball with the density `(1 - r²)^(K - 2)`,
 up to one factor for all `F`, which `F = 1` fixes. -/
 theorem cloud_law (n : ℕ) : ∃ C : ℝ≥0∞, C ≠ 0 ∧ C ≠ ∞ ∧ ∀ F : (ℝ × ℝ) × ℝ → ℝ≥0∞, Measurable F →
     ∫⁻ a : Amps (n + 2), ∫⁻ b : Amps (n + 2), F (arrowOf a b) * ENNReal.ofReal (Real.exp (-(‖a‖ ^ 2 + ‖b‖ ^ 2) / 2))

@@ -18,7 +18,7 @@ import Mathlib.Analysis.SpecialFunctions.Gaussian.FourierTransform
 * `dephased_steps`, `shaken_steps` : so after `k` steps with luck of their own it is that factor to the power `k`.
 * `exists_shake`, `four_steps` : for a share `a ≤ 1/10` lost in a step there is a `v` with `shrink v = e^{-a}`, and four of Newton's steps from `v = a`, as `shakeOf` takes
   them, miss it by less than `10⁻³⁰`. In the lab `a` is at most `2 · 12/240 = 1/10`.
-* `quiet_chance`, `quiet_end` : over a run of leaks the chance that no quantum ever comes goes to the chance of 0 at the start.
+* `quiet_chance`, `quiet_end` : in cold surroundings, the chance that no quantum has come after `k` steps, and that it goes to the chance of 0 at the start as `k` grows.
 -/
 
 namespace QMKitChecks.Noise
@@ -512,7 +512,7 @@ lemma quiet_eq {p l : ℝ} (h0 : 0 ≤ p) (h1 : p < 1) (hl : l ≤ 1) (k : ℕ) 
     rw [quiet, ih, e]
     field_simp; ring
 
-/-- **The chance that nothing comes in any of `k` steps** is what is left of 1, and all of 0. -/
+/-- **The chance that nothing comes in any of `k` steps**, in cold surroundings, is what is left of 1, and all of 0. So `p(1 - (1 - l)^k)` have jumped. -/
 theorem quiet_chance {p l : ℝ} (h0 : 0 ≤ p) (h1 : p < 1) (hl : l ≤ 1) (k : ℕ) : ∏ j ∈ Finset.range k, (1 - l * quiet p l j) = 1 - p + p * (1 - l) ^ k := by
   induction k with
   | zero => simp
@@ -521,7 +521,7 @@ theorem quiet_chance {p l : ℝ} (h0 : 0 ≤ p) (h1 : p < 1) (hl : l ≤ 1) (k :
     rw [Finset.prod_range_succ, ih, quiet_eq h0 h1 hl]
     field_simp; ring
 
-/-- **So a share `p` of the qubits jumps in the end**, and the others get to 0 without it. -/
+/-- **So a share `p` of the qubits jumps in the limit of many steps**, if each takes some share `l > 0`, and the others get to 0 without it. -/
 theorem quiet_end {p l : ℝ} (h0 : 0 ≤ p) (h1 : p < 1) (hl0 : 0 < l) (hl : l ≤ 1) :
     Tendsto (fun k => ∏ j ∈ Finset.range k, (1 - l * quiet p l j)) atTop (𝓝 (1 - p)) := by
   simp only [quiet_chance h0 h1 hl]
