@@ -33,6 +33,7 @@ import interferometer from "./interferometer.js";
 import interpretations from "./interpretations.js";
 import ionGate from "./ion-gate.js";
 import jaynesCummings from "./jaynes-cummings.js";
+import noether from "./noether.js";
 import noughts from "./noughts.js";
 import numberStates from "./number-states.js";
 import pathIntegral from "./path-integral.js";
@@ -53,6 +54,7 @@ import starlight from "./starlight.js";
 import sternGerlach from "./stern-gerlach.js";
 import stirapCourier from "./stirap-courier.js";
 import superposedBragg from "./superposed-bragg.js";
+import symmetry from "./symmetry.js";
 import teleportation from "./teleportation.js";
 import topologicalConveyor from "./topological-conveyor.js";
 import tunnelling from "./tunnelling.js";
@@ -64,7 +66,7 @@ export const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
+  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation, noether, symmetry,
   sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,

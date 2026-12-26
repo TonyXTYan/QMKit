@@ -43,6 +43,7 @@ export const DEFAULT = "dark";
  *   grain   single dots by the thousand        plate, opening             a sheet with holes, lit from behind
  *   apart   three hues for a picture that has to tell three things apart and says that they are no phases
  *   matter, carriers   three hues and four more, for a picture that needs seven, those of one group further apart than the two groups are
+ *   colours the three charges of the strong force, which physicists call red, green and blue
  *   steps   three steps of one hue, for how much there is of something, the most of it furthest from the paper
  */
 const usual = (light, { paper, ink, soft, bar, rule, line, well }) => ({
@@ -51,6 +52,7 @@ const usual = (light, { paper, ink, soft, bar, rule, line, well }) => ({
   apart: light ? ["#166b9b", "#ae531b", "#187943"] : ["#67c5ed", "#ed9c65", "#71d9a1"],
   matter: light ? ["#1d3c92", "#9c0c00", "#008576"] : ["#0696e3", "#d57809", "#2bd1b5"],
   carriers: light ? ["#976b00", "#c04b79", "#7765c8", "#2c530e"] : ["#d0c415", "#e84f9a", "#c29bfe", "#499f25"],
+  colours: light ? ["#c62f36", "#1d7d38", "#2f55c9"] : ["#ff655f", "#55d46b", "#6c90ff"],
   steps: light ? ["#3a7fd6", "#1a50ac", "#0a2a80"] : ["#2b6fd0", "#5ba3f6", "#a4dcff"],
 });
 /** Linear light of what a 3D picture has besides its wave, and how strong colours, shadows and brightness are on its paper. */

@@ -49,6 +49,8 @@ export const CONTENTS = [
     ["feedback", "docs/feedback.md", "Measurement and feedback"],
     ["gauge", "docs/gauge.md", "Gauge theories"],
     ["universe", "docs/universe.md", "Your own universe"],
+    ["noether", "docs/noether.md", "Noether's theorem"],
+    ["symmetry", "docs/symmetry.md", "Symmetry and forces"],
   ]],
   ["Labs", [
     ["embed", "docs/embed.md", "In your own page or slides"],
