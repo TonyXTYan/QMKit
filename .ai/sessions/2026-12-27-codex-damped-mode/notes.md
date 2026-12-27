@@ -12,7 +12,9 @@ The [Lean module](../../../lean/QMKitChecks/DampedMode.lean) proves the state an
 
 ## Checks
 
-The full Lean build and audit covered 11,280 declarations with only the standard axioms. All 1,264 bridge cases passed. The Python suite with the Rust binding passed 4,255 tests with one existing skip. Both JavaScript tracks passed all 110 tests and the Rust workspace passed 29. The new Julia tests and 15 reference values passed independently.
+The full Lean build and audit covered 11,280 declarations with only the standard axioms. All 1,264 bridge cases passed. The Python suite with the Rust binding passed 4,255 tests with one existing skip. Both JavaScript tracks passed all 110 tests and the Rust workspace passed 29. Independent regeneration matched all 1,846 reference rows byte for byte.
+
+All 3,394 Julia tests passed on the final code, including the examples and device checks. The nine device tests also passed separately. I ran the unmodified `julia/test/runtests.jl` with the project and manifest from the package test environment. I used `--compiled-modules=existing --startup-file=no --check-bounds=yes -O1`, set `POCL_CACHE_DIR` to a writable directory and set `POCL_MAX_PTHREAD_COUNT=1`. This run superseded one started before the input checks changed.
 
 ## Repeat
 
