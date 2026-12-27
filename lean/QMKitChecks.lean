@@ -1,3 +1,4 @@
+import QMKitChecks.AdaptiveODE
 import QMKitChecks.Adiabatic
 import QMKitChecks.Amplitudes
 import QMKitChecks.Anomalies
