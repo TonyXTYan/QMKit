@@ -1047,6 +1047,23 @@ end
     a, b = [at(0)], [at(-1), at(1)]
     @test isempty(nearest(a, b, 1).links)
     @test isempty(nearest(b, a, 1).links)
+    for method in (qm.Fluid.link, nearest)
+        for scale in (1., 2.0^-600, 2.0^600), (points, reach) in
+                (([(47, 28), (52, 17)], 60.), ([(7, 6), (9, 2)], sqrt(85.)))
+            pair = [(x = x * scale, y = y * scale, sign = 1) for (x, y) in points]
+            @test method(a, pair, reach * scale) == (links = [], before = [2], after = [1, 1])
+            @test method(pair, a, reach * scale) == (links = [], before = [1, 1], after = [2])
+        end
+        point = [(x = 1, y = 5, sign = 1)]
+        @test length(method(a, point, sqrt(26.)).links) == 1
+        @test method(a, point, prevfloat(sqrt(26.))).before == [0]
+    end
+    pair = [(x = 1., y = 2.0^-26, sign = 1), at(1)]
+    @test only(nearest(a, pair, 1).links).j == 2
+    @test only(nearest(pair, a, 1).links).i == 2
+    mixed = at.([2.0^600, 1., 2.0^-600])
+    @test only(nearest(a, mixed, 2.0^600).links).j == 3
+    @test only(nearest(mixed, a, 2.0^600).links).i == 3
     # A closer point across the seam breaks the tie.
     c = [b; at(9.5)]
     found = nearest(a, c, 1; period = (10, 4))

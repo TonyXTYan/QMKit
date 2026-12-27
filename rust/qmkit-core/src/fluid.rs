@@ -161,7 +161,7 @@ fn match_vortices(
     #[derive(Clone, Default)]
     struct Choice {
         count: usize,
-        best: f64,
+        best: (i8, f64),
         link: Option<Link>,
     }
     if !reach.is_finite() || reach <= 0.0 {
@@ -199,11 +199,26 @@ fn match_vortices(
                 continue;
             }
             let (dx, dy) = (step(b.x - a.x, 0), step(b.y - a.y, 1));
-            let distance = dx.hypot(dy);
-            if distance <= reach {
+            // Rank squares before rounding the root. Use a common power of two
+            // in each extreme range so scaling preserves equal grid distances.
+            let square = dx * dx + dy * dy;
+            let (band, scale) = if square < f64::MIN_POSITIVE {
+                (-1, 2.0_f64.powi(600))
+            } else if square.is_infinite() {
+                (1, 2.0_f64.powi(-600))
+            } else {
+                (0, 1.0)
+            };
+            let square = if band == 0 {
+                square
+            } else {
+                let (x, y) = (dx * scale, dy * scale);
+                x * x + y * y
+            };
+            if square.sqrt() / scale <= reach {
                 // For the sole-candidate rule all choices tie. A tie erases the
                 // choice but keeps the minimum in case a closer one follows.
-                let score = if nearest { distance } else { 0.0 };
+                let score = if nearest { (band, square) } else { (0, 0.0) };
                 for end in [&mut left[i], &mut right[j]] {
                     end.count += 1;
                     if end.count == 1 || score < end.best {

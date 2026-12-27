@@ -78,7 +78,7 @@ nearest(before, after, reach::Real; period = nothing) = match_vortices(before, a
 
 mutable struct VortexChoice
     count::Int
-    best::Real
+    best::Tuple{Int, Real}
     link::Union{NamedTuple, Nothing}
 end
 
@@ -96,15 +96,22 @@ function match_vortices(before, after, reach, period, by_distance)
         r = rem(d, l)
         return abs(r) > l / 2 ? r - sign(r) * l : r
     end
-    choices(frame) = [VortexChoice(0, Inf, nothing) for _ in 1:length(frame)]
+    choices(frame) = [VortexChoice(0, (2, Inf), nothing) for _ in 1:length(frame)]
     left, right = choices(before), choices(after)
     for (i, a) in enumerate(before), (j, b) in enumerate(after)
         a.sign == b.sign || continue
         dx, dy = step(float(b.x) - a.x, 1), step(float(b.y) - a.y, 2)
-        distance = hypot(dx, dy)
-        if distance <= reach
+        # Use one binary scale per extreme range, keeping equal grid distances tied.
+        square = dx * dx + dy * dy
+        band = square < floatmin(Float64) ? -1 : isinf(square) ? 1 : 0
+        scale = band == 0 ? 1.0 : band < 0 ? 2.0^600 : 2.0^-600
+        if band != 0
+            x, y = dx * scale, dy * scale
+            square = x * x + y * y
+        end
+        if sqrt(square) / scale <= reach
             # For the sole-candidate rule all choices tie.
-            score = by_distance ? distance : 0
+            score = by_distance ? (band, square) : (0, 0)
             for side in (left[i], right[j])
                 side.count += 1
                 if score < side.best

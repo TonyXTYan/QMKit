@@ -162,21 +162,38 @@ def _match(before, after, reach, period, nearest):
     x, y, sign = columns(after)
     left, right, choices = [], np.zeros(len(after), dtype=int), []
     if nearest:
+        best_band = np.full(len(after), 2, dtype=np.int8)
         best = np.full(len(after), np.inf)
         owner = np.full(len(after), -1)
     for i, (a, b, s) in enumerate(zip(*columns(before))):
         dx, dy = step(x - a, 0), step(y - b, 1)
-        distance = np.hypot(dx, dy)
+        # Compare (range, square) so rounding a root cannot merge two ranks.
+        # A fixed binary scale in each extreme range preserves grid ties.
+        with np.errstate(over="ignore", under="ignore"):
+            square = dx * dx + dy * dy
+            band = np.where(square < np.finfo(float).tiny, -1, np.isinf(square).astype(np.int8))
+            scaled = band != 0
+            if scaled.any():
+                factor = np.where(band[scaled] < 0, 2.0**600, 2.0**-600)
+                sx, sy = dx[scaled] * factor, dy[scaled] * factor
+                square[scaled] = sx * sx + sy * sy
+            distance = np.sqrt(square)
+            if scaled.any():
+                distance[scaled] /= factor
         candidates = np.flatnonzero((s == sign) & (distance <= reach))
         left.append(len(candidates))
         right[candidates] += 1
         if nearest and len(candidates):
             # Even a row with a tie can defeat a more distant match in a column.
-            d = distance[candidates]
-            old = best[candidates]
-            owner[candidates[d == old]] = -1
-            owner[candidates[d < old]] = i
-            best[candidates] = np.minimum(old, d)
+            group, d = band[candidates], square[candidates]
+            old_group, old = best_band[candidates], best[candidates]
+            same = group == old_group
+            owner[candidates[same & (d == old)]] = -1
+            better = candidates[(group < old_group) | (same & (d < old))]
+            owner[better] = i
+            best_band[better], best[better] = band[better], square[better]
+            candidates = candidates[group == group.min()]
+            d = square[candidates]
             candidates = candidates[d == d.min()]
         if len(candidates) == 1:
             j = int(candidates[0])

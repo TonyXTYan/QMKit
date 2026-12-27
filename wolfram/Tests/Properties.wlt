@@ -393,6 +393,20 @@ VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c, found},
     {FluidNearest[{a}, b, 1]["links"], FluidNearest[b, {a}, 1]["links"], Values[First[found["links"]]], found["before"], found["after"],
       refused[FluidNearest[{}, {}, 1, {2, 4}]]}],
   {{}, {}, {1, 3, -1/2, 0}, {3}, {1, 1, 1}, True}, TestID -> "nearest links drop ties at either end and keep a closer candidate across a seam"]
+VerificationTest[Module[{v, a, pair, point},
+    v[x_, y_] := <|"x" -> x, "y" -> y, "sign" -> 1|>;
+    a = {v[0., 0.]}; point = {v[1., 5.]};
+    And @@ Table[
+      And @@ Flatten[Table[
+        pair = (v @@ (scale #) &) /@ fixture[[1]];
+        Values[method[a, pair, scale fixture[[2]]]] === {{}, {2}, {1, 1}} &&
+        Values[method[pair, a, scale fixture[[2]]]] === {{}, {1, 1}, {2}},
+        {scale, {1., 2.^600, 2.^-600}}, {fixture, {{{{47, 28}, {52, 17}}, 60.}, {{{7, 6}, {9, 2}}, Sqrt[85.]}}}]] &&
+      method[a, point, Sqrt[26.]]["before"] === {1} &&
+      method[a, point, Sqrt[26.] - 2.^-50]["before"] === {0},
+      {method, {FluidLink, FluidNearest}}] &&
+    FluidNearest[a, {v[1., 2.^-26], v[1., 0.]}, 1.]["links"][[1, "j"]] == 2],
+  True, TestID -> "vortex admission rounds the root while nearest ranks the squares"]
 VerificationTest[Module[{r = FluidGas[Grid2DPeriodic[16, 16], g, n, m, h], flat, positive = {g > 0, n > 0, m > 0, h > 0, k > 0, t > 0, w > 0, a > 0}, c}, flat = FluidFlat[a, w, m, h]; c = r["speed"];
     {FullSimplify[r["healing"] c m/h, positive], FullSimplify[flat["strength"] - Sqrt[8 Pi] a/flat["thickness"], positive], FullSimplify[r["frequency", k]^2 - (c k)^2 (1 + (k r["healing"])^2/4), positive]}],
   {1, 0, 0}, TestID -> "a flat quantum fluid, as formulas"]

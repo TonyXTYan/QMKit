@@ -163,7 +163,7 @@ for short in range(7):
         check_gaps(short, long, gap_rng.choice([True, False], short + 2*long).tolist())
 
 
-def check_links(label, left, right, reach, period=None):
+def check_links(label, left, right, reach, period=None, expected=None):
     def picture(v):
         return [dict(x=x, y=y, sign=s) for x, y, s in v]
 
@@ -173,14 +173,41 @@ def check_links(label, left, right, reach, period=None):
 
     args = dict(before=picture(left), after=picture(right), reach=reach, period=period)
     for method in ("link", "nearest"):
-        case(f"vortex {method} {label}", M.links(**args, nearest=method == "nearest"),
-             run, ["link", dict(args, method=method)])
+        want = M.links(**args, nearest=method == "nearest") if expected is None else expected[method]
+        case(f"vortex {method} {label}", want, run, ["link", dict(args, method=method)])
 
 
 def detections(k):
     return [(x, y, (-1)**s) for x, y, s in vortex_rng.integers([-12, -12, 0], [13, 13, 2], size=(k, 3)).tolist()]
 
 
+# Check the binary64 contract separately from the integer model. Squaring a
+# rounded reach can move it below the very distance whose root defined it.
+origin = [(0, 0, 1)]
+for power in (0, -600, 600):
+    unit = 2.0**power
+    for points, reach in (([(47, 28), (52, 17)], 60), ([(7, 6), (9, 2)], np.sqrt(85))):
+        pair = [(x * unit, y * unit, 1) for x, y in points]
+        for left, right in ((origin, pair), (pair, origin), (origin, pair[::-1]), (pair[::-1], origin)):
+            counts = [len(left), len(right), *([len(right)] * len(left)), *([len(left)] * len(right))]
+            check_links(f"tied {points} at 2^{power}", left, right, reach * unit,
+                        expected=dict(link=counts, nearest=counts))
+for direction in (1, -1):
+    point = [(1, 5, 1)]
+    left, right = (origin, point) if direction == 1 else (point, origin)
+    hit, miss = [1, 1, 1, 1, 0, 0, direction, 5 * direction], [1, 1, 0, 0]
+    check_links("rounded boundary", left, right, np.sqrt(26), expected=dict(link=hit, nearest=hit))
+    check_links("below rounded boundary", left, right, np.nextafter(np.sqrt(26), 0), expected=dict(link=miss, nearest=miss))
+# The roots round to the same value but the squares differ by one binary64 step.
+pair = [(1., 2.0**-26, 1), (1., 0., 1)]
+check_links("distinct squares", origin, pair, 1, expected=dict(link=[1, 2, 2, 1, 1], nearest=[1, 2, 2, 1, 1, 0, 1, 1, 0]))
+check_links("distinct squares reversed", pair, origin, 1, expected=dict(link=[2, 1, 1, 1, 2], nearest=[2, 1, 1, 1, 2, 1, 0, -1, 0]))
+# The scaled square alone is one for all three. Keep the range in the rank.
+mixed = [(2.0**600, 0, 1), (1., 0, 1), (2.0**-600, 0, 1)]
+check_links("mixed scales", origin, mixed, 2.0**600,
+            expected=dict(link=[1, 3, 3, 1, 1, 1], nearest=[1, 3, 3, 1, 1, 1, 0, 2, 2.0**-600, 0]))
+check_links("mixed scales reversed", mixed, origin, 2.0**600,
+            expected=dict(link=[3, 1, 1, 1, 1, 3], nearest=[3, 1, 1, 1, 1, 3, 2, 0, -2.0**-600, 0]))
 check_links("equal squared distances", [(0, 0, 1)], [(7, 6, 1), (9, 2, 1)], 10)
 check_links("closer after tie", [(1, 0, 1), (-1, 0, 1), (0, 0, 1)], [(0, 0, 1)], 1)
 check_links("crowded", [(0, 0, 1), (1, 0, 1), (4, 0, 1)], [(0, 0, 1), (2, 0, 1), (5, 0, 1), (4, 0, -1)], 1)

@@ -500,7 +500,8 @@ To follow a path, take `j` as the next `i` and add each displacement to the prev
 Only vortices of the same sign count as candidates. A link needs exactly one choice in each direction. The counts `before` and `after` show where there were no candidates and where several competed.
 
 When several candidates compete, `nearest` uses the same arguments and counts but accepts a pair if each is the other's unique nearest candidate.
-A tie at either end gives no link. Two vortices can exchange places between pictures without changing the set of positions, so a complete list of links can still be wrong.
+Both rules include the boundary by comparing the computed square root with `reach`. For instance, a reach of $\sqrt{85}$ includes both $(7,6)$ and $(9,2)$ from the origin.
+The nearest test ranks the squared distances, so these two tie and neither gets a link. A tie at either end gives no link. Two vortices can exchange places between pictures without changing the set of positions, so a complete list of links can still be wrong.
 
 Stop when a link is missing. A vortex may have crossed a mask or travelled too far. Two frames alone cannot establish that a vortex appeared or disappeared, and a new vortex close to an old one can fool the test.
 For a [sufficient spacing check](proofs.md#from-pictures-to-paths), suppose every vortex persists and is detected exactly once with the right sign.

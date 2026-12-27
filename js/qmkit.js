@@ -5595,24 +5595,30 @@ function vortexLinks(before, after, { reach, period = null }, nearest) {
     const length = period[axis], r = d % length;
     return Math.abs(r) > length / 2 ? r - Math.sign(r) * length : r;
   };
-  const choices = (frame) => Array.from(frame, () => ({ count: 0, best: Infinity, link: null }));
+  const choices = (frame) => Array.from(frame, () => ({ count: 0, band: 2, best: Infinity, link: null }));
   const left = choices(before), right = choices(after);
   for (const [i, a] of before.entries()) for (const [j, b] of after.entries()) {
     if (a.sign !== b.sign) continue;
     const dx = step(b.x - a.x, 0), dy = step(b.y - a.y, 1);
-    // Scaling each pair separately in hypot can split an exact grid tie, e.g. (7,6) and (9,2).
-    // For nearest, sum the squares directly unless they risk underflow or overflow.
-    const square = dx * dx + dy * dy;
-    const distance = nearest && square >= 2 ** -1022 && square < Infinity ? Math.sqrt(square) : Math.hypot(dx, dy);
-    if (distance <= reach) {
-      // In link all candidates tie. In nearest retain a tied minimum in case a closer candidate follows.
-      const score = nearest ? distance : 0, link = { i, j, dx, dy };
+    // Admit by the rounded root, rank by the square. A common binary scale
+    // within each extreme range preserves equal grid distances.
+    let square = dx * dx + dy * dy;
+    const band = square < 2 ** -1022 ? -1 : square === Infinity ? 1 : 0;
+    const scale = band === 0 ? 1 : band < 0 ? 2 ** 600 : 2 ** -600;
+    if (band !== 0) {
+      const x = dx * scale, y = dy * scale;
+      square = x * x + y * y;
+    }
+    if (Math.sqrt(square) / scale <= reach) {
+      // In link all candidates tie. In nearest a later candidate can break a tie.
+      const group = nearest ? band : 0, score = nearest ? square : 0, link = { i, j, dx, dy };
       for (const end of [left[i], right[j]]) {
         end.count++;
-        if (score < end.best) {
+        if (group < end.band || (group === end.band && score < end.best)) {
+          end.band = group;
           end.best = score;
           end.link = link;
-        } else if (score === end.best) end.link = null;
+        } else if (group === end.band && score === end.best) end.link = null;
       }
     }
   }

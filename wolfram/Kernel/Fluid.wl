@@ -32,11 +32,13 @@ define[FluidNextGap, {"short", "long", "prefer_long"},
     <|"gap" -> gap, "short" -> a - Boole[gap == 1], "long" -> b - Boole[gap == 2]|>] &]
 
 vortexLinks[p_, nearest_] := Module[{a = p["before"], b = p["after"], reach = p["reach"], period = p["period"],
-    left, right, choose, d, distance, score, pair, links},
+    left, right, choose, d, distance, square, scale, exact, limit, score, pair, links},
   If[!TrueQ[0 < reach < Infinity], refuse["reach must be finite and positive"]];
   If[period =!= None && !(Length[period] == 2 && VectorQ[period, TrueQ[2 reach < # < Infinity] &]), refuse["period needs two finite lengths above twice the reach"]];
   If[!AllTrue[Join[a, b], TrueQ[-Infinity < #x < Infinity && -Infinity < #y < Infinity && (#sign == 1 || #sign == -1)] &],
     refuse["each vortex needs finite coordinates and sign 1 or -1"]];
+  (* Compare stored machine values exactly, including adjacent representable numbers. *)
+  limit = If[MachineNumberQ[reach], SetPrecision[reach, Infinity], reach];
   (* Keep the minimum even when two candidates tie for it. *)
   choose[{count_, best_, old_}, cost_, edge_] := Which[
     cost < best, {count + 1, cost, edge}, cost > best, {count + 1, best, old}, True, {count + 1, best, None}];
@@ -45,9 +47,16 @@ vortexLinks[p_, nearest_] := Module[{a = p["before"], b = p["after"], reach = p[
     If[a[[i, "sign"]] != b[[j, "sign"]], Continue[]];
     d = Lookup[b[[j]], {"x", "y"}] - Lookup[a[[i]], {"x", "y"}];
     If[period =!= None, d = d - period Round[d/period]];
-    distance = Norm[d];
-    If[distance <= reach,
-      score = If[nearest, distance, 0];
+    If[AnyTrue[d, MachineNumberQ] || MachineNumberQ[reach],
+      (* Select the scale before machine squaring. Undo it exactly on each comparison key. *)
+      exact = SetPrecision[d, Infinity];
+      scale = Which[Max[Abs[exact]] < 2^-511, 2^600, Max[Abs[exact]] >= 2^511, 2^-600, True, 1];
+      square = Total[N[scale exact]^2];
+      distance = SetPrecision[Sqrt[square], Infinity]/scale;
+      square = SetPrecision[square, Infinity]/scale^2,
+      square = Total[d^2]; distance = Sqrt[square]];
+    If[distance <= limit,
+      score = If[nearest, square, 0];
       pair = <|"i" -> i, "j" -> j, "dx" -> d[[1]], "dy" -> d[[2]]|>;
       left[[i]] = choose[left[[i]], score, pair];
       right[[j]] = choose[right[[j]], score, pair]],
