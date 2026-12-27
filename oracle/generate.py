@@ -440,6 +440,17 @@ for k in (0.3, 2.5):
 top = hb * (kx_[NX // 2] ** 2 + ky_[NY // 2] ** 2) / (2 * m)
 trace_of = lambda dt: mp.re((mp.matrix([[mp.cos(top * dt), mp.sin(top * dt)], [-mp.sin(top * dt), mp.cos(top * dt)]]) * mp.matrix([[1, 0], [-2 * mu * dt / hb, 1]]))[0, 0]) + mp.cos(top * dt)
 add("fluid.longest_step", bare, mp.findroot(lambda dt: trace_of(dt) + 2, (mp.mpf("0.5") * pi / top, mp.mpf("0.999") * pi / top), solver="anderson"), 1e-12)
+
+# Solve the two midpoint equations together at high precision. Recover the loss from the endpoints.
+for frequency, rate, dt, steps in ((1.25, 0.0, 0.2, 13), (2.0, 0.3, 0.06, 47), (1.5, 1.5, 0.4, 5), (0.7, 3.0, 1.1, 4), (0.0, 0.25, 0.125, 9)):
+    mode = dict(omega=frequency, rate=rate, q=0.75, p=-0.125, dt=dt, steps=steps)
+    half = mp.matrix([[0, frequency], [-frequency, -2 * rate]]) * (mp.mpf(dt) / 2)
+    start_mode = mp.matrix([mode["q"], mode["p"]])
+    final_mode = ((mp.eye(2) - half)**-1 * (mp.eye(2) + half))**steps * start_mode
+    removed = (mp.fdot(start_mode, start_mode) - mp.fdot(final_mode, final_mode)) / 2
+    for component, value in zip(("q", "p", "loss"), (*final_mode, removed)):
+        add("fluid.damped_mode." + component, mode, value, 1e-12, 1e-14)
+
 # The fastest fading: one look to the next of x″ = −ω²x − 2Γ·(the change between the last two looks)/τ, which begins to grow where an eigenvalue has the size 1.
 for k, tau in ((0.9, 0.25), (1.3, 0.6)):
     e_ = (hb * mp.mpf(k)) ** 2 / (2 * m)

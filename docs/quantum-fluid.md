@@ -80,7 +80,7 @@ Let the loop make a potential $V$. The energy $E$ of the fluid, without $V$, cha
 ```
 
 So a potential that follows the change of the density, wave by wave, $V_k = \gamma_k \partial n_k/\partial t$, takes out $\gamma_k|\partial n_k/\partial t|^2$ from each. For small waves the density obeys
-$\partial^2n_k/\partial t^2 = -\omega_k^2 n_k - (n_0k^2/m)V_k$, an oscillator with friction, and its amplitude fades as $e^{-\Gamma t}$ with $\Gamma = n_0k^2\gamma_k/2m$. In the fluid's units
+$\partial^2n_k/\partial t^2 = -\omega_k^2 n_k - (n_0k^2/m)V_k$, an oscillator with friction. Below critical damping the envelope falls as $e^{-\Gamma t}$ with $\Gamma = n_0k^2\gamma_k/2m$. In the fluid's units
 
 ```math
 V_k = \frac{2\Gamma(k)}{k^2}\,\frac{\partial n_k}{\partial t}.
@@ -126,6 +126,62 @@ moment of the look, and its limit is wider: $\Gamma < (\omega_k/2) \cot(\omega_k
 With `switched` the light at each place is on, off or the other way round and nothing between, as from an array of small mirrors. That cools as long as the light is weak. In a box of $`50\,\xi`$ with sound of 0.3 radians, 8% of the sound's energy is left after $`150\,\xi/c`$ with light of $`0.01\,\mu`$,
 18% with $`0.03\,\mu`$, 90% with $`0.12\,\mu`$, and with $`0.2\,\mu`$ there is 29% more than at the start. The light by itself is not to blame: if it had the sign of $\partial n/\partial t$ at every place and answered at once, it would take out $`V_0\int|\partial n/\partial t|\,d^2r`$, however strong its depth $V_0$. What heats is
 what stands between. The sign of the change within a band of lengths is not that of the change itself, and the answer is held until the next look. Without a band and with a look every $`0.1\,\xi/c`$, 21% is left at $`0.2\,\mu`$.
+
+## One damped wave
+
+For a single small density wave, `fluid.damped_mode` in the [library](../spec/api.md#fluid) follows the linear equation with continuous damping. It leaves out the camera, delay, other waves and the motion of vortices.
+Use the angular frequency $\omega$ from `gas.frequency(k)` and set `rate` to $\Gamma$. For one real component $x$ of the wave, take $q=\omega x$ and $p=\dot x$. Then
+
+```math
+\dot q = \omega p,\qquad \dot p = -\omega q - 2\Gamma p,\qquad
+E=\frac{q^2+p^2}{2},\qquad \dot E=-2\Gamma p^2.
+```
+
+An underdamped wave has an envelope $e^{-\Gamma t}$. At critical damping, $\Gamma=\omega=1$ with $q=1$ and $p=0$ initially, the displacement is $(1+t)e^{-t}$.
+After one time unit, $q$ should be close to $2/e$ and $p$ close to $-1/e$. Try halving the step and doubling the count.
+
+```python
+import qmkit as qm
+wave = qm.fluid.damped_mode(1, 1, 1, 0, 1/64, 64)
+wave["q"]  # 0.735766
+```
+
+```js
+import * as qm from "./qmkit.js";
+const wave = qm.fluid.dampedMode({ omega: 1, rate: 1, q: 1, p: 0, dt: 1 / 64, steps: 64 });
+wave.q;  // 0.735766
+```
+
+```julia
+import QMKit as qm
+wave = qm.Fluid.damped_mode(omega = 1, rate = 1, q = 1, p = 0, dt = 1/64, steps = 64)
+wave.q  # 0.735766
+```
+
+```wl
+Needs["QMKit`"];
+wave = FluidDampedMode[1, 1, 1, 0, 1/64, 64];
+wave["q"]  (* 0.735766 *)
+```
+
+**Where the energy went.** For a step $h$, take the mean velocity $u$ over the two endpoints. Solving the implicit midpoint equations gives
+
+```math
+a = \frac{\omega h}{2},\qquad
+u = \frac{p - a q}{1 + \Gamma h + a^2},\qquad
+q_{\rm new} = q + \omega h u,\qquad p_{\rm new} = 2u - p .
+```
+
+The drop in energy is $2\Gamma h u^2$. `loss` adds up these drops directly. Even if the energy at the two ends rounds to the same number, the sum can still tell how much was lost.
+No positive step can add energy in exact arithmetic. A very long step can still give the wrong damping. For example, at $\omega=0$ the multiplier on $p$ is $(1-\Gamma h)/(1+\Gamma h)$, close to $-1$ for large $\Gamma h$ though the true multiplier tends to zero.
+
+**How many steps?** For an absolute error of at most $\varepsilon$ in the pair $(q,p)$ at time $T$, the [proved bound](proofs.md#a-quantum-fluid) in exact arithmetic suffices if
+
+```math
+N^2 \varepsilon \ge T^3 (\omega+2\Gamma)^3 \sqrt{q_0^2+p_0^2}.
+```
+
+For the example above, $N=520$ gives an upper bound below $10^{-4}$ at a cost of 5,207 scalar arithmetic operations. This is a sufficient count. Comparing a run with twice as many steps can give a closer estimate of the error. Neither test controls rounding.
 
 ## A loop that has to look
 

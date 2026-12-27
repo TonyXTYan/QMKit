@@ -281,6 +281,11 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 - **The loop never heats:** if it answers at once and feeds no wave, the energy of the fluid never rises, with sound of any height, vortices and walls, as long as no beam moves (`loop_cools`). The loop's own potential is not counted in it.
 - **Light that only switches:** if it goes by the sign of $\partial n/\partial t$ at each place itself and answers at once, it takes energy out too, however strong it is (`switch_cools`). With a filter in between that is not so.
 - **Sound fades as asked:** $\dot n^2 + 2\Gamma n\dot n + \omega^2 n^2$ goes exactly as $e^{-2\Gamma t}$ (`fades`). An answer that is $T$ late damps at $\Gamma\cos\omega T$, to first order in $\Gamma$ (`late_rate`).
+- **One damped wave.** For `fluid.damped_mode`, every step removes exactly the energy counted as lost. For duration $T$ in $N>0$ steps, let $R$ be the initial length of $(q,p)$.
+  The distance from the exact solution is at most $`R\,T^3(\omega+2\Gamma)^3/N^2`$. For the loss, multiply that bound by $R$.
+  This holds at every non-negative damping, including critical damping. The calculation uses $7+10N$ scalar additions, subtractions, multiplications and divisions in all, counting each once and leaving out loop control and input checks.
+  If the two midpoint equations have residuals of at most $r_j$ in step $j$, the final state from the same start is within $2\sum_j r_j$ of the exact loop. This takes the residuals as given.
+  See `balance`, `trace_error`, `fixed_time`, `loss_error` and `work` in [`DampedMode.lean`](../lean/QMKitChecks/DampedMode.lean). The bounds use exact arithmetic.
 - **Looking now and then:** a loop that looks every $\tau$, takes the change since the last look and holds its answer until the next makes a wave fade exactly if
 
 ```math

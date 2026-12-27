@@ -14,6 +14,17 @@ define[FluidFlat, {"a", "omega", Splice[masses]},
   "what a gas with the scattering length a becomes that a trap with the angular frequency omega squeezes flat: <|\"thickness\", \"strength\", \"g\"|>.",
   (positive[#, "a", "omega", "m", "hbar"];
     With[{thickness = Sqrt[#hbar/(#m #omega)]}, With[{strength = Sqrt[8 Pi] #a/thickness}, <|"thickness" -> thickness, "strength" -> strength, "g" -> strength #hbar^2/#m|>]]) &]
+define[FluidDampedMode, {"omega", "rate", "q", "p", "dt", "steps"},
+  "one linear sound mode with q' = omega p and p' = -omega q - 2 rate p. Returns q, p and the energy loss summed at the midpoints.",
+  Module[{s = #, q, p, turn, drag, a, twice, d, mid, loss = 0.},
+    positive[s, "dt"]; nonnegative[s, "omega", "rate"]; within[s, "steps", 0, 1000000];
+    known[s, "q", "p", "omega", "rate", "dt"];
+    {q, p, turn, drag} = N[{s["q"], s["p"], s["omega"] s["dt"], s["rate"] s["dt"]}];
+    a = turn/2; twice = 2 drag; d = 1 + drag + a a;
+    If[!VectorQ[{q, p, d, twice}, MatchQ[#, _Real] &], refuse["a damped mode needs finite real values"]];
+    Do[mid = (p - a q)/d; q += turn mid; p = 2 mid - p; loss += twice mid mid, {s["steps"]}];
+    If[!VectorQ[{q, p, loss}, MatchQ[#, _Real] &], refuse["the mode or its loss is too large"]];
+    <|"q" -> q, "p" -> p, "loss" -> loss|>] &]
 define[FluidBox, {"grid", "side", "height", "edge" -> 1}, "the walls of a box with a flat bottom, side wide around the middle of the grid, that climb to height over about edge.",
   Module[{p = #, x, y}, positive[p, "side", "edge"];
     {x, y} = Abs[#["x"] - middleOf[#]] & /@ {p["grid"]["gx"], p["grid"]["gy"]};

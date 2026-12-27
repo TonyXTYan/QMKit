@@ -350,6 +350,12 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
     refused[LevelsFollow[IdentityMatrix[2] &, {}]], refused[HubbardChain[0, 2]], refused[HubbardChain[2, 2, -1]], refused[HubbardChain[9, 9]], refused[HubbardChain[1, 201]], refused[HubbardChain[2, 2]["numbers", {1, 0}]], refused[HubbardLobe[1/2, 0]]}],
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
 
+VerificationTest[
+  Module[{err},
+    err = Table[With[{y = FluidDampedMode[1, 1, 1, 0, 1/n, n]}, Norm[{y["q"], y["p"]} - {2, -1}/E]], {n, {16, 32, 64}}];
+    {Max[Abs[Most[err]/Rest[err] - 4]] < 0.02, refused[FluidDampedMode[1, -1, 1, 0, 1/10, 1]]}],
+  {True, True}, TestID -> "A critically damped wave"]
+
 (* A flat quantum fluid. *)
 VerificationTest[Module[{r = FluidGas[Grid2DPeriodic[16, 16], g, n, m, h], flat, positive = {g > 0, n > 0, m > 0, h > 0, k > 0, t > 0, w > 0, a > 0}, c}, flat = FluidFlat[a, w, m, h]; c = r["speed"];
     {FullSimplify[r["healing"] c m/h, positive], FullSimplify[flat["strength"] - Sqrt[8 Pi] a/flat["thickness"], positive], FullSimplify[r["frequency", k]^2 - (c k)^2 (1 + (k r["healing"])^2/4), positive]}],

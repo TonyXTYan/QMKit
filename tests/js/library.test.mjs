@@ -123,6 +123,7 @@ function watched(qm, name, p) {
 /** Of a flat quantum fluid. */
 function ofFluid(qm, name, p) {
   const [head, more] = name.split(".");
+  if (head === "damped_mode") return qm.fluid.dampedMode(p)[more];
   if (head === "flat") return qm.fluid.flat(p)[more];
   const n = p.psi ? [p.psi.re.length, p.psi.re[0].length] : p.n ?? [8, 4];
   const grid = qm.Grid2D.periodic({ n, length: p.length });
@@ -1789,6 +1790,21 @@ for (const name of wanted) {
       () => free.imprint(one, { vortices: [{ x: 9, y: 0, sign: 1 }], side: 12 }), () => free.imprint(one, { vortices: [{ x: 0, y: 0, sign: 3 }], side: 12 }), () => free.fastestFading(1, 0),
       () => qm.evolve2d.splitStep({ grid: h, V: one, dt: 0.1, g: Infinity }), () => open.potential([1]),
     ]) assert.throws(bad, RangeError, String(bad));
+  });
+
+  test(`${name}: a critically damped wave loses the energy missing from its motion`, () => {
+    const run = (options) => qm.fluid.dampedMode({ omega: 1, rate: 1, q: 1, p: 0, dt: 1, steps: 1, ...options });
+    assert.deepEqual(run({ steps: 0 }), { q: 1, p: 0, loss: 0 });
+    assert.equal(run({ omega: 0, rate: 1e-20, p: 1 }).loss, 2e-20);
+    const errors = [16, 32, 64].map((steps) => {
+      const { q, p, loss } = run({ steps, dt: 1 / steps });
+      assert.ok(loss > 0 && Math.abs((q * q + p * p) / 2 + loss - 0.5) < 1e-14);
+      return Math.hypot(q - 2 / Math.E, p + 1 / Math.E);
+    });
+    for (const i of [0, 1]) assert.ok(Math.abs(errors[i] / errors[i + 1] - 4) < 0.02);
+    for (const bad of [{ omega: -1 }, { rate: -1 }, { q: NaN }, { p: Infinity }, { q: [1, 2] }, { dt: 0 }, { steps: true }, { steps: -1 }, { steps: 0.1 }, { steps: 1000001 }]) {
+      assert.throws(() => run(bad), RangeError);
+    }
   });
 }
 

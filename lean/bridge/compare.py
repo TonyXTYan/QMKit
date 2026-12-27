@@ -152,6 +152,18 @@ for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):    
     rings, whole = f.spectra(wild)
     case(f"spectra n={n}", np.concatenate([*rings, whole]), None, ["spectra", dict(n=n, dx=dx, dt=dt, psi=split(wild))], 1e-9)
 
+mode_rng = np.random.default_rng(201803)
+for count in (0, 1, 2, 31, 128):
+    for damping in (0, 0.25, 1, 4):
+        w, dt = mode_rng.uniform(0.1, 3, 2)
+        mode = dict(omega=w, rate=damping * w, q=mode_rng.normal(), p=mode_rng.normal(), dt=dt, steps=count)
+
+        def run(qm):
+            end = qm.fluid.damped_mode(**mode)
+            return end["q"], end["p"], end["loss"]
+
+        case(f"damped mode steps={count} rate/omega={damping}", M.damped_mode(**mode), run, ["dampedMode", mode])
+
 for n, dx in ((4, 0.9), (8, 0.7), (16, 1.1), (32, 0.6)):                                       # `fluid` and `evolve2d` with a push, which every track has
     dt, time, rate, last = 0.2 * dx * dx, rng.uniform(.1, .3), rng.uniform(.01, .1), 1.4
     wild, V, then = wave((n, n)) / 2, rng.normal(size=(n, n)), [np.abs(wave((n, n))) ** 2 for _ in range(2)]

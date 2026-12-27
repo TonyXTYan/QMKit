@@ -56,7 +56,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 18;
+pub const ABI_VERSION: u32 = 21;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -1737,6 +1737,10 @@ fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
         1 => {
             let g = a.grid2d()?;
             return fluid::walls(&g, a.f()?, a.f()?, a.f()?);
+        }
+        20 => {
+            let mode = fluid::damped_mode(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?, a.len()?)?;
+            return Ok(vec![mode.q, mode.p, mode.loss]);
         }
         2 => return Ok(vec![fluid::likeness(&listed(a)?)]),
         _ => {}

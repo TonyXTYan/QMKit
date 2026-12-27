@@ -142,6 +142,7 @@ A chain of real balls would be slower than light even without a mass (`Field.cha
 
 | Function | What is proved | Theorem |
 |---|---|---|
+| `damped_mode` | one step solves the implicit equations and accounts for energy, a disturbance cannot grow, the state and loss converge at second order, and the scalar arithmetic count is exact | `DampedMode.from_sound`, `DampedMode.power`, `DampedMode.midpoint`, `DampedMode.balance`, `DampedMode.stability`, `DampedMode.trace_error`, `DampedMode.fixed_time`, `DampedMode.loss_error`, `DampedMode.work` |
 | `flat`, `box` | $g$ from the lowest state of the squeezing trap, and the height of the walls | `FluidParts.flat_strength`, `FluidParts.box_eq`, `FluidParts.scales_mu`, `FluidParts.scales_units` |
 | `Gas.frequency` | Bogoliubov's $\omega$, from the Gross–Pitaevskii equation for small waves | `SmallWaves.sound`, `SmallWaves.frequency_units`, `SmallWaves.step_slope` |
 | `Gas.fastest_fading`, `Gas.loop`, `Loop.look` | the loop never heats if it answers at once, fades sound as asked, and the limit when it looks now and then | `FluidLoop.loop_cools`, `FluidLoop.fades`, `FluidLoop.look_limit`, `FluidLoop.switch_cools` |

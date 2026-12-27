@@ -150,6 +150,7 @@ value["lindblad", name_, p_] := With[{h = table[p["H"]], jumps = table /@ p["jum
 gasOf[p_] := with[FluidGas, p, {"g", "density", "m", "hbar"}, {"grid" -> Grid2DPeriodic[If[KeyExistsQ[p, "psi"], Dimensions[p["psi", "re"]], {8, 4}], p["length"]]}]
 insideOf[p_] := Lookup[p, "inside", None] /. Null -> None
 waveOf[p_] := p["psi", "re"] + I p["psi", "im"]
+value["fluid", name_ /; StringStartsQ[name, "damped_mode."], p_] := FluidDampedMode[p["omega"], p["rate"], p["q"], p["p"], p["dt"], p["steps"]][StringDrop[name, 12]]
 value["fluid", name_ /; StringStartsQ[name, "flat"], p_] := with[FluidFlat, p, {"a", "omega", "m", "hbar"}][StringDrop[name, 5]]
 value["fluid", "box", p_] := Extract[FluidBox[Grid2DPeriodic[p["n"], p["length"]], p["side"], p["height"], p["edge"]], p["at"] + 1]
 value["fluid", name_ /; StringStartsQ[name, "spectra_at"], p_] := First[gasOf[p]["spectra_at", waveOf[p], p["k"], insideOf[p]][StringDrop[name, 11]]]
