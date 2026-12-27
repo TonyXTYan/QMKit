@@ -74,6 +74,7 @@ import QMKitChecks.Grid
 import QMKitChecks.GridError
 import QMKitChecks.GridJump
 import QMKitChecks.GridState
+import QMKitChecks.HamiltonianVariation
 import QMKitChecks.Handedness
 import QMKitChecks.Harmonics
 import QMKitChecks.HiggsDecays

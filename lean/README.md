@@ -123,6 +123,10 @@ These are the main statements about the time step, the grid, the solvers, feedba
 - For forward Euler, a change in velocity bounded by $Ks$ after time $s$ gives a local error at most $Kh^2/2$ (`euler_defect`). Thus a maximum step $H$ gives $r=KH/2$ (`euler_error`). Alternatively, `controlled_error` chooses $h=2r/K$ using each interval's own bound, clipped to the remaining time. If $K=0$ it takes all the time left. With every $K$ at most $M$, at most $MT/(2r)$ steps end strictly before the horizon (`steps_before_end`). Obtaining the bounds costs extra.
 - `event_error` needs a continuous event function increasing at least as fast as $m>0$, certified endpoint signs and a uniform sample error $ε$ including between mesh points. Starting with bracket radius $R$, at most $n$ midpoint evaluations give a time error at most the larger of $R/2^n$ and $2ε/m$. The search stops early if a sample cannot resolve the sign. `accelerated_crossing` proves this for the Euler line of $y'=2t$ at the threshold $y=20$.
 
+### Hamiltonian variations
+
+[HamiltonianVariation.lean](QMKitChecks/HamiltonianVariation.lean) follows the signed area between two tangent columns for one canonical pair. They use the same symmetric Hessian at each step, which may change between steps. An exact implicit midpoint solve preserves the area (`midpoint_keeps`). For inexact solves, `trajectory_error` bounds the total area drift by a sum of products of the measured increment residuals and midpoint components. This controls area, without providing a trajectory error estimate. Forward Euler multiplies the area by one plus the squared step times the determinant of the Hessian (`euler_area`).
+
 ## What is not
 
 - **The code.** The theorems are about the definitions in these files. `bridge/compare.py` holds the Python, JavaScript and Rust
