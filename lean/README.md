@@ -227,8 +227,8 @@ Put $m=n^2$, $G=(1+2u)^m$, $r=4u+2u^2$ and $b=(6+4u)\eta$. Let $W$ be the sum of
 
 ```math
 \begin{aligned}
-\text{matrix}\quad & [G(1+r)-1]W + Gm(b+2\eta),\\
-\text{vector}\quad & [G(1+r)^2-1]W + G\left[m(b+2\eta) + b(1+r)\sum_{ij}|A_{ij}|\right].
+\text{matrix}\quad & [G(1+r)-1]W + Gm(b+2\eta),
+\\ \text{vector}\quad & [G(1+r)^2-1]W + G\left[m(b+2\eta) + b(1+r)\sum_{ij}|A_{ij}|\right].
 \end{aligned}
 ```
 
@@ -238,8 +238,8 @@ For a bound linear in the number of terms, take $k=1$ for a density matrix and $
 
 ```math
 \begin{aligned}
-\text{matrix}\quad & 4u(m+2)W + 18m\eta,\\
-\text{vector}\quad & 4u(m+4)W + 18m\eta + 14\eta \sum_{ij}|A_{ij}|.
+\text{matrix}\quad & 4u(m+2)W + 18m\eta,
+\\ \text{vector}\quad & 4u(m+4)W + 18m\eta + 14\eta \sum_{ij}|A_{ij}|.
 \end{aligned}
 ```
 
