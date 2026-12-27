@@ -1,7 +1,7 @@
 # What is proved about each function
 
 One section for each module of the library, then the code that only JavaScript has, then the labs. `Fock.counts` is the theorem `counts` in [`QMKitChecks/Fock.lean`](QMKitChecks/Fock.lean), and what a theorem says
-exactly stands above it there. *Physlib* means a theorem of the two physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. Everything is in exact arithmetic, but for the search for levels.
+exactly stands above it there. *Physlib* means a theorem of the two physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. The proofs use exact arithmetic and include error models for the search for levels and for `density.expect` in JavaScript.
 
 A row says what a mistake in the code would run into. **Open** under a table is what has no proof, and why. [`bridge/compare.py`](bridge/compare.py) holds the code against the definitions that the theorems are about, and checks that every
 public function of the library is on this page and that every theorem named here exists.
@@ -69,6 +69,9 @@ public function of the library is on this page and that every theorem named here
 |---|---|---|
 | `reduce`, `partial_trace`, `pure` | the two agree, count every state of the whole once, keep the trace, and make a state of a state | `Density.covers`, `Density.reduce_eq`, `Density.trace_kept`, `Density.stays_state` |
 | `expect` | it is $`\mathrm{Tr}\,\rho A`$, and real where it should be | `Plain.expect_trace`, `Plain.expect_pure`, `Plain.expect_real` |
+| `expect` in JavaScript | errors in the input and in each complex operation. The state and matrix loops take $2n^2$ and $n^2$ complex products respectively, with $n^2$ additions each | `Expectation.state_exact`, `Expectation.matrix_exact`, `Expectation.state_cost`, `Expectation.matrix_cost`, `Expectation.state_error`, `Expectation.matrix_error`, `Expectation.state_bound` |
+| [`expect` in JavaScript](README.md#expectation-values-in-javascript) | absolute rounding error from the input and the precision, if each real operation is finite and satisfies `Levels.Rounds`. This includes cancellation and the allowance for underflow | `ExpectationRoundoff.matrix_roundoff`, `ExpectationRoundoff.state_roundoff`, `ExpectationRoundoff.product_error_bound`, `ExpectationRoundoff.sum_roundoff` |
+| `expect` in JavaScript | the factor multiplying the sum of absolute terms grows at most linearly in the number of terms while the bound on that factor is at most one | `ExpectationRoundoff.factor_linear`, `ExpectationRoundoff.matrix_linear`, `ExpectationRoundoff.state_linear` |
 | `purity`, `entropy` | between $1/n$ and 1, and between 0 and $\log n$ | `Density.purity_ge`, `Density.purity_le`, `Density.entropy_nonneg`, `Density.entropy_le` |
 | `concurrence` | its square is twice what the purity of either part lacks | `Density.concurrence_eq` |
 
