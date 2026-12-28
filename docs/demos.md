@@ -275,6 +275,7 @@ them. `demos/periodic.js` is the game made of both.
 `demos/parts/collapse.js` has how fast a ball in two places loses its fringes to a collapse or to gas, and what experiments leave of the collapse: [its page](collapse.md) derives both. `demos/collapse.js` is
 made of it, and is also the pattern for dots that keep their luck, so that they move when a setting does.
 `demos/feedback-cooling.js` follows a state that is watched, as a hill by formula or as a density matrix, and `demos/calm-condensate.js` a wave on a grid with a camera and a loop beside it.
+`demos/quantum-measurement.js` sends light through a double well and follows the atomic state after each reading. [Quantum measurement theory](measurement.md) gives both the pulse and continuous models.
 `demos/quantum-fluid.js` has a flat condensate with vortices, whose physics is in `js/fluid.js`: [its page](quantum-fluid.md) says what that can do. It is the pattern for `groups` and `"desk"`.
 `demos/parts/epr.js` has the pairs of Einstein, Podolsky and Rosen, how sharply a reading on one tells of the other, and values that both could have had from the start: [its page](epr.md) derives them, and `demos/epr.js` shows them.
 `demos/parts/polarisers.js` has light through filters and wave plates in a row, as four numbers that serve a bright beam and single photons alike: [its page](polarisers.md) derives them, and `demos/polarisers.js` shows them. It is also the pattern for a picture with two things that a hand turns each by itself.
