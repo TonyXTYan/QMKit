@@ -34,7 +34,7 @@ test("Born density, signs and optical marginal for an all-left sample", () => {
   const W = plane.wigner(m.reduce(left).optical);
   near((sum(W) * 0.01) / Math.PI, 1, 2e-5);
   for (let i = 0; i <= 120; i++) {
-    const v = p[120 + 2 * i];
+    const v = p[(EDGE - 6) / DY + 2 * i];
     near(v, Math.exp(-((i / 10 - 6 - mu) ** 2)) / Math.sqrt(Math.PI), 1e-9);
     near((sum(W.filter((_, q) => q % 121 === i)) * 0.1) / Math.PI, v, 1e-5);
   }
@@ -136,7 +136,7 @@ test("seeded current and samples, inefficient monitoring, dephasing and collapse
     current += d;
     square += d * d;
   }
-  near(bins / 20000, sum(p.slice(230, 251)) * DY, 0.012);
+  near(bins / 20000, sum(p.slice((EDGE - 0.5) / DY, (EDGE + 0.5) / DY + 1)) * DY, 0.012);
   near(current / 20000, 2 * Math.sqrt(0.6) * mean(r) * DT, 0.004);
   near(square / 20000, DT + 4 * 0.6 * DT ** 2 * (1 + 3 * Math.cos(1.2) ** 2), 0.001);
   const unseen = filter(r, 1, 0, 0.3);
@@ -273,4 +273,27 @@ test("presets fix the probe amplitude and expose ambiguous pole decisions", () =
   near(r.readings.poleSuccess, 0.522018, 1e-5);
   r.set({ probe: "fock", photons: 1 });
   near(r.readings.poleSuccess, 0.5);
+});
+
+test("100 atoms and bright pulses resolve NOON fringes and retain the optical peak", () => {
+  const lab = run("quantum-measurement", { count: 100, preparation: "noon", amplitude: 6, runMode: "train" }, { seed: 7 });
+  const { count, amplitude, zoom, levels } = lab.params;
+  assert.equal(count, 100);
+  assert.equal(amplitude, 6);
+  assert.ok(zoom >= Math.SQRT2 * amplitude + 2);
+  assert.ok(levels <= 96 && lab.readings.tail < 1e-10);
+  assert.ok(light({ probe: "cat", levels, amplitude }).tail < 1e-10);
+  const { maps, density, input } = lab.frame;
+  near(sum(density) * DY, 1);
+  near(sum(input) * 0.01 / Math.PI, 1, 1e-5);
+  // Across the equator W alternates at half-periods of π/100.
+  const equator = 100 * 400;
+  assert.ok(maps[0][equator] > 0.3);
+  near(maps[0][equator + 2], -maps[0][equator], 1e-6);
+  lab.advance(1);
+  assert.ok(Number.isFinite(lab.readings.y));
+  assert.ok(Math.abs(lab.readings.mean) <= 50 + 1e-10);
+  const monitor = run("quantum-measurement", { count, amplitude, preparation: "number", left: 100, runMode: "continuous", kappa: 4 }, { seed: 8 });
+  monitor.advance(10);
+  near(monitor.readings.mean, 50);
 });

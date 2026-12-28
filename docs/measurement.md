@@ -48,12 +48,15 @@ An ideal quadrature eigenstate has no finite norm. The detector consumes the pul
 
 The sphere uses the library's spin kernel at ordering zero, with $W(\Omega)=\sum_m\Delta_m p_m(\Omega)$ for the probabilities along the displayed direction.
 Its spherical average is $1/(N+1)$. The optical map shows $\pi W(x,y)$, with vacuum $W=e^{-(x^2+y^2)}/\pi$ and $`\int W\,dx=p(y)`$ for the coupled light.
-Brightness shows magnitude on a compressed scale. Negative Wigner values describe interference and cannot be sampled as probabilities.
+The lab supports 1 to 100 atoms. The angular grid has at least four samples per period of the finest NOON fringes. Enlarge a single stage to inspect them.
+Red marks positive values and blue marks negative values. Brightness shows magnitude on a compressed scale. Negative Wigner values describe interference and cannot be sampled as probabilities.
 
 The pulse evolution is exact in the retained basis. The lab keeps levels zero through one less than **Optical levels**, then normalises.
 The omitted weight is one minus the retained norm squared. The interaction preserves photon number. Above $10^{-5}$ the lab warns to increase the cutoff.
+For coherent and even cat probes the amplitude ranges from 0.2 to 6. Above 2.5 the minimum optical window and cutoff rise with amplitude.
+At $\alpha=6$ the coherent peak lies at $x=6\sqrt{2}$ and the photon count has mean 36. The lab retains at least 86 levels and allows up to 96.
 For large squeezing even 48 levels can be insufficient. Check stability by raising the cutoff or reducing squeezing.
-Sampling uses point values with spacing 0.05 on $[-12,12]$ and renormalises their weights. This approximates ideal detection, with no averaging over a detector pixel.
+Sampling uses point values with spacing 0.05 on $[-16,16]$ and renormalises their weights. This approximates ideal detection, with no averaging over a detector pixel.
 The optical map crops the plane and interpolates radial functions. The numerical tests compare its marginal to a shifted vacuum density.
 
 ## From pulses to current

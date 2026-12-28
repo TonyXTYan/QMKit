@@ -1,16 +1,18 @@
 import { axes } from "../kit/axes.js";
 import { SANS, pixels, polyline, disc } from "../kit/draw.js";
-import { phaseColour, css } from "../kit/colour.js";
+import { css } from "../kit/colour.js";
 import { Globe } from "../kit/globe.js";
 import { paint } from "./phase-space.js";
-import { DT, DY, EDGE } from "./probes.js";
+import { DT, DY, EDGE, WINDOW, resolution } from "./probes.js";
 
-const hues = [phaseColour(1, 0), phaseColour(-1, 0)];
+// Linear RGB, shared between both Wigner plots and the sign key.
+const hues = [[1, 0.085, 0.065], [0.04, 0.27, 1]];
 const ticks = (values) => values.map((v) => [v, String(+v.toFixed(2))]);
 function optical(c, theme, values, cx, cy, size, zoom, keep) {
   const left = cx - size / 2,
     top = cy - size / 2;
-  const half = Math.round(10 * zoom),
+  const centre = 10 * WINDOW,
+    half = Math.round(10 * zoom),
     n = half * 2 + 1;
   zoom = half / 10;
   pixels(c, {
@@ -21,7 +23,7 @@ function optical(c, theme, values, cx, cy, size, zoom, keep) {
     fill(data) {
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
-          const v = values[(60 - half + i) * 121 + 60 + half - j];
+          const v = values[(centre - half + i) * (2 * centre + 1) + centre + half - j];
           const hue = hues[v < 0 ? 1 : 0],
             gain = 1 - Math.exp(-3 * Math.abs(v));
           const k = (i + j * n) * 4;
@@ -73,9 +75,10 @@ function trace(c, theme, box, lo, hi, bottom, lines, marker) {
       1,
     );
   for (const [points, dashed] of lines) {
+    const colour = css(hues[dashed ? 0 : 1], theme.light ? 0.58 : 1);
     const path = points.map(([t, v]) => [X(t), Y(v)]);
-    if (path.length > 1) polyline(c, path, dashed ? theme.bar : theme.strong, dashed ? 2 : 2.3, dashed ? [5, 4] : []);
-    if (path.length === 1) disc(c, ...path[0], 3, theme.strong);
+    if (path.length > 1) polyline(c, path, colour, dashed ? 2 : 2.3, dashed ? [5, 4] : []);
+    if (path.length === 1) disc(c, ...path[0], 3, colour);
   }
   if (marker != null)
     polyline(
@@ -120,7 +123,7 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
       cache.last = map;
       cache.serial = (cache.serial ?? 0) + 1;
     }
-    paint(ball, c, { map, theme, keep: (cache.skin ??= {}), key: cache.serial, gain: 1.8 });
+    paint(ball, c, { map, ...resolution(p.count), hues, theme, keep: (cache.skin ??= {}), key: cache.serial, gain: 1.8 });
     ball.circles(c, theme);
     ball.letters(
       c,
@@ -157,8 +160,11 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
       label(titles[i] + value, x, font);
       sphere(i, x, (font + mid) / 2, diameter);
       const y = (mid + split - 15) / 2;
-      if (i < 2) plane(i, x + 4, y, diameter);
-      else {
+      if (i < 2) {
+        // Leave space for the full negative tick (e.g. −11.5) on narrow screens.
+        const extra = Math.max(0, c.measureText(String(-p.zoom)).width + 7 - (width - diameter) / 2 - 4);
+        plane(i, x + 4 + extra / 2, y, diameter - extra);
+      } else {
         const bound = 1.1 * record.reduce((m, v) => Math.max(m, Math.abs(v)), 1);
         const left = width * 2 + 35;
         const end = Math.max(2, n);

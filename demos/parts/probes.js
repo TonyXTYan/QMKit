@@ -5,7 +5,10 @@ import { levelsAt, oscillator, spinState, superpose } from "./phase-space.js";
 
 export const DT = 0.02;
 export const DY = 0.05;
-export const EDGE = 12;
+export const EDGE = 16;
+export const WINDOW = 12;
+// Four samples per shortest angular period, including NOON's cos(Nφ).
+export const resolution = (n) => ({ rows: Math.max(65, 2 * n + 1), columns: Math.max(128, 4 * n) });
 const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const norm = (v) => v.re.reduce((s, x, i) => s + x * x + v.im[i] ** 2, 0);
 const unit = (v) => superpose([[1, 0, v]]);

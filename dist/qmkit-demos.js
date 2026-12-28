@@ -16040,10 +16040,16 @@ class SpinMap {
           parts[2 * q + 1] += k * (mixed ? im[r] : im[b - q] * re[b] - re[b - q] * im[b]);
         }
       }
+      // Fock and NOON states can leave almost every Fourier coefficient zero.
+      const active = [];
+      for (let q = 1; q < size; q++) if (parts[2 * q] || parts[2 * q + 1]) active.push(q);
       for (let j = 0; j < columns; j++) {
         const wave = waves[j];
         let sum = parts[0];
-        for (let q = 1; q < size; q++) sum += 2 * (parts[2 * q] * wave[2 * q] - parts[2 * q + 1] * wave[2 * q + 1]);
+        for (let k = 0; k < active.length; k++) {
+          const q = 2 * active[k];
+          sum += 2 * (parts[q] * wave[q] - parts[q + 1] * wave[q + 1]);
+        }
         out[i * columns + j] = sum;
       }
     });
@@ -16140,9 +16146,9 @@ const RULE = Array.from({ length: ROWS }, (_, i) => {
 });
 
 /** Draws such a map on a Globe, with its `rows` and `columns` if it has others than usual: one hue above zero, the opposite one below, brighter as |W| grows by `gain`, turned round the axis by `turn`. */
-function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, keep, key, gain = 1.1, turn = 0 }) {
+function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, keep, key, gain = 1.1, turn = 0, hues }) {
   const { light, ground } = theme;
-  const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
+  const [plus, minus] = hues ?? [phaseColour(1, 0), phaseColour(-1, 0)];
   ball.skin(c, {
     theme, keep, own: true, most: 340, key,
     colour: (p, lit, d) => {
@@ -23671,7 +23677,10 @@ const { levelsAt, oscillator, spinState, superpose } = m_demos_parts_phase_space
 
 const DT = 0.02;
 const DY = 0.05;
-const EDGE = 12;
+const EDGE = 16;
+const WINDOW = 12;
+// Four samples per shortest angular period, including NOON's cos(Nφ).
+const resolution = (n) => ({ rows: Math.max(65, 2 * n + 1), columns: Math.max(128, 4 * n) });
 const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const norm = (v) => v.re.reduce((s, x, i) => s + x * x + v.im[i] ** 2, 0);
 const unit = (v) => superpose([[1, 0, v]]);
@@ -23831,24 +23840,26 @@ function poleSuccess(meter, count) {
   });
   return laws[0].reduce((sum, x, i) => sum + Math.max(x, laws[1][i]), 0) / 2;
 }
-return { DT, DY, EDGE, pure, atoms, light, instrument, condition, pick, mean, filter, increment, noonDistance, poleSuccess };
+return { DT, DY, EDGE, WINDOW, resolution, pure, atoms, light, instrument, condition, pick, mean, filter, increment, noonDistance, poleSuccess };
 })();
 
 // demos/parts/probe-view.js
 const m_demos_parts_probe_view_js = (() => {
 const { axes } = m_demos_kit_axes_js;
 const { SANS, pixels, polyline, disc } = m_demos_kit_draw_js;
-const { phaseColour, css } = m_demos_kit_colour_js;
+const { css } = m_demos_kit_colour_js;
 const { Globe } = m_demos_kit_globe_js;
 const { paint } = m_demos_parts_phase_space_js;
-const { DT, DY, EDGE } = m_demos_parts_probes_js;
+const { DT, DY, EDGE, WINDOW, resolution } = m_demos_parts_probes_js;
 
-const hues = [phaseColour(1, 0), phaseColour(-1, 0)];
+// Linear RGB, shared between both Wigner plots and the sign key.
+const hues = [[1, 0.085, 0.065], [0.04, 0.27, 1]];
 const ticks = (values) => values.map((v) => [v, String(+v.toFixed(2))]);
 function optical(c, theme, values, cx, cy, size, zoom, keep) {
   const left = cx - size / 2,
     top = cy - size / 2;
-  const half = Math.round(10 * zoom),
+  const centre = 10 * WINDOW,
+    half = Math.round(10 * zoom),
     n = half * 2 + 1;
   zoom = half / 10;
   pixels(c, {
@@ -23859,7 +23870,7 @@ function optical(c, theme, values, cx, cy, size, zoom, keep) {
     fill(data) {
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
-          const v = values[(60 - half + i) * 121 + 60 + half - j];
+          const v = values[(centre - half + i) * (2 * centre + 1) + centre + half - j];
           const hue = hues[v < 0 ? 1 : 0],
             gain = 1 - Math.exp(-3 * Math.abs(v));
           const k = (i + j * n) * 4;
@@ -23911,9 +23922,10 @@ function trace(c, theme, box, lo, hi, bottom, lines, marker) {
       1,
     );
   for (const [points, dashed] of lines) {
+    const colour = css(hues[dashed ? 0 : 1], theme.light ? 0.58 : 1);
     const path = points.map(([t, v]) => [X(t), Y(v)]);
-    if (path.length > 1) polyline(c, path, dashed ? theme.bar : theme.strong, dashed ? 2 : 2.3, dashed ? [5, 4] : []);
-    if (path.length === 1) disc(c, ...path[0], 3, theme.strong);
+    if (path.length > 1) polyline(c, path, colour, dashed ? 2 : 2.3, dashed ? [5, 4] : []);
+    if (path.length === 1) disc(c, ...path[0], 3, colour);
   }
   if (marker != null)
     polyline(
@@ -23958,7 +23970,7 @@ function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, head = 0
       cache.last = map;
       cache.serial = (cache.serial ?? 0) + 1;
     }
-    paint(ball, c, { map, theme, keep: (cache.skin ??= {}), key: cache.serial, gain: 1.8 });
+    paint(ball, c, { map, ...resolution(p.count), hues, theme, keep: (cache.skin ??= {}), key: cache.serial, gain: 1.8 });
     ball.circles(c, theme);
     ball.letters(
       c,
@@ -23995,8 +24007,11 @@ function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, head = 0
       label(titles[i] + value, x, font);
       sphere(i, x, (font + mid) / 2, diameter);
       const y = (mid + split - 15) / 2;
-      if (i < 2) plane(i, x + 4, y, diameter);
-      else {
+      if (i < 2) {
+        // Leave space for the full negative tick (e.g. −11.5) on narrow screens.
+        const extra = Math.max(0, c.measureText(String(-p.zoom)).width + 7 - (width - diameter) / 2 - 4);
+        plane(i, x + 4 + extra / 2, y, diameter - extra);
+      } else {
         const bound = 1.1 * record.reduce((m, v) => Math.max(m, Math.abs(v)), 1);
         const left = width * 2 + 35;
         const end = Math.max(2, n);
@@ -24060,7 +24075,7 @@ const { choice, define, range, STORY } = m_demos_kit_define_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { qm } = m_demos_kit_qm_js;
 const { PlaneMap, SpinMap } = m_demos_parts_phase_space_js;
-const { atoms, light, pure, instrument, condition, pick, mean, filter, increment, noonDistance, poleSuccess, DY, EDGE, DT } = m_demos_parts_probes_js;
+const { atoms, light, pure, instrument, condition, pick, mean, filter, increment, noonDistance, poleSuccess, resolution, WINDOW, DY, EDGE, DT } = m_demos_parts_probes_js;
 const { drawProbes } = m_demos_parts_probe_view_js;
 
 const pulses = (p) => p.runMode !== "continuous";
@@ -24072,14 +24087,18 @@ const views = [
   ["after", "Measured"],
 ];
 const two = (x) => x.toFixed(2);
+const bright = (p) => pulses(p) && ["coherent", "cat"].includes(p.probe) && p.amplitude > 2.5;
+// Only the count determines the rotation tables. Reuse them across preparations.
+let lastSphere;
 function simulate(p, { random }) {
   const { count, phase, kappa, efficiency: eta } = p;
-  const sphere = new SpinMap(count);
+  if (lastSphere?.n !== count) lastSphere = new SpinMap(count, resolution(count));
+  const sphere = lastSphere;
   const discrete = pulses(p);
   const { pulse, tail } = discrete ? light(p) : {};
   const meter = discrete ? instrument(pulse, count, phase) : null;
   const success = discrete ? poleSuccess(meter, count) : null;
-  const plane = discrete ? new PlaneMap({ reach: 6, points: 121 }) : null;
+  const plane = discrete ? new PlaneMap({ reach: WINDOW, points: 20 * WINDOW + 1 }) : null;
   const input = discrete ? plane.wigner(pure(pulse)) : null;
   // Keep the random stream so Rewind also works when no seed was typed.
   const tape = [];
@@ -24106,7 +24125,8 @@ function simulate(p, { random }) {
       rho = pure(state);
       record.push(i * DY - EDGE);
     }
-    const maps = [before, atom, rho].map((r) => sphere.of(r));
+    const initial = snapshot?.maps[2] ?? sphere.of(before);
+    const maps = [initial, sphere.of(atom), sample ? sphere.of(rho) : initial];
     snapshot = {
       maps,
       input,
@@ -24187,7 +24207,7 @@ const it_ = define({
       "single",
       { brings: (v) => ({ view: v === "train" ? "compare" : "coupled" }) },
     ),
-    count: range("Atoms in both wells", [1, 16, 1], 6, { group: "wells", whole: true }),
+    count: range("Atoms in both wells", [1, 100, 1], 6, { group: "wells", whole: true }),
     preparation: choice(
       "Atoms",
       [
@@ -24204,7 +24224,7 @@ const it_ = define({
       when: (p) => ["spin", "cat"].includes(p.preparation),
       text: (x) => x + "°",
     }),
-    left: range("In the left well", [0, 16, 1], 4, {
+    left: range("In the left well", [0, 100, 1], 4, {
       group: "wells",
       whole: true,
       limits: (p) => [0, p.count],
@@ -24221,7 +24241,7 @@ const it_ = define({
       "coherent",
       { group: "beam", when: pulses },
     ),
-    amplitude: range((p) => (diffusive(p) ? "Comparison α · same record" : "Amplitude α"), [0.2, 2.5, 0.1], 1.5, {
+    amplitude: range((p) => (diffusive(p) ? "Comparison α · same record" : "Amplitude α"), [0.2, 6, 0.1], 1.5, {
       group: "beam",
       when: (p) => diffusive(p) || ["coherent", "cat"].includes(p.probe),
       text: two,
@@ -24232,16 +24252,19 @@ const it_ = define({
     kappa: range("Measurement rate κ", [0, 4, 0.05], 0.5, { when: diffusive, text: two }),
     efficiency: range("Efficiency η", [0, 1, 0.05], 1, { when: diffusive, text: (x) => Math.round(x * 100) + "%" }),
     view: choice("Pulse stage", views, "coupled", { when: pulses, look: true }),
-    zoom: range("Optical window ±", [2, 6, 0.5], 5, {
+    zoom: range("Optical window ±", [2, WINDOW, 0.5], 5, {
       when: pulses,
       look: true,
       advanced: true,
-      note: "Crop the optical Wigner map about the origin.",
+      limits: (p) => [bright(p) ? Math.ceil(2 * Math.SQRT2 * p.amplitude) / 2 + 3 : 2, WINDOW],
+      note: "The window widens for bright pulses to include the displaced peak.",
     }),
-    levels: range("Optical levels", [12, 48, 2], 32, {
+    levels: range("Optical levels", [12, 96, 2], 32, {
       when: pulses,
       whole: true,
       advanced: true,
+      // A coherent pulse has mean photon number α² and standard deviation α.
+      limits: (p) => [bright(p) ? 2 * Math.ceil((p.amplitude ** 2 + 7 * p.amplitude + 8) / 2) : 12, 96],
       note: "Raise this until the omitted probability and changes in the readings are small.",
     }),
   },
@@ -24300,7 +24323,7 @@ const it_ = define({
         }),
   }),
   words: [
-    "Light picks up a phase from the difference in populations. Drag the sphere to see the far side. Pink and green show positive and negative Wigner values, not probabilities.",
+    "Light picks up a phase from the difference in populations. Drag the sphere to see the far side. Red shows positive Wigner values and blue shows negative ones. These values are not probabilities.",
     STORY,
   ],
   tell(f, p) {

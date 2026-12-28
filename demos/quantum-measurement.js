@@ -14,6 +14,8 @@ import {
   increment,
   noonDistance,
   poleSuccess,
+  resolution,
+  WINDOW,
   DY,
   EDGE,
   DT,
@@ -29,14 +31,18 @@ const views = [
   ["after", "Measured"],
 ];
 const two = (x) => x.toFixed(2);
+const bright = (p) => pulses(p) && ["coherent", "cat"].includes(p.probe) && p.amplitude > 2.5;
+// Only the count determines the rotation tables. Reuse them across preparations.
+let lastSphere;
 function simulate(p, { random }) {
   const { count, phase, kappa, efficiency: eta } = p;
-  const sphere = new SpinMap(count);
+  if (lastSphere?.n !== count) lastSphere = new SpinMap(count, resolution(count));
+  const sphere = lastSphere;
   const discrete = pulses(p);
   const { pulse, tail } = discrete ? light(p) : {};
   const meter = discrete ? instrument(pulse, count, phase) : null;
   const success = discrete ? poleSuccess(meter, count) : null;
-  const plane = discrete ? new PlaneMap({ reach: 6, points: 121 }) : null;
+  const plane = discrete ? new PlaneMap({ reach: WINDOW, points: 20 * WINDOW + 1 }) : null;
   const input = discrete ? plane.wigner(pure(pulse)) : null;
   // Keep the random stream so Rewind also works when no seed was typed.
   const tape = [];
@@ -63,7 +69,8 @@ function simulate(p, { random }) {
       rho = pure(state);
       record.push(i * DY - EDGE);
     }
-    const maps = [before, atom, rho].map((r) => sphere.of(r));
+    const initial = snapshot?.maps[2] ?? sphere.of(before);
+    const maps = [initial, sphere.of(atom), sample ? sphere.of(rho) : initial];
     snapshot = {
       maps,
       input,
@@ -144,7 +151,7 @@ export default define({
       "single",
       { brings: (v) => ({ view: v === "train" ? "compare" : "coupled" }) },
     ),
-    count: range("Atoms in both wells", [1, 16, 1], 6, { group: "wells", whole: true }),
+    count: range("Atoms in both wells", [1, 100, 1], 6, { group: "wells", whole: true }),
     preparation: choice(
       "Atoms",
       [
@@ -161,7 +168,7 @@ export default define({
       when: (p) => ["spin", "cat"].includes(p.preparation),
       text: (x) => x + "°",
     }),
-    left: range("In the left well", [0, 16, 1], 4, {
+    left: range("In the left well", [0, 100, 1], 4, {
       group: "wells",
       whole: true,
       limits: (p) => [0, p.count],
@@ -178,7 +185,7 @@ export default define({
       "coherent",
       { group: "beam", when: pulses },
     ),
-    amplitude: range((p) => (diffusive(p) ? "Comparison α · same record" : "Amplitude α"), [0.2, 2.5, 0.1], 1.5, {
+    amplitude: range((p) => (diffusive(p) ? "Comparison α · same record" : "Amplitude α"), [0.2, 6, 0.1], 1.5, {
       group: "beam",
       when: (p) => diffusive(p) || ["coherent", "cat"].includes(p.probe),
       text: two,
@@ -189,16 +196,19 @@ export default define({
     kappa: range("Measurement rate κ", [0, 4, 0.05], 0.5, { when: diffusive, text: two }),
     efficiency: range("Efficiency η", [0, 1, 0.05], 1, { when: diffusive, text: (x) => Math.round(x * 100) + "%" }),
     view: choice("Pulse stage", views, "coupled", { when: pulses, look: true }),
-    zoom: range("Optical window ±", [2, 6, 0.5], 5, {
+    zoom: range("Optical window ±", [2, WINDOW, 0.5], 5, {
       when: pulses,
       look: true,
       advanced: true,
-      note: "Crop the optical Wigner map about the origin.",
+      limits: (p) => [bright(p) ? Math.ceil(2 * Math.SQRT2 * p.amplitude) / 2 + 3 : 2, WINDOW],
+      note: "The window widens for bright pulses to include the displaced peak.",
     }),
-    levels: range("Optical levels", [12, 48, 2], 32, {
+    levels: range("Optical levels", [12, 96, 2], 32, {
       when: pulses,
       whole: true,
       advanced: true,
+      // A coherent pulse has mean photon number α² and standard deviation α.
+      limits: (p) => [bright(p) ? 2 * Math.ceil((p.amplitude ** 2 + 7 * p.amplitude + 8) / 2) : 12, 96],
       note: "Raise this until the omitted probability and changes in the readings are small.",
     }),
   },
@@ -257,7 +267,7 @@ export default define({
         }),
   }),
   words: [
-    "Light picks up a phase from the difference in populations. Drag the sphere to see the far side. Pink and green show positive and negative Wigner values, not probabilities.",
+    "Light picks up a phase from the difference in populations. Drag the sphere to see the far side. Red shows positive Wigner values and blue shows negative ones. These values are not probabilities.",
     STORY,
   ],
   tell(f, p) {
