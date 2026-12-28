@@ -21,7 +21,9 @@ A spin coherent state puts each atom in the same superposition with amplitudes $
 The cat adds the states at $\theta$ and $\pi-\theta$ with equal sign and normalises. At the equator they coincide. The NOON state adds the two poles.
 
 For light, $x=(b+b^\dagger)/\sqrt{2}$ and $y=(b-b^\dagger)/(i\sqrt{2})$. Each has vacuum variance $1/2$.
-The even cat adds coherent states of real amplitudes $\pm\alpha$. Positive squeezing $r$ reduces the vacuum spread in $x$ by $e^{-r}$.
+The even cat adds coherent states of real amplitudes $\pm\alpha$. The squeezed coherent probe is $D(\alpha)S(r)|0\rangle$, with real displacement applied after squeezing.
+Before truncation its mean photon number is $\alpha^2+\sinh^2 r$. Its centre is $(\sqrt{2}\alpha,0)$ and its variances in $x,y$ are $e^{-2r}/2,e^{2r}/2$.
+Set $\alpha=0$ for squeezed vacuum or $r=0$ for coherent light.
 With optical coefficients $c_k$, the negative interaction energy gives a **positive** phase,
 
 ```math
@@ -32,6 +34,11 @@ H=-\lambda J_z b^\dagger b,\qquad U=e^{+i\phi J_z b^\dagger b},\qquad
 The joint density has optical blocks $\rho_{mn}|u_m\rangle\langle u_n|$. Tracing the light multiplies each atomic entry by
 $\langle u_n|u_m\rangle$. Tracing the atoms gives $\sum_m\rho_{mm}|u_m\rangle\langle u_m|$.
 Populations are unchanged if the result is ignored. For coherent light the overlap is $\exp[\alpha^2(e^{i\phi(m-n)}-1)]$ before truncation.
+
+Under **Prepare atoms**, **Remove rotation** applies $e^{-i\phi\bar n J_z}$ per pulse, where $\bar n$ is the mean photon number in the retained, normalised probe.
+This replaces $k$ by $k-\bar n$ in the phase. Every atomic update is diagonal in the same basis, so the rotations commute with the measurement.
+For pulse $q$, **Before** includes $q-1$ corrections and **Coupled** and **Measured** include $q$. Switching frames keeps the record and the reduced light unchanged.
+A number state gives exactly zero residual rotation. With fluctuating photon number the backaction remains, including any nonlinear phase beyond the mean shift.
 
 Writing $h_k$ for normalised real oscillator wavefunctions, the quadrature amplitude and Born density are
 
@@ -55,9 +62,17 @@ The pulse evolution is exact in the retained basis. The lab keeps levels zero th
 The omitted weight is one minus the retained norm squared. The interaction preserves photon number. Above $10^{-5}$ the lab warns to increase the cutoff.
 For coherent and even cat probes the amplitude ranges from 0.2 to 6. Above 2.5 the minimum optical window and cutoff rise with amplitude.
 At $\alpha=6$ the coherent peak lies at $x=6\sqrt{2}$ and the photon count has mean 36. The lab retains at least 86 levels and allows up to 96.
-For large squeezing even 48 levels can be insufficient. Check stability by raising the cutoff or reducing squeezing.
+The squeezed coherent probe allows $0\leq\alpha\leq6$ and retains at least 64 levels. Check stability by increasing the cutoff.
+At $\alpha=6$ and $r=-1.2$, even 96 levels omit about 1.1% of the probability. Reduce the amplitude or squeezing in that regime.
 Sampling uses point values with spacing 0.05 on $[-16,16]$ and renormalises their weights. This approximates ideal detection, with no averaging over a detector pixel.
 The optical map crops the plane and interpolates radial functions. The numerical tests compare its marginal to a shifted vacuum density.
+
+## Inferring the imbalance
+
+The pulse histogram uses the **same** conditional update as the sphere. For each grid reading $y$, compute the estimator
+$\widehat m(y)=\operatorname{Tr}(J_z\rho'(y))$. Add the normalised Born weight of that reading to the bin containing $\widehat m(y)$.
+The 41 bars span $[-N/2,N/2]$ and sum to one. They describe the possible conditional means given the current preparation and history.
+A Fock input produces a single occupied bin even with a noisy detector. Red marks the actual reading and its estimate.
 
 ## From pulses to current
 
@@ -84,9 +99,27 @@ F_m=\exp(\sqrt{\eta\kappa}mD-\eta\kappa m^2s)
 ```
 
 and normalises by the trace. A positive diagonal filter and an average of random phase rotations preserve positivity.
-The current is $D/s$. The dashed line fits a constant drift to the increments, $Y(t)/(2\sqrt{\eta\kappa}t)$.
+The thin trace shows the instantaneous current for each **finite** step. The solid trace averages up to ten samples:
+
+```math
+I_k=\frac{Y(ks)-Y((k-1)s)}{s},\qquad
+\overline I_k=\frac1L\sum_{j=k-L+1}^k I_j,\qquad L=\min(10,k).
+```
+
+The first time tick is $s$ and the last is $ks$. A lone sample has one tick. Smoothing changes only the display.
+In the spin plot the dashed line fits a constant drift to the increments, $Y(t)/(2\sqrt{\eta\kappa}t)$.
 Its noise standard deviation is $1/(2\sqrt{\eta\kappa t})$. It can lie outside the spin range and is omitted at zero signal.
-The solid line is the posterior mean, which uses the preparation.
+The solid spin line is the posterior mean, which uses the preparation.
+The density beside the current predicts the **record estimate** across independent runs at the displayed time.
+Given a conserved value $m$, the integrated record is Gaussian. With $w_m$ the initial populations,
+
+```math
+p(\widehat J_z=u\mid t)=\sum_m w_m\,\frac{e^{-(u-m)^2/(2\sigma_t^2)}}{\sqrt{2\pi}\sigma_t},
+\qquad \sigma_t^2=\frac{1}{4\eta\kappa t}.
+```
+
+Red marks the estimate for this run. The plot includes four standard deviations on either side of appreciably occupied components and expands for the observed estimate.
+At zero time or zero signal there is no drift estimate.
 
 **When does the pulse analogy fail?** For the comparison pulse $\phi=\sqrt{\kappa s}/\alpha$, changing amplitude at fixed rate only changes this comparison.
 At $u=N\phi/2$, the displayed relative error is $1-\sin(u)/u$, zero at the origin. Five per cent is a teaching threshold for the pole signal.

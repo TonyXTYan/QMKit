@@ -30,12 +30,34 @@ export function atoms({ count: n, preparation, left, tilt }) {
 export function light({ levels: n, probe, amplitude: a, photons, squeeze }) {
   let v;
   if (probe === "fock") v = oscillator.fock(n, photons);
-  else if (probe === "squeezed") v = oscillator.squeezed(n, squeeze);
-  else {
+  else if (probe === "squeezed") {
+    // D(α) S(r)|0⟩. bright() gives relative amplitudes. Restore the
+    // vacuum prefactor before estimating the probability beyond the cutoff.
+    v = oscillator.bright(n, a ?? 0, squeeze);
+    const scale = 1 / Math.sqrt(Math.cosh(squeeze));
+    v.re = v.re.map((x) => x * scale);
+  } else {
     v = oscillator.coherent(n, a);
     if (probe === "cat") for (let i = 0; i < n; i++) v.re[i] *= i % 2 ? 0 : Math.sqrt(2 / (1 + Math.exp(-2 * a * a)));
   }
-  return { pulse: unit(v), tail: Math.max(0, 1 - norm(v)) };
+  const pulse = unit(v);
+  const photonsMean = pulse.re.reduce((sum, x, k) => sum + k * (x * x + pulse.im[k] ** 2), 0);
+  return { pulse, photonsMean, tail: Math.max(0, 1 - norm(v)) };
+}
+
+// Apply exp(−i angle Jz) to the atoms. For indices i,j the difference
+// of the Jz eigenvalues is j−i. Diagonal observations commute with this turn.
+export function undoShift(rho, angle) {
+  if (!angle) return rho;
+  const { n, re, im } = rho;
+  const out = { n, re: new Float64Array(n * n), im: new Float64Array(n * n) };
+  for (let k = 0; k < n * n; k++) {
+    const phase = (Math.floor(k / n) - (k % n)) * angle;
+    const c = Math.cos(phase), s = Math.sin(phase);
+    out.re[k] = c * re[k] - s * im[k];
+    out.im[k] = s * re[k] + c * im[k];
+  }
+  return out;
 }
 
 // Given m, U rotates the optical amplitude through +mφ. The two partial
@@ -167,4 +189,53 @@ export function poleSuccess(meter, count) {
     return density.map((x) => x / mass);
   });
   return laws[0].reduce((sum, x, i) => sum + Math.max(x, laws[1][i]), 0) / 2;
+}
+
+// Push the Born weights through y → E[Jz | y]. Keep the full physical
+// range even for a Fock state, whose estimates all land in one bin.
+export function pulseEstimates(state, meter, density, selected) {
+  const n = state.re.length - 1;
+  const bins = 41, width = n / bins;
+  const mass = Array(bins).fill(0);
+  const total = density.reduce((a, b) => a + b, 0);
+  const moments = state.re.map((x, i) => (n / 2 - i) * (x * x + state.im[i] ** 2));
+  let marker = null;
+  density.forEach((weight, k) => {
+    if (!weight) return;
+    const { re, im } = meter.grid[k];
+    let first = 0;
+    for (let i = 0; i <= n; i++) first += moments[i] * (re[i] ** 2 + im[i] ** 2);
+    const estimate = first / weight;
+    if (k === selected) marker = estimate;
+    const bin = Math.floor((estimate + n / 2) / width);
+    mass[Math.max(0, Math.min(bins - 1, bin))] += weight / total;
+  });
+  return { mass, marker, width };
+}
+
+// The integrated QND record is a mixture fixed by the initial populations.
+// At time t, Y/(2√(ηκ)t) given m is normal with mean m and variance 1/(4ηκt).
+export function currentEstimates(prior, rate, time, marker) {
+  if (!(rate * time > 0)) return null;
+  const sigma = 1 / (2 * Math.sqrt(rate * time));
+  const poles = [];
+  let lo = marker, hi = marker;
+  prior.re.forEach((x, i) => {
+    const m = (prior.re.length - 1) / 2 - i;
+    const weight = x * x + prior.im[i] ** 2;
+    if (!weight) return;
+    poles.push([m, weight]);
+    if (weight > 1e-10) {
+      lo = Math.min(lo, m - 4 * sigma);
+      hi = Math.max(hi, m + 4 * sigma);
+    }
+  });
+  const steps = Math.max(180, Math.ceil(5 * (hi - lo) / sigma));
+  const points = list(steps + 1, (i) => {
+    const v = lo + (hi - lo) * i / steps;
+    let sum = 0;
+    for (const [m, weight] of poles) sum += weight * Math.exp(-0.5 * ((v - m) / sigma) ** 2);
+    return [v, sum / (sigma * Math.sqrt(2 * Math.PI))];
+  });
+  return { points, marker, sigma };
 }

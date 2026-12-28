@@ -1,5 +1,5 @@
-import { axes } from "../kit/axes.js";
-import { SANS, pixels, polyline, disc } from "../kit/draw.js";
+import { frameAxes, math, times, extent } from "./probe-axes.js";
+import { SERIF, pixels, polyline, disc } from "../kit/draw.js";
 import { css } from "../kit/colour.js";
 import { Globe } from "../kit/globe.js";
 import { paint } from "./phase-space.js";
@@ -7,7 +7,6 @@ import { DT, DY, EDGE, WINDOW, resolution } from "./probes.js";
 
 // Linear RGB, shared between both Wigner plots and the sign key.
 const hues = [[1, 0.085, 0.065], [0.04, 0.27, 1]];
-const ticks = (values) => values.map((v) => [v, String(+v.toFixed(2))]);
 function optical(c, theme, values, cx, cy, size, zoom, keep) {
   const left = cx - size / 2,
     top = cy - size / 2;
@@ -35,11 +34,8 @@ function optical(c, theme, values, cx, cy, size, zoom, keep) {
         }
     },
   });
-  const marks = ticks([-zoom, 0, zoom]);
-  axes(c, theme, [left, top, size, size], {
-    bottom: { at: (x) => cx + (x * size) / (2 * zoom), ticks: marks },
-    left: { at: (y) => cy - (y * size) / (2 * zoom), ticks: marks },
-  });
+  const marks = [-zoom, 0, zoom];
+  frameAxes(c, theme, [left, top, size, size], marks, marks, size < 140 ? 12 : 15);
   polyline(
     c,
     [
@@ -59,12 +55,20 @@ function optical(c, theme, values, cx, cy, size, zoom, keep) {
     1,
   );
 }
-function trace(c, theme, box, lo, hi, bottom, lines, marker) {
+function trace(c, theme, box, lo, hi, bottom, lines, marker, bars) {
   const [x, y, w, h] = box;
-  const X = (t) => x + (w * (t - bottom[0])) / (bottom.at(-1) - bottom[0]);
+  const X = (t) => bottom.length < 2 ? x + w / 2 : x + (w * (t - bottom[0])) / (bottom.at(-1) - bottom[0]);
   const Y = (v) => y + (h * (hi - v)) / (hi - lo);
-  axes(c, theme, box, { left: { at: Y, ticks: ticks(lo ? [lo, 0, hi] : [0, hi]) }, bottom: { at: X, ticks: ticks(bottom) } });
-  if (lo < 0)
+  const mid = lo < 0 && hi > 0 && Math.min(-lo, hi) > 0.23 * (hi - lo) ? 0 : (lo + hi) / 2;
+  frameAxes(c, theme, box, bottom, [lo, mid, hi], w < 180 ? 12 : 15);
+  if (bars) {
+    const width = w / bars.length;
+    c.fillStyle = css(hues[1], theme.light ? 0.58 : 1);
+    bars.forEach((v, i) => {
+      if (v) c.fillRect(x + i * width, Y(v), Math.max(1, width - 0.6), Y(0) - Y(v));
+    });
+  }
+  if (lo < 0 && hi > 0)
     polyline(
       c,
       [
@@ -74,11 +78,14 @@ function trace(c, theme, box, lo, hi, bottom, lines, marker) {
       theme.rule,
       1,
     );
-  for (const [points, dashed] of lines) {
-    const colour = css(hues[dashed ? 0 : 1], theme.light ? 0.58 : 1);
+  for (const [points, dashed, fine] of lines) {
+    c.save();
+    if (fine) c.globalAlpha = 0.62;
+    const colour = fine ? theme.soft : css(hues[dashed ? 0 : 1], theme.light ? 0.58 : 1);
     const path = points.map(([t, v]) => [X(t), Y(v)]);
-    if (path.length > 1) polyline(c, path, colour, dashed ? 2 : 2.3, dashed ? [5, 4] : []);
+    if (path.length > 1) polyline(c, path, colour, fine ? 1 : dashed ? 2 : 2.6, dashed ? [5, 4] : []);
     if (path.length === 1) disc(c, ...path[0], 3, colour);
+    c.restore();
   }
   if (marker != null)
     polyline(
@@ -87,7 +94,7 @@ function trace(c, theme, box, lo, hi, bottom, lines, marker) {
         [X(marker), y],
         [X(marker), y + h],
       ],
-      theme.soft,
+      css(hues[0], theme.light ? 0.58 : 1),
       2,
       [4, 3],
     );
@@ -103,7 +110,7 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
   if (head) head += 12;
   c.translate(0, head);
   const bottom = h - head - room - 7,
-    split = bottom * (compare ? 0.72 : 0.66);
+    split = bottom * (continuous ? 0.56 : compare ? 0.7 : 0.64);
   const size = Math.max(40, Math.min(w * 0.38, split - 58));
   const cx = w * 0.245,
     cy = split / 2 + 3;
@@ -112,9 +119,10 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
     c.fillStyle = colour;
     c.textBaseline = "alphabetic";
     c.textAlign = "center";
-    c.font = font + "px " + SANS;
+    c.font = font + "px " + SERIF;
     c.fillText(s, x, y);
   }
+  const tex = (key, x, y, colour = theme.ink, align) => math(c, key, x, y, font + 1, colour, align);
   function sphere(index, x, y, diameter) {
     const ball = new Globe(angle, [x, y], diameter / 2);
     const map = f.maps[index];
@@ -137,14 +145,26 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
     );
   }
   const titles = ["Before", "Coupled", "Measured"];
+  function caption(title, value, x, space) {
+    c.font = font + "px " + SERIF;
+    const digits = value.toFixed(2);
+    const text = title + "  ";
+    const width = c.measureText(text).width;
+    const span = width + (2.1 + 0.52 * digits.length) * font;
+    if (span > space - 6) return label(title, x, font);
+    const left = x - span / 2;
+    label(text, left + width / 2, font);
+    math(c, "spin", left + width, font, font, theme.ink, 0);
+    math(c, digits, left + width + 2.1 * font, font, font, theme.ink, 0);
+  }
   const signs = (x, y) => {
-    label("+ W", x - 24, y, css(hues[0], theme.light ? 0.42 : 1));
-    label("− W", x + 24, y, css(hues[1], theme.light ? 0.42 : 1));
+    tex("plus", x - 24, y, css(hues[0], theme.light ? 0.42 : 1));
+    tex("minus", x + 24, y, css(hues[1], theme.light ? 0.42 : 1));
   };
   function plane(index, x, y, diameter) {
     optical(c, theme, index ? f.output : f.input, x, y, diameter, p.zoom, (keep["plane" + index] ??= {}));
-    label("x", x + diameter / 2 + 10, y + 4);
-    label("y", x - diameter / 2 + 8, y - diameter / 2 + font + 1);
+    tex("x", x + diameter / 2 + 10, y + 4);
+    tex("y", x - diameter / 2 + 8, y - diameter / 2 + font + 1);
   }
   const right = w * 0.76;
   if (compare) {
@@ -156,8 +176,7 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
     const diameter = Math.max(24, Math.min(width - 35, mid - font - 1.9 * font, split - mid - 22));
     for (let i = 0; i < columns; i++) {
       const x = width * (i + 0.5);
-      const value = width > 208 ? " · ⟨Jz⟩ " + f.means[i].toFixed(2) : "";
-      label(titles[i] + value, x, font);
+      caption(titles[i], f.means[i], x, width);
       sphere(i, x, (font + mid) / 2, diameter);
       const y = (mid + split - 15) / 2;
       if (i < 2) {
@@ -165,17 +184,16 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
         const extra = Math.max(0, c.measureText(String(-p.zoom)).width + 7 - (width - diameter) / 2 - 4);
         plane(i, x + 4 + extra / 2, y, diameter - extra);
       } else {
-        const bound = 1.1 * record.reduce((m, v) => Math.max(m, Math.abs(v)), 1);
+        const range = extent(record, 0.5);
         const left = width * 2 + 35;
-        const end = Math.max(2, n);
+
         label("y · pulse", x + 6, mid + font);
         trace(
           c,
           theme,
           [left, mid + font + 6, w - left - 13, Math.max(10, split - mid - font - 25)],
-          -bound,
-          bound,
-          [1, end],
+          ...range,
+          times(n, 1),
           [[record.map((v, j) => [j + 1, v])]],
         );
       }
@@ -184,38 +202,73 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
   } else {
     sphere(stage, cx, cy, size);
     const value = continuous ? f.mean : f.means[stage];
-    label((continuous ? "Atoms" : p.view === "after" && !n ? "Await y" : titles[stage]) + " · ⟨Jz⟩ " + value.toFixed(2), cx, font + 1);
+    caption(continuous ? "Atoms" : p.view === "after" && !n ? "Await y" : titles[stage], value, cx, w * 0.48);
     signs(cx, split - 1);
-    c.font = font - 1 + "px " + SANS;
+    c.font = font - 1 + "px " + SERIF;
     if (!continuous && stage !== 2) {
       plane(stage, right, cy, size);
-      label("Light · W(x, y)", right, font + 1);
+      tex("plane", right, font + 1);
     } else {
       const points = continuous ? record.map((r, i) => [(i + 1) * DT, r.mean]) : record.map((v, i) => [i + 1, v]);
       const estimate = continuous ? record.flatMap((r, i) => (r.estimate == null ? [] : [[(i + 1) * DT, r.estimate]])) : [];
-      const max = 1.1 * points.concat(estimate).reduce((m, [, v]) => Math.max(m, Math.abs(v)), continuous ? p.count / 2 : 1);
-      const end = Math.max(continuous ? 1 : 2, continuous ? n * DT : n);
-      label(continuous ? (p.kappa * p.efficiency ? "⟨Jz⟩  /  fit – –" : "⟨Jz⟩ · no signal") : "y · light discarded", right, font + 1);
-      trace(c, theme, [w * 0.53 + 28, 32, w * 0.44 - 28, Math.max(12, split - 72)], -max, max, [0, end], [[estimate, true], [points]]);
-      label(continuous ? "time" : "pulse", right, split - 3, theme.soft);
+      const range = extent(points.concat(estimate).map(([, v]) => v), continuous ? 0.1 : 0.5);
+      if (continuous) {
+        tex("spin", right - 28, font + 1, css(hues[1], theme.light ? 0.58 : 1));
+        if (p.efficiency * p.kappa) {
+          tex("fit", right + 24, font + 1, css(hues[0], theme.light ? 0.58 : 1));
+          polyline(c, [[right + 36, font - 3], [right + 54, font - 3]], css(hues[0], theme.light ? 0.58 : 1), 2, [5, 4]);
+        }
+      } else label("y · light discarded", right, font + 1);
+      trace(c, theme, [w * 0.53 + 30, 30, w * 0.47 - 51, Math.max(12, split - 72)], ...range, times(n, continuous ? DT : 1), [[points], [estimate, true]]);
+      if (continuous) tex("time", right, split - 4);
+      else label("pulse", right, split - 3, theme.soft);
     }
   }
-  const box = [49, split + font + 10, w - 69, Math.max(8, bottom - split - font - 32)];
+
+  // Pair the detector with its implied estimator distribution.
+  const narrow = w < 530;
+  const divide = w * (continuous ? 0.61 : 0.53);
+  const top = split + (continuous ? 2 * font + 17 : font + 10);
+  const height = Math.max(8, bottom - top - (continuous && !narrow ? 35 : 20));
+  const start = narrow ? 34 : 49;
+  const box = [start, top, divide - start - 14, height];
+  const second = [divide + start, top, w - divide - start - (narrow ? 15 : 23), height];
+  const centre = second[0] + second[2] / 2;
+  const law = f.estimates;
+  const title = top - 8;
   if (continuous) {
-    const max = Math.ceil(Math.max(5, ...record.map((r) => Math.abs(r.current))));
-    const end = Math.max(1, n * DT);
-    label("Photocurrent ΔY/Δt  ·  time", w / 2, split + font + 2);
-    trace(c, theme, box, -max, max, [0, end / 2, end], [[record.map((r, i) => [(i + 1) * DT, r.current])]]);
+    tex("record", w / 2, split + font + 1);
+    tex("current", start, title, theme.ink, 0);
+    const key = start + 6 * (font + 1);
+    const wide = box[2] > 16 * font;
+    const lineKey = (x, mean) => {
+      const colour = mean ? css(hues[1], theme.light ? 0.58 : 1) : theme.soft;
+      const length = wide ? 20 : 9;
+      polyline(c, [[x, title - font / 3], [x + length, title - font / 3]], colour, mean ? 2.6 : 1);
+      if (wide) label(mean ? "10-step mean" : "one step", x + length + (mean ? 3 : 2) * font, title);
+      else tex(mean ? "10" : "1", x + length + 3, title, theme.ink, 0);
+    };
+    lineKey(key + 3, true);
+    lineKey(key + (wide ? 8.2 * font : 32), false);
+    const line = (name) => record.map((r, i) => [(i + 1) * DT, r[name]]);
+    const range = extent(record.map((r) => r.current), 1 / Math.sqrt(DT));
+    trace(c, theme, box, ...range, times(n, DT), [[line("average")], [line("current"), false, true]]);
+    if (!narrow) tex("time", start + box[2] / 2, bottom - 1);
+    if (!law) label(p.kappa * p.efficiency ? "Await record" : "No signal", centre, top + height / 2);
+    else {
+      const { points, marker } = law;
+      tex("law", centre, title);
+      const lo = points[0][0], hi = points.at(-1)[0];
+      trace(c, theme, second, 0, 1.08 * Math.max(...points.map(([, v]) => v)), [lo, (lo + hi) / 2, hi], [[points]], marker);
+    }
   } else {
     const marker = record.at(-1);
-    const edge = Math.max(
-      6,
-      Math.ceil(Math.abs(marker ?? 0)),
-      Math.ceil(Math.max(...f.density.map((v, i) => (v > 1e-5 ? Math.abs(i * DY - EDGE) : 0)))),
-    );
+    const edge = Math.max(1, Math.ceil(Math.abs(marker ?? 0)), Math.ceil(Math.max(...f.density.map((v, i) => (v > 1e-5 ? Math.abs(i * DY - EDGE) : 0)))));
     const points = f.density.map((v, i) => [(i - EDGE / DY) * DY, v]).filter(([y]) => Math.abs(y) <= edge);
-    label("p(y)  ·  phase quadrature y" + (n ? "   /   last " + marker.toFixed(2) : ""), w / 2, split + font + 2);
+    tex("density", start + box[2] / 2, title);
     trace(c, theme, box, 0, Math.max(...f.density) * 1.07, [-edge, -edge / 2, 0, edge / 2, edge], [[points]], marker);
+    tex("pulseLaw", centre, title);
+    trace(c, theme, second, 0, Math.max(...law.mass) * 1.07, [-p.count / 2, 0, p.count / 2], [], law.marker, law.mass);
   }
   c.restore();
 }

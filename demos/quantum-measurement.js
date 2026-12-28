@@ -5,6 +5,9 @@ import { PlaneMap, SpinMap } from "./parts/phase-space.js";
 import {
   atoms,
   light,
+  undoShift,
+  pulseEstimates,
+  currentEstimates,
   pure,
   instrument,
   condition,
@@ -31,7 +34,7 @@ const views = [
   ["after", "Measured"],
 ];
 const two = (x) => x.toFixed(2);
-const bright = (p) => pulses(p) && ["coherent", "cat"].includes(p.probe) && p.amplitude > 2.5;
+const bright = (p) => pulses(p) && ["coherent", "cat", "squeezed"].includes(p.probe) && p.amplitude > 2.5;
 // Only the count determines the rotation tables. Reuse them across preparations.
 let lastSphere;
 function simulate(p, { random }) {
@@ -39,12 +42,13 @@ function simulate(p, { random }) {
   if (lastSphere?.n !== count) lastSphere = new SpinMap(count, resolution(count));
   const sphere = lastSphere;
   const discrete = pulses(p);
-  const { pulse, tail } = discrete ? light(p) : {};
+  const { pulse, tail, photonsMean } = discrete ? light(p) : {};
   const meter = discrete ? instrument(pulse, count, phase) : null;
   const success = discrete ? poleSuccess(meter, count) : null;
   const plane = discrete ? new PlaneMap({ reach: WINDOW, points: 20 * WINDOW + 1 }) : null;
   const input = discrete ? plane.wigner(pure(pulse)) : null;
   // Keep the random stream so Rewind also works when no seed was typed.
+  const prior = atoms(p);
   const tape = [];
   let cursor, state, rho, record, total, snapshot;
   function draw() {
@@ -54,28 +58,40 @@ function simulate(p, { random }) {
   function rewind() {
     cursor = total = 0;
     record = [];
-    state = atoms(p);
+    state = prior;
     rho = pure(state);
     snapshot = null;
   }
   rewind();
+  // Keep the lab-frame trajectory. Undoing the mean shift after each
+  // pulse is equivalent to one accumulated turn because the probes are QND.
+  let shift = p.shift, stages;
+  function pictures() {
+    const turns = Math.max(1, record.length);
+    const angle = shift === "remove" ? phase * photonsMean : 0;
+    const before = sphere.of(undoShift(stages[0], angle * (turns - 1)));
+    const coupled = sphere.of(undoShift(stages[1], angle * turns));
+    const after = record.length ? sphere.of(undoShift(stages[2], angle * turns)) : before;
+    return [before, coupled, after];
+  }
   function shot(sample) {
     const before = rho;
     const { atom, optical } = meter.reduce(state);
     const density = meter.distribution(state);
+    const i = sample ? pick(density, draw) : null;
+    const estimates = pulseEstimates(state, meter, density, i);
     if (sample) {
-      const i = pick(density, draw);
       state = condition(state, meter.grid[i]);
       rho = pure(state);
       record.push(i * DY - EDGE);
     }
-    const initial = snapshot?.maps[2] ?? sphere.of(before);
-    const maps = [initial, sphere.of(atom), sample ? sphere.of(rho) : initial];
+    stages = [before, atom, rho];
     snapshot = {
-      maps,
+      maps: null,
       input,
       output: plane.wigner(optical),
       density,
+      estimates,
       success,
       tail,
       record: record.slice(),
@@ -88,14 +104,24 @@ function simulate(p, { random }) {
     rho = filter(rho, kappa, eta, dy);
     total += dy;
     const time = (record.length + 1) * DT;
-    record.push({ current: dy / DT, mean: mean(rho), estimate: eta * kappa ? total / (2 * Math.sqrt(eta * kappa) * time) : null });
+    // Average only the samples available during the first nine intervals.
+    const first = Math.max(0, record.length - 9);
+    let sum = dy / DT;
+    for (let i = first; i < record.length; i++) sum += record[i].current;
+    const average = sum / (record.length + 1 - first);
+    record.push({ current: dy / DT, average, mean: mean(rho), estimate: eta * kappa ? total / (2 * Math.sqrt(eta * kappa) * time) : null });
   }
   return {
     t: 0,
     end: discrete ? (p.runMode === "single" ? Infinity : 40) : 600,
     // At fixed κ the reference amplitude affects only the diagnostics.
     // A real pulse or a change in any physical setting must still restart.
-    set(_next, changed) {
+    set(next, changed) {
+      if (discrete && changed.length === 1 && changed[0] === "shift") {
+        shift = next.shift;
+        if (snapshot) snapshot = { ...snapshot, maps: null };
+        return true;
+      }
       return !discrete && changed.every((name) => name === "amplitude");
     },
     sample() {
@@ -114,9 +140,11 @@ function simulate(p, { random }) {
     frame() {
       if (discrete) {
         if (!snapshot) shot(false);
+        snapshot.maps ??= pictures();
         return snapshot;
       }
-      return { maps: [sphere.of(rho)], mean: mean(rho), purity: qm.density.purity(rho), record: record.slice() };
+      const estimates = currentEstimates(prior, kappa * eta, record.length * DT, record.at(-1)?.estimate);
+      return { estimates, maps: [sphere.of(rho)], mean: mean(rho), purity: qm.density.purity(rho), record: record.slice() };
     },
   };
 }
@@ -174,20 +202,25 @@ export default define({
       limits: (p) => [0, p.count],
       when: (p) => p.preparation === "number",
     }),
+    shift: choice("Mean light shift", [["keep", "Keep rotation"], ["remove", "Remove rotation"]], "keep", {
+      group: "wells",
+      when: pulses,
+    }),
     probe: choice(
       "Light",
       [
         ["coherent", "Coherent"],
         ["fock", "Fock"],
         ["cat", "Even cat"],
-        ["squeezed", "Squeezed vacuum"],
+        ["squeezed", "Squeezed coherent"],
       ],
       "coherent",
       { group: "beam", when: pulses },
     ),
-    amplitude: range((p) => (diffusive(p) ? "Comparison α · same record" : "Amplitude α"), [0.2, 6, 0.1], 1.5, {
+    amplitude: range((p) => (diffusive(p) ? "Comparison α · same record" : "Amplitude α"), [0, 6, 0.1], 1.5, {
       group: "beam",
-      when: (p) => diffusive(p) || ["coherent", "cat"].includes(p.probe),
+      limits: (p) => [pulses(p) && p.probe === "squeezed" ? 0 : 0.2, 6],
+      when: (p) => diffusive(p) || ["coherent", "cat", "squeezed"].includes(p.probe),
       text: two,
     }),
     photons: range("Photons", [0, 8, 1], 1, { group: "beam", when: (p) => pulses(p) && p.probe === "fock", whole: true }),
@@ -208,7 +241,10 @@ export default define({
       whole: true,
       advanced: true,
       // A coherent pulse has mean photon number α² and standard deviation α.
-      limits: (p) => [bright(p) ? 2 * Math.ceil((p.amplitude ** 2 + 7 * p.amplitude + 8) / 2) : 12, 96],
+      limits: (p) => {
+        const floor = bright(p) ? 2 * Math.ceil((p.amplitude ** 2 + 7 * p.amplitude + 8) / 2) : 12;
+        return [pulses(p) && p.probe === "squeezed" ? Math.max(floor, 64) : floor, 96];
+      },
       note: "Raise this until the omitted probability and changes in the readings are small.",
     }),
   },
@@ -223,7 +259,7 @@ export default define({
       phase: 0.4,
       view: "coupled",
     },
-    "One photon": { runMode: "single", probe: "fock", photons: 1, preparation: "spin", tilt: 90, view: "coupled" },
+    "One photon": { runMode: "single", probe: "fock", photons: 1, shift: "keep", preparation: "spin", tilt: 90, view: "coupled" },
     "Weak monitoring": { runMode: "continuous", preparation: "spin", tilt: 90, count: 6, kappa: 0.5, efficiency: 1, amplitude: 1.5 },
     "Fold the phase": {
       runMode: "single",
@@ -263,6 +299,7 @@ export default define({
           noonDistance: noonDistance(p),
           estimate: f.record.at(-1)?.estimate ?? null,
           current: f.record.at(-1)?.current ?? null,
+          average: f.record.at(-1)?.average ?? null,
           time: f.record.length * DT,
         }),
   }),
@@ -277,10 +314,12 @@ export default define({
     if (diffusive(p))
       return {
         story:
-          "The sphere follows the conditional state. The running estimate treats the imbalance as fixed and ignores the prior. Comparison α changes only the reference pulse. Changing κ or η starts a new record.",
+          "Thin shows each step (Δt = 0.02). Solid averages the last 10 steps. The density predicts the record estimate across runs at this time. Red marks this run. Comparison α keeps the record.",
         figure: [two(f.mean), "conditional ⟨Jz⟩"],
         rows: [
           ["Time", two(n * DT)],
+          ["Current · 1 step", n ? two(last.current) : "—"],
+          ["Mean · up to 10 steps", n ? two(last.average) : "—"],
           ["Record estimate", last?.estimate == null ? "No signal yet" : two(last.estimate)],
           ["Purity", f.purity.toFixed(4)],
           ["NOON trace distance · 1 step", noonDistance(p).toFixed(4)],
@@ -289,7 +328,7 @@ export default define({
       };
     return {
       story:
-        (f.tail > 1e-5 ? "Raise the optical cutoff. " : "") +
+        (f.tail > 1e-5 ? (p.levels === 96 ? "Reduce the amplitude or squeezing. " : "Raise the optical cutoff. ") : "") +
         (n
           ? "Choose a stage to enlarge it or Compare for all three. The next pulse starts with the measured atoms."
           : "Use Measure y for one reading. A pulse train repeats the measurement automatically."),
@@ -297,7 +336,7 @@ export default define({
       rows: [
         ["⟨Jz⟩ before → after", two(f.means[0]) + " → " + two(f.means[2])],
         ["Purity before detection", f.purity.toFixed(4)],
-        ["Pole decision · equal priors", (100 * f.success).toFixed(2) + "%"],
+        ["Pole decision · 50/50", (100 * f.success).toFixed(2) + "%"],
         [f.tail > 1e-5 ? "Cutoff warning · omitted" : "Omitted optical weight", f.tail.toExponential(2)],
         ...common,
       ],
@@ -305,8 +344,24 @@ export default define({
   },
   notes: [
     [
+      "Two estimates",
+      "For each possible pulse reading y, infer the conditional mean of Jz. The bars give its probability per bin. Red marks the observed y and its estimate. Continuous mode shows a density for the running record estimate, which ignores the prior and may lie outside the spin range.",
+    ],
+    [
+      "Photocurrent",
+      "The thin line shows ΔY/Δt at each step of 0.02. The solid line averages the last ten steps or all available steps at the start. The blue spin trace is the conditional mean. The red dashed trace uses the entire record. Both time axes run from the first sample to the last.",
+    ],
+    [
       "Two separate checks",
       "Pole decision gives the best chance of identifying left or right from a single y with equal priors. In continuous mode the trace distance compares a NOON reference after one unread coherent pulse with the diffusive prediction at the same rate, removing the mean light shift. Neither depends on the observed trajectory.",
+    ],
+    [
+      "Mean light shift",
+      "Under Prepare atoms, Remove rotation undoes the mean light shift for each pulse while keeping the same readings. Try One photon to cancel the entire turn. Photon-number fluctuations can still change the atoms for other probes.",
+    ],
+    [
+      "Squeezed coherent light",
+      "Set α to zero for squeezed vacuum or r to zero for coherent light. Positive r narrows x and negative r narrows y. If the cutoff warning persists at 96 levels, reduce the amplitude or squeezing.",
     ],
     ["Double well", "With N fixed, Jz = (nL − nR)/2. A pulse turns through φJz, with φ = λt and ħ = 1. There is no tunnelling or feedback."],
     [

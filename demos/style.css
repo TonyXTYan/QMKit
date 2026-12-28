@@ -179,7 +179,11 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 }
 
 @media (min-width: 1000px) and (max-height: 800px) {
-  [data-demo="quantum-measurement"] .split .grouped :is(.controls, .group) { gap: 5px; }
+  [data-demo="quantum-measurement"] .split:not(.apart) .grouped { gap: 5px; }
+  [data-demo="quantum-measurement"] .split .grouped :is(.controls, .group) { gap: 4px; }
+  [data-demo="quantum-measurement"] .split .grouped .group { padding-block: 0; }
+  [data-demo="quantum-measurement"] .split .grouped .numbers dl > div { padding-block: 1px; }
+  [data-demo="quantum-measurement"] .split .grouped .choice span { min-height: 30px; }
   [data-demo="quantum-measurement"] .split .grouped .numbers dl { line-height: 1.3; }
 }
 
