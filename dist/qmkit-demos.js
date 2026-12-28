@@ -62257,7 +62257,8 @@ function match(c, { frame, params: p, theme }, box) {
   if (!arrows) return;
   // The wave vectors, end to end. Their difference is far too small to see, so it is drawn as large as its phase
   const line = [top + 8, top + 22];
-  const [from, to] = [x + 6, x + w - 34];
+  // Reserve the maximum mismatch gap and the complete Δk label at the edge.
+  const [from, to] = [x + 6, x + w - 52];
   const gap = max(-26, min(26, told.lag * 3));
   const arrow = (a, b, v, colour) => {
     polyline(c, [[a, v], [b, v]], colour, 2.4);

@@ -1,0 +1,12 @@
+/* Search belongs to the existing documentation index, not the article. */
+.doc-search-native{margin:.5rem 0 .8rem;min-width:0;max-width:100%;font:inherit;color:inherit}
+.doc-search-native .search-label{display:block;font-size:.9em;margin:0 0 .2rem}
+.doc-search-native input[type=search]{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:38px;padding:.4em .55em;border:1px solid var(--line,currentColor);border-radius:var(--corner,4px);background:var(--panel,var(--paper,Canvas));color:var(--ink,CanvasText);font:inherit}
+.doc-search-native :is(input,a):focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.doc-search-native .search-count{margin:.35rem 0;font-size:.85em;color:var(--soft,var(--muted,currentColor))}
+.doc-search-native .search-hits{list-style:none!important;margin:0!important;padding:0!important}
+.doc-search-native .search-hits li{margin:0;border-top:1px solid var(--line,currentColor);padding:.35rem 0}
+.doc-search-native .search-hits a{display:block!important;padding:.1rem 0!important;border:0!important;overflow-wrap:anywhere;line-height:1.4;color:var(--ink,CanvasText)}
+.doc-search-native .search-hits small{display:block;font-size:.8em;line-height:1.35;color:var(--soft,var(--muted,currentColor));overflow-wrap:anywhere}
+.doc-search-native [hidden],.doc-search-obscured{display:none!important}
+@media(pointer:coarse){.doc-search-native input[type=search],.doc-search-native .search-hits a{min-height:44px}}

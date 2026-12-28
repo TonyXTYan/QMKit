@@ -19,6 +19,7 @@ import { ahead } from "./ahead.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
+import { exampleAttributes, exampleBlock, installSharedUi } from "./shared-ui.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
 export const LINKS = [["docs/", "Documentation"]];
@@ -129,11 +130,11 @@ const wheel = () => {
 /** The scenes for a headset, which are pages of their own: tools/build_xr.sh. Their part of the front page is like the demos' parts. */
 export const XR = { kind: "webxr", heading: "WebXR Experience", words: "Stand inside a wavefunction and take hold of it, on Apple Vision Pro or another headset. Without one, each is an ordinary 3D view.", at: "xr/", scenes };
 
-const card = (d, at) => {
+const card = (d, at, shared = false) => {
   const still = (end) => `<img src="${at}thumbs/${d.name}.${end}" width="1024" height="640" alt="" loading="lazy" decoding="async">`;
   const picture = scenes.includes(d) || recorded(d) ? `${still("webp")}<video src="${at}thumbs/${d.name}.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>` : still("svg");
-  return `<li><a class="card" href="${at}${d.name}/"><span class="picture">${picture}</span>
-<h3>${safe(d.title)}</h3><p>${safe(lineOf(d))}</p>${d.model ? `<p class="model"><b>Model:</b> ${safe(d.model)}</p>` : ""}</a></li>`;
+  return `<li><a class="card" href="${at}${d.name}/"${shared ? (scenes.includes(d) ? ' data-kit-destination="lab"' : exampleAttributes(d.name,"")) : ""}><span class="picture">${picture}</span>
+<h3>${safe(d.title)}</h3><p>${safe(lineOf(d))}</p>${d.model ? `<p class="model"><b>Model:</b> ${safe(d.model)}</p>` : ""}</a>${shared && !scenes.includes(d) ? exampleBlock(d.name) : ""}</li>`;
 };
 
 /** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo:
@@ -272,7 +273,8 @@ export function write(out, old, front) {
     put(`${name}/index.html`, text.replace("<!-- the look -->", `${dressed}\n${fonts()}`).replace("<!-- its button -->", button).replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
   }
   if (old) put("index.html", forward(way(old, home), way(old, out)), old);
-  fresh(out, front ? [join(front, "index.html"), ...demos.map(({ name }) => join(embeds, name, "index.html"))] : []);
+  const mark = fresh(out, front ? [join(front, "index.html"), ...demos.map(({ name }) => join(embeds, name, "index.html"))] : []);
+  if(front) installSharedUi({out,front,mark,demos,groups:parts([...demos,...PAGES]),xr:XR,card,lineOf,home:way(front,out)});
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

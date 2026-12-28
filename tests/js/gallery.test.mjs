@@ -21,6 +21,7 @@ import { open as byName } from "../../demos/open.js";
 import { ahead } from "../../tools/ahead.mjs";
 import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
 import { fresh } from "../../tools/fresh.mjs";
+import { sharedLab, verifySharedCore, evidenceOf } from "../../tools/shared-ui.mjs";
 import { stripComments } from "../../tools/strip_comments.mjs";
 import { parse as parseJS } from "../../tools/vendor/acorn.mjs";
 import { guideOf } from "../../tools/guides.mjs";
@@ -708,7 +709,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
   try {
     execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + demos.length + XR.scenes.length + 3); // each demo has a page for a frame too; the grid, the old address and the root
+    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + demos.length + XR.scenes.length + 5); // also the two durable showcase and library aliases
     assert.ok(files.includes("docs/index.html"), "the documentation, which tests/docs looks into");
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
@@ -723,7 +724,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     }
     // Every style and script is asked for with a mark, and the same one all over the demos: two marks would be two copies of a module.
     const asked = (under) => files.filter((f) => /\.(js|html)$/.test(f) && under(f)).flatMap((f) =>
-      [...readFileSync(join(site, f), "utf8").matchAll(f.endsWith(".js") ? /"\.\.?\/[\w./-]+\.js(.*?)"/g : /<(?:link|script)\b[^>]*? (?:href|src)="(?!https:)[^"?]+\.(?:css|js)(.*?)"/g)].map((m) => m[1]));
+      [...readFileSync(join(site, f), "utf8").matchAll(f.endsWith(".js") ? /"\.\.?\/[\w./-]+\.js(.*?)"/g : /<(?:link|script)\b[^>]*? (?:href|src)="(?!https:)[^"?]+\.(?:css|js)(?=[?"])(.*?)"/g)].map((m) => m[1]));
     // The documentation and the WebXR scenes bring all that they load with them, each with a mark of its own.
     for (const under of [(f) => !/^(docs|xr)\//.test(f), (f) => f.startsWith("docs/"), (f) => f.startsWith("xr/")]) {
       const marks = new Set(asked(under));
@@ -764,10 +765,32 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     const read = (file) => readFileSync(join(site, file), "utf8");
     assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]),
       [...CARDS.map((name) => `demo/${name}/`), ...XR.scenes.map(({ name }) => `xr/${name}/`)]);
-    assert.match(read("demo/bell/index.html"), /<a href="\.\.\/\.\.\/docs\/settings\/#bell">/);
+    assert.match(read("demo/bell/index.html"), /<a href="\.\.\/\.\.\/docs\/settings\/#bell" data-kit-destination="docs">/);
+    assert.match(read("demo/bell/original.html"), /<a href="\.\.\/\.\.\/docs\/settings\/#bell">/);
     assert.match(read("docs/settings/index.html"), /id="bell"/);
+    assert.match(verifySharedCore(), /^[0-9a-f]{40}$/);
+    // The old native HTML is emitted from the native page generator, not
+    // from a copied preview; ordinary workbenches retain that fallback.
+    for(const demo of demos) {
+      if(sharedLab(demo.name)){
+        const pagePath=`demo/${demo.name}`;
+        const canonical=read(pagePath+"/index.html"),original=read(pagePath+"/original.html");
+        assert.match(canonical,/data-demo="[a-z-]+" data-kit-page="lab" data-kit="QMKit"/);
+        assert.match(canonical,/pilot\.mjs/);
+        assert.match(canonical,/<a href="original.html">Original native layout<\/a>/);
+        assert.match(original,/main\.js\?v=/);
+        assert.doesNotMatch(original,/pilot\.mjs|shared-ui\//);
+        assert.ok(evidenceOf(demo.name),"verified source excerpt for "+demo.name);
+      }else{
+        assert.ok(!existsSync(join(site,"demo",demo.name,"original.html")));
+      }
+    }
+    assert.match(read("showcase/index.html"),/location\.replace/);
+    assert.match(read("library/index.html"),/location\.replace/);
+    assert.doesNotMatch(read("index.html"),/\/review\/|ThermoKit|chatgpt\.site/);
     assert.doesNotMatch(read("embed/bell/index.html"), /https?:/, "a frame asks nothing of any other site");
-    for (const name of ["bell", "gpu"]) assert.match(read(`demo/${name}/index.html`), /<a class="all" href="\.\.\/\.\.\/">/);
+    assert.match(read("demo/bell/index.html"), /<a class="kit-nav-name" href="\.\.\/\.\.\/" data-kit-destination="home">QMKit/);
+    assert.match(read("demo/gpu/index.html"), /<a class="all" href="\.\.\/\.\.\/">/);
     assert.equal(sent(read("demo/index.html"), ""), "../");
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
     for (const [to] of LINKS) assert.ok(read("index.html").includes(`<a class="link" href="${to}">`));

@@ -16,6 +16,7 @@ For AI agents, and for anyone new to the code. The [README](README.md) says what
 - **`main` is live.** Every push to it publishes the site at once, whatever the tests say. Work on a branch and open a pull request.
 
 ## Labs
+For the shared presentation, native fallbacks and lock, follow [tools/shared-ui/README.md](tools/shared-ui/README.md).
 
 What the site shows are **labs**. In code, file names and addresses each is still a `demo`, its first name, because other projects use those. So write "lab" in whatever a person reads
 on a page, in the guides or in a message, and leave `demos/`, `demo/<name>/`, `define(demo)` and `qmkit-demos.js` as they are. For a room with instruments, write "laboratory".
