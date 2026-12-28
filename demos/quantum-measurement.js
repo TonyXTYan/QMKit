@@ -2,12 +2,28 @@ import { choice, define, range, STORY } from "./kit/define.js";
 import { canvas } from "./kit/pictures.js";
 import { qm } from "./kit/qm.js";
 import { PlaneMap, SpinMap } from "./parts/phase-space.js";
-import { atoms, light, pure, instrument, condition, pick, mean, filter, increment, DY, EDGE, DT } from "./parts/probes.js";
+import {
+  atoms,
+  light,
+  pure,
+  instrument,
+  condition,
+  pick,
+  mean,
+  filter,
+  increment,
+  noonDistance,
+  poleSuccess,
+  DY,
+  EDGE,
+  DT,
+} from "./parts/probes.js";
 import { drawProbes } from "./parts/probe-view.js";
 
 const pulses = (p) => p.runMode !== "continuous";
 const diffusive = (p) => !pulses(p);
 const views = [
+  ["compare", "Compare"],
   ["before", "Before"],
   ["coupled", "Coupled"],
   ["after", "Measured"],
@@ -19,6 +35,7 @@ function simulate(p, { random }) {
   const discrete = pulses(p);
   const { pulse, tail } = discrete ? light(p) : {};
   const meter = discrete ? instrument(pulse, count, phase) : null;
+  const success = discrete ? poleSuccess(meter, count) : null;
   const plane = discrete ? new PlaneMap({ reach: 6, points: 121 }) : null;
   const input = discrete ? plane.wigner(pure(pulse)) : null;
   // Keep the random stream so Rewind also works when no seed was typed.
@@ -52,6 +69,7 @@ function simulate(p, { random }) {
       input,
       output: plane.wigner(optical),
       density,
+      success,
       tail,
       record: record.slice(),
       purity: qm.density.purity(atom),
@@ -68,6 +86,11 @@ function simulate(p, { random }) {
   return {
     t: 0,
     end: discrete ? (p.runMode === "single" ? Infinity : 40) : 600,
+    // At fixed κ the reference amplitude affects only the diagnostics.
+    // A real pulse or a change in any physical setting must still restart.
+    set(_next, changed) {
+      return !discrete && changed.every((name) => name === "amplitude");
+    },
     sample() {
       shot(true);
     },
@@ -119,7 +142,7 @@ export default define({
         ["continuous", "Continuous"],
       ],
       "single",
-      { brings: (v) => ({ view: v === "train" ? "after" : "coupled" }) },
+      { brings: (v) => ({ view: v === "train" ? "compare" : "coupled" }) },
     ),
     count: range("Atoms in both wells", [1, 16, 1], 6, { group: "wells", whole: true }),
     preparation: choice(
@@ -155,7 +178,7 @@ export default define({
       "coherent",
       { group: "beam", when: pulses },
     ),
-    amplitude: range("Amplitude α", [0.2, 2.5, 0.1], 1.5, {
+    amplitude: range((p) => (diffusive(p) ? "Comparison α · same record" : "Amplitude α"), [0.2, 2.5, 0.1], 1.5, {
       group: "beam",
       when: (p) => diffusive(p) || ["coherent", "cat"].includes(p.probe),
       text: two,
@@ -180,17 +203,35 @@ export default define({
     }),
   },
   presets: {
-    "Resolve two wells": { runMode: "single", preparation: "noon", count: 6, probe: "coherent", amplitude: 2, phase: 0.4, view: "coupled" },
+    "Resolve two wells": {
+      runMode: "single",
+      preparation: "noon",
+      count: 6,
+      probe: "coherent",
+      amplitude: 2,
+      levels: 32,
+      phase: 0.4,
+      view: "coupled",
+    },
     "One photon": { runMode: "single", probe: "fock", photons: 1, preparation: "spin", tilt: 90, view: "coupled" },
     "Weak monitoring": { runMode: "continuous", preparation: "spin", tilt: 90, count: 6, kappa: 0.5, efficiency: 1, amplitude: 1.5 },
-    "Fold the phase": { runMode: "single", preparation: "noon", count: 8, probe: "coherent", phase: 0.79, view: "coupled" },
+    "Fold the phase": {
+      runMode: "single",
+      preparation: "noon",
+      count: 8,
+      probe: "coherent",
+      amplitude: 1.5,
+      levels: 32,
+      phase: 0.79,
+      view: "coupled",
+    },
   },
   clock: { unit: "steps", pace: (p) => (diffusive(p) ? 20 : 0.5), step: 1 },
   still: 3,
-  thumb: { params: { runMode: "train", view: "after" }, to: 7 },
+  thumb: { params: { runMode: "train", view: "compare" }, from: 1, to: 7 },
   simulate,
   buttons: [
-    { label: "Measure y", act: "sample", main: true, when: (p) => p.runMode === "single", set: () => ({ view: "after" }) },
+    { label: "Measure y", act: "sample", main: true, when: (p) => p.runMode === "single", set: () => ({ view: "compare" }) },
     { label: "Rewind", act: "replay", play: true },
   ],
   pictures: {
@@ -198,7 +239,8 @@ export default define({
       home: () => ({ yaw: 1.15, pitch: 0.22 }),
       low: -1.4,
       high: 1.4,
-      label: "Drag to turn the atomic Wigner sphere. Beside it are the optical Wigner map or the record. Below is the phase density or current.",
+      label:
+        "Drag to turn the atomic Wigner spheres together. Compare shows the two light maps and the record above the phase density. Continuous shows the fit and current.",
     }),
   },
   readings: (f, p) => ({
@@ -206,8 +248,13 @@ export default define({
     mean: pulses(p) ? f.means[2] : f.mean,
     purity: f.purity,
     ...(pulses(p)
-      ? { tail: f.tail, y: f.record.at(-1) ?? null }
-      : { estimate: f.record.at(-1)?.estimate ?? null, current: f.record.at(-1)?.current ?? null, time: f.record.length * DT }),
+      ? { poleSuccess: f.success, tail: f.tail, y: f.record.at(-1) ?? null }
+      : {
+          noonDistance: noonDistance(p),
+          estimate: f.record.at(-1)?.estimate ?? null,
+          current: f.record.at(-1)?.current ?? null,
+          time: f.record.length * DT,
+        }),
   }),
   words: [
     "Light picks up a phase from the difference in populations. Drag the sphere to see the far side. Pink and green show positive and negative Wigner values, not probabilities.",
@@ -216,16 +263,17 @@ export default define({
   tell(f, p) {
     const n = f.record.length,
       last = f.record.at(-1);
-    const common = [["Linear response at the poles", diagnostic(p)]];
+    const common = [["Pole mean error", diagnostic(p)]];
     if (diffusive(p))
       return {
         story:
-          "The sphere follows the conditional state. The running estimate treats the imbalance as fixed and ignores the prior. Amplitude only sets the comparison pulse at fixed κ.",
+          "The sphere follows the conditional state. The running estimate treats the imbalance as fixed and ignores the prior. Comparison α changes only the reference pulse. Changing κ or η starts a new record.",
         figure: [two(f.mean), "conditional ⟨Jz⟩"],
         rows: [
           ["Time", two(n * DT)],
           ["Record estimate", last?.estimate == null ? "No signal yet" : two(last.estimate)],
           ["Purity", f.purity.toFixed(4)],
+          ["NOON trace distance · 1 step", noonDistance(p).toFixed(4)],
           ...common,
         ],
       };
@@ -233,18 +281,23 @@ export default define({
       story:
         (f.tail > 1e-5 ? "Raise the optical cutoff. " : "") +
         (n
-          ? "Compare the stages of the last pulse. The next pulse starts with the measured atoms."
+          ? "Choose a stage to enlarge it or Compare for all three. The next pulse starts with the measured atoms."
           : "Use Measure y for one reading. A pulse train repeats the measurement automatically."),
       figure: [n ? two(last) : "—", "last y · " + n + (n === 1 ? " reading" : " readings")],
       rows: [
         ["⟨Jz⟩ before → after", two(f.means[0]) + " → " + two(f.means[2])],
-        ["Atomic purity before detection", f.purity.toFixed(4)],
+        ["Purity before detection", f.purity.toFixed(4)],
+        ["Pole decision · equal priors", (100 * f.success).toFixed(2) + "%"],
         [f.tail > 1e-5 ? "Cutoff warning · omitted" : "Omitted optical weight", f.tail.toExponential(2)],
         ...common,
       ],
     };
   },
   notes: [
+    [
+      "Two separate checks",
+      "Pole decision gives the best chance of identifying left or right from a single y with equal priors. In continuous mode the trace distance compares a NOON reference after one unread coherent pulse with the diffusive prediction at the same rate, removing the mean light shift. Neither depends on the observed trajectory.",
+    ],
     ["Double well", "With N fixed, Jz = (nL − nR)/2. A pulse turns through φJz, with φ = λt and ħ = 1. There is no tunnelling or feedback."],
     [
       "Read the light",

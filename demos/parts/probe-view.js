@@ -94,12 +94,13 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
   const continuous = p.runMode === "continuous",
     record = f.record,
     n = record.length;
+  const compare = !continuous && p.view === "compare";
   const stage = continuous ? 0 : p.view === "before" ? 0 : p.view === "after" && n ? 2 : 1;
   c.save();
   if (head) head += 12;
   c.translate(0, head);
   const bottom = h - head - room - 7,
-    split = bottom * 0.66;
+    split = bottom * (compare ? 0.72 : 0.66);
   const size = Math.max(40, Math.min(w * 0.38, split - 58));
   const cx = w * 0.245,
     cy = split / 2 + 3;
@@ -111,47 +112,87 @@ export function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, h
     c.font = font + "px " + SANS;
     c.fillText(s, x, y);
   }
-  const ball = new Globe(angle, [cx, cy], size / 2);
-  const map = f.maps[stage];
-  if (keep.last !== map) {
-    keep.last = map;
-    keep.serial = (keep.serial ?? 0) + 1;
+  function sphere(index, x, y, diameter) {
+    const ball = new Globe(angle, [x, y], diameter / 2);
+    const map = f.maps[index];
+    const cache = (keep[index] ??= {});
+    if (cache.last !== map) {
+      cache.last = map;
+      cache.serial = (cache.serial ?? 0) + 1;
+    }
+    paint(ball, c, { map, theme, keep: (cache.skin ??= {}), key: cache.serial, gain: 1.8 });
+    ball.circles(c, theme);
+    ball.letters(
+      c,
+      theme,
+      [
+        ["x", [1, 0, 0]],
+        ["y", [0, 1, 0]],
+        ["z", [0, 0, 1], 1.08],
+      ],
+      font,
+    );
   }
-  paint(ball, c, { map, theme, keep: (keep.ball ??= {}), key: keep.serial, gain: 1.8 });
-  ball.circles(c, theme);
-  ball.letters(
-    c,
-    theme,
-    [
-      ["x", [1, 0, 0]],
-      ["y", [0, 1, 0]],
-      ["z", [0, 0, 1], 1.08],
-    ],
-    font,
-  );
-  const value = continuous ? f.mean : f.means[stage];
-  label(
-    (continuous ? "Atoms" : p.view === "after" && !n ? "Await y" : ["Before", "Coupled", "Measured"][stage]) + " · ⟨Jz⟩ " + value.toFixed(2),
-    cx,
-    font + 1,
-  );
-  label("+ W", cx - 28, split - 1, css(hues[0], theme.light ? 0.5 : 1));
-  label("− W", cx + 28, split - 1, css(hues[1], theme.light ? 0.5 : 1));
+  const titles = ["Before", "Coupled", "Measured"];
+  const signs = (x, y) => {
+    label("+ W", x - 24, y, css(hues[0], theme.light ? 0.42 : 1));
+    label("− W", x + 24, y, css(hues[1], theme.light ? 0.42 : 1));
+  };
+  function plane(index, x, y, diameter) {
+    optical(c, theme, index ? f.output : f.input, x, y, diameter, p.zoom, (keep["plane" + index] ??= {}));
+    label("x", x + diameter / 2 + 10, y + 4);
+    label("y", x - diameter / 2 + 8, y - diameter / 2 + font + 1);
+  }
   const right = w * 0.76;
-  c.font = font - 1 + "px " + SANS;
-  if (!continuous && stage !== 2) {
-    optical(c, theme, stage ? f.output : f.input, right, cy, size, p.zoom, (keep.plane ??= {}));
-    label("Light · W(x, y)", right, font + 1);
-    label("x", right + size / 2 + 12, cy + 4);
-    label("y", right - size / 2 + 9, cy - size / 2 + font + 1);
+  if (compare) {
+    // Keep each pulse stage in one column. The detector replaces the last
+    // optical map with the actual readings. All spheres share one camera.
+    const columns = n ? 3 : 2;
+    const width = w / columns;
+    const mid = (split + font) / 2;
+    const diameter = Math.max(24, Math.min(width - 35, mid - font - 1.9 * font, split - mid - 22));
+    for (let i = 0; i < columns; i++) {
+      const x = width * (i + 0.5);
+      const value = width > 208 ? " · ⟨Jz⟩ " + f.means[i].toFixed(2) : "";
+      label(titles[i] + value, x, font);
+      sphere(i, x, (font + mid) / 2, diameter);
+      const y = (mid + split - 15) / 2;
+      if (i < 2) plane(i, x + 4, y, diameter);
+      else {
+        const bound = 1.1 * record.reduce((m, v) => Math.max(m, Math.abs(v)), 1);
+        const left = width * 2 + 35;
+        const end = Math.max(2, n);
+        label("y · pulse", x + 6, mid + font);
+        trace(
+          c,
+          theme,
+          [left, mid + font + 6, w - left - 13, Math.max(10, split - mid - font - 25)],
+          -bound,
+          bound,
+          [1, end],
+          [[record.map((v, j) => [j + 1, v])]],
+        );
+      }
+    }
+    signs(width, mid + 1);
   } else {
-    const points = continuous ? record.map((r, i) => [(i + 1) * DT, r.mean]) : record.map((v, i) => [i + 1, v]);
-    const estimate = continuous ? record.flatMap((r, i) => (r.estimate == null ? [] : [[(i + 1) * DT, r.estimate]])) : [];
-    const max = 1.1 * points.concat(estimate).reduce((m, [, v]) => Math.max(m, Math.abs(v)), continuous ? p.count / 2 : 1);
-    const end = Math.max(continuous ? 1 : 2, continuous ? n * DT : n);
-    label(continuous ? "⟨Jz⟩  /  fit – –" : "y · light discarded", right, font + 1);
-    trace(c, theme, [w * 0.53 + 28, 32, w * 0.44 - 28, Math.max(12, split - 72)], -max, max, [0, end], [[estimate, true], [points]]);
-    label(continuous ? "time" : "pulse", right, split - 3, theme.soft);
+    sphere(stage, cx, cy, size);
+    const value = continuous ? f.mean : f.means[stage];
+    label((continuous ? "Atoms" : p.view === "after" && !n ? "Await y" : titles[stage]) + " · ⟨Jz⟩ " + value.toFixed(2), cx, font + 1);
+    signs(cx, split - 1);
+    c.font = font - 1 + "px " + SANS;
+    if (!continuous && stage !== 2) {
+      plane(stage, right, cy, size);
+      label("Light · W(x, y)", right, font + 1);
+    } else {
+      const points = continuous ? record.map((r, i) => [(i + 1) * DT, r.mean]) : record.map((v, i) => [i + 1, v]);
+      const estimate = continuous ? record.flatMap((r, i) => (r.estimate == null ? [] : [[(i + 1) * DT, r.estimate]])) : [];
+      const max = 1.1 * points.concat(estimate).reduce((m, [, v]) => Math.max(m, Math.abs(v)), continuous ? p.count / 2 : 1);
+      const end = Math.max(continuous ? 1 : 2, continuous ? n * DT : n);
+      label(continuous ? (p.kappa * p.efficiency ? "⟨Jz⟩  /  fit – –" : "⟨Jz⟩ · no signal") : "y · light discarded", right, font + 1);
+      trace(c, theme, [w * 0.53 + 28, 32, w * 0.44 - 28, Math.max(12, split - 72)], -max, max, [0, end], [[estimate, true], [points]]);
+      label(continuous ? "time" : "pulse", right, split - 3, theme.soft);
+    }
   }
   const box = [49, split + font + 10, w - 69, Math.max(8, bottom - split - font - 32)];
   if (continuous) {

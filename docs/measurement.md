@@ -2,12 +2,12 @@
 
 In the [lab](https://tonyxtyan.github.io/QMKit/demo/quantum-measurement/), try **Resolve two wells**. The atoms are all on the left and all on the right in superposition.
 A pulse acquires opposite phases in the two branches. Look at **Before** and **Coupled**. Where did the fringes on the sphere go?
-Press **Measure y** and compare the same pulse again. Each further press sends fresh light through the atoms left by the previous reading.
+Press **Measure y**. **Compare** aligns the atomic spheres, the optical maps and the readings for that pulse. Pick a single stage to enlarge it. Each further press sends fresh light through the atoms left by the previous reading.
 
 Try **One photon** next. The sphere turns, yet the distribution of readings tells you nothing about which well is occupied.
 A number state only acquires a phase, which cancels from its quadrature density.
 **Rewind** restores the original state and random draws. Repeat the presses to replay them. For a reproducible automatic sequence choose **Pulse train** and set the seed under advanced settings.
-Changing a preparation or coupling starts a new run. Changing the view or the optical window keeps the record.
+Changing a physical preparation, coupling or detector efficiency starts a new run. Changing the view or optical window keeps the record. In **Continuous**, the amplitude under **Set light** affects only the comparison pulse, so the clock, state and random stream continue.
 
 The two-mode setting takes inspiration from [Zhu, Mehdi, Hope and Haine (2025)](https://doi.org/10.1103/PhysRevA.111.013104)
 ([preprint](https://arxiv.org/abs/2408.17092)). Here we isolate the measurement. There is no tunnelling, interaction between atoms, thermal bath or feedback.
@@ -90,3 +90,29 @@ At $u=N\phi/2$, the displayed relative error is $1-\sin(u)/u$, zero at the origi
 At $u\geq\pi/2$ the response reaches a turning point. Distinct imbalances can give nearly identical readings, as in **Fold the phase**.
 A small error in the mean alone cannot certify Gaussian statistics or weak back action. Number states, cats and squeezed light have no coherent calibration here.
 The tests decrease the pulse duration at fixed rate and check both the density and the conditional matrices against the ideal diffusive limit.
+
+## Three different questions about one pulse
+
+**Is the mean linear?** The pole mean error above compares a position on the detector with its linear prediction. It does not measure the overlap of two distributions.
+
+**Can one reading tell the poles apart?** Suppose the atoms are all left or all right with equal prior probabilities.
+Pick whichever hypothesis makes the observed $y$ more likely. The success probability is
+$`\tfrac12\int\max(p_L(y),p_R(y))\,dy`$ in the continuum. The lab uses the two normalised grids.
+For untruncated coherent light both densities have variance $1/2$ and opposite means.
+With $\Phi$ the standard normal cumulative distribution the answer is $\Phi(2\alpha|\sin u|)$.
+In **Resolve two wells** ($N=6$, $\alpha=2$, $\phi=0.4$) this gives 99.99%.
+In **Fold the phase** ($N=8$, $\alpha=1.5$, $\phi=0.79$) it gives only 52.20%, since $u=3.16$ is close to $\pi$.
+This is a fixed binary decision task. The actual preparation and previous readings can give different priors.
+
+**How much does the unread state differ?** In **Continuous** the NOON trace distance compares two predictions after one interval for the same initial NOON state,
+even when the live preparation differs. Ignore the reading and compensate the mean atomic rotation. Write $v=N\phi$.
+For an ideal coherent pulse without a cutoff and the diffusive model, respectively, the factors multiplying the corner coherence are
+
+```math
+C=\exp[\alpha^2(\cos v-1+i(\sin v-v))],\qquad G=\exp[-\kappa s N^2/2].
+```
+
+The initial coherence is $1/2$. Only the two conjugate entries change, so the difference has eigenvalues $\pm |C-G|/2$ and trace distance $|C-G|/2$.
+Ignoring the outcome removes dependence on efficiency. For $N=12$, $\alpha=1.5$, $\kappa=0.90$ and $s=0.02$, the mean error is 4.73%.
+Yet $C=0.279355-0.130725i$ and $G=0.273624$, giving distance 0.06543.
+This measures the difference between the finite pulse and its continuous approximation on this input. It is neither the error of the diffusive solver nor a bound for every state.

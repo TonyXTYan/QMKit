@@ -23808,7 +23808,30 @@ function increment(rho, kappa, eta, random) {
   const z = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
   return Math.sqrt(eta * kappa) * (rho.n - 1 - 2 * i) * DT + Math.sqrt(DT) * z;
 }
-return { DT, DY, EDGE, pure, atoms, light, instrument, condition, pick, mean, filter, increment };
+
+// One coherent reference interval, ignoring the result. For a NOON input
+// only the corner coherence changes. Its initial value is 1/2, so the
+// eigenvalues of the difference are ± half the distance between multipliers.
+function noonDistance({ count, amplitude, kappa }) {
+  const photons = amplitude ** 2;
+  const angle = (count * Math.sqrt(kappa * DT)) / amplitude;
+  const radius = Math.exp(photons * (Math.cos(angle) - 1));
+  const residual = photons * (Math.sin(angle) - angle);
+  const weak = Math.exp((-kappa * DT * count ** 2) / 2);
+  return Math.hypot(radius * Math.cos(residual) - weak, radius * Math.sin(residual)) / 2;
+}
+
+// Best equal-prior decision between the two poles using only this detector.
+// Normalise each grid as for sampling, including ties and non-Gaussian pulses.
+function poleSuccess(meter, count) {
+  const laws = [0, count].map((i) => {
+    const density = meter.distribution(spinState.dicke(count, i));
+    const mass = density.reduce((s, x) => s + x, 0);
+    return density.map((x) => x / mass);
+  });
+  return laws[0].reduce((sum, x, i) => sum + Math.max(x, laws[1][i]), 0) / 2;
+}
+return { DT, DY, EDGE, pure, atoms, light, instrument, condition, pick, mean, filter, increment, noonDistance, poleSuccess };
 })();
 
 // demos/parts/probe-view.js
@@ -23909,12 +23932,13 @@ function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, head = 0
   const continuous = p.runMode === "continuous",
     record = f.record,
     n = record.length;
+  const compare = !continuous && p.view === "compare";
   const stage = continuous ? 0 : p.view === "before" ? 0 : p.view === "after" && n ? 2 : 1;
   c.save();
   if (head) head += 12;
   c.translate(0, head);
   const bottom = h - head - room - 7,
-    split = bottom * 0.66;
+    split = bottom * (compare ? 0.72 : 0.66);
   const size = Math.max(40, Math.min(w * 0.38, split - 58));
   const cx = w * 0.245,
     cy = split / 2 + 3;
@@ -23926,47 +23950,87 @@ function drawProbes(c, { frame: f, params: p, theme, angle, w, h, room, head = 0
     c.font = font + "px " + SANS;
     c.fillText(s, x, y);
   }
-  const ball = new Globe(angle, [cx, cy], size / 2);
-  const map = f.maps[stage];
-  if (keep.last !== map) {
-    keep.last = map;
-    keep.serial = (keep.serial ?? 0) + 1;
+  function sphere(index, x, y, diameter) {
+    const ball = new Globe(angle, [x, y], diameter / 2);
+    const map = f.maps[index];
+    const cache = (keep[index] ??= {});
+    if (cache.last !== map) {
+      cache.last = map;
+      cache.serial = (cache.serial ?? 0) + 1;
+    }
+    paint(ball, c, { map, theme, keep: (cache.skin ??= {}), key: cache.serial, gain: 1.8 });
+    ball.circles(c, theme);
+    ball.letters(
+      c,
+      theme,
+      [
+        ["x", [1, 0, 0]],
+        ["y", [0, 1, 0]],
+        ["z", [0, 0, 1], 1.08],
+      ],
+      font,
+    );
   }
-  paint(ball, c, { map, theme, keep: (keep.ball ??= {}), key: keep.serial, gain: 1.8 });
-  ball.circles(c, theme);
-  ball.letters(
-    c,
-    theme,
-    [
-      ["x", [1, 0, 0]],
-      ["y", [0, 1, 0]],
-      ["z", [0, 0, 1], 1.08],
-    ],
-    font,
-  );
-  const value = continuous ? f.mean : f.means[stage];
-  label(
-    (continuous ? "Atoms" : p.view === "after" && !n ? "Await y" : ["Before", "Coupled", "Measured"][stage]) + " · ⟨Jz⟩ " + value.toFixed(2),
-    cx,
-    font + 1,
-  );
-  label("+ W", cx - 28, split - 1, css(hues[0], theme.light ? 0.5 : 1));
-  label("− W", cx + 28, split - 1, css(hues[1], theme.light ? 0.5 : 1));
+  const titles = ["Before", "Coupled", "Measured"];
+  const signs = (x, y) => {
+    label("+ W", x - 24, y, css(hues[0], theme.light ? 0.42 : 1));
+    label("− W", x + 24, y, css(hues[1], theme.light ? 0.42 : 1));
+  };
+  function plane(index, x, y, diameter) {
+    optical(c, theme, index ? f.output : f.input, x, y, diameter, p.zoom, (keep["plane" + index] ??= {}));
+    label("x", x + diameter / 2 + 10, y + 4);
+    label("y", x - diameter / 2 + 8, y - diameter / 2 + font + 1);
+  }
   const right = w * 0.76;
-  c.font = font - 1 + "px " + SANS;
-  if (!continuous && stage !== 2) {
-    optical(c, theme, stage ? f.output : f.input, right, cy, size, p.zoom, (keep.plane ??= {}));
-    label("Light · W(x, y)", right, font + 1);
-    label("x", right + size / 2 + 12, cy + 4);
-    label("y", right - size / 2 + 9, cy - size / 2 + font + 1);
+  if (compare) {
+    // Keep each pulse stage in one column. The detector replaces the last
+    // optical map with the actual readings. All spheres share one camera.
+    const columns = n ? 3 : 2;
+    const width = w / columns;
+    const mid = (split + font) / 2;
+    const diameter = Math.max(24, Math.min(width - 35, mid - font - 1.9 * font, split - mid - 22));
+    for (let i = 0; i < columns; i++) {
+      const x = width * (i + 0.5);
+      const value = width > 208 ? " · ⟨Jz⟩ " + f.means[i].toFixed(2) : "";
+      label(titles[i] + value, x, font);
+      sphere(i, x, (font + mid) / 2, diameter);
+      const y = (mid + split - 15) / 2;
+      if (i < 2) plane(i, x + 4, y, diameter);
+      else {
+        const bound = 1.1 * record.reduce((m, v) => Math.max(m, Math.abs(v)), 1);
+        const left = width * 2 + 35;
+        const end = Math.max(2, n);
+        label("y · pulse", x + 6, mid + font);
+        trace(
+          c,
+          theme,
+          [left, mid + font + 6, w - left - 13, Math.max(10, split - mid - font - 25)],
+          -bound,
+          bound,
+          [1, end],
+          [[record.map((v, j) => [j + 1, v])]],
+        );
+      }
+    }
+    signs(width, mid + 1);
   } else {
-    const points = continuous ? record.map((r, i) => [(i + 1) * DT, r.mean]) : record.map((v, i) => [i + 1, v]);
-    const estimate = continuous ? record.flatMap((r, i) => (r.estimate == null ? [] : [[(i + 1) * DT, r.estimate]])) : [];
-    const max = 1.1 * points.concat(estimate).reduce((m, [, v]) => Math.max(m, Math.abs(v)), continuous ? p.count / 2 : 1);
-    const end = Math.max(continuous ? 1 : 2, continuous ? n * DT : n);
-    label(continuous ? "⟨Jz⟩  /  fit – –" : "y · light discarded", right, font + 1);
-    trace(c, theme, [w * 0.53 + 28, 32, w * 0.44 - 28, Math.max(12, split - 72)], -max, max, [0, end], [[estimate, true], [points]]);
-    label(continuous ? "time" : "pulse", right, split - 3, theme.soft);
+    sphere(stage, cx, cy, size);
+    const value = continuous ? f.mean : f.means[stage];
+    label((continuous ? "Atoms" : p.view === "after" && !n ? "Await y" : titles[stage]) + " · ⟨Jz⟩ " + value.toFixed(2), cx, font + 1);
+    signs(cx, split - 1);
+    c.font = font - 1 + "px " + SANS;
+    if (!continuous && stage !== 2) {
+      plane(stage, right, cy, size);
+      label("Light · W(x, y)", right, font + 1);
+    } else {
+      const points = continuous ? record.map((r, i) => [(i + 1) * DT, r.mean]) : record.map((v, i) => [i + 1, v]);
+      const estimate = continuous ? record.flatMap((r, i) => (r.estimate == null ? [] : [[(i + 1) * DT, r.estimate]])) : [];
+      const max = 1.1 * points.concat(estimate).reduce((m, [, v]) => Math.max(m, Math.abs(v)), continuous ? p.count / 2 : 1);
+      const end = Math.max(continuous ? 1 : 2, continuous ? n * DT : n);
+      label(continuous ? (p.kappa * p.efficiency ? "⟨Jz⟩  /  fit – –" : "⟨Jz⟩ · no signal") : "y · light discarded", right, font + 1);
+      trace(c, theme, [w * 0.53 + 28, 32, w * 0.44 - 28, Math.max(12, split - 72)], -max, max, [0, end], [[estimate, true], [points]]);
+      label(continuous ? "time" : "pulse", right, split - 3, theme.soft);
+    }
   }
   const box = [49, split + font + 10, w - 69, Math.max(8, bottom - split - font - 32)];
   if (continuous) {
@@ -23996,12 +24060,13 @@ const { choice, define, range, STORY } = m_demos_kit_define_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { qm } = m_demos_kit_qm_js;
 const { PlaneMap, SpinMap } = m_demos_parts_phase_space_js;
-const { atoms, light, pure, instrument, condition, pick, mean, filter, increment, DY, EDGE, DT } = m_demos_parts_probes_js;
+const { atoms, light, pure, instrument, condition, pick, mean, filter, increment, noonDistance, poleSuccess, DY, EDGE, DT } = m_demos_parts_probes_js;
 const { drawProbes } = m_demos_parts_probe_view_js;
 
 const pulses = (p) => p.runMode !== "continuous";
 const diffusive = (p) => !pulses(p);
 const views = [
+  ["compare", "Compare"],
   ["before", "Before"],
   ["coupled", "Coupled"],
   ["after", "Measured"],
@@ -24013,6 +24078,7 @@ function simulate(p, { random }) {
   const discrete = pulses(p);
   const { pulse, tail } = discrete ? light(p) : {};
   const meter = discrete ? instrument(pulse, count, phase) : null;
+  const success = discrete ? poleSuccess(meter, count) : null;
   const plane = discrete ? new PlaneMap({ reach: 6, points: 121 }) : null;
   const input = discrete ? plane.wigner(pure(pulse)) : null;
   // Keep the random stream so Rewind also works when no seed was typed.
@@ -24046,6 +24112,7 @@ function simulate(p, { random }) {
       input,
       output: plane.wigner(optical),
       density,
+      success,
       tail,
       record: record.slice(),
       purity: qm.density.purity(atom),
@@ -24062,6 +24129,11 @@ function simulate(p, { random }) {
   return {
     t: 0,
     end: discrete ? (p.runMode === "single" ? Infinity : 40) : 600,
+    // At fixed κ the reference amplitude affects only the diagnostics.
+    // A real pulse or a change in any physical setting must still restart.
+    set(_next, changed) {
+      return !discrete && changed.every((name) => name === "amplitude");
+    },
     sample() {
       shot(true);
     },
@@ -24113,7 +24185,7 @@ const it_ = define({
         ["continuous", "Continuous"],
       ],
       "single",
-      { brings: (v) => ({ view: v === "train" ? "after" : "coupled" }) },
+      { brings: (v) => ({ view: v === "train" ? "compare" : "coupled" }) },
     ),
     count: range("Atoms in both wells", [1, 16, 1], 6, { group: "wells", whole: true }),
     preparation: choice(
@@ -24149,7 +24221,7 @@ const it_ = define({
       "coherent",
       { group: "beam", when: pulses },
     ),
-    amplitude: range("Amplitude α", [0.2, 2.5, 0.1], 1.5, {
+    amplitude: range((p) => (diffusive(p) ? "Comparison α · same record" : "Amplitude α"), [0.2, 2.5, 0.1], 1.5, {
       group: "beam",
       when: (p) => diffusive(p) || ["coherent", "cat"].includes(p.probe),
       text: two,
@@ -24174,17 +24246,35 @@ const it_ = define({
     }),
   },
   presets: {
-    "Resolve two wells": { runMode: "single", preparation: "noon", count: 6, probe: "coherent", amplitude: 2, phase: 0.4, view: "coupled" },
+    "Resolve two wells": {
+      runMode: "single",
+      preparation: "noon",
+      count: 6,
+      probe: "coherent",
+      amplitude: 2,
+      levels: 32,
+      phase: 0.4,
+      view: "coupled",
+    },
     "One photon": { runMode: "single", probe: "fock", photons: 1, preparation: "spin", tilt: 90, view: "coupled" },
     "Weak monitoring": { runMode: "continuous", preparation: "spin", tilt: 90, count: 6, kappa: 0.5, efficiency: 1, amplitude: 1.5 },
-    "Fold the phase": { runMode: "single", preparation: "noon", count: 8, probe: "coherent", phase: 0.79, view: "coupled" },
+    "Fold the phase": {
+      runMode: "single",
+      preparation: "noon",
+      count: 8,
+      probe: "coherent",
+      amplitude: 1.5,
+      levels: 32,
+      phase: 0.79,
+      view: "coupled",
+    },
   },
   clock: { unit: "steps", pace: (p) => (diffusive(p) ? 20 : 0.5), step: 1 },
   still: 3,
-  thumb: { params: { runMode: "train", view: "after" }, to: 7 },
+  thumb: { params: { runMode: "train", view: "compare" }, from: 1, to: 7 },
   simulate,
   buttons: [
-    { label: "Measure y", act: "sample", main: true, when: (p) => p.runMode === "single", set: () => ({ view: "after" }) },
+    { label: "Measure y", act: "sample", main: true, when: (p) => p.runMode === "single", set: () => ({ view: "compare" }) },
     { label: "Rewind", act: "replay", play: true },
   ],
   pictures: {
@@ -24192,7 +24282,8 @@ const it_ = define({
       home: () => ({ yaw: 1.15, pitch: 0.22 }),
       low: -1.4,
       high: 1.4,
-      label: "Drag to turn the atomic Wigner sphere. Beside it are the optical Wigner map or the record. Below is the phase density or current.",
+      label:
+        "Drag to turn the atomic Wigner spheres together. Compare shows the two light maps and the record above the phase density. Continuous shows the fit and current.",
     }),
   },
   readings: (f, p) => ({
@@ -24200,8 +24291,13 @@ const it_ = define({
     mean: pulses(p) ? f.means[2] : f.mean,
     purity: f.purity,
     ...(pulses(p)
-      ? { tail: f.tail, y: f.record.at(-1) ?? null }
-      : { estimate: f.record.at(-1)?.estimate ?? null, current: f.record.at(-1)?.current ?? null, time: f.record.length * DT }),
+      ? { poleSuccess: f.success, tail: f.tail, y: f.record.at(-1) ?? null }
+      : {
+          noonDistance: noonDistance(p),
+          estimate: f.record.at(-1)?.estimate ?? null,
+          current: f.record.at(-1)?.current ?? null,
+          time: f.record.length * DT,
+        }),
   }),
   words: [
     "Light picks up a phase from the difference in populations. Drag the sphere to see the far side. Pink and green show positive and negative Wigner values, not probabilities.",
@@ -24210,16 +24306,17 @@ const it_ = define({
   tell(f, p) {
     const n = f.record.length,
       last = f.record.at(-1);
-    const common = [["Linear response at the poles", diagnostic(p)]];
+    const common = [["Pole mean error", diagnostic(p)]];
     if (diffusive(p))
       return {
         story:
-          "The sphere follows the conditional state. The running estimate treats the imbalance as fixed and ignores the prior. Amplitude only sets the comparison pulse at fixed κ.",
+          "The sphere follows the conditional state. The running estimate treats the imbalance as fixed and ignores the prior. Comparison α changes only the reference pulse. Changing κ or η starts a new record.",
         figure: [two(f.mean), "conditional ⟨Jz⟩"],
         rows: [
           ["Time", two(n * DT)],
           ["Record estimate", last?.estimate == null ? "No signal yet" : two(last.estimate)],
           ["Purity", f.purity.toFixed(4)],
+          ["NOON trace distance · 1 step", noonDistance(p).toFixed(4)],
           ...common,
         ],
       };
@@ -24227,18 +24324,23 @@ const it_ = define({
       story:
         (f.tail > 1e-5 ? "Raise the optical cutoff. " : "") +
         (n
-          ? "Compare the stages of the last pulse. The next pulse starts with the measured atoms."
+          ? "Choose a stage to enlarge it or Compare for all three. The next pulse starts with the measured atoms."
           : "Use Measure y for one reading. A pulse train repeats the measurement automatically."),
       figure: [n ? two(last) : "—", "last y · " + n + (n === 1 ? " reading" : " readings")],
       rows: [
         ["⟨Jz⟩ before → after", two(f.means[0]) + " → " + two(f.means[2])],
-        ["Atomic purity before detection", f.purity.toFixed(4)],
+        ["Purity before detection", f.purity.toFixed(4)],
+        ["Pole decision · equal priors", (100 * f.success).toFixed(2) + "%"],
         [f.tail > 1e-5 ? "Cutoff warning · omitted" : "Omitted optical weight", f.tail.toExponential(2)],
         ...common,
       ],
     };
   },
   notes: [
+    [
+      "Two separate checks",
+      "Pole decision gives the best chance of identifying left or right from a single y with equal priors. In continuous mode the trace distance compares a NOON reference after one unread coherent pulse with the diffusive prediction at the same rate, removing the mean light shift. Neither depends on the observed trajectory.",
+    ],
     ["Double well", "With N fixed, Jz = (nL − nR)/2. A pulse turns through φJz, with φ = λt and ħ = 1. There is no tunnelling or feedback."],
     [
       "Read the light",

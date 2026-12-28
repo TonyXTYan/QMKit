@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { run } from "../../../demos/index.js";
+import { run, mount, panel } from "../../../demos/index.js";
 import { randomFrom } from "../../../demos/kit/run.js";
 import { matrix } from "../../../js/qmkit.js";
 import { SpinMap, PlaneMap, oscillator, meanOver, spinState } from "../../../demos/parts/phase-space.js";
 import { atoms, condition, DY, EDGE, DT, filter, increment, instrument, light, mean, pick, pure } from "../../../demos/parts/probes.js";
+import { $, parse, run as pass, settle } from "../page.mjs";
 import { diagnostic } from "../../../demos/quantum-measurement.js";
 
 const near = (a, b, tol = 1e-10) => assert.ok(Math.abs(a - b) < tol, `${a} vs ${b} (tol ${tol})`);
@@ -201,4 +202,75 @@ test("a commuting filter composes over intervals and the clock does not change t
     assert.deepEqual(pieces.frame.record, whole.frame.record);
     assert.deepEqual(pieces.readings, whole.readings);
   }
+});
+
+test("the continuous comparison slider preserves the state, record and future draws through the panel", async () => {
+  parse('<body><div id="stage"></div><div id="settings"></div></body>');
+  const name = "quantum-measurement";
+  const params = { runMode: "continuous", kappa: 0.9, efficiency: 0.6 };
+  const seed = 137;
+  const view = mount($("stage"), name, { params, seed, buttons: true });
+  panel(view, $("settings"));
+  settle([$("stage")]);
+  await pass(6);
+  view.pause();
+  await view.seek(23);
+  view.play(); // Release the pinned time, so a restart cannot quietly seek back to it.
+  const baseline = run(name, params, { seed });
+  baseline.advance(23);
+  const change = async (param, value) => {
+    const input = $("settings").querySelector(`[data-param="${param}"]`);
+    input.value = String(value);
+    input.fire("input");
+    await view.settled();
+  };
+  const before = view.readings.noonDistance;
+  await change("amplitude", 0.4);
+  assert.equal(view.params.amplitude, 0.4);
+  assert.notEqual(view.readings.noonDistance, before);
+  assert.equal(view.t, 23);
+  assert.deepEqual(view.shown.frame, baseline.frame);
+  await view.seek(39);
+  view.play();
+  baseline.advance(16);
+  assert.deepEqual(view.shown.frame, baseline.frame);
+  await change("kappa", 0.45);
+  assert.equal(view.t, 0);
+  assert.equal(view.readings.observations, 0);
+  view.destroy();
+  const pulse = run(name, { runMode: "train" }, { seed });
+  pulse.advance(4);
+  pulse.set({ amplitude: 0.4 });
+  assert.equal(pulse.frame.record.length, 0);
+});
+
+test("small pole calibration error can coexist with a larger NOON state difference", () => {
+  const params = { runMode: "continuous", preparation: "noon", count: 12, amplitude: 1.5, kappa: 0.9, efficiency: 1 };
+  const r = run("quantum-measurement", params);
+  const phi = Math.sqrt(params.kappa * DT) / params.amplitude;
+  near(1 - Math.sin(6 * phi) / (6 * phi), 0.04731352075);
+  const initial = atoms(params);
+  const { atom } = instrument(laser(1.5, 48), 12, phi).reduce(initial);
+  const angle = 12 * phi * 1.5 ** 2;
+  const x = atom.re[12] * Math.cos(angle) + atom.im[12] * Math.sin(angle);
+  const y = atom.im[12] * Math.cos(angle) - atom.re[12] * Math.sin(angle);
+  const weak = filter(pure(initial), 0.9, 0, 0);
+  near(x, 0.13967741369);
+  near(y, -0.06536274004);
+  near(weak.re[12], 0.13681205169);
+  near(r.readings.noonDistance, Math.hypot(x - weak.re[12], y));
+  near(r.readings.noonDistance, 0.06542551555);
+  r.set({ efficiency: 0 });
+  near(r.readings.noonDistance, 0.06542551555);
+  r.set({ kappa: 0 });
+  near(r.readings.noonDistance, 0);
+});
+test("presets fix the probe amplitude and expose ambiguous pole decisions", () => {
+  const r = run("quantum-measurement");
+  r.set(r.demo.presets["Resolve two wells"]);
+  near(r.readings.poleSuccess, 0.9999035, 2e-6);
+  r.set(r.demo.presets["Fold the phase"]);
+  near(r.readings.poleSuccess, 0.522018, 1e-5);
+  r.set({ probe: "fock", photons: 1 });
+  near(r.readings.poleSuccess, 0.5);
 });

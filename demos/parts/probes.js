@@ -142,3 +142,26 @@ export function increment(rho, kappa, eta, random) {
   const z = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
   return Math.sqrt(eta * kappa) * (rho.n - 1 - 2 * i) * DT + Math.sqrt(DT) * z;
 }
+
+// One coherent reference interval, ignoring the result. For a NOON input
+// only the corner coherence changes. Its initial value is 1/2, so the
+// eigenvalues of the difference are ± half the distance between multipliers.
+export function noonDistance({ count, amplitude, kappa }) {
+  const photons = amplitude ** 2;
+  const angle = (count * Math.sqrt(kappa * DT)) / amplitude;
+  const radius = Math.exp(photons * (Math.cos(angle) - 1));
+  const residual = photons * (Math.sin(angle) - angle);
+  const weak = Math.exp((-kappa * DT * count ** 2) / 2);
+  return Math.hypot(radius * Math.cos(residual) - weak, radius * Math.sin(residual)) / 2;
+}
+
+// Best equal-prior decision between the two poles using only this detector.
+// Normalise each grid as for sampling, including ties and non-Gaussian pulses.
+export function poleSuccess(meter, count) {
+  const laws = [0, count].map((i) => {
+    const density = meter.distribution(spinState.dicke(count, i));
+    const mass = density.reduce((s, x) => s + x, 0);
+    return density.map((x) => x / mass);
+  });
+  return laws[0].reduce((sum, x, i) => sum + Math.max(x, laws[1][i]), 0) / 2;
+}

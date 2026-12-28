@@ -168,6 +168,10 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
   .split:not(.apart) .grouped { display: flex; flex-direction: column; gap: 10px; align-items: stretch; height: max(520px, calc(100svh - var(--head) - 14px)); }
   .split:not(.apart) .grouped .controls { display: flex; flex-direction: column; flex: 1 1 0; min-height: 200px; }
   .split:not(.apart) .grouped .group { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  /* A single comparison slider can be the whole tab. Keep it beside the rate and the readings. */
+  [data-demo="quantum-measurement"] .split:not(.apart) .grouped { height: auto; max-height: max(520px, calc(100svh - var(--head) - 14px)); }
+  [data-demo="quantum-measurement"] .split:not(.apart) .grouped :is(.controls, .group) { flex: 0 1 auto; }
+  [data-demo="quantum-measurement"] .split .grouped .numbers dl { font-size: 14px; }
 }
 
 /* Settings a little closer together than elsewhere, so that more of them show at once. */
