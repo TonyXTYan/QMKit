@@ -24419,6 +24419,17 @@ function simulate(p, { random }) {
     },
   };
 }
+// The usual Numbers export resimulates a time grid. Manual observations
+// cannot be inferred from settings, so export the displayed record directly.
+function recordCSV({ record }, mode) {
+  const current = mode === "continuous";
+  const heading = current ? "step,time,current,mean_current_10,conditional_Jz,estimated_Jz" : "pulse,y";
+  const rows = record.map((r, i) =>
+    current ? [i + 1, two((i + 1) * DT), r.current, r.average, r.mean, r.estimate].join(",") : [i + 1, two(r)].join(","),
+  );
+  return [heading, ...rows, ""].join("\r\n");
+}
+
 function diagnostic(p) {
   const angle = (p.count / 2) * (pulses(p) ? p.phase : Math.sqrt(p.kappa * DT) / p.amplitude);
   const error = angle ? 1 - Math.sin(angle) / angle : 0;
@@ -24551,13 +24562,55 @@ const it_ = define({
     { label: "Measure y", act: "sample", main: true, when: (p) => p.runMode === "single", set: () => ({ view: "compare" }) },
     { label: "Rewind", act: "replay", play: true },
   ],
+  tools(view, box) {
+    // Announce deliberate samples, never every stochastic clock tick.
+    box.classList.add("measurement-status");
+    box.setAttribute("role", "status");
+    const saving = box.closest(".beside")?.querySelector("details.saving");
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Save observed record (CSV)";
+    save.disabled = !view.readings.observations;
+    save.addEventListener("click", () => {
+      const { frame, params } = view.shown;
+      const csv = recordCSV(frame, params.runMode);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      link.download = "measurement-" + params.runMode + ".csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+    saving?.append(save);
+    let previous = 0;
+    view.on("frame", () => {
+      const { observations, y, mean } = view.readings;
+      save.disabled = !observations;
+      if (view.params.runMode === "single" && observations && observations !== previous) {
+        box.textContent = `Reading ${observations}. Phase quadrature ${two(y)}. Conditional mean J z ${two(mean)}.`;
+      } else if (!observations && previous) box.textContent = "";
+      previous = observations;
+    });
+    // The workbench inserts its group button after mounting this panel.
+    // Its visible name changes when expanded, so let that text name it.
+    const form = box.parentElement.querySelector(".controls");
+    if (form && box.closest(".pilot")) {
+      const observer = new MutationObserver(() => {
+        const toggle = form.querySelector(".group-controls-toggle");
+        if (!toggle) return;
+        if (toggle.getAttribute("aria-label") === "Show all control groups") toggle.removeAttribute("aria-label");
+        observer.disconnect();
+      });
+      observer.observe(form, { childList: true });
+      view.on("gone", () => observer.disconnect());
+    }
+  },
   pictures: {
     stage: canvas(drawProbes, {
       home: () => ({ yaw: 1.15, pitch: 0.22 }),
       low: -1.4,
       high: 1.4,
       label:
-        "Drag to turn the atomic Wigner spheres together. Compare shows the two light maps and the record above the phase density. Continuous shows the fit and current.",
+        "Drag or focus the plot and use arrow keys to turn the atomic Wigner spheres together. Compare shows the two light maps and the record above the phase density. Continuous shows the fit and current.",
     }),
   },
   readings: (f, p) => ({
@@ -24615,6 +24668,10 @@ const it_ = define({
   },
   notes: [
     [
+      "Keep a record",
+      "Save observed record (CSV) writes the actual readings, including manual pulses. Numbers instead simulates a fresh time grid. A settings link starts a new record. Focus the sphere and use arrow keys to rotate it.",
+    ],
+    [
       "Two estimates",
       "For each possible pulse reading y, infer the conditional mean of Jz. The bars give its probability per bin. Red marks the observed y and its estimate. Continuous mode shows a density for the running record estimate, which ignores the prior and may lie outside the spin range.",
     ],
@@ -24645,7 +24702,7 @@ const it_ = define({
     ],
   ],
 });
-return { default: it_, diagnostic };
+return { default: it_, recordCSV, diagnostic };
 })();
 
 // demos/parts/fillings.js

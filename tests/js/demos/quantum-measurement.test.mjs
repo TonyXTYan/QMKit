@@ -7,7 +7,7 @@ import { SpinMap, PlaneMap, oscillator, meanOver, spinState } from "../../../dem
 import { atoms, condition, DY, EDGE, DT, filter, increment, instrument, light, mean, pick, pure } from "../../../demos/parts/probes.js";
 import { $, parse, run as pass, settle } from "../page.mjs";
 import { times, extent } from "../../../demos/parts/probe-axes.js";
-import { diagnostic } from "../../../demos/quantum-measurement.js";
+import { diagnostic, recordCSV } from "../../../demos/quantum-measurement.js";
 
 const near = (a, b, tol = 1e-10) => assert.ok(Math.abs(a - b) < tol, `${a} vs ${b} (tol ${tol})`);
 const sum = (a) => a.reduce((s, x) => s + x, 0);
@@ -415,5 +415,25 @@ test("typeset pulse and continuous plots export at zero, one and many readings",
       assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
       assert.ok(svg.includes("<path"));
     }
+  }
+});
+
+test("observed CSV keeps manual outcomes and the full instantaneous and averaged record", () => {
+  for (const runMode of ["single", "train", "continuous"]) {
+    const r = run("quantum-measurement", { runMode, efficiency: 0 }, { seed: 17 });
+    if (runMode === "single") for (let i = 0; i < 3; i++) r.act("sample");
+    else r.advance(3);
+    const rows = recordCSV(r.frame, runMode).trim().split("\r\n");
+    assert.equal(rows.length, 4);
+    r.frame.record.forEach((value, i) => {
+      const row = rows[i + 1].split(",");
+      assert.equal(Number(row[0]), i + 1);
+      if (runMode === "continuous") {
+        assert.deepEqual(row.slice(1, 5).map(Number), [(i + 1) * DT, value.current, value.average, value.mean]);
+        assert.equal(row[5], "");
+      } else near(Number(row[1]), value);
+    });
+    r.act("replay");
+    assert.equal(recordCSV(r.frame, runMode).trim(), rows[0]);
   }
 });

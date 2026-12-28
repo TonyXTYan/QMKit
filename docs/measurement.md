@@ -13,6 +13,17 @@ The two-mode setting takes inspiration from [Zhu, Mehdi, Hope and Haine (2025)](
 ([preprint](https://arxiv.org/abs/2408.17092)). Here we isolate the measurement. There is no tunnelling, interaction between atoms, thermal bath or feedback.
 For control see [Measurement and feedback](feedback.md).
 
+## Keyboard and exports
+
+Focus the sphere and use the arrow keys to rotate it. Activate **Measure y** with Enter or Space.
+The lab announces the reading and conditional spin mean for a manual pulse. The readouts remain available when playback is paused.
+
+Choose **Save observed record (CSV)** in the saving controls to keep the actual outcomes before changing preparation or rewinding.
+Pulse rows contain the pulse index and measured quadrature. Continuous rows contain the step, time, instantaneous and averaged currents,
+conditional mean and record estimate. The estimate is blank at zero signal.
+The standard **Numbers** export instead simulates a time grid from the settings. It cannot recover manual clicks.
+A settings link starts a new record.
+
 ## What the pulse measures
 
 Use $\hbar=1$ and a chosen unit of time. With $N$ atoms, index $i$ denotes $|N-i,i\rangle$ in left and right order.

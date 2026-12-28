@@ -366,3 +366,42 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .embed footer[hidden] { display: none; }
 .embed footer a { color: var(--soft); }
 .embed footer a:hover { color: var(--ink); }
+
+/* The measurement lab has a single chart deck. When the workbench moves
+   its two toolbars outside the canvas, size the plots by their width. */
+[data-demo="quantum-measurement"] .measurement-status {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+body.pilot[data-demo="quantum-measurement"] .slide input[type="range"] { min-height: 24px; }
+[data-demo="quantum-measurement"] .stage canvas:focus-visible {
+  outline: 3px solid var(--ink); outline-offset: -3px;
+}
+@media (max-width: 999px) {
+  :root:not([data-embedded=true]) body.pilot[data-demo="quantum-measurement"] .stage.native-flow-stage > .qmkit-picture {
+    height: clamp(300px, 88vw, 480px);
+  }
+}
+@media (max-width: 650px) {
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .head { margin-bottom: 0; padding: 0; }
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .lab-toolbar { padding: 2px 8px; }
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .lab-toolbar .pilot-nav {
+    padding: 0; gap: 2px 8px; justify-content: space-between;
+  }
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .pilot-intro {
+    padding: 6px 10px 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
+  }
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .pilot-intro h1 {
+    margin: 0; font-size: 1.25rem; line-height: 1.2; flex: 1 1 10rem;
+  }
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .pilot-intro .lead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .pilot-intro .figure-toolbar {
+    margin: 0; border: 0; padding: 0; max-width: 100%;
+  }
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .native-flow-stage > .native-flow-toolbar {
+    padding: 3px 4px; justify-content: center;
+  }
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .native-flow-toolbar button { padding-inline: 6px; }
+  :root[data-layout] body.pilot[data-demo="quantum-measurement"] .demo .beside { padding: 6px 10px; }
+}
