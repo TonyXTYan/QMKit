@@ -278,6 +278,17 @@ test("every preset runs, tells what it shows, and draws in both layouts and both
   }
 });
 
+test("light that is lost wears the coherences by all it should, however hard each pulse pushes", () => {
+  // Waves that are pushed far apart turn fast against each other. Read across the push the light tells nothing, and with Gaussian light the limit is exact.
+  for (const more of [{ count: 20, preparation: "noon", rate: 15.4 }, { count: 12, rate: 20 }, { count: 12, rate: 20, probe: "squeezed", squeeze: 1.2 }]) {
+    const run = new Current(given({ runMode: "continuous", interaction: "push", angle: 0, efficiency: 0.5, pulses: 4, ...more }), { random: randomFrom(3) });
+    run.seek(0.25);
+    const f = run.frame();
+    near(f.like, 1, 1e-9, "overlap with the limit");
+    if (more.preparation) near(f.purity, 0.5, 1e-9, "a NOON state is a mixture of its two halves");
+  }
+});
+
 test("what was read is saved as it was: one line for each pulse, and nothing made up", () => {
   const p = given({ sending: "train" });
   const run = demo.simulate(p, { random: randomFrom(7) });

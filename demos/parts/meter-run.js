@@ -231,16 +231,18 @@ export class Current {
     if (eta < 1) {
       law = new Float64Array(raw.length);
       const width = sqrt((1 - eta) / 2);
-      const reach = Math.ceil((6 * width) / step);
-      for (let i = 0; i < long; i++) {
-        const [near, by] = [Math.round((long - 1) / 2), sqrt(eta)];
-        const from = max(0, Math.floor(near + (i - near - reach) / max(by, 1e-6)));
-        const to = min(long - 1, Math.ceil(near + (i - near + reach) / max(by, 1e-6)));
-        for (let a = from; a <= to; a++) {
-          const d = (outcomes[i] - by * outcomes[a]) / width;
-          const w = (exp((-d * d) / 2) * step) / (width * sqrt(2 * PI));
-          if (w < 1e-14) continue;
-          for (let m = 0; m < size; m++) law[m * long + i] += w * raw[m * long + a];
+      const reach = Math.ceil((7.5 * width) / step);
+      const [near, by] = [(long - 1) / 2, sqrt(eta)];
+      const weight = step / (width * sqrt(2 * PI));
+      for (let a = 0; a < long; a++) {
+        const to = near + (a - near) * by; // where this much light would read, but for the vacuum
+        let noise = null;
+        const from = max(0, Math.ceil(to - reach));
+        for (let m = 0; m < size; m++) {
+          const there = raw[m * long + a];
+          if (there < 1e-18) continue;
+          noise ??= Float64Array.from({ length: min(long - 1, Math.floor(to + reach)) - from + 1 }, (_, i) => weight * exp(-((((from + i - to) * step) / width) ** 2) / 2));
+          for (let i = 0, at = m * long + from; i < noise.length; i++, at++) law[at] += there * noise[i];
         }
       }
     }
@@ -347,9 +349,13 @@ export class Current {
     const { size, waves } = meter;
     const eta = p.efficiency;
     const [t, r] = [sqrt(eta), sqrt(1 - eta)];
-    const step = 0.16;
-    const reach = this.meter.outcomes.at(-1) * r + 5;
-    const n = Math.ceil(reach / step);
+    // The product of two waves turns as fast as the pushes on them differ, and by as much as the light itself holds. What turns faster than `fast` adds up to nothing,
+    // and the step is short enough for the rest not to pass for something slower.
+    const fast = 17 * meter.light.soft + 2 * meter.light.radius * r;
+    const step = min(0.16, PI / fast);
+    const push = p.interaction === "push" ? r * meter.p.phase * abs(Math.cos(meter.angle)) : 0;
+    const middle = (-r * q) / t; // where the vacuum's own wave is, and it is gone 7.5 from there
+    const n = Math.ceil(7.5 / t / step);
     const on = [];
     for (let s = 0; s < size; s++) if (rho.re[s * size + s] > 1e-12) on.push(s);
     const long = 2 * n + 1;
@@ -357,7 +363,7 @@ export class Current {
       const line = new Float64Array(2 * long);
       const v = [0, 0];
       for (let i = 0; i < long; i++) {
-        const w = (i - n) * step;
+        const w = middle + (i - n) * step;
         const vacuum = r * q + t * w; // the other way through the beam splitter
         const g = exp((-vacuum * vacuum) / 2);
         if (g < 1e-12) continue;
@@ -372,6 +378,7 @@ export class Current {
     on.forEach((a, i) => {
       for (let k = 0; k <= i; k++) {
         const b = on[k];
+        if (push * (a - b) > fast) continue;
         let [x, y] = [0, 0];
         const [f, g] = [rows[i], rows[k]];
         for (let s = 0; s < f.length; s += 2) {
