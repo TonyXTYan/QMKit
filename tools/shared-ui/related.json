@@ -1,0 +1,359 @@
+{
+  "tunnelling": [
+    "double-slit",
+    "aharonov-bohm",
+    "path-integral",
+    "bowling"
+  ],
+  "double-slit": [
+    "tunnelling",
+    "aharonov-bohm",
+    "eraser",
+    "interpretations",
+    "path-integral"
+  ],
+  "interpretations": [
+    "double-slit",
+    "collapse",
+    "eraser",
+    "bell"
+  ],
+  "path-integral": [
+    "double-slit",
+    "aharonov-bohm",
+    "tunnelling",
+    "standard-model"
+  ],
+  "aharonov-bohm": [
+    "double-slit",
+    "tunnelling",
+    "hofstadter",
+    "symmetry"
+  ],
+  "hofstadter": [
+    "aharonov-bohm",
+    "bloch-oscillations",
+    "topological-conveyor"
+  ],
+  "carpet": [
+    "eigenstates",
+    "fourier-flight",
+    "scars"
+  ],
+  "bloch-oscillations": [
+    "hofstadter",
+    "topological-conveyor",
+    "bragg"
+  ],
+  "cat": [
+    "decoherence",
+    "qubit-decoherence",
+    "jaynes-cummings",
+    "number-states"
+  ],
+  "decoherence": [
+    "qubit-decoherence",
+    "cat",
+    "density-matrix",
+    "bloch",
+    "collapse"
+  ],
+  "quantum-field": [
+    "standard-model",
+    "symmetry",
+    "number-states"
+  ],
+  "qubit-decoherence": [
+    "decoherence",
+    "bloch",
+    "density-matrix",
+    "cat",
+    "squeezing"
+  ],
+  "collapse": [
+    "decoherence",
+    "interpretations",
+    "feedback-cooling",
+    "gravity-entanglement"
+  ],
+  "hydrogen": [
+    "sculptor",
+    "periodic",
+    "starlight",
+    "perturbation"
+  ],
+  "bloch": [
+    "stern-gerlach",
+    "zeno",
+    "density-matrix",
+    "stirap-courier"
+  ],
+  "jaynes-cummings": [
+    "cat",
+    "number-states",
+    "bloch",
+    "laser"
+  ],
+  "zeno": [
+    "bloch",
+    "polarisers",
+    "feedback-cooling"
+  ],
+  "polarisers": [
+    "stern-gerlach",
+    "bell",
+    "zeno"
+  ],
+  "epr": [
+    "bell",
+    "spdc",
+    "ghost",
+    "teleportation"
+  ],
+  "bell": [
+    "epr",
+    "polarisers",
+    "spdc"
+  ],
+  "eraser": [
+    "double-slit",
+    "ghost",
+    "interpretations",
+    "bell"
+  ],
+  "ghost": [
+    "spdc",
+    "eraser",
+    "epr",
+    "hong-ou-mandel"
+  ],
+  "spdc": [
+    "hong-ou-mandel",
+    "ghost",
+    "epr",
+    "laser"
+  ],
+  "hong-ou-mandel": [
+    "spdc",
+    "hanbury-brown-twiss",
+    "ghost"
+  ],
+  "reference-frames": [
+    "gravity-entanglement",
+    "interferometer"
+  ],
+  "gravity-entanglement": [
+    "reference-frames",
+    "bell",
+    "collapse",
+    "interferometer"
+  ],
+  "grover": [
+    "shor",
+    "gate-noughts",
+    "ion-gate"
+  ],
+  "shor": [
+    "grover",
+    "ion-gate",
+    "gate-noughts"
+  ],
+  "ion-gate": [
+    "grover",
+    "squeezing",
+    "cat",
+    "gate-noughts"
+  ],
+  "hanbury-brown-twiss": [
+    "hong-ou-mandel",
+    "condensate",
+    "fermi-sea"
+  ],
+  "condensate": [
+    "fermi-sea",
+    "calm-condensate",
+    "quantum-fluid"
+  ],
+  "fermi-sea": [
+    "condensate",
+    "hanbury-brown-twiss",
+    "periodic"
+  ],
+  "calm-condensate": [
+    "feedback-cooling",
+    "condensate",
+    "squeezing"
+  ],
+  "feedback-cooling": [
+    "calm-condensate",
+    "cooling-arcade",
+    "zeno"
+  ],
+  "stern-gerlach": [
+    "polarisers",
+    "bloch",
+    "bell"
+  ],
+  "squeezing": [
+    "ion-gate",
+    "qubit-decoherence",
+    "interferometer",
+    "cat"
+  ],
+  "teleportation": [
+    "epr",
+    "bell",
+    "grover"
+  ],
+  "noether": [
+    "symmetry",
+    "universe",
+    "standard-model"
+  ],
+  "symmetry": [
+    "noether",
+    "aharonov-bohm",
+    "universe",
+    "standard-model"
+  ],
+  "standard-model": [
+    "quantum-field",
+    "universe",
+    "symmetry",
+    "path-integral"
+  ],
+  "sandbox": [
+    "tunnelling",
+    "double-slit",
+    "catch",
+    "eigenstates"
+  ],
+  "laser": [
+    "laser-amplifier",
+    "number-states",
+    "cooling-arcade",
+    "spdc"
+  ],
+  "laser-amplifier": [
+    "laser",
+    "number-states",
+    "jaynes-cummings"
+  ],
+  "universe": [
+    "standard-model",
+    "symmetry",
+    "noether"
+  ],
+  "eigenstates": [
+    "scars",
+    "carpet",
+    "hydrogen"
+  ],
+  "fourier-flight": [
+    "carpet",
+    "hanbury-brown-twiss",
+    "bragg"
+  ],
+  "bowling": [
+    "tunnelling",
+    "golf",
+    "pool"
+  ],
+  "golf": [
+    "bowling",
+    "catch",
+    "sandbox"
+  ],
+  "galton": [
+    "double-slit",
+    "decoherence",
+    "zeno"
+  ],
+  "sculptor": [
+    "hydrogen",
+    "periodic"
+  ],
+  "catch": [
+    "golf",
+    "tunnelling",
+    "sandbox"
+  ],
+  "cooling-arcade": [
+    "feedback-cooling",
+    "condensate",
+    "laser"
+  ],
+  "interferometer": [
+    "bragg",
+    "superposed-bragg",
+    "reference-frames"
+  ],
+  "stirap-courier": [
+    "bloch",
+    "topological-conveyor",
+    "zeno"
+  ],
+  "topological-conveyor": [
+    "hofstadter",
+    "bloch-oscillations",
+    "stirap-courier"
+  ],
+  "noughts": [
+    "gate-noughts",
+    "grover"
+  ],
+  "starlight": [
+    "hydrogen",
+    "periodic"
+  ],
+  "periodic": [
+    "hydrogen",
+    "sculptor",
+    "starlight",
+    "fermi-sea"
+  ],
+  "pool": [
+    "scars",
+    "bowling",
+    "decoherence"
+  ],
+  "gate-noughts": [
+    "noughts",
+    "grover",
+    "ion-gate"
+  ],
+  "density-matrix": [
+    "decoherence",
+    "qubit-decoherence",
+    "bloch"
+  ],
+  "number-states": [
+    "jaynes-cummings",
+    "cat",
+    "laser",
+    "quantum-field"
+  ],
+  "quantum-fluid": [
+    "condensate",
+    "calm-condensate"
+  ],
+  "scars": [
+    "pool",
+    "eigenstates",
+    "carpet"
+  ],
+  "bragg": [
+    "superposed-bragg",
+    "interferometer",
+    "bloch-oscillations"
+  ],
+  "superposed-bragg": [
+    "bragg",
+    "interferometer"
+  ],
+  "perturbation": [
+    "hydrogen",
+    "eigenstates",
+    "path-integral"
+  ]
+}

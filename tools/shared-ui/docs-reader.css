@@ -1,0 +1,50 @@
+/* The kit's local math face also works offline. Keep native Temml markup,
+   equation alignment, diagrams and the independent scroll areas. */
+:root {
+  --maths:"Latin Modern Math","STIX Two Math","Cambria Math",math;
+  --kit-link:var(--ink);
+}
+:root[data-layout=native] .qm-guide-index {font-family:var(--preview-font)}
+:root[data-contrast=true] {
+  --ink:#fff; --soft:#fff; --text:#fff; --strong:#fff;
+  --paper:#000; --panel:#000; --line:#fff; --mid:#fff; --edge:#fff;
+}
+.qm-guide-index .menu {overflow-wrap:anywhere}
+.qm-guide-index :is(.menu,.parts) a:focus-visible {outline-offset:-2px}
+.qm-guide-index :is(summary,button) {font-family:var(--ui-font)}
+.qm-guide-index main button {font-size:.875rem;line-height:1.25}
+.qm-guide-index pre code {font-size:.875rem}
+.qm-guide-index main :is(pre,.maths,.table) {max-width:100%}
+.qm-guide-index main :is(th,td) {overflow-wrap:normal}
+.qm-guide-index .parts ul {column-width:14rem}
+@media (hover:none) {
+  .qm-guide-index pre {padding-top:calc(2rem + 20px)}
+  .qm-guide-index main button {min-height:44px}
+}
+@media (max-width:520px) {
+  .qm-guide-index .next {flex-direction:column;gap:1rem}
+  .qm-guide-index .next a:last-child {text-align:start}
+  .qm-guide-index .next span:empty {display:none}
+  .qm-guide-index h1 {font-size:clamp(1.5rem,7vw,2rem)}
+  .qm-guide-index main h2 {font-size:1.35rem}
+}
+@media print {
+  .qm-guide-index .kit-site-nav {display:none}
+}
+/* MathML is ink, not a scrolling box: inline ascent and descent must
+   remain visible. Native display-equation wrappers own horizontal overflow;
+   doc-math-overflow adds a wrapper only when an expression exceeds measure. */
+.qm-guide-index main math {max-width:none;overflow:visible}
+.qm-guide-index main :is(.maths,.doc-math-block-scroll,.doc-math-inline-scroll) {
+  overflow-x:auto;overflow-y:hidden;padding-block:.25em;
+}
+.qm-guide-index main :is(.maths,.doc-math-block-scroll,.doc-math-inline-scroll):focus-visible {outline-offset:0}
+/* The reading-size setting applies to the complete native article and its
+   index; only the appropriate scrollers retain their independent bounds. */
+body.qm-guide-index {font-size:1rem}
+.qm-guide-index .page {min-width:0}
+.qm-guide-index main {min-width:0}
+.qm-guide-index .menu {font-size:.925rem}
+.qm-guide-index .kit-site-nav {padding:.6rem clamp(.75rem,4vw,2rem);position:sticky;top:0;background:var(--paper);z-index:10}
+@media(max-width:860px){.qm-guide-index .kit-site-nav{position:relative}}
+:root[data-layout=plain] .qm-guide-index .kit-site-nav,.qm-guide-index .kit-view-body {background:var(--paper)}

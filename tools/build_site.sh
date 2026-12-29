@@ -22,4 +22,5 @@ sha="$(git -C "$root" rev-parse --short=7 HEAD 2>/dev/null || true)"
 printf '{\n  "schema": 1,\n  "site": "QMKit",\n  "visibility": "public",\n  "previews": [\n    { "path": "./", "label": "QMKit labs", "branch": "main"%s }\n  ]\n}\n' \
   "${sha:+, \"sha\": \"$sha\"}" > "$out/previews.json"
 "$root/tools/build_docs.sh" "$out/docs"
+node "$root/tools/shared-ui/docs-reader.mjs" "$out/docs"
 mv "$out/docs/llms.txt" "$out/llms.txt" # the list of the documentation for AI agents and other programs, at the top of the site

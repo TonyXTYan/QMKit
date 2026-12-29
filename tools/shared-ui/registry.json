@@ -1,0 +1,848 @@
+{
+  "tunnelling": {
+    "example": {
+      "text": "qm.evolve2d.splitStep({ grid, V, dt, mask, A })",
+      "path": "demos/parts/sim.js",
+      "start": 37,
+      "end": 37,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "double-slit": {
+    "example": {
+      "text": "new SlitRun({ ...settings(p), gpu }, { rate: p.rate, random })",
+      "path": "demos/parts/slits.js",
+      "start": 30,
+      "end": 30,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "interpretations": {
+    "example": {
+      "text": "simulate: (p, { random }) => new Stories(p, { random }),",
+      "path": "demos/interpretations.js",
+      "start": 295,
+      "end": 295,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Settings links and settings text preserve inputs, not the accumulated detection history or a branch selected by hand. Native frame, JavaScript and TeXCast outputs can retain seed and time but not arbitrary previous actions."
+  },
+  "path-integral": {
+    "example": {
+      "text": "new RandomPaths(p, { random: chance })",
+      "path": "demos/path-integral.js",
+      "start": 44,
+      "end": 44,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "lines": "render-quality"
+    }
+  },
+  "aharonov-bohm": {
+    "example": {
+      "text": "new SlitRun({ ...settings(p), gpu }, { rate: p.rate, random })",
+      "path": "demos/parts/slits.js",
+      "start": 30,
+      "end": 30,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "hofstadter": {
+    "example": {
+      "text": "simulate: (params) => new Hofstadter(params),",
+      "path": "demos/hofstadter.js",
+      "start": 591,
+      "end": 591,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "view": "plot"
+    },
+    "note": "Hand-cut sites are not included in settings links, settings text, or native frame, JavaScript and TeXCast exports. A current-view SVG is a snapshot of the displayed lattice."
+  },
+  "carpet": {
+    "example": {
+      "text": "simulate: (params) => new CarpetRun(params),",
+      "path": "demos/carpet.js",
+      "start": 38,
+      "end": 38,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "colour": "colour"
+    },
+    "solvers": [
+      "backend",
+      "terms"
+    ]
+  },
+  "bloch-oscillations": {
+    "example": {
+      "text": "simulate: (p) => new Tilted(p),",
+      "path": "demos/bloch-oscillations.js",
+      "start": 126,
+      "end": 126,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "cat": {
+    "example": {
+      "text": "simulate: (params) => new Fading(params),",
+      "path": "demos/cat.js",
+      "start": 181,
+      "end": 181,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "solvers": [
+      "detail",
+      "backend"
+    ]
+  },
+  "decoherence": {
+    "example": {
+      "text": "simulate: (params, more) => new Noisy(params, more),",
+      "path": "demos/decoherence.js",
+      "start": 166,
+      "end": 166,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "edge": "plot",
+      "names": "overlay"
+    }
+  },
+  "quantum-field": {
+    "example": {
+      "text": "simulate: (params, more) => new Field(params, more),",
+      "path": "demos/quantum-field.js",
+      "start": 177,
+      "end": 177,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Hand-applied field pokes and the resulting interactive history are not serialized by settings links, settings text or native frame, JavaScript and TeXCast exports. A current-view SVG is a snapshot."
+  },
+  "qubit-decoherence": {
+    "example": {
+      "text": "simulate: (params) => new QubitsFading(params),",
+      "path": "demos/qubit-decoherence.js",
+      "start": 171,
+      "end": 171,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "collapse": {
+    "example": {
+      "text": "simulate: (p, { random }) => new Flights(p, { random }),",
+      "path": "demos/collapse.js",
+      "start": 190,
+      "end": 190,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "hydrogen": {
+    "example": {
+      "text": "simulate: (params) => new AtomRun(params),",
+      "path": "demos/hydrogen.js",
+      "start": 35,
+      "end": 35,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "gain": "render-quality",
+      "cut": "render-quality"
+    }
+  },
+  "bloch": {
+    "example": {
+      "text": "qm.qubit.rotate(this.v, { omega: 2 * Math.PI * rabi, delta: 2 * Math.PI * detuning, phase, t: dt })",
+      "path": "demos/parts/sim.js",
+      "start": 719,
+      "end": 719,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "jaynes-cummings": {
+    "example": {
+      "text": "simulate: (params) => new AtomAndLight(params),",
+      "path": "demos/jaynes-cummings.js",
+      "start": 315,
+      "end": 315,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "solvers": [
+      "detail",
+      "backend"
+    ]
+  },
+  "zeno": {
+    "example": {
+      "text": "simulate: (p, { random }) => new Watched(p, { random }),",
+      "path": "demos/zeno.js",
+      "start": 173,
+      "end": 173,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "polarisers": {
+    "example": {
+      "text": "simulate: (p, more) => new Bench(p, more),",
+      "path": "demos/polarisers.js",
+      "start": 341,
+      "end": 341,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "epr": {
+    "example": {
+      "text": "new Pairs(paced(p), more)",
+      "path": "demos/epr.js",
+      "start": 56,
+      "end": 56,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "bell": {
+    "example": {
+      "text": "qm.bell.chsh(this.expected)",
+      "path": "demos/parts/sim.js",
+      "start": 893,
+      "end": 893,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "eraser": {
+    "example": {
+      "text": "new EraserRun({ ...p, coherence: p.coherence / 100, later: later(p) }, { random })",
+      "path": "demos/eraser.js",
+      "start": 39,
+      "end": 39,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "ghost": {
+    "example": {
+      "text": "new GhostRun({ ...p, dark: p.dark / 100 }, more)",
+      "path": "demos/ghost.js",
+      "start": 50,
+      "end": 50,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "spdc": {
+    "example": {
+      "text": "expose(job)",
+      "path": "demos/parts/spdc.js",
+      "start": 174,
+      "end": 174,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "paint": "colour",
+      "zoom": "camera",
+      "detail": "render-quality"
+    }
+  },
+  "hong-ou-mandel": {
+    "example": {
+      "text": "simulate: (p, { random }) => new PairCount(p, { random }),",
+      "path": "demos/hong-ou-mandel.js",
+      "start": 145,
+      "end": 145,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "reference-frames": {
+    "example": {
+      "text": "simulate: (p, { random }) => (clock(p) ? new ClockRun(p) : new Frames(p, { random })),",
+      "path": "demos/reference-frames.js",
+      "start": 149,
+      "end": 149,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "gravity-entanglement": {
+    "example": {
+      "text": "simulate: (p, { random }) => new Pair(p, { random }),",
+      "path": "demos/gravity-entanglement.js",
+      "start": 137,
+      "end": 137,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "grover": {
+    "example": {
+      "text": "simulate: (p, more) => new Hunt(p, more),",
+      "path": "demos/grover.js",
+      "start": 152,
+      "end": 152,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Previous looks and the resulting measured search outcome are not included in settings links, settings text, or native frame, JavaScript and TeXCast exports. A current-view SVG is a snapshot."
+  },
+  "shor": {
+    "example": {
+      "text": "simulate: (p, more) => new Runs(p, more),",
+      "path": "demos/shor.js",
+      "start": 124,
+      "end": 124,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Previous factorisation attempts and outcomes are not included in fresh settings links or settings text. Native frame, JavaScript and TeXCast exports can retain a seed and time, but do not serialize a separate run history."
+  },
+  "ion-gate": {
+    "example": {
+      "text": "simulate: (params) => new IonGate(params),",
+      "path": "demos/ion-gate.js",
+      "start": 81,
+      "end": 81,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "hanbury-brown-twiss": {
+    "example": {
+      "text": "simulate: (p, { random }) => new Shots(p, { random }),",
+      "path": "demos/hanbury-brown-twiss.js",
+      "start": 301,
+      "end": 301,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "condensate": {
+    "example": {
+      "text": "simulate: (p, more) => new Cooling(p, more),",
+      "path": "demos/condensate.js",
+      "start": 117,
+      "end": 117,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "fermi-sea": {
+    "example": {
+      "text": "simulate: (p, more) => new Gases(p, more),",
+      "path": "demos/fermi-sea.js",
+      "start": 279,
+      "end": 279,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "calm-condensate": {
+    "example": {
+      "text": "simulate: (params, more) => new Calming(params, more),",
+      "path": "demos/calm-condensate.js",
+      "start": 317,
+      "end": 317,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "show": "visibility"
+    }
+  },
+  "feedback-cooling": {
+    "example": {
+      "text": "simulate: (params, more) => new Watching(params, more),",
+      "path": "demos/feedback-cooling.js",
+      "start": 307,
+      "end": 307,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "below": "plot",
+      "view": "camera",
+      "detail": "detail"
+    },
+    "note": "Settings start a fresh run; manual pushes and the ongoing measurement record are not reconstructed by settings links or parameter-based exports."
+  },
+  "stern-gerlach": {
+    "example": {
+      "text": "simulate: (p, more) => new Beam(p, more),",
+      "path": "demos/stern-gerlach.js",
+      "start": 327,
+      "end": 327,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "squeezing": {
+    "example": {
+      "text": "simulate: (p, tools) => new Squeezing(p, tools),",
+      "path": "demos/squeezing.js",
+      "start": 264,
+      "end": 264,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "teleportation": {
+    "example": {
+      "text": "simulate: (p, more) => new KINDS[p.send].Run(p, more),",
+      "path": "demos/teleportation.js",
+      "start": 217,
+      "end": 217,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {}
+  },
+  "noether": {
+    "example": {
+      "text": "simulate: (p) => new Rolling(p),",
+      "path": "demos/noether.js",
+      "start": 48,
+      "end": 48,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Settings start a fresh demonstration; manually moved objects, fields or live copies and the recorded motion are not reconstructed by settings links or parameter-based exports."
+  },
+  "symmetry": {
+    "example": {
+      "text": "simulate: (p) => new Lift(p),",
+      "path": "demos/symmetry.js",
+      "start": 28,
+      "end": 28,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Settings start a fresh demonstration; manually moved objects, fields or live copies and the recorded motion are not reconstructed by settings links or parameter-based exports."
+  },
+  "standard-model": {
+    "example": {
+      "text": "crossSection(reaction, E, k, { cut })",
+      "path": "demos/standard-model.js",
+      "start": 63,
+      "end": 63,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "equation": "overlay",
+      "colours": "colour"
+    }
+  },
+  "sandbox": {
+    "example": {
+      "text": "simulate: (params, { random }) => new SandboxRun(params, { random }),",
+      "path": "demos/sandbox.js",
+      "start": 302,
+      "end": 302,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Settings links and text describe parameters, not hand-painted potentials, manually thrown waves, past measurements or undo state. Native frame, JavaScript and TeXCast exports can retain a seed and time, but not replay those player actions. A current-view SVG is a snapshot."
+  },
+  "laser": {
+    "example": {
+      "text": "simulate: (p, { random }) => new Bench(p, { random }),",
+      "path": "demos/laser.js",
+      "start": 412,
+      "end": 412,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": false
+  },
+  "laser-amplifier": {
+    "example": {
+      "text": "simulate: (p, { random }) => new Lab(p, { random }),",
+      "path": "demos/laser-amplifier.js",
+      "start": 297,
+      "end": 297,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": false
+  },
+  "universe": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Universe(params, { random }),",
+      "path": "demos/universe.js",
+      "start": 442,
+      "end": 442,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "colours": "colour"
+    }
+  },
+  "eigenstates": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Box(params, { random }),",
+      "path": "demos/eigenstates.js",
+      "start": 829,
+      "end": 829,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Hand-drawn boxes, shape or potential edits and selected eigenstates or mixtures are not included in settings links, settings text, or native frame, JavaScript and TeXCast exports. A current-view SVG is a snapshot."
+  },
+  "fourier-flight": {
+    "example": {
+      "text": "simulate:p=>new FlightRun(p),",
+      "path": "demos/fourier-flight.js",
+      "start": 280,
+      "end": 280,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "zoom": "camera",
+      "spread": "camera",
+      "shade": "colour",
+      "contrast": "colour"
+    },
+    "solvers": [
+      "backend",
+      "grid",
+      "steps",
+      "detail"
+    ],
+    "note": "Hand-painted amplitude/phase and brush undo history are not included; the link starts from the selected preparation."
+  },
+  "bowling": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Game(params, { random }),",
+      "path": "demos/bowling.js",
+      "start": 475,
+      "end": 475,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "The settings link and text describe the selected parameters, not a saved game or count history. Native frame, JavaScript and TeXCast outputs can retain a seed and time, but do not serialize previous player actions or the accumulated game. A current-view SVG is a snapshot."
+  },
+  "golf": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Golf(params, { random }),",
+      "path": "demos/golf.js",
+      "start": 316,
+      "end": 316,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "The settings link and text describe the selected parameters, not a saved game or count history. Native frame, JavaScript and TeXCast outputs can retain a seed and time, but do not serialize previous player actions or the accumulated game. A current-view SVG is a snapshot."
+  },
+  "galton": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Board({ ...params, rows: round(params.rows) }, { random }),",
+      "path": "demos/galton.js",
+      "start": 297,
+      "end": 297,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "The settings link and text describe the selected parameters, not a saved game or count history. Native frame, JavaScript and TeXCast outputs can retain a seed and time, but do not serialize previous player actions or the accumulated game. A current-view SVG is a snapshot."
+  },
+  "sculptor": {
+    "example": {
+      "text": "simulate: (params) => new Sculpture(params),",
+      "path": "demos/sculptor.js",
+      "start": 179,
+      "end": 179,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "cut": "overlay",
+      "detail": "render-quality"
+    }
+  },
+  "catch": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Chase(params, { random }),",
+      "path": "demos/catch.js",
+      "start": 252,
+      "end": 252,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Settings links and text describe parameters, not trap movement, squeezing history, rounds or scores. Native frame, JavaScript and TeXCast exports can retain a seed and time, not the actual played game. A current-view SVG is a snapshot."
+  },
+  "cooling-arcade": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Rounds(params, { random }),",
+      "path": "demos/cooling-arcade.js",
+      "start": 126,
+      "end": 126,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Round settings are shared, not an active round, its live atoms or score, or records stored on this device."
+  },
+  "interferometer": {
+    "example": {
+      "text": "simulate: (params) => new Puzzle(params),",
+      "path": "demos/interferometer.js",
+      "start": 776,
+      "end": 776,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Placed pulses, puzzle progress and cleared levels are not included."
+  },
+  "stirap-courier": {
+    "example": {
+      "text": "simulate: (p) => new Courier(p),",
+      "path": "demos/stirap-courier.js",
+      "start": 130,
+      "end": 130,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Dispatched transfers, attempts, best scores and contract progress are not included."
+  },
+  "topological-conveyor": {
+    "example": {
+      "text": "simulate: (p) => new Conveyor(p),",
+      "path": "demos/topological-conveyor.js",
+      "start": 262,
+      "end": 262,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "solvers": [
+      "momenta",
+      "dt"
+    ],
+    "note": "Settings start a fresh delivery; active runs, scores and completed assignments are not included."
+  },
+  "noughts": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Noughts(params, { random }),",
+      "path": "demos/noughts.js",
+      "start": 574,
+      "end": 574,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Settings links and text describe parameters, not current marks, selected collapse, match scores or undo history. Native frame, JavaScript and TeXCast exports can retain a seed and time, not the actual played game. A current-view SVG is a snapshot."
+  },
+  "starlight": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Starlight(params, { random }),",
+      "path": "demos/starlight.js",
+      "start": 557,
+      "end": 557,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "The current star, guesses, score and round history are not included."
+  },
+  "periodic": {
+    "example": {
+      "text": "simulate: (params) => new Periodic(params),",
+      "path": "demos/periodic.js",
+      "start": 1000,
+      "end": 1000,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Placed electrons and the current round are not included. This device keeps its existing native local records."
+  },
+  "pool": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Pool(params, { random }),",
+      "path": "demos/pool.js",
+      "start": 841,
+      "end": 841,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "solvers": [
+      "beams"
+    ],
+    "note": "The settings link and text describe the selected parameters, not a saved game or count history. Native frame, JavaScript and TeXCast outputs can retain a seed and time, but do not serialize previous player actions or the accumulated game. A current-view SVG is a snapshot."
+  },
+  "gate-noughts": {
+    "example": {
+      "text": "simulate: (params, { random }) => new GateNoughts(params, { random }),",
+      "path": "demos/gate-noughts.js",
+      "start": 666,
+      "end": 666,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "preview": "overlay",
+      "names": "overlay"
+    },
+    "note": "Moves, measured board, match scores, undo history, and the current game are not included in settings links, settings text or native frame, JavaScript and TeXCast exports. A current-view SVG is a snapshot of the displayed board."
+  },
+  "density-matrix": {
+    "example": {
+      "text": "simulate: (params, { random }) => new Pulled(params, { random }),",
+      "path": "demos/density-matrix.js",
+      "start": 588,
+      "end": 588,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Settings start a fresh run; pulled entries and individual measurement outcomes are not reconstructed by settings links or parameter-based exports."
+  },
+  "number-states": {
+    "example": {
+      "text": "simulate: (params, { random }) => new LightBox(params, { random }),",
+      "path": "demos/number-states.js",
+      "start": 423,
+      "end": 423,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "The sampled photon number, measurement outcomes and guessing history are not included."
+  },
+  "quantum-fluid": {
+    "example": {
+      "text": "new Fluid({ n, dx, dt, box: side, rows: work })",
+      "path": "demos/parts/fluid-run.js",
+      "start": 119,
+      "end": 119,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "large": "plot",
+      "views": "plot",
+      "show": "colour",
+      "colours": "colour",
+      "curves": "overlay",
+      "span": "axis"
+    }
+  },
+  "scars": {
+    "example": {
+      "text": "simulate: (params) => new Scars(params),",
+      "path": "demos/scars.js",
+      "start": 490,
+      "end": 490,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {
+      "path": "overlay"
+    }
+  },
+  "bragg": {
+    "example": {
+      "text": "simulate: (p) => new Bragged(p),",
+      "path": "demos/bragg.js",
+      "start": 418,
+      "end": 418,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "solvers": [
+      "backend",
+      "grid",
+      "steps",
+      "detail"
+    ]
+  },
+  "superposed-bragg": {
+    "example": {
+      "text": "simulate: (p) => new Superposed(p),",
+      "path": "demos/superposed-bragg.js",
+      "start": 584,
+      "end": 584,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "solvers": [
+      "backend",
+      "grid",
+      "steps",
+      "detail"
+    ]
+  },
+  "perturbation": {
+    "example": {
+      "text": "simulate: (params) => new Perturbed(params),",
+      "path": "demos/perturbation.js",
+      "start": 516,
+      "end": 516,
+      "revision": "f33b0c1b81ca7e1accac5d2112fbfa56886a59ac"
+    },
+    "workbench": true,
+    "rendering": {},
+    "note": "Settings start a fresh calculation; hand-drawn potentials and edited curve histories are not reconstructed by settings links or parameter-based exports."
+  }
+}
