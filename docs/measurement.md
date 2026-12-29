@@ -34,7 +34,7 @@ With $\varphi = \lambda t$ for the strength of a pulse:
 | Phase shift by $J_x$ | $`-\lambda J_x\,b^\dagger b`$ | the same turn, for $m$ of $J_x$ |
 | Exchange | $`\lambda(J_+ b + J_- b^\dagger)`$ | gives and takes photons, one for each atom that changes wells |
 
-The first three commute with what they read. The same values come out if the measurement is done again, which is called a quantum non-demolition measurement. In the exchange $`J_z + b^\dagger b`$ stays and $J_z$ alone does not.
+The first three commute with what they read, so a pulse leaves the chances of each $m$ alone until its light is read. That is called a quantum non-demolition measurement. The readings of two weak pulses still differ, since each has the noise of its own light. What repeats is $m$ itself: once the atoms are down to one, they stay there. In the exchange $`J_z + b^\dagger b`$ stays and $J_z$ alone does not.
 
 For the first three, let $`|u_m\rangle`$ be the light once it has met atoms at $m$, and $c_m$ the amplitudes of the atoms. The two together are $`\sum_m c_m|m\rangle|u_m\rangle`$. Leaving one of them out gives
 

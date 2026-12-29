@@ -260,7 +260,7 @@ export class Current {
     this.psi = first;
     this.rho = this.pure ? null : matrixOf(first);
     this.now = chances(first);
-    this.prior = Float64Array.from(chances(first), (v) => log(max(v, 1e-300)));
+    this.prior = Float64Array.from(first.re, (x, s) => 2 * log(hypot(x, first.im[s]))); // −∞ where there are no atoms to start with, and nothing brings any there
     this.sum = 0; // of the readings, each in units of its own noise
     this.kalman = { mean: start.mean, variance: start.spread ** 2 };
     const n = p.pulses;
@@ -411,7 +411,8 @@ export class Current {
     let norm = 0;
     for (let s = 0; s < size; s++) {
       const m = j - s;
-      const r = exp((2 * a * m * sum - 2 * a * a * m * m * n + this.prior[s] * 1 - top) / 2) / max(hypot(first.re[s], first.im[s]), 1e-150);
+      if (this.prior[s] === -Infinity) continue;
+      const r = exp((this.#log(s, n) - top) / 2) / hypot(first.re[s], first.im[s]);
       const w = b * m * sum - a * b * m * m * n;
       const [c, d] = [r * Math.cos(w), r * Math.sin(w)];
       v.re[s] = first.re[s] * c - first.im[s] * d;

@@ -289,6 +289,32 @@ test("light that is lost wears the coherences by all it should, however hard eac
   }
 });
 
+test("the continuous limit is a state at every step, and has no atoms where there were none", () => {
+  const starts = [{ count: 20, preparation: "noon" }, { count: 100, preparation: "noon" }, { count: 9, preparation: "number", left: 4 }, { count: 100, preparation: "cat", tilt: 5 }, { count: 100, tilt: 0 }, { count: 60, tilt: 3 }, { count: 20 }];
+  for (const start of starts) for (const more of [{ rate: 25.266 }, { rate: 30, efficiency: 0.4 }, { rate: 30, angle: 30 }, { rate: 30, interaction: "push" }]) {
+    for (const luck of [() => 0.5, randomFrom(5)]) {
+      const run = new Current(given({ runMode: "continuous", amplitude: 2, pulses: 4, ...start, ...more }), { random: luck });
+      const size = start.count + 1;
+      for (let n = 0; n <= 4; n++) {
+        run.seek(n / 4);
+        const f = run.frame();
+        const rho = run.limitAt(n);
+        const p = Array.from({ length: size }, (_, s) => rho.re[s * (size + 1)]);
+        const words = JSON.stringify({ ...start, ...more, n });
+        near(p.reduce((a, b) => a + b, 0), 1, 1e-12, `trace ${words}`);
+        assert.ok(rho.re.every(Number.isFinite) && rho.im.every(Number.isFinite), words);
+        p.forEach((v, s) => assert.ok(v >= 0 && (v === 0 || f.prior[s] > 0), `support ${words}`));
+        for (let a = 0; a < size; a++) for (let b = 0; b < a; b++) assert.ok(rho.re[a * size + b] ** 2 + rho.im[a * size + b] ** 2 <= p[a] * p[b] * (1 + 1e-9) + 1e-300, `minors ${words}`);
+        assert.ok(f.like >= 0 && f.like <= 1 + 1e-9, `overlap ${words}`);
+        if (!n) continue;
+        const mean = p.reduce((sum, v, s) => sum + v * (start.count / 2 - s), 0);
+        near(f.lines.limit[n - 1], mean, 1e-9 * size, `mean ${words}`);
+        near(f.lines.limitSpread[n - 1], sqrt(max(p.reduce((sum, v, s) => sum + v * (start.count / 2 - s - mean) ** 2, 0), 0)), 1e-6 * size, `spread ${words}`);
+      }
+    }
+  }
+});
+
 test("what was read is saved as it was: one line for each pulse, and nothing made up", () => {
   const p = given({ sending: "train" });
   const run = demo.simulate(p, { random: randomFrom(7) });
