@@ -90,8 +90,8 @@ theorem limit_drift (L : ℂ) (t Y : ℝ) :
   have h : HasDerivAt (fun s : ℝ => L * (Y : ℂ) - (Complex.normSq L + L ^ 2) * s / 2) (-((Complex.normSq L + L ^ 2) / 2)) t := by
     have := (((Complex.ofRealCLM.hasDerivAt (x := t)).const_mul (Complex.normSq L + L ^ 2)).div_const 2).const_sub (L * (Y : ℂ))
     simpa using this
-  convert h.cexp using 1
-  simp only [limit]
+  refine h.cexp.congr_deriv ?_
+  unfold limit
   ring
 
 /-! ### Kalman's filter -/
@@ -114,7 +114,7 @@ theorem kalman_bayes {v : ℝ} (hv : 0 < v) (g z c : ℝ) : ∃ k, ∀ m : ℝ,
   ring
 
 /-- After `n` steps the variance is `1/(1/V + n g²)`, whatever was read. -/
-theorem kalman_variance {v : ℝ} (hv : 0 < v) (g : ℝ) (n : ℕ) : (sharper g)^[n] v = 1 / (1 / v + n * g ^ 2) := by
+theorem kalman_variance (v g : ℝ) (n : ℕ) : (sharper g)^[n] v = 1 / (1 / v + n * g ^ 2) := by
   induction n with
   | zero => simp
   | succ n ih =>

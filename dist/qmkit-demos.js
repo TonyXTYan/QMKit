@@ -25935,7 +25935,7 @@ function record(view, box) {
     if (count === said) return;
     if (f.mode === "pulses" && p.sending === "single" && count > said) {
       const { reading, mean, spread } = f.record.at(-1);
-      box.textContent = `Pulse ${count} read ${signed(reading, 2)}. ${spinOf(p)} is now ${signed(mean, 2)}, give or take ${two(spread)}.`;
+      box.textContent = `Pulse ${count} read ${signed(reading, p.detector === "count" ? 0 : 2)}. ${spinOf(p)} is now ${signed(mean, 2)}, give or take ${two(spread)}.`;
     } else box.textContent = "";
     said = count;
   };
