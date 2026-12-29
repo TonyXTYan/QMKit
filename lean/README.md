@@ -5,7 +5,7 @@ needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Ma
 
 ## What is proved
 
-These are the main statements about the time step, the grid, the solvers, feedback, the fluid and four labs, and gauge theories. Those about the rest of the library are in [`coverage.md`](coverage.md), and those about Feynman diagrams, from the symmetries up to the rates, in [`standard-model.md`](standard-model.md). Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
+These are the main statements about the time step, the grid, the solvers, feedback, the fluid and four labs, and gauge theories. Those about the rest of the library are in [`coverage.md`](coverage.md), and those about Feynman diagrams, from the symmetries up to the rates, in [`standard-model.md`](standard-model.md). The proofs use exact arithmetic and include error models for the search for levels and for `density.expect` in JavaScript. They use no `sorry` and no axioms beyond Lean's three standard ones.
 
 | Statement | Lean | Used by |
 |---|---|---|
@@ -132,7 +132,7 @@ These are the main statements about the time step, the grid, the solvers, feedba
 - **The code.** The theorems are about the definitions in these files. `bridge/compare.py` holds the Python, JavaScript and Rust
   code against those definitions on random inputs, and `tools/check_all.sh` runs it. That is sampling, not proof: change a
   formula in the code and it fails, but only the Lean file says what the new formula conserves.
-- **Rounding.** Real and complex numbers here are exact. The levels are the exception: there each operation may be off by a share $u$ and, where numbers underflow, by a little more, and may
+- **Rounding.** The precision bounds for `density.expect` assume finite results and the scalar rounding rule. They do not cover overflow. In the search for levels each operation may be off by a share $u$ and, where numbers underflow, by a little more, and may
   give $\pm\infty$ beyond some size. That double precision is like that is the standard's promise, and an assumption here.
 - **Rounding in the states.** `inverse_iteration` is in exact arithmetic, and says nothing where the start has no share of the wanted state. Tests hold the states against each other. Python and Julia find levels and states with LAPACK. The proofs about counting and rounding do not cover that. Those about the grid do, but for LAPACK's own rounding, because the matrix is the same.
 - **Other people's fast transforms.** The proofs are about the ones in `js/qmkit.js`. Rust uses `rustfft`, Python NumPy's, Julia FFTW and the graphics card a radix 2 of its own. That these give the same sum is tested.
@@ -218,6 +218,44 @@ These SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other
 - `teleport.py` sends qubits one by one and measures the middle of two worn pairs, from the state of all of them, and holds `register`, `swap` and `intact` against what is left. `teleport.wls` does it for three qubits in the Wolfram Language.
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
+
+## Expectation values in JavaScript
+
+[`Expectation.lean`](QMKitChecks/Expectation.lean) follows both loops of `density.expect` in [`js/qmkit.js`](../js/qmkit.js). A state vector of length $n>1$ takes $2n^2$ complex products. A density matrix takes $n^2$. A single entry always takes the matrix branch. Both take $n^2$ complex additions, counting the first addition to zero (`state_cost`, `matrix_cost`). The counts exclude indexing, conjugation and argument checks.
+
+For a state vector, let $P$ be the sum of the absolute values of the supplied amplitudes and $D$ the sum of their absolute error bounds. Suppose the supplied matrix entries have absolute value at most $M$ and error at most $E$. At each pair of indices, let $R$, $S$ and $T$ bound the absolute errors in forming the amplitude product, multiplying by the matrix entry and adding to the running total, each on its computed operands. Then `state_bound` bounds the absolute error in the expectation by
+
+```math
+M(2PD+D^2) + E(P+D)^2 + n^2(MR+S+T).
+```
+
+The state need not be normalised. With separate bounds for each entry, `state_error` and `matrix_error` give the corresponding sums for both loops.
+
+### From the precision to the error
+
+[`ExpectationRoundoff.lean`](QMKitChecks/ExpectationRoundoff.lean) starts with `Levels.Rounds`. Assume each real operation with exact result $x$ gives a finite number within $u|x|+\eta$ of it. The bound includes all four products and two sums or differences within a complex multiplication, and the two additions to the running total. For round-to-nearest binary64, use $u=2^{-53}$ and $\eta=2^{-1075}$ when the operations stay finite.
+
+Put $m=n^2$, $G=(1+2u)^m$, $r=4u+2u^2$ and $b=(6+4u)\eta$. Let $W$ be the sum of the absolute values of the terms before rounding. For a matrix these are $|\rho_{ij}||A_{ji}|$, and for a vector they are $|A_{ij}||\psi_i||\psi_j|$. The absolute errors on the supplied inputs are at most
+
+```math
+\begin{aligned}
+\text{matrix}\quad & [G(1+r)-1]W + Gm(b+2\eta),
+\\ \text{vector}\quad & [G(1+r)^2-1]W + G\left[m(b+2\eta) + b(1+r)\sum_{ij}|A_{ij}|\right].
+\end{aligned}
+```
+
+The extra term in `state_roundoff` is there because the first product can underflow before multiplication by the matrix entry. Neither this bound nor `matrix_roundoff` divides by the expectation. Use the input terms of `state_error` or `matrix_error` as well if the supplied values are uncertain.
+
+For a bound linear in the number of terms, take $k=1$ for a density matrix and $k=2$ for a state vector. When $4u(m+2k) \le 1$, `factor_linear` bounds the coefficient of $W$ by $4u(m+2k)$. In this range `matrix_linear` and `state_linear` give the simpler bounds
+
+```math
+\begin{aligned}
+\text{matrix}\quad & 4u(m+2)W + 18m\eta,
+\\ \text{vector}\quad & 4u(m+4)W + 18m\eta + 14\eta \sum_{ij}|A_{ij}|.
+\end{aligned}
+```
+
+Only the coefficients have this scaling. Both $W$ and the sum of absolute entries may grow with the size of the problem. [The comparison](bridge/expectation_roundoff.py) uses exact rational arithmetic to check the bounds on JavaScript results, including cancellation and underflow.
 
 ## Coverage
 

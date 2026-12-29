@@ -41,6 +41,8 @@ import QMKitChecks.Edges
 import QMKitChecks.Electroweak
 import QMKitChecks.Elimination
 import QMKitChecks.Errors
+import QMKitChecks.Expectation
+import QMKitChecks.ExpectationRoundoff
 import QMKitChecks.Fades
 import QMKitChecks.Feedback
 import QMKitChecks.FermiTrap
