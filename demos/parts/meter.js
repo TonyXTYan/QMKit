@@ -16,6 +16,27 @@ export const PIXEL = 0.05;
 const RADIAN = PI / 180;
 const zeros = (n) => ({ re: new Float64Array(n), im: new Float64Array(n) });
 
+/** exp(−iJx angle) on each column of a table with a row for each m: what spinState.aboutX does to one state, with the matrix worked out once. */
+function aboutX({ re, im }, size, angle) {
+  const long = re.length / size;
+  const d = qm.spin.rotation({ j: (size - 1) / 2, angle });
+  const out = zeros(re.length);
+  for (let a = 0; a < size; a++) {
+    for (let b = 0; b < size; b++) {
+      // d in the middle, and iᵇ⁻ᵃ for the turns that bring x to where y was, and back
+      const way = (b - a + 4 * size) % 4;
+      const by = d[a * size + b] * (way < 2 ? 1 : -1);
+      if (abs(by) < 1e-15) continue;
+      const [x, y, sign] = way % 2 ? [im, re, -1] : [re, im, 1];
+      for (let k = 0, i = a * long, j = b * long; k < long; k++, i++, j++) {
+        out.re[i] += sign * by * x[j];
+        out.im[i] += by * y[j];
+      }
+    }
+  }
+  return out;
+}
+
 // --- the atoms ---------------------------------------------------------------------------------------------------------------------------
 function unit(v) {
   let sum = 0;
@@ -438,14 +459,7 @@ class Pulse {
     let rows = this.joint;
     const long = rows.re.length / size;
     if (p.shift === "cancel" && turn) { // each amount of light has its own state of the atoms, and all are turned alike
-      const out = zeros(rows.re.length);
-      for (let k = 0; k < long; k++) {
-        const v = zeros(size);
-        for (let m = 0; m < size; m++) [v.re[m], v.im[m]] = [rows.re[m * long + k], rows.im[m * long + k]];
-        const w = spinState.aboutX(v, -turn);
-        for (let m = 0; m < size; m++) [out.re[m * long + k], out.im[m * long + k]] = [w.re[m], w.im[m]];
-      }
-      rows = out;
+      rows = aboutX(rows, size, -turn);
     }
     for (let a = 0; a < size; a++) {
       for (let b = 0; b <= a; b++) {

@@ -211,7 +211,7 @@ function tell(f, p) {
     figure: [last ? signed(last.reading, p.detector === "count" ? 0 : 2) : "–", last ? `reading of pulse ${record.length}` : f.sent ? "on its way" : "no pulse sent yet"],
     rows: [
       [`${J} before`, `${signed(before.mean, 2)} ± ${two(before.spread)}`],
-      [nondemolition(p) ? `${J} measured` : `${J} entangled`, nondemolition(p) ? (last ? `${signed(last.mean, 2)} ± ${two(last.spread)}` : "–") : `${signed(coupled.mean, 2)} ± ${two(coupled.spread)}`],
+      [nondemolition(p) ? `${J} after` : `${J} entangled`, nondemolition(p) ? (last ? `${signed(last.mean, 2)} ± ${two(last.spread)}` : "–") : `${signed(coupled.mean, 2)} ± ${two(coupled.spread)}`],
       ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
       ["Linear fit", f.fits?.length ? signed(f.fits.at(-1), 2) : "–"],
       ["Entangled purity", f.purity.toFixed(3)],
@@ -225,6 +225,7 @@ function said(f, p) {
   if (p.detector === "count" && p.coupling !== "push") return "A phase shift leaves the photon number alone, so counting photons says nothing about the atoms. It does say by how much the light has turned them.";
   if (!f.line) return p.probe === "fock" ? "A Fock state has no phase, so a shift of its phase cannot be seen. The reading says nothing, and the light only turns the atoms." : "At this angle the mean of the reading does not move with the atoms, so the straight line lies flat. What the reading tells, if anything, is in its shape.";
   const edge = p.phase * (p.count / 2);
+  if (!last && before.spread < 0.06) return "The atoms are at one split, a Fock state. The pulse gets one phase for all of them, so it can only confirm where they are.";
   if (!last) return f.purity > 0.98 ? "The pulse hardly notices the atoms: the map of readings is nearly level. Make it stronger, or send many." : "The pulse has met the atoms, and each split of them moved the light by its own amount. With the light left out, the ball has lost what the light could tell apart. Send the pulse to read it.";
   if (p.coupling === "phase" && edge > Math.PI / 2 && before.spread > 1) return "The phase goes so far round that different splits give the same reading. The atoms are left in several places at once.";
   if (last.spread < 0.06) return "The atoms are down to one split, a Fock state, and stay there: every further pulse finds the same.";
