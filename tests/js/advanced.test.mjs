@@ -804,3 +804,10 @@ test("the page of a WebXR scene has an advanced part, whose settings reach the s
     if (lacking) delete document.addEventListener;
   }
 });
+
+test("angles in an address are the lab's own where it has settings of those names, and the picture's otherwise", () => {
+  const own = define({ name: "own", title: "Own", params: { yaw: range("Yaw", [-180, 180, 1], 0), pitch: range("Pitch", [-90, 90, 1], 0) }, clock: {}, simulate() {}, pictures: { stage() {} } });
+  const { options } = readAddress(own, "?yaw=90&pitch=-30");
+  assert.deepEqual(options.params, { yaw: 90, pitch: -30 });
+  assert.ok(options.yaw === undefined && options.pitch === undefined);
+});

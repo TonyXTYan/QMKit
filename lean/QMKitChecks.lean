@@ -1,3 +1,4 @@
+import QMKitChecks.AdaptiveODE
 import QMKitChecks.Adiabatic
 import QMKitChecks.Amplitudes
 import QMKitChecks.Anomalies
@@ -40,6 +41,8 @@ import QMKitChecks.Edges
 import QMKitChecks.Electroweak
 import QMKitChecks.Elimination
 import QMKitChecks.Errors
+import QMKitChecks.Expectation
+import QMKitChecks.ExpectationRoundoff
 import QMKitChecks.Fades
 import QMKitChecks.Feedback
 import QMKitChecks.FermiTrap
@@ -73,6 +76,7 @@ import QMKitChecks.Grid
 import QMKitChecks.GridError
 import QMKitChecks.GridJump
 import QMKitChecks.GridState
+import QMKitChecks.HamiltonianVariation
 import QMKitChecks.Handedness
 import QMKitChecks.Harmonics
 import QMKitChecks.HiggsDecays
@@ -103,6 +107,9 @@ import QMKitChecks.Master
 import QMKitChecks.Matter
 import QMKitChecks.MeanStep
 import QMKitChecks.Meeting
+import QMKitChecks.Meter
+import QMKitChecks.MeterLimit
+import QMKitChecks.MeterSwap
 import QMKitChecks.Minimise
 import QMKitChecks.Minkowski
 import QMKitChecks.Mirrored
