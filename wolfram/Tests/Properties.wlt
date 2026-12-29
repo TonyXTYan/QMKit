@@ -351,6 +351,34 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
 
 (* A flat quantum fluid. *)
+VerificationTest[With[{p = Flatten[ConstantArray[{0, Pi/2, -Pi/2, Pi}, 3]]},
+    {FluidWorldlines[p, {2, 2, 3}]["paths"], FluidWorldlines[-p, {2, 2, 3}]["paths"]}],
+  With[{path = Table[{1/2, 1/2, t}, {t, 0, 2}]}, {{path}, {Reverse[path]}}], TestID -> "a vortex changes direction under conjugation"]
+VerificationTest[With[{loop = Flatten[Table[ArcTan[(x - 1)^2 + (t - 1)^2 - 1/2, y - 1/2], {t, 0, 2}, {y, 0, 1}, {x, 0, 2}]]},
+    FluidWorldlines[loop, {3, 2, 3}]["paths"]],
+  {{{1/2, 1/2, 1}, {1, 1/2, 1/2}, {3/2, 1/2, 1}, {1, 1/2, 3/2}, {1/2, 1/2, 1}}}, TestID -> "a pair between two empty pictures closes a loop"]
+VerificationTest[With[{pairs = Flatten[Table[ArcTan[(x - 1)^2 + t (2 - t) - 1/2, y - 1/2], {t, 0, 2}, {y, 0, 1}, {x, 0, 2}]]},
+    {FluidWorldlines[pairs, {3, 2, 3}]["paths"][[All, All, 3]], FluidWorldlines[Drop[pairs, {7, 12}], {3, 2, 2}]["paths"][[All, All, 3]]}],
+  {{{0, 1/2, 0}, {2, 3/2, 2}}, {{1, 0}, {0, 1}}}, TestID -> "missing the empty middle picture makes two pairs look like one"]
+VerificationTest[Module[{wave, lines},
+    wave = N[Flatten[Table[ArcTan[Sin[Pi (x - 1/4 + t/2)/2], Sin[Pi (y - 1/4)/2]], {t, 0, 1}, {y, 0, 3}, {x, 0, 3}]]];
+    lines = FluidWorldlines[wave, {4, 4, 2}, True];
+    {Length[lines["paths"]], First[lines["paths"]], lines["ambiguous"], lines["masked"]}],
+  {4, {{1/2, 1/2, 0}, {0, 1/2, 1/2}, {7/2, 1/2, 1}}, {}, {}}, TestID -> "a vortex passes through a periodic seam"]
+VerificationTest[With[{cube = {2, 2, 2}},
+    {FluidWorldlines[PadRight[{Pi - 10^-13}, 8], cube]["ambiguous"], FluidWorldlines[{0, 0, 0, 0, 2, -2, -2, 2}, cube]["ambiguous"],
+     Values[FluidWorldlines[PadRight[{Pi, Indeterminate}, 12], {3, 2, 2}]]}],
+  {{{0, 0, 0}}, {{0, 0, 0}}, {{}, {}, {{0, 0, 0}, {1, 0, 0}}}}, TestID -> "a half turn or four crossings leave a cell ambiguous, a missing phase masks it"]
+VerificationTest[With[{cube = {2, 2, 2}, p = ConstantArray[0, 8]},
+    {refused[FluidWorldlines[p, cube, True]], refused[FluidWorldlines[p, {2, 2, 2.}]], refused[FluidWorldlines[p, {1, 4, 2}]],
+     refused[FluidWorldlines[Rest[p], cube]], refused[FluidWorldlines[Partition[p, 4], cube]], refused[FluidWorldlines[PadRight[{Infinity}, 8], cube]],
+     refused[FluidWorldlines[PadRight[{Pi + 1/10}, 8], cube]]}],
+  ConstantArray[True, 7], TestID -> "worldlines require a sampled volume of principal phases"]
+VerificationTest[Module[{s = <|"short" -> 3, "long" -> 2|>, t = 0},
+    Do[s = FluidNextGap[s["short"], s["long"], prefer]; t += s["gap"], {prefer, {True, False, True, True, True}}];
+    {t, Values[FluidNextGap[s["short"], s["long"], True]], FluidNextGap[0, 2^32 - 1, False]["long"],
+      refused[FluidNextGap[-1, 1, False]], refused[FluidNextGap[0, 2^32, True]], refused[FluidNextGap[1, 1, 1]]}],
+  {7, {0, 0, 0}, 2^32 - 2, True, True, True}, TestID -> "both gap counts run out at the same final time for any preferences"]
 VerificationTest[refused[FluidLink[{<|"x" -> 0, "y" -> 0, "sign" -> I|>}, {}, 1]], True,
   TestID -> "a vortex sign must be plus or minus one"]
 VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c},
@@ -358,6 +386,27 @@ VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c},
     {Values[FluidLink[{a, c}, {b}, 1]], Values[FluidLink[{b}, {c, a}, 1]], FluidLink[{a}, {Join[a, <|"sign" -> -1|>]}, 1]["before"],
      Values[First[FluidLink[{a}, {Join[b, <|"x" -> -9|>]}, 1, {10, 4}]["links"]]], refused[FluidLink[{}, {}, 1, {2, 4}]]}],
   {{{}, {1, 1}, {2}}, {{}, {2}, {1, 1}}, {0}, {1, 1, 1, 0}, True}, TestID -> "vortex links need a single choice in both directions"]
+VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c, found},
+    b = {Join[a, <|"x" -> -1|>], Join[a, <|"x" -> 1|>]};
+    c = Append[b, Join[a, <|"x" -> 19/2|>]];
+    found = FluidNearest[{a}, c, 1, {10, 4}];
+    {FluidNearest[{a}, b, 1]["links"], FluidNearest[b, {a}, 1]["links"], Values[First[found["links"]]], found["before"], found["after"],
+      refused[FluidNearest[{}, {}, 1, {2, 4}]]}],
+  {{}, {}, {1, 3, -1/2, 0}, {3}, {1, 1, 1}, True}, TestID -> "nearest links drop ties at either end and keep a closer candidate across a seam"]
+VerificationTest[Module[{v, a, pair, point},
+    v[x_, y_] := <|"x" -> x, "y" -> y, "sign" -> 1|>;
+    a = {v[0., 0.]}; point = {v[1., 5.]};
+    And @@ Table[
+      And @@ Flatten[Table[
+        pair = (v @@ (scale #) &) /@ fixture[[1]];
+        Values[method[a, pair, scale fixture[[2]]]] === {{}, {2}, {1, 1}} &&
+        Values[method[pair, a, scale fixture[[2]]]] === {{}, {1, 1}, {2}},
+        {scale, {1., 2.^600, 2.^-600}}, {fixture, {{{{47, 28}, {52, 17}}, 60.}, {{{7, 6}, {9, 2}}, Sqrt[85.]}}}]] &&
+      method[a, point, Sqrt[26.]]["before"] === {1} &&
+      method[a, point, Sqrt[26.] - 2.^-50]["before"] === {0},
+      {method, {FluidLink, FluidNearest}}] &&
+    FluidNearest[a, {v[1., 2.^-26], v[1., 0.]}, 1.]["links"][[1, "j"]] == 2],
+  True, TestID -> "vortex admission rounds the root while nearest ranks the squares"]
 VerificationTest[Module[{r = FluidGas[Grid2DPeriodic[16, 16], g, n, m, h], flat, positive = {g > 0, n > 0, m > 0, h > 0, k > 0, t > 0, w > 0, a > 0}, c}, flat = FluidFlat[a, w, m, h]; c = r["speed"];
     {FullSimplify[r["healing"] c m/h, positive], FullSimplify[flat["strength"] - Sqrt[8 Pi] a/flat["thickness"], positive], FullSimplify[r["frequency", k]^2 - (c k)^2 (1 + (k r["healing"])^2/4), positive]}],
   {1, 0, 0}, TestID -> "a flat quantum fluid, as formulas"]

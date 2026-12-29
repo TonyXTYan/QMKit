@@ -5521,7 +5521,121 @@ class Loop {
     return this.#waiting.length > this.delay ? this.#waiting.shift() : new Float64Array(size);
   }
 }
+
+// Right-handed boundary walks for x−, x+, y−, y+, t−, t+. The vertex bits are x, y and t.
+const vortexFaces = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+
+/** Trace signed paths on successive phase images, with x varying fastest and NaN at undefined vertices. */
+function worldlines(phases, shape, { periodic = false } = {}) {
+  if (typeof periodic !== "boolean") throw new RangeError("periodic must be a boolean");
+  if (shape?.length !== 3 || !Array.from(shape).every((n) => Number.isSafeInteger(n) && n >= 2)) throw new RangeError("shape needs three integer lengths of at least two");
+  const [nx, ny, nt] = shape;
+  if (periodic && Math.min(nx, ny) < 3) throw new RangeError("a periodic plane needs at least three points per axis");
+  if (phases?.length !== nx * ny * nt) throw new RangeError("give one phase per vertex");
+  for (const a of phases) if (typeof a !== "number" || Math.abs(a) > PI) throw new RangeError("give principal phases in radians or NaN");
+  const edges = new Map(), incoming = new Set(), paths = [], ambiguous = [], masked = [];
+  const v = new Float64Array(8);
+  function centre(x, y, t, face) {
+    const p = [x + 0.5, y + 0.5, t + 0.5];
+    const axis = face >> 1;
+    p[axis] += (face & 1) - 0.5;
+    if (periodic && axis < 2) p[axis] %= shape[axis];
+    return p;
+  }
+  for (let t = 0; t < nt - 1; t++) for (let y = 0; y < (periodic ? ny : ny - 1); y++) for (let x = 0; x < (periodic ? nx : nx - 1); x++) {
+    let hidden = false;
+    for (let i = 0; i < 8; i++) {
+      const col = (x + (i & 1)) % nx, row = (y + ((i >> 1) & 1)) % ny;
+      v[i] = phases[col + nx * (row + ny * (t + (i >> 2)))];
+      if (Number.isNaN(v[i])) hidden = true;
+    }
+    if (hidden) {
+      masked.push([x, y, t]);
+      continue;
+    }
+    let enter = -1, exit = -1, count = 0, unsure = false;
+    for (let f = 0; f < 6; f++) {
+      const face = vortexFaces[f];
+      let winding = 0;
+      for (let i = 0; i < 4; i++) {
+        const d = v[face[(i + 1) % 4]] - v[face[i]];
+        if (Math.abs(Math.abs(d) - PI) <= 1e-12) unsure = true;
+        // Raw differences telescope. Each wrap contributes an integer.
+        winding += d < -PI ? 1 : d > PI ? -1 : 0;
+      }
+      if (winding) count++;
+      if (winding < 0) enter = f;
+      if (winding > 0) exit = f;
+    }
+    if (unsure || count > 2) ambiguous.push([x, y, t]);
+    else if (count === 2) {
+      const a = centre(x, y, t, enter), b = centre(x, y, t, exit);
+      edges.set(a.join(), [a, b]);
+      incoming.add(b.join());
+    }
+  }
+  // Open paths start where no segment arrives. What remains is a set of cycles.
+  for (const loop of [false, true]) for (const [key, [point]] of edges) {
+    if (!loop && incoming.has(key)) continue;
+    const path = [point];
+    let at = key;
+    while (edges.has(at)) {
+      const next = edges.get(at)[1];
+      edges.delete(at);
+      path.push(next);
+      at = next.join();
+    }
+    paths.push(path);
+  }
+  return { paths, ambiguous, masked };
+}
+
+function vortexLinks(before, after, { reach, period = null }, nearest) {
+  if (!(reach > 0 && Number.isFinite(reach))) throw new RangeError("reach must be finite and positive");
+  if (period !== null && (period.length !== 2 || !Array.from(period).every((v) => Number.isFinite(v) && v > 2 * reach))) {
+    throw new RangeError("period needs two finite lengths above twice the reach");
+  }
+  for (const { x, y, sign } of [...before, ...after]) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || (sign !== 1 && sign !== -1)) throw new RangeError("each vortex needs finite coordinates and sign 1 or -1");
+  }
+  const step = (d, axis) => {
+    if (period === null) return d;
+    const length = period[axis], r = d % length;
+    return Math.abs(r) > length / 2 ? r - Math.sign(r) * length : r;
+  };
+  const choices = (frame) => Array.from(frame, () => ({ count: 0, band: 2, best: Infinity, link: null }));
+  const left = choices(before), right = choices(after);
+  for (const [i, a] of before.entries()) for (const [j, b] of after.entries()) {
+    if (a.sign !== b.sign) continue;
+    const dx = step(b.x - a.x, 0), dy = step(b.y - a.y, 1);
+    // Admit by the rounded root, rank by the square. A common binary scale
+    // within each extreme range preserves equal grid distances.
+    let square = dx * dx + dy * dy;
+    const band = square < 2 ** -1022 ? -1 : square === Infinity ? 1 : 0;
+    const scale = band === 0 ? 1 : band < 0 ? 2 ** 600 : 2 ** -600;
+    if (band !== 0) {
+      const x = dx * scale, y = dy * scale;
+      square = x * x + y * y;
+    }
+    if (Math.sqrt(square) / scale <= reach) {
+      // In link all candidates tie. In nearest a later candidate can break a tie.
+      const group = nearest ? band : 0, score = nearest ? square : 0, link = { i, j, dx, dy };
+      for (const end of [left[i], right[j]]) {
+        end.count++;
+        if (group < end.band || (group === end.band && score < end.best)) {
+          end.band = group;
+          end.best = score;
+          end.link = link;
+        } else if (group === end.band && score === end.best) end.link = null;
+      }
+    }
+  }
+  const links = left.map((a) => a.link).filter((e) => e && right[e.j].link === e);
+  return { links, before: left.map((a) => a.count), after: right.map((b) => b.count) };
+}
+
 const fluid = Object.freeze({
+  worldlines,
   gas: (opts) => new Gas(opts),
   /** What a gas becomes that a trap with the angular frequency `omega` squeezes flat: `strength` is √(8π)·a/thickness, and `g` that times ħ²/m. */
   flat({ a, omega, m = 1, hbar = 1 }) {
@@ -5552,32 +5666,18 @@ const fluid = Object.freeze({
     }
     return same / vortices.length;
   },
-  /** Link vortices of the same sign within reach only when neither has another candidate. Give both lengths for a periodic grid. */
-  link(before, after, { reach, period = null }) {
-    if (!(reach > 0 && Number.isFinite(reach))) throw new RangeError("reach must be finite and positive");
-    if (period !== null && (period.length !== 2 || !Array.from(period).every((v) => Number.isFinite(v) && v > 2 * reach))) {
-      throw new RangeError("period needs two finite lengths above twice the reach");
-    }
-    for (const { x, y, sign } of [...before, ...after]) {
-      if (!Number.isFinite(x) || !Number.isFinite(y) || (sign !== 1 && sign !== -1)) throw new RangeError("each vortex needs finite coordinates and sign 1 or -1");
-    }
-    const step = (d, axis) => {
-      if (period === null) return d;
-      const length = period[axis], r = d % length;
-      return Math.abs(r) > length / 2 ? r - Math.sign(r) * length : r;
-    };
-    const left = Array(before.length).fill(0), right = Array(after.length).fill(0), singles = [];
-    for (const [i, a] of before.entries()) for (const [j, b] of after.entries()) {
-      if (a.sign !== b.sign) continue;
-      const dx = step(b.x - a.x, 0), dy = step(b.y - a.y, 1);
-      if (Math.hypot(dx, dy) <= reach) {
-        left[i]++;
-        right[j]++;
-        if (left[i] === 1) singles.push({ i, j, dx, dy });
-      }
-    }
-    return { links: singles.filter(({ i, j }) => left[i] === 1 && right[j] === 1), before: left, after: right };
+  /** Keep pairs of the same sign within reach only when neither end has another candidate. */
+  link: (before, after, options) => vortexLinks(before, after, options, false),
+  /** Spend one remaining observation interval. A gap of zero ends the block. */
+  nextGap(short, long, preferLong) {
+    for (const n of [short, long]) if (!Number.isInteger(n) || n < 0 || n >= 2 ** 32) throw new RangeError("gap counts must be unsigned 32-bit integers");
+    if (typeof preferLong !== "boolean") throw new RangeError("preferLong must be a boolean");
+    if (long && (preferLong || !short)) return { gap: 2, short, long: long - 1 };
+    if (short) return { gap: 1, short: short - 1, long };
+    return { gap: 0, short: 0, long: 0 };
   },
+  /** Keep pairs of the same sign within reach only when each is the unique nearest candidate of the other. */
+  nearest: (before, after, options) => vortexLinks(before, after, options, true),
 });
 
 // --- a free field -------------------------------------------------------------------------------------------------------------------
@@ -8937,7 +9037,7 @@ const m_rust_qmkit_wasm_js_qmkit_wasm_js = (() => {
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 19;
+const ABI = 20;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -10177,6 +10277,14 @@ function load(bytes) {
     imprint(psi, { vortices, side }) { return halves(this._ask(11, side, spots(vortices), ...this.#psi(psi))); }
     settle(psi, { V, time }) { return halves(this._ask(12, time, this.#field("V", V), ...this.#psi(psi))); }
   }
+  function vortexLinks(what, before, after, { reach, period = null }) {
+    if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
+    const v = call(OP.fluid, what, spots(before), spots(after), reach, period === null ? [0] : [1, period]);
+    const n = before.length, m = n + after.length;
+    const links = [];
+    for (let at = m; at < v.length; at += 4) links.push({ i: v[at], j: v[at + 1], dx: v[at + 2], dy: v[at + 3] });
+    return { links, before: Array.from(v.subarray(0, n)), after: Array.from(v.subarray(n, m)) };
+  }
   const fluid = Object.freeze({
     gas: (opts) => new Gas(opts),
     flat({ a, omega, m = 1, hbar = 1 }) {
@@ -10185,14 +10293,26 @@ function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
-    link(before, after, { reach, period = null }) {
-      if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
-      const v = call(OP.fluid, 16, spots(before), spots(after), reach, period === null ? [0] : [1, period]);
-      const n = before.length, m = n + after.length;
-      const links = [];
-      for (let at = m; at < v.length; at += 4) links.push({ i: v[at], j: v[at + 1], dx: v[at + 2], dy: v[at + 3] });
-      return { links, before: Array.from(v.subarray(0, n)), after: Array.from(v.subarray(n, m)) };
+    nextGap(short, long, preferLong) {
+      for (const n of [short, long]) if (!Number.isInteger(n) || n < 0 || n >= 2 ** 32) throw new RangeError("gap counts must be unsigned 32-bit integers");
+      if (typeof preferLong !== "boolean") throw new RangeError("preferLong must be a boolean");
+      const [gap, a, b] = call(OP.fluid, 19, short, long, Number(preferLong));
+      return { gap, short: a, long: b };
     },
+    worldlines(phases, shape, { periodic = false } = {}) {
+      if (shape?.length !== 3 || !Array.from(shape).every(Number.isSafeInteger)) throw new RangeError("shape needs three integer lengths");
+      if (typeof periodic !== "boolean") throw new RangeError("periodic must be a boolean");
+      if (phases?.length !== shape[0] * shape[1] * shape[2]) throw new RangeError("give one phase per vertex");
+      for (const v of phases) if (typeof v !== "number") throw new RangeError("phases must be a flat list of numbers");
+      const v = call(OP.fluid, 17, shape, Number(periodic), phases);
+      let at = 2;
+      const triples = (n) => Array.from({ length: n }, () => [v[at++], v[at++], v[at++]]);
+      const ambiguous = triples(v[0]), masked = triples(v[1]), paths = [];
+      while (at < v.length) paths.push(triples(v[at++]));
+      return { paths, ambiguous, masked };
+    },
+    link: (before, after, options) => vortexLinks(16, before, after, options),
+    nearest: (before, after, options) => vortexLinks(18, before, after, options),
   });
 
   // --- number states ---

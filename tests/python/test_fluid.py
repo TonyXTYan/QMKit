@@ -282,6 +282,82 @@ def test_vortices_come_in_pairs_on_a_closed_sheet(qm):
         assert [v for v in found if v["x"] <= g.x[15]] == gas.vortices(smooth(g, seed, 2.0, 3) - 1, left)
 
 
+def test_worldlines_distinguish_a_pair_returning_from_a_pair_that_stayed(qm):
+    # x² − t² + 0.4 + i y vanishes at two points, then nowhere, then at two points again.
+    phases = [np.angle(x*x - t*t + .4 + 1j*y) for t in (-1, 0, 1) for y in (-.5, .5) for x in (-1, 0, 1)]
+    trace = qm.fluid.worldlines
+    assert trace(phases, (3, 2, 3)) == dict(ambiguous=[], masked=[], paths=[
+        [[1.5, .5, 0], [1, .5, .5], [.5, .5, 0]],
+        [[.5, .5, 2], [1, .5, 1.5], [1.5, .5, 2]],
+    ])
+    # Removing the middle frame leaves two apparently persistent vortices of opposite signs.
+    assert trace(phases[:6] + phases[-6:], (3, 2, 2))["paths"] == [
+        [[.5, .5, 1], [.5, .5, 0]], [[1.5, .5, 0], [1.5, .5, 1]],
+    ]
+    circle = [np.angle(x*x + t*t - .4 + 1j*y) for t in (-1, 0, 1) for y in (-.5, .5) for x in (-1, 0, 1)]
+    assert trace(circle, (3, 2, 3))["paths"] == [[[.5, .5, 1], [1, .5, .5], [1.5, .5, 1], [1, .5, 1.5], [.5, .5, 1]]]
+    assert trace(circle[:6] + circle[-6:], (3, 2, 2))["paths"] == []
+
+
+def test_worldlines_follow_the_zeros_of_an_exact_free_schrodinger_wave(qm):
+    # In units m = ħ = 1, the two standing waves have energy k²/2. A boost by k
+    # translates both by kt and adds another k²/2 to their common phase rate.
+    n, length, frames = 32, 8, 13
+    dx, k = length/n, 2*np.pi/length
+    y, x = np.mgrid[:n, :n]*dx
+    t = np.arange(frames)[:, None, None]*dx/(2*k)
+    psi = np.exp(1j*(k*x - k*k*t)) * (np.sin(k*(x + 1.25*dx - k*t)) + 1j*np.sin(k*(y - .25*dx)))
+    result = qm.fluid.worldlines(np.angle(psi).ravel(), (n, n, frames), periodic=True)
+    assert result["ambiguous"] == result["masked"] == []
+    assert len(result["paths"]) == 4
+    # The two sine zeros on each axis yield four paths. On each plane the
+    # containing square is known, including when x crosses the periodic seam.
+    crossings = set()
+    for path in result["paths"]:
+        sign = np.sign(path[-1][2] - path[0][2])
+        points = [(x, y, t) for x, y, t in path if float(t).is_integer()]
+        assert len(points) == frames
+        crossings.update((x, y, t, sign) for x, y, t in points)
+    assert crossings == {
+        (math.floor((-1.25 + i*n/2 + t/2) % n) + .5, j*n/2 + .5, t, (-1)**(i+j))
+        for i in range(2) for j in range(2) for t in range(frames)
+    }
+
+
+def test_worldlines_cross_a_periodic_seam_without_splitting_or_wrapping_time(qm):
+    x = np.arange(8)
+    psi = [np.sin(2*np.pi*(x-s)/8) + 1j*np.sin(2*np.pi*(x[:, None]-.5)/8) for s in (-.5, .5, 1.5)]
+    result = qm.fluid.worldlines(np.angle(psi).ravel(), [8, 8, 3], periodic=True)
+    assert result["ambiguous"] == result["masked"] == []
+    paths = result["paths"]
+    assert len(paths) == 4 and all(len(path) == 5 for path in paths)
+    assert paths[0] == [[7.5, .5, 0], [0, .5, .5], [.5, .5, 1], [1, .5, 1.5], [1.5, .5, 2]]
+    assert [p[-1][2]-p[0][2] for p in paths] == [2, 2, -2, -2]
+
+
+def test_worldlines_stop_at_masks_half_turns_and_multiple_crossings(qm):
+    trace = qm.fluid.worldlines
+    plane = [0, 1.4, -1.4, 3]
+    result = trace(plane*2 + [np.nan, math.pi, 0, 0] + plane*2, (2, 2, 5))
+    assert result == dict(ambiguous=[], masked=[[0, 0, 1], [0, 0, 2]], paths=[
+        [[.5, .5, 0], [.5, .5, 1]], [[.5, .5, 3], [.5, .5, 4]],
+    ])
+    # Three entrances and three exits, with no half turn anywhere on the cube.
+    six = np.array([0, 0, 1, -2, -2, 2, 1, -1]) * (2*math.pi/5)
+    for phases in ([0]*7 + [math.pi - 5e-13], plane + [-v for v in plane], six):
+        assert trace(phases, (2, 2, 2)) == dict(paths=[], masked=[], ambiguous=[[0, 0, 0]])
+    assert trace([0]*7 + [math.pi - 2e-12], (2, 2, 2))["ambiguous"] == []
+    for bad in (math.inf, -3.15, None, 1j, "1"):
+        with pytest.raises(ValueError):
+            trace([0]*7 + [bad], (2, 2, 2))
+    for shape in (None, (2, 2), (4, 2, 1), (3, 2, 2), (2., 2, 2)):
+        with pytest.raises(ValueError):
+            trace(plane*2, shape)
+    for periodic in (True, 1):
+        with pytest.raises(ValueError):
+            trace(plane*2, (2, 2, 2), periodic)
+
+
 def test_link_follows_zeros_of_a_translated_periodic_wave(qm):
     g = qm.Grid2D.periodic((32, 32), (8, 16))
     gas = qm.fluid.gas(g)
@@ -328,15 +404,105 @@ def test_link_stops_at_ambiguous_and_missing_detections(qm):
     assert link([dict(a, x=20)], [b], 1, (10, 3))["links"] == link([a], [b], 1)["links"]
 
 
-def test_link_refuses_invalid_signs_positions_and_half_turns(qm):
+def test_next_gap_spends_the_same_budget_at_different_times(qm):
+    for a, b, expected in [(True, False, [0, 2, 3, 4]), (False, True, [0, 1, 3, 4]), (False, False, [0, 1, 2, 4])]:
+        state = dict(short=2, long=1)
+        times = [0]
+        for preference in [a, b, False]:
+            state = qm.fluid.next_gap(**state, prefer_long=preference)
+            times.append(times[-1] + state.pop("gap"))
+        assert times == expected
+        assert qm.fluid.next_gap(**state, prefer_long=True) == dict(gap=0, short=0, long=0)
+    assert qm.fluid.next_gap(2**32 - 1, np.uint32(1), np.bool_(False)) == dict(gap=1, short=2**32 - 2, long=1)
+    for bad in [-1, 0.5, True, 2**32, "1"]:
+        with pytest.raises(ValueError):
+            qm.fluid.next_gap(1, bad, True)
+        with pytest.raises(ValueError):
+            qm.fluid.next_gap(bad, 0, False)
+    with pytest.raises(ValueError):
+        qm.fluid.next_gap(1, 1, 1)
+
+
+def test_extra_picture_can_lose_a_link_when_measurement_error_allows_a_tie(qm):
+    # Two stationary cores at 1 and 5, each localised to within one unit.
+    frames = [[dict(x=x, y=0, sign=1) for x in xs] for xs in [(0, 6), (2, 4), (0, 4)]]
+
+    def follow(rule, short, long):
+        i = t = 0
+        while short or long:
+            step = qm.fluid.next_gap(short, long, True)
+            u = t + step["gap"]
+            partner = {e["i"]: e["j"] for e in rule(frames[t], frames[u], 2)["links"]}
+            if i not in partner:
+                return None
+            i, t = partner[i], u
+            short, long = step["short"], step["long"]
+        return i
+
+    for rule in [qm.fluid.link, qm.fluid.nearest]:
+        assert follow(rule, 0, 1) == 0
+        assert follow(rule, 2, 0) is None
+
+
+def test_nearest_rejects_ties_on_either_end_and_keeps_all_counts(qm):
+    nearest = qm.fluid.nearest
+    a = dict(x=0, y=0, sign=1)
+    b, c = dict(a, x=1), dict(a, x=-1)
+    assert nearest([a], [b, c], 1) == dict(links=[], before=[2], after=[1, 1])
+    assert nearest([a, a], [b], 1) == dict(links=[], before=[1, 1], after=[2])
+    # A later, closer row can break an earlier tie. A later tie can also erase a winner.
+    p = dict(a, x=0.25)
+    assert nearest([b, c, p], [a], 1) == dict(links=[dict(i=2, j=0, dx=-0.25, dy=0)], before=[1]*3, after=[3])
+    assert nearest([b, p, p], [a], 1)["links"] == []
+    # The first row ties but still blocks a more distant row in the first column.
+    assert nearest([a, dict(a, x=2.5)], [b, c], 1.5)["links"] == []
+    assert nearest([a], [dict(a, sign=-1), b], 1)["links"] == [dict(i=0, j=1, dx=1, dy=0)]
+    assert nearest([], [b], 1) == dict(links=[], before=[], after=[0])
+    assert nearest([b], [], 1) == dict(links=[], before=[0], after=[])
+
+
+def test_sampling_a_separated_noisy_cohort_preserves_identities(qm):
+    # Three persistent labels. True spacing 8, speed 1, localisation error at
+    # most 1/4, largest gap 3. Thus every allowed search radius is below 4.
+    def frame(t):
+        points = [dict(x=(23 + 8*i + t + (-1)**(i+t)/4) % 24, y=0, sign=1) for i in range(3)]
+        return points[t % 3:] + points[:t % 3]
+
+    for match in [qm.fluid.link, qm.fluid.nearest]:
+        for schedule in [range(13), (0, 3, 6, 9, 12), (0, 1, 4, 6, 9, 10, 12)]:
+            ids = list(range(3))
+            for t, u in zip(schedule, schedule[1:]):
+                r = match(frame(t), frame(u), u - t + 0.5, (24, 12))
+                assert r["before"] == r["after"] == [1]*3
+                ids = [r["links"][k]["j"] for k in ids]
+                assert ids == [(i-u) % 3 for i in range(3)]
+
+
+def test_nearest_can_swap_tracks_and_cannot_certify_survival(qm):
+    # Two positive cores rotate half a turn in four steps. Sparse pictures
+    # have identical sets of positions, with the physical labels exchanged.
+    path = [(4, 0), (3, 3), (0, 4), (-3, 3), (-4, 0)]
+    frames = [[dict(x=x*s, y=y*s, sign=1) for s in (1, -1)] for x, y in path]
+    for a, b in zip(frames, frames[1:]):
+        assert [(e["i"], e["j"]) for e in qm.fluid.nearest(a, b, 3.5)["links"]] == [(0, 0), (1, 1)]
+    direct = qm.fluid.nearest(frames[0], frames[-1], 14)
+    assert [(e["i"], e["j"]) for e in direct["links"]] == [(0, 1), (1, 0)]
+    assert qm.fluid.link(frames[0], frames[-1], 14)["links"] == []
+    # A missing intermediate frame breaks both chains, even at zero endpoint distance.
+    assert qm.fluid.nearest(frames[0], [], 3.5)["links"] == []
+
+
+@pytest.mark.parametrize("method", ["link", "nearest"])
+def test_link_refuses_invalid_signs_positions_and_half_turns(qm, method):
+    link = getattr(qm.fluid, method)
     for bad in [dict(x=1, y=2, sign=0), dict(x=np.nan, y=2, sign=1), dict(x=1, y=np.inf, sign=-1)]:
         with pytest.raises(ValueError):
-            qm.fluid.link([bad], [], 1)
+            link([bad], [], 1)
         with pytest.raises(ValueError):
-            qm.fluid.link([], [bad], 1)
+            link([], [bad], 1)
     for reach, period in [(0, None), (-1, None), (np.inf, None), (np.nan, None), (1, (2, 4)), (1, (4, -3)), (1, (4, np.inf)), (1, (4,))]:
         with pytest.raises(ValueError):
-            qm.fluid.link([], [], reach, period)
+            link([], [], reach, period)
 
 
 def test_vortices_put_in_a_box_are_found_there_and_flow_along_its_walls(qm):

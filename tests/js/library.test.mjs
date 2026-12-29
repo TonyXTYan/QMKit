@@ -124,8 +124,15 @@ function watched(qm, name, p) {
 function ofFluid(qm, name, p) {
   const [head, more] = name.split(".");
   if (head === "flat") return qm.fluid.flat(p)[more];
-  if (head === "link") {
-    const { links } = qm.fluid.link(p.before, p.after, p);
+  if (head === "worldlines") {
+    const result = qm.fluid.worldlines(p.phases, p.shape, p);
+    if (more === "points") return result.paths.reduce((n, path) => n + path.length, 0);
+    if (more === "dt") return result.paths.reduce((dt, path) => dt + path.at(-1)[2] - path[0][2], 0);
+    return result[more].length;
+  }
+  if (head === "next_gap") return qm.fluid.nextGap(p.short, p.long, p.prefer_long)[more];
+  if (head === "link" || head === "nearest") {
+    const { links } = qm.fluid[head](p.before, p.after, p);
     return more === "count" ? links.length : links[0][more];
   }
   const n = p.psi ? [p.psi.re.length, p.psi.re[0].length] : p.n ?? [8, 4];
@@ -1739,6 +1746,37 @@ for (const name of wanted) {
     }
   });
 
+  test(`${name}: vortex worldlines resolve a transient pair when the middle frame is kept`, () => {
+    const { worldlines } = qm.fluid;
+    const circle = [-1, 0, 1].flatMap(t => [-0.5, 0.5].flatMap(y => [-1, 0, 1].map(x => Math.atan2(y, x*x + t*t - 0.4))));
+    assert.deepEqual(worldlines(circle, [3, 2, 3]), { ambiguous: [], masked: [], paths: [
+      [[0.5, 0.5, 1], [1, 0.5, 0.5], [1.5, 0.5, 1], [1, 0.5, 1.5], [0.5, 0.5, 1]],
+    ] });
+    assert.deepEqual(worldlines([...circle.slice(0, 6), ...circle.slice(-6)], [3, 2, 2]).paths, []);
+    const seam = Float64Array.from({ length: 8 * 8 * 3 }, (_, i) =>
+      Math.atan2(Math.sin(Math.PI * ((i >> 3) % 8 - 0.5) / 4), Math.sin(Math.PI * (i % 8 - (i >> 6) + 0.5) / 4)));
+    const { paths, ambiguous, masked } = worldlines(seam, [8, 8, 3], { periodic: true });
+    assert.deepEqual([ambiguous, masked], [[], []]);
+    assert.deepEqual(paths[0], [[7.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0.5, 1], [1, 0.5, 1.5], [1.5, 0.5, 2]]);
+    assert.deepEqual(paths.map(p => p.at(-1)[2] - p[0][2]), [2, 2, -2, -2]);
+  });
+
+  test(`${name}: worldlines leave uncertain cells open and reject malformed grids`, () => {
+    const { worldlines } = qm.fluid, plane = [0, 1.4, -1.4, 3], shape = [2, 2, 2];
+    const result = worldlines([...plane, ...plane, NaN, Math.PI, 0, 0, ...plane, ...plane], [2, 2, 5]);
+    assert.deepEqual(result, { ambiguous: [], masked: [[0, 0, 1], [0, 0, 2]], paths: [
+      [[0.5, 0.5, 0], [0.5, 0.5, 1]], [[0.5, 0.5, 3], [0.5, 0.5, 4]],
+    ] });
+    const seven = Array(7).fill(0);
+    for (const phases of [[...seven, Math.PI - 5e-13], [...plane, ...plane.map(x => -x)]]) {
+      assert.deepEqual(worldlines(phases, shape), { paths: [], masked: [], ambiguous: [[0, 0, 0]] });
+    }
+    assert.deepEqual(worldlines([...seven, Math.PI - 2e-12], shape).ambiguous, []);
+    for (const bad of [Infinity, -3.15, null, "1"]) assert.throws(() => worldlines([...seven, bad], shape), RangeError);
+    for (const bad of [null, [2, 2], [4, 2, 1], [3, 2, 2], [2.5, 2, 2]]) assert.throws(() => worldlines([...plane, ...plane], bad), RangeError);
+    for (const periodic of [true, 1]) assert.throws(() => worldlines([...plane, ...plane], shape, { periodic }), RangeError);
+  });
+
   test(`${name}: vortex links need a single choice in both directions`, () => {
     const { link } = qm.fluid, a = { x: 0, y: 0, sign: 1 }, b = { ...a, x: 1 }, c = { ...a, x: 1.25 };
     assert.deepEqual(link([a, c], [b], { reach: 1 }), { links: [], before: [1, 1], after: [2] });
@@ -1749,6 +1787,40 @@ for (const name of wanted) {
     for (const period of [[2, 4], [5, -1], [6], [4, Infinity]]) assert.throws(() => link([], [], { reach: 1, period }), RangeError);
     for (const v of [{ ...a, sign: 0 }, { ...a, y: NaN }]) assert.throws(() => link([], [v], { reach: 1 }), RangeError);
     for (const reach of [0, -1, NaN, Infinity]) assert.throws(() => link([], [], { reach }), RangeError);
+  });
+
+  test(`${name}: choosing gaps uses exactly the available intervals`, () => {
+    const { nextGap } = qm.fluid;
+    let short = 3, long = 2, time = 0;
+    for (const prefer of [false, true, true, true, true]) {
+      const step = nextGap(short, long, prefer);
+      time += step.gap;
+      ({ short, long } = step);
+      assert.equal(time + short + 2 * long, 7);
+    }
+    assert.equal(time, 7);
+    assert.deepEqual(nextGap(short, long, false), { gap: 0, short: 0, long: 0 });
+    assert.deepEqual(nextGap(0, 2 ** 32 - 1, false), { gap: 2, short: 0, long: 2 ** 32 - 2 });
+    for (const bad of [-1, 0.5, true, 2 ** 32, "1"]) assert.throws(() => nextGap(bad, 1, false), RangeError);
+    assert.throws(() => nextGap(1, 1, 1), RangeError);
+  });
+
+  test(`${name}: nearest requires strict minima at both ends, including across a seam`, () => {
+    const { nearest } = qm.fluid, a = { x: 0, y: 0, sign: 1 }, b = { ...a, x: 1 }, c = { ...a, x: 9 };
+    const opts = { reach: 1, period: [10, 4] };
+    assert.deepEqual(nearest([a], [b, c], opts), { links: [], before: [2], after: [1, 1] });
+    assert.deepEqual(nearest([b, c], [a], opts), { links: [], before: [1, 1], after: [2] });
+    // Both squared distances are 85, even if a scaled hypot rounds them differently.
+    assert.deepEqual(nearest([a], [{ ...a, x: 7, y: 6 }, { ...a, x: 9, y: 2 }], { reach: 10 }).links, []);
+    const p = { ...a, x: 9.75 };
+    assert.deepEqual(nearest([b, c, p], [a], opts), {
+      links: [{ i: 2, j: 0, dx: 0.25, dy: 0 }], before: [1, 1, 1], after: [3],
+    });
+    assert.deepEqual(nearest([p, b, p], [a], opts).links, []);
+    assert.deepEqual(nearest([a], [{ ...a, sign: -1 }, b], opts).links, [{ i: 0, j: 1, dx: 1, dy: 0 }]);
+    assert.deepEqual(nearest([], [a], opts), { links: [], before: [], after: [0] });
+    assert.throws(() => nearest([a], [{ ...b, sign: 0 }], opts), RangeError);
+    assert.throws(() => nearest([], [], { reach: 2, period: [10, 4] }), RangeError);
   });
 
   test(`${name}: a Bogoliubov mode carries the density response of a uniform gas`, () => {

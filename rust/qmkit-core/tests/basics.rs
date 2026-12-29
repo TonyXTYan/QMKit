@@ -121,6 +121,133 @@ fn evolve2d_is_exact_for_a_free_packet() {
 }
 
 #[test]
+fn gaps_end_at_the_same_time_for_all_orders() {
+    for bits in 0..32 {
+        let (mut short, mut long, mut time) = (3, 2, 0);
+        for i in 0..5 {
+            let step = fluid::next_gap(short, long, bits & (1 << i) != 0);
+            time += step.gap;
+            (short, long) = (step.short, step.long);
+            assert_eq!(time + short + 2 * long, 7);
+            assert_eq!(short + long, 4 - i);
+        }
+        assert_eq!(time, 7);
+        assert_eq!(fluid::next_gap(short, long, true).gap, 0);
+    }
+    assert_eq!(fluid::next_gap(0, u32::MAX, false).long, u32::MAX - 1);
+}
+
+#[test]
+fn vortex_links_need_a_unique_nearest_candidate_in_both_directions() {
+    let at = |x| fluid::Vortex { x, y: 0., sign: 1 };
+    let (a, b) = ([at(0.)], [at(-1.), at(1.)]);
+    assert!(fluid::nearest(&a, &b, 1., None).unwrap().links.is_empty());
+    assert!(fluid::nearest(&b, &a, 1., None).unwrap().links.is_empty());
+    let c = [b[0], b[1], at(9.5)];
+    let box_size = Some([10., 4.]);
+    let found = fluid::nearest(&a, &c, 1., box_size).unwrap();
+    assert_eq!(found.before, [3]);
+    assert_eq!(found.after, [1, 1, 1]);
+    assert_eq!(
+        found.links,
+        [fluid::Link {
+            i: 0,
+            j: 2,
+            dx: -0.5,
+            dy: 0.
+        }]
+    );
+    assert!(fluid::link(&a, &c, 1., box_size).unwrap().links.is_empty());
+}
+
+#[test]
+fn phase_winding_orients_paths_and_stops_at_a_mask() {
+    let pattern = [-2.4, -0.8, 2.4, 0.8];
+    let mut phases = pattern.repeat(5);
+    let lines = fluid::worldlines(&phases, [2, 2, 5], false).unwrap();
+    let mut forward: Vec<_> = (0..5).map(|t| [0.5, 0.5, t as f64]).collect();
+    assert_eq!(lines.paths, [forward.clone()]);
+    forward.reverse();
+    let reversed = fluid::worldlines(
+        &phases.iter().map(|p| -p).collect::<Vec<_>>(),
+        [2, 2, 5],
+        false,
+    )
+    .unwrap();
+    assert_eq!(reversed.paths, [forward]);
+    phases[8] = f64::NAN;
+    let clipped = fluid::worldlines(&phases, [2, 2, 5], false).unwrap();
+    assert_eq!(clipped.masked, [[0, 0, 1], [0, 0, 2]]);
+    assert_eq!(clipped.paths, [&lines.paths[0][..2], &lines.paths[0][3..]]);
+}
+
+#[test]
+fn a_pair_can_appear_and_disappear_between_equal_pictures() {
+    // Zeros of (x−1)² + (t−1)² − 1/4 + i(y−1/2) form a circle in space and time.
+    let mut phases = Vec::new();
+    for t in [-1., 0., 1.] {
+        for y in [-0.5_f64, 0.5] {
+            for x in [-1., 0., 1.] {
+                phases.push(y.atan2(x * x + t * t - 0.25));
+            }
+        }
+    }
+    let sparse = [&phases[..6], &phases[12..]].concat();
+    assert!(fluid::worldlines(&sparse, [3, 2, 2], false)
+        .unwrap()
+        .paths
+        .is_empty());
+    let lines = fluid::worldlines(&phases, [3, 2, 3], false).unwrap();
+    assert_eq!(
+        lines.paths,
+        [vec![
+            [0.5, 0.5, 1.],
+            [1., 0.5, 0.5],
+            [1.5, 0.5, 1.],
+            [1., 0.5, 1.5],
+            [0.5, 0.5, 1.],
+        ]]
+    );
+}
+
+#[test]
+fn a_pair_can_cross_a_periodic_seam() {
+    // Centre the circle on x = 0. Wrapping y gives a second circle of opposite winding.
+    let mut phases = Vec::new();
+    for t in [-1., 0., 1.] {
+        for y in [-0.5_f64, 0.5, 0.5] {
+            for x in [0., 1., -1.] {
+                phases.push(y.atan2(x * x + t * t - 0.25));
+            }
+        }
+    }
+    let lines = fluid::worldlines(&phases, [3, 3, 3], true).unwrap();
+    assert_eq!(lines.paths.len(), 2);
+    for (path, y) in lines.paths.iter().zip([0.5, 2.5]) {
+        assert_eq!(path.len(), 5);
+        assert_eq!(path.first(), path.last());
+        assert!(path.contains(&[0., y, 0.5]));
+        assert!(path.contains(&[2.5, y, 1.]));
+    }
+}
+
+#[test]
+fn ambiguous_cells_do_not_assign_partners() {
+    let mut half = [0.; 8];
+    half[0] = PI - 5e-13;
+    let multiple = [-2., -2., -2., -2., 0., 2., 2., 0.];
+    for phases in [half, multiple] {
+        let lines = fluid::worldlines(&phases, [2, 2, 2], false).unwrap();
+        assert_eq!(lines.ambiguous, [[0, 0, 0]]);
+        assert!(lines.paths.is_empty());
+    }
+    assert!(fluid::worldlines(&[f64::INFINITY; 8], [2, 2, 2], false).is_err());
+    assert!(fluid::worldlines(&[4.; 8], [2, 2, 2], false).is_err());
+    assert!(fluid::worldlines(&half, [2, 2, 2], true).is_err());
+    assert!(fluid::worldlines(&half, [2, 2, usize::MAX], false).is_err());
+}
+
+#[test]
 fn fluid_bogoliubov_mode_at_half_the_density_noise() {
     let grid = Grid2D::periodic([8, 8], [8.0, 8.0], [0.0, 0.0]).unwrap();
     let gas = fluid::Gas::new(&grid, 0.9, 1.2, 0.8, 1.1).unwrap();

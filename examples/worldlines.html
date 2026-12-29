@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Did the vortices survive? · QMKit</title>
+<style>
+  :root { color-scheme: light; --ink: #112f38; --muted: #47616a; --rule: #ccd6d2; --green: #006b5c; --panel: #102935; --plus: #6ce6ce; --minus: #ffac7d }
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f7f7f0; color: var(--ink); font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 1210px; margin: auto; padding: clamp(16px,4vw,52px) 4% 30px }
+  header { display: flex; align-items: center; gap: 14px; color: var(--green); font: 700 12px/1.3 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .13em }
+  header::after { content: ""; flex: 1; border-top: 1px solid var(--rule) }
+  header svg { width: 30px; height: 30px }
+  h1 { font: 500 clamp(36px,5vw,64px)/1.02 Georgia, serif; letter-spacing: -.04em; margin: .35em 0 .18em }
+  p { margin: 0; color: var(--muted) }
+  .controls, .row, .playback, .counts, .key { display: flex; align-items: center; flex-wrap: wrap; gap: 12px }
+  .controls { margin: 26px 0 17px; gap: 18px 30px }
+  label, .group { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 550 }
+  .group { gap: 3px }
+  .group span { margin-right: 6px }
+  button, select { padding: 8px 12px; border: 1px solid var(--rule); border-radius: 6px; font: inherit; background: #fff; color: inherit; cursor: pointer }
+  button:hover, select:hover { border-color: var(--green) }
+  button[aria-pressed=true], #play { background: var(--green); color: white; border-color: var(--green) }
+  :focus-visible { outline: 3px solid #3180e0; outline-offset: 3px }
+  input { accent-color: var(--green); cursor: pointer; margin: 0 }
+  input[type=checkbox] { width: 16px; height: 16px }
+  .panels { display: grid; gap: 12px; grid-template-columns: 1fr 1.1fr }
+  section { min-width: 0; padding: 18px; border-radius: 13px; background: var(--panel); color: #f6faf7; display: flex; flex-direction: column; justify-content: space-between }
+  .row { justify-content: space-between; gap: 5px; margin-bottom: 13px }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 }
+  small, output { font: 13px ui-monospace, monospace; color: #b9ccd0 }
+  canvas, #tracks { display: block; width: 100%; border-radius: 5px }
+  #tracks { cursor: crosshair; touch-action: pan-y }
+  .key { min-height: 24px; margin-top: 10px; color: #ccdade; font-size: 13px; gap: 6px 14px }
+  .bar { height: 8px; border-radius: 2px; flex: 1; background: linear-gradient(90deg,#583579,#c55486,#feac76,#fff4b2,#57c8ab,#267695,#583579) }
+  b { font-weight: 600 }
+  .plus { color: var(--plus) }
+  .minus { color: var(--minus) }
+  .playback { margin: 18px 0; gap: 18px; font-size: 14px; font-weight: 600 }
+  #play { width: 85px }
+  #clock { flex: 1; min-width: 60px }
+  #now { font-size: 15px; color: var(--ink); width: 97px; text-align: right }
+  .counts { font-size: 14px; gap: 8px 20px; color: var(--muted) }
+  .counts b { color: var(--ink); font-size: 18px; margin-right: 5px; font-variant-numeric: tabular-nums }
+  article { padding: 16px 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: 1.3fr 1fr; gap: 22px }
+  article h2 { font: 500 26px/1.2 Georgia, serif; margin-bottom: 8px }
+  article p { font-size: 15px }
+  #formula { font: italic 21px/1.6 Georgia, serif; margin-bottom: 5px; color: var(--green) }
+  footer { font-size: 13px; padding-top: 14px; border-top: 1px solid var(--rule); color: var(--muted) }
+  code { color: var(--green) }
+  @media(max-width:810px) {
+    .panels,article { grid-template-columns: 1fr }
+    .controls { gap: 12px 20px }
+    section { padding: 13px }
+    .playback { gap: 8px }
+    .group button { padding: 7px 10px }
+    .key { font-size: 12px }
+  }
+</style>
+<main>
+  <header>
+    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M16 16C7 10 23 3 25 14C27 29 3 28 4 10M16 16C25 22 9 29 7 18C5 3 29 4 28 22"/></svg>
+    QMKit &nbsp; / &nbsp; Quantum fluid
+  </header>
+  <h1>Did the vortices survive?</h1>
+  <p>Two identical pictures can hide a gap. Change the frame count to compare the tracks with the exact zeros.</p>
+  <div class="controls">
+    <label>Field
+      <select id="model"><option value="return">Disappear and return</option><option value="stay">Stationary pair</option><option value="loop">Transient pair</option></select>
+    </label>
+    <div class="group" role="group" aria-label="Number of frames"><span>Frames</span>
+      <button>2</button><button>3</button><button>9</button><button aria-pressed="true">25</button><button>49</button>
+    </div>
+    <label><input type="checkbox" id="exact" checked>Exact zeros</label>
+    <label><input type="checkbox" id="mask">Mask a strip</label>
+  </div>
+  <div class="panels">
+    <section>
+      <div class="row"><h2>Phase in the plane</h2><small id="at"></small></div>
+      <canvas id="phase" width="840" height="480" aria-label="Phase of the analytic field with x increasing rightwards and y increasing upwards"></canvas>
+      <div class="key">−π <span class="bar"></span> +π <span>Phase in radians</span></div>
+    </section>
+    <section>
+      <div class="row"><h2>Position through time</h2><small id="frames"></small></div>
+      <svg id="tracks" viewBox="0 0 540 282" role="img" aria-label="Position x against time t. Vertical lines mark sampled frames."></svg>
+      <div class="key"><b class="plus">━ Positive</b><b class="minus">━ Negative</b><span id="legend">┄ Exact zeros</span><span>● Face centre</span></div>
+    </section>
+  </div>
+  <div class="playback">
+    <button id="play">Play</button>
+    <input id="clock" aria-label="Time in the analytic field" type="range" min="-1" max="1" step="0.001" value="-0.8">
+    <output id="now" for="clock"></output>
+  </div>
+  <article>
+    <div aria-live="polite"><h2 id="finding"></h2><p id="detail"></p></div>
+    <div>
+      <div class="counts">
+        <span><b id="number"></b><span id="unit">paths</span></span><span><b id="missing"></b>masked cells</span><span><b id="unclear"></b>ambiguous cells</span>
+      </div>
+      <p id="formula"></p>
+      <p>Only the marked frames go into <code>fluid.worldlines</code>. Grey segments connect crossings in the same time interval.</p>
+    </div>
+  </article>
+  <footer>Analytic sampling test on a 41 × 24 grid. This field illustrates winding and need not solve the fluid equation. A mask removes data from the tracker only.</footer>
+</main>
+<script src="../dist/qmkit.js"></script>
+<script>
+  const el = id => document.getElementById(id);
+  const nx = 41, ny = 24, X = i => 2.8 * (i / (nx - 1) - 0.5), Y = j => 1.6 * (j / (ny - 1) - 0.5);
+  let nt = 25, playing = false, last = 0, result;
+  const T = k => 2 * k / (nt - 1) - 1;
+  const fields = {
+    return: { a: t => t*t - 0.4, real: "x² − t² + 0.4" },
+    stay: { a: () => 0.6, real: "x² − 0.6" },
+    loop: { a: t => 0.4 - t*t, real: "x² + t² − 0.4" },
+  };
+  const masked = x => el("mask").checked && x >= 0.35 - 1e-12 && x <= 0.49 + 1e-12;
+  const buttons = document.querySelectorAll(".group button");
+  function sample() {
+    const model = el("model").value, { a, real } = fields[model];
+    const phases = new Float64Array(nx * ny * nt);
+    let index = 0;
+    for (let k = 0; k < nt; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const x = X(i);
+      phases[index++] = masked(x) ? NaN : Math.atan2(Y(j), x*x - a(T(k)));
+    }
+    result = QMKit.fluid.worldlines(phases, [nx, ny, nt]);
+    for (const button of buttons) button.setAttribute("aria-pressed", Number(button.textContent) === nt);
+    el("frames").textContent = nt + " frames";
+    el("number").textContent = result.paths.length;
+    el("unit").textContent = result.paths.length === 1 ? "path" : "paths";
+    el("missing").textContent = result.masked.length;
+    el("unclear").textContent = result.ambiguous.length;
+    el("formula").textContent = "ψ(x, y, t) = " + real + " + i y";
+    const [finding, detail] = model === "stay" ?
+      ["Two steady vortices", "The roots stay at x = ±√0.6. Compare this with the two end frames of “Disappear and return”. Their phases agree at every grid point."] :
+      nt === 2 ? model === "loop" ?
+        ["A whole loop goes unseen", "Neither end picture contains a vortex. The analytic field has two between t = −√0.4 and +√0.4. Add a middle frame to catch them."] :
+        ["The end pictures hide a gap", "The tracker connects both ends. Scrub to t = 0 and the plane has no vortices. Add a third frame to see what the two pictures missed."] :
+      model === "loop" ?
+        ["A pair appears and vanishes", "The two branches belong to a circle in space and time. With enough samples and no mask, the tracker joins them into one closed path. Try just two frames."] :
+        ["The pair vanishes, then another appears", "The zeros meet at t = −√0.4. The next pair appears at +√0.4. The separation between these events is invisible if you keep only two frames."];
+    el("finding").textContent = finding;
+    el("detail").textContent = detail + (el("mask").checked ? " The shaded strip interrupts any path through it." : "");
+    drawTracks();
+    render();
+  }
+
+  const tx = t => 285 + t * 231, px = x => 130 - x * 107;
+  const path = points => points.map(([t, x], i) => (i ? "L" : "M") + tx(t) + " " + px(x)).join("");
+  function drawTracks() {
+    const { a } = fields[el("model").value];
+    let svg = '<g fill="#afc5cb" font-size="13" font-family="system-ui" text-anchor="middle">';
+    for (let i = 0; i < nt; i++) svg += `<path d="M${tx(T(i))} 23v214" stroke="#29434e"/>`;
+    for (const v of [-1, -0.5, 0, 0.5, 1]) {
+      svg += `<path d="M54 ${px(v)}h462" stroke="#395663"/><text x="30" y="${px(v)+4}">${v}</text><text x="${tx(v)}" y="258">${v}</text>`;
+    }
+    svg += '<text x="30" y="12">x</text><text x="285" y="279">Time  t</text></g>';
+    if (el("mask").checked) svg += `<rect x="54" y="${px(0.56)}" width="462" height="${0.28*107}" fill="#fee5aa" opacity=".16"/>`;
+    for (const line of result.paths) {
+      for (let i = 1; i < line.length; i++) {
+        const [x,,t] = line[i-1], [u,,v] = line[i];
+        const colour = t === v ? "#c1cfda" : t < v ? "#6ce6ce" : "#ffac7d";
+        svg += `<path d="${path([[T(t), X(x)], [T(v), X(u)]])}" fill="none" stroke="${colour}" stroke-width="4" stroke-linecap="round"/>`;
+      }
+      for (const [x,,t] of line) svg += `<circle cx="${tx(T(t))}" cy="${px(X(x))}" r="2.1" fill="#102935" stroke="#e6efef" stroke-width="0.9"/>`;
+    }
+    el("legend").hidden = !el("exact").checked;
+    if (el("exact").checked) {
+      // Parameterise by position near the folds so the curves meet exactly.
+      for (const sign of [-1, 1]) {
+        const points = [];
+        for (let i = 0; i <= 300; i++) {
+          const s = i / 150 - 1;
+          if (el("model").value === "return") points.push([sign * Math.sqrt(0.4 + 0.6*s*s), s * Math.sqrt(0.6)]);
+          else if (el("model").value === "loop") points.push([s*Math.sqrt(0.4), sign*Math.sqrt(0.4*(1-s*s))]);
+          else points.push([s, sign*Math.sqrt(a(s))]);
+        }
+        svg += `<path d="${path(points)}" stroke="white" stroke-width="1.6" fill="none" stroke-dasharray="5 4"/>`;
+      }
+    }
+    el("tracks").innerHTML = svg + '<g id="cursor"><path d="M0 18v224" stroke="#ffe48a" stroke-width="1.5"/><path fill="#ffe48a" d="M-5 12H5L0 20Z"/></g>';
+  }
+
+  const canvas = el("phase"), ctx = canvas.getContext("2d"), w = canvas.width, h = canvas.height;
+  const pixels = ctx.createImageData(w, h);
+  const colours = [[88,53,121],[197,84,134],[254,172,118],[255,244,178],[87,200,171],[38,118,149],[88,53,121]];
+  const palette = Array.from({ length: 1024 }, (_, i) => {
+    const f = 6*i/1024, k = Math.floor(f);
+    const shade = 1 - 0.12 * Math.pow(Math.cos(2*Math.PI*f), 32);
+    return colours[k].map((c, j) => (c + (colours[k+1][j]-c)*(f-k))*shade);
+  });
+  function render() {
+    const t = +el("clock").value, a = fields[el("model").value].a(t);
+    el("now").textContent = "t = " + t.toFixed(3);
+    el("at").textContent = Math.abs((t+1)*(nt-1)/2 - Math.round((t+1)*(nt-1)/2)) <= (nt-1)*0.00025 ? "Sampled frame" : "Between frames";
+    el("cursor").setAttribute("transform", "translate("+tx(t)+" 0)");
+    for (let i = 0; i < w; i++) {
+      const x = (i + 0.5 - w/2) / 300, re = x*x - a;
+      for (let j = 0; j < h; j++) {
+        const y = (h/2 - j - 0.5) / 300;
+        const f = 0.5 + Math.atan2(y, re)/(2*Math.PI), c = palette[Math.floor(f*1024) % 1024];
+        const k = (j*w+i)*4;
+        for (let z = 0; z < 3; z++) pixels.data[k+z] = c[z];
+        pixels.data[k+3] = 255;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+    ctx.strokeStyle = "rgba(17,47,56,.32)";
+    ctx.setLineDash([7,7]);
+    ctx.beginPath(); ctx.moveTo(0, h/2); ctx.lineTo(w,h/2); ctx.moveTo(w/2,0); ctx.lineTo(w/2,h); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#102935"; ctx.font = "italic 27px Georgia"; ctx.textAlign = "center";
+    ctx.fillText("x", w-20, h/2-12); ctx.fillText("y", w/2+20, 26);
+    if (el("mask").checked) {
+      ctx.fillStyle = "rgba(16,41,53,.55)"; ctx.fillRect(w/2+84,0,84,h);
+      ctx.fillStyle = "white"; ctx.font = "18px system-ui"; ctx.fillText("Mask", w/2+126, 30);
+    }
+    if (a > 0 && el("exact").checked) for (const sign of [-1, 1]) {
+      const x = w/2 + sign*Math.sqrt(a)*300;
+      ctx.fillStyle = "#102935"; ctx.strokeStyle = "white"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x,h/2,18,0,2*Math.PI); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = sign > 0 ? "#6ce6ce" : "#ffac7d"; ctx.font = "bold 27px system-ui"; ctx.fillText(sign > 0 ? "+" : "−", x,h/2+9);
+    }
+  }
+  function pause() { playing = false; el("play").textContent = "Play"; }
+  function tick(time) {
+    if (!playing) return;
+    if (last) el("clock").value = +el("clock").value + Math.min(time-last, 150)/4000;
+    last = time;
+    render();
+    if (+el("clock").value >= 1) pause();
+    else requestAnimationFrame(tick);
+  }
+  el("play").onclick = () => {
+    if (playing) return pause();
+    if (+el("clock").value >= 1) el("clock").value = -1;
+    playing = true; last = 0; el("play").textContent = "Pause"; requestAnimationFrame(tick);
+  };
+  el("clock").oninput = () => { pause(); render(); };
+  function scrub(event) {
+    pause();
+    const plot = el("tracks");
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(plot.getScreenCTM().inverse());
+    el("clock").value = (point.x - tx(0)) / (tx(1) - tx(0));
+    render();
+  }
+  el("tracks").onpointerdown = e => { el("tracks").setPointerCapture(e.pointerId); scrub(e); };
+  el("tracks").onpointermove = e => { if (el("tracks").hasPointerCapture(e.pointerId)) scrub(e); };
+  for (const button of buttons) button.onclick = () => { nt = +button.textContent; sample(); };
+  for (const id of ["model", "mask", "exact"]) el(id).onchange = sample;
+  sample();
+</script>
+</html>

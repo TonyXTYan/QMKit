@@ -38,6 +38,14 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | With nothing missed a pure state stays pure, and the step done on $\psi$ is the same step | `Monitor.step_pure` | the same |
 | A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `evolve2d` with `g`, `js/fluid.js` |
 | The fluid at rest stays calm if $`\hbar(\pi^2/dx^2 + \pi^2/dy^2)\,dt/2m + 2\arctan(g n_0\,dt/\hbar) < \pi`$, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep`, and `longest_step` of `fluid.gas` |
+| For a given displacement the sign and distance select candidates. Only mutual sole candidates survive, with each endpoint used at most once and earlier indices in order | `FluidLink.candidate_iff`, `FluidLink.mem_links_iff`, `FluidLink.matching`, `FluidLink.links_ordered` | `fluid.link` |
+| At a periodic seam the shortest step reverses sign on reversal, even at a tie. A scan of $m$ against $n$ detections makes $mn$ candidate tests and returns the same ordered pairs as the matching rule | `FluidPeriodic.shortest`, `FluidPeriodic.step_neg`, `FluidScan.comparisons`, `FluidScan.links_eq` | `fluid.link` in exact arithmetic |
+| A fixed budget of short and long intervals fixes the last observation time. Decisions only require flags at observed times | `FluidSchedule.spend`, `FluidSchedule.budget`, `FluidSchedule.causal`, `FluidSchedule.endpoint` | `fluid.next_gap` |
+| One pair query per cell suffices for both directions. For arbitrary pair oracles, no deterministic exact algorithm can always use fewer | `FluidNearestScan.links_eq`, `FluidQuery.optimal`, `FluidStream.scheduled` | `fluid.nearest` and an exact streaming model |
+| How to choose the spacing of nine noisy measurements, including the sharp error and the cost of bisection | `FluidResolution.minimax`, `FluidResolution.finite_optimum`, `FluidResolution.comparisons_sharp`, `FluidResolution.response_rate` | exact stencil and response model |
+| The best additive score at each exact frame count, the smallest sufficient count, and the loss from imperfect scores | `FluidAllocation.work`, `FluidAllocation.leastBudget_spec`, `FluidAllocation.order_regret`, `FluidAllocation.order_schedule` | executable Lean planner |
+| Mutual strict minima reject ties even in a crowded picture and include all sole links | `FluidNearest.scan_iff`, `FluidNearest.mem_links_iff`, `FluidNearest.matching`, `FluidNearest.of_sole` | `fluid.nearest` |
+| A speed bound, position error and spacing suffice for recovery in complete periodic pictures. Skipping pictures preserves identity if every gap on both schedules satisfies the bounds | `FluidSampling.safe_of_motion`, `FluidSampling.recover`, `FluidSampling.thinning` | `fluid.nearest` on periodic frames |
 | A loop that answers $\gamma_k \partial n_k/\partial t$ with no $\gamma_k < 0$ never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool`, and `loop` of `fluid.gas` |
 | Sound under the loop fades as $e^{-\Gamma t}$; an answer $T$ late damps at $\Gamma\cos\omega T$ to first order in $\Gamma$ | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
 | A loop that looks every $\tau$ and holds its answer cools a wave exactly up to a certain $\Gamma$, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading`, and `fastest_fading` of `fluid.gas` |
@@ -264,8 +272,67 @@ It fails for a public function without a row there. A row may say that nothing i
 
 [`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) and
 [`physlib_QuantumOptics`](https://github.com/TonyXTYan/physlib_QuantumOptics) prove many of the closed forms, among them the wells, barriers, Rabi
-oscillations, Bragg pulses, Bell's inequality and two photons at a mirror. [`docs/proofs.md`](../docs/proofs.md) links each to the formula it
-covers, and none is repeated here. They have no grids, transforms or time steppers.
+oscillations, Bragg pulses, Bell's inequality and two photons at a mirror.
+[`physlib_ColdAtoms`](https://github.com/TonyXTYan/physlib_ColdAtoms) gives the structure factor of a uniform gas, the energy in a moving frame and the motion of a vortex pair.
+[`docs/proofs.md`](../docs/proofs.md) relates each result to the formula it covers and explains the assumptions behind the vortex paths.
+
+### Locating and following zeros
+
+[FluidCentre](QMKitChecks/FluidCentre.lean) models the four corners in anticlockwise order. A nearly singular plane fit can locate a zero poorly even if each reading is accurate. The separate accuracy check takes the largest absolute row sum of the inverse slopes after conversion to physical units. It refuses a singular fit even though the locator itself returns the middle of the cell.
+
+[FluidFaces](QMKitChecks/FluidFaces.lean), [FluidWalk](QMKitChecks/FluidWalk.lean) and [FluidTracks](QMKitChecks/FluidTracks.lean) follow the phase samples all the way to the ordered paths. The [comparison](bridge/check_tracks.py) checks the complete result against Python, including the coordinates of every masked and ambiguous cell. It also checks the locator on affine fields with either orientation.
+
+[FluidStability](QMKitChecks/FluidStability.lean) tests whether each visible edge stays clear of a half turn after allowing for phase error at both ends and rounding in both subtractions. An accepted stack keeps the same ordered result even if a phase wraps. The missing samples must stay missing and all other samples must stay visible.
+
+[FluidInclusion](QMKitChecks/FluidInclusion.lean) starts at the clipped centre and tests whether a square around it lies in the cell and admits a contraction. It bounds the first step and the derivative of the correction across the square. The caller supplies bounds on the field error at the centre and the derivative error on the square. [The comparisons](bridge/check_stability.py) exercise both tests, including curved fields whose corner readings agree with an affine field.
+
+[FluidInterval](QMKitChecks/FluidInterval.lean) tests four complex readings at each of two times. This first test requires the same fitted slopes at both times. Even a small change in a slope can cause refusal while the zero stays still, as [one example](QMKitChecks/FluidIntervalCheck.lean) shows. The two clipped centres define a straight path for a square, while the zero inside can move nonlinearly. [The proof](QMKitChecks/FluidIntervalCheck.lean) uses measurement and curvature bounds to control the first step and spatial contraction at every intermediate time. [The join test](QMKitChecks/FluidIntervalJoin.lean) checks that an endpoint error square fits in the next uniqueness square, using common coordinates.
+
+[The examples](bridge/check_interval.py) include two positive zeros that stay fixed or exchange places between identical endpoint fields. They start from known analytic positions and test proposed intervals and joins. They include competing branches and a seam with supplied coordinate lifts.
+
+[FluidSlope](QMKitChecks/FluidSlope.lean) lets the fitted slopes change. It replaces each pair by its mean and charges the largest change to any corner component to the error budget. This charge is the smallest possible for equalising the slopes. [FluidRadius](QMKitChecks/FluidRadius.lean) then computes the least radius that passes this test, if any radius passes.
+
+The [grid search](bridge/discovery.py) takes a rectangular sequence of complex readings as pairs of numbers, with `None` for missing data. It uses neither starting positions nor a target count. Rows run towards increasing y. For a square window of side `stride * spacing`, supply `error` including temporal interpolation and two spatial Taylor bounds `lx` and `ly` in window coordinates. These must cover mixed variation. Each elementary tile must satisfy the same hypotheses with the spatial bounds divided by `stride²`. The grid has no periodic wrap. Use exact fractions for measurements or include input rounding in the error.
+
+[FluidExclusion](QMKitChecks/FluidExclusion.lean) rules out a zero throughout a tile when all eight readings of one component lie strictly on the same side beyond the error margin. [FluidFlags](QMKitChecks/FluidFlags.lean) proves that four bits per sample suffice. [FluidSearch](QMKitChecks/FluidSearch.lean) proves that no unmasked window containing a zero is skipped under sound exclusion. The number of distinct windows tested is bounded by the number of surviving unmasked tiles times the square of the stride. This bound excludes the grid scan and pairwise comparisons.
+
+The [experiment](bridge/check_discovery.py) searches overlapping windows in noisy stationary and exchanging fields with changing slopes. It drops duplicate paths by containment, requires separation of retained paths and joins only unambiguous neighbours. The result lists tracks and two sets of tile indices per interval, `masked` and `undecided`. Gaps give no evidence for creation or loss. The comparison replays the local decisions, centres, radii, signs and endpoint containments in Lean. The Python search and the regularity bounds of the synthetic movies are checked separately. This experiment does not change `Gas.vortices` or `worldlines`.
+
+[Adaptive time sampling](bridge/check_refinement.py) begins with two measurements, bisecting any interval with unresolved tiles up to a depth cap. Midpoints are fresh readings. [FluidTimeSearch](QMKitChecks/FluidTimeSearch.lean) proves that the time intervals cover the input span and that each failed leaf reaches the cap. With a cap of d the search requests at most 2ᵈ + 1 frames. For n final intervals it uses n + 1 frames and runs 2n − 1 spatial tests. This counts calls, excluding the cost of the work inside each call. Each of the four measured schedules is replayed in Lean from its spatial verdicts.
+
+On the noisy exchange, depth seven recovered both paths with 64 frames and 45,728 window tests. [Early stopping](QMKitChecks/FluidPrune.lean) reduced this to 4,849 tests with identical tracks, links, frames and unresolved tiles. A single masked tile or a tile with no passing window forces a split. At the depth cap the search still reports all usable patches. The regular grid took 129 frames and 6,392 tests. These counts exclude the grid scan and the cost of comparing windows.
+
+### Comparing populations across frames
+
+The [periodic experiment](bridge/check_periodic.py) extends the grid across each boundary. Use one period per axis, omitting the repeated endpoint, and supply bounds valid across both seams. [FluidLift](QMKitChecks/FluidLift.lean) finds the unique translation that puts an endpoint error square inside a uniqueness square narrower than a period. Half-period ties are refused. For separation of swept boxes, testing the nearest translation of the two midpoints suffices on each axis. The four measured paths travel through nine seam joins, including three at corners.
+
+The [population comparison](bridge/check_population.py) follows three zeros moving to the right. The observed mean falls when the rightmost zero leaves the region. [FluidPopulation](QMKitChecks/FluidPopulation.lean) separates the sum of matched displacements divided by the final count from the remaining effect of changing membership. It also reports the mean displacement per confirmed pair. A limit on each additional displacement gives an interval for the survivor mean under all extensions of the matching. The inputs must include a genuine partial matching and reliable error radii.
+
+Use two observations from the same search. An uncertainty interval crossing the viewing boundary, an unresolved tile or a missing reading prevents a complete observation. At least one confirmed pair is needed. For periodic coordinates use `periodic_endpoints` on a complete run so the same lift is used throughout each path.
+
+[FluidContact](QMKitChecks/FluidContact.lean) brackets zero crossings of a separately measured scalar level. Strictly opposite signs after allowing for the reading errors guarantee at least one crossing for a continuous level. A temporal Taylor bound encloses all such times. Counting one pair creation or disappearance requires extra evidence about the model and uniqueness of the crossing. These experiments are independent of the production tracking API.
+
+Three further checks explore what a measurement can establish. These are Lean models and experiments in the bridge.
+
+- [FluidEvents](QMKitChecks/FluidEvents.lean) looks for a turn in time with evidence on both sides. Independent counts and a continuous fold parameter can then place a contact between two sections.
+- [FluidRefine](QMKitChecks/FluidRefine.lean) asks for a fresh midpoint sample whenever the bound on phase change is too large. At maximum depth $d$ it asks for at most $2^d+1$ distinct positions. The guarantee needs valid local rate bounds and a bound on the circular measurement error.
+- [FluidObservation](QMKitChecks/FluidObservation.lean) compares [two pairs of intensity readings](bridge/check_observation.py) under a calibrated change. The sign decision is withheld if the resulting interval includes zero.
+
+### How a core responds to a perturbation
+
+The [moving-zero check](bridge/core_protocol.md) is an algorithm experiment in the bridge. The input is a three by three patch of density, the orientation of a simple zero and bounds on the errors.
+For a field written as a pair of real functions, let $J$ be its spatial derivative. Compare two motions with the same $J$ at a zero, when the partial time derivative changes by $-b$ times the first column of $J$ turned anticlockwise by a right angle.
+For a density Hessian $H$ and known orientation $s$, the velocity change is $s b (-H_{xy}, H_{xx})/\sqrt{\det H}$. This is an instantaneous comparison.
+
+- [FluidCurvature](QMKitChecks/FluidCurvature.lean) proves exactness on quadratics and sharp noise bounds for the three second differences.
+- [FluidResponse](QMKitChecks/FluidResponse.lean) checks whether the determinant stays positive and both error bounds fit. Its rational test agrees with the real one.
+- [FluidCore](QMKitChecks/FluidCore.lean) combines sample, mesh and centring errors. For an entry with a bound $a h^2+c/h^2$, halving both spacings improves the bound exactly when the truncation term exceeds four times the noise term.
+- [FluidCurvatureError](QMKitChecks/FluidCurvatureError.lean) bounds the clean differences by fourth derivatives. Bounds on the change of curvature between the fitted centre and the zero cover a misplaced centre.
+- [FluidLimit](QMKitChecks/FluidLimit.lean) proves convergence and eventual acceptance for positive definite curvature and any fixed positive tolerance. The centre error must vanish and the sample error divided by the square of the smaller spacing must tend to zero. With fixed positive noise and bounded measured leading curvature, refinement eventually forces refusal.
+- [FluidResponseRound](QMKitChecks/FluidResponseRound.lean) checks each rounded operation by its residual. An accepted result includes the rounding error of the velocity. A rejection proves the exact guard would refuse. Ambiguous cases stay undecided.
+
+The [moving cores](bridge/check_core.py) have known solutions. [One check](bridge/CoreGuard.lean) starts with the nine samples as exact rationals. [Another](bridge/check_rounded.py) replays binary64 operations and repeats the test after charging the discrepancy between the exact stencil and the stored entries.
+The proofs require derivative bounds, a bound on the location error and a supplied orientation. The replay assumes exact residual checks and faithfully reported operations. The binary64 simulator and the field sampler are tested separately.
 
 ## Checking
 
@@ -274,6 +341,22 @@ With [elan](https://github.com/leanprover/elan), which fetches the pinned Lean b
 ```sh
 lake exe cache get                        # Mathlib, already built; without it the build takes most of an hour
 lake build
+lake env python3 bridge/check_core.py --lean  # synthetic moving zeros and rational decisions, with NumPy
+lake env python3 bridge/check_rounded.py       # rounded replay and boundary cases
+lake env python3 bridge/check_interval.py      # moving squares and joins between frames
+lake env python3 bridge/check_search.py        # exhaustive small grids, folds and masks
+lake env python3 bridge/check_discovery.py     # finding both paths in noisy movies
+lake env python3 bridge/check_periodic.py      # repeated boundary and corner crossings
+lake env python3 bridge/check_schedule.py      # every flag history for blocks of up to five intervals
+lake env python3 bridge/check_nearest_scan.py # streaming versus dense, with ties and unequal sizes
+lake env python3 bridge/check_resolution.py   # exact spacing selection versus exhaustive search
+lake env python3 bridge/check_allocation.py   # exact budgets, threshold searches and optimal plans
+lake env python3 bridge/check_nearest.py       # both matching rules on periodic pictures
+lake env python3 bridge/check_population.py    # movement, membership and level crossings
+lake env python3 bridge/check_refinement.py    # longer comparison with early stopping
+lake env python3 bridge/check_stability.py     # phase errors and squares around fitted centres
+lake env python3 bridge/check_tracks.py        # ordered paths, masks and four-corner fits
+lake env python3 bridge/check_observation.py   # calibrated pairs of intensity images
 lake env lean scripts/CheckAxioms.lean    # fails on `sorry` or any axiom beyond Lean's three standard ones
 ```
 

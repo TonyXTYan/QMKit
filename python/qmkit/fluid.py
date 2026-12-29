@@ -39,8 +39,108 @@ def likeness(vortices):
     return float(np.mean(sign[np.argmin(far, axis=1)] == sign))
 
 
+def next_gap(short, long, prefer_long):
+    """Spend one remaining observation interval. A gap of zero ends the block."""
+    if any(not isinstance(n, (int, np.integer)) or isinstance(n, bool) or not 0 <= n < 2**32 for n in (short, long)):
+        raise ValueError("gap counts must be unsigned 32-bit integers")
+    if not isinstance(prefer_long, (bool, np.bool_)):
+        raise ValueError("prefer_long must be a boolean")
+    short, long = int(short), int(long)
+    if long and (prefer_long or not short):
+        return dict(gap=2, short=short, long=long - 1)
+    if short:
+        return dict(gap=1, short=short - 1, long=long)
+    return dict(gap=0, short=0, long=0)
+
+
+# Bits of a vertex index are x, y and time. Walk each face as seen from outside.
+_FACES = ((0, 4, 6, 2), (1, 3, 7, 5), (0, 1, 5, 4), (2, 6, 7, 3), (0, 2, 3, 1), (4, 5, 7, 6))
+
+
+def worldlines(phases, shape, periodic=False):
+    """Trace oriented vortex paths over a stack of phase images, x varying fastest.
+
+    Give principal phases in radians, marking undefined vertices with NaN.
+    Paths visit face centres in grid units. Multi-crossings and half-turns
+    interrupt them. No connection is inferred through a masked cell.
+    """
+    if np.shape(shape) != (3,) or any(isinstance(n, bool) or not isinstance(n, (int, np.integer)) or n < 2 for n in shape):
+        raise ValueError("shape needs three integer lengths of at least two")
+    if not isinstance(periodic, (bool, np.bool_)):
+        raise ValueError("periodic must be a boolean")
+    nx, ny, nt = map(int, shape)
+    if periodic and min(nx, ny) < 3:
+        raise ValueError("a periodic plane needs at least three points per axis")
+    data = np.asarray(phases)
+    if data.shape != (nx*ny*nt,) or data.dtype.kind not in "iuf":
+        raise ValueError("phases must be a flat array of real numbers")
+    data = data.astype(float, copy=False)
+    if np.any(np.abs(data) > math.pi):
+        raise ValueError("give one flat array of principal phases in radians or NaN")
+    data = data.reshape(nt, ny, nx)
+    edges, incoming, ambiguous, masked = {}, set(), [], []
+
+    def centre(x, y, t, face):
+        p = [x+.5, y+.5, t+.5]
+        axis, side = divmod(face, 2)
+        p[axis] += side-.5
+        if periodic and axis < 2:
+            p[axis] %= (nx, ny)[axis]
+        return tuple(p)
+
+    # Keep only two adjacent planes of working storage. Cancellation of
+    # the raw differences leaves the integer branch corrections alone.
+    for t in range(nt-1):
+        slab = data[t:t+2]
+        if periodic:
+            slab = np.pad(slab, ((0, 0), (0, 1), (0, 1)), mode="wrap")
+        v = [plane[j:j+slab.shape[1]-1, i:i+slab.shape[2]-1] for plane in slab for j in range(2) for i in range(2)]
+        hidden = np.logical_or.reduce([np.isnan(a) for a in v])
+        unsure = np.zeros_like(hidden)
+        winding = np.zeros((6, *hidden.shape), dtype=np.int8)
+        for k, face in enumerate(_FACES):
+            for a, b in zip(face, face[1:] + face[:1]):
+                d = v[b] - v[a]
+                unsure |= np.abs(np.abs(d)-math.pi) <= 1e-12
+                winding[k] += d < -math.pi
+                winding[k] -= d > math.pi
+        count = np.count_nonzero(winding, axis=0)
+        for y, x in zip(*np.nonzero(hidden | unsure | (count > 0))):
+            cell = (int(x), int(y), t)
+            if hidden[y, x]:
+                masked.append(list(cell))
+            elif unsure[y, x] or count[y, x] != 2:
+                ambiguous.append(list(cell))
+            else:
+                flux = winding[:, y, x]
+                start, end = centre(*cell, int(flux.argmin())), centre(*cell, int(flux.argmax()))
+                edges[start] = end
+                incoming.add(end)
+
+    paths = []
+    for loop in (False, True):
+        for point in list(edges):
+            if point not in edges or (not loop and point in incoming):
+                continue
+            path = [list(point)]
+            while point in edges:
+                point = edges.pop(point)
+                path.append(list(point))
+            paths.append(path)
+    return dict(paths=paths, ambiguous=ambiguous, masked=masked)
+
+
 def link(before, after, reach, period=None):
     """Link two lists from vortices(). Keep only sole candidates in both directions and count all candidates at each end."""
+    return _match(before, after, reach, period, nearest=False)
+
+
+def nearest(before, after, reach, period=None):
+    """Keep only mutual, uniquely nearest candidates. Counts include every candidate within reach."""
+    return _match(before, after, reach, period, nearest=True)
+
+
+def _match(before, after, reach, period, nearest):
     if not 0 < reach < math.inf:
         raise ValueError("reach must be finite and positive")
     if period is not None and (np.shape(period) != (2,) or not all(2 * reach < length < math.inf for length in period)):
@@ -60,16 +160,49 @@ def link(before, after, reach, period=None):
         return np.where(np.abs(r) > length / 2, r - np.copysign(length, r), r)
 
     x, y, sign = columns(after)
-    left, right, singles = [], np.zeros(len(after), dtype=int), []
+    left, right, choices = [], np.zeros(len(after), dtype=int), []
+    if nearest:
+        best_band = np.full(len(after), 2, dtype=np.int8)
+        best = np.full(len(after), np.inf)
+        owner = np.full(len(after), -1)
     for i, (a, b, s) in enumerate(zip(*columns(before))):
         dx, dy = step(x - a, 0), step(y - b, 1)
-        candidates = np.flatnonzero((s == sign) & (np.hypot(dx, dy) <= reach))
+        # Compare (range, square) so rounding a root cannot merge two ranks.
+        # A fixed binary scale in each extreme range preserves grid ties.
+        with np.errstate(over="ignore", under="ignore"):
+            square = dx * dx + dy * dy
+            band = np.where(square < np.finfo(float).tiny, -1, np.isinf(square).astype(np.int8))
+            scaled = band != 0
+            if scaled.any():
+                factor = np.where(band[scaled] < 0, 2.0**600, 2.0**-600)
+                sx, sy = dx[scaled] * factor, dy[scaled] * factor
+                square[scaled] = sx * sx + sy * sy
+            distance = np.sqrt(square)
+            if scaled.any():
+                distance[scaled] /= factor
+        candidates = np.flatnonzero((s == sign) & (distance <= reach))
         left.append(len(candidates))
         right[candidates] += 1
+        if nearest and len(candidates):
+            # Even a row with a tie can defeat a more distant match in a column.
+            group, d = band[candidates], square[candidates]
+            old_group, old = best_band[candidates], best[candidates]
+            same = group == old_group
+            owner[candidates[same & (d == old)]] = -1
+            better = candidates[(group < old_group) | (same & (d < old))]
+            owner[better] = i
+            best_band[better], best[better] = band[better], square[better]
+            candidates = candidates[group == group.min()]
+            d = square[candidates]
+            candidates = candidates[d == d.min()]
         if len(candidates) == 1:
             j = int(candidates[0])
-            singles.append(dict(i=i, j=j, dx=float(dx[j]), dy=float(dy[j])))
-    return dict(links=[e for e in singles if right[e["j"]] == 1], before=left, after=right.tolist())
+            choices.append(dict(i=i, j=j, dx=float(dx[j]), dy=float(dy[j])))
+    if nearest:
+        links = [e for e in choices if owner[e["j"]] == e["i"]]
+    else:
+        links = [e for e in choices if right[e["j"]] == 1]
+    return dict(links=links, before=left, after=right.tolist())
 
 
 def _bessel(z):

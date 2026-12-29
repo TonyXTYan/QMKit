@@ -499,8 +499,115 @@ Values[step]                                     (* {1, 2, 0.5, -0.75} *)
 To follow a path, take `j` as the next `i` and add each displacement to the previous position. This keeps the path continuous across the edges.
 Only vortices of the same sign count as candidates. A link needs exactly one choice in each direction. The counts `before` and `after` show where there were no candidates and where several competed.
 
+When several candidates compete, `nearest` uses the same arguments and counts but accepts a pair if each is the other's unique nearest candidate.
+Both rules include the boundary by comparing the computed square root with `reach`. For instance, a reach of $\sqrt{85}$ includes both $(7,6)$ and $(9,2)$ from the origin.
+The nearest test ranks the squared distances, so these two tie and neither gets a link. A tie at either end gives no link. Two vortices can exchange places between pictures without changing the set of positions, so a complete list of links can still be wrong.
+
 Stop when a link is missing. A vortex may have crossed a mask or travelled too far. Two frames alone cannot establish that a vortex appeared or disappeared, and a new vortex close to an old one can fool the test.
-Choose the time between pictures so that even the fastest expected motion, with room for position errors, fits within `reach` and is short compared with the spacing between vortices of the same sign.
+For a [sufficient spacing check](proofs.md#from-pictures-to-paths), suppose every vortex persists and is detected exactly once with the right sign.
+If the speed is at most $v$ and each position error is at most $\varepsilon$, choose `reach` equal to $v\Delta t+2\varepsilon$ for pictures $\Delta t$ apart.
+Both rules recover a vortex if every other vortex of its sign starts farther than twice this reach from its true position.
+Check the condition again for each longer gap when skipping pictures. A failed spacing check alone does not imply a wrong match.
+
+### Choosing the next observation
+
+Suppose a camera can take four more pictures over six time units. Reserve two short gaps of one unit and two long ones of two units.
+If the current picture looks crowded, prefer a short gap. For a quiet picture, prefer a long one. Once one kind runs out, the camera must use the other.
+
+```python
+quiet = qm.fluid.next_gap(2, 2, True)
+busy = qm.fluid.next_gap(quiet["short"], quiet["long"], False)
+[quiet["gap"], busy["gap"], busy["short"], busy["long"]]   # [2, 1, 1, 1]
+```
+
+```js
+const quiet = qm.fluid.nextGap(2, 2, true);
+const busy = qm.fluid.nextGap(quiet.short, quiet.long, false);
+[quiet.gap, busy.gap, busy.short, busy.long];              // [2, 1, 1, 1]
+```
+
+```julia
+quiet = qm.Fluid.next_gap(2, 2, true)
+busy = qm.Fluid.next_gap(quiet.short, quiet.long, false)
+[quiet.gap, busy.gap, busy.short, busy.long]                # [2, 1, 1, 1]
+```
+
+```wl
+quiet = FluidNextGap[2, 2, True];
+busy = FluidNextGap[quiet["short"], quiet["long"], False];
+{quiet["gap"], busy["gap"], busy["short"], busy["long"]}    (* {2, 1, 1, 1} *)
+```
+
+Repeat with the new counts until `gap` is zero. The [budget proof](proofs.md#from-pictures-to-paths) fixes the number of pictures and the final time for any choices.
+The caller supplies the preference. A quiet picture alone cannot establish that a longer gap will preserve the track.
+
+### Can a pair vanish between pictures?
+
+A field with two identical end pictures makes a useful test. Take $\psi(x,y,t)=x^2-t^2+0.4+i y$. At $t=-1$ and $t=1$ its zeros are at $x=\pm\sqrt{0.6}$, $y=0$.
+At $t=0$ there are none. The pair meets at $t=-\sqrt{0.4}$ and a new pair appears at $t=\sqrt{0.4}$. This field is a test of sampling. It need not solve an equation of motion.
+
+Give `worldlines` the phases on three planes. Vary $x$ first, then $y$, then time. The first path starts and ends on the first plane, the second on the last.
+
+```python
+import numpy as np
+phases = [np.angle(x*x - t*t + 0.4 + 1j*y) for t in (-1, 0, 1) for y in (-0.5, 0.5) for x in (-1, 0, 1)]
+paths = qm.fluid.worldlines(phases, (3, 2, 3))["paths"]
+[point[2] for point in paths[0]]                  # [0, 0.5, 0]
+[point[2] for point in paths[1]]                  # [2, 1.5, 2]
+```
+
+```js
+const phases = [-1, 0, 1].flatMap(t => [-0.5, 0.5].flatMap(y => [-1, 0, 1].map(x => Math.atan2(y, x*x - t*t + 0.4))));
+const paths = qm.fluid.worldlines(phases, [3, 2, 3]).paths;
+paths[0].map(p => p[2]);                           // [0, 0.5, 0]
+paths[1].map(p => p[2]);                           // [2, 1.5, 2]
+```
+
+```julia
+phases = [angle(x*x - t*t + 0.4 + im*y) for t in (-1, 0, 1) for y in (-0.5, 0.5) for x in (-1, 0, 1)]
+paths = qm.Fluid.worldlines(phases, (3, 2, 3)).paths
+[p[3] for p in paths[1]]                          # [0, 0.5, 0]
+[p[3] for p in paths[2]]                          # [2, 1.5, 2]
+```
+
+```wl
+phases = Flatten[Table[Arg[x^2 - t^2 + 0.4 + I y], {t, -1, 1}, {y, {-0.5, 0.5}}, {x, -1, 1}]];
+paths = FluidWorldlines[phases, {3, 2, 3}]["paths"];
+paths[[1, All, 3]]                                (* {0, 0.5, 0} *)
+paths[[2, All, 3]]                                (* {2, 1.5, 2} *)
+```
+
+Each point is a face centre in grid steps. Here a time coordinate of 0.5 means halfway between the first two pictures. It locates a time interval, with no claim to the exact instant of contact.
+Drop the middle picture and both paths run straight across the gap. The same samples would fit two stationary vortices. Try changing the number of pictures in `examples/worldlines.html`.
+
+The reason a path can turn back in time is that a positive vortex travels along the path and a negative vortex against it. Count windings on all six faces of a cell, including its four sides.
+Each edge occurs twice with opposite directions, so the six windings sum to zero when the shorter turn on each edge is well defined. With two crossings there is one way to join them.
+With four or six, several pairings fit. Such cells and those with an edge too close to a half turn are listed in `ambiguous`.
+
+Mark a missing phase, including a zero of the field on a sample point, with NaN (`Indeterminate` in Wolfram) before tracing. This interrupts the paths at every cell in `masked`.
+For a stack of NumPy fields with axes $(t,x,y)$, swap the last two axes before flattening. Multiply the resulting coordinates by the grid spacings and add the origin to obtain physical positions and times.
+Check a finer sample whenever possible. Even a perfectly balanced set of crossings may miss an entire loop.
+
+**How often should the field be sampled?** Measure phase in turns. On each edge let $R$ bound the magnitude of the true phase derivative along that edge,
+$h$ be the spacing in space or time, and $\epsilon$ bound the circular error in each vertex phase. For a continuous phase on each nonzero edge, a sufficient condition is
+
+```math
+R h + 2\epsilon < \frac12.
+```
+
+The two endpoint errors can have opposite signs. A quarter turn with an error of at most a tenth of a turn at each end leaves a margin of 0.05 turns.
+A full turn on each edge leaves identical vertex phases and hides four turns. The samples alone cannot give the required bound on $R$.
+
+Under the bound, a nonzero recovered winding around the entire boundary of a filled rectangle guarantees at least one zero of a continuous field inside.
+It gives neither its position nor the number of zeros. The [proofs of the sampling and connection rules](proofs.md#from-pictures-to-paths) explain why the paths stop at a mask.
+
+A second test uses an exact solution of the free Schrödinger equation with $m=\hbar=1$. Choose $k=2\pi/L$ on a square of side $L$. A boost translates a pair of standing waves,
+
+```math
+\psi=e^{i(kx-k^2t)} \left[\sin(k(x-x_0-kt))+i\sin(k(y-y_0))\right].
+```
+
+Its four zeros move at speed $k$. Adjacent zeros have opposite signs. The [test](../tests/python/test_fluid.py) checks the occupied square and sign at every sample, including across a periodic edge.
 
 ### Vortices and the loop
 
