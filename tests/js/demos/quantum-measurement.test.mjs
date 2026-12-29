@@ -1,439 +1,279 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { run, mount, panel, still } from "../../../demos/index.js";
-import { randomFrom } from "../../../demos/kit/run.js";
-import { matrix } from "../../../js/qmkit.js";
-import { SpinMap, PlaneMap, oscillator, meanOver, spinState } from "../../../demos/parts/phase-space.js";
-import { atoms, condition, DY, EDGE, DT, filter, increment, instrument, light, mean, pick, pure } from "../../../demos/parts/probes.js";
-import { $, parse, run as pass, settle } from "../page.mjs";
-import { times, extent } from "../../../demos/parts/probe-axes.js";
-import { diagnostic, recordCSV } from "../../../demos/quantum-measurement.js";
+// The measurement lab: pulses against closed forms and against each other, the current against the stochastic master equation, and the lab itself. What dense matrices say
+// of whole pulses is in tests/symbolic/measurement.py.
+//
+//     node tests/js/demos/quantum-measurement.test.mjs
 
-const near = (a, b, tol = 1e-10) => assert.ok(Math.abs(a - b) < tol, `${a} vs ${b} (tol ${tol})`);
-const sum = (a) => a.reduce((s, x) => s + x, 0);
-const state = spinState.coherent(4, 1.2, 0.4);
-const y = (i) => (i - EDGE / DY) * DY;
-const laser = (a = 1.5, n = 32) => light({ probe: "coherent", levels: n, amplitude: a }).pulse;
-function valid(r) {
-  const n = r.n;
-  near(sum(r.re.filter((_, i) => i % (n + 1) === 0)), 1);
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      near(r.re[i * n + j], r.re[j * n + i]);
-      near(r.im[i * n + j], -r.im[j * n + i]);
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import demo from "../../../demos/quantum-measurement.js";
+import { settle } from "../../../demos/kit/define.js";
+import { Recorder, themes } from "../../../demos/kit/draw.js";
+import { Run, randomFrom } from "../../../demos/kit/run.js";
+import { Meter, atoms, chances, lightOf, matrixFromX, matrixOf, momentsOf, pointing, purity, strongest, toX } from "../../../demos/parts/meter.js";
+import { Current, Pulses, scales } from "../../../demos/parts/meter-run.js";
+import { ticks } from "../../../demos/parts/meter-axes.js";
+import { SpinMap, spinState } from "../../../demos/parts/phase-space.js";
+import { ballOf } from "../../../demos/parts/spin-wigner.js";
+
+const { PI, abs, cos, exp, max, sin, sqrt } = Math;
+const near = (a, b, by, words = "") => assert.ok(abs(a - b) <= by, `${words} got ${a}, wanted ${b} to ${by}`);
+const apart = (a, b) => a.reduce((most, v, i) => max(most, abs(v - b[i])), 0);
+const START = settle(demo, {});
+const given = (more) => settle(demo, { ...START, ...more });
+const COUPLINGS = ["phase", "push", "across", "swap"];
+
+test("the ball from multipoles is the one from the spin's kernel, up to a hundred atoms", () => {
+  for (const n of [1, 2, 7, 20, 100]) {
+    const ball = ballOf(n);
+    const v = spinState.coherent(n, 1.1, 0.7);
+    const bent = { re: v.re.map((x, k) => x * cos(0.13 * k * k) - v.im[k] * sin(0.13 * k * k)), im: v.im.map((x, k) => x * cos(0.13 * k * k) + v.re[k] * sin(0.13 * k * k)) };
+    const rho = matrixOf(bent);
+    const map = ball.of(rho);
+    near(apart(map, new SpinMap(n, { rows: ball.rows, columns: ball.columns }).of(rho)), 0, 3e-6, `${n} atoms`);
+    let [sum, all] = [0, 0]; // the mean over the ball, by the area of each row
+    for (let i = 0; i < ball.rows; i++) {
+      const w = sin((PI * i) / (ball.rows - 1));
+      for (let j = 0; j < ball.columns; j++) sum += w * map[i * ball.columns + j];
+      all += w * ball.columns;
     }
-  assert.ok(Math.min(...matrix.eigh(r).values) > -1e-9);
-}
-test("Born density, signs and optical marginal for an all-left sample", () => {
-  const m = instrument(laser(), 4, 0.45);
-  const left = atoms({ count: 4, preparation: "number", left: 4 });
-  const p = m.distribution(left),
-    mu = Math.SQRT2 * 1.5 * Math.sin(0.9);
-  near(sum(p) * DY, 1);
-  near(sum(p.map((v, i) => v * y(i))) * DY, mu);
-  const plane = new PlaneMap({ reach: 6, points: 121 });
-  const W = plane.wigner(m.reduce(left).optical);
-  near((sum(W) * 0.01) / Math.PI, 1, 2e-5);
-  for (let i = 0; i <= 120; i++) {
-    const v = p[(EDGE - 6) / DY + 2 * i];
-    near(v, Math.exp(-((i / 10 - 6 - mu) ** 2)) / Math.sqrt(Math.PI), 1e-9);
-    near((sum(W.filter((_, q) => q % 121 === i)) * 0.1) / Math.PI, v, 1e-5);
+    near(sum / all, 1 / (n + 1), 3e-4, "mean");
   }
 });
-test("spin kernel has unit integral in spin measure and the right pole", () => {
-  const sphere = new SpinMap(1);
-  const w = sphere.of(pure(spinState.dicke(1, 0)));
-  near(w[0], (1 + Math.sqrt(3)) / 2, 1e-6);
-  near(w.at(-1), (1 - Math.sqrt(3)) / 2, 1e-6);
-  const map = new SpinMap(4).of(instrument(laser(), 4, 0.5).reduce(state).atom);
-  near(meanOver(map, (x) => x) * 5, 1, 1e-6);
-});
-test("all preparations give positive reductions and the conditional ensemble gives the partial trace", () => {
-  for (const probe of ["coherent", "fock", "cat", "squeezed"]) {
-    const { pulse } = light({ levels: 24, probe, amplitude: 1.6, photons: 1, squeeze: 0.9 });
-    const meter = instrument(pulse, 4, 0.61);
-    const { atom, optical } = meter.reduce(state);
-    valid(atom);
-    valid(optical);
-    const p = meter.distribution(state);
-    near(sum(p) * DY, 1);
-    const avg = { re: new Float64Array(25), im: new Float64Array(25) };
-    p.forEach((v, k) => {
-      if (v < 1e-17) return;
-      const r = pure(condition(state, meter.grid[k]));
-      if (k % 30 === 0) valid(r);
-      for (const part of ["re", "im"]) r[part].forEach((x, i) => (avg[part][i] += v * DY * x));
-    });
-    for (const part of ["re", "im"]) atom[part].forEach((x, i) => near(x, avg[part][i]));
-    for (let i = 0; i < 25; i += 6) near(atom.re[i], pure(state).re[i]);
+
+test("coherent light reads a Gaussian about √2 α sin(φm), at any brightness and for any number of atoms", () => {
+  for (const p of [{ count: 6, amplitude: 1.5, phase: 0.4 }, { count: 100, amplitude: 6, phase: 1.6 }]) {
+    const meter = new Meter(given({ ...p, preparation: "number", left: p.count }));
+    const pulse = meter.send(atoms(meter.p));
+    const middle = Math.SQRT2 * p.amplitude * sin((p.phase * p.count) / 2);
+    meter.outcomes.forEach((y, i) => near(pulse.density[i], exp(-((y - middle) ** 2)) / sqrt(PI), 1e-10));
   }
 });
-test("zero coupling, one photon, phase wrapping and optical convergence", () => {
-  const initial = pure(state);
-  for (const phi of [0, 0.4, 1.6]) {
-    const m = instrument(oscillator.fock(12, 1), 4, phi);
-    const r = pure(condition(state, m.kraus(0.4)));
-    m.distribution(state).forEach((v, i) => near(v, (2 * y(i) ** 2 * Math.exp(-(y(i) ** 2))) / Math.sqrt(Math.PI)));
-    near(r.im[1], initial.re[1] * Math.sin(phi) + initial.im[1] * Math.cos(phi));
+
+test("nothing is lost at the ends of the settings: every reading's chances add up to 1", () => {
+  for (const coupling of COUPLINGS) for (const count of [1, 100]) {
+    for (const light of [{ probe: "coherent", amplitude: 6 }, { probe: "squeezed", amplitude: 6, squeeze: -1.2 }, { probe: "squeezed", amplitude: 0, squeeze: 1.2 }, { probe: "cat", amplitude: 6, sign: "split" }, { probe: "fock", photons: 20 }]) {
+      for (const detector of ["quadrature", "count"]) {
+        const p = given({ coupling, count, detector, angle: 40, ...light, phase: 1.6 });
+        near(p.phase, strongest(p), 1e-12);
+        const pulse = new Meter(p).send(atoms(p));
+        near(pulse.density.reduce((a, b) => a + b, 0) * pulse.meter.step, 1, 2e-5, `${coupling} ${count} ${detector} ${JSON.stringify(light)}`);
+      }
+    }
   }
-  const strong = instrument(laser(), 4, Math.PI / 2);
-  const a = strong.distribution(spinState.dicke(4, 0)),
-    b = strong.distribution(spinState.dicke(4, 4));
-  a.forEach((v, i) => near(v, b[i]));
-  assert.match(diagnostic({ phase: 1, count: 4, probe: "coherent" }), /Ambiguous/);
-  const error = (n) => {
-    const p = instrument(laser(2.5, n), 4, 0).distribution(state);
-    return sum(p.map((v, i) => Math.abs(v - Math.exp(-(y(i) ** 2)) / Math.sqrt(Math.PI)))) * DY;
-  };
-  assert.ok(error(12) > 0.01 && error(32) < 1e-6 && error(48) < 1e-11);
-  assert.ok(light({ probe: "squeezed", levels: 12, squeeze: 1.2 }).tail > 0.02);
 });
-test("compensated coherent pulse tends to the Gaussian filter, including the conditional ensemble", () => {
-  const alpha = 1.5,
-    k = 0.8;
-  function errors(dt) {
-    const phi = Math.sqrt(k * dt) / alpha;
-    const m = instrument(laser(alpha), 4, phi),
-      p = m.distribution(state);
-    const r = pure(state);
-    let mass = 0,
-      conditional = 0,
-      coherence = 0;
-    p.forEach((v, i) => {
-      if (v < 1e-15) return;
-      const dy = Math.sqrt(2 * dt) * y(i);
-      const exact = pure(condition(state, m.grid[i]));
-      const weak = filter(r, k, 1, dy, dt);
-      const predicted = sum(
-        state.re.map((x, j) => ((x * x + state.im[j] ** 2) * Math.exp(-((y(i) - Math.sqrt(2 * k * dt) * (2 - j)) ** 2))) / Math.sqrt(Math.PI)),
-      );
-      mass += Math.abs(v - predicted) * DY;
-      coherence += weak.re[1] * predicted * DY;
-      for (let q = 0; q < 25; q++) {
-        const angle = alpha ** 2 * phi * ((q % 5) - Math.floor(q / 5));
-        const x = exact.re[q] * Math.cos(angle) + exact.im[q] * Math.sin(angle);
-        const z = exact.im[q] * Math.cos(angle) - exact.re[q] * Math.sin(angle);
-        conditional += v * DY * Math.hypot(x - weak.re[q], z - weak.im[q]);
+
+test("the states after all readings, by their chances, make up the atoms with the light left out", () => {
+  for (const coupling of COUPLINGS) for (const shift of ["keep", "cancel"]) for (const detector of ["quadrature", "count"]) {
+    const p = given({ coupling, shift, detector, count: 4, preparation: "cat", tilt: 50, relative: 60, azimuth: 20, amplitude: 1.2, phase: 0.5 });
+    const pulse = new Meter(p).send(atoms(p));
+    const sum = { re: new Float64Array(25), im: new Float64Array(25) };
+    pulse.density.forEach((w, i) => {
+      if (w < 1e-12) return;
+      const rho = matrixOf(pulse.after(i));
+      for (let k = 0; k < 25; k++) {
+        sum.re[k] += w * pulse.meter.step * rho.re[k];
+        sum.im[k] += w * pulse.meter.step * rho.im[k];
       }
     });
-    near(coherence, r.re[1] * Math.exp((-k * dt) / 2));
-    return [mass, conditional];
-  }
-  const coarse = errors(0.1),
-    fine = errors(0.001);
-  assert.ok(fine[0] < 1e-5 && fine[1] < 0.004);
-  coarse.forEach((v, i) => assert.ok(v > 50 * fine[i]));
-});
-test("seeded current and samples, inefficient monitoring, dephasing and collapse", () => {
-  const random = randomFrom(124),
-    r = pure(state);
-  const p = instrument(laser(), 4, 0).distribution(state);
-  let bins = 0,
-    current = 0,
-    square = 0;
-  for (let i = 0; i < 20000; i++) {
-    bins += Math.abs(y(pick(p, random))) <= 0.5;
-    const d = increment(r, 1, 0.6, random);
-    current += d;
-    square += d * d;
-  }
-  near(bins / 20000, sum(p.slice((EDGE - 0.5) / DY, (EDGE + 0.5) / DY + 1)) * DY, 0.012);
-  near(current / 20000, 2 * Math.sqrt(0.6) * mean(r) * DT, 0.004);
-  near(square / 20000, DT + 4 * 0.6 * DT ** 2 * (1 + 3 * Math.cos(1.2) ** 2), 0.001);
-  const unseen = filter(r, 1, 0, 0.3);
-  near(unseen.re[2], r.re[2] * Math.exp(-2 * DT));
-  near(mean(unseen), mean(r));
-  let reached = r;
-  for (let i = 0; i < 500; i++) {
-    reached = filter(reached, 2, 0.6, increment(reached, 2, 0.6, random));
-    if (i % 50 === 0) valid(reached);
-  }
-  assert.ok(Math.max(...reached.re) > 0.99);
-});
-test("changing views preserves outcomes and rewinding replays the same draws", () => {
-  for (const runMode of ["single", "train", "continuous"]) {
-    const r = run("quantum-measurement", { runMode }, { seed: 42 });
-    const play = () => {
-      if (runMode === "single") for (let i = 0; i < 4; i++) r.act("sample");
-      else r.advance(4);
-    };
-    play();
-    const before = r.frame.record;
-    assert.equal(before.length, 4);
-    r.set({ view: "before" });
-    assert.deepEqual(r.frame.record, before);
-    r.act("replay");
-    play();
-    assert.deepEqual(r.frame.record, before);
+    const rho = pulse.atoms();
+    near(max(apart(sum.re, rho.re), apart(sum.im, rho.im)), 0, 2e-6, `${coupling} ${shift} ${detector}`);
   }
 });
 
-test("analytic coherent overlap, NOON contrast and strong single-shot localisation", () => {
-  const noon = atoms({ count: 4, preparation: "noon" });
-  const alpha = 2;
-  for (const phase of [0, 0.17, Math.PI / 4]) {
-    const meter = instrument(laser(alpha, 48), 4, phase);
-    const { atom } = meter.reduce(noon);
-    const contrast = 0.5 * Math.exp(alpha ** 2 * (Math.cos(4 * phase) - 1));
-    const angle = alpha ** 2 * Math.sin(4 * phase);
-    near(atom.re[4], contrast * Math.cos(angle));
-    near(atom.im[4], contrast * Math.sin(angle));
-    near(mean(atom), 0);
-    const detected = pure(condition(noon, meter.kraus(Math.SQRT2 * alpha)));
-    if (!phase) near(detected.re[4], 0.5);
-    if (phase === Math.PI / 4) near(mean(detected), 2, 1e-9);
+test("three couplings leave what they read alone, and an exchange keeps Jz plus the photons", () => {
+  const more = { count: 8, tilt: 70, azimuth: 30, amplitude: 1.5, phase: 0.3 };
+  for (const coupling of ["phase", "push", "across"]) {
+    const p = given({ coupling, ...more });
+    const rho = new Meter(p).send(atoms(p)).atoms();
+    const kept = coupling === "across" ? 0 : 2;
+    near(pointing(rho)[kept], pointing(matrixOf(atoms(p)))[kept], 1e-9, coupling);
   }
-  const cat = atoms({ count: 4, preparation: "cat", tilt: 0 });
-  assert.deepEqual(
-    Array.from(cat.re, (x) => +x.toFixed(12)),
-    Array.from(noon.re, (x) => +x.toFixed(12)),
-  );
+  const p = given({ coupling: "swap", ...more, detector: "count" });
+  const pulse = new Meter(p).send(atoms(p));
+  const [before, after] = [momentsOf(chances(atoms(p))).mean + 1.5 ** 2, pointing(pulse.atoms()) && momentsOf(sums(pulse)).mean + pulse.density.reduce((s, w, n) => s + w * n, 0)];
+  near(after, before, 1e-6);
+  assert.ok(abs(momentsOf(sums(pulse)).mean - momentsOf(chances(atoms(p))).mean) > 0.1, "atoms do move");
+});
+const sums = (pulse) => {
+  const long = pulse.density.length;
+  return Float64Array.from({ length: pulse.meter.size }, (_, m) => pulse.both.slice(m * long, (m + 1) * long).reduce((a, b) => a + b, 0));
+};
+
+test("a photon that is alone turns the atoms by φ, says nothing, and can be undone", () => {
+  const p = given({ probe: "fock", photons: 1, phase: 0.7, shift: "keep", count: 5, tilt: 90 });
+  const meter = new Meter(p);
+  const pulse = meter.send(atoms(p));
+  near(purity(pulse.atoms()), 1, 1e-9);
+  const [x, y] = pointing(pulse.atoms());
+  near(x, cos(0.7), 1e-9);
+  near(y, -sin(0.7), 1e-9); // e^{+iφJz} turns the other way round than e^{−iφJz}
+  assert.equal(meter.weak.slope, 0);
+  const [a, , c] = pointing(new Meter({ ...p, shift: "cancel" }).send(atoms(p)).atoms());
+  near(a, 1, 1e-9);
+  near(c, 0, 1e-9);
+  const all = pulse.after(meter.outcomes.findIndex((q) => abs(q - 0.8) < 1e-9));
+  near(apart(chances(all), chances(atoms(p))), 0, 1e-12);
 });
 
-test("a commuting filter composes over intervals and the clock does not change the random stream", () => {
-  const a = filter(filter(pure(state), 0.4, 0.65, 0.13), 0.4, 0.65, -0.04);
-  const b = filter(pure(state), 0.4, 0.65, 0.09, 2 * DT);
-  for (const part of ["re", "im"]) a[part].forEach((x, i) => near(x, b[part][i]));
-  for (const runMode of ["train", "continuous"]) {
-    const start = () => run("quantum-measurement", { runMode, count: 3, preparation: "cat", tilt: 35 }, { seed: 132 });
-    const whole = start(),
-      pieces = start();
-    whole.advance(7);
-    for (let i = 0; i < 70; i++) pieces.advance(0.1);
-    assert.deepEqual(pieces.frame.record, whole.frame.record);
-    assert.deepEqual(pieces.readings, whole.readings);
-  }
+test("Jx is read by its own values, there and back", () => {
+  const v = spinState.coherent(9, 1.2, 0.4);
+  near(momentsOf(chances(toX(v))).mean, 4.5 * pointing(matrixOf(v))[0], 1e-9);
+  const back = matrixFromX(matrixOf(toX(v)));
+  const rho = matrixOf(v);
+  near(max(apart(back.re, rho.re), apart(back.im, rho.im)), 0, 1e-12);
 });
 
-test("the continuous comparison slider preserves the state, record and future draws through the panel", async () => {
-  parse('<body><div id="stage"></div><div id="settings"></div></body>');
-  const name = "quantum-measurement";
-  const params = { runMode: "continuous", kappa: 0.9, efficiency: 0.6 };
-  const seed = 137;
-  const view = mount($("stage"), name, { params, seed, buttons: true });
-  panel(view, $("settings"));
-  settle([$("stage")]);
-  await pass(6);
-  view.pause();
-  await view.seek(23);
-  view.play(); // Release the pinned time, so a restart cannot quietly seek back to it.
-  const baseline = run(name, params, { seed });
-  baseline.advance(23);
-  const change = async (param, value) => {
-    const input = $("settings").querySelector(`[data-param="${param}"]`);
-    input.value = String(value);
-    input.fire("input");
-    await view.settled();
-  };
-  const before = view.readings.noonDistance;
-  await change("amplitude", 0.4);
-  assert.equal(view.params.amplitude, 0.4);
-  assert.notEqual(view.readings.noonDistance, before);
-  assert.equal(view.t, 23);
-  assert.deepEqual(view.shown.frame, baseline.frame);
-  await view.seek(39);
-  view.play();
-  baseline.advance(16);
-  assert.deepEqual(view.shown.frame, baseline.frame);
-  await change("kappa", 0.45);
-  assert.equal(view.t, 0);
-  assert.equal(view.readings.observations, 0);
-  view.destroy();
-  const pulse = run(name, { runMode: "train" }, { seed });
-  pulse.advance(4);
-  pulse.set({ amplitude: 0.4 });
-  assert.equal(pulse.frame.record.length, 0);
-});
-
-test("small pole calibration error can coexist with a larger NOON state difference", () => {
-  const params = { runMode: "continuous", preparation: "noon", count: 12, amplitude: 1.5, kappa: 0.9, efficiency: 1 };
-  const r = run("quantum-measurement", params);
-  const phi = Math.sqrt(params.kappa * DT) / params.amplitude;
-  near(1 - Math.sin(6 * phi) / (6 * phi), 0.04731352075);
-  const initial = atoms(params);
-  const { atom } = instrument(laser(1.5, 48), 12, phi).reduce(initial);
-  const angle = 12 * phi * 1.5 ** 2;
-  const x = atom.re[12] * Math.cos(angle) + atom.im[12] * Math.sin(angle);
-  const y = atom.im[12] * Math.cos(angle) - atom.re[12] * Math.sin(angle);
-  const weak = filter(pure(initial), 0.9, 0, 0);
-  near(x, 0.13967741369);
-  near(y, -0.06536274004);
-  near(weak.re[12], 0.13681205169);
-  near(r.readings.noonDistance, Math.hypot(x - weak.re[12], y));
-  near(r.readings.noonDistance, 0.06542551555);
-  r.set({ efficiency: 0 });
-  near(r.readings.noonDistance, 0.06542551555);
-  r.set({ kappa: 0 });
-  near(r.readings.noonDistance, 0);
-});
-test("presets fix the probe amplitude and expose ambiguous pole decisions", () => {
-  const r = run("quantum-measurement");
-  r.set(r.demo.presets["Resolve two wells"]);
-  near(r.readings.poleSuccess, 0.9999035, 2e-6);
-  r.set(r.demo.presets["Fold the phase"]);
-  near(r.readings.poleSuccess, 0.522018, 1e-5);
-  r.set({ probe: "fock", photons: 1 });
-  near(r.readings.poleSuccess, 0.5);
-});
-
-test("100 atoms and bright pulses resolve NOON fringes and retain the optical peak", () => {
-  const lab = run("quantum-measurement", { count: 100, preparation: "noon", amplitude: 6, runMode: "train" }, { seed: 7 });
-  const { count, amplitude, zoom, levels } = lab.params;
-  assert.equal(count, 100);
-  assert.equal(amplitude, 6);
-  assert.ok(zoom >= Math.SQRT2 * amplitude + 2);
-  assert.ok(levels <= 96 && lab.readings.tail < 1e-10);
-  assert.ok(light({ probe: "cat", levels, amplitude }).tail < 1e-10);
-  const { maps, density, input } = lab.frame;
-  near(sum(density) * DY, 1);
-  near(sum(input) * 0.01 / Math.PI, 1, 1e-5);
-  // Across the equator W alternates at half-periods of π/100.
-  const equator = 100 * 400;
-  assert.ok(maps[0][equator] > 0.3);
-  near(maps[0][equator + 2], -maps[0][equator], 1e-6);
-  lab.advance(1);
-  assert.ok(Number.isFinite(lab.readings.y));
-  assert.ok(Math.abs(lab.readings.mean) <= 50 + 1e-10);
-  const monitor = run("quantum-measurement", { count, amplitude, preparation: "number", left: 100, runMode: "continuous", kappa: 4 }, { seed: 8 });
-  monitor.advance(10);
-  near(monitor.readings.mean, 50);
-});
-
-test("displacement follows squeezing, including both vacuum and coherent limits", () => {
-  const prepare = (amplitude, squeeze) => light({ probe: "squeezed", levels: 96, amplitude, squeeze });
-  const alpha = 1.4;
-  for (const r of [-0.55, 0, 0.55]) {
-    const { pulse, photonsMean, tail } = prepare(alpha, r);
-    near(tail, 0);
-    near(photonsMean, alpha ** 2 + Math.sinh(r) ** 2);
-    const vacuum = prepare(0, r).pulse;
-    oscillator.squeezed(96, r).re.forEach((x, i) => near(vacuum.re[i], x));
-    if (!r) laser(alpha, 96).re.forEach((x, i) => near(pulse.re[i], x));
-    // Measure y directly, then rotate x into y with m=1.
-    for (const phase of [0, Math.PI / 2]) {
-      const law = instrument(pulse, 2, phase).distribution(spinState.dicke(2, 0));
-      const centre = Math.SQRT2 * alpha * Math.sin(phase);
-      near(sum(law) * DY, 1);
-      near(sum(law.map((p, i) => p * y(i))) * DY, centre);
-      near(sum(law.map((p, i) => p * (y(i) - centre) ** 2)) * DY, Math.exp(phase ? -2 * r : 2 * r) / 2);
-    }
-  }
-  near(prepare(6, -1.2).tail, 0.01105641049, 1e-9);
-});
-
-test("mean shift removal cancels every Fock pulse and preserves the record in either frame", () => {
-  for (const runMode of ["single", "train"]) {
-    const runPulse = () => run("quantum-measurement", { runMode, probe: "fock", photons: 3, phase: 0.41 }, { seed: 71 });
-    const lab = runPulse(), original = runPulse();
-    const step = (r) => runMode === "single" ? r.act("sample") : r.advance(1);
-    const initial = lab.frame.maps[0];
-    assert.notDeepEqual(lab.frame.maps[1], initial);
-    lab.set({ shift: "remove" });
-    const unchanged = () => lab.frame.maps.forEach((map) => map.forEach((v, i) => near(v, initial[i], 1e-6)));
-    unchanged();
-    for (let k = 0; k < 3; k++) {
-      step(lab);
-      step(original);
-      unchanged();
-      lab.set({ shift: "keep" });
-      assert.deepEqual(lab.frame, original.frame);
-      lab.set({ shift: "remove" });
-      unchanged();
-      assert.deepEqual(lab.frame.record, original.frame.record);
+test("the light's map has the reading's chances as its shadow", () => {
+  for (const light of [{ probe: "coherent" }, { probe: "cat", sign: "split", amplitude: 1.4 }, { probe: "squeezed", squeeze: 0.6 }, { probe: "fock", photons: 3 }]) for (const coupling of ["phase", "swap"]) {
+    const p = given({ count: 4, coupling, phase: 0.4, ...light });
+    const pulse = new Meter(p).send(atoms(p));
+    const map = pulse.lightMap(9, 181); // steps of 0.1
+    for (const y of [-1.5, 0, 0.8]) {
+      const row = map.slice(Math.round((y + 9) * 10) * 181, (Math.round((y + 9) * 10) + 1) * 181);
+      near(row.reduce((a, b) => a + b, 0) * 0.1, pulse.density[pulse.meter.outcomes.findIndex((v) => abs(v - y) < 1e-9)], 1e-6, `${coupling} ${light.probe}`);
     }
   }
 });
 
-test("squeezed light keeps its fluctuations after the mean light shift is removed", () => {
-  const params = { probe: "squeezed", amplitude: 1.3, squeeze: 0.5, levels: 96, count: 2, phase: 0.42 };
-  const lab = run("quantum-measurement", params, { seed: 4 });
-  lab.act("sample");
-  const raw = lab.frame;
-  lab.set({ shift: "remove" });
-  assert.deepEqual(lab.frame.output, raw.output);
-  assert.deepEqual(lab.frame.density, raw.density);
-  assert.deepEqual(lab.frame.record, raw.record);
-  assert.ok(lab.frame.purity < 0.99);
-  // Independent centred optical overlap for the coupled spin.
-  const { pulse } = light(params);
-  const shift = params.amplitude ** 2 + Math.sinh(params.squeeze) ** 2;
-  const rho = pure(spinState.coherent(2, Math.PI / 2));
-  for (let k = 0; k < 9; k++) {
-    const angle = ((k % 3) - Math.floor(k / 3)) * params.phase;
-    const element = rho.re[k];
-    rho.re[k] = element * sum(pulse.re.map((v, n) => v * v * Math.cos((n - shift) * angle)));
-    rho.im[k] = element * sum(pulse.re.map((v, n) => v * v * Math.sin((n - shift) * angle)));
+const flowing = (more, seed = 1) => {
+  const run = new Current(given({ runMode: "continuous", ...more }), { random: randomFrom(seed) });
+  run.advance(1);
+  run.frame();
+  return run;
+};
+const mean = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1)).reduce((a, b) => a + b, 0) / n;
+
+test("more and weaker pulses come to the continuous limit, and what is off falls as one over their number", () => {
+  for (const more of [{}, { efficiency: 0.5 }, { angle: 45 }, { link: "across", tilt: 40 }]) {
+    const off = [50, 1000].map((pulses) => mean(16, (seed) => 1 - flowing({ ...more, pulses }, seed).frame().like));
+    assert.ok(off[1] < 5e-3, `${JSON.stringify(more)} ${off}`);
+    assert.ok(off[0] / off[1] > 8 && off[0] / off[1] < 50, `${JSON.stringify(more)} ${off}`);
   }
-  new SpinMap(2).of(rho).forEach((v, i) => near(lab.frame.maps[1][i], v, 1e-6));
+  near(flowing({ link: "push", pulses: 4, rate: 1 }).frame().like, 1, 1e-9, "a push with Gaussian light is in the limit at any strength");
 });
 
-test("the pulse histogram pushes Born weights to the measured conditional mean", () => {
-  for (const preparation of ["number", "noon", "spin", "cat"]) {
-    const r = run("quantum-measurement", { preparation, count: 6, left: 5 }, { seed: 17 });
-    for (let k = 0; k < 3; k++) {
-      r.act("sample");
-      const { estimates: { mass, marker, width }, means } = r.frame;
-      near(sum(mass), 1);
-      near(marker, means[2]);
-      // Total expectation recovers the previous mean, within half a bin.
-      near(sum(mass.map((v, i) => v * ((i + 0.5) * width - 3))), means[0], width / 2 + 1e-10);
-      if (preparation === "number") near(Math.max(...mass), 1);
+test("strong pulses and light that is not Gaussian do not come to it", () => {
+  assert.ok(mean(8, (seed) => flowing({ rate: 6, pulses: 12 }, seed).frame().like) < 0.9);
+  const never = [100, 1000].map((pulses) => mean(8, (seed) => flowing({ link: "push", probe: "fock", photons: 2, pulses }, seed).frame().like));
+  assert.ok(max(...never) < 0.9, `${never}`);
+});
+
+test("the limit is the solution of the stochastic master equation, taken step by step", () => {
+  // dρ = Σ D[L]ρ dt + H[L]ρ dW for L = (u₁ + iu₂)J, and the part of the back-action that nobody reads as dephasing: Milstein's scheme for the current of a run.
+  const run = flowing({ count: 3, tilt: 70, azimuth: 40, efficiency: 0.7, angle: 60, rate: 0.5, pulses: 2000 });
+  const { u, back, k } = run;
+  const start = matrixOf(run.first);
+  let [re, im] = [start.re.slice(), start.im.slice()];
+  const m = [1.5, 0.5, -0.5, -1.5];
+  for (let s = 0; s < k; s++) {
+    const z = run.lines.current[s] / sqrt(run.p.pulses);
+    const [nr, ni] = [new Float64Array(16), new Float64Array(16)];
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { // entries fade by the back-action and grow by the current: (La + Lb*)z + (La + Lb*)²(z² − 1)/2
+      const [x, y] = [u[0] * (m[a] + m[b]), u[1] * (m[a] - m[b])];
+      const f = 1 - (back * (m[a] - m[b]) ** 2) / 2 + x * z + ((x * x - y * y) * (z * z - 1)) / 2;
+      const g = y * z + x * y * (z * z - 1);
+      const i = 4 * a + b;
+      nr[i] = re[i] * f - im[i] * g;
+      ni[i] = re[i] * g + im[i] * f;
     }
+    const sum = nr[0] + nr[5] + nr[10] + nr[15];
+    [re, im] = [nr.map((v) => v / sum), ni.map((v) => v / sum)];
   }
+  const limit = run.limitAt(k);
+  near(max(apart(limit.re, re), apart(limit.im, im)), 0, 2e-3);
 });
 
-test("current smoothing, sample endpoints and the predictive distribution of the full-record fit", () => {
-  const r = run("quantum-measurement", { runMode: "continuous", count: 4, preparation: "noon", kappa: 2, efficiency: 0.5 }, { seed: 34 });
-  assert.equal(r.frame.estimates, null);
-  assert.deepEqual(times(0, DT), []);
-  assert.deepEqual(times(1, DT), [DT]);
-  for (const n of [1, 2, 9, 10, 11, 51, 600]) {
-    r.advance(n - r.frame.record.length);
-    const { estimates: { points, marker, sigma }, record } = r.frame;
-    const current = record.map((v) => v.current);
-    near(record.at(-1).average, sum(current.slice(-10)) / Math.min(10, n));
-    near(marker, sum(current) / (2 * n));
-    near(sigma, 1 / (2 * Math.sqrt(n * DT)));
-    const dx = points[1][0] - points[0][0];
-    near(dx * sum(points.map(([, v]) => v)), 1, 0.0001);
-    near(dx * sum(points.map(([x, v]) => x * x * v)), 4 + sigma ** 2, 0.003 * (4 + sigma ** 2));
-    assert.equal(times(n, DT).at(-1), n * DT);
-    assert.equal(times(n, DT)[0], DT);
-    const [lo, hi] = extent(current, 1 / Math.sqrt(DT));
-    assert.ok(current.every((v) => v > lo && v < hi));
-  }
-  r.set({ efficiency: 0 });
-  r.advance(12);
-  assert.equal(r.frame.estimates, null);
-  assert.ok(Number.isFinite(r.frame.record.at(-1).average));
-});
-
-test("typeset pulse and continuous plots export at zero, one and many readings", () => {
-  for (const runMode of ["train", "continuous"]) {
-    for (const time of [0, 1, 14]) {
-      const svg = still("quantum-measurement", { width: 390, height: 460, time, params: { runMode, view: "compare" } });
-      assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
-      assert.ok(svg.includes("<path"));
-    }
-  }
-});
-
-test("observed CSV keeps manual outcomes and the full instantaneous and averaged record", () => {
-  for (const runMode of ["single", "train", "continuous"]) {
-    const r = run("quantum-measurement", { runMode, efficiency: 0 }, { seed: 17 });
-    if (runMode === "single") for (let i = 0; i < 3; i++) r.act("sample");
-    else r.advance(3);
-    const rows = recordCSV(r.frame, runMode).trim().split("\r\n");
-    assert.equal(rows.length, 4);
-    r.frame.record.forEach((value, i) => {
-      const row = rows[i + 1].split(",");
-      assert.equal(Number(row[0]), i + 1);
-      if (runMode === "continuous") {
-        assert.deepEqual(row.slice(1, 5).map(Number), [(i + 1) * DT, value.current, value.average, value.mean]);
-        assert.equal(row[5], "");
-      } else near(Number(row[1]), value);
+test("light lost on the way is the closed form for coherent light, and spares the chances", () => {
+  const run = flowing({ count: 5, efficiency: 0.4, rate: 3, pulses: 6 });
+  const { alpha = run.p.amplitude, own: { phase } } = run;
+  // Each pulse parts into two coherent ones, of √η α that is read and √(1 − η) α that is not.
+  let rho = matrixOf(run.first);
+  const eta = run.p.efficiency;
+  for (let s = 0; s < 6; s++) {
+    const q = (run.lines.current[s] / sqrt(6)) * sqrt(run.variance);
+    const seen = lightOf({ probe: "coherent", amplitude: sqrt(eta) * alpha });
+    const at = [0, 1, 2, 3, 4, 5].map((i) => {
+      const v = [0, 0];
+      seen.wave(phase * (2.5 - i) - PI / 2)(q, v);
+      return v;
     });
-    r.act("replay");
-    assert.equal(recordCSV(r.frame, runMode).trim(), rows[0]);
+    const out = { n: 6, re: new Float64Array(36), im: new Float64Array(36) };
+    for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) {
+      const d = phase * (b - a);
+      const r = exp((1 - eta) * alpha ** 2 * (cos(d) - 1));
+      const w = (1 - eta) * alpha ** 2 * sin(d);
+      const [x, y] = [at[a][0] * at[b][0] + at[a][1] * at[b][1], at[a][1] * at[b][0] - at[a][0] * at[b][1]];
+      const [g, h] = [r * (x * cos(w) - y * sin(w)), r * (x * sin(w) + y * cos(w))];
+      const i = 6 * a + b;
+      out.re[i] = rho.re[i] * g - rho.im[i] * h;
+      out.im[i] = rho.re[i] * h + rho.im[i] * g;
+    }
+    const sum = [0, 7, 14, 21, 28, 35].reduce((t, i) => t + out.re[i], 0);
+    rho = { n: 6, re: out.re.map((v) => v / sum), im: out.im.map((v) => v / sum) };
+  }
+  near(max(apart(rho.re, run.rho.re), apart(rho.im, run.rho.im)), 0, 1e-7);
+});
+
+test("over many runs the atoms keep their chances, the fit has the spread 1/(2√(ηκt)) and Kalman knows his own", () => {
+  const runs = Array.from({ length: 500 }, (_, i) => flowing({ count: 4, rate: 0.5, pulses: 40, efficiency: 0.8 }, i + 1));
+  const start = chances(runs[0].first);
+  start.forEach((w, m) => near(mean(500, (i) => runs[i - 1].now[m]), w, 0.05, `P(${2 - m})`));
+  const fits = runs.map((r) => r.lines.fit.at(-1));
+  const middle = mean(500, (i) => fits[i - 1]);
+  near(middle, 0, 0.2);
+  near(sqrt(mean(500, (i) => (fits[i - 1] - middle) ** 2)), sqrt(1 + 1 / (4 * 0.8 * 0.5)), 0.13, "Var(Jz) = N/4 and the noise");
+  near(runs[0].lines.kalmanSpread.at(-1), 1 / sqrt(1 + 4 * 0.8 * scaleOf(runs[0])), 0.01);
+});
+/** κt that is read for each unit of η, for coherent light: the whole of its back-action. */
+const scaleOf = (run) => run.p.rate * (scales(run.p).share / run.p.efficiency);
+
+test("a setting changes what the same pulses do, and back again gives the same record", () => {
+  const run = new Run(demo, { sending: "single" }, { seed: 4 });
+  for (let i = 0; i < 3; i++) {
+    run.act("send");
+    run.advance(5); // no further than the pulse that was sent
+  }
+  assert.equal(run.t, 3);
+  assert.equal(run.frame.record.length, 3);
+  const before = run.frame.record.map((r) => r.reading);
+  run.set({ phase: 0.6 });
+  assert.equal(run.t, 3, "the record stays");
+  assert.notDeepEqual(run.frame.record.map((r) => r.reading), before);
+  run.set({ phase: START.phase });
+  assert.deepEqual(run.frame.record.map((r) => r.reading), before);
+  run.act("send");
+  run.advance(0.3);
+  assert.equal(run.frame.read, false, "on its way");
+  assert.equal(run.frame.record.length, 3);
+  run.advance(0.3);
+  assert.equal(run.frame.read, true);
+  assert.equal(run.frame.record.length, 4);
+  const cut = new Run(demo, { runMode: "continuous", pulses: 300 }, { seed: 4 });
+  const whole = new Run(demo, { runMode: "continuous", pulses: 300 }, { seed: 4 });
+  whole.seek(0.7);
+  for (const t of [0.2, 0.5, 1, 0.7]) cut.seek(t);
+  assert.deepEqual(cut.readings, whole.readings);
+});
+
+test("ticks lie on round numbers, and an axis over time starts at the first sample", () => {
+  assert.deepEqual(ticks(-4, 4, 3).major, [-4, -2, 0, 2, 4]);
+  assert.deepEqual(ticks(0, 1, 5).major.map((v) => +v.toFixed(3)), [0, 0.2, 0.4, 0.6, 0.8, 1]);
+  assert.deepEqual(ticks(1, 7, 4, true).major, [2, 4, 6]);
+});
+
+test("every preset runs, tells what it shows, and draws in both layouts and both styles", () => {
+  for (const [name, preset] of Object.entries(demo.presets)) {
+    const run = new Run(demo, { ...preset, sending: "train" }, { seed: 2 });
+    for (const t of preset.runMode === "pulses" ? [0, 0.3, 2] : [0, 0.4, 1]) {
+      run.seek(t);
+      const { story, figure, rows } = demo.tell(run.frame, run.params);
+      assert.ok(story.length > 40, name);
+      assert.ok(![...figure, ...rows.flat()].some((v) => /NaN|undefined|Infinity/.test(v)), `${name} at ${t}: ${JSON.stringify([figure, rows])}`);
+      for (const [w, h, theme] of [[980, 680, "dark"], [390, 590, "light"], [480, 300, "light"]]) {
+        const c = new Recorder("m-");
+        demo.pictures.stage.still(c, { frame: run.frame, params: run.params, t: run.t, w, h, theme: themes[theme], keep: {}, still: true, room: 0, head: 0, ratio: 1, angle: demo.pictures.stage.home() });
+        assert.ok(!/NaN|undefined|Infinity/.test(c.svg(w, h, { title: "", paper: themes[theme].paper }).replace(/href="data:[^"]*"/g, "")), `${name} at ${t}, ${w} × ${h}`);
+      }
+    }
   }
 });

@@ -40,7 +40,7 @@ const own = {
   "stern-gerlach": ["atoms/#a-big-spin", "A big spin"],
   squeezing: ["atoms/#a-big-spin", "A big spin"],
   "feedback-cooling": ["feedback/", "Measurement and feedback"],
-  "quantum-measurement": ["measurement/", "Quantum measurement theory"],
+  "quantum-measurement": ["measurement/", "Quantum measurement"],
   "calm-condensate": ["feedback/", "Measurement and feedback"],
   eigenstates: ["states/#walls-of-any-shape", "Walls of any shape"],
   "fourier-flight": ["fourier-flight/", "Fourier flight: a playable time-of-flight instrument"],

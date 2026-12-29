@@ -245,16 +245,10 @@ export class SpinMap {
           parts[2 * q + 1] += k * (mixed ? im[r] : im[b - q] * re[b] - re[b - q] * im[b]);
         }
       }
-      // Fock and NOON states can leave almost every Fourier coefficient zero.
-      const active = [];
-      for (let q = 1; q < size; q++) if (parts[2 * q] || parts[2 * q + 1]) active.push(q);
       for (let j = 0; j < columns; j++) {
         const wave = waves[j];
         let sum = parts[0];
-        for (let k = 0; k < active.length; k++) {
-          const q = 2 * active[k];
-          sum += 2 * (parts[q] * wave[q] - parts[q + 1] * wave[q + 1]);
-        }
+        for (let q = 1; q < size; q++) sum += 2 * (parts[2 * q] * wave[2 * q] - parts[2 * q + 1] * wave[2 * q + 1]);
         out[i * columns + j] = sum;
       }
     });
@@ -351,9 +345,9 @@ const RULE = Array.from({ length: ROWS }, (_, i) => {
 });
 
 /** Draws such a map on a Globe, with its `rows` and `columns` if it has others than usual: one hue above zero, the opposite one below, brighter as |W| grows by `gain`, turned round the axis by `turn`. */
-export function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, keep, key, gain = 1.1, turn = 0, hues }) {
+export function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, keep, key, gain = 1.1, turn = 0 }) {
   const { light, ground } = theme;
-  const [plus, minus] = hues ?? [phaseColour(1, 0), phaseColour(-1, 0)];
+  const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
   ball.skin(c, {
     theme, keep, own: true, most: 340, key,
     colour: (p, lit, d) => {
