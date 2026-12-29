@@ -1,13 +1,35 @@
 // What goes on in demos/quantum-measurement.js: pulses that are sent through the atoms one at a time, or so many weak ones that they make a current.
 //
-// All chance comes from one tape of random numbers. A change of a setting goes over the same pulses with the same luck, so what differs is what the setting did.
+// All chance comes from one tape of random numbers. A change of a setting goes over the same pulses with the same luck, so what differs is what the setting did. Or it
+// counts from the next pulse on, and what is there stays. Either way a run is a plan: which settings hold from which pulse on.
 
-import { Meter, atoms, chances, fromX, lightOf, matrixFromX, matrixOf, meeting, momentsOf, pointing, purity, spun, strongest, toX, weakly } from "./meter.js";
+import { Meter, chances, fromX, lightOf, matrixFromX, matrixOf, matrixToX, meeting, momentsOf, pointing, prepared, purity, spun, strongest, toX, weakly } from "./meter.js";
+import { SpinFilter, carry, carryBoth, moved } from "./two-mode.js";
 import { ballOf } from "./spin-wigner.js";
 
 const { PI, abs, exp, hypot, log, max, min, round, sqrt } = Math;
 export const TRAIN = 40; // pulses in a row at most
 const POINTS = 141; // across the map of the light
+const BETWEEN = 12; // points of a path from one pulse to the next
+const STAGES = 50; // of an even change over a run, each with settings of its own
+
+const ATOMS = ["count", "preparation", "left", "tilt", "azimuth", "relative", "mixed"];
+const MOTION = ["motion", "tunnel", "repulsion", "course", "tunnelEnd", "repulsionEnd"];
+const LIGHT = ["phase", "probe", "amplitude", "photons", "sign", "squeeze", "angle", "shift"];
+const differ = (a, b, names) => names.some((name) => a[name] !== b[name]);
+/** One state as it is, a mixture as a list. */
+const startOf = (p) => {
+  const all = prepared(p);
+  return all.length === 1 ? all[0] : all;
+};
+const each = (v, f) => (Array.isArray(v) ? v.map(f) : f(v));
+/** How the atoms move at a share s of the run: Ω and χ times the time of a run, or of the gap between two pulses. Null where they stay as they are. */
+export function motionAt(p, s = 0) {
+  if (p.motion !== "on") return null;
+  const at = (from, to) => (p.course === "ramp" ? from + (to - from) * s : from);
+  const [omega, all] = [at(p.tunnel, p.tunnelEnd), at(p.repulsion, p.repulsionEnd)];
+  return omega || all ? { omega, chi: all / p.count } : null;
+}
 
 function tapeOf(random) {
   const tape = [];
@@ -32,21 +54,38 @@ export class Pulses {
   send() {
     this.t = this.until; // a press while one is on its way lets that arrive at once
     this.until = min(this.until + 1, TRAIN);
+    if (this.p.flight === "instant") this.t = this.until;
   }
+  /** All pulses by these settings. */
   take(p) {
-    const same = this.meter && ["coupling", "count", "phase", "probe", "amplitude", "photons", "sign", "squeeze", "detector", "angle", "shift"].every((k) => p[k] === this.p[k]);
     this.p = p;
-    if (!same) this.meter = new Meter(p);
-    this.states = [atoms(p)];
-    this.record = [];
+    this.plan = [{ from: 0, p }];
+    this.first = startOf(p);
+    this.#over(0);
+  }
+  /** Forgets every pulse from number k on. */
+  #over(k) {
+    this.meters = this.meters?.slice(0, k) ?? [];
+    this.before = this.before?.slice(0, k) ?? []; // the atoms as each pulse finds them, and as it leaves them
+    this.after = this.after?.slice(0, k) ?? [];
+    this.record = this.record?.slice(0, k) ?? [];
+    this.paths = this.paths?.slice(0, k) ?? [];
     this.pulse = null;
     this.kept = null;
-    this.window = null;
   }
   set(p) {
+    const was = this.p;
     const single = p.sending !== "train";
-    if (single && this.p.sending === "train") this.until = Math.ceil(this.t - 1e-9);
-    this.take(p);
+    if (single && was.sending === "train") this.until = Math.ceil(this.t - 1e-9);
+    const next = Math.ceil(this.t - 1e-9); // the first pulse that has not left yet
+    if (p.applies !== "next" || was.applies !== "next" || !next || differ(p, was, ATOMS)) this.take(p);
+    else {
+      this.p = p;
+      if (differ(p, was, [...LIGHT, ...MOTION, "coupling", "detector"])) {
+        this.plan = [...this.plan.filter(({ from }) => from < next), { from: next, p }];
+        this.#over(next);
+      }
+    }
     return true;
   }
   seek(t) {
@@ -56,62 +95,150 @@ export class Pulses {
   advance(by) {
     this.t += by;
   }
+  #ruling(k) {
+    return this.plan.findLast(({ from }) => from <= k).p;
+  }
+  #meter(k) {
+    const p = this.#ruling(k);
+    const last = this.meters[k - 1] ?? this.spare;
+    return (this.spare = this.meters[k] ??= last && !differ(last.p, p, ["coupling", "count", "detector", ...LIGHT]) ? last : new Meter(p));
+  }
+  /** What the atoms do between pulse k − 1 and pulse k, and ⟨J⟩ on the way. */
+  #gap(k) {
+    const v = this.after[k - 1];
+    const by = motionAt(this.#ruling(k), (k - 1) / (TRAIN - 2));
+    if (!by) {
+      this.paths[k] = null;
+      return v;
+    }
+    const key = `${by.omega} ${by.chi}`;
+    if (this.way?.key !== key) this.way = { key, step: moved(this.p.count, by.omega / BETWEEN, by.chi / BETWEEN), all: moved(this.p.count, by.omega, by.chi) };
+    let on = v;
+    const path = [pointing(matrixOf(v))];
+    for (let i = 1; i < BETWEEN; i++) {
+      on = each(on, (one) => carry(this.way.step, one));
+      path.push(pointing(matrixOf(on)));
+    }
+    on = each(v, (one) => carry(this.way.all, one));
+    this.paths[k] = [...path, pointing(matrixOf(on))];
+    return on;
+  }
   /** Pulse k, sent into what the ones before it have left. */
   at(k) {
     if (this.pulse?.k === k) return this.pulse;
-    const { meter, states, record } = this;
+    const { before, after, record } = this;
     for (let i = record.length; i <= k; i++) {
-      const pulse = meter.send(states[i]);
+      const meter = this.#meter(i);
+      before[i] ??= i ? this.#gap(i) : this.first;
+      const pulse = meter.send(before[i]);
       const o = pulse.draw(this.luck(i));
-      const after = pulse.after(o);
-      states[i + 1] = after;
+      after[i] = pulse.after(o);
       this.pulse = { k: i, of: pulse, outcome: o };
-      const [was, is] = [states[i], after].map((v) => momentsOf(chances(meter.axis === "x" ? toX(v) : v)));
-      record.push({ reading: meter.outcomes[o], mean: is.mean, spread: is.spread, before: was, z: momentsOf(chances(after)).mean });
+      record.push(this.#told(i, pulse, o));
     }
-    if (this.pulse?.k !== k) this.pulse = { k, of: meter.send(states[k]), outcome: meter.outcomes.indexOf(record[k].reading) };
+    if (this.pulse?.k !== k) {
+      const pulse = this.#meter(k).send(before[k]);
+      this.pulse = { k, of: pulse, outcome: pulse.meter.outcomes.indexOf(record[k].reading) };
+    }
     return this.pulse;
   }
+  /** What there is to say of a pulse: the reading, Jz and Jx before and after it, and how much the reading and what it reads have to do with each other. */
+  #told(i, pulse, o) {
+    const { meter } = pulse;
+    const [was, is] = [this.before[i], this.after[i]].map((v) => {
+      const [z, x] = [momentsOf(chances(v)), momentsOf(chances(toX(v)))];
+      return { z, x, purity: purity(matrixOf(v)) };
+    });
+    const { axis, weak, counts } = meter;
+    const line = weak && !counts && abs(weak.slope) > 1e-9 ? weak : null; // the straight line that a weak pulse goes by
+    let [sum, q, qq, mq, m] = [0, 0, 0, 0, 0];
+    pulse.density.forEach((w, s) => {
+      const v = meter.outcomes[s];
+      sum += w;
+      q += w * v;
+      qq += w * v * v;
+      mq += v * pulse.first[s];
+      m += pulse.first[s];
+    });
+    [q, qq, mq, m] = [q / sum, qq / sum, mq / sum, m / sum];
+    const width = sqrt(max(qq - q * q, 0)); // of all readings that there could have been
+    const calm = meter.calm ? was[axis].spread : momentsOf(this.chancesAfter(pulse)).spread;
+    return {
+      reading: meter.outcomes[o], mean: is[axis].mean, spread: is[axis].spread, before: was[axis], z: is.z.mean, was, is, axis, line, angle: meter.angle, counts,
+      width: line ? width / abs(line.slope) : NaN, noise: line ? sqrt(line.variance) / abs(line.slope) : NaN,
+      correlation: calm > 1e-9 && width > 1e-9 ? (mq - m * q) / (calm * width) : 0,
+      guess: line ? (meter.outcomes[o] - line.mean) / line.slope : NaN,
+    };
+  }
+  /** What the straight lines of the readings say of the spin that `here` reads, after each pulse. Each counts by how sharp it is. While the atoms move, each stands alone. */
+  #fits(here, shown) {
+    if (!here.line) return null;
+    let [top, all] = [0, 0];
+    return shown.map((r, i) => {
+      if (this.paths[i]) [top, all] = [0, 0];
+      if (r.line && r.axis === here.axis) {
+        const w = r.noise ** -2;
+        top += w * r.guess;
+        all += w;
+      }
+      return all ? top / all : NaN;
+    });
+  }
   frame() {
-    const { p, t, meter } = this;
+    const { p } = this;
+    const t = p.flight === "instant" ? Math.floor(this.t + 1e-9) : this.t;
     const k = t < 1e-9 ? 0 : Math.ceil(t - 1e-9) - 1;
     const share = t < 1e-9 ? 0 : t - k;
     const { of: pulse, outcome } = this.at(k);
+    const { meter } = pulse;
+    const own = meter.p;
     const read = share >= 0.5 - 1e-9;
     if (this.kept?.k !== k) {
       const ball = ballOf(p.count);
-      const [before, coupled, after] = [matrixOf(this.states[k]), pulse.atoms(), matrixOf(this.states[k + 1])];
-      const reach = reachOf(p, meter);
+      const [before, coupled, after] = [matrixOf(this.before[k]), pulse.atoms(), matrixOf(this.after[k])];
+      const reach = reachOf(own, meter);
       this.kept = {
         k, reach, points: POINTS, rows: ball.rows, columns: ball.columns,
         balls: [before, coupled, after].map((rho) => ball.of(rho)),
         spins: [before, coupled, after].map(pointing),
-        purity: purity(coupled),
+        purity: purity(coupled), used: own,
         maps: [plain(meter.light, reach), pulse.lightMap(reach, POINTS)],
+        window: windowOf(own, meter, this.first, this.before[k], pulse),
+        means: meter.calm && !meter.counts ? this.#means(pulse) : null,
       };
     }
-    const { weak } = meter;
-    this.window ??= windowOf(p, meter, this.states[0], pulse);
-    const line = weak && !meter.counts && abs(weak.slope) > 1e-9 ? weak : null; // the straight line that a weak pulse goes by
-    const shown = this.record.slice(0, read ? k + 1 : k);
-    let sum = 0;
-    const fits = line ? shown.map((r, i) => ((sum += r.reading), (sum / (i + 1) - line.mean) / line.slope)) : null;
+    const here = this.record[k];
+    const { line, axis } = here;
+    const shown = this.record.slice(0, read ? k + 1 : k).map((r) => (r.axis === axis ? r : { ...r, mean: r.is[axis].mean, spread: r.is[axis].spread, before: r.was[axis] }));
     return {
-      ...this.kept, mode: "pulses", pulse: k, share, read, sent: t > 1e-9, axis: meter.axis,
-      record: shown, fits, line, last: read ? this.record[k] : null,
-      before: this.record[k].before, coupled: momentsOf(this.chancesAfter(pulse)),
+      ...this.kept, mode: "pulses", pulse: k, share, read, sent: t > 1e-9, axis,
+      record: shown, fits: this.#fits(here, shown), line, last: read ? shown[k] : null, here,
+      paths: this.paths.slice(0, k + 1).map((path) => path && path.map((v) => (v[axis === "x" ? 0 : 2] * p.count) / 2)),
+      moves: Boolean(motionAt(this.p, 0) ?? motionAt(this.p, 1)) || this.paths.slice(0, k + 1).some(Boolean),
+      before: here.before, coupled: momentsOf(this.chancesAfter(pulse)),
       outcomes: meter.outcomes, step: meter.step, both: pulse.both, density: pulse.density,
       chances: [chances(pulse.state), read ? this.chancesAt(k + 1) : null], outcome: read ? outcome : null,
-      window: this.window, trail: [this.states[0], ...this.states.slice(1, shown.length + 1)].map((v) => pointing(matrixOf(v))),
-      resolves: line ? sqrt(line.variance) / abs(line.slope) : Infinity, turn: meter.turn,
+      trail: [this.first, ...this.after.slice(0, shown.length)].map((v) => pointing(matrixOf(v))), start: purity(matrixOf(this.first)),
+      resolves: line ? sqrt(line.variance) / abs(line.slope) : Infinity, turn: meter.turn, waiting: p.applies === "next" && t > 1e-9 && differ(p, own, ["coupling", "detector", ...LIGHT]),
     };
   }
+  /** The mean reading for each m on its own. */
+  #means({ meter: { size, table, outcomes, step } }) {
+    const long = outcomes.length;
+    return Float64Array.from({ length: size }, (_, m) => {
+      let sum = 0;
+      for (let i = 0, at = m * long; i < long; i++, at++) sum += outcomes[i] * (table.re[at] ** 2 + table.im[at] ** 2);
+      return sum * step;
+    });
+  }
+  /** By the values of what the pulse before reads. */
   chancesAt(k) {
-    return chances(this.meter.axis === "x" ? toX(this.states[k]) : this.states[k]);
+    const v = k ? this.after[k - 1] : this.first;
+    return chances(this.#meter(max(k - 1, 0)).axis === "x" ? toX(v) : v);
   }
   chancesAfter(pulse) { // Σ_q P(m, q)
     const long = pulse.density.length;
-    return Float64Array.from({ length: this.meter.size }, (_, m) => {
+    return Float64Array.from({ length: pulse.meter.size }, (_, m) => {
       let sum = 0;
       for (let i = 0; i < long; i++) sum += pulse.both[m * long + i];
       return sum;
@@ -129,8 +256,14 @@ function plain(light, reach) {
   for (let i = 0, k = 0; i < POINTS; i++) for (let j = 0; j < POINTS; j++, k++) out[k] = light.map(-reach + j * step, -reach + i * step);
   return out;
 }
-/** The stretch of m and of the readings that the first state fills. It stays while the settings do. */
-function windowOf(p, meter, first, pulse) {
+/** The stretch of m and of the readings that the first state fills, and more where the atoms or a new setting have gone beyond it. */
+function windowOf(p, meter, first, before, pulse) {
+  const all = [stretch(p, meter, before, pulse), ...(before === first ? [] : [stretch(p, meter, first, meter.calm ? meter.send(first) : pulse)])];
+  const [low, from] = ["low", "from"].map((name) => min(...all.map((one) => one[name])));
+  const [high, to] = ["high", "to"].map((name) => max(...all.map((one) => one[name])));
+  return { low, high, from, to, near: near(meter, first, p.count / 2) };
+}
+function stretch(p, meter, first, pulse) {
   const j = p.count / 2;
   let [low, high] = [-j, j];
   if (meter.calm) {
@@ -153,7 +286,7 @@ function windowOf(p, meter, first, pulse) {
   }
   for (let i = 0; i < long; i++) if (pulse.density[i] > 0.002 * top) [a, b] = [min(a, i), max(b, i)];
   const [from, to] = meter.counts ? [-0.5, max(outcomes[b], 3) + 0.5] : [Math.floor(outcomes[a]), Math.ceil(outcomes[b])];
-  return { low: low - 0.5, high: high + 0.5, from, to, near: near(meter, first, j) };
+  return { low: low - 0.5, high: high + 0.5, from, to };
 }
 
 /** A closer stretch of m for a course over time: what the atoms start with, with little to spare. An exchange can bring them anywhere. */
@@ -185,7 +318,8 @@ export function scales(p) {
 
 /**
  * The same photocurrent read in two ways: pulse by pulse without any approximation, and by the stochastic master equation, which is what is left when each pulse is weak.
- * The clock goes from 0 to 1, over all of the pulses.
+ * The clock goes from 0 to 1, over all of the pulses. Atoms that move do so for half of a pulse's share of the time before it and for half after it. For the stochastic
+ * master equation the current is even in between, and it is taken in steps short enough for both. Where nothing moves it is solved in one.
  */
 export class Current {
   constructor(p, { random }) {
@@ -198,19 +332,20 @@ export class Current {
   }
   take(p) {
     this.p = p;
-    Object.assign(this, scales(p));
-    this.meter = new Meter({ ...this.own, shift: "keep" });
-    const { meter } = this;
-    const first = atoms(p);
-    this.first = meter.axis === "x" ? toX(first) : first;
-    this.start = momentsOf(chances(this.first));
-    this.#lots();
+    this.plan = [{ from: 0, p }];
     this.#begin();
   }
   set(p) {
-    const t = this.t;
-    this.take(p);
-    this.t = t;
+    const was = this.p;
+    const at = min(round(this.t * p.pulses + 1e-9), p.pulses);
+    if (p.applies !== "next" || was.applies !== "next" || !at || differ(p, was, [...ATOMS, "pulses"])) this.take(p);
+    else {
+      this.p = p;
+      if (differ(p, was, [...LIGHT, ...MOTION, "interaction", "rate", "efficiency"])) {
+        this.plan = [...this.plan.filter(({ from }) => from < at), { from: at, p }];
+        if (this.k > at || this.from === at) this.#begin();
+      }
+    }
     return true;
   }
   seek(t) {
@@ -220,9 +355,17 @@ export class Current {
   advance(by) {
     this.t += by;
   }
+  /** Whatever hangs on the settings of the light and not on the atoms: kept for the next stretch if that has the same. */
+  #tools(p) {
+    if (this.tools && !differ(this.tools.p, p, [...LIGHT.filter((name) => name !== "phase"), "count", "interaction", "rate", "pulses", "efficiency"])) return this.tools.all;
+    const all = scales(p);
+    all.meter = new Meter({ ...all.own, shift: "keep" });
+    Object.assign(all, this.#lots(all.meter, p));
+    this.tools = { p, all };
+    return all;
+  }
   /** For each m, the chances of a reading below each value, once a part of the light has been lost on the way: the light is mixed with as much vacuum. */
-  #lots() {
-    const { meter, p } = this;
+  #lots(meter, p) {
     const { size, outcomes, step, table } = meter;
     const long = outcomes.length;
     const eta = p.efficiency;
@@ -246,32 +389,126 @@ export class Current {
         }
       }
     }
-    this.law = law;
-    this.below = new Float64Array(law.length);
+    const below = new Float64Array(law.length);
     for (let m = 0; m < size; m++) {
       let sum = 0;
-      for (let i = m * long; i < (m + 1) * long; i++) this.below[i] = sum += law[i];
+      for (let i = m * long; i < (m + 1) * long; i++) below[i] = sum += law[i];
     }
+    return { law, below };
   }
   #begin() {
-    const { first, p, start } = this;
-    this.k = 0;
-    this.pure = p.efficiency === 1;
-    this.psi = first;
-    this.rho = this.pure ? null : matrixOf(first);
-    this.now = chances(first);
-    this.prior = Float64Array.from(first.re, (x, s) => 2 * log(hypot(x, first.im[s]))); // −∞ where there are no atoms to start with, and nothing brings any there
-    this.sum = 0; // of the readings, each in units of its own noise
-    this.kalman = { mean: start.mean, variance: start.spread ** 2 };
+    const [{ p }] = this.plan;
     const n = p.pulses;
-    this.lines = Object.fromEntries(["current", "smooth", "exact", "limit", "limitSpread", "fit", "kalman", "kalmanSpread"].map((name) => [name, new Float64Array(n)]));
+    this.k = 0;
+    this.from = null;
+    this.axis = "z"; // in whose values the states below are
+    const first = startOf(p); // a mixture is a density matrix from the start
+    [this.psi, this.rho] = Array.isArray(first) ? [null, matrixOf(first)] : [first, null];
+    this.limit = this.psi ? { v: first } : { rho: this.rho };
+    this.kalman = null;
+    this.moved = false;
+    this.lines = Object.fromEntries(["current", "smooth", "exact", "limit", "limitSpread", "fit", "kalman", "kalmanSpread", "purity"].map((name) => [name, new Float64Array(n)]));
     this.window = max(1, round(n / 25));
     this.shown = null;
+    this.#enter(p);
+  }
+  /** From pulse k on by the settings p: what is known so far is where they start. */
+  #enter(p) {
+    const { k } = this;
+    if (this.from !== null) { // the two states as they are now, each turned as it shows
+      const { exact, limit } = this.#states();
+      [this.psi, this.rho] = [exact.v ?? null, exact.rho ?? null];
+      this.limit = limit;
+    }
+    this.now_ = p;
+    this.from = k;
+    Object.assign(this, this.#tools(p));
+    const { axis } = this.meter;
+    if (axis !== this.axis) {
+      const [state, matrix] = axis === "x" ? [toX, matrixToX] : [fromX, matrixFromX];
+      if (this.psi) this.psi = state(this.psi);
+      if (this.rho) this.rho = matrix(this.rho);
+      this.limit = this.limit.v ? { v: state(this.limit.v) } : { rho: matrix(this.limit.rho) };
+      this.axis = axis;
+    }
+    if (p.efficiency < 1 && !this.rho) [this.rho, this.psi] = [matrixOf(this.psi), null];
+    const begun = startOf(p);
+    const first = axis === "x" ? toX(begun) : begun; // how the run began, in what is read now
+    if (!k) this.first = first;
+    this.prior0 = chances(first);
+    this.start = momentsOf(this.prior0);
+    this.kalman ??= new SpinFilter(matrixOf(begun), axis);
+    this.kalman.e = axis === "x" ? 0 : 2;
+    if (this.reads !== axis || !k) { // another spin than before
+      this.reads = axis;
+      [this.top, this.all] = [0, 0];
+      const j = p.count / 2;
+      const half = max(4 * this.start.spread, 2);
+      this.seen = [max(-j, this.start.mean - half), min(j, this.start.mean + half)];
+      this.course = [this.start.mean - this.start.spread, this.start.mean + this.start.spread];
+      this.most = 0;
+    }
+    this.fade = max(this.back - this.u[0] ** 2 - this.u[1] ** 2, 0);
+    // Where nothing moves, everything goes by the sum of the readings, each in units of its own noise
+    this.sum = 0;
+    this.moving = Boolean(motionAt(p, 0) ?? motionAt(p, 1));
+    this.moved ||= this.moving;
+    if (this.moving) {
+      if (this.limit.v && this.fade > 1e-6 * this.back) this.limit = { rho: matrixOf(this.limit.v) };
+      this.late = false; // whether half a step of the atoms' own is still to come
+      this.stage = null;
+    } else {
+      const { v } = this.limit;
+      this.base = v ?? this.limit.rho;
+      // −∞ where there are no atoms to start with, and nothing brings any there
+      this.prior = v ? Float64Array.from(v.re, (x, s) => 2 * log(hypot(x, v.im[s]))) : diagonal(this.limit.rho).map(log);
+    }
+    this.now = this.psi ? chances(this.psi) : diagonal(this.rho);
+  }
+  /** How the atoms move by themselves in pulse k's share of the time. */
+  #way(k) {
+    const { now_: p, stage } = this;
+    const n = p.pulses;
+    const at = p.course === "ramp" ? min(Math.floor((k * STAGES) / n), STAGES - 1) : 0;
+    if (stage?.at === at) return stage;
+    const by = motionAt(p, p.course === "ramp" ? (at + 0.5) / STAGES : 0) ?? { omega: 0, chi: 0 };
+    const [omega, chi] = [by.omega / n, by.chi / n];
+    const parts_ = Math.ceil(max(abs(omega), abs(chi) * p.count) / 0.1 + 1e-9);
+    const over = (share) => moved(p.count, omega * share, chi * share, this.axis);
+    const half = over(1 / 2);
+    return (this.stage = { at, omega, chi, half, full: over(1), later: watched(half), parts: parts_, first: over(1 / (2 * parts_)), between: over(1 / parts_) });
+  }
+  #carried(U, state) {
+    return state.v ? { v: carry(U, state.v) } : { rho: carryBoth(U, state.rho) };
+  }
+  /** The two states now, each turned by the mean of the light if that is left in. */
+  #states() {
+    const { now_: p, late, stage } = this;
+    const exact = this.psi ? { v: this.psi } : { rho: this.rho };
+    if (this.moving) return late ? { exact: this.#carried(stage.half, exact), limit: this.#carried(stage.half, this.limit) } : { exact, limit: this.limit };
+    const turn = this.weak.turn * (this.k - this.from);
+    const limit = this.limitAt(this.k - this.from);
+    if (p.shift === "keep") return { exact, limit: { rho: faded(limit, -turn) } };
+    return { exact: exact.v ? { v: spun(exact.v, turn) } : { rho: faded(exact.rho, turn) }, limit: { rho: limit } };
   }
   #step() {
-    const { meter, p, k, lines, kalman } = this;
+    const { p } = this;
+    const { k, lines } = this;
+    const { now_: own, meter, moving, kalman } = this;
     const { size, outcomes, table } = meter;
     const long = outcomes.length;
+    const turn = own.shift === "keep" ? 0 : this.weak.turn; // what is to be undone
+    const way = moving ? this.#way(k) : null;
+    if (moving) {
+      let state = this.psi ? { v: this.psi } : { rho: this.rho };
+      if (this.late && this.last === way) state = this.#carried(way.full, state);
+      else {
+        if (this.late) state = this.#carried(this.last.half, state);
+        state = this.#carried(way.half, state);
+      }
+      [this.psi, this.rho] = [state.v ?? null, state.rho ?? null];
+      this.now = state.v ? chances(state.v) : diagonal(state.rho);
+    }
     // Which m, by what is known by now, and which reading that gives
     let left = this.luck(2 * k) * this.now.reduce((a, b) => a + b, 0);
     let m = 0;
@@ -286,57 +523,110 @@ export class Current {
     const i = a - m * long;
     const q = outcomes[i];
     // Without an approximation
-    if (this.pure) {
-      const { re, im } = this.psi;
-      const out = { re: new Float64Array(size), im: new Float64Array(size) };
-      let sum = 0;
-      for (let s = 0; s < size; s++) {
-        const [x, y] = [table.re[s * long + i], table.im[s * long + i]];
-        out.re[s] = re[s] * x - im[s] * y;
-        out.im[s] = re[s] * y + im[s] * x;
-        sum += out.re[s] ** 2 + out.im[s] ** 2;
-      }
-      const by = 1 / sqrt(sum);
-      for (let s = 0; s < size; s++) {
-        out.re[s] *= by;
-        out.im[s] *= by;
-        this.now[s] = out.re[s] ** 2 + out.im[s] ** 2;
-      }
-      this.psi = out;
+    const made = (part) => Float64Array.from({ length: size }, (_, s) => part[s * long + i]);
+    if (this.psi) {
+      this.psi = weighed(this.psi, { re: made(table.re), im: made(table.im) });
+      this.now = chances(this.psi);
+      if (moving && turn) this.psi = spun(this.psi, turn);
     } else {
-      this.#mixed(q);
+      if (own.efficiency < 1) this.#mixed(q);
+      else this.rho = weighedBoth(this.rho, { re: made(table.re), im: made(table.im) }, 0);
+      this.now = diagonal(this.rho);
+      if (moving && turn) this.rho = faded(this.rho, turn);
     }
     // As the limit has it
-    const z = (q - sqrt(p.efficiency) * this.weak.mean) / sqrt(this.variance);
+    const z = (q - sqrt(own.efficiency) * this.weak.mean) / sqrt(this.variance);
     this.sum += z;
     const n = (this.k = k + 1);
     const g = 2 * this.u[0];
     const j = (size - 1) / 2;
-    let [top, total, first, second] = [-Infinity, 0, 0, 0];
-    for (let s = 0; s < size; s++) top = max(top, this.#log(s, n));
-    for (let s = 0; s < size; s++) {
-      const w = exp(this.#log(s, n) - top);
-      total += w;
-      first += w * (j - s);
-      second += w * (j - s) ** 2;
+    if (moving) {
+      this.#along(way, z);
+      this.late = true;
+      this.last = way;
+      const exact = this.psi ? { v: this.psi } : { rho: this.rho };
+      lines.exact[k] = expected(exact, way.later[0]);
+      const [first, second] = way.later.map((what) => expected(this.limit, what));
+      lines.limit[k] = first;
+      lines.limitSpread[k] = sqrt(max(second - first ** 2, 0));
+      this.wide = sqrt(max(expected(exact, way.later[1]) - lines.exact[k] ** 2, 0));
+    } else {
+      const now = n - this.from;
+      let [top, total, first, second] = [-Infinity, 0, 0, 0];
+      for (let s = 0; s < size; s++) top = max(top, this.#log(s, now));
+      for (let s = 0; s < size; s++) {
+        const w = exp(this.#log(s, now) - top);
+        total += w;
+        first += w * (j - s);
+        second += w * (j - s) ** 2;
+      }
+      lines.limit[k] = first / total;
+      lines.limitSpread[k] = sqrt(max(second / total - (first / total) ** 2, 0));
+      const exact = momentsOf(this.now);
+      lines.exact[k] = exact.mean;
+      this.wide = exact.spread;
     }
-    lines.limit[k] = first / total;
-    lines.limitSpread[k] = sqrt(max(second / total - (first / total) ** 2, 0));
-    lines.exact[k] = momentsOf(this.now).mean;
-    lines.fit[k] = g ? this.sum / (g * n) : NaN;
-    // Kalman's filter for a number that stays: a Gaussian guess, made sharper by each reading z = g·m + noise of variance 1
-    if (kalman.variance > 0) {
-      const v = 1 / (1 / kalman.variance + g * g);
-      kalman.mean = v * (kalman.mean / kalman.variance + g * z);
-      kalman.variance = v;
-    }
-    lines.kalman[k] = kalman.mean;
-    lines.kalmanSpread[k] = sqrt(kalman.variance);
+    const often = max(1, round(p.pulses / 240));
+    lines.purity[k] = this.psi ? 1 : k % often && k > this.from ? lines.purity[k - 1] : purity(this.rho);
+    this.top += g * z;
+    this.all += g * g;
+    lines.fit[k] = g ? this.top / this.all : NaN;
+    if (moving) kalman.move(way.omega / 2, way.chi / 2);
+    kalman.read(z, this.u, this.back, turn ? 0 : this.weak.turn);
+    if (moving) kalman.move(way.omega / 2, way.chi / 2);
+    const guess = kalman.reading;
+    lines.kalman[k] = guess.mean;
+    lines.kalmanSpread[k] = sqrt(guess.variance);
     lines.current[k] = z * sqrt(p.pulses); // dY/dt with dY = z√dt and dt = 1/pulses
     const from = max(0, n - this.window);
     let sum = 0;
     for (let i = from; i < n; i++) sum += lines.current[i];
     lines.smooth[k] = sum / (n - from);
+    // How far everything has gone, for the axes
+    const grow = (what, ...all) => {
+      what[0] = min(what[0], ...all);
+      what[1] = max(what[1], ...all);
+    };
+    const [mean, spread] = [lines.exact[k], lines.kalmanSpread[k]];
+    grow(this.seen, max(-j, mean - 3 * this.wide), min(j, mean + 3 * this.wide));
+    grow(this.course, mean, lines.limit[k], guess.mean - spread, guess.mean + spread);
+    if (this.all > 1 / max(this.start.spread, 0.5) ** 2) grow(this.course, lines.fit[k]); // before that it is noise
+    this.most = max(this.most, abs(lines.current[k]));
+  }
+  /** The limit over one pulse's share of the time, for atoms that move: Strang's splitting. */
+  #along({ omega, chi, half, full, parts: n, first, between }, z) {
+    const { size } = this.meter;
+    const [a, b] = this.u;
+    const j = (size - 1) / 2;
+    const turn = this.now_.shift === "keep" ? this.weak.turn / n : 0;
+    const f = { re: new Float64Array(size), im: new Float64Array(size) };
+    let top = -Infinity;
+    for (let s = 0; s < size; s++) top = max(top, (a * (j - s) * z - a * a * (j - s) ** 2) / n);
+    for (let s = 0; s < size; s++) {
+      const m = j - s;
+      const r = exp((a * m * z - a * a * m * m) / n - top);
+      const w = (b * m * z - a * b * m * m) / n + turn * m;
+      f.re[s] = r * Math.cos(w);
+      f.im[s] = r * Math.sin(w);
+    }
+    let state = this.limit;
+    if (this.late && this.last === this.stage && n === 1) state = this.#carried(full, state);
+    else {
+      if (this.late) state = this.#carried(this.last.half, state);
+      state = this.#carried(first, state);
+    }
+    for (let k = 0; k < n; k++) {
+      if (k) state = this.#carried(between, state);
+      state = state.v ? { v: weighed(state.v, f) } : { rho: weighedBoth(state.rho, f, this.fade / n) };
+    }
+    if (n > 1) { // on to the end, and back by the half that the next step makes up for
+      state = this.#carried(first, state);
+      state = this.#carried(this.#back(omega, chi), state);
+    }
+    this.limit = state;
+  }
+  #back(omega, chi) {
+    return (this.stage.back ??= moved(this.now_.count, -omega / 2, -chi / 2, this.axis));
   }
   /** log P(m) in the limit, after n pulses. */
   #log(s, n) {
@@ -345,7 +635,7 @@ export class Current {
   }
   /** One pulse of which a part is lost: the detector sees √η q + √(1 − η) v with v from the vacuum, and nobody sees the other mixture of the two. */
   #mixed(q) {
-    const { meter, p, rho } = this;
+    const { meter, now_: p, rho } = this;
     const { size, waves } = meter;
     const eta = p.efficiency;
     const [t, r] = [sqrt(eta), sqrt(1 - eta)];
@@ -398,56 +688,61 @@ export class Current {
       out.im[i] /= sum;
     }
     this.rho = out;
-    this.now = Float64Array.from({ length: size }, (_, s) => out.re[s * size + s]);
   }
-  /** The state in the limit after n pulses, by m: the amplitudes times exp(u m Y − (|u|² + u²)m²n/2), and what nobody read fades the coherences on top. */
+  /**
+   * The state in the limit after n pulses of this stretch, by m, for atoms that stay as they are: the amplitudes times exp(u m Y − (|u|² + u²)m²n/2), and what nobody read
+   * fades the coherences on top.
+   */
   limitAt(n) {
-    const { first, u, sum, back, meter: { size } } = this;
+    const { base, u, sum, fade, meter: { size } } = this;
     const [a, b] = u;
     const j = (size - 1) / 2;
     let top = -Infinity;
     for (let s = 0; s < size; s++) top = max(top, this.#log(s, n));
-    const v = { re: new Float64Array(size), im: new Float64Array(size) };
+    const f = { re: new Float64Array(size), im: new Float64Array(size) };
     let norm = 0;
     for (let s = 0; s < size; s++) {
       const m = j - s;
       if (this.prior[s] === -Infinity) continue;
-      const r = exp((this.#log(s, n) - top) / 2) / hypot(first.re[s], first.im[s]);
+      const r = exp((this.#log(s, n) - top) / 2 - this.prior[s] / 2);
       const w = b * m * sum - a * b * m * m * n;
-      const [c, d] = [r * Math.cos(w), r * Math.sin(w)];
-      v.re[s] = first.re[s] * c - first.im[s] * d;
-      v.im[s] = first.re[s] * d + first.im[s] * c;
-      norm += v.re[s] ** 2 + v.im[s] ** 2;
+      f.re[s] = r * Math.cos(w);
+      f.im[s] = r * Math.sin(w);
+      norm += exp(this.#log(s, n) - top);
     }
     const by = 1 / sqrt(norm);
-    const out = matrixOf({ re: v.re.map((x) => x * by), im: v.im.map((x) => x * by) });
-    const fade = max(back - a * a - b * b, 0) * n;
-    if (fade > 1e-15) for (let s = 0; s < size; s++) for (let t = 0; t < size; t++) {
-      const f = exp((-fade * (s - t) ** 2) / 2);
-      out.re[s * size + t] *= f;
-      out.im[s * size + t] *= f;
-    }
-    return out;
+    f.re = f.re.map((x) => x * by);
+    f.im = f.im.map((x) => x * by);
+    if (base.n) return weighedBoth(base, f, fade * n > 1e-15 ? fade * n : 0, false);
+    const out = matrixOf(weighed(base, f, false));
+    return fade * n > 1e-15 ? weighedBoth(out, { re: new Float64Array(size).fill(1), im: new Float64Array(size) }, fade * n, false) : out;
   }
   frame() {
-    const { p, meter, lines } = this;
+    const { p } = this;
     const goal = min(round(this.t * p.pulses + 1e-9), p.pulses);
-    while (this.k < goal) this.#step();
+    const rule = () => {
+      const due = this.plan.find(({ from }) => from === this.k && from !== this.from);
+      if (due) this.#enter(due.p);
+    };
+    while (this.k < goal) {
+      rule();
+      this.#step();
+    }
+    rule();
+    const { meter, lines, now_: own } = this;
     // The balls take the longest, and an eye needs no more than some twenty of them a second.
     const every = max(1, round(p.pulses / 240));
-    const at = this.k === p.pulses || this.k < 4 ? this.k : Math.floor(this.k / every);
-    if (!this.shown || this.shown.at !== at) {
-      const turn = this.weak.turn * this.k; // the pulses turn the atoms and the limit leaves that out
-      const exact = this.pure ? matrixOf(spun(this.psi, turn)) : faded(this.rho, turn);
-      const limit = this.limitAt(this.k);
+    const at = this.k === p.pulses || this.k < 4 || this.k === this.from ? `${this.k}` : `about ${Math.floor(this.k / every)}`;
+    if (!this.shown || this.shown.at !== at || this.shown.from !== this.from) {
+      const [exact, limit] = Object.values(this.#states()).map(({ v, rho }) => rho ?? matrixOf(v));
       let both = 0;
       for (let i = 0; i < exact.re.length; i++) both += exact.re[i] * limit.re[i] + exact.im[i] * limit.im[i];
       const like = both / sqrt(purity(exact) * purity(limit));
-      const seen = [exact, limit].map((rho) => (p.shift === "keep" ? faded(rho, -turn) : rho)).map((rho) => (meter.axis === "x" ? matrixFromX(rho) : rho));
+      const seen = [exact, limit].map((rho) => (meter.axis === "x" ? matrixFromX(rho) : rho));
       const ball = ballOf(p.count);
       this.shown = {
-        at, like, balls: seen.map((rho) => ball.of(rho)), spins: seen.map(pointing), rows: ball.rows, columns: ball.columns, purity: purity(exact),
-        chances: [this.now.slice(), Float64Array.from({ length: meter.size }, (_, s) => limit.re[s * (meter.size + 1)])],
+        at, from: this.from, like, balls: seen.map((rho) => ball.of(rho)), spins: seen.map(pointing), rows: ball.rows, columns: ball.columns, purity: purity(exact),
+        chances: [exact, limit].map(diagonal),
       };
     }
     const j = p.count / 2;
@@ -455,17 +750,82 @@ export class Current {
     return {
       ...this.shown, mode: "continuous", k: this.k, pulses: p.pulses, axis: meter.axis, lines, start: this.start, phase: this.own.phase, resolves: this.resolves,
       law: this.law, outcomes: meter.outcomes, weak: this.weak, variance: this.variance, share: this.share, u: this.u, edge, window: this.#window(),
-      prior: chances(this.first),
+      prior: this.prior0, used: own, moves: this.moving, moved: this.moved, course: [...this.course], most: this.most,
+      motion: this.moving ? motionAt(own, min(this.k / p.pulses, 1)) : null,
+      pure: this.plan.every((one) => one.p.efficiency === 1) && p.preparation !== "mixed", changes: this.plan.slice(1).map(({ from }) => from).filter((k) => k <= this.k),
     };
   }
   #window() {
     const j = this.p.count / 2;
-    const { mean, spread } = this.start;
-    const half = max(4 * spread, 2);
-    let [low, high] = [max(-j, Math.floor(mean - half)), min(j, Math.ceil(mean + half))];
+    let [low, high] = [max(-j, Math.floor(this.seen[0])), min(j, Math.ceil(this.seen[1]))];
     if ((2 * j) % 2) [low, high] = [max(-j, low - 0.5), min(j, high + 0.5)];
     return { low: low - 0.5, high: high + 0.5 };
   }
+}
+const diagonal = ({ n, re }) => Float64Array.from({ length: n }, (_, s) => re[s * (n + 1)]);
+/** Each amplitude times a factor of its own, and the whole made a state again. */
+function weighed({ re, im }, f, whole = true) {
+  const out = { re: re.map((x, s) => x * f.re[s] - im[s] * f.im[s]), im: re.map((x, s) => x * f.im[s] + im[s] * f.re[s]) };
+  if (!whole) return out;
+  const by = 1 / sqrt(out.re.reduce((sum, x, s) => sum + x * x + out.im[s] ** 2, 0));
+  return { re: out.re.map((x) => x * by), im: out.im.map((x) => x * by) };
+}
+/** The same for a density matrix, whose coherences between m and m′ also fade by exp(−fade (m − m′)²/2). */
+function weighedBoth({ n, re, im }, f, fade, whole = true) {
+  const out = { n, re: new Float64Array(n * n), im: new Float64Array(n * n) };
+  const less = Float64Array.from({ length: n }, (_, d) => exp((-fade * d * d) / 2));
+  let sum = 0;
+  for (let a = 0; a < n; a++) {
+    for (let b = 0; b < n; b++) {
+      const w = less[abs(a - b)];
+      const [c, s] = [(f.re[a] * f.re[b] + f.im[a] * f.im[b]) * w, (f.im[a] * f.re[b] - f.re[a] * f.im[b]) * w];
+      const i = a * n + b;
+      out.re[i] = re[i] * c - im[i] * s;
+      out.im[i] = re[i] * s + im[i] * c;
+    }
+    sum += out.re[a * (n + 1)];
+  }
+  if (whole) for (let i = 0; i < n * n; i++) {
+    out.re[i] /= sum;
+    out.im[i] /= sum;
+  }
+  return out;
+}
+/** U†JU and U†J²U: what J and J² will be once U has carried the atoms on. */
+function watched({ n, re, im, band }) {
+  const j = (n - 1) / 2;
+  return [1, 2].map((power) => {
+    const out = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
+    for (let k = 0; k < n; k++) {
+      const w = (j - k) ** power;
+      for (let a = max(0, k - band); a <= min(n - 1, k + band); a++) {
+        for (let b = max(0, k - band); b <= min(n - 1, k + band); b++) {
+          out.re[a * n + b] += w * (re[k * n + a] * re[k * n + b] + im[k * n + a] * im[k * n + b]);
+          out.im[a * n + b] += w * (re[k * n + a] * im[k * n + b] - im[k * n + a] * re[k * n + b]);
+        }
+      }
+    }
+    return { ...out, band: 2 * band };
+  });
+}
+/** Tr ρO for a hermitian O. */
+function expected({ v, rho }, { re, im, band }) {
+  let sum = 0;
+  if (v) {
+    const n = v.re.length;
+    for (let a = 0; a < n; a++) {
+      let [x, y] = [re[a * (n + 1)] * v.re[a], re[a * (n + 1)] * v.im[a]];
+      for (let b = max(0, a - band); b < a; b++) { // the other half is this one's conjugate
+        x += 2 * (re[a * n + b] * v.re[b] - im[a * n + b] * v.im[b]);
+        y += 2 * (re[a * n + b] * v.im[b] + im[a * n + b] * v.re[b]);
+      }
+      sum += x * v.re[a] + y * v.im[a];
+    }
+    return sum;
+  }
+  const { n } = rho;
+  for (let a = 0; a < n; a++) for (let b = max(0, a - band); b <= min(n - 1, a + band); b++) sum += rho.re[a * n + b] * re[a * n + b] + rho.im[a * n + b] * im[a * n + b];
+  return sum;
 }
 /** ρ turned about its own axis: each coherence between m and m′ by e^{−i·turn·(m − m′)}. */
 function faded(rho, turn) {
