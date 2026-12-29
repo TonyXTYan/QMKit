@@ -1,7 +1,7 @@
 //! A flat quantum fluid: its energies by scale, its vortices, the flow of energy between scales, and a loop that acts on its sound
 //! (spec/api.md, `fluid`).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
@@ -130,6 +130,289 @@ pub fn likeness(vortices: &[Vortex]) -> f64 {
     same.count() as f64 / vortices.len() as f64
 }
 
+/// A gap of one or two time units and the remaining counts. Zero marks the end of a block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NextGap {
+    pub gap: u32,
+    pub short: u32,
+    pub long: u32,
+}
+
+/// Choose the preferred observation interval when it is still available.
+pub fn next_gap(short: u32, long: u32, prefer_long: bool) -> NextGap {
+    if long > 0 && (prefer_long || short == 0) {
+        NextGap {
+            gap: 2,
+            short,
+            long: long - 1,
+        }
+    } else if short > 0 {
+        NextGap {
+            gap: 1,
+            short: short - 1,
+            long,
+        }
+    } else {
+        NextGap {
+            gap: 0,
+            short,
+            long,
+        }
+    }
+}
+
+/// A displacement from vortex i in one picture to vortex j in the next.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Link {
+    pub i: usize,
+    pub j: usize,
+    pub dx: f64,
+    pub dy: f64,
+}
+
+/// Reciprocal links and counts of all candidates within reach for each vortex.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Links {
+    pub links: Vec<Link>,
+    pub before: Vec<usize>,
+    pub after: Vec<usize>,
+}
+
+/// Link same-sign vortices only when each is the other’s sole candidate within reach.
+/// Reach must be less than half either length to exclude a second image.
+pub fn link(
+    before: &[Vortex],
+    after: &[Vortex],
+    reach: f64,
+    period: Option<[f64; 2]>,
+) -> Result<Links> {
+    match_vortices(before, after, reach, period, false)
+}
+
+/// As in [`link`], but require each vortex to be the unique nearest candidate of the other.
+/// A tie for the shortest distance at either end leaves the pair unlinked.
+pub fn nearest(
+    before: &[Vortex],
+    after: &[Vortex],
+    reach: f64,
+    period: Option<[f64; 2]>,
+) -> Result<Links> {
+    match_vortices(before, after, reach, period, true)
+}
+
+fn match_vortices(
+    before: &[Vortex],
+    after: &[Vortex],
+    reach: f64,
+    period: Option<[f64; 2]>,
+    nearest: bool,
+) -> Result<Links> {
+    #[derive(Clone, Default)]
+    struct Choice {
+        count: usize,
+        best: (i8, f64),
+        link: Option<Link>,
+    }
+    if !reach.is_finite() || reach <= 0.0 {
+        return invalid("reach must be finite and positive");
+    }
+    if let Some(lengths) = period {
+        if lengths.iter().any(|l| !l.is_finite() || *l <= 2.0 * reach) {
+            return invalid("period needs two finite lengths above twice the reach");
+        }
+    }
+    if before
+        .iter()
+        .chain(after)
+        .any(|v| !v.x.is_finite() || !v.y.is_finite() || !matches!(v.sign, -1 | 1))
+    {
+        return invalid("each vortex needs finite coordinates and sign 1 or -1");
+    }
+    let step = |d: f64, axis: usize| match period {
+        None => d,
+        Some(lengths) => {
+            let l = lengths[axis];
+            let r = d % l;
+            if r.abs() > l / 2.0 {
+                r - l.copysign(r)
+            } else {
+                r
+            }
+        }
+    };
+    let mut left = vec![Choice::default(); before.len()];
+    let mut right = vec![Choice::default(); after.len()];
+    for (i, a) in before.iter().enumerate() {
+        for (j, b) in after.iter().enumerate() {
+            if a.sign != b.sign {
+                continue;
+            }
+            let (dx, dy) = (step(b.x - a.x, 0), step(b.y - a.y, 1));
+            // Rank squares before rounding the root. Use a common power of two
+            // in each extreme range so scaling preserves equal grid distances.
+            let square = dx * dx + dy * dy;
+            let (band, scale) = if square < f64::MIN_POSITIVE {
+                (-1, 2.0_f64.powi(600))
+            } else if square.is_infinite() {
+                (1, 2.0_f64.powi(-600))
+            } else {
+                (0, 1.0)
+            };
+            let square = if band == 0 {
+                square
+            } else {
+                let (x, y) = (dx * scale, dy * scale);
+                x * x + y * y
+            };
+            if square.sqrt() / scale <= reach {
+                // For the sole-candidate rule all choices tie. A tie erases the
+                // choice but keeps the minimum in case a closer one follows.
+                let score = if nearest { (band, square) } else { (0, 0.0) };
+                for end in [&mut left[i], &mut right[j]] {
+                    end.count += 1;
+                    if end.count == 1 || score < end.best {
+                        end.best = score;
+                        end.link = Some(Link { i, j, dx, dy });
+                    } else if score == end.best {
+                        end.link = None;
+                    }
+                }
+            }
+        }
+    }
+    let links = left
+        .iter()
+        .filter_map(|a| a.link)
+        .filter(|e| right[e.j].link == Some(*e))
+        .collect();
+    Ok(Links {
+        links,
+        before: left.into_iter().map(|a| a.count).collect(),
+        after: right.into_iter().map(|b| b.count).collect(),
+    })
+}
+
+/// Vortex paths in grid units. The points are face centres, and a closed path
+/// repeats its first point. The two lists of cells give their lower corners.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Worldlines {
+    pub paths: Vec<Vec<[f64; 3]>>,
+    pub ambiguous: Vec<[usize; 3]>,
+    pub masked: Vec<[usize; 3]>,
+}
+
+enum Cell {
+    Empty,
+    Ambiguous,
+    Segment([usize; 2]),
+}
+
+/// The inward and outward crossings, if present. Indices run round each face
+/// anticlockwise as seen from outside, with vertex number x + 2y + 4t.
+fn crossings(p: [f64; 8]) -> Cell {
+    let faces = [
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+    ];
+    let mut pair = [None; 2];
+    for (face, corners) in faces.iter().enumerate() {
+        // Unwrapped differences telescope. Only integer turns survive.
+        let mut turns = 0;
+        for i in 0..4 {
+            let d = p[corners[(i + 1) % 4]] - p[corners[i]];
+            if (d.abs() - PI).abs() <= 1e-12 {
+                return Cell::Ambiguous;
+            }
+            turns += i32::from(d < -PI) - i32::from(d > PI);
+        }
+        if turns != 0 && pair[usize::from(turns > 0)].replace(face).is_some() {
+            return Cell::Ambiguous;
+        }
+    }
+    match pair {
+        [None, None] => Cell::Empty,
+        [Some(entry), Some(exit)] => Cell::Segment([entry, exit]),
+        _ => Cell::Ambiguous,
+    }
+}
+
+/// Follow the winding of the phase through space and time. Phases run fastest
+/// in x, then y, then time. Use NaN where the phase is undefined. Only the
+/// spatial axes can wrap. Stop at a mask or an ambiguous cell without pairing
+/// its crossings. A coarse sample can miss a whole turn of the phase.
+pub fn worldlines(phases: &[f64], shape: [usize; 3], periodic: bool) -> Result<Worldlines> {
+    let [nx, ny, nt] = shape;
+    let minimum = if periodic { 3 } else { 2 };
+    if nx < minimum
+        || ny < minimum
+        || nt < 2
+        || nx.checked_mul(ny).and_then(|n| n.checked_mul(nt)) != Some(phases.len())
+    {
+        return invalid("expected nx × ny × nt samples, at least two along each axis and three along periodic axes");
+    }
+    if phases.iter().any(|p| p.abs() > PI) {
+        return invalid("phases must lie in [-π, π] or be NaN");
+    }
+    // Integer half-steps make two copies of a shared face identical.
+    let mut result = Worldlines::default();
+    let mut starts = Vec::new();
+    let mut next = HashMap::new();
+    let mut incoming = HashSet::new();
+    let trim = usize::from(!periodic);
+    for t in 0..nt - 1 {
+        for y in 0..ny - trim {
+            for x in 0..nx - trim {
+                let p = std::array::from_fn(|i| {
+                    let u = (x + (i & 1)) % nx;
+                    let v = (y + ((i >> 1) & 1)) % ny;
+                    phases[u + nx * (v + ny * (t + (i >> 2)))]
+                });
+                if p.iter().any(|v| v.is_nan()) {
+                    result.masked.push([x, y, t]);
+                    continue;
+                }
+                match crossings(p) {
+                    Cell::Ambiguous => result.ambiguous.push([x, y, t]),
+                    Cell::Empty => {}
+                    Cell::Segment(faces) => {
+                        let [a, b] = faces.map(|face| {
+                            let mut point = [2 * x + 1, 2 * y + 1, 2 * t + 1];
+                            let axis = face / 2;
+                            point[axis] = (point[axis] - 1 + 2 * (face % 2)) % (2 * shape[axis]);
+                            point
+                        });
+                        starts.push(a);
+                        next.insert(a, b);
+                        incoming.insert(b);
+                    }
+                }
+            }
+        }
+    }
+    // Walk open paths first. Remaining segments belong to cycles, which
+    // start at the first unused segment in scan order.
+    let centre = |point: [usize; 3]| point.map(|c| c as f64 / 2.0);
+    for cycle in [false, true] {
+        for &start in &starts {
+            if incoming.contains(&start) != cycle || !next.contains_key(&start) {
+                continue;
+            }
+            let mut path = vec![centre(start)];
+            let mut at = start;
+            while let Some(to) = next.remove(&at) {
+                path.push(centre(to));
+                at = to;
+            }
+            result.paths.push(path);
+        }
+    }
+    Ok(result)
+}
+
 /// J₀ or J₂, by its series, and by Hankel's from where that loses digits: good to about 1e-11.
 fn bessel_even(n: usize, z: f64) -> f64 {
     let order = n as f64;
@@ -158,6 +441,30 @@ fn bessel_even(n: usize, z: f64) -> f64 {
     }
     let at = z - order * PI / 2.0 - PI / 4.0;
     (2.0 / (PI * z)).sqrt() * (p * at.cos() - q * at.sin())
+}
+
+/// The amplitudes (u, −v) of a mode and the static structure factor at zero temperature.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bogoliubov {
+    pub u: f64,
+    pub v: f64,
+    pub structure: f64,
+}
+
+/// Total mass and momentum, centre-of-mass velocity and the split of the kinetic energy.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Motion {
+    pub mass: f64,
+    pub px: f64,
+    pub py: f64,
+    pub vx: f64,
+    pub vy: f64,
+    /// Kinetic energy in the laboratory.
+    pub kinetic: f64,
+    /// Kinetic energy of the centre of mass.
+    pub bulk: f64,
+    /// Kinetic energy in the frame of the centre of mass, including density gradients.
+    pub internal: f64,
 }
 
 /// Where the energy sits, one number to each wavenumber `k`. In rings, the sum of a part times the width of a ring is its energy.
@@ -266,6 +573,23 @@ impl Gas {
         (free * (free + 2.0 * self.mu)).sqrt() / self.hbar
     }
 
+    /// A mode of a uniform gas, with u² − v² = 1.
+    pub fn bogoliubov(&self, k: f64) -> Result<Bogoliubov> {
+        if k <= 0.0 || !k.is_finite() {
+            return invalid("bogoliubov needs wavenumbers above 0");
+        }
+        let x = k * (self.healing / 2.0);
+        let y = x.hypot(1.0);
+        let structure = x / y;
+        let scale = 2.0 * structure.sqrt();
+        Ok(Bogoliubov {
+            u: (1.0 + structure) / scale,
+            // 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+            v: 1.0 / scale / (1.0 + structure) / y / y,
+            structure,
+        })
+    }
+
     /// The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on.
     pub fn fastest_fading(&self, k: f64, time: f64) -> Result<f64> {
         positive(&[("time", time)])?;
@@ -340,6 +664,50 @@ impl Gas {
                 .sum::<f64>();
         }
         Ok(sum * self.grid.da())
+    }
+
+    /// The motion of a non-empty cloud, with no vector potential. The field need not be normalised.
+    pub fn motion(&self, psi: &[C64]) -> Result<Motion> {
+        self.grid.check("psi", psi.len())?;
+        let ny = self.grid.gy.n;
+        let waves = self.forward(psi.to_vec());
+        let (mut weight, mut x, mut y) = (0.0, 0.0, 0.0);
+        for (q, z) in waves.iter().enumerate() {
+            let w = z.norm_sqr();
+            weight += w;
+            x += w * self.slope[0][q / ny];
+            y += w * self.slope[1][q % ny];
+        }
+        let per = self.grid.da() / psi.len() as f64;
+        let mass = self.m * per * weight;
+        if !mass.is_finite() || mass <= 0.0 {
+            return invalid("motion needs a finite positive total mass");
+        }
+        let (px, py) = (self.hbar * per * x, self.hbar * per * y);
+        let (vx, vy) = (px / mass, py / mass);
+        let bulk = (px * vx + py * vy) / 2.0;
+        // Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+        let spread = |axis: usize, i: usize, mean: f64| {
+            let s = self.slope[axis][i];
+            (s - mean).powi(2) + (self.k[axis][i] - s).powi(2)
+        };
+        let (mx, my) = (x / weight, y / weight);
+        let variance: f64 = waves
+            .iter()
+            .enumerate()
+            .map(|(q, z)| z.norm_sqr() * (spread(0, q / ny, mx) + spread(1, q % ny, my)))
+            .sum();
+        let internal = self.hbar.powi(2) / (2.0 * self.m) * per * variance;
+        Ok(Motion {
+            mass,
+            px,
+            py,
+            vx,
+            vy,
+            kinetic: bulk + internal,
+            bulk,
+            internal,
+        })
     }
 
     /// The energy by scale: that of the flow √n·v around vortices (without divergence) and of sound (without curl), of the slopes of

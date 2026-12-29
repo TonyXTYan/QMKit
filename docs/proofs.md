@@ -1,6 +1,6 @@
 # Proofs in Lean
 
-Many of the formulas QMKit computes are theorems in two other libraries, checked by [Lean](https://lean-lang.org): [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics) and [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
+Many of the formulas QMKit computes are theorems in three other libraries checked by [Lean](https://lean-lang.org). They are [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics), [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics) and [physlib_ColdAtoms](https://github.com/TonyXTYan/physlib_ColdAtoms). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
 
 A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms is in [`lean/`](../lean/README.md), and [a list of all functions](../lean/coverage.md) says what is proved about each.
 
@@ -302,6 +302,108 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 
 The camera's blur is not in it, nor how long a wave stays small. The budget between large and small scales follows from the balance of momentum (`scales_balance` in [`FluidParts.lean`](../lean/QMKitChecks/FluidParts.lean)). That balance, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are [derived with SymPy](../tests/symbolic/fluid.py), not proved. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
 
+### Modes, motion and vortices
+
+The cold-atom results use the same mass $m$ and Planck constant $\hbar$ as the [fluid guide](quantum-fluid.md). In the Bogoliubov formulas $G$ is $gn_0$, and $q$ is the guide's wave number $k$.
+
+- **Density response.** For $m>0$, $G\geq 0$ and $k\ne 0$, the mode amplitudes satisfy $u^2-v^2=1$ ([`amp_sq_sub`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/Bogoliubov.lean#L328)).
+  For a uniform gas in the Bogoliubov approximation, $(u-v)^2=\varepsilon/E$ ([`structureFactor_eq`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/StaticStructureFactor.lean#L41)).
+  This is the structure factor in `bogoliubov`. Repulsion makes it strictly between zero and one ([`structureFactor_bounds`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/StaticStructureFactor.lean#L53)).
+- **Motion.** For a finite collection of mass weights of positive total mass, the centre-of-mass frame uniquely minimises the kinetic energy
+  ([`energy_about_centre`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Simulation/MovingFrame.lean#L59), [`frameEnergy_min_iff`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Simulation/MovingFrame.lean#L68)). A prescribed uniform kick changes the energy by the work of the kick
+  ([`work_of_kick`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Simulation/MovingFrame.lean#L112)) and leaves the internal energy unchanged ([`internal_energy_after_kick`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Simulation/MovingFrame.lean#L128)).
+  These identities apply to prescribed velocities. A kick on a sampled wave can move a Fourier mode across the grid cut-off.
+- **Point vortices.** In the unbounded plane, two distinct point vortices with opposite circulations keep their separation and translate
+  ([`IsDipole.separation`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/VortexDipole.lean#L82), [`IsDipole.translation`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/VortexDipole.lean#L97)). The point vortex law is assumed, with no walls, background flow or dissipation.
+
+### From pictures to paths
+
+[`FluidLink.lean`](../lean/QMKitChecks/FluidLink.lean) proves the matching rule of `fluid.link`. For a supplied displacement and nonnegative reach, `candidate_iff` gives the sign and distance test.
+Given the resulting candidate matrix, `mem_links_iff` keeps exactly the pairs with no alternative at either end. Each index occurs at most once (`matching`), in first-picture order (`links_ordered`).
+[The periodic step](../lean/QMKitChecks/FluidPeriodic.lean) takes the shortest displacement along each axis. At exactly half a period it keeps the sign of the original difference. Changing periodic images preserves the pairs. It also preserves their signed steps when the reach is less than half each period.
+
+[The scan](../lean/QMKitChecks/FluidScan.lean) counts candidates by row and column. A row with two candidates still contributes to both column counts. Waiting for all rows before accepting pairs gives exactly the list above. For $m$ and $n$ detections the model counts $mn$ candidate tests, $m+n$ counters and at most $m$ provisional pairs. These are counts of mathematical operations and slots. Rounding near a tie or the reach limit can affect a decision. Even a unique candidate need not be the same physical vortex in both pictures.
+
+[The reciprocal scan](../lean/QMKitChecks/FluidNearest.lean) used for `fluid.nearest` keeps the minimum cost even when a tie erases the winning index.
+Only a strictly closer candidate can then win. Checking both scans gives exactly the pairs that minimise distance strictly in their row and column.
+Every pair accepted by `link` is among them for the same candidate matrix. The file ends with two points making a half turn. Four short steps follow both correctly,
+a quarter turn gives a tie and matching just the start and finish exchanges their identities.
+
+[The sampling theorem](../lean/QMKitChecks/FluidSampling.lean) gives a sufficient condition for a particular vortex. Write $R=v\Delta t+2\varepsilon$.
+A speed bound $v$ and position errors at most $\varepsilon$ keep the two detections within $R$.
+If all true same-sign rivals start more than $2R$ away, a rival pair within reach would contradict the triangle inequality.
+This requires one detection of each persistent vortex in both pictures, with the right signs. The order may differ.
+Both rules recover the pair (`recover`). Following reciprocal nearest links gives the same final index on two schedules if the condition holds at every gap on both (`thinning`).
+
+[Choosing the gaps](../lean/QMKitChecks/FluidSchedule.lean) starts with $m$ short intervals and $n$ long ones.
+Each call of `fluid.next_gap` with a non-empty budget uses up one interval and deducts its length from the time left (`spend`).
+This gives exactly $m+n$ new pictures over $m+2n$ time units (`budget`).
+Any two histories of preferences agreeing at the first $k$ decision times of the first history give the same first $k$ intervals (`causal`).
+Changes to preferences at skipped times have no effect. If the camera asks for a long interval $r$ times at the actual decision points,
+it has to take exactly $\max(0,n-r)$ long intervals against its preference (`forced_long`).
+Under the geometric hypotheses above at each chosen gap, `endpoint` gives the correct vortex index at the planned end time.
+
+[The streaming matcher](../lean/QMKitChecks/FluidStream.lean) computes one squared distance per pair and updates the minimum on both sides.
+Ties must survive both updates. With $m$ and $n$ entries the scan reads $mn$ pairs and keeps $m+n$ summaries.
+For $k$ steps of $n$ entries each, following one index uses at most $k(n^2+3n)$ pair queries, row visits, reciprocal checks and output probes in total.
+The summaries and current output occupy at most $3n$ logical records. The count excludes the pictures, the representation of numbers and detection.
+[The lower bound](../lean/QMKitChecks/FluidQuery.lean) assumes a deterministic algorithm with access only to arbitrary pair costs.
+On an empty input any unread pair could be the only link. An algorithm with access to spatial coordinates can exploit more information.
+
+[Allocating a frame budget](../lean/QMKitChecks/FluidAllocation.lean) takes a score for each of the gap sequences 22, 211, 121, 112 and 1111 in each four-unit window.
+The scores must add independently across windows. Given $W$ windows, first keep the best order at cost three.
+The dynamic programme then finds the best score at every exact cost from $2W$ to $4W$, with $3W^2$ updates and $2W(W-1)$ comparisons.
+Two successive rows take at most $\max(1,4W)$ score slots. Retaining the plans needs additional storage.
+An extra picture may reduce the score, so the search for the least sufficient cost scans the final row.
+If every supplied score is within $\delta$ of its true value, the loss against the best plan at that cost is at most $2W\delta$.
+This is an offline choice given scores. The online rule above only needs the current preference.
+
+[Choosing a spacing](../lean/QMKitChecks/FluidResolution.lean) answers a different question.
+On one nine-pixel patch with per-pixel error at most $\eta$ and horizontal fourth derivative bounded by $M$,
+the smallest uniform worst-case error for the horizontal second derivative is $Mh^2/12+4\eta/h^2$.
+Two nonnegative fields can give the same readings at this error. For positive $M,\eta$ the best spacing is $(48\eta/M)^{1/4}$.
+When two available spacings a factor of two apart bracket it, the better one loses at most a factor of $5/4$.
+Bisection over $d+1$ such spacings costs at most $\lceil\log_2(d+1)\rceil$ comparisons.
+The response estimate also requires a positive determinant margin. Inferring motion from that response needs a physical model.
+
+There is also a check for incomplete pictures (`local_link`). Take a proposed same-sign pair within reach. If each end is more than $2R$ from every other detection
+of that sign in its own picture, the pair passes both rules. This proves a statement about the supplied detections. The true partner could be missing.
+
+For [`worldlines`](quantum-fluid.md#can-a-pair-vanish-between-pictures), the following results concern the geometry of the samples. They are in the local vortex modules of `physlib_ColdAtoms`, added after the version linked above. Turn a phase in radians into turns by dividing by $2\pi$.
+
+- **Balance.** `VortexCell.outward_sum` cancels the twelve edges of a regular cell. Pair the shared faces in reverse order from the same corner, with phases agreeing modulo whole turns.
+  The two copies then have opposite winding (`VortexGrid.Glued.opposite`). On any finite selection, the total outward winding on the boundary is zero (`VortexGrid.Glued.region_sum`).
+  For a slab with zero net side flux, `VortexGrid.Glued.time_slices` equates the initial and final signed windings. With a mask, the sums include every exposed time face beside a missing cell.
+- **Connections.** On the retained cells with two crossings each, `VortexPaths` proves a `decomposition` into disjoint open paths and loops. A cell represents one directed segment.
+  `region_decomposition` puts the open ends on the boundary of the selection. `Worldline.order` fixes the order, up to a rotation of a loop. No pairing is asserted in a cell with several entrances.
+- **Sampling.** Given continuous phase lifts of a field that stays nonzero along the edges, `VortexSampling` proves `winding_of_rate` under the [spacing and error bound](quantum-fluid.md#can-a-pair-vanish-between-pictures).
+  For a continuous filling of a convex face, combine that result with `exists_zero_of_winding`. A nonzero winding, even with the allowed vertex errors, forces a zero off the four edge paths.
+  For exact vertex phases, `exists_zero_in_convex_face` only needs the true phase change on each edge to be below half a turn in magnitude. The paths must trace the full boundary to conclude that the zero is interior.
+
+[The cell test](../lean/QMKitChecks/FluidFaces.lean) checks for missing vertices before looking for half turns. Face centres in half grid steps have one even coordinate. The two cells on either side of a face use the same key and see opposite windings. Consequently no two retained segments can start at the same key or end at the same key.
+
+[The traversal](../lean/QMKitChecks/FluidWalk.lean) removes the segments of each open path, then each remaining loop. For $E$ segments and $P$ paths there are exactly $E$ successful removals and $E+P$ output points. The [combined proof](../lean/QMKitChecks/FluidTracks.lean) identifies all consecutive pairs in the output with the retained segments, including the last step of each loop. The cost model counts probes of the remaining keys. It gives no bound on hashing or allocation.
+
+[The comparisons](../lean/bridge/check_tracks.py) include a periodic crossing, an omitted frame, a loop and a hole in the data. The [stability test](../lean/QMKitChecks/FluidStability.lean) takes a circular phase error per sample and error bounds for the two subtractions. Each edge in an unmasked cell must clear the half-turn tolerance by more than twice the phase error plus both arithmetic errors. With unchanged masks and valid bounds, even a wrap across the phase cut preserves the ordered paths and both lists of omitted cells. [The tests](../lean/bridge/check_stability.py) check the arithmetic bounds on the examples. A general guarantee for the hardware remains open.
+
+[The event check](../lean/QMKitChecks/FluidEvents.lean) distinguishes a turn in a path from a contact between zeros. For the fold $(x^2-f(t), y)$, independent counts of zero and two zeros at opposite ends imply contact in between when $f$ is continuous. A missing segment alone provides no such evidence.
+
+The [four-corner locator](../lean/QMKitChecks/FluidCentre.lean) fits a plane to each field component. Clipping the result to the cell cannot increase either coordinate error against a point inside it. To bound the error we need a zero in that cell, independent slopes and a bound on the residuals there. A singular fit returns the cell centre without an accuracy guarantee.
+
+A [separate test](../lean/QMKitChecks/FluidInclusion.lean) asks whether a square about the clipped estimate can enclose a unique zero. It uses the inverse fitted slopes to correct the field residual. In the maximum norm, if the derivative of this iteration is bounded by $q<1$, the first step may be at most $(1-q)r$ for a square of radius $r$. Lean checks these bounds and containment in the cell. This needs a bound on the field error at the estimate and a uniform bound on the derivative error throughout the square. Four corner readings alone cannot supply either.
+
+[Two frames](../lean/QMKitChecks/FluidInterval.lean) can support a stronger test. Measure the four corners at both times and require the fitted slopes to agree. Move the square along the straight line between the clipped estimates. A bound on the second time derivative of each corner reading controls the interpolation error. Over a unit interval this costs at most one eighth of the bound. [Spatial curvature bounds](../lean/QMKitChecks/FluidSampleBounds.lean) must cover mixed variation too. With valid bounds, [acceptance](../lean/QMKitChecks/FluidIntervalCheck.lean) controls the correction throughout the interval. The zero itself can follow a curved path.
+
+When the slopes differ, [take their mean](../lean/QMKitChecks/FluidSlope.lean) and add the largest adjustment of a corner component to the measurement allowance. For each component the charge is one quarter of the sum of the absolute changes in the two fitted slopes. Use the larger of the two charges. This minimises the worst adjustment among all corner changes that match the slopes. The [least acceptable radius](../lean/QMKitChecks/FluidRadius.lean) for the adjusted test is the larger of the two endpoint estimates, provided it passes all the other checks.
+
+The [grid experiment](../lean/bridge/check_discovery.py) starts without positions. It [excludes tiles](../lean/QMKitChecks/FluidExclusion.lean) using a strict margin on one component and [searches overlapping windows](../lean/QMKitChecks/FluidSearch.lean) around the remaining tiles. With valid bounds, every unmasked window containing a zero is tested. Some windows can still fail certification. The experiment leaves missing and unresolved tiles visible, including the intervals on either side of a missing half frame.
+
+In [a periodic field](../lean/bridge/check_periodic.py), a path can cross the boundary several times. The [translation test](../lean/QMKitChecks/FluidLift.lean) identifies the only copy of the next square that contains the endpoint error box, if one exists. The square must be narrower than each period. Separation can also be checked on a single copy per axis by comparing the nearest midpoints of the swept intervals.
+
+A [population experiment](../lean/bridge/check_population.py) follows three zeros moving right by one eighth. Removing the rightmost one from view makes the observed mean fall by one quarter. The [summary](../lean/QMKitChecks/FluidPopulation.lean) reports the motion of the matched entries and the contribution of the remaining entries separately. Incomplete tracks do not by themselves establish a physical event. A [measured scalar level](../lean/QMKitChecks/FluidContact.lean) with opposite endpoint signs beyond the error margin and a known temporal curvature bound gives a separate timing test for a crossing.
+
+An [endpoint error square](../lean/QMKitChecks/FluidIntervalJoin.lean) entirely inside the next uniqueness square identifies the same zero at a shared time. Both squares must refer to the same field and coordinates. In [one example](../lean/bridge/check_interval.py) two vortices can stay fixed or exchange places between identical first and last pictures. The checks use intermediate measurements and candidate cells centred on known positions. These are separate tests of proposed paths. Calling `worldlines` alone gives no such guarantee.
+
 ## Photon pairs from a crystal
 
 For [the lab](spdc.md) and `js/crystals.js`, in [`Crystals.lean`](../lean/QMKitChecks/Crystals.lean).
@@ -433,6 +535,35 @@ For [quantum mechanics or collapse](collapse.md), in [`Collapse.lean`](../lean/Q
 - **A solid ball:** two points of a ball of radius $R$ lie $s$ apart as often as the page says, so the loss is $\lambda m^2$ times the integral that the lab works out (`mean_apart`, `loss_ball` in [`BallPairs.lean`](../lean/QMKitChecks/BallPairs.lean)).
 
 That the lab's sum for that integral has points enough is tested. The limits set by experiments are no matter for a proof.
+
+## A spin that light reads
+
+For [quantum measurement](measurement.md), in [`Meter.lean`](../lean/QMKitChecks/Meter.lean).
+
+- **What a pulse leaves of a coherence:** $`e^{-(a-b)^2/8v}`$ after a push that moved the light to $a$ for one value and to $b$ for the other, if its wave has the variance $v$ there (`push_overlap`). A phase shift by $\theta$ leaves $`\exp[\alpha^2(e^{i\theta} - 1)]`$ for coherent light, as a sum over all numbers of photons (`turn_overlap`).
+- **A pulse too strong:** two values with $\varphi(m + n) = \pi$ give the same reading (`folds`).
+- **The continuous limit:** the closed form that the lab uses solves $`d\psi = -\tfrac12|L|^2\psi\,dt + L\psi\,dY`$, with Itô's rule put in by hand as $(dY)^2 = dt$ (`limit_jump`, `limit_drift`). Many steps of it are one (`limit_run`).
+- **Kalman's filter:** each step is Bayes' rule for a Gaussian guess (`kalman_bayes`), and after $n$ steps the variance is $`1/(1/V + ng^2)`$ whatever was read (`kalman_variance`).
+- **How far a reading pulls the state:** with $V$ for the variance of the atoms and $S$ for that of the light's noise, by the share $V/(V + S)$ of the way to the estimate, and the variance loses the same share (`pull`). The spread of the estimates falls towards the light's noise and never below it (`estimates_narrow`).
+- **Repulsion in two wells** is $`\chi J_z^2`$ and a constant (`two_mode`). Runs with tunnelling are not covered by these proofs. They are tested against dense matrices.
+- **How far the limit is off:** over a run of coherent pulses the bend away from the straight line comes to at most $`(\kappa T)^{3/2}m^3/3K\alpha^2`$ of the noise of the whole record (`bend_le`), and to nothing with ever more photons (`bend_gone`).
+
+That many exact pulses go over into that equation is in [`MeterLimit.lean`](../lean/QMKitChecks/MeterLimit.lean), with $P = K\alpha^2$ for the photons in a run of $K$ pulses, $`s = \kappa T m^2`$ and $\theta = \varphi m$.
+
+- **The light with all of its phase:** the wave that the lab uses is the coherent state of $\alpha e^{i\theta}$ (`turned_state`), and it turns as $e^{i\theta n}$ does (`turned_turns`).
+- **From pulses to the limit:** for coherent light and a phase shift, $K$ exact pulses are the closed form of the limit times $e^{\text{error}}$, for **every** record of readings and with nothing left out (`turned_run`). If the readings add up to no more than $R\sqrt K$, the error in the size is at most $`(\sqrt2Rs^{3/2}/6 + s^2/3)/P`$ and in the phase at most $`(2s^{3/2}/3 + Rs/\sqrt2)/\sqrt P`$ (`error_re`, `error_im`). So it goes to nothing with ever more photons, evenly for all such records (`turned_tends`).
+- **A push:** read with a Gaussian wave it is the limit at any strength (`push_run`).
+- **The records themselves:** the chances of all records of $K$ readings, exact and in the limit, differ by no more than the bend from above, added up over everything that could be read (`record_near`, `record_bend`). So no test on the photocurrent tells the two apart once the bend is small.
+- **The master equation:** the closed form, once normalised and with lost light on top, has the right $dW$ (`master_jump`) and the right $dt$ (`master`), for any spin state, any angle of the detector and any efficiency.
+- **Light that is lost** fades a coherence between $m$ and $n$ as the limit says, up to $`(1 - \eta)(\kappa T)^2(m - n)^4/24P`$ in the exponent (`lost_fades`).
+- **What a pulse can tell:** a weak pulse of any light never tells more than it disturbs (`tells_le`).
+
+And in [`MeterSwap.lean`](../lean/QMKitChecks/MeterSwap.lean):
+
+- **An exchange** keeps $`J_z + b^\dagger b`$ on the lab's cut list of levels, at any time (`swap_keeps`), and no eigenvalue is beyond the bound by which the lab divides (`swap_bound`).
+- **The grid:** a sum in steps of $h$ over a Gaussian $`e^{-(q - c)^2/w}`$ is its integral, up to a share of $2r/(1 - r)$ with $`r = e^{-\pi^2w/h^2}`$ (`grid_gauss`). For the vacuum and the lab's steps of 0.05 that is less than $10^{-1700}$.
+
+**What is not proved.** Itô's rule is put in by hand. For the phase shift the limit is proved for coherent light that is read along $y$. For other light and other angles, tests hold the pulses against the limit. That Chebyshev's sum for the exchange is long enough and that the grid is wide enough is tested too.
 
 ## Two masses and gravity
 

@@ -63,6 +63,23 @@ function fluid(name, p)
     startswith(name, "damped_mode.") && return getproperty(qm.Fluid.damped_mode(; pick(p, :omega, :rate, :q, :p, :dt, :steps)...), Symbol(name[13:end]))
     startswith(name, "flat") && return getproperty(qm.Fluid.flat(; pick(p, :a, :omega, :m, :hbar)...), Symbol(name[6:end]))
     name == "box" && return qm.Fluid.box(qm.Grid2D(n = p["n"], length = p["length"]), p["side"], p["height"]; edge = p["edge"])[index(p)]
+    if startswith(name, "worldlines.")
+        lines = qm.Fluid.worldlines(p["phases"], p["shape"]; periodic = p["periodic"])
+        name == "worldlines.points" && return sum(length, lines.paths; init = 0)
+        name == "worldlines.dt" && return sum(path -> last(path)[3] - first(path)[3], lines.paths; init = 0.0)
+        return length(getproperty(lines, Symbol(chopprefix(name, "worldlines."))))
+    end
+    if startswith(name, "next_gap.")
+        step = qm.Fluid.next_gap(p["short"], p["long"], p["prefer_long"])
+        return getproperty(step, Symbol(chopprefix(name, "next_gap.")))
+    end
+    if startswith(name, "link.") || startswith(name, "nearest.")
+        vortices(key) = [(x = v["x"], y = v["y"], sign = v["sign"]) for v in p[key]]
+        rule, field = split(name, '.')
+        match_pair = rule == "link" ? qm.Fluid.link : qm.Fluid.nearest
+        links = match_pair(vortices("before"), vortices("after"), p["reach"]; period = p["period"]).links
+        return field == "count" ? length(links) : getproperty(first(links), Symbol(field))
+    end
     plane(key) = haskey(p, key) ? permutedims(reduce(hcat, Vector{Float64}.(p[key]))) : nothing
     psi = haskey(p, "psi") ? table(p["psi"]) : zeros(8, 4)
     gas = qm.Fluid.gas(qm.Grid2D(n = size(psi), length = Tuple(p["length"])); pick(p, :g, :density, :m, :hbar)...)
@@ -75,8 +92,10 @@ function fluid(name, p)
         return name == "vortices.count" ? length(found) : getproperty(found[p["at"]+1], Symbol(name[10:end]))
     end
     name == "frequency" && return qm.frequency(gas, p["k"])
+    startswith(name, "bogoliubov.") && return getproperty(qm.bogoliubov(gas, p["k"]), Symbol(name[12:end]))
     name == "fastest_fading" && return qm.fastest_fading(gas, p["k"], p["time"])
     name == "energy" && return qm.energy(gas, psi; V)
+    startswith(name, "motion.") && return getproperty(qm.motion(gas, psi), Symbol(name[8:end]))
     name in ("settle_re", "settle_im") && return part(name, qm.settle(gas, psi, V, p["time"])[index(p)])
     name in ("imprint_re", "imprint_im") &&
         return part(name, qm.imprint(gas, psi, [(x = v["x"], y = v["y"], sign = v["sign"]) for v in p["vortices"]], p["side"])[index(p)])

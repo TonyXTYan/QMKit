@@ -1009,6 +1009,108 @@ end
     end
 end
 
+@testset "vortex links need a single choice in both directions" begin
+    link = qm.Fluid.link
+    a = (x = 0, y = 0, sign = 1)
+    b, c = merge(a, (x = 1,)), merge(a, (x = 1.25,))
+    @test link([a, c], [b], 1) == (links = [], before = [1, 1], after = [2])
+    @test link([b], [c, a], 1) == (links = [], before = [2], after = [1, 1])
+    @test link([], [a], 1) == (links = [], before = [], after = [0])
+    @test link([a], [merge(a, (sign = -1,)), c], 1).before == [0]
+    @test link([a], [merge(b, (x = -9,))], 1; period = (10, 4)).links == [(i = 1, j = 1, dx = 1, dy = 0)]
+    @test_throws ArgumentError link([], [], 1; period = (2, 4))
+    @test_throws ArgumentError link([], [merge(a, (sign = 0,))], 1)
+    @test_throws ArgumentError link([a], [], Inf)
+end
+
+@testset "available intervals determine the last observation time" begin
+    next_gap = qm.Fluid.next_gap
+    state = (gap = 0, short = 3, long = 2)
+    t = 0
+    for prefer in (true, false, true, true, true)
+        state = next_gap(state.short, state.long, prefer)
+        t += state.gap
+        @test t + state.short + 2 * state.long == 7
+    end
+    @test t == 7
+    @test next_gap(state.short, state.long, true) == (gap = 0, short = 0, long = 0)
+    @test next_gap(typemax(UInt32), 0, true).short == 2^32 - 2
+    for bad in (-1, 0.5, true, 2^32, "1")
+        @test_throws ArgumentError next_gap(0, bad, true)
+    end
+    @test_throws ArgumentError next_gap(1, 1, 1)
+end
+
+@testset "vortices must be unique nearest candidates in both directions" begin
+    nearest = qm.Fluid.nearest
+    at(x) = (x = x, y = 0, sign = 1)
+    a, b = [at(0)], [at(-1), at(1)]
+    @test isempty(nearest(a, b, 1).links)
+    @test isempty(nearest(b, a, 1).links)
+    for method in (qm.Fluid.link, nearest)
+        for scale in (1., 2.0^-600, 2.0^600), (points, reach) in
+                (([(47, 28), (52, 17)], 60.), ([(7, 6), (9, 2)], sqrt(85.)))
+            pair = [(x = x * scale, y = y * scale, sign = 1) for (x, y) in points]
+            @test method(a, pair, reach * scale) == (links = [], before = [2], after = [1, 1])
+            @test method(pair, a, reach * scale) == (links = [], before = [1, 1], after = [2])
+        end
+        point = [(x = 1, y = 5, sign = 1)]
+        @test length(method(a, point, sqrt(26.)).links) == 1
+        @test method(a, point, prevfloat(sqrt(26.))).before == [0]
+    end
+    pair = [(x = 1., y = 2.0^-26, sign = 1), at(1)]
+    @test only(nearest(a, pair, 1).links).j == 2
+    @test only(nearest(pair, a, 1).links).i == 2
+    mixed = at.([2.0^600, 1., 2.0^-600])
+    @test only(nearest(a, mixed, 2.0^600).links).j == 3
+    @test only(nearest(mixed, a, 2.0^600).links).i == 3
+    # A closer point across the seam breaks the tie.
+    c = [b; at(9.5)]
+    found = nearest(a, c, 1; period = (10, 4))
+    @test found == (links = [(i = 1, j = 3, dx = -0.5, dy = 0)], before = [3], after = [1, 1, 1])
+    @test nearest(c, a, 1; period = (10, 4)).links == [(i = 3, j = 1, dx = 0.5, dy = 0)]
+    @test nearest(a, [], 1) == (links = [], before = [0], after = [])
+    @test nearest(a, [at(1), merge(at(0), (sign = -1,))], 1).after == [1, 0]
+    @test_throws ArgumentError nearest([], [], 1; period = (2, 4))
+end
+
+@testset "vortex worldlines" begin
+    trace = qm.Fluid.worldlines
+    stationary = repeat([0, π/2, -π/2, π], 3)
+    path = [(0.5, 0.5, t) for t in 0:2]
+    @test trace(stationary, [2, 2, 3]).paths == [path]
+    @test trace(-stationary, (2, 2, 3)).paths == [reverse(path)]
+
+    # A pair appears and disappears between two empty pictures.
+    loop = [atan(y-0.5, (x-1)^2 + (t-1)^2 - 0.5) for t in 0:2 for y in 0:1 for x in 0:2]
+    @test trace(loop, (3, 2, 3)).paths ==
+        [[(0.5, 0.5, 1), (1, 0.5, 0.5), (1.5, 0.5, 1), (1, 0.5, 1.5), (0.5, 0.5, 1)]]
+    # Conversely, losing the empty middle picture makes two pairs look like one persistent pair.
+    pairs = [atan(y-0.5, (x-1)^2 + t*(2-t) - 0.5) for t in 0:2 for y in 0:1 for x in 0:2]
+    @test [last.(p) for p in trace(pairs, (3, 2, 3)).paths] == [[0, 0.5, 0], [2, 1.5, 2]]
+    @test [last.(p) for p in trace(pairs[[1:6; 13:18]], (3, 2, 2)).paths] == [[1, 0], [0, 1]]
+
+    wave = [atan(sinpi((y-0.25)/2), sinpi((x-0.25+0.5t)/2)) for t in 0:1 for y in 0:3 for x in 0:3]
+    seam = trace(wave, (4, 4, 2); periodic = true)
+    @test length(seam.paths) == 4 && isempty(seam.ambiguous) && isempty(seam.masked)
+    @test first(seam.paths) == [(0.5, 0.5, 0), (0, 0.5, 0.5), (3.5, 0.5, 1)]
+
+    cube = (2, 2, 2)
+    for p in ([π - 1e-13; zeros(7)], [0, 0, 0, 0, 2, -2, -2, 2])
+        unresolved = trace(p, cube)
+        @test isempty(unresolved.paths) && unresolved.ambiguous == [(0, 0, 0)]
+    end
+    missing_phase = trace([π; NaN; zeros(10)], (3, 2, 2))
+    @test isempty(missing_phase.ambiguous) && missing_phase.masked == [(0, 0, 0), (1, 0, 0)]
+    @test_throws ArgumentError trace(zeros(8), cube; periodic = true)
+    @test_throws ArgumentError trace(zeros(8), (2, 2, 2.0))
+    @test_throws ArgumentError trace(zeros(8), (1, 4, 2))
+    @test_throws ArgumentError trace(zeros(7), cube)
+    @test_throws ArgumentError trace(zeros(cube), cube)
+    @test_throws ArgumentError trace([Inf; zeros(7)], cube)
+    @test_throws ArgumentError trace([π + 0.1; zeros(7)], cube)
+end
+
 @testset "a flat quantum fluid" begin
     g = qm.Grid2D(n = 64, length = 64, center = (3, -5))
     gas = qm.Fluid.gas(g; g = 2, density = 0.5)
@@ -1037,7 +1139,22 @@ end
     h = qm.Grid2D(n = (32, 64), length = (20, 30))
     ripple(a, b, by) = by .* cospi.(2 .* (a .* (0:31) ./ 32 .+ b .* (0:63)' ./ 64) .+ a .- b ./ 3)
     free = qm.Fluid.gas(h; g = 0.9, density = 1.2, m = 0.8, hbar = 1.1)
+    for k in (0.1, 1, 10)
+        mode = qm.bogoliubov(free, k)
+        @test mode.u^2 - mode.v^2 ≈ 1
+        @test (mode.u - mode.v)^2 ≈ mode.structure
+        @test free.hbar * qm.frequency(free, k) * mode.structure ≈ (free.hbar * k)^2 / (2 * free.m)
+    end
+    for bad in (0, -1, NaN, Inf)
+        @test_throws ArgumentError qm.bogoliubov(free, bad)
+    end
     psi = 1.1 .+ ripple(1, 0, 0.1) .+ ripple(1, 2, 0.08) .+ im .* (ripple(0, 1, 0.1) .+ ripple(2, -1, 0.05))
+    phase = cispi.(2 .* ((0:31) ./ 32 .- (0:63)' ./ 64))
+    drift = qm.motion(free, phase)
+    @test drift.vx ≈ 1.1 * 2π / (0.8 * 20) && drift.vy ≈ -1.1 * 2π / (0.8 * 30)
+    @test drift.internal < 1e-24 && drift.bulk ≈ drift.kinetic
+    @test qm.motion(free, psi .* phase).internal ≈ qm.motion(free, psi).internal
+    @test_throws ArgumentError qm.motion(free, zero(psi))
     parts = qm.spectra(free, psi)
     @test sum(sum(parts[name]) for name in (:vortical, :sound, :pressure, :squeezed)) * parts.k[2] ≈ qm.energy(free, psi) rtol = 1e-7
     # A hill in the phase makes a flow without vortices, whose spectrum is known.

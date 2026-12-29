@@ -136,6 +136,71 @@ class Atom:
 def less(a): return a - np.sin(a)
 
 
+# FluidLink.lean and the oriented faces of a space-time cell -----------------------------------------------------------------
+
+def gaps(m, n, flags):
+    """FluidSchedule.gaps, querying the current time before each choice."""
+    result, end = [], m + 2*n
+    while m + n:
+        t = end - (m + 2*n)
+        if n and (flags[t] or not m):
+            result.append(2)
+            n -= 1
+        else:
+            result.append(1)
+            m -= 1
+    return result
+
+
+def links(before, after, reach, period, nearest=False):
+    """FluidLink.links and FluidNearest.mem_links_iff, using integer squared distances."""
+    def candidate(a, b):
+        dx, dy = b["x"] - a["x"], b["y"] - a["y"]
+        if period:
+            dx, dy = ((d + L // 2) % L - L // 2 for d, L in zip((dx, dy), period))
+        if a["sign"] == b["sign"] and dx**2 + dy**2 <= reach**2:
+            return dx, dy
+
+    c = [[candidate(a, b) for b in after] for a in before]
+    rows = [[j for j, d in enumerate(row) if d is not None] for row in c]
+    counts = [sum(j in row for row in rows) for j in range(len(after))]
+    if nearest:
+        edges = {(i, j): dx**2 + dy**2 for i, row in enumerate(rows) for j in row for dx, dy in [c[i][j]]}
+        pairs = [(i, j, *c[i][j]) for (i, j), d in edges.items()
+                 if all(d < e for (k, l), e in edges.items() if (i == k) != (j == l))]
+    else:
+        pairs = [(i, j, *c[i][j]) for i, row in enumerate(rows) if len(row) == 1 for j in row if counts[j] == 1]
+    return [len(before), len(after), *map(len, rows), *counts, *np.ravel(pairs)]
+
+
+def fifths(q):
+    """One or two cells stacked in time. Sum the shortest signed steps in fifths of a turn, so there are no half-turn ties."""
+    paths, ambiguous = [], []
+    for t in range(len(q) // 4 - 1):
+        hits = []
+        for axis, (u, v) in enumerate(((2, 4), (4, 1), (1, 2))):        # cyclic tangent axes, facing the positive normal
+            for side in (0, 1):
+                a = 4 * t + (side << axis)
+                face = [q[k] for k in (a, a + u, a + u + v, a + v, a)]
+                turn = sum((y - x + 2) % 5 - 2 for x, y in zip(face, face[1:])) // 5
+                if turn:
+                    centre = [.5, .5, .5]
+                    centre[axis] = side
+                    centre[2] += t
+                    hits.append(((2 * side - 1) * turn, centre))
+        if len(hits) == 2:
+            paths.append([p for _, p in sorted(hits)])
+        elif hits:
+            ambiguous.append([0, 0, t])
+    if len(paths) == 2:                                              # only one face can be shared
+        a, b = paths
+        if a[-1] == b[0]:
+            paths = [a + b[1:]]
+        elif b[-1] == a[0]:
+            paths = [b + a[1:]]
+    return dict(paths=paths, ambiguous=ambiguous, masked=[])
+
+
 # Fluid.lean, FluidLoop.lean and Camera.lean -----------------------------------------------------------------------------------
 
 def kick(V, s, psi): return turn(-(s * (V + np.abs(psi) ** 2 - 1)), psi)

@@ -11,6 +11,8 @@ demo_modules() {
     beside "$root/demos/$f" "$out/$f"
   done
   cp "$root"/js/*.js "$root/rust/qmkit-wasm/js/qmkit_wasm.js" "$out/"
+  # All labs load qmkit.js. Omit its single-line API comments on the site only, keeping the licence and the line numbers.
+  sed 's@^[[:blank:]]*/\*\*[^*]*\*/[[:blank:]]*$@@' "$root/js/qmkit.js" > "$out/qmkit.js"
   cp "$root/LICENSE" "$root/rust/THIRD-PARTY.txt" "$out/" # the second for the WebAssembly
 }
 # One script, with the addresses of js/ and of the loader changed to where demo_modules puts them.

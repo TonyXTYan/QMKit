@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 21;
+const ABI = 22;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -1216,8 +1216,18 @@ export function load(bytes) {
     #maybe(name, f) { return f ? [1, this.#field(name, f)] : [0]; }
     #psi(psi) { return complexParts(psi).map((f) => this.#field("psi", f)); }
     frequency(k) { return scalarOrArray(k, this._ask(4, xs(k))); }
+    bogoliubov(k) {
+      const at = xs(k);
+      const modes = this._ask(14, at);
+      const column = (i) => scalarOrArray(k, Float64Array.from(at, (_, j) => modes[3 * j + i]));
+      return { u: column(0), v: column(1), structure: column(2) };
+    }
     fastestFading(k, time) { return scalarOrArray(k, this._ask(5, time, xs(k))); }
     energy(psi, { V = null } = {}) { return this._ask(6, this.#maybe("V", V), ...this.#psi(psi))[0]; }
+    motion(psi) {
+      const [mass, px, py, vx, vy, kinetic, bulk, internal] = this._ask(15, ...this.#psi(psi));
+      return { mass, px, py, vx, vy, kinetic, bulk, internal };
+    }
     spectra(psi, { inside = null } = {}) { return this.#named(this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi))); }
     spectraAt(psi, k, { inside = null } = {}) {
       const at = xs(k);
@@ -1259,6 +1269,14 @@ export function load(bytes) {
     imprint(psi, { vortices, side }) { return halves(this._ask(11, side, spots(vortices), ...this.#psi(psi))); }
     settle(psi, { V, time }) { return halves(this._ask(12, time, this.#field("V", V), ...this.#psi(psi))); }
   }
+  function vortexLinks(what, before, after, { reach, period = null }) {
+    if (period !== null && period.length !== 2) throw new RangeError("period needs two lengths");
+    const v = call(OP.fluid, what, spots(before), spots(after), reach, period === null ? [0] : [1, period]);
+    const n = before.length, m = n + after.length;
+    const links = [];
+    for (let at = m; at < v.length; at += 4) links.push({ i: v[at], j: v[at + 1], dx: v[at + 2], dy: v[at + 3] });
+    return { links, before: Array.from(v.subarray(0, n)), after: Array.from(v.subarray(n, m)) };
+  }
   const fluid = Object.freeze({
     gas: (opts) => new Gas(opts),
     flat({ a, omega, m = 1, hbar = 1 }) {
@@ -1272,6 +1290,26 @@ export function load(bytes) {
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+    nextGap(short, long, preferLong) {
+      for (const n of [short, long]) if (!Number.isInteger(n) || n < 0 || n >= 2 ** 32) throw new RangeError("gap counts must be unsigned 32-bit integers");
+      if (typeof preferLong !== "boolean") throw new RangeError("preferLong must be a boolean");
+      const [gap, a, b] = call(OP.fluid, 19, short, long, Number(preferLong));
+      return { gap, short: a, long: b };
+    },
+    worldlines(phases, shape, { periodic = false } = {}) {
+      if (shape?.length !== 3 || !Array.from(shape).every(Number.isSafeInteger)) throw new RangeError("shape needs three integer lengths");
+      if (typeof periodic !== "boolean") throw new RangeError("periodic must be a boolean");
+      if (phases?.length !== shape[0] * shape[1] * shape[2]) throw new RangeError("give one phase per vertex");
+      for (const v of phases) if (typeof v !== "number") throw new RangeError("phases must be a flat list of numbers");
+      const v = call(OP.fluid, 17, shape, Number(periodic), phases);
+      let at = 2;
+      const triples = (n) => Array.from({ length: n }, () => [v[at++], v[at++], v[at++]]);
+      const ambiguous = triples(v[0]), masked = triples(v[1]), paths = [];
+      while (at < v.length) paths.push(triples(v[at++]));
+      return { paths, ambiguous, masked };
+    },
+    link: (before, after, options) => vortexLinks(16, before, after, options),
+    nearest: (before, after, options) => vortexLinks(18, before, after, options),
   });
 
   // --- number states ---

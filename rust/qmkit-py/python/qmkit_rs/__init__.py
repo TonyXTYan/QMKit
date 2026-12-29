@@ -1881,11 +1881,18 @@ class FluidGas:
     def frequency(self, k):
         return _real_or_array(k, self._ask(4, k))
 
+    def bogoliubov(self, k):
+        modes = self._ask(14, k).reshape(-1, 3)
+        return {name: _real_or_array(k, values) for name, values in zip(("u", "v", "structure"), modes.T)}
+
     def fastest_fading(self, k, time):
         return _real_or_array(k, self._ask(5, time, k))
 
     def energy(self, psi, V=None):
         return float(self._ask(6, self._field(V), self._psi(psi))[0])
+
+    def motion(self, psi):
+        return dict(zip(("mass", "px", "py", "vx", "vy", "kinetic", "bulk", "internal"), self._ask(15, self._psi(psi)).tolist()))
 
     def spectra(self, psi, inside=None):
         v = self._ask(7, self._field(inside), self._psi(psi)).reshape(5, -1)
@@ -1957,6 +1964,53 @@ class _Fluid:
     @staticmethod
     def likeness(vortices):
         return _one("fluid", 2, _listed(vortices))
+
+    @staticmethod
+    def next_gap(short, long, prefer_long):
+        if any(not isinstance(n, (int, np.integer)) or isinstance(n, bool) or not 0 <= n < 2**32 for n in (short, long)):
+            raise ValueError("gap counts must be unsigned 32-bit integers")
+        if not isinstance(prefer_long, (bool, np.bool_)):
+            raise ValueError("prefer_long must be a boolean")
+        gap, short, long = _call("fluid", 19, short, long, prefer_long)
+        return dict(gap=int(gap), short=int(short), long=int(long))
+
+    @staticmethod
+    def worldlines(phases, shape, periodic=False):
+        if np.shape(shape) != (3,) or any(isinstance(n, bool) or not isinstance(n, (int, np.integer)) for n in shape):
+            raise ValueError("shape needs three integer lengths")
+        if not isinstance(periodic, (bool, np.bool_)):
+            raise ValueError("periodic must be a boolean")
+        phase = np.asarray(phases)
+        if phase.ndim != 1 or phase.dtype.kind not in "iuf":
+            raise ValueError("phases must be a flat list of numbers")
+        v = _call("fluid", 17, shape, periodic, phase)
+        stop = 2 + 3 * int(v[0])
+        at = stop + 3 * int(v[1])
+        ambiguous = v[2:stop].astype(int).reshape(-1, 3).tolist()
+        masked = v[stop:at].astype(int).reshape(-1, 3).tolist()
+        paths = []
+        while at < len(v):
+            stop = at + 1 + 3 * int(v[at])
+            paths.append(v[at+1:stop].reshape(-1, 3).tolist())
+            at = stop
+        return dict(paths=paths, ambiguous=ambiguous, masked=masked)
+
+    @staticmethod
+    def link(before, after, reach, period=None):
+        return _Fluid._links(16, before, after, reach, period)
+
+    @staticmethod
+    def nearest(before, after, reach, period=None):
+        return _Fluid._links(18, before, after, reach, period)
+
+    @staticmethod
+    def _links(what, before, after, reach, period):
+        if period is not None and np.shape(period) != (2,):
+            raise ValueError("period needs two lengths")
+        v = _call("fluid", what, _listed(before), _listed(after), reach, [0] if period is None else [1, period])
+        n, m = len(before), len(before) + len(after)
+        links = [dict(i=int(i), j=int(j), dx=dx, dy=dy) for i, j, dx, dy in v[m:].reshape(-1, 4).tolist()]
+        return dict(links=links, before=v[:n].astype(int).tolist(), after=v[n:m].astype(int).tolist())
 
 
 fluid = _Fluid()

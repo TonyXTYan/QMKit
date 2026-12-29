@@ -990,6 +990,35 @@ goes around the steps: walls, vortices to start with, what the energy is made of
   $`\displaystyle \frac{\texttt{height}}{2}\left(1 + \tanh\frac{\max(|x|, |y|) - \texttt{side}/2}{\texttt{edge}}\right).`$
 
 * `fluid.likeness(vortices)`: the share of vortices whose nearest neighbour turns the same way, and ½ for fewer than two.
+* `fluid.next_gap(short, long, prefer_long)` chooses one interval between observations. Give remaining counts of one-unit and two-unit gaps
+  as integers between 0 and $2^{32}-1$ inclusive and a Boolean preference. With both available, `True` chooses two units and `False` one.
+  With just one kind left, the rule uses it. The result `{gap, short, long}` gives the chosen length and the counts **after** this choice.
+  With both counts zero all three fields are zero. In JavaScript use `nextGap(short, long, preferLong)`, in Julia `qm.Fluid.next_gap(short, long, prefer_long)`,
+  in Wolfram `FluidNextGap[short, long, preferLong]` and in Rust `fluid::next_gap(short, long, prefer_long)`.
+* `fluid.link(before, after, reach, period=None)` compares two lists from `vortices`. Candidates have the same sign and are at most `reach` apart. The result gives the candidate counts in each list (`before`, `after`) and
+  `links` in order of the first list. A link `{i, j, dx, dy}` joins entry `i` of the first list to entry `j` of the second only when each is the other's sole candidate. Indices start at 1 in Julia and Wolfram and 0 elsewhere.
+  The displacement is from the first point to the second, by the shortest route if `period=[Lx, Ly]`. Without `period` the edges are separate. Coordinates, lengths and `reach` must be finite, signs $\pm 1$ and
+  `reach` positive. Each period must exceed twice `reach`. In JavaScript use `link(before, after, { reach, period })`, in Julia `qm.Fluid.link(before, after, reach; period)` and in Wolfram `FluidLink[before, after, reach, period]`.
+* `fluid.nearest(before, after, reach, period=None)` takes the same inputs as `fluid.link` and returns the same fields. Each vortex must be the other's unique nearest candidate.
+  A tie for shortest distance at either end rules out a link. Both ends consider all candidates, even those already ruled out at the other end. The counts include all of them.
+  Both rules admit a candidate when the square root of the computed sum of squared displacements is at most `reach`. Thus a reach supplied as the rounded square root includes the boundary.
+  `nearest` ranks the sums of squares before taking that root. For instance, $(47,28)$ and $(52,17)$ tie at $2993$ from the origin.
+  To avoid underflow or overflow of a binary64 sum, scale both displacements by the same power of two ($2^{600}$ for tiny values, $2^{-600}$ for large ones)
+  and account for the scale in both comparisons. There is no tolerance for ties. Roundoff can still affect close decisions.
+  Neither rule can tell from two pictures whether a vortex survived between them.
+  In JavaScript use `nearest(before, after, { reach, period })`, in Julia `qm.Fluid.nearest(before, after, reach; period)`, in Wolfram `FluidNearest[before, after, reach, period]`
+  and in Rust `fluid::nearest(&before, &after, reach, period)`.
+* `fluid.worldlines(phases, shape, periodic=False)` follows the winding through a stack of phase images. In JavaScript use `worldlines(phases, shape, { periodic })`, in Julia
+  `qm.Fluid.worldlines(phases, shape; periodic)`, in Wolfram `FluidWorldlines[phases, shape, periodic]` and in Rust `fluid::worldlines(&phases, [nx, ny, nt], periodic)`.
+  * `shape` gives the three integer sample counts `[nx, ny, nt]`, each at least two. The flat list `phases` holds radians from $-\pi$ to $\pi$ at offsets `x + nx*(y + ny*t)` from zero.
+    Mark a missing phase with NaN (`Indeterminate` in Wolfram). A true `periodic` joins both spatial edges to their opposites and requires at least three samples along each. Time stays open.
+  * The result has `paths`, `ambiguous` and `masked`. Every point is a triple $(x,y,t)$ in grid steps from zero in **all** languages. Reduce a periodic coordinate modulo its sample count.
+    The last two lists give the lower corners of omitted cells in order of increasing offset. First exclude cells touching a vertex with a missing phase as `masked`.
+  * Traverse each face anticlockwise as seen from outside. For each directed edge with raw phase change $d$, count $+1$ if $d < -\pi$, $-1$ if $d > \pi$, and zero otherwise.
+    The sum gives the winding. Mark a cell `ambiguous` if any edge is within $10^{-12}$ radians of a half turn, inclusive, or if more than two faces have nonzero winding.
+  * In each remaining occupied cell draw a segment from the centre of the face with winding $-1$ to the centre of the face with winding $+1$. Join segments at shared centres.
+    A positive vortex runs towards later times. Emit open paths first, in cell order of the segment with no predecessor. Then take each loop from its earliest remaining segment in cell order,
+    repeating the starting point at the end. A gap or a turn in time alone cannot establish what happened between samples.
 * `fluid.gas(grid, g=1, density=1, m=1, hbar=1)`: a fluid with $|\psi|^2 = \texttt{density}$ where nothing is in the way, on a `Grid2D` with a power of two from 4 of points along each axis.
   All sums over waves take the grid as closed on itself, and the wave that is its own opposite has no slope.
 
@@ -998,8 +1027,10 @@ goes around the steps: walls, vortices to start with, what the energy is made of
 | `mu`, `healing`, `speed` | $g\cdot\texttt{density}$, $\hbar/\sqrt{m\cdot\texttt{mu}}$ and $\sqrt{\texttt{mu}/m}$ |
 | `longest_step` | the `dt` with $\hbar(\pi^2/dx^2 + \pi^2/dy^2)dt/2m + 2\cdot\arctan(\texttt{mu}\cdot dt/\hbar) = \pi$. With longer steps a fluid at rest boils |
 | `frequency(k)` | of sound: $\sqrt{\varepsilon(\varepsilon + 2\texttt{mu})}/\hbar$ with $\varepsilon = \hbar^2k^2/2m$ |
+| `bogoliubov(k)` | `{u, v, structure}` for a uniform gas at zero temperature. For each finite wavenumber $k > 0$, $S = \varepsilon/(\hbar\omega)$ is the static structure factor per particle, $u = (1 + S)/(2\sqrt S)$ and $v = (1 - S)/(2\sqrt S)$. The mode has amplitudes $(u,-v)$. A list gives one list per field, or use `qm.bogoliubov.(gas, ks)` in Julia for a list of modes |
 | `fastest_fading(k, time)` | the $\Gamma$ up to which a loop that looks every `time`, and holds its answer until the next look, calms a wave: $\cos\theta\cdot\omega^2\cdot\texttt{time}/(2(1 - \cos\theta))$ with $\theta = \omega\cdot\texttt{time}$, and 0 from $\theta = \pi/2$ on |
 | `energy(psi, V=None)` | $\int \hbar^2\lvert\nabla\psi\rvert^2/2m + g(\lvert\psi\rvert^2 - \texttt{density})^2/2 + V\lvert\psi\rvert^2$, which is 0 for the fluid at rest |
+| `motion(psi)` | Total `mass` $M = m\int\lvert\psi\rvert^2$, momentum `px`, `py` from $P = \hbar\int\mathrm{Im}(\psi^*\nabla\psi)$, and centre-of-mass velocity `vx`, `vy` from $P/M$. The laboratory kinetic energy `kinetic` is the sum of `bulk` $= P^2/(2M)$ and `internal`, the kinetic energy in the centre-of-mass frame. Requires finite positive $M$ and assumes no vector potential |
 | `spectra(psi, inside=None)` | `{k, vortical, sound, pressure, squeezed}`: energy per unit of $k$ in rings `dk` wide, the larger of the two axes'. $\sqrt{n}\cdot v$, the flow, falls into a part across $k$, which is that of vortices, and one along it. `pressure` is that of $\hbar\lvert\nabla\sqrt{n}\rvert$, and `squeezed` that of $g(n - \texttt{density})^2/2$, with $n - \texttt{density}$ times `inside` first. A finite-grid diagnostic, not an exact Hamiltonian decomposition for every field: the outer ring cutoff, zero Nyquist slopes, exact-node phase quotient convention and spatial mask can omit contributions. For total grid energy use `energy` |
 | `spectra_at(psi, k, inside=None)` | the same at the wavenumbers $k$, a number or a list, each above 0: smooth curves with no rings, for fields with nothing beyond the grid, which is not closed on itself here. $`\varepsilon(k) = \frac{k\hbar^2}{4\pi m} \int J_0(kr)\, C(x)\, d^2x`$ with $C$ the correlation of a field with itself, and for the parts of the flow $\tfrac12 (C \pm \dots)$ with $J_2$ as well ([A. S. Bradley and others](https://arxiv.org/abs/2112.04012)). In JavaScript `spectraAt(psi, k, { inside })` |
 | `vortices(psi, inside=None)` | a list of `{x, y, sign}`: the squares of four points that the phase runs around once, `sign` 1 if anticlockwise. Of a square with a corner where `inside` is not above 0 nothing is said. The place is where the plane through the four values is 0 |

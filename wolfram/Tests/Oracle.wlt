@@ -152,6 +152,14 @@ insideOf[p_] := Lookup[p, "inside", None] /. Null -> None
 waveOf[p_] := p["psi", "re"] + I p["psi", "im"]
 value["fluid", name_ /; StringStartsQ[name, "damped_mode."], p_] := FluidDampedMode[p["omega"], p["rate"], p["q"], p["p"], p["dt"], p["steps"]][StringDrop[name, 12]]
 value["fluid", name_ /; StringStartsQ[name, "flat"], p_] := with[FluidFlat, p, {"a", "omega", "m", "hbar"}][StringDrop[name, 5]]
+value["fluid", name_ /; StringStartsQ[name, "worldlines."], p_] := With[{lines = FluidWorldlines[p["phases"], p["shape"], p["periodic"]]},
+  Switch[name, "worldlines.points", Total[Length /@ lines["paths"]],
+    "worldlines.dt", Total[(Last[#][[3]] - First[#][[3]]) & /@ lines["paths"]],
+    _, Length[lines[StringDrop[name, 11]]]]]
+value["fluid", name_ /; StringStartsQ[name, "next_gap."], p_] := FluidNextGap[p["short"], p["long"], p["prefer_long"]][Last[StringSplit[name, "."]]]
+value["fluid", name_ /; StringStartsQ[name, "link." | "nearest."], p_] := With[{rule = If[StringStartsQ[name, "link."], FluidLink, FluidNearest]},
+  With[{links = rule[p["before"], p["after"], p["reach"], p["period"]]["links"], field = Last[StringSplit[name, "."]]},
+    If[field == "count", Length[links], First[links][field]]]]
 value["fluid", "box", p_] := Extract[FluidBox[Grid2DPeriodic[p["n"], p["length"]], p["side"], p["height"], p["edge"]], p["at"] + 1]
 value["fluid", name_ /; StringStartsQ[name, "spectra_at"], p_] := First[gasOf[p]["spectra_at", waveOf[p], p["k"], insideOf[p]][StringDrop[name, 11]]]
 value["fluid", name_ /; StringStartsQ[name, "spectra."], p_] := gasOf[p]["spectra", waveOf[p], insideOf[p]][StringDrop[name, 8]][[p["ring"] + 1]]
@@ -159,8 +167,10 @@ value["fluid", name_ /; StringStartsQ[name, "flux"], p_] := First[gasOf[p]["flux
 value["fluid", "vortices.count", p_] := Length[gasOf[p]["vortices", waveOf[p]]]
 value["fluid", name_ /; StringStartsQ[name, "vortices"], p_] := gasOf[p]["vortices", waveOf[p]][[p["at"] + 1]][StringDrop[name, 9]]
 value["fluid", "frequency", p_] := gasOf[p]["frequency", p["k"]]
+value["fluid", name_ /; StringStartsQ[name, "bogoliubov."], p_] := gasOf[p]["bogoliubov", p["k"]][StringDrop[name, 11]]
 value["fluid", "fastest_fading", p_] := gasOf[p]["fastest_fading", p["k"], p["time"]]
 value["fluid", "energy", p_] := gasOf[p]["energy", waveOf[p], Lookup[p, "V", None]]
+value["fluid", name_ /; StringStartsQ[name, "motion."], p_] := gasOf[p]["motion", waveOf[p]][StringDrop[name, 7]]
 value["fluid", name_ /; StringStartsQ[name, "imprint"], p_] := part[name, Extract[gasOf[p]["imprint", waveOf[p], p["vortices"], p["side"]], p["at"] + 1]]
 value["fluid", name_ /; StringStartsQ[name, "settle"], p_] := part[name, Extract[gasOf[p]["settle", waveOf[p], p["V"], p["time"]], p["at"] + 1]]
 value["fluid", "loop", p_] := Module[{watch = gasOf[p]["loop", p["rate"] Exp[-#^2] &, p["time"], p["most"]], density = Abs[waveOf[p]]^2, none},

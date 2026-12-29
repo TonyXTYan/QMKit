@@ -38,6 +38,7 @@ function beam end
 function beat_period end
 function bloch_period end
 function blur end
+function bogoliubov end
 function bound_states end
 function chemical end
 function classical end
@@ -77,6 +78,7 @@ function mean_n end
 function mean_r end
 function mean_x end
 function momentum end
+function motion end
 function numbers end
 function occupation end
 function opening end
