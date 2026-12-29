@@ -429,6 +429,33 @@ For [quantum mechanics or collapse](collapse.md), in [`Collapse.lean`](../lean/Q
 
 That the lab's sum for that integral has points enough is tested. The limits set by experiments are no matter for a proof.
 
+## A spin that light reads
+
+For [quantum measurement](measurement.md), in [`Meter.lean`](../lean/QMKitChecks/Meter.lean).
+
+- **What a pulse leaves of a coherence:** $`e^{-(a-b)^2/8v}`$ after a push that moved the light to $a$ for one value and to $b$ for the other, if its wave has the variance $v$ there (`push_overlap`). A phase shift by $\theta$ leaves $`\exp[\alpha^2(e^{i\theta} - 1)]`$ for coherent light, as a sum over all numbers of photons (`turn_overlap`).
+- **A pulse too strong:** two values with $\varphi(m + n) = \pi$ give the same reading (`folds`).
+- **The continuous limit:** the closed form that the lab uses solves $`d\psi = -\tfrac12|L|^2\psi\,dt + L\psi\,dY`$, with Itô's rule put in by hand as $(dY)^2 = dt$ (`limit_jump`, `limit_drift`). Many steps of it are one (`limit_run`).
+- **Kalman's filter:** each step is Bayes' rule for a Gaussian guess (`kalman_bayes`), and after $n$ steps the variance is $`1/(1/V + ng^2)`$ whatever was read (`kalman_variance`).
+- **How far the limit is off:** over a run of coherent pulses the bend away from the straight line comes to at most $`(\kappa T)^{3/2}m^3/3K\alpha^2`$ of the noise of the whole record (`bend_le`), and to nothing with ever more photons (`bend_gone`).
+
+That many exact pulses go over into that equation is in [`MeterLimit.lean`](../lean/QMKitChecks/MeterLimit.lean), with $P = K\alpha^2$ for the photons in a run of $K$ pulses, $`s = \kappa T m^2`$ and $\theta = \varphi m$.
+
+- **The light with all of its phase:** the wave that the lab uses is the coherent state of $\alpha e^{i\theta}$ (`turned_state`), and it turns as $e^{i\theta n}$ does (`turned_turns`).
+- **From pulses to the limit:** for coherent light and a phase shift, $K$ exact pulses are the closed form of the limit times $e^{\text{error}}$, for **every** record of readings and with nothing left out (`turned_run`). If the readings add up to no more than $R\sqrt K$, the error in the size is at most $`(\sqrt2Rs^{3/2}/6 + s^2/3)/P`$ and in the phase at most $`(2s^{3/2}/3 + Rs/\sqrt2)/\sqrt P`$ (`error_re`, `error_im`). So it goes to nothing with ever more photons, evenly for all such records (`turned_tends`).
+- **A push:** read with a Gaussian wave it is the limit at any strength (`push_run`).
+- **The records themselves:** the chances of all records of $K$ readings, exact and in the limit, differ by no more than the bend from above, added up over everything that could be read (`record_near`, `record_bend`). So no test on the photocurrent tells the two apart once the bend is small.
+- **The master equation:** the closed form, once normalised and with lost light on top, has the right $dW$ (`master_jump`) and the right $dt$ (`master`), for any spin state, any angle of the detector and any efficiency.
+- **Light that is lost** fades a coherence between $m$ and $n$ as the limit says, up to $`(1 - \eta)(\kappa T)^2(m - n)^4/24P`$ in the exponent (`lost_fades`).
+- **What a pulse can tell:** a weak pulse of any light never tells more than it disturbs (`tells_le`).
+
+And in [`MeterSwap.lean`](../lean/QMKitChecks/MeterSwap.lean):
+
+- **An exchange** keeps $`J_z + b^\dagger b`$ on the lab's cut list of levels, at any time (`swap_keeps`), and no eigenvalue is beyond the bound by which the lab divides (`swap_bound`).
+- **The grid:** a sum in steps of $h$ over a Gaussian $`e^{-(q - c)^2/w}`$ is its integral, up to a share of $2r/(1 - r)$ with $`r = e^{-\pi^2w/h^2}`$ (`grid_gauss`). For the vacuum and the lab's steps of 0.05 that is less than $10^{-1700}$.
+
+**What is not proved.** Itô's rule is put in by hand. For the phase shift the limit is proved for coherent light that is read along $y$. For other light and other angles, tests hold the pulses against the limit. That Chebyshev's sum for the exchange is long enough and that the grid is wide enough is tested too.
+
 ## Two masses and gravity
 
 For [entangled by gravity](gravity-entanglement.md#four-ways-four-phases), in [`Gravity.lean`](../lean/QMKitChecks/Gravity.lean).
