@@ -144,17 +144,17 @@ const flowing = (more, seed = 1) => {
 const mean = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1)).reduce((a, b) => a + b, 0) / n;
 
 test("more and weaker pulses come to the continuous limit, and what is off falls as one over their number", () => {
-  for (const more of [{}, { efficiency: 0.5 }, { angle: 45 }, { link: "across", tilt: 40 }]) {
+  for (const more of [{}, { efficiency: 0.5 }, { angle: 45 }, { interaction: "across", tilt: 40 }]) {
     const off = [50, 1000].map((pulses) => mean(16, (seed) => 1 - flowing({ ...more, pulses }, seed).frame().like));
     assert.ok(off[1] < 5e-3, `${JSON.stringify(more)} ${off}`);
     assert.ok(off[0] / off[1] > 8 && off[0] / off[1] < 50, `${JSON.stringify(more)} ${off}`);
   }
-  near(flowing({ link: "push", pulses: 4, rate: 1 }).frame().like, 1, 1e-9, "a push with Gaussian light is in the limit at any strength");
+  near(flowing({ interaction: "push", pulses: 4, rate: 1 }).frame().like, 1, 1e-9, "a push with Gaussian light is in the limit at any strength");
 });
 
 test("strong pulses and light that is not Gaussian do not come to it", () => {
   assert.ok(mean(8, (seed) => flowing({ rate: 6, pulses: 12 }, seed).frame().like) < 0.9);
-  const never = [100, 1000].map((pulses) => mean(8, (seed) => flowing({ link: "push", probe: "fock", photons: 2, pulses }, seed).frame().like));
+  const never = [100, 1000].map((pulses) => mean(8, (seed) => flowing({ interaction: "push", probe: "fock", photons: 2, pulses }, seed).frame().like));
   assert.ok(max(...never) < 0.9, `${never}`);
 });
 

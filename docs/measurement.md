@@ -122,7 +122,7 @@ A change of a setting sends the same pulses again with the same random numbers. 
 | | How it was checked |
 |---|---|
 | One pulse: $p(q)$, both reduced states, the state after a reading | against dense matrices in 60 number states, for 48 mixtures of coupling, light and detector, to $10^{-6}$: [`tests/symbolic/measurement.py`](../tests/symbolic/measurement.py) |
-| The formulas on this page | derived with SymPy, in the same file. |
+| The formulas on this page | derived with SymPy, in the same file. The Wolfram Language repeats the main ones ([`measurement.wls`](../tests/symbolic/measurement.wls)), and nothing rests on that alone |
 | What a pulse leaves of a coherence, the closed solution of the limit, Kalman's step, and how far the bend can add up | proved in Lean: [`Meter.lean`](../lean/QMKitChecks/Meter.lean) |
 | The continuous limit | against the master equation taken step by step, and against the exact pulses, whose error falls as $1/K$: [the tests](../tests/js/demos/quantum-measurement.test.mjs) |
 | The ball | against the kernel that the library uses, up to 100 atoms |

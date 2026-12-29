@@ -167,7 +167,7 @@ function near(meter, first, j) {
 // --- a current ----------------------------------------------------------------------------------------------------------------------------
 /** The settings of one of the many pulses: their strength is what the whole run's comes to, shared out. */
 export function shared(p) {
-  const own = { ...p, coupling: p.link, detector: "quadrature" };
+  const own = { ...p, coupling: p.interaction, detector: "quadrature" };
   const light = lightOf(own);
   const unit = weakly({ ...own, phase: 1, count: 0 }, light, (p.angle * PI) / 180);
   const each = p.rate / p.pulses;

@@ -14,12 +14,12 @@ const degrees = (v) => `${Math.round(v)}°`;
 const short = (v) => (v < 0.0995 ? v.toFixed(v < 0.00995 ? 4 : 3) : v.toFixed(2));
 const two = (v) => v.toFixed(2);
 const homodyne = (p) => flowing(p) || p.detector === "quadrature";
-const spinOf = (p) => (axisOf({ coupling: pulsed(p) ? p.coupling : p.link }) === "x" ? "Jx" : "Jz");
+const spinOf = (p) => (axisOf({ coupling: pulsed(p) ? p.coupling : p.interaction }) === "x" ? "Jx" : "Jz");
 
 /** What every preset starts from, so that none keeps what the one before it had set. */
 const PLAIN = {
   runMode: "pulses", count: 10, preparation: "spin", tilt: 90, azimuth: 0, relative: 0, left: 5, probe: "coherent", amplitude: 2, photons: 1, sign: "even", squeeze: 0.7,
-  coupling: "phase", link: "phase", shift: "cancel", phase: 0.15, detector: "quadrature", angle: 90, sending: "single", rate: 2, pulses: 1000, efficiency: 1,
+  coupling: "phase", interaction: "phase", shift: "cancel", phase: 0.15, detector: "quadrature", angle: 90, sending: "single", rate: 2, pulses: 1000, efficiency: 1,
 };
 
 export default define({
@@ -56,7 +56,7 @@ export default define({
     sign: choice("Its two halves", [["even", "|α⟩ + |−α⟩"], ["odd", "|α⟩ − |−α⟩"], ["split", "|α⟩ + i|−α⟩"]], PLAIN.sign, { group: "light", when: (p) => p.probe === "cat" }),
 
     coupling: choice("Entangle by", [["phase", "H = −λ Jz b†b, phase shift"], ["push", "H = −λ Jz x, push"], ["across", "H = −λ Jx b†b, phase shift by Jx"], ["swap", "H = λ (J₊b + J₋b†), exchange"]], PLAIN.coupling, { group: "meet", when: pulsed }),
-    link: choice("Entangle by", [["phase", "H = −λ Jz b†b, phase shift"], ["push", "H = −λ Jz x, push"], ["across", "H = −λ Jx b†b, phase shift by Jx"]], PLAIN.link, { group: "meet", when: flowing }),
+    interaction: choice("Entangle by", [["phase", "H = −λ Jz b†b, phase shift"], ["push", "H = −λ Jz x, push"], ["across", "H = −λ Jx b†b, phase shift by Jx"]], PLAIN.interaction, { group: "meet", when: flowing }),
     shift: choice("Mean light shift of the atoms", [["cancel", "Taken out"], ["keep", "Left in"]], PLAIN.shift, { group: "meet" }),
 
     detector: choice("Read", [["quadrature", "A quadrature"], ["count", "The photon number"]], PLAIN.detector, { group: "read", when: pulsed }),
@@ -74,7 +74,7 @@ export default define({
     "Atoms that trade places with photons": { ...PLAIN, coupling: "swap", preparation: "number", left: 10, probe: "coherent", amplitude: 0, phase: 0.4, detector: "count" },
     "Watch a collapse": { ...PLAIN, runMode: "continuous" },
     "Too few pulses for the limit": { ...PLAIN, runMode: "continuous", rate: 6, pulses: 12 },
-    "Light that is never Gaussian": { ...PLAIN, runMode: "continuous", link: "push", probe: "fock", photons: 2 },
+    "Light that is never Gaussian": { ...PLAIN, runMode: "continuous", interaction: "push", probe: "fock", photons: 2 },
     "A hundred atoms, hardly watched": { ...PLAIN, runMode: "continuous", count: 100, rate: 0.1, pulses: 2000, amplitude: 3 },
   },
   chapters: {
@@ -189,7 +189,7 @@ function tell(f, p) {
     const k = f.k - 1;
     const now = k < 0 ? f.start.mean : f.lines.exact[k];
     const bend = f.edge * f.phase;
-    const turning = p.link !== "push";
+    const turning = p.interaction !== "push";
     return {
       story: broken(f, p, turning ? bend : 0),
       figure: [`${(100 * f.like).toFixed(f.like > 0.995 && f.like < 0.99995 ? 2 : f.like > 0.99995 ? 0 : 1)}%`, "overlap of the exact state with the limit"],
@@ -233,10 +233,10 @@ function said(f, p) {
   return "This pulse was weak, so the reading is mostly noise and the state moved only a little. More pulses add up.";
 }
 function broken(f, p, bend) {
-  if (!f.u[0]) return p.probe === "fock" && p.link !== "push" ? "A Fock state has no phase to shift, so the current is noise and nothing is learnt." : "The mean of the current does not depend on the atoms here. The limit sees only noise, while the coherences between the splits fade.";
+  if (!f.u[0]) return p.probe === "fock" && p.interaction !== "push" ? "A Fock state has no phase to shift, so the current is noise and nothing is learnt." : "The mean of the current does not depend on the atoms here. The limit sees only noise, while the coherences between the splits fade.";
   if (["fock", "cat"].includes(p.probe)) return "The noise of this light is not Gaussian, as the chart of one pulse shows. The limit goes by the mean of the current alone, and misses what the shape of the noise tells. More and weaker pulses do not change that.";
   if (f.like > 0.97) return f.k < 1 ? "Many weak pulses are about to go through. Each alone says next to nothing about the atoms." : "Each pulse is weak, and the two descriptions agree. The state wanders with the current and settles on one split of the atoms.";
   if (bend > 1.2) return "The limit has broken. A pulse this strong turns the light far round its circle, so the reading bends away from the straight line that the limit goes by.";
-  if (p.probe === "squeezed" && p.link !== "push") return "Squeezed light has photon noise that a quadrature does not show, so part of what happens to the atoms is missing from the limit. A push reads squeezed light without that.";
+  if (p.probe === "squeezed" && p.interaction !== "push") return "Squeezed light has photon noise that a quadrature does not show, so part of what happens to the atoms is missing from the limit. A push reads squeezed light without that.";
   return "The two descriptions are drifting apart. The error of each pulse is small, but it is the same each time and adds up. Share the strength out over more pulses, or make them brighter.";
 }
