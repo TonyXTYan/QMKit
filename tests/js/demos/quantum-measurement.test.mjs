@@ -724,3 +724,19 @@ test("the words of a current: atoms that repulsion keeps on one side stay there,
   run.set({ tunnel: 10 });
   assert.equal(run.frame.waiting, false, "taken back");
 });
+
+test("only a spin that the motion changes is said to change: Jz by tunnelling, Jx by repulsion", () => {
+  for (const runMode of ["pulses", "continuous"]) for (const [reads, coupling, word] of [["Jz", "phase", "tunnel"], ["Jx", "across", "repel"]]) for (const [tunnel, repulsion] of [[0.3, 0], [0, 0.65]]) {
+    const run = new Run(demo, { ...START, runMode, sending: "train", coupling, interaction: coupling, tilt: 60, amplitude: 4, rate: 0.5, pulses: 400, motion: "on", tunnel, repulsion }, { seed: 5 });
+    run.seek(runMode === "pulses" ? 3 : 1);
+    const { frame, params } = run;
+    const { story, rows } = demo.tell(frame, params);
+    const changes = Boolean(reads === "Jz" ? tunnel : repulsion);
+    const words = `${runMode}, ${reads}, Ω ${tunnel}, Nχ ${repulsion}: ${story}`;
+    assert.equal(frame.axis, reads === "Jx" ? "x" : "z", words);
+    assert.equal(frame.moves, changes, words);
+    assert.equal(rows.some(([name]) => name === "Linear fit"), !changes, words);
+    if (changes) assert.match(story, new RegExp(`atoms ${word}.*${reads}`), words);
+    else assert.doesNotMatch(story, /atoms (tunnel|repel)/, words);
+  }
+});

@@ -220,7 +220,7 @@ export class Pulses {
       ...this.kept, window: { ...this.kept.window, near: near(meter, this.first, p.count / 2, shown, fits, paths) }, mode: "pulses", pulse: k, share, read, sent: t > 1e-9, axis,
       record: shown, fits, line, last: read ? shown[k] : null, here,
       paths,
-      moves: moves(own, axis) || this.paths.slice(0, k + 1).some(Boolean), changes: this.plan.slice(1).map(({ from }) => from).filter((i) => i <= shown.length),
+      moves: moves(own, axis) || this.paths.slice(0, k + 1).some((path, i) => path && moves(this.#ruling(i), axis)), changes: this.plan.slice(1).map(({ from }) => from).filter((i) => i <= shown.length),
       before: here.before, coupled: momentsOf(this.chancesAfter(pulse)),
       outcomes: meter.outcomes, step: meter.step, both: pulse.both, density: pulse.density,
       chances: [chances(pulse.state), read ? this.chancesAt(k + 1) : null], outcome: read ? outcome : null,
