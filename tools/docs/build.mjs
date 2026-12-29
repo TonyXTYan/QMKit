@@ -48,6 +48,7 @@ export const CONTENTS = [
     ["perturbation", "docs/perturbation.md", "Perturbation theory"],
     ["quanta", "docs/quanta.md", "Counting quanta"],
     ["feedback", "docs/feedback.md", "Measurement and feedback"],
+    ["measurement", "docs/measurement.md", "Quantum measurement"],
     ["gauge", "docs/gauge.md", "Gauge theories"],
     ["universe", "docs/universe.md", "Your own universe"],
     ["galaxy", "docs/galaxy.md", "How a galaxy turns"],

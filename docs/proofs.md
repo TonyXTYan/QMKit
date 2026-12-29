@@ -429,6 +429,18 @@ For [quantum mechanics or collapse](collapse.md), in [`Collapse.lean`](../lean/Q
 
 That the lab's sum for that integral has points enough is tested. The limits set by experiments are no matter for a proof.
 
+## A spin that light reads
+
+For [quantum measurement](measurement.md), in [`Meter.lean`](../lean/QMKitChecks/Meter.lean).
+
+- **What a pulse leaves of a coherence:** $`e^{-(a-b)^2/8v}`$ after a push that moved the light to $a$ for one value and to $b$ for the other, if its wave has the variance $v$ there (`push_overlap`). A phase shift by $\theta$ leaves $`\exp[\alpha^2(e^{i\theta} - 1)]`$ for coherent light, as a sum over all numbers of photons (`turn_overlap`).
+- **A pulse too strong:** two values with $\varphi(m + n) = \pi$ give the same reading (`folds`).
+- **The continuous limit:** the closed form that the lab uses solves $`d\psi = -\tfrac12|L|^2\psi\,dt + L\psi\,dY`$, with Itô's rule put in by hand as $(dY)^2 = dt$ (`limit_jump`, `limit_drift`).
+- **Kalman's filter:** each step is Bayes' rule for a Gaussian guess (`kalman_bayes`), and after $n$ steps the variance is $`1/(1/V + ng^2)`$ whatever was read (`kalman_variance`).
+- **How far the limit is off:** over a run of coherent pulses the bend away from the straight line comes to at most $`(\kappa T)^{3/2}m^3/3K\alpha^2`$ of the noise of the whole record (`bend_le`), and to nothing with ever more photons (`bend_gone`).
+
+That many exact pulses go over into the master equation is not proved. It is derived to first order in the guide, and tests hold the two against each other.
+
 ## Two masses and gravity
 
 For [entangled by gravity](gravity-entanglement.md#four-ways-four-phases), in [`Gravity.lean`](../lean/QMKitChecks/Gravity.lean).
