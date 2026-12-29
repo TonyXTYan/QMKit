@@ -115,7 +115,7 @@ export class Pulses {
       this.paths[k] = null;
       return v;
     }
-    const key = `${by.omega} ${by.chi}`;
+    const key = `${this.p.count} ${by.omega} ${by.chi}`;
     if (this.way?.key !== key) this.way = { key, step: moved(this.p.count, by.omega / BETWEEN, by.chi / BETWEEN), all: moved(this.p.count, by.omega, by.chi) };
     let on = v;
     const path = [pointing(matrixOf(v))];

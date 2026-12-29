@@ -664,3 +664,40 @@ test("nothing drawn over time leaves its box, unless the limits are fixed", () =
     }
   }
 });
+
+test("whatever was set before, a run that goes over all pulses again is a fresh one", () => {
+  const same_ = (a, b, words) => {
+    const [x, y] = [a, b].map((run) => Object.values(run.readings).concat(run.frame.record?.flatMap((r) => [r.reading, r.mean, r.is.purity]) ?? [...run.frame.lines.exact, ...run.frame.lines.kalman]));
+    assert.deepEqual(x, y, words);
+    assert.ok(x.every((v) => v === null || Number.isFinite(v)), words);
+  };
+  for (const preparation of ["spin", "mixed"]) for (const [from, to] of [[10, 20], [20, 10]]) { // the motion between pulses is kept for the next gap, but not for another number of atoms
+    const p = { sending: "train", motion: "on", tunnel: 0.3, preparation, applies: "replay" };
+    const [run, fresh] = [from, to].map((count) => new Run(demo, { ...p, count }, { seed: 5 }));
+    run.seek(2);
+    void run.frame;
+    run.set({ count: to });
+    fresh.seek(2);
+    same_(run, fresh, `${from} to ${to} atoms, ${preparation}`);
+  }
+  const luck = randomFrom(12);
+  const pick = (all) => all[Math.floor(luck() * all.length)];
+  const some = {
+    count: [3, 6, 9], preparation: ["spin", "mixed", "noon"], mixed: [40, 100], tilt: [40, 90], motion: ["on", "off"], tunnel: [0, 0.3, 1.1], repulsion: [0, -0.8, 2], course: ["held", "ramp"], tunnelEnd: [0, 1],
+    phase: [0.1, 0.4], rate: [0.5, 3], pulses: [20, 50], probe: ["coherent", "squeezed"], coupling: ["phase", "push", "across"], interaction: ["phase", "push", "across"], shift: ["keep", "cancel"], angle: [45, 90], efficiency: [0.6, 1],
+    applies: ["replay", "next"],
+  };
+  for (const runMode of ["pulses", "continuous"]) {
+    const run = new Run(demo, { runMode, sending: "train", count: 6, pulses: 20 }, { seed: 9 });
+    for (let i = 0; i < 40; i++) {
+      run.set(Object.fromEntries(Array.from({ length: 2 }, () => pick(Object.keys(some))).map((name) => [name, pick(some[name])])));
+      run.seek(runMode === "pulses" ? pick([1, 3, 5]) : pick([0.3, 0.7, 1]));
+      void run.frame;
+      if (i % 4 !== 3) continue;
+      run.set({ applies: "replay" });
+      const fresh = new Run(demo, run.params, { seed: 9 });
+      fresh.seek(run.t);
+      same_(run, fresh, `after ${i + 1} changes: ${JSON.stringify(run.params)}`);
+    }
+  }
+});

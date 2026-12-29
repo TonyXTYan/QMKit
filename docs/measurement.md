@@ -61,7 +61,13 @@ For coherent light and $q = y$ the amplitude is a Gaussian, and it is the one th
 |\langle y|u_m\rangle|^2 = \frac1{\sqrt\pi}\,e^{-(y - \sqrt2\,\alpha\sin\varphi m)^2}.
 ```
 
-**One reading is one Kraus operator.** The atoms go from $`\rho`$ to $`K_q\rho K_q^\dagger/p(q)`$ with $`K_q = \langle q|U|\text{light}\rangle`$, and $`\int K_q^\dagger K_q\,dq = 1`$. For the three couplings that leave what they read alone it is diagonal, $`K_q = \sum_m |m\rangle\langle q|u_m\rangle\langle m|`$: each amplitude gets one factor, as above. For the exchange it moves atoms too, so there the lab evolves atoms and light together and then projects. A mixture goes through the same operator.
+**One reading is one Kraus operator.** The atoms go from $`\rho`$ to $`K_q\rho K_q^\dagger/p(q)`$ with $`K_q = \langle q|U|\text{light}\rangle`$, and $`\int K_q^\dagger K_q\,dq = 1`$. For the three couplings that leave what they read alone it is diagonal: each amplitude gets one factor, as above. For a phase shift, coherent light and $q = y$
+
+```math
+K_y = \sum_m |m\rangle\langle m|\;\pi^{-1/4}\exp\!\big[-\tfrac12(y - \sqrt2\,\alpha\sin\varphi m)^2 - i\sqrt2\,\alpha\,y\cos\varphi m + \tfrac i2\alpha^2\sin2\varphi m\big].
+```
+
+The part of its phase that depends on $m$ is $`\alpha^2\varphi m`$ to first order in $`\varphi`$, the mean light shift. For the exchange it moves atoms too, so there the lab evolves atoms and light together and then projects. A mixture goes through the same operator. Where light is lost, one reading belongs to many operators, one for each thing that the lost light could have shown, and the atoms get the sum over them.
 
 ## From a reading to an estimate
 
@@ -73,9 +79,18 @@ J_0 = \frac{y}{\sqrt2\,\alpha\varphi}, \qquad \sigma = \frac1{2\alpha\varphi},
 
 where $`\sigma`$ is its noise, from the variance of $1/2$ that $y$ has. For other light and other angles the lab takes the mean and the slope of the reading at $m = 0$ instead. The dashed curve above the map is the distribution of $`J_0`$. Several pulses are put together by the weights $`1/\sigma^2`$: that is the linear fit.
 
-**Where it breaks down.** The line leaves the sine, and $`J_0`$ comes out too small by about $`\varphi^2m^3/6`$. As long as $`|\varphi m| < 90°`$ the sine itself can be turned round, $`m = \arcsin(y/\sqrt2\,\alpha)/\varphi`$. Beyond that the arrow comes down again: $m$ and $`\pi/\varphi - m`$ have the same mean reading, one $y$ fits several $m$, and no formula can tell them apart. No split is that far round if $`\varphi N < \pi`$. The thin curve on the map is the true mean, and the rings on it are all $m$ that the reading fits. The state does not go by the estimate, so it is right either way.
+### Where the phase wraps
 
-**Why repeated readings say less and less.** With $V$ for the variance of $`J_z`$ and Gaussian shapes, the noise of the light adds to that of the atoms:
+![Left: the middle of the light for 16 atoms, one dot for each split m on a circle, with a dashed line at the reading. It passes the dots near m = 2 and m = 6. Right: the mean reading against m, a sine, with the straight line that touches it at m = 0. Past 90 degrees the sine comes down again and meets the reading a second time.](figures/measurement-folding.svg)
+
+Here $`\alpha = 2`$, $`\varphi = 0.4`$ and the reading is $y = 1.9$. The straight line gives $`J_0 = 1.68`$. The sine gives 1.84, and 6.01 just as well. Two things go wrong, and only the first has a remedy.
+
+- **The line leaves the sine.** $`J_0`$ comes out too small by about $`\varphi^2m^3/6`$. For a coherent state that counts once it is as large as $`\sigma`$ for $`m \approx \sqrt N`$, two standard deviations out. As long as $`|\varphi m| < 90°`$ the sine itself can be turned round, $`m = \arcsin(y/\sqrt2\,\alpha)/\varphi`$.
+- **The sine comes down again.** Past $`90°`$, $m$ and $`\pi/\varphi - m`$ have the same mean reading, so one $y$ fits several $m$ and no formula can tell them apart. No split is that far round if $`\varphi N < \pi`$, and for a coherent state $`2\varphi\sqrt N < \pi/2`$ is enough in practice. A reading of $x$ as well would tell the two apart, but not values that differ by $`2\pi/\varphi`$. The thin curve on the map is the true mean, and the rings on it are all $m$ that the reading fits. The state does not go by the estimate, so it is right either way, and can be left in several places at once. In the preset "Too strong: the phase folds over" both halves of a NOON state have a mean of zero, and the reading says nothing about the well.
+
+### Why repeated readings say less and less
+
+With $V$ for the variance of $`J_z`$ and Gaussian shapes, the noise of the light adds to that of the atoms:
 
 ```math
 \mathrm{Var}\,J_0 = V + \sigma^2, \qquad r = \mathrm{corr}(J_0, J_z) = \sqrt{\frac{V}{V + \sigma^2}}.
@@ -87,7 +102,21 @@ A reading multiplies the chances of $m$ by a window of width $`\sigma`$ about $`
 \langle J_z\rangle \to \langle J_z\rangle + r^2\,(J_0 - \langle J_z\rangle), \qquad V \to (1 - r^2)\,V.
 ```
 
-**The square of the correlation is the share of the way that the state moves, and the share of the variance that goes.** Each reading narrows $`P(J_z)`$, but the light brings the same $`\sigma`$ every time. With weak pulses, $`\sigma^2 \gg V`$, the width of $`p(J_0)`$ hardly changes. In general it shrinks from $`\sqrt{V + \sigma^2}`$ to $`\sigma`$ and no further. Meanwhile $r$ goes to zero, and near a Fock state the readings are the light's noise alone. For 40 coherent atoms, $`\alpha = 1`$ and $`\varphi = 0.05`$, one run of 40 pulses brings the spread of $`J_z`$ from 3.2 to 1.4, and the width of $`p(J_0)`$ from 10.5 to 10.1. The lower chart shows these widths. It takes $r$ from the exact $P(m, q)$, so $r$ is right for any light.
+**The square of the correlation is the share of the way that the state moves, and the share of the variance that goes.** Each reading narrows $`P(J_z)`$, but the light brings the same $`\sigma`$ every time. With weak pulses, $`\sigma^2 \gg V`$, the width of $`p(J_0)`$ hardly changes. In general it shrinks from $`\sqrt{V + \sigma^2}`$ to $`\sigma`$ and no further. Meanwhile $r$ goes to zero, and near a Fock state the readings are the light's noise alone. After $n$ equal pulses the atoms' variance is $`V_0/(1 + nV_0/\sigma^2)`$.
+
+![Widths over 40 pulses on 40 atoms at a strength of 0.05. With an amplitude of 1 the width of the estimates stays between 10.5 and 10.1, just over the light's own 10, while that of the atoms falls from 3.2 to 1.4. With an amplitude of 3 it falls from 4.6 to 3.4, just over the light's 3.3, and that of the atoms from 3.2 to 0.5.](figures/measurement-widths.svg)
+
+One run of the lab with 40 coherent atoms and $`\varphi = 0.05`$, just before each pulse:
+
+| Pulse | $`\Delta J_z`$ for $`\alpha = 1`$ | $`\Delta J_0`$ | $r$ | $`\Delta J_z`$ for $`\alpha = 3`$ | $`\Delta J_0`$ | $r$ |
+|---|---|---|---|---|---|---|
+| 1 | 3.16 | 10.48 | 0.30 | 3.16 | 4.57 | 0.68 |
+| 2 | 3.02 | 10.44 | 0.29 | 2.32 | 4.05 | 0.57 |
+| 5 | 2.69 | 10.35 | 0.26 | 1.49 | 3.65 | 0.41 |
+| 10 | 2.31 | 10.26 | 0.22 | 1.05 | 3.49 | 0.30 |
+| 40 | 1.44 | 10.10 | 0.14 | 0.55 | 3.38 | 0.16 |
+
+The lower chart of the lab can show these widths. It takes $r$ from the exact $P(m, q)$, so $r$ is right for any light.
 
 **What is left of the light.** An ideal reading of $y$ leaves the light in $`|y\rangle`$, whose Wigner function is a line: sharp in $y$, and spread evenly over all $x$. It cannot be normalised, so the lab draws the line and no brightness. A count of $n$ photons leaves $`|n\rangle`$, drawn as a ring of radius $`\sqrt{2n + 1}`$. A real photodiode takes the light in, and the next pulse is a fresh one.
 
@@ -132,7 +161,18 @@ From $`\rho = 1/(N + 1)`$ a reading of $`J_z`$ only changes the chances of the s
 \frac{d}{dt}\,\mathbb E\,\mathrm{Tr}\rho^2 = 4\eta\kappa\,\mathrm{Tr}(\rho\,\delta J\,\rho\,\delta J) - (1 - \eta)\,\kappa\sum_{m,n}(m - n)^2\,|\rho_{mn}|^2.
 ```
 
-The first part is what is learnt. It is never below zero, and it is zero for a pure state. The second is what goes with the light that nobody reads. So with all light read, pure atoms stay pure and mixed ones become purer on average. With light lost, a coherent state first gets less pure, and pure again as it settles on one split, where there is no coherence left to lose. In the lab, 10 atoms that start fully mixed have a mean purity of 0.87 at $`\kappa t = 3`$ with all light read, and of 0.47 with a fifth of it (60 runs each).
+The first part is what is learnt. It is never below zero, and it is zero for a pure state. The second is what goes with the light that nobody reads. So with all light read, pure atoms stay pure and mixed ones become purer on average. With light lost, a coherent state first gets less pure, and pure again as it settles on one split, where there is no coherence left to lose. Without a record nothing becomes purer: it is what the reading tells that does it.
+
+The mean purity over 60 runs of the lab, with 10 atoms, $`\kappa T = 3`$ and 300 pulses, give or take 0.04 at most:
+
+| Start | $`\eta`$ | $`\kappa t = 0.15`$ | 0.3 | 0.6 | 1.5 | 3 |
+|---|---|---|---|---|---|---|
+| Fully mixed, 0.09 | 1 | 0.30 | 0.37 | 0.48 | 0.68 | 0.87 |
+| | 0.5 | 0.23 | 0.29 | 0.36 | 0.52 | 0.69 |
+| | 0.2 | 0.17 | 0.21 | 0.26 | 0.35 | 0.47 |
+| Coherent, 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| | 0.5 | 0.84 | 0.79 | 0.76 | 0.73 | 0.76 |
+| | 0.2 | 0.72 | 0.63 | 0.56 | 0.50 | 0.51 |
 
 ## Atoms that tunnel and repel
 
@@ -152,7 +192,7 @@ Tunnelling does not commute with $`J_z`$, so there is no closed solution any mor
 - **Kalman's filter** follows the means and the covariances of all three parts of the spin. Where nothing moves it is the one above. It takes the state for a round patch on the ball, and falls behind once repulsion has bent that.
 - **The linear fit** is none any more, because there is no one $`J_z`$ to fit. In a run the line is still drawn, as the average of the current. Between single pulses each reading has its own estimate instead.
 
-Repulsion alone commutes with $`J_z`$. It leaves the chances as they are, and the fit holds.
+The atoms do not settle on one split either while they tunnel, so their spread need not go to zero. Repulsion alone commutes with $`J_z`$. It leaves the chances as they are, and the fit holds.
 
 ## When the limit breaks
 
