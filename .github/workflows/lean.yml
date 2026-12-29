@@ -43,3 +43,23 @@ jobs:
         run: |
           python -m pip install sympy
           python lean/bridge/leading_term.py
+      - name: Check moving zeros, decisions and directed tracks
+        working-directory: lean
+        run: |
+          python -m pip install numpy
+          python bridge/core_oracle.py
+          lake env python bridge/check_core.py --lean
+          lake env python bridge/check_rounded.py
+          lake env python bridge/check_tracks.py
+          lake env python bridge/check_stability.py
+          lake env python bridge/check_interval.py
+          lake env python bridge/check_search.py
+          lake env python bridge/check_discovery.py
+          lake env python bridge/check_periodic.py
+          lake env python bridge/check_schedule.py
+          lake env python bridge/check_nearest_scan.py
+          lake env python bridge/check_resolution.py
+          lake env python bridge/check_allocation.py
+          lake env python bridge/check_nearest.py
+          lake env python bridge/check_population.py
+          lake env python bridge/check_observation.py

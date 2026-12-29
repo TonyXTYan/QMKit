@@ -51,6 +51,28 @@ const does = {
   },
   monitor: ({ H, jumps, dt, efficiency, drives, hbar, rho, record, drive }) =>
     out(qm.lindblad.monitor({ H: c(H), jumps: jumps.map(c), dt, efficiency, drives: drives.map(c), hbar }).follow(c(rho), { record, drive })),
+  gaps: ({ m, n, flags }) => {
+    let short = m, long = n, time = 0;
+    const result = [];
+    for (let i = 0; i < m + n; i++) {
+      const step = qm.fluid.nextGap(short, long, flags[time]);
+      ({ short, long } = step);
+      time += step.gap;
+      result.push(step.gap);
+    }
+    result.push(short, long);
+    return [result, result.map(() => 0)];
+  },
+  link: ({ before, after, reach, period, method }) => {
+    const r = qm.fluid[method](before, after, { reach, period });
+    const all = [r.before.length, r.after.length, ...r.before, ...r.after, ...r.links.flatMap(({ i, j, dx, dy }) => [i, j, dx, dy])];
+    return [all, all.map(() => 0)];
+  },
+  worldlines: ({ phases, shape }) => {
+    const { paths, ambiguous, masked } = qm.fluid.worldlines(phases, shape);
+    const all = [1 + paths.length, ambiguous.length, masked.length, ...paths.map((p) => p.length), ...paths.flat(2), ...ambiguous.flat()];
+    return [all, all.map(() => 0)];
+  },
   fluid: ({ n, dx, dt, V, psi, steps, rate, last, every }) => {
     if (!Fluid) return null;
     const gas = new Fluid({ n, dx, dt, psi: c(psi) });
@@ -60,6 +82,10 @@ const does = {
     return [[...gas.psi.re, ...gas.control], [...gas.psi.im, ...gas.control.map(() => 0)]];
   },
   limits: ({ dx, w, t }) => (Fluid ? [[longestStep(dx), fastestFading(w, t), fastestFading(w, t, true)], [0, 0, 0]] : null),
+  dampedMode: (mode) => {
+    const { q, p, loss } = qm.fluid.dampedMode(mode);
+    return [[q, p, loss], [0, 0, 0]];
+  },
   gas: ({ n, length, dt, time, rate, last, V, psi, then, k }) => {
     const grid = qm.Grid2D.periodic({ n, length });
     const gas = qm.fluid.gas({ grid });

@@ -80,7 +80,7 @@ Let the loop make a potential $V$. The energy $E$ of the fluid, without $V$, cha
 ```
 
 So a potential that follows the change of the density, wave by wave, $V_k = \gamma_k \partial n_k/\partial t$, takes out $\gamma_k|\partial n_k/\partial t|^2$ from each. For small waves the density obeys
-$\partial^2n_k/\partial t^2 = -\omega_k^2 n_k - (n_0k^2/m)V_k$, an oscillator with friction, and its amplitude fades as $e^{-\Gamma t}$ with $\Gamma = n_0k^2\gamma_k/2m$. In the fluid's units
+$\partial^2n_k/\partial t^2 = -\omega_k^2 n_k - (n_0k^2/m)V_k$, an oscillator with friction. Below critical damping the envelope falls as $e^{-\Gamma t}$ with $\Gamma = n_0k^2\gamma_k/2m$. In the fluid's units
 
 ```math
 V_k = \frac{2\Gamma(k)}{k^2}\,\frac{\partial n_k}{\partial t}.
@@ -126,6 +126,62 @@ moment of the look, and its limit is wider: $\Gamma < (\omega_k/2) \cot(\omega_k
 With `switched` the light at each place is on, off or the other way round and nothing between, as from an array of small mirrors. That cools as long as the light is weak. In a box of $`50\,\xi`$ with sound of 0.3 radians, 8% of the sound's energy is left after $`150\,\xi/c`$ with light of $`0.01\,\mu`$,
 18% with $`0.03\,\mu`$, 90% with $`0.12\,\mu`$, and with $`0.2\,\mu`$ there is 29% more than at the start. The light by itself is not to blame: if it had the sign of $\partial n/\partial t$ at every place and answered at once, it would take out $`V_0\int|\partial n/\partial t|\,d^2r`$, however strong its depth $V_0$. What heats is
 what stands between. The sign of the change within a band of lengths is not that of the change itself, and the answer is held until the next look. Without a band and with a look every $`0.1\,\xi/c`$, 21% is left at $`0.2\,\mu`$.
+
+## One damped wave
+
+For a single small density wave, `fluid.damped_mode` in the [library](../spec/api.md#fluid) follows the linear equation with continuous damping. It leaves out the camera, delay, other waves and the motion of vortices.
+Use the angular frequency $\omega$ from `gas.frequency(k)` and set `rate` to $\Gamma$. For one real component $x$ of the wave, take $q=\omega x$ and $p=\dot x$. Then
+
+```math
+\dot q = \omega p,\qquad \dot p = -\omega q - 2\Gamma p,\qquad
+E=\frac{q^2+p^2}{2},\qquad \dot E=-2\Gamma p^2.
+```
+
+An underdamped wave has an envelope $e^{-\Gamma t}$. At critical damping, $\Gamma=\omega=1$ with $q=1$ and $p=0$ initially, the displacement is $(1+t)e^{-t}$.
+After one time unit, $q$ should be close to $2/e$ and $p$ close to $-1/e$. Try halving the step and doubling the count.
+
+```python
+import qmkit as qm
+wave = qm.fluid.damped_mode(1, 1, 1, 0, 1/64, 64)
+wave["q"]  # 0.735766
+```
+
+```js
+import * as qm from "./qmkit.js";
+const wave = qm.fluid.dampedMode({ omega: 1, rate: 1, q: 1, p: 0, dt: 1 / 64, steps: 64 });
+wave.q;  // 0.735766
+```
+
+```julia
+import QMKit as qm
+wave = qm.Fluid.damped_mode(omega = 1, rate = 1, q = 1, p = 0, dt = 1/64, steps = 64)
+wave.q  # 0.735766
+```
+
+```wl
+Needs["QMKit`"];
+wave = FluidDampedMode[1, 1, 1, 0, 1/64, 64];
+wave["q"]  (* 0.735766 *)
+```
+
+**Where the energy went.** For a step $h$, take the mean velocity $u$ over the two endpoints. Solving the implicit midpoint equations gives
+
+```math
+a = \frac{\omega h}{2},\qquad
+u = \frac{p - a q}{1 + \Gamma h + a^2},\qquad
+q_{\rm new} = q + \omega h u,\qquad p_{\rm new} = 2u - p .
+```
+
+The drop in energy is $2\Gamma h u^2$. `loss` adds up these drops directly. Even if the energy at the two ends rounds to the same number, the sum can still tell how much was lost.
+No positive step can add energy in exact arithmetic. A very long step can still give the wrong damping. For example, at $\omega=0$ the multiplier on $p$ is $(1-\Gamma h)/(1+\Gamma h)$, close to $-1$ for large $\Gamma h$ though the true multiplier tends to zero.
+
+**How many steps?** For an absolute error of at most $\varepsilon$ in the pair $(q,p)$ at time $T$, the [proved bound](proofs.md#a-quantum-fluid) in exact arithmetic suffices if
+
+```math
+N^2 \varepsilon \ge T^3 (\omega+2\Gamma)^3 \sqrt{q_0^2+p_0^2}.
+```
+
+For the example above, $N=520$ gives an upper bound below $10^{-4}$ at a cost of 5,207 scalar arithmetic operations. This is a sufficient count. Comparing a run with twice as many steps can give a closer estimate of the error. Neither test controls rounding.
 
 ## A loop that has to look
 
@@ -324,6 +380,293 @@ real = FluidGas[Grid2DPeriodic[64, 20*^-6], squeezed["g"], 60*^12, rubidium];
 10^3 real["speed"]                                                        (* 2.236, in mm/s *)
 ```
 
+### How much density a sound wave carries
+
+For the same gas, taken to be uniform and weakly interacting at zero temperature, `frequency(k)` gives the angular frequency of a small wave and `bogoliubov(k)` gives its two amplitudes.
+A quantum of sound mixes atoms of opposite momenta. With $a$ for an atom and $b$ for a sound quantum, the convention here is
+
+```math
+a_k = u_k b_k - v_k b^\dagger_{-k}, \qquad u_k^2 - v_k^2 = 1, \qquad u_k,v_k > 0.
+```
+
+Even with no sound quanta there are $v_k^2$ atoms on average in the momentum state $\hbar k$. For the density the two amplitudes subtract.
+The static structure factor per particle, `structure`, measures the variance of that Fourier component of the density relative to independent atoms.
+
+```math
+S(k) = (u_k-v_k)^2 = \frac{\hbar^2 k^2}{2m\hbar\omega_k} = \frac{k\xi}{\sqrt{4+(k\xi)^2}}.
+```
+
+Long waves have little density noise, $S(k) \simeq k\xi/2$. For short waves $S$ tends to 1. At $k\xi = 2/\sqrt{3}$ the variance is exactly half that of independent atoms.
+
+```python
+mode = real.bogoliubov(2 / (np.sqrt(3) * real.healing))
+mode["structure"]                  # 0.500
+mode["v"]**2                       # 0.125
+```
+
+```js
+const mode = real.bogoliubov(2 / (Math.sqrt(3) * real.healing));
+mode.structure;                    // 0.500
+mode.v ** 2;                       // 0.125
+```
+
+```julia
+mode = qm.bogoliubov(real_gas, 2 / (sqrt(3) * real_gas.healing))
+mode.structure                     # 0.500
+mode.v^2                           # 0.125
+```
+
+```wl
+mode = real["bogoliubov", 2/(Sqrt[3] real["healing"])];
+mode["structure"]                  (* 0.500 *)
+mode["v"]^2                        (* 0.125 *)
+```
+
+The wavenumber can lie between those of the grid. The condensate itself, $k = 0$, is left out because its mode cannot be normalised this way.
+This calculation leaves the classical field of the lab unchanged. The tests obtain the amplitudes independently from the two coupled equations for waves of opposite momenta.
+For the theory see C. J. Pethick and H. Smith, *Bose–Einstein Condensation in Dilute Gases*, 2nd ed. (2008), chapter 8.
+For a measurement with light see D. M. Stamper-Kurn and others, [*Physical Review Letters* **83**, 2876 (1999)](https://doi.org/10.1103/PhysRevLett.83.2876).
+
+### How much energy goes into moving the whole cloud?
+
+`motion` takes the mass $M$ from the wave and the momentum $P$ from its current. An observer moving at velocity $u$ measures kinetic energy
+
+```math
+T(u) = T(0) - u\cdot P + \tfrac12 M |u|^2.
+```
+
+This is least at the centre-of-mass velocity $P/M$. The minimum, `internal`, includes the energy of density gradients. The energy of the drift, `bulk`, is $P^2/(2M)$. Both leave out the potential and the interaction.
+The calculation assumes no vector potential. It centres the wavenumbers before squaring them, so a weak ripple can still be measured on a fast flow.
+The shortest wave along an axis carries energy but no signed momentum along that axis.
+
+Take two waves running in opposite directions with momenta $+1$ and $-1$, the first twice as large in amplitude. With the total mass set to one, their weights are $4/5$ and $1/5$. Their momentum is $3/5$ and the kinetic energy is $1/2$. The drift contributes $9/50$, leaving $8/25$ in the frame of the cloud.
+
+```python
+sheet = qm.Grid2D.periodic(16, 2 * np.pi)
+pair = (2 * np.exp(1j * sheet.x) + np.exp(-1j * sheet.x)) / (2 * np.pi * np.sqrt(5))
+drift = qm.fluid.gas(sheet).motion(sheet.product(pair, np.ones(16)))
+[drift[key] for key in ("vx", "kinetic", "bulk", "internal")]             # [0.6, 0.5, 0.18, 0.32]
+```
+
+```js
+const sheet = qm.Grid2D.periodic({ n: 16, length: 2 * Math.PI });
+const scale = 2 * Math.PI * Math.sqrt(5);
+const pair = { re: sheet.x.map(x => 3 * Math.cos(x) / scale), im: sheet.x.map(x => Math.sin(x) / scale) };
+const drift = qm.fluid.gas({ grid: sheet }).motion(sheet.product(pair, new Float64Array(16).fill(1)));
+[drift.vx, drift.kinetic, drift.bulk, drift.internal];                     // [0.6, 0.5, 0.18, 0.32]
+```
+
+```julia
+sheet = qm.Grid2D(n = 16, length = 2π)
+pair = (2 .* cis.(sheet.x) .+ cis.(.-sheet.x)) ./ (2π * sqrt(5))
+drift = qm.motion(qm.Fluid.gas(sheet), qm.product(sheet, pair, ones(16)))
+[drift.vx, drift.kinetic, drift.bulk, drift.internal]                      # [0.6, 0.5, 0.18, 0.32]
+```
+
+```wl
+sheet = Grid2DPeriodic[16, 2 Pi];
+pair = (2 Exp[I sheet["x"]] + Exp[-I sheet["x"]])/(2 Pi Sqrt[5]);
+drift = FluidGas[sheet]["motion", Outer[Times, pair, ConstantArray[1, 16]]];
+Lookup[drift, {"vx", "kinetic", "bulk", "internal"}]                      (* {0.6, 0.5, 0.18, 0.32} *)
+```
+
+### Can a kick take energy out?
+
+Keep the observer still and give each atom the same impulse $\hbar q$. An instantaneous kick multiplies the wave by $e^{i q\cdot r}$, adding $w = \hbar q/m$ to the velocity. With $P$ the momentum **before** the kick,
+
+```math
+\Delta P = M w, \qquad \Delta T = P\cdot w + \tfrac12 M |w|^2.
+```
+
+Reverse the kick and the cross term $P\cdot w$ changes sign. The recoil $M|w|^2/2$ stays the same. Only the drift energy changes, leaving `internal` unchanged.
+The density stays the same, so the interaction energy and the energy in a fixed potential also stay the same.
+
+Give the two waves above a kick against the drift, $q_x=-1$ and $q_y=0$. Their momenta shift from $+1,-1$ to $0,-2$. The cross term is $-0.6$ and the recoil is $0.5$, so the kick takes out $0.1$ unit of energy.
+
+```python
+q = -sheet.gx.dk
+kicked = pair * np.exp(1j * q * sheet.x)
+after = qm.fluid.gas(sheet).motion(sheet.product(kicked, np.ones(16)))
+[after["px"] - drift["px"], after["kinetic"] - drift["kinetic"], after["internal"]]  # [-1.0, -0.1, 0.32]
+```
+
+```js
+const q = -sheet.gx.dk;
+const kicked = {
+  re: sheet.x.map((x, i) => pair.re[i] * Math.cos(q * x) - pair.im[i] * Math.sin(q * x)),
+  im: sheet.x.map((x, i) => pair.re[i] * Math.sin(q * x) + pair.im[i] * Math.cos(q * x)),
+};
+const after = qm.fluid.gas({ grid: sheet }).motion(sheet.product(kicked, new Float64Array(16).fill(1)));
+[after.px - drift.px, after.kinetic - drift.kinetic, after.internal];       // [-1.0, -0.1, 0.32]
+```
+
+```julia
+q = -sheet.gx.dk
+kicked = pair .* cis.(q .* sheet.x)
+after = qm.motion(qm.Fluid.gas(sheet), qm.product(sheet, kicked, ones(16)))
+[after.px - drift.px, after.kinetic - drift.kinetic, after.internal]       # [-1.0, -0.1, 0.32]
+```
+
+```wl
+q = -sheet["gx"]["dk"];
+kicked = pair Exp[I q sheet["x"]];
+after = FluidGas[sheet]["motion", Outer[Times, kicked, ConstantArray[1, 16]]];
+{after["px"] - drift["px"], after["kinetic"] - drift["kinetic"], after["internal"]}  (* {-1.0, -0.1, 0.32} *)
+```
+
+On a periodic grid choose $q_x = 2\pi j_x/L_x$ and $q_y = 2\pi j_y/L_y$ with integer $j_x,j_y$, so the phase fits across each side.
+Keep every occupied mode strictly within the Nyquist limits $|k_x| < \pi/dx$ and $|k_y| < \pi/dy$ before and after the shift. Beyond a limit the grid aliases the wave. On 16 points, for instance, shifting mode $+7$ by $+2$ gives the same samples as mode $-7$.
+
+### Following a vortex across an edge
+
+A vortex at $x=4.75$ in a periodic box ten units wide may turn up at $x=-4.75$ in the next picture. It need only have moved half a unit to the right.
+Give `link` two lists from `vortices` and an upper bound `reach` on the distance travelled between pictures. For a periodic grid, also give its two lengths. Omit them between walls.
+
+In this example the two vortices turn in opposite directions. Their order in the list changes. The first one crosses both edges.
+
+```python
+earlier = [dict(x=4.75, y=-2.75, sign=1), dict(x=0, y=0, sign=-1)]
+later = [dict(x=0.25, y=0, sign=-1), dict(x=-4.75, y=2.5, sign=1)]
+step = qm.fluid.link(earlier, later, reach=1, period=(10, 6))["links"][0]
+[step["i"], step["j"], step["dx"], step["dy"]]   # [0, 1, 0.5, -0.75]
+```
+
+```js
+const earlier = [{ x: 4.75, y: -2.75, sign: 1 }, { x: 0, y: 0, sign: -1 }];
+const later = [{ x: 0.25, y: 0, sign: -1 }, { x: -4.75, y: 2.5, sign: 1 }];
+const step = qm.fluid.link(earlier, later, { reach: 1, period: [10, 6] }).links[0];
+[step.i, step.j, step.dx, step.dy];              // [0, 1, 0.5, -0.75]
+```
+
+```julia
+earlier = [(x = 4.75, y = -2.75, sign = 1), (x = 0, y = 0, sign = -1)]
+later = [(x = 0.25, y = 0, sign = -1), (x = -4.75, y = 2.5, sign = 1)]
+step = qm.Fluid.link(earlier, later, 1; period = (10, 6)).links[1]
+[step.i, step.j, step.dx, step.dy]               # [1, 2, 0.5, -0.75]
+```
+
+```wl
+earlier = {<|"x" -> 4.75, "y" -> -2.75, "sign" -> 1|>, <|"x" -> 0, "y" -> 0, "sign" -> -1|>};
+later = {<|"x" -> 0.25, "y" -> 0, "sign" -> -1|>, <|"x" -> -4.75, "y" -> 2.5, "sign" -> 1|>};
+step = First[FluidLink[earlier, later, 1, {10, 6}]["links"]];
+Values[step]                                     (* {1, 2, 0.5, -0.75} *)
+```
+
+To follow a path, take `j` as the next `i` and add each displacement to the previous position. This keeps the path continuous across the edges.
+Only vortices of the same sign count as candidates. A link needs exactly one choice in each direction. The counts `before` and `after` show where there were no candidates and where several competed.
+
+When several candidates compete, `nearest` uses the same arguments and counts but accepts a pair if each is the other's unique nearest candidate.
+Both rules include the boundary by comparing the computed square root with `reach`. For instance, a reach of $\sqrt{85}$ includes both $(7,6)$ and $(9,2)$ from the origin.
+The nearest test ranks the squared distances, so these two tie and neither gets a link. A tie at either end gives no link. Two vortices can exchange places between pictures without changing the set of positions, so a complete list of links can still be wrong.
+
+Stop when a link is missing. A vortex may have crossed a mask or travelled too far. Two frames alone cannot establish that a vortex appeared or disappeared, and a new vortex close to an old one can fool the test.
+For a [sufficient spacing check](proofs.md#from-pictures-to-paths), suppose every vortex persists and is detected exactly once with the right sign.
+If the speed is at most $v$ and each position error is at most $\varepsilon$, choose `reach` equal to $v\Delta t+2\varepsilon$ for pictures $\Delta t$ apart.
+Both rules recover a vortex if every other vortex of its sign starts farther than twice this reach from its true position.
+Check the condition again for each longer gap when skipping pictures. A failed spacing check alone does not imply a wrong match.
+
+### Choosing the next observation
+
+Suppose a camera can take four more pictures over six time units. Reserve two short gaps of one unit and two long ones of two units.
+If the current picture looks crowded, prefer a short gap. For a quiet picture, prefer a long one. Once one kind runs out, the camera must use the other.
+
+```python
+quiet = qm.fluid.next_gap(2, 2, True)
+busy = qm.fluid.next_gap(quiet["short"], quiet["long"], False)
+[quiet["gap"], busy["gap"], busy["short"], busy["long"]]   # [2, 1, 1, 1]
+```
+
+```js
+const quiet = qm.fluid.nextGap(2, 2, true);
+const busy = qm.fluid.nextGap(quiet.short, quiet.long, false);
+[quiet.gap, busy.gap, busy.short, busy.long];              // [2, 1, 1, 1]
+```
+
+```julia
+quiet = qm.Fluid.next_gap(2, 2, true)
+busy = qm.Fluid.next_gap(quiet.short, quiet.long, false)
+[quiet.gap, busy.gap, busy.short, busy.long]                # [2, 1, 1, 1]
+```
+
+```wl
+quiet = FluidNextGap[2, 2, True];
+busy = FluidNextGap[quiet["short"], quiet["long"], False];
+{quiet["gap"], busy["gap"], busy["short"], busy["long"]}    (* {2, 1, 1, 1} *)
+```
+
+Repeat with the new counts until `gap` is zero. The [budget proof](proofs.md#from-pictures-to-paths) fixes the number of pictures and the final time for any choices.
+The caller supplies the preference. A quiet picture alone cannot establish that a longer gap will preserve the track.
+
+### Can a pair vanish between pictures?
+
+A field with two identical end pictures makes a useful test. Take $\psi(x,y,t)=x^2-t^2+0.4+i y$. At $t=-1$ and $t=1$ its zeros are at $x=\pm\sqrt{0.6}$, $y=0$.
+At $t=0$ there are none. The pair meets at $t=-\sqrt{0.4}$ and a new pair appears at $t=\sqrt{0.4}$. This field is a test of sampling. It need not solve an equation of motion.
+
+Give `worldlines` the phases on three planes. Vary $x$ first, then $y$, then time. The first path starts and ends on the first plane, the second on the last.
+
+```python
+import numpy as np
+phases = [np.angle(x*x - t*t + 0.4 + 1j*y) for t in (-1, 0, 1) for y in (-0.5, 0.5) for x in (-1, 0, 1)]
+paths = qm.fluid.worldlines(phases, (3, 2, 3))["paths"]
+[point[2] for point in paths[0]]                  # [0, 0.5, 0]
+[point[2] for point in paths[1]]                  # [2, 1.5, 2]
+```
+
+```js
+const phases = [-1, 0, 1].flatMap(t => [-0.5, 0.5].flatMap(y => [-1, 0, 1].map(x => Math.atan2(y, x*x - t*t + 0.4))));
+const paths = qm.fluid.worldlines(phases, [3, 2, 3]).paths;
+paths[0].map(p => p[2]);                           // [0, 0.5, 0]
+paths[1].map(p => p[2]);                           // [2, 1.5, 2]
+```
+
+```julia
+phases = [angle(x*x - t*t + 0.4 + im*y) for t in (-1, 0, 1) for y in (-0.5, 0.5) for x in (-1, 0, 1)]
+paths = qm.Fluid.worldlines(phases, (3, 2, 3)).paths
+[p[3] for p in paths[1]]                          # [0, 0.5, 0]
+[p[3] for p in paths[2]]                          # [2, 1.5, 2]
+```
+
+```wl
+phases = Flatten[Table[Arg[x^2 - t^2 + 0.4 + I y], {t, -1, 1}, {y, {-0.5, 0.5}}, {x, -1, 1}]];
+paths = FluidWorldlines[phases, {3, 2, 3}]["paths"];
+paths[[1, All, 3]]                                (* {0, 0.5, 0} *)
+paths[[2, All, 3]]                                (* {2, 1.5, 2} *)
+```
+
+Each point is a face centre in grid steps. Here a time coordinate of 0.5 means halfway between the first two pictures. It locates a time interval, with no claim to the exact instant of contact.
+Drop the middle picture and both paths run straight across the gap. The same samples would fit two stationary vortices. Try changing the number of pictures in `examples/worldlines.html`.
+
+The reason a path can turn back in time is that a positive vortex travels along the path and a negative vortex against it. Count windings on all six faces of a cell, including its four sides.
+Each edge occurs twice with opposite directions, so the six windings sum to zero when the shorter turn on each edge is well defined. With two crossings there is one way to join them.
+With four or six, several pairings fit. Such cells and those with an edge too close to a half turn are listed in `ambiguous`.
+
+Mark a missing phase, including a zero of the field on a sample point, with NaN (`Indeterminate` in Wolfram) before tracing. This interrupts the paths at every cell in `masked`.
+For a stack of NumPy fields with axes $(t,x,y)$, swap the last two axes before flattening. Multiply the resulting coordinates by the grid spacings and add the origin to obtain physical positions and times.
+Check a finer sample whenever possible. Even a perfectly balanced set of crossings may miss an entire loop.
+
+**How often should the field be sampled?** Measure phase in turns. On each edge let $R$ bound the magnitude of the true phase derivative along that edge,
+$h$ be the spacing in space or time, and $\epsilon$ bound the circular error in each vertex phase. For a continuous phase on each nonzero edge, a sufficient condition is
+
+```math
+R h + 2\epsilon < \frac12.
+```
+
+The two endpoint errors can have opposite signs. A quarter turn with an error of at most a tenth of a turn at each end leaves a margin of 0.05 turns.
+A full turn on each edge leaves identical vertex phases and hides four turns. The samples alone cannot give the required bound on $R$.
+
+Under the bound, a nonzero recovered winding around the entire boundary of a filled rectangle guarantees at least one zero of a continuous field inside.
+It gives neither its position nor the number of zeros. The [proofs of the sampling and connection rules](proofs.md#from-pictures-to-paths) explain why the paths stop at a mask.
+
+A second test uses an exact solution of the free Schrödinger equation with $m=\hbar=1$. Choose $k=2\pi/L$ on a square of side $L$. A boost translates a pair of standing waves,
+
+```math
+\psi=e^{i(kx-k^2t)} \left[\sin(k(x-x_0-kt))+i\sin(k(y-y_0))\right].
+```
+
+Its four zeros move at speed $k$. Adjacent zeros have opposite signs. The [test](../tests/python/test_fluid.py) checks the occupied square and sign at every sample, including across a periodic edge.
+
+### Vortices and the loop
+
 Now a small box of the fluid with a pair of vortices, and a loop that takes the long sound out. `evolve2d` takes the steps, with `g`, and `potential` gives the same steps in another potential:
 
 ```python
@@ -459,6 +802,8 @@ fn main() -> qmkit_core::Result<()> {
         let answer = watch.look(&density)?;
         stepper.set_potential(&v.iter().zip(&answer).map(|(v, a)| v + a).collect::<Vec<_>>())?;
     }
+    let drift = gas.motion(&psi)?;
+    assert!((drift.kinetic - drift.bulk - drift.internal).abs() < 1e-10);
     let parts = gas.spectra(&psi, Some(&inside))?;
     let any = gas.spectra_at(&psi, &[0.1, 0.5], Some(&inside))?; // at any k, with no rings
     assert_eq!(any.vortical.len(), 2);
@@ -511,5 +856,5 @@ The library's part is held to the same reference values in every language, from 
 loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.
 
 What is [proved in Lean](proofs.md#a-quantum-fluid) of the statements above: that a step keeps the atoms, and how long it may be; that a loop which answers at once never heats, nor does light that only switches by the sign of $\partial n/\partial t$ itself; that sound fades as asked, and how hard a loop that looks now and
-then may pull; and that the gains of `steadyGains` are those of the filter that has settled, in light of any strength. The equation of sound, the budget between scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are derived with
+then may pull; and that the gains of `steadyGains` are those of the filter that has settled, in light of any strength. The change of kinetic energy between frames, the equation of sound, the budget between scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are derived with
 [SymPy](../tests/symbolic/fluid.py), and so are the lattice that shakes sound up, the vortices between round walls and the number that a quench leaves. The [Wolfram Language](../tests/symbolic/fluid.wls) finds many of these a second time. What becomes of the energy under stirring, in any box, comes from simulations alone. `tests/js/backends.test.mjs` holds Rust and the graphics card to JavaScript.

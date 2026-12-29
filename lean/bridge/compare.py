@@ -19,6 +19,7 @@ from fractions import Fraction
 import numpy as np
 
 import coverage
+import expectation_roundoff
 import model as M
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -142,6 +143,102 @@ for n, count in ((2, 1), (2, 2), (3, 1), (3, 3), (4, 2)):
     case(f"monitor n={n} jumps={count}", want, lambda qm: qm.lindblad.monitor(H, jumps, dt, eta, [F], hb).follow(rho, y, [u]),
          ["monitor", dict(H=split(H), jumps=[split(L) for L in jumps], dt=dt, efficiency=eta.tolist(), drives=[split(F)], hbar=hb, rho=split(rho), record=y.tolist(), drive=[u])])
 
+
+def check_gaps(m, n, flags):
+    def run(qm):
+        short, long, time, result = m, n, 0, []
+        for _ in range(m + n):
+            step = qm.fluid.next_gap(short, long, flags[time])
+            short, long = step["short"], step["long"]
+            time += step["gap"]
+            result.append(step["gap"])
+        return [*result, short, long]
+
+    case(f"observation gaps {m} {n}", [*M.gaps(m, n, flags), 0, 0], run,
+         ["gaps", dict(m=m, n=n, flags=flags)])
+
+
+gap_rng = np.random.default_rng(719)
+for short in range(7):
+    for long in range(7):
+        check_gaps(short, long, gap_rng.choice([True, False], short + 2*long).tolist())
+
+
+def check_links(label, left, right, reach, period=None, expected=None):
+    def picture(v):
+        return [dict(x=x, y=y, sign=s) for x, y, s in v]
+
+    def run(qm):
+        r = getattr(qm.fluid, method)(**args)
+        return [len(r["before"]), len(r["after"]), *r["before"], *r["after"], *(p[k] for p in r["links"] for k in ("i", "j", "dx", "dy"))]
+
+    args = dict(before=picture(left), after=picture(right), reach=reach, period=period)
+    for method in ("link", "nearest"):
+        want = M.links(**args, nearest=method == "nearest") if expected is None else expected[method]
+        case(f"vortex {method} {label}", want, run, ["link", dict(args, method=method)])
+
+
+def detections(k):
+    return [(x, y, (-1)**s) for x, y, s in vortex_rng.integers([-12, -12, 0], [13, 13, 2], size=(k, 3)).tolist()]
+
+
+# Check the binary64 contract separately from the integer model. Squaring a
+# rounded reach can move it below the very distance whose root defined it.
+origin = [(0, 0, 1)]
+for power in (0, -600, 600):
+    unit = 2.0**power
+    for points, reach in (([(47, 28), (52, 17)], 60), ([(7, 6), (9, 2)], np.sqrt(85))):
+        pair = [(x * unit, y * unit, 1) for x, y in points]
+        for left, right in ((origin, pair), (pair, origin), (origin, pair[::-1]), (pair[::-1], origin)):
+            counts = [len(left), len(right), *([len(right)] * len(left)), *([len(left)] * len(right))]
+            check_links(f"tied {points} at 2^{power}", left, right, reach * unit,
+                        expected=dict(link=counts, nearest=counts))
+for direction in (1, -1):
+    point = [(1, 5, 1)]
+    left, right = (origin, point) if direction == 1 else (point, origin)
+    hit, miss = [1, 1, 1, 1, 0, 0, direction, 5 * direction], [1, 1, 0, 0]
+    check_links("rounded boundary", left, right, np.sqrt(26), expected=dict(link=hit, nearest=hit))
+    check_links("below rounded boundary", left, right, np.nextafter(np.sqrt(26), 0), expected=dict(link=miss, nearest=miss))
+# The roots round to the same value but the squares differ by one binary64 step.
+pair = [(1., 2.0**-26, 1), (1., 0., 1)]
+check_links("distinct squares", origin, pair, 1, expected=dict(link=[1, 2, 2, 1, 1], nearest=[1, 2, 2, 1, 1, 0, 1, 1, 0]))
+check_links("distinct squares reversed", pair, origin, 1, expected=dict(link=[2, 1, 1, 1, 2], nearest=[2, 1, 1, 1, 2, 1, 0, -1, 0]))
+# The scaled square alone is one for all three. Keep the range in the rank.
+mixed = [(2.0**600, 0, 1), (1., 0, 1), (2.0**-600, 0, 1)]
+check_links("mixed scales", origin, mixed, 2.0**600,
+            expected=dict(link=[1, 3, 3, 1, 1, 1], nearest=[1, 3, 3, 1, 1, 1, 0, 2, 2.0**-600, 0]))
+check_links("mixed scales reversed", mixed, origin, 2.0**600,
+            expected=dict(link=[3, 1, 1, 1, 1, 3], nearest=[3, 1, 1, 1, 1, 3, 2, 0, -2.0**-600, 0]))
+check_links("equal squared distances", [(0, 0, 1)], [(7, 6, 1), (9, 2, 1)], 10)
+check_links("closer after tie", [(1, 0, 1), (-1, 0, 1), (0, 0, 1)], [(0, 0, 1)], 1)
+check_links("crowded", [(0, 0, 1), (1, 0, 1), (4, 0, 1)], [(0, 0, 1), (2, 0, 1), (5, 0, 1), (4, 0, -1)], 1)
+check_links("across two edges", [(19, -11, 1), (0, 0, -1)], [(1, 0, -1), (-19, 10, 1)], 4, [40, 24])
+check_links("coincident rows", [(0, 0, 1), (0, 0, 1)], [(0, 0, 1)], 1)
+check_links("coincident columns", [(0, 0, 1)], [(0, 0, 1), (0, 0, 1)], 1)
+check_links("half periods", [(0, 0, 1)], [(4, 0, 1), (-4, 0, 1), (0, 5, 1), (0, -5, 1)], 3.5, [8, 10])
+check_links("whole periods", [(37, -49, 1), (-33, 51, -1)], [(-2, 22, 1), (38, -20, -1)], 2, [8, 10])
+# Move the reach by one binary64 step. The wrapped displacements stay exactly representable.
+for side, reach in (("below", np.nextafter(1., 0.)), ("at", 1.), ("above", np.nextafter(1., 2.))):
+    check_links(f"reach {side} one", [(0, 0, 1)], [(-15, 0, 1)], reach, [8, 10])
+vortex_rng = np.random.default_rng(20261227)
+for n in (0, 1, 3, 6, 9):
+    check_links(f"n={n}", detections(n), detections(9 - n), 3, [11, 9])
+
+
+def line_values(r):
+    # Keep the path lengths and a nonzero scale even for a cell without crossings.
+    paths = r["paths"]
+    return [1 + len(paths), len(r["ambiguous"]), len(r["masked"]), *map(len, paths), *(x for path in paths for p in path for x in p), *np.ravel(r["ambiguous"])]
+
+
+# Join two segments at the middle face in either direction. Six crossings have no unique pairing.
+middle = [0] * 4 + [0, 1, -1, 2] + [0] * 4
+six = [0, 0, 1, -2, -2, 2, 1, -1]
+samples = [vortex_rng.integers(-2, 3, size=n).tolist() for n in (8, 12) * 12]
+for k, q in enumerate([six, middle, [-a for a in middle], *samples]):
+    args = dict(phases=[a * (2 * np.pi / 5) for a in q], shape=[2, 2, len(q) // 4])
+    case(f"vortex faces {k}", line_values(M.fifths(q)), lambda qm: line_values(qm.fluid.worldlines(**args)), ["worldlines", args])
+
 for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):                 # js/fluid.js, which only the demo has
     dt, every, steps, rate, last = 0.2 * dx * dx, max(turns, 1), 3 * max(turns, 1) + 1, 0.08, 1.4
     wild, V = wave((n, n)) / 2, rng.normal(size=(n, n))
@@ -151,6 +248,18 @@ for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):    
          ["fluid", dict(n=n, dx=dx, dt=dt, V=V.ravel().tolist(), psi=split(wild), steps=steps, rate=rate if turns else 0, last=last, every=every)], 1e-9)
     rings, whole = f.spectra(wild)
     case(f"spectra n={n}", np.concatenate([*rings, whole]), None, ["spectra", dict(n=n, dx=dx, dt=dt, psi=split(wild))], 1e-9)
+
+mode_rng = np.random.default_rng(201803)
+for count in (0, 1, 2, 31, 128):
+    for damping in (0, 0.25, 1, 4):
+        w, dt = mode_rng.uniform(0.1, 3, 2)
+        mode = dict(omega=w, rate=damping * w, q=mode_rng.normal(), p=mode_rng.normal(), dt=dt, steps=count)
+
+        def run(qm):
+            end = qm.fluid.damped_mode(**mode)
+            return end["q"], end["p"], end["loss"]
+
+        case(f"damped mode steps={count} rate/omega={damping}", M.damped_mode(**mode), run, ["dampedMode", mode])
 
 for n, dx in ((4, 0.9), (8, 0.7), (16, 1.1), (32, 0.6)):                                       # `fluid` and `evolve2d` with a push, which every track has
     dt, time, rate, last = 0.2 * dx * dx, rng.uniform(.1, .3), rng.uniform(.01, .1), 1.4
@@ -408,7 +517,8 @@ for name, files in scripts.items():
 worst, bad = {name: 0.0 for name in (*modules, *scripts)}, 0
 for label, want, got, tol in rows:
     for name, values in got.items():
-        error = np.max(np.abs(values - want)) / np.max(np.abs(want))
+        # An empty schedule gives two zero counts. Use absolute error for all-zero answers.
+        error = np.max(np.abs(values - want)) / (np.max(np.abs(want)) or 1.0)
         if tol is None:
             worst[name] = max(worst[name], error)
         if not error < (tol or 1e-11):
@@ -442,6 +552,7 @@ print(f"Levels out of place by more than the proved bound, by a count in fractio
 print(f"Levels further from the true ones than the grid's proved bound: {outside}. The worst comes to {near:.2f} of it, and {high} are too high")
 print(f"The grid's states and Numerov's levels come to {near_wave:.2f} and {near_numerov:.2f} of what is proved, and {numerov_off} of the levels are not where the rule turns")
 print(f"Of what is proved for it, the error of the 2D loop comes to {step_off:.2f}, that of the 1D loop against the Schrödinger equation to {line_off:.2f}, and that of a watched step's mean to {mean_off:.3f}")
+expectation_roundoff.check(root)
 unlisted = list(coverage.missing())
 print("\n".join(unlisted) or "Every public function is in lean/coverage.md, and every theorem named there and in lean/standard-model.md exists")
 sys.exit(1 if unlisted or bad or skipped or outside or numerov_off or max(margin, near_wave, near_numerov, step_off, line_off, mean_off) > 1 else 0)

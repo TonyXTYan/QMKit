@@ -1,8 +1,8 @@
 "A flat quantum fluid: its energies by scale, its vortices, the flow of energy between scales, and a loop that acts on its sound."
 module Fluid
 
-import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, settle, spectra, spectra_at, vortices, wavenumbers, @nonnegative, @positive
-import ..QMKit: bisect
+import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, motion, settle, spectra, spectra_at, vortices, wavenumbers, @nonnegative, @positive
+import ..QMKit: bisect, bogoliubov
 import AbstractFFTs: fft, ifft
 
 const CORE = 1 / 0.8249^2     # n = r²/(r² + CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001)
@@ -20,6 +20,33 @@ function flat(; a, omega, m = 1, hbar = 1)
     thickness = sqrt(hbar / (m * omega))
     strength = sqrt(8 * oftype(a, π)) * a / thickness
     return (thickness = thickness, strength = strength, g = strength * hbar^2 / m)
+end
+
+"""
+    damped_mode(; omega, rate, q, p, dt, steps)
+
+One linear sound mode with q′ = ωp and p′ = −ωq − 2Γp. Return `q`, `p` and the energy `loss` summed at the midpoints.
+"""
+function damped_mode(; omega, rate, q, p, dt, steps)
+    all(x -> x isa Real && !(x isa Bool) && isfinite(x), (omega, rate, q, p, dt, steps)) || invalid("a damped mode needs six finite real numbers")
+    @positive dt
+    @nonnegative omega rate
+    isinteger(steps) && 0 <= steps <= 1_000_000 || invalid("steps must be a whole number from 0 to 1000000")
+    omega, rate, q, p, dt = floats(omega, rate, q, p, dt)
+    all(isfinite, (omega, rate, q, p, dt)) || invalid("a damped mode needs finite inputs")
+    turn, drag = omega * dt, rate * dt
+    a, twice = turn / 2, 2 * drag
+    d = 1 + drag + a * a
+    isfinite(d) && isfinite(twice) || invalid("dt is too large for this mode")
+    loss = zero(d)
+    for _ in 1:Int(steps)
+        mid = (p - a * q) / d
+        q += turn * mid
+        p = 2 * mid - p
+        loss += twice * mid * mid
+    end
+    all(isfinite, (q, p, loss)) || invalid("the mode or its loss is too large")
+    return (; q, p, loss)
 end
 
 middle(g) = first(g.x) + g.length / 2
@@ -42,6 +69,183 @@ function likeness(vortices)
     return same / length(vortices)
 end
 
+"""
+    next_gap(short, long, prefer_long)
+
+Use a two-unit gap if preferred and available, or if only long gaps remain.
+Return the gap and the remaining counts. A gap of zero ends the block.
+"""
+function next_gap(short, long, prefer_long)
+    all(n -> n isa Integer && !(n isa Bool) && 0 <= n <= typemax(UInt32), (short, long)) ||
+        invalid("gap counts must be unsigned 32-bit integers")
+    prefer_long isa Bool || invalid("prefer_long must be a boolean")
+    short, long = Int64(short), Int64(long)
+    if long > 0 && (prefer_long || short == 0)
+        return (gap = 2, short = short, long = long - 1)
+    end
+    short > 0 && return (gap = 1, short = short - 1, long = long)
+    return (gap = 0, short = 0, long = 0)
+end
+
+"""
+    link(before, after, reach; period = nothing)
+
+Link vortices of the same sign within reach when each is the other's only candidate. Give both lengths for a periodic grid.
+The links have indices i, j from 1 and displacements dx, dy. The counts before and after include every candidate.
+"""
+link(before, after, reach::Real; period = nothing) = match_vortices(before, after, reach, period, false)
+
+"""
+    nearest(before, after, reach; period = nothing)
+
+As in [`link`](@ref), but keep a pair when each is the other's unique nearest candidate.
+A tie for the shortest distance at either end leaves the pair unlinked. The counts still include every candidate.
+"""
+nearest(before, after, reach::Real; period = nothing) = match_vortices(before, after, reach, period, true)
+
+mutable struct VortexChoice
+    count::Int
+    best::Tuple{Int, Real}
+    link::Union{NamedTuple, Nothing}
+end
+
+function match_vortices(before, after, reach, period, by_distance)
+    0 < reach < Inf || invalid("reach must be finite and positive")
+    if !isnothing(period)
+        length(period) == 2 && all(l -> 2 * float(reach) < l < Inf, period) || invalid("period needs two finite lengths above twice the reach")
+    end
+    for v in Iterators.flatten((before, after))
+        isfinite(v.x) && isfinite(v.y) && v.sign in (-1, 1) || invalid("each vortex needs finite coordinates and sign 1 or -1")
+    end
+    function step(d, axis)
+        isnothing(period) && return d
+        l = period[axis]
+        r = rem(d, l)
+        return abs(r) > l / 2 ? r - sign(r) * l : r
+    end
+    choices(frame) = [VortexChoice(0, (2, Inf), nothing) for _ in 1:length(frame)]
+    left, right = choices(before), choices(after)
+    for (i, a) in enumerate(before), (j, b) in enumerate(after)
+        a.sign == b.sign || continue
+        dx, dy = step(float(b.x) - a.x, 1), step(float(b.y) - a.y, 2)
+        # Use one binary scale per extreme range, keeping equal grid distances tied.
+        square = dx * dx + dy * dy
+        band = square < floatmin(Float64) ? -1 : isinf(square) ? 1 : 0
+        scale = band == 0 ? 1.0 : band < 0 ? 2.0^600 : 2.0^-600
+        if band != 0
+            x, y = dx * scale, dy * scale
+            square = x * x + y * y
+        end
+        if sqrt(square) / scale <= reach
+            # For the sole-candidate rule all choices tie.
+            score = by_distance ? (band, square) : (0, 0)
+            for side in (left[i], right[j])
+                side.count += 1
+                if score < side.best
+                    side.best = score
+                    side.link = (; i, j, dx, dy)
+                elseif score == side.best
+                    side.link = nothing
+                end
+            end
+        end
+    end
+    links = NamedTuple[a.link for a in left if !isnothing(a.link) && right[a.link.j].link == a.link]
+    return (; links, before = [a.count for a in left], after = [b.count for b in right])
+end
+
+# Number the eight corners from one, with x changing fastest, then y, then time.
+# Seen from outside the cell each of these loops goes anticlockwise.
+const FACES = ((1, 5, 7, 3), (2, 4, 8, 6), (1, 2, 6, 5), (3, 7, 8, 4), (1, 3, 4, 2), (5, 6, 8, 7))
+const NORMALS = ((-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1))
+
+# The raw phase differences around each face cancel. Count just the turns added to wrap them.
+function crossings(phase)
+    inward = outward = 0
+    for (i, face) in enumerate(FACES)
+        winding = 0
+        previous = phase[last(face)]
+        for vertex in face
+            d = phase[vertex] - previous
+            abs(abs(d) - π) <= 1e-12 && return nothing
+            winding += (d < -π) - (d > π)
+            previous = phase[vertex]
+        end
+        if winding == -1 && inward == 0
+            inward = i
+        elseif winding == 1 && outward == 0
+            outward = i
+        elseif winding != 0
+            return nothing  # several possible continuations
+        end
+    end
+    return inward, outward
+end
+
+"""
+    worldlines(phases, shape; periodic = false)
+
+Trace signed vortex lines across pictures of a plane. Supply a flat list of phases in radians
+from −π to π, with x changing fastest, then y, then time, and the three sample counts in that
+order. Use NaN where the phase is unknown. The periodic option wraps both spatial axes only.
+
+Return oriented paths through face centres and the lower corners of ambiguous and masked cells.
+All coordinates are in grid steps from zero. A positive vortex travels towards increasing time.
+A missing link can reflect sampling alone. Two pictures cannot reveal events between them.
+"""
+function worldlines(phases, shape; periodic = false)
+    periodic isa Bool || invalid("periodic must be true or false")
+    shape isa Union{Tuple,AbstractVector} && length(shape) == 3 && all(n -> n isa Integer && n >= 2, shape) ||
+        invalid("shape needs three integer sample counts of at least two")
+    phases isa Union{Tuple,AbstractVector} && prod(big, shape) == length(phases) ||
+        invalid("give one phase per vertex in a flat list")
+    nx, ny, nt = Int.(shape)
+    periodic && min(nx, ny) < 3 && invalid("a periodic plane needs at least three samples per axis")
+    all(p -> p isa Real && (isnan(p) || -π <= p <= π), phases) ||
+        invalid("each phase must be in [−π, π] or NaN")
+    values = phases isa Vector{Float64} ? phases : Float64.(phases)
+    ambiguous, masked = NTuple{3,Int}[], NTuple{3,Int}[]
+    point = NTuple{3,Float64}
+    next, incoming, order = Dict{point,point}(), Set{point}(), point[]
+    # Shared face centres have exact integer or half-integer coordinates.
+    function centre(x, y, t, i)
+        a, b, c = NORMALS[i]
+        u, v = x + (1 + a) / 2, y + (1 + b) / 2
+        return (periodic && u == nx ? 0.0 : u, periodic && v == ny ? 0.0 : v, t + (1 + c) / 2)
+    end
+    for t in 0:nt-2, y in 0:(periodic ? ny-1 : ny-2), x in 0:(periodic ? nx-1 : nx-2)
+        base = 1 + x + nx * (y + ny * t)
+        dx, dy, dt = x == nx - 1 ? 1 - nx : 1, y == ny - 1 ? nx * (1 - ny) : nx, nx * ny
+        offsets = (0, dx, dy, dx+dy, dt, dx+dt, dy+dt, dx+dy+dt)
+        phase = map(d -> values[base+d], offsets)
+        if any(isnan, phase)
+            push!(masked, (x, y, t))
+            continue
+        end
+        faces = crossings(phase)
+        if isnothing(faces)
+            push!(ambiguous, (x, y, t))
+        elseif first(faces) != 0
+            a, b = map(i -> centre(x, y, t, i), faces)
+            next[a] = b
+            push!(incoming, b)
+            push!(order, a)
+        end
+    end
+    # Visit open paths first. Every remaining segment belongs to a closed loop.
+    paths = Vector{point}[]
+    for closed in (false, true), start in order
+        !closed && start in incoming && continue
+        haskey(next, start) || continue
+        path = [start]
+        while haskey(next, last(path))
+            push!(path, pop!(next, last(path)))
+        end
+        push!(paths, path)
+    end
+    return (; paths, ambiguous, masked)
+end
+
 struct Gas{G<:Grid2D,T,A} <: Model
     grid::G
     g::T
@@ -62,7 +266,7 @@ Base.show(io::IO, gas::Gas) = print(io, "gas(g = ", gas.g, ", density = ", gas.d
     gas(grid; g = 1, density = 1, m = 1, hbar = 1)
 
 A flat quantum fluid whose usual density is `density`, with the push `g|ψ|²` of its atoms on each other. It has `mu`, `healing`, `speed` (of sound) and
-`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.fastest_fading`, `qm.energy`, `qm.spectra`, `qm.spectra_at`, `qm.vortices`,
+`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.bogoliubov`, `qm.fastest_fading`, `qm.energy`, `qm.motion`, `qm.spectra`, `qm.spectra_at`, `qm.vortices`,
 `qm.flux`, `qm.imprint`, `qm.settle` and `qm.Fluid.loop`.
 """
 function gas(grid::Grid2D; g = 1, density = 1, m = 1, hbar = 1)
@@ -87,6 +291,17 @@ function frequency(f::Gas, k)
     return sqrt(free * (free + 2 * f.mu)) / f.hbar
 end
 
+"The amplitudes (u, −v) of a mode and the static structure factor at zero temperature."
+function bogoliubov(f::Gas, k)
+    0 < k < Inf || invalid("bogoliubov needs wavenumbers above 0, got $k")
+    x = k * (f.healing / 2)
+    y = hypot(1, x)
+    structure = x / y
+    scale = 2 * sqrt(structure)
+    # 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+    return (; u = (1 + structure) / scale, v = 1 / scale / (1 + structure) / y / y, structure)
+end
+
 "The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on."
 function fastest_fading(f::Gas, k, time)
     @positive time
@@ -107,6 +322,24 @@ function energy(f::Gas, psi; V = nothing)
     moving = f.hbar^2 / (2 * f.m) * sum(f.k2 .* abs2.(fft(psi))) / length(psi)
     rest = f.g / 2 * sum(abs2, n .- f.density)
     return (moving + rest + (isnothing(V) ? zero(rest) : sum(fits(f.grid, V) .* n))) * f.grid.dA
+end
+
+"Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential."
+function motion(f::Gas, psi)
+    weights = abs2.(fft(wave(f, psi)))
+    per = f.grid.dA / length(weights)
+    total = sum(weights)
+    mass = f.m * per * total
+    isfinite(mass) && mass > 0 || invalid("motion needs a finite positive total mass")
+    x, y = map(s -> sum(s .* weights), f.slope)
+    px, py = f.hbar * per * x, f.hbar * per * y
+    vx, vy = px / mass, py / mass
+    bulk = (px * vx + py * vy) / 2
+    # Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+    spread(k, s, a) = (s - a / total)^2 + (k - s)^2
+    variance = sum(weights .* (spread.(f.k[1], f.slope[1], x) .+ spread.(f.k[2], f.slope[2], y)))
+    internal = f.hbar^2 / (2 * f.m) * per * variance
+    return (; mass, px, py, vx, vy, kinetic = bulk + internal, bulk, internal)
 end
 
 """

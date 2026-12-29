@@ -123,7 +123,19 @@ function watched(qm, name, p) {
 /** Of a flat quantum fluid. */
 function ofFluid(qm, name, p) {
   const [head, more] = name.split(".");
+  if (head === "damped_mode") return qm.fluid.dampedMode(p)[more];
   if (head === "flat") return qm.fluid.flat(p)[more];
+  if (head === "worldlines") {
+    const result = qm.fluid.worldlines(p.phases, p.shape, p);
+    if (more === "points") return result.paths.reduce((n, path) => n + path.length, 0);
+    if (more === "dt") return result.paths.reduce((dt, path) => dt + path.at(-1)[2] - path[0][2], 0);
+    return result[more].length;
+  }
+  if (head === "next_gap") return qm.fluid.nextGap(p.short, p.long, p.prefer_long)[more];
+  if (head === "link" || head === "nearest") {
+    const { links } = qm.fluid[head](p.before, p.after, p);
+    return more === "count" ? links.length : links[0][more];
+  }
   const n = p.psi ? [p.psi.re.length, p.psi.re[0].length] : p.n ?? [8, 4];
   const grid = qm.Grid2D.periodic({ n, length: p.length });
   const at = Array.isArray(p.at) ? p.at[0] * grid.ny + p.at[1] : p.at;
@@ -137,9 +149,11 @@ function ofFluid(qm, name, p) {
   if (head === "flux") return gas.flux(psi, [p.scale], { V, loop })[more][0];
   if (head === "vortices") return more === "count" ? gas.vortices(psi).length : gas.vortices(psi)[at][more];
   if (head === "frequency") return gas.frequency(p.k);
+  if (head === "bogoliubov") return gas.bogoliubov(p.k)[more];
   if (head === "fastest_fading") return gas.fastestFading(p.k, p.time);
   if (head === "longest_step") return gas.longestStep;
   if (head === "energy") return gas.energy(psi, { V });
+  if (head === "motion") return gas.motion(psi)[more];
   if (head === "imprint") return place(gas.imprint(psi, p));
   if (head === "settle") return place(gas.settle(psi, { V, time: p.time }));
   if (head !== "loop") return gas[head];
@@ -1733,6 +1747,95 @@ for (const name of wanted) {
     }
   });
 
+  test(`${name}: vortex worldlines resolve a transient pair when the middle frame is kept`, () => {
+    const { worldlines } = qm.fluid;
+    const circle = [-1, 0, 1].flatMap(t => [-0.5, 0.5].flatMap(y => [-1, 0, 1].map(x => Math.atan2(y, x*x + t*t - 0.4))));
+    assert.deepEqual(worldlines(circle, [3, 2, 3]), { ambiguous: [], masked: [], paths: [
+      [[0.5, 0.5, 1], [1, 0.5, 0.5], [1.5, 0.5, 1], [1, 0.5, 1.5], [0.5, 0.5, 1]],
+    ] });
+    assert.deepEqual(worldlines([...circle.slice(0, 6), ...circle.slice(-6)], [3, 2, 2]).paths, []);
+    const seam = Float64Array.from({ length: 8 * 8 * 3 }, (_, i) =>
+      Math.atan2(Math.sin(Math.PI * ((i >> 3) % 8 - 0.5) / 4), Math.sin(Math.PI * (i % 8 - (i >> 6) + 0.5) / 4)));
+    const { paths, ambiguous, masked } = worldlines(seam, [8, 8, 3], { periodic: true });
+    assert.deepEqual([ambiguous, masked], [[], []]);
+    assert.deepEqual(paths[0], [[7.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0.5, 1], [1, 0.5, 1.5], [1.5, 0.5, 2]]);
+    assert.deepEqual(paths.map(p => p.at(-1)[2] - p[0][2]), [2, 2, -2, -2]);
+  });
+
+  test(`${name}: worldlines leave uncertain cells open and reject malformed grids`, () => {
+    const { worldlines } = qm.fluid, plane = [0, 1.4, -1.4, 3], shape = [2, 2, 2];
+    const result = worldlines([...plane, ...plane, NaN, Math.PI, 0, 0, ...plane, ...plane], [2, 2, 5]);
+    assert.deepEqual(result, { ambiguous: [], masked: [[0, 0, 1], [0, 0, 2]], paths: [
+      [[0.5, 0.5, 0], [0.5, 0.5, 1]], [[0.5, 0.5, 3], [0.5, 0.5, 4]],
+    ] });
+    const seven = Array(7).fill(0);
+    for (const phases of [[...seven, Math.PI - 5e-13], [...plane, ...plane.map(x => -x)]]) {
+      assert.deepEqual(worldlines(phases, shape), { paths: [], masked: [], ambiguous: [[0, 0, 0]] });
+    }
+    assert.deepEqual(worldlines([...seven, Math.PI - 2e-12], shape).ambiguous, []);
+    for (const bad of [Infinity, -3.15, null, "1"]) assert.throws(() => worldlines([...seven, bad], shape), RangeError);
+    for (const bad of [null, [2, 2], [4, 2, 1], [3, 2, 2], [2.5, 2, 2]]) assert.throws(() => worldlines([...plane, ...plane], bad), RangeError);
+    for (const periodic of [true, 1]) assert.throws(() => worldlines([...plane, ...plane], shape, { periodic }), RangeError);
+  });
+
+  test(`${name}: vortex links need a single choice in both directions`, () => {
+    const { link } = qm.fluid, a = { x: 0, y: 0, sign: 1 }, b = { ...a, x: 1 }, c = { ...a, x: 1.25 };
+    assert.deepEqual(link([a, c], [b], { reach: 1 }), { links: [], before: [1, 1], after: [2] });
+    assert.deepEqual(link([b], [c, a], { reach: 1 }), { links: [], before: [2], after: [1, 1] });
+    assert.deepEqual(link([], [], { reach: 1 }), { links: [], before: [], after: [] });
+    assert.deepEqual(link([a], [{ ...a, sign: -1 }, c], { reach: 1 }), { links: [], before: [0], after: [0, 0] });
+    assert.deepEqual(link([a], [{ ...b, x: -9 }], { reach: 1, period: [10, 4] }).links, [{ i: 0, j: 0, dx: 1, dy: 0 }]);
+    for (const period of [[2, 4], [5, -1], [6], [4, Infinity]]) assert.throws(() => link([], [], { reach: 1, period }), RangeError);
+    for (const v of [{ ...a, sign: 0 }, { ...a, y: NaN }]) assert.throws(() => link([], [v], { reach: 1 }), RangeError);
+    for (const reach of [0, -1, NaN, Infinity]) assert.throws(() => link([], [], { reach }), RangeError);
+  });
+
+  test(`${name}: choosing gaps uses exactly the available intervals`, () => {
+    const { nextGap } = qm.fluid;
+    let short = 3, long = 2, time = 0;
+    for (const prefer of [false, true, true, true, true]) {
+      const step = nextGap(short, long, prefer);
+      time += step.gap;
+      ({ short, long } = step);
+      assert.equal(time + short + 2 * long, 7);
+    }
+    assert.equal(time, 7);
+    assert.deepEqual(nextGap(short, long, false), { gap: 0, short: 0, long: 0 });
+    assert.deepEqual(nextGap(0, 2 ** 32 - 1, false), { gap: 2, short: 0, long: 2 ** 32 - 2 });
+    for (const bad of [-1, 0.5, true, 2 ** 32, "1"]) assert.throws(() => nextGap(bad, 1, false), RangeError);
+    assert.throws(() => nextGap(1, 1, 1), RangeError);
+  });
+
+  test(`${name}: nearest requires strict minima at both ends, including across a seam`, () => {
+    const { nearest } = qm.fluid, a = { x: 0, y: 0, sign: 1 }, b = { ...a, x: 1 }, c = { ...a, x: 9 };
+    const opts = { reach: 1, period: [10, 4] };
+    assert.deepEqual(nearest([a], [b, c], opts), { links: [], before: [2], after: [1, 1] });
+    assert.deepEqual(nearest([b, c], [a], opts), { links: [], before: [1, 1], after: [2] });
+    // Both squared distances are 85, even if a scaled hypot rounds them differently.
+    assert.deepEqual(nearest([a], [{ ...a, x: 7, y: 6 }, { ...a, x: 9, y: 2 }], { reach: 10 }).links, []);
+    const p = { ...a, x: 9.75 };
+    assert.deepEqual(nearest([b, c, p], [a], opts), {
+      links: [{ i: 2, j: 0, dx: 0.25, dy: 0 }], before: [1, 1, 1], after: [3],
+    });
+    assert.deepEqual(nearest([p, b, p], [a], opts).links, []);
+    assert.deepEqual(nearest([a], [{ ...a, sign: -1 }, b], opts).links, [{ i: 0, j: 1, dx: 1, dy: 0 }]);
+    assert.deepEqual(nearest([], [a], opts), { links: [], before: [], after: [0] });
+    assert.throws(() => nearest([a], [{ ...b, sign: 0 }], opts), RangeError);
+    assert.throws(() => nearest([], [], { reach: 2, period: [10, 4] }), RangeError);
+  });
+
+  test(`${name}: a Bogoliubov mode carries the density response of a uniform gas`, () => {
+    const gas = qm.fluid.gas({ grid: qm.Grid2D.periodic({ n: 8, length: 8 }), g: 0.9, density: 1.2, m: 0.8, hbar: 1.1 });
+    const ks = [0.1, 1, 10];
+    const { u, v, structure } = gas.bogoliubov(ks);
+    ks.forEach((k, i) => {
+      assert.ok(close(u[i] ** 2 - v[i] ** 2, 1, 1e-13));
+      assert.ok(close((u[i] - v[i]) ** 2, structure[i], 1e-13));
+      assert.ok(close(gas.hbar * gas.frequency(k) * structure[i], (gas.hbar * k) ** 2 / (2 * gas.m), 1e-13));
+    });
+    for (const bad of [0, -1, [1, NaN], Infinity]) assert.throws(() => gas.bogoliubov(bad), RangeError);
+  });
+
   test(`${name}: a flat quantum fluid`, () => {
     const g = qm.Grid2D.periodic({ n: 64, length: 64, center: [3, -5] });
     const gas = qm.fluid.gas({ grid: g, g: 2, density: 0.5 });
@@ -1766,6 +1869,11 @@ for (const name of wanted) {
     const free = qm.fluid.gas({ grid: h, g: 0.9, density: 1.2, m: 0.8, hbar: 1.1 });
     const wave = (a, b, by) => Float64Array.from({ length: h.size }, (_, q) => by * Math.cos((2 * Math.PI * (a * Math.floor(q / 64) * 2 + b * (q % 64))) / 64 + a - b));
     const field = { re: wave(1, 0, 0.1).map((v, q) => 1.1 + v + wave(1, 2, 0.08)[q]), im: wave(0, 1, 0.1).map((v, q) => v + wave(2, -1, 0.05)[q]) };
+    const phase = Float64Array.from({ length: h.size }, (_, q) => 2 * Math.PI * (Math.floor(q / 64) / 32 - (q % 64) / 64));
+    const plane = { re: phase.map(Math.cos), im: phase.map(Math.sin) };
+    const motion = free.motion(plane);
+    assert.ok(close(motion.vx, 1.1 * h.gx.dk / 0.8, 1e-13) && close(motion.vy, -1.1 * h.gy.dk / 0.8, 1e-13));
+    assert.ok(motion.internal < 1e-24 && close(motion.bulk, motion.kinetic, 1e-13));
     const parts = free.spectra(field);
     const sum = ["vortical", "sound", "pressure", "squeezed"].reduce((s, part) => s + parts[part].reduce((t, v) => t + v, 0), 0) * parts.k[1];
     assert.ok(close(sum, free.energy(field), 1e-7), `${sum} against ${free.energy(field)}`);
@@ -1785,10 +1893,26 @@ for (const name of wanted) {
     for (const bad of [
       () => qm.fluid.gas({ grid: h, g: 0 }), () => qm.fluid.gas({ grid: qm.Grid2D.periodic({ n: [12, 16], length: 8 }) }), () => qm.fluid.gas({ grid: {} }), () => qm.fluid.box({ grid: h, side: 0, height: 1 }),
       () => qm.fluid.flat({ a: 1, omega: 0 }), () => free.energy(one.slice(1)), () => free.energy(one, { V: one.slice(1) }), () => free.spectra(one, { inside: [1] }), () => free.spectraAt(one, 0), () => free.spectraAt(one, [1, NaN]), () => free.vortices(one, { inside: [1] }), () => free.flux(one, [0]),
+      () => free.motion(new Float64Array(h.size)), () => free.motion(one.slice(1)),
       () => free.loop({ rate: 1, time: 0 }), () => free.loop({ rate: NaN, time: 1 }), () => free.loop({ rate: 1, time: 1, delay: 0.5 }), () => free.loop({ rate: 1, time: 1 }).look([1]), () => free.settle(one, { V: one, time: 0 }),
       () => free.imprint(one, { vortices: [{ x: 9, y: 0, sign: 1 }], side: 12 }), () => free.imprint(one, { vortices: [{ x: 0, y: 0, sign: 3 }], side: 12 }), () => free.fastestFading(1, 0),
       () => qm.evolve2d.splitStep({ grid: h, V: one, dt: 0.1, g: Infinity }), () => open.potential([1]),
     ]) assert.throws(bad, RangeError, String(bad));
+  });
+
+  test(`${name}: a critically damped wave loses the energy missing from its motion`, () => {
+    const run = (options) => qm.fluid.dampedMode({ omega: 1, rate: 1, q: 1, p: 0, dt: 1, steps: 1, ...options });
+    assert.deepEqual(run({ steps: 0 }), { q: 1, p: 0, loss: 0 });
+    assert.equal(run({ omega: 0, rate: 1e-20, p: 1 }).loss, 2e-20);
+    const errors = [16, 32, 64].map((steps) => {
+      const { q, p, loss } = run({ steps, dt: 1 / steps });
+      assert.ok(loss > 0 && Math.abs((q * q + p * p) / 2 + loss - 0.5) < 1e-14);
+      return Math.hypot(q - 2 / Math.E, p + 1 / Math.E);
+    });
+    for (const i of [0, 1]) assert.ok(Math.abs(errors[i] / errors[i + 1] - 4) < 0.02);
+    for (const bad of [{ omega: -1 }, { rate: -1 }, { q: NaN }, { p: Infinity }, { q: [1, 2] }, { dt: 0 }, { steps: true }, { steps: -1 }, { steps: 0.1 }, { steps: 1000001 }]) {
+      assert.throws(() => run(bad), RangeError);
+    }
   });
 }
 

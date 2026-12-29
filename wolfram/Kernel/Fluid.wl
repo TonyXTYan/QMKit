@@ -14,6 +14,17 @@ define[FluidFlat, {"a", "omega", Splice[masses]},
   "what a gas with the scattering length a becomes that a trap with the angular frequency omega squeezes flat: <|\"thickness\", \"strength\", \"g\"|>.",
   (positive[#, "a", "omega", "m", "hbar"];
     With[{thickness = Sqrt[#hbar/(#m #omega)]}, With[{strength = Sqrt[8 Pi] #a/thickness}, <|"thickness" -> thickness, "strength" -> strength, "g" -> strength #hbar^2/#m|>]]) &]
+define[FluidDampedMode, {"omega", "rate", "q", "p", "dt", "steps"},
+  "one linear sound mode with q' = omega p and p' = -omega q - 2 rate p. Returns q, p and the energy loss summed at the midpoints.",
+  Module[{s = #, q, p, turn, drag, a, twice, d, mid, loss = 0.},
+    positive[s, "dt"]; nonnegative[s, "omega", "rate"]; within[s, "steps", 0, 1000000];
+    known[s, "q", "p", "omega", "rate", "dt"];
+    {q, p, turn, drag} = N[{s["q"], s["p"], s["omega"] s["dt"], s["rate"] s["dt"]}];
+    a = turn/2; twice = 2 drag; d = 1 + drag + a a;
+    If[!VectorQ[{q, p, d, twice}, MatchQ[#, _Real] &], refuse["a damped mode needs finite real values"]];
+    Do[mid = (p - a q)/d; q += turn mid; p = 2 mid - p; loss += twice mid mid, {s["steps"]}];
+    If[!VectorQ[{q, p, loss}, MatchQ[#, _Real] &], refuse["the mode or its loss is too large"]];
+    <|"q" -> q, "p" -> p, "loss" -> loss|>] &]
 define[FluidBox, {"grid", "side", "height", "edge" -> 1}, "the walls of a box with a flat bottom, side wide around the middle of the grid, that climb to height over about edge.",
   Module[{p = #, x, y}, positive[p, "side", "edge"];
     {x, y} = Abs[#["x"] - middleOf[#]] & /@ {p["grid"]["gx"], p["grid"]["gy"]};
@@ -22,6 +33,95 @@ define[FluidLikeness, {"vortices"}, "the share of vortices whose nearest neighbo
   With[{all = #vortices}, If[Length[all] < 2, 1/2,
     Mean[MapIndexed[Function[{v, at}, With[{others = Delete[all, at]},
       Boole[First[MinimalBy[others, (#x - v["x"])^2 + (#y - v["y"])^2 &]]["sign"] == v["sign"]]]], all]]]] &]
+
+define[FluidNextGap, {"short", "long", "prefer_long"},
+  "the next observation interval and both remaining counts. A gap of zero ends the block.",
+  Module[{a = #short, b = #long, prefer = #["prefer_long"], gap},
+    If[!AllTrue[{a, b}, IntegerQ[#] && 0 <= # < 2^32 &], refuse["gap counts must be unsigned 32-bit integers"]];
+    If[!MemberQ[{True, False}, prefer], refuse["prefer_long must be True or False"]];
+    gap = Which[b > 0 && (prefer || a == 0), 2, a > 0, 1, True, 0];
+    <|"gap" -> gap, "short" -> a - Boole[gap == 1], "long" -> b - Boole[gap == 2]|>] &]
+
+vortexLinks[p_, nearest_] := Module[{a = p["before"], b = p["after"], reach = p["reach"], period = p["period"],
+    left, right, choose, d, distance, square, scale, exact, limit, score, pair, links},
+  If[!TrueQ[0 < reach < Infinity], refuse["reach must be finite and positive"]];
+  If[period =!= None && !(Length[period] == 2 && VectorQ[period, TrueQ[2 reach < # < Infinity] &]), refuse["period needs two finite lengths above twice the reach"]];
+  If[!AllTrue[Join[a, b], TrueQ[-Infinity < #x < Infinity && -Infinity < #y < Infinity && (#sign == 1 || #sign == -1)] &],
+    refuse["each vortex needs finite coordinates and sign 1 or -1"]];
+  (* Compare stored machine values exactly, including adjacent representable numbers. *)
+  limit = If[MachineNumberQ[reach], SetPrecision[reach, Infinity], reach];
+  (* Keep the minimum even when two candidates tie for it. *)
+  choose[{count_, best_, old_}, cost_, edge_] := Which[
+    cost < best, {count + 1, cost, edge}, cost > best, {count + 1, best, old}, True, {count + 1, best, None}];
+  left = ConstantArray[{0, Infinity, None}, Length[a]]; right = ConstantArray[{0, Infinity, None}, Length[b]];
+  Do[
+    If[a[[i, "sign"]] != b[[j, "sign"]], Continue[]];
+    d = Lookup[b[[j]], {"x", "y"}] - Lookup[a[[i]], {"x", "y"}];
+    If[period =!= None, d = d - period Round[d/period]];
+    If[AnyTrue[d, MachineNumberQ] || MachineNumberQ[reach],
+      (* Select the scale before machine squaring. Undo it exactly on each comparison key. *)
+      exact = SetPrecision[d, Infinity];
+      scale = Which[Max[Abs[exact]] < 2^-511, 2^600, Max[Abs[exact]] >= 2^511, 2^-600, True, 1];
+      square = Total[N[scale exact]^2];
+      distance = SetPrecision[Sqrt[square], Infinity]/scale;
+      square = SetPrecision[square, Infinity]/scale^2,
+      square = Total[d^2]; distance = Sqrt[square]];
+    If[distance <= limit,
+      score = If[nearest, square, 0];
+      pair = <|"i" -> i, "j" -> j, "dx" -> d[[1]], "dy" -> d[[2]]|>;
+      left[[i]] = choose[left[[i]], score, pair];
+      right[[j]] = choose[right[[j]], score, pair]],
+    {i, Length[a]}, {j, Length[b]}];
+  links = Select[Cases[Last /@ left, _Association], right[[#j, 3]] === # &];
+  <|"links" -> links, "before" -> (First /@ left), "after" -> (First /@ right)|>]
+
+define[FluidLink, {"before", "after", "reach", "period" -> None},
+  "links between vortices of the same sign within reach when each is the other's only candidate. Give both lengths for a periodic grid.",
+  vortexLinks[#, False] &]
+define[FluidNearest, {"before", "after", "reach", "period" -> None},
+  "links between vortices of the same sign within reach when each is the other's unique nearest candidate. Give both lengths for a periodic grid.",
+  vortexLinks[#, True] &]
+
+define[FluidWorldlines, {"phases", "shape", "periodic" -> False},
+  "oriented vortex paths through face centres and the lower corners of ambiguous and masked cells, in grid steps from zero. Give a flat list of phases from -Pi to Pi or Indeterminate, with x changing fastest, then y, then time. Only the spatial axes wrap.",
+  Module[{p = #phases, shape = #shape, periodic = #periodic, nx, ny, nt, faces, normals, centre, node, base, dx, dy, dt,
+      phase, deltas, turns, a, b, next = <||>, incoming = <||>, issues, order, paths, path, k},
+    If[!MemberQ[{True, False}, periodic], refuse["periodic must be True or False"]];
+    If[!MatchQ[shape, {_Integer, _Integer, _Integer}] || Min[shape] < 2, refuse["shape needs three integer sample counts of at least two"]];
+    {nx, ny, nt} = shape;
+    If[periodic && Min[nx, ny] < 3, refuse["a periodic plane needs at least three samples per axis"]];
+    If[!ListQ[p] || Length[p] != nx ny nt || !AllTrue[p, # === Indeterminate || (NumericQ[#] && TrueQ[-Pi <= # <= Pi]) &],
+      refuse["give one phase from -Pi to Pi or Indeterminate per vertex in a flat list"]];
+    (* Outward loops around the six faces. A shared centre is an exact key, including at a periodic seam. *)
+    faces = {{1, 5, 7, 3}, {2, 4, 8, 6}, {1, 2, 6, 5}, {3, 7, 8, 4}, {1, 3, 4, 2}, {5, 6, 8, 7}};
+    normals = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
+    node[origin_, i_] := With[{r = origin + (1 + normals[[i]])/2},
+      If[periodic, centre[Mod[r[[1]], nx], Mod[r[[2]], ny], r[[3]]], centre @@ r]];
+    dt = nx ny;
+    issues = Reap[Do[
+      base = 1 + x + nx (y + ny t);
+      dx = If[x == nx - 1, 1 - nx, 1]; dy = If[y == ny - 1, nx (1 - ny), nx];
+      phase = p[[base + {0, dx, dy, dx + dy, dt, dx + dt, dy + dt, dx + dy + dt}]];
+      If[MemberQ[phase, Indeterminate], Sow[{x, y, t}, "masked"]; Continue[]];
+      deltas = (RotateLeft[#] - # &) /@ (phase[[#]] & /@ faces);
+      If[Min[Abs[Abs[Flatten[deltas]] - Pi]] <= 10^-12, Sow[{x, y, t}, "ambiguous"]; Continue[]];
+      (* Raw increments sum to zero on a face. Only the wrapping corrections contribute. *)
+      turns = -Total[Round[deltas/(2 Pi)], {2}];
+      If[Total[Abs[turns]] > 2, Sow[{x, y, t}, "ambiguous"]; Continue[]];
+      If[MemberQ[turns, 1],
+        {a, b} = node[{x, y, t}, First[FirstPosition[turns, #]]] & /@ {-1, 1};
+        AssociateTo[next, a -> b]; AssociateTo[incoming, b -> True]],
+      {t, 0, nt - 2}, {y, 0, ny - If[periodic, 1, 2]}, {x, 0, nx - If[periodic, 1, 2]}], _, Rule][[2]];
+    issues = Association @@ issues;
+    (* Start at free ends first, then close each remaining loop in cell order. *)
+    order = Keys[next];
+    paths = Reap[Do[
+      If[(!closed && KeyExistsQ[incoming, start]) || !KeyExistsQ[next, start], Continue[]];
+      k = start;
+      path = Reap[Sow[List @@ k];
+        While[KeyExistsQ[next, k], b = next[k]; KeyDropFrom[next, k]; k = b; Sow[List @@ k]]][[2, 1]];
+      Sow[path], {closed, {False, True}}, {start, order}]][[2]];
+    <|"paths" -> Flatten[paths, 1], "ambiguous" -> Lookup[issues, "ambiguous", {}], "masked" -> Lookup[issues, "masked", {}]|>] &]
 
 defineObject[FluidGas, {"grid", "g" -> 1, "density" -> 1, Splice[masses]},
   "a flat quantum fluid of the usual density, whose atoms push on each other with g |psi|^2: mu, healing, speed of sound and longest_step, and what it can be asked.",
@@ -39,6 +139,11 @@ defineObject[FluidGas, {"grid", "g" -> 1, "density" -> 1, Splice[masses]},
       "waves" -> mesh[kx, ky], "slopes" -> mesh[still[kx], still[ky]], "k2" -> Outer[Plus, kx^2, ky^2]|>]] &]
 
 member[FluidGas, "frequency", {"k"}, With[{free = (#hbar #k)^2/(2 #m)}, Sqrt[free (free + 2 #mu)]/#hbar] &]
+member[FluidGas, "bogoliubov", {"k"}, Module[{x, y, structure, scale},
+  If[AnyTrue[If[ListQ[#k], #k, {#k}], Function[k, wrong[k, # > 0 &]]], refuse["bogoliubov needs wavenumbers above 0, got ", #k]];
+  x = #k (#healing/2); y = Sqrt[1 + x^2]; structure = x/y; scale = 2 Sqrt[structure];
+  (* Keep the small amplitude even for short waves where the structure factor rounds to 1. *)
+  <|"u" -> (1 + structure)/scale, "v" -> 1/scale/(1 + structure)/y^2, "structure" -> structure|>] &]
 member[FluidGas, "fastest_fading", {"k", "time"}, (positive[#, "time"]; With[{p = #}, over[Function[k, With[{w = p["self"]["frequency", k], time = p["time"]},
   Which[w == 0, 1/time, w time < Pi/2, Cos[w time] w^2 time/(4 Sin[w time/2]^2), True, 0]]], p["k"]]]) &]
 
@@ -50,6 +155,20 @@ member[FluidGas, "energy", {"psi", "V" -> None}, Module[{p = #, psi, n, moving, 
   moving = p["hbar"]^2/(2 p["m"]) Total[p["k2"] abs2[spectrumOf[psi]], 2]/Length[Flatten[n]];
   rest = p["g"]/2 (n - p["density"])^2 + If[p["V"] === None, 0, fluidWave[p, p["V"]] n];
   N[moving + Total[rest, 2]] p["grid"]["dA"]] &]
+
+(* Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential. *)
+member[FluidGas, "motion", {"psi"}, Module[{p = #, weights, per, total, mass, first, momentum, velocity, bulk, spread, internal},
+  weights = abs2[spectrumOf[fluidWave[p, p["psi"]]]];
+  per = p["grid"]["dA"]/Length[Flatten[weights]]; total = Total[weights, 2];
+  mass = p["m"] per total;
+  If[Not[TrueQ[0 < mass < Infinity]], refuse["motion needs a finite positive total mass"]];
+  first = Total[# weights, 2] & /@ p["slopes"];
+  momentum = p["hbar"] per first; velocity = momentum/mass; bulk = momentum.velocity/2;
+  (* Centre before squaring. A Nyquist wave has energy but no signed momentum. *)
+  spread = Total[MapThread[(#2 - #3/total)^2 + (#1 - #2)^2 &, {p["waves"], p["slopes"], first}]];
+  internal = p["hbar"]^2/(2 p["m"]) per Total[weights spread, 2];
+  <|"mass" -> mass, "px" -> momentum[[1]], "py" -> momentum[[2]], "vx" -> velocity[[1]], "vy" -> velocity[[2]],
+    "kinetic" -> bulk + internal, "bulk" -> bulk, "internal" -> internal|>] &]
 
 (* sqrt(n) v and the slope of sqrt(n), each along x and y, and the squeezing. *)
 fluidParts[p_] := Module[{psi = fluidWave[p, p["psi"]], size, parts},

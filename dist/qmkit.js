@@ -5125,6 +5125,20 @@ class Gas {
     const free = (this.hbar * k) ** 2 / (2 * this.m);
     return Math.sqrt(free * (free + 2 * this.mu)) / this.hbar;
   }
+  /** The amplitudes (u, −v) of a mode and the static structure factor at zero temperature. */
+  bogoliubov(k) {
+    if (typeof k !== "number") {
+      const modes = Array.from(k, (q) => this.bogoliubov(Number(q)));
+      return Object.fromEntries(["u", "v", "structure"].map((name) => [name, Float64Array.from(modes, (mode) => mode[name])]));
+    }
+    if (!(k > 0 && k < Infinity)) throw new RangeError(`bogoliubov needs wavenumbers above 0, got ${k}`);
+    const x = k * (this.healing / 2);
+    const y = Math.hypot(1, x);
+    const structure = x / y;
+    const scale = 2 * Math.sqrt(structure);
+    // 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+    return { u: (1 + structure) / scale, v: 1 / scale / (1 + structure) / y / y, structure };
+  }
   /** The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on. */
   fastestFading(k, time) {
     positive({ time });
@@ -5147,6 +5161,33 @@ class Gas {
     w.forward(f);
     for (let q = 0; q < size; q++) moving += w.k2[q] * (f.re[q] ** 2 + f.im[q] ** 2);
     return (rest + (this.hbar ** 2 * moving) / (2 * this.m * size)) * dA;
+  }
+  /** Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential. */
+  motion(psi) {
+    const { _waves: w, m, hbar, grid: { size, dA } } = this;
+    const f = w.forward(this.#psi(psi));
+    const per = dA / size;
+    let [total, x, y] = [0, 0, 0];
+    for (let q = 0; q < size; q++) {
+      const weight = f.re[q] ** 2 + f.im[q] ** 2;
+      total += weight;
+      x += weight * w.sx[q];
+      y += weight * w.sy[q];
+    }
+    const mass = m * per * total;
+    if (!Number.isFinite(mass) || mass <= 0) throw new RangeError("motion needs a finite positive total mass");
+    const [px, py] = [hbar * per * x, hbar * per * y];
+    const [vx, vy] = [px / mass, py / mass];
+    const bulk = (px * vx + py * vy) / 2;
+    // Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+    const [mx, my] = [x / total, y / total];
+    let variance = 0;
+    for (let q = 0; q < size; q++) {
+      const spread = (w.sx[q] - mx) ** 2 + (w.sy[q] - my) ** 2 + (w.kx[q] - w.sx[q]) ** 2 + (w.ky[q] - w.sy[q]) ** 2;
+      variance += (f.re[q] ** 2 + f.im[q] ** 2) * spread;
+    }
+    const internal = (hbar ** 2 / (2 * m)) * per * variance;
+    return { mass, px, py, vx, vy, kinetic: bulk + internal, bulk, internal };
   }
   /**
    * The energy by scale, in rings of wavenumbers `k`: that of the flow √n·v around vortices (without divergence) and of sound (without curl), of
@@ -5480,7 +5521,121 @@ class Loop {
     return this.#waiting.length > this.delay ? this.#waiting.shift() : new Float64Array(size);
   }
 }
+
+// Right-handed boundary walks for x−, x+, y−, y+, t−, t+. The vertex bits are x, y and t.
+const vortexFaces = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+
+/** Trace signed paths on successive phase images, with x varying fastest and NaN at undefined vertices. */
+function worldlines(phases, shape, { periodic = false } = {}) {
+  if (typeof periodic !== "boolean") throw new RangeError("periodic must be a boolean");
+  if (shape?.length !== 3 || !Array.from(shape).every((n) => Number.isSafeInteger(n) && n >= 2)) throw new RangeError("shape needs three integer lengths of at least two");
+  const [nx, ny, nt] = shape;
+  if (periodic && Math.min(nx, ny) < 3) throw new RangeError("a periodic plane needs at least three points per axis");
+  if (phases?.length !== nx * ny * nt) throw new RangeError("give one phase per vertex");
+  for (const a of phases) if (typeof a !== "number" || Math.abs(a) > PI) throw new RangeError("give principal phases in radians or NaN");
+  const edges = new Map(), incoming = new Set(), paths = [], ambiguous = [], masked = [];
+  const v = new Float64Array(8);
+  function centre(x, y, t, face) {
+    const p = [x + 0.5, y + 0.5, t + 0.5];
+    const axis = face >> 1;
+    p[axis] += (face & 1) - 0.5;
+    if (periodic && axis < 2) p[axis] %= shape[axis];
+    return p;
+  }
+  for (let t = 0; t < nt - 1; t++) for (let y = 0; y < (periodic ? ny : ny - 1); y++) for (let x = 0; x < (periodic ? nx : nx - 1); x++) {
+    let hidden = false;
+    for (let i = 0; i < 8; i++) {
+      const col = (x + (i & 1)) % nx, row = (y + ((i >> 1) & 1)) % ny;
+      v[i] = phases[col + nx * (row + ny * (t + (i >> 2)))];
+      if (Number.isNaN(v[i])) hidden = true;
+    }
+    if (hidden) {
+      masked.push([x, y, t]);
+      continue;
+    }
+    let enter = -1, exit = -1, count = 0, unsure = false;
+    for (let f = 0; f < 6; f++) {
+      const face = vortexFaces[f];
+      let winding = 0;
+      for (let i = 0; i < 4; i++) {
+        const d = v[face[(i + 1) % 4]] - v[face[i]];
+        if (Math.abs(Math.abs(d) - PI) <= 1e-12) unsure = true;
+        // Raw differences telescope. Each wrap contributes an integer.
+        winding += d < -PI ? 1 : d > PI ? -1 : 0;
+      }
+      if (winding) count++;
+      if (winding < 0) enter = f;
+      if (winding > 0) exit = f;
+    }
+    if (unsure || count > 2) ambiguous.push([x, y, t]);
+    else if (count === 2) {
+      const a = centre(x, y, t, enter), b = centre(x, y, t, exit);
+      edges.set(a.join(), [a, b]);
+      incoming.add(b.join());
+    }
+  }
+  // Open paths start where no segment arrives. What remains is a set of cycles.
+  for (const loop of [false, true]) for (const [key, [point]] of edges) {
+    if (!loop && incoming.has(key)) continue;
+    const path = [point];
+    let at = key;
+    while (edges.has(at)) {
+      const next = edges.get(at)[1];
+      edges.delete(at);
+      path.push(next);
+      at = next.join();
+    }
+    paths.push(path);
+  }
+  return { paths, ambiguous, masked };
+}
+
+function vortexLinks(before, after, { reach, period = null }, nearest) {
+  if (!(reach > 0 && Number.isFinite(reach))) throw new RangeError("reach must be finite and positive");
+  if (period !== null && (period.length !== 2 || !Array.from(period).every((v) => Number.isFinite(v) && v > 2 * reach))) {
+    throw new RangeError("period needs two finite lengths above twice the reach");
+  }
+  for (const { x, y, sign } of [...before, ...after]) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || (sign !== 1 && sign !== -1)) throw new RangeError("each vortex needs finite coordinates and sign 1 or -1");
+  }
+  const step = (d, axis) => {
+    if (period === null) return d;
+    const length = period[axis], r = d % length;
+    return Math.abs(r) > length / 2 ? r - Math.sign(r) * length : r;
+  };
+  const choices = (frame) => Array.from(frame, () => ({ count: 0, band: 2, best: Infinity, link: null }));
+  const left = choices(before), right = choices(after);
+  for (const [i, a] of before.entries()) for (const [j, b] of after.entries()) {
+    if (a.sign !== b.sign) continue;
+    const dx = step(b.x - a.x, 0), dy = step(b.y - a.y, 1);
+    // Admit by the rounded root, rank by the square. A common binary scale
+    // within each extreme range preserves equal grid distances.
+    let square = dx * dx + dy * dy;
+    const band = square < 2 ** -1022 ? -1 : square === Infinity ? 1 : 0;
+    const scale = band === 0 ? 1 : band < 0 ? 2 ** 600 : 2 ** -600;
+    if (band !== 0) {
+      const x = dx * scale, y = dy * scale;
+      square = x * x + y * y;
+    }
+    if (Math.sqrt(square) / scale <= reach) {
+      // In link all candidates tie. In nearest a later candidate can break a tie.
+      const group = nearest ? band : 0, score = nearest ? square : 0, link = { i, j, dx, dy };
+      for (const end of [left[i], right[j]]) {
+        end.count++;
+        if (group < end.band || (group === end.band && score < end.best)) {
+          end.band = group;
+          end.best = score;
+          end.link = link;
+        } else if (group === end.band && score === end.best) end.link = null;
+      }
+    }
+  }
+  const links = left.map((a) => a.link).filter((e) => e && right[e.j].link === e);
+  return { links, before: left.map((a) => a.count), after: right.map((b) => b.count) };
+}
+
 const fluid = Object.freeze({
+  worldlines,
   gas: (opts) => new Gas(opts),
   /** What a gas becomes that a trap with the angular frequency `omega` squeezes flat: `strength` is √(8π)·a/thickness, and `g` that times ħ²/m. */
   flat({ a, omega, m = 1, hbar = 1 }) {
@@ -5488,6 +5643,24 @@ const fluid = Object.freeze({
     const thickness = Math.sqrt(hbar / (m * omega));
     const strength = (Math.sqrt(8 * PI) * a) / thickness;
     return { thickness, strength, g: (strength * hbar ** 2) / m };
+  },
+  /** One linear sound mode with q′ = ωp and p′ = −ωq − 2Γp. Sum the energy lost at each midpoint. */
+  dampedMode({ omega, rate, q, p, dt, steps }) {
+    countOf({ steps }, 0, 1_000_000);
+    if (![omega, rate, q, p, dt].every(Number.isFinite) || omega < 0 || rate < 0 || dt <= 0) {
+      throw new RangeError("a damped mode needs finite inputs, non-negative omega and rate and positive dt");
+    }
+    const turn = omega * dt, drag = rate * dt, a = turn / 2, twice = 2 * drag, d = 1 + drag + a * a;
+    if (!Number.isFinite(d) || !Number.isFinite(twice)) throw new RangeError("dt is too large for this mode");
+    let loss = 0;
+    for (let i = 0; i < steps; i++) {
+      const mid = (p - a * q) / d;
+      q += turn * mid;
+      p = 2 * mid - p;
+      loss += twice * mid * mid;
+    }
+    if (![q, p, loss].every(Number.isFinite)) throw new RangeError("the mode or its loss is too large");
+    return { q, p, loss };
   },
   /** A box with a flat bottom, `side` wide around the middle of the grid, and walls that climb to `height` over about `edge`. */
   box({ grid, side, height, edge = 1 }) {
@@ -5511,6 +5684,18 @@ const fluid = Object.freeze({
     }
     return same / vortices.length;
   },
+  /** Keep pairs of the same sign within reach only when neither end has another candidate. */
+  link: (before, after, options) => vortexLinks(before, after, options, false),
+  /** Spend one remaining observation interval. A gap of zero ends the block. */
+  nextGap(short, long, preferLong) {
+    for (const n of [short, long]) if (!Number.isInteger(n) || n < 0 || n >= 2 ** 32) throw new RangeError("gap counts must be unsigned 32-bit integers");
+    if (typeof preferLong !== "boolean") throw new RangeError("preferLong must be a boolean");
+    if (long && (preferLong || !short)) return { gap: 2, short, long: long - 1 };
+    if (short) return { gap: 1, short: short - 1, long };
+    return { gap: 0, short: 0, long: 0 };
+  },
+  /** Keep pairs of the same sign within reach only when each is the unique nearest candidate of the other. */
+  nearest: (before, after, options) => vortexLinks(before, after, options, true),
 });
 
 // --- a free field -------------------------------------------------------------------------------------------------------------------

@@ -350,10 +350,77 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
     refused[LevelsFollow[IdentityMatrix[2] &, {}]], refused[HubbardChain[0, 2]], refused[HubbardChain[2, 2, -1]], refused[HubbardChain[9, 9]], refused[HubbardChain[1, 201]], refused[HubbardChain[2, 2]["numbers", {1, 0}]], refused[HubbardLobe[1/2, 0]]}],
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
 
+VerificationTest[
+  Module[{err},
+    err = Table[With[{y = FluidDampedMode[1, 1, 1, 0, 1/n, n]}, Norm[{y["q"], y["p"]} - {2, -1}/E]], {n, {16, 32, 64}}];
+    {Max[Abs[Most[err]/Rest[err] - 4]] < 0.02, refused[FluidDampedMode[1, -1, 1, 0, 1/10, 1]]}],
+  {True, True}, TestID -> "A critically damped wave"]
+
 (* A flat quantum fluid. *)
+VerificationTest[With[{p = Flatten[ConstantArray[{0, Pi/2, -Pi/2, Pi}, 3]]},
+    {FluidWorldlines[p, {2, 2, 3}]["paths"], FluidWorldlines[-p, {2, 2, 3}]["paths"]}],
+  With[{path = Table[{1/2, 1/2, t}, {t, 0, 2}]}, {{path}, {Reverse[path]}}], TestID -> "a vortex changes direction under conjugation"]
+VerificationTest[With[{loop = Flatten[Table[ArcTan[(x - 1)^2 + (t - 1)^2 - 1/2, y - 1/2], {t, 0, 2}, {y, 0, 1}, {x, 0, 2}]]},
+    FluidWorldlines[loop, {3, 2, 3}]["paths"]],
+  {{{1/2, 1/2, 1}, {1, 1/2, 1/2}, {3/2, 1/2, 1}, {1, 1/2, 3/2}, {1/2, 1/2, 1}}}, TestID -> "a pair between two empty pictures closes a loop"]
+VerificationTest[With[{pairs = Flatten[Table[ArcTan[(x - 1)^2 + t (2 - t) - 1/2, y - 1/2], {t, 0, 2}, {y, 0, 1}, {x, 0, 2}]]},
+    {FluidWorldlines[pairs, {3, 2, 3}]["paths"][[All, All, 3]], FluidWorldlines[Drop[pairs, {7, 12}], {3, 2, 2}]["paths"][[All, All, 3]]}],
+  {{{0, 1/2, 0}, {2, 3/2, 2}}, {{1, 0}, {0, 1}}}, TestID -> "missing the empty middle picture makes two pairs look like one"]
+VerificationTest[Module[{wave, lines},
+    wave = N[Flatten[Table[ArcTan[Sin[Pi (x - 1/4 + t/2)/2], Sin[Pi (y - 1/4)/2]], {t, 0, 1}, {y, 0, 3}, {x, 0, 3}]]];
+    lines = FluidWorldlines[wave, {4, 4, 2}, True];
+    {Length[lines["paths"]], First[lines["paths"]], lines["ambiguous"], lines["masked"]}],
+  {4, {{1/2, 1/2, 0}, {0, 1/2, 1/2}, {7/2, 1/2, 1}}, {}, {}}, TestID -> "a vortex passes through a periodic seam"]
+VerificationTest[With[{cube = {2, 2, 2}},
+    {FluidWorldlines[PadRight[{Pi - 10^-13}, 8], cube]["ambiguous"], FluidWorldlines[{0, 0, 0, 0, 2, -2, -2, 2}, cube]["ambiguous"],
+     Values[FluidWorldlines[PadRight[{Pi, Indeterminate}, 12], {3, 2, 2}]]}],
+  {{{0, 0, 0}}, {{0, 0, 0}}, {{}, {}, {{0, 0, 0}, {1, 0, 0}}}}, TestID -> "a half turn or four crossings leave a cell ambiguous, a missing phase masks it"]
+VerificationTest[With[{cube = {2, 2, 2}, p = ConstantArray[0, 8]},
+    {refused[FluidWorldlines[p, cube, True]], refused[FluidWorldlines[p, {2, 2, 2.}]], refused[FluidWorldlines[p, {1, 4, 2}]],
+     refused[FluidWorldlines[Rest[p], cube]], refused[FluidWorldlines[Partition[p, 4], cube]], refused[FluidWorldlines[PadRight[{Infinity}, 8], cube]],
+     refused[FluidWorldlines[PadRight[{Pi + 1/10}, 8], cube]]}],
+  ConstantArray[True, 7], TestID -> "worldlines require a sampled volume of principal phases"]
+VerificationTest[Module[{s = <|"short" -> 3, "long" -> 2|>, t = 0},
+    Do[s = FluidNextGap[s["short"], s["long"], prefer]; t += s["gap"], {prefer, {True, False, True, True, True}}];
+    {t, Values[FluidNextGap[s["short"], s["long"], True]], FluidNextGap[0, 2^32 - 1, False]["long"],
+      refused[FluidNextGap[-1, 1, False]], refused[FluidNextGap[0, 2^32, True]], refused[FluidNextGap[1, 1, 1]]}],
+  {7, {0, 0, 0}, 2^32 - 2, True, True, True}, TestID -> "both gap counts run out at the same final time for any preferences"]
+VerificationTest[refused[FluidLink[{<|"x" -> 0, "y" -> 0, "sign" -> I|>}, {}, 1]], True,
+  TestID -> "a vortex sign must be plus or minus one"]
+VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c},
+    b = Join[a, <|"x" -> 1|>]; c = Join[a, <|"x" -> 5/4|>];
+    {Values[FluidLink[{a, c}, {b}, 1]], Values[FluidLink[{b}, {c, a}, 1]], FluidLink[{a}, {Join[a, <|"sign" -> -1|>]}, 1]["before"],
+     Values[First[FluidLink[{a}, {Join[b, <|"x" -> -9|>]}, 1, {10, 4}]["links"]]], refused[FluidLink[{}, {}, 1, {2, 4}]]}],
+  {{{}, {1, 1}, {2}}, {{}, {2}, {1, 1}}, {0}, {1, 1, 1, 0}, True}, TestID -> "vortex links need a single choice in both directions"]
+VerificationTest[Module[{a = <|"x" -> 0, "y" -> 0, "sign" -> 1|>, b, c, found},
+    b = {Join[a, <|"x" -> -1|>], Join[a, <|"x" -> 1|>]};
+    c = Append[b, Join[a, <|"x" -> 19/2|>]];
+    found = FluidNearest[{a}, c, 1, {10, 4}];
+    {FluidNearest[{a}, b, 1]["links"], FluidNearest[b, {a}, 1]["links"], Values[First[found["links"]]], found["before"], found["after"],
+      refused[FluidNearest[{}, {}, 1, {2, 4}]]}],
+  {{}, {}, {1, 3, -1/2, 0}, {3}, {1, 1, 1}, True}, TestID -> "nearest links drop ties at either end and keep a closer candidate across a seam"]
+VerificationTest[Module[{v, a, pair, point},
+    v[x_, y_] := <|"x" -> x, "y" -> y, "sign" -> 1|>;
+    a = {v[0., 0.]}; point = {v[1., 5.]};
+    And @@ Table[
+      And @@ Flatten[Table[
+        pair = (v @@ (scale #) &) /@ fixture[[1]];
+        Values[method[a, pair, scale fixture[[2]]]] === {{}, {2}, {1, 1}} &&
+        Values[method[pair, a, scale fixture[[2]]]] === {{}, {1, 1}, {2}},
+        {scale, {1., 2.^600, 2.^-600}}, {fixture, {{{{47, 28}, {52, 17}}, 60.}, {{{7, 6}, {9, 2}}, Sqrt[85.]}}}]] &&
+      method[a, point, Sqrt[26.]]["before"] === {1} &&
+      method[a, point, Sqrt[26.] - 2.^-50]["before"] === {0},
+      {method, {FluidLink, FluidNearest}}] &&
+    FluidNearest[a, {v[1., 2.^-26], v[1., 0.]}, 1.]["links"][[1, "j"]] == 2],
+  True, TestID -> "vortex admission rounds the root while nearest ranks the squares"]
 VerificationTest[Module[{r = FluidGas[Grid2DPeriodic[16, 16], g, n, m, h], flat, positive = {g > 0, n > 0, m > 0, h > 0, k > 0, t > 0, w > 0, a > 0}, c}, flat = FluidFlat[a, w, m, h]; c = r["speed"];
     {FullSimplify[r["healing"] c m/h, positive], FullSimplify[flat["strength"] - Sqrt[8 Pi] a/flat["thickness"], positive], FullSimplify[r["frequency", k]^2 - (c k)^2 (1 + (k r["healing"])^2/4), positive]}],
   {1, 0, 0}, TestID -> "a flat quantum fluid, as formulas"]
+VerificationTest[Module[{gas = FluidGas[Grid2DPeriodic[{16, 8}, {20, 30}], 0.9, 1.2, 0.8, 1.1], psi, drift},
+    psi = Table[Exp[2. Pi I (i/16 - j/8)], {i, 0, 15}, {j, 0, 7}]; drift = gas["motion", psi];
+    {near[drift["vx"], 1.1 2 Pi/(0.8 20), 10^-12], near[drift["vy"], -1.1 2 Pi/(0.8 30), 10^-12],
+     drift["internal"] < 10^-24, refused[gas["motion", 0 psi]]}],
+  {True, True, True, True}, TestID -> "a plane wave has only the motion of the centre of mass"]
 VerificationTest[Module[{grid = Grid2DPeriodic[64, 64, {3, -5}], gas, V, inside, want, start, found, psi, first, norm, open, stepper, watch, push},
     gas = FluidGas[grid, 2, 1/2]; V = FluidBox[grid, 48, 5]; inside = 1 - UnitStep[V - 0.02];
     want = {<|"x" -> -7.3, "y" -> 6.2, "sign" -> 1|>, <|"x" -> 12.4, "y" -> -14.6, "sign" -> -1|>, <|"x" -> 18., "y" -> 9.1, "sign" -> -1|>};
@@ -376,6 +443,11 @@ VerificationTest[Module[{grid = Grid2DPeriodic[{32, 64}, {20, 30}], gas, ripple,
      near[Total[flux /@ {"up", "pressure", "beams", "loop"}], (Last[held] - First[held])/0.008, 2 10^-3], Total[gas["vortices", wild][[All, "sign"]]],
      near[at["sound"], 1.2 1.1^2/0.8 Pi 1.6^4 0.09 k^3 Exp[-(1.6 k)^2], 10^-6], Max[Abs[at["vortical"]]] < 10^-7}],
   {True, True, 0, True, True}, TestID -> "a fluid's energies and the flow between its scales add up"]
+VerificationTest[Module[{gas = FluidGas[Grid2DPeriodic[8, 8]], k = {0.1, 1., 10.}, mode},
+    mode = gas["bogoliubov", k];
+    {near[mode["u"]^2 - mode["v"]^2, {1, 1, 1}, 10^-12], near[(mode["u"] - mode["v"])^2, mode["structure"], 10^-12],
+     near[gas["frequency", k] mode["structure"], k^2/2, 10^-12], refused[gas["bogoliubov", {1, 0}]], refused[gas["bogoliubov", Infinity]]}],
+  {True, True, True, True, True}, TestID -> "Bogoliubov modes and the static structure factor"]
 VerificationTest[Module[{grid = Grid2DPeriodic[{16, 32}, {20, 30}], gas, one = ConstantArray[1, {16, 32}], v = <|"x" -> 1, "y" -> 1, "sign" -> 1|>}, gas = FluidGas[grid];
     {refused[FluidGas[grid, 0]], refused[FluidGas[Grid2DPeriodic[{12, 16}, 8]]], refused[FluidBox[grid, 0, 5]], refused[FluidFlat[1, 0]], refused[gas["energy", IdentityMatrix[3]]], refused[gas["energy", one, IdentityMatrix[3]]],
      refused[gas["flux", one, {0}]], refused[gas["spectra_at", one, 0]], refused[gas["loop", 1, 0]], refused[gas["loop", 1, 1, "delay" -> -1]], refused[gas["loop", 1, 1]["look", IdentityMatrix[3]]], refused[gas["settle", one, one, 0]],

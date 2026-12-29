@@ -91,6 +91,21 @@ flow = [al_t * p + be_t * q for p, q in zip(grad(al), grad(be))]
 check("the energy without the loop changes by −∫U ∂n/∂t: what is left over is a divergence", sp.expand(E_t - div(flow) + U * dn))
 check("(|ψ|² − 1)²/2 is what `energy` adds up, but for a constant", sp.expand((n - 1) ** 2 / 2 - (n**2 / 2 - n) - R(1, 2)))
 
+# For an observer moving at u the wave at t = 0 picks up a linear phase. Restore m and ħ here.
+ux, uy = sp.symbols("u_x u_y", real=True)
+boost = exp(-I * m * (ux * x + uy * y) / hb)
+moving = (al + I * be) * boost
+conjugate = (al - I * be) / boost
+kinetic = hb**2 / (2 * m) * sum(p**2 for f in (al, be) for p in grad(f))
+shifted = hb**2 / (2 * m) * sum(p * q for p, q in zip(grad(moving), grad(conjugate)))
+check("a change of frame gives T(u) = T(0) − u·P + M|u|²/2 point by point",
+      sp.expand(shifted - kinetic + hb * (ux * j[0] + uy * j[1]) - m * n * (ux**2 + uy**2) / 2))
+mass = sp.Symbol("M", positive=True)
+px, py = sp.symbols("P_x P_y", real=True)
+check("motion has its least kinetic energy in the frame moving at P/M",
+      sp.expand(mass * (ux**2 + uy**2) / 2 - ux * px - uy * py + (px**2 + py**2) / (2 * mass)
+                - mass * ((ux - px / mass)**2 + (uy - py / mass)**2) / 2))
+
 axis = (x, y)
 stress = [[al.diff(p) * al.diff(q) + be.diff(p) * be.diff(q) - n.diff(p, q) / 4 + int(p == q) * n**2 / 2 for q in axis] for p in axis]
 for i in range(2):
