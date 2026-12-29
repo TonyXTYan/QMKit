@@ -110,25 +110,26 @@ function visit(kept, light) {
     addEventListener: on, CustomEvent: class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } }, dispatchEvent: (e) => told.push([e.type, e.detail]),
     localStorage: kept === null ? { getItem() { throw new Error("no storage"); }, setItem() { throw new Error("no storage"); } } : { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
   });
-  vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(dressed)[1], page);
+  vm.runInContext(/<script>([\s\S]*?)<\/script>/.exec(dressed)[1], page);
   return {
     get theme() { return page.document.documentElement.dataset.theme; }, device, meta, storage, told,
-    fire: (type, e) => heard[type].forEach((f) => f(e)), press: (it = {}) => heard.click.forEach((f) => f({ target: { closest: (s) => (s === ".look" ? it : null) } })),
+    fire: (type, e) => heard[type].forEach((f) => f(e)), pick: (value, name = "colours") => heard.change.forEach((f) => f({ target: { name, value } })),
   };
 }
 
-test("a page starts as the device says, wears what was picked before, and passes it on when the button is pressed", () => {
+test("a page starts as the device says, wears what was picked before, and passes on what is picked in the menu", () => {
   const first = visit({});
   assert.equal(first.theme, "dark");
-  first.press(null);
-  assert.equal(first.theme, "dark", "a press elsewhere on the page does nothing");
-  first.press();
+  first.pick("light", "area");
+  first.pick("plaid");
+  assert.equal(first.theme, "dark", "another choice on the page does nothing");
+  first.pick("light");
   assert.deepEqual([first.theme, first.meta.content, first.storage.get("qmkit-theme"), first.told], ["light", "#ffffff", "light", [["qmkit-theme", "light"]]]);
   const next = visit(Object.fromEntries(first.storage));
   assert.equal(next.theme, "light");
   assert.deepEqual(next.told, [], "nothing is drawn yet, so there is nothing to tell");
-  next.press();
-  assert.equal(next.theme, "dark", "round again");
+  next.pick("dark");
+  assert.equal(next.theme, "dark");
   first.storage.set("qmkit-theme", "dark");
   first.fire("storage", { key: "qmkit-theme", newValue: "dark" });
   assert.equal(first.theme, "dark", "changed in another tab");
@@ -140,11 +141,13 @@ test("a page starts as the device says, wears what was picked before, and passes
   assert.deepEqual([day.theme, day.meta.content, day.storage.size], ["light", "#ffffff", 0], "a device in light, and nothing is kept for it");
   day.device.turn(false);
   assert.deepEqual([day.theme, day.told], ["dark", [["qmkit-theme", "dark"]]], "night falls");
-  day.press();
+  day.pick("light");
   day.device.turn(false);
   assert.deepEqual([day.theme, visit({ "qmkit-theme": "dark" }, true).theme], ["light", "dark"], "what was picked counts for more than the device");
+  day.pick("system");
+  assert.deepEqual([day.theme, day.storage.get("qmkit-theme")], ["dark", "system"], "and system goes back to the device");
   const bare = visit(null);
-  bare.press();
+  bare.pick("light");
   assert.equal(bare.theme, "light", "without storage it lasts for this page");
 });
 

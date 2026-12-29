@@ -39,9 +39,8 @@ export const fonts = ({ maths = false } = {}) => `<link rel="stylesheet" href="h
 /** Dark or light, and Modern or Academic, as on the pages of every other kit. */
 export const dressed = dress();
 
-const words = `Switch between ${Object.keys(themes).join(" and ")}`;
-/** The button that goes to the next style. */
-export const button = `<button class="look" type="button" aria-label="${words}" title="${words}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>`;
+/** The circle, whose menu has the colours and the style: the same as on the pages of every other kit. */
+export { look as button } from "./pages/parts.mjs";
 
 /** For a page in a frame, which goes by its address alone: ?theme=light. The first script on it, for the same reason as above. */
 export const asked = `<script>/* before anything is drawn, so that a light page never flashes */ { const it = /[?&;]theme=(${Object.keys(themes).filter((name) => name !== DEFAULT).join("|")})(?![^&;])/.exec(location.search); if (it) document.documentElement.dataset.theme = it[1]; }</script>`;
