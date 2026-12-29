@@ -437,6 +437,8 @@ For [quantum measurement](measurement.md), in [`Meter.lean`](../lean/QMKitChecks
 - **A pulse too strong:** two values with $\varphi(m + n) = \pi$ give the same reading (`folds`).
 - **The continuous limit:** the closed form that the lab uses solves $`d\psi = -\tfrac12|L|^2\psi\,dt + L\psi\,dY`$, with Itô's rule put in by hand as $(dY)^2 = dt$ (`limit_jump`, `limit_drift`). Many steps of it are one (`limit_run`).
 - **Kalman's filter:** each step is Bayes' rule for a Gaussian guess (`kalman_bayes`), and after $n$ steps the variance is $`1/(1/V + ng^2)`$ whatever was read (`kalman_variance`).
+- **How far a reading pulls the state:** with $V$ for the variance of the atoms and $S$ for that of the light's noise, by the share $V/(V + S)$ of the way to the estimate, and the variance loses the same share (`pull`). The spread of the estimates falls towards the light's noise and never below it (`estimates_narrow`).
+- **Repulsion in two wells** is $`\chi J_z^2`$ and a constant (`two_mode`). Runs with tunnelling are not covered by these proofs. They are tested against dense matrices.
 - **How far the limit is off:** over a run of coherent pulses the bend away from the straight line comes to at most $`(\kappa T)^{3/2}m^3/3K\alpha^2`$ of the noise of the whole record (`bend_le`), and to nothing with ever more photons (`bend_gone`).
 
 That many exact pulses go over into that equation is in [`MeterLimit.lean`](../lean/QMKitChecks/MeterLimit.lean), with $P = K\alpha^2$ for the photons in a run of $K$ pulses, $`s = \kappa T m^2`$ and $\theta = \varphi m$.

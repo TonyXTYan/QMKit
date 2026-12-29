@@ -38,11 +38,14 @@ function aboutX({ re, im }, size, angle) {
 }
 
 // --- the atoms ---------------------------------------------------------------------------------------------------------------------------
-function unit(v) {
+/** A mixture is a list of states whose sizes are their shares: ρ = Σ |v⟩⟨v|. A pure state is one of them, or a list of one. */
+const list = (v) => (Array.isArray(v) ? v : [v]);
+const like = (given, f) => (Array.isArray(given) ? given.map(f) : f(given));
+function unit(given) {
   let sum = 0;
-  for (let i = 0; i < v.re.length; i++) sum += v.re[i] ** 2 + v.im[i] ** 2;
+  for (const v of list(given)) for (let i = 0; i < v.re.length; i++) sum += v.re[i] ** 2 + v.im[i] ** 2;
   const by = 1 / sqrt(sum);
-  return { re: v.re.map((x) => x * by), im: v.im.map((x) => x * by) };
+  return like(given, (v) => ({ re: v.re.map((x) => x * by), im: v.im.map((x) => x * by) }));
 }
 /** Amplitudes from all atoms on the left to all on the right. `relative` is the phase between the two halves of a superposition, in degrees. */
 export function atoms({ count: n, preparation, left, tilt, azimuth = 0, relative = 0 }) {
@@ -56,6 +59,18 @@ export function atoms({ count: n, preparation, left, tilt, azimuth = 0, relative
   if (preparation === "noon") return n ? both(spinState.dicke(n, 0), spinState.dicke(n, n)) : spin(0);
   if (preparation === "cat") return both(spin(tilt), spin(180 - tilt));
   return spin(tilt);
+}
+/** The atoms at the start as a list: one state, or for a mixture the coherent state and, for the share `mixed` in percent, every split alike. */
+export function prepared(p) {
+  if (p.preparation !== "mixed") return [atoms(p)];
+  const { count: n, mixed: share } = p;
+  const own = share < 100 ? [like(atoms(p), (v) => ({ re: v.re.map((x) => x * sqrt(1 - share / 100)), im: v.im.map((x) => x * sqrt(1 - share / 100)) }))] : [];
+  if (!share) return own;
+  return own.concat(Array.from({ length: n + 1 }, (_, i) => {
+    const v = zeros(n + 1);
+    v.re[i] = sqrt(share / 100 / (n + 1));
+    return v;
+  }));
 }
 /** The same state by its values of Jx instead of Jz, and back. */
 function turned(v, back = false) {
@@ -82,17 +97,18 @@ function quarter(n) {
   }
   return quarters.get(n);
 }
-export const toX = (v) => turned(v);
-export const fromX = (v) => turned(v, true);
-/** A density matrix by its values of Jx, given back by its values of Jz. */
-export function matrixFromX(rho) {
+export const toX = (given) => like(given, (v) => turned(v));
+export const fromX = (given) => like(given, (v) => turned(v, true));
+/** A density matrix by its values of Jx, given back by its values of Jz, and the other way round. */
+export const matrixToX = (rho) => matrixFromX(rho, true);
+export function matrixFromX(rho, back = false) {
   const size = sqrt(rho.re.length);
   const d = quarter(size - 1);
   const half = (part) => { // d · A, turned over
     const out = new Float64Array(size * size);
     for (let a = 0; a < size; a++) {
       for (let k = 0; k < size; k++) {
-        const w = d[a * size + k];
+        const w = back ? d[k * size + a] : d[a * size + k];
         if (abs(w) < 1e-14) continue;
         for (let b = 0; b < size; b++) out[b * size + a] += w * part[k * size + b];
       }
@@ -101,14 +117,21 @@ export function matrixFromX(rho) {
   };
   return { n: size, re: half(half(rho.re)), im: half(half(rho.im)) };
 }
-export const chances = (v) => Float64Array.from(v.re, (x, i) => x * x + v.im[i] ** 2);
-export function matrixOf(v) {
-  const size = v.re.length;
+export const chances = (given) => {
+  const all = list(given);
+  return Float64Array.from(all[0].re, (_, i) => all.reduce((sum, v) => sum + v.re[i] ** 2 + v.im[i] ** 2, 0));
+};
+export function matrixOf(given) {
+  const all = list(given);
+  const size = all[0].re.length;
   const out = { n: size, ...zeros(size * size) };
-  for (let a = 0; a < size; a++) {
-    for (let b = 0; b < size; b++) {
-      out.re[a * size + b] = v.re[a] * v.re[b] + v.im[a] * v.im[b];
-      out.im[a * size + b] = v.im[a] * v.re[b] - v.re[a] * v.im[b];
+  for (const v of all) {
+    for (let a = 0; a < size; a++) {
+      if (!v.re[a] && !v.im[a]) continue;
+      for (let b = 0; b < size; b++) {
+        out.re[a * size + b] += v.re[a] * v.re[b] + v.im[a] * v.im[b];
+        out.im[a * size + b] += v.im[a] * v.re[b] - v.re[a] * v.im[b];
+      }
     }
   }
   return out;
@@ -272,13 +295,13 @@ export function meeting({ coupling, phase }, light, angle) {
 const extent = ({ coupling, phase, count }, light) => light.radius + (coupling === "push" ? (phase * count) / 2 : 0) + 6.6 * light.soft;
 
 /**
- * What a weak pulse does, from how the wave changes with m at m = 0: `slope` of the mean reading, `mean` and `variance` of the reading, `gain` = [real, imaginary] with
+ * What a weak pulse does, from how the wave changes with m at m = 0, or at `about`: `slope` of the mean reading, `mean` and `variance` of the reading, `gain` = [real, imaginary] with
  * log ψ(q) ≈ m · gain · (q − mean)/variance, `back` the variance of φG, which is how fast coherence fades, and `turn` its mean, which only turns the atoms.
  */
-export function weakly(p, light, angle) {
+export function weakly(p, light, angle, about = 0) {
   const e = 1e-4;
   const at = meeting(p, light, angle);
-  const [mid, up, down] = [at(0), at(e), at(-e)];
+  const [mid, up, down] = [at(about), at(about + e), at(about - e)];
   const long = extent(p, light);
   const [a, b, c] = [[0, 0], [0, 0], [0, 0]];
   const s = { mean: 0, square: 0, dr: 0, di: 0, qr: 0, qi: 0, dd: 0 };
@@ -367,31 +390,48 @@ export class Meter {
     }
     return by;
   }
-  /** One pulse through atoms in the state `v`, amplitudes by Jz. */
+  /** Where the middle of the light is once atoms at m have turned or pushed it, [⟨x⟩, ⟨y⟩]. m need not be a value that the atoms can have. */
+  middle(m) {
+    const { p, light } = this;
+    if (!this.still) {
+      const n = Math.ceil((light.radius + 6.6 * light.soft) / PIXEL);
+      this.still = [0, PI / 2].map((angle) => {
+        const wave = light.wave(-angle);
+        const v = [0, 0];
+        let sum = 0;
+        for (let i = -n; i <= n; i++) {
+          wave(i * PIXEL, v);
+          sum += PIXEL * i * PIXEL * (v[0] ** 2 + v[1] ** 2);
+        }
+        return sum;
+      });
+    }
+    const [x, y] = this.still;
+    if (p.coupling === "push") return [x, y + p.phase * m];
+    const [c, s] = [cos(p.phase * m), sin(p.phase * m)];
+    return [x * c - y * s, x * s + y * c];
+  }
+  /** The mean reading of a quadrature for atoms at m. */
+  bend(m) {
+    const [x, y] = this.middle(m);
+    return x * cos(this.angle) + y * sin(this.angle);
+  }
+  /** One pulse through atoms in the state `v`, amplitudes by Jz, or a list of them for a mixture. */
   send(v) {
     return new Pulse(this, v);
   }
 }
 
-/** A pulse that has met the atoms. `rows` has Ψ(m, q), by the value that the light reads; for an exchange m is Jz after it. */
+/** A pulse that has met the atoms, one state or a mixture. An exchange has `rows` with Ψ(m, q), one block after the other for a mixture, and m is Jz after it. */
 class Pulse {
   constructor(meter, v) {
     this.meter = meter;
     const { size, calm, outcomes, table } = meter;
     this.state = meter.axis === "x" ? toX(v) : v;
+    this.first_ = chances(this.state); // before it
     const long = outcomes.length;
-    if (calm) {
-      const rows = zeros(size * long);
-      for (let m = 0; m < size; m++) {
-        const [a, b] = [this.state.re[m], this.state.im[m]];
-        for (let i = m * long; i < (m + 1) * long; i++) {
-          rows.re[i] = a * table.re[i] - b * table.im[i];
-          rows.im[i] = a * table.im[i] + b * table.re[i];
-        }
-      }
-      this.rows = rows;
-    } else {
-      this.joint = meter.exchange.of(v);
+    if (!calm) {
+      this.joint = joined(list(v).map((one) => meter.exchange.of(one)));
       this.rows = meter.counts ? this.joint : meter.exchange.along(this.joint, meter.outcomes, meter.angle);
     }
     // P(m, q), and the chance of each outcome
@@ -400,7 +440,9 @@ class Pulse {
     this.first = new Float64Array(long); // Σ m P(m, q)
     for (let m = 0; m < size; m++) {
       for (let i = 0, k = m * long; i < long; i++, k++) {
-        const w = this.rows.re[k] ** 2 + this.rows.im[k] ** 2;
+        let w = 0;
+        if (calm) w = this.first_[m] * (table.re[k] ** 2 + table.im[k] ** 2);
+        else for (let at = k; at < this.rows.re.length; at += size * long) w += this.rows.re[at] ** 2 + this.rows.im[at] ** 2;
         this.both[k] = w;
         this.density[i] += w;
         this.first[i] += w * ((size - 1) / 2 - m);
@@ -416,15 +458,25 @@ class Pulse {
   }
   /** The atoms once the detector has read outcome i. */
   after(i) {
-    const { size, axis } = this.meter;
+    const { size, axis, calm, table } = this.meter;
     const long = this.density.length;
-    const out = zeros(size);
-    for (let m = 0; m < size; m++) {
-      out.re[m] = this.rows.re[m * long + i];
-      out.im[m] = this.rows.im[m * long + i];
-    }
-    const v = unit(out);
-    return this.#undone(axis === "x" ? fromX(v) : v);
+    let block = 0;
+    const v = unit(like(this.state, (was) => {
+      const out = zeros(size);
+      for (let m = 0; m < size; m++) {
+        if (calm) {
+          const [x, y] = [table.re[m * long + i], table.im[m * long + i]];
+          out.re[m] = was.re[m] * x - was.im[m] * y;
+          out.im[m] = was.re[m] * y + was.im[m] * x;
+        } else {
+          out.re[m] = this.rows.re[(block * size + m) * long + i];
+          out.im[m] = this.rows.im[(block * size + m) * long + i];
+        }
+      }
+      block++;
+      return out;
+    }));
+    return like(axis === "x" ? fromX(v) : v, (one) => this.#undone(one));
   }
   /** Without the turn that the mean of the light gives the atoms, if that is asked for. */
   #undone(v) {
@@ -440,10 +492,10 @@ class Pulse {
     const rho = { n: size, ...zeros(size * size) };
     if (calm) {
       const { re, im } = this.meter.overlaps;
-      const { state } = this;
+      const was = matrixOf(this.state);
       for (let a = 0; a < size; a++) {
         for (let b = 0; b < size; b++) {
-          const [x, y] = [state.re[a] * state.re[b] + state.im[a] * state.im[b], state.im[a] * state.re[b] - state.re[a] * state.im[b]];
+          const [x, y] = [was.re[a * size + b], was.im[a * size + b]];
           const d = abs(a - b);
           let [c, s] = [re[d], a <= b ? im[d] : -im[d]]; // m(a) − m(b) = b − a
           if (p.shift === "cancel") {
@@ -456,22 +508,24 @@ class Pulse {
       }
       return axis === "x" ? matrixFromX(rho) : rho;
     }
-    let rows = this.joint;
-    const long = rows.re.length / size;
-    if (p.shift === "cancel" && turn) { // each amount of light has its own state of the atoms, and all are turned alike
-      rows = aboutX(rows, size, -turn);
-    }
-    for (let a = 0; a < size; a++) {
-      for (let b = 0; b <= a; b++) {
-        let [x, y] = [0, 0];
-        for (let k = 0; k < long; k++) {
-          const [i, j] = [a * long + k, b * long + k];
-          x += rows.re[i] * rows.re[j] + rows.im[i] * rows.im[j];
-          y += rows.im[i] * rows.re[j] - rows.re[i] * rows.im[j];
+    const long = this.meter.levels;
+    for (let from = 0; from < this.joint.re.length; from += size * long) {
+      let rows = { re: this.joint.re.subarray(from, from + size * long), im: this.joint.im.subarray(from, from + size * long) };
+      if (p.shift === "cancel" && turn) rows = aboutX(rows, size, -turn); // each amount of light has its own state of the atoms, and all are turned alike
+      for (let a = 0; a < size; a++) {
+        for (let b = 0; b <= a; b++) {
+          let [x, y] = [0, 0];
+          for (let k = 0; k < long; k++) {
+            const [i, j] = [a * long + k, b * long + k];
+            x += rows.re[i] * rows.re[j] + rows.im[i] * rows.im[j];
+            y += rows.im[i] * rows.re[j] - rows.re[i] * rows.im[j];
+          }
+          rho.re[a * size + b] += x;
+          rho.im[a * size + b] += y;
+          if (a === b) continue;
+          rho.re[b * size + a] += x;
+          rho.im[b * size + a] -= y;
         }
-        rho.re[a * size + b] = rho.re[b * size + a] = x;
-        rho.im[a * size + b] = y;
-        rho.im[b * size + a] = -y;
       }
     }
     return rho;
@@ -482,7 +536,7 @@ class Pulse {
     if (!calm) return this.meter.exchange.map(this.joint, reach, points);
     const out = new Float32Array(points * points);
     const step = (2 * reach) / (points - 1);
-    const weights = chances(this.state);
+    const weights = this.first_;
     for (let m = 0; m < size; m++) {
       const w = weights[m];
       if (w < 1e-7) continue;
@@ -499,6 +553,11 @@ class Pulse {
     return out;
   }
 }
+const joined = (all) => (all.length === 1 ? all[0] : Object.fromEntries(["re", "im"].map((part) => {
+  const out = new Float64Array(all.length * all[0].re.length);
+  all.forEach((v, i) => out.set(v[part], i * v[part].length));
+  return [part, out];
+})));
 /** e^{−i·turn·m} on each amplitude: a turn about the axis that m belongs to. */
 export function spun(v, turn) {
   const j = (v.re.length - 1) / 2;
@@ -598,7 +657,8 @@ class Exchange {
   }
   /** Σ_k C(m, k) ⟨q|k⟩, with ⟨q|k⟩ = e^{−ikϑ} h_k(q). */
   along(joint, outcomes, angle) {
-    const { size, levels } = this;
+    const { levels } = this;
+    const size = joint.re.length / levels;
     const long = outcomes.length;
     const out = zeros(size * long);
     const turned = zeros(size * levels);
@@ -640,7 +700,7 @@ class Exchange {
       const at = half - middle + i * each;
       const most = min(at, long - 1 - at);
       const [a, b] = [new Float64Array(most + 1), new Float64Array(most + 1)];
-      for (let m = 0; m < this.size; m++) {
+      for (let m = 0; m < re.length / long; m++) {
         const row = m * long + at;
         for (let k = 0; k <= most; k++) {
           const [p, q] = [row + k, row - k];
@@ -664,7 +724,7 @@ class Exchange {
   }
 }
 /** Bessel's J_0 … J_k at z, as far as they matter, by the recursion downwards. */
-function bessel(z) {
+export function bessel(z) {
   const top = 2 * Math.ceil((z + 12 * Math.cbrt(max(z, 1)) + 16) / 2);
   const J = new Float64Array(top + 2);
   J[top] = 1e-280;

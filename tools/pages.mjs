@@ -77,7 +77,7 @@ ${readMore(reading(demo, docs))}
 ${demo.notes.length ? `<section class="notes">
 <h2>What is computed, and what is drawn</h2>
 ${demo.model ? `<p>One of the <a href="${home}#${demo.kind}">research labs</a>. ${safe(demo.model)}</p>\n` : ""}<div class="columns">
-${demo.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)}</p></div>`).join("\n")}
+${demo.notes.map(([title, text, more]) => `<div><h3>${safe(title)}</h3><p>${safe(text)}${docs && more ? ` <a href="${docs}${more}">More in the documentation</a>` : ""}</p></div>`).join("\n")}
 </div>
 </section>
 ` : ""}</main>
