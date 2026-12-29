@@ -604,14 +604,15 @@ test("a picture plays only while it is on screen, not for someone who asked for 
       it.play = () => (it.paused = false, on.playing(), Promise.resolve());
       return it;
     });
-    let [press, see] = [];
+    let [press, see, change] = [];
     const button = { addEventListener: (what, f) => (press = f) };
+    const less = { matches: reduce, addEventListener: (what, f) => (change = f) };
     const script = grid().split("<script>").at(-1).split("</script>")[0];
     vm.runInNewContext(script, {
-      document: { querySelector: () => button, querySelectorAll: () => videos }, matchMedia: () => ({ matches: reduce }),
+      document: { querySelector: () => button, querySelectorAll: () => videos }, matchMedia: () => less,
       IntersectionObserver: class { constructor(f) { see = f; } observe() {} },
     });
-    return { videos, button, press: () => press(), see: (i, isIntersecting) => see([{ target: videos[i], isIntersecting }]), playing: () => videos.filter((v) => !v.paused).map((v) => v.name).join("") };
+    return { videos, button, calm: () => { less.matches = true; change(); }, press: () => press(), see: (i, isIntersecting) => see([{ target: videos[i], isIntersecting }]), playing: () => videos.filter((v) => !v.paused).map((v) => v.name).join("") };
   };
   const it = play(false);
   assert.equal(it.playing(), "", "nothing before it is seen");
@@ -627,6 +628,9 @@ test("a picture plays only while it is on screen, not for someone who asked for 
   assert.equal(it.playing(), "ab");
   it.see(0, false);
   assert.equal(it.playing(), "b");
+  it.calm();
+  assert.equal(it.playing(), "", "the system was told to move less since");
+  assert.equal(it.button.textContent, "Play the pictures");
   const calm = play(true);
   calm.see(0, true);
   assert.equal(calm.playing(), "");

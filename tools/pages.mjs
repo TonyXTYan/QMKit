@@ -20,7 +20,7 @@ import { labels } from "./courses.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
-import { abstract, bar, barScript, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
+import { abstract, bar, barScript, checks, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
@@ -156,6 +156,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 <header class="top">
 <h1>QMKit</h1>
 <p>${abstract("QMKit", shown(all, xr).length)}</p>
+${checks("QMKit")}
 <button class="motion" type="button" hidden>Pause the pictures</button>
 ${intro({ film: `${at}thumbs/${FILM.lab}.mp4`, still: `${at}thumbs/${FILM.lab}.webp`, label: FILM.label, more: { to: `${at}${FILM.lab}/`, words: "Play with it" } })}
 </header>
@@ -175,7 +176,8 @@ ${introScript()}
   const button = document.querySelector(".motion");
   const videos = document.querySelectorAll("main video");
   const seen = new Set();
-  let moving = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const less = matchMedia("(prefers-reduced-motion: reduce)");
+  let moving = !less.matches;
   const follow = (video) => {
     if (moving && seen.has(video)) video.play().catch(() => {});
     else video.pause();
@@ -191,11 +193,13 @@ ${introScript()}
     video.addEventListener("playing", () => video.classList.add("on"), { once: true });
     watch.observe(video);
   }
-  button.addEventListener("click", () => {
+  const turn = () => {
     moving = !moving;
     videos.forEach(follow);
     show();
-  });
+  };
+  button.addEventListener("click", turn);
+  less.addEventListener("change", () => { if (less.matches && moving) turn(); });
   show();
   button.hidden = !videos.length;
 }
