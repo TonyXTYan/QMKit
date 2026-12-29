@@ -773,7 +773,7 @@ export class Current {
       ...this.shown, mode: "continuous", k: this.k, pulses: p.pulses, axis: meter.axis, lines, start: this.start, phase: this.own.phase, resolves: this.resolves,
       law: this.law, outcomes: meter.outcomes, weak: this.weak, variance: this.variance, share: this.share, u: this.u, edge, window: this.#window(),
       prior: this.prior0, used: usedIn(own), moves: moves(own, meter.axis), moved: this.moved, course: roomy(...this.course), most: this.most,
-      motion: this.moving ? motionAt(own, min(this.k / p.pulses, 1)) : null,
+      motion: this.moving ? motionAt(own, min(this.k / p.pulses, 1)) : null, waiting: this.plan.length > 1 && this.plan.at(-1).from === p.pulses && differ(p, this.plan.at(-2).p, [...LIGHT, ...MOTION, "interaction", "rate", "efficiency"]),
       pure: this.plan.every((one) => one.p.efficiency === 1) && p.preparation !== "mixed", changes: this.plan.slice(1).map(({ from }) => from).filter((k) => k <= this.k),
     };
   }

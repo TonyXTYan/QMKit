@@ -79,7 +79,7 @@ export default define({
     detector: choice("Read", [["quadrature", "A quadrature"], ["count", "The photon number"]], PLAIN.detector, { group: "read", when: pulsed }),
     angle: range("Quadrature x cos ϑ + y sin ϑ, at ϑ =", [0, 180, 5], PLAIN.angle, { group: "read", when: homodyne, text: (v) => (v === 90 ? "90°, y" : v === 0 ? "0°, x" : degrees(v)) }),
     sending: choice("Send", [["single", "A pulse at each press"], ["train", "One after the other"]], PLAIN.sending, { group: "read", when: pulsed }),
-    flight: choice("Show a pulse", [["shown", "On its way through"], ["instant", "Only once it is read"]], PLAIN.flight, { group: "read", when: pulsed }),
+    flight: choice("Show a pulse", [["shown", "On its way through"], ["instant", "Instantly"]], PLAIN.flight, { group: "read", when: pulsed }),
     efficiency: range("Light that is detected, η", [0.05, 1, 0.05], PLAIN.efficiency, { group: "read", when: flowing, text: (v) => `${Math.round(100 * v)}%` }),
 
     panel: choice("Lower chart", [["course", "Pulse after pulse"], ["estimate", "From reading to estimate"], ["widths", "Widths and correlation"]], PLAIN.panel, { group: "plots", look: true, when: pulsed }),
@@ -255,7 +255,7 @@ function tell(f, given) {
       [`${J} before`, `${signed(before.mean, 2)} ± ${two(before.spread)}`],
       [nondemolition(p) ? `${J} after` : `${J} entangled`, nondemolition(p) ? (last ? `${signed(last.mean, 2)} ± ${two(last.spread)}` : "–") : `${signed(coupled.mean, 2)} ± ${two(coupled.spread)}`],
       ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
-      ["This reading's J₀", last && f.line ? `${signed(f.here.guess, 2)} ± ${two(f.here.noise)}` : "–"],
+      ["Estimate J₀", last && f.line ? `${signed(f.here.guess, 2)} ± ${two(f.here.noise)}` : "–"],
       ...(last && f.line && f.curve ? [["Fits the mean of", spread(f.curve.solve(last.reading), f.here.guess)]] : []),
       ...(f.moves ? [] : [["Linear fit", f.fits?.length && Number.isFinite(f.fits.at(-1)) ? signed(f.fits.at(-1), 2) : "–"]]),
       ["Correlation", f.line ? two(Math.abs(f.here.correlation)) : "–"],
@@ -288,10 +288,18 @@ function said(f, p) {
   if (f.resolves < 1) return "The atoms were already about as sharp as one pulse can tell, so this reading mostly confirms what was known.";
   return "This pulse was weak, so the reading is mostly noise and the state moved only a little. More pulses add up.";
 }
+/** Whether repulsion keeps coherent atoms on the side where they started: by their energy, they cannot get to where the wells are even. */
+function stuck({ motion }, p) {
+  if (!motion?.chi || p.preparation !== "spin") return false;
+  const [polar, azimuth] = [p.tilt, p.azimuth].map((a) => (a * Math.PI) / 180);
+  const energy = (motion.chi * p.count * Math.cos(polar) ** 2) / 2 + motion.omega * Math.sin(polar) * Math.cos(azimuth); // of each atom, times 2
+  return Math.sign(motion.chi) * energy > Math.abs(motion.omega);
+}
 function broken(f, p, bend) {
+  if (f.waiting) return "The run is over, so the changed setting has no pulse left to count for. Start again to see what it does.";
   if (!f.u[0]) return p.probe === "fock" && p.interaction !== "push" ? "A Fock state has no phase to shift, so the current is noise and nothing is learnt." : "The mean of the current does not depend on the atoms here. The limit sees only noise, while the coherences between the splits fade.";
   if (["fock", "cat"].includes(p.probe)) return "The noise of this light is not Gaussian, as the chart of one pulse shows. The limit goes by the mean of the current alone, and misses what the shape of the noise tells. More and weaker pulses do not change that.";
-  if (f.like > 0.97 && f.k && f.moves && Math.abs(f.motion?.chi * p.count) > Math.abs(f.motion?.omega)) return "Repulsion makes the phase between the wells run away before the atoms can tunnel, so they stay mostly on one side. It also bends the patch on the ball out of shape. Kalman's filter takes it for a round one, and falls behind.";
+  if (f.like > 0.97 && f.k && f.moves && stuck(f, p)) return "Repulsion makes the phase between the wells run away before the atoms can tunnel, so they stay mostly on one side. It also bends the patch on the ball out of shape. Kalman's filter takes it for a round one, and falls behind.";
   if (f.like > 0.97 && f.k && f.moves) return "The atoms tunnel while they are watched. The state swings on by itself, and the current keeps correcting it. The dashed line is only the average of the current, for there is no one Jz to fit.";
   if (f.like > 0.97 && f.k && !f.pure) return p.efficiency < 1 ? "Part of the light is lost, and with it some of what it learnt. The phase between the splits fades, so the atoms are less pure at first. Once they settle on one split there is no phase left to lose, and they are pure again." : "What the current tells makes the mixture purer. When the atoms have settled on one split, they are in a pure state.";
   if (f.like > 0.97) return f.k < 1 ? "Many weak pulses are about to go through. Each alone says next to nothing about the atoms." : "Each pulse is weak, and the two descriptions agree. The state wanders with the current and settles on one split of the atoms.";

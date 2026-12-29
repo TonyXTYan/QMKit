@@ -701,3 +701,26 @@ test("whatever was set before, a run that goes over all pulses again is a fresh 
     }
   }
 });
+
+test("the words of a current: atoms that repulsion keeps on one side stay there, and a change after the end waits for the next run", () => {
+  const base = { runMode: "continuous", count: 60, amplitude: 4, rate: 0.001, pulses: 400, motion: "on" };
+  for (const [tilt, azimuth, tunnel, repulsion, stays] of [[45, 0, 12.5, 50, true], [45, 0, 12.5, 0, false], [45, 0, 12.5, 10, false], [45, 180, 6, 60, true], [45, 180, 12.5, 40, false], [60, 0, -12.5, -50, true], [90, 0, 12.5, 50, false], [45, 180, -12.5, 50, true]]) {
+    const run = new Run(demo, { ...base, tilt, azimuth, tunnel, repulsion }, { seed: 3 });
+    run.seek(1);
+    const { lines } = run.frame;
+    const words = `${tilt}°, ${azimuth}°, Ω ${tunnel}, Nχ ${repulsion}`;
+    assert.equal(/one side/.test(demo.tell(run.frame, run.params).story), stays, words);
+    const least = Math.min(...lines.exact);
+    assert.ok(stays ? least > 0 : least < 1.5, `${words}: down to ${least}`);
+  }
+  const run = new Run(demo, { ...base, applies: "next", preparation: "mixed", tunnel: 5, repulsion: 40, pulses: 50, rate: 1 }, { seed: 3 });
+  run.seek(0.5);
+  assert.doesNotMatch(demo.tell(run.frame, run.params).story, /one side/, "a mixture starts on no side");
+  run.set({ tunnel: 10 });
+  assert.equal(run.frame.waiting, false);
+  run.seek(1);
+  run.set({ tunnel: 20 });
+  assert.match(demo.tell(run.frame, run.params).story, /Start again/);
+  run.set({ tunnel: 10 });
+  assert.equal(run.frame.waiting, false, "taken back");
+});

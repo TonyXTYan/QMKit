@@ -25558,7 +25558,7 @@ class Current {
       ...this.shown, mode: "continuous", k: this.k, pulses: p.pulses, axis: meter.axis, lines, start: this.start, phase: this.own.phase, resolves: this.resolves,
       law: this.law, outcomes: meter.outcomes, weak: this.weak, variance: this.variance, share: this.share, u: this.u, edge, window: this.#window(),
       prior: this.prior0, used: usedIn(own), moves: moves(own, meter.axis), moved: this.moved, course: roomy(...this.course), most: this.most,
-      motion: this.moving ? motionAt(own, min(this.k / p.pulses, 1)) : null,
+      motion: this.moving ? motionAt(own, min(this.k / p.pulses, 1)) : null, waiting: this.plan.length > 1 && this.plan.at(-1).from === p.pulses && differ(p, this.plan.at(-2).p, [...LIGHT, ...MOTION, "interaction", "rate", "efficiency"]),
       pure: this.plan.every((one) => one.p.efficiency === 1) && p.preparation !== "mixed", changes: this.plan.slice(1).map(({ from }) => from).filter((k) => k <= this.k),
     };
   }
@@ -26151,7 +26151,7 @@ function joint(c, state, [x, y, w, h]) {
   const { state: blue, reading } = inks(theme);
   const { value, law } = names(p);
   const small = w < 260;
-  const [l, r, t, b] = small ? [2.5 * size, 2.6 * size, 3.1 * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
+  const [l, r, t, b] = small ? [3.1 * size, 2.6 * size, 3.1 * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
   const main = [x + l, y + t, w - l - r, h - t - b];
   const { low, high, from, to } = f.window;
   const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
@@ -26258,9 +26258,8 @@ function rows(c, { frame: f, theme, size }, [x, y, w, h], count) {
   const [r, t, gap, b] = [0.9 * size, 1.55 * size, 0.7 * size, 2.7 * size];
   const high = (h - t - (count - 1) * gap - b) / count;
   const boxes = Array.from({ length: count }, (_, i) => [x + l, y + t + i * (high + gap), w - l - r, high]);
-  const last = max(n, 2);
-  const X = (i) => x + l + (boxes[0][2] * (n > 1 ? i : 0.5 * (n === 1))) / max(last - 1, 1);
-  const along = n > 1 ? { from: 1, to: last, whole: true } : { from: 0.5, to: 1.5, ticks: { step: 1, major: n ? [1] : [], minor: [] } };
+  const X = (i) => x + l + (boxes[0][2] * (i + 0.5)) / max(n, 1); // half a pulse of room at each end, so that the last reading can be seen
+  const along = n > 1 ? { from: 0.5, to: n + 0.5, whole: true } : { from: 0.5, to: 1.5, ticks: { step: 1, major: n ? [1] : [], minor: [] } };
   const at = ([, top, , tall], [low, up]) => (v) => top + tall * (1 - (v - low) / (up - low));
   const done = (i, left) => box(c, theme, boxes[i], { size, bottom: { ...along, ...(i < count - 1 ? { bare: true } : { name: "pulse" }) }, left });
   if (n > 1) for (const k of f.changes) if (k) for (const [, top, , tall] of boxes) polyline(c, [[X(k - 0.5), top], [X(k - 0.5), top + tall]], theme.veil(0.35), 1, [1, 3]);
@@ -26283,7 +26282,7 @@ function course(c, state, where) {
   const { from, to, near: [low, top] } = f.window;
   const P = at(boxes[0], [from, to]);
   const Q = at(boxes[1], [low, top]);
-  zero(c, theme, boxes[0], { left: [from, to] });
+  if (n) zero(c, theme, boxes[0], { left: [from, to] }); // else there are words
   zero(c, theme, boxes[1], { left: [low, top] });
   if (n) {
     // Only readings of the same thing stand on one axis
@@ -26346,7 +26345,8 @@ function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   if (!f.curve) return math(c, "none", x + w / 2, y + h / 2, size, theme.bar, 0.5);
   const { value } = names(p);
   const beside = w > 300;
-  const side = beside ? min(w * 0.52, h - 3.4 * size) : min(w - 4 * size, h - 14.2 * size);
+  const brief = !beside && h - 14.2 * size < 0.7 * (w - 4 * size); // the numbers without the formulas
+  const side = beside ? min(w * 0.52, h - 3.4 * size) : min(w - 4 * size, h - (brief ? 9.4 : 14.2) * size);
   const main = [x + 3 * size, y + 0.7 * size, side, side];
   const far = f.fixed?.y ?? Math.ceil(max(...f.curve.middles.map(([a, b]) => Math.hypot(a, b))) + 1.6);
   const X = (v) => main[0] + (side * (v + far)) / (2 * far);
@@ -26373,20 +26373,20 @@ function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   box(c, theme, main, { size, bottom: { from: -far, to: far, ticks: t, name: "x" }, left: { from: -far, to: far, ticks: t, name: "y" } });
   // and the steps in numbers
   const [a, from] = beside ? [main[0] + side + 1.4 * size, main[1] + 1.2 * size] : [x + 0.6 * size, main[1] + side + 4.2 * size];
-  const line = 1.95 * size;
+  const line = (brief ? 1.7 : 1.95) * size;
   const plain_ = p.probe === "coherent" && p.coupling !== "push" && value === "y";
   const say = (k, what, colour = theme.ink) => math(c, what, a, from + k * line, size, colour);
   if (!f.line) return;
   if (f.read) say(0, [value, " ", "=", " ", number(f.last.reading)], reading);
-  say(beside ? 1.25 : 1, plain_ ? "J0=" : "J0:");
+  if (!brief) say(beside ? 1.25 : 1, plain_ ? "J0=" : "J0:");
   if (!f.read) return;
   const { guess, noise } = f.here;
   const digits = max(abs(guess), noise) >= 9.95 ? 1 : 2;
-  say(2.4, ["J0", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
+  say(brief ? 1 : 2.4, ["J0", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
   const all = f.curve.solve(f.last.reading).sort((u, v) => abs(u - guess) - abs(v - guess));
-  if (!all.length) return say(3.5, "nothing fits", theme.soft);
-  say(3.5, value === "y" ? "bent y" : "bent");
-  say(4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);
+  if (!all.length) return say(brief ? 2 : 3.5, "nothing fits", theme.soft);
+  if (!brief) say(3.5, value === "y" ? "bent y" : "bent");
+  say(brief ? 2 : 4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);
 }
 
 // --- a current ----------------------------------------------------------------------------------------------------------------------------
@@ -26473,7 +26473,8 @@ function populations(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   const bar = main[2] / (high - low);
   const [exact, limit] = f.chances;
   // The box ends at the tallest that there has been since the start, by thirds of a power of two, so that it does not breathe with every step.
-  const tallest = max(...f.prior, ...exact, ...limit);
+  const guess = f.k ? f.lines.kalmanSpread[f.k - 1] : 0;
+  const tallest = max(...f.prior, ...exact, ...limit, guess > 1e-9 ? min(1 / (guess * sqrt(2 * PI)), 1) : 0);
   const top = f.fixed?.chance ?? min(2 ** (Math.ceil(Math.log2(tallest * 1.04) * 2) / 2), 1.04);
   const Y = (v) => main[1] + main[3] * (1 - v / top);
   inside(c, main, () => {
@@ -26682,7 +26683,7 @@ const it_ = define({
     detector: choice("Read", [["quadrature", "A quadrature"], ["count", "The photon number"]], PLAIN.detector, { group: "read", when: pulsed }),
     angle: range("Quadrature x cos ϑ + y sin ϑ, at ϑ =", [0, 180, 5], PLAIN.angle, { group: "read", when: homodyne, text: (v) => (v === 90 ? "90°, y" : v === 0 ? "0°, x" : degrees(v)) }),
     sending: choice("Send", [["single", "A pulse at each press"], ["train", "One after the other"]], PLAIN.sending, { group: "read", when: pulsed }),
-    flight: choice("Show a pulse", [["shown", "On its way through"], ["instant", "Only once it is read"]], PLAIN.flight, { group: "read", when: pulsed }),
+    flight: choice("Show a pulse", [["shown", "On its way through"], ["instant", "Instantly"]], PLAIN.flight, { group: "read", when: pulsed }),
     efficiency: range("Light that is detected, η", [0.05, 1, 0.05], PLAIN.efficiency, { group: "read", when: flowing, text: (v) => `${Math.round(100 * v)}%` }),
 
     panel: choice("Lower chart", [["course", "Pulse after pulse"], ["estimate", "From reading to estimate"], ["widths", "Widths and correlation"]], PLAIN.panel, { group: "plots", look: true, when: pulsed }),
@@ -26858,7 +26859,7 @@ function tell(f, given) {
       [`${J} before`, `${signed(before.mean, 2)} ± ${two(before.spread)}`],
       [nondemolition(p) ? `${J} after` : `${J} entangled`, nondemolition(p) ? (last ? `${signed(last.mean, 2)} ± ${two(last.spread)}` : "–") : `${signed(coupled.mean, 2)} ± ${two(coupled.spread)}`],
       ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
-      ["This reading's J₀", last && f.line ? `${signed(f.here.guess, 2)} ± ${two(f.here.noise)}` : "–"],
+      ["Estimate J₀", last && f.line ? `${signed(f.here.guess, 2)} ± ${two(f.here.noise)}` : "–"],
       ...(last && f.line && f.curve ? [["Fits the mean of", spread(f.curve.solve(last.reading), f.here.guess)]] : []),
       ...(f.moves ? [] : [["Linear fit", f.fits?.length && Number.isFinite(f.fits.at(-1)) ? signed(f.fits.at(-1), 2) : "–"]]),
       ["Correlation", f.line ? two(Math.abs(f.here.correlation)) : "–"],
@@ -26891,10 +26892,18 @@ function said(f, p) {
   if (f.resolves < 1) return "The atoms were already about as sharp as one pulse can tell, so this reading mostly confirms what was known.";
   return "This pulse was weak, so the reading is mostly noise and the state moved only a little. More pulses add up.";
 }
+/** Whether repulsion keeps coherent atoms on the side where they started: by their energy, they cannot get to where the wells are even. */
+function stuck({ motion }, p) {
+  if (!motion?.chi || p.preparation !== "spin") return false;
+  const [polar, azimuth] = [p.tilt, p.azimuth].map((a) => (a * Math.PI) / 180);
+  const energy = (motion.chi * p.count * Math.cos(polar) ** 2) / 2 + motion.omega * Math.sin(polar) * Math.cos(azimuth); // of each atom, times 2
+  return Math.sign(motion.chi) * energy > Math.abs(motion.omega);
+}
 function broken(f, p, bend) {
+  if (f.waiting) return "The run is over, so the changed setting has no pulse left to count for. Start again to see what it does.";
   if (!f.u[0]) return p.probe === "fock" && p.interaction !== "push" ? "A Fock state has no phase to shift, so the current is noise and nothing is learnt." : "The mean of the current does not depend on the atoms here. The limit sees only noise, while the coherences between the splits fade.";
   if (["fock", "cat"].includes(p.probe)) return "The noise of this light is not Gaussian, as the chart of one pulse shows. The limit goes by the mean of the current alone, and misses what the shape of the noise tells. More and weaker pulses do not change that.";
-  if (f.like > 0.97 && f.k && f.moves && Math.abs(f.motion?.chi * p.count) > Math.abs(f.motion?.omega)) return "Repulsion makes the phase between the wells run away before the atoms can tunnel, so they stay mostly on one side. It also bends the patch on the ball out of shape. Kalman's filter takes it for a round one, and falls behind.";
+  if (f.like > 0.97 && f.k && f.moves && stuck(f, p)) return "Repulsion makes the phase between the wells run away before the atoms can tunnel, so they stay mostly on one side. It also bends the patch on the ball out of shape. Kalman's filter takes it for a round one, and falls behind.";
   if (f.like > 0.97 && f.k && f.moves) return "The atoms tunnel while they are watched. The state swings on by itself, and the current keeps correcting it. The dashed line is only the average of the current, for there is no one Jz to fit.";
   if (f.like > 0.97 && f.k && !f.pure) return p.efficiency < 1 ? "Part of the light is lost, and with it some of what it learnt. The phase between the splits fades, so the atoms are less pure at first. Once they settle on one split there is no phase left to lose, and they are pure again." : "What the current tells makes the mixture purer. When the atoms have settled on one split, they are in a pure state.";
   if (f.like > 0.97) return f.k < 1 ? "Many weak pulses are about to go through. Each alone says next to nothing about the atoms." : "Each pulse is weak, and the two descriptions agree. The state wanders with the current and settles on one split of the atoms.";

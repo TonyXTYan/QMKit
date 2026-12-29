@@ -368,7 +368,7 @@ function joint(c, state, [x, y, w, h]) {
   const { state: blue, reading } = inks(theme);
   const { value, law } = names(p);
   const small = w < 260;
-  const [l, r, t, b] = small ? [2.5 * size, 2.6 * size, 3.1 * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
+  const [l, r, t, b] = small ? [3.1 * size, 2.6 * size, 3.1 * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
   const main = [x + l, y + t, w - l - r, h - t - b];
   const { low, high, from, to } = f.window;
   const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
@@ -475,9 +475,8 @@ function rows(c, { frame: f, theme, size }, [x, y, w, h], count) {
   const [r, t, gap, b] = [0.9 * size, 1.55 * size, 0.7 * size, 2.7 * size];
   const high = (h - t - (count - 1) * gap - b) / count;
   const boxes = Array.from({ length: count }, (_, i) => [x + l, y + t + i * (high + gap), w - l - r, high]);
-  const last = max(n, 2);
-  const X = (i) => x + l + (boxes[0][2] * (n > 1 ? i : 0.5 * (n === 1))) / max(last - 1, 1);
-  const along = n > 1 ? { from: 1, to: last, whole: true } : { from: 0.5, to: 1.5, ticks: { step: 1, major: n ? [1] : [], minor: [] } };
+  const X = (i) => x + l + (boxes[0][2] * (i + 0.5)) / max(n, 1); // half a pulse of room at each end, so that the last reading can be seen
+  const along = n > 1 ? { from: 0.5, to: n + 0.5, whole: true } : { from: 0.5, to: 1.5, ticks: { step: 1, major: n ? [1] : [], minor: [] } };
   const at = ([, top, , tall], [low, up]) => (v) => top + tall * (1 - (v - low) / (up - low));
   const done = (i, left) => box(c, theme, boxes[i], { size, bottom: { ...along, ...(i < count - 1 ? { bare: true } : { name: "pulse" }) }, left });
   if (n > 1) for (const k of f.changes) if (k) for (const [, top, , tall] of boxes) polyline(c, [[X(k - 0.5), top], [X(k - 0.5), top + tall]], theme.veil(0.35), 1, [1, 3]);
@@ -500,7 +499,7 @@ function course(c, state, where) {
   const { from, to, near: [low, top] } = f.window;
   const P = at(boxes[0], [from, to]);
   const Q = at(boxes[1], [low, top]);
-  zero(c, theme, boxes[0], { left: [from, to] });
+  if (n) zero(c, theme, boxes[0], { left: [from, to] }); // else there are words
   zero(c, theme, boxes[1], { left: [low, top] });
   if (n) {
     // Only readings of the same thing stand on one axis
@@ -563,7 +562,8 @@ function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   if (!f.curve) return math(c, "none", x + w / 2, y + h / 2, size, theme.bar, 0.5);
   const { value } = names(p);
   const beside = w > 300;
-  const side = beside ? min(w * 0.52, h - 3.4 * size) : min(w - 4 * size, h - 14.2 * size);
+  const brief = !beside && h - 14.2 * size < 0.7 * (w - 4 * size); // the numbers without the formulas
+  const side = beside ? min(w * 0.52, h - 3.4 * size) : min(w - 4 * size, h - (brief ? 9.4 : 14.2) * size);
   const main = [x + 3 * size, y + 0.7 * size, side, side];
   const far = f.fixed?.y ?? Math.ceil(max(...f.curve.middles.map(([a, b]) => Math.hypot(a, b))) + 1.6);
   const X = (v) => main[0] + (side * (v + far)) / (2 * far);
@@ -590,20 +590,20 @@ function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   box(c, theme, main, { size, bottom: { from: -far, to: far, ticks: t, name: "x" }, left: { from: -far, to: far, ticks: t, name: "y" } });
   // and the steps in numbers
   const [a, from] = beside ? [main[0] + side + 1.4 * size, main[1] + 1.2 * size] : [x + 0.6 * size, main[1] + side + 4.2 * size];
-  const line = 1.95 * size;
+  const line = (brief ? 1.7 : 1.95) * size;
   const plain_ = p.probe === "coherent" && p.coupling !== "push" && value === "y";
   const say = (k, what, colour = theme.ink) => math(c, what, a, from + k * line, size, colour);
   if (!f.line) return;
   if (f.read) say(0, [value, " ", "=", " ", number(f.last.reading)], reading);
-  say(beside ? 1.25 : 1, plain_ ? "J0=" : "J0:");
+  if (!brief) say(beside ? 1.25 : 1, plain_ ? "J0=" : "J0:");
   if (!f.read) return;
   const { guess, noise } = f.here;
   const digits = max(abs(guess), noise) >= 9.95 ? 1 : 2;
-  say(2.4, ["J0", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
+  say(brief ? 1 : 2.4, ["J0", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
   const all = f.curve.solve(f.last.reading).sort((u, v) => abs(u - guess) - abs(v - guess));
-  if (!all.length) return say(3.5, "nothing fits", theme.soft);
-  say(3.5, value === "y" ? "bent y" : "bent");
-  say(4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);
+  if (!all.length) return say(brief ? 2 : 3.5, "nothing fits", theme.soft);
+  if (!brief) say(3.5, value === "y" ? "bent y" : "bent");
+  say(brief ? 2 : 4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);
 }
 
 // --- a current ----------------------------------------------------------------------------------------------------------------------------
@@ -690,7 +690,8 @@ function populations(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   const bar = main[2] / (high - low);
   const [exact, limit] = f.chances;
   // The box ends at the tallest that there has been since the start, by thirds of a power of two, so that it does not breathe with every step.
-  const tallest = max(...f.prior, ...exact, ...limit);
+  const guess = f.k ? f.lines.kalmanSpread[f.k - 1] : 0;
+  const tallest = max(...f.prior, ...exact, ...limit, guess > 1e-9 ? min(1 / (guess * sqrt(2 * PI)), 1) : 0);
   const top = f.fixed?.chance ?? min(2 ** (Math.ceil(Math.log2(tallest * 1.04) * 2) / 2), 1.04);
   const Y = (v) => main[1] + main[3] * (1 - v / top);
   inside(c, main, () => {
