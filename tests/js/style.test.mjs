@@ -97,51 +97,64 @@ test("a demo that changes its style looks as one that had it from the start", as
 });
 
 /** The page's own part of the look, with just enough of a browser round it. */
-function visit(kept) {
+function visit(kept, light) {
   const heard = {};
   const on = (type, f) => (heard[type] ??= []).push(f);
   const meta = { content: "" };
   const storage = new Map(Object.entries(kept ?? {}));
   const told = [];
+  const device = { matches: light, addEventListener: (_, f) => { device.turn = (now) => { device.matches = now; f(); }; } };
   const page = vm.createContext({
-    document: { documentElement: { dataset: {} }, querySelector: () => meta, addEventListener: on },
+    ...(light !== undefined && { matchMedia: () => device }),
+    document: { documentElement: { dataset: {} }, querySelector: () => meta, querySelectorAll: () => [], addEventListener: on },
     addEventListener: on, CustomEvent: class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } }, dispatchEvent: (e) => told.push([e.type, e.detail]),
     localStorage: kept === null ? { getItem() { throw new Error("no storage"); }, setItem() { throw new Error("no storage"); } } : { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
   });
-  vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(dressed)[1], page);
+  vm.runInContext(/<script>([\s\S]*?)<\/script>/.exec(dressed)[1], page);
   return {
-    get theme() { return page.document.documentElement.dataset.theme; }, meta, storage, told,
-    fire: (type, e) => heard[type].forEach((f) => f(e)), press: (it = {}) => heard.click.forEach((f) => f({ target: { closest: (s) => (s === ".look" ? it : null) } })),
+    get theme() { return page.document.documentElement.dataset.theme; }, device, meta, storage, told,
+    fire: (type, e) => heard[type].forEach((f) => f(e)), pick: (value, name = "colours") => heard.change.forEach((f) => f({ target: { name, value } })),
   };
 }
 
-test("a page starts dark, wears what was picked before, and passes it on when the button is pressed", () => {
+test("a page starts as the device says, wears what was picked before, and passes on what is picked in the menu", () => {
   const first = visit({});
   assert.equal(first.theme, "dark");
-  first.press(null);
-  assert.equal(first.theme, "dark", "a press elsewhere on the page does nothing");
-  first.press();
+  first.pick("light", "area");
+  first.pick("plaid");
+  assert.equal(first.theme, "dark", "another choice on the page does nothing");
+  first.pick("light");
   assert.deepEqual([first.theme, first.meta.content, first.storage.get("qmkit-theme"), first.told], ["light", "#ffffff", "light", [["qmkit-theme", "light"]]]);
   const next = visit(Object.fromEntries(first.storage));
   assert.equal(next.theme, "light");
   assert.deepEqual(next.told, [], "nothing is drawn yet, so there is nothing to tell");
-  next.press();
-  assert.equal(next.theme, "dark", "round again");
+  next.pick("dark");
+  assert.equal(next.theme, "dark");
+  first.storage.set("qmkit-theme", "dark");
   first.fire("storage", { key: "qmkit-theme", newValue: "dark" });
   assert.equal(first.theme, "dark", "changed in another tab");
   first.storage.set("qmkit-theme", "light");
   first.fire("pageshow", { persisted: true });
   assert.equal(first.theme, "light", "and before the reader came back to this page");
   assert.equal(visit({ "qmkit-theme": "plaid" }).theme, "dark");
+  const day = visit({}, true);
+  assert.deepEqual([day.theme, day.meta.content, day.storage.size], ["light", "#ffffff", 0], "a device in light, and nothing is kept for it");
+  day.device.turn(false);
+  assert.deepEqual([day.theme, day.told], ["dark", [["qmkit-theme", "dark"]]], "night falls");
+  day.pick("light");
+  day.device.turn(false);
+  assert.deepEqual([day.theme, visit({ "qmkit-theme": "dark" }, true).theme], ["light", "dark"], "what was picked counts for more than the device");
+  day.pick("system");
+  assert.deepEqual([day.theme, day.storage.get("qmkit-theme")], ["dark", "system"], "and system goes back to the device");
   const bare = visit(null);
-  bare.press();
+  bare.pick("light");
   assert.equal(bare.theme, "light", "without storage it lasts for this page");
 });
 
 test("every page of the site has the button, and a frame goes by its address alone", () => {
-  for (const html of [grid({ xr: XR }), page(demos[0])]) {
+  for (const [html, its] of [[grid({ xr: XR }), dressed], [page(demos[0]), dressed]]) {
     assert.equal(html.split(button).length, 2);
-    assert.ok(html.indexOf(dressed) < html.indexOf("</head>") && html.includes(dressed));
+    assert.ok(html.indexOf(its) < html.indexOf("</head>") && html.includes(its));
   }
   assert.match(read("demos/gpu/index.html"), /<!-- the look -->[\s\S]*<!-- its button -->/);
   const frame = embed(demos[0], "../");
@@ -155,8 +168,8 @@ test("every page of the site has the button, and a frame goes by its address alo
 });
 
 test("the style sheets have a value for every variable they use, in every style", () => {
-  for (const [file, more] of [["demos/style.css", ""], ["tools/docs/style.css", printed]]) {
-    const css = sheet(join(root, file)) + more;
+  for (const file of ["demos/style.css"]) {
+    const css = sheet(join(root, file)) + printed;
     const used = new Set([...css.matchAll(/var\(--([\w-]+)\)/g)].map((m) => m[1]));
     const shared = [...css.matchAll(/^:root \{([^}]*)\}/gm)].map((m) => m[1]).join("");
     for (const name of Object.keys(themes)) {
@@ -182,5 +195,5 @@ test("no other file has colours or fonts of its own", () => {
       assert.doesNotMatch(line.replace(/&#\d+;|&#\$/g, ""), /(?<![\w&])#(?:[0-9a-f]{3}|[0-9a-f]{6})\b(?!-)|\brgba?\(\s*\d|sans-serif|\bmonospace\b|STIX/i, `${file}:${i + 1}`);
     });
   }
-  assert.ok(files.includes("demos/style.css") && files.includes("tools/docs/style.css"));
+  assert.ok(files.includes("demos/style.css"));
 });

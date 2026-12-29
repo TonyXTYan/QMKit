@@ -105,6 +105,9 @@ import QMKitChecks.Master
 import QMKitChecks.Matter
 import QMKitChecks.MeanStep
 import QMKitChecks.Meeting
+import QMKitChecks.Meter
+import QMKitChecks.MeterLimit
+import QMKitChecks.MeterSwap
 import QMKitChecks.Minimise
 import QMKitChecks.Minkowski
 import QMKitChecks.Mirrored

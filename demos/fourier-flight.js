@@ -259,7 +259,7 @@ function draw(c,state){
 }
 export default define({
   name:"fourier-flight", title:"Fourier flight",tab:"Fourier flight",kind:"games",shape:"full",
-  line:"Paint a quantum wave in either plane; release it and see momentum emerge.",
+  line:"Paint a wave in position or in momentum, let it fly, and see its momentum appear.",
   thumb:{from:0,to:100,seconds:6,width:700,hold:.6},still:100,
   params:{
     scene:choice("Prepare",scenes,"portrait"),

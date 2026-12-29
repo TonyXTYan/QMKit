@@ -1,6 +1,7 @@
 // Catch the electron: a wave crosses the table and spreads as it goes, and a round trap follows your pointer. Get it round the wave,
 // slow it down, squeeze as tightly as you dare, and see whether the electron is in there when the time is up.
 
+import { COLOUR } from "./kit/colour.js";
 import { STORY, define, range } from "./kit/define.js";
 import { disc, percent, polyline } from "./kit/draw.js";
 import { inTurn, scale } from "./kit/effects.js";
@@ -305,6 +306,7 @@ export default define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. The trap is a Gaussian hollow in the potential, and it moves and shrinks while the wave is in it. The edges absorb what reaches them."],
+    COLOUR,
     ["Why it bursts out", "A wave held to a width w has a spread of momentum of at least 1/2w, which costs energy. In a small hollow of width w and depth V the lowest state lies about √V/w above the floor. Once that is close to V, hardly anything holds it. Squeezing or jerking too quickly shakes it loose even earlier."],
     ["When the time is up", "Somebody looks inside the ring, whose radius is twice the trap's width. It is caught with just the chance that shows there. A catch is worth ten points at width 1, and as the inverse square of the width otherwise."],
   ],

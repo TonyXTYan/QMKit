@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 
-const VOID = ["meta", "link", "input", "br"];
+const VOID = ["meta", "link", "input", "br", "img"];
 class Style {
   setProperty(name, value) { this[name] = value; }
   get cssText() { return JSON.stringify(this); }
@@ -133,7 +133,7 @@ class Element {
 class Context {
   constructor(canvas) {
     Object.assign(this, { canvas, rects: 0, images: [], put: null, words: [] });
-    for (const f of ["transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "fill", "stroke", "clearRect", "rect", "clip", "ellipse", "translate", "rotate", "scale", "quadraticCurveTo", "setLineDash", "strokeRect"]) this[f] = () => {};
+    for (const f of ["transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "fill", "stroke", "clearRect", "rect", "clip", "ellipse", "translate", "rotate", "scale", "quadraticCurveTo", "bezierCurveTo", "setLineDash", "strokeRect"]) this[f] = () => {};
     for (const f of ["createLinearGradient", "createRadialGradient"]) this[f] = () => ({ addColorStop() {} });
   }
   setTransform(...how) { this.how = how; }
@@ -185,7 +185,9 @@ set("devicePixelRatio", 1);
 set("matchMedia", (query) => ({ matches: query.includes("reduced-motion") && process.env.QMKIT_STILL === "1" }));
 set("sessionStorage", { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } });
 set("addEventListener", (type, f) => (heard[type] ??= []).push(f));
-set("location", { hash: process.env.QMKIT_OPEN_AT ?? "", replace(hash) { go(hash, false); } });
+set("dispatchEvent", (e) => (heard[e.type] ?? []).forEach((f) => f(e)));
+set("history", { state: null, replaceState(_, __, to) { [location.pathname, location.search = ""] = to.split(/(?=\?)/); } });
+set("location", { pathname: "/", search: "", hash: process.env.QMKIT_OPEN_AT ?? "", replace(hash) { go(hash, false); } });
 set("scrollY", 0);
 set("scrollTo", (x, y) => (globalThis.scrollY = y));
 set("Worker", undefined);

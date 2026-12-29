@@ -31,7 +31,7 @@ export default define({
   tab: "Quantum fluid",
   kind: "research",
   line: "Stir a flat box of rubidium, take its sound out and keep the vortices.",
-  model: "One wave for all the atoms, by the Gross–Pitaevskii equation in a plane. It has no atoms outside the condensate and no correlations between atoms.",
+  model: "One wave for all the atoms, by the Gross–Pitaevskii equation in a plane. It leaves out atoms outside the condensate, and correlations between atoms.",
   shape: "desk",
   thumb: { from: 0, to: 24, seconds: 6, width: 680 },
   groups: [["fluid", "Fluid"], ["stir", "Stir"], ["loop", "Loop"], ["camera", "Camera"], ["view", "View"]],

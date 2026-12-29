@@ -1,5 +1,6 @@
 // The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
 
+import { COLOUR } from "../kit/colour.js";
 import { STORY, choice, define, onGrid, range } from "../kit/define.js";
 import { count, percent, polyline } from "../kit/draw.js";
 import { canvas, surface } from "../kit/pictures.js";
@@ -135,7 +136,7 @@ export const doubleSlit = slits(false, {
       ? [["From the wall to the screen", (SLITS.screen - SLITS.wall[1]).toFixed(1)], ["Talbot length, 2d²/λ", ((2 * separation ** 2) / wave).toFixed(1)]]
       : [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
   }),
-  notes: [UNITS, METHOD, HEIGHT, DETECTIONS],
+  notes: [UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS],
 });
 
 export const aharonovBohm = slits(true, {
@@ -171,7 +172,7 @@ export const aharonovBohm = slits(true, {
     ],
   }),
   notes: [
-    UNITS, METHOD, HEIGHT, DETECTIONS,
+    UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS,
     ["The coil", "The electron's vector potential is in the equation, and the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb."],
     ["Colour and gauge", "The colour of ψ depends on the choice of gauge, here the symmetric one. Its brightness and the dots do not."],
   ],
