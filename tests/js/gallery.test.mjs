@@ -19,7 +19,9 @@ import { knows } from "../../demos/kit/known.js";
 import { serve } from "../../demos/kit/worker.js";
 import { open as byName } from "../../demos/open.js";
 import { ahead } from "../../tools/ahead.mjs";
-import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
+import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, recorded } from "../../tools/pages.mjs";
+import { known } from "../../tools/pages/parts.mjs";
+import { changed } from "../../tools/pages/take.mjs";
 import { fresh } from "../../tools/fresh.mjs";
 import { stripComments } from "../../tools/strip_comments.mjs";
 import { parse as parseJS } from "../../tools/vendor/acorn.mjs";
@@ -28,7 +30,7 @@ import { guideOf } from "../../tools/guides.mjs";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 const NAMES = Object.keys(KINDS).flatMap((kind) => demos.filter((demo) => demo.kind === kind)).map((demo) => demo.name); // as on the site
-const CARDS = Object.keys(KINDS).flatMap((kind) => [...demos, ...PAGES].filter((it) => it.kind === kind)).map((it) => it.name); // with the pages that are not demos
+const CARDS = [...demos, ...PAGES].map((it) => it.name); // with the pages that are not demos
 const views = new Map(); // the one that is open
 /** Goes to a demo's page, as following a link does: everything of the page before is gone. */
 const open = (name) => {
@@ -78,10 +80,9 @@ test("every demo's page runs its own demo and no other, with its title, notes an
     assert.equal(document.querySelectorAll(".columns h3").length, demo.notes.length);
     const skip = document.querySelector(".skip");
     assert.ok($(skip.attributes.href.slice(1)).querySelectorAll(".demo").length === 1 && skip === document.querySelectorAll("a")[0], "the first key press can pass the links to the other demos");
-    const links = document.querySelectorAll(".tabs a");
-    assert.deepEqual(links.map((e) => e.attributes.href), ["../", ...NAMES.map((name) => `../${name}/`)]);
-    assert.deepEqual(links.filter((e) => e.attributes["aria-current"]).map((e) => e.attributes.href), [`../${demo.name}/`]);
-    assert.ok(links[0].parentElement.scrollLeft > 0, "the row is moved to show where you are");
+    assert.deepEqual(document.querySelectorAll(".labbar a").map((e) => e.attributes.href), ["../"], "one way back, to all labs");
+    const related = document.querySelectorAll(".related .card").map((e) => e.attributes.href);
+    assert.ok(related.length && !related.includes(`../${demo.name}/`) && related.every((to) => NAMES.includes(to.slice(3, -1))), `${demo.name}: ${related}`);
     settle([section(demo.name)]);
     await run(3);
     assert.equal(observers.length, 1);
@@ -482,9 +483,9 @@ test("the scene from above fits its canvas and keeps its proportions, either way
 });
 
 // --- the grid, the build and the old addresses ----------------------------------------------------------------------------------
-test("the grid has every demo once, in order, with a picture, a line that fits and its page's address", () => {
+test("the grid has every demo once, with a picture, a line that fits and its page's address", () => {
   const html = grid();
-  assert.deepEqual([...html.matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), CARDS.map((name) => `${name}/`));
+  assert.deepEqual([...html.matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]).sort(), CARDS.map((name) => `${name}/`).sort());
   assert.equal(html.match(/<img /g).length, CARDS.length);
   for (const demo of [...demos, ...PAGES]) {
     assert.match(demo.name, /^[a-z][a-z0-9-]*$/, "a name is an address");
@@ -495,18 +496,33 @@ test("the grid has every demo once, in order, with a picture, a line that fits a
 
 /** A demo with only what it must have. */
 const bare = (more) => define({ name: "bare", title: "Bare", params: { a: choice("A", [[1, "one"]], 1) }, clock: {}, simulate() {}, pictures: { stage() {} }, ...more });
-test("the grid has a part for each kind that has a demo, and a link to it with the right number", () => {
-  const seen = (html) => [...html.matchAll(/<section id="(.*?)">([\s\S]*?)<\/section>/g)].map(([, id, its]) => [id, its.match(/class="card"/g).length]);
-  const links = (html) => [...html.matchAll(/<a href="#(.*?)">.*? <span>(\d+)<\/span>/g)].map(([, id, n]) => [id, Number(n)]);
-  const now = seen(grid());
-  assert.deepEqual(now, Object.keys(KINDS).map((kind) => [kind, [...demos, ...PAGES].filter((d) => d.kind === kind).length]).filter(([, n]) => n));
-  assert.deepEqual(links(grid()), now);
-  assert.deepEqual(parts().find(([kind]) => kind === "games")[3].map((d) => d.name), ["sandbox", "laser", "laser-amplifier", "universe", "eigenstates", "fourier-flight", "bowling", "golf", "galton", "sculptor", "catch", "cooling-arcade", "interferometer", "stirap-courier", "topological-conveyor", "noughts", "starlight", "periodic", "pool", "gate-noughts", "density-matrix", "number-states"]);
-  // One more of a kind appears at the end of its part, wherever it stands in the list, and a part is there from its first demo on.
-  const tool = bare({ kind: "utilities" });
-  for (const html of [grid({ all: [tool] }), grid({ all: [tool, find("bowling")] })]) assert.deepEqual(seen(html).at(-1), ["utilities", 1]);
-  assert.deepEqual(links(grid({ all: [tool] })), [["utilities", 1]]);
-  assert.doesNotMatch(grid({ all: [find("bell")] }), /[Uu]tilities/, "nothing is said of a part with no demo");
+test("the grid has a part for each area of physics that has a demo, and a demo that no list knows yet stands at its end", () => {
+  const seen = (html) => [...html.matchAll(/<section id="(.*?)" data-group>([\s\S]*?)<\/section>/g)].map(([, id, its]) => [id, its.match(/class="card"/g).length]);
+  assert.deepEqual(seen(grid()).map(([id]) => id), ["waves", "foundations", "qubits-and-information", "light-and-atoms", "atoms", "cold-atoms", "lattices", "fields-and-symmetry", "methods"]);
+  assert.deepEqual(seen(grid({ all: [bare(), ...demos] })).at(-1), ["more-labs", 1]);
+  const names = [...CARDS, ...XR.scenes.map((d) => `xr/${d.name}`)];
+  assert.deepEqual(names.filter((name) => !known("QMKit").includes(name)), [], "every lab has its area, level and tags: tools/pages/labs.json");
+  assert.deepEqual(known("QMKit").filter((name) => !names.includes(name)), [], "and nothing is listed that isn't there");
+});
+
+test("the shared parts of the pages are those of the commit that they were taken from", () => assert.deepEqual(changed(), []));
+
+test("a link to a lab opens it as it was, and gives way once something is changed", async () => {
+  let link = null;
+  addEventListener("lab-ready", (e) => (link = e.detail.link));
+  parse(page(find("double-slit")));
+  Object.assign(location, { pathname: "/demo/double-slit/", search: "?separation=8&time=0.4&seed=7&theme=light&nothing=here" });
+  const view = place(find("double-slit"), document.querySelector(".demo"));
+  settle([document.querySelector(".demo")]);
+  await run(20, () => view.seed !== null);
+  assert.equal(view.params.separation, 8);
+  assert.equal(view.seed, 7);
+  assert.match(link(), /^separation=8&.*seed=7/);
+  view.set({ separation: 5 });
+  settle([document.querySelector(".demo")]);
+  await run(20, () => !location.search);
+  assert.equal(location.search, "", "or a reload would bring back what the link had");
+  view.destroy();
 });
 
 test("a kind is one of those there are, educational by itself, and never the old address of a demo", () => {
@@ -628,8 +644,10 @@ test("without a front page, the grid stands beside its demos", { skip: process.p
   }
 });
 
-test("a link to another page of the site stands after the parts", () => {
-  assert.match(grid({ links: [["docs/", "Documentation"]] }), /<\/span><\/a>\n<a class="link" href="docs\/">Documentation<\/a>\n<\/nav>/);
+test("a link to another page of the site stands at the top and at the bottom", () => {
+  const html = grid({ links: [["docs/", "Documentation"]] });
+  assert.match(html, /<a class="link" href="docs\/">Documentation<\/a><\/nav>/);
+  assert.match(html, /<footer class="kits">[\s\S]*<a href="docs\/">Documentation<\/a>/);
 });
 
 const MARK = /\?v=\w{10}$/;
@@ -762,8 +780,8 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     }
     // The grid is the front page, its addresses all lead under demo/, and every demo leads back to it.
     const read = (file) => readFileSync(join(site, file), "utf8");
-    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]),
-      [...CARDS.map((name) => `demo/${name}/`), ...XR.scenes.map(({ name }) => `xr/${name}/`)]);
+    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]).sort(),
+      [...CARDS.map((name) => `demo/${name}/`), ...XR.scenes.map(({ name }) => `xr/${name}/`)].sort());
     assert.match(read("demo/bell/index.html"), /<a href="\.\.\/\.\.\/docs\/settings\/#bell">/);
     assert.match(read("docs/settings/index.html"), /id="bell"/);
     assert.doesNotMatch(read("embed/bell/index.html"), /https?:/, "a frame asks nothing of any other site");

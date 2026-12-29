@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { KINDS, STORY } from "../demos/kit/define.js";
+import { STORY } from "../demos/kit/define.js";
 import { demos } from "../demos/all.js";
 import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
@@ -19,6 +19,7 @@ import { ahead } from "./ahead.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
+import { bar, barScript, css as shared, dress, finder, foot, list, listScript, related } from "./pages/parts.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
 export const LINKS = [["docs/", "Documentation"]];
@@ -35,14 +36,10 @@ export const failed = (title) => `<p class="use failed" role="alert" hidden>${sa
 export const FAILED = `onerror="document.querySelector('.failed').hidden = false"`;
 export const recorded = (demo) => ["mp4", "webp"].every((end) => existsSync(join(thumbs, `${demo.name}.${end}`)));
 
-/** The parts of the grid that have a demo in them: `[id, heading, sentence, demos]`. */
-export const parts = (all = demos) => Object.entries(KINDS)
-  .map(([kind, [heading, words]]) => [kind, heading, words, all.filter((d) => d.kind === kind)])
-  .filter(([, , , its]) => its.length);
-const ordered = parts().flatMap(([, , , its]) => its);
+const CODE = ["https://github.com/TonyXTYan/QMKit", "Code"];
 
 const head = ({ title, description, up = "", more = "" }) => `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" ${dress("QMKit")}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -64,13 +61,7 @@ const read = (demo, docs) => {
 export const page = (demo, home = "../", docs = "") => `${head({ title: `${demo.title} · QMKit labs`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
 <a class="skip" href="#demo">Skip to the lab</a>
-<div class="head">
-<nav class="tabs" aria-label="Labs">
-<a class="all" href="${home}">All labs</a>
-${ordered.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page"' : ""}>${safe(d.tab ?? d.title)}</a>`).join("\n")}
-</nav>
-${button}
-</div>
+${bar({ kit: "QMKit", home, look: button })}
 
 <main id="demo" tabindex="-1">
 <section class="demo"></section>
@@ -82,8 +73,11 @@ ${demo.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)
 </div>
 </section>
 ` : ""}</main>
+${related({ kit: "QMKit", name: demo.name, card: (name) => card(everything.find((d) => keyOf(d) === name), "../", docs ? "../../xr/" : null) })}
+${foot({ kit: "QMKit", links: [...(docs ? [[docs, "Documentation"]] : []), CODE] })}
 <noscript><p class="top">${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
 
+${barScript()}
 <script type="module" src="../main.js" ${FAILED}></script>
 </body>
 </html>
@@ -129,14 +123,21 @@ const wheel = () => {
 /** The scenes for a headset, which are pages of their own: tools/build_xr.sh. Their part of the front page is like the demos' parts. */
 export const XR = { kind: "webxr", heading: "WebXR Experience", words: "Stand inside a wavefunction and take hold of it, on Apple Vision Pro or another headset. Without one, each is an ordinary 3D view.", at: "xr/", scenes };
 
-const card = (d, at) => {
+/** Every card there is: the demos, the pages beside them and the scenes. A scene may have the name of a demo, so the shared lists call it xr/bell. */
+const everything = [...demos, ...PAGES, ...scenes];
+const keyOf = (d) => (scenes.includes(d) ? `xr/${d.name}` : d.name);
+/** `at` is the way to the demos, and `xr` the one to the scenes, where the site has them. */
+const card = (d, demosAt, xr) => {
+  if (scenes.includes(d) && xr === null) return "";
+  const at = scenes.includes(d) ? xr : demosAt;
   const still = (end) => `<img src="${at}thumbs/${d.name}.${end}" width="1024" height="640" alt="" loading="lazy" decoding="async">`;
   const picture = scenes.includes(d) || recorded(d) ? `${still("webp")}<video src="${at}thumbs/${d.name}.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>` : still("svg");
-  return `<li><a class="card" href="${at}${d.name}/"><span class="picture">${picture}</span>
-<h3>${safe(d.title)}</h3><p>${safe(lineOf(d))}</p>${d.model ? `<p class="model"><b>Model:</b> ${safe(d.model)}</p>` : ""}</a></li>`;
+  return `<a class="card" href="${at}${d.name}/"><span class="picture">${picture}</span>
+<h3>${safe(d.title)}${scenes.includes(d) ? ' <span class="for">for a headset</span>' : ""}</h3><p>${safe(lineOf(d))}</p>${d.model ? `<p class="model"><b>Model:</b> ${safe(d.model)}</p>` : ""}</a>`;
 };
 
-/** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo:
+const shown = (all, xr) => [...all, ...(xr?.scenes ?? [])].map(keyOf);
+/** The grid, in areas of physics, with a search and filters: tools/pages/. It runs no demo:
  *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, `links` are LINKS, and `xr` is XR. */
 export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = null } = {}) => `${head({
   title: "QMKit: quantum mechanics labs, live in your browser",
@@ -157,30 +158,13 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 <button class="motion" type="button" hidden>Pause the pictures</button>
 </header>
 
-<div class="head">
-<nav class="kinds" aria-label="QMKit">
-${parts(all).map(([kind, heading, , its]) => `<a href="#${kind}">${safe(heading)} <span>${its.length}</span></a>`).join("\n")}${xr ? `\n<a href="#${xr.kind}">${safe(xr.heading)} <span>${xr.scenes.length}</span></a>` : ""}${links.map(([to, words]) => `\n<a class="link" href="${to}">${safe(words)}</a>`).join("")}
-</nav>
-${button}
-</div>
+${finder({ kit: "QMKit", names: shown(all, xr), links, look: button })}
 
 <main>
-${parts(all).map(([kind, heading, words, its]) => `<section id="${kind}">
-<h2>${safe(heading)}</h2>
-<p>${safe(words)}</p>
-<ul class="grid">
-${its.map((d) => card(d, at)).join("\n")}
-</ul>
-</section>`).join("\n")}${xr ? `
-<section id="${xr.kind}">
-<h2>${safe(xr.heading)}</h2>
-<p>${safe(xr.words)}</p>
-<ul class="grid">
-${xr.scenes.map((s) => card(s, xr.at)).join("\n")}
-</ul>
-</section>` : ""}
+${list({ kit: "QMKit", names: shown(all, xr), card: (name) => card([...all, ...(xr?.scenes ?? [])].find((d) => keyOf(d) === name), at, xr?.at ?? null) })}
 </main>
 
+${listScript()}
 <script>
 // A picture is fetched and plays only while it is on screen, over a still of itself that stays where a browser will not play it.
 // Someone who asked their system for less motion gets the stills. The button is for everyone else, or to change that.
@@ -213,6 +197,7 @@ ${xr.scenes.map((s) => card(s, xr.at)).join("\n")}
   button.hidden = !videos.length;
 }
 </script>
+${foot({ kit: "QMKit", links: [...links, CODE] })}
 </body>
 </html>
 `;
@@ -245,7 +230,7 @@ export function write(out, old, front) {
     writeFileSync(join(folder, file), text);
   };
   const home = front ?? out;
-  put("style.css", sheet(join(dirname(thumbs), "style.css")));
+  put("style.css", `${sheet(join(dirname(thumbs), "style.css"))}\n${shared()}`);
   const embeds = front ? join(front, "embed") : null;
   if (front) {
     put("index.html", grid({ at: way(front, out), links: LINKS, xr: XR }), front);

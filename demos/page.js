@@ -2,6 +2,8 @@
 // nothing of this page, and this file knows nothing about any one demo. The rest of the page is there already, from tools/pages.mjs.
 
 import { movable } from "./apart.js";
+import { asLink } from "./kit/advanced.js";
+import { read } from "./kit/given.js";
 import { mount } from "./kit/mount.js";
 import { panel } from "./kit/panel.js";
 
@@ -50,8 +52,11 @@ export function place(demo, section) {
   const options = { theme: document.documentElement?.dataset.theme, buttons: !demo.bare, watch: section, hint: loud, ...(loud && { sound: true }) };
   let view;
   const { [demo.sound?.setting]: was, ...before } = store.read(name); // a sound of the demo's own goes by the tab too
+  // A link to a lab as somebody set it up wins over what this tab has kept. The style stays the reader's own.
+  const { theme, sound, params, ...linked } = read(demo, globalThis.location?.search ?? "").options;
+  const given = Object.keys(params).length > 0 || Object.keys(linked).length > 0;
   try {
-    view = mount(stage, demo, { ...options, params: before });
+    view = mount(stage, demo, { ...options, ...linked, params: given ? params : before });
   } catch {
     stage.replaceChildren(); // settings kept from another version of the page
     view = mount(stage, demo, options);
@@ -72,15 +77,13 @@ export function place(demo, section) {
   more.addEventListener("toggle", () => store.write("/advanced", { open: more.open }));
   // Whatever changed them: a control, a preset, or something of the demo's own.
   let kept = view.params;
+  let link = given;
   view.on("frame", () => {
-    if (view.params !== kept) store.write(name, (kept = view.params));
+    if (view.params === kept) return;
+    store.write(name, (kept = view.params));
+    if (link) history.replaceState(history.state, "", location.pathname); // or a reload would bring back what the link had
+    link = false;
   });
-
-  // The row of demos scrolls sideways where it does not fit. Bring this one to its middle.
-  const here = document.querySelector('.tabs [aria-current="page"]');
-  if (here) {
-    const row = here.parentElement;
-    row.scrollLeft = here.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
-  }
+  dispatchEvent(new CustomEvent("lab-ready", { detail: { link: () => asLink(view) } })); // for the bar over the lab: tools/pages/lab.js
   return view;
 }

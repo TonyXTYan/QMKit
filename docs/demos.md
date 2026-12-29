@@ -216,7 +216,7 @@ found without a line anywhere else, and a second file of its own, if it needs on
 
 | Part | |
 |---|---|
-| `name`, `title` | `name` is its address, `demo/<name>/`, and its TeXCast component, so it stays once it is public. `tab` is a shorter title for the row of links |
+| `name`, `title` | `name` is its address, `demo/<name>/`, and its TeXCast component, so it stays once it is public. `tab` is a shorter title, for places with little room |
 | `line` | what it shows, in one sentence of at most 90 letters, for its card |
 | `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"`, `"research"` or `"utilities"`. A part shows once it has a lab. `KINDS` in `kit/define.js` has their headings |
 | `model` | for a lab of the kind `"research"`: which model it solves and what that leaves out, in a sentence or two, for its card and its page. Such a lab is on a question from the research literature that has no ready formula, in real units, and among its `notes` are "Checks" and "Where it stops being right" |

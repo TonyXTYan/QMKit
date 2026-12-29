@@ -62257,7 +62257,7 @@ function match(c, { frame, params: p, theme }, box) {
   if (!arrows) return;
   // The wave vectors, end to end. Their difference is far too small to see, so it is drawn as large as its phase
   const line = [top + 8, top + 22];
-  const [from, to] = [x + 6, x + w - 34];
+  const [from, to] = [x + 6, x + w - 52];
   const gap = max(-26, min(26, told.lag * 3));
   const arrow = (a, b, v, colour) => {
     polyline(c, [[a, v], [b, v]], colour, 2.4);
@@ -76128,6 +76128,8 @@ const pairs = (view) => [
   ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];
+/** What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. */
+const asLink = (view) => pairs(view).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
 function asFrame(view) {
   const all = [...pairs(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
@@ -76278,7 +76280,7 @@ function advanced(view, parent) {
   if (own.some(([name, p]) => view.params[name] !== p.value)) it.open = true;
   return it;
 }
-return { SPEEDS, form, asFrame, asPage, asSlide, parse, part, advanced };
+return { SPEEDS, form, asLink, asFrame, asPage, asSlide, parse, part, advanced };
 })();
 
 // demos/kit/saving.js
