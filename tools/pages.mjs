@@ -19,7 +19,8 @@ import { ahead } from "./ahead.mjs";
 import { labels } from "./courses.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
-import { asked, button, dressed, fonts, sheet } from "./look.mjs";
+import { asked, button, dressed, dressedLab, fonts, sheet } from "./look.mjs";
+import { changes } from "./pages/dates.mjs";
 import { abstract, bar, barScript, checks, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
 
@@ -40,14 +41,14 @@ export const recorded = (demo) => ["mp4", "webp"].every((end) => existsSync(join
 
 const CODE = ["https://github.com/TonyXTYan/QMKit", "Code"];
 
-const head = ({ title, description, up = "", more = "" }) => `<!DOCTYPE html>
+const head = ({ title, description, up = "", more = "", lab = false }) => `<!DOCTYPE html>
 <html lang="en" ${dress("QMKit")}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${safe(title)}</title>
 <meta name="description" content="${safe(description)}">
-${more}${dressed}
+${more}${lab ? dressedLab : dressed}
 ${fonts()}
 <link rel="stylesheet" href="${up}style.css">
 </head>
@@ -64,7 +65,7 @@ export const reading = (demo, docs) => {
 };
 /** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. `home` is the way to the
  *  grid, and `docs` the one to the documentation, where the site has it: to the part about this demo, and to its settings. */
-export const page = (demo, home = "../", docs = "") => `${head({ title: `${demo.title} · QMKit labs`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
+export const page = (demo, home = "../", docs = "") => `${head({ title: `${demo.title} · QMKit labs`, description: lineOf(demo), up: "../", lab: true })}<body data-demo="${demo.name}">
 
 <a class="skip" href="#demo">Skip to the lab</a>
 ${bar({ kit: "QMKit", read: reading(demo, docs), home, look: button })}
@@ -137,6 +138,8 @@ const card = (d, demosAt, xr) => {
  *  or give intro() below another `film` and `still`, 16 by 9. */
 const FILM = { lab: "hydrogen", label: "An orbital of the hydrogen atom, turning slowly, without sound." };
 
+/** When each was last changed, by the history of its own file. */
+const dates = changes({ root: join(dirname(thumbs), ".."), files: Object.fromEntries([...demos.map(({ name }) => [name, [`demos/${name}.js`]]), ...PAGES.map(({ name }) => [name, [`demos/${name}`]]), ...scenes.map(({ name }) => [`xr/${name}`, [`xr/${name}.js`]])]) });
 const shown = (all, xr) => [...all, ...(xr?.scenes ?? [])].map(keyOf);
 /** The grid, in areas of physics, with a search and filters: tools/pages/. It runs no demo:
  *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, `links` are LINKS, and `xr` is XR. */
@@ -161,10 +164,10 @@ ${checks("QMKit")}
 ${intro({ film: `${at}thumbs/${FILM.lab}.mp4`, still: `${at}thumbs/${FILM.lab}.webp`, label: FILM.label, more: { to: `${at}${FILM.lab}/`, words: "Play with it" } })}
 </header>
 
-${finder({ kit: "QMKit", names: shown(all, xr), links, look: button })}
+${finder({ kit: "QMKit", names: shown(all, xr), links, look: button, dates })}
 
 <main>
-${list({ kit: "QMKit", names: shown(all, xr), labels, card: (name) => card([...all, ...(xr?.scenes ?? [])].find((d) => keyOf(d) === name), at, xr?.at ?? null) })}
+${list({ kit: "QMKit", names: shown(all, xr), labels, card: (name) => card([...all, ...(xr?.scenes ?? [])].find((d) => keyOf(d) === name), at, xr?.at ?? null), dates })}
 </main>
 
 ${listScript()}
@@ -261,7 +264,7 @@ export function write(out, old, front) {
   }
   for (const { name } of PAGES) {
     const text = readFileSync(join(dirname(thumbs), name, "index.html"), "utf8");
-    put(`${name}/index.html`, text.replace("<!-- the look -->", `${dressed}\n${fonts()}`).replace("<!-- its button -->", button).replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
+    put(`${name}/index.html`, text.replace("<!-- the look -->", `${dressedLab}\n${fonts()}`).replace("<!-- its button -->", button).replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
   }
   if (old) put("index.html", forward(way(old, home), way(old, out)), old);
   fresh(out, front ? [join(front, "index.html"), ...demos.map(({ name }) => join(embeds, name, "index.html"))] : []);

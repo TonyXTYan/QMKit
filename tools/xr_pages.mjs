@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { scenes } from "../xr/all.js";
 import { ahead } from "./ahead.mjs";
 import { fresh } from "./fresh.mjs";
-import { button, dressed, fonts, sheet } from "./look.mjs";
+import { button, dressedLab, fonts, sheet } from "./look.mjs";
 import { FAILED, failed } from "./pages.mjs";
 
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -21,7 +21,7 @@ const page = (scene) => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${safe(scene.title)} in WebXR · QMKit</title>
 <meta name="description" content="${safe(scene.line)}">
-${dressed}
+${dressedLab}
 ${fonts()}
 <link rel="stylesheet" href="../demo/style.css">
 <link rel="stylesheet" href="../style.css">

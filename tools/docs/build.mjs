@@ -19,7 +19,9 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, wri
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fresh } from "../fresh.mjs";
-import { button, dressed, fonts, printed, sheet } from "../look.mjs";
+import { button, dressed, fonts, printed } from "../look.mjs";
+import { docBar, docsCss, docsScript } from "../pages/docs.mjs";
+import { dress, foot } from "../pages/parts.mjs";
 import { Marked } from "marked";
 import temml from "temml";
 import { LIST, list } from "./settings.mjs";
@@ -328,7 +330,7 @@ export const html = (page) => {
   const up = page.slug ? "../" : "";
   const parts = page.headings.filter((h) => h.depth === 2);
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" ${dress("QMKit")}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -347,7 +349,7 @@ ${MOVED[page.slug] ? `<script>
 ` : ""}</head>
 <body>
 <a class="skip" href="#text">Skip to the text</a>
-<header><a class="home" href="${up}../">QMKit</a><a href="${up || "./"}">Documentation</a><a href="${up}../">Labs</a><a href="${REPO}">GitHub</a>${button}</header>
+${docBar({ kit: "QMKit", up, code: REPO, look: button })}
 <div class="page">
 <details class="menu" open><summary>All pages</summary><nav aria-label="Pages">
 ${menu(page.slug)}
@@ -359,6 +361,7 @@ ${around(page)}
 <footer><a href="${REPO}/blob/main/${page.file}">This page's source</a>, or <a href="${up}${mdOf(page)}">as Markdown</a> for a program to read. MIT licence. A mistake here? <a href="${REPO}/issues">Tell us on GitHub</a>.</footer>
 </main>
 </div>
+${foot({ kit: "QMKit", links: [[up || "./", "Documentation"], [REPO, "Code"]] })}
 <script src="${up}page.js"></script>
 </body>
 </html>
@@ -382,8 +385,8 @@ export function write(out) {
     writeFileSync(join(out, mdOf(page)), markdown(page));
   }
   writeFileSync(join(out, "llms.txt"), llms(all));
-  writeFileSync(join(out, "style.css"), sheet(join(root, "tools/docs/style.css")) + printed);
-  cpSync(join(root, "tools/docs/page.js"), join(out, "page.js"));
+  writeFileSync(join(out, "style.css"), docsCss() + printed);
+  writeFileSync(join(out, "page.js"), docsScript());
   cpSync(join(root, "docs/figures"), join(out, "figures"), { recursive: true });
   cpSync(join(root, "dist/qmkit-demos.js"), join(out, "qmkit-demos.js"));
   fresh(out);
