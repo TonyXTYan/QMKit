@@ -1,6 +1,7 @@
 // Mini golf with a wave: a putt sends it round, over and through what stands on the green, and the cup soaks up what reaches it. When
 // the wave has run its time somebody looks. Either the ball is in the cup, or it lies where it was found and is putted from there.
 
+import { COLOUR } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { disc, percent, polyline } from "./kit/draw.js";
 import { inTurn } from "./kit/effects.js";
@@ -369,6 +370,7 @@ export default define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
+    COLOUR,
     ["The cup", "The cup is a detector: a round spot of radius 1.4, unless you change it, that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
     ["Finding the ball", "If the cup is empty, the ball is found at one place, drawn from what is left of |ψ|², to within 0.6 units. The game then holds it still there, as a fresh wave of the width you chose. A real particle would need to be caught and cooled first."],
     ["Width of the ball", "A narrow ball has a wide spread of momentum, so it runs apart faster. A wide one keeps together longer but fits through less."],

@@ -68,3 +68,11 @@ const wide = matchMedia("(min-width: 861px)");
 const fit = () => { menu.open = wide.matches; };
 wide.addEventListener("change", fit);
 fit();
+
+// A lab that is on a page starts when the reader opens it, and stops when it is closed again.
+for (const trial of document.querySelectorAll(".trial details")) {
+  trial.addEventListener("toggle", () => {
+    if (trial.open) trial.append(trial.querySelector("template").content.cloneNode(true));
+    else trial.querySelector("iframe")?.remove();
+  });
+}

@@ -7388,7 +7388,10 @@ function css(linear, gain = 1) {
   };
   return `rgb(${f(linear[0])} ${f(linear[1])} ${f(linear[2])})`;
 }
-return { GLSL_COLOUR, phaseColour, css };
+
+/** For the notes of a lab that draws a wave this way. */
+const COLOUR = ["Colour", "Colour is the phase of ψ, and brightness its size. The colours run once round the wheel as the phase turns by 2π, so stripes that lie closer together mean a shorter wavelength."];
+return { GLSL_COLOUR, phaseColour, css, COLOUR };
 })();
 
 // demos/kit/gathered.js
@@ -12812,6 +12815,7 @@ const it_ = define({
   notes: [
     ["Units", "Lengths are in lattice periods d and energies in recoil energies E_R = π²ħ²/2md². The Bloch period is h/Fd and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, Fd/h is 575 Hz."],
     ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away. Atoms that push each other apart, if there are any, do so in the mean field: each feels the average density."],
+    ["Colour", "Colour is the phase of ψ, and brightness its size."],
     ["The formula", "Landau and Zener give the share that crosses as e to the power −Δ²md/4ħ²F, with Δ the gap. It takes the bands as two straight lines that would cross, which suits weak lattices best. From the second round on, the parts in different bands can meet again and interfere, so later rounds need not repeat the first."],
   ],
 });
@@ -13687,6 +13691,7 @@ return { soft, toSegment, normal, Table, count };
 const m_demos_tunnelling_js = (() => {
 // A wavepacket meets a wall, two walls or a pillar.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { percent } = m_demos_kit_draw_js;
 const { surface } = m_demos_kit_pictures_js;
@@ -13778,7 +13783,7 @@ const it_ = define({
     };
   },
   words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
-  notes: [UNITS, METHOD, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
+  notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
 });
 return { default: it_, UNITS, METHOD, HEIGHT, box, slab, ring };
 })();
@@ -13788,6 +13793,7 @@ const m_demos_bowling_js = (() => {
 // Bowling with a wave: it rolls down the lane at ten pins, goes round and between them all at once, and then one of them is asked
 // whether it was hit. The simulation first, then the picture.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { percent, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
@@ -14324,6 +14330,7 @@ const bowling = define({
     ["What is quantum here", "The ball, up to its first touch. Its wave obeys the Schrödinger equation in two dimensions on 32,768 points, and each pin and each gutter soaks up what reaches it, as a detector does. The draw from those chances is the measurement. Asking the pins at once instead of at the end would change no chance."],
     ["Where the game takes a liberty", "A particle that light would not topple anything. After the touch the ball is an ordinary one of 4.3 pin masses, at the place and in the direction in which the wave flowed into that pin, and ball and pins are discs that slide and bounce. A falling pin reaches further than its foot."],
     ["Narrow here, wide there", "The wave is thrown like a focused beam: narrowest at the head pin, and wider before it by the usual law of a Gaussian packet. The setting is the width there, as the standard deviation of |ψ|²."],
+    COLOUR,
     ["Spin", "The ball has spin ½ on a lane with a magnetic gradient, so spin up is pushed left and spin down right, as in a Stern–Gerlach magnet. Both at once is two waves that do not interfere, because the spin tells them apart. Where they overlap, the picture shows the size of both in the colour of the larger."],
     ["The lane", "Pins stand 3 units apart, as real ones stand 12 inches, and the lane is as wide as a real one beside them but much shorter. The ball is small enough to pass between two pins. Scores follow the usual rules."],
   ],
@@ -16907,6 +16914,7 @@ const m_demos_catch_js = (() => {
 // Catch the electron: a wave crosses the table and spreads as it goes, and a round trap follows your pointer. Get it round the wave,
 // slow it down, squeeze as tightly as you dare, and see whether the electron is in there when the time is up.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, define, range } = m_demos_kit_define_js;
 const { disc, percent, polyline } = m_demos_kit_draw_js;
 const { inTurn, scale } = m_demos_kit_effects_js;
@@ -17211,6 +17219,7 @@ const it_ = define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. The trap is a Gaussian hollow in the potential, and it moves and shrinks while the wave is in it. The edges absorb what reaches them."],
+    COLOUR,
     ["Why it bursts out", "A wave held to a width w has a spread of momentum of at least 1/2w, which costs energy. In a small hollow of width w and depth V the lowest state lies about √V/w above the floor. Once that is close to V, hardly anything holds it. Squeezing or jerking too quickly shakes it loose even earlier."],
     ["When the time is up", "Somebody looks inside the ring, whose radius is twice the trap's width. It is caught with just the chance that shows there. A catch is worth ten points at width 1, and as the inverse square of the width otherwise."],
   ],
@@ -23662,6 +23671,3940 @@ function best(c, { frame: { curve, settles, best: at }, params, theme, w, h }) {
 return { default: it_, STEPS, watched, settled, RANGE, bestStrength, momentsOf, Watching };
 })();
 
+// demos/parts/meter.js
+const m_demos_parts_meter_js = (() => {
+// Two wells of atoms, read by light. ħ = 1.
+//
+// N atoms share two modes, so together they are a spin j = N/2: Jz = (n_left − n_right)/2, with values m = j … −j from the first index to the last. Light is one mode b with
+// x = (b + b†)/√2 and y = (b − b†)/(i√2), so that the vacuum has a variance of 1/2 in both. A pulse meets the atoms, U = exp(−iHt), and then a detector reads it. Everything
+// here follows from one table, Ψ(m, q): the amplitude to find the atoms at m and the detector at q.
+//
+// The light is written down as a wave along q, and not in number states with a cutoff, so a bright pulse loses nothing. Only the exchange of quanta needs number states.
+// docs/measurement.md derives what is used here.
+
+const { qm } = m_demos_kit_qm_js;
+const { levelsAt, oscillator, spinState } = m_demos_parts_phase_space_js;
+
+const { PI, SQRT2, abs, cos, exp, max, min, sin, sqrt } = Math;
+/** How fine the readings of a quadrature are. */
+const PIXEL = 0.05;
+const RADIAN = PI / 180;
+const zeros = (n) => ({ re: new Float64Array(n), im: new Float64Array(n) });
+
+/** exp(−iJx angle) on each column of a table with a row for each m: what spinState.aboutX does to one state, with the matrix worked out once. */
+function aboutX({ re, im }, size, angle) {
+  const long = re.length / size;
+  const d = qm.spin.rotation({ j: (size - 1) / 2, angle });
+  const out = zeros(re.length);
+  for (let a = 0; a < size; a++) {
+    for (let b = 0; b < size; b++) {
+      // d in the middle, and iᵇ⁻ᵃ for the turns that bring x to where y was, and back
+      const way = (b - a + 4 * size) % 4;
+      const by = d[a * size + b] * (way < 2 ? 1 : -1);
+      if (abs(by) < 1e-15) continue;
+      const [x, y, sign] = way % 2 ? [im, re, -1] : [re, im, 1];
+      for (let k = 0, i = a * long, j = b * long; k < long; k++, i++, j++) {
+        out.re[i] += sign * by * x[j];
+        out.im[i] += by * y[j];
+      }
+    }
+  }
+  return out;
+}
+
+// --- the atoms ---------------------------------------------------------------------------------------------------------------------------
+/** A mixture is a list of states whose sizes are their shares: ρ = Σ |v⟩⟨v|. A pure state is one of them, or a list of one. */
+const list = (v) => (Array.isArray(v) ? v : [v]);
+const like = (given, f) => (Array.isArray(given) ? given.map(f) : f(given));
+function unit(given) {
+  let sum = 0;
+  for (const v of list(given)) for (let i = 0; i < v.re.length; i++) sum += v.re[i] ** 2 + v.im[i] ** 2;
+  const by = 1 / sqrt(sum);
+  return like(given, (v) => ({ re: v.re.map((x) => x * by), im: v.im.map((x) => x * by) }));
+}
+/** Amplitudes from all atoms on the left to all on the right. `relative` is the phase between the two halves of a superposition, in degrees. */
+function atoms({ count: n, preparation, left, tilt, azimuth = 0, relative = 0 }) {
+  const spin = (theta) => spinState.coherent(n, theta * RADIAN, azimuth * RADIAN);
+  const both = (a, b) => {
+    const [c, s] = [cos(relative * RADIAN), sin(relative * RADIAN)];
+    const out = { re: a.re.map((x, i) => x + c * b.re[i] - s * b.im[i]), im: a.im.map((x, i) => x + c * b.im[i] + s * b.re[i]) };
+    return out.re.some((x, i) => abs(x) + abs(out.im[i]) > 1e-9) ? unit(out) : a; // two equal states with opposite signs leave nothing
+  };
+  if (preparation === "number") return spinState.dicke(n, n - left);
+  if (preparation === "noon") return n ? both(spinState.dicke(n, 0), spinState.dicke(n, n)) : spin(0);
+  if (preparation === "cat") return both(spin(tilt), spin(180 - tilt));
+  return spin(tilt);
+}
+/** The atoms at the start as a list: one state, or for a mixture the coherent state and, for the share `mixed` in percent, every split alike. */
+function prepared(p) {
+  if (p.preparation !== "mixed") return [atoms(p)];
+  const { count: n, mixed: share } = p;
+  const own = share < 100 ? [like(atoms(p), (v) => ({ re: v.re.map((x) => x * sqrt(1 - share / 100)), im: v.im.map((x) => x * sqrt(1 - share / 100)) }))] : [];
+  if (!share) return own;
+  return own.concat(Array.from({ length: n + 1 }, (_, i) => {
+    const v = zeros(n + 1);
+    v.re[i] = sqrt(share / 100 / (n + 1));
+    return v;
+  }));
+}
+/** The same state by its values of Jx instead of Jz, and back. */
+function turned(v, back = false) {
+  const size = v.re.length;
+  const d = quarter(size - 1);
+  const out = zeros(size);
+  for (let a = 0; a < size; a++) {
+    let [x, y] = [0, 0];
+    for (let b = 0; b < size; b++) {
+      const w = back ? d[a * size + b] : d[b * size + a];
+      x += w * v.re[b];
+      y += w * v.im[b];
+    }
+    out.re[a] = x;
+    out.im[a] = y;
+  }
+  return out;
+}
+const quarters = new Map();
+function quarter(n) {
+  if (!quarters.has(n)) {
+    if (quarters.size > 3) quarters.clear();
+    quarters.set(n, qm.spin.rotation({ j: n / 2, angle: PI / 2 }));
+  }
+  return quarters.get(n);
+}
+const toX = (given) => like(given, (v) => turned(v));
+const fromX = (given) => like(given, (v) => turned(v, true));
+/** A density matrix by its values of Jx, given back by its values of Jz, and the other way round. */
+const matrixToX = (rho) => matrixFromX(rho, true);
+function matrixFromX(rho, back = false) {
+  const size = sqrt(rho.re.length);
+  const d = quarter(size - 1);
+  const half = (part) => { // d · A, turned over
+    const out = new Float64Array(size * size);
+    for (let a = 0; a < size; a++) {
+      for (let k = 0; k < size; k++) {
+        const w = back ? d[k * size + a] : d[a * size + k];
+        if (abs(w) < 1e-14) continue;
+        for (let b = 0; b < size; b++) out[b * size + a] += w * part[k * size + b];
+      }
+    }
+    return out;
+  };
+  return { n: size, re: half(half(rho.re)), im: half(half(rho.im)) };
+}
+const chances = (given) => {
+  const all = list(given);
+  return Float64Array.from(all[0].re, (_, i) => all.reduce((sum, v) => sum + v.re[i] ** 2 + v.im[i] ** 2, 0));
+};
+function matrixOf(given) {
+  const all = list(given);
+  const size = all[0].re.length;
+  const out = { n: size, ...zeros(size * size) };
+  for (const v of all) {
+    for (let a = 0; a < size; a++) {
+      if (!v.re[a] && !v.im[a]) continue;
+      for (let b = 0; b < size; b++) {
+        out.re[a * size + b] += v.re[a] * v.re[b] + v.im[a] * v.im[b];
+        out.im[a * size + b] += v.im[a] * v.re[b] - v.re[a] * v.im[b];
+      }
+    }
+  }
+  return out;
+}
+const purity = ({ re, im }) => {
+  let sum = 0;
+  for (let i = 0; i < re.length; i++) sum += re[i] * re[i] + im[i] * im[i];
+  return sum;
+};
+/** The mean of m and its spread, from the chance of each value. */
+function momentsOf(p) {
+  const j = (p.length - 1) / 2;
+  let [sum, first, second] = [0, 0, 0];
+  for (let i = 0; i < p.length; i++) {
+    sum += p[i];
+    first += p[i] * (j - i);
+    second += p[i] * (j - i) ** 2;
+  }
+  first /= sum;
+  return { mean: first, spread: sqrt(max(second / sum - first * first, 0)) };
+}
+/** Where the spin points, ⟨J⟩/j, from a density matrix. */
+function pointing({ n: size, re, im }) {
+  const j = (size - 1) / 2;
+  let [x, y, z] = [0, 0, 0];
+  for (let i = 0; i < size; i++) {
+    z += (j - i) * re[i * size + i];
+    if (!i) continue;
+    const m = j - i; // ⟨m + 1|J₊|m⟩, and tr(ρJ₊) = ⟨Jx⟩ + i⟨Jy⟩
+    const step = sqrt(j * (j + 1) - m * (m + 1));
+    x += step * re[i * size + i - 1];
+    y += step * im[i * size + i - 1];
+  }
+  return [x / j, y / j, z / j];
+}
+
+// --- the light ----------------------------------------------------------------------------------------------------------------------------
+/**
+ * What a pulse starts as. `wave(turn)` gives the wave of e^{i·turn·n}|light⟩ along x, as a function that puts the amplitude at x into `out`. All of its phase counts,
+ * because the phase that differs from one m to the next is what the atoms feel. `map(x, y)` is its Wigner function, `radius` how far out it goes, and `numbers(n)` its
+ * amplitudes in number states.
+ */
+function lightOf({ probe, amplitude: a = 0, photons = 0, squeeze = 0, sign = "even" }) {
+  const quarterRoot = PI ** -0.25;
+  if (probe === "fock") {
+    const n = photons;
+    return {
+      radius: sqrt(2 * n + 1),
+      soft: 0.75,
+      wave(turn) {
+        const [c, s] = [cos(n * turn), sin(n * turn)];
+        return (x, out) => {
+          const v = levelsAt(x, n + 1)[n];
+          out[0] = c * v;
+          out[1] = s * v;
+        };
+      },
+      map: (x, y) => {
+        const u = 2 * (x * x + y * y);
+        let [before, now] = [0, 1];
+        for (let k = 0; k < n; k++) [before, now] = [now, ((2 * k + 1 - u) * now - k * before) / (k + 1)];
+        return ((n % 2 ? -1 : 1) / PI) * now * exp(-u / 2);
+      },
+      numbers: (size) => oscillator.fock(size, n),
+    };
+  }
+  const z0 = probe === "squeezed" ? Math.tanh(squeeze) : 0;
+  // <x|D(β)S|0⟩ with S|0⟩ ∝ exp(−z a†²/2)|0⟩. Turning the state turns β by the angle and z by twice that.
+  const gauss = (size, turn) => {
+    const [zr, zi] = [z0 * cos(2 * turn), z0 * sin(2 * turn)];
+    const [dr, di] = [1 - zr, -zi];
+    const d2 = dr * dr + di * di;
+    const [ar, ai] = [((1 + zr) * dr + zi * di) / d2, (zi * dr - (1 + zr) * di) / d2]; // A = (1 + z)/(1 − z)
+    const by = quarterRoot * (1 - z0 * z0) ** 0.25 / d2 ** 0.25;
+    const own = -Math.atan2(di, dr) / 2; // of 1/√(1 − z), whose real part is never below zero
+    const [x0, p0] = [SQRT2 * size * cos(turn), SQRT2 * size * sin(turn)];
+    return (x, out) => {
+      const u = x - x0;
+      const r = by * exp((-ar * u * u) / 2);
+      const phase = own - (ai * u * u) / 2 + p0 * x - (x0 * p0) / 2;
+      out[0] = r * cos(phase);
+      out[1] = r * sin(phase);
+    };
+  };
+  if (probe === "cat") {
+    const [wr, wi] = { even: [1, 0], odd: [-1, 0], split: [0, 1] }[sign]; // |α⟩ + w|−α⟩
+    const by = 1 / sqrt(2 + 2 * wr * exp(-2 * a * a));
+    return {
+      radius: SQRT2 * a,
+      soft: 0.75,
+      wave(turn) {
+        const [one, two] = [gauss(a, turn), gauss(-a, turn)];
+        const other = [0, 0];
+        return (x, out) => {
+          one(x, out);
+          two(x, other);
+          const [r, i] = out;
+          out[0] = by * (r + wr * other[0] - wi * other[1]);
+          out[1] = by * (i + wr * other[1] + wi * other[0]);
+        };
+      },
+      map: (x, y) => {
+        const s = SQRT2 * a;
+        const g = exp(-y * y);
+        return ((by * by) / PI) * g * (exp(-((x - s) ** 2)) + exp(-((x + s) ** 2)) + 2 * exp(-x * x) * (wr * cos(2 * s * y) - wi * sin(2 * s * y)));
+      },
+      numbers(size) {
+        const v = oscillator.coherent(size, a);
+        const out = zeros(size);
+        for (let k = 0; k < size; k++) {
+          const flip = k % 2 ? -1 : 1;
+          out.re[k] = by * v.re[k] * (1 + wr * flip);
+          out.im[k] = by * v.re[k] * wi * flip;
+        }
+        return out;
+      },
+    };
+  }
+  const r = probe === "squeezed" ? squeeze : 0;
+  return {
+    radius: SQRT2 * a,
+    soft: max(0.75, exp(abs(r)) / SQRT2),
+    wave: (turn) => gauss(a, turn),
+    map: (x, y) => exp(-((x - SQRT2 * a) ** 2) * exp(2 * r) - y * y * exp(-2 * r)) / PI,
+    numbers(size) {
+      const v = oscillator.bright(size, a, r);
+      const by = 1 / sqrt(Math.cosh(r));
+      return { re: v.re.map((x) => x * by), im: v.im };
+    },
+  };
+}
+
+// --- how they meet ------------------------------------------------------------------------------------------------------------------------
+/** Whether the light leaves the value that it reads alone. */
+const nondemolition = ({ coupling }) => coupling !== "swap";
+/** The spin that the light reads: Jx or Jz. */
+const axisOf = ({ coupling }) => (coupling === "across" ? "x" : "z");
+/** The strongest coupling that is offered. A push goes at most ten units each way, and an exchange ends before a few tens of quanta have gone over. */
+const strongest = ({ coupling, count }) => (coupling === "push" ? min(1.6, 20 / count) : coupling === "swap" ? min(1.6, 3.2 / sqrt(count)) : 1.6);
+
+/**
+ * The amplitude of the detector at q for atoms at m, as a function of m: ⟨q|e^{iφmG}|light⟩ with G = n for a phase shift and G = x for a push. The detector reads
+ * q = x cos ϑ + y sin ϑ, which is x once the light is turned back by ϑ. m need not be a value that the atoms can have.
+ */
+function meeting({ coupling, phase }, light, angle) {
+  if (coupling !== "push") return (m) => light.wave(phase * m - angle);
+  const still = light.wave(-angle);
+  return (m) => { // a step by φm along y, which the turn has brought to (sin ϑ, cos ϑ)
+    const [dx, dp] = [phase * m * sin(angle), phase * m * cos(angle)];
+    return (x, out) => {
+      still(x - dx, out);
+      const w = dp * x - (dx * dp) / 2;
+      const [c, s] = [cos(w), sin(w)];
+      const [r, i] = out;
+      out[0] = r * c - i * s;
+      out[1] = r * s + i * c;
+    };
+  };
+}
+/** Half the length of the stretch of q that holds every wave, to parts in 10⁹. */
+const extent = ({ coupling, phase, count }, light) => light.radius + (coupling === "push" ? (phase * count) / 2 : 0) + 6.6 * light.soft;
+
+/**
+ * What a weak pulse does, from how the wave changes with m at m = 0, or at `about`: `slope` of the mean reading, `mean` and `variance` of the reading, `gain` = [real, imaginary] with
+ * log ψ(q) ≈ m · gain · (q − mean)/variance, `back` the variance of φG, which is how fast coherence fades, and `turn` its mean, which only turns the atoms.
+ */
+function weakly(p, light, angle, about = 0) {
+  const e = 1e-4;
+  const at = meeting(p, light, angle);
+  const [mid, up, down] = [at(about), at(about + e), at(about - e)];
+  const long = extent(p, light);
+  const [a, b, c] = [[0, 0], [0, 0], [0, 0]];
+  const s = { mean: 0, square: 0, dr: 0, di: 0, qr: 0, qi: 0, dd: 0 };
+  const n = Math.ceil(long / PIXEL);
+  for (let i = -n; i <= n; i++) {
+    const q = i * PIXEL;
+    mid(q, a);
+    up(q, b);
+    down(q, c);
+    const [ur, ui] = [(b[0] - c[0]) / (2 * e), (b[1] - c[1]) / (2 * e)];
+    const [r, y] = [a[0] * ur + a[1] * ui, a[0] * ui - a[1] * ur]; // ψ* dψ/dm
+    const weight = a[0] ** 2 + a[1] ** 2;
+    s.mean += PIXEL * q * weight;
+    s.square += PIXEL * q * q * weight;
+    s.dr += PIXEL * r;
+    s.di += PIXEL * y;
+    s.qr += PIXEL * q * r;
+    s.qi += PIXEL * q * y;
+    s.dd += PIXEL * (ur * ur + ui * ui);
+  }
+  const gain = [s.qr - s.mean * s.dr, s.qi - s.mean * s.di].map((g) => (abs(g) < 1e-7 * phaseOf(p) ? 0 : g)); // a rounding error is no signal
+  return { mean: s.mean, variance: s.square - s.mean ** 2, slope: 2 * gain[0], gain, turn: s.di, back: max(s.dd - s.di ** 2, 0) };
+}
+
+const phaseOf = ({ phase }) => abs(phase);
+
+/** What the detector can say, with the amplitudes for every m that the light leaves alone. */
+class Meter {
+  constructor(p) {
+    this.p = p;
+    const { count: n, detector = "quadrature" } = p;
+    this.size = n + 1;
+    this.light = lightOf(p);
+    this.angle = (p.angle ?? 90) * RADIAN;
+    this.counts = detector === "count";
+    this.calm = nondemolition(p);
+    this.axis = axisOf(p);
+    const long = extent(p, this.light);
+    if (this.calm) {
+      const at = meeting(p, this.light, this.angle);
+      this.waves = Array.from({ length: n + 1 }, (_, i) => at(n / 2 - i));
+      this.weak = weakly(p, this.light, this.angle);
+      this.turn = this.weak.turn;
+    } else {
+      this.exchange = new Exchange(p, this.light);
+      this.levels = this.exchange.levels;
+      this.turn = 2 * p.phase * this.light.numbers(this.exchange.levels).re.reduce((sum, _, k, v) => sum + (k ? v[k] * v[k - 1] * sqrt(k) : 0), 0); // 2φ⟨b⟩, about x
+    }
+    const half = Math.ceil((this.calm ? long : this.exchange.reach) / PIXEL);
+    this.outcomes = this.counts ? null : Float64Array.from({ length: 2 * half + 1 }, (_, i) => (i - half) * PIXEL);
+    this.step = this.counts ? 1 : PIXEL;
+    if (this.calm) this.table = this.#table(half);
+    if (this.counts) this.outcomes = Float64Array.from({ length: this.levels }, (_, i) => i);
+  }
+  /** ⟨q|u_m⟩ for each m and each outcome. */
+  #table(half) {
+    const { size, waves } = this;
+    const long = 2 * half + 1;
+    const out = zeros(size * long);
+    const v = [0, 0];
+    waves.forEach((wave, m) => {
+      for (let i = 0; i < long; i++) {
+        wave((i - half) * PIXEL, v);
+        out.re[m * long + i] = v[0];
+        out.im[m * long + i] = v[1];
+      }
+    });
+    if (!this.counts) return out;
+    // Photons are counted by laying number states over the wave. Their mean over all m says how many levels there can be.
+    const reach = max(this.light.radius + (this.p.coupling === "push" ? (this.p.phase * this.p.count) / 2 : 0) + 5 * this.light.soft, 3);
+    this.levels = Math.ceil(reach * reach / 2) + 2;
+    const levels = Array.from({ length: long }, (_, i) => levelsAt((i - half) * PIXEL, this.levels));
+    const by = zeros(size * this.levels);
+    for (let m = 0; m < size; m++) {
+      for (let k = 0; k < this.levels; k++) {
+        let [x, y] = [0, 0];
+        for (let i = 0; i < long; i++) {
+          x += levels[i][k] * out.re[m * long + i];
+          y += levels[i][k] * out.im[m * long + i];
+        }
+        // the wave stands along q, turned back by ϑ
+        const [c, s] = [cos(k * this.angle), sin(k * this.angle)];
+        by.re[m * this.levels + k] = PIXEL * (x * c - y * s);
+        by.im[m * this.levels + k] = PIXEL * (y * c + x * s);
+      }
+    }
+    return by;
+  }
+  /** Where the middle of the light is once atoms at m have turned or pushed it, [⟨x⟩, ⟨y⟩]. m need not be a value that the atoms can have. */
+  middle(m) {
+    const { p, light } = this;
+    if (!this.still) {
+      const n = Math.ceil((light.radius + 6.6 * light.soft) / PIXEL);
+      this.still = [0, PI / 2].map((angle) => {
+        const wave = light.wave(-angle);
+        const v = [0, 0];
+        let sum = 0;
+        for (let i = -n; i <= n; i++) {
+          wave(i * PIXEL, v);
+          sum += PIXEL * i * PIXEL * (v[0] ** 2 + v[1] ** 2);
+        }
+        return sum;
+      });
+    }
+    const [x, y] = this.still;
+    if (p.coupling === "push") return [x, y + p.phase * m];
+    const [c, s] = [cos(p.phase * m), sin(p.phase * m)];
+    return [x * c - y * s, x * s + y * c];
+  }
+  /** The mean reading of a quadrature for atoms at m. */
+  bend(m) {
+    const [x, y] = this.middle(m);
+    return x * cos(this.angle) + y * sin(this.angle);
+  }
+  /** One pulse through atoms in the state `v`, amplitudes by Jz, or a list of them for a mixture. */
+  send(v) {
+    return new Pulse(this, v);
+  }
+}
+
+/** A pulse that has met the atoms, one state or a mixture. An exchange has `rows` with Ψ(m, q), one block after the other for a mixture, and m is Jz after it. */
+class Pulse {
+  constructor(meter, v) {
+    this.meter = meter;
+    const { size, calm, outcomes, table } = meter;
+    this.state = meter.axis === "x" ? toX(v) : v;
+    this.first_ = chances(this.state); // before it
+    const long = outcomes.length;
+    if (!calm) {
+      this.joint = joined(list(v).map((one) => meter.exchange.of(one)));
+      this.rows = meter.counts ? this.joint : meter.exchange.along(this.joint, meter.outcomes, meter.angle);
+    }
+    // P(m, q), and the chance of each outcome
+    this.both = new Float32Array(size * long);
+    this.density = new Float64Array(long);
+    this.first = new Float64Array(long); // Σ m P(m, q)
+    for (let m = 0; m < size; m++) {
+      for (let i = 0, k = m * long; i < long; i++, k++) {
+        let w = 0;
+        if (calm) w = this.first_[m] * (table.re[k] ** 2 + table.im[k] ** 2);
+        else for (let at = k; at < this.rows.re.length; at += size * long) w += this.rows.re[at] ** 2 + this.rows.im[at] ** 2;
+        this.both[k] = w;
+        this.density[i] += w;
+        this.first[i] += w * ((size - 1) / 2 - m);
+      }
+    }
+  }
+  /** The outcome that a number from 0 to 1 draws. */
+  draw(u) {
+    let left = u * this.density.reduce((a, b) => a + b, 0);
+    const n = this.density.length;
+    for (let i = 0; i < n; i++) if ((left -= this.density[i]) < 0) return i;
+    return n - 1;
+  }
+  /** The atoms once the detector has read outcome i. */
+  after(i) {
+    const { size, axis, calm, table } = this.meter;
+    const long = this.density.length;
+    let block = 0;
+    const v = unit(like(this.state, (was) => {
+      const out = zeros(size);
+      for (let m = 0; m < size; m++) {
+        if (calm) {
+          const [x, y] = [table.re[m * long + i], table.im[m * long + i]];
+          out.re[m] = was.re[m] * x - was.im[m] * y;
+          out.im[m] = was.re[m] * y + was.im[m] * x;
+        } else {
+          out.re[m] = this.rows.re[(block * size + m) * long + i];
+          out.im[m] = this.rows.im[(block * size + m) * long + i];
+        }
+      }
+      block++;
+      return out;
+    }));
+    return like(axis === "x" ? fromX(v) : v, (one) => this.#undone(one));
+  }
+  /** Without the turn that the mean of the light gives the atoms, if that is asked for. */
+  #undone(v) {
+    const { p, turn, axis, calm } = this.meter;
+    if (p.shift !== "cancel" || !turn) return v;
+    if (!calm) return spinState.aboutX(v, -turn);
+    if (axis === "x") return fromX(spun(toX(v), turn));
+    return spun(v, turn);
+  }
+  /** The atoms with the light left out: a density matrix by Jz. */
+  atoms() {
+    const { size, axis, p, turn, calm } = this.meter;
+    const rho = { n: size, ...zeros(size * size) };
+    if (calm) {
+      const { re, im } = this.meter.overlaps;
+      const was = matrixOf(this.state);
+      for (let a = 0; a < size; a++) {
+        for (let b = 0; b < size; b++) {
+          const [x, y] = [was.re[a * size + b], was.im[a * size + b]];
+          const d = abs(a - b);
+          let [c, s] = [re[d], a <= b ? im[d] : -im[d]]; // m(a) − m(b) = b − a
+          if (p.shift === "cancel") {
+            const w = -turn * (b - a);
+            [c, s] = [c * cos(w) - s * sin(w), s * cos(w) + c * sin(w)];
+          }
+          rho.re[a * size + b] = x * c - y * s;
+          rho.im[a * size + b] = x * s + y * c;
+        }
+      }
+      return axis === "x" ? matrixFromX(rho) : rho;
+    }
+    const long = this.meter.levels;
+    for (let from = 0; from < this.joint.re.length; from += size * long) {
+      let rows = { re: this.joint.re.subarray(from, from + size * long), im: this.joint.im.subarray(from, from + size * long) };
+      if (p.shift === "cancel" && turn) rows = aboutX(rows, size, -turn); // each amount of light has its own state of the atoms, and all are turned alike
+      for (let a = 0; a < size; a++) {
+        for (let b = 0; b <= a; b++) {
+          let [x, y] = [0, 0];
+          for (let k = 0; k < long; k++) {
+            const [i, j] = [a * long + k, b * long + k];
+            x += rows.re[i] * rows.re[j] + rows.im[i] * rows.im[j];
+            y += rows.im[i] * rows.re[j] - rows.re[i] * rows.im[j];
+          }
+          rho.re[a * size + b] += x;
+          rho.im[a * size + b] += y;
+          if (a === b) continue;
+          rho.re[b * size + a] += x;
+          rho.im[b * size + a] -= y;
+        }
+      }
+    }
+    return rho;
+  }
+  /** The Wigner function of the light with the atoms left out, on `points` × `points` from −reach to reach: x along, y up from the first row. */
+  lightMap(reach, points) {
+    const { size, calm, light, p } = this.meter;
+    if (!calm) return this.meter.exchange.map(this.joint, reach, points);
+    const out = new Float32Array(points * points);
+    const step = (2 * reach) / (points - 1);
+    const weights = this.first_;
+    for (let m = 0; m < size; m++) {
+      const w = weights[m];
+      if (w < 1e-7) continue;
+      const by = p.phase * ((size - 1) / 2 - m);
+      const [c, s, d] = p.coupling === "push" ? [1, 0, by] : [cos(by), sin(by), 0];
+      for (let i = 0, k = 0; i < points; i++) {
+        const y = -reach + i * step - d;
+        for (let j = 0; j < points; j++, k++) {
+          const x = -reach + j * step;
+          out[k] += w * light.map(x * c + y * s, y * c - x * s);
+        }
+      }
+    }
+    return out;
+  }
+}
+const joined = (all) => (all.length === 1 ? all[0] : Object.fromEntries(["re", "im"].map((part) => {
+  const out = new Float64Array(all.length * all[0].re.length);
+  all.forEach((v, i) => out.set(v[part], i * v[part].length));
+  return [part, out];
+})));
+/** e^{−i·turn·m} on each amplitude: a turn about the axis that m belongs to. */
+function spun(v, turn) {
+  const j = (v.re.length - 1) / 2;
+  const out = zeros(v.re.length);
+  for (let i = 0; i < v.re.length; i++) {
+    const [c, s] = [cos(turn * (j - i)), -sin(turn * (j - i))];
+    out.re[i] = v.re[i] * c - v.im[i] * s;
+    out.im[i] = v.re[i] * s + v.im[i] * c;
+  }
+  return out;
+}
+/** ⟨u_n|u_m⟩, which depends on m − n = 0, 1, … N only: what is left of the coherence between two values once the light is gone. */
+Object.defineProperty(Meter.prototype, "overlaps", {
+  get() {
+    if (this.kept_) return this.kept_;
+    const { p, size, light } = this;
+    const out = zeros(size);
+    const at = meeting(p, light, 0);
+    const n = Math.ceil(extent(p, light) / PIXEL);
+    const [a, b] = [[0, 0], [0, 0]];
+    for (let d = 0; d < size; d++) {
+      const [up, down] = [at(d / 2), at(-d / 2)];
+      for (let i = -n; i <= n; i++) {
+        up(i * PIXEL, a);
+        down(i * PIXEL, b);
+        out.re[d] += PIXEL * (a[0] * b[0] + a[1] * b[1]);
+        out.im[d] += PIXEL * (a[1] * b[0] - a[0] * b[1]);
+      }
+    }
+    return (this.kept_ = out);
+  },
+});
+
+// --- an exchange of quanta ----------------------------------------------------------------------------------------------------------------
+/** e^{−iφ(J₊b + J₋b†)} on atoms and light together, in number states of the light: a quantum less in the light is an atom more on the left. */
+class Exchange {
+  constructor({ count, phase }, light) {
+    this.size = count + 1;
+    this.phase = phase;
+    // As many levels as the light has, and as many more as the atoms can add in this time.
+    let levels = 16;
+    const lost = (n) => 1 - chances(light.numbers(n)).reduce((a, b) => a + b, 0);
+    while (lost(levels) > 1e-12 && levels < 200) levels += 8;
+    const own = levels;
+    const brightest = sqrt(own) * phase; // atoms go over like sin²(φ√n), and out of an empty mode by the exponential of a burst
+    this.levels = own + Math.ceil(min(count, count * min(1, brightest ** 2 + (phase ** 2 * count) / 2) + 12));
+    this.start = light.numbers(this.levels);
+    this.reach = sqrt(2 * this.levels) + 2.5;
+  }
+  /** The amplitudes C(m, k) with k photons, by Chebyshev's polynomials of H. */
+  of(v) {
+    const { size, levels, phase, start } = this;
+    const j = (size - 1) / 2;
+    const long = size * levels;
+    let now = zeros(long);
+    for (let m = 0; m < size; m++) {
+      for (let k = 0; k < levels; k++) {
+        now.re[m * levels + k] = v.re[m] * start.re[k] - v.im[m] * start.im[k];
+        now.im[m * levels + k] = v.re[m] * start.im[k] + v.im[m] * start.re[k];
+      }
+    }
+    const roots = Float64Array.from({ length: levels }, (_, k) => sqrt(k));
+    const up = Float64Array.from({ length: size }, (_, i) => (i ? sqrt(j * (j + 1) - (j - i) * (j - i + 1)) : 0)); // ⟨i − 1|J₊|i⟩
+    const bound = 2 * max(...up) * sqrt(levels) + 1e-9;
+    const act = (f, before, by, out) => { // out = by · H f − before
+      for (const part of ["re", "im"]) {
+        const [x, y, o] = [f[part], before?.[part], out[part]];
+        for (let i = 0; i < size; i++) {
+          const [a, b] = [by * up[i], i + 1 < size ? by * up[i + 1] : 0];
+          for (let k = 0, at = i * levels; k < levels; k++, at++) {
+            let sum = 0;
+            if (i && k) sum += a * roots[k] * x[at - levels - 1]; // an atom went right and gave a photon
+            if (b && k + 1 < levels) sum += b * roots[k + 1] * x[at + levels + 1]; // one went left and took one
+            o[at] = y ? sum - y[at] : sum;
+          }
+        }
+      }
+    };
+    const z = phase * bound;
+    const J = bessel(z);
+    const out = { re: now.re.map((x) => J[0] * x), im: now.im.map((x) => J[0] * x) };
+    let last = now;
+    now = zeros(long);
+    act(last, null, 1 / bound, now);
+    let spare = zeros(long);
+    for (let k = 1; k < J.length; k++) {
+      const w = 2 * J[k];
+      const [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][k % 4]; // (−i)^k
+      for (let i = 0; i < long; i++) {
+        out.re[i] += w * (c * now.re[i] - s * now.im[i]);
+        out.im[i] += w * (c * now.im[i] + s * now.re[i]);
+      }
+      act(now, last, 2 / bound, spare);
+      [last, now, spare] = [now, spare, last];
+    }
+    return out;
+  }
+  /** Σ_k C(m, k) ⟨q|k⟩, with ⟨q|k⟩ = e^{−ikϑ} h_k(q). */
+  along(joint, outcomes, angle) {
+    const { levels } = this;
+    const size = joint.re.length / levels;
+    const long = outcomes.length;
+    const out = zeros(size * long);
+    const turned = zeros(size * levels);
+    for (let m = 0; m < size; m++) {
+      for (let k = 0; k < levels; k++) {
+        const at = m * levels + k;
+        const [c, s] = [cos(k * angle), -sin(k * angle)];
+        turned.re[at] = joint.re[at] * c - joint.im[at] * s;
+        turned.im[at] = joint.re[at] * s + joint.im[at] * c;
+      }
+    }
+    for (let i = 0; i < long; i++) {
+      const h = levelsAt(outcomes[i], levels);
+      for (let m = 0; m < size; m++) {
+        let [x, y] = [0, 0];
+        for (let k = 0, at = m * levels; k < levels; k++, at++) {
+          x += h[k] * turned.re[at];
+          y += h[k] * turned.im[at];
+        }
+        out.re[m * long + i] = x;
+        out.im[m * long + i] = y;
+      }
+    }
+    return out;
+  }
+  /** W(x, y) = (1/π) ∫ ds e^{−2ixs} Σ_m ψ_m*(y + s) ψ_m(y − s), with ψ_m the wave along y. */
+  map(joint, reach, points) {
+    const h = min(0.1, PI / (4 * reach));
+    const each = max(1, Math.round((2 * reach) / (points - 1) / h));
+    const step = (2 * reach) / (points - 1) / each;
+    const out = Math.ceil(this.reach / step);
+    const middle = ((points - 1) / 2) * each;
+    const half = max(out, middle);
+    const ys = Float64Array.from({ length: 2 * half + 1 }, (_, i) => (i - half) * step);
+    const { re, im } = this.along(joint, ys, PI / 2);
+    const long = ys.length;
+    const map = new Float32Array(points * points);
+    for (let i = 0; i < points; i++) {
+      const at = half - middle + i * each;
+      const most = min(at, long - 1 - at);
+      const [a, b] = [new Float64Array(most + 1), new Float64Array(most + 1)];
+      for (let m = 0; m < re.length / long; m++) {
+        const row = m * long + at;
+        for (let k = 0; k <= most; k++) {
+          const [p, q] = [row + k, row - k];
+          a[k] += re[p] * re[q] + im[p] * im[q];
+          b[k] += re[p] * im[q] - im[p] * re[q];
+        }
+      }
+      for (let j = 0; j < points; j++) {
+        const w = 2 * (-reach + (2 * reach * j) / (points - 1)) * step;
+        // cos and sin of kw by their own recursion
+        const [cw, sw] = [cos(w), sin(w)];
+        let [c, s, sum] = [cw, sw, a[0]];
+        for (let k = 1; k <= most; k++) {
+          sum += 2 * (a[k] * c + b[k] * s);
+          [c, s] = [c * cw - s * sw, s * cw + c * sw];
+        }
+        map[i * points + j] = (sum * step) / PI;
+      }
+    }
+    return map;
+  }
+}
+/** Bessel's J_0 … J_k at z, as far as they matter, by the recursion downwards. */
+function bessel(z) {
+  const top = 2 * Math.ceil((z + 12 * Math.cbrt(max(z, 1)) + 16) / 2);
+  const J = new Float64Array(top + 2);
+  J[top] = 1e-280;
+  for (let k = top; k > 0; k--) {
+    J[k - 1] = ((2 * k) / max(z, 1e-12)) * J[k] - J[k + 1];
+    if (abs(J[k - 1]) > 1e200) for (let i = k - 1; i <= top; i++) J[i] *= 1e-200;
+  }
+  let sum = J[0];
+  for (let k = 2; k <= top; k += 2) sum += 2 * J[k];
+  const out = Array.from(J, (v) => v / sum);
+  let last = out.length - 1;
+  while (last > 0 && abs(out[last]) < 1e-13) last--;
+  return out.slice(0, last + 1);
+}
+return { PIXEL, atoms, prepared, toX, fromX, matrixToX, matrixFromX, chances, matrixOf, purity, momentsOf, pointing, lightOf, nondemolition, axisOf, strongest, meeting, weakly, Meter, spun, bessel };
+})();
+
+// demos/parts/two-mode.js
+const m_demos_parts_two_mode_js = (() => {
+// How atoms in two wells move by themselves: H = χ Jz² + Ω Jx, the Bose–Hubbard model of two modes. χ is the repulsion of atoms in the same well and Ω the tunnelling. ħ = 1.
+//
+// For the Hamiltonian χ(n_L² + n_R²)/2 + K(a_L†a_R + a_R†a_L), Ω is 2K, and what depends on the number of atoms alone is left out. Next to a light that reads Jz none of this
+// commutes, so there is no closed form for a run: demos/parts/meter-run.js goes step by step. docs/measurement.md derives it.
+
+const { bessel, matrixOf, toX } = m_demos_parts_meter_js;
+
+const { abs, exp, max, min, sqrt } = Math;
+const TINY = 1e-13; // of an amplitude, and what is left out of a matrix
+
+/** ⟨i − 1|J₊|i⟩ for the index i of m = j − i. */
+const ladder = (n) => Float64Array.from({ length: n + 2 }, (_, i) => (i && i <= n ? sqrt(i * (n - i + 1)) : 0));
+
+/**
+ * exp(−i(χt Jz² + Ωt Jx)) for n atoms, up to a phase that is the same for all: `re` and `im` by rows, and `band`, how far from the diagonal anything is. With `axis` "x" it is for
+ * amplitudes by the values of Jx. By Chebyshev's polynomials of H, whose eigenvalues lie within Gershgorin's circles.
+ */
+function moved(n, omega, chi, axis = "z") {
+  const size = n + 1;
+  const up = ladder(n);
+  const on = Float64Array.from(up, (v) => (omega * v) / 2); // between i − 1 and i
+  const own = Float64Array.from({ length: size }, (_, i) => chi * (n / 2 - i) ** 2);
+  let [low, high] = [Infinity, -Infinity];
+  for (let i = 0; i < size; i++) {
+    const r = abs(on[i]) + abs(on[i + 1]);
+    [low, high] = [min(low, own[i] - r), max(high, own[i] + r)];
+  }
+  const [mid, half] = [(low + high) / 2, (high - low) / 2 + 1e-300];
+  const J = bessel(half);
+  const out = { n: size, band: 0, re: new Float64Array(size * size), im: new Float64Array(size * size) };
+  for (let col = 0; col < size; col++) {
+    let last = new Float64Array(size);
+    last[col] = 1;
+    const act = (v, before, by) => Float64Array.from(v, (x, i) => (by * ((own[i] - mid) * x + on[i] * (i ? v[i - 1] : 0) + on[i + 1] * (i < n ? v[i + 1] : 0))) / half - (before ? before[i] : 0));
+    let now = act(last, null, 1);
+    const [re, im] = [last.map((v) => J[0] * v), new Float64Array(size)];
+    for (let k = 1; k < J.length; k++) {
+      const w = 2 * J[k] * (k % 4 === 1 || k % 4 === 2 ? -1 : 1); // (−i)^k
+      const part = k % 2 ? im : re;
+      for (let i = 0; i < size; i++) part[i] += w * now[i];
+      [last, now] = [now, act(now, last, 2)];
+    }
+    for (let i = 0; i < size; i++) {
+      out.re[i * size + col] = re[i];
+      out.im[i * size + col] = im[i];
+    }
+  }
+  if (axis === "x") { // d U dᵀ
+    for (let turn = 0; turn < 2; turn++) {
+      const cols = Array.from({ length: size }, (_, c) => toX({ re: Float64Array.from({ length: size }, (_, i) => out.re[i * size + c]), im: Float64Array.from({ length: size }, (_, i) => out.im[i * size + c]) }));
+      cols.forEach((v, c) => { // and turned over, so that the second time does the other side
+        for (let i = 0; i < size; i++) {
+          out.re[c * size + i] = v.re[i];
+          out.im[c * size + i] = v.im[i];
+        }
+      });
+    }
+  }
+  for (let a = 0; a < size; a++) for (let b = 0; b < size; b++) if (abs(out.re[a * size + b]) + abs(out.im[a * size + b]) > TINY) out.band = max(out.band, abs(a - b));
+  return out;
+}
+/** U v */
+function carry(U, v) {
+  const { n, band } = U;
+  const out = { re: new Float64Array(n), im: new Float64Array(n) };
+  for (let a = 0; a < n; a++) {
+    let [x, y] = [0, 0];
+    for (let b = max(0, a - band), end = min(n - 1, a + band); b <= end; b++) {
+      const [r, i] = [U.re[a * n + b], U.im[a * n + b]];
+      x += r * v.re[b] - i * v.im[b];
+      y += r * v.im[b] + i * v.re[b];
+    }
+    out.re[a] = x;
+    out.im[a] = y;
+  }
+  return out;
+}
+/** U ρ U†, of which only half is worked out because the rest is its mirror image, and only where there are atoms: |ρ(a, b)|² ≤ ρ(a, a) ρ(b, b). */
+function carryBoth(U, rho) {
+  const { n, band, re: ur, im: ui } = U;
+  const { re, im } = rho;
+  let [low, high] = [0, n - 1];
+  while (low < high && re[low * (n + 1)] < TINY * TINY) low++;
+  while (high > low && re[high * (n + 1)] < TINY * TINY) high--;
+  const [from, to] = [max(0, low - band), min(n - 1, high + band)];
+  const [hr, hi] = [new Float64Array(n * n), new Float64Array(n * n)]; // U ρ
+  for (let b = low; b <= high; b++) {
+    for (let a = from; a <= to; a++) {
+      let [x, y] = [0, 0];
+      const [row, col] = [a * n, b * n];
+      for (let k = max(low, a - band), end = min(high, a + band); k <= end; k++) { // ρ(k, b) = ρ(b, k)*
+        const r = ur[row + k], i = ui[row + k], p = re[col + k], q = -im[col + k];
+        x += r * p - i * q;
+        y += r * q + i * p;
+      }
+      hr[a * n + b] = x;
+      hi[a * n + b] = y;
+    }
+  }
+  const out = { n, re: new Float64Array(n * n), im: new Float64Array(n * n) };
+  for (let a = from; a <= to; a++) {
+    const row = a * n;
+    for (let b = from; b <= a; b++) {
+      let [x, y] = [0, 0];
+      const col = b * n;
+      for (let k = max(low, b - band), end = min(high, b + band); k <= end; k++) {
+        const r = ur[col + k], i = ui[col + k], p = hr[row + k], q = hi[row + k];
+        x += p * r + q * i;
+        y += q * r - p * i;
+      }
+      out.re[row + b] = out.re[col + a] = x;
+      if (a === b) continue;
+      out.im[row + b] = y;
+      out.im[col + a] = -y;
+    }
+  }
+  return out;
+}
+
+/** ⟨J⟩ and the symmetric covariances of Jx, Jy and Jz, from a density matrix by Jz. */
+function moments({ n: size, re, im }) {
+  const n = size - 1;
+  const up = ladder(n);
+  const at = (a, b) => (a < 0 || b < 0 || a > n || b > n ? [0, 0] : [re[a * size + b], im[a * size + b]]);
+  let [z, zz, pr, pi, qr, qi, zr, zi, flat] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let i = 0; i <= n; i++) {
+    const m = n / 2 - i;
+    const w = at(i, i)[0];
+    z += m * w;
+    zz += m * m * w;
+    flat += (up[i] ** 2 + up[i + 1] ** 2) * w; // J₊J₋ + J₋J₊
+    // tr(ρ J₊) = Σ ⟨i − 1|J₊|i⟩ ρ(i, i − 1), and with Jz on both sides, and J₊²
+    const [a, b] = at(i, i - 1);
+    pr += up[i] * a;
+    pi += up[i] * b;
+    zr += up[i] * (2 * m + 1) * a;
+    zi += up[i] * (2 * m + 1) * b;
+    const [c, d] = at(i, i - 2);
+    if (i > 1) {
+      qr += up[i] * up[i - 1] * c;
+      qi += up[i] * up[i - 1] * d;
+    }
+  }
+  const mean = [pr, pi, z];
+  const second = [[(flat + 2 * qr) / 4, qi / 2, zr / 2], [qi / 2, (flat - 2 * qr) / 4, zi / 2], [zr / 2, zi / 2, zz]];
+  return { mean, spread: second.map((row, a) => row.map((v, b) => v - mean[a] * mean[b])) };
+}
+
+/**
+ * Kalman's filter for all three parts of the spin, for atoms that move: a Gaussian guess with the right first and second moments at the start. Between readings the mean goes as
+ * Ω and χ have it and the spread by the slope of that. A reading z = 2 u₀ J + noise sharpens it, and the light turns the spin about J by a random angle of variance `back`.
+ * Where nothing moves, what it says of J is what the filter for a number that stays says.
+ */
+class SpinFilter {
+  constructor(rho, axis) {
+    const { mean, spread } = moments(rho);
+    this.mean = mean;
+    this.C = spread;
+    this.e = axis === "x" ? 0 : 2;
+  }
+  move(omega, chi) {
+    const steps = Math.ceil(max((abs(omega) + 2 * abs(chi) * (abs(this.mean[0]) + abs(this.mean[1]) + abs(this.mean[2]))) / 0.1, 1));
+    const h = 1 / steps;
+    const slope = ([x, y, z], C) => {
+      const A = [[0, -2 * chi * z, -2 * chi * y], [2 * chi * z, 0, 2 * chi * x - omega], [0, omega, 0]];
+      const AC = A.map((row) => [0, 1, 2].map((b) => row[0] * C[0][b] + row[1] * C[1][b] + row[2] * C[2][b]));
+      return [[-2 * chi * (y * z + C[1][2]), 2 * chi * (x * z + C[0][2]) - omega * z, omega * y], AC.map((row, a) => row.map((v, b) => v + AC[b][a]))];
+    };
+    const plus = ([m, C], [dm, dC], by) => [m.map((v, a) => v + by * dm[a]), C.map((row, a) => row.map((v, b) => v + by * dC[a][b]))];
+    for (let s = 0; s < steps; s++) { // Runge and Kutta's
+      const at = [this.mean, this.C];
+      const a = slope(...at);
+      const b = slope(...plus(at, a, h / 2));
+      const c = slope(...plus(at, b, h / 2));
+      const d = slope(...plus(at, c, h));
+      [this.mean, this.C] = [[a, h / 6], [b, h / 3], [c, h / 3], [d, h / 6]].reduce((sum, [k, by]) => plus(sum, k, by), at);
+    }
+  }
+  read(z, [u, v], back, turn = 0) {
+    const r = this.e;
+    const [p, q] = [(r + 1) % 3, (r + 2) % 3]; // so that p, q, r are a right-handed frame
+    const { mean: m, C } = this;
+    const g = 2 * u;
+    const noise = 1 + g * g * C[r][r];
+    const gain = [0, 1, 2].map((a) => g * C[a][r]);
+    gain[p] += v * m[q]; // what the reading tells of the turn that came with it
+    gain[q] -= v * m[p];
+    const off = (z - g * m[r]) / noise;
+    // The random turn on average: what lies across the axis fades, the second moments with it.
+    const second = C.map((row, a) => row.map((c, b) => c + m[a] * m[b]));
+    const [one, two] = [exp(-back / 2), exp(-2 * back)];
+    const [sum, less] = [(second[p][p] + second[q][q]) / 2, ((second[p][p] - second[q][q]) / 2) * two];
+    second[p][p] = sum + less;
+    second[q][q] = sum - less;
+    second[p][q] = second[q][p] = second[p][q] * two;
+    for (const a of [p, q]) second[a][r] = second[r][a] = second[a][r] * one;
+    const faded = m.slice();
+    faded[p] *= one;
+    faded[q] *= one;
+    this.C = second.map((row, a) => row.map((c, b) => c - faded[a] * faded[b] - (gain[a] * gain[b]) / noise));
+    this.mean = faded.map((c, a) => c + gain[a] * off);
+    if (turn) { // about the axis, by a known angle
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      const R = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      R[p][p] = R[q][q] = c;
+      R[p][q] = -s;
+      R[q][p] = s;
+      R[r][r] = 1;
+      this.mean = R.map((row) => row.reduce((t, w, b) => t + w * this.mean[b], 0));
+      const RC = R.map((row) => [0, 1, 2].map((b) => row.reduce((t, w, k) => t + w * this.C[k][b], 0)));
+      this.C = RC.map((row) => [0, 1, 2].map((b) => row.reduce((t, w, k) => t + w * R[b][k], 0)));
+    }
+  }
+  get reading() {
+    return { mean: this.mean[this.e], variance: max(this.C[this.e][this.e], 0) };
+  }
+}
+return { matrixOf, moved, carry, carryBoth, moments, SpinFilter };
+})();
+
+// demos/parts/spin-wigner.js
+const m_demos_parts_spin_wigner_js = (() => {
+// The Wigner function of up to a hundred two-mode atoms on the Bloch sphere, by way of its multipoles, so that a new number of atoms costs milliseconds.
+//
+// A density matrix of a spin j is a sum of ranks k = 0 … 2j. Rank k is a spherical harmonic on the ball, and for the Wigner function each has the same weight:
+//     W(θ, φ) = √(4π/(2j + 1)) Σ_kq ρ_kq Y_kq(θ, φ),   ρ_kq = tr(ρ T†_kq).
+// demos/parts/phase-space.js gets the same picture from its kernel, which takes N³ sums for every row. The tests hold the two against each other.
+
+/**
+ * The part of T_kq on its one diagonal, for every rank k ≥ q: vectors v(i) = ⟨m|T_kq|m − q⟩ with m = j − i, i = 0 … 2j − q. On that diagonal the operator
+ * ρ → Σ [J, [J, ρ]] is a real symmetric matrix with three diagonals, and rank k is what it multiplies by k(k + 1). Each vector is found from both ends, where it grows.
+ */
+function ranks(n, q) {
+  const size = n + 1 - q;
+  const j = n / 2;
+  const up = (m) => Math.sqrt(Math.max(j * (j + 1) - m * (m - 1), 0)); // ⟨m − 1|J₋|m⟩
+  const diagonal = Float64Array.from({ length: size }, (_, i) => 2 * j * (j + 1) - 2 * (j - i) * (j - i - q));
+  const beside = Float64Array.from({ length: size }, (_, i) => up(j - i) * up(j - i - q)); // to the next one down
+  const out = new Float64Array(size * size); // by rank, then along the diagonal
+  const middle = size >> 1;
+  for (let r = 0; r < size; r++) {
+    const value = (q + r) * (q + r + 1);
+    const v = out.subarray(r * size, (r + 1) * size);
+    // Both ends start at 1 and run to the middle. How the rank goes over when the ball is turned upside down says how they are joined.
+    v[0] = 1;
+    for (let i = 0; i + 1 <= middle && i + 1 < size; i++) {
+      v[i + 1] = ((diagonal[i] - value) * v[i] - (i ? beside[i - 1] * v[i - 1] : 0)) / beside[i];
+      if (Math.abs(v[i + 1]) > 1e100) for (let a = 0; a <= i + 1; a++) v[a] *= 1e-100;
+    }
+    const sign = r % 2 ? -1 : 1;
+    for (let i = middle + 1; i < size; i++) v[i] = sign * v[size - 1 - i];
+    if (size % 2 === 0) v[middle] = sign * v[middle - 1];
+    else if (sign < 0) v[middle] = 0;
+    let norm = 0;
+    for (let i = 0; i < size; i++) norm += v[i] * v[i];
+    norm = 1 / Math.sqrt(norm);
+    for (let i = 0; i < size; i++) v[i] *= norm;
+  }
+  return out;
+}
+
+/** How fine a picture shows the finest fringes that n atoms can have, cos(nφ), with four points to each. */
+const fineness = (n) => ({ rows: Math.max(65, 2 * n + 1), columns: Math.max(128, 4 * n) });
+
+const kept = new Map();
+/** The tables for n atoms. The last few are kept. */
+function ballOf(n) {
+  const found = kept.get(n) ?? new Ball(n);
+  kept.delete(n);
+  kept.set(n, found);
+  if (kept.size > 3) kept.delete(kept.keys().next().value);
+  return found;
+}
+
+class Ball {
+  constructor(n) {
+    Object.assign(this, { n, ...fineness(n) });
+    const { rows, columns } = this;
+    this.ranks = Array.from({ length: n + 1 }, (_, q) => ranks(n, q));
+    this.half = (rows + 1) >> 1; // the southern half follows from the northern one
+    // √(4π/(2j + 1)) Y_kq(θ, 0) for the northern rows, by the recursion in k that keeps its digits.
+    this.waves = Array.from({ length: n + 1 }, (_, q) => {
+      const size = n + 1 - q;
+      const table = new Float64Array(this.half * size);
+      for (let i = 0; i < this.half; i++) {
+        const theta = (Math.PI * i) / (rows - 1);
+        const [c, s] = [Math.cos(theta), Math.sin(theta)];
+        let start = 1 / Math.sqrt(n + 1);
+        for (let a = 1; a <= q; a++) start *= -Math.sqrt((2 * a + 1) / (2 * a)) * s;
+        let [before, now] = [0, start];
+        for (let r = 0; r < size; r++) {
+          table[i * size + r] = now;
+          const k = q + r + 1;
+          const a = Math.sqrt((4 * k * k - 1) / (k * k - q * q));
+          const b = Math.sqrt(((k - 1) ** 2 - q * q) / (4 * (k - 1) ** 2 - 1));
+          [before, now] = [now, a * (c * now - (r ? b * before : 0))];
+        }
+      }
+      return table;
+    });
+    this.turns = Float64Array.from({ length: 2 * columns }, (_, i) => (i % 2 ? Math.sin : Math.cos)((2 * Math.PI * (i >> 1)) / columns));
+  }
+  /** W at `rows` angles from the top and `columns` round the axis, for a density matrix { re, im } from all left (top) to all right. Its mean over the ball is 1/(n + 1). */
+  of({ re, im }) {
+    const { n, rows, columns, half, turns } = this;
+    const size = n + 1;
+    const parts = []; // for each q that is there, the real and the imaginary part along the rows
+    for (let q = 0; q <= n; q++) {
+      const long = size - q;
+      const [table, wave] = [this.ranks[q], this.waves[q]];
+      let some = 0;
+      for (let i = 0; i < long; i++) some += Math.abs(re[i * size + i + q]) + Math.abs(im[i * size + i + q]);
+      if (some < 1e-9) continue;
+      const [a, b] = [new Float64Array(long), new Float64Array(long)];
+      for (let r = 0; r < long; r++) {
+        let [u, v] = [0, 0];
+        for (let i = 0, at = q; i < long; i++, at += size + 1) {
+          const t = table[r * long + i];
+          u += t * re[at];
+          v += t * im[at];
+        }
+        a[r] = u;
+        b[r] = v;
+      }
+      const line = new Float64Array(2 * rows);
+      for (let i = 0; i < half; i++) {
+        let [u0, v0, u1, v1] = [0, 0, 0, 0]; // even and odd ranks, which the southern half has with the other sign
+        for (let r = 0; r < long; r++) {
+          const w = wave[i * long + r];
+          if (r % 2) {
+            u1 += w * a[r];
+            v1 += w * b[r];
+          } else {
+            u0 += w * a[r];
+            v0 += w * b[r];
+          }
+        }
+        const o = rows - 1 - i;
+        line[2 * i] = u0 + u1;
+        line[2 * i + 1] = v0 + v1;
+        line[2 * o] = u0 - u1;
+        line[2 * o + 1] = v0 - v1;
+      }
+      parts.push([q, line]);
+    }
+    const out = new Float32Array(rows * columns);
+    const row = new Float64Array(columns);
+    for (let i = 0; i < rows; i++) {
+      row.fill(0);
+      for (const [q, line] of parts) {
+        const [u, v] = [line[2 * i], line[2 * i + 1]];
+        if (!q) {
+          for (let c = 0; c < columns; c++) row[c] += u;
+          continue;
+        }
+        if (Math.abs(u) + Math.abs(v) < 1e-7) continue;
+        const sign = q % 2 ? -2 : 2;
+        for (let c = 0, at = 0; c < columns; c++) {
+          row[c] += sign * (u * turns[2 * at] - v * turns[2 * at + 1]);
+          at += q;
+          if (at >= columns) at -= columns;
+        }
+      }
+      out.set(row, i * columns);
+    }
+    return out;
+  }
+}
+return { fineness, ballOf };
+})();
+
+// demos/parts/telling.js
+const m_demos_parts_telling_js = (() => {
+// How much the next pulse tells about the atoms, in bits, and which pulse tells the most.
+//
+// Before a reading the split m has the chances P(m), and after a reading q the chances P(m|q). What is missing to know m is the entropy H = −Σ P log₂ P, and a pulse takes
+//     I = H(m) − ⟨H(m|q)⟩ = h(q) − Σ P(m) h(q|m)
+// off it on average. h(q|m) is the light's own noise, so the pulse that tells the most is the one whose readings are spread the furthest beyond that noise. For Gaussian
+// shapes I = −½ log₂(1 − r²), with r the correlation of a reading with m. docs/measurement.md derives this and what follows from it for a run of pulses.
+
+const { LN2, PI, abs, ceil, floor, log, log2, max, min, round, sin } = Math;
+const ROWS = 720; // turns of the light that are worked out
+const STEP = 0.1; // of a reading
+const PARTS = 16; // between two turns, or two readings, the light is a mix of both in so many parts
+const FAINT = 1e-7;
+const NONE = 1e-9; // bits: only what rounding leaves
+/**
+ * Of all pulses that tell at least this share of the most, the weakest is taken. The most telling one often folds the phase over, which leaves the atoms in several places, and then
+ * no single estimate says where they are. It would save half a pulse or so in a run that takes four or five.
+ */
+const ENOUGH = 0.85;
+
+class Telling {
+  constructor(light) {
+    this.light = light;
+    this.half = ceil((light.radius + 6 * light.soft) / STEP);
+    this.long = 2 * this.half + 1;
+    this.rows = [];
+    this.noise = new Map();
+  }
+  /** The distribution of x once the light has turned by step i of a whole turn. */
+  #row(i) {
+    if (this.rows[i]) return this.rows[i];
+    const wave = this.light.wave((2 * PI * i) / ROWS);
+    const v = [0, 0];
+    const row = Float64Array.from({ length: this.long }, (_, k) => {
+      wave((k - this.half) * STEP, v);
+      return v[0] ** 2 + v[1] ** 2;
+    });
+    const all = row.reduce((sum, v) => sum + v, 0) * STEP;
+    return (this.rows[i] = row.map((v) => v / all));
+  }
+  /**
+   * The light's own noise h(q|m), for just the mix of two rows that goes into all readings. With the noise of the rows themselves the mixing would count as something that
+   * the pulse tells, even about atoms of which everything is known.
+   */
+  #own(key, part, a, b) {
+    if (!this.noise.has(key)) this.noise.set(key, entropy(mixed(part / PARTS, a, b)));
+    return this.noise.get(key);
+  }
+  /** I in bits for chances P(m), from m = j down to −j, a strength φ, and a detector at the angle ϑ in radians. */
+  bits(P, { phase, angle, push = false }) {
+    const j = (P.length - 1) / 2;
+    if (push) return this.#pushed(P, phase * sin(angle), angle);
+    const weight = new Float64Array(ROWS);
+    let [own, all] = [0, 0];
+    P.forEach((w, i) => {
+      if (w < FAINT) return;
+      const at = round((phase * (j - i) - angle) * ((ROWS * PARTS) / (2 * PI)));
+      const turn = ((at % (ROWS * PARTS)) + ROWS * PARTS) % (ROWS * PARTS);
+      const [k, part] = [floor(turn / PARTS), turn % PARTS];
+      const next = (k + 1) % ROWS;
+      weight[k] += w * (1 - part / PARTS);
+      weight[next] += w * (part / PARTS);
+      own += w * this.#own(turn, part, this.#row(k), this.#row(next));
+      all += w;
+    });
+    const out = new Float64Array(this.long);
+    weight.forEach((w, k) => {
+      if (!w) return;
+      const row = this.#row(k);
+      for (let q = 0; q < out.length; q++) out[q] += w * row[q];
+    });
+    return max(entropy(out) - own / all, 0);
+  }
+  #pushed(P, by, angle) {
+    const j = (P.length - 1) / 2;
+    const turn = (round((-angle * ROWS) / (2 * PI)) + ROWS) % ROWS;
+    const row = this.#row(turn);
+    const [here, there] = [Float64Array.of(...row, 0), Float64Array.of(0, ...row)];
+    const more = ceil((abs(by) * j) / STEP) + 1;
+    const out = new Float64Array(this.long + 2 * more + 1);
+    let [own, all] = [0, 0];
+    P.forEach((w, i) => {
+      if (w < FAINT) return;
+      const at = round((by * (j - i) * PARTS) / STEP);
+      const k = floor(at / PARTS);
+      const part = at - k * PARTS;
+      for (let q = 0; q < here.length; q++) out[more + k + q] += w * ((1 - part / PARTS) * here[q] + (part / PARTS) * there[q]);
+      own += w * this.#own(`${turn} ${part}`, part, here, there);
+      all += w;
+    });
+    return max(entropy(out) - own / all, 0);
+  }
+  /** The strength up to `top` and the angle that tell the most, or nearly the most. Null where no pulse of this light tells anything. */
+  best(P, { top, push = false }) {
+    if (push) {
+      const bits = this.bits(P, { phase: top, angle: PI / 2, push });
+      return bits < NONE ? null : { phase: top, angle: 90, bits }; // a push does not fold over: the stronger the better
+    }
+    const strengths = Array.from({ length: 48 }, (_, i) => top * (0.004 / top) ** (1 - i / 47));
+    const tried = strengths.map((phase) => {
+      let most = { bits: -1 };
+      for (let angle = 0; angle < 180; angle += 15) {
+        const bits = this.bits(P, { phase, angle: (angle * PI) / 180 });
+        if (bits > most.bits) most = { phase, angle, bits };
+      }
+      return most;
+    });
+    const most = max(...tried.map(({ bits }) => bits));
+    if (most < NONE) return null;
+    let found = tried.find(({ bits }) => bits >= ENOUGH * most);
+    found = { ...found, phase: min(+found.phase.toPrecision(3), top) };
+    for (const off of [-10, -5, 0, 5, 10]) {
+      const angle = (found.angle + off + 180) % 180;
+      const bits = this.bits(P, { phase: found.phase, angle: (angle * PI) / 180 });
+      if (bits > found.bits) found = { ...found, angle, bits };
+    }
+    return found;
+  }
+}
+function mixed(part, a, b) {
+  const out = new Float64Array(a.length);
+  for (let i = 0; i < out.length; i++) out[i] = (1 - part) * a[i] + part * b[i];
+  return out;
+}
+/** −∫ p log₂ p dq for a density on the grid. */
+function entropy(p) {
+  let [sum, all] = [0, 0];
+  for (let i = 0; i < p.length; i++) {
+    const v = p[i];
+    all += v;
+    if (v > 1e-20) sum -= v * log(v); // less than that adds nothing
+  }
+  return sum / all / LN2 + log2(all * STEP);
+}
+/** The entropy of chances, in bits: how much is missing to know which one it is. */
+const missing = (P) => P.reduce((sum, v) => (v > 1e-300 ? sum - v * log2(v) : sum), 0);
+/** The same information from a table of P(m, q) with a row of `long` readings for each m, whatever the light and the detector are. */
+function told(both, long) {
+  const size = both.length / long;
+  const q = new Float64Array(long);
+  const m = new Float64Array(size);
+  let all = 0;
+  for (let a = 0; a < size; a++) for (let i = 0; i < long; i++) {
+    const w = both[a * long + i];
+    q[i] += w;
+    m[a] += w;
+    all += w;
+  }
+  let sum = 0;
+  for (let a = 0; a < size; a++) for (let i = 0; i < long; i++) {
+    const w = both[a * long + i];
+    if (w > 1e-30) sum += w * log2((w * all) / (m[a] * q[i]));
+  }
+  return max(sum / all, 0);
+}
+/** The most that one pulse of coherent light can tell: a mean reading never leaves ±√2 α, so its variance stays below 2α² against a noise of ½. */
+const ceiling = (alpha) => 0.5 * log2(1 + 4 * alpha ** 2);
+return { ENOUGH, Telling, missing, told, ceiling };
+})();
+
+// demos/parts/meter-run.js
+const m_demos_parts_meter_run_js = (() => {
+// What goes on in demos/quantum-measurement.js: pulses that are sent through the atoms one at a time, or so many weak ones that they make a current.
+//
+// All chance comes from one tape of random numbers. A change of a setting goes over the same pulses with the same luck, so what differs is what the setting did. Or it
+// counts from the next pulse on, and what is there stays. Either way a run is a plan: which settings hold from which pulse on.
+
+const { Meter, chances, fromX, lightOf, matrixFromX, matrixOf, matrixToX, meeting, momentsOf, pointing, prepared, purity, spun, strongest, toX, weakly } = m_demos_parts_meter_js;
+const { SpinFilter, carry, carryBoth, moved } = m_demos_parts_two_mode_js;
+const { ballOf } = m_demos_parts_spin_wigner_js;
+const { Telling, told: toldBy } = m_demos_parts_telling_js;
+
+const { PI, abs, exp, hypot, log, max, min, round, sqrt } = Math;
+const POINTS = 141; // across the map of the light
+const BETWEEN = 12; // points of a path from one pulse to the next
+const STAGES = 50; // of an even change over a run, each with settings of its own
+
+const ATOMS = ["count", "preparation", "left", "tilt", "azimuth", "relative", "mixed"];
+const MOTION = ["motion", "tunnel", "repulsion", "course", "tunnelEnd", "repulsionEnd"];
+const LIGHT = ["phase", "probe", "amplitude", "photons", "sign", "squeeze", "angle", "shift"];
+const differ = (a, b, names) => names.some((name) => a[name] !== b[name]);
+/** The settings that hold for a stretch of the run. */
+const usedIn = (p) => Object.fromEntries([...LIGHT, ...MOTION, "coupling", "detector", "interaction", "rate", "efficiency"].map((name) => [name, p[name]]));
+/** Whether the lab picks strength and angle of each pulse. It needs light that is turned or pushed, and a quadrature that is read. */
+const tuned = (p) => p.tune === "best" && p.coupling !== "swap" && p.detector === "quadrature";
+/** One state as it is, a mixture as a list. */
+const startOf = (p) => {
+  const all = prepared(p);
+  return all.length === 1 ? all[0] : all;
+};
+const each = (v, f) => (Array.isArray(v) ? v.map(f) : f(v));
+/** Whether what is read changes by itself: Jz where atoms tunnel, and Jx where they repel each other. */
+const moves = (p, axis) => p.motion === "on" && [p[axis === "x" ? "repulsion" : "tunnel"], p.course === "ramp" ? p[axis === "x" ? "repulsionEnd" : "tunnelEnd"] : 0].some(Boolean);
+/** How the atoms move at a share s of the run: Ω and χ times the time of a run, or of the gap between two pulses. Null where they stay as they are. */
+function motionAt(p, s = 0) {
+  if (p.motion !== "on") return null;
+  const at = (from, to) => (p.course === "ramp" ? from + (to - from) * s : from);
+  const [omega, all] = [at(p.tunnel, p.tunnelEnd), at(p.repulsion, p.repulsionEnd)];
+  return omega || all ? { omega, chi: all / p.count } : null;
+}
+
+function tapeOf(random) {
+  const tape = [];
+  return (i) => {
+    while (tape.length <= i) tape.push(random());
+    return tape[i];
+  };
+}
+
+// --- one pulse after the other ------------------------------------------------------------------------------------------------------------
+/** The clock counts pulses. In the first half of each count the pulse is on its way through, and in the second it has been read. */
+class Pulses {
+  constructor(p, { random }) {
+    this.luck = tapeOf(random);
+    this.t = 0;
+    this.until = 0;
+    this.take(p);
+  }
+  get end() {
+    return this.p.sending === "train" ? this.p.train : this.until;
+  }
+  send() {
+    this.t = this.until; // a press while one is on its way lets that arrive at once
+    this.until = min(this.until + 1, this.p.train);
+    this.ahead = null;
+    if (this.p.flight === "instant") this.t = this.until;
+  }
+  /** All pulses by these settings. */
+  take(p) {
+    this.p = p;
+    this.plan = [{ from: 0, p }];
+    this.first = startOf(p);
+    this.ahead = null; // [the pulse to be shown before it is sent, from when on]
+    this.#over(0);
+  }
+  /** Forgets every pulse from number k on. */
+  #over(k) {
+    this.meters = this.meters?.slice(0, k) ?? [];
+    this.before = this.before?.slice(0, k) ?? []; // the atoms as each pulse finds them, and as it leaves them
+    this.after = this.after?.slice(0, k) ?? [];
+    this.record = this.record?.slice(0, k) ?? [];
+    this.paths = this.paths?.slice(0, k) ?? [];
+    this.picked = this.picked?.slice(0, k) ?? []; // the settings of each pulse that the lab has picked
+    this.pulses = new Map(); // the last two that were looked at
+    this.kept = null;
+  }
+  set(p) {
+    const was = this.p;
+    const single = p.sending !== "train";
+    if (single && was.sending === "train") this.until = Math.ceil(this.t - 1e-9);
+    const next = Math.ceil(this.t - 1e-9); // the first pulse that has not left yet
+    if (p.applies !== "next" || was.applies !== "next" || !next || differ(p, was, ATOMS)) this.take(p);
+    else {
+      this.p = p;
+      if (differ(p, was, [...LIGHT, ...MOTION, "coupling", "detector", "tune"])) {
+        const before = this.plan.filter(({ from }) => from < next);
+        const back = !differ(p, before.at(-1).p, [...LIGHT, ...MOTION, "coupling", "detector", "tune"]); // to what the last pulse had
+        this.plan = [...before, { from: next, p }];
+        this.#over(next);
+        this.ahead = !back && next < p.train ? [next, this.t - next + 1 >= 0.5 ? this.t : next] : null;
+      }
+    }
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+    if (t > this.until) this.until = Math.ceil(t - 1e-9);
+  }
+  advance(by) {
+    this.t += by;
+  }
+  #ruling(k) {
+    return this.picked[k] ?? this.plan.findLast(({ from }) => from <= k).p;
+  }
+  /** The strength and the angle of pulse k, where the lab picks them: those that tell the most about atoms that are known as well as these are. */
+  #pick(k) {
+    const p = this.#ruling(k);
+    if (!tuned(p) || this.picked[k]) return;
+    const name = LIGHT.filter((one) => !["phase", "angle", "shift"].includes(one)).map((one) => p[one]).join();
+    if (this.telling?.name !== name) this.telling = { name, of: new Telling(lightOf(p)) };
+    const v = this.before[k];
+    const best = this.telling.of.best(chances(p.coupling === "across" ? toX(v) : v), { top: strongest(p), push: p.coupling === "push" });
+    const { phase, angle } = best ?? this.picked[k - 1] ?? p; // once everything is known no pulse is better than another, and they go on as the last one
+    this.picked[k] = { ...p, phase, angle };
+  }
+  #meter(k) {
+    const p = this.#ruling(k);
+    const last = this.meters[k - 1] ?? this.spare;
+    return (this.spare = this.meters[k] ??= last && !differ(last.p, p, ["coupling", "count", "detector", ...LIGHT]) ? last : new Meter(p));
+  }
+  /** What the atoms do between pulse k − 1 and pulse k, and ⟨J⟩ on the way. */
+  #gap(k) {
+    const v = this.after[k - 1];
+    const by = motionAt(this.#ruling(k), (k - 1) / max(this.p.train - 2, 1));
+    if (!by) {
+      this.paths[k] = null;
+      return v;
+    }
+    const key = `${this.p.count} ${by.omega} ${by.chi}`;
+    if (this.way?.key !== key) this.way = { key, step: moved(this.p.count, by.omega / BETWEEN, by.chi / BETWEEN), all: moved(this.p.count, by.omega, by.chi) };
+    let on = v;
+    const path = [pointing(matrixOf(v))];
+    for (let i = 1; i < BETWEEN; i++) {
+      on = each(on, (one) => carry(this.way.step, one));
+      path.push(pointing(matrixOf(on)));
+    }
+    on = each(v, (one) => carry(this.way.all, one));
+    this.paths[k] = [...path, pointing(matrixOf(on))];
+    return on;
+  }
+  /** Pulse k, sent into what the ones before it have left. */
+  at(k) {
+    const { before, after, record, pulses } = this;
+    if (pulses.has(k)) return pulses.get(k);
+    const keep = (i, one) => {
+      if (pulses.size > 1) pulses.delete(pulses.keys().next().value);
+      pulses.set(i, one);
+      return one;
+    };
+    for (let i = record.length; i <= k; i++) {
+      before[i] ??= i ? this.#gap(i) : this.first;
+      this.#pick(i);
+      const pulse = this.#meter(i).send(before[i]);
+      const o = pulse.draw(this.luck(i));
+      after[i] = pulse.after(o);
+      keep(i, { of: pulse, outcome: o });
+      record.push(this.#told(i, pulse, o));
+    }
+    if (pulses.has(k)) return pulses.get(k);
+    const pulse = this.#meter(k).send(before[k]);
+    return keep(k, { of: pulse, outcome: pulse.meter.outcomes.indexOf(record[k].reading) });
+  }
+  /** What there is to say of a pulse: the reading, Jz and Jx before and after it, and how much the reading and what it reads have to do with each other. */
+  #told(i, pulse, o) {
+    const { meter } = pulse;
+    const [was, is] = [this.before[i], this.after[i]].map((v) => {
+      const [z, x] = [momentsOf(chances(v)), momentsOf(chances(toX(v)))];
+      return { z, x, purity: purity(matrixOf(v)) };
+    });
+    const { axis, weak, counts } = meter;
+    let line = weak && !counts && abs(weak.slope) > 1e-9 ? weak : null; // the straight line that a weak pulse goes by
+    const about = this.picked[i] && meter.calm ? was[axis].mean : 0; // where it touches the true mean
+    if (about) {
+      const there = weakly(meter.p, meter.light, meter.angle, about);
+      line = abs(there.slope) > 1e-9 ? { ...there, mean: there.mean - there.slope * about } : null;
+    }
+    let [sum, q, qq, mq, m] = [0, 0, 0, 0, 0];
+    pulse.density.forEach((w, s) => {
+      const v = meter.outcomes[s];
+      sum += w;
+      q += w * v;
+      qq += w * v * v;
+      mq += v * pulse.first[s];
+      m += pulse.first[s];
+    });
+    [q, qq, mq, m] = [q / sum, qq / sum, mq / sum, m / sum];
+    const width = sqrt(max(qq - q * q, 0)); // of all readings that there could have been
+    const calm = meter.calm ? was[axis].spread : momentsOf(this.chancesAfter(pulse)).spread;
+    const covariance = mq - m * q;
+    const error = line ? sqrt(max((width / line.slope) ** 2 + calm ** 2 - (2 * covariance) / line.slope, 0)) : NaN; // of m from its estimate
+    return {
+      reading: meter.outcomes[o], phase: meter.p.phase, error, about, mean: is[axis].mean, spread: is[axis].spread, before: was[axis], z: is.z.mean, was, is, axis, line, angle: meter.angle, counts,
+      width: line ? width / abs(line.slope) : NaN, noise: line ? sqrt(line.variance) / abs(line.slope) : NaN,
+      correlation: calm > 1e-9 && width > 1e-9 ? covariance / (calm * width) : 0,
+      guess: line ? (meter.outcomes[o] - line.mean) / line.slope : NaN,
+    };
+  }
+  /** What the straight lines of the readings say of the spin that `here` reads, after each pulse. Each counts by how sharp it is. While the atoms move, each stands alone. */
+  #fits(here, shown) {
+    if (!here.line) return null;
+    let [top, all] = [0, 0];
+    return shown.map((r, i) => {
+      if (this.paths[i] && moves(this.#ruling(i), here.axis)) [top, all] = [0, 0];
+      if (r.line && r.axis === here.axis) {
+        const w = r.noise ** -2;
+        top += w * r.guess;
+        all += w;
+      }
+      return all ? top / all : NaN;
+    });
+  }
+  frame() {
+    const { p } = this;
+    const t = p.flight === "instant" ? Math.floor(this.t + 1e-9) : this.t;
+    const [next, from] = this.ahead ?? [];
+    const ahead = next === Math.ceil(t - 1e-9) && t >= from - 1e-9; // a changed setting shows on the pulse that it will hold for
+    const k = ahead ? next : t < 1e-9 ? 0 : Math.ceil(t - 1e-9) - 1;
+    const share = ahead || t < 1e-9 ? 0 : t - k;
+    const { of: pulse, outcome } = this.at(k);
+    const { meter } = pulse;
+    const own = meter.p;
+    const read = share >= 0.5 - 1e-9;
+    if (this.kept?.k !== k) {
+      const ball = ballOf(p.count);
+      const [before, coupled, after] = [matrixOf(this.before[k]), pulse.atoms(), matrixOf(this.after[k])];
+      const reach = reachOf(own, meter);
+      this.kept = {
+        k, reach, points: POINTS, rows: ball.rows, columns: ball.columns,
+        balls: [before, coupled, after].map((rho) => ball.of(rho)),
+        spins: [before, coupled, after].map(pointing),
+        purity: purity(coupled), used: usedIn(this.#ruling(k)),
+        maps: [plain(meter.light, reach), pulse.lightMap(reach, POINTS)],
+        window: windowOf(own, meter, this.first, this.before[k], pulse),
+        curve: meter.calm && !meter.counts ? curveOf(meter, p.count / 2) : null,
+        bits: meter.calm ? toldBy(pulse.both, pulse.density.length) : NaN,
+        dicke: [before, coupled, after], law: chances(pulse.state),
+      };
+    }
+    if (read && !this.kept.next && k + 1 < p.train) {
+      const { of } = this.at(k + 1);
+      this.kept.next = { ...this.record[k + 1], bits: of.meter.calm ? toldBy(of.both, of.density.length) : NaN, law: chances(of.state) }; // as that pulse finds the atoms, after they have moved
+    }
+    const here = this.record[k];
+    const { line, axis } = here;
+    const nearest = read ? this.kept.next ?? null : { ...here, bits: this.kept.bits, law: this.kept.law };
+    const shown = this.record.slice(0, read ? k + 1 : k).map((r) => (r.axis === axis ? r : { ...r, mean: r.is[axis].mean, spread: r.is[axis].spread, before: r.was[axis] }));
+    const paths = this.paths.slice(0, k + 1).map((path) => path && path.map((v) => (v[axis === "x" ? 0 : 2] * p.count) / 2));
+    const fits = this.#fits(here, shown);
+    return {
+      ...this.kept, window: { ...this.kept.window, near: near(meter, this.first, p.count / 2, shown, fits, paths) }, mode: "pulses", pulse: k, share, read, sent: t > 1e-9 && !ahead, ahead, next: nearest && expected_(nearest, axis), axis, train: p.train, tuned: Boolean(this.picked[k]),
+      record: shown, fits, line, last: read ? shown[k] : null, here,
+      paths,
+      moves: moves(own, axis) || this.paths.slice(0, k + 1).some((path, i) => path && moves(this.#ruling(i), axis)), changes: this.plan.slice(1).map(({ from }) => from).filter((i) => i <= shown.length),
+      before: here.before, coupled: momentsOf(this.chancesAfter(pulse)),
+      outcomes: meter.outcomes, step: meter.step, both: pulse.both, density: pulse.density,
+      chances: [this.kept.law, read ? this.chancesAt(k + 1) : null], outcome: read ? outcome : null,
+      trail: [this.first, ...this.after.slice(0, shown.length)].map((v) => pointing(matrixOf(v))), start: purity(matrixOf(this.first)),
+      resolves: line ? sqrt(line.variance) / abs(line.slope) : Infinity, turn: meter.turn, waiting: p.applies === "next" && !ahead && this.plan.at(-1).from > k,
+    };
+  }
+  /** By the values of what the pulse before reads. */
+  chancesAt(k) {
+    const v = k ? this.after[k - 1] : this.first;
+    return chances(this.#meter(max(k - 1, 0)).axis === "x" ? toX(v) : v);
+  }
+  chancesAfter(pulse) { // Σ_q P(m, q)
+    const long = pulse.density.length;
+    return Float64Array.from({ length: pulse.meter.size }, (_, m) => {
+      let sum = 0;
+      for (let i = 0; i < long; i++) sum += pulse.both[m * long + i];
+      return sum;
+    });
+  }
+}
+/** What is known of a pulse that has not been read: all but its reading. */
+const expected_ = ({ line, width, noise, error, correlation, bits, phase, angle, before, axis, law }, now) => ({ line: Boolean(line), width, noise, error, correlation, bits, phase, angle, before, law, same: axis === now });
+/** The middle of the light and the mean reading for all m, those between the atoms' own too, and which m have a given one: more than one where the light has gone too far round. */
+function curveOf(meter, j) {
+  const n = max(200, Math.ceil(60 * abs(meter.p.phase) * j)); // steps that no turn slips through
+  const at = (i) => -j + (2 * j * i) / n;
+  const middles = Array.from({ length: 2 * j + 1 }, (_, i) => meter.middle(j - i));
+  const line = Array.from({ length: n + 1 }, (_, i) => [at(i), meter.bend(at(i))]);
+  const solve = (q) => line.slice(1).flatMap(([m, v], i) => {
+    const [from, was] = line[i];
+    return (was - q) * (v - q) < 0 || (v === q && was !== q) ? [from + ((m - from) * (q - was)) / (v - was)] : [];
+  });
+  return { middles, line, solve };
+}
+/** How far the picture of the light goes: as far as it can come from here. */
+const reachOf = (p, { light, calm, exchange }) => {
+  const far = calm ? light.radius + (p.coupling === "push" ? (p.phase * p.count) / 2 : 0) + 3.1 * light.soft : min(exchange.reach - 2, light.radius + 3 * light.soft + sqrt(p.count) * min(1, p.phase * sqrt(p.count)) * 1.2);
+  return Math.ceil(max(far, 3));
+};
+function plain(light, reach) {
+  const out = new Float32Array(POINTS * POINTS);
+  const step = (2 * reach) / (POINTS - 1);
+  for (let i = 0, k = 0; i < POINTS; i++) for (let j = 0; j < POINTS; j++, k++) out[k] = light.map(-reach + j * step, -reach + i * step);
+  return out;
+}
+/** The stretch of m and of the readings that the first state fills, and more where the atoms or a new setting have gone beyond it. */
+function windowOf(p, meter, first, before, pulse) {
+  const all = [stretch(p, meter, before, pulse), ...(before === first ? [] : [stretch(p, meter, first, meter.calm ? meter.send(first) : pulse)])];
+  const [low, from] = ["low", "from"].map((name) => min(...all.map((one) => one[name])));
+  const [high, to] = ["high", "to"].map((name) => max(...all.map((one) => one[name])));
+  return { low, high, from, to };
+}
+function stretch(p, meter, first, pulse) {
+  const j = p.count / 2;
+  let [low, high] = [-j, j];
+  if (meter.calm) {
+    const { mean, spread } = momentsOf(chances(meter.axis === "x" ? toX(first) : first));
+    const half = max(4.6 * spread, 2.5);
+    [low, high] = [max(-j, Math.floor(mean - half)), min(j, Math.ceil(mean + half))];
+    if (2 * j % 2) [low, high] = [max(-j, low - 0.5), min(j, high + 0.5)];
+  }
+  const { outcomes } = meter;
+  const top = max(...pulse.density);
+  let [a, b] = [outcomes.length - 1, 0];
+  const long = outcomes.length;
+  for (let m = 0; m < meter.size; m++) {
+    if (j - m < low - 1e-9 || j - m > high + 1e-9) continue;
+    // Each m on its own, where it is there at all
+    let own = 0;
+    for (let i = 0; i < long; i++) own += pulse.both[m * long + i];
+    if (own * meter.step < 1e-3) continue;
+    for (let i = 0; i < long; i++) if (pulse.both[m * long + i] * long * meter.step > 0.02 * own * meter.step) [a, b] = [min(a, i), max(b, i)];
+  }
+  for (let i = 0; i < long; i++) if (pulse.density[i] > 0.002 * top) [a, b] = [min(a, i), max(b, i)];
+  const [from, to] = meter.counts ? [-0.5, max(outcomes[b], 3) + 0.5] : [Math.floor(outcomes[a]), Math.ceil(outcomes[b])];
+  const edge = 2 * j > 60 ? 2.5 : 0.5; // so that a split at the very end is not hidden by the frame
+  return { low: low - (low === -j ? edge : 0.5), high: high + (high === j ? edge : 0.5), from, to };
+}
+
+/** A closer stretch of m for a course over time: what the atoms start with, and all that has been drawn since. An estimate that is mostly noise does not count. */
+function near(meter, first, j, shown, fits, paths) {
+  const { mean, spread } = momentsOf(chances(meter.axis === "x" ? toX(first) : first));
+  const half = max(3 * spread, 1);
+  const [low, high] = [max(-j, mean - half), min(j, mean + half)];
+  const all = [low, high, ...shown.flatMap((r) => [r.mean - r.spread, r.mean + r.spread]), ...paths.flatMap((path) => path ?? [])];
+  let sharp = 0;
+  fits?.forEach((v, i) => {
+    sharp += shown[i].line ? shown[i].noise ** -2 : 0;
+    if (Number.isFinite(v) && sharp > (high - low) ** -2) all.push(v);
+  });
+  return roomy(min(...all), max(...all));
+}
+/** The same stretch or a little more, to round numbers, so that an axis does not follow each step. */
+function roomy(low, high) {
+  const rough = max(high - low, 1e-9) / 12;
+  const p = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((m) => m * p).find((v) => v >= rough);
+  return [(Math.floor(low / step + 1e-9) - 0.5) * step, (Math.ceil(high / step - 1e-9) + 0.5) * step];
+}
+
+// --- a current ----------------------------------------------------------------------------------------------------------------------------
+/** The settings of one of the many pulses: their strength is what the whole run's comes to, shared out. */
+function shared(p) {
+  const own = { ...p, coupling: p.interaction, detector: "quadrature" };
+  const light = lightOf(own);
+  const unit = weakly({ ...own, phase: 1, count: 0 }, light, (p.angle * PI) / 180);
+  const each = p.rate / p.pulses;
+  return { ...own, phase: sqrt(each / (unit.back > 1e-9 ? unit.back : max(p.photons, 1))) };
+}
+/** One pulse of many, in numbers: how far it resolves m, and how the reading and the light's phase go with m. */
+function scales(p) {
+  const own = shared(p);
+  const weak = weakly(own, lightOf(own), (p.angle * PI) / 180);
+  const eta = p.efficiency;
+  const variance = eta * weak.variance + (1 - eta) / 2;
+  const u = weak.gain.map((g) => (sqrt(eta) * g) / sqrt(variance));
+  return { own, weak, variance, u, back: weak.back, share: weak.back > 1e-12 ? u[0] ** 2 / weak.back : 0, resolves: u[0] ? 1 / (2 * abs(u[0])) : Infinity };
+}
+
+/**
+ * The same photocurrent read in two ways: pulse by pulse without any approximation, and by the stochastic master equation, which is what is left when each pulse is weak.
+ * The clock goes from 0 to 1, over all of the pulses. Atoms that move do so for half of a pulse's share of the time before it and for half after it. For the stochastic
+ * master equation the current is even in between, and it is taken in steps short enough for both. Where nothing moves it is solved in one.
+ */
+class Current {
+  constructor(p, { random }) {
+    this.luck = tapeOf(random);
+    this.t = 0;
+    this.take(p);
+  }
+  get end() {
+    return 1;
+  }
+  take(p) {
+    this.p = p;
+    this.plan = [{ from: 0, p }];
+    this.#begin();
+  }
+  set(p) {
+    const was = this.p;
+    const at = min(round(this.t * p.pulses + 1e-9), p.pulses);
+    if (p.applies !== "next" || was.applies !== "next" || !at || differ(p, was, [...ATOMS, "pulses"])) this.take(p);
+    else {
+      this.p = p;
+      if (differ(p, was, [...LIGHT, ...MOTION, "interaction", "rate", "efficiency"])) {
+        this.plan = [...this.plan.filter(({ from }) => from < at), { from: at, p }];
+        if (this.k > at || this.from === at) this.#begin();
+      }
+    }
+    return true;
+  }
+  seek(t) {
+    if (round(t * this.p.pulses) < this.k) this.#begin();
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  /** Whatever hangs on the settings of the light and not on the atoms: kept for the next stretch if that has the same. */
+  #tools(p) {
+    if (this.tools && !differ(this.tools.p, p, [...LIGHT.filter((name) => name !== "phase"), "count", "interaction", "rate", "pulses", "efficiency"])) return this.tools.all;
+    const all = scales(p);
+    all.meter = new Meter({ ...all.own, shift: "keep" });
+    Object.assign(all, this.#lots(all.meter, p));
+    this.tools = { p, all };
+    return all;
+  }
+  /** For each m, the chances of a reading below each value, once a part of the light has been lost on the way: the light is mixed with as much vacuum. */
+  #lots(meter, p) {
+    const { size, outcomes, step, table } = meter;
+    const long = outcomes.length;
+    const eta = p.efficiency;
+    const raw = Float64Array.from(table.re, (v, i) => v * v + table.im[i] ** 2);
+    let law = raw;
+    if (eta < 1) {
+      law = new Float64Array(raw.length);
+      const width = sqrt((1 - eta) / 2);
+      const reach = Math.ceil((7.5 * width) / step);
+      const [near, by] = [(long - 1) / 2, sqrt(eta)];
+      const weight = step / (width * sqrt(2 * PI));
+      for (let a = 0; a < long; a++) {
+        const to = near + (a - near) * by; // where this much light would read, but for the vacuum
+        let noise = null;
+        const from = max(0, Math.ceil(to - reach));
+        for (let m = 0; m < size; m++) {
+          const there = raw[m * long + a];
+          if (there < 1e-18) continue;
+          noise ??= Float64Array.from({ length: min(long - 1, Math.floor(to + reach)) - from + 1 }, (_, i) => weight * exp(-((((from + i - to) * step) / width) ** 2) / 2));
+          for (let i = 0, at = m * long + from; i < noise.length; i++, at++) law[at] += there * noise[i];
+        }
+      }
+    }
+    const below = new Float64Array(law.length);
+    for (let m = 0; m < size; m++) {
+      let sum = 0;
+      for (let i = m * long; i < (m + 1) * long; i++) below[i] = sum += law[i];
+    }
+    return { law, below };
+  }
+  #begin() {
+    const [{ p }] = this.plan;
+    const n = p.pulses;
+    this.k = 0;
+    this.from = null;
+    this.axis = "z"; // in whose values the states below are
+    const first = startOf(p); // a mixture is a density matrix from the start
+    [this.psi, this.rho] = Array.isArray(first) ? [null, matrixOf(first)] : [first, null];
+    this.limit = this.psi ? { v: first } : { rho: this.rho };
+    this.kalman = null;
+    this.moved = false;
+    this.lines = Object.fromEntries(["current", "smooth", "exact", "limit", "limitSpread", "fit", "kalman", "kalmanSpread", "purity"].map((name) => [name, new Float64Array(n)]));
+    this.window = max(1, round(n / 25));
+    this.shown = null;
+    this.#enter(p);
+  }
+  /** From pulse k on by the settings p: what is known so far is where they start. */
+  #enter(p) {
+    const { k } = this;
+    if (this.from !== null) { // the two states as they are now, each turned as it shows
+      const { exact, limit } = this.#states();
+      [this.psi, this.rho] = [exact.v ?? null, exact.rho ?? null];
+      this.limit = limit;
+    }
+    this.now_ = p;
+    this.from = k;
+    Object.assign(this, this.#tools(p));
+    const { axis } = this.meter;
+    if (axis !== this.axis) {
+      const [state, matrix] = axis === "x" ? [toX, matrixToX] : [fromX, matrixFromX];
+      if (this.psi) this.psi = state(this.psi);
+      if (this.rho) this.rho = matrix(this.rho);
+      this.limit = this.limit.v ? { v: state(this.limit.v) } : { rho: matrix(this.limit.rho) };
+      this.axis = axis;
+    }
+    if (p.efficiency < 1 && !this.rho) [this.rho, this.psi] = [matrixOf(this.psi), null];
+    const begun = startOf(p);
+    const first = axis === "x" ? toX(begun) : begun; // how the run began, in what is read now
+    if (!k) this.first = first;
+    this.prior0 = chances(first);
+    this.start = momentsOf(this.prior0);
+    this.kalman ??= new SpinFilter(matrixOf(begun), axis);
+    this.kalman.e = axis === "x" ? 0 : 2;
+    if (this.reads !== axis || !k) { // another spin than before
+      this.reads = axis;
+      [this.top, this.all] = [0, 0];
+      const j = p.count / 2;
+      const half = max(4 * this.start.spread, 2);
+      this.seen = [max(-j, this.start.mean - half), min(j, this.start.mean + half)];
+      this.course = [this.start.mean - this.start.spread, this.start.mean + this.start.spread];
+      this.most = 0;
+    }
+    this.fade = max(this.back - this.u[0] ** 2 - this.u[1] ** 2, 0);
+    // Where nothing moves, everything goes by the sum of the readings, each in units of its own noise
+    this.sum = 0;
+    this.moving = Boolean(motionAt(p, 0) ?? motionAt(p, 1));
+    this.moved ||= moves(p, axis);
+    if (this.moving) {
+      if (this.limit.v && this.fade > 1e-6 * this.back) this.limit = { rho: matrixOf(this.limit.v) };
+      this.late = false; // whether half a step of the atoms' own is still to come
+      this.stage = null;
+    } else {
+      const { v } = this.limit;
+      this.base = v ?? this.limit.rho;
+      // −∞ where there are no atoms to start with, and nothing brings any there
+      this.prior = v ? Float64Array.from(v.re, (x, s) => 2 * log(hypot(x, v.im[s]))) : diagonal(this.limit.rho).map(log);
+    }
+    this.now = this.psi ? chances(this.psi) : diagonal(this.rho);
+  }
+  /** How the atoms move by themselves in pulse k's share of the time. */
+  #way(k) {
+    const { now_: p, stage } = this;
+    const n = p.pulses;
+    const at = p.course === "ramp" ? min(Math.floor((k * STAGES) / n), STAGES - 1) : 0;
+    if (stage?.at === at) return stage;
+    const by = motionAt(p, p.course === "ramp" ? (at + 0.5) / STAGES : 0) ?? { omega: 0, chi: 0 };
+    const [omega, chi] = [by.omega / n, by.chi / n];
+    const parts_ = Math.ceil(max(abs(omega), abs(chi) * p.count) / 0.1 + 1e-9);
+    const over = (share) => moved(p.count, omega * share, chi * share, this.axis);
+    const half = over(1 / 2);
+    return (this.stage = { at, omega, chi, half, full: over(1), later: watched(half), parts: parts_, first: over(1 / (2 * parts_)), between: over(1 / parts_) });
+  }
+  #carried(U, state) {
+    return state.v ? { v: carry(U, state.v) } : { rho: carryBoth(U, state.rho) };
+  }
+  /** The two states now, each turned by the mean of the light if that is left in. */
+  #states() {
+    const { now_: p, late, stage } = this;
+    const exact = this.psi ? { v: this.psi } : { rho: this.rho };
+    if (this.moving) return late ? { exact: this.#carried(stage.half, exact), limit: this.#carried(stage.half, this.limit) } : { exact, limit: this.limit };
+    const turn = this.weak.turn * (this.k - this.from);
+    const limit = this.limitAt(this.k - this.from);
+    if (p.shift === "keep") return { exact, limit: { rho: faded(limit, -turn) } };
+    return { exact: exact.v ? { v: spun(exact.v, turn) } : { rho: faded(exact.rho, turn) }, limit: { rho: limit } };
+  }
+  #step() {
+    const { p } = this;
+    const { k, lines } = this;
+    const { now_: own, meter, moving, kalman } = this;
+    const { size, outcomes, table } = meter;
+    const long = outcomes.length;
+    const turn = own.shift === "keep" ? 0 : this.weak.turn; // what is to be undone
+    const way = moving ? this.#way(k) : null;
+    if (moving) {
+      let state = this.psi ? { v: this.psi } : { rho: this.rho };
+      if (this.late && this.last === way) state = this.#carried(way.full, state);
+      else {
+        if (this.late) state = this.#carried(this.last.half, state);
+        state = this.#carried(way.half, state);
+      }
+      [this.psi, this.rho] = [state.v ?? null, state.rho ?? null];
+      this.now = state.v ? chances(state.v) : diagonal(state.rho);
+    }
+    // Which m, by what is known by now, and which reading that gives
+    let left = this.luck(2 * k) * this.now.reduce((a, b) => a + b, 0);
+    let m = 0;
+    while (m < size - 1 && (left -= this.now[m]) >= 0) m++;
+    const goal = this.luck(2 * k + 1) * this.below[(m + 1) * long - 1];
+    let [a, b] = [m * long, (m + 1) * long - 1];
+    while (a < b) {
+      const mid = (a + b) >> 1;
+      if (this.below[mid] > goal) b = mid;
+      else a = mid + 1;
+    }
+    const i = a - m * long;
+    const q = outcomes[i];
+    // Without an approximation
+    const made = (part) => Float64Array.from({ length: size }, (_, s) => part[s * long + i]);
+    if (this.psi) {
+      this.psi = weighed(this.psi, { re: made(table.re), im: made(table.im) });
+      this.now = chances(this.psi);
+      if (moving && turn) this.psi = spun(this.psi, turn);
+    } else {
+      if (own.efficiency < 1) this.#mixed(q);
+      else this.rho = weighedBoth(this.rho, { re: made(table.re), im: made(table.im) }, 0);
+      this.now = diagonal(this.rho);
+      if (moving && turn) this.rho = faded(this.rho, turn);
+    }
+    // As the limit has it
+    const z = (q - sqrt(own.efficiency) * this.weak.mean) / sqrt(this.variance);
+    this.sum += z;
+    const n = (this.k = k + 1);
+    const g = 2 * this.u[0];
+    const j = (size - 1) / 2;
+    if (moving) {
+      this.#along(way, z);
+      this.late = true;
+      this.last = way;
+      const exact = this.psi ? { v: this.psi } : { rho: this.rho };
+      lines.exact[k] = expected(exact, way.later[0]);
+      const [first, second] = way.later.map((what) => expected(this.limit, what));
+      lines.limit[k] = first;
+      lines.limitSpread[k] = sqrt(max(second - first ** 2, 0));
+      this.wide = sqrt(max(expected(exact, way.later[1]) - lines.exact[k] ** 2, 0));
+    } else {
+      const now = n - this.from;
+      let [top, total, first, second] = [-Infinity, 0, 0, 0];
+      for (let s = 0; s < size; s++) top = max(top, this.#log(s, now));
+      for (let s = 0; s < size; s++) {
+        const w = exp(this.#log(s, now) - top);
+        total += w;
+        first += w * (j - s);
+        second += w * (j - s) ** 2;
+      }
+      lines.limit[k] = first / total;
+      lines.limitSpread[k] = sqrt(max(second / total - (first / total) ** 2, 0));
+      const exact = momentsOf(this.now);
+      lines.exact[k] = exact.mean;
+      this.wide = exact.spread;
+    }
+    const often = max(1, round(p.pulses / 240));
+    lines.purity[k] = this.psi ? 1 : k % often && k > this.from ? lines.purity[k - 1] : purity(this.rho);
+    this.top += g * z;
+    this.all += g * g;
+    lines.fit[k] = g ? this.top / this.all : NaN;
+    if (moving) kalman.move(way.omega / 2, way.chi / 2);
+    kalman.read(z, this.u, this.back, turn ? 0 : this.weak.turn);
+    if (moving) kalman.move(way.omega / 2, way.chi / 2);
+    const guess = kalman.reading;
+    lines.kalman[k] = guess.mean;
+    lines.kalmanSpread[k] = sqrt(guess.variance);
+    lines.current[k] = z * sqrt(p.pulses); // dY/dt with dY = z√dt and dt = 1/pulses
+    const from = max(0, n - this.window);
+    let sum = 0;
+    for (let i = from; i < n; i++) sum += lines.current[i];
+    lines.smooth[k] = sum / (n - from);
+    // How far everything has gone, for the axes
+    const grow = (what, ...all) => {
+      what[0] = min(what[0], ...all);
+      what[1] = max(what[1], ...all);
+    };
+    const [mean, spread] = [lines.exact[k], lines.kalmanSpread[k]];
+    grow(this.seen, max(-j, mean - 3 * this.wide), min(j, mean + 3 * this.wide));
+    grow(this.course, mean, lines.limit[k], guess.mean - spread, guess.mean + spread);
+    if (this.all > 1 / max(this.start.spread, 0.5) ** 2) grow(this.course, lines.fit[k]); // before that it is noise
+    this.most = max(this.most, abs(lines.current[k]));
+  }
+  /** The limit over one pulse's share of the time, for atoms that move: Strang's splitting. */
+  #along({ omega, chi, half, full, parts: n, first, between }, z) {
+    const { size } = this.meter;
+    const [a, b] = this.u;
+    const j = (size - 1) / 2;
+    const turn = this.now_.shift === "keep" ? this.weak.turn / n : 0;
+    const f = { re: new Float64Array(size), im: new Float64Array(size) };
+    let top = -Infinity;
+    for (let s = 0; s < size; s++) top = max(top, (a * (j - s) * z - a * a * (j - s) ** 2) / n);
+    for (let s = 0; s < size; s++) {
+      const m = j - s;
+      const r = exp((a * m * z - a * a * m * m) / n - top);
+      const w = (b * m * z - a * b * m * m) / n + turn * m;
+      f.re[s] = r * Math.cos(w);
+      f.im[s] = r * Math.sin(w);
+    }
+    let state = this.limit;
+    if (this.late && this.last === this.stage && n === 1) state = this.#carried(full, state);
+    else {
+      if (this.late) state = this.#carried(this.last.half, state);
+      state = this.#carried(first, state);
+    }
+    for (let k = 0; k < n; k++) {
+      if (k) state = this.#carried(between, state);
+      state = state.v ? { v: weighed(state.v, f) } : { rho: weighedBoth(state.rho, f, this.fade / n) };
+    }
+    if (n > 1) { // on to the end, and back by the half that the next step makes up for
+      state = this.#carried(first, state);
+      state = this.#carried(this.#back(omega, chi), state);
+    }
+    this.limit = state;
+  }
+  #back(omega, chi) {
+    return (this.stage.back ??= moved(this.now_.count, -omega / 2, -chi / 2, this.axis));
+  }
+  /** log P(m) in the limit, after n pulses. */
+  #log(s, n) {
+    const m = (this.meter.size - 1) / 2 - s;
+    return this.prior[s] + 2 * this.u[0] * m * this.sum - 2 * this.u[0] ** 2 * m * m * n;
+  }
+  /** One pulse of which a part is lost: the detector sees √η q + √(1 − η) v with v from the vacuum, and nobody sees the other mixture of the two. */
+  #mixed(q) {
+    const { meter, now_: p, rho } = this;
+    const { size, waves } = meter;
+    const eta = p.efficiency;
+    const [t, r] = [sqrt(eta), sqrt(1 - eta)];
+    // The product of two waves turns as fast as the pushes on them differ, and by as much as the light itself holds. What turns faster than `fast` adds up to nothing,
+    // and the step is short enough for the rest not to pass for something slower.
+    const fast = 17 * meter.light.soft + 2 * meter.light.radius * r;
+    const step = min(0.16, PI / fast);
+    const push = p.interaction === "push" ? r * meter.p.phase * abs(Math.cos(meter.angle)) : 0;
+    const middle = (-r * q) / t; // where the vacuum's own wave is, and it is gone 7.5 from there
+    const n = Math.ceil(7.5 / t / step);
+    const on = [];
+    for (let s = 0; s < size; s++) if (rho.re[s * size + s] > 1e-12) on.push(s);
+    const long = 2 * n + 1;
+    const rows = on.map((s) => {
+      const line = new Float64Array(2 * long);
+      const v = [0, 0];
+      for (let i = 0; i < long; i++) {
+        const w = middle + (i - n) * step;
+        const vacuum = r * q + t * w; // the other way through the beam splitter
+        const g = exp((-vacuum * vacuum) / 2);
+        if (g < 1e-12) continue;
+        waves[s](t * q - r * w, v);
+        line[2 * i] = v[0] * g;
+        line[2 * i + 1] = v[1] * g;
+      }
+      return line;
+    });
+    const out = { n: size, re: new Float64Array(size * size), im: new Float64Array(size * size) };
+    let sum = 0;
+    on.forEach((a, i) => {
+      for (let k = 0; k <= i; k++) {
+        const b = on[k];
+        if (push * (a - b) > fast) continue;
+        let [x, y] = [0, 0];
+        const [f, g] = [rows[i], rows[k]];
+        for (let s = 0; s < f.length; s += 2) {
+          x += f[s] * g[s] + f[s + 1] * g[s + 1];
+          y += f[s + 1] * g[s] - f[s] * g[s + 1];
+        }
+        const [u, v] = [rho.re[a * size + b], rho.im[a * size + b]];
+        const [re, im] = [u * x - v * y, u * y + v * x];
+        out.re[a * size + b] = out.re[b * size + a] = re;
+        out.im[a * size + b] = im;
+        out.im[b * size + a] = a === b ? 0 : -im;
+        if (a === b) sum += re;
+      }
+    });
+    for (let i = 0; i < out.re.length; i++) {
+      out.re[i] /= sum;
+      out.im[i] /= sum;
+    }
+    this.rho = out;
+  }
+  /**
+   * The state in the limit after n pulses of this stretch, by m, for atoms that stay as they are: the amplitudes times exp(u m Y − (|u|² + u²)m²n/2), and what nobody read
+   * fades the coherences on top.
+   */
+  limitAt(n) {
+    const { base, u, sum, fade, meter: { size } } = this;
+    const [a, b] = u;
+    const j = (size - 1) / 2;
+    let top = -Infinity;
+    for (let s = 0; s < size; s++) top = max(top, this.#log(s, n));
+    const f = { re: new Float64Array(size), im: new Float64Array(size) };
+    let norm = 0;
+    for (let s = 0; s < size; s++) {
+      const m = j - s;
+      if (this.prior[s] === -Infinity) continue;
+      const r = exp((this.#log(s, n) - top) / 2 - this.prior[s] / 2);
+      const w = b * m * sum - a * b * m * m * n;
+      f.re[s] = r * Math.cos(w);
+      f.im[s] = r * Math.sin(w);
+      norm += exp(this.#log(s, n) - top);
+    }
+    const by = 1 / sqrt(norm);
+    f.re = f.re.map((x) => x * by);
+    f.im = f.im.map((x) => x * by);
+    if (base.n) return weighedBoth(base, f, fade * n > 1e-15 ? fade * n : 0, false);
+    const out = matrixOf(weighed(base, f, false));
+    return fade * n > 1e-15 ? weighedBoth(out, { re: new Float64Array(size).fill(1), im: new Float64Array(size) }, fade * n, false) : out;
+  }
+  frame() {
+    const { p } = this;
+    const goal = min(round(this.t * p.pulses + 1e-9), p.pulses);
+    const rule = () => {
+      const due = this.plan.find(({ from }) => from === this.k && from !== this.from);
+      if (due) this.#enter(due.p);
+    };
+    while (this.k < goal) {
+      rule();
+      this.#step();
+    }
+    rule();
+    const { meter, lines, now_: own } = this;
+    // The balls take the longest, and an eye needs no more than some twenty of them a second.
+    const every = max(1, round(p.pulses / 240));
+    const at = this.k === p.pulses || this.k < 4 || this.k === this.from ? `${this.k}` : `about ${Math.floor(this.k / every)}`;
+    if (!this.shown || this.shown.at !== at || this.shown.from !== this.from) {
+      const [exact, limit] = Object.values(this.#states()).map(({ v, rho }) => rho ?? matrixOf(v));
+      let both = 0;
+      for (let i = 0; i < exact.re.length; i++) both += exact.re[i] * limit.re[i] + exact.im[i] * limit.im[i];
+      const like = both / sqrt(purity(exact) * purity(limit));
+      const seen = [exact, limit].map((rho) => (meter.axis === "x" ? matrixFromX(rho) : rho));
+      const ball = ballOf(p.count);
+      this.shown = {
+        at, from: this.from, like, balls: seen.map((rho) => ball.of(rho)), spins: seen.map(pointing), rows: ball.rows, columns: ball.columns, purity: purity(exact),
+        chances: [exact, limit].map(diagonal), dicke: seen,
+      };
+    }
+    const j = p.count / 2;
+    const edge = max(...[-1, 1].map((s) => abs(min(max(this.start.mean + s * 2.5 * this.start.spread, -j), j))));
+    return {
+      ...this.shown, mode: "continuous", k: this.k, pulses: p.pulses, axis: meter.axis, lines, start: this.start, phase: this.own.phase, resolves: this.resolves,
+      law: this.law, outcomes: meter.outcomes, weak: this.weak, variance: this.variance, share: this.share, u: this.u, edge, window: this.#window(),
+      prior: this.prior0, used: usedIn(own), moves: moves(own, meter.axis), moved: this.moved, course: roomy(...this.course), most: this.most,
+      motion: this.moving ? motionAt(own, min(this.k / p.pulses, 1)) : null, waiting: this.plan.length > 1 && this.plan.at(-1).from === p.pulses && differ(p, this.plan.at(-2).p, [...LIGHT, ...MOTION, "interaction", "rate", "efficiency"]),
+      pure: this.plan.every((one) => one.p.efficiency === 1) && p.preparation !== "mixed", changes: this.plan.slice(1).map(({ from }) => from).filter((k) => k <= this.k),
+    };
+  }
+  #window() {
+    const j = this.p.count / 2;
+    let [low, high] = [max(-j, Math.floor(this.seen[0])), min(j, Math.ceil(this.seen[1]))];
+    if ((2 * j) % 2) [low, high] = [max(-j, low - 0.5), min(j, high + 0.5)];
+    return { low: low - 0.5, high: high + 0.5 };
+  }
+}
+const diagonal = ({ n, re }) => Float64Array.from({ length: n }, (_, s) => re[s * (n + 1)]);
+/** Each amplitude times a factor of its own, and the whole made a state again. */
+function weighed({ re, im }, f, whole = true) {
+  const out = { re: re.map((x, s) => x * f.re[s] - im[s] * f.im[s]), im: re.map((x, s) => x * f.im[s] + im[s] * f.re[s]) };
+  if (!whole) return out;
+  const by = 1 / sqrt(out.re.reduce((sum, x, s) => sum + x * x + out.im[s] ** 2, 0));
+  return { re: out.re.map((x) => x * by), im: out.im.map((x) => x * by) };
+}
+/** The same for a density matrix, whose coherences between m and m′ also fade by exp(−fade (m − m′)²/2). */
+function weighedBoth({ n, re, im }, f, fade, whole = true) {
+  const out = { n, re: new Float64Array(n * n), im: new Float64Array(n * n) };
+  const less = Float64Array.from({ length: n }, (_, d) => exp((-fade * d * d) / 2));
+  let sum = 0;
+  for (let a = 0; a < n; a++) {
+    for (let b = 0; b < n; b++) {
+      const w = less[abs(a - b)];
+      const [c, s] = [(f.re[a] * f.re[b] + f.im[a] * f.im[b]) * w, (f.im[a] * f.re[b] - f.re[a] * f.im[b]) * w];
+      const i = a * n + b;
+      out.re[i] = re[i] * c - im[i] * s;
+      out.im[i] = re[i] * s + im[i] * c;
+    }
+    sum += out.re[a * (n + 1)];
+  }
+  if (whole) for (let i = 0; i < n * n; i++) {
+    out.re[i] /= sum;
+    out.im[i] /= sum;
+  }
+  return out;
+}
+/** U†JU and U†J²U: what J and J² will be once U has carried the atoms on. */
+function watched({ n, re, im, band }) {
+  const j = (n - 1) / 2;
+  return [1, 2].map((power) => {
+    const out = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
+    for (let k = 0; k < n; k++) {
+      const w = (j - k) ** power;
+      for (let a = max(0, k - band); a <= min(n - 1, k + band); a++) {
+        for (let b = max(0, k - band); b <= min(n - 1, k + band); b++) {
+          out.re[a * n + b] += w * (re[k * n + a] * re[k * n + b] + im[k * n + a] * im[k * n + b]);
+          out.im[a * n + b] += w * (re[k * n + a] * im[k * n + b] - im[k * n + a] * re[k * n + b]);
+        }
+      }
+    }
+    return { ...out, band: 2 * band };
+  });
+}
+/** Tr ρO for a hermitian O. */
+function expected({ v, rho }, { re, im, band }) {
+  let sum = 0;
+  if (v) {
+    const n = v.re.length;
+    for (let a = 0; a < n; a++) {
+      let [x, y] = [re[a * (n + 1)] * v.re[a], re[a * (n + 1)] * v.im[a]];
+      for (let b = max(0, a - band); b < a; b++) { // the other half is this one's conjugate
+        x += 2 * (re[a * n + b] * v.re[b] - im[a * n + b] * v.im[b]);
+        y += 2 * (re[a * n + b] * v.im[b] + im[a * n + b] * v.re[b]);
+      }
+      sum += x * v.re[a] + y * v.im[a];
+    }
+    return sum;
+  }
+  const { n } = rho;
+  for (let a = 0; a < n; a++) for (let b = max(0, a - band); b <= min(n - 1, a + band); b++) sum += rho.re[a * n + b] * re[a * n + b] + rho.im[a * n + b] * im[a * n + b];
+  return sum;
+}
+/** ρ turned about its own axis: each coherence between m and m′ by e^{−i·turn·(m − m′)}. */
+function faded(rho, turn) {
+  const { n: size, re, im } = rho;
+  const out = { n: size, re: new Float64Array(re.length), im: new Float64Array(re.length) };
+  for (let a = 0; a < size; a++) {
+    for (let b = 0; b < size; b++) {
+      const k = a * size + b;
+      const [c, s] = [Math.cos(turn * (b - a)), -Math.sin(turn * (b - a))];
+      out.re[k] = re[k] * c - im[k] * s;
+      out.im[k] = re[k] * s + im[k] * c;
+    }
+  }
+  return out;
+}
+return { strongest, meeting, fromX, tuned, motionAt, Pulses, roomy, shared, scales, Current };
+})();
+
+// demos/parts/meter-labels.js
+const m_demos_parts_meter_labels_js = (() => {
+// Made by tools/meter_labels.py. Each outline is a letter, and each formula its width, its letters with their places, and the bar of a root.
+const outlines = [["M",293,-204,"C",293,-255,290,-306,268,-353,"C",239,-415,186,-425,160,-425,"C",121,-425,75,-408,48,-349,"C",28,-305,25,-255,25,-204,"C",25,-156,27,-99,54,-50,"C",81,1,128,14,159,14,"C",193,14,242,1,270,-60,"C",290,-104,293,-154,293,-204,"Z","M",159,0,"C",134,0,96,-16,85,-77,"C",78,-115,78,-174,78,-212,"C",78,-253,78,-295,83,-329,"C",95,-405,143,-411,159,-411,"C",180,-411,222,-399,234,-336,"C",241,-300,241,-252,241,-212,"C",241,-164,241,-121,234,-80,"C",224,-19,188,0,159,0,"Z","M",159,0],["M",188,-408,"C",188,-424,188,-425,173,-425,"C",133,-384,77,-384,57,-384,"L",57,-364,"C",70,-364,107,-364,140,-381,"L",140,-50,"C",140,-27,138,-20,81,-20,"L",61,-20,"L",61,0,"C",83,-2,138,-2,164,-2,"C",189,-2,245,-2,267,0,"L",267,-20,"L",247,-20,"C",189,-20,188,-27,188,-50,"Z","M",188,-408],["M",81,-49,"L",149,-115,"C",248,-203,286,-237,286,-301,"C",286,-374,229,-425,151,-425,"C",79,-425,32,-366,32,-309,"C",32,-274,64,-274,66,-274,"C",77,-274,99,-281,99,-308,"C",99,-324,87,-341,65,-341,"C",60,-341,59,-341,57,-340,"C",71,-382,106,-405,143,-405,"C",201,-405,228,-353,228,-301,"C",228,-250,197,-200,161,-160,"L",39,-24,"C",32,-17,32,-15,32,0,"L",269,0,"L",286,-111,"L",271,-111,"C",267,-92,263,-64,256,-54,"C",252,-49,210,-49,196,-49,"Z","M",81,-49],["M",185,-225,"C",237,-242,274,-286,274,-337,"C",274,-389,218,-425,157,-425,"C",93,-425,44,-387,44,-338,"C",44,-317,58,-305,77,-305,"C",96,-305,109,-319,109,-338,"C",109,-369,79,-369,70,-369,"C",89,-401,131,-409,154,-409,"C",181,-409,216,-395,216,-338,"C",216,-330,214,-293,198,-265,"C",179,-234,157,-232,141,-232,"C",136,-231,121,-230,116,-230,"C",111,-229,107,-228,107,-222,"C",107,-215,111,-215,122,-215,"L",150,-215,"C",202,-215,226,-172,226,-109,"C",226,-22,182,-4,154,-4,"C",126,-4,78,-15,56,-52,"C",78,-49,98,-63,98,-87,"C",98,-110,81,-123,63,-123,"C",47,-123,27,-114,27,-86,"C",27,-28,86,14,156,14,"C",234,14,292,-44,292,-109,"C",292,-161,251,-211,185,-225,"Z","M",185,-225],["M",188,-105,"L",188,-50,"C",188,-27,186,-20,139,-20,"L",126,-20,"L",126,0,"C",152,-2,185,-2,212,-2,"C",239,-2,272,-2,299,0,"L",299,-20,"L",285,-20,"C",238,-20,237,-27,237,-50,"L",237,-105,"L",300,-105,"L",300,-125,"L",237,-125,"L",237,-415,"C",237,-428,237,-432,226,-432,"C",221,-432,219,-432,214,-424,"L",18,-125,"L",18,-105,"Z","M",191,-125,"L",36,-125,"L",191,-363,"Z","M",191,-125],["M",286,-128,"C",286,-204,234,-268,165,-268,"C",135,-268,107,-258,84,-235,"L",84,-360,"C",97,-356,118,-352,138,-352,"C",217,-352,262,-410,262,-418,"C",262,-422,260,-425,255,-425,"C",255,-425,253,-425,250,-423,"C",237,-417,206,-404,163,-404,"C",138,-404,108,-409,78,-422,"C",73,-424,72,-424,71,-424,"C",64,-424,64,-419,64,-409,"L",64,-220,"C",64,-209,64,-204,73,-204,"C",78,-204,79,-205,82,-209,"C",89,-219,112,-254,164,-254,"C",197,-254,213,-225,218,-213,"C",228,-189,230,-165,230,-133,"C",230,-110,230,-72,214,-45,"C",199,-20,175,-4,146,-4,"C",100,-4,63,-38,52,-75,"C",54,-75,56,-74,63,-74,"C",84,-74,95,-90,95,-105,"C",95,-121,84,-137,63,-137,"C",54,-137,32,-132,32,-103,"C",32,-48,76,14,147,14,"C",221,14,286,-47,286,-128,"Z","M",286,-128],["M",84,-209,"L",84,-225,"C",84,-386,163,-409,196,-409,"C",211,-409,238,-405,252,-383,"C",242,-383,217,-383,217,-355,"C",217,-335,232,-325,246,-325,"C",256,-325,276,-331,276,-356,"C",276,-394,248,-425,195,-425,"C",113,-425,27,-343,27,-202,"C",27,-31,101,14,160,14,"C",231,14,292,-46,292,-130,"C",292,-211,235,-272,164,-272,"C",121,-272,97,-240,84,-209,"Z","M",160,-4,"C",120,-4,101,-42,97,-52,"C",85,-82,85,-133,85,-144,"C",85,-194,106,-258,163,-258,"C",174,-258,203,-258,223,-218,"C",234,-195,234,-162,234,-131,"C",234,-100,234,-68,223,-45,"C",204,-7,175,-4,160,-4,"Z","M",160,-4],["M",304,-389,"C",309,-396,309,-397,309,-411,"L",154,-411,"C",77,-411,75,-419,73,-431,"L",57,-431,"L",36,-300,"L",52,-300,"C",54,-310,59,-350,68,-358,"C",72,-362,122,-362,130,-362,"L",262,-362,"C",255,-352,205,-282,191,-261,"C",133,-175,112,-86,112,-21,"C",112,-15,112,14,142,14,"C",171,14,171,-15,171,-21,"L",171,-54,"C",171,-89,173,-124,178,-158,"C",181,-173,189,-228,218,-267,"Z","M",304,-389],["M",104,-292,"C",75,-311,72,-332,72,-343,"C",72,-382,114,-409,159,-409,"C",205,-409,246,-376,246,-330,"C",246,-293,221,-263,183,-241,"Z","M",197,-231,"C",243,-255,274,-288,274,-330,"C",274,-389,218,-425,160,-425,"C",96,-425,44,-378,44,-318,"C",44,-307,45,-278,72,-248,"C",79,-241,103,-225,119,-214,"C",82,-195,27,-160,27,-96,"C",27,-29,92,14,159,14,"C",231,14,292,-39,292,-107,"C",292,-130,285,-159,260,-186,"C",248,-199,238,-205,197,-231,"Z","M",133,-204,"L",212,-154,"C",230,-142,260,-123,260,-84,"C",260,-37,212,-4,160,-4,"C",105,-4,59,-43,59,-96,"C",59,-133,79,-174,133,-204,"Z","M",133,-204],["M",234,-203,"L",234,-182,"C",234,-33,168,-4,131,-4,"C",120,-4,85,-5,68,-27,"C",96,-27,101,-45,101,-56,"C",101,-76,86,-85,72,-85,"C",62,-85,43,-80,43,-55,"C",43,-12,77,14,131,14,"C",214,14,292,-73,292,-210,"C",292,-382,218,-425,161,-425,"C",126,-425,95,-413,68,-385,"C",41,-356,27,-329,27,-281,"C",27,-202,83,-139,154,-139,"C",193,-139,219,-166,234,-203,"Z","M",155,-154,"C",145,-154,115,-154,96,-194,"C",84,-218,84,-249,84,-281,"C",84,-315,84,-345,98,-369,"C",115,-401,139,-409,161,-409,"C",191,-409,212,-387,223,-359,"C",230,-338,233,-298,233,-269,"C",233,-216,211,-154,155,-154,"Z","M",155,-154],["M",261,-147,"L",439,-147,"C",448,-147,460,-147,460,-160,"C",460,-172,448,-172,439,-172,"L",261,-172,"L",261,-351,"C",261,-360,261,-372,248,-372,"C",235,-372,235,-360,235,-351,"L",235,-172,"L",57,-172,"C",48,-172,36,-172,36,-160,"C",36,-147,48,-147,57,-147,"L",235,-147,"L",235,32,"C",235,41,235,53,248,53,"C",261,53,261,41,261,32,"Z","M",261,-147],["M",438,-209,"C",448,-209,460,-209,460,-221,"C",460,-234,448,-234,439,-234,"L",57,-234,"C",48,-234,36,-234,36,-221,"C",36,-209,48,-209,57,-209,"Z","M",439,-85,"C",448,-85,460,-85,460,-98,"C",460,-110,448,-110,438,-110,"L",57,-110,"C",48,-110,36,-110,36,-98,"C",36,-85,48,-85,57,-85,"Z","M",439,-85],["M",437,-454,"C",441,-460,442,-462,442,-466,"C",442,-473,436,-479,429,-479,"C",423,-479,420,-474,416,-470,"C",384,-426,341,-409,295,-409,"C",250,-409,211,-425,175,-458,"C",163,-469,150,-479,130,-479,"C",81,-479,36,-425,36,-350,"C",36,-273,82,-221,130,-221,"C",176,-221,212,-278,212,-350,"C",212,-359,212,-389,199,-422,"C",241,-398,272,-395,295,-395,"C",344,-395,376,-415,380,-417,"L",381,-417,"L",94,10,"C",89,19,89,22,89,23,"C",89,30,95,36,101,36,"C",108,36,109,33,114,26,"Z","M",130,-235,"C",117,-235,75,-244,75,-350,"C",75,-456,117,-464,130,-464,"C",164,-464,197,-417,197,-350,"C",197,-281,163,-235,130,-235,"Z","M",413,22,"C",400,22,358,13,358,-93,"C",358,-199,399,-207,413,-207,"C",447,-207,479,-160,479,-93,"C",479,-24,446,22,413,22,"Z","M",495,-93,"C",495,-166,457,-221,412,-221,"C",364,-221,318,-168,318,-93,"C",318,-16,364,36,412,36,"C",459,36,495,-21,495,-93,"Z","M",495,-93],["M",211,153,"C",211,151,211,150,200,139,"C",121,59,100,-62,100,-160,"C",100,-271,124,-382,203,-461,"C",211,-469,211,-470,211,-472,"C",211,-477,209,-479,205,-479,"C",198,-479,141,-435,103,-354,"C",71,-284,63,-213,63,-160,"C",63,-110,70,-33,105,40,"C",144,118,198,160,205,160,"C",209,160,211,158,211,153,"Z","M",211,153],["M",184,-160,"C",184,-209,177,-286,142,-359,"C",104,-437,49,-479,43,-479,"C",39,-479,36,-476,36,-472,"C",36,-470,36,-469,48,-457,"C",111,-394,147,-293,147,-160,"C",147,-50,124,62,45,142,"C",36,150,36,151,36,153,"C",36,157,39,160,43,160,"C",49,160,107,116,144,35,"C",177,-35,184,-106,184,-160,"Z","M",184,-160],["M",242,-35,"L",242,7,"L",336,0,"L",336,-20,"C",292,-20,286,-24,286,-56,"L",286,-443,"L",195,-436,"L",195,-416,"C",239,-416,244,-412,244,-380,"L",244,-242,"C",226,-265,198,-282,164,-282,"C",89,-282,22,-219,22,-137,"C",22,-56,84,7,157,7,"C",198,7,226,-15,242,-35,"Z","M",242,-206,"L",242,-75,"C",242,-64,242,-63,235,-52,"C",216,-21,188,-7,160,-7,"C",131,-7,108,-24,93,-48,"C",77,-74,75,-110,75,-137,"C",75,-160,76,-198,94,-227,"C",108,-247,132,-268,167,-268,"C",189,-268,216,-258,235,-230,"C",242,-219,242,-218,242,-206,"Z","M",242,-206],["M",371,-165,"L",355,-165,"C",348,-100,339,-20,227,-20,"L",175,-20,"C",145,-20,144,-24,144,-45,"L",144,-385,"C",144,-407,144,-416,204,-416,"L",225,-416,"L",225,-436,"C",202,-434,144,-434,118,-434,"C",93,-434,43,-434,21,-436,"L",21,-416,"L",36,-416,"C",85,-416,87,-409,87,-386,"L",87,-50,"C",87,-27,85,-20,36,-20,"L",21,-20,"L",21,0,"L",353,0,"Z","M",371,-165],["M",143,-225,"L",143,-390,"C",143,-405,143,-413,157,-415,"C",163,-416,182,-416,195,-416,"C",252,-416,323,-413,323,-321,"C",323,-277,308,-225,214,-225,"Z","M",278,-217,"C",339,-232,389,-271,389,-321,"C",389,-382,316,-436,223,-436,"L",22,-436,"L",22,-416,"L",38,-416,"C",87,-416,88,-409,88,-386,"L",88,-50,"C",88,-27,87,-20,38,-20,"L",22,-20,"L",22,0,"C",45,-2,91,-2,115,-2,"C",140,-2,186,-2,209,0,"L",209,-20,"L",193,-20,"C",144,-20,143,-27,143,-50,"L",143,-211,"L",216,-211,"C",226,-211,253,-211,276,-189,"C",300,-167,300,-147,300,-104,"C",300,-63,300,-37,326,-13,"C",352,10,387,14,406,14,"C",456,14,467,-38,467,-56,"C",467,-60,467,-67,459,-67,"C",452,-67,452,-61,451,-57,"C",447,-11,425,0,409,0,"C",378,0,373,-33,364,-92,"L",355,-143,"C",344,-184,313,-205,278,-217,"Z","M",278,-217],["M",142,-234,"L",142,-390,"C",142,-412,143,-416,173,-416,"L",252,-416,"C",314,-416,336,-362,336,-328,"C",336,-287,305,-234,234,-234,"Z","M",292,-228,"C",354,-240,398,-281,398,-328,"C",398,-383,339,-436,256,-436,"L",23,-436,"L",23,-416,"L",38,-416,"C",87,-416,89,-409,89,-386,"L",89,-50,"C",89,-27,87,-20,38,-20,"L",23,-20,"L",23,0,"L",273,0,"C",358,0,415,-57,415,-117,"C",415,-172,363,-220,292,-228,"Z","M",253,-20,"L",173,-20,"C",143,-20,142,-24,142,-45,"L",142,-219,"L",262,-219,"C",325,-219,352,-160,352,-117,"C",352,-72,318,-20,253,-20,"Z","M",253,-20],["M",71,-161,"C",75,-256,129,-272,151,-272,"C",216,-272,223,-186,223,-161,"Z","M",71,-147,"L",249,-147,"C",263,-147,265,-147,265,-161,"C",265,-224,230,-286,151,-286,"C",77,-286,18,-220,18,-140,"C",18,-55,85,7,158,7,"C",236,7,265,-64,265,-76,"C",265,-82,260,-84,256,-84,"C",251,-84,249,-80,248,-75,"C",226,-9,168,-9,162,-9,"C",130,-9,105,-28,90,-52,"C",71,-82,71,-124,71,-147,"Z","M",71,-147],["M",112,-275,"L",112,-349,"C",112,-405,142,-436,170,-436,"C",172,-436,182,-436,191,-431,"C",184,-429,172,-420,172,-404,"C",172,-390,182,-377,200,-377,"C",218,-377,228,-390,228,-405,"C",228,-429,204,-450,170,-450,"C",126,-450,71,-416,71,-348,"L",71,-275,"L",21,-275,"L",21,-255,"L",71,-255,"L",71,-48,"C",71,-20,64,-20,22,-20,"L",22,0,"C",47,-1,77,-2,94,-2,"C",120,-2,150,-2,175,0,"L",175,-20,"L",162,-20,"C",115,-20,114,-27,114,-50,"L",114,-255,"L",186,-255,"L",186,-275,"Z","M",112,-275],["M",300,-137,"C",300,-218,237,-286,160,-286,"C",80,-286,18,-216,18,-137,"C",18,-54,84,7,159,7,"C",236,7,300,-56,300,-137,"Z","M",160,-9,"C",132,-9,104,-22,87,-52,"C",71,-80,71,-119,71,-142,"C",71,-167,71,-201,86,-229,"C",103,-258,133,-272,159,-272,"C",187,-272,214,-258,231,-230,"C",248,-203,248,-166,248,-142,"C",248,-119,248,-84,234,-56,"C",219,-27,191,-9,160,-9,"Z","M",160,-9],["M",107,-212,"L",107,-282,"L",18,-275,"L",18,-255,"C",63,-255,68,-251,68,-219,"L",68,-48,"C",68,-20,61,-20,18,-20,"L",18,0,"C",43,-1,73,-2,91,-2,"C",116,-2,146,-2,172,0,"L",172,-20,"L",158,-20,"C",111,-20,110,-27,110,-50,"L",110,-148,"C",110,-211,137,-268,185,-268,"C",189,-268,191,-268,192,-267,"C",190,-267,177,-259,177,-242,"C",177,-225,191,-215,205,-215,"C",216,-215,232,-223,232,-243,"C",232,-263,212,-282,185,-282,"C",138,-282,115,-239,107,-212,"Z","M",107,-212],["M",87,-50,"C",87,-27,85,-20,36,-20,"L",21,-20,"L",21,0,"L",389,0,"L",416,-165,"L",400,-165,"C",384,-66,369,-20,260,-20,"L",175,-20,"C",145,-20,144,-24,144,-45,"L",144,-216,"L",201,-216,"C",263,-216,270,-195,270,-141,"L",286,-141,"L",286,-310,"L",270,-310,"C",270,-255,263,-235,201,-235,"L",144,-235,"L",144,-389,"C",144,-410,145,-414,175,-414,"L",257,-414,"C",355,-414,372,-379,382,-290,"L",398,-290,"L",380,-434,"L",21,-434,"L",21,-414,"L",36,-414,"C",85,-414,87,-407,87,-384,"Z","M",87,-50],["M",70,-219,"L",70,-48,"C",70,-20,63,-20,20,-20,"L",20,0,"C",43,-1,75,-2,93,-2,"C",109,-2,142,-1,164,0,"L",164,-20,"C",121,-20,114,-20,114,-48,"L",114,-166,"C",114,-232,160,-268,200,-268,"C",241,-268,248,-234,248,-197,"L",248,-48,"C",248,-20,241,-20,198,-20,"L",198,0,"C",220,-1,253,-2,270,-2,"C",286,-2,320,-1,341,0,"L",341,-20,"C",308,-20,292,-20,292,-39,"L",292,-161,"C",292,-216,292,-235,272,-258,"C",263,-269,242,-282,205,-282,"C",158,-282,128,-255,110,-215,"L",110,-282,"L",20,-275,"L",20,-255,"C",65,-255,70,-251,70,-219,"Z","M",70,-219],["M",110,-255,"L",202,-255,"L",202,-275,"L",110,-275,"L",110,-392,"L",94,-392,"C",94,-340,75,-272,12,-269,"L",12,-255,"L",66,-255,"L",66,-79,"C",66,-1,126,7,149,7,"C",194,7,212,-38,212,-79,"L",212,-115,"L",196,-115,"L",196,-80,"C",196,-33,177,-9,153,-9,"C",110,-9,110,-67,110,-78,"Z","M",110,-255],["M",212,-48,"C",215,-23,232,4,262,4,"C",276,4,315,-5,315,-57,"L",315,-93,"L",299,-93,"L",299,-57,"C",299,-20,283,-16,276,-16,"C",255,-16,252,-45,252,-48,"L",252,-175,"C",252,-202,252,-227,229,-251,"C",204,-276,172,-286,142,-286,"C",89,-286,45,-256,45,-214,"C",45,-195,58,-184,75,-184,"C",93,-184,104,-197,104,-213,"C",104,-221,101,-242,71,-242,"C",89,-265,120,-272,140,-272,"C",172,-272,208,-247,208,-190,"L",208,-167,"C",175,-165,131,-163,91,-144,"C",43,-122,27,-89,27,-61,"C",27,-9,89,7,129,7,"C",171,7,200,-19,212,-48,"Z","M",208,-153,"L",208,-89,"C",208,-29,162,-7,133,-7,"C",102,-7,76,-29,76,-61,"C",76,-96,103,-149,208,-153,"Z","M",208,-153],["M",142,-110,"C",86,-110,86,-174,86,-188,"C",86,-205,87,-226,96,-242,"C",101,-249,116,-267,142,-267,"C",197,-267,197,-204,197,-189,"C",197,-172,197,-151,187,-135,"C",182,-128,167,-110,142,-110,"Z","M",68,-85,"C",68,-87,68,-102,78,-115,"C",103,-97,130,-95,142,-95,"C",201,-95,245,-139,245,-188,"C",245,-212,235,-235,219,-250,"C",242,-272,265,-275,276,-275,"C",278,-275,281,-275,283,-274,"C",276,-272,272,-265,272,-257,"C",272,-246,281,-239,291,-239,"C",297,-239,309,-243,309,-258,"C",309,-269,302,-289,277,-289,"C",264,-289,236,-285,209,-259,"C",182,-280,156,-282,142,-282,"C",82,-282,38,-238,38,-189,"C",38,-161,52,-137,68,-123,"C",60,-114,48,-93,48,-70,"C",48,-50,57,-26,77,-13,"C",38,-3,18,25,18,50,"C",18,96,81,131,159,131,"C",234,131,300,99,300,49,"C",300,27,292,-6,259,-24,"C",225,-41,188,-41,149,-41,"C",133,-41,106,-41,101,-42,"C",81,-45,68,-64,68,-85,"Z","M",160,117,"C",95,117,51,84,51,50,"C",51,21,75,-3,103,-4,"L",141,-4,"C",196,-4,267,-4,267,50,"C",267,85,222,117,160,117,"Z","M",160,117],["M",113,-443,"L",21,-436,"L",21,-416,"C",66,-416,71,-412,71,-380,"L",71,-48,"C",71,-20,64,-20,21,-20,"L",21,0,"C",42,-1,76,-2,92,-2,"C",108,-2,139,-1,163,0,"L",163,-20,"C",120,-20,113,-20,113,-48,"Z","M",113,-443],["M",154,-422,"C",148,-436,146,-436,131,-436,"L",24,-436,"L",24,-416,"L",39,-416,"C",88,-416,89,-409,89,-386,"L",89,-67,"C",89,-50,89,-20,24,-20,"L",24,0,"C",46,-1,77,-2,98,-2,"C",119,-2,151,-1,173,0,"L",173,-20,"C",107,-20,107,-50,107,-67,"L",107,-411,"L",108,-411,"L",262,-14,"C",265,-6,268,0,274,0,"C",281,0,283,-5,286,-12,"L",443,-416,"L",443,-50,"C",443,-27,442,-20,393,-20,"L",378,-20,"L",378,0,"C",401,-2,445,-2,470,-2,"C",494,-2,537,-2,561,0,"L",561,-20,"L",545,-20,"C",496,-20,495,-27,495,-50,"L",495,-386,"C",495,-409,496,-416,545,-416,"L",561,-416,"L",561,-436,"L",453,-436,"C",436,-436,436,-435,432,-424,"L",292,-64,"Z","M",154,-422],["M",133,-124,"C",147,-121,199,-111,199,-65,"C",199,-33,177,-7,127,-7,"C",73,-7,50,-43,38,-98,"C",36,-106,36,-108,29,-108,"C",21,-108,21,-104,21,-93,"L",21,-8,"C",21,3,21,7,28,7,"C",31,7,32,6,44,-6,"C",45,-7,45,-8,57,-20,"C",85,6,114,7,127,7,"C",200,7,230,-36,230,-82,"C",230,-115,211,-135,203,-142,"C",182,-163,157,-168,130,-173,"C",94,-180,52,-188,52,-225,"C",52,-248,68,-274,123,-274,"C",193,-274,197,-216,198,-197,"C",198,-191,204,-191,205,-191,"C",214,-191,214,-194,214,-206,"L",214,-271,"C",214,-281,214,-286,207,-286,"C",204,-286,202,-286,194,-278,"C",192,-276,186,-270,183,-268,"C",159,-286,133,-286,123,-286,"C",45,-286,21,-243,21,-207,"C",21,-185,31,-167,48,-153,"C",69,-137,87,-133,133,-124,"Z","M",133,-124],["M",249,-50,"L",249,7,"L",341,0,"L",341,-20,"C",297,-20,292,-24,292,-56,"L",292,-282,"L",198,-275,"L",198,-255,"C",242,-255,248,-251,248,-219,"L",248,-106,"C",248,-50,217,-7,170,-7,"C",117,-7,114,-37,114,-70,"L",114,-282,"L",20,-275,"L",20,-255,"C",70,-255,70,-253,70,-197,"L",70,-101,"C",70,-51,70,7,167,7,"C",203,7,231,-11,249,-50,"Z","M",249,-50],["M",265,-214,"C",281,-255,314,-255,324,-255,"L",324,-275,"C",309,-274,291,-273,276,-273,"C",265,-273,235,-274,221,-275,"L",221,-255,"C",241,-255,251,-244,251,-228,"C",251,-221,250,-220,247,-212,"L",182,-56,"L",112,-227,"C",109,-234,108,-236,108,-239,"C",108,-255,131,-255,144,-255,"L",144,-275,"C",127,-274,85,-273,74,-273,"C",57,-273,31,-274,12,-275,"L",12,-255,"C",43,-255,55,-255,64,-233,"L",160,0,"C",156,8,147,29,144,38,"C",130,73,112,117,71,117,"C",68,117,53,117,41,105,"C",61,103,66,89,66,78,"C",66,62,54,52,39,52,"C",26,52,12,60,12,79,"C",12,108,39,131,71,131,"C",111,131,137,94,152,58,"Z","M",265,-214],["M",110,-240,"L",110,-282,"L",18,-275,"L",18,-255,"C",63,-255,68,-251,68,-223,"L",68,75,"C",68,104,61,104,18,104,"L",18,124,"C",40,123,73,122,89,122,"C",107,122,139,123,161,124,"L",161,104,"C",119,104,112,104,112,75,"L",112,-38,"C",115,-27,142,7,190,7,"C",266,7,332,-56,332,-138,"C",332,-219,271,-282,199,-282,"C",149,-282,122,-254,110,-240,"Z","M",112,-73,"L",112,-215,"C",130,-248,161,-266,194,-266,"C",241,-266,279,-210,279,-138,"C",279,-61,235,-7,188,-7,"C",162,-7,138,-20,121,-46,"C",112,-59,112,-60,112,-73,"Z","M",112,-73],["M",145,-202,"L",253,-202,"C",329,-202,398,-253,398,-317,"C",398,-380,335,-436,248,-436,"L",22,-436,"L",22,-416,"L",38,-416,"C",87,-416,88,-409,88,-386,"L",88,-50,"C",88,-27,87,-20,38,-20,"L",22,-20,"L",22,0,"C",45,-2,92,-2,116,-2,"C",140,-2,188,-2,211,0,"L",211,-20,"L",195,-20,"C",146,-20,145,-27,145,-50,"Z","M",143,-218,"L",143,-390,"C",143,-412,144,-416,174,-416,"L",231,-416,"C",332,-416,332,-348,332,-317,"C",332,-287,332,-218,231,-218,"Z","M",143,-218],["M",110,-241,"L",110,-443,"L",18,-436,"L",18,-416,"C",63,-416,68,-412,68,-380,"L",68,0,"L",84,0,"C",84,-1,89,-10,107,-40,"C",116,-25,143,7,190,7,"C",266,7,332,-56,332,-138,"C",332,-219,270,-282,197,-282,"C",147,-282,120,-252,110,-241,"Z","M",112,-73,"L",112,-204,"C",112,-216,112,-217,119,-227,"C",144,-263,179,-268,194,-268,"C",223,-268,246,-251,261,-227,"C",278,-201,279,-165,279,-138,"C",279,-115,278,-77,260,-48,"C",246,-28,222,-7,188,-7,"C",159,-7,136,-22,121,-46,"C",112,-59,112,-61,112,-73,"Z","M",112,-73],["M",36,-218,"C",36,-86,139,14,258,14,"C",362,14,424,-75,424,-149,"C",424,-155,424,-160,416,-160,"C",409,-160,409,-156,408,-149,"C",403,-58,335,-6,265,-6,"C",226,-6,101,-27,101,-218,"C",101,-408,226,-430,265,-430,"C",334,-430,391,-372,404,-279,"C",405,-270,405,-268,414,-268,"C",424,-268,424,-270,424,-283,"L",424,-434,"C",424,-445,424,-450,417,-450,"C",415,-450,412,-450,407,-442,"L",375,-395,"C",352,-418,319,-450,258,-450,"C",138,-450,36,-348,36,-218,"Z","M",36,-218],["M",113,-282,"L",24,-275,"L",24,-255,"C",65,-255,71,-251,71,-220,"L",71,-48,"C",71,-20,64,-20,21,-20,"L",21,0,"C",41,-1,76,-2,91,-2,"C",114,-2,136,-1,158,0,"L",158,-20,"C",115,-20,113,-23,113,-48,"Z","M",115,-393,"C",115,-413,100,-427,82,-427,"C",62,-427,48,-410,48,-393,"C",48,-376,62,-359,82,-359,"C",100,-359,115,-373,115,-393,"Z","M",115,-393],["M",70,-219,"L",70,-48,"C",70,-20,63,-20,20,-20,"L",20,0,"C",43,-1,75,-2,93,-2,"C",109,-2,142,-1,164,0,"L",164,-20,"C",121,-20,114,-20,114,-48,"L",114,-166,"C",114,-232,160,-268,200,-268,"C",241,-268,248,-234,248,-197,"L",248,-48,"C",248,-20,241,-20,198,-20,"L",198,0,"C",220,-1,253,-2,270,-2,"C",286,-2,320,-1,341,0,"L",341,-20,"C",299,-20,292,-20,292,-48,"L",292,-166,"C",292,-232,337,-268,378,-268,"C",418,-268,425,-234,425,-197,"L",425,-48,"C",425,-20,418,-20,375,-20,"L",375,0,"C",397,-1,430,-2,447,-2,"C",464,-2,497,-1,519,0,"L",519,-20,"C",486,-20,470,-20,469,-39,"L",469,-161,"C",469,-216,469,-235,449,-258,"C",440,-269,419,-282,382,-282,"C",329,-282,300,-244,290,-219,"C",281,-275,234,-282,205,-282,"C",158,-282,128,-255,110,-215,"L",110,-282,"L",20,-275,"L",20,-255,"C",65,-255,70,-251,70,-219,"Z","M",70,-219],["M",211,-255,"C",240,-255,244,-247,244,-221,"L",244,-48,"C",244,-20,237,-20,195,-20,"L",195,0,"C",216,-1,249,-2,265,-2,"C",281,-2,313,-1,336,0,"L",336,-20,"C",293,-20,286,-20,286,-48,"L",286,-283,"L",206,-277,"C",196,-276,195,-276,195,-276,"C",193,-275,192,-275,183,-275,"L",108,-275,"L",108,-347,"C",108,-410,163,-436,202,-436,"C",221,-436,244,-429,257,-415,"C",231,-413,227,-396,227,-385,"C",227,-364,244,-356,256,-356,"C",271,-356,285,-366,285,-385,"C",285,-423,250,-450,203,-450,"C",144,-450,68,-417,68,-348,"L",68,-275,"L",17,-275,"L",17,-255,"L",68,-255,"L",68,-48,"C",68,-20,61,-20,18,-20,"L",18,0,"C",39,-1,73,-2,89,-2,"C",105,-2,136,-1,160,0,"L",160,-20,"C",117,-20,110,-20,110,-48,"L",110,-255,"Z","M",211,-255],["M",255,-267,"L",370,-378,"C",375,-383,409,-415,461,-416,"L",461,-436,"C",444,-434,424,-434,406,-434,"C",383,-434,347,-434,325,-436,"L",325,-416,"C",351,-415,355,-401,355,-395,"C",355,-385,348,-378,343,-374,"L",144,-183,"L",144,-386,"C",144,-409,145,-416,194,-416,"L",209,-416,"L",209,-436,"C",187,-434,140,-434,115,-434,"C",91,-434,43,-434,21,-436,"L",21,-416,"L",36,-416,"C",85,-416,87,-409,87,-386,"L",87,-50,"C",87,-27,85,-20,36,-20,"L",21,-20,"L",21,0,"C",43,-2,91,-2,115,-2,"C",139,-2,187,-2,209,0,"L",209,-20,"L",194,-20,"C",145,-20,144,-27,144,-50,"L",144,-161,"L",218,-232,"L",333,-61,"C",337,-55,343,-47,343,-39,"C",343,-20,318,-20,305,-20,"L",305,0,"C",327,-2,372,-2,396,-2,"C",419,-2,443,-1,470,0,"L",470,-20,"C",435,-20,422,-22,403,-50,"Z","M",255,-267],["M",265,-212,"C",271,-227,282,-255,324,-255,"L",324,-275,"C",309,-274,291,-273,276,-273,"C",261,-273,232,-274,221,-275,"L",221,-255,"C",244,-255,251,-240,251,-228,"C",251,-222,250,-219,248,-212,"L",182,-50,"L",111,-228,"C",107,-236,107,-237,107,-239,"C",107,-255,132,-255,144,-255,"L",144,-275,"C",124,-274,89,-273,74,-273,"C",57,-273,31,-274,12,-275,"L",12,-255,"C",52,-255,55,-251,63,-232,"L",155,-5,"C",159,4,160,7,168,7,"C",177,7,179,1,182,-5,"Z","M",265,-212],["M",70,-48,"C",70,-20,63,-20,20,-20,"L",20,0,"C",43,-1,75,-2,93,-2,"C",109,-2,142,-1,164,0,"L",164,-20,"C",121,-20,114,-20,114,-48,"L",114,-166,"C",114,-232,160,-268,200,-268,"C",241,-268,248,-234,248,-197,"L",248,-48,"C",248,-20,241,-20,198,-20,"L",198,0,"C",220,-1,253,-2,270,-2,"C",286,-2,320,-1,341,0,"L",341,-20,"C",308,-20,292,-20,292,-39,"L",292,-161,"C",292,-216,292,-235,272,-258,"C",263,-269,242,-282,205,-282,"C",151,-282,123,-244,112,-219,"L",112,-443,"L",20,-436,"L",20,-416,"C",65,-416,70,-412,70,-380,"Z","M",70,-48],["M",75,-139,"C",75,-243,127,-270,161,-270,"C",167,-270,207,-269,229,-246,"C",203,-244,199,-225,199,-217,"C",199,-200,211,-188,228,-188,"C",245,-188,258,-198,258,-218,"C",258,-261,209,-286,160,-286,"C",80,-286,22,-217,22,-138,"C",22,-56,85,7,159,7,"C",244,7,265,-70,265,-76,"C",265,-82,258,-82,256,-82,"C",251,-82,249,-80,248,-76,"C",230,-17,188,-9,165,-9,"C",131,-9,75,-36,75,-139,"Z","M",75,-139],["M",395,-214,"C",406,-246,426,-255,449,-255,"L",449,-275,"C",434,-274,416,-273,402,-273,"C",383,-273,355,-274,343,-275,"L",343,-255,"C",366,-255,380,-243,380,-225,"C",380,-221,380,-219,376,-211,"L",318,-48,"L",255,-226,"C",253,-234,252,-235,252,-238,"C",252,-255,277,-255,290,-255,"L",290,-275,"C",271,-274,239,-273,223,-273,"C",204,-273,186,-274,167,-275,"L",167,-255,"C",190,-255,200,-254,207,-246,"C",210,-242,217,-223,221,-211,"L",167,-56,"L",106,-226,"C",103,-234,103,-235,103,-238,"C",103,-255,128,-255,140,-255,"L",140,-275,"C",121,-274,85,-273,71,-273,"C",68,-273,34,-274,11,-275,"L",11,-255,"C",43,-255,51,-253,59,-233,"L",139,-7,"C",142,2,144,7,152,7,"C",161,7,162,3,165,-6,"L",230,-186,"L",295,-5,"C",297,2,299,7,308,7,"C",316,7,318,1,320,-5,"Z","M",395,-214],["M",282,-445,"C",278,-454,276,-457,265,-457,"C",255,-457,253,-454,249,-445,"L",33,-13,"C",30,-7,30,-6,30,-5,"C",30,0,34,0,44,0,"L",487,0,"C",497,0,501,0,501,-5,"C",501,-6,501,-7,498,-13,"Z","M",245,-393,"L",417,-48,"L",73,-48,"Z","M",245,-393],["M",183,-150,"C",202,-174,226,-205,242,-222,"C",262,-245,288,-255,318,-255,"L",318,-275,"C",301,-274,282,-273,265,-273,"C",246,-273,212,-274,204,-275,"L",204,-255,"C",218,-254,223,-246,223,-235,"C",223,-225,216,-217,213,-213,"L",174,-163,"L",124,-228,"C",118,-234,118,-235,118,-239,"C",118,-249,128,-255,140,-255,"L",140,-275,"C",124,-274,82,-273,71,-273,"C",58,-273,28,-274,11,-275,"L",11,-255,"C",56,-255,56,-255,86,-216,"L",149,-134,"L",89,-58,"C",59,-21,21,-20,8,-20,"L",8,0,"C",24,-1,44,-2,61,-2,"C",79,-2,106,-1,121,0,"L",121,-20,"C",107,-22,103,-30,103,-40,"C",103,-54,121,-75,160,-121,"L",209,-57,"C",214,-50,222,-40,222,-36,"C",222,-30,216,-20,199,-20,"L",199,0,"C",218,-1,254,-2,268,-2,"C",285,-2,310,-1,329,0,"L",329,-20,"C",295,-20,283,-21,269,-40,"Z","M",183,-150],["M",242,-39,"L",242,75,"C",242,104,235,104,193,104,"L",193,124,"C",214,123,248,122,264,122,"C",281,122,314,123,336,124,"L",336,104,"C",293,104,286,104,286,75,"L",286,-282,"L",272,-282,"L",248,-224,"C",240,-242,214,-282,163,-282,"C",89,-282,22,-220,22,-137,"C",22,-57,84,7,158,7,"C",202,7,228,-20,242,-39,"Z","M",244,-177,"L",244,-87,"C",244,-66,233,-48,219,-33,"C",211,-24,190,-7,160,-7,"C",114,-7,75,-64,75,-137,"C",75,-213,119,-266,167,-266,"C",218,-266,244,-211,244,-177,"Z","M",244,-177],["M",425,-432,"L",35,-432,"L",23,-288,"L",39,-288,"C",48,-391,57,-412,154,-412,"C",165,-412,182,-412,188,-411,"C",202,-408,202,-401,202,-387,"L",202,-50,"C",202,-29,202,-20,135,-20,"L",109,-20,"L",109,0,"C",135,-2,200,-2,230,-2,"C",259,-2,325,-2,351,0,"L",351,-20,"L",325,-20,"C",258,-20,258,-29,258,-50,"L",258,-387,"C",258,-399,258,-408,270,-411,"C",277,-412,294,-412,306,-412,"C",403,-412,412,-391,421,-288,"L",437,-288,"Z","M",425,-432],["M",122,-34,"C",122,-52,107,-68,89,-68,"C",70,-68,55,-52,55,-34,"C",55,-15,70,0,89,0,"C",107,0,122,-15,122,-34,"Z","M",122,-34],["M",280,-454,"C",283,-463,283,-465,283,-466,"C",283,-473,278,-479,271,-479,"C",266,-479,262,-477,260,-473,"L",38,135,"C",35,144,35,146,35,147,"C",35,154,41,160,48,160,"C",56,160,58,155,62,144,"Z","M",280,-454],["M",213,-193,"C",217,-209,232,-268,276,-268,"C",279,-268,295,-268,308,-260,"C",290,-256,278,-241,278,-225,"C",278,-215,285,-203,302,-203,"C",316,-203,336,-214,336,-240,"C",336,-273,299,-282,277,-282,"C",240,-282,218,-248,210,-234,"C",194,-276,160,-282,141,-282,"C",75,-282,38,-200,38,-184,"C",38,-177,45,-177,46,-177,"C",51,-177,53,-179,54,-184,"C",76,-252,118,-268,140,-268,"C",152,-268,174,-262,174,-225,"C",174,-205,163,-163,140,-73,"C",130,-34,107,-7,79,-7,"C",75,-7,61,-7,47,-15,"C",63,-19,77,-32,77,-50,"C",77,-67,63,-72,54,-72,"C",34,-72,19,-56,19,-35,"C",19,-6,50,7,78,7,"C",121,7,144,-38,145,-41,"C",153,-18,176,7,214,7,"C",280,7,316,-75,316,-91,"C",316,-98,311,-98,309,-98,"C",303,-98,302,-95,300,-91,"C",279,-22,236,-7,216,-7,"C",191,-7,181,-27,181,-49,"C",181,-63,184,-77,191,-105,"Z","M",213,-193],["M",310,-243,"C",313,-252,313,-253,313,-258,"C",313,-269,304,-275,294,-275,"C",288,-275,278,-271,272,-262,"C",271,-258,265,-239,263,-227,"C",258,-211,254,-193,250,-176,"L",221,-61,"C",219,-52,191,-7,149,-7,"C",117,-7,110,-35,110,-59,"C",110,-88,121,-128,142,-184,"C",152,-210,155,-217,155,-230,"C",155,-258,135,-282,103,-282,"C",42,-282,19,-189,19,-184,"C",19,-177,25,-177,26,-177,"C",33,-177,33,-179,36,-189,"C",54,-249,79,-268,101,-268,"C",106,-268,117,-268,117,-248,"C",117,-232,110,-215,106,-203,"C",80,-135,69,-99,69,-69,"C",69,-12,109,7,147,7,"C",172,7,193,-4,211,-22,"C",203,11,195,43,170,77,"C",153,98,129,117,100,117,"C",91,117,62,115,51,90,"C",61,90,70,90,78,82,"C",85,77,91,68,91,56,"C",91,36,74,34,68,34,"C",53,34,32,44,32,75,"C",32,107,60,131,100,131,"C",165,131,231,73,249,1,"Z","M",310,-243],["M",85,-53,"C",119,-90,138,-106,161,-126,"C",161,-126,200,-160,223,-183,"C",284,-242,298,-273,298,-276,"C",298,-282,292,-282,291,-282,"C",286,-282,285,-281,281,-275,"C",262,-244,249,-234,234,-234,"C",218,-234,211,-244,201,-255,"C",189,-269,178,-282,157,-282,"C",109,-282,80,-223,80,-209,"C",80,-206,82,-202,87,-202,"C",93,-202,94,-205,96,-209,"C",108,-239,145,-239,150,-239,"C",163,-239,175,-235,190,-230,"C",216,-220,223,-220,239,-220,"C",216,-193,163,-147,151,-137,"L",93,-83,"C",50,-40,27,-4,27,1,"C",27,7,34,7,35,7,"C",40,7,41,6,45,-1,"C",60,-24,79,-41,100,-41,"C",114,-41,121,-35,137,-17,"C",147,-3,159,7,177,7,"C",241,7,278,-74,278,-91,"C",278,-94,275,-98,270,-98,"C",264,-98,263,-94,261,-89,"C",246,-48,205,-36,184,-36,"C",172,-36,160,-40,147,-44,"C",125,-52,115,-55,102,-55,"C",101,-55,91,-55,85,-53,"Z","M",85,-53],["M",56,-38,"C",54,-28,50,-13,50,-10,"C",50,1,59,7,69,7,"C",77,7,88,2,93,-11,"C",93,-12,101,-42,105,-58,"L",119,-115,"C",122,-130,126,-144,130,-158,"C",132,-169,137,-188,138,-190,"C",147,-210,181,-268,242,-268,"C",271,-268,276,-244,276,-223,"C",276,-184,245,-102,235,-75,"C",229,-60,228,-52,228,-45,"C",228,-15,251,7,281,7,"C",341,7,364,-86,364,-91,"C",364,-98,359,-98,357,-98,"C",350,-98,350,-96,347,-86,"C",334,-43,313,-7,282,-7,"C",271,-7,267,-13,267,-28,"C",267,-44,272,-59,278,-73,"C",290,-107,317,-177,317,-214,"C",317,-256,290,-282,244,-282,"C",186,-282,155,-241,144,-226,"C",141,-262,115,-282,85,-282,"C",56,-282,44,-257,38,-246,"C",27,-224,19,-186,19,-184,"C",19,-177,25,-177,26,-177,"C",33,-177,33,-178,37,-192,"C",48,-237,61,-268,84,-268,"C",96,-268,103,-260,103,-239,"C",103,-225,101,-218,93,-185,"Z","M",56,-38],["M",288,-275,"C",288,-278,286,-281,282,-281,"C",275,-281,249,-256,239,-237,"C",225,-272,200,-282,179,-282,"C",104,-282,26,-188,26,-95,"C",26,-33,63,7,110,7,"C",137,7,162,-8,185,-31,"C",179,-9,158,77,156,83,"C",151,101,146,103,110,104,"C",102,104,96,104,96,117,"C",96,117,96,124,104,124,"C",124,124,147,122,168,122,"C",189,122,212,124,234,124,"C",237,124,245,124,245,111,"C",245,104,239,104,228,104,"C",198,104,198,100,198,94,"C",198,89,199,85,200,80,"Z","M",112,-7,"C",73,-7,71,-56,71,-67,"C",71,-98,89,-167,100,-194,"C",120,-241,153,-268,179,-268,"C",221,-268,230,-216,230,-212,"C",230,-208,195,-68,193,-66,"C",183,-48,147,-7,112,-7,"Z","M",112,-7],["M",131,-255,"L",191,-255,"C",204,-255,211,-255,211,-268,"C",211,-275,204,-275,193,-275,"L",137,-275,"C",160,-366,163,-378,163,-382,"C",163,-393,155,-399,144,-399,"C",142,-399,124,-399,119,-376,"L",94,-275,"L",34,-275,"C",21,-275,15,-275,15,-263,"C",15,-255,20,-255,33,-255,"L",89,-255,"C",43,-74,40,-63,40,-52,"C",40,-17,64,7,99,7,"C",164,7,200,-86,200,-91,"C",200,-98,195,-98,193,-98,"C",187,-98,186,-96,183,-89,"C",156,-22,122,-7,100,-7,"C",87,-7,80,-15,80,-36,"C",80,-52,82,-56,84,-67,"Z","M",131,-255],["M",272,-387,"C",277,-405,279,-409,287,-411,"C",293,-412,314,-412,327,-412,"C",392,-412,420,-410,420,-360,"C",420,-350,418,-325,415,-309,"C",415,-306,413,-299,413,-297,"C",413,-293,415,-288,421,-288,"C",428,-288,429,-293,431,-303,"L",448,-414,"C",449,-417,449,-423,449,-425,"C",449,-432,443,-432,432,-432,"L",78,-432,"C",63,-432,62,-431,57,-419,"L",19,-307,"C",19,-306,15,-297,15,-295,"C",15,-292,19,-288,23,-288,"C",29,-288,30,-292,34,-302,"C",68,-401,85,-412,179,-412,"L",204,-412,"C",222,-412,222,-410,222,-404,"C",222,-401,220,-393,219,-391,"L",134,-50,"C",128,-27,126,-20,58,-20,"C",35,-20,31,-20,31,-8,"C",31,0,38,0,42,0,"C",59,0,77,-1,94,-1,"C",112,-1,131,-2,149,-2,"C",167,-2,184,-1,202,-1,"C",220,-1,239,0,257,0,"C",263,0,271,0,271,-13,"C",271,-20,266,-20,249,-20,"C",234,-20,225,-20,209,-21,"C",190,-23,185,-25,185,-35,"C",185,-36,185,-39,188,-48,"Z","M",272,-387],["M",345,-389,"C",350,-410,352,-416,387,-416,"C",397,-416,404,-416,404,-428,"C",404,-434,400,-436,395,-436,"C",379,-436,340,-434,324,-434,"C",303,-434,251,-436,230,-436,"C",225,-436,217,-436,217,-423,"C",217,-416,222,-416,239,-416,"C",253,-416,260,-416,276,-415,"C",291,-413,295,-411,295,-402,"C",295,-398,294,-394,293,-389,"L",219,-96,"C",204,-34,161,0,128,0,"C",111,0,77,-6,67,-40,"C",69,-39,73,-39,75,-39,"C",100,-39,116,-61,116,-80,"C",116,-100,99,-107,88,-107,"C",77,-107,45,-99,45,-56,"C",45,-16,79,14,130,14,"C",188,14,255,-28,271,-91,"Z","M",345,-389],["M",29,78,"C",24,100,22,104,-6,104,"C",-13,104,-20,104,-20,116,"C",-20,121,-17,124,-12,124,"C",5,124,24,122,41,122,"C",63,122,84,124,105,124,"C",108,124,116,124,116,111,"C",116,104,110,104,101,104,"C",69,104,69,100,69,94,"C",69,86,96,-18,100,-34,"C",108,-15,126,7,159,7,"C",233,7,313,-86,313,-180,"C",313,-240,276,-282,228,-282,"C",196,-282,165,-259,144,-234,"C",138,-269,110,-282,87,-282,"C",57,-282,45,-257,40,-246,"C",28,-224,20,-186,20,-184,"C",20,-177,26,-177,27,-177,"C",34,-177,34,-178,38,-192,"C",49,-237,62,-268,85,-268,"C",96,-268,105,-263,105,-239,"C",105,-224,103,-217,100,-206,"Z","M",141,-199,"C",145,-216,163,-234,174,-244,"C",197,-263,215,-268,226,-268,"C",251,-268,267,-246,267,-208,"C",267,-170,246,-97,234,-73,"C",212,-28,182,-7,158,-7,"C",116,-7,108,-60,108,-64,"C",108,-65,108,-66,110,-74,"Z","M",141,-199],["M",193,-202,"L",302,-202,"C",392,-202,481,-268,481,-339,"C",481,-389,439,-436,355,-436,"L",149,-436,"C",137,-436,130,-436,130,-424,"C",130,-416,135,-416,148,-416,"C",156,-416,168,-415,175,-415,"C",186,-413,189,-412,189,-404,"C",189,-402,189,-400,187,-392,"L",101,-50,"C",95,-25,94,-20,43,-20,"C",33,-20,26,-20,26,-8,"C",26,0,33,0,35,0,"C",53,0,98,-2,116,-2,"C",130,-2,144,-1,157,-1,"C",171,-1,185,0,198,0,"C",203,0,211,0,211,-13,"C",211,-20,205,-20,193,-20,"C",170,-20,152,-20,152,-31,"C",152,-35,153,-38,154,-42,"Z","M",239,-392,"C",245,-414,246,-416,274,-416,"L",335,-416,"C",388,-416,422,-399,422,-355,"C",422,-330,409,-275,384,-252,"C",352,-223,314,-218,286,-218,"L",196,-218,"Z","M",239,-392],["M",585,-362,"C",601,-390,616,-413,657,-416,"C",662,-417,669,-417,669,-429,"C",669,-431,666,-436,661,-436,"C",646,-436,628,-434,612,-434,"C",590,-434,567,-436,545,-436,"C",542,-436,533,-436,533,-424,"C",533,-417,539,-416,543,-416,"C",558,-415,581,-410,581,-391,"C",581,-384,577,-379,572,-370,"L",400,-70,"L",376,-386,"C",376,-399,375,-415,421,-416,"C",432,-416,438,-416,438,-429,"C",438,-435,431,-436,429,-436,"C",403,-436,376,-434,351,-434,"C",336,-434,299,-436,284,-436,"C",280,-436,272,-436,272,-423,"C",272,-416,278,-416,287,-416,"C",315,-416,320,-412,321,-400,"L",325,-351,"L",163,-70,"L",139,-393,"C",139,-401,139,-415,188,-416,"C",194,-416,201,-416,201,-429,"C",201,-436,193,-436,192,-436,"C",167,-436,140,-434,114,-434,"C",91,-434,68,-436,47,-436,"C",43,-436,35,-436,35,-424,"C",35,-416,41,-416,51,-416,"C",83,-416,84,-410,85,-392,"L",114,-3,"C",114,9,115,14,124,14,"C",131,14,133,10,139,1,"L",327,-325,"L",350,-3,"C",352,11,353,14,360,14,"C",369,14,373,8,376,2,"Z","M",585,-362],["M",431,-145,"C",438,-149,443,-152,443,-160,"C",443,-167,438,-170,431,-174,"L",77,-340,"C",69,-345,68,-345,66,-345,"C",59,-345,53,-339,53,-332,"C",53,-326,56,-322,65,-318,"L",400,-160,"L",65,-1,"C",56,3,53,7,53,13,"C",53,20,59,26,66,26,"C",68,26,69,26,77,21,"Z","M",431,-145],["M",431,-318,"C",438,-322,443,-325,443,-332,"C",443,-339,437,-345,430,-345,"C",428,-345,427,-345,419,-340,"L",65,-174,"C",58,-170,53,-167,53,-160,"C",53,-152,58,-149,65,-145,"L",419,21,"C",427,26,428,26,430,26,"C",437,26,443,20,443,13,"C",443,6,438,3,431,-1,"L",96,-160,"Z","M",431,-318],["M",239,-387,"C",244,-410,246,-416,297,-416,"C",312,-416,317,-416,317,-428,"C",317,-436,310,-436,308,-436,"C",289,-436,242,-434,223,-434,"C",204,-434,158,-436,138,-436,"C",134,-436,126,-436,126,-423,"C",126,-416,131,-416,144,-416,"C",170,-416,188,-416,188,-404,"C",188,-401,188,-399,186,-394,"L",100,-50,"C",94,-26,93,-20,42,-20,"C",27,-20,22,-20,22,-7,"C",22,0,29,0,31,0,"C",50,0,96,-2,115,-2,"C",134,-2,181,0,200,0,"C",205,0,213,0,213,-12,"C",213,-20,208,-20,194,-20,"C",182,-20,179,-20,167,-21,"C",153,-22,151,-25,151,-32,"C",151,-37,152,-42,153,-47,"Z","M",239,-387],["M",381,-363,"L",390,-372,"C",409,-391,430,-413,473,-416,"C",480,-417,486,-417,486,-428,"C",486,-433,483,-436,478,-436,"C",461,-436,443,-434,426,-434,"C",404,-434,382,-436,362,-436,"C",358,-436,350,-436,350,-424,"C",350,-417,356,-416,359,-416,"C",364,-416,382,-415,382,-401,"C",382,-390,367,-374,365,-371,"L",217,-200,"L",147,-390,"C",143,-399,143,-400,143,-401,"C",143,-416,174,-416,181,-416,"C",189,-416,196,-416,196,-429,"C",196,-436,188,-436,186,-436,"C",168,-436,124,-434,106,-434,"C",90,-434,50,-436,34,-436,"C",31,-436,22,-436,22,-423,"C",22,-416,29,-416,37,-416,"C",75,-416,78,-410,84,-394,"L",162,-184,"C",163,-182,165,-175,165,-174,"C",165,-172,139,-69,136,-57,"C",128,-22,127,-20,76,-20,"C",64,-20,59,-20,59,-7,"C",59,0,66,0,68,0,"C",85,0,130,-2,148,-2,"C",166,-2,212,0,230,0,"C",234,0,242,0,242,-13,"C",242,-20,236,-20,224,-20,"C",223,-20,211,-20,200,-21,"C",186,-22,182,-24,182,-31,"C",182,-36,188,-58,191,-71,"L",214,-161,"C",217,-174,218,-175,223,-181,"Z","M",381,-363],["M",311,-177,"C",315,-188,316,-197,316,-214,"C",316,-255,291,-282,243,-282,"C",193,-282,160,-249,144,-226,"C",141,-263,114,-282,85,-282,"C",56,-282,44,-257,38,-246,"C",27,-224,19,-186,19,-184,"C",19,-177,25,-177,26,-177,"C",33,-177,33,-178,37,-192,"C",48,-237,61,-268,84,-268,"C",94,-268,103,-263,103,-239,"C",103,-225,101,-218,93,-185,"L",56,-38,"C",54,-28,50,-13,50,-10,"C",50,1,59,7,69,7,"C",77,7,88,2,93,-11,"C",93,-12,101,-42,105,-58,"L",119,-115,"C",122,-130,126,-144,130,-158,"C",131,-162,136,-183,137,-187,"C",138,-193,158,-228,180,-246,"C",194,-256,214,-268,241,-268,"C",269,-268,276,-246,276,-223,"C",276,-220,276,-209,269,-183,"L",197,110,"C",195,118,195,119,195,121,"C",195,130,202,138,212,138,"C",232,138,237,119,239,112,"Z","M",311,-177],["M",38,-25,"C",35,-16,35,-15,35,-10,"C",35,1,44,7,54,7,"C",73,7,77,-8,82,-29,"C",88,-52,84,-40,112,-147,"C",165,-145,221,-134,221,-93,"C",221,-88,221,-85,219,-78,"C",217,-68,216,-61,216,-56,"C",216,-19,242,7,275,7,"C",295,7,312,-4,325,-26,"C",341,-53,348,-90,348,-91,"C",348,-98,343,-98,341,-98,"C",334,-98,334,-95,332,-86,"C",320,-42,305,-7,276,-7,"C",263,-7,256,-15,256,-38,"C",256,-47,258,-63,261,-73,"C",262,-79,264,-87,264,-94,"C",264,-154,176,-159,140,-160,"C",161,-172,182,-189,199,-204,"C",228,-228,247,-244,272,-255,"C",271,-251,269,-244,269,-241,"C",269,-233,274,-218,293,-218,"C",314,-218,328,-237,328,-253,"C",328,-258,325,-275,302,-275,"C",263,-275,226,-243,198,-219,"C",154,-182,139,-173,116,-165,"C",118,-172,126,-204,129,-215,"C",133,-232,140,-262,140,-265,"C",140,-276,133,-282,122,-282,"C",120,-282,102,-282,96,-259,"Z","M",38,-25],["M",56,-38,"C",54,-28,50,-13,50,-10,"C",50,1,59,7,69,7,"C",77,7,88,2,93,-11,"C",93,-12,101,-42,105,-58,"L",119,-115,"C",122,-130,126,-144,130,-158,"C",132,-169,137,-188,138,-190,"C",147,-210,181,-268,242,-268,"C",271,-268,276,-244,276,-223,"C",276,-207,272,-189,267,-170,"L",249,-96,"L",236,-48,"C",234,-35,228,-13,228,-10,"C",228,1,237,7,246,7,"C",266,7,270,-9,275,-29,"C",284,-65,308,-158,313,-183,"C",315,-191,349,-268,419,-268,"C",446,-268,453,-246,453,-223,"C",453,-187,426,-114,413,-80,"C",408,-65,405,-58,405,-45,"C",405,-15,427,7,457,7,"C",517,7,541,-86,541,-91,"C",541,-98,535,-98,533,-98,"C",527,-98,527,-96,524,-86,"C",514,-52,494,-7,459,-7,"C",448,-7,443,-13,443,-28,"C",443,-44,449,-59,455,-73,"C",467,-107,494,-177,494,-214,"C",494,-255,468,-282,420,-282,"C",373,-282,340,-254,316,-220,"C",316,-228,314,-250,296,-265,"C",280,-279,260,-282,244,-282,"C",186,-282,155,-241,144,-226,"C",141,-263,114,-282,85,-282,"C",56,-282,44,-257,38,-246,"C",27,-223,19,-186,19,-184,"C",19,-177,25,-177,26,-177,"C",33,-177,33,-178,37,-192,"C",48,-237,61,-268,84,-268,"C",94,-268,103,-263,103,-239,"C",103,-225,101,-218,93,-185,"Z","M",56,-38],["M",130,-1,"C",130,-43,114,-68,89,-68,"C",68,-68,55,-52,55,-34,"C",55,-17,68,0,89,0,"C",96,0,105,-3,111,-8,"C",113,-10,114,-10,114,-10,"C",115,-10,115,-10,115,-1,"C",115,47,93,85,72,106,"C",65,113,65,114,65,116,"C",65,121,68,123,71,123,"C",78,123,130,74,130,-1,"Z","M",130,-1],["M",21,110,"C",19,118,19,119,19,121,"C",19,130,26,138,37,138,"C",50,138,58,126,59,124,"C",63,119,83,33,100,-36,"C",113,-10,133,7,163,7,"C",238,7,320,-83,320,-178,"C",320,-246,278,-282,232,-282,"C",170,-282,103,-218,84,-140,"Z","M",163,-7,"C",118,-7,108,-58,108,-64,"C",108,-66,111,-79,113,-87,"C",131,-159,137,-182,151,-207,"C",179,-254,211,-268,230,-268,"C",254,-268,274,-249,274,-205,"C",274,-170,256,-99,239,-68,"C",218,-27,187,-7,163,-7,"Z","M",163,-7],["M",108,108,"C",106,117,105,118,105,121,"C",105,135,117,139,124,139,"C",127,139,141,137,147,122,"C",149,117,152,96,170,6,"C",175,6,180,7,191,7,"C",297,7,395,-93,395,-194,"C",395,-244,370,-282,322,-282,"C",230,-282,191,-158,153,-34,"C",84,-47,48,-82,48,-128,"C",48,-146,63,-216,101,-260,"C",107,-266,107,-267,107,-269,"C",107,-271,105,-275,99,-275,"C",81,-275,32,-182,32,-121,"C",32,-61,74,-15,142,1,"Z","M",197,-30,"C",191,-30,190,-30,185,-31,"C",177,-31,177,-31,177,-33,"C",177,-34,188,-93,189,-102,"C",209,-184,259,-245,316,-245,"C",360,-245,377,-211,377,-180,"C",377,-108,295,-30,197,-30,"Z","M",197,-30],["M",326,-227,"C",339,-281,339,-315,339,-323,"C",339,-346,335,-450,268,-450,"C",215,-450,174,-383,174,-333,"C",174,-271,234,-241,278,-226,"C",264,-168,254,-131,233,-88,"C",225,-70,194,-7,156,-7,"C",113,-7,109,-40,109,-58,"C",109,-75,114,-95,117,-110,"C",121,-126,125,-140,130,-159,"L",137,-189,"C",140,-200,144,-214,144,-223,"C",144,-262,115,-282,85,-282,"C",56,-282,44,-257,38,-246,"C",27,-224,19,-186,19,-184,"C",19,-177,25,-177,26,-177,"C",33,-177,33,-178,37,-192,"C",48,-237,61,-268,84,-268,"C",94,-268,103,-263,103,-239,"C",103,-225,94,-190,89,-167,"C",86,-156,80,-134,77,-120,"C",72,-101,68,-85,68,-66,"C",68,-6,113,7,154,7,"C",222,7,290,-94,323,-214,"C",329,-212,348,-208,352,-208,"C",354,-208,358,-210,358,-216,"C",358,-221,353,-221,345,-223,"Z","M",282,-240,"C",251,-251,189,-276,189,-334,"C",189,-373,223,-436,267,-436,"C",283,-436,300,-426,300,-360,"C",300,-320,290,-276,282,-240,"Z","M",282,-240],["M",304,-151,"C",304,-251,245,-282,198,-282,"C",110,-282,26,-191,26,-101,"C",26,-41,64,7,130,7,"C",170,7,216,-8,264,-47,"C",272,-13,293,7,322,7,"C",356,7,376,-28,376,-38,"C",376,-43,372,-45,368,-45,"C",364,-45,362,-43,360,-38,"C",348,-7,325,-7,324,-7,"C",304,-7,304,-57,304,-72,"C",304,-85,304,-87,311,-94,"C",371,-170,384,-244,384,-244,"C",384,-246,383,-251,376,-251,"C",370,-251,370,-249,367,-237,"C",355,-197,334,-149,304,-111,"Z","M",262,-63,"C",205,-14,156,-7,131,-7,"C",93,-7,73,-36,73,-77,"C",73,-108,90,-177,110,-209,"C",140,-256,175,-268,197,-268,"C",260,-268,260,-184,260,-135,"C",260,-111,260,-74,262,-63,"Z","M",262,-63],["M",420,-147,"C",431,-147,443,-147,443,-160,"C",443,-172,431,-172,420,-172,"L",75,-172,"C",64,-172,53,-172,53,-160,"C",53,-147,64,-147,75,-147,"Z","M",420,-147],["M",261,-200,"L",438,-200,"C",449,-200,461,-200,461,-212,"C",461,-225,449,-225,438,-225,"L",261,-225,"L",261,-401,"C",261,-412,261,-425,248,-425,"C",235,-425,235,-413,235,-403,"L",235,-225,"L",57,-225,"C",47,-225,35,-225,35,-212,"C",35,-200,47,-200,57,-200,"L",235,-200,"L",235,-26,"L",57,-26,"C",47,-26,35,-26,35,-13,"C",35,0,47,0,57,0,"L",438,0,"C",449,0,461,0,461,-13,"C",461,-26,449,-26,438,-26,"L",261,-26,"Z","M",261,-200],["M",209,-454,"C",212,-461,212,-463,212,-466,"C",212,-473,207,-479,200,-479,"C",194,-479,189,-475,185,-464,"L",73,-171,"C",72,-167,70,-163,70,-160,"C",70,-158,70,-156,73,-149,"L",185,144,"C",188,151,191,160,200,160,"C",207,160,212,154,212,147,"C",212,145,212,144,209,137,"L",96,-160,"Z","M",209,-454],["M",174,-149,"C",177,-156,177,-158,177,-160,"C",177,-161,177,-163,174,-170,"L",63,-464,"C",59,-475,55,-479,48,-479,"C",41,-479,35,-473,35,-466,"C",35,-464,35,-463,38,-456,"L",151,-160,"L",38,135,"C",35,142,35,144,35,147,"C",35,154,41,160,48,160,"C",56,160,59,153,61,147,"Z","M",174,-149],["M",101,-456,"C",101,-467,101,-479,89,-479,"C",76,-479,76,-467,76,-456,"L",76,137,"C",76,148,76,160,89,160,"C",101,160,101,148,101,137,"Z","M",101,-456],["M",248,545,"L",136,297,"C",131,287,128,287,126,287,"C",126,287,122,287,115,292,"L",55,338,"C",47,345,47,346,47,348,"C",47,352,48,355,53,355,"C",57,355,68,346,75,341,"C",78,338,88,331,95,326,"L",221,602,"C",225,612,228,612,234,612,"C",244,612,246,609,250,600,"L",540,0,"C",544,-9,544,-11,544,-13,"C",544,-19,539,-26,531,-26,"C",526,-26,522,-22,517,-12,"Z","M",248,545],["M",260,-160,"C",268,-193,268,-215,268,-220,"C",268,-256,256,-314,210,-314,"C",173,-314,138,-274,138,-233,"C",138,-185,187,-166,222,-156,"C",214,-126,205,-89,189,-61,"C",169,-26,153,-8,132,-8,"C",100,-8,96,-29,96,-43,"C",96,-55,98,-63,108,-103,"C",109,-107,112,-121,115,-129,"C",117,-137,120,-149,120,-155,"C",120,-180,97,-197,72,-197,"C",55,-197,44,-185,37,-173,"C",28,-158,21,-131,21,-128,"C",21,-123,27,-123,29,-123,"C",35,-123,35,-124,38,-136,"C",45,-162,54,-184,71,-184,"C",83,-184,86,-174,86,-162,"C",86,-154,85,-151,82,-140,"L",75,-114,"C",74,-107,68,-84,67,-80,"C",65,-70,62,-59,62,-49,"C",62,-7,97,4,131,4,"C",190,4,240,-80,257,-148,"C",265,-146,277,-144,280,-144,"C",284,-144,285,-149,285,-151,"C",285,-155,282,-156,275,-157,"Z","M",225,-169,"C",205,-174,153,-190,153,-233,"C",153,-266,181,-301,209,-301,"C",231,-301,236,-273,236,-245,"C",236,-219,231,-192,225,-169,"Z","M",225,-169],["M",75,-39,"C",87,-51,95,-59,132,-90,"C",142,-97,175,-124,188,-136,"C",215,-163,232,-186,232,-191,"C",232,-197,227,-197,225,-197,"C",221,-197,219,-196,217,-192,"C",203,-172,194,-165,183,-165,"C",178,-165,171,-165,158,-178,"C",143,-194,133,-197,123,-197,"C",87,-197,63,-158,63,-145,"C",63,-140,67,-139,70,-139,"C",76,-139,77,-140,78,-145,"C",85,-161,110,-162,117,-162,"C",128,-162,139,-159,145,-158,"C",170,-153,173,-153,184,-153,"C",173,-140,165,-132,122,-99,"C",87,-71,75,-60,67,-51,"C",40,-25,27,-5,27,-1,"C",27,4,33,4,35,4,"C",39,4,40,4,42,0,"C",54,-17,68,-27,83,-27,"C",89,-27,95,-27,107,-16,"C",121,-2,130,4,145,4,"C",192,4,222,-50,222,-65,"C",222,-70,217,-70,215,-70,"C",209,-70,208,-68,206,-63,"C",198,-41,172,-30,150,-30,"C",140,-30,128,-33,117,-35,"C",97,-40,93,-40,85,-40,"C",84,-40,78,-40,75,-39,"Z","M",75,-39],["M",111,-47,"C",107,-32,92,-8,69,-8,"C",68,-8,54,-8,45,-14,"C",63,-20,65,-36,65,-39,"C",65,-49,57,-55,47,-55,"C",34,-55,21,-45,21,-28,"C",21,-6,46,4,68,4,"C",89,4,107,-8,118,-27,"C",129,-4,153,4,171,4,"C",223,4,250,-51,250,-64,"C",250,-70,244,-70,243,-70,"C",236,-70,236,-67,234,-62,"C",225,-31,198,-8,173,-8,"C",155,-8,146,-20,146,-37,"C",146,-49,157,-89,169,-139,"C",178,-173,198,-184,213,-184,"C",214,-184,227,-184,237,-178,"C",223,-174,217,-161,217,-153,"C",217,-144,225,-137,235,-137,"C",245,-137,260,-145,260,-164,"C",260,-189,231,-197,214,-197,"C",191,-197,173,-182,164,-165,"C",156,-183,135,-197,110,-197,"C",60,-197,32,-142,32,-128,"C",32,-123,38,-123,39,-123,"C",45,-123,45,-124,48,-130,"C",59,-165,87,-184,109,-184,"C",124,-184,136,-176,136,-155,"C",136,-146,130,-124,126,-108,"Z","M",111,-47],["M",248,-168,"C",250,-174,250,-175,250,-178,"C",250,-187,243,-192,235,-192,"C",230,-192,222,-190,217,-182,"C",215,-179,212,-165,210,-156,"L",200,-119,"C",198,-108,184,-52,182,-47,"C",182,-47,162,-8,128,-8,"C",97,-8,97,-37,97,-45,"C",97,-69,107,-97,121,-132,"C",126,-146,128,-151,128,-159,"C",128,-180,110,-197,86,-197,"C",41,-197,21,-136,21,-128,"C",21,-123,27,-123,29,-123,"C",35,-123,35,-125,37,-130,"C",48,-167,67,-184,85,-184,"C",92,-184,96,-179,96,-169,"C",96,-158,92,-149,90,-143,"C",68,-88,64,-72,64,-52,"C",64,-45,64,-24,81,-9,"C",95,2,114,4,126,4,"C",144,4,160,-2,174,-16,"C",169,9,164,28,145,50,"C",133,64,115,78,91,78,"C",88,78,67,78,58,64,"C",82,61,82,40,82,39,"C",82,25,69,22,65,22,"C",54,22,39,31,39,52,"C",39,74,60,91,92,91,"C",137,91,192,56,206,0,"Z","M",248,-168],["M",244,-63,"C",285,-105,301,-165,301,-169,"C",301,-175,296,-175,294,-175,"C",288,-175,288,-174,285,-164,"C",277,-135,262,-107,243,-83,"C",243,-90,242,-120,241,-124,"C",234,-168,201,-197,156,-197,"C",91,-197,28,-136,28,-73,"C",28,-32,58,4,109,4,"C",150,4,187,-14,212,-33,"C",223,-1,245,4,259,4,"C",285,4,301,-17,301,-27,"C",301,-32,295,-32,293,-32,"C",287,-32,286,-30,285,-28,"C",279,-11,265,-8,260,-8,"C",254,-8,246,-8,244,-63,"Z","M",209,-48,"C",165,-12,128,-8,111,-8,"C",81,-8,65,-28,65,-58,"C",65,-70,71,-119,94,-150,"C",115,-177,140,-184,156,-184,"C",191,-184,202,-150,205,-122,"C",208,-103,207,-71,209,-48,"Z","M",209,-48],["M",141,4,"C",146,4,151,4,156,4,"C",236,4,310,-61,310,-132,"C",310,-171,286,-197,252,-197,"C",190,-197,157,-118,145,-85,"C",139,-68,129,-37,127,-29,"C",78,-35,46,-58,46,-91,"C",46,-91,49,-141,85,-181,"C",88,-184,89,-185,89,-187,"C",89,-192,83,-192,82,-192,"C",78,-192,76,-192,67,-182,"C",42,-152,31,-105,31,-86,"C",31,-46,60,-12,117,0,"C",95,70,92,78,92,82,"C",92,94,103,96,107,96,"C",112,96,121,93,125,87,"C",128,80,132,57,141,4,"Z","M",147,-26,"C",156,-78,159,-98,181,-127,"C",201,-154,224,-166,247,-166,"C",277,-166,294,-146,294,-123,"C",294,-78,238,-26,161,-26,"C",157,-26,151,-26,147,-26,"Z","M",147,-26],["M",227,-184,"C",227,-186,228,-188,228,-190,"C",228,-193,226,-197,222,-197,"C",218,-197,199,-182,190,-167,"C",186,-176,171,-197,142,-197,"C",85,-197,27,-134,27,-70,"C",27,-26,56,4,95,4,"C",120,4,141,-12,151,-20,"C",150,-19,136,37,135,45,"C",128,70,128,70,100,70,"C",95,70,89,70,89,80,"C",89,83,91,87,95,87,"C",110,87,127,85,142,85,"C",157,85,176,87,190,87,"C",194,87,198,85,198,77,"C",198,70,192,70,187,70,"C",177,70,165,70,165,65,"C",165,64,165,63,167,55,"Z","M",160,-56,"C",157,-49,157,-48,152,-41,"C",134,-20,113,-8,96,-8,"C",79,-8,63,-20,63,-51,"C",63,-75,76,-124,87,-142,"C",107,-178,130,-184,142,-184,"C",173,-184,182,-150,182,-145,"C",182,-143,181,-140,181,-139,"Z","M",160,-56],["M",194,-36,"C",191,-27,187,-12,187,-10,"C",187,0,195,4,202,4,"C",211,4,218,-1,220,-5,"C",222,-9,226,-24,228,-33,"C",230,-41,235,-62,238,-73,"C",240,-83,243,-93,245,-103,"C",250,-122,250,-123,259,-137,"C",273,-159,296,-184,330,-184,"C",355,-184,357,-164,357,-153,"C",357,-126,338,-77,330,-58,"C",326,-45,324,-41,324,-34,"C",324,-10,343,4,366,4,"C",411,4,430,-57,430,-64,"C",430,-70,425,-70,423,-70,"C",417,-70,417,-67,415,-62,"C",405,-26,385,-8,368,-8,"C",358,-8,356,-14,356,-24,"C",356,-34,359,-40,367,-60,"C",372,-74,390,-121,390,-146,"C",390,-153,390,-172,374,-185,"C",366,-190,353,-197,332,-197,"C",292,-197,268,-170,253,-152,"C",250,-190,218,-197,195,-197,"C",158,-197,133,-174,120,-156,"C",117,-187,91,-197,72,-197,"C",53,-197,43,-183,37,-173,"C",27,-156,21,-131,21,-128,"C",21,-123,27,-123,29,-123,"C",35,-123,35,-124,38,-136,"C",45,-162,54,-184,71,-184,"C",83,-184,86,-174,86,-162,"C",86,-154,82,-137,78,-125,"C",75,-113,71,-95,69,-85,"L",54,-28,"C",53,-22,50,-11,50,-10,"C",50,0,58,4,65,4,"C",73,4,80,-1,83,-5,"C",85,-9,88,-24,91,-33,"C",93,-41,98,-62,100,-73,"C",103,-83,106,-93,108,-103,"C",113,-121,114,-125,127,-143,"C",139,-161,160,-184,194,-184,"C",219,-184,220,-161,220,-153,"C",220,-142,219,-136,212,-111,"Z","M",194,-36],["M",249,-121,"C",252,-134,253,-136,253,-146,"C",253,-153,253,-172,236,-185,"C",229,-190,216,-197,195,-197,"C",176,-197,149,-192,120,-157,"C",116,-190,86,-197,72,-197,"C",55,-197,44,-185,37,-173,"C",28,-158,21,-131,21,-128,"C",21,-123,27,-123,29,-123,"C",35,-123,35,-124,38,-136,"C",45,-162,54,-184,71,-184,"C",83,-184,86,-174,86,-162,"C",86,-154,82,-137,78,-125,"C",75,-113,71,-95,69,-85,"L",54,-28,"C",53,-22,50,-11,50,-10,"C",50,0,58,4,65,4,"C",73,4,80,-1,83,-5,"C",85,-9,88,-24,91,-33,"C",93,-41,98,-62,100,-73,"C",103,-83,106,-93,108,-103,"C",113,-122,113,-123,122,-137,"C",136,-159,158,-184,193,-184,"C",218,-184,219,-164,219,-153,"C",219,-141,219,-137,216,-128,"L",166,72,"C",164,78,164,81,164,81,"C",164,91,172,95,179,95,"C",195,95,199,80,201,74,"Z","M",249,-121],["M",118,-113,"C",135,-123,156,-139,159,-141,"C",190,-164,200,-170,215,-175,"C",214,-173,213,-170,213,-168,"C",213,-157,220,-151,231,-151,"C",245,-151,256,-163,256,-175,"C",256,-186,248,-192,237,-192,"C",207,-192,177,-169,153,-151,"C",118,-125,106,-120,95,-117,"C",100,-138,101,-142,103,-150,"C",106,-161,111,-180,111,-182,"C",111,-190,105,-197,96,-197,"C",87,-197,80,-190,77,-185,"C",75,-180,33,-13,33,-10,"C",33,0,41,4,49,4,"C",65,4,68,-10,70,-18,"C",71,-20,80,-57,91,-101,"C",114,-101,176,-99,176,-65,"C",176,-65,175,-61,174,-55,"C",173,-48,173,-46,173,-41,"C",173,-10,198,4,220,4,"C",264,4,277,-63,277,-64,"C",277,-70,271,-70,269,-70,"C",263,-70,263,-67,260,-59,"C",256,-41,244,-8,221,-8,"C",209,-8,206,-19,206,-31,"C",206,-39,206,-40,208,-51,"C",210,-56,211,-61,211,-66,"C",211,-113,132,-113,118,-113,"Z","M",118,-113],["M",110,-176,"L",155,-176,"C",164,-176,169,-176,169,-186,"C",169,-192,164,-192,156,-192,"L",114,-192,"L",130,-258,"C",131,-260,132,-263,132,-264,"C",132,-273,125,-279,116,-279,"C",105,-279,99,-271,95,-260,"C",92,-248,98,-270,78,-192,"L",33,-192,"C",25,-192,19,-192,19,-182,"C",19,-176,24,-176,32,-176,"L",74,-176,"L",48,-71,"C",45,-60,41,-44,41,-38,"C",41,-12,64,4,89,4,"C",139,4,167,-58,167,-64,"C",167,-70,161,-70,160,-70,"C",154,-70,154,-69,150,-61,"C",138,-33,115,-8,91,-8,"C",81,-8,75,-14,75,-30,"C",75,-34,77,-44,78,-48,"Z","M",110,-176],["M",290,-117,"L",275,-117,"C",270,-74,264,-16,179,-16,"L",135,-16,"C",114,-16,113,-20,113,-33,"L",113,-268,"C",113,-283,113,-289,155,-289,"L",171,-289,"L",171,-305,"C",161,-304,104,-303,93,-303,"C",76,-303,25,-305,25,-305,"L",25,-289,"L",36,-289,"C",70,-289,71,-284,71,-268,"L",71,-36,"C",71,-21,70,-16,36,-16,"L",25,-16,"L",25,0,"L",277,0,"Z","M",290,-117],["M",224,-152,"C",264,-161,304,-188,304,-224,"C",304,-268,245,-305,176,-305,"L",26,-305,"L",26,-289,"L",37,-289,"C",71,-289,72,-284,72,-268,"L",72,-36,"C",72,-21,71,-16,37,-16,"L",26,-16,"L",26,0,"C",26,0,74,-2,92,-2,"C",111,-2,136,-1,158,0,"L",158,-16,"L",148,-16,"C",113,-16,112,-21,112,-36,"L",112,-146,"L",172,-146,"C",180,-146,203,-146,223,-128,"C",238,-114,238,-103,238,-73,"C",238,-44,238,-26,259,-9,"C",278,7,304,9,317,9,"C",355,9,364,-27,364,-41,"C",364,-44,364,-49,357,-49,"C",350,-49,350,-45,349,-41,"C",347,-15,332,-4,318,-4,"C",293,-4,289,-30,284,-70,"C",279,-106,278,-113,265,-128,"C",260,-133,248,-145,224,-152,"Z","M",170,-159,"L",112,-159,"L",112,-271,"C",112,-284,113,-287,124,-288,"C",128,-289,143,-289,153,-289,"C",195,-289,256,-289,256,-224,"C",256,-174,218,-159,170,-159,"Z","M",170,-159],["M",196,-102,"C",206,-102,209,-102,209,-111,"C",209,-151,187,-199,120,-199,"C",62,-199,17,-153,17,-98,"C",17,-41,67,4,126,4,"C",186,4,209,-44,209,-54,"C",209,-55,208,-60,201,-60,"C",195,-60,194,-57,193,-53,"C",179,-17,145,-10,129,-10,"C",108,-10,88,-19,75,-36,"C",58,-57,58,-84,58,-102,"Z","M",58,-113,"C",63,-176,103,-186,120,-186,"C",175,-186,177,-124,178,-113,"Z","M",58,-113],["M",169,-187,"C",169,-195,169,-199,163,-199,"C",161,-199,160,-199,154,-194,"C",153,-193,149,-189,146,-187,"C",132,-196,116,-199,99,-199,"C",35,-199,20,-165,20,-143,"C",20,-129,26,-117,37,-108,"C",54,-94,71,-91,99,-86,"C",121,-82,157,-76,157,-46,"C",157,-29,145,-8,102,-8,"C",59,-8,44,-36,36,-66,"C",34,-72,34,-74,28,-74,"C",20,-74,20,-71,20,-62,"L",20,-7,"C",20,0,20,4,26,4,"C",30,4,39,-5,48,-15,"C",67,4,91,4,102,4,"C",160,4,182,-27,182,-58,"C",182,-75,174,-89,162,-99,"C",145,-115,125,-119,109,-121,"C",74,-128,45,-133,45,-157,"C",45,-171,57,-188,99,-188,"C",151,-188,153,-152,154,-139,"C",154,-134,160,-134,161,-134,"C",169,-134,169,-137,169,-146,"Z","M",169,-187],["M",90,-176,"L",159,-176,"L",159,-192,"L",90,-192,"L",90,-274,"L",74,-274,"C",74,-234,56,-190,13,-189,"L",13,-176,"L",54,-176,"L",54,-56,"C",54,-6,92,4,117,4,"C",147,4,167,-21,167,-56,"L",167,-81,"L",152,-81,"L",152,-57,"C",152,-26,138,-10,120,-10,"C",90,-10,90,-47,90,-55,"Z","M",90,-176],["M",225,-81,"L",210,-81,"C",209,-71,204,-45,198,-41,"C",195,-38,161,-38,154,-38,"L",72,-38,"C",119,-79,135,-92,161,-113,"C",194,-139,225,-167,225,-209,"C",225,-263,178,-296,121,-296,"C",66,-296,28,-257,28,-216,"C",28,-194,47,-191,52,-191,"C",62,-191,75,-199,75,-215,"C",75,-223,72,-239,49,-239,"C",63,-270,93,-280,114,-280,"C",159,-280,182,-245,182,-209,"C",182,-170,154,-140,140,-124,"L",33,-17,"C",28,-13,28,-12,28,0,"L",212,0,"Z","M",225,-81],["M",230,-142,"C",230,-191,224,-227,204,-258,"C",190,-278,162,-296,127,-296,"C",23,-296,23,-174,23,-142,"C",23,-110,23,9,127,9,"C",230,9,230,-110,230,-142,"Z","M",127,-4,"C",106,-4,79,-16,70,-52,"C",64,-78,64,-115,64,-148,"C",64,-181,64,-215,70,-239,"C",80,-274,108,-284,127,-284,"C",151,-284,174,-269,182,-243,"C",189,-219,190,-187,190,-148,"C",190,-115,190,-82,184,-54,"C",175,-13,145,-4,127,-4,"Z","M",127,-4],["M",215,-248,"L",215,-265,"L",38,-265,"L",38,-248,"Z","M",215,-248],["M",158,-334,"C",74,-275,51,-180,51,-112,"C",51,-49,70,49,158,111,"C",162,111,167,111,167,106,"C",167,103,166,102,163,99,"C",103,45,82,-30,82,-111,"C",82,-232,128,-291,164,-324,"C",166,-326,167,-327,167,-329,"C",167,-334,162,-334,158,-334,"Z","M",158,-334],["M",40,-334,"C",37,-334,32,-334,32,-329,"C",32,-327,33,-326,36,-322,"C",74,-287,117,-227,117,-112,"C",117,-19,88,52,40,95,"C",32,103,32,103,32,106,"C",32,108,33,111,37,111,"C",43,111,85,82,115,26,"C",134,-11,147,-59,147,-111,"C",147,-174,128,-272,40,-334,"Z","M",40,-334],["M",149,-284,"C",149,-296,149,-296,136,-296,"C",107,-268,67,-268,49,-268,"L",49,-252,"C",59,-252,89,-252,113,-264,"L",113,-37,"C",113,-22,113,-16,69,-16,"L",52,-16,"L",52,0,"C",60,0,115,-2,131,-2,"C",145,-2,201,0,211,0,"L",211,-16,"L",194,-16,"C",149,-16,149,-22,149,-37,"Z","M",149,-284],["M",198,376,"L",110,202,"C",108,198,107,195,103,195,"C",101,195,100,195,96,198,"L",48,230,"C",42,234,42,236,42,238,"C",42,240,44,244,48,244,"C",50,244,51,244,57,240,"C",62,236,74,227,80,224,"L",178,417,"C",181,423,182,424,188,424,"C",192,424,197,424,201,416,"L",425,-2,"C",429,-8,429,-8,429,-11,"C",429,-18,423,-22,418,-22,"C",412,-22,409,-18,407,-12,"Z","M",198,376],["M",332,-101,"C",339,-101,350,-101,350,-111,"C",350,-123,339,-123,332,-123,"L",66,-123,"C",59,-123,48,-123,48,-112,"C",48,-101,58,-101,66,-101,"Z","M",332,-101],["M",129,-211,"C",133,-218,133,-222,133,-225,"C",133,-239,121,-249,107,-249,"C",90,-249,85,-235,83,-228,"L",24,-35,"C",23,-34,21,-29,21,-28,"C",21,-23,35,-18,39,-18,"C",42,-18,42,-19,45,-26,"Z","M",129,-211],["M",226,-111,"C",226,-165,183,-207,130,-207,"C",77,-207,34,-164,34,-112,"C",34,-58,78,-16,130,-16,"C",184,-16,226,-59,226,-111,"Z","M",130,-38,"C",88,-38,56,-72,56,-111,"C",56,-153,89,-186,130,-186,"C",172,-186,204,-152,204,-112,"C",204,-70,171,-38,130,-38,"Z","M",130,-38],["M",192,-102,"C",192,-125,192,-212,108,-212,"C",25,-212,25,-125,25,-102,"C",25,-79,25,7,108,7,"C",192,7,192,-79,192,-102,"Z","M",108,-4,"C",97,-4,70,-8,62,-40,"C",57,-57,57,-80,57,-106,"C",57,-130,57,-152,62,-170,"C",70,-197,95,-202,108,-202,"C",132,-202,149,-190,155,-167,"C",160,-151,160,-125,160,-106,"C",160,-84,160,-58,155,-39,"C",147,-8,121,-4,108,-4,"Z","M",108,-4],["M",115,-148,"C",115,-149,118,-155,118,-160,"C",118,-171,108,-178,98,-178,"C",85,-178,82,-168,80,-164,"L",31,-26,"C",30,-22,30,-21,30,-20,"C",30,-15,43,-12,43,-12,"C",46,-12,47,-14,49,-18,"Z","M",115,-148],["M",174,561,"C",165,666,142,695,106,695,"C",98,695,78,693,65,681,"C",84,679,89,664,89,655,"C",89,637,75,628,63,628,"C",50,628,36,637,36,656,"C",36,686,68,709,106,709,"C",167,709,197,653,211,596,"C",219,563,242,377,248,306,"L",260,147,"C",269,30,290,14,319,14,"C",325,14,345,15,359,27,"C",341,30,336,45,336,54,"C",336,72,350,80,362,80,"C",375,80,389,72,389,53,"C",389,22,357,0,318,0,"C",258,0,233,62,222,110,"C",214,145,191,325,186,403,"Z","M",174,561]];
+const formulae = {"0":[319,[[0,0,0]]],"1":[319,[[1,0,0]]],"2":[319,[[2,0,0]]],"3":[319,[[3,0,0]]],"4":[319,[[4,0,0]]],"5":[319,[[5,0,0]]],"6":[319,[[6,0,0]]],"7":[319,[[7,0,0]]],"8":[319,[[8,0,0]]],"9":[319,[[9,0,0]]],".":[177,[[49,0,0]]],"-":[496,[[74,0,0]]],"+":[496,[[10,0,0]]],"=":[496,[[11,0,0]]],"/":[319,[[50,0,0]]],"%":[531,[[12,0,0]]],"pm":[496,[[75,0,0]]]," ":[107,[]],"x":[365,[[51,0,0]]],"y":[336,[[52,0,0]]],"z":[325,[[53,0,0]]],"n":[383,[[54,0,0]]],"q":[625,[[55,0,0],[80,285,95]]],"t":[1010,[[56,0,0],[50,230,0],[57,549,0]]],"Jz":[647,[[58,0,0],[81,354,96]]],"Jx":[675,[[58,0,0],[82,354,96]]],"<Jz>":[1143,[[76,0,0],[58,248,0],[81,602,96],[77,895,0]]],"<Jx>":[1170,[[76,0,0],[58,248,0],[82,602,96],[77,923,0]]],"p(y)":[1152,[[59,0,0],[13,321,0],[52,569,0],[14,904,0]]],"p(q)":[1441,[[59,0,0],[13,321,0],[55,569,0],[80,853,96],[14,1193,0]]],"p(n)":[1199,[[59,0,0],[13,321,0],[54,569,0],[14,952,0]]],"P(Jz)":[1641,[[60,0,0],[13,498,0],[58,746,0],[81,1099,96],[14,1393,0]]],"P(Jx)":[1668,[[60,0,0],[13,498,0],[58,746,0],[82,1099,95],[14,1420,0]]],"+W":[1860,[[61,0,0],[62,868,0],[0,1541,0]]],"-W":[1860,[[61,0,0],[63,868,0],[0,1541,0]]],"|y>":[761,[[78,0,0],[52,177,0],[77,513,0]]],"|q>":[1050,[[78,0,0],[55,177,0],[80,462,95],[77,802,0]]],"|n>":[808,[[78,0,0],[54,177,0],[77,560,0]]],"I":[2879,[[64,0,0],[11,508,0],[15,1181,0],[65,1535,0],[50,1976,0],[15,2294,0],[56,2649,0]]],"dYz":[7037,[[15,0,0],[65,354,0],[11,1043,0],[2,1716,0],[79,2035,-397],[66,2566,0],[67,2906,0],[76,3379,0],[58,3627,0],[81,3981,96],[77,4274,0],[15,4629,0],[56,4983,0],[10,5355,0],[15,5992,0],[61,6346,0]],[2566,-410,707,25]],"dYx":[7064,[[15,0,0],[65,354,0],[11,1043,0],[2,1716,0],[79,2035,-397],[66,2566,0],[67,2906,0],[76,3379,0],[58,3627,0],[82,3981,96],[77,4302,0],[15,4656,0],[56,5010,0],[10,5382,0],[15,6019,0],[61,6374,0]],[2566,-410,707,25]],"nL":[730,[[54,0,0],[91,383,96]]],"nR":[785,[[54,0,0],[92,383,96]]],"L":[399,[[16,0,0]]],"R":[469,[[17,0,0]]],"Before":[1782,[[18,0,0],[19,452,0],[20,735,0],[21,930,0],[22,1249,0],[19,1498,0]]],"Entangled":[2825,[[23,0,0],[24,434,0],[25,770,0],[26,1018,0],[24,1337,0],[27,1691,0],[28,2010,0],[19,2187,0],[15,2471,0]]],"Measured":[2680,[[29,0,0],[19,585,0],[26,868,0],[30,1187,0],[31,1438,0],[22,1792,0],[19,2042,0],[15,2325,0]]],"none":[3402,[[24,0,0],[21,354,0],[25,673,0],[22,1133,0],[19,1383,0],[26,1666,0],[15,1985,0],[32,2552,0],[19,2871,0],[25,3154,0]]],"waits":[4700,[[24,0,0],[21,354,0],[33,885,0],[31,1240,0],[28,1594,0],[30,1771,0],[19,2022,0],[30,2519,0],[19,2770,0],[24,3053,0],[25,3390,0],[32,3850,0],[19,4169,0],[25,4452,0]]],"exact":[4018,[[34,0,0],[31,434,0],[28,788,0],[30,965,0],[19,1217,0],[35,1712,0],[32,2049,0],[33,2598,0],[31,2952,0],[28,3307,0],[30,3484,0],[19,3735,0]]],"limit":[4679,[[36,0,0],[21,461,0],[24,779,0],[25,1116,0],[37,1364,0],[24,1541,0],[31,1877,0],[21,2231,0],[31,2550,0],[30,2904,0],[28,3369,0],[37,3546,0],[38,3723,0],[37,4254,0],[25,4431,0]]],"before":[1702,[[35,0,0],[19,372,0],[20,656,0],[21,850,0],[22,1169,0],[19,1419,0]]],"after":[1295,[[26,0,0],[20,319,0],[25,514,0],[19,762,0],[22,1045,0]]],"fit":[2375,[[28,0,0],[37,177,0],[24,354,0],[19,709,0],[26,992,0],[22,1311,0],[39,1773,0],[25,2127,0]]],"estimate":[2341,[[19,0,0],[30,283,0],[25,535,0],[37,783,0],[38,960,0],[26,1491,0],[25,1810,0],[19,2058,0]]],"kalman":[2196,[[40,0,0],[26,496,0],[28,815,0],[38,992,0],[26,1523,0],[24,1842,0]]],"state":[1350,[[30,0,0],[25,252,0],[26,500,0],[25,818,0],[19,1066,0]]],"limits":[1311,[[28,0,0],[37,177,0],[38,354,0],[37,886,0],[25,1063,0]]],"one":[2589,[[21,0,0],[24,319,0],[19,673,0],[33,1169,0],[31,1523,0],[28,1877,0],[30,2054,0],[19,2306,0]]],"average":[2074,[[26,0,0],[41,301,0],[19,620,0],[22,903,0],[26,1153,0],[27,1471,0],[19,1790,0]]],"line":[3352,[[30,0,0],[25,252,0],[22,500,0],[26,749,0],[37,1068,0],[27,1245,0],[42,1564,0],[25,1900,0],[28,2360,0],[37,2538,0],[24,2715,0],[19,3069,0]]],"running":[6115,[[26,0,0],[41,301,0],[19,620,0],[22,903,0],[26,1153,0],[27,1471,0],[19,1790,0],[21,2287,0],[20,2605,0],[25,3012,0],[42,3260,0],[19,3615,0],[43,4110,0],[31,4393,0],[22,4748,0],[22,4997,0],[19,5247,0],[24,5530,0],[25,5867,0]]],"alone":[4254,[[21,0,0],[24,319,0],[19,673,0],[33,1169,0],[31,1523,0],[28,1877,0],[30,2054,0],[19,2306,0],[26,2802,0],[28,3121,0],[21,3298,0],[24,3617,0],[19,3971,0]]],"curve":[1488,[[38,0,0],[19,531,0],[26,815,0],[24,1133,0]]],"width":[1594,[[44,0,0],[37,461,0],[15,638,0],[25,992,0],[42,1240,0]]],"light alone":[2922,[[28,0,0],[37,177,0],[27,354,0],[42,673,0],[25,1009,0],[26,1470,0],[28,1788,0],[21,1966,0],[24,2284,0],[19,2639,0]]],"fits":[854,[[39,0,0],[25,354,0],[30,602,0]]],"nothing fits":[7654,[[35,0,0],[19,372,0],[32,656,0],[21,974,0],[24,1293,0],[15,1647,0],[19,2214,0],[41,2497,0],[19,2816,0],[22,3100,0],[32,3349,0],[38,3898,0],[19,4429,0],[26,4713,0],[24,5031,0],[22,5598,0],[19,5848,0],[26,6131,0],[15,6450,0],[37,6804,0],[24,6981,0],[27,7335,0]]],"Jest":[1013,[[58,0,0],[93,354,96],[94,580,96],[95,782,96]]],"Jest=":[3443,[[58,0,0],[93,354,96],[94,580,96],[95,782,96],[11,1191,0],[83,2516,-284],[102,1940,-78],[96,2359,292],[84,2700,292],[85,3031,292]],[1940,-159,1427,25],[2359,-88,254,22]],"Jest:":[5639,[[58,0,0],[93,354,96],[94,580,96],[95,782,96],[11,1191,0],[68,1863,0],[97,2423,96],[10,2851,0],[86,3565,-309],[103,3815,-309],[98,4252,-309],[86,4213,-309],[99,4463,-309],[87,4662,-309],[106,5114,-245],[100,5363,-309],[98,3798,220],[86,3759,220],[107,4096,93],[99,4268,220],[87,4468,220],[106,4920,284],[100,5169,220]],[3565,-159,1998,25]],"bent":[2445,[[76,0,0],[55,248,0],[77,556,0],[87,803,96],[11,1465,0],[55,2138,0]]],"bent y":[2501,[[76,0,0],[52,248,0],[77,583,0],[87,831,96],[11,1493,0],[52,2166,0]]],",":[390,[[69,0,0]]],"dJz":[1179,[[45,0,0],[58,531,0],[81,885,95]]],"dJx":[1206,[[45,0,0],[58,531,0],[82,885,95]]],"dJest":[1545,[[45,0,0],[58,531,0],[93,885,95],[94,1112,95],[95,1314,95]]],"corrz":[3541,[[43,0,0],[21,283,0],[22,602,0],[22,852,0],[13,1102,0],[58,1350,0],[93,1703,95],[94,1930,95],[95,2132,95],[69,2363,0],[58,2646,0],[81,3000,95],[14,3293,0]]],"corrx":[3569,[[43,0,0],[21,283,0],[22,602,0],[22,852,0],[13,1102,0],[58,1350,0],[93,1703,95],[94,1930,95],[95,2132,95],[69,2363,0],[58,2646,0],[82,3000,95],[14,3321,0]]],"errorz":[3467,[[45,0,0],[13,531,0],[58,779,0],[81,1133,96],[74,1568,0],[58,2206,0],[93,2559,96],[94,2786,96],[95,2988,96],[14,3219,0]]],"errorx":[3494,[[45,0,0],[13,531,0],[58,779,0],[82,1133,96],[74,1596,0],[58,2233,0],[93,2587,96],[94,2813,96],[95,3015,96],[14,3246,0]]],"integral":[3745,[[101,714,-251],[96,77,220],[102,331,-59],[88,750,220],[89,1028,220],[90,1414,220],[108,1789,-514],[90,2214,-356],[97,2090,227],[64,2545,0],[15,2981,0],[56,3336,0],[104,3566,-231]],[77,-159,1530,25],[750,-69,577,22]],"=integral":[4418,[[11,0,0],[101,1387,-251],[96,750,220],[102,1004,-59],[88,1423,220],[89,1701,220],[90,2087,220],[108,2462,-513],[90,2887,-356],[97,2763,227],[64,3218,0],[15,3654,0],[56,4009,0],[104,4239,-231]],[750,-159,1530,25],[1423,-69,577,22]],"next":[2855,[[24,0,0],[19,354,0],[46,638,0],[25,974,0],[33,1434,0],[31,1789,0],[28,2143,0],[30,2320,0],[19,2571,0]]],"unsent":[3315,[[24,0,0],[21,354,0],[25,673,0],[30,1133,0],[19,1385,0],[24,1668,0],[25,2005,0],[32,2465,0],[19,2784,0],[25,3067,0]]],"phase of":[3939,[[33,0,0],[42,354,0],[26,709,0],[30,1027,0],[19,1279,0],[21,1774,0],[20,2093,0],[70,2501,0],[87,2830,96],[87,3283,96],[107,3735,-32]]],"bits":[1031,[[35,0,0],[37,354,0],[25,531,0],[30,779,0]]],"phi":[417,[[71,0,0]]],"theta":[377,[[72,0,0]]],"o":[293,[[105,0,-232]]],"now":[1565,[[26,0,0],[30,319,0],[30,783,0],[19,1034,0],[25,1317,0]]],"most":[3297,[[38,0,0],[21,531,0],[30,850,0],[25,1102,0],[25,1562,0],[19,1810,0],[28,2093,0],[28,2270,0],[37,2447,0],[24,2624,0],[27,2979,0]]],"ceiling":[4232,[[101,77,-251],[96,77,220],[28,514,0],[21,691,0],[27,1009,0],[96,1337,156],[13,1623,0],[1,1871,0],[10,2331,0],[4,2969,0],[73,3288,0],[96,3698,-232],[14,3984,0]],[77,-160,254,25]],"unfit":[15193,[[21,0,0],[24,319,0],[28,673,0],[32,850,0],[20,1399,0],[21,1594,0],[22,1913,0],[26,2375,0],[47,2906,0],[31,3243,0],[26,3597,0],[15,3916,0],[22,4270,0],[26,4520,0],[25,4838,0],[31,5086,0],[22,5441,0],[19,5690,0],[21,6186,0],[20,6505,0],[28,6912,0],[37,7089,0],[27,7266,0],[42,7585,0],[25,7921,0],[25,8382,0],[42,8630,0],[26,8984,0],[25,9303,0],[37,9763,0],[30,9940,0],[25,10404,0],[31,10652,0],[22,11006,0],[24,11256,0],[19,11610,0],[15,11893,0],[21,12461,0],[22,12779,0],[33,13241,0],[31,13596,0],[30,13950,0],[42,14201,0],[19,14555,0],[15,14839,0]]],"m":[560,[[68,0,0]]],"m'":[739,[[68,0,0],[104,560,-231]]],"rho":[1439,[[70,0,0],[87,330,96],[87,782,96],[107,1235,-32]]],"purity":[1379,[[48,0,0],[22,408,0],[70,763,0],[96,1093,-231]]],"pulse":[1500,[[34,0,0],[31,434,0],[28,788,0],[30,965,0],[19,1217,0]]],"source":[1280,[[28,0,0],[26,177,0],[30,496,0],[19,747,0],[22,1031,0]]],"detector":[2269,[[15,0,0],[19,354,0],[25,638,0],[19,886,0],[43,1169,0],[25,1452,0],[21,1700,0],[22,2019,0]]]};
+return { outlines, formulae };
+})();
+
+// demos/parts/meter-axes.js
+const m_demos_parts_meter_axes_js = (() => {
+// Words, numbers and frames for the plots of the measurement lab, from the outlines of LaTeX's letters in meter-labels.js: full boxes with large and small ticks.
+
+const { formulae, outlines } = m_demos_parts_meter_labels_js;
+const { polylines } = m_demos_kit_draw_js;
+
+const EM = 640; // of the outlines
+/** `what` is the name of a formula, a number, or a list of both. */
+const partsOf = (what) => (Array.isArray(what) ? what.flatMap(partsOf) : typeof what === "string" && formulae[what] ? [formulae[what]] : [...String(what).replace("−", "-")].map((ch) => formulae[ch]));
+const wide = (what, size) => (partsOf(what).reduce((sum, [w]) => sum + w, 0) * size) / EM;
+
+/** Writes it with its baseline at y. `align` is 0 for a start at x, 0.5 for the middle and 1 for the end. Gives the place where it ends. */
+function math(c, what, x, y, size, colour, align = 0) {
+  const parts = partsOf(what);
+  const scale = size / EM;
+  const long = parts.reduce((sum, [w]) => sum + w, 0);
+  c.save();
+  c.translate(x - long * scale * align, y);
+  c.scale(scale, scale);
+  c.fillStyle = colour;
+  c.beginPath();
+  const bars = [];
+  let from = 0;
+  for (const [w, letters, ...lines] of parts) {
+    for (const [k, left, down] of letters) {
+      const path = outlines[k];
+      const a = left + from;
+      for (let j = 0; j < path.length;) {
+        const op = path[j++];
+        if (op === "Z") c.closePath();
+        else if (op === "M") c.moveTo(a + path[j++], down + path[j++]);
+        else if (op === "L") c.lineTo(a + path[j++], down + path[j++]);
+        else c.bezierCurveTo(a + path[j++], down + path[j++], a + path[j++], down + path[j++], a + path[j++], down + path[j++]);
+      }
+    }
+    for (const bar of lines) bars.push([bar[0] + from, bar[1], bar[2], bar[3]]);
+    from += w;
+  }
+  c.fill();
+  for (const bar of bars) c.fillRect(...bar);
+  c.restore();
+  return x + long * scale * (1 - align);
+}
+
+/** Round numbers from a to b, at most `most` steps of 1, 2 or 5 times a power of ten apart, and what parts such a step into small ticks. */
+function ticks(a, b, most, whole = false) {
+  const rough = (b - a) / Math.max(most, 1);
+  const p = 10 ** Math.floor(Math.log10(rough));
+  const steps = [1, 2, 5, 10].map((m) => m * p);
+  const count = (s) => Math.floor(b / s + 1e-9) - Math.ceil(a / s - 1e-9) + 1;
+  let at = steps.findIndex((s) => s >= rough * (1 - 1e-9));
+  while (at > 0 && count(steps[at]) < Math.min(most, 3)) at--;
+  let step = steps[at];
+  if (whole) step = Math.max(1, Math.round(step));
+  const out = [];
+  for (let i = Math.ceil(a / step - 1e-9); i * step <= b + 1e-9 * step; i++) out.push(i * step);
+  const lead = Math.round(step / 10 ** Math.floor(Math.log10(step) + 1e-9));
+  const small = whole && step < 5 ? step : step / (lead === 2 ? 4 : 5);
+  const minor = [];
+  for (let i = Math.ceil(a / small - 1e-9); i * small <= b + 1e-9 * small; i++) minor.push(i * small);
+  return { step, major: out, minor };
+}
+const written = (v, step) => (Math.abs(v) < 1e-12 ? "0" : v.toFixed(Math.max(0, -Math.floor(Math.log10(step) + 1e-9))));
+
+/**
+ * A box at [x, y, w, h] with ticks on all four sides. `bottom` and `left` are { from, to, name, ticks, whole, bare }: numbers and a name go outside, unless `bare`.
+ * The numbers at either end of an axis stay within the box's own width, so that nothing is cut off at the edge of the picture.
+ */
+function frame(c, theme, [x, y, w, h], { bottom, left, size = 13 }) {
+  const [large, small] = [[], []];
+  const D = size * 0.45;
+  if (bottom) {
+    const { from, to } = bottom;
+    const t = bottom.ticks ?? ticks(from, to, Math.max(2, Math.floor(w / (4.4 * size))), bottom.whole);
+    const at = (v) => x + (w * (v - from)) / (to - from || 1);
+    for (const v of t.minor) small.push([[at(v), y + h], [at(v), y + h - D * 0.55]], [[at(v), y], [at(v), y + D * 0.55]]);
+    let last = -Infinity;
+    for (const v of t.major) {
+      large.push([[at(v), y + h], [at(v), y + h - D]], [[at(v), y], [at(v), y + D]]);
+      if (bottom.bare) continue;
+      const words = t.words?.(v) ?? written(v, t.step);
+      const long = wide(words, size);
+      const start = Math.min(Math.max(at(v) - long / 2, x - 0.6 * size), x + w + 0.6 * size - long);
+      if (start < last + 0.6 * size) continue;
+      math(c, words, start, y + h + 1.15 * size, size, theme.ink);
+      last = start + long;
+    }
+    if (bottom.name) math(c, bottom.name, x + w / 2, y + h + 2.45 * size, size * 1.08, theme.ink, 0.5);
+  }
+  if (left) {
+    const { from, to } = left;
+    const t = left.ticks ?? ticks(from, to, Math.max(2, Math.floor(h / (2.6 * size))), left.whole);
+    const at = (v) => y + h - (h * (v - from)) / (to - from || 1);
+    for (const v of t.minor) small.push([[x, at(v)], [x + D * 0.55, at(v)]], [[x + w, at(v)], [x + w - D * 0.55, at(v)]]);
+    let long = 0;
+    for (const v of t.major) {
+      large.push([[x, at(v)], [x + D, at(v)]], [[x + w, at(v)], [x + w - D, at(v)]]);
+      if (left.bare) continue;
+      const words = written(v, t.step);
+      long = Math.max(long, wide(words, size));
+      math(c, words, x - 0.45 * size, Math.min(Math.max(at(v) + 0.33 * size, y + 0.62 * size), y + h + 0.1 * size), size, theme.ink, 1);
+    }
+    if (left.name) {
+      c.save();
+      c.translate(x - long - 1.05 * size, y + h / 2);
+      c.rotate(-Math.PI / 2);
+      math(c, left.name, 0, 0, size * 1.08, theme.ink, 0.5);
+      c.restore();
+    }
+  }
+  polylines(c, small, theme.soft, 1);
+  polylines(c, large, theme.ink, 1.3);
+  c.strokeStyle = theme.ink;
+  c.lineWidth = 1.7;
+  c.strokeRect(x, y, w, h);
+}
+return { wide, math, ticks, frame };
+})();
+
+// demos/parts/meter-view.js
+const m_demos_parts_meter_view_js = (() => {
+// The picture of demos/quantum-measurement.js. A pulse has a column for each stage, the atoms over the light, with the charts beside them. A current has its two
+// readings side by side: pulse by pulse, and in the continuous limit.
+
+const { frame: box, math, ticks, wide } = m_demos_parts_meter_axes_js;
+const { roomy } = m_demos_parts_meter_run_js;
+const { lightOf, strongest } = m_demos_parts_meter_js;
+const { Telling, ceiling } = m_demos_parts_telling_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { disc, pixels, polyline } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+
+const { PI, abs, max, min, round, sqrt } = Math;
+// Above zero and below it, in linear light. Black, or the paper, is zero.
+const SIGNS = [[1, 0.09, 0.06], [0.05, 0.27, 1]];
+const signCss = (theme, k) => css(SIGNS[k], theme.light ? 0.7 : 1);
+/** What each line is: the state itself, what a reading says, and Kalman's guess. */
+const inks = (theme) => ({ state: theme.apart[0], reading: theme.apart[1], kalman: theme.apart[2] });
+const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * min(v, 1) ** (1 / 2.4) - 0.055);
+const SHADES = 4096;
+/** Bytes for values from −1 to 1. The scale is the same for every state, so what fades on it has faded. */
+function shades(theme) {
+  const out = new Uint8ClampedArray((2 * SHADES + 1) * 3);
+  for (let i = -SHADES; i <= SHADES; i++) {
+    const hue = SIGNS[i < 0 ? 1 : 0];
+    const a = min((abs(i) / SHADES) ** 0.85 * 1.05, 1);
+    for (let k = 0; k < 3; k++) out[(i + SHADES) * 3 + k] = encode(theme.ground[k] * (1 - a) + hue[k] * a);
+  }
+  return out;
+}
+
+// --- a ball and a map ---------------------------------------------------------------------------------------------------------------------
+function ball(c, { theme, angle, keep, ratio = 1 }, f, i, [x, y], r, size, name) {
+  const it = new Globe(angle, [x, y], r);
+  const map = f.balls[i];
+  const own = (keep[`ball ${i}`] ??= {});
+  if (own.map !== map) {
+    own.map = map;
+    own.turn = (own.turn ?? 0) + 1;
+  }
+  const { right, up, back } = it;
+  const n = max(8, round(min(2 * r * min(ratio, 2), 300)));
+  const { rows, columns } = f;
+  const table = shades(theme);
+  const paper = [0, 1, 2].map((k) => theme.tone(k, 0));
+  pixels(c, { width: n, height: n, at: [x - r, y - r, 2 * r, 2 * r], keep: (own.skin ??= {}), key: [it.yaw, it.pitch, n, theme.name, own.turn].join(), fill: (out) => {
+    for (let j = 0, q = 0; j < n; j++) {
+      const b = 1 - (2 * j + 1) / n;
+      for (let k = 0; k < n; k++, q += 4) {
+        const a = (2 * k + 1) / n - 1;
+        const rr = a * a + b * b;
+        out[q] = paper[0];
+        out[q + 1] = paper[1];
+        out[q + 2] = paper[2];
+        out[q + 3] = 255;
+        if (rr >= 1) continue;
+        const d = sqrt(1 - rr);
+        const px = a * right[0] + b * up[0] + d * back[0], py = a * right[1] + b * up[1] + d * back[1], pz = b * up[2] + d * back[2];
+        const u = (Math.acos(min(max(pz, -1), 1)) / PI) * (rows - 1);
+        let v = (Math.atan2(py, px) / (2 * PI)) * columns;
+        if (v < 0) v += columns;
+        const [u0, v0] = [min(u | 0, rows - 2), (v | 0) % columns];
+        const v1 = (v0 + 1) % columns;
+        const [s, t] = [u - u0, v - (v | 0)];
+        const w = (1 - s) * ((1 - t) * map[u0 * columns + v0] + t * map[u0 * columns + v1]) + s * ((1 - t) * map[(u0 + 1) * columns + v0] + t * map[(u0 + 1) * columns + v1]);
+        const at = (round(min(max(w / 2, -1), 1) * SHADES) + SHADES) * 3;
+        const edge = min(1, (1 - sqrt(rr)) * n * 0.5);
+        const rim = (1 - d) ** 2 * 26 + 5; // so that an empty ball can be seen
+        for (let m = 0; m < 3; m++) {
+          const shade = theme.light ? table[at + m] - rim * 1.6 : table[at + m] + rim * (1 - table[at + m] / 255);
+          out[q + m] = paper[m] + (shade - paper[m]) * edge;
+        }
+      }
+    }
+  } });
+  it.circles(c, theme);
+  for (const [what, p, gap] of [["x", [1, 0, 0], 1.16], ["y", [0, 1, 0], 1.16]]) {
+    const [a, b] = it.put(p.map((v) => v * gap));
+    math(c, what, a, b + size * 0.3, size, it.near(p) ? theme.ink : theme.bar, 0.5);
+  }
+  if (name) {
+    const [a, b] = it.put([0, 0, 1]);
+    math(c, "L", a, b - size * 0.3, size, theme.ink, 0.5);
+    const [d, e] = it.put([0, 0, -1]);
+    math(c, "R", d, e + size * 0.95, size, theme.ink, 0.5);
+  }
+  return it;
+}
+/** The splits that a picture of ρ goes over. What a reading of Jx fills says nothing of Jz, so there it is what the states themselves fill, to steps of five. */
+function splits(f) {
+  const more = f.window.high - f.window.low > 60 ? 3 : 0;
+  if (f.axis !== "x") return [f.window.low - more, f.window.high + more];
+  const { n } = f.dicke[0];
+  let [first, last] = [n - 1, 0];
+  for (const { re } of f.dicke) for (let k = 0; k < n; k++) if (re[k * (n + 1)] > 1e-5) [first, last] = [min(first, k), max(last, k)];
+  first = max(0, 5 * Math.floor(first / 5));
+  last = min(n - 1, 5 * Math.ceil(last / 5));
+  return [(n - 1) / 2 - last - 0.5, (n - 1) / 2 - first + 0.5];
+}
+/** ρ in Dicke states: brightness for the size of ⟨m|ρ|m′⟩ against the largest, hue for its phase. */
+function matrix(c, { theme, keep }, f, i, [x, y], r, size) {
+  const side = 1.62 * r;
+  const at = [x - side / 2 + size * 0.9, y - side / 2 - size * 0.5, side, side];
+  const rho = f.dicke[i];
+  const [low, high] = splits(f);
+  const cols = round(high - low);
+  const own = keep[`matrix ${i}`]?.rho === rho ? keep[`matrix ${i}`] : (keep[`matrix ${i}`] = { rho, pixels: {} });
+  const j = (rho.n - 1) / 2;
+  const grain = max(1, Math.floor(160 / cols));
+  const reach = max(1, min(round((2.5 * cols) / side), 3)); // splits either way that make a dot large enough to see
+  pixels(c, { width: cols * grain, height: cols * grain, at, keep: own.pixels, key: `${theme.name} ${low} ${high} ${reach}`, fill: (out) => {
+    let top = 1e-12;
+    for (let k = 0; k < rho.n; k++) top = max(top, rho.re[k * (rho.n + 1)]);
+    const read = (a, b) => {
+      const [m, k] = [round(j - (high - 0.5 - a)), round(j - (low + 0.5 + b))];
+      return m >= 0 && k >= 0 && m < rho.n && k < rho.n ? [rho.re[m * rho.n + k], rho.im[m * rho.n + k]] : [0, 0];
+    };
+    let strong = 0;
+    for (let i = 0; i < rho.re.length; i++) if (Math.hypot(rho.re[i], rho.im[i]) > 0.05 * top) strong++;
+    const fat = cols > 40 && strong < 3 * cols ? reach : 0; // single dots and thin lines would be lost among a hundred others
+    const seen = (a, b) => {
+      let best = read(a, b);
+      for (let u = -fat; u <= fat; u++) for (let v = -fat; v <= fat; v++) {
+        const other = read(a + u, b + v);
+        if (Math.hypot(...other) > Math.hypot(...best)) best = other;
+      }
+      return best;
+    };
+    for (let a = 0; a < cols; a++) for (let b = 0; b < cols; b++) {
+      const [re, im] = seen(a, b);
+      const w = min((Math.hypot(re, im) / top) ** 0.7, 1);
+      const hue = phaseColour(re, im);
+      const rgb = [0, 1, 2].map((s) => encode(theme.ground[s] * (1 - w) + hue[s] * (theme.light ? 0.75 : 1.15) * w));
+      for (let u = 0; u < grain; u++) for (let v = 0; v < grain; v++) {
+        const q = 4 * ((a * grain + u) * cols * grain + b * grain + v);
+        [out[q], out[q + 1], out[q + 2], out[q + 3]] = [...rgb, 255];
+      }
+    }
+  } });
+  const t = marks(low, high, side < 120 ? 2 : 4, j);
+  box(c, theme, at, { size: size * 0.88, bottom: { from: low, to: high, ticks: t, name: side > 120 ? "m'" : null }, left: { from: low, to: high, ticks: t, name: side > 120 ? "m" : null } });
+}
+/** Where the spin points on average, inside the ball, and the way that it came. */
+function spin(c, theme, it, v, from = null) {
+  const end = it.put(v);
+  if (from) {
+    const start = it.put(from);
+    polyline(c, [start, end], theme.paper, 4.5);
+    polyline(c, [start, end], theme.strong, 2);
+    disc(c, ...start, 3, theme.paper, theme.strong, 1.4);
+  }
+  disc(c, ...end, 4.2, theme.strong, theme.paper, 1.5);
+}
+function lightMap(c, { theme, keep }, map, points, own, reach, [x, y, side], size, bare) {
+  const table = shades(theme);
+  const from = Array.from({ length: points }, (_, i) => round(((2 * i) / (points - 1) - 1) * (reach / own) * ((points - 1) / 2) + (points - 1) / 2)); // which of the map's own stands there
+  pixels(c, { width: points, height: points, at: [x, y, side, side], keep, key: `${theme.name} ${reach}`, fill: (out) => {
+    for (let i = 0; i < points; i++) {
+      for (let j = 0; j < points; j++) {
+        const [b, a] = [from[points - 1 - i], from[j]];
+        const value = a < 0 || b < 0 || a >= points || b >= points ? 0 : map[b * points + a];
+        const at = (round(min(max(value * PI, -1), 1) * SHADES) + SHADES) * 3;
+        const q = 4 * (i * points + j);
+        out[q] = table[at];
+        out[q + 1] = table[at + 1];
+        out[q + 2] = table[at + 2];
+        out[q + 3] = 255;
+      }
+    }
+  } });
+  axesOf(c, theme, [x, y, side], reach, size, bare);
+}
+function axesOf(c, theme, [x, y, side], reach, size, bare) {
+  polyline(c, [[x, y + side / 2], [x + side, y + side / 2]], theme.veil(0.22), 1);
+  polyline(c, [[x + side / 2, y], [x + side / 2, y + side]], theme.veil(0.22), 1);
+  const t = ticks(-reach, reach, side < 110 ? 2 : 4);
+  box(c, theme, [x, y, side, side], { size, bottom: { from: -reach, to: reach, ticks: t }, left: { from: -reach, to: reach, ticks: t, bare } });
+  math(c, "x", x + side - size * 0.9, y + side / 2 - size * 0.35, size, theme.ink, 0.5);
+  math(c, "y", x + side / 2 + size * 0.4, y + size * 0.95, size, theme.ink);
+}
+/** Which colour is which. */
+function signs(c, theme, x, y, size, dicke = false) {
+  if (dicke) { // hue is the phase, once round
+    const [bar, words] = [6 * size, wide("phase of", size)];
+    const from = x - (bar + size + words) / 2;
+    const end = math(c, "phase of", from, y, size, theme.ink) + size;
+    for (let i = 0; i < 48; i++) {
+      const a = ((i + 0.5) / 48 - 0.5) * 2 * PI;
+      c.fillStyle = css(phaseColour(Math.cos(a), Math.sin(a)), theme.light ? 0.75 : 1.15);
+      c.fillRect(end + (bar * i) / 48, y - size * 0.72, bar / 48 + 0.6, size * 0.85);
+    }
+    return;
+  }
+  const long = wide("+W", size) + wide("-W", size) + 5 * size;
+  let at = x - long / 2;
+  for (const [k, what] of [[0, "+W"], [1, "-W"]]) {
+    c.fillStyle = signCss(theme, k);
+    c.fillRect(at, y - size * 0.72, size * 0.85, size * 0.85);
+    at = math(c, what, at + size * 1.25, y, size, theme.ink) + 1.6 * size;
+  }
+}
+const number = (v, digits = 2) => {
+  const s = abs(v).toFixed(digits);
+  return `${Number(s) && v < 0 ? "-" : ""}${s}`;
+};
+function key(c, theme, list, x, y, size, most = Infinity) {
+  let at = x;
+  for (const [what, colour, dash = [], width = 2.2] of list) {
+    if (at + 1.7 * size + wide(what, size) > most) return;
+    polyline(c, [[at, y - size * 0.3], [at + 1.4 * size, y - size * 0.3]], colour, width, dash);
+    at = math(c, what, at + 1.75 * size, y, size, theme.ink) + 0.9 * size;
+  }
+}
+/** Dashed lines where an axis is zero, for as much of a box as is there. */
+function zero(c, theme, [x, y, w, h], { bottom, left }) {
+  const [a, b] = [bottom, left].map((one) => (one && one[0] < 0 && one[1] > 0 ? -one[0] / (one[1] - one[0]) : null));
+  const colour = theme.veil(0.45);
+  if (a !== null) polyline(c, [[x + a * w, y], [x + a * w, y + h]], colour, 1, [4, 4]);
+  if (b !== null) polyline(c, [[x, y + (1 - b) * h], [x + w, y + (1 - b) * h]], colour, 1, [4, 4]);
+}
+/** The limits of each axis: as far as there is something to show, or what a hand has set. */
+function limits(f, p) {
+  if (p.axes !== "fixed") return f;
+  const [low, high] = [min(p.jLow, p.jHigh), max(p.jLow, p.jHigh, min(p.jLow, p.jHigh) + 1)];
+  const counts = f.mode === "pulses" && f.used.detector === "count";
+  const own = { low: low - 0.5, high: high + 0.5, from: counts ? -0.5 : -p.yReach, to: counts ? round(p.yReach) + 0.5 : p.yReach, near: [low, high] };
+  return { ...f, window: own, course: [low, high], fixed: { y: p.yReach, current: p.currentReach, chance: p.chanceTop } };
+}
+/** Draws in a box only. */
+function inside(c, [x, y, w, h], draw) {
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  draw();
+  c.restore();
+}
+
+// --- where everything goes ----------------------------------------------------------------------------------------------------------------
+function draw(c, state) {
+  const { w, h, room = 0, head = 0, params } = state;
+  const f = limits(state.frame, params);
+  const top = head ? head + 6 : 8;
+  const area = [0, top, w, h - top - (room ? room + 6 : 6)];
+  const broad = w > 1.12 * area[3];
+  const size = broad ? min(max(area[3] / 40, 12), 16) : min(max(w / 34, 11), 15);
+  const [x, y, , H] = area;
+  const left = broad ? round(w * 0.6) : w;
+  const up = broad ? H : H * (f.mode === "pulses" ? 0.565 : 0.6);
+  const charts = broad ? [left + 6, y, w - left - 12, H] : [4, y + up + 4, w - 8, H - up - 4];
+  (f.mode === "pulses" ? pulses : current)(c, { ...state, frame: f, params: { ...params, ...f.used, axes: params.axes }, size, broad }, [x + 6, y, left - 12, up], charts);
+}
+
+// --- one pulse ----------------------------------------------------------------------------------------------------------------------------
+const names = ({ detector, angle }) => (detector === "count" ? { value: "n", law: "p(n)", ket: "|n>" } : abs(angle - 90) < 1e-9 ? { value: "y", law: "p(y)", ket: "|y>" } : { value: "q", law: "p(q)", ket: "|q>" });
+function pulses(c, state, [x, y, w, h], charts) {
+  const { frame: f, params: p, theme, size, broad, keep } = state;
+  const each = w / 3;
+  const J = f.axis === "x" ? "<Jx>" : "<Jz>";
+  const caption = 3.7 * size;
+  const under = 2.9 * size; // the numbers under a map, and the key
+  const free = h - caption - under - 1.5 * size;
+  const least = broad && h > 430 ? 84 : 0;
+  const r = min(each / 2 - size * 0.8, (free - least) * 0.27);
+  const side = min(each - 3.3 * size, free - least - 2 * r);
+  const strip = least ? min(free - 2 * r - side, 250) : 0;
+  const left = h - strip;
+  const means = [f.before, f.coupled, f.last];
+  const shown = [true, true, f.read];
+  ["Before", "Entangled", "Measured"].forEach((name, i) => {
+    const mid = x + each * (i + 0.5);
+    math(c, name, mid, y + size * 1.05, size * 1.18, shown[i] ? theme.ink : theme.rule, 0.5);
+    const at = [mid, y + caption + r];
+    const box_ = [mid - side / 2 + size * 0.9, y + caption + 2 * r + 1.5 * size, side];
+    if (!shown[i]) {
+      disc(c, ...at, r, null, theme.line, 1.2);
+      if (f.ahead) math(c, "next", mid, at[1] - size * 0.5, size, theme.ink, 0.5);
+      math(c, f.ahead ? "unsent" : "none", mid, at[1] + size * (f.ahead ? 1 : 0.3), size, theme.bar, 0.5);
+      c.strokeStyle = theme.line;
+      c.lineWidth = 1.2;
+      c.strokeRect(...box_, side);
+      return;
+    }
+    const m = means[i];
+    const digits = max(abs(m.mean), m.spread) >= 9.95 ? 1 : 2;
+    const words = [J, " ", "=", " ", number(m.mean, digits), " ", "pm", " ", number(m.spread, digits)];
+    if (wide(words, size) < each - 4) math(c, words, mid, y + size * 2.4, size, theme.ink, 0.5);
+    else math(c, words.slice(0, 5), mid, y + size * 2.4, size, theme.ink, 0.5);
+    if (p.atomsAs === "dicke") matrix(c, state, f, i, at, r, size);
+    else spin(c, theme, ball(c, state, f, i, at, r, size, true), f.spins[i], i === 2 ? f.spins[0] : null);
+    if (i < 2) lightMap(c, { theme, keep: mapKeep(keep, i, f.maps[i]) }, f.maps[i], f.points, f.reach, f.fixed?.y ?? f.reach, box_, size * 0.88, false);
+    else readLight(c, state, box_, size * 0.88);
+  });
+  signs(c, theme, x + w / 2, y + caption + 2 * r + 1.5 * size + side + 2.45 * size, size * 0.9, p.atomsAs === "dicke");
+  if (strip) wells(c, state, [x, y + left + 8, w, strip - 8]);
+  const [a, b, cw, ch] = charts;
+  const [map, chart] = broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56, b, cw * 0.44, ch]];
+  joint(c, state, map);
+  lower(c, state, chart);
+  const column = (i) => [x + each * i, y - 4, each, caption + 2 * r + side + 3.4 * size + 4];
+  const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
+  keep.places = { before: column(0), entangled: column(1), measured: column(2), map: about(map), chart: about(chart) }; // for a guide that points at them
+}
+const lower = (c, state, where) => ({ course, estimate: circle, widths, tells })[state.params.panel](c, state, where);
+function mapKeep(keep, i, map) {
+  const own = keep[`map ${i}`];
+  return own?.map === map ? own.pixels : (keep[`map ${i}`] = { map, pixels: {} }).pixels;
+}
+/** The light once it has been read: |y⟩ is a line, sharp in y and anywhere in x. A photon count leaves a ring. */
+function readLight(c, { frame: f, params: p, theme }, [x, y, side], size) {
+  const { value, ket } = names(p);
+  const reach = f.fixed?.y ?? f.reach;
+  const mid = [x + side / 2, y + side / 2];
+  const by = side / (2 * reach);
+  const q = f.last.reading;
+  const colour = signCss(theme, 0);
+  inside(c, [x, y, side, side], () => {
+    if (value === "n") {
+      disc(c, ...mid, sqrt(2 * q + 1) * by, null, colour, 3);
+      return;
+    }
+    const a = (p.angle * PI) / 180;
+    const [cos, sin] = [Math.cos(a), Math.sin(a)];
+    const at = (s) => [mid[0] + (q * cos - s * sin) * by, mid[1] - (q * sin + s * cos) * by];
+    polyline(c, [at(-2 * reach), at(2 * reach)], colour, 3);
+  });
+  axesOf(c, theme, [x, y, side], reach, size, false);
+  const words = [ket, " ", " ", value, " ", "=", " ", number(q, value === "n" ? 0 : 2)];
+  const long = wide(words, size) < side - 8 ? words : words.slice(3);
+  const w = wide(long, size);
+  c.fillStyle = theme.sheer(0.8);
+  c.fillRect(x + side - w - 9, y + side - 1.75 * size, w + 6, 1.4 * size);
+  math(c, long, x + side - 6, y + side - 0.7 * size, size, theme.ink, 1);
+}
+
+/** The two wells, filled as high as each split of the atoms goes, with the light on its way through. */
+function wells(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
+  const { reading } = inks(theme);
+  const n = p.count;
+  const base = y + h - 1.7 * size;
+  const mid = x + w * 0.5;
+  const half = min(w * 0.2, 150);
+  const high = base - y - 4;
+  const V = (s) => base - high * min(0.62 * (s * s * 1.9 - 1) ** 2, 1.02); // the potential, with its floors at s = ±0.725
+  const edge = (s) => mid + s * half;
+  const law = f.read ? f.chances[1] : f.chances[0];
+  if (f.axis === "z") {
+    // Each split has as much ink as it has chance.
+    const top = max(...law);
+    for (const side of [-1, 1]) {
+      const inner = Float64Array.from(law, (_, m) => (side < 0 ? n - m : m) / n); // the share of the atoms in this well
+      const rows = 26;
+      for (let k = 0; k < rows; k++) {
+        const [low, up] = [k / rows, (k + 1) / rows];
+        let full = 0;
+        let sum = 0;
+        for (let m = 0; m <= n; m++) {
+          full += law[m] * min(max((inner[m] - low) * rows, 0), 1);
+          sum += law[m];
+        }
+        const share = full / sum;
+        if (share < 0.004 || !top) continue;
+        const yy = base - 1 - up * high * 0.56;
+        // where the wall is at this height
+        const level = min(up * 0.56, 0.6);
+        const s0 = sqrt((1 - sqrt(level / 0.62)) / 1.9), s1 = sqrt((1 + sqrt(level / 0.62)) / 1.9);
+        const [a, b] = side < 0 ? [edge(-s1), edge(-s0)] : [edge(s0), edge(s1)];
+        c.fillStyle = css([0.12, 0.42, 0.72], theme.light ? 0.9 : 1);
+        const was = c.globalAlpha;
+        c.globalAlpha = was * share;
+        c.fillRect(a, yy, b - a, (high * 0.56) / rows + 0.6);
+        c.globalAlpha = was;
+      }
+    }
+  }
+  const line = [];
+  for (let i = 0; i <= 80; i++) {
+    const s = -1.13 + (2.26 * i) / 80;
+    line.push([edge(s), V(s)]);
+  }
+  polyline(c, line, theme.ink, 1.8);
+  const m = f.read ? f.record.at(-1).z : f.pulse ? f.record[f.pulse - 1].z : f.axis === "z" ? f.before.mean : null;
+  if (m !== null && f.axis === "z") {
+    math(c, ["nL", " ", "=", " ", number(n / 2 + m, 1)], edge(-0.725), base + 1.25 * size, size, theme.ink, 0.5);
+    math(c, ["nR", " ", "=", " ", number(n / 2 - m, 1)], edge(0.725), base + 1.25 * size, size, theme.ink, 0.5);
+  } else {
+    math(c, "L", edge(-0.725), base + 1.25 * size, size, theme.ink, 0.5);
+    math(c, "R", edge(0.725), base + 1.25 * size, size, theme.ink, 0.5);
+  }
+  // The beam, at half height, from the laser to the detector
+  const by = base - high * 0.36;
+  const [from, to] = [x + 3.6 * size, x + w - 4.6 * size];
+  polyline(c, [[from, by], [to, by]], theme.veil(0.25), 1, [3, 4]);
+  c.fillStyle = theme.well;
+  c.strokeStyle = theme.ink;
+  c.lineWidth = 1.5;
+  for (const [a, b] of [[x + 0.4 * size, 3.2 * size], [to, 4.2 * size]]) {
+    c.fillRect(a, by - size * 0.8, b, size * 1.6);
+    c.strokeRect(a, by - size * 0.8, b, size * 1.6);
+  }
+  math(c, "source", x + 2 * size, by + 2.1 * size, size * 0.92, theme.soft, 0.5);
+  math(c, "detector", to + 2.1 * size, by + 2.1 * size, size * 0.92, theme.soft, 0.5);
+  if (f.read) math(c, number(f.last.reading, names(p).value === "n" ? 0 : 2), to + 2.1 * size, by + size * 0.35, size, reading, 0.5);
+  if (f.sent && !f.read) { // a wave packet
+    const at = from + (to - from) * min(f.share / 0.48, 1);
+    const wave = [];
+    for (let i = -36; i <= 36; i++) wave.push([at + i, by - Math.cos(i * 0.72) * Math.exp((-i * i) / 260) * size * 0.95]);
+    polyline(c, wave.filter(([a]) => a > from && a < to), reading, 2);
+  }
+}
+
+/** Chances as brightness, in a column for each m. Where there are few, a gap between them says that Jz comes in whole steps. */
+function columns(out, theme, cols, points, [gx, gy], value) {
+  const ink = [0.13, 0.55, 0.85];
+  const reach = cols * gx;
+  for (let i = 0; i < points; i++) {
+    for (let k = 0; k < cols; k++) {
+      const v = value(k, i);
+      const rgb = [0, 1, 2].map((s) => encode(theme.ground[s] * (1 - v) + (theme.light ? ink[s] * 0.55 : ink[s] + 0.35 * v * v) * v));
+      const none = [0, 1, 2].map((s) => encode(theme.ground[s]));
+      for (let a = 0; a < gy; a++) {
+        for (let b = 0; b < gx; b++) {
+          const q = 4 * ((i * gy + a) * reach + k * gx + b);
+          const edge = (gx > 1 && (b === 0 || b === gx - 1)) || (gy > 1 && (a < 2 || a > gy - 3));
+          for (let s = 0; s < 3; s++) out[q + s] = edge ? none[s] : rgb[s];
+          out[q + 3] = 255;
+        }
+      }
+    }
+  }
+}
+
+/** P(m, q) as a map, with its two shadows: what the detector reads, and where the atoms are. A reading cuts it along a line. */
+function joint(c, state, [x, y, w, h]) {
+  const { frame: f, params: p, theme, size, keep } = state;
+  const { state: blue, reading } = inks(theme);
+  const { value, law } = names(p);
+  const small = w < 260;
+  const [l, r, t, b] = small ? [3.1 * size, 2.6 * size, 3.1 * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
+  const main = [x + l, y + t, w - l - r, h - t - b];
+  const { low, high, from, to } = f.window;
+  const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
+  const Y = (q) => main[1] + main[3] * (1 - (q - from) / (to - from));
+  const long = f.outcomes.length;
+  const j = p.count / 2;
+  // the map: a column for each m
+  const cols = round(high - low);
+  const points = value === "n" ? round(to - from) : min(180, round((to - from) / f.step));
+  const grain = [cols < 45 ? 10 : 1, value === "n" ? 10 : 1];
+  const fat = cols > 40 && f.chances[0].reduce((n, v) => n + (v > 1e-3), 0) < 6 ? Math.ceil(cols / 60) : 0; // a split or two among a hundred would be a hairline
+  const own = keep.joint?.both === f.both ? keep.joint : (keep.joint = { both: f.both, pixels: {} });
+  pixels(c, { width: cols * grain[0], height: points * grain[1], at: main, keep: own.pixels, key: `${theme.name} ${low} ${high} ${from} ${to}`, fill: (out) => {
+    const at = Array.from({ length: points }, (_, i) => {
+      const q = to - ((i + 0.5) * (to - from)) / points;
+      return round((q - f.outcomes[0]) / f.step);
+    });
+    const value_ = (m, i) => (m < 0 || m > p.count || i < 0 || i >= long ? 0 : f.both[m * long + i]);
+    let top = 0;
+    for (let k = 0; k < cols; k++) for (const i of at) top = max(top, value_(round(j - (low + 0.5 + k)), i));
+    const near = (k, i) => {
+      let v = 0;
+      for (let d = -fat; d <= fat; d++) v = max(v, value_(round(j - (low + 0.5 + k + d)), at[i]));
+      return v;
+    };
+    columns(out, theme, cols, points, grain, (k, i) => min((near(k, i) / (top || 1)) ** 0.7, 1));
+  } });
+  zero(c, theme, main, { bottom: [low, high], left: [from, to] });
+  const q = f.last?.reading;
+  if (f.line) inside(c, main, () => {
+    if (f.curve) polyline(c, f.curve.line.map(([m, v]) => [X(m), Y(v)]), reading, 1.1);
+    polyline(c, [low, high].map((m) => [X(m), Y(f.line.mean + f.line.slope * m)]), reading, 1.6, [6, 4]);
+  });
+  if (f.read) inside(c, [main[0], main[1], main[2] + r - 4, main[3]], () => polyline(c, [[main[0], Y(q)], [main[0] + main[2] + r - 4, Y(q)]], reading, 2.2));
+  if (f.read && f.line && f.curve) inside(c, main, () => f.curve.solve(q).forEach((m) => disc(c, X(m), Y(q), 4.2, null, reading, 1.6)));
+  const J = f.axis === "x" ? "Jx" : "Jz";
+  box(c, theme, main, { size, bottom: { from: low, to: high, name: J, whole: Number.isInteger(j), ticks: marks(low, high, main[2] / (small ? 40 : 52), j) }, left: { from, to, name: value, whole: value === "n" } });
+  // its shadow to the right: the chance of each reading
+  const beside = [main[0] + main[2] + 5, main[1], r - 11, main[3]];
+  const top = f.fixed?.chance ?? max(...f.density);
+  const curve = [];
+  for (let i = 0; i < long; i++) {
+    const v = f.outcomes[i];
+    if (v < from || v > to) continue;
+    curve.push([beside[0] + beside[2] * min((0.94 * f.density[i]) / top, 1), Y(v)]);
+  }
+  if (value === "n") for (const [a, yy] of curve) polyline(c, [[beside[0], yy], [a, yy]], blue, 3);
+  else polyline(c, curve, blue, 2.2);
+  polyline(c, [[beside[0], main[1]], [beside[0], main[1] + main[3]]], theme.rule, 1);
+  if (f.read && q >= from && q <= to) disc(c, beside[0] + beside[2] * min((0.94 * f.density[f.outcome]) / top, 1), Y(q), 3.6, reading);
+  math(c, law, beside[0] + beside[2] / 2, main[1] + main[3] + 1.15 * size, size, theme.ink, 0.5);
+  // and the one above: how the atoms are split, before the reading and after it
+  const over = [main[0], y + (small ? 1.2 : 1.5) * size, main[2], t - (small ? 1.6 : 2) * size];
+  const [was, is] = f.chances;
+  const bar = main[2] / (high - low);
+  const bars = (law_, paint) => {
+    const most = f.fixed?.chance ?? max(...law_);
+    const few = fat && law_.reduce((n, v) => n + (v > 1e-3), 0) < 6;
+    for (let m = 0; m <= p.count; m++) {
+      const v = j - m;
+      if (v < low || v > high || law_[m] < 1e-4 * most) continue;
+      const high_ = over[3] * min((0.94 * law_[m]) / most, 1);
+      paint(X(v) - bar * (0.4 + (few ? fat : 0)), over[1] + over[3] - high_, bar * (0.8 + (few ? 2 * fat : 0)), high_);
+    }
+  };
+  c.fillStyle = theme.rule;
+  bars(was, (a, b_, u, v) => c.fillRect(a, b_, u, v));
+  if (is) {
+    c.fillStyle = blue;
+    bars(is, (a, b_, u, v) => c.fillRect(a + u * 0.12, b_, u * 0.76, v));
+  }
+  if (f.line) { // each reading, by way of the straight line
+    const points_ = [];
+    for (let i = 0; i < long; i++) {
+      const m = (f.outcomes[i] - f.line.mean) / f.line.slope;
+      if (m >= low && m <= high) points_.push([X(m), over[1] + over[3] * (1 - min((0.94 * f.density[i]) / top, 1))]);
+    }
+    if (points_.length > 1) polyline(c, points_, reading, 1.8, [6, 4]);
+    const guess = f.read ? (q - f.line.mean) / f.line.slope : NaN;
+    if (guess >= low && guess <= high && q >= from && q <= to) {
+      polyline(c, [[X(guess), over[1]], [X(guess), Y(q)]], reading, 1.2, [2, 3]);
+      disc(c, X(guess), Y(q), 3.6, reading);
+    }
+  }
+  polyline(c, [[over[0], over[1] + over[3]], [over[0] + over[2], over[1] + over[3]]], theme.rule, 1);
+  const law2 = f.axis === "x" ? "P(Jx)" : "P(Jz)";
+  if (small) math(c, law2, x + w / 2, y + 0.9 * size, size, theme.ink, 0.5);
+  else {
+    math(c, law2, main[0] - 0.5 * size, over[1] + over[3] * 0.6, size, theme.ink, 1);
+    const at = main[0] + main[2] + 0.5 * size;
+    const list = [["before", theme.rule, [], 7], ["after", blue, [], 7], ...(f.line ? [["estimate", reading, [5, 3]]] : []), ...(f.line && f.curve ? [["curve", reading, [], 1.1]] : [])];
+    list.forEach((it, i) => key(c, theme, [it], at, over[1] + size * (0.9 + 1.35 * i), size * 0.86, x + w + size));
+  }
+}
+/** Ticks at values that m can have. */
+function marks(low, high, most, j) {
+  const t = ticks(low, high, most, true);
+  const off = Number.isInteger(j) ? 0 : 0.5;
+  const on = (v) => v > low + 0.4 && v < high - 0.4;
+  const each = [];
+  const step = high - low > 60 ? 5 : 1;
+  for (let v = Math.ceil(low / step) * step + off; v <= high; v += step) if (on(v)) each.push(v);
+  return { step: off ? 0.1 : t.step, major: (off ? each.filter((v, i) => i % max(1, t.step) === 0) : t.major).filter(on), minor: each };
+}
+
+/** Two or three boxes over each other that share the axis of pulses. */
+function rows(c, { frame: f, theme, size }, [x, y, w, h], count, more = 0) {
+  const small = w < 260;
+  const l = (small ? 2.9 : 3.6) * size;
+  const n = f.record.length;
+  const all = n + more; // with room for pulses that have not been sent
+  const [r, t, gap, b] = [0.9 * size, 1.55 * size, 0.7 * size, 2.7 * size];
+  const high = (h - t - (count - 1) * gap - b) / count;
+  const boxes = Array.from({ length: count }, (_, i) => [x + l, y + t + i * (high + gap), w - l - r, high]);
+  const X = (i) => x + l + (boxes[0][2] * (i + 0.5)) / max(all, 1); // half a pulse of room at each end, so that the last reading can be seen
+  const along = all > 1 ? { from: 0.5, to: all + 0.5, whole: true } : { from: 0.5, to: 1.5, ticks: { step: 1, major: all ? [1] : [], minor: [] } };
+  const at = ([, top, , tall], [low, up]) => (v) => top + tall * (1 - (v - low) / (up - low));
+  const done = (i, left) => box(c, theme, boxes[i], { size, bottom: { ...along, ...(i < count - 1 ? { bare: true } : { name: "pulse" }) }, left });
+  if (all > 1) for (const k of f.changes) if (k) for (const [, top, , tall] of boxes) polyline(c, [[X(k - 0.5), top], [X(k - 0.5), top + tall]], theme.veil(0.35), 1, [1, 3]);
+  if (!all) math(c, "waits", x + l + boxes[0][2] / 2, boxes[0][1] + high / 2 + 0.3 * size, size, theme.bar, 0.5);
+  return { n, boxes, X, at, done, dot: n > 20 ? 2 : 3.2, edge: x + w };
+}
+/** Points joined by a line, or alone. */
+function dotted(c, points, colour, r, width = 2.2, dash = []) {
+  const there = points.filter(([, b]) => Number.isFinite(b));
+  if (there.length > 1) polyline(c, there, colour, width, dash);
+  if (r) for (const d of there) disc(c, ...d, r, colour);
+}
+/** Pulse after pulse: what was read, and what is known. */
+function course(c, state, where) {
+  const { frame: f, theme, size, params: p } = state;
+  const { state: blue, reading, kalman } = inks(theme);
+  const { value } = names(p);
+  const mixed = f.start < 1 - 1e-9;
+  const { n, boxes, X, at, done, dot, edge } = rows(c, state, where, mixed ? 3 : 2);
+  const { from, to, near: [low, top] } = f.window;
+  const P = at(boxes[0], [from, to]);
+  const Q = at(boxes[1], [low, top]);
+  if (n) zero(c, theme, boxes[0], { left: [from, to] }); // else there are words
+  zero(c, theme, boxes[1], { left: [low, top] });
+  if (n) {
+    // Only readings of the same thing stand on one axis
+    const same = f.record.map((v, i) => [X(i), v.counts === f.here.counts && v.angle === f.here.angle && v.axis === f.axis ? P(v.reading) : NaN]);
+    inside(c, boxes[0], () => dotted(c, same, reading, n > 20 ? 2.2 : 3.4, 1.2));
+    inside(c, boxes[1], () => {
+      const on = f.record.map((v, i) => [X(i), v]);
+      c.beginPath();
+      on.forEach(([a, v], i) => c[i ? "lineTo" : "moveTo"](a, Q(v.mean + v.spread)));
+      on.slice().reverse().forEach(([a, v]) => c.lineTo(a, Q(v.mean - v.spread)));
+      c.closePath();
+      const was = c.globalAlpha;
+      c.globalAlpha = 0.28;
+      c.fillStyle = blue;
+      if (n > 1) c.fill();
+      c.globalAlpha = was;
+      if (f.fits && n > 1) {
+        if (f.moves) for (const [i, v] of f.fits.entries()) disc(c, X(i), Q(v), dot, null, reading, 1.4);
+        else dotted(c, f.fits.map((v, i) => [X(i), Q(v)]), reading, 0, 1.8, [6, 4]);
+      }
+      const line = on.flatMap(([a, v], i) => [...(f.paths[i] && i ? f.paths[i].slice(1).map((m, k, all) => [X(i - 1 + (k + 1) / all.length), Q(m)]) : []), [a, Q(v.mean)]]);
+      if (n > 1) polyline(c, line, blue, 2.4);
+      for (const [a, v] of on) disc(c, a, Q(v.mean), dot, blue);
+      if (n === 1) {
+        const [a, v] = on[0];
+        polyline(c, [[a, Q(v.mean - v.spread)], [a, Q(v.mean + v.spread)]], blue, 2);
+      }
+    });
+    if (mixed) inside(c, boxes[2], () => dotted(c, f.record.map((v, i) => [X(i), at(boxes[2], [0, 1.04])(v.is.purity)]), kalman, dot));
+  }
+  done(0, { from, to, name: value, whole: value === "n" });
+  done(1, { from: low, to: top, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: top - low > 3 });
+  if (mixed) done(2, { from: 0, to: 1.04, name: "purity" });
+  key(c, theme, [["state", blue], ...(f.fits ? [f.moves ? ["alone", reading, [1, 3], 3] : ["fit", reading, [6, 4], 1.8]] : [])], boxes[0][0], where[1] + size, size * 0.9, edge);
+}
+/**
+ * How wide the atoms and the estimates from the light are, pulse after pulse, and how much the two have to do with each other. Rings, and dashed lines across, say what the
+ * next pulse has: that follows the settings before it is sent.
+ */
+function widths(c, state, where) {
+  const { frame: f, theme, size, params: p } = state;
+  const { state: blue, reading, kalman } = inks(theme);
+  const next = f.next?.line && f.next.same ? f.next : null;
+  const { n, boxes, X, at, done, dot, edge } = rows(c, state, where, 2, next ? 1 : 0);
+  const on = f.record.map((v) => (v.line && v.axis === f.axis ? v : { ...v, width: NaN, noise: NaN, correlation: NaN, error: NaN }));
+  const gap = p.gap === "shown";
+  const top = f.fixed ? (f.window.near[1] - f.window.near[0]) / 2 : 1.12 * max(...[...on, ...(next ? [next] : [])].flatMap((v) => [v.before.spread, v.width, v.noise, gap ? v.error : NaN].filter(Number.isFinite)), 0.5);
+  const Y = at(boxes[0], [0, top]);
+  const Z = at(boxes[1], [-0.04, 1.04]);
+  const across = ([x, , w], y, colour) => polyline(c, [[x, y], [x + w, y]], colour, 1.2, [2, 4]);
+  inside(c, boxes[0], () => {
+    if (next) across(boxes[0], Y(next.noise), reading);
+    dotted(c, on.map((v, i) => [X(i), Y(v.noise)]), reading, 0, 1.6, [6, 4]);
+    if (gap) dotted(c, on.map((v, i) => [X(i), Y(v.error)]), kalman, dot, 1.8);
+    dotted(c, on.map((v, i) => [X(i), Y(v.width)]), reading, dot);
+    dotted(c, on.map((v, i) => [X(i), Y(v.before.spread)]), blue, dot);
+    if (next) for (const [v, colour] of [[next.noise, reading], ...(gap ? [[next.error, kalman]] : []), [next.width, reading], [next.before.spread, blue]]) disc(c, X(n), Y(v), max(dot, 2.6), theme.paper, colour, 1.6);
+  });
+  inside(c, boxes[1], () => {
+    if (next) across(boxes[1], Z(abs(next.correlation)), theme.strong);
+    dotted(c, on.map((v, i) => [X(i), Z(abs(v.correlation))]), theme.strong, dot, 1.8);
+    if (next) disc(c, X(n), Z(abs(next.correlation)), max(dot, 2.6), theme.paper, theme.strong, 1.6);
+  });
+  done(0, { from: 0, to: top, name: "width" });
+  done(1, { from: -0.04, to: 1.04, name: f.axis === "x" ? "corrx" : "corrz" });
+  key(c, theme, [["dJest", reading], [f.axis === "x" ? "dJx" : "dJz", blue], ...(gap ? [[f.axis === "x" ? "errorx" : "errorz", kalman]] : []), ["light alone", reading, [6, 4], 1.6]], boxes[0][0], where[1] + size, size * 0.9, edge);
+}
+/** How many bits the pulse that comes next will tell on average, for other strengths and for other angles. A dot is where it is set, and a ring is the best. */
+function tells(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
+  const { reading } = inks(theme);
+  if (p.coupling === "swap" || p.detector !== "quadrature" || !f.next) return math(c, "unfit", x + w / 2, y + h / 2, size, theme.bar, 0.5);
+  const push = p.coupling === "push";
+  const top = strongest(p);
+  const { phase, angle, law } = f.next;
+  const name = [p.probe, p.amplitude, p.photons, p.sign, p.squeeze].join();
+  const own = keep.tells?.name === name ? keep.tells : (keep.tells = { name, of: new Telling(lightOf(p)) });
+  if (own.law !== law || own.push !== push) Object.assign(own, { law, push, best: own.of.best(law, { top, push }), at: null });
+  if (own.at !== `${phase} ${angle}`) {
+    const bits = (one) => own.of.bits(law, { phase, angle, push, ...one });
+    const low = min(0.002, top / 20);
+    Object.assign(own, {
+      at: `${phase} ${angle}`, low, now: bits({}),
+      strengths: Array.from({ length: 160 }, (_, i) => low * (top / low) ** (i / 159)).map((v) => [v, bits({ phase: v })]),
+      angles: Array.from({ length: 46 }, (_, i) => [4 * i, bits({ angle: (i * PI) / 45 })]),
+    });
+  }
+  const limit = p.probe === "coherent" && !push ? ceiling(p.amplitude) : 0;
+  const most = 1.12 * max(limit, own.best?.bits ?? 0, ...own.strengths.map(([, v]) => v), 0.1);
+  const l = (w < 260 ? 2.9 : 3.6) * size;
+  const [t, gap, b] = [1.55 * size, 3.1 * size, 2.7 * size];
+  const high = (h - t - gap - b) / 2;
+  const boxes = [0, 1].map((i) => [x + l, y + t + i * (high + gap), w - l - 0.9 * size, high]);
+  const Y = (i, v) => boxes[i][1] + high * (1 - v / most);
+  const across = [(v) => boxes[0][0] + (boxes[0][2] * Math.log(v / own.low)) / Math.log(top / own.low), (v) => boxes[1][0] + (boxes[1][2] * v) / 180];
+  const degrees = (angle * 180) / PI;
+  boxes.forEach((one, i) => inside(c, one, () => {
+    if (limit) polyline(c, [[one[0], Y(i, limit)], [one[0] + one[2], Y(i, limit)]], theme.veil(0.5), 1.2, [2, 4]);
+    polyline(c, (i ? own.angles : own.strengths).map(([v, bits]) => [across[i](v), Y(i, bits)]), reading, 2.2);
+    const here = across[i](i ? degrees : phase);
+    polyline(c, [[here, one[1]], [here, one[1] + high]], theme.veil(0.4), 1);
+    disc(c, here, Y(i, own.now), 4, reading, theme.paper, 1);
+    if (own.best?.bits > 0.005) disc(c, across[i](i ? own.best.angle : own.best.phase), Y(i, own.best.bits), 5, null, theme.strong, 1.8);
+  }));
+  const round_ = [0.003, 0.01, 0.03, 0.1, 0.3, 1].filter((v) => v >= own.low && v <= top);
+  const minor = [0.001, 0.01, 0.1, 1].flatMap((v) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => k * v)).filter((v) => v >= own.low && v <= top);
+  const marked = { from: 0, to: 1, ticks: { step: 1, major: round_.map((v) => (across[0](v) - boxes[0][0]) / boxes[0][2]), minor: minor.map((v) => (across[0](v) - boxes[0][0]) / boxes[0][2]), words: (v) => String(round_[round_.map((one) => (across[0](one) - boxes[0][0]) / boxes[0][2]).indexOf(v)]) } };
+  box(c, theme, boxes[0], { size, bottom: { ...marked }, left: { from: 0, to: most, name: "bits" } });
+  math(c, "phi", boxes[0][0] + boxes[0][2] / 2, boxes[0][1] + high + 2.3 * size, size * 1.08, theme.ink, 0.5);
+  box(c, theme, boxes[1], { size, bottom: { from: 0, to: 180, ticks: { step: 45, major: [0, 45, 90, 135, 180], minor: Array.from({ length: 13 }, (_, i) => 15 * i) }, name: "theta" }, left: { from: 0, to: most, name: "bits" } });
+  let from = boxes[0][0];
+  for (const [what, fill, edge] of [["now", reading, theme.paper], ["most", null, theme.strong]]) {
+    disc(c, from + 4, y + size * 0.7, 4, fill, edge, 1.6);
+    from = math(c, what, from + 12, y + size, size * 0.9, theme.ink) + 0.9 * size;
+  }
+  if (limit && from + 4 * size + wide("ceiling", size * 0.9) < x + w) key(c, theme, [["ceiling", theme.veil(0.7), [2, 4], 1.4]], from, y + size, size * 0.9, x + w);
+}
+/** From the reading to an estimate: where the light has gone for each m, the line of all light with this reading, and which m that fits. */
+function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
+  const { state: blue, reading } = inks(theme);
+  if (!f.curve) return math(c, "none", x + w / 2, y + h / 2, size, theme.bar, 0.5);
+  const { value } = names(p);
+  const beside = w > 300;
+  const brief = !beside && h - 14.2 * size < 0.7 * (w - 4 * size); // the numbers without the formulas
+  const side = beside ? min(w * 0.52, h - 3.4 * size) : min(w - 4 * size, h - (brief ? 9.4 : 14.2) * size);
+  const main = [x + 3 * size, y + 0.7 * size, side, side];
+  const far = f.fixed?.y ?? Math.ceil(max(...f.curve.middles.map(([a, b]) => Math.hypot(a, b))) + 1.6);
+  const X = (v) => main[0] + (side * (v + far)) / (2 * far);
+  const Y = (v) => main[1] + (side * (far - v)) / (2 * far);
+  const [law] = f.chances;
+  const top = max(...law);
+  zero(c, theme, main, { bottom: [-far, far], left: [-far, far] });
+  inside(c, main, () => {
+    const was = c.globalAlpha;
+    const by = side / (2 * far);
+    f.curve.middles.forEach(([a, b], m) => { // each as wide as the vacuum's noise, and as strong as it has chance
+      c.globalAlpha = was * 0.3 * (law[m] / top);
+      if (law[m] > 0.01 * top) disc(c, X(a), Y(b), by * Math.SQRT1_2, blue);
+    });
+    c.globalAlpha = was;
+    f.curve.middles.forEach(([a, b], m) => disc(c, X(a), Y(b), law[m] > 0.01 * top ? 2.4 : 1.3, law[m] > 0.01 * top ? blue : theme.bar));
+    if (!f.read) return;
+    const q = f.last.reading;
+    const [cos, sin] = [Math.cos(f.here.angle), Math.sin(f.here.angle)];
+    const at = (s) => [X(q * cos - s * sin), Y(q * sin + s * cos)];
+    polyline(c, [at(-3 * far), at(3 * far)], reading, 2.2);
+  });
+  const t = ticks(-far, far, side < 140 ? 2 : 4);
+  box(c, theme, main, { size, bottom: { from: -far, to: far, ticks: t, name: "x" }, left: { from: -far, to: far, ticks: t, name: "y" } });
+  // and the steps in numbers
+  const [a, from] = beside ? [main[0] + side + 1.4 * size, main[1] + 1.2 * size] : [x + 0.6 * size, main[1] + side + 4.2 * size];
+  const line = (brief ? 1.7 : 1.95) * size;
+  const plain_ = p.probe === "coherent" && p.coupling !== "push" && value === "y" && !f.here.about;
+  const say = (k, what, colour = theme.ink) => math(c, what, a, from + k * line, size, colour);
+  if (!f.line) return;
+  if (f.read) say(0, [value, " ", "=", " ", number(f.last.reading)], reading);
+  if (!brief) say(beside ? 1.25 : 1, plain_ ? "Jest=" : "Jest:");
+  if (!f.read) return;
+  const { guess, noise } = f.here;
+  const digits = max(abs(guess), noise) >= 9.95 ? 1 : 2;
+  say(brief ? 1 : 2.4, ["Jest", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
+  const all = f.curve.solve(f.last.reading).sort((u, v) => abs(u - guess) - abs(v - guess));
+  if (!all.length) return say(brief ? 2 : 3.5, "nothing fits", theme.soft);
+  if (!brief) say(3.5, value === "y" ? "bent y" : "bent");
+  say(brief ? 2 : 4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, all.some((v) => abs(v) >= 9.95) ? 2 : 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);
+}
+
+// --- a current ----------------------------------------------------------------------------------------------------------------------------
+function current(c, state, [x, y, w, h], charts) {
+  const { frame: f, params: p, theme, size, broad } = state;
+  const each = w / 2;
+  const caption = 2.5 * size;
+  const r = min(each / 2 - 1.1 * size, (h * 0.6 - caption - 2.6 * size) / 2);
+  const chart = min(h - caption - 2 * r - 2.6 * size, h * 0.52);
+  ["exact", "limit"].forEach((name, i) => {
+    const mid = x + each * (i + 0.5);
+    math(c, name, mid, y + size * 1.05, size * 1.18, theme.ink, 0.5);
+    if (p.atomsAs === "dicke") matrix(c, state, f, i, [mid, y + caption + r + 2], r, size);
+    else spin(c, theme, ball(c, state, f, i, [mid, y + caption + r + 2], r, size, true), f.spins[i]);
+  });
+  signs(c, theme, x + each, y + caption + 2 * r + 1.4 * size, size * 0.9, p.atomsAs === "dicke");
+  const low = y + h - chart;
+  response(c, state, [x, low, each - 4, chart]);
+  populations(c, state, [x + each + 4, low, each - 4, chart]);
+  const [a, b, cw, ch] = charts;
+  // They share the axis of time, so only the lower one has its numbers. Both boxes come out as high as each other.
+  const [over, below] = [(broad ? 3.2 : 1.6) * size + 0.5 * size, 4.3 * size];
+  const third = f.pure ? 0 : 0.42; // of the others' height, for the purity
+  const high = (ch - over - below - (third ? 0.7 * size : 0)) / (2 + third);
+  photocurrent(c, state, [a, b, cw, over + high]);
+  estimates(c, state, [a, b + over + high, cw, below + high], Boolean(third));
+  if (third) pureness(c, state, [a + 4.1 * size, b + over + 2 * high + 2.3 * size, cw - 5 * size, third * high]);
+}
+/** One pulse alone: what it reads for each m, against the straight line and the even noise that the limit takes for granted. */
+function response(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
+  const { reading } = inks(theme);
+  const small = w < 230;
+  const main = [x + (small ? 2.6 : 3.5) * size, y + 1.6 * size, w - (small ? 3.3 : 4.4) * size, h - 4.3 * size];
+  const { low, high } = f.window;
+  const { value } = names({ detector: "quadrature", angle: p.angle });
+  const J = f.axis === "x" ? "Jx" : "Jz";
+  const long = f.outcomes.length;
+  const j = p.count / 2;
+  const own = keep.response?.law === f.law && keep.response.low === low && keep.response.high === high ? keep.response : (keep.response = { law: f.law, low, high, pixels: {}, reach: reachOf(f, j, long) });
+  const reach = f.fixed?.y ?? own.reach;
+  const step = f.outcomes[1] - f.outcomes[0];
+  const cols = round(high - low);
+  const points = 120;
+  const grain = [cols < 45 ? 10 : 1, 1];
+  pixels(c, { width: cols * grain[0], height: points, at: main, keep: own.pixels, key: `${theme.name} ${low} ${high} ${reach}`, fill: (out) => {
+    let top = 0;
+    const at = (k, i) => {
+      const m = round(j - (low + 0.5 + k));
+      const s = round((reach - ((i + 0.5) * 2 * reach) / points - f.outcomes[0]) / step);
+      return m < 0 || m > p.count || s < 0 || s >= long ? 0 : f.law[m * long + s];
+    };
+    for (let i = 0; i < points; i++) for (let k = 0; k < cols; k++) top = max(top, at(k, i));
+    columns(out, theme, cols, points, grain, (k, i) => min((at(k, i) / (top || 1)) ** 0.8, 1));
+  } });
+  const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
+  const Y = (q) => main[1] + main[3] * (0.5 - q / (2 * reach));
+  const mean = sqrt(p.efficiency) * f.weak.mean;
+  const slope = 2 * f.u[0] * sqrt(f.variance);
+  zero(c, theme, main, { bottom: [low, high], left: [-reach, reach] });
+  inside(c, main, () => {
+    for (const s of [0, -1, 1]) polyline(c, [low, high].map((m) => [X(m), Y(mean + slope * m + s * sqrt(f.variance))]), reading, s ? 1.2 : 2, s ? [2, 3] : [6, 4]);
+  });
+  box(c, theme, main, { size, bottom: { from: low, to: high, name: J, ticks: marks(low, high, main[2] / 46, j) }, left: { from: -reach, to: reach, name: value } });
+  key(c, theme, [["one", css([0.13, 0.6, 0.9], theme.light ? 0.6 : 1), [], 7], ["line", reading, [6, 4], 2]], main[0], y + size, size * 0.9, x + w);
+}
+function reachOf(f, j, long) {
+  let far = 0;
+  const { low, high } = f.window;
+  for (let m = 0; m <= 2 * j; m++) {
+    if (j - m < low || j - m > high) continue;
+    let top = 0;
+    for (let i = 0; i < long; i++) top = max(top, f.law[m * long + i]);
+    for (let i = 0; i < long; i++) if (f.law[m * long + i] > 0.012 * top) far = max(far, abs(f.outcomes[i]));
+  }
+  return Math.ceil(far);
+}
+function populations(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
+  const { state: blue, kalman } = inks(theme);
+  const small = w < 230;
+  const main = [x + (small ? 2.6 : 3.4) * size, y + 1.6 * size, w - (small ? 3.3 : 4.3) * size, h - 4.3 * size];
+  const { low, high } = f.window;
+  const j = p.count / 2;
+  const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
+  const bar = main[2] / (high - low);
+  const [exact, limit] = f.chances;
+  // The box ends at the tallest that there has been since the start, by thirds of a power of two, so that it does not breathe with every step.
+  const guess = f.k ? f.lines.kalmanSpread[f.k - 1] : 0;
+  const tallest = max(...f.prior, ...exact, ...limit, guess > 1e-9 ? min(1 / (guess * sqrt(2 * PI)), 1) : 0);
+  const top = f.fixed?.chance ?? min(2 ** (Math.ceil(Math.log2(tallest * 1.04) * 2) / 2), 1.04);
+  const Y = (v) => main[1] + main[3] * (1 - v / top);
+  inside(c, main, () => {
+    for (let m = 0; m <= p.count; m++) {
+      const at = X(j - m);
+      c.fillStyle = theme.line;
+      c.fillRect(at - bar * 0.42, Y(f.prior[m]), bar * 0.84, main[1] + main[3] - Y(f.prior[m]));
+      c.fillStyle = blue;
+      c.fillRect(at - bar * 0.3, Y(exact[m]), bar * 0.6, main[1] + main[3] - Y(exact[m]));
+    }
+    const k = f.k - 1;
+    if (k >= 0) {
+      const [mean, spread] = [f.lines.kalman[k], f.lines.kalmanSpread[k]];
+      if (spread > 1e-9) {
+        const curve = Array.from({ length: 161 }, (_, i) => {
+          const m = low + ((high - low) * i) / 160;
+          return [X(m), Y(Math.exp(-((m - mean) ** 2) / (2 * spread ** 2)) / (spread * sqrt(2 * PI)))];
+        });
+        polyline(c, curve, kalman, 2);
+      }
+    }
+    zero(c, theme, main, { bottom: [low, high] });
+    for (let m = 0; m <= p.count; m++) if (limit[m] > top / 200) disc(c, X(j - m), Y(limit[m]), min(3, bar * 0.35), theme.strong, theme.paper, 1);
+  });
+  box(c, theme, main, { size, bottom: { from: low, to: high, name: f.axis === "x" ? "Jx" : "Jz", ticks: marks(low, high, main[2] / 46, j) }, left: { from: 0, to: top, name: f.axis === "x" ? "P(Jx)" : "P(Jz)" } });
+  const at = main[0];
+  key(c, theme, [["state", blue, [], 7]], at, y + size, size * 0.9);
+  const next = at + 1.75 * size * 0.9 + wide("state", size * 0.9) + 0.9 * size;
+  disc(c, next + 3, y + size * 0.72, 3, theme.strong, theme.paper, 1);
+  const end = math(c, "limits", next + 10, y + size, size * 0.9, theme.ink) + 0.9 * size;
+  key(c, theme, [["kalman", kalman]], end, y + size, size * 0.9, x + w);
+}
+const run = (values, k, n, X, Y) => {
+  const every = max(1, Math.floor(k / 900));
+  const out = [];
+  for (let i = 0; i < k; i += every) if (Number.isFinite(values[i])) out.push([X((i + 1) / n), Y(values[i])]);
+  return out;
+};
+/** From the first sample to the last, of the whole run: it fills up from the left. */
+const span = (n) => {
+  const t = ticks(1 / n, 1, 5);
+  const first = String(+(1 / n).toPrecision(n < 100 ? 2 : 1));
+  return { from: 1 / n, to: 1, name: "t", ticks: { ...t, major: [...(n < 100 ? [1 / n] : []), ...t.major.filter((v) => v > 1 / n + 0.02)], words: (v) => (v === 1 / n ? first : v.toFixed(1)) } };
+};
+function photocurrent(c, { frame: f, params: p, theme, size, broad }, [x, y, w, h]) {
+  const { reading } = inks(theme);
+  const { pulses: n, k, lines } = f;
+  const top = (broad ? 3.2 : 1.6) * size;
+  const main = [x + 4.1 * size, y + top, w - 5 * size, h - top - 0.5 * size];
+  const signal = 2 * abs(f.u[0]) * sqrt(n) * max(abs(f.window.low), abs(f.window.high));
+  const reach = f.fixed?.current ?? roomy(0, max(signal + 3.2 * sqrt(n), 1.02 * f.most))[1];
+  const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
+  const Y = (v) => main[1] + main[3] * (0.5 - v / (2 * reach));
+  zero(c, theme, main, { left: [-reach, reach] });
+  changes(c, f, theme, main, X);
+  inside(c, main, () => {
+    const thin = run(lines.current, k, n, X, Y);
+    const was = c.globalAlpha;
+    c.globalAlpha = 0.5;
+    if (thin.length > 1) polyline(c, thin, theme.soft, 0.9);
+    c.globalAlpha = was;
+    const thick = run(lines.smooth, k, n, X, Y);
+    if (thick.length > 1) polyline(c, thick, reading, 2.6);
+    if (n < 60) for (const d of thin) disc(c, ...d, 2.4, theme.soft);
+  });
+  box(c, theme, main, { size, bottom: { ...span(n), name: null, bare: true }, left: { from: -reach, to: reach, name: "I" } });
+  const law = f.axis === "x" ? "dYx" : "dYz";
+  if (broad) math(c, law, x + w / 2, y + 1.2 * size, size * 1.1, theme.ink, 0.5);
+  else math(c, law, main[0] + main[2], main[1] - 0.6 * size, size * 0.9, theme.ink, 1);
+  key(c, theme, [["average", reading, [], 2.6], ["one", theme.soft, [], 1]], main[0], main[1] - 0.6 * size, size * 0.9, x + w);
+}
+/** Where a hand has changed a setting for the pulses from there on. */
+const changes = (c, f, theme, [, y, , h], X) => {
+  for (const k of f.changes) if (k > 0) polyline(c, [[X((k + 0.5) / f.pulses), y], [X((k + 0.5) / f.pulses), y + h]], theme.veil(0.35), 1, [1, 3]);
+};
+/** Tr ρ² over time. */
+function pureness(c, { frame: f, theme, size }, main) {
+  const { state: blue } = inks(theme);
+  const { pulses: n, k, lines } = f;
+  const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
+  changes(c, f, theme, main, X);
+  inside(c, main, () => {
+    const line = run(lines.purity, k, n, X, (v) => main[1] + main[3] * (1 - v / 1.04));
+    if (line.length > 1) polyline(c, line, blue, 2.4);
+  });
+  box(c, theme, main, { size, bottom: span(n), left: { from: 0, to: 1.04, name: "purity" } });
+}
+function estimates(c, { frame: f, theme, size }, [x, y, w, h], bare = false) {
+  const { state: blue, reading, kalman } = inks(theme);
+  const { pulses: n, k, lines, course: [low, high] } = f;
+  const main = [x + 4.1 * size, y + 1.6 * size, w - 5 * size, h - 4.3 * size];
+  const list = [["state", blue, [], 2.8], ["limits", theme.strong, [2, 3], 1.5], [f.moved ? "running" : "fit", reading, [6, 4], 1.8], ["kalman", kalman, [], 1.8]];
+  const long = list.reduce((sum, [what]) => sum + 2.65 * 0.9 * size + wide(what, size * 0.9), 0);
+  const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
+  const Y = (v) => main[1] + main[3] * (1 - (v - low) / (high - low));
+  zero(c, theme, main, { left: [low, high] });
+  changes(c, f, theme, main, X);
+  inside(c, main, () => {
+    if (!k) return;
+    const every = max(1, Math.floor(k / 300));
+    const [up, down] = [[], []];
+    for (let i = 0; i < k; i += every) {
+      up.push([X((i + 1) / n), Y(lines.kalman[i] + lines.kalmanSpread[i])]);
+      down.push([X((i + 1) / n), Y(lines.kalman[i] - lines.kalmanSpread[i])]);
+    }
+    c.beginPath();
+    [...up, ...down.reverse()].forEach(([a, b], i) => c[i ? "lineTo" : "moveTo"](a, b));
+    c.closePath();
+    const was = c.globalAlpha;
+    c.globalAlpha = 0.2;
+    c.fillStyle = kalman;
+    c.fill();
+    c.globalAlpha = was;
+    for (const [name, colour, width, dash] of [["fit", reading, 1.8, [6, 4]], ["kalman", kalman, 1.8, []], ["exact", blue, 2.8, []], ["limit", theme.strong, 1.5, [2, 3]]]) {
+      const line = run(lines[name], k, n, X, Y);
+      if (line.length > 1) polyline(c, line, colour, width, dash);
+      else if (line.length) disc(c, ...line[0], 2.5, colour);
+    }
+  });
+  // What the dashed line is, where there is room for it
+  const law = [f.moved ? "running" : "fit", " ", "=integral"];
+  const room = wide(law, size);
+  if (main[3] > 6.5 * size && main[2] > room + 2 * size) {
+    const [a, b] = [main[0] + main[2] - room - 0.9 * size, main[1] + 0.5 * size];
+    c.fillStyle = theme.sheer(0.8);
+    c.fillRect(a - 0.4 * size, b, room + 0.8 * size, 2.3 * size);
+    math(c, law, a, b + 1.45 * size, size, reading);
+  }
+  box(c, theme, main, { size, bottom: bare ? { ...span(n), name: null, bare } : span(n), left: { from: low, to: high, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: high - low > 3 } });
+  key(c, theme, list, min(main[0], x + w - long), y + size, size * 0.9, x + w);
+}
+return { splits, draw };
+})();
+
+// demos/parts/meter-guide.js
+const m_demos_parts_meter_guide_js = (() => {
+// The words beside demos/quantum-measurement.js: what goes on at the moment, and guided walkthroughs that point at what to look at and what to press.
+// docs/measurement.md has the physics of each step.
+
+const { STORY } = m_demos_kit_define_js;
+
+const { PI, abs, log2 } = Math;
+const two = (v) => (Math.round(v * 100) / 100 || 0).toFixed(2).replace("-", "−");
+const one = (v) => (abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1)).replace("-", "−");
+const share = (v) => `${Math.round(100 * v)}%`;
+
+/** What each thing to try is there to show. */
+const ABOUT = {
+  "Squeeze a spin by looking": "Atoms that are each in both wells at once have Jz = 0, give or take √N/2. Every reading narrows that.",
+  "Which well? A NOON state": "All atoms are left and right at once. The light turns by +90° for one half and by −90° for the other, so one reading tells which.",
+  "Fade a cat of atoms": "Two bunches at once, with fringes between them. Look at the ball in the middle: what the light could tell apart has lost its fringes, before anybody reads it.",
+  "One photon turns and tells nothing": "A single photon has no phase to shift. It turns the atoms, and its reading is noise.",
+  "Too strong: the phase folds over": "The light has gone half way round for both halves, and is at the same place again. No reading can tell which well it was.",
+  "Push instead, with squeezed light": "A push moves the light along y by an amount that goes with Jz. It never folds over, and squeezing takes noise from y.",
+  "Atoms that trade places with photons": "All atoms are on the left and the light is dark. Each atom that goes over gives a photon, and those that are there already speed up the next.",
+  "Weak pulses: the light sets the width": "Each pulse has far more noise than the atoms have spread. The estimates stay as wide as the light makes them, while P(Jz) narrows all the same.",
+  "From a mixture to one split": "Every split is as likely as any other, and none has a phase to another. The readings alone make the atoms purer.",
+  "The fastest way to one split": "The lab picks strength and angle anew for each pulse, so that it tells the most. The correlation stays high, where equal pulses would let it fall.",
+  "Read while they tunnel": "The atoms go to and fro between the wells, and a reading only catches where they are at that moment.",
+  "Watch a collapse": "Two thousand weak pulses make a current. The two balls are the same atoms, once by every single pulse and once by the equation for a steady current.",
+  "Too few pulses for the limit": "The same strength in twelve pulses only. Each is strong enough to bend away from the straight line that the limit goes by, so the two balls part.",
+  "Light that is never Gaussian": "Two photons in each pulse. Their readings have dark lines in between, and where those are tells more than the mean does. The limit knows the mean only.",
+  "A hundred atoms, hardly watched": "The current is nearly all noise. The spin gets a little narrower, and Kalman's filter is as good as the state itself.",
+  "Watched into a pure state": "From every split alike to one of them: the lowest chart shows Tr ρ² going up to 1.",
+  "Half the light lost": "The detector sees half of the light. What the other half could have told is gone, and with it a part of the coherence.",
+  "Tunnelling, watched": "The atoms swing between the wells while a weak current is read. The state follows the swing, and the average of the current does not.",
+  "Repulsion keeps them on one side": "The atoms repel each other so much that tunnelling cannot even them out. They wobble on the side where they started.",
+};
+
+/** The estimate of the pulse that is shown, in words. */
+const noise = (f, p) => 1 / (2 * p.amplitude * p.phase);
+const sent = (n) => (f) => f.record.length >= n;
+const press = (n) => (view) => {
+  for (let i = 0; i < n; i++) view.act("send");
+};
+const put = (params) => (view) => view.set(params);
+
+/**
+ * Each step has a title, words, and `at`, what to point at: a setting by its name, the button that sends a pulse, or a part of the picture. `start` is where it begins: settings,
+ * and a seed. Without it a step goes on from the one before. `want` says when a hand has done what the step asks for, and `make` does it.
+ */
+const walkthroughs = (PLAIN) => {
+  const START = { ...PLAIN, applies: "next", flight: "instant" };
+  return {
+    "How strong should a pulse be?": [
+      { title: "A hundred atoms in two wells", at: "map", start: { params: START, seed: 2 }, text: "Each atom is in both wells at once. The grey bars are the chances P(Jz) of each split: Jz is 0, give or take √N/2 = 5. Below them, each column of the map shows which readings y that split gives. We now read these atoms three times from the same start, with a pulse that is too weak, one that is right and one that is too strong." },
+      { title: "Too weak", at: "phase", want: (f, p) => p.phase <= 0.005, make: put({ phase: 0.003 }), ask: "Drag the strength down to about 0.003.", text: (f, p) => `The light turns by φm. An estimate Jₑₛₜ = y/(√2 αφ) has the noise σ = 1/(2αφ) = ${one(noise(f, p))}, and the atoms are only 5 wide. ${p.phase <= 0.005 ? "All columns of the map now look alike: whatever the split is, the reading is the same." : ""}` },
+      { title: "Send the weak pulse", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `The estimate is ${one(f.here.guess)}, which is noise. The blue bars lie on the grey ones: the reading had a correlation of ${two(abs(f.here.correlation))} with Jz, so the state moved by r² = ${share(f.here.correlation ** 2)} of the way.` : "Watch the bars over the map. Grey is before the reading and blue is after it.") },
+      { title: "About right", at: "phase", start: { params: { ...START, phase: 0.003 }, seed: 12 }, want: (f, p) => p.phase >= 0.04 && p.phase <= 0.065, make: put({ phase: 0.05 }), ask: "The same atoms again. Drag the strength up to about 0.05.", text: (f, p) => `The noise of the estimate is now σ = ${one(noise(f, p))}, ${noise(f, p) < 5 ? "less than" : "still more than"} the spread of the atoms. ${p.phase >= 0.04 ? "The map is a slanted band, so a reading picks out some of the splits." : ""}` },
+      { title: "Send it", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `Now r = ${two(abs(f.here.correlation))}. The state has moved most of the way to the estimate, and its spread went from ${one(f.here.before.spread)} to ${one(f.last.spread)}. For Gaussian shapes 1/V goes up by 1/σ² with each pulse.` : "The dashed orange line turns a reading into an estimate: follow it from y to Jz.") },
+      { title: "Too strong", at: "phase", start: { params: START, seed: 8 }, want: (f, p) => p.phase >= 0.3, make: put({ phase: 0.4 }), ask: "Once more the same atoms. Drag the strength up to 0.4.", text: (f, p) => `σ is only ${two(noise(f, p))} by the formula. But the mean reading is √2 α sin(φm), and the sine turns back at 90°, which is m = ${one(PI / 2 / p.phase)} here. ${p.phase >= 0.3 ? "The band has become a wave." : ""}` },
+      { title: "One reading, several answers", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `The rings on the map are all the splits that fit this reading, and the blue bars show the atoms left at several of them. The straight line would have said ${one(f.here.guess)}. The state is right all the same, because it does not go by the line.` : "The line of the reading will cut the wave more than once.") },
+      { title: "The strength to pick", at: "chart", start: { params: { ...START, panel: "tells" }, seed: 15 }, text: (f, p) => `This chart shows how many bits a pulse tells on average, against its strength and against the angle that is read. On the left the light's noise wins. On the right the curve stays about level: a stronger pulse reads more finely, but the phase folds, and the reading fits several splits. So the pulse to pick is the weakest one that gets to the top, which the ring marks. The dotted line is ½ log₂(1 + 4α²) = ${two(0.5 * log2(1 + 4 * p.amplitude ** 2))} bits, which no pulse with this α can pass. You find it under Plots, as What the next pulse tells.` },
+    ],
+    "A pulse that cannot tell left from right": [
+      { title: "All left and all right", at: "entangled", start: { params: { ...START, preparation: "noon", phase: 0.0314 }, seed: 21 }, text: "A NOON state: all 100 atoms are on the left and on the right at once, so m = 50 or −50. The strength is π/N = 0.0314. The light turns by +90° for one half and by −90° for the other, and the map in the middle shows its two places, above and below." },
+      { title: "One pulse is enough", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `The reading was ${two(f.last.reading)}, far from zero, and all atoms are on the ${f.last.mean > 0 ? "left" : "right"}. The estimate says ${one(f.here.guess)} and not ${f.last.mean > 0 ? "" : "−"}50, because at 90° the straight line is far off. The state knows better.` : "Look at the bars over the map: one of the two will go.") },
+      { title: "Twice the strength", at: "phase", start: { params: { ...START, preparation: "noon", phase: 0.0314 }, seed: 22 }, want: (f, p) => abs(p.phase - 2 * PI / 100) < 0.0015, make: put({ phase: 0.0628 }), ask: "Drag the strength to 0.063, which is 2π/N.", text: (f, p) => (abs(p.phase - 0.0628) < 0.0015 ? "Both halves have gone half way round, one to the left and one to the right, and are at the same place. The light does not know the well, so there is nothing to read. The atoms and the light are not even entangled: the ball in the middle is as it was." : "Watch the two spots of the light in the middle column as the strength goes up.") },
+      { title: "Send it", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `The reading was ${two(f.last.reading)}, and the atoms are left with ${share(f.chances[1][0])} and right with ${share(f.chances[1][100])}. A pulse of twice the strength has told nothing at all.` : "What do you expect the bars to do?") },
+      { title: "The wrong question", at: "angle", start: { params: { ...START, preparation: "noon", phase: 0.0314 }, seed: 23 }, want: (f, p) => p.angle <= 5, make: put({ angle: 0 }), ask: "Back at the good strength. Drag the angle of the quadrature to 0°, so that x is read.", text: (f, p) => (p.angle <= 5 ? "The two places of the light have the same x, so both columns of the map look alike. The light has the answer in y, and the detector does not ask for it." : "The detector reads x cos ϑ + y sin ϑ. The two places of the light differ in y only.") },
+      { title: "Read x", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `Still ${share(f.chances[1][0])} and ${share(f.chances[1][100])}. Compare the balls: entangled, with the light left out, the fringes round the equator are gone, since the light could have told. Once x has been read they are back, only turned: with x read, nobody can ask for y any more.` : "Keep an eye on the fringes round the equator of the balls.") },
+      { title: "Blind strengths", at: "chart", start: { params: { ...START, preparation: "noon", phase: 0.0628, panel: "tells" }, seed: 24 }, text: "There is one bit to learn, left or right. The upper curve reaches it near 0.0314 and falls to zero at 0.0628 and at each multiple of that, where the two turns differ by whole circles. The lower one is flat at zero: at this strength no angle helps." },
+    ],
+    "What the correlation says": [
+      { title: "Two widths", at: "chart", start: { params: { ...START, phase: 0.03, panel: "widths" }, seed: 31 }, text: (f, p) => `An estimate is Jz plus the light's noise, so the variances add: Var Jₑₛₜ = Var Jz + σ². Here ΔJz = ${one(f.next?.before.spread ?? 5)} and σ = ${one(noise(f, p))}. Below is their correlation, r² = Var Jz / Var Jₑₛₜ. The rings and the dashed lines are for the pulse that comes next.` },
+      { title: "One pulse", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `r was ${two(abs(f.here.correlation))}. So the state went r² = ${share(f.here.correlation ** 2)} of the way to the estimate, and lost that share of its variance. The rings already show what the next pulse will find.` : "r² is the share of the way that the state goes to the estimate, and the share of the variance that it loses.") },
+      { title: "Nine more", at: "send", want: sent(10), make: press(9), ask: "Send pulses until there are ten.", text: (f) => (f.record.length >= 10 ? `The atoms are down to ±${one(f.last.spread)}, but the estimates are still ±${one(f.here.width)} wide, because each pulse brings its own noise. The correlation is ${two(abs(f.here.correlation))}: the readings have less and less to do with the atoms, and the state hardly moves.` : `${f.record.length} of 10. The width of the atoms falls, and the width of the estimates stops at the light's own.`) },
+      { title: "The error of the estimate", at: "gap", want: (f, p) => p.gap === "shown", make: put({ gap: "shown" }), ask: "Under Plots, show the error of the estimate.", text: "Jₑₛₜ − Jz is the light's noise and nothing else, so its spread is σ for every pulse of this strength. Then Var(Jz − Jₑₛₜ) = (1 − r²) Var Jₑₛₜ. A correlation of 1 means that the estimates are spread by the atoms alone, and 0 that they are spread by the light alone." },
+      { title: "Look before you send", at: "phase", want: (f, p) => p.phase >= 0.08, make: put({ phase: 0.12 }), ask: "Drag the strength up to about 0.12.", text: (f, p) => (f.ahead ? `Nothing has been sent, and the picture shows the next pulse. Its noise would be ${one(f.next.noise)} and its correlation ${two(abs(f.next.correlation))}, so it would take ${share(f.next.correlation ** 2)} off the variance.${f.next.correlation ** 2 > 0.6 ? " That is worth sending." : ""}` : `With σ = ${one(noise(f, p))} the next pulse would hardly be worth it.`) },
+      { title: "Send that one", at: "send", want: sent(11), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.record.length > 10 && f.last ? `±${one(f.here.before.spread)} has become ±${one(f.last.spread)} with one pulse. So look at the correlation before each pulse. Near 0, make it stronger. Near 1, it is strong enough. If it falls again as you go on, the phase has begun to fold.` : "The strength counts from this pulse on.") },
+    ],
+    "The fastest way to a Fock state": [
+      { title: "Every split alike", at: "chart", start: { params: { ...START, preparation: "mixed", phase: 0.031 }, seed: 24 }, text: "The atoms are fully mixed: 101 splits, each with the same chance. To know the split, log₂ 101 = 6.7 bits are missing. The lowest chart will show Tr ρ² = Σ P(m)², which goes from 0.01 to 1 as they come down to one split, a Fock state." },
+      { title: "Ten equal pulses", at: "send", want: sent(10), make: press(10), ask: "Send ten pulses. The strength is the best one for the first of them.", text: (f) => (f.record.length ? `After ${f.record.length}: ±${one(f.record.at(-1).spread)}, and Tr ρ² = ${two(f.record.at(-1).is.purity)}. ${f.record.length >= 10 ? "The first pulse told nearly 2 bits and the last one next to nothing. Equal pulses narrow the atoms only as 1/√n: V = σ²/n." : ""}` : "Watch how the spread falls: quickly at first, then hardly.") },
+      { title: "Let the strength follow", at: "tune", start: { params: { ...START, preparation: "mixed", phase: 0.031 }, seed: 24 }, want: (f, p) => p.tune === "best", make: put({ tune: "best" }), ask: "The same start. Under Detector, pick The most telling.", text: "For Gaussian shapes a reading tells −½ log₂(1 − r²) bits. To get as much from every pulse, r must stay as it is, so σ has to shrink with the atoms: φ goes as 1/ΔJz. The angle turns along, so that the detector always reads across the way that the light points." },
+      { title: "Send them", at: "send", want: (f) => f.record.length >= 4 && (f.record.length >= 8 || f.record.at(-1).is.purity > 0.99), make: press(5), ask: "Send pulses until one split is left.", text: (f) => (f.record.length ? `After ${f.record.length}: strength ${two(f.used.phase)}, ±${two(f.record.at(-1).spread)}, and Tr ρ² = ${two(f.record.at(-1).is.purity)}.${f.record.at(-1).is.purity > 0.99 ? " Ten equal pulses still left ±1.9." : " Each pulse divides the spread by about the same number."}` : "Each pulse should now tell nearly 2 bits, and there are 6.7 to learn.") },
+      { title: "The correlation stays up", at: "panel", want: (f, p) => p.panel === "widths", make: put({ panel: "widths" }), ask: "Under Plots, pick Widths and correlation.", text: "The light's noise now falls along with the atoms, and the correlation stays high until only a few splits are left. Then it drops: what is known cannot be told again. No pulse of coherent light tells more than ½ log₂(1 + 4α²) = 2.6 bits, so to learn all 6.7 takes 2.6 pulses or more on average, however they are picked." },
+      { title: "The limit", at: "measured", text: "If Jz could have any value, this would never end: a narrower state needs a stronger pulse, and a Fock state an infinitely strong one. Jz comes in whole steps, so from some strength on it is enough to tell neighbours apart. Even then a doubt is left. Two neighbours stay in doubt by at least the overlap of their light, e^(−2α² sin²(φ/2)) for each pulse. With more pulses that gets as small as you like, but it is never zero." },
+    ],
+  };
+};
+
+const STYLE = `
+.qm-now { flex: none; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line, currentcolor); border-radius: 8px; font-size: 14px; line-height: 1.4; }
+.qm-now p { margin: 0; }
+.qm-now h3 { margin: 0; font-size: 15px; }
+.qm-now .ask { font-weight: 600; }
+.qm-now .ask.done { font-weight: 400; color: var(--soft, inherit); }
+.qm-now .step { color: var(--soft, inherit); font-size: 13px; }
+.qm-now .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.qm-now .row button { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.qm-now [hidden], .qm-now[hidden] { display: none; }
+.qm-ring { position: absolute; box-sizing: border-box; z-index: 2; border: 3px solid var(--strong, currentcolor); border-radius: 10px; pointer-events: none; }
+.qm-at { outline: 3px solid var(--strong, currentcolor) !important; outline-offset: 3px; border-radius: 6px; }
+@media (min-width: 1000px) {
+  .split:not(.apart) .grouped .controls .qm-now { max-height: 46%; overflow-y: auto; scrollbar-width: thin; }
+  /* While a walkthrough goes on, the panel is as high as it needs to be, and the page scrolls if that is more than the window has. */
+  .split:not(.apart) .grouped:has(.qm-now.going) { height: auto; min-height: max(520px, calc(100svh - var(--head) - 14px)); }
+  .split:not(.apart) .grouped .controls:has(.qm-now.going) { flex: 1 0 auto; }
+  .split:not(.apart) .grouped .controls:has(.qm-now.going) .group { flex: 1 0 124px; height: 124px; }
+  .split:not(.apart) .grouped .controls .qm-now.going { max-height: none; }
+  .grouped .group { scroll-margin: calc(var(--head, 0px) + 12px) 0 12px; } /* not under the bar at the top of the page */
+}
+@media (max-width: 999.98px) and (min-height: 540.02px) {
+  .qm-now.going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 34svh; overflow-y: auto; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
+  .beside:has(.qm-now.going) { padding-bottom: 38svh; }
+  /* What a step points at stands between the picture and the words, so the picture gives up some of its height. */
+  :root:has(.qm-now.going) { --view: 50svh; }
+  .qm-at { scroll-margin: 10px 0 calc(34svh + 10px); }
+}`;
+
+/** Puts the words and the list of walkthroughs beside the lab. It looks only at what a page of the lab has: the panel's form, and the picture. */
+function guide(view, { PLAIN, presets }) {
+  const form = view.element.closest?.(".split")?.querySelector(".controls");
+  if (!form) return;
+  const make = (tag, parent, text = "", name = "") => {
+    const e = Object.assign(document.createElement(tag), { className: name, textContent: text });
+    parent?.append(e);
+    return e;
+  };
+  make("style", form, STYLE);
+  const all = walkthroughs(PLAIN);
+  const pick = make("select", null, "", "walks");
+  pick.setAttribute("aria-label", "Guided walkthroughs");
+  make("option", pick, "Guided walkthroughs…").value = "";
+  for (const name of Object.keys(all)) make("option", pick, name).value = name;
+  const list = form.querySelector("select.presets");
+  list.after(pick);
+  const box = make("section", null, "", "qm-now");
+  box.setAttribute("aria-label", "What is going on");
+  [...form.querySelectorAll(".group")].at(-1).after(box);
+  const step = make("p", box, "", "step");
+  const title = make("h3", box);
+  const words = make("p", box);
+  const ask = make("p", box, "", "ask");
+  const row = make("div", box, "", "row");
+  const button = (text, f) => {
+    const b = Object.assign(make("button", row, text), { type: "button" });
+    b.addEventListener("click", f);
+    return b;
+  };
+  const back = button("Back", () => go(at - 1));
+  const help = button("Do it for me", () => now().make(view));
+  const next = button("Next", () => (at + 1 < all[walk].length ? go(at + 1) : leave()));
+  button("Leave", () => leave());
+  // The sentence on what goes on stands here on this page, and not under everything else.
+  const story = form.closest(".beside")?.querySelectorAll(".words p")[view.demo.words.indexOf(STORY)] ?? make("p");
+  box.append(story);
+  box.insertBefore(story, ask);
+  const ring = make("div", view.main.box, "", "qm-ring");
+  ring.hidden = true;
+
+  let [walk, at, was, marked, turns] = ["", 0, null, null, 0];
+  const now = () => all[walk][at];
+  const seen = () => ({ ...view.shown.params, ...view.shown.frame.used });
+  const done = () => Boolean(view.shown && now().want?.(view.shown.frame, seen()));
+  /** Takes the run to where a step begins: from the last start before it, by what the steps from there on ask for, one after the other. */
+  async function begin(goal) {
+    const [steps, turn] = [all[walk], ++turns];
+    let from = goal;
+    while (!steps[from].start) from--;
+    const { params, seed } = steps[from].start;
+    view.set(params);
+    view.reset({ seed });
+    for (let i = from; i < goal; i++) {
+      await view.settled(); // settings and pulses that pile up would go as one, all settings first
+      if (turn !== turns) return;
+      steps[i].make?.(view);
+    }
+  }
+  function go(to) {
+    const forward = to === at + 1;
+    if (forward && now().want && !done()) now().make(view); // whoever goes on without having done it still sees the next step as it should be
+    at = to;
+    if (!forward || now().start) begin(at);
+    point(true);
+    show();
+  }
+  /** Ends it, with the settings from before unless others have been chosen. */
+  function leave(settings = was) {
+    if (!walk) return;
+    walk = pick.value = "";
+    turns++;
+    point(false);
+    follow();
+    if (settings) view.set(settings);
+    view.reset({ seed: null });
+    show();
+  }
+  const target = () => {
+    const input = form.querySelector(`[data-param="${now().at}"]`);
+    return input && ["fieldset", "label.slide", "label.field"].map((it) => input.closest(it)).find(Boolean);
+  };
+  function point(on) {
+    marked?.classList.toggle("qm-at", false);
+    marked = null;
+    ring.hidden = true;
+    if (!on) return;
+    marked = target();
+    if (!marked) return; // a part of the picture: see `follow`
+    const page = marked.closest(".group");
+    if (page?.hidden) [...form.querySelectorAll(".groups button")].find((b) => page.id === b.id.replace("-tab-", "-"))?.click();
+    marked.classList.toggle("qm-at", true);
+    if (page || globalThis.innerWidth < 1000) marked.scrollIntoView?.({ block: "nearest" });
+    if (page && globalThis.innerWidth >= 1000) page.scrollIntoView?.({ block: "nearest" });
+  }
+  /** Where the button that sends a pulse is, on the picture. */
+  function send() {
+    const it = [...view.main.box.querySelectorAll("button")].find((b) => b.textContent === "Send a pulse");
+    if (!it) return null;
+    const [a, b] = [it, view.main.box].map((e) => e.getBoundingClientRect());
+    return [a.left - b.left - 6, a.top - b.top - 6, a.width + 12, a.height + 12];
+  }
+  /** Keeps the ring round its part of the picture, whatever size that has. */
+  function follow() {
+    const place = !walk || marked ? null : now().at === "send" ? send() : view.main.keep.places?.[now().at];
+    ring.hidden = !place;
+    if (!place) return;
+    const [x, y, w, h] = place;
+    Object.assign(ring.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+  }
+  const say = (e, text) => {
+    if (e.textContent !== text) e.textContent = text;
+    e.hidden = !text;
+  };
+  function show() {
+    if (!view.shown) return;
+    const [{ frame }, p] = [view.shown, seen()];
+    box.classList.toggle("going", Boolean(walk));
+    row.hidden = !walk;
+    if (walk) {
+      const { title: name, text, ask: what, make: can } = now();
+      const did = done();
+      say(step, `${walk} ${at + 1} of ${all[walk].length}`);
+      say(title, name);
+      say(words, typeof text === "function" ? text(frame, p) : text);
+      say(ask, what ? (did ? "Done. Go on to the next step." : what) : "");
+      ask.classList.toggle("done", did);
+      story.hidden = true;
+      back.disabled = !at;
+      help.hidden = !can || did;
+      next.textContent = at + 1 < all[walk].length ? "Next" : "Finish";
+    } else {
+      say(step, "");
+      say(title, "");
+      say(words, ABOUT[list.value] ?? "");
+      say(ask, "");
+      story.hidden = false;
+    }
+  }
+  /** The picture is drawn anew after a frame and whenever its size changes, so the ring looks for its place all the time. */
+  function watch() {
+    follow();
+    if (walk && !view.gone) requestAnimationFrame(watch);
+  }
+  pick.addEventListener("change", () => {
+    if (!pick.value) return leave();
+    const first = !walk;
+    if (first) was = view.params;
+    walk = pick.value;
+    at = 0;
+    begin(0);
+    point(true);
+    show();
+    if (first) watch();
+  });
+  list.addEventListener("change", () => leave(null));
+  view.on("frame", show);
+  show();
+
+}
+return { ABOUT, walkthroughs, guide };
+})();
+
+// demos/quantum-measurement.js
+const m_demos_quantum_measurement_js = (() => {
+// Atoms in a double well, read by light: one pulse at a time, each of them exact, or so many weak pulses that they make a photocurrent. demos/parts/meter.js has the
+// physics, demos/parts/two-mode.js how the atoms move by themselves, demos/parts/meter-run.js what goes on here, demos/parts/meter-view.js the picture, and docs/measurement.md derives it all.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { axisOf, nondemolition, strongest } = m_demos_parts_meter_js;
+const { Current, Pulses, tuned } = m_demos_parts_meter_run_js;
+const { draw } = m_demos_parts_meter_view_js;
+const { guide } = m_demos_parts_meter_guide_js;
+
+const pulsed = (p) => p.runMode === "pulses";
+const flowing = (p) => !pulsed(p);
+const degrees = (v) => `${Math.round(v)}°`;
+const short = (v) => (v < 0.0995 ? v.toFixed(v < 0.00995 ? 4 : 3) : v.toFixed(2));
+const two = (v) => v.toFixed(2);
+const aimed = (p) => ["spin", "cat"].includes(p.preparation) || (p.preparation === "mixed" && p.mixed < 100);
+const homodyne = (p) => flowing(p) || p.detector === "quadrature";
+const spinOf = (p) => (axisOf({ coupling: pulsed(p) ? p.coupling : p.interaction }) === "x" ? "Jx" : "Jz");
+
+/** What every preset starts from, so that none keeps what the one before it had set. */
+const PLAIN = {
+  runMode: "pulses", count: 100, preparation: "spin", tilt: 90, azimuth: 0, relative: 0, left: 50, probe: "coherent", amplitude: 3, photons: 1, sign: "even", squeeze: 0.7,
+  coupling: "phase", interaction: "phase", shift: "cancel", phase: 0.05, detector: "quadrature", angle: 90, sending: "single", train: 40, tune: "hand", rate: 2, pulses: 2000, efficiency: 1,
+  mixed: 100, applies: "replay", flight: "shown", motion: "off", tunnel: 0.3, repulsion: 0, course: "held", tunnelEnd: 0.3, repulsionEnd: 0, panel: "course", axes: "auto", atomsAs: "ball", gap: "hidden",
+};
+const moving = (p) => p.motion === "on";
+const ramped = (p) => moving(p) && p.course === "ramp";
+const fixed = (p) => p.axes === "fixed";
+const far = (p) => (pulsed(p) ? 3.2 : 200); // of a gap between two pulses, or of a run
+const turned = (v) => `${signed(v, 2)} rad`;
+/** As many pulses as a change of a setting can go over again in a few seconds: a mixture that moves takes the longest. */
+const many = (p) => (moving(p) && (p.preparation === "mixed" || p.efficiency < 1) && p.count > 40 ? 3000 : 10000);
+const each = (p) => (pulsed(p) ? "τ to the next pulse" : "T of the run");
+
+const it_ = define({
+  name: "quantum-measurement",
+  title: "Quantum measurement",
+  tab: "Measurement",
+  line: "Read a double well of atoms with light, one pulse at a time or as a current.",
+  modes: "runMode",
+  shape: "full",
+  compact: true,
+  oneRow: true,
+  backends: ["js"],
+  groups: [["atoms", "Atoms"], ["move", "Motion"], ["light", "Light"], ["meet", "Coupling"], ["read", "Detector"], ["plots", "Plots"]],
+  params: {
+    runMode: choice("Measure", [["pulses", "One pulse at a time"], ["continuous", "Continuously"]], "pulses"),
+    // what a hand turns most stands above the groups
+    phase: range("Strength of a pulse, φ = λt", [0.001, 1.6, 0.001], PLAIN.phase, { log: true, when: pulsed, text: short, limits: (p) => [0.001, strongest(p)], off: tuned }),
+    rate: range("Strength of the whole run, κT", [0.001, 100, 0.001], PLAIN.rate, { log: true, when: flowing, text: short }),
+    pulses: range("Shared out over", [4, 10000, 1], PLAIN.pulses, { log: true, whole: true, when: flowing, limits: (p) => [4, many(p)], text: (v) => `${v} pulses` }),
+    applies: choice("A changed setting counts", [["replay", "For all pulses again"], ["next", "From the next pulse"]], PLAIN.applies),
+
+    count: range("Atoms", [1, 100, 1], PLAIN.count, { group: "atoms", whole: true }),
+    preparation: choice("They start as", [["spin", "Coherent"], ["number", "Fock"], ["noon", "NOON"], ["cat", "Cat"], ["mixed", "Mixed"]], PLAIN.preparation, {
+      group: "atoms", brings: (v) => ({ tilt: v === "cat" ? 40 : 90, relative: 0 }),
+    }),
+    mixed: range("Share of the fully mixed state", [0, 100, 5], PLAIN.mixed, { group: "atoms", when: (p) => p.preparation === "mixed", text: (v) => (v === 100 ? "100%, every split alike" : `${v}%, the rest coherent`) }),
+    left: range("On the left", [0, 100, 1], PLAIN.left, { group: "atoms", whole: true, limits: (p) => [0, p.count], when: (p) => p.preparation === "number", text: (v, p) => `${v}, so Jz = ${signed(v - p.count / 2, p.count % 2)}` }),
+    tilt: range((p) => (p.preparation === "cat" ? "Polar angle, θ and 180° − θ" : "Polar angle θ"), [0, 180, 5], PLAIN.tilt, { group: "atoms", text: degrees, when: aimed }),
+    azimuth: range("Phase between the wells", [-180, 180, 5], PLAIN.azimuth, { group: "atoms", text: degrees, when: aimed }),
+    relative: range("Phase of the superposition", [0, 360, 15], PLAIN.relative, { group: "atoms", text: degrees, when: (p) => ["noon", "cat"].includes(p.preparation) }),
+
+    motion: choice("Left to themselves, the atoms", [["off", "Stay as they are"], ["on", "Tunnel and repel"]], PLAIN.motion, { group: "move" }),
+    tunnel: range((p) => `Tunnelling Ω, times ${each(p)}`, [-200, 200, 0.05], PLAIN.tunnel, { group: "move", when: moving, limits: (p) => [-far(p), far(p)], text: turned }),
+    repulsion: range((p) => `Repulsion Nχ, times ${each(p)}`, [-200, 200, 0.05], PLAIN.repulsion, { group: "move", when: moving, limits: (p) => [-far(p), far(p)], text: turned }),
+    course: choice("Over the run", [["held", "Both are held"], ["ramp", "They change evenly"]], PLAIN.course, { group: "move", when: moving }),
+    tunnelEnd: range("Tunnelling at the end", [-200, 200, 0.05], PLAIN.tunnelEnd, { group: "move", when: ramped, limits: (p) => [-far(p), far(p)], text: turned }),
+    repulsionEnd: range("Repulsion at the end", [-200, 200, 0.05], PLAIN.repulsionEnd, { group: "move", when: ramped, limits: (p) => [-far(p), far(p)], text: turned }),
+
+    probe: choice("Each pulse starts as", [["coherent", "Coherent"], ["squeezed", "Squeezed"], ["cat", "Cat"], ["fock", "Fock"]], PLAIN.probe, { group: "light" }),
+    amplitude: range("Amplitude α", [0, 6, 0.1], PLAIN.amplitude, { group: "light", when: (p) => p.probe !== "fock", limits: (p) => [p.probe === "cat" ? 0.4 : 0, 6], text: (v) => `${v.toFixed(1)}, α² = ${(v * v).toFixed(1)}` }),
+    photons: range("Photons", [0, 20, 1], PLAIN.photons, { group: "light", whole: true, when: (p) => p.probe === "fock" }),
+    squeeze: range("Squeezing r", [-1.2, 1.2, 0.05], PLAIN.squeeze, { group: "light", when: (p) => p.probe === "squeezed", text: (v) => `${signed(v, 2)}, ${Math.abs(v) < 0.02 ? "none" : v > 0 ? "x sharper" : "y sharper"}` }),
+    sign: choice("Its two halves", [["even", "|α⟩ + |−α⟩"], ["odd", "|α⟩ − |−α⟩"], ["split", "|α⟩ + i|−α⟩"]], PLAIN.sign, { group: "light", when: (p) => p.probe === "cat" }),
+
+    coupling: choice("Entangle by", [["phase", "H = −λ Jz b†b, phase shift"], ["push", "H = −λ Jz x, push"], ["across", "H = −λ Jx b†b, phase shift by Jx"], ["swap", "H = λ (J₊b + J₋b†), exchange"]], PLAIN.coupling, { group: "meet", when: pulsed }),
+    interaction: choice("Entangle by", [["phase", "H = −λ Jz b†b, phase shift"], ["push", "H = −λ Jz x, push"], ["across", "H = −λ Jx b†b, phase shift by Jx"]], PLAIN.interaction, { group: "meet", when: flowing }),
+    shift: choice("Mean light shift of the atoms", [["cancel", "Taken out"], ["keep", "Left in"]], PLAIN.shift, { group: "meet" }),
+
+    detector: choice("Read", [["quadrature", "A quadrature"], ["count", "The photon number"]], PLAIN.detector, { group: "read", when: pulsed }),
+    angle: range("Quadrature x cos ϑ + y sin ϑ, at ϑ =", [0, 180, 5], PLAIN.angle, { group: "read", when: homodyne, off: (p) => pulsed(p) && tuned(p), text: (v) => (v === 90 ? "90°, y" : v === 0 ? "0°, x" : degrees(v)) }),
+    tune: choice("Strength and angle of each pulse", [["hand", "As set"], ["best", "The most telling"]], PLAIN.tune, { group: "read", when: (p) => pulsed(p) && p.coupling !== "swap" && p.detector === "quadrature" }),
+    sending: choice("Send", [["single", "A pulse at each press"], ["train", "One after the other"]], PLAIN.sending, { group: "read", when: pulsed }),
+    train: range("Pulses in a run, at most", [5, 200, 1], PLAIN.train, { group: "read", whole: true, when: pulsed }),
+    flight: choice("Show a pulse", [["shown", "On its way through"], ["instant", "Instantly"]], PLAIN.flight, { group: "read", when: pulsed }),
+    efficiency: range("Light that is detected, η", [0.05, 1, 0.05], PLAIN.efficiency, { group: "read", when: flowing, text: (v) => `${Math.round(100 * v)}%` }),
+
+    panel: choice("Lower chart", [["course", "Pulse after pulse"], ["estimate", "From reading to estimate"], ["widths", "Widths and correlation"], ["tells", "What the next pulse tells"]], PLAIN.panel, { group: "plots", look: true, when: pulsed }),
+    gap: choice("Error of the estimate, Δ(J − Jₑₛₜ)", [["hidden", "Hidden"], ["shown", "Shown"]], PLAIN.gap, { group: "plots", look: true, when: (p) => pulsed(p) && p.panel === "widths" }),
+    atomsAs: choice("Show the atoms by", [["ball", "Wigner function"], ["dicke", "Dicke states"]], PLAIN.atomsAs, { group: "plots", look: true }),
+    axes: choice("Axis limits", [["auto", "Follow the data"], ["fixed", "Fixed"]], PLAIN.axes, { group: "plots", look: true }),
+    jLow: range("Spin from", [-50, 50, 0.5], -20, { group: "plots", look: true, when: fixed, exact: true, limits: (p) => [-p.count / 2, p.count / 2], text: (v) => signed(v, 1) }),
+    jHigh: range("Spin to", [-50, 50, 0.5], 20, { group: "plots", look: true, when: fixed, exact: true, limits: (p) => [-p.count / 2, p.count / 2], text: (v) => signed(v, 1) }),
+    yReach: range("Readings, and the plane of the light, up to", [1, 40, 0.5], 6, { group: "plots", look: true, when: fixed, exact: true, text: (v) => `±${v}` }),
+    currentReach: range("Photocurrent up to", [1, 1000, 1], 150, { group: "plots", look: true, log: true, whole: true, when: (p) => fixed(p) && flowing(p), exact: true, text: (v) => `±${v}` }),
+    chanceTop: range("Chances up to", [0.02, 1, 0.02], 0.6, { group: "plots", look: true, when: fixed, exact: true, text: two }),
+  },
+  presets: {
+    "Squeeze a spin by looking": { ...PLAIN },
+    "Which well? A NOON state": { ...PLAIN, preparation: "noon", phase: 0.0314 },
+    "Fade a cat of atoms": { ...PLAIN, preparation: "cat", tilt: 40, phase: 0.006 },
+    "One photon turns and tells nothing": { ...PLAIN, probe: "fock", photons: 1, shift: "keep", phase: 0.8 },
+    "Too strong: the phase folds over": { ...PLAIN, preparation: "noon", phase: 0.0628 },
+    "Push instead, with squeezed light": { ...PLAIN, coupling: "push", probe: "squeezed", amplitude: 0, squeeze: -1, phase: 0.1 },
+    "Atoms that trade places with photons": { ...PLAIN, coupling: "swap", preparation: "number", left: 100, probe: "coherent", amplitude: 0, phase: 0.15, detector: "count" },
+    "Weak pulses: the light sets the width": { ...PLAIN, amplitude: 1, sending: "train", panel: "widths" },
+    "From a mixture to one split": { ...PLAIN, preparation: "mixed", phase: 0.03, sending: "train" },
+    "The fastest way to one split": { ...PLAIN, preparation: "mixed", tune: "best", sending: "train", train: 10, panel: "widths" },
+    "Read while they tunnel": { ...PLAIN, tilt: 45, phase: 0.03, sending: "train", motion: "on", tunnel: 0.3 },
+    "Watch a collapse": { ...PLAIN, runMode: "continuous" },
+    "Too few pulses for the limit": { ...PLAIN, runMode: "continuous", pulses: 12 },
+    "Light that is never Gaussian": { ...PLAIN, runMode: "continuous", interaction: "push", probe: "fock", photons: 2 },
+    "A hundred atoms, hardly watched": { ...PLAIN, runMode: "continuous", rate: 0.1 },
+    "Watched into a pure state": { ...PLAIN, runMode: "continuous", preparation: "mixed", rate: 1, pulses: 4000, amplitude: 6 },
+    "Half the light lost": { ...PLAIN, runMode: "continuous", rate: 4, amplitude: 6, efficiency: 0.5 },
+    "Tunnelling, watched": { ...PLAIN, runMode: "continuous", tilt: 45, amplitude: 6, rate: 0.3, motion: "on", tunnel: 12.5 },
+    "Repulsion keeps them on one side": { ...PLAIN, runMode: "continuous", tilt: 45, amplitude: 6, rate: 0.1, motion: "on", tunnel: 12.5, repulsion: 50 },
+  },
+  chapters: {
+    "Pulse by pulse": ["Squeeze a spin by looking", "Which well? A NOON state", "Fade a cat of atoms", "One photon turns and tells nothing", "Too strong: the phase folds over", "Push instead, with squeezed light", "Atoms that trade places with photons", "Weak pulses: the light sets the width", "From a mixture to one split", "The fastest way to one split", "Read while they tunnel"],
+    Continuously: ["Watch a collapse", "Too few pulses for the limit", "Light that is never Gaussian", "A hundred atoms, hardly watched", "Watched into a pure state", "Half the light lost", "Tunnelling, watched", "Repulsion keeps them on one side"],
+  },
+  clock: { unit: "pulses", pace: (p) => (pulsed(p) ? (p.sending === "train" ? 0.8 : 1.1) : 1 / 14), step: 1, rest: null },
+  still: 3,
+  thumb: { params: { ...PLAIN, sending: "train", count: 20, amplitude: 2, phase: 0.08 }, from: 0, to: 5, width: 900 },
+  simulate: (p, more) => new Run(p, more),
+  buttons: [{ label: "Send a pulse", act: "send", main: true, play: true, when: (p) => pulsed(p) && p.sending === "single" }],
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: 0.6, pitch: 0.32 }), low: -1.4, high: 1.4,
+      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls.",
+    }),
+  },
+  tools: (view, box) => {
+    record(view, box);
+    guide(view, { PLAIN, presets: view.demo.presets });
+  },
+  readings: (f, p) => finite(f.mode === "pulses"
+    ? { pulses: f.record.length, reading: f.last?.reading, mean: f.read ? f.last.mean : f.before.mean, spread: f.read ? f.last.spread : f.before.spread, fit: f.fits?.at(-1), purity: f.purity, resolves: f.resolves, turn: f.turn, estimate: f.read ? f.here.guess : null, correlation: f.here.correlation, width: f.here.width, state: f.read ? f.here.is.purity : f.here.was.purity }
+    : { pulses: f.k, mean: f.k ? f.lines.exact[f.k - 1] : f.start.mean, limit: f.k ? f.lines.limit[f.k - 1] : f.start.mean, fit: f.k ? f.lines.fit[f.k - 1] : null, kalman: f.k ? f.lines.kalman[f.k - 1] : f.start.mean, like: f.like, phase: f.phase, resolves: f.resolves, read: f.share, purity: f.purity }),
+  words: [
+    STORY,
+    "Red is where a Wigner function is above zero and blue where it is below. Drag a ball to turn them all. The dot inside is where the spin points on average.",
+  ],
+  tell,
+  notes: [
+    ["The atoms", "N atoms share two wells, so they are one spin of length N/2. Its top is all of them on the left and its bottom all on the right: Jz = (n_L − n_R)/2. Its equator has them evenly split, and the angle there is the phase between the wells. Unless Motion is switched on, nothing happens to the atoms between pulses. Mixed atoms start in any split with the same chance and with no phase between the splits, in whole or for a share.", "measurement/#the-atoms-and-the-light"],
+    ["One reading is one operator", "After a reading of y the state is K ψ, made a state again, with K = ⟨y|U|light⟩. This is a Kraus operator. With the three couplings that leave what they read alone, K only multiplies the amplitude of each m by one number, ⟨y|u_m⟩, where |u_m⟩ is the light once atoms at m have met it. An exchange evolves both together first, and then K moves atoms as well.", "measurement/#one-reading"],
+    ["From a reading to an estimate", "Atoms at m turn the light by φm, so for coherent light the mean of y is √2 α sin(φm). While φm is small the sine is a straight line, and y = √2 αφ·m turns round to Jₑₛₜ = y/(√2 αφ). The noise of the light, 1/2 in y, makes this estimate uncertain by 1/(2αφ). The lower chart “From reading to estimate” shows each step.", "measurement/#from-a-reading-to-an-estimate"],
+    ["When the phase wraps", "The straight line first bends away from the sine, and Jₑₛₜ comes out too small by about φ²m³/6. Up to a quarter turn, |φm| < 90°, the sine can still be inverted. Beyond that it comes down again: m and π/φ − m have the same mean reading, so one y fits several m and no formula can tell them apart. All splits are on the safe side if φN < π. The state itself stays right either way, since it does not go by the estimate, and can be left in several places at once.", "measurement/#where-the-phase-wraps"],
+    ["Why repeated readings say less and less", "An estimate Jₑₛₜ is Jz plus the noise of the light, so the variances add: Var Jₑₛₜ = Var Jz + 1/(4α²φ²). Each reading narrows P(Jz), but the light's part is the same every time. With weak pulses it is by far the larger, so the width of p(Jₑₛₜ) hardly changes. In general it shrinks to the light's part and no further. What does fall is the correlation of Jₑₛₜ with Jz, r² = Var Jz / Var Jₑₛₜ. For Gaussian shapes a reading moves ⟨Jz⟩ by the share r² of the way to Jₑₛₜ and takes the share r² off the variance. Near a Fock state r is close to zero: the readings are the light's noise and the atoms stay where they are.", "measurement/#why-repeated-readings-say-less-and-less"],
+    ["The error of an estimate", "Var(Jz − Jₑₛₜ) = Var Jz + Var Jₑₛₜ − 2r √(Var Jz Var Jₑₛₜ). While the mean reading is a straight line, the error is the light's noise and nothing else, so this is σ² = 1/(4α²φ²) = (1 − r²) Var Jₑₛₜ. A correlation of 1 means that the estimates are spread by the atoms alone, and one of 0 that they are spread by the light alone. Under Plots, the widths can show it. If it is larger than the light's own noise, the phase has begun to fold.", "measurement/#the-error-of-an-estimate-and-its-correlation"],
+    ["The next pulse, before it is sent", "Let a changed setting count from the next pulse, and turn any knob of the light, the coupling or the detector. The picture then shows the pulse that comes next: how it would be entangled with the atoms, what it could read, and with rings and dashed lines how wide its estimates and how strong its correlation would be. Nothing has been read yet. The chart “What the next pulse tells” shows the same for all strengths and all angles.", "measurement/#the-next-pulse-before-it-is-sent"],
+    ["The fastest way to a Fock state", "A reading tells −½ log₂(1 − r²) bits if all is Gaussian. To learn as much from every pulse r has to stay high, so the strength goes up as the atoms get narrower: φ ∝ 1/ΔJz, read across the way that the light points now. Then each pulse divides the spread by about the same number. No pulse of coherent light tells more than ½ log₂(1 + 4α²) bits. From a hundred mixed atoms it takes about 5 such pulses at α = 3, and equal ones have not got there after 200. An exact Fock state needs more than any finite number: two neighbours always stay in doubt by at least the overlap of their light.", "measurement/#the-fastest-way-to-a-fock-state"],
+    ["Dicke states", "The states with a definite Jz = m, so with a definite number of atoms on each side, are the Dicke states |m⟩ of the spin. Under Plots, the density matrix ρₘₘ′ between them can take the place of the ball. Its diagonal is P(Jz). What lies off it is the coherence between two splits, with hue for its phase. A mixture has the diagonal only. The panel then also writes a pure state out as a sum of Dicke states.", "measurement/#the-atoms-and-the-light"],
+    ["Four ways to entangle", "With −λ Jz b†b the light's phase turns by φ times Jz, with φ = λt. The push −λ Jz x moves the light along y instead, by φ times Jz, however strong it is. With Jx in place of Jz the light reads the coherence between the wells. All three leave what they read alone. Two weak readings still differ, by the noise of the light, but atoms that are down to one split stay there. The exchange λ(J₊b + J₋b†) does not: a photon that is taken in moves an atom to the left, and one that is given out moves one to the right.", "measurement/#four-ways-to-entangle"],
+    ["What a push and an exchange are", "A push is what a phase shift does to a bright beam. Seen beside its bright mean α, b†b is α² + √2 α x and a small rest, so −λ Jz b†b is a push by √2 αλ Jz along y, and Jz x is what a force that goes with Jz looks like. An exchange is absorption and emission. With all atoms on the right it is a beam splitter between light and atoms, and at √N φ = π/2 the two have traded places. With all on the left, each photon that comes out makes the next more likely, as at the start of a superradiant flash.", "measurement/#what-the-push-and-the-exchange-are-physically"],
+    ["Before, entangled, measured", "Each ball and each map shows one of the two with the other left out. Entangled, each has lost the fringes that the other could tell apart. A reading of y brings atoms that were pure back to one pure state, and leaves mixed ones purer on average. It leaves the light as |y⟩, which is a line: sharp in y and anywhere in x. A real photodiode takes the light in, and a fresh pulse comes next."],
+    ["The map of readings", "Each column is one split of the atoms, and brightness is the chance to have both that split and that reading. Its shadow to the right is the distribution of readings. The one above is that of Jz, grey before the reading and blue after it. A reading cuts the map along a line, and what lies on the line is what the atoms are left with. The dashed line is what a weak pulse would do, y = ⟨y⟩₀ + slope × Jz, and turns a reading into an estimate of Jz.", "measurement/#one-reading"],
+    ["Mean light shift", "A pulse with a mean of n̄ photons turns the atoms by n̄φ about the axis, whatever is read. Taken out, only what the reading and the noise of the light do is left. The readings are the same either way."],
+    ["Tunnelling and repulsion", "With Motion on, H = χ(n_L² + n_R²)/2 + K(a_L†a_R + a_R†a_L), the Bose–Hubbard model of two modes. For N atoms that is χ Jz² + Ω Jx with Ω = 2K, up to a constant. Tunnelling turns the ball about x. Repulsion turns the phase between the wells faster the more uneven the split is. Both can be ramped over the run, or changed by hand as it goes on if a changed setting counts from the next pulse. Tunnelling changes Jz between readings, so one straight line through all of them is no estimate of it any more. The state, the limit and Kalman's filter follow the motion.", "measurement/#atoms-that-tunnel-and-repel"],
+    ["What purifies the atoms", "Tr ρ² is 1 for a pure state and 1/(N + 1) for the fully mixed one. A reading tells which splits are likely, so on average it makes a mixture purer, and atoms in one split are pure. Pure atoms stay pure while all of the light is detected. Light that is lost takes the phase between the splits with it: d⟨Tr ρ²⟩/dt = 4ηκ Tr(ρ δJ ρ δJ) − (1 − η)κ Σ (m − m′)²|ρ_mm′|². The first part is what is learnt and the second what is lost.", "measurement/#mixed-atoms-become-pure"],
+    ["The same luck", "A change of a setting goes over the same pulses once more with the same random numbers. So what changes is what the setting does. Or let it count from the next pulse: then what has been read, and the state that it left, stay as they are. Start again draws new ones, and a seed can be set in the advanced part."],
+    ["Continuously", "The strength κT of a whole run is shared out evenly over many pulses. Every pulse is worked out without approximation, and from the same photocurrent dY the lab also works out the continuous limit, dρ = κ𝒟[J]ρ dt + √(ηκ) (Jρ + ρJ − 2⟨J⟩ρ) dW. The thin line is the current of single pulses, dY/dt, and the thick one its mean over a twenty-fifth of the run.", "measurement/#many-weak-pulses"],
+    ["What “the limit” is", "Make the pulses ever weaker and ever more, and leave the strength κT of the whole run as it is. Each pulse then does next to nothing. Only their sum counts, and by the central limit theorem that is Gaussian, so of each reading only the mean and the variance are left. The jumps of the state become a random walk, which is the equation above. The lab draws this limit beside the exact pulses, for the same readings.", "measurement/#many-weak-pulses"],
+    ["Light that is not Gaussian", "Light is Gaussian if its Wigner function is: vacuum, coherent and squeezed light. Then all that a reading can tell is in its mean and its variance. Light with a definite number of photons, or in a cat state, has rings or fringes that go below zero, and dark lines in its readings. A reading near a dark line all but rules out some of the splits. For n photons and a push the shape tells (2n + 1)² times as much as the mean does. The limit goes by the mean alone, so it misses that. Try “Light that is never Gaussian”.", "measurement/#when-the-limit-breaks"],
+    ["Three estimates", "The state gives ⟨Jz⟩ with all that is known. The linear fit takes the slope of the integrated current and knows nothing of how the atoms started: with Y the integral of the current I, it is Y/(2√(ηκ) t). Kalman's filter starts from a Gaussian guess with the right mean and spread, and gets sharper with each reading. The band is its uncertainty. It is the best that can be done if everything is Gaussian, and it does not know that Jz comes in whole steps.", "measurement/#many-weak-pulses"],
+    ["When the limit breaks", "The limit takes two things for granted: that a reading goes up with Jz along a straight line, and that the noise about it is the same Gaussian for each. The chart of one pulse shows both. A strong pulse bends away from the line, since its phase goes round a circle. For coherent light the error over a run stays small while (κT)^{3/2} m³/3 is small against the number of all photons in it, for the largest Jz = m that counts.", "measurement/#when-the-limit-breaks"],
+    ["How it is worked out", "The light is a wave along the axis that is read, in steps of 0.05 and with no cutoff in photon number. Only the exchange needs number states, and takes enough of them to leave out less than 10⁻⁹. The checks against other programs and proofs are in the guide.", "measurement/#how-it-is-worked-out"],
+  ],
+});
+
+/** What has been read so far, as a table: every pulse with what was known after it. Another run from the same settings would read something else. */
+function observed(f) {
+  const rows = f.mode === "pulses"
+    ? [["pulse", "reading", "mean", "spread", f.moves ? "own estimate" : "linear fit", "purity", "correlation"], ...f.record.map((r, i) => [i + 1, r.reading, r.mean, r.spread, f.fits?.[i], r.is.purity, r.correlation])]
+    : [["t/T", "current", "average", "mean", "mean in the limit", f.moved ? "average of the current" : "linear fit", "Kalman", "Kalman spread", "purity"],
+      ...Array.from({ length: f.k }, (_, i) => [(i + 1) / f.pulses, ...["current", "smooth", "exact", "limit", "fit", "kalman", "kalmanSpread", "purity"].map((name) => f.lines[name][i])])];
+  return rows.map((row) => row.map((v) => (typeof v === "number" ? (Number.isFinite(v) ? String(+v.toPrecision(9)) : "") : v ?? "")).join(",")).join("\n").concat("\n");
+}
+
+/** A button that saves that table, beside the other things to save, and a line for screen readers that says what a pulse has read. */
+function record(view, box) {
+  Object.assign(box.style, { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" });
+  box.setAttribute("role", "status");
+  const save = Object.assign(document.createElement("button"), { type: "button", textContent: "Save what was read (CSV)" });
+  save.addEventListener("click", () => {
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([observed(view.shown.frame)], { type: "text/csv" })), download: "qmkit-quantum-measurement-record.csv" });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  box.closest(".beside")?.querySelector("details.saving")?.append(save);
+  let said = 0;
+  const show = () => {
+    const { frame: f } = view.shown;
+    const p = { ...view.shown.params, ...f.used };
+    const count = f.mode === "pulses" ? f.record.length : f.k;
+    save.disabled = !count;
+    if (count === said) return;
+    if (f.mode === "pulses" && p.sending === "single" && count > said) {
+      const { reading, mean, spread } = f.record.at(-1);
+      box.textContent = `Pulse ${count} read ${signed(reading, p.detector === "count" ? 0 : 2)}. ${spinOf(p)} is now ${signed(mean, 2)}, give or take ${two(spread)}.`;
+    } else box.textContent = "";
+    said = count;
+  };
+  if (view.shown) show();
+  view.on("frame", show);
+}
+
+/** Numbers, and null for what there is none of. */
+const finite = (list) => Object.fromEntries(Object.entries(list).map(([name, v]) => [name, Number.isFinite(v) ? v : null]));
+
+/** Either kind of run, with what the lab asks of a simulation. A switch between the two starts the other from the beginning. */
+class Run {
+  constructor(p, more) {
+    this.kind = p.runMode;
+    this.of = pulsed(p) ? new Pulses(p, more) : new Current(p, more);
+  }
+  get t() {
+    return this.of.t;
+  }
+  get end() {
+    return this.of.end;
+  }
+  set(p) {
+    return p.runMode === this.kind && this.of.set(p);
+  }
+  seek(t) {
+    this.of.seek(t);
+  }
+  advance(by) {
+    this.of.advance(by);
+  }
+  send() {
+    this.of.send?.();
+  }
+  frame() {
+    return this.of.frame();
+  }
+}
+
+function tell(f, given) {
+  const p = { ...given, ...f.used };
+  const J = `⟨${spinOf(p)}⟩`;
+  if (f.mode === "continuous") {
+    const k = f.k - 1;
+    const now = k < 0 ? f.start.mean : f.lines.exact[k];
+    const bend = f.edge * f.phase;
+    const turning = p.interaction !== "push";
+    return {
+      story: broken(f, p, turning ? bend : 0),
+      figure: [`${(100 * f.like).toFixed(f.like > 0.995 && f.like < 0.99995 ? 2 : f.like > 0.99995 ? 0 : 1)}%`, "overlap of the exact state with the limit"],
+      rows: [
+        [`${J} exact`, signed(now, 2)],
+        [`${J} in the limit`, signed(k < 0 ? f.start.mean : f.lines.limit[k], 2)],
+        [f.moved ? "Average current" : "Linear fit", k < 0 || !Number.isFinite(f.lines.fit[k]) ? "no signal" : signed(f.lines.fit[k], 2)],
+        ["Kalman", k < 0 ? "–" : `${signed(f.lines.kalman[k], 2)} ± ${two(f.lines.kalmanSpread[k])}`],
+        ["φ of a pulse", short(f.phase)],
+        [turning ? `Phase at ${spinOf(p)} = ${signed(f.edge, 1)}` : `Push at ${spinOf(p)} = ${signed(f.edge, 1)}`, turning ? degrees((bend * 180) / Math.PI) : two(bend)],
+        ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : "nothing"],
+        ["Light read, η", `${Math.round(100 * f.share)}%`],
+        ...(f.pure ? [] : [["Purity Tr ρ²", f.purity.toFixed(3)]]),
+        ...(p.atomsAs === "dicke" ? [["In Dicke states", ket(f.dicke[0]) ?? "a mixture"]] : []),
+      ],
+    };
+  }
+  const { last, before, coupled, record } = f;
+  return {
+    story: said(f, p),
+    figure: [last ? signed(last.reading, p.detector === "count" ? 0 : 2) : "–", last ? `reading of pulse ${record.length}` : f.ahead ? "next pulse, not sent yet" : f.sent ? "on its way" : "no pulse sent yet"],
+    rows: [
+      [`${J} before`, `${signed(before.mean, 2)} ± ${two(before.spread)}`],
+      [nondemolition(p) ? `${J} after` : `${J} entangled`, nondemolition(p) ? (last ? `${signed(last.mean, 2)} ± ${two(last.spread)}` : "–") : `${signed(coupled.mean, 2)} ± ${two(coupled.spread)}`],
+      ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
+      ...(f.tuned ? [["Strength, angle", `${short(p.phase)}, ${degrees(p.angle)}`]] : []),
+      [plainly(f, p) ? "Jₑₛₜ = y/(√2 αφ)" : "Estimate Jₑₛₜ", last && f.line ? `${signed(f.here.guess, 2)} ± ${two(f.here.noise)}` : "–"],
+      ...(last && f.line && f.curve ? [["Fits the mean of", spread(f.curve.solve(last.reading), f.here.guess)]] : []),
+      ...(f.moves ? [] : [["Linear fit", f.fits?.length && Number.isFinite(f.fits.at(-1)) ? signed(f.fits.at(-1), 2) : "–"]]),
+      ["Correlation", f.line ? two(Math.abs(f.here.correlation)) : "–"],
+      ["Tells, on average", Number.isFinite(f.bits) ? `${two(f.bits)} bits` : "–"],
+      ["Entangled purity", f.purity.toFixed(3)],
+      ...(p.atomsAs === "dicke" ? [["In Dicke states", ket(f.dicke[last ? 2 : 0]) ?? "a mixture"]] : []),
+      ...(f.start < 1 - 1e-9 ? [["Purity after", last ? f.here.is.purity.toFixed(3) : "–"]] : []),
+      ["Pulses", `${record.length} of ${f.train}`],
+    ],
+  };
+}
+/** Whether an estimate is y/(√2 αφ) and nothing else. */
+const plainly = (f, p) => p.probe === "coherent" && p.coupling !== "push" && p.coupling !== "swap" && p.detector === "quadrature" && p.angle === 90 && !f.here.about;
+/** A pure state as a sum of Dicke states |m⟩, the largest parts first, with the largest one's phase as zero. Null for a mixture. */
+function ket({ n, re, im }, parts = 4) {
+  let square = 0;
+  for (let i = 0; i < re.length; i++) square += re[i] ** 2 + im[i] ** 2;
+  if (square < 1 - 1e-6) return null;
+  const by = Array.from({ length: n }, (_, k) => k).sort((a, b) => re[b * (n + 1)] - re[a * (n + 1)]);
+  const [first] = by;
+  const there = by.filter((k) => re[k * (n + 1)] > 5e-4);
+  const words = there.slice(0, parts).map((k) => {
+    const [x, y] = [re[k * n + first], im[k * n + first]].map((v) => v / Math.sqrt(re[first * (n + 1)]));
+    const turn = Math.round((Math.atan2(y, x) * 180) / Math.PI);
+    return `${two(Math.hypot(x, y))}${turn % 360 ? ` e^(${signed(turn, 0)}°i)` : ""} |${signed((n - 1) / 2 - k, n % 2 ? 0 : 1)}⟩`;
+  });
+  return words.join(" + ") + (there.length > parts ? " + …" : "");
+}
+/** The values of m that a reading fits, the nearest to its estimate first. */
+const spread = (all, guess) => all.sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess)).slice(0, 3).map((m) => signed(m, 1)).join(" or ") || "no split";
+/** The next pulse, before it is sent. */
+function coming({ next, bits, before }, p) {
+  const start = `This is the next pulse, before it is sent. `;
+  if (!Number.isFinite(bits)) return `${start}The picture shows what it will do to the atoms with these settings.`;
+  if (before.spread < 0.06) return `${start}The atoms are at one split already, so it can tell nothing new, however strong it is.`;
+  if (!next.line) return `${start}With these settings the mean reading does not move with the atoms, and it tells ${two(bits)} bits.`;
+  const r = Math.abs(next.correlation);
+  const folds = p.coupling !== "push" && p.phase * (Math.abs(before.mean) + 2 * before.spread) > Math.PI / 2 && p.tune !== "best";
+  return `${start}Its estimate will be off by ±${two(next.noise)} against ±${two(before.spread)} of the atoms, a correlation of ${two(r)}, and it tells ${two(bits)} bits on average. ${folds ? "The light turns past 90° for some of the splits, so one reading will fit more than one." : r < 0.3 ? "Most of that is the light's noise. Make it stronger." : r > 0.8 ? "The state will follow the reading most of the way." : "The state will follow the reading a part of the way."}`;
+}
+function said(f, p) {
+  const { last, before } = f;
+  if (f.waiting) return "The changed setting counts from the next pulse. What has been read, and the state that it left, stay as they are.";
+  if (f.ahead) return coming(f, p);
+  if (p.coupling === "swap") return last ? "Photons went in and out of the atoms, and each moved one of them between the wells. So the light has changed what it was to read, and the next pulse finds something else." : "Here light and atoms trade: a photon that is taken in moves an atom to the left, and one that is given out moves one to the right. Jz does not survive that.";
+  if (p.detector === "count" && p.coupling !== "push") return "A phase shift leaves the photon number alone, so counting photons says nothing about the atoms. It does say by how much the light has turned them.";
+  if (!f.line) return p.probe === "fock" ? "A Fock state has no phase, so a shift of its phase cannot be seen. The reading says nothing, and the light only turns the atoms." : "At this angle the mean of the reading does not move with the atoms, so the straight line lies flat. What the reading tells, if anything, is in its shape.";
+  const edge = p.phase * Math.min(p.count / 2, Math.abs(before.mean) + 3 * before.spread); // as far round as the light goes for splits that count
+  if (f.tuned && last) {
+    const how = `Strength ${short(p.phase)}, read at ${degrees(p.angle)}: that tells about ${two(f.bits)} bits, which is the most for this light or not far from it.`;
+    return last.spread < 0.06 ? `${how} One split is left. In whole steps of Jz a pulse need not get stronger without end: it is enough to tell neighbours apart.` : `${how} The atoms went from ±${two(before.spread)} to ±${two(last.spread)}. The narrower they are, the stronger the next pulse has to be.`;
+  }
+  if (!last && before.spread < 0.06) return "The atoms are at one split, a Fock state. The pulse gets one phase for all of them, so it can only confirm where they are.";
+  if (!last && f.purity > 0.98 && edge > 1.6) return "The phase has folded over: the light has come back to one place for all the splits that the atoms are at. So light and atoms are not entangled, and no reading of this pulse can tell the splits apart.";
+  if (!last) return f.purity > 0.98 ? "The pulse hardly notices the atoms: the map of readings is nearly level. Make it stronger, or send many." : "The pulse has met the atoms, and each split of them moved the light by its own amount. With the light left out, the ball has lost what the light could tell apart. Send the pulse to read it.";
+  if (p.coupling !== "push" && edge > Math.PI / 2 && before.spread > 1 && f.curve?.solve(last.reading).length > 1) {
+    const there = f.curve.solve(last.reading).filter((m) => f.chances[1][Math.round(p.count / 2 - m)] > 0.02);
+    return there.length > 1 ? "The phase goes so far round that different splits give the same reading. The atoms are left in several places at once." : "The phase goes so far round that this reading fits more than one split. The atoms were hardly ever at the others, so the state still knows which. The reading alone does not.";
+  }
+  if (p.panel === "widths") return last.spread < 0.3 ? "The atoms are close to one split. The estimates are as wide as ever, because that is the noise of the light. They have next to nothing to do with the atoms any more, so a reading hardly moves the state." : f.here.correlation ** 2 > 0.3 ? "The reading and the atoms go together closely. So the state moves a good part of the way to what the reading says, and gets as much sharper." : "Most of the width of the estimates is the light's own noise. The reading goes only a little with the atoms, so it moves the state a little and narrows it a little.";
+  if (f.moves && f.pulse) return `Between the pulses the atoms ${spinOf(p) === "Jx" ? "repel" : "tunnel"}, so each reading finds another ${spinOf(p)}. The state follows: it moves on by itself, and each reading corrects it. A straight line through all readings would mean nothing here.`;
+  if (f.start < 1 - 1e-9 && last.spread >= 0.06) return `The atoms started as a mixture. Each reading makes some splits unlikely, and what is left is purer: Tr ρ² was ${f.start.toFixed(2)} and is ${f.here.is.purity.toFixed(2)}.`;
+  if (last.spread < 0.06) return "The atoms are down to one split, a Fock state, and stay there, whatever further pulses read.";
+  if (last.spread < 0.75 * before.spread) return "The reading has picked out the part of the ball that agrees with it. The spin along the axis is sharper than before, and its phase round the equator less so.";
+  if (f.resolves < 1) return "The atoms were already about as sharp as one pulse can tell, so this reading mostly confirms what was known.";
+  return "This pulse was weak, so the reading is mostly noise and the state moved only a little. More pulses add up.";
+}
+/** Whether repulsion keeps coherent atoms on the side where they started: by their energy, they cannot get to where the wells are even. That holds for many atoms, hardly watched, under one H from the start on, so the run itself must have stayed there too. */
+function stuck({ motion, changes, lines, k }, p) {
+  if (!motion?.chi || p.preparation !== "spin" || p.course === "ramp" || changes.length) return false;
+  if (lines.exact.subarray(0, k).some((m) => m * Math.cos((p.tilt * Math.PI) / 180) <= 0)) return false;
+  const [polar, azimuth] = [p.tilt, p.azimuth].map((a) => (a * Math.PI) / 180);
+  const energy = (motion.chi * p.count * Math.cos(polar) ** 2) / 2 + motion.omega * Math.sin(polar) * Math.cos(azimuth); // of each atom, times 2
+  return Math.sign(motion.chi) * energy > Math.abs(motion.omega);
+}
+function broken(f, p, bend) {
+  if (f.waiting) return "The run is over, so the changed setting has no pulse left to count for. Start again to see what it does.";
+  if (!f.u[0]) return p.probe === "fock" && p.interaction !== "push" ? "A Fock state has no phase to shift, so the current is noise and nothing is learnt." : "The mean of the current does not depend on the atoms here. The limit sees only noise, while the coherences between the splits fade.";
+  if (["fock", "cat"].includes(p.probe)) return "The noise of this light is not Gaussian, as the chart of one pulse shows. The limit goes by the mean of the current alone, and misses what the shape of the noise tells. More and weaker pulses do not change that.";
+  if (f.like > 0.97 && f.k && f.moves && spinOf(p) === "Jz" && stuck(f, p)) return "Repulsion makes the phase between the wells run away before the atoms can tunnel, so they stay mostly on one side. It also bends the patch on the ball out of shape. Kalman's filter takes it for a round one, and falls behind.";
+  if (f.like > 0.97 && f.k && f.moves) return `The atoms ${spinOf(p) === "Jx" ? "repel" : "tunnel"} while they are watched. The state swings on by itself, and the current keeps correcting it. The dashed line is only the average of the current, for there is no one ${spinOf(p)} to fit.`;
+  if (f.like > 0.97 && f.k && !f.pure) return p.efficiency < 1 ? "Part of the light is lost, and with it some of what it learnt. The phase between the splits fades, so the atoms are less pure at first. Once they settle on one split there is no phase left to lose, and they are pure again." : "What the current tells makes the mixture purer. When the atoms have settled on one split, they are in a pure state.";
+  if (f.like > 0.97) return f.k < 1 ? "Many weak pulses are about to go through. Each alone says next to nothing about the atoms." : "Each pulse is weak, and the two descriptions agree. The state wanders with the current and settles on one split of the atoms.";
+  if (bend > 1.2) return "The limit has broken. A pulse this strong turns the light far round its circle, so the reading bends away from the straight line that the limit goes by.";
+  if (p.probe === "squeezed" && p.interaction !== "push") return "Squeezed light has photon noise that a quadrature does not show, so part of what happens to the atoms is missing from the limit. A push reads squeezed light without that.";
+  return "The two descriptions are drifting apart. The error of each pulse is small, but it is the same each time and adds up. Share the strength out over more pulses, or make them brighter.";
+}
+return { default: it_, observed, ket };
+})();
+
 // demos/parts/fillings.js
 const m_demos_parts_fillings_js = (() => {
 // A few atoms in a trap along a line, whose levels lie one ħω apart: which levels they are in at a temperature, for bosons and for fermions, exactly and with
@@ -25033,7 +28976,7 @@ function draw(c,state){
 }
 const it_ = define({
   name:"fourier-flight", title:"Fourier flight",tab:"Fourier flight",kind:"games",shape:"full",
-  line:"Paint a quantum wave in either plane; release it and see momentum emerge.",
+  line:"Paint a wave in position or in momentum, let it fly, and see its momentum appear.",
   thumb:{from:0,to:100,seconds:6,width:700,hold:.6},still:100,
   params:{
     scene:choice("Prepare",scenes,"portrait"),
@@ -27118,6 +31061,7 @@ const m_demos_golf_js = (() => {
 // Mini golf with a wave: a putt sends it round, over and through what stands on the green, and the cup soaks up what reaches it. When
 // the wave has run its time somebody looks. Either the ball is in the cup, or it lies where it was found and is putted from there.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { disc, percent, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
@@ -27486,6 +31430,7 @@ const it_ = define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
+    COLOUR,
     ["The cup", "The cup is a detector: a round spot of radius 1.4, unless you change it, that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
     ["Finding the ball", "If the cup is empty, the ball is found at one place, drawn from what is left of |ψ|², to within 0.6 units. The game then holds it still there, as a fresh wave of the width you chose. A real particle would need to be caught and cooled first."],
     ["Width of the ball", "A narrow ball has a wide spread of momentum, so it runs apart faster. A wide one keeps together longer but fits through less."],
@@ -51794,7 +55739,7 @@ const it_ = define({
   tab: "Quantum fluid",
   kind: "research",
   line: "Stir a flat box of rubidium, take its sound out and keep the vortices.",
-  model: "One wave for all the atoms, by the Gross–Pitaevskii equation in a plane. It has no atoms outside the condensate and no correlations between atoms.",
+  model: "One wave for all the atoms, by the Gross–Pitaevskii equation in a plane. It leaves out atoms outside the condensate, and correlations between atoms.",
   shape: "desk",
   thumb: { from: 0, to: 24, seconds: 6, width: 680 },
   groups: [["fluid", "Fluid"], ["stir", "Stir"], ["loop", "Loop"], ["camera", "Camera"], ["view", "View"]],
@@ -54876,7 +58821,7 @@ const it_ = define({
   tab: "Scars",
   kind: "research",
   line: "In a chaotic stadium, some states gather along the few paths that repeat.",
-  model: "One electron between hard walls, in its lowest 500 states. It has no second electron, and no soft or rough edges.",
+  model: "One electron between hard walls, in its lowest 500 states. It leaves out other electrons, and soft or rough edges.",
   thumb: { from: 0, to: 28.494, seconds: 8, fade: 0, width: 520 }, // once round for the ball
   params: {
     shape: choice("Box", [["stadium", "Stadium"], ["circle", "Circle"]], "stadium"),
@@ -60763,7 +64708,7 @@ const it_ = define({
   },
   notes: [
     ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number m the turns of phase round z. Together the shares always make 100%."],
-    ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
+    ["The picture", "Colour is the phase of ψ, and opposite colours have opposite sign. Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
     ["Time", "The slowest beat between two neighbouring levels is slowed down to seven seconds. The phase of the lowest level is taken out, so what you see turn is only what turns against it."],
     ["The planet", "The states 2p₊₁, 3d₊₂ and 4f₊₃ are the ones closest to a circular orbit. Added up, they make a lump that goes round the nucleus, which is as near as quantum mechanics comes to Bohr's picture with so few states."],
   ],
@@ -61120,6 +65065,7 @@ return { default: it_, PARTS, bases, baseFor, chances, Runs, verdict };
 const m_demos_parts_slits_js = (() => {
 // The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { count, percent, polyline } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
@@ -61255,7 +65201,7 @@ const doubleSlit = slits(false, {
       ? [["From the wall to the screen", (SLITS.screen - SLITS.wall[1]).toFixed(1)], ["Talbot length, 2d²/λ", ((2 * separation ** 2) / wave).toFixed(1)]]
       : [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
   }),
-  notes: [UNITS, METHOD, HEIGHT, DETECTIONS],
+  notes: [UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS],
 });
 
 const aharonovBohm = slits(true, {
@@ -61291,7 +65237,7 @@ const aharonovBohm = slits(true, {
     ],
   }),
   notes: [
-    UNITS, METHOD, HEIGHT, DETECTIONS,
+    UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS,
     ["The coil", "The electron's vector potential is in the equation, and the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb."],
     ["Colour and gauge", "The colour of ψ depends on the choice of gauge, here the symmetric one. Its brightness and the dots do not."],
   ],
@@ -62257,7 +66203,7 @@ function match(c, { frame, params: p, theme }, box) {
   if (!arrows) return;
   // The wave vectors, end to end. Their difference is far too small to see, so it is drawn as large as its phase
   const line = [top + 8, top + 22];
-  const [from, to] = [x + 6, x + w - 34];
+  const [from, to] = [x + 6, x + w - 52];
   const gap = max(-26, min(26, told.lag * 3));
   const arrow = (a, b, v, colour) => {
     polyline(c, [[a, v], [b, v]], colour, 2.4);
@@ -64221,7 +68167,7 @@ class Courier {
 const it_ = define({
   name: "stirap-courier",
   title: "Quantum Courier",
-  line: "Deliver a quantum state with low relay exposure. Beat the deadline and power cap.",
+  line: "Move a quantum state past a middle level with two laser pulses, hardly touching it.",
   kind: "games",
   thumb: { params: { duration: 60, amplitude: 1.25, delay: .19, width: .14 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
   params: {
@@ -73776,6 +77722,7 @@ const eigenstates = m_demos_eigenstates_js.default;
 const epr = m_demos_epr_js.default;
 const eraser = m_demos_eraser_js.default;
 const feedbackCooling = m_demos_feedback_cooling_js.default;
+const quantumMeasurement = m_demos_quantum_measurement_js.default;
 const fermiSea = m_demos_fermi_sea_js.default;
 const fourierFlight = m_demos_fourier_flight_js.default;
 const galton = m_demos_galton_js.default;
@@ -73831,7 +77778,7 @@ const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, quantumField, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, spdc, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation, noether, symmetry,
+  hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, quantumMeasurement, sternGerlach, squeezing, teleportation, noether, symmetry,
   sandbox, laser, laserAmplifier, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,
@@ -75039,6 +78986,7 @@ class Shown {
     if (!this.notice.hidden) return;
     this.#say("Working it out…");
     this.waits = true;
+    this.canvas.style.visibility = "hidden"; // one for WebGL is black until it is drawn on, also on a light page
   }
   #dress() {
     const { theme } = this.view;
@@ -75179,7 +79127,10 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    if (this.waits) this.waits = !(this.notice.hidden = true);
+    if (this.waits) {
+      this.waits = !(this.notice.hidden = true);
+      canvas.style.visibility = "";
+    }
     if (this.bar) this.head = Math.min(this.bar.offsetHeight + 6, 0.4 * h); // one row of buttons or two, as they fit
     const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
@@ -75947,6 +79898,7 @@ const PARTS = ["buttons", "caption", "controls", "advanced", "link", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
 
 const DEGREE = Math.PI / 180;
+const TURNS = ["yaw", "pitch"];
 
 /**
  * Sorts what is given into the demo's settings and the rest, with the angles in radians. Bowling has a setting called play, whose
@@ -75958,6 +79910,7 @@ function split(demo, values, names = OWN) {
   const own = {};
   for (const name of names) {
     if (name !== demo.sound?.setting && demo.params[name]?.options?.some(([v]) => String(v) === String(params[name]))) continue;
+    if (TURNS.includes(name) && demo.params[name] && !demo.params[name].options) continue; // it turns its picture by settings of its own
     if (params[name] !== undefined && params[name] !== "") own[name] = params[name];
     delete params[name];
   }
@@ -76128,6 +80081,8 @@ const pairs = (view) => [
   ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];
+/** What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. */
+const asLink = (view) => pairs(view).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
 function asFrame(view) {
   const all = [...pairs(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
@@ -76278,7 +80233,7 @@ function advanced(view, parent) {
   if (own.some(([name, p]) => view.params[name] !== p.value)) it.open = true;
   return it;
 }
-return { SPEEDS, form, asFrame, asPage, asSlide, parse, part, advanced };
+return { SPEEDS, form, asLink, asFrame, asPage, asSlide, parse, part, advanced };
 })();
 
 // demos/kit/saving.js

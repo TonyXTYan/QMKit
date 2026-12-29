@@ -468,7 +468,7 @@ export default define({
   tab: "Scars",
   kind: "research",
   line: "In a chaotic stadium, some states gather along the few paths that repeat.",
-  model: "One electron between hard walls, in its lowest 500 states. It has no second electron, and no soft or rough edges.",
+  model: "One electron between hard walls, in its lowest 500 states. It leaves out other electrons, and soft or rough edges.",
   thumb: { from: 0, to: 28.494, seconds: 8, fade: 0, width: 520 }, // once round for the ball
   params: {
     shape: choice("Box", [["stadium", "Stadium"], ["circle", "Circle"]], "stadium"),

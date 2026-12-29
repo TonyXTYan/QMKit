@@ -1,5 +1,6 @@
 // A wavepacket meets a wall, two walls or a pillar.
 
+import { COLOUR } from "./kit/colour.js";
 import { STORY, choice, define, onGrid, range } from "./kit/define.js";
 import { percent } from "./kit/draw.js";
 import { surface } from "./kit/pictures.js";
@@ -91,5 +92,5 @@ export default define({
     };
   },
   words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
-  notes: [UNITS, METHOD, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
+  notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
 });

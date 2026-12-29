@@ -24,6 +24,9 @@ One file in `demos/`, called by its name, and a line in each list of `demos/all.
 [`docs/demos.md`](docs/demos.md#writing-a-lab) is the guide, with the rules that keep a lab usable elsewhere: chance only from `random`, the library only by way of `kit/qm.js`, colours only from the theme.
 What two labs share goes in `demos/parts/`, and drawing in `demos/kit/`.
 
+The bar over a lab, the list of labs with its search, the related labs and the row of kits are the same in every kit. They are in `tools/pages/`, a copy from the branch
+`labs-shared` of TonyXTYan.github.io: change them there, and take the new commit with `node tools/pages/take.mjs`. A new lab gets its area, level, tags and related labs there too.
+
 A lab of the kind `research` is on a question from the research literature that has no ready formula, in real units. It names its `model` and what that leaves out, and its notes say what it was
 checked against and where it stops being right. A picture of an idea is not one, however new the idea is.
 
