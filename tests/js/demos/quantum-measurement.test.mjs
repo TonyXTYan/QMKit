@@ -9,8 +9,9 @@ import demo, { observed } from "../../../demos/quantum-measurement.js";
 import { settle } from "../../../demos/kit/define.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
-import { Meter, atoms, chances, lightOf, matrixFromX, matrixOf, momentsOf, pointing, purity, strongest, toX } from "../../../demos/parts/meter.js";
+import { Meter, atoms, chances, lightOf, matrixFromX, matrixOf, matrixToX, momentsOf, pointing, prepared, purity, strongest, toX } from "../../../demos/parts/meter.js";
 import { Current, Pulses, scales } from "../../../demos/parts/meter-run.js";
+import { SpinFilter, carry, carryBoth, moments, moved } from "../../../demos/parts/two-mode.js";
 import { ticks } from "../../../demos/parts/meter-axes.js";
 import { SpinMap, spinState } from "../../../demos/parts/phase-space.js";
 import { ballOf } from "../../../demos/parts/spin-wigner.js";
@@ -358,6 +359,412 @@ test("what was read is saved as it was: one line for each pulse, and nothing mad
   const g = flow.frame();
   const table = observed(g).trim().split("\n").map((line) => line.split(","));
   assert.equal(table.length, g.k + 1);
-  assert.ok(table.every((row) => row.length === 8));
+  assert.ok(table.every((row) => row.length === 9));
   near(Number(table[g.k][3]), g.lines.exact[g.k - 1], 1e-8);
+});
+
+// --- a second round: mixtures, atoms that move, and settings that count from the next pulse -----------------------------------------------
+const MOVES = { motion: "on", tunnel: 1.3, repulsion: -2.4 };
+/** exp(−iH) for H = χ Jz² + Ω Jx from the Bose–Hubbard terms on |n_L, n_R⟩, by its power series after halving: another way than the lab's. */
+function expH(n, omega, chi) {
+  const size = n + 1;
+  const [h, k] = [new Float64Array(size * size), 6 + Math.ceil(Math.log2(1 + (abs(chi) * n * n) / 4 + (abs(omega) * n) / 2))];
+  for (let i = 0; i < size; i++) { // i atoms on the right
+    h[i * size + i] = (chi * ((n - i) ** 2 + i ** 2)) / 2 - (chi * n * n) / 4;
+    if (i) h[i * size + i - 1] = h[(i - 1) * size + i] = (omega / 2) * sqrt((n - i + 1) * i); // K a_R†a_L, K = Ω/2
+  }
+  const times = (a, b) => {
+    const out = { re: new Float64Array(size * size), im: new Float64Array(size * size) };
+    for (let i = 0; i < size; i++) for (let l = 0; l < size; l++) for (let j = 0; j < size; j++) {
+      const [x, y, u, v] = [a.re[i * size + l], a.im[i * size + l], b.re[l * size + j], b.im[l * size + j]];
+      out.re[i * size + j] += x * u - y * v;
+      out.im[i * size + j] += x * v + y * u;
+    }
+    return out;
+  };
+  const one = { re: Float64Array.from(h, (_, i) => +(i % (size + 1) === 0)), im: new Float64Array(size * size) };
+  const step = { re: new Float64Array(size * size), im: h.map((v) => -v / 2 ** k) };
+  let [sum, term] = [one, one];
+  for (let i = 1; i < 14; i++) {
+    term = times(term, step);
+    term = { re: term.re.map((v) => v / i), im: term.im.map((v) => v / i) };
+    sum = { re: sum.re.map((v, s) => v + term.re[s]), im: sum.im.map((v, s) => v + term.im[s]) };
+  }
+  for (let i = 0; i < k; i++) sum = times(sum, sum);
+  return sum;
+}
+const applied = (U, v) => {
+  const size = v.re.length;
+  const out = { re: new Float64Array(size), im: new Float64Array(size) };
+  for (let a = 0; a < size; a++) for (let b = 0; b < size; b++) {
+    out.re[a] += U.re[a * size + b] * v.re[b] - U.im[a * size + b] * v.im[b];
+    out.im[a] += U.re[a * size + b] * v.im[b] + U.im[a * size + b] * v.re[b];
+  }
+  return out;
+};
+const same = (a, b, by, words) => near(max(apart(a.re, b.re), apart(a.im, b.im)), 0, by, words);
+
+test("atoms that tunnel and repel move by the Bose–Hubbard model of two modes, in either basis, as states and as mixtures", () => {
+  for (const [n, omega, chi] of [[1, 0.7, 0.4], [6, 1.3, -0.6], [21, 0.4, 0.05]]) {
+    const U = moved(n, omega, chi);
+    const v = spinState.coherent(n, 1.1, 0.7);
+    const on = carry(U, v);
+    same(matrixOf(on), matrixOf(applied(expH(n, omega, chi), v)), 1e-10, `${n} atoms`); // the phase that all share is left out
+    same(matrixOf(on), carryBoth(U, matrixOf(v)), 1e-11);
+    same(matrixOf(toX(on)), matrixOf(carry(moved(n, omega, chi, "x"), toX(v))), 1e-10, "by Jx");
+    same(matrixToX(matrixFromX(matrixOf(v))), matrixOf(v), 1e-12);
+  }
+  // Tunnelling alone turns the spin about x by Ωt: from the top, z goes as cos and y as −sin
+  const [x, y, z] = pointing(matrixOf(carry(moved(30, 0.6, 0), spinState.coherent(30, 0, 0))));
+  near(x, 0, 1e-12);
+  near(y, -sin(0.6), 1e-10);
+  near(z, cos(0.6), 1e-10);
+});
+
+test("a run of pulses with motion and mixtures is one Kraus operator after the other", () => {
+  for (const start of [{}, { preparation: "mixed", mixed: 40, tilt: 60, azimuth: 35 }]) for (const shift of ["keep", "cancel"]) {
+    const p = given({ count: 4, amplitude: 1.5, phase: 0.4, sending: "train", shift, ...MOVES, ...start });
+    const run = new Pulses(p, { random: randomFrom(3) });
+    run.seek(5);
+    const f = run.frame();
+    let all = prepared(p);
+    const U = expH(4, p.tunnel, p.repulsion / 4);
+    f.record.forEach((r, k) => {
+      if (k) all = all.map((v) => applied(U, v));
+      const mean = momentsOf(chances(all)).mean;
+      near(r.before.mean, mean, 1e-7, `before pulse ${k + 1}`);
+      const K = [2, 1, 0, -1, -2].map((m) => { // ⟨y|α e^{iφm}⟩, with the mean light shift taken out if asked for
+        const [a, b] = [1.5 * cos(0.4 * m), 1.5 * sin(0.4 * m)];
+        const w = -sqrt(2) * a * r.reading + a * b - (shift === "cancel" ? 1.5 ** 2 * 0.4 * m : 0);
+        const size = PI ** -0.25 * exp(-((r.reading - sqrt(2) * b) ** 2) / 2);
+        return [size * cos(w), size * sin(w)];
+      });
+      all = all.map((v) => ({ re: v.re.map((x, i) => x * K[i][0] - v.im[i] * K[i][1]), im: v.re.map((x, i) => x * K[i][1] + v.im[i] * K[i][0]) }));
+      const by = 1 / sqrt(chances(all).reduce((a, b) => a + b, 0));
+      all = all.map((v) => ({ re: v.re.map((x) => x * by), im: v.im.map((x) => x * by) }));
+      near(r.mean, momentsOf(chances(all)).mean, 1e-7, `after pulse ${k + 1}`);
+      near(r.is.purity, purity(matrixOf(all)), 1e-7);
+    });
+  }
+});
+
+const middle = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1)).sort((a, b) => a - b)[n >> 1];
+test("with motion, exact pulses still come to the limit", () => {
+  for (const more of [{}, { efficiency: 0.6, preparation: "mixed", mixed: 50 }, { interaction: "across" }]) {
+    const off = [60, 960].map((pulses) => middle(9, (seed) => 1 - flowing({ rate: 1, tunnel: 6, repulsion: 3, motion: "on", ...more, pulses }, seed).frame().like));
+    assert.ok(off[1] < 2e-3 && off[0] / off[1] > 4, `${JSON.stringify(more)} ${off}`);
+  }
+});
+
+test("the limit with motion is the stochastic master equation with −i[H, ρ], step by step", () => {
+  const p = { count: 3, tilt: 70, azimuth: 40, efficiency: 0.7, angle: 60, rate: 0.5, pulses: 2000, ...MOVES };
+  const run = flowing(p);
+  const [u, back] = [run.u, run.back];
+  let { re, im } = matrixOf(run.first);
+  const m = [1.5, 0.5, -0.5, -1.5];
+  const H = Array.from({ length: 16 }, (_, i) => (i % 5 === 0 ? (p.repulsion / 3) * m[i / 5] ** 2 : abs(((i / 4) | 0) - (i % 4)) === 1 ? (p.tunnel / 2) * [0, sqrt(3), 2, sqrt(3)][max((i / 4) | 0, i % 4)] : 0) / 2000);
+  for (let s = 0; s < run.k; s++) {
+    const z = run.lines.current[s] / sqrt(2000);
+    const [nr, ni] = [new Float64Array(16), new Float64Array(16)];
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+      const [x, y] = [u[0] * (m[a] + m[b]), u[1] * (m[a] - m[b])];
+      const f = 1 - (back * (m[a] - m[b]) ** 2) / 2 + x * z + ((x * x - y * y) * (z * z - 1)) / 2;
+      const g = y * z + x * y * (z * z - 1);
+      const i = 4 * a + b;
+      nr[i] += re[i] * f - im[i] * g;
+      ni[i] += re[i] * g + im[i] * f;
+      for (let k = 0; k < 4; k++) { // −i(Hρ − ρH)
+        nr[i] += H[4 * a + k] * im[4 * k + b] - im[4 * a + k] * H[4 * k + b];
+        ni[i] -= H[4 * a + k] * re[4 * k + b] - re[4 * a + k] * H[4 * k + b];
+      }
+    }
+    const sum = nr[0] + nr[5] + nr[10] + nr[15];
+    [re, im] = [nr.map((v) => v / sum), ni.map((v) => v / sum)];
+  }
+  const z = re[0] * 1.5 + re[5] * 0.5 - re[10] * 0.5 - re[15] * 1.5;
+  near(run.lines.limit.at(-1), z, 4e-3);
+  near(purity(run.limit.rho), re.reduce((s, v, i) => s + v * v + im[i] ** 2, 0), 6e-3, "purity");
+});
+
+test("Kalman's filter for the whole spin is the one for a number while nothing moves, and follows many atoms that do", () => {
+  const still = flowing({ count: 30, rate: 1, pulses: 200, tilt: 60 });
+  const g = 2 * still.u[0];
+  let [middle, variance] = [15 * cos(PI / 3), (30 / 4) * sin(PI / 3) ** 2];
+  still.lines.current.forEach((c, k) => {
+    const v = 1 / (1 / variance + g * g);
+    middle = v * (middle / variance + (g * c) / sqrt(200));
+    variance = v;
+    near(still.lines.kalman[k], middle, 1e-8);
+    near(still.lines.kalmanSpread[k], sqrt(variance), 1e-8);
+  });
+  const run = flowing({ count: 100, tilt: 60, azimuth: 40, amplitude: 6, interaction: "push", angle: 45, rate: 0.02, pulses: 300, motion: "on", tunnel: 3, repulsion: 1 });
+  const told = pointing(run.frame() && matrixOf(run.limit.v)).map((v) => 50 * v);
+  const guess = new SpinFilter(matrixOf(run.limit.v), "z").mean; // the moments of a state are its own
+  told.forEach((v, i) => near(guess[i], v, 1e-9));
+  near(run.lines.kalman.at(-1), run.lines.limit.at(-1), 0.5);
+  near(run.lines.kalmanSpread.at(-1), run.lines.limitSpread.at(-1), 0.3);
+  const { mean: m, spread } = moments(matrixOf(spinState.coherent(8, 0, 0)));
+  near(m[2], 4, 1e-12);
+  near(spread[0][0], 2, 1e-12);
+  near(spread[1][1], 2, 1e-12);
+});
+
+test("estimates are as wide as the atoms and the light together, and their correlation with the atoms says how far a reading moves them", () => {
+  const p = given({ count: 40, amplitude: 1, phase: 0.05, sending: "train" });
+  const run = new Pulses(p, { random: randomFrom(1) });
+  run.seek(40);
+  const { record } = run.frame();
+  for (const [i, r] of record.entries()) {
+    const [V, s] = [r.before.spread ** 2, r.noise ** 2];
+    near(r.noise, 1 / (2 * 1 * 0.05), 1e-4);
+    near(r.width, sqrt(V + s), 0.03, "the variances add");
+    near(r.correlation, sqrt(V / (V + s)), 0.006, "correlation");
+    near(r.mean - r.before.mean, (V / (V + s)) * (r.guess - r.before.mean), 0.06, `pulse ${i + 1} moves the state by r²`);
+    near(r.spread ** 2, (1 - V / (V + s)) * V, 0.35, "and narrows it by as much");
+  }
+  assert.ok(record.at(-1).before.spread < 0.5 * record[0].before.spread, "the atoms get sharper");
+  assert.ok(record.at(-1).width > 0.95 * record[0].width, "the estimates hardly do");
+  assert.ok(record.at(-1).correlation < 0.55 * record[0].correlation);
+});
+
+test("the mean reading is √2 α sin φm, and past a quarter turn one reading fits several splits", () => {
+  const f = (more) => {
+    const run = new Pulses(given({ sending: "train", ...more }), { random: randomFrom(2) });
+    run.seek(1);
+    return run.frame();
+  };
+  const { curve, both, step, outcomes, chances: [law] } = f({ count: 16, phase: 0.4, amplitude: 2 });
+  for (const [m, v] of curve.line) near(v, 2 * sqrt(2) * sin(0.4 * m), 1e-9);
+  for (let i = 4; i < 13; i++) { // and it is the mean of the chances
+    let sum = 0;
+    outcomes.forEach((q, k) => (sum += q * both[i * outcomes.length + k]));
+    near((sum * step) / law[i], 2 * sqrt(2) * sin(0.4 * (8 - i)), 1e-4);
+  }
+  const fits = curve.solve(1.9).sort((a, b) => a - b);
+  assert.equal(fits.length, 2);
+  near(fits[0], Math.asin(1.9 / (2 * sqrt(2))) / 0.4, 1e-3);
+  near(fits[1], PI / 0.4 - fits[0], 1e-3);
+  assert.equal(curve.solve(3).length, 0);
+  assert.equal(f({ count: 16, phase: PI / 16 - 1e-3 }).curve.solve(1).length, 1, "none folds while φN < π");
+  const push = f({ count: 6, coupling: "push", angle: 60, phase: 0.3 });
+  for (const [m, v] of push.curve.line) near(v, push.line.mean + push.line.slope * m, 1e-6, "a push never bends");
+});
+
+test("a new strength can count from the next pulse on, and leaves the rest as it was", () => {
+  for (const runMode of ["pulses", "continuous"]) {
+    const [t, end, change] = runMode === "pulses" ? [3, 6, { phase: 0.5 }] : [0.4, 1, { rate: 12 }];
+    const start = { runMode, sending: "train", pulses: 200, applies: "next" };
+    const [a, b] = [start, start].map((p) => new Run(demo, p, { seed: 6 }));
+    const past = (run) => (runMode === "pulses" ? run.frame.record.slice(0, 3).flatMap((r) => [r.reading, r.mean, r.spread]) : ["current", "exact", "limit", "fit", "kalman"].flatMap((name) => [...run.frame.lines[name].slice(0, 80)]));
+    a.seek(t);
+    b.seek(t);
+    const was = past(a);
+    a.set(change);
+    assert.deepEqual(past(a), was, "nothing that is there changes");
+    if (runMode === "pulses") assert.equal(a.frame.waiting, true);
+    a.seek(end);
+    b.seek(end);
+    assert.deepEqual(past(a), was, "nor later on");
+    assert.notDeepEqual(a.readings, b.readings);
+    const there = a.readings;
+    a.seek(t);
+    a.seek(end);
+    near(apart(Object.values(there).map(Number), Object.values(a.readings).map(Number)), 0, 1e-9, "the way back and forth finds the same");
+    a.set({ applies: "replay" });
+    const all = new Run(demo, { ...start, ...change, applies: "replay" }, { seed: 6 });
+    all.seek(end);
+    assert.deepEqual(a.readings, all.readings, "and all pulses can go by it after all");
+  }
+  // Readings of two strengths count by how sharp they are
+  const run = new Run(demo, { sending: "train", applies: "next" }, { seed: 3 });
+  run.seek(2);
+  run.set({ phase: 0.45 });
+  run.seek(3);
+  const { record, fits } = run.frame;
+  const w = record.map((r) => r.noise ** -2);
+  near(w[2] / w[0], 9, 1e-5);
+  near(fits[2], record.reduce((s, r, i) => s + r.guess * w[i], 0) / (w[0] + w[1] + w[2]), 1e-12);
+  // The atoms' start is another run
+  run.set({ count: 20 });
+  assert.equal(run.frame.record.length, 3);
+  assert.ok(run.frame.record.every((r) => abs(r.noise - record[2].noise) < 1e-9));
+});
+
+test("a change of what is read halfway goes on from the same state", () => {
+  const run = new Run(demo, { runMode: "continuous", pulses: 200, applies: "next", rate: 1, tilt: 60 }, { seed: 2 });
+  run.seek(0.5);
+  const before = run.frame.spins.map((v) => [...v]);
+  run.set({ interaction: "across" });
+  run.frame.spins.forEach((v, i) => near(apart(v, before[i]), 0, 1e-9));
+  assert.equal(run.frame.axis, "x");
+  run.set({ motion: "on", tunnel: 5 });
+  run.frame.spins.forEach((v, i) => near(apart(v, before[i]), 0, 1e-9));
+  run.seek(1);
+  assert.ok(run.frame.like > 0.97, `${run.frame.like}`);
+});
+
+test("a pulse can be read at once", () => {
+  const run = new Run(demo, { flight: "instant" }, { seed: 4 });
+  const slow = new Run(demo, {}, { seed: 4 });
+  for (let i = 1; i < 4; i++) {
+    run.act("send");
+    assert.equal(run.frame.read, true);
+    assert.equal(run.frame.record.length, i);
+    assert.equal(run.t, run.end, "nothing is left to play");
+    slow.act("send");
+    slow.advance(1);
+  }
+  assert.deepEqual(run.frame.record.map((r) => r.reading), slow.frame.record.map((r) => r.reading));
+});
+
+test("a reading purifies on average, by what is learnt less what is lost", () => {
+  // E dTr ρ²/dt = 4ηκ Tr(ρ δJ ρ δJ) − (1 − η)κ Σ(m − m′)²|ρ|², over the two signs of dW for one short step
+  for (const efficiency of [1, 0.6, 0.2]) {
+    const p = given({ runMode: "continuous", count: 5, preparation: "mixed", mixed: 30, tilt: 70, rate: 1e-4, pulses: 4, efficiency, amplitude: 3 });
+    const run = new Current(p, { random: () => 0.5 });
+    const rho = matrixOf(prepared(p));
+    const m = [2.5, 1.5, 0.5, -0.5, -1.5, -2.5];
+    const { mean: middle } = momentsOf(chances(prepared(p)));
+    const kappa = run.back; // of one pulse
+    let told = 0;
+    const learnt = 4 * efficiency * kappa * m.reduce((t, x, a) => t + m.reduce((v, y, b) => v + (rho.re[6 * a + b] ** 2 + rho.im[6 * a + b] ** 2) * (x - middle) * (y - middle), 0), 0);
+    for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) told += (rho.re[6 * a + b] ** 2 + rho.im[6 * a + b] ** 2) * kappa * (4 * efficiency * (m[a] - middle) * (m[b] - middle) - (1 - efficiency) * (m[a] - m[b]) ** 2);
+    let sum = 0;
+    for (const s of [-1, 1]) {
+      const g = run.u[0];
+      const z = 2 * g * middle + s;
+      const next = rho.re.map((_, i) => { // the map of one step, by hand
+        const [a, b] = [(i / 6) | 0, i % 6];
+        return exp(g * (m[a] + m[b]) * z - g * g * (m[a] ** 2 + m[b] ** 2) - ((kappa - g * g) * (m[a] - m[b]) ** 2) / 2);
+      });
+      const tr = m.reduce((t, _, a) => t + rho.re[7 * a] * next[7 * a], 0);
+      sum += next.reduce((t, w, i) => t + (w / tr) ** 2 * (rho.re[i] ** 2 + rho.im[i] ** 2), 0) / 2;
+    }
+    near((sum - purity(rho)) / learnt, told / learnt, 2e-3 * max(1, abs(told / learnt)), `η = ${efficiency}`);
+  }
+  assert.ok(mean(12, (seed) => flowing({ preparation: "mixed", rate: 4, pulses: 60 }, seed).lines.purity.at(-1)) > 0.75);
+  assert.ok(flowing({ rate: 4, pulses: 60 }).lines.purity.every((v) => v === 1), "a pure state stays pure while all light is read");
+});
+
+test("nothing drawn over time leaves its box, unless the limits are fixed", () => {
+  for (const [name, preset] of Object.entries(demo.presets)) {
+    if (preset.runMode !== "continuous") continue;
+    for (const seed of [1, 2]) {
+      const run = new Run(demo, { ...preset, pulses: Math.min(preset.pulses, 400) }, { seed });
+      let last = null;
+      for (const t of [0.1, 0.5, 1]) {
+        run.seek(t);
+        const { course: [low, high], lines, k, most } = run.frame;
+        for (const line of ["exact", "limit", "kalman"]) assert.ok(lines[line].slice(0, k).every((v) => v >= low && v <= high), `${name}: ${line}`);
+        assert.ok(lines.fit[k - 1] >= low && lines.fit[k - 1] <= high || !Number.isFinite(lines.fit[k - 1]) || t < 1, `${name}: fit`);
+        assert.ok(lines.current.slice(0, k).every((v) => abs(v) <= most));
+        if (last) assert.ok(low <= last[0] + 1 && high >= last[1] - 1, "it only grows, up to a round number");
+        last = [low, high];
+      }
+    }
+  }
+});
+
+test("whatever was set before, a run that goes over all pulses again is a fresh one", () => {
+  const same_ = (a, b, words) => {
+    const [x, y] = [a, b].map((run) => Object.values(run.readings).concat(run.frame.record?.flatMap((r) => [r.reading, r.mean, r.is.purity]) ?? [...run.frame.lines.exact, ...run.frame.lines.kalman]));
+    assert.deepEqual(x, y, words);
+    assert.ok(x.every((v) => v === null || Number.isFinite(v)), words);
+  };
+  for (const preparation of ["spin", "mixed"]) for (const [from, to] of [[10, 20], [20, 10]]) { // the motion between pulses is kept for the next gap, but not for another number of atoms
+    const p = { sending: "train", motion: "on", tunnel: 0.3, preparation, applies: "replay" };
+    const [run, fresh] = [from, to].map((count) => new Run(demo, { ...p, count }, { seed: 5 }));
+    run.seek(2);
+    void run.frame;
+    run.set({ count: to });
+    fresh.seek(2);
+    same_(run, fresh, `${from} to ${to} atoms, ${preparation}`);
+  }
+  const luck = randomFrom(12);
+  const pick = (all) => all[Math.floor(luck() * all.length)];
+  const some = {
+    count: [3, 6, 9], preparation: ["spin", "mixed", "noon"], mixed: [40, 100], tilt: [40, 90], motion: ["on", "off"], tunnel: [0, 0.3, 1.1], repulsion: [0, -0.8, 2], course: ["held", "ramp"], tunnelEnd: [0, 1],
+    phase: [0.1, 0.4], rate: [0.5, 3], pulses: [20, 50], probe: ["coherent", "squeezed"], coupling: ["phase", "push", "across"], interaction: ["phase", "push", "across"], shift: ["keep", "cancel"], angle: [45, 90], efficiency: [0.6, 1],
+    applies: ["replay", "next"],
+  };
+  for (const runMode of ["pulses", "continuous"]) {
+    const run = new Run(demo, { runMode, sending: "train", count: 6, pulses: 20 }, { seed: 9 });
+    for (let i = 0; i < 40; i++) {
+      run.set(Object.fromEntries(Array.from({ length: 2 }, () => pick(Object.keys(some))).map((name) => [name, pick(some[name])])));
+      run.seek(runMode === "pulses" ? pick([1, 3, 5]) : pick([0.3, 0.7, 1]));
+      void run.frame;
+      if (i % 4 !== 3) continue;
+      run.set({ applies: "replay" });
+      const fresh = new Run(demo, run.params, { seed: 9 });
+      fresh.seek(run.t);
+      same_(run, fresh, `after ${i + 1} changes: ${JSON.stringify(run.params)}`);
+    }
+  }
+});
+
+test("the words of a current: atoms that repulsion keeps on one side stay there, and a change after the end waits for the next run", () => {
+  const base = { runMode: "continuous", count: 60, amplitude: 4, rate: 0.001, pulses: 400, motion: "on" };
+  for (const [tilt, azimuth, tunnel, repulsion, stays] of [[45, 0, 12.5, 50, true], [45, 0, 12.5, 0, false], [45, 0, 12.5, 10, false], [45, 180, 6, 60, true], [45, 180, 12.5, 40, false], [60, 0, -12.5, -50, true], [90, 0, 12.5, 50, false], [45, 180, -12.5, 50, true]]) {
+    const run = new Run(demo, { ...base, tilt, azimuth, tunnel, repulsion }, { seed: 3 });
+    run.seek(1);
+    const { lines } = run.frame;
+    const words = `${tilt}°, ${azimuth}°, Ω ${tunnel}, Nχ ${repulsion}`;
+    assert.equal(/one side/.test(demo.tell(run.frame, run.params).story), stays, words);
+    const least = Math.min(...lines.exact);
+    assert.ok(stays ? least > 0 : least < 1.5, `${words}: down to ${least}`);
+  }
+  const run = new Run(demo, { ...base, applies: "next", preparation: "mixed", tunnel: 5, repulsion: 40, pulses: 50, rate: 1 }, { seed: 3 });
+  run.seek(0.5);
+  assert.doesNotMatch(demo.tell(run.frame, run.params).story, /one side/, "a mixture starts on no side");
+  run.set({ tunnel: 10 });
+  assert.equal(run.frame.waiting, false);
+  run.seek(1);
+  run.set({ tunnel: 20 });
+  assert.match(demo.tell(run.frame, run.params).story, /Start again/);
+  run.set({ tunnel: 10 });
+  assert.equal(run.frame.waiting, false, "taken back");
+});
+
+test("only a spin that the motion changes is said to change: Jz by tunnelling, Jx by repulsion", () => {
+  for (const runMode of ["pulses", "continuous"]) for (const [reads, coupling, word] of [["Jz", "phase", "tunnel"], ["Jx", "across", "repel"]]) for (const [tunnel, repulsion] of [[0.3, 0], [0, 0.65]]) {
+    const run = new Run(demo, { ...START, runMode, sending: "train", coupling, interaction: coupling, tilt: 60, amplitude: 4, rate: 0.5, pulses: 400, motion: "on", tunnel, repulsion }, { seed: 5 });
+    run.seek(runMode === "pulses" ? 3 : 1);
+    const { frame, params } = run;
+    const { story, rows } = demo.tell(frame, params);
+    const changes = Boolean(reads === "Jz" ? tunnel : repulsion);
+    const words = `${runMode}, ${reads}, Ω ${tunnel}, Nχ ${repulsion}: ${story}`;
+    assert.equal(frame.axis, reads === "Jx" ? "x" : "z", words);
+    assert.equal(frame.moves, changes, words);
+    assert.equal(rows.some(([name]) => name === "Linear fit"), !changes, words);
+    if (changes) assert.match(story, new RegExp(`atoms ${word}.*${reads}`), words);
+    else assert.doesNotMatch(story, /atoms (tunnel|repel)/, words);
+  }
+});
+
+test("atoms are said to stay on one side only under one H from the start on, and where the run did", () => {
+  const base = { runMode: "continuous", preparation: "spin", count: 20, tilt: 45, azimuth: 0, amplitude: 4, rate: 0.001, pulses: 400, motion: "on", tunnel: 12.5, repulsion: 50 };
+  const said = (run) => demo.tell(run.frame, run.params).story;
+  const held = new Run(demo, base, { seed: 3 });
+  held.seek(1);
+  assert.ok(Math.min(...held.frame.lines.exact) > 0);
+  assert.match(said(held), /one side/, "held");
+  const ramp = new Run(demo, { ...base, repulsion: 0, course: "ramp", tunnelEnd: 12.5, repulsionEnd: 50 }, { seed: 3 });
+  ramp.seek(1);
+  assert.ok(Math.min(...ramp.frame.lines.exact) < 0, "the ramp lets them over");
+  assert.doesNotMatch(said(ramp), /one side/, "ramp");
+  const turned = new Run(demo, { ...base, repulsion: 0, applies: "next" }, { seed: 3 });
+  turned.seek(0.5);
+  turned.set({ repulsion: 50 });
+  turned.seek(1);
+  assert.equal(turned.frame.motion.chi * 20, 50);
+  assert.doesNotMatch(said(turned), /one side/, "switched on later");
+  let crossed = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const watched = new Run(demo, { ...base, count: 10, rate: 1, pulses: 1000 }, { seed });
+    watched.seek(1);
+    if (Math.min(...watched.frame.lines.exact) > 0) continue;
+    crossed++;
+    assert.doesNotMatch(said(watched), /one side/, `watched closely, seed ${seed}`);
+  }
+  assert.ok(crossed, "watching closely lets some over");
 });

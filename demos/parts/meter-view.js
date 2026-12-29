@@ -2,6 +2,7 @@
 // readings side by side: pulse by pulse, and in the continuous limit.
 
 import { frame as box, math, ticks, wide } from "./meter-axes.js";
+import { roomy } from "./meter-run.js";
 import { css } from "../kit/colour.js";
 import { disc, pixels, polyline } from "../kit/draw.js";
 import { Globe } from "../kit/globe.js";
@@ -93,12 +94,15 @@ function spin(c, theme, it, v, from = null) {
   }
   disc(c, ...end, 4.2, theme.strong, theme.paper, 1.5);
 }
-function lightMap(c, { theme, keep }, map, points, reach, [x, y, side], size, bare) {
+function lightMap(c, { theme, keep }, map, points, own, reach, [x, y, side], size, bare) {
   const table = shades(theme);
-  pixels(c, { width: points, height: points, at: [x, y, side, side], keep, key: `${theme.name}`, fill: (out) => {
+  const from = Array.from({ length: points }, (_, i) => round(((2 * i) / (points - 1) - 1) * (reach / own) * ((points - 1) / 2) + (points - 1) / 2)); // which of the map's own stands there
+  pixels(c, { width: points, height: points, at: [x, y, side, side], keep, key: `${theme.name} ${reach}`, fill: (out) => {
     for (let i = 0; i < points; i++) {
       for (let j = 0; j < points; j++) {
-        const at = (round(min(max(map[(points - 1 - i) * points + j] * PI, -1), 1) * SHADES) + SHADES) * 3;
+        const [b, a] = [from[points - 1 - i], from[j]];
+        const value = a < 0 || b < 0 || a >= points || b >= points ? 0 : map[b * points + a];
+        const at = (round(min(max(value * PI, -1), 1) * SHADES) + SHADES) * 3;
         const q = 4 * (i * points + j);
         out[q] = table[at];
         out[q + 1] = table[at + 1];
@@ -139,6 +143,21 @@ function key(c, theme, list, x, y, size, most = Infinity) {
     at = math(c, what, at + 1.75 * size, y, size, theme.ink) + 0.9 * size;
   }
 }
+/** Dashed lines where an axis is zero, for as much of a box as is there. */
+function zero(c, theme, [x, y, w, h], { bottom, left }) {
+  const [a, b] = [bottom, left].map((one) => (one && one[0] < 0 && one[1] > 0 ? -one[0] / (one[1] - one[0]) : null));
+  const colour = theme.veil(0.45);
+  if (a !== null) polyline(c, [[x + a * w, y], [x + a * w, y + h]], colour, 1, [4, 4]);
+  if (b !== null) polyline(c, [[x, y + (1 - b) * h], [x + w, y + (1 - b) * h]], colour, 1, [4, 4]);
+}
+/** The limits of each axis: as far as there is something to show, or what a hand has set. */
+function limits(f, p) {
+  if (p.axes !== "fixed") return f;
+  const [low, high] = [min(p.jLow, p.jHigh), max(p.jLow, p.jHigh, min(p.jLow, p.jHigh) + 1)];
+  const counts = f.mode === "pulses" && f.used.detector === "count";
+  const own = { low: low - 0.5, high: high + 0.5, from: counts ? -0.5 : -p.yReach, to: counts ? round(p.yReach) + 0.5 : p.yReach, near: [low, high] };
+  return { ...f, window: own, course: [low, high], fixed: { y: p.yReach, current: p.currentReach, chance: p.chanceTop } };
+}
 /** Draws in a box only. */
 function inside(c, [x, y, w, h], draw) {
   c.save();
@@ -151,7 +170,8 @@ function inside(c, [x, y, w, h], draw) {
 
 // --- where everything goes ----------------------------------------------------------------------------------------------------------------
 export function draw(c, state) {
-  const { w, h, room = 0, head = 0, frame: f } = state;
+  const { w, h, room = 0, head = 0, params } = state;
+  const f = limits(state.frame, params);
   const top = head ? head + 6 : 8;
   const area = [0, top, w, h - top - (room ? room + 6 : 6)];
   const broad = w > 1.12 * area[3];
@@ -160,7 +180,7 @@ export function draw(c, state) {
   const left = broad ? round(w * 0.6) : w;
   const up = broad ? H : H * (f.mode === "pulses" ? 0.565 : 0.6);
   const charts = broad ? [left + 6, y, w - left - 12, H] : [4, y + up + 4, w - 8, H - up - 4];
-  (f.mode === "pulses" ? pulses : current)(c, { ...state, size, broad }, [x + 6, y, left - 12, up], charts);
+  (f.mode === "pulses" ? pulses : current)(c, { ...state, frame: f, params: { ...params, ...f.used, axes: params.axes }, size, broad }, [x + 6, y, left - 12, up], charts);
 }
 
 // --- one pulse ----------------------------------------------------------------------------------------------------------------------------
@@ -199,7 +219,7 @@ function pulses(c, state, [x, y, w, h], charts) {
     else math(c, words.slice(0, 5), mid, y + size * 2.4, size, theme.ink, 0.5);
     const globe = ball(c, state, f, i, at, r, size, true);
     spin(c, theme, globe, f.spins[i], i === 2 ? f.spins[0] : null);
-    if (i < 2) lightMap(c, { theme, keep: mapKeep(keep, i, f.maps[i]) }, f.maps[i], f.points, f.reach, box_, size * 0.88, false);
+    if (i < 2) lightMap(c, { theme, keep: mapKeep(keep, i, f.maps[i]) }, f.maps[i], f.points, f.reach, f.fixed?.y ?? f.reach, box_, size * 0.88, false);
     else readLight(c, state, box_, size * 0.88);
   });
   signs(c, theme, x + w / 2, y + caption + 2 * r + 1.5 * size + side + 2.45 * size, size * 0.9);
@@ -207,12 +227,13 @@ function pulses(c, state, [x, y, w, h], charts) {
   const [a, b, cw, ch] = charts;
   if (broad) {
     joint(c, state, [a, b, cw, ch * 0.6]);
-    course(c, state, [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]);
+    lower(c, state, [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]);
   } else {
     joint(c, state, [a, b, cw * 0.56, ch]);
-    course(c, state, [a + cw * 0.56, b, cw * 0.44, ch]);
+    lower(c, state, [a + cw * 0.56, b, cw * 0.44, ch]);
   }
 }
+const lower = (c, state, where) => ({ course, estimate: circle, widths })[state.params.panel](c, state, where);
 function mapKeep(keep, i, map) {
   const own = keep[`map ${i}`];
   return own?.map === map ? own.pixels : (keep[`map ${i}`] = { map, pixels: {} }).pixels;
@@ -220,7 +241,7 @@ function mapKeep(keep, i, map) {
 /** The light once it has been read: |y⟩ is a line, sharp in y and anywhere in x. A photon count leaves a ring. */
 function readLight(c, { frame: f, params: p, theme }, [x, y, side], size) {
   const { value, ket } = names(p);
-  const { reach } = f;
+  const reach = f.fixed?.y ?? f.reach;
   const mid = [x + side / 2, y + side / 2];
   const by = side / (2 * reach);
   const q = f.last.reading;
@@ -347,7 +368,7 @@ function joint(c, state, [x, y, w, h]) {
   const { state: blue, reading } = inks(theme);
   const { value, law } = names(p);
   const small = w < 260;
-  const [l, r, t, b] = small ? [2.5 * size, 2.6 * size, 3.1 * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
+  const [l, r, t, b] = small ? [3.1 * size, 2.6 * size, 3.1 * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
   const main = [x + l, y + t, w - l - r, h - t - b];
   const { low, high, from, to } = f.window;
   const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
@@ -369,35 +390,41 @@ function joint(c, state, [x, y, w, h]) {
     for (let k = 0; k < cols; k++) for (const i of at) top = max(top, value_(round(j - (low + 0.5 + k)), i));
     columns(out, theme, cols, points, grain, (k, i) => min((value_(round(j - (low + 0.5 + k)), at[i]) / (top || 1)) ** 0.7, 1));
   } });
-  if (f.line) inside(c, main, () => polyline(c, [low, high].map((m) => [X(m), Y(f.line.mean + f.line.slope * m)]), reading, 1.6, [6, 4]));
+  zero(c, theme, main, { bottom: [low, high], left: [from, to] });
   const q = f.last?.reading;
-  if (f.read) polyline(c, [[main[0], Y(q)], [main[0] + main[2] + r - 4, Y(q)]], reading, 2.2);
+  if (f.line) inside(c, main, () => {
+    if (f.curve) polyline(c, f.curve.line.map(([m, v]) => [X(m), Y(v)]), reading, 1.1);
+    polyline(c, [low, high].map((m) => [X(m), Y(f.line.mean + f.line.slope * m)]), reading, 1.6, [6, 4]);
+  });
+  if (f.read) inside(c, [main[0], main[1], main[2] + r - 4, main[3]], () => polyline(c, [[main[0], Y(q)], [main[0] + main[2] + r - 4, Y(q)]], reading, 2.2));
+  if (f.read && f.line && f.curve) inside(c, main, () => f.curve.solve(q).forEach((m) => disc(c, X(m), Y(q), 4.2, null, reading, 1.6)));
   const J = f.axis === "x" ? "Jx" : "Jz";
   box(c, theme, main, { size, bottom: { from: low, to: high, name: J, whole: Number.isInteger(j), ticks: marks(low, high, main[2] / (small ? 40 : 52), j) }, left: { from, to, name: value, whole: value === "n" } });
   // its shadow to the right: the chance of each reading
   const beside = [main[0] + main[2] + 5, main[1], r - 11, main[3]];
-  const top = max(...f.density);
+  const top = f.fixed?.chance ?? max(...f.density);
   const curve = [];
   for (let i = 0; i < long; i++) {
     const v = f.outcomes[i];
     if (v < from || v > to) continue;
-    curve.push([beside[0] + (beside[2] * 0.94 * f.density[i]) / top, Y(v)]);
+    curve.push([beside[0] + beside[2] * min((0.94 * f.density[i]) / top, 1), Y(v)]);
   }
   if (value === "n") for (const [a, yy] of curve) polyline(c, [[beside[0], yy], [a, yy]], blue, 3);
   else polyline(c, curve, blue, 2.2);
   polyline(c, [[beside[0], main[1]], [beside[0], main[1] + main[3]]], theme.rule, 1);
-  if (f.read) disc(c, beside[0] + (beside[2] * 0.94 * f.density[f.outcome]) / top, Y(q), 3.6, reading);
+  if (f.read && q >= from && q <= to) disc(c, beside[0] + beside[2] * min((0.94 * f.density[f.outcome]) / top, 1), Y(q), 3.6, reading);
   math(c, law, beside[0] + beside[2] / 2, main[1] + main[3] + 1.15 * size, size, theme.ink, 0.5);
   // and the one above: how the atoms are split, before the reading and after it
   const over = [main[0], y + (small ? 1.2 : 1.5) * size, main[2], t - (small ? 1.6 : 2) * size];
   const [was, is] = f.chances;
   const bar = main[2] / (high - low);
   const bars = (law_, paint) => {
-    const most = max(...law_);
+    const most = f.fixed?.chance ?? max(...law_);
     for (let m = 0; m <= p.count; m++) {
       const v = j - m;
       if (v < low || v > high || law_[m] < 1e-4 * most) continue;
-      paint(X(v) - bar * 0.4, over[1] + over[3] * (1 - (0.94 * law_[m]) / most), bar * 0.8, (0.94 * over[3] * law_[m]) / most);
+      const high_ = over[3] * min((0.94 * law_[m]) / most, 1);
+      paint(X(v) - bar * 0.4, over[1] + over[3] - high_, bar * 0.8, high_);
     }
   };
   c.fillStyle = theme.rule;
@@ -410,11 +437,11 @@ function joint(c, state, [x, y, w, h]) {
     const points_ = [];
     for (let i = 0; i < long; i++) {
       const m = (f.outcomes[i] - f.line.mean) / f.line.slope;
-      if (m >= low && m <= high) points_.push([X(m), over[1] + over[3] * (1 - (0.94 * f.density[i]) / top)]);
+      if (m >= low && m <= high) points_.push([X(m), over[1] + over[3] * (1 - min((0.94 * f.density[i]) / top, 1))]);
     }
     if (points_.length > 1) polyline(c, points_, reading, 1.8, [6, 4]);
     const guess = f.read ? (q - f.line.mean) / f.line.slope : NaN;
-    if (guess >= low && guess <= high) {
+    if (guess >= low && guess <= high && q >= from && q <= to) {
       polyline(c, [[X(guess), over[1]], [X(guess), Y(q)]], reading, 1.2, [2, 3]);
       disc(c, X(guess), Y(q), 3.6, reading);
     }
@@ -425,8 +452,8 @@ function joint(c, state, [x, y, w, h]) {
   else {
     math(c, law2, main[0] - 0.5 * size, over[1] + over[3] * 0.6, size, theme.ink, 1);
     const at = main[0] + main[2] + 0.5 * size;
-    const list = [["before", theme.rule, [], 7], ["after", blue, [], 7], ...(f.line ? [["estimate", reading, [5, 3]]] : [])];
-    list.forEach((it, i) => key(c, theme, [it], at, over[1] + size * (0.9 + 1.35 * i), size * 0.86));
+    const list = [["before", theme.rule, [], 7], ["after", blue, [], 7], ...(f.line ? [["estimate", reading, [5, 3]]] : []), ...(f.line && f.curve ? [["curve", reading, [], 1.1]] : [])];
+    list.forEach((it, i) => key(c, theme, [it], at, over[1] + size * (0.9 + 1.35 * i), size * 0.86, x + w + size));
   }
 }
 /** Ticks at values that m can have. */
@@ -440,32 +467,45 @@ function marks(low, high, most, j) {
   return { step: off ? 0.1 : t.step, major: (off ? each.filter((v, i) => i % max(1, t.step) === 0) : t.major).filter(on), minor: each };
 }
 
-/** Pulse after pulse: what was read, and what is known. */
-function course(c, state, [x, y, w, h]) {
-  const { frame: f, params: p, theme, size } = state;
-  const { state: blue, reading } = inks(theme);
-  const { value } = names(p);
+/** Two or three boxes over each other that share the axis of pulses. */
+function rows(c, { frame: f, theme, size }, [x, y, w, h], count) {
   const small = w < 260;
   const l = (small ? 2.9 : 3.6) * size;
   const n = f.record.length;
   const [r, t, gap, b] = [0.9 * size, 1.55 * size, 0.7 * size, 2.7 * size];
-  const high = (h - t - gap - b) / 2;
-  const upper = [x + l, y + t, w - l - r, high];
-  const lower = [x + l, y + t + high + gap, w - l - r, high];
-  const J = f.axis === "x" ? "<Jx>" : "<Jz>";
-  const last = max(n, 2);
-  const X = (i) => upper[0] + (upper[2] * (n > 1 ? i : 0.5 * (n === 1))) / max(last - 1, 1);
+  const high = (h - t - (count - 1) * gap - b) / count;
+  const boxes = Array.from({ length: count }, (_, i) => [x + l, y + t + i * (high + gap), w - l - r, high]);
+  const X = (i) => x + l + (boxes[0][2] * (i + 0.5)) / max(n, 1); // half a pulse of room at each end, so that the last reading can be seen
+  const along = n > 1 ? { from: 0.5, to: n + 0.5, whole: true } : { from: 0.5, to: 1.5, ticks: { step: 1, major: n ? [1] : [], minor: [] } };
+  const at = ([, top, , tall], [low, up]) => (v) => top + tall * (1 - (v - low) / (up - low));
+  const done = (i, left) => box(c, theme, boxes[i], { size, bottom: { ...along, ...(i < count - 1 ? { bare: true } : { name: "pulse" }) }, left });
+  if (n > 1) for (const k of f.changes) if (k) for (const [, top, , tall] of boxes) polyline(c, [[X(k - 0.5), top], [X(k - 0.5), top + tall]], theme.veil(0.35), 1, [1, 3]);
+  if (!n) math(c, "waits", x + l + boxes[0][2] / 2, boxes[0][1] + high / 2 + 0.3 * size, size, theme.bar, 0.5);
+  return { n, boxes, X, at, done, dot: n > 20 ? 2 : 3.2, edge: x + w };
+}
+/** Points joined by a line, or alone. */
+function dotted(c, points, colour, r, width = 2.2, dash = []) {
+  const there = points.filter(([, b]) => Number.isFinite(b));
+  if (there.length > 1) polyline(c, there, colour, width, dash);
+  if (r) for (const d of there) disc(c, ...d, r, colour);
+}
+/** Pulse after pulse: what was read, and what is known. */
+function course(c, state, where) {
+  const { frame: f, theme, size, params: p } = state;
+  const { state: blue, reading, kalman } = inks(theme);
+  const { value } = names(p);
+  const mixed = f.start < 1 - 1e-9;
+  const { n, boxes, X, at, done, dot, edge } = rows(c, state, where, mixed ? 3 : 2);
   const { from, to, near: [low, top] } = f.window;
-  const along = n > 1 ? { from: 1, to: last, whole: true } : { from: 0.5, to: 1.5, ticks: { step: 1, major: n ? [1] : [], minor: [] } };
-  const P = (q) => upper[1] + high * (1 - (q - from) / (to - from));
-  const Q = (m) => lower[1] + high * (1 - (m - low) / (top - low));
+  const P = at(boxes[0], [from, to]);
+  const Q = at(boxes[1], [low, top]);
+  if (n) zero(c, theme, boxes[0], { left: [from, to] }); // else there are words
+  zero(c, theme, boxes[1], { left: [low, top] });
   if (n) {
-    inside(c, [x, y, w, h], () => {
-      const dots = f.record.map((v, i) => [X(i), P(v.reading)]);
-      if (n > 1) polyline(c, dots, reading, 1.2);
-      for (const d of dots) disc(c, ...d, n > 20 ? 2.2 : 3.4, reading);
-    });
-    inside(c, lower, () => {
+    // Only readings of the same thing stand on one axis
+    const same = f.record.map((v, i) => [X(i), v.counts === f.here.counts && v.angle === f.here.angle && v.axis === f.axis ? P(v.reading) : NaN]);
+    inside(c, boxes[0], () => dotted(c, same, reading, n > 20 ? 2.2 : 3.4, 1.2));
+    inside(c, boxes[1], () => {
       const on = f.record.map((v, i) => [X(i), v]);
       c.beginPath();
       on.forEach(([a, v], i) => c[i ? "lineTo" : "moveTo"](a, Q(v.mean + v.spread)));
@@ -476,18 +516,94 @@ function course(c, state, [x, y, w, h]) {
       c.fillStyle = blue;
       if (n > 1) c.fill();
       c.globalAlpha = was;
-      if (f.fits && n > 1) polyline(c, f.fits.map((v, i) => [X(i), Q(v)]), reading, 1.8, [6, 4]);
-      if (n > 1) polyline(c, on.map(([a, v]) => [a, Q(v.mean)]), blue, 2.4);
-      for (const [a, v] of on) disc(c, a, Q(v.mean), n > 20 ? 2 : 3.2, blue);
+      if (f.fits && n > 1) {
+        if (f.moves) for (const [i, v] of f.fits.entries()) disc(c, X(i), Q(v), dot, null, reading, 1.4);
+        else dotted(c, f.fits.map((v, i) => [X(i), Q(v)]), reading, 0, 1.8, [6, 4]);
+      }
+      const line = on.flatMap(([a, v], i) => [...(f.paths[i] && i ? f.paths[i].slice(1).map((m, k, all) => [X(i - 1 + (k + 1) / all.length), Q(m)]) : []), [a, Q(v.mean)]]);
+      if (n > 1) polyline(c, line, blue, 2.4);
+      for (const [a, v] of on) disc(c, a, Q(v.mean), dot, blue);
       if (n === 1) {
         const [a, v] = on[0];
         polyline(c, [[a, Q(v.mean - v.spread)], [a, Q(v.mean + v.spread)]], blue, 2);
       }
     });
-  } else math(c, "waits", upper[0] + upper[2] / 2, upper[1] + high / 2 + 0.3 * size, size, theme.bar, 0.5);
-  box(c, theme, upper, { size, bottom: { ...along, bare: true }, left: { from, to, name: value, whole: value === "n" } });
-  box(c, theme, lower, { size, bottom: { ...along, name: "pulse" }, left: { from: low, to: top, name: J, whole: true } });
-  key(c, theme, [["state", blue], ...(f.fits ? [["fit", reading, [6, 4], 1.8]] : [])], upper[0], y + size, size * 0.9, x + w);
+    if (mixed) inside(c, boxes[2], () => dotted(c, f.record.map((v, i) => [X(i), at(boxes[2], [0, 1.04])(v.is.purity)]), kalman, dot));
+  }
+  done(0, { from, to, name: value, whole: value === "n" });
+  done(1, { from: low, to: top, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: top - low > 3 });
+  if (mixed) done(2, { from: 0, to: 1.04, name: "purity" });
+  key(c, theme, [["state", blue], ...(f.fits ? [f.moves ? ["alone", reading, [1, 3], 3] : ["fit", reading, [6, 4], 1.8]] : [])], boxes[0][0], where[1] + size, size * 0.9, edge);
+}
+/** How wide the atoms and the estimates from the light are, pulse after pulse, and how much the two have to do with each other. */
+function widths(c, state, where) {
+  const { frame: f, theme, size } = state;
+  const { state: blue, reading } = inks(theme);
+  const { n, boxes, X, at, done, dot, edge } = rows(c, state, where, 2);
+  const on = f.record.map((v) => (v.line && v.axis === f.axis ? v : { ...v, width: NaN, noise: NaN, correlation: NaN }));
+  const top = f.fixed ? (f.window.near[1] - f.window.near[0]) / 2 : 1.12 * max(...f.record.flatMap((v) => [v.before.spread, v.width, v.noise].filter(Number.isFinite)), 0.5);
+  const Y = at(boxes[0], [0, top]);
+  const Z = at(boxes[1], [-0.04, 1.04]);
+  if (n) {
+    inside(c, boxes[0], () => {
+      dotted(c, on.map((v, i) => [X(i), Y(v.noise)]), reading, 0, 1.6, [6, 4]);
+      dotted(c, on.map((v, i) => [X(i), Y(v.width)]), reading, dot);
+      dotted(c, on.map((v, i) => [X(i), Y(v.before.spread)]), blue, dot);
+    });
+    inside(c, boxes[1], () => dotted(c, on.map((v, i) => [X(i), Z(abs(v.correlation))]), theme.strong, dot, 1.8));
+  }
+  done(0, { from: 0, to: top, name: "width" });
+  done(1, { from: -0.04, to: 1.04, name: f.axis === "x" ? "corrx" : "corrz" });
+  key(c, theme, [["dJ0", reading], [f.axis === "x" ? "dJx" : "dJz", blue], ["light alone", reading, [6, 4], 1.6]], boxes[0][0], where[1] + size, size * 0.9, edge);
+}
+/** From the reading to an estimate: where the light has gone for each m, the line of all light with this reading, and which m that fits. */
+function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
+  const { state: blue, reading } = inks(theme);
+  if (!f.curve) return math(c, "none", x + w / 2, y + h / 2, size, theme.bar, 0.5);
+  const { value } = names(p);
+  const beside = w > 300;
+  const brief = !beside && h - 14.2 * size < 0.7 * (w - 4 * size); // the numbers without the formulas
+  const side = beside ? min(w * 0.52, h - 3.4 * size) : min(w - 4 * size, h - (brief ? 9.4 : 14.2) * size);
+  const main = [x + 3 * size, y + 0.7 * size, side, side];
+  const far = f.fixed?.y ?? Math.ceil(max(...f.curve.middles.map(([a, b]) => Math.hypot(a, b))) + 1.6);
+  const X = (v) => main[0] + (side * (v + far)) / (2 * far);
+  const Y = (v) => main[1] + (side * (far - v)) / (2 * far);
+  const [law] = f.chances;
+  const top = max(...law);
+  zero(c, theme, main, { bottom: [-far, far], left: [-far, far] });
+  inside(c, main, () => {
+    const was = c.globalAlpha;
+    const by = side / (2 * far);
+    f.curve.middles.forEach(([a, b], m) => { // each as wide as the vacuum's noise, and as strong as it has chance
+      c.globalAlpha = was * 0.3 * (law[m] / top);
+      if (law[m] > 0.01 * top) disc(c, X(a), Y(b), by * Math.SQRT1_2, blue);
+    });
+    c.globalAlpha = was;
+    f.curve.middles.forEach(([a, b], m) => disc(c, X(a), Y(b), law[m] > 0.01 * top ? 2.4 : 1.3, law[m] > 0.01 * top ? blue : theme.bar));
+    if (!f.read) return;
+    const q = f.last.reading;
+    const [cos, sin] = [Math.cos(f.here.angle), Math.sin(f.here.angle)];
+    const at = (s) => [X(q * cos - s * sin), Y(q * sin + s * cos)];
+    polyline(c, [at(-3 * far), at(3 * far)], reading, 2.2);
+  });
+  const t = ticks(-far, far, side < 140 ? 2 : 4);
+  box(c, theme, main, { size, bottom: { from: -far, to: far, ticks: t, name: "x" }, left: { from: -far, to: far, ticks: t, name: "y" } });
+  // and the steps in numbers
+  const [a, from] = beside ? [main[0] + side + 1.4 * size, main[1] + 1.2 * size] : [x + 0.6 * size, main[1] + side + 4.2 * size];
+  const line = (brief ? 1.7 : 1.95) * size;
+  const plain_ = p.probe === "coherent" && p.coupling !== "push" && value === "y";
+  const say = (k, what, colour = theme.ink) => math(c, what, a, from + k * line, size, colour);
+  if (!f.line) return;
+  if (f.read) say(0, [value, " ", "=", " ", number(f.last.reading)], reading);
+  if (!brief) say(beside ? 1.25 : 1, plain_ ? "J0=" : "J0:");
+  if (!f.read) return;
+  const { guess, noise } = f.here;
+  const digits = max(abs(guess), noise) >= 9.95 ? 1 : 2;
+  say(brief ? 1 : 2.4, ["J0", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
+  const all = f.curve.solve(f.last.reading).sort((u, v) => abs(u - guess) - abs(v - guess));
+  if (!all.length) return say(brief ? 2 : 3.5, "nothing fits", theme.soft);
+  if (!brief) say(3.5, value === "y" ? "bent y" : "bent");
+  say(brief ? 2 : 4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);
 }
 
 // --- a current ----------------------------------------------------------------------------------------------------------------------------
@@ -510,9 +626,11 @@ function current(c, state, [x, y, w, h], charts) {
   const [a, b, cw, ch] = charts;
   // They share the axis of time, so only the lower one has its numbers. Both boxes come out as high as each other.
   const [over, below] = [(broad ? 3.2 : 1.6) * size + 0.5 * size, 4.3 * size];
-  const high = (ch - over - below) / 2;
+  const third = f.pure ? 0 : 0.42; // of the others' height, for the purity
+  const high = (ch - over - below - (third ? 0.7 * size : 0)) / (2 + third);
   photocurrent(c, state, [a, b, cw, over + high]);
-  estimates(c, state, [a, b + over + high, cw, below + high]);
+  estimates(c, state, [a, b + over + high, cw, below + high], Boolean(third));
+  if (third) pureness(c, state, [a + 4.1 * size, b + over + 2 * high + 2.3 * size, cw - 5 * size, third * high]);
 }
 /** One pulse alone: what it reads for each m, against the straight line and the even noise that the limit takes for granted. */
 function response(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
@@ -524,13 +642,13 @@ function response(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
   const J = f.axis === "x" ? "Jx" : "Jz";
   const long = f.outcomes.length;
   const j = p.count / 2;
-  const own = keep.response?.law === f.law ? keep.response : (keep.response = { law: f.law, pixels: {}, reach: reachOf(f, j, long) });
-  const { reach } = own;
+  const own = keep.response?.law === f.law && keep.response.low === low && keep.response.high === high ? keep.response : (keep.response = { law: f.law, low, high, pixels: {}, reach: reachOf(f, j, long) });
+  const reach = f.fixed?.y ?? own.reach;
   const step = f.outcomes[1] - f.outcomes[0];
   const cols = round(high - low);
   const points = 120;
   const grain = [cols < 45 ? 10 : 1, 1];
-  pixels(c, { width: cols * grain[0], height: points, at: main, keep: own.pixels, key: `${theme.name} ${low} ${high}`, fill: (out) => {
+  pixels(c, { width: cols * grain[0], height: points, at: main, keep: own.pixels, key: `${theme.name} ${low} ${high} ${reach}`, fill: (out) => {
     let top = 0;
     const at = (k, i) => {
       const m = round(j - (low + 0.5 + k));
@@ -538,12 +656,13 @@ function response(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
       return m < 0 || m > p.count || s < 0 || s >= long ? 0 : f.law[m * long + s];
     };
     for (let i = 0; i < points; i++) for (let k = 0; k < cols; k++) top = max(top, at(k, i));
-    columns(out, theme, cols, points, grain, (k, i) => min((at(k, i) / top) ** 0.8, 1));
+    columns(out, theme, cols, points, grain, (k, i) => min((at(k, i) / (top || 1)) ** 0.8, 1));
   } });
   const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
   const Y = (q) => main[1] + main[3] * (0.5 - q / (2 * reach));
   const mean = sqrt(p.efficiency) * f.weak.mean;
   const slope = 2 * f.u[0] * sqrt(f.variance);
+  zero(c, theme, main, { bottom: [low, high], left: [-reach, reach] });
   inside(c, main, () => {
     for (const s of [0, -1, 1]) polyline(c, [low, high].map((m) => [X(m), Y(mean + slope * m + s * sqrt(f.variance))]), reading, s ? 1.2 : 2, s ? [2, 3] : [6, 4]);
   });
@@ -571,8 +690,9 @@ function populations(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   const bar = main[2] / (high - low);
   const [exact, limit] = f.chances;
   // The box ends at the tallest that there has been since the start, by thirds of a power of two, so that it does not breathe with every step.
-  const tallest = max(...f.prior, ...exact, ...limit);
-  const top = min(2 ** (Math.ceil(Math.log2(tallest * 1.04) * 2) / 2), 1.04);
+  const guess = f.k ? f.lines.kalmanSpread[f.k - 1] : 0;
+  const tallest = max(...f.prior, ...exact, ...limit, guess > 1e-9 ? min(1 / (guess * sqrt(2 * PI)), 1) : 0);
+  const top = f.fixed?.chance ?? min(2 ** (Math.ceil(Math.log2(tallest * 1.04) * 2) / 2), 1.04);
   const Y = (v) => main[1] + main[3] * (1 - v / top);
   inside(c, main, () => {
     for (let m = 0; m <= p.count; m++) {
@@ -593,6 +713,7 @@ function populations(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
         polyline(c, curve, kalman, 2);
       }
     }
+    zero(c, theme, main, { bottom: [low, high] });
     for (let m = 0; m <= p.count; m++) if (limit[m] > top / 200) disc(c, X(j - m), Y(limit[m]), min(3, bar * 0.35), theme.strong, theme.paper, 1);
   });
   box(c, theme, main, { size, bottom: { from: low, to: high, name: f.axis === "x" ? "Jx" : "Jz", ticks: marks(low, high, main[2] / 46, j) }, left: { from: 0, to: top, name: f.axis === "x" ? "P(Jx)" : "P(Jz)" } });
@@ -621,11 +742,12 @@ function photocurrent(c, { frame: f, params: p, theme, size, broad }, [x, y, w, 
   const top = (broad ? 3.2 : 1.6) * size;
   const main = [x + 4.1 * size, y + top, w - 5 * size, h - top - 0.5 * size];
   const signal = 2 * abs(f.u[0]) * sqrt(n) * max(abs(f.window.low), abs(f.window.high));
-  const reach = signal + 3.2 * sqrt(n);
+  const reach = f.fixed?.current ?? roomy(0, max(signal + 3.2 * sqrt(n), 1.02 * f.most))[1];
   const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
   const Y = (v) => main[1] + main[3] * (0.5 - v / (2 * reach));
+  zero(c, theme, main, { left: [-reach, reach] });
+  changes(c, f, theme, main, X);
   inside(c, main, () => {
-    polyline(c, [[main[0], Y(0)], [main[0] + main[2], Y(0)]], theme.line, 1);
     const thin = run(lines.current, k, n, X, Y);
     const was = c.globalAlpha;
     c.globalAlpha = 0.5;
@@ -641,14 +763,32 @@ function photocurrent(c, { frame: f, params: p, theme, size, broad }, [x, y, w, 
   else math(c, law, main[0] + main[2], main[1] - 0.6 * size, size * 0.9, theme.ink, 1);
   key(c, theme, [["average", reading, [], 2.6], ["one", theme.soft, [], 1]], main[0], main[1] - 0.6 * size, size * 0.9, x + w);
 }
-function estimates(c, { frame: f, theme, size }, [x, y, w, h]) {
+/** Where a hand has changed a setting for the pulses from there on. */
+const changes = (c, f, theme, [, y, , h], X) => {
+  for (const k of f.changes) if (k > 0) polyline(c, [[X((k + 0.5) / f.pulses), y], [X((k + 0.5) / f.pulses), y + h]], theme.veil(0.35), 1, [1, 3]);
+};
+/** Tr ρ² over time. */
+function pureness(c, { frame: f, theme, size }, main) {
+  const { state: blue } = inks(theme);
+  const { pulses: n, k, lines } = f;
+  const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
+  changes(c, f, theme, main, X);
+  inside(c, main, () => {
+    const line = run(lines.purity, k, n, X, (v) => main[1] + main[3] * (1 - v / 1.04));
+    if (line.length > 1) polyline(c, line, blue, 2.4);
+  });
+  box(c, theme, main, { size, bottom: span(n), left: { from: 0, to: 1.04, name: "purity" } });
+}
+function estimates(c, { frame: f, theme, size }, [x, y, w, h], bare = false) {
   const { state: blue, reading, kalman } = inks(theme);
-  const { pulses: n, k, lines, window: { low, high } } = f;
+  const { pulses: n, k, lines, course: [low, high] } = f;
   const main = [x + 4.1 * size, y + 1.6 * size, w - 5 * size, h - 4.3 * size];
-  const list = [["state", blue, [], 2.8], ["limits", theme.strong, [2, 3], 1.5], ["fit", reading, [6, 4], 1.8], ["kalman", kalman, [], 1.8]];
+  const list = [["state", blue, [], 2.8], ["limits", theme.strong, [2, 3], 1.5], [f.moved ? "running" : "fit", reading, [6, 4], 1.8], ["kalman", kalman, [], 1.8]];
   const long = list.reduce((sum, [what]) => sum + 2.65 * 0.9 * size + wide(what, size * 0.9), 0);
   const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
   const Y = (v) => main[1] + main[3] * (1 - (v - low) / (high - low));
+  zero(c, theme, main, { left: [low, high] });
+  changes(c, f, theme, main, X);
   inside(c, main, () => {
     if (!k) return;
     const every = max(1, Math.floor(k / 300));
@@ -671,6 +811,6 @@ function estimates(c, { frame: f, theme, size }, [x, y, w, h]) {
       else if (line.length) disc(c, ...line[0], 2.5, colour);
     }
   });
-  box(c, theme, main, { size, bottom: span(n), left: { from: low, to: high, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: true } });
+  box(c, theme, main, { size, bottom: bare ? { ...span(n), name: null, bare } : span(n), left: { from: low, to: high, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: high - low > 3 } });
   key(c, theme, list, min(main[0], x + w - long), y + size, size * 0.9, x + w);
 }

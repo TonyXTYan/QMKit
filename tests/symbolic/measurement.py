@@ -279,4 +279,111 @@ near(f"a weak pulse never tells more than it disturbs, in {len(asked)} mixtures 
 best = [i for i, p in enumerate(asked) if p["probe"] == "coherent" and p["coupling"] == "phase" and p["angle"] == 90][0]
 near("and coherent light that is read along y tells all of it", told[best] / back[best], 1, 1e-6)
 
+# --- from a reading to an estimate, and what it does to the atoms ----------------------------------------------------------------------------
+V, S, M, J0, m_ = sp.symbols("V sigma2 M J0 m", positive=True)
+prior, window = -((m_ - M) ** 2) / (2 * V), -((J0 - m_) ** 2) / (2 * S)  # exponents
+r2 = V / (V + S)
+after = -((m_ - M - r2 * (J0 - M)) ** 2) / (2 * (1 - r2) * V)
+check("a reading moves the mean by r² of the way and leaves 1 − r² of the variance", sp.diff(prior + window - after, m_))
+al, ph, y_ = sp.symbols("alpha varphi y", positive=True)
+estimate, noise = y_ / (sp.sqrt(2) * al * ph), 1 / (2 * al * ph)
+check("for coherent light the window is J₀ = y/(√2 αφ) give or take 1/(2αφ)", (y_ - sp.sqrt(2) * al * ph * m_) ** 2 - (estimate - m_) ** 2 / (2 * noise**2))
+check("the line is off by φ²m³/6 at first", sp.series(m_ - sin(ph * m_) / ph, ph, 0, 4).removeO() - ph**2 * m_**3 / 6)
+check("m and π/φ − m have the same mean reading", sp.expand_trig(sin(sp.expand(ph * (sp.pi / ph - m_)))) - sin(ph * m_))
+
+# --- atoms that tunnel and repel, mixtures, and what purifies them ----------------------------------------------------------------------------
+def grown(G, halvings=12):
+    """e^G for any matrix, by its power series after halving."""
+    G = G / 2**halvings
+    out = term = np.eye(len(G), dtype=complex)
+    for k in range(1, 9):
+        term = term @ G / k
+        out = out + term
+    for _ in range(halvings):
+        out = out @ out
+    return out
+
+
+N = 4
+nl, nr = np.diag(np.arange(N, -1.0, -1)), np.diag(np.arange(0, N + 1.0))
+hop = np.diag([sqrt((N - i) * (i + 1)) for i in range(N)], 1)  # a_L† a_R on |N − i, i⟩
+Z, X, Y = (nl - nr) / 2, (hop + hop.T) / 2, (hop - hop.T) / 2j
+near("χ(n_L² + n_R²)/2 + K(a_L†a_R + a_R†a_L) is χJz² + 2K Jx + χN²/4", 0.7 * (nl @ nl + nr @ nr) / 2 + 0.3 * (hop + hop.T), 0.7 * Z @ Z + 0.6 * X + 0.7 * N**2 / 4 * np.eye(N + 1), 1e-12)
+rng = np.random.default_rng(1)
+raw = rng.normal(size=(5, 3)) + 1j * rng.normal(size=(5, 3))
+rho0 = raw @ raw.conj().T
+rho0 /= np.trace(rho0).real
+dJ = Z - np.trace(rho0 @ Z).real * np.eye(5)
+ms = np.diag(Z)
+for eta in (1, 0.35):
+    drift = Z @ rho0 @ Z - (Z @ Z @ rho0 + rho0 @ Z @ Z) / 2
+    kick = sqrt(eta) * (dJ @ rho0 + rho0 @ dJ)
+    ito = 2 * np.trace(rho0 @ drift) + np.trace(kick @ kick)  # d Tr ρ² = 2 Tr ρ dρ + Tr dρ dρ, on average and for κ = 1
+    near(f"the mean purity grows by what is learnt less what is lost, η = {eta}", ito, 4 * eta * np.trace(rho0 @ dJ @ rho0 @ dJ) - (1 - eta) * ((ms[:, None] - ms) ** 2 * np.abs(rho0) ** 2).sum(), 1e-12)
+pure = np.outer(raw[:, 0], raw[:, 0].conj()) / (np.abs(raw[:, 0]) ** 2).sum()
+near("and pure atoms have nothing to learn", np.trace(pure @ (Z - np.trace(pure @ Z) * np.eye(5)) @ pure @ (Z - np.trace(pure @ Z) * np.eye(5))), 0, 1e-12)
+
+moves = dict(runMode="pulses", count=N, amplitude=1.5, squeeze=0.7, probe="coherent", photons=1, sign="even", left=0, relative=0, motion="on", tunnel=1.3, repulsion=-2.4, course="held", tunnelEnd=0, repulsionEnd=0,
+             tilt=60, azimuth=35, mixed=40, phase=0.4, detector="quadrature", sending="train", pulses=40, rate=1.5, applies="replay", flight="shown", angle=90)
+asked = [{**moves, "preparation": a, "shift": s_, "coupling": c, "interaction": c, "efficiency": e, "runMode": mode}
+         for a in ("spin", "mixed") for s_ in ("keep", "cancel") for c in ("phase", "across") for mode, e in (("pulses", 1), ("continuous", 1), ("continuous", 0.6))]
+script = """
+import { readFileSync } from "node:fs";
+import { Current, Pulses } from "%s";
+const lucky = () => { let a = 0.37; return () => (a = (a * 997.13 + 0.311) %% 1); };
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map((p) => {
+  if (p.runMode === "pulses") {
+    const run = new Pulses(p, { random: lucky() });
+    run.seek(6);
+    return { y: run.frame().record.map((r) => r.reading), seen: run.frame().record.map((r) => [r.was.z.mean, r.was.x.mean, r.is.z.mean, r.is.x.mean, r.is.purity]) };
+  }
+  const run = new Current(p, { random: lucky() });
+  run.seek(1);
+  const { lines } = run.frame();
+  return { z: [...lines.current].map((v) => v / Math.sqrt(p.pulses)), exact: [...lines.exact], limit: [...lines.limit], phase: run.own.phase, u: run.u, back: run.back, turn: run.weak.turn, variance: run.variance };
+})));
+""" % (Path(__file__).resolve().parents[2] / "demos/parts/meter-run.js").as_uri()
+runs = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(asked), capture_output=True, text=True, check=True).stdout)
+amplitude = lambda y, beta: pi**-0.25 * np.exp(-((y - sqrt(2) * beta.imag) ** 2) / 2 - 1j * sqrt(2) * beta.real * y + 1j * beta.real * beta.imag)  # ⟨y|β⟩
+worst = np.zeros(3)
+for p, got in zip(asked, runs):
+    top = turn(Z, np.radians(p["azimuth"])) @ turn(Y, np.radians(p["tilt"]))[:, 0]
+    share = p["mixed"] / 100 if p["preparation"] == "mixed" else 0
+    rho = (1 - share) * np.outer(top, top.conj()) + share * np.eye(5) / 5
+    J = X if p["coupling"] == "across" else Z
+    w, basis = np.linalg.eigh(J)
+    of = lambda f: basis @ np.diag(f(np.round(2 * w) / 2)) @ basis.conj().T
+    H = p["repulsion"] / N * Z @ Z + p["tunnel"] * X
+    keep = p["shift"] == "keep"
+    mean = lambda rho, A: np.trace(rho @ A).real
+    if p["runMode"] == "pulses":
+        U = turn(H)
+        for k, y in enumerate(got["y"]):
+            if k:
+                rho = U @ rho @ U.conj().T
+            told = [mean(rho, Z), mean(rho, X)]
+            K = of(lambda m: amplitude(y, 1.5 * np.exp(0.4j * m)) * (1 if keep else np.exp(-1j * 1.5**2 * 0.4 * m)))
+            rho = K @ rho @ K.conj().T
+            rho /= np.trace(rho).real
+            worst[0] = max(worst[0], np.abs(np.array([*told, mean(rho, Z), mean(rho, X), np.trace(rho @ rho).real]) - got["seen"][k]).max())
+        continue
+    n = p["pulses"]
+    U, one = turn(H, 1 / n / 2), np.eye(5)
+    u, sigma = complex(*got["u"]), rho
+    fade = max(got["back"] - abs(u) ** 2, 0)
+    for k, z in enumerate(got["z"]):
+        if p["efficiency"] == 1:
+            K = U @ of(lambda m: amplitude(z * sqrt(got["variance"]), 1.5 * np.exp(1j * got["phase"] * m)) * (1 if keep else np.exp(-1j * got["turn"] * m))) @ U
+            rho = K @ rho @ K.conj().T
+            rho /= np.trace(rho).real
+            worst[1] = max(worst[1], abs(mean(rho, J) - got["exact"][k]))
+        G = u * z * J - u.real * u * J @ J - 1j * H / n + (1j * got["turn"] * J if keep else 0)
+        whole_ = np.kron(G, one) + np.kron(one, G.conj()) + fade * (np.kron(J, J.T) - np.kron(J @ J, one) / 2 - np.kron(one, (J @ J).T) / 2)
+        sigma = (grown(whole_) @ sigma.reshape(-1)).reshape(5, 5)
+        sigma /= np.trace(sigma).real
+        worst[2] = max(worst[2], abs(mean(sigma, J) - got["limit"][k]))
+near("pulses with motion between them, pure and mixed atoms, two couplings and both light shifts", worst[0], 0, 1e-7)
+near("a run of 40 pulses, each in the middle of its share of the motion", worst[1], 0, 1e-9)
+near("the limit with motion, against the exponential of its whole generator for each share", worst[2], 0, 1e-2)
+
 print(f"{passed} checks passed")

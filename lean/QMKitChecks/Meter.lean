@@ -15,6 +15,9 @@ Atoms are at a value `m` of what is read. A pulse of strength `φ` and amplitude
 * `folds` : two values whose phases add up to half a turn give **the same reading**.
 * `limit_jump`, `limit_drift` : the closed form of the continuous limit solves its equation `dψ = -½|L|² ψ dt + L ψ dY`, by Itô's rule `(dY)² = dt`.
 * `kalman_bayes` : a step of the filter is Bayes' rule for a Gaussian guess, up to a factor that `m` is not in. `kalman_variance` : after `n` steps its variance is `1/(1/V + n g²)`.
+* `pull` : with `V` for the variance of the atoms and `S` for that of the light's noise, a reading moves a Gaussian guess by the share `V/(V + S)` of the way, the square of the
+  correlation, and takes the same share off its variance. `estimates_narrow` : the spread of the estimates falls towards the light's own noise and never below it.
+* `two_mode` : the repulsion in two wells is `χ Jz²` and a constant.
 * `bend_le` : over a run of `K` pulses, the reading's bend away from a straight line comes to **no more than `S^{3/2} m³ / (3 K α²)`** times the noise of the whole record.
   `bend_gone` : so it goes to 0 with more photons in all.
 -/
@@ -112,6 +115,33 @@ theorem kalman_bayes {v : ℝ} (hv : 0 < v) (g z c : ℝ) : ∃ k, ∀ m : ℝ,
   rw [e]
   field_simp
   ring
+
+/-- **How far a reading pulls the state.** An estimate `J` with noise of variance `S` moves a guess `c` of variance `V` by the share `V/(V + S)` of the way to `J`, and the variance
+loses the same share. -/
+theorem pull {V S : ℝ} (hV : 0 < V) (hS : 0 < S) (J c : ℝ) : ∃ k, ∀ m : ℝ,
+    exp (-(m - c) ^ 2 / (2 * V)) * exp (-(J - m) ^ 2 / (2 * S))
+      = k * exp (-(m - (c + V / (V + S) * (J - c))) ^ 2 / (2 * ((1 - V / (V + S)) * V))) := by
+  have h : 0 < V + S := by positivity
+  refine ⟨exp (-(J - c) ^ 2 / (2 * (V + S))), fun m => ?_⟩
+  have e : (1 - V / (V + S)) * V = S * V / (V + S) := by field_simp; ring
+  rw [← exp_add, ← exp_add, e]
+  congr 1
+  field_simp
+  ring
+
+/-- Estimates are spread by the atoms and the light together: less with each reading, and never less than the light alone. -/
+theorem estimates_narrow {V S : ℝ} (hV : 0 < V) (hS : 0 < S) :
+    S < (1 - V / (V + S)) * V + S ∧ (1 - V / (V + S)) * V + S < V + S := by
+  have h : 0 < V + S := by positivity
+  have e : (1 - V / (V + S)) * V = S * V / (V + S) := by field_simp; ring
+  rw [e]
+  refine ⟨by have : 0 < S * V / (V + S) := by positivity
+             linarith, ?_⟩
+  have : S * V / (V + S) < V := by rw [div_lt_iff₀ h]; nlinarith [mul_pos hV hV]
+  linarith
+
+/-- With `l` atoms in one well and `r` in the other, the repulsion within each is `χ Jz²` for `Jz = (l - r)/2`, and what depends on the number of all atoms alone. -/
+theorem two_mode (χ l r : ℝ) : χ / 2 * (l ^ 2 + r ^ 2) = χ * ((l - r) / 2) ^ 2 + χ * (l + r) ^ 2 / 4 := by ring
 
 /-- After `n` steps the variance is `1/(1/V + n g²)`, whatever was read. -/
 theorem kalman_variance (v g : ℝ) (n : ℕ) : (sharper g)^[n] v = 1 / (1 / v + n * g ^ 2) := by

@@ -134,6 +134,14 @@ test("every demo's page links to a heading of these pages by its words, and says
   }
 });
 
+test("what a lab says of itself links only to headings that are there", () => {
+  for (const { name, notes } of demos) for (const [title, , more] of notes) {
+    if (!more) continue;
+    const [slug, id] = more.split("/#");
+    assert.ok(all.find((p) => p.slug === slug)?.headings.some((h) => h.id === id), `${name}, ${title}: ${more}`);
+  }
+});
+
 test("headings are named as GitHub names them, and a link to a missing one stops the build", () => {
   assert.equal(anchor("4. Wells, barriers, steps"), "4-wells-barriers-steps");
   assert.equal(anchor("`Grid` (1D)".replaceAll("`", "")), "grid-1d");

@@ -131,3 +131,58 @@ ${parts.join("\n")}
     notes: [[0.82, 0.45, "both together"], [3.55, one.T(3.55) ** 2, "one after the other", { dy: -12, dx: -10 }]],
   }));
 }
+
+// --- a quantum measurement: how a reading becomes an estimate, and how wide the estimates are -------------------------------------------
+{
+  const { Pulses } = await import("../../demos/parts/meter-run.js");
+  const { default: lab } = await import("../../demos/quantum-measurement.js");
+  const { settle } = await import("../../demos/kit/define.js");
+  const { randomFrom } = await import("../../demos/kit/run.js");
+  /** Two plots side by side, each of half the width. */
+  const beside = (h, ...two) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 ${h}">\n${two.map((svg, i) => svg.replace("<svg ", `<svg x="${380 * i}" y="0" width="380" height="${h}" `)).join("")}</svg>\n`;
+  const run = (given, pulses, seed = 1) => {
+    const it = new Pulses(settle(lab, { ...given, sending: "train" }), { random: randomFrom(seed) });
+    it.seek(pulses);
+    return it.frame();
+  };
+  const ticks = (...all) => all.map((v) => [v, String(v).replace("-", "−")]);
+
+  const f = run({ count: 16, amplitude: 2, phase: 0.4 }, 1);
+  const [y, reach, line] = [1.9, 3.7, f.line.slope];
+  const fits = f.curve.solve(y).sort((a, b) => a - b);
+  console.log("folding: y =", y, "gives J0 =", y / line, "and fits", fits);
+  const axes = [{ points: [[-reach * 316 / 284, 0], [reach * 316 / 284, 0]], stroke: LINE }, { points: [[0, -reach], [0, reach]], stroke: LINE }];
+  const h = 380;
+  const round = 316 / 284; // so that the circle is one
+  save("measurement-folding", beside(h,
+    plot({
+      w: 380, h, box: [46, 44, 18, 52],
+      x: { from: -reach * round, to: reach * round, ticks: ticks(-2, 0, 2), words: "x" },
+      y: { from: -reach, to: reach, ticks: ticks(-2, 0, 2), words: "y, the middle of the light for each m" },
+      lines: [...axes, { points: Array.from({ length: 91 }, (_, i) => [2 * Math.SQRT2 * Math.cos(i * Math.PI / 45), 2 * Math.SQRT2 * Math.sin(i * Math.PI / 45)]), stroke: SOFT, dash: "2 4" },
+        ...f.curve.middles.map((at) => ({ points: [at], dots: true })), { points: [[-reach * round, y], [reach * round, y]], dash: "6 5" }],
+      notes: [...f.curve.middles.slice(0, 9).map(([a, b], i) => [a * 1.17, b * 1.17, String(8 - i), { anchor: "middle", dy: 5, fill: SOFT }]), [4, y, "reading", { dy: -7, anchor: "end" }]],
+    }),
+    plot({
+      w: 380, h, box: [46, 44, 18, 52],
+      x: { from: -8, to: 8, ticks: ticks(-8, -4, 0, 4, 8), words: "m" },
+      y: { from: -reach, to: reach, ticks: ticks(-2, 0, 2), words: "mean reading for each m" },
+      lines: [...[-1, 1].map((s) => ({ points: [[s * Math.PI / 0.8, -reach], [s * 8, -reach], [s * 8, reach], [s * Math.PI / 0.8, reach]], fill: LINE })),
+        { points: f.curve.line.filter((_, i) => i % 2 === 0) }, { points: [-reach / line, reach / line].map((m) => [m, line * m]), stroke: SOFT, dash: "6 5" }, { points: [[-8, y], [8, y]], dash: "6 5" },
+        ...[y / line, ...fits].map((m) => ({ points: [[m, y]], dots: true }))],
+      notes: [[y / line, y, "J₀", { dx: -20, dy: -9 }], [7.9, y, "fits as well", { anchor: "end", dy: -9, dx: 0 }], [reach / line, reach, "straight line", { dx: -8, dy: 14, anchor: "end", fill: SOFT }], [5.9, -2.6, "past 90°", { anchor: "middle", fill: SOFT }]],
+    })));
+
+  save("measurement-widths", beside(300, ...[[1, 12, "α = 1: weak pulses"], [3, 6, "α = 3"]].map(([amplitude, top, words]) => {
+    const { record } = run({ count: 40, amplitude, phase: 0.05 }, 40);
+    console.log("widths:", amplitude, [1, 2, 5, 10, 20, 40].map((k) => [k, record[k - 1].before.spread, record[k - 1].width, record[k - 1].correlation].map((v) => +v.toFixed(2)).join(" ")).join(", "));
+    const { noise } = record[0];
+    return plot({
+      w: 380, h: 300, box: [46, 44, 18, 52],
+      x: { from: 1, to: 40, ticks: ticks(1, 10, 20, 30, 40), words: "pulse" },
+      y: { from: 0, to: top, ticks: ticks(...[0, 1, 2, 3].map((v) => (v * top) / 3)), words },
+      lines: [{ points: record.map((r, i) => [i + 1, r.width]) }, { points: [[1, noise], [40, noise]], stroke: SOFT, dash: "6 5" }, { points: record.map((r, i) => [i + 1, r.before.spread]) }],
+      notes: [[38, record[37].width, "width of p(J₀)", { dy: -12, anchor: "end" }], [38, noise, "light alone", { dy: 18, anchor: "end", fill: SOFT }], [38, record[30].before.spread, "width of P(Jz)", { dy: -12, anchor: "end" }]],
+    });
+  })));
+}
