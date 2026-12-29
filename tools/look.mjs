@@ -2,7 +2,7 @@
 // changes the style. The colours themselves are in demos/kit/style.js, and a style added there is in all of this at once.
 
 import { readFileSync } from "node:fs";
-import { dressed as dress, dressedLab as dressLab } from "./pages/parts.mjs";
+import { dressed as dress } from "./pages/parts.mjs";
 import { DEFAULT, PAGE_FONTS, PRINT, themes } from "../demos/kit/style.js";
 
 /** The variables of the style sheets, by the names that style.js has for them. */
@@ -36,8 +36,8 @@ ${["ink", "soft", "line", "panel"].flatMap((name) => ["fill", "stroke"].map((wha
 
 /** What goes in the head of every page: the way to the fonts, with those for formulas if it has any, and the style that the reader picked. */
 export const fonts = ({ maths = false } = {}) => `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${maths ? "family=STIX+Two+Math&amp;" : ""}family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">`;
-/** The same as on the pages of every other kit, and the one for the page of a lab. */
-export const [dressed, dressedLab] = [dress(), dressLab()];
+/** Dark or light, and Modern or Academic, as on the pages of every other kit. */
+export const dressed = dress();
 
 const words = `Switch between ${Object.keys(themes).join(" and ")}`;
 /** The button that goes to the next style. */

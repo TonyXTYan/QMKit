@@ -19,7 +19,7 @@ import { ahead } from "./ahead.mjs";
 import { labels } from "./courses.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
-import { asked, button, dressed, dressedLab, fonts, sheet } from "./look.mjs";
+import { asked, button, dressed, fonts, sheet } from "./look.mjs";
 import { changes } from "./pages/dates.mjs";
 import { abstract, bar, barScript, checks, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
@@ -41,14 +41,14 @@ export const recorded = (demo) => ["mp4", "webp"].every((end) => existsSync(join
 
 const CODE = ["https://github.com/TonyXTYan/QMKit", "Code"];
 
-const head = ({ title, description, up = "", more = "", lab = false }) => `<!DOCTYPE html>
+const head = ({ title, description, up = "", more = "" }) => `<!DOCTYPE html>
 <html lang="en" ${dress("QMKit")}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${safe(title)}</title>
 <meta name="description" content="${safe(description)}">
-${more}${lab ? dressedLab : dressed}
+${more}${dressed}
 ${fonts()}
 <link rel="stylesheet" href="${up}style.css">
 </head>
@@ -65,7 +65,7 @@ export const reading = (demo, docs) => {
 };
 /** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. `home` is the way to the
  *  grid, and `docs` the one to the documentation, where the site has it: to the part about this demo, and to its settings. */
-export const page = (demo, home = "../", docs = "") => `${head({ title: `${demo.title} · QMKit labs`, description: lineOf(demo), up: "../", lab: true })}<body data-demo="${demo.name}">
+export const page = (demo, home = "../", docs = "") => `${head({ title: `${demo.title} · QMKit labs`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
 <a class="skip" href="#demo">Skip to the lab</a>
 ${bar({ kit: "QMKit", read: reading(demo, docs), home, look: button })}
@@ -264,7 +264,7 @@ export function write(out, old, front) {
   }
   for (const { name } of PAGES) {
     const text = readFileSync(join(dirname(thumbs), name, "index.html"), "utf8");
-    put(`${name}/index.html`, text.replace("<!-- the look -->", `${dressedLab}\n${fonts()}`).replace("<!-- its button -->", button).replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
+    put(`${name}/index.html`, text.replace("<!-- the look -->", `${dressed}\n${fonts()}`).replace("<!-- its button -->", button).replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
   }
   if (old) put("index.html", forward(way(old, home), way(old, out)), old);
   fresh(out, front ? [join(front, "index.html"), ...demos.map(({ name }) => join(embeds, name, "index.html"))] : []);

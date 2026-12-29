@@ -13,7 +13,7 @@ import vm from "node:vm";
 import { $, parse, run as pass, settle } from "./page.mjs";
 import { demos, mount, still } from "../../demos/index.js";
 import { DEFAULT, linear, photo, themeOf, themes } from "../../demos/kit/style.js";
-import { asked, button, dressed, dressedLab, printed, sheet } from "../../tools/look.mjs";
+import { asked, button, dressed, printed, sheet } from "../../tools/look.mjs";
 import { XR, embed, grid, page } from "../../tools/pages.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -149,7 +149,7 @@ test("a page starts as the device says, wears what was picked before, and passes
 });
 
 test("every page of the site has the button, and a frame goes by its address alone", () => {
-  for (const [html, its] of [[grid({ xr: XR }), dressed], [page(demos[0]), dressedLab]]) {
+  for (const [html, its] of [[grid({ xr: XR }), dressed], [page(demos[0]), dressed]]) {
     assert.equal(html.split(button).length, 2);
     assert.ok(html.indexOf(its) < html.indexOf("</head>") && html.includes(its));
   }
