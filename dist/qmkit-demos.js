@@ -25255,7 +25255,7 @@ function draw(c, state) {
   const size = broad ? min(max(area[3] / 40, 12), 16) : min(max(w / 34, 11), 15);
   const [x, y, , H] = area;
   const left = broad ? round(w * 0.6) : w;
-  const up = broad ? H : H * (f.mode === "pulses" ? 0.565 : 0.54);
+  const up = broad ? H : H * (f.mode === "pulses" ? 0.565 : 0.6);
   const charts = broad ? [left + 6, y, w - left - 12, H] : [4, y + up + 4, w - 8, H - up - 4];
   (f.mode === "pulses" ? pulses : current)(c, { ...state, size, broad }, [x + 6, y, left - 12, up], charts);
 }
@@ -25272,7 +25272,7 @@ function pulses(c, state, [x, y, w, h], charts) {
   const least = broad && h > 430 ? 84 : 0;
   const r = min(each / 2 - size * 0.8, (free - least) * 0.27);
   const side = min(each - 3.3 * size, free - least - 2 * r);
-  const strip = least ? min(free - 2 * r - side, 190) : 0;
+  const strip = least ? min(free - 2 * r - side, 250) : 0;
   const left = h - strip;
   const means = [f.before, f.coupled, f.last];
   const shown = [true, true, f.read];
@@ -25592,8 +25592,8 @@ function current(c, state, [x, y, w, h], charts) {
   const { frame: f, theme, size, broad } = state;
   const each = w / 2;
   const caption = 2.5 * size;
-  const chart = h * (broad ? 0.4 : 0.42);
-  const r = min(each / 2 - 1.1 * size, (h - chart - caption - 2.9 * size) / 2);
+  const r = min(each / 2 - 1.1 * size, (h * 0.6 - caption - 2.6 * size) / 2);
+  const chart = min(h - caption - 2 * r - 2.6 * size, h * 0.52);
   ["exact", "limit"].forEach((name, i) => {
     const mid = x + each * (i + 0.5);
     math(c, name, mid, y + size * 1.05, size * 1.18, theme.ink, 0.5);
@@ -25605,8 +25605,11 @@ function current(c, state, [x, y, w, h], charts) {
   response(c, state, [x, low, each - 4, chart]);
   populations(c, state, [x + each + 4, low, each - 4, chart]);
   const [a, b, cw, ch] = charts;
-  photocurrent(c, state, [a, b, cw, ch * 0.5]);
-  estimates(c, state, [a, b + ch * 0.5 + 2, cw, ch * 0.5 - 2]);
+  // They share the axis of time, so only the lower one has its numbers. Both boxes come out as high as each other.
+  const [over, below] = [(broad ? 3.2 : 1.6) * size + 0.5 * size, 4.3 * size];
+  const high = (ch - over - below) / 2;
+  photocurrent(c, state, [a, b, cw, over + high]);
+  estimates(c, state, [a, b + over + high, cw, below + high]);
 }
 /** One pulse alone: what it reads for each m, against the straight line and the even noise that the limit takes for granted. */
 function response(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
@@ -25707,13 +25710,13 @@ const run = (values, k, n, X, Y) => {
 const span = (n) => {
   const t = ticks(1 / n, 1, 5);
   const first = String(+(1 / n).toPrecision(n < 100 ? 2 : 1));
-  return { from: 1 / n, to: 1, name: "t", ticks: { ...t, major: [1 / n, ...t.major.filter((v) => v > 1 / n + 0.02)], words: (v) => (v === 1 / n ? first : v.toFixed(1)) } };
+  return { from: 1 / n, to: 1, name: "t", ticks: { ...t, major: [...(n < 100 ? [1 / n] : []), ...t.major.filter((v) => v > 1 / n + 0.02)], words: (v) => (v === 1 / n ? first : v.toFixed(1)) } };
 };
-function photocurrent(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
+function photocurrent(c, { frame: f, params: p, theme, size, broad }, [x, y, w, h]) {
   const { reading } = inks(theme);
   const { pulses: n, k, lines } = f;
-  const small = h < 190;
-  const main = [x + 4.1 * size, y + (small ? 1.6 : 3.2) * size, w - 5 * size, h - (small ? 4.2 : 5.9) * size];
+  const top = (broad ? 3.2 : 1.6) * size;
+  const main = [x + 4.1 * size, y + top, w - 5 * size, h - top - 0.5 * size];
   const signal = 2 * abs(f.u[0]) * sqrt(n) * max(abs(f.window.low), abs(f.window.high));
   const reach = signal + 3.2 * sqrt(n);
   const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
@@ -25729,14 +25732,18 @@ function photocurrent(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
     if (thick.length > 1) polyline(c, thick, reading, 2.6);
     if (n < 60) for (const d of thin) disc(c, ...d, 2.4, theme.soft);
   });
-  box(c, theme, main, { size, bottom: span(n), left: { from: -reach, to: reach, name: "I" } });
-  if (!small) math(c, f.axis === "x" ? "dYx" : "dYz", x + w / 2, y + 1.2 * size, size * 1.1, theme.ink, 0.5);
+  box(c, theme, main, { size, bottom: { ...span(n), name: null, bare: true }, left: { from: -reach, to: reach, name: "I" } });
+  const law = f.axis === "x" ? "dYx" : "dYz";
+  if (broad) math(c, law, x + w / 2, y + 1.2 * size, size * 1.1, theme.ink, 0.5);
+  else math(c, law, main[0] + main[2], main[1] - 0.6 * size, size * 0.9, theme.ink, 1);
   key(c, theme, [["average", reading, [], 2.6], ["one", theme.soft, [], 1]], main[0], main[1] - 0.6 * size, size * 0.9, x + w);
 }
 function estimates(c, { frame: f, theme, size }, [x, y, w, h]) {
   const { state: blue, reading, kalman } = inks(theme);
   const { pulses: n, k, lines, window: { low, high } } = f;
   const main = [x + 4.1 * size, y + 1.6 * size, w - 5 * size, h - 4.3 * size];
+  const list = [["state", blue, [], 2.8], ["limits", theme.strong, [2, 3], 1.5], ["fit", reading, [6, 4], 1.8], ["kalman", kalman, [], 1.8]];
+  const long = list.reduce((sum, [what]) => sum + 2.65 * 0.9 * size + wide(what, size * 0.9), 0);
   const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
   const Y = (v) => main[1] + main[3] * (1 - (v - low) / (high - low));
   inside(c, main, () => {
@@ -25762,7 +25769,7 @@ function estimates(c, { frame: f, theme, size }, [x, y, w, h]) {
     }
   });
   box(c, theme, main, { size, bottom: span(n), left: { from: low, to: high, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: true } });
-  key(c, theme, [["state", blue, [], 2.8], ["limits", theme.strong, [2, 3], 1.5], ["fit", reading, [6, 4], 1.8], ["kalman", kalman, [], 1.8]], main[0], y + size, size * 0.9, x + w);
+  key(c, theme, list, min(main[0], x + w - long), y + size, size * 0.9, x + w);
 }
 return { draw };
 })();
@@ -25863,6 +25870,7 @@ const it_ = define({
       label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls.",
     }),
   },
+  tools: record,
   readings: (f, p) => finite(f.mode === "pulses"
     ? { pulses: f.record.length, reading: f.last?.reading, mean: f.read ? f.last.mean : f.before.mean, spread: f.read ? f.last.spread : f.before.spread, fit: f.fits?.at(-1), purity: f.purity, resolves: f.resolves, turn: f.turn }
     : { pulses: f.k, mean: f.k ? f.lines.exact[f.k - 1] : f.start.mean, limit: f.k ? f.lines.limit[f.k - 1] : f.start.mean, fit: f.k ? f.lines.fit[f.k - 1] : null, kalman: f.k ? f.lines.kalman[f.k - 1] : f.start.mean, like: f.like, phase: f.phase, resolves: f.resolves, read: f.share, purity: f.purity }),
@@ -25884,6 +25892,42 @@ const it_ = define({
     ["How it is worked out", "The light is a wave along the axis that is read, in steps of 0.05 and with no cutoff in photon number. Only the exchange needs number states, and takes enough of them to leave out less than 10⁻⁹. The checks against other programs and proofs are in the guide."],
   ],
 });
+
+/** What has been read so far, as a table: every pulse with what was known after it. Another run from the same settings would read something else. */
+function observed(f) {
+  const rows = f.mode === "pulses"
+    ? [["pulse", "reading", "mean", "spread", "linear fit"], ...f.record.map((r, i) => [i + 1, r.reading, r.mean, r.spread, f.fits?.[i]])]
+    : [["t/T", "current", "average", "mean", "mean in the limit", "linear fit", "Kalman", "Kalman spread"],
+      ...Array.from({ length: f.k }, (_, i) => [(i + 1) / f.pulses, ...["current", "smooth", "exact", "limit", "fit", "kalman", "kalmanSpread"].map((name) => f.lines[name][i])])];
+  return rows.map((row) => row.map((v) => (typeof v === "number" ? (Number.isFinite(v) ? String(+v.toPrecision(9)) : "") : v ?? "")).join(",")).join("\n").concat("\n");
+}
+
+/** A button that saves that table, beside the other things to save, and a line for screen readers that says what a pulse has read. */
+function record(view, box) {
+  Object.assign(box.style, { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" });
+  box.setAttribute("role", "status");
+  const save = Object.assign(document.createElement("button"), { type: "button", textContent: "Save what was read (CSV)" });
+  save.addEventListener("click", () => {
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([observed(view.shown.frame)], { type: "text/csv" })), download: "qmkit-quantum-measurement-record.csv" });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  box.closest(".beside")?.querySelector("details.saving")?.append(save);
+  let said = 0;
+  const show = () => {
+    const { frame: f, params: p } = view.shown;
+    const count = f.mode === "pulses" ? f.record.length : f.k;
+    save.disabled = !count;
+    if (count === said) return;
+    if (f.mode === "pulses" && p.sending === "single" && count > said) {
+      const { reading, mean, spread } = f.record.at(-1);
+      box.textContent = `Pulse ${count} read ${signed(reading, 2)}. ${spinOf(p)} is now ${signed(mean, 2)}, give or take ${two(spread)}.`;
+    } else box.textContent = "";
+    said = count;
+  };
+  if (view.shown) show();
+  view.on("frame", show);
+}
 
 /** Numbers, and null for what there is none of. */
 const finite = (list) => Object.fromEntries(Object.entries(list).map(([name, v]) => [name, Number.isFinite(v) ? v : null]));
@@ -25928,14 +25972,14 @@ function tell(f, p) {
       story: broken(f, p, turning ? bend : 0),
       figure: [`${(100 * f.like).toFixed(f.like > 0.995 && f.like < 0.99995 ? 2 : f.like > 0.99995 ? 0 : 1)}%`, "overlap of the exact state with the limit"],
       rows: [
-        [`${J}, pulse by pulse`, signed(now, 2)],
-        [`${J}, in the limit`, signed(k < 0 ? f.start.mean : f.lines.limit[k], 2)],
+        [`${J} exact`, signed(now, 2)],
+        [`${J} in the limit`, signed(k < 0 ? f.start.mean : f.lines.limit[k], 2)],
         ["Linear fit", k < 0 || !Number.isFinite(f.lines.fit[k]) ? "no signal" : signed(f.lines.fit[k], 2)],
         ["Kalman", k < 0 ? "–" : `${signed(f.lines.kalman[k], 2)} ± ${two(f.lines.kalmanSpread[k])}`],
-        ["φ of one pulse", short(f.phase)],
+        ["φ of a pulse", short(f.phase)],
         [turning ? `Phase at ${spinOf(p)} = ${signed(f.edge, 1)}` : `Push at ${spinOf(p)} = ${signed(f.edge, 1)}`, turning ? degrees((bend * 180) / Math.PI) : two(bend)],
-        [`One pulse resolves ${spinOf(p)} to`, Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : "nothing"],
-        ["Back-action that is read, η", `${Math.round(100 * f.share)}%`],
+        ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : "nothing"],
+        ["Light read, η", `${Math.round(100 * f.share)}%`],
       ],
     };
   }
@@ -25946,10 +25990,10 @@ function tell(f, p) {
     rows: [
       [`${J} before`, `${signed(before.mean, 2)} ± ${two(before.spread)}`],
       [nondemolition(p) ? `${J} measured` : `${J} entangled`, nondemolition(p) ? (last ? `${signed(last.mean, 2)} ± ${two(last.spread)}` : "–") : `${signed(coupled.mean, 2)} ± ${two(coupled.spread)}`],
-      [`One pulse resolves ${spinOf(p)} to`, Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
-      ["Linear fit of all readings", f.fits?.length ? signed(f.fits.at(-1), 2) : "–"],
-      ["Purity once entangled", f.purity.toFixed(3)],
-      ["Pulses", `${record.length} of at most ${TRAIN}`],
+      ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
+      ["Linear fit", f.fits?.length ? signed(f.fits.at(-1), 2) : "–"],
+      ["Entangled purity", f.purity.toFixed(3)],
+      ["Pulses", `${record.length} of ${TRAIN}`],
     ],
   };
 }
@@ -25973,7 +26017,7 @@ function broken(f, p, bend) {
   if (p.probe === "squeezed" && p.link !== "push") return "Squeezed light has photon noise that a quadrature does not show, so part of what happens to the atoms is missing from the limit. A push reads squeezed light without that.";
   return "The two descriptions are drifting apart. The error of each pulse is small, but it is the same each time and adds up. Share the strength out over more pulses, or make them brighter.";
 }
-return { default: it_ };
+return { default: it_, observed };
 })();
 
 // demos/parts/fillings.js

@@ -16,7 +16,7 @@ So $J_z = m$ says how the atoms are split, in whole steps from $-N/2$ to $N/2$, 
 
 | Atoms start as | |
 |---|---|
-| Coherent | each atom in $`\cos\tfrac\theta2\,|L\rangle + e^{i\gamma}\sin\tfrac\theta2\,|R\rangle`$ |
+| Coherent | each atom on the left with amplitude $\cos\tfrac\theta2$ and on the right with $e^{i\gamma}\sin\tfrac\theta2$ |
 | Fock | a definite number on the left |
 | NOON | all on the left plus $e^{i\chi}$ times all on the right |
 | Cat | the coherent states at $\theta$ and $\pi - \theta$, with a phase $e^{i\chi}$ between them |
@@ -117,12 +117,12 @@ So the limit holds while the number $K\alpha^2$ of **all photons in the run** is
 
 The light is a wave along the axis that is read, in steps of 0.05, and not a list of number states. So there is no cutoff to choose, up to $\alpha = 6$ and a hundred atoms. Turned, pushed and squeezed Gaussians have closed forms with all of their phase, which is what the atoms feel. Only the exchange needs number states. The lab takes as many as leave out less than $10^{-9}$ or 200, whichever is less, and as many more as the atoms can add, and applies $e^{-iHt}$ by Chebyshev's polynomials. The ball is a sum of multipoles, in which rank $k$ is a spherical harmonic.
 
-A change of a setting sends the same pulses again with the same random numbers. **Start again** draws new ones.
+A change of a setting sends the same pulses again with the same random numbers. **Start again** draws new ones. Under **Save a picture or a film**, a button writes what has been read so far into a table.
 
 | | How it was checked |
 |---|---|
 | One pulse: $p(q)$, both reduced states, the state after a reading | against dense matrices in 60 number states, for 48 mixtures of coupling, light and detector, to $10^{-6}$: [`tests/symbolic/measurement.py`](../tests/symbolic/measurement.py) |
-| The formulas on this page | derived with SymPy, in the same file. The Wolfram Language repeats the main ones: [`measurement.wls`](../tests/symbolic/measurement.wls). Nothing rests on that alone |
+| The formulas on this page | derived with SymPy, in the same file. |
 | What a pulse leaves of a coherence, the closed solution of the limit, Kalman's step, and how far the bend can add up | proved in Lean: [`Meter.lean`](../lean/QMKitChecks/Meter.lean) |
 | The continuous limit | against the master equation taken step by step, and against the exact pulses, whose error falls as $1/K$: [the tests](../tests/js/demos/quantum-measurement.test.mjs) |
 | The ball | against the kernel that the library uses, up to 100 atoms |

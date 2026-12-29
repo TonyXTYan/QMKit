@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import demo from "../../../demos/quantum-measurement.js";
+import demo, { observed } from "../../../demos/quantum-measurement.js";
 import { settle } from "../../../demos/kit/define.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
@@ -276,4 +276,22 @@ test("every preset runs, tells what it shows, and draws in both layouts and both
       }
     }
   }
+});
+
+test("what was read is saved as it was: one line for each pulse, and nothing made up", () => {
+  const p = given({ sending: "train" });
+  const run = demo.simulate(p, { random: randomFrom(7) });
+  run.seek(5);
+  const f = run.frame();
+  const lines = observed(f).trim().split("\n");
+  assert.equal(lines.length, 6);
+  lines.slice(1).forEach((line, i) => near(Number(line.split(",")[1]), f.record[i].reading, 1e-8));
+  const q = given({ runMode: "continuous", pulses: 50 });
+  const flow = demo.simulate(q, { random: randomFrom(7) });
+  flow.seek(20);
+  const g = flow.frame();
+  const table = observed(g).trim().split("\n").map((line) => line.split(","));
+  assert.equal(table.length, g.k + 1);
+  assert.ok(table.every((row) => row.length === 8));
+  near(Number(table[g.k][3]), g.lines.exact[g.k - 1], 1e-8);
 });

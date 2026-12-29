@@ -158,7 +158,7 @@ export function draw(c, state) {
   const size = broad ? min(max(area[3] / 40, 12), 16) : min(max(w / 34, 11), 15);
   const [x, y, , H] = area;
   const left = broad ? round(w * 0.6) : w;
-  const up = broad ? H : H * (f.mode === "pulses" ? 0.565 : 0.54);
+  const up = broad ? H : H * (f.mode === "pulses" ? 0.565 : 0.6);
   const charts = broad ? [left + 6, y, w - left - 12, H] : [4, y + up + 4, w - 8, H - up - 4];
   (f.mode === "pulses" ? pulses : current)(c, { ...state, size, broad }, [x + 6, y, left - 12, up], charts);
 }
@@ -175,7 +175,7 @@ function pulses(c, state, [x, y, w, h], charts) {
   const least = broad && h > 430 ? 84 : 0;
   const r = min(each / 2 - size * 0.8, (free - least) * 0.27);
   const side = min(each - 3.3 * size, free - least - 2 * r);
-  const strip = least ? min(free - 2 * r - side, 190) : 0;
+  const strip = least ? min(free - 2 * r - side, 250) : 0;
   const left = h - strip;
   const means = [f.before, f.coupled, f.last];
   const shown = [true, true, f.read];
@@ -495,8 +495,8 @@ function current(c, state, [x, y, w, h], charts) {
   const { frame: f, theme, size, broad } = state;
   const each = w / 2;
   const caption = 2.5 * size;
-  const chart = h * (broad ? 0.4 : 0.42);
-  const r = min(each / 2 - 1.1 * size, (h - chart - caption - 2.9 * size) / 2);
+  const r = min(each / 2 - 1.1 * size, (h * 0.6 - caption - 2.6 * size) / 2);
+  const chart = min(h - caption - 2 * r - 2.6 * size, h * 0.52);
   ["exact", "limit"].forEach((name, i) => {
     const mid = x + each * (i + 0.5);
     math(c, name, mid, y + size * 1.05, size * 1.18, theme.ink, 0.5);
@@ -508,8 +508,11 @@ function current(c, state, [x, y, w, h], charts) {
   response(c, state, [x, low, each - 4, chart]);
   populations(c, state, [x + each + 4, low, each - 4, chart]);
   const [a, b, cw, ch] = charts;
-  photocurrent(c, state, [a, b, cw, ch * 0.5]);
-  estimates(c, state, [a, b + ch * 0.5 + 2, cw, ch * 0.5 - 2]);
+  // They share the axis of time, so only the lower one has its numbers. Both boxes come out as high as each other.
+  const [over, below] = [(broad ? 3.2 : 1.6) * size + 0.5 * size, 4.3 * size];
+  const high = (ch - over - below) / 2;
+  photocurrent(c, state, [a, b, cw, over + high]);
+  estimates(c, state, [a, b + over + high, cw, below + high]);
 }
 /** One pulse alone: what it reads for each m, against the straight line and the even noise that the limit takes for granted. */
 function response(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
@@ -610,13 +613,13 @@ const run = (values, k, n, X, Y) => {
 const span = (n) => {
   const t = ticks(1 / n, 1, 5);
   const first = String(+(1 / n).toPrecision(n < 100 ? 2 : 1));
-  return { from: 1 / n, to: 1, name: "t", ticks: { ...t, major: [1 / n, ...t.major.filter((v) => v > 1 / n + 0.02)], words: (v) => (v === 1 / n ? first : v.toFixed(1)) } };
+  return { from: 1 / n, to: 1, name: "t", ticks: { ...t, major: [...(n < 100 ? [1 / n] : []), ...t.major.filter((v) => v > 1 / n + 0.02)], words: (v) => (v === 1 / n ? first : v.toFixed(1)) } };
 };
-function photocurrent(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
+function photocurrent(c, { frame: f, params: p, theme, size, broad }, [x, y, w, h]) {
   const { reading } = inks(theme);
   const { pulses: n, k, lines } = f;
-  const small = h < 190;
-  const main = [x + 4.1 * size, y + (small ? 1.6 : 3.2) * size, w - 5 * size, h - (small ? 4.2 : 5.9) * size];
+  const top = (broad ? 3.2 : 1.6) * size;
+  const main = [x + 4.1 * size, y + top, w - 5 * size, h - top - 0.5 * size];
   const signal = 2 * abs(f.u[0]) * sqrt(n) * max(abs(f.window.low), abs(f.window.high));
   const reach = signal + 3.2 * sqrt(n);
   const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
@@ -632,14 +635,18 @@ function photocurrent(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
     if (thick.length > 1) polyline(c, thick, reading, 2.6);
     if (n < 60) for (const d of thin) disc(c, ...d, 2.4, theme.soft);
   });
-  box(c, theme, main, { size, bottom: span(n), left: { from: -reach, to: reach, name: "I" } });
-  if (!small) math(c, f.axis === "x" ? "dYx" : "dYz", x + w / 2, y + 1.2 * size, size * 1.1, theme.ink, 0.5);
+  box(c, theme, main, { size, bottom: { ...span(n), name: null, bare: true }, left: { from: -reach, to: reach, name: "I" } });
+  const law = f.axis === "x" ? "dYx" : "dYz";
+  if (broad) math(c, law, x + w / 2, y + 1.2 * size, size * 1.1, theme.ink, 0.5);
+  else math(c, law, main[0] + main[2], main[1] - 0.6 * size, size * 0.9, theme.ink, 1);
   key(c, theme, [["average", reading, [], 2.6], ["one", theme.soft, [], 1]], main[0], main[1] - 0.6 * size, size * 0.9, x + w);
 }
 function estimates(c, { frame: f, theme, size }, [x, y, w, h]) {
   const { state: blue, reading, kalman } = inks(theme);
   const { pulses: n, k, lines, window: { low, high } } = f;
   const main = [x + 4.1 * size, y + 1.6 * size, w - 5 * size, h - 4.3 * size];
+  const list = [["state", blue, [], 2.8], ["limits", theme.strong, [2, 3], 1.5], ["fit", reading, [6, 4], 1.8], ["kalman", kalman, [], 1.8]];
+  const long = list.reduce((sum, [what]) => sum + 2.65 * 0.9 * size + wide(what, size * 0.9), 0);
   const X = (t) => main[0] + (main[2] * (t - 1 / n)) / (1 - 1 / n || 1);
   const Y = (v) => main[1] + main[3] * (1 - (v - low) / (high - low));
   inside(c, main, () => {
@@ -665,5 +672,5 @@ function estimates(c, { frame: f, theme, size }, [x, y, w, h]) {
     }
   });
   box(c, theme, main, { size, bottom: span(n), left: { from: low, to: high, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: true } });
-  key(c, theme, [["state", blue, [], 2.8], ["limits", theme.strong, [2, 3], 1.5], ["fit", reading, [6, 4], 1.8], ["kalman", kalman, [], 1.8]], main[0], y + size, size * 0.9, x + w);
+  key(c, theme, list, min(main[0], x + w - long), y + size, size * 0.9, x + w);
 }

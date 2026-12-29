@@ -92,6 +92,7 @@ export default define({
       label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls.",
     }),
   },
+  tools: record,
   readings: (f, p) => finite(f.mode === "pulses"
     ? { pulses: f.record.length, reading: f.last?.reading, mean: f.read ? f.last.mean : f.before.mean, spread: f.read ? f.last.spread : f.before.spread, fit: f.fits?.at(-1), purity: f.purity, resolves: f.resolves, turn: f.turn }
     : { pulses: f.k, mean: f.k ? f.lines.exact[f.k - 1] : f.start.mean, limit: f.k ? f.lines.limit[f.k - 1] : f.start.mean, fit: f.k ? f.lines.fit[f.k - 1] : null, kalman: f.k ? f.lines.kalman[f.k - 1] : f.start.mean, like: f.like, phase: f.phase, resolves: f.resolves, read: f.share, purity: f.purity }),
@@ -113,6 +114,42 @@ export default define({
     ["How it is worked out", "The light is a wave along the axis that is read, in steps of 0.05 and with no cutoff in photon number. Only the exchange needs number states, and takes enough of them to leave out less than 10⁻⁹. The checks against other programs and proofs are in the guide."],
   ],
 });
+
+/** What has been read so far, as a table: every pulse with what was known after it. Another run from the same settings would read something else. */
+export function observed(f) {
+  const rows = f.mode === "pulses"
+    ? [["pulse", "reading", "mean", "spread", "linear fit"], ...f.record.map((r, i) => [i + 1, r.reading, r.mean, r.spread, f.fits?.[i]])]
+    : [["t/T", "current", "average", "mean", "mean in the limit", "linear fit", "Kalman", "Kalman spread"],
+      ...Array.from({ length: f.k }, (_, i) => [(i + 1) / f.pulses, ...["current", "smooth", "exact", "limit", "fit", "kalman", "kalmanSpread"].map((name) => f.lines[name][i])])];
+  return rows.map((row) => row.map((v) => (typeof v === "number" ? (Number.isFinite(v) ? String(+v.toPrecision(9)) : "") : v ?? "")).join(",")).join("\n").concat("\n");
+}
+
+/** A button that saves that table, beside the other things to save, and a line for screen readers that says what a pulse has read. */
+function record(view, box) {
+  Object.assign(box.style, { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" });
+  box.setAttribute("role", "status");
+  const save = Object.assign(document.createElement("button"), { type: "button", textContent: "Save what was read (CSV)" });
+  save.addEventListener("click", () => {
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([observed(view.shown.frame)], { type: "text/csv" })), download: "qmkit-quantum-measurement-record.csv" });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  box.closest(".beside")?.querySelector("details.saving")?.append(save);
+  let said = 0;
+  const show = () => {
+    const { frame: f, params: p } = view.shown;
+    const count = f.mode === "pulses" ? f.record.length : f.k;
+    save.disabled = !count;
+    if (count === said) return;
+    if (f.mode === "pulses" && p.sending === "single" && count > said) {
+      const { reading, mean, spread } = f.record.at(-1);
+      box.textContent = `Pulse ${count} read ${signed(reading, 2)}. ${spinOf(p)} is now ${signed(mean, 2)}, give or take ${two(spread)}.`;
+    } else box.textContent = "";
+    said = count;
+  };
+  if (view.shown) show();
+  view.on("frame", show);
+}
 
 /** Numbers, and null for what there is none of. */
 const finite = (list) => Object.fromEntries(Object.entries(list).map(([name, v]) => [name, Number.isFinite(v) ? v : null]));
@@ -157,14 +194,14 @@ function tell(f, p) {
       story: broken(f, p, turning ? bend : 0),
       figure: [`${(100 * f.like).toFixed(f.like > 0.995 && f.like < 0.99995 ? 2 : f.like > 0.99995 ? 0 : 1)}%`, "overlap of the exact state with the limit"],
       rows: [
-        [`${J}, pulse by pulse`, signed(now, 2)],
-        [`${J}, in the limit`, signed(k < 0 ? f.start.mean : f.lines.limit[k], 2)],
+        [`${J} exact`, signed(now, 2)],
+        [`${J} in the limit`, signed(k < 0 ? f.start.mean : f.lines.limit[k], 2)],
         ["Linear fit", k < 0 || !Number.isFinite(f.lines.fit[k]) ? "no signal" : signed(f.lines.fit[k], 2)],
         ["Kalman", k < 0 ? "–" : `${signed(f.lines.kalman[k], 2)} ± ${two(f.lines.kalmanSpread[k])}`],
-        ["φ of one pulse", short(f.phase)],
+        ["φ of a pulse", short(f.phase)],
         [turning ? `Phase at ${spinOf(p)} = ${signed(f.edge, 1)}` : `Push at ${spinOf(p)} = ${signed(f.edge, 1)}`, turning ? degrees((bend * 180) / Math.PI) : two(bend)],
-        [`One pulse resolves ${spinOf(p)} to`, Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : "nothing"],
-        ["Back-action that is read, η", `${Math.round(100 * f.share)}%`],
+        ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : "nothing"],
+        ["Light read, η", `${Math.round(100 * f.share)}%`],
       ],
     };
   }
@@ -175,10 +212,10 @@ function tell(f, p) {
     rows: [
       [`${J} before`, `${signed(before.mean, 2)} ± ${two(before.spread)}`],
       [nondemolition(p) ? `${J} measured` : `${J} entangled`, nondemolition(p) ? (last ? `${signed(last.mean, 2)} ± ${two(last.spread)}` : "–") : `${signed(coupled.mean, 2)} ± ${two(coupled.spread)}`],
-      [`One pulse resolves ${spinOf(p)} to`, Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
-      ["Linear fit of all readings", f.fits?.length ? signed(f.fits.at(-1), 2) : "–"],
-      ["Purity once entangled", f.purity.toFixed(3)],
-      ["Pulses", `${record.length} of at most ${TRAIN}`],
+      ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
+      ["Linear fit", f.fits?.length ? signed(f.fits.at(-1), 2) : "–"],
+      ["Entangled purity", f.purity.toFixed(3)],
+      ["Pulses", `${record.length} of ${TRAIN}`],
     ],
   };
 }
