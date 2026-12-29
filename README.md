@@ -19,3 +19,9 @@ git clone --single-branch --branch assets-only https://github.com/TonyXTYan/QMKi
 ```
 
 Reference paper · [Cardoso, Cardoso and Bicudo, Phys. Rev. D 81, 034504 (2010)](https://doi.org/10.1103/PhysRevD.81.034504).
+
+## Thumbnails of the labs
+
+`demos/thumbs/` has a clip and a still of each lab on [the site](https://tonyxtyan.github.io/QMKit/), made by `tools/thumbs.mjs` on `main`, and `xr/thumbs/` those of the headset scenes, made by `tools/xr_film.mjs`. They are kept here so that `main` stays small. `main` names one commit of this branch in its `assets-only.lock`, and `tools/media.mjs` there takes the thumbnails of exactly that commit. "Writing a lab" in `docs/demos.md` on `main` says how to add one.
+
+Only ever add commits to this branch. Older versions of the site still need the ones that they name.
