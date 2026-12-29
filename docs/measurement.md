@@ -123,8 +123,8 @@ A change of a setting sends the same pulses again with the same random numbers. 
 |---|---|
 | One pulse: $p(q)$, both reduced states, the state after a reading | against dense matrices in 60 number states, for 48 mixtures of coupling, light and detector, to $10^{-6}$: [`tests/symbolic/measurement.py`](../tests/symbolic/measurement.py) |
 | The formulas on this page | derived with SymPy, in the same file. The Wolfram Language repeats the main ones ([`measurement.wls`](../tests/symbolic/measurement.wls)), and nothing rests on that alone |
-| What a pulse leaves of a coherence, the closed solution of the limit, Kalman's step, and how far the bend can add up | proved in Lean: [`Meter.lean`](../lean/QMKitChecks/Meter.lean) |
-| The continuous limit | against the master equation taken step by step, and against the exact pulses, whose error falls as $1/K$: [the tests](../tests/js/demos/quantum-measurement.test.mjs) |
+| What a pulse leaves of a coherence, the closed solution of the limit, Kalman's step, how far the bend can add up, and that many pulses of coherent light become the master equation, with a bound for the rest | [proved in Lean](proofs.md#a-spin-that-light-reads), with Itô's rule put in by hand |
+| The continuous limit | against the master equation taken step by step. Against the exact pulses, for coherent light, the mean overlap falls short of 1 by an amount that goes as $1/K$. In a single record the amplitudes are off by just the factor that Lean gives. Its phase goes only as $1/\sqrt{K\alpha^2}$ and its size as $1/(K\alpha^2)$, for records whose readings add up to no more than $R\sqrt K$, and the overlap feels the phase only by its square: [the tests](../tests/js/demos/quantum-measurement.test.mjs) |
 | The ball | against the kernel that the library uses, up to 100 atoms |
 
 **What is left out.** Tunnelling, collisions, atoms that are lost or scatter light, a mixed state to start from, and all noise of a detector but lost light. Every pulse is one mode that comes and goes before the next. None of this has been held against an experiment.

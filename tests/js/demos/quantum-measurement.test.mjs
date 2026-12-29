@@ -158,6 +158,35 @@ test("strong pulses and light that is not Gaussian do not come to it", () => {
   assert.ok(max(...never) < 0.9, `${never}`);
 });
 
+test("exact pulses are the limit times the error that is proved, record by record", () => { // lean/QMKitChecks/MeterLimit.lean: turned_run and push_run
+  for (const [pulses, amplitude] of [[4, 0.7], [30, 1.5], [200, 3]]) {
+    const run = new Current(given({ runMode: "continuous", interaction: "phase", probe: "coherent", angle: 90, efficiency: 1, count: 6, rate: 1.5, pulses, amplitude }), { random: randomFrom(8) });
+    run.t = 1;
+    run.frame();
+    const [K, a, Y] = [run.k, amplitude, run.sum * sqrt(0.5)];
+    const off = Array.from({ length: 7 }, (_, s) => {
+      const x = run.own.phase * (3 - s);
+      return [sqrt(2) * a * Y * (sin(x) - x) - K * a * a * (sin(x) ** 2 - x * x), K * a * a * (sin(x) * cos(x) - x) + sqrt(2) * a * Y * (1 - cos(x)) + K * a * a * x];
+    });
+    const limit = run.limitAt(K);
+    const told = { re: [], im: [] };
+    for (let m = 0; m < 7; m++) for (let n = 0; n < 7; n++) {
+      const [r, w] = [exp(off[m][0] + off[n][0]), off[m][1] - off[n][1]];
+      const [x, y] = [limit.re[m * 7 + n], limit.im[m * 7 + n]];
+      told.re.push(r * (x * cos(w) - y * sin(w)));
+      told.im.push(r * (x * sin(w) + y * cos(w)));
+    }
+    const all = [0, 1, 2, 3, 4, 5, 6].reduce((sum, m) => sum + told.re[m * 8], 0);
+    const exact = matrixOf(run.psi);
+    near(max(apart(exact.re, told.re.map((v) => v / all)), apart(exact.im, told.im.map((v) => v / all))), 0, 1e-7, `${pulses} pulses`); // the lab has the slope of a weak pulse from a difference
+  }
+  for (const probe of ["coherent", "squeezed"]) { // a push that is read with Gaussian light has no error, however strong
+    const run = new Current(given({ runMode: "continuous", interaction: "push", probe, squeeze: 0.6, angle: 90, efficiency: 1, count: 6, rate: 3, pulses: 3 }), { random: randomFrom(5) });
+    run.t = 1;
+    near(run.frame().like, 1, 1e-9, probe);
+  }
+});
+
 test("the limit is the solution of the stochastic master equation, taken step by step", () => {
   // dρ = Σ D[L]ρ dt + H[L]ρ dW for L = (u₁ + iu₂)J, and the part of the back-action that nobody reads as dephasing: Milstein's scheme for the current of a run.
   const run = flowing({ count: 3, tilt: 70, azimuth: 40, efficiency: 0.7, angle: 60, rate: 0.5, pulses: 2000 });
