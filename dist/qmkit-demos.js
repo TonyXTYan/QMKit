@@ -26892,9 +26892,10 @@ function said(f, p) {
   if (f.resolves < 1) return "The atoms were already about as sharp as one pulse can tell, so this reading mostly confirms what was known.";
   return "This pulse was weak, so the reading is mostly noise and the state moved only a little. More pulses add up.";
 }
-/** Whether repulsion keeps coherent atoms on the side where they started: by their energy, they cannot get to where the wells are even. */
-function stuck({ motion }, p) {
-  if (!motion?.chi || p.preparation !== "spin") return false;
+/** Whether repulsion keeps coherent atoms on the side where they started: by their energy, they cannot get to where the wells are even. That holds for many atoms, hardly watched, under one H from the start on, so the run itself must have stayed there too. */
+function stuck({ motion, changes, lines, k }, p) {
+  if (!motion?.chi || p.preparation !== "spin" || p.course === "ramp" || changes.length) return false;
+  if (lines.exact.subarray(0, k).some((m) => m * Math.cos((p.tilt * Math.PI) / 180) <= 0)) return false;
   const [polar, azimuth] = [p.tilt, p.azimuth].map((a) => (a * Math.PI) / 180);
   const energy = (motion.chi * p.count * Math.cos(polar) ** 2) / 2 + motion.omega * Math.sin(polar) * Math.cos(azimuth); // of each atom, times 2
   return Math.sign(motion.chi) * energy > Math.abs(motion.omega);

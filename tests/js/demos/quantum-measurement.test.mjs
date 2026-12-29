@@ -740,3 +740,31 @@ test("only a spin that the motion changes is said to change: Jz by tunnelling, J
     else assert.doesNotMatch(story, /atoms (tunnel|repel)/, words);
   }
 });
+
+test("atoms are said to stay on one side only under one H from the start on, and where the run did", () => {
+  const base = { runMode: "continuous", preparation: "spin", count: 20, tilt: 45, azimuth: 0, amplitude: 4, rate: 0.001, pulses: 400, motion: "on", tunnel: 12.5, repulsion: 50 };
+  const said = (run) => demo.tell(run.frame, run.params).story;
+  const held = new Run(demo, base, { seed: 3 });
+  held.seek(1);
+  assert.ok(Math.min(...held.frame.lines.exact) > 0);
+  assert.match(said(held), /one side/, "held");
+  const ramp = new Run(demo, { ...base, repulsion: 0, course: "ramp", tunnelEnd: 12.5, repulsionEnd: 50 }, { seed: 3 });
+  ramp.seek(1);
+  assert.ok(Math.min(...ramp.frame.lines.exact) < 0, "the ramp lets them over");
+  assert.doesNotMatch(said(ramp), /one side/, "ramp");
+  const turned = new Run(demo, { ...base, repulsion: 0, applies: "next" }, { seed: 3 });
+  turned.seek(0.5);
+  turned.set({ repulsion: 50 });
+  turned.seek(1);
+  assert.equal(turned.frame.motion.chi * 20, 50);
+  assert.doesNotMatch(said(turned), /one side/, "switched on later");
+  let crossed = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const watched = new Run(demo, { ...base, count: 10, rate: 1, pulses: 1000 }, { seed });
+    watched.seek(1);
+    if (Math.min(...watched.frame.lines.exact) > 0) continue;
+    crossed++;
+    assert.doesNotMatch(said(watched), /one side/, `watched closely, seed ${seed}`);
+  }
+  assert.ok(crossed, "watching closely lets some over");
+});
