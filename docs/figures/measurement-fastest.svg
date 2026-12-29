@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320">
+<svg x="0" y="0" width="380" height="320" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 320" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14">
+<rect width="380" height="320" rx="6" fill="#131219"/>
+<path d="M46 244.8H362" stroke="#34323f"/><text x="36" y="249.8" text-anchor="end" fill="#a9a6b6">0.1</text>
+<path d="M46 167.6H362" stroke="#34323f"/><text x="36" y="172.6" text-anchor="end" fill="#a9a6b6">1</text>
+<path d="M46 90.5H362" stroke="#34323f"/><text x="36" y="95.5" text-anchor="end" fill="#a9a6b6">10</text>
+<text x="46" y="290" text-anchor="middle" fill="#a9a6b6">0</text>
+<text x="109.2" y="290" text-anchor="middle" fill="#a9a6b6">2</text>
+<text x="172.4" y="290" text-anchor="middle" fill="#a9a6b6">4</text>
+<text x="235.6" y="290" text-anchor="middle" fill="#a9a6b6">6</text>
+<text x="298.8" y="290" text-anchor="middle" fill="#a9a6b6">8</text>
+<text x="362" y="290" text-anchor="middle" fill="#a9a6b6">10</text>
+<text x="204" y="312" text-anchor="middle" fill="#a9a6b6">pulses</text>
+<text x="46" y="24" text-anchor="start" fill="#a9a6b6">spread of Jz, median</text>
+<path d="M46 54.6L77.6 104.9L109.2 118L140.8 125.4L172.4 129.9L204 134.2L235.6 137.4L267.2 139.8L298.8 142.1L330.4 144.5L362 146.5" fill="none" stroke="#a9a6b6" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 5"/><circle cx="46" cy="54.6" r="4.5" fill="#a9a6b6"/><circle cx="77.6" cy="104.9" r="4.5" fill="#a9a6b6"/><circle cx="109.2" cy="118" r="4.5" fill="#a9a6b6"/><circle cx="140.8" cy="125.4" r="4.5" fill="#a9a6b6"/><circle cx="172.4" cy="129.9" r="4.5" fill="#a9a6b6"/><circle cx="204" cy="134.2" r="4.5" fill="#a9a6b6"/><circle cx="235.6" cy="137.4" r="4.5" fill="#a9a6b6"/><circle cx="267.2" cy="139.8" r="4.5" fill="#a9a6b6"/><circle cx="298.8" cy="142.1" r="4.5" fill="#a9a6b6"/><circle cx="330.4" cy="144.5" r="4.5" fill="#a9a6b6"/><circle cx="362" cy="146.5" r="4.5" fill="#a9a6b6"/>
+<path d="M46 54.6L77.6 96.1L109.2 132.7L140.8 167.6L172.4 193.8L204 258.6" fill="none" stroke="#f1eff6" stroke-width="2" stroke-linejoin="round" stroke-dasharray=""/><circle cx="46" cy="54.6" r="4.5" fill="#f1eff6"/><circle cx="77.6" cy="96.1" r="4.5" fill="#f1eff6"/><circle cx="109.2" cy="132.7" r="4.5" fill="#f1eff6"/><circle cx="140.8" cy="167.6" r="4.5" fill="#f1eff6"/><circle cx="172.4" cy="193.8" r="4.5" fill="#f1eff6"/><circle cx="204" cy="258.6" r="4.5" fill="#f1eff6"/>
+<text x="362" y="120.5" text-anchor="end" fill="#a9a6b6">equal pulses</text>
+<text x="128.8" y="175.6" text-anchor="end" fill="#f1eff6">picked ones</text>
+</svg>
+<svg x="380" y="0" width="380" height="320" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 320" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14">
+<rect width="380" height="320" rx="6" fill="#131219"/>
+<path d="M46 268H362" stroke="#34323f"/><text x="36" y="273" text-anchor="end" fill="#a9a6b6">0</text>
+<path d="M46 188H362" stroke="#34323f"/><text x="36" y="193" text-anchor="end" fill="#a9a6b6">1</text>
+<path d="M46 108H362" stroke="#34323f"/><text x="36" y="113" text-anchor="end" fill="#a9a6b6">2</text>
+<text x="46" y="290" text-anchor="middle" fill="#a9a6b6">0.003</text>
+<text x="161.9" y="290" text-anchor="middle" fill="#a9a6b6">0.03</text>
+<text x="277.8" y="290" text-anchor="middle" fill="#a9a6b6">0.3</text>
+<text x="204" y="312" text-anchor="middle" fill="#a9a6b6">strength φ</text>
+<text x="46" y="24" text-anchor="start" fill="#a9a6b6">bits that a pulse tells</text>
+<path d="M46 254L49.6 252.2L53.1 250.1L56.7 247.9L60.2 245.4L63.8 242.7L67.3 239.7L70.9 236.5L74.4 233L78 229.3L81.5 225.3L85.1 221.2L88.6 216.7L92.2 212.1L95.7 207.3L99.3 202.4L102.8 197.2L106.4 192L109.9 186.7L113.5 181.2L117 175.8L120.6 170.3L124.1 164.8L127.7 159.4L131.2 154L134.8 148.8L138.3 143.7L141.9 138.9L145.4 134.4L149 130.2L152.5 126.4L156.1 123.3L159.6 120.7L163.2 119L166.7 118.2L170.3 118.3L173.8 119.4L177.4 121.3L180.9 123.5L184.5 125.2L188 125.5L191.6 124.1L195.1 121.3L198.7 118.8L202.2 118.1L205.8 118.2L209.3 118.9L212.9 120L216.4 119.7L220 118.5L223.5 118.8L227.1 120.6L230.6 120.4L234.2 118.6L237.7 118.2L241.3 119.3L244.8 118.8L248.4 119.1L251.9 119.8L255.5 118.3L259 119L262.6 118.6L266.1 119.6L269.7 118.4L273.2 119.1L276.8 119.2L280.3 118.5L283.9 119L287.4 119.3L291 118.7L294.5 119L298.1 118.7L301.6 119.1L305.2 118.9L308.7 119L312.3 118.7L315.8 118.8L319.4 118.8L322.9 119.1L326.5 120.9L330 118.6L333.6 118.6L337.1 118.9L340.7 143L344.2 118.4L347.8 119L351.3 119.1L354.9 119.3L358.4 119.4L362 120.4" fill="none" stroke="#f1eff6" stroke-width="2" stroke-linejoin="round" stroke-dasharray="2 4"/>
+<path d="M46 267.8L49.6 267.8L53.1 267.8L56.7 267.7L60.2 267.7L63.8 267.6L67.3 267.6L70.9 267.5L74.4 267.5L78 267.4L81.5 267.3L85.1 267.2L88.6 267.1L92.2 266.9L95.7 266.8L99.3 266.6L102.8 266.4L106.4 266.2L109.9 265.9L113.5 265.6L117 265.2L120.6 264.8L124.1 264.3L127.7 263.8L131.2 263.2L134.8 262.6L138.3 261.7L141.9 260.9L145.4 259.9L149 258.7L152.5 257.5L156.1 256L159.6 254.4L163.2 252.6L166.7 250.7L170.3 248.5L173.8 246L177.4 243.4L180.9 240.5L184.5 237.3L188 233.9L191.6 230.2L195.1 226.3L198.7 222.1L202.2 217.7L205.8 213L209.3 208.1L212.9 203.1L216.4 197.8L220 192.4L223.5 186.9L227.1 181.4L230.6 175.7L234.2 170.1L237.7 164.5L241.3 159L244.8 153.6L248.4 148.4L251.9 143.4L255.5 138.8L259 134.6L262.6 130.8L266.1 127.6L269.7 124.9L273.2 122.7L276.8 121.1L280.3 120L283.9 119.3L287.4 118.9L291 118.7L294.5 118.7L298.1 118.8L301.6 118.8L305.2 119.3L308.7 119L312.3 119.6L315.8 120.6L319.4 119L322.9 120.8L326.5 126.2L330 119.7L333.6 119.2L337.1 124.6L340.7 143.2L344.2 123.3L347.8 119.1L351.3 119.3L354.9 117.3L358.4 123.1L362 142.1" fill="none" stroke="#f1eff6" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M46 268L49.6 268L53.1 268L56.7 268L60.2 267.9L63.8 267.9L67.3 267.9L70.9 267.9L74.4 267.9L78 267.9L81.5 267.9L85.1 267.9L88.6 267.9L92.2 267.9L95.7 267.9L99.3 267.8L102.8 267.8L106.4 267.8L109.9 267.7L113.5 267.7L117 267.7L120.6 267.6L124.1 267.6L127.7 267.5L131.2 267.4L134.8 267.4L138.3 267.3L141.9 267.1L145.4 267L149 266.9L152.5 266.7L156.1 266.5L159.6 266.3L163.2 266L166.7 265.8L170.3 265.4L173.8 265.1L177.4 264.6L180.9 264.2L184.5 263.6L188 262.9L191.6 262.2L195.1 261.4L198.7 260.5L202.2 259.4L205.8 258.2L209.3 256.9L212.9 255.4L216.4 253.7L220 251.8L223.5 249.8L227.1 247.5L230.6 244.9L234.2 242.2L237.7 239.1L241.3 235.9L244.8 232.4L248.4 228.6L251.9 224.5L255.5 220.2L259 215.7L262.6 210.9L266.1 206L269.7 200.8L273.2 195.5L276.8 190.1L280.3 184.6L283.9 179L287.4 173.4L291 167.9L294.5 162.5L298.1 157.3L301.6 152.4L305.2 147.9L308.7 144L312.3 140.8L315.8 138.3L319.4 136.7L322.9 136.2L326.5 136.5L330 137.6L333.6 139.7L337.1 142.9L340.7 144.7L344.2 141.5L347.8 134.6L351.3 129.7L354.9 133.1L358.4 144.4L362 148.5" fill="none" stroke="#f1eff6" stroke-width="2" stroke-linejoin="round" stroke-dasharray=""/>
+<path d="M46 59.6L362 59.6" fill="none" stroke="#a9a6b6" stroke-width="2" stroke-linejoin="round" stroke-dasharray=""/>
+<text x="92.4" y="184" text-anchor="end" fill="#f1eff6">start</text>
+<text x="198.5" y="184" text-anchor="end" fill="#f1eff6">±3</text>
+<text x="258.5" y="218.4" text-anchor="end" fill="#f1eff6">±1</text>
+<text x="53.8" y="51.6" text-anchor="start" fill="#a9a6b6">no pulse tells more</text>
+</svg>
+</svg>

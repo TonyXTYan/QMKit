@@ -12,7 +12,7 @@ $\hbar = 1$ throughout. $N$ atoms share two modes, $a_L$ and $a_R$. Schwinger's 
 J_z = \tfrac12\big(a_L^\dagger a_L - a_R^\dagger a_R\big), \qquad J_+ = a_L^\dagger a_R, \qquad J_x = \tfrac12(J_+ + J_-).
 ```
 
-So $J_z = m$ says how the atoms are split, in whole steps from $-N/2$ to $N/2$, and $J_x$ tells how coherent the wells are. The ball shows the spin's Wigner function, with all atoms on the left at the top.
+So $J_z = m$ says how the atoms are split, in whole steps from $-N/2$ to $N/2$, and $J_x$ tells how coherent the wells are. The states with a definite $m$ are the Fock states of the two wells, or **Dicke states** of the spin. The ball shows the spin's Wigner function, with all atoms on the left at the top. Under **Plots**, the density matrix $`\rho_{mm'}`$ between Dicke states can take its place. Its diagonal is $`P(m)`$, brightness is size, hue is phase, and what lies off the diagonal is the coherence between two splits. The panel also writes the state out as a sum of Dicke states, for as long as it is pure.
 
 | Atoms start as | |
 |---|---|
@@ -42,6 +42,23 @@ For the first three, let $`|u_m\rangle`$ be the light once it has met atoms at $
 ```math
 \rho_{mn} \to \rho_{mn}\,\langle u_n|u_m\rangle, \qquad \rho_{\text{light}} = \sum_m |c_m|^2\,|u_m\rangle\langle u_m|.
 ```
+
+### What the push and the exchange are, physically
+
+**A push is a phase shift of bright light.** Write the light as a bright mean and what is left, $b = \alpha + b'$. Then
+
+```math
+b^\dagger b = \alpha^2 + \sqrt2\,\alpha\,x' + b'^\dagger b', \qquad x' = \tfrac1{\sqrt2}(b' + b'^\dagger),
+```
+
+and $`-\lambda J_z b^\dagger b`$ falls into three parts. The first turns the atoms by the mean light shift. The second is a push of strength $`\sqrt2\,\alpha\lambda`$. The third is the small rest that bends the arrow round its circle. So atoms with a refractive index that depends on their split turn the phase of a strong beam by a little, and seen beside that beam the light has been moved sideways. $`J_zx`$ is also what a force looks like: a term $-Fx$ in the energy raises the momentum $y$ at the rate $F$, here with a force $`\lambda J_z`$ that depends on the split. A cavity whose drive goes with the atoms' split has its light pushed in this way. The push never folds over, because a line has no way round.
+
+**An exchange is absorption and emission.** The two wells act as two levels of each atom. $`J_+b`$ takes a photon in and moves an atom to the left, and $`J_-b^\dagger`$ gives one out and moves an atom to the right. That is the model of Tavis and Cummings: Jaynes and Cummings' for one atom, with $N$ of them that all see the same light. Two cases show what it does.
+
+- **Nearly all atoms on the right.** There $`J_+ \approx \sqrt N\,c^\dagger`$, where $c^\dagger$ puts one atom on the left, and $`H \approx \lambda\sqrt N\,(c^\dagger b + c\,b^\dagger)`$. That is a beam splitter between light and atoms. At $`\sqrt N\varphi = \pi/2`$ they have traded places. For a single photon this is exact.
+- **All atoms on the left.** There $`H \approx \lambda\sqrt N\,(c\,b + c^\dagger b^\dagger)`$, with $c^\dagger$ for one atom more on the right. Photons and moved atoms come in pairs out of nothing, $`\sinh^2(\sqrt N\varphi)`$ of each at first. Each one makes the next more likely, which is how a superradiant flash begins. This is the preset "Atoms that trade places with photons".
+
+### What the light could tell apart
 
 **What the light could tell apart is no longer coherent.** For coherent light the overlap is $`\exp[\alpha^2(e^{i\varphi(m-n)} - 1)]`$. Its size falls with the distance on the ball and its phase holds the mean light shift, a turn of the atoms by $\bar n\varphi$ about the axis for a mean of $\bar n$ photons. The lab takes that turn out, or leaves it in, as you like. The readings are the same. The preset "One photon turns and tells nothing" has nothing but this turn.
 
@@ -74,18 +91,18 @@ The part of its phase that depends on $m$ is $`\alpha^2\varphi m`$ to first orde
 For coherent light the mean reading of $y$ for atoms at $m$ is $`\sqrt2\,\alpha\sin\varphi m`$, the height of an arrow that has turned by $`\varphi m`$. While $`\varphi m`$ is small the sine is a straight line. Turned round, a reading is the estimate
 
 ```math
-J_0 = \frac{y}{\sqrt2\,\alpha\varphi}, \qquad \sigma = \frac1{2\alpha\varphi},
+J_{\text{est}} = \frac{y}{\sqrt2\,\alpha\varphi}, \qquad \sigma = \frac1{2\alpha\varphi},
 ```
 
-where $`\sigma`$ is its noise, from the variance of $1/2$ that $y$ has. For other light and other angles the lab takes the mean and the slope of the reading at $m = 0$ instead. The dashed curve above the map is the distribution of $`J_0`$. Several pulses are put together by the weights $`1/\sigma^2`$: that is the linear fit.
+where $`\sigma`$ is its noise, from the variance of $1/2$ that $y$ has. For other light and other angles the lab takes the mean and the slope of the reading at $m = 0$ instead. The dashed curve above the map is the distribution of $`J_{\text{est}}`$. Several pulses are put together by the weights $`1/\sigma^2`$: that is the linear fit.
 
 ### Where the phase wraps
 
 ![Left: the middle of the light for 16 atoms, one dot for each split m on a circle, with a dashed line at the reading. It passes the dots near m = 2 and m = 6. Right: the mean reading against m, a sine, with the straight line that touches it at m = 0. Past 90 degrees the sine comes down again and meets the reading a second time.](figures/measurement-folding.svg)
 
-Here $`\alpha = 2`$, $`\varphi = 0.4`$ and the reading is $y = 1.9$. The straight line gives $`J_0 = 1.68`$. The sine gives 1.84, and 6.01 just as well. Two things go wrong, and only the first has a remedy.
+Here $`\alpha = 2`$, $`\varphi = 0.4`$ and the reading is $y = 1.9$. The straight line gives $`J_{\text{est}} = 1.68`$. The sine gives 1.84, and 6.01 just as well. Two things go wrong, and only the first has a remedy.
 
-- **The line leaves the sine.** $`J_0`$ comes out too small by about $`\varphi^2m^3/6`$. For a coherent state that counts once it is as large as $`\sigma`$ for $`m \approx \sqrt N`$, two standard deviations out. As long as $`|\varphi m| < 90°`$ the sine itself can be turned round, $`m = \arcsin(y/\sqrt2\,\alpha)/\varphi`$.
+- **The line leaves the sine.** $`J_{\text{est}}`$ comes out too small by about $`\varphi^2m^3/6`$. For a coherent state that counts once it is as large as $`\sigma`$ for $`m \approx \sqrt N`$, two standard deviations out. As long as $`|\varphi m| < 90°`$ the sine itself can be turned round, $`m = \arcsin(y/\sqrt2\,\alpha)/\varphi`$.
 - **The sine comes down again.** Past $`90°`$, $m$ and $`\pi/\varphi - m`$ have the same mean reading, so one $y$ fits several $m$ and no formula can tell them apart. No split is that far round if $`\varphi N < \pi`$, and for a coherent state $`2\varphi\sqrt N < \pi/2`$ is enough in practice. A reading of $x$ as well would tell the two apart, but not values that differ by $`2\pi/\varphi`$. The thin curve on the map is the true mean, and the rings on it are all $m$ that the reading fits. The state does not go by the estimate, so it is right either way, and can be left in several places at once. In the preset "Too strong: the phase folds over" both halves of a NOON state have a mean of zero, and the reading says nothing about the well.
 
 ### Why repeated readings say less and less
@@ -93,22 +110,22 @@ Here $`\alpha = 2`$, $`\varphi = 0.4`$ and the reading is $y = 1.9$. The straigh
 With $V$ for the variance of $`J_z`$ and Gaussian shapes, the noise of the light adds to that of the atoms:
 
 ```math
-\mathrm{Var}\,J_0 = V + \sigma^2, \qquad r = \mathrm{corr}(J_0, J_z) = \sqrt{\frac{V}{V + \sigma^2}}.
+\mathrm{Var}\,J_{\text{est}} = V + \sigma^2, \qquad r = \mathrm{corr}(J_{\text{est}}, J_z) = \sqrt{\frac{V}{V + \sigma^2}}.
 ```
 
-A reading multiplies the chances of $m$ by a window of width $`\sigma`$ about $`J_0`$, and so
+A reading multiplies the chances of $m$ by a window of width $`\sigma`$ about $`J_{\text{est}}`$, and so
 
 ```math
-\langle J_z\rangle \to \langle J_z\rangle + r^2\,(J_0 - \langle J_z\rangle), \qquad V \to (1 - r^2)\,V.
+\langle J_z\rangle \to \langle J_z\rangle + r^2\,(J_{\text{est}} - \langle J_z\rangle), \qquad V \to (1 - r^2)\,V.
 ```
 
-**The square of the correlation is the share of the way that the state moves, and the share of the variance that goes.** Each reading narrows $`P(J_z)`$, but the light brings the same $`\sigma`$ every time. With weak pulses, $`\sigma^2 \gg V`$, the width of $`p(J_0)`$ hardly changes. In general it shrinks from $`\sqrt{V + \sigma^2}`$ to $`\sigma`$ and no further. Meanwhile $r$ goes to zero, and near a Fock state the readings are the light's noise alone. After $n$ equal pulses the atoms' variance is $`V_0/(1 + nV_0/\sigma^2)`$.
+**The square of the correlation is the share of the way that the state moves, and the share of the variance that goes.** Each reading narrows $`P(J_z)`$, but the light brings the same $`\sigma`$ every time. With weak pulses, $`\sigma^2 \gg V`$, the width of $`p(J_{\text{est}})`$ hardly changes. In general it shrinks from $`\sqrt{V + \sigma^2}`$ to $`\sigma`$ and no further. Meanwhile $r$ goes to zero, and near a Fock state the readings are the light's noise alone. After $n$ equal pulses the atoms' variance is $`V_0/(1 + nV_0/\sigma^2)`$.
 
 ![Widths over 40 pulses on 40 atoms at a strength of 0.05. With an amplitude of 1 the width of the estimates stays between 10.5 and 10.1, just over the light's own 10, while that of the atoms falls from 3.2 to 1.4. With an amplitude of 3 it falls from 4.6 to 3.4, just over the light's 3.3, and that of the atoms from 3.2 to 0.5.](figures/measurement-widths.svg)
 
 One run of the lab with 40 coherent atoms and $`\varphi = 0.05`$, just before each pulse:
 
-| Pulse | $`\Delta J_z`$ for $`\alpha = 1`$ | $`\Delta J_0`$ | $r$ | $`\Delta J_z`$ for $`\alpha = 3`$ | $`\Delta J_0`$ | $r$ |
+| Pulse | $`\Delta J_z`$ for $`\alpha = 1`$ | $`\Delta J_{\text{est}}`$ | $r$ | $`\Delta J_z`$ for $`\alpha = 3`$ | $`\Delta J_{\text{est}}`$ | $r$ |
 |---|---|---|---|---|---|---|
 | 1 | 3.16 | 10.48 | 0.30 | 3.16 | 4.57 | 0.68 |
 | 2 | 3.02 | 10.44 | 0.29 | 2.32 | 4.05 | 0.57 |
@@ -118,9 +135,90 @@ One run of the lab with 40 coherent atoms and $`\varphi = 0.05`$, just before ea
 
 The lower chart of the lab can show these widths. It takes $r$ from the exact $P(m, q)$, so $r$ is right for any light.
 
-**What is left of the light.** An ideal reading of $y$ leaves the light in $`|y\rangle`$, whose Wigner function is a line: sharp in $y$, and spread evenly over all $x$. It cannot be normalised, so the lab draws the line and no brightness. A count of $n$ photons leaves $`|n\rangle`$, drawn as a ring of radius $`\sqrt{2n + 1}`$. A real photodiode takes the light in, and the next pulse is a fresh one.
+### The error of an estimate, and its correlation
+
+$`J_{\text{est}} - J_z`$ is what the estimate is off by. The lab can show its spread among the widths. With $`V_{\text{est}} = \mathrm{Var}\,J_{\text{est}}`$, for any shapes at all,
+
+```math
+\mathrm{Var}(J_z - J_{\text{est}}) = V + V_{\text{est}} - 2r\sqrt{V\,V_{\text{est}}}.
+```
+
+While the mean reading is a straight line in $m$, the error is the light's noise and has nothing to do with $m$. Then $`V_{\text{est}} = V + \sigma^2`$ and
+
+```math
+\mathrm{Var}(J_z - J_{\text{est}}) = \sigma^2 = (1 - r^2)\,V_{\text{est}}, \qquad \text{while} \qquad \mathrm{Var}(J_z\,|\,y) = (1 - r^2)\,V.
+```
+
+So the square of the correlation is the share of the variance of $`J_{\text{est}}`$ that comes from the atoms, and the rest is the light's. The error of a single estimate does not fall as the atoms get narrower. What falls is the error of the state, which takes all readings together: it is $`(1 - r^2)V`$, always less than $`\sigma^2`$. If the error is larger than $`\sigma`$, the dashed line of the light alone, then the phase has begun to fold.
+
+### The next pulse, before it is sent
+
+With **A changed setting counts: from the next pulse**, a change of the light, the coupling or the detector shows the pulse that comes next: the atoms entangled with it, $`P(J_z)`$ as it is now, $p(q)$ as it would be, and rings and dashed lines for the widths and the correlation that it would have. All of this is known before the pulse is sent, since it needs only $`P(m, q)`$. Only the reading is left to chance. The chart "What the next pulse tells" has the same for every strength and every angle at once.
+
+### What is left of the light
+
+An ideal reading of $y$ leaves the light in $`|y\rangle`$, whose Wigner function is a line: sharp in $y$, and spread evenly over all $x$. It cannot be normalised, so the lab draws the line and no brightness. A count of $n$ photons leaves $`|n\rangle`$, drawn as a ring of radius $`\sqrt{2n + 1}`$. A real photodiode takes the light in, and the next pulse is a fresh one.
+
+## The fastest way to a Fock state
+
+Which strength and which angle should each pulse have, so that as few of them as possible bring the atoms down to one split?
+
+**What a pulse tells.** Not to know the split is worth $`H = -\sum_m P(m)\log_2P(m)`$ bits: 6.7 for a hundred fully mixed atoms, and 4.4 for coherent ones. A reading lowers this on average by
+
+```math
+I = \sum_m\int P(m, q)\,\log_2\frac{P(m, q)}{P(m)\,p(q)}\,dq = h(q) - \sum_m P(m)\,h(q\,|\,m),
+```
+
+where $h$ is the entropy of a distribution of readings. For coherent light the second part is $`\tfrac12\log_2(\pi e)`$ for every split, strength and angle. **So the best pulse is the one whose readings are spread out the most** beyond the noise of the light. For Gaussian shapes
+
+```math
+I = \tfrac12\log_2\!\Big(1 + \frac V{\sigma^2}\Big) = -\tfrac12\log_2(1 - r^2),
+```
+
+and the correlation is a measure of what is learnt.
+
+**Why the pulses have to get stronger.** While the mean reading is a straight line, to learn as much from each pulse $r$ has to stay the same, so $`\sigma`$ must shrink along with the atoms:
+
+```math
+\varphi = \frac{r}{\sqrt{1 - r^2}}\,\frac1{2\alpha\,\Delta J_z}, \qquad V_n = (1 - r^2)^n\,V_0.
+```
+
+The variance falls by the same factor each time, where equal pulses only reach $`V_0/(1 + nV_0/\sigma^2)`$. What limits $r$ is the fold: the light must not go so far round that it comes back, which is the case for $`\varphi\,\Delta J_z`$ much above 0.6. With $`\alpha = 3`$ that leaves $r = 0.96$ and takes the spread down to a quarter or so with each pulse. The angle has to follow too. The light of atoms near $`\langle J_z\rangle`$ points along $`\varphi\langle J_z\rangle`$, and it moves across that, so the detector reads at $`\vartheta = 90° + \varphi\langle J_z\rangle`$.
+
+So this is how strong a pulse has to be **at least**. Beyond it the information stays about level, with dips where the light comes back to where it was. The readings are spread over all that the light can reach either way. A stronger pulse tells the places of the atoms more finely, but leaves several of them possible, and later pulses of other strengths have to sort these out.
+
+**No order of pulses is faster than this.** The mean reading of coherent light stays within $`\pm\sqrt2\,\alpha`$, so the variance of $q$ is at most $`\tfrac12 + 2\alpha^2`$, and no distribution with this variance has more entropy than a Gaussian. Hence
+
+```math
+I \le \tfrac12\log_2(1 + 4\alpha^2), \qquad \langle n\rangle \ge \frac{H_0}{\tfrac12\log_2(1 + 4\alpha^2)}
+```
+
+for the average number of homodyne pulses that take all of the doubt $`H_0`$ away, whatever is decided on the way. It is a bound and not a recipe: the mean readings would have to be spread like a Gaussian and yet stay within their limits. With $`\alpha = 3`$ it is 2.6 bits, and the best pulse for a broad $`P(J_z)`$ tells 1.9.
+
+In the lab, **Strength and angle: the most telling** works out $I$ for all strengths and angles before each pulse. It takes the weakest strength that tells at least 85% of the most. The very best one often folds the phase and leaves the atoms in several places, and saves less than one pulse on average. The mean number of pulses until $`\mathrm{Tr}\rho^2 > 0.99`$, for a hundred atoms over 60 runs, with an error of about 0.1:
+
+| Start | $`\alpha`$ | Bound | Most telling | As the lab picks | Equal pulses |
+|---|---|---|---|---|---|
+| Coherent | 2 | 2.1 | 3.9 | 4.7 | about 85, at $`\varphi = 0.12`$ |
+| Coherent | 3 | 1.7 | 3.1 | 3.5 | about 45, at $`\varphi = 0.12`$ |
+| Fully mixed | 2 | 3.3 | 5.3 | 6.4 | not in 200, at $`\varphi = 0.031`$ |
+| Fully mixed | 3 | 2.6 | 4.3 | 5.1 | not in 200, at $`\varphi = 0.031`$ |
+
+![Left: the spread of Jz after each pulse on a scale of powers, the median of 40 runs from a hundred fully mixed atoms. With equal pulses it falls from 29 to about 2 in ten pulses. With picked ones it falls by about the same factor each time, to 1 after three. Right: the bits that a pulse tells against its strength, for the start and for atoms spread by 3 and by 1. Each curve rises, reaches a shoulder near 1.9 bits and stays about level. The narrower the atoms, the stronger the pulse has to be to get to the shoulder.](figures/measurement-fastest.svg)
+
+**The limit of this.** If $`J_z`$ could have any value, a Fock state would need $`\Delta J_z \to 0`$ and so $`\varphi \to \infty`$. The closer the atoms are, the stronger the pulse has to be, to make up for the correlation that is lost, and at the Fock state itself no pulse has any. $`J_z`$ comes in whole steps, and that helps: once the light can tell neighbours apart, the pulses need not get stronger any more. For $`\varphi = \pi`$ neighbours leave the light at opposite places, and nothing beyond that sets them further apart. Only brighter light does.
+
+But even so the last doubt never quite goes. Take two splits $a$ and $b$ that are both possible. A reading multiplies $`P_a`$ by $`p(q\,|\,a)/p(q)`$, and so on average
+
+```math
+\mathbb E\sqrt{P_a'P_b'} = \sqrt{P_aP_b}\int\!\sqrt{p(q\,|\,a)\,p(q\,|\,b)}\,dq \;\ge\; \sqrt{P_aP_b}\;\big|\langle u_a|u_b\rangle\big|,
+```
+
+for any detector whatever, since a reading cannot tell two states apart better than their overlap allows. Neighbours in coherent light have $`|\langle u_a|u_b\rangle| = e^{-2\alpha^2\sin^2(\varphi/2)}`$, and homodyne detection at the right angle reaches the bound. This is small, and it multiplies with each pulse, but it is not zero. **So no finite number of pulses of finite strength makes an exact Fock state** from atoms that are not in one. They come as near as you like, faster than any power of the number of pulses.
 
 ## Many weak pulses
+
+**The limit** in the lab is what becomes of a run when its pulses get ever weaker and ever more, while the strength $\kappa T$ of the whole run stays as it is. Each pulse then does next to nothing, and only the sum over many of them counts. By the central limit theorem that sum is Gaussian, so of each pulse only the mean and the variance of its reading are left. The record becomes a current with white noise, and the jumps of the state become a random walk, the stochastic master equation below. It is a limit of the description and not of what can be measured: a real beam comes close to it if each stretch of light that is short against everything the atoms do tells very little by itself.
 
 Share out a strength $\kappa T$ over $K$ pulses, so that each has $`\kappa\,dt = \kappa T/K`$. In the lab $`\kappa\,dt`$ is the variance of $\varphi G$, with $G = n$ for a phase shift and $G = x$ for a push. For coherent light that is $\alpha^2\varphi^2$. To first order in $\varphi$
 
@@ -150,7 +248,7 @@ The lab works out **both** from the same photocurrent. "Pulse by pulse" multipli
 **Three estimates of $\langle J\rangle$ from it.**
 
 - **The state** has all that is known: how the atoms started, that $m$ comes in whole steps, and every reading.
-- **The linear fit**, $`Y/(2\sqrt{\eta\kappa}\,t)`$, is the integral $Y$ of the plotted current over $`2\sqrt{\eta\kappa}\,t`$. For a current written as $`\sqrt{\eta\kappa}\,dY/dt`$ it would be over $`2\eta\kappa t`$. It knows nothing else, so it starts wild. Its variance is $1/(4\eta\kappa t)$.
+- **The linear fit**, written into the plot as $`\frac1{2\sqrt{\eta\kappa}\,t}\int_0^t I\,dt'`$, or $`Y/(2\sqrt{\eta\kappa}\,t)`$, is the integral $Y$ of the plotted current over $`2\sqrt{\eta\kappa}\,t`$. For a current written as $`\sqrt{\eta\kappa}\,dY/dt`$ it would be over $`2\eta\kappa t`$. It knows nothing else, so it starts wild. Its variance is $1/(4\eta\kappa t)$.
 - **Kalman's filter** starts from a Gaussian with the mean and the variance $V$ of the atoms. After a time $t$ its variance is $`1/(1/V + 4\eta\kappa t)`$, which is the band in the plot. It is the best there is if everything is Gaussian. It misses the state once the noise is less than a step of $m$, since it does not know that there are steps.
 
 ## Mixed atoms become pure
@@ -206,7 +304,13 @@ The limit needs a reading that goes up with $m$ along a **straight line**, with 
 
 So the limit holds while the number $K\alpha^2$ of **all photons in the run** is large against $`(\kappa T)^{3/2}|m|^3/3`$, for the largest $m$ that counts. In the lab, with 10 atoms, $\alpha = 2$ and $\kappa T = 2$, the mean overlap at the end of a run falls short of 1 by 0.006 with 50 pulses and by 0.00005 with 2000. Once $\varphi|m|$ passes $90°$ the phase folds over, and one reading fits several $m$.
 
-**The noise is not Gaussian.** For a push with two photons in each pulse, $p(q|m)$ has two dark lines, however weak the push is. The mean of the current tells little, and the places of the dark lines tell much more. More and weaker pulses do not help. The mean overlap at the end of a run is 0.5 with 100 pulses and 0.6 with 1000.
+**The noise is not Gaussian.** Light is called Gaussian if its Wigner function is a Gaussian: vacuum, coherent, squeezed and thermal light. Then every quadrature reads a Gaussian too, and to know its mean and its variance is to know all of it. Light with a definite number of photons and light in a cat state are not of this kind. Their Wigner functions have rings or fringes and go below zero, and their readings have dark lines.
+
+![Left: the distribution of readings for coherent light, and the same moved a little by the atoms. Two Gaussians that nearly cover each other. Right: the same for light with two photons, moved as far. It has three humps with two dark lines between them, and near a dark line the two curves differ by a large factor.](figures/measurement-gaussian.svg)
+
+A push moves either by the same small step $`\delta`$. How well a single reading can tell it is the Fisher information, which for a real wave $u(q)$ is $`4\int u'^2dq`$. For $n$ photons that is $4n + 2$. The mean alone gives $`1/\mathrm{Var}\,q = 1/(n + \tfrac12)`$. **So the shape of the readings tells $(2n + 1)^2$ times as much as their mean**: 25 times with two photons, and just as much, a factor of 1, for the vacuum and for any Gaussian wave without a chirp. A reading near a dark line all but rules out some of the splits, and the mean of the current does not know.
+
+For a push with two photons in each pulse, $p(q|m)$ has two dark lines, however weak the push is. The mean of the current tells little, and the places of the dark lines tell much more. More and weaker pulses do not help. The mean overlap at the end of a run is 0.5 with 100 pulses and 0.6 with 1000.
 
 **The light has noise that no quadrature shows.** Squeezed light with a phase shift is of this kind. Photons come in pairs there, $\ell$ has a part that goes as $q^2$, and the limit leaves it out. A push reads the same light without that, and then a wave that starts Gaussian stays so: the limit is exact at any strength.
 
@@ -214,7 +318,7 @@ So the limit holds while the number $K\alpha^2$ of **all photons in the run** is
 
 The light is a wave along the axis that is read, in steps of 0.05, and not a list of number states. So there is no cutoff to choose, up to $\alpha = 6$ and a hundred atoms. Turned, pushed and squeezed Gaussians have closed forms with all of their phase, which is what the atoms feel. Only the exchange needs number states. The lab takes as many as leave out less than $10^{-9}$ or 200, whichever is less, and as many more as the atoms can add, and applies $e^{-iHt}$ by Chebyshev's polynomials. The ball is a sum of multipoles, in which rank $k$ is a spherical harmonic.
 
-A change of a setting sends the same pulses again with the same random numbers. **Start again** draws new ones. With **A changed setting counts: from the next pulse**, what has been read and the state that it left stay as they are, and only what comes after goes by the new setting. That holds for the light, the coupling, the detector and the motion. Another start of the atoms, or another number of pulses in a run, is always a new run. The axes follow what is drawn, or stay at limits that you set under **Plots**. Under **Save a picture or a film**, a button writes what has been read so far into a table.
+A change of a setting sends the same pulses again with the same random numbers. **Start again** draws new ones. A train has up to 200 pulses and a run up to 10,000, or up to 3000 where more than 40 atoms move and are mixed or lose light. With **A changed setting counts: from the next pulse**, what has been read and the state that it left stay as they are, and only what comes after goes by the new setting. That holds for the light, the coupling, the detector and the motion. Another start of the atoms, or another number of pulses in a run, is always a new run. The axes follow what is drawn, or stay at limits that you set under **Plots**. Under **Save a picture or a film**, a button writes what has been read so far into a table.
 
 | | How it was checked |
 |---|---|

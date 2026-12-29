@@ -295,13 +295,13 @@ export function meeting({ coupling, phase }, light, angle) {
 const extent = ({ coupling, phase, count }, light) => light.radius + (coupling === "push" ? (phase * count) / 2 : 0) + 6.6 * light.soft;
 
 /**
- * What a weak pulse does, from how the wave changes with m at m = 0: `slope` of the mean reading, `mean` and `variance` of the reading, `gain` = [real, imaginary] with
+ * What a weak pulse does, from how the wave changes with m at m = 0, or at `about`: `slope` of the mean reading, `mean` and `variance` of the reading, `gain` = [real, imaginary] with
  * log ψ(q) ≈ m · gain · (q − mean)/variance, `back` the variance of φG, which is how fast coherence fades, and `turn` its mean, which only turns the atoms.
  */
-export function weakly(p, light, angle) {
+export function weakly(p, light, angle, about = 0) {
   const e = 1e-4;
   const at = meeting(p, light, angle);
-  const [mid, up, down] = [at(0), at(e), at(-e)];
+  const [mid, up, down] = [at(about), at(about + e), at(about - e)];
   const long = extent(p, light);
   const [a, b, c] = [[0, 0], [0, 0], [0, 0]];
   const s = { mean: 0, square: 0, dr: 0, di: 0, qr: 0, qi: 0, dd: 0 };

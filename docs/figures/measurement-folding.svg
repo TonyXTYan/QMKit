@@ -61,7 +61,7 @@
 <path d="M237.2 113.1" fill="none" stroke="#f1eff6" stroke-width="2" stroke-linejoin="round" stroke-dasharray=""/><circle cx="237.2" cy="113.1" r="4.5" fill="#f1eff6"/>
 <path d="M240.4 113.1" fill="none" stroke="#f1eff6" stroke-width="2" stroke-linejoin="round" stroke-dasharray=""/><circle cx="240.4" cy="113.1" r="4.5" fill="#f1eff6"/>
 <path d="M322.7 113.1" fill="none" stroke="#f1eff6" stroke-width="2" stroke-linejoin="round" stroke-dasharray=""/><circle cx="322.7" cy="113.1" r="4.5" fill="#f1eff6"/>
-<text x="217.2" y="104.1" text-anchor="start" fill="#f1eff6">J₀</text>
+<text x="213.2" y="104.1" text-anchor="start" fill="#f1eff6">Jₑₛₜ</text>
 <text x="360" y="104.1" text-anchor="end" fill="#f1eff6">fits as well</text>
 <text x="260.6" y="58" text-anchor="end" fill="#a9a6b6">straight line</text>
 <text x="320.5" y="285.8" text-anchor="middle" fill="#a9a6b6">past 90°</text>
