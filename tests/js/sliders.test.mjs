@@ -82,6 +82,12 @@ const QUICK = { "quantum-fluid": { box: 30, healing: 0.8 }, "superposed-bragg": 
 const quickly = (demo, name) => Object.fromEntries(Object.entries({ ...demo.clock.quick, ...QUICK[demo.name] }).filter(([k]) => k !== name));
 /** What a hand has to do first for some settings to count: those of a game count once it is played. */
 const PLAYED = {
+  "quantum-measurement": (run) => { // whether a change counts from the next pulse shows once a hand has made one on the way
+    run.set({ sending: "train" });
+    run.seek(run.end / 2);
+    run.set({ squeeze: 0.3, amplitude: 3.3, photons: 2 });
+    run.seek(0.98 * run.end);
+  },
   bowling: (run) => {
     run.act("newGame");
     run.act("bowl");

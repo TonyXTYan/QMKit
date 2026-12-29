@@ -99,7 +99,7 @@ test("every page is there as Markdown too, whose links lead on, and llms.txt has
 
 test("a link to a heading that went to another page leads there", () => {
   for (const [slug, headings] of Object.entries(MOVED)) {
-    const script = /<script>\n(\{[\s\S]*?\n\})\n<\/script>\n<\/head>/.exec(html.get(slug))[1];
+    const script = /<script>\n(\{\n  const to = [\s\S]*?\n\})\n<\/script>\n<\/head>/.exec(html.get(slug))[1];
     const sent = (hash) => {
       let to = null;
       new Function("location", script)({ hash, replace: (address) => (to = address) });
@@ -137,6 +137,14 @@ test("every demo's page links to a heading of these pages by its words, and says
     assert.ok(page, to);
     assert.equal(plain(page.headings.find((h) => (id ? h.id === id : h.depth === 1))?.html ?? ""), heading, to);
     if (near) assert.ok(!page.body.includes(`demo/${name}/`), `${to} is about ${name}, so it is more than close`);
+  }
+});
+
+test("what a lab says of itself links only to headings that are there", () => {
+  for (const { name, notes } of demos) for (const [title, , more] of notes) {
+    if (!more) continue;
+    const [slug, id] = more.split("/#");
+    assert.ok(all.find((p) => p.slug === slug)?.headings.some((h) => h.id === id), `${name}, ${title}: ${more}`);
   }
 });
 

@@ -1,4 +1,5 @@
-/* The documentation. The colours, fonts and other variables are in demos/kit/style.js, and tools/look.mjs puts them in front of this file. */
+/* The documentation of every kit: its text, a list of its pages at the left, and code, formulas and tables. docsCss() in docs.mjs puts the colours in front of it,
+   which are those of the front pages, and the bar and the row of kits after it. QMKit's guides had these rules first. */
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 64px; }
 body { margin: 0; background: var(--paper); color: var(--text); font: 16px/1.6 var(--sans); overflow-x: clip; }
@@ -8,11 +9,18 @@ a:hover { text-decoration-color: var(--ink); }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: var(--gutter); top: 10px; z-index: 3; padding: 4px 8px; background: var(--paper); }
 
-header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; padding: 10px var(--gutter); background: var(--paper); border-bottom: 1px solid var(--line); font-size: 15px; }
-header a { color: var(--soft); text-decoration: none; padding: 2px 0; }
-header a:hover { color: var(--ink); text-decoration: underline; }
-header .look { align-self: center; height: 32px; margin: 0 -12px 0 auto; }
-header .home { font: 500 1.35rem/1.2 var(--serif); color: var(--ink); }
+.docbar { gap: 4px 20px; padding-right: calc(var(--gutter) - 12px); font-size: 15px; }
+.docbar > * { flex: none; }
+.docbar .all { margin-right: 0 !important; padding-right: 0; font-size: 16px; }
+.docbar .to { display: flex; align-items: center; min-height: 48px; color: var(--soft); text-decoration: none; white-space: nowrap; }
+.docbar .to:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 0.25em; }
+.docbar .to:last-of-type { margin-left: auto; }
+.head { position: sticky; top: 0; z-index: 2; display: flex; min-height: 49px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.look { display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; padding: 0; color: var(--soft); background: var(--paper); border: 0; border-radius: var(--corner); cursor: pointer; }
+.look:hover { color: var(--ink); }
+.look svg { width: 20px; height: 20px; fill: none; stroke: currentcolor; stroke-width: 1.6; }
+.look path { fill: currentcolor; stroke: none; }
+html:not([data-theme]) .look { display: none; } /* without scripts it could do nothing */
 
 .page { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 0 clamp(32px, 5vw, 80px); max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter) 72px; }
 summary { cursor: pointer; }
@@ -25,7 +33,7 @@ summary { cursor: pointer; }
 .menu ul, .parts ul { list-style: none; margin: 0; padding: 0; }
 .menu li a { display: block; padding: 4px 0 4px 12px; border-left: 1px solid var(--line); color: var(--soft); text-decoration: none; }
 .menu li a:hover { color: var(--ink); }
-.menu li a[aria-current] { color: var(--ink); border-color: var(--ink); }
+.menu li a[aria-current] { color: var(--ink); border-color: var(--accent); }
 
 main { padding-top: 30px; }
 h1, main h2, main h3 { font-family: var(--serif); font-weight: 500; color: var(--ink); line-height: 1.15; }
@@ -62,6 +70,7 @@ button:hover { color: var(--ink); border-color: var(--soft); }
 
 math { font-family: var(--maths); font-size: 1.1em; color: var(--ink); }
 math * { border-color: currentColor; }
+main > p > math[display="block"] { display: block; overflow-x: auto; overflow-y: hidden; padding: 6px 0; }
 .maths { margin: 4px 0 20px; padding: 6px 0; overflow-x: auto; overflow-y: hidden; }
 .maths math { display: block; }
 /* Equations under one another line up at their =. Safari wants its own word for it. */
@@ -91,6 +100,26 @@ th { color: var(--ink); font-weight: 600; }
 main > p:has(> .drawn) { max-width: none; margin: 6px 0 22px; overflow-x: auto; }
 main .drawn { display: block; width: 100%; min-width: 600px; height: auto; border-radius: var(--corner); }
 
+main > p:has(> img) { max-width: none; overflow-x: auto; }
+main > p > img { display: block; max-width: 100%; min-width: min(560px, 150vw); height: auto; }
+[data-theme="dark"] .when-light, [data-theme="light"] .when-dark { display: none !important; }
+blockquote { margin: 0 0 20px; padding: 2px 0 2px 16px; border-left: 2px solid var(--accent); max-width: 68ch; }
+blockquote p { margin: 6px 0; }
+
+/* A card for each of a few places to start. */
+.starts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; margin: 0 0 24px; }
+.starts section { display: flex; flex-direction: column; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--corner); }
+.starts h3 { margin: 0; }
+.starts p { margin: 6px 0 12px; font-size: 15px; color: var(--soft); }
+.starts div { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: auto; font-size: 15px; }
+
+/* A lab that opens on the page when a reader asks for it. */
+.trial { margin: 0 0 24px; }
+.trial > a { margin-right: 20px; }
+.trial details { display: inline-block; }
+.trial details[open] { display: block; margin-top: 8px; }
+.trial iframe { display: block; width: 100%; height: clamp(450px, 78vh, 860px); margin-top: 10px; border: 1px solid var(--line); border-radius: var(--corner); }
+
 .parts { margin-bottom: 24px; padding: 10px 16px; border: 1px solid var(--line); border-radius: var(--corner); font-size: 15px; }
 .parts summary { color: var(--ink); }
 .parts ul { margin-top: 8px; columns: 2; column-gap: 32px; }
@@ -103,8 +132,8 @@ main .drawn { display: block; width: 100%; min-width: 600px; height: auto; borde
 .next a:hover { text-decoration: underline; }
 .next a:last-child { text-align: right; }
 .next a span { display: block; font-size: 14px; color: var(--soft); }
-footer { margin-top: 28px; font-size: 14px; color: var(--soft); }
-footer a { color: var(--soft); }
+main > footer { margin-top: 28px; font-size: 14px; color: var(--soft); }
+main > footer a { color: var(--soft); }
 
 @media (max-width: 860px) {
   .page { display: block; }
@@ -112,12 +141,13 @@ footer a { color: var(--soft); }
   .menu { position: static; max-height: none; border-bottom: 1px solid var(--line); }
   .menu nav { padding: 4px 0 20px; }
   main { padding-top: 24px; }
-  header { position: static; }
+  .docbar { position: static; }
   html { scroll-padding-top: 12px; }
 }
-@media (max-width: 480px) { header { column-gap: 10px; } header .look { width: 32px; margin-right: -6px; } .parts ul { columns: 1; } }
+@media (max-width: 480px) { .docbar { column-gap: 8px; } .docbar .to { margin-right: auto; } .docbar .to:last-of-type { display: none; } /* the code is at the bottom too */ .parts ul { columns: 1; } }
 @media print {
-  header, .menu, .parts, .next, footer, button { display: none; }
+  .head, .menu, .parts, .next, footer, button { display: none; }
   .page { display: block; }
   p code, li code, td code, th code { background: none; }
 }
+@media (max-width: 400px) { math { font-size: 0.98em; } } /* a long formula in a line does not break */

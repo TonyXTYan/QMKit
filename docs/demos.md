@@ -216,7 +216,7 @@ found without a line anywhere else, and a second file of its own, if it needs on
 
 | Part | |
 |---|---|
-| `name`, `title` | `name` is its address, `demo/<name>/`, and its TeXCast component, so it stays once it is public. `tab` is a shorter title for the row of links |
+| `name`, `title` | `name` is its address, `demo/<name>/`, and its TeXCast component, so it stays once it is public. `tab` is a shorter title, for places with little room |
 | `line` | what it shows, in one sentence of at most 90 letters, for its card |
 | `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"`, `"research"` or `"utilities"`. A part shows once it has a lab. `KINDS` in `kit/define.js` has their headings |
 | `model` | for a lab of the kind `"research"`: which model it solves and what that leaves out, in a sentence or two, for its card and its page. Such a lab is on a question from the research literature that has no ready formula, in real units, and among its `notes` are "Checks" and "Where it stops being right" |
@@ -234,7 +234,7 @@ found without a line anywhere else, and a second file of its own, if it needs on
 | `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |
 | `readings(frame, params)` | the same as numbers, for other code |
 | `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
-| `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs |
+| `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs, with `"page/#heading"` in the documentation as a third where that says more |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. `chapters` puts some of the presets under a heading, as for a choice. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top. With many of them, `shelves`, `{ words: [value, …] }`, puts them in a few groups, of which one is open. Names and addresses stay as they are |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for one that takes as much of a phone as it can, or `"desk"` for one with several pictures and its settings in `groups`. On the site they differ only in how much of a narrow screen the picture keeps while the settings scroll under it; run it in a worker |
@@ -275,6 +275,7 @@ them. `demos/periodic.js` is the game made of both.
 `demos/parts/collapse.js` has how fast a ball in two places loses its fringes to a collapse or to gas, and what experiments leave of the collapse: [its page](collapse.md) derives both. `demos/collapse.js` is
 made of it, and is also the pattern for dots that keep their luck, so that they move when a setting does.
 `demos/feedback-cooling.js` follows a state that is watched, as a hill by formula or as a density matrix, and `demos/calm-condensate.js` a wave on a grid with a camera and a loop beside it.
+`demos/parts/meter.js` has light that reads two wells of atoms, by four couplings, without a cutoff in photon number, and `demos/parts/meter-run.js` such pulses one by one or as a current beside its continuous limit: [their page](measurement.md) derives both. `demos/quantum-measurement.js`, made of them, is the pattern for a run that goes over the same chances again when a setting changes. `demos/parts/spin-wigner.js` gives the Wigner function of a hundred spins in milliseconds, and `demos/parts/meter-axes.js` draws plots with LaTeX's letters. `demos/parts/telling.js` says how many bits a pulse tells on average and which one tells the most. `demos/parts/meter-guide.js` has guided walkthroughs that point at controls and at parts of the picture, and is the pattern for them.
 `demos/quantum-fluid.js` has a flat condensate with vortices, whose physics is in `js/fluid.js`: [its page](quantum-fluid.md) says what that can do. It is the pattern for `groups` and `"desk"`.
 `demos/parts/epr.js` has the pairs of Einstein, Podolsky and Rosen, how sharply a reading on one tells of the other, and values that both could have had from the start: [its page](epr.md) derives them, and `demos/epr.js` shows them.
 `demos/parts/polarisers.js` has light through filters and wave plates in a row, as four numbers that serve a bright beam and single photons alike: [its page](polarisers.md) derives them, and `demos/polarisers.js` shows them. It is also the pattern for a picture with two things that a hand turns each by itself.

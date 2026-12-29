@@ -79,6 +79,7 @@ class Shown {
     if (!this.notice.hidden) return;
     this.#say("Working it out…");
     this.waits = true;
+    this.canvas.style.visibility = "hidden"; // one for WebGL is black until it is drawn on, also on a light page
   }
   #dress() {
     const { theme } = this.view;
@@ -219,7 +220,10 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    if (this.waits) this.waits = !(this.notice.hidden = true);
+    if (this.waits) {
+      this.waits = !(this.notice.hidden = true);
+      canvas.style.visibility = "";
+    }
     if (this.bar) this.head = Math.min(this.bar.offsetHeight + 6, 0.4 * h); // one row of buttons or two, as they fit
     const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
