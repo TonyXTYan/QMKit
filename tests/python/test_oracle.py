@@ -85,6 +85,8 @@ def _watched(qm, name, p):
 
 def _fluid(qm, name, p):
     """Of a flat quantum fluid."""
+    if name.startswith("damped_mode."):
+        return qm.fluid.damped_mode(**p)[name.split(".")[1]]
     if name.startswith("flat"):
         return qm.fluid.flat(p["a"], p["omega"], p["m"], p["hbar"])[name[5:]]
     if name == "box":

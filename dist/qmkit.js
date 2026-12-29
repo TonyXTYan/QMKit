@@ -5644,6 +5644,24 @@ const fluid = Object.freeze({
     const strength = (Math.sqrt(8 * PI) * a) / thickness;
     return { thickness, strength, g: (strength * hbar ** 2) / m };
   },
+  /** One linear sound mode with q′ = ωp and p′ = −ωq − 2Γp. Sum the energy lost at each midpoint. */
+  dampedMode({ omega, rate, q, p, dt, steps }) {
+    countOf({ steps }, 0, 1_000_000);
+    if (![omega, rate, q, p, dt].every(Number.isFinite) || omega < 0 || rate < 0 || dt <= 0) {
+      throw new RangeError("a damped mode needs finite inputs, non-negative omega and rate and positive dt");
+    }
+    const turn = omega * dt, drag = rate * dt, a = turn / 2, twice = 2 * drag, d = 1 + drag + a * a;
+    if (!Number.isFinite(d) || !Number.isFinite(twice)) throw new RangeError("dt is too large for this mode");
+    let loss = 0;
+    for (let i = 0; i < steps; i++) {
+      const mid = (p - a * q) / d;
+      q += turn * mid;
+      p = 2 * mid - p;
+      loss += twice * mid * mid;
+    }
+    if (![q, p, loss].every(Number.isFinite)) throw new RangeError("the mode or its loss is too large");
+    return { q, p, loss };
+  },
   /** A box with a flat bottom, `side` wide around the middle of the grid, and walls that climb to `height` over about `edge`. */
   box({ grid, side, height, edge = 1 }) {
     positive({ side, edge });

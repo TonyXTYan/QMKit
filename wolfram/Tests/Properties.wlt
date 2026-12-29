@@ -350,6 +350,12 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
     refused[LevelsFollow[IdentityMatrix[2] &, {}]], refused[HubbardChain[0, 2]], refused[HubbardChain[2, 2, -1]], refused[HubbardChain[9, 9]], refused[HubbardChain[1, 201]], refused[HubbardChain[2, 2]["numbers", {1, 0}]], refused[HubbardLobe[1/2, 0]]}],
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
 
+VerificationTest[
+  Module[{err},
+    err = Table[With[{y = FluidDampedMode[1, 1, 1, 0, 1/n, n]}, Norm[{y["q"], y["p"]} - {2, -1}/E]], {n, {16, 32, 64}}];
+    {Max[Abs[Most[err]/Rest[err] - 4]] < 0.02, refused[FluidDampedMode[1, -1, 1, 0, 1/10, 1]]}],
+  {True, True}, TestID -> "A critically damped wave"]
+
 (* A flat quantum fluid. *)
 VerificationTest[With[{p = Flatten[ConstantArray[{0, Pi/2, -Pi/2, Pi}, 3]]},
     {FluidWorldlines[p, {2, 2, 3}]["paths"], FluidWorldlines[-p, {2, 2, 3}]["paths"]}],

@@ -979,6 +979,12 @@ goes around the steps: walls, vortices to start with, what the energy is made of
 
 * `fluid.flat(a, omega, m=1, hbar=1)`: what a trap with the angular frequency `omega` makes of atoms with the scattering length `a`: $\texttt{thickness} = \sqrt{\hbar/m\omega}$, $\texttt{strength} = \sqrt{8\pi}\cdot a/\texttt{thickness}$ and
   $g = \texttt{strength}\cdot\hbar^2/m$.
+* `fluid.damped_mode(omega, rate, q, p, dt, steps)` advances one small wave with constant angular frequency $\omega$ and damping rate $\Gamma$, both non-negative. Its two real coordinates obey
+  $\dot q = \omega p$ and $\dot p = -\omega q - 2\Gamma p$. For a displacement $x$, take $q=\omega x$ and $p=\dot x$. At zero frequency the first coordinate stays fixed. Returns `{q, p, loss}` after `steps` implicit midpoint steps of length `dt`.
+  `loss` sums $`2\Gamma\,dt\,p_{\rm mid}^2`$ with $p_{\rm mid}$ the mean of the two endpoint values. Energy is $(q^2+p^2)/2$. Use finite inputs, `dt` positive and `steps` a whole number from 0 to 1,000,000.
+  The computation refuses a non-finite step coefficient or result. Choose units that keep the products representable. For instance, if `rate*dt` rounds to zero, `loss` can vanish.
+  The method is [second order in time](../docs/quantum-fluid.md#one-damped-wave) for a continuously damped mode.
+  In JavaScript use `fluid.dampedMode({ omega, rate, q, p, dt, steps })`. Julia uses `Fluid.damped_mode` with keyword arguments and Wolfram uses `FluidDampedMode`.
 * `fluid.box(grid, side, height, edge=1)`: walls around the middle of the grid,
 
   $`\displaystyle \frac{\texttt{height}}{2}\left(1 + \tanh\frac{\max(|x|, |y|) - \texttt{side}/2}{\texttt{edge}}\right).`$

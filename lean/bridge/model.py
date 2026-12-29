@@ -234,6 +234,17 @@ def steadyGains(w, t, known):
 def answer(gamma, x): return invX(invY(gamma * fwdY(fwdX(x))))
 
 
+def damped_mode(omega, rate, q, p, dt, steps):
+    """`prepare`, `step` and `run` from DampedMode.lean."""
+    turn, half, twice = omega * dt, omega * dt / 2, 2 * (rate * dt)
+    denom = 1 + rate * dt + half * half
+    loss = 0
+    for _ in range(steps):
+        m = (p - half * q) / denom
+        q, p, loss = q + turn * m, 2 * m - p, loss + twice * m * m
+    return q, p, loss
+
+
 class Fluid:
     """n × n points, dx apart, with ħ = m = 1."""
 

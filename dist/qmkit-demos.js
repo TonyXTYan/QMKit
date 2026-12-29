@@ -5644,6 +5644,24 @@ const fluid = Object.freeze({
     const strength = (Math.sqrt(8 * PI) * a) / thickness;
     return { thickness, strength, g: (strength * hbar ** 2) / m };
   },
+  /** One linear sound mode with q′ = ωp and p′ = −ωq − 2Γp. Sum the energy lost at each midpoint. */
+  dampedMode({ omega, rate, q, p, dt, steps }) {
+    countOf({ steps }, 0, 1_000_000);
+    if (![omega, rate, q, p, dt].every(Number.isFinite) || omega < 0 || rate < 0 || dt <= 0) {
+      throw new RangeError("a damped mode needs finite inputs, non-negative omega and rate and positive dt");
+    }
+    const turn = omega * dt, drag = rate * dt, a = turn / 2, twice = 2 * drag, d = 1 + drag + a * a;
+    if (!Number.isFinite(d) || !Number.isFinite(twice)) throw new RangeError("dt is too large for this mode");
+    let loss = 0;
+    for (let i = 0; i < steps; i++) {
+      const mid = (p - a * q) / d;
+      q += turn * mid;
+      p = 2 * mid - p;
+      loss += twice * mid * mid;
+    }
+    if (![q, p, loss].every(Number.isFinite)) throw new RangeError("the mode or its loss is too large");
+    return { q, p, loss };
+  },
   /** A box with a flat bottom, `side` wide around the middle of the grid, and walls that climb to `height` over about `edge`. */
   box({ grid, side, height, edge = 1 }) {
     positive({ side, edge });
@@ -9037,7 +9055,7 @@ const m_rust_qmkit_wasm_js_qmkit_wasm_js = (() => {
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 20;
+const ABI = 22;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -10290,6 +10308,11 @@ function load(bytes) {
     flat({ a, omega, m = 1, hbar = 1 }) {
       const [thickness, strength, g] = call(OP.fluid, 0, a, omega, m, hbar);
       return { thickness, strength, g };
+    },
+    dampedMode({ omega, rate, q, p, dt, steps }) {
+      if (![omega, rate, q, p, dt].every(Number.isFinite) || !Number.isInteger(steps)) throw new RangeError("a damped mode needs finite inputs and a whole number of steps");
+      const [endQ, endP, loss] = call(OP.fluid, 20, omega, rate, q, p, dt, steps);
+      return { q: endQ, p: endP, loss };
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],

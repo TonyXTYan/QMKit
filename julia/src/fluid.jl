@@ -22,6 +22,33 @@ function flat(; a, omega, m = 1, hbar = 1)
     return (thickness = thickness, strength = strength, g = strength * hbar^2 / m)
 end
 
+"""
+    damped_mode(; omega, rate, q, p, dt, steps)
+
+One linear sound mode with q′ = ωp and p′ = −ωq − 2Γp. Return `q`, `p` and the energy `loss` summed at the midpoints.
+"""
+function damped_mode(; omega, rate, q, p, dt, steps)
+    all(x -> x isa Real && !(x isa Bool) && isfinite(x), (omega, rate, q, p, dt, steps)) || invalid("a damped mode needs six finite real numbers")
+    @positive dt
+    @nonnegative omega rate
+    isinteger(steps) && 0 <= steps <= 1_000_000 || invalid("steps must be a whole number from 0 to 1000000")
+    omega, rate, q, p, dt = floats(omega, rate, q, p, dt)
+    all(isfinite, (omega, rate, q, p, dt)) || invalid("a damped mode needs finite inputs")
+    turn, drag = omega * dt, rate * dt
+    a, twice = turn / 2, 2 * drag
+    d = 1 + drag + a * a
+    isfinite(d) && isfinite(twice) || invalid("dt is too large for this mode")
+    loss = zero(d)
+    for _ in 1:Int(steps)
+        mid = (p - a * q) / d
+        q += turn * mid
+        p = 2 * mid - p
+        loss += twice * mid * mid
+    end
+    all(isfinite, (q, p, loss)) || invalid("the mode or its loss is too large")
+    return (; q, p, loss)
+end
+
 middle(g) = first(g.x) + g.length / 2
 
 "A box with a flat bottom, `side` wide around the middle of the grid, and walls that climb to `height` over about `edge`."

@@ -2,6 +2,7 @@
 
 import math
 from collections import deque
+from numbers import Real
 
 import numpy as np
 
@@ -18,6 +19,30 @@ def flat(a, omega, m=1.0, hbar=1.0):
     thickness = math.sqrt(hbar / (m * omega))
     strength = math.sqrt(8 * math.pi) * a / thickness
     return {"thickness": thickness, "strength": strength, "g": strength * hbar**2 / m}
+
+
+def damped_mode(omega, rate, q, p, dt, steps):
+    """One linear sound mode, q' = ωp and p' = −ωq − 2Γp. Return q, p and the energy lost to damping."""
+    if not all(isinstance(v, Real) and not isinstance(v, (bool, np.bool_)) and math.isfinite(v) for v in (omega, rate, q, p, dt, steps)):
+        raise ValueError("a damped mode needs six finite real numbers")
+    if omega < 0 or rate < 0 or dt <= 0:
+        raise ValueError("a damped mode needs finite inputs, non-negative omega and rate and positive dt")
+    count_of(0, 1_000_000, steps=steps)
+    omega, rate, q, p, dt = map(float, (omega, rate, q, p, dt))
+    turn, drag = omega * dt, rate * dt
+    a, twice = turn / 2, 2 * drag
+    d = 1 + drag + a * a
+    if not math.isfinite(d) or not math.isfinite(twice):
+        raise ValueError("dt is too large for this mode")
+    loss = 0.0
+    for _ in range(int(steps)):
+        mid = (p - a * q) / d
+        q += turn * mid
+        p = 2 * mid - p
+        loss += twice * mid * mid
+    if not all(map(math.isfinite, (q, p, loss))):
+        raise ValueError("the mode or its loss is too large")
+    return {"q": q, "p": p, "loss": loss}
 
 
 def _middle(grid):

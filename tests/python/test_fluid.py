@@ -1,9 +1,67 @@
 """A flat quantum fluid (spec/api.md, `fluid`), on every Python track: what has to stay, what has to add up, and what is known of sound and vortices."""
 
 import math
+from fractions import Fraction
 
 import numpy as np
 import pytest
+
+
+@pytest.mark.parametrize("rate", [0, 0.2, 1.5, 4])
+def test_damped_mode_has_second_order_error_and_accounts_for_all_the_energy(qm, rate):
+    # q(0) = 1, q′(0) = 0. The repeated root at critical damping needs its own limit.
+    omega, t = 1.5, 0.8
+    d = math.sqrt(abs(omega**2 - rate**2))
+    c, s = (math.cos, math.sin) if rate < omega else (math.cosh, math.sinh)
+    u = s(d * t) / d if d else t
+    exact = math.exp(-rate * t) * np.array([c(d * t) + rate * u, -omega * u])
+    errors = []
+    for n in (16, 32, 64):
+        end = qm.fluid.damped_mode(omega, rate, 1, 0, t / n, n)
+        x = np.array([end["q"], end["p"]])
+        assert abs(x @ x / 2 + end["loss"] - 0.5) < 1e-14
+        assert end["loss"] >= 0
+        errors.append(np.linalg.norm(x - exact))
+        bound = (omega + 2 * rate)**3 * t**3 / n**2
+        assert errors[-1] <= bound
+        assert abs(end["loss"] - (0.5 - exact @ exact / 2)) <= bound
+    assert all(3.9 < a / b < 4.1 for a, b in zip(errors, errors[1:]))
+
+
+def test_damped_mode_compounds_and_resolves_a_loss_smaller_than_a_rounding_unit(qm):
+    step = qm.fluid.damped_mode
+    assert step(1, 1, 1, -2, 0.1, 0) == {"q": 1, "p": -2, "loss": 0}
+    assert step(0, 1e-20, 1, 1, 1, 1)["loss"] == 2e-20
+    for dt in [0.07, 80]:
+        a = step(2, 1.5, -1, 0.5, dt, 11)
+        b = step(2, 1.5, a["q"], a["p"], dt, 7)
+        c = step(2, 1.5, -1, 0.5, dt, 18)
+        assert (b["q"], b["p"]) == (c["q"], c["p"])
+        assert abs(a["loss"] + b["loss"] - c["loss"]) < 1e-14
+        assert 0 <= c["loss"] <= 0.625
+    for change in (dict(omega=-1), dict(rate=-1), dict(dt=0), dict(q=math.inf), dict(p=math.nan),
+                   dict(omega=1e260), dict(q=[1, 2]), dict(q=np.complex128(1+2j)), dict(rate=False), dict(steps=np.bool_(True)),
+                   dict(steps=math.inf), dict(steps=0.5), dict(steps=True), dict(steps=-1), dict(steps=1_000_001)):
+        with pytest.raises(ValueError):
+            step(**(dict(omega=2, rate=1, q=0, p=1, dt=1, steps=4) | change))
+
+
+def test_damped_mode_rounding_residuals_bound_the_trace(qm):
+    # DampedMode.trace_error. Fractions see both the exact recurrence and every bit of each returned number.
+    h, w, rate = Fraction(1, 16), Fraction(5, 4), Fraction(3, 8)
+    q, p = x, y = Fraction(3, 4), Fraction(-1, 8)
+    bound = 0
+    for _ in range(32):
+        end = qm.fluid.damped_mode(float(w), float(rate), float(q), float(p), float(h), 1)
+        u, v = Fraction(end["q"]), Fraction(end["p"])
+        dq = u - q - h * w * (p + v) / 2
+        dp = v - p + h * (w * (q + u) / 2 + rate * (p + v))
+        bound += 2 * max(abs(dq), abs(dp))
+        q, p = u, v
+        mid = (y - w * h * x / 2) / (1 + rate * h + (w * h / 2)**2)
+        x, y = x + w * h * mid, 2 * mid - y
+        assert (q - x)**2 + (p - y)**2 <= bound**2
+    assert 0 < bound < Fraction(1, 10**13)
 
 
 def smooth(g, seed, amount=0.25, waves=2):

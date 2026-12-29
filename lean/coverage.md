@@ -1,8 +1,7 @@
 # What is proved about each function
 
 One section for each module of the library, then the code that only JavaScript has, then the labs. `Fock.counts` is the theorem `counts` in [`QMKitChecks/Fock.lean`](QMKitChecks/Fock.lean), and what a theorem says
-exactly stands above it there. *Physlib* means a theorem from one of the three physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. Everything is in exact arithmetic, but for the search for levels.
-exactly stands above it there. *Physlib* means a theorem of the two physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. The proofs use exact arithmetic and include error models for the search for levels and for `density.expect` in JavaScript.
+exactly stands above it there. *Physlib* means a theorem from one of the three physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. The proofs use exact arithmetic and include error models for the search for levels and for `density.expect` in JavaScript.
 
 A row says what a mistake in the code would run into. **Open** under a table is what has no proof, and why. [`bridge/compare.py`](bridge/compare.py) holds the code against the definitions that the theorems are about, and checks that every
 public function of the library is on this page and that every theorem named here exists.
@@ -146,6 +145,7 @@ A chain of real balls would be slower than light even without a mass (`Field.cha
 
 | Function | What is proved | Theorem |
 |---|---|---|
+| `damped_mode` | one step solves the implicit equations and accounts for energy, a disturbance cannot grow, the state and loss converge at second order, and the scalar arithmetic count is exact | `DampedMode.from_sound`, `DampedMode.power`, `DampedMode.midpoint`, `DampedMode.balance`, `DampedMode.stability`, `DampedMode.trace_error`, `DampedMode.fixed_time`, `DampedMode.loss_error`, `DampedMode.work` |
 | `flat`, `box` | $g$ from the lowest state of the squeezing trap, and the height of the walls | `FluidParts.flat_strength`, `FluidParts.box_eq`, `FluidParts.scales_mu`, `FluidParts.scales_units` |
 | `Gas.frequency` | Bogoliubov's $\omega$, from the Gross–Pitaevskii equation for small waves | `SmallWaves.sound`, `SmallWaves.frequency_units`, `SmallWaves.step_slope` |
 | `Gas.bogoliubov` | the two amplitudes obey $u^2-v^2=1$ and give the static structure factor of a uniform gas for nonzero wave number | `amp_sq_sub`, `structureFactor_eq`, `structureFactor_bounds` |

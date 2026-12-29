@@ -8,6 +8,7 @@ import copy
 import math
 from collections import deque
 from dataclasses import dataclass
+from numbers import Real
 
 import numpy as np
 
@@ -1948,6 +1949,13 @@ class _Fluid:
     @staticmethod
     def flat(a, omega, m=1.0, hbar=1.0):
         return dict(zip(("thickness", "strength", "g"), _call("fluid", 0, a, omega, m, hbar).tolist()))
+
+    @staticmethod
+    def damped_mode(omega, rate, q, p, dt, steps):
+        if not all(isinstance(v, Real) and not isinstance(v, (bool, np.bool_)) and math.isfinite(v) for v in (omega, rate, q, p, dt, steps)):
+            raise ValueError("a damped mode needs six finite real numbers")
+        end_q, end_p, loss = _call("fluid", 20, omega, rate, q, p, dt, _int("steps", steps)).tolist()
+        return {"q": end_q, "p": end_p, "loss": loss}
 
     @staticmethod
     def box(grid, side, height, edge=1.0):

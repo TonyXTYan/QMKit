@@ -37,6 +37,55 @@ pub fn flat(a: f64, omega: f64, m: f64, hbar: f64) -> Result<Flat> {
     })
 }
 
+/// A sound mode after a given number of midpoint steps.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DampedMode {
+    pub q: f64,
+    pub p: f64,
+    /// Energy passed to the bath in these steps, in units where the mode holds (q²+p²)/2.
+    pub loss: f64,
+}
+
+/// One linear sound mode with q′ = ωp and p′ = −ωq − 2Γp.
+pub fn damped_mode(
+    omega: f64,
+    rate: f64,
+    mut q: f64,
+    mut p: f64,
+    dt: f64,
+    steps: usize,
+) -> Result<DampedMode> {
+    if ![omega, rate, q, p, dt].iter().all(|x| x.is_finite())
+        || omega < 0.0
+        || rate < 0.0
+        || dt <= 0.0
+    {
+        return invalid(
+            "a damped mode needs finite inputs, non-negative omega and rate and positive dt",
+        );
+    }
+    if steps > 1_000_000 {
+        return invalid("a damped mode takes at most 1000000 steps");
+    }
+    let (turn, drag) = (omega * dt, rate * dt);
+    let (a, twice) = (turn / 2.0, 2.0 * drag);
+    let d = 1.0 + drag + a * a;
+    if !d.is_finite() || !twice.is_finite() {
+        return invalid("dt is too large for this mode");
+    }
+    let mut loss = 0.0;
+    for _ in 0..steps {
+        let mid = (p - a * q) / d;
+        q += turn * mid;
+        p = 2.0 * mid - p;
+        loss += twice * mid * mid;
+    }
+    if ![q, p, loss].iter().all(|x| x.is_finite()) {
+        return invalid("the mode or its loss is too large");
+    }
+    Ok(DampedMode { q, p, loss })
+}
+
 fn middle(g: &Grid) -> f64 {
     g.x[0] + g.length / 2.0
 }

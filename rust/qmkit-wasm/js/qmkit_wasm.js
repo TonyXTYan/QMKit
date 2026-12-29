@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 20;
+const ABI = 22;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -1282,6 +1282,11 @@ export function load(bytes) {
     flat({ a, omega, m = 1, hbar = 1 }) {
       const [thickness, strength, g] = call(OP.fluid, 0, a, omega, m, hbar);
       return { thickness, strength, g };
+    },
+    dampedMode({ omega, rate, q, p, dt, steps }) {
+      if (![omega, rate, q, p, dt].every(Number.isFinite) || !Number.isInteger(steps)) throw new RangeError("a damped mode needs finite inputs and a whole number of steps");
+      const [endQ, endP, loss] = call(OP.fluid, 20, omega, rate, q, p, dt, steps);
+      return { q: endQ, p: endP, loss };
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
     likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],

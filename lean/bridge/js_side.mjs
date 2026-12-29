@@ -82,6 +82,10 @@ const does = {
     return [[...gas.psi.re, ...gas.control], [...gas.psi.im, ...gas.control.map(() => 0)]];
   },
   limits: ({ dx, w, t }) => (Fluid ? [[longestStep(dx), fastestFading(w, t), fastestFading(w, t, true)], [0, 0, 0]] : null),
+  dampedMode: (mode) => {
+    const { q, p, loss } = qm.fluid.dampedMode(mode);
+    return [[q, p, loss], [0, 0, 0]];
+  },
   gas: ({ n, length, dt, time, rate, last, V, psi, then, k }) => {
     const grid = qm.Grid2D.periodic({ n, length });
     const gas = qm.fluid.gas({ grid });

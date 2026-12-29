@@ -1188,6 +1188,18 @@ end
     end
 end
 
+@testset "a critically damped wave" begin
+    errors = map((16, 32, 64)) do steps
+        y = qm.Fluid.damped_mode(; omega = 1, rate = 1, q = 1, p = 0, dt = 1 / steps, steps)
+        @test y.loss > 0 && abs((y.q^2 + y.p^2) / 2 + y.loss - 0.5) < 1e-14
+        hypot(y.q - 2 / exp(1), y.p + 1 / exp(1))
+    end
+    @test all(i -> abs(errors[i] / errors[i+1] - 4) < 0.02, 1:2)
+    @test_throws ArgumentError qm.Fluid.damped_mode(; omega = 1, rate = 1, q = 1+2im, p = 0, dt = 0.1, steps = 8)
+    @test_throws ArgumentError qm.Fluid.damped_mode(; omega = 1, rate = 1, q = 1, p = 0, dt = 0.1, steps = true)
+    @test_throws ArgumentError qm.Fluid.damped_mode(; omega = 1, rate = -1, q = 1, p = 0, dt = 0.1, steps = 8)
+end
+
 @testset "perturbation theory" begin
     turn = qm.Matrix.eigh([0.3 1-2im 0.4 1im; 1+2im -1 0.2im 2; 0.4 -0.2im 0.7 -1-1im; -1im 2 -1+1im 0]).vectors
     push = [0.2 0.3+0.1im -0.1 0.2; 0.3-0.1im -0.3 0.25im 0.1; -0.1 -0.25im 0.1 0.3; 0.2 0.1 0.3 0.15]

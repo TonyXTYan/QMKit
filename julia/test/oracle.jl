@@ -60,6 +60,7 @@ end
 
 "Of a flat quantum fluid."
 function fluid(name, p)
+    startswith(name, "damped_mode.") && return getproperty(qm.Fluid.damped_mode(; pick(p, :omega, :rate, :q, :p, :dt, :steps)...), Symbol(name[13:end]))
     startswith(name, "flat") && return getproperty(qm.Fluid.flat(; pick(p, :a, :omega, :m, :hbar)...), Symbol(name[6:end]))
     name == "box" && return qm.Fluid.box(qm.Grid2D(n = p["n"], length = p["length"]), p["side"], p["height"]; edge = p["edge"])[index(p)]
     if startswith(name, "worldlines.")
