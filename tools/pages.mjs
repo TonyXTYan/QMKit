@@ -20,7 +20,7 @@ import { labels } from "./courses.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
-import { bar, barScript, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
+import { abstract, bar, barScript, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
@@ -117,16 +117,6 @@ ${failed(demo.title)}
 const follow = (to) => `const names = ${JSON.stringify(demos.map((d) => d.name))};
 const name = location.hash.slice(1);`.concat(to);
 
-const wheel = () => {
-  const [n, r, R] = [48, 23, 36];
-  const at = (radius, i) => [Math.cos((2 * Math.PI * i) / n), -Math.sin((2 * Math.PI * i) / n)].map((v) => (radius * v).toFixed(2)).join(" ");
-  const parts = Array.from({ length: n }, (_, i) => {
-    const a = (2 * Math.PI * (i + 0.5)) / n;
-    return `<path fill="${css(phaseColour(Math.cos(a), Math.sin(a)))}" d="M${at(r, i)}L${at(R, i)}L${at(R, i + 1.15)}L${at(r, i + 1.15)}Z"/>`;
-  });
-  return `<svg class="wheel" viewBox="-36 -36 72 72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π">${parts.join("")}</svg>`;
-};
-
 /** The scenes for a headset, which are pages of their own: tools/build_xr.sh. Their part of the front page is like the demos' parts. */
 export const XR = { kind: "webxr", heading: "WebXR Experience", words: "Stand inside a wavefunction and take hold of it, on Apple Vision Pro or another headset. Without one, each is an ordinary 3D view.", at: "xr/", scenes };
 
@@ -145,7 +135,7 @@ const card = (d, demosAt, xr) => {
 
 /** The short film beside the name: for now the recorded thumbnail of one lab, until QMKit has a film of its own. To change it, name another lab here,
  *  or give intro() below another `film` and `still`, 16 by 9. */
-const FILM = { lab: "hydrogen", label: "An orbital of the hydrogen atom, turning slowly. Colour is the phase of the wave, without sound." };
+const FILM = { lab: "hydrogen", label: "An orbital of the hydrogen atom, turning slowly, without sound." };
 
 const shown = (all, xr) => [...all, ...(xr?.scenes ?? [])].map(keyOf);
 /** The grid, in areas of physics, with a search and filters: tools/pages/. It runs no demo:
@@ -153,7 +143,7 @@ const shown = (all, xr) => [...all, ...(xr?.scenes ?? [])].map(keyOf);
 export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = null } = {}) => `${head({
   title: "QMKit: quantum mechanics labs, live in your browser",
   up: at,
-  description: `Quantum mechanics solved live in the browser with QMKit, in ${shown(all, xr).length} labs: ${demos.map((d) => d.title).join(", ")}.`,
+  description: abstract("QMKit", shown(all, xr).length),
   more: `${links.length ? '<link rel="alternate" type="text/markdown" href="llms.txt" title="The documentation as Markdown, for programs">\n' : ""}<script>
 // Demos used to be tabs of one page, with addresses such as #hydrogen.
 {
@@ -165,7 +155,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 
 <header class="top">
 <h1>QMKit</h1>
-<p>Quantum mechanics in ${shown(all, xr).length} labs, solved in your browser while you watch. ${wheel()} Colour is the phase of ψ, and brightness is its size.</p>
+<p>${abstract("QMKit", shown(all, xr).length)}</p>
 <button class="motion" type="button" hidden>Pause the pictures</button>
 ${intro({ film: `${at}thumbs/${FILM.lab}.mp4`, still: `${at}thumbs/${FILM.lab}.webp`, label: FILM.label, more: { to: `${at}${FILM.lab}/`, words: "Play with it" } })}
 </header>

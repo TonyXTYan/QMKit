@@ -1,9 +1,12 @@
 # QMKit
 
-Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
-systems in closed form, and a gallery of labs that solve it all live in the browser.
+QMKit solves the Schrödinger equation in one and two dimensions, and follows atoms, spins, light and qubits as they evolve, lose energy
+and are measured. It goes from tunnelling and the hydrogen atom to entanglement, quantum algorithms and cold atoms.
 
-**[See the labs](https://tonyxtyan.github.io/QMKit/)**: more than forty of them, from tunnelling and the hydrogen atom to Bell tests,
+It is for teaching and for simulation: a library in Python, JavaScript and Rust, with the textbook systems in closed form, and a gallery of
+labs that run on it in the browser.
+
+**[See the labs](https://tonyxtyan.github.io/QMKit/)**: 72 of them, from tunnelling and the hydrogen atom to Bell tests,
 Shor's algorithm and quantum mini golf, and [two on questions from research](https://tonyxtyan.github.io/QMKit/#research).
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
