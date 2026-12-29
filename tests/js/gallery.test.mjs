@@ -19,7 +19,9 @@ import { knows } from "../../demos/kit/known.js";
 import { serve } from "../../demos/kit/worker.js";
 import { open as byName } from "../../demos/open.js";
 import { ahead } from "../../tools/ahead.mjs";
-import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, recorded } from "../../tools/pages.mjs";
+import { COURSES } from "../../tools/courses.mjs";
+import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, reading, recorded } from "../../tools/pages.mjs";
+import { proofs } from "../../tools/proofs.mjs";
 import { known } from "../../tools/pages/parts.mjs";
 import { changed } from "../../tools/pages/take.mjs";
 import { fresh } from "../../tools/fresh.mjs";
@@ -80,7 +82,7 @@ test("every demo's page runs its own demo and no other, with its title, notes an
     assert.equal(document.querySelectorAll(".columns h3").length, demo.notes.length);
     const skip = document.querySelector(".skip");
     assert.ok($(skip.attributes.href.slice(1)).querySelectorAll(".demo").length === 1 && skip === document.querySelectorAll("a")[0], "the first key press can pass the links to the other demos");
-    assert.deepEqual(document.querySelectorAll(".labbar a").map((e) => e.attributes.href), ["../"], "one way back, to all labs");
+    assert.deepEqual(document.querySelectorAll(".labbar a").filter((e) => !/\bread\b/.test(e.attributes.class)).map((e) => e.attributes.href), ["../"], "one way back, to all labs");
     const related = document.querySelectorAll(".related .card").map((e) => e.attributes.href);
     assert.ok(related.length && !related.includes(`../${demo.name}/`) && related.every((to) => NAMES.includes(to.slice(3, -1))), `${demo.name}: ${related}`);
     settle([section(demo.name)]);
@@ -505,6 +507,17 @@ test("the grid has a part for each area of physics that has a demo, and a demo t
   assert.deepEqual(known("QMKit").filter((name) => !names.includes(name)), [], "and nothing is listed that isn't there");
 });
 
+test("a course's link finds its labs, and nothing on the page speaks of it", () => {
+  const front = grid({ xr: XR });
+  assert.deepEqual(Object.keys(COURSES), ["course_QM1", "course_QM2"]);
+  for (const [label, names] of Object.entries(COURSES)) {
+    const found = [...front.matchAll(/<li data-name="([^"]+)"[^>]* data-labels="([^"]*)"/g)].filter(([, , its]) => its.split(" ").includes(label.toLowerCase())).map(([, name]) => name);
+    assert.deepEqual(found.sort(), [...names].sort(), label);
+  }
+  const words = front.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "").replace(/ data-labels="[^"]*"/g, "");
+  assert.doesNotMatch(words, /course_|\bQM ?[12]\b/i);
+});
+
 test("the shared parts of the pages are those of the commit that they were taken from", () => assert.deepEqual(changed(), []));
 
 test("a link to a lab opens it as it was, and gives way once something is changed", async () => {
@@ -556,12 +569,25 @@ test("a research lab names its model, and says what checks it and where it stops
 
 test("where the site has its documentation, every lab's page leads to its part of it, or says that it is only the closest", () => {
   for (const demo of demos) {
-    const [guide, settings] = [...page(demo, "../", "../../docs/").matchAll(/<p class="use">(.*?)<\/p>/gs)].flatMap(([, it]) => [...it.matchAll(/href="(.*?)"/g)].map((m) => m[1]));
+    const html = page(demo, "../", "../../docs/");
+    const [, more] = /<section class="read-more"(.*?)<\/section>/s.exec(html);
+    const links = [...more.matchAll(/href="(.*?)"/g)].map((m) => m[1]);
     const { to, near } = guideOf(demo.name);
-    assert.equal(guide, `../../docs/${to}`);
-    assert.equal(settings, `../../docs/settings/#${demo.name}`);
-    assert.equal(/Closest to this in the documentation/.test(page(demo, "../", "../../docs/")), near);
-    assert.doesNotMatch(page(demo), /class="use"><|class="use">[RC]/, "and without documentation there is no link to it");
+    assert.equal(links[0], `../../docs/${to}`);
+    assert.equal(links.at(-1), `../../docs/settings/#${demo.name}`);
+    assert.equal(/is the closest part/.test(more), near);
+    assert.ok(html.includes(`<a class="read" href="../../docs/${to}"`), "the bar has it too");
+    assert.doesNotMatch(page(demo), /<dt>(Documentation|Use it)<\/dt>|class="read" /, "and without documentation there is no link to it");
+  }
+});
+
+test("what Lean has proved about a lab is linked from its page, at a theorem that is there, and nothing is promised where there is none", () => {
+  assert.deepEqual(Object.keys(proofs).filter((name) => !demos.some((d) => d.name === name)), []);
+  for (const demo of demos) {
+    const { lean } = reading(demo, "../../docs/");
+    assert.equal(lean.length, proofs[demo.name]?.length ?? 0, demo.name);
+    for (const { to } of lean) assert.match(to, /^https:\/\/github\.com\/TonyXTYan\/QMKit\/blob\/main\/lean\/QMKitChecks\/\w+\.lean#L\d+$/);
+    assert.equal(/\bLean\b/.test(/<div class="head labbar">.*?<\/div>/s.exec(page(demo))[0]), lean.length > 0, demo.name);
   }
 });
 
@@ -643,7 +669,7 @@ test("without a front page, the grid stands beside its demos", { skip: process.p
     const read = (file) => readFileSync(join(site, file), "utf8");
     assert.equal(read("demo/index.html").replace(/\?v=\w{10}/g, ""), grid());
     assert.ok(!existsSync(join(site, "index.html")));
-    assert.match(read("demo/bell/index.html"), /<a class="all" href="\.\.\/">/);
+    assert.match(read("demo/bell/index.html"), /<a class="all" href="\.\.\/"[ >]/);
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
     assert.equal(sent(read("demos/index.html"), ""), "../demo/");
   } finally {
@@ -792,7 +818,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     assert.match(read("demo/bell/index.html"), /<a href="\.\.\/\.\.\/docs\/settings\/#bell">/);
     assert.match(read("docs/settings/index.html"), /id="bell"/);
     assert.doesNotMatch(read("embed/bell/index.html"), /https?:/, "a frame asks nothing of any other site");
-    for (const name of ["bell", "gpu"]) assert.match(read(`demo/${name}/index.html`), /<a class="all" href="\.\.\/\.\.\/">/);
+    for (const name of ["bell", "gpu"]) assert.match(read(`demo/${name}/index.html`), /<a class="all" href="\.\.\/\.\.\/"[ >]/);
     assert.equal(sent(read("demo/index.html"), ""), "../");
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
     for (const [to] of LINKS) assert.ok(read("index.html").includes(`<a class="link" href="${to}">`));

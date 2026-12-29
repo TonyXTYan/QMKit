@@ -16,10 +16,12 @@ import { still } from "../demos/kit/still.js";
 import { DEFAULT } from "../demos/kit/style.js";
 import { scenes } from "../xr/all.js";
 import { ahead } from "./ahead.mjs";
+import { labels } from "./courses.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
-import { bar, barScript, css as shared, dress, finder, foot, list, listScript, related } from "./pages/parts.mjs";
+import { bar, barScript, css as shared, dress, finder, foot, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
+import { proofs } from "./proofs.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
 export const LINKS = [["docs/", "Documentation"]];
@@ -51,22 +53,27 @@ ${fonts()}
 </head>
 `;
 
-/** The way from a demo's page to the part of the documentation about it, or to the closest one. */
-const read = (demo, docs) => {
+/** Where to read more about a demo: the part of the documentation about it, or the closest one, where the site has it, and what Lean has proved. `docs` is the way to the documentation. */
+export const reading = (demo, docs) => {
   const { to, heading, near } = guideOf(demo.name);
-  return `${near ? "Closest to this in the documentation" : "Read how it works in the documentation"}: <a href="${docs}${to}">${safe(heading)}</a>`;
+  return {
+    docs: docs && { to: `${docs}${to}`, words: heading, near },
+    lean: proved(new URL("../lean/QMKitChecks/", import.meta.url), "https://github.com/TonyXTYan/QMKit/blob/main/lean/QMKitChecks/", proofs[demo.name]),
+    links: docs ? [[`${docs}settings/#${demo.name}`, "Put this lab in your own page or slides"]] : [],
+  };
 };
 /** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. `home` is the way to the
  *  grid, and `docs` the one to the documentation, where the site has it: to the part about this demo, and to its settings. */
 export const page = (demo, home = "../", docs = "") => `${head({ title: `${demo.title} · QMKit labs`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
 <a class="skip" href="#demo">Skip to the lab</a>
-${bar({ kit: "QMKit", home, look: button })}
+${bar({ kit: "QMKit", read: reading(demo, docs), home, look: button })}
 
 <main id="demo" tabindex="-1">
 <section class="demo"></section>
 ${failed(demo.title)}
-${docs ? `<p class="use">${read(demo, docs)}<br>\n<a href="${docs}settings/#${demo.name}">Put this lab in your own page or slides</a></p>\n` : ""}${demo.notes.length ? `<section class="notes">
+${readMore(reading(demo, docs))}
+${demo.notes.length ? `<section class="notes">
 <h2>What is computed, and what is drawn</h2>
 ${demo.model ? `<p>One of the <a href="${home}#${demo.kind}">research labs</a>. ${safe(demo.model)}</p>\n` : ""}<div class="columns">
 ${demo.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)}</p></div>`).join("\n")}
@@ -161,7 +168,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 ${finder({ kit: "QMKit", names: shown(all, xr), links, look: button })}
 
 <main>
-${list({ kit: "QMKit", names: shown(all, xr), card: (name) => card([...all, ...(xr?.scenes ?? [])].find((d) => keyOf(d) === name), at, xr?.at ?? null) })}
+${list({ kit: "QMKit", names: shown(all, xr), labels, card: (name) => card([...all, ...(xr?.scenes ?? [])].find((d) => keyOf(d) === name), at, xr?.at ?? null) })}
 </main>
 
 ${listScript()}
