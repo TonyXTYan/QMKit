@@ -85,13 +85,23 @@ function ball(c, { theme, angle, keep, ratio = 1 }, f, i, [x, y], r, size, name)
   }
   return it;
 }
+/** The splits that a picture of ρ goes over. What a reading of Jx fills says nothing of Jz, so there it is what the states themselves fill, to steps of five. */
+export function splits(f) {
+  const more = f.window.high - f.window.low > 60 ? 3 : 0;
+  if (f.axis !== "x") return [f.window.low - more, f.window.high + more];
+  const { n } = f.dicke[0];
+  let [first, last] = [n - 1, 0];
+  for (const { re } of f.dicke) for (let k = 0; k < n; k++) if (re[k * (n + 1)] > 1e-5) [first, last] = [min(first, k), max(last, k)];
+  first = max(0, 5 * Math.floor(first / 5));
+  last = min(n - 1, 5 * Math.ceil(last / 5));
+  return [(n - 1) / 2 - last - 0.5, (n - 1) / 2 - first + 0.5];
+}
 /** ρ in Dicke states: brightness for the size of ⟨m|ρ|m′⟩ against the largest, hue for its phase. */
 function matrix(c, { theme, keep }, f, i, [x, y], r, size) {
   const side = 1.62 * r;
   const at = [x - side / 2 + size * 0.9, y - side / 2 - size * 0.5, side, side];
   const rho = f.dicke[i];
-  const more = f.window.high - f.window.low > 60 ? 3 : 0;
-  const [low, high] = [f.window.low - more, f.window.high + more];
+  const [low, high] = splits(f);
   const cols = round(high - low);
   const own = keep[`matrix ${i}`]?.rho === rho ? keep[`matrix ${i}`] : (keep[`matrix ${i}`] = { rho, pixels: {} });
   const j = (rho.n - 1) / 2;
@@ -286,7 +296,7 @@ function pulses(c, state, [x, y, w, h], charts) {
   const [map, chart] = broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56, b, cw * 0.44, ch]];
   joint(c, state, map);
   lower(c, state, chart);
-  const column = (i) => [x + each * i, y - 4, each, left + 4];
+  const column = (i) => [x + each * i, y - 4, each, caption + 2 * r + side + 3.4 * size + 4];
   const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
   keep.places = { before: column(0), entangled: column(1), measured: column(2), map: about(map), chart: about(chart) }; // for a guide that points at them
 }
@@ -636,10 +646,9 @@ function widths(c, state, where) {
 function tells(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
   const { reading } = inks(theme);
   if (p.coupling === "swap" || p.detector !== "quadrature" || !f.next) return math(c, "unfit", x + w / 2, y + h / 2, size, theme.bar, 0.5);
-  const law = f.read ? f.chances[1] : f.chances[0];
   const push = p.coupling === "push";
   const top = strongest(p);
-  const { phase, angle } = f.next;
+  const { phase, angle, law } = f.next;
   const name = [p.probe, p.amplitude, p.photons, p.sign, p.squeeze].join();
   const own = keep.tells?.name === name ? keep.tells : (keep.tells = { name, of: new Telling(lightOf(p)) });
   if (own.law !== law || own.push !== push) Object.assign(own, { law, push, best: own.of.best(law, { top, push }), at: null });

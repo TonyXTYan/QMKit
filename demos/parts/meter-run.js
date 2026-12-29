@@ -118,7 +118,8 @@ export class Pulses {
     if (this.telling?.name !== name) this.telling = { name, of: new Telling(lightOf(p)) };
     const v = this.before[k];
     const best = this.telling.of.best(chances(p.coupling === "across" ? toX(v) : v), { top: strongest(p), push: p.coupling === "push" });
-    this.picked[k] = best ? { ...p, phase: best.phase, angle: best.angle } : p;
+    const { phase, angle } = best ?? this.picked[k - 1] ?? p; // once everything is known no pulse is better than another, and they go on as the last one
+    this.picked[k] = { ...p, phase, angle };
   }
   #meter(k) {
     const p = this.#ruling(k);
@@ -240,16 +241,16 @@ export class Pulses {
         window: windowOf(own, meter, this.first, this.before[k], pulse),
         curve: meter.calm && !meter.counts ? curveOf(meter, p.count / 2) : null,
         bits: meter.calm ? toldBy(pulse.both, pulse.density.length) : NaN,
-        dicke: [before, coupled, after],
+        dicke: [before, coupled, after], law: chances(pulse.state),
       };
     }
     if (read && !this.kept.next && k + 1 < p.train) {
       const { of } = this.at(k + 1);
-      this.kept.next = { ...this.record[k + 1], bits: of.meter.calm ? toldBy(of.both, of.density.length) : NaN };
+      this.kept.next = { ...this.record[k + 1], bits: of.meter.calm ? toldBy(of.both, of.density.length) : NaN, law: chances(of.state) }; // as that pulse finds the atoms, after they have moved
     }
     const here = this.record[k];
     const { line, axis } = here;
-    const nearest = read ? this.kept.next ?? null : { ...here, bits: this.kept.bits };
+    const nearest = read ? this.kept.next ?? null : { ...here, bits: this.kept.bits, law: this.kept.law };
     const shown = this.record.slice(0, read ? k + 1 : k).map((r) => (r.axis === axis ? r : { ...r, mean: r.is[axis].mean, spread: r.is[axis].spread, before: r.was[axis] }));
     const paths = this.paths.slice(0, k + 1).map((path) => path && path.map((v) => (v[axis === "x" ? 0 : 2] * p.count) / 2));
     const fits = this.#fits(here, shown);
@@ -260,7 +261,7 @@ export class Pulses {
       moves: moves(own, axis) || this.paths.slice(0, k + 1).some((path, i) => path && moves(this.#ruling(i), axis)), changes: this.plan.slice(1).map(({ from }) => from).filter((i) => i <= shown.length),
       before: here.before, coupled: momentsOf(this.chancesAfter(pulse)),
       outcomes: meter.outcomes, step: meter.step, both: pulse.both, density: pulse.density,
-      chances: [chances(pulse.state), read ? this.chancesAt(k + 1) : null], outcome: read ? outcome : null,
+      chances: [this.kept.law, read ? this.chancesAt(k + 1) : null], outcome: read ? outcome : null,
       trail: [this.first, ...this.after.slice(0, shown.length)].map((v) => pointing(matrixOf(v))), start: purity(matrixOf(this.first)),
       resolves: line ? sqrt(line.variance) / abs(line.slope) : Infinity, turn: meter.turn, waiting: p.applies === "next" && !ahead && this.plan.at(-1).from > k,
     };
@@ -280,7 +281,7 @@ export class Pulses {
   }
 }
 /** What is known of a pulse that has not been read: all but its reading. */
-const expected_ = ({ line, width, noise, error, correlation, bits, phase, angle, before, axis }, now) => ({ line: Boolean(line), width, noise, error, correlation, bits, phase, angle, before, same: axis === now });
+const expected_ = ({ line, width, noise, error, correlation, bits, phase, angle, before, axis, law }, now) => ({ line: Boolean(line), width, noise, error, correlation, bits, phase, angle, before, law, same: axis === now });
 /** The middle of the light and the mean reading for all m, those between the atoms' own too, and which m have a given one: more than one where the light has gone too far round. */
 function curveOf(meter, j) {
   const n = max(200, Math.ceil(60 * abs(meter.p.phase) * j)); // steps that no turn slips through

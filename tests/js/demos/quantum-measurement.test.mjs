@@ -14,10 +14,11 @@ import { Current, Pulses, scales } from "../../../demos/parts/meter-run.js";
 import { SpinFilter, carry, carryBoth, moments, moved } from "../../../demos/parts/two-mode.js";
 import { ticks } from "../../../demos/parts/meter-axes.js";
 import { SpinMap, spinState } from "../../../demos/parts/phase-space.js";
+import { splits } from "../../../demos/parts/meter-view.js";
 import { ENOUGH, Telling, ceiling, missing, told } from "../../../demos/parts/telling.js";
 import { ballOf } from "../../../demos/parts/spin-wigner.js";
 
-const { PI, abs, cos, exp, max, sin, sqrt } = Math;
+const { PI, abs, cos, exp, max, min, sin, sqrt } = Math;
 const near = (a, b, by, words = "") => assert.ok(abs(a - b) <= by, `${words} got ${a}, wanted ${b} to ${by}`);
 const apart = (a, b) => a.reduce((most, v, i) => max(most, abs(v - b[i])), 0);
 const TEN = { count: 10, left: 5, amplitude: 2, phase: 0.15, pulses: 1000 }; // few atoms and bright enough pulses, for quick checks against closed forms
@@ -824,12 +825,68 @@ test("what a pulse tells is what the doubt about the split falls by on average, 
     const step = pulse.meter.step;
     let left = 0; // the doubt that is left, over all readings
     for (let i = 0; i < pulse.density.length; i++) if (pulse.density[i] > 1e-12) left += pulse.density[i] * step * missing(chances(pulse.after(i)));
-    near(bits, missing(P) - left, 2e-3, JSON.stringify(more));
+    near(bits, missing(P) - left, 4e-4, JSON.stringify(more));
     if (p.probe === "coherent") assert.ok(bits < ceiling(p.amplitude));
   }
   // Gaussian shapes: ½ log₂(1 + V/σ²)
   const p = given({ count: 100, amplitude: 3, phase: 0.01 });
   near(new Telling(lightOf(p)).bits(chances(prepared(p)), { phase: 0.01, angle: PI / 2 }), 0.5 * Math.log2(1 + 25 * 4 * 9 * 1e-4), 1e-3);
+});
+
+test("a pulse tells nothing about atoms of which everything is known, and next to nothing where nearly everything is", () => {
+  const lights = [{}, { probe: "cat", amplitude: 1.5 }, { probe: "fock", photons: 2 }, { probe: "squeezed" }].map((more) => new Telling(lightOf(given({ amplitude: 3, ...more }))));
+  const P = new Float64Array(101);
+  for (const of of lights) for (const push of [false, true]) {
+    for (const m of [0, 37, 50]) {
+      P.fill(0)[m] = 1;
+      for (const phase of [0.004, 0.05, 0.051, 0.7]) assert.ok(of.bits(P, { phase, angle: 1.3, push }) < 1e-12);
+      assert.equal(of.best(P, { top: 1.6, push }), null);
+    }
+    P[50] = 1 - 1e-4; // and one neighbour that is not quite out: never more than what is missing
+    P[51] = 1e-4;
+    for (const phase of [0.004, 0.051, 0.7]) assert.ok(of.bits(P, { phase, angle: 1.3, push }) <= missing(P));
+  }
+  // Against the sum over two Gaussians, on a grid of its own
+  const e = 1e-3;
+  P.fill(0)[37] = 1 - e;
+  P[38] = e;
+  const bell = (x) => exp(-(x ** 2)) / sqrt(PI);
+  for (const push of [false, true]) for (const phase of [0.05, 0.4]) {
+    const [a, b] = [13, 12].map((m) => (push ? phase * m : 3 * Math.SQRT2 * sin(phase * m))); // a push moves any light by φ for each atom
+    let sum = 0;
+    for (let x = min(a, b) - 8; x < max(a, b) + 8; x += 0.004) {
+      const [f, g] = [bell(x - a), bell(x - b)];
+      const q = (1 - e) * f + e * g;
+      sum += 0.004 * ((1 - e) * f * Math.log2(f / q) + e * g * Math.log2(g / q));
+    }
+    const bits = lights[0].bits(P, { phase, angle: PI / 2, push });
+    assert.ok(abs(bits / sum - 1) < 0.02, `${push} ${phase}: ${bits}, wanted ${sum}`);
+  }
+});
+
+test("what the next pulse tells is about the atoms as it finds them, after they have moved", () => {
+  // Ten atoms, all on the left at first: a reading tells nothing, and tunnelling then leaves them in doubt
+  const run = new Pulses(given({ ...TEN, preparation: "number", left: 10, motion: "on", tunnel: 1.55 }), { random: randomFrom(3) });
+  run.seek(1);
+  const { next, chances: [, after] } = run.frame();
+  const of = new Telling(lightOf(run.p));
+  assert.ok(of.bits(after, next) < 1e-9);
+  assert.ok(next.bits > 0.4);
+  near(of.bits(next.law, next), next.bits, 2e-3);
+});
+
+test("a picture in Dicke states goes over the splits that are filled, whichever spin is read", () => {
+  for (const count of [9, 10, 100]) for (const coupling of ["phase", "across"]) for (const preparation of ["spin", "noon", "number"]) {
+    const run = new Pulses(given({ count, coupling, preparation, left: 4, phase: 0.05 }), { random: randomFrom(5) });
+    run.seek(2);
+    const f = run.frame();
+    const [low, high] = splits(f);
+    f.dicke.forEach(({ n, re }) => {
+      let seen = 0;
+      for (let k = 0; k < n; k++) if ((n - 1) / 2 - k > low && (n - 1) / 2 - k < high) seen += re[k * (n + 1)];
+      assert.ok(seen > 0.999, `${count} ${coupling} ${preparation}: ${seen} in ${low} to ${high}`);
+    });
+  }
 });
 
 test("picked pulses tell nearly the most each time, and get to one split where equal ones do not", () => {

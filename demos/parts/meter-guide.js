@@ -103,6 +103,7 @@ const STYLE = `
   .split:not(.apart) .grouped .controls:has(.qm-now.going) { flex: 1 0 auto; }
   .split:not(.apart) .grouped .controls:has(.qm-now.going) .group { flex: 1 0 124px; height: 124px; }
   .split:not(.apart) .grouped .controls .qm-now.going { max-height: none; }
+  .grouped .group { scroll-margin: calc(var(--head, 0px) + 12px) 0 12px; } /* not under the bar at the top of the page */
 }
 @media (max-width: 999.98px) and (min-height: 540.02px) {
   .qm-now.going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 34svh; overflow-y: auto; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
@@ -205,6 +206,7 @@ export function guide(view, { PLAIN, presets }) {
     if (page?.hidden) [...form.querySelectorAll(".groups button")].find((b) => page.id === b.id.replace("-tab-", "-"))?.click();
     marked.classList.toggle("qm-at", true);
     if (page || globalThis.innerWidth < 1000) marked.scrollIntoView?.({ block: "nearest" });
+    if (page && globalThis.innerWidth >= 1000) page.scrollIntoView?.({ block: "nearest" });
   }
   /** Where the button that sends a pulse is, on the picture. */
   function send() {

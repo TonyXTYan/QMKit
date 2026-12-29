@@ -24790,10 +24790,12 @@ const m_demos_parts_telling_js = (() => {
 // off it on average. h(q|m) is the light's own noise, so the pulse that tells the most is the one whose readings are spread the furthest beyond that noise. For Gaussian
 // shapes I = −½ log₂(1 − r²), with r the correlation of a reading with m. docs/measurement.md derives this and what follows from it for a run of pulses.
 
-const { PI, abs, ceil, floor, log2, max, min, sin } = Math;
+const { LN2, PI, abs, ceil, floor, log, log2, max, min, round, sin } = Math;
 const ROWS = 720; // turns of the light that are worked out
 const STEP = 0.1; // of a reading
+const PARTS = 16; // between two turns, or two readings, the light is a mix of both in so many parts
 const FAINT = 1e-7;
+const NONE = 1e-9; // bits: only what rounding leaves
 /**
  * Of all pulses that tell at least this share of the most, the weakest is taken. The most telling one often folds the phase over, which leaves the atoms in several places, and then
  * no single estimate says where they are. It would save half a pulse or so in a run that takes four or five.
@@ -24806,9 +24808,9 @@ class Telling {
     this.half = ceil((light.radius + 6 * light.soft) / STEP);
     this.long = 2 * this.half + 1;
     this.rows = [];
-    this.own = [];
+    this.noise = new Map();
   }
-  /** The distribution of x once the light has turned by step i of a whole turn, and its entropy. */
+  /** The distribution of x once the light has turned by step i of a whole turn. */
   #row(i) {
     if (this.rows[i]) return this.rows[i];
     const wave = this.light.wave((2 * PI * i) / ROWS);
@@ -24817,48 +24819,67 @@ class Telling {
       wave((k - this.half) * STEP, v);
       return v[0] ** 2 + v[1] ** 2;
     });
-    this.own[i] = entropy(row);
-    return (this.rows[i] = row);
+    const all = row.reduce((sum, v) => sum + v, 0) * STEP;
+    return (this.rows[i] = row.map((v) => v / all));
+  }
+  /**
+   * The light's own noise h(q|m), for just the mix of two rows that goes into all readings. With the noise of the rows themselves the mixing would count as something that
+   * the pulse tells, even about atoms of which everything is known.
+   */
+  #own(key, part, a, b) {
+    if (!this.noise.has(key)) this.noise.set(key, entropy(mixed(part / PARTS, a, b)));
+    return this.noise.get(key);
   }
   /** I in bits for chances P(m), from m = j down to −j, a strength φ, and a detector at the angle ϑ in radians. */
   bits(P, { phase, angle, push = false }) {
     const j = (P.length - 1) / 2;
     if (push) return this.#pushed(P, phase * sin(angle), angle);
-    const weight = new Map();
+    const weight = new Float64Array(ROWS);
+    let [own, all] = [0, 0];
     P.forEach((w, i) => {
       if (w < FAINT) return;
-      const at = (((phase * (j - i) - angle) / (2 * PI)) % 1 + 1) * ROWS;
-      const [k, part] = [floor(at), at - floor(at)];
-      for (const [row, share] of [[k % ROWS, 1 - part], [(k + 1) % ROWS, part]]) weight.set(row, (weight.get(row) ?? 0) + w * share);
+      const at = round((phase * (j - i) - angle) * ((ROWS * PARTS) / (2 * PI)));
+      const turn = ((at % (ROWS * PARTS)) + ROWS * PARTS) % (ROWS * PARTS);
+      const [k, part] = [floor(turn / PARTS), turn % PARTS];
+      const next = (k + 1) % ROWS;
+      weight[k] += w * (1 - part / PARTS);
+      weight[next] += w * (part / PARTS);
+      own += w * this.#own(turn, part, this.#row(k), this.#row(next));
+      all += w;
     });
     const out = new Float64Array(this.long);
-    let own = 0;
-    for (const [k, w] of weight) {
+    weight.forEach((w, k) => {
+      if (!w) return;
       const row = this.#row(k);
       for (let q = 0; q < out.length; q++) out[q] += w * row[q];
-      own += w * this.own[k];
-    }
-    return max(entropy(out) - own, 0);
+    });
+    return max(entropy(out) - own / all, 0);
   }
   #pushed(P, by, angle) {
     const j = (P.length - 1) / 2;
-    const row = this.#row((round_(-angle) + ROWS) % ROWS);
+    const turn = (round((-angle * ROWS) / (2 * PI)) + ROWS) % ROWS;
+    const row = this.#row(turn);
+    const [here, there] = [Float64Array.of(...row, 0), Float64Array.of(0, ...row)];
     const more = ceil((abs(by) * j) / STEP) + 1;
-    const out = new Float64Array(this.long + 2 * more);
+    const out = new Float64Array(this.long + 2 * more + 1);
+    let [own, all] = [0, 0];
     P.forEach((w, i) => {
       if (w < FAINT) return;
-      const at = more + (by * (j - i)) / STEP;
-      const [k, part] = [floor(at), at - floor(at)];
-      for (let q = 0; q < row.length; q++) {
-        out[k + q] += w * (1 - part) * row[q];
-        out[k + q + 1] += w * part * row[q];
-      }
+      const at = round((by * (j - i) * PARTS) / STEP);
+      const k = floor(at / PARTS);
+      const part = at - k * PARTS;
+      for (let q = 0; q < here.length; q++) out[more + k + q] += w * ((1 - part / PARTS) * here[q] + (part / PARTS) * there[q]);
+      own += w * this.#own(`${turn} ${part}`, part, here, there);
+      all += w;
     });
-    return max(entropy(out) - this.own[(round_(-angle) + ROWS) % ROWS], 0);
+    return max(entropy(out) - own / all, 0);
   }
   /** The strength up to `top` and the angle that tell the most, or nearly the most. Null where no pulse of this light tells anything. */
   best(P, { top, push = false }) {
-    if (push) return { phase: top, angle: 90, bits: this.bits(P, { phase: top, angle: PI / 2, push }) }; // a push does not fold over: the stronger the better
+    if (push) {
+      const bits = this.bits(P, { phase: top, angle: PI / 2, push });
+      return bits < NONE ? null : { phase: top, angle: 90, bits }; // a push does not fold over: the stronger the better
+    }
     const strengths = Array.from({ length: 48 }, (_, i) => top * (0.004 / top) ** (1 - i / 47));
     const tried = strengths.map((phase) => {
       let most = { bits: -1 };
@@ -24869,7 +24890,7 @@ class Telling {
       return most;
     });
     const most = max(...tried.map(({ bits }) => bits));
-    if (most < 1e-9) return null;
+    if (most < NONE) return null;
     let found = tried.find(({ bits }) => bits >= ENOUGH * most);
     found = { ...found, phase: min(+found.phase.toPrecision(3), top) };
     for (const off of [-10, -5, 0, 5, 10]) {
@@ -24880,15 +24901,20 @@ class Telling {
     return found;
   }
 }
-const round_ = (angle) => Math.round((angle * ROWS) / (2 * PI));
+function mixed(part, a, b) {
+  const out = new Float64Array(a.length);
+  for (let i = 0; i < out.length; i++) out[i] = (1 - part) * a[i] + part * b[i];
+  return out;
+}
 /** −∫ p log₂ p dq for a density on the grid. */
 function entropy(p) {
   let [sum, all] = [0, 0];
-  for (const v of p) {
+  for (let i = 0; i < p.length; i++) {
+    const v = p[i];
     all += v;
-    if (v > 1e-300) sum -= v * log2(v);
+    if (v > 1e-20) sum -= v * log(v); // less than that adds nothing
   }
-  return sum / all + log2(all * STEP);
+  return sum / all / LN2 + log2(all * STEP);
 }
 /** The entropy of chances, in bits: how much is missing to know which one it is. */
 const missing = (P) => P.reduce((sum, v) => (v > 1e-300 ? sum - v * log2(v) : sum), 0);
@@ -25038,7 +25064,8 @@ class Pulses {
     if (this.telling?.name !== name) this.telling = { name, of: new Telling(lightOf(p)) };
     const v = this.before[k];
     const best = this.telling.of.best(chances(p.coupling === "across" ? toX(v) : v), { top: strongest(p), push: p.coupling === "push" });
-    this.picked[k] = best ? { ...p, phase: best.phase, angle: best.angle } : p;
+    const { phase, angle } = best ?? this.picked[k - 1] ?? p; // once everything is known no pulse is better than another, and they go on as the last one
+    this.picked[k] = { ...p, phase, angle };
   }
   #meter(k) {
     const p = this.#ruling(k);
@@ -25160,16 +25187,16 @@ class Pulses {
         window: windowOf(own, meter, this.first, this.before[k], pulse),
         curve: meter.calm && !meter.counts ? curveOf(meter, p.count / 2) : null,
         bits: meter.calm ? toldBy(pulse.both, pulse.density.length) : NaN,
-        dicke: [before, coupled, after],
+        dicke: [before, coupled, after], law: chances(pulse.state),
       };
     }
     if (read && !this.kept.next && k + 1 < p.train) {
       const { of } = this.at(k + 1);
-      this.kept.next = { ...this.record[k + 1], bits: of.meter.calm ? toldBy(of.both, of.density.length) : NaN };
+      this.kept.next = { ...this.record[k + 1], bits: of.meter.calm ? toldBy(of.both, of.density.length) : NaN, law: chances(of.state) }; // as that pulse finds the atoms, after they have moved
     }
     const here = this.record[k];
     const { line, axis } = here;
-    const nearest = read ? this.kept.next ?? null : { ...here, bits: this.kept.bits };
+    const nearest = read ? this.kept.next ?? null : { ...here, bits: this.kept.bits, law: this.kept.law };
     const shown = this.record.slice(0, read ? k + 1 : k).map((r) => (r.axis === axis ? r : { ...r, mean: r.is[axis].mean, spread: r.is[axis].spread, before: r.was[axis] }));
     const paths = this.paths.slice(0, k + 1).map((path) => path && path.map((v) => (v[axis === "x" ? 0 : 2] * p.count) / 2));
     const fits = this.#fits(here, shown);
@@ -25180,7 +25207,7 @@ class Pulses {
       moves: moves(own, axis) || this.paths.slice(0, k + 1).some((path, i) => path && moves(this.#ruling(i), axis)), changes: this.plan.slice(1).map(({ from }) => from).filter((i) => i <= shown.length),
       before: here.before, coupled: momentsOf(this.chancesAfter(pulse)),
       outcomes: meter.outcomes, step: meter.step, both: pulse.both, density: pulse.density,
-      chances: [chances(pulse.state), read ? this.chancesAt(k + 1) : null], outcome: read ? outcome : null,
+      chances: [this.kept.law, read ? this.chancesAt(k + 1) : null], outcome: read ? outcome : null,
       trail: [this.first, ...this.after.slice(0, shown.length)].map((v) => pointing(matrixOf(v))), start: purity(matrixOf(this.first)),
       resolves: line ? sqrt(line.variance) / abs(line.slope) : Infinity, turn: meter.turn, waiting: p.applies === "next" && !ahead && this.plan.at(-1).from > k,
     };
@@ -25200,7 +25227,7 @@ class Pulses {
   }
 }
 /** What is known of a pulse that has not been read: all but its reading. */
-const expected_ = ({ line, width, noise, error, correlation, bits, phase, angle, before, axis }, now) => ({ line: Boolean(line), width, noise, error, correlation, bits, phase, angle, before, same: axis === now });
+const expected_ = ({ line, width, noise, error, correlation, bits, phase, angle, before, axis, law }, now) => ({ line: Boolean(line), width, noise, error, correlation, bits, phase, angle, before, law, same: axis === now });
 /** The middle of the light and the mean reading for all m, those between the atoms' own too, and which m have a given one: more than one where the light has gone too far round. */
 function curveOf(meter, j) {
   const n = max(200, Math.ceil(60 * abs(meter.p.phase) * j)); // steps that no turn slips through
@@ -26043,13 +26070,23 @@ function ball(c, { theme, angle, keep, ratio = 1 }, f, i, [x, y], r, size, name)
   }
   return it;
 }
+/** The splits that a picture of ρ goes over. What a reading of Jx fills says nothing of Jz, so there it is what the states themselves fill, to steps of five. */
+function splits(f) {
+  const more = f.window.high - f.window.low > 60 ? 3 : 0;
+  if (f.axis !== "x") return [f.window.low - more, f.window.high + more];
+  const { n } = f.dicke[0];
+  let [first, last] = [n - 1, 0];
+  for (const { re } of f.dicke) for (let k = 0; k < n; k++) if (re[k * (n + 1)] > 1e-5) [first, last] = [min(first, k), max(last, k)];
+  first = max(0, 5 * Math.floor(first / 5));
+  last = min(n - 1, 5 * Math.ceil(last / 5));
+  return [(n - 1) / 2 - last - 0.5, (n - 1) / 2 - first + 0.5];
+}
 /** ρ in Dicke states: brightness for the size of ⟨m|ρ|m′⟩ against the largest, hue for its phase. */
 function matrix(c, { theme, keep }, f, i, [x, y], r, size) {
   const side = 1.62 * r;
   const at = [x - side / 2 + size * 0.9, y - side / 2 - size * 0.5, side, side];
   const rho = f.dicke[i];
-  const more = f.window.high - f.window.low > 60 ? 3 : 0;
-  const [low, high] = [f.window.low - more, f.window.high + more];
+  const [low, high] = splits(f);
   const cols = round(high - low);
   const own = keep[`matrix ${i}`]?.rho === rho ? keep[`matrix ${i}`] : (keep[`matrix ${i}`] = { rho, pixels: {} });
   const j = (rho.n - 1) / 2;
@@ -26244,7 +26281,7 @@ function pulses(c, state, [x, y, w, h], charts) {
   const [map, chart] = broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56, b, cw * 0.44, ch]];
   joint(c, state, map);
   lower(c, state, chart);
-  const column = (i) => [x + each * i, y - 4, each, left + 4];
+  const column = (i) => [x + each * i, y - 4, each, caption + 2 * r + side + 3.4 * size + 4];
   const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
   keep.places = { before: column(0), entangled: column(1), measured: column(2), map: about(map), chart: about(chart) }; // for a guide that points at them
 }
@@ -26594,10 +26631,9 @@ function widths(c, state, where) {
 function tells(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
   const { reading } = inks(theme);
   if (p.coupling === "swap" || p.detector !== "quadrature" || !f.next) return math(c, "unfit", x + w / 2, y + h / 2, size, theme.bar, 0.5);
-  const law = f.read ? f.chances[1] : f.chances[0];
   const push = p.coupling === "push";
   const top = strongest(p);
-  const { phase, angle } = f.next;
+  const { phase, angle, law } = f.next;
   const name = [p.probe, p.amplitude, p.photons, p.sign, p.squeeze].join();
   const own = keep.tells?.name === name ? keep.tells : (keep.tells = { name, of: new Telling(lightOf(p)) });
   if (own.law !== law || own.push !== push) Object.assign(own, { law, push, best: own.of.best(law, { top, push }), at: null });
@@ -26907,7 +26943,7 @@ function estimates(c, { frame: f, theme, size }, [x, y, w, h], bare = false) {
   box(c, theme, main, { size, bottom: bare ? { ...span(n), name: null, bare } : span(n), left: { from: low, to: high, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: high - low > 3 } });
   key(c, theme, list, min(main[0], x + w - long), y + size, size * 0.9, x + w);
 }
-return { draw };
+return { splits, draw };
 })();
 
 // demos/parts/meter-guide.js
@@ -27017,6 +27053,7 @@ const STYLE = `
   .split:not(.apart) .grouped .controls:has(.qm-now.going) { flex: 1 0 auto; }
   .split:not(.apart) .grouped .controls:has(.qm-now.going) .group { flex: 1 0 124px; height: 124px; }
   .split:not(.apart) .grouped .controls .qm-now.going { max-height: none; }
+  .grouped .group { scroll-margin: calc(var(--head, 0px) + 12px) 0 12px; } /* not under the bar at the top of the page */
 }
 @media (max-width: 999.98px) and (min-height: 540.02px) {
   .qm-now.going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 34svh; overflow-y: auto; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
@@ -27119,6 +27156,7 @@ function guide(view, { PLAIN, presets }) {
     if (page?.hidden) [...form.querySelectorAll(".groups button")].find((b) => page.id === b.id.replace("-tab-", "-"))?.click();
     marked.classList.toggle("qm-at", true);
     if (page || globalThis.innerWidth < 1000) marked.scrollIntoView?.({ block: "nearest" });
+    if (page && globalThis.innerWidth >= 1000) page.scrollIntoView?.({ block: "nearest" });
   }
   /** Where the button that sends a pulse is, on the picture. */
   function send() {
