@@ -21,6 +21,7 @@ import { ATOMS, BENT, Condensate, FAR, PARK, UNIT } from "../../xr/condensate.js
 import { BEAM, GAS, Lookout, Twin, WALL, potential, stepFor } from "../../xr/gas.js";
 import { KEYS, Mixture, STATES } from "../../xr/mixture.js";
 import { Threads } from "../../xr/threads.js";
+import { media } from "../../tools/media.mjs";
 import { install } from "./headset.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
@@ -214,6 +215,7 @@ for (const scene of scenes) {
     assert.match(scene.name, /^[a-z][a-z0-9-]*$/);
     assert.ok(scene.line.length <= 90, `its line is ${scene.line.length} letters long`);
     for (const part of ["words", "headset", "flat", "notes"]) assert.ok(scene[part].length, part);
+    media();
     for (const end of ["mp4", "webp"]) assert.ok(existsSync(join(root, "xr/thumbs", `${scene.name}.${end}`)), "run tools/xr_film.mjs for its card");
     const it = scene.make();
     const press = (i) => it.buttons({ vr: true })[i]?.act();

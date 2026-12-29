@@ -10,6 +10,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/build_gallery.sh OUT [FORWARD [FRONT]]}"
 . "$root/tools/demo_modules.sh"
 mkdir -p "$out/thumbs" "$out/gpu"
+node "$root/tools/media.mjs"
 demo_modules "$out" index.js bundle.js texcast.js # these are for other projects
 for f in "$root"/demos/gpu/*.js; do beside "$f" "$out/gpu/${f##*/}"; done # a page that is not a demo: PAGES in tools/pages.mjs
 for f in "$root"/demos/thumbs/*.{mp4,webp}; do

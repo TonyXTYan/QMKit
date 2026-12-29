@@ -133,7 +133,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `demos/` | one file for each lab, called by its name, and what puts them on a page: `all.js` lists them, `index.js` is what another project imports |
 | `demos/parts/` | what several labs share, such as `sim.js`, `table.js` and Wigner functions of mixed states in `phase-space.js`, and the second file of a long one |
 | `demos/kit/` | what runs and draws them, on the site or in another project |
-| `demos/gpu/`, `demos/thumbs/` | the CPU and GPU benchmark, a page of its own, and the recorded thumbnails |
+| `demos/gpu/`, `demos/thumbs/` | the CPU and GPU benchmark, a page of its own, and the recorded thumbnails, which are on the branch [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only) and come from there by `tools/media.mjs` |
 | `xr/` | the WebXR scenes, with what they share in `xr/kit/` |
 | `dist/` | the library and the labs as plain scripts for other projects, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three labs on TeXCast slides |
