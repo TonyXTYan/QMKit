@@ -19,6 +19,8 @@ export const proofs = {
   polarisers: [["Polarisers", "eighth", "at 45° the third filter lets an eighth through, and no other angle gives more"]],
   "stern-gerlach": [["SternGerlach", "chain_right", "the share in each spot is what the density matrix gives, for any spin and any chain of magnets"]],
   zeno: [["Watching", "driven_to_one", "watched all the time, the atom never leaves"]],
+  "quantum-measurement": [["MeterLimit", "turned_tends", "many exact pulses of coherent light go over into the continuous limit"], ["MeterLimit", "master", "the state in that limit follows the stochastic master equation, with Itô's rule put in"],
+    ["MeterLimit", "tells_le", "a weak pulse never tells more than it disturbs"]],
   epr: [["Ghost", "entangled_product", "for an entangled pair the product of the two widths can be as small as one likes"]],
   bell: [["Plain", "chsh_most", "the singlet reaches 2√2 times the visibility and never more"], ["Records", "local_chsh", "pairs that carry their answers with them stay within 2"]],
   eraser: [["Records", "budget", "fringes and knowledge of the path share one budget"]],
