@@ -25,6 +25,8 @@ jobs:
         with:
           ref: main
           path: main
+          fetch-depth: 0 # the whole history, without its files, says when each lab was last changed
+          filter: blob:none
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -43,6 +45,8 @@ jobs:
         with:
           ref: claude/dev
           path: dev
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - name: Its preview, at claude-dev/
         if: steps.dev.outputs.preview == 'yes'

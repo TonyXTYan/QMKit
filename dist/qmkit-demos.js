@@ -7388,7 +7388,10 @@ function css(linear, gain = 1) {
   };
   return `rgb(${f(linear[0])} ${f(linear[1])} ${f(linear[2])})`;
 }
-return { GLSL_COLOUR, phaseColour, css };
+
+/** For the notes of a lab that draws a wave this way. */
+const COLOUR = ["Colour", "Colour is the phase of ψ, and brightness its size. The colours run once round the wheel as the phase turns by 2π, so stripes that lie closer together mean a shorter wavelength."];
+return { GLSL_COLOUR, phaseColour, css, COLOUR };
 })();
 
 // demos/kit/gathered.js
@@ -12812,6 +12815,7 @@ const it_ = define({
   notes: [
     ["Units", "Lengths are in lattice periods d and energies in recoil energies E_R = π²ħ²/2md². The Bloch period is h/Fd and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, Fd/h is 575 Hz."],
     ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away. Atoms that push each other apart, if there are any, do so in the mean field: each feels the average density."],
+    ["Colour", "Colour is the phase of ψ, and brightness its size."],
     ["The formula", "Landau and Zener give the share that crosses as e to the power −Δ²md/4ħ²F, with Δ the gap. It takes the bands as two straight lines that would cross, which suits weak lattices best. From the second round on, the parts in different bands can meet again and interfere, so later rounds need not repeat the first."],
   ],
 });
@@ -13687,6 +13691,7 @@ return { soft, toSegment, normal, Table, count };
 const m_demos_tunnelling_js = (() => {
 // A wavepacket meets a wall, two walls or a pillar.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { percent } = m_demos_kit_draw_js;
 const { surface } = m_demos_kit_pictures_js;
@@ -13778,7 +13783,7 @@ const it_ = define({
     };
   },
   words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
-  notes: [UNITS, METHOD, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
+  notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
 });
 return { default: it_, UNITS, METHOD, HEIGHT, box, slab, ring };
 })();
@@ -13788,6 +13793,7 @@ const m_demos_bowling_js = (() => {
 // Bowling with a wave: it rolls down the lane at ten pins, goes round and between them all at once, and then one of them is asked
 // whether it was hit. The simulation first, then the picture.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { percent, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
@@ -14324,6 +14330,7 @@ const bowling = define({
     ["What is quantum here", "The ball, up to its first touch. Its wave obeys the Schrödinger equation in two dimensions on 32,768 points, and each pin and each gutter soaks up what reaches it, as a detector does. The draw from those chances is the measurement. Asking the pins at once instead of at the end would change no chance."],
     ["Where the game takes a liberty", "A particle that light would not topple anything. After the touch the ball is an ordinary one of 4.3 pin masses, at the place and in the direction in which the wave flowed into that pin, and ball and pins are discs that slide and bounce. A falling pin reaches further than its foot."],
     ["Narrow here, wide there", "The wave is thrown like a focused beam: narrowest at the head pin, and wider before it by the usual law of a Gaussian packet. The setting is the width there, as the standard deviation of |ψ|²."],
+    COLOUR,
     ["Spin", "The ball has spin ½ on a lane with a magnetic gradient, so spin up is pushed left and spin down right, as in a Stern–Gerlach magnet. Both at once is two waves that do not interfere, because the spin tells them apart. Where they overlap, the picture shows the size of both in the colour of the larger."],
     ["The lane", "Pins stand 3 units apart, as real ones stand 12 inches, and the lane is as wide as a real one beside them but much shorter. The ball is small enough to pass between two pins. Scores follow the usual rules."],
   ],
@@ -16907,6 +16914,7 @@ const m_demos_catch_js = (() => {
 // Catch the electron: a wave crosses the table and spreads as it goes, and a round trap follows your pointer. Get it round the wave,
 // slow it down, squeeze as tightly as you dare, and see whether the electron is in there when the time is up.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, define, range } = m_demos_kit_define_js;
 const { disc, percent, polyline } = m_demos_kit_draw_js;
 const { inTurn, scale } = m_demos_kit_effects_js;
@@ -17211,6 +17219,7 @@ const it_ = define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. The trap is a Gaussian hollow in the potential, and it moves and shrinks while the wave is in it. The edges absorb what reaches them."],
+    COLOUR,
     ["Why it bursts out", "A wave held to a width w has a spread of momentum of at least 1/2w, which costs energy. In a small hollow of width w and depth V the lowest state lies about √V/w above the floor. Once that is close to V, hardly anything holds it. Squeezing or jerking too quickly shakes it loose even earlier."],
     ["When the time is up", "Somebody looks inside the ring, whose radius is twice the trap's width. It is caught with just the chance that shows there. A catch is worth ten points at width 1, and as the inverse square of the width otherwise."],
   ],
@@ -28967,7 +28976,7 @@ function draw(c,state){
 }
 const it_ = define({
   name:"fourier-flight", title:"Fourier flight",tab:"Fourier flight",kind:"games",shape:"full",
-  line:"Paint a quantum wave in either plane; release it and see momentum emerge.",
+  line:"Paint a wave in position or in momentum, let it fly, and see its momentum appear.",
   thumb:{from:0,to:100,seconds:6,width:700,hold:.6},still:100,
   params:{
     scene:choice("Prepare",scenes,"portrait"),
@@ -31052,6 +31061,7 @@ const m_demos_golf_js = (() => {
 // Mini golf with a wave: a putt sends it round, over and through what stands on the green, and the cup soaks up what reaches it. When
 // the wave has run its time somebody looks. Either the ball is in the cup, or it lies where it was found and is putted from there.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { disc, percent, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
@@ -31420,6 +31430,7 @@ const it_ = define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
+    COLOUR,
     ["The cup", "The cup is a detector: a round spot of radius 1.4, unless you change it, that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
     ["Finding the ball", "If the cup is empty, the ball is found at one place, drawn from what is left of |ψ|², to within 0.6 units. The game then holds it still there, as a fresh wave of the width you chose. A real particle would need to be caught and cooled first."],
     ["Width of the ball", "A narrow ball has a wide spread of momentum, so it runs apart faster. A wide one keeps together longer but fits through less."],
@@ -55728,7 +55739,7 @@ const it_ = define({
   tab: "Quantum fluid",
   kind: "research",
   line: "Stir a flat box of rubidium, take its sound out and keep the vortices.",
-  model: "One wave for all the atoms, by the Gross–Pitaevskii equation in a plane. It has no atoms outside the condensate and no correlations between atoms.",
+  model: "One wave for all the atoms, by the Gross–Pitaevskii equation in a plane. It leaves out atoms outside the condensate, and correlations between atoms.",
   shape: "desk",
   thumb: { from: 0, to: 24, seconds: 6, width: 680 },
   groups: [["fluid", "Fluid"], ["stir", "Stir"], ["loop", "Loop"], ["camera", "Camera"], ["view", "View"]],
@@ -58810,7 +58821,7 @@ const it_ = define({
   tab: "Scars",
   kind: "research",
   line: "In a chaotic stadium, some states gather along the few paths that repeat.",
-  model: "One electron between hard walls, in its lowest 500 states. It has no second electron, and no soft or rough edges.",
+  model: "One electron between hard walls, in its lowest 500 states. It leaves out other electrons, and soft or rough edges.",
   thumb: { from: 0, to: 28.494, seconds: 8, fade: 0, width: 520 }, // once round for the ball
   params: {
     shape: choice("Box", [["stadium", "Stadium"], ["circle", "Circle"]], "stadium"),
@@ -64697,7 +64708,7 @@ const it_ = define({
   },
   notes: [
     ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number m the turns of phase round z. Together the shares always make 100%."],
-    ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
+    ["The picture", "Colour is the phase of ψ, and opposite colours have opposite sign. Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
     ["Time", "The slowest beat between two neighbouring levels is slowed down to seven seconds. The phase of the lowest level is taken out, so what you see turn is only what turns against it."],
     ["The planet", "The states 2p₊₁, 3d₊₂ and 4f₊₃ are the ones closest to a circular orbit. Added up, they make a lump that goes round the nucleus, which is as near as quantum mechanics comes to Bohr's picture with so few states."],
   ],
@@ -65054,6 +65065,7 @@ return { default: it_, PARTS, bases, baseFor, chances, Runs, verdict };
 const m_demos_parts_slits_js = (() => {
 // The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
 
+const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { count, percent, polyline } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
@@ -65189,7 +65201,7 @@ const doubleSlit = slits(false, {
       ? [["From the wall to the screen", (SLITS.screen - SLITS.wall[1]).toFixed(1)], ["Talbot length, 2d²/λ", ((2 * separation ** 2) / wave).toFixed(1)]]
       : [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
   }),
-  notes: [UNITS, METHOD, HEIGHT, DETECTIONS],
+  notes: [UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS],
 });
 
 const aharonovBohm = slits(true, {
@@ -65225,7 +65237,7 @@ const aharonovBohm = slits(true, {
     ],
   }),
   notes: [
-    UNITS, METHOD, HEIGHT, DETECTIONS,
+    UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS,
     ["The coil", "The electron's vector potential is in the equation, and the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb."],
     ["Colour and gauge", "The colour of ψ depends on the choice of gauge, here the symmetric one. Its brightness and the dots do not."],
   ],
@@ -66191,7 +66203,7 @@ function match(c, { frame, params: p, theme }, box) {
   if (!arrows) return;
   // The wave vectors, end to end. Their difference is far too small to see, so it is drawn as large as its phase
   const line = [top + 8, top + 22];
-  const [from, to] = [x + 6, x + w - 34];
+  const [from, to] = [x + 6, x + w - 52];
   const gap = max(-26, min(26, told.lag * 3));
   const arrow = (a, b, v, colour) => {
     polyline(c, [[a, v], [b, v]], colour, 2.4);
@@ -68155,7 +68167,7 @@ class Courier {
 const it_ = define({
   name: "stirap-courier",
   title: "Quantum Courier",
-  line: "Deliver a quantum state with low relay exposure. Beat the deadline and power cap.",
+  line: "Move a quantum state past a middle level with two laser pulses, hardly touching it.",
   kind: "games",
   thumb: { params: { duration: 60, amplitude: 1.25, delay: .19, width: .14 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
   params: {
@@ -78974,6 +78986,7 @@ class Shown {
     if (!this.notice.hidden) return;
     this.#say("Working it out…");
     this.waits = true;
+    this.canvas.style.visibility = "hidden"; // one for WebGL is black until it is drawn on, also on a light page
   }
   #dress() {
     const { theme } = this.view;
@@ -79114,7 +79127,10 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    if (this.waits) this.waits = !(this.notice.hidden = true);
+    if (this.waits) {
+      this.waits = !(this.notice.hidden = true);
+      canvas.style.visibility = "";
+    }
     if (this.bar) this.head = Math.min(this.bar.offsetHeight + 6, 0.4 * h); // one row of buttons or two, as they fit
     const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
@@ -79882,6 +79898,7 @@ const PARTS = ["buttons", "caption", "controls", "advanced", "link", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
 
 const DEGREE = Math.PI / 180;
+const TURNS = ["yaw", "pitch"];
 
 /**
  * Sorts what is given into the demo's settings and the rest, with the angles in radians. Bowling has a setting called play, whose
@@ -79893,6 +79910,7 @@ function split(demo, values, names = OWN) {
   const own = {};
   for (const name of names) {
     if (name !== demo.sound?.setting && demo.params[name]?.options?.some(([v]) => String(v) === String(params[name]))) continue;
+    if (TURNS.includes(name) && demo.params[name] && !demo.params[name].options) continue; // it turns its picture by settings of its own
     if (params[name] !== undefined && params[name] !== "") own[name] = params[name];
     delete params[name];
   }
@@ -80063,6 +80081,8 @@ const pairs = (view) => [
   ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];
+/** What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. */
+const asLink = (view) => pairs(view).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
 function asFrame(view) {
   const all = [...pairs(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
@@ -80213,7 +80233,7 @@ function advanced(view, parent) {
   if (own.some(([name, p]) => view.params[name] !== p.value)) it.open = true;
   return it;
 }
-return { SPEEDS, form, asFrame, asPage, asSlide, parse, part, advanced };
+return { SPEEDS, form, asLink, asFrame, asPage, asSlide, parse, part, advanced };
 })();
 
 // demos/kit/saving.js

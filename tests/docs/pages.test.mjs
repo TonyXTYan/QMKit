@@ -93,7 +93,7 @@ test("every page is there as Markdown too, whose links lead on, and llms.txt has
 
 test("a link to a heading that went to another page leads there", () => {
   for (const [slug, headings] of Object.entries(MOVED)) {
-    const script = /<script>\n(\{[\s\S]*?\n\})\n<\/script>\n<\/head>/.exec(html.get(slug))[1];
+    const script = /<script>\n(\{\n  const to = [\s\S]*?\n\})\n<\/script>\n<\/head>/.exec(html.get(slug))[1];
     const sent = (hash) => {
       let to = null;
       new Function("location", script)({ hash, replace: (address) => (to = address) });
