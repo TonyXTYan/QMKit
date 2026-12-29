@@ -390,6 +390,32 @@ export class Meter {
     }
     return by;
   }
+  /** Where the middle of the light is once atoms at m have turned or pushed it, [⟨x⟩, ⟨y⟩]. m need not be a value that the atoms can have. */
+  middle(m) {
+    const { p, light } = this;
+    if (!this.still) {
+      const n = Math.ceil((light.radius + 6.6 * light.soft) / PIXEL);
+      this.still = [0, PI / 2].map((angle) => {
+        const wave = light.wave(-angle);
+        const v = [0, 0];
+        let sum = 0;
+        for (let i = -n; i <= n; i++) {
+          wave(i * PIXEL, v);
+          sum += PIXEL * i * PIXEL * (v[0] ** 2 + v[1] ** 2);
+        }
+        return sum;
+      });
+    }
+    const [x, y] = this.still;
+    if (p.coupling === "push") return [x, y + p.phase * m];
+    const [c, s] = [cos(p.phase * m), sin(p.phase * m)];
+    return [x * c - y * s, x * s + y * c];
+  }
+  /** The mean reading of a quadrature for atoms at m. */
+  bend(m) {
+    const [x, y] = this.middle(m);
+    return x * cos(this.angle) + y * sin(this.angle);
+  }
   /** One pulse through atoms in the state `v`, amplitudes by Jz, or a list of them for a mixture. */
   send(v) {
     return new Pulse(this, v);

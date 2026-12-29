@@ -27,6 +27,9 @@ LABELS = {
     "exact": T("Pulse by pulse"), "limit": T("Continuous limit"),
     "before": T("before"), "after": T("after"), "fit": T("linear fit"), "estimate": T("estimate"), "kalman": T("Kalman"), "state": T("state"), "limits": T("limit"),
     "one": T("one pulse"), "average": T("average"), "line": T("straight line"), 
+    "running": T("average of the current"), "alone": T("one pulse alone"), "curve": T("mean"), "width": T("width"), "light alone": T("light alone"), "fits": T("fits"), "nothing fits": T("beyond every mean reading"),
+    "J0": "J_0", "J0=": r"J_0=\frac{y}{\sqrt{2}\,\alpha\varphi}", "J0:": r"J_0=\frac{q-\bar q_{m=0}}{\partial_m\bar q}", "bent": r"\langle q\rangle_m=q", "bent y": r"\langle y\rangle_m=y", ",": ",\\ ",
+    "dJz": r"\Delta J_z", "dJx": r"\Delta J_x", "dJ0": r"\Delta J_0", "corrz": r"\mathrm{corr}(J_0,J_z)", "corrx": r"\mathrm{corr}(J_0,J_x)", "purity": r"\mathrm{Tr}\,\rho^2",
     "pulse": T("Pulse"), "source": T("laser"), "detector": T("detector"),
 }
 SOURCE = r"""\documentclass{article}

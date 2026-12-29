@@ -17,12 +17,16 @@ const ATOMS = ["count", "preparation", "left", "tilt", "azimuth", "relative", "m
 const MOTION = ["motion", "tunnel", "repulsion", "course", "tunnelEnd", "repulsionEnd"];
 const LIGHT = ["phase", "probe", "amplitude", "photons", "sign", "squeeze", "angle", "shift"];
 const differ = (a, b, names) => names.some((name) => a[name] !== b[name]);
+/** The settings that hold for a stretch of the run. */
+const usedIn = (p) => Object.fromEntries([...LIGHT, ...MOTION, "coupling", "detector", "interaction", "rate", "efficiency"].map((name) => [name, p[name]]));
 /** One state as it is, a mixture as a list. */
 const startOf = (p) => {
   const all = prepared(p);
   return all.length === 1 ? all[0] : all;
 };
 const each = (v, f) => (Array.isArray(v) ? v.map(f) : f(v));
+/** Whether what is read changes by itself: Jz where atoms tunnel, and Jx where they repel each other. */
+const moves = (p, axis) => p.motion === "on" && [p[axis === "x" ? "repulsion" : "tunnel"], p.course === "ramp" ? p[axis === "x" ? "repulsionEnd" : "tunnelEnd"] : 0].some(Boolean);
 /** How the atoms move at a share s of the run: Ω and χ times the time of a run, or of the gap between two pulses. Null where they stay as they are. */
 export function motionAt(p, s = 0) {
   if (p.motion !== "on") return null;
@@ -175,7 +179,7 @@ export class Pulses {
     if (!here.line) return null;
     let [top, all] = [0, 0];
     return shown.map((r, i) => {
-      if (this.paths[i]) [top, all] = [0, 0];
+      if (this.paths[i] && moves(this.#ruling(i), here.axis)) [top, all] = [0, 0];
       if (r.line && r.axis === here.axis) {
         const w = r.noise ** -2;
         top += w * r.guess;
@@ -201,35 +205,28 @@ export class Pulses {
         k, reach, points: POINTS, rows: ball.rows, columns: ball.columns,
         balls: [before, coupled, after].map((rho) => ball.of(rho)),
         spins: [before, coupled, after].map(pointing),
-        purity: purity(coupled), used: own,
+        purity: purity(coupled), used: usedIn(this.#ruling(k)),
         maps: [plain(meter.light, reach), pulse.lightMap(reach, POINTS)],
         window: windowOf(own, meter, this.first, this.before[k], pulse),
-        means: meter.calm && !meter.counts ? this.#means(pulse) : null,
+        curve: meter.calm && !meter.counts ? curveOf(meter, p.count / 2) : null,
       };
     }
     const here = this.record[k];
     const { line, axis } = here;
     const shown = this.record.slice(0, read ? k + 1 : k).map((r) => (r.axis === axis ? r : { ...r, mean: r.is[axis].mean, spread: r.is[axis].spread, before: r.was[axis] }));
+    const paths = this.paths.slice(0, k + 1).map((path) => path && path.map((v) => (v[axis === "x" ? 0 : 2] * p.count) / 2));
+    const fits = this.#fits(here, shown);
     return {
-      ...this.kept, mode: "pulses", pulse: k, share, read, sent: t > 1e-9, axis,
-      record: shown, fits: this.#fits(here, shown), line, last: read ? shown[k] : null, here,
-      paths: this.paths.slice(0, k + 1).map((path) => path && path.map((v) => (v[axis === "x" ? 0 : 2] * p.count) / 2)),
-      moves: Boolean(motionAt(this.p, 0) ?? motionAt(this.p, 1)) || this.paths.slice(0, k + 1).some(Boolean),
+      ...this.kept, window: { ...this.kept.window, near: near(meter, this.first, p.count / 2, shown, fits, paths) }, mode: "pulses", pulse: k, share, read, sent: t > 1e-9, axis,
+      record: shown, fits, line, last: read ? shown[k] : null, here,
+      paths,
+      moves: moves(own, axis) || this.paths.slice(0, k + 1).some(Boolean), changes: this.plan.slice(1).map(({ from }) => from).filter((i) => i <= shown.length),
       before: here.before, coupled: momentsOf(this.chancesAfter(pulse)),
       outcomes: meter.outcomes, step: meter.step, both: pulse.both, density: pulse.density,
       chances: [chances(pulse.state), read ? this.chancesAt(k + 1) : null], outcome: read ? outcome : null,
       trail: [this.first, ...this.after.slice(0, shown.length)].map((v) => pointing(matrixOf(v))), start: purity(matrixOf(this.first)),
       resolves: line ? sqrt(line.variance) / abs(line.slope) : Infinity, turn: meter.turn, waiting: p.applies === "next" && t > 1e-9 && differ(p, own, ["coupling", "detector", ...LIGHT]),
     };
-  }
-  /** The mean reading for each m on its own. */
-  #means({ meter: { size, table, outcomes, step } }) {
-    const long = outcomes.length;
-    return Float64Array.from({ length: size }, (_, m) => {
-      let sum = 0;
-      for (let i = 0, at = m * long; i < long; i++, at++) sum += outcomes[i] * (table.re[at] ** 2 + table.im[at] ** 2);
-      return sum * step;
-    });
   }
   /** By the values of what the pulse before reads. */
   chancesAt(k) {
@@ -244,6 +241,18 @@ export class Pulses {
       return sum;
     });
   }
+}
+/** The middle of the light and the mean reading for all m, those between the atoms' own too, and which m have a given one: more than one where the light has gone too far round. */
+function curveOf(meter, j) {
+  const n = max(200, Math.ceil(60 * abs(meter.p.phase) * j)); // steps that no turn slips through
+  const at = (i) => -j + (2 * j * i) / n;
+  const middles = Array.from({ length: 2 * j + 1 }, (_, i) => meter.middle(j - i));
+  const line = Array.from({ length: n + 1 }, (_, i) => [at(i), meter.bend(at(i))]);
+  const solve = (q) => line.slice(1).flatMap(([m, v], i) => {
+    const [from, was] = line[i];
+    return (was - q) * (v - q) < 0 || (v === q && was !== q) ? [from + ((m - from) * (q - was)) / (v - was)] : [];
+  });
+  return { middles, line, solve };
 }
 /** How far the picture of the light goes: as far as it can come from here. */
 const reachOf = (p, { light, calm, exchange }) => {
@@ -261,7 +270,7 @@ function windowOf(p, meter, first, before, pulse) {
   const all = [stretch(p, meter, before, pulse), ...(before === first ? [] : [stretch(p, meter, first, meter.calm ? meter.send(first) : pulse)])];
   const [low, from] = ["low", "from"].map((name) => min(...all.map((one) => one[name])));
   const [high, to] = ["high", "to"].map((name) => max(...all.map((one) => one[name])));
-  return { low, high, from, to, near: near(meter, first, p.count / 2) };
+  return { low, high, from, to };
 }
 function stretch(p, meter, first, pulse) {
   const j = p.count / 2;
@@ -289,12 +298,25 @@ function stretch(p, meter, first, pulse) {
   return { low: low - 0.5, high: high + 0.5, from, to };
 }
 
-/** A closer stretch of m for a course over time: what the atoms start with, with little to spare. An exchange can bring them anywhere. */
-function near(meter, first, j) {
-  if (!meter.calm) return [-j - 0.5, j + 0.5];
+/** A closer stretch of m for a course over time: what the atoms start with, and all that has been drawn since. An estimate that is mostly noise does not count. */
+function near(meter, first, j, shown, fits, paths) {
   const { mean, spread } = momentsOf(chances(meter.axis === "x" ? toX(first) : first));
   const half = max(3 * spread, 1);
-  return [max(-j - 0.5, mean - half), min(j + 0.5, mean + half)];
+  const [low, high] = [max(-j, mean - half), min(j, mean + half)];
+  const all = [low, high, ...shown.flatMap((r) => [r.mean - r.spread, r.mean + r.spread]), ...paths.flatMap((path) => path ?? [])];
+  let sharp = 0;
+  fits?.forEach((v, i) => {
+    sharp += shown[i].line ? shown[i].noise ** -2 : 0;
+    if (Number.isFinite(v) && sharp > (high - low) ** -2) all.push(v);
+  });
+  return roomy(min(...all), max(...all));
+}
+/** The same stretch or a little more, to round numbers, so that an axis does not follow each step. */
+export function roomy(low, high) {
+  const rough = max(high - low, 1e-9) / 12;
+  const p = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((m) => m * p).find((v) => v >= rough);
+  return [(Math.floor(low / step + 1e-9) - 0.5) * step, (Math.ceil(high / step - 1e-9) + 0.5) * step];
 }
 
 // --- a current ----------------------------------------------------------------------------------------------------------------------------
@@ -452,7 +474,7 @@ export class Current {
     // Where nothing moves, everything goes by the sum of the readings, each in units of its own noise
     this.sum = 0;
     this.moving = Boolean(motionAt(p, 0) ?? motionAt(p, 1));
-    this.moved ||= this.moving;
+    this.moved ||= moves(p, axis);
     if (this.moving) {
       if (this.limit.v && this.fade > 1e-6 * this.back) this.limit = { rho: matrixOf(this.limit.v) };
       this.late = false; // whether half a step of the atoms' own is still to come
@@ -750,7 +772,7 @@ export class Current {
     return {
       ...this.shown, mode: "continuous", k: this.k, pulses: p.pulses, axis: meter.axis, lines, start: this.start, phase: this.own.phase, resolves: this.resolves,
       law: this.law, outcomes: meter.outcomes, weak: this.weak, variance: this.variance, share: this.share, u: this.u, edge, window: this.#window(),
-      prior: this.prior0, used: own, moves: this.moving, moved: this.moved, course: [...this.course], most: this.most,
+      prior: this.prior0, used: usedIn(own), moves: moves(own, meter.axis), moved: this.moved, course: roomy(...this.course), most: this.most,
       motion: this.moving ? motionAt(own, min(this.k / p.pulses, 1)) : null,
       pure: this.plan.every((one) => one.p.efficiency === 1) && p.preparation !== "mixed", changes: this.plan.slice(1).map(({ from }) => from).filter((k) => k <= this.k),
     };

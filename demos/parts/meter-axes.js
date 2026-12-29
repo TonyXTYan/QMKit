@@ -20,7 +20,7 @@ export function math(c, what, x, y, size, colour, align = 0) {
   c.beginPath();
   const bars = [];
   let from = 0;
-  for (const [w, letters, bar] of parts) {
+  for (const [w, letters, ...lines] of parts) {
     for (const [k, left, down] of letters) {
       const path = outlines[k];
       const a = left + from;
@@ -32,7 +32,7 @@ export function math(c, what, x, y, size, colour, align = 0) {
         else c.bezierCurveTo(a + path[j++], down + path[j++], a + path[j++], down + path[j++], a + path[j++], down + path[j++]);
       }
     }
-    if (bar) bars.push([bar[0] + from, bar[1], bar[2], bar[3]]);
+    for (const bar of lines) bars.push([bar[0] + from, bar[1], bar[2], bar[3]]);
     from += w;
   }
   c.fill();
