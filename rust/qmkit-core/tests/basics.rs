@@ -2,9 +2,9 @@
 //! wasm build (tests/python, tests/js).
 
 use qmkit_core::{
-    bell, cavity, density, evolve1d, evolve2d, fock, hubbard, hydrogen, levels, lindblad, matrix,
-    packets::FreeGaussian, phase_space, qubit, scatter, solve1d, spin, superpose::Superposition,
-    wells, zeno, Grid, Grid2D, C64,
+    bell, cavity, density, evolve1d, evolve2d, fluid, fock, hubbard, hydrogen, levels, lindblad,
+    matrix, packets::FreeGaussian, phase_space, qubit, scatter, solve1d, spin,
+    superpose::Superposition, wells, zeno, Grid, Grid2D, C64,
 };
 use std::f64::consts::PI;
 
@@ -118,6 +118,19 @@ fn evolve2d_is_exact_for_a_free_packet() {
     let s = evolve2d::SplitStep::new(&g, &vec![0.0; g.size()], 0.02, 1.0, 1.0, None, None).unwrap();
     let out = s.step(&at(0.0), 50, None).unwrap();
     assert!(at(1.0).iter().zip(&out).all(|(a, b)| (a - b).norm() < 1e-7));
+}
+
+#[test]
+fn fluid_bogoliubov_mode_at_half_the_density_noise() {
+    let grid = Grid2D::periodic([8, 8], [8.0, 8.0], [0.0, 0.0]).unwrap();
+    let gas = fluid::Gas::new(&grid, 0.9, 1.2, 0.8, 1.1).unwrap();
+    let mode = gas
+        .bogoliubov(2.0 / (3.0_f64.sqrt() * gas.healing))
+        .unwrap();
+    assert!((mode.u.powi(2) - mode.v.powi(2) - 1.0).abs() < 1e-14);
+    assert!((mode.structure - 0.5).abs() < 1e-14);
+    assert!((mode.v.powi(2) - 0.125).abs() < 1e-14);
+    assert!(gas.bogoliubov(0.0).is_err());
 }
 
 #[test]

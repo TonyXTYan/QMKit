@@ -89,9 +89,14 @@ def _fluid(qm, name, p):
         return qm.fluid.flat(p["a"], p["omega"], p["m"], p["hbar"])[name[5:]]
     if name == "box":
         return qm.fluid.box(qm.Grid2D.periodic(p["n"], p["length"]), p["side"], p["height"], p["edge"])[tuple(p["at"])]
+    if name.startswith("link."):
+        links = qm.fluid.link(**p)["links"]
+        return len(links) if name == "link.count" else links[0][name[5:]]
     psi = _table(p["psi"]) if "psi" in p else np.zeros((8, 4))
     gas = qm.fluid.gas(qm.Grid2D.periodic(psi.shape, p["length"]), p["g"], p["density"], p["m"], p["hbar"])
     V, loop = (np.array(p[key]) if key in p else None for key in ("V", "loop"))
+    if name.startswith("motion."):
+        return gas.motion(psi)[name[7:]]
     if name.startswith("spectra_at"):
         return gas.spectra_at(psi, p["k"], np.array(p["inside"]))[name[11:]][0]
     if name.startswith("spectra"):
@@ -101,6 +106,8 @@ def _fluid(qm, name, p):
     if name.startswith("vortices"):
         found = gas.vortices(psi)
         return len(found) if name == "vortices.count" else found[p["at"]][name[9:]]
+    if name.startswith("bogoliubov."):
+        return gas.bogoliubov(p["k"])[name.removeprefix("bogoliubov.")]
     match name:
         case "frequency":
             return gas.frequency(p["k"])

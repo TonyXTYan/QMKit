@@ -56,7 +56,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 18;
+pub const ABI_VERSION: u32 = 19;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -1704,11 +1704,12 @@ fn feedback_op(a: &mut Args) -> Result<Vec<f64>> {
 }
 
 /// what, then: 0 a, omega, m, hbar → what a gas becomes that is squeezed flat; 1 2D grid, side, height, edge → the walls of a box; 2 a count, then x, y and
-/// sign of each vortex → the share whose nearest neighbour turns the same way. The rest begin with a 2D grid, g, density, m, hbar: 3 → mu, healing, speed,
+/// sign of each vortex → the share whose nearest neighbour turns the same way. 16 takes two such lists, reach, has period, lengths → counts for both lists then
+/// i, j, dx, dy for each link. The rest begin with a 2D grid, g, density, m, hbar: 3 → mu, healing, speed,
 /// longest step; 4 k… → the frequency at each; 5 time, k… → the fastest fading at each; 6 has V, V, ψ → energy; 7 has inside, inside, ψ → k, then the four parts; 8 the
 /// same → x, y and sign of each vortex; 9 a count, scales, has V, V, has loop, loop, ψ → held, up, pressure, beams and loop for each scale; 10 time, most, rate of every
 /// wave but the first, the last density and this one → the loop's potential; 11 side, vortices as in 2, ψ → ψ; 12 time, V, ψ → ψ; 13 a count, k…, has
-/// inside, inside, ψ → as 7, at these k.
+/// inside, inside, ψ → as 7, at these k; 14 k… → u, v and the static structure factor at each. 15 ψ → mass, px, py, vx, vy, kinetic, bulk, internal.
 fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
     fn field<'a>(a: &mut Args<'a>, size: usize) -> Result<Option<&'a [f64]>> {
         Ok(if a.f()? != 0.0 {
@@ -1739,6 +1740,25 @@ fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
             return fluid::walls(&g, a.f()?, a.f()?, a.f()?);
         }
         2 => return Ok(vec![fluid::likeness(&listed(a)?)]),
+        16 => {
+            let (before, after, reach) = (listed(a)?, listed(a)?, a.f()?);
+            let period = if a.f()? != 0.0 {
+                Some([a.f()?, a.f()?])
+            } else {
+                None
+            };
+            let found = fluid::link(&before, &after, reach, period)?;
+            let counts = found
+                .before
+                .into_iter()
+                .chain(found.after)
+                .map(|n| n as f64);
+            let links = found
+                .links
+                .into_iter()
+                .flat_map(|e| [e.i as f64, e.j as f64, e.dx, e.dy]);
+            return Ok(counts.chain(links).collect());
+        }
         _ => {}
     }
     let gas = Gas::new(&a.grid2d()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
@@ -1794,6 +1814,21 @@ fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
             let inside = field(a, size)?;
             let s = gas.spectra_at(&a.complex(size)?, k, inside)?;
             [s.k, s.vortical, s.sound, s.pressure, s.squeezed].concat()
+        }
+        14 => {
+            let ks = a.rest();
+            let mut out = Vec::with_capacity(3 * ks.len());
+            for &k in ks {
+                let mode = gas.bogoliubov(k)?;
+                out.extend([mode.u, mode.v, mode.structure]);
+            }
+            out
+        }
+        15 => {
+            let t = gas.motion(&a.complex(size)?)?;
+            vec![
+                t.mass, t.px, t.py, t.vx, t.vy, t.kinetic, t.bulk, t.internal,
+            ]
         }
         _ => {
             let (time, v) = (a.f()?, a.slice(size)?);

@@ -124,6 +124,10 @@ function watched(qm, name, p) {
 function ofFluid(qm, name, p) {
   const [head, more] = name.split(".");
   if (head === "flat") return qm.fluid.flat(p)[more];
+  if (head === "link") {
+    const { links } = qm.fluid.link(p.before, p.after, p);
+    return more === "count" ? links.length : links[0][more];
+  }
   const n = p.psi ? [p.psi.re.length, p.psi.re[0].length] : p.n ?? [8, 4];
   const grid = qm.Grid2D.periodic({ n, length: p.length });
   const at = Array.isArray(p.at) ? p.at[0] * grid.ny + p.at[1] : p.at;
@@ -137,9 +141,11 @@ function ofFluid(qm, name, p) {
   if (head === "flux") return gas.flux(psi, [p.scale], { V, loop })[more][0];
   if (head === "vortices") return more === "count" ? gas.vortices(psi).length : gas.vortices(psi)[at][more];
   if (head === "frequency") return gas.frequency(p.k);
+  if (head === "bogoliubov") return gas.bogoliubov(p.k)[more];
   if (head === "fastest_fading") return gas.fastestFading(p.k, p.time);
   if (head === "longest_step") return gas.longestStep;
   if (head === "energy") return gas.energy(psi, { V });
+  if (head === "motion") return gas.motion(psi)[more];
   if (head === "imprint") return place(gas.imprint(psi, p));
   if (head === "settle") return place(gas.settle(psi, { V, time: p.time }));
   if (head !== "loop") return gas[head];
@@ -1733,6 +1739,30 @@ for (const name of wanted) {
     }
   });
 
+  test(`${name}: vortex links need a single choice in both directions`, () => {
+    const { link } = qm.fluid, a = { x: 0, y: 0, sign: 1 }, b = { ...a, x: 1 }, c = { ...a, x: 1.25 };
+    assert.deepEqual(link([a, c], [b], { reach: 1 }), { links: [], before: [1, 1], after: [2] });
+    assert.deepEqual(link([b], [c, a], { reach: 1 }), { links: [], before: [2], after: [1, 1] });
+    assert.deepEqual(link([], [], { reach: 1 }), { links: [], before: [], after: [] });
+    assert.deepEqual(link([a], [{ ...a, sign: -1 }, c], { reach: 1 }), { links: [], before: [0], after: [0, 0] });
+    assert.deepEqual(link([a], [{ ...b, x: -9 }], { reach: 1, period: [10, 4] }).links, [{ i: 0, j: 0, dx: 1, dy: 0 }]);
+    for (const period of [[2, 4], [5, -1], [6], [4, Infinity]]) assert.throws(() => link([], [], { reach: 1, period }), RangeError);
+    for (const v of [{ ...a, sign: 0 }, { ...a, y: NaN }]) assert.throws(() => link([], [v], { reach: 1 }), RangeError);
+    for (const reach of [0, -1, NaN, Infinity]) assert.throws(() => link([], [], { reach }), RangeError);
+  });
+
+  test(`${name}: a Bogoliubov mode carries the density response of a uniform gas`, () => {
+    const gas = qm.fluid.gas({ grid: qm.Grid2D.periodic({ n: 8, length: 8 }), g: 0.9, density: 1.2, m: 0.8, hbar: 1.1 });
+    const ks = [0.1, 1, 10];
+    const { u, v, structure } = gas.bogoliubov(ks);
+    ks.forEach((k, i) => {
+      assert.ok(close(u[i] ** 2 - v[i] ** 2, 1, 1e-13));
+      assert.ok(close((u[i] - v[i]) ** 2, structure[i], 1e-13));
+      assert.ok(close(gas.hbar * gas.frequency(k) * structure[i], (gas.hbar * k) ** 2 / (2 * gas.m), 1e-13));
+    });
+    for (const bad of [0, -1, [1, NaN], Infinity]) assert.throws(() => gas.bogoliubov(bad), RangeError);
+  });
+
   test(`${name}: a flat quantum fluid`, () => {
     const g = qm.Grid2D.periodic({ n: 64, length: 64, center: [3, -5] });
     const gas = qm.fluid.gas({ grid: g, g: 2, density: 0.5 });
@@ -1766,6 +1796,11 @@ for (const name of wanted) {
     const free = qm.fluid.gas({ grid: h, g: 0.9, density: 1.2, m: 0.8, hbar: 1.1 });
     const wave = (a, b, by) => Float64Array.from({ length: h.size }, (_, q) => by * Math.cos((2 * Math.PI * (a * Math.floor(q / 64) * 2 + b * (q % 64))) / 64 + a - b));
     const field = { re: wave(1, 0, 0.1).map((v, q) => 1.1 + v + wave(1, 2, 0.08)[q]), im: wave(0, 1, 0.1).map((v, q) => v + wave(2, -1, 0.05)[q]) };
+    const phase = Float64Array.from({ length: h.size }, (_, q) => 2 * Math.PI * (Math.floor(q / 64) / 32 - (q % 64) / 64));
+    const plane = { re: phase.map(Math.cos), im: phase.map(Math.sin) };
+    const motion = free.motion(plane);
+    assert.ok(close(motion.vx, 1.1 * h.gx.dk / 0.8, 1e-13) && close(motion.vy, -1.1 * h.gy.dk / 0.8, 1e-13));
+    assert.ok(motion.internal < 1e-24 && close(motion.bulk, motion.kinetic, 1e-13));
     const parts = free.spectra(field);
     const sum = ["vortical", "sound", "pressure", "squeezed"].reduce((s, part) => s + parts[part].reduce((t, v) => t + v, 0), 0) * parts.k[1];
     assert.ok(close(sum, free.energy(field), 1e-7), `${sum} against ${free.energy(field)}`);
@@ -1785,6 +1820,7 @@ for (const name of wanted) {
     for (const bad of [
       () => qm.fluid.gas({ grid: h, g: 0 }), () => qm.fluid.gas({ grid: qm.Grid2D.periodic({ n: [12, 16], length: 8 }) }), () => qm.fluid.gas({ grid: {} }), () => qm.fluid.box({ grid: h, side: 0, height: 1 }),
       () => qm.fluid.flat({ a: 1, omega: 0 }), () => free.energy(one.slice(1)), () => free.energy(one, { V: one.slice(1) }), () => free.spectra(one, { inside: [1] }), () => free.spectraAt(one, 0), () => free.spectraAt(one, [1, NaN]), () => free.vortices(one, { inside: [1] }), () => free.flux(one, [0]),
+      () => free.motion(new Float64Array(h.size)), () => free.motion(one.slice(1)),
       () => free.loop({ rate: 1, time: 0 }), () => free.loop({ rate: NaN, time: 1 }), () => free.loop({ rate: 1, time: 1, delay: 0.5 }), () => free.loop({ rate: 1, time: 1 }).look([1]), () => free.settle(one, { V: one, time: 0 }),
       () => free.imprint(one, { vortices: [{ x: 9, y: 0, sign: 1 }], side: 12 }), () => free.imprint(one, { vortices: [{ x: 0, y: 0, sign: 3 }], side: 12 }), () => free.fastestFading(1, 0),
       () => qm.evolve2d.splitStep({ grid: h, V: one, dt: 0.1, g: Infinity }), () => open.potential([1]),

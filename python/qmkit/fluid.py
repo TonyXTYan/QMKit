@@ -39,6 +39,39 @@ def likeness(vortices):
     return float(np.mean(sign[np.argmin(far, axis=1)] == sign))
 
 
+def link(before, after, reach, period=None):
+    """Link two lists from vortices(). Keep only sole candidates in both directions and count all candidates at each end."""
+    if not 0 < reach < math.inf:
+        raise ValueError("reach must be finite and positive")
+    if period is not None and (np.shape(period) != (2,) or not all(2 * reach < length < math.inf for length in period)):
+        raise ValueError("period needs two finite lengths above twice the reach")
+
+    def columns(frame):
+        x, y, sign = (np.array([v[name] for v in frame], dtype=float) for name in ("x", "y", "sign"))
+        if not np.all(np.isfinite(x) & np.isfinite(y) & (np.abs(sign) == 1)):
+            raise ValueError("each vortex needs finite coordinates and sign 1 or -1")
+        return x, y, sign
+
+    def step(d, axis):
+        if period is None:
+            return d
+        length = period[axis]
+        r = np.fmod(d, length)
+        return np.where(np.abs(r) > length / 2, r - np.copysign(length, r), r)
+
+    x, y, sign = columns(after)
+    left, right, singles = [], np.zeros(len(after), dtype=int), []
+    for i, (a, b, s) in enumerate(zip(*columns(before))):
+        dx, dy = step(x - a, 0), step(y - b, 1)
+        candidates = np.flatnonzero((s == sign) & (np.hypot(dx, dy) <= reach))
+        left.append(len(candidates))
+        right[candidates] += 1
+        if len(candidates) == 1:
+            j = int(candidates[0])
+            singles.append(dict(i=i, j=j, dx=float(dx[j]), dy=float(dy[j])))
+    return dict(links=[e for e in singles if right[e["j"]] == 1], before=left, after=right.tolist())
+
+
 def _bessel(z):
     """J₀ and J₂, by their series, and by Hankel's from where that loses digits: good to about 1e-11."""
     z = np.asarray(z, dtype=float)
@@ -90,6 +123,20 @@ class Gas:
         w = np.sqrt(free * (free + 2 * self.mu)) / self.hbar
         return float(w) if w.ndim == 0 else w
 
+    def bogoliubov(self, k):
+        """The amplitudes (u, −v) of a mode and the static structure factor at zero temperature."""
+        k = np.asarray(k, dtype=float)
+        if not np.all((k > 0) & np.isfinite(k)):
+            raise ValueError(f"bogoliubov needs wavenumbers above 0, got {k}")
+        x = k * (self.healing / 2)
+        y = np.hypot(1, x)
+        structure = x / y
+        scale = 2 * np.sqrt(structure)
+        # 1 − S = 1 / (y²(1 + S)), even for short waves where S rounds to 1.
+        u, v = (1 + structure) / scale, 1 / scale / (1 + structure) / y / y
+        out = {"u": u, "v": v, "structure": structure}
+        return {name: float(value) for name, value in out.items()} if k.ndim == 0 else out
+
     def fastest_fading(self, k, time):
         """The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on."""
         positive(time=time)
@@ -116,6 +163,23 @@ class Gas:
         moving = self.hbar**2 / (2 * self.m) * float(np.sum(self._k2 * np.abs(np.fft.fft2(psi)) ** 2)) / psi.size
         rest = self.g / 2 * (n - self.density) ** 2
         return (moving + float(np.sum(rest if V is None else rest + self._real(V) * n))) * self.grid.dA
+
+    def motion(self, psi):
+        """Total mass and momentum, centre-of-mass velocity and kinetic energies, with no vector potential."""
+        weights = np.abs(np.fft.fft2(self._wave(psi))) ** 2
+        per = self.grid.dA / weights.size
+        total = float(np.sum(weights))
+        mass = self.m * per * total
+        if not math.isfinite(mass) or mass <= 0:
+            raise ValueError("motion needs a finite positive total mass")
+        x, y = (float(np.sum(s * weights)) for s in self._slope)
+        px, py = self.hbar * per * x, self.hbar * per * y
+        vx, vy = px / mass, py / mass
+        bulk = (px * vx + py * vy) / 2
+        # Centre before squaring to keep small ripples on a fast flow. A Nyquist wave has energy but no signed momentum.
+        spread = sum((s - a / total) ** 2 + (k - s) ** 2 for k, s, a in zip(self._k, self._slope, (x, y)))
+        internal = self.hbar**2 / (2 * self.m) * per * float(np.sum(weights * spread))
+        return {"mass": mass, "px": px, "py": py, "vx": vx, "vy": vy, "kinetic": bulk + internal, "bulk": bulk, "internal": internal}
 
     def _parts(self, psi, inside):
         """√n·v and ∇√n, each along x and y, and the squeezing."""

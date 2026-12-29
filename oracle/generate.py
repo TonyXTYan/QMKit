@@ -436,6 +436,14 @@ for k in (0.3, 2.5):
     e_ = (hb * mp.mpf(k)) ** 2 / (2 * m)
     det = lambda w: mp.det(mp.matrix([[e_ + mu - hb * w, mu], [mu, e_ + mu + hb * w]]))
     add("fluid.frequency", {**bare, "k": k}, mp.findroot(det, mp.sqrt(e_ * e_ + 2 * e_ * mu) / hb * mp.mpf("1.01")), 1e-12)
+# The positive-frequency eigenvector is (u, −v). Normalise it by the difference of squares.
+for k in (1e-5, 0.3, 2.5, 1e9):
+    e_ = (hb * mp.mpf(k)) ** 2 / (2 * m)
+    energies, modes = mp.eig(mp.matrix([[e_ + mu, mu], [-mu, -e_ - mu]]))
+    mode = modes[:, energies.index(max(energies))]
+    u, v = (abs(a) / mp.sqrt(mode[0] ** 2 - mode[1] ** 2) for a in mode)
+    for name, value in (("u", u), ("v", v), ("structure", (u - v) ** 2)):
+        add("fluid.bogoliubov." + name, {**bare, "k": k}, value)
 # The longest step: in one step the shortest wave turns by its kinetic energy and is sheared by the push, and where the trace of that is −2 it begins to grow.
 top = hb * (kx_[NX // 2] ** 2 + ky_[NY // 2] ** 2) / (2 * m)
 trace_of = lambda dt: mp.re((mp.matrix([[mp.cos(top * dt), mp.sin(top * dt)], [-mp.sin(top * dt), mp.cos(top * dt)]]) * mp.matrix([[1, 0], [-2 * mu * dt / hb, 1]]))[0, 0]) + mp.cos(top * dt)
@@ -456,10 +464,19 @@ for k, tau in ((0.9, 0.25), (1.3, 0.6)):
         lo, hi = (mid, hi) if largest(mid) < 0 else (lo, mid)
     add("fluid.fastest_fading", {**bare, "k": k, "time": tau}, lo, 1e-11)
 add("fluid.fastest_fading", {**bare, "k": 2.5, "time": 0.4}, 0, 0, 1e-15)
+lap = apply(Dxx, None, PSI), apply(None, Dyy, PSI)
 for potential in (None, V_):
-    lap = apply(Dxx, None, PSI), apply(None, Dyy, PSI)
     total = mp.fsum(-hb**2 / (2 * m) * mp.re(mp.conj(PSI[q]) * (lap[0][q] + lap[1][q])) + g_ / 2 * (dens[q] - n0) ** 2 + (of(potential)[q] * dens[q] if potential else 0) for q in places)
     add("fluid.energy", {**given, **({"V": potential} if potential else {})}, total * dA, 1e-12)
+
+# Momentum from the current in position space, kinetic energy from the Laplacian.
+mass_ = m * dA * mp.fsum(dens.values())
+px_, py_ = (hb * dA * mp.fsum(mp.im(mp.conj(PSI[q]) * f[q]) for q in places) for f in (px, py))
+kinetic_ = -hb**2 / (2 * m) * dA * mp.fsum(mp.re(mp.conj(PSI[q]) * (lap[0][q] + lap[1][q])) for q in places)
+bulk_ = (px_**2 + py_**2) / (2 * mass_)
+for name, value in (("mass", mass_), ("px", px_), ("py", py_), ("vx", px_ / mass_), ("vy", py_ / mass_),
+                    ("kinetic", kinetic_), ("bulk", bulk_), ("internal", kinetic_ - bulk_)):
+    add(f"fluid.motion.{name}", given, value)
 
 flow = [{q: mp.im(mp.conj(PSI[q]) * f[q]) / abs(PSI[q]) for q in places} for f in (px, py)]
 press = [{q: mp.re(mp.conj(PSI[q]) * f[q]) / abs(PSI[q]) for q in places} for f in (px, py)]
@@ -586,6 +603,26 @@ for name, value in (("thickness", ell), ("g", 4 * pi * hb**2 * mp.mpf(a_) / m * 
 for at in ([1, 3], [4, 4], [6, 7]):
     X, Y = (abs(-mp.mpf(6) + mp.mpf(12) * i / 8) for i in at)
     add("fluid.box", {"n": 8, "length": 12.0, "side": 7.0, "height": 5.0, "edge": 0.8, "at": at}, 5 / (1 + mp.exp(-2 * (max(X, Y) - mp.mpf(3.5)) / mp.mpf(0.8))), 1e-12, 1e-15)
+
+# List all nine images explicitly. Two negative vortices could both lead to the first one in the second picture.
+def vortex_links():
+    before = [dict(x=4.75, y=-2.75, sign=1), dict(x=0, y=0, sign=-1), dict(x=0.5, y=0, sign=-1)]
+    after = [dict(x=0, y=0, sign=-1), dict(x=-4.75, y=2.5, sign=1)]
+    p = dict(before=before, after=after, period=[10, 6], reach=1)
+    candidates = []
+    for i, a in enumerate(before):
+        for j, b in enumerate(after):
+            for u, v in itertools.product((-10, 0, 10), (-6, 0, 6)):
+                d = mp.mpc(b["x"] + u - a["x"], b["y"] + v - a["y"])
+                if abs(d) <= p["reach"] and a["sign"] == b["sign"]:
+                    candidates.append((i, j, d))
+    links = [d for i, j, d in candidates if sum(k == i or l == j for k, l, _ in candidates) == 1]
+    add("fluid.link.count", p, len(links))
+    add("fluid.link.dx", p, links[0].real)
+    add("fluid.link.dy", p, links[0].imag)
+
+
+vortex_links()
 
 # --- damped cat states: amplitude damping applied to the density matrix in the number basis, not the closed form -------------
 def cat_rho(alpha, phase, kappa, omega, t, size=36):
