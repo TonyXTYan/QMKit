@@ -28,8 +28,12 @@ LABELS = {
     "before": T("before"), "after": T("after"), "fit": T("linear fit"), "estimate": T("estimate"), "kalman": T("Kalman"), "state": T("state"), "limits": T("limit"),
     "one": T("one pulse"), "average": T("average"), "line": T("straight line"), 
     "running": T("average of the current"), "alone": T("one pulse alone"), "curve": T("mean"), "width": T("width"), "light alone": T("light alone"), "fits": T("fits"), "nothing fits": T("beyond every mean reading"),
-    "J0": "J_0", "J0=": r"J_0=\frac{y}{\sqrt{2}\,\alpha\varphi}", "J0:": r"J_0=\frac{q-\bar q_{m=0}}{\partial_m\bar q}", "bent": r"\langle q\rangle_m=q", "bent y": r"\langle y\rangle_m=y", ",": ",\\ ",
-    "dJz": r"\Delta J_z", "dJx": r"\Delta J_x", "dJ0": r"\Delta J_0", "corrz": r"\mathrm{corr}(J_0,J_z)", "corrx": r"\mathrm{corr}(J_0,J_x)", "purity": r"\mathrm{Tr}\,\rho^2",
+    "Jest": r"J_\mathrm{est}", "Jest=": r"J_\mathrm{est}=\frac{y}{\sqrt{2}\,\alpha\varphi}", "Jest:": r"J_\mathrm{est}=m_0+\frac{q-\bar q(m_0)}{\bar q\,'(m_0)}", "bent": r"\langle q\rangle_m=q", "bent y": r"\langle y\rangle_m=y", ",": ",\\ ",
+    "dJz": r"\Delta J_z", "dJx": r"\Delta J_x", "dJest": r"\Delta J_\mathrm{est}", "corrz": r"\mathrm{corr}(J_\mathrm{est},J_z)", "corrx": r"\mathrm{corr}(J_\mathrm{est},J_x)",
+    "errorz": r"\Delta(J_z-J_\mathrm{est})", "errorx": r"\Delta(J_x-J_\mathrm{est})",
+    "integral": r"\frac{1}{2\sqrt{\eta\kappa}\,t}\int_0^t I\,\mathrm{d}t'", "=integral": r"=\frac{1}{2\sqrt{\eta\kappa}\,t}\int_0^t I\,\mathrm{d}t'",
+    "next": T("next pulse"), "unsent": T("not sent yet"), "phase of": T("phase of ") + r"\rho_{mm'}", "bits": T("bits"), "phi": r"\varphi", "theta": r"\vartheta", "o": r"^\circ", "now": T("as set"), "most": T("most telling"), "ceiling": r"\frac12\log_2(1+4\alpha^2)",
+    "unfit": T("only for a quadrature of light that is turned or pushed"), "m": "m", "m'": "m'", "rho": r"\rho_{mm'}", "purity": r"\mathrm{Tr}\,\rho^2",
     "pulse": T("Pulse"), "source": T("laser"), "detector": T("detector"),
 }
 SOURCE = r"""\documentclass{article}

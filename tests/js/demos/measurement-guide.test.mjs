@@ -1,0 +1,94 @@
+// The measurement lab's words beside it and its guided walkthroughs, gone through on the page as a visitor does, without a browser.
+//
+//     node tests/js/demos/measurement-guide.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parse, run, settle } from "../page.mjs";
+import demo from "../../../demos/quantum-measurement.js";
+import { ABOUT, walkthroughs } from "../../../demos/parts/meter-guide.js";
+import { page } from "../../../tools/pages.mjs";
+
+const { place } = await import("../../../demos/page.js");
+const { abs } = Math;
+let view;
+const $ = (selector) => document.querySelector(selector);
+const open = async () => {
+  view?.destroy();
+  parse(page(demo));
+  view = place(demo, $(".demo"));
+  settle([$(".stage")]);
+  await calm();
+};
+const calm = async () => {
+  await run(3);
+  await run(200, () => still());
+};
+let last = null;
+const still = () => {
+  const same = last === view.shown;
+  last = view.shown;
+  return same;
+};
+const press = async (words, box = ".qm-now") => {
+  const b = $(box).querySelectorAll("button").find((e) => e.textContent === words);
+  assert.ok(b && !b.hidden && !b.disabled, `the button ${words}`);
+  b.click();
+  await calm();
+};
+const pick = async (selector, value) => {
+  $(selector).value = value;
+  $(selector).fire("change");
+  await calm();
+};
+const said = () => $(".qm-now").children.filter((e) => !e.hidden && e.tag !== "div").map((e) => e.textContent);
+const all = walkthroughs({});
+
+test("every thing to try has a sentence on what it is there to show, and the page says it with what goes on", async () => {
+  assert.deepEqual(Object.keys(ABOUT).sort(), Object.keys(demo.presets).sort());
+  await open();
+  for (const name of Object.keys(demo.presets)) {
+    await pick("select.presets", name);
+    assert.equal(said()[0], ABOUT[name]);
+    assert.equal(said()[1], view.caption, name);
+    assert.doesNotMatch(said().join(" "), /undefined|NaN|J₀/, name);
+  }
+});
+
+for (const [name, steps] of Object.entries(all)) {
+  test(`"${name}" can be followed to its end, and each step finds what it points at and gets what it asks for`, async () => {
+    await open();
+    const before = view.params;
+    await pick("select.walks", name);
+    const heard = [];
+    for (const [i, step] of steps.entries()) {
+      assert.equal(said()[0], `${name} ${i + 1} of ${steps.length}`);
+      assert.equal(said()[1], step.title);
+      const ring = view.main.box.querySelector(".qm-ring");
+      const marked = $(".demo").querySelectorAll(".qm-at");
+      assert.equal(marked.length + (ring.hidden ? 0 : 1), 1, `${step.title}: one thing is pointed at`);
+      if (marked.length) assert.ok(marked[0].showing, `${step.title}: and it shows`);
+      else assert.ok(view.main.keep.places[step.at], step.at);
+      if (step.ask) {
+        assert.equal(said().at(-1), step.ask, "nothing is done before it is asked for");
+        await press("Do it for me");
+        assert.equal(said().at(-1), "Done. Go on to the next step.", step.title);
+      }
+      assert.doesNotMatch(said().join(" "), /undefined|NaN|Infinity/, step.title);
+      heard.push([said().join(" | "), JSON.stringify(view.shown.frame.record.map((r) => r.reading))]);
+      if (process.env.SHOW) console.log(said().join("\n  "));
+      if (i < steps.length - 1) await press("Next");
+    }
+    // Back again, each step has the same atoms and the same readings, up to what it asks for itself
+    for (let i = steps.length - 1; i > 0; i--) {
+      await press("Back");
+      if (steps[i - 1].ask) await press("Do it for me");
+      assert.deepEqual([said().join(" | "), JSON.stringify(view.shown.frame.record.map((r) => r.reading))], heard[i - 1], steps[i - 1].title);
+    }
+    for (let i = 1; i < steps.length; i++) await press("Next"); // without doing any of it
+    assert.equal(said()[1], steps.at(-1).title);
+    await press("Finish");
+    assert.deepEqual(view.params, before, "the settings from before are back");
+    assert.equal($(".demo").querySelectorAll(".qm-at").length, 0);
+  });
+}

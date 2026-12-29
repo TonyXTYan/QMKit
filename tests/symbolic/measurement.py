@@ -153,6 +153,18 @@ for step, width in ((1.4, 1.0), (1.1, 0.7), (0.9, 0.25)):
 near("a sum in steps h over a Gaussian of width w is off by 2exp(−π²w/h²): 10^−1714 for the vacuum in the lab's steps", pi**2 / 0.05**2 / np.log(10), 1714.5, 0.1)
 
 
+def grown(G, halvings=12):
+    """e^G for any matrix, by its power series after halving."""
+    G = G / 2**halvings
+    out = term = np.eye(len(G), dtype=complex)
+    for k in range(1, 9):
+        term = term @ G / k
+        out = out + term
+    for _ in range(halvings):
+        out = out @ out
+    return out
+
+
 # --- whole pulses with matrices -------------------------------------------------------------------------------------------------------------
 def turn(H, by=1.0):
     """e^{−i·by·H} for a Hermitian H."""
@@ -280,30 +292,79 @@ best = [i for i, p in enumerate(asked) if p["probe"] == "coherent" and p["coupli
 near("and coherent light that is read along y tells all of it", told[best] / back[best], 1, 1e-6)
 
 # --- from a reading to an estimate, and what it does to the atoms ----------------------------------------------------------------------------
-V, S, M, J0, m_ = sp.symbols("V sigma2 M J0 m", positive=True)
-prior, window = -((m_ - M) ** 2) / (2 * V), -((J0 - m_) ** 2) / (2 * S)  # exponents
+V, S, M, Je, m_ = sp.symbols("V sigma2 M Je m", positive=True)
+prior, window = -((m_ - M) ** 2) / (2 * V), -((Je - m_) ** 2) / (2 * S)  # exponents
 r2 = V / (V + S)
-after = -((m_ - M - r2 * (J0 - M)) ** 2) / (2 * (1 - r2) * V)
+after = -((m_ - M - r2 * (Je - M)) ** 2) / (2 * (1 - r2) * V)
 check("a reading moves the mean by r² of the way and leaves 1 − r² of the variance", sp.diff(prior + window - after, m_))
 al, ph, y_ = sp.symbols("alpha varphi y", positive=True)
 estimate, noise = y_ / (sp.sqrt(2) * al * ph), 1 / (2 * al * ph)
-check("for coherent light the window is J₀ = y/(√2 αφ) give or take 1/(2αφ)", (y_ - sp.sqrt(2) * al * ph * m_) ** 2 - (estimate - m_) ** 2 / (2 * noise**2))
+check("for coherent light the window is Jₑₛₜ = y/(√2 αφ) give or take 1/(2αφ)", (y_ - sp.sqrt(2) * al * ph * m_) ** 2 - (estimate - m_) ** 2 / (2 * noise**2))
 check("the line is off by φ²m³/6 at first", sp.series(m_ - sin(ph * m_) / ph, ph, 0, 4).removeO() - ph**2 * m_**3 / 6)
 check("m and π/φ − m have the same mean reading", sp.expand_trig(sin(sp.expand(ph * (sp.pi / ph - m_)))) - sin(ph * m_))
 
+Ve = V + S
+check("Var(Jz − Jₑₛₜ) = V + Vₑₛₜ − 2r√(V Vₑₛₜ) is the light's own σ² = (1 − r²) Vₑₛₜ for a straight line", V + Ve - 2 * sp.sqrt(r2) * sp.sqrt(V * Ve) - S, (1 - r2) * Ve - S)
+
+# --- the fastest way to a Fock state -------------------------------------------------------------------------------------------------------------
+gauss = lambda q, mid, var: exp(-((q - mid) ** 2) / (2 * var)) / sp.sqrt(2 * sp.pi * var)
+entropy = lambda var: sp.integrate(sp.expand_log(-gauss(y, 0, var) * log(gauss(y, 0, var)), force=True).expand(), (y, -oo, oo)) / log(2)
+check("a Gaussian of variance v has the entropy ½ log₂(2πe v)", sp.expand_log(entropy(v) - log(2 * sp.pi * sp.E * v, 2) / 2, force=True))
+check("so a pulse tells ½ log₂(1 + V/σ²) = −½ log₂(1 − r²) bits", sp.expand_log(log(Ve / S, 2) / 2 + log(1 - r2, 2) / 2, force=True))
+check("and its strength is r/√(1 − r²) over 2αΔJz", (al * ph * 2 * sp.sqrt(V)) ** 2 - (r2 / (1 - r2)).subs(S, noise**2))
+check("coherent light reads with a variance of ½ + 2α² at most, so no pulse tells more than ½ log₂(1 + 4α²)", (R(1, 2) + 2 * al**2) / R(1, 2) - (1 + 4 * al**2))
+c1, c2 = sp.symbols("c1 c2", real=True)
+check("two Gaussians at a distance d overlap by e^(−d²/(8v)): ∫√(p₁p₂)", sp.integrate(sp.sqrt(1 / (sp.pi)) * exp(-((y - c1) ** 2 + (y - c2) ** 2) / 2), (y, -oo, oo)) - exp(-((c1 - c2) ** 2) / 4))
+d = 2 * sp.sqrt(2) * al * sin(ph / 2)  # how far apart neighbours leave the middle of the light
+check("which for neighbours is |⟨u_a|u_b⟩| = e^(−2α² sin²(φ/2)), the least for any detector", d**2 / 4 - 2 * al**2 * sin(ph / 2) ** 2, sp.expand_trig(sp.expand(al**2 * (1 - cos(ph)))) - sp.expand(2 * al**2 * sin(ph / 2) ** 2).rewrite(cos).subs(cos(ph / 2) ** 2, (1 + cos(ph)) / 2).subs(sin(ph / 2) ** 2, (1 - cos(ph)) / 2))
+
+# The same by brute force: the information of whole pulses from P(m, q), and the doubt between two splits before and after
+rng = np.random.default_rng(3)
+q = np.arange(-9, 9, 0.02)
+m20 = np.arange(10, -11, -1)
+bits = lambda p: -(p[p > 1e-300] * np.log2(p[p > 1e-300])).sum()
+worst = [0, 9.0, 0]
+for _ in range(400):
+    P = rng.dirichlet(np.full(21, rng.choice([0.1, 1, 10])))
+    amp, phi, angle = rng.uniform(0.3, 3.5), np.exp(rng.uniform(-6, 0.47)), rng.uniform(0, pi)
+    given_ = np.exp(-((q[None] - sqrt(2) * amp * np.cos(phi * m20 - angle)[:, None]) ** 2)) / sqrt(pi)
+    both = P[:, None] * given_ * 0.02
+    readings = both.sum(0)
+    told_ = bits(readings) - (P * [bits(g * 0.02) for g in given_]).sum()
+    worst[0] = max(worst[0], told_ - 0.5 * np.log2(1 + 4 * amp**2))
+    after_ = both / np.where(readings > 1e-300, readings, 1)
+    worst[2] = max(worst[2], abs((readings * [bits(c) for c in after_.T]).sum() - bits(P) + told_))
+    i, j = rng.choice(21, 2, replace=False)
+    left = (readings * np.sqrt(after_[i] * after_[j])).sum() / sqrt(P[i] * P[j])
+    worst[1] = min(worst[1], left / exp(-2 * amp**2 * np.sin(phi * (i - j) / 2) ** 2))
+near("in 400 pulses at random none tells more than the bound", max(worst[0], 0), 0, 1e-12)
+near("what a pulse tells is what the doubt about the split falls by on average", worst[2], 0, 1e-6)
+near("and √(P_a P_b) never falls on average by more than the overlap of the light", max(1 - float(worst[1]), 0), 0, 1e-6)
+
+# --- light that is not Gaussian ------------------------------------------------------------------------------------------------------------------
+for photons in range(4):
+    u = sp.hermite(photons, y) * exp(-(y**2) / 2) / sp.sqrt(sp.sqrt(sp.pi) * 2**photons * sp.factorial(photons))
+    shape = sp.integrate(sp.expand(4 * sp.diff(u, y) ** 2), (y, -oo, oo))
+    spread = sp.integrate(sp.expand(y**2 * u**2), (y, -oo, oo))
+    check(f"with {photons} photons a push shows (2n + 1)² = {(2 * photons + 1) ** 2} times as well in the shape of the readings as in their mean", shape - (4 * photons + 2), shape * spread - (2 * photons + 1) ** 2)
+
+# --- what a push and an exchange are -------------------------------------------------------------------------------------------------------------
+big = np.diag(np.sqrt(np.arange(1, 90)), 1).astype(complex)
+shift = grown(1.3 * (big.conj().T - big), 14)
+moved = (shift.conj().T @ big.conj().T @ big @ shift)[:30, :30]
+x_ = (big + big.conj().T) / sqrt(2)
+near("b†b seen from a bright mean α is α² + √2 α x + b†b", moved, (1.3**2 * np.eye(90) + sqrt(2) * 1.3 * x_ + big.conj().T @ big)[:30, :30], 1e-9)
+Jz40, up40 = spin(40)
+few = np.diag(np.sqrt(np.arange(1, 12)), 1)
+swap = lambda phi: turn(np.kron(up40, few) + np.kron(up40.conj().T, few.T), phi)
+start = np.zeros((41, 12)); start[40, 1] = 1  # all on the right, one photon
+got = (swap(pi / 2 / sqrt(40)) @ start.reshape(-1)).reshape(41, 12)
+near("with all atoms on the right one photon and one atom trade places at √N φ = π/2", abs(got[39, 0]) ** 2, 1, 1e-12)
+start = np.zeros((41, 12)); start[0, 0] = 1  # all on the left, no light
+got = (swap(0.3 / sqrt(40)) @ start.reshape(-1)).reshape(41, 12)
+near("with all on the left, photons come out of nothing as sinh²(√N φ), but for a share of 1/N", (abs(got) ** 2 @ np.arange(12)).sum() / np.sinh(0.3) ** 2, 1, 1 / 40)
+
 # --- atoms that tunnel and repel, mixtures, and what purifies them ----------------------------------------------------------------------------
-def grown(G, halvings=12):
-    """e^G for any matrix, by its power series after halving."""
-    G = G / 2**halvings
-    out = term = np.eye(len(G), dtype=complex)
-    for k in range(1, 9):
-        term = term @ G / k
-        out = out + term
-    for _ in range(halvings):
-        out = out @ out
-    return out
-
-
 N = 4
 nl, nr = np.diag(np.arange(N, -1.0, -1)), np.diag(np.arange(0, N + 1.0))
 hop = np.diag([sqrt((N - i) * (i + 1)) for i in range(N)], 1)  # a_L† a_R on |N − i, i⟩

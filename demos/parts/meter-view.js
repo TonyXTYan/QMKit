@@ -3,7 +3,9 @@
 
 import { frame as box, math, ticks, wide } from "./meter-axes.js";
 import { roomy } from "./meter-run.js";
-import { css } from "../kit/colour.js";
+import { lightOf, strongest } from "./meter.js";
+import { Telling, ceiling } from "./telling.js";
+import { css, phaseColour } from "../kit/colour.js";
 import { disc, pixels, polyline } from "../kit/draw.js";
 import { Globe } from "../kit/globe.js";
 
@@ -83,6 +85,49 @@ function ball(c, { theme, angle, keep, ratio = 1 }, f, i, [x, y], r, size, name)
   }
   return it;
 }
+/** ρ in Dicke states: brightness for the size of ⟨m|ρ|m′⟩ against the largest, hue for its phase. */
+function matrix(c, { theme, keep }, f, i, [x, y], r, size) {
+  const side = 1.62 * r;
+  const at = [x - side / 2 + size * 0.9, y - side / 2 - size * 0.5, side, side];
+  const rho = f.dicke[i];
+  const more = f.window.high - f.window.low > 60 ? 3 : 0;
+  const [low, high] = [f.window.low - more, f.window.high + more];
+  const cols = round(high - low);
+  const own = keep[`matrix ${i}`]?.rho === rho ? keep[`matrix ${i}`] : (keep[`matrix ${i}`] = { rho, pixels: {} });
+  const j = (rho.n - 1) / 2;
+  const grain = max(1, Math.floor(160 / cols));
+  pixels(c, { width: cols * grain, height: cols * grain, at, keep: own.pixels, key: `${theme.name} ${low} ${high}`, fill: (out) => {
+    let top = 1e-12;
+    for (let k = 0; k < rho.n; k++) top = max(top, rho.re[k * (rho.n + 1)]);
+    const read = (a, b) => {
+      const [m, k] = [round(j - (high - 0.5 - a)), round(j - (low + 0.5 + b))];
+      return m >= 0 && k >= 0 && m < rho.n && k < rho.n ? [rho.re[m * rho.n + k], rho.im[m * rho.n + k]] : [0, 0];
+    };
+    let strong = 0;
+    for (let i = 0; i < rho.re.length; i++) if (Math.hypot(rho.re[i], rho.im[i]) > 0.05 * top) strong++;
+    const fat = cols > 40 && strong < 3 * cols ? 1 : 0; // single dots and thin lines would be lost among a hundred others
+    const seen = (a, b) => {
+      let best = read(a, b);
+      if (fat) for (const [u, v] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) {
+        const other = read(a + u, b + v);
+        if (Math.hypot(...other) > Math.hypot(...best)) best = other;
+      }
+      return best;
+    };
+    for (let a = 0; a < cols; a++) for (let b = 0; b < cols; b++) {
+      const [re, im] = seen(a, b);
+      const w = min((Math.hypot(re, im) / top) ** 0.7, 1);
+      const hue = phaseColour(re, im);
+      const rgb = [0, 1, 2].map((s) => encode(theme.ground[s] * (1 - w) + hue[s] * (theme.light ? 0.75 : 1.15) * w));
+      for (let u = 0; u < grain; u++) for (let v = 0; v < grain; v++) {
+        const q = 4 * ((a * grain + u) * cols * grain + b * grain + v);
+        [out[q], out[q + 1], out[q + 2], out[q + 3]] = [...rgb, 255];
+      }
+    }
+  } });
+  const t = marks(low, high, side < 120 ? 2 : 4, j);
+  box(c, theme, at, { size: size * 0.88, bottom: { from: low, to: high, ticks: t, name: side > 120 ? "m'" : null }, left: { from: low, to: high, ticks: t, name: side > 120 ? "m" : null } });
+}
 /** Where the spin points on average, inside the ball, and the way that it came. */
 function spin(c, theme, it, v, from = null) {
   const end = it.put(v);
@@ -122,7 +167,18 @@ function axesOf(c, theme, [x, y, side], reach, size, bare) {
   math(c, "y", x + side / 2 + size * 0.4, y + size * 0.95, size, theme.ink);
 }
 /** Which colour is which. */
-function signs(c, theme, x, y, size) {
+function signs(c, theme, x, y, size, dicke = false) {
+  if (dicke) { // hue is the phase, once round
+    const [bar, words] = [6 * size, wide("phase of", size)];
+    const from = x - (bar + size + words) / 2;
+    const end = math(c, "phase of", from, y, size, theme.ink) + size;
+    for (let i = 0; i < 48; i++) {
+      const a = ((i + 0.5) / 48 - 0.5) * 2 * PI;
+      c.fillStyle = css(phaseColour(Math.cos(a), Math.sin(a)), theme.light ? 0.75 : 1.15);
+      c.fillRect(end + (bar * i) / 48, y - size * 0.72, bar / 48 + 0.6, size * 0.85);
+    }
+    return;
+  }
   const long = wide("+W", size) + wide("-W", size) + 5 * size;
   let at = x - long / 2;
   for (const [k, what] of [[0, "+W"], [1, "-W"]]) {
@@ -206,7 +262,8 @@ function pulses(c, state, [x, y, w, h], charts) {
     const box_ = [mid - side / 2 + size * 0.9, y + caption + 2 * r + 1.5 * size, side];
     if (!shown[i]) {
       disc(c, ...at, r, null, theme.line, 1.2);
-      math(c, "none", mid, at[1] + size * 0.3, size, theme.bar, 0.5);
+      if (f.ahead) math(c, "next", mid, at[1] - size * 0.5, size, theme.ink, 0.5);
+      math(c, f.ahead ? "unsent" : "none", mid, at[1] + size * (f.ahead ? 1 : 0.3), size, theme.bar, 0.5);
       c.strokeStyle = theme.line;
       c.lineWidth = 1.2;
       c.strokeRect(...box_, side);
@@ -217,23 +274,21 @@ function pulses(c, state, [x, y, w, h], charts) {
     const words = [J, " ", "=", " ", number(m.mean, digits), " ", "pm", " ", number(m.spread, digits)];
     if (wide(words, size) < each - 4) math(c, words, mid, y + size * 2.4, size, theme.ink, 0.5);
     else math(c, words.slice(0, 5), mid, y + size * 2.4, size, theme.ink, 0.5);
-    const globe = ball(c, state, f, i, at, r, size, true);
-    spin(c, theme, globe, f.spins[i], i === 2 ? f.spins[0] : null);
+    if (p.atomsAs === "dicke") matrix(c, state, f, i, at, r, size);
+    else spin(c, theme, ball(c, state, f, i, at, r, size, true), f.spins[i], i === 2 ? f.spins[0] : null);
     if (i < 2) lightMap(c, { theme, keep: mapKeep(keep, i, f.maps[i]) }, f.maps[i], f.points, f.reach, f.fixed?.y ?? f.reach, box_, size * 0.88, false);
     else readLight(c, state, box_, size * 0.88);
   });
-  signs(c, theme, x + w / 2, y + caption + 2 * r + 1.5 * size + side + 2.45 * size, size * 0.9);
+  signs(c, theme, x + w / 2, y + caption + 2 * r + 1.5 * size + side + 2.45 * size, size * 0.9, p.atomsAs === "dicke");
   if (strip) wells(c, state, [x, y + left + 8, w, strip - 8]);
   const [a, b, cw, ch] = charts;
-  if (broad) {
-    joint(c, state, [a, b, cw, ch * 0.6]);
-    lower(c, state, [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]);
-  } else {
-    joint(c, state, [a, b, cw * 0.56, ch]);
-    lower(c, state, [a + cw * 0.56, b, cw * 0.44, ch]);
-  }
+  const [map, chart] = broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56, b, cw * 0.44, ch]];
+  joint(c, state, map);
+  lower(c, state, chart);
+  const column = (i) => [x + each * i, y, each, left];
+  keep.places = { before: column(0), entangled: column(1), measured: column(2), map, chart }; // for a guide that points at them
 }
-const lower = (c, state, where) => ({ course, estimate: circle, widths })[state.params.panel](c, state, where);
+const lower = (c, state, where) => ({ course, estimate: circle, widths, tells })[state.params.panel](c, state, where);
 function mapKeep(keep, i, map) {
   const own = keep[`map ${i}`];
   return own?.map === map ? own.pixels : (keep[`map ${i}`] = { map, pixels: {} }).pixels;
@@ -379,6 +434,7 @@ function joint(c, state, [x, y, w, h]) {
   const cols = round(high - low);
   const points = value === "n" ? round(to - from) : min(180, round((to - from) / f.step));
   const grain = [cols < 45 ? 10 : 1, value === "n" ? 10 : 1];
+  const fat = cols > 40 && f.chances[0].reduce((n, v) => n + (v > 1e-3), 0) < 6 ? Math.ceil(cols / 60) : 0; // a split or two among a hundred would be a hairline
   const own = keep.joint?.both === f.both ? keep.joint : (keep.joint = { both: f.both, pixels: {} });
   pixels(c, { width: cols * grain[0], height: points * grain[1], at: main, keep: own.pixels, key: `${theme.name} ${low} ${high} ${from} ${to}`, fill: (out) => {
     const at = Array.from({ length: points }, (_, i) => {
@@ -388,7 +444,12 @@ function joint(c, state, [x, y, w, h]) {
     const value_ = (m, i) => (m < 0 || m > p.count || i < 0 || i >= long ? 0 : f.both[m * long + i]);
     let top = 0;
     for (let k = 0; k < cols; k++) for (const i of at) top = max(top, value_(round(j - (low + 0.5 + k)), i));
-    columns(out, theme, cols, points, grain, (k, i) => min((value_(round(j - (low + 0.5 + k)), at[i]) / (top || 1)) ** 0.7, 1));
+    const near = (k, i) => {
+      let v = 0;
+      for (let d = -fat; d <= fat; d++) v = max(v, value_(round(j - (low + 0.5 + k + d)), at[i]));
+      return v;
+    };
+    columns(out, theme, cols, points, grain, (k, i) => min((near(k, i) / (top || 1)) ** 0.7, 1));
   } });
   zero(c, theme, main, { bottom: [low, high], left: [from, to] });
   const q = f.last?.reading;
@@ -420,11 +481,12 @@ function joint(c, state, [x, y, w, h]) {
   const bar = main[2] / (high - low);
   const bars = (law_, paint) => {
     const most = f.fixed?.chance ?? max(...law_);
+    const few = fat && law_.reduce((n, v) => n + (v > 1e-3), 0) < 6;
     for (let m = 0; m <= p.count; m++) {
       const v = j - m;
       if (v < low || v > high || law_[m] < 1e-4 * most) continue;
       const high_ = over[3] * min((0.94 * law_[m]) / most, 1);
-      paint(X(v) - bar * 0.4, over[1] + over[3] - high_, bar * 0.8, high_);
+      paint(X(v) - bar * (0.4 + (few ? fat : 0)), over[1] + over[3] - high_, bar * (0.8 + (few ? 2 * fat : 0)), high_);
     }
   };
   c.fillStyle = theme.rule;
@@ -468,19 +530,20 @@ function marks(low, high, most, j) {
 }
 
 /** Two or three boxes over each other that share the axis of pulses. */
-function rows(c, { frame: f, theme, size }, [x, y, w, h], count) {
+function rows(c, { frame: f, theme, size }, [x, y, w, h], count, more = 0) {
   const small = w < 260;
   const l = (small ? 2.9 : 3.6) * size;
   const n = f.record.length;
+  const all = n + more; // with room for pulses that have not been sent
   const [r, t, gap, b] = [0.9 * size, 1.55 * size, 0.7 * size, 2.7 * size];
   const high = (h - t - (count - 1) * gap - b) / count;
   const boxes = Array.from({ length: count }, (_, i) => [x + l, y + t + i * (high + gap), w - l - r, high]);
-  const X = (i) => x + l + (boxes[0][2] * (i + 0.5)) / max(n, 1); // half a pulse of room at each end, so that the last reading can be seen
-  const along = n > 1 ? { from: 0.5, to: n + 0.5, whole: true } : { from: 0.5, to: 1.5, ticks: { step: 1, major: n ? [1] : [], minor: [] } };
+  const X = (i) => x + l + (boxes[0][2] * (i + 0.5)) / max(all, 1); // half a pulse of room at each end, so that the last reading can be seen
+  const along = all > 1 ? { from: 0.5, to: all + 0.5, whole: true } : { from: 0.5, to: 1.5, ticks: { step: 1, major: all ? [1] : [], minor: [] } };
   const at = ([, top, , tall], [low, up]) => (v) => top + tall * (1 - (v - low) / (up - low));
   const done = (i, left) => box(c, theme, boxes[i], { size, bottom: { ...along, ...(i < count - 1 ? { bare: true } : { name: "pulse" }) }, left });
-  if (n > 1) for (const k of f.changes) if (k) for (const [, top, , tall] of boxes) polyline(c, [[X(k - 0.5), top], [X(k - 0.5), top + tall]], theme.veil(0.35), 1, [1, 3]);
-  if (!n) math(c, "waits", x + l + boxes[0][2] / 2, boxes[0][1] + high / 2 + 0.3 * size, size, theme.bar, 0.5);
+  if (all > 1) for (const k of f.changes) if (k) for (const [, top, , tall] of boxes) polyline(c, [[X(k - 0.5), top], [X(k - 0.5), top + tall]], theme.veil(0.35), 1, [1, 3]);
+  if (!all) math(c, "waits", x + l + boxes[0][2] / 2, boxes[0][1] + high / 2 + 0.3 * size, size, theme.bar, 0.5);
   return { n, boxes, X, at, done, dot: n > 20 ? 2 : 3.2, edge: x + w };
 }
 /** Points joined by a line, or alone. */
@@ -535,26 +598,87 @@ function course(c, state, where) {
   if (mixed) done(2, { from: 0, to: 1.04, name: "purity" });
   key(c, theme, [["state", blue], ...(f.fits ? [f.moves ? ["alone", reading, [1, 3], 3] : ["fit", reading, [6, 4], 1.8]] : [])], boxes[0][0], where[1] + size, size * 0.9, edge);
 }
-/** How wide the atoms and the estimates from the light are, pulse after pulse, and how much the two have to do with each other. */
+/**
+ * How wide the atoms and the estimates from the light are, pulse after pulse, and how much the two have to do with each other. Rings, and dashed lines across, say what the
+ * next pulse has: that follows the settings before it is sent.
+ */
 function widths(c, state, where) {
-  const { frame: f, theme, size } = state;
-  const { state: blue, reading } = inks(theme);
-  const { n, boxes, X, at, done, dot, edge } = rows(c, state, where, 2);
-  const on = f.record.map((v) => (v.line && v.axis === f.axis ? v : { ...v, width: NaN, noise: NaN, correlation: NaN }));
-  const top = f.fixed ? (f.window.near[1] - f.window.near[0]) / 2 : 1.12 * max(...f.record.flatMap((v) => [v.before.spread, v.width, v.noise].filter(Number.isFinite)), 0.5);
+  const { frame: f, theme, size, params: p } = state;
+  const { state: blue, reading, kalman } = inks(theme);
+  const next = f.next?.line && f.next.same ? f.next : null;
+  const { n, boxes, X, at, done, dot, edge } = rows(c, state, where, 2, next ? 1 : 0);
+  const on = f.record.map((v) => (v.line && v.axis === f.axis ? v : { ...v, width: NaN, noise: NaN, correlation: NaN, error: NaN }));
+  const gap = p.gap === "shown";
+  const top = f.fixed ? (f.window.near[1] - f.window.near[0]) / 2 : 1.12 * max(...[...on, ...(next ? [next] : [])].flatMap((v) => [v.before.spread, v.width, v.noise, gap ? v.error : NaN].filter(Number.isFinite)), 0.5);
   const Y = at(boxes[0], [0, top]);
   const Z = at(boxes[1], [-0.04, 1.04]);
-  if (n) {
-    inside(c, boxes[0], () => {
-      dotted(c, on.map((v, i) => [X(i), Y(v.noise)]), reading, 0, 1.6, [6, 4]);
-      dotted(c, on.map((v, i) => [X(i), Y(v.width)]), reading, dot);
-      dotted(c, on.map((v, i) => [X(i), Y(v.before.spread)]), blue, dot);
-    });
-    inside(c, boxes[1], () => dotted(c, on.map((v, i) => [X(i), Z(abs(v.correlation))]), theme.strong, dot, 1.8));
-  }
+  const across = ([x, , w], y, colour) => polyline(c, [[x, y], [x + w, y]], colour, 1.2, [2, 4]);
+  inside(c, boxes[0], () => {
+    if (next) across(boxes[0], Y(next.noise), reading);
+    dotted(c, on.map((v, i) => [X(i), Y(v.noise)]), reading, 0, 1.6, [6, 4]);
+    if (gap) dotted(c, on.map((v, i) => [X(i), Y(v.error)]), kalman, dot, 1.8);
+    dotted(c, on.map((v, i) => [X(i), Y(v.width)]), reading, dot);
+    dotted(c, on.map((v, i) => [X(i), Y(v.before.spread)]), blue, dot);
+    if (next) for (const [v, colour] of [[next.noise, reading], ...(gap ? [[next.error, kalman]] : []), [next.width, reading], [next.before.spread, blue]]) disc(c, X(n), Y(v), max(dot, 2.6), theme.paper, colour, 1.6);
+  });
+  inside(c, boxes[1], () => {
+    if (next) across(boxes[1], Z(abs(next.correlation)), theme.strong);
+    dotted(c, on.map((v, i) => [X(i), Z(abs(v.correlation))]), theme.strong, dot, 1.8);
+    if (next) disc(c, X(n), Z(abs(next.correlation)), max(dot, 2.6), theme.paper, theme.strong, 1.6);
+  });
   done(0, { from: 0, to: top, name: "width" });
   done(1, { from: -0.04, to: 1.04, name: f.axis === "x" ? "corrx" : "corrz" });
-  key(c, theme, [["dJ0", reading], [f.axis === "x" ? "dJx" : "dJz", blue], ["light alone", reading, [6, 4], 1.6]], boxes[0][0], where[1] + size, size * 0.9, edge);
+  key(c, theme, [["dJest", reading], [f.axis === "x" ? "dJx" : "dJz", blue], ...(gap ? [[f.axis === "x" ? "errorx" : "errorz", kalman]] : []), ["light alone", reading, [6, 4], 1.6]], boxes[0][0], where[1] + size, size * 0.9, edge);
+}
+/** How many bits the pulse that comes next will tell on average, for other strengths and for other angles. A dot is where it is set, and a ring is the best. */
+function tells(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
+  const { reading } = inks(theme);
+  if (p.coupling === "swap" || p.detector !== "quadrature" || !f.next) return math(c, "unfit", x + w / 2, y + h / 2, size, theme.bar, 0.5);
+  const law = f.read ? f.chances[1] : f.chances[0];
+  const push = p.coupling === "push";
+  const top = strongest(p);
+  const { phase, angle } = f.next;
+  const name = [p.probe, p.amplitude, p.photons, p.sign, p.squeeze].join();
+  const own = keep.tells?.name === name ? keep.tells : (keep.tells = { name, of: new Telling(lightOf(p)) });
+  if (own.law !== law || own.push !== push) Object.assign(own, { law, push, best: own.of.best(law, { top, push }), at: null });
+  if (own.at !== `${phase} ${angle}`) {
+    const bits = (one) => own.of.bits(law, { phase, angle, push, ...one });
+    const low = min(0.002, top / 20);
+    Object.assign(own, {
+      at: `${phase} ${angle}`, low, now: bits({}),
+      strengths: Array.from({ length: 160 }, (_, i) => low * (top / low) ** (i / 159)).map((v) => [v, bits({ phase: v })]),
+      angles: Array.from({ length: 46 }, (_, i) => [4 * i, bits({ angle: (i * PI) / 45 })]),
+    });
+  }
+  const limit = p.probe === "coherent" && !push ? ceiling(p.amplitude) : 0;
+  const most = 1.12 * max(limit, own.best?.bits ?? 0, ...own.strengths.map(([, v]) => v), 0.1);
+  const l = (w < 260 ? 2.9 : 3.6) * size;
+  const [t, gap, b] = [1.55 * size, 3.1 * size, 2.7 * size];
+  const high = (h - t - gap - b) / 2;
+  const boxes = [0, 1].map((i) => [x + l, y + t + i * (high + gap), w - l - 0.9 * size, high]);
+  const Y = (i, v) => boxes[i][1] + high * (1 - v / most);
+  const across = [(v) => boxes[0][0] + (boxes[0][2] * Math.log(v / own.low)) / Math.log(top / own.low), (v) => boxes[1][0] + (boxes[1][2] * v) / 180];
+  const degrees = (angle * 180) / PI;
+  boxes.forEach((one, i) => inside(c, one, () => {
+    if (limit) polyline(c, [[one[0], Y(i, limit)], [one[0] + one[2], Y(i, limit)]], theme.veil(0.5), 1.2, [2, 4]);
+    polyline(c, (i ? own.angles : own.strengths).map(([v, bits]) => [across[i](v), Y(i, bits)]), reading, 2.2);
+    const here = across[i](i ? degrees : phase);
+    polyline(c, [[here, one[1]], [here, one[1] + high]], theme.veil(0.4), 1);
+    disc(c, here, Y(i, own.now), 4, reading, theme.paper, 1);
+    if (own.best?.bits > 0.005) disc(c, across[i](i ? own.best.angle : own.best.phase), Y(i, own.best.bits), 5, null, theme.strong, 1.8);
+  }));
+  const round_ = [0.003, 0.01, 0.03, 0.1, 0.3, 1].filter((v) => v >= own.low && v <= top);
+  const minor = [0.001, 0.01, 0.1, 1].flatMap((v) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => k * v)).filter((v) => v >= own.low && v <= top);
+  const marked = { from: 0, to: 1, ticks: { step: 1, major: round_.map((v) => (across[0](v) - boxes[0][0]) / boxes[0][2]), minor: minor.map((v) => (across[0](v) - boxes[0][0]) / boxes[0][2]), words: (v) => String(round_[round_.map((one) => (across[0](one) - boxes[0][0]) / boxes[0][2]).indexOf(v)]) } };
+  box(c, theme, boxes[0], { size, bottom: { ...marked }, left: { from: 0, to: most, name: "bits" } });
+  math(c, "phi", boxes[0][0] + boxes[0][2] / 2, boxes[0][1] + high + 2.3 * size, size * 1.08, theme.ink, 0.5);
+  box(c, theme, boxes[1], { size, bottom: { from: 0, to: 180, ticks: { step: 45, major: [0, 45, 90, 135, 180], minor: Array.from({ length: 13 }, (_, i) => 15 * i) }, name: "theta" }, left: { from: 0, to: most, name: "bits" } });
+  let from = boxes[0][0];
+  for (const [what, fill, edge] of [["now", reading, theme.paper], ["most", null, theme.strong]]) {
+    disc(c, from + 4, y + size * 0.7, 4, fill, edge, 1.6);
+    from = math(c, what, from + 12, y + size, size * 0.9, theme.ink) + 0.9 * size;
+  }
+  if (limit && from + 4 * size + wide("ceiling", size * 0.9) < x + w) key(c, theme, [["ceiling", theme.veil(0.7), [2, 4], 1.4]], from, y + size, size * 0.9, x + w);
 }
 /** From the reading to an estimate: where the light has gone for each m, the line of all light with this reading, and which m that fits. */
 function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
@@ -591,24 +715,24 @@ function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   // and the steps in numbers
   const [a, from] = beside ? [main[0] + side + 1.4 * size, main[1] + 1.2 * size] : [x + 0.6 * size, main[1] + side + 4.2 * size];
   const line = (brief ? 1.7 : 1.95) * size;
-  const plain_ = p.probe === "coherent" && p.coupling !== "push" && value === "y";
+  const plain_ = p.probe === "coherent" && p.coupling !== "push" && value === "y" && !f.here.about;
   const say = (k, what, colour = theme.ink) => math(c, what, a, from + k * line, size, colour);
   if (!f.line) return;
   if (f.read) say(0, [value, " ", "=", " ", number(f.last.reading)], reading);
-  if (!brief) say(beside ? 1.25 : 1, plain_ ? "J0=" : "J0:");
+  if (!brief) say(beside ? 1.25 : 1, plain_ ? "Jest=" : "Jest:");
   if (!f.read) return;
   const { guess, noise } = f.here;
   const digits = max(abs(guess), noise) >= 9.95 ? 1 : 2;
-  say(brief ? 1 : 2.4, ["J0", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
+  say(brief ? 1 : 2.4, ["Jest", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
   const all = f.curve.solve(f.last.reading).sort((u, v) => abs(u - guess) - abs(v - guess));
   if (!all.length) return say(brief ? 2 : 3.5, "nothing fits", theme.soft);
   if (!brief) say(3.5, value === "y" ? "bent y" : "bent");
-  say(brief ? 2 : 4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);
+  say(brief ? 2 : 4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, all.some((v) => abs(v) >= 9.95) ? 2 : 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);
 }
 
 // --- a current ----------------------------------------------------------------------------------------------------------------------------
 function current(c, state, [x, y, w, h], charts) {
-  const { frame: f, theme, size, broad } = state;
+  const { frame: f, params: p, theme, size, broad } = state;
   const each = w / 2;
   const caption = 2.5 * size;
   const r = min(each / 2 - 1.1 * size, (h * 0.6 - caption - 2.6 * size) / 2);
@@ -616,10 +740,10 @@ function current(c, state, [x, y, w, h], charts) {
   ["exact", "limit"].forEach((name, i) => {
     const mid = x + each * (i + 0.5);
     math(c, name, mid, y + size * 1.05, size * 1.18, theme.ink, 0.5);
-    const globe = ball(c, state, f, i, [mid, y + caption + r + 2], r, size, true);
-    spin(c, theme, globe, f.spins[i]);
+    if (p.atomsAs === "dicke") matrix(c, state, f, i, [mid, y + caption + r + 2], r, size);
+    else spin(c, theme, ball(c, state, f, i, [mid, y + caption + r + 2], r, size, true), f.spins[i]);
   });
-  signs(c, theme, x + each, y + caption + 2 * r + 1.4 * size, size * 0.9);
+  signs(c, theme, x + each, y + caption + 2 * r + 1.4 * size, size * 0.9, p.atomsAs === "dicke");
   const low = y + h - chart;
   response(c, state, [x, low, each - 4, chart]);
   populations(c, state, [x + each + 4, low, each - 4, chart]);
@@ -811,6 +935,15 @@ function estimates(c, { frame: f, theme, size }, [x, y, w, h], bare = false) {
       else if (line.length) disc(c, ...line[0], 2.5, colour);
     }
   });
+  // What the dashed line is, where there is room for it
+  const law = [f.moved ? "running" : "fit", " ", "=integral"];
+  const room = wide(law, size);
+  if (main[3] > 6.5 * size && main[2] > room + 2 * size) {
+    const [a, b] = [main[0] + main[2] - room - 0.9 * size, main[1] + 0.5 * size];
+    c.fillStyle = theme.sheer(0.8);
+    c.fillRect(a - 0.4 * size, b, room + 0.8 * size, 2.3 * size);
+    math(c, law, a, b + 1.45 * size, size, reading);
+  }
   box(c, theme, main, { size, bottom: bare ? { ...span(n), name: null, bare } : span(n), left: { from: low, to: high, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: high - low > 3 } });
   key(c, theme, list, min(main[0], x + w - long), y + size, size * 0.9, x + w);
 }
