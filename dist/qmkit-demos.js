@@ -26054,7 +26054,8 @@ function matrix(c, { theme, keep }, f, i, [x, y], r, size) {
   const own = keep[`matrix ${i}`]?.rho === rho ? keep[`matrix ${i}`] : (keep[`matrix ${i}`] = { rho, pixels: {} });
   const j = (rho.n - 1) / 2;
   const grain = max(1, Math.floor(160 / cols));
-  pixels(c, { width: cols * grain, height: cols * grain, at, keep: own.pixels, key: `${theme.name} ${low} ${high}`, fill: (out) => {
+  const reach = max(1, min(round((2.5 * cols) / side), 3)); // splits either way that make a dot large enough to see
+  pixels(c, { width: cols * grain, height: cols * grain, at, keep: own.pixels, key: `${theme.name} ${low} ${high} ${reach}`, fill: (out) => {
     let top = 1e-12;
     for (let k = 0; k < rho.n; k++) top = max(top, rho.re[k * (rho.n + 1)]);
     const read = (a, b) => {
@@ -26063,10 +26064,10 @@ function matrix(c, { theme, keep }, f, i, [x, y], r, size) {
     };
     let strong = 0;
     for (let i = 0; i < rho.re.length; i++) if (Math.hypot(rho.re[i], rho.im[i]) > 0.05 * top) strong++;
-    const fat = cols > 40 && strong < 3 * cols ? 1 : 0; // single dots and thin lines would be lost among a hundred others
+    const fat = cols > 40 && strong < 3 * cols ? reach : 0; // single dots and thin lines would be lost among a hundred others
     const seen = (a, b) => {
       let best = read(a, b);
-      if (fat) for (const [u, v] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) {
+      for (let u = -fat; u <= fat; u++) for (let v = -fat; v <= fat; v++) {
         const other = read(a + u, b + v);
         if (Math.hypot(...other) > Math.hypot(...best)) best = other;
       }
@@ -26243,8 +26244,9 @@ function pulses(c, state, [x, y, w, h], charts) {
   const [map, chart] = broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56, b, cw * 0.44, ch]];
   joint(c, state, map);
   lower(c, state, chart);
-  const column = (i) => [x + each * i, y, each, left];
-  keep.places = { before: column(0), entangled: column(1), measured: column(2), map, chart }; // for a guide that points at them
+  const column = (i) => [x + each * i, y - 4, each, left + 4];
+  const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
+  keep.places = { before: column(0), entangled: column(1), measured: column(2), map: about(map), chart: about(chart) }; // for a guide that points at them
 }
 const lower = (c, state, where) => ({ course, estimate: circle, widths, tells })[state.params.panel](c, state, where);
 function mapKeep(keep, i, map) {
@@ -26357,7 +26359,7 @@ function wells(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
 /** Chances as brightness, in a column for each m. Where there are few, a gap between them says that Jz comes in whole steps. */
 function columns(out, theme, cols, points, [gx, gy], value) {
   const ink = [0.13, 0.55, 0.85];
-  const wide_ = cols * gx;
+  const reach = cols * gx;
   for (let i = 0; i < points; i++) {
     for (let k = 0; k < cols; k++) {
       const v = value(k, i);
@@ -26365,7 +26367,7 @@ function columns(out, theme, cols, points, [gx, gy], value) {
       const none = [0, 1, 2].map((s) => encode(theme.ground[s]));
       for (let a = 0; a < gy; a++) {
         for (let b = 0; b < gx; b++) {
-          const q = 4 * ((i * gy + a) * wide_ + k * gx + b);
+          const q = 4 * ((i * gy + a) * reach + k * gx + b);
           const edge = (gx > 1 && (b === 0 || b === gx - 1)) || (gy > 1 && (a < 2 || a > gy - 3));
           for (let s = 0; s < 3; s++) out[q + s] = edge ? none[s] : rgb[s];
           out[q + 3] = 255;
@@ -27006,16 +27008,22 @@ const STYLE = `
 .qm-now .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .qm-now .row button { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .qm-now [hidden], .qm-now[hidden] { display: none; }
-.qm-ring { position: absolute; z-index: 2; border: 3px solid var(--strong, currentcolor); border-radius: 10px; pointer-events: none; }
+.qm-ring { position: absolute; box-sizing: border-box; z-index: 2; border: 3px solid var(--strong, currentcolor); border-radius: 10px; pointer-events: none; }
 .qm-at { outline: 3px solid var(--strong, currentcolor) !important; outline-offset: 3px; border-radius: 6px; }
 @media (min-width: 1000px) {
   .split:not(.apart) .grouped .controls .qm-now { max-height: 46%; overflow-y: auto; scrollbar-width: thin; }
-  .split:not(.apart) .grouped .controls:has(.qm-now.going) { min-height: 430px; }
-  .split:not(.apart) .grouped .controls .qm-now.going { max-height: 64%; }
+  /* While a walkthrough goes on, the panel is as high as it needs to be, and the page scrolls if that is more than the window has. */
+  .split:not(.apart) .grouped:has(.qm-now.going) { height: auto; min-height: max(520px, calc(100svh - var(--head) - 14px)); }
+  .split:not(.apart) .grouped .controls:has(.qm-now.going) { flex: 1 0 auto; }
+  .split:not(.apart) .grouped .controls:has(.qm-now.going) .group { flex: 1 0 124px; height: 124px; }
+  .split:not(.apart) .grouped .controls .qm-now.going { max-height: none; }
 }
-@media (max-width: 999.98px) {
+@media (max-width: 999.98px) and (min-height: 540.02px) {
   .qm-now.going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 34svh; overflow-y: auto; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
   .beside:has(.qm-now.going) { padding-bottom: 38svh; }
+  /* What a step points at stands between the picture and the words, so the picture gives up some of its height. */
+  :root:has(.qm-now.going) { --view: 50svh; }
+  .qm-at { scroll-margin: 10px 0 calc(34svh + 10px); }
 }`;
 
 /** Puts the words and the list of walkthroughs beside the lab. It looks only at what a page of the lab has: the panel's form, and the picture. */
@@ -27097,9 +27105,7 @@ function guide(view, { PLAIN, presets }) {
     show();
   }
   const target = () => {
-    const { at: what } = now();
-    if (what === "send") return [...view.main.box.querySelectorAll("button")].find((b) => b.textContent === "Send a pulse");
-    const input = form.querySelector(`[data-param="${what}"]`);
+    const input = form.querySelector(`[data-param="${now().at}"]`);
     return input && ["fieldset", "label.slide", "label.field"].map((it) => input.closest(it)).find(Boolean);
   };
   function point(on) {
@@ -27114,13 +27120,20 @@ function guide(view, { PLAIN, presets }) {
     marked.classList.toggle("qm-at", true);
     if (page || globalThis.innerWidth < 1000) marked.scrollIntoView?.({ block: "nearest" });
   }
+  /** Where the button that sends a pulse is, on the picture. */
+  function send() {
+    const it = [...view.main.box.querySelectorAll("button")].find((b) => b.textContent === "Send a pulse");
+    if (!it) return null;
+    const [a, b] = [it, view.main.box].map((e) => e.getBoundingClientRect());
+    return [a.left - b.left - 6, a.top - b.top - 6, a.width + 12, a.height + 12];
+  }
   /** Keeps the ring round its part of the picture, whatever size that has. */
   function follow() {
-    const place = walk && !marked ? view.main.keep.places?.[now().at] : null;
+    const place = !walk || marked ? null : now().at === "send" ? send() : view.main.keep.places?.[now().at];
     ring.hidden = !place;
     if (!place) return;
     const [x, y, w, h] = place;
-    Object.assign(ring.style, { left: `${x}px`, top: `${y}px`, width: `${w - 6}px`, height: `${h - 6}px` });
+    Object.assign(ring.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
   }
   const say = (e, text) => {
     if (e.textContent !== text) e.textContent = text;

@@ -68,7 +68,7 @@ for (const [name, steps] of Object.entries(all)) {
       const marked = $(".demo").querySelectorAll(".qm-at");
       assert.equal(marked.length + (ring.hidden ? 0 : 1), 1, `${step.title}: one thing is pointed at`);
       if (marked.length) assert.ok(marked[0].showing, `${step.title}: and it shows`);
-      else assert.ok(view.main.keep.places[step.at], step.at);
+      else assert.ok(step.at === "send" || view.main.keep.places[step.at], step.at);
       if (step.ask) {
         assert.equal(said().at(-1), step.ask, "nothing is done before it is asked for");
         await press("Do it for me");

@@ -96,7 +96,8 @@ function matrix(c, { theme, keep }, f, i, [x, y], r, size) {
   const own = keep[`matrix ${i}`]?.rho === rho ? keep[`matrix ${i}`] : (keep[`matrix ${i}`] = { rho, pixels: {} });
   const j = (rho.n - 1) / 2;
   const grain = max(1, Math.floor(160 / cols));
-  pixels(c, { width: cols * grain, height: cols * grain, at, keep: own.pixels, key: `${theme.name} ${low} ${high}`, fill: (out) => {
+  const reach = max(1, min(round((2.5 * cols) / side), 3)); // splits either way that make a dot large enough to see
+  pixels(c, { width: cols * grain, height: cols * grain, at, keep: own.pixels, key: `${theme.name} ${low} ${high} ${reach}`, fill: (out) => {
     let top = 1e-12;
     for (let k = 0; k < rho.n; k++) top = max(top, rho.re[k * (rho.n + 1)]);
     const read = (a, b) => {
@@ -105,10 +106,10 @@ function matrix(c, { theme, keep }, f, i, [x, y], r, size) {
     };
     let strong = 0;
     for (let i = 0; i < rho.re.length; i++) if (Math.hypot(rho.re[i], rho.im[i]) > 0.05 * top) strong++;
-    const fat = cols > 40 && strong < 3 * cols ? 1 : 0; // single dots and thin lines would be lost among a hundred others
+    const fat = cols > 40 && strong < 3 * cols ? reach : 0; // single dots and thin lines would be lost among a hundred others
     const seen = (a, b) => {
       let best = read(a, b);
-      if (fat) for (const [u, v] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) {
+      for (let u = -fat; u <= fat; u++) for (let v = -fat; v <= fat; v++) {
         const other = read(a + u, b + v);
         if (Math.hypot(...other) > Math.hypot(...best)) best = other;
       }
@@ -285,8 +286,9 @@ function pulses(c, state, [x, y, w, h], charts) {
   const [map, chart] = broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56, b, cw * 0.44, ch]];
   joint(c, state, map);
   lower(c, state, chart);
-  const column = (i) => [x + each * i, y, each, left];
-  keep.places = { before: column(0), entangled: column(1), measured: column(2), map, chart }; // for a guide that points at them
+  const column = (i) => [x + each * i, y - 4, each, left + 4];
+  const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
+  keep.places = { before: column(0), entangled: column(1), measured: column(2), map: about(map), chart: about(chart) }; // for a guide that points at them
 }
 const lower = (c, state, where) => ({ course, estimate: circle, widths, tells })[state.params.panel](c, state, where);
 function mapKeep(keep, i, map) {
@@ -399,7 +401,7 @@ function wells(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
 /** Chances as brightness, in a column for each m. Where there are few, a gap between them says that Jz comes in whole steps. */
 function columns(out, theme, cols, points, [gx, gy], value) {
   const ink = [0.13, 0.55, 0.85];
-  const wide_ = cols * gx;
+  const reach = cols * gx;
   for (let i = 0; i < points; i++) {
     for (let k = 0; k < cols; k++) {
       const v = value(k, i);
@@ -407,7 +409,7 @@ function columns(out, theme, cols, points, [gx, gy], value) {
       const none = [0, 1, 2].map((s) => encode(theme.ground[s]));
       for (let a = 0; a < gy; a++) {
         for (let b = 0; b < gx; b++) {
-          const q = 4 * ((i * gy + a) * wide_ + k * gx + b);
+          const q = 4 * ((i * gy + a) * reach + k * gx + b);
           const edge = (gx > 1 && (b === 0 || b === gx - 1)) || (gy > 1 && (a < 2 || a > gy - 3));
           for (let s = 0; s < 3; s++) out[q + s] = edge ? none[s] : rgb[s];
           out[q + 3] = 255;
