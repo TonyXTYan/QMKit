@@ -78,6 +78,9 @@ games and sandboxes, research, and utilities. Labs were called demos at first, a
 tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 ```
 
+The short film beside the name is a stand-in, the recorded thumbnail of the hydrogen lab, until QMKit has a film of its own. `FILM` in
+[`tools/pages.mjs`](tools/pages.mjs) says which lab it is, and is the one place to change.
+
 [`pages.yml`](.github/workflows/pages.yml) publishes it from `main`, and a branch `claude/dev`, if there is one, as a preview at
 [`claude-dev/`](https://tonyxtyan.github.io/QMKit/claude-dev/) that leaves the site itself alone.
 

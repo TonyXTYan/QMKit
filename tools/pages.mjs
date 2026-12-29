@@ -20,7 +20,7 @@ import { labels } from "./courses.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
-import { bar, barScript, css as shared, dress, finder, foot, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
+import { bar, barScript, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
@@ -143,6 +143,10 @@ const card = (d, demosAt, xr) => {
 <h3>${safe(d.title)}${scenes.includes(d) ? ' <span class="for">for a headset</span>' : ""}</h3><p>${safe(lineOf(d))}</p>${d.model ? `<p class="model"><b>Model:</b> ${safe(d.model)}</p>` : ""}</a>`;
 };
 
+/** The short film beside the name: for now the recorded thumbnail of one lab, until QMKit has a film of its own. To change it, name another lab here,
+ *  or give intro() below another `film` and `still`, 16 by 9. */
+const FILM = { lab: "hydrogen", label: "An orbital of the hydrogen atom, turning slowly. Colour is the phase of the wave, without sound." };
+
 const shown = (all, xr) => [...all, ...(xr?.scenes ?? [])].map(keyOf);
 /** The grid, in areas of physics, with a search and filters: tools/pages/. It runs no demo:
  *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, `links` are LINKS, and `xr` is XR. */
@@ -163,6 +167,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 <h1>QMKit</h1>
 <p>Quantum mechanics in ${shown(all, xr).length} labs, solved in your browser while you watch. ${wheel()} Colour is the phase of ψ, and brightness is its size.</p>
 <button class="motion" type="button" hidden>Pause the pictures</button>
+${intro({ film: `${at}thumbs/${FILM.lab}.mp4`, still: `${at}thumbs/${FILM.lab}.webp`, label: FILM.label, more: { to: `${at}${FILM.lab}/`, words: "Play with it" } })}
 </header>
 
 ${finder({ kit: "QMKit", names: shown(all, xr), links, look: button })}
@@ -172,12 +177,13 @@ ${list({ kit: "QMKit", names: shown(all, xr), labels, card: (name) => card([...a
 </main>
 
 ${listScript()}
+${introScript()}
 <script>
 // A picture is fetched and plays only while it is on screen, over a still of itself that stays where a browser will not play it.
 // Someone who asked their system for less motion gets the stills. The button is for everyone else, or to change that.
 {
   const button = document.querySelector(".motion");
-  const videos = document.querySelectorAll("video");
+  const videos = document.querySelectorAll("main video");
   const seen = new Set();
   let moving = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const follow = (video) => {
