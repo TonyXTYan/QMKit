@@ -1,0 +1,59 @@
+Checks of the 24³ × 48 driver
+=============================
+
+Tested with GCC 14.2.0, glibc 2.41 and FFTW 3.3.10.
+QMKit Python reference SHA-256 for qcd.py
+a6567b8c8df32ae42c7b23e181b8d1e8efdde811585630c2f07d64837ad6fe13
+
+SHA-256 of the publisher PDF supplied for digitisation
+a9216bece29dcf98d3a756f5d36e9fe90b98444c3f590c16fa9d8cd59cebc298
+SHA-256 of results/fig8-digitised.csv
+d8f1a3f28a6388569c1a0ab1d0f080b986ebac680c7c3dff6a8c75c292176adb
+
+Subgroup conditional means (800,000 trials per k, accepted proposals)
+k 1.0 accepted 416800 mean 0.240314 analytic 0.2401937 MC error 0.00073
+k 5.0 accepted 735577 mean 0.7195225 analytic 0.7193406 MC error 0.000263
+k 15.0 accepted 779449 mean 0.9017207 analytic 0.9017888 MC error 9.07e-05
+k 25.0 accepted 787676 mean 0.9406629 analytic 0.9406254 MC error 5.46e-05
+
+Change of mean plaquette after one overrelaxation sweep following a heat-bath sweep
+0 plaq 0.701366822 0.701366835 change 1.3e-08
+1 plaq 0.644824594 0.644824599 change 5.34e-09
+2 plaq 0.626939465 0.626939471 change 5.52e-09
+3 plaq 0.619999227 0.619999232 change 5.56e-09
+4 plaq 0.617233700 0.617233706 change 5.61e-09
+5 plaq 0.615784507 0.615784512 change 5.42e-09
+
+Scalar loop comparisons with QMKit on a periodic fixture
+3072 QMKit loop checks passed. Maximum absolute difference 1.31e-06.
+
+Concurrent FFT tests against direct sums on synthetic probes
+Two sets of 41,556 moments. Maximum absolute error 5.96232e-12
+
+Checkpoint seam tests against QMKit (time labels denote loop origins)
+unitarity max 5.338385986597416e-07 rms 6.374448800740069e-08
+determinant max 5.148693660954756e-07 rms 1.317511003747148e-07
+T=2 midpoint 23 max 1.1445573755430871e-07 rms 2.997172566833973e-08
+T=2 midpoint 47 max 1.0734178457205701e-07 rms 2.988251461114893e-08
+T=3 midpoint 23 max 1.3730622389074298e-07 rms 3.112180625575432e-08
+T=3 midpoint 47 max 1.4979838069972828e-07 rms 3.102148638450052e-08
+T=4 midpoint 23 max 1.0747608492067684e-07 rms 2.998688384137399e-08
+T=4 midpoint 47 max 1.1942167199574527e-07 rms 3.005980187407129e-08
+25 smearing passes max 5.270681206291853e-07 rms 1.2758106241136152e-07
+
+Direct QMKit computation on saved configuration 30 (matched T = 2)
+Checked origin t = 5
+Checked origin t = 11
+Checked origin t = 17
+Checked origin t = 23
+Checked origin t = 29
+Checked origin t = 35
+Checked origin t = 41
+Checked origin t = 47
+Cycle 180, 5 sources x 3 sites x 8 field signals, max |difference| 5.456e-09
+
+After extending the set of U paths, the replay of the first 20 measurements
+from cycle 150 agreed with the original run through cycle 170. The plaquette
+traces were identical at the logged precision and the greatest difference
+over all moments of the ten common sources was 4.435e-10 or less.
+Only the replay with all twelve operators contributes to the results.
