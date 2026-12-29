@@ -63,6 +63,7 @@ export const CONTENTS = [
     ["demos", "docs/demos.md", "Using and writing labs"],
   ]],
   ["Single labs", [
+    ["slab-sound", "docs/slab-sound.md", "Sound in a flat condensate"],
     ["quantum-fluid", "docs/quantum-fluid.md", "A quantum fluid"],
     ["quantum-field", "docs/quantum-field.md", "A quantum field"],
     ["interpretations", "docs/interpretations.md", "Four stories of one slit"],
