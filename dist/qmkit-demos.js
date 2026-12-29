@@ -75947,6 +75947,7 @@ const PARTS = ["buttons", "caption", "controls", "advanced", "link", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
 
 const DEGREE = Math.PI / 180;
+const TURNS = ["yaw", "pitch"];
 
 /**
  * Sorts what is given into the demo's settings and the rest, with the angles in radians. Bowling has a setting called play, whose
@@ -75958,6 +75959,7 @@ function split(demo, values, names = OWN) {
   const own = {};
   for (const name of names) {
     if (name !== demo.sound?.setting && demo.params[name]?.options?.some(([v]) => String(v) === String(params[name]))) continue;
+    if (TURNS.includes(name) && demo.params[name] && !demo.params[name].options) continue; // it turns its picture by settings of its own
     if (params[name] !== undefined && params[name] !== "") own[name] = params[name];
     delete params[name];
   }

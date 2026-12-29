@@ -522,6 +522,13 @@ test("a link to a lab opens it as it was, and gives way once something is change
   settle([document.querySelector(".demo")]);
   await run(20, () => !location.search);
   assert.equal(location.search, "", "or a reload would bring back what the link had");
+  // Where a link can't be copied, the bar puts it in the address, and that one gives way as well.
+  location.search = `?${link()}`;
+  dispatchEvent(new CustomEvent("lab-linked"));
+  view.set({ separation: 6 });
+  settle([document.querySelector(".demo")]);
+  await run(20, () => !location.search);
+  assert.equal(location.search, "");
   view.destroy();
 });
 
