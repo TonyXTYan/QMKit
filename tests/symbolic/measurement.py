@@ -5,7 +5,7 @@ hbar is 1, x = (b + b†)/√2 and y = (b − b†)/(i√2).
 """
 import json
 import subprocess
-from math import pi, sqrt
+from math import erf, pi, sqrt
 from pathlib import Path
 
 import numpy as np
@@ -96,6 +96,61 @@ var = 1 / (1 / v + g**2)
 mean = var * (M / v + g * z)
 check("Kalman's step is Bayes' rule for a Gaussian guess and z = gm + noise", sp.diff(posterior, m) - sp.diff(-((m - mean) ** 2) / (2 * var), m))
 check("the linear fit Y/(2√κ t) has the variance 1/(4κt)", (sp.sqrt(t) / (2 * sp.sqrt(k) * t)) ** 2 - 1 / (4 * k * t))
+
+
+# --- from pulses to the limit ---------------------------------------------------------------------------------------------------------------
+# The same as lean/QMKitChecks/MeterLimit.lean proves, by SymPy's own algebra.
+th = sp.symbols("theta", real=True)
+u_ = wave(th)
+slope = sp.diff(u_, y)
+check("the wave is the coherent state of α e^{iθ}: b = (i d/dy + iy)/√2 gives that number", (I * slope + I * y) / sp.sqrt(2) - a * (cos(th) + I * sin(th)))
+check("and it turns as e^{iθn} does, with n = (y² − d²/dy² − 1)/2", sp.expand(sp.diff(u_, th) - I * (y**2 - sp.diff(u_, y, 2) - slope**2 - 1) / 2))
+runs = sp.symbols("N", positive=True)  # pulses, whose readings add up to Y
+exact = sp.expand(wave(th) - wave(0)).coeff(y, 1) * Y + runs * sp.expand(wave(th) - wave(0)).coeff(y, 0)
+limit = runs * I * a**2 * th + a * th * sp.sqrt(2) * Y - (a * th) ** 2 * runs  # the mean light shift, and the closed form with L = αθ for readings √2 y
+error = sp.sqrt(2) * a * Y * (sin(th) - th) - runs * a**2 * (sin(th) ** 2 - th**2) + I * (runs * a**2 * (sin(th) * cos(th) - th) + sp.sqrt(2) * a * Y * (1 - cos(th)))
+check("N exact pulses are the limit times exp(error), for every record", sp.expand(exact - limit - error))
+P_, q_, R_ = sp.symbols("P q R", positive=True)  # photons in the run, √(κT)|m|, and Y in units of √N
+small = error.subs(Y, R_ * sp.sqrt(runs)).subs(a, sp.sqrt(P_ / runs)).subs(th, q_ / sp.sqrt(P_))
+check("the size is off by 1/P", sp.limit(sp.re(small.expand()) * P_, P_, oo) - (-sp.sqrt(2) * R_ * q_**3 / 6 + q_**4 / 3))
+check("and the phase by 1/√P", sp.limit(sp.im(small.expand()) * sp.sqrt(P_), P_, oo) - (-2 * q_**3 / 3 + sp.sqrt(2) * R_ * q_**2 / 2))
+push_ = lambda q: -((y - q) ** 2) / (4 * v)
+check("a push is the limit at any strength, with u = φ/(2√v) and readings y/√v", sp.expand(push_(f * m) - push_(0) - (f * m / (2 * sp.sqrt(v)) * y / sp.sqrt(v) - (f * m / (2 * sp.sqrt(v))) ** 2)))
+
+# The master equation for a density matrix of three levels, with all of its entries free
+places = sp.symbols("m1:4", real=True)
+begin = sp.symbols("p1:4", positive=True)
+tell, turn_ = sp.symbols("a b", real=True)  # √(ηκ) cos β and √(ηκ) sin β
+rate, lost = tell**2 + turn_**2 + s, s  # κ, and (1 − η)κ, which nobody reads
+total = sum(p_ * exp(2 * tell * m_ * Y - 2 * tell**2 * m_**2 * t) for p_, m_ in zip(begin, places))
+mean_ = sum(m_ * p_ * exp(2 * tell * m_ * Y - 2 * tell**2 * m_**2 * t) for p_, m_ in zip(begin, places)) / total
+for i, j in ((0, 1), (2, 2)):
+    M_, N_ = places[i], places[j]
+    L_ = tell + I * turn_
+    left_, right_ = L_ * M_, conjugate(L_) * N_
+    log_ = (left_ + right_) * Y - ((tell**2 + turn_**2) * (M_**2 + N_**2) + left_**2 + right_**2 + lost * (M_ - N_) ** 2) * t / 2 - log(total)
+    dY = sp.diff(log_, Y)  # everything below is a derivative of ρ over ρ
+    check(f"dW: √(ηκ)(e^(iβ) Jρ + e^(−iβ) ρJ − 2cos β⟨J⟩ρ), between levels {i + 1} and {j + 1}", dY - (left_ + right_ - 2 * tell * mean_))
+    ito = sp.diff(log_, t) + (sp.diff(log_, Y, 2) + dY**2) / 2 + 2 * tell * mean_ * dY
+    check(f"dt: κ(JρJ − ½{{J², ρ}}), by Itô's rule with dY = 2√(ηκ)cos β⟨J⟩dt + dW, between levels {i + 1} and {j + 1}", ito - rate * (M_ * N_ - (M_**2 + N_**2) / 2))
+
+# Whole records, light that is lost, and the grid
+left_, by_ = over(-((y - m) ** 2) / (4 * v) - (y - n) ** 2 / (4 * v), y)
+check("two readings of variance v overlap by exp(−(a − b)²/(8v))", left_ + (m - n) ** 2 / (8 * v), by_ / sp.sqrt(2 * sp.pi * v) - 1)
+separate = np.linspace(1e-3, 6, 400)  # of the sums of two records, in units of their noise
+apart = np.array([2 * erf(d / (2 * sqrt(2))) for d in separate])
+assert np.all(apart <= separate) and np.all(apart <= 2)
+near("the chances of records differ by 2erf(bend/√8), less than bend: at small bends by √(2/π) of it", apart[0] / separate[0], sqrt(2 / pi), 1e-6)
+share_, d_ = sp.symbols("eta_lost d", positive=True)
+fades = runs * share_ * a**2 * (cos(th) - 1)
+check("light that is lost fades a coherence as the limit says, and is off by s²/(24P) in the exponent",
+      sp.series(fades, th, 0, 6).removeO() + share_ * runs * a**2 * th**2 / 2 - share_ * (runs * a**2 * th**2) ** 2 / (24 * runs * a**2))
+for step, width in ((1.4, 1.0), (1.1, 0.7), (0.9, 0.25)):
+    ends = np.arange(-60, 61)
+    worst_ = max(abs(step * np.exp(-((step * ends - c) ** 2) / width).sum() / sqrt(pi * width) - 1) for c in np.linspace(0, step, 41))
+    r_ = np.exp(-(pi**2) * width / step**2)
+    assert 1.9 * r_ < worst_ <= 2 * r_ / (1 - r_)
+near("a sum in steps h over a Gaussian of width w is off by 2exp(−π²w/h²): 10^−1714 for the vacuum in the lab's steps", pi**2 / 0.05**2 / np.log(10), 1714.5, 0.1)
 
 
 # --- whole pulses with matrices -------------------------------------------------------------------------------------------------------------
@@ -202,5 +257,26 @@ for p, (density, rho, kept, maps) in zip(cases, lab):
     worst = np.maximum(worst, [np.abs(D - density).max(), np.abs(A - full(rho)).max(), posts, np.abs(np.array(W) - maps).max()])
 for what, off in zip(("the chances of a reading", "the atoms with the light left out", "the atoms after a reading", "the light's Wigner function with the atoms left out"), worst):
     near(f"{what}, in {len(cases)} pulses of four couplings, four lights and three detectors", off, 0, 2e-6)
+
+# --- an exchange, and what a weak pulse tells -----------------------------------------------------------------------------------------------
+Jz, up = spin(7)
+H = np.kron(up, b) + np.kron(up.conj().T, bd)
+count = np.kron(Jz, np.eye(LEVELS)) + np.kron(np.eye(8), bd @ b)
+near("an exchange keeps Jz + b†b, on a cut list of levels too", H @ count, count @ H, 1e-12)
+assert np.abs(np.linalg.eigvalsh(H)).max() <= 2 * up.real.max() * sqrt(LEVELS)
+probes = lights + [dict(probe="squeezed", amplitude=0, squeeze=0.9), dict(probe="cat", amplitude=1.7, sign="even"), dict(probe="fock", photons=1)]
+asked = [{"coupling": c, "count": 4, "phase": 0.01, "angle": angle, **l} for c in ("phase", "push") for l in probes for angle in range(0, 180, 15)]
+script = """
+import { readFileSync } from "node:fs";
+import { lightOf, weakly } from "%s";
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map((p) => {
+  const { gain, variance, back } = weakly(p, lightOf(p), p.angle * Math.PI / 180);
+  return [gain[0] ** 2 / variance, back];
+})));
+""" % (Path(__file__).resolve().parents[2] / "demos/parts/meter.js").as_uri()
+told, back = np.array(json.loads(subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(asked), capture_output=True, text=True, check=True).stdout)).T
+near(f"a weak pulse never tells more than it disturbs, in {len(asked)} mixtures of light, coupling and angle", np.maximum(told / back.clip(1e-12) - 1, 0), 0, 1e-6)
+best = [i for i, p in enumerate(asked) if p["probe"] == "coherent" and p["coupling"] == "phase" and p["angle"] == 90][0]
+near("and coherent light that is read along y tells all of it", told[best] / back[best], 1, 1e-6)
 
 print(f"{passed} checks passed")
