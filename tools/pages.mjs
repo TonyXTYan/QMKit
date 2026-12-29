@@ -20,6 +20,7 @@ import { labels } from "./courses.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
+import { media } from "./media.mjs";
 import { changes } from "./pages/dates.mjs";
 import { abstract, bar, barScript, checks, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
@@ -37,7 +38,10 @@ export const lineOf = (demo) => demo.line || /^.*?[.?!](?=\s|$)/.exec(demo.words
  *  script, because main.js itself may be what is missing. */
 export const failed = (title) => `<p class="use failed" role="alert" hidden>${safe(title)} did not load. Reload the page to try again.</p>`;
 export const FAILED = `onerror="document.querySelector('.failed').hidden = false"`;
-export const recorded = (demo) => ["mp4", "webp"].every((end) => existsSync(join(thumbs, `${demo.name}.${end}`)));
+export const recorded = (demo) => {
+  media();
+  return ["mp4", "webp"].every((end) => existsSync(join(thumbs, `${demo.name}.${end}`)));
+};
 
 const CODE = ["https://github.com/TonyXTYan/QMKit", "Code"];
 

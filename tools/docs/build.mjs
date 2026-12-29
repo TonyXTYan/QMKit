@@ -20,6 +20,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fresh } from "../fresh.mjs";
 import { button, dressed, fonts, printed } from "../look.mjs";
+import { media } from "../media.mjs";
 import { docBar, docsCss, docsScript } from "../pages/docs.mjs";
 import { dress, foot } from "../pages/parts.mjs";
 import { Marked } from "marked";
@@ -307,7 +308,11 @@ export function read(page) {
 }
 
 let names;
-const demoNames = () => (names ??= readdirSync(join(root, "demos/thumbs")).map((f) => f.split(".")[0]));
+const demoNames = () => {
+  if (names) return names;
+  media();
+  return (names = readdirSync(join(root, "demos/thumbs")).map((f) => f.split(".")[0]));
+};
 
 /** Puts neighbouring blocks of code in different languages behind buttons, but for the shell, whose commands are a step of their own. Without a script they stay one under the other. */
 export const tabs = (html) => html.replace(/(?:<pre data-lang="(?!Shell")[^"]+"><code>(?:(?!<\/pre>)[\s\S])*<\/pre>\n){2,}(?!<div class="live")/g, (run) => {
