@@ -1,0 +1,8 @@
+# Keep byte-for-byte checksums valid in checkouts on every platform.
+*.csv text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+SHA256SUMS text eol=lf
+*.zip binary
+*.npz binary
+*.png binary
