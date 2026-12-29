@@ -1,8 +1,8 @@
 # Quantum measurement
 
-[The lab](https://tonyxtyan.github.io/QMKit/demo/quantum-measurement/) reads a double well of atoms with light. A pulse meets the atoms and the two are entangled. Then a detector reads the light, and the atoms jump. This page derives what the plots show. The code is [`demos/parts/meter.js`](../demos/parts/meter.js) for one pulse and [`demos/parts/meter-run.js`](../demos/parts/meter-run.js) for many. For a measurement with a loop that steers, see [Measurement and feedback](feedback.md).
+[The lab](https://tonyxtyan.github.io/QMKit/demo/quantum-measurement/) reads a double well of atoms with light. A pulse meets the atoms and the two are entangled. Then a detector reads the light, and the atoms jump. This page derives what the plots show. The code is [`demos/parts/meter.js`](../demos/parts/meter.js) for one pulse, [`demos/parts/meter-run.js`](../demos/parts/meter-run.js) for many, and [`demos/parts/two-mode.js`](../demos/parts/two-mode.js) for atoms that move by themselves. For a measurement with a loop that steers, see [Measurement and feedback](feedback.md).
 
-The setting is the one in which [Zhu, Mehdi, Hope and Haine](https://arxiv.org/abs/2408.17092) (Physical Review A 111, 013104, 2025) cool atoms by feedback. Here only the measurement is kept: the atoms do not tunnel, do not push each other, and nothing acts on what is read.
+The setting is the one in which [Zhu, Mehdi, Hope and Haine](https://arxiv.org/abs/2408.17092) (Physical Review A 111, 013104, 2025) cool atoms by feedback. Here nothing acts on what is read. The atoms can be left as they are between pulses, or tunnel and repel each other as they do in the paper.
 
 ## The atoms and the light
 
@@ -20,6 +20,7 @@ So $J_z = m$ says how the atoms are split, in whole steps from $-N/2$ to $N/2$, 
 | Fock | a definite number on the left |
 | NOON | all on the left plus $e^{i\chi}$ times all on the right |
 | Cat | the coherent states at $\theta$ and $\pi - \theta$, with a phase $e^{i\chi}$ between them |
+| Mixed | a share $w$ of $1/(N + 1)$, where every split is as likely and none has a phase to another, and the rest coherent |
 
 The light is one mode $b$ with $x = (b + b^\dagger)/\sqrt2$ and $y = (b - b^\dagger)/(i\sqrt2)$. The vacuum has a variance of $1/2$ in each. A pulse starts coherent with a real amplitude $\alpha$, squeezed as $`D(\alpha)S(r)|0\rangle`$ with variances $e^{-2r}/2$ in $x$ and $e^{2r}/2$ in $y$, as a cat $`|\alpha\rangle \pm |-\alpha\rangle`$ or $`|\alpha\rangle + i|-\alpha\rangle`$, or with a definite number of photons.
 
@@ -60,7 +61,33 @@ For coherent light and $q = y$ the amplitude is a Gaussian, and it is the one th
 |\langle y|u_m\rangle|^2 = \frac1{\sqrt\pi}\,e^{-(y - \sqrt2\,\alpha\sin\varphi m)^2}.
 ```
 
-As long as $\varphi m$ is small that is a straight line with even noise. Turned round, a reading is the estimate $`y/(\sqrt2\,\alpha\varphi)`$ of $J_z$, good to $\pm1/(2\alpha\varphi)$. The dashed curve above the map is the distribution of this estimate.
+**One reading is one Kraus operator.** The atoms go from $`\rho`$ to $`K_q\rho K_q^\dagger/p(q)`$ with $`K_q = \langle q|U|\text{light}\rangle`$, and $`\int K_q^\dagger K_q\,dq = 1`$. For the three couplings that leave what they read alone it is diagonal, $`K_q = \sum_m |m\rangle\langle q|u_m\rangle\langle m|`$: each amplitude gets one factor, as above. For the exchange it moves atoms too, so there the lab evolves atoms and light together and then projects. A mixture goes through the same operator.
+
+## From a reading to an estimate
+
+For coherent light the mean reading of $y$ for atoms at $m$ is $`\sqrt2\,\alpha\sin\varphi m`$, the height of an arrow that has turned by $`\varphi m`$. While $`\varphi m`$ is small the sine is a straight line. Turned round, a reading is the estimate
+
+```math
+J_0 = \frac{y}{\sqrt2\,\alpha\varphi}, \qquad \sigma = \frac1{2\alpha\varphi},
+```
+
+where $`\sigma`$ is its noise, from the variance of $1/2$ that $y$ has. For other light and other angles the lab takes the mean and the slope of the reading at $m = 0$ instead. The dashed curve above the map is the distribution of $`J_0`$. Several pulses are put together by the weights $`1/\sigma^2`$: that is the linear fit.
+
+**Where it breaks down.** The line leaves the sine, and $`J_0`$ comes out too small by about $`\varphi^2m^3/6`$. As long as $`|\varphi m| < 90°`$ the sine itself can be turned round, $`m = \arcsin(y/\sqrt2\,\alpha)/\varphi`$. Beyond that the arrow comes down again: $m$ and $`\pi/\varphi - m`$ have the same mean reading, one $y$ fits several $m$, and no formula can tell them apart. No split is that far round if $`\varphi N < \pi`$. The thin curve on the map is the true mean, and the rings on it are all $m$ that the reading fits. The state does not go by the estimate, so it is right either way.
+
+**Why repeated readings say less and less.** With $V$ for the variance of $`J_z`$ and Gaussian shapes, the noise of the light adds to that of the atoms:
+
+```math
+\mathrm{Var}\,J_0 = V + \sigma^2, \qquad r = \mathrm{corr}(J_0, J_z) = \sqrt{\frac{V}{V + \sigma^2}}.
+```
+
+A reading multiplies the chances of $m$ by a window of width $`\sigma`$ about $`J_0`$, and so
+
+```math
+\langle J_z\rangle \to \langle J_z\rangle + r^2\,(J_0 - \langle J_z\rangle), \qquad V \to (1 - r^2)\,V.
+```
+
+**The square of the correlation is the share of the way that the state moves, and the share of the variance that goes.** Each reading narrows $`P(J_z)`$, but the light brings the same $`\sigma`$ every time. With weak pulses, $`\sigma^2 \gg V`$, the width of $`p(J_0)`$ hardly changes. In general it shrinks from $`\sqrt{V + \sigma^2}`$ to $`\sigma`$ and no further. Meanwhile $r$ goes to zero, and near a Fock state the readings are the light's noise alone. For 40 coherent atoms, $`\alpha = 1`$ and $`\varphi = 0.05`$, one run of 40 pulses brings the spread of $`J_z`$ from 3.2 to 1.4, and the width of $`p(J_0)`$ from 10.5 to 10.1. The lower chart shows these widths. It takes $r$ from the exact $P(m, q)$, so $r$ is right for any light.
 
 **What is left of the light.** An ideal reading of $y$ leaves the light in $`|y\rangle`$, whose Wigner function is a line: sharp in $y$, and spread evenly over all $x$. It cannot be normalised, so the lab draws the line and no brightness. A count of $n$ photons leaves $`|n\rangle`$, drawn as a ring of radius $`\sqrt{2n + 1}`$. A real photodiode takes the light in, and the next pulse is a fresh one.
 
@@ -94,8 +121,38 @@ The lab works out **both** from the same photocurrent. "Pulse by pulse" multipli
 **Three estimates of $\langle J\rangle$ from it.**
 
 - **The state** has all that is known: how the atoms started, that $m$ comes in whole steps, and every reading.
-- **The linear fit**, $`Y/(2\sqrt{\eta\kappa}\,t)`$, is the slope of the integrated current. It knows nothing else, so it starts wild. Its variance is $1/(4\eta\kappa t)$.
+- **The linear fit**, $`Y/(2\sqrt{\eta\kappa}\,t)`$, is the integral $Y$ of the plotted current over $`2\sqrt{\eta\kappa}\,t`$. For a current written as $`\sqrt{\eta\kappa}\,dY/dt`$ it would be over $`2\eta\kappa t`$. It knows nothing else, so it starts wild. Its variance is $1/(4\eta\kappa t)$.
 - **Kalman's filter** starts from a Gaussian with the mean and the variance $V$ of the atoms. After a time $t$ its variance is $`1/(1/V + 4\eta\kappa t)`$, which is the band in the plot. It is the best there is if everything is Gaussian. It misses the state once the noise is less than a step of $m$, since it does not know that there are steps.
+
+## Mixed atoms become pure
+
+From $`\rho = 1/(N + 1)`$ a reading of $`J_z`$ only changes the chances of the splits, and $`\mathrm{Tr}\rho^2 = \sum_m P(m)^2`$ goes from $1/(N + 1)$ to 1 as they come down to one. For any state, with $`\delta J = J - \langle J\rangle`$, the master equation gives
+
+```math
+\frac{d}{dt}\,\mathbb E\,\mathrm{Tr}\rho^2 = 4\eta\kappa\,\mathrm{Tr}(\rho\,\delta J\,\rho\,\delta J) - (1 - \eta)\,\kappa\sum_{m,n}(m - n)^2\,|\rho_{mn}|^2.
+```
+
+The first part is what is learnt. It is never below zero, and it is zero for a pure state. The second is what goes with the light that nobody reads. So with all light read, pure atoms stay pure and mixed ones become purer on average. With light lost, a coherent state first gets less pure, and pure again as it settles on one split, where there is no coherence left to lose. In the lab, 10 atoms that start fully mixed have a mean purity of 0.87 at $`\kappa t = 3`$ with all light read, and of 0.47 with a fifth of it (60 runs each).
+
+## Atoms that tunnel and repel
+
+With **Motion** on, the atoms have the Bose–Hubbard model of two modes, with the signs of the paper:
+
+```math
+H = \frac\chi2\big(n_L^2 + n_R^2\big) + K\big(a_L^\dagger a_R + a_R^\dagger a_L\big) = \chi J_z^2 + \Omega J_x + \frac{\chi N^2}4, \qquad \Omega = 2K.
+```
+
+The paper calls the tunnelling $K$ by the letter $`\kappa`$, which is the rate of the measurement here. With $-K$ the same things happen for a phase between the wells that is off by $`180°`$. The settings are $`\Omega`$ and $`N\chi`$ times the length of a run, or times the gap between two pulses. They can be held, change evenly over a run (in 50 even stages when it is continuous), or be changed by hand on the way.
+
+Tunnelling does not commute with $`J_z`$, so there is no closed solution any more:
+
+- **One pulse at a time.** A pulse takes no time. In between the atoms get $`e^{-iH\tau}`$, without approximation.
+- **Pulse by pulse in a run.** Each pulse sits in the middle of its share $dt$ of the time, $`e^{-iH\,dt/2}K_q\,e^{-iH\,dt/2}`$.
+- **The continuous limit** is the master equation with $`-i[H, \rho]\,dt`$, for the same record, whose current is taken as even within each share. It is solved by the same splitting, in steps with $`\Omega\,dt`$ and $`N\chi\,dt`$ below 0.1. For a given record the error goes as the square of the step.
+- **Kalman's filter** follows the means and the covariances of all three parts of the spin. Where nothing moves it is the one above. It takes the state for a round patch on the ball, and falls behind once repulsion has bent that.
+- **The linear fit** is none any more, because there is no one $`J_z`$ to fit. In a run the line is still drawn, as the average of the current. Between single pulses each reading has its own estimate instead.
+
+Repulsion alone commutes with $`J_z`$. It leaves the chances as they are, and the fit holds.
 
 ## When the limit breaks
 
@@ -117,14 +174,15 @@ So the limit holds while the number $K\alpha^2$ of **all photons in the run** is
 
 The light is a wave along the axis that is read, in steps of 0.05, and not a list of number states. So there is no cutoff to choose, up to $\alpha = 6$ and a hundred atoms. Turned, pushed and squeezed Gaussians have closed forms with all of their phase, which is what the atoms feel. Only the exchange needs number states. The lab takes as many as leave out less than $10^{-9}$ or 200, whichever is less, and as many more as the atoms can add, and applies $e^{-iHt}$ by Chebyshev's polynomials. The ball is a sum of multipoles, in which rank $k$ is a spherical harmonic.
 
-A change of a setting sends the same pulses again with the same random numbers. **Start again** draws new ones. Under **Save a picture or a film**, a button writes what has been read so far into a table.
+A change of a setting sends the same pulses again with the same random numbers. **Start again** draws new ones. With **A changed setting counts: from the next pulse**, what has been read and the state that it left stay as they are, and only what comes after goes by the new setting. That holds for the light, the coupling, the detector and the motion. Another start of the atoms, or another number of pulses in a run, is always a new run. The axes follow what is drawn, or stay at limits that you set under **Plots**. Under **Save a picture or a film**, a button writes what has been read so far into a table.
 
 | | How it was checked |
 |---|---|
 | One pulse: $p(q)$, both reduced states, the state after a reading | against dense matrices in 60 number states, for 48 mixtures of coupling, light and detector, to $10^{-6}$: [`tests/symbolic/measurement.py`](../tests/symbolic/measurement.py) |
 | The formulas on this page | derived with SymPy, in the same file. The Wolfram Language repeats the main ones ([`measurement.wls`](../tests/symbolic/measurement.wls)), and nothing rests on that alone |
 | What a pulse leaves of a coherence, the closed solution of the limit, Kalman's step, how far the bend can add up, and that many pulses of coherent light become the master equation, with a bound for the rest | [proved in Lean](proofs.md#a-spin-that-light-reads), with Itô's rule put in by hand |
+| Runs with motion, mixed atoms and either treatment of the light shift | against products of dense matrix exponentials in the modes' own basis, to $10^{-7}$, and the limit against the exponential of its whole generator, in the same file |
 | The continuous limit | against the master equation taken step by step. Against the exact pulses, for coherent light, the mean overlap falls short of 1 by an amount that goes as $1/K$. In a single record the amplitudes are off by just the factor that Lean gives. Its phase goes only as $1/\sqrt{K\alpha^2}$ and its size as $1/(K\alpha^2)$, for records whose readings add up to no more than $R\sqrt K$, and the overlap feels the phase only by its square: [the tests](../tests/js/demos/quantum-measurement.test.mjs) |
 | The ball | against the kernel that the library uses, up to 100 atoms |
 
-**What is left out.** Tunnelling, collisions, atoms that are lost or scatter light, a mixed state to start from, and all noise of a detector but lost light. Every pulse is one mode that comes and goes before the next. None of this has been held against an experiment.
+**What is left out.** Atoms that are lost or scatter light, more than one mode in each well, tunnelling or repulsion while a single pulse passes, and all noise of a detector but lost light. Every pulse is one mode that comes and goes before the next. None of this has been held against an experiment.
