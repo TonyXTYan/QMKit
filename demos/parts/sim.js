@@ -24,7 +24,7 @@ const after = (value, f) => (value?.then ? value.then(f) : f(value));
  */
 class Scene {
   constructor({ grid, V, A = null, mask, psi, dt, tEnd, gpu = null, watch }) {
-    Object.assign(this, { grid, V, psi, dt, tEnd, t: 0 });
+    Object.assign(this, { grid, V, mask, psi, dt, tEnd, t: 0 });
     this.absorbed = new Float64Array(grid.size);
     let peak = 0;
     for (let q = 0; q < grid.size; q++) peak = Math.max(peak, psi.re[q] ** 2 + psi.im[q] ** 2);
