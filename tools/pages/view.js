@@ -2,13 +2,12 @@
 // and hears of a choice here by the event "change". A workbench with settings of its own for these gives `window.viewChoices`, with get(name) and set(name, value).
 // A lab whose graphics can be set gives `window.labGraphics`, and the menu then has a row for that too: `levels`, of which "auto" is one, get() for the one that was chosen, now() for
 // the one that it is drawn on, set(level), and on(f), which calls f when any of this changes. The lab keeps the choice. why(), if it has that, says in a sentence why no level would help
-// just now, or gives "": the menu then has that sentence in place of the levels.
+// just now, or gives "". It is asked when the menu opens, which then has that sentence in place of the levels.
 {
   const ROWS = [["colours", "Colours", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]], ["look", "Style", [["modern", "Modern"], ["academic", "Academic"]]]];
   const root = document.documentElement;
   const SAYS = "View: colours and style";
   let menu = null, button = null;
-  let pressed = false; // while a finger or a button is down in the menu nothing in it moves, or the press would land beside what it was meant for
   const GRAPHICS = { auto: "Automatic", lowest: "Lowest", low: "Low", medium: "Medium", high: "High" };
   const now = (name) => name === "graphics" ? window.labGraphics.get() : window.viewChoices?.get(name) ?? (name === "look" ? root.dataset.look : root.dataset.colours);
   // Under the circle, or over it where there is no room below. The menu is a child of the page itself, since a bar may cut off what stands out of it.
@@ -25,27 +24,24 @@
     if (!lab || menu.querySelector(".level")) return;
     menu.insertAdjacentHTML("beforeend", `${row(["graphics", "Graphics", lab.levels.map((it) => [it, GRAPHICS[it] ?? it])])}<p class="level" role="status"></p>`);
     const its = menu.querySelector('[data-row="graphics"]');
-    const tell = () => {
-      if (pressed) return; // it is told again after the press
+    let why = "";
+    // Whether there are levels is settled when the menu opens. While it is open nothing in it comes, goes or moves, or a press could land beside what it was meant for.
+    const tell = (opens) => {
       check(); // the choice may come from another tab while the menu is open
-      const why = lab.why?.() ?? "";
-      its.hidden = Boolean(why) && !its.contains(document.activeElement); // not from under somebody's fingers: it goes when they leave
+      if (opens === true) its.hidden = Boolean(why = lab.why?.() ?? "");
       menu.querySelector(".level").textContent = why || (lab.get() === "auto" ? `Drawn on ${(GRAPHICS[lab.now()] ?? lab.now()).toLowerCase()} now, by how fast this computer is.` : "For every lab, until you choose another.");
-      if (!menu.hidden) place(); // it is as high now as what it says
     };
-    its.addEventListener("focusout", ({ relatedTarget }) => { if (!its.contains(relatedTarget)) tell(); });
-    lab.on(tell);
+    lab.on(() => tell());
     menu.tell = tell;
   };
   const check = () => { for (const it of menu.querySelectorAll("input")) it.checked = it.value === now(it.name); };
   const show = (on) => {
-    pressed = false;
     if (on) graphics();
     menu.hidden = !on;
     button.setAttribute("aria-expanded", String(on));
     if (!on) return;
     check();
-    menu.tell?.();
+    menu.tell?.(true);
     place();
   };
   const make = () => {
@@ -54,14 +50,6 @@
     menu.setAttribute("aria-label", "View");
     menu.innerHTML = ROWS.map(row).join("");
     menu.addEventListener("change", ({ target: { name, value } }) => (name === "graphics" ? window.labGraphics.set(value) : window.viewChoices?.set(name, value)));
-    menu.addEventListener("pointerdown", () => { pressed = true; });
-    for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => {
-      if (pressed) setTimeout(() => { // the click comes after this
-        if (!pressed) return;
-        pressed = false;
-        if (!menu.hidden) menu.tell?.();
-      }, 100);
-    }, true);
     document.body.append(menu);
     for (const type of ["scroll", "resize"]) addEventListener(type, () => { if (!menu.hidden) place(); }, { passive: true });
   };
