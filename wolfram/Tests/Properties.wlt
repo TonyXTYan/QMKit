@@ -515,3 +515,9 @@ VerificationTest[CondensateSlabMode[2, 2, 1, 1, "sine"]["mu"], 3/2, TestID -> "f
 VerificationTest[With[{q = FeedbackFilteredMoments[Sqrt[5]/2, 1/2, 3, 1/5]}, q["total"]/q["inferred"]], 8/5,
   TestID -> "filtered feedback energy including motion"]
 VerificationTest[refused[FeedbackFilteredMoments[1, 0, 1, 1]], True, TestID -> "feedback loop needs positive gain"]
+VerificationTest[With[{mode = CondensateSlabMode[1, 1.*^-200, 1, 1.*^-100, "periodic", 1.*^200]},
+    Abs[mode["speed"]/1.*^-200 - 1] < 2*^-14 && Abs[mode["omega"]/1.*^-300 - 1] < 2*^-14],
+  True, TestID -> "tiny speed and frequency at large mass"]
+VerificationTest[With[{r = FeedbackFilteredMoments[1.*^-100, 1, 1, 2.*^-200, 1.*^200]},
+    Abs[r["inferred"]/1.*^-200 - 1] < 2*^-14 && Abs[r["potential"]/5.*^-201 - 1] < 2*^-14],
+  True, TestID -> "mass restores the scale of the potential energy"]

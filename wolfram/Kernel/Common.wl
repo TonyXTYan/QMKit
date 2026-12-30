@@ -35,6 +35,11 @@ define[symbol_, spec_, text_, body_] := (
   describe[symbol, spec, text];
   symbol[given___] := guard[body[bind[symbol, spec, {given}]]])
 
+(* Keep intermediate products outside machine range until the final rounding.
+   Only promote machine numbers, preserving exact and symbolic formulae. *)
+wideProducts[body_][p_] := If[AnyTrue[Values[p], MachineNumberQ],
+  N /@ body[Map[If[MachineNumberQ[#], SetPrecision[#, 40], #] &, p]], body[p]]
+
 (* An object: `build` turns the settings into the association that it holds. *)
 members[_] = <||>;
 defineObject[symbol_, spec_, text_, build_] := (

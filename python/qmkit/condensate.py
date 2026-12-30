@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from ._check import positive
+from ._check import positive, scaled_product
 
 ZETA2 = math.pi**2 / 6
 ZETA3 = 1.2020569031595942
@@ -155,11 +155,16 @@ def slab_mode(height, coupling, density, k, profile="periodic", m=1.0, hbar=1.0)
     positive(height=height, density=density, m=m, hbar=hbar)
     if not all(map(math.isfinite, (height, coupling, density, k, m, hbar))) or coupling < 0:
         raise ValueError("slab_mode needs finite inputs and non-negative coupling")
-    overlap = (1.0 if profile == "periodic" else 1.5) / height
-    planar = coupling * overlap
-    mu = density * planar
-    speed = math.sqrt(mu / m)
-    omega = abs(k) * math.hypot(speed, hbar * k / (2 * m))
+    shape = 1.0 if profile == "periodic" else 1.5
+    overlap = shape / height
+    planar = scaled_product((shape, coupling), (height,))
+    interaction = (density, coupling, shape)
+    mu = scaled_product(interaction, (height,))
+    # Take the square root before applying the full scale, even if mu rounded to zero.
+    speed = scaled_product(interaction, (height, m), root=True)
+    sound = scaled_product((*interaction, k, k), (height, m), root=True)
+    recoil = scaled_product((hbar, k, k), (2, m))
+    omega = math.hypot(sound, recoil)
     if not all(map(math.isfinite, (overlap, planar, mu, speed, omega))):
         raise ValueError("slab_mode result is outside the finite range")
     return dict(overlap=overlap, planar=planar, mu=mu, speed=speed, omega=omega)

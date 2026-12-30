@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { load } from "../../rust/qmkit-wasm/js/qmkit_wasm.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const wasmPath = join(root, "rust", "target", "wasm32-unknown-unknown", "release", "qmkit_wasm.wasm");
@@ -18,11 +19,23 @@ const impls = {
   "qmkit.js": async () => import(pathToFileURL(join(root, "js", "qmkit.js")).href),
   wasm: async () => {
     if (!existsSync(wasmPath)) return null;
-    const { load } = await import(pathToFileURL(join(root, "rust", "qmkit-wasm", "js", "qmkit_wasm.js")).href);
     return load(readFileSync(wasmPath));
   },
 };
 const wanted = (process.env.QMKIT_JS ?? "qmkit.js,wasm").split(",");
+
+test("the loader rejects ABI 22 before exposing the slab and feedback operations", () => {
+  // (module (func (export "qmkit_abi_version") (result i32) i32.const 22))
+  const name = new TextEncoder().encode("qmkit_abi_version");
+  const previous = Uint8Array.of(
+    0, 97, 115, 109, 1, 0, 0, 0, // magic and version
+    1, 5, 1, 96, 0, 1, 127, // () → i32
+    3, 2, 1, 0, // one function
+    7, name.length + 4, 1, name.length, ...name, 0, 0,
+    10, 6, 1, 4, 0, 65, 22, 11,
+  );
+  assert.throws(() => load(previous), /ABI 22.*does not match this loader/);
+});
 
 // --- oracle ---------------------------------------------------------------------------------------------------------------
 function parseCsv(text) {
@@ -511,6 +524,21 @@ for (const name of wanted) {
     continue;
   }
   loaded[name] = qm;
+
+  test(`${name}: extreme masses keep representable mode frequencies and energies`, () => {
+    const relative = (x, target) => assert.ok(Math.abs(x / target - 1) < 2e-14, `${x} vs ${target}`);
+    const mode = qm.condensate.slabMode({ height: 1, coupling: 1e-200, density: 1, m: 1e200, k: 1e-100 });
+    relative(mode.speed, 1e-200);
+    relative(mode.omega, 1e-300);
+    const free = qm.condensate.slabMode({ height: 1, coupling: 0, density: 1, m: 1e308, k: 1e100, hbar: 1e210 });
+    relative(free.omega, 5e101);
+    const loop = { omega: 1e-100, gain: 1, bandwidth: 1, noise: 2e-200, m: 1e200 };
+    const r = qm.feedback.filteredMoments(loop);
+    relative(r.inferred, 1e-200);
+    relative(r.potential, 5e-201);
+    relative(r.kinetic, 0.5);
+    relative(qm.feedback.filteredMoments({ ...loop, gain: 1e-200, omega: 1e100 }).inferred, 1);
+  });
 
   test(`${name}: a planar mode and its energy under filtered feedback`, () => {
     const slab = { height: 2, coupling: 2, density: 1, k: 1 };

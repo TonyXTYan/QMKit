@@ -445,4 +445,11 @@ fn slab_sound_and_filtered_velocity() {
     assert!((q.total / q.inferred - 1.6).abs() < 1e-14);
     assert!(slab_mode(0.0, 1.0, 1.0, 0.0, AxialProfile::Sine, 1.0, 1.0).is_err());
     assert!(filtered_moments(a.omega, 0.5, f64::INFINITY, 1.0, 1.0).is_err());
+
+    let tiny = slab_mode(1., 1e-200, 1., 1e-100, AxialProfile::Periodic, 1e200, 1.).unwrap();
+    assert!((tiny.speed / 1e-200 - 1.).abs() < 2e-14);
+    assert!((tiny.omega / 1e-300 - 1.).abs() < 2e-14);
+    let r = filtered_moments(1e-100, 1., 1., 2e-200, 1e200).unwrap();
+    assert!((r.inferred / 1e-200 - 1.).abs() < 2e-14);
+    assert!((r.potential / 5e-201 - 1.).abs() < 2e-14);
 }

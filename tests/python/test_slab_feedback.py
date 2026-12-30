@@ -44,3 +44,30 @@ def test_slab_and_feedback_refuse_nonphysical_inputs(qm):
     for bad in (dict(omega=0), dict(gain=0), dict(bandwidth=-1), dict(noise=-1), dict(noise=math.nan), dict(m=math.inf)):
         with pytest.raises(ValueError):
             qm.feedback.filtered_moments(**{**loop, **bad})
+
+
+def test_slab_avoids_losing_a_representable_sound_or_recoil_frequency(qm):
+    slab = qm.condensate.slab_mode
+    # The squared speed and the intermediate product hbar*k may be out of range.
+    mode = slab(1, 1e-200, 1, 1e-100, m=1e200)
+    assert math.isclose(mode["speed"], 1e-200, rel_tol=2e-14)
+    assert math.isclose(mode["omega"], 1e-300, rel_tol=2e-14)
+    assert math.isclose(slab(1, 0, 1, 1e-100, hbar=1e-250, m=1e-200)["omega"], 5e-251, rel_tol=2e-14)
+    assert math.isclose(slab(1, 0, 1, 1e100, hbar=1e280, m=1e300)["omega"], 5e179, rel_tol=2e-14)
+    # Even if mu itself rounds to zero, mu/m may still set a measurable speed.
+    assert math.isclose(slab(1, 1e-200, 1e-200, 0, m=1e-200)["speed"], 1e-100, rel_tol=2e-14)
+
+
+def test_feedback_energies_do_not_depend_on_rounded_covariances(qm):
+    moments = qm.feedback.filtered_moments
+    r = moments(1e-100, 1, 1, 2e-200, m=1e200)
+    assert math.isclose(r["inferred"], 1e-200, rel_tol=2e-14)
+    assert math.isclose(r["potential"], 5e-201, rel_tol=2e-14)
+    # The displacement variance is below range but the velocity variance is one.
+    r = moments(1e200, 1e-200, 1, 2e-200, m=1e200)
+    assert math.isclose(r["vv"], 1, rel_tol=2e-14)
+    assert math.isclose(r["total"], 1e200, rel_tol=2e-14)
+    # Both contributions to vv round to zero before multiplication by the mass.
+    r = moments(1e-100, 1e-100, 1e-100, 2e-100, m=1e200)
+    assert math.isclose(r["kinetic"], 1e-200, rel_tol=2e-14)
+    assert math.isclose(r["total"], 1.5e-200, rel_tol=2e-14)

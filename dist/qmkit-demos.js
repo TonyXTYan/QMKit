@@ -43,6 +43,28 @@ const PI = Math.PI;
 const SQRT_2PI = Math.sqrt(2 * PI);
 
 // --- checks and helpers -----------------------------------------------------------------------------------------------
+// Short products of finite, non-negative factors. Keep powers of two separate
+// until after division and the optional square root, even for subnormal inputs.
+function scaledProduct(top, bottom = [], root = false) {
+  if (top.includes(0)) return 0;
+  let value = 1, power = 0;
+  for (const [factors, divide] of [[top, false], [bottom, true]]) {
+    for (const x of factors) {
+      const e = Math.max(-1022, Math.min(1023, Math.floor(Math.log2(x))));
+      const f = x / 2 ** e;
+      value = divide ? value / f : value * f;
+      power += divide ? -e : e;
+    }
+  }
+  if (root) {
+    if (power % 2) { value *= 2; power--; }
+    value = Math.sqrt(value);
+    power /= 2;
+  }
+  // Apply the normal part last so rounding to a subnormal happens just once.
+  const e = Math.max(-1022, Math.min(1023, power));
+  return value * 2 ** (power - e) * 2 ** e;
+}
 function positive(obj) {
   for (const [k, v] of Object.entries(obj)) {
     if (!(v > 0)) throw new RangeError(`${k} must be positive, got ${v}`);
@@ -3599,11 +3621,15 @@ const condensate = Object.freeze({
     if (!["periodic", "sine"].includes(profile)) throw new RangeError("profile must be periodic or sine");
     positive({ height, density, m, hbar });
     if (![height, coupling, density, k, m, hbar].every(Number.isFinite) || coupling < 0) throw new RangeError("slabMode needs finite inputs and non-negative coupling");
-    const overlap = (profile === "periodic" ? 1 : 1.5) / height;
-    const planar = coupling * overlap;
-    const mu = density * planar;
-    const speed = Math.sqrt(mu / m);
-    const omega = Math.abs(k) * Math.hypot(speed, hbar * k / (2 * m));
+    const shape = profile === "periodic" ? 1 : 1.5;
+    const overlap = shape / height;
+    const planar = scaledProduct([coupling, shape], [height]);
+    const interaction = [density, coupling, shape];
+    const mu = scaledProduct(interaction, [height]);
+    const speed = scaledProduct(interaction, [height, m], true);
+    const acoustic = scaledProduct([...interaction, Math.abs(k), Math.abs(k)], [height, m], true);
+    const recoil = scaledProduct([hbar, Math.abs(k), Math.abs(k)], [2, m]);
+    const omega = Math.hypot(acoustic, recoil);
     if (![overlap, planar, mu, speed, omega].every(Number.isFinite)) throw new RangeError("slabMode result is outside the finite range");
     return { overlap, planar, mu, speed, omega };
   },
@@ -5002,15 +5028,20 @@ const feedback = Object.freeze({
   filteredMoments({ omega, gain, bandwidth, noise, m = 1 }) {
     positive({ omega, gain, bandwidth, m });
     if (![omega, gain, bandwidth, noise, m].every(Number.isFinite) || noise < 0) throw new RangeError("filteredMoments needs finite inputs and non-negative noise");
-    const xx = gain * noise / 2;
-    const zz = bandwidth * noise / 2;
-    const vz = -gain * zz;
-    const spring = omega * (omega * xx);
-    const vv = spring - gain * vz;
-    const inferred = m * spring;
-    const potential = inferred / 2;
-    const kinetic = m * vv / 2;
-    const total = potential + kinetic;
+    const xx = scaledProduct([gain, noise, 0.5]);
+    const zz = scaledProduct([bandwidth, noise, 0.5]);
+    const vz = -scaledProduct([gain, bandwidth, noise, 0.5]);
+    // Scale the sum ω² + γB before forming it. An energy can be representable
+    // even when the corresponding variance rounds to zero.
+    const scale = Math.max(omega, Math.sqrt(gain) * Math.sqrt(bandwidth));
+    const a = (omega / scale) ** 2;
+    const b = scaledProduct([gain, bandwidth], [scale, scale]);
+    const base = [gain, noise, scale, scale];
+    const vv = scaledProduct([...base, a + b, 0.5]);
+    const inferred = scaledProduct([m, omega, omega, gain, noise, 0.5]);
+    const potential = scaledProduct([m, omega, omega, gain, noise, 0.25]);
+    const kinetic = scaledProduct([...base, m, a + b, 0.25]);
+    const total = scaledProduct([...base, m, 2 * a + b, 0.25]);
     if (![xx, zz, vz, vv, inferred, total].every(Number.isFinite)) throw new RangeError("filteredMoments result is outside the finite range");
     return { xx, xv: 0, xz: 0, vv, vz, zz, potential, kinetic, total, inferred };
   },
@@ -9086,7 +9117,7 @@ const m_rust_qmkit_wasm_js_qmkit_wasm_js = (() => {
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 22;
+const ABI = 23;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,

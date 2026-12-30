@@ -1,6 +1,6 @@
 //! A trapped Bose gas that condenses, and how it looks after a flight (spec/api.md, `condensate`).
 
-use crate::{bisect, invalid, positive, Result};
+use crate::{bisect, invalid, positive, scaled_product, Result};
 use std::f64::consts::PI;
 
 pub(crate) const ZETA2: f64 = PI * PI / 6.0;
@@ -282,14 +282,19 @@ pub fn slab_mode(
     {
         return invalid("slab_mode needs finite inputs and non-negative coupling");
     }
-    let overlap = match profile {
+    let shape = match profile {
         AxialProfile::Periodic => 1.0,
         AxialProfile::Sine => 1.5,
-    } / height;
-    let planar = coupling * overlap;
-    let mu = density * planar;
-    let speed = (mu / m).sqrt();
-    let omega = k.abs() * speed.hypot(hbar * k / (2.0 * m));
+    };
+    let overlap = shape / height;
+    let planar = scaled_product(&[coupling, shape], &[height], false);
+    let interaction = [density, coupling, shape];
+    let mu = scaled_product(&interaction, &[height], false);
+    let speed = scaled_product(&interaction, &[height, m], true);
+    let q = k.abs();
+    let acoustic = scaled_product(&[density, coupling, shape, q, q], &[height, m], true);
+    let recoil = scaled_product(&[hbar, q, q], &[2.0, m], false);
+    let omega = acoustic.hypot(recoil);
     if ![overlap, planar, mu, speed, omega]
         .iter()
         .all(|x| x.is_finite())

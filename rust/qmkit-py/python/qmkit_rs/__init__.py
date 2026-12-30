@@ -14,6 +14,10 @@ import numpy as np
 
 from . import _qmkit_rs
 
+_ABI = 23
+if _qmkit_rs.ABI_VERSION != _ABI:
+    raise ImportError(f"qmkit_rs: the extension (ABI {_qmkit_rs.ABI_VERSION}) does not match this wrapper (ABI {_ABI})")
+
 __version__ = _qmkit_rs.__version__
 __all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "cooling", "density", "eraser", "evolve1d", "evolve2d",
            "feedback", "fermi", "field", "fluid", "fock", "fourier", "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix",

@@ -1,6 +1,6 @@
 //! An oscillator whose position is watched all the time, and a force that answers (spec/api.md, `feedback`).
 
-use crate::{invalid, positive, Result};
+use crate::{invalid, positive, scaled_product, Result};
 
 fn number(name: &str, v: f64) -> Result<()> {
     if v.is_finite() {
@@ -351,15 +351,19 @@ pub fn filtered_moments(
     ] {
         number(name, value)?;
     }
-    let xx = gain * noise / 2.0;
-    let zz = bandwidth * noise / 2.0;
-    let vz = -gain * zz;
-    let spring = omega * (omega * xx);
-    let vv = spring - gain * vz;
-    let inferred = m * spring;
-    let potential = inferred / 2.0;
-    let kinetic = m * vv / 2.0;
-    let total = kinetic + potential;
+    let product = |xs: &[f64]| scaled_product(xs, &[], false);
+    let xx = product(&[gain, noise, 0.5]);
+    let zz = product(&[bandwidth, noise, 0.5]);
+    let vz = -product(&[gain, bandwidth, noise, 0.5]);
+    // Scale ω² + γB. Mass can bring a tiny variance back into range.
+    let scale = omega.max(gain.sqrt() * bandwidth.sqrt());
+    let a = (omega / scale).powi(2);
+    let b = scaled_product(&[gain, bandwidth], &[scale, scale], false);
+    let vv = product(&[gain, noise, scale, scale, a + b, 0.5]);
+    let inferred = product(&[m, omega, omega, gain, noise, 0.5]);
+    let potential = product(&[m, omega, omega, gain, noise, 0.25]);
+    let kinetic = product(&[gain, noise, scale, scale, m, a + b, 0.25]);
+    let total = product(&[gain, noise, scale, scale, m, 2.0 * a + b, 0.25]);
     if ![xx, zz, vz, vv, inferred, total]
         .iter()
         .all(|x| x.is_finite())

@@ -55,8 +55,8 @@ use qmkit_core::{
     spin, teleport, units, Error, Grid, Grid2D, Result, C64,
 };
 
-/// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 22;
+/// Bumped whenever an op is added or its meaning or layout changes.
+pub const ABI_VERSION: u32 = 23;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };

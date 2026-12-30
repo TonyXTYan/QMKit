@@ -5,11 +5,11 @@
 
 define[FeedbackFilteredMoments, {"omega", "gain", "bandwidth", "noise", "m" -> 1},
   "stationary second moments and energies for feedback against the derivative of a noisy filtered position.",
-  (positive[#, "omega", "gain", "bandwidth", "m"]; nonnegative[#, "noise"];
+  wideProducts[(positive[#, "omega", "gain", "bandwidth", "m"]; nonnegative[#, "noise"];
     With[{xx = #gain #noise/2, zz = #bandwidth #noise/2},
       With[{vv = (#omega^2 + #gain #bandwidth) xx, inferred = #m #omega^2 xx},
         <|"xx" -> xx, "xv" -> 0, "xz" -> 0, "vv" -> vv, "vz" -> -#gain zz, "zz" -> zz,
-          "potential" -> inferred/2, "kinetic" -> #m vv/2, "total" -> (inferred + #m vv)/2, "inferred" -> inferred|>]]) &]
+          "potential" -> inferred/2, "kinetic" -> #m vv/2, "total" -> (inferred + #m vv)/2, "inferred" -> inferred|>]]) &]]
 
 defineObject[FeedbackOscillator, {"strength", "efficiency" -> 1, "heating" -> 0, "omega" -> 1, "m" -> 1, "hbar" -> 1},
   "an oscillator whose position is measured all the time, by the jump Sqrt[strength] x: where its variances settle, its purity, and the floor that no force gets its energy below.",

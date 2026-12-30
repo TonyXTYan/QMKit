@@ -6,6 +6,7 @@ Needs both `qmkit` and `qmkit_rs`; skipped when either is missing, unless QMKIT_
 import importlib
 import math
 import os
+import runpy
 
 import numpy as np
 import pytest
@@ -23,6 +24,13 @@ def _load(name):
 @pytest.fixture(scope="module")
 def pair():
     return _load("qmkit"), _load("qmkit_rs")
+
+
+def test_rejects_stale_extension(pair, monkeypatch):
+    _, rs = pair
+    monkeypatch.setattr(rs._qmkit_rs, "ABI_VERSION", 22)
+    with pytest.raises(ImportError, match=r"ABI 22.*does not match this wrapper"):
+        runpy.run_path(rs.__file__, run_name="qmkit_rs._abi_check")
 
 
 def close(a, b, rtol=1e-12, atol=1e-13):

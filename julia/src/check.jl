@@ -49,3 +49,29 @@ function bisect(f, lo, hi)
     end
     return (lo + hi) / 2
 end
+
+"Multiply a few finite factors before applying their combined binary scale."
+function scaled_product(factors, divisors = (); root = false)
+    unit = one(first(factors))
+    # Keep arithmetic on dual numbers generic. frexp operates on floating-point values.
+    if !(unit isa AbstractFloat)
+        result = prod(factors) / foldl(*, divisors; init = unit)
+        return root ? sqrt(result) : result
+    end
+    mantissa, power = unit, 0
+    for x in factors
+        part, shift = frexp(x)
+        mantissa *= part
+        power += shift
+    end
+    for x in divisors
+        part, shift = frexp(x)
+        mantissa /= part
+        power -= shift
+    end
+    if root
+        mantissa = sqrt(isodd(power) ? 2 * mantissa : mantissa)
+        power = fld(power, 2)
+    end
+    return ldexp(mantissa, power)
+end
