@@ -13,6 +13,7 @@
 \tcSetDark{keep}
 \tcSetTransition{none}
 \tcDefineRegion{words}{8}{3.5}{152}{16}
+\tcDefineRegion{close}{8}{18}{152}{36}
 \newcommand\Name[2]{\Put[in=words,align=west,morph=name,morph by=symbols,morph time=0.7,from=#1,until=#1]{\color{tcInk}\fontsize{19}{22}\selectfont #2\strut}}
 \newcommand\Law[2]{\Put[in=words,align=east,morph=law,morph by=symbols,morph time=0.7,from=#1,until=#1]{\color{tcInk}\fontsize{15}{18}\selectfont $\displaystyle #2$}}
 \newcommand\Tag[4][center]{\Label[anchor=#1]{film}{#2}{\color{tcInk}\fontsize{#3}{#3}\selectfont #4}}
@@ -35,7 +36,7 @@
   \Name{5}{Entanglement}            \Law{5}{S = 2\sqrt2 > 2}
   \Name{6}{Quantum fields}          \Law{6}{E = \hbar\omega_k\left(n_k + \tfrac12\right)}
   \Name{7}{Gauge fields}            \Law{7}{\psi \to e^{i\chi}\psi,\quad A \to A + \nabla\chi}
-  \Name{8}{Quantum computing}       \Law{8}{P_k = \sin^2\left((2k+1)\theta\right)}
+  \Name{8}{Quantum computing}       \Law{8}{|j\rangle \to \tfrac{1}{\sqrt N}\textstyle\sum_k e^{2\pi ijk/N}|k\rangle}
 
   % LaTeX's own labels on points that the component reports, in the order in which they come
   \Tag{plus}{26}{$+$}
@@ -54,12 +55,12 @@
   \Tag[south]{photon}{14}{$\gamma$}
   \Tag[north]{u1}{12}{$\mathrm{U}(1)$: 1 photon}
   \Tag[north]{su2}{12}{$\mathrm{SU}(2)$: 3 $W$ fields}
-  \Tag[north]{su3}{12}{$\mathrm{SU}(3)$: 8 gluons}
-  \Tag{many}{13}{$2^8=256$ amplitudes}
-  \Tag{found}{13}{found in 12 steps}
-  \foreach \k in {0,...,7} {\Tag{h\k}{9}{$H$}}
+  \Tag[north]{su3}{12}{$\mathrm{SU}(3)$: 8 kinds of gluon}
+  \Tag[south]{many}{10}{12 qubits: $4096$ amplitudes}
+  \Tag{url}{15}{github.com/TonyXTYan/QMKit}
+  \foreach \k in {0,...,11} {\Tag{h\k}{6.5}{$H$}}
 
-  \Put[in=page,align=center,id=mark]{\color{tcInk}\fontsize{54}{60}\selectfont QMKit}
+  \Put[in=close,align=center,id=mark]{\color{tcInk}\fontsize{44}{50}\selectfont QMKit}
   \Play[step=9,delay=0.9,time=0.85]{Write}{mark}
 \end{tcslide}
 \end{document}

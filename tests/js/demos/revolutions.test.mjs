@@ -8,10 +8,13 @@ import { readFileSync } from "node:fs";
 import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
+import { cat } from "../../../demos/parts/cat-picture.js";
 import { TIMES, sceneAt } from "../../../examples/texcast/revolutions/film.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const sum = (list) => list.reduce((a, b) => a + b, 0);
+/** |⟨a|b⟩|² */
+const overlap = (a, b) => sum(Array.from(a.re, (v, i) => v * b.re[i] + a.im[i] * b.im[i])) ** 2 + sum(Array.from(a.re, (v, i) => v * b.im[i] - a.im[i] * b.re[i])) ** 2;
 
 test("1: the dots fall as the screen absorbs, the first of them no sooner than the wave is there", () => {
   const run = new film.Slits({ dots: 20000 }).fly();
@@ -97,12 +100,43 @@ test("6: the copy with its own phase at each place stays where the electron is, 
   assert.deepEqual(film.FIELDS, [["U(1)", 1], ["SU(2)", 3], ["SU(3)", 8]]);
 });
 
-test("7: twelve steps find one of 256", () => {
-  const { SEARCH } = film;
-  assert.equal(SEARCH.best, 12);
-  const angle = Math.asin(1 / 16);
-  for (let k = 0; k <= 12; k++) near(SEARCH.success(k), Math.sin((2 * k + 1) * angle) ** 2, 1e-14);
-  assert.ok(SEARCH.success(12) > 0.9999);
+test("7: the circuit is a Fourier transform of rows and columns, and the cat comes out of it", () => {
+  const it = new film.Hidden();
+  const { side, qubits, gates } = it;
+  assert.deepEqual([side, qubits, gates.length], [64, 12, 24]);
+  const [into, out] = [it.at(0), it.at(gates.length)];
+  // By the sum itself, first along the rows and then along the columns
+  const fourier = (re, im, step, jump) => {
+    const [a, b] = [new Float64Array(re.length), new Float64Array(re.length)];
+    for (let line = 0; line < side; line++) for (let k = 0; k < side; k++) for (let j = 0; j < side; j++) {
+      const [c, s] = [Math.cos((2 * Math.PI * j * k) / side) / 8, Math.sin((2 * Math.PI * j * k) / side) / 8];
+      const [from, to] = [line * jump + j * step, line * jump + k * step];
+      a[to] += re[from] * c - im[from] * s;
+      b[to] += re[from] * s + im[from] * c;
+    }
+    return [a, b];
+  };
+  const [a, b] = fourier(...fourier(into.re, into.im, 1, side), side, 1);
+  const drawn = cat(side);
+  for (let i = 0; i < a.length; i++) {
+    near(out.re[i], a[i], 1e-13);
+    near(out.im[i], b[i], 1e-13);
+    near(out.re[i], drawn.re[i], 1e-14);
+    near(out.im[i], drawn.im[i], 1e-14);
+  }
+  // The same transform as in QMKit's own order finding, on a comb: one half of the qubits, with the other half left at 0
+  const register = qm.shor.register({ period: 5, qubits: 6 });
+  const state = { re: new Float64Array(4096), im: new Float64Array(4096) };
+  const teeth = register.teeth(2);
+  for (let k = 0; k < teeth; k++) state.re[2 + 5 * k] = 1 / Math.sqrt(teeth);
+  const [re, im] = fourier(state.re, state.im, 1, side);
+  for (let k = 0; k < side; k++) near(re[k] ** 2 + im[k] ** 2, (({ re, im }) => re * re + im * im)(register.amplitude(k, { offset: 2 })), 1e-13);
+  // A share of a gate keeps the length, and joins onto the next one
+  for (const done of [0.5, 3.25, 11.9, 21.5, 23.99]) near(overlap(it.at(done), it.at(done)), 1, 1e-12);
+  for (let k = 1; k <= gates.length; k++) near(overlap(it.at(k - 1e-6), it.at(k)), 1, 1e-10, `gate ${k}`);
+  // Until the swaps the picture says little of the cat: how much of its state is there already
+  const share = (done) => overlap(it.at(done), drawn);
+  assert.ok(share(0) < 0.05 && share(21) < 0.2 && share(24) > 1 - 1e-12, `${share(0)} ${share(21)}`);
 });
 
 test("every moment of the film can be drawn, forwards and backwards, and the deck runs to its end", () => {

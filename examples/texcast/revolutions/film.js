@@ -38,10 +38,9 @@ const PATH = [
   [20.2, 0.45, 0.82, 22, 0, 0, 0, 0.18, 0],
   [21.2, 0, 1.54, 31, 0, 0, 0, 0.2, 0.25],
   [23.7, 0, 1.54, 32, 0, 0, 0, 0.2, 0.25],
-  [24.8, 0.42, 0.66, 38, 0, 0, 1.6, 0.2, 0.8],
-  [27.3, 0.78, 0.52, 36, 0, 0, 2.4, 0.2, 0.8],
-  [28.4, 0.9, 0.35, 30, 0, 0, 2.4, 0.16, 0],
-  [30.0, 0.95, 0.35, 30, 0, 0, 2.4, 0.16, 0],
+  [27.3, 0, 1.54, 32, 0, 0, 0, 0.2, 0.15],
+  [28.5, -0.24, 1.02, 33, 0, 0, 0, 0.34, 0],
+  [30.0, 0.16, 0.96, 32, 0, 0, 0, 0.34, 0],
 ];
 /** A smooth way through the points that stands still where two that follow each other are alike, and never overshoots. */
 const COURSE = (() => {
@@ -457,7 +456,7 @@ function fields(t, scene) {
   };
 }
 const [LEFT, RIGHT] = [-5.6, 5.6];
-const OUTER = [[-14.5, 5.6], [-14.5, -5.6], [14.5, 5.6], [14.5, -5.6]];
+const OUTER = [[-14.5, 1], [-14.5, -1], [14.5, 1], [14.5, -1]];
 /** A line of a force: its shape round a middle that bulges to one side by `off`. */
 function strand(kind, u, wave) {
   const pinch = min(1, 7 * u, 7 * (1 - u));
@@ -469,9 +468,14 @@ function strand(kind, u, wave) {
   const a = 2 * PI * 13 * u;
   return [0.36 * sin(a) * pinch, 0.36 * (1 - cos(a)) * pinch - 0.36];
 }
-const wireAt = (k) => (k - 3.5) * 1.8 + 1; // a little high, clear of the formula
+/** The wires of the 12 qubits, from the top: six for the row of a pixel and six for its column. */
+const wireAt = (q) => (5.5 - q) * 0.96 + 0.8 + (q < 6 ? 0.22 : -0.22);
+const WIRED = 24.15; // from here on the lines are wires
+/** Where the diagrams of each symmetry stand, one for each of its fields: the middle and half the height of each. */
+const HALVES = [5.6, 1.5, 0.5];
+const STANDS = physics.FIELDS.map(([, n], i) => Array.from({ length: n }, (_, k) => [i === 2 ? (k - 3.5) * 1.6 + 0.8 : i ? (k - 1) * 4.5 + 0.8 : 0, HALVES[i]]));
 function forces(t, scene) {
-  if (t < 19 || t > 26.4) return;
+  if (t < 19 || t >= WIRED) return;
   const electron = once("electron", () => new physics.Electron());
   const list = once("arrows", () => electron.arrows(4).filter(([, , a, b]) => hypot(a, b) > 0.12).sort((p, q) => p[0] - q[0]));
   const grow = twistAt(t);
@@ -489,49 +493,52 @@ function forces(t, scene) {
       const lift = 0.05;
       arrow(c, at(px - (vx / 2) * (1 - gather), py - (vy / 2) * (1 - gather), lift), at(px + vx * mix(0.5, 1, gather), py + vy * mix(0.5, 1, gather), lift), 0.34, seen * mix(0.9, 0.45, gather));
     });
-    // The diagram
-    const wires = ease(t, 23.3, 24.05); // JOIN: eight lines of a force straighten into the wires of eight qubits
-    const counts = physics.FIELDS.map(([, n]) => n);
-    const turns = [21, 22.15, 22.85];
-    for (const [i, [x, y]] of OUTER.entries()) {
-      const v = i < 2 ? LEFT : RIGHT;
-      const go = i < 2 ? ease(t, 20.75, 21.35) : ease(t, 21.3, 21.85);
-      const [a, b] = i < 2 ? [[x, y], [v, 0]] : [[v, 0], [x, y]];
-      const end = [mix(a[0], b[0], go), mix(a[1], b[1], go)];
-      if (go > 0) bright(c, [at(...a), at(...end)], 0.6, (1 - wires) * min(1, 4 * go));
-      const forward = i === 0 || i === 2; // the arrow of an antiparticle points back in time
-      if (go > 0.6) {
-        const m = [mix(a[0], b[0], 0.55), mix(a[1], b[1], 0.55)];
-        const way = forward ? 1 : -1;
-        tip(c, at(...m), at(m[0] + 0.1 * way * (b[0] - a[0]), m[1] + 0.1 * way * (b[1] - a[1])), 3.4, (1 - wires) * (go - 0.6) * 2.5);
+    // The diagrams. A symmetry with n fields has n of them, one under the other, and each exchanges one boson: they are kinds, and not n lines of one process
+    const wires = ease(t, 23.5, WIRED); // JOIN: the eight gluon lines straighten into the wires of eight of the qubits
+    const parts = [ease(t, 22.1, 22.5), ease(t, 22.8, 23.2)]; // one diagram becomes three, and three become eight
+    const step = parts[1] > 0 ? 2 : parts[0] > 0 ? 1 : 0;
+    const share = step ? parts[step - 1] : 1;
+    const rows = STANDS[step];
+    rows.forEach(([to, half], k) => {
+      const [from, was] = step ? STANDS[step - 1][floor((k * STANDS[step - 1].length) / rows.length)] : [to, half];
+      const [middle, high] = [mix(from, to, share), mix(was, half, share) * (1 - wires)];
+      const over = mix(step === 1 ? 0.45 : 0.6, 1, share); // copies that still lie on each other are not to shine
+      const slim = clamp(high / 5.6 + 0.62, 0, 1);
+      for (const [i, [x, up]] of OUTER.entries()) {
+        const v = i < 2 ? LEFT : RIGHT;
+        const go = i < 2 ? ease(t, 20.75, 21.35) : ease(t, 21.3, 21.85);
+        if (go <= 0) continue;
+        const level = mix(middle, wireAt(9 - k), wires);
+        const [far, near] = [[mix(x, i < 2 ? WIRE0 : WIRE1, wires), level + up * high], [mix(v, i < 2 ? WIRE0 : WIRE1, wires), level]];
+        const [a, b] = i < 2 ? [far, near] : [near, far];
+        const end = [mix(a[0], b[0], go), mix(a[1], b[1], go)];
+        bright(c, [at(...a), at(...end)], 0.6 * slim, (1 - wires) * over * min(1, 4 * go));
+        const forward = i === 0 || i === 2; // the arrow of an antiparticle points back in time
+        if (go > 0.6) {
+          const m = [mix(a[0], b[0], 0.55), mix(a[1], b[1], 0.55)];
+          const way = forward ? 1 : -1;
+          tip(c, at(...m), at(m[0] + 0.1 * way * (b[0] - a[0]), m[1] + 0.1 * way * (b[1] - a[1])), mix(1.9, 3.4, high / 5.6), (1 - wires) * over * (go - 0.6) * 2.5);
+        }
       }
-    }
-    counts.forEach((n, kind) => {
-      const comes = ease(t, turns[kind], turns[kind] + (kind ? 0.35 : 0.5));
-      const goes = kind < 2 ? ease(t, turns[kind + 1], turns[kind + 1] + 0.3) : 0;
-      const alpha = comes * (1 - goes) * (1 - ease(t, 24.35, 24.95));
-      if (alpha <= 0.004) return;
-      const open = kind ? mix(kind === 2 ? 0.5 : 0.25, 1, ease(t, turns[kind], turns[kind] + 0.55)) : 1;
-      for (let k = 0; k < n; k++) {
-        const off = (k - (n - 1) / 2) * (n > 3 ? 1.32 : 2.3) * open;
+      // Its boson, which changes from one kind into the next
+      for (const [kind, alpha] of step ? [[step - 1, 1 - share], [step, share]] : [[0, ease(t, 21, 21.5)]]) {
+        if (alpha <= 0.004) continue;
         const steps = kind === 1 ? 44 : 260;
         const points = Array.from({ length: steps + 1 }, (_, i) => {
           const u = i / steps;
           const [along, side] = strand(kind, u, wave);
-          const bulge = off * sin(PI * u) ** 0.75;
-          const x = mix(mix(LEFT, RIGHT, u) + along, mix(-15.5, 15.5, u) + 0, wires);
-          return at(x, mix(bulge + side * (1 - wires), wireAt(k), wires));
+          return at(mix(mix(LEFT, RIGHT, u) + along, mix(WIRE0, WIRE1, u), wires), mix(middle + side, wireAt(9 - k), wires));
         });
-        bright(c, points, mix(kind === 2 ? 0.45 : 0.6, 0.4, wires), alpha * 1);
+        bright(c, points, mix(kind === 2 ? 0.45 : 0.6, 0.4, wires), alpha * over);
+      }
+      for (const x of [LEFT, RIGHT]) {
+        const a = (x < 0 ? ease(t, 21.1, 21.4) : ease(t, 21.3, 21.6)) * (1 - ease(t, 23.5, 23.75)) * over;
+        shine(c, at(mix(x, x < 0 ? WIRE0 : WIRE1, wires), mix(middle, wireAt(9 - k), wires)), mix(1.6, 4.5, high / 5.6), 0.8 * a);
+        disc(c, at(mix(x, x < 0 ? WIRE0 : WIRE1, wires), mix(middle, wireAt(9 - k), wires)), mix(0.5, 0.95, high / 5.6), a);
       }
     });
-    for (const x of [LEFT, RIGHT]) {
-      const a = (x < 0 ? ease(t, 21.1, 21.4) : ease(t, 21.3, 21.6)) * (1 - ease(t, 23.3, 23.6));
-      shine(c, at(x, 0), 4.5, 0.8 * a);
-      disc(c, at(x, 0), 0.95, a);
-    }
   });
-  const names = there(t, 21.4, 21.7, 22, 22.25);
+  const names = there(t, 21.4, 21.7, 22.05, 22.2);
   scene.anchors.field = [1.4 * METRE + 3.6, -0.6 * METRE - 1.2, 0.2, there(t, 19.6, 19.9, 20.4, 20.65)];
   scene.anchors.e1 = [-14.9, 5.6, 0, names];
   scene.anchors.e2 = [-14.9, -5.6, 0, names];
@@ -539,64 +546,87 @@ function forces(t, scene) {
   scene.anchors.m2 = [14.9, -5.6, 0, names];
   scene.anchors.photon = [0, 1.7, 0, names];
   scene.anchors.u1 = [0, -2.6, 0, names];
-  scene.anchors.su2 = [0, -4.1, 0, there(t, 22.25, 22.5, 22.8, 23)];
-  scene.anchors.su3 = [0, -6.6, 0, there(t, 22.95, 23.2, 23.4, 23.65)];
+  scene.anchors.su2 = [0, -6.4, 0, there(t, 22.3, 22.5, 22.75, 22.9)];
+  scene.anchors.su3 = [0, -6.4, 0, there(t, 23, 23.2, 23.5, 23.7)];
 }
 
 // --- 7. quantum computing ------------------------------------------------------------------------------------------------------------------------------------------
-const SIDE = 16;
-const STEP = 1.15;
-const TOWER = 9.5;
+const COLUMN = 0.8;
+const gateAt = (k) => -14.6 + COLUMN * k;
+const [WIRE0, WIRE1] = [-15.5, 4.9];
+const PICTURE = { x: 10.9, y: 0.8, side: 10.4 };
+/** How many gates are through. The swaps, which bring the cat out, take longer. */
+const through = (t, turns) => (t < 26.3 ? (turns * clamp(t - 24.5, 0, 1.8)) / 1.8 : turns + (3 * clamp(t - 26.3, 0, 0.8)) / 0.8);
 function computing(t, scene) {
-  if (t < 23.7) return;
-  const { SEARCH, MARKED } = physics;
-  // Gates that put every qubit into 0 and 1 at once
-  scene.paint.push((c, stage) => {
-    for (let k = 0; k < 8; k++) {
-      const a = there(t, 23.95 + 0.03 * k, 24.2 + 0.03 * k, 24.75, 25.05);
-      if (a <= 0) continue;
-      const s = 0.72;
-      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([p, q]) => stage.at(-12.4 + s * p, wireAt(k) + s * q));
-      c.beginPath();
-      corners.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
-      c.fillStyle = `rgba(0,0,0,${a})`;
-      c.fill();
-      line(c, corners, 0.45, a);
+  if (t < 23.6) return;
+  const hidden = once("hidden", () => new physics.Hidden());
+  const { gates, turns, qubits, side } = hidden;
+  const done = through(t, turns);
+  const now = gateAt(done - 0.5);
+  const off = 1 - ease(t, 27.3, 27.8);
+  const comes = (k) => ease(t, 23.95 + 0.018 * k, 24.2 + 0.018 * k);
+  const wake = ease(t, 24.2, 24.5);
+  if (off > 0) scene.paint.push((c, stage) => {
+    const at = (x, y) => stage.at(x, y);
+    for (let q = 0; q < qubits; q++) {
+      const y = wireAt(q);
+      const joined = q > 1 && q < 10; // these eight were gluon lines
+      if (joined && t < WIRED) continue;
+      const end = joined ? WIRE1 : mix(WIRE0, WIRE1, ease(t, 23.7, 24.3));
+      const head = clamp(now, WIRE0, WIRE1);
+      bright(c, [at(WIRE0, y), at(end, y)], 0.4, off * mix(1, 0.32, wake));
+      if (t > 24.5) bright(c, [at(WIRE0, y), at(head, y)], 0.4, 0.75 * off);
     }
+    gates.forEach(([kind, a, b], k) => {
+      const lit = off * comes(k) * mix(0.42, 1, clamp(done - k + 0.3));
+      const x = gateAt(k);
+      if (lit > 0.004) for (const start of [0, qubits / 2]) {
+        const y = wireAt(start + a);
+        if (kind === "H") {
+          const s = 0.36;
+          const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([p, q]) => at(x + s * p, y + s * q));
+          c.beginPath();
+          corners.forEach(([p, q], i) => c[i ? "lineTo" : "moveTo"](p, q));
+          c.fillStyle = `rgba(0,0,0,${comes(k) * off})`;
+          c.fill();
+          line(c, corners, 0.32, lit);
+          continue;
+        }
+        const y1 = wireAt(start + b);
+        line(c, [at(x, y), at(x, y1)], 0.32, lit);
+        for (const v of [y, y1]) {
+          if (kind === "phase") disc(c, at(x, v), 0.62, lit);
+          else for (const s of [-1, 1]) line(c, [at(x - 0.2, v - 0.2 * s), at(x + 0.2, v + 0.2 * s)], 0.42, lit);
+        }
+      }
+    });
+    const run = there(t, 24.45, 24.6, 27.05, 27.25);
+    if (run > 0) for (let q = 0; q < qubits; q++) shine(c, at(clamp(now, WIRE0, WIRE1), wireAt(q)), 2.6, 0.9 * run);
   });
-  for (let k = 0; k < 8; k++) scene.anchors[`h${k}`] = [-12.4, wireAt(k), 0, there(t, 24 + 0.03 * k, 24.25 + 0.03 * k, 24.7, 24.95)];
-  const u = clamp((t - 25.15) / 2);
-  const steps = SEARCH.best * (0.55 * u + 0.45 * u * u);
-  const { marked, rest } = SEARCH.amplitudes(steps);
-  const out = 1 - ease(t, 27.45, 27.85);
-  const fall = 1 - ease(t, 27.6, 28.25); // JOIN: the answer shrinks to the dot that the film began with
-  for (let i = 0; i < SIDE * SIDE; i++) {
-    const [x, y] = [((i % SIDE) - 7.5) * STEP, (7.5 - floor(i / SIDE)) * STEP];
-    const up = ease(t, 24.35 + 0.03 * (hypot(x, y) / STEP), 24.85 + 0.03 * (hypot(x, y) / STEP));
-    if (up <= 0) continue;
-    const own = i === MARKED;
-    const z = own ? marked : rest;
-    const size = hypot(z.re, z.im);
-    const light = own ? 1.12 * min(1, 3 * fall) : out;
-    if (light <= 0.004) continue;
-    const w = 0.4 * STEP * (own ? mix(0.25, 1, fall) : 1);
-    scene.boxes.push([x, y, w, w, max(TOWER * size * up * (own ? fall : 1), 0.03), z.re / size, z.im / size, light * mix(0.24, 1, clamp(size * 3.2))]);
+  gates.forEach(([kind, a], k) => {
+    if (kind === "H") for (const start of [0, qubits / 2]) scene.anchors[`h${start + a}`] = [gateAt(k), wireAt(start + a), 0, off * comes(k) * mix(0.5, 1, clamp(done - k + 0.3))];
+  });
+  // The state, a column for each of its 4,096 amplitudes: as high as |ψ|, and as bright. JOIN: it then goes to the middle, over the name
+  const shown = ease(t, 24.15, 24.55);
+  const { re, im } = hidden.at(done);
+  const go = ease(t, 27.35, 28.35);
+  const cell = PICTURE.side / side;
+  const [x0, y0] = [mix(PICTURE.x, 0, go) - PICTURE.side / 2, mix(PICTURE.y, 0, go) + PICTURE.side / 2];
+  if (shown > 0) for (let i = 0; i < side * side; i++) {
+    const size = side * hypot(re[i], im[i]); // 1 if all were alike
+    const light = shown * min(size / 1.45, 1.1);
+    if (light < 0.03) continue;
+    const half = 0.5 * cell * mix(0.9, 1, go);
+    scene.boxes.push([x0 + ((i % side) + 0.5) * cell, y0 - (floor(i / side) + 0.5) * cell, half, half, mix(0.35, 0.6, go) * min(size, 1.6), (side * re[i]) / size, (side * im[i]) / size, light]);
   }
-  scene.flat.many = [129, 13, there(t, 24.9, 25.2, 26.5, 26.75)];
-  scene.flat.found = [129, 13, there(t, 26.85, 27.1, 27.5, 27.8)];
-  const [mx, my] = [((MARKED % SIDE) - 7.5) * STEP, (7.5 - floor(MARKED / SIDE)) * STEP];
-  scene.paint.push((c, stage) => {
-    const a = ease(t, 27.75, 28.2) * (1 - ease(t, 28.9, 29.6));
-    const [x, y] = stage.at(mx, my, TOWER * fall);
-    const go = ease(t, 28, 28.6);
-    shine(c, [mix(x, WIDE / 2, go), mix(y, 34, go)], mix(9, 30, go), a * mix(1, 0.28, go));
-  });
+  scene.anchors.many = [PICTURE.x, PICTURE.y + PICTURE.side / 2 + 0.6, 0, there(t, 24.3, 24.6, 27.1, 27.4)];
+  scene.flat.url = [WIDE / 2, 77, ease(t, 28.65, 29.1)];
 }
 
 // --- all of it ----------------------------------------------------------------------------------------------------------------------------------------------------------
 const SCENES = [slits, together, measured, entangled, fields, forces, computing];
 /** The points that the deck puts its labels on. One that is not there yet is not seen. */
-const LABELS = "plus ring0 ring1 low high local quantum region field e1 e2 m1 m2 photon u1 su2 su3 many found h0 h1 h2 h3 h4 h5 h6 h7".split(" ");
+const LABELS = "plus ring0 ring1 low high local quantum region field e1 e2 m1 m2 photon u1 su2 su3 many url h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11".split(" ");
 /** What there is to draw at a second of the film. */
 export function sceneAt(t, keep = {}) {
   const scene = { keep, points: [], boxes: [], glass: [], paint: [], anchors: {}, flat: {}, sheet: null, ...lookAt(t) };

@@ -11,17 +11,20 @@ what has no phase is grey or white.
 | **Entanglement** | Pairs of spins, two dials, and $S$ as 10,000 pairs are counted | the run of the [Bell test lab](https://tonyxtyan.github.io/QMKit/demo/bell/), `bell` | $S = 2.79 \pm 0.03$. The line starts at the 100th pair, and the shade is one standard error |
 | **Quantum fields** | A sheet that is never still, and two ripples that leave its middle | `field.scalar`, turning every wave at its own ω | See below |
 | **Gauge fields** | An electron's phases are turned by a different angle at each place. A field $A = \nabla\chi$ makes up for it, and its ripple is the photon of a Feynman diagram | the electron, its copy and $A$ of the [Symmetry lab](https://tonyxtyan.github.io/QMKit/demo/symmetry/), and [`js/gauge.js`](../../../js/gauge.js) for how many fields a symmetry asks for: 1, 3 and 8 | The copy's \|ψ\|² stays on the electron's to 1 part in 10¹² |
-| **Quantum computing** | 256 amplitudes, of which one grows | `grover.search`, the search of the [Grover lab](https://tonyxtyan.github.io/QMKit/demo/grover/), between whole steps too | 12 steps find 1 of 256 with 99.99% |
+| **Quantum computing** | A circuit of 12 qubits, and beside it its state, which ends as a cat | a quantum Fourier transform on the cat of the [Teleportation lab](https://tonyxtyan.github.io/QMKit/demo/teleportation/), gate by gate: 6 Hadamard gates, 15 controlled phases and 3 swaps on each half of the qubits | The 4,096 amplitudes are the pixels. What goes in is the cat with the transform undone, and the last swaps bring it out exactly. The gates are in `physics.js`, checked against the sum itself and against `shor.register` |
 
 [`revolutions.test.mjs`](../../../tests/js/demos/revolutions.test.mjs) checks all of these.
 
 ## What is a picture only
 
 - **The ways from one scene to the next.** Dots that leave the screen and gather into rings, lights that run together into the source of pairs, a beam that becomes a field, arrows that line up into a photon, gluon lines that
-  straighten into the wires of qubits, and the last column that shrinks to a dot are no physics. In [`film.js`](film.js) they are marked `JOIN`.
-- **The Feynman diagrams** are drawn and not computed here. The first one is e⁻e⁺ → γ → μ⁻μ⁺. The next two have no names on their outer lines, since those stand for whatever carries that charge. That a photon is a ripple of $A$ is the
+  straighten into the wires of eight of the qubits, and the cat that moves over the name are no physics. In [`film.js`](film.js) they are marked `JOIN`.
+- **The Feynman diagrams** are drawn and not computed here. The first one is e⁻e⁺ → γ → μ⁻μ⁺. SU(2) then has three of them and SU(3) eight, one for each field, and
+  each exchanges one boson: they are kinds of the same process, and not a process with eight gluons. Their outer lines have no names, since those stand for whatever carries that charge. That a photon is a ripple of $A$ is the
   idea behind the picture. The $A$ on the sheet itself has no strength: it only makes up for the turned phases, and pushes nothing.
 - **Tidying up** the 45 atoms, which only makes the two kinds easy to compare.
+- **Seeing the state.** No single run shows the cat. A look at the 12 qubits finds one pixel, with the chance |ψ|², and the colours, which are phases, never show. The film draws the amplitudes themselves, each as a column as high as |ψ|, and
+  the brightest stop at 1.6 times the root mean square.
 - **Speeds.** Each scene has a clock of its own, chosen for the eye.
 
 ## The sheet

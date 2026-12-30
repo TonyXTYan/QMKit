@@ -7,6 +7,7 @@ import * as qm from "../../../js/qmkit.js";
 import { representation } from "../../../js/gauge.js";
 import { randomFrom } from "../../../demos/kit/run.js";
 import { BELL, BellRun, DoubleSlit, SCREEN, SLITS, sampleRow } from "../../../demos/parts/sim.js";
+import { cat } from "../../../demos/parts/cat-picture.js";
 import { N as POINTS, Phases, SIZE as BOWL, at as pointAt } from "../../../demos/parts/phase-field.js";
 
 const { PI, abs, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Math;
@@ -233,7 +234,73 @@ export class Electron {
 /** How many fields a symmetry calls for: as many as its group has directions. */
 export const FIELDS = [["U(1)", 1], ...["SU(2)", "SU(3)"].map((name) => [name, Number(representation(name, "adj").dim)])];
 
-// --- 7. a search with 8 qubits -----------------------------------------------------------------------------------------------------------------------------------------
-export const QUBITS = 8;
-export const SEARCH = qm.grover.search({ items: 2 ** QUBITS });
-export const MARKED = 0b10011010; // the item that is looked for: any would do
+// --- 7. a Fourier transform on 12 qubits, which finds a cat ----------------------------------------------------------------------------------------------------------------
+/**
+ * The cat of the Teleportation lab, a state of 12 qubits with an amplitude for each of 64 by 64 pixels, comes out of a quantum Fourier transform. So what goes in is the
+ * cat with the transform undone. Six qubits hold a pixel's row and six its column, and each half has a transform of its own: 6 Hadamard gates, 15 turns of a phase that two
+ * qubits control, and 3 swaps. Every gate runs as a steady turn, so there is a state at every moment and not only between gates.
+ */
+export class Hidden {
+  constructor(side = 64) {
+    const half = Math.log2(side);
+    this.side = side;
+    this.qubits = 2 * half;
+    /** The gates of one half, one after the other, as [kind, qubit, other qubit, angle]. The other half has the same at the same time. */
+    this.gates = [];
+    for (let q = 0; q < half; q++) {
+      this.gates.push(["H", q]);
+      for (let p = q + 1; p < half; p++) this.gates.push(["phase", q, p, PI / 2 ** (p - q)]);
+    }
+    this.turns = this.gates.length;
+    for (let q = 0; q < half >> 1; q++) this.gates.push(["swap", q, half - 1 - q]);
+    this.cat = cat(side);
+    // Back from the cat to what went in, and then forwards, with the state before every gate
+    let state = copy(this.cat);
+    for (const gate of this.gates.toReversed()) this.#turn(state, gate, -1);
+    this.before = [];
+    for (const gate of this.gates) {
+      this.before.push(copy(state));
+      this.#turn(state, gate, 1);
+    }
+    this.before.push(state);
+  }
+  /** Does the share `s` of a gate to both halves. H and swap have the eigenvalues 1 and −1, so their share is e^{iπs/2} (cos(πs/2) − i sin(πs/2) G). */
+  #turn({ re, im }, [kind, q, p, angle], s) {
+    const half = this.qubits / 2;
+    const [c, d] = [cos((PI * s) / 2), sin((PI * s) / 2)];
+    const [pr, pi] = [c * c, c * d]; // e^{iπs/2} cos(πs/2)
+    const [mr, mi] = [d * d, -c * d]; // −i e^{iπs/2} sin(πs/2)
+    const mixed = (i, j, h) => {
+      const [a, b, e, f] = [re[i], im[i], re[j], im[j]];
+      // G is H, or the X that swaps two amplitudes
+      const [ga, gb, ge, gf] = h ? [(a + e) * Math.SQRT1_2, (b + f) * Math.SQRT1_2, (a - e) * Math.SQRT1_2, (b - f) * Math.SQRT1_2] : [e, f, a, b];
+      re[i] = pr * a - pi * b + mr * ga - mi * gb;
+      im[i] = pr * b + pi * a + mr * gb + mi * ga;
+      re[j] = pr * e - pi * f + mr * ge - mi * gf;
+      im[j] = pr * f + pi * e + mr * gf + mi * ge;
+    };
+    for (const start of [0, half]) {
+      const one = 1 << (this.qubits - 1 - start - q);
+      const two = p === undefined ? 0 : 1 << (this.qubits - 1 - start - p);
+      for (let i = 0; i < re.length; i++) {
+        if (kind === "H") {
+          if (!(i & one)) mixed(i, i | one, true);
+        } else if (kind === "swap") {
+          if (i & one && !(i & two)) mixed(i, i ^ one ^ two, false);
+        } else if (i & one && i & two) {
+          const [x, y] = [cos(s * angle), sin(s * angle)];
+          [re[i], im[i]] = [re[i] * x - im[i] * y, re[i] * y + im[i] * x];
+        }
+      }
+    }
+  }
+  /** The state once `done` gates of each half are through. A share of a gate is a share of its turn. */
+  at(done) {
+    const k = min(max(floor(done), 0), this.gates.length);
+    if (k === this.gates.length || done <= k) return this.before[k];
+    const state = copy(this.before[k]);
+    this.#turn(state, this.gates[k], done - k);
+    return state;
+  }
+}
+const copy = ({ re, im }) => ({ re: Float64Array.from(re), im: Float64Array.from(im) });
