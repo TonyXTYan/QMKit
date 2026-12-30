@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
-import { LABS, MOMENTS, NAMES, RESTS, SHOWS, entrance, jumps, placeOf, secondOf, stepAt } from "../../../examples/texcast/revolutions/sandbox.js";
+import { LABS, MOMENTS, NAMES, RESTS, SHOWS, attended, entrance, jumps, placeOf, secondOf, stepAt } from "../../../examples/texcast/revolutions/sandbox.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
 import { camera } from "../../../demos/kit/surface.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
@@ -599,4 +599,16 @@ test("the sliders stand where they leave the larger picture", () => {
   const own = [...deck.matchAll(/^ .*?\\Knob\{(\d)\}/gm)].map((it) => it[1]);
   for (const step of new Set(own)) assert.ok(own.filter((it) => it === step).length <= 2, `step ${step}`);
   assert.equal(new Set(own).size, RESTS.length - 1);
+});
+
+test("the film has its buttons wherever people look at it, whatever they chose for TeXCast's own", () => {
+  const bar = { deck: ["motion", "explore"], list: ["motion", "explore"] };
+  const site = "https://tonyxtyan.github.io/QMKit/revolutions/?t=9.08";
+  assert.equal(attended(bar, site, true), true);
+  assert.equal(attended({ ...bar, list: [] }, site, true), true, "a choice of no buttons, kept in the browser from another deck on the site");
+  assert.equal(attended({ ...bar, list: [] }, "file:///deck/revolutions.html"), true);
+  assert.equal(attended(bar, undefined), true);
+  assert.equal(attended({ ...bar, list: [] }, "http://localhost:4000/revolutions.html?dark=off&controls=none#revolutions.2"), false, "TeXCast films it");
+  assert.equal(attended({ deck: [], list: [] }, "file:///deck/revolutions.html"), false, "the deck itself asks for none");
+  assert.equal(attended(undefined, site), false, "a still or a PDF");
 });
