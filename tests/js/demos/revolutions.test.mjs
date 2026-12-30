@@ -14,6 +14,7 @@ import { cat } from "../../../demos/parts/cat-picture.js";
 import { cat as cat3 } from "../../../examples/texcast/revolutions/hydrogen-cat.js";
 import { Pace, QUALITIES, startAt } from "../../../examples/texcast/revolutions/pace.js";
 import { BEST } from "../../../examples/texcast/revolutions/stage.js";
+import { Newest } from "../../../examples/texcast/revolutions/ready.js";
 import { rowsFrom } from "../../../js/fluid-rust.js";
 import { OWN, TIMES, levelsAt, sceneAt } from "../../../examples/texcast/revolutions/film.js";
 
@@ -278,6 +279,57 @@ test("what another thread worked out is what this one would have, and the passes
   const quick = new film.Slits({ dots: 50, rows: await rowsFrom(readFileSync(wasm)) }).fly();
   assert.deepEqual(quick.dots, usual.dots);
   for (const share of [0.3, 1]) quick.wave(share).data.forEach((v, q) => near(v, usual.wave(share).data[q], 1e-7));
+});
+
+test("the sum on the grid is that of the states one by one, with an odd number of levels too", () => {
+  for (const levels of [1, 2, 5, 9]) {
+    const atom = new film.HydrogenCat({ levels, radial: 40 });
+    const [nr, nt, np] = atom.n;
+    const psi = atom.sum(levels - 0.3, 70);
+    const by = atom.mixture(levels - 0.3, 70);
+    const states = atom.amplitudes.flatMap((a, i) => atom.radial[i].flatMap((R, l) => Array.from({ length: 2 * l + 1 }, (_, m) => ({ c: [a[2 * (l * l + m)], a[2 * (l * l + m) + 1]], R, P: atom.polar[l * l + m], m: m - l, by: by[i] }))));
+    for (const i of [3, 17, 30]) for (const j of [0, 1, nt - 2]) for (let k = 0; k < np; k++) {
+      let [re, im] = [0, 0];
+      for (const { c, R, P, m, by: [u, v] } of states) {
+        const angle = (2 * Math.PI * m * k) / np;
+        const [x, y] = [u * Math.cos(angle) - v * Math.sin(angle), u * Math.sin(angle) + v * Math.cos(angle)];
+        re += R[i] * P[j] * (c[0] * x - c[1] * y);
+        im += R[i] * P[j] * (c[0] * y + c[1] * x);
+      }
+      const q = 2 * ((i * nt + j) * np + k);
+      near(psi[q], re, 2e-6, `${levels} levels at ${[i, j, k]}:`);
+      near(psi[q + 1], im, 2e-6, `${levels} levels at ${[i, j, k]}:`);
+    }
+    assert.equal(psi.length, 2 * nr * nt * np);
+  }
+});
+
+test("only what a slider asked for last counts, in whatever order the answers come", async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const newest = new Newest(5);
+  const [put, made, open] = [[], [], {}];
+  const ask = (key) => newest.ask("slits", key, () => {
+    made.push(key);
+    return new Promise((done) => (open[key] = done));
+  }, (it) => put.push(it));
+  ask("old");
+  await wait(20);
+  ask("old"); // while it is being worked out
+  ask("new");
+  ask("new");
+  await wait(20);
+  assert.deepEqual(made, ["old", "new"]);
+  open.new("new wave");
+  await wait(1);
+  open.old("old wave");
+  await wait(1);
+  assert.deepEqual(put, ["new wave"]);
+  ask("skipped");
+  ask("third"); // before the slider rested
+  await wait(20);
+  open.third("third wave");
+  await wait(1);
+  assert.deepEqual([made.slice(2), put.slice(1)], [["third"], ["third wave"]]);
 });
 
 test("the picture gets coarser where frames are late, finer where there is time, and a slow computer gets the video", () => {

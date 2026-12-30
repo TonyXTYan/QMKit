@@ -5,7 +5,7 @@ import { phaseColour } from "../../../demos/kit/colour.js";
 import { startAt, Pace, QUALITIES } from "./pace.js";
 import * as physics from "./physics.js";
 import { CAT, inWorld } from "./places.js";
-import { looksOf, make } from "./ready.js";
+import { Newest, looksOf, make } from "./ready.js";
 import { sandbox } from "./sandbox.js";
 import { Stage, WIDE } from "./stage.js";
 
@@ -163,7 +163,7 @@ function changed(name, own, key, make, scene = null, later = make) {
   const has = other.get(name);
   if (has?.key === key) return has.it;
   if (scene?.keep.later) {
-    scene.keep.later(name, key, async () => other.set(name, { key, it: await later() }));
+    scene.keep.later(name, key, later, (it) => other.set(name, { key, it }));
     return has?.it ?? known.get(name) ?? once(name, make);
   }
   other.set(name, { key, it: make() });
@@ -779,18 +779,14 @@ export const component = {
       return quick || patient;
     };
     // In a live deck: the bar, a wait for what takes long, and at the end the cat that goes on
-    const resting = {};
+    const newest = new Newest();
     const start = setTimeout(() => {
       const { deck } = globalThis.TeXCast ?? {};
       if (!live || !deck) return;
-      keep.later = (name, key, make) => {
-        clearTimeout(resting[name]?.timer);
-        const mine = (resting[name] = { key });
-        mine.timer = setTimeout(async () => {
-          await make();
-          if (resting[name] === mine) draw(last);
-        }, 260);
-      };
+      keep.later = (name, key, make, put) => newest.ask(name, key, make, (it) => {
+        put(it);
+        draw(last);
+      });
       bar = sandbox({ deck, now: () => Number(last.time) || 0, prepare, film: given.film && String(given.film), able: stage !== null });
       let was = performance.now();
       const on = (now) => {
@@ -828,7 +824,7 @@ export const component = {
       destroy() {
         clearTimeout(start);
         cancelAnimationFrame(ticking);
-        Object.values(resting).forEach(({ timer }) => clearTimeout(timer));
+        newest.stop();
         bar?.destroy();
         seen.disconnect();
         stage?.destroy();

@@ -89,3 +89,35 @@ export async function make(name, given = {}) {
   }
   return MADE[name](known, given);
 }
+
+/**
+ * Work for a slider: it starts once the slider rests, and only what was asked for last counts. An older answer that comes later is dropped, and asking for the same thing twice is asking
+ * once.
+ */
+export class Newest {
+  #asked = new Map();
+  constructor(rest = 260) {
+    this.rest = rest; // ms
+  }
+  /** `make` gives the answer to `key`, or a promise of it, and `put` takes it. */
+  ask(name, key, make, put) {
+    const before = this.#asked.get(name);
+    if (before?.key === key) return;
+    clearTimeout(before?.timer);
+    const mine = { key };
+    this.#asked.set(name, mine);
+    const last = () => this.#asked.get(name) === mine;
+    mine.timer = setTimeout(async () => {
+      try {
+        const it = await make();
+        if (last()) put(it);
+      } finally {
+        if (last()) this.#asked.delete(name);
+      }
+    }, this.rest);
+  }
+  stop() {
+    for (const { timer } of this.#asked.values()) clearTimeout(timer);
+    this.#asked.clear();
+  }
+}
