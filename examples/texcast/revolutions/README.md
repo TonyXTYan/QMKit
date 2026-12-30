@@ -61,7 +61,7 @@ values. At the end the cat goes on back and forth.
 at which its sliders show most, such as the middle of the slits' interference and not the empty screen after it. A slider that is moved at a second at which it would change little or nothing
 takes the film to that moment too. *Reset* takes the sliders back and leaves the film where it stands.
 
-The panel stands beside the picture, or under it in a tall window, so it covers nothing.
+The panel stands beside the picture or under it, wherever it leaves the larger picture in that window, so it covers nothing. It takes the same room in every scene, and **‹** and **›** stay where they are from one scene to the next.
 
 | Scene | What can be changed |
 |---|---|
