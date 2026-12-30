@@ -56,7 +56,8 @@ export const secondOf = (step, playing) => (playing ? RESTS[step - 2] + 0.02 : M
  */
 export function jumps(video, file, { get = fetch, urls = URL } = {}) {
   let target = null; // where to, until the video is there
-  let fetching = null;
+  let busy = false; // on the way there. One run does all the jumps that are asked for meanwhile
+  let going = null;
   let whole = null; // the address of the fetched file
   let gone = false;
   const reach = () => (video.seekable.length ? video.seekable.end(video.seekable.length - 1) : 0);
@@ -77,19 +78,29 @@ export function jumps(video, file, { get = fetch, urls = URL } = {}) {
     await there;
     if (on && !gone) video.play().catch(() => {});
   };
+  const go = async () => {
+    busy = true;
+    try {
+      while (target !== null && !gone) {
+        if (!video.readyState) await known();
+        else if (!whole && reach() < Math.min(target, video.duration) - 0.1) await load();
+        else {
+          video.currentTime = Math.min(target, video.duration);
+          target = null;
+        }
+      }
+    } catch {
+      target = null; // it stays where it is, and the next jump may try again
+    } finally {
+      busy = false;
+    }
+  };
   return {
     at: () => target ?? video.currentTime,
-    async to(time) {
+    to(time) {
       target = time;
-      try {
-        if (!video.readyState && !fetching) await known();
-        if (!whole && reach() < Math.min(time, video.duration || Infinity) - 0.1) fetching ??= load();
-        await fetching;
-        if (!gone && target !== null) video.currentTime = Math.min(target, video.duration || 0);
-      } catch {
-        fetching = null; // it stays where it is, and the next jump may try again
-      }
-      target = null;
+      if (!busy) going = go();
+      return going;
     },
     stop() {
       gone = true;

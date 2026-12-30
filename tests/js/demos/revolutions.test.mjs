@@ -560,6 +560,16 @@ test("two quick jumps in a video from a server that cannot jump fetch it once, a
   d.waiting[2].arrive();
   await again;
   assert.equal(d.video.currentTime, 15);
+  // The first can be reached at once and the next one can't, or the other way round
+  for (const [one, other, fetched] of [[2.6, 7.7, 1], [7.7, 2.6, 1]]) {
+    const g = start();
+    g.video.end = 4;
+    const mixed = [g.jump.to(one), g.jump.to(other)];
+    assert.equal(g.jump.at(), other);
+    g.waiting.forEach((it) => it.arrive());
+    await Promise.all(mixed);
+    assert.deepEqual([g.video.currentTime, g.jump.at(), g.seen.fetched], [other, other, fetched]);
+  }
   // Before its length is known nobody can tell what the server can do, so nothing is fetched until then
   const f = start();
   f.video.readyState = 0;
