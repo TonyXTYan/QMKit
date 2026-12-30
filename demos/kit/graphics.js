@@ -35,6 +35,11 @@ export function remembered(kit, demo) {
   return { quality: choice, known: LEVELS.includes(found?.level) ? found : { level: guess } };
 }
 
+const WHY = {
+  one: "No graphics setting here: every level is the same for this lab on this screen.",
+  sums: "No graphics setting here: the calculation is the slow part of this lab, and not the drawing.",
+  tried: "No graphics setting here: a simpler picture didn't make this lab any faster.",
+};
 /** Keeps what `view` finds, follows a choice on another page of the browser, and gives the menu of the page what it needs: `window.labGraphics`, see view.js in tools/pages. */
 export function keep(kit, view) {
   view.on("quality", () => {
@@ -55,6 +60,7 @@ export function keep(kit, view) {
     levels: CHOICES,
     get: () => view.quality,
     now: () => view.level,
+    why: () => WHY[view.settledBy] ?? "",
     set(choice) {
       view.quality = choice;
       write((it) => (it.choice = choice));

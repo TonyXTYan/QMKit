@@ -6,7 +6,7 @@ import { play as sound } from "./effects.js";
 import { connect } from "./line.js";
 import { film } from "./later.js";
 import { Turntable, draw as drawStill, within } from "./pictures.js";
-import { CHOICES, LEVELS, Pace, START, drawn } from "./quality.js";
+import { CHOICES, LEVELS, Load, Pace, START, drawn } from "./quality.js";
 import { stepOf } from "./run.js";
 import { device, wake } from "./sound.js";
 import { DEFAULT, PLAIN, SERIF, themeOf } from "./style.js";
@@ -340,6 +340,8 @@ export class View {
   #choice; // of the levels of quality.js, or "auto"
   #pace = null; // what finds the level where that is left to the computer
   #known; // and what it found last, here or on another visit
+  #load = new Load(); // whether the sums are what takes the time
+  #news = null; // when the last frame of a run that plays came
   #busiest = 0; // milliseconds since the last frame with something new in it
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
   constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, ...look } = {}) {
@@ -422,6 +424,7 @@ export class View {
     }
     if (changed.length) {
       this.#turned = performance.now();
+      this.#news = null;
       this.#pace?.pause(400); // what a new setting takes to work out says nothing about the picture
     }
     if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
@@ -574,6 +577,16 @@ export class View {
     const { settled, level, vain } = this.#pace ?? {};
     return settled ? { level, ...(vain && { vain: Math.round(vain) }) } : null;
   }
+  /**
+   * Why no other level would help here, or null: "one" where all levels are the same on this screen, "sums" where working it out takes the time and not drawing it, and "tried" where coarser pictures
+   * came no faster. A level that somebody has chosen can always be changed, so then it is null but for the first.
+   */
+  get settledBy() {
+    const all = this.#shown.map((it) => new Set(LEVELS.map((level) => JSON.stringify(it.fineness(level)))));
+    if (all.every(({ size }) => size === 1)) return "one";
+    if (this.#choice !== "auto") return null;
+    return this.#load.sums ? "sums" : this.#pace?.settled && this.#pace.vain ? "tried" : null;
+  }
   #follow() {
     const same = (a, b) => JSON.stringify(this.main.fineness(a)) === JSON.stringify(this.main.fineness(b));
     this.#pace = new Pace({ ...this.#known, same });
@@ -584,9 +597,10 @@ export class View {
   }
   /** Lets the frames say whether the level is right, while there is something new in them and nobody records them. */
   #measure(ms) {
+    this.#load.turn(ms);
     this.#busiest = this.main.drew ? 0 : this.#busiest + ms;
     if (!this.#pace) return;
-    if (this.#busiest > 250 || this.main.seen) return this.#pace.pause(100); // and what came before that is no part of what comes after
+    if (this.#busiest > 250 || this.main.seen || this.#load.sums) return this.#pace.pause(100); // and what came before that is no part of what comes after
     const { settled, vain } = this.#pace;
     const moved = this.#pace.frame(ms);
     if (moved) {
@@ -595,6 +609,20 @@ export class View {
     }
     this.#known = this.found ?? this.#known;
     if (moved || this.#pace.settled !== settled || this.#pace.vain !== vain) this.#tell("quality");
+  }
+  /** Notes how long a new frame of the run took, against the time since the last one, while it plays. */
+  #weigh(took, plays) {
+    const [was, now] = [this.#news, performance.now()];
+    this.#news = plays ? now : null;
+    if (!plays || was === null) return this.#load.clear();
+    if (!this.#load.news(now - was, took, Boolean(this.#post.apart?.()))) return;
+    if (this.#load.sums && this.#pace && LEVELS.indexOf(this.level) < LEVELS.indexOf(START)) { // fewer pixels won't help, so it may as well look its best
+      this.#known = { level: START };
+      this.level = START;
+      this.#follow();
+      this.resize();
+    }
+    this.#tell("quality");
   }
   /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
   get sound() {
@@ -787,6 +815,7 @@ export class View {
     this.#real = real;
     this.took = took;
     this.using = using;
+    this.#weigh(took, this.playing && !fresh && !this.#leapt && !this.#acts && Boolean(was));
     if (this.#acts) this.worked = !(t === 0 && this.#acts.every(([name]) => name === this.demo.again?.act));
     else if (fresh) this.worked = false;
     if (this.#probe !== null) {
@@ -846,6 +875,12 @@ export class View {
       }
     });
     observer.observe(element);
+    // A hidden page has no frames. The time until the next one is no slow frame, and one that is only slow has to count.
+    document.addEventListener("visibilitychange", () => {
+      last = undefined;
+      this.#news = null;
+      this.#pace?.pause(300);
+    }, { signal: this.#gone.signal });
     this.#gone.signal.addEventListener("abort", () => {
       observer.disconnect();
       cancelAnimationFrame(id);

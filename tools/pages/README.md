@@ -79,7 +79,8 @@ moves, and the picture keeps its colours. Every rule in `academic.css` waits for
 
 A lab that can be drawn more finely or more coarsely gives the page `window.labGraphics`, and the menu behind the circle then has a row for it: Automatic, Lowest, Low, Medium and High. The top of `view.js`
 says what the object has. A choice holds for every lab of every kit, so it is kept under `physics-kits-graphics` in the browser's storage, by the lab and not by the page: `demos/kit/quality.js` and
-`demos/kit/graphics.js` in QMKit are the ones to copy. A lab without that object has no such row.
+`demos/kit/graphics.js` in QMKit are the ones to copy. A lab without that object has no such row. Where no level would help, because
+the calculation is what takes the time, a lab says so by `why()`, and the menu has that sentence in place of the levels.
 
 ## The address of a front page
 

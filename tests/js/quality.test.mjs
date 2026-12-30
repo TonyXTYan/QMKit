@@ -4,8 +4,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { $, clock, frames, parse, settle } from "./page.mjs";
-import { LEVELS, Pace, drawn } from "../../demos/kit/quality.js";
+import { $, clock, frames, heard, parse, settle } from "./page.mjs";
+import { LEVELS, Load, Pace, drawn } from "../../demos/kit/quality.js";
 import { keep, remembered } from "../../demos/kit/graphics.js";
 import { mount } from "../../demos/kit/mount.js";
 import { find } from "../../demos/all.js";
@@ -62,6 +62,11 @@ test("it is quick about it at 5 frames a second", () => {
   assert.equal(had.at(-1), "lowest");
 });
 
+test("less than a frame a second is a slow computer and no hidden page", () => {
+  const { had, pace } = play({ cost: (level) => 300 * pixels(2)(level), beat: 1, seconds: 40 });
+  assert.deepEqual([had, pace.settled], [["medium", "low", "lowest"], true]);
+});
+
 test("where something else than the picture sets the pace, it goes back to look its best, and remembers that", () => {
   for (const cost of [90, 33]) { // sums that take long, and a phone that saves its battery
     const { had, pace } = play({ cost: () => cost, seconds: 60 });
@@ -97,12 +102,44 @@ test("a hidden page, one late moment and a change of settings say nothing about 
   const pace = new Pace({ same: (a, b) => ![a, b].some((it) => LEVELS.indexOf(it) < 2) });
   for (let i = 0; i < 100; i++) pace.frame(17);
   for (let k = 0; k < 20; k++) {
-    pace.frame(5000);
+    pace.frame(3_600_000);
     for (let i = 0; i < 40; i++) assert.equal(pace.frame(17), false);
     pace.pause(400);
     for (let i = 0; i < 3; i++) assert.equal(pace.frame(130), false);
   }
   assert.equal(pace.level, "medium");
+});
+
+test("whether the sums or the drawing take the time is measured, on the page's thread and in a worker", () => {
+  const after = ({ work, draw, apart, seconds = 6 }) => {
+    const load = new Load();
+    let changes = 0;
+    if (apart) {
+      const turn = Math.max(1000 / 60, draw);
+      let [t, done] = [0, work];
+      let last = 0;
+      while (t < 1000 * seconds) {
+        t += turn;
+        load.turn(turn);
+        if (t < done) continue;
+        changes += load.news(t - last, work, true);
+        [last, done] = [t, t + work];
+      }
+    } else {
+      const ms = Math.max(1000 / 60, work + draw);
+      for (let t = 0; t < 1000 * seconds; t += ms) {
+        load.turn(ms);
+        changes += load.news(ms, work, false);
+      }
+    }
+    return [load.sums, changes];
+  };
+  for (const apart of [false, true]) {
+    assert.deepEqual(after({ work: 120, draw: 5, apart }), [true, 1], "heavy sums");
+    assert.deepEqual(after({ work: 5, draw: 120, apart }), [false, 0], "a heavy picture");
+    assert.deepEqual(after({ work: 4, draw: 4, apart }), [false, 0], "neither");
+  }
+  assert.deepEqual(after({ work: 60, draw: 60, apart: false }), [false, 0], "with both, fewer pixels still help");
 });
 
 // --- in a page ----------------------------------------------------------------------------------------------------------------
@@ -166,6 +203,55 @@ test("a level that somebody chose holds for every lab, and no slow frame changes
   assert.equal(labGraphics.now(), "lowest");
   view.destroy();
   assert.throws(() => mount($("a"), find("bell"), { quality: "best" }), /quality can be auto, lowest, low, medium, high, not "best"/);
+});
+
+test("where the sums are the slow part, automatic leaves the picture alone, and the menu says why it has no levels", async () => {
+  delete localStorage.kept["physics-kits-graphics"];
+  let work = 90;
+  const demo = deep();
+  const slowly = { ...demo, simulate: (...its) => {
+    const sim = demo.simulate(...its);
+    const { advance } = sim;
+    sim.advance = (by) => ((clock.now += work), advance.call(sim, by));
+    return sim;
+  } };
+  const view = begin(slowly);
+  keep("QMKit", view);
+  assert.equal(labGraphics.why(), "");
+  const levels = new Set();
+  view.on("quality", () => levels.add(view.level));
+  await pass(60, 10);
+  assert.deepEqual([[...levels], view.settledBy], [["medium"], "sums"]);
+  assert.match(labGraphics.why(), /the calculation is the slow part/);
+  labGraphics.set("low");
+  assert.equal(labGraphics.why(), "", "a level that was chosen can be changed back");
+  labGraphics.set("auto");
+  work = 0;
+  await pass(200, 17);
+  assert.deepEqual([view.settledBy, labGraphics.why()], [null, ""], "and with sums that are quick again the levels are back");
+  view.destroy();
+  devicePixelRatio = 1;
+  const flat = begin(find("bell"));
+  keep("QMKit", flat);
+  assert.match(labGraphics.why(), /every level is the same for this lab on this screen/);
+  flat.destroy();
+  devicePixelRatio = 2;
+});
+
+test("a page that was hidden says nothing by it, and a visible one with a frame every 1.2 seconds does", async () => {
+  delete localStorage.kept["physics-kits-graphics"];
+  const view = begin();
+  await pass(100, 17);
+  for (let k = 0; k < 12; k++) {
+    for (const f of heard.visibilitychange) f();
+    await pass(1, 1200);
+    await pass(5, 17);
+  }
+  assert.equal(view.level, "medium");
+  await pass(12, () => ({ medium: 1200, low: 300, lowest: 80 })[view.level]);
+  assert.notEqual(view.level, "medium");
+  view.destroy();
+  assert.deepEqual(heard.visibilitychange, [], "and nothing goes on listening");
 });
 
 test("with no storage, or something strange in it, a lab opens as before", () => {

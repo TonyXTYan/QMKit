@@ -106,6 +106,10 @@ level, or nobody could read them.
 - After some seconds in which every frame keeps up it tries the next level, and takes it back if frames come later than before. After two such tries it stays below until the lab is opened again.
 - A hidden page, the first second, a new size, a change of settings and a picture that stands still don't count, and nothing changes while a picture is recorded.
 
+Where the calculation is what takes the time, fewer pixels help nothing. So a view compares what each new frame took to work out with the time since the one before. Is the calculation the slow part, then
+`auto` leaves the picture on medium, and the menu says so in place of the levels. It does the same where simpler pictures came no faster, and where all levels are the same on the screen, as for a picture with
+words on a screen of one pixel to a point. `view.settledBy` tells which: `"sums"`, `"tried"`, `"one"` or `null`.
+
 On the site the menu behind the circle has the setting. A level chosen there holds for every lab, and what `auto` finds is kept for each lab in the browser, where the kits share it. A slide is always drawn on
 medium, since a deck may be filmed frame by frame, and films and stills go by the size that is asked for.
 

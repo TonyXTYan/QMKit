@@ -106,7 +106,9 @@
 .view :checked + span { color: var(--paper); background: var(--ink); border-color: var(--ink); }
 .view :focus-visible + span { outline: 2px solid var(--strong, var(--ink)); outline-offset: 2px; }
 @media (pointer: coarse) { .view label span { min-height: 44px; } }
-.view .level { margin: -4px 0 12px 70px; color: var(--soft); font-size: 13px; }
+.view .row[hidden] { display: none; }
+.view .level { max-width: 380px; margin: -4px 0 12px 70px; color: var(--soft); font-size: 13px; }
+.view .row[hidden] + .level { margin: 0 0 12px; }
 /* Five levels of graphics are the widest row: on a phone each row has its name above it. */
 @media (max-width: 500px) {
   .view { max-width: calc(100vw - 16px); }

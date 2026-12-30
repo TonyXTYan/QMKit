@@ -16,11 +16,11 @@ export function drawn(level, { screen = 1, dense = 2, words = false }) {
 }
 
 const SLOW = 1000 / 45; // ms from one frame to the next, above which a picture gets coarser
-const WINDOW = { frames: 6, ms: 600 }; // a judgement goes by the median of what came in this time, and of so many frames at least
+const WINDOW = { frames: 6, ms: 600, few: 3, long: 1500 }; // a judgement goes by the median of what came in this time and of so many frames at least, or of a few very slow ones
 const CALM = 10; // judgements in a row that kept up before a finer picture is tried
 const LONG = 40; // and where a finer one has been too much before
 const WARM = 1000; // ms at the start, and after a change, that say nothing: shaders are compiled then
-const HIDDEN = 1000; // ms between two frames that tell of a hidden page and not of a slow one
+const ASLEEP = 5000; // ms between two frames that tell of a computer that slept. A page tells itself when it was hidden, by pause()
 
 /**
  * Watches the frames of one picture and says which level it should have. `same(a, b)` says whether two levels come to the same for this picture on this screen: it never moves between such. `vain` is
@@ -49,8 +49,8 @@ export class Pace {
   }
   /** Tells it that a frame came `ms` after the last, while the lab played. True if the level changed. */
   frame(ms) {
-    if (!(ms > 0) || ms > HIDDEN) {
-      if (ms > HIDDEN) this.pause(300);
+    if (!(ms > 0) || ms > ASLEEP) {
+      if (ms > ASLEEP) this.pause(300);
       return false;
     }
     if (this.#warm > 0) {
@@ -60,7 +60,7 @@ export class Pace {
     this.#times.push(ms);
     this.#sum += ms;
     const n = this.#times.length;
-    if (n < WINDOW.frames || this.#sum < WINDOW.ms) return false;
+    if ((n < WINDOW.frames || this.#sum < WINDOW.ms) && (n < WINDOW.few || this.#sum < WINDOW.long)) return false;
     const time = this.#times.sort((a, b) => a - b)[n >> 1];
     [this.#times, this.#sum] = [[], 0];
     const was = this.level;
@@ -116,5 +116,42 @@ export class Pace {
     } else this.#stuck = time;
     this.#from = null;
     this.settled = true;
+  }
+}
+
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+/**
+ * Tells whether a lab is slow because of what it works out, and not because of what it draws. Then fewer pixels help nothing. It compares what each new frame of the simulation took to work out
+ * with the time that went by since the one before it, while the lab plays.
+ */
+export class Load {
+  #gaps = [];
+  #works = [];
+  #turns = [];
+  #sum = 0;
+  #votes = 0;
+  sums = false;
+  /** What came before says nothing about what comes now. */
+  clear() {
+    [this.#gaps, this.#works, this.#turns, this.#sum] = [[], [], [], 0];
+  }
+  /** The browser drew a frame `ms` after the last, whether there was anything new in it or not. */
+  turn(ms) {
+    this.#turns.push(ms);
+  }
+  /** A new frame of the simulation came `ms` after the last and took `work` ms, `apart` from the page's own thread or on it. True if the verdict changed. */
+  news(ms, work, apart) {
+    this.#gaps.push(ms);
+    this.#works.push(work);
+    this.#sum += ms;
+    if (this.#gaps.length < 3 || this.#sum < 800) return false;
+    const [gap, share, turn] = [middle(this.#gaps), middle(this.#works) / middle(this.#gaps), middle(this.#turns.length ? this.#turns : [Infinity])];
+    this.clear();
+    // On the page's own thread the sums hold up the drawing too. In a worker they don't, so frames that come in time there say that the drawing is quick.
+    const now = gap > SLOW && (apart ? share > 0.5 && turn <= SLOW : share > 0.75);
+    this.#votes = now === this.sums ? 0 : this.#votes + 1;
+    if (this.#votes < 2) return false;
+    [this.sums, this.#votes] = [now, 0];
+    return true;
   }
 }

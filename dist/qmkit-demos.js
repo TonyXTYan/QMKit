@@ -78742,7 +78742,7 @@ function atOnce(give) {
     if (!busy) go();
   };
 }
-/** The run at the other end: in a worker for a demo that says it is heavy, where workers can be had, and otherwise right here. */
+/** The run at the other end, `apart()` from the page's thread or not: in a worker for a demo that says it is heavy, where workers can be had, and otherwise right here. */
 function connect(demo, receive, allowed) {
   const here = engine(() => demo, receive);
   let closed = false;
@@ -78766,7 +78766,7 @@ function connect(demo, receive, allowed) {
   return Object.assign((message) => {
     if (message.open) first = message;
     to(message);
-  }, { close: () => (thread.terminate(), later.close()) });
+  }, { close: () => (thread.terminate(), later.close()), apart: () => to !== later });
 }
 return { connect };
 })();
@@ -79309,11 +79309,11 @@ function drawn(level, { screen = 1, dense = 2, words = false }) {
 }
 
 const SLOW = 1000 / 45; // ms from one frame to the next, above which a picture gets coarser
-const WINDOW = { frames: 6, ms: 600 }; // a judgement goes by the median of what came in this time, and of so many frames at least
+const WINDOW = { frames: 6, ms: 600, few: 3, long: 1500 }; // a judgement goes by the median of what came in this time and of so many frames at least, or of a few very slow ones
 const CALM = 10; // judgements in a row that kept up before a finer picture is tried
 const LONG = 40; // and where a finer one has been too much before
 const WARM = 1000; // ms at the start, and after a change, that say nothing: shaders are compiled then
-const HIDDEN = 1000; // ms between two frames that tell of a hidden page and not of a slow one
+const ASLEEP = 5000; // ms between two frames that tell of a computer that slept. A page tells itself when it was hidden, by pause()
 
 /**
  * Watches the frames of one picture and says which level it should have. `same(a, b)` says whether two levels come to the same for this picture on this screen: it never moves between such. `vain` is
@@ -79342,8 +79342,8 @@ class Pace {
   }
   /** Tells it that a frame came `ms` after the last, while the lab played. True if the level changed. */
   frame(ms) {
-    if (!(ms > 0) || ms > HIDDEN) {
-      if (ms > HIDDEN) this.pause(300);
+    if (!(ms > 0) || ms > ASLEEP) {
+      if (ms > ASLEEP) this.pause(300);
       return false;
     }
     if (this.#warm > 0) {
@@ -79353,7 +79353,7 @@ class Pace {
     this.#times.push(ms);
     this.#sum += ms;
     const n = this.#times.length;
-    if (n < WINDOW.frames || this.#sum < WINDOW.ms) return false;
+    if ((n < WINDOW.frames || this.#sum < WINDOW.ms) && (n < WINDOW.few || this.#sum < WINDOW.long)) return false;
     const time = this.#times.sort((a, b) => a - b)[n >> 1];
     [this.#times, this.#sum] = [[], 0];
     const was = this.level;
@@ -79411,7 +79411,44 @@ class Pace {
     this.settled = true;
   }
 }
-return { LEVELS, CHOICES, START, drawn, Pace };
+
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+/**
+ * Tells whether a lab is slow because of what it works out, and not because of what it draws. Then fewer pixels help nothing. It compares what each new frame of the simulation took to work out
+ * with the time that went by since the one before it, while the lab plays.
+ */
+class Load {
+  #gaps = [];
+  #works = [];
+  #turns = [];
+  #sum = 0;
+  #votes = 0;
+  sums = false;
+  /** What came before says nothing about what comes now. */
+  clear() {
+    [this.#gaps, this.#works, this.#turns, this.#sum] = [[], [], [], 0];
+  }
+  /** The browser drew a frame `ms` after the last, whether there was anything new in it or not. */
+  turn(ms) {
+    this.#turns.push(ms);
+  }
+  /** A new frame of the simulation came `ms` after the last and took `work` ms, `apart` from the page's own thread or on it. True if the verdict changed. */
+  news(ms, work, apart) {
+    this.#gaps.push(ms);
+    this.#works.push(work);
+    this.#sum += ms;
+    if (this.#gaps.length < 3 || this.#sum < 800) return false;
+    const [gap, share, turn] = [middle(this.#gaps), middle(this.#works) / middle(this.#gaps), middle(this.#turns.length ? this.#turns : [Infinity])];
+    this.clear();
+    // On the page's own thread the sums hold up the drawing too. In a worker they don't, so frames that come in time there say that the drawing is quick.
+    const now = gap > SLOW && (apart ? share > 0.5 && turn <= SLOW : share > 0.75);
+    this.#votes = now === this.sums ? 0 : this.#votes + 1;
+    if (this.#votes < 2) return false;
+    [this.sums, this.#votes] = [now, 0];
+    return true;
+  }
+}
+return { LEVELS, CHOICES, START, drawn, Pace, Load };
 })();
 
 // demos/kit/mount.js
@@ -79424,7 +79461,7 @@ const { play: sound } = m_demos_kit_effects_js;
 const { connect } = m_demos_kit_line_js;
 const { film } = m_demos_kit_later_js;
 const { Turntable, draw: drawStill, within } = m_demos_kit_pictures_js;
-const { CHOICES, LEVELS, Pace, START, drawn } = m_demos_kit_quality_js;
+const { CHOICES, LEVELS, Load, Pace, START, drawn } = m_demos_kit_quality_js;
 const { stepOf } = m_demos_kit_run_js;
 const { device, wake } = m_demos_kit_sound_js;
 const { DEFAULT, PLAIN, SERIF, themeOf } = m_demos_kit_style_js;
@@ -79758,6 +79795,8 @@ class View {
   #choice; // of the levels of quality.js, or "auto"
   #pace = null; // what finds the level where that is left to the computer
   #known; // and what it found last, here or on another visit
+  #load = new Load(); // whether the sums are what takes the time
+  #news = null; // when the last frame of a run that plays came
   #busiest = 0; // milliseconds since the last frame with something new in it
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
   constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, ...look } = {}) {
@@ -79840,6 +79879,7 @@ class View {
     }
     if (changed.length) {
       this.#turned = performance.now();
+      this.#news = null;
       this.#pace?.pause(400); // what a new setting takes to work out says nothing about the picture
     }
     if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
@@ -79992,6 +80032,16 @@ class View {
     const { settled, level, vain } = this.#pace ?? {};
     return settled ? { level, ...(vain && { vain: Math.round(vain) }) } : null;
   }
+  /**
+   * Why no other level would help here, or null: "one" where all levels are the same on this screen, "sums" where working it out takes the time and not drawing it, and "tried" where coarser pictures
+   * came no faster. A level that somebody has chosen can always be changed, so then it is null but for the first.
+   */
+  get settledBy() {
+    const all = this.#shown.map((it) => new Set(LEVELS.map((level) => JSON.stringify(it.fineness(level)))));
+    if (all.every(({ size }) => size === 1)) return "one";
+    if (this.#choice !== "auto") return null;
+    return this.#load.sums ? "sums" : this.#pace?.settled && this.#pace.vain ? "tried" : null;
+  }
   #follow() {
     const same = (a, b) => JSON.stringify(this.main.fineness(a)) === JSON.stringify(this.main.fineness(b));
     this.#pace = new Pace({ ...this.#known, same });
@@ -80002,9 +80052,10 @@ class View {
   }
   /** Lets the frames say whether the level is right, while there is something new in them and nobody records them. */
   #measure(ms) {
+    this.#load.turn(ms);
     this.#busiest = this.main.drew ? 0 : this.#busiest + ms;
     if (!this.#pace) return;
-    if (this.#busiest > 250 || this.main.seen) return this.#pace.pause(100); // and what came before that is no part of what comes after
+    if (this.#busiest > 250 || this.main.seen || this.#load.sums) return this.#pace.pause(100); // and what came before that is no part of what comes after
     const { settled, vain } = this.#pace;
     const moved = this.#pace.frame(ms);
     if (moved) {
@@ -80013,6 +80064,20 @@ class View {
     }
     this.#known = this.found ?? this.#known;
     if (moved || this.#pace.settled !== settled || this.#pace.vain !== vain) this.#tell("quality");
+  }
+  /** Notes how long a new frame of the run took, against the time since the last one, while it plays. */
+  #weigh(took, plays) {
+    const [was, now] = [this.#news, performance.now()];
+    this.#news = plays ? now : null;
+    if (!plays || was === null) return this.#load.clear();
+    if (!this.#load.news(now - was, took, Boolean(this.#post.apart?.()))) return;
+    if (this.#load.sums && this.#pace && LEVELS.indexOf(this.level) < LEVELS.indexOf(START)) { // fewer pixels won't help, so it may as well look its best
+      this.#known = { level: START };
+      this.level = START;
+      this.#follow();
+      this.resize();
+    }
+    this.#tell("quality");
   }
   /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
   get sound() {
@@ -80205,6 +80270,7 @@ class View {
     this.#real = real;
     this.took = took;
     this.using = using;
+    this.#weigh(took, this.playing && !fresh && !this.#leapt && !this.#acts && Boolean(was));
     if (this.#acts) this.worked = !(t === 0 && this.#acts.every(([name]) => name === this.demo.again?.act));
     else if (fresh) this.worked = false;
     if (this.#probe !== null) {
@@ -80264,6 +80330,12 @@ class View {
       }
     });
     observer.observe(element);
+    // A hidden page has no frames. The time until the next one is no slow frame, and one that is only slow has to count.
+    document.addEventListener("visibilitychange", () => {
+      last = undefined;
+      this.#news = null;
+      this.#pace?.pause(300);
+    }, { signal: this.#gone.signal });
     this.#gone.signal.addEventListener("abort", () => {
       observer.disconnect();
       cancelAnimationFrame(id);
