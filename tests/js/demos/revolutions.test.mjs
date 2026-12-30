@@ -4,6 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
@@ -379,6 +380,19 @@ test("the picture gets coarser where frames are late, finer where there is time,
   assert.deepEqual(QUALITIES[0], BEST);
 });
 
+/** All that a scene draws, as one string: its lists, its labels, and every stroke and its place. */
+function picture({ keep, own, paint, cloud, ...scene }) {
+  const strokes = [];
+  const c = new Proxy({}, {
+    get: (_, name) => (...given) => (strokes.push([name, given]), { addColorStop: (...stop) => strokes.push(stop) }),
+    set: (_, name, value) => strokes.push([name, typeof value === "object" ? "a gradient" : value]),
+  });
+  for (const f of paint) f(c, { at: (x, y, z = 0) => [80 + 4 * x, 45 - 4 * y - z], scale: () => 1 });
+  const hash = createHash("sha1");
+  const plain = (_, v) => (ArrayBuffer.isView(v) ? createHash("sha1").update(Buffer.from(v.buffer, v.byteOffset, v.byteLength)).digest("hex") : v);
+  return hash.update(JSON.stringify([scene, cloud && [cloud.upTo, cloud.t], strokes], plain)).digest("hex");
+}
+
 test("the sandbox starts from the film, and its deck, its stops and its links are right", () => {
   const deck = readFileSync(new URL("../../../examples/texcast/revolutions/revolutions.tex", import.meta.url), "utf8");
   const given = Object.fromEntries(deck.match(/params=\{([^}]*)\}/)[1].split(",").map((it) => it.trim().split("=")));
@@ -392,6 +406,16 @@ test("the sandbox starts from the film, and its deck, its stops and its links ar
   for (const [name, steps] of Object.entries(SHOWS)) for (const [step, [a, b]] of Object.entries(steps)) {
     assert.ok(knobs.includes(`${name} ${step}`), `${name} on step ${step}`);
     assert.ok(RESTS[step - 2] <= a && a < MOMENTS[step - 1] && MOMENTS[step - 1] < b && b <= RESTS[step - 1], `${name} on step ${step}`);
+  }
+  // From end to end of each window, and at the moment, the two ends of the slider give two pictures
+  const ends = Object.fromEntries(Array.from(deck.matchAll(/\\Knob\{(\d)\}\{(.*)\}\{(\w+)\}/g), ([, step, given, name]) => {
+    const between = given.match(/min=([-\d.]+),max=([\d.]+)/);
+    return [`${name} ${step}`, between ? [Number(between[1]), Number(between[2])] : ["whole", "cut"]];
+  }));
+  for (const [name, steps] of Object.entries(SHOWS)) for (const [step, [a, b]] of Object.entries(steps)) for (const t of [a, MOMENTS[step - 1], b]) {
+    const [one, other] = ends[`${name} ${step}`].map((v) => picture(sceneAt(t, {}, { ...OWN, [name]: v })));
+    assert.notEqual(one, other, `${name} at ${t}`);
+    assert.equal(one, picture(sceneAt(t, {}, { ...OWN, [name]: ends[`${name} ${step}`][0] })), `${name} at ${t}, drawn twice`);
   }
   for (const [, step, a, b] of deck.matchAll(/\\Clock\{(\d)\}\{([\d.]+)\}\{([\d.]+)\}/g)) assert.ok(a <= MOMENTS[step - 1] && MOMENTS[step - 1] <= b, `the time slider of step ${step}`);
   for (const lab of LABS.slice(1)) assert.ok(existsSync(new URL(`../../../demos/${lab[0]}.js`, import.meta.url)), lab[0]);

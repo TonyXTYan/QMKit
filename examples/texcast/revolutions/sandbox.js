@@ -13,10 +13,11 @@ export const LABS = [
 export const NAMES = ["Eight scenes", "Wave–particle duality", "Superposition", "Measurement", "Entanglement", "Quantum fields", "Gauge fields", "Quantum information", "QMKit"];
 /** The second of each step at which its sliders show most. Someone who comes to look around gets there, and not to the step's end, where the next scene has begun to take over. */
 export const MOMENTS = [0, 2.6, 7.7, 10.4, 14.8, 16.9, 20, 26.2, 30];
-/** From when to when each slider changes the picture, in the steps in which it does not always (measured: its two ends, drawn side by side through the scene). One that is moved at any other second of its scene takes the film to the moment above. */
+/** From when to when each slider shows well, in the steps in which it does not always (measured: its two ends, drawn side by side through the scene). Before that some act on a part of
+ * their range, as the number of looks does while the film has made only a few. One that is moved at any other second of its scene takes the film to the moment above. */
 export const SHOWS = {
-  separation: { 2: [1, 3.9] }, wavelength: { 2: [1.5, 3.9] }, levels: { 3: [6.3, 7.8] }, clock: { 3: [6.5, 7.8] }, looks: { 4: [10.2, 11] }, pairs: { 5: [12.6, 15] },
-  turned: { 5: [12.6, 15] }, quanta: { 6: [15.9, 18.2] }, mass: { 6: [15.6, 18.2] }, twist: { 7: [19.7, 20.6] }, quality: { 8: [25.2, 27.4] }, line: { 8: [25.6, 27.4] },
+  separation: { 2: [1, 3.9] }, wavelength: { 2: [1.5, 3.9] }, levels: { 3: [6.3, 7.8] }, clock: { 3: [6.1, 7.8] }, looks: { 4: [10.2, 11] }, pairs: { 5: [12.4, 15] },
+  turned: { 5: [12.4, 15] }, quanta: { 6: [15.9, 18.2] }, mass: { 6: [15.6, 18.2] }, twist: { 7: [19.7, 20.9] }, quality: { 8: [25.2, 27.4] }, line: { 8: [25.6, 27.4] },
 };
 const SITE = "https://tonyxtyan.github.io/QMKit/demo/";
 
@@ -37,6 +38,10 @@ const STYLE = `
 .film-scenes button:disabled{opacity:.35;cursor:default}
 .film-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:30;cursor:pointer}
 .film-watching #tc-explore{display:none}
+html,body{background:#000}
+.film-sliders .slide{max-width:100%;max-height:100%}
+@media (orientation:landscape) and (min-width:800px){.film-sliders #deck{width:calc(100vw - 364px)}}
+@media (orientation:portrait){.film-sliders #deck{height:calc(100vh - var(--film-panel,0px))}}
 @media (prefers-reduced-motion:reduce){.film-bar{transition:none}}`;
 
 /**
@@ -98,6 +103,9 @@ export function sandbox({ deck, now, prepare, film, able }) {
       else bar.prepend(scenes);
       focus?.focus();
     }
+    // The sliders stand beside the picture, or under it in a tall window, and not on it
+    document.body.classList.toggle("film-sliders", home !== null);
+    if (home) document.body.style.setProperty("--film-panel", `${panel.offsetHeight + 24}px`);
     scenes.hidden = !video && state === "getting ready";
     name.textContent = at > 1 ? `${NAMES[at - 1]}, ${at - 1} of ${RESTS.length - 1}` : NAMES[0];
     before.disabled = at <= 2;
@@ -166,10 +174,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
   /** To the scene of a step: it plays on from there if the film is playing, and otherwise stands at its best moment. */
   function go(step) {
     if (step < 2 || step > RESTS.length) return;
-    if (video) {
-      video.currentTime = video.paused ? Math.min(MOMENTS[step - 1], video.duration || 0) : RESTS[step - 2];
-      return;
-    }
+    if (video) return seek(video.paused ? MOMENTS[step - 1] : RESTS[step - 2]);
     const on = state === "playing";
     going = true;
     deck.show(slide, step, true);
@@ -199,10 +204,35 @@ export function sandbox({ deck, now, prepare, film, able }) {
     else show();
   });
   if (panel) opened.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  /** Takes the video to a second. A server that gives files only from their start leaves nowhere to go in some browsers, and then the whole file is fetched first. */
+  async function seek(time) {
+    const it = video;
+    const end = it.seekable.length ? it.seekable.end(it.seekable.length - 1) : 0;
+    if (end < Math.min(time, it.duration || Infinity) - 0.1 && !it.src.startsWith("blob:")) {
+      const on = !it.paused;
+      try {
+        const whole = URL.createObjectURL(await (await fetch(film)).blob());
+        if (it !== video) return URL.revokeObjectURL(whole);
+        await new Promise((resolve, reject) => {
+          it.addEventListener("loadedmetadata", resolve, { once: true });
+          it.addEventListener("error", reject, { once: true });
+          it.src = whole;
+        });
+      } catch {
+        return; // it stays where it is
+      }
+      if (on) it.play().catch(show);
+    }
+    it.currentTime = Math.min(time, it.duration || 0);
+  }
   /** The video in place of the drawing. If it cannot be had, the drawing plays all the same, as well as it can. */
   function watch() {
     video = Object.assign(document.createElement("video"), { className: "film-video", muted: true, playsInline: true, preload: "auto", src: film });
-    for (const what of ["play", "pause", "ended", "timeupdate", "seeked"]) video.addEventListener(what, show);
+    for (const what of ["play", "pause", "ended", "timeupdate", "seeked"]) video.addEventListener(what, () => {
+      if (!video) return;
+      follow();
+      show();
+    });
     video.addEventListener("click", (e) => {
       e.stopPropagation();
       button.click();
@@ -217,7 +247,15 @@ export function sandbox({ deck, now, prepare, film, able }) {
     if (wanted) video.play().catch(show);
     show();
   }
+  /** The deck goes along with the video, so that an arrow key starts from the scene that is on the screen. */
+  function follow() {
+    if (video.seeking || shown() === deck.pos.step) return;
+    going = true;
+    deck.show(slide, shown(), true);
+    going = false;
+  }
   function unwatch() {
+    if (video?.src.startsWith("blob:")) URL.revokeObjectURL(video.src);
     video?.pause();
     video?.remove();
     video = null;
@@ -247,19 +285,16 @@ export function sandbox({ deck, now, prepare, film, able }) {
     deck.show(slide, 1, true);
     begin(true);
   });
+  // P, but only from the film's own buttons and sliders: a letter that works from anywhere gets in the way of those who speak to their computer
   const key = (e) => {
-    if (e.defaultPrevented || e.target.closest?.("input:not([type=range]), textarea, select, [contenteditable]")) return; // someone else's key, or a letter that is being written
+    if (e.defaultPrevented || !(bar.contains(e.target) || panel?.contains(e.target))) return;
     if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey && !e.altKey) button.click();
   };
   addEventListener("keydown", key);
   // A step to another scene, by a key or a click: with the sliders at hand it comes to that scene's best moment
   const stepped = ({ detail }) => {
     if (going || detail.step === detail.from?.step) return;
-    if (video) {
-      video.pause();
-      video.currentTime = Math.min(rest(), video.duration || 0);
-      return;
-    }
+    if (video) return deck.pos.step > 1 ? go(deck.pos.step) : seek(0);
     if (state !== "stopped") return show();
     if (deck.pos.step > 1) stop(MOMENTS[deck.pos.step - 1]);
     else change("resting");
@@ -282,6 +317,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
       removeEventListener("texcast:param", changed);
       opened.disconnect();
       scenes.remove();
+      document.body.classList.remove("film-sliders");
       bar.remove();
       style.remove();
     },

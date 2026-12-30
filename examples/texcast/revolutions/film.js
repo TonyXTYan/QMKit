@@ -817,6 +817,8 @@ export const component = {
     let ticking = 0;
     const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && draw(last));
     seen.observe(element);
+    const sized = new ResizeObserver(() => draw(last)); // the sliders came or went, or the window has another size
+    if (live) sized.observe(element);
     return {
       update(values) {
         if (!bar?.held() && values.time !== last.time) for (const d of [0, 1]) turn[d] *= 0.9; // the film takes the camera back
@@ -833,6 +835,7 @@ export const component = {
         newest.stop();
         bar?.destroy();
         seen.disconnect();
+        sized.disconnect();
         stage?.destroy();
       },
       /** Points for LaTeX's own labels, in mm from the lower left corner, and how well each shows. */
