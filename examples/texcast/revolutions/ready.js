@@ -116,6 +116,11 @@ export class Newest {
       }
     }, this.rest);
   }
+  /** Nothing is wanted any more under this name, so an answer that is still on its way is dropped. */
+  drop(name) {
+    clearTimeout(this.#asked.get(name)?.timer);
+    this.#asked.delete(name);
+  }
   stop() {
     for (const { timer } of this.#asked.values()) clearTimeout(timer);
     this.#asked.clear();

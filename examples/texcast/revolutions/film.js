@@ -158,10 +158,12 @@ const once = (name, make) => known.get(name) ?? (known.set(name, make()), known.
 const waits = (scene, name) => scene.keep.live && !known.has(name);
 /** The same for what the sandbox can change: the film's own, which stays, and the latest other one. What takes long waits, in a live deck, until the slider rests. */
 const other = new Map();
-function changed(name, own, key, make, scene = null, later = make) {
-  if (own) return once(name, make);
+export function changed(name, own, key, make, scene = null, later = make) {
   const has = other.get(name);
-  if (has?.key === key) return has.it;
+  if (own || has?.key === key) {
+    scene?.keep.drop?.(name); // what was asked for on the way here is not wanted any more
+    return own ? once(name, make) : has.it;
+  }
   if (scene?.keep.later) {
     scene.keep.later(name, key, later, (it) => other.set(name, { key, it }));
     return has?.it ?? known.get(name) ?? once(name, make);
@@ -787,6 +789,7 @@ export const component = {
         put(it);
         draw(last);
       });
+      keep.drop = (name) => newest.drop(name);
       bar = sandbox({ deck, now: () => Number(last.time) || 0, prepare, film: given.film && String(given.film), able: stage !== null });
       let was = performance.now();
       const on = (now) => {

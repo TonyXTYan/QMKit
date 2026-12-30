@@ -16,7 +16,7 @@ import { Pace, QUALITIES, startAt } from "../../../examples/texcast/revolutions/
 import { BEST } from "../../../examples/texcast/revolutions/stage.js";
 import { Newest } from "../../../examples/texcast/revolutions/ready.js";
 import { rowsFrom } from "../../../js/fluid-rust.js";
-import { OWN, TIMES, levelsAt, sceneAt } from "../../../examples/texcast/revolutions/film.js";
+import { OWN, TIMES, changed, levelsAt, sceneAt } from "../../../examples/texcast/revolutions/film.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -330,6 +330,28 @@ test("only what a slider asked for last counts, in whatever order the answers co
   open.third("third wave");
   await wait(1);
   assert.deepEqual([made.slice(2), put.slice(1)], [["third"], ["third wave"]]);
+});
+
+test("a slider that goes back to what is known keeps it, whatever was asked for on the way", async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const newest = new Newest(5);
+  const open = {};
+  const scene = { keep: { later: (...it) => newest.ask(...it), drop: (name) => newest.drop(name) } };
+  const at = (key) => changed("a test", key === "own", key, () => "own wave", scene, () => new Promise((done) => (open[key] = () => done(`${key} wave`))));
+  at("A");
+  await wait(20);
+  open.A();
+  await wait(1);
+  for (const back of ["A", "own"]) {
+    assert.equal(at("A"), "A wave");
+    at("B");
+    await wait(20); // B is being worked out
+    assert.equal(at(back), `${back} wave`);
+    open.B();
+    await wait(1);
+    assert.equal(at(back), `${back} wave`);
+    assert.equal(at("A"), "A wave", `after ${back}`);
+  }
 });
 
 test("the picture gets coarser where frames are late, finer where there is time, and a slow computer gets the video", () => {
