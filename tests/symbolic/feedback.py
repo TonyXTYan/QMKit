@@ -40,9 +40,13 @@ def on_symbols(name):
     """A module of the library with SymPy's functions for `math`, and without its checks of the input."""
     code = types.ModuleType(name)
     code.__package__ = "qmkit"
-    text = (root / "python/qmkit" / f"{name}.py").read_text(encoding="utf-8").replace("from ._check import positive", "")
+    text = (root / "python/qmkit" / f"{name}.py").read_text(encoding="utf-8")
+    text = "".join(line for line in text.splitlines(keepends=True) if not line.startswith("from ._check import "))
     code.math = types.SimpleNamespace(sqrt=lambda v: sp.sqrt(sp.factor(v)), sin=sp.sin, cos=sp.cos, pi=sp.pi, log=sp.log, inf=sp.oo, isfinite=lambda v: True)
     code.positive, code.float = lambda **_: None, lambda v: v
+    code.max = sp.Max
+    # Exact products need no binary rescaling. Keep the halves and quarters rational.
+    code.scaled_product = lambda xs, divisors=(): sp.prod(R(x) if isinstance(x, float) else x for x in xs) / sp.prod(divisors)
     exec(compile(text.replace("import math\n", "", 1), f"{name}.py", "exec"), code.__dict__)
     code._number = lambda name, v, least=None: v
     return code
@@ -202,4 +206,18 @@ check("short steps come to the filter of part 1", *(sp.limit((new - old) / dt, d
 for v_ in (R(1, 2), R(1, 7), R(1, 10**6)):
     assert abs(series(v_) / sp.N(v_ - sp.sin(v_), 60) - 1) < 1e-16
 check("a − sin a where a is small")
+
+# 6. A CLASSICAL MODE WITH FEEDBACK FROM THE FILTERED POSITION
+# Both variables see the same detector noise, with opposite signs in v and z.
+band, noise = sp.symbols("B S", positive=True)
+moments = feedback.filtered_moments(om, g, band, noise, m)
+drift = sp.Matrix([[0, 1, 0], [-om**2 - g*band, 0, g*band], [band, 0, -band]])
+drive = sp.Matrix([0, -g*band, band])
+xx, xv, xz, vv, vz, zz = (moments[key] for key in ("xx", "xv", "xz", "vv", "vz", "zz"))
+cov = sp.Matrix([[xx, xv, xz], [xv, vv, vz], [xz, vz, zz]])
+check("stationary covariance under filtered feedback", *(drift*cov + cov*drift.T + noise*drive*drive.T))
+check("energy inferred from position and the extra kinetic energy",
+      moments["inferred"] - m*om**2*xx, moments["kinetic"] - m*vv/2,
+      moments["potential"] - moments["inferred"]/2, moments["total"] - moments["kinetic"] - moments["potential"],
+      moments["total"] - (1 + g*band/(2*om**2))*moments["inferred"])
 print(f"{passed} statements hold")
