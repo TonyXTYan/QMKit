@@ -6,7 +6,7 @@ import { startAt, Pace, QUALITIES } from "./pace.js";
 import * as physics from "./physics.js";
 import { CAT, inWorld } from "./places.js";
 import { Newest, looksOf, make } from "./ready.js";
-import { sandbox } from "./sandbox.js";
+import { attended, sandbox } from "./sandbox.js";
 import { Stage, WIDE } from "./stage.js";
 
 const { PI, abs, atan2, cos, exp, floor, hypot, log10, max, min, round, sin, sqrt } = Math;
@@ -691,7 +691,8 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export const component = {
   mount(element, given, box) {
-    const live = globalThis.TeXCast?.bar?.list?.length > 0; // a deck for people. A film of it, a PDF or a still has no controls
+    // A deck for people. A film of it, a PDF or a still has no controls
+    const live = attended(globalThis.TeXCast?.bar, performance.getEntriesByType?.("navigation")[0]?.name, document.querySelector('link[rel="home"]') !== null);
     let stage = null;
     try {
       stage = new Stage(element);

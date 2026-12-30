@@ -21,6 +21,15 @@ export const SHOWS = {
 };
 const SITE = "https://tonyxtyan.github.io/QMKit/demo/";
 /**
+ * Whether people look at the deck, and need its buttons, or TeXCast films it. `bar` is TeXCast.bar, which stills and a PDF do without. `opened` is the address the page was opened at:
+ * TeXCast films a deck at ?controls=none. A page of a site is for people, whatever it says. What does not count is bar.list: a browser keeps someone's choice of TeXCast's own buttons
+ * for all decks of a site, and with none of those the film's buttons are needed all the same.
+ */
+export function attended(bar, opened, site = false) {
+  if (!bar) return false;
+  return site || (bar.deck.length > 0 && !/[?&]controls=none\b/i.test(opened ?? ""));
+}
+/**
  * Where someone comes in who was watching the film elsewhere up to the second `t`, as in the address ?t=7.4: at that second, and at the first scene's best moment if the film had hardly
  * begun or was over. Without a second, null.
  */
@@ -153,8 +162,8 @@ export function sandbox({ deck, now, prepare, film, able }) {
   style.textContent = STYLE;
   const bar = document.body.appendChild(document.createElement("div"));
   bar.className = "film-bar on";
-  const [button, lab, words, instead] = ["button", "a", "span", "button"].map((tag) => document.createElement(tag));
-  bar.append(words, lab, instead, button);
+  const [button, lab, words, instead, custom] = ["button", "a", "span", "button", "button"].map((tag) => document.createElement(tag));
+  bar.append(words, lab, instead, custom, button);
   // A page of a site says in its head where it belongs, <link rel="home" href="../" title="QMKit">, and gets a way back there
   const site = document.querySelector('link[rel="home"]');
   if (site) bar.prepend(Object.assign(document.createElement("a"), { className: "home", href: site.href, textContent: site.title }));
@@ -176,7 +185,9 @@ export function sandbox({ deck, now, prepare, film, able }) {
     });
   }
   const panel = document.getElementById("tc-explore"); // TeXCast's own, with the sliders
-  button.type = instead.type = "button";
+  button.type = instead.type = custom.type = "button";
+  custom.textContent = "Customise";
+  custom.title = "Show the sliders (E)";
   instead.textContent = "Try it live";
   lab.target = "_blank";
   lab.rel = "noopener";
@@ -214,6 +225,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
     before.disabled = at <= 2;
     after.disabled = at >= RESTS.length;
     instead.hidden = !video || !able;
+    custom.hidden = !panel?.hidden || video !== null || state === "getting ready" || state === "playing"; // the way back to the sliders. While the film plays, "Pause and explore" is
     if (video) {
       words.textContent = video.paused ? (able ? "This computer is slow at drawing it live, so this is a video" : "This browser has no WebGL 2, so this is a video") : "";
       words.hidden = !words.textContent;
@@ -407,6 +419,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
     if (video) return video.paused ? video.play().catch(show) : video.pause();
     return state === "playing" ? stop() : play();
   });
+  custom.addEventListener("click", () => deck.explore(true));
   instead.addEventListener("click", () => {
     unwatch();
     wanted = true;
