@@ -24,4 +24,6 @@ Reference paper · [Cardoso, Cardoso and Bicudo, Phys. Rev. D 81, 034504 (2010)]
 
 `demos/thumbs/` has a clip and a still of each lab on [the site](https://tonyxtyan.github.io/QMKit/), made by `tools/thumbs.mjs` on `main`, and `xr/thumbs/` those of the headset scenes, made by `tools/xr_film.mjs`. They are kept here so that `main` stays small. `main` names one commit of this branch in its `assets-only.lock`, and `tools/media.mjs` there takes the thumbnails of exactly that commit. "Writing a lab" in `docs/demos.md` on `main` says how to add one.
 
+`demos/thumbs/quantum-revolutions` is not a lab: it is the film of the front page, made from [`examples/texcast/revolutions/`](https://github.com/TonyXTYan/QMKit/tree/main/examples/texcast/revolutions) on `main`.
+
 Only ever add commits to this branch. Older versions of the site still need the ones that they name.
