@@ -45,6 +45,48 @@ html,body{background:#000}
 @media (prefers-reduced-motion:reduce){.film-bar{transition:none}}`;
 
 /**
+ * Takes a video from second to second. A server that gives files only from their start leaves nowhere to go in some browsers. Then the whole file is fetched, once, before the first
+ * jump, and the video goes to the last second that was asked for meanwhile. `to(time)` jumps, `at()` is the second that is shown or on its way, and `stop()` lets go of everything.
+ */
+export function jumps(video, file, { get = fetch, urls = URL } = {}) {
+  let target = null; // where to, until the video is there
+  let fetching = null;
+  let whole = null; // the address of the fetched file
+  let gone = false;
+  const reach = () => (video.seekable.length ? video.seekable.end(video.seekable.length - 1) : 0);
+  const load = async () => {
+    const blob = await (await get(file)).blob();
+    if (gone) return;
+    whole = urls.createObjectURL(blob);
+    const on = !video.paused; // as someone left it while the file was on its way
+    await new Promise((resolve, reject) => {
+      video.addEventListener("loadedmetadata", resolve, { once: true });
+      video.addEventListener("error", reject, { once: true });
+      video.src = whole;
+    });
+    if (on && !gone) video.play().catch(() => {});
+  };
+  return {
+    at: () => target ?? video.currentTime,
+    async to(time) {
+      target = time;
+      try {
+        if (!whole && reach() < Math.min(time, video.duration || Infinity) - 0.1) fetching ??= load();
+        await fetching;
+        if (!gone && target !== null) video.currentTime = Math.min(target, video.duration || 0);
+      } catch {
+        fetching = null; // it stays where it is, and the next jump may try again
+      }
+      target = null;
+    },
+    stop() {
+      gone = true;
+      if (whole) urls.revokeObjectURL(whole);
+    },
+  };
+}
+
+/**
  * Puts the bar on the page. `deck` is TeXCast.deck, `now()` the second that is shown, and `prepare(say, patient)` works out what the scenes need and gives a promise: false if this
  * computer is too slow. `film` is the address of the video, if there is one, and `able` whether the browser can draw the scenes at all. It gives back `held()`, whether the film
  * stands because someone stopped it, `ready()`, `playing()`, `watching()`, whether it is the video that shows, and `destroy()`.
@@ -86,6 +128,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
   let wanted = false; // to play, as soon as all is worked out
   let frame = 0;
   let video = null; // on a slow computer
+  let jump = null; // its way from scene to scene
   let progress = [0, 1];
   let from = null; // { time, at }: going on by our own clock after a stop
   let stood = 0; // the second at which it was stopped
@@ -93,7 +136,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
   let going = false; // to another scene, by a button
   const rest = () => RESTS[deck.pos.step - 1];
   /** The step whose scene is on the screen. The first step is only the dark before the film. */
-  const shown = () => (video ? RESTS.findIndex((t) => video.currentTime <= t + 1e-3) + 1 || RESTS.length : deck.pos.step);
+  const shown = () => (video ? RESTS.findIndex((t) => jump.at() <= t + 1e-3) + 1 || RESTS.length : deck.pos.step);
   const show = () => {
     const at = shown();
     const home = panel && !panel.hidden && !video ? panel.querySelector(".hd") : null;
@@ -174,7 +217,10 @@ export function sandbox({ deck, now, prepare, film, able }) {
   /** To the scene of a step: it plays on from there if the film is playing, and otherwise stands at its best moment. */
   function go(step) {
     if (step < 2 || step > RESTS.length) return;
-    if (video) return seek(video.paused ? MOMENTS[step - 1] : RESTS[step - 2]);
+    if (video) {
+      jump.to(video.paused ? MOMENTS[step - 1] : RESTS[step - 2]).then(show);
+      return show();
+    }
     const on = state === "playing";
     going = true;
     deck.show(slide, step, true);
@@ -204,30 +250,10 @@ export function sandbox({ deck, now, prepare, film, able }) {
     else show();
   });
   if (panel) opened.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
-  /** Takes the video to a second. A server that gives files only from their start leaves nowhere to go in some browsers, and then the whole file is fetched first. */
-  async function seek(time) {
-    const it = video;
-    const end = it.seekable.length ? it.seekable.end(it.seekable.length - 1) : 0;
-    if (end < Math.min(time, it.duration || Infinity) - 0.1 && !it.src.startsWith("blob:")) {
-      const on = !it.paused;
-      try {
-        const whole = URL.createObjectURL(await (await fetch(film)).blob());
-        if (it !== video) return URL.revokeObjectURL(whole);
-        await new Promise((resolve, reject) => {
-          it.addEventListener("loadedmetadata", resolve, { once: true });
-          it.addEventListener("error", reject, { once: true });
-          it.src = whole;
-        });
-      } catch {
-        return; // it stays where it is
-      }
-      if (on) it.play().catch(show);
-    }
-    it.currentTime = Math.min(time, it.duration || 0);
-  }
   /** The video in place of the drawing. If it cannot be had, the drawing plays all the same, as well as it can. */
   function watch() {
     video = Object.assign(document.createElement("video"), { className: "film-video", muted: true, playsInline: true, preload: "auto", src: film });
+    jump = jumps(video, film);
     for (const what of ["play", "pause", "ended", "timeupdate", "seeked"]) video.addEventListener(what, () => {
       if (!video) return;
       follow();
@@ -255,7 +281,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
     going = false;
   }
   function unwatch() {
-    if (video?.src.startsWith("blob:")) URL.revokeObjectURL(video.src);
+    jump?.stop();
     video?.pause();
     video?.remove();
     video = null;
@@ -294,7 +320,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
   // A step to another scene, by a key or a click: with the sliders at hand it comes to that scene's best moment
   const stepped = ({ detail }) => {
     if (going || detail.step === detail.from?.step) return;
-    if (video) return deck.pos.step > 1 ? go(deck.pos.step) : seek(0);
+    if (video) return deck.pos.step > 1 ? go(deck.pos.step) : jump.to(0).then(show);
     if (state !== "stopped") return show();
     if (deck.pos.step > 1) stop(MOMENTS[deck.pos.step - 1]);
     else change("resting");

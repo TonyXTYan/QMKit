@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
-import { LABS, MOMENTS, NAMES, RESTS, SHOWS } from "../../../examples/texcast/revolutions/sandbox.js";
+import { LABS, MOMENTS, NAMES, RESTS, SHOWS, jumps } from "../../../examples/texcast/revolutions/sandbox.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
 import { camera } from "../../../demos/kit/surface.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
@@ -473,4 +473,75 @@ test("every moment of the film can be drawn, forwards and backwards, and the dec
     last = Number(time);
   }
   assert.equal(last, TIMES.at(-1));
+});
+
+test("two quick jumps in a video from a server that cannot jump fetch it once, and the last one counts", async () => {
+  /** A video that can go nowhere until it has the whole file. */
+  class Video extends EventTarget {
+    paused = true;
+    currentTime = 0;
+    duration = 29.94;
+    end = 0;
+    get seekable() {
+      return { length: 1, end: () => this.end };
+    }
+    set src(url) {
+      this.address = url;
+      this.paused = true;
+      this.end = this.duration;
+      this.currentTime = 0;
+      queueMicrotask(() => this.dispatchEvent(new Event("loadedmetadata")));
+    }
+    async play() {
+      this.paused = false;
+    }
+  }
+  const start = () => {
+    const video = new Video();
+    const seen = { fetched: 0, made: 0, revoked: 0 };
+    const waiting = [];
+    const get = () => new Promise((resolve, reject) => {
+      seen.fetched++;
+      waiting.push({ arrive: () => resolve({ blob: async () => "film" }), fail: () => reject(new Error("no network")) });
+    });
+    const urls = { createObjectURL: () => `blob:${++seen.made}`, revokeObjectURL: () => seen.revoked++ };
+    return { video, seen, waiting, jump: jumps(video, "film.mp4", { get, urls }) };
+  };
+  const a = start();
+  const both = [a.jump.to(2.6), a.jump.to(7.7)];
+  assert.equal(a.jump.at(), 7.7, "the next button counts from where the video is going");
+  a.waiting.forEach((it) => it.arrive());
+  await Promise.all(both);
+  assert.deepEqual([a.video.currentTime, a.jump.at(), a.seen.fetched, a.seen.made, a.video.paused], [7.7, 7.7, 1, 1, true]);
+  await a.jump.to(20);
+  assert.deepEqual([a.video.currentTime, a.seen.fetched], [20, 1]);
+  a.jump.stop();
+  assert.equal(a.seen.revoked, 1);
+  // Paused while the file was on its way: it stays paused. Playing: it plays on
+  for (const paused of [true, false]) {
+    const b = start();
+    b.video.paused = false;
+    const done = b.jump.to(11);
+    b.video.paused = paused;
+    b.waiting[0].arrive();
+    await done;
+    assert.deepEqual([b.video.currentTime, b.video.paused], [11, paused]);
+  }
+  // Left while the file was on its way: nothing of it is used
+  const c = start();
+  const left = c.jump.to(11);
+  c.jump.stop();
+  c.waiting[0].arrive();
+  await left;
+  assert.deepEqual([c.video.currentTime, c.video.address, c.seen.made], [0, undefined, 0]);
+  // No network: it stays where it is, and the next jump tries again
+  const d = start();
+  const lost = d.jump.to(11);
+  d.waiting[0].fail();
+  await lost;
+  assert.deepEqual([d.video.currentTime, d.jump.at()], [0, 0]);
+  const again = d.jump.to(15);
+  d.waiting[1].arrive();
+  await again;
+  assert.equal(d.video.currentTime, 15);
 });
