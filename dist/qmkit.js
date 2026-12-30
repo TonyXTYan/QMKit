@@ -3627,9 +3627,15 @@ const condensate = Object.freeze({
     const interaction = [density, coupling, shape];
     const mu = scaledProduct(interaction, [height]);
     const speed = scaledProduct(interaction, [height, m], true);
-    const acoustic = scaledProduct([...interaction, Math.abs(k), Math.abs(k)], [height, m], true);
-    const recoil = scaledProduct([hbar, Math.abs(k), Math.abs(k)], [2, m]);
-    const omega = Math.hypot(acoustic, recoil);
+    const q = Math.abs(k);
+    // Scale the outer wave number so a subnormal frequency rounds only after hypot.
+    function frequency(outer) {
+      const acoustic = scaledProduct([...interaction, outer, outer], [height, m], true);
+      const recoil = scaledProduct([hbar, q, outer], [2, m]);
+      return Math.hypot(acoustic, recoil);
+    }
+    let omega = frequency(q);
+    if (q && omega < 2 ** -1022) omega = frequency(q / Number.EPSILON) * Number.EPSILON;
     if (![overlap, planar, mu, speed, omega].every(Number.isFinite)) throw new RangeError("slabMode result is outside the finite range");
     return { overlap, planar, mu, speed, omega };
   },

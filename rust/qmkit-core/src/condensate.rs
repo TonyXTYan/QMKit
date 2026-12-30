@@ -292,9 +292,20 @@ pub fn slab_mode(
     let mu = scaled_product(&interaction, &[height], false);
     let speed = scaled_product(&interaction, &[height, m], true);
     let q = k.abs();
-    let acoustic = scaled_product(&[density, coupling, shape, q, q], &[height, m], true);
-    let recoil = scaled_product(&[hbar, q, q], &[2.0, m], false);
-    let omega = acoustic.hypot(recoil);
+    // Scale the outer wave number so a subnormal frequency rounds only after hypot.
+    let frequency = |outer| {
+        let acoustic = scaled_product(
+            &[density, coupling, shape, outer, outer],
+            &[height, m],
+            true,
+        );
+        let recoil = scaled_product(&[hbar, q, outer], &[2.0, m], false);
+        acoustic.hypot(recoil)
+    };
+    let mut omega = frequency(q);
+    if q > 0.0 && omega < f64::MIN_POSITIVE {
+        omega = frequency(q / f64::EPSILON) * f64::EPSILON;
+    }
     if ![overlap, planar, mu, speed, omega]
         .iter()
         .all(|x| x.is_finite())

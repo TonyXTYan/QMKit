@@ -1241,6 +1241,10 @@ end
     mode = slab(height = 1, coupling = 1e-200, density = 1, k = 1e-100, m = 1e200)
     @test mode.speed ≈ 1e-200 rtol = 2e-14
     @test mode.omega ≈ 1e-300 rtol = 2e-14
+    k = 2.0^-537
+    edge = slab(height = 1, coupling = 9 * k / 64, density = k, k = -k, profile = :periodic, hbar = 0.75)
+    @test edge.omega == nextfloat(0.0)
+    @test slab(height = 1, coupling = 1, density = 1, k = 1, profile = :sine).planar == 1.5
     free = (height = 1, coupling = 0, density = 1)
     @test slab(; free..., k = 1e-100, hbar = 1e-250, m = 1e-200).omega ≈ 5e-251 rtol = 2e-14
     @test slab(; free..., k = 1e100, hbar = 1e280, m = 1e300).omega ≈ 5e179 rtol = 2e-14

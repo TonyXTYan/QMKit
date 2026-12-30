@@ -58,6 +58,20 @@ def test_slab_avoids_losing_a_representable_sound_or_recoil_frequency(qm):
     assert math.isclose(slab(1, 1e-200, 1e-200, 0, m=1e-200)["speed"], 1e-100, rel_tol=2e-14)
 
 
+def test_slab_rounds_only_after_combining_sound_and_recoil(qm):
+    # Each contribution is 3/8 of the smallest positive double. Their norm exceeds half.
+    k = 2.0**-537
+    mode = qm.condensate.slab_mode(1, 9 * k / 64, k, -k, hbar=0.75)
+    assert mode["omega"] == math.ulp(0.0)
+
+
+def test_slab_overlap_uses_double_precision_for_numpy_scalars(qm):
+    height = np.float32(1e-39)
+    mode = qm.condensate.slab_mode(height, height, 1, 1)
+    assert mode["overlap"] == 1 / float(height)
+    assert mode["planar"] == 1
+
+
 def test_feedback_energies_do_not_depend_on_rounded_covariances(qm):
     moments = qm.feedback.filtered_moments
     r = moments(1e-100, 1, 1, 2e-200, m=1e200)

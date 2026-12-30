@@ -449,6 +449,9 @@ fn slab_sound_and_filtered_velocity() {
     let tiny = slab_mode(1., 1e-200, 1., 1e-100, AxialProfile::Periodic, 1e200, 1.).unwrap();
     assert!((tiny.speed / 1e-200 - 1.).abs() < 2e-14);
     assert!((tiny.omega / 1e-300 - 1.).abs() < 2e-14);
+    let k = 2f64.powi(-537);
+    let edge = slab_mode(1., 9. * k / 64., k, -k, AxialProfile::Periodic, 1., 0.75).unwrap();
+    assert_eq!(edge.omega, f64::from_bits(1));
     let r = filtered_moments(1e-100, 1., 1., 2e-200, 1e200).unwrap();
     assert!((r.inferred / 1e-200 - 1.).abs() < 2e-14);
     assert!((r.potential / 5e-201 - 1.).abs() < 2e-14);

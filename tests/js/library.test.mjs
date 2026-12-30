@@ -530,6 +530,10 @@ for (const name of wanted) {
     const mode = qm.condensate.slabMode({ height: 1, coupling: 1e-200, density: 1, m: 1e200, k: 1e-100 });
     relative(mode.speed, 1e-200);
     relative(mode.omega, 1e-300);
+    // Sound and recoil are each 3/8 of the smallest positive double.
+    const k = 2 ** -537;
+    const edge = qm.condensate.slabMode({ height: 1, coupling: 9 * k / 64, density: k, k: -k, hbar: 0.75 });
+    assert.equal(edge.omega, Number.MIN_VALUE);
     const free = qm.condensate.slabMode({ height: 1, coupling: 0, density: 1, m: 1e308, k: 1e100, hbar: 1e210 });
     relative(free.omega, 5e101);
     const loop = { omega: 1e-100, gain: 1, bandwidth: 1, noise: 2e-200, m: 1e200 };

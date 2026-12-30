@@ -1,6 +1,7 @@
 """A trapped Bose gas that condenses, and how it looks after a flight (spec/api.md, `condensate`)."""
 
 import math
+from sys import float_info
 
 import numpy as np
 
@@ -152,6 +153,7 @@ def slab_mode(height, coupling, density, k, profile="periodic", m=1.0, hbar=1.0)
     """
     if profile not in ("periodic", "sine"):
         raise ValueError("profile must be periodic or sine")
+    height = float(height)
     positive(height=height, density=density, m=m, hbar=hbar)
     if not all(map(math.isfinite, (height, coupling, density, k, m, hbar))) or coupling < 0:
         raise ValueError("slab_mode needs finite inputs and non-negative coupling")
@@ -162,9 +164,17 @@ def slab_mode(height, coupling, density, k, profile="periodic", m=1.0, hbar=1.0)
     mu = scaled_product(interaction, (height,))
     # Take the square root before applying the full scale, even if mu rounded to zero.
     speed = scaled_product(interaction, (height, m), root=True)
-    sound = scaled_product((*interaction, k, k), (height, m), root=True)
-    recoil = scaled_product((hbar, k, k), (2, m))
-    omega = math.hypot(sound, recoil)
+
+    def frequency(q):
+        # q is the outer wave number in abs(q) * hypot(speed, hbar * k / (2 * m)).
+        sound = scaled_product((*interaction, q, q), (height, m), root=True)
+        recoil = scaled_product((hbar, k, q), (2, m))
+        return math.hypot(sound, recoil)
+
+    omega = frequency(k)
+    # The two terms can each round to zero even when their norm is representable.
+    if k and omega < float_info.min:
+        omega = frequency(float(k) / float_info.epsilon) * float_info.epsilon
     if not all(map(math.isfinite, (overlap, planar, mu, speed, omega))):
         raise ValueError("slab_mode result is outside the finite range")
     return dict(overlap=overlap, planar=planar, mu=mu, speed=speed, omega=omega)
