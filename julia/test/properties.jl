@@ -1188,6 +1188,20 @@ end
     end
 end
 
+@testset "equal point vortices turn about their midpoint" begin
+    for sign in (-1, 1)
+        pair = qm.Fluid.vortex_pair(; x1 = 1, y1 = 0, x2 = -1, y2 = 0, circulation = sign * 2π, t = π)
+        @test pair.omega == sign / 2 && pair.distance == 2
+        @test [pair.x1, pair.y1, pair.x2, pair.y2] ≈ [0, sign, 0, -sign] atol = 1e-14
+    end
+    for r in (1e-200, 1e200)
+        pair = qm.Fluid.vortex_pair(; x1 = r, y1 = 0, x2 = -r, y2 = 0, circulation = r * 2π, t = r * π)
+        @test pair.y1 / r ≈ 1 && pair.omega * r ≈ 0.5
+    end
+    @test_throws ArgumentError qm.Fluid.vortex_pair(; x1 = 0, y1 = 0, x2 = 0, y2 = 0, circulation = 1, t = 1)
+    @test_throws ArgumentError qm.Fluid.vortex_pair(; x1 = 1, y1 = 0, x2 = 0, y2 = 0, circulation = true, t = 1)
+end
+
 @testset "a critically damped wave" begin
     errors = map((16, 32, 64)) do steps
         y = qm.Fluid.damped_mode(; omega = 1, rate = 1, q = 1, p = 0, dt = 1 / steps, steps)

@@ -1008,6 +1008,14 @@ goes around the steps: walls, vortices to start with, what the energy is made of
 
 * `fluid.flat(a, omega, m=1, hbar=1)`: what a trap with the angular frequency `omega` makes of atoms with the scattering length `a`: $\texttt{thickness} = \sqrt{\hbar/m\omega}$, $\texttt{strength} = \sqrt{8\pi}\cdot a/\texttt{thickness}$ and
   $g = \texttt{strength}\cdot\hbar^2/m$.
+* `fluid.vortex_pair(x1, y1, x2, y2, circulation, t)` gives the positions of two distinct point vortices with the same signed circulation $\Gamma$ each, in the unbounded plane.
+  With full separation $d$ their midpoint stays fixed. Each moves at speed $\lvert\Gamma\rvert/(2\pi d)$ on a circle of radius $d/2$. Positive circulation turns anticlockwise.
+  The result `{x1, y1, x2, y2, distance, omega}` keeps the labels of the starting points and gives $d$ and the signed angular velocity $\Omega=\Gamma/(\pi d^2)$.
+  For instance, starting at $(1,0)$ and $(-1,0)$ with $\Gamma=2\pi$, at $t=\pi$ the points reach $(0,1)$ and $(0,-1)$.
+  All inputs must be finite and real. Negative time traces the orbit backwards and zero circulation leaves both points at rest. The separation, angular velocity,
+  half-turn angle $\Omega t/2$ and positions must fit in the numerical range. The code computes the angle separately so it can survive rounding of a very small angular velocity to zero.
+  After many turns, round-off in the inputs and angle can spoil the phase. This reference assumes ideal points with no walls, background flow, radiation or friction.
+  JavaScript uses `fluid.vortexPair({ x1, y1, x2, y2, circulation, t })`, Julia uses `Fluid.vortex_pair` with keywords and Wolfram uses `FluidVortexPair`.
 * `fluid.damped_mode(omega, rate, q, p, dt, steps)` advances one small wave with constant angular frequency $\omega$ and damping rate $\Gamma$, both non-negative. Its two real coordinates obey
   $\dot q = \omega p$ and $\dot p = -\omega q - 2\Gamma p$. For a displacement $x$, take $q=\omega x$ and $p=\dot x$. At zero frequency the first coordinate stays fixed. Returns `{q, p, loss}` after `steps` implicit midpoint steps of length `dt`.
   `loss` sums $`2\Gamma\,dt\,p_{\rm mid}^2`$ with $p_{\rm mid}$ the mean of the two endpoint values. Energy is $(q^2+p^2)/2$. Use finite inputs, `dt` positive and `steps` a whole number from 0 to 1,000,000.

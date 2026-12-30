@@ -26,10 +26,11 @@ def pair():
     return _load("qmkit"), _load("qmkit_rs")
 
 
-def test_rejects_stale_extension(pair, monkeypatch):
+@pytest.mark.parametrize("version", [22, 23])
+def test_rejects_stale_extension(pair, monkeypatch, version):
     _, rs = pair
-    monkeypatch.setattr(rs._qmkit_rs, "ABI_VERSION", 22)
-    with pytest.raises(ImportError, match=r"ABI 22.*does not match this wrapper"):
+    monkeypatch.setattr(rs._qmkit_rs, "ABI_VERSION", version)
+    with pytest.raises(ImportError, match=rf"ABI {version}.*does not match this wrapper"):
         runpy.run_path(rs.__file__, run_name="qmkit_rs._abi_check")
 
 

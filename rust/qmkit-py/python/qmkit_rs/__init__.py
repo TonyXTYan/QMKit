@@ -14,7 +14,7 @@ import numpy as np
 
 from . import _qmkit_rs
 
-_ABI = 23
+_ABI = 24
 if _qmkit_rs.ABI_VERSION != _ABI:
     raise ImportError(f"qmkit_rs: the extension (ABI {_qmkit_rs.ABI_VERSION}) does not match this wrapper (ABI {_ABI})")
 
@@ -1965,6 +1965,14 @@ class _Fluid:
     @staticmethod
     def flat(a, omega, m=1.0, hbar=1.0):
         return dict(zip(("thickness", "strength", "g"), _call("fluid", 0, a, omega, m, hbar).tolist()))
+
+    @staticmethod
+    def vortex_pair(x1, y1, x2, y2, circulation, t):
+        args = (x1, y1, x2, y2, circulation, t)
+        if not all(isinstance(v, Real) and not isinstance(v, (bool, np.bool_)) and math.isfinite(v) for v in args):
+            raise ValueError("a vortex pair needs six finite real numbers")
+        keys = ("x1", "y1", "x2", "y2", "distance", "omega")
+        return dict(zip(keys, _call("fluid", 21, *args).tolist()))
 
     @staticmethod
     def damped_mode(omega, rate, q, p, dt, steps):

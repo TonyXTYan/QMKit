@@ -24,17 +24,17 @@ const impls = {
 };
 const wanted = (process.env.QMKIT_JS ?? "qmkit.js,wasm").split(",");
 
-test("the loader rejects ABI 22 before exposing the slab and feedback operations", () => {
-  // (module (func (export "qmkit_abi_version") (result i32) i32.const 22))
+test("the loader rejects earlier modules before exposing the vortex pair", () => {
+  // (module (func (export "qmkit_abi_version") (result i32) i32.const version))
   const name = new TextEncoder().encode("qmkit_abi_version");
-  const previous = Uint8Array.of(
+  const previous = (version) => Uint8Array.of(
     0, 97, 115, 109, 1, 0, 0, 0, // magic and version
     1, 5, 1, 96, 0, 1, 127, // () → i32
     3, 2, 1, 0, // one function
     7, name.length + 4, 1, name.length, ...name, 0, 0,
-    10, 6, 1, 4, 0, 65, 22, 11,
+    10, 6, 1, 4, 0, 65, version, 11,
   );
-  assert.throws(() => load(previous), /ABI 22.*does not match this loader/);
+  for (const version of [22, 23]) assert.throws(() => load(previous(version)), /ABI 2[23].*does not match this loader/);
 });
 
 // --- oracle ---------------------------------------------------------------------------------------------------------------
@@ -136,6 +136,7 @@ function watched(qm, name, p) {
 /** Of a flat quantum fluid. */
 function ofFluid(qm, name, p) {
   const [head, more] = name.split(".");
+  if (head === "vortex_pair") return qm.fluid.vortexPair(p)[more];
   if (head === "damped_mode") return qm.fluid.dampedMode(p)[more];
   if (head === "flat") return qm.fluid.flat(p)[more];
   if (head === "worldlines") {
@@ -1951,6 +1952,30 @@ for (const name of wanted) {
       () => free.imprint(one, { vortices: [{ x: 9, y: 0, sign: 1 }], side: 12 }), () => free.imprint(one, { vortices: [{ x: 0, y: 0, sign: 3 }], side: 12 }), () => free.fastestFading(1, 0),
       () => qm.evolve2d.splitStep({ grid: h, V: one, dt: 0.1, g: Infinity }), () => open.potential([1]),
     ]) assert.throws(bad, RangeError, String(bad));
+  });
+
+  test(`${name}: two equal point vortices rotate with their midpoint fixed`, () => {
+    const run = (options) => qm.fluid.vortexPair({ x1: 1, y1: 0, x2: -1, y2: 0, circulation: 2 * Math.PI, t: Math.PI, ...options });
+    for (const sign of [-1, 1]) {
+      const p = run({ circulation: sign * 2 * Math.PI });
+      assert.ok(p.distance === 2 && p.omega === sign / 2);
+      assert.ok(Math.hypot(p.x1, p.y1 - sign, p.x2, p.y2 + sign) < 1e-14);
+    }
+    const start = { x1: -3, y1: 4, x2: 2, y2: 5 };
+    const p = run(start);
+    assert.ok(Math.abs(p.x1 + p.x2 + 1) < 1e-14 && Math.abs(p.y1 + p.y2 - 9) < 1e-14);
+    assert.ok(Math.abs(Math.hypot(p.x1 - p.x2, p.y1 - p.y2) - Math.sqrt(26)) < 1e-14);
+    const back = run({ ...p, t: -Math.PI });
+    for (const key of Object.keys(start)) assert.ok(Math.abs(back[key] - start[key]) < 1e-14);
+    for (const scale of [1e-200, 1e200]) {
+      const end = run({ x1: scale, x2: -scale, circulation: 2 * Math.PI * scale, t: Math.PI * scale });
+      assert.ok(Math.abs(end.y1 / scale - 1) < 1e-14 && Math.abs(end.omega * scale - 0.5) < 1e-14);
+    }
+    const far = run({ x1: 1e200, x2: 0, circulation: 1, t: 1 });
+    assert.ok(far.omega === 0 && Math.abs(far.y1 * 1e200 - 0.5 / Math.PI) < 1e-14);
+    for (const bad of [{ x1: -1 }, { y1: Infinity }, { t: NaN }, { circulation: true }, { x1: 1e-200, x2: 0 }]) {
+      assert.throws(() => run(bad), RangeError);
+    }
   });
 
   test(`${name}: a critically damped wave loses the energy missing from its motion`, () => {

@@ -7,6 +7,48 @@ import numpy as np
 import pytest
 
 
+def test_vortex_pair_solves_the_point_vortex_equations(qm):
+    orbit = qm.fluid.vortex_pair
+    for sign in [-1, 1]:
+        turn = orbit(1, 0, -1, 0, sign * math.tau, math.pi)
+        assert turn["omega"] == sign / 2 and turn["distance"] == 2
+        assert np.allclose([turn[k] for k in ("x1", "y1", "x2", "y2")], [0, sign, 0, -sign], atol=1e-14)
+    start = np.array([2., -3., -1., 1.])
+    gamma = -5.5
+
+    def positions(state, t, g=gamma):
+        pair = orbit(*state, g, t)
+        return np.array([pair[k] for k in ("x1", "y1", "x2", "y2")])
+
+    assert np.array_equal(positions(start, 0), start)
+    assert np.array_equal(positions(start, 42, 0), start)
+    for t in (0, -1.3, 9.5):
+        end = positions(start, t)
+        assert np.allclose(end[:2] + end[2:], start[:2] + start[2:], atol=1e-14, rtol=0)
+        assert abs(np.linalg.norm(end[:2] - end[2:]) - 5) < 1e-14
+        assert np.allclose(positions(end, -t), start, atol=1e-14, rtol=0)
+        # The partner induces a velocity perpendicular to their separation.
+        h = 1e-4
+        velocity = (positions(start, t+h) - positions(start, t-h)) / (2*h)
+        dx, dy = end[:2] - end[2:]
+        wanted = gamma / (math.tau * 25) * np.array([-dy, dx, dy, -dx])
+        np.testing.assert_allclose(velocity, wanted, atol=1e-11, rtol=1e-10)
+
+
+def test_vortex_pair_scales_and_domain(qm):
+    orbit = qm.fluid.vortex_pair
+    for scale in (1e-200, 1e200):
+        pair = orbit(scale, 0, -scale, 0, math.tau * scale, math.pi * scale)
+        assert abs(pair["omega"] * scale - 0.5) < 1e-14
+        assert abs(pair["y1"] / scale - 1) < 1e-14
+    far = orbit(1e200, 0, 0, 0, 1, 1)
+    assert far["omega"] == 0 and abs(far["y1"] * 1e200 - 0.5 / math.pi) < 1e-14
+    for bad in (dict(x1=-1), dict(x1=1e-200, x2=0), dict(y1=math.inf), dict(t=math.nan), dict(circulation=True),
+                dict(y2=1+1j), dict(x1=1e308, x2=-1e308), dict(circulation=1e308, t=1e308)):
+        with pytest.raises(ValueError):
+            orbit(**{**dict(x1=1, y1=0, x2=-1, y2=0, circulation=math.tau, t=math.pi), **bad})
+
+
 @pytest.mark.parametrize("rate", [0, 0.2, 1.5, 4])
 def test_damped_mode_has_second_order_error_and_accounts_for_all_the_energy(qm, rate):
     # q(0) = 1, q′(0) = 0. The repeated root at critical damping needs its own limit.
