@@ -1,0 +1,120 @@
+// How finely a picture is drawn on this computer: four levels, and what moves between them while a lab plays. It is made coarser where the frames come too slowly, and finer again
+// where they keep up. No level changes the physics, a number or a word. No drawing, no DOM and no storage: mount.js draws by it, and a page keeps what it has found.
+
+export const LEVELS = Object.freeze(["lowest", "low", "medium", "high"]);
+export const CHOICES = Object.freeze(["auto", ...LEVELS]);
+/** Where automatic starts on a computer that it knows nothing about. */
+export const START = "medium";
+
+/**
+ * What a level means for a picture: `pixels` to a point, and whether it is `coarse`, with fewer corners in a surface and fewer steps through a cloud. `screen` is how many pixels the screen has to a
+ * point, and `dense` the most that the picture is drawn with on medium. One with `words` in it keeps a pixel to a point, or nobody could read them.
+ */
+export function drawn(level, { screen = 1, dense = 2, words = false }) {
+  const most = { lowest: 0.5, low: Math.min(1, 0.65 * dense), medium: dense, high: 1.5 * dense }[level];
+  return { pixels: Math.min(screen, words ? Math.max(most, Math.min(1, dense)) : most), coarse: level === "lowest" && !words };
+}
+
+const SLOW = 1000 / 45; // ms from one frame to the next, above which a picture gets coarser
+const WINDOW = { frames: 6, ms: 600 }; // a judgement goes by the median of what came in this time, and of so many frames at least
+const CALM = 10; // judgements in a row that kept up before a finer picture is tried
+const LONG = 40; // and where a finer one has been too much before
+const WARM = 1000; // ms at the start, and after a change, that say nothing: shaders are compiled then
+const HIDDEN = 1000; // ms between two frames that tell of a hidden page and not of a slow one
+
+/**
+ * Watches the frames of one picture and says which level it should have. `same(a, b)` says whether two levels come to the same for this picture on this screen: it never moves between such. `vain` is
+ * the time of a frame, in ms, that no coarser picture made shorter on an earlier visit.
+ */
+export class Pace {
+  #times = [];
+  #sum = 0;
+  #warm = WARM;
+  #late = 0; // judgements in a row that did not keep up
+  #calm = 0; // and that did
+  #wait;
+  #falls = new Map(); // how often it had to go down from each level
+  #from = null; // where a way down began: { level, time }
+  #stuck = 0; // the time of a frame at the lowest level there is, where that is still slow
+  #raise = null; // what a finer picture has to hold: { level, time }
+  constructor({ level = START, vain = 0, same = () => false } = {}) {
+    Object.assign(this, { level, vain, same });
+    this.#wait = level === START ? CALM : LONG;
+    this.settled = false; // whether it has judged this level and stayed
+  }
+  /** Something else than the picture may take time for a moment: a new size, new settings, a start. */
+  pause(ms = WARM) {
+    [this.#times, this.#sum] = [[], 0];
+    this.#warm = Math.max(this.#warm, ms);
+  }
+  /** Tells it that a frame came `ms` after the last, while the lab played. True if the level changed. */
+  frame(ms) {
+    if (!(ms > 0) || ms > HIDDEN) {
+      if (ms > HIDDEN) this.pause(300);
+      return false;
+    }
+    if (this.#warm > 0) {
+      this.#warm -= ms;
+      return false;
+    }
+    this.#times.push(ms);
+    this.#sum += ms;
+    const n = this.#times.length;
+    if (n < WINDOW.frames || this.#sum < WINDOW.ms) return false;
+    const time = this.#times.sort((a, b) => a - b)[n >> 1];
+    [this.#times, this.#sum] = [[], 0];
+    const was = this.level;
+    this.#judge(time);
+    if (this.level !== was) this.#warm = 150; // the first frames at another size are slower
+    return this.level !== was;
+  }
+  /** The next level in a direction that looks any different, or null. */
+  #next(step) {
+    for (let i = LEVELS.indexOf(this.level) + step; i >= 0 && i < LEVELS.length; i += step) if (!this.same(LEVELS[i], this.level)) return LEVELS[i];
+    return null;
+  }
+  #judge(time) {
+    // A finer picture has to come as fast as the one before it did, also on a screen that shows 120 frames a second.
+    if (this.#raise) {
+      const { level, time: before } = this.#raise;
+      if (time > 1.3 * before) {
+        this.#falls.set(this.level, (this.#falls.get(this.level) ?? 0) + 1);
+        this.level = level;
+        [this.#raise, this.#calm, this.#wait, this.settled] = [null, 0, Math.max(LONG, 2 * this.#wait), true];
+        return;
+      }
+      if (this.#calm >= 2) this.#raise = null;
+    }
+    if (time > SLOW) {
+      this.#calm = 0;
+      if (time < 1.6 * Math.max(this.vain, this.#stuck)) return void (this.settled = true);
+      if (++this.#late < 2 && !this.#from) return; // one late moment is no slow computer
+      return this.#down(time);
+    }
+    [this.#late, this.#from, this.settled] = [0, null, true];
+    this.#calm++;
+    const up = this.#next(1);
+    if (up && this.#calm >= this.#wait && (this.#falls.get(up) ?? 0) < 2) {
+      this.#raise = { level: this.level, time };
+      [this.level, this.#calm, this.#stuck, this.settled] = [up, 0, 0, false];
+    }
+  }
+  #down(time) {
+    this.#from ??= { level: this.level, time };
+    const { level, time: first } = this.#from;
+    const lower = this.#next(-1);
+    if (lower && (this.level === level || time < 0.9 * first || LEVELS.indexOf(level) - LEVELS.indexOf(this.level) < 2)) {
+      this.#falls.set(this.level, (this.#falls.get(this.level) ?? 0) + 1);
+      [this.level, this.settled, this.#wait] = [lower, false, Math.max(LONG, this.#wait)];
+      return;
+    }
+    // As coarse as it gets, or two levels down and no faster. Then something else sets the pace, such as the sums or a phone that saves its battery, and the picture may as well look its best.
+    if (level !== this.level && time > 0.9 * first) {
+      this.vain = time;
+      this.level = level;
+      this.#falls.clear();
+    } else this.#stuck = time;
+    this.#from = null;
+    this.settled = true;
+  }
+}

@@ -106,6 +106,15 @@
 .view :checked + span { color: var(--paper); background: var(--ink); border-color: var(--ink); }
 .view :focus-visible + span { outline: 2px solid var(--strong, var(--ink)); outline-offset: 2px; }
 @media (pointer: coarse) { .view label span { min-height: 44px; } }
+.view .level { margin: -4px 0 12px 70px; color: var(--soft); font-size: 13px; }
+/* Five levels of graphics are the widest row: on a phone each row has its name above it. */
+@media (max-width: 500px) {
+  .view { max-width: calc(100vw - 16px); }
+  .view .row { grid-template-columns: auto; gap: 4px; }
+  .view .its { flex-wrap: wrap; }
+  .view label span { padding: 0 9px; font-size: 13px; }
+  .view .level { margin-left: 0; max-width: 300px; }
+}
 
 /* --- a front page: search and filters --- */
 .find { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 0 6px var(--gutter); }

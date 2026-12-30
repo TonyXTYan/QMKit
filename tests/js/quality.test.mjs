@@ -1,0 +1,166 @@
+// The level that a picture is drawn on: what each means, what automatic makes of computers of several speeds, and what a page keeps of it.
+//
+//     node --test tests/js/quality.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { $, clock, frames, parse, settle } from "./page.mjs";
+import { LEVELS, Pace, drawn } from "../../demos/kit/quality.js";
+import { keep, remembered } from "../../demos/kit/graphics.js";
+import { mount } from "../../demos/kit/mount.js";
+import { find } from "../../demos/all.js";
+
+performance.now = () => clock.now;
+
+test("medium is what the labs have always been drawn with, and words are never coarser than a pixel to a point", () => {
+  for (const screen of [0.8, 1, 1.5, 2, 3]) {
+    for (const dense of [1.25, 2]) {
+      for (const words of [true, false]) {
+        assert.equal(drawn("medium", { screen, dense, words }).pixels, Math.min(screen, dense));
+        const all = LEVELS.map((level) => drawn(level, { screen, dense, words }).pixels);
+        assert.deepEqual(all, [...all].sort((a, b) => a - b), "each level has as many pixels as the one below it, or more");
+        if (words) assert.ok(all[0] >= Math.min(screen, 1));
+      }
+    }
+  }
+  assert.deepEqual(drawn("lowest", { screen: 2 }), { pixels: 0.5, coarse: true });
+  assert.equal(drawn("high", { screen: 3 }).pixels, 3);
+});
+
+/** Plays a picture for `seconds` on a computer that needs `cost(level)` ms for a frame, on a screen that shows one every `beat` ms. Says which levels it had, in order. */
+function play({ cost, beat = 1000 / 60, seconds = 60, screen = 2, words = false, ...more }) {
+  const pace = new Pace({ same: (a, b) => JSON.stringify(drawn(a, { screen, words })) === JSON.stringify(drawn(b, { screen, words })), ...more });
+  const had = [pace.level];
+  for (let t = 0, i = 0; t < 1000 * seconds; i++) {
+    const wobble = 1 + 0.1 * Math.sin(12.9898 * i);
+    const ms = beat * Math.ceil((cost(pace.level) * wobble) / beat - 1e-6);
+    t += ms;
+    if (pace.frame(ms)) had.push(pace.level);
+  }
+  return { had, pace };
+}
+const pixels = (screen) => (level) => drawn(level, { screen }).pixels ** 2;
+
+test("a computer that keeps up stays as it is, and a phone with time to spare gets all of its pixels", () => {
+  assert.deepEqual(play({ cost: () => 5 }).had, ["medium"]);
+  assert.deepEqual(play({ cost: () => 3, screen: 3, beat: 1000 / 120 }).had, ["medium", "high"]);
+});
+
+test("a computer too slow for its pixels settles on the level that it can show, and does not flicker", () => {
+  const per = pixels(2);
+  assert.deepEqual(play({ cost: (level) => 12 * per(level), seconds: 20 }).had, ["medium", "low"]);
+  const weak = play({ cost: (level) => 60 * per(level), seconds: 20 });
+  assert.deepEqual(weak.had, ["medium", "low", "lowest"]);
+  assert.ok(weak.pace.settled);
+  const long = play({ cost: (level) => 12 * per(level), seconds: 900 }).had;
+  assert.ok(long.length <= 7, `${long.length - 1} changes in a quarter of an hour: ${long}`);
+  assert.equal(long.at(-1), "low");
+});
+
+test("it is quick about it at 5 frames a second", () => {
+  const { had } = play({ cost: (level) => 50 * pixels(2)(level), seconds: 6 });
+  assert.equal(had.at(-1), "lowest");
+});
+
+test("where something else than the picture sets the pace, it goes back to look its best, and remembers that", () => {
+  for (const cost of [90, 33]) { // sums that take long, and a phone that saves its battery
+    const { had, pace } = play({ cost: () => cost, seconds: 60 });
+    assert.deepEqual(had, ["medium", "low", "lowest", "medium"]);
+    assert.ok(pace.settled && pace.vain > 25);
+    assert.deepEqual(play({ cost: () => cost, vain: pace.vain, level: pace.level }).had, ["medium"], "and does not try again on the next visit");
+  }
+});
+
+test("levels that look the same on a screen are never changed between", () => {
+  assert.deepEqual(play({ cost: () => 90, screen: 1, words: true }).had, ["medium"]);
+  const { had } = play({ cost: (level) => 40 * pixels(1)(level), screen: 1 });
+  assert.deepEqual([had[1], had.at(-1)], ["lowest", "lowest"], "medium and low are both a pixel to a point there");
+  assert.ok(had.length <= 5, `${had}`);
+});
+
+test("a finer picture that costs frames goes back, also where 120 a second become 60", () => {
+  const { had } = play({ cost: (level) => 0.95 * pixels(3)(level), screen: 3, beat: 1000 / 120, level: "medium", seconds: 300 });
+  assert.equal(had.at(-1), "medium");
+  assert.ok(had.length <= 5, `${had}`);
+});
+
+test("a hidden page, one late moment and a change of settings say nothing about the computer", () => {
+  const pace = new Pace({ same: (a, b) => ![a, b].some((it) => LEVELS.indexOf(it) < 2) });
+  for (let i = 0; i < 100; i++) pace.frame(17);
+  for (let k = 0; k < 20; k++) {
+    pace.frame(5000);
+    for (let i = 0; i < 40; i++) assert.equal(pace.frame(17), false);
+    pace.pause(400);
+    for (let i = 0; i < 3; i++) assert.equal(pace.frame(130), false);
+  }
+  assert.equal(pace.level, "medium");
+});
+
+// --- in a page ----------------------------------------------------------------------------------------------------------------
+globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
+const pass = async (n, ms) => {
+  for (let i = 0; i < n; i++) {
+    clock.now += typeof ms === "function" ? ms() : ms;
+    const due = [...frames.values()];
+    frames.clear();
+    for (const f of due) f(clock.now);
+    await new Promise((done) => setTimeout(done, 0));
+  }
+};
+/** A lab whose picture has no words, so that it has all four levels. */
+const deep = () => {
+  const demo = find("double-slit");
+  return { ...demo, name: "deep", pictures: { stage: { label: "A box", live: () => ({ draw() {}, destroy() {} }), still() {} } } };
+};
+const begin = (demo = deep(), options = {}) => {
+  parse('<body><div id="a"></div></body>');
+  const view = mount($("a"), demo, { worker: false, buttons: true, ...options });
+  settle([$("a")]);
+  return view;
+};
+const slow = (view) => () => ({ medium: 200, low: 120, lowest: 40 })[view.level];
+
+test("a slow computer gets a coarser canvas, a word that says so once, and the same on the next visit", async () => {
+  devicePixelRatio = 2;
+  const { quality, known } = remembered("QMKit", deep());
+  assert.deepEqual([quality, known], ["auto", { level: "medium" }]);
+  const view = begin(deep(), { quality, known });
+  keep("QMKit", view);
+  await pass(5, 17);
+  assert.deepEqual([view.main.canvas.width, view.found], [600, null]);
+  await pass(120, slow(view));
+  assert.equal(view.level, "lowest");
+  assert.equal(view.main.canvas.width, 150);
+  assert.deepEqual(view.main.usual, [600, 400], "a picture to keep is as large as ever");
+  assert.match($("a").textContent, /Drawn more simply, to keep up on this computer\. The physics is the same\./);
+  assert.deepEqual(remembered("QMKit", deep()).known, view.found);
+  assert.equal(remembered("QMKit", { ...deep(), name: "other" }).known.level, "lowest", "a lab with the same sort of picture begins there");
+  assert.equal(remembered("QMKit", find("bell")).known.level, "medium", "and one with words in its picture does not");
+  view.destroy();
+  const again = begin(deep(), remembered("QMKit", deep()));
+  await pass(60, slow(again));
+  assert.equal(again.level, "lowest");
+  assert.doesNotMatch($("a").textContent, /more simply/);
+  again.destroy();
+});
+
+test("a level that somebody chose holds for every lab, and no slow frame changes it", async () => {
+  const view = begin(deep(), remembered("QMKit", deep()));
+  keep("QMKit", view);
+  labGraphics.set("medium");
+  await pass(120, 200);
+  assert.deepEqual([view.level, view.quality, view.found, view.main.canvas.width], ["medium", "medium", null, 600]);
+  assert.equal(remembered("SRKit", find("bell")).quality, "medium");
+  labGraphics.set("auto");
+  await pass(150, slow(view));
+  assert.equal(labGraphics.now(), "lowest");
+  view.destroy();
+  assert.throws(() => mount($("a"), find("bell"), { quality: "best" }), /quality can be auto, lowest, low, medium, high, not "best"/);
+});
+
+test("with no storage, or something strange in it, a lab opens as before", () => {
+  localStorage.kept["physics-kits-graphics"] = '{"choice":"huge","labs":3,"on":""}';
+  assert.deepEqual(remembered("QMKit", deep()), { quality: "auto", known: { level: "medium" } });
+  localStorage.getItem = () => { throw new Error("blocked"); };
+  assert.deepEqual(remembered("QMKit", deep()), { quality: "auto", known: { level: "medium" } });
+});

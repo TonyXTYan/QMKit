@@ -7855,20 +7855,28 @@ class Surface {
         corners[q++] = j / my;
       }
     }
-    const index = new Uint32Array(6 * mx * my);
-    for (let i = 0, q = 0; i < mx; i++) {
-      for (let j = 0; j < my; j++) {
-        const a = i * (my + 1) + j;
-        const b = a + my + 1;
-        index.set([a, b, a + 1, a + 1, b, b + 1], q);
-        q += 6;
-      }
-    }
     this.corners = buffer(gl, corners);
-    this.index = buffer(gl, index, gl.ELEMENT_ARRAY_BUFFER);
-    this.count = index.length;
+    this.meshes = {}; // by how many of the corners are left out: see #mesh
+    this.mesh = mesh;
     this.solids = [];
     this.dots = { buffer: gl.createBuffer(), count: 0, room: 0, gathered: new Gathered() };
+  }
+  /** The triangles between every corner, or between every other one with a `stride` of 2, which are a quarter as many. */
+  #mesh(stride) {
+    return (this.meshes[stride] ??= (() => {
+      const { gl, mesh: [mx, my] } = this;
+      const index = new Uint32Array(6 * Math.ceil(mx / stride) * Math.ceil(my / stride));
+      let q = 0;
+      for (let i = 0; i < mx; i += stride) {
+        for (let j = 0; j < my; j += stride) {
+          const [a, b] = [i, Math.min(i + stride, mx)].map((k) => k * (my + 1));
+          const up = Math.min(j + stride, my);
+          index.set([a + j, b + j, a + up, a + up, b + j, b + up], q);
+          q += 6;
+        }
+      }
+      return { index: buffer(gl, index, gl.ELEMENT_ARRAY_BUFFER), count: index.length };
+    })());
   }
   setField(grid, data) {
     this.grid = grid;
@@ -7939,7 +7947,7 @@ class Surface {
     gl.uniform1i(solid.at("round_"), round);
     gl.drawArrays(mode, 0, count);
   }
-  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, hue = 0, look = themes.dark.look }) {
+  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, hue = 0, look = themes.dark.look, coarse = false }) {
     const { gl, grid, surface, solid } = this;
     gl.viewport(0, 0, width, height);
     gl.clearColor(...look.back, 1);
@@ -7968,8 +7976,9 @@ class Surface {
     gl.uniform3f(surface.at("on"), look.light ? 1 : 0, look.strength, look.shadow);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.index);
-    gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
+    const { index, count } = this.#mesh(coarse ? 2 : 1);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
 
     // Glass and light on top: tested against the surface, but not hiding one another.
     gl.useProgram(solid.p);
@@ -8213,6 +8222,8 @@ const { themes } = m_demos_kit_style_js;
 const { buffer, program } = m_demos_kit_surface_js;
 
 const GAIN = 20;
+const STEPS = 72; // along each ray
+const COARSE = 40;
 
 const VERTEX = `#version 300 es
 in vec2 corner;
@@ -8228,6 +8239,7 @@ uniform vec2 lens;         // half the picture's width and height at a distance 
 uniform float gain;
 uniform float cut;         // density below this does not show
 uniform vec3 paper;        // the background, in linear light
+uniform int steps;         // along the ray, 72 of them unless the computer is slow
 uniform vec2 on;           // 1 if that is light and 0 if it is dark, and how strong colours are on it
 in vec2 at;
 out vec4 colour;
@@ -8240,12 +8252,11 @@ void main() {
   vec3 light = vec3(0.0);
   float clear = 1.0;           // the share of what lies behind that still shows
   if (d > 0.0) {
-    const int STEPS = 72;
     float half_ = sqrt(d);
-    float stride = 2.0 * half_ / float(STEPS);
+    float stride = 2.0 * half_ / float(steps);
     // Starting each ray at its own depth trades bands for fine grain.
     float s = -b - half_ + stride * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    for (int i = 0; i < STEPS && clear > 0.01; i++, s += stride) {
+    for (int i = 0; i < steps && clear > 0.01; i++, s += stride) {
       vec3 p = eye + s * ray;
       if (dot(p, p) > 1.0) continue;
       vec2 z = psi(p);
@@ -8317,7 +8328,7 @@ class Volume {
     this.quad = buffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
   }
   /** `own(at)` sets what is particular to the kind of volume. */
-  render({ width, height, yaw, pitch, gain = GAIN, cut = 0, look = themes.dark.look }, own) {
+  render({ width, height, yaw, pitch, gain = GAIN, cut = 0, look = themes.dark.look, coarse = false }, own) {
     const { gl, program: { p, at } } = this;
     gl.viewport(0, 0, width, height);
     const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
@@ -8335,6 +8346,7 @@ class Volume {
     gl.uniform2fv(at("lens"), lens);
     gl.uniform1f(at("gain"), gain);
     gl.uniform1f(at("cut"), cut);
+    gl.uniform1i(at("steps"), coarse ? COARSE : STEPS);
     gl.uniform3fv(at("paper"), look.paper);
     gl.uniform2f(at("on"), look.light ? 1 : 0, look.strength);
     gl.enableVertexAttribArray(0);
@@ -8702,8 +8714,8 @@ return { camera, project, softSurface, softCloud };
 // demos/kit/pictures.js
 const m_demos_kit_pictures_js = (() => {
 // The kinds of picture a demo can have. Each one draws on a canvas in a page and writes the same picture as SVG for a still, from
-// the same state: { frame, params, t, w, h, theme, angle, keep, still, room, ratio }. None of them knows where its canvas is. `room` is
-// how much of the height buttons take up at the bottom, and `ratio` how many pixels go to a point.
+// the same state: { frame, params, t, w, h, theme, angle, keep, still, room, ratio, coarse }. None of them knows where its canvas is. `room` is
+// how much of the height buttons take up at the bottom, `ratio` how many pixels go to a point, and `coarse` is true where a slow computer needs less to draw: see quality.js.
 
 const { Recorder, SANS, SERIF, pixels } = m_demos_kit_draw_js;
 const { PlainSurface } = m_demos_kit_plain_js;
@@ -8726,7 +8738,8 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *              `scroll: "free"` does so too, but not for a stroke that `down` took hold with, unless `down` returns "loose": a
  *              press that may still become a scroll. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
  *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
- *   dense      the most pixels it is drawn with for each point, 2 by default
+ *   dense      the most pixels it is drawn with for each point, 2 by default, on the level medium of quality.js. High has half as many again, and the levels below have fewer
+ *   words      true where words are drawn into the picture itself, as in every `canvas`: it is then never coarser than a pixel to a point
  */
 
 const LARGEST = 4096; // pixels a side of a picture to keep: some phones draw nothing larger
@@ -8744,7 +8757,7 @@ const density = (fine, { w, h }) => Math.min(fine, Math.sqrt(2.2e6 / (w * h)));
  * still is made by the same function on a context that writes SVG, which has the calls listed in draw.js.
  */
 const canvas = (draw, more = {}) => ({
-  ...more,
+  words: true, ...more,
   live(element) {
     const c = element.getContext("2d");
     let keep = null;
@@ -8865,7 +8878,7 @@ const surface = (scene, { cut, lines, signed, part, ...more }) => ({
         }
         const { view, relief } = eye(s, state);
         seen = view.matrix;
-        g.made.draw({ width, height, view, relief, gain: s.gain, hue: s.hue, dotSize, look });
+        g.made.draw({ width, height, view, relief, gain: s.gain, hue: s.hue, dotSize, look, coarse: state.coarse });
         return pinned(s.pins, view.matrix, state);
       },
       destroy: g.destroy,
@@ -8950,7 +8963,7 @@ const cloud = (scene, slice, more) => ({
           g.made.setAtom(s.atom);
         }
         const { yaw, pitch } = state.angle;
-        g.made.draw({ width, height, yaw, pitch, beat: s.beat, gain: s.gain, cut: s.cut, look });
+        g.made.draw({ width, height, yaw, pitch, beat: s.beat, gain: s.gain, cut: s.cut, look, coarse: state.coarse });
         return pinned(s.pins, across(state));
       },
       destroy: g.destroy,
@@ -79276,6 +79289,131 @@ const film = async () => it;
 return { film };
 })();
 
+// demos/kit/quality.js
+const m_demos_kit_quality_js = (() => {
+// How finely a picture is drawn on this computer: four levels, and what moves between them while a lab plays. It is made coarser where the frames come too slowly, and finer again
+// where they keep up. No level changes the physics, a number or a word. No drawing, no DOM and no storage: mount.js draws by it, and a page keeps what it has found.
+
+const LEVELS = Object.freeze(["lowest", "low", "medium", "high"]);
+const CHOICES = Object.freeze(["auto", ...LEVELS]);
+/** Where automatic starts on a computer that it knows nothing about. */
+const START = "medium";
+
+/**
+ * What a level means for a picture: `pixels` to a point, and whether it is `coarse`, with fewer corners in a surface and fewer steps through a cloud. `screen` is how many pixels the screen has to a
+ * point, and `dense` the most that the picture is drawn with on medium. One with `words` in it keeps a pixel to a point, or nobody could read them.
+ */
+function drawn(level, { screen = 1, dense = 2, words = false }) {
+  const most = { lowest: 0.5, low: Math.min(1, 0.65 * dense), medium: dense, high: 1.5 * dense }[level];
+  return { pixels: Math.min(screen, words ? Math.max(most, Math.min(1, dense)) : most), coarse: level === "lowest" && !words };
+}
+
+const SLOW = 1000 / 45; // ms from one frame to the next, above which a picture gets coarser
+const WINDOW = { frames: 6, ms: 600 }; // a judgement goes by the median of what came in this time, and of so many frames at least
+const CALM = 10; // judgements in a row that kept up before a finer picture is tried
+const LONG = 40; // and where a finer one has been too much before
+const WARM = 1000; // ms at the start, and after a change, that say nothing: shaders are compiled then
+const HIDDEN = 1000; // ms between two frames that tell of a hidden page and not of a slow one
+
+/**
+ * Watches the frames of one picture and says which level it should have. `same(a, b)` says whether two levels come to the same for this picture on this screen: it never moves between such. `vain` is
+ * the time of a frame, in ms, that no coarser picture made shorter on an earlier visit.
+ */
+class Pace {
+  #times = [];
+  #sum = 0;
+  #warm = WARM;
+  #late = 0; // judgements in a row that did not keep up
+  #calm = 0; // and that did
+  #wait;
+  #falls = new Map(); // how often it had to go down from each level
+  #from = null; // where a way down began: { level, time }
+  #stuck = 0; // the time of a frame at the lowest level there is, where that is still slow
+  #raise = null; // what a finer picture has to hold: { level, time }
+  constructor({ level = START, vain = 0, same = () => false } = {}) {
+    Object.assign(this, { level, vain, same });
+    this.#wait = level === START ? CALM : LONG;
+    this.settled = false; // whether it has judged this level and stayed
+  }
+  /** Something else than the picture may take time for a moment: a new size, new settings, a start. */
+  pause(ms = WARM) {
+    [this.#times, this.#sum] = [[], 0];
+    this.#warm = Math.max(this.#warm, ms);
+  }
+  /** Tells it that a frame came `ms` after the last, while the lab played. True if the level changed. */
+  frame(ms) {
+    if (!(ms > 0) || ms > HIDDEN) {
+      if (ms > HIDDEN) this.pause(300);
+      return false;
+    }
+    if (this.#warm > 0) {
+      this.#warm -= ms;
+      return false;
+    }
+    this.#times.push(ms);
+    this.#sum += ms;
+    const n = this.#times.length;
+    if (n < WINDOW.frames || this.#sum < WINDOW.ms) return false;
+    const time = this.#times.sort((a, b) => a - b)[n >> 1];
+    [this.#times, this.#sum] = [[], 0];
+    const was = this.level;
+    this.#judge(time);
+    if (this.level !== was) this.#warm = 150; // the first frames at another size are slower
+    return this.level !== was;
+  }
+  /** The next level in a direction that looks any different, or null. */
+  #next(step) {
+    for (let i = LEVELS.indexOf(this.level) + step; i >= 0 && i < LEVELS.length; i += step) if (!this.same(LEVELS[i], this.level)) return LEVELS[i];
+    return null;
+  }
+  #judge(time) {
+    // A finer picture has to come as fast as the one before it did, also on a screen that shows 120 frames a second.
+    if (this.#raise) {
+      const { level, time: before } = this.#raise;
+      if (time > 1.3 * before) {
+        this.#falls.set(this.level, (this.#falls.get(this.level) ?? 0) + 1);
+        this.level = level;
+        [this.#raise, this.#calm, this.#wait, this.settled] = [null, 0, Math.max(LONG, 2 * this.#wait), true];
+        return;
+      }
+      if (this.#calm >= 2) this.#raise = null;
+    }
+    if (time > SLOW) {
+      this.#calm = 0;
+      if (time < 1.6 * Math.max(this.vain, this.#stuck)) return void (this.settled = true);
+      if (++this.#late < 2 && !this.#from) return; // one late moment is no slow computer
+      return this.#down(time);
+    }
+    [this.#late, this.#from, this.settled] = [0, null, true];
+    this.#calm++;
+    const up = this.#next(1);
+    if (up && this.#calm >= this.#wait && (this.#falls.get(up) ?? 0) < 2) {
+      this.#raise = { level: this.level, time };
+      [this.level, this.#calm, this.#stuck, this.settled] = [up, 0, 0, false];
+    }
+  }
+  #down(time) {
+    this.#from ??= { level: this.level, time };
+    const { level, time: first } = this.#from;
+    const lower = this.#next(-1);
+    if (lower && (this.level === level || time < 0.9 * first || LEVELS.indexOf(level) - LEVELS.indexOf(this.level) < 2)) {
+      this.#falls.set(this.level, (this.#falls.get(this.level) ?? 0) + 1);
+      [this.level, this.settled, this.#wait] = [lower, false, Math.max(LONG, this.#wait)];
+      return;
+    }
+    // As coarse as it gets, or two levels down and no faster. Then something else sets the pace, such as the sums or a phone that saves its battery, and the picture may as well look its best.
+    if (level !== this.level && time > 0.9 * first) {
+      this.vain = time;
+      this.level = level;
+      this.#falls.clear();
+    } else this.#stuck = time;
+    this.#from = null;
+    this.settled = true;
+  }
+}
+return { LEVELS, CHOICES, START, drawn, Pace };
+})();
+
 // demos/kit/mount.js
 const m_demos_kit_mount_js = (() => {
 // A demo running in a page: mount(element, demo, options) gives a View, which is all that a page, a slide or the gallery has to know.
@@ -79286,6 +79424,7 @@ const { play: sound } = m_demos_kit_effects_js;
 const { connect } = m_demos_kit_line_js;
 const { film } = m_demos_kit_later_js;
 const { Turntable, draw: drawStill, within } = m_demos_kit_pictures_js;
+const { CHOICES, LEVELS, Pace, START, drawn } = m_demos_kit_quality_js;
 const { stepOf } = m_demos_kit_run_js;
 const { device, wake } = m_demos_kit_sound_js;
 const { DEFAULT, PLAIN, SERIF, themeOf } = m_demos_kit_style_js;
@@ -79483,29 +79622,46 @@ class Shown {
     const w = this.units ?? cw;
     return { w, h: (w * ch) / Math.max(cw, 1) };
   }
+  /** How this picture is drawn on a level of quality.js, on the screen that the page is on now. */
+  fineness(level) {
+    const { picture: { dense, words } } = this;
+    return drawn(level, { screen: devicePixelRatio || 1, dense, words });
+  }
+  /** Its width and height in pixels, by how finely it is drawn. */
+  #across({ pixels }) {
+    return [this.canvas.clientWidth, this.canvas.clientHeight].map((v) => Math.max(1, Math.round(v * pixels)));
+  }
+  /** The size that it has on the screen of a computer that keeps up, which is what a picture or a film of it gets, whatever the level is here. */
+  get usual() {
+    return this.#across(this.fineness(START));
+  }
   tick(seconds) {
     const { canvas, table, picture, view } = this;
-    const ratio = Math.min(devicePixelRatio || 1, picture.dense ?? 2);
-    const [width, height] = [canvas.clientWidth, canvas.clientHeight].map((v) => Math.max(1, Math.round(v * ratio)));
+    const fine = this.fineness(view.level);
+    this.coarse = fine.coarse;
+    const [width, height] = this.#across(fine);
     if (canvas.width !== width || canvas.height !== height) {
       Object.assign(canvas, { width, height });
       this.dirty = true;
+      view.resized();
     }
     if (table?.advance(seconds)) this.dirty = true;
     if (view.playing && this.turns && picture.spin && table.yaw !== null) this.turn(seconds * picture.spin, 0);
     if (this.dirty && view.shown) this.draw();
+    else this.drew = false;
   }
   draw() {
     const { canvas, view, table, picture } = this;
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
+    this.drew = true;
     if (this.waits) {
       this.waits = !(this.notice.hidden = true);
       canvas.style.visibility = "";
     }
     if (this.bar) this.head = Math.min(this.bar.offsetHeight + 6, 0.4 * h); // one row of buttons or two, as they fit
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w, coarse: this.coarse };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = this.angle = table.angles(state.home); // a hand is told the one that it sees
@@ -79560,6 +79716,8 @@ class Shown {
  *   hint       true for a few words, soon gone, that a demo which needs its sound is best with the sound on
  *   watch      the element whose being on screen keeps it running, if not `element`
  *   worker     false to keep heavy work on the page's own thread
+ *   quality    how finely it is drawn: "lowest", "low", "medium" or "high", which quality.js explains, or "auto", which goes by how fast the frames come on this computer
+ *   known      what "auto" found here before, `{ level, vain }`: see `view.found`
  */
 function mount(element, demo, options = {}) {
   return new View(element, demo, options);
@@ -79597,8 +79755,11 @@ class View {
   #held = false;
   #waiting = [];
   #sounds = false;
+  #choice; // of the levels of quality.js, or "auto"
+  #pace = null; // what finds the level where that is left to the computer
+  #busiest = 0; // milliseconds since the last frame with something new in it
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
-  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, ...look } = {}) {
     this.demo = demo;
     const { hear, needed, setting } = demo.sound ?? {};
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
@@ -79613,11 +79774,14 @@ class View {
     this.took = 0; // milliseconds that the last frame took to work out
     this.worked = false; // whether something has been done to this run by hand, which its settings and seed do not tell
     this.element = element;
+    this.#choice = named(quality);
+    this.level = quality === "auto" ? (LEVELS.includes(known.level) ? known.level : START) : quality;
     this.#seed = seed;
     this.#off = off;
     this.#pinned = time;
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
+    if (quality === "auto") this.#follow(known.vain);
     if (look.buttons) {
       const { row, bar } = buttons(this, this.main.box, this.#gone.signal, loud !== false);
       this.main.row = row;
@@ -79643,6 +79807,7 @@ class View {
     this.#due.open = { name: demo.name, params: this.params, seed, fixed: seed !== null };
     this.#ask();
     this.#watch(watch);
+    if (look.buttons) tellOfLevel(this, this.#gone.signal);
     if (!this.shown && look.notices !== false) {
       const late = setTimeout(() => this.shown || this.main.wait(), SOON);
       this.#gone.signal.addEventListener("abort", () => clearTimeout(late));
@@ -79671,7 +79836,10 @@ class View {
       for (const name of changed) for (const brought of Object.keys(this.demo.params[name].brings?.(now[name]) ?? {})) sent.add(brought);
       this.#due.set = { ...this.#due.set, ...Object.fromEntries([...sent].map((name) => [name, now[name]])) };
     }
-    if (changed.length) this.#turned = performance.now();
+    if (changed.length) {
+      this.#turned = performance.now();
+      this.#pace?.pause(400); // what a new setting takes to work out says nothing about the picture
+    }
     if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
     this.#ask();
@@ -79805,6 +79973,43 @@ class View {
     this.resize();
     this.#tell("theme");
   }
+  /** How finely it is drawn, as the option of that name has it. `level` is the level that it has now. */
+  get quality() {
+    return this.#choice;
+  }
+  set quality(name) {
+    this.#choice = named(name);
+    this.#pace = null;
+    if (name === "auto") this.#follow();
+    else this.level = name;
+    this.resize();
+    this.#tell("quality");
+  }
+  /** What "auto" has found on this computer, for the option `known` of another visit, or null while it hasn't yet. */
+  get found() {
+    const { settled, level, vain } = this.#pace ?? {};
+    return settled ? { level, ...(vain && { vain: Math.round(vain) }) } : null;
+  }
+  #follow(vain) {
+    const same = (a, b) => JSON.stringify(this.main.fineness(a)) === JSON.stringify(this.main.fineness(b));
+    this.#pace = new Pace({ level: this.level, vain, same });
+  }
+  /** A picture has another size: its first frames say nothing. */
+  resized() {
+    this.#pace?.pause(300);
+  }
+  /** Lets the frames say whether the level is right, while there is something new in them and nobody records them. */
+  #measure(ms) {
+    this.#busiest = this.main.drew ? 0 : this.#busiest + ms;
+    if (!this.#pace || this.#busiest > 250 || this.main.seen) return;
+    const { settled, vain } = this.#pace;
+    const moved = this.#pace.frame(ms);
+    if (moved) {
+      this.level = this.#pace.level;
+      this.resize();
+    }
+    if (moved || this.#pace.settled !== settled || this.#pace.vain !== vain) this.#tell("quality");
+  }
   /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
   get sound() {
     const { setting } = this.demo.sound ?? {};
@@ -79876,11 +80081,11 @@ class View {
     return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
   }
   #looks({ theme = this.theme, ...rest } = {}) {
-    const { main: { table, canvas } } = this;
-    return { picture: this.#pictured, ...within(canvas.width, canvas.height), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+    const { main: { table } } = this;
+    return { picture: this.#pictured, ...within(...this.main.usual), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
   /**
-   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound" and "theme" when
+   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound", "theme" and "quality" when
    * those are changed, and on "gone" when it is destroyed. Returns what stops the calls.
    */
   on(type, f) {
@@ -80037,13 +80242,17 @@ class View {
       id = requestAnimationFrame(loop);
       // Time is counted from the first frame: a frame's own clock can read earlier than the moment that asked for it.
       // An element that has just been hidden can get a frame or two before the observer hears of it.
-      if (!element.hidden) this.#tick(Math.min((now - (last ?? now)) / 1000, 0.1));
+      if (!element.hidden) {
+        this.#measure(now - (last ?? now));
+        this.#tick(Math.min((now - (last ?? now)) / 1000, 0.1));
+      }
       last = now;
     };
     const observer = new IntersectionObserver((entries) => {
       const on = entries.at(-1).isIntersecting; // several can arrive together, oldest first
       if (on && !id) {
         last = undefined;
+        this.#pace?.pause(300);
         id = requestAnimationFrame(loop);
       } else if (!on) {
         cancelAnimationFrame(id);
@@ -80206,9 +80415,25 @@ function soundButton(view, b, signal) {
   view.on("sound", show);
   show();
 }
+const named = (quality) => {
+  if (!CHOICES.includes(quality)) throw new RangeError(`quality can be ${CHOICES.join(", ")}, not "${quality}"`);
+  return quality;
+};
+/** Says once that the picture has been made simpler, when that has turned out to help. */
+function tellOfLevel(view, signal) {
+  const from = LEVELS.indexOf(view.level);
+  const off = view.on("quality", () => {
+    if (view.quality !== "auto") return off();
+    if (!view.found || LEVELS.indexOf(view.level) >= from) return;
+    off();
+    tell(view.main, "Drawn more simply, to keep up on this computer. The physics is the same.", signal);
+  });
+}
 /** Says for a moment that this demo is best with the sound on. */
-function tellOfSound({ box, row }, signal) {
-  const hint = make("div", "qmkit-hint", box, "Best with sound on. It starts with your first press.");
+const tellOfSound = (main, signal) => tell(main, "Best with sound on. It starts with your first press.", signal);
+/** A few words over the buttons, soon gone. */
+function tell({ box, row }, words, signal) {
+  const hint = make("div", "qmkit-hint", box, words);
   hint.setAttribute("role", "status");
   hint.style.bottom = `${row ? row.offsetHeight + 22 : 12}px`; // over the buttons
   const gone = new AbortController();
@@ -80370,9 +80595,10 @@ const component = (demo) => ({
   },
   mount(element, values, box) {
     let was = sort(demo, values);
+    // On one level everywhere, since a deck may be filmed frame by frame, and then slow frames say nothing.
     const start = (it) => mount(element, demo, {
       params: it.params, time: it.time, seed: it.seed, theme: it.theme, picture: it.picture, units: box.width * it.points,
-      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, sound: it.own.sound !== undefined && yes(it.own.sound), ...it.angles,
+      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, quality: "medium", sound: it.own.sound !== undefined && yes(it.own.sound), ...it.angles,
     });
     let view = start(was);
     return {
@@ -80598,7 +80824,7 @@ function advanced(view, parent) {
       if (before !== null && now - before < 1000) paces = [...paces.slice(-29), now - before];
       before = now;
       const mean = paces.reduce((s, v) => s + v, 0) / paces.length;
-      put(work, `Worked out in ${view.took < 10 ? view.took.toFixed(1) : Math.round(view.took)} ms${how(view)}${view.playing && paces.length > 5 ? `, ${Math.round(1000 / mean)} frames a second` : ""}. In code these are view.readings.`);
+      put(work, `Worked out in ${view.took < 10 ? view.took.toFixed(1) : Math.round(view.took)} ms${how(view)}${view.playing && paces.length > 5 ? `, ${Math.round(1000 / mean)} frames a second` : ""}, drawn on the level ${view.level}. In code these are view.readings.`);
     };
   });
   view.on("frame", it.follow);
@@ -80681,8 +80907,8 @@ function saving(view, parent) {
     let doing = null; // what is being made, whatever is picked meanwhile
 
     const size = () => {
-      const { canvas } = view.main;
-      if (given.size === "here") return { ...within(canvas.width, canvas.height), points: canvas.clientWidth };
+      const { canvas, usual } = view.main;
+      if (given.size === "here") return { ...within(...usual), points: canvas.clientWidth };
       const [width, height] = given.size.split("x").map(Number);
       return { width, height };
     };

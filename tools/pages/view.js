@@ -1,18 +1,33 @@
 // The menu behind the circle, on every page: colours as the device has them, light or dark, and the style, Modern or Academic. dressed() in parts.mjs has the script that dresses the page,
 // and hears of a choice here by the event "change". A workbench with settings of its own for these gives `window.viewChoices`, with get(name) and set(name, value).
+// A lab whose graphics can be set gives `window.labGraphics`, and the menu then has a row for that too: `levels`, of which "auto" is one, get() for the one that was chosen, now() for
+// the one that it is drawn on, set(level), and on(f), which calls f when either changes. The lab keeps the choice.
 {
   const ROWS = [["colours", "Colours", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]], ["look", "Style", [["modern", "Modern"], ["academic", "Academic"]]]];
   const root = document.documentElement;
   const SAYS = "View: colours and style";
   let menu = null, button = null;
-  const now = (name) => window.viewChoices?.get(name) ?? (name === "look" ? root.dataset.look : root.dataset.colours);
+  const GRAPHICS = { auto: "Automatic", lowest: "Lowest", low: "Low", medium: "Medium", high: "High" };
+  const now = (name) => name === "graphics" ? window.labGraphics.get() : window.viewChoices?.get(name) ?? (name === "look" ? root.dataset.look : root.dataset.colours);
   // Under the circle, or over it where there is no room below. The menu is a child of the page itself, since a bar may cut off what stands out of it.
   const place = () => {
     const at = button.getBoundingClientRect(), high = menu.offsetHeight + 6;
     menu.style.top = `${at.bottom + high > innerHeight && at.top > high ? at.top - high : at.bottom + 6}px`;
     menu.style.right = `${Math.max(8, root.clientWidth - at.right)}px`;
   };
+  const row = ([name, words, all]) => `<div class="row" role="radiogroup" aria-label="${words}"><span class="which">${words}</span><div class="its">${
+    all.map(([value, its]) => `<label><input type="radio" name="${name}" value="${value}"><span>${its}</span></label>`).join("")}</div></div>`;
+  // The lab comes after the page, so its row is made when the menu first opens with the lab there.
+  const graphics = () => {
+    const lab = window.labGraphics;
+    if (!lab || menu.querySelector(".level")) return;
+    menu.insertAdjacentHTML("beforeend", `${row(["graphics", "Graphics", lab.levels.map((it) => [it, GRAPHICS[it] ?? it])])}<p class="level" role="status"></p>`);
+    const tell = () => { menu.querySelector(".level").textContent = lab.get() === "auto" ? `Drawn on ${(GRAPHICS[lab.now()] ?? lab.now()).toLowerCase()} now, by how fast this computer is.` : "For every lab, until you choose another."; };
+    lab.on(tell);
+    tell();
+  };
   const show = (on) => {
+    if (on) graphics();
     menu.hidden = !on;
     button.setAttribute("aria-expanded", String(on));
     if (!on) return;
@@ -23,9 +38,8 @@
     menu = Object.assign(document.createElement("div"), { className: "view", hidden: true });
     menu.setAttribute("role", "group");
     menu.setAttribute("aria-label", "View");
-    menu.innerHTML = ROWS.map(([name, words, all]) => `<div class="row" role="radiogroup" aria-label="${words}"><span class="which">${words}</span><div class="its">${
-      all.map(([value, its]) => `<label><input type="radio" name="${name}" value="${value}"><span>${its}</span></label>`).join("")}</div></div>`).join("");
-    menu.addEventListener("change", ({ target }) => window.viewChoices?.set(target.name, target.value));
+    menu.innerHTML = ROWS.map(row).join("");
+    menu.addEventListener("change", ({ target: { name, value } }) => (name === "graphics" ? window.labGraphics.set(value) : window.viewChoices?.set(name, value)));
     document.body.append(menu);
     for (const type of ["scroll", "resize"]) addEventListener(type, () => { if (!menu.hidden) place(); }, { passive: true });
   };

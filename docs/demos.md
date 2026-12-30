@@ -47,6 +47,8 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `hands` | `false` leaves pointers and keys alone |
 | `watch` | the element whose being on screen keeps it running |
 | `worker` | `false` keeps heavy work on the page's thread |
+| `quality` | how finely it is drawn: `"lowest"`, `"low"`, `"medium"` or `"high"`. Without it `"auto"`, which goes by how fast the frames come: [How finely it is drawn](#how-finely-it-is-drawn) |
+| `known` | what `auto` found here on an earlier visit, as `view.found` gave it, so that it begins there |
 
 | The view | |
 |---|---|
@@ -57,12 +59,13 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `params`, `t`, `end`, `playing`, `speed`, `readings`, `caption` | what it is doing; `readings` are numbers by name |
 | `seed`, `took`, `worked` | what this run started from; the milliseconds its last frame took; whether something was done to it by hand |
 | `using`, `resolved` | what works it out, `{ backend, grid, why }`; the settings with that in place of every `auto` |
+| `quality = "low"`, `level`, `found` | what was chosen, or `"auto"`; the level that it is drawn on now; and what `auto` has settled on, `{ level }`, or `null` while it hasn't yet |
 | `sound = true` | switches the sound on, from a press of the reader's, or off |
 | `theme = "light"`, `look({ yaw, pitch, above })`, `turn(dyaw, dpitch)`, `resize()` | it follows its element's size by itself |
 | `still({ width, height, theme })` | what shows now, as SVG text |
 | `picture()`, `film()`, `record()` | what shows now as PNG, a film of the run, or a recording. See below |
 | `show(element, "chart")` | another picture of the same run, elsewhere |
-| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("theme", f)`, `on("gone", f)` | returns what stops the calls |
+| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("theme", f)`, `on("quality", f)`, `on("gone", f)` | returns what stops the calls |
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 
@@ -81,6 +84,30 @@ the names that code uses, and all settings as text, which can be copied as a cal
 
 The WebXR scenes are pages of their own and not made by `mount`, so they bring such a part themselves. A scene lists
 its own under `settings`, holds their values in `given` and takes others through `tune(values)`; `xr/page.js` does the rest.
+
+## How finely it is drawn
+
+A picture is drawn on one of four levels. They differ in the drawing alone: the physics, the grid of the simulation, the readings and the words are the same on all of them.
+
+| Level | Pixels to a point | |
+|---|---|---|
+| `lowest` | half | a surface has a quarter of its triangles, and a ray through a cloud 40 steps for 72 |
+| `low` | 1 | |
+| `medium` | the screen's own, up to 2 | |
+| `high` | the screen's own, up to 3 | for the many phones that have 3 |
+
+A cloud, where every pixel is a walk through the atom, has fewer on each level: `dense` in its picture says how many on medium. A picture with words drawn into it keeps a pixel to a point on every
+level, or nobody could read them.
+
+`auto` begins on medium and watches the time from one frame to the next, `demos/kit/quality.js`:
+
+- Below 45 frames a second for more than a second it goes down a level, and says so in a line once that has helped.
+- Two levels down and no faster means that the picture is not what takes the time. It is the sums, or a phone that shows 30 frames a second to save its battery. Then it goes back to where it was.
+- After some seconds in which every frame keeps up it tries the next level, and takes it back if frames come later than before. After two such tries it stays below until the lab is opened again.
+- A hidden page, the first second, a new size, a change of settings and a picture that stands still don't count, and nothing changes while a picture is recorded.
+
+On the site the menu behind the circle has the setting. A level chosen there holds for every lab, and what `auto` finds is kept for each lab in the browser, where the kits share it. A slide is always drawn on
+medium, since a deck may be filmed frame by frame, and films and stills go by the size that is asked for.
 
 ## What works a lab out
 
@@ -262,7 +289,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
-second while it plays), `dense` (the most pixels to a point), `touch(x, y, state)` (the time a press on the picture stands for) and, for a `canvas`, `forget(keep)` (gives back
+second while it plays), `dense` (the most pixels to a point on the level medium), `touch(x, y, state)` (the time a press on the picture stands for) and, for a `canvas`, `forget(keep)` (gives back
 what the picture has kept in `state.keep` on a graphics card).
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.

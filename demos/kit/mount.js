@@ -6,6 +6,7 @@ import { play as sound } from "./effects.js";
 import { connect } from "./line.js";
 import { film } from "./later.js";
 import { Turntable, draw as drawStill, within } from "./pictures.js";
+import { CHOICES, LEVELS, Pace, START, drawn } from "./quality.js";
 import { stepOf } from "./run.js";
 import { device, wake } from "./sound.js";
 import { DEFAULT, PLAIN, SERIF, themeOf } from "./style.js";
@@ -203,29 +204,46 @@ class Shown {
     const w = this.units ?? cw;
     return { w, h: (w * ch) / Math.max(cw, 1) };
   }
+  /** How this picture is drawn on a level of quality.js, on the screen that the page is on now. */
+  fineness(level) {
+    const { picture: { dense, words } } = this;
+    return drawn(level, { screen: devicePixelRatio || 1, dense, words });
+  }
+  /** Its width and height in pixels, by how finely it is drawn. */
+  #across({ pixels }) {
+    return [this.canvas.clientWidth, this.canvas.clientHeight].map((v) => Math.max(1, Math.round(v * pixels)));
+  }
+  /** The size that it has on the screen of a computer that keeps up, which is what a picture or a film of it gets, whatever the level is here. */
+  get usual() {
+    return this.#across(this.fineness(START));
+  }
   tick(seconds) {
     const { canvas, table, picture, view } = this;
-    const ratio = Math.min(devicePixelRatio || 1, picture.dense ?? 2);
-    const [width, height] = [canvas.clientWidth, canvas.clientHeight].map((v) => Math.max(1, Math.round(v * ratio)));
+    const fine = this.fineness(view.level);
+    this.coarse = fine.coarse;
+    const [width, height] = this.#across(fine);
     if (canvas.width !== width || canvas.height !== height) {
       Object.assign(canvas, { width, height });
       this.dirty = true;
+      view.resized();
     }
     if (table?.advance(seconds)) this.dirty = true;
     if (view.playing && this.turns && picture.spin && table.yaw !== null) this.turn(seconds * picture.spin, 0);
     if (this.dirty && view.shown) this.draw();
+    else this.drew = false;
   }
   draw() {
     const { canvas, view, table, picture } = this;
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
+    this.drew = true;
     if (this.waits) {
       this.waits = !(this.notice.hidden = true);
       canvas.style.visibility = "";
     }
     if (this.bar) this.head = Math.min(this.bar.offsetHeight + 6, 0.4 * h); // one row of buttons or two, as they fit
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w, coarse: this.coarse };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = this.angle = table.angles(state.home); // a hand is told the one that it sees
@@ -280,6 +298,8 @@ class Shown {
  *   hint       true for a few words, soon gone, that a demo which needs its sound is best with the sound on
  *   watch      the element whose being on screen keeps it running, if not `element`
  *   worker     false to keep heavy work on the page's own thread
+ *   quality    how finely it is drawn: "lowest", "low", "medium" or "high", which quality.js explains, or "auto", which goes by how fast the frames come on this computer
+ *   known      what "auto" found here before, `{ level, vain }`: see `view.found`
  */
 export function mount(element, demo, options = {}) {
   return new View(element, demo, options);
@@ -317,8 +337,11 @@ export class View {
   #held = false;
   #waiting = [];
   #sounds = false;
+  #choice; // of the levels of quality.js, or "auto"
+  #pace = null; // what finds the level where that is left to the computer
+  #busiest = 0; // milliseconds since the last frame with something new in it
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
-  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, ...look } = {}) {
     this.demo = demo;
     const { hear, needed, setting } = demo.sound ?? {};
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
@@ -333,11 +356,14 @@ export class View {
     this.took = 0; // milliseconds that the last frame took to work out
     this.worked = false; // whether something has been done to this run by hand, which its settings and seed do not tell
     this.element = element;
+    this.#choice = named(quality);
+    this.level = quality === "auto" ? (LEVELS.includes(known.level) ? known.level : START) : quality;
     this.#seed = seed;
     this.#off = off;
     this.#pinned = time;
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
+    if (quality === "auto") this.#follow(known.vain);
     if (look.buttons) {
       const { row, bar } = buttons(this, this.main.box, this.#gone.signal, loud !== false);
       this.main.row = row;
@@ -363,6 +389,7 @@ export class View {
     this.#due.open = { name: demo.name, params: this.params, seed, fixed: seed !== null };
     this.#ask();
     this.#watch(watch);
+    if (look.buttons) tellOfLevel(this, this.#gone.signal);
     if (!this.shown && look.notices !== false) {
       const late = setTimeout(() => this.shown || this.main.wait(), SOON);
       this.#gone.signal.addEventListener("abort", () => clearTimeout(late));
@@ -391,7 +418,10 @@ export class View {
       for (const name of changed) for (const brought of Object.keys(this.demo.params[name].brings?.(now[name]) ?? {})) sent.add(brought);
       this.#due.set = { ...this.#due.set, ...Object.fromEntries([...sent].map((name) => [name, now[name]])) };
     }
-    if (changed.length) this.#turned = performance.now();
+    if (changed.length) {
+      this.#turned = performance.now();
+      this.#pace?.pause(400); // what a new setting takes to work out says nothing about the picture
+    }
     if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
     this.#ask();
@@ -525,6 +555,43 @@ export class View {
     this.resize();
     this.#tell("theme");
   }
+  /** How finely it is drawn, as the option of that name has it. `level` is the level that it has now. */
+  get quality() {
+    return this.#choice;
+  }
+  set quality(name) {
+    this.#choice = named(name);
+    this.#pace = null;
+    if (name === "auto") this.#follow();
+    else this.level = name;
+    this.resize();
+    this.#tell("quality");
+  }
+  /** What "auto" has found on this computer, for the option `known` of another visit, or null while it hasn't yet. */
+  get found() {
+    const { settled, level, vain } = this.#pace ?? {};
+    return settled ? { level, ...(vain && { vain: Math.round(vain) }) } : null;
+  }
+  #follow(vain) {
+    const same = (a, b) => JSON.stringify(this.main.fineness(a)) === JSON.stringify(this.main.fineness(b));
+    this.#pace = new Pace({ level: this.level, vain, same });
+  }
+  /** A picture has another size: its first frames say nothing. */
+  resized() {
+    this.#pace?.pause(300);
+  }
+  /** Lets the frames say whether the level is right, while there is something new in them and nobody records them. */
+  #measure(ms) {
+    this.#busiest = this.main.drew ? 0 : this.#busiest + ms;
+    if (!this.#pace || this.#busiest > 250 || this.main.seen) return;
+    const { settled, vain } = this.#pace;
+    const moved = this.#pace.frame(ms);
+    if (moved) {
+      this.level = this.#pace.level;
+      this.resize();
+    }
+    if (moved || this.#pace.settled !== settled || this.#pace.vain !== vain) this.#tell("quality");
+  }
   /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
   get sound() {
     const { setting } = this.demo.sound ?? {};
@@ -596,11 +663,11 @@ export class View {
     return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
   }
   #looks({ theme = this.theme, ...rest } = {}) {
-    const { main: { table, canvas } } = this;
-    return { picture: this.#pictured, ...within(canvas.width, canvas.height), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+    const { main: { table } } = this;
+    return { picture: this.#pictured, ...within(...this.main.usual), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
   /**
-   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound" and "theme" when
+   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound", "theme" and "quality" when
    * those are changed, and on "gone" when it is destroyed. Returns what stops the calls.
    */
   on(type, f) {
@@ -757,13 +824,17 @@ export class View {
       id = requestAnimationFrame(loop);
       // Time is counted from the first frame: a frame's own clock can read earlier than the moment that asked for it.
       // An element that has just been hidden can get a frame or two before the observer hears of it.
-      if (!element.hidden) this.#tick(Math.min((now - (last ?? now)) / 1000, 0.1));
+      if (!element.hidden) {
+        this.#measure(now - (last ?? now));
+        this.#tick(Math.min((now - (last ?? now)) / 1000, 0.1));
+      }
       last = now;
     };
     const observer = new IntersectionObserver((entries) => {
       const on = entries.at(-1).isIntersecting; // several can arrive together, oldest first
       if (on && !id) {
         last = undefined;
+        this.#pace?.pause(300);
         id = requestAnimationFrame(loop);
       } else if (!on) {
         cancelAnimationFrame(id);
@@ -926,9 +997,25 @@ function soundButton(view, b, signal) {
   view.on("sound", show);
   show();
 }
+const named = (quality) => {
+  if (!CHOICES.includes(quality)) throw new RangeError(`quality can be ${CHOICES.join(", ")}, not "${quality}"`);
+  return quality;
+};
+/** Says once that the picture has been made simpler, when that has turned out to help. */
+function tellOfLevel(view, signal) {
+  const from = LEVELS.indexOf(view.level);
+  const off = view.on("quality", () => {
+    if (view.quality !== "auto") return off();
+    if (!view.found || LEVELS.indexOf(view.level) >= from) return;
+    off();
+    tell(view.main, "Drawn more simply, to keep up on this computer. The physics is the same.", signal);
+  });
+}
 /** Says for a moment that this demo is best with the sound on. */
-function tellOfSound({ box, row }, signal) {
-  const hint = make("div", "qmkit-hint", box, "Best with sound on. It starts with your first press.");
+const tellOfSound = (main, signal) => tell(main, "Best with sound on. It starts with your first press.", signal);
+/** A few words over the buttons, soon gone. */
+function tell({ box, row }, words, signal) {
+  const hint = make("div", "qmkit-hint", box, words);
   hint.setAttribute("role", "status");
   hint.style.bottom = `${row ? row.offsetHeight + 22 : 12}px`; // over the buttons
   const gone = new AbortController();
