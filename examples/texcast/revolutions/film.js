@@ -309,7 +309,7 @@ function looks(t, scene) {
   const many = min(looksAt(t), scene.own.looks);
   const go = (i) => ease(t, 10.95 + 0.000005 * i, 11.8 + 0.000005 * i); // JOIN: the dots run together into the source of the next scene
   const out = 1 - ease(t, 11.85, 12.2);
-  const [, yaw, pitch] = COURSE(t);
+  const { yaw, pitch } = scene.look;
   const ahead = [-sin(yaw), cos(yaw)]; // away from the eye, as camera() in demos/kit/surface.js has it
   const crowd = ease(log10(max(many, 1)), 1.5, 3.7);
   const shown = [];
@@ -326,21 +326,24 @@ function looks(t, scene) {
   scene.points.push(...shown);
   for (const [i, when] of FIRST.entries()) {
     const flash = t < when ? 0 : exp(-(t - when) / 0.13);
-    if (flash > 0.02) scene.points.push([...dots[i].at, 9 * sqrt(flash), 1, 1, 1, 0.8 * flash]);
+    if (flash > 0.02 && i < many) scene.points.push([...dots[i].at, 9 * sqrt(flash), 1, 1, 1, 0.8 * flash]);
   }
-  scene.flat.one = [108, 36, there(t, 8.2, 8.35, 9.3, 9.5)];
-  scene.flat.looks = [108, 36, there(t, 10.2, 10.4, 10.9, 11.1)];
+  // The words say how many there are only where that is true
+  const asked = scene.own.looks;
+  scene.flat.one = [108, 36, asked === 1 ? there(t, 8.2, 8.35, 10.9, 11.1) : there(t, 8.2, 8.35, 9.3, 9.5)];
+  scene.flat.looks = [108, 36, asked === physics.LOOKS ? there(t, 10.2, 10.4, 10.9, 11.1) : 0];
 }
 
 // --- 4. entanglement --------------------------------------------------------------------------------------------------------------------------------------
-const CHART = { left: 34, right: 126, top: 35, bottom: 69, from: 100, to: 10000, low: 1.4, high: 3.8 };
+const CHART = { left: 34, right: 126, top: 35, bottom: 69, from: 100, to: 10000, low: 1.4, high: 3.8, least: -3.4 }; // `least` is the lower end once the sandbox can bring S down to −2√2
 function entangled(t, scene) {
   if (t < 11.4 || t > 16.4) return;
   const { pairs, turned } = scene.own;
   const run = changed("bell", pairs === OWN.pairs && !turned, `${pairs} ${turned}`, () => physics.bellTest({ quality: pairs / 100, turn: turned }));
   const on = there(t, 11.7, 12.1, 15.15, 15.5);
   const chart = there(t, 12, 12.35, 15, 15.3);
-  const { left, right, top, bottom, from, to, low, high } = CHART;
+  const { left, right, top, bottom, from, to, high } = CHART;
+  const low = pairs === OWN.pairs && !turned ? CHART.low : CHART.least;
   const x = (n) => mix(left, right, log10(n / from) / log10(to / from));
   const y = (S) => mix(bottom, top, (S - low) / (high - low));
   const FIRST = 12.05;
@@ -395,7 +398,9 @@ function entangled(t, scene) {
     // S as the pairs are counted
     const n = from * (to / from) ** ease(t, 12.35, 14.75);
     c.fillStyle = `rgba(255,255,255,${0.075 * chart})`;
-    c.fillRect(left, y(run.local), right - left, bottom - y(run.local));
+    const floorOf = y(max(low, -run.local)); // local answers keep S between −2 and 2
+    c.fillRect(left, y(run.local), right - left, floorOf - y(run.local));
+    if (low < -run.local) line(c, [[left, floorOf], [right, floorOf]], 0.4, 0.95 * chart);
     line(c, [[left, y(run.local)], [right, y(run.local)]], 0.4, 0.95 * chart);
     line(c, [[left, y(run.quantum)], [right, y(run.quantum)]], 0.3, 0.6 * chart, [1.6, 1.6]);
     const seen = run.history.filter(([k]) => k >= from && k <= n);
@@ -413,7 +418,7 @@ function entangled(t, scene) {
   });
   scene.flat.local = [right + 2.5, y(run.local), chart];
   scene.flat.quantum = [right + 2.5, y(run.quantum), chart];
-  scene.flat.region = [(left + right) / 2, (y(run.local) + bottom) / 2, 0.9 * chart];
+  scene.flat.region = [(left + right) / 2, mix(y(run.local), y(max(low, -run.local)), low < CHART.low ? 0.82 : 0.5), 0.9 * chart];
 }
 
 // --- 5. fields, and 6. what a phase of its own at each place asks for ------------------------------------------------------------------------------------------
@@ -638,9 +643,11 @@ const answer = (run, trip, q) => run.bits(trip)[q];
 const SCENES = [slits, cloud, looks, entangled, fields, forces, information];
 /** The points that the deck puts its labels on. One that is not there yet is not seen. */
 const LABELS = [...Array.from({ length: 24 }, (_, i) => `n${i + 1}`), ..."tenth one_nm ten one looks local quantum region field e1 e2 m1 m2 photon u1 su2 su3 many costs url".split(" ")];
-/** What there is to draw at a second of the film. */
-export function sceneAt(t, keep = {}, own = OWN) {
-  const scene = { keep, own, points: [], boxes: [], glass: [], paint: [], anchors: {}, flat: {}, sheet: null, cloud: null, ...lookAt(t) };
+/** What there is to draw at a second of the film. `own` is what the sandbox has set, and `turn` by how much someone turned the camera: yaw and pitch. */
+export function sceneAt(t, keep = {}, own = OWN, turn = [0, 0]) {
+  const { look, floor: ground } = lookAt(t);
+  Object.assign(look, { yaw: look.yaw + turn[0], pitch: clamp(look.pitch + turn[1], min(look.pitch, 0.02), max(look.pitch, 1.55)), distance: look.distance / own.zoom });
+  const scene = { keep, own, points: [], boxes: [], glass: [], paint: [], anchors: {}, flat: {}, sheet: null, cloud: null, look, floor: ground };
   for (const name of LABELS) scene.anchors[name] = [0, 0, 0, 0];
   for (const part of SCENES) part(t, scene);
   for (const name of Object.keys(scene.flat)) delete scene.anchors[name];
@@ -666,11 +673,9 @@ export const component = {
       const own = { ...OWN };
       for (const [name, v] of Object.entries(values)) if (name in OWN) own[name] = typeof OWN[name] === "number" ? Number(v) : String(v);
       const t = clamp(Number(values.time) || 0, 0, TIMES.at(-1));
-      scene = sceneAt(t < TIMES.at(-1) ? t : t + more, keep, own);
-      const { look } = scene;
+      scene = sceneAt(t < TIMES.at(-1) ? t : t + more, keep, own, turn);
       stage.draw({
         ...scene,
-        look: { ...look, yaw: look.yaw + turn[0], pitch: clamp(look.pitch + turn[1], min(look.pitch, 0.02), max(look.pitch, 1.55)), distance: look.distance / own.zoom },
         paint(c, at) {
           // A shade under the deck's words, and then the lines of the scenes
           const shade = c.createLinearGradient(0, 70, 0, 84);

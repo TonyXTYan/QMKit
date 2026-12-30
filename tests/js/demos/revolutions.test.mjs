@@ -9,6 +9,7 @@ import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
 import { LABS, RESTS } from "../../../examples/texcast/revolutions/sandbox.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
+import { camera } from "../../../demos/kit/surface.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
 import { cat as cat3 } from "../../../examples/texcast/revolutions/hydrogen-cat.js";
 import { OWN, TIMES, levelsAt, sceneAt } from "../../../examples/texcast/revolutions/film.js";
@@ -271,6 +272,18 @@ test("the sandbox starts from the film, and its deck, its stops and its links ar
     const scene = sceneAt(t, {}, { ...OWN, ...own });
     for (const list of [scene.points, scene.boxes, scene.glass]) for (const it of list) assert.ok(it.every(Number.isFinite), `at ${t}`);
     if (own.looks) assert.equal(scene.points.length, 7);
+  }
+  // Words and flashes belong to the looks that were made
+  assert.equal(sceneAt(10.5, {}, { ...OWN, looks: 1 }).flat.looks[2], 0);
+  assert.equal(sceneAt(10.5).flat.looks[2], 1);
+  assert.equal(sceneAt(9.42, {}, { ...OWN, looks: 1 }).points.length, 1);
+  // However the camera is turned, no dot is drawn before one that is further from it
+  for (const turn of [[0, 0], [-1.5, 0.3], [2.4, 0.1]]) {
+    const { points, look } = sceneAt(10.5, {}, OWN, turn);
+    const { eye } = camera({ ...look, aspect: 16 / 9 });
+    const back = [Math.sin(look.yaw) * Math.cos(look.pitch), -Math.cos(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch)];
+    const nearer = points.map((p) => back.reduce((s, v, d) => s + v * (p[d] - eye[d]), 0));
+    for (let i = 1; i < nearer.length; i++) assert.ok(nearer[i] >= nearer[i - 1] - 1e-9, `turned by ${turn}, dot ${i}`);
   }
 });
 
