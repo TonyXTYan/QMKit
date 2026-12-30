@@ -40,7 +40,8 @@ const STYLE = `
 .film-watching #tc-explore{display:none}
 html,body{background:#000}
 .film-sliders .slide{max-width:100%;max-height:100%}
-@media (orientation:landscape) and (min-width:800px){.film-sliders #deck{width:calc(100vw - 364px)}}
+@media (orientation:landscape){.film-sliders #deck{width:calc(100vw - 364px)}}
+@media (orientation:landscape) and (max-width:799px){.film-sliders #deck{width:calc(100vw - 304px)}.film-sliders #tc-explore{width:280px}}
 @media (orientation:portrait){.film-sliders #deck{height:calc(100vh - var(--film-panel,0px))}}
 @media (prefers-reduced-motion:reduce){.film-bar{transition:none}}`;
 
@@ -59,16 +60,21 @@ export function jumps(video, file, { get = fetch, urls = URL } = {}) {
   let whole = null; // the address of the fetched file
   let gone = false;
   const reach = () => (video.seekable.length ? video.seekable.end(video.seekable.length - 1) : 0);
+  /** When the video's length is known, and with it where it can go. */
+  const known = () => new Promise((resolve, reject) => {
+    video.addEventListener("loadedmetadata", resolve, { once: true });
+    video.addEventListener("error", reject, { once: true });
+  });
   const load = async () => {
-    const blob = await (await get(file)).blob();
+    const answer = await get(file);
+    if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
+    const blob = await answer.blob();
     if (gone) return;
     whole = urls.createObjectURL(blob);
     const on = !video.paused; // as someone left it while the file was on its way
-    await new Promise((resolve, reject) => {
-      video.addEventListener("loadedmetadata", resolve, { once: true });
-      video.addEventListener("error", reject, { once: true });
-      video.src = whole;
-    });
+    const there = known();
+    video.src = whole;
+    await there;
     if (on && !gone) video.play().catch(() => {});
   };
   return {
@@ -76,6 +82,7 @@ export function jumps(video, file, { get = fetch, urls = URL } = {}) {
     async to(time) {
       target = time;
       try {
+        if (!video.readyState && !fetching) await known();
         if (!whole && reach() < Math.min(time, video.duration || Infinity) - 0.1) fetching ??= load();
         await fetching;
         if (!gone && target !== null) video.currentTime = Math.min(target, video.duration || 0);
@@ -138,7 +145,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
   let from = null; // { time, at }: going on by our own clock after a stop
   let stood = 0; // the second at which it was stopped
   let had = {}; // what the sliders said
-  let going = false; // to another scene, by a button
+  let going = false; // to another scene, by a button or because one is over
   const rest = () => RESTS[deck.pos.step - 1];
   /** The step whose scene is on the screen. The first step is only the dark before the film. */
   const shown = () => (video ? stepAt(jump.at()) : deck.pos.step);
@@ -153,7 +160,6 @@ export function sandbox({ deck, now, prepare, film, able }) {
     }
     // The sliders stand beside the picture, or under it in a tall window, and not on it
     document.body.classList.toggle("film-sliders", home !== null);
-    if (home) document.body.style.setProperty("--film-panel", `${panel.offsetHeight + 24}px`);
     scenes.hidden = !video && state === "getting ready";
     name.textContent = at > 1 ? `${NAMES[at - 1]}, ${at - 1} of ${RESTS.length - 1}` : NAMES[0];
     before.disabled = at <= 2;
@@ -193,7 +199,10 @@ export function sandbox({ deck, now, prepare, film, able }) {
       }
     } else if (now() >= rest() - 1e-6) {
       if (deck.pos.step === RESTS.length) return change("resting");
+      going = true; // by itself
       deck.next();
+      going = false;
+      show();
     }
     frame = requestAnimationFrame(run);
   }
@@ -203,8 +212,10 @@ export function sandbox({ deck, now, prepare, film, able }) {
       return show();
     }
     deck.explore(false);
-    if (state === "stopped") from = { time: now(), at: performance.now() };
-    else if (deck.pos.step === RESTS.length) deck.show(slide, 1, true);
+    if (state === "stopped") {
+      from = { time: now(), at: performance.now() };
+      settle();
+    } else if (deck.pos.step === RESTS.length) deck.show(slide, 1, true);
     change("playing");
     frame ||= requestAnimationFrame(run);
   }
@@ -231,7 +242,17 @@ export function sandbox({ deck, now, prepare, film, able }) {
     deck.show(slide, step, true);
     going = false;
     if (!on) return stop(MOMENTS[step - 1]);
-    from = { time: RESTS[step - 2], at: performance.now() };
+    playFrom(step);
+  }
+  /** The deck is at its step's end at once, however far it was on its own way there, since our clock has the time now. */
+  function settle() {
+    going = true;
+    deck.show(slide, deck.pos.step, true);
+    going = false;
+  }
+  function playFrom(step) {
+    settle();
+    from = { time: RESTS[step - 2] ?? 0, at: performance.now() };
     user({ time: from.time });
     show();
   }
@@ -255,6 +276,9 @@ export function sandbox({ deck, now, prepare, film, able }) {
     else show();
   });
   if (panel) opened.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  // In a tall window the picture has what the panel leaves, whatever the scene's sliders and the window's width make of it
+  const measured = new ResizeObserver(() => document.body.style.setProperty("--film-panel", `${panel.offsetHeight + 24}px`));
+  if (panel) measured.observe(panel);
   /** The video in place of the drawing. If it cannot be had, the drawing plays all the same, as well as it can. */
   function watch() {
     video = Object.assign(document.createElement("video"), { className: "film-video", muted: true, playsInline: true, preload: "auto", src: film });
@@ -326,6 +350,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
   const stepped = ({ detail }) => {
     if (going || detail.step === detail.from?.step) return;
     if (video) return deck.pos.step > 1 ? go(deck.pos.step) : jump.to(0).then(show);
+    if (state === "playing") return playFrom(deck.pos.step);
     if (state !== "stopped") return show();
     if (deck.pos.step > 1) stop(MOMENTS[deck.pos.step - 1]);
     else change("resting");
@@ -347,6 +372,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
       removeEventListener("texcast:show", stepped);
       removeEventListener("texcast:param", changed);
       opened.disconnect();
+      measured.disconnect();
       scenes.remove();
       document.body.classList.remove("film-sliders");
       bar.remove();

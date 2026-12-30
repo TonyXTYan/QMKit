@@ -479,6 +479,7 @@ test("two quick jumps in a video from a server that cannot jump fetch it once, a
   /** A video that can go nowhere until it has the whole file. */
   class Video extends EventTarget {
     paused = true;
+    readyState = 1;
     currentTime = 0;
     duration = 29.94;
     end = 0;
@@ -502,7 +503,7 @@ test("two quick jumps in a video from a server that cannot jump fetch it once, a
     const waiting = [];
     const get = () => new Promise((resolve, reject) => {
       seen.fetched++;
-      waiting.push({ arrive: () => resolve({ blob: async () => "film" }), fail: () => reject(new Error("no network")) });
+      waiting.push({ arrive: () => resolve({ ok: true, blob: async () => "film" }), fail: () => reject(new Error("no network")), miss: () => resolve({ ok: false, status: 404, blob: async () => "Not found" }) });
     });
     const urls = { createObjectURL: () => `blob:${++seen.made}`, revokeObjectURL: () => seen.revoked++ };
     return { video, seen, waiting, jump: jumps(video, "film.mp4", { get, urls }) };
@@ -551,8 +552,22 @@ test("two quick jumps in a video from a server that cannot jump fetch it once, a
   d.waiting[0].fail();
   await lost;
   assert.deepEqual([d.video.currentTime, d.jump.at()], [0, 0]);
+  const missed = d.jump.to(11);
+  d.waiting[1].miss();
+  await missed;
+  assert.deepEqual([d.video.currentTime, d.video.address, d.seen.made], [0, undefined, 0], "an error page is no film");
   const again = d.jump.to(15);
-  d.waiting[1].arrive();
+  d.waiting[2].arrive();
   await again;
   assert.equal(d.video.currentTime, 15);
+  // Before its length is known nobody can tell what the server can do, so nothing is fetched until then
+  const f = start();
+  f.video.readyState = 0;
+  const early = [f.jump.to(2.6), f.jump.to(7.7)];
+  await Promise.resolve();
+  assert.equal(f.seen.fetched, 0);
+  [f.video.readyState, f.video.end] = [1, f.video.duration];
+  f.video.dispatchEvent(new Event("loadedmetadata"));
+  await Promise.all(early);
+  assert.deepEqual([f.video.currentTime, f.seen.fetched], [7.7, 0]);
 });
