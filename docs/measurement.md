@@ -103,7 +103,7 @@ where $`\sigma`$ is its noise, from the variance of $1/2$ that $y$ has. For othe
 Here $`\alpha = 2`$, $`\varphi = 0.4`$ and the reading is $y = 1.9$. The straight line gives $`J_{\text{est}} = 1.68`$. The sine gives 1.84, and 6.01 just as well. Two things go wrong, and only the first has a remedy.
 
 - **The line leaves the sine.** $`J_{\text{est}}`$ comes out too small by about $`\varphi^2m^3/6`$. For a coherent state that counts once it is as large as $`\sigma`$ for $`m \approx \sqrt N`$, two standard deviations out. As long as $`|\varphi m| < 90°`$ the sine itself can be turned round, $`m = \arcsin(y/\sqrt2\,\alpha)/\varphi`$.
-- **The sine comes down again.** Past $`90°`$, $m$ and $`\pi/\varphi - m`$ have the same mean reading, so one $y$ fits several $m$ and no formula can tell them apart. No split is that far round if $`\varphi N < \pi`$, and for a coherent state $`2\varphi\sqrt N < \pi/2`$ is enough in practice. A reading of $x$ as well would tell the two apart, but not values that differ by $`2\pi/\varphi`$. The thin curve on the map is the true mean, and the rings on it are all $m$ that the reading fits. The state does not go by the estimate, so it is right either way, and can be left in several places at once. In the preset "Too strong: the phase folds over" both halves of a NOON state have a mean of zero, and the reading says nothing about the well.
+- **The sine comes down again.** Past $`90°`$, $m$ and $`\pi/\varphi - m`$ have the same mean reading, so one $y$ fits several $m$ and no formula can tell them apart. No split is that far round if $`\varphi N < \pi`$, and for a coherent state $`2\varphi\sqrt N < \pi/2`$ is enough in practice. A reading of $x$ as well would tell the two apart, but not values that differ by $`2\pi/\varphi`$. The thin curve on the map is the true mean, and the rings on it are all $m$ that the reading fits, faint where there are no atoms. The state does not go by the estimate, so it is right either way, and can be left in several places at once. In the preset "Too strong: the phase folds over" both halves of a NOON state have a mean of zero, and the reading says nothing about the well.
 
 ### Why repeated readings say less and less
 
@@ -134,6 +134,16 @@ One run of the lab with 40 coherent atoms and $`\varphi = 0.05`$, just before ea
 | 40 | 1.44 | 10.10 | 0.14 | 0.55 | 3.38 | 0.16 |
 
 The lower chart of the lab can show these widths. It takes $r$ from the exact $P(m, q)$, so $r$ is right for any light.
+
+### Squeezing, and the kick that pays for it
+
+A coherent state has $`\Delta J_z = \Delta J_y = \sqrt N/2`$, with the mean spin along $x$. A reading leaves $`V' = V/(1 + V/\sigma^2)`$, which is narrower: that is **spin squeezing**, made by looking. The price is **back-action**. The light turns by $`\varphi`$ for each unit of $`J_z`$, and so the phase between the wells turns by $`\varphi`$ for each photon. The number of photons is uncertain by $`\alpha`$, so the phase is kicked by $`\alpha\varphi`$ or so at random, whether or not anybody reads the light. For small kicks
+
+```math
+(\Delta J_z)^2 = \frac{N/4}{1 + N\alpha^2\varphi^2}, \qquad (\Delta J_y)^2 = \frac N4\,\big(1 + N\alpha^2\varphi^2\big), \qquad \Delta J_z\,\Delta J_y = \frac N4.
+```
+
+The product is then the least that Heisenberg's relation $`\Delta J_z\,\Delta J_y \ge |\langle J_x\rangle|/2`$ allows. With 100 atoms, $`\alpha = 3`$ and $`\varphi = 0.05`$ this gives 2.77 and 9.01. The lab has 2.82 and 8.88 after the reading in its first walkthrough, where the sine already bends a little: the product is 25.05, just above the bound of 24.78. Wineland's $`\xi^2 = N(\Delta J_z)^2/|\langle\mathbf J\rangle|^2`$, which is 1 for separate atoms, is 0.32 there. With $`\varphi = 0.4`$ the kick goes round the ball, the mean spin shrinks to less than half, and $`\xi^2`$ is 4.4: such a pulse tells more and squeezes nothing.
 
 ### The error of an estimate, and its correlation
 

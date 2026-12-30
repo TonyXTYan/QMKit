@@ -447,4 +447,50 @@ near("pulses with motion between them, pure and mixed atoms, two couplings and b
 near("a run of 40 pulses, each in the middle of its share of the motion", worst[1], 0, 1e-9)
 near("the limit with motion, against the exponential of its whole generator for each share", worst[2], 0, 1e-2)
 
+# --- squeezing, and the kick that pays for it -------------------------------------------------------------------------------------------------
+# While sin φm is φm, P(m) = |c_m|² with the variance N/4 is narrowed by the reading, and the phase per split is spread by the photons' own number.
+count = sp.Symbol("N", positive=True)
+narrowed = 1 / (4 / count + 4 * a**2 * f**2)
+check("a reading leaves (ΔJz)² = (N/4)/(1 + Nα²φ²)", narrowed - count / 4 / (1 + count * a**2 * f**2))
+check("and with N/4 + (N/2)²(αφ)² for (ΔJy)² the product is (N/4)²", narrowed * (count / 4 + count**2 / 4 * a**2 * f**2) - (count / 4) ** 2)
+
+script = """
+import { readFileSync } from "node:fs";
+import demo from "%s/quantum-measurement.js";
+import { Pulses } from "%s/parts/meter-run.js";
+import { sideways } from "%s/parts/meter-guide.js";
+import { settle } from "%s/kit/define.js";
+import { randomFrom } from "%s/kit/run.js";
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([phase, seed]) => {
+  const run = new Pulses(settle(demo, { applies: "next", flight: "instant", phase }), { random: randomFrom(seed) });
+  run.seek(1);
+  const { last, dicke } = run.frame();
+  return [last.reading, last.spread, ...dicke.map(sideways)];
+})));
+""" % (((Path(__file__).resolve().parents[2] / "demos").as_uri(),) * 5)
+asked = [(0.003, 2), (0.05, 12), (0.4, 1)]
+found = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(asked), capture_output=True, text=True, check=True).stdout)
+Jz, up = spin(100)
+Jx, Jy, ms = (up + up.conj().T) / 2, (up - up.conj().T) / 2j, np.diag(Jz).real
+start = turn(Jy, pi / 2)[:, 0]
+said = {}
+for (phase, seed), (reading, *lab_) in zip(asked, found):
+    def spreads(rho):
+        mean = [np.trace(rho @ A).real for A in (Jx, Jy, Jz)]
+        dz, dy = (sqrt(np.trace(rho @ A @ A).real - np.trace(rho @ A).real ** 2) for A in (Jz, Jy))
+        return dz, dy, 100 * dz**2 / sum(v * v for v in mean), mean[0]
+    apart = np.subtract.outer(ms, ms)
+    turned = np.exp(-1j * 9 * phase * ms)  # the light shift, which the lab takes out
+    before = np.outer(start, start.conj())
+    mixed_ = before * np.exp(9 * (np.exp(1j * phase * apart) - 1)) * np.outer(turned, turned.conj())
+    after = start * amplitude(reading, 3 * np.exp(1j * phase * ms)) * turned
+    after /= np.linalg.norm(after)
+    dz, dy, xi, length = spreads(np.outer(after, after.conj()))
+    said[phase] = (dz, dy, xi, dz * dy, length / 2)
+    near(f"ΔJz after a pulse of {phase} and ΔJy before, entangled and after, against matrices", lab_, [dz, spreads(before)[1], spreads(mixed_)[1], dy], 1e-6)
+    near(f"Heisenberg's relation holds after a pulse of {phase}", max(length / 2 - dz * dy, 0), 0, 1e-9)
+near("the guide's ΔJz, ΔJy, ξ², product and bound for 0.05", said[0.05], (2.82, 8.88, 0.32, 25.05, 24.78), 0.006)
+near("the guide's ξ² for 0.4", said[0.4][2], 4.4, 0.05)
+near("the formulas for 0.05", [5 / sqrt(1 + 100 * 9 * 0.05**2), 5 * sqrt(1 + 100 * 9 * 0.05**2)], (2.77, 9.01), 0.006)
+
 print(f"{passed} checks passed")

@@ -280,6 +280,25 @@ export class Pulses {
     });
   }
 }
+/** The splits whose mean reading is the one that came out, and at which of them there are atoms: the mean alone fits more than one where the light has gone too far round. */
+export function fitting({ curve, last, chances: [, after] }) {
+  const j = (after.length - 1) / 2;
+  return curve.solve(last.reading).map((m) => ({ m, held: after.reduce((sum, v, i) => (abs(j - i - m) <= 1 ? sum + v : sum), 0) > 0.01 }));
+}
+/** Where the atoms are, as separate crowds of splits with none in between: the mean of each, and its share. */
+export function crowds(P) {
+  const j = (P.length - 1) / 2;
+  const all = [];
+  let last = -Infinity;
+  P.forEach((v, i) => {
+    if (v < 0.004) return;
+    if (i > last + 2) all.push({ mean: 0, share: 0 });
+    last = i;
+    all.at(-1).mean += v * (j - i);
+    all.at(-1).share += v;
+  });
+  return all.map(({ mean, share }) => ({ mean: mean / share, share })).filter(({ share }) => share > 0.01);
+}
 /** What is known of a pulse that has not been read: all but its reading. */
 const expected_ = ({ line, width, noise, error, correlation, bits, phase, angle, before, axis, law }, now) => ({ line: Boolean(line), width, noise, error, correlation, bits, phase, angle, before, law, same: axis === now });
 /** The middle of the light and the mean reading for all m, those between the atoms' own too, and which m have a given one: more than one where the light has gone too far round. */

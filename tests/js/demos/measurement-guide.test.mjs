@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { parse, run, settle } from "../page.mjs";
 import demo from "../../../demos/quantum-measurement.js";
 import { ABOUT, walkthroughs } from "../../../demos/parts/meter-guide.js";
+import { crowds, fitting } from "../../../demos/parts/meter-run.js";
 import { page } from "../../../tools/pages.mjs";
 
 const { place } = await import("../../../demos/page.js");
@@ -21,7 +22,10 @@ const open = async () => {
   await calm();
 };
 const calm = async () => {
+  let there = false; // on a busy computer the answer to a press can take longer than a few frames
+  view.settled().then(() => (there = true));
   await run(3);
+  await run(2000, () => there);
   await run(200, () => still());
 };
 let last = null;
@@ -44,11 +48,19 @@ const pick = async (selector, value) => {
 const said = () => $(".qm-now").children.filter((e) => !e.hidden && e.tag !== "div").map((e) => e.textContent);
 const all = walkthroughs({});
 
-test("every thing to try has a sentence on what it is there to show, and the page says it with what goes on", async () => {
+test("every thing to try has a sentence on what it is there to show, and the page says it with what goes on", async (t) => {
   assert.deepEqual(Object.keys(ABOUT).sort(), Object.keys(demo.presets).sort());
   await open();
+  // As on a slow computer: the first example is what shows already, so no new frame comes, and its sentence has to be there all the same
+  const real = performance.now;
+  let late = 0;
+  performance.now = () => real.call(performance) + (late += 200);
+  t.after(() => (performance.now = real));
   for (const name of Object.keys(demo.presets)) {
-    await pick("select.presets", name);
+    $("select.presets").value = name;
+    $("select.presets").fire("change");
+    assert.equal(said()[0], ABOUT[name], "at once, before the new picture is there");
+    await calm();
     assert.equal(said()[0], ABOUT[name]);
     assert.equal(said()[1], view.caption, name);
     assert.doesNotMatch(said().join(" "), /undefined|NaN|J₀/, name);
@@ -71,7 +83,8 @@ for (const [name, steps] of Object.entries(all)) {
       else assert.ok(step.at === "send" || view.main.keep.places[step.at], step.at);
       if (step.ask) {
         assert.equal(said().at(-1), step.ask, "nothing is done before it is asked for");
-        await press("Do it for me");
+        await press("Do it for me"); // the one way on, and it stays here to show what came of it
+        assert.equal(said()[1], step.title);
         assert.equal(said().at(-1), "Done. Go on to the next step.", step.title);
       }
       assert.doesNotMatch(said().join(" "), /undefined|NaN|Infinity/, step.title);
@@ -79,16 +92,101 @@ for (const [name, steps] of Object.entries(all)) {
       if (process.env.SHOW) console.log(said().join("\n  "));
       if (i < steps.length - 1) await press("Next");
     }
-    // Back again, each step has the same atoms and the same readings, up to what it asks for itself
+    // Back again, each step is as it was left, with the same atoms and the same readings
     for (let i = steps.length - 1; i > 0; i--) {
       await press("Back");
-      if (steps[i - 1].ask) await press("Do it for me");
       assert.deepEqual([said().join(" | "), JSON.stringify(view.shown.frame.record.map((r) => r.reading))], heard[i - 1], steps[i - 1].title);
     }
-    for (let i = 1; i < steps.length; i++) await press("Next"); // without doing any of it
+    for (let i = 1; i < steps.length; i++) {
+      await press("Next");
+      if (steps[i].ask && said().at(-1) === steps[i].ask) await press("Do it for me");
+    }
     assert.equal(said()[1], steps.at(-1).title);
     await press("Finish");
     assert.deepEqual(view.params, before, "the settings from before are back");
     assert.equal($(".demo").querySelectorAll(".qm-at").length, 0);
   });
 }
+
+test("Back shows a step as a hand left it, with its settings and its readings", async () => {
+  await open();
+  const readings = () => view.shown.frame.record.map(({ reading }) => reading);
+  const send = async (n) => {
+    for (let i = 0; i < n; i++) await press("Send a pulse", ".demo");
+  };
+  const set = async (params) => {
+    view.set(params);
+    await calm();
+  };
+  await pick("select.walks", "How strong should a pulse be?");
+  await press("Next");
+  await set({ phase: 0.0045 });
+  await set({ phase: 0.004 });
+  await press("Next");
+  await send(2);
+  await set({ phase: 0.02, panel: "widths" });
+  await send(3);
+  await set({ phase: 0.03 });
+  const [five, ends] = [readings(), view.shown.frame.record.at(-1).spread];
+  await press("Next"); // fresh atoms
+  assert.equal(readings().length, 0);
+  await press("Back");
+  assert.deepEqual(readings(), five, "two pulses of one strength and three of another");
+  assert.equal(view.shown.frame.record.at(-1).spread, ends);
+  assert.equal(view.params.phase, 0.03);
+  assert.equal(view.params.panel, "widths");
+  await press("Back");
+  assert.equal(view.params.phase, 0.004, "the strength that was chosen, not the one that is asked for");
+  assert.equal(readings().length, 0);
+  // Started again by hand, only what came after that counts
+  await press("Next");
+  await send(4);
+  await press("Start again", ".demo");
+  await send(1);
+  const one = readings();
+  await press("Next");
+  await press("Back");
+  assert.deepEqual(readings(), one);
+});
+
+test("on a phone the setting that a step points at stands among its words, and goes back to its place", async () => {
+  await open();
+  const wide = globalThis.matchMedia;
+  const order = () => $(".controls").querySelectorAll("[data-param]").map((e) => e.dataset.param).join();
+  const before = order();
+  globalThis.matchMedia = (query) => ({ matches: query.includes("max-width: 999.98px") });
+  try {
+    assert.equal($(".qm-now").querySelector(".half").hidden, true, "without a walkthrough the whole picture shows");
+    for (const [name, steps] of Object.entries(all)) {
+      await pick("select.walks", name);
+      for (const [i, step] of steps.entries()) {
+        const card = $(".qm-now").querySelectorAll(".qm-at");
+        const isSetting = !["send", "map", "chart", "before", "entangled", "measured"].includes(step.at);
+        assert.equal(card.length, isSetting ? 1 : 0, step.title);
+        assert.equal(view.main.keep.half, step.balls ? "balls" : "plots");
+        if (!isSetting && step.at !== "send") assert.ok(view.main.keep.places[step.at], `${step.title}: what it points at is in the half that shows`);
+        if (step.ask) await press("Do it for me");
+        if (i < steps.length - 1) await press("Next");
+      }
+      await press("See the balls".replace("balls", steps.at(-1).balls ? "plots" : "balls"));
+      assert.equal(view.main.keep.half, steps.at(-1).balls ? "plots" : "balls");
+      await press("Leave");
+      assert.equal(order(), before, "every setting is where it was");
+      assert.ok(!view.main.keep.half);
+    }
+  } finally {
+    globalThis.matchMedia = wide;
+  }
+});
+
+test("a reading that fits several splits says at which of them there are atoms", () => {
+  const P = new Float64Array(21);
+  P[4] = 0.6; // m = 6
+  P[5] = 0.1;
+  P[15] = 0.3; // m = −5
+  const all_ = fitting({ curve: { solve: () => [-9, -5.4, 0.5, 5.8] }, last: { reading: 1 }, chances: [P, P] });
+  assert.deepEqual(all_.map(({ held }) => held), [false, true, false, true]);
+  const two = crowds(P);
+  assert.equal(two.length, 2);
+  assert.ok(abs(two[0].share - 0.7) < 1e-9 && abs(two[0].mean - 4.1 / 0.7) < 1e-9 && abs(two[1].mean + 5) < 1e-9);
+});
