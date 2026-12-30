@@ -84,7 +84,7 @@ const loops = (picks, each) => ({
     large(c, it, [8, 4, w - 16, h - 14], theme, { phase: 0.7 * t });
   },
 });
-/** The wall of all of them, which zooms out as they come up. */
+/** The wall of all of them, which zooms out as they come up. It has no number on it: the lab takes any diagram that its vertices allow, not only these. */
 const WALL = {
   seconds: 2.8, width: 640,
   draw(c, t, { w, h, theme }) {
@@ -119,7 +119,7 @@ const WALL = {
     }
     c.strokeStyle = lineIn(theme, theme.ink, "e");
     c.stroke();
-    words(c, `${n.toLocaleString("en-AU")} ${n === 1 ? "diagram" : "diagrams"}`, w / 2, h - 16, theme.strong, { size: 38, bold: true, align: "center" });
+    words(c, "Draw anything possible", w / 2, h - 16, theme.strong, { size: 38, bold: true, align: "center" });
   },
 };
 
