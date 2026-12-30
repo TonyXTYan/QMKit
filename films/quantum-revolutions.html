@@ -14340,7 +14340,12 @@ function sandbox({ deck, now, prepare, film, able }) {
     if (!panel.hidden && !video && state === "playing") stop();
     else if (!panel.hidden && !video && state === "resting") stop(MOMENTS[deck.pos.step - 1]);
     else show();
+    // Whoever closed it from inside, or plays on from there, goes on from the button that is left
+    if (panel.hidden && inside && !video) (custom.hidden ? button : custom).focus();
   });
+  let inside = false; // whether the keyboard is in the panel
+  const moved = (e) => (inside = panel !== null && panel.contains(e.target));
+  addEventListener("focusin", moved);
   if (panel) opened.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   addEventListener("resize", () => show());
   // Over the panel the picture has what that leaves
@@ -14422,7 +14427,13 @@ function sandbox({ deck, now, prepare, film, able }) {
     if (video) return video.paused ? video.play().catch(show) : video.pause();
     return state === "playing" ? stop() : play();
   });
-  custom.addEventListener("click", () => deck.explore(true));
+  // The sliders of the scene that is shown. The dark before the film has none, so there it is the first scene's
+  custom.addEventListener("click", () => {
+    if (state === "stopped" && deck.pos.step > 1) deck.explore(true);
+    else go(Math.max(deck.pos.step, 2));
+    show();
+    panel.querySelector(".x").focus(); // this button is gone now
+  });
   instead.addEventListener("click", () => {
     unwatch();
     wanted = true;
@@ -14458,6 +14469,7 @@ function sandbox({ deck, now, prepare, film, able }) {
       unwatch();
       cancelAnimationFrame(frame);
       removeEventListener("keydown", key);
+      removeEventListener("focusin", moved);
       removeEventListener("texcast:show", stepped);
       removeEventListener("texcast:param", changed);
       opened.disconnect();
