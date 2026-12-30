@@ -30,7 +30,8 @@ One file in `demos/`, called by its name, and a line in each list of `demos/all.
 What two labs share goes in `demos/parts/`, and drawing in `demos/kit/`.
 
 The bar over a lab, the list of labs with its search, the related labs and the row of kits are the same in every kit. They are in `tools/pages/`, a copy from the branch
-`labs-shared` of TonyXTYan.github.io: change them there, and take the new commit with `node tools/pages/take.mjs`. A new lab gets its area, level, tags and related labs there too.
+`labs-shared` of TonyXTYan.github.io: change them there, and take the new commit with `node tools/pages/take.mjs`. What QMKit says about itself is in [`kit.json`](kit.json), and in no other place: a new lab gets its
+title, area, level, tags and related labs there. The page of all kits, https://tonyxtyan.github.io/PhysicsKits/, takes `kit.json` and the thumbnails from `main` whenever it is built.
 
 A lab of the kind `research` is on a question from the research literature that has no ready formula, in real units. It names its `model` and what that leaves out, and its notes say what it was
 checked against and where it stops being right. A picture of an idea is not one, however new the idea is.

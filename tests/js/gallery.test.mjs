@@ -504,7 +504,7 @@ test("the grid has a part for each area of physics that has a demo, and a demo t
   assert.deepEqual(seen(grid()).map(([id]) => id), ["waves", "foundations", "qubits-and-information", "light-and-atoms", "atoms", "cold-atoms", "lattices", "fields-and-symmetry", "methods"]);
   assert.deepEqual(seen(grid({ all: [bare(), ...demos] })).at(-1), ["more-labs", 1]);
   const names = [...CARDS, ...XR.scenes.map((d) => `xr/${d.name}`)];
-  assert.deepEqual(names.filter((name) => !known("QMKit").includes(name)), [], "every lab has its area, level and tags: tools/pages/labs.json");
+  assert.deepEqual(names.filter((name) => !known("QMKit").includes(name)), [], "every lab has its area, level and tags: kit.json");
   assert.deepEqual(known("QMKit").filter((name) => !names.includes(name)), [], "and nothing is listed that isn't there");
 });
 

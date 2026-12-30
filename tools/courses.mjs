@@ -1,5 +1,5 @@
 // Labs that go with a course. No menu has these labels: only a link does, as in ?filter=course_QM1. They are QMKit's own, and tools/pages.mjs gives them to the list of labs.
-// A lab may be in more than one. A label goes with what a lab needs, one particle or several, and not with the level in tools/pages/labs.json.
+// A lab may be in more than one. A label goes with what a lab needs, one particle or several, and not with the level in kit.json.
 export const COURSES = {
   // One particle at a time, solved without approximation.
   course_QM1: ["tunnelling", "double-slit", "carpet", "sandbox", "eigenstates", "fourier-flight", "galton", "bowling", "golf", "catch", "interpretations", "polarisers",
