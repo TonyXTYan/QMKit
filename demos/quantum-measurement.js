@@ -5,7 +5,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { axisOf, nondemolition, strongest } from "./parts/meter.js";
-import { Current, Pulses, tuned } from "./parts/meter-run.js";
+import { Current, Pulses, fitting, tuned } from "./parts/meter-run.js";
 import { draw } from "./parts/meter-view.js";
 import { guide } from "./parts/meter-guide.js";
 
@@ -47,7 +47,7 @@ export default define({
   params: {
     runMode: choice("Measure", [["pulses", "One pulse at a time"], ["continuous", "Continuously"]], "pulses"),
     // what a hand turns most stands above the groups
-    phase: range("Strength of a pulse, φ = λt", [0.001, 1.6, 0.001], PLAIN.phase, { log: true, when: pulsed, text: short, limits: (p) => [0.001, strongest(p)], off: tuned }),
+    phase: range((p) => (tuned(p) ? "Strength by hand, not used now" : "Strength of a pulse, φ = λt"), [0.001, 1.6, 0.001], PLAIN.phase, { log: true, when: pulsed, text: short, limits: (p) => [0.001, strongest(p)], off: tuned }),
     rate: range("Strength of the whole run, κT", [0.001, 100, 0.001], PLAIN.rate, { log: true, when: flowing, text: short }),
     pulses: range("Shared out over", [4, 10000, 1], PLAIN.pulses, { log: true, whole: true, when: flowing, limits: (p) => [4, many(p)], text: (v) => `${v} pulses` }),
     applies: choice("A changed setting counts", [["replay", "For all pulses again"], ["next", "From the next pulse"]], PLAIN.applies),
@@ -113,7 +113,7 @@ export default define({
     "Too few pulses for the limit": { ...PLAIN, runMode: "continuous", pulses: 12 },
     "Light that is never Gaussian": { ...PLAIN, runMode: "continuous", interaction: "push", probe: "fock", photons: 2 },
     "A hundred atoms, hardly watched": { ...PLAIN, runMode: "continuous", rate: 0.1 },
-    "Watched into a pure state": { ...PLAIN, runMode: "continuous", preparation: "mixed", rate: 1, pulses: 4000, amplitude: 6 },
+    "Watched into a pure state": { ...PLAIN, runMode: "continuous", preparation: "mixed", rate: 4, pulses: 4000, amplitude: 6 },
     "Half the light lost": { ...PLAIN, runMode: "continuous", rate: 4, amplitude: 6, efficiency: 0.5 },
     "Tunnelling, watched": { ...PLAIN, runMode: "continuous", tilt: 45, amplitude: 6, rate: 0.3, motion: "on", tunnel: 12.5 },
     "Repulsion keeps them on one side": { ...PLAIN, runMode: "continuous", tilt: 45, amplitude: 6, rate: 0.1, motion: "on", tunnel: 12.5, repulsion: 50 },
@@ -142,7 +142,7 @@ export default define({
     : { pulses: f.k, mean: f.k ? f.lines.exact[f.k - 1] : f.start.mean, limit: f.k ? f.lines.limit[f.k - 1] : f.start.mean, fit: f.k ? f.lines.fit[f.k - 1] : null, kalman: f.k ? f.lines.kalman[f.k - 1] : f.start.mean, like: f.like, phase: f.phase, resolves: f.resolves, read: f.share, purity: f.purity }),
   words: [
     STORY,
-    "Red is where a Wigner function is above zero and blue where it is below. Drag a ball to turn them all. The dot inside is where the spin points on average.",
+    "Red is where a Wigner function is above zero and blue where it is below. Drag a ball to turn them all. The dot inside is where the spin points on average. In the charts, colours only tell curves apart: blue for the state, orange for readings and what is made of them, green for purity, errors and Kalman's filter.",
   ],
   tell,
   notes: [
@@ -150,7 +150,7 @@ export default define({
     ["One reading is one operator", "After a reading of y the state is K ψ, made a state again, with K = ⟨y|U|light⟩. This is a Kraus operator. With the three couplings that leave what they read alone, K only multiplies the amplitude of each m by one number, ⟨y|u_m⟩, where |u_m⟩ is the light once atoms at m have met it. An exchange evolves both together first, and then K moves atoms as well.", "measurement/#one-reading"],
     ["From a reading to an estimate", "Atoms at m turn the light by φm, so for coherent light the mean of y is √2 α sin(φm). While φm is small the sine is a straight line, and y = √2 αφ·m turns round to Jₑₛₜ = y/(√2 αφ). The noise of the light, 1/2 in y, makes this estimate uncertain by 1/(2αφ). The lower chart “From reading to estimate” shows each step.", "measurement/#from-a-reading-to-an-estimate"],
     ["When the phase wraps", "The straight line first bends away from the sine, and Jₑₛₜ comes out too small by about φ²m³/6. Up to a quarter turn, |φm| < 90°, the sine can still be inverted. Beyond that it comes down again: m and π/φ − m have the same mean reading, so one y fits several m and no formula can tell them apart. All splits are on the safe side if φN < π. The state itself stays right either way, since it does not go by the estimate, and can be left in several places at once.", "measurement/#where-the-phase-wraps"],
-    ["Why repeated readings say less and less", "An estimate Jₑₛₜ is Jz plus the noise of the light, so the variances add: Var Jₑₛₜ = Var Jz + 1/(4α²φ²). Each reading narrows P(Jz), but the light's part is the same every time. With weak pulses it is by far the larger, so the width of p(Jₑₛₜ) hardly changes. In general it shrinks to the light's part and no further. What does fall is the correlation of Jₑₛₜ with Jz, r² = Var Jz / Var Jₑₛₜ. For Gaussian shapes a reading moves ⟨Jz⟩ by the share r² of the way to Jₑₛₜ and takes the share r² off the variance. Near a Fock state r is close to zero: the readings are the light's noise and the atoms stay where they are.", "measurement/#why-repeated-readings-say-less-and-less"],
+    ["Why repeated readings say less and less", "An estimate Jₑₛₜ is Jz plus the noise of the light, so the variances add: Var Jₑₛₜ = Var Jz + 1/(4α²φ²). Each reading narrows P(Jz), but the light's part is the same every time. With weak pulses it is by far the larger, so the width of p(Jₑₛₜ) hardly changes. In general it shrinks to the light's part and no further. What does fall is the correlation r of Jₑₛₜ with Jz, where r² = Var Jz / Var Jₑₛₜ. For Gaussian shapes a reading moves ⟨Jz⟩ by the share r² of the way to Jₑₛₜ and takes the share r² off the variance. Near a Fock state r is close to zero: the readings are the light's noise and the atoms stay where they are.", "measurement/#why-repeated-readings-say-less-and-less"],
     ["The error of an estimate", "Var(Jz − Jₑₛₜ) = Var Jz + Var Jₑₛₜ − 2r √(Var Jz Var Jₑₛₜ). While the mean reading is a straight line, the error is the light's noise and nothing else, so this is σ² = 1/(4α²φ²) = (1 − r²) Var Jₑₛₜ. A correlation of 1 means that the estimates are spread by the atoms alone, and one of 0 that they are spread by the light alone. Under Plots, the widths can show it. If it is larger than the light's own noise, the phase has begun to fold.", "measurement/#the-error-of-an-estimate-and-its-correlation"],
     ["The next pulse, before it is sent", "Let a changed setting count from the next pulse, and turn any knob of the light, the coupling or the detector. The picture then shows the pulse that comes next: how it would be entangled with the atoms, what it could read, and with rings and dashed lines how wide its estimates and how strong its correlation would be. Nothing has been read yet. The chart “What the next pulse tells” shows the same for all strengths and all angles.", "measurement/#the-next-pulse-before-it-is-sent"],
     ["The fastest way to a Fock state", "A reading tells −½ log₂(1 − r²) bits if all is Gaussian. To learn as much from every pulse r has to stay high, so the strength goes up as the atoms get narrower: φ ∝ 1/ΔJz, read across the way that the light points now. Then each pulse divides the spread by about the same number. No pulse of coherent light tells more than ½ log₂(1 + 4α²) bits. From a hundred mixed atoms it takes about 5 such pulses at α = 3, and equal ones have not got there after 200. An exact Fock state needs more than any finite number: two neighbours always stay in doubt by at least the overlap of their light.", "measurement/#the-fastest-way-to-a-fock-state"],
@@ -276,7 +276,7 @@ function tell(f, given) {
       ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
       ...(f.tuned ? [["Strength, angle", `${short(p.phase)}, ${degrees(p.angle)}`]] : []),
       [plainly(f, p) ? "Jₑₛₜ = y/(√2 αφ)" : "Estimate Jₑₛₜ", last && f.line ? `${signed(f.here.guess, 2)} ± ${two(f.here.noise)}` : "–"],
-      ...(last && f.line && f.curve ? [["Fits the mean of", spread(f.curve.solve(last.reading), f.here.guess)]] : []),
+      ...(last && f.line && f.curve ? [["Fits the mean of", spread(fitting(f), f.here.guess)]] : []),
       ...(f.moves ? [] : [["Linear fit", f.fits?.length && Number.isFinite(f.fits.at(-1)) ? signed(f.fits.at(-1), 2) : "–"]]),
       ["Correlation", f.line ? two(Math.abs(f.here.correlation)) : "–"],
       ["Tells, on average", Number.isFinite(f.bits) ? `${two(f.bits)} bits` : "–"],
@@ -305,7 +305,14 @@ export function ket({ n, re, im }, parts = 4) {
   return words.join(" + ") + (there.length > parts ? " + …" : "");
 }
 /** The values of m that a reading fits, the nearest to its estimate first. */
-const spread = (all, guess) => all.sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess)).slice(0, 3).map((m) => signed(m, 1)).join(" or ") || "no split";
+/** The splits that a reading fits, those with atoms first. */
+function spread(all, guess) {
+  if (!all.length) return "no split";
+  const held = all.filter((one) => one.held);
+  const names = (held.length ? held : all).map(({ m }) => m).sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess)).slice(0, 3).map((m) => signed(m, 1)).join(" or ");
+  if (!held.length) return `${names}, no atoms there`;
+  return all.length > held.length ? `${names}, and ${all.length - held.length} without atoms` : names;
+}
 /** The next pulse, before it is sent. */
 function coming({ next, bits, before }, p) {
   const start = `This is the next pulse, before it is sent. `;

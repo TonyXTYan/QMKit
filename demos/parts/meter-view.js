@@ -2,7 +2,7 @@
 // readings side by side: pulse by pulse, and in the continuous limit.
 
 import { frame as box, math, ticks, wide } from "./meter-axes.js";
-import { roomy } from "./meter-run.js";
+import { fitting, roomy } from "./meter-run.js";
 import { lightOf, strongest } from "./meter.js";
 import { Telling, ceiling } from "./telling.js";
 import { css, phaseColour } from "../kit/colour.js";
@@ -247,12 +247,31 @@ export function draw(c, state) {
   const left = broad ? round(w * 0.6) : w;
   const up = broad ? H : H * (f.mode === "pulses" ? 0.565 : 0.6);
   const charts = broad ? [left + 6, y, w - left - 12, H] : [4, y + up + 4, w - 8, H - up - 4];
+  const { half } = state.keep; // a guide on a phone shows one half at a time
+  if (half && f.mode === "pulses") {
+    const small = min(max(w / 34, 11), 15);
+    const all = { ...state, frame: f, params: { ...params, ...f.used, axes: params.axes }, size: small, broad: false };
+    return half === "balls" ? pulses(c, all, [x + 6, y, w - 12, H], null) : pulses(c, all, null, [4, y, w - 8, H]);
+  }
   (f.mode === "pulses" ? pulses : current)(c, { ...state, frame: f, params: { ...params, ...f.used, axes: params.axes }, size, broad }, [x + 6, y, left - 12, up], charts);
 }
 
 // --- one pulse ----------------------------------------------------------------------------------------------------------------------------
 const names = ({ detector, angle }) => (detector === "count" ? { value: "n", law: "p(n)", ket: "|n>" } : abs(angle - 90) < 1e-9 ? { value: "y", law: "p(y)", ket: "|y>" } : { value: "q", law: "p(q)", ket: "|q>" });
-function pulses(c, state, [x, y, w, h], charts) {
+function pulses(c, state, columns_, charts) {
+  const places = state.keep.places = {}; // for a guide that points at them
+  if (columns_) Object.assign(places, three(c, state, columns_));
+  if (!charts) return;
+  const [a, b, cw, ch] = charts;
+  const lead = 0.9 * state.size; // between the shadow of the map and the numbers of the chart beside it
+  const [map, chart] = state.broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56 + lead, b, cw * 0.44 - lead, ch]];
+  joint(c, state, map);
+  lower(c, state, chart);
+  const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
+  Object.assign(places, { map: about(map), chart: about(chart) });
+}
+/** The atoms and the light, before, entangled and measured. */
+function three(c, state, [x, y, w, h]) {
   const { frame: f, params: p, theme, size, broad, keep } = state;
   const each = w / 3;
   const J = f.axis === "x" ? "<Jx>" : "<Jz>";
@@ -292,13 +311,8 @@ function pulses(c, state, [x, y, w, h], charts) {
   });
   signs(c, theme, x + w / 2, y + caption + 2 * r + 1.5 * size + side + 2.45 * size, size * 0.9, p.atomsAs === "dicke");
   if (strip) wells(c, state, [x, y + left + 8, w, strip - 8]);
-  const [a, b, cw, ch] = charts;
-  const [map, chart] = broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56, b, cw * 0.44, ch]];
-  joint(c, state, map);
-  lower(c, state, chart);
   const column = (i) => [x + each * i, y - 4, each, caption + 2 * r + side + 3.4 * size + 4];
-  const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
-  keep.places = { before: column(0), entangled: column(1), measured: column(2), map: about(map), chart: about(chart) }; // for a guide that points at them
+  return { before: column(0), entangled: column(1), measured: column(2) };
 }
 const lower = (c, state, where) => ({ course, estimate: circle, widths, tells })[state.params.panel](c, state, where);
 function mapKeep(keep, i, map) {
@@ -470,7 +484,7 @@ function joint(c, state, [x, y, w, h]) {
     polyline(c, [low, high].map((m) => [X(m), Y(f.line.mean + f.line.slope * m)]), reading, 1.6, [6, 4]);
   });
   if (f.read) inside(c, [main[0], main[1], main[2] + r - 4, main[3]], () => polyline(c, [[main[0], Y(q)], [main[0] + main[2] + r - 4, Y(q)]], reading, 2.2));
-  if (f.read && f.line && f.curve) inside(c, main, () => f.curve.solve(q).forEach((m) => disc(c, X(m), Y(q), 4.2, null, reading, 1.6)));
+  if (f.read && f.line && f.curve) inside(c, main, () => fitting(f).forEach(({ m, held }) => disc(c, X(m), Y(q), held ? 4.6 : 3, null, held ? reading : theme.bar, held ? 2 : 1)));
   const J = f.axis === "x" ? "Jx" : "Jz";
   box(c, theme, main, { size, bottom: { from: low, to: high, name: J, whole: Number.isInteger(j), ticks: marks(low, high, main[2] / (small ? 40 : 52), j) }, left: { from, to, name: value, whole: value === "n" } });
   // its shadow to the right: the chance of each reading
@@ -486,7 +500,7 @@ function joint(c, state, [x, y, w, h]) {
   else polyline(c, curve, blue, 2.2);
   polyline(c, [[beside[0], main[1]], [beside[0], main[1] + main[3]]], theme.rule, 1);
   if (f.read && q >= from && q <= to) disc(c, beside[0] + beside[2] * min((0.94 * f.density[f.outcome]) / top, 1), Y(q), 3.6, reading);
-  math(c, law, beside[0] + beside[2] / 2, main[1] + main[3] + 1.15 * size, size, theme.ink, 0.5);
+  math(c, law, beside[0] + beside[2] / 2, main[1] + main[3] + (small ? 2.3 : 1.15) * size, size, theme.ink, 0.5); // on a small map clear of its last number
   // and the one above: how the atoms are split, before the reading and after it
   const over = [main[0], y + (small ? 1.2 : 1.5) * size, main[2], t - (small ? 1.6 : 2) * size];
   const [was, is] = f.chances;
@@ -735,7 +749,8 @@ function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   const { guess, noise } = f.here;
   const digits = max(abs(guess), noise) >= 9.95 ? 1 : 2;
   say(brief ? 1 : 2.4, ["Jest", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
-  const all = f.curve.solve(f.last.reading).sort((u, v) => abs(u - guess) - abs(v - guess));
+  const every = fitting(f).sort((u, v) => v.held - u.held || abs(u.m - guess) - abs(v.m - guess));
+  const all = (every[0]?.held ? every.filter(({ held }) => held) : every).map(({ m }) => m);
   if (!all.length) return say(brief ? 2 : 3.5, "nothing fits", theme.soft);
   if (!brief) say(3.5, value === "y" ? "bent y" : "bent");
   say(brief ? 2 : 4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, all.some((v) => abs(v) >= 9.95) ? 2 : 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);

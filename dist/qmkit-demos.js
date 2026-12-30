@@ -25463,6 +25463,25 @@ class Pulses {
     });
   }
 }
+/** The splits whose mean reading is the one that came out, and at which of them there are atoms: the mean alone fits more than one where the light has gone too far round. */
+function fitting({ curve, last, chances: [, after] }) {
+  const j = (after.length - 1) / 2;
+  return curve.solve(last.reading).map((m) => ({ m, held: after.reduce((sum, v, i) => (abs(j - i - m) <= 1 ? sum + v : sum), 0) > 0.01 }));
+}
+/** Where the atoms are, as separate crowds of splits with none in between: the mean of each, and its share. */
+function crowds(P) {
+  const j = (P.length - 1) / 2;
+  const all = [];
+  let last = -Infinity;
+  P.forEach((v, i) => {
+    if (v < 0.004) return;
+    if (i > last + 2) all.push({ mean: 0, share: 0 });
+    last = i;
+    all.at(-1).mean += v * (j - i);
+    all.at(-1).share += v;
+  });
+  return all.map(({ mean, share }) => ({ mean: mean / share, share })).filter(({ share }) => share > 0.01);
+}
 /** What is known of a pulse that has not been read: all but its reading. */
 const expected_ = ({ line, width, noise, error, correlation, bits, phase, angle, before, axis, law }, now) => ({ line: Boolean(line), width, noise, error, correlation, bits, phase, angle, before, law, same: axis === now });
 /** The middle of the light and the mean reading for all m, those between the atoms' own too, and which m have a given one: more than one where the light has gone too far round. */
@@ -26087,7 +26106,7 @@ function faded(rho, turn) {
   }
   return out;
 }
-return { strongest, meeting, fromX, tuned, motionAt, Pulses, roomy, shared, scales, Current };
+return { strongest, meeting, fromX, tuned, motionAt, Pulses, fitting, crowds, roomy, shared, scales, Current };
 })();
 
 // demos/parts/meter-labels.js
@@ -26224,7 +26243,7 @@ const m_demos_parts_meter_view_js = (() => {
 // readings side by side: pulse by pulse, and in the continuous limit.
 
 const { frame: box, math, ticks, wide } = m_demos_parts_meter_axes_js;
-const { roomy } = m_demos_parts_meter_run_js;
+const { fitting, roomy } = m_demos_parts_meter_run_js;
 const { lightOf, strongest } = m_demos_parts_meter_js;
 const { Telling, ceiling } = m_demos_parts_telling_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
@@ -26469,12 +26488,31 @@ function draw(c, state) {
   const left = broad ? round(w * 0.6) : w;
   const up = broad ? H : H * (f.mode === "pulses" ? 0.565 : 0.6);
   const charts = broad ? [left + 6, y, w - left - 12, H] : [4, y + up + 4, w - 8, H - up - 4];
+  const { half } = state.keep; // a guide on a phone shows one half at a time
+  if (half && f.mode === "pulses") {
+    const small = min(max(w / 34, 11), 15);
+    const all = { ...state, frame: f, params: { ...params, ...f.used, axes: params.axes }, size: small, broad: false };
+    return half === "balls" ? pulses(c, all, [x + 6, y, w - 12, H], null) : pulses(c, all, null, [4, y, w - 8, H]);
+  }
   (f.mode === "pulses" ? pulses : current)(c, { ...state, frame: f, params: { ...params, ...f.used, axes: params.axes }, size, broad }, [x + 6, y, left - 12, up], charts);
 }
 
 // --- one pulse ----------------------------------------------------------------------------------------------------------------------------
 const names = ({ detector, angle }) => (detector === "count" ? { value: "n", law: "p(n)", ket: "|n>" } : abs(angle - 90) < 1e-9 ? { value: "y", law: "p(y)", ket: "|y>" } : { value: "q", law: "p(q)", ket: "|q>" });
-function pulses(c, state, [x, y, w, h], charts) {
+function pulses(c, state, columns_, charts) {
+  const places = state.keep.places = {}; // for a guide that points at them
+  if (columns_) Object.assign(places, three(c, state, columns_));
+  if (!charts) return;
+  const [a, b, cw, ch] = charts;
+  const lead = 0.9 * state.size; // between the shadow of the map and the numbers of the chart beside it
+  const [map, chart] = state.broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56 + lead, b, cw * 0.44 - lead, ch]];
+  joint(c, state, map);
+  lower(c, state, chart);
+  const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
+  Object.assign(places, { map: about(map), chart: about(chart) });
+}
+/** The atoms and the light, before, entangled and measured. */
+function three(c, state, [x, y, w, h]) {
   const { frame: f, params: p, theme, size, broad, keep } = state;
   const each = w / 3;
   const J = f.axis === "x" ? "<Jx>" : "<Jz>";
@@ -26514,13 +26552,8 @@ function pulses(c, state, [x, y, w, h], charts) {
   });
   signs(c, theme, x + w / 2, y + caption + 2 * r + 1.5 * size + side + 2.45 * size, size * 0.9, p.atomsAs === "dicke");
   if (strip) wells(c, state, [x, y + left + 8, w, strip - 8]);
-  const [a, b, cw, ch] = charts;
-  const [map, chart] = broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56, b, cw * 0.44, ch]];
-  joint(c, state, map);
-  lower(c, state, chart);
   const column = (i) => [x + each * i, y - 4, each, caption + 2 * r + side + 3.4 * size + 4];
-  const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
-  keep.places = { before: column(0), entangled: column(1), measured: column(2), map: about(map), chart: about(chart) }; // for a guide that points at them
+  return { before: column(0), entangled: column(1), measured: column(2) };
 }
 const lower = (c, state, where) => ({ course, estimate: circle, widths, tells })[state.params.panel](c, state, where);
 function mapKeep(keep, i, map) {
@@ -26692,7 +26725,7 @@ function joint(c, state, [x, y, w, h]) {
     polyline(c, [low, high].map((m) => [X(m), Y(f.line.mean + f.line.slope * m)]), reading, 1.6, [6, 4]);
   });
   if (f.read) inside(c, [main[0], main[1], main[2] + r - 4, main[3]], () => polyline(c, [[main[0], Y(q)], [main[0] + main[2] + r - 4, Y(q)]], reading, 2.2));
-  if (f.read && f.line && f.curve) inside(c, main, () => f.curve.solve(q).forEach((m) => disc(c, X(m), Y(q), 4.2, null, reading, 1.6)));
+  if (f.read && f.line && f.curve) inside(c, main, () => fitting(f).forEach(({ m, held }) => disc(c, X(m), Y(q), held ? 4.6 : 3, null, held ? reading : theme.bar, held ? 2 : 1)));
   const J = f.axis === "x" ? "Jx" : "Jz";
   box(c, theme, main, { size, bottom: { from: low, to: high, name: J, whole: Number.isInteger(j), ticks: marks(low, high, main[2] / (small ? 40 : 52), j) }, left: { from, to, name: value, whole: value === "n" } });
   // its shadow to the right: the chance of each reading
@@ -26708,7 +26741,7 @@ function joint(c, state, [x, y, w, h]) {
   else polyline(c, curve, blue, 2.2);
   polyline(c, [[beside[0], main[1]], [beside[0], main[1] + main[3]]], theme.rule, 1);
   if (f.read && q >= from && q <= to) disc(c, beside[0] + beside[2] * min((0.94 * f.density[f.outcome]) / top, 1), Y(q), 3.6, reading);
-  math(c, law, beside[0] + beside[2] / 2, main[1] + main[3] + 1.15 * size, size, theme.ink, 0.5);
+  math(c, law, beside[0] + beside[2] / 2, main[1] + main[3] + (small ? 2.3 : 1.15) * size, size, theme.ink, 0.5); // on a small map clear of its last number
   // and the one above: how the atoms are split, before the reading and after it
   const over = [main[0], y + (small ? 1.2 : 1.5) * size, main[2], t - (small ? 1.6 : 2) * size];
   const [was, is] = f.chances;
@@ -26957,7 +26990,8 @@ function circle(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
   const { guess, noise } = f.here;
   const digits = max(abs(guess), noise) >= 9.95 ? 1 : 2;
   say(brief ? 1 : 2.4, ["Jest", " ", "=", " ", number(guess, digits), " ", "pm", " ", number(noise, digits)]);
-  const all = f.curve.solve(f.last.reading).sort((u, v) => abs(u - guess) - abs(v - guess));
+  const every = fitting(f).sort((u, v) => v.held - u.held || abs(u.m - guess) - abs(v.m - guess));
+  const all = (every[0]?.held ? every.filter(({ held }) => held) : every).map(({ m }) => m);
   if (!all.length) return say(brief ? 2 : 3.5, "nothing fits", theme.soft);
   if (!brief) say(3.5, value === "y" ? "bent y" : "bent");
   say(brief ? 2 : 4.5, ["fits", " ", " ", f.axis === "x" ? "Jx" : "Jz", " ", "=", " ", ...all.slice(0, all.some((v) => abs(v) >= 9.95) ? 2 : 3).flatMap((m, i) => [...(i ? [","] : []), number(m, digits)])]);
@@ -27189,6 +27223,7 @@ const m_demos_parts_meter_guide_js = (() => {
 // docs/measurement.md has the physics of each step.
 
 const { STORY } = m_demos_kit_define_js;
+const { crowds } = m_demos_parts_meter_run_js;
 
 const { PI, abs, log2 } = Math;
 const two = (v) => (Math.round(v * 100) / 100 || 0).toFixed(2).replace("-", "−");
@@ -27212,12 +27247,29 @@ const ABOUT = {
   "Too few pulses for the limit": "The same strength in twelve pulses only. Each is strong enough to bend away from the straight line that the limit goes by, so the two balls part.",
   "Light that is never Gaussian": "Two photons in each pulse. Their readings have dark lines in between, and where those are tells more than the mean does. The limit knows the mean only.",
   "A hundred atoms, hardly watched": "The current is nearly all noise. The spin gets a little narrower, and Kalman's filter is as good as the state itself.",
-  "Watched into a pure state": "From every split alike to one of them: the lowest chart shows Tr ρ² going up to 1.",
+  "Watched into a pure state": "From every split alike to one of them: the lowest chart shows Tr ρ² go up from 0.01 towards 1.",
   "Half the light lost": "The detector sees half of the light. What the other half could have told is gone, and with it a part of the coherence.",
   "Tunnelling, watched": "The atoms swing between the wells while a weak current is read. The state follows the swing, and the average of the current does not.",
   "Repulsion keeps them on one side": "The atoms repel each other so much that tunnelling cannot even them out. They wobble on the side where they started.",
 };
 
+/** What is left of the atoms after a reading, place by place. */
+const left = (P) => {
+  const all = crowds(P).sort((a, b) => b.share - a.share).map(({ mean, share: s }) => `${share(s)} near ${String(Math.round(mean) || 0).replace("-", "−")}`);
+  return [all.slice(0, -1).join(", "), all.at(-1)].filter(Boolean).join(" and ");
+};
+/** The spread of Jy, which is where the light kicks the atoms. */
+function sideways({ n, re, im }) {
+  const j = (n - 1) / 2;
+  const up = (k) => Math.sqrt(j * (j + 1) - (j - k) * (j - k + 1)); // from split k to the one above it
+  let [mean, zz, twice] = [0, 0, 0];
+  for (let k = 0; k < n; k++) {
+    zz += re[k * (n + 1)] * (j - k) ** 2;
+    if (k > 0) mean += im[k * n + k - 1] * up(k);
+    if (k > 1) twice += re[k * n + k - 2] * up(k) * up(k - 1);
+  }
+  return Math.sqrt(Math.max((j * (j + 1) - zz - twice) / 2 - mean ** 2, 0));
+}
 /** The estimate of the pulse that is shown, in words. */
 const noise = (f, p) => 1 / (2 * p.amplitude * p.phase);
 const sent = (n) => (f) => f.record.length >= n;
@@ -27228,49 +27280,51 @@ const put = (params) => (view) => view.set(params);
 
 /**
  * Each step has a title, words, and `at`, what to point at: a setting by its name, the button that sends a pulse, or a part of the picture. `start` is where it begins: settings,
- * and a seed. Without it a step goes on from the one before. `want` says when a hand has done what the step asks for, and `make` does it.
+ * and a seed. Without it a step goes on from the one before. `want` says when a hand has done what the step asks for, and `make` does it. On a phone only one half of the picture
+ * is shown at a time, so that it is large enough: the plots, or with `balls` the atoms and the light.
  */
 const walkthroughs = (PLAIN) => {
   const START = { ...PLAIN, applies: "next", flight: "instant" };
   return {
     "How strong should a pulse be?": [
-      { title: "A hundred atoms in two wells", at: "map", start: { params: START, seed: 2 }, text: "Each atom is in both wells at once. The grey bars are the chances P(Jz) of each split: Jz is 0, give or take √N/2 = 5. Below them, each column of the map shows which readings y that split gives. We now read these atoms three times from the same start, with a pulse that is too weak, one that is right and one that is too strong." },
+      { title: "A hundred atoms in two wells", at: "map", start: { params: START, seed: 2 }, text: "Each atom is in both wells at once. The grey bars are the chances P(Jz) of each split: Jz is 0, give or take √N/2 = 5. Below them, each column of the map shows which readings y that split gives. We now read such atoms three times, each time prepared afresh in the same way, with a pulse that is too weak, one that is right and one that is too strong." },
       { title: "Too weak", at: "phase", want: (f, p) => p.phase <= 0.005, make: put({ phase: 0.003 }), ask: "Drag the strength down to about 0.003.", text: (f, p) => `The light turns by φm. An estimate Jₑₛₜ = y/(√2 αφ) has the noise σ = 1/(2αφ) = ${one(noise(f, p))}, and the atoms are only 5 wide. ${p.phase <= 0.005 ? "All columns of the map now look alike: whatever the split is, the reading is the same." : ""}` },
       { title: "Send the weak pulse", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `The estimate is ${one(f.here.guess)}, which is noise. The blue bars lie on the grey ones: the reading had a correlation of ${two(abs(f.here.correlation))} with Jz, so the state moved by r² = ${share(f.here.correlation ** 2)} of the way.` : "Watch the bars over the map. Grey is before the reading and blue is after it.") },
-      { title: "About right", at: "phase", start: { params: { ...START, phase: 0.003 }, seed: 12 }, want: (f, p) => p.phase >= 0.04 && p.phase <= 0.065, make: put({ phase: 0.05 }), ask: "The same atoms again. Drag the strength up to about 0.05.", text: (f, p) => `The noise of the estimate is now σ = ${one(noise(f, p))}, ${noise(f, p) < 5 ? "less than" : "still more than"} the spread of the atoms. ${p.phase >= 0.04 ? "The map is a slanted band, so a reading picks out some of the splits." : ""}` },
-      { title: "Send it", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `Now r = ${two(abs(f.here.correlation))}. The state has moved most of the way to the estimate, and its spread went from ${one(f.here.before.spread)} to ${one(f.last.spread)}. For Gaussian shapes 1/V goes up by 1/σ² with each pulse.` : "The dashed orange line turns a reading into an estimate: follow it from y to Jz.") },
-      { title: "Too strong", at: "phase", start: { params: START, seed: 8 }, want: (f, p) => p.phase >= 0.3, make: put({ phase: 0.4 }), ask: "Once more the same atoms. Drag the strength up to 0.4.", text: (f, p) => `σ is only ${two(noise(f, p))} by the formula. But the mean reading is √2 α sin(φm), and the sine turns back at 90°, which is m = ${one(PI / 2 / p.phase)} here. ${p.phase >= 0.3 ? "The band has become a wave." : ""}` },
-      { title: "One reading, several answers", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `The rings on the map are all the splits that fit this reading, and the blue bars show the atoms left at several of them. The straight line would have said ${one(f.here.guess)}. The state is right all the same, because it does not go by the line.` : "The line of the reading will cut the wave more than once.") },
-      { title: "The strength to pick", at: "chart", start: { params: { ...START, panel: "tells" }, seed: 15 }, text: (f, p) => `This chart shows how many bits a pulse tells on average, against its strength and against the angle that is read. On the left the light's noise wins. On the right the curve stays about level: a stronger pulse reads more finely, but the phase folds, and the reading fits several splits. So the pulse to pick is the weakest one that gets to the top, which the ring marks. The dotted line is ½ log₂(1 + 4α²) = ${two(0.5 * log2(1 + 4 * p.amplitude ** 2))} bits, which no pulse with this α can pass. You find it under Plots, as What the next pulse tells.` },
+      { title: "About right", at: "phase", start: { params: { ...START, phase: 0.003 }, seed: 12 }, want: (f, p) => p.phase >= 0.04 && p.phase <= 0.065, make: put({ phase: 0.05 }), ask: "Fresh atoms, prepared in the same way. Drag the strength up to about 0.05.", text: (f, p) => `The noise of the estimate is now σ = ${one(noise(f, p))}, ${noise(f, p) < 5 ? "less than" : "still more than"} the spread of the atoms. ${p.phase >= 0.04 ? "The map is a slanted band, so a reading picks out some of the splits." : ""}` },
+      { title: "Send it", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `Now r = ${two(abs(f.here.correlation))}. The state has moved most of the way to the estimate, and ΔJz went from ${one(f.here.before.spread)} to ${one(f.last.spread)}, narrower than separate atoms with as long a mean spin can be. That is spin squeezing, made by looking. The price is back-action: the light has kicked the phase between the wells, and ΔJy went from ${one(sideways(f.dicke[0]))} to ${one(sideways(f.dicke[2]))}.` : "The dashed orange line turns a reading into an estimate: follow it from y to Jz.") },
+      { title: "Too strong", at: "phase", start: { params: START, seed: 1 }, want: (f, p) => p.phase >= 0.3, make: put({ phase: 0.4 }), ask: "Fresh atoms once more. Drag the strength up to 0.4.", text: (f, p) => `σ is only ${two(noise(f, p))} by the formula. But the mean reading is √2 α sin(φm), and the sine turns back at 90°, which is m = ${one(PI / 2 / p.phase)} here. ${p.phase >= 0.3 ? "The band has become a wave." : ""}` },
+      { title: "One reading, several answers", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `Each ring on the map is a split that this reading fits, faint where there are no atoms. The blue bars show what is left of them: ${left(f.chances[1])}. The straight line knows only of ${one(f.here.guess)}. The state is right all the same, because it does not go by the line.` : "The line of the reading will cut the wave more than once.") },
+      { title: "The strength to pick", at: "chart", start: { params: { ...START, panel: "tells" }, seed: 15 }, text: (f, p) => `This is the lower chart, set to What the next pulse tells. It shows how many bits a pulse tells on average, against its strength and against the angle that is read. On the left the light's noise wins. On the right the curve stays about level: a stronger pulse reads more finely, but the phase folds, and the reading fits several splits. So the pulse to pick is the weakest one that gets to the top, which the ring marks. The dotted line is ½ log₂(1 + 4α²) = ${two(0.5 * log2(1 + 4 * p.amplitude ** 2))} bits, which no pulse with this α can pass.` },
     ],
     "A pulse that cannot tell left from right": [
-      { title: "All left and all right", at: "entangled", start: { params: { ...START, preparation: "noon", phase: 0.0314 }, seed: 21 }, text: "A NOON state: all 100 atoms are on the left and on the right at once, so m = 50 or −50. The strength is π/N = 0.0314. The light turns by +90° for one half and by −90° for the other, and the map in the middle shows its two places, above and below." },
+      { title: "All left and all right", at: "entangled", balls: true, start: { params: { ...START, preparation: "noon", phase: 0.0314 }, seed: 21 }, text: "A NOON state: all 100 atoms are on the left and on the right at once, so m = 50 or −50. The strength is π/N = 0.0314. The light turns by +90° for one half and by −90° for the other, and the map in the middle shows its two places, above and below." },
       { title: "One pulse is enough", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `The reading was ${two(f.last.reading)}, far from zero, and all atoms are on the ${f.last.mean > 0 ? "left" : "right"}. The estimate says ${one(f.here.guess)} and not ${f.last.mean > 0 ? "" : "−"}50, because at 90° the straight line is far off. The state knows better.` : "Look at the bars over the map: one of the two will go.") },
-      { title: "Twice the strength", at: "phase", start: { params: { ...START, preparation: "noon", phase: 0.0314 }, seed: 22 }, want: (f, p) => abs(p.phase - 2 * PI / 100) < 0.0015, make: put({ phase: 0.0628 }), ask: "Drag the strength to 0.063, which is 2π/N.", text: (f, p) => (abs(p.phase - 0.0628) < 0.0015 ? "Both halves have gone half way round, one to the left and one to the right, and are at the same place. The light does not know the well, so there is nothing to read. The atoms and the light are not even entangled: the ball in the middle is as it was." : "Watch the two spots of the light in the middle column as the strength goes up.") },
+      { title: "Twice the strength", at: "phase", balls: true, start: { params: { ...START, preparation: "noon", phase: 0.0314 }, seed: 22 }, want: (f, p) => abs(p.phase - 2 * PI / 100) < 0.0015, make: put({ phase: 0.0628 }), ask: "Drag the strength to 0.063, which is 2π/N.", text: (f, p) => (abs(p.phase - 0.0628) < 0.0015 ? "Both halves have gone half way round, one to the left and one to the right, and are at the same place. The light does not know the well, so there is nothing to read. The atoms and the light are not even entangled: the ball in the middle is as it was." : "Watch the two spots of the light in the middle column as the strength goes up.") },
       { title: "Send it", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `The reading was ${two(f.last.reading)}, and the atoms are left with ${share(f.chances[1][0])} and right with ${share(f.chances[1][100])}. A pulse of twice the strength has told nothing at all.` : "What do you expect the bars to do?") },
       { title: "The wrong question", at: "angle", start: { params: { ...START, preparation: "noon", phase: 0.0314 }, seed: 23 }, want: (f, p) => p.angle <= 5, make: put({ angle: 0 }), ask: "Back at the good strength. Drag the angle of the quadrature to 0°, so that x is read.", text: (f, p) => (p.angle <= 5 ? "The two places of the light have the same x, so both columns of the map look alike. The light has the answer in y, and the detector does not ask for it." : "The detector reads x cos ϑ + y sin ϑ. The two places of the light differ in y only.") },
-      { title: "Read x", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `Still ${share(f.chances[1][0])} and ${share(f.chances[1][100])}. Compare the balls: entangled, with the light left out, the fringes round the equator are gone, since the light could have told. Once x has been read they are back, only turned: with x read, nobody can ask for y any more.` : "Keep an eye on the fringes round the equator of the balls.") },
+      { title: "Read x", at: "send", balls: true, want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `Still ${share(f.chances[1][0])} and ${share(f.chances[1][100])}. Compare the balls: entangled, with the light left out, the fringes round the equator are gone, since the light could have told. Once x has been read they are back, only turned: with x read, nobody can ask for y any more. All that this pulse has done is turn a phase, and that is back-action too.` : "Keep an eye on the fringes round the equator of the balls.") },
       { title: "Blind strengths", at: "chart", start: { params: { ...START, preparation: "noon", phase: 0.0628, panel: "tells" }, seed: 24 }, text: "There is one bit to learn, left or right. The upper curve reaches it near 0.0314 and falls to zero at 0.0628 and at each multiple of that, where the two turns differ by whole circles. The lower one is flat at zero: at this strength no angle helps." },
     ],
     "What the correlation says": [
-      { title: "Two widths", at: "chart", start: { params: { ...START, phase: 0.03, panel: "widths" }, seed: 31 }, text: (f, p) => `An estimate is Jz plus the light's noise, so the variances add: Var Jₑₛₜ = Var Jz + σ². Here ΔJz = ${one(f.next?.before.spread ?? 5)} and σ = ${one(noise(f, p))}. Below is their correlation, r² = Var Jz / Var Jₑₛₜ. The rings and the dashed lines are for the pulse that comes next.` },
+      { title: "Two widths", at: "chart", start: { params: { ...START, phase: 0.03, panel: "widths" }, seed: 31 }, text: (f, p) => `An estimate is Jz plus the light's noise, so the variances add: Var Jₑₛₜ = Var Jz + σ². Here ΔJz = ${one(f.next?.before.spread ?? 5)} and σ = ${one(noise(f, p))}. Below is their correlation r, and r² = Var Jz / Var Jₑₛₜ. The rings and the dashed lines are for the pulse that comes next.` },
       { title: "One pulse", at: "send", want: sent(1), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.last ? `r was ${two(abs(f.here.correlation))}. So the state went r² = ${share(f.here.correlation ** 2)} of the way to the estimate, and lost that share of its variance. The rings already show what the next pulse will find.` : "r² is the share of the way that the state goes to the estimate, and the share of the variance that it loses.") },
       { title: "Nine more", at: "send", want: sent(10), make: press(9), ask: "Send pulses until there are ten.", text: (f) => (f.record.length >= 10 ? `The atoms are down to ±${one(f.last.spread)}, but the estimates are still ±${one(f.here.width)} wide, because each pulse brings its own noise. The correlation is ${two(abs(f.here.correlation))}: the readings have less and less to do with the atoms, and the state hardly moves.` : `${f.record.length} of 10. The width of the atoms falls, and the width of the estimates stops at the light's own.`) },
-      { title: "The error of the estimate", at: "gap", want: (f, p) => p.gap === "shown", make: put({ gap: "shown" }), ask: "Under Plots, show the error of the estimate.", text: "Jₑₛₜ − Jz is the light's noise and nothing else, so its spread is σ for every pulse of this strength. Then Var(Jz − Jₑₛₜ) = (1 − r²) Var Jₑₛₜ. A correlation of 1 means that the estimates are spread by the atoms alone, and 0 that they are spread by the light alone." },
+      { title: "The error of the estimate", at: "gap", want: (f, p) => p.gap === "shown", make: put({ gap: "shown" }), ask: "Under Plots, set Error of the estimate to Shown.", text: "Jₑₛₜ − Jz is the light's noise and nothing else, so its spread is σ for every pulse of this strength, as long as the phase does not fold. Then Var(Jz − Jₑₛₜ) = (1 − r²) Var Jₑₛₜ. A correlation of 1 means that the estimates are spread by the atoms alone, and 0 that they are spread by the light alone." },
       { title: "Look before you send", at: "phase", want: (f, p) => p.phase >= 0.08, make: put({ phase: 0.12 }), ask: "Drag the strength up to about 0.12.", text: (f, p) => (f.ahead ? `Nothing has been sent, and the picture shows the next pulse. Its noise would be ${one(f.next.noise)} and its correlation ${two(abs(f.next.correlation))}, so it would take ${share(f.next.correlation ** 2)} off the variance.${f.next.correlation ** 2 > 0.6 ? " That is worth sending." : ""}` : `With σ = ${one(noise(f, p))} the next pulse would hardly be worth it.`) },
       { title: "Send that one", at: "send", want: sent(11), make: press(1), ask: "Press Send a pulse.", text: (f) => (f.record.length > 10 && f.last ? `±${one(f.here.before.spread)} has become ±${one(f.last.spread)} with one pulse. So look at the correlation before each pulse. Near 0, make it stronger. Near 1, it is strong enough. If it falls again as you go on, the phase has begun to fold.` : "The strength counts from this pulse on.") },
     ],
     "The fastest way to a Fock state": [
       { title: "Every split alike", at: "chart", start: { params: { ...START, preparation: "mixed", phase: 0.031 }, seed: 24 }, text: "The atoms are fully mixed: 101 splits, each with the same chance. To know the split, log₂ 101 = 6.7 bits are missing. The lowest chart will show Tr ρ² = Σ P(m)², which goes from 0.01 to 1 as they come down to one split, a Fock state." },
-      { title: "Ten equal pulses", at: "send", want: sent(10), make: press(10), ask: "Send ten pulses. The strength is the best one for the first of them.", text: (f) => (f.record.length ? `After ${f.record.length}: ±${one(f.record.at(-1).spread)}, and Tr ρ² = ${two(f.record.at(-1).is.purity)}. ${f.record.length >= 10 ? "The first pulse told nearly 2 bits and the last one next to nothing. Equal pulses narrow the atoms only as 1/√n: V = σ²/n." : ""}` : "Watch how the spread falls: quickly at first, then hardly.") },
-      { title: "Let the strength follow", at: "tune", start: { params: { ...START, preparation: "mixed", phase: 0.031 }, seed: 24 }, want: (f, p) => p.tune === "best", make: put({ tune: "best" }), ask: "The same start. Under Detector, pick The most telling.", text: "For Gaussian shapes a reading tells −½ log₂(1 − r²) bits. To get as much from every pulse, r must stay as it is, so σ has to shrink with the atoms: φ goes as 1/ΔJz. The angle turns along, so that the detector always reads across the way that the light points." },
-      { title: "Send them", at: "send", want: (f) => f.record.length >= 4 && (f.record.length >= 8 || f.record.at(-1).is.purity > 0.99), make: press(5), ask: "Send pulses until one split is left.", text: (f) => (f.record.length ? `After ${f.record.length}: strength ${two(f.used.phase)}, ±${two(f.record.at(-1).spread)}, and Tr ρ² = ${two(f.record.at(-1).is.purity)}.${f.record.at(-1).is.purity > 0.99 ? " Ten equal pulses still left ±1.9." : " Each pulse divides the spread by about the same number."}` : "Each pulse should now tell nearly 2 bits, and there are 6.7 to learn.") },
-      { title: "The correlation stays up", at: "panel", want: (f, p) => p.panel === "widths", make: put({ panel: "widths" }), ask: "Under Plots, pick Widths and correlation.", text: "The light's noise now falls along with the atoms, and the correlation stays high until only a few splits are left. Then it drops: what is known cannot be told again. No pulse of coherent light tells more than ½ log₂(1 + 4α²) = 2.6 bits, so to learn all 6.7 takes 2.6 pulses or more on average, however they are picked." },
-      { title: "The limit", at: "measured", text: "If Jz could have any value, this would never end: a narrower state needs a stronger pulse, and a Fock state an infinitely strong one. Jz comes in whole steps, so from some strength on it is enough to tell neighbours apart. Even then a doubt is left. Two neighbours stay in doubt by at least the overlap of their light, e^(−2α² sin²(φ/2)) for each pulse. With more pulses that gets as small as you like, but it is never zero." },
+      { title: "Ten equal pulses", at: "send", want: sent(10), make: press(10), ask: "Send ten pulses. The strength is the best one for the first of them.", text: (f) => (f.record.length ? `After ${f.record.length}: ±${one(f.record.at(-1).spread)}, and Tr ρ² = ${two(f.record.at(-1).is.purity)}. ${f.record.length >= 10 ? `The first pulse did most of it, from ±${one(f.record[0].before.spread)} to ±${one(f.record[0].spread)}, and the tenth next to nothing. Once the atoms are narrower than σ, equal pulses only add up: V comes close to σ²/n, and the spread falls as 1/√n.` : ""}` : "Watch how the spread falls: quickly at first, then hardly.") },
+      { title: "Let the strength follow", at: "tune", start: { params: { ...START, preparation: "mixed", phase: 0.031 }, seed: 24 }, want: (f, p) => p.tune === "best", make: put({ tune: "best" }), ask: "The same start. Under Detector, set Strength and angle of each pulse to The most telling.", text: "For Gaussian shapes a reading tells −½ log₂(1 − r²) bits. To get as much from every pulse, r must stay as it is, so σ has to shrink with the atoms: φ goes as 1/ΔJz. The angle turns along, so that the detector always reads across the way that the light points." },
+      { title: "Send them", at: "send", want: (f) => f.record.length >= 4 && (f.record.length >= 8 || f.record.at(-1).is.purity > 0.99), make: press(5), ask: "Send pulses until one split is left.", text: (f) => (f.record.length ? `After ${f.record.length}: strength ${two(f.used.phase)}, ±${two(f.record.at(-1).spread)}, and Tr ρ² = ${two(f.record.at(-1).is.purity)}.${f.record.at(-1).is.purity > 0.99 ? " Ten equal pulses still left ±1.9. The curve on the map is folded and the reading fits many splits, but only one of them has any atoms left. So the state is all but certain." : " Each pulse divides the spread by about the same number."}` : `The next pulse tells ${two(f.next?.bits ?? 0)} bits on average, and there are 6.7 to learn. A stronger one could tell a little more, but might leave the atoms in several places.`) },
+      { title: "The correlation stays up", at: "panel", want: (f, p) => p.panel === "widths", make: put({ panel: "widths" }), ask: "Under Plots, set Lower chart to Widths and correlation.", text: (f) => `The light's noise now falls along with the atoms, and the correlation stays high until only a few splits are left. Then it drops: what is known cannot be told again. No pulse of coherent light tells more than ½ log₂(1 + 4α²) = 2.6 bits, so all 6.7 take at least 2.6 pulses on average, however they are picked. That is a floor that real pulses do not reach: this run took ${f.record.length}, and five is usual.` },
+      { title: "The limit", at: "measured", balls: true, text: "If Jz could have any value, this would never end: a narrower state needs a stronger pulse, and a Fock state an infinitely strong one. Jz comes in whole steps, so from some strength on it is enough to tell neighbours apart. Even then a doubt is left. Two neighbours stay in doubt by at least the overlap of their light, e^(−2α² sin²(φ/2)) for each pulse. With more pulses that gets as small as you like, but it is never zero." },
     ],
   };
 };
 
+const NARROW = "(max-width: 999.98px) and (min-height: 540.02px)";
 const STYLE = `
 .qm-now { flex: none; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line, currentcolor); border-radius: 8px; font-size: 14px; line-height: 1.4; }
 .qm-now p { margin: 0; }
@@ -27292,12 +27346,16 @@ const STYLE = `
   .split:not(.apart) .grouped .controls .qm-now.going { max-height: none; }
   .grouped .group { scroll-margin: calc(var(--head, 0px) + 12px) 0 12px; } /* not under the bar at the top of the page */
 }
-@media (max-width: 999.98px) and (min-height: 540.02px) {
-  .qm-now.going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 34svh; overflow-y: auto; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
-  .beside:has(.qm-now.going) { padding-bottom: 38svh; }
-  /* What a step points at stands between the picture and the words, so the picture gives up some of its height. */
-  :root:has(.qm-now.going) { --view: 50svh; }
-  .qm-at { scroll-margin: 10px 0 calc(34svh + 10px); }
+.qm-now .half { position: absolute; top: 5px; right: 12px; min-height: 30px; padding: 0 10px; font-size: 13px; }
+@media ${NARROW} {
+  /* The words lie along the bottom, with the setting that a step points at among them, and the picture has all that is left. Only the words scroll. */
+  .qm-now.going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: 40svh; display: flex; flex-direction: column; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
+  .qm-now.going > * { flex: none; }
+  .qm-now.going > .words { flex: 0 1 auto; min-height: 2.8em; overflow-y: auto; }
+  .qm-now.going > .row { margin-top: auto; }
+  .qm-now.going > .qm-at { margin: 4px; }
+  .beside:has(.qm-now.going) { padding-bottom: 44svh; }
+  :root:has(.qm-now.going) { --view: calc(60svh - var(--head)); }
 }`;
 
 /** Puts the words and the list of walkthroughs beside the lab. It looks only at what a page of the lab has: the panel's form, and the picture. */
@@ -27322,7 +27380,7 @@ function guide(view, { PLAIN, presets }) {
   [...form.querySelectorAll(".group")].at(-1).after(box);
   const step = make("p", box, "", "step");
   const title = make("h3", box);
-  const words = make("p", box);
+  const words = make("p", box, "", "words");
   const ask = make("p", box, "", "ask");
   const row = make("div", box, "", "row");
   const button = (text, f) => {
@@ -27331,9 +27389,11 @@ function guide(view, { PLAIN, presets }) {
     return b;
   };
   const back = button("Back", () => go(at - 1));
-  const help = button("Do it for me", () => now().make(view));
-  const next = button("Next", () => (at + 1 < all[walk].length ? go(at + 1) : leave()));
+  const next = button("Next", () => (owed() ? help() : at + 1 < all[walk].length ? go(at + 1) : leave()));
   button("Leave", () => leave());
+  const half = button("", () => turn(!balls));
+  half.className = "half";
+  box.append(half);
   // The sentence on what goes on stands here on this page, and not under everything else.
   const story = form.closest(".beside")?.querySelectorAll(".words p")[view.demo.words.indexOf(STORY)] ?? make("p");
   box.append(story);
@@ -27341,29 +27401,47 @@ function guide(view, { PLAIN, presets }) {
   const ring = make("div", view.main.box, "", "qm-ring");
   ring.hidden = true;
 
-  let [walk, at, was, marked, turns] = ["", 0, null, null, 0];
+  let [walk, at, was, marked, turns, busy, tight, balls, gap] = ["", 0, null, null, 0, false, false, false, null];
   const now = () => all[walk][at];
   const seen = () => ({ ...view.shown.params, ...view.shown.frame.used });
   const done = () => Boolean(view.shown && now().want?.(view.shown.frame, seen()));
-  /** Takes the run to where a step begins: from the last start before it, by what the steps from there on ask for, one after the other. */
-  async function begin(goal) {
+  const owed = () => Boolean(now().want) && !done();
+  const narrow = () => Boolean(globalThis.matchMedia?.(NARROW).matches);
+  /** Does what a step asks for, and stays there: what comes of it is what the step is about. */
+  async function help() {
+    const mine = ++turns;
+    busy = true;
+    now().make(view);
+    show();
+    await view.settled();
+    if (mine === turns) busy = false;
+    show();
+  }
+  /** Takes the run to where a step begins, or on to where it ends: from the last start before it, by what the steps from there on ask for, one after the other. */
+  async function begin(goal, end = goal) {
     const [steps, turn] = [all[walk], ++turns];
     let from = goal;
     while (!steps[from].start) from--;
     const { params, seed } = steps[from].start;
     view.set(params);
     view.reset({ seed });
-    for (let i = from; i < goal; i++) {
+    busy = true;
+    for (let i = from; i < end; i++) {
       await view.settled(); // settings and pulses that pile up would go as one, all settings first
       if (turn !== turns) return;
       steps[i].make?.(view);
     }
+    await view.settled();
+    if (turn !== turns) return;
+    busy = false;
+    show();
   }
   function go(to) {
     const forward = to === at + 1;
-    if (forward && now().want && !done()) now().make(view); // whoever goes on without having done it still sees the next step as it should be
     at = to;
-    if (!forward || now().start) begin(at);
+    if (!forward) begin(at, at + 1); // back to what was there last, so with its pulse sent
+    else if (now().start) begin(at);
+    turn(Boolean(now().balls));
     point(true);
     show();
   }
@@ -27372,6 +27450,8 @@ function guide(view, { PLAIN, presets }) {
     if (!walk) return;
     walk = pick.value = "";
     turns++;
+    busy = false;
+    turn(false);
     point(false);
     follow();
     if (settings) view.set(settings);
@@ -27384,16 +27464,39 @@ function guide(view, { PLAIN, presets }) {
   };
   function point(on) {
     marked?.classList.toggle("qm-at", false);
-    marked = null;
+    if (gap) {
+      gap.before(marked);
+      gap.remove();
+    }
+    marked = gap = null;
     ring.hidden = true;
+    tight = narrow();
     if (!on) return;
     marked = target();
     if (!marked) return; // a part of the picture: see `follow`
+    if (tight) { // there is no room for it anywhere else that is sure to be seen
+      gap = document.createElement("span");
+      gap.hidden = true;
+      marked.before(gap);
+      box.insertBefore(marked, row);
+      marked.classList.toggle("qm-at", true);
+      return;
+    }
     const page = marked.closest(".group");
     if (page?.hidden) [...form.querySelectorAll(".groups button")].find((b) => page.id === b.id.replace("-tab-", "-"))?.click();
     marked.classList.toggle("qm-at", true);
-    if (page || globalThis.innerWidth < 1000) marked.scrollIntoView?.({ block: "nearest" });
-    if (page && globalThis.innerWidth >= 1000) page.scrollIntoView?.({ block: "nearest" });
+    if (page) marked.scrollIntoView?.({ block: "nearest" });
+    page?.scrollIntoView?.({ block: "nearest" });
+  }
+  /** Which half of the picture a phone shows. A larger window has room for both. */
+  function turn(to) {
+    balls = to;
+    const is = walk && narrow() ? (balls ? "balls" : "plots") : null;
+    half.hidden = !is;
+    half.textContent = balls ? "See the plots" : "See the balls";
+    if (view.main.keep.half === is) return;
+    view.main.keep.half = is;
+    view.main.dirty = true;
   }
   /** Where the button that sends a pulse is, on the picture. */
   function send() {
@@ -27404,6 +27507,10 @@ function guide(view, { PLAIN, presets }) {
   }
   /** Keeps the ring round its part of the picture, whatever size that has. */
   function follow() {
+    if (walk && narrow() !== tight) {
+      point(true);
+      turn(balls);
+    }
     const place = !walk || marked ? null : now().at === "send" ? send() : view.main.keep.places?.[now().at];
     ring.hidden = !place;
     if (!place) return;
@@ -27429,8 +27536,8 @@ function guide(view, { PLAIN, presets }) {
       ask.classList.toggle("done", did);
       story.hidden = true;
       back.disabled = !at;
-      help.hidden = !can || did;
-      next.textContent = at + 1 < all[walk].length ? "Next" : "Finish";
+      next.textContent = can && !did ? "Do it for me" : at + 1 < all[walk].length ? "Next" : "Finish";
+      next.disabled = busy;
     } else {
       say(step, "");
       say(title, "");
@@ -27451,6 +27558,7 @@ function guide(view, { PLAIN, presets }) {
     walk = pick.value;
     at = 0;
     begin(0);
+    turn(Boolean(now().balls));
     point(true);
     show();
     if (first) watch();
@@ -27460,7 +27568,7 @@ function guide(view, { PLAIN, presets }) {
   show();
 
 }
-return { ABOUT, walkthroughs, guide };
+return { ABOUT, sideways, walkthroughs, guide };
 })();
 
 // demos/quantum-measurement.js
@@ -27472,7 +27580,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { axisOf, nondemolition, strongest } = m_demos_parts_meter_js;
-const { Current, Pulses, tuned } = m_demos_parts_meter_run_js;
+const { Current, Pulses, fitting, tuned } = m_demos_parts_meter_run_js;
 const { draw } = m_demos_parts_meter_view_js;
 const { guide } = m_demos_parts_meter_guide_js;
 
@@ -27514,7 +27622,7 @@ const it_ = define({
   params: {
     runMode: choice("Measure", [["pulses", "One pulse at a time"], ["continuous", "Continuously"]], "pulses"),
     // what a hand turns most stands above the groups
-    phase: range("Strength of a pulse, φ = λt", [0.001, 1.6, 0.001], PLAIN.phase, { log: true, when: pulsed, text: short, limits: (p) => [0.001, strongest(p)], off: tuned }),
+    phase: range((p) => (tuned(p) ? "Strength by hand, not used now" : "Strength of a pulse, φ = λt"), [0.001, 1.6, 0.001], PLAIN.phase, { log: true, when: pulsed, text: short, limits: (p) => [0.001, strongest(p)], off: tuned }),
     rate: range("Strength of the whole run, κT", [0.001, 100, 0.001], PLAIN.rate, { log: true, when: flowing, text: short }),
     pulses: range("Shared out over", [4, 10000, 1], PLAIN.pulses, { log: true, whole: true, when: flowing, limits: (p) => [4, many(p)], text: (v) => `${v} pulses` }),
     applies: choice("A changed setting counts", [["replay", "For all pulses again"], ["next", "From the next pulse"]], PLAIN.applies),
@@ -27580,7 +27688,7 @@ const it_ = define({
     "Too few pulses for the limit": { ...PLAIN, runMode: "continuous", pulses: 12 },
     "Light that is never Gaussian": { ...PLAIN, runMode: "continuous", interaction: "push", probe: "fock", photons: 2 },
     "A hundred atoms, hardly watched": { ...PLAIN, runMode: "continuous", rate: 0.1 },
-    "Watched into a pure state": { ...PLAIN, runMode: "continuous", preparation: "mixed", rate: 1, pulses: 4000, amplitude: 6 },
+    "Watched into a pure state": { ...PLAIN, runMode: "continuous", preparation: "mixed", rate: 4, pulses: 4000, amplitude: 6 },
     "Half the light lost": { ...PLAIN, runMode: "continuous", rate: 4, amplitude: 6, efficiency: 0.5 },
     "Tunnelling, watched": { ...PLAIN, runMode: "continuous", tilt: 45, amplitude: 6, rate: 0.3, motion: "on", tunnel: 12.5 },
     "Repulsion keeps them on one side": { ...PLAIN, runMode: "continuous", tilt: 45, amplitude: 6, rate: 0.1, motion: "on", tunnel: 12.5, repulsion: 50 },
@@ -27609,7 +27717,7 @@ const it_ = define({
     : { pulses: f.k, mean: f.k ? f.lines.exact[f.k - 1] : f.start.mean, limit: f.k ? f.lines.limit[f.k - 1] : f.start.mean, fit: f.k ? f.lines.fit[f.k - 1] : null, kalman: f.k ? f.lines.kalman[f.k - 1] : f.start.mean, like: f.like, phase: f.phase, resolves: f.resolves, read: f.share, purity: f.purity }),
   words: [
     STORY,
-    "Red is where a Wigner function is above zero and blue where it is below. Drag a ball to turn them all. The dot inside is where the spin points on average.",
+    "Red is where a Wigner function is above zero and blue where it is below. Drag a ball to turn them all. The dot inside is where the spin points on average. In the charts, colours only tell curves apart: blue for the state, orange for readings and what is made of them, green for purity, errors and Kalman's filter.",
   ],
   tell,
   notes: [
@@ -27617,7 +27725,7 @@ const it_ = define({
     ["One reading is one operator", "After a reading of y the state is K ψ, made a state again, with K = ⟨y|U|light⟩. This is a Kraus operator. With the three couplings that leave what they read alone, K only multiplies the amplitude of each m by one number, ⟨y|u_m⟩, where |u_m⟩ is the light once atoms at m have met it. An exchange evolves both together first, and then K moves atoms as well.", "measurement/#one-reading"],
     ["From a reading to an estimate", "Atoms at m turn the light by φm, so for coherent light the mean of y is √2 α sin(φm). While φm is small the sine is a straight line, and y = √2 αφ·m turns round to Jₑₛₜ = y/(√2 αφ). The noise of the light, 1/2 in y, makes this estimate uncertain by 1/(2αφ). The lower chart “From reading to estimate” shows each step.", "measurement/#from-a-reading-to-an-estimate"],
     ["When the phase wraps", "The straight line first bends away from the sine, and Jₑₛₜ comes out too small by about φ²m³/6. Up to a quarter turn, |φm| < 90°, the sine can still be inverted. Beyond that it comes down again: m and π/φ − m have the same mean reading, so one y fits several m and no formula can tell them apart. All splits are on the safe side if φN < π. The state itself stays right either way, since it does not go by the estimate, and can be left in several places at once.", "measurement/#where-the-phase-wraps"],
-    ["Why repeated readings say less and less", "An estimate Jₑₛₜ is Jz plus the noise of the light, so the variances add: Var Jₑₛₜ = Var Jz + 1/(4α²φ²). Each reading narrows P(Jz), but the light's part is the same every time. With weak pulses it is by far the larger, so the width of p(Jₑₛₜ) hardly changes. In general it shrinks to the light's part and no further. What does fall is the correlation of Jₑₛₜ with Jz, r² = Var Jz / Var Jₑₛₜ. For Gaussian shapes a reading moves ⟨Jz⟩ by the share r² of the way to Jₑₛₜ and takes the share r² off the variance. Near a Fock state r is close to zero: the readings are the light's noise and the atoms stay where they are.", "measurement/#why-repeated-readings-say-less-and-less"],
+    ["Why repeated readings say less and less", "An estimate Jₑₛₜ is Jz plus the noise of the light, so the variances add: Var Jₑₛₜ = Var Jz + 1/(4α²φ²). Each reading narrows P(Jz), but the light's part is the same every time. With weak pulses it is by far the larger, so the width of p(Jₑₛₜ) hardly changes. In general it shrinks to the light's part and no further. What does fall is the correlation r of Jₑₛₜ with Jz, where r² = Var Jz / Var Jₑₛₜ. For Gaussian shapes a reading moves ⟨Jz⟩ by the share r² of the way to Jₑₛₜ and takes the share r² off the variance. Near a Fock state r is close to zero: the readings are the light's noise and the atoms stay where they are.", "measurement/#why-repeated-readings-say-less-and-less"],
     ["The error of an estimate", "Var(Jz − Jₑₛₜ) = Var Jz + Var Jₑₛₜ − 2r √(Var Jz Var Jₑₛₜ). While the mean reading is a straight line, the error is the light's noise and nothing else, so this is σ² = 1/(4α²φ²) = (1 − r²) Var Jₑₛₜ. A correlation of 1 means that the estimates are spread by the atoms alone, and one of 0 that they are spread by the light alone. Under Plots, the widths can show it. If it is larger than the light's own noise, the phase has begun to fold.", "measurement/#the-error-of-an-estimate-and-its-correlation"],
     ["The next pulse, before it is sent", "Let a changed setting count from the next pulse, and turn any knob of the light, the coupling or the detector. The picture then shows the pulse that comes next: how it would be entangled with the atoms, what it could read, and with rings and dashed lines how wide its estimates and how strong its correlation would be. Nothing has been read yet. The chart “What the next pulse tells” shows the same for all strengths and all angles.", "measurement/#the-next-pulse-before-it-is-sent"],
     ["The fastest way to a Fock state", "A reading tells −½ log₂(1 − r²) bits if all is Gaussian. To learn as much from every pulse r has to stay high, so the strength goes up as the atoms get narrower: φ ∝ 1/ΔJz, read across the way that the light points now. Then each pulse divides the spread by about the same number. No pulse of coherent light tells more than ½ log₂(1 + 4α²) bits. From a hundred mixed atoms it takes about 5 such pulses at α = 3, and equal ones have not got there after 200. An exact Fock state needs more than any finite number: two neighbours always stay in doubt by at least the overlap of their light.", "measurement/#the-fastest-way-to-a-fock-state"],
@@ -27743,7 +27851,7 @@ function tell(f, given) {
       ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
       ...(f.tuned ? [["Strength, angle", `${short(p.phase)}, ${degrees(p.angle)}`]] : []),
       [plainly(f, p) ? "Jₑₛₜ = y/(√2 αφ)" : "Estimate Jₑₛₜ", last && f.line ? `${signed(f.here.guess, 2)} ± ${two(f.here.noise)}` : "–"],
-      ...(last && f.line && f.curve ? [["Fits the mean of", spread(f.curve.solve(last.reading), f.here.guess)]] : []),
+      ...(last && f.line && f.curve ? [["Fits the mean of", spread(fitting(f), f.here.guess)]] : []),
       ...(f.moves ? [] : [["Linear fit", f.fits?.length && Number.isFinite(f.fits.at(-1)) ? signed(f.fits.at(-1), 2) : "–"]]),
       ["Correlation", f.line ? two(Math.abs(f.here.correlation)) : "–"],
       ["Tells, on average", Number.isFinite(f.bits) ? `${two(f.bits)} bits` : "–"],
@@ -27772,7 +27880,14 @@ function ket({ n, re, im }, parts = 4) {
   return words.join(" + ") + (there.length > parts ? " + …" : "");
 }
 /** The values of m that a reading fits, the nearest to its estimate first. */
-const spread = (all, guess) => all.sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess)).slice(0, 3).map((m) => signed(m, 1)).join(" or ") || "no split";
+/** The splits that a reading fits, those with atoms first. */
+function spread(all, guess) {
+  if (!all.length) return "no split";
+  const held = all.filter((one) => one.held);
+  const names = (held.length ? held : all).map(({ m }) => m).sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess)).slice(0, 3).map((m) => signed(m, 1)).join(" or ");
+  if (!held.length) return `${names}, no atoms there`;
+  return all.length > held.length ? `${names}, and ${all.length - held.length} without atoms` : names;
+}
 /** The next pulse, before it is sent. */
 function coming({ next, bits, before }, p) {
   const start = `This is the next pulse, before it is sent. `;
