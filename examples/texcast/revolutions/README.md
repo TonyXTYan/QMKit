@@ -23,8 +23,8 @@ what has no phase is grey or white.
   each exchanges one boson: they are kinds of the same process, and not a process with eight gluons. Their outer lines have no names, since those stand for whatever carries that charge. That a photon is a ripple of $A$ is the
   idea behind the picture. The $A$ on the sheet itself has no strength: it only makes up for the turned phases, and pushes nothing.
 - **Light and shade.** The cat of hydrogen is fog that is thick where \|ψ\|² is, with a lamp on one side. The dots are lit by the slope of \|ψ\|² where they are, and near ones hide far ones.
-- **Seeing the state.** No single run shows the cat of 12 qubits. A look at them finds one pixel, with the chance |ψ|², and the colours, which are phases, never show. The film draws the state itself, each pixel as a column as high as the root of
-  its chance.
+- **Seeing the state.** No single run shows the cat of 12 qubits. A look at them finds one pixel, with the chance |ψ|², and the colours, which are phases, never show. The film draws the state itself, each pixel as
+  bright as its chance. Turned in the sandbox, the pixels rise as columns, as high as the root of it.
 - **The way between the two sides.** A line is a pair and two dots are the two bits, full for 1 and open for 0. That the bits take about half of the trip is chosen for the eye. How the pairs got there is not shown.
 - **Speeds.** Each scene has a clock of its own, chosen for the eye.
 

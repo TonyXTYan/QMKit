@@ -50,9 +50,10 @@ const PATH = [
   [20.2, 0.45, 0.82, 22, 0, 0, 0, 0.18, 0],
   [21.2, 0, 1.54, 31, 0, 0, 0, 0.2, 0.25],
   [23.7, 0, 1.54, 32, 0, 0, 0, 0.2, 0.25],
-  [27.3, 0, 1.54, 32, 0, 0, 0, 0.2, 0.15],
-  [28.5, -0.07, 1.28, 33, 0, 0, 0, 0.3, 0],
-  [30.0, 0.05, 1.25, 33, 0, 0, 0, 0.3, 0],
+  [24.4, 0, PI / 2, 32, 0, 0, 0, 0.2, 0.2], // from straight above, so that both sides stay level to the end
+  [27.3, 0, PI / 2, 32, 0, 0, 0, 0.2, 0.15],
+  [28.4, 0, PI / 2, 33, 0, 0, 0, 0.28, 0],
+  [30.0, 0, PI / 2, 33, 0, 0, 0, 0.28, 0],
 ];
 /** A smooth way through the points that stands still where two that follow each other are alike, and never overshoots. */
 const COURSE = (() => {
@@ -619,9 +620,10 @@ function information(t, scene) {
       }
     });
   });
-  // The two registers, a column for each of their 4,096 pixels: as high as the root of its chance, as bright as the chance. What has a phase has a colour, the rest is grey
+  // The two registers, a square for each of their 4,096 pixels, as bright as its chance. What has a phase has a colour, the rest is grey
   const shown = ease(t, 23.95, 24.45);
   const cell = SQUARE.side / side;
+  const rise = 0.5 * clamp((PI / 2 - scene.look.pitch) / 0.4); // flat from straight above, and columns once someone turns it
   if (shown > 0) for (const [state, x] of [[from, -way * SQUARE.x], [to, way * SQUARE.x]]) {
     const [x0, y0] = [x - SQUARE.side / 2, SQUARE.y + SQUARE.side / 2];
     for (let i = 0; i < side * side; i++) {
@@ -629,7 +631,7 @@ function information(t, scene) {
       const light = shown * min(p / 2.8, 1.1);
       if (light < 0.02) continue;
       const root = sqrt(state.p[i]) || 1;
-      scene.boxes.push([x0 + ((i % side) + 0.5) * cell, y0 - (floor(i / side) + 0.5) * cell, 0.506 * cell, 0.506 * cell, 0.4 * min(sqrt(p), 1.8), state.re[i] / root, state.im[i] / root, light]);
+      scene.boxes.push([x0 + ((i % side) + 0.5) * cell, y0 - (floor(i / side) + 0.5) * cell, 0.506 * cell, 0.506 * cell, 0.01 + rise * min(sqrt(p), 1.8), state.re[i] / root, state.im[i] / root, light]);
     }
   }
   const named = there(t, 24.3, 24.6, 27.1, 27.4);
