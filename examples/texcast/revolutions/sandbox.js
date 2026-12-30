@@ -20,6 +20,15 @@ export const SHOWS = {
   turned: { 5: [12.4, 15] }, quanta: { 6: [15.9, 18.2] }, mass: { 6: [15.6, 18.2] }, twist: { 7: [19.7, 20.9] }, quality: { 8: [25.2, 27.4] }, line: { 8: [25.6, 27.4] },
 };
 const SITE = "https://tonyxtyan.github.io/QMKit/demo/";
+/**
+ * Where someone comes in who was watching the film elsewhere up to the second `t`, as in the address ?t=7.4: at that second, and at the first scene's best moment if the film had hardly
+ * begun or was over. Without a second, null.
+ */
+export function entrance(search) {
+  const t = Number.parseFloat(new URLSearchParams(search).get("t"));
+  if (Number.isNaN(t)) return null;
+  return t > 0.5 && t < RESTS.at(-1) - 1 ? t : MOMENTS[1];
+}
 
 const STYLE = `
 .film-bar{position:fixed;top:14px;right:14px;left:14px;z-index:33;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;pointer-events:none;font:15px/1.2 system-ui,sans-serif;opacity:0;transition:opacity .25s}
@@ -29,6 +38,7 @@ const STYLE = `
 .film-bar button:hover,.film-bar a:hover{background:#222c}
 .film-bar :focus-visible{outline:2px solid #f1eff6;outline-offset:2px}
 .film-bar span{color:#a9a6b6}
+.film-bar .home{margin-right:auto}
 .film-bar [hidden]{display:none}
 .film-scenes{display:flex;gap:8px;align-items:center}
 .film-scenes span{flex:1;text-align:center}
@@ -123,6 +133,9 @@ export function sandbox({ deck, now, prepare, film, able }) {
   bar.className = "film-bar on";
   const [button, lab, words, instead] = ["button", "a", "span", "button"].map((tag) => document.createElement(tag));
   bar.append(words, lab, instead, button);
+  // A page of a site says in its head where it belongs, <link rel="home" href="../" title="QMKit">, and gets a way back there
+  const site = document.querySelector('link[rel="home"]');
+  if (site) bar.prepend(Object.assign(document.createElement("a"), { className: "home", href: site.href, textContent: site.title }));
   // The way to the other scenes. It stands in the panel with the sliders, and in the bar while there is no panel
   const scenes = document.createElement("div");
   scenes.className = "film-scenes";
@@ -148,7 +161,8 @@ export function sandbox({ deck, now, prepare, film, able }) {
   bar.addEventListener("click", (e) => e.stopPropagation());
 
   let state = "getting ready"; // then "resting" at the end of a step, "playing" or "stopped"
-  let wanted = false; // to play, as soon as all is worked out
+  let entry = entrance(location.search); // the second to begin at, with the sliders at hand
+  let wanted = Boolean(site) && entry === null && !matchMedia("(prefers-reduced-motion: reduce)").matches; // to play, as soon as all is worked out: a page of a site does by itself
   let frame = 0;
   let video = null; // on a slow computer
   let jump = null; // its way from scene to scene
@@ -166,7 +180,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
     if (home ? home.nextSibling !== scenes : scenes.parentNode !== bar) {
       const focus = scenes.contains(document.activeElement) ? document.activeElement : null;
       if (home) home.after(scenes);
-      else bar.prepend(scenes);
+      else words.before(scenes);
       focus?.focus();
     }
     // The sliders stand beside the picture, or under it in a tall window, and not on it
@@ -311,6 +325,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
     deck.slides[slide].append(video);
     document.body.classList.add("film-watching"); // the sliders are no use to a video
     if (wanted) video.play().catch(show);
+    else if (entry !== null) enter();
     show();
   }
   /** The deck goes along with the video, so that an arrow key starts from the scene that is on the screen. */
@@ -327,8 +342,22 @@ export function sandbox({ deck, now, prepare, film, able }) {
     video = null;
     document.body.classList.remove("film-watching");
   }
+  /** Brings someone in at the second that the address asks for, and only once. */
+  function enter() {
+    const time = entry;
+    entry = null;
+    try {
+      history.replaceState(null, "", location.pathname + location.hash);
+    } catch { /* a page in a frame of its own may not */ }
+    if (video) return jump.to(time).then(show);
+    going = true;
+    deck.show(slide, stepAt(time), true);
+    going = false;
+    stop(time);
+  }
   function ready() {
     change("resting");
+    if (entry !== null && !wanted) return enter();
     if (wanted) play();
   }
   async function begin(patient) {

@@ -28,7 +28,8 @@ import { fresh } from "../../tools/fresh.mjs";
 import { stripComments } from "../../tools/strip_comments.mjs";
 import { parse as parseJS } from "../../tools/vendor/acorn.mjs";
 import { guideOf } from "../../tools/guides.mjs";
-import { FOLDERS } from "../../tools/media.mjs";
+import { page as filmPage } from "../../tools/film_page.mjs";
+import { FOLDERS, media } from "../../tools/media.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -695,6 +696,21 @@ test("a link to another page of the site stands at the top and at the bottom", (
   assert.match(html, /<footer class="kits">[\s\S]*<a href="docs\/">Documentation<\/a>/);
 });
 
+test("the film leads to its live version, at the moment that it is at, and that page leads back", () => {
+  const links = (html) => [.../<figure[\s\S]*?<\/figure>|<div id="intro"[\s\S]*?<\/div>/.exec(html)[0].matchAll(/<a href="([^"]*)"( data-at)?[^>]*>([^<]*)<\/a>/g)].map((it) => [it[1], Boolean(it[2]), it[3]]);
+  const source = ["https://github.com/TonyXTYan/QMKit/tree/main/examples/texcast/revolutions", false, "What it shows"];
+  assert.deepEqual(links(grid({ at: "demo/", links: LINKS, xr: XR })), [["revolutions/", true, "Play with it"], source]);
+  assert.deepEqual(links(grid()), [source], "the grid by itself has no such page beside it");
+  media();
+  const deck = readFileSync(join(root, "films/quantum-revolutions.html"), "utf8");
+  const html = filmPage(deck, "../demo/thumbs");
+  assert.match(html, /<link rel="home" href="\.\.\/" title="QMKit">/);
+  assert.match(html, /<title>[^<]*QMKit<\/title>/);
+  assert.ok(html.includes("&quot;../demo/thumbs/quantum-revolutions.mp4&quot;") && existsSync(join(root, "demos/thumbs/quantum-revolutions.mp4")), "a slow computer finds the video");
+  assert.ok(!/<(?:script|link)[^>]*(?:src|href)="https?:/.test(html), "it asks no other site for anything");
+  assert.throws(() => filmPage("<title>Another</title>", ""), /once/);
+});
+
 const MARK = /\?v=\w{10}$/;
 
 test("a page asks for its styles and scripts by an address that changes when any of them does", () => {
@@ -771,7 +787,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
   try {
     execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + demos.length + XR.scenes.length + 3); // each demo has a page for a frame too; the grid, the old address and the root
+    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + demos.length + XR.scenes.length + 4); // each demo has a page for a frame too; the grid, the old address, the root and the live film
     assert.ok(files.includes("docs/index.html"), "the documentation, which tests/docs looks into");
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
@@ -779,7 +795,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
       }
     }
     for (const file of files.filter((f) => f.endsWith(".html"))) {
-      for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/ (?:src|href|srcset)="(?!https:|#)([^"#]*)(?:#[^"]*)?"/g)) {
+      for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/ (?:src|href|srcset)="(?!https:|data:|#)([^"#]*)(?:#[^"]*)?"/g)) {
         const path = needed.replace(/\?.*/, "");
         assert.ok(existsSync(join(site, dirname(file), path, path.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
       }

@@ -133,8 +133,8 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `demos/` | one file for each lab, called by its name, and what puts them on a page: `all.js` lists them, `index.js` is what another project imports |
 | `demos/parts/` | what several labs share, such as `sim.js`, `table.js` and Wigner functions of mixed states in `phase-space.js`, and the second file of a long one |
 | `demos/kit/` | what runs and draws them, on the site or in another project |
-| `demos/gpu/`, `demos/thumbs/` | the CPU and GPU benchmark, a page of its own, and the recorded thumbnails, which are on the branch [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only) and come from there by `tools/media.mjs` |
-| [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only) | a branch and not a folder: the thumbnails, and the results of long runs, so far flux tubes in lattice QCD |
+| `demos/gpu/`, `demos/thumbs/` | the CPU and GPU benchmark, a page of its own, and the recorded thumbnails, which are on the branch [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only) and come from there by `tools/media.mjs`, like the live version of the front page's film, `films/` |
+| [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only) | a branch and not a folder: the thumbnails, the front page's film to play with, and the results of long runs, so far flux tubes in lattice QCD |
 | `xr/` | the WebXR scenes, with what they share in `xr/kit/` |
 | `dist/` | the library and the labs as plain scripts for other projects, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three labs on TeXCast slides, and [the film of the front page](examples/texcast/revolutions/README.md) |

@@ -142,7 +142,13 @@ const card = (d, demosAt, xr) => {
 const FILM = {
   name: "quantum-revolutions",
   label: "Seven quantum revolutions in 30 seconds, without sound: a wave lands as dots, the states of an atom add up to a cat, looks at it find one dot each, pairs beat the local bound, ripples cross a field, a symmetry asks for the photon, and a cat is teleported back and forth.",
+  live: { to: "revolutions/", words: "Play with it", at: true }, // tools/film_page.mjs. It goes on from the moment that the film is at
   more: { to: "https://github.com/TonyXTYan/QMKit/tree/main/examples/texcast/revolutions", words: "What it shows" },
+};
+/** The film with its links under it. Where only the grid is built, without the rest of the site, there is no live version to lead to. */
+const filmed = (at, whole) => {
+  const box = intro({ film: `${at}thumbs/${FILM.name}.mp4`, still: `${at}thumbs/${FILM.name}.webp`, label: FILM.label, more: whole ? FILM.live : FILM.more });
+  return whole ? box.replace("</a></div>", `</a> <a href="${FILM.more.to}">${FILM.more.words}</a></div>`) : box; // intro() has room for one
 };
 
 /** When each was last changed, by the history of its own file. */
@@ -168,7 +174,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 <p>${abstract("QMKit", shown(all, xr).length)}</p>
 ${checks("QMKit")}
 <button class="motion" type="button" hidden>Pause the pictures</button>
-${intro({ film: `${at}thumbs/${FILM.name}.mp4`, still: `${at}thumbs/${FILM.name}.webp`, label: FILM.label, more: FILM.more })}
+${filmed(at, links.length > 0)}
 </header>
 
 ${finder({ kit: "QMKit", names: shown(all, xr), links, look: button, dates })}

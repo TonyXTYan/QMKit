@@ -31,9 +31,10 @@ node_modules/
 examples/texcast/build/
 demos/gpu/wasm/
 
-# The recorded thumbnails, which tools/media.mjs brings from the branch assets-only
+# The recorded thumbnails and the live film, which tools/media.mjs brings from the branch assets-only
 demos/thumbs/
 xr/thumbs/
+films/
 
 # Native cross-language benchmark
 benchmarks/cross/native/target/

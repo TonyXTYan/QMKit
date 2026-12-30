@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
-import { LABS, MOMENTS, NAMES, RESTS, SHOWS, jumps, secondOf, stepAt } from "../../../examples/texcast/revolutions/sandbox.js";
+import { LABS, MOMENTS, NAMES, RESTS, SHOWS, entrance, jumps, secondOf, stepAt } from "../../../examples/texcast/revolutions/sandbox.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
 import { camera } from "../../../demos/kit/surface.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
@@ -580,4 +580,13 @@ test("two quick jumps in a video from a server that cannot jump fetch it once, a
   f.video.dispatchEvent(new Event("loadedmetadata"));
   await Promise.all(early);
   assert.deepEqual([f.video.currentTime, f.seen.fetched], [7.7, 0]);
+});
+
+test("someone who comes from the front page goes on at the second that its film was at", () => {
+  assert.equal(entrance(""), null);
+  assert.equal(entrance("?theme=dark"), null);
+  assert.equal(entrance("?t=here"), null);
+  assert.equal(entrance("?t=7.4"), 7.4);
+  assert.equal(entrance("?x=1&t=28.5"), 28.5);
+  for (const t of ["0", "0.3", "-4", "29.9", "30", "1e9", "Infinity"]) assert.equal(entrance(`?t=${t}`), MOMENTS[1], `${t}: hardly begun or over, so the first scene`);
 });
