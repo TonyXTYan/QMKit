@@ -316,6 +316,11 @@ The cold-atom results use the same mass $m$ and Planck constant $\hbar$ as the [
 - **Point vortices.** In the unbounded plane, two distinct point vortices with opposite circulations keep their separation and translate
   ([`IsDipole.separation`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/VortexDipole.lean#L82), [`IsDipole.translation`](https://github.com/TonyXTYan/physlib_ColdAtoms/blob/8e8ea8f36f00156da32d03232fb0bf8114088b7e/PhyslibColdAtoms/Condensate/VortexDipole.lean#L97)). The point vortex law is assumed, with no walls, background flow or dissipation.
 
+For equal circulations, [`rotating_pair`](https://github.com/TonyXTYan/physlib_ColdAtoms/pull/143) checks the
+orbit used by `fluid.vortex_pair` under the same assumptions. For full separation $d>0$ the signed angular
+velocity is $\Gamma/(\pi d^2)$. The midpoint and the distance stay fixed. This says nothing about radiation
+from finite cores or the phase error after many turns.
+
 ### From pictures to paths
 
 [`FluidLink.lean`](../lean/QMKitChecks/FluidLink.lean) proves the matching rule of `fluid.link`. For a supplied displacement and nonnegative reach, `candidate_iff` gives the sign and distance test.
