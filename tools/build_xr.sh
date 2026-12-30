@@ -7,6 +7,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/build_xr.sh OUT}"
 . "$root/tools/demo_modules.sh"
 mkdir -p "$out/kit" "$out/thumbs"
+node "$root/tools/media.mjs"
 for f in "$root"/xr/*.js "$root"/xr/kit/*.js; do
   sed -e 's#"\.\./js/qmkit\.js"#"./demo/qmkit.js"#' -e 's#"\.\./demos/#"./demo/#' -e 's#"\.\./\.\./demos/#"../demo/#' "$f" > "$out/${f#"$root"/xr/}"
 done

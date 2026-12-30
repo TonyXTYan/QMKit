@@ -4,7 +4,8 @@
 //     tools/build_site.sh /tmp/site && node tools/xr_film.mjs /tmp/site sculptor
 //
 // serves the site, prints an address, and once that is open in a browser takes the pictures from it and stops. It needs ffmpeg with
-// libx264 and libwebp. What the film shows is the scene's `film`: { seconds, start(scene), step(scene, share of the way) }.
+// libx264 and libwebp. The two files go on the branch assets-only: docs/demos.md, "Writing a lab". What the film shows is the scene's
+// `film`: { seconds, start(scene), step(scene, share of the way) }.
 
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";

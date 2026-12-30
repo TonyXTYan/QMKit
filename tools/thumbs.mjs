@@ -1,6 +1,6 @@
 // Records the moving thumbnails of the demos' grid: demos/thumbs/<name>.mp4, and <name>.webp, a still of it that shows until it plays.
-// They are recorded ahead so that the grid runs no simulation at all. Run it for a new demo, or when a demo's look changes, and commit
-// what it writes:
+// They are recorded ahead so that the grid runs no simulation at all. Run it for a new demo, or when a demo's look changes, and put
+// what it writes on the branch assets-only: docs/demos.md, "Writing a lab".
 //
 //     npm install --prefix /tmp/thumbs @resvg/resvg-js @expo-google-fonts/inter @expo-google-fonts/stix-two-text
 //     node tools/thumbs.mjs --with /tmp/thumbs hydrogen bell      or --missing for those that have none
@@ -26,6 +26,7 @@ import { themes } from "../demos/kit/draw.js";
 import { draw } from "../demos/kit/pictures.js";
 import { Run } from "../demos/kit/run.js";
 import { stillTime } from "../demos/kit/still.js";
+import { media } from "./media.mjs";
 
 const FPS = 60;
 const [WIDTH, HEIGHT] = [1024, 640]; // pixels: two for each point of a card, as on most screens now
@@ -96,6 +97,7 @@ async function record(demo) {
   console.log(`${demo.name}: ${Math.round(statSync(join(out, `${demo.name}.mp4`)).size / 1024)} KB`);
 }
 
+media();
 const wanted = args.includes("--missing") ? demos.filter((d) => !existsSync(join(out, `${d.name}.mp4`))) : args.map((name) => {
   const demo = find(name);
   if (!demo) throw new RangeError(`no lab called "${name}"`);

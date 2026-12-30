@@ -209,10 +209,25 @@ path/to/texcast/tools/texcast -m slides -H examples/texcast/qmkit-slides.tex
 
 A file in `demos/`, called by the lab's name, that ends in `export default define({ … })`, and a line for it in each list in `demos/all.js`. Its card in the grid and its
 page, with its picture, controls, figures and notes, are made from that: no page is edited by hand. Then record its thumbnail with
-`node tools/thumbs.mjs --with /tmp/thumbs <name>` (the top of that file says what it needs) and commit the two files it writes. Until
-then the grid shows a still, and `tools/check_all.sh` fails. A line in `tools/guides.mjs` says which part of this documentation its page links to. The checks of its physics go in `tests/js/demos/<name>.test.mjs`, where they are
+`node tools/thumbs.mjs --with /tmp/thumbs <name>` (the top of that file says what it needs) and put
+the two files it writes on the branch `assets-only`, as below. Until then the grid shows a still, and `tools/check_all.sh` fails. A line in `tools/guides.mjs` says which part of this documentation its page links to. The checks of its physics go in `tests/js/demos/<name>.test.mjs`, where they are
 found without a line anywhere else, and a second file of its own, if it needs one, in `demos/parts/`. `demos/bell.js` is the pattern for a picture drawn in 2D, and
 `demos/tunnelling.js` for a surface in 3D.
+
+The thumbnails are on the branch [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only), which has a root of its own, so that
+`main` stays small. `assets-only.lock` holds the id of one commit there, and `tools/media.mjs` brings the files of that commit to `demos/thumbs/`
+and `xr/thumbs/`, which Git ignores. The builds and tests run it by themselves. To add a thumbnail, or a new one for an old lab:
+
+```sh
+git fetch origin assets-only
+git worktree add -B assets-only ../qmkit-assets origin/assets-only
+cp demos/thumbs/<name>.{mp4,webp} ../qmkit-assets/demos/thumbs/
+git -C ../qmkit-assets add demos && git -C ../qmkit-assets commit -m "Thumbnail of <name>"
+git -C ../qmkit-assets push origin assets-only
+git -C ../qmkit-assets rev-parse HEAD > assets-only.lock
+```
+
+Then commit the lock with the lab. Only ever add commits to `assets-only`: older versions of the site still need theirs.
 
 | Part | |
 |---|---|

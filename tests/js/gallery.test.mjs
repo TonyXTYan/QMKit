@@ -28,6 +28,7 @@ import { fresh } from "../../tools/fresh.mjs";
 import { stripComments } from "../../tools/strip_comments.mjs";
 import { parse as parseJS } from "../../tools/vendor/acorn.mjs";
 import { guideOf } from "../../tools/guides.mjs";
+import { FOLDERS } from "../../tools/media.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -594,6 +595,12 @@ test("what Lean has proved about a lab is linked from its page, at a theorem tha
 test("every demo has a line and a recorded thumbnail", () => {
   assert.deepEqual(demos.filter((d) => !d.line).map((d) => d.name), [], "give these a line");
   assert.deepEqual(demos.filter((d) => !recorded(d)).map((d) => d.name), [], "run node tools/thumbs.mjs for these");
+});
+
+test("the thumbnails are on the branch assets-only, and none is in the source", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+  assert.match(readFileSync(join(root, "assets-only.lock"), "utf8"), /^[0-9a-f]{40}\n$/);
+  assert.equal(execFileSync("git", ["-C", root, "ls-files", ...FOLDERS], { encoding: "utf8" }), "", "docs/demos.md says where a new one goes");
 });
 
 test("a picture plays only while it is on screen, not for someone who asked for less motion, and the button changes that", () => {
