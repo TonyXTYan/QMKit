@@ -115,6 +115,7 @@
   .view label span { padding: 0 9px; font-size: 13px; }
   .view .level { margin-left: 0; max-width: 300px; }
 }
+@media (max-width: 350px) { .view label span { padding: 0 6px; font-size: 12px; } } /* so that the five still stand in one row */
 
 /* --- a front page: search and filters --- */
 .find { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 0 6px var(--gutter); }

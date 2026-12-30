@@ -11,8 +11,8 @@ const here = () => globalThis.navigator?.userAgent ?? "";
 function read() {
   try {
     const { choice, on, labs, last } = JSON.parse(localStorage.getItem(KEY)) ?? {};
-    const same = on === here();
-    return { choice: CHOICES.includes(choice) ? choice : AS_IS.choice, labs: (same && labs) || {}, last: (same && last) || {} };
+    const whole = (it) => (on === here() && it && typeof it === "object" ? it : {});
+    return { choice: CHOICES.includes(choice) ? choice : AS_IS.choice, labs: whole(labs), last: whole(last) };
   } catch {
     return structuredClone(AS_IS);
   }
@@ -24,14 +24,14 @@ function write(change) {
     localStorage.setItem(KEY, JSON.stringify({ on: here(), ...now }));
   } catch { /* no storage here */ }
 }
-/** Pictures of the same sort weigh about the same, so what one lab found is where the next begins, but for high. */
+/** Pictures of the same sort weigh about the same, so what one lab found is where the next begins: on low or medium, which leaves a step down to see whether that helps this one too. */
 const sort = (demo) => (demo.pictures.stage.words ? "flat" : "deep");
 
 /** The options of mount() for a lab: `quality`, and `known` if there is anything to go by. */
 export function remembered(kit, demo) {
   const { choice, labs, last } = read();
   const found = labs[`${kit}/${demo.name}`];
-  const guess = LEVELS[Math.min(LEVELS.indexOf(last[sort(demo)] ?? START), LEVELS.indexOf(START))];
+  const guess = ["lowest", "low"].includes(last[sort(demo)]) ? "low" : START;
   return { quality: choice, known: LEVELS.includes(found?.level) ? found : { level: guess } };
 }
 

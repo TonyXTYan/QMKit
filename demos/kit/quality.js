@@ -77,7 +77,7 @@ export class Pace {
     // A finer picture has to come as fast as the one before it did, also on a screen that shows 120 frames a second.
     if (this.#raise) {
       const { level, time: before } = this.#raise;
-      if (time > 1.3 * before) {
+      if (time > SLOW || time > 1.3 * before) {
         this.#falls.set(this.level, (this.#falls.get(this.level) ?? 0) + 1);
         this.level = level;
         [this.#raise, this.#calm, this.#wait, this.settled] = [null, 0, Math.max(LONG, 2 * this.#wait), true];
@@ -111,7 +111,7 @@ export class Pace {
     // As coarse as it gets, or two levels down and no faster. Then something else sets the pace, such as the sums or a phone that saves its battery, and the picture may as well look its best.
     if (level !== this.level && time > 0.9 * first) {
       this.vain = time;
-      this.level = level;
+      this.level = LEVELS[Math.max(LEVELS.indexOf(level), LEVELS.indexOf(START))]; // where it began may itself have been a guess from another lab
       this.#falls.clear();
     } else this.#stuck = time;
     this.#from = null;

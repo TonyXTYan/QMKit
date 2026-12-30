@@ -79370,7 +79370,7 @@ class Pace {
     // A finer picture has to come as fast as the one before it did, also on a screen that shows 120 frames a second.
     if (this.#raise) {
       const { level, time: before } = this.#raise;
-      if (time > 1.3 * before) {
+      if (time > SLOW || time > 1.3 * before) {
         this.#falls.set(this.level, (this.#falls.get(this.level) ?? 0) + 1);
         this.level = level;
         [this.#raise, this.#calm, this.#wait, this.settled] = [null, 0, Math.max(LONG, 2 * this.#wait), true];
@@ -79404,7 +79404,7 @@ class Pace {
     // As coarse as it gets, or two levels down and no faster. Then something else sets the pace, such as the sums or a phone that saves its battery, and the picture may as well look its best.
     if (level !== this.level && time > 0.9 * first) {
       this.vain = time;
-      this.level = level;
+      this.level = LEVELS[Math.max(LEVELS.indexOf(level), LEVELS.indexOf(START))]; // where it began may itself have been a guess from another lab
       this.#falls.clear();
     } else this.#stuck = time;
     this.#from = null;
@@ -79757,6 +79757,7 @@ class View {
   #sounds = false;
   #choice; // of the levels of quality.js, or "auto"
   #pace = null; // what finds the level where that is left to the computer
+  #known; // and what it found last, here or on another visit
   #busiest = 0; // milliseconds since the last frame with something new in it
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
   constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, ...look } = {}) {
@@ -79775,13 +79776,14 @@ class View {
     this.worked = false; // whether something has been done to this run by hand, which its settings and seed do not tell
     this.element = element;
     this.#choice = named(quality);
-    this.level = quality === "auto" ? (LEVELS.includes(known.level) ? known.level : START) : quality;
+    this.#known = LEVELS.includes(known.level) ? known : { level: START };
+    this.level = quality === "auto" ? this.#known.level : quality;
     this.#seed = seed;
     this.#off = off;
     this.#pinned = time;
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
-    if (quality === "auto") this.#follow(known.vain);
+    if (quality === "auto") this.#follow();
     if (look.buttons) {
       const { row, bar } = buttons(this, this.main.box, this.#gone.signal, loud !== false);
       this.main.row = row;
@@ -79980,8 +79982,8 @@ class View {
   set quality(name) {
     this.#choice = named(name);
     this.#pace = null;
+    this.level = name === "auto" ? this.#known.level : name;
     if (name === "auto") this.#follow();
-    else this.level = name;
     this.resize();
     this.#tell("quality");
   }
@@ -79990,9 +79992,9 @@ class View {
     const { settled, level, vain } = this.#pace ?? {};
     return settled ? { level, ...(vain && { vain: Math.round(vain) }) } : null;
   }
-  #follow(vain) {
+  #follow() {
     const same = (a, b) => JSON.stringify(this.main.fineness(a)) === JSON.stringify(this.main.fineness(b));
-    this.#pace = new Pace({ level: this.level, vain, same });
+    this.#pace = new Pace({ ...this.#known, same });
   }
   /** A picture has another size: its first frames say nothing. */
   resized() {
@@ -80001,13 +80003,15 @@ class View {
   /** Lets the frames say whether the level is right, while there is something new in them and nobody records them. */
   #measure(ms) {
     this.#busiest = this.main.drew ? 0 : this.#busiest + ms;
-    if (!this.#pace || this.#busiest > 250 || this.main.seen) return;
+    if (!this.#pace) return;
+    if (this.#busiest > 250 || this.main.seen) return this.#pace.pause(100); // and what came before that is no part of what comes after
     const { settled, vain } = this.#pace;
     const moved = this.#pace.frame(ms);
     if (moved) {
       this.level = this.#pace.level;
       this.resize();
     }
+    this.#known = this.found ?? this.#known;
     if (moved || this.#pace.settled !== settled || this.#pace.vain !== vain) this.#tell("quality");
   }
   /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */

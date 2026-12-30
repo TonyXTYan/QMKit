@@ -71,6 +71,15 @@ test("where something else than the picture sets the pace, it goes back to look 
   }
 });
 
+test("a lab that began lower because another one did gets its best look back where its sums are the slow part", () => {
+  assert.deepEqual(play({ cost: () => 90, level: "low" }).had, ["low", "lowest", "medium"]);
+});
+
+test("a finer picture that comes too late goes back at once, and is counted as that level's", () => {
+  const { had, pace } = play({ cost: (level) => ({ high: 25 })[level] ?? 20, screen: 3, beat: 1, seconds: 400 });
+  assert.deepEqual([had, pace.level], [["medium", "high", "medium", "high", "medium"], "medium"]);
+});
+
 test("levels that look the same on a screen are never changed between", () => {
   assert.deepEqual(play({ cost: () => 90, screen: 1, words: true }).had, ["medium"]);
   const { had } = play({ cost: (level) => 40 * pixels(1)(level), screen: 1 });
@@ -134,7 +143,7 @@ test("a slow computer gets a coarser canvas, a word that says so once, and the s
   assert.deepEqual(view.main.usual, [600, 400], "a picture to keep is as large as ever");
   assert.match($("a").textContent, /Drawn more simply, to keep up on this computer\. The physics is the same\./);
   assert.deepEqual(remembered("QMKit", deep()).known, view.found);
-  assert.equal(remembered("QMKit", { ...deep(), name: "other" }).known.level, "lowest", "a lab with the same sort of picture begins there");
+  assert.equal(remembered("QMKit", { ...deep(), name: "other" }).known.level, "low", "a lab with the same sort of picture begins lower, and can still tell whether that helps it");
   assert.equal(remembered("QMKit", find("bell")).known.level, "medium", "and one with words in its picture does not");
   view.destroy();
   const again = begin(deep(), remembered("QMKit", deep()));
@@ -152,6 +161,7 @@ test("a level that somebody chose holds for every lab, and no slow frame changes
   assert.deepEqual([view.level, view.quality, view.found, view.main.canvas.width], ["medium", "medium", null, 600]);
   assert.equal(remembered("SRKit", find("bell")).quality, "medium");
   labGraphics.set("auto");
+  assert.equal(labGraphics.now(), "lowest", "it goes on from what it had found");
   await pass(150, slow(view));
   assert.equal(labGraphics.now(), "lowest");
   view.destroy();
@@ -161,6 +171,8 @@ test("a level that somebody chose holds for every lab, and no slow frame changes
 test("with no storage, or something strange in it, a lab opens as before", () => {
   localStorage.kept["physics-kits-graphics"] = '{"choice":"huge","labs":3,"on":""}';
   assert.deepEqual(remembered("QMKit", deep()), { quality: "auto", known: { level: "medium" } });
+  localStorage.kept["physics-kits-graphics"] = JSON.stringify({ on: navigator.userAgent, labs: 3, last: "x" });
+  assert.deepEqual(remembered("QMKit", deep()).known, { level: "medium" });
   localStorage.getItem = () => { throw new Error("blocked"); };
   assert.deepEqual(remembered("QMKit", deep()), { quality: "auto", known: { level: "medium" } });
 });
