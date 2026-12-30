@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
-import { LABS, RESTS } from "../../../examples/texcast/revolutions/sandbox.js";
+import { LABS, MOMENTS, NAMES, RESTS, SHOWS } from "../../../examples/texcast/revolutions/sandbox.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
 import { camera } from "../../../demos/kit/surface.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
@@ -386,11 +386,28 @@ test("the sandbox starts from the film, and its deck, its stops and its links ar
   assert.equal(given.film, "quantum-revolutions.mp4");
   assert.deepEqual([0, ...Array.from(deck.matchAll(/time=([\d.]+),ease=linear/g), ([, v]) => Number(v))], RESTS);
   for (const [, step, name] of deck.matchAll(/\\Knob\{(\d)\}\{.*\}\{(\w+)\}/g)) assert.ok(name in OWN && Number(step) <= RESTS.length, name);
+  // Each scene has its name and its best moment, and there every slider of the scene does something
+  assert.deepEqual([LABS.length, NAMES.length, MOMENTS.length], [RESTS.length, RESTS.length, RESTS.length]);
+  const knobs = Array.from(deck.matchAll(/\\Knob\{(\d)\}\{.*\}\{(\w+)\}/g), ([, step, name]) => `${name} ${step}`);
+  for (const [name, steps] of Object.entries(SHOWS)) for (const [step, [a, b]] of Object.entries(steps)) {
+    assert.ok(knobs.includes(`${name} ${step}`), `${name} on step ${step}`);
+    assert.ok(RESTS[step - 2] <= a && a < MOMENTS[step - 1] && MOMENTS[step - 1] < b && b <= RESTS[step - 1], `${name} on step ${step}`);
+  }
+  for (const [, step, a, b] of deck.matchAll(/\\Clock\{(\d)\}\{([\d.]+)\}\{([\d.]+)\}/g)) assert.ok(a <= MOMENTS[step - 1] && MOMENTS[step - 1] <= b, `the time slider of step ${step}`);
   for (const lab of LABS.slice(1)) assert.ok(existsSync(new URL(`../../../demos/${lab[0]}.js`, import.meta.url)), lab[0]);
   for (const [t, own] of [[3, { separation: 12 }], [7, { levels: 9, clock: 3 }], [10.8, { looks: 7 }], [14, { pairs: 50, turned: 20 }], [17, { quanta: 5, mass: 2 }], [20, { twist: -1.5 }], [27, { quality: 60, line: "cut" }], [33, {}]]) {
     const scene = sceneAt(t, {}, { ...OWN, ...own });
     for (const list of [scene.points, scene.boxes, scene.glass]) for (const it of list) assert.ok(it.every(Number.isFinite), `at ${t}`);
     if (own.looks) assert.equal(scene.dots.count, 7);
+  }
+  // The name of the local theories' band stays off the curve, wherever the sandbox brings it, and where the film has it with the film's own pairs
+  const band = (own) => sceneAt(14, {}, { ...OWN, ...own }).flat;
+  assert.ok(Math.abs(band({}).region[1] - (band({}).local[1] + 69) / 2) < 1e-9);
+  for (const own of [{ pairs: 0 }, { pairs: 30 }, { pairs: 60 }, { turned: -90 }, { turned: 54 }]) {
+    const { region, local, quantum } = band(own);
+    const { S } = film.bellTest({ quality: (own.pairs ?? 100) / 100, turn: own.turned ?? 0 });
+    const y = local[1] + ((2 - S) * (local[1] - quantum[1])) / (2 * Math.SQRT2 - 2);
+    assert.ok(Math.abs(region[1] - y) > 2.5 && region[1] > local[1] && y < 69.5, `${JSON.stringify(own)}: name at ${region[1]}, curve at ${y}`);
   }
   // Words and flashes belong to the looks that were made
   assert.equal(sceneAt(10.5, {}, { ...OWN, looks: 1 }).flat.looks[2], 0);

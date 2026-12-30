@@ -57,17 +57,21 @@ The pairs in the film are perfect. In the sandbox they can be worn, and then eve
 `revolutions.html` is the same film, drawn live in the browser. **Play** runs it through, and **Pause and explore**, or P, stops it anywhere. A drag then turns the camera, a panel has sliders for the scene, a link leads to its lab, and **Carry on** goes on from there with the film's own
 values. At the end the cat goes on back and forth.
 
+**‹** and **›**, in the panel or in the bar at the top, go to the scene before and the scene after. While the film plays, it plays on from there. Otherwise it stands at the moment of that scene
+at which its sliders show most, such as the middle of the slits' interference and not the empty screen after it. A slider that is moved at a second at which it would change nothing takes the film to
+that moment too. *Reset* takes the sliders back and leaves the film where it stands.
+
 | Scene | What can be changed |
 |---|---|
 | Wave–particle duality | the slits' distance, the wavelength |
 | Superposition | the highest $n$, and the atom's clock, from 0 to 30 fs |
 | Measurement | the number of looks |
-| Entanglement | the quality of the pairs, and the angle by which one side's dial is turned |
+| Entanglement | the quality of the pairs, from 0 to 100%, and the angle by which one side's dial is turned |
 | Quantum fields | the particles in a ripple, and their mass |
 | Gauge fields | how far the phases are turned |
-| Quantum information | the quality of the pairs, and whether the bits get through |
+| Quantum information | the quality of the pairs, from 50% on the first trips and 80% on the last, because every trip takes its share, and whether the bits get through |
 
-Everything changed is worked out anew, by the same functions as the film. The panel is TeXCast's own, so E opens it on any step, and the arrow keys step the deck as usual.
+Everything changed is worked out anew, by the same functions as the film. The panel is TeXCast's own, so E opens it on any scene, and the arrow keys step the deck as usual.
 
 ## Keeping up with the clock
 

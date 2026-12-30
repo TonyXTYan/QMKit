@@ -9,16 +9,32 @@ export const LABS = [
   null, ["double-slit", "Double slit"], ["sculptor", "Orbital sculptor"], ["sculptor", "Orbital sculptor"], ["bell", "Bell test"], ["quantum-field", "Quantum field"],
   ["symmetry", "Symmetry"], ["teleportation", "Teleportation"], ["teleportation", "Teleportation"],
 ];
+/** What the row with the ways to the scenes before and after calls each step. */
+export const NAMES = ["Eight scenes", "Wave–particle duality", "Superposition", "Measurement", "Entanglement", "Quantum fields", "Gauge fields", "Quantum information", "QMKit"];
+/** The second of each step at which its sliders show most. Someone who comes to look around gets there, and not to the step's end, where the next scene has begun to take over. */
+export const MOMENTS = [0, 2.6, 7.7, 10.4, 14.8, 16.9, 20, 26.2, 30];
+/** From when to when each slider changes the picture, in the steps in which it does not always (measured: its two ends, drawn side by side through the scene). One that is moved at any other second of its scene takes the film to the moment above. */
+export const SHOWS = {
+  separation: { 2: [1, 3.9] }, wavelength: { 2: [1.5, 3.9] }, levels: { 3: [6.3, 7.8] }, clock: { 3: [6.5, 7.8] }, looks: { 4: [10.2, 11] }, pairs: { 5: [12.6, 15] },
+  turned: { 5: [12.6, 15] }, quanta: { 6: [15.9, 18.2] }, mass: { 6: [15.6, 18.2] }, twist: { 7: [19.7, 20.6] }, quality: { 8: [25.2, 27.4] }, line: { 8: [25.6, 27.4] },
+};
 const SITE = "https://tonyxtyan.github.io/QMKit/demo/";
 
 const STYLE = `
-.film-bar{position:fixed;top:14px;right:14px;z-index:33;display:flex;gap:8px;align-items:center;font:15px/1.2 system-ui,sans-serif;opacity:0;transition:opacity .25s}
+.film-bar{position:fixed;top:14px;right:14px;left:14px;z-index:33;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;pointer-events:none;font:15px/1.2 system-ui,sans-serif;opacity:0;transition:opacity .25s}
 .tc-awake .film-bar,.film-bar.on,.film-bar:focus-within{opacity:1}
+.film-bar>*{pointer-events:auto}
 .film-bar button,.film-bar a{min-height:40px;box-sizing:border-box;display:inline-flex;align-items:center;padding:8px 15px;border:1px solid #ffffff55;border-radius:9px;background:#000b;color:#f1eff6;font:inherit;text-decoration:none;cursor:pointer}
 .film-bar button:hover,.film-bar a:hover{background:#222c}
 .film-bar :focus-visible{outline:2px solid #f1eff6;outline-offset:2px}
 .film-bar span{color:#a9a6b6}
 .film-bar [hidden]{display:none}
+.film-scenes{display:flex;gap:8px;align-items:center}
+.film-scenes span{flex:1;text-align:center}
+#tc-explore .film-scenes{margin:0 0 9px;padding-bottom:9px;border-bottom:1px solid #fff3}
+#tc-explore .film-scenes button{min-height:32px;padding:4px 10px;border:1px solid #fff3;border-radius:6px;background:none;color:#ddd;font:inherit;cursor:pointer}
+#tc-explore .film-scenes button:hover{background:#fff1}
+.film-scenes button:disabled{opacity:.35;cursor:default}
 .film-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:30;cursor:pointer}
 .film-watching #tc-explore{display:none}
 @media (prefers-reduced-motion:reduce){.film-bar{transition:none}}`;
@@ -37,6 +53,24 @@ export function sandbox({ deck, now, prepare, film, able }) {
   bar.className = "film-bar on";
   const [button, lab, words, instead] = ["button", "a", "span", "button"].map((tag) => document.createElement(tag));
   bar.append(words, lab, instead, button);
+  // The way to the other scenes. It stands in the panel with the sliders, and in the bar while there is no panel
+  const scenes = document.createElement("div");
+  scenes.className = "film-scenes";
+  scenes.setAttribute("role", "group");
+  scenes.setAttribute("aria-label", "Scenes");
+  const [before, name, after] = ["button", "span", "button"].map((tag) => scenes.appendChild(document.createElement(tag)));
+  [before.textContent, after.textContent] = ["‹", "›"];
+  name.setAttribute("aria-live", "polite");
+  for (const [to, what, by] of [[before, "Previous scene", -1], [after, "Next scene", 1]]) {
+    to.type = "button";
+    to.title = what;
+    to.setAttribute("aria-label", what);
+    to.addEventListener("click", (e) => {
+      e.stopPropagation();
+      go(shown() + by);
+    });
+  }
+  const panel = document.getElementById("tc-explore"); // TeXCast's own, with the sliders
   button.type = instead.type = "button";
   instead.textContent = "Try it live";
   lab.target = "_blank";
@@ -49,8 +83,25 @@ export function sandbox({ deck, now, prepare, film, able }) {
   let video = null; // on a slow computer
   let progress = [0, 1];
   let from = null; // { time, at }: going on by our own clock after a stop
+  let stood = 0; // the second at which it was stopped
+  let had = {}; // what the sliders said
+  let going = false; // to another scene, by a button
   const rest = () => RESTS[deck.pos.step - 1];
+  /** The step whose scene is on the screen. The first step is only the dark before the film. */
+  const shown = () => (video ? RESTS.findIndex((t) => video.currentTime <= t + 1e-3) + 1 || RESTS.length : deck.pos.step);
   const show = () => {
+    const at = shown();
+    const home = panel && !panel.hidden && !video ? panel.querySelector(".hd") : null;
+    if (home ? home.nextSibling !== scenes : scenes.parentNode !== bar) {
+      const focus = scenes.contains(document.activeElement) ? document.activeElement : null;
+      if (home) home.after(scenes);
+      else bar.prepend(scenes);
+      focus?.focus();
+    }
+    scenes.hidden = !video && state === "getting ready";
+    name.textContent = at > 1 ? `${NAMES[at - 1]}, ${at - 1} of ${RESTS.length - 1}` : NAMES[0];
+    before.disabled = at <= 2;
+    after.disabled = at >= RESTS.length;
     instead.hidden = !video || !able;
     if (video) {
       words.textContent = video.paused ? (able ? "This computer is slow at drawing it live, so this is a video" : "This browser has no WebGL 2, so this is a video") : "";
@@ -101,16 +152,57 @@ export function sandbox({ deck, now, prepare, film, able }) {
     change("playing");
     frame ||= requestAnimationFrame(run);
   }
-  function stop() {
-    user({ ...deck.user(slide)[id], time: Math.min(now(), RESTS.at(-1)) });
+  /** The film stands at the second `time` of the scene that is shown, with the sliders at hand, unless someone has just put them away. */
+  function stop(time = Math.min(now(), RESTS.at(-1))) {
+    const away = state === "stopped" && panel?.hidden;
     from = null;
-    change("stopped");
-    deck.explore(true);
+    stood = time;
+    state = "stopped";
+    had = deck.user(slide)[id] ?? {};
+    user({ ...had, time });
+    if (!away) deck.explore(true);
+    show();
   }
+  /** To the scene of a step: it plays on from there if the film is playing, and otherwise stands at its best moment. */
+  function go(step) {
+    if (step < 2 || step > RESTS.length) return;
+    if (video) {
+      video.currentTime = video.paused ? Math.min(MOMENTS[step - 1], video.duration || 0) : RESTS[step - 2];
+      return;
+    }
+    const on = state === "playing";
+    going = true;
+    deck.show(slide, step, true);
+    going = false;
+    if (!on) return stop(MOMENTS[step - 1]);
+    from = { time: RESTS[step - 2], at: performance.now() };
+    user({ time: from.time });
+    show();
+  }
+  /** After a slider or Reset: the second has to be one at which the picture shows what was changed. */
+  function changed() {
+    if (state !== "stopped" || going) return;
+    const values = deck.user(slide)[id] ?? {};
+    const moved = Object.keys(values).find((k) => k !== "time" && values[k] !== had[k]);
+    had = { ...values };
+    const window = SHOWS[moved]?.[deck.pos.step];
+    let time = Number(values.time ?? stood); // Reset takes the sliders back, and the film stays where it stands
+    if (window && (time < window[0] || time > window[1])) time = MOMENTS[deck.pos.step - 1];
+    stood = time;
+    if (time !== values.time) user({ ...values, time });
+  }
+  addEventListener("texcast:param", changed);
+  // Whoever opens the panel (E) wants the sliders to do something, so the film stops, or goes from a scene's end to its best moment
+  const opened = new MutationObserver(() => {
+    if (!panel.hidden && !video && state === "playing") stop();
+    else if (!panel.hidden && !video && state === "resting") stop(MOMENTS[deck.pos.step - 1]);
+    else show();
+  });
+  if (panel) opened.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   /** The video in place of the drawing. If it cannot be had, the drawing plays all the same, as well as it can. */
   function watch() {
     video = Object.assign(document.createElement("video"), { className: "film-video", muted: true, playsInline: true, preload: "auto", src: film });
-    for (const what of ["play", "pause", "ended"]) video.addEventListener(what, show);
+    for (const what of ["play", "pause", "ended", "timeupdate", "seeked"]) video.addEventListener(what, show);
     video.addEventListener("click", (e) => {
       e.stopPropagation();
       button.click();
@@ -159,16 +251,17 @@ export function sandbox({ deck, now, prepare, film, able }) {
     if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey && !e.altKey) button.click();
   };
   addEventListener("keydown", key);
-  // A step to another scene, by a key or a click, ends the stop
+  // A step to another scene, by a key or a click: with the sliders at hand it comes to that scene's best moment
   const stepped = ({ detail }) => {
-    if (detail.step === detail.from?.step) return;
+    if (going || detail.step === detail.from?.step) return;
     if (video) {
       video.pause();
       video.currentTime = Math.min(rest(), video.duration || 0);
       return;
     }
-    if (state === "stopped") change("resting");
-    else show();
+    if (state !== "stopped") return show();
+    if (deck.pos.step > 1) stop(MOMENTS[deck.pos.step - 1]);
+    else change("resting");
   };
   addEventListener("texcast:show", stepped);
 
@@ -185,6 +278,9 @@ export function sandbox({ deck, now, prepare, film, able }) {
       cancelAnimationFrame(frame);
       removeEventListener("keydown", key);
       removeEventListener("texcast:show", stepped);
+      removeEventListener("texcast:param", changed);
+      opened.disconnect();
+      scenes.remove();
       bar.remove();
       style.remove();
     },
