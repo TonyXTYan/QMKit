@@ -13,7 +13,7 @@ For AI agents, and for anyone new to the code. The [README](README.md) says what
 - **`dist/` is made** from `js/` and `demos/` by `node tools/bundle.mjs`. Run it after a change to either, and commit both.
 - **Addresses are public.** `demo/<name>/`, `embed/<name>/?setting=…`, `docs/<page>/` and the names of labs and settings are used on other pages and slides, so they stay.
   `tests/docs/public-names.json` keeps the list.
-- **Big files stay off `main`.** Thumbnails, clips and the results of long runs, such as the lattice QCD ones, go on the branch
+- **Big files stay off `main`.** Thumbnails, clips, the live film and the results of long runs, such as the lattice QCD ones, go on the branch
   [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only), which has a root of its own, and `assets-only.lock` names the commit of it that the site takes.
   [`docs/demos.md`](docs/demos.md#writing-a-lab) has the steps for a thumbnail. Results go in a folder there for each run, `<topic>/<run>/`, with a report, checksums and how to reproduce them, and a line in that
   branch's README. Raw measurements too big for that get a branch of their own, `assets-<topic>-<run>`. `main` keeps the code, the reference values that tests read, and a link to the results. Only ever add

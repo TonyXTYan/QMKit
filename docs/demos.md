@@ -220,7 +220,7 @@ found without a line anywhere else, and a second file of its own, if it needs on
 
 The thumbnails are on the branch [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only), which has a root of its own, so that
 `main` stays small. `assets-only.lock` holds the id of one commit there, and `tools/media.mjs` brings the files of that commit to `demos/thumbs/`
-and `xr/thumbs/`, which Git ignores. The builds and tests run it by themselves. To add a thumbnail, or a new one for an old lab:
+and `xr/thumbs/`, and the live version of the front page's film to `films/`, all of which Git ignores. The builds and tests run it by themselves. To add a thumbnail, or a new one for an old lab:
 
 ```sh
 git fetch origin assets-only

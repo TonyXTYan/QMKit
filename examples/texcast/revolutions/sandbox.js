@@ -20,6 +20,26 @@ export const SHOWS = {
   turned: { 5: [12.4, 15] }, quanta: { 6: [15.9, 18.2] }, mass: { 6: [15.6, 18.2] }, twist: { 7: [19.7, 20.9] }, quality: { 8: [25.2, 27.4] }, line: { 8: [25.6, 27.4] },
 };
 const SITE = "https://tonyxtyan.github.io/QMKit/demo/";
+/**
+ * Where someone comes in who was watching the film elsewhere up to the second `t`, as in the address ?t=7.4: at that second, and at the first scene's best moment if the film had hardly
+ * begun or was over. Without a second, null.
+ */
+export function entrance(search) {
+  const t = Number.parseFloat(new URLSearchParams(search).get("t"));
+  if (Number.isNaN(t)) return null;
+  return t > 0.5 && t < RESTS.at(-1) - 1 ? t : MOMENTS[1];
+}
+
+const BAR = 62; // the height that the buttons at the top take
+/**
+ * Where the sliders go in a window of this size, "beside" the picture or "under" it: where they leave the larger picture. It does not ask which scene is shown, so nothing moves from one
+ * scene to the next.
+ */
+export function placeOf(width, height) {
+  const [panel, column] = [width < 640 ? 220 : 142, width < 800 ? 304 : 364]; // what the panel takes, with the gaps round it
+  const picture = (w, h) => Math.min(w, (h * 16) / 9);
+  return picture(width - column, height - BAR) >= picture(width, height - BAR - panel) ? "beside" : "under";
+}
 
 const STYLE = `
 .film-bar{position:fixed;top:14px;right:14px;left:14px;z-index:33;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;pointer-events:none;font:15px/1.2 system-ui,sans-serif;opacity:0;transition:opacity .25s}
@@ -29,9 +49,12 @@ const STYLE = `
 .film-bar button:hover,.film-bar a:hover{background:#222c}
 .film-bar :focus-visible{outline:2px solid #f1eff6;outline-offset:2px}
 .film-bar span{color:#a9a6b6}
+.film-bar .home{order:-2;margin-right:auto}
+body:not(.film-sliders) .film-bar .home{margin-right:0}
 .film-bar [hidden]{display:none}
 .film-scenes{display:flex;gap:8px;align-items:center}
-.film-scenes span{flex:1;text-align:center}
+.film-scenes span{flex:1;text-align:center;white-space:nowrap}
+.film-bar .film-scenes{order:-1;width:20em;margin-right:auto}
 #tc-explore .film-scenes{margin:0 0 9px;padding-bottom:9px;border-bottom:1px solid #fff3}
 #tc-explore .film-scenes button{min-height:32px;padding:4px 10px;border:1px solid #fff3;border-radius:6px;background:none;color:#ddd;font:inherit;cursor:pointer}
 #tc-explore .film-scenes button:hover{background:#fff1}
@@ -40,9 +63,18 @@ const STYLE = `
 .film-watching #tc-explore{display:none}
 html,body{background:#000}
 .film-sliders .slide{max-width:100%;max-height:100%}
-@media (orientation:landscape){.film-sliders #deck{width:calc(100vw - 364px)}}
-@media (orientation:landscape) and (max-width:799px){.film-sliders #deck{width:calc(100vw - 304px)}.film-sliders #tc-explore{width:280px}}
-@media (orientation:portrait){.film-sliders #deck{height:calc(100vh - var(--film-panel,0px))}}
+.film-sliders #deck{margin-top:${BAR}px;height:calc(100vh - ${BAR}px)}
+.film-sliders #tc-explore .rows{display:grid;grid-template-rows:repeat(4,29px);align-items:center;column-gap:36px}
+.film-sliders #tc-explore .row{margin:0;white-space:nowrap}
+.film-beside #deck{width:calc(100vw - 364px)}
+.film-under #deck{height:calc(100vh - ${BAR}px - var(--film-panel,0px))}
+.film-under #tc-explore{right:0;left:0;margin:auto;width:min(920px,calc(100vw - 24px))}
+@media (min-width:640px){.film-under #tc-explore .rows{grid-template:repeat(2,29px)/1fr 1fr}
+.film-under #tc-explore .film-scenes{position:absolute;top:8px;right:0;left:0;width:290px;margin:auto;padding:0;border:0}
+.film-under #tc-explore .hd{min-height:32px}}
+@media (max-width:799px){.film-bar .hint{display:none}.film-beside #deck{width:calc(100vw - 304px)}.film-beside #tc-explore{width:280px}}
+@media (max-width:639px){.film-bar .film-scenes{order:-3;width:100%}
+body .film-bar.film-bar .home{margin-right:auto}}
 @media (prefers-reduced-motion:reduce){.film-bar{transition:none}}`;
 
 /** The step that a second of the video belongs to. */
@@ -123,6 +155,9 @@ export function sandbox({ deck, now, prepare, film, able }) {
   bar.className = "film-bar on";
   const [button, lab, words, instead] = ["button", "a", "span", "button"].map((tag) => document.createElement(tag));
   bar.append(words, lab, instead, button);
+  // A page of a site says in its head where it belongs, <link rel="home" href="../" title="QMKit">, and gets a way back there
+  const site = document.querySelector('link[rel="home"]');
+  if (site) bar.prepend(Object.assign(document.createElement("a"), { className: "home", href: site.href, textContent: site.title }));
   // The way to the other scenes. It stands in the panel with the sliders, and in the bar while there is no panel
   const scenes = document.createElement("div");
   scenes.className = "film-scenes";
@@ -148,7 +183,8 @@ export function sandbox({ deck, now, prepare, film, able }) {
   bar.addEventListener("click", (e) => e.stopPropagation());
 
   let state = "getting ready"; // then "resting" at the end of a step, "playing" or "stopped"
-  let wanted = false; // to play, as soon as all is worked out
+  let entry = entrance(location.search); // the second to begin at, with the sliders at hand
+  let wanted = Boolean(site) && entry === null && !matchMedia("(prefers-reduced-motion: reduce)").matches; // to play, as soon as all is worked out: a page of a site does by itself
   let frame = 0;
   let video = null; // on a slow computer
   let jump = null; // its way from scene to scene
@@ -166,11 +202,13 @@ export function sandbox({ deck, now, prepare, film, able }) {
     if (home ? home.nextSibling !== scenes : scenes.parentNode !== bar) {
       const focus = scenes.contains(document.activeElement) ? document.activeElement : null;
       if (home) home.after(scenes);
-      else bar.prepend(scenes);
+      else words.before(scenes);
       focus?.focus();
     }
-    // The sliders stand beside the picture, or under it in a tall window, and not on it
+    // The sliders stand beside the picture or under it, and not on it
+    const place = home && placeOf(innerWidth, innerHeight);
     document.body.classList.toggle("film-sliders", home !== null);
+    for (const it of ["beside", "under"]) document.body.classList.toggle(`film-${it}`, place === it);
     scenes.hidden = !video && state === "getting ready";
     name.textContent = at > 1 ? `${NAMES[at - 1]}, ${at - 1} of ${RESTS.length - 1}` : NAMES[0];
     before.disabled = at <= 2;
@@ -179,6 +217,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
     if (video) {
       words.textContent = video.paused ? (able ? "This computer is slow at drawing it live, so this is a video" : "This browser has no WebGL 2, so this is a video") : "";
       words.hidden = !words.textContent;
+      words.className = "";
       button.textContent = !video.paused ? "Pause" : video.ended ? "Play again" : "Play";
       lab.hidden = true;
       bar.classList.toggle("on", video.paused);
@@ -187,6 +226,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
     const last = deck.pos.step === RESTS.length;
     words.textContent = state === "getting ready" ? `Working out the scenes, ${progress.join(" of ")}` : state === "stopped" ? "Drag to turn it" : "";
     words.hidden = !words.textContent;
+    words.className = state === "stopped" ? "hint" : ""; // a phone has no room for it
     button.textContent = { "getting ready": wanted ? "Starts soon" : "Play", resting: last ? "Play again" : "Play", playing: "Pause and explore", stopped: "Carry on" }[state];
     const to = LABS[deck.pos.step - 1];
     lab.hidden = state !== "stopped" || !to;
@@ -287,7 +327,8 @@ export function sandbox({ deck, now, prepare, film, able }) {
     else show();
   });
   if (panel) opened.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
-  // In a tall window the picture has what the panel leaves, whatever the scene's sliders and the window's width make of it
+  addEventListener("resize", () => show());
+  // Over the panel the picture has what that leaves
   const measured = new ResizeObserver(() => document.body.style.setProperty("--film-panel", `${panel.offsetHeight + 24}px`));
   if (panel) measured.observe(panel);
   /** The video in place of the drawing. If it cannot be had, the drawing plays all the same, as well as it can. */
@@ -311,6 +352,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
     deck.slides[slide].append(video);
     document.body.classList.add("film-watching"); // the sliders are no use to a video
     if (wanted) video.play().catch(show);
+    else if (entry !== null) enter();
     show();
   }
   /** The deck goes along with the video, so that an arrow key starts from the scene that is on the screen. */
@@ -327,8 +369,28 @@ export function sandbox({ deck, now, prepare, film, able }) {
     video = null;
     document.body.classList.remove("film-watching");
   }
+  /** Brings someone in at the second that the address asks for, and only once. */
+  function enter() {
+    const time = entry;
+    entry = null;
+    try {
+      history.replaceState(null, "", location.pathname + location.hash);
+    } catch { /* a page in a frame of its own may not */ }
+    if (video) {
+      entry = time; // if there is no video to be had, the drawing begins there
+      return jump.to(time).then(() => {
+        if (video?.readyState) entry = null;
+        show();
+      });
+    }
+    going = true;
+    deck.show(slide, stepAt(time), true);
+    going = false;
+    stop(time);
+  }
   function ready() {
     change("resting");
+    if (entry !== null && !wanted) return enter();
     if (wanted) play();
   }
   async function begin(patient) {

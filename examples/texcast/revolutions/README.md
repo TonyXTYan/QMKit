@@ -54,14 +54,14 @@ The pairs in the film are perfect. In the sandbox they can be worn, and then eve
 
 ## The sandbox
 
-`revolutions.html` is the same film, drawn live in the browser. **Play** runs it through, and **Pause and explore**, or P on any of these buttons, stops it anywhere. A drag then turns the camera, a panel has sliders for the scene, a link leads to its lab, and **Carry on** goes on from there with the film's own
+[`revolutions.html`](https://tonyxtyan.github.io/QMKit/revolutions/) is the same film, drawn live in the browser. **Play** runs it through, and **Pause and explore**, or P on any of these buttons, stops it anywhere. A drag then turns the camera, a panel has sliders for the scene, a link leads to its lab, and **Carry on** goes on from there with the film's own
 values. At the end the cat goes on back and forth.
 
 **‹** and **›**, in the panel or in the bar at the top, go to the scene before and the scene after. While the film plays, it plays on from there. Otherwise it stands at the moment of that scene
 at which its sliders show most, such as the middle of the slits' interference and not the empty screen after it. A slider that is moved at a second at which it would change little or nothing
 takes the film to that moment too. *Reset* takes the sliders back and leaves the film where it stands.
 
-The panel stands beside the picture, or under it in a tall window, so it covers nothing.
+The panel stands beside the picture or under it, wherever it leaves the larger picture in that window, so it covers nothing. It takes the same room in every scene, and **‹** and **›** stay where they are from one scene to the next.
 
 | Scene | What can be changed |
 |---|---|
@@ -110,6 +110,9 @@ path/to/texcast/tools/texcast -m slides -o examples/texcast/build/revolutions -A
 Without Rust, leave out the first line and `--rows`: all is the same then, and the slits take three times as long.
 
 The front page has a smaller copy, 1280 × 720, and a still, both on the branch [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only): "Writing a lab" in [`docs/demos.md`](../../../docs/demos.md) says how they get there.
+
+**Play with it** under that copy opens the live version, <https://tonyxtyan.github.io/QMKit/revolutions/>, at the second the film was at, `?t=7.4`, stopped and with the sliders at hand. Without `?t` it plays by itself, unless the reader's system asks for less motion.
+`revolutions.html` is on `assets-only` too, as `films/quantum-revolutions.html`, and [`tools/film_page.mjs`](../../../tools/film_page.mjs) gives it the head of a page of the site. So a change to the code here shows there only after the deck is made again and put on that branch, in the same way.
 
 The same gives `revolutions.html`, a deck that plays a scene with each press, or all of them, and a PDF with a page for each. It needs WebGL 2, and a second or two at the start to work out the scenes. For slow computers, put the video beside it as `quantum-revolutions.mp4`.
 

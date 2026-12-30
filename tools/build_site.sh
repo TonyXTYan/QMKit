@@ -2,7 +2,8 @@
 # Builds the whole site, as it stands at tonyxtyan.github.io/QMKit/, into a folder that any static host can serve. Needs Node 20.19 or later,
 # and Rust for the WebAssembly of the benchmark page.
 #     tools/build_site.sh OUT        OUT/ is the grid, OUT/demo/<name>/ each demo, OUT/embed/<name>/ the same by itself, for a
-#                                    frame on another page, OUT/xr/<name>/ each WebXR scene and OUT/docs/ the documentation.
+#                                    frame on another page, OUT/xr/<name>/ each WebXR scene, OUT/revolutions/ the front page's film to play with and
+#                                    OUT/docs/ the documentation.
 #                                    OUT/demo/ and OUT/demos/ send older links on. OUT/llms.txt lists the documentation as Markdown
 # To look at it:
 #     tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
@@ -11,6 +12,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/build_site.sh OUT}"
 "$root/tools/build_gallery.sh" "$out/demo" "$out/demos" "$out"
 "$root/tools/build_xr.sh" "$out/xr"
+node "$root/tools/film_page.mjs" "$out/revolutions" "../demo/thumbs"
 # For the demos in Rust and the benchmark page. Where it is missing JavaScript does the work, and they say so. So a site can be built without Rust, and a broken build of this part
 # does not hold back the rest.
 if ! command -v cargo > /dev/null || ! "$root/tools/build_wasm.sh" "$out/demo/gpu/wasm"; then
