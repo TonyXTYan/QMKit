@@ -248,6 +248,9 @@ def evaluate(qm, func, p):
     if module == "perturb":
         v = _perturbed(qm, func[8:].removesuffix("_re").removesuffix("_im"), p)
         return np.imag(v) if func.endswith("_im") else np.real(v)
+    if func in ("condensate.slab_mode", "feedback.filtered_moments"):
+        f = qm.condensate.slab_mode if module == "condensate" else qm.feedback.filtered_moments
+        return f(**{k: v for k, v in p.items() if k != "of"})[p["of"]]
     if module == "feedback":
         return _watched(qm, func[9:], p)
     if module == "cooling":

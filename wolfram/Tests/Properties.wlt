@@ -509,3 +509,9 @@ VerificationTest[Module[{h0 = {{2, 1, 1}, {1, 2, 1}, {1, 1, 2}}, v = {{1, 2, 0},
 VerificationTest[{refused[PerturbExpand[{{0, 0}, {0, 1}}, {{0, 1}, {1, 0}}, 3]], refused[PerturbExpand[{{0, 0}, {0, 1}}, {{0, 1}, {2, 0}}, 1]], refused[PerturbExpand[{{0, 0}, {0, 1}}, {{0, 1}, {1, 0}}, 1, 201]],
     refused[PerturbExpand[{{0, 0}, {0, 1}}, {{0, 1}, {1, 0}}, 1, "within" -> -1]], refused[PerturbMixing[{{1, 0}, {0, 1}}, {{0, 1}, {1, 0}}, 1]], refused[PerturbRadius[ConstantArray[1, 8]]]},
   ConstantArray[True, 6], TestID -> "perturbation theory refuses wrong input"]
+
+VerificationTest[CondensateSlabMode[2, 2, 1, -1]["omega"], Sqrt[5]/2, TestID -> "unit planar coupling"]
+VerificationTest[CondensateSlabMode[2, 2, 1, 1, "sine"]["mu"], 3/2, TestID -> "frozen hard-wall profile"]
+VerificationTest[With[{q = FeedbackFilteredMoments[Sqrt[5]/2, 1/2, 3, 1/5]}, q["total"]/q["inferred"]], 8/5,
+  TestID -> "filtered feedback energy including motion"]
+VerificationTest[refused[FeedbackFilteredMoments[1, 0, 1, 1]], True, TestID -> "feedback loop needs positive gain"]

@@ -629,6 +629,16 @@ of many spins magnifies the last digits of the state by that much.
 
 ## `condensate`
 
+`condensate.slab_mode(height, coupling, density, k, profile="periodic", m=1, hbar=1)` gives the sound mode of a slab with thickness $H$ (`height`), contact strength $g$ in three dimensions (`coupling`), areal density $n$ (`density`) and signed in-plane wave number $k$. In JavaScript call `condensate.slabMode({ height, coupling, density, k, profile, m, hbar })`. Julia uses `Condensate.slab_mode` with keywords, Wolfram uses `CondensateSlabMode` and Rust takes `AxialProfile::Periodic` or `AxialProfile::Sine`. All numerical inputs must be finite. The thickness, density, mass and $\hbar$ must be positive. The coupling may be zero or positive.
+
+| Result | Meaning |
+|---|---|
+| `overlap` | Integral of the fourth power of the normalised axial wave's magnitude. This is $1/H$ for `"periodic"` and $3/(2H)$ for `"sine"` |
+| `planar`, `mu` | Effective planar coupling $g_2=g\cdot\texttt{overlap}$ and interaction energy $\mu=g_2 n$ |
+| `speed`, `omega` | Long-wave sound speed $c=\sqrt{\mu/m}$ and angular frequency $\lvert k\rvert\sqrt{c^2+(\hbar k/(2m))^2}$ |
+
+The periodic mode is uniform. Doubling $g$ and $H$ together preserves the whole dispersion at fixed areal density. The sine is the frozen hard-wall mode $\sqrt{2/H}\sin(\pi z/H)$. Interactions can change this profile when their energy approaches the axial level spacing. These are separate stationary slabs. A moving boundary can excite other modes.
+
 `condensate.trap(atoms, axial, radial, a=0, m=1, hbar=1)`: bosons in a harmonic trap with the angular frequencies `axial` along one axis and
 `radial` across it, for many atoms. `a` is the scattering length. With `a = 0` the gas is ideal. Otherwise the condensate has its
 Thomas–Fermi shape and interactions act on the condensed share to first order; the thermal cloud keeps the shape of an ideal one.
@@ -878,6 +888,25 @@ $`C_{jk} = \tfrac12 \mathrm{Re}\,\langle c_jK_k + K_k^\dagger c_j + c_kK_j + K_j
 In Python and Julia the noise, the record and the drive are arrays, and a single number will do for one jump or drive. The Wolfram paclet has no exact numbers here.
 
 ## `feedback`
+
+`feedback.filtered_moments(omega, gain, bandwidth, noise, m=1)` gives the stationary second moments and energies of a **classical** mode driven by detector noise alone. In JavaScript call `feedback.filteredMoments({ omega, gain, bandwidth, noise, m })`. Julia uses `Feedback.filtered_moments` with keywords and Wolfram uses `FeedbackFilteredMoments`. All inputs must be finite. The angular frequency $\omega$, gain $\gamma$, bandwidth $B$ and mass $m$ must be positive. The two-sided white position noise intensity $S$ (`noise`) may be zero or positive.
+
+The oscillator displacement $x$, velocity $v$ and filtered reading $z$ obey
+
+```math
+dx=v\,dt,\qquad dz=B(x-z)\,dt+B\sqrt{S}\,dW,\qquad dv=-\omega^2x\,dt-\gamma\,dz.
+```
+
+The same Wiener increment drives the velocity and the filter output with opposite signs. Solving the stationary moment equations gives the following numbers.
+
+| Result | Meaning |
+|---|---|
+| `xx`, `xv`, `xz` | $\langle x^2\rangle=\gamma S/2$ and two zero cross moments |
+| `vv`, `vz`, `zz` | $(\omega^2+\gamma B)\langle x^2\rangle$, $-\gamma BS/2$ and $BS/2$ |
+| `potential`, `kinetic`, `total` | $m\omega^2\langle x^2\rangle/2$, $m\langle v^2\rangle/2$ and their sum |
+| `inferred` | Twice the potential energy, the estimate from displacement alone under equal energy sharing |
+
+For positive noise the ratio `total / inferred` is $1+\gamma B/(2\omega^2)$. Widening the filter raises the kinetic energy at fixed displacement variance. With no measurement noise both energies vanish. This calculation excludes other drives, delays and quantum back-action. It gives no quantum cooling limit.
 
 `feedback.oscillator(strength, efficiency=1, heating=0, omega=1, m=1, hbar=1)`: a harmonic oscillator whose place is watched all the time, by the jump $\sqrt{\texttt{strength}}\cdot x$, with a force that answers.
 $\langle p^2\rangle$ grows by $\hbar^2(\texttt{strength} + \texttt{heating})$ a unit of time, and the record is $x$ with white noise of density $1/(4\cdot\texttt{efficiency}\cdot\texttt{strength})$. `heating` leaves no record. A state is Gaussian:

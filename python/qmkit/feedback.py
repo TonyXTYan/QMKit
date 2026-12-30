@@ -150,3 +150,27 @@ class Control:
 
 def oscillator(strength, efficiency=1.0, heating=0.0, omega=1.0, m=1.0, hbar=1.0):
     return Oscillator(strength, efficiency, heating, omega, m, hbar)
+
+
+def filtered_moments(omega, gain, bandwidth, noise, m=1.0):
+    """Stationary moments of displacement, velocity and filtered position.
+
+    Detector noise of the given two-sided intensity is the only drive. The acceleration
+    opposes the derivative of the filter output, with no delay or quantum back-action.
+    """
+    positive(omega=omega, gain=gain, bandwidth=bandwidth, m=m)
+    omega, gain, bandwidth, noise, m = (_number(key, v, 0) for key, v in (
+        ("omega", omega), ("gain", gain), ("bandwidth", bandwidth), ("noise", noise), ("m", m)))
+    xx = gain * noise / 2
+    zz = bandwidth * noise / 2
+    vz = -gain * zz
+    spring = omega * (omega * xx)
+    vv = spring - gain * vz
+    inferred = m * spring
+    potential = inferred / 2
+    kinetic = m * vv / 2
+    total = potential + kinetic
+    if not all(map(math.isfinite, (xx, zz, vz, vv, inferred, total))):
+        raise ValueError("filtered_moments result is outside the finite range")
+    return dict(xx=xx, xv=0.0, xz=0.0, vv=vv, vz=vz, zz=zz, potential=potential,
+                kinetic=kinetic, total=total, inferred=inferred)

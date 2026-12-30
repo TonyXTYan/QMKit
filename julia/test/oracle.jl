@@ -222,6 +222,13 @@ function evaluate(func, p)
     if family == "perturb"
         return endswith(func, "_im") ? imag(perturbed(chopsuffix(name, "_im"), p)) : real(perturbed(chopsuffix(name, "_re"), p))
     end
+    if func == "condensate.slab_mode"
+        mode = qm.Condensate.slab_mode(; pick(p, :height, :coupling, :density, :k, :profile)..., masses(p)...)
+        return getproperty(mode, Symbol(p["of"]))
+    elseif func == "feedback.filtered_moments"
+        moments = qm.Feedback.filtered_moments(; pick(p, :omega, :gain, :bandwidth, :noise, :m)...)
+        return getproperty(moments, Symbol(p["of"]))
+    end
     family == "feedback" && return watched(name, p)
     family == "cooling" && return cooled(name, p)
     family == "fluid" && return fluid(name, p)

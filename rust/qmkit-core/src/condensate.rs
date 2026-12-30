@@ -240,3 +240,67 @@ impl Trap {
         Ok((thermal, core))
     }
 }
+
+/// Prescribed axial profile of the planar mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AxialProfile {
+    Periodic,
+    Sine,
+}
+
+/// The axial overlap, planar coupling, interaction energy, sound speed and angular frequency.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SlabMode {
+    pub overlap: f64,
+    pub planar: f64,
+    pub mu: f64,
+    pub speed: f64,
+    pub omega: f64,
+}
+
+/// Project a repulsive contact interaction onto one normalised axial mode.
+/// Density is per area. The hard-wall sine is frozen as the interaction changes.
+pub fn slab_mode(
+    height: f64,
+    coupling: f64,
+    density: f64,
+    k: f64,
+    profile: AxialProfile,
+    m: f64,
+    hbar: f64,
+) -> Result<SlabMode> {
+    positive(&[
+        ("height", height),
+        ("density", density),
+        ("m", m),
+        ("hbar", hbar),
+    ])?;
+    if ![height, coupling, density, k, m, hbar]
+        .iter()
+        .all(|x| x.is_finite())
+        || coupling < 0.0
+    {
+        return invalid("slab_mode needs finite inputs and non-negative coupling");
+    }
+    let overlap = match profile {
+        AxialProfile::Periodic => 1.0,
+        AxialProfile::Sine => 1.5,
+    } / height;
+    let planar = coupling * overlap;
+    let mu = density * planar;
+    let speed = (mu / m).sqrt();
+    let omega = k.abs() * speed.hypot(hbar * k / (2.0 * m));
+    if ![overlap, planar, mu, speed, omega]
+        .iter()
+        .all(|x| x.is_finite())
+    {
+        return invalid("slab_mode result is outside the finite range");
+    }
+    Ok(SlabMode {
+        overlap,
+        planar,
+        mu,
+        speed,
+        omega,
+    })
+}

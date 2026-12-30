@@ -28,6 +28,17 @@ member[ZenoDecay, "watched", {"t", "n"}, (whole[#, 1, "n"]; With[{p = #}, over[
 member[ZenoDecay, "watched_rate", {"interval"}, (positive[#, "interval"];
   If[inMachine[#, #interval], N[-logSurvival[#, #interval]/#interval], -Log[#self["survival", #interval]]/#interval]) &]
 
+(* -- a planar mode at fixed areal density -- *)
+
+define[CondensateSlabMode, {"height", "coupling", "density", "k", "profile" -> "periodic", "m" -> 1, "hbar" -> 1},
+  "the single-mode overlap, planar coupling, interaction energy, speed of sound and angular frequency in a slab.",
+  (positive[#, "height", "density", "m", "hbar"]; nonnegative[#, "coupling"];
+    If[wrong[#k, Im[#] == 0 &], refuse["k must be real and finite"]];
+    With[{overlap = Switch[#profile, "periodic", 1, "sine", 3/2, _, refuse["profile must be periodic or sine"]]/#height},
+      With[{mu = #density #coupling overlap},
+        <|"overlap" -> overlap, "planar" -> #coupling overlap, "mu" -> mu, "speed" -> Sqrt[mu/#m],
+          "omega" -> Abs[#k] Sqrt[mu/#m + (#hbar #k/(2 #m))^2]|>]]) &]
+
 (* -- a trapped Bose gas and how it looks after a flight -- *)
 
 define[CondensatePolylog, {"order", "z"}, "PolyLog[2, z], PolyLog[3, z] or PolyLog[4, z] for z from 0 to 1.",

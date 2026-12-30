@@ -3594,6 +3594,19 @@ class Trap {
   }
 }
 const condensate = Object.freeze({
+  /** One prescribed axial mode at fixed areal density. The sine profile is frozen. */
+  slabMode({ height, coupling, density, k, profile = "periodic", m = 1, hbar = 1 }) {
+    if (!["periodic", "sine"].includes(profile)) throw new RangeError("profile must be periodic or sine");
+    positive({ height, density, m, hbar });
+    if (![height, coupling, density, k, m, hbar].every(Number.isFinite) || coupling < 0) throw new RangeError("slabMode needs finite inputs and non-negative coupling");
+    const overlap = (profile === "periodic" ? 1 : 1.5) / height;
+    const planar = coupling * overlap;
+    const mu = density * planar;
+    const speed = Math.sqrt(mu / m);
+    const omega = Math.abs(k) * Math.hypot(speed, hbar * k / (2 * m));
+    if (![overlap, planar, mu, speed, omega].every(Number.isFinite)) throw new RangeError("slabMode result is outside the finite range");
+    return { overlap, planar, mu, speed, omega };
+  },
   trap: (opts) => new Trap(opts),
   polylog(order, z) {
     if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
@@ -4983,7 +4996,25 @@ class Control {
   }
   force({ x, p }) { return -this.gain * numberFrom("p", p) - this._m * this.stiffness * numberFrom("x", x); }
 }
-const feedback = Object.freeze({ oscillator: (opts) => new WatchedOscillator(opts) });
+const feedback = Object.freeze({
+  oscillator: (opts) => new WatchedOscillator(opts),
+  /** Stationary moments for feedback against the derivative of the filtered position. Only the detector noise drives the mode. */
+  filteredMoments({ omega, gain, bandwidth, noise, m = 1 }) {
+    positive({ omega, gain, bandwidth, m });
+    if (![omega, gain, bandwidth, noise, m].every(Number.isFinite) || noise < 0) throw new RangeError("filteredMoments needs finite inputs and non-negative noise");
+    const xx = gain * noise / 2;
+    const zz = bandwidth * noise / 2;
+    const vz = -gain * zz;
+    const spring = omega * (omega * xx);
+    const vv = spring - gain * vz;
+    const inferred = m * spring;
+    const potential = inferred / 2;
+    const kinetic = m * vv / 2;
+    const total = potential + kinetic;
+    if (![xx, zz, vz, vv, inferred, total].every(Number.isFinite)) throw new RangeError("filteredMoments result is outside the finite range");
+    return { xx, xv: 0, xz: 0, vv, vz, zz, potential, kinetic, total, inferred };
+  },
+});
 
 // --- a flat quantum fluid -----------------------------------------------------------------------------------------------------------
 const CORE = 1 / 0.8249 ** 2; // n = r²/(r² + CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001)
@@ -9063,8 +9094,8 @@ const OP = {
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
-  grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, fermi: 510, perturb: 520, cooling: 530, field: 540,
+  grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, slabMode: 351, teleport: 360, bragg: 370,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, filteredMoments: 491, fluid: 500, fermi: 510, perturb: 520, cooling: 530, field: 540,
 };
 
 function cplx(c) {
@@ -10005,6 +10036,11 @@ function load(bytes) {
     }
   }
   const condensate = Object.freeze({
+    slabMode({ height, coupling, density, k, profile = "periodic", m = 1, hbar = 1 }) {
+      if (![height, coupling, density, k, m, hbar].every(Number.isFinite)) throw new RangeError("slabMode needs finite numbers");
+      const [overlap, planar, mu, speed, omega] = call(OP.slabMode, height, coupling, density, k, ["periodic", "sine"].indexOf(profile), m, hbar);
+      return { overlap, planar, mu, speed, omega };
+    },
     trap: (opts) => new Trap(opts),
     polylog: (order, z) => scalarOrArray(z, call(OP.condensate, 0, order, xs(z))),
   });
@@ -10223,7 +10259,14 @@ function load(bytes) {
       };
     }
   }
-  const feedback = Object.freeze({ oscillator: (opts) => new WatchedOscillator(opts) });
+  const feedback = Object.freeze({
+    oscillator: (opts) => new WatchedOscillator(opts),
+    filteredMoments({ omega, gain, bandwidth, noise, m = 1 }) {
+      if (![omega, gain, bandwidth, noise, m].every(Number.isFinite)) throw new RangeError("filteredMoments needs finite numbers");
+      const [xx, xv, xz, vv, vz, zz, potential, kinetic, total, inferred] = call(OP.filteredMoments, omega, gain, bandwidth, noise, m);
+      return { xx, xv, xz, vv, vz, zz, potential, kinetic, total, inferred };
+    },
+  });
 
   // --- a flat quantum fluid ---
   const spots = (vortices) => [vortices.length, vortices.map(({ x, y, sign }) => [number("x", x), number("y", y), number("sign", sign)])];

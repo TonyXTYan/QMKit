@@ -175,6 +175,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         330 => hbt_op,
         340 => spin_op,
         350 => condensate_op,
+        351 => slab_mode,
         360 => teleport_op,
         370 => bragg_op,
         400 => matrix_op,
@@ -188,6 +189,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         470 => uncertainty_op,
         480 => conventions_op,
         490 => feedback_op,
+        491 => filtered_moments,
         500 => fluid_op,
         510 => fermi_op,
         530 => cooling_op,
@@ -1303,6 +1305,18 @@ fn spin_op(a: &mut Args) -> Result<Vec<f64>> {
     })
 }
 
+/// height, coupling, areal density, k, profile (0 periodic, 1 sine), m, hbar → overlap, planar, mu, speed, omega.
+fn slab_mode(a: &mut Args) -> Result<Vec<f64>> {
+    let (height, coupling, density, k) = (a.f()?, a.f()?, a.f()?, a.f()?);
+    let profile = match a.whole("profile")? {
+        0 => condensate::AxialProfile::Periodic,
+        1 => condensate::AxialProfile::Sine,
+        _ => return bad("profile must be periodic or sine"),
+    };
+    let s = condensate::slab_mode(height, coupling, density, k, profile, a.f()?, a.f()?)?;
+    Ok(vec![s.overlap, s.planar, s.mu, s.speed, s.omega])
+}
+
 /// what = 0, then order, z… → polylogarithms. Otherwise atoms, axial, radial, a, m, hbar and: 1 → omega, length, kTc, eta;
 /// 2 fraction(t); 3 fugacity(t); 4 scales(flight); 5 cloud(t, flight); 6 core(t, flight); 7 t, flight, count of x, x…, y… → the
 /// thermal columns, then the condensed ones; 8 chemical(share).
@@ -1653,6 +1667,23 @@ fn monitor_op(what: i64, a: &mut Args) -> Result<Vec<f64>> {
             split(&it.follow(&rho, one, drive)?)
         })
     })
+}
+
+/// omega, gain, bandwidth, noise, m → xx, xv, xz, vv, vz, zz, potential, kinetic, total, inferred.
+fn filtered_moments(a: &mut Args) -> Result<Vec<f64>> {
+    let s = feedback::filtered_moments(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(vec![
+        s.xx,
+        s.xv,
+        s.xz,
+        s.vv,
+        s.vz,
+        s.zz,
+        s.potential,
+        s.kinetic,
+        s.total,
+        s.inferred,
+    ])
 }
 
 /// strength, efficiency, heating, omega, m, hbar, what, and then: 0 → the settled xx, pp and xp, the purity and the floor; 1 nbar → the

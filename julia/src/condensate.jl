@@ -3,6 +3,22 @@ module Condensate
 
 import ..QMKit: Model, bisect, chemical, cloud, column, core, floats, fraction, fugacity, invalid, scales, @nonnegative, @positive, @share
 
+"Projection of a contact interaction onto one axial mode, with density per unit area."
+function slab_mode(; height, coupling, density, k, profile = "periodic", m = 1, hbar = 1)
+    profile in ("periodic", "sine") || invalid("profile must be periodic or sine")
+    @positive height density m hbar
+    @nonnegative coupling
+    height, coupling, density, k, m, hbar = floats(height, coupling, density, k, m, hbar)
+    all(isfinite, (height, coupling, density, k, m, hbar)) || invalid("slab_mode needs finite numbers")
+    overlap = (profile == "periodic" ? one(height) : oftype(height, 1.5)) / height
+    planar = coupling * overlap
+    mu = density * planar
+    speed = sqrt(mu / m)
+    omega = abs(k) * hypot(speed, hbar * k / (2 * m))
+    all(isfinite, (overlap, planar, mu, speed, omega)) || invalid("slab_mode result is outside the finite range")
+    return (; overlap, planar, mu, speed, omega)
+end
+
 const ZETA2 = π^2 / 6
 const ZETA3 = 1.2020569031595942
 const ZETA4 = π^4 / 90

@@ -433,3 +433,16 @@ fn condensates_levels_and_sites_landmarks() {
         (hubbard::lobe(&[2f64.sqrt() - 1.0], 1).unwrap()[0] - (3.0 - 8f64.sqrt())).abs() < 1e-15
     );
 }
+
+#[test]
+fn slab_sound_and_filtered_velocity() {
+    use qmkit_core::condensate::{slab_mode, AxialProfile};
+    use qmkit_core::feedback::filtered_moments;
+    let a = slab_mode(2.0, 2.0, 1.0, -1.0, AxialProfile::Periodic, 1.0, 1.0).unwrap();
+    let b = slab_mode(1.0, 1.0, 1.0, 1.0, AxialProfile::Periodic, 1.0, 1.0).unwrap();
+    assert_eq!(a.omega, b.omega);
+    let q = filtered_moments(a.omega, 0.5, 3.0, 0.2, 1.0).unwrap();
+    assert!((q.total / q.inferred - 1.6).abs() < 1e-14);
+    assert!(slab_mode(0.0, 1.0, 1.0, 0.0, AxialProfile::Sine, 1.0, 1.0).is_err());
+    assert!(filtered_moments(a.omega, 0.5, f64::INFINITY, 1.0, 1.0).is_err());
+}

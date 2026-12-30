@@ -37,8 +37,8 @@ const OP = {
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
-  grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500, fermi: 510, perturb: 520, cooling: 530, field: 540,
+  grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, slabMode: 351, teleport: 360, bragg: 370,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, filteredMoments: 491, fluid: 500, fermi: 510, perturb: 520, cooling: 530, field: 540,
 };
 
 function cplx(c) {
@@ -979,6 +979,11 @@ export function load(bytes) {
     }
   }
   const condensate = Object.freeze({
+    slabMode({ height, coupling, density, k, profile = "periodic", m = 1, hbar = 1 }) {
+      if (![height, coupling, density, k, m, hbar].every(Number.isFinite)) throw new RangeError("slabMode needs finite numbers");
+      const [overlap, planar, mu, speed, omega] = call(OP.slabMode, height, coupling, density, k, ["periodic", "sine"].indexOf(profile), m, hbar);
+      return { overlap, planar, mu, speed, omega };
+    },
     trap: (opts) => new Trap(opts),
     polylog: (order, z) => scalarOrArray(z, call(OP.condensate, 0, order, xs(z))),
   });
@@ -1197,7 +1202,14 @@ export function load(bytes) {
       };
     }
   }
-  const feedback = Object.freeze({ oscillator: (opts) => new WatchedOscillator(opts) });
+  const feedback = Object.freeze({
+    oscillator: (opts) => new WatchedOscillator(opts),
+    filteredMoments({ omega, gain, bandwidth, noise, m = 1 }) {
+      if (![omega, gain, bandwidth, noise, m].every(Number.isFinite)) throw new RangeError("filteredMoments needs finite numbers");
+      const [xx, xv, xz, vv, vz, zz, potential, kinetic, total, inferred] = call(OP.filteredMoments, omega, gain, bandwidth, noise, m);
+      return { xx, xv, xz, vv, vz, zz, potential, kinetic, total, inferred };
+    },
+  });
 
   // --- a flat quantum fluid ---
   const spots = (vortices) => [vortices.length, vortices.map(({ x, y, sign }) => [number("x", x), number("y", y), number("sign", sign)])];

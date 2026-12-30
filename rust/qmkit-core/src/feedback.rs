@@ -311,3 +311,71 @@ impl Control {
         -self.gain * p - self.m * self.stiffness * x
     }
 }
+
+/// Stationary second moments of displacement, velocity and filter output, and mean energies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FilteredMoments {
+    pub xx: f64,
+    pub xv: f64,
+    pub xz: f64,
+    pub vv: f64,
+    pub vz: f64,
+    pub zz: f64,
+    pub potential: f64,
+    pub kinetic: f64,
+    pub total: f64,
+    pub inferred: f64,
+}
+
+/// Feedback acceleration is minus the gain times the derivative of the filtered position.
+/// Only the detector's two-sided white noise drives this classical oscillator.
+pub fn filtered_moments(
+    omega: f64,
+    gain: f64,
+    bandwidth: f64,
+    noise: f64,
+    m: f64,
+) -> Result<FilteredMoments> {
+    positive(&[
+        ("omega", omega),
+        ("gain", gain),
+        ("bandwidth", bandwidth),
+        ("m", m),
+    ])?;
+    from_zero("noise", noise)?;
+    for (name, value) in [
+        ("omega", omega),
+        ("gain", gain),
+        ("bandwidth", bandwidth),
+        ("m", m),
+    ] {
+        number(name, value)?;
+    }
+    let xx = gain * noise / 2.0;
+    let zz = bandwidth * noise / 2.0;
+    let vz = -gain * zz;
+    let spring = omega * (omega * xx);
+    let vv = spring - gain * vz;
+    let inferred = m * spring;
+    let potential = inferred / 2.0;
+    let kinetic = m * vv / 2.0;
+    let total = kinetic + potential;
+    if ![xx, zz, vz, vv, inferred, total]
+        .iter()
+        .all(|x| x.is_finite())
+    {
+        return invalid("filtered_moments result is outside the finite range");
+    }
+    Ok(FilteredMoments {
+        xx,
+        xv: 0.0,
+        xz: 0.0,
+        vv,
+        vz,
+        zz,
+        potential,
+        kinetic,
+        total,
+        inferred,
+    })
+}

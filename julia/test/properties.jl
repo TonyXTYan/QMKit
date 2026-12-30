@@ -1225,3 +1225,13 @@ end
         @test_throws ArgumentError bad()
     end
 end
+
+@testset "Slab sound and filtered feedback" begin
+    uniform = qm.Condensate.slab_mode(height = 2, coupling = 2, density = 1, k = 1)
+    @test uniform.omega == qm.Condensate.slab_mode(height = 1, coupling = 1, density = 1, k = -1).omega
+    @test qm.Condensate.slab_mode(height = 1, coupling = 1, density = 1, k = 0, profile = "sine").planar == 1.5
+    @test_throws ArgumentError qm.Condensate.slab_mode(height = 1, coupling = 1, density = 1, k = 0, profile = "other")
+    r = qm.Feedback.filtered_moments(omega = uniform.omega, gain = 0.5, bandwidth = 3, noise = 0.2)
+    @test r.total / r.inferred ≈ 1.6
+    @test_throws ArgumentError qm.Feedback.filtered_moments(omega = 0, gain = 1, bandwidth = 1, noise = 1)
+end

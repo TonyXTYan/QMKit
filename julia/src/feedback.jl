@@ -3,6 +3,25 @@ module Feedback
 
 import ..QMKit: Model, control, energy, floats, follow, force, invalid, step, stepper, thermal, @nonnegative, @positive
 
+"Stationary moments for feedback against the derivative of a noisy, filtered position."
+function filtered_moments(; omega, gain, bandwidth, noise, m = 1)
+    @positive omega gain bandwidth m
+    @nonnegative noise
+    omega, gain, bandwidth, noise, m = floats(omega, gain, bandwidth, noise, m)
+    all(isfinite, (omega, gain, bandwidth, noise, m)) || invalid("filtered_moments needs finite numbers")
+    xx = gain * noise / 2
+    zz = bandwidth * noise / 2
+    vz = -gain * zz
+    spring = omega * (omega * xx)
+    vv = spring - gain * vz
+    inferred = m * spring
+    potential = inferred / 2
+    kinetic = m * vv / 2
+    total = potential + kinetic
+    all(isfinite, (xx, zz, vz, vv, inferred, total)) || invalid("filtered_moments result is outside the finite range")
+    return (; xx, xv = zero(xx), xz = zero(xx), vv, vz, zz, potential, kinetic, total, inferred)
+end
+
 const State = NamedTuple{(:x, :p, :xx, :pp, :xp)}
 
 finite(name, v) = isfinite(v) ? float(v) : invalid("$name must be a finite number, got $v")

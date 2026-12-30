@@ -265,6 +265,8 @@ function evaluate(qm, func, p) {
     const v = perturbed(qm, func.slice(8).replace(/_(re|im)$/, ""), p);
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
   }
+  if (func === "condensate.slab_mode") return qm.condensate.slabMode(p)[p.of];
+  if (func === "feedback.filtered_moments") return qm.feedback.filteredMoments(p)[p.of];
   if (func.startsWith("feedback.")) return watched(qm, func.slice(9), p);
   if (func.startsWith("field.")) return ofField(qm, func.slice(6), p);
   if (func.startsWith("fluid.")) {
@@ -509,6 +511,25 @@ for (const name of wanted) {
     continue;
   }
   loaded[name] = qm;
+
+  test(`${name}: a planar mode and its energy under filtered feedback`, () => {
+    const slab = { height: 2, coupling: 2, density: 1, k: 1 };
+    const mode = qm.condensate.slabMode(slab);
+    assert.equal(mode.speed, 1);
+    assert.equal(mode.omega, qm.condensate.slabMode({ ...slab, height: 1, coupling: 1, k: -1 }).omega);
+    assert.equal(qm.condensate.slabMode({ ...slab, profile: "sine" }).planar, 1.5);
+    assert.equal(qm.condensate.slabMode({ ...slab, k: 0 }).omega, 0);
+    const loop = { omega: mode.omega, gain: 0.5, bandwidth: 3, noise: 0.2 };
+    const r = qm.feedback.filteredMoments(loop);
+    assert.ok(Math.abs(r.total / r.inferred - 1.6) < 1e-14);
+    assert.ok(Object.values(qm.feedback.filteredMoments({ ...loop, noise: 0 })).every((v) => v === 0));
+    for (const bad of [{ height: 0 }, { k: NaN }, { profile: "other" }, { density: -1 }, { coupling: -1 }, { m: Infinity }]) {
+      assert.throws(() => qm.condensate.slabMode({ ...slab, ...bad }), RangeError);
+    }
+    for (const bad of [{ omega: 0 }, { gain: -1 }, { bandwidth: Infinity }, { noise: -1 }, { m: 0 }]) {
+      assert.throws(() => qm.feedback.filteredMoments({ ...loop, ...bad }), RangeError);
+    }
+  });
 
   test(`${name}: oracle (${rows.length} rows)`, () => {
     for (const row of rows) {

@@ -143,3 +143,23 @@ class Trap:
 
 
 trap = Trap
+
+
+def slab_mode(height, coupling, density, k, profile="periodic", m=1.0, hbar=1.0):
+    """Project the contact interaction onto a uniform or frozen sine profile.
+
+    Density counts atoms per unit area. The frequency is angular and k may have either sign.
+    """
+    if profile not in ("periodic", "sine"):
+        raise ValueError("profile must be periodic or sine")
+    positive(height=height, density=density, m=m, hbar=hbar)
+    if not all(map(math.isfinite, (height, coupling, density, k, m, hbar))) or coupling < 0:
+        raise ValueError("slab_mode needs finite inputs and non-negative coupling")
+    overlap = (1.0 if profile == "periodic" else 1.5) / height
+    planar = coupling * overlap
+    mu = density * planar
+    speed = math.sqrt(mu / m)
+    omega = abs(k) * math.hypot(speed, hbar * k / (2 * m))
+    if not all(map(math.isfinite, (overlap, planar, mu, speed, omega))):
+        raise ValueError("slab_mode result is outside the finite range")
+    return dict(overlap=overlap, planar=planar, mu=mu, speed=speed, omega=omega)

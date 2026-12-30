@@ -117,6 +117,7 @@ value["teleport", "intact", p_] := TeleportIntact[p["quality"], p["qubits"]]
 value["teleport", "register", p_] := With[{there = TeleportRegister[p["re"] + I p["im"], p["answers"]]},
   If[p["part"] === "re", Re, Im][there[[p["at"][[1]] + 1]] Conjugate[there[[p["at"][[2]] + 1]]]]]
 value["teleport", "arrow", p_] := letter[p["axis"], TeleportArrows[p["v"], p["quality"]][[p["answer"] + 1]]]
+value["condensate", "slab_mode", p_] := with[CondensateSlabMode, p, {"height", "coupling", "density", "k", "profile", "m", "hbar"}][p["of"]]
 value["condensate", "polylog", p_] := CondensatePolylog[p["order"], p["z"]]
 value["condensate", name_, p_] := With[{trap = with[CondensateTrap, p, {"atoms", "axial", "radial", "a", "m", "hbar"}]}, Switch[name,
   "scales", trap[name, p["flight"]][[p["along"] /. {"axial" -> 1, "radial" -> 2}]],
@@ -179,6 +180,7 @@ value["fluid", "loop", p_] := Module[{watch = gasOf[p]["loop", p["rate"] Exp[-#^
 value["fluid", name_, p_] := gasOf[p][name]
 
 watched[p_] := with[FeedbackOscillator, p, {"strength", "efficiency", "heating", "omega", "m", "hbar"}]
+value["feedback", "filtered_moments", p_] := with[FeedbackFilteredMoments, p, {"omega", "gain", "bandwidth", "noise", "m"}][p["of"]]
 value["feedback", name_ /; StringStartsQ[name, "step"], p_] := With[{out = watched[p]["stepper", p["dt"]]["step", AssociationThread[{"x", "p", "xx", "pp", "xp"}, p["state"]], p["noise"], p["force"]]},
   If[name === "step.record", out["record"], out["state"][p["of"]]]]
 value["feedback", name_, p_] := With[{v = If[StringStartsQ[name, "control"], watched[p]["control", p["gain"], p["stiffness"] /. Null -> Automatic][StringDrop[name, 8]], watched[p][name]]},
