@@ -240,7 +240,7 @@ function looks(t, scene) {
   const go = (i) => ease(t, 10.95 + 0.000005 * i, 11.8 + 0.000005 * i); // JOIN: the dots run together into the source of the next scene
   const out = 1 - ease(t, 11.85, 12.2);
   const [, yaw, pitch] = COURSE(t);
-  const ahead = [sin(yaw), cos(yaw)];
+  const ahead = [-sin(yaw), cos(yaw)]; // away from the eye, as camera() in demos/kit/surface.js has it
   const crowd = ease(log10(max(many, 1)), 1.5, 3.7);
   const shown = [];
   for (let i = 0; i < min(many, dots.length); i++) {
