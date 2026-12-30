@@ -26509,7 +26509,7 @@ function pulses(c, state, columns_, charts) {
   joint(c, state, map);
   lower(c, state, chart);
   const about = ([l, t, w_, h_], left = 2) => [l - left, t - 2, w_ + 6 + left, h_ + 10];
-  Object.assign(places, { map: about(map), chart: about(chart, state.broad ? 2 : 9) });
+  Object.assign(places, { map: about(map), chart: about(chart, 9) });
 }
 /** The atoms and the light, before, entangled and measured. */
 function three(c, state, [x, y, w, h]) {
