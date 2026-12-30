@@ -107,10 +107,15 @@ for(const halo of [null,1e8,1e11,1e13]){
  const radii=Array.from({length:121},(_,k)=>data.rows.at(-1)[0]*Math.max(k,.05)/120);
  const edge=Math.max(dark?.edge??0,data.rows.at(-1)[0]),bad=[];
  for(const r of radii){tested++;const v2=faded(m,r,range,edge);if(v2<=0)bad.push([r,v2]);}
- if(bad.length)nonpositive.push({galaxy,range,stars,halo,bad:bad.length,
+ if(bad.length){
+   const curve=curves(p);
+   const curveGaps=curve.theory.filter(v=>v===null).length;
+   if(curveGaps!==curve.invalidRadii)throw Error('theory gap count disagrees with invalid radii');
+   nonpositive.push({galaxy,range,stars,halo,bad:bad.length,
      example:bad[0],min:Math.min(...bad.map(x=>x[1])),
-     display:speeds(p,[bad[0][0]],halo)[0],
-     curveZeroes:curves(p).theory.filter(v=>v===0).length});
+     compatibilitySpeed:speeds(p,[bad[0][0]],halo)[0],
+     curveGaps});
+ }
 }
 console.log(JSON.stringify({tested,nonpositive}));"""
     out=subprocess.check_output(["node","--input-type=module","-e",code],cwd=ROOT,text=True)
@@ -171,7 +176,7 @@ if __name__=="__main__":
                 assert bad==0
             elif name!="thin Kuzmin":
                 # Record the known failure mode rather than concealing it
-                # behind the production speed's max(v²,0) display clamp.
+                # behind the clipped speed used by this numerical comparison.
                 assert bad>0 and np.all(fine[i][actual[i]<=0]>0)
 
     selectable_presets()
