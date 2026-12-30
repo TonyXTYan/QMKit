@@ -55,6 +55,7 @@ const sent = (n) => (f) => f.record.length >= n;
 const press = (n) => (view) => {
   for (let i = 0; i < n; i++) view.act("send");
 };
+const changed = (a, b) => Object.keys(b).some((name) => a[name] !== b[name]);
 const put = (params) => (view) => view.set(params);
 
 /**
@@ -182,6 +183,7 @@ export function guide(view, { PLAIN, presets }) {
   const ring = make("div", view.main.box, "", "qm-ring");
   ring.hidden = true;
 
+  let [from, log, left] = [null, null, []]; // where the run began, what has been done to it since, and both for each step that has been left
   let [walk, at, was, marked, turns, busy, tight, balls, gap] = ["", 0, null, null, 0, false, false, false, null];
   const now = () => all[walk][at];
   const seen = () => ({ ...view.shown.params, ...view.shown.frame.used });
@@ -198,30 +200,48 @@ export function guide(view, { PLAIN, presets }) {
     if (mine === turns) busy = false;
     show();
   }
-  /** Takes the run to where a step begins, or on to where it ends: from the last start before it, by what the steps from there on ask for, one after the other. */
-  async function begin(goal, end = goal) {
-    const [steps, turn] = [all[walk], ++turns];
-    let from = goal;
-    while (!steps[from].start) from--;
-    const { params, seed } = steps[from].start;
-    view.set(params);
-    view.reset({ seed });
+  /**
+   * Starts a run, and does over what has been done to it: `past` is a list of settings, each with how many pulses had been sent when the next ones were chosen. By the same seed the
+   * readings come out the same.
+   */
+  async function begin(start, past = []) {
+    const turn = ++turns;
+    from = start;
+    log = null;
     busy = true;
-    for (let i = from; i < end; i++) {
+    view.set(start.params);
+    view.reset({ seed: start.seed });
+    for (const { params, sent: by } of past) {
       await view.settled(); // settings and pulses that pile up would go as one, all settings first
       if (turn !== turns) return;
-      steps[i].make?.(view);
+      view.set(params);
+      await view.settled();
+      if (turn !== turns) return;
+      press(by - view.shown.frame.record.length)(view);
     }
     await view.settled();
     if (turn !== turns) return;
+    log = past.slice();
     busy = false;
     show();
   }
+  /** Keeps what has been done to the run, by hand or not, in the form that `begin` takes. */
+  function note() {
+    const by = view.shown.frame.record?.length ?? 0;
+    const last = log.at(-1);
+    if (last && by < last.sent) log = []; // it has been started again
+    if (last && by >= last.sent && !changed(last.params, view.shown.params)) log[log.length - 1] = { params: last.params, sent: by };
+    else {
+      if (last && log.length && last.sent === (log.at(-2)?.sent ?? 0)) log.pop(); // chosen and changed again with no pulse in between
+      log.push({ params: { ...view.shown.params }, sent: by });
+    }
+  }
   function go(to) {
     const forward = to === at + 1;
+    if (forward) left[at] = { from, log: log?.slice() ?? [] };
     at = to;
-    if (!forward) begin(at, at + 1); // back to what was there last, so with its pulse sent
-    else if (now().start) begin(at);
+    if (!forward) begin(left[at].from, left[at].log);
+    else if (now().start) begin(now().start);
     turn(Boolean(now().balls));
     point(true);
     show();
@@ -305,6 +325,7 @@ export function guide(view, { PLAIN, presets }) {
   function show() {
     if (!view.shown) return;
     const [{ frame }, p] = [view.shown, seen()];
+    if (walk && log) note();
     box.classList.toggle("going", Boolean(walk));
     row.hidden = !walk;
     if (walk) {
@@ -338,7 +359,7 @@ export function guide(view, { PLAIN, presets }) {
     if (first) was = view.params;
     walk = pick.value;
     at = 0;
-    begin(0);
+    begin(now().start);
     turn(Boolean(now().balls));
     point(true);
     show();

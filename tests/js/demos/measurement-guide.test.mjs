@@ -97,6 +97,47 @@ for (const [name, steps] of Object.entries(all)) {
   });
 }
 
+test("Back shows a step as a hand left it, with its settings and its readings", async () => {
+  await open();
+  const readings = () => view.shown.frame.record.map(({ reading }) => reading);
+  const send = async (n) => {
+    for (let i = 0; i < n; i++) await press("Send a pulse", ".demo");
+  };
+  const set = async (params) => {
+    view.set(params);
+    await calm();
+  };
+  await pick("select.walks", "How strong should a pulse be?");
+  await press("Next");
+  await set({ phase: 0.0045 });
+  await set({ phase: 0.004 });
+  await press("Next");
+  await send(2);
+  await set({ phase: 0.02, panel: "widths" });
+  await send(3);
+  await set({ phase: 0.03 });
+  const [five, ends] = [readings(), view.shown.frame.record.at(-1).spread];
+  await press("Next"); // fresh atoms
+  assert.equal(readings().length, 0);
+  await press("Back");
+  assert.deepEqual(readings(), five, "two pulses of one strength and three of another");
+  assert.equal(view.shown.frame.record.at(-1).spread, ends);
+  assert.equal(view.params.phase, 0.03);
+  assert.equal(view.params.panel, "widths");
+  await press("Back");
+  assert.equal(view.params.phase, 0.004, "the strength that was chosen, not the one that is asked for");
+  assert.equal(readings().length, 0);
+  // Started again by hand, only what came after that counts
+  await press("Next");
+  await send(4);
+  await press("Start again", ".demo");
+  await send(1);
+  const one = readings();
+  await press("Next");
+  await press("Back");
+  assert.deepEqual(readings(), one);
+});
+
 test("on a phone the setting that a step points at stands among its words, and goes back to its place", async () => {
   await open();
   const wide = globalThis.matchMedia;
