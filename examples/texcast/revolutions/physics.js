@@ -6,8 +6,11 @@
 import * as qm from "../../../js/qmkit.js";
 import { representation } from "../../../js/gauge.js";
 import { randomFrom } from "../../../demos/kit/run.js";
+export { randomFrom };
 import { BELL, BellRun, DoubleSlit, SCREEN, SLITS, sampleRow } from "../../../demos/parts/sim.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
+import { alone, blurred } from "../../../demos/parts/teleport-cat.js";
+import { FastSteps } from "./fast-steps.js";
 import { N as POINTS, Phases, SIZE as BOWL, at as pointAt } from "../../../demos/parts/phase-field.js";
 
 const { PI, abs, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Math;
@@ -15,8 +18,13 @@ const { PI, abs, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Mat
 // --- 1. a wave meets two slits, and lands as dots -----------------------------------------------------------------------------------------
 /** The double-slit lab's own wave, for one flight, and dots drawn from what its screen absorbs. */
 export class Slits {
-  constructor({ dots = 3600, seed = 3 } = {}) {
-    this.scene = new DoubleSlit({ k: (2 * PI) / 1.9, separation: 8, width: 1.4, steps: 2 });
+  /** `rows` are the passes in Rust, from rowsFrom() of js/fluid-rust.js, and `known` is what `pack` gave for another one like it, in another thread. */
+  constructor({ dots = 3600, seed = 3, wavelength = 1.9, separation = 8, rows = null, known = null } = {}) {
+    this.scene = new DoubleSlit({ k: (2 * PI) / wavelength, separation, width: 1.4, steps: 2 });
+    if (rows) {
+      const { grid, V, dt, mask } = this.scene;
+      this.scene.stepper = new FastSteps({ grid, V, dt, mask }, rows);
+    }
     this.beats = 150;
     this.stride = Math.ceil(this.scene.tEnd / this.scene.dt / this.beats);
     this.count = dots;
@@ -26,6 +34,12 @@ export class Slits {
     // Only what stands before the screen is drawn.
     const inside = (list, a, b) => [list.findIndex((v) => v >= a), list.findLastIndex((v) => v <= b) + 1];
     this.cut = [...inside(grid.x, -24, SLITS.screen), ...inside(grid.y, -SCREEN.reach, SCREEN.reach)];
+    if (known) Object.assign(this, known);
+  }
+  /** What the flight gave, to be handed to another thread. */
+  pack() {
+    const { shots, dots, curve, early } = this.fly();
+    return { shots, dots, curve, early };
   }
   #keep() {
     const { scene: { grid, psi, peak }, cut: [a, b, c, d] } = this;
@@ -79,39 +93,19 @@ export class Slits {
   }
 }
 
-// --- 2. two still rings, and what they make together ---------------------------------------------------------------------------------------------
-const ATOM = qm.hydrogen();
-/** The two states of hydrogen, both of the kind whose cloud is a ring that lies flat: |3,2,2⟩ and |4,3,3⟩. */
-export const RINGS = [[3, 2, 2], [4, 3, 3]];
-export const ENERGIES = RINGS.map(([n]) => ATOM.energy(n));
-/** How often a second of atomic time the sum goes round: its two parts beat, and their m differ by one. */
-export const BEAT = (ENERGIES[1] - ENERGIES[0]) / (RINGS[1][2] - RINGS[0][2]);
-export const REACH = 34; // Bohr radii from the middle, half a side of what is drawn
-/** ψ of each on the plane z = 0, `n` by `n` points, with the largest value of either as 1. */
-export function rings(n) {
-  const x = Float64Array.from({ length: n * n }, (_, q) => ((floor(q / n) + 0.5) / n - 0.5) * 2 * REACH);
-  const y = Float64Array.from({ length: n * n }, (_, q) => (((q % n) + 0.5) / n - 0.5) * 2 * REACH);
-  const all = RINGS.map((state) => ATOM.psi(state, x, y, new Float64Array(n * n)));
-  const most = max(...all.map(({ re, im }) => re.reduce((m, v, q) => max(m, hypot(v, im[q])), 0)));
-  return all.map(({ re, im }) => ({ re: re.map((v) => v / most), im: im.map((v) => v / most) }));
-}
-
-// --- 3. the same state 45 times over, each measured once -----------------------------------------------------------------------------------------
-/** What each copy is found to be, 0 or 1, by Born's rule for (|3⟩ + |4⟩)/√2. */
-export function outcomes(count, seed = 1) {
-  const random = randomFrom(seed);
-  const share = 1 / 2; // |⟨3|ψ⟩|²
-  return Array.from({ length: count }, () => (random() < share ? 0 : 1));
-}
+// --- 2. a cat made of the states of hydrogen, and 3. where its electron is found ----------------------------------------------------------------------
+export { BOX, HydrogenCat } from "./hydrogen-cat.js";
+export const LOOKS = 30000;
 
 // --- 4. a Bell test ----------------------------------------------------------------------------------------------------------------------------------
 /** The Bell lab's own run of 10,000 pairs at the best angles: its S as they are counted, and the first few pairs one by one. */
-export function bellTest({ pairs = 10000, seed = 5, shown = 24 } = {}) {
-  const run = new BellRun({}, { random: randomFrom(seed) });
+export function bellTest({ pairs = 10000, seed = 5, shown = 24, quality = 1, turn = 0 } = {}) {
+  const angles = BELL.best.map((v, i) => (i < 2 ? v : v + turn)); // `turn` is by how much the second side's two directions are out
+  const run = new BellRun({ angles, visibility: quality }, { random: randomFrom(seed) });
   const first = Array.from({ length: shown }, () => run.fire(1));
   run.fire(pairs - shown);
   const { S, sigmaS, history } = run.frame();
-  return { history: [...history, [pairs, S, sigmaS]], first, S, sigmaS, angles: BELL.best, local: BELL.local, quantum: BELL.quantum };
+  return { history: [...history, [pairs, S, sigmaS]], first, S, sigmaS, angles, local: BELL.local, quantum: BELL.quantum };
 }
 
 // --- 5. a field, and two ripples in it ----------------------------------------------------------------------------------------------------------------
@@ -192,7 +186,12 @@ export class Field {
 // --- 6. a phase of its own at each place, and the field that makes up for it ---------------------------------------------------------------------------------------
 /** The Symmetry lab's electron in a bowl, and the angles χ by which a copy's phases are turned. */
 export class Electron {
-  constructor({ seconds = 9, twist = 1.9 } = {}) {
+  /** `known` is what `pack` gave for another one like it, in another thread. */
+  constructor({ seconds = 9, twist = 1.9, known = null } = {}) {
+    if (known) {
+      Object.assign(this, known);
+      return;
+    }
     const run = new Phases({ chapter: "local", photon: "on", swirl: 0, twist, throw: 1 });
     this.every = 1 / 30;
     this.shots = [];
@@ -205,6 +204,9 @@ export class Electron {
     this.apart = run.measure().apart; // how much of |ψ|² the copy has elsewhere, after all that time
     this.n = POINTS;
     this.half = BOWL;
+  }
+  pack() {
+    return { ...this };
   }
   /** ψ with its phases turned by `share` of χ. Rows are x, as elsewhere here, and the lab's are y. */
   at(t, share) {
@@ -234,73 +236,63 @@ export class Electron {
 /** How many fields a symmetry calls for: as many as its group has directions. */
 export const FIELDS = [["U(1)", 1], ...["SU(2)", "SU(3)"].map((name) => [name, Number(representation(name, "adj").dim)])];
 
-// --- 7. a Fourier transform on 12 qubits, which finds a cat ----------------------------------------------------------------------------------------------------------------
+// --- 7. a cat of 12 qubits, teleported back and forth ----------------------------------------------------------------------------------------------------------------
 /**
- * The cat of the Teleportation lab, a state of 12 qubits with an amplitude for each of 64 by 64 pixels, comes out of a quantum Fourier transform. So what goes in is the
- * cat with the transform undone. Six qubits hold a pixel's row and six its column, and each half has a transform of its own: 6 Hadamard gates, 15 turns of a phase that two
- * qubits control, and 3 swaps. Every gate runs as a steady turn, so there is a state at every moment and not only between gates.
+ * The cat of the Teleportation lab, a state of 12 qubits with an amplitude for each of 64 by 64 pixels, goes from one side to the other and back, trip after trip. Each
+ * trip uses up 12 fresh pairs and sends 24 ordinary bits. The sender measures her qubits one after another, each with her half of a pair, so the cat is gone from her side
+ * before the other side has it. The receiver's qubits hold it scrambled until the bits for each have come. `trip` gives the state of each side's qubits by themselves,
+ * for the answers that this run got.
  */
-export class Hidden {
-  constructor(side = 64) {
+export class Trips {
+  constructor({ side = 64, seed = 9 } = {}) {
     const half = Math.log2(side);
     this.side = side;
     this.qubits = 2 * half;
-    /** The gates of one half, one after the other, as [kind, qubit, other qubit, angle]. The other half has the same at the same time. */
-    this.gates = [];
-    for (let q = 0; q < half; q++) {
-      this.gates.push(["H", q]);
-      for (let p = q + 1; p < half; p++) this.gates.push(["phase", q, p, PI / 2 ** (p - q)]);
-    }
-    this.turns = this.gates.length;
-    for (let q = 0; q < half >> 1; q++) this.gates.push(["swap", q, half - 1 - q]);
     this.cat = cat(side);
-    // Back from the cat to what went in, and then forwards, with the state before every gate
-    let state = copy(this.cat);
-    for (const gate of this.gates.toReversed()) this.#turn(state, gate, -1);
-    this.before = [];
-    for (const gate of this.gates) {
-      this.before.push(copy(state));
-      this.#turn(state, gate, 1);
-    }
-    this.before.push(state);
+    this.order = Array.from({ length: 2 * half }, (_, k) => (k % 2 ? 2 : 1) * half - 1 - (k >> 1)); // the finest stripes first, as in the lab
+    this.random = randomFrom(seed);
+    this.answers = [];
+    this.made = new Map();
   }
-  /** Does the share `s` of a gate to both halves. H and swap have the eigenvalues 1 and −1, so their share is e^{iπs/2} (cos(πs/2) − i sin(πs/2) G). */
-  #turn({ re, im }, [kind, q, p, angle], s) {
-    const half = this.qubits / 2;
-    const [c, d] = [cos((PI * s) / 2), sin((PI * s) / 2)];
-    const [pr, pi] = [c * c, c * d]; // e^{iπs/2} cos(πs/2)
-    const [mr, mi] = [d * d, -c * d]; // −i e^{iπs/2} sin(πs/2)
-    const mixed = (i, j, h) => {
-      const [a, b, e, f] = [re[i], im[i], re[j], im[j]];
-      // G is H, or the X that swaps two amplitudes
-      const [ga, gb, ge, gf] = h ? [(a + e) * Math.SQRT1_2, (b + f) * Math.SQRT1_2, (a - e) * Math.SQRT1_2, (b - f) * Math.SQRT1_2] : [e, f, a, b];
-      re[i] = pr * a - pi * b + mr * ga - mi * gb;
-      im[i] = pr * b + pi * a + mr * gb + mi * ga;
-      re[j] = pr * e - pi * f + mr * ge - mi * gf;
-      im[j] = pr * f + pi * e + mr * gf + mi * ge;
+  /** What the sender's measurements gave on a trip, two bits for each qubit. Each of the four is equally likely, whatever is sent. */
+  bits(trip) {
+    while (this.answers.length <= trip) this.answers.push(Array.from({ length: this.qubits }, () => floor(4 * this.random())));
+    return this.answers[trip];
+  }
+  #mask(count) {
+    return this.order.slice(0, count).reduce((all, q) => all | (1 << (this.qubits - 1 - q)), 0);
+  }
+  /**
+   * The two sides once `measured` qubits are gone from the sender and the bits of `told` have come. `quality` is that of each pair, as in the lab, and with `cut` no bits ever
+   * arrive, so that what is sent on is as scrambled as it came. Each side is { p, re, im }: the chance of each pixel, and the wave that is part of it.
+   */
+  trip(trip, measured, told, { quality = 1, cut = false } = {}) {
+    const { qubits, order } = this;
+    const answers = this.bits(trip);
+    // Two scrambles in a row are one, since half a turn about x and one about z make one about y
+    const before = Array(qubits).fill(0);
+    if (cut) for (let i = 0; i < trip; i++) this.bits(i).forEach((a, q) => (before[q] ^= a));
+    const now = Array(qubits).fill(0);
+    order.slice(0, measured).forEach((q, k) => (now[q] = before[q] ^ (cut || k >= told ? answers[q] : 0)));
+    return {
+      from: this.#holds(((1 << qubits) - 1) & ~this.#mask(measured), before, quality ** trip),
+      to: this.#holds(this.#mask(measured), now, quality ** (trip + 1)),
     };
-    for (const start of [0, half]) {
-      const one = 1 << (this.qubits - 1 - start - q);
-      const two = p === undefined ? 0 : 1 << (this.qubits - 1 - start - p);
-      for (let i = 0; i < re.length; i++) {
-        if (kind === "H") {
-          if (!(i & one)) mixed(i, i | one, true);
-        } else if (kind === "swap") {
-          if (i & one && !(i & two)) mixed(i, i ^ one ^ two, false);
-        } else if (i & one && i & two) {
-          const [x, y] = [cos(s * angle), sin(s * angle)];
-          [re[i], im[i]] = [re[i] * x - im[i] * y, re[i] * y + im[i] * x];
-        }
-      }
-    }
   }
-  /** The state once `done` gates of each half are through. A share of a gate is a share of its turn. */
-  at(done) {
-    const k = min(max(floor(done), 0), this.gates.length);
-    if (k === this.gates.length || done <= k) return this.before[k];
-    const state = copy(this.before[k]);
-    this.#turn(state, this.gates[k], done - k);
-    return state;
+  #holds(held, answers, quality) {
+    const mine = answers.map((a, q) => (held & (1 << (this.qubits - 1 - q)) ? a : 0));
+    const key = [held, mine.join(""), quality].join();
+    if (this.made.has(key)) return this.made.get(key);
+    const one = alone(this.cat, held);
+    const count = held.toString(2).replaceAll("0", "").length;
+    const by = held ? sqrt(qm.teleport.intact(quality, count)) : 0;
+    const wave = qm.teleport.register({ re: one.re.map((v) => by * v), im: one.im.map((v) => by * v) }, mine);
+    // A phase of the whole is no part of the state, and is taken off so that a colour is as it was or the opposite
+    for (let y = mine.filter((a) => a === 3).length % 4; y > 0; y--) [wave.re, wave.im] = [wave.im.map((v) => -v), wave.re];
+    const root = qm.teleport.register({ re: blurred(one.p, held, quality).map(sqrt), im: new Float64Array(one.p.length) }, mine);
+    const out = { re: wave.re, im: wave.im, p: root.re.map((v, i) => v * v + root.im[i] ** 2) };
+    if (this.made.size > 200) this.made.clear();
+    this.made.set(key, out);
+    return out;
   }
 }
-const copy = ({ re, im }) => ({ re: Float64Array.from(re), im: Float64Array.from(im) });
