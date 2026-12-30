@@ -26508,8 +26508,8 @@ function pulses(c, state, columns_, charts) {
   const [map, chart] = state.broad ? [[a, b, cw, ch * 0.6], [a, b + ch * 0.6 + 4, cw, ch * 0.4 - 4]] : [[a, b, cw * 0.56, ch], [a + cw * 0.56 + lead, b, cw * 0.44 - lead, ch]];
   joint(c, state, map);
   lower(c, state, chart);
-  const about = ([l, t, w_, h_]) => [l - 2, t - 2, w_ + 8, h_ + 10];
-  Object.assign(places, { map: about(map), chart: about(chart) });
+  const about = ([l, t, w_, h_], left = 2) => [l - left, t - 2, w_ + 6 + left, h_ + 10];
+  Object.assign(places, { map: about(map), chart: about(chart, state.broad ? 2 : 9) });
 }
 /** The atoms and the light, before, entangled and measured. */
 function three(c, state, [x, y, w, h]) {
@@ -26690,7 +26690,7 @@ function joint(c, state, [x, y, w, h]) {
   const { state: blue, reading } = inks(theme);
   const { value, law } = names(p);
   const small = w < 260;
-  const [l, r, t, b] = small ? [3.1 * size, 2.6 * size, 3.1 * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
+  const [l, r, t, b] = small ? [3.1 * size, 2.6 * size, (keep.half ? 6 : 3.1) * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
   const main = [x + l, y + t, w - l - r, h - t - b];
   const { low, high, from, to } = f.window;
   const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
@@ -27351,6 +27351,7 @@ const STYLE = `
   /* The words lie along the bottom, with the setting that a step points at among them, and the picture has all that is left. Only the words scroll. */
   .qm-now.going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: 40svh; display: flex; flex-direction: column; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
   .qm-now.going > * { flex: none; }
+  .qm-now.going > .step { padding-right: 116px; }
   .qm-now.going > .words { flex: 0 1 auto; min-height: 2.8em; overflow-y: auto; }
   .qm-now.going > .row { margin-top: auto; }
   .qm-now.going > .qm-at { margin: 4px; }
@@ -27393,6 +27394,7 @@ function guide(view, { PLAIN, presets }) {
   button("Leave", () => leave());
   const half = button("", () => turn(!balls));
   half.className = "half";
+  half.hidden = true;
   box.append(half);
   // The sentence on what goes on stands here on this page, and not under everything else.
   const story = form.closest(".beside")?.querySelectorAll(".words p")[view.demo.words.indexOf(STORY)] ?? make("p");

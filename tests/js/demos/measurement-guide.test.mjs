@@ -104,6 +104,7 @@ test("on a phone the setting that a step points at stands among its words, and g
   const before = order();
   globalThis.matchMedia = (query) => ({ matches: query.includes("max-width: 999.98px") });
   try {
+    assert.equal($(".qm-now").querySelector(".half").hidden, true, "without a walkthrough the whole picture shows");
     for (const [name, steps] of Object.entries(all)) {
       await pick("select.walks", name);
       for (const [i, step] of steps.entries()) {

@@ -130,6 +130,7 @@ const STYLE = `
   /* The words lie along the bottom, with the setting that a step points at among them, and the picture has all that is left. Only the words scroll. */
   .qm-now.going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: 40svh; display: flex; flex-direction: column; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
   .qm-now.going > * { flex: none; }
+  .qm-now.going > .step { padding-right: 116px; }
   .qm-now.going > .words { flex: 0 1 auto; min-height: 2.8em; overflow-y: auto; }
   .qm-now.going > .row { margin-top: auto; }
   .qm-now.going > .qm-at { margin: 4px; }
@@ -172,6 +173,7 @@ export function guide(view, { PLAIN, presets }) {
   button("Leave", () => leave());
   const half = button("", () => turn(!balls));
   half.className = "half";
+  half.hidden = true;
   box.append(half);
   // The sentence on what goes on stands here on this page, and not under everything else.
   const story = form.closest(".beside")?.querySelectorAll(".words p")[view.demo.words.indexOf(STORY)] ?? make("p");
