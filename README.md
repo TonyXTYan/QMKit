@@ -137,7 +137,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only) | a branch and not a folder: the thumbnails, and the results of long runs, so far flux tubes in lattice QCD |
 | `xr/` | the WebXR scenes, with what they share in `xr/kit/` |
 | `dist/` | the library and the labs as plain scripts for other projects, written by `tools/bundle.mjs` |
-| `examples/texcast/` | three labs on TeXCast slides |
+| `examples/texcast/` | three labs on TeXCast slides, and [the film of the front page](examples/texcast/revolutions/README.md) |
 | `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/`, and into Markdown for programs. `docs/notes/` has the design and plans, which are not pages |
 | `tests/` | one Python suite and one JavaScript suite (`library.test.mjs`), each run against both of its implementations. `tests/js/demos/` has a file for each lab, the rest of `tests/js/` what all labs share and the site |
 | `lean/` | Lean proofs about the algorithms, with [a list of what is proved about each function](lean/coverage.md), and a check that the code computes what they prove |

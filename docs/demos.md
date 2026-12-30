@@ -205,6 +205,8 @@ and has a slider. TeXCast's own tool builds it, as a PDF and as a page:
 path/to/texcast/tools/texcast -m slides -H examples/texcast/qmkit-slides.tex
 ```
 
+[`examples/texcast/revolutions/`](../examples/texcast/revolutions/README.md) goes further: a component of its own that calls the library and the physics of several labs, and a deck that TeXCast turns into the film on the front page.
+
 ## Writing a lab
 
 A file in `demos/`, called by the lab's name, that ends in `export default define({ … })`, and a line for it in each list in `demos/all.js`. Its card in the grid and its

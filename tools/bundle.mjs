@@ -3,6 +3,7 @@
 //
 //     node tools/bundle.mjs            writes dist/qmkit-demos.js and dist/qmkit.js
 //     node tools/bundle.mjs --check    fails if they are not what it would write
+//     node tools/bundle.mjs --one examples/texcast/revolutions/film.js to.js    makes one from another module, as for a deck's own component
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
@@ -95,6 +96,17 @@ function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
   const last = [entry, ...also].map((f) => `...m_${f.replace(/\W/g, "_")}`).join(", ");
   const code = `"use strict";\n${order.join("\n\n")}\n\nreturn { ${last} };`;
   return `// ${note}\n// Made by tools/bundle.mjs from ${entry}. Change that, not this.\n//\n${LICENCE}\n(function () {\nconst BUNDLE = function QMKitBundle() {\nconst BUNDLE = QMKitBundle;\n${code}\n};\nglobalThis.${name} = BUNDLE();\n})();\n`;
+}
+
+const one = process.argv.indexOf("--one");
+if (one > 0) {
+  const [entry, to] = process.argv.slice(one + 1);
+  if (!entry || !to) throw new Error("say which module and where to: --one examples/texcast/revolutions/film.js to.js");
+  const text = bundle(relative(root, resolve(entry)), "QMKitPart", "A part of QMKit as one plain script.", { swap: { "demos/kit/where.js": WHERE.replace(/^import.*$/gm, "").replace(/=> (glue|card)/g, "=> null") } });
+  mkdirSync(dirname(resolve(to)), { recursive: true });
+  writeFileSync(resolve(to), text);
+  console.log(`${to}: ${(text.length / 1024).toFixed(0)} KB`);
+  process.exit(0);
 }
 
 const made = {
