@@ -205,6 +205,7 @@ import QMKitChecks.Shapes
 import QMKitChecks.Shor
 import QMKitChecks.ShorRegister
 import QMKitChecks.Signs
+import QMKitChecks.SlabMode
 import QMKitChecks.SlitExist
 import QMKitChecks.SlitPaths
 import QMKitChecks.SmallWaves
