@@ -47,6 +47,7 @@ import perturbation from "./perturbation.js";
 import polarisers from "./polarisers.js";
 import pool from "./pool.js";
 import quantumFluid from "./quantum-fluid.js";
+import slabSound from "./slab-sound.js";
 import quantumField from "./quantum-field.js";
 import qubitDecoherence from "./qubit-decoherence.js";
 import referenceFrames from "./reference-frames.js";
@@ -75,7 +76,7 @@ export const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, decoherence, quantumField, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, polarisers, epr, bell, eraser, ghost, spdc, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, quantumMeasurement, sternGerlach, squeezing, teleportation, noether, symmetry,
+  hanburyBrownTwiss, condensate, fermiSea, calmCondensate, feedbackCooling, slabSound, quantumMeasurement, sternGerlach, squeezing, teleportation, noether, symmetry,
   sandbox, laser, laserAmplifier, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, coolingArcade, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool, gateNoughts,
   densityMatrix, numberStates,
   quantumFluid, scars, standardModel,

@@ -55,6 +55,7 @@ const own = {
   perturbation: ["perturbation/", "Perturbation theory"],
   "density-matrix": ["small-systems/#one-part-of-a-state", "One part of a state"],
   "number-states": ["quanta/#light-in-a-mode", "Light in a mode"],
+  "slab-sound": ["slab-sound/", "Sound in a flat condensate"],
   "quantum-fluid": ["quantum-fluid/", "A quantum fluid under control"],
   "quantum-field": ["quantum-field/", "A quantum field"],
   "standard-model": ["standard-model/", "Standard Model Feynman diagrams"],
