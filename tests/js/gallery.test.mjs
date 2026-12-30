@@ -22,7 +22,7 @@ import { ahead } from "../../tools/ahead.mjs";
 import { COURSES } from "../../tools/courses.mjs";
 import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, reading, recorded } from "../../tools/pages.mjs";
 import { proofs } from "../../tools/proofs.mjs";
-import { known } from "../../tools/pages/parts.mjs";
+import { about, known } from "../../tools/pages/parts.mjs";
 import { changed } from "../../tools/pages/take.mjs";
 import { fresh } from "../../tools/fresh.mjs";
 import { stripComments } from "../../tools/strip_comments.mjs";
@@ -506,6 +506,7 @@ test("the grid has a part for each area of physics that has a demo, and a demo t
   const names = [...CARDS, ...XR.scenes.map((d) => `xr/${d.name}`)];
   assert.deepEqual(names.filter((name) => !known("QMKit").includes(name)), [], "every lab has its area, level and tags: kit.json");
   assert.deepEqual(known("QMKit").filter((name) => !names.includes(name)), [], "and nothing is listed that isn't there");
+  for (const [name, title] of [...[...demos, ...PAGES].map((d) => [d.name, d.title]), ...XR.scenes.map((d) => [`xr/${d.name}`, d.title])]) assert.equal(about("QMKit", name).title, title, "a lab has the same title in kit.json as in its own code");
 });
 
 test("a course's link finds its labs, and nothing on the page speaks of it", () => {
