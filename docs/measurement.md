@@ -143,7 +143,7 @@ A coherent state has $`\Delta J_z = \Delta J_y = \sqrt N/2`$, with the mean spin
 (\Delta J_z)^2 = \frac{N/4}{1 + N\alpha^2\varphi^2}, \qquad (\Delta J_y)^2 = \frac N4\,\big(1 + N\alpha^2\varphi^2\big), \qquad \Delta J_z\,\Delta J_y = \frac N4.
 ```
 
-The product is the least that Heisenberg's relation $`\Delta J_z\,\Delta J_y \ge |\langle J_x\rangle|/2`$ allows, so nothing is wasted. With 100 atoms, $`\alpha = 3`$ and $`\varphi = 0.05`$ this gives 2.77 and 9.01. The lab has 2.82 and 8.88 after the reading in its first walkthrough, where the sine already bends a little. Wineland's $`\xi^2 = N(\Delta J_z)^2/|\langle\mathbf J\rangle|^2`$, which is 1 for separate atoms, is 0.32 there. With $`\varphi = 0.4`$ the kick goes round the ball, the mean spin shrinks to less than half, and $`\xi^2`$ is 4.4: such a pulse tells more and squeezes nothing.
+The product is then the least that Heisenberg's relation $`\Delta J_z\,\Delta J_y \ge |\langle J_x\rangle|/2`$ allows. With 100 atoms, $`\alpha = 3`$ and $`\varphi = 0.05`$ this gives 2.77 and 9.01. The lab has 2.82 and 8.88 after the reading in its first walkthrough, where the sine already bends a little: the product is 25.05, just above the bound of 24.78. Wineland's $`\xi^2 = N(\Delta J_z)^2/|\langle\mathbf J\rangle|^2`$, which is 1 for separate atoms, is 0.32 there. With $`\varphi = 0.4`$ the kick goes round the ball, the mean spin shrinks to less than half, and $`\xi^2`$ is 4.4: such a pulse tells more and squeezes nothing.
 
 ### The error of an estimate, and its correlation
 

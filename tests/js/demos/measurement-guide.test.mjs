@@ -22,7 +22,10 @@ const open = async () => {
   await calm();
 };
 const calm = async () => {
+  let there = false; // on a busy computer the answer to a press can take longer than a few frames
+  view.settled().then(() => (there = true));
   await run(3);
+  await run(2000, () => there);
   await run(200, () => still());
 };
 let last = null;
@@ -45,11 +48,19 @@ const pick = async (selector, value) => {
 const said = () => $(".qm-now").children.filter((e) => !e.hidden && e.tag !== "div").map((e) => e.textContent);
 const all = walkthroughs({});
 
-test("every thing to try has a sentence on what it is there to show, and the page says it with what goes on", async () => {
+test("every thing to try has a sentence on what it is there to show, and the page says it with what goes on", async (t) => {
   assert.deepEqual(Object.keys(ABOUT).sort(), Object.keys(demo.presets).sort());
   await open();
+  // As on a slow computer: the first example is what shows already, so no new frame comes, and its sentence has to be there all the same
+  const real = performance.now;
+  let late = 0;
+  performance.now = () => real.call(performance) + (late += 200);
+  t.after(() => (performance.now = real));
   for (const name of Object.keys(demo.presets)) {
-    await pick("select.presets", name);
+    $("select.presets").value = name;
+    $("select.presets").fire("change");
+    assert.equal(said()[0], ABOUT[name], "at once, before the new picture is there");
+    await calm();
     assert.equal(said()[0], ABOUT[name]);
     assert.equal(said()[1], view.caption, name);
     assert.doesNotMatch(said().join(" "), /undefined|NaN|J₀/, name);

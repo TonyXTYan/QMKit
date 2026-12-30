@@ -486,10 +486,10 @@ for (phase, seed), (reading, *lab_) in zip(asked, found):
     after = start * amplitude(reading, 3 * np.exp(1j * phase * ms)) * turned
     after /= np.linalg.norm(after)
     dz, dy, xi, length = spreads(np.outer(after, after.conj()))
-    said[phase] = (dz, dy, xi)
+    said[phase] = (dz, dy, xi, dz * dy, length / 2)
     near(f"ΔJz after a pulse of {phase} and ΔJy before, entangled and after, against matrices", lab_, [dz, spreads(before)[1], spreads(mixed_)[1], dy], 1e-6)
     near(f"Heisenberg's relation holds after a pulse of {phase}", max(length / 2 - dz * dy, 0), 0, 1e-9)
-near("the guide's ΔJz, ΔJy and ξ² for 0.05", said[0.05], (2.82, 8.88, 0.32), 0.006)
+near("the guide's ΔJz, ΔJy, ξ², product and bound for 0.05", said[0.05], (2.82, 8.88, 0.32, 25.05, 24.78), 0.006)
 near("the guide's ξ² for 0.4", said[0.4][2], 4.4, 0.05)
 near("the formulas for 0.05", [5 / sqrt(1 + 100 * 9 * 0.05**2), 5 * sqrt(1 + 100 * 9 * 0.05**2)], (2.77, 9.01), 0.006)
 
