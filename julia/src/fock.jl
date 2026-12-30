@@ -2,11 +2,24 @@
 module Fock
 
 import LinearAlgebra: I, diagm
-import ..QMKit: invalid, tame, @within
+import ..QMKit: invalid, tame, floats, @within
 import ..Matrix: state
 import ..Spin: MOST, grow
 
 const MODES = 8   # the most fermion modes, which make 256 states
+
+"Symmetrised beat weight for distinct modes, given ⟨Na⟩, ⟨Nb⟩ and ⟨Na Nb⟩."
+function beat_weight(mean_a, mean_b, joint)
+    args = (mean_a, mean_b, joint)
+    all(v -> v isa Real && !(v isa Bool) && isfinite(v) && v >= 0, args) || invalid("the number moments must be finite and non-negative")
+    mean_a, mean_b, joint = floats(args...)
+    (iszero(mean_a) || iszero(mean_b)) && !iszero(joint) && invalid("an empty mode requires a zero joint moment")
+    # Halve small moments together to keep subnormals, large means apart to avoid overflow.
+    weight = max(mean_a, mean_b, joint) < 1 ? (2 * joint + (mean_a + mean_b)) / 2 : joint + (mean_a / 2 + mean_b / 2)
+    isfinite(weight) || invalid("the beat weight is outside the finite range")
+    offset = oftype(weight, 0.25)
+    return (; weight, intensity = weight + offset, offset)
+end
 
 at_least_one(n, name) = isinteger(n) && n >= 1 ? Int(n) : invalid("$name must be a positive whole number, got $n")
 

@@ -26,7 +26,7 @@ def pair():
     return _load("qmkit"), _load("qmkit_rs")
 
 
-@pytest.mark.parametrize("version", [22, 23])
+@pytest.mark.parametrize("version", [22, 23, 24])
 def test_rejects_stale_extension(pair, monkeypatch, version):
     _, rs = pair
     monkeypatch.setattr(rs._qmkit_rs, "ABI_VERSION", version)

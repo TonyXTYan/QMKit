@@ -249,6 +249,9 @@ VerificationTest[{Simplify[LindbladSteady[{{d, w}, {w, -d}}/2, {{{0, Sqrt[g]}, {
 VerificationTest[{CoolingTrap[d, s]["kT"], FullSimplify[CoolingTrap[-Sqrt[1 + 6 s]/2, s]["kT"] - CoolingColdest[s]["kT"], s > 0], CoolingTrap[1, 1]["kT"],
     FullSimplify[-D[CoolingTrap[-d, s, "k" -> 2]["force", {0, 0, 0}, {0, 0, v}][[3]], v] - CoolingTrap[-d, s, "k" -> 2]["damping"] /. v -> 0, d > 0 && s > 0]},
   {-(1 + 6 s + 4 d^2)/(8 d), 0, Infinity, 0}, TestID -> "light that cools, as formulas"]
+VerificationTest[{FockBeatWeight[0, 0, 0], FockBeatWeight[2, 0, 0]["weight"], FockBeatWeight[1/2, 1/2, 1/2]["weight"],
+    FockBeatWeight[1/2, 1/2, 0]["weight"], refused[FockBeatWeight[1, 0, 1]]},
+  {<|"weight" -> 0, "intensity" -> 1/4, "offset" -> 1/4|>, 1, 1, 1/2, True}, TestID -> "the beat between two modes retains their correlation"]
 VerificationTest[Module[{a = FockLower[30], cat, rho, closed = PhaseSpaceCat[1.5, 0, 1], rate = Sqrt[0.4], size = 12, b, h, late},
     cat = Normalize[FockCoherent[1.5, 30]["psi"] + FockCoherent[-1.5, 30]["psi"]];
     rho = First[LindbladEvolve[0 a, {a}, cat, {0.5}]];

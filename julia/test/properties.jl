@@ -804,6 +804,20 @@ end
     end
 end
 
+@testset "the beat of two distinct modes" begin
+    beat = qm.Fock.beat_weight
+    @test beat(0, 0, 0) == (weight = 0, intensity = 0.25, offset = 0.25)
+    @test beat(2, 0, 0).weight == 1
+    @test beat(0.5, 0.5, 0.5).weight == 1
+    @test beat(0.5, 0.5, 0).weight == 0.5
+    for n in (nextfloat(0.0), floatmax(Float64))
+        @test beat(n, n, 0) == (weight = n, intensity = n + 0.25, offset = 0.25)
+    end
+    for args in ((0, 1, 1), (1, 0, 1), (1, 2, -1), (NaN, 1, 1), (1, 1, true), (1e308, 1e308, 1e308))
+        @test_throws ArgumentError beat(args...)
+    end
+end
+
 @testset "number states and a cavity" begin
     a = qm.Fock.lower(5)
     @test a * a' - a' * a ≈ [i == j ? (i == 5 ? -4 : 1) : 0 for i in 1:5, j in 1:5]

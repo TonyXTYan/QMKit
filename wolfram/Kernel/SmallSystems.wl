@@ -229,6 +229,13 @@ member[LindbladMonitor, "step", {"rho", "noise", "drive" -> None}, Module[{p = J
 
 lowering[size_] := If[size == 1, {{0}}, DiagonalMatrix[Sqrt[Range[size - 1]], 1]]
 define[FockLower, {"size"}, "the matrix that takes a quantum away, on the states 0 to size - 1. Its transpose adds one.", (whole[#, 1, "size"]; lowering[#size]) &]
+define[FockBeatWeight, {"mean_a", "mean_b", "joint"}, "the symmetrised beat weight of distinct modes given the two mean occupations and their joint number moment.",
+  wideProducts[Module[{a = #["mean_a"], b = #["mean_b"], j = #["joint"], w},
+    nonnegative[#, "mean_a", "mean_b", "joint"];
+    If[AnyTrue[{a, b, j}, BooleanQ], refuse["the number moments must be real"]];
+    If[TrueQ[(a == 0 || b == 0) && j != 0], refuse["an empty mode requires a zero joint moment"]];
+    w = j + (a + b)/2;
+    <|"weight" -> w, "intensity" -> w + 1/4, "offset" -> 1/4|>] &]]
 define[FockPoisson, {"mean", "n"}, "the chance to count n quanta where there are mean on average.", Module[{mean = #mean},
   nonnegative[#, "mean"];
   over[Function[n, whole[<|"n" -> n|>, 0, "n"]; Which[

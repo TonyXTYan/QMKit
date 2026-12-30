@@ -56,7 +56,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op is added or its meaning or layout changes.
-pub const ABI_VERSION: u32 = 24;
+pub const ABI_VERSION: u32 = 25;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -1920,6 +1920,7 @@ fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
 
 /// what, then: 0 lower(size); 1 mean, n… → poisson at each; 2 alpha re, im, size → lost, then the amplitudes; 3 modes: a count and the
 /// sizes → one matrix after the other; 4 theta, phase, sizes as in 3, psi → lost, then the state; 5 fermions(modes).
+/// 6 mean_a, mean_b, joint → weight, intensity, offset.
 fn fock_op(a: &mut Args) -> Result<Vec<f64>> {
     let cut = |it: fock::Cut| {
         let mut out = vec![it.lost];
@@ -1940,6 +1941,10 @@ fn fock_op(a: &mut Args) -> Result<Vec<f64>> {
         4 => {
             let (theta, phase, sizes) = (a.f()?, a.f()?, a.wholes("sizes")?);
             cut(fock::beam_splitter(&a.numbers()?, &sizes, theta, phase)?)
+        }
+        6 => {
+            let beat = fock::beat_weight(a.f()?, a.f()?, a.f()?)?;
+            vec![beat.weight, beat.intensity, beat.offset]
         }
         _ => each(&fock::fermions(a.whole("modes")?)?),
     })

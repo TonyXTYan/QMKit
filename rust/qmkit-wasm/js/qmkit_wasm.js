@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 24;
+const ABI = 25;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -1332,6 +1332,11 @@ export function load(bytes) {
   // --- number states ---
   const cut = (v) => ({ ...halves(v.slice(1)), lost: v[0] });
   const fock = Object.freeze({
+    beatWeight({ meanA, meanB, joint }) {
+      if (![meanA, meanB, joint].every(Number.isFinite)) throw new RangeError("the number moments must be finite");
+      const [weight, intensity, offset] = call(OP.fock, 6, meanA, meanB, joint);
+      return { weight, intensity, offset };
+    },
     lower: (size) => halves(call(OP.fock, 0, size)),
     poisson: (mean, n) => scalarOrArray(n, call(OP.fock, 1, mean, listed(n))),
     coherent: (alpha, size) => cut(call(OP.fock, 2, cplx(alpha), size)),

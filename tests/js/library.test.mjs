@@ -24,7 +24,7 @@ const impls = {
 };
 const wanted = (process.env.QMKIT_JS ?? "qmkit.js,wasm").split(",");
 
-test("the loader rejects earlier modules before exposing the vortex pair", () => {
+test("the loader rejects earlier modules before exposing the vortex pair and beat weight", () => {
   // (module (func (export "qmkit_abi_version") (result i32) i32.const version))
   const name = new TextEncoder().encode("qmkit_abi_version");
   const previous = (version) => Uint8Array.of(
@@ -34,7 +34,7 @@ test("the loader rejects earlier modules before exposing the vortex pair", () =>
     7, name.length + 4, 1, name.length, ...name, 0, 0,
     10, 6, 1, 4, 0, 65, version, 11,
   );
-  for (const version of [22, 23]) assert.throws(() => load(previous(version)), /ABI 2[23].*does not match this loader/);
+  for (const version of [22, 23, 24]) assert.throws(() => load(previous(version)), /ABI 2[234].*does not match this loader/);
 });
 
 // --- oracle ---------------------------------------------------------------------------------------------------------------
@@ -94,6 +94,7 @@ function small(qm, func, p) {
     return qm.lindblad.trajectory({ H, jumps, psi, times: [8], random: () => p.draws[drawn++] ?? 0 }).clicks[p.click][more];
   }
   if (module === "fock") {
+    if (name === "beat_weight") return qm.fock.beatWeight({ meanA: p.mean_a, meanB: p.mean_b, joint: p.joint })[more];
     if (name === "poisson") return qm.fock.poisson(p.mean, p.n);
     const out = name === "coherent" ? qm.fock.coherent(p.alpha, p.size) : qm.fock.beamSplitter(psi, p);
     return more === "lost" ? out.lost : place(out, name === "coherent" ? p.at : p.at[0] * p.sizes[1] + p.at[1]);
@@ -1478,6 +1479,30 @@ for (const name of wanted) {
     assert.equal(cooling.trap({ detuning: 0.7, saturation: 0.5 }).kT, Infinity);
     for (const bad of [() => cooling.trap({ detuning: -1, saturation: 0 }), () => cooling.trap({ saturation: 1 }), () => cooling.trap({ detuning: -1, saturation: 1, waist: 0 }),
       () => trap.rates([0, 0], [0, 0, 0]), () => trap.force([0, 0, 0], [0, NaN, 0]), () => cooling.coldest({ saturation: -1 })]) assert.throws(bad, RangeError);
+  });
+
+  test(`${name}: the beat of two distinct modes keeps their correlations`, () => {
+    const { fock, matrix } = qm;
+    const beat = (meanA, meanB, joint) => fock.beatWeight({ meanA, meanB, joint });
+    // Leave the top level of each ladder empty for a temporary creation.
+    const [a, b] = fock.modes([4, 4]);
+    const hop = matrix.multiply(matrix.dagger(a), b);
+    const up = matrix.multiply(matrix.dagger(hop), hop);
+    const down = matrix.multiply(hop, matrix.dagger(hop));
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      const index = (4 * i + j) * 17;
+      const p = beat(i, j, i * j);
+      assert.ok(Math.abs(p.weight - (up.re[index] + down.re[index]) / 2) < 1e-14);
+      assert.equal(p.intensity, (i + 0.5) * (j + 0.5));
+    }
+    assert.equal(beat(0.5, 0.5, 0.5).weight, 1);
+    assert.equal(beat(0.5, 0.5, 0).weight, 0.5);
+    for (const n of [Number.MIN_VALUE, Number.MAX_VALUE]) {
+      assert.deepEqual(beat(n, n, 0), { weight: n, intensity: n + 0.25, offset: 0.25 });
+    }
+    for (const bad of [[0, 1, 1], [1, 0, 1], [1, 1, -1], [-1, 1, 0], [NaN, 1, 0], [1, 1, Infinity], [1, true, 1], [1, 1], [1e308, 1e308, 1e308]]) {
+      assert.throws(() => beat(...bad), RangeError);
+    }
   });
 
   test(`${name}: number states, a beam splitter, fermions and an atom in a cavity`, () => {

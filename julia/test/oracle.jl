@@ -40,6 +40,7 @@ function small(family, name, p)
         click = qm.Lindblad.trajectory(H, jumps, state(p["psi"]), [8.0], () -> popfirst!(draws)).clicks[p["click"]+1]
         return name == "click.t" ? click.t : click.jump - 1
     elseif family == "fock"
+        startswith(name, "beat_weight.") && return getproperty(qm.Fock.beat_weight(p["mean_a"], p["mean_b"], p["joint"]), Symbol(name[13:end]))
         name == "poisson" && return qm.Fock.poisson(p["mean"], p["n"])
         beam = startswith(name, "beam")
         out = beam ? qm.Fock.beam_splitter(state(p["psi"]), p["sizes"]; pick(p, :theta, :phase)...) : qm.Fock.coherent(complex(p["alpha"]...), p["size"])

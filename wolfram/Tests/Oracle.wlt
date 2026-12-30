@@ -192,6 +192,7 @@ value["field", name_, p_] := Module[{f = with[FieldScalar, p, {"mass", "c", "hba
   given = Join[Lookup[p, Select[{"phi", "pi", "normals"}, KeyExistsQ[p, #] &]], If[KeyExistsQ[p, "psi"], {vector[p["psi"]]}, {}], {GridPeriodic[p["n"], p["length"], p["center"]]}, If[KeyExistsQ[p, "t"], {p["t"]}, {}]];
   out = f[First[what], Sequence @@ given];
   Which[Not[KeyExistsQ[p, "at"]], out, Length[what] == 1, out[[p["at"] + 1]], StringStartsQ[Last[what], "psi"], part[name, out["psi"][[p["at"] + 1]]], True, out[Last[what]][[p["at"] + 1]]]]
+value["fock", name_ /; StringStartsQ[name, "beat_weight."], p_] := FockBeatWeight[p["mean_a"], p["mean_b"], p["joint"]][StringDrop[name, 12]]
 value["fock", "poisson", p_] := FockPoisson[p["mean"], p["n"]]
 value["fock", name_, p_] := With[{out = If[StringStartsQ[name, "coherent"], FockCoherent[vector[p["alpha"]], p["size"]],
     FockBeamSplitter[vector[p["psi"]], p["sizes"], p["theta"], p["phase"]]]},

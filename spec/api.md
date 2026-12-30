@@ -969,8 +969,20 @@ So a massless field has no particle at rest: what `psi` has at $k = 0$ is lost, 
 | `poisson(mean, n)` | $`e^{-\texttt{mean}}\, \texttt{mean}^n/n!`$, for one `n` or several |
 | `coherent(alpha, size)` | `{psi, lost}`: the amplitudes $`e^{-\lvert\alpha\rvert^2/2}\, \alpha^n/\sqrt{n!}`$ below `size`, not renormalised, and the chance of what lies above. In JavaScript `{ re, im, lost }` |
 | `modes(sizes)` | the matrix of $a$ of each mode, on all of them together |
+| `beat_weight(mean_a, mean_b, joint)` | Symmetrised beat `weight`, mean product of Wigner intensities `intensity` and their `offset` for two distinct bosonic modes |
 | `beam_splitter(psi, sizes, theta, phase=0)` | `{psi, lost}` after $e^{-i\theta(e^{i\varphi}a^\dagger b + e^{-i\varphi}ab^\dagger)}$ on two modes $a$, $b$, of `sizes` states: $a^\dagger \to \cos\theta\cdot a^\dagger - i\cdot e^{-i\varphi}\sin\theta\cdot b^\dagger$ and $b^\dagger \to \cos\theta\cdot b^\dagger - i\cdot e^{i\varphi}\sin\theta\cdot a^\dagger$. $\theta = \pi/4$ splits evenly. Each total number is turned on its own, so what stays below `sizes` is exact; `lost` is the chance of the rest. The two hold at most 400 quanta together |
 | `fermions(modes)` | the matrix of $c$ of each of up to 8 modes with room for one fermion, with the signs that make them anticommute (Jordan and Wigner) |
+
+For `fock.beat_weight`, supply the mean occupations $\langle N_a\rangle$, $\langle N_b\rangle$ and the joint moment $\langle N_a N_b\rangle$.
+All three must be finite and non-negative. An empty mode requires a zero joint moment. The modes commute with each other, but their occupations can be correlated.
+With $B=a^\dagger b$ the `weight` is
+$`\langle B^\dagger B + B B^\dagger\rangle/2 = \langle N_a N_b\rangle + (\langle N_a\rangle + \langle N_b\rangle)/2`$.
+In the convention where the intensity of each mode represents its occupation plus a half, `intensity` gives
+$\langle(N_a+1/2)(N_b+1/2)\rangle$. It exceeds the beat weight by `offset`, always $1/4$, returned separately even if both totals round to the same number.
+
+Equal mixtures of $\lvert0,0\rangle$ with $\lvert1,1\rangle$ and of $\lvert1,0\rangle$ with $\lvert0,1\rangle$ both have mean occupations of a half.
+Their joint moments are $1/2$ and zero, giving beat weights of $1$ and $1/2$ respectively. For a check with `modes`, leave a spare level above the occupied states
+of each ladder for the intermediate creation. JavaScript uses `fock.beatWeight({ meanA, meanB, joint })`, Julia `Fock.beat_weight(mean_a, mean_b, joint)` and Wolfram `FockBeatWeight`.
 
 ## `cavity`
 
