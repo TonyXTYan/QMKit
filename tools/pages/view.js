@@ -8,6 +8,7 @@
   const root = document.documentElement;
   const SAYS = "View: colours and style";
   let menu = null, button = null;
+  let pressed = false; // while a finger or a button is down in the menu nothing in it moves, or the press would land beside what it was meant for
   const GRAPHICS = { auto: "Automatic", lowest: "Lowest", low: "Low", medium: "Medium", high: "High" };
   const now = (name) => name === "graphics" ? window.labGraphics.get() : window.viewChoices?.get(name) ?? (name === "look" ? root.dataset.look : root.dataset.colours);
   // Under the circle, or over it where there is no room below. The menu is a child of the page itself, since a bar may cut off what stands out of it.
@@ -25,6 +26,7 @@
     menu.insertAdjacentHTML("beforeend", `${row(["graphics", "Graphics", lab.levels.map((it) => [it, GRAPHICS[it] ?? it])])}<p class="level" role="status"></p>`);
     const its = menu.querySelector('[data-row="graphics"]');
     const tell = () => {
+      if (pressed) return; // it is told again after the press
       check(); // the choice may come from another tab while the menu is open
       const why = lab.why?.() ?? "";
       its.hidden = Boolean(why) && !its.contains(document.activeElement); // not from under somebody's fingers: it goes when they leave
@@ -37,6 +39,7 @@
   };
   const check = () => { for (const it of menu.querySelectorAll("input")) it.checked = it.value === now(it.name); };
   const show = (on) => {
+    pressed = false;
     if (on) graphics();
     menu.hidden = !on;
     button.setAttribute("aria-expanded", String(on));
@@ -51,6 +54,14 @@
     menu.setAttribute("aria-label", "View");
     menu.innerHTML = ROWS.map(row).join("");
     menu.addEventListener("change", ({ target: { name, value } }) => (name === "graphics" ? window.labGraphics.set(value) : window.viewChoices?.set(name, value)));
+    menu.addEventListener("pointerdown", () => { pressed = true; });
+    for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => {
+      if (pressed) setTimeout(() => { // the click comes after this
+        if (!pressed) return;
+        pressed = false;
+        if (!menu.hidden) menu.tell?.();
+      }, 100);
+    }, true);
     document.body.append(menu);
     for (const type of ["scroll", "resize"]) addEventListener(type, () => { if (!menu.hidden) place(); }, { passive: true });
   };
