@@ -6,6 +6,7 @@
 import * as qm from "../../../js/qmkit.js";
 import { representation } from "../../../js/gauge.js";
 import { randomFrom } from "../../../demos/kit/run.js";
+export { randomFrom };
 import { BELL, BellRun, DoubleSlit, SCREEN, SLITS, sampleRow } from "../../../demos/parts/sim.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
 import { N as POINTS, Phases, SIZE as BOWL, at as pointAt } from "../../../demos/parts/phase-field.js";
@@ -79,30 +80,9 @@ export class Slits {
   }
 }
 
-// --- 2. two still rings, and what they make together ---------------------------------------------------------------------------------------------
-const ATOM = qm.hydrogen();
-/** The two states of hydrogen, both of the kind whose cloud is a ring that lies flat: |3,2,2⟩ and |4,3,3⟩. */
-export const RINGS = [[3, 2, 2], [4, 3, 3]];
-export const ENERGIES = RINGS.map(([n]) => ATOM.energy(n));
-/** How often a second of atomic time the sum goes round: its two parts beat, and their m differ by one. */
-export const BEAT = (ENERGIES[1] - ENERGIES[0]) / (RINGS[1][2] - RINGS[0][2]);
-export const REACH = 34; // Bohr radii from the middle, half a side of what is drawn
-/** ψ of each on the plane z = 0, `n` by `n` points, with the largest value of either as 1. */
-export function rings(n) {
-  const x = Float64Array.from({ length: n * n }, (_, q) => ((floor(q / n) + 0.5) / n - 0.5) * 2 * REACH);
-  const y = Float64Array.from({ length: n * n }, (_, q) => (((q % n) + 0.5) / n - 0.5) * 2 * REACH);
-  const all = RINGS.map((state) => ATOM.psi(state, x, y, new Float64Array(n * n)));
-  const most = max(...all.map(({ re, im }) => re.reduce((m, v, q) => max(m, hypot(v, im[q])), 0)));
-  return all.map(({ re, im }) => ({ re: re.map((v) => v / most), im: im.map((v) => v / most) }));
-}
-
-// --- 3. the same state 45 times over, each measured once -----------------------------------------------------------------------------------------
-/** What each copy is found to be, 0 or 1, by Born's rule for (|3⟩ + |4⟩)/√2. */
-export function outcomes(count, seed = 1) {
-  const random = randomFrom(seed);
-  const share = 1 / 2; // |⟨3|ψ⟩|²
-  return Array.from({ length: count }, () => (random() < share ? 0 : 1));
-}
+// --- 2. a cat made of the states of hydrogen, and 3. where its electron is found ----------------------------------------------------------------------
+export { BOX, HydrogenCat } from "./hydrogen-cat.js";
+export const LOOKS = 30000;
 
 // --- 4. a Bell test ----------------------------------------------------------------------------------------------------------------------------------
 /** The Bell lab's own run of 10,000 pairs at the best angles: its S as they are counted, and the first few pairs one by one. */

@@ -144,6 +144,59 @@ void main() {
   colour = vec4(encode(phaseColour(tint.yz) * lit * tint.a), 1.0);
 }`;
 
+// A cloud in a box: a texel holds ψ. Light goes through it as through fog that is thick where |ψ|² is, and falls on it from one side.
+const CLOUD_V = `#version 300 es
+uniform mat4 view;
+uniform vec3 low;
+uniform vec3 high;
+in vec3 corner;  // of the unit box
+out vec3 world;
+void main() {
+  world = mix(low, high, vec3(corner.xy * 0.5 + 0.5, corner.z));
+  gl_Position = view * vec4(world, 1.0);
+}`;
+const CLOUD_F = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+${GLSL_COLOUR}
+uniform sampler3D cloud;
+uniform vec3 low;
+uniform vec3 high;
+uniform vec3 eye;
+uniform vec3 cell;     // one step of the texture, as a share of it
+uniform float light;
+in vec3 world;
+out vec4 colour;
+vec2 wave(vec3 p) { return texture(cloud, vec3(p.x, p.z, 1.0 - p.y)).rg; } // up in the world is the cat's y, and it looks at us along −y
+float thick(vec3 p) { vec2 z = wave(p); return dot(z, z); }
+void main() {
+  vec3 size = high - low;
+  vec3 ray = normalize(world - eye);
+  // From where it enters the box to this side of it, which is the far one
+  vec3 a = (low - eye) / ray, b = (high - eye) / ray;
+  vec3 first = min(a, b);
+  float from = max(max(first.x, first.y), max(first.z, 0.0)), to = length(world - eye);
+  const float STEP = 0.11;
+  vec3 sun = normalize(vec3(-0.45, -0.75, 0.62));
+  vec3 sum = vec3(0.0);
+  float left = 1.0;
+  int steps = int((to - from) / STEP);
+  for (int i = 0; i < steps && left > 0.02; i++) {
+    vec3 p = (eye + (from + (float(i) + 0.5) * STEP) * ray - low) / size;
+    vec2 z = wave(p);
+    float d = dot(z, z);
+    float fog = 1.0 - exp(-STEP * (0.05 * d + 9.0 * max(d - 0.16, 0.0)));
+    if (fog < 0.002) continue;
+    vec3 e = 1.2 * cell;
+    vec3 slope = vec3(thick(p + vec3(e.x, 0.0, 0.0)) - thick(p - vec3(e.x, 0.0, 0.0)), thick(p + vec3(0.0, e.y, 0.0)) - thick(p - vec3(0.0, e.y, 0.0)), thick(p + vec3(0.0, 0.0, e.z)) - thick(p - vec3(0.0, 0.0, e.z)));
+    vec3 n = -slope / max(length(slope), 1e-4);
+    float lit = 0.30 + 0.85 * max(dot(n, sun), 0.0) + 0.25 * pow(max(dot(n, normalize(sun - ray)), 0.0), 30.0);
+    sum += left * fog * phaseColour(z) * lit;
+    left *= 1.0 - fog;
+  }
+  colour = vec4(encode(sum) * light, (1.0 - left) * light);
+}`;
+
 /** Links a program with its inputs at fixed places. */
 function made(gl, vertex, fragment, ...inputs) {
   const it = program(gl, vertex, fragment, inputs[0]);
@@ -157,6 +210,7 @@ const CUBE = (() => {
   const out = [];
   const side = (normal, a, b, c, d) => [a, b, c, a, c, d].forEach((p) => out.push(...p, ...normal));
   side([0, 0, 1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]);
+  side([0, 0, -1], [-1, 1, 0], [1, 1, 0], [1, -1, 0], [-1, -1, 0]);
   side([0, -1, 0], [-1, -1, 0], [1, -1, 0], [1, -1, 1], [-1, -1, 1]);
   side([0, 1, 0], [1, 1, 0], [-1, 1, 0], [-1, 1, 1], [1, 1, 1]);
   side([-1, 0, 0], [-1, 1, 0], [-1, -1, 0], [-1, -1, 1], [-1, 1, 1]);
@@ -184,6 +238,11 @@ export class Stage {
     this.ground = made(gl, GROUND_V, GROUND_F, "corner");
     this.points = made(gl, POINT_V, POINT_F, "place", "look");
     this.box = made(gl, BOX_V, BOX_F, "corner", "face", "place", "body");
+    this.cloud = made(gl, CLOUD_V, CLOUD_F, "corner");
+    this.fog = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_3D, this.fog);
+    for (const name of ["MIN_FILTER", "MAG_FILTER"]) gl.texParameteri(gl.TEXTURE_3D, gl[`TEXTURE_${name}`], gl.LINEAR);
+    for (const name of ["WRAP_S", "WRAP_T", "WRAP_R"]) gl.texParameteri(gl.TEXTURE_3D, gl[`TEXTURE_${name}`], gl.CLAMP_TO_EDGE);
     const [mx, my] = MESH;
     const corners = new Float32Array(2 * (mx + 1) * (my + 1));
     for (let i = 0, q = 0; i <= mx; i++) for (let j = 0; j <= my; j++) [corners[q++], corners[q++]] = [i / mx, j / my];
@@ -227,9 +286,10 @@ export class Stage {
   }
   /**
    * One picture. `look` is what camera() takes. `sheet` is { nx, ny, data, extent, relief, gain, real, grey, light } with four numbers a point, `points` a list of
-   * [x, y, z, size, r, g, b, a], `boxes` of [x, y, half width, half depth, height, re, im, light], and `glass` the same for walls that one sees through.
+   * [x, y, z, size, r, g, b, a], `boxes` of [x, y, half width, half depth, height, re, im, light], `glass` the same for walls that one sees through, and `cloud`
+   * { n, data, low, high, light } with ψ on n[0] by n[1] by n[2] points of the box between two corners. New data has to be a new array.
    */
-  draw({ look, floor = 1, sheet, points = [], boxes = [], glass = [], paint }) {
+  draw({ look, floor = 1, sheet, cloud = null, points = [], boxes = [], glass = [], paint }) {
     const wide = this.size();
     const { gl, back, c } = this;
     this.view = camera({ ...look, aspect: this.aspect });
@@ -285,6 +345,28 @@ export class Stage {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     crates(glass, 0.16);
+    if (cloud && cloud.light > 0.002) {
+      const at = start(this.cloud);
+      gl.bindTexture(gl.TEXTURE_3D, this.fog);
+      if (this.inFog !== cloud.data) {
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG16F, ...cloud.n, 0, gl.RG, gl.FLOAT, cloud.data);
+        this.inFog = cloud.data;
+      }
+      gl.uniform1i(at("cloud"), 0);
+      gl.uniform3f(at("low"), ...cloud.low);
+      gl.uniform3f(at("high"), ...cloud.high);
+      gl.uniform3f(at("cell"), 1 / cloud.n[0], 1 / cloud.n[2], 1 / cloud.n[1]);
+      gl.uniform1f(at("light"), cloud.light);
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE); // only the far sides, so that each ray is followed once
+      gl.cullFace(gl.FRONT);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.cube);
+      this.#attribute(0, 3, 6, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, CUBE.length / 6);
+      gl.disable(gl.CULL_FACE);
+      gl.enable(gl.DEPTH_TEST);
+    }
     if (points.length) {
       const at = start(this.points);
       gl.uniform1f(at("scale"), wide / WIDE);

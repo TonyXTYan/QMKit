@@ -26,11 +26,10 @@ const PATH = [
   [2.3, -0.86, 0.48, 34, 1, 0, 0.8, 0.1, 1],
   [3.9, -PI / 2, 0.14, 24.5, 9, 0, 1.6, 0.16, 0.6],
   [4.25, -PI / 2, 0.14, 24.5, 9, 0, 1.6, 0.16, 0.6],
-  [5.2, -0.3, 0.8, 27, 0, 0, 0, 0.24, 1],
-  [6.4, -0.05, 0.82, 25, 0, 0, 0, 0.22, 1],
-  [7.9, 0.12, 0.78, 21, 0, 0, 0, 0.2, 1],
-  [9.1, 0.0, 0.98, 134, 0, 0, 0, 0.17, 0.5],
-  [11.1, -0.04, 0.98, 148, 0, 0, 0, 0.14, 0.5],
+  [5.3, -0.42, 0.12, 23, 2.3, 0, 6.6, 0.12, 0.6],
+  [7.9, 0.32, 0.16, 24.5, 2.3, 0, 6.3, 0.12, 0.7],
+  [9.4, 0.5, 0.14, 24.5, 2.3, 0, 6.3, 0.12, 0.6],
+  [10.9, -0.25, 0.1, 25, 2.3, 0, 6.3, 0.12, 0.4],
   [12.0, 0, 0.03, 36, 0, 0, 0, 0.46, 0],
   [15.2, 0, 0.03, 36, 0, 0, 0, 0.46, 0],
   [16.1, 0.1, 0.55, 33, 0, 0, 0, 0.2, 0],
@@ -169,19 +168,21 @@ function slits(t, scene) {
   const later = clamp((t - 2.75) / 1.35);
   const many = t < 2.75 ? run.early : round(run.early * (run.count / run.early) ** later);
   const leave = 4.22;
-  const lands = once("lands", () => landing(run.count));
+  const late = once("late", () => {
+    const random = physics.randomFrom(7);
+    return Float64Array.from({ length: run.count }, random);
+  });
   const size = mix(1.5, 0.62, ease(t, 2.2, 4.1));
   for (let i = 0; i < min(many, run.count); i++) {
     const dot = run.dots[i];
     if (dot.own && share < dot.when) continue;
     const p = dotPlace(dot);
-    // JOIN: the dots leave the screen and gather where the two rings are about to be.
-    const to = lands[i];
-    const go = ease(t, leave + 0.35 * to.late, leave + 0.35 * to.late + 0.72);
-    const at = go ? [0, 1, 2].map((d) => mix(p[d], to.at[d], go) + (d === 2 ? 5 * go * (1 - go) * (1 + to.late) : 0)) : p;
-    const out = 1 - ease(t, 4.95, 5.35);
+    // JOIN: the dots leave the screen and run together where the nucleus is about to be.
+    const go = ease(t, leave + 0.3 * late[i], leave + 0.3 * late[i] + 0.6);
+    const at = go ? p.map((v, d) => mix(v, NUCLEUS[d], go) + (d === 2 ? 5 * go * (1 - go) * (1 + late[i]) : 0)) : p;
+    const out = 1 - ease(t, 4.8, 5.1);
     if (out <= 0) continue;
-    scene.points.push([...at, size, ...to.tint.map((v) => mix(1, v, go)), 0.9 * out]);
+    scene.points.push([...at, mix(size, 0.5, go), 1, 1, 1, mix(0.9, 0.12, go) * out]);
   }
   scene.paint.push((c, stage) => {
     const edges = (x0, y0, y1, h, alpha) => line(c, [[x0, y0, 0], [x0, y1, 0], [x0, y1, h], [x0, y0, h], [x0, y0, 0]].map((p) => stage.at(...p)), 0.28, alpha);
@@ -190,140 +191,75 @@ function slits(t, scene) {
   });
 }
 
-// --- 2. superposition --------------------------------------------------------------------------------------------------------------------------------
-const CELL = 13; // the world to one atom
-const RISE = 2.8;
-const PACE = (2 * PI) / physics.BEAT / 1.75; // atomic time to a second of the film: the lump goes round once in 1.75 s
-const START = [-6.4, 6.4];
-const turnOf = (k, t) => -physics.ENERGIES[k] * PACE * (t - TIMES[1]);
-/** Fades what is drawn of an atom towards the edge of its cell. */
-const windowed = (n) => Float64Array.from({ length: n * n }, (_, q) => {
-  const r = hypot((floor(q / n) + 0.5) / n - 0.5, ((q % n) + 0.5) / n - 0.5) * 2;
-  return 1 - ease(r, 0.5, 1);
-});
-const atoms = (n) => once(`atoms ${n}`, () => ({ n, list: physics.rings(n), window: windowed(n) }));
-/** Adds z·ψ of a state around a point of a texture, which need not be one of its own points. */
-function add(out, [nx, ny], { n, list, window }, k, [ci, cj], [zr, zi]) {
-  const { re, im } = list[k];
-  const [i0, j0] = [ci - n / 2, cj - n / 2];
-  const [fi, fj] = [Math.ceil(i0), Math.ceil(j0)];
-  const [u, v] = [fi - i0, fj - j0];
-  const w = [(1 - u) * (1 - v), (1 - u) * v, u * (1 - v), u * v];
-  for (let a = 0; a < n - 1; a++) {
-    const i = fi + a;
-    if (i < 0 || i >= nx) continue;
-    for (let b = 0; b < n - 1; b++) {
-      const j = fj + b;
-      if (j < 0 || j >= ny) continue;
-      const q = a * n + b;
-      const s = window[q];
-      if (!s) continue;
-      const x = s * (w[0] * re[q] + w[1] * re[q + 1] + w[2] * re[q + n] + w[3] * re[q + n + 1]);
-      const y = s * (w[0] * im[q] + w[1] * im[q + 1] + w[2] * im[q + n] + w[3] * im[q + n + 1]);
-      const o = 4 * (i * ny + j);
-      out[o + 1] += x * zr - y * zi;
-      out[o + 2] += x * zi + y * zr;
-    }
+// --- 2. superposition, and 3. measurement ----------------------------------------------------------------------------------------------------------------
+const CAT = 5.9; // the world to a length of 1 of the cat
+const SEAT = 6.3; // how high its middle is
+const inWorld = ([x, y, z]) => [CAT * (x - 0.12), -CAT * z, SEAT + CAT * y];
+const NUCLEUS = inWorld([0, 0.32, 0.22]);
+/** How many levels are in the sum: it waits at 5 and at 14, where the labels say so. */
+const levelsAt = (t) => 5 * clamp((t - 4.8) / 0.5) + 9 * clamp((t - 5.7) / 0.45) + 10 * clamp((t - 6.5) / 0.5);
+/** When the first atoms are looked at, one by one. After that many are, faster and faster. */
+const FIRST = [8.15, 8.6, 8.95, 9.2, 9.4];
+const looksAt = (t) => (t < FIRST.at(-1) ? FIRST.filter((it) => t >= it).length : round(FIRST.length * (physics.LOOKS / FIRST.length) ** clamp((t - FIRST.at(-1)) / 0.95)));
+const atom = () => once("atom", () => new physics.HydrogenCat());
+function cloud(t, scene) {
+  if (t < 4.7 || t > 10.7) return;
+  const it = atom();
+  const upTo = levelsAt(t);
+  const { keep } = scene;
+  if (keep.upTo !== upTo) [keep.upTo, keep.cloud] = [upTo, it.boxed(upTo)];
+  const { from, size, n } = physics.BOX;
+  const [a, b] = [inWorld(from), inWorld(from.map((v, d) => v + size[d]))];
+  // Each look ends the cloud of one atom. The next atom is made in the same state.
+  let light = ease(t, 4.8, 5);
+  const last = FIRST.findLast((when) => t >= when);
+  if (last) light = ease(t, last + 0.12, last + 0.3) * (1 - ease(t, 9.5, 10.15));
+  scene.cloud = { n, data: keep.cloud, low: [a[0], b[1], a[2]], high: [b[0], a[1], b[2]], light };
+  scene.flat.few = [108, 36, there(t, 5.2, 5.35, 5.65, 5.8)];
+  scene.flat.some = [108, 36, there(t, 6.05, 6.2, 6.45, 6.6)];
+  scene.flat.all = [108, 36, there(t, 6.9, 7.05, 7.75, 8)];
+}
+function looks(t, scene) {
+  if (t < FIRST[0] || t > 12.3) return;
+  const dots = once("looks", () => {
+    const it = atom();
+    const psi = it.boxed(it.levels);
+    const { from, size, n } = physics.BOX;
+    const thick = (i, j, k) => psi[2 * ((k * n[1] + j) * n[0] + i)] ** 2 + psi[2 * ((k * n[1] + j) * n[0] + i) + 1] ** 2;
+    return it.looks(physics.LOOKS, physics.randomFrom(11)).map((p) => {
+      const at = p.map((v, d) => clamp(round(((v - from[d]) / size[d]) * (n[d] - 1)), 2, n[d] - 3));
+      const slope = [0, 1, 2].map((d) => { // towards where the cloud is thinner
+        const step = [0, 1, 2].map((e) => (e === d ? 2 : 0));
+        return thick(...at.map((v, e) => v - step[e])) - thick(...at.map((v, e) => v + step[e]));
+      });
+      const long = hypot(...slope) || 1;
+      return { at: inWorld(p), lit: 0.2 + 0.8 * max((-0.45 * slope[0] + 0.62 * slope[1] + 0.75 * slope[2]) / long / 1.07, 0) };
+    });
+  });
+  const many = looksAt(t);
+  const go = (i) => ease(t, 10.95 + 0.000005 * i, 11.8 + 0.000005 * i); // JOIN: the dots run together into the source of the next scene
+  const out = 1 - ease(t, 11.85, 12.2);
+  const [, yaw, pitch] = COURSE(t);
+  const ahead = [sin(yaw), cos(yaw)];
+  const crowd = ease(log10(max(many, 1)), 1.5, 3.7);
+  const shown = [];
+  for (let i = 0; i < min(many, dots.length); i++) {
+    const { at: p, lit } = dots[i];
+    const s = go(i);
+    const at = s ? [p[0] * (1 - s), p[1] * (1 - s), mix(p[2], 0, s)] : p;
+    const ink = mix(1, lit, crowd * (1 - s));
+    shown.push([...at, mix(mix(2, 0.56, crowd), 0.4, s), ink, ink, ink, out * mix(1, 0.25, s)]);
   }
-}
-/** JOIN: where each dot of the screen comes down, drawn from |ψ|² of the two rings, on their surface. */
-function landing(count) {
-  const { n, list } = atoms(96);
-  const sums = list.map(({ re, im }) => {
-    let s = 0;
-    return re.map((v, q) => (s += v * v + im[q] * im[q]));
-  });
-  let seed = 7;
-  const random = () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646;
-  const t = 5;
-  return Array.from({ length: count }, (_, i) => {
-    const k = i % 2;
-    const u = random() * sums[k].at(-1);
-    let [lo, hi] = [0, sums[k].length - 1];
-    while (lo < hi) {
-      const m = (lo + hi) >> 1;
-      if (sums[k][m] < u) lo = m + 1;
-      else hi = m;
-    }
-    const [x, y] = [(floor(lo / n) + random()) / n - 0.5, ((lo % n) + random()) / n - 0.5].map((v) => v * CELL);
-    const [re, im] = [list[k].re[lo], list[k].im[lo]];
-    const angle = atan2(im, re) + turnOf(k, t);
-    return { at: [START[k] + x, y, RISE * hypot(re, im)], tint: colourOf(cos(angle), sin(angle)), late: random() };
-  });
-}
-function together(t, scene) {
-  if (t < 4.6 || t >= TIMES[2]) return;
-  const [nx, ny] = [264, 132];
-  const own = atoms(132 / 1);
-  const across = CELL * 2;
-  const out = (scene.keep.pair ??= new Float32Array(4 * nx * ny)).fill(0);
-  const meet = ease(t, 5.75, 6.65);
-  const share = mix(1, 1 / sqrt(2), meet);
-  for (const k of [0, 1]) {
-    const x = mix(START[k], 0, meet);
-    const a = turnOf(k, t);
-    add(out, [nx, ny], own, k, [((x + across / 2) / across) * nx, ny / 2], [share * cos(a), share * sin(a)]);
+  // From the back to the front, so that the near ones hide the far ones
+  const depth = (p) => cos(pitch) * (ahead[0] * p[0] + ahead[1] * p[1]) - sin(pitch) * p[2];
+  shown.sort((p, q) => depth(q) - depth(p));
+  scene.points.push(...shown);
+  for (const [i, when] of FIRST.entries()) {
+    const flash = t < when ? 0 : exp(-(t - when) / 0.13);
+    if (flash > 0.02) scene.points.push([...dots[i].at, 9 * sqrt(flash), 1, 1, 1, 0.8 * flash]);
   }
-  scene.sheet = { nx, ny, data: out, extent: [-across / 2, -CELL / 2, across, CELL], relief: RISE * ease(t, 4.8, 5.3), gain: 4, light: ease(t, 4.85, 5.35) };
-  scene.anchors.plus = [...[0, 0, 0.6], there(t, 5.1, 5.4, 5.75, 6.05)];
-  START.forEach((x, k) => (scene.anchors[`ring${k}`] = [mix(x, 0, meet), -CELL / 2 + 0.6, 0, there(t, 5.1, 5.4, 5.8, 6.1)]));
-}
-
-// --- 3. measurement ------------------------------------------------------------------------------------------------------------------------------------
-const [ROWS, COLUMNS] = [5, 9];
-const WIDE3 = 11.4 * CELL;
-function measured(t, scene) {
-  if (t < TIMES[2] || t > 12.4) return;
-  const { cells } = once("copies", () => {
-    const found = physics.outcomes(ROWS * COLUMNS);
-    const seats = Array.from({ length: ROWS }, () => [0, 0]);
-    const [edge, half] = [(COLUMNS - 1) / 2 + 0.55, (ROWS - 1) / 2];
-    // In order from the outside in: what was found low goes left in its row, what was found high goes right.
-    const cells = found.map((k, i) => ({ k, col: floor(i / ROWS), row: i % ROWS }));
-    for (const it of cells) if (!it.k) it.to = -edge + seats[it.row][0]++;
-    for (const it of cells.toReversed()) if (it.k) it.to = edge - seats[it.row][1]++;
-    return { cells: cells.map(({ k, col, row, to }) => ({ k, from: [(col - (COLUMNS - 1) / 2) * CELL, (row - half) * CELL], to: [to * CELL, (row - half) * CELL] })) };
-  });
-  const own = atoms(46);
-  const [nx, ny] = [round((WIDE3 / CELL) * 46), ROWS * 46];
-  const out = (scene.keep.many ??= new Float32Array(4 * nx * ny)).fill(0);
-  const sweep = (x) => mix(9.15, 10.1, (x + 4 * CELL) / (8 * CELL)); // when the measurement reaches a column
-  const tidy = (at) => ease(t, 10.2 + 0.002 * abs(at), 10.85 + 0.002 * abs(at)); // the copies are only put in order
-  const home = 1 - ease(t, 8, 8.7); // the first copy stands alone until the camera has drawn back
-  const places = cells.map(({ k, from, to }) => {
-    const when = sweep(from[0]);
-    const s = tidy(from[0]);
-    const [x, y] = [mix(from[0], to[0], s), mix(from[1], to[1], s)];
-    const seen = from[0] || from[1] ? 1 - home : 1;
-    const at = [((x + WIDE3 / 2) / WIDE3) * nx, ((y + (ROWS * CELL) / 2) / (ROWS * CELL)) * ny];
-    if (t < when) for (const it of [0, 1]) {
-      const a = turnOf(it, t);
-      add(out, [nx, ny], own, it, at, [(seen * cos(a)) / sqrt(2), (seen * sin(a)) / sqrt(2)]);
-    } else {
-      const a = turnOf(k, t);
-      add(out, [nx, ny], own, k, at, [cos(a), sin(a)]);
-    }
-    const flash = t < when ? 0 : exp(-(t - when) / 0.16);
-    if (flash > 0.02) scene.points.push([x, y, 1, 7.5 * sqrt(flash), 1, 1, 1, 0.85 * flash]);
-    return [x, y];
-  });
-  scene.sheet = {
-    nx, ny, data: out, extent: [-WIDE3 / 2, (-ROWS * CELL) / 2, WIDE3, ROWS * CELL], relief: RISE * mix(1, 1.6, ease(t, 8, 9)), gain: 4, light: 1 - ease(t, 11.05, 11.5),
-  };
-  // The measurement itself: a bar that runs over them.
-  const bar = mix(-5.2 * CELL, 5.2 * CELL, clamp((t - 9) / 1.25));
-  const on = there(t, 8.9, 9.05, 10.15, 10.35);
-  scene.paint.push((c, stage) => {
-    const ends = [stage.at(bar, -2.6 * CELL, 0), stage.at(bar, 2.6 * CELL, 0)];
-    bright(c, ends, 0.45, on);
-  });
-  // JOIN: a light from each runs to the source of the next scene.
-  const go = ease(t, 11.05, 11.95);
-  const lit = there(t, 11, 11.25, 11.95, 12.25);
-  if (lit > 0) for (const [x, y] of places) scene.points.push([x * (1 - go), y * (1 - go), 0, mix(2.2, 1.1, go), 1, 1, 1, lit]);
-  const ink = there(t, 10.55, 10.8, 11.1, 11.4);
-  scene.anchors.low = [-3.9 * CELL, 2.75 * CELL, 0, ink];
-  scene.anchors.high = [3.9 * CELL, 2.75 * CELL, 0, ink];
+  scene.flat.one = [108, 36, there(t, 8.2, 8.35, 9.3, 9.5)];
+  scene.flat.looks = [108, 36, there(t, 10.2, 10.4, 10.9, 11.1)];
 }
 
 // --- 4. entanglement --------------------------------------------------------------------------------------------------------------------------------------
@@ -624,12 +560,12 @@ function computing(t, scene) {
 }
 
 // --- all of it ----------------------------------------------------------------------------------------------------------------------------------------------------------
-const SCENES = [slits, together, measured, entangled, fields, forces, computing];
+const SCENES = [slits, cloud, looks, entangled, fields, forces, computing];
 /** The points that the deck puts its labels on. One that is not there yet is not seen. */
-const LABELS = "plus ring0 ring1 low high local quantum region field e1 e2 m1 m2 photon u1 su2 su3 many url h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11".split(" ");
+const LABELS = "few some all one looks local quantum region field e1 e2 m1 m2 photon u1 su2 su3 many url h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11".split(" ");
 /** What there is to draw at a second of the film. */
 export function sceneAt(t, keep = {}) {
-  const scene = { keep, points: [], boxes: [], glass: [], paint: [], anchors: {}, flat: {}, sheet: null, ...lookAt(t) };
+  const scene = { keep, points: [], boxes: [], glass: [], paint: [], anchors: {}, flat: {}, sheet: null, cloud: null, ...lookAt(t) };
   for (const name of LABELS) scene.anchors[name] = [0, 0, 0, 0];
   for (const part of SCENES) part(t, scene);
   for (const name of Object.keys(scene.flat)) delete scene.anchors[name];

@@ -9,10 +9,12 @@ import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
+import { cat as cat3 } from "../../../examples/texcast/revolutions/hydrogen-cat.js";
 import { TIMES, sceneAt } from "../../../examples/texcast/revolutions/film.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const sum = (list) => list.reduce((a, b) => a + b, 0);
+const abs2 = (list) => list.reduce((s, v) => s + v * v, 0);
 /** |⟨a|b⟩|² */
 const overlap = (a, b) => sum(Array.from(a.re, (v, i) => v * b.re[i] + a.im[i] * b.im[i])) ** 2 + sum(Array.from(a.re, (v, i) => v * b.im[i] - a.im[i] * b.re[i])) ** 2;
 
@@ -33,28 +35,96 @@ test("1: the dots fall as the screen absorbs, the first of them no sooner than t
   for (const dot of run.dots.filter((it) => it.own)) assert.ok(dot.when > soonest, `${dot.when} is before ${soonest}`);
 });
 
-test("2: each ring stands still, and their sum goes round once in a beat of the two energies", () => {
-  const atom = qm.hydrogen();
-  const density = (angle, t) => {
-    const parts = film.RINGS.map((state, k) => {
-      const { re, im } = atom.psi(state, 9 * Math.cos(angle), 9 * Math.sin(angle), 0);
-      const turn = -film.ENERGIES[k] * t;
-      return [re * Math.cos(turn) - im * Math.sin(turn), re * Math.sin(turn) + im * Math.cos(turn)];
-    });
-    return ((parts[0][0] + parts[1][0]) ** 2 + (parts[0][1] + parts[1][1]) ** 2) / 2;
-  };
-  const beat = (2 * Math.PI) / film.BEAT;
-  for (const angle of [0.3, 2, 4.4]) for (const part of [0.1, 0.37, 1]) near(density(angle + 2 * Math.PI * part, beat * part), density(angle, 0), 1e-15);
-  // Each alone looks the same from all sides, and at 9 Bohr radii their sum is far brighter on one side
-  const round = Array.from({ length: 60 }, (_, i) => density((i / 60) * 2 * Math.PI, 0));
-  assert.ok(Math.max(...round) > 5 * Math.min(...round), `${Math.max(...round) / Math.min(...round)} times as bright`);
-  near(film.BEAT, 1 / 18 - 1 / 32, 1e-15);
+const atom = new film.HydrogenCat();
+
+test("2: the cat's shares in the states of hydrogen are ⟨nℓm|cat⟩, and nearly all of it is there", () => {
+  const { levels, size, nucleus, amplitudes, share, states } = atom;
+  assert.equal(states, sum(Array.from({ length: levels }, (_, i) => (i + 1) ** 2)));
+  assert.equal(states, 4900);
+  for (let n = 1; n <= levels; n++) assert.ok(share[n] >= share[n - 1] && share[n] < 1);
+  near(share[levels], 0.98, 0.01);
+  // A few of them again, on a plain grid of cubes and with the library's own ψ. Its z is the cat's y, its x the cat's z and its y the cat's x.
+  const [step, reach] = [0.03, 1.55];
+  const m = Math.floor(reach / step);
+  const [x, y, z, re, im] = [[], [], [], [], []];
+  let whole = 0;
+  for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (let k = -m; k <= m; k++) {
+    const [a, b, c] = [i, j, k].map((v) => (v + 0.37) * step);
+    const [p, q] = cat3(a + nucleus[0], b + nucleus[1], c + nucleus[2]);
+    if (Math.abs(p) + Math.abs(q) < 1e-5) continue;
+    [x, y, z].forEach((it, d) => it.push([c, a, b][d] * size));
+    re.push(p);
+    im.push(q);
+    whole += p * p + q * q;
+  }
+  const hydrogen = qm.hydrogen();
+  const volume = (step * size) ** 3;
+  near(sum(amplitudes.map((it) => abs2(it))) / (whole * volume), share[levels], 0.004);
+  for (const [n, l, k] of [[8, 0, 0], [9, 2, 1], [12, 5, -4], [15, 1, 0], [18, 9, 6], [24, 14, -3]]) {
+    const psi = hydrogen.psi([n, l, k], ...[x, y, z].map((it) => Float64Array.from(it)));
+    let [a, b] = [0, 0];
+    for (let q = 0; q < re.length; q++) {
+      a += psi.re[q] * re[q] + psi.im[q] * im[q];
+      b += psi.re[q] * im[q] - psi.im[q] * re[q];
+    }
+    const at = 2 * (l * l + l + k);
+    const scale = Math.sqrt(whole * volume);
+    // The cubes are 12 Bohr radii wide, which is coarse next to the nucleus. With cubes of 9 they all agree within 3e-5 + 0.0012|v|
+    const loose = (v) => 6e-4 + 0.005 * Math.abs(v);
+    near((a * volume) / scale, amplitudes[n - 1][at] / scale, loose(amplitudes[n - 1][at] / scale), `|${n} ${l} ${k}⟩`);
+    near((b * volume) / scale, amplitudes[n - 1][at + 1] / scale, loose(amplitudes[n - 1][at + 1] / scale), `|${n} ${l} ${k}⟩`);
+  }
 });
 
-test("3: the outcomes are a fair draw by Born's rule", () => {
-  near(sum(film.outcomes(40000, 2)) / 40000, 0.5, 4 * 0.0025);
-  const n = sum(film.outcomes(45));
-  near(n, 22.5, 3 * Math.sqrt(45) / 2);
+test("2: the sum on the grid is that of the states, in whatever order it was made", () => {
+  const few = new film.HydrogenCat({ levels: 6, size: 40 });
+  const { n: [nr, nt, np], r, up, turn } = few;
+  few.sum(6);
+  few.sum(2.5);
+  const psi = few.sum(4);
+  const hydrogen = qm.hydrogen();
+  for (const [i, j, k] of [[20, 3, 5], [44, 9, 0], [70, 15, 11]]) {
+    const flat = r[i] * Math.sqrt(1 - up[j] ** 2);
+    let [a, b] = [0, 0];
+    for (let n = 1; n <= 4; n++) for (let l = 0; l < n; l++) for (let m = -l; m <= l; m++) {
+      const it = hydrogen.psi([n, l, m], flat * turn[k][0], flat * turn[k][1], r[i] * up[j]);
+      const [c, d] = few.amplitudes[n - 1].slice(2 * (l * l + l + m));
+      a += it.re * c - it.im * d;
+      b += it.re * d + it.im * c;
+    }
+    const at = 2 * ((i * nt + j) * np + k);
+    near(psi[at], a, 2e-6);
+    near(psi[at + 1], b, 2e-6);
+  }
+});
+
+test("3: the dots are a fair draw from |ψ|² of the sum", () => {
+  const dots = atom.looks(film.LOOKS, film.randomFrom(11));
+  assert.equal(dots.length, 30000);
+  // Counted in shells round the nucleus and in halves, against the sum itself
+  const { n: [nr, nt, np], r, up, size, nucleus } = atom;
+  const psi = atom.sum(atom.levels);
+  const [shells, wanted, seen] = [12, new Float64Array(24), new Float64Array(24)];
+  const which = (far, high) => 2 * Math.min(Math.floor((far / size / 1.7) ** 0.5 * shells), shells - 1) + (high > 0 ? 1 : 0);
+  let all = 0;
+  for (let i = 0, q = 0; i < nr; i++) for (let j = 0; j < nt; j++) for (let k = 0; k < np; k++, q++) {
+    const p = atom.weight(i, j) * (psi[2 * q] ** 2 + psi[2 * q + 1] ** 2);
+    all += p;
+    wanted[which(r[i], up[j])] += p;
+  }
+  for (const [x, y, z] of dots) seen[which(size * Math.hypot(x - nucleus[0], y - nucleus[1], z - nucleus[2]), y - nucleus[1])]++;
+  // The edges of the shells do not lie between two points of the grid, which moves up to half a step of it across
+  wanted.forEach((w, i) => {
+    const count = (w / all) * dots.length;
+    if (count > 50) near(seen[i], count, 4 * Math.sqrt(count) + 0.06 * count, `shell ${i}`);
+  });
+  near(sum(wanted) / all, 1, 1e-9);
+});
+
+test("3: with its clock running the cat would be gone in femtoseconds", () => {
+  near(atom.kept(0), 1, 1e-12);
+  const femto = 41.341;
+  assert.ok(atom.kept(5 * femto) > 0.5 && atom.kept(10 * femto) < 0.5, `${atom.kept(5 * femto)} ${atom.kept(10 * femto)}`);
 });
 
 test("4: S settles on 2√2, far above what local answers allow", () => {
@@ -145,6 +215,7 @@ test("every moment of the film can be drawn, forwards and backwards, and the dec
   for (let t = TIMES.at(-1); t >= 0; t -= 0.35) {
     const scene = sceneAt(t, keep);
     for (const list of [scene.points, scene.boxes, scene.glass]) for (const it of list) assert.ok(it.length === 8 && it.every(Number.isFinite), `at ${t}`);
+    if (scene.cloud) assert.ok(scene.cloud.data.length === 2 * scene.cloud.n.reduce((a, b) => a * b) && scene.cloud.data.every(Number.isFinite), `at ${t}`);
     if (scene.sheet) assert.ok(scene.sheet.data.length === 4 * scene.sheet.nx * scene.sheet.ny && scene.sheet.data.every(Number.isFinite), `at ${t}`);
     for (const [name, it] of Object.entries({ ...scene.anchors, ...scene.flat })) {
       assert.ok(it.every(Number.isFinite), name);
