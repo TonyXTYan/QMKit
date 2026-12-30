@@ -248,6 +248,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
     begin(true);
   });
   const key = (e) => {
+    if (e.defaultPrevented || e.target.closest?.("input:not([type=range]), textarea, select, [contenteditable]")) return; // someone else's key, or a letter that is being written
     if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey && !e.altKey) button.click();
   };
   addEventListener("keydown", key);
