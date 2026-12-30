@@ -212,7 +212,9 @@ path/to/texcast/tools/texcast -m slides -H examples/texcast/qmkit-slides.tex
 A file in `demos/`, called by the lab's name, that ends in `export default define({ … })`, and a line for it in each list in `demos/all.js`. Its card in the grid and its
 page, with its picture, controls, figures and notes, are made from that: no page is edited by hand. Then record its thumbnail with
 `node tools/thumbs.mjs --with /tmp/thumbs <name>` (the top of that file says what it needs) and put
-the two files it writes on the branch `assets-only`, as below. Until then the grid shows a still, and `tools/check_all.sh` fails. A line in `tools/guides.mjs` says which part of this documentation its page links to. The checks of its physics go in `tests/js/demos/<name>.test.mjs`, where they are
+the two files it writes on the branch `assets-only`, as below. Until then the grid shows a still, and `tools/check_all.sh` fails. Its title, area, level, tags and related labs go under `labs` in
+`kit.json`, from which its place in the grid and its related labs come. The [page of all kits](https://tonyxtyan.github.io/PhysicsKits/) takes them from there too, with the thumbnail,
+once a night, or at once with **Run workflow** under Actions, Pages, in [PhysicsKits](https://github.com/TonyXTYan/PhysicsKits). A line in `tools/guides.mjs` says which part of this documentation its page links to. The checks of its physics go in `tests/js/demos/<name>.test.mjs`, where they are
 found without a line anywhere else, and a second file of its own, if it needs one, in `demos/parts/`. `demos/bell.js` is the pattern for a picture drawn in 2D, and
 `demos/tunnelling.js` for a surface in 3D.
 
