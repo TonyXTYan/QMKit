@@ -154,8 +154,11 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .alone .beside { padding: 16px 20px 28px; }
 
 /* A demo with many settings has them in groups, one at a time. On a wide window those that do not fit scroll by themselves, so that the figures stay. */
-.groups { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
-.groups button { flex: 1 1 auto; min-height: 38px; padding: 0 6px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--soft); }
+.groups { display: flex; flex-wrap: wrap; gap: 1px 0; padding-bottom: 1px; }
+.groups button { flex: 1 1 auto; min-height: 38px; padding: 0 6px; font-size: 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--soft); box-shadow: 0 1px var(--line); }
+/* Too narrow for one row, four tabs or six stand in two rows of as many. The product is far below 0 while there is room, and far above the share else. */
+.groups:has(> :nth-child(4):last-child) button { min-width: clamp(0px, (290px - 100%) * 999, 50%); }
+.groups:has(> :nth-child(6):last-child) button { min-width: clamp(0px, (350px - 100%) * 999, 33.33%); }
 .groups button[aria-selected="true"] { color: var(--ink); border-color: var(--ink); }
 .groups button:hover { color: var(--ink); }
 .groups button:focus-visible { outline-offset: -3px; }
