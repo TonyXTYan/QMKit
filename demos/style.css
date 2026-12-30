@@ -153,7 +153,7 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .alone { min-height: 100vh; }
 .alone .beside { padding: 16px 20px 28px; }
 
-/* A demo with many settings has them in groups, one at a time. On a wide window those that do not fit scroll by themselves, so that the figures stay. */
+/* A demo with many settings has them in groups, one at a time. On a wide window those that do not fit scroll by themselves, so that the figures stay. If that leaves too little of them, the panel gets longer and goes with the page. */
 .groups { display: flex; flex-wrap: wrap; gap: 1px 0; padding-bottom: 1px; }
 .groups button { flex: 1 1 auto; min-height: 38px; padding: 0 6px; font-size: 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--soft); box-shadow: 0 1px var(--line); }
 /* Too narrow for one row, four tabs or six stand in two rows of as many. The product is far below 0 while there is room, and far above the share else. */
@@ -168,9 +168,9 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .controls .pick[hidden] { display: none; }
 select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-size: 15px; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); }
 @media (min-width: 1000px) {
-  .split:not(.apart) .grouped { display: flex; flex-direction: column; gap: 10px; align-items: stretch; height: max(520px, calc(100svh - var(--head) - 14px)); }
-  .split:not(.apart) .grouped .controls { display: flex; flex-direction: column; flex: 1 1 0; min-height: 200px; }
-  .split:not(.apart) .grouped .group { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  .split:not(.apart) .grouped { display: flex; flex-direction: column; gap: 10px; align-items: stretch; min-height: max(520px, calc(100svh - var(--head) - 14px)); }
+  .split:not(.apart) .grouped .controls { display: flex; flex-direction: column; flex: 1 0 auto; }
+  .split:not(.apart) .grouped .group { flex: 1 1 0; min-height: 96px; overflow-y: auto; }
 }
 
 /* Settings a little closer together than elsewhere, so that more of them show at once. */
