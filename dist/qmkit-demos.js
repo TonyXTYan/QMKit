@@ -79387,6 +79387,7 @@ class Pace {
     [this.#late, this.#from, this.settled] = [0, null, true];
     this.#calm++;
     const up = this.#next(1);
+    if (this.#calm >= 3) this.vain = 0; // it keeps up again, so what didn't help once may help the next time
     if (up && this.#calm >= this.#wait && (this.#falls.get(up) ?? 0) < 2) {
       this.#raise = { level: this.level, time };
       [this.level, this.#calm, this.#stuck, this.settled] = [up, 0, 0, false];
@@ -79412,6 +79413,7 @@ class Pace {
   }
 }
 
+const TURNS = 240; // of the browser's own frames, the most that a judgement looks at
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 /**
  * Tells whether a lab is slow because of what it works out, and not because of what it draws. Then fewer pixels help nothing. It compares what each new frame of the simulation took to work out
@@ -79430,7 +79432,7 @@ class Load {
   }
   /** The browser drew a frame `ms` after the last, whether there was anything new in it or not. */
   turn(ms) {
-    this.#turns.push(ms);
+    if (this.#turns.push(ms) >= 2 * TURNS) this.#turns = this.#turns.slice(-TURNS); // only the last ones count, however long there is nothing new
   }
   /** A new frame of the simulation came `ms` after the last and took `work` ms, `apart` from the page's own thread or on it. True if the verdict changed. */
   news(ms, work, apart) {
@@ -80052,7 +80054,10 @@ class View {
   }
   /** Lets the frames say whether the level is right, while there is something new in them and nobody records them. */
   #measure(ms) {
-    this.#load.turn(ms);
+    if (!this.playing) {
+      this.#news = null; // the time that it stands still is none that it takes
+      this.#load.clear();
+    } else if (this.#news !== null) this.#load.turn(ms);
     this.#busiest = this.main.drew ? 0 : this.#busiest + ms;
     if (!this.#pace) return;
     if (this.#busiest > 250 || this.main.seen || this.#load.sums) return this.#pace.pause(100); // and what came before that is no part of what comes after
@@ -80071,7 +80076,7 @@ class View {
     this.#news = plays ? now : null;
     if (!plays || was === null) return this.#load.clear();
     if (!this.#load.news(now - was, took, Boolean(this.#post.apart?.()))) return;
-    if (this.#load.sums && this.#pace && LEVELS.indexOf(this.level) < LEVELS.indexOf(START)) { // fewer pixels won't help, so it may as well look its best
+    if (this.#load.sums && this.#pace && this.level !== START) { // no level helps, so it gets neither the plainest picture nor the dearest
       this.#known = { level: START };
       this.level = START;
       this.#follow();
@@ -80322,6 +80327,7 @@ class View {
       const on = entries.at(-1).isIntersecting; // several can arrive together, oldest first
       if (on && !id) {
         last = undefined;
+        this.#news = null;
         this.#pace?.pause(300);
         id = requestAnimationFrame(loop);
       } else if (!on) {

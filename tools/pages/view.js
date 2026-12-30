@@ -16,19 +16,22 @@
     menu.style.top = `${at.bottom + high > innerHeight && at.top > high ? at.top - high : at.bottom + 6}px`;
     menu.style.right = `${Math.max(8, root.clientWidth - at.right)}px`;
   };
-  const row = ([name, words, all]) => `<div class="row ${name}" role="radiogroup" aria-label="${words}"><span class="which">${words}</span><div class="its">${
+  const row = ([name, words, all]) => `<div class="row" data-row="${name}" role="radiogroup" aria-label="${words}"><span class="which">${words}</span><div class="its">${
     all.map(([value, its]) => `<label><input type="radio" name="${name}" value="${value}"><span>${its}</span></label>`).join("")}</div></div>`;
   // The lab comes after the page, so its row is made when the menu first opens with the lab there.
   const graphics = () => {
     const lab = window.labGraphics;
     if (!lab || menu.querySelector(".level")) return;
     menu.insertAdjacentHTML("beforeend", `${row(["graphics", "Graphics", lab.levels.map((it) => [it, GRAPHICS[it] ?? it])])}<p class="level" role="status"></p>`);
+    const its = menu.querySelector('[data-row="graphics"]');
     const tell = () => {
       check(); // the choice may come from another tab while the menu is open
-      const why = lab.why?.() ?? "", its = menu.querySelector(".graphics");
-      its.hidden = Boolean(why) && !its.contains(document.activeElement); // not from under somebody's fingers
+      const why = lab.why?.() ?? "";
+      its.hidden = Boolean(why) && !its.contains(document.activeElement); // not from under somebody's fingers: it goes when they leave
       menu.querySelector(".level").textContent = why || (lab.get() === "auto" ? `Drawn on ${(GRAPHICS[lab.now()] ?? lab.now()).toLowerCase()} now, by how fast this computer is.` : "For every lab, until you choose another.");
+      if (!menu.hidden) place(); // it is as high now as what it says
     };
+    its.addEventListener("focusout", ({ relatedTarget }) => { if (!its.contains(relatedTarget)) tell(); });
     lab.on(tell);
     menu.tell = tell;
   };

@@ -140,6 +140,24 @@ test("whether the sums or the drawing take the time is measured, on the page's t
     assert.deepEqual(after({ work: 4, draw: 4, apart }), [false, 0], "neither");
   }
   assert.deepEqual(after({ work: 60, draw: 60, apart: false }), [false, 0], "with both, fewer pixels still help");
+  // An hour in which nothing new came says nothing about the turns since, and costs nothing to look through.
+  const load = new Load(), from = performance.now();
+  for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 216000; i++) load.turn(1000 / 60);
+    for (let i = 0; i < 480; i++) load.turn(120);
+    for (let i = 0; i < 3; i++) load.news(300, 250, true);
+  }
+  assert.equal(load.sums, false, "the drawing is slow by now");
+  assert.ok(performance.now() - from < 1000);
+});
+
+test("a lab that keeps up again forgets that a coarser picture was no help", () => {
+  const pace = new Pace({ vain: 60 });
+  const run = (ms, n) => { for (let i = 0; i < n; i++) pace.frame(ms); };
+  run(60, 60);
+  assert.deepEqual([pace.settled, pace.level, pace.vain], [true, "medium", 60]);
+  run(16, 200);
+  assert.deepEqual([pace.settled, pace.level, pace.vain], [true, "medium", 0]);
 });
 
 // --- in a page ----------------------------------------------------------------------------------------------------------------

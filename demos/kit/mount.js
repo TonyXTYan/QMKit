@@ -597,7 +597,10 @@ export class View {
   }
   /** Lets the frames say whether the level is right, while there is something new in them and nobody records them. */
   #measure(ms) {
-    this.#load.turn(ms);
+    if (!this.playing) {
+      this.#news = null; // the time that it stands still is none that it takes
+      this.#load.clear();
+    } else if (this.#news !== null) this.#load.turn(ms);
     this.#busiest = this.main.drew ? 0 : this.#busiest + ms;
     if (!this.#pace) return;
     if (this.#busiest > 250 || this.main.seen || this.#load.sums) return this.#pace.pause(100); // and what came before that is no part of what comes after
@@ -616,7 +619,7 @@ export class View {
     this.#news = plays ? now : null;
     if (!plays || was === null) return this.#load.clear();
     if (!this.#load.news(now - was, took, Boolean(this.#post.apart?.()))) return;
-    if (this.#load.sums && this.#pace && LEVELS.indexOf(this.level) < LEVELS.indexOf(START)) { // fewer pixels won't help, so it may as well look its best
+    if (this.#load.sums && this.#pace && this.level !== START) { // no level helps, so it gets neither the plainest picture nor the dearest
       this.#known = { level: START };
       this.level = START;
       this.#follow();
@@ -867,6 +870,7 @@ export class View {
       const on = entries.at(-1).isIntersecting; // several can arrive together, oldest first
       if (on && !id) {
         last = undefined;
+        this.#news = null;
         this.#pace?.pause(300);
         id = requestAnimationFrame(loop);
       } else if (!on) {

@@ -94,6 +94,7 @@ export class Pace {
     [this.#late, this.#from, this.settled] = [0, null, true];
     this.#calm++;
     const up = this.#next(1);
+    if (this.#calm >= 3) this.vain = 0; // it keeps up again, so what didn't help once may help the next time
     if (up && this.#calm >= this.#wait && (this.#falls.get(up) ?? 0) < 2) {
       this.#raise = { level: this.level, time };
       [this.level, this.#calm, this.#stuck, this.settled] = [up, 0, 0, false];
@@ -119,6 +120,7 @@ export class Pace {
   }
 }
 
+const TURNS = 240; // of the browser's own frames, the most that a judgement looks at
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 /**
  * Tells whether a lab is slow because of what it works out, and not because of what it draws. Then fewer pixels help nothing. It compares what each new frame of the simulation took to work out
@@ -137,7 +139,7 @@ export class Load {
   }
   /** The browser drew a frame `ms` after the last, whether there was anything new in it or not. */
   turn(ms) {
-    this.#turns.push(ms);
+    if (this.#turns.push(ms) >= 2 * TURNS) this.#turns = this.#turns.slice(-TURNS); // only the last ones count, however long there is nothing new
   }
   /** A new frame of the simulation came `ms` after the last and took `work` ms, `apart` from the page's own thread or on it. True if the verdict changed. */
   news(ms, work, apart) {
