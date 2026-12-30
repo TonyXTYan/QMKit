@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
-import { LABS, MOMENTS, NAMES, RESTS, SHOWS, jumps } from "../../../examples/texcast/revolutions/sandbox.js";
+import { LABS, MOMENTS, NAMES, RESTS, SHOWS, jumps, secondOf, stepAt } from "../../../examples/texcast/revolutions/sandbox.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
 import { camera } from "../../../demos/kit/surface.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
@@ -517,6 +517,17 @@ test("two quick jumps in a video from a server that cannot jump fetch it once, a
   assert.deepEqual([a.video.currentTime, a.seen.fetched], [20, 1]);
   a.jump.stop();
   assert.equal(a.seen.revoked, 1);
+  // Three presses of the next button in a row go three scenes on, whether it plays or stands
+  for (const paused of [true, false]) {
+    const e = start();
+    e.video.currentTime = 2.6;
+    e.video.paused = paused;
+    const presses = [1, 2, 3].map(() => e.jump.to(secondOf(stepAt(e.jump.at()) + 1, !paused)));
+    e.waiting[0].arrive();
+    await Promise.all(presses);
+    assert.deepEqual([stepAt(e.video.currentTime), e.video.paused, e.seen.fetched], [5, paused, 1]);
+  }
+  for (const playing of [true, false]) for (let step = 2; step <= RESTS.length; step++) assert.equal(stepAt(secondOf(step, playing)), step);
   // Paused while the file was on its way: it stays paused. Playing: it plays on
   for (const paused of [true, false]) {
     const b = start();

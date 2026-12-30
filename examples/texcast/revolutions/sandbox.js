@@ -44,6 +44,11 @@ html,body{background:#000}
 @media (orientation:portrait){.film-sliders #deck{height:calc(100vh - var(--film-panel,0px))}}
 @media (prefers-reduced-motion:reduce){.film-bar{transition:none}}`;
 
+/** The step that a second of the video belongs to. */
+export const stepAt = (t) => RESTS.findIndex((rest) => t <= rest + 1e-3) + 1 || RESTS.length;
+/** Where the video goes for a step: to its best moment if it stands, and to its start if it plays. The start is a frame past the end of the step before, which that step still holds. */
+export const secondOf = (step, playing) => (playing ? RESTS[step - 2] + 0.02 : MOMENTS[step - 1]);
+
 /**
  * Takes a video from second to second. A server that gives files only from their start leaves nowhere to go in some browsers. Then the whole file is fetched, once, before the first
  * jump, and the video goes to the last second that was asked for meanwhile. `to(time)` jumps, `at()` is the second that is shown or on its way, and `stop()` lets go of everything.
@@ -136,7 +141,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
   let going = false; // to another scene, by a button
   const rest = () => RESTS[deck.pos.step - 1];
   /** The step whose scene is on the screen. The first step is only the dark before the film. */
-  const shown = () => (video ? RESTS.findIndex((t) => jump.at() <= t + 1e-3) + 1 || RESTS.length : deck.pos.step);
+  const shown = () => (video ? stepAt(jump.at()) : deck.pos.step);
   const show = () => {
     const at = shown();
     const home = panel && !panel.hidden && !video ? panel.querySelector(".hd") : null;
@@ -218,7 +223,7 @@ export function sandbox({ deck, now, prepare, film, able }) {
   function go(step) {
     if (step < 2 || step > RESTS.length) return;
     if (video) {
-      jump.to(video.paused ? MOMENTS[step - 1] : RESTS[step - 2]).then(show);
+      jump.to(secondOf(step, !video.paused)).then(show);
       return show();
     }
     const on = state === "playing";
