@@ -141,7 +141,7 @@ const card = (d, demosAt, xr) => {
 /** The short film beside the name, 16 by 9: demos/thumbs/quantum-revolutions.mp4 and .webp, from examples/texcast/revolutions/. */
 const FILM = {
   name: "quantum-revolutions",
-  label: "Seven quantum revolutions in 30 seconds, without sound: a wave lands as dots, two states add up, a measurement picks one, pairs beat the local bound, ripples cross a field, a symmetry asks for the photon, and a quantum Fourier transform brings out a cat.",
+  label: "Seven quantum revolutions in 30 seconds, without sound: a wave lands as dots, the states of an atom add up to a cat, looks at it find one dot each, pairs beat the local bound, ripples cross a field, a symmetry asks for the photon, and a cat is teleported back and forth.",
   more: { to: "https://github.com/TonyXTYan/QMKit/tree/main/examples/texcast/revolutions", words: "What it shows" },
 };
 

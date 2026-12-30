@@ -1,6 +1,7 @@
 % revolutions.tex: seven quantum revolutions in 30 seconds, worked out by QMKit and filmed by TeXCast. README.md here says what each scene computes.
 %
-%     node tools/bundle.mjs --one examples/texcast/revolutions/film.js examples/texcast/build/revolutions/film.js
+%     tools/build_wasm.sh demos/gpu/wasm
+%     node tools/bundle.mjs --one examples/texcast/revolutions/film.js examples/texcast/build/revolutions/film.js --rows demos/gpu/wasm/rows-simd.wasm
 %     path/to/texcast/tools/texcast -m slides -o examples/texcast/build/revolutions -A mp4,hold=0,fps=50,width=1920 examples/texcast/revolutions/revolutions.tex
 %
 % One slide and one component. Each step runs the film's clock on, by as many seconds as it lasts, so the deck plays in real time and is stepped as any other.
@@ -17,10 +18,13 @@
 \newcommand\Name[2]{\Put[in=words,align=west,morph=name,morph by=symbols,morph time=0.7,from=#1,until=#1]{\color{tcInk}\fontsize{19}{22}\selectfont #2\strut}}
 \newcommand\Law[2]{\Put[in=words,align=east,morph=law,morph by=symbols,morph time=0.7,from=#1,until=#1]{\color{tcInk}\fontsize{15}{18}\selectfont $\displaystyle #2$}}
 \newcommand\Tag[4][center]{\Label[anchor=#1]{film}{#2}{\color{tcInk}\fontsize{#3}{#3}\selectfont #4}}
+% A slider or buttons of the sandbox, on one step
+\newcommand\Knob[3]{\Control[panel,from=#1,until=#1,#2]{film}{#3}}
+\newcommand\Clock[3]{\Knob{#1}{min=#2,max=#3,digits=1,unit=s,text=Time in the film}{time} \Knob{#1}{min=0.5,max=3,scale=log,digits=1,text=Closer}{zoom}}
 \begin{document}
 \begin{tcslide}[steps=9,layout=plain,name=revolutions]{}
   \Component[in=page,align=center,id=film,behind,script=../build/revolutions/film.js,width=160,height=90,
-    params={time=0},
+    params={time=0, separation=8, wavelength=1.9, levels=24, clock=0, looks=30000, pairs=100, turned=0, quanta=45, mass=0.7, twist=1, quality=100, line=whole, zoom=1, film=quantum-revolutions.mp4},
     at={2}{time=4.1,ease=linear,duration=4.1},
     at={3}{time=7.8,ease=linear,duration=3.7},
     at={4}{time=11,ease=linear,duration=3.2},
@@ -30,20 +34,45 @@
     at={8}{time=27.4,ease=linear,duration=4.2},
     at={9}{time=30,ease=linear,duration=2.5}]{quantum-revolutions}
 
+  % The sandbox: what the explore panel (E) of the live deck has on each step. With the values above it is the film.
+  \Clock{2}{0}{4.1}
+  \Knob{2}{min=4,max=14,by=0.5,digits=1,text=Between the slits}{separation}
+  \Knob{2}{min=1.2,max=3.6,by=0.1,digits=1,text=Wavelength}{wavelength}
+  \Clock{3}{4.8}{7.8}
+  \Knob{3}{min=1,max=24,by=1,digits=0,text=Highest n}{levels}
+  \Knob{3}{min=0,max=30,digits=1,unit=fs,text=The atom's clock}{clock}
+  \Clock{4}{8.1}{11}
+  \Knob{4}{min=1,max=30000,scale=log,by=1,digits=0,text=Looks}{looks}
+  \Clock{5}{11.7}{15}
+  \Knob{5}{min=0,max=100,by=1,digits=0,unit={percent},text=Quality of the pairs}{pairs}
+  \Knob{5}{min=-90,max=90,by=1,digits=0,unit=degrees,text=One side turned by}{turned}
+  \Clock{6}{15.4}{18.2}
+  \Knob{6}{min=0,max=150,by=1,digits=0,text=Particles in a ripple}{quanta}
+  \Knob{6}{min=0.1,max=4,by=0.1,digits=1,text=Their mass}{mass}
+  \Clock{7}{18.5}{23.2}
+  \Knob{7}{min=-2,max=2,by=0.1,digits=1,text=Phases turned by}{twist}
+  \Clock{8}{24.3}{27.4}
+  \Knob{8}{min=0,max=100,by=1,digits=0,unit={percent},text=Quality of the pairs}{quality}
+  \Knob{8}{choices={whole,cut},texts={get through,are lost},text=The bits}{line}
+  \Clock{9}{27.5}{30}
+  \Knob{9}{min=0,max=100,by=1,digits=0,unit={percent},text=Quality of the pairs}{quality}
+  \Knob{9}{choices={whole,cut},texts={get through,are lost},text=The bits}{line}
+
   \Name{2}{Wave--particle duality}  \Law{2}{\lambda = \frac{h}{p}}
-  \Name{3}{Superposition}           \Law{3}{\psi = \tfrac{1}{\sqrt2}\left(\psi_3 + \psi_4\right)}
-  \Name{4}{Measurement}             \Law{4}{P_n = \left|\langle n|\psi\rangle\right|^2}
+  \Name{3}{Superposition}           \Law{3}{\psi = \textstyle\sum_{n\ell m} c_{n\ell m}\,\psi_{n\ell m}}
+  \Name{4}{Measurement}             \Law{4}{\mathrm{d}P = |\psi(\mathbf{r})|^2\,\mathrm{d}^3r}
   \Name{5}{Entanglement}            \Law{5}{S = 2\sqrt2 > 2}
   \Name{6}{Quantum fields}          \Law{6}{E = \hbar\omega_k\left(n_k + \tfrac12\right)}
   \Name{7}{Gauge fields}            \Law{7}{\psi \to e^{i\chi}\psi,\quad A \to A + \nabla\chi}
-  \Name{8}{Quantum computing}       \Law{8}{|j\rangle \to \tfrac{1}{\sqrt N}\textstyle\sum_k e^{2\pi ijk/N}|k\rangle}
+  \Name{8}{Quantum information}     \Law{8}{|\psi\rangle|\Phi^+\rangle = \tfrac12\textstyle\sum_k |\Phi_k\rangle\,\sigma_k|\psi\rangle}
 
   % LaTeX's own labels on points that the component reports, in the order in which they come
-  \Tag{plus}{26}{$+$}
-  \Tag[north]{ring0}{15}{$\psi_3$}
-  \Tag[north]{ring1}{15}{$\psi_4$}
-  \Tag[south]{low}{14}{$n=3$}
-  \Tag[south]{high}{14}{$n=4$}
+  \foreach \n/\s/\w in {1/1/state, 2/5/states, 3/14/states, 4/30/states, 5/55/states, 6/91/states, 7/140/states, 8/204/states, 9/285/states, 10/385/states, 11/506/states, 12/650/states, 13/819/states, 14/1015/states, 15/1240/states, 16/1496/states, 17/1785/states, 18/2109/states, 19/2470/states, 20/2870/states, 21/3311/states, 22/3795/states, 23/4324/states, 24/4900/states} {\edef\now{\noexpand\Tag[west]{n\n}{12}{$n \noexpand\le \n$: \s\noexpand\ \w}}\now}
+  \Tag[west]{tenth}{9}{0.1\,nm}
+  \Tag[west]{one_nm}{9}{1\,nm}
+  \Tag[west]{ten}{9}{10\,nm}
+  \Tag[west]{one}{12}{one look, one dot}
+  \Tag[west]{looks}{12}{30\,000 looks, 30\,000 dots}
   \Tag[west]{quantum}{12}{$2\sqrt2$}
   \Tag[west]{local}{12}{$2$}
   \Tag{region}{9.5}{any local theory}
@@ -58,7 +87,7 @@
   \Tag[north]{su3}{12}{$\mathrm{SU}(3)$: 8 kinds of gluon}
   \Tag[south]{many}{10}{12 qubits: $4096$ amplitudes}
   \Tag{url}{15}{github.com/TonyXTYan/QMKit}
-  \foreach \k in {0,...,11} {\Tag{h\k}{6.5}{$H$}}
+  \Tag[north]{costs}{10}{each trip: 12 pairs, 24 bits}
 
   \Put[in=close,align=center,id=mark]{\color{tcInk}\fontsize{44}{50}\selectfont QMKit}
   \Play[step=9,delay=0.9,time=0.85]{Write}{mark}
