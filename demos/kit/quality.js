@@ -135,6 +135,10 @@ export class Load {
   sums = false;
   /** What came before says nothing about what comes now. */
   clear() {
+    this.#votes = 0;
+    this.#begin();
+  }
+  #begin() {
     [this.#gaps, this.#works, this.#turns, this.#sum] = [[], [], [], 0];
   }
   /** The browser drew a frame `ms` after the last, whether there was anything new in it or not. */
@@ -148,7 +152,7 @@ export class Load {
     this.#sum += ms;
     if (this.#gaps.length < 3 || this.#sum < 800) return false;
     const [gap, share, turn] = [middle(this.#gaps), middle(this.#works) / middle(this.#gaps), middle(this.#turns.length ? this.#turns : [Infinity])];
-    this.clear();
+    this.#begin();
     // On the page's own thread the sums hold up the drawing too. In a worker they don't, so frames that come in time there say that the drawing is quick.
     const now = gap > SLOW && (apart ? share > 0.5 && turn <= SLOW : share > 0.75);
     this.#votes = now === this.sums ? 0 : this.#votes + 1;

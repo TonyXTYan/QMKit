@@ -149,6 +149,15 @@ test("whether the sums or the drawing take the time is measured, on the page's t
   }
   assert.equal(load.sums, false, "the drawing is slow by now");
   assert.ok(performance.now() - from < 1000);
+  // One judgement before a pause and one after it are no two in a row.
+  const paused = new Load(), slow = () => { for (let i = 0; i < 3; i++) { for (let j = 0; j < 18; j++) paused.turn(1000 / 60); paused.news(300, 250, true); } };
+  for (let i = 0; i < 3; i++) {
+    paused.clear();
+    slow();
+  }
+  assert.equal(paused.sums, false);
+  slow();
+  assert.equal(paused.sums, true);
 });
 
 test("a lab that keeps up again forgets that a coarser picture was no help", () => {

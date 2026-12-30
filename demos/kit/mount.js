@@ -617,7 +617,7 @@ export class View {
   #weigh(took, plays) {
     const [was, now] = [this.#news, performance.now()];
     this.#news = plays ? now : null;
-    if (!plays || was === null) return this.#load.clear();
+    if (!plays || was === null || this.main.seen) return this.#load.clear(); // a film keeps the size that it began with
     if (!this.#load.news(now - was, took, Boolean(this.#post.apart?.()))) return;
     if (this.#load.sums && this.#pace && this.level !== START) { // no level helps, so it gets neither the plainest picture nor the dearest
       this.#known = { level: START };
