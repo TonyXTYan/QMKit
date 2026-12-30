@@ -208,6 +208,7 @@ The [core response experiment](README.md#how-a-core-responds-to-a-perturbation) 
 
 | Function | What is proved | Theorem |
 |---|---|---|
+| `beat_weight` | distinct boson modes give the joint number moment plus half the two means, and multiplying their Wigner intensities adds a quarter | *Physlib* [`beat_product`, `beat_weight`, `intensity_offset`](../docs/proofs.md#larger-spins-and-number-states) |
 | `lower` | it counts quanta and has the right commutator, but for the last state | `Fock.counts`, `Fock.commutator` |
 | `poisson`, `coherent` | the loop gives the closed form, and `lost` is the weight that was cut off, in both ways to work it out | `Fock.poisson_eq`, `Fock.coherent_eq`, `Fock.coherent_lowered`, `Fock.lost_rest`, `Fock.lost_tail` |
 | `modes`, `fermions` | they commute and anticommute as they must, for any number of modes, and JavaScript's bits make the same matrices | `Fock.modes_commute`, `Fock.mode_commutator`, `Fock.anticommute`, `Fock.anticommute_adjoint`, `Fock.fermion_bits` |

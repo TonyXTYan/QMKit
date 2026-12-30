@@ -5904,6 +5904,16 @@ function modeSizes(sizes) {
 }
 
 export const fock = Object.freeze({
+  /** Symmetrised beat weight for distinct modes, given ⟨Na⟩, ⟨Nb⟩ and ⟨Na Nb⟩. */
+  beatWeight({ meanA, meanB, joint }) {
+    if (![meanA, meanB, joint].every((v) => Number.isFinite(v) && v >= 0)) throw new RangeError("the number moments must be finite and non-negative");
+    if ((meanA === 0 || meanB === 0) && joint !== 0) throw new RangeError("an empty mode requires a zero joint moment");
+    // Halve small moments together to keep subnormals, large means apart to avoid overflow.
+    const weight = Math.max(meanA, meanB, joint) < 1
+      ? (2 * joint + (meanA + meanB)) / 2 : joint + (meanA / 2 + meanB / 2);
+    if (!Number.isFinite(weight)) throw new RangeError("the beat weight is outside the finite range");
+    return { weight, intensity: weight + 0.25, offset: 0.25 };
+  },
   lower(size) {
     positiveInt({ size });
     const out = zeros(size * size);

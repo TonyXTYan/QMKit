@@ -1,6 +1,7 @@
 """Number states: counting quanta in one mode or several (spec/api.md, `fock`)."""
 
 import math
+from numbers import Real
 
 import numpy as np
 
@@ -10,6 +11,24 @@ from ._recurrence import tame, whole
 from .spin import MOST, grow
 
 MODES = 8  # the most fermion modes, which make 256 states
+
+
+def beat_weight(mean_a, mean_b, joint):
+    """Symmetrised beat weight for distinct modes, given ⟨Na⟩, ⟨Nb⟩ and ⟨Na Nb⟩."""
+    args = (mean_a, mean_b, joint)
+    if not all(isinstance(v, Real) and not isinstance(v, (bool, np.bool_)) and math.isfinite(v) and v >= 0 for v in args):
+        raise ValueError("the number moments must be finite and non-negative")
+    mean_a, mean_b, joint = map(float, args)
+    if (mean_a == 0 or mean_b == 0) and joint != 0:
+        raise ValueError("an empty mode requires a zero joint moment")
+    # Halve small moments together to keep subnormals, large means apart to avoid overflow.
+    if max(mean_a, mean_b, joint) < 1:
+        weight = (2 * joint + (mean_a + mean_b)) / 2
+    else:
+        weight = joint + (mean_a / 2 + mean_b / 2)
+    if not math.isfinite(weight):
+        raise ValueError("the beat weight is outside the finite range")
+    return dict(weight=weight, intensity=weight + 0.25, offset=0.25)
 
 
 def lower(size):

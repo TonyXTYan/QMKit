@@ -14,7 +14,7 @@ import numpy as np
 
 from . import _qmkit_rs
 
-_ABI = 24
+_ABI = 25
 if _qmkit_rs.ABI_VERSION != _ABI:
     raise ImportError(f"qmkit_rs: the extension (ABI {_qmkit_rs.ABI_VERSION}) does not match this wrapper (ABI {_ABI})")
 
@@ -2042,6 +2042,14 @@ fluid = _Fluid()
 
 # --- number states -----------------------------------------------------------------------------------------------------
 class _Fock:
+    @staticmethod
+    def beat_weight(mean_a, mean_b, joint):
+        args = (mean_a, mean_b, joint)
+        if not all(isinstance(v, Real) and not isinstance(v, (bool, np.bool_)) for v in args):
+            raise ValueError("the number moments must be real")
+        weight, intensity, offset = _call("fock", 6, *args).tolist()
+        return dict(weight=weight, intensity=intensity, offset=offset)
+
     @staticmethod
     def lower(size):
         return _rows(_call("fock", 0, size)).real

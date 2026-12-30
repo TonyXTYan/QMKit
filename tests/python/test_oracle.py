@@ -53,6 +53,8 @@ def _small(qm, func, p):
         draws = iter(p["draws"])
         return qm.lindblad.trajectory(H, jumps, _state(p["psi"]), [8.0], lambda: next(draws, 0.0))["clicks"][p["click"]][name[6:]]
     if module == "fock":
+        if name.startswith("beat_weight."):
+            return qm.fock.beat_weight(**p)[name.split(".")[1]]
         if name == "poisson":
             return qm.fock.poisson(p["mean"], p["n"])
         beam = name.startswith("beam")

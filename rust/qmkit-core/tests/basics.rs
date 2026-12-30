@@ -360,6 +360,24 @@ fn slow_decays_and_close_looks_keep_their_digits() {
 }
 
 #[test]
+fn beat_weight_needs_the_joint_moment() {
+    let vacuum = fock::beat_weight(0.0, 0.0, 0.0).unwrap();
+    assert_eq!(
+        (vacuum.weight, vacuum.intensity, vacuum.offset),
+        (0.0, 0.25, 0.25)
+    );
+    assert_eq!(fock::beat_weight(0.5, 0.5, 0.5).unwrap().weight, 1.0);
+    assert_eq!(fock::beat_weight(0.5, 0.5, 0.0).unwrap().weight, 0.5);
+    assert!(fock::beat_weight(1.0, 0.0, 0.5).is_err());
+    assert!(fock::beat_weight(f64::MAX, f64::MAX, f64::MAX).is_err());
+    for n in [f64::from_bits(1), f64::MAX] {
+        let beat = fock::beat_weight(n, n, 0.0).unwrap();
+        assert_eq!(beat.weight, n);
+        assert_eq!(beat.offset, 0.25);
+    }
+}
+
+#[test]
 fn small_systems_landmarks() {
     let real = |v: &[f64]| -> Vec<C64> { v.iter().map(|&x| C64::new(x, 0.0)).collect() };
     let y = [0.0, -1.0, 1.0, 0.0].map(|v| C64::new(0.0, v));

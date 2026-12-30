@@ -1745,6 +1745,36 @@ def steered(strength, efficiency, heating, omega, m, hbar):
 for case in [(0.3, 0.6, 0.05, 1.3, 0.7, 1.4), (1.0, 1.0, 0.0, 1.0, 1.0, 1.0), (0.01, 0.2, 0.5, 2.0, 3.0, 1.0), (50.0, 0.9, 1.0, 0.5, 1.0, 1.0)]:
     steered(*case)
 
+# Two commuting modes. Each ladder has a spare level above the occupied
+# states so that a creation followed by annihilation still acts at the top.
+def beat_moments(populations):
+    def ladder(size):
+        a = mp.zeros(size)
+        for i in range(1, size):
+            a[i-1, i] = mp.sqrt(i)
+        return a
+
+    m, n = (max(pair[i] for pair in populations) + 2 for i in (0, 1))
+    a, b = kron(ladder(m), mp.eye(n)), kron(mp.eye(m), ladder(n))
+    beat = a.T * b
+    noise = (beat.T * beat + beat * beat.T) / 2
+    intensity = (a.T * a + a * a.T) * (b.T * b + b * b.T) / 4
+
+    def average(observable):
+        return mp.fsum(observable(i, j) * count for (i, j), count in populations.items()) / sum(populations.values())
+
+    params = dict(mean_a=float(average(lambda i, j: i)), mean_b=float(average(lambda i, j: j)),
+                  joint=float(average(lambda i, j: i*j)))
+    for name, op in (("weight", noise), ("intensity", intensity), ("offset", intensity - noise)):
+        add("fock.beat_weight." + name, params, average(lambda i, j: op[i*n+j, i*n+j]))
+
+
+beat_moments({(0, 0): 1})
+beat_moments({(2, 0): 1})
+beat_moments({(0, 0): 1, (1, 1): 1})
+beat_moments({(0, 1): 1, (1, 0): 1})
+beat_moments({(2, 3): 1, (1, 1): 2, (0, 2): 1})
+
 for mean, n in [(4.0, 4), (100.0, 100), (100.0, 60), (0.0, 0), (0.3, 7), (2500.0, 2400)]:
     add("fock.poisson", {"mean": mean, "n": n}, mp.exp(-mp.mpf(mean)) * mp.mpf(mean) ** n / mp.factorial(n), 1e-11)
 for alpha, size in [((2.0, 0.0), 10), ((0.6, -0.3), 8), ((3.0, 1.0), 6)]:

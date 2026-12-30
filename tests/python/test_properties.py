@@ -1867,6 +1867,40 @@ def test_number_states(qm):
         assert qm.density.expect(qm.matrix.evolve(U, start, t), f.lower(size)) == pytest.approx(want, abs=1e-12)
 
 
+def test_beat_weight_from_two_padded_ladders(qm):
+    # Both ladders need one spare level for the intermediate raised state.
+    a, b = qm.fock.modes([5, 4])
+    hop = a.T @ b
+    noise = (hop.T @ hop + hop @ hop.T) / 2
+    intensity = (a.T @ a + a @ a.T) @ (b.T @ b + b @ b.T) / 4
+    rng = np.random.default_rng(15)
+    for _ in range(8):
+        psi = np.zeros((5, 4), complex)
+        psi[:4, :3] = rng.normal(size=(4, 3)) + 1j * rng.normal(size=(4, 3))
+        psi /= np.linalg.norm(psi)
+        p = abs(psi)**2
+        i, j = np.indices(psi.shape)
+        calc = qm.fock.beat_weight(np.sum(i*p), np.sum(j*p), np.sum(i*j*p))
+        assert calc["weight"] == pytest.approx(np.vdot(psi.ravel(), noise @ psi.ravel()).real, rel=1e-14)
+        assert calc["intensity"] == pytest.approx(np.vdot(psi.ravel(), intensity @ psi.ravel()).real, rel=1e-14)
+        assert calc["offset"] == 0.25
+
+
+def test_beat_weight_preserves_correlations_and_the_vacuum_offset(qm):
+    beat = qm.fock.beat_weight
+    assert beat(0, 0, 0) == {"weight": 0, "intensity": 0.25, "offset": 0.25}
+    assert beat(2, 0, 0)["weight"] == 1
+    # Equal mixtures of 00 with 11, and of 10 with 01, have the same marginal means.
+    assert beat(0.5, 0.5, 0.5)["weight"] == 1
+    assert beat(0.5, 0.5, 0)["weight"] == 0.5
+    for n in (math.ulp(0.0), np.finfo(float).max):
+        assert beat(n, n, 0) == {"weight": n, "intensity": float(n) + 0.25, "offset": 0.25}
+    for bad in [(0, 1, 1), (0.5, 0, 1), (1, 2, -1), (-1, 1, 0), (1, math.nan, 0), (1, 1, math.inf),
+                (True, 1, 1), (1, 1j, 1), (1e308, 1e308, 1e308)]:
+        with pytest.raises(ValueError):
+            beat(*bad)
+
+
 def test_light_on_a_beam_splitter(qm):
     f, rng = qm.fock, np.random.default_rng(4)
     for n, want in ((1, [0.5, 0, 0.5]), (2, [0.375, 0, 0.25, 0, 0.375]), (3, [0.3125, 0, 0.1875, 0, 0.1875, 0, 0.3125])):

@@ -40,7 +40,7 @@ DensityPure; DensityPartialTrace; DensityReduce; DensityExpect; DensityPurity; D
 LindbladEvolve; LindbladSteady; LindbladStepper; LindbladTrajectory; LindbladMonitor;
 FeedbackFilteredMoments; FeedbackOscillator; FieldScalar;
 FluidDampedMode; FluidVortexPair; FluidFlat; FluidBox; FluidLikeness; FluidNextGap; FluidLink; FluidNearest; FluidWorldlines; FluidGas;
-FockLower; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
+FockLower; FockBeatWeight; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
 CavityJaynesCummings;
 CoolingTrap; CoolingColdest;
 LevelsEvolve; LevelsFollow;

@@ -13,6 +13,43 @@ fn real(x: f64) -> C64 {
     C64::new(x, 0.0)
 }
 
+/// Symmetrised beat weight and the product of Wigner intensities of two distinct modes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BeatWeight {
+    pub weight: f64,
+    pub intensity: f64,
+    /// Keep the ordering correction even when it is too small to affect the rounded intensity.
+    pub offset: f64,
+}
+
+/// Use the joint number moment ⟨Na Nb⟩, including any correlation between the modes.
+pub fn beat_weight(mean_a: f64, mean_b: f64, joint: f64) -> Result<BeatWeight> {
+    if ![mean_a, mean_b, joint]
+        .iter()
+        .all(|x| x.is_finite() && *x >= 0.0)
+    {
+        return invalid("the number moments must be finite and non-negative");
+    }
+    if (mean_a == 0.0 || mean_b == 0.0) && joint != 0.0 {
+        return invalid("an empty mode requires a zero joint moment");
+    }
+    // Halve small moments together to keep subnormals, large means apart to avoid overflow.
+    let weight = if mean_a.max(mean_b).max(joint) < 1.0 {
+        (2.0 * joint + (mean_a + mean_b)) / 2.0
+    } else {
+        joint + (mean_a / 2.0 + mean_b / 2.0)
+    };
+    if !weight.is_finite() {
+        return invalid("the beat weight is outside the finite range");
+    }
+    let offset = 0.25;
+    Ok(BeatWeight {
+        weight,
+        intensity: weight + offset,
+        offset,
+    })
+}
+
 pub fn lower(size: i64) -> Result<Vec<C64>> {
     count_of("size", size, 1, i64::MAX)?;
     let n = size as usize;

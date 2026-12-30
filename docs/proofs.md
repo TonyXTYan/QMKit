@@ -157,12 +157,15 @@ For [`spin.rotation`](atoms.md#a-big-spin) with $j = \tfrac12$: a spin that is u
 
 ## Larger spins and number states
 
-For [`spin`](atoms.md#a-big-spin) and `fock` in the [API](../spec/api.md#fock). These proofs are in the repository.
+For [`spin`](atoms.md#a-big-spin) and `fock` in the [API](../spec/api.md#fock). The first four proofs below are in this repository.
 
 - **Turning:** the matrices of `spin.matrices` have the right commutators and $J^2 = j(j + 1)$ (`x_y`, `whole_spin` in [`SpinTurn.lean`](../lean/QMKitChecks/SpinTurn.lean)). `spin.rotation`, which adds one spin of a half after the other, is $e^{-i\theta J_y}$ (`rotation_eq`).
 - **Squeezing:** the closed forms of `spin.twist` for the mean, the least and the most spread, for any number of spins and any angle (`twist_eq` in [`SpinTwist.lean`](../lean/QMKitChecks/SpinTwist.lean)), and `spin.squeezing` for any state (`squeezing_eq`).
 - **The picture on the sphere:** the multipoles of `spin.kernel` solve their difference equation up to the last place and are orthonormal, and the kernel adds up to 1 (`solves`, `orthonormal`, `kernel_sum` in [`SpinKernel.lean`](../lean/QMKitChecks/SpinKernel.lean)).
 - **Number states:** the matrices of `fock` commute or anticommute as they must, for any number of modes. The loops for coherent states give the closed forms, and `lost` is the weight that was cut off. The beam splitter is exact for as many quanta as fit (`modes_commute`, `anticommute`, `coherent_eq`, `lost_tail`, `split_exact` in [`Fock.lean`](../lean/QMKitChecks/Fock.lean)).
+- **Two distinct boson modes.** The transfer operator and its adjoint give the symmetrised beat weight from the two mean occupations and their joint number moment.
+  In the Wigner convention the product of the two intensities adds a quarter. The proofs use the boson commutation rules on their common domain
+  (`beat_product`, `beat_weight` and `intensity_offset` in [Physlib Quantum Mechanics, Beat.lean](https://github.com/TonyXTYan/physlib_QuantumMechanics/pull/64)).
 
 ## Searching, teleporting, and two ions
 
