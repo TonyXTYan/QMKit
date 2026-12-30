@@ -85,6 +85,8 @@ def _watched(qm, name, p):
 
 def _fluid(qm, name, p):
     """Of a flat quantum fluid."""
+    if name.startswith("vortex_pair."):
+        return qm.fluid.vortex_pair(**p)[name.split(".")[1]]
     if name.startswith("damped_mode."):
         return qm.fluid.damped_mode(**p)[name.split(".")[1]]
     if name.startswith("flat"):

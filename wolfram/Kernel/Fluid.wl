@@ -14,6 +14,17 @@ define[FluidFlat, {"a", "omega", Splice[masses]},
   "what a gas with the scattering length a becomes that a trap with the angular frequency omega squeezes flat: <|\"thickness\", \"strength\", \"g\"|>.",
   (positive[#, "a", "omega", "m", "hbar"];
     With[{thickness = Sqrt[#hbar/(#m #omega)]}, With[{strength = Sqrt[8 Pi] #a/thickness}, <|"thickness" -> thickness, "strength" -> strength, "g" -> strength #hbar^2/#m|>]]) &]
+define[FluidVortexPair, {"x1", "y1", "x2", "y2", "circulation", "t"},
+  "two equal signed circulations in the open plane. Positive circulation turns anticlockwise.",
+  wideProducts[Module[{p = #, dx, dy, distance, omega, half, s, c, x, y},
+    If[!AllTrue[Values[p], NumericQ[#] && TrueQ[Im[#] == 0] &], refuse["a vortex pair needs six finite real numbers"]];
+    dx = p["x1"] - p["x2"]; dy = p["y1"] - p["y2"]; distance = Sqrt[dx^2 + dy^2];
+    If[!TrueQ[0 < distance < Infinity], refuse["the vortex separation must be finite and positive"]];
+    omega = p["circulation"]/(Pi distance^2); half = omega p["t"]/2;
+    s = Sin[half]; c = Cos[half];
+    x = -s (s dx + c dy); y = s (c dx - s dy);
+    <|"x1" -> p["x1"] + x, "y1" -> p["y1"] + y, "x2" -> p["x2"] - x, "y2" -> p["y2"] - y,
+      "distance" -> distance, "omega" -> omega|>] &]]
 define[FluidDampedMode, {"omega", "rate", "q", "p", "dt", "steps"},
   "one linear sound mode with q' = omega p and p' = -omega q - 2 rate p. Returns q, p and the energy loss summed at the midpoints.",
   Module[{s = #, q, p, turn, drag, a, twice, d, mid, loss = 0.},

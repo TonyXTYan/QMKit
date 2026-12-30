@@ -248,6 +248,19 @@ fn ambiguous_cells_do_not_assign_partners() {
 }
 
 #[test]
+fn vortex_pair_rotates_around_its_midpoint() {
+    for sign in [-1.0, 1.0] {
+        let pair = fluid::vortex_pair(5.0, -2.0, 3.0, -2.0, sign * 2.0 * PI, PI).unwrap();
+        assert_eq!((pair.distance, pair.omega), (2.0, sign / 2.0));
+        assert!((pair.x1 - 4.0).abs() < 1e-14 && (pair.x2 - 4.0).abs() < 1e-14);
+        assert!((pair.y1 + 2.0 - sign).abs() < 1e-14 && (pair.y2 + 2.0 + sign).abs() < 1e-14);
+    }
+    assert!(fluid::vortex_pair(0.0, 0.0, 0.0, 0.0, 1.0, 1.0).is_err());
+    let tiny = fluid::vortex_pair(1e200, 0.0, 0.0, 0.0, 1.0, 1.0).unwrap();
+    assert!((tiny.y1 * 1e200 - 0.5 / PI).abs() < 1e-15);
+}
+
+#[test]
 fn fluid_bogoliubov_mode_at_half_the_density_noise() {
     let grid = Grid2D::periodic([8, 8], [8.0, 8.0], [0.0, 0.0]).unwrap();
     let gas = fluid::Gas::new(&grid, 0.9, 1.2, 0.8, 1.1).unwrap();

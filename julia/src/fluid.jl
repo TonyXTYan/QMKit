@@ -2,7 +2,7 @@
 module Fluid
 
 import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, motion, settle, spectra, spectra_at, vortices, wavenumbers, @nonnegative, @positive
-import ..QMKit: bisect, bogoliubov
+import ..QMKit: bisect, bogoliubov, scaled_product
 import AbstractFFTs: fft, ifft
 
 const CORE = 1 / 0.8249^2     # n = r²/(r² + CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001)
@@ -20,6 +20,34 @@ function flat(; a, omega, m = 1, hbar = 1)
     thickness = sqrt(hbar / (m * omega))
     strength = sqrt(8 * oftype(a, π)) * a / thickness
     return (thickness = thickness, strength = strength, g = strength * hbar^2 / m)
+end
+
+"""
+    vortex_pair(; x1, y1, x2, y2, circulation, t)
+
+Two equal signed circulations in the open plane. Positive circulation turns anticlockwise.
+"""
+function vortex_pair(; x1, y1, x2, y2, circulation, t)
+    args = (x1, y1, x2, y2, circulation, t)
+    all(x -> x isa Real && !(x isa Bool) && isfinite(x), args) || invalid("a vortex pair needs six finite real numbers")
+    x1, y1, x2, y2, circulation, t = floats(args...)
+    dx, dy = x1 - x2, y1 - y2
+    distance = hypot(dx, dy)
+    0 < distance < Inf || invalid("the vortex separation must be finite and positive")
+    unit = oftype(distance, π)
+    omega = scaled_product((circulation,), (unit, distance, distance))
+    scale = (2 * unit, distance, distance)
+    half = scaled_product((circulation, t), scale)
+    all(isfinite, (omega, half)) || invalid("the vortex rate or turn is too large")
+    s, c = sincos(half)
+    # Form the chord before rounding a subnormal half-angle.
+    tiny = half isa Base.IEEEFloat && abs(half) < floatmin(typeof(half))
+    chord(z) = tiny ? scaled_product((circulation, t, z), scale) : s * z
+    u, v = chord(dx), chord(dy)
+    x, y = -s * u - c * v, c * u - s * v
+    x1, y1, x2, y2 = x1 + x, y1 + y, x2 - x, y2 - y
+    all(isfinite, (x1, y1, x2, y2)) || invalid("a vortex position is outside the finite range")
+    return (; x1, y1, x2, y2, distance, omega)
 end
 
 """

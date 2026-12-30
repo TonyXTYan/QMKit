@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rustfft::{Fft, FftPlanner};
 
 use crate::evolve2d::transpose;
-use crate::{bisect, invalid, positive, Grid, Grid2D, Result, C64};
+use crate::{bisect, invalid, positive, scaled_product, Grid, Grid2D, Result, C64};
 
 /// n = r²/(r² + CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001).
 const CORE: f64 = 1.0 / (0.8249 * 0.8249);
@@ -34,6 +34,72 @@ pub fn flat(a: f64, omega: f64, m: f64, hbar: f64) -> Result<Flat> {
         thickness,
         strength,
         g: strength * hbar * hbar / m,
+    })
+}
+
+/// Labelled positions of two point vortices, their separation and angular velocity.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VortexPair {
+    pub x1: f64,
+    pub y1: f64,
+    pub x2: f64,
+    pub y2: f64,
+    pub distance: f64,
+    pub omega: f64,
+}
+
+/// Two equal signed circulations in the open plane. Positive circulation turns anticlockwise.
+pub fn vortex_pair(
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    circulation: f64,
+    t: f64,
+) -> Result<VortexPair> {
+    if ![x1, y1, x2, y2, circulation, t]
+        .iter()
+        .all(|x| x.is_finite())
+    {
+        return invalid("a vortex pair needs six finite real numbers");
+    }
+    let (dx, dy) = (x1 - x2, y1 - y2);
+    let distance = dx.hypot(dy);
+    if distance == 0.0 || !distance.is_finite() {
+        return invalid("the vortex separation must be finite and positive");
+    }
+    // The angle can remain finite and non-zero when d² overflows or omega rounds to zero.
+    let gamma = circulation.abs();
+    let omega = scaled_product(&[gamma], &[PI, distance, distance], false).copysign(circulation);
+    let scale = [2.0 * PI, distance, distance];
+    let direction = circulation.signum() * t.signum();
+    let half = direction * scaled_product(&[gamma, t.abs()], &scale, false);
+    if !omega.is_finite() || !half.is_finite() {
+        return invalid("the vortex rate or turn is too large");
+    }
+    let (s, c) = half.sin_cos();
+    // Rotate the separation through half the turn to obtain the direction of the chord.
+    // For tiny turns compute the chord before rounding its angle to a subnormal.
+    let chord = |v: f64| {
+        if half.abs() < f64::MIN_POSITIVE {
+            direction * v.signum() * scaled_product(&[gamma, t.abs(), v.abs()], &scale, false)
+        } else {
+            v * s
+        }
+    };
+    let (u, v) = (chord(dx), chord(dy));
+    let (x, y) = (-s * u - c * v, c * u - s * v);
+    let (x1, y1, x2, y2) = (x1 + x, y1 + y, x2 - x, y2 - y);
+    if ![x1, y1, x2, y2].iter().all(|x| x.is_finite()) {
+        return invalid("a vortex position is outside the finite range");
+    }
+    Ok(VortexPair {
+        x1,
+        y1,
+        x2,
+        y2,
+        distance,
+        omega,
     })
 }
 

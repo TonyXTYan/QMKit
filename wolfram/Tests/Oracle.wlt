@@ -151,6 +151,7 @@ value["lindblad", name_, p_] := With[{h = table[p["H"]], jumps = table /@ p["jum
 gasOf[p_] := with[FluidGas, p, {"g", "density", "m", "hbar"}, {"grid" -> Grid2DPeriodic[If[KeyExistsQ[p, "psi"], Dimensions[p["psi", "re"]], {8, 4}], p["length"]]}]
 insideOf[p_] := Lookup[p, "inside", None] /. Null -> None
 waveOf[p_] := p["psi", "re"] + I p["psi", "im"]
+value["fluid", name_ /; StringStartsQ[name, "vortex_pair."], p_] := FluidVortexPair[p["x1"], p["y1"], p["x2"], p["y2"], p["circulation"], p["t"]][StringDrop[name, 12]]
 value["fluid", name_ /; StringStartsQ[name, "damped_mode."], p_] := FluidDampedMode[p["omega"], p["rate"], p["q"], p["p"], p["dt"], p["steps"]][StringDrop[name, 12]]
 value["fluid", name_ /; StringStartsQ[name, "flat"], p_] := with[FluidFlat, p, {"a", "omega", "m", "hbar"}][StringDrop[name, 5]]
 value["fluid", name_ /; StringStartsQ[name, "worldlines."], p_] := With[{lines = FluidWorldlines[p["phases"], p["shape"], p["periodic"]]},

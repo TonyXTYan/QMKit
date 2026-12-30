@@ -5712,6 +5712,27 @@ const fluid = Object.freeze({
     const strength = (Math.sqrt(8 * PI) * a) / thickness;
     return { thickness, strength, g: (strength * hbar ** 2) / m };
   },
+  /** Two equal signed circulations in the open plane. Positive circulation turns anticlockwise. */
+  vortexPair({ x1, y1, x2, y2, circulation, t }) {
+    if (![x1, y1, x2, y2, circulation, t].every(Number.isFinite)) throw new RangeError("a vortex pair needs six finite real numbers");
+    const dx = x1 - x2, dy = y1 - y2, distance = Math.hypot(dx, dy);
+    if (!(distance > 0 && Number.isFinite(distance))) throw new RangeError("the vortex separation must be finite and positive");
+    // The turn can survive even when omega rounds to zero.
+    const gamma = Math.abs(circulation), direction = Math.sign(circulation) * Math.sign(t);
+    const omega = Math.sign(circulation) * scaledProduct([gamma], [PI, distance, distance]);
+    const scale = [2 * PI, distance, distance];
+    const half = direction * scaledProduct([gamma, Math.abs(t)], scale);
+    if (![omega, half].every(Number.isFinite)) throw new RangeError("the vortex rate or turn is too large");
+    const s = Math.sin(half), c = Math.cos(half);
+    // Form the chord before rounding a subnormal half-angle.
+    const chord = (z) => Math.abs(half) < 2 ** -1022
+      ? direction * Math.sign(z) * scaledProduct([gamma, Math.abs(t), Math.abs(z)], scale) : s * z;
+    const u = chord(dx), v = chord(dy);
+    const x = -s * u - c * v, y = c * u - s * v;
+    const out = { x1: x1 + x, y1: y1 + y, x2: x2 - x, y2: y2 - y, distance, omega };
+    if (!Object.values(out).every(Number.isFinite)) throw new RangeError("a vortex position is outside the finite range");
+    return out;
+  },
   /** One linear sound mode with q′ = ωp and p′ = −ωq − 2Γp. Sum the energy lost at each midpoint. */
   dampedMode({ omega, rate, q, p, dt, steps }) {
     countOf({ steps }, 0, 1_000_000);

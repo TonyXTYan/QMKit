@@ -56,7 +56,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op is added or its meaning or layout changes.
-pub const ABI_VERSION: u32 = 23;
+pub const ABI_VERSION: u32 = 24;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -1743,6 +1743,7 @@ fn feedback_op(a: &mut Args) -> Result<Vec<f64>> {
 /// wave but the first, the last density and this one → the loop's potential; 11 side, vortices as in 2, ψ → ψ; 12 time, V, ψ → ψ; 13 a count, k…, has
 /// inside, inside, ψ → as 7, at these k; 14 k… → u, v and the static structure factor at each. 15 ψ → mass, px, py, vx, vy, kinetic, bulk, internal.
 /// 19 short, long, prefer long → gap, remaining short and long counts.
+/// 20 omega, rate, q, p, dt, steps → q, p, loss. 21 x1, y1, x2, y2, circulation, t → x1, y1, x2, y2, distance, omega.
 fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
     fn field<'a>(a: &mut Args<'a>, size: usize) -> Result<Option<&'a [f64]>> {
         Ok(if a.f()? != 0.0 {
@@ -1775,6 +1776,17 @@ fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
         20 => {
             let mode = fluid::damped_mode(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?, a.len()?)?;
             return Ok(vec![mode.q, mode.p, mode.loss]);
+        }
+        21 => {
+            let pair = fluid::vortex_pair(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
+            return Ok(vec![
+                pair.x1,
+                pair.y1,
+                pair.x2,
+                pair.y2,
+                pair.distance,
+                pair.omega,
+            ]);
         }
         2 => return Ok(vec![fluid::likeness(&listed(a)?)]),
         19 => {

@@ -6,7 +6,7 @@ from numbers import Real
 
 import numpy as np
 
-from ._check import count_of, positive
+from ._check import count_of, positive, scaled_product
 from .condensate import _bisect as bisect
 from .grid2d import Grid2D
 
@@ -19,6 +19,34 @@ def flat(a, omega, m=1.0, hbar=1.0):
     thickness = math.sqrt(hbar / (m * omega))
     strength = math.sqrt(8 * math.pi) * a / thickness
     return {"thickness": thickness, "strength": strength, "g": strength * hbar**2 / m}
+
+
+def vortex_pair(x1, y1, x2, y2, circulation, t):
+    """Two equal signed circulations in the open plane. Positive circulation turns anticlockwise."""
+    args = (x1, y1, x2, y2, circulation, t)
+    if not all(isinstance(v, Real) and not isinstance(v, (bool, np.bool_)) and math.isfinite(v) for v in args):
+        raise ValueError("a vortex pair needs six finite real numbers")
+    x1, y1, x2, y2, circulation, t = map(float, args)
+    dx, dy = x1 - x2, y1 - y2
+    distance = math.hypot(dx, dy)
+    if not 0 < distance < math.inf:
+        raise ValueError("the vortex separation must be finite and positive")
+    # Form the turn independently. Even when omega rounds to zero, omega*t can matter.
+    omega = scaled_product((circulation,), (math.pi, distance, distance))
+    scale = (math.tau, distance, distance)
+    half = scaled_product((circulation, t), scale)
+    s, c = math.sin(half), math.cos(half)
+    # Rotate the separation by half the turn to form the chord. A subnormal
+    # half-angle can still move a distant vortex by a measurable amount.
+    if abs(half) < np.finfo(float).tiny:
+        u, v = (scaled_product((circulation, t, z), scale) for z in (dx, dy))
+    else:
+        u, v = s * dx, s * dy
+    x, y = -s * u - c * v, c * u - s * v
+    x1, y1, x2, y2 = x1 + x, y1 + y, x2 - x, y2 - y
+    if not all(map(math.isfinite, (x1, y1, x2, y2))):
+        raise ValueError("a vortex position is outside the finite range")
+    return dict(x1=x1, y1=y1, x2=x2, y2=y2, distance=distance, omega=omega)
 
 
 def damped_mode(omega, rate, q, p, dt, steps):

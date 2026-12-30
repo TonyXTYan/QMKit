@@ -449,6 +449,23 @@ top = hb * (kx_[NX // 2] ** 2 + ky_[NY // 2] ** 2) / (2 * m)
 trace_of = lambda dt: mp.re((mp.matrix([[mp.cos(top * dt), mp.sin(top * dt)], [-mp.sin(top * dt), mp.cos(top * dt)]]) * mp.matrix([[1, 0], [-2 * mu * dt / hb, 1]]))[0, 0]) + mp.cos(top * dt)
 add("fluid.longest_step", bare, mp.findroot(lambda dt: trace_of(dt) + 2, (mp.mpf("0.5") * pi / top, mp.mpf("0.999") * pi / top), solver="anderson"), 1e-12)
 
+# The induced velocity is perpendicular to the separation, so the distance
+# stays fixed. Exponentiate the coupled equations of both points at once.
+def vortex_orbit(x1, y1, x2, y2, circulation, t):
+    params = dict(x1=x1, y1=y1, x2=x2, y2=y2, circulation=circulation, t=t)
+    initial = mp.matrix([x1, y1, x2, y2])
+    distance = mp.norm(initial[:2] - initial[2:])
+    induced = circulation / (2 * pi * distance**2)
+    generator = induced * mp.matrix([[0, -1, 0, 1], [1, 0, -1, 0], [0, 1, 0, -1], [-1, 0, 1, 0]])
+    final = mp.expm(t * generator) * initial
+    for field, value in zip(("x1", "y1", "x2", "y2", "distance", "omega"), (*final, distance, 2 * induced)):
+        add("fluid.vortex_pair." + field, params, value, 1e-12, 1e-14)
+
+
+vortex_orbit(2, 1, -1, 5, 3.75, 4.5)
+vortex_orbit(-0.75, 1, 0.25, -0.5, -4.25, 1.75)
+vortex_orbit(1.5, -1, 2, -1.5, 1, -2.25)
+
 # Solve the two midpoint equations together at high precision. Recover the loss from the endpoints.
 for frequency, rate, dt, steps in ((1.25, 0.0, 0.2, 13), (2.0, 0.3, 0.06, 47), (1.5, 1.5, 0.4, 5), (0.7, 3.0, 1.1, 4), (0.0, 0.25, 0.125, 9)):
     mode = dict(omega=frequency, rate=rate, q=0.75, p=-0.125, dt=dt, steps=steps)

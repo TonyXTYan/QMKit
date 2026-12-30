@@ -357,6 +357,9 @@ VerificationTest[
   {True, True}, TestID -> "A critically damped wave"]
 
 (* A flat quantum fluid. *)
+VerificationTest[With[{p = FluidVortexPair[1, 0, -1, 0, -2 Pi, Pi]},
+    {Lookup[p, {"x1", "y1", "x2", "y2", "distance", "omega"}], refused[FluidVortexPair[1, 0, 1, 0, 1, 0]]}],
+  {{0, -1, 0, 1, 2, -1/2}, True}, TestID -> "two negative vortices turn clockwise"]
 VerificationTest[With[{p = Flatten[ConstantArray[{0, Pi/2, -Pi/2, Pi}, 3]]},
     {FluidWorldlines[p, {2, 2, 3}]["paths"], FluidWorldlines[-p, {2, 2, 3}]["paths"]}],
   With[{path = Table[{1/2, 1/2, t}, {t, 0, 2}]}, {{path}, {Reverse[path]}}], TestID -> "a vortex changes direction under conjugation"]
