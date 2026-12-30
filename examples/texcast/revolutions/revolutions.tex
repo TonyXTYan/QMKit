@@ -20,7 +20,8 @@
 \newcommand\Tag[4][center]{\Label[anchor=#1]{film}{#2}{\color{tcInk}\fontsize{#3}{#3}\selectfont #4}}
 % A slider or buttons of the sandbox, on one step
 \newcommand\Knob[3]{\Control[panel,from=#1,until=#1,#2]{film}{#3}}
-\newcommand\Clock[3]{\Knob{#1}{min=#2,max=#3,digits=1,unit=s,text=Time in the film}{time} \Knob{#1}{min=0.5,max=3,scale=log,digits=1,text=Closer}{zoom}}
+\newcommand\Clock[3]{\Knob{#1}{min=#2,max=#3,digits=1,unit=s,text=Time in the film}{time} \Knob{#1}{min=0.5,max=3,scale=log,digits=1,unit=×,text=Zoom}{zoom}}
+\makeatletter\let\Percent\@percentchar\makeatother % a plain % for the panel
 \begin{document}
 \begin{tcslide}[steps=9,layout=plain,name=revolutions]{}
   \Component[in=page,align=center,id=film,behind,script=../build/revolutions/film.js,width=160,height=90,
@@ -36,7 +37,7 @@
 
   % The sandbox: what the explore panel (E) of the live deck has on each step. With the values above it is the film.
   \Clock{2}{0}{4.1}
-  \Knob{2}{min=4,max=14,by=0.5,digits=1,text=Between the slits}{separation}
+  \Knob{2}{min=4,max=14,by=0.5,digits=1,text=Slits apart by}{separation}
   \Knob{2}{min=1.2,max=3.6,by=0.1,digits=1,text=Wavelength}{wavelength}
   \Clock{3}{4.8}{7.8}
   \Knob{3}{min=1,max=24,by=1,digits=0,text=Highest n}{levels}
@@ -44,18 +45,18 @@
   \Clock{4}{8.1}{11}
   \Knob{4}{min=1,max=30000,scale=log,by=1,digits=0,text=Looks}{looks}
   \Clock{5}{11.7}{15}
-  \Knob{5}{min=0,max=100,by=1,digits=0,unit={percent},text=Quality of the pairs}{pairs}
-  \Knob{5}{min=-90,max=90,by=1,digits=0,unit=degrees,text=One side turned by}{turned}
+  \Knob{5}{min=0,max=100,by=1,digits=0,unit/.expand once=\Percent,text=Quality of the pairs}{pairs}
+  \Knob{5}{min=-90,max=90,by=1,digits=0,unit=°,text=One side turned by}{turned}
   \Clock{6}{15.4}{18.2}
-  \Knob{6}{min=0,max=150,by=1,digits=0,text=Particles in a ripple}{quanta}
-  \Knob{6}{min=0.1,max=4,by=0.1,digits=1,text=Their mass}{mass}
+  \Knob{6}{min=0,max=150,by=1,digits=0,text=Particles in each}{quanta}
+  \Knob{6}{min=0.1,max=4,by=0.1,digits=1,text=Mass of a particle}{mass}
   \Clock{7}{18.5}{23.2}
-  \Knob{7}{min=-2,max=2,by=0.1,digits=1,text=Phases turned by}{twist}
+  \Knob{7}{min=-2,max=2,by=0.1,digits=1,unit=×,text=Twist of the phase}{twist}
   \Clock{8}{24.3}{27.4}
-  \Knob{8}{min=0,max=100,by=1,digits=0,unit={percent},text=Quality of the pairs}{quality}
+  \Knob{8}{min=50,max=100,by=1,digits=0,unit/.expand once=\Percent,text=Quality of the pairs}{quality}
   \Knob{8}{choices={whole,cut},texts={get through,are lost},text=The bits}{line}
   \Clock{9}{27.5}{30}
-  \Knob{9}{min=0,max=100,by=1,digits=0,unit={percent},text=Quality of the pairs}{quality}
+  \Knob{9}{min=90,max=100,by=0.5,digits=1,unit/.expand once=\Percent,text=Quality of the pairs}{quality}
   \Knob{9}{choices={whole,cut},texts={get through,are lost},text=The bits}{line}
 
   \Name{2}{Wave--particle duality}  \Law{2}{\lambda = \frac{h}{p}}

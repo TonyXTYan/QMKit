@@ -4,10 +4,11 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
-import { LABS, RESTS } from "../../../examples/texcast/revolutions/sandbox.js";
+import { LABS, MOMENTS, NAMES, RESTS, SHOWS, jumps, secondOf, stepAt } from "../../../examples/texcast/revolutions/sandbox.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
 import { camera } from "../../../demos/kit/surface.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
@@ -379,6 +380,19 @@ test("the picture gets coarser where frames are late, finer where there is time,
   assert.deepEqual(QUALITIES[0], BEST);
 });
 
+/** All that a scene draws, as one string: its lists, its labels, and every stroke and its place. */
+function picture({ keep, own, paint, cloud, ...scene }) {
+  const strokes = [];
+  const c = new Proxy({}, {
+    get: (_, name) => (...given) => (strokes.push([name, given]), { addColorStop: (...stop) => strokes.push(stop) }),
+    set: (_, name, value) => strokes.push([name, typeof value === "object" ? "a gradient" : value]),
+  });
+  for (const f of paint) f(c, { at: (x, y, z = 0) => [80 + 4 * x, 45 - 4 * y - z], scale: () => 1 });
+  const hash = createHash("sha1");
+  const plain = (_, v) => (ArrayBuffer.isView(v) ? createHash("sha1").update(Buffer.from(v.buffer, v.byteOffset, v.byteLength)).digest("hex") : v);
+  return hash.update(JSON.stringify([scene, cloud && [cloud.upTo, cloud.t], strokes], plain)).digest("hex");
+}
+
 test("the sandbox starts from the film, and its deck, its stops and its links are right", () => {
   const deck = readFileSync(new URL("../../../examples/texcast/revolutions/revolutions.tex", import.meta.url), "utf8");
   const given = Object.fromEntries(deck.match(/params=\{([^}]*)\}/)[1].split(",").map((it) => it.trim().split("=")));
@@ -386,11 +400,38 @@ test("the sandbox starts from the film, and its deck, its stops and its links ar
   assert.equal(given.film, "quantum-revolutions.mp4");
   assert.deepEqual([0, ...Array.from(deck.matchAll(/time=([\d.]+),ease=linear/g), ([, v]) => Number(v))], RESTS);
   for (const [, step, name] of deck.matchAll(/\\Knob\{(\d)\}\{.*\}\{(\w+)\}/g)) assert.ok(name in OWN && Number(step) <= RESTS.length, name);
+  // Each scene has its name and its best moment, and there every slider of the scene does something
+  assert.deepEqual([LABS.length, NAMES.length, MOMENTS.length], [RESTS.length, RESTS.length, RESTS.length]);
+  const knobs = Array.from(deck.matchAll(/\\Knob\{(\d)\}\{.*\}\{(\w+)\}/g), ([, step, name]) => `${name} ${step}`);
+  for (const [name, steps] of Object.entries(SHOWS)) for (const [step, [a, b]] of Object.entries(steps)) {
+    assert.ok(knobs.includes(`${name} ${step}`), `${name} on step ${step}`);
+    assert.ok(RESTS[step - 2] <= a && a < MOMENTS[step - 1] && MOMENTS[step - 1] < b && b <= RESTS[step - 1], `${name} on step ${step}`);
+  }
+  // From end to end of each window, and at the moment, the two ends of the slider give two pictures
+  const ends = Object.fromEntries(Array.from(deck.matchAll(/\\Knob\{(\d)\}\{(.*)\}\{(\w+)\}/g), ([, step, given, name]) => {
+    const between = given.match(/min=([-\d.]+),max=([\d.]+)/);
+    return [`${name} ${step}`, between ? [Number(between[1]), Number(between[2])] : ["whole", "cut"]];
+  }));
+  for (const [name, steps] of Object.entries(SHOWS)) for (const [step, [a, b]] of Object.entries(steps)) for (const t of [a, MOMENTS[step - 1], b]) {
+    const [one, other] = ends[`${name} ${step}`].map((v) => picture(sceneAt(t, {}, { ...OWN, [name]: v })));
+    assert.notEqual(one, other, `${name} at ${t}`);
+    assert.equal(one, picture(sceneAt(t, {}, { ...OWN, [name]: ends[`${name} ${step}`][0] })), `${name} at ${t}, drawn twice`);
+  }
+  for (const [, step, a, b] of deck.matchAll(/\\Clock\{(\d)\}\{([\d.]+)\}\{([\d.]+)\}/g)) assert.ok(a <= MOMENTS[step - 1] && MOMENTS[step - 1] <= b, `the time slider of step ${step}`);
   for (const lab of LABS.slice(1)) assert.ok(existsSync(new URL(`../../../demos/${lab[0]}.js`, import.meta.url)), lab[0]);
   for (const [t, own] of [[3, { separation: 12 }], [7, { levels: 9, clock: 3 }], [10.8, { looks: 7 }], [14, { pairs: 50, turned: 20 }], [17, { quanta: 5, mass: 2 }], [20, { twist: -1.5 }], [27, { quality: 60, line: "cut" }], [33, {}]]) {
     const scene = sceneAt(t, {}, { ...OWN, ...own });
     for (const list of [scene.points, scene.boxes, scene.glass]) for (const it of list) assert.ok(it.every(Number.isFinite), `at ${t}`);
     if (own.looks) assert.equal(scene.dots.count, 7);
+  }
+  // The name of the local theories' band stays off the curve, wherever the sandbox brings it, and where the film has it with the film's own pairs
+  const band = (own) => sceneAt(14, {}, { ...OWN, ...own }).flat;
+  assert.ok(Math.abs(band({}).region[1] - (band({}).local[1] + 69) / 2) < 1e-9);
+  for (const own of [{ pairs: 0 }, { pairs: 30 }, { pairs: 60 }, { turned: -90 }, { turned: 54 }]) {
+    const { region, local, quantum } = band(own);
+    const { S } = film.bellTest({ quality: (own.pairs ?? 100) / 100, turn: own.turned ?? 0 });
+    const y = local[1] + ((2 - S) * (local[1] - quantum[1])) / (2 * Math.SQRT2 - 2);
+    assert.ok(Math.abs(region[1] - y) > 2.5 && region[1] > local[1] && y < 69.5, `${JSON.stringify(own)}: name at ${region[1]}, curve at ${y}`);
   }
   // Words and flashes belong to the looks that were made
   assert.equal(sceneAt(10.5, {}, { ...OWN, looks: 1 }).flat.looks[2], 0);
@@ -432,4 +473,111 @@ test("every moment of the film can be drawn, forwards and backwards, and the dec
     last = Number(time);
   }
   assert.equal(last, TIMES.at(-1));
+});
+
+test("two quick jumps in a video from a server that cannot jump fetch it once, and the last one counts", async () => {
+  /** A video that can go nowhere until it has the whole file. */
+  class Video extends EventTarget {
+    paused = true;
+    readyState = 1;
+    currentTime = 0;
+    duration = 29.94;
+    end = 0;
+    get seekable() {
+      return { length: 1, end: () => this.end };
+    }
+    set src(url) {
+      this.address = url;
+      this.paused = true;
+      this.end = this.duration;
+      this.currentTime = 0;
+      queueMicrotask(() => this.dispatchEvent(new Event("loadedmetadata")));
+    }
+    async play() {
+      this.paused = false;
+    }
+  }
+  const start = () => {
+    const video = new Video();
+    const seen = { fetched: 0, made: 0, revoked: 0 };
+    const waiting = [];
+    const get = () => new Promise((resolve, reject) => {
+      seen.fetched++;
+      waiting.push({ arrive: () => resolve({ ok: true, blob: async () => "film" }), fail: () => reject(new Error("no network")), miss: () => resolve({ ok: false, status: 404, blob: async () => "Not found" }) });
+    });
+    const urls = { createObjectURL: () => `blob:${++seen.made}`, revokeObjectURL: () => seen.revoked++ };
+    return { video, seen, waiting, jump: jumps(video, "film.mp4", { get, urls }) };
+  };
+  const a = start();
+  const both = [a.jump.to(2.6), a.jump.to(7.7)];
+  assert.equal(a.jump.at(), 7.7, "the next button counts from where the video is going");
+  a.waiting.forEach((it) => it.arrive());
+  await Promise.all(both);
+  assert.deepEqual([a.video.currentTime, a.jump.at(), a.seen.fetched, a.seen.made, a.video.paused], [7.7, 7.7, 1, 1, true]);
+  await a.jump.to(20);
+  assert.deepEqual([a.video.currentTime, a.seen.fetched], [20, 1]);
+  a.jump.stop();
+  assert.equal(a.seen.revoked, 1);
+  // Three presses of the next button in a row go three scenes on, whether it plays or stands
+  for (const paused of [true, false]) {
+    const e = start();
+    e.video.currentTime = 2.6;
+    e.video.paused = paused;
+    const presses = [1, 2, 3].map(() => e.jump.to(secondOf(stepAt(e.jump.at()) + 1, !paused)));
+    e.waiting[0].arrive();
+    await Promise.all(presses);
+    assert.deepEqual([stepAt(e.video.currentTime), e.video.paused, e.seen.fetched], [5, paused, 1]);
+  }
+  for (const playing of [true, false]) for (let step = 2; step <= RESTS.length; step++) assert.equal(stepAt(secondOf(step, playing)), step);
+  // Paused while the file was on its way: it stays paused. Playing: it plays on
+  for (const paused of [true, false]) {
+    const b = start();
+    b.video.paused = false;
+    const done = b.jump.to(11);
+    b.video.paused = paused;
+    b.waiting[0].arrive();
+    await done;
+    assert.deepEqual([b.video.currentTime, b.video.paused], [11, paused]);
+  }
+  // Left while the file was on its way: nothing of it is used
+  const c = start();
+  const left = c.jump.to(11);
+  c.jump.stop();
+  c.waiting[0].arrive();
+  await left;
+  assert.deepEqual([c.video.currentTime, c.video.address, c.seen.made], [0, undefined, 0]);
+  // No network: it stays where it is, and the next jump tries again
+  const d = start();
+  const lost = d.jump.to(11);
+  d.waiting[0].fail();
+  await lost;
+  assert.deepEqual([d.video.currentTime, d.jump.at()], [0, 0]);
+  const missed = d.jump.to(11);
+  d.waiting[1].miss();
+  await missed;
+  assert.deepEqual([d.video.currentTime, d.video.address, d.seen.made], [0, undefined, 0], "an error page is no film");
+  const again = d.jump.to(15);
+  d.waiting[2].arrive();
+  await again;
+  assert.equal(d.video.currentTime, 15);
+  // The first can be reached at once and the next one can't, or the other way round
+  for (const [one, other, fetched] of [[2.6, 7.7, 1], [7.7, 2.6, 1]]) {
+    const g = start();
+    g.video.end = 4;
+    const mixed = [g.jump.to(one), g.jump.to(other)];
+    assert.equal(g.jump.at(), other);
+    g.waiting.forEach((it) => it.arrive());
+    await Promise.all(mixed);
+    assert.deepEqual([g.video.currentTime, g.jump.at(), g.seen.fetched], [other, other, fetched]);
+  }
+  // Before its length is known nobody can tell what the server can do, so nothing is fetched until then
+  const f = start();
+  f.video.readyState = 0;
+  const early = [f.jump.to(2.6), f.jump.to(7.7)];
+  await Promise.resolve();
+  assert.equal(f.seen.fetched, 0);
+  [f.video.readyState, f.video.end] = [1, f.video.duration];
+  f.video.dispatchEvent(new Event("loadedmetadata"));
+  await Promise.all(early);
+  assert.deepEqual([f.video.currentTime, f.seen.fetched], [7.7, 0]);
 });

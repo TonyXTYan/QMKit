@@ -358,7 +358,7 @@ function looks(t, scene) {
 }
 
 // --- 4. entanglement --------------------------------------------------------------------------------------------------------------------------------------
-const CHART = { left: 34, right: 126, top: 35, bottom: 69, from: 100, to: 10000, low: 1.4, high: 3.8, least: -3.4 }; // `least` is the lower end once the sandbox can bring S down to −2√2
+const CHART = { left: 34, right: 126, top: 35, bottom: 69, from: 100, to: 10000, low: 1.4, high: 3.8 };
 function entangled(t, scene) {
   if (t < 11.4 || t > 16.4) return;
   const { pairs, turned } = scene.own;
@@ -366,7 +366,7 @@ function entangled(t, scene) {
   const on = there(t, 11.7, 12.1, 15.15, 15.5);
   const chart = there(t, 12, 12.35, 15, 15.3);
   const { left, right, top, bottom, from, to, high } = CHART;
-  const low = pairs === OWN.pairs && !turned ? CHART.low : CHART.least;
+  const low = min(CHART.low, ...run.history.filter(([n]) => n >= from).map(([, S]) => S - 0.3)); // the sandbox can bring S down to −2√2
   const x = (n) => mix(left, right, log10(n / from) / log10(to / from));
   const y = (S) => mix(bottom, top, (S - low) / (high - low));
   const FIRST = 12.05;
@@ -441,7 +441,10 @@ function entangled(t, scene) {
   });
   scene.flat.local = [right + 2.5, y(run.local), chart];
   scene.flat.quantum = [right + 2.5, y(run.quantum), chart];
-  scene.flat.region = [(left + right) / 2, mix(y(run.local), y(max(low, -run.local)), low < CHART.low ? 0.82 : 0.5), 0.9 * chart];
+  // The band's name, in the middle of what the curve leaves free of it: above the curve or below it
+  const [roof, base] = [run.local, max(low, -run.local)];
+  const S = clamp(run.S, base, roof);
+  scene.flat.region = [(left + right) / 2, y(roof - S > S - base ? (roof + S) / 2 : (S + base) / 2), 0.9 * chart];
 }
 
 // --- 5. fields, and 6. what a phase of its own at each place asks for ------------------------------------------------------------------------------------------
@@ -814,6 +817,8 @@ export const component = {
     let ticking = 0;
     const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && draw(last));
     seen.observe(element);
+    const sized = new ResizeObserver(() => draw(last)); // the sliders came or went, or the window has another size
+    if (live) sized.observe(element);
     return {
       update(values) {
         if (!bar?.held() && values.time !== last.time) for (const d of [0, 1]) turn[d] *= 0.9; // the film takes the camera back
@@ -830,6 +835,7 @@ export const component = {
         newest.stop();
         bar?.destroy();
         seen.disconnect();
+        sized.disconnect();
         stage?.destroy();
       },
       /** Points for LaTeX's own labels, in mm from the lower left corner, and how well each shows. */
