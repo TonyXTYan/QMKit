@@ -4,13 +4,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import * as qm from "../../../js/qmkit.js";
 import { SCREEN, SLITS } from "../../../demos/parts/sim.js";
+import { LABS, RESTS } from "../../../examples/texcast/revolutions/sandbox.js";
 import * as film from "../../../examples/texcast/revolutions/physics.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
 import { cat as cat3 } from "../../../examples/texcast/revolutions/hydrogen-cat.js";
-import { TIMES, sceneAt } from "../../../examples/texcast/revolutions/film.js";
+import { OWN, TIMES, levelsAt, sceneAt } from "../../../examples/texcast/revolutions/film.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -170,43 +171,107 @@ test("6: the copy with its own phase at each place stays where the electron is, 
   assert.deepEqual(film.FIELDS, [["U(1)", 1], ["SU(2)", 3], ["SU(3)", 8]]);
 });
 
-test("7: the circuit is a Fourier transform of rows and columns, and the cat comes out of it", () => {
-  const it = new film.Hidden();
-  const { side, qubits, gates } = it;
-  assert.deepEqual([side, qubits, gates.length], [64, 12, 24]);
-  const [into, out] = [it.at(0), it.at(gates.length)];
-  // By the sum itself, first along the rows and then along the columns
-  const fourier = (re, im, step, jump) => {
-    const [a, b] = [new Float64Array(re.length), new Float64Array(re.length)];
-    for (let line = 0; line < side; line++) for (let k = 0; k < side; k++) for (let j = 0; j < side; j++) {
-      const [c, s] = [Math.cos((2 * Math.PI * j * k) / side) / 8, Math.sin((2 * Math.PI * j * k) / side) / 8];
-      const [from, to] = [line * jump + j * step, line * jump + k * step];
-      a[to] += re[from] * c - im[from] * s;
-      b[to] += re[from] * s + im[from] * c;
+test("7: a trip is what 12 qubits, 12 pairs and 24 bits do, and the cat is never whole on both sides", () => {
+  // The whole state of four qubits and four pairs, 12 qubits in all, measured pair by pair. QMKit's own parts are not used here
+  const small = new film.Trips({ side: 4 });
+  const { qubits: n, cat: sent } = small;
+  const all = 2 ** n;
+  const answers = small.bits(0);
+  // ψ(a) for the sender's qubits and Σ_b |b⟩|b⟩ for the pairs. Finding (σ_k ⊗ 1)|Φ⁺⟩ on qubit q and its half b leaves ½ Σ ⟨Φ_k|a b⟩ ψ(a) on |b⟩
+  const bell = [[[1, 0], [0, 1]], [[1, 0], [0, -1]], [[0, 1], [1, 0]], [[0, -1], [1, 0]]]; // ⟨Φ_k|a b⟩ √2 as [a][b], up to a phase
+  for (let measured = 0; measured <= n; measured++) {
+    const done = small.order.slice(0, measured);
+    const rest = small.order.slice(measured);
+    const bit = (v, q) => (v >> (n - 1 - q)) & 1;
+    // By the sender's qubits that are left, a row for each, and the receiver's halves of the pairs that are used, a column for each
+    const [mine, his] = [new Float64Array(all), new Float64Array(all)];
+    let norm = 0;
+    for (let b = 0; b < all; b++) for (let left = 0; left < all; left++) {
+      if (done.some((q) => bit(left, q)) || rest.some((q) => bit(b, q))) continue;
+      let [re, im] = [0, 0];
+      for (let a = 0; a < all; a++) {
+        if (rest.some((q) => bit(a, q) !== bit(left, q))) continue;
+        const by = done.reduce((v, q) => (v * bell[answers[q]][bit(a, q)][bit(b, q)]) / 2, 1);
+        re += by * sent.re[a];
+        im += by * sent.im[a];
+      }
+      const p = re * re + im * im;
+      norm += p;
+      for (let i = 0; i < all; i++) {
+        if (rest.every((q) => bit(i, q) === bit(left, q))) mine[i] += p / 2 ** done.length; // what is gone is a coin
+        if (done.every((q) => bit(i, q) === bit(b, q))) his[i] += p / 2 ** rest.length;
+      }
     }
-    return [a, b];
-  };
-  const [a, b] = fourier(...fourier(into.re, into.im, 1, side), side, 1);
-  const drawn = cat(side);
-  for (let i = 0; i < a.length; i++) {
-    near(out.re[i], a[i], 1e-13);
-    near(out.im[i], b[i], 1e-13);
-    near(out.re[i], drawn.re[i], 1e-14);
-    near(out.im[i], drawn.im[i], 1e-14);
+    near(norm, 4 ** -measured, 1e-12, "each answer is as likely as the others:");
+    const { from, to } = small.trip(0, measured, 0);
+    for (let i = 0; i < all; i++) {
+      near(from.p[i], mine[i] / norm, 1e-12, `the sender's, ${measured} measured:`);
+      near(to.p[i], his[i] / norm, 1e-12, `the receiver's, ${measured} measured:`);
+    }
   }
-  // The same transform as in QMKit's own order finding, on a comb: one half of the qubits, with the other half left at 0
-  const register = qm.shor.register({ period: 5, qubits: 6 });
-  const state = { re: new Float64Array(4096), im: new Float64Array(4096) };
-  const teeth = register.teeth(2);
-  for (let k = 0; k < teeth; k++) state.re[2 + 5 * k] = 1 / Math.sqrt(teeth);
-  const [re, im] = fourier(state.re, state.im, 1, side);
-  for (let k = 0; k < side; k++) near(re[k] ** 2 + im[k] ** 2, (({ re, im }) => re * re + im * im)(register.amplitude(k, { offset: 2 })), 1e-13);
-  // A share of a gate keeps the length, and joins onto the next one
-  for (const done of [0.5, 3.25, 11.9, 21.5, 23.99]) near(overlap(it.at(done), it.at(done)), 1, 1e-12);
-  for (let k = 1; k <= gates.length; k++) near(overlap(it.at(k - 1e-6), it.at(k)), 1, 1e-10, `gate ${k}`);
-  // Until the swaps the picture says little of the cat: how much of its state is there already
-  const share = (done) => overlap(it.at(done), drawn);
-  assert.ok(share(0) < 0.05 && share(21) < 0.2 && share(24) > 1 - 1e-12, `${share(0)} ${share(21)}`);
+
+  const it = new film.Trips();
+  const drawn = cat(64);
+  assert.deepEqual([it.side, it.qubits], [64, 12]);
+  for (const trip of [0, 1, 5]) {
+    for (let k = 0; k <= 24; k++) {
+      const { from, to } = it.trip(trip, Math.min(k, 12), Math.max(k - 12, 0));
+      for (const side of [from, to]) {
+        near(sum(side.p), 1, 1e-10);
+        for (let i = 0; i < 4096; i++) assert.ok(side.re[i] ** 2 + side.im[i] ** 2 <= side.p[i] + 1e-12, "the wave is a part of the mixture");
+      }
+      const off = [from, to].map((side) => sum(side.p.map((p, i) => Math.abs(p - drawn.re[i] ** 2 - drawn.im[i] ** 2))) / 2); // how far each picture is from the cat's
+      assert.ok(Math.max(...off) > 0.4, `a copy, trip ${trip}, step ${k}: ${off}`);
+      if (k === 0) near(overlap(from, drawn), 1, 1e-10);
+      if (k >= 12) assert.ok(from.p.every((p) => Math.abs(4096 * p - 1) < 1e-9), "nothing of it stays with the sender");
+      if (k === 24) near(overlap(to, drawn), 1, 1e-10);
+    }
+  }
+  // Every trip takes its share if the pairs are worn, and without the bits nothing comes through
+  near(overlap(it.trip(2, 12, 12, { quality: 0.9 }).to, drawn), ((1 + 3 * 0.9 ** 3) / 4) ** 12, 1e-10);
+  const lost = Array.from({ length: 40 }, (_, i) => overlap(it.trip(i, 12, 0, { cut: true }).to, drawn));
+  assert.ok(sum(lost) / 40 < 0.02, `${sum(lost) / 40}`);
+});
+
+test("2: the levels are counted from the first, and the picture that draws back shows the same sum", () => {
+  near(levelsAt(4.95), 1, 1e-12);
+  near(levelsAt(7.25), 24, 1e-12);
+  const it = new film.HydrogenCat();
+  // Close to the nucleus, the lowest level alone is ⟨100|cat⟩ e^{−r}/√π
+  const box = { from: [-0.01, 0.31, 0.21], size: [0.02, 0.02, 0.02] };
+  const [nx, ny, nz] = film.BOX.n;
+  const psi = it.boxed(1, { box });
+  const [cr, ci] = it.amplitudes[0];
+  for (const [i, j, k] of [[0, 0, 0], [40, 50, 30], [60, 20, 50], [83, 97, 59]]) {
+    const r = 400 * Math.hypot(...[i / (nx - 1), j / (ny - 1), k / (nz - 1)].map((v) => 0.02 * v - 0.01));
+    const q = 2 * ((k * ny + j) * nx + i);
+    for (const [d, c] of [cr, ci].entries()) near(psi[q + d], (c * Math.exp(-r)) / Math.sqrt(Math.PI), 0.02 * Math.hypot(cr, ci), `at r = ${r}`);
+  }
+  // With the clock running, the overlap with the start is that of the levels' shares alone
+  const [start, later] = [Float32Array.from(it.sum(24)), it.later(24, 200)];
+  const [nr, nt, np] = it.n;
+  let [a, b, all] = [0, 0, 0];
+  for (let i = 0, q = 0; i < nr; i++) for (let j = 0; j < nt; j++) for (let k = 0; k < np; k++, q += 2) {
+    const w = it.weight(i, j);
+    a += w * (start[q] * later[q] + start[q + 1] * later[q + 1]);
+    b += w * (start[q] * later[q + 1] - start[q + 1] * later[q]);
+    all += w * (start[q] ** 2 + start[q + 1] ** 2);
+  }
+  near((a * a + b * b) / all ** 2, it.kept(200), 2e-3);
+});
+
+test("the sandbox starts from the film, and its deck, its stops and its links are right", () => {
+  const deck = readFileSync(new URL("../../../examples/texcast/revolutions/revolutions.tex", import.meta.url), "utf8");
+  const given = Object.fromEntries(deck.match(/params=\{([^}]*)\}/)[1].split(",").map((it) => it.trim().split("=")));
+  assert.deepEqual(Object.fromEntries(Object.entries(given).filter(([k]) => k !== "time").map(([k, v]) => [k, typeof OWN[k] === "number" ? Number(v) : v])), OWN);
+  assert.deepEqual([0, ...Array.from(deck.matchAll(/time=([\d.]+),ease=linear/g), ([, v]) => Number(v))], RESTS);
+  for (const [, step, name] of deck.matchAll(/\\Knob\{(\d)\}\{.*\}\{(\w+)\}/g)) assert.ok(name in OWN && Number(step) <= RESTS.length, name);
+  for (const lab of LABS.slice(1)) assert.ok(existsSync(new URL(`../../../demos/${lab[0]}.js`, import.meta.url)), lab[0]);
+  for (const [t, own] of [[3, { separation: 12 }], [7, { levels: 9, clock: 3 }], [10.8, { looks: 7 }], [14, { pairs: 50, turned: 20 }], [17, { quanta: 5, mass: 2 }], [20, { twist: -1.5 }], [27, { quality: 60, line: "cut" }], [33, {}]]) {
+    const scene = sceneAt(t, {}, { ...OWN, ...own });
+    for (const list of [scene.points, scene.boxes, scene.glass]) for (const it of list) assert.ok(it.every(Number.isFinite), `at ${t}`);
+    if (own.looks) assert.equal(scene.points.length, 7);
+  }
 });
 
 test("every moment of the film can be drawn, forwards and backwards, and the deck runs to its end", () => {
@@ -224,6 +289,7 @@ test("every moment of the film can be drawn, forwards and backwards, and the dec
   }
   const deck = readFileSync(new URL("../../../examples/texcast/revolutions/revolutions.tex", import.meta.url), "utf8");
   for (const [, name] of deck.matchAll(/\\Tag(?:\[\w+\])?\{(\w+)\}/g)) assert.ok(seen.has(name), `the deck labels ${name}`);
+  for (let n = 1; n <= 24; n++) assert.ok(seen.has(`n${n}`) && deck.includes(`${n}/${(n * (n + 1) * (2 * n + 1)) / 6}/state`), `level ${n}`);
   // The clock of the deck runs evenly: each step lasts as long as it moves the time on.
   let last = 0;
   for (const [, time, seconds] of deck.matchAll(/time=([\d.]+),ease=linear,duration=([\d.]+)/g)) {

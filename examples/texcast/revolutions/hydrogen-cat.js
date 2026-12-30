@@ -7,7 +7,7 @@
 
 import * as qm from "../../../js/qmkit.js";
 
-const { PI, abs, acos, atan2, cos, exp, floor, hypot, max, min, sin, sqrt } = Math;
+const { PI, abs, acos, atan2, ceil, cos, exp, floor, hypot, max, min, sin, sqrt } = Math;
 const clamp = (v, a, b) => min(max(v, a), b);
 const ATOM = qm.hydrogen();
 
@@ -99,6 +99,7 @@ export class HydrogenCat {
     this.radial = Array.from({ length: levels }, (_, i) => Array.from({ length: i + 1 }, (_, l) => ATOM.radial(i + 1, l, r)));
     this.#project();
     this.now = { psi: new Float32Array(2 * nr * nt * np), given: [] };
+    this.parts = [];
   }
   /** Where a point of the grid is, in the cat's lengths. The atom's axis stands upright, and φ = 0 is where the cat looks. */
   #place(r, up, [c, s]) {
@@ -147,7 +148,10 @@ export class HydrogenCat {
       return out;
     });
   }
-  /** All of level n that is in the cat, on the grid. */
+  /** All of level n that is in the cat, on the grid. It is kept, since the film goes back and forth, and with it the clock can run. */
+  level(n) {
+    return (this.parts[n] ??= this.#level(n));
+  }
   #level(n) {
     const { n: [nr, nt, np], turn, polar, radial, amplitudes } = this;
     const psi = new Float32Array(2 * nr * nt * np);
@@ -185,17 +189,33 @@ export class HydrogenCat {
       const wanted = clamp(upTo - n + 1, 0, 1);
       const by = wanted - (now.given[n] ?? 0);
       if (!by) continue;
-      if (now.level !== n) [now.level, now.part] = [n, this.#level(n)];
-      for (let q = 0; q < now.psi.length; q++) now.psi[q] += by * now.part[q];
+      const part = this.level(n);
+      for (let q = 0; q < now.psi.length; q++) now.psi[q] += by * part[q];
       now.given[n] = wanted;
     }
     return now.psi;
   }
-  /** The same on the points of the box, as [re, im] of each, x first. */
-  boxed(upTo) {
-    const psi = this.sum(upTo);
+  /** The same sum at the time t, in atomic units, as every level turns at its own energy. The phase that all share at the start of the count is that of level `levels`. */
+  later(upTo, t) {
+    const { levels } = this;
+    const psi = new Float32Array(this.now.psi.length);
+    for (let n = 1; n <= min(ceil(upTo), levels); n++) {
+      const part = this.level(n);
+      const angle = -(ATOM.energy(n) - ATOM.energy(levels)) * t;
+      const by = clamp(upTo - n + 1, 0, 1);
+      const [c, d] = [by * cos(angle), by * sin(angle)];
+      for (let q = 0; q < psi.length; q += 2) {
+        psi[q] += c * part[q] - d * part[q + 1];
+        psi[q + 1] += c * part[q + 1] + d * part[q];
+      }
+    }
+    return psi;
+  }
+  /** The sum on the points of a box, as [re, im] of each, x first. The box is BOX, or another with as many points. `t` is the time, if the clock runs. */
+  boxed(upTo, { box = BOX, t = 0 } = {}) {
+    const psi = t ? this.later(upTo, t) : this.sum(upTo);
     const { n: [nr, nt, np] } = this;
-    const places = (this.places ??= this.#places());
+    const places = box === BOX ? (this.places ??= this.#places(BOX)) : this.#places(box);
     const { from: ats, part } = places;
     const out = new Float32Array(2 * ats.length);
     for (let q = 0; q < ats.length; q++) {
@@ -213,15 +233,15 @@ export class HydrogenCat {
     }
     return out;
   }
-  #places() {
+  #places(box) {
     const { n: [nr, nt, np], size, nucleus: [a, b, c], step } = this;
     const [nx, ny, nz] = BOX.n;
     const from = new Int32Array(nx * ny * nz);
     const part = new Float32Array(3 * nx * ny * nz);
+    const [sx, sy, sz] = box.size.map((v, d) => v / (BOX.n[d] - 1));
     for (let k = 0, q = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, q++) {
-      const [x, y, z] = [i, j, k].map((v, d) => BOX.from[d] + (BOX.size[d] * v) / (BOX.n[d] - 1));
-      const [dx, dy, dz] = [x - a, y - b, z - c];
-      const far = hypot(dx, dy, dz);
+      const [dx, dy, dz] = [box.from[0] + sx * i - a, box.from[1] + sy * j - b, box.from[2] + sz * k - c];
+      const far = sqrt(dx * dx + dy * dy + dz * dz);
       const u = max(sqrt(far * size) / step - 0.5, 0);
       if (u >= nr - 1) {
         from[q] = -1;
@@ -229,8 +249,11 @@ export class HydrogenCat {
       }
       const v = clamp((acos(far ? clamp(dy / far, -1, 1) : 1) * (nt + 0.5)) / PI - 0.75, 0, nt - 1.001);
       const w = ((atan2(dx, dz) / (2 * PI) + 1) % 1) * np;
-      from[q] = (floor(u) * nt + floor(v)) * np + (floor(w) % np);
-      part.set([u - floor(u), v - floor(v), w - floor(w)], 3 * q);
+      const [u0, v0, w0] = [floor(u), floor(v), floor(w)];
+      from[q] = (u0 * nt + v0) * np + (w0 % np);
+      part[3 * q] = u - u0;
+      part[3 * q + 1] = v - v0;
+      part[3 * q + 2] = w - w0;
     }
     return { from, part };
   }

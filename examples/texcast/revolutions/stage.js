@@ -141,7 +141,9 @@ void main() {
   if (glass > 0.0) { colour = vec4(vec3(0.72, 0.76, 0.86) * glass * tint.a, glass * tint.a); return; }
   vec3 sun = normalize(vec3(-0.35, -0.75, 0.9));
   float lit = 0.30 + 0.85 * max(dot(normal, sun), 0.0) + 0.12 * smoothstep(0.0, 1.0, world.z / max(tint.x, 0.01));
-  colour = vec4(encode(phaseColour(tint.yz) * lit * tint.a), 1.0);
+  float share = min(length(tint.yz), 1.0); // the part that has a phase has its colour, and the rest is grey
+  vec3 hue = share > 0.001 ? phaseColour(tint.yz / share) : vec3(0.0);
+  colour = vec4(encode(mix(vec3(0.28), hue, share * share) * lit * tint.a), 1.0);
 }`;
 
 // A cloud in a box: a texel holds ψ. Light goes through it as through fog that is thick where |ψ|² is, and falls on it from one side.
