@@ -69,6 +69,22 @@ values. At the end the cat goes on back and forth.
 
 Everything changed is worked out anew, by the same functions as the film. The panel is TeXCast's own, so E opens it on any step, and the arrow keys step the deck as usual.
 
+## Keeping up with the clock
+
+The live version has to work out and draw each picture in about 16 ms, on whatever computer it is opened.
+
+- **Before it plays.** Three threads work out the flight through the slits, the cat's 4,900 shares and the electron, so the page stays awake. The slits' 750 steps go through the passes of [`rust/qmkit-rows`](../../../rust/qmkit-rows), WebAssembly with
+  SIMD, and give the same wave to 1 part in 10¹² in a third of the time. Where a page allows no threads or no WebAssembly, it does the same work by itself.
+- **The sum of the states** goes one coordinate after another: over $n$, then over $\ell$, then over $m$. That is 5 million products for all 4,900 states and any time on the atom's clock, so nothing has to be kept for each level. The last two sums run
+  on the graphics card, straight into the fog's texture. They agree with double precision to 1 part in 2,000. The film itself is summed on the processor, which reads between 72 angles, and differs from the card by 1.4%.
+- **The picture's quality** follows the frame rate, in six steps from the film's own to 0.3 of the pixels along each side, half of the points in the fog and a coarser sheet. The numbers stay as they are, and words and lines stay sharp. A few pictures drawn out
+  of sight find the step to start with. If a coarser picture brings no more frames, as on a screen that shows only 30 a second, the finer one comes back. A picture
+  that stands is drawn once more at a finer step.
+- **A video instead.** A computer that needs more than 12 seconds to work out the scenes, or shows fewer than 15 pictures a second at the coarsest step, plays the film as a video, and so does a browser with no WebGL 2. **Try it live** goes back to the drawing. The deck's
+  parameter `film` is the video's address, `quantum-revolutions.mp4` beside the page. If it is not there, the drawing plays as well as it can.
+
+On a machine with four processors and no graphics card the scenes were ready after 1.5 seconds, where it had been 6, and the slowest scene went from 0.65 seconds a picture to 0.045 at the coarsest step.
+
 ## The sheet
 
 The field is free and has a mass, with ħ = c = 1. The grey jitter is one draw from the Wigner function of the vacuum, which for a free field is Gaussian and positive. The equation of the field carries it along as it stands, so at every moment the
@@ -80,19 +96,26 @@ are switched on in half a second, and from then on nothing is done to them.
 The component has to be one plain script, and TeXCast does the rest. The film takes Chrome or Chromium, Node and ffmpeg, and about 20 minutes without a graphics card.
 
 ```sh
-node tools/bundle.mjs --one examples/texcast/revolutions/film.js examples/texcast/build/revolutions/film.js
+tools/build_wasm.sh demos/gpu/wasm
+node tools/bundle.mjs --one examples/texcast/revolutions/film.js examples/texcast/build/revolutions/film.js --rows demos/gpu/wasm/rows-simd.wasm
 path/to/texcast/tools/texcast -m slides -o examples/texcast/build/revolutions -A mp4,hold=0,fps=50,width=1920 examples/texcast/revolutions/revolutions.tex
 ```
 
+Without Rust, leave out the first line and `--rows`: all is the same then, and the slits take three times as long.
+
 The front page has a smaller copy, 1280 × 720, and a still, both on the branch [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only): "Writing a lab" in [`docs/demos.md`](../../../docs/demos.md) says how they get there.
 
-The same gives `revolutions.html`, a deck that plays a scene with each press, or all of them, and a PDF with a page for each. It needs WebGL 2, about 200 MB of memory, and a few seconds at the start to work out the scenes.
+The same gives `revolutions.html`, a deck that plays a scene with each press, or all of them, and a PDF with a page for each. It needs WebGL 2, and a second or two at the start to work out the scenes. For slow computers, put the video beside it as `quantum-revolutions.mp4`.
 
 | | |
 |---|---|
 | [`revolutions.tex`](revolutions.tex) | the deck: titles, formulas and labels, and when each scene runs |
 | [`physics.js`](physics.js) | the numbers of each scene, from QMKit, without any drawing |
 | [`hydrogen-cat.js`](hydrogen-cat.js) | the cat, its shares in the states of hydrogen, and their sum |
+| [`fast-steps.js`](fast-steps.js) | the steps of the slits' wave through the passes in Rust |
+| [`ready.js`](ready.js) | what is worked out before the film plays, in threads of its own |
+| [`pace.js`](pace.js) | how good the picture may be on this computer |
+| [`places.js`](places.js) | where the cat stands |
 | [`film.js`](film.js) | the scenes, the camera's path and the component |
 | [`sandbox.js`](sandbox.js) | the live deck's buttons: play, pause, carry on, and the way to the labs |
-| [`stage.js`](stage.js) | what draws a sheet, dots, columns and glass |
+| [`stage.js`](stage.js) | what draws a sheet, dots, columns, glass and fog |

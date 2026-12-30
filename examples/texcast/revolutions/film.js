@@ -2,7 +2,10 @@
 // What only joins one scene to the next, and is no physics, is marked JOIN.
 
 import { phaseColour } from "../../../demos/kit/colour.js";
+import { startAt, Pace, QUALITIES } from "./pace.js";
 import * as physics from "./physics.js";
+import { CAT, inWorld } from "./places.js";
+import { looksOf, make } from "./ready.js";
 import { sandbox } from "./sandbox.js";
 import { Stage, WIDE } from "./stage.js";
 
@@ -151,14 +154,16 @@ function tip(c, [x, y], [x1, y1], size, alpha) {
 /** Everything that a scene has worked out once, when it is first seen. */
 const known = new Map();
 const once = (name, make) => known.get(name) ?? (known.set(name, make()), known.get(name));
+/** In a live deck a scene waits for what is being worked out in the background, and is empty until then. A film or a PDF works it out on the spot. */
+const waits = (scene, name) => scene.keep.live && !known.has(name);
 /** The same for what the sandbox can change: the film's own, which stays, and the latest other one. What takes long waits, in a live deck, until the slider rests. */
 const other = new Map();
-function changed(name, own, key, make, scene = null) {
+function changed(name, own, key, make, scene = null, later = make) {
   if (own) return once(name, make);
   const has = other.get(name);
   if (has?.key === key) return has.it;
   if (scene?.keep.later) {
-    scene.keep.later(name, () => other.set(name, { key, it: make() }));
+    scene.keep.later(name, key, async () => other.set(name, { key, it: await later() }));
     return has?.it ?? known.get(name) ?? once(name, make);
   }
   other.set(name, { key, it: make() });
@@ -172,9 +177,9 @@ const SCREEN_X = 9;
 const TALL = 5.6;
 const dotPlace = ({ y, up }) => [SCREEN_X, HALF * y, 0.12 + (TALL - 0.24) * up];
 function slits(t, scene) {
-  if (t > 5.4) return;
+  if (t > 5.4 || waits(scene, "slits")) return;
   const { separation, wavelength } = scene.own;
-  const run = changed("slits", separation === OWN.separation && wavelength === OWN.wavelength, `${separation} ${wavelength}`, () => new physics.Slits({ separation, wavelength }).fly(), scene);
+  const run = changed("slits", separation === OWN.separation && wavelength === OWN.wavelength, `${separation} ${wavelength}`, () => new physics.Slits({ separation, wavelength }).fly(), scene, () => make("slits", { separation, wavelength }));
   const share = clamp((t - 0.1) / 3);
   const wave = run.wave(share);
   const { nx, ny, data, x, y, dx, dy } = wave;
@@ -227,9 +232,6 @@ function slits(t, scene) {
 }
 
 // --- 2. superposition, and 3. measurement ----------------------------------------------------------------------------------------------------------------
-const CAT = 5.9; // the world to a length of 1 of the cat
-const SEAT = 6.3; // how high its middle is
-const inWorld = ([x, y, z]) => [CAT * (x - 0.12), -CAT * z, SEAT + CAT * y];
 const NUCLEUS = inWorld([0, 0.32, 0.22]);
 /** How many levels are in the sum. It starts with the lowest alone, and each next one comes a little sooner. */
 const COUNT = [4.95, 7.25];
@@ -258,22 +260,19 @@ const atom = () => once("atom", () => new physics.HydrogenCat());
 const FEMTO = 41.3414; // atomic units of time to a femtosecond
 const NM = CAT / (400 * 0.0529177); // the world to a nanometre, once the cat has its own size
 function cloud(t, scene) {
-  if (t < 4.7 || t > 10.7) return;
+  if (t < 4.7 || t > 10.7 || waits(scene, "atom")) return;
   const it = atom();
-  const { keep, own } = scene;
+  const { own } = scene;
   const upTo = min(levelsAt(t), own.levels);
   const by = closer(upTo);
   const time = own.clock * FEMTO;
   const [box, inside] = boxAt(by);
-  const key = `${upTo} ${time}`;
-  if (keep.upTo !== key) [keep.upTo, keep.cloud] = [key, it.boxed(upTo, { box: inside, t: time })];
-  const { n } = physics.BOX;
   const [a, b] = [inWorld(box.from), inWorld(box.from.map((v, d) => v + box.size[d]))];
   // Each look ends the cloud of one atom. The next atom is made in the same state.
   let light = ease(t, 4.8, 4.95);
   const last = FIRST.findLast((when) => t >= when);
   if (last) light = ease(t, last + 0.12, last + 0.3) * (1 - ease(t, 9.5, 10.15));
-  scene.cloud = { n, data: keep.cloud, low: [a[0], b[1], a[2]], high: [b[0], a[1], b[2]], light };
+  scene.cloud = { atom: it, mixture: it.mixture(upTo, time), box: inside, upTo, t: time, key: `${upTo} ${time}`, low: [a[0], b[1], a[2]], high: [b[0], a[1], b[2]], light };
   const counted = there(t, 4.8, 4.95, 7.75, 8);
   scene.flat[`n${clamp(floor(upTo + 1e-9), 1, 24)}`] = [108, 34, counted];
   // The length that the line under it stands for: it grows shorter as the picture draws back, and then the next one takes over
@@ -290,44 +289,65 @@ function cloud(t, scene) {
   });
 }
 const LENGTHS = [["tenth", 0.1], ["one_nm", 1], ["ten", 10]];
+const DEPTHS = 1 << 16;
+/** Puts the dots in order from the back to the front, so that the near ones hide the far ones. The depths are whole numbers up to 65,535, so this takes two passes and no comparisons. */
+function sorted(count, depth, keep) {
+  const { order, level, sums } = (keep.sorting ??= { order: new Uint32Array(physics.LOOKS), level: new Uint16Array(physics.LOOKS), sums: new Uint32Array(DEPTHS + 1) });
+  let [near, far] = [Infinity, -Infinity];
+  for (let i = 0; i < count; i++) {
+    near = min(near, depth[i]);
+    far = max(far, depth[i]);
+  }
+  sums.fill(0);
+  const by = (DEPTHS - 1) / (far - near || 1);
+  for (let i = 0; i < count; i++) {
+    level[i] = (far - depth[i]) * by;
+    sums[level[i] + 1]++;
+  }
+  for (let k = 0; k < DEPTHS; k++) sums[k + 1] += sums[k];
+  for (let i = 0; i < count; i++) order[sums[level[i]]++] = i;
+  return order;
+}
 function looks(t, scene) {
-  if (t < FIRST[0] || t > 12.3) return;
-  const dots = once("looks", () => {
-    const it = atom();
-    const psi = it.boxed(it.levels);
-    const { from, size, n } = physics.BOX;
-    const thick = (i, j, k) => psi[2 * ((k * n[1] + j) * n[0] + i)] ** 2 + psi[2 * ((k * n[1] + j) * n[0] + i) + 1] ** 2;
-    return it.looks(physics.LOOKS, physics.randomFrom(11)).map((p) => {
-      const at = p.map((v, d) => clamp(round(((v - from[d]) / size[d]) * (n[d] - 1)), 2, n[d] - 3));
-      const slope = [0, 1, 2].map((d) => { // towards where the cloud is thinner
-        const step = [0, 1, 2].map((e) => (e === d ? 2 : 0));
-        return thick(...at.map((v, e) => v - step[e])) - thick(...at.map((v, e) => v + step[e]));
-      });
-      const long = hypot(...slope) || 1;
-      return { at: inWorld(p), lit: 0.2 + 0.8 * max((-0.45 * slope[0] + 0.62 * slope[1] + 0.75 * slope[2]) / long / 1.07, 0) };
-    });
-  });
+  if (t < FIRST[0] || t > 12.3 || waits(scene, "atom")) return;
+  const it = atom();
+  const dots = (it.dots ??= looksOf(it));
+  const { keep } = scene;
   const many = min(looksAt(t), scene.own.looks);
-  const go = (i) => ease(t, 10.95 + 0.000005 * i, 11.8 + 0.000005 * i); // JOIN: the dots run together into the source of the next scene
   const out = 1 - ease(t, 11.85, 12.2);
   const { yaw, pitch } = scene.look;
-  const ahead = [-sin(yaw), cos(yaw)]; // away from the eye, as camera() in demos/kit/surface.js has it
+  const [ax, ay, az] = [-sin(yaw) * cos(pitch), cos(yaw) * cos(pitch), -sin(pitch)]; // away from the eye, as camera() in demos/kit/surface.js has it
   const crowd = ease(log10(max(many, 1)), 1.5, 3.7);
-  const shown = [];
-  for (let i = 0; i < min(many, dots.length); i++) {
-    const { at: p, lit } = dots[i];
-    const s = go(i);
-    const at = s ? [p[0] * (1 - s), p[1] * (1 - s), mix(p[2], 0, s)] : p;
-    const ink = mix(1, lit, crowd * (1 - s));
-    shown.push([...at, mix(mix(2, 0.56, crowd), 0.4, s), ink, ink, ink, out * mix(1, 0.25, s)]);
+  const large = mix(2, 0.56, crowd);
+  const { place, ink, depth, data } = (keep.dots ??= { place: new Float32Array(4 * physics.LOOKS), ink: new Float32Array(physics.LOOKS), depth: new Float32Array(physics.LOOKS), data: new Float32Array(8 * physics.LOOKS) });
+  const gather = t > 10.95;
+  for (let i = 0, q = 0; i < many; i++, q += 4) {
+    const s = gather ? ease(t, 10.95 + 0.000005 * i, 11.8 + 0.000005 * i) : 0; // JOIN: the dots run together into the source of the next scene
+    const x = dots[q] * (1 - s);
+    const y = dots[q + 1] * (1 - s);
+    const z = dots[q + 2] * (1 - s);
+    place[q] = x;
+    place[q + 1] = y;
+    place[q + 2] = z;
+    place[q + 3] = s;
+    ink[i] = mix(1, dots[q + 3], crowd * (1 - s));
+    depth[i] = ax * x + ay * y + az * z;
   }
-  // From the back to the front, so that the near ones hide the far ones
-  const depth = (p) => cos(pitch) * (ahead[0] * p[0] + ahead[1] * p[1]) - sin(pitch) * p[2];
-  shown.sort((p, q) => depth(q) - depth(p));
-  scene.points.push(...shown);
+  const order = sorted(many, depth, keep);
+  for (let k = 0, o = 0; k < many; k++, o += 8) {
+    const i = order[k];
+    const s = place[4 * i + 3];
+    data[o] = place[4 * i];
+    data[o + 1] = place[4 * i + 1];
+    data[o + 2] = place[4 * i + 2];
+    data[o + 3] = mix(large, 0.4, s);
+    data[o + 4] = data[o + 5] = data[o + 6] = ink[i];
+    data[o + 7] = out * mix(1, 0.25, s);
+  }
+  scene.dots = { data, count: many };
   for (const [i, when] of FIRST.entries()) {
     const flash = t < when ? 0 : exp(-(t - when) / 0.13);
-    if (flash > 0.02 && i < many) scene.points.push([...dots[i].at, 9 * sqrt(flash), 1, 1, 1, 0.8 * flash]);
+    if (flash > 0.02 && i < many) scene.points.push([...dots.subarray(4 * i, 4 * i + 3), 9 * sqrt(flash), 1, 1, 1, 0.8 * flash]);
   }
   // The words say how many there are only where that is true
   const asked = scene.own.looks;
@@ -427,7 +447,7 @@ const METRE = 1.55; // the world to a metre of the Symmetry lab's bowl
 const electronTime = (t) => max((t - 18.5) * 3.1, 0);
 const twistAt = (t) => ease(t, 19.15, 20.05);
 function fields(t, scene) {
-  if (t < 15.2 || t > 21.6) return;
+  if (t < 15.2 || t > 21.6 || (t > 18.25 && waits(scene, "electron"))) return;
   const { quanta, mass, twist } = scene.own;
   const field = changed("field", quanta === OWN.quanta && mass === OWN.mass, `${quanta} ${mass}`, () => new physics.Field({ quanta, mass }));
   const { n: [nx, ny], size: [wide, deep] } = field;
@@ -492,7 +512,7 @@ const WIRED = 24.15; // from here on the lines are wires
 const HALVES = [5.6, 1.5, 0.5];
 const STANDS = physics.FIELDS.map(([, n], i) => Array.from({ length: n }, (_, k) => [i === 2 ? (k - 3.5) * 1.6 + 0.8 : i ? (k - 1) * 4.5 + 0.8 : 0, HALVES[i]]));
 function forces(t, scene) {
-  if (t < 19 || t >= WIRED) return;
+  if (t < 19 || t >= WIRED || waits(scene, "electron")) return;
   const electron = once("electron", () => new physics.Electron());
   const list = once("arrows", () => electron.arrows(4).filter(([, , a, b]) => hypot(a, b) > 0.12).sort((p, q) => p[0] - q[0]));
   const grow = scene.own.twist * twistAt(t);
@@ -624,6 +644,7 @@ function information(t, scene) {
   const shown = ease(t, 23.95, 24.45);
   const cell = SQUARE.side / side;
   const rise = 0.5 * clamp((PI / 2 - scene.look.pitch) / 0.4); // flat from straight above, and columns once someone turns it
+  scene.tiles = rise < 1e-9;
   if (shown > 0) for (const [state, x] of [[from, -way * SQUARE.x], [to, way * SQUARE.x]]) {
     const [x0, y0] = [x - SQUARE.side / 2, SQUARE.y + SQUARE.side / 2];
     for (let i = 0; i < side * side; i++) {
@@ -649,33 +670,46 @@ const LABELS = [...Array.from({ length: 24 }, (_, i) => `n${i + 1}`), ..."tenth 
 export function sceneAt(t, keep = {}, own = OWN, turn = [0, 0]) {
   const { look, floor: ground } = lookAt(t);
   Object.assign(look, { yaw: look.yaw + turn[0], pitch: clamp(look.pitch + turn[1], min(look.pitch, 0.02), max(look.pitch, 1.55)), distance: look.distance / own.zoom });
-  const scene = { keep, own, points: [], boxes: [], glass: [], paint: [], anchors: {}, flat: {}, sheet: null, cloud: null, look, floor: ground };
+  const scene = { keep, own, points: [], dots: null, boxes: [], tiles: false, glass: [], paint: [], anchors: {}, flat: {}, sheet: null, cloud: null, look, floor: ground };
   for (const name of LABELS) scene.anchors[name] = [0, 0, 0, 0];
   for (const part of SCENES) part(t, scene);
   for (const name of Object.keys(scene.flat)) delete scene.anchors[name];
   return scene;
 }
 
-/** What takes long, in the order in which it is needed, in parts so short that a page stays awake. */
-const WARM = [
-  () => once("slits", () => new physics.Slits().fly()), atom, ...Array.from({ length: 24 }, (_, i) => () => atom().level(i + 1)),
-  () => sceneAt(10.5), () => once("electron", () => new physics.Electron()), () => once("trips", () => new physics.Trips()),
-];
+/** What is worked out in the background, in the order in which it is needed. Each is worked out once, however often it is asked for. */
+const WORKS = ["slits", "atom", "electron"];
+const making = new Map();
+const work = (name) => making.get(name) ?? (making.set(name, known.has(name) ? Promise.resolve() : make(name).then((it) => known.has(name) || known.set(name, it))), making.get(name));
+const PATIENCE = 12000; // ms. A computer that takes longer to work the scenes out is to show the video
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export const component = {
   mount(element, given, box) {
-    const stage = new Stage(element);
-    const keep = {};
+    const live = globalThis.TeXCast?.bar?.list?.length > 0; // a deck for people. A film of it, a PDF or a still has no controls
+    let stage = null;
+    try {
+      stage = new Stage(element);
+    } catch (error) {
+      if (!live) throw error; // a live deck has the video
+    }
+    const keep = { live };
     let scene = null;
     let last = given;
     let bar = null; // the sandbox, where the deck is live
+    let pace = new Pace();
     const turn = [0, 0]; // by how much someone turned the camera
+    let drawn = 0; // when, and whether that was a finer picture than usual, of a film that stands
+    let fine = false;
     let more = 0; // seconds since the end, in which the cat goes on
     const draw = (values) => {
+      if (!stage || bar?.watching()) return;
+      if (fine) [fine, stage.quality] = [false, pace.quality];
       const own = { ...OWN };
       for (const [name, v] of Object.entries(values)) if (name in OWN) own[name] = typeof OWN[name] === "number" ? Number(v) : String(v);
       const t = clamp(Number(values.time) || 0, 0, TIMES.at(-1));
       scene = sceneAt(t < TIMES.at(-1) ? t : t + more, keep, own, turn);
+      drawn = performance.now();
       stage.draw({
         ...scene,
         paint(c, at) {
@@ -690,25 +724,91 @@ export const component = {
       });
     };
     draw(given);
+    /** How many ms the slowest scenes take to be worked out and drawn, at one quality: the quickest of three goes at each, but one go is enough where it is far too slow. */
+    const cost = async (level, times = [2, 7, 9.7, 25.5]) => {
+      stage.quality = QUALITIES[level];
+      let most = 0;
+      for (const at of times) {
+        let least = Infinity;
+        for (let i = 0; i < 3 && least > 10; i++) {
+          const from = performance.now();
+          draw({ ...given, time: at + 0.02 * i });
+          stage.finish();
+          least = min(least, performance.now() - from);
+          await wait(0);
+          if (least > 150) return least;
+        }
+        most = max(most, least);
+      }
+      return most;
+    };
+    /** Draws a few pictures out of sight, to find what this computer can do. Gives back whether it can play the film. */
+    const trial = async () => {
+      const coarsest = QUALITIES.length - 1;
+      element.style.visibility = "hidden";
+      stage.onCard = true;
+      for (const at of [2, 7, 9.7, 25.5]) await cost(coarsest, [at]); // at first the card gets its programs, which is no measure
+      const card = await cost(0, [7]);
+      if (stage.onCard && card > 12) { // is the processor quicker at the atom's sums? Where there is no real graphics card, it is
+        stage.onCard = false;
+        stage.onCard = card <= (await cost(0, [7]));
+      }
+      const times = QUALITIES.map(() => Infinity);
+      times[0] = await cost(0);
+      for (let level = times[0] > 150 ? coarsest : 1; level <= coarsest && min(...times) >= 15; level++) times[level] = await cost(level);
+      const level = startAt(times);
+      pace = new Pace(level ?? coarsest);
+      stage.quality = pace.quality;
+      element.style.visibility = "";
+      return level !== null;
+    };
+    /** Gets all scenes ready. False means that the video is to play instead. `patient` is for someone who wants it live all the same. */
+    const prepare = async (say, patient = false) => {
+      if (!stage) return false;
+      let done = 0;
+      const all = WORKS.length + 2;
+      say(done, all);
+      const works = Promise.all(WORKS.map((name) => work(name).then(() => (say(++done, all), draw(last)))));
+      if (await Promise.race([works.then(() => false), patient ? new Promise(() => {}) : wait(PATIENCE).then(() => true)])) return false;
+      await wait(0);
+      once("trips", () => new physics.Trips());
+      say(++done, all);
+      await wait(0);
+      const quick = await trial();
+      draw(last);
+      return quick || patient;
+    };
     // In a live deck: the bar, a wait for what takes long, and at the end the cat that goes on
-    const waits = {};
+    const resting = {};
     const start = setTimeout(() => {
       const { deck } = globalThis.TeXCast ?? {};
-      if (!deck || globalThis.TeXCast.bar?.list?.length === 0) return;
-      keep.later = (name, make) => {
-        clearTimeout(waits[name]);
-        waits[name] = setTimeout(() => (make(), draw(last)), 260);
+      if (!live || !deck) return;
+      keep.later = (name, key, make) => {
+        clearTimeout(resting[name]?.timer);
+        const mine = (resting[name] = { key });
+        mine.timer = setTimeout(async () => {
+          await make();
+          if (resting[name] === mine) draw(last);
+        }, 260);
       };
-      bar = sandbox({ deck, now: () => Number(last.time) || 0, warm: WARM });
+      bar = sandbox({ deck, now: () => Number(last.time) || 0, prepare, film: given.film && String(given.film), able: stage !== null });
       let was = performance.now();
       const on = (now) => {
-        const by = (now - was) / 1000;
+        const ms = now - was;
         was = now;
         ticking = requestAnimationFrame(on);
-        if (bar.held() || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (!stage || bar.watching() || document.hidden) return;
+        // A picture that stands has time to look better
+        if (!bar.playing() && !fine && pace.level > 0 && bar.ready() && now - drawn > 400 && Number(last.time) < TIMES.at(-1)) {
+          stage.quality = QUALITIES[pace.level > 3 ? 2 : 0];
+          draw(last);
+          fine = true;
+        }
+        if (bar.held() || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
         const ended = Number(last.time) >= TIMES.at(-1);
-        more = ended ? more + min(by, 0.1) : 0;
+        more = ended ? more + min(ms / 1000, 0.1) : 0;
         if (ended) draw(last);
+        if ((ended || bar.playing()) && pace.frame(ms)) stage.quality = pace.quality;
       };
       ticking = requestAnimationFrame(on);
     });
@@ -728,13 +828,14 @@ export const component = {
       destroy() {
         clearTimeout(start);
         cancelAnimationFrame(ticking);
-        Object.values(waits).forEach(clearTimeout);
+        Object.values(resting).forEach(({ timer }) => clearTimeout(timer));
         bar?.destroy();
         seen.disconnect();
-        stage.destroy();
+        stage?.destroy();
       },
       /** Points for LaTeX's own labels, in mm from the lower left corner, and how well each shows. */
       anchors() {
+        if (!scene) return {};
         const k = box.width / WIDE;
         const from = ([x, y], a) => [k * x, box.height - k * y, a];
         return Object.fromEntries([

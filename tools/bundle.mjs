@@ -4,6 +4,7 @@
 //     node tools/bundle.mjs            writes dist/qmkit-demos.js and dist/qmkit.js
 //     node tools/bundle.mjs --check    fails if they are not what it would write
 //     node tools/bundle.mjs --one examples/texcast/revolutions/film.js to.js    makes one from another module, as for a deck's own component
+//     node tools/bundle.mjs --one ... to.js --rows rows-simd.wasm    puts the passes of js/fluid.js in Rust into it, which tools/build_wasm.sh makes. It works without them, only slower
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
@@ -102,7 +103,12 @@ const one = process.argv.indexOf("--one");
 if (one > 0) {
   const [entry, to] = process.argv.slice(one + 1);
   if (!entry || !to) throw new Error("say which module and where to: --one examples/texcast/revolutions/film.js to.js");
-  const text = bundle(relative(root, resolve(entry)), "QMKitPart", "A part of QMKit as one plain script.", { swap: { "demos/kit/where.js": WHERE.replace(/^import.*$/gm, "").replace(/=> (glue|card)/g, "=> null") } });
+  const rows = process.argv.indexOf("--rows");
+  const bytes = rows > 0 ? `Uint8Array.from(atob("${readFileSync(resolve(process.argv[rows + 1])).toString("base64")}"), (c) => c.charCodeAt(0))` : "null";
+  const text = bundle(relative(root, resolve(entry)), "QMKitPart", "A part of QMKit as one plain script.", { swap: {
+    "demos/kit/own.js": `export const own = BUNDLE;\nexport const rowsInside = () => ${bytes};`,
+    "demos/kit/where.js": WHERE.replace(/^import.*$/gm, "").replace(/=> (glue|card)/g, "=> null"),
+  } });
   mkdirSync(dirname(resolve(to)), { recursive: true });
   writeFileSync(resolve(to), text);
   console.log(`${to}: ${(text.length / 1024).toFixed(0)} KB`);

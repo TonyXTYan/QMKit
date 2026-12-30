@@ -1,6 +1,7 @@
 % revolutions.tex: seven quantum revolutions in 30 seconds, worked out by QMKit and filmed by TeXCast. README.md here says what each scene computes.
 %
-%     node tools/bundle.mjs --one examples/texcast/revolutions/film.js examples/texcast/build/revolutions/film.js
+%     tools/build_wasm.sh demos/gpu/wasm
+%     node tools/bundle.mjs --one examples/texcast/revolutions/film.js examples/texcast/build/revolutions/film.js --rows demos/gpu/wasm/rows-simd.wasm
 %     path/to/texcast/tools/texcast -m slides -o examples/texcast/build/revolutions -A mp4,hold=0,fps=50,width=1920 examples/texcast/revolutions/revolutions.tex
 %
 % One slide and one component. Each step runs the film's clock on, by as many seconds as it lasts, so the deck plays in real time and is stepped as any other.
@@ -23,7 +24,7 @@
 \begin{document}
 \begin{tcslide}[steps=9,layout=plain,name=revolutions]{}
   \Component[in=page,align=center,id=film,behind,script=../build/revolutions/film.js,width=160,height=90,
-    params={time=0, separation=8, wavelength=1.9, levels=24, clock=0, looks=30000, pairs=100, turned=0, quanta=45, mass=0.7, twist=1, quality=100, line=whole, zoom=1},
+    params={time=0, separation=8, wavelength=1.9, levels=24, clock=0, looks=30000, pairs=100, turned=0, quanta=45, mass=0.7, twist=1, quality=100, line=whole, zoom=1, film=quantum-revolutions.mp4},
     at={2}{time=4.1,ease=linear,duration=4.1},
     at={3}{time=7.8,ease=linear,duration=3.7},
     at={4}{time=11,ease=linear,duration=3.2},

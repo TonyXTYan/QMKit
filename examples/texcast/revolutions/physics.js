@@ -10,6 +10,7 @@ export { randomFrom };
 import { BELL, BellRun, DoubleSlit, SCREEN, SLITS, sampleRow } from "../../../demos/parts/sim.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
 import { alone, blurred } from "../../../demos/parts/teleport-cat.js";
+import { FastSteps } from "./fast-steps.js";
 import { N as POINTS, Phases, SIZE as BOWL, at as pointAt } from "../../../demos/parts/phase-field.js";
 
 const { PI, abs, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Math;
@@ -17,8 +18,13 @@ const { PI, abs, cos, exp, floor, hypot, log, max, min, round, sin, sqrt } = Mat
 // --- 1. a wave meets two slits, and lands as dots -----------------------------------------------------------------------------------------
 /** The double-slit lab's own wave, for one flight, and dots drawn from what its screen absorbs. */
 export class Slits {
-  constructor({ dots = 3600, seed = 3, wavelength = 1.9, separation = 8 } = {}) {
+  /** `rows` are the passes in Rust, from rowsFrom() of js/fluid-rust.js, and `known` is what `pack` gave for another one like it, in another thread. */
+  constructor({ dots = 3600, seed = 3, wavelength = 1.9, separation = 8, rows = null, known = null } = {}) {
     this.scene = new DoubleSlit({ k: (2 * PI) / wavelength, separation, width: 1.4, steps: 2 });
+    if (rows) {
+      const { grid, V, dt, mask } = this.scene;
+      this.scene.stepper = new FastSteps({ grid, V, dt, mask }, rows);
+    }
     this.beats = 150;
     this.stride = Math.ceil(this.scene.tEnd / this.scene.dt / this.beats);
     this.count = dots;
@@ -28,6 +34,12 @@ export class Slits {
     // Only what stands before the screen is drawn.
     const inside = (list, a, b) => [list.findIndex((v) => v >= a), list.findLastIndex((v) => v <= b) + 1];
     this.cut = [...inside(grid.x, -24, SLITS.screen), ...inside(grid.y, -SCREEN.reach, SCREEN.reach)];
+    if (known) Object.assign(this, known);
+  }
+  /** What the flight gave, to be handed to another thread. */
+  pack() {
+    const { shots, dots, curve, early } = this.fly();
+    return { shots, dots, curve, early };
   }
   #keep() {
     const { scene: { grid, psi, peak }, cut: [a, b, c, d] } = this;
@@ -174,7 +186,12 @@ export class Field {
 // --- 6. a phase of its own at each place, and the field that makes up for it ---------------------------------------------------------------------------------------
 /** The Symmetry lab's electron in a bowl, and the angles χ by which a copy's phases are turned. */
 export class Electron {
-  constructor({ seconds = 9, twist = 1.9 } = {}) {
+  /** `known` is what `pack` gave for another one like it, in another thread. */
+  constructor({ seconds = 9, twist = 1.9, known = null } = {}) {
+    if (known) {
+      Object.assign(this, known);
+      return;
+    }
     const run = new Phases({ chapter: "local", photon: "on", swirl: 0, twist, throw: 1 });
     this.every = 1 / 30;
     this.shots = [];
@@ -187,6 +204,9 @@ export class Electron {
     this.apart = run.measure().apart; // how much of |ψ|² the copy has elsewhere, after all that time
     this.n = POINTS;
     this.half = BOWL;
+  }
+  pack() {
+    return { ...this };
   }
   /** ψ with its phases turned by `share` of χ. Rows are x, as elsewhere here, and the lab's are y. */
   at(t, share) {

@@ -7,7 +7,7 @@
 
 import * as qm from "../../../js/qmkit.js";
 
-const { PI, abs, acos, atan2, ceil, cos, exp, floor, hypot, max, min, sin, sqrt } = Math;
+const { PI, abs, acos, atan2, ceil, cos, exp, floor, max, min, sin, sqrt } = Math;
 const clamp = (v, a, b) => min(max(v, a), b);
 const ATOM = qm.hydrogen();
 
@@ -17,45 +17,60 @@ const CREAM = 88;
 const PINK = 5;
 const GREEN = 150;
 const BLUE = 268;
+// Every place of the cat is asked for half a million times, so these are plain sums, with no lists made on the way.
 /** How far a point is into something with an edge at d = 1, from 0 to 1. */
 const into = (d, soft) => 1 / (1 + exp(min((d - 1) / soft, 60)));
-const oval = ([x, y, z], [a, b, c], [p, q, r]) => hypot((x - a) / p, (y - b) / q, (z - c) / r);
-/** A rod from `a` to `b`, `p` thick at one end and `q` at the other. */
-const rod = (at, a, b, p, q, flat = 1) => {
-  const d = b.map((v, i) => v - a[i]);
-  const u = clamp(d.reduce((s, v, i) => s + v * (at[i] - a[i]), 0) / hypot(...d) ** 2, 0, 1);
-  return hypot(at[0] - a[0] - u * d[0], at[1] - a[1] - u * d[1], (at[2] - a[2] - u * d[2]) / flat) / (p + (q - p) * u);
+/** How far out of an ellipsoid round (a, b, c) a point is, 1 on its skin. */
+const oval = ([a, b, c], [p, q, r]) => (x, y, z) => {
+  const [u, v, w] = [(x - a) / p, (y - b) / q, (z - c) / r];
+  return sqrt(u * u + v * v + w * w);
+};
+/** The same for a rod from `a` to `b`, `p` thick at one end and `q` at the other. */
+const rod = ([a, b, c], [a1, b1, c1], p, q, flat = 1) => {
+  const [u, v, w] = [a1 - a, b1 - b, c1 - c];
+  const long = u * u + v * v + w * w;
+  return (x, y, z) => {
+    const [dx, dy, dz] = [x - a, y - b, z - c];
+    const s = clamp((dx * u + dy * v + dz * w) / long, 0, 1);
+    const [e, f, g] = [dx - s * u, dy - s * v, (dz - s * w) / flat];
+    return sqrt(e * e + f * f + g * g) / (p + (q - p) * s);
+  };
 };
 const TAIL = Array.from({ length: 13 }, (_, i) => {
   const s = i / 12;
   return [0.3 + 0.62 * sin(2 * s) - 0.12 * s ** 3, -0.8 + 0.06 * s + 0.95 * s ** 1.7, -0.22];
-});
+}).flatMap((at, i, all) => (i ? [rod(all[i - 1], at, 0.115, 0.115)] : []));
+/** Each part, over those before it: its shape, how soft its edge is, |ψ|, its hue, and whether it is on both sides. */
+const PARTS = [
+  [oval([0, -0.42, -0.04], [0.4, 0.5, 0.38]), 0.07, 1, FUR], // body
+  [oval([0.26, -0.7, 0.06], [0.24, 0.24, 0.34]), 0.1, 1, FUR, true], // haunches
+  [oval([0, -0.32, 0.3], [0.2, 0.3, 0.16]), 0.12, 1, CREAM], // chest
+  [oval([0.16, -0.86, 0.38], [0.14, 0.11, 0.19]), 0.15, 1, CREAM, true], // paws
+  [rod([0.24, 0.55, 0.04], [0.35, 1.04, 0], 0.21, 0.05, 0.6), 0.12, 1, FUR, true], // ears
+  [oval([0, 0.34, 0.04], [0.44, 0.36, 0.36]), 0.07, 1, FUR], // head
+  [rod([0.27, 0.6, 0.17], [0.345, 0.9, 0.1], 0.11, 0.04, 0.6), 0.2, 1, PINK, true],
+  [oval([0.085, 0.16, 0.38], [0.12, 0.1, 0.12]), 0.15, 1, CREAM, true], // muzzle
+  [oval([0.185, 0.41, 0.37], [0.11, 0.125, 0.11]), 0.15, 1, GREEN, true],
+  [oval([0.18, 0.41, 0.42], [0.05, 0.095, 0.08]), 0.2, 1, BLUE, true], // pupils
+  [oval([0, 0.265, 0.49], [0.075, 0.055, 0.075]), 0.2, 1.1, PINK], // nose
+].map(([shape, soft, size, hue, both]) => ({ shape, soft, re: size * cos((hue * PI) / 180), im: size * sin((hue * PI) / 180), both }));
+const [FURRY, TIP] = [FUR, CREAM].map((hue) => [cos((hue * PI) / 180), sin((hue * PI) / 180)]);
 /** ψ of the cat at a point, as [re, im]. */
 export function cat(x, y, z) {
-  const at = [x, y, z];
-  const both = [abs(x), y, z]; // what it has on either side
-  let [re, im] = [0, 0];
-  const put = (share, size, hue) => {
-    re += share * (size * cos((hue * PI) / 180) - re);
-    im += share * (size * sin((hue * PI) / 180) - im);
-  };
   let [tail, along] = [9, 0];
-  for (let i = 1; i < TAIL.length; i++) {
-    const d = rod(at, TAIL[i - 1], TAIL[i], 0.115, 0.115);
-    if (d < tail) [tail, along] = [d, i / 12];
+  for (let i = 0; i < TAIL.length; i++) {
+    const d = TAIL[i](x, y, z);
+    if (d < tail) [tail, along] = [d, i + 1];
   }
-  put(into(tail, 0.18), 1, along > 0.86 ? CREAM : FUR);
-  put(into(oval(at, [0, -0.42, -0.04], [0.4, 0.5, 0.38]), 0.07), 1, FUR); // body
-  put(into(oval(both, [0.26, -0.7, 0.06], [0.24, 0.24, 0.34]), 0.1), 1, FUR); // haunches
-  put(into(oval(at, [0, -0.32, 0.3], [0.2, 0.3, 0.16]), 0.12), 1, CREAM); // chest
-  put(into(oval(both, [0.16, -0.86, 0.38], [0.14, 0.11, 0.19]), 0.15), 1, CREAM); // paws
-  put(into(rod(both, [0.24, 0.55, 0.04], [0.35, 1.04, 0], 0.21, 0.05, 0.6), 0.12), 1, FUR); // ears
-  put(into(oval(at, [0, 0.34, 0.04], [0.44, 0.36, 0.36]), 0.07), 1, FUR); // head
-  put(into(rod(both, [0.27, 0.6, 0.17], [0.345, 0.9, 0.1], 0.11, 0.04, 0.6), 0.2), 1, PINK);
-  put(into(oval(both, [0.085, 0.16, 0.38], [0.12, 0.1, 0.12]), 0.15), 1, CREAM); // muzzle
-  put(into(oval(both, [0.185, 0.41, 0.37], [0.11, 0.125, 0.11]), 0.15), 1, GREEN);
-  put(into(oval(both, [0.18, 0.41, 0.42], [0.05, 0.095, 0.08]), 0.2), 1, BLUE); // pupils
-  put(into(oval(at, [0, 0.265, 0.49], [0.075, 0.055, 0.075]), 0.2), 1.1, PINK); // nose
+  const share = into(tail, 0.18);
+  const hue = along > 0.86 * TAIL.length ? TIP : FURRY;
+  let [re, im] = [share * hue[0], share * hue[1]];
+  for (let i = 0; i < PARTS.length; i++) {
+    const it = PARTS[i];
+    const s = into(it.shape(it.both ? abs(x) : x, y, z), it.soft);
+    re += s * (it.re - re);
+    im += s * (it.im - im);
+  }
   return [re, im];
 }
 
@@ -81,11 +96,18 @@ function legendre(n) {
 export const BOX = { from: [-0.78, -1.12, -0.72], size: [1.98, 2.3, 1.38], n: [84, 98, 60] };
 const REACH = 1.7; // how far the grid goes out
 
+/**
+ * The sums go one coordinate after another, since each state is R(r) P(θ) e^{imφ}/√2π. All that a mixture of levels needs is, for each r and θ, one number for each m: `rows`.
+ * They take 5 million products for all 4,900 states, and what is left is a sum over 24 |m| at each point, which a graphics card can do for just the points that it draws.
+ */
 export class HydrogenCat {
-  /** `size` is a length of 1 of the cat in Bohr radii, and `nucleus` where the atom's middle is: near the face, where the cat has its finest parts. */
-  constructor({ levels = 24, size = 400, nucleus = [0, 0.32, 0.22], radial = 130 } = {}) {
+  /**
+   * `size` is a length of 1 of the cat in Bohr radii, and `nucleus` where the atom's middle is: near the face, where the cat has its finest parts. `known` is what `pack` gave
+   * for another one like it, in another thread.
+   */
+  constructor({ levels = 24, size = 400, nucleus = [0, 0.32, 0.22], radial = 130, known = null } = {}) {
     Object.assign(this, { levels, size, nucleus, states: (levels * (levels + 1) * (2 * levels + 1)) / 6 });
-    const [nr, nt, np] = (this.n = [radial, 2 * levels + 6, 3 * levels]);
+    const [nr, nt, np] = (this.n = [radial, 2 * levels + 6, 4 * ceil((3 * levels) / 4)]);
     const { x: up, w: wt } = legendre(nt);
     this.up = up;
     // Evenly in √r, along which the waves of an atom are evenly long
@@ -97,9 +119,12 @@ export class HydrogenCat {
     for (let l = 0; l < levels; l++) for (let m = -l; m <= l; m++) this.polar.push(ATOM.polar(l, m, up));
     this.turn = Array.from({ length: np }, (_, k) => [cos((2 * PI * k) / np), sin((2 * PI * k) / np)]);
     this.radial = Array.from({ length: levels }, (_, i) => Array.from({ length: i + 1 }, (_, l) => ATOM.radial(i + 1, l, r)));
-    this.#project();
-    this.now = { psi: new Float32Array(2 * nr * nt * np), given: [] };
-    this.parts = [];
+    if (known) Object.assign(this, known);
+    else this.#project();
+  }
+  /** What took long to work out, to be handed to another thread. */
+  pack() {
+    return { share: this.share, amplitudes: this.amplitudes };
   }
   /** Where a point of the grid is, in the cat's lengths. The atom's axis stands upright, and φ = 0 is where the cat looks. */
   #place(r, up, [c, s]) {
@@ -112,20 +137,24 @@ export class HydrogenCat {
     const { levels: N, n: [nr, nt, np], r, up, turn, polar, radial } = this;
     const parts = new Float64Array(2 * N * N * nr); // of each ℓ and m, by r
     const row = new Float64Array(2 * np);
+    const [cs, sn] = [0, 1].map((d) => Float64Array.from(turn, (it) => it[d]));
     let whole = 0;
     for (let i = 0; i < nr; i++) for (let j = 0; j < nt; j++) {
       const w = this.weight(i, j);
+      let any = false;
       for (let k = 0; k < np; k++) {
         const [re, im] = cat(...this.#place(r[i], up[j], turn[k]));
         [row[2 * k], row[2 * k + 1]] = [re, im];
         whole += (re * re + im * im) * w;
+        any ||= re * re + im * im > 1e-24;
       }
+      if (!any) continue; // nothing of the cat is here
       for (let m = 1 - N; m < N; m++) {
         let [a, b] = [0, 0];
-        for (let k = 0; k < np; k++) {
-          const [c, s] = turn[(((m * k) % np) + np) % np];
-          a += row[2 * k] * c + row[2 * k + 1] * s;
-          b += row[2 * k + 1] * c - row[2 * k] * s;
+        const by = (m + np) % np;
+        for (let k = 0, q = 0; k < np; k++, q = (q + by) % np) {
+          a += row[2 * k] * cs[q] + row[2 * k + 1] * sn[q];
+          b += row[2 * k + 1] * cs[q] - row[2 * k] * sn[q];
         }
         for (let l = abs(m); l < N; l++) {
           const o = 2 * ((l * l + l + m) * nr + i);
@@ -148,75 +177,131 @@ export class HydrogenCat {
       return out;
     });
   }
-  /** All of level n that is in the cat, on the grid. It is kept, since the film goes back and forth, and with it the clock can run. */
-  level(n) {
-    return (this.parts[n] ??= this.#level(n));
+  /** By how much each level counts, as [re, im]: all up to `upTo`, of the next one the share that is left, and each turned by its own energy for the time `t`, in atomic units.
+   *  The phase that all share is that of level `levels`. */
+  mixture(upTo, t = 0) {
+    return Array.from({ length: this.levels }, (_, i) => {
+      const by = clamp(upTo - i, 0, 1);
+      const angle = -(ATOM.energy(i + 1) - ATOM.energy(this.levels)) * t;
+      return [by * cos(angle), by * sin(angle)];
+    });
   }
-  #level(n) {
-    const { n: [nr, nt, np], turn, polar, radial, amplitudes } = this;
+  /** The mixture of levels `c` for each ℓ, m and r, in that order, as [re, im]: Σ_n c_n ⟨nℓm|cat⟩ R_nℓ(r). */
+  parts(c, out = null) {
+    const { levels: N, n: [nr], radial, amplitudes } = this;
+    out ??= new Float32Array(2 * N * N * nr);
+    out.fill(0);
+    const [g, h] = [new Float64Array(nr), new Float64Array(nr)];
+    const top = this.top(c);
+    for (let l = 0; l < top; l++) for (let q = l * l; q < (l + 1) ** 2; q++) {
+      g.fill(0);
+      h.fill(0);
+      for (let n = l + 1; n <= top; n++) {
+        const [cr, ci] = c[n - 1];
+        const [ar, ai] = [amplitudes[n - 1][2 * q], amplitudes[n - 1][2 * q + 1]];
+        const [x, y] = [cr * ar - ci * ai, cr * ai + ci * ar];
+        const f = radial[n - 1][l];
+        for (let i = 0; i < nr; i++) {
+          g[i] += x * f[i];
+          h[i] += y * f[i];
+        }
+      }
+      for (let i = 0, o = 2 * q * nr; i < nr; i++) {
+        out[o++] = g[i];
+        out[o++] = h[i];
+      }
+    }
+    return out;
+  }
+  /** The highest level that a mixture has anything of. */
+  top(c) {
+    return c.findLastIndex(([re, im]) => re || im) + 1;
+  }
+  /**
+   * The mixture of levels `c` for each |m|, θ and r, in that order, as four numbers: ψ = Σ_{μ≥0} (A cos μφ + B sin μφ), with A as [re, im] and then B.
+   */
+  rows(c) {
+    const { levels: N, n: [nr, nt], polar } = this;
+    const out = new Float32Array(4 * N * nr * nt);
+    const parts = this.parts(c);
+    const top = this.top(c);
+    for (let l = 0; l < top; l++) for (let m = -l; m <= l; m++) {
+      const q = l * l + l + m;
+      const from = 2 * q * nr;
+      const p = polar[q];
+      const s = m < 0 ? -1 : 1; // e^{imφ} = cos μφ ± i sin μφ
+      for (let j = 0, o = 4 * abs(m) * nr * nt; j < nt; j++) {
+        const v = p[j];
+        for (let i = 0; i < nr; i++, o += 4) {
+          const [a, b] = [v * parts[from + 2 * i], v * parts[from + 2 * i + 1]];
+          out[o] += a;
+          out[o + 1] += b;
+          out[o + 2] -= s * b;
+          out[o + 3] += s * a;
+        }
+      }
+    }
+    return out;
+  }
+  /** ψ on the grid of r, up and φ, out of the rows of a mixture. A quarter of the turn is enough: at π − φ and −φ the cosines and sines are the same but for their signs. */
+  spread(rows) {
+    const { levels: N, n: [nr, nt, np], turn } = this;
     const psi = new Float32Array(2 * nr * nt * np);
-    const c = amplitudes[n - 1];
     const [cs, sn] = [0, 1].map((d) => Float64Array.from(turn, (it) => it[d]));
-    const [a, b] = [new Float64Array(2 * n - 1), new Float64Array(2 * n - 1)]; // of each m
-    for (let i = 0; i < nr; i++) for (let j = 0; j < nt; j++) {
-      a.fill(0);
-      b.fill(0);
-      for (let l = 0, q = 0; l < n; l++) {
-        const f = radial[n - 1][l][i];
-        for (let m = -l; m <= l; m++, q++) {
-          const v = f * polar[q][j];
-          a[m + n - 1] += v * c[2 * q];
-          b[m + n - 1] += v * c[2 * q + 1];
-        }
+    const half = np / 2;
+    const quarter = floor(np / 4);
+    const plane = 4 * nr * nt;
+    const row = new Float64Array(4 * N);
+    for (let j = 0; j < nt; j++) for (let i = 0; i < nr; i++) {
+      let far = 0; // the highest |m| that is there
+      for (let mu = 0, at = 4 * (j * nr + i); mu < N; mu++, at += plane) {
+        for (let d = 0; d < 4; d++) row[4 * mu + d] = rows[at + d];
+        if (abs(row[4 * mu]) + abs(row[4 * mu + 1]) + abs(row[4 * mu + 2]) + abs(row[4 * mu + 3]) > 1e-9) far = mu + 1;
       }
+      if (!far) continue;
       const o = 2 * np * (i * nt + j);
-      for (let m = 1 - n; m < n; m++) {
-        const [x, y] = [a[m + n - 1], b[m + n - 1]];
-        if (abs(x) + abs(y) < 1e-9) continue;
-        const by = (m + np) % np;
-        for (let k = 0, q = 0; k < np; k++, q = (q + by) % np) {
-          psi[o + 2 * k] += x * cs[q] - y * sn[q];
-          psi[o + 2 * k + 1] += x * sn[q] + y * cs[q];
+      for (let k = 0; k <= quarter; k++) {
+        // Of even and of odd |m|: the cosines, and the sines
+        let [ar, ai, br, bi, cr, ci, dr, di] = [0, 0, 0, 0, 0, 0, 0, 0];
+        for (let mu = 0, q = 0; mu < far; mu += 2) {
+          const [c, s, e] = [cs[q], sn[q], 4 * mu];
+          ar += row[e] * c;
+          ai += row[e + 1] * c;
+          cr += row[e + 2] * s;
+          ci += row[e + 3] * s;
+          q = (q + k) % np;
+          if (mu + 1 < far) {
+            const [f, g] = [cs[q], sn[q]];
+            br += row[e + 4] * f;
+            bi += row[e + 5] * f;
+            dr += row[e + 6] * g;
+            di += row[e + 7] * g;
+          }
+          q = (q + k) % np;
         }
+        const put = (at, a, b, c) => { // cos μ(π − φ) = ±cos μφ, with + for even μ, and sin the other way round
+          psi[o + 2 * at] = ar + a * br + b * cr + c * dr;
+          psi[o + 2 * at + 1] = ai + a * bi + b * ci + c * di;
+        };
+        put(k, 1, 1, 1);
+        put(half - k, -1, -1, 1);
+        if (k) put(np - k, 1, -1, -1);
+        put(half + k, -1, 1, -1);
       }
     }
     return psi;
   }
-  /** ψ on the grid of r, up and φ with all levels up to `upTo` in it, and of the next one the share that is left. It is not made to have the length 1. */
-  sum(upTo) {
-    const { now, levels } = this;
-    for (let n = 1; n <= levels; n++) {
-      const wanted = clamp(upTo - n + 1, 0, 1);
-      const by = wanted - (now.given[n] ?? 0);
-      if (!by) continue;
-      const part = this.level(n);
-      for (let q = 0; q < now.psi.length; q++) now.psi[q] += by * part[q];
-      now.given[n] = wanted;
-    }
-    return now.psi;
+  /** ψ on the grid of r, up and φ with all levels up to `upTo` in it, and of the next one the share that is left. It is not made to have the length 1. `t` is the time, if the clock runs. */
+  sum(upTo, t = 0) {
+    const key = `${upTo} ${t}`;
+    if (this.now?.key !== key) this.now = { key, psi: this.spread(this.rows(this.mixture(upTo, t))) };
+    return this.now.psi;
   }
-  /** The same sum at the time t, in atomic units, as every level turns at its own energy. The phase that all share at the start of the count is that of level `levels`. */
-  later(upTo, t) {
-    const { levels } = this;
-    const psi = new Float32Array(this.now.psi.length);
-    for (let n = 1; n <= min(ceil(upTo), levels); n++) {
-      const part = this.level(n);
-      const angle = -(ATOM.energy(n) - ATOM.energy(levels)) * t;
-      const by = clamp(upTo - n + 1, 0, 1);
-      const [c, d] = [by * cos(angle), by * sin(angle)];
-      for (let q = 0; q < psi.length; q += 2) {
-        psi[q] += c * part[q] - d * part[q + 1];
-        psi[q + 1] += c * part[q + 1] + d * part[q];
-      }
-    }
-    return psi;
-  }
-  /** The sum on the points of a box, as [re, im] of each, x first. The box is BOX, or another with as many points. `t` is the time, if the clock runs. */
-  boxed(upTo, { box = BOX, t = 0 } = {}) {
-    const psi = t ? this.later(upTo, t) : this.sum(upTo);
+  /** The sum on n points of a box, as [re, im] of each, x first. A graphics card does the same with ATOM_F in stage.js. */
+  boxed(upTo, { box = BOX, n: points = BOX.n, t = 0 } = {}) {
+    const psi = this.sum(upTo, t);
     const { n: [nr, nt, np] } = this;
-    const places = box === BOX ? (this.places ??= this.#places(BOX)) : this.#places(box);
-    const { from: ats, part } = places;
+    const { from: ats, part } = box === BOX && points === BOX.n ? (this.places ??= this.#places(box, points)) : this.#places(box, points);
     const out = new Float32Array(2 * ats.length);
     for (let q = 0; q < ats.length; q++) {
       if (ats[q] < 0) continue;
@@ -233,12 +318,12 @@ export class HydrogenCat {
     }
     return out;
   }
-  #places(box) {
+  #places(box, points) {
     const { n: [nr, nt, np], size, nucleus: [a, b, c], step } = this;
-    const [nx, ny, nz] = BOX.n;
+    const [nx, ny, nz] = points;
     const from = new Int32Array(nx * ny * nz);
     const part = new Float32Array(3 * nx * ny * nz);
-    const [sx, sy, sz] = box.size.map((v, d) => v / (BOX.n[d] - 1));
+    const [sx, sy, sz] = box.size.map((v, d) => v / (points[d] - 1));
     for (let k = 0, q = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, q++) {
       const [dx, dy, dz] = [box.from[0] + sx * i - a, box.from[1] + sy * j - b, box.from[2] + sz * k - c];
       const far = sqrt(dx * dx + dy * dy + dz * dz);

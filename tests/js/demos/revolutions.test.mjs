@@ -12,6 +12,9 @@ import * as film from "../../../examples/texcast/revolutions/physics.js";
 import { camera } from "../../../demos/kit/surface.js";
 import { cat } from "../../../demos/parts/cat-picture.js";
 import { cat as cat3 } from "../../../examples/texcast/revolutions/hydrogen-cat.js";
+import { Pace, QUALITIES, startAt } from "../../../examples/texcast/revolutions/pace.js";
+import { BEST } from "../../../examples/texcast/revolutions/stage.js";
+import { rowsFrom } from "../../../js/fluid-rust.js";
 import { OWN, TIMES, levelsAt, sceneAt } from "../../../examples/texcast/revolutions/film.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
@@ -249,7 +252,7 @@ test("2: the levels are counted from the first, and the picture that draws back 
     for (const [d, c] of [cr, ci].entries()) near(psi[q + d], (c * Math.exp(-r)) / Math.sqrt(Math.PI), 0.02 * Math.hypot(cr, ci), `at r = ${r}`);
   }
   // With the clock running, the overlap with the start is that of the levels' shares alone
-  const [start, later] = [Float32Array.from(it.sum(24)), it.later(24, 200)];
+  const [start, later] = [Float32Array.from(it.sum(24)), it.sum(24, 200)];
   const [nr, nt, np] = it.n;
   let [a, b, all] = [0, 0, 0];
   for (let i = 0, q = 0; i < nr; i++) for (let j = 0; j < nt; j++) for (let k = 0; k < np; k++, q += 2) {
@@ -261,29 +264,73 @@ test("2: the levels are counted from the first, and the picture that draws back 
   near((a * a + b * b) / all ** 2, it.kept(200), 2e-3);
 });
 
+test("what another thread worked out is what this one would have, and the passes in Rust give the same wave", async () => {
+  const atom = new film.HydrogenCat({ levels: 9 });
+  const other = new film.HydrogenCat({ levels: 9, known: structuredClone(atom.pack()) });
+  assert.deepEqual(other.sum(8.5, 3), atom.sum(8.5, 3));
+  const electron = new film.Electron({ seconds: 0.5 });
+  assert.deepEqual(new film.Electron({ known: structuredClone(electron.pack()) }).at(0.4, 0.7), electron.at(0.4, 0.7));
+  const usual = new film.Slits({ dots: 50 }).fly();
+  const flown = new film.Slits({ dots: 50, known: structuredClone(usual.pack()) });
+  assert.deepEqual([flown.wave(0.7), flown.dots], [usual.wave(0.7), usual.dots]);
+  const wasm = new URL("../../../demos/gpu/wasm/rows-simd.wasm", import.meta.url);
+  if (!existsSync(wasm)) return; // tools/build_wasm.sh makes it. backends.test.mjs asks for it where it has to be there
+  const quick = new film.Slits({ dots: 50, rows: await rowsFrom(readFileSync(wasm)) }).fly();
+  assert.deepEqual(quick.dots, usual.dots);
+  for (const share of [0.3, 1]) quick.wave(share).data.forEach((v, q) => near(v, usual.wave(share).data[q], 1e-7));
+});
+
+test("the picture gets coarser where frames are late, finer where there is time, and a slow computer gets the video", () => {
+  /** Runs a computer that takes `cost[level]` ms a frame, on a screen that shows one every `beat` ms. */
+  const run = (cost, { beat = 1000 / 60, frames = 3000, level = 0 } = {}) => {
+    const pace = new Pace(level);
+    const levels = [];
+    for (let i = 0; i < frames; i++) {
+      pace.frame(beat * Math.ceil(cost[pace.level] / beat - 1e-9));
+      levels.push(pace.level);
+    }
+    return levels;
+  };
+  const last = QUALITIES.length - 1;
+  assert.ok(run([5, 4, 3, 3, 2, 2]).every((v) => v === 0), "a quick one keeps the best");
+  assert.equal(run([5, 4, 3, 3, 2, 2], { level: 3 }).at(-1), 0, "and comes back to it");
+  assert.equal(run([90, 60, 45, 30, 15, 8]).at(-1), 4, "one that needs it settles where its frames are in time");
+  const swings = run([90, 60, 45, 30, 15, 8], { frames: 6000 }).slice(3000);
+  assert.ok(swings.filter((v) => v !== 4).length < 0.05 * swings.length, "and seldom tries for more");
+  assert.equal(run([200, 150, 110, 80, 60, 50]).at(-1), last);
+  assert.equal(run([5, 4, 3, 3, 2, 2], { beat: 1000 / 30 }).at(-1), 0, "a screen with 30 frames a second is no reason for a coarse picture");
+  assert.equal(new Pace().frame(5000), false); // the page was hidden
+  assert.deepEqual([[9, Infinity], [40, 14, Infinity], [80, 60, 50], [300, 200, 90]].map(startAt), [0, 1, 2, null]);
+  for (let i = 1; i <= last; i++) assert.ok(QUALITIES[i].scale < QUALITIES[i - 1].scale && QUALITIES[i].stride > QUALITIES[i - 1].stride);
+  assert.deepEqual(QUALITIES[0], BEST);
+});
+
 test("the sandbox starts from the film, and its deck, its stops and its links are right", () => {
   const deck = readFileSync(new URL("../../../examples/texcast/revolutions/revolutions.tex", import.meta.url), "utf8");
   const given = Object.fromEntries(deck.match(/params=\{([^}]*)\}/)[1].split(",").map((it) => it.trim().split("=")));
-  assert.deepEqual(Object.fromEntries(Object.entries(given).filter(([k]) => k !== "time").map(([k, v]) => [k, typeof OWN[k] === "number" ? Number(v) : v])), OWN);
+  assert.deepEqual(Object.fromEntries(Object.entries(given).filter(([k]) => k !== "time" && k !== "film").map(([k, v]) => [k, typeof OWN[k] === "number" ? Number(v) : v])), OWN);
+  assert.equal(given.film, "quantum-revolutions.mp4");
   assert.deepEqual([0, ...Array.from(deck.matchAll(/time=([\d.]+),ease=linear/g), ([, v]) => Number(v))], RESTS);
   for (const [, step, name] of deck.matchAll(/\\Knob\{(\d)\}\{.*\}\{(\w+)\}/g)) assert.ok(name in OWN && Number(step) <= RESTS.length, name);
   for (const lab of LABS.slice(1)) assert.ok(existsSync(new URL(`../../../demos/${lab[0]}.js`, import.meta.url)), lab[0]);
   for (const [t, own] of [[3, { separation: 12 }], [7, { levels: 9, clock: 3 }], [10.8, { looks: 7 }], [14, { pairs: 50, turned: 20 }], [17, { quanta: 5, mass: 2 }], [20, { twist: -1.5 }], [27, { quality: 60, line: "cut" }], [33, {}]]) {
     const scene = sceneAt(t, {}, { ...OWN, ...own });
     for (const list of [scene.points, scene.boxes, scene.glass]) for (const it of list) assert.ok(it.every(Number.isFinite), `at ${t}`);
-    if (own.looks) assert.equal(scene.points.length, 7);
+    if (own.looks) assert.equal(scene.dots.count, 7);
   }
   // Words and flashes belong to the looks that were made
   assert.equal(sceneAt(10.5, {}, { ...OWN, looks: 1 }).flat.looks[2], 0);
   assert.equal(sceneAt(10.5).flat.looks[2], 1);
-  assert.equal(sceneAt(9.42, {}, { ...OWN, looks: 1 }).points.length, 1);
+  assert.deepEqual([sceneAt(9.42, {}, { ...OWN, looks: 1 })].map(({ dots, points }) => [dots.count, points.length]), [[1, 0]]);
   // However the camera is turned, no dot is drawn before one that is further from it
   for (const turn of [[0, 0], [-1.5, 0.3], [2.4, 0.1]]) {
-    const { points, look } = sceneAt(10.5, {}, OWN, turn);
+    const { dots: { data, count }, look } = sceneAt(10.5, {}, OWN, turn);
+    assert.equal(count, 30000);
     const { eye } = camera({ ...look, aspect: 16 / 9 });
     const back = [Math.sin(look.yaw) * Math.cos(look.pitch), -Math.cos(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch)];
-    const nearer = points.map((p) => back.reduce((s, v, d) => s + v * (p[d] - eye[d]), 0));
-    for (let i = 1; i < nearer.length; i++) assert.ok(nearer[i] >= nearer[i - 1] - 1e-9, `turned by ${turn}, dot ${i}`);
+    const nearer = Array.from({ length: count }, (_, i) => back.reduce((s, v, d) => s + v * (data[8 * i + d] - eye[d]), 0));
+    const fine = (Math.max(...nearer) - Math.min(...nearer)) / 65535; // two dots this close in depth may be in either order
+    for (let i = 1; i < nearer.length; i++) assert.ok(nearer[i] >= nearer[i - 1] - 1.01 * fine - 1e-5, `turned by ${turn}, dot ${i}`);
   }
 });
 
@@ -293,7 +340,8 @@ test("every moment of the film can be drawn, forwards and backwards, and the dec
   for (let t = TIMES.at(-1); t >= 0; t -= 0.35) {
     const scene = sceneAt(t, keep);
     for (const list of [scene.points, scene.boxes, scene.glass]) for (const it of list) assert.ok(it.length === 8 && it.every(Number.isFinite), `at ${t}`);
-    if (scene.cloud) assert.ok(scene.cloud.data.length === 2 * scene.cloud.n.reduce((a, b) => a * b) && scene.cloud.data.every(Number.isFinite), `at ${t}`);
+    if (scene.cloud) assert.ok([...scene.cloud.mixture.flat(), ...scene.cloud.box.from, ...scene.cloud.box.size].every(Number.isFinite) && scene.cloud.mixture.length === 24, `at ${t}`);
+    if (scene.dots) assert.ok(scene.dots.data.subarray(0, 8 * scene.dots.count).every(Number.isFinite), `at ${t}`);
     if (scene.sheet) assert.ok(scene.sheet.data.length === 4 * scene.sheet.nx * scene.sheet.ny && scene.sheet.data.every(Number.isFinite), `at ${t}`);
     for (const [name, it] of Object.entries({ ...scene.anchors, ...scene.flat })) {
       assert.ok(it.every(Number.isFinite), name);
