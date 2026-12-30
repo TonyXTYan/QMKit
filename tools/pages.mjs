@@ -138,9 +138,12 @@ const card = (d, demosAt, xr) => {
 <h3>${safe(d.title)}${scenes.includes(d) ? ' <span class="for">for a headset</span>' : ""}</h3><p>${safe(lineOf(d))}</p>${d.model ? `<p class="model"><b>Model:</b> ${safe(d.model)}</p>` : ""}</a>`;
 };
 
-/** The short film beside the name: for now the recorded thumbnail of one lab, until QMKit has a film of its own. To change it, name another lab here,
- *  or give intro() below another `film` and `still`, 16 by 9. */
-const FILM = { lab: "hydrogen", label: "An orbital of the hydrogen atom, turning slowly, without sound." };
+/** The short film beside the name, 16 by 9: demos/thumbs/quantum-revolutions.mp4 and .webp, from examples/texcast/revolutions/. */
+const FILM = {
+  name: "quantum-revolutions",
+  label: "Seven quantum revolutions in 30 seconds, without sound: a wave lands as dots, two states add up, a measurement picks one, pairs beat the local bound, ripples cross a field, a symmetry asks for the photon, and a quantum Fourier transform brings out a cat.",
+  more: { to: "https://github.com/TonyXTYan/QMKit/tree/main/examples/texcast/revolutions", words: "What it shows" },
+};
 
 /** When each was last changed, by the history of its own file. */
 const dates = changes({ root: join(dirname(thumbs), ".."), files: Object.fromEntries([...demos.map(({ name }) => [name, [`demos/${name}.js`]]), ...PAGES.map(({ name }) => [name, [`demos/${name}`]]), ...scenes.map(({ name }) => [`xr/${name}`, [`xr/${name}.js`]])]) });
@@ -165,7 +168,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 <p>${abstract("QMKit", shown(all, xr).length)}</p>
 ${checks("QMKit")}
 <button class="motion" type="button" hidden>Pause the pictures</button>
-${intro({ film: `${at}thumbs/${FILM.lab}.mp4`, still: `${at}thumbs/${FILM.lab}.webp`, label: FILM.label, more: { to: `${at}${FILM.lab}/`, words: "Play with it" } })}
+${intro({ film: `${at}thumbs/${FILM.name}.mp4`, still: `${at}thumbs/${FILM.name}.webp`, label: FILM.label, more: FILM.more })}
 </header>
 
 ${finder({ kit: "QMKit", names: shown(all, xr), links, look: button, dates })}

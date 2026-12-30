@@ -1,0 +1,66 @@
+% revolutions.tex: seven quantum revolutions in 30 seconds, worked out by QMKit and filmed by TeXCast. README.md here says what each scene computes.
+%
+%     node tools/bundle.mjs --one examples/texcast/revolutions/film.js examples/texcast/build/revolutions/film.js
+%     path/to/texcast/tools/texcast -m slides -o examples/texcast/build/revolutions -A mp4,hold=0,fps=50,width=1920 examples/texcast/revolutions/revolutions.tex
+%
+% One slide and one component. Each step runs the film's clock on, by as many seconds as it lasts, so the deck plays in real time and is stepped as any other.
+\documentclass[aspectratio=169]{beamer}
+\usefonttheme{serif}
+\usepackage[short]{texcast}
+\definecolor{tcCanvas}{HTML}{000000}
+\definecolor{tcInk}{HTML}{F1EFF6}
+\definecolor{tcMuted}{HTML}{A9A6B6}
+\tcSetDark{keep}
+\tcSetTransition{none}
+\tcDefineRegion{words}{8}{3.5}{152}{16}
+\tcDefineRegion{close}{8}{18}{152}{36}
+\newcommand\Name[2]{\Put[in=words,align=west,morph=name,morph by=symbols,morph time=0.7,from=#1,until=#1]{\color{tcInk}\fontsize{19}{22}\selectfont #2\strut}}
+\newcommand\Law[2]{\Put[in=words,align=east,morph=law,morph by=symbols,morph time=0.7,from=#1,until=#1]{\color{tcInk}\fontsize{15}{18}\selectfont $\displaystyle #2$}}
+\newcommand\Tag[4][center]{\Label[anchor=#1]{film}{#2}{\color{tcInk}\fontsize{#3}{#3}\selectfont #4}}
+\begin{document}
+\begin{tcslide}[steps=9,layout=plain,name=revolutions]{}
+  \Component[in=page,align=center,id=film,behind,script=../build/revolutions/film.js,width=160,height=90,
+    params={time=0},
+    at={2}{time=4.1,ease=linear,duration=4.1},
+    at={3}{time=7.8,ease=linear,duration=3.7},
+    at={4}{time=11,ease=linear,duration=3.2},
+    at={5}{time=15,ease=linear,duration=4},
+    at={6}{time=18.2,ease=linear,duration=3.2},
+    at={7}{time=23.2,ease=linear,duration=5},
+    at={8}{time=27.4,ease=linear,duration=4.2},
+    at={9}{time=30,ease=linear,duration=2.5}]{quantum-revolutions}
+
+  \Name{2}{Wave--particle duality}  \Law{2}{\lambda = \frac{h}{p}}
+  \Name{3}{Superposition}           \Law{3}{\psi = \tfrac{1}{\sqrt2}\left(\psi_3 + \psi_4\right)}
+  \Name{4}{Measurement}             \Law{4}{P_n = \left|\langle n|\psi\rangle\right|^2}
+  \Name{5}{Entanglement}            \Law{5}{S = 2\sqrt2 > 2}
+  \Name{6}{Quantum fields}          \Law{6}{E = \hbar\omega_k\left(n_k + \tfrac12\right)}
+  \Name{7}{Gauge fields}            \Law{7}{\psi \to e^{i\chi}\psi,\quad A \to A + \nabla\chi}
+  \Name{8}{Quantum computing}       \Law{8}{|j\rangle \to \tfrac{1}{\sqrt N}\textstyle\sum_k e^{2\pi ijk/N}|k\rangle}
+
+  % LaTeX's own labels on points that the component reports, in the order in which they come
+  \Tag{plus}{26}{$+$}
+  \Tag[north]{ring0}{15}{$\psi_3$}
+  \Tag[north]{ring1}{15}{$\psi_4$}
+  \Tag[south]{low}{14}{$n=3$}
+  \Tag[south]{high}{14}{$n=4$}
+  \Tag[west]{quantum}{12}{$2\sqrt2$}
+  \Tag[west]{local}{12}{$2$}
+  \Tag{region}{9.5}{any local theory}
+  \Tag{field}{15}{$A$}
+  \Tag[east]{e1}{14}{$e^-$}
+  \Tag[east]{e2}{14}{$e^+$}
+  \Tag[west]{m1}{14}{$\mu^-$}
+  \Tag[west]{m2}{14}{$\mu^+$}
+  \Tag[south]{photon}{14}{$\gamma$}
+  \Tag[north]{u1}{12}{$\mathrm{U}(1)$: 1 photon}
+  \Tag[north]{su2}{12}{$\mathrm{SU}(2)$: 3 $W$ fields}
+  \Tag[north]{su3}{12}{$\mathrm{SU}(3)$: 8 kinds of gluon}
+  \Tag[south]{many}{10}{12 qubits: $4096$ amplitudes}
+  \Tag{url}{15}{github.com/TonyXTYan/QMKit}
+  \foreach \k in {0,...,11} {\Tag{h\k}{6.5}{$H$}}
+
+  \Put[in=close,align=center,id=mark]{\color{tcInk}\fontsize{44}{50}\selectfont QMKit}
+  \Play[step=9,delay=0.9,time=0.85]{Write}{mark}
+\end{tcslide}
+\end{document}
