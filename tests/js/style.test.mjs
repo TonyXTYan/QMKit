@@ -13,6 +13,7 @@ import vm from "node:vm";
 import { $, parse, run as pass, settle } from "./page.mjs";
 import { demos, mount, still } from "../../demos/index.js";
 import { DEFAULT, linear, photo, themeOf, themes } from "../../demos/kit/style.js";
+import { style } from "../../demos/apart.js";
 import { asked, button, dressed, printed, sheet } from "../../tools/look.mjs";
 import { XR, embed, grid, page } from "../../tools/pages.mjs";
 
@@ -35,8 +36,36 @@ test("a style is whole, says itself whether it is light, and may leave out what 
   const least = themeOf({ paper, ink, strong, soft, bar, rule, line, well });
   assert.ok(least.light && least.text === ink && least.look.strength === themes.light.look.strength);
   assert.throws(() => themeOf({ ...themes.dark, paper: "navy" }), /written as #rrggbb, not "navy"/);
-  assert.throws(() => themeOf("blue"), /theme can be dark or light, not "blue"/);
+  assert.throws(() => themeOf("blue"), /theme can be dark or light or dark-contrast or light-contrast, not "blue"/);
   assert.throws(() => themeOf("constructor"), /theme can be/);
+});
+
+test("with more contrast every word and line of a picture stands out, and a page has the same greys", () => {
+  const seen = (hex) => linear(hex).reduce((n, v, k) => n + v * [0.2126, 0.7152, 0.0722][k], 0);
+  const apart = (a, b) => (Math.max(seen(a), seen(b)) + 0.05) / (Math.min(seen(a), seen(b)) + 0.05);
+  const css = read("tools/pages/contrast.css");
+  for (const name of ["dark", "light"]) {
+    const it = themes[`${name}-contrast`];
+    assert.deepEqual([it.light, it.paper], [name === "light", themes[name].paper]);
+    for (const word of ["ink", "strong", "text", "soft"]) for (const under of ["paper", "well", "panel", "code"]) assert.ok(apart(it[word], it[under]) >= 10, `${name}: ${word} on ${under}`);
+    for (const line of ["bar", "rule", "line", "mid", "trough", "grain", ...["apart", "matter", "carriers", "colours", "steps"].flatMap((of) => it[of].map((_, k) => [of, k]))]) {
+      const hex = Array.isArray(line) ? it[line[0]][line[1]] : it[line];
+      assert.ok(apart(hex, it.paper) >= 3, `${name}: ${line} ${apart(hex, it.paper)}`);
+    }
+    const page = Object.fromEntries([...css.split("\n").find((l) => l.includes("--ink") && l.includes('"light"') === (name === "light")).matchAll(/--(\w+): (#\w{6})/g)].map((m) => [m[1], m[2]]));
+    assert.deepEqual(page, { ink: it.ink, text: it.text, strong: it.strong, soft: it.soft, line: it.line, edge: it.rule, mid: it.mid, trough: it.trough, well: it.well, panel: it.panel, code: it.code });
+  }
+});
+
+test("a lab's picture takes the contrast of its page", () => {
+  const was = document.documentElement;
+  const says = (dataset) => (document.documentElement = { dataset }, style());
+  try {
+    assert.deepEqual([says({ theme: "dark", contrast: "false" }), says({ theme: "light", contrast: "true" }), says({ theme: "dark", contrast: "true" }), says({ theme: "light" }), says({})],
+      ["dark", "light-contrast", "dark-contrast", "light", undefined]);
+  } finally {
+    document.documentElement = was;
+  }
 });
 
 /** The pixels of the pictures inside an SVG, as RGB triples in one number each. */
@@ -105,7 +134,7 @@ function visit(kept, light) {
   const told = [];
   const device = { matches: light, addEventListener: (_, f) => { device.turn = (now) => { device.matches = now; f(); }; } };
   const page = vm.createContext({
-    ...(light !== undefined && { matchMedia: () => device }),
+    ...(light !== undefined && { matchMedia: (it) => (it.includes("scheme") ? device : { matches: false }) }),
     document: { documentElement: { dataset: {} }, querySelector: () => meta, querySelectorAll: () => [], addEventListener: on },
     addEventListener: on, CustomEvent: class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } }, dispatchEvent: (e) => told.push([e.type, e.detail]),
     localStorage: kept === null ? { getItem() { throw new Error("no storage"); }, setItem() { throw new Error("no storage"); } } : { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
