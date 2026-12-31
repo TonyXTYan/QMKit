@@ -30,6 +30,7 @@ test("numbers and their units are picked out of the words, and names with a numb
     ["dρ/dt = −(i/ħ)[H, ρ] and x = 1, 1/α", "dρ/dt = −(i/ħ)[H, ρ] and x = 1, 1/α"],
     ["at 1/3 of the way, (12 nm)", "at [1/3] of the way, ([12 nm])"],
     ["nothing here", "nothing here"],
+    ["$50", "$50"], ["$12 eV", "$12 eV"], ["$$x", "$$x"], ["$50 and $E$", "$50 and {E}"], ["$5 to $6", "$5 to $6"], ["for $E$ or $5", "for {E} or $5"],
     ["", ""],
     ["a < b & c", "a &#60; b &#38; c"],
   ]) assert.equal(marked(text), want, text);
@@ -41,9 +42,11 @@ test("a formula becomes MathML, and a line of text where only letters can stand"
   assert.equal(html("$x_0^2$"), "<math><msubsup><mi>x</mi><mn>0</mn><mn>2</mn></msubsup></math>");
   assert.match(html("so $$a = b,$$ and"), /^so <math display="block">.*<\/math> and$/);
   assert.equal(html("$-a - b$"), '<math><mo form="prefix">−</mo><mi>a</mi><mo>−</mo><mi>b</mi></math>', "the first is a sign, and the second takes away");
+  const thin = '<mspace width="0.1667em"></mspace>';
+  for (const [tex, want] of [["2\\sin x", 2], ["\\sin\\cos x", 2], ["(a)\\sin x", 2], ["(\\sin x)", 1], ["-\\sin x", 1]]) assert.equal(html(`$${tex}$`).split(thin).length - 1, want, tex);
   for (const [tex, want] of [
     ["i\\,\\partial_t\\psi = -\\tfrac12\\nabla^2\\psi + V\\psi", "i ∂_tψ = −1/2∇²ψ + Vψ"], ["2d^2/\\lambda", "2d²/λ"], ["\\hbar/E_\\mathrm{h}", "ħ/E_h"], ["\\times\\,k_\\mathrm{B}", "× k_B"],
-    ["\\sqrt{2(V - E)}", "√(2(V − E))"], ["\\mathbf{A} \\cdot \\hat{x}", "A·x"], ["\\sin 2x \\le \\langle n \\rangle", "sin 2x ≤ ⟨n⟩"], ["e^{-x}", "e^(−x)"], ["\\sum_{n}^{3} n", "∑_n³n"],
+    ["\\sqrt{2(V - E)}", "√(2(V − E))"], ["\\mathbf{A} \\cdot \\hat{x}", "A·x\u0302"], ["\\sin 2x \\le \\langle n \\rangle", "sin 2x ≤ ⟨n⟩"], ["e^{-x}", "e^(−x)"], ["\\sum_{n}^{3} n", "∑_n³n"],
   ]) assert.equal(plain(`$${tex}$`), want);
   for (const wrong of ["\\nosuch", "\\frac{a}", "{a", "a}", "\\left(a", "#", "\\mathrm x"]) assert.throws(() => html(`$${wrong}$`), RangeError, wrong);
 });

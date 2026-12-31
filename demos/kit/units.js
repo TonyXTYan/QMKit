@@ -127,6 +127,7 @@ export function keepUnits(view) {
   const { units } = view.demo;
   if (!units) return;
   let last = view.units.asked;
+  let known = JSON.stringify(chosenUnits(view.demo)); // what is kept, as this page last saw it
   // Only what somebody changed here is kept, and not what a link brought or the lab fell back to.
   view.on("units", () => {
     const { asked } = view.units;
@@ -137,9 +138,12 @@ export function keepUnits(view) {
     try {
       localStorage.setItem(KEY, JSON.stringify(now));
     } catch { /* no storage here */ }
+    known = JSON.stringify(chosenUnits(view.demo));
   });
   const follow = () => {
-    if (view.gone) return;
+    const now = JSON.stringify(chosenUnits(view.demo));
+    if (view.gone || now === known) return; // nobody has chosen anything since, so the units of a link stay
+    known = now;
     const { system = view.units.asked.system, scale = view.units.asked.scale } = chosenUnits(view.demo);
     last = { system, scale }; // it is kept already
     view.units = last;

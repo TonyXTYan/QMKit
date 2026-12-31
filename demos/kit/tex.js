@@ -21,6 +21,8 @@ const NAMES = ["sin", "cos", "tan", "sinh", "cosh", "tanh", "exp", "ln", "log", 
 const SPACES = { ",": 0.1667, ":": 0.2222, ";": 0.2778, "!": -0.1667, " ": 0.25, quad: 1, qquad: 2 };
 const BRACKETS = { "(": "(", ")": ")", "[": "[", "]": "]", "|": "|", ".": "", langle: "⟨", rangle: "⟩" };
 const ACCENTS = { hat: "^", bar: "¯", tilde: "~", dot: "˙", vec: "→" };
+/** The same as signs that stand over the letter before them, in a line of text. */
+const OVER = { "^": "\u0302", "¯": "\u0304", "~": "\u0303", "˙": "\u0307", "→": "\u20d7" };
 
 const UP = Object.fromEntries([..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻"].map((c, i) => [c, "0123456789+−"[i]]));
 const DOWN = Object.fromEntries([..."₀₁₂₃₄₅₆₇₈₉"].map((c, i) => [c, String(i)]));
@@ -140,7 +142,8 @@ function formula(tex) {
       }
       if (token === undefined || token === "}" || token === "\\right") throw wrong("the brackets do not match");
       const base = one(out);
-      if (base.own.name && out.length && out.at(-1).tag !== "mo") out.push(el("mspace", { width: "0.1667em" })); // 2 sin x
+      const was = out.at(-1);
+      if (base.own.name && was && was.tag !== "mspace" && (was.tag !== "mo" || was.own.shut)) out.push(el("mspace", { width: "0.1667em" })); // 2 sin x and (a) sin x, while = and + have room of their own
       out.push(scripts(base));
       if (base.own.name && peek() !== undefined && !/^[)(,}]$|^\\(left|right|[,;:! ])$/.test(peek())) out.push(el("mspace", { width: "0.1667em" })); // sin x, but sin(x)
     }
@@ -195,11 +198,12 @@ function among(text) {
   return out;
 }
 
+const PAIR = /(\$\$[^$]+\$\$|\$[^\s$](?:[^$]*[^\s$])?\$(?!\d))/; // no space inside it at either end, so $5 and $6 are dollars
 /** What a text is made of: words, and elements of the tree above. */
 function pieces(text) {
   if (!/[$\d₀-₉ħℏ_\u0370-\u03ff]/.test(text)) return [text];
-  return text.split(/(\$\$[^$]+\$\$|\$[^$]+\$)/).flatMap((part) => (part.startsWith("$$") ? [math(part.slice(2, -2), { display: "block" })]
-    : part.length > 2 && part.startsWith("$") ? [math(part.slice(1, -1))] : part ? among(part) : []));
+  // Every second part is a formula, whose dollar signs come in pairs. One that stands by itself is a dollar.
+  return text.split(PAIR).flatMap((part, i) => (i % 2 ? [part.startsWith("$$") ? math(part.slice(2, -2), { display: "block" }) : math(part.slice(1, -1))] : part ? among(part) : []));
 }
 
 const escape = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -244,7 +248,7 @@ function line(it) {
     case "mspace": return parseFloat(it.own.width) > 0 ? " " : "";
     case "mfrac": return `${held(a)}/${held(b)}`;
     case "msqrt": return it.kids.length === 1 && /^[\p{L}\d.]$/u.test(line(a)) ? `√${line(a)}` : `√(${inside()})`;
-    case "msup": case "mover": return it.own.accent ? line(a) : `${line(a)}${turned(b, RAISED, "^")}`;
+    case "msup": case "mover": return it.own.accent ? `${line(a)}${OVER[b.kids[0]]}` : `${line(a)}${turned(b, RAISED, "^")}`;
     case "msub": case "munder": return `${line(a)}${turned(b, LOWERED, "_")}`;
     case "msubsup": case "munderover": return `${line(a)}${turned(b, LOWERED, "_")}${turned(c, RAISED, "^")}`;
     case "mi": return a === "ℏ" ? "ħ" : [...a].map((ch) => (ch >= "𝐀" && ch <= "𝐳" ? String.fromCharCode(ch.codePointAt(0) - 0x1d400 + (ch < "𝐚" ? 65 : 71)) : ch)).join("");
@@ -253,4 +257,4 @@ function line(it) {
   }
 }
 /** A text without any LaTeX, for where only letters can stand. */
-export const plain = (text) => String(text).replace(/\$\$?([^$]+)\$\$?/g, (_, tex) => formula(tex).map(line).join("").replace(/ {2,}/g, " ").trim());
+export const plain = (text) => String(text).split(PAIR).map((part, i) => (i % 2 ? formula(part.replaceAll("$", "")).map(line).join("").replace(/ {2,}/g, " ").trim() : part)).join("");
