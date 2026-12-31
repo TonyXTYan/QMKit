@@ -511,3 +511,29 @@ test("both crystal labs show the shared model-domain caveat in their mounted pan
     }
   }
 });
+
+test("crystal range warnings check units, both photon-pair wavelengths and doubled light", () => {
+  const status = (demo, frame, params) => demo.tell(frame, params).rows.find(([label]) => label === "Crystal model")?.[1];
+  const spdc = named("spdc");
+  const cones = run(spdc, spdc.presets["A rainbow of cones"], { seed: 1 });
+  assert.equal(cones.params.pump, 405);
+  assert.match(status(spdc, cones.frame, cones.params), /^Nominal wavelengths within/);
+
+  // A report fixture, not a claim that this particular pair is phase matched.
+  // KDP's index fit is 0.214–1.53 µm. Keep the pump, its doubled wavelength
+  // and signal inside, but conserve energy with an idler beyond that range.
+  const pairs = run(spdc, spdc.presets["Pure without filters, 2008"], { seed: 1 });
+  const pump = pairs.params.pump, signal = 550, idler = 1 / (1 / pump - 1 / signal);
+  assert.ok([pump, 2 * pump, signal].every((v) => v >= 214 && v <= 1530));
+  assert.ok(idler > 1530);
+  const frame = { ...pairs.frame, told: { ...pairs.frame.told, matched: true, signal, idler } };
+  assert.match(status(spdc, frame, pairs.params), /^Outside the recorded index-fit range/);
+
+  const laser = named("laser");
+  const blue = run(laser, { ...laser.presets["Ti:sapphire, tuned by a filter"], tune: 900, made: 900, double: "mgln", graph: "double" }, { seed: 1 });
+  // MgO:LiNbO₃ is fitted over 0.5–4 µm. Both fundamental wavelengths are
+  // inside, whereas both half wavelengths are outside. This must warn
+  // even when the doubling calculation itself reports no matching light.
+  assert.ok([blue.frame.lambda, blue.params.made].every((v) => v >= 500 && v <= 4000 && v / 2 < 500));
+  assert.match(status(laser, blue.frame, blue.params), /^Outside the recorded index-fit range/);
+});
