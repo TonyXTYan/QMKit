@@ -130,7 +130,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       home: () => ({ yaw: 0.6, pitch: 0.32 }), low: -1.4, high: 1.4,
-      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls.",
+      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls, or use the arrow keys.",
     }),
   },
   tools: (view, box) => {

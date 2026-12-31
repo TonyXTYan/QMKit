@@ -28288,7 +28288,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       home: () => ({ yaw: 0.6, pitch: 0.32 }), low: -1.4, high: 1.4,
-      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls.",
+      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls, or use the arrow keys.",
     }),
   },
   tools: (view, box) => {
@@ -32654,6 +32654,17 @@ const hand = gentle({
   cancel: (p, state) => (state.keep.held = null),
   over: (p, state) => (state.keep.over = state.params.show === "map" ? found(p, state)?.k ?? null : null),
   leave: (p, state) => (state.keep.over = null),
+  /** The arrow keys do what a pull does: up and right for more, by a twentieth. */
+  key(key, { params }, view) {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    if (!step) return false;
+    const [across, up] = step;
+    const micro = (v, by) => Math.round(fit(v + by * max(1, v / 20)));
+    if (up) view.set({ gap: micro(params.gap, up) });
+    else if (params.show === "where") view.set({ mass: Number((params.mass * 1.05 ** across).toPrecision(3)) });
+    else view.set({ split: micro(params.split, across) });
+    return true;
+  },
 }, { takes: onMap, near: (p, state) => touching(p, crossOf(state)) });
 
 // --- drawing ------------------------------------------------------------------------------------------------------------------------------
@@ -33083,7 +33094,7 @@ const it_ = define({
 
   pictures: {
     stage: canvas(draw, {
-      label: "A map of how often both masses leave by their upper exits, against the phase set at each, with each mass's own fringes along two edges. Beside it the masses with their four distances, A's state as arrows, and the entanglement against time. A second picture shows for which masses and distances gravity could entangle them.",
+      label: "A map of how often both masses leave by their upper exits, against the phase set at each, with each mass's own fringes along two edges. Beside it the masses with their four distances, A's state as arrows, and the entanglement against time. A second picture shows for which masses and distances gravity could entangle them. Up and down keys move the masses apart and together, and left and right ones change how far each is split, or in the second picture its mass.",
       hand,
     }),
   },
@@ -34513,7 +34524,7 @@ function wings([x, y, w, h]) {
 }
 
 const BRIGHT = 24; // 1 − e^−BRIGHT·|ψ|²: a wave of 12 sites or so is bright, and a hundredth of it spread over the lattice is not
-function drawLattice(c, { frame, params, theme }, box) {
+function drawLattice(c, { frame, params, theme, keep, hands }, box) {
   const at = sites(box);
   const { side } = at;
   const { re, im, mask, jx, jy, trail } = frame;
@@ -34539,6 +34550,12 @@ function drawLattice(c, { frame, params, theme }, box) {
     }
   }
   outline(c, at, mask, theme.bar);
+  if (hands && keep.keys) {
+    const [i, j] = keep.keys;
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 2;
+    c.strokeRect(at.x + i * side - 1, at.y + (NY - 1 - j) * side - 1, side + 2, side + 2);
+  }
   if (params.view === "current") {
     for (let i = 0; i < SITES; i++) {
       const flow = hypot(jx[i], jy[i]);
@@ -34733,6 +34750,21 @@ const hand = gentle({
   },
   up: done,
   cancel: done,
+  leave: (_, { keep }) => {
+    const had = Boolean(keep.keys);
+    keep.keys = null;
+    return had;
+  },
+  /** The arrow keys go from site to site, from the notch on. Enter or the space bar cuts one out or puts it back. */
+  key(key, { frame, keep }, view) {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    if (!step && key !== "Enter" && key !== " ") return false;
+    const at = keep.keys ?? keep.last ?? [NX / 2, NY - 1];
+    if (step && keep.keys) keep.last = keep.keys = [min(max(at[0] + step[0], 0), NX - 1), min(max(at[1] + step[1], 0), NY - 1)];
+    else keep.last = keep.keys = at; // the first press only shows where it is
+    if (!step) view.act("carve", !frame.mask[at[1] * NX + at[0]], ...at);
+    return true;
+  },
 }, {
   takes: (p, state) => Boolean(siteAt(layout(state).lattice, p)) || inside(wings(layout(state).fly), p),
   near: (p, state) => touching(p, dotOf(state)),
@@ -34783,7 +34815,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap.",
+      label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap. With the keyboard, arrow keys go from site to site, and Enter cuts one out or puts it back.",
     }),
     chart: canvas(chart, { label: "The energies of a strip of the lattice against the momentum along it. A thick line crosses each large gap: the states on the top edge. A dot shows where the wave is." }),
   },

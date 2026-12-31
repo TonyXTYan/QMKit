@@ -537,7 +537,7 @@ What stays as it is in every style:
 - **A photograph:** Schrödinger's portrait in Fourier flight, and the maps beside it, stay dark on a light page, where they would be a negative.
 - **The headset:** the scenes are dark, because what they draw glows.
 - **The grid:** its moving pictures are recordings on black.
-- **Frames:** a page under `embed/` goes by `?theme=` alone, whatever a reader has picked on the site, and is dark without it.
+- **Frames:** a page under `embed/` starts by `?theme=` alone, whatever a reader has picked on the site, and is dark without it. The circle under its picture, `kit/switches.js`, changes that for the visit.
 
 The site remembers what a reader picks, in that browser, and is dark until then. `tools/look.mjs` has that, and puts the colours in
 front of the pages' style sheets.

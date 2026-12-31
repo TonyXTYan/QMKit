@@ -153,6 +153,17 @@ export const hand = gentle({
   cancel: (p, state) => (state.keep.held = null),
   over: (p, state) => (state.keep.over = state.params.show === "map" ? found(p, state)?.k ?? null : null),
   leave: (p, state) => (state.keep.over = null),
+  /** The arrow keys do what a pull does: up and right for more, by a twentieth. */
+  key(key, { params }, view) {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    if (!step) return false;
+    const [across, up] = step;
+    const micro = (v, by) => Math.round(fit(v + by * max(1, v / 20)));
+    if (up) view.set({ gap: micro(params.gap, up) });
+    else if (params.show === "where") view.set({ mass: Number((params.mass * 1.05 ** across).toPrecision(3)) });
+    else view.set({ split: micro(params.split, across) });
+    return true;
+  },
 }, { takes: onMap, near: (p, state) => touching(p, crossOf(state)) });
 
 // --- drawing ------------------------------------------------------------------------------------------------------------------------------
