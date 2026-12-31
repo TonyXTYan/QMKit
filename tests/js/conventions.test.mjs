@@ -154,5 +154,5 @@ test("a lab cannot name a convention that there is not, nor have such a number t
   const with_ = (more) => () => define({ name, title, clock, simulate, pictures, params: { w: range("w", [0, 1, 0.1], 0.5, more) } });
   assert.throws(with_({ as: "colour" }), /no convention called "colour"/);
   assert.throws(with_({ as: "width", exact: true }), /typed/);
-  assert.doesNotThrow(with_({ as: "width" }));
+  assert.deepEqual(with_({ as: "width" })().tell({}, {}), {}, "and one that tells nothing goes on telling nothing");
 });
