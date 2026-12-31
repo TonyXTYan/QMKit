@@ -809,7 +809,7 @@ export default define({
       story: story(f, params),
       figure: level.pairs ? [f.S.toFixed(2), `S from four settings, all pairs counted. Wanted ${want(level)}. Local accounts stop at 2`] : [percent(f.height), level.goal ? `fringe height, wanted ${want(level)}` : "fringe height"],
       bar: { value: level.pairs ? f.S / (2 * SQRT2) : f.height, mark: level.goal === undefined ? null : level.pairs ? level.goal / (2 * SQRT2) : level.goal },
-      key: names.length ? `Share of ${level.pairs ? "pairs" : "atoms"} against the last pulse's phase. ${names.map((n, i) => `${["Line", "Dashed", "Dotted"][i]}: ${n}`).join(". ")}.` : "",
+      key: names.length ? `Share of ${level.pairs ? "pairs" : "atoms"} against the last pulse's phase. ${names.map((n, i) => `${["Line", "Dashed", "Dotted"][i]}: ${n.replace(/^[+−0-9]*ħk$/, (it) => `$${it.replace("ħ", "\\hbar ")}$`)}`).join(". ")}.` : "",
       rows: [
         ["Levels closed", `${Object.keys(f.solved).length} of ${LEVELS.length - 1}`],
         ["Contrast of that output", level.pairs ? null : percent(f.contrast)],

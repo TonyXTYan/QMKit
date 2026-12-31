@@ -134,7 +134,7 @@ const LEAKS = {
   coherent: "It stays exactly a coherent state and glides down to rest. That is why such states are the ones that survive.",
   squeezed: "Each lost quantum lets in vacuum noise, so the thin direction fills up soon and the ground state is what is left.",
   fock: "The number falls step by step, and the rings wash out into a mixture of fewer and fewer quanta.",
-  star: "One lost quantum turns n into n − 1 and leaves nothing for the empty half to interfere with, so the star goes first.",
+  star: "One lost quantum turns $n$ into $n - 1$ and leaves nothing for the empty half to interfere with, so the star goes first.",
   compass: "Every lost quantum flips its parity, so the chequerboard goes first and the four hills stay.",
 };
 const FADES = {

@@ -119,7 +119,7 @@ export default define({
     ...onGrid(4),
   },
   presets: { "Swings": { depth: 2.5, force: 0.06, width: 2 }, "Breathes in place": { depth: 2.5, force: 0.06, width: 0.2 }, "Tunnels out": { depth: 1, force: 0.2, width: 2 } },
-  clock: { unit: "Bloch periods", real: { unit: "ħ/E_R", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
+  clock: { unit: "Bloch periods", real: { unit: "$\\hbar/E_R$", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
   still: 2.5,
   print: PERIODS,
   heavy: true,

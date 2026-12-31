@@ -297,9 +297,9 @@ export default define({
         ...(show === "order"
           ? [
               ["Finest detail, against Wigner's", s === 0 ? "the same" : `${s > 0 ? power(magnified(n, s)) : `1/${power(magnified(n, -s))}`} times`],
-              ...(s > 0 ? [["Tallest place on the ball", `${power(height)} (as bright as the tallest at s = 0)`]] : []),
-              ...(quiet < 0.98 ? [["A plain spot up to about", `s = ${quiet.toFixed(2)}`]] : []),
-              ...(s < asked ? [["Drawn at", `s = ${s.toFixed(2)}, because past it rounding would show`]] : []),
+              ...(s > 0 ? [["Tallest place on the ball", `${power(height)} (as bright as the tallest at $s = 0$)`]] : []),
+              ...(quiet < 0.98 ? [["A plain spot up to about", `$s = ${quiet.toFixed(2)}$`]] : []),
+              ...(s < asked ? [["Drawn at", `$s = ${s.toFixed(2)}$, because past it rounding would show`]] : []),
             ]
           : []),
       ],

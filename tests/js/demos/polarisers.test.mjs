@@ -237,7 +237,7 @@ test("what it says follows the row", () => {
   assert.match(told({ piece1: "none", piece2: "none", piece3: "none" }).story, /all the light arrives/);
   const many = { row: "steps", steps: 8 };
   assert.match(told(many).story, /the less is lost.*half of the light/);
-  assert.match(told({ ...many, light: "photons" }).story, /each after the first with the chance cos²/);
+  assert.match(told({ ...many, light: "photons" }).story, /each after the first with the chance \$\\cos\^2\$/);
   assert.match(told({ ...many, source: "linear", aim: 0 }).story, /nothing is lost after the first one/);
   assert.match(told({ ...many, source: "linear", aim: 90 }).story, /stops all of it/);
   assert.match(told({ row: "steps", steps: 0 }).story, /The last one stands across that.*put a third filter between/);

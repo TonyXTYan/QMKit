@@ -13203,7 +13203,7 @@ const it_ = define({
     ...onGrid(4),
   },
   presets: { "Swings": { depth: 2.5, force: 0.06, width: 2 }, "Breathes in place": { depth: 2.5, force: 0.06, width: 0.2 }, "Tunnels out": { depth: 1, force: 0.2, width: 2 } },
-  clock: { unit: "Bloch periods", real: { unit: "ħ/E_R", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
+  clock: { unit: "Bloch periods", real: { unit: "$\\hbar/E_R$", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
   still: 2.5,
   print: PERIODS,
   heavy: true,
@@ -16773,7 +16773,7 @@ const LEAKS = {
   coherent: "It stays exactly a coherent state and glides down to rest. That is why such states are the ones that survive.",
   squeezed: "Each lost quantum lets in vacuum noise, so the thin direction fills up soon and the ground state is what is left.",
   fock: "The number falls step by step, and the rings wash out into a mixture of fewer and fewer quanta.",
-  star: "One lost quantum turns n into n − 1 and leaves nothing for the empty half to interfere with, so the star goes first.",
+  star: "One lost quantum turns $n$ into $n - 1$ and leaves nothing for the empty half to interfere with, so the star goes first.",
   compass: "Every lost quantum flips its parity, so the chequerboard goes first and the four hills stay.",
 };
 const FADES = {
@@ -17311,7 +17311,7 @@ const it_ = define({
     edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
     slope: range("Slope of the table", [-1, 1, 0.05], 0, { advanced: true, text: (v) => (v ? `${Math.abs(v).toFixed(2)} down to the ${v > 0 ? "right" : "left"}` : "level"), note: "A steady push along the table, as gravity gives on a tilted one. A wave thrown up the slope comes back down. It doesn't show in the picture." }),
   },
-  clock: { unit: "ħ/E", step: 0.25, most: 0.12, pace: () => 2.6 },
+  clock: { unit: "$\\hbar/E$", step: 0.25, most: 0.12, pace: () => 2.6 },
   still: 5,
   heavy: true,
   simulate: (params, { random }) => new SandboxRun(params, { random }),
@@ -36034,7 +36034,7 @@ const it_ = define({
       story: story(f, params),
       figure: level.pairs ? [f.S.toFixed(2), `S from four settings, all pairs counted. Wanted ${want(level)}. Local accounts stop at 2`] : [percent(f.height), level.goal ? `fringe height, wanted ${want(level)}` : "fringe height"],
       bar: { value: level.pairs ? f.S / (2 * SQRT2) : f.height, mark: level.goal === undefined ? null : level.pairs ? level.goal / (2 * SQRT2) : level.goal },
-      key: names.length ? `Share of ${level.pairs ? "pairs" : "atoms"} against the last pulse's phase. ${names.map((n, i) => `${["Line", "Dashed", "Dotted"][i]}: ${n}`).join(". ")}.` : "",
+      key: names.length ? `Share of ${level.pairs ? "pairs" : "atoms"} against the last pulse's phase. ${names.map((n, i) => `${["Line", "Dashed", "Dotted"][i]}: ${n.replace(/^[+−0-9]*ħk$/, (it) => `$${it.replace("ħ", "\\hbar ")}$`)}`).join(". ")}.` : "",
       rows: [
         ["Levels closed", `${Object.keys(f.solved).length} of ${LEVELS.length - 1}`],
         ["Contrast of that output", level.pairs ? null : percent(f.contrast)],
@@ -37685,9 +37685,9 @@ const it_ = define({
         ...(show === "order"
           ? [
               ["Finest detail, against Wigner's", s === 0 ? "the same" : `${s > 0 ? power(magnified(n, s)) : `1/${power(magnified(n, -s))}`} times`],
-              ...(s > 0 ? [["Tallest place on the ball", `${power(height)} (as bright as the tallest at s = 0)`]] : []),
-              ...(quiet < 0.98 ? [["A plain spot up to about", `s = ${quiet.toFixed(2)}`]] : []),
-              ...(s < asked ? [["Drawn at", `s = ${s.toFixed(2)}, because past it rounding would show`]] : []),
+              ...(s > 0 ? [["Tallest place on the ball", `${power(height)} (as bright as the tallest at $s = 0$)`]] : []),
+              ...(quiet < 0.98 ? [["A plain spot up to about", `$s = ${quiet.toFixed(2)}$`]] : []),
+              ...(s < asked ? [["Drawn at", `$s = ${s.toFixed(2)}$, because past it rounding would show`]] : []),
             ]
           : []),
       ],
@@ -44936,7 +44936,7 @@ const PAIR = {
 const PLANET = {
   turn: ["The star pulls alike from all sides. So the angular momentum stays, and the line to the planet sweeps out the same area in the same time: the bright wedges are all as large. Kepler saw this in 1609.", "The star is not round, so it matters which way things are turned. The wedges are no longer as large as each other."],
   wait: ["The star is the same at any time. Falling, the planet gains in motion what it loses in height, and the energy stays.", "The star grows heavier and lighter. Where the planet falls in is not what it climbs out of, and the energy changes."],
-  hidden: ["This one cannot be seen: nothing is turned or shifted. Only a pull that falls off exactly as 1/r² has it, and because of it the orbit closes and its arrow points one way for ever. The tip of the speed runs on a circle.", "The pull is no longer exactly 1/r², and the orbit no longer closes: it turns, a little with each round. Mercury's does so too, and the part that Newton could not explain, 43 arcseconds in a century, was the first success of Einstein's gravity."],
+  hidden: ["This one cannot be seen: nothing is turned or shifted. Only a pull that falls off exactly as $1/r^2$ has it, and because of it the orbit closes and its arrow points one way for ever. The tip of the speed runs on a circle.", "The pull is no longer exactly $1/r^2$, and the orbit no longer closes: it turns, a little with each round. Mercury's does so too, and the part that Newton could not explain, 43 arcseconds in a century, was the first success of Einstein's gravity."],
 };
 const breaksOne = { pair: { shift: { hook: 0.8 }, turn: { lean: 0.12 }, push: { hook: 0.8 }, wait: { swell: 0.35 } }, orbit: { turn: { lopsided: 0.05 }, wait: { fades: 0.35 }, hidden: { extra: 0.03 } } };
 const nothing = (names) => Object.fromEntries(names.map((name) => [name, 0]));
@@ -51736,14 +51736,14 @@ function storyOfRow(p, { share: out, states }) {
     if (!flawless) {
       return `Every filter stands ${each} on from the one before, and leads the ${photons ? "photons" : "light"} round. ${p.passes < 100 ? `But each also takes ${100 - p.passes}% of what it should pass, so beyond some number more filters lose more, not less.` : "These also let through some of what is polarised across them, so the numbers are not those of perfect filters."}`;
     }
-    if (photons) return `Every filter stands ${each} on from the one before, so a photon gets through each after the first with the chance cos² ${each}, and comes out turned by as much. ${p.steps > 3 ? "Many easy questions lead it round to where one hard question would have stopped it." : "More filters in between make each step easier."}`;
+    if (photons) return `Every filter stands ${each} on from the one before, so a photon gets through each after the first with the chance $\\cos^2$ ${each}, and comes out turned by as much. ${p.steps > 3 ? "Many easy questions lead it round to where one hard question would have stopped it." : "More filters in between make each step easier."}`;
     const most = p.source === "plain" ? ". In the limit half of the light gets through, all that the first one leaves" : ". In the limit nothing is lost after the first one";
     return `Every filter stands ${each} on from the one before, and turns the light by that much for the small price of a factor $\\cos^2$ ${each}. ${p.steps > 3 ? `The more filters there are, the less is lost${most}.` : "More filters in between lose less."}`;
   }
   if (!row.length) return photons ? "With nothing in the way every photon arrives." : "With nothing in the way all the light arrives.";
   if (areFilters(p, row, [0, 90])) {
     return photons
-      ? "A photon that has got through the first filter is polarised along it. The last one stands across that, and its chance there is cos² 90°, which is none. Now put a third filter between the two."
+      ? "A photon that has got through the first filter is polarised along it. The last one stands across that, and its chance there is $\\cos^2$ 90°, which is none. Now put a third filter between the two."
       : "Behind the first filter the field swings along its axis only. The last one stands across that, so there is nothing for it to let through. Now put a third filter between the two.";
   }
   if (areFilters(p, row, [0, 45, 90])) {
@@ -51760,8 +51760,8 @@ function storyOfRow(p, { share: out, states }) {
   }
   const but = flawless ? "" : " These filters are not perfect, so the numbers differ from that.";
   return (photons
-    ? "A photon is never cut in parts. At each filter it goes on whole or is gone, with the chance cos² of the angle between its polarisation and the filter, and a yes leaves it polarised along that filter."
-    : "Each filter keeps the part of the field along its own axis: cos of the angle in the field, and cos² in the power. That is Malus's law, and the light goes on polarised along the filter.") + but;
+    ? "A photon is never cut in parts. At each filter it goes on whole or is gone, with the chance $\\cos^2$ of the angle between its polarisation and the filter, and a yes leaves it polarised along that filter."
+    : "Each filter keeps the part of the field along its own axis: $\\cos$ of the angle in the field, and $\\cos^2$ in the power. That is Malus's law, and the light goes on polarised along the filter.") + but;
 }
 
 // --- hands ---------------------------------------------------------------------------------------------------------------------------
@@ -57880,9 +57880,9 @@ const it_ = define({
       const { speed, light, place, energy0 } = f.race;
       return {
         story,
-        figure: [f.mass === 0 ? "c" : `${share(speed)} $c$`, "speed of the ripple"],
+        figure: [f.mass === 0 ? "$c$" : `${share(speed)} $c$`, "speed of the ripple"],
         key: `Speed against mass, at a momentum of ${p.momentum} MeV/c. It reaches $c$ at no mass, and only there.`,
-        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "c" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
+        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "$c$" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
       };
     }
     if (f.show === "poke") return { story, figure: [f.fronts.length ? `${f.fronts.at(-1).r.toFixed(1)} fm` : "none", "where light has got to since the last poke"], key: "The ripple along a line from the middle of the last poke, drawn to its own height. Dashed: light." };
@@ -57892,14 +57892,14 @@ const it_ = define({
         story,
         figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [mev(energy), "for each particle in this wave"],
         key: "Energy of one particle against its momentum, with a dot for every wave that fits. The dashed line is light's.",
-        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "c" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
+        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "$c$" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
       };
     }
     return {
       story,
       figure: [mev(f.energy), "of energy at rest in each square fm, with balls this far apart"],
       key: "How much the field at two places has in common, against their distance. Line: the average over many measurements. Dots: this one.",
-      rows: [["Balls are apart by", `${f.step.toFixed(2)} fm`], ["Range that the mass gives, ħ/mc", f.mass === 0 ? "none" : `${(HBARC / f.mass).toPrecision(3)} fm`]],
+      rows: [["Balls are apart by", `${f.step.toFixed(2)} fm`], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : `${(HBARC / f.mass).toPrecision(3)} fm`]],
     };
   },
   notes: [
@@ -64807,7 +64807,7 @@ function tellNucleon(f, p) {
       story: p.target === "p" ? "The photon can go to any of the three quarks, and nature adds the three arrows: ⅔ + ⅔ − ⅓ = 1, the charge of the proton. That holds from far away. The harder the hit, the less often all three stay together, and the curve falls below that of a point. In 1955 Hofstadter saw by this that a proton has a size."
         : "⅔ − ⅓ − ⅓ = 0: from outside, a neutron has no charge. The electron meets it all the same, because the quarks in it go round and make it a magnet. A thing without parts and without charge could not be one.",
       figure: [`${three(f.grain)} fm`, "is how fine this photon can see"], key: "Press a quark to send the photon there. The small chart adds the charges of the three. The faint curve is the other of the two nucleons.",
-      rows: [["$d\\sigma/d\\Omega$", amount(f.rate * 1e12)], [`Against a point`, percent(f.rate / f.point)], ["Radius of the proton, measured", `${RADIUS} fm`], [`Magnet of the ${who}, measured`, `${signed(MOMENTS[p.target], 2, "+")} eħ/2m`], ["Energy that the electron keeps", percent(f.keeps)]],
+      rows: [["$d\\sigma/d\\Omega$", amount(f.rate * 1e12)], [`Against a point`, percent(f.rate / f.point)], ["Radius of the proton, measured", `${RADIUS} fm`], [`Magnet of the ${who}, measured`, `${signed(MOMENTS[p.target], 2, "+")} $e\\hbar/2m$`], ["Energy that the electron keeps", percent(f.keeps)]],
     };
   }
   return {

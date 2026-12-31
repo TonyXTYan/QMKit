@@ -227,9 +227,9 @@ export default define({
       const { speed, light, place, energy0 } = f.race;
       return {
         story,
-        figure: [f.mass === 0 ? "c" : `${share(speed)} $c$`, "speed of the ripple"],
+        figure: [f.mass === 0 ? "$c$" : `${share(speed)} $c$`, "speed of the ripple"],
         key: `Speed against mass, at a momentum of ${p.momentum} MeV/c. It reaches $c$ at no mass, and only there.`,
-        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "c" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
+        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "$c$" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
       };
     }
     if (f.show === "poke") return { story, figure: [f.fronts.length ? `${f.fronts.at(-1).r.toFixed(1)} fm` : "none", "where light has got to since the last poke"], key: "The ripple along a line from the middle of the last poke, drawn to its own height. Dashed: light." };
@@ -239,14 +239,14 @@ export default define({
         story,
         figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [mev(energy), "for each particle in this wave"],
         key: "Energy of one particle against its momentum, with a dot for every wave that fits. The dashed line is light's.",
-        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "c" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
+        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "$c$" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
       };
     }
     return {
       story,
       figure: [mev(f.energy), "of energy at rest in each square fm, with balls this far apart"],
       key: "How much the field at two places has in common, against their distance. Line: the average over many measurements. Dots: this one.",
-      rows: [["Balls are apart by", `${f.step.toFixed(2)} fm`], ["Range that the mass gives, ħ/mc", f.mass === 0 ? "none" : `${(HBARC / f.mass).toPrecision(3)} fm`]],
+      rows: [["Balls are apart by", `${f.step.toFixed(2)} fm`], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : `${(HBARC / f.mass).toPrecision(3)} fm`]],
     };
   },
   notes: [

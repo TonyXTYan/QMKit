@@ -519,7 +519,7 @@ function tellNucleon(f, p) {
       story: p.target === "p" ? "The photon can go to any of the three quarks, and nature adds the three arrows: ⅔ + ⅔ − ⅓ = 1, the charge of the proton. That holds from far away. The harder the hit, the less often all three stay together, and the curve falls below that of a point. In 1955 Hofstadter saw by this that a proton has a size."
         : "⅔ − ⅓ − ⅓ = 0: from outside, a neutron has no charge. The electron meets it all the same, because the quarks in it go round and make it a magnet. A thing without parts and without charge could not be one.",
       figure: [`${three(f.grain)} fm`, "is how fine this photon can see"], key: "Press a quark to send the photon there. The small chart adds the charges of the three. The faint curve is the other of the two nucleons.",
-      rows: [["$d\\sigma/d\\Omega$", amount(f.rate * 1e12)], [`Against a point`, percent(f.rate / f.point)], ["Radius of the proton, measured", `${RADIUS} fm`], [`Magnet of the ${who}, measured`, `${signed(MOMENTS[p.target], 2, "+")} eħ/2m`], ["Energy that the electron keeps", percent(f.keeps)]],
+      rows: [["$d\\sigma/d\\Omega$", amount(f.rate * 1e12)], [`Against a point`, percent(f.rate / f.point)], ["Radius of the proton, measured", `${RADIUS} fm`], [`Magnet of the ${who}, measured`, `${signed(MOMENTS[p.target], 2, "+")} $e\\hbar/2m$`], ["Energy that the electron keeps", percent(f.keeps)]],
     };
   }
   return {
