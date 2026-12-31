@@ -511,3 +511,22 @@ test("both crystal labs show the shared model-domain caveat in their mounted pan
     }
   }
 });
+
+test("a picture counts once it is drawn, and not while the graphics card is gone", async () => {
+  parse('<body><div id="a"></div></body>');
+  const view = mount($("a"), "bell", {});
+  const shown = async () => { settle([$("a")]); await pass(4); };
+  await shown();
+  const had = view.main.draws;
+  assert.ok(had > 0);
+  const { drawn } = view.main;
+  view.main.drawn = { ...drawn, draw: () => [], lost: true };
+  view.theme = "light";
+  await shown();
+  assert.equal(view.main.draws, had);
+  view.main.drawn = drawn;
+  view.theme = "dark";
+  await shown();
+  assert.ok(view.main.draws > had);
+  view.destroy();
+});

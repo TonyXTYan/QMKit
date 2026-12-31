@@ -9299,6 +9299,7 @@ const surface = (scene, { cut, lines, signed, part, ...more }) => ({
       get at() { return g.made?.at; },
       get flat() { return g.flat; },
       get failed() { return g.failed; },
+      get lost() { return !g.made && !g.failed; }, // until the browser gives the graphics card back
       draw(state) {
         if (!g.made) return [];
         if (on !== g.made) [on, data, solids, screen] = [g.made];
@@ -9386,6 +9387,7 @@ const cloud = (scene, slice, more) => ({
     return {
       get flat() { return g.flat; },
       get failed() { return g.failed; },
+      get lost() { return !g.made && !g.failed; }, // until the browser gives the graphics card back
       draw(state) {
         if (!g.made) return [];
         const { width, height } = element;
@@ -80953,7 +80955,6 @@ class Shown {
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
     this.drew = true;
-    this.draws++;
     if (this.waits) {
       this.waits = !(this.notice.hidden = true);
       canvas.style.visibility = "";
@@ -80965,6 +80966,7 @@ class Shown {
       state.angle = this.angle = table.angles(state.home); // a hand is told the one that it sees
     }
     const pins = this.drawn.draw(state) ?? [];
+    if (!this.drawn.lost) this.draws++;
     if (this.drawn.failed && this.notice.hidden) this.#say("This picture's graphics did not start in this browser.");
     const size = `${this.units ? (canvas.clientWidth / this.units).toFixed(4) : 1} ${view.theme.name}`;
     if (size !== this.#size) {
