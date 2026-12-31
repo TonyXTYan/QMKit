@@ -172,7 +172,7 @@ for every lab. The conventions are in `demos/kit/conventions.js`, with the facto
 | `rabi` | $\Omega$ in $H = \tfrac12\hbar\Omega\sigma_x$; $\Omega$ in $H = \hbar\Omega\sigma_x$ |
 
 A lab may count another way itself: `as: ["width", Math.SQRT1_2]` says that 1 of its own is $1/\sqrt2$ of the first choice. A figure in `tell(frame, params, say)` is `say.as("rabi", value)`, in a lab that names it in `conventions: ["rabi"]`. As with the units, only words
-change. A link names what it was made with, `conventions=width-fwhm`.
+change. A link names what it was made with, `conventions=width-fwhm`. `signature`, the sign that time has in the interval between two events, is for SRKit's labs, which take these files.
 
 One prefix serves all lengths of a lab, and one all energies, so that a wall and the wave that comes at it can be compared.
 

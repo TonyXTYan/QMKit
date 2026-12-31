@@ -7447,13 +7447,14 @@ return { know, knows };
 
 // demos/kit/conventions.js
 const m_demos_kit_conventions_js = (() => {
-// What books write differently for one and the same thing: whether the width of a packet is its standard deviation or its full width at half height, and where the 2 of a Rabi frequency stands.
+// What books write differently for one and the same thing: whether the width of a packet is its standard deviation or its full width at half height, where the 2 of a Rabi frequency stands, and
+// which sign time has in the interval between two events.
 // Like units these change words alone. A setting that says `as: "width"` counts in the first convention of that name, or in another multiple of it: `as: ["width", Math.SQRT1_2]`, where 1 of the
 // lab's is 0.71 standard deviations. A figure in tell() asks `say.as("rabi", value)`, and `say.called("rabi")` for the
 // words that go with it. Every lab with such a number has a list to pick from, and what is picked holds for all of them.
 // The numbers are those of `conventions.convert` in the library, docs/units.md, and tests/js/conventions.test.mjs compares them.
 
-/** By name: `words` before the list, `convert`, the library's name of the quantity, and `options` as { words in the list, short behind a label, by: how many of it go into 1 of the first }. */
+/** By name: `words` before the list, `convert`, the library's name of the quantity if it has one, and `options` as { words in the list, short behind a label, by: how many of it go into 1 of the first }. */
 const CONVENTIONS = {
   width: {
     words: "A packet's width is", convert: "gaussian_width",
@@ -7469,6 +7470,13 @@ const CONVENTIONS = {
     options: {
       full: { words: "Full: the chance is sin²(Ωt/2)", short: "$H = \\frac{1}{2}\\hbar\\Omega\\sigma_x$", by: 1 },
       half: { words: "Half: the chance is sin²(Ωt)", short: "$H = \\hbar\\Omega\\sigma_x$", by: 0.5 },
+    },
+  },
+  signature: {
+    words: "In the interval", // for SRKit and GRKit
+    options: {
+      time: { words: "time has the plus: (+ − − −)", short: "$(c\\Delta t)^2 - (\\Delta x)^2$", by: 1 },
+      space: { words: "space has the plus: (− + + +)", short: "$-(c\\Delta t)^2 + (\\Delta x)^2$", by: -1 },
     },
   },
 };
@@ -7496,7 +7504,7 @@ const fromText = (text) => Object.fromEntries(String(text).split(/[+\s]+/).filte
 function checkedConventions(demo) {
   for (const name of [...(demo.conventions ?? []), ...Object.values(demo.params).map(nameOf).filter(Boolean)]) {
     if (Object.values(demo.params).some((p) => p.as && p.exact)) throw new TypeError(`lab ${demo.name}: a number that is typed stays in the lab's own convention`);
-    if (!Object.hasOwn(CONVENTIONS, name)) throw new TypeError(`lab ${demo.name}: there is no convention called "${name}". There are ${Object.keys(CONVENTIONS).join(" and ")}`);
+    if (!Object.hasOwn(CONVENTIONS, name)) throw new TypeError(`lab ${demo.name}: there is no convention called "${name}". There are ${Object.keys(CONVENTIONS).join(", ")}`);
   }
 }
 
