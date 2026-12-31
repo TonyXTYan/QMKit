@@ -22,6 +22,7 @@ import { ahead } from "../../tools/ahead.mjs";
 import { COURSES } from "../../tools/courses.mjs";
 import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, reading, recorded } from "../../tools/pages.mjs";
 import { proofs } from "../../tools/proofs.mjs";
+import { version } from "../../tools/pages/dates.mjs";
 import { about, known } from "../../tools/pages/parts.mjs";
 import { changed } from "../../tools/pages/take.mjs";
 import { fresh } from "../../tools/fresh.mjs";
@@ -584,7 +585,7 @@ test("where the site has its documentation, every lab's page leads to its part o
     const links = [...more.matchAll(/href="(.*?)"/g)].map((m) => m[1]);
     const { to, near } = guideOf(demo.name);
     assert.equal(links[0], `../../docs/${to}`);
-    assert.equal(links.at(-1), `../../docs/settings/#${demo.name}`);
+    assert.ok(links.includes(`../../docs/settings/#${demo.name}`));
     assert.equal(/is the closest part/.test(more), near);
     assert.ok(html.includes(`<a class="read" href="../../docs/${to}"`), "the bar has it too");
     assert.doesNotMatch(page(demo), /<dt>(Documentation|Use it)<\/dt>|class="read" /, "and without documentation there is no link to it");
@@ -601,6 +602,12 @@ test("what Lean has proved about a lab is linked from its page, at a theorem tha
     assert.doesNotMatch(/<div class="head labbar">.*?<\/div>/s.exec(html)[0], /\bLean\b/, "it is told once, under the lab");
     assert.equal(html.includes('<dt>Supported by Lean</dt>') && html.includes('href="../../docs/proofs/"'), lean.length > 0, demo.name);
   }
+});
+
+test("every lab's page says how to cite it, with the commit that it was built from", () => {
+  const made = version(join(dirname(fileURLToPath(import.meta.url)), "../.."));
+  assert.match(made.commit, /^[0-9a-f]{40}$/);
+  for (const demo of demos) assert.ok(page(demo).includes(`QMKit, version ${made.commit.slice(0, 7)} of `) && page(demo).includes(`<a href="https://github.com/TonyXTYan/QMKit/tree/${made.commit}">`), demo.name);
 });
 
 test("every demo has a line and a recorded thumbnail", () => {

@@ -22,8 +22,8 @@ import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
 import { media } from "./media.mjs";
-import { changes } from "./pages/dates.mjs";
-import { abstract, bar, barScript, checks, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
+import { changes, version } from "./pages/dates.mjs";
+import { abstract, bar, barScript, checks, cited, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
@@ -67,6 +67,7 @@ export const reading = (demo, docs) => {
     proofs: docs && [`${docs}proofs/`, "What is proved for QMKit, and how it is used"],
     lean: proved(new URL("../lean/QMKitChecks/", import.meta.url), "https://github.com/TonyXTYan/QMKit/blob/main/lean/QMKitChecks/", proofs[demo.name]),
     links: docs ? [[`${docs}settings/#${demo.name}`, "Put this lab in your own page or slides"]] : [],
+    cite: cited("QMKit", demo.title, version(join(dirname(thumbs), ".."))),
   };
 };
 /** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. `home` is the way to the
