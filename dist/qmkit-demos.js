@@ -13211,9 +13211,9 @@ const COUPLING = {
   id: "coupling", label: "The coupling $g$ is",
   own: { id: "natural", words: "Natural", says: "The coupling $g$ is 1, so these numbers hold for any atom in any box." },
   scales: [
-    coupling("rydberg", "$2\\pi$ × 25 kHz, as for a Rydberg atom and microwaves", "$\\text{kHz}$", 25e3),
-    coupling("optical", "$2\\pi$ × 10 MHz, as for an atom between two mirrors", "$\\text{MHz}$", 1e7),
-    coupling("circuit", "$2\\pi$ × 100 MHz, as for a qubit on a chip", "$\\text{MHz}$", 1e8),
+    coupling("rydberg", "$2\\pi$ × 25 kHz, for a Rydberg atom", "$\\text{kHz}$", 25e3),
+    coupling("optical", "$2\\pi$ × 10 MHz, for an atom and mirrors", "$\\text{MHz}$", 1e7),
+    coupling("circuit", "$2\\pi$ × 100 MHz, for a qubit on a chip", "$\\text{MHz}$", 1e8),
   ],
 };
 
