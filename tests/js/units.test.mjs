@@ -254,6 +254,17 @@ test("an address with units alone leaves the settings of the tab, and its units 
   location.search = "";
 });
 
+test("a lab's own setting called system is a setup, also when it stands alone in the address", () => {
+  sessionStorage.setItem("qmkit-perturbation", JSON.stringify({ system: "two", order: 2 }));
+  parse('<body><div id="s"></div></body>');
+  Object.assign(location, { pathname: "/demo/perturbation/", search: "?system=oscillator" });
+  const view = place(find("perturbation"), $("s"));
+  assert.deepEqual([view.params.system, view.params.order], ["oscillator", defaults(find("perturbation")).order]);
+  view.destroy();
+  delete sessionStorage.kept["qmkit-perturbation"];
+  location.search = "";
+});
+
 test("what the switch hides is out of sight, though the page gives a <small> and a row a display of their own", () => {
   const css = readFileSync(new URL("../../demos/style.css", import.meta.url), "utf8");
   for (const it of ["small[hidden]", ".controls .pick[hidden]"]) assert.match(css, new RegExp(`${it.replace(/[.[\]]/g, "\\$&")}[^{}]*{ display: none; }`));
