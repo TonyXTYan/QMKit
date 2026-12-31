@@ -126,6 +126,13 @@ Under "Single qubits" every dot is one qubit with a pure state of its own. None 
 \rho(t) = \text{mean of } |\psi(t)\rangle\langle\psi(t)| \text{ over all runs}.
 ```
 
+Choose **Pure, mixed, pure again**. Drag the time slider or the chart, or focus the chart and use the left and
+right arrows. The solid curve follows the purity of the ensemble. Each simulated qubit stays on the surface,
+at 100% purity. With the preset's damping rate, the excited population falls to one half at
+$`t=\log(2)/0.8\approx0.87`$ µs. The two populations are then equal, the mean arrow vanishes and the ensemble
+purity reaches 50%. The counts below the ball are a finite sample. They can differ by a few qubits even
+when the two populations in the master equation are equal. Keep going to see why the arrow grows again.
+
 - **Dephasing:** each qubit wanders round the axis by a random angle. If its variance is $`2\Gamma t`$, the mean of $`e^{i\varphi}`$ is $`e^{-\Gamma t}`$.
 - **Depolarising:** each makes small random turns about all three axes, with the variance $`\Gamma t`$ about each. The dots spread over the whole surface.
 - **Amplitude damping:** in a short time $dt$ a qubit gives off its quantum with the chance $`\Gamma\,|c_1|^2dt`$, and is then in 0. If nothing comes, that is news too. It makes 1 less likely, and the qubit creeps up. In the long run a share $`|c_1|^2`$ of the qubits jumps, with $c_1$ as at the start, and the others get to 0 by creeping alone. After a time $t$ it is $`|c_1|^2(1 - e^{-\Gamma t})`$. That is for cold surroundings: warm ones go on making them jump both ways.

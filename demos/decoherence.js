@@ -4,6 +4,7 @@
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, polyline } from "./kit/draw.js";
+import { gentle } from "./kit/gentle.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
 import { ballCloud, ballImage, circlesRound } from "./parts/ball-image.js";
@@ -23,6 +24,7 @@ export const noiseOf = (id, p) => ({
 });
 const radians = (degrees) => (degrees * PI) / 180;
 const at = (name) => (p) => p.kind === "three" || p.kind === "together" || p.kind === name;
+const atZero = (qubits) => qubits.reduce((n, v, q) => n + (q % 3 === 2 && v > 1 - 1e-6), 0);
 
 /** One qubit under each kind of noise, with a clock in microseconds. */
 export class Noisy {
@@ -154,7 +156,7 @@ export default define({
     span: range("Length of the run", [2, 12, 0.5], 5, { advanced: true, text: (v) => `${v.toFixed(1)} µs` }),
   },
   presets: {
-    "Pure, mixed, pure again": { kind: "damp", polar: 180, azimuth: 0, damp: 0.8, warm: 0, turning: 0 },
+    "Pure, mixed, pure again": { show: "qubits", kind: "damp", polar: 180, azimuth: 0, damp: 0.8, warm: 0, turning: 0 },
     "Spiralling in": { kind: "three", polar: 90, azimuth: 0, dephase: 0.6, depolarise: 0.6, damp: 0.6, turning: 0.6, axis: "z", warm: 0 },
     "Nothing for dephasing to do": { kind: "three", polar: 0, azimuth: 0, axis: "z" },
     "Random flips": { kind: "dephase", axis: "x", polar: 60, azimuth: 60, turning: 0 },
@@ -202,7 +204,22 @@ export default define({
         },
       },
     }),
-    chart: canvas(chart, { label: "The length of the arrow against time, for each kind of noise. 1 is a pure state" }),
+    chart: canvas(chart, {
+      label: "Arrow length against time, or ensemble purity against time in the single-qubit view. Drag on the curve or use the left and right arrows to choose a time.",
+      hand: gentle({
+        cursor: "ew-resize",
+        down(p, state, view) { view.pause(); view.seek(chartTime(p.x, state)); return true; },
+        move(p, state, view) { view.seek(chartTime(p.x, state)); },
+        key(key, { frame }, view) {
+          const { t, end } = frame;
+          const to = { ArrowLeft: t - 0.01, ArrowRight: t + 0.01, Home: 0, End: end };
+          if (!Object.hasOwn(to, key)) return false;
+          view.pause();
+          view.seek(max(0, min(end, to[key])));
+          return true;
+        },
+      }, { takes: () => true }),
+    }),
   },
   words: [
     "Every state of a qubit is a point of this ball, the pure ones on its surface and the mixtures inside. Decoherence is not always a way to the centre. Where a state ends depends on what disturbs it.",
@@ -214,13 +231,15 @@ export default define({
     const ones = params.show === "qubits";
     return {
       story: storyOf(balls, params),
-      figure: alone ? [alone.length.toFixed(2), "length of the arrow, 1 for a pure state"] : [balls.map(({ length }) => length.toFixed(2)).join(" · "), "length of the arrow in each ball"],
-      key: `Length of the arrow against time. 1 is a pure state.${balls.some(({ id, noise, lengths }) => id === "damp" && noise.warm === 0 && noise.damp > 0 && min(...lengths) < 0.995) ? " Under amplitude damping it comes back." : ""}`,
+      figure: ones ? [balls.map(({ purity }) => percent(purity)).join(" · "), balls.length === 1 ? "ensemble purity, $\\mathrm{Tr} \\rho^2$" : "ensemble purity in each ball"] : alone ? [alone.length.toFixed(2), "length of the arrow, 1 for a pure state"] : [balls.map(({ length }) => length.toFixed(2)).join(" · "), "length of the arrow in each ball"],
+      key: ones ? (alone ? "The solid curve shows the ensemble purity. The dotted line stays at 100% for each qubit. Drag on the chart to choose a time."
+        : "Ensemble purity under dephasing (solid), depolarising (long dashes) and damping (short dashes). Each qubit stays pure. Drag on the chart to choose a time.") : `Length of the arrow against time. 1 is a pure state.${balls.some(({ id, noise, lengths }) => id === "damp" && noise.warm === 0 && noise.damp > 0 && min(...lengths) < 0.995) ? " Under amplitude damping it comes back." : ""}`,
       rows: [
-        ...balls.map(({ id, purity }) => [balls.length > 1 ? `Purity: ${NAMES[id].toLowerCase()}` : "Purity, $\\mathrm{Tr} \\rho^2$", percent(purity)]),
+        ...balls.map(({ id, purity }) => [ones ? `Ensemble purity: ${NAMES[id].toLowerCase()}` : balls.length > 1 ? `Purity: ${NAMES[id].toLowerCase()}` : "Purity, $\\mathrm{Tr} \\rho^2$", percent(purity)]),
+        ...(ones ? [["Purity of each qubit", "100% (pure)"]] : []),
         ...(ones ? balls.map(({ id, mean, arrow }) => [balls.length > 1 ? `Average of the dots is off by: ${NAMES[id].toLowerCase()}` : "Average of the dots is off by", hypot(...mean.map((v, k) => v - arrow[k])).toFixed(3)])
           : balls.map(({ id, volume }) => [balls.length > 1 ? `Ball left: ${NAMES[id].toLowerCase()}` : "Of the ball's volume is left", percent(volume)])),
-        ...(ones ? balls.filter(({ id, noise }) => id === "damp" && noise.warm === 0).map(({ qubits }) => ["Qubits that have come to 0", `${qubits.reduce((n, v, q) => n + (q % 3 === 2 && v > 1 - 1e-6), 0)} of ${qubits.length / 3}`]) : []),
+        ...(ones ? balls.filter(({ id, noise }) => id === "damp" && noise.warm === 0).map(({ qubits }) => ["Qubits that have come to 0", `${atZero(qubits)} of ${qubits.length / 3}`]) : []),
       ],
     };
   },
@@ -257,7 +276,7 @@ function startUnder(ball, p, held) {
 const SAYS = {
   sharp: "Each shape holds every state that a qubit can be in by now",
   soft: "Thickest where most states lie, for a qubit in a larger random system",
-  qubits: "Each dot is one qubit, and the arrow is their average",
+  qubits: "Dots show single qubits. The arrow is the ensemble mean.",
 };
 
 /**
@@ -292,8 +311,11 @@ export function layoutOf(count, { w, h, room = 0, head = 0 }) {
 }
 
 function draw(c, state) {
-  const { frame: { balls, start: from, t, end }, params, angle, theme, w, keep, hands } = state;
-  const { radius, balls: places, line, bare } = layoutOf(balls.length, state);
+  const { frame: { balls, start: from, t, end }, params, angle, theme, w, h, keep, hands, room = 0, head = 0 } = state;
+  // The comparison stays beside the ball while the time slider and plot scroll in the settings.
+  const compare = balls.length === 1 && params.show === "qubits";
+  const meter = compare && w >= 290 && h - room - head >= 270 ? 48 : 0;
+  const { radius, balls: places, line, bare } = layoutOf(balls.length, { w, h, room: room + meter, head });
   const small = radius < 80;
   keep.skins ??= {};
   const starts = [];
@@ -335,7 +357,14 @@ function draw(c, state) {
     c.fillText(NAMES[id], place.x, place.words + (small ? 12 : 14), most);
     c.font = `${small ? 11 : 12.5}px ${SANS}`;
     c.fillStyle = theme.soft;
-    c.fillText(rest(it), place.x, place.words + (small ? 27 : 32), most);
+    let caption = rest(it);
+    if (compare && !meter) caption = `Purity: ensemble ${percent(it.purity)}, each qubit 100%`;
+    else if (meter && id === "damp" && params.polar === 180 && params.warm === 0) {
+      // Starting in |1⟩ with cold surroundings, every trajectory is on one of the two poles.
+      const n = atZero(qubits);
+      caption = `Sample: ${n} in |0⟩ · ${qubits.length / 3 - n} in |1⟩`;
+    }
+    c.fillText(caption, place.x, place.words + (small ? 27 : 32), compare ? w - 14 : most);
   });
   keep.starts = starts;
   if (bare) return;
@@ -343,6 +372,18 @@ function draw(c, state) {
   c.font = `${w < 520 ? 11.5 : 13}px ${SANS}`;
   c.fillStyle = theme.soft;
   c.fillText(SAYS[params.show === "qubits" ? "qubits" : params.edge], w / 2, line, w - 16);
+  if (meter) {
+    const length = min(185, (w - 48) / 2), y = h - room - meter + 18;
+    c.font = `${w < 420 ? 12 : 14}px ${SANS}`;
+    const bar = (x, label, value, dotted) => {
+      c.fillStyle = theme.ink;
+      c.fillText(label, x + length / 2, y, length + 6);
+      polyline(c, [[x, y + 12], [x + length, y + 12]], theme.line, 4);
+      polyline(c, [[x, y + 12], [x + value * length, y + 12]], dotted ? theme.soft : theme.strong, 4, dotted ? [3, 3] : []);
+    };
+    bar(w / 2 - length - 10, `Ensemble purity ${percent(balls[0].purity)}`, balls[0].purity, false);
+    bar(w / 2 + 10, "Each qubit 100%", 1, true);
+  }
 }
 
 /** The ends of the axes. Those of the level ones have the colour that an arrow there has, so that +x, −x, +y and −y can be told apart from any side. */
@@ -391,8 +432,16 @@ function dots(c, ball, theme, { qubits, before }, near) {
   c.globalAlpha = was;
 }
 
+// The purity chart makes room for numerical labels at both ends. Its inverse map uses the same margins.
+const LEFT = 34, RIGHT = 5;
+function chartTime(x, { params, frame, w }) {
+  const part = params.show === "qubits" ? (x - LEFT) / max(1, w - LEFT - RIGHT) : x / max(1, w);
+  return max(0, min(1, part)) * frame.end;
+}
+
 const DASHES = { dephase: [], depolarise: [7, 4], damp: [2, 3], together: [] };
-function chart(c, { frame: { balls, t, end }, theme, w, h }) {
+function chart(c, { frame: { balls, t, end }, params, theme, w, h }) {
+  if (params.show === "qubits") return purityChart(c, { balls, t, end, theme, w, h });
   const [x, y] = [(s) => (s / end) * w, (v) => h - 2 - v * (h - 16)];
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
   polyline(c, [[0, y(1)], [w, y(1)]], theme.line, 1);
@@ -413,4 +462,56 @@ function chart(c, { frame: { balls, t, end }, theme, w, h }) {
     c.fillText(NAMES[id], at + 27, 9);
     at += 27 + c.measureText(NAMES[id]).width + 14;
   }
+}
+
+/** The purity of the ensemble beside the unchanging purity of each single qubit. */
+function purityChart(c, { balls, t, end, theme, w, h }) {
+  const left = LEFT, right = RIGHT;
+  const top = 22;
+  const bottom = h - 19;
+  const high = max(bottom - top, 12);
+  const x = (time) => left + (time / end) * (w - left - right);
+  const y = (purity) => bottom - ((purity - 0.5) / 0.5) * high;
+  c.font = `10px ${SANS}`;
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  c.fillText("Purity", left, 11);
+  // Line samples make the fixed purity of each pure qubit distinct from the changing ensemble.
+  const legendY = 10;
+  let at = left + c.measureText("Purity").width + 10;
+  polyline(c, [[at, legendY - 3], [at + 13, legendY - 3]], theme.strong, 2);
+  c.fillStyle = theme.ink;
+  c.fillText("ensemble", at + 17, legendY);
+  at += 17 + c.measureText("ensemble").width + 7;
+  const dotLabel = "each qubit";
+  const dotWidth = c.measureText(dotLabel).width;
+  if (at + 18 + dotWidth <= w - right) {
+    polyline(c, [[at, legendY - 3], [at + 13, legendY - 3]], theme.soft, 1.5, [2, 2]);
+    c.fillStyle = theme.soft;
+    c.fillText(dotLabel, at + 17, legendY);
+  }
+  for (const tick of [0.5, 0.75, 1]) {
+    const yy = y(tick);
+    polyline(c, [[left, yy], [w - right, yy]], theme.line, 1);
+    c.textAlign = "right";
+    c.fillStyle = theme.soft;
+    c.fillText(`${Math.round(tick * 100)}%`, left - 5, yy + 3.5);
+  }
+  polyline(c, [[x(0), bottom], [x(end), bottom]], theme.rule, 1);
+  c.textAlign = "left";
+  c.fillStyle = theme.soft;
+  c.fillText("0", x(0), h - 3);
+  c.textAlign = "right";
+  c.fillText(`${end} µs`, x(end), h - 3);
+  polyline(c, [[x(0), y(1)], [x(end), y(1)]], theme.soft, 1.5, [2, 2]);
+  polyline(c, [[x(t), top], [x(t), bottom]], theme.strong, 1, [2, 3]);
+  balls.forEach(({ id, lengths, purity }) => {
+    const colour = theme.strong;
+    const dash = balls.length === 1 ? [] : DASHES[id];
+    polyline(c, lengths.map((length, k) => [x((k / (lengths.length - 1)) * end), y((1 + length * length) / 2)]), colour, 2, dash);
+    disc(c, x(t), y(purity), 3.5, theme.paper, colour, 2);
+  });
+  // Each sample remains on the surface of the Bloch ball, even when its ensemble is mixed.
+  disc(c, x(t), y(1), 3, theme.paper, theme.soft, 1.5);
 }

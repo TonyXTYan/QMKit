@@ -213,8 +213,22 @@ test("the lab: one ball for each kind, settings that leave the time alone, and w
   assert.equal(run.end, 2);
   // Pure at the start, mixed on the way, pure again.
   const back = new Run(demo, { ...demo.presets["Pure, mixed, pure again"], span: 12 }, { seed: 1 });
+  assert.equal(back.params.show, "qubits", "the preset opens the pure-state and ensemble comparison");
   const lengths = [0, Math.LN2 / 0.8, 12].map((t) => (back.seek(t), back.readings.dampLength));
   all(lengths, [1, 0, 1], 2e-4, "the length of the arrow");
+  back.seek(Math.LN2 / 0.8);
+  const middle = demo.tell(back.frame, back.params);
+  assert.deepEqual(middle.figure, ["50.0%", "ensemble purity, $\\mathrm{Tr} \\rho^2$"]);
+  assert.match(middle.key, /dotted line stays at 100% for each qubit/);
+  assert.ok(middle.rows.some(([name, value]) => name === "Ensemble purity: amplitude damping" && value === "50.0%"));
+  assert.ok(middle.rows.some(([name, value]) => name === "Purity of each qubit" && value === "100% (pure)"));
+  const stage = draw(demo, { frame: back.frame, params: back.params, t: back.t }, { width: 390, height: 420, theme: themes.light });
+  assert.match(stage, /Ensemble purity 50.0%/);
+  assert.match(stage, /Each qubit 100%/);
+  const sample = /Sample: (\d+) in .+? · (\d+) in /.exec(stage);
+  assert.ok(sample);
+  assert.equal(+sample[1] + +sample[2], back.params.qubits);
+  assert.ok(middle.rows.some(([name, value]) => name === "Qubits that have come to 0" && value.startsWith(sample[1] + " of ")));
 });
 
 test("the balls fit the picture and keep apart, whatever its shape", () => {
@@ -300,4 +314,21 @@ test("the ring is dragged to another start, and over the rim to the far side", a
   assert.ok(!ball.near(behind));
   assert.deepEqual({ ...view.main.angle }, angle, "the view stayed as it was");
   view.destroy();
+});
+
+test("the chart seeks to the same time as the slider, including the purity chart margins", () => {
+  const { hand } = find("decoherence").pictures.chart;
+  const state = { w: 339, frame: { end: 5, t: 2 }, params: { show: "qubits" }, keep: {} };
+  const times = [];
+  let paused = false;
+  const view = { pause() { paused = true; }, seek(t) { times.push(t); } };
+  hand.down({ x: 184 }, state, view);
+  assert.ok(paused);
+  hand.move({ x: -10 }, state, view);
+  hand.move({ x: 344 }, state, view);
+  assert.equal(hand.key("ArrowLeft", state, view), true);
+  assert.equal(hand.key("Enter", state, view), false);
+  state.params.show = "states";
+  hand.down({ x: 169.5 }, state, view);
+  assert.deepEqual(times, [2.5, 0, 5, 1.99, 2.5]);
 });
