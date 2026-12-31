@@ -542,7 +542,18 @@ test("a link to a lab opens it as it was, and gives way once something is change
   assert.equal(view.params.separation, 8);
   assert.equal(view.seed, 7);
   assert.match(link(), /^separation=8&.*seed=7/);
+  await run(20, () => its.drawn() > 0);
   assert.ok(its.drawn() > 0, "the bar that shows while it loads can go");
+  const lab = document.querySelector(".demo"), had = its.drawn();
+  lab.hidden = true;
+  view.set({ separation: 7 });
+  await run(6);
+  assert.deepEqual([view.shown.params?.separation ?? view.params.separation, its.drawn()], [7, had], "nothing is drawn where nothing shows, whatever was worked out");
+  lab.hidden = false;
+  view.set({ separation: 8 });
+  settle([lab]);
+  await run(20, () => its.drawn() > had);
+  assert.ok(its.drawn() > had);
   assert.equal(its.how(), "js", "and the test of all labs says what worked it out");
   view.set({ separation: 5 });
   settle([document.querySelector(".demo")]);
