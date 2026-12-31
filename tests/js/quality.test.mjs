@@ -224,6 +224,16 @@ test("a level that somebody chose holds for every lab, and no slow frame changes
   await pass(120, 200);
   assert.deepEqual([view.level, view.quality, view.found, view.main.canvas.width], ["medium", "medium", null, 600]);
   assert.equal(remembered("SRKit", find("bell")).quality, "medium");
+  // Chosen on another page while this one was put aside or in another tab.
+  const elsewhere = (choice) => (localStorage.kept["physics-kits-graphics"] = JSON.stringify({ ...JSON.parse(localStorage.kept["physics-kits-graphics"]), choice }));
+  elsewhere("high");
+  dispatchEvent({ type: "pageshow", persisted: false });
+  assert.equal(view.quality, "medium", "a page that opens has read it already");
+  dispatchEvent({ type: "pageshow", persisted: true });
+  assert.deepEqual([view.quality, view.level], ["high", "high"]);
+  elsewhere("low");
+  dispatchEvent({ type: "storage", key: "physics-kits-graphics" });
+  assert.equal(labGraphics.get(), "low");
   labGraphics.set("auto");
   assert.equal(labGraphics.now(), "lowest", "it goes on from what it had found");
   await pass(150, slow(view));

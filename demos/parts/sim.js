@@ -18,6 +18,9 @@ const sum = (a, from, to) => {
 /** f(value) now, or once a promise for the value is kept. */
 const after = (value, f) => (value?.then ? value.then(f) : f(value));
 
+/** A mask takes its share once in a step. This is one for steps `by` times as long that takes the same in the same time, so that how fine the steps are does not change the edge, or the screen. */
+const inTime = (mask, by) => (by === 1 ? mask : mask.map((v) => v ** by));
+
 /**
  * One particle on a 2D grid, evolved with an absorbing edge that remembers what it took. With `gpu`, a GPUDevice, the wave stays on the
  * graphics card: `ready` is then a promise of the start, and `fetch()` brings back what a picture needs. `watch` is what a card notes down.
@@ -178,7 +181,7 @@ export class Tunnelling extends Scene {
     }
     super({
       grid, V, dt, gpu,
-      mask: edge ? qm.evolve2d.absorbingMask({ grid, width: edge }) : null,
+      mask: edge ? inTime(qm.evolve2d.absorbingMask({ grid, width: edge }), dt / TUNNEL.dt) : null,
       psi: grid.normalize(grid.product(px.psi(grid.x), py.psi(grid.y))),
       tEnd: (3.2 * -start) / px.k0,
     });
@@ -261,7 +264,7 @@ export class DoubleSlit extends Scene {
       }
     }
     const first = grid.x.findIndex((x) => x > screen);
-    super({ grid, dt, V, A, psi, mask: grid.product(mx, my), tEnd: (screen - start + 12) / k, gpu, watch: { first, spot: core } });
+    super({ grid, dt, V, A, psi, mask: inTime(grid.product(mx, my), dt / SLITS.dt), tEnd: (screen - start + 12) / k, gpu, watch: { first, spot: core } });
     this.core = core;
     this.first = first;
     this.rows = null; // the clicks, if the card counts them

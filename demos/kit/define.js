@@ -88,6 +88,9 @@ export function define(demo) {
   for (const [name, { group }] of Object.entries(demo.params)) {
     if (group && !demo.groups?.some(([id]) => id === group)) throw new TypeError(`lab ${demo.name}: ${name} is in a group called ${group}, which is not one of its groups`);
   }
+  for (const [words, settings] of demo.calculation ?? []) {
+    for (const [name, value] of Object.entries(settings)) if (settleOne(demo, name, value) !== value) throw new TypeError(`lab ${demo.name}: its calculation "${words}" cannot set ${name} to ${value}`);
+  }
   const { sound, notes = [] } = demo;
   if (sound?.hear && (!sound.says || demo.params.sound)) {
     throw new TypeError(`lab ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);

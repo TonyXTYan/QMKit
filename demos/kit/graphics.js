@@ -50,17 +50,18 @@ export function keep(kit, view) {
       if (!found.vain) it.last[sort(demo)] = found.level;
     });
   });
-  const follow = ({ key }) => {
-    if (key !== KEY || view.gone) return;
+  const follow = () => {
+    if (view.gone) return;
     const { choice } = read();
     if (choice !== view.quality) view.quality = choice;
   };
-  addEventListener("storage", follow);
+  addEventListener("storage", ({ key }) => key === KEY && follow());
+  addEventListener("pageshow", ({ persisted }) => persisted && follow()); // back on a page that the browser had put aside, which has heard nothing meanwhile
   globalThis.labGraphics = {
     levels: CHOICES,
     get: () => view.quality,
     now: () => view.level,
-    why: () => WHY[view.settledBy] ?? "",
+    why: () => (WHY[view.settledBy] ?? "") + (view.settledBy === "sums" && view.demo.calculation ? " The lab's own setting Calculation has faster ones." : ""),
     set(choice) {
       view.quality = choice;
       write((it) => (it.choice = choice));
