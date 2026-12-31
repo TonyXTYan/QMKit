@@ -219,6 +219,7 @@ test("a shared link shows the units and the particle that it was made with, what
   assert.deepEqual(await opened(link({ system: "atomic", scale: "rubidium" })), ["atomic", "rubidium"]);
   assert.equal((await opened(link({})))[0], "natural");
   assert.deepEqual(await opened("?units=si"), ["si", "electron"], "written by hand, it means the lab's first scale");
+  assert.deepEqual(await opened("?scale=rubidium"), ["usual", "rubidium"], "a particle alone goes with the reader's own units");
   assert.deepEqual(await opened("?height=8"), ["usual", "helium"], "one from before there was a choice says nothing about units");
   assert.equal(localStorage.kept["physics-kits-units"], kept);
   await opened("?units=si&scale=rubidium", true);

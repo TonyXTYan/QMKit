@@ -59,7 +59,7 @@ export function place(demo, section) {
   const given = Object.keys(params).length > 0 || Object.keys(linked).length > 0;
   try {
     // The units that a link names stand by themselves: what this browser keeps would give them another particle.
-    view = mount(stage, demo, { ...options, ...(linked.system || linked.scale ? {} : chosenUnits(demo)), ...linked, params: given ? params : before });
+    view = mount(stage, demo, { ...options, ...(linked.system ? {} : chosenUnits(demo)), ...linked, params: given ? params : before });
   } catch {
     stage.replaceChildren(); // settings kept from another version of the page
     view = mount(stage, demo, { ...options, ...chosenUnits(demo) });
