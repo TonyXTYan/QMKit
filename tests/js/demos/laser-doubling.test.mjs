@@ -4,6 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { themes } from "../../../demos/kit/style.js";
 import { cut, double, doubleBeam, focusing, given, matchPeriod } from "../../../js/crystals.js";
 import { Bench, advice } from "../../../demos/laser.js";
 import { run, still } from "../../../demos/index.js";
@@ -141,7 +142,7 @@ test("the picture has its words and nothing that is no number", () => {
 
 test("the doubled-light readout and chart use the green theme accent", () => {
   for (const theme of ["light", "dark"]) {
-    const green = theme === "light" ? "#187943" : "#71d9a1";
+    const green = themes[theme].apart[2];
     for (const name of [GREEN, PULSES]) {
       const params = demo.presets[name];
       const svg = still(demo, { width: 960, height: 640, time: 6, params, theme });

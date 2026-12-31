@@ -4,7 +4,7 @@
 import { css } from "../kit/colour.js";
 import { disc, polyline } from "../kit/draw.js";
 import { EDGE } from "./mot.js";
-import { light } from "./spectra.js";
+import { light } from "../kit/light.js";
 
 const { PI, abs, cos, floor, hypot, log, max, min, sin, sqrt } = Math;
 const [ACROSS, UP] = [2 * EDGE + 1, 30.5]; // mm of the scene that show

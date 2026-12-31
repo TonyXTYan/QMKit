@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { $, parse, run as pass, settle as watch } from "../page.mjs";
 import { mount, run } from "../../../demos/index.js";
 import { randomFrom } from "../../../demos/kit/run.js";
-import { CLASSES, ELEMENTS, FAINT, KINDS, MEASURED, RANGE, apart, darkness, glowing, hydrogenLine, inAir, ionised, light, oneElectron, ready, star, thickness } from "../../../demos/parts/spectra.js";
+import { CLASSES, ELEMENTS, FAINT, KINDS, MEASURED, RANGE, apart, darkness, hydrogenLine, inAir, ionised, oneElectron, ready, star, thickness } from "../../../demos/parts/spectra.js";
+import { glowing, light } from "../../../demos/kit/light.js";
 import { CLEAR, COST, WAIT, deal, lay, missing, oneIn, under, why } from "../../../demos/starlight.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
