@@ -94,7 +94,7 @@ test("hues that a picture tells things apart by are different colours to everyon
   }
 });
 
-test("light twice as high, as it left and half as high are three colours to everyone, and so are clocks that run fully, half and hardly", () => {
+test("light whose pitch went up fourfold, stayed or fell to a quarter is three colours to everyone, and so are clocks that run fully, half and hardly", () => {
   const seen = (text, eye) => oklab(eye.map((row) => row.reduce((n, x, k) => n + x * linear(`#${text.match(/\d+/g).slice(0, 3).map((v) => (+v).toString(16).padStart(2, "0")).join("")}`)[k], 0)));
   for (const [name, theme] of Object.entries(themes)) for (const [who, eye] of Object.entries(SEEN)) {
     for (const [what, all] of [["pitch", [4, 1, 0.25].map((D) => shift(D, theme))], ["pitch by a little", [1.5, 1, 1 / 1.5].map((D) => shift(D, theme))], ["clock", [1, 0.55, 0.05].map((rate) => rated(theme, rate))]]) {
