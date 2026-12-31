@@ -119,16 +119,20 @@ A wave on a grid is off by something, and a finer grid costs far more work. The 
 It has no value of its own: each choice stands for `grid` and `steps`, which a link, a frame and a slide carry, and which are also under Advanced. Nothing here goes down by itself: a slow device shows fewer frames,
 and the menu behind the circle then names this setting.
 
-| Calculation | `grid`, `steps` | Work | Dots in 100 that land elsewhere than on the finest grid |
-|---|---|---|---|
-| Automatic | `auto`, 1 | 1 on a processor | 1 to 4, and fewer than 1 where a graphics card has time for a finer grid |
-| Fastest | `coarse`, 1 | 1/9 | 2 to 15, most with a short wave. Behind slits narrower than 0.9 far too few get through |
-| Faster | `usual`, 2 | 1/2 | 1 to 4, as with the usual step |
-| Finer | `fine`, 2 | 5 | fewer than 1 |
+| Calculation | `grid`, `steps` | Work | Dots in 100 that land elsewhere | Dots in all |
+|---|---|---|---|---|
+| Automatic | `auto`, 1 | 1 on a processor | 1 to 4 | 6 % fewer to 3 % more |
+| Fastest | `coarse`, 1 | 1/9 | 2 to 15, most with a short wave | 4 to 21 % fewer |
+| Faster | `usual`, 2 | 1/2 | 1 to 4 | 6 % fewer to 2 % more |
+| Finer | `fine`, 2 | 5 | fewer than 1 | up to 1 % fewer |
 
-They are measured with thirteen settings of the two labs: long and short waves, near and far, narrow and wide slits, one of them and five, and flux in the coil. The error is that of the grid: a step four times as
-short changes no more than 1 dot in 1000. For that the absorbing edge, which also is the screen, has to take the same in the same time however long a step is, as `demos/parts/sim.js` sees to. The mask of
-`absorbing_mask` by itself acts once in a step, so with shorter steps it takes more.
+That is what came out for eighteen settings of the two labs, against a grid four times as fine as the usual one or, for eight of them, twice as fine: long and short waves, slits near and far, narrow and wide, one of
+them and five, and flux in the coil. It is no bound for other settings. "Elsewhere" compares where the dots land that do reach the screen: half the sum of the differences between the two patterns, each taken as shares of
+its own total. How many get there is the last column, and the narrowest slits are worse than it says: at a width of 0.5 the usual grid lets a third too few through, and below 0.9 the coarse one stops most of them. The
+lab says so there. Where a graphics card has time for a finer grid, Automatic takes that.
+
+Almost all of it is the grid's doing. On the usual one, a step four times as short moves about 1 dot in 1000. For that the absorbing edge, which also is the screen, has to take the same in the same time however long
+a step is, as `demos/parts/sim.js` sees to. The mask of `absorbing_mask` by itself acts once in a step, so with shorter steps it takes more.
 
 ## What works a lab out
 

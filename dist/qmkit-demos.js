@@ -60319,7 +60319,7 @@ function calculation(view, form, name, change) {
   return () => {
     const now = all.find(({ settings }) => Object.entries(settings).every(([k, v]) => view.params[k] === v));
     for (const it of all) it.input.checked = it === now;
-    put(note, now ? (typeof now.says === "function" ? now.says(view.using) : now.says) : "As set under Advanced.");
+    put(note, now ? (typeof now.says === "function" ? now.says(view.using, view.params) : now.says) : "As set under Advanced.");
   };
 }
 
@@ -65499,13 +65499,14 @@ const more = {
   beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
   ...onGrid(8),
 };
-// How far off each grid is, as the share of the dots that would land elsewhere than on the finest grid, over the range of the settings: docs/demos.md has the numbers.
-const NEAR = "Up to 4 dots in 100 land where the exact pattern would not have them.";
-const calculation = (tube) => [
-  ["Automatic", { grid: "auto", steps: 1 }, (using) => ({ fine: "Fewer than 1 dot in 100 lands where the exact pattern would not have it.", finest: "This graphics card has time for the finest grid, which the others are measured against." }[using?.grid] ?? NEAR)],
-  ["Fastest", { grid: "coarse", steps: 1 }, `A ninth of the usual work, but up to 15 dots in 100 land in the wrong place, most of them with a short wave.${tube ? "" : " It is no good for slits narrower than 0.9, which let far too few through."}`],
-  ["Faster", { grid: "usual", steps: 2 }, `Half the usual work, and as exact. ${NEAR} The wave moves in longer steps.`],
-  ["Finer", { grid: "fine", steps: 2 }, "Fewer than 1 dot in 100 lands in the wrong place, for five times the usual work. Without a graphics card the wave then moves slowly."],
+// How far off each choice is, as the share of the dots that land elsewhere than on a grid four times as fine, over eighteen settings of the two labs: docs/demos.md has the numbers.
+const NEAR = "up to 4 dots in 100 land elsewhere than on a much finer grid.";
+const narrow = (params, least) => (params?.width < least ? " Slits this narrow let far too few through here." : "");
+const calculation = [
+  ["Automatic", { grid: "auto", steps: 1 }, (using, params) => ({ fine: "Fewer than 1 dot in 100 lands elsewhere than on a still finer grid.", finest: "This graphics card has time for the finest grid, which the others are measured against." }[using?.grid] ?? `In our tests ${NEAR}${narrow(params, 0.6)}`)],
+  ["Fastest", { grid: "coarse", steps: 1 }, (using, params) => `A ninth of the usual work. In our tests up to 15 dots in 100 land elsewhere than on a much finer grid, most of them with a short wave.${narrow(params, 0.9)}`],
+  ["Faster", { grid: "usual", steps: 2 }, (using, params) => `Half the usual work, and the dots land just as well: ${NEAR} The wave moves in longer steps.${narrow(params, 0.6)}`],
+  ["Finer", { grid: "fine", steps: 2 }, "Fewer than 1 dot in 100 lands elsewhere than on a still finer grid, for five times the usual work. Without a graphics card the wave then moves slowly."],
 ];
 /** What both have in common. `tube` says whether the coil is there. */
 const slits = (tube, { settings, ...its }) => define({
@@ -65514,7 +65515,7 @@ const slits = (tube, { settings, ...its }) => define({
   still: 0.35,
   print: 3.4, // by then there are dots
   heavy: true,
-  calculation: calculation(tube),
+  calculation,
   backends: ["js", "rust", "webgpu"],
   simulate: (p, { random, gpu }) => {
     const run = new SlitRun({ ...settings(p), gpu }, { rate: p.rate, random });

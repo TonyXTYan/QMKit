@@ -276,7 +276,7 @@ function calculation(view, form, name, change) {
   return () => {
     const now = all.find(({ settings }) => Object.entries(settings).every(([k, v]) => view.params[k] === v));
     for (const it of all) it.input.checked = it === now;
-    put(note, now ? (typeof now.says === "function" ? now.says(view.using) : now.says) : "As set under Advanced.");
+    put(note, now ? (typeof now.says === "function" ? now.says(view.using, view.params) : now.says) : "As set under Advanced.");
   };
 }
 

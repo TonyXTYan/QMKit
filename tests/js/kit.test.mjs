@@ -480,6 +480,10 @@ test("the calculation is a row of buttons that stand for advanced settings, and 
     heard.add(says());
   }
   assert.equal(heard.size, 3, "each says something of its own");
+  assert.doesNotMatch(says(), /too few/);
+  view.set({ width: 0.5 });
+  await view.settled();
+  assert.match(says(), /Slits this narrow let far too few through/);
   view.set({ steps: 0.5 }); // under Advanced, or from a link
   await view.settled();
   assert.deepEqual([down(), says()], [[], "As set under Advanced."]);
