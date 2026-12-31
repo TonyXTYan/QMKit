@@ -71,6 +71,7 @@
     });
     document.body.append(menu);
     for (const type of ["scroll", "resize"]) addEventListener(type, () => { if (!menu.hidden) place(); }, { passive: true });
+    addEventListener("storage", () => { if (!menu.hidden) check(); }); // a choice from another tab, which the page has followed by now: dressed() listens first
   };
   document.addEventListener("click", (e) => {
     const its = e.target.closest?.(".look");
