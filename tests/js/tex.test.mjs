@@ -66,6 +66,7 @@ test("the page is changed only where the text is another", () => {
   write(p, "It is 5.0 nm, or $a_0$.");
   assert.equal(p.textContent, "It is 5.0 nm, or a0.");
   assert.deepEqual([p.querySelector(".tex").textContent, p.querySelectorAll("msub").length], ["5.0 nm", 1]);
+  assert.equal(p.children.length, 1, "in one piece, also where p lays out its children in a grid, as a button of a choice does");
   const was = p.querySelector(".tex");
   write(p, "It is 5.0 nm, or $a_0$.");
   assert.equal(p.querySelector(".tex"), was);
