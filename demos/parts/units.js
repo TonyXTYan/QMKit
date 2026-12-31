@@ -132,7 +132,7 @@ export const COUPLING = {
 };
 
 const YS = 1e-24; // s
-/** For fields and particles, whose labs count in MeV and fm, and a time in yoctoseconds. */
+/** For fields and particles, whose labs count in MeV and fm, and a time in yoctoseconds. A density is an energy on an area. */
 const nuclear = () => {
   const [mev, gev] = ["MeV", "GeV"].map(relativistic);
   const metres = convert(1, "length", "fm", "m");
@@ -140,8 +140,8 @@ const nuclear = () => {
   const MeV = { by: 1, unit: "MeV" };
   const of = (quantity, unit, prefixes = false) => ({ by: convert(1, quantity, mev, unit), unit, prefixes });
   return {
-    natural: { length: inverse, time: { ...inverse, by: (inverse.by * YS * SI.c) / metres }, mass: MeV, momentum: MeV, energy: MeV },
-    si: { length: { by: metres, unit: "m", prefixes: true }, time: { by: YS, unit: "s", prefixes: true }, mass: of("mass", "kg"), momentum: of("momentum", "kg m/s"), energy: of("energy", "J", true) },
+    natural: { length: inverse, time: { ...inverse, by: (inverse.by * YS * SI.c) / metres }, mass: MeV, momentum: MeV, energy: MeV, density: { by: inverse.by ** -2 / 1000, unit: "$\\text{GeV}^3$" } },
+    si: { length: { by: metres, unit: "m", prefixes: true }, time: { by: YS, unit: "s", prefixes: true }, mass: of("mass", "kg"), momentum: of("momentum", "kg m/s"), energy: of("energy", "J", true), density: { by: of("energy", "J").by / metres ** 2, unit: "J/m²" } },
   };
 };
 export const NUCLEAR = {

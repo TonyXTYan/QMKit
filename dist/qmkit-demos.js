@@ -13218,7 +13218,7 @@ const COUPLING = {
 };
 
 const YS = 1e-24; // s
-/** For fields and particles, whose labs count in MeV and fm, and a time in yoctoseconds. */
+/** For fields and particles, whose labs count in MeV and fm, and a time in yoctoseconds. A density is an energy on an area. */
 const nuclear = () => {
   const [mev, gev] = ["MeV", "GeV"].map(relativistic);
   const metres = convert(1, "length", "fm", "m");
@@ -13226,8 +13226,8 @@ const nuclear = () => {
   const MeV = { by: 1, unit: "MeV" };
   const of = (quantity, unit, prefixes = false) => ({ by: convert(1, quantity, mev, unit), unit, prefixes });
   return {
-    natural: { length: inverse, time: { ...inverse, by: (inverse.by * YS * SI.c) / metres }, mass: MeV, momentum: MeV, energy: MeV },
-    si: { length: { by: metres, unit: "m", prefixes: true }, time: { by: YS, unit: "s", prefixes: true }, mass: of("mass", "kg"), momentum: of("momentum", "kg m/s"), energy: of("energy", "J", true) },
+    natural: { length: inverse, time: { ...inverse, by: (inverse.by * YS * SI.c) / metres }, mass: MeV, momentum: MeV, energy: MeV, density: { by: inverse.by ** -2 / 1000, unit: "$\\text{GeV}^3$" } },
+    si: { length: { by: metres, unit: "m", prefixes: true }, time: { by: YS, unit: "s", prefixes: true }, mass: of("mass", "kg"), momentum: of("momentum", "kg m/s"), energy: of("energy", "J", true), density: { by: of("energy", "J").by / metres ** 2, unit: "J/m²" } },
   };
 };
 const NUCLEAR = {
@@ -16087,7 +16087,7 @@ const it_ = define({
   ],
   tell: ({ back, levels }) => ({ figure: [percent(back), "overlap with the start"], rows: [["Energy levels in the sum", String(levels)]] }),
   notes: [
-    ["Units", "Lengths are shares of the box's width $L$, and times are shares of the revival period $T = 4mL^2/\\pi\\hbar$. The picture shows it for any particle in any box."],
+    ["Units", "Lengths are shares of the box's width $L$, and times are shares of the revival period $T = 4mL^2/\\pi\\hbar$. The picture shows it for any particle in any box. In other units a push is the speed that it gives the particle."],
     ["Method", "A sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded."],
   ],
 });
@@ -57961,7 +57961,7 @@ const it_ = define({
   buttons: [
     { label: "Measure again", act: "again", main: true, when: (p) => p.show === "vacuum" },
   ],
-  units: { ...NUCLEAR, also: ["energy"] },
+  units: { ...NUCLEAR, also: ["energy", "density"] },
   clock: { unit: "fm/c", rest: 2, step: 1, pace: (p) => (p.show === "modes" ? 1.6 : p.show === "poke" ? 3.4 : 7.5), real: { unit: "ys", of: "time", per: () => 3.33564 } },
   still: 40,
   backends: ["js", "rust", "webgpu"],
@@ -58037,7 +58037,7 @@ const it_ = define({
     }
     return {
       story,
-      figure: [say(f.energy, "energy", mev(f.energy)), "of energy at rest in each square fm, with balls this far apart"],
+      figure: [say(f.energy, "density", `${mev(f.energy)}/fm²`), "of energy at rest for the area, with balls this far apart"],
       key: "How much the field at two places has in common, against their distance. Line: the average over many measurements. Dots: this one.",
       rows: [["Balls are apart by", say(f.step, "length", `${f.step.toFixed(2)} fm`)], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : fm(HBARC / f.mass, 3)]],
     };

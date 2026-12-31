@@ -171,7 +171,7 @@ export default define({
   buttons: [
     { label: "Measure again", act: "again", main: true, when: (p) => p.show === "vacuum" },
   ],
-  units: { ...NUCLEAR, also: ["energy"] },
+  units: { ...NUCLEAR, also: ["energy", "density"] },
   clock: { unit: "fm/c", rest: 2, step: 1, pace: (p) => (p.show === "modes" ? 1.6 : p.show === "poke" ? 3.4 : 7.5), real: { unit: "ys", of: "time", per: () => 3.33564 } },
   still: 40,
   backends: ["js", "rust", "webgpu"],
@@ -247,7 +247,7 @@ export default define({
     }
     return {
       story,
-      figure: [say(f.energy, "energy", mev(f.energy)), "of energy at rest in each square fm, with balls this far apart"],
+      figure: [say(f.energy, "density", `${mev(f.energy)}/fm²`), "of energy at rest for the area, with balls this far apart"],
       key: "How much the field at two places has in common, against their distance. Line: the average over many measurements. Dots: this one.",
       rows: [["Balls are apart by", say(f.step, "length", `${f.step.toFixed(2)} fm`)], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : fm(HBARC / f.mass, 3)]],
     };

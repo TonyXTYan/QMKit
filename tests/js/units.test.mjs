@@ -97,6 +97,8 @@ test("a lattice, a trap, hops, light in a box and particles have the sizes that 
   near(si.mass.by, (1e6 * EV) / C ** 2);
   near(si.momentum.by, (1e6 * EV) / C);
   near(si.energy.by, 1e6 * EV);
+  near(si.density.by, (1e6 * EV) / 1e-30);
+  near(natural.density.by, 1e-3 * 0.1973269804 ** 2);
 });
 
 test("a slider that shows something else than its value does so in every unit, and a figure and a time in the lab's own have its words", () => {
@@ -111,14 +113,15 @@ test("a slider that shows something else than its value does so in every unit, a
 });
 
 test("every figure that a lab has with a unit of its own changes with the units, but for what is a share or a count", () => {
-  for (const demo of measured) {
-    const run = new Run(demo, {}, { seed: 1 });
+  const modes = { "quantum-field": ["race", "poke", "modes", "vacuum"].map((show) => ({ show })), "jaynes-cummings": [{}, { light: "fock" }], cat: [{}, { state: "fock" }] };
+  for (const [demo, params] of measured.flatMap((it) => (modes[it.name] ?? [{}]).map((params) => [it, params]))) {
+    const run = new Run(demo, params, { seed: 1 });
     run.seek(typeof demo.still === "function" ? demo.still(run.params) : demo.still);
     for (const { id: scale } of demo.units.scales) {
       for (const system of new Units(demo).systems) {
         const units = new Units(demo, { system, scale });
         const { figure = [], key = "", rows = [] } = demo.tell(run.frame, run.params, units.say);
-        const told = [figure.join(" "), key, ...rows.filter(([, text]) => text).map((row) => row.join(" "))];
+        const told = [figure.join(" "), key, ...rows.filter(([, text]) => text).map((row) => row.join(" ")), demo.scrub?.text(run.t, run.params, units.say) ?? ""];
         for (const text of told) {
           assert.doesNotMatch(text, /undefined|NaN|null|\[object/, `${demo.name}, ${system}`);
           if (!units.own) assert.doesNotMatch(text, /\d(?:\$?[\s\\,]*\$?)(x₀|d\$|J\$|J\/|E_R|\\hbar\s*\\omega|\/ g\$)/, `${demo.name} in ${system}: ${text}`);
