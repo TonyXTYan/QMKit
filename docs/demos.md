@@ -159,8 +159,10 @@ Whatever a lab says can hold LaTeX between dollar signs: its words, its notes, t
 when the site is built, so no other script is needed:
 
 ```js
-words: ["Every dot is found at a random place with probability $|\\psi|^2$."],
-notes: [["Method", String.raw`This solves $$i\,\partial_t\psi = -\tfrac12\nabla^2\psi + V\psi$$ in two dimensions.`]],
+const lab = {
+  words: ["Every dot is found at a random place with probability $|\\psi|^2$."],
+  notes: [["Method", String.raw`This solves $$i\,\partial_t\psi = -\tfrac12\nabla^2\psi + V\psi$$ in two dimensions.`]],
+};
 ```
 
 Two dollar signs on each side give a formula a line of its own. What a lab needs of LaTeX is there: letters, scripts, fractions, roots, brackets that grow, the usual functions and signs. Anything

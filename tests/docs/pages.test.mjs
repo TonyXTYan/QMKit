@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { anchor, check, mdOf, MOVED, pages, plain, read, root, tabs, trouble, write } from "../../tools/docs/build.mjs";
 import { demos } from "../../demos/all.js";
+import { LIST, list as settings } from "../../tools/docs/settings.mjs";
 import { guided, guideOf } from "../../tools/guides.mjs";
 import { PAGES } from "../../tools/pages.mjs";
 
@@ -93,7 +94,7 @@ test("every page is there as Markdown too, whose links lead on, and llms.txt has
       if (/^(https:|#)/.test(href)) continue;
       assert.ok(existsSync(join(out, href.split("#")[0])), `${mdOf(page)}: ${href}`);
     }
-    assert.deepEqual(text.match(/\$[^$\n]+\$|```math[\s\S]*?```/g), readFileSync(join(root, page.file), "utf8").replace(/^<!-- every demo.*$/m, "").match(/\$[^$\n]+\$|```math[\s\S]*?```/g), `${page.slug}: the same LaTeX`);
+    assert.deepEqual(text.match(/\$[^$\n]+\$|```math[\s\S]*?```/g), readFileSync(join(root, page.file), "utf8").replace(LIST, settings).match(/\$[^$\n]+\$|```math[\s\S]*?```/g), `${page.slug}: the same LaTeX`);
   }
 });
 
