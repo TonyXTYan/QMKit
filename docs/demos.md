@@ -37,7 +37,7 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `play` | whether it plays; `false` by itself where the reader has asked for less motion |
 | `speed` | how fast it plays, against its usual pace |
 | `seed` | a whole number. The same settings, seed and time give the same picture every time |
-| `theme` | `"dark"` or `"light"`, or [a style of your own](#the-look) |
+| `theme` | `"dark"` or `"light"`, either with more contrast as `"dark-contrast"` or `"light-contrast"`, or [a style of your own](#the-look) |
 | `picture` | `"stage"`, or another that the lab has, such as `"chart"` |
 | `units` | lay the picture out this many points wide, so that its words scale with it. Otherwise they keep their size |
 | `system`, `scale` | the units that its numbers are shown in, `"natural"`, `"usual"`, `"si"` or `"atomic"`, and what a 1 of the lab stands for in them, for a lab that has a choice: [Which units it shows](#which-units-it-shows) |
@@ -481,15 +481,15 @@ its ends, and fails if a number is lost on the way or if a setting changes nothi
 ## The look
 
 `demos/kit/style.js` is the one place for the colours and fonts of the labs, their pages, this documentation and the boards in a
-headset. Each style is one entry there, and `dark` and `light` are the two so far. To add one:
+headset. Each style is one entry there, and there are four: `dark`, `light`, and both with more contrast. To add one:
 
 1. Copy the nearer of the two entries, give it a name of its own, and change its colours, each written as `#rrggbb`. The paper can have
    any colour. Whether a style counts as light follows from that, and with it how strongly phases show. The comments say what each colour
    is for, and which can be left out.
 2. Run `node tools/bundle.mjs`, then `node tests/js/style.test.mjs`. It draws every lab in black, white and two other papers, and fails if a
    file elsewhere has a colour of its own.
-3. Build the site and look. The button in the row at the top of every page goes on to the new style by itself, `mount()` and
-   `?theme=` take its name, and saved pictures and films offer it as a background.
+3. Build the site and look. `mount()` and
+   `?theme=` take the new name, and saved pictures and films offer it as a background.
 
 A page elsewhere needs no change here for a style of its own:
 
