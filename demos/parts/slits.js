@@ -5,18 +5,19 @@ import { STORY, choice, define, onGrid, range } from "../kit/define.js";
 import { count, percent, polyline } from "../kit/draw.js";
 import { canvas, surface } from "../kit/pictures.js";
 import { SCREEN, SLITS, SlitRun } from "./sim.js";
+import { ANY, ELECTRONS } from "./units.js";
 import { HEIGHT, METHOD, UNITS, box, ring, slab } from "../tunnelling.js";
 
 const { reach: REACH, tall: TALL, bins: BINS } = SCREEN;
 
 const two = (v) => v.toFixed(2);
-const wave = range("Wavelength", [1.1, 2.4, 0.05], 1.25, { text: two });
+const wave = range("Wavelength", [1.1, 2.4, 0.05], 1.25, { of: "length", text: two });
 const fired = (words, rates) => choice(words, rates.map((n) => [n, count(n)]), 1000);
 
 const DETECTIONS = ["Detections", "The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot."];
 
 const more = {
-  beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
+  beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { of: "length", advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
   ...onGrid(8),
 };
 // How far off each choice is, as the share of the dots that land elsewhere than on a grid four times as fine, over eighteen settings of the two labs: docs/demos.md has the numbers.
@@ -31,7 +32,8 @@ const calculation = [
 /** What both have in common. `tube` says whether the coil is there. */
 const slits = (tube, { settings, ...its }) => define({
   // A pass takes about nine seconds to watch, whatever the wavelength.
-  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.period * run.beat }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.beat) },
+  clock: { unit: "passes", real: { unit: "units of time", of: "time", per: (p, run) => run.period * run.beat }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.beat) },
+  units: tube ? ELECTRONS : ANY,
   still: 0.35,
   print: 3.4, // by then there are dots
   heavy: true,
@@ -131,20 +133,20 @@ export const doubleSlit = slits(false, {
   params: {
     open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
     rate: fired("Particles fired each pass", [10, 100, 1000, 10000]),
-    separation: range("Slit separation", [3, 10, 0.25], 6, { text: two }),
-    width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { text: (v) => v.toFixed(1) }),
+    separation: range("Slit separation", [3, 10, 0.25], 6, { of: "length", text: two }),
+    width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { of: "length", text: (v) => v.toFixed(1) }),
     wave,
     slits: range("Slits when all are open", [2, 5, 1], 2, { advanced: true, whole: true, when: (p) => p.open === "both", note: "With more slits this is a grating. The screen is too near for the pattern of a textbook, which needs a far one. This close, a grating draws images of itself. Spread the packet along the wall so that it lights all of them." }),
     ...more,
   },
   words: ["Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.", STORY],
-  tell: (frame, { open, slits, separation, wave }) => ({
+  tell: (frame, { open, slits, separation, wave }, say) => ({
     story: open === "both" && slits > 2 ? "This close behind several slits the wave draws them again. Where the screen stands a whole Talbot length behind the wall, there is a bright band behind each slit. At half of it the bands stand between them, and in between they are finer." : "Close one slit and the dark bands fill in.",
     figure: dotted(frame),
     key: key(frame),
     rows: open === "both" && slits > 2
-      ? [["From the wall to the screen", (SLITS.screen - SLITS.wall[1]).toFixed(1)], ["Talbot length, 2d²/λ", ((2 * separation ** 2) / wave).toFixed(1)]]
-      : [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
+      ? [["From the wall to the screen", say(SLITS.screen - SLITS.wall[1], "length")], ["Talbot length, 2d²/λ", say((2 * separation ** 2) / wave, "length")]]
+      : [["Fringe spacing, λD/d", open === "both" ? say(frame.fringe, "length") : "one slit, no fringes"]],
   }),
   notes: [UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS],
 });
@@ -158,14 +160,14 @@ export const aharonovBohm = slits(true, {
   settings: ({ flux, charge, separation, wave, beam, grid, steps }) => ({ flux: flux * charge, separation, k: (2 * Math.PI) / wave, beam, grid, steps }),
   params: {
     flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
-    separation: range("Slit separation", [4, 10, 0.25], 6, { text: two }),
+    separation: range("Slit separation", [4, 10, 0.25], 6, { of: "length", text: two }),
     wave,
     rate: fired("Electrons fired each pass", [100, 1000, 10000]),
-    charge: choice("What is fired", [[1, "Electrons"], [2, "Pairs of electrons, charge 2e"]], 1, { advanced: true, whole: true, note: "Twice the charge turns twice as far for the same flux, so half a flux quantum already brings the fringes back. That the flux in a superconductor comes in steps of h/2e is how its pairs were found. The wavelength stays as you set it." }),
+    charge: choice("What is fired", [[1, "Electrons"], [2, "Pairs of electrons, charge 2e"]], 1, { advanced: true, whole: true, note: "Twice the charge turns twice as far for the same flux, so half a flux quantum already brings the fringes back. That the flux in a superconductor comes in steps of h/2e is how its pairs were found. The wavelength stays as you set it, and times go by the mass of one electron." }),
     ...more,
   },
   words: ["A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.", STORY],
-  tell: (frame, { flux: coil, charge }, flux = coil * charge) => ({
+  tell: (frame, { flux: coil, charge }, say, flux = coil * charge) => ({
     story: flux === 0
       ? "With no current in the coil this is an ordinary double slit."
       : flux % 1 === 0

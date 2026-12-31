@@ -4,6 +4,7 @@ import { COLOUR } from "./kit/colour.js";
 import { STORY, choice, define, onGrid, range } from "./kit/define.js";
 import { percent } from "./kit/draw.js";
 import { surface } from "./kit/pictures.js";
+import { ANY } from "./parts/units.js";
 import { Pass, TUNNEL, Tunnelling, electron } from "./parts/sim.js";
 
 const { energy, time } = electron(1);
@@ -25,17 +26,18 @@ export default define({
   thumb: { from: 0.05, to: 0.95 },
   params: {
     shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"], ["well", "A dip"]], "wall"),
-    energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),
-    height: range((p) => (p.shape === "well" ? "Depth of the dip" : "Wall height"), [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
-    size: range((p) => ({ pillar: "Pillar radius", well: "Width of the dip" }[p.shape] ?? "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
+    energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { of: "energy", text: (v) => v.toFixed(1) }),
+    height: range((p) => (p.shape === "well" ? "Depth of the dip" : "Wall height"), [0, 16, 0.25], 6, { of: "energy", text: (v) => v.toFixed(2) }),
+    size: range((p) => ({ pillar: "Pillar radius", well: "Width of the dip" }[p.shape] ?? "Wall thickness"), [0.2, 3, 0.05], 0.5, { of: "length", text: (v) => v.toFixed(2) }),
     angle: range("Angle", [0, 40, 1], 0, { text: (v) => `${Math.round(v)}°` }),
-    sigma: range("Spread of the packet", [1, 3, 0.1], TUNNEL.sigma, { advanced: true, text: (v) => v.toFixed(1), note: "A narrow packet has a wide spread of energies." }),
-    gap: range("Gap between the two walls", [0.5, 5, 0.1], TUNNEL.gap, { advanced: true, text: (v) => v.toFixed(1), when: (p) => p.shape === "double" }),
-    edge: range("Absorbing edge", [0, 8, 0.5], TUNNEL.edge, { advanced: true, text: (v) => (v ? v.toFixed(1) : "none"), note: "With none, what leaves at one side comes back in at the other." }),
+    sigma: range("Spread of the packet", [1, 3, 0.1], TUNNEL.sigma, { of: "length", advanced: true, text: (v) => v.toFixed(1), note: "A narrow packet has a wide spread of energies." }),
+    gap: range("Gap between the two walls", [0.5, 5, 0.1], TUNNEL.gap, { of: "length", advanced: true, text: (v) => v.toFixed(1), when: (p) => p.shape === "double" }),
+    edge: range("Absorbing edge", [0, 8, 0.5], TUNNEL.edge, { of: "length", advanced: true, text: (v) => (v ? v.toFixed(1) : "none"), note: "With none, what leaves at one side comes back in at the other." }),
     ...onGrid(16),
   },
   // The clock runs from 0 to 1 over one pass, and about the same distance is covered on screen each second, whatever the energy.
-  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.scene.tEnd }, quick: { grid: "coarse" }, end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
+  clock: { unit: "passes", real: { unit: "units of time", of: "time", per: (p, run) => run.scene.tEnd }, quick: { grid: "coarse" }, end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
+  units: ANY,
   still: 0.38,
   heavy: true,
   simulate: (params, { gpu }) => new Pass(new Tunnelling({ ...params, gpu })),

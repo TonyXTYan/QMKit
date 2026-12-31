@@ -278,7 +278,7 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 .stay .exact input, .field input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); -webkit-appearance: none; appearance: textfield; }
 .stay .exact input::-webkit-inner-spin-button, .field input::-webkit-inner-spin-button { display: none; }
 small { display: block; font-size: 14px; line-height: 1.45; color: var(--soft); }
-small:empty { display: none; }
+small:empty, small[hidden] { display: none; }
 .stay small, .slide small, .choice small { grid-column: 1 / -1; flex-basis: 100%; }
 
 /* --- more to set and to read, and pictures and films to save: two parts that start out closed --- */

@@ -9,6 +9,7 @@ import { saving } from "./saving.js";
 
 const follow = (view, show) => {
   view.on("frame", show);
+  view.on("units", () => view.shown && show());
   if (view.shown) show();
 };
 
@@ -60,7 +61,7 @@ export function numbers(view, parent) {
   const rows = new Map();
   follow(view, () => {
     const { frame, params } = view.shown;
-    const told = demo.tell(frame, params);
+    const told = demo.tell(frame, params, view.units.say);
     put(value, told.figure?.[0] ?? "");
     put(unit, told.figure?.[1] ?? "");
     if (told.bar) {

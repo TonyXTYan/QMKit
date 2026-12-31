@@ -7354,10 +7354,170 @@ const knows = (demo) => own.has(demo);
 return { know, knows };
 })();
 
+// demos/kit/units.js
+const m_demos_kit_units_js = (() => {
+// The units that a lab's numbers are shown in. They change words alone: the settings, the run, the readings for code and whatever is saved stay in the lab's own units.
+//
+// A lab says in `units` which it can be shown in:
+//   id        a name for its scales. What somebody picks among them holds for every lab with that name
+//   own       { id, words, says }: the system that it computes in, under the name that it has in SYSTEMS, and a sentence on it
+//   scales    what the lab's own 1 can stand for, the first of them unless somebody picks another: { id, words, in: { usual, si, atomic } }. Each system there has by its name every
+//             quantity that the lab shows, as { by, unit }: how many of that unit go into 1 of the lab's. With `prefixes` the unit takes them, so that 6e-9 m reads "6 nm", and `after` is
+//             what stands behind it
+//   label     what stands before the list of scales, where there are several
+//   also      quantities that only the figures in tell() have, if any: ["energy"]
+// and for each setting, and each figure in tell(), `of` which quantity it is.
+
+/** The systems in the order of their buttons. "usual" is what the field itself uses. Its button is named by the scale, as in "nm, eV". */
+const SYSTEMS = { natural: "Natural", usual: "Usual", si: "SI", atomic: "Atomic" };
+const KEY = "physics-kits-units";
+
+const PREFIXES = [["z", -21], ["a", -18], ["f", -15], ["p", -12], ["n", -9], ["µ", -6], ["m", -3], ["", 0], ["k", 3], ["M", 6], ["G", 9], ["T", 12]];
+const raised = (n) => [...String(n)].map((d) => ({ "-": "⁻" }[d] ?? "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])).join("");
+const write = (v, digits) => Math.abs(v).toLocaleString("en-AU", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const sign = (v, text) => (v < 0 && /[1-9]/.test(text) ? `−${text}` : text);
+
+/** `{ by, unit }` with the prefix, or the power of ten, that suits a value as large as `typical`, so that the unit stays the same all along a slider. */
+function suited({ by, unit, prefixes = false, after = "" }, typical) {
+  const size = Math.abs(typical * by);
+  const power = size ? Math.floor(Math.log10(size * (1 + 1e-9))) : 0;
+  const [prefix, n] = (prefixes && PREFIXES.findLast(([, least]) => least <= power && power < least + 3)) || ["", 0];
+  if (n || (power >= -2 && power < 6)) return { by: by / 10 ** n, unit: `${prefix}${unit}${after}` };
+  return { by: by / 10 ** power, unit: `× 10${raised(power)} ${unit}${after}` };
+}
+/** How many digits after the point tell one `step` from the next, and show it to about two parts in a hundred. */
+function digitsFor(step) {
+  for (let n = 0; n < 9; n++) if (Math.abs(+step.toFixed(n) - step) <= 0.02 * step) return n;
+  return 9;
+}
+/** `value` with its unit: to its `step` where it has one, and to three digits otherwise. */
+function written(value, { by, unit }, step = null) {
+  const v = step ? value * by : +(value * by).toPrecision(3);
+  const digits = step ? digitsFor(step * by) : v ? Math.min(Math.max(2 - Math.floor(Math.log10(Math.abs(v))), 0), 9) : 0;
+  return `${sign(v, write(v, digits))} ${unit}`;
+}
+
+/** The systems that a lab can be shown in, by their ids. */
+const systemsOf = ({ units }) => (units ? Object.keys(SYSTEMS).filter((id) => id === units.own.id || units.scales[0].in[id]) : []);
+/** Every quantity that a lab has a setting or a clock for, with what it belongs to. */
+const measures = ({ params, clock, units }) => [...Object.entries(params).map(([name, p]) => [name, p.of]), ["its clock", clock.real?.of], ...(units?.also ?? []).map((of) => ["a figure", of])].filter(([, of]) => of);
+/** Whether the usual units of a field are SI's in this lab, as for one that shows lengths and times alone. Then a button for them would do nothing. */
+const alike = (demo) => demo.units.scales.every(({ in: { usual, si } }) => usual && si && measures(demo).every(([, of]) => usual[of] === si[of]));
+
+/** What a lab is shown in: a view has one as `units`. A `system` or `scale` that the lab does not have, or none, is its own, and its first. */
+class Units {
+  constructor(demo, { system, scale } = {}) {
+    const { units } = demo;
+    this.demo = demo;
+    this.systems = systemsOf(demo);
+    const asked = system;
+    if (units && units.own.id !== "usual" && alike(demo)) {
+      this.systems = this.systems.filter((id) => id !== "usual");
+      if (system === "usual") system = "si";
+    }
+    // What was asked for, which another lab may have even if this one shows something else for it.
+    this.asked = { system: asked, scale };
+    this.system = this.systems.includes(system) ? system : units?.own.id;
+    this.scale = units?.scales.find(({ id }) => id === scale) ?? units?.scales[0];
+    this.own = this.system === units?.own.id;
+    // One prefix for all of a kind, so that a wall and what comes at it can be compared: the one that suits the largest value that a slider has.
+    this.largest = {};
+    for (const p of Object.values(demo.params)) if (p.of && !p.log) this.largest[p.of] = Math.max(this.largest[p.of] ?? 0, Math.abs(p.min), Math.abs(p.max));
+    this.say = units && this.say.bind(this); // tell() gets it by itself, and nothing in a lab without units, which may have a use of its own for a third argument
+  }
+  /** What the button of a system says. */
+  name(system) {
+    const { own } = this.demo.units;
+    return system === own.id ? own.words : system === "usual" ? this.scale.words.usual : SYSTEMS[system];
+  }
+  /** `{ by, unit }` for a quantity, or null where it is shown in the lab's own unit. Where no slider says how large it gets, it is as large as `typical` in that. */
+  of(quantity, typical = 1) {
+    return this.own || !quantity ? null : suited(this.scale.in[this.system][quantity], this.largest[quantity] ?? typical);
+  }
+  /** What a setting reads at `v`. A word that stands for a value, such as "none", stays. */
+  text(p, v, params) {
+    const its = p.text(v, params);
+    const unit = p.kind === "range" && /\d/.test(its) ? this.of(p.of, v) : null;
+    return unit ? written(v, unit, p.step) : its;
+  }
+  /** A figure of a run, for tell(). With so many `digits` after the point in the lab's own unit, and to three digits in any other. */
+  say(value, quantity, digits = 1) {
+    const unit = this.of(quantity, value);
+    return unit ? written(value, unit) : value.toFixed(digits);
+  }
+}
+/** What stands for `say` where nobody has a choice of units, as in a test. */
+const plainly = (value, quantity, digits = 1) => value.toFixed(digits);
+
+/** Checks `units` of a lab, and that every quantity it names can be shown in each of them. */
+function checked(demo) {
+  const { name, units } = demo;
+  const wrong = (why) => new TypeError(`lab ${name}: ${why}`);
+  const named = measures(demo);
+  if (!units) {
+    if (named.length) throw wrong(`${named[0][0]} is a ${named[0][1]}, so the lab needs \`units\``);
+    return;
+  }
+  if (!Object.hasOwn(SYSTEMS, units.own?.id)) throw wrong(`its own units can be ${Object.keys(SYSTEMS).join(", ")}, not "${units.own?.id}"`);
+  for (const { id, in: all } of units.scales) {
+    for (const [system, has] of Object.entries(all)) {
+      if (!Object.hasOwn(SYSTEMS, system) || system === units.own.id) throw wrong(`its scale "${id}" cannot have the units "${system}"`);
+      for (const [key, of] of named) if (!(has[of]?.by > 0)) throw wrong(`${key} is a ${of}, which "${id}" does not have in the units "${system}"`);
+    }
+  }
+}
+
+function read() {
+  try {
+    const { system, scales } = JSON.parse(localStorage.getItem(KEY)) ?? {};
+    return { system: typeof system === "string" ? system : undefined, scales: scales && typeof scales === "object" ? scales : {} };
+  } catch {
+    return { scales: {} }; // no storage here, or something else in it
+  }
+}
+/** What somebody chose in any lab of any kit in this browser, as options for mount(): the system for all labs, and the scale for those that have the same ones, which go by `units.id`. */
+function chosenUnits({ units }) {
+  const { system, scales } = read();
+  return { system, scale: units && scales[units.id] };
+}
+/** Keeps what is chosen in `view` for every lab, and follows a choice on another page. */
+function keepUnits(view) {
+  const { units } = view.demo;
+  if (!units) return;
+  let last = view.units.asked;
+  let known = JSON.stringify(chosenUnits(view.demo)); // what is kept, as this page last saw it
+  // Only what somebody changed here is kept, and not what a link brought or the lab fell back to.
+  view.on("units", () => {
+    const { asked } = view.units;
+    const [now, was] = [read(), last];
+    last = asked;
+    if (asked.system !== was.system) now.system = asked.system;
+    if (asked.scale !== was.scale) now.scales = { ...now.scales, [units.id]: asked.scale };
+    try {
+      localStorage.setItem(KEY, JSON.stringify(now));
+    } catch { /* no storage here */ }
+    known = JSON.stringify(chosenUnits(view.demo));
+  });
+  const follow = () => {
+    const now = JSON.stringify(chosenUnits(view.demo));
+    if (view.gone || now === known) return; // nobody has chosen anything since, so the units of a link stay
+    known = now;
+    const { system = view.units.asked.system, scale = view.units.asked.scale } = chosenUnits(view.demo);
+    last = { system, scale }; // it is kept already
+    view.units = last;
+  };
+  addEventListener("storage", ({ key }) => key === KEY && follow());
+  addEventListener("pageshow", ({ persisted }) => persisted && follow());
+}
+return { SYSTEMS, suited, written, systemsOf, Units, plainly, checked, chosenUnits, keepUnits };
+})();
+
 // demos/kit/define.js
 const m_demos_kit_define_js = (() => {
 // What a demo is: settings, a simulation and pictures of it, written down as plain data and functions. docs/demos.md is the guide.
 // Nothing in here touches a page, so a demo can be loaded, run and checked anywhere JavaScript runs.
+
+const { checked, plainly } = m_demos_kit_units_js;
 
 /**
  * A setting on a slider: `[least, most, step]`, then its starting value.
@@ -7367,6 +7527,7 @@ const m_demos_kit_define_js = (() => {
  *   look: true            it changes only what is drawn, never the simulation
  *   limits(params)        [least, most] for now, where another setting leaves only a part of the range
  *   exact: true           its value can be typed too, any number in range; `unit` is what stands after it
+ *   of: "length"          what kind of quantity it is, for a demo with `units`: its value then reads in the units that somebody picks
  *   log: true             the slider goes by ratios. Its least value must be above 0
  *   advanced: true        it is for those who want more: a control for it is only in the advanced part of a panel. For everything else
  *                         it is a setting like any other. `note` is a sentence on what it does
@@ -7453,9 +7614,11 @@ function define(demo) {
   if (sound?.hear && (!sound.says || demo.params.sound)) {
     throw new TypeError(`lab ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
   }
+  checked(demo);
   if (demo.params.backend) throw new TypeError(`lab ${demo.name}: what works it out is a setting that every lab has, so none of its own can be called backend`);
   return Object.freeze({
     kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo, backends,
+    ...(demo.units && { tell: (frame, params, say = plainly) => demo.tell(frame, params, say) }),
     params: backends.length > 1 ? { ...demo.params, backend: workers(Object.keys(WORKERS).filter((id) => backends.includes(id))) } : demo.params,
     notes: sound?.says ? [...notes, ["What you hear", sound.says]] : notes,
   });
@@ -13934,6 +14097,51 @@ const count = (t, dt) => Math.floor(t / dt + 1e-6);
 return { soft, toSegment, normal, Table, count };
 })();
 
+// demos/parts/units.js
+const m_demos_parts_units_js = (() => {
+// What the numbers of a lab with ħ = m = 1 stand for once somebody says which particle it is and what a length of 1 is: `units` for such a lab, which kit/units.js explains.
+// All factors come from the library's own units.convert.
+
+const { qm } = m_demos_kit_qm_js;
+
+const { convert, scaled, ATOMIC } = qm.units;
+const [ELECTRON, ATOMIC_MASS] = ["m_e", "u"].map((unit) => convert(1, "mass", unit, "kg"));
+
+/** A particle of mass `m` in kg, with `length` in metres as 1. Energies are "eV", or "K" for atoms, whose energies are read as temperatures. */
+function particle(id, says, usual, { m, length, energy = "eV" }) {
+  const own = scaled({ m, length });
+  const to = (quantity, unit, name = unit, more = {}) => ({ by: convert(1, quantity, own, unit), unit: name, ...more });
+  const si = {
+    length: to("length", "m", "m", { prefixes: true }),
+    time: to("time", "s", "s", { prefixes: true }),
+    energy: to("energy", "J", "J", { prefixes: true }),
+  };
+  return {
+    id, words: { says, usual },
+    in: {
+      usual: { ...si, energy: energy === "K" ? to("temperature", "K", "K", { prefixes: true, after: " × k_B" }) : to("energy", "eV", "eV", { prefixes: true }) },
+      si,
+      atomic: { length: to("length", ATOMIC, "a₀"), time: to("time", ATOMIC, "ħ/E_h"), energy: to("energy", ATOMIC, "E_h") },
+    },
+  };
+}
+const own = { id: "natural", words: "Natural", says: "ħ and the particle's mass are 1, so these numbers hold for any particle." };
+const electron = (id, says, length) => particle(id, says, "nm, eV", { m: ELECTRON, length });
+
+/** For any particle. */
+const ANY = {
+  id: "any", own, label: "A length of 1 is",
+  scales: [
+    electron("electron", "1 nm, for an electron", 1e-9),
+    particle("helium", "1 µm, for a helium-4 atom", "µm, µK", { m: 4.002602 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
+    particle("rubidium", "1 µm, for a rubidium-87 atom", "µm, nK", { m: 86.90918 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
+  ],
+};
+/** For a lab that only an electron makes sense in. */
+const ELECTRONS = { id: "electrons", own: { ...own, says: "ħ and the electron's mass are 1." }, label: "A length of 1 is", scales: [electron("electron", "1 nm", 1e-9), electron("electron-10", "10 nm", 1e-8)] };
+return { particle, ANY, ELECTRONS };
+})();
+
 // demos/tunnelling.js
 const m_demos_tunnelling_js = (() => {
 // A wavepacket meets a wall, two walls or a pillar.
@@ -13942,6 +14150,7 @@ const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { percent } = m_demos_kit_draw_js;
 const { surface } = m_demos_kit_pictures_js;
+const { ANY } = m_demos_parts_units_js;
 const { Pass, TUNNEL, Tunnelling, electron } = m_demos_parts_sim_js;
 
 const { energy, time } = electron(1);
@@ -13963,17 +14172,18 @@ const it_ = define({
   thumb: { from: 0.05, to: 0.95 },
   params: {
     shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"], ["well", "A dip"]], "wall"),
-    energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),
-    height: range((p) => (p.shape === "well" ? "Depth of the dip" : "Wall height"), [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
-    size: range((p) => ({ pillar: "Pillar radius", well: "Width of the dip" }[p.shape] ?? "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
+    energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { of: "energy", text: (v) => v.toFixed(1) }),
+    height: range((p) => (p.shape === "well" ? "Depth of the dip" : "Wall height"), [0, 16, 0.25], 6, { of: "energy", text: (v) => v.toFixed(2) }),
+    size: range((p) => ({ pillar: "Pillar radius", well: "Width of the dip" }[p.shape] ?? "Wall thickness"), [0.2, 3, 0.05], 0.5, { of: "length", text: (v) => v.toFixed(2) }),
     angle: range("Angle", [0, 40, 1], 0, { text: (v) => `${Math.round(v)}°` }),
-    sigma: range("Spread of the packet", [1, 3, 0.1], TUNNEL.sigma, { advanced: true, text: (v) => v.toFixed(1), note: "A narrow packet has a wide spread of energies." }),
-    gap: range("Gap between the two walls", [0.5, 5, 0.1], TUNNEL.gap, { advanced: true, text: (v) => v.toFixed(1), when: (p) => p.shape === "double" }),
-    edge: range("Absorbing edge", [0, 8, 0.5], TUNNEL.edge, { advanced: true, text: (v) => (v ? v.toFixed(1) : "none"), note: "With none, what leaves at one side comes back in at the other." }),
+    sigma: range("Spread of the packet", [1, 3, 0.1], TUNNEL.sigma, { of: "length", advanced: true, text: (v) => v.toFixed(1), note: "A narrow packet has a wide spread of energies." }),
+    gap: range("Gap between the two walls", [0.5, 5, 0.1], TUNNEL.gap, { of: "length", advanced: true, text: (v) => v.toFixed(1), when: (p) => p.shape === "double" }),
+    edge: range("Absorbing edge", [0, 8, 0.5], TUNNEL.edge, { of: "length", advanced: true, text: (v) => (v ? v.toFixed(1) : "none"), note: "With none, what leaves at one side comes back in at the other." }),
     ...onGrid(16),
   },
   // The clock runs from 0 to 1 over one pass, and about the same distance is covered on screen each second, whatever the energy.
-  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.scene.tEnd }, quick: { grid: "coarse" }, end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
+  clock: { unit: "passes", real: { unit: "units of time", of: "time", per: (p, run) => run.scene.tEnd }, quick: { grid: "coarse" }, end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
+  units: ANY,
   still: 0.38,
   heavy: true,
   simulate: (params, { gpu }) => new Pass(new Tunnelling({ ...params, gpu })),
@@ -60068,7 +60278,7 @@ function box(parent, p) {
   const wrap = make("span", "exact", parent);
   const field = make("input", "", wrap);
   Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
-  if (p.unit) make("span", "", wrap, p.unit);
+  if (p.unit) field.unit = make("span", "", wrap, p.unit);
   return field;
 }
 /** How large the small picture of a choice is, in points of a page. */
@@ -60257,10 +60467,11 @@ function controls(view, parent, { advanced = false } = {}) {
       put(words, label());
       // The label around them names the first of the two, which is what shows the value, so the slider has to be told its own name.
       input.setAttribute("aria-label", label());
-      input.setAttribute("aria-valuetext", p.text(v, view.params));
+      const text = view.units?.text(p, v, view.params) ?? p.text(v, view.params);
+      input.setAttribute("aria-valuetext", text);
       const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
       if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
-      if (output) output.value = p.text(v, view.params);
+      if (output) output.value = text;
       else if (!typing(field)) field.value = tidy(v);
       if (+input.value !== to(v)) input.value = to(v);
       input.disabled = off();
@@ -60295,9 +60506,11 @@ function controls(view, parent, { advanced = false } = {}) {
     }
   }
   if (demo.calculation && !advanced) rows.push(calculation(view, form, `${id}-calculation`, change));
+  if (demo.units && !advanced && view.units) rows.push(measured(view, form, `${id}-units`));
   if (advanced === Boolean(demo.compact) && demo.clock && holds(demo)) rows.push(staying(view, form));
   show();
   view.on("frame", show);
+  if (demo.units) view.on("units", show);
   return form;
 }
 
@@ -60320,6 +60533,36 @@ function calculation(view, form, name, change) {
     const now = all.find(({ settings }) => Object.entries(settings).every(([k, v]) => view.params[k] === v));
     for (const it of all) it.input.checked = it === now;
     put(note, now ? (typeof now.says === "function" ? now.says(view.using, view.params) : now.says) : "As set under Advanced.");
+  };
+}
+
+/** The units that a demo's numbers are shown in, as a row of buttons, and what a 1 of the demo stands for in them. */
+function measured(view, form, name) {
+  const { units } = view.demo;
+  const set = make("fieldset", "choice", form);
+  make("legend", "", set, "Units");
+  const all = view.units.systems.map((system) => {
+    const l = make("label", "", set);
+    const input = Object.assign(make("input", "", l), { type: "radio", name });
+    const words = make("span", "", l);
+    input.addEventListener("input", () => (view.units = { ...view.units.asked, system }));
+    return { system, input, words };
+  });
+  const note = make("small", "", set, units.own.says);
+  const row = make("label", "field pick", form); // not among the buttons, whose styles are for theirs
+  make("span", "", row, units.label ?? "Shown for");
+  const pick = make("select", "", row);
+  listed(pick, units.scales.map(({ id, words }) => [id, words.says, id]));
+  pick.addEventListener("change", () => (view.units = { ...view.units.asked, scale: pick.value }));
+  return () => {
+    const now = view.units;
+    for (const { system, input, words } of all) {
+      input.checked = system === now.system;
+      put(words, now.name(system));
+    }
+    note.hidden = !now.own;
+    row.hidden = now.own || units.scales.length < 2;
+    if (pick.value !== now.scale.id) pick.value = now.scale.id;
   };
 }
 
@@ -60373,18 +60616,22 @@ function staying(view, form) {
   const note = make("small", "", row);
   note.setAttribute("role", "status");
   const now = () => view.probing ?? view.t * (clock.real ? view.real : 1);
+  /** The unit that times are shown in, where that is not the clock's: one that suits ten of the clock's, so that it stays the same whatever the time. */
+  const unit = () => view.units?.of(clock.real?.of, 10);
+  const by = () => unit()?.by ?? 1;
   on.addEventListener("input", () => (view.probe(on.checked ? undefined : null), show()));
   field.addEventListener("change", () => {
-    if (field.value !== "" && Number(field.value) >= 0) view.probe(Number(field.value), { real: true });
+    if (field.value !== "" && Number(field.value) >= 0) view.probe(Number(field.value) / by(), { real: true });
     show();
   });
   const show = () => {
     const held = view.probing !== null;
     if (on.checked !== held) on.checked = held;
-    if (!typing(field)) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
+    if (!typing(field)) field.value = tidy(held ? by() * now() : Number((by() * now()).toPrecision(3)));
+    if (field.unit) put(field.unit, unit()?.unit ?? clock.real?.unit ?? clock.unit);
     const short = held && now() > view.end * view.real * (1 + 1e-9);
     put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
-      : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
+      : short ? `With these settings the run ends at ${tidy(by() * view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
   };
   view.on("way", show);
   view.on("play", show);
@@ -65485,18 +65732,19 @@ const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { count, percent, polyline } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
 const { SCREEN, SLITS, SlitRun } = m_demos_parts_sim_js;
+const { ANY, ELECTRONS } = m_demos_parts_units_js;
 const { HEIGHT, METHOD, UNITS, box, ring, slab } = m_demos_tunnelling_js;
 
 const { reach: REACH, tall: TALL, bins: BINS } = SCREEN;
 
 const two = (v) => v.toFixed(2);
-const wave = range("Wavelength", [1.1, 2.4, 0.05], 1.25, { text: two });
+const wave = range("Wavelength", [1.1, 2.4, 0.05], 1.25, { of: "length", text: two });
 const fired = (words, rates) => choice(words, rates.map((n) => [n, count(n)]), 1000);
 
 const DETECTIONS = ["Detections", "The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot."];
 
 const more = {
-  beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
+  beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { of: "length", advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
   ...onGrid(8),
 };
 // How far off each choice is, as the share of the dots that land elsewhere than on a grid four times as fine, over eighteen settings of the two labs: docs/demos.md has the numbers.
@@ -65511,7 +65759,8 @@ const calculation = [
 /** What both have in common. `tube` says whether the coil is there. */
 const slits = (tube, { settings, ...its }) => define({
   // A pass takes about nine seconds to watch, whatever the wavelength.
-  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.period * run.beat }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.beat) },
+  clock: { unit: "passes", real: { unit: "units of time", of: "time", per: (p, run) => run.period * run.beat }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.beat) },
+  units: tube ? ELECTRONS : ANY,
   still: 0.35,
   print: 3.4, // by then there are dots
   heavy: true,
@@ -65611,20 +65860,20 @@ const doubleSlit = slits(false, {
   params: {
     open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
     rate: fired("Particles fired each pass", [10, 100, 1000, 10000]),
-    separation: range("Slit separation", [3, 10, 0.25], 6, { text: two }),
-    width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { text: (v) => v.toFixed(1) }),
+    separation: range("Slit separation", [3, 10, 0.25], 6, { of: "length", text: two }),
+    width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { of: "length", text: (v) => v.toFixed(1) }),
     wave,
     slits: range("Slits when all are open", [2, 5, 1], 2, { advanced: true, whole: true, when: (p) => p.open === "both", note: "With more slits this is a grating. The screen is too near for the pattern of a textbook, which needs a far one. This close, a grating draws images of itself. Spread the packet along the wall so that it lights all of them." }),
     ...more,
   },
   words: ["Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.", STORY],
-  tell: (frame, { open, slits, separation, wave }) => ({
+  tell: (frame, { open, slits, separation, wave }, say) => ({
     story: open === "both" && slits > 2 ? "This close behind several slits the wave draws them again. Where the screen stands a whole Talbot length behind the wall, there is a bright band behind each slit. At half of it the bands stand between them, and in between they are finer." : "Close one slit and the dark bands fill in.",
     figure: dotted(frame),
     key: key(frame),
     rows: open === "both" && slits > 2
-      ? [["From the wall to the screen", (SLITS.screen - SLITS.wall[1]).toFixed(1)], ["Talbot length, 2d²/λ", ((2 * separation ** 2) / wave).toFixed(1)]]
-      : [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
+      ? [["From the wall to the screen", say(SLITS.screen - SLITS.wall[1], "length")], ["Talbot length, 2d²/λ", say((2 * separation ** 2) / wave, "length")]]
+      : [["Fringe spacing, λD/d", open === "both" ? say(frame.fringe, "length") : "one slit, no fringes"]],
   }),
   notes: [UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS],
 });
@@ -65638,14 +65887,14 @@ const aharonovBohm = slits(true, {
   settings: ({ flux, charge, separation, wave, beam, grid, steps }) => ({ flux: flux * charge, separation, k: (2 * Math.PI) / wave, beam, grid, steps }),
   params: {
     flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
-    separation: range("Slit separation", [4, 10, 0.25], 6, { text: two }),
+    separation: range("Slit separation", [4, 10, 0.25], 6, { of: "length", text: two }),
     wave,
     rate: fired("Electrons fired each pass", [100, 1000, 10000]),
-    charge: choice("What is fired", [[1, "Electrons"], [2, "Pairs of electrons, charge 2e"]], 1, { advanced: true, whole: true, note: "Twice the charge turns twice as far for the same flux, so half a flux quantum already brings the fringes back. That the flux in a superconductor comes in steps of h/2e is how its pairs were found. The wavelength stays as you set it." }),
+    charge: choice("What is fired", [[1, "Electrons"], [2, "Pairs of electrons, charge 2e"]], 1, { advanced: true, whole: true, note: "Twice the charge turns twice as far for the same flux, so half a flux quantum already brings the fringes back. That the flux in a superconductor comes in steps of h/2e is how its pairs were found. The wavelength stays as you set it, and times go by the mass of one electron." }),
     ...more,
   },
   words: ["A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.", STORY],
-  tell: (frame, { flux: coil, charge }, flux = coil * charge) => ({
+  tell: (frame, { flux: coil, charge }, say, flux = coil * charge) => ({
     story: flux === 0
       ? "With no current in the coil this is an ordinary double slit."
       : flux % 1 === 0
@@ -79510,6 +79759,7 @@ const { CHOICES, LEVELS, Load, Pace, START, drawn } = m_demos_kit_quality_js;
 const { stepOf } = m_demos_kit_run_js;
 const { device, wake } = m_demos_kit_sound_js;
 const { DEFAULT, PLAIN, SERIF, themeOf } = m_demos_kit_style_js;
+const { Units } = m_demos_kit_units_js;
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
 const STYLE = `
@@ -79789,6 +80039,8 @@ class Shown {
  *   picture    which of the demo's pictures; "stage", the main one, if left out
  *   units      how many points wide the picture is laid out, so that its words grow and shrink with it. Without it a point is a CSS
  *              pixel and words keep their size
+ *   system     the units that its numbers are shown in, for a demo that has a choice: "natural", "usual", "si" or "atomic", which units.js explains
+ *   scale      what a 1 of the demo stands for in them, one of `demo.units.scales` by its id
  *   yaw, pitch, above   where a picture that can be turned is seen from, in radians, and from straight above
  *   hands      false to leave pointers and keys alone
  *   buttons    true for the demo's own buttons on the picture
@@ -79840,15 +80092,17 @@ class View {
   #choice; // of the levels of quality.js, or "auto"
   #pace = null; // what finds the level where that is left to the computer
   #known; // and what it found last, here or on another visit
+  #units;
   #load = new Load(); // whether the sums are what takes the time
   #news = null; // when the last frame of a run that plays came
   #busiest = 0; // milliseconds since the last frame with something new in it
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
-  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, ...look } = {}) {
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, system, scale, ...look } = {}) {
     this.demo = demo;
     const { hear, needed, setting } = demo.sound ?? {};
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
     this.theme_ = themeOf(theme);
+    this.#units = new Units(demo, { system, scale });
     this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
     this.shown = null;
     this.t = 0;
@@ -79881,7 +80135,7 @@ class View {
       this.main.box.style.flex = "1 1 0";
       const was = element.style.cssText;
       Object.assign(element.style, { display: "flex", flexDirection: "column" });
-      this.on("frame", () => p.textContent !== this.caption && (p.textContent = this.caption));
+      for (const type of ["frame", "units"]) this.on(type, () => p.textContent !== this.caption && (p.textContent = this.caption));
       this.#gone.signal.addEventListener("abort", () => (p.remove(), (element.style.cssText = was)));
     }
     // A browser lets nothing sound before a press, so until then it only waits for one.
@@ -80060,6 +80314,17 @@ class View {
     this.resize();
     this.#tell("theme");
   }
+  /** The units that its numbers are shown in: a Units of units.js. It takes `{ system, scale }`, by their ids. */
+  get units() {
+    return this.#units;
+  }
+  set units(choice) {
+    const next = new Units(this.demo, choice);
+    const { asked } = this.#units;
+    if (next.asked.system === asked.system && next.asked.scale === asked.scale) return;
+    this.#units = next;
+    this.#tell("units");
+  }
   /** How finely it is drawn, as the option of that name has it. `level` is the level that it has now. */
   get quality() {
     return this.#choice;
@@ -80152,7 +80417,7 @@ class View {
   }
   /** One or two sentences on what is going on. */
   get caption() {
-    return (this.shown && this.demo.tell(this.shown.frame, this.shown.params).story) || this.demo.title;
+    return (this.shown && this.demo.tell(this.shown.frame, this.shown.params, this.#units.say).story) || this.demo.title;
   }
   /** What shows now as SVG text, at any size and on either theme. */
   still({ theme = this.theme, ...rest } = {}) {
@@ -80202,7 +80467,7 @@ class View {
     return { picture: this.#pictured, ...within(...this.main.usual), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
   /**
-   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound", "theme" and "quality" when
+   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound", "theme", "units" and "quality" when
    * those are changed, and on "gone" when it is destroyed. Returns what stops the calls.
    */
   on(type, f) {
@@ -80613,9 +80878,10 @@ const m_demos_kit_given_js = (() => {
 
 const { renamed, settle } = m_demos_kit_define_js;
 const { themes } = m_demos_kit_style_js;
+const { systemsOf } = m_demos_kit_units_js;
 
 /** What every demo can be given besides its own settings. */
-const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound"];
+const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound", "units", "scale"];
 /** What else a page made for a frame can be told: whether each of these shows, and whether the picture stays at its `time`. */
 const PARTS = ["buttons", "caption", "controls", "advanced", "link", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
@@ -80676,6 +80942,10 @@ function read(demo, search) {
     theme: allowed("theme", (v) => Object.hasOwn(themes, v), `can be ${Object.keys(themes).join(" or ")}`),
     picture: allowed("picture", (v) => Object.hasOwn(demo.pictures, v), `can be ${Object.keys(demo.pictures).join(" or ")}`),
   };
+  const systems = systemsOf(demo);
+  options.system = allowed("units", (v) => systems.includes(v), systems.length ? `can be ${systems.join(" or ")}` : "cannot be chosen in this lab");
+  const scales = demo.units?.scales.map(({ id }) => id) ?? [];
+  options.scale = allowed("scale", (v) => scales.includes(v), scales.length ? `can be ${scales.join(" or ")}` : "cannot be chosen in this lab");
   for (const name of ["yaw", "pitch", "above"]) if (numeric(name) !== undefined) options[name] = angles[name];
   return {
     options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
@@ -80799,17 +81069,23 @@ function seen({ main: { table }, shown }) {
 const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter((name) => demo.pictures[name] === main.picture).map((name) => ["picture", name]);
 /** Its style, if that has a name and is not the usual one. */
 const styled = ({ theme: { name } }) => (name !== DEFAULT && Object.hasOwn(themes, name) ? [["theme", name]] : []);
+/** The units that it is shown in, and what a 1 stands for in them, where there is a choice. */
+const measured = ({ demo, units: { own, system, scale } }) => (!system ? [] : [["units", system], ...(own || demo.units.scales.length < 2 ? [] : [["scale", scale.id]])]);
+/** The same for a place that starts with the demo's own units, whatever its reader has chosen on the site. */
+const others = (view) => (view.units.own ? [] : measured(view));
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
   ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];
-/** What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. */
-const asLink = (view) => pairs(view).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+/**
+ * What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. It names the units in any case, or whoever opens it would see their own choice.
+ */
+const asLink = (view) => [...pairs(view), ...measured(view)].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
 function asFrame(view) {
-  const all = [...pairs(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
+  const all = [...pairs(view), ...others(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
   const title = view.demo.title.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
   return `<iframe src="${SITE}${view.demo.name}/?${all.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}" title="${title}"\n  style="width: 100%; height: 480px; border: 0" loading="lazy"></iframe>`;
 }
@@ -80823,6 +81099,7 @@ function asPage(view) {
     ...(view.speed === 1 ? [] : [`speed: ${view.speed}`]),
     ...pictured(view).map(([k, v]) => `${k}: "${v}"`),
     ...styled(view).map(([k, v]) => `${k}: "${v}"`),
+    ...others(view).map(([k, v]) => `${{ units: "system" }[k] ?? k}: "${v}"`),
     ...seen(view).map(([k, v]) => `${k}: ${+v.toFixed(3)}`),
   ];
   return `mount(element, "${view.demo.name}", { ${more.join(", ")} });`;
@@ -81145,6 +81422,7 @@ const { saving } = m_demos_kit_saving_js;
 
 const follow = (view, show) => {
   view.on("frame", show);
+  view.on("units", () => view.shown && show());
   if (view.shown) show();
 };
 
@@ -81196,7 +81474,7 @@ function numbers(view, parent) {
   const rows = new Map();
   follow(view, () => {
     const { frame, params } = view.shown;
-    const told = demo.tell(frame, params);
+    const told = demo.tell(frame, params, view.units.say);
     put(value, told.figure?.[0] ?? "");
     put(unit, told.figure?.[1] ?? "");
     if (told.bar) {
