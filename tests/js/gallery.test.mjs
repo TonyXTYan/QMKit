@@ -207,7 +207,7 @@ test("a clock never runs backwards, even when a frame is stamped before it was a
 test("the coil's page shows the shift it computes", async () => {
   show("aharonov-bohm", ".numbers");
   await run(1);
-  assert.equal(row("aharonov-bohm", "Phase between the paths, 2πΦe/h"), "180°");
+  assert.equal(row("aharonov-bohm", "Phase between the paths, 2πeΦ/h"), "180°");
   assert.equal(row("aharonov-bohm", "Fringe shift in the simulation"), "after one pass");
   const view = views.get("aharonov-bohm");
   await view.seek(1); // a whole pass at once, as fast as it goes
@@ -243,7 +243,7 @@ test("hydrogen says what its two states do", async () => {
   change("hydrogen", "second", "2s");
   await run(2);
   assert.match(paragraphs("hydrogen"), /same energy/);
-  assert.equal(row("hydrogen", "Swing of the mean position"), "none, it stays 3.00 a₀ off centre"); // ⟨2s|z|2p₀⟩ = −3 a₀
+  assert.equal(row("hydrogen", "Swing of the mean position"), "none, it stays 3.00 a0 off centre"); // ⟨2s|z|2p₀⟩ = −3 a₀
 });
 
 test("the qubit runs its sequences, and turns only while a hand is on the button", async () => {

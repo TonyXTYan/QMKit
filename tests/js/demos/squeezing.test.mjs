@@ -249,7 +249,7 @@ test("on its page: each way and each picture can be picked, and only the control
   await shown();
   assert.equal(view.params.s, 0.5);
   assert.equal(view.t, 2, "the picture changes and the run stays where it is");
-  assert.ok($("b").querySelectorAll("output").some((e) => e.value === "J_z to ±0.50"));
+  assert.ok($("b").querySelectorAll("output").some((e) => e.textContent === "Jz to ±0.50" && e.querySelectorAll("msub").length === 1), "with the z set as an index");
   view.destroy();
 });
 test("another measurement is another picture, also when it stands at the same time", async () => {

@@ -6,6 +6,7 @@ import { advanced } from "./advanced.js";
 import { controls, make, put } from "./controls.js";
 import { playButton } from "./mount.js";
 import { saving } from "./saving.js";
+import { plain } from "./tex.js";
 
 const follow = (view, show) => {
   view.on("frame", show);
@@ -23,7 +24,7 @@ export function words(view, parent, { heading = "h2" } = {}) {
 function tell(view, box, all) {
   for (const text of all) {
     const p = make("p", "", box, text === STORY ? "" : text);
-    if (text === STORY) follow(view, () => put(p, view.caption));
+    if (text === STORY) follow(view, () => put(p, view.story));
   }
 }
 
@@ -50,10 +51,11 @@ export function numbers(view, parent) {
     input.addEventListener("pointerdown", () => view.hold(true));
     for (const end of ["pointerup", "pointercancel", "change"]) input.addEventListener(end, () => view.hold(false));
     time = () => {
-      output.value = demo.scrub.text(view.t, view.params);
+      const text = demo.scrub.text(view.t, view.params);
+      put(output, text);
       input.max = view.end;
       input.value = view.t;
-      input.setAttribute("aria-valuetext", output.value);
+      input.setAttribute("aria-valuetext", plain(text));
     };
   }
   if (demo.bare) playButton(view, make("div", "buttons inline", box));

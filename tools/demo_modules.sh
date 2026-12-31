@@ -4,7 +4,8 @@
 demo_modules() {
   local out="$1" f skip
   shift
-  mkdir -p "$out/kit" "$out/parts"
+  mkdir -p "$out/kit" "$out/parts" "$out/fonts"
+  cp "$root"/demos/fonts/* "$out/fonts/"
   for f in "$root"/demos/*.js "$root"/demos/{kit,parts}/*.js; do
     f="${f#"$root"/demos/}"
     for skip in "$@"; do [[ "$f" != "$skip" ]] || continue 2; done

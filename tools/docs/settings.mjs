@@ -7,7 +7,8 @@ import { defaults } from "../../demos/kit/define.js";
 export const LIST = "<!-- every demo, from tools/docs/settings.mjs -->";
 const SITE = "https://tonyxtyan.github.io/QMKit/";
 
-const cell = (text) => String(text).replaceAll("|", "\\|").replace(/([*_<>[\]])/g, "\\$1");
+/** Words as a cell of a table has them. A formula in them stays LaTeX. */
+const cell = (text) => String(text).split(/(\$[^$]+\$)/).map((part, i) => (i % 2 ? part.replaceAll("|", "\\vert ") : part.replaceAll("|", "\\|").replace(/([*_<>[\]])/g, "\\$1"))).join("");
 const text = (it, params) => (typeof it === "function" ? it(params) : it);
 
 /** What to write for a demo in a page, on a slide and in a script, with these settings. */
