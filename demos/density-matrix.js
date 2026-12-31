@@ -627,7 +627,7 @@ export default define({
           ? "Somebody measured the first qubit and has not told you. Its arrow is gone. The matrix of the second one has not changed at all, so nobody there can tell that it happened."
           : "Somebody measured it and has not told you what came out. The bars stay as they were and every arrow is gone: now it really is in one of these states, and you do not know which."),
       }[event.kind](),
-      figure: [percent(purity), "pure, as Tr ρ²"],
+      figure: [percent(purity), "pure, as $\\mathrm{Tr} \\rho^2$"],
       bar: { value: (purity - 1 / n) / (1 - 1 / n), mark: null },
       key: "The same matrix as a mixture: how much there is of each state, and the amplitudes of that state.",
       rows: [
@@ -641,11 +641,11 @@ export default define({
   },
   notes: [
     ["Try this", "Hold the rest still and try to move anything in a pure state. Then let it fade for a while and try again. With three levels, pull all three arrows to the left: the third undoes the other two. With two qubits, take the Bell pair, and see each qubit alone while you pull the long arrow in the corner."],
-    ["What an entry means", "On the diagonal, ρₙₙ is the chance to find the state n. The entry ρₘₙ between two states is ψₘψₙ* for one pure state, and its mean over all the states there may be. The matrix is its own mirror image with every arrow turned upside down, so a pull below the diagonal moves its partner above it. An arrow of ½ would touch the edge of its cell."],
-    ["What a density matrix must be", "Its chances add up to 1, and none of its eigenvalues is negative, since these are chances too: of the states listed under the matrix. The dashed ring in a cell is √(ρₘₘρₙₙ), the longest that arrow could be with these two bars."],
+    ["What an entry means", "On the diagonal, $\\rho_{nn}$ is the chance to find the state $n$. The entry $\\rho_{mn}$ between two states is $\\psi_m\\psi_n^*$ for one pure state, and its mean over all the states there may be. The matrix is its own mirror image with every arrow turned upside down, so a pull below the diagonal moves its partner above it. An arrow of $\\tfrac12$ would touch the edge of its cell."],
+    ["What a density matrix must be", "Its chances add up to 1, and none of its eigenvalues is negative, since these are chances too: of the states listed under the matrix. The dashed ring in a cell is $\\sqrt{\\rho_{mm}\\rho_{nn}}$, the longest that arrow could be with these two bars."],
     ["When the rest gives way", "You get the density matrix nearest to the one you took hold of, by the sum of the squares of all changes, among those with your entry in that place. It is found by Dykstra's method of projections. This is a rule for playing, not something that a laboratory does. A bar is different: it is changed as a filter would do it, which lets one state through more easily than the others."],
-    ["When the rest stays put", "The disc is exact. With R the matrix of the other states and b their entries with m and n, ρₘₙ lies within √(sₘsₙ) of bₘR⁻¹bₙ†, where sₘ = ρₘₘ − bₘR⁻¹bₘ†, which is a Schur complement. For a pure state s is 0."],
-    ["Time", "Different energies turn each arrow at the difference of the two. Phases get lost at the rate γ: for one particle every arrow shrinks as exp(−γt), and for two qubits as exp(−γt) for each qubit that differs between its two states, so the corner of a Bell pair goes twice as fast. Energy leaks from each state to the next one down, or from each qubit by itself. All of it is the Lindblad equation."],
+    ["When the rest stays put", "The disc is exact. With $R$ the matrix of the other states and $b$ their entries with $m$ and $n$, $\\rho_{mn}$ lies within $\\sqrt{s_ms_n}$ of $b_mR^{-1}b_n^{\\dagger}$, where $s_m = \\rho_{mm} - b_mR^{-1}b_m^{\\dagger}$, which is a Schur complement. For a pure state $s$ is 0."],
+    ["Time", "Different energies turn each arrow at the difference of the two. Phases get lost at the rate γ: for one particle every arrow shrinks as $\\exp(-\\gamma t)$, and for two qubits as $\\exp(-\\gamma t)$ for each qubit that differs between its two states, so the corner of a Bell pair goes twice as fast. Energy leaks from each state to the next one down, or from each qubit by itself. All of it is the Lindblad equation."],
     ["One qubit alone", "What there is to know about one of two qubits: the entries of the whole in which the other one is the same on both sides, added up. Point at an entry of a small matrix to see which two make it. Entanglement is the concurrence, which works for mixtures too."],
   ],
 });

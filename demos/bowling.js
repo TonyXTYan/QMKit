@@ -539,7 +539,7 @@ const bowling = define({
     ["Where the game takes a liberty", "A particle that light would not topple anything. After the touch the ball is an ordinary one of 4.3 pin masses, at the place and in the direction in which the wave flowed into that pin, and ball and pins are discs that slide and bounce. A falling pin reaches further than its foot."],
     ["Narrow here, wide there", "The wave is thrown like a focused beam: narrowest at the head pin, and wider before it by the usual law of a Gaussian packet. The setting is the width there, as the standard deviation of |ψ|²."],
     COLOUR,
-    ["Spin", "The ball has spin ½ on a lane with a magnetic gradient, so spin up is pushed left and spin down right, as in a Stern–Gerlach magnet. Both at once is two waves that do not interfere, because the spin tells them apart. Where they overlap, the picture shows the size of both in the colour of the larger."],
+    ["Spin", "The ball has spin $\\tfrac12$ on a lane with a magnetic gradient, so spin up is pushed left and spin down right, as in a Stern–Gerlach magnet. Both at once is two waves that do not interfere, because the spin tells them apart. Where they overlap, the picture shows the size of both in the colour of the larger."],
     ["The lane", "Pins stand 3 units apart, as real ones stand 12 inches, and the lane is as wide as a real one beside them but much shorter. The ball is small enough to pass between two pins. Scores follow the usual rules."],
   ],
 });

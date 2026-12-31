@@ -174,7 +174,7 @@ export function tellSwap(frame, params) {
     key: `Line: expected. Dots: runs so far, for each quality that was tried. Dashed: 1, the most without entanglement.`,
     rows: [
       ["Expected", of(want)],
-      [half ? "Along x, y, z, expected" : "Along x, y, z, all runs in one heap", heaps.at(-1).expected.map((v) => of(v + 0)).join(", ")],
+      [half ? "Along x, y, z, expected" : "Along $x$, $y$, $z$, all runs in one heap", heaps.at(-1).expected.map((v) => of(v + 0)).join(", ")],
       ["Entangled at the end", want > 1 + 1e-9 ? "yes" : half && params.bits === "ignore" && bound(quality) ? "not without the bits" : half || params.middle === "together" ? "no" : "no, whatever the pairs"],
       [half ? "What is left of a perfect pair" : "What is left after two worn pairs", `${Math.round(100 * (half ? quality : quality ** 2))}%`],
       ["Runs", count(all)],

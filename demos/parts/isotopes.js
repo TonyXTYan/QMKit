@@ -30,7 +30,7 @@ const nm = (v) => (1e-9 * v) / BOHR;
 export const pairs = Object.freeze({
   "he3-he4": {
     first: "he3", second: "he4", between: nm(29), error: nm(3), own: nm(7.512),
-    states: "metastable atoms, spins stretched along the field: F = 3/2, m = 3/2 with J = 1, m = 1", field: "any field",
+    states: "metastable atoms, spins stretched along the field: $F = 3/2$, $m = 3/2$ with $J = 1$, $m = 1$", field: "any field",
     from: "Measured by Kannan and others (arXiv:2408.04279, 2024); helium-4 by Moal and others (Physical Review Letters 96, 023203, 2006)",
   },
   "li6-li7": {
@@ -70,7 +70,7 @@ export const pairs = Object.freeze({
   },
   "k40-k40": {
     first: "k40", second: "k40", between: 174, tuned: { at: 202.1, width: 7.8, far: 174 },
-    states: "F = 9/2 with m = −9/2 and −7/2", field: "far from the resonance at 202 G",
+    states: "$F = 9/2$ with $m = -9/2$ and −7/2", field: "far from the resonance at 202 G",
     from: "Regal, Greiner and Jin (Physical Review Letters 92, 083201, 2004)",
   },
   "yb173-yb173": {

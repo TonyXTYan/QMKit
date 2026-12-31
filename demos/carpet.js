@@ -22,19 +22,19 @@ export default define({
   bare: true, // the picture fills its place to the edges, so its button goes with the figures
   params: {
     start: choice("Start as", [["packet", "A packet"], ["flat", "A flat wave"]], "packet"),
-    window: choice("Show", [[1, "All of T"], [0.5, "Half"], [0.125, "An eighth"]], 1),
+    window: choice("Show", [[1, "All of $T$"], [0.5, "Half"], [0.125, "An eighth"]], 1),
     colour: choice("Colour by", [["phase", "Phase"], ["density", "Density only"]], "phase", { look: true }),
     place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { text: (v) => v.toFixed(2), off: flat }),
     width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { text: (v) => v.toFixed(3), off: flat }),
-    push: range("Push", [0, 20, 1], 0, { text: (v) => `${Math.round(v)} πħ/L`, off: flat }),
+    push: range("Push", [0, 20, 1], 0, { text: (v) => `$${Math.round(v)}\\,\\pi\\hbar/L$`, off: flat }),
     terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, whole: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
-    bend: range("Bend of the energies away from n²", [0, 100, 0.5], 0, {
-      advanced: true, text: (v) => (v ? `${v.toFixed(1)} millionths` : "none"), note: "Energies then go as n²(1 − this × n²), as they do in a crystal, or for a particle fast enough to feel relativity. The levels fall out of step, and the packet never comes back whole at T.",
+    bend: range("Bend of the energies away from $n^2$", [0, 100, 0.5], 0, {
+      advanced: true, text: (v) => (v ? `${v.toFixed(1)} millionths` : "none"), note: "Energies then go as $n^2$ × (1 − this × $n^2$), as they do in a crystal, or for a particle fast enough to feel relativity. The levels fall out of step, and the packet never comes back whole at $T$.",
     }),
   },
   clock: { unit: "T, the revival period", real: { unit: "T", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
   still: (p) => p.window / 4,
-  scrub: { step: 0.0005, text: (t) => `${t.toFixed(3)} T` },
+  scrub: { step: 0.0005, text: (t) => `${t.toFixed(3)} $T$` },
   simulate: (params) => new CarpetRun(params),
   readings: ({ back, levels }) => ({ back, levels }),
   pictures: { stage: canvas(draw, {
@@ -47,7 +47,7 @@ export default define({
   }) },
   words: [
     "A particle is released inside a box with hard walls. One axis is position and the other is time, so the whole history lies flat. The packet spreads, breaks into smaller copies of itself, and comes back whole.",
-    "Energies in a box go as n², so every phase realigns after one revival period T. Halfway there, the packet stands mirrored on the other side.",
+    "Energies in a box go as $n^2$, so every phase realigns after one revival period T. Halfway there, the packet stands mirrored on the other side.",
   ],
   tell: ({ back, levels }) => ({ figure: [percent(back), "overlap with the start"], rows: [["Energy levels in the sum", String(levels)]] }),
   notes: [
@@ -126,7 +126,7 @@ function draw(c, state) {
   c.font = `15px ${SERIF}`;
   c.fillStyle = theme.soft;
   c.textBaseline = "middle";
-  const marks = MARKS[window] ?? ["0", `${window.toFixed(2)} T`];
+  const marks = MARKS[window] ?? ["0", `${window.toFixed(2)} $T$`];
   marks.forEach((text, i) => {
     const s = i / (marks.length - 1);
     const end = i === 0 ? "left" : i === marks.length - 1 ? "right" : "center";

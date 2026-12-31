@@ -127,7 +127,7 @@ export default define({
       const each = told.each;
       row.push([pulsed(p) ? "Pairs in each pulse" : "Pairs in each nanosecond", `${each < 1e-3 ? each.toExponential(1).replace("e-", " · 10⁻").replace(/⁻(\d+)$/, (_, d) => `⁻${[...d].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")}`) : each.toFixed(3)}${each > 0.1 ? ", so often two at once" : ""}`]);
     }
-    if (twins) row.push(["Bell value S, at best", `${bellOf(twins.alike).toFixed(2)}, 2 without entanglement`]);
+    if (twins) row.push(["Bell value $S$, at best", `${bellOf(twins.alike).toFixed(2)}, 2 without entanglement`]);
     const wavelengths = [p.pump, 2 * p.pump, ...(told.matched ? [told.signal, told.idler] : [])].map((v) => v / 1000);
     row.unshift(...crystalStatus(SOURCES[p.source].crystal, wavelengths, poled(p) ? p.temperature : null));
     row.push(["Pairs shown", count(n)]);
@@ -135,14 +135,14 @@ export default define({
       story: tale(frame, p),
       figure: joint?.pure ? [percent(joint.pure), "is how pure one photon is when the other has been found"]
         : twins ? [percent(twins.alike), "of the entanglement is left between the two polarisations"]
-          : [percent(told.share), `of the best, for pairs of equal colour straight ahead. They are out of step by ${signed(told.lag / PI, abs(told.lag) < 31 ? 2 : 0)} π`],
+          : [percent(told.share), `of the best, for pairs of equal colour straight ahead. They are out of step by $${signed(told.lag / PI, abs(told.lag) < 31 ? 2 : 0)}\\,\\pi$`],
       key: { rings: p.paint === "polarisation" && typeOf(p) === "II" ? `Colours: ${poles(p)[0]} and ${poles(p)[1]} polarisation.` : "Colours stand for wavelengths, as the bar says. Most of this light is infrared.", tuning: "Colours stand for wavelengths. Most of this light is infrared.",
         joint: "Here hue is the phase of the amplitude: one hue where it is positive, the other where it is negative.", twins: "Shaded: the two ways round. Dashed below: complete entanglement." }[p.show],
       rows: row,
     };
   },
   notes: [
-    ["Keeping in step", "All through the crystal the laser makes a little light of two new colours. What is made early and what is made late only add up if the new waves travel in step with the laser's. How far they are out of step at the end is Δk·L, and the brightness goes as sin²x/x² of half of that. A longer crystal is brighter and pickier."],
+    ["Keeping in step", "All through the crystal the laser makes a little light of two new colours. What is made early and what is made late only add up if the new waves travel in step with the laser's. How far they are out of step at the end is $\\Delta k\\cdot L$, and the brightness goes as $\\sin^2x/x^2$ of half of that. A longer crystal is brighter and pickier."],
     ["Turn it, heat it, flip it", "In BBO and KDP the laser has the polarisation whose speed depends on the angle to the optic axis, so turning the crystal sets it. In KTP and lithium niobate the sign of the crystal's response is flipped every few micrometres, just when the light has got out of step. Warmth then does the fine tuning."],
     ["Types", "In type 0 all three waves have the same polarisation. In type I the pair has the other one than the laser. In type II the two photons have one each."],
     ["The rings", "Each point adds up all colours that reach it, with plane waves for the laser. For type II the ring of the extraordinary light leans towards the optic axis, which here lies in the horizontal plane. In “Photon by photon” each dot is drawn from the same odds, and its partner a moment later on the other side, blurred by the spread of directions in the laser's beam."],

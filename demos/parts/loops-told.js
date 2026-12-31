@@ -53,7 +53,7 @@ export function tellLoops(f, p) {
     else story = "Seven diagrams. What each gives depends on the gauge, one of the ways to write light down. What they give together does not. Move the gauge and watch: the grey lines swing about, and the sum stands still.";
     const [crossed, ladder, corner, , self, , pair] = f.each;
     return {
-      story, figure: [fixed(sum, 6), every ? "times (α/π)², in every gauge" : `times (α/π)², in the gauge ξ = ${+p.gauge.toFixed(2)}`],
+      story, figure: [fixed(sum, 6), every ? "times $(\\alpha/\\pi)^2$, in every gauge" : `times (α/π)², in the gauge ξ = ${+p.gauge.toFixed(2)}`],
       key: "Press a diagram to leave it out, and again to put it back. The bar under each is what it gives. The small chart puts the seven end to end.",
       rows: [["Crossed", fixed(crossed, 5)], ["Ladder", fixed(ladder, 5)], ["Corner, twice", fixed(corner, 5)], ["On the line, twice", fixed(self, 5)], ["With a pair", fixed(pair, 5)], ["The sum as known since 1957", fixed(TWO, 5)]],
     };
@@ -124,13 +124,13 @@ export function tellMagnet(it, { gauge, soft }) {
   if (part) return { story: `The loops here do not go round the magnet, or not all of them. A part that hangs on a line outside by a single line belongs to that line: it is in the mass and the charge that are measured, or in the photon itself. So this is not one of the ${all === 1 ? "diagrams" : `${many(all)} diagrams`} of the magnetism.`, figure: null, rows: [] };
   const name = `the ${who}'s magnetism`;
   if (loops === 1) return { story: `One loop round the magnet: this is Schwinger's diagram of 1948, and the only one. It makes the ${who} a stronger magnet by a little over one part in a thousand.`, figure: ["α/2π", `= ${(ALPHA / (2 * PI)).toFixed(8)}, what it adds to ${name}`], rows: [] };
-  if (loops > 2) return { story: `This is number ${many(index + 1)} of the ${many(all)} diagrams with ${loops} loops for ${name}. The lab has no number for it alone, only for all of them together.`, figure: [`${many(index + 1)}`, `of ${many(all)} diagrams with ${loops} loops`], rows: who === "electron" ? [["All of them together", `${fixed(MOMENT[loops - 1][0], 3)} (α/π)${raised(loops)}`]] : [] };
+  if (loops > 2) return { story: `This is number ${many(index + 1)} of the ${many(all)} diagrams with ${loops} loops for ${name}. The lab has no number for it alone, only for all of them together.`, figure: [`${many(index + 1)}`, `of ${many(all)} diagrams with ${loops} loops`], rows: who === "electron" ? [["All of them together", `${fixed(MOMENT[loops - 1][0], 3)} $(\\alpha/\\pi)${raised(loops)}$`]] : [] };
   const value = KINDS[kind].value(gauge, -Math.log(soft));
   const twice = kind === "corner" || kind === "self";
   return {
     story: `One of the seven with two loops for ${name}: ${SAID[kind]}. ${kind === "pair" ? "It is the only one of them whose number is the same in every gauge." : `By itself its number depends on the gauge${twice ? " and on the tiny mass lent to the photon" : ""}.`} Only all seven together can be measured. See them side by side in the view called Loops.`,
-    figure: [fixed(value), kind === "pair" ? "times (α/π)², in every gauge" : `times (α/π)², in the gauge ξ = ${gaugeText(gauge)}`],
-    rows: [["In units of 1", power(value * (ALPHA / PI) ** 2)], ["Mass lent to the photon", twice ? softText(soft).replace("electron", who) : null], ["Its mirror image gives", twice ? "the same" : null], ["All seven together", `${fixed(TWO)} (α/π)²`]],
+    figure: [fixed(value), kind === "pair" ? "times $(\\alpha/\\pi)^2$, in every gauge" : `times (α/π)², in the gauge ξ = ${gaugeText(gauge)}`],
+    rows: [["In units of 1", power(value * (ALPHA / PI) ** 2)], ["Mass lent to the photon", twice ? softText(soft).replace("electron", who) : null], ["Its mirror image gives", twice ? "the same" : null], ["All seven together", `${fixed(TWO)} $(\\alpha/\\pi)^2$`]],
   };
 }
 

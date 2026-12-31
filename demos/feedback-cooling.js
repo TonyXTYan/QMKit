@@ -284,12 +284,12 @@ export default define({
     strength: range("How hard it is watched", RANGE.concat(0.01), 0.3, { log: true, text: (v) => `heats by ${quanta(v)} quanta a turn` }),
     efficiency: range("Light that reaches the detector", [2, 100, 1], 60, { text: (v) => `${Math.round(v)}%` }),
     heat: range("Heating from elsewhere", [0, 3, 0.01], 0.3, { text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "none") }),
-    gain: range("How hard it is steered", [0.05, 2, 0.05], 0.3, { text: (v) => `${v.toFixed(2)} ω`, off: (p) => p.steer !== "loop" }),
+    gain: range("How hard it is steered", [0.05, 2, 0.05], 0.3, { text: (v) => `$${v.toFixed(2)}\\,\\omega$`, off: (p) => p.steer !== "loop" }),
     below: choice("Under the picture", [["record", "The record"], ["best", "The best strength"]], "record", { look: true }),
     view: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
     warmth: range("Quanta at the start", [1, 20, 1], 7, { advanced: true, whole: true, when: (p) => p.start === "warm" }),
     alpha: range("Distance between the two places", [1, 2.4, 0.1], 2.2, { advanced: true, text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀`, when: (p) => p.start === "cat" }),
-    quanta: range("Quanta, n", [1, 10, 1], 5, { advanced: true, whole: true, when: (p) => p.start === "fock" }),
+    quanta: range("Quanta, $n$", [1, 10, 1], 5, { advanced: true, whole: true, when: (p) => p.start === "fock" }),
     wait: range("Turns before the steering starts", [0, 12, 1], 4, { advanced: true, whole: true, when: (p) => p.steer === "loop", note: "It has to be found before it can be steered." }),
     detail: choice("Points across the map", [80, 160, 240].map((n) => [n, String(n)]), 160, { advanced: true, whole: true, note: "Only the picture depends on it." }),
   },
@@ -343,27 +343,27 @@ export default define({
     const near = Math.abs(Math.log(params.strength / at)) < 0.2;
     return {
       story: story(frame, params, count < 0.6 * STEPS),
-      figure: [energy.toFixed(energy < 9.95 ? 2 : 1), "ħω of energy. The least there is is ½"],
+      figure: [energy.toFixed(energy < 9.95 ? 2 : 1), "$\\hbar\\omega$ of energy. The least there is is $\\tfrac12$"],
       key: params.below === "best"
         ? "Energy that steering settles at, against how hard the atom is watched, both on log scales. The dot is where you are. Dashed: if the push were as hard as it takes."
         : `Dots: what the detector said, one number each 1/${STEPS} of a turn, off by ${noise.toFixed(1)} x₀. Line: where the atom is by all of them so far, with the band it is known to.`,
       rows: [
-        ["Steered, it settles on average at", `${settles.toFixed(2)} ħω`],
-        ["The best strength for that", near ? "about this one" : `${quanta(at)} quanta a turn, for ${settled(params, at).toFixed(2)} ħω`],
-        ["The least a harder push could reach", `${floor.toFixed(2)} ħω`],
+        ["Steered, it settles on average at", `$${settles.toFixed(2)}\\,\\hbar\\omega$`],
+        ["The best strength for that", near ? "about this one" : `${quanta(at)} quanta a turn, for $${settled(params, at).toFixed(2)}\\,\\hbar\\omega$`],
+        ["The least a harder push could reach", `$${floor.toFixed(2)}\\,\\hbar\\omega$`],
         ["Its place is known to", `±${where.toFixed(2)} x₀`],
-        ["Purity, Tr ρ²", pure.toFixed(2)],
+        ["Purity, $\\mathrm{Tr} \\rho^2$", pure.toFixed(2)],
         ["Lowest point of the map", lowest < -5e-3 ? signed(lowest, 2) : "nowhere negative"],
       ],
     };
   },
   notes: [
-    ["The model", "A harmonic oscillator whose position is watched all the time, as light scattered by a trapped atom, ion or glass bead does. The state follows dρ = −(i/ħ)[H, ρ]dt + 𝓓[L]ρ dt + √η (Lρ + ρL† − ⟨L + L†⟩ρ)dW, with L = √k x and efficiency η, and the record is x with white noise of density 1/(4ηk). The looking kicks the momentum by ħ²k a unit of time, or πk quanta a turn with k in ω/x₀². Heating from elsewhere kicks it in the same way, and leaves no record."],
+    ["The model", "A harmonic oscillator whose position is watched all the time, as light scattered by a trapped atom, ion or glass bead does. The state follows $d\\rho = -(i/\\hbar)[H, \\rho]\\,dt + \\mathcal{D}[L]\\rho\\,dt + \\sqrt{\\eta} (L\\rho + \\rho L^{\\dagger} - \\langle L + L^{\\dagger}\\rangle\\rho)\\,dW$, with $L = \\sqrt{k}\\,x$ and efficiency $\\eta$, and the record is $x$ with white noise of density $1/(4\\eta k)$. The looking kicks the momentum by $\\hbar^2k$ a unit of time, or $\\pi k$ quanta a turn with $k$ in $\\omega/x_0^2$. Heating from elsewhere kicks it in the same way, and leaves no record."],
     ["Whose state it is", "The hill is what the record lets one say about the atom, and not a cloud of atoms. Someone without the record would have to go on with a wide hill. Averaged over many runs the hills add up to that one, as the tests of the library check."],
-    ["The steering", "The push is −g p − s x at the estimated place, with s = g²/(√(4ω² + g²) + 2ω) for damping g. For a push that costs as its square this is the best there is. It acts at once. In a laboratory it comes late, which is not in here."],
-    ["The best strength", "The energy that it settles at is a closed form. With all the light caught and no other heating, the weakest look is the best and leads to ½ħω, though slowly. Heating from elsewhere has to be outrun, and that is what makes a best strength. Experiments with a levitated glass bead have come down to about half a quantum above the ground state this way (Magrini and others, Nature 595, 373, 2021)."],
+    ["The steering", "The push is $-g p - s x$ at the estimated place, with $s = g^2/(\\sqrt{4\\omega^2 + g^2} + 2\\omega)$ for damping $g$. For a push that costs as its square this is the best there is. It acts at once. In a laboratory it comes late, which is not in here."],
+    ["The best strength", "The energy that it settles at is a closed form. With all the light caught and no other heating, the weakest look is the best and leads to $\\tfrac12\\hbar\\omega$, though slowly. Heating from elsewhere has to be outrun, and that is what makes a best strength. Experiments with a levitated glass bead have come down to about half a quantum above the ground state this way (Magrini and others, Nature 595, 373, 2021)."],
     ["How it is worked out", `Each turn has ${STEPS} steps with one number from the detector in each. A round hill stays one, and its middle and widths follow exactly by a Kalman filter. A cat or an exact number goes by its density matrix in ${LEVELS} number states until it is a round hill to within 0.3% in its purity, usually after a turn or two.`],
-    ["The picture", "Height is πħW, so 1 is a pure round hill. The dots on the floor are the last turn and a half of its middle. The picture closes in as the swing gets smaller: floor lines stay 2 x₀ apart, with x₀ = √(ħ/mω)."],
+    ["The picture", "Height is $\\pi\\hbar W$, so 1 is a pure round hill. The dots on the floor are the last turn and a half of its middle. The picture closes in as the swing gets smaller: floor lines stay 2 x₀ apart, with $x_0 = \\sqrt{\\hbar/m\\omega}$."],
   ],
 });
 

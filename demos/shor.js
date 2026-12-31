@@ -130,7 +130,7 @@ export default define({
     chart: canvas(chart, { label: "A bar for each base: the chance that one run with it splits the number" }),
   },
   words: [
-    "Raise a to the power x and keep only the remainder after dividing by N. The remainders repeat, and whoever knows their period can split N. The register holds every x at once. Finding one remainder leaves only the places that have it: a comb, whose teeth stand one period apart.",
+    "Raise a to the power $x$ and keep only the remainder after dividing by $N$. The remainders repeat, and whoever knows their period can split $N$. The register holds every $x$ at once. Finding one remainder leaves only the places that have it: a comb, whose teeth stand one period apart.",
     STORY,
   ],
   tell: (f) => {
@@ -147,7 +147,7 @@ export default define({
     };
     return {
       story: at < PARTS.value
-        ? `The powers of ${base} modulo ${N}. One remainder is found at random, and every x without it is gone.`
+        ? `The powers of ${base} modulo ${N}. One remainder is found at random, and every $x$ without it is gone.`
         : at < PARTS.read
           ? `Now the quantum Fourier transform. The comb acts like a grating with ${count(teeth)} slits: the more teeth add their waves, the narrower the lines where all of them agree.`
           : why[verdict(f)],

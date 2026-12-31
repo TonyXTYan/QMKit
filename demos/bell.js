@@ -23,18 +23,18 @@ export default define({
     source: choice("What the pairs share", [["quantum", "Entanglement"], ["local", "A hidden direction"]], "quantum"),
     rate: choice("Pairs each second", [[2, "2"], [20, "20"], [200, "200"], [2000, "2,000"]], 20),
     a: dial("Left detector, a", BELL.best[0]),
-    a2: dial("Left detector, a′", BELL.best[1]),
-    b: dial("Right detector, b", BELL.best[2]),
-    b2: dial("Right detector, b′", BELL.best[3]),
+    a2: dial("Left detector, $a'$", BELL.best[1]),
+    b: dial("Right detector, $b$", BELL.best[2]),
+    b2: dial("Right detector, $b'$", BELL.best[3]),
     quality: range("Quality of the entanglement", [0, 100, 1], 100, { text: (v, p) => (quantum(p) ? `${Math.round(v)}%` : ""), off: (p) => !quantum(p) }),
     wrong: range("Answers read wrongly", [0, 20, 0.5], 0, {
-      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "How often each detector says + for − or − for +. Of S, (1 − 2 × this)² is left.",
+      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "How often each detector says + for − or − for +. Of $S$, $(1 - 2 \\times \\mathrm{this})^2$ is left.",
     }),
     missed: range("Spins that a detector misses", [0, 50, 0.1], 0, {
-      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "No answer goes down as + on the left and − on the right, so no pair is left out and nobody has to trust that those seen are a fair sample. At the best angles S passes 2 only while fewer than 17.2% are missed.",
+      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "No answer goes down as + on the left and − on the right, so no pair is left out and nobody has to trust that those seen are a fair sample. At the best angles $S$ passes 2 only while fewer than 17.2% are missed.",
     }),
   },
-  presets: { "Best angles for S": Object.fromEntries(["a", "a2", "b", "b2"].map((k, i) => [k, BELL.best[i]])) },
+  presets: { "Best angles for $S$": Object.fromEntries(["a", "a2", "b", "b2"].map((k, i) => [k, BELL.best[i]])) },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 2000,
   simulate: (p, { random }) => {
@@ -57,7 +57,7 @@ export default define({
       return [outcome < 2, outcome % 2 === 0].map((plus, side) => ({ pitch: plus ? 660 : 440, seconds: 0.35, side: side ? 0.9 : -0.9, loud: 0.16, t: at }));
     }),
   },
-  words: [STORY, "S adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, S could not pass 2 except by luck. Quantum pairs reach 2√2, about 2.83."],
+  words: [STORY, "$S$ adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, $S$ could not pass 2 except by luck. Quantum pairs reach $2\\sqrt{2}$, about 2.83."],
   tell: ({ n, counts, expected, limit, E, S, sigmaS }, p) => {
     const enough = n >= 20;
     const digits = sigmaS < 0.02 ? 3 : 2;
@@ -69,8 +69,8 @@ export default define({
       figure: [enough ? S.toFixed(digits) : "–", `± ${enough ? sigmaS.toFixed(digits) : "–"}, from ${count(n)} pairs`],
       rows: [
         ["This run is", !enough ? "too few pairs yet" : above > 1 ? `${above.toFixed(1)} standard errors above 2` : above > -1 ? "within one standard error of 2" : "below 2"],
-        ["S these settings tend to", limit.toFixed(3)],
-        ...["a, b", "a, b′", "a′, b", "a′, b′"].map((pair, i) => [
+        ["$S$ these settings tend to", limit.toFixed(3)],
+        ...["a, $b$", "a, $b'$", "$a'$, $b$", "$a'$, $b'$"].map((pair, i) => [
           `Agreement at ${pair}`,
           counts[i].some(Boolean) ? `${signed(E[i], 2, "+")}, expected ${signed(expected[i], 2, "+")}` : "–",
         ]),
@@ -79,8 +79,8 @@ export default define({
   },
   notes: [
     ["The pairs", "These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities."],
-    ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes S down in the same way, whatever the pairs share."],
-    ["Missed spins", "If a test leaves out the pairs that were not seen whole, a model with fixed answers can cheat by choosing which ones are seen. This is the detection loophole. Counting every pair closes it, but then the detectors must see more than 2/(1 + √2), or 82.8%, of the spins (Garg and Mermin, Physical Review D 35, 3831, 1987)."],
+    ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes $S$ down in the same way, whatever the pairs share."],
+    ["Missed spins", "If a test leaves out the pairs that were not seen whole, a model with fixed answers can cheat by choosing which ones are seen. This is the detection loophole. Counting every pair closes it, but then the detectors must see more than $2/(1 + \\sqrt{2})$, or 82.8%, of the spins (Garg and Mermin, Physical Review D 35, 3831, 1987)."],
   ],
 });
 

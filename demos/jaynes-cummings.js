@@ -277,7 +277,7 @@ const along = ({ light, atom, turn, detuning, photons }) => light === "coherent"
 const atomTells = (params) => (params.atom !== "both" || along(params) || (params.light === "fock" && params.quanta > 0) ? ""
   : ["fock", "thermal"].includes(params.light) ? " The atom starts in both its states at once, but the light has no phase to compare that with." : " The atom starts in both its states at once, so the phase between them counts too.");
 const lossTells = ({ leak, decay }) => (leak > 0 || decay > 0 ? ` ${leak > 0 && decay > 0 ? "Photons leak out of the box, and the atom sends some elsewhere" : leak > 0 ? "Photons leak out of the box" : "The atom sends some of its light out sideways"}. That takes the ripples of the light's map first, and in the end the atom is at rest and the box is dark.` : "");
-const rate = { text: (v) => `${v.toFixed(3)} g` };
+const rate = { text: (v) => `${v.toFixed(3)} $g$` };
 
 export default define({
   name: "jaynes-cummings",
@@ -288,17 +288,17 @@ export default define({
   shape: "tall",
   params: {
     light: choice("The light starts as", [["fock", "Fock state"], ["coherent", "Coherent"], ["thermal", "Thermal"], ["squeezed", "Squeezed vacuum"], ["bright", "Squeezed and bright"], ["cat", "Cat state"]], "coherent"),
-    quanta: range("Photons, n", [0, 20, 1], 0, { when: (p) => p.light === "fock" }),
-    photons: range((p) => (p.light === "cat" ? "Photons in each of its two states, |α|²" : p.light === "bright" ? "Photons before the squeezing, |α|²" : "Photons on average, |α|²"), [0, 16, 0.5], 9, { text: (v) => v.toFixed(1), when: (p) => BRIGHT.includes(p.light) }),
-    warmth: range("Photons on average, n̄", [0, 4, 0.1], 2, { text: (v) => v.toFixed(1), when: (p) => p.light === "thermal" }),
+    quanta: range("Photons, $n$", [0, 20, 1], 0, { when: (p) => p.light === "fock" }),
+    photons: range((p) => (p.light === "cat" ? "Photons in each of its two states, |α|²" : p.light === "bright" ? "Photons before the squeezing, |α|²" : "Photons on average, $|\\alpha|^2$"), [0, 16, 0.5], 9, { text: (v) => v.toFixed(1), when: (p) => BRIGHT.includes(p.light) }),
+    warmth: range("Photons on average, $\\bar n$", [0, 4, 0.1], 2, { text: (v) => v.toFixed(1), when: (p) => p.light === "thermal" }),
     squeeze: range("Squeezed by", [0, 10, 0.5], 6, { text: (v) => `${v.toFixed(1)} dB`, when: (p) => ["squeezed", "bright"].includes(p.light) }),
     phase: choice("Phase between them", [[0, "0°, even"], [90, "90°"], [180, "180°, odd"]], 0, { when: (p) => p.light === "cat" }),
     atom: choice("The atom starts", [["excited", "Excited"], ["ground", "At rest (ground)"], ["both", "In both at once"]], "excited"),
     turn: range("Phase of the atom against the light", [0, 360, 15], 0, { text: (v) => `${v}°`, when: (p) => p.atom === "both" }),
-    detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} g` }),
+    detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} $g$` }),
     leak: range("Light leaks out, κ", [0, 0.5, 0.005], 0, rate),
     decay: range("The atom loses light sideways, γ", [0, 0.5, 0.005], 0, rate),
-    span: range("Length of the run, against the usual one", [0.5, 2, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Usually it ends a little after the first revival, or at 20/g where there is none." }),
+    span: range("Length of the run, against the usual one", [0.5, 2, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Usually it ends a little after the first revival, or at $20/g$ where there is none." }),
     detail: choice("Points across the light's map", [73, 145, 289].map((n) => [n, String(n)]), POINTS, { advanced: true, whole: true, note: "Fine stripes, as in a cat with many photons, need the most." }),
   },
   presets: {
@@ -306,7 +306,7 @@ export default define({
     "Collapse and revival": { light: "coherent", photons: 9, atom: "excited", detuning: 0, leak: 0, decay: 0 },
     "An atom that hardly swings": { light: "coherent", photons: 16, atom: "both", turn: 0, detuning: 0, leak: 0, decay: 0 },
   },
-  clock: { unit: "1/g", rest: 1.5, step: 0.1, pace: () => 1, most: 2 },
+  clock: { unit: "$1/g$", rest: 1.5, step: 0.1, pace: () => 1, most: 2 },
   still: (p) => { // half way to a revival, or a quarter of a swing in
     const back = revival(p);
     return back ? back / 2 : Math.PI / 2 / rabiOf(p.detuning)(p.light === "fock" ? p.quanta : 1);
@@ -348,22 +348,22 @@ export default define({
     key: "How likely each number of photons is, from none up. Outlined: at the start.",
     rows: [
       ["One swing takes", params.light !== "fock" ? null : [params.atom !== "ground" && 0, params.atom !== "excited" && params.quanta > 0 && 1].filter((fewer) => fewer !== false)
-        .map((fewer) => `${((2 * Math.PI) / rabiOf(params.detuning)(params.quanta - fewer)).toFixed(2)} / g`).join(" and ") || null],
-      ["Back in step after about", back ? `${back.toFixed(1)} / g` : null],
+        .map((fewer) => `$${((2 * Math.PI) / rabiOf(params.detuning)(params.quanta - fewer)).toFixed(2)} / g$`).join(" and ") || null],
+      ["Back in step after about", back ? `$${back.toFixed(1)} / g$` : null],
       ["Photons on average", photons.toFixed(2)],
       ["Entanglement of the two", shared === null ? null : `${Math.max(shared, 0).toFixed(3)} of 1 bit`],
-      ["Purity of the atom alone, Tr ρ²", percent(atomPurity)],
+      ["Purity of the atom alone, $\\mathrm{Tr} \\rho^2$", percent(atomPurity)],
       ["Purity of the light alone", percent(lightPurity)],
       ["Lowest point of the light’s map", lowestOf(lowest)],
       ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
     ],
   }),
   notes: [
-    ["The model", "H = ħg(a†σ₋ + aσ₊) − ħΔσ₊σ₋, seen in the frame that turns with the light, with Δ the light's frequency less the atom's. It leaves out what turns the opposite way, so g has to be small against both frequencies. An excited atom with n photons then swings with one at rest and n + 1 photons at the rate √(4g²(n+1) + Δ²). Time is counted in 1/g."],
-    ["Each by itself", "Each map belongs to one of the two alone, with the other summed over: ρ of the atom is Tr ρ over the light, and the other way round. Neither map shows what the two share. With nothing lost and a pure start, that is what makes both of them blur by the same amount, and the entropy of either one counts it."],
-    ["Collapse and revival", "Coherent light has numbers of photons spread by about √n̄ round n̄, so the swings die after about √2/g, however bright it is. Neighbouring numbers are a whole turn apart, and all in step again, after about 2π√n̄/g."],
-    ["Loss", "With light leaking out at the rate κ and the atom losing its own at γ, dρ/dt = −(i/ħ)[H, ρ] + Σ (LρL† − ½{L†L, ρ}) with L = √κ a and √γ σ₋, for the pair as a whole. The faint curve is the same start with nothing lost."],
-    ["The pictures", "The ball has the atom at rest at the top and excited at the bottom, and the white arrow is its Bloch vector. The light's map is πħW, with x to the right and p up, so coherent light starts at the right. In both, one hue is above zero and the opposite one below."],
+    ["The model", "$H = \\hbar g(a^{\\dagger}\\sigma_- + a\\sigma_+) - \\hbar\\Delta\\sigma_+\\sigma_-$, seen in the frame that turns with the light, with Δ the light's frequency less the atom's. It leaves out what turns the opposite way, so $g$ has to be small against both frequencies. An excited atom with $n$ photons then swings with one at rest and $n + 1$ photons at the rate $\\sqrt{4g^2(n+1) + \\Delta^2}$. Time is counted in $1/g$."],
+    ["Each by itself", "Each map belongs to one of the two alone, with the other summed over: ρ of the atom is $\\mathrm{Tr} \\rho$ over the light, and the other way round. Neither map shows what the two share. With nothing lost and a pure start, that is what makes both of them blur by the same amount, and the entropy of either one counts it."],
+    ["Collapse and revival", "Coherent light has numbers of photons spread by about $\\sqrt{\\bar n}$ round $\\bar n$, so the swings die after about $\\sqrt{2}/g$, however bright it is. Neighbouring numbers are a whole turn apart, and all in step again, after about $2\\pi\\sqrt{\\bar n}/g$."],
+    ["Loss", "With light leaking out at the rate κ and the atom losing its own at γ, $d\\rho/dt = -(i/\\hbar)[H, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$ with $L = \\sqrt{\\kappa}\\,a$ and $\\sqrt{\\gamma}\\,\\sigma_-$, for the pair as a whole. The faint curve is the same start with nothing lost."],
+    ["The pictures", "The ball has the atom at rest at the top and excited at the bottom, and the white arrow is its Bloch vector. The light's map is $\\pi\\hbar W$, with $x$ to the right and $p$ up, so coherent light starts at the right. In both, one hue is above zero and the opposite one below."],
     ["How it is worked out", "With nothing lost, from the formula for each pair of states, at any time at once. With loss, by the library's Lindblad solver on up to 96 number states. What is left out of the light at the start is less than one part in a million."],
   ],
 });

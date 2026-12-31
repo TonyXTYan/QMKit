@@ -74,7 +74,7 @@ export default define({
               ? "At this angle the partner's answer says nothing about the slit, only about the phase between the two paths. Sorted by it, the same dots make fringes in one pile and the opposite fringes in the other."
               : "At this angle the answer says a little about the slit and a little about the phase. The surer the slit, the fainter the fringes.",
       figure: [enough ? `${Math.round(100 * Math.min(Math.max(sorted.value, 0), 1))}%` : "–", `fringe contrast in the sorted dots${enough ? ` ± ${(100 * sorted.error).toFixed(1)}%` : ""}`],
-      key: "V is the fringe contrast and D is how well the answer names the slit. No setting gets past the arc. Ring: computed. Dot: measured.",
+      key: "$V$ is the fringe contrast and $D$ is how well the answer names the slit. No setting gets past the arc. Ring: computed. Dot: measured.",
       rows: [
         ["Contrast in all the dots together", n >= 50 ? `${share(all.value)} ± ${(100 * all.error).toFixed(1)}%` : "too few dots yet"],
         ["Contrast expected when sorted", share(visibility)],
@@ -87,7 +87,7 @@ export default define({
   notes: [
     ["The order of things", "The code draws where each signal lands before it looks at the partner's setting, and the partner's answer afterwards, given that place. The results are exactly those of quantum mechanics, so the fringes need no message to the screen."],
     ["The setting", "Light of 810 nm, slits 0.1 mm wide and a screen 1 m away, with ideal detectors. A dot's height in its row means nothing. All three rows share one scale. When you turn the polariser, pairs already measured are dropped, because a partner can only be measured once."],
-    ["Colour and entanglement", "A sorted dot's colour is the phase between the two paths that the answer picks out, faded towards grey as V falls. Entanglement is the concurrence of the pair, its coherence between the two paths. At 0% only the record of the path is left."],
+    ["Colour and entanglement", "A sorted dot's colour is the phase between the two paths that the answer picks out, faded towards grey as $V$ falls. Entanglement is the concurrence of the pair, its coherence between the two paths. At 0% only the record of the path is left."],
   ],
 });
 

@@ -166,7 +166,7 @@ const lab = {
 ```
 
 Two dollar signs on each side give a formula a line of its own. What a lab needs of LaTeX is there: letters, scripts, fractions, roots, brackets that grow, the usual functions and signs. Anything
-else is an error, and `tests/js/tex.test.mjs` finds it before a reader does. Numbers with their units, and symbols that stand by themselves, such as |ψ|² or a₀, need no mark. They are left as they are within a formula that is
+else is an error, and `tests/js/tex.test.mjs` finds it before a reader does. That test also finds a formula that is typed as letters, or only half between dollar signs, in the words, notes and settings of any lab. Names of particles are no formulas and stay upright letters: e⁻ e⁺ → μ⁻ μ⁺. Numbers with their units, and symbols that stand by themselves, such as |ψ|² or a₀, need no mark. They are left as they are within a formula that is
 typed without dollar signs, so that none is half set. A list that opens and a label for a screen reader can only have letters, and there `$2d^2/\lambda$` reads 2d²/λ.
 
 The typeface is that of LaTeX itself, in `demos/fonts/`. On a page of your own without the site's styles, formulas are in whichever one its browser has for them.

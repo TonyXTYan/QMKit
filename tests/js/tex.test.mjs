@@ -29,6 +29,8 @@ test("numbers and their units are picked out of the words, and names with a numb
     ["It costs $5", "It costs $5"],
     ["dρ/dt = −(i/ħ)[H, ρ] and x = 1, 1/α", "dρ/dt = −(i/ħ)[H, ρ] and x = 1, 1/α"],
     ["at 1/3 of the way, (12 nm)", "at [1/3] of the way, ([12 nm])"],
+    ["0.25π, a rest of 135 MeV/c² and 1.6·10⁻²⁰ a second", "[0.25π], a rest of [135 MeV/c^2] and [1.6·10^−20] a second"],
+    ["2 ħω", "[2] {ℏω}"],
     ["nothing here", "nothing here"],
     ["$50", "$50"], ["$12 eV", "$12 eV"], ["$$x", "$$x"], ["$50 and $E$", "$50 and {E}"], ["$5 to $6", "$5 to $6"], ["for $E$ or $5", "for {E} or $5"],
     ["", ""],
@@ -47,6 +49,7 @@ test("a formula becomes MathML, and a line of text where only letters can stand"
   for (const [tex, want] of [
     ["i\\,\\partial_t\\psi = -\\tfrac12\\nabla^2\\psi + V\\psi", "i ∂_tψ = −1/2∇²ψ + Vψ"], ["2d^2/\\lambda", "2d²/λ"], ["\\hbar/E_\\mathrm{h}", "ħ/E_h"], ["\\times\\,k_\\mathrm{B}", "× k_B"],
     ["\\sqrt{2(V - E)}", "√(2(V − E))"], ["\\mathbf{A} \\cdot \\hat{x}", "A·x\u0302"], ["\\sin 2x \\le \\langle n \\rangle", "sin 2x ≤ ⟨n⟩"], ["e^{-x}", "e^(−x)"], ["\\sum_{n}^{3} n", "∑_n³n"],
+    ["\\{L^{\\dagger}L, \\rho\\}", "{L†L, ρ}"], ["\\mathcal{D}[J]", "𝒟[J]"], ["|\\uparrow z\\rangle", "|↑z⟩"], ["x \\mp \\ddot h", "x ∓ h\u0308"], ["\\psi_n^*", "ψ_n*"], ["1, \\ldots, n", "1, …, n"],
   ]) assert.equal(plain(`$${tex}$`), want);
   for (const wrong of ["\\nosuch", "\\frac{a}", "{a", "a}", "\\left(a", "#", "\\mathrm x"]) assert.throws(() => html(`$${wrong}$`), RangeError, wrong);
 });
@@ -87,6 +90,19 @@ test("every lab's words can be set, with all of its settings and units", () => {
     for (const text of texts) {
       assert.doesNotThrow(() => html(text), `${demo.name}: ${text}`);
       assert.doesNotMatch(plain(text), /\$|\\/, `${demo.name}: ${text}`);
+    }
+  }
+});
+
+test("formulas in what the labs say are LaTeX, and none is half set", () => {
+  const all = (it) => (typeof it === "string" ? [it] : Array.isArray(it) ? it.flatMap(all) : []);
+  for (const demo of demos) {
+    const params = defaults(demo);
+    const texts = all([demo.words, demo.notes, Object.keys(demo.presets ?? {})]);
+    for (const p of Object.values(demo.params)) texts.push(...all([p.note, typeof p.label === "function" ? p.label(params) : p.label]));
+    for (const text of texts) {
+      const rest = html(text).replace(/<math.*?<\/math>|<bdi.*?<\/bdi>/gs, "▪").replace(/[eW][⁻⁺]/g, "particle"); // these stay letters, upright as books have them
+      assert.doesNotMatch(rest, /[√∂∇∫∑∝†⟨⟩ħℏ⁻]|[a-zA-Z)][²³]|(?:^|[\s(])[b-z] ?[=<>+−] ?|▪ ?[=+] ?|[=+] ?▪/, `${demo.name}: ${text}`);
     }
   }
 });

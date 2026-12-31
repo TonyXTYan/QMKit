@@ -38,7 +38,7 @@ export default define({
     window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
     shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, whole: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
     t1: range("State 1 lasts about, T₁", [0.5, LASTS, 0.1], LASTS, { advanced: true, log: true, text: lasting, note: "It then drops to state 0 and gives its energy away. That also blurs the phase, half as fast." }),
-    tphi: range("The phase lasts about, Tφ", [0.5, LASTS, 0.1], LASTS, { advanced: true, log: true, text: lasting, note: "Small random changes of its frequency blur the phase and leave the energy alone. T₂ follows from both: 1/T₂ = 1/2T₁ + 1/Tφ." }),
+    tphi: range("The phase lasts about, $T_{\\phi}$", [0.5, LASTS, 0.1], LASTS, { advanced: true, log: true, text: lasting, note: "Small random changes of its frequency blur the phase and leave the energy alone. T₂ follows from both: $1/T_2 = 1/2T_1 + 1/T_{\\phi}$." }),
   },
   clock: { unit: "µs", step: 0.1, most: 200, pace: () => 0.45 },
   still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, p).total),
@@ -68,7 +68,7 @@ export default define({
   }),
   notes: [
     ["The model", "An ideal qubit in the frame that turns with the drive, and nothing decoheres unless the advanced settings say so. Every step is an exact rotation."],
-    ["A qubit that fades", "With T₁ or Tφ set, the arrow also shrinks: the state is then a mixture, and lies inside the ball. Turning and fading take turns every 8 ns, and the lines in the chart are worked out in the same way."],
+    ["A qubit that fades", "With T₁ or $T_{\\phi}$ set, the arrow also shrinks: the state is then a mixture, and lies inside the ball. Turning and fading take turns every 8 ns, and the lines in the chart are worked out in the same way."],
     ["Units", "Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds."],
     ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each unless the advanced settings say otherwise, drawn from the computed probability."],
   ],

@@ -12926,18 +12926,18 @@ const it_ = define({
     source: choice("What the pairs share", [["quantum", "Entanglement"], ["local", "A hidden direction"]], "quantum"),
     rate: choice("Pairs each second", [[2, "2"], [20, "20"], [200, "200"], [2000, "2,000"]], 20),
     a: dial("Left detector, a", BELL.best[0]),
-    a2: dial("Left detector, a′", BELL.best[1]),
-    b: dial("Right detector, b", BELL.best[2]),
-    b2: dial("Right detector, b′", BELL.best[3]),
+    a2: dial("Left detector, $a'$", BELL.best[1]),
+    b: dial("Right detector, $b$", BELL.best[2]),
+    b2: dial("Right detector, $b'$", BELL.best[3]),
     quality: range("Quality of the entanglement", [0, 100, 1], 100, { text: (v, p) => (quantum(p) ? `${Math.round(v)}%` : ""), off: (p) => !quantum(p) }),
     wrong: range("Answers read wrongly", [0, 20, 0.5], 0, {
-      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "How often each detector says + for − or − for +. Of S, (1 − 2 × this)² is left.",
+      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "How often each detector says + for − or − for +. Of $S$, $(1 - 2 \\times \\mathrm{this})^2$ is left.",
     }),
     missed: range("Spins that a detector misses", [0, 50, 0.1], 0, {
-      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "No answer goes down as + on the left and − on the right, so no pair is left out and nobody has to trust that those seen are a fair sample. At the best angles S passes 2 only while fewer than 17.2% are missed.",
+      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "No answer goes down as + on the left and − on the right, so no pair is left out and nobody has to trust that those seen are a fair sample. At the best angles $S$ passes 2 only while fewer than 17.2% are missed.",
     }),
   },
-  presets: { "Best angles for S": Object.fromEntries(["a", "a2", "b", "b2"].map((k, i) => [k, BELL.best[i]])) },
+  presets: { "Best angles for $S$": Object.fromEntries(["a", "a2", "b", "b2"].map((k, i) => [k, BELL.best[i]])) },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 2000,
   simulate: (p, { random }) => {
@@ -12960,7 +12960,7 @@ const it_ = define({
       return [outcome < 2, outcome % 2 === 0].map((plus, side) => ({ pitch: plus ? 660 : 440, seconds: 0.35, side: side ? 0.9 : -0.9, loud: 0.16, t: at }));
     }),
   },
-  words: [STORY, "S adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, S could not pass 2 except by luck. Quantum pairs reach 2√2, about 2.83."],
+  words: [STORY, "$S$ adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, $S$ could not pass 2 except by luck. Quantum pairs reach $2\\sqrt{2}$, about 2.83."],
   tell: ({ n, counts, expected, limit, E, S, sigmaS }, p) => {
     const enough = n >= 20;
     const digits = sigmaS < 0.02 ? 3 : 2;
@@ -12972,8 +12972,8 @@ const it_ = define({
       figure: [enough ? S.toFixed(digits) : "–", `± ${enough ? sigmaS.toFixed(digits) : "–"}, from ${count(n)} pairs`],
       rows: [
         ["This run is", !enough ? "too few pairs yet" : above > 1 ? `${above.toFixed(1)} standard errors above 2` : above > -1 ? "within one standard error of 2" : "below 2"],
-        ["S these settings tend to", limit.toFixed(3)],
-        ...["a, b", "a, b′", "a′, b", "a′, b′"].map((pair, i) => [
+        ["$S$ these settings tend to", limit.toFixed(3)],
+        ...["a, $b$", "a, $b'$", "$a'$, $b$", "$a'$, $b'$"].map((pair, i) => [
           `Agreement at ${pair}`,
           counts[i].some(Boolean) ? `${signed(E[i], 2, "+")}, expected ${signed(expected[i], 2, "+")}` : "–",
         ]),
@@ -12982,8 +12982,8 @@ const it_ = define({
   },
   notes: [
     ["The pairs", "These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities."],
-    ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes S down in the same way, whatever the pairs share."],
-    ["Missed spins", "If a test leaves out the pairs that were not seen whole, a model with fixed answers can cheat by choosing which ones are seen. This is the detection loophole. Counting every pair closes it, but then the detectors must see more than 2/(1 + √2), or 82.8%, of the spins (Garg and Mermin, Physical Review D 35, 3831, 1987)."],
+    ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes $S$ down in the same way, whatever the pairs share."],
+    ["Missed spins", "If a test leaves out the pairs that were not seen whole, a model with fixed answers can cheat by choosing which ones are seen. This is the detection loophole. Counting every pair closes it, but then the detectors must see more than $2/(1 + \\sqrt{2})$, or 82.8%, of the spins (Garg and Mermin, Physical Review D 35, 3831, 1987)."],
   ],
 });
 
@@ -13196,9 +13196,9 @@ const it_ = define({
   line: "A steady push on a wave in a lattice only makes it swing to and fro.",
   thumb: { from: 0, to: 3, seconds: 7 },
   params: {
-    depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `${v.toFixed(2)} E_R` }),
-    force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `${v.toFixed(2)} E_R/d` }),
-    width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} d` }),
+    depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `$${v.toFixed(2)} E_R$` }),
+    force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `$${v.toFixed(2)} E_R/d$` }),
+    width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} $d$` }),
     crowd: range("Atoms push each other apart", [0, 3, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} Fd at the peak` : "not at all"), note: "A condensate is one wave of many atoms. Where it is denser its phase turns faster, so its parts fall out of step and the swing dies away. For a clean swing experiments switch this off." }),
     ...onGrid(4),
   },
@@ -13222,20 +13222,20 @@ const it_ = define({
       : p.width < 0.5
         ? "A packet that starts in a single well holds every momentum at once. Its parts swing in opposite directions, so it breathes in place."
         : "The force pushes to the right all the time, and yet the packet swings out and comes back. In free space it would simply fall.",
-    figure: [`${signed(place, 1)} d`, "from the start, on average"],
+    figure: [`${signed(place, 1)} $d$`, "from the start, on average"],
     key: "The lowest three bands, and the edges of the zone at the sides. Dots: the packet's share in each band.",
     rows: [
-      ["Width of the swing, by the band", `${swing.toFixed(1)} d`],
+      ["Width of the swing, by the band", `${swing.toFixed(1)} $d$`],
       ["Still in the lowest band", percent(left)],
       ["Crossed the gap in the first round", crossed === null ? "after one round" : percent(crossed)],
       ["Landau–Zener formula", percent(zener)],
     ],
   }),
   notes: [
-    ["Units", "Lengths are in lattice periods d and energies in recoil energies E_R = π²ħ²/2md². The Bloch period is h/Fd and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, Fd/h is 575 Hz."],
+    ["Units", "Lengths are in lattice periods $d$ and energies in recoil energies $E_R = \\pi^2\\hbar^2/2md^2$. The Bloch period is $h/Fd$ and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, $Fd/h$ is 575 Hz."],
     ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away. Atoms that push each other apart, if there are any, do so in the mean field: each feels the average density."],
     ["Colour", "Colour is the phase of ψ, and brightness its size."],
-    ["The formula", "Landau and Zener give the share that crosses as e to the power −Δ²md/4ħ²F, with Δ the gap. It takes the bands as two straight lines that would cross, which suits weak lattices best. From the second round on, the parts in different bands can meet again and interfere, so later rounds need not repeat the first."],
+    ["The formula", "Landau and Zener give the share that crosses as $e$ to the power $-\\Delta^2md/4\\hbar^2F$, with Δ the gap. It takes the bands as two straight lines that would cross, which suits weak lattices best. From the second round on, the parts in different bands can meet again and interfere, so later rounds need not repeat the first."],
   ],
 });
 
@@ -13485,7 +13485,7 @@ const it_ = define({
     window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
     shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, whole: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
     t1: range("State 1 lasts about, T₁", [0.5, LASTS, 0.1], LASTS, { advanced: true, log: true, text: lasting, note: "It then drops to state 0 and gives its energy away. That also blurs the phase, half as fast." }),
-    tphi: range("The phase lasts about, Tφ", [0.5, LASTS, 0.1], LASTS, { advanced: true, log: true, text: lasting, note: "Small random changes of its frequency blur the phase and leave the energy alone. T₂ follows from both: 1/T₂ = 1/2T₁ + 1/Tφ." }),
+    tphi: range("The phase lasts about, $T_{\\phi}$", [0.5, LASTS, 0.1], LASTS, { advanced: true, log: true, text: lasting, note: "Small random changes of its frequency blur the phase and leave the energy alone. T₂ follows from both: $1/T_2 = 1/2T_1 + 1/T_{\\phi}$." }),
   },
   clock: { unit: "µs", step: 0.1, most: 200, pace: () => 0.45 },
   still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, p).total),
@@ -13515,7 +13515,7 @@ const it_ = define({
   }),
   notes: [
     ["The model", "An ideal qubit in the frame that turns with the drive, and nothing decoheres unless the advanced settings say so. Every step is an exact rotation."],
-    ["A qubit that fades", "With T₁ or Tφ set, the arrow also shrinks: the state is then a mixture, and lies inside the ball. Turning and fading take turns every 8 ns, and the lines in the chart are worked out in the same way."],
+    ["A qubit that fades", "With T₁ or $T_{\\phi}$ set, the arrow also shrinks: the state is then a mixture, and lies inside the ball. Turning and fading take turns every 8 ns, and the lines in the chart are worked out in the same way."],
     ["Units", "Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds."],
     ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each unless the advanced settings say otherwise, drawn from the computed probability."],
   ],
@@ -14797,7 +14797,7 @@ const bowling = define({
     ["Where the game takes a liberty", "A particle that light would not topple anything. After the touch the ball is an ordinary one of 4.3 pin masses, at the place and in the direction in which the wave flowed into that pin, and ball and pins are discs that slide and bounce. A falling pin reaches further than its foot."],
     ["Narrow here, wide there", "The wave is thrown like a focused beam: narrowest at the head pin, and wider before it by the usual law of a Gaussian packet. The setting is the width there, as the standard deviation of |ψ|²."],
     COLOUR,
-    ["Spin", "The ball has spin ½ on a lane with a magnetic gradient, so spin up is pushed left and spin down right, as in a Stern–Gerlach magnet. Both at once is two waves that do not interfere, because the spin tells them apart. Where they overlap, the picture shows the size of both in the colour of the larger."],
+    ["Spin", "The ball has spin $\\tfrac12$ on a lane with a magnetic gradient, so spin up is pushed left and spin down right, as in a Stern–Gerlach magnet. Both at once is two waves that do not interfere, because the spin tells them apart. Where they overlap, the picture shows the size of both in the colour of the larger."],
     ["The lane", "Pins stand 3 units apart, as real ones stand 12 inches, and the lane is as wide as a real one beside them but much shorter. The ball is small enough to pass between two pins. Scores follow the usual rules."],
   ],
 });
@@ -15263,12 +15263,12 @@ const it_ = define({
     angle: range("Angle between the beams", [10, 180, 1], 90, { text: (v) => `${near3(v)}°`, unit: "°", ...typed }),
     duration: range("Duration, full width at half maximum of Ω", [1, 100, 0.1], 7, { text: (v) => `${near3(v)} µs`, unit: "µs", ...long }),
     drive: choice("Strength of the lattice, from", [["rabi", "Rabi frequency"], ["laser", "Laser power"]], "rabi"),
-    rabi: range("Peak two-photon Rabi frequency Ω/2π", [0.5, STRONGEST, 0.1], 68.8, { text: (v) => `${near3(v)} kHz`, unit: "kHz", when: (p) => !byLaser(p), ...long }),
+    rabi: range("Peak two-photon Rabi frequency $\\Omega/2\\pi$", [0.5, STRONGEST, 0.1], 68.8, { text: (v) => `${near3(v)} kHz`, unit: "kHz", when: (p) => !byLaser(p), ...long }),
     power: range("Power in each beam", [0.01, 1000, 0.01], 10, { text: (v) => `${near3(v)} mW`, unit: "mW", when: byLaser, ...long }),
-    waist: range("Beam radius at 1/e²", [0.05, 20, 0.01], 2, { text: (v) => `${near3(v)} mm`, unit: "mm", when: byLaser, ...long }),
-    laser: range("Laser above the 2³S₁ → 2³P₀ line of helium-4", [-100, 60, 0.1], 2.3, { text: (v) => `${signed(v, 1)} GHz`, unit: "GHz", when: byLaser, ...typed }),
+    waist: range("Beam radius at $1/e^2$", [0.05, 20, 0.01], 2, { text: (v) => `${near3(v)} mm`, unit: "mm", when: byLaser, ...long }),
+    laser: range("Laser above the $2^3S_1 \\to 2^3P_0$ line of helium-4", [-100, 60, 0.1], 2.3, { text: (v) => `${signed(v, 1)} GHz`, unit: "GHz", when: byLaser, ...typed }),
     spin: choice("Spin state and linear polarisation", [
-      ["mean", "Mean of all"], ["zeroAlong", "m = 0, along B"], ["zeroAcross", "m = 0, across B"], ["oneAlong", "m = 1, along B"], ["oneAcross", "m = 1, across B"],
+      ["mean", "Mean of all"], ["zeroAlong", "$m = 0$, along $B$"], ["zeroAcross", "$m = 0$, across $B$"], ["oneAlong", "$m = 1$, along $B$"], ["oneAcross", "$m = 1$, across $B$"],
     ], "mean", { when: (p) => byLaser(p) && p.atom === "he4" }),
     detuning: range("Beams' difference frequency, off resonance", [-200, 200, 0.5], 0, { text: (v) => `${signed(v, 1)} kHz`, unit: "kHz", ...typed }),
     spread: range("Velocity spread of the cloud, rms", [0, 40, 0.1], 2, { text: (v) => `${near3(v)} mm/s`, unit: "mm/s", ...typed }),
@@ -15314,7 +15314,7 @@ const it_ = define({
 
   words: [
     STORY,
-    "Two beams make a moving lattice of light. An atom takes n photons from one and gives n to the other, so its momentum changes by 2nħk, where k is the lattice's share of the light's wavenumber. Energy has to balance too, and a short pulse is loose about energy: it lets in more of the cloud, and more of the wrong orders.",
+    "Two beams make a moving lattice of light. An atom takes $n$ photons from one and gives $n$ to the other, so its momentum changes by $2n\\hbar k$, where $k$ is the lattice's share of the light's wavenumber. Energy has to balance too, and a short pulse is loose about energy: it lets in more of the cloud, and more of the wrong orders.",
     "Mirror and Beam splitter keep the duration and find the strength. Best mirror finds both for this cloud. Or press on the map.",
   ],
   tell: (f, p) => {
@@ -15332,11 +15332,11 @@ const it_ = define({
         : wide && go < 0.9
           ? "The cloud holds more velocities than this pulse can turn over. A shorter, stronger pulse accepts a wider range."
         : go > 0.9
-          ? `A mirror: almost every atom has changed its momentum by ${2 * p.order}ħk.`
+          ? `A mirror: almost every atom has changed its momentum by $${2 * p.order}\\hbar k$.`
         : Math.abs(go - stay) < 0.06
           ? "A beam splitter: each atom is left in both states at once, in equal parts."
         : "Neither a mirror nor a beam splitter yet. The atoms swing between the two states as the pulse goes on, and this one stops part of the way.",
-      figure: [percent(go), `transferred by ${2 * p.order}ħk`],
+      figure: [percent(go), `transferred by $${2 * p.order}\\hbar k$`],
       bar: { value: go, mark: null },
       key: "Share transferred against velocity along the lattice. Shaded: the velocities in the cloud.",
       rows: [
@@ -15345,21 +15345,21 @@ const it_ = define({
         [`With ${p.varies}% less or more light`, `${percent(f.weaker)}, ${percent(f.stronger)}`],
         ["Range of velocities it turns over", accepts === null ? "wider than shown" : `${near3(accepts)} mm/s`],
         ["Phase between the ports, off 90° by", f.skew === null ? null : `${f.skew.toFixed(1)}°`],
-        ["Rabi frequency Ω/2π", byLaser(p) ? `${f.over ? "over " : ""}${near3(f.kHz)} kHz${f.red ? ", red" : ""}` : null],
+        ["Rabi frequency $\\Omega/2\\pi$", byLaser(p) ? `${f.over ? "over " : ""}${near3(f.kHz)} kHz${f.red ? ", red" : ""}` : null],
         ["Photons scattered by an atom", f.photons === null ? null : f.photons < 1e-4 ? "under 0.0001" : near3(f.photons)],
         [`The same light on ${other?.name ?? "the other isotope"}`, !other ? null : other.go === null ? `over ${STRONGEST} kHz, too strong for this page` : `${percent(other.go)}, at ${near3(other.kHz)} kHz`],
         ["Change of velocity", `${f.kick.toFixed(1)} mm/s`],
         ["Beams' difference, for atoms at rest", `${(4 * p.order * f.unit).toFixed(1)} kHz`],
-        ["Recoil frequency ω_r/2π", `${f.unit.toFixed(2)} kHz`],
-        ["Ω in units of ω_r", near3(f.strength)],
+        ["Recoil frequency $\\omega_r/2\\pi$", `${f.unit.toFixed(2)} kHz`],
+        ["Ω in units of $\\omega_r$", near3(f.strength)],
         ["Gaussian σ of Ω", f.sigma === null ? null : `${near3(f.sigma)} µs`],
       ],
     };
   },
   notes: [
-    ["The model", "One atom in a lattice, in one dimension. In units of ħω_r, with ω_r = ħk²/2M, a state of momentum (m + q)ħk has energy (m + q)², and the light couples m to m ± 2 with strength Ω/2. The atom starts at m = −n and is wanted at m = +n. All orders that could matter are kept, and the equations are integrated through the pulse for every velocity in the cloud. For a mirror on ±nħk the two beams have the same frequency; to kick an atom that starts at rest they differ by 4nω_r."],
-    ["Conventions", "Ω is the two-photon Rabi frequency Ω₁Ω₂/2Δ, so the lattice is ħΩ cos 2kz deep to either side, as in Müller, Chiow and Chu, Physical Review A 77, 023609 (2008). For the first order a long pulse is a mirror when ∫Ω dt = π. The duration is the full width at half maximum of Ω, which is also that of the light's intensity when both beams are switched together. k is the light's wavenumber times the sine of half the angle between the beams."],
-    ["From laser to lattice", "The beams have equal power and are Gaussian, and the atom sits at their centre. Ω adds up over the 2³S₁ → 2³P lines of the isotope, each with its own strength and detuning; the frequencies are measured ones (arXiv:1201.1362). Helium-4 can be taken in one spin state, with light polarised along the magnetic field or across it. Helium-3 is in F = 3/2, averaged over its spin states (strengths from arXiv:physics/0203040)."],
+    ["The model", "One atom in a lattice, in one dimension. In units of $\\hbar\\omega_r$, with $\\omega_r = \\hbar k^2/2M$, a state of momentum $(m + q)\\hbar k$ has energy $(m + q)^2$, and the light couples $m$ to $m \\pm 2$ with strength $\\Omega/2$. The atom starts at $m = -n$ and is wanted at $m = +n$. All orders that could matter are kept, and the equations are integrated through the pulse for every velocity in the cloud. For a mirror on $\\pm n\\hbar k$ the two beams have the same frequency; to kick an atom that starts at rest they differ by $4n\\omega_r$."],
+    ["Conventions", "Ω is the two-photon Rabi frequency $\\Omega_1\\Omega_2/2\\Delta$, so the lattice is $\\hbar\\Omega \\cos 2kz$ deep to either side, as in Müller, Chiow and Chu, Physical Review A 77, 023609 (2008). For the first order a long pulse is a mirror when $\\int\\Omega\\,dt = \\pi$. The duration is the full width at half maximum of Ω, which is also that of the light's intensity when both beams are switched together. $k$ is the light's wavenumber times the sine of half the angle between the beams."],
+    ["From laser to lattice", "The beams have equal power and are Gaussian, and the atom sits at their centre. Ω adds up over the $2^3S_1 \\to 2^3P$ lines of the isotope, each with its own strength and detuning; the frequencies are measured ones (arXiv:1201.1362). Helium-4 can be taken in one spin state, with light polarised along the magnetic field or across it. Helium-3 is in $F = 3/2$, averaged over its spin states (strengths from arXiv:physics/0203040)."],
     ["Where it stops being right", "Interactions between atoms, gravity during the pulse, uneven or badly overlapped beams and laser noise are left out. So a real mirror does worse than this number. Close to a line, or for light strong enough to fill the excited state, use something else. Helium-3 in a single spin state will differ from its average."],
     ["Checks", "The integration agrees with a separate calculation to ten digits. The best mirror for a cloud of given width matches the curves for orders 1 to 4 in Szigeti and others, New Journal of Physics 14, 023009 (2012), within what can be read off their figure."],
   ],
@@ -15807,12 +15807,12 @@ const it_ = define({
     steer: choice("Steer by", [["off", "Nothing"], ["tilt", "Tilting the trap"], ["both", "Tilting and squeezing"]], "both"),
     light: range("Light from the camera", [0.0003, 1, 0.0001], 0.01, { log: true, text: (v) => `heats by ${quanta(v)} quanta a turn` }),
     efficiency: range("Light that reaches the camera", [2, 100, 1], 60, { text: (v) => `${Math.round(v)}%` }),
-    gain: range("How hard it is steered", [0.05, 1.5, 0.05], 0.35, { text: (v) => `${v.toFixed(2)} ω`, off: (p) => p.steer === "off" }),
+    gain: range("How hard it is steered", [0.05, 1.5, 0.05], 0.35, { text: (v) => `$${v.toFixed(2)}\\,\\omega$`, off: (p) => p.steer === "off" }),
     show: choice("Show", [["all", "Wave, camera and estimate"], ["wave", "The wave alone"]], "all"),
     slosh: range("How far off the middle it starts", [0, 4, 0.1], 2.8, { advanced: true, text: (v) => `${v.toFixed(1)} x₀` }),
     breath: range("How swollen it starts", [-40, 40, 5], -25, { advanced: true, text: (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}%` }),
     atoms: range("Atoms", [200, 100000, 100], 2000, { advanced: true, whole: true, log: true, text: count, note: "More atoms make a clearer picture for the same light on each." }),
-    push: range("How hard the atoms push each other, gN", [0, 80, 2], 40, { advanced: true, text: (v) => `${v} ħω·x₀` }),
+    push: range("How hard the atoms push each other, gN", [0, 80, 2], 40, { advanced: true, text: (v) => `$${v}\\,\\hbar\\omega\\cdot x_0$` }),
     blur: range("The finest detail in the light", [0.25, 0.8, 0.05], 0.35, { advanced: true, text: (v) => `${v.toFixed(2)} x₀`, note: "Finer pictures kick each atom harder." }),
     shake: range("The trap shakes", [0, 0.3, 0.01], 0.05, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "no") }),
     wait: range("Turns before the steering starts", [0, 10, 1], 3, { advanced: true, whole: true, when: (p) => p.steer !== "off" }),
@@ -15858,25 +15858,25 @@ const it_ = define({
     const { over, slosh, breath, ripples, guess, X, steering, grain, known } = frame;
     return {
       story: story(frame, params),
-      figure: [quanta(over), "ħω above rest, for each atom"],
+      figure: [quanta(over), "$\\hbar\\omega$ above rest, for each atom"],
       key: "Energy above rest over time, in layers. Strongest: the slosh. Middle: the breathing. Faintest: ripples, which this loop does not steer.",
       rows: [
-        ["In the slosh", `${quanta(slosh)} ħω`],
-        ["In the breathing", `${quanta(breath)} ħω`],
-        ["In ripples", `${quanta(ripples)} ħω`],
+        ["In the slosh", `$${quanta(slosh)}\\,\\hbar\\omega$`],
+        ["In the breathing", `$${quanta(breath)}\\,\\hbar\\omega$`],
+        ["In ripples", `$${quanta(ripples)}\\,\\hbar\\omega$`],
         ["Where the middle of it is", `${X < 0 ? "−" : ""}${Math.abs(X).toFixed(2)} x₀`],
         ["Where the loop thinks it is", `${guess.X < 0 ? "−" : ""}${Math.abs(guess.X).toFixed(2)} ± ${known.toFixed(2)} x₀`],
         ["The camera's noise in one pixel", `${Math.round(100 * grain)}% of the peak`],
-        ["The trap now", steering ? `tilted by ${Math.abs(frame.tilt).toFixed(2)} ħω/x₀, ${frame.squeeze < 0 ? "loosened" : "squeezed"} by ${Math.round(100 * Math.abs(frame.squeeze))}%` : "left alone"],
+        ["The trap now", steering ? `tilted by $${Math.abs(frame.tilt).toFixed(2)}\\,\\hbar\\omega/x_0$, ${frame.squeeze < 0 ? "loosened" : "squeezed"} by ${Math.round(100 * Math.abs(frame.squeeze))}%` : "left alone"],
       ],
     };
   },
   notes: [
-    ["The model", "A condensate along a narrow trap, by the Gross–Pitaevskii equation: iħ∂ψ/∂t = (−ħ²∂²/2m + mω²x²/2 + gN|ψ|²)ψ, with the tilt and the squeeze of the trap added. The camera sees the density, blurred, with white noise of density 1/(4ηκ) in space and time. Light of that strength must also give the atoms a random phase that changes from place to place, with the density κ of its own, or the pair would beat the uncertainty principle. Heating is what one atom takes from those kicks."],
+    ["The model", "A condensate along a narrow trap, by the Gross–Pitaevskii equation: $i\\hbar\\partial\\psi/\\partial t = (-\\hbar^2\\partial^2/2m + m\\omega^2x^2/2 + gN|\\psi|^2)\\psi$, with the tilt and the squeeze of the trap added. The camera sees the density, blurred, with white noise of density $1/(4\\eta\\kappa)$ in space and time. Light of that strength must also give the atoms a random phase that changes from place to place, with the density κ of its own, or the pair would beat the uncertainty principle. Heating is what one atom takes from those kicks."],
     ["What is not in it", "This is one wave with noise put in by hand, so it cannot show atoms leaving the condensate, nor correlations between them. Szigeti, Hush, Carvalho and Hope found that such simple pictures get the heating by the measurement wrong in detail, and that a full many-mode treatment is needed (Physical Review A 80, 013614, 2009, and Hush and others, New Journal of Physics 15, 113060, 2013). Take it as a picture of the idea and not of an experiment."],
-    ["The loop", "It never sees ψ. From each picture it takes two numbers: how far the cloud lies from where it was expected, and how much it has swollen. Each goes to the estimator for a watched oscillator that Feedback cooling uses, with the mass of all the atoms, and at ω for the slosh and close to √3 ω for the breathing. The tilt and the squeeze follow from those estimates. It has no delay."],
+    ["The loop", "It never sees ψ. From each picture it takes two numbers: how far the cloud lies from where it was expected, and how much it has swollen. Each goes to the estimator for a watched oscillator that Feedback cooling uses, with the mass of all the atoms, and at ω for the slosh and close to $\\sqrt{3}$ ω for the breathing. The tilt and the squeeze follow from those estimates. It has no delay."],
     ["The best light", "With little light the pictures are nearly all noise and the loop acts late and clumsily. With much light it knows everything about the slosh, and the kicks fill the cloud with ripples that it does not look for. More atoms move the best light down, since each picture then has more signal for the same kick to each atom."],
-    ["How it is worked out", `${STEPS} pictures to a turn of the trap, ${FINER} steps of the wave to a picture, ${N} points over ${2 * HALF} x₀ with x₀ = √(ħ/mω), and ${PIXELS} pixels. The dots in front are the last picture alone. Height is the density. Dots along the river are where the loop thought the middle was. The colour leaves out most of the phase that the whole condensate goes through together, so that a calm one has ${STRIPES} stripes to a turn.`],
+    ["How it is worked out", `${STEPS} pictures to a turn of the trap, ${FINER} steps of the wave to a picture, ${N} points over ${2 * HALF} x₀ with $x_0 = \\sqrt{\\hbar/m\\omega}$, and ${PIXELS} pixels. The dots in front are the last picture alone. Height is the density. Dots along the river are where the loop thought the middle was. The colour leaves out most of the phase that the whole condensate goes through together, so that a calm one has ${STRIPES} stripes to a turn.`],
   ],
 });
 
@@ -15939,19 +15939,19 @@ const it_ = define({
   bare: true, // the picture fills its place to the edges, so its button goes with the figures
   params: {
     start: choice("Start as", [["packet", "A packet"], ["flat", "A flat wave"]], "packet"),
-    window: choice("Show", [[1, "All of T"], [0.5, "Half"], [0.125, "An eighth"]], 1),
+    window: choice("Show", [[1, "All of $T$"], [0.5, "Half"], [0.125, "An eighth"]], 1),
     colour: choice("Colour by", [["phase", "Phase"], ["density", "Density only"]], "phase", { look: true }),
     place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { text: (v) => v.toFixed(2), off: flat }),
     width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { text: (v) => v.toFixed(3), off: flat }),
-    push: range("Push", [0, 20, 1], 0, { text: (v) => `${Math.round(v)} πħ/L`, off: flat }),
+    push: range("Push", [0, 20, 1], 0, { text: (v) => `$${Math.round(v)}\\,\\pi\\hbar/L$`, off: flat }),
     terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, whole: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
-    bend: range("Bend of the energies away from n²", [0, 100, 0.5], 0, {
-      advanced: true, text: (v) => (v ? `${v.toFixed(1)} millionths` : "none"), note: "Energies then go as n²(1 − this × n²), as they do in a crystal, or for a particle fast enough to feel relativity. The levels fall out of step, and the packet never comes back whole at T.",
+    bend: range("Bend of the energies away from $n^2$", [0, 100, 0.5], 0, {
+      advanced: true, text: (v) => (v ? `${v.toFixed(1)} millionths` : "none"), note: "Energies then go as $n^2$ × (1 − this × $n^2$), as they do in a crystal, or for a particle fast enough to feel relativity. The levels fall out of step, and the packet never comes back whole at $T$.",
     }),
   },
   clock: { unit: "T, the revival period", real: { unit: "T", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
   still: (p) => p.window / 4,
-  scrub: { step: 0.0005, text: (t) => `${t.toFixed(3)} T` },
+  scrub: { step: 0.0005, text: (t) => `${t.toFixed(3)} $T$` },
   simulate: (params) => new CarpetRun(params),
   readings: ({ back, levels }) => ({ back, levels }),
   pictures: { stage: canvas(draw, {
@@ -15964,7 +15964,7 @@ const it_ = define({
   }) },
   words: [
     "A particle is released inside a box with hard walls. One axis is position and the other is time, so the whole history lies flat. The packet spreads, breaks into smaller copies of itself, and comes back whole.",
-    "Energies in a box go as n², so every phase realigns after one revival period T. Halfway there, the packet stands mirrored on the other side.",
+    "Energies in a box go as $n^2$, so every phase realigns after one revival period T. Halfway there, the packet stands mirrored on the other side.",
   ],
   tell: ({ back, levels }) => ({ figure: [percent(back), "overlap with the start"], rows: [["Energy levels in the sum", String(levels)]] }),
   notes: [
@@ -16043,7 +16043,7 @@ function draw(c, state) {
   c.font = `15px ${SERIF}`;
   c.fillStyle = theme.soft;
   c.textBaseline = "middle";
-  const marks = MARKS[window] ?? ["0", `${window.toFixed(2)} T`];
+  const marks = MARKS[window] ?? ["0", `${window.toFixed(2)} $T$`];
   marks.forEach((text, i) => {
     const s = i / (marks.length - 1);
     const end = i === 0 ? "left" : i === marks.length - 1 ? "right" : "center";
@@ -16798,15 +16798,15 @@ const it_ = define({
   line: "In two places at once, until a little lost energy makes it one or the other.",
   thumb: { from: 0, to: 5, seconds: 7 },
   params: {
-    state: choice("Start as", [["cat", "Cat state"], ["coherent", "Coherent"], ["squeezed", "Squeezed vacuum"], ["fock", "Fock state"], ["star", "|0⟩ + |n⟩"], ["compass", "Compass state"]], "cat"),
+    state: choice("Start as", [["cat", "Cat state"], ["coherent", "Coherent"], ["squeezed", "Squeezed vacuum"], ["fock", "Fock state"], ["star", "$|0\\rangle + |n\\rangle$"], ["compass", "Compass state"]], "cat"),
     alpha: range((p) => (p.state === "coherent" ? "Distance from the middle" : "Distance between the two places"), [0.8, 3, 0.1], 2.4, {
       text: (v, p) => `${((p?.state === "coherent" ? 1 : 2) * Math.SQRT2 * v).toFixed(1)} x₀`, when: (p) => spread.includes(p.state),
     }),
     squeeze: range("Squeezed by", [0, 10, 0.5], 6, { text: (v) => `${v.toFixed(1)} dB`, when: (p) => p.state === "squeezed" }),
-    quanta: range("Quanta, n", [0, 12, 1], 3, { text: (v, p) => String(p?.state === "star" ? Math.max(v, 1) : v), when: (p) => counted.includes(p.state) }),
+    quanta: range("Quanta, $n$", [0, 12, 1], 3, { text: (v, p) => String(p?.state === "star" ? Math.max(v, 1) : v), when: (p) => counted.includes(p.state) }),
     decay: choice("What disturbs it", [["one", "One-body loss"], ["warm", "Loss, warm surroundings"], ["two", "Two-body loss"], ["three", "Three-body loss"], ["phase", "Phase diffusion"], ["mix", "Several at once"]], "one"),
     loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%`, when: acts("loss") }),
-    warmth: range("Quanta in the surroundings, n̄", [0, 2, 0.1], 0.5, { text: (v) => v.toFixed(1), when: acts("warmth") }),
+    warmth: range("Quanta in the surroundings, $\\bar n$", [0, 2, 0.1], 0.5, { text: (v) => v.toFixed(1), when: acts("warmth") }),
     pairs: range("Rate of two-body loss, κ₂", [0, 0.1, 0.002], 0.01, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("pairs") }),
     triples: range("Rate of three-body loss, κ₃", [0, 0.02, 0.0005], 0.002, { text: (v) => `${v.toFixed(4)} a turn`, when: acts("triples") }),
     jitter: range("Rate of phase diffusion, γ", [0, 1, 0.01], 0.1, { text: (v) => `${v.toFixed(2)} a turn, ${angle(v)}`, when: acts("jitter") }),
@@ -16863,7 +16863,7 @@ const it_ = define({
       return {
         story,
         figure: [percent(coherence), "of the interference left"],
-        key: "Where the oscillator would be found now: the map added up along p. It shows fringes each time the two hills line up.",
+        key: "Where the oscillator would be found now: the map added up along $p$. It shows fringes each time the two hills line up.",
         rows: [
           ["Energy above the ground state left", percent(energy)],
           ["Half the interference is gone in", halves ? turns(halves.interference) : "never, with no loss"],
@@ -16874,8 +16874,8 @@ const it_ = define({
     }
     return {
       story,
-      figure: [percent(pureness), "pure, as Tr ρ²"],
-      key: "Where the oscillator would be found now: the map added up along p.",
+      figure: [percent(pureness), "pure, as $\\mathrm{Tr} \\rho^2$"],
+      key: "Where the oscillator would be found now: the map added up along $p$.",
       rows: [
         ["Quanta on average", quanta.toFixed(2)],
         ["Chance of an even number less an odd one", signed(Math.abs(parity) < 5e-3 ? 0 : parity, 2, "+")],
@@ -16885,11 +16885,11 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "A harmonic oscillator under the Lindblad equation dρ/dt = −iω[a†a, ρ] + Σ (LρL† − ½{L†L, ρ}). One-body loss has L = √κ₁ a, as light leaks from a cavity at zero temperature, and the energy lost in a turn T is 1 − exp(−κ₁T). Warm surroundings with n̄ quanta in such a mode have √(κ₁(n̄+1)) a and √(κ₁n̄) a†. Two-body and three-body loss have √κ₂ a² and √κ₃ a³, as when atoms of one trapped mode meet and leave together. Phase diffusion has √γ a†a, so ρₘₙ falls as e^{−γ(m−n)²t/2}. Rates are for these operators, so check the factor before comparing them with a rate defined by atoms lost."],
-    ["What sets them apart", "One-body loss tells the surroundings the parity, one quantum at a time, and so it is what kills a cat. Two-body loss keeps the parity, and coherent states ±α are the same to it, so a cat shrinks but stays a superposition of an even and an odd part. Three-body loss keeps the number modulo 3. Phase diffusion keeps every chance of a number, and turns any state into rings."],
+    ["The model", "A harmonic oscillator under the Lindblad equation $d\\rho/dt = -i\\omega[a^{\\dagger}a, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. One-body loss has $L = \\sqrt{\\kappa_1}\\,a$, as light leaks from a cavity at zero temperature, and the energy lost in a turn $T$ is $1 - \\exp(-\\kappa_1T)$. Warm surroundings with $\\bar n$ quanta in such a mode have $\\sqrt{\\kappa_1(\\bar n+1)}\\,a$ and $\\sqrt{\\kappa_1\\bar n} a^{\\dagger}$. Two-body and three-body loss have $\\sqrt{\\kappa_2}\\,a^2$ and $\\sqrt{\\kappa_3}\\,a^3$, as when atoms of one trapped mode meet and leave together. Phase diffusion has $\\sqrt{\\gamma}\\,a^{\\dagger}a$, so $\\rho_{mn}$ falls as $e^{-\\gamma(m-n)^2t/2}$. Rates are for these operators, so check the factor before comparing them with a rate defined by atoms lost."],
+    ["What sets them apart", "One-body loss tells the surroundings the parity, one quantum at a time, and so it is what kills a cat. Two-body loss keeps the parity, and coherent states $\\pm\\alpha$ are the same to it, so a cat shrinks but stays a superposition of an even and an odd part. Three-body loss keeps the number modulo 3. Phase diffusion keeps every chance of a number, and turns any state into rings."],
     ["How it is worked out", "The cat with one-body loss is a closed form. The rest is solved in up to 96 number states. Each of these disturbances keeps the diagonals of ρ apart, so each diagonal is a small problem of its own, solved for any time at once and not in steps. Not here: kicks to position or momentum alone, a squeezed bath, and drives that hold a cat alive."],
-    ["The picture", "Height is πħW. W is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. At the very middle it is the parity."],
-    ["Units", "Lengths are in x₀ = √(ħ/mω) and momenta in ħ/x₀, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 log₁₀ of how much smaller the variance is than the ground state's."],
+    ["The picture", "Height is $\\pi\\hbar W$. $W$ is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. At the very middle it is the parity."],
+    ["Units", "Lengths are in $x_0 = \\sqrt{\\hbar/m\\omega}$ and momenta in $\\hbar/x_0$, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 $\\log_{10}$ of how much smaller the variance is than the ground state's."],
   ],
 });
 return { default: it_, startOf };
@@ -17686,7 +17686,7 @@ const it_ = define({
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. The trap is a Gaussian hollow in the potential, and it moves and shrinks while the wave is in it. The edges absorb what reaches them."],
     COLOUR,
-    ["Why it bursts out", "A wave held to a width w has a spread of momentum of at least 1/2w, which costs energy. In a small hollow of width w and depth V the lowest state lies about √V/w above the floor. Once that is close to V, hardly anything holds it. Squeezing or jerking too quickly shakes it loose even earlier."],
+    ["Why it bursts out", "A wave held to a width $w$ has a spread of momentum of at least $1/2w$, which costs energy. In a small hollow of width $w$ and depth $V$ the lowest state lies about $\\sqrt{V}/w$ above the floor. Once that is close to $V$, hardly anything holds it. Squeezing or jerking too quickly shakes it loose even earlier."],
     ["When the time is up", "Somebody looks inside the ring, whose radius is twice the trap's width. It is caught with just the chance that shows there. A catch is worth ten points at width 1, and as the inverse square of the width otherwise."],
   ],
 });
@@ -18323,7 +18323,7 @@ const unitOf = (v, list) => {
 };
 const long = (v) => unitOf(v, [[1, "m"], [1e-2, "cm"], [1e-3, "mm"], [1e-6, "µm"], [1e-9, "nm"]]);
 const lasts = (v) => unitOf(v, [[1, "s"], [1e-3, "ms"]]);
-const heavy = (v) => (v < 1e4 ? `${digits(v, 3)} u` : `${sci(v, 3)} u`);
+const heavy = (v) => (v < 1e4 ? `${digits(v, 3)} $u$` : `${sci(v, 3)} $u$`);
 const often = (hz) => unitOf(hz, [[1e18, "EHz"], [1e15, "PHz"], [1e12, "THz"], [1e9, "GHz"]]);
 const THINGS = [
   [1, "a hydrogen atom"], [4, "a helium atom"], [87, "a rubidium atom"], [720, "a molecule of C₆₀"], [64500, "a haemoglobin molecule"], [2.5e6, "a bacterium's ribosome"], [3.9e7, "a tobacco mosaic virus"],
@@ -18426,14 +18426,14 @@ const it_ = define({
     return {
       story: story(f, p),
       figure: [percent(collapse), `contrast with collapse, ${percent(quantum)} without`],
-      key: "What is left of the fringes for particles from 1 to 10¹² u, on the same flight. Solid: quantum mechanics. Coloured: with collapse.",
+      key: "What is left of the fringes for particles from 1 to $10^{12}\\,u$, on the same flight. Solid: quantum mechanics. Coloured: with collapse.",
       rows: [
         ["Ruled out by", f.out.filter((id) => p.noise === "white" || id !== "xray").map(nameOf).join(", ") || "none of these"],
         ...(p.noise !== "white" ? [["X-ray sensitivity estimate", f.out.includes("xray") ? "curve exceeded; not a confidence exclusion" : "curve not exceeded"]] : []),
         ["Seen in these particles", f.n < 20 ? "too few yet" : `${percent(f.seen.collapse.contrast)} with collapse, ${percent(f.seen.quantum.contrast)} without, ± ${(100 * f.seen.collapse.error).toFixed(1)}`],
-        ["Particles to notice the loss, 5σ", apart < 1e15 ? `about ${apart < 1e6 ? count(max(Number(apart.toPrecision(2)), 10)) : sci(apart)}` : "out of reach"],
+        ["Particles to notice the loss, $5\\sigma$", apart < 1e15 ? `about ${apart < 1e6 ? count(max(Number(apart.toPrecision(2)), 10)) : sci(apart)}` : "out of reach"],
         ["Smallest λ this flight would notice", `${sci(f.notices)} a second`],
-        ["The loss grows with the mass as", `m${steep > 1.995 ? "²" : `^${steep.toFixed(2)}`}`],
+        ["The loss grows with the mass as", `$m${steep > 1.995 ? "²" : `^{${steep.toFixed(2)}}`}$`],
         ["About as heavy as", like(p.mass)],
         ["Radius of a particle", long(f.radius)],
         ["Hits by gas on the way", f.hits < 1e-3 ? "under 0.001" : f.hits < 1e3 ? digits(f.hits) : sci(f.hits)],
@@ -18441,13 +18441,13 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "CSL with a coupling to mass. A body of mass m, in u, that is in two places Δ apart loses its coherence at the rate λm²[1 − exp(−Δ²/4r_C²)] while it is small against r_C. The paths move apart evenly and come back, so for a flight of time T the contrast is left at exp(−λm²T[1 − √π erf(x)/2x]) with x = Δ/2r_C. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
-    ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as m². Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as m. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
+    ["The model", "CSL with a coupling to mass. A body of mass $m$, in $u$, that is in two places Δ apart loses its coherence at the rate $\\lambda m^2[1 - \\exp(-\\Delta^2/4r_C^2)]$ while it is small against r_C. The paths move apart evenly and come back, so for a flight of time $T$ the contrast is left at $\\exp(-\\lambda m^2T[1 - \\sqrt{\\pi}\\,\\mathrm{erf}(x)/2x])$ with $x = \\Delta/2r_C$. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
+    ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as $m^2$. Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as $m$. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
     ["Collapse or ordinary decoherence?", "Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass for a body much smaller than r_C and saturating at separations well beyond r_C for that body. Larger bodies follow the size-dependent scaling above. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out."],
     ["What each line rules out", "Most are at 95% confidence. LISA Pathfinder's put all the noise that it measured down to collapse, and those from heat and rubidium are what their authors allow at most. Fringes test the collapse itself: 7,000-atom sodium clusters (Nature 649, 866, 2026) and rubidium atoms 3 mm apart (arXiv:2605.26860, a preprint). The others look for its side effect, a random push on everything: LISA Pathfinder's cubes in free fall (New Journal of Physics 20, 083022, and arXiv:2501.08971 for their rotation), a layered weight on a cold cantilever (Physical Review Letters 125, 100404), a cloud of atoms at 50 pK (Physica A 462, 764), metals near absolute zero that do not warm up (Physical Review A 97, 052119), and X-rays that pushed charges would give off (XENONnT, arXiv:2506.05507). Read on 25 December 2026. LIGO's and other pendulums' limits lie above LISA Pathfinder's all over this map."],
-    ["White or not", "The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about 10¹⁰ Hz. The search for X-rays listens from 2·10¹⁷ to 3·10¹⁹ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. For a finite cutoff the line is illustrative: it treats all of that range as faint as its upper end. A new fit to the changed spectrum is needed to establish a confidence limit, which need not be stronger than this estimate. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as 1/(1 + f²/f_c²). The published treatment of molecules in a beam holds for cutoffs well over 10¹³ Hz."],
+    ["White or not", "The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about $10^{10}$ Hz. The search for X-rays listens from $2\\cdot10^{17}$ to $3\\cdot10^{19}$ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. For a finite cutoff the line is illustrative: it treats all of that range as faint as its upper end. A new fit to the changed spectrum is needed to establish a confidence limit, which need not be stronger than this estimate. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as $1/(1 + f^2/f_c^2)$. The published treatment of molecules in a beam holds for cutoffs well over $10^{13}$ Hz."],
     ["What else could change them", "A noise field with a temperature of its own would also take energy away. If it is cold, that weakens the limits from heat and from pushes. Those from fringes change only if it is far colder than the 1 K that is usually proposed. That variant is not drawn."],
-    ["Two proposals", "The dot is the first proposal, λ = 10⁻¹⁶ a second at r_C = 100 nm, from Ghirardi, Rimini and Weber (1986). The bars are Adler's (2007), 10⁻⁸ at 100 nm and 10⁻⁶ at 1 µm, each good to a hundred times either way: strong enough for a photograph's silver grains to collapse as they form."],
+    ["Two proposals", "The dot is the first proposal, $\\lambda = 10^{-16}$ a second at $r_C = 100$ nm, from Ghirardi, Rimini and Weber (1986). The bars are Adler's (2007), 10⁻⁸ at 100 nm and 10⁻⁶ at 1 µm, each good to a hundred times either way: strong enough for a photograph's silver grains to collapse as they form."],
     ["The grey floor", "Under it the theory would miss its purpose: a disc of graphene 10 µm in radius, just large enough to see, could be in two places 10 µm apart for longer than the 10 ms an eye takes. That criterion is from Toroš, Gasbarri and Bassi (Physics Letters A 381, 3921). Another one moves the floor by some powers of ten, so it is not a limit like the others."],
     ["How it is worked out", "The lines are not traced from the papers' figures. Each is worked out from the number that the experiment measured, with the shape and density of its test mass. For the published models the curves agree to within what can be read off them; the finite-cutoff X-ray curve is an illustrative extrapolation. The colour here is not a phase, as it is elsewhere on this site."],
   ],
@@ -18809,7 +18809,7 @@ const it_ = define({
               ? `A peak on a hill: two clouds in one place. The peak is a single wave with ${count(Number((share * p.atoms).toPrecision(1)))} atoms or so in it. The hill is the rest, still warm.`
               : "Nearly every atom is in the one wave now. What is left of the hill hardly shows.",
       figure: [percent(share), "of the atoms are condensed"],
-      key: flying ? "Length along the axis over length across. Line: condensate. Dashed: thermal cloud. The faint line is a round cloud." : "Condensed share against temperature. Line: these atoms. Dashed: atoms that ignore each other, 1 − (T/Tc)³.",
+      key: flying ? "Length along the axis over length across. Line: condensate. Dashed: thermal cloud. The faint line is a round cloud." : "Condensed share against temperature. Line: these atoms. Dashed: atoms that ignore each other, $1 - (T/T_c)^3$.",
       rows: [
         ["Temperature", `${(1e6 * kelvin).toFixed(2)} µK, ${Math.round(100 * t)}% of critical`],
         ["Critical temperature", `${(1e6 * critical).toFixed(2)} µK`],
@@ -20131,7 +20131,7 @@ const it_ = define({
     stream: more("Atoms coming in", [0, 40, 1], 14, { advanced: true, text: (v) => `${v} a second of film` }),
     speed: more("Their speed", [5, 150, 1], 32, { advanced: true, text: (v) => `${v} m/s` }),
     spread: more("Spread of the speeds", [0, 0.6, 0.05], 0.3, { advanced: true, text: (v) => `±${round(100 * v)}%`, note: "Of the mean speed, one standard deviation." }),
-    waist: range("Radius of the beams", [4, 16, 0.5], 10, { advanced: true, text: (v) => `${v.toFixed(1)} mm`, note: "Where a beam has 1/e² of its brightness in the middle. Wider beams have longer to stop an atom that comes in off the axis." }),
+    waist: range("Radius of the beams", [4, 16, 0.5], 10, { advanced: true, text: (v) => `${v.toFixed(1)} mm`, note: "Where a beam has $1/e^2$ of its brightness in the middle. Wider beams have longer to stop an atom that comes in off the axis." }),
     wander: more("The laser drifts by", [0, 3, 0.1], 0, { advanced: true, text: (v) => `±${v.toFixed(1)} linewidths`, note: "About as far as this either way, slowly and never twice the same." }),
     lifetime: more("An atom stays before the warm gas hits it", [2, 2000, 1], 2000, { advanced: true, log: true, text: (v) => `${v.toFixed(0)} ms`, note: "On average. In a real chamber with a good vacuum it is seconds, which is hours of this film." }),
     weight: more("Atoms that a dot stands for", [1, 1e7, 1], 1e4, { advanced: true, log: true, text: (v) => (v < 1e3 ? v.toFixed(0) : `${(v / 1e3).toFixed(v < 1e4 ? 1 : 0)} thousand`), note: "Counts for the density, and for helium for how often two atoms destroy each other." }),
@@ -20208,7 +20208,7 @@ const it_ = define({
         ["Points", free(params) ? null : String(points)],
         ["Temperature", ratio ? `${warm(read.kelvin)}, ${ratio.toFixed(ratio < 10 ? 1 : 0)} × the limit` : "–"],
         ["Where kicks and friction balance", calm ? warm(calm) : "nowhere"],
-        ["Lowest possible", `${warm(line.coldest)}, at −½ linewidth`],
+        ["Lowest possible", `${warm(line.coldest)}, at $-\\tfrac12$ linewidth`],
         ["Fastest atom that is stopped", reach ? `${reach.toFixed(0)} m/s` : "none"],
         ["Radius of the cloud", read.size ? `${read.size[0].toFixed(2)} mm` : "–"],
         ["Density in the middle", read.dense ? `${read.dense.toExponential(1).replace("e+", " × 10^").replace(/\^(\d+)/, (_, d) => d.replace(/\d/g, (v) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[v]))} per cm³` : "–"],
@@ -20220,10 +20220,10 @@ const it_ = define({
     };
   },
   notes: [
-    ["What is computed", "Every dot is an atom with a place and a speed. In each step it takes a random number of photons from the six beams, with chances that follow from its speed, its place and the field there, and gives each of them back in a random direction. Every photon taken and given is a kick of ħk, 6 mm/s for rubidium. The atom also falls. The dots are points and not waves, and nothing about friction, a spring or a temperature is put in: they come out."],
+    ["What is computed", "Every dot is an atom with a place and a speed. In each step it takes a random number of photons from the six beams, with chances that follow from its speed, its place and the field there, and gives each of them back in a random direction. Every photon taken and given is a kick of $\\hbar k$, 6 mm/s for rubidium. The atom also falls. The dots are points and not waves, and nothing about friction, a spring or a temperature is put in: they come out."],
     ["Why it slows", "Light a little below the atom's frequency is shifted up onto it for an atom that flies towards the light. So that beam pushes more than the one from behind, and the atom slows down, whichever way it goes. Above the line it is the other way round, and the same light speeds atoms up."],
     ["Why it gathers", "The two coils make a field that is zero in the middle and grows from there. It shifts the atom's three lines apart, and light that turns the right way finds the line that brings the atom back closest. That is what makes this a trap, and it is why the band in the lower picture leans."],
-    ["How cold", "The kicks never stop, so the atoms never rest. Friction and kicks balance at kT = ħΓ(1 + 6s + 4δ²)/8|δ|, with s the power of each beam against saturation and δ the frequency in linewidths from the line. The lowest is ħΓ/2, for faint light half a linewidth below the line: 146 µK for rubidium. That is the Doppler limit, and more points are given the closer a cloud comes to it."],
+    ["How cold", "The kicks never stop, so the atoms never rest. Friction and kicks balance at $kT = \\hbar\\Gamma(1 + 6s + 4\\delta^2)/8|\\delta|$, with $s$ the power of each beam against saturation and δ the frequency in linewidths from the line. The lowest is $\\hbar\\Gamma/2$, for faint light half a linewidth below the line: 146 µK for rubidium. That is the Doppler limit, and more points are given the closer a cloud comes to it."],
     ["Helium", "Metastable helium carries 20 eV inside. When two such atoms meet they may both be lost, and far more often while light excites them. The rates are measured ones, by Tol and others and Stas and others. A small, bright cloud destroys itself. So hold it wide with the light far from the line, as laboratories do, and turn the field down when you cool it at the end. The light of helium is infrared, so it is drawn here in the colour of the lines."],
     ["The lower picture", "Every atom's speed towards the right against its place. In the two bands an atom's speed brings the light onto its line, and it is pushed back hard: down in the upper band and up in the lower one, as the small arrows say. The triangle at the left edge marks the fastest atom that would be stopped by the light as it is now, on its way through the middle of the beams."],
     ["What is left out", "Real rubidium and sodium get colder than this, because their ground state has several sublevels that patterns of polarisation can use. That was a surprise when it was found in 1988. They also have a second ground state, from which a second laser has to bring them back. Atoms in a large cloud push each other apart with the light that they scatter. None of the three is here. The atoms have one ground state, and one dot does not feel the next, except for helium's losses."],
@@ -20898,12 +20898,12 @@ const it_ = define({
     azimuth: range("Start: phase", [0, 359, 1], START.azimuth, { text: (v) => `${v}°` }),
     dephase: range("Rate of dephasing", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("dephase") }),
     depolarise: range("Rate of depolarising", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("depolarise") }),
-    damp: range("Rate of damping, 1/T₁", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("damp") }),
+    damp: range("Rate of damping, $1/T_1$", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("damp") }),
     turning: range("The qubit turns", [0, 2, 0.05], 0, { text: (v) => (v ? `${v.toFixed(2)} times a µs` : "not at all") }),
     rest: range("Levels of the rest, for the soft cloud", [2, 20, 1], 6, { advanced: true, whole: true, look: true, when: (p) => p.show === "states" && p.edge === "soft", note: "The cloud has the states of a qubit that is part of a larger system in a random pure state. With 2 levels in the rest, all of the ball is equally likely. With more, the qubit is more entangled and the cloud gathers in the middle." }),
-    names: choice("Names on the balls", [["poles", "0 and 1"], ["all", "Every direction"]], "poles", { look: true, note: "|↑z⟩ is up along z, the state 0, and |↓z⟩ down. So for x and y, where the arrow lies level." }),
+    names: choice("Names on the balls", [["poles", "0 and 1"], ["all", "Every direction"]], "poles", { look: true, note: "$|\\uparrow z\\rangle$ is up along $z$, the state 0, and $|\\downarrow z\\rangle$ down. So for $x$ and $y$, where the arrow lies level." }),
     warm: range("Share in 1 once damping is over", [0, 0.5, 0.01], 0, { advanced: true, text: (v) => percent(v), when: at("damp"), note: "Zero for cold surroundings. At one half they are so hot that 0 and 1 are equally likely." }),
-    axis: choice("Dephasing is about the axis", [["z", "z"], ["x", "x"], ["y", "y"]], "z", { advanced: true, when: at("dephase"), note: "About z it blurs the phase between 0 and 1. About x it flips one into the other at random times." }),
+    axis: choice("Dephasing is about the axis", [["z", "z"], ["x", "x"], ["y", "y"]], "z", { advanced: true, when: at("dephase"), note: "About $z$ it blurs the phase between 0 and 1. About $x$ it flips one into the other at random times." }),
     qubits: range("Single qubits in each ball", [10, LUCK.qubits, 10], 160, { advanced: true, whole: true, when: (p) => p.show === "qubits", note: "Four times as many bring their average twice as close to the arrow." }),
     span: range("Length of the run", [2, 12, 0.5], 5, { advanced: true, text: (v) => `${v.toFixed(1)} µs` }),
   },
@@ -20973,7 +20973,7 @@ const it_ = define({
       figure: alone ? [alone.length.toFixed(2), "length of the arrow, 1 for a pure state"] : [balls.map(({ length }) => length.toFixed(2)).join(" · "), "length of the arrow in each ball"],
       key: `Length of the arrow against time. 1 is a pure state.${balls.some(({ id, noise, lengths }) => id === "damp" && noise.warm === 0 && noise.damp > 0 && min(...lengths) < 0.995) ? " Under amplitude damping it comes back." : ""}`,
       rows: [
-        ...balls.map(({ id, purity }) => [balls.length > 1 ? `Purity: ${NAMES[id].toLowerCase()}` : "Purity, Tr ρ²", percent(purity)]),
+        ...balls.map(({ id, purity }) => [balls.length > 1 ? `Purity: ${NAMES[id].toLowerCase()}` : "Purity, $\\mathrm{Tr} \\rho^2$", percent(purity)]),
         ...(ones ? balls.map(({ id, mean, arrow }) => [balls.length > 1 ? `Average of the dots is off by: ${NAMES[id].toLowerCase()}` : "Average of the dots is off by", hypot(...mean.map((v, k) => v - arrow[k])).toFixed(3)])
           : balls.map(({ id, volume }) => [balls.length > 1 ? `Ball left: ${NAMES[id].toLowerCase()}` : "Of the ball's volume is left", percent(volume)])),
         ...(ones ? balls.filter(({ id, noise }) => id === "damp" && noise.warm === 0).map(({ qubits }) => ["Qubits that have come to 0", `${qubits.reduce((n, v, q) => n + (q % 3 === 2 && v > 1 - 1e-6), 0)} of ${qubits.length / 3}`]) : []),
@@ -20981,16 +20981,16 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "One qubit with the state 0, at the top, as its ground state, and the master equation dρ/dt = −(i/ħ)[H, ρ] + Σ (LρL† − ½{L†L, ρ}). Dephasing at the rate Γ has L = √(Γ/2) σz, depolarising √(Γ/4) times each of σx, σy and σz, and damping L = √Γ |0⟩⟨1|. With these factors, a share 1 − e^(−Γt) of what each kind takes is gone after a time t."],
-    ["Sharp edge or soft cloud", "The sharp shape is exact: every state of the ball has come to some point of it, and no state lies outside. It doesn't say how likely each is, because that depends on how the states were made. The soft cloud takes one answer that is natural. Let the qubit be a part of a larger system, whose other part has K levels, and let that system be in a pure state picked at random. The states of the qubit then have the density (1 − r²)^(K−2) in the ball. For K = 2 that fills the ball evenly. For more it is 0 at the surface, and from K = 6 or so it is close to a bell curve. Noise carries it along like the ball itself. The thickest place is always drawn equally bright."],
-    ["What happens to the arrow", "Write p = 1 − e^(−Γt). Dephasing: (x, y, z) → ((1−p)x, (1−p)y, z). Depolarising: (1−p)(x, y, z). Damping: (√(1−p) x, √(1−p) y, 1 − (1−p)(1−z)). Each is linear, so the ball turns into an ellipsoid, and damping also moves its middle."],
-    ["Mixed on the way, pure at the end", "Damping starts and ends with a pure state. From the state 1 the arrow goes straight up through the centre: there it is as likely to have decayed as not, and nobody knows which. So the length of the arrow, or the purity ½(1 + r²), says how much is known of the state, and not how far decoherence has come."],
-    ["T₁ and T₂", "Damping alone has T₁ = 1/Γ and T₂ = 2T₁, since the phase fades half as fast as the energy. Dephasing shortens T₂ and leaves T₁ alone: 1/T₂ = 1/2T₁ + 1/Tφ. So T₂ can't be longer than 2T₁. In the ball: damping can't draw it up without squeezing it at least that much, or some states would come out of the ball."],
+    ["The model", "One qubit with the state 0, at the top, as its ground state, and the master equation $d\\rho/dt = -(i/\\hbar)[H, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. Dephasing at the rate Γ has $L = \\sqrt{\\Gamma/2} \\sigma_z$, depolarising $\\sqrt{\\Gamma/4}$ times each of $\\sigma_x$, $\\sigma_y$ and $\\sigma_z$, and damping $L = \\sqrt{\\Gamma} |0\\rangle\\langle1|$. With these factors, a share $1 - e^{-\\Gamma t}$ of what each kind takes is gone after a time $t$."],
+    ["Sharp edge or soft cloud", "The sharp shape is exact: every state of the ball has come to some point of it, and no state lies outside. It doesn't say how likely each is, because that depends on how the states were made. The soft cloud takes one answer that is natural. Let the qubit be a part of a larger system, whose other part has $K$ levels, and let that system be in a pure state picked at random. The states of the qubit then have the density $(1 - r^2)^{K-2}$ in the ball. For $K = 2$ that fills the ball evenly. For more it is 0 at the surface, and from $K = 6$ or so it is close to a bell curve. Noise carries it along like the ball itself. The thickest place is always drawn equally bright."],
+    ["What happens to the arrow", "Write $p = 1 - e^{-\\Gamma t}$. Dephasing: $(x, y, z) \\to ((1-p)x, (1-p)y, z)$. Depolarising: $(1-p)(x, y, z)$. Damping: $(\\sqrt{1-p}\\,x, \\sqrt{1-p}\\,y, 1 - (1-p)(1-z))$. Each is linear, so the ball turns into an ellipsoid, and damping also moves its middle."],
+    ["Mixed on the way, pure at the end", "Damping starts and ends with a pure state. From the state 1 the arrow goes straight up through the centre: there it is as likely to have decayed as not, and nobody knows which. So the length of the arrow, or the purity $\\tfrac12(1 + r^2)$, says how much is known of the state, and not how far decoherence has come."],
+    ["T₁ and T₂", "Damping alone has $T_1 = 1/\\Gamma$ and $T_2 = 2T_1$, since the phase fades half as fast as the energy. Dephasing shortens T₂ and leaves T₁ alone: $1/T_2 = 1/2T_1 + 1/T_{\\phi}$. So T₂ can't be longer than $2T_1$. In the ball: damping can't draw it up without squeezing it at least that much, or some states would come out of the ball."],
     ["The single qubits", "Each dot is one qubit with its own luck, and stays pure all along. The average over all of them, ρ, is what the arrow shows, and it is all that a measurement can tell of a qubit whose luck nobody knows. Other stories have the same average. Dephasing could also be a rare sudden flip of the phase, and damping looks different if the light that comes out is measured in another way. So the dots are one way to tell it, and the arrow is what they have in common."],
     ["Why this isn't always random", "The dots make decoherence look like ignorance. It can also come from entanglement: the surroundings take a record of the qubit, and nothing random happens to the two together. The qubit by itself then has the same ρ, and the same arrow."],
-    ["Colours and names", "The colour is the phase between 0 and 1: pink along +x, gold along +y, green along −x and blue along −y. It pales towards the axis, where there is no phase left. x comes towards you and y goes to the right at first. |0⟩ is |↑z⟩ and |1⟩ is |↓z⟩."],
+    ["Colours and names", "The colour is the phase between 0 and 1: pink along +x, gold along +y, green along −x and blue along −y. It pales towards the axis, where there is no phase left. $x$ comes towards you and $y$ goes to the right at first. $|0\\rangle$ is $|\\uparrow z\\rangle$ and $|1\\rangle$ is $|\\downarrow z\\rangle$."],
     ["Next to the other labs", "Qubits decohering follows one state of up to 40 qubits, as a Wigner function on the ball. Bloch sphere has a single qubit driven by pulses. Here all states of one qubit are in the picture at once."],
-    ["How it is worked out", "The library solves the master equation for four matrices, σx, σy, σz and 1. As noise is linear, they fix what becomes of every state. The dots take 240 steps in a run. For each kind of noise by itself their average is right at every time, but for the luck of so few. Where kinds act together that disturb each other, the steps add an error of less than 0.01."],
+    ["How it is worked out", "The library solves the master equation for four matrices, $\\sigma_x$, $\\sigma_y$, $\\sigma_z$ and 1. As noise is linear, they fix what becomes of every state. The dots take 240 steps in a run. For each kind of noise by itself their average is right at every time, but for the luck of so few. Where kinds act together that disturb each other, the steps add an error of less than 0.01."],
   ],
 });
 
@@ -21804,7 +21804,7 @@ const it_ = define({
           ? "Somebody measured the first qubit and has not told you. Its arrow is gone. The matrix of the second one has not changed at all, so nobody there can tell that it happened."
           : "Somebody measured it and has not told you what came out. The bars stay as they were and every arrow is gone: now it really is in one of these states, and you do not know which."),
       }[event.kind](),
-      figure: [percent(purity), "pure, as Tr ρ²"],
+      figure: [percent(purity), "pure, as $\\mathrm{Tr} \\rho^2$"],
       bar: { value: (purity - 1 / n) / (1 - 1 / n), mark: null },
       key: "The same matrix as a mixture: how much there is of each state, and the amplitudes of that state.",
       rows: [
@@ -21818,11 +21818,11 @@ const it_ = define({
   },
   notes: [
     ["Try this", "Hold the rest still and try to move anything in a pure state. Then let it fade for a while and try again. With three levels, pull all three arrows to the left: the third undoes the other two. With two qubits, take the Bell pair, and see each qubit alone while you pull the long arrow in the corner."],
-    ["What an entry means", "On the diagonal, ρₙₙ is the chance to find the state n. The entry ρₘₙ between two states is ψₘψₙ* for one pure state, and its mean over all the states there may be. The matrix is its own mirror image with every arrow turned upside down, so a pull below the diagonal moves its partner above it. An arrow of ½ would touch the edge of its cell."],
-    ["What a density matrix must be", "Its chances add up to 1, and none of its eigenvalues is negative, since these are chances too: of the states listed under the matrix. The dashed ring in a cell is √(ρₘₘρₙₙ), the longest that arrow could be with these two bars."],
+    ["What an entry means", "On the diagonal, $\\rho_{nn}$ is the chance to find the state $n$. The entry $\\rho_{mn}$ between two states is $\\psi_m\\psi_n^*$ for one pure state, and its mean over all the states there may be. The matrix is its own mirror image with every arrow turned upside down, so a pull below the diagonal moves its partner above it. An arrow of $\\tfrac12$ would touch the edge of its cell."],
+    ["What a density matrix must be", "Its chances add up to 1, and none of its eigenvalues is negative, since these are chances too: of the states listed under the matrix. The dashed ring in a cell is $\\sqrt{\\rho_{mm}\\rho_{nn}}$, the longest that arrow could be with these two bars."],
     ["When the rest gives way", "You get the density matrix nearest to the one you took hold of, by the sum of the squares of all changes, among those with your entry in that place. It is found by Dykstra's method of projections. This is a rule for playing, not something that a laboratory does. A bar is different: it is changed as a filter would do it, which lets one state through more easily than the others."],
-    ["When the rest stays put", "The disc is exact. With R the matrix of the other states and b their entries with m and n, ρₘₙ lies within √(sₘsₙ) of bₘR⁻¹bₙ†, where sₘ = ρₘₘ − bₘR⁻¹bₘ†, which is a Schur complement. For a pure state s is 0."],
-    ["Time", "Different energies turn each arrow at the difference of the two. Phases get lost at the rate γ: for one particle every arrow shrinks as exp(−γt), and for two qubits as exp(−γt) for each qubit that differs between its two states, so the corner of a Bell pair goes twice as fast. Energy leaks from each state to the next one down, or from each qubit by itself. All of it is the Lindblad equation."],
+    ["When the rest stays put", "The disc is exact. With $R$ the matrix of the other states and $b$ their entries with $m$ and $n$, $\\rho_{mn}$ lies within $\\sqrt{s_ms_n}$ of $b_mR^{-1}b_n^{\\dagger}$, where $s_m = \\rho_{mm} - b_mR^{-1}b_m^{\\dagger}$, which is a Schur complement. For a pure state $s$ is 0."],
+    ["Time", "Different energies turn each arrow at the difference of the two. Phases get lost at the rate γ: for one particle every arrow shrinks as $\\exp(-\\gamma t)$, and for two qubits as $\\exp(-\\gamma t)$ for each qubit that differs between its two states, so the corner of a Bell pair goes twice as fast. Energy leaks from each state to the next one down, or from each qubit by itself. All of it is the Lindblad equation."],
     ["One qubit alone", "What there is to know about one of two qubits: the entries of the whole in which the other one is the same on both sides, added up. Point at an entry of a small matrix to see which two make it. Entanglement is the concurrence, which works for mixtures too."],
   ],
 });
@@ -22940,7 +22940,7 @@ const it_ = define({
   },
   notes: [
     ["What is computed", `The lowest ${LEVELS} solutions of the Schrödinger equation for one electron between hard walls, on a grid that fits itself to your box with some 4,200 points inside. Against the exact answers for a square, a circle and half a square, the lowest level is right to 0.1% and all of them to 0.8%. A box with sharp inward corners, or a door only a few points wide, comes out less exact.`],
-    ["What you hear", `The phase of a state turns E/h times a second, so its pitch goes with its energy. Real turns are far too fast to hear. Here 1 meV is ${HERTZ} Hz, some 15 billion times slower, and for a very small box whole octaves less. Energy is counted from the floor, or from the bottom of the deepest dip. Browsers let nothing sound before you have pressed something.`],
+    ["What you hear", `The phase of a state turns $E/h$ times a second, so its pitch goes with its energy. Real turns are far too fast to hear. Here 1 meV is ${HERTZ} Hz, some 15 billion times slower, and for a very small box whole octaves less. Energy is counted from the floor, or from the bottom of the deepest dip. Browsers let nothing sound before you have pressed something.`],
     ["Putting it in one spot", `Pressing inside the box makes a Gaussian, whose chance has fallen to a third at the rim of the circle that shows with Pluck, and works out its overlap with each of the ${LEVELS} states. The square of an overlap is that state's share, and that is how loud its note is and how long its bar on the ladder. Higher states than these are left out, and the figures say how much of the spot is in the ones there are. Let go, it moves by the Schrödinger equation, slowed down.`],
     ["Two states, one pitch", "A box that looks the same turned or flipped often has pairs of states with one energy. Any one state is a pure tone, so by ear they are the same. To tell them apart, the second of a pair sounds here as a triangle wave, and a third as a square one. That is a label and not physics."],
     ["The pitch wheel", `Hold the right arrow key and the box is squeezed one way, by up to ${round(100 * (1 - exp(-WHEEL.most)))}%, and with the left one it is stretched. A shorter way to go is a higher energy, so all levels move, and those that move most along that way move most. Pairs come apart, and close to one another they beat. The states follow the box as if it moved slowly. Their energies come from a mixture of the ${LEVELS + 12} lowest, and are within about 2% of a fresh solution.`],
@@ -23125,8 +23125,8 @@ const it_ = define({
     carry: choice("What particle II carries", [["state", "A quantum state"], ["values", "Both values from the start"]], "state", { look: true }),
     rate: choice("Pairs each second", [[0.3, "One at a time"], [20, "20"], [1000, "1,000"]], 0.3),
     source: choice("The pairs are", [["entangled", "Entangled"], ["classical", "Only close together"]], "entangled"),
-    dx: spread("Spread of the distance, x₂ − x₁"),
-    dp: spread("Spread of the total momentum, p₁ + p₂", { when: entangled }),
+    dx: spread("Spread of the distance, $x_2 - x_1$"),
+    dp: spread("Spread of the total momentum, $p_1 + p_2$", { when: entangled }),
     error: range("Error of each reading", [0, 1, 0.05], 0, { advanced: true, text: (v) => v.toFixed(2), note: "The standard error of every detector, in the units of the picture, for position and momentum alike. The square counts the errors on both sides. The cloud, which is II before it is measured, only has that of the reading on I. With the spreads at 0.25, the two predictions together stop beating a wave function at an error of about 0.5." }),
   },
   presets: {
@@ -23176,7 +23176,7 @@ const it_ = define({
     ["Their objection to themselves", "You can never have both predictions for one pair, because I is measured only once. The authors saw that. If only what is measured counted as real, they answered, then what is real about II would depend on what somebody does to I, far away. “No reasonable definition of reality could be expected to permit this.”"],
     ["What Bohr answered", "In the same year, under the same title: nothing pushes particle II, but the choice made at I decides which predictions about II can be made at all, and so what can be said of it. The words “without in any way disturbing” are not clear, he wrote, and so the conclusion does not follow."],
     ["What Bell added", "Values from the start give all the results here, because the Wigner function of these pairs is nowhere negative and can be read as odds for such values. So this lab cannot decide between the two stories. Other measurements can. With spins, as in the lab “Bell test”, no values from the start give the quantum results, and experiments side with quantum mechanics."],
-    ["What is not as in the paper", "The paper's pairs have exactly x₂ − x₁ = x₀ and p₁ + p₂ = 0. That state cannot be normalised, so here both have a small spread and predictions are nearly certain, not quite. The test with a product of errors is not in the paper either: Margaret Reid gave it in 1989, for laboratories."],
+    ["What is not as in the paper", "The paper's pairs have exactly $x_2 - x_1 = x_0$ and $p_1 + p_2 = 0$. That state cannot be normalised, so here both have a small spread and predictions are nearly certain, not quite. The test with a product of errors is not in the paper either: Margaret Reid gave it in 1989, for laboratories."],
     ["The waves at the top", "For the pure entangled source before a measurement neither particle has a wave function of its own; at the separable endpoint each does. The classical source is a mixture. So each is a grey cloud with some of the waves in it that the pair is a sum of, and each wave has a partner of the same length in the other cloud. With the pure entangled source and perfect detectors, measuring I leaves II with a pure conditional wave function: a spike for a sharp position prediction or a rippling Gaussian for momentum. With noisy readings or a mixed source the picture represents a conditional density matrix instead. Colour is its phase. With “Both values from the start” the two are dots, since there each is somewhere."],
     ["The numbers", "ħ is 1. Results are drawn from the quantum probabilities, and particle II is where the two are when they are measured, with x₀ taken off. The grey cloud is the Wigner function of II, given what is known. The thin lines are two standard errors to each side of what a reading on I tells. The small circle in the corner has the size of the smallest cloud that a wave function can make."],
   ],
@@ -23546,7 +23546,7 @@ const it_ = define({
               ? "At this angle the partner's answer says nothing about the slit, only about the phase between the two paths. Sorted by it, the same dots make fringes in one pile and the opposite fringes in the other."
               : "At this angle the answer says a little about the slit and a little about the phase. The surer the slit, the fainter the fringes.",
       figure: [enough ? `${Math.round(100 * Math.min(Math.max(sorted.value, 0), 1))}%` : "–", `fringe contrast in the sorted dots${enough ? ` ± ${(100 * sorted.error).toFixed(1)}%` : ""}`],
-      key: "V is the fringe contrast and D is how well the answer names the slit. No setting gets past the arc. Ring: computed. Dot: measured.",
+      key: "$V$ is the fringe contrast and $D$ is how well the answer names the slit. No setting gets past the arc. Ring: computed. Dot: measured.",
       rows: [
         ["Contrast in all the dots together", n >= 50 ? `${share(all.value)} ± ${(100 * all.error).toFixed(1)}%` : "too few dots yet"],
         ["Contrast expected when sorted", share(visibility)],
@@ -23559,7 +23559,7 @@ const it_ = define({
   notes: [
     ["The order of things", "The code draws where each signal lands before it looks at the partner's setting, and the partner's answer afterwards, given that place. The results are exactly those of quantum mechanics, so the fringes need no message to the screen."],
     ["The setting", "Light of 810 nm, slits 0.1 mm wide and a screen 1 m away, with ideal detectors. A dot's height in its row means nothing. All three rows share one scale. When you turn the polariser, pairs already measured are dropped, because a partner can only be measured once."],
-    ["Colour and entanglement", "A sorted dot's colour is the phase between the two paths that the answer picks out, faded towards grey as V falls. Entanglement is the concurrence of the pair, its coherence between the two paths. At 0% only the record of the path is left."],
+    ["Colour and entanglement", "A sorted dot's colour is the phase between the two paths that the answer picks out, faded towards grey as $V$ falls. Entanglement is the concurrence of the pair, its coherence between the two paths. At 0% only the record of the path is left."],
   ],
 });
 
@@ -24024,12 +24024,12 @@ const it_ = define({
     strength: range("How hard it is watched", RANGE.concat(0.01), 0.3, { log: true, text: (v) => `heats by ${quanta(v)} quanta a turn` }),
     efficiency: range("Light that reaches the detector", [2, 100, 1], 60, { text: (v) => `${Math.round(v)}%` }),
     heat: range("Heating from elsewhere", [0, 3, 0.01], 0.3, { text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "none") }),
-    gain: range("How hard it is steered", [0.05, 2, 0.05], 0.3, { text: (v) => `${v.toFixed(2)} ω`, off: (p) => p.steer !== "loop" }),
+    gain: range("How hard it is steered", [0.05, 2, 0.05], 0.3, { text: (v) => `$${v.toFixed(2)}\\,\\omega$`, off: (p) => p.steer !== "loop" }),
     below: choice("Under the picture", [["record", "The record"], ["best", "The best strength"]], "record", { look: true }),
     view: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
     warmth: range("Quanta at the start", [1, 20, 1], 7, { advanced: true, whole: true, when: (p) => p.start === "warm" }),
     alpha: range("Distance between the two places", [1, 2.4, 0.1], 2.2, { advanced: true, text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀`, when: (p) => p.start === "cat" }),
-    quanta: range("Quanta, n", [1, 10, 1], 5, { advanced: true, whole: true, when: (p) => p.start === "fock" }),
+    quanta: range("Quanta, $n$", [1, 10, 1], 5, { advanced: true, whole: true, when: (p) => p.start === "fock" }),
     wait: range("Turns before the steering starts", [0, 12, 1], 4, { advanced: true, whole: true, when: (p) => p.steer === "loop", note: "It has to be found before it can be steered." }),
     detail: choice("Points across the map", [80, 160, 240].map((n) => [n, String(n)]), 160, { advanced: true, whole: true, note: "Only the picture depends on it." }),
   },
@@ -24083,27 +24083,27 @@ const it_ = define({
     const near = Math.abs(Math.log(params.strength / at)) < 0.2;
     return {
       story: story(frame, params, count < 0.6 * STEPS),
-      figure: [energy.toFixed(energy < 9.95 ? 2 : 1), "ħω of energy. The least there is is ½"],
+      figure: [energy.toFixed(energy < 9.95 ? 2 : 1), "$\\hbar\\omega$ of energy. The least there is is $\\tfrac12$"],
       key: params.below === "best"
         ? "Energy that steering settles at, against how hard the atom is watched, both on log scales. The dot is where you are. Dashed: if the push were as hard as it takes."
         : `Dots: what the detector said, one number each 1/${STEPS} of a turn, off by ${noise.toFixed(1)} x₀. Line: where the atom is by all of them so far, with the band it is known to.`,
       rows: [
-        ["Steered, it settles on average at", `${settles.toFixed(2)} ħω`],
-        ["The best strength for that", near ? "about this one" : `${quanta(at)} quanta a turn, for ${settled(params, at).toFixed(2)} ħω`],
-        ["The least a harder push could reach", `${floor.toFixed(2)} ħω`],
+        ["Steered, it settles on average at", `$${settles.toFixed(2)}\\,\\hbar\\omega$`],
+        ["The best strength for that", near ? "about this one" : `${quanta(at)} quanta a turn, for $${settled(params, at).toFixed(2)}\\,\\hbar\\omega$`],
+        ["The least a harder push could reach", `$${floor.toFixed(2)}\\,\\hbar\\omega$`],
         ["Its place is known to", `±${where.toFixed(2)} x₀`],
-        ["Purity, Tr ρ²", pure.toFixed(2)],
+        ["Purity, $\\mathrm{Tr} \\rho^2$", pure.toFixed(2)],
         ["Lowest point of the map", lowest < -5e-3 ? signed(lowest, 2) : "nowhere negative"],
       ],
     };
   },
   notes: [
-    ["The model", "A harmonic oscillator whose position is watched all the time, as light scattered by a trapped atom, ion or glass bead does. The state follows dρ = −(i/ħ)[H, ρ]dt + 𝓓[L]ρ dt + √η (Lρ + ρL† − ⟨L + L†⟩ρ)dW, with L = √k x and efficiency η, and the record is x with white noise of density 1/(4ηk). The looking kicks the momentum by ħ²k a unit of time, or πk quanta a turn with k in ω/x₀². Heating from elsewhere kicks it in the same way, and leaves no record."],
+    ["The model", "A harmonic oscillator whose position is watched all the time, as light scattered by a trapped atom, ion or glass bead does. The state follows $d\\rho = -(i/\\hbar)[H, \\rho]\\,dt + \\mathcal{D}[L]\\rho\\,dt + \\sqrt{\\eta} (L\\rho + \\rho L^{\\dagger} - \\langle L + L^{\\dagger}\\rangle\\rho)\\,dW$, with $L = \\sqrt{k}\\,x$ and efficiency $\\eta$, and the record is $x$ with white noise of density $1/(4\\eta k)$. The looking kicks the momentum by $\\hbar^2k$ a unit of time, or $\\pi k$ quanta a turn with $k$ in $\\omega/x_0^2$. Heating from elsewhere kicks it in the same way, and leaves no record."],
     ["Whose state it is", "The hill is what the record lets one say about the atom, and not a cloud of atoms. Someone without the record would have to go on with a wide hill. Averaged over many runs the hills add up to that one, as the tests of the library check."],
-    ["The steering", "The push is −g p − s x at the estimated place, with s = g²/(√(4ω² + g²) + 2ω) for damping g. For a push that costs as its square this is the best there is. It acts at once. In a laboratory it comes late, which is not in here."],
-    ["The best strength", "The energy that it settles at is a closed form. With all the light caught and no other heating, the weakest look is the best and leads to ½ħω, though slowly. Heating from elsewhere has to be outrun, and that is what makes a best strength. Experiments with a levitated glass bead have come down to about half a quantum above the ground state this way (Magrini and others, Nature 595, 373, 2021)."],
+    ["The steering", "The push is $-g p - s x$ at the estimated place, with $s = g^2/(\\sqrt{4\\omega^2 + g^2} + 2\\omega)$ for damping $g$. For a push that costs as its square this is the best there is. It acts at once. In a laboratory it comes late, which is not in here."],
+    ["The best strength", "The energy that it settles at is a closed form. With all the light caught and no other heating, the weakest look is the best and leads to $\\tfrac12\\hbar\\omega$, though slowly. Heating from elsewhere has to be outrun, and that is what makes a best strength. Experiments with a levitated glass bead have come down to about half a quantum above the ground state this way (Magrini and others, Nature 595, 373, 2021)."],
     ["How it is worked out", `Each turn has ${STEPS} steps with one number from the detector in each. A round hill stays one, and its middle and widths follow exactly by a Kalman filter. A cat or an exact number goes by its density matrix in ${LEVELS} number states until it is a round hill to within 0.3% in its purity, usually after a turn or two.`],
-    ["The picture", "Height is πħW, so 1 is a pure round hill. The dots on the floor are the last turn and a half of its middle. The picture closes in as the swing gets smaller: floor lines stay 2 x₀ apart, with x₀ = √(ħ/mω)."],
+    ["The picture", "Height is $\\pi\\hbar W$, so 1 is a pure round hill. The dots on the floor are the last turn and a half of its middle. The picture closes in as the swing gets smaller: floor lines stay 2 x₀ apart, with $x_0 = \\sqrt{\\hbar/m\\omega}$."],
   ],
 });
 
@@ -27874,7 +27874,7 @@ const far = (p) => (pulsed(p) ? 3.2 : 200); // of a gap between two pulses, or o
 const turned = (v) => `${signed(v, 2)} rad`;
 /** As many pulses as a change of a setting can go over again in a few seconds: a mixture that moves takes the longest. */
 const many = (p) => (moving(p) && (p.preparation === "mixed" || p.efficiency < 1) && p.count > 40 ? 3000 : 10000);
-const each = (p) => (pulsed(p) ? "τ to the next pulse" : "T of the run");
+const each = (p) => (pulsed(p) ? "τ to the next pulse" : "$T$ of the run");
 
 const it_ = define({
   name: "quantum-measurement",
@@ -27890,8 +27890,8 @@ const it_ = define({
   params: {
     runMode: choice("Measure", [["pulses", "One pulse at a time"], ["continuous", "Continuously"]], "pulses"),
     // what a hand turns most stands above the groups
-    phase: range((p) => (tuned(p) ? "Strength by hand, not used now" : "Strength of a pulse, φ = λt"), [0.001, 1.6, 0.001], PLAIN.phase, { log: true, when: pulsed, text: short, limits: (p) => [0.001, strongest(p)], off: tuned }),
-    rate: range("Strength of the whole run, κT", [0.001, 100, 0.001], PLAIN.rate, { log: true, when: flowing, text: short }),
+    phase: range((p) => (tuned(p) ? "Strength by hand, not used now" : "Strength of a pulse, $\\phi = \\lambda t$"), [0.001, 1.6, 0.001], PLAIN.phase, { log: true, when: pulsed, text: short, limits: (p) => [0.001, strongest(p)], off: tuned }),
+    rate: range("Strength of the whole run, $\\kappa T$", [0.001, 100, 0.001], PLAIN.rate, { log: true, when: flowing, text: short }),
     pulses: range("Shared out over", [4, 10000, 1], PLAIN.pulses, { log: true, whole: true, when: flowing, limits: (p) => [4, many(p)], text: (v) => `${v} pulses` }),
     applies: choice("A changed setting counts", [["replay", "For all pulses again"], ["next", "From the next pulse"]], PLAIN.applies),
 
@@ -27900,38 +27900,38 @@ const it_ = define({
       group: "atoms", brings: (v) => ({ tilt: v === "cat" ? 40 : 90, relative: 0 }),
     }),
     mixed: range("Share of the fully mixed state", [0, 100, 5], PLAIN.mixed, { group: "atoms", when: (p) => p.preparation === "mixed", text: (v) => (v === 100 ? "100%, every split alike" : `${v}%, the rest coherent`) }),
-    left: range("On the left", [0, 100, 1], PLAIN.left, { group: "atoms", whole: true, limits: (p) => [0, p.count], when: (p) => p.preparation === "number", text: (v, p) => `${v}, so Jz = ${signed(v - p.count / 2, p.count % 2)}` }),
+    left: range("On the left", [0, 100, 1], PLAIN.left, { group: "atoms", whole: true, limits: (p) => [0, p.count], when: (p) => p.preparation === "number", text: (v, p) => `${v}, so $J_z$ = ${signed(v - p.count / 2, p.count % 2)}` }),
     tilt: range((p) => (p.preparation === "cat" ? "Polar angle, θ and 180° − θ" : "Polar angle θ"), [0, 180, 5], PLAIN.tilt, { group: "atoms", text: degrees, when: aimed }),
     azimuth: range("Phase between the wells", [-180, 180, 5], PLAIN.azimuth, { group: "atoms", text: degrees, when: aimed }),
     relative: range("Phase of the superposition", [0, 360, 15], PLAIN.relative, { group: "atoms", text: degrees, when: (p) => ["noon", "cat"].includes(p.preparation) }),
 
     motion: choice("Left to themselves, the atoms", [["off", "Stay as they are"], ["on", "Tunnel and repel"]], PLAIN.motion, { group: "move" }),
     tunnel: range((p) => `Tunnelling Ω, times ${each(p)}`, [-200, 200, 0.05], PLAIN.tunnel, { group: "move", when: moving, limits: (p) => [-far(p), far(p)], text: turned }),
-    repulsion: range((p) => `Repulsion Nχ, times ${each(p)}`, [-200, 200, 0.05], PLAIN.repulsion, { group: "move", when: moving, limits: (p) => [-far(p), far(p)], text: turned }),
+    repulsion: range((p) => `Repulsion $N\\chi$, times ${each(p)}`, [-200, 200, 0.05], PLAIN.repulsion, { group: "move", when: moving, limits: (p) => [-far(p), far(p)], text: turned }),
     course: choice("Over the run", [["held", "Both are held"], ["ramp", "They change evenly"]], PLAIN.course, { group: "move", when: moving }),
     tunnelEnd: range("Tunnelling at the end", [-200, 200, 0.05], PLAIN.tunnelEnd, { group: "move", when: ramped, limits: (p) => [-far(p), far(p)], text: turned }),
     repulsionEnd: range("Repulsion at the end", [-200, 200, 0.05], PLAIN.repulsionEnd, { group: "move", when: ramped, limits: (p) => [-far(p), far(p)], text: turned }),
 
     probe: choice("Each pulse starts as", [["coherent", "Coherent"], ["squeezed", "Squeezed"], ["cat", "Cat"], ["fock", "Fock"]], PLAIN.probe, { group: "light" }),
-    amplitude: range("Amplitude α", [0, 6, 0.1], PLAIN.amplitude, { group: "light", when: (p) => p.probe !== "fock", limits: (p) => [p.probe === "cat" ? 0.4 : 0, 6], text: (v) => `${v.toFixed(1)}, α² = ${(v * v).toFixed(1)}` }),
+    amplitude: range("Amplitude α", [0, 6, 0.1], PLAIN.amplitude, { group: "light", when: (p) => p.probe !== "fock", limits: (p) => [p.probe === "cat" ? 0.4 : 0, 6], text: (v) => `${v.toFixed(1)}, $\\alpha^2 = ${(v * v).toFixed(1)}$` }),
     photons: range("Photons", [0, 20, 1], PLAIN.photons, { group: "light", whole: true, when: (p) => p.probe === "fock" }),
-    squeeze: range("Squeezing r", [-1.2, 1.2, 0.05], PLAIN.squeeze, { group: "light", when: (p) => p.probe === "squeezed", text: (v) => `${signed(v, 2)}, ${Math.abs(v) < 0.02 ? "none" : v > 0 ? "x sharper" : "y sharper"}` }),
-    sign: choice("Its two halves", [["even", "|α⟩ + |−α⟩"], ["odd", "|α⟩ − |−α⟩"], ["split", "|α⟩ + i|−α⟩"]], PLAIN.sign, { group: "light", when: (p) => p.probe === "cat" }),
+    squeeze: range("Squeezing $r$", [-1.2, 1.2, 0.05], PLAIN.squeeze, { group: "light", when: (p) => p.probe === "squeezed", text: (v) => `${signed(v, 2)}, ${Math.abs(v) < 0.02 ? "none" : v > 0 ? "$x$ sharper" : "$y$ sharper"}` }),
+    sign: choice("Its two halves", [["even", "$|\\alpha\\rangle + |-\\alpha\\rangle$"], ["odd", "$|\\alpha\\rangle - |-\\alpha\\rangle$"], ["split", "$|\\alpha\\rangle + i|-\\alpha\\rangle$"]], PLAIN.sign, { group: "light", when: (p) => p.probe === "cat" }),
 
-    coupling: choice("Entangle by", [["phase", "H = −λ Jz b†b, phase shift"], ["push", "H = −λ Jz x, push"], ["across", "H = −λ Jx b†b, phase shift by Jx"], ["swap", "H = λ (J₊b + J₋b†), exchange"]], PLAIN.coupling, { group: "meet", when: pulsed }),
-    interaction: choice("Entangle by", [["phase", "H = −λ Jz b†b, phase shift"], ["push", "H = −λ Jz x, push"], ["across", "H = −λ Jx b†b, phase shift by Jx"]], PLAIN.interaction, { group: "meet", when: flowing }),
+    coupling: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by Jx"], ["swap", "$H = \\lambda (J_+b + J_-b^{\\dagger})$, exchange"]], PLAIN.coupling, { group: "meet", when: pulsed }),
+    interaction: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by Jx"]], PLAIN.interaction, { group: "meet", when: flowing }),
     shift: choice("Mean light shift of the atoms", [["cancel", "Taken out"], ["keep", "Left in"]], PLAIN.shift, { group: "meet" }),
 
     detector: choice("Read", [["quadrature", "A quadrature"], ["count", "The photon number"]], PLAIN.detector, { group: "read", when: pulsed }),
-    angle: range("Quadrature x cos ϑ + y sin ϑ, at ϑ =", [0, 180, 5], PLAIN.angle, { group: "read", when: homodyne, off: (p) => pulsed(p) && tuned(p), text: (v) => (v === 90 ? "90°, y" : v === 0 ? "0°, x" : degrees(v)) }),
+    angle: range("Quadrature $x \\cos \\theta + y \\sin \\theta$, at $\\theta =$", [0, 180, 5], PLAIN.angle, { group: "read", when: homodyne, off: (p) => pulsed(p) && tuned(p), text: (v) => (v === 90 ? "90°, $y$" : v === 0 ? "0°, $x$" : degrees(v)) }),
     tune: choice("Strength and angle of each pulse", [["hand", "As set"], ["best", "The most telling"]], PLAIN.tune, { group: "read", when: (p) => pulsed(p) && p.coupling !== "swap" && p.detector === "quadrature" }),
     sending: choice("Send", [["single", "A pulse at each press"], ["train", "One after the other"]], PLAIN.sending, { group: "read", when: pulsed }),
     train: range("Pulses in a run, at most", [5, 200, 1], PLAIN.train, { group: "read", whole: true, when: pulsed }),
     flight: choice("Show a pulse", [["shown", "On its way through"], ["instant", "Instantly"]], PLAIN.flight, { group: "read", when: pulsed }),
-    efficiency: range("Light that is detected, η", [0.05, 1, 0.05], PLAIN.efficiency, { group: "read", when: flowing, text: (v) => `${Math.round(100 * v)}%` }),
+    efficiency: range("Light that is detected, $\\eta$", [0.05, 1, 0.05], PLAIN.efficiency, { group: "read", when: flowing, text: (v) => `${Math.round(100 * v)}%` }),
 
     panel: choice("Lower chart", [["course", "Pulse after pulse"], ["estimate", "From reading to estimate"], ["widths", "Widths and correlation"], ["tells", "What the next pulse tells"]], PLAIN.panel, { group: "plots", look: true, when: pulsed }),
-    gap: choice("Error of the estimate, Δ(J − Jₑₛₜ)", [["hidden", "Hidden"], ["shown", "Shown"]], PLAIN.gap, { group: "plots", look: true, when: (p) => pulsed(p) && p.panel === "widths" }),
+    gap: choice("Error of the estimate, $\\Delta(J - J_\\mathrm{est})$", [["hidden", "Hidden"], ["shown", "Shown"]], PLAIN.gap, { group: "plots", look: true, when: (p) => pulsed(p) && p.panel === "widths" }),
     atomsAs: choice("Show the atoms by", [["ball", "Wigner function"], ["dicke", "Dicke states"]], PLAIN.atomsAs, { group: "plots", look: true }),
     axes: choice("Axis limits", [["auto", "Follow the data"], ["fixed", "Fixed"]], PLAIN.axes, { group: "plots", look: true }),
     jLow: range("Spin from", [-50, 50, 0.5], -20, { group: "plots", look: true, when: fixed, exact: true, limits: (p) => [-p.count / 2, p.count / 2], text: (v) => signed(v, 1) }),
@@ -27989,28 +27989,28 @@ const it_ = define({
   ],
   tell,
   notes: [
-    ["The atoms", "N atoms share two wells, so they are one spin of length N/2. Its top is all of them on the left and its bottom all on the right: Jz = (n_L − n_R)/2. Its equator has them evenly split, and the angle there is the phase between the wells. Unless Motion is switched on, nothing happens to the atoms between pulses. Mixed atoms start in any split with the same chance and with no phase between the splits, in whole or for a share.", "measurement/#the-atoms-and-the-light"],
-    ["One reading is one operator", "After a reading of y the state is K ψ, made a state again, with K = ⟨y|U|light⟩. This is a Kraus operator. With the three couplings that leave what they read alone, K only multiplies the amplitude of each m by one number, ⟨y|u_m⟩, where |u_m⟩ is the light once atoms at m have met it. An exchange evolves both together first, and then K moves atoms as well.", "measurement/#one-reading"],
-    ["From a reading to an estimate", "Atoms at m turn the light by φm, so for coherent light the mean of y is √2 α sin(φm). While φm is small the sine is a straight line, and y = √2 αφ·m turns round to Jₑₛₜ = y/(√2 αφ). The noise of the light, 1/2 in y, makes this estimate uncertain by 1/(2αφ). The lower chart “From reading to estimate” shows each step.", "measurement/#from-a-reading-to-an-estimate"],
-    ["When the phase wraps", "The straight line first bends away from the sine, and Jₑₛₜ comes out too small by about φ²m³/6. Up to a quarter turn, |φm| < 90°, the sine can still be inverted. Beyond that it comes down again: m and π/φ − m have the same mean reading, so one y fits several m and no formula can tell them apart. The rings on the map mark them all, faint where there are no atoms. All splits are on the safe side if φN < π. The state itself stays right either way, since it does not go by the estimate, and can be left in several places at once.", "measurement/#where-the-phase-wraps"],
-    ["Why repeated readings say less and less", "An estimate Jₑₛₜ is Jz plus the noise of the light, so the variances add: Var Jₑₛₜ = Var Jz + 1/(4α²φ²). Each reading narrows P(Jz), but the light's part is the same every time. With weak pulses it is by far the larger, so the width of p(Jₑₛₜ) hardly changes. In general it shrinks to the light's part and no further. What does fall is the correlation r of Jₑₛₜ with Jz, where r² = Var Jz / Var Jₑₛₜ. For Gaussian shapes a reading moves ⟨Jz⟩ by the share r² of the way to Jₑₛₜ and takes the share r² off the variance. Near a Fock state r is close to zero: the readings are the light's noise and the atoms stay where they are.", "measurement/#why-repeated-readings-say-less-and-less"],
-    ["The error of an estimate", "Var(Jz − Jₑₛₜ) = Var Jz + Var Jₑₛₜ − 2r √(Var Jz Var Jₑₛₜ). While the mean reading is a straight line, the error is the light's noise and nothing else, so this is σ² = 1/(4α²φ²) = (1 − r²) Var Jₑₛₜ. A correlation of 1 means that the estimates are spread by the atoms alone, and one of 0 that they are spread by the light alone. Under Plots, the widths can show it. If it is larger than the light's own noise, the phase has begun to fold.", "measurement/#the-error-of-an-estimate-and-its-correlation"],
+    ["The atoms", "$N$ atoms share two wells, so they are one spin of length $N/2$. Its top is all of them on the left and its bottom all on the right: $J_z = (n_L - n_R)/2$. Its equator has them evenly split, and the angle there is the phase between the wells. Unless Motion is switched on, nothing happens to the atoms between pulses. Mixed atoms start in any split with the same chance and with no phase between the splits, in whole or for a share.", "measurement/#the-atoms-and-the-light"],
+    ["One reading is one operator", "After a reading of $y$ the state is $K\\psi$, made a state again, with $K = \\langle y|U|\\mathrm{light}\\rangle$. This is a Kraus operator. With the three couplings that leave what they read alone, $K$ only multiplies the amplitude of each $m$ by one number, $\\langle y|u_m\\rangle$, where $|u_m\\rangle$ is the light once atoms at $m$ have met it. An exchange evolves both together first, and then $K$ moves atoms as well.", "measurement/#one-reading"],
+    ["From a reading to an estimate", "Atoms at $m$ turn the light by $\\phi_m$, so for coherent light the mean of $y$ is $\\sqrt{2}\\,\\alpha \\sin(\\phi_m)$. While $\\phi_m$ is small the sine is a straight line, and $y = \\sqrt{2}\\,\\alpha\\phi\\,m$ turns round to $J_\\mathrm{est} = y/(\\sqrt{2}\\,\\alpha\\phi)$. The noise of the light, $1/2$ in $y$, makes this estimate uncertain by $1/(2\\alpha\\phi)$. The lower chart “From reading to estimate” shows each step.", "measurement/#from-a-reading-to-an-estimate"],
+    ["When the phase wraps", "The straight line first bends away from the sine, and $J_\\mathrm{est}$ comes out too small by about $\\phi^2m^3/6$. Up to a quarter turn, $|\\phi_m| < 90$°, the sine can still be inverted. Beyond that it comes down again: $m$ and $\\pi/\\phi - m$ have the same mean reading, so one $y$ fits several $m$ and no formula can tell them apart. The rings on the map mark them all, faint where there are no atoms. All splits are on the safe side if $\\phi N < \\pi$. The state itself stays right either way, since it does not go by the estimate, and can be left in several places at once.", "measurement/#where-the-phase-wraps"],
+    ["Why repeated readings say less and less", "An estimate $J_\\mathrm{est}$ is $J_z$ plus the noise of the light, so the variances add: $\\mathrm{Var}\\,J_\\mathrm{est} = \\mathrm{Var}\\,J_z + 1/(4\\alpha^2\\phi^2)$. Each reading narrows $P(J_z)$, but the light's part is the same every time. With weak pulses it is by far the larger, so the width of $p(J_\\mathrm{est})$ hardly changes. In general it shrinks to the light's part and no further. What does fall is the correlation $r$ of $J_\\mathrm{est}$ with $J_z$, where $r^2 = \\mathrm{Var}\\,J_z / \\mathrm{Var}\\,J_\\mathrm{est}$. For Gaussian shapes a reading moves $\\langle J_z\\rangle$ by the share $r^2$ of the way to $J_\\mathrm{est}$ and takes the share $r^2$ off the variance. Near a Fock state $r$ is close to zero: the readings are the light's noise and the atoms stay where they are.", "measurement/#why-repeated-readings-say-less-and-less"],
+    ["The error of an estimate", "$\\mathrm{Var}(J_z - J_\\mathrm{est}) = \\mathrm{Var}\\,J_z + \\mathrm{Var}\\,J_\\mathrm{est} - 2r \\sqrt{\\mathrm{Var}\\,J_z\\,\\mathrm{Var}\\,J_\\mathrm{est}}$. While the mean reading is a straight line, the error is the light's noise and nothing else, so this is $\\sigma^2 = 1/(4\\alpha^2\\phi^2) = (1 - r^2)\\,\\mathrm{Var}\\,J_\\mathrm{est}$. A correlation of 1 means that the estimates are spread by the atoms alone, and one of 0 that they are spread by the light alone. Under Plots, the widths can show it. If it is larger than the light's own noise, the phase has begun to fold.", "measurement/#the-error-of-an-estimate-and-its-correlation"],
     ["The next pulse, before it is sent", "Let a changed setting count from the next pulse, and turn any knob of the light, the coupling or the detector. The picture then shows the pulse that comes next: how it would be entangled with the atoms, what it could read, and with rings and dashed lines how wide its estimates and how strong its correlation would be. Nothing has been read yet. The chart “What the next pulse tells” shows the same for all strengths and all angles.", "measurement/#the-next-pulse-before-it-is-sent"],
-    ["The fastest way to a Fock state", "A reading tells −½ log₂(1 − r²) bits if all is Gaussian. To learn as much from every pulse r has to stay high, so the strength goes up as the atoms get narrower: φ ∝ 1/ΔJz, read across the way that the light points now. Then each pulse divides the spread by about the same number. No pulse of coherent light tells more than ½ log₂(1 + 4α²) bits. From a hundred mixed atoms it takes about 5 such pulses at α = 3, and equal ones have not got there after 200. An exact Fock state needs more than any finite number: two neighbours always stay in doubt by at least the overlap of their light.", "measurement/#the-fastest-way-to-a-fock-state"],
-    ["Dicke states", "The states with a definite Jz = m, so with a definite number of atoms on each side, are the Dicke states |m⟩ of the spin. Under Plots, the density matrix ρₘₘ′ between them can take the place of the ball. Its diagonal is P(Jz). What lies off it is the coherence between two splits, with hue for its phase. A mixture has the diagonal only. The panel then also writes a pure state out as a sum of Dicke states.", "measurement/#the-atoms-and-the-light"],
-    ["Four ways to entangle", "With −λ Jz b†b the light's phase turns by φ times Jz, with φ = λt. The push −λ Jz x moves the light along y instead, by φ times Jz, however strong it is. With Jx in place of Jz the light reads the coherence between the wells. All three leave what they read alone. Two weak readings still differ, by the noise of the light, but atoms that are down to one split stay there. The exchange λ(J₊b + J₋b†) does not: a photon that is taken in moves an atom to the left, and one that is given out moves one to the right.", "measurement/#four-ways-to-entangle"],
-    ["What a push and an exchange are", "A push is what a phase shift does to a bright beam. Seen beside its bright mean α, b†b is α² + √2 α x and a small rest, so −λ Jz b†b is a push by √2 αλ Jz along y, and Jz x is what a force that goes with Jz looks like. An exchange is absorption and emission. With all atoms on the right it is a beam splitter between light and atoms, and at √N φ = π/2 the two have traded places. With all on the left, each photon that comes out makes the next more likely, as at the start of a superradiant flash.", "measurement/#what-the-push-and-the-exchange-are-physically"],
-    ["Before, entangled, measured", "Each ball and each map shows one of the two with the other left out. Entangled, each has lost the fringes that the other could tell apart. A reading of y brings atoms that were pure back to one pure state, and leaves mixed ones purer on average. It leaves the light as |y⟩, which is a line: sharp in y and anywhere in x. A real photodiode takes the light in, and a fresh pulse comes next."],
-    ["The map of readings", "Each column is one split of the atoms, and brightness is the chance to have both that split and that reading. Its shadow to the right is the distribution of readings. The one above is that of Jz, grey before the reading and blue after it. A reading cuts the map along a line, and what lies on the line is what the atoms are left with. The dashed line is what a weak pulse would do, y = ⟨y⟩₀ + slope × Jz, and turns a reading into an estimate of Jz.", "measurement/#one-reading"],
-    ["Mean light shift", "A pulse with a mean of n̄ photons turns the atoms by n̄φ about the axis, whatever is read. Taken out, only what the reading and the noise of the light do is left. The readings are the same either way."],
-    ["Tunnelling and repulsion", "With Motion on, H = χ(n_L² + n_R²)/2 + K(a_L†a_R + a_R†a_L), the Bose–Hubbard model of two modes. For N atoms that is χ Jz² + Ω Jx with Ω = 2K, up to a constant. Tunnelling turns the ball about x. Repulsion turns the phase between the wells faster the more uneven the split is. Both can be ramped over the run, or changed by hand as it goes on if a changed setting counts from the next pulse. Tunnelling changes Jz between readings, so one straight line through all of them is no estimate of it any more. The state, the limit and Kalman's filter follow the motion.", "measurement/#atoms-that-tunnel-and-repel"],
-    ["What purifies the atoms", "Tr ρ² is 1 for a pure state and 1/(N + 1) for the fully mixed one. A reading tells which splits are likely, so on average it makes a mixture purer, and atoms in one split are pure. Pure atoms stay pure while all of the light is detected. Light that is lost takes the phase between the splits with it: d⟨Tr ρ²⟩/dt = 4ηκ Tr(ρ δJ ρ δJ) − (1 − η)κ Σ (m − m′)²|ρ_mm′|². The first part is what is learnt and the second what is lost.", "measurement/#mixed-atoms-become-pure"],
+    ["The fastest way to a Fock state", "A reading tells $-\\tfrac12\\,\\log_2(1 - r^2)$ bits if all is Gaussian. To learn as much from every pulse $r$ has to stay high, so the strength goes up as the atoms get narrower: $\\phi \\propto 1/\\Delta J_z$, read across the way that the light points now. Then each pulse divides the spread by about the same number. No pulse of coherent light tells more than $\\tfrac12\\,\\log_2(1 + 4\\alpha^2)$ bits. From a hundred mixed atoms it takes about 5 such pulses at $\\alpha = 3$, and equal ones have not got there after 200. An exact Fock state needs more than any finite number: two neighbours always stay in doubt by at least the overlap of their light.", "measurement/#the-fastest-way-to-a-fock-state"],
+    ["Dicke states", "The states with a definite $J_z = m$, so with a definite number of atoms on each side, are the Dicke states $|m\\rangle$ of the spin. Under Plots, the density matrix $\\rho_{mm'}$ between them can take the place of the ball. Its diagonal is $P(J_z)$. What lies off it is the coherence between two splits, with hue for its phase. A mixture has the diagonal only. The panel then also writes a pure state out as a sum of Dicke states.", "measurement/#the-atoms-and-the-light"],
+    ["Four ways to entangle", "With $-\\lambda J_z b^{\\dagger}b$ the light's phase turns by φ times $J_z$, with $\\phi = \\lambda t$. The push $-\\lambda J_z x$ moves the light along $y$ instead, by φ times $J_z$, however strong it is. With $J_x$ in place of $J_z$ the light reads the coherence between the wells. All three leave what they read alone. Two weak readings still differ, by the noise of the light, but atoms that are down to one split stay there. The exchange $\\lambda(J_+b + J_-b^{\\dagger})$ does not: a photon that is taken in moves an atom to the left, and one that is given out moves one to the right.", "measurement/#four-ways-to-entangle"],
+    ["What a push and an exchange are", "A push is what a phase shift does to a bright beam. Seen beside its bright mean α, $b^{\\dagger}b$ is $\\alpha^2 + \\sqrt{2}\\,\\alpha x$ and a small rest, so $-\\lambda J_z b^{\\dagger}b$ is a push by $\\sqrt{2}\\,\\alpha\\lambda J_z$ along $y$, and $J_z x$ is what a force that goes with $J_z$ looks like. An exchange is absorption and emission. With all atoms on the right it is a beam splitter between light and atoms, and at $\\sqrt{N}\\,\\phi = \\pi/2$ the two have traded places. With all on the left, each photon that comes out makes the next more likely, as at the start of a superradiant flash.", "measurement/#what-the-push-and-the-exchange-are-physically"],
+    ["Before, entangled, measured", "Each ball and each map shows one of the two with the other left out. Entangled, each has lost the fringes that the other could tell apart. A reading of $y$ brings atoms that were pure back to one pure state, and leaves mixed ones purer on average. It leaves the light as $|y\\rangle$, which is a line: sharp in $y$ and anywhere in $x$. A real photodiode takes the light in, and a fresh pulse comes next."],
+    ["The map of readings", "Each column is one split of the atoms, and brightness is the chance to have both that split and that reading. Its shadow to the right is the distribution of readings. The one above is that of $J_z$, grey before the reading and blue after it. A reading cuts the map along a line, and what lies on the line is what the atoms are left with. The dashed line is what a weak pulse would do, $y = \\langle y\\rangle_0 + \\mathrm{slope} \\times J_z$, and turns a reading into an estimate of $J_z$.", "measurement/#one-reading"],
+    ["Mean light shift", "A pulse with a mean of $\\bar n$ photons turns the atoms by $\\bar n\\phi$ about the axis, whatever is read. Taken out, only what the reading and the noise of the light do is left. The readings are the same either way."],
+    ["Tunnelling and repulsion", "With Motion on, $H = \\chi(n_L^2 + n_R^2)/2 + K(a_L^{\\dagger}a_R + a_R^{\\dagger}a_L)$, the Bose–Hubbard model of two modes. For $N$ atoms that is $\\chi J_z^2 + \\Omega J_x$ with $\\Omega = 2K$, up to a constant. Tunnelling turns the ball about $x$. Repulsion turns the phase between the wells faster the more uneven the split is. Both can be ramped over the run, or changed by hand as it goes on if a changed setting counts from the next pulse. Tunnelling changes $J_z$ between readings, so one straight line through all of them is no estimate of it any more. The state, the limit and Kalman's filter follow the motion.", "measurement/#atoms-that-tunnel-and-repel"],
+    ["What purifies the atoms", "$\\mathrm{Tr} \\rho^2$ is 1 for a pure state and $1/(N + 1)$ for the fully mixed one. A reading tells which splits are likely, so on average it makes a mixture purer, and atoms in one split are pure. Pure atoms stay pure while all of the light is detected. Light that is lost takes the phase between the splits with it: $d\\langle\\mathrm{Tr}\\,\\rho^2\\rangle/dt = 4\\eta\\kappa\\,\\mathrm{Tr}(\\rho \\delta J \\rho \\delta J) - (1 - \\eta)\\kappa\\,\\sum (m - m')^2|\\rho_{mm'}|^2$. The first part is what is learnt and the second what is lost.", "measurement/#mixed-atoms-become-pure"],
     ["The same luck", "A change of a setting goes over the same pulses once more with the same random numbers. So what changes is what the setting does. Or let it count from the next pulse: then what has been read, and the state that it left, stay as they are. Start again draws new ones, and a seed can be set in the advanced part."],
-    ["Continuously", "The strength κT of a whole run is shared out evenly over many pulses. Every pulse is worked out without approximation, and from the same photocurrent dY the lab also works out the continuous limit, dρ = κ𝒟[J]ρ dt + √(ηκ) (Jρ + ρJ − 2⟨J⟩ρ) dW. The thin line is the current of single pulses, dY/dt, and the thick one its mean over a twenty-fifth of the run.", "measurement/#many-weak-pulses"],
-    ["What “the limit” is", "Make the pulses ever weaker and ever more, and leave the strength κT of the whole run as it is. Each pulse then does next to nothing. Only their sum counts, and by the central limit theorem that is Gaussian, so of each reading only the mean and the variance are left. The jumps of the state become a random walk, which is the equation above. The lab draws this limit beside the exact pulses, for the same readings.", "measurement/#many-weak-pulses"],
-    ["Light that is not Gaussian", "Light is Gaussian if its Wigner function is: vacuum, coherent and squeezed light. Then all that a reading can tell is in its mean and its variance. Light with a definite number of photons, or in a cat state, has rings or fringes that go below zero, and dark lines in its readings. A reading near a dark line all but rules out some of the splits. For n photons and a push the shape tells (2n + 1)² times as much as the mean does. The limit goes by the mean alone, so it misses that. Try “Light that is never Gaussian”.", "measurement/#when-the-limit-breaks"],
-    ["Three estimates", "The state gives ⟨Jz⟩ with all that is known. The linear fit takes the slope of the integrated current and knows nothing of how the atoms started: with Y the integral of the current I, it is Y/(2√(ηκ) t). Kalman's filter starts from a Gaussian guess with the right mean and spread, and gets sharper with each reading. The band is its uncertainty. It is the best that can be done if everything is Gaussian, and it does not know that Jz comes in whole steps.", "measurement/#many-weak-pulses"],
-    ["When the limit breaks", "The limit takes two things for granted: that a reading goes up with Jz along a straight line, and that the noise about it is the same Gaussian for each. The chart of one pulse shows both. A strong pulse bends away from the line, since its phase goes round a circle. For coherent light the error over a run stays small while (κT)^{3/2} m³/3 is small against the number of all photons in it, for the largest Jz = m that counts.", "measurement/#when-the-limit-breaks"],
+    ["Continuously", "The strength $\\kappa T$ of a whole run is shared out evenly over many pulses. Every pulse is worked out without approximation, and from the same photocurrent $dY$ the lab also works out the continuous limit, $d\\rho = \\kappa\\mathcal{D}[J]\\rho\\,dt + \\sqrt{\\eta\\kappa} (J\\rho + \\rho J - 2\\langle J\\rangle\\rho)\\,dW$. The thin line is the current of single pulses, $dY/dt$, and the thick one its mean over a twenty-fifth of the run.", "measurement/#many-weak-pulses"],
+    ["What “the limit” is", "Make the pulses ever weaker and ever more, and leave the strength $\\kappa T$ of the whole run as it is. Each pulse then does next to nothing. Only their sum counts, and by the central limit theorem that is Gaussian, so of each reading only the mean and the variance are left. The jumps of the state become a random walk, which is the equation above. The lab draws this limit beside the exact pulses, for the same readings.", "measurement/#many-weak-pulses"],
+    ["Light that is not Gaussian", "Light is Gaussian if its Wigner function is: vacuum, coherent and squeezed light. Then all that a reading can tell is in its mean and its variance. Light with a definite number of photons, or in a cat state, has rings or fringes that go below zero, and dark lines in its readings. A reading near a dark line all but rules out some of the splits. For $n$ photons and a push the shape tells $(2n + 1)^2$ times as much as the mean does. The limit goes by the mean alone, so it misses that. Try “Light that is never Gaussian”.", "measurement/#when-the-limit-breaks"],
+    ["Three estimates", "The state gives $\\langle J_z\\rangle$ with all that is known. The linear fit takes the slope of the integrated current and knows nothing of how the atoms started: with $Y$ the integral of the current $I$, it is $Y/(2\\sqrt{\\eta\\kappa} t)$. Kalman's filter starts from a Gaussian guess with the right mean and spread, and gets sharper with each reading. The band is its uncertainty. It is the best that can be done if everything is Gaussian, and it does not know that $J_z$ comes in whole steps.", "measurement/#many-weak-pulses"],
+    ["When the limit breaks", "The limit takes two things for granted: that a reading goes up with $J_z$ along a straight line, and that the noise about it is the same Gaussian for each. The chart of one pulse shows both. A strong pulse bends away from the line, since its phase goes round a circle. For coherent light the error over a run stays small while $(\\kappa T)^{3/2} m^3/3$ is small against the number of all photons in it, for the largest $J_z = m$ that counts.", "measurement/#when-the-limit-breaks"],
     ["How it is worked out", "The light is a wave along the axis that is read, in steps of 0.05 and with no cutoff in photon number. Only the exchange needs number states, and takes enough of them to leave out less than 10⁻⁹. The checks against other programs and proofs are in the guide.", "measurement/#how-it-is-worked-out"],
   ],
 });
@@ -28086,7 +28086,8 @@ class Run {
 
 function tell(f, given) {
   const p = { ...given, ...f.used };
-  const J = `⟨${spinOf(p)}⟩`;
+  const spin = spinOf(p) === "Jx" ? "J_x" : "J_z";
+  const J = `$\\langle ${spin}\\rangle$`;
   if (f.mode === "continuous") {
     const k = f.k - 1;
     const now = k < 0 ? f.start.mean : f.lines.exact[k];
@@ -28101,10 +28102,10 @@ function tell(f, given) {
         [f.moved ? "Average current" : "Linear fit", k < 0 || !Number.isFinite(f.lines.fit[k]) ? "no signal" : signed(f.lines.fit[k], 2)],
         ["Kalman", k < 0 ? "–" : `${signed(f.lines.kalman[k], 2)} ± ${two(f.lines.kalmanSpread[k])}`],
         ["φ of a pulse", short(f.phase)],
-        [turning ? `Phase at ${spinOf(p)} = ${signed(f.edge, 1)}` : `Push at ${spinOf(p)} = ${signed(f.edge, 1)}`, turning ? degrees((bend * 180) / Math.PI) : two(bend)],
+        [turning ? `Phase at $${spin} = ${signed(f.edge, 1)}$` : `Push at $${spin} = ${signed(f.edge, 1)}$`, turning ? degrees((bend * 180) / Math.PI) : two(bend)],
         ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : "nothing"],
-        ["Light read, η", `${Math.round(100 * f.share)}%`],
-        ...(f.pure ? [] : [["Purity Tr ρ²", f.purity.toFixed(3)]]),
+        ["Light read, $\\eta$", `${Math.round(100 * f.share)}%`],
+        ...(f.pure ? [] : [["Purity $\\mathrm{Tr} \\rho^2$", f.purity.toFixed(3)]]),
         ...(p.atomsAs === "dicke" ? [["In Dicke states", ket(f.dicke[0]) ?? "a mixture"]] : []),
       ],
     };
@@ -28118,7 +28119,7 @@ function tell(f, given) {
       [nondemolition(p) ? `${J} after` : `${J} entangled`, nondemolition(p) ? (last ? `${signed(last.mean, 2)} ± ${two(last.spread)}` : "–") : `${signed(coupled.mean, 2)} ± ${two(coupled.spread)}`],
       ["Pulse resolves", Number.isFinite(f.resolves) ? `±${f.resolves < 9.95 ? two(f.resolves) : Math.round(f.resolves)}` : p.coupling === "swap" ? "–" : "nothing"],
       ...(f.tuned ? [["Strength, angle", `${short(p.phase)}, ${degrees(p.angle)}`]] : []),
-      [plainly(f, p) ? "Jₑₛₜ = y/(√2 αφ)" : "Estimate Jₑₛₜ", last && f.line ? `${signed(f.here.guess, 2)} ± ${two(f.here.noise)}` : "–"],
+      [plainly(f, p) ? "$J_\\mathrm{est} = y/(\\sqrt{2}\\,\\alpha\\phi)$" : "Estimate $J_\\mathrm{est}$", last && f.line ? `${signed(f.here.guess, 2)} ± ${two(f.here.noise)}` : "–"],
       ...(last && f.line && f.curve ? [["Fits the mean of", spread(fitting(f), f.here.guess)]] : []),
       ...(f.moves ? [] : [["Linear fit", f.fits?.length && Number.isFinite(f.fits.at(-1)) ? signed(f.fits.at(-1), 2) : "–"]]),
       ["Correlation", f.line ? two(Math.abs(f.here.correlation)) : "–"],
@@ -28132,7 +28133,7 @@ function tell(f, given) {
 }
 /** Whether an estimate is y/(√2 αφ) and nothing else. */
 const plainly = (f, p) => p.probe === "coherent" && p.coupling !== "push" && p.coupling !== "swap" && p.detector === "quadrature" && p.angle === 90 && !f.here.about;
-/** A pure state as a sum of Dicke states |m⟩, the largest parts first, with the largest one's phase as zero. Null for a mixture. */
+/** A pure state as a sum of Dicke states $|m\\rangle$, the largest parts first, with the largest one's phase as zero. Null for a mixture. */
 function ket({ n, re, im }, parts = 4) {
   let square = 0;
   for (let i = 0; i < re.length; i++) square += re[i] ** 2 + im[i] ** 2;
@@ -28176,7 +28177,7 @@ function said(f, p) {
   const edge = p.phase * Math.min(p.count / 2, Math.abs(before.mean) + 3 * before.spread); // as far round as the light goes for splits that count
   if (f.tuned && last) {
     const how = `Strength ${short(p.phase)}, read at ${degrees(p.angle)}: that tells about ${two(f.bits)} bits, which is the most for this light or not far from it.`;
-    return last.spread < 0.06 ? `${how} One split is left. In whole steps of Jz a pulse need not get stronger without end: it is enough to tell neighbours apart.` : `${how} The atoms went from ±${two(before.spread)} to ±${two(last.spread)}. The narrower they are, the stronger the next pulse has to be.`;
+    return last.spread < 0.06 ? `${how} One split is left. In whole steps of $J_z$ a pulse need not get stronger without end: it is enough to tell neighbours apart.` : `${how} The atoms went from ±${two(before.spread)} to ±${two(last.spread)}. The narrower they are, the stronger the next pulse has to be.`;
   }
   if (!last && before.spread < 0.06) return "The atoms are at one split, a Fock state. The pulse gets one phase for all of them, so it can only confirm where they are.";
   if (!last && f.purity > 0.98 && edge > 1.6) return "The phase has folded over: the light has come back to one place for all the splits that the atoms are at. So light and atoms are not entangled, and no reading of this pulse can tell the splits apart.";
@@ -28187,7 +28188,7 @@ function said(f, p) {
   }
   if (p.panel === "widths") return last.spread < 0.3 ? "The atoms are close to one split. The estimates are as wide as ever, because that is the noise of the light. They have next to nothing to do with the atoms any more, so a reading hardly moves the state." : f.here.correlation ** 2 > 0.3 ? "The reading and the atoms go together closely. So the state moves a good part of the way to what the reading says, and gets as much sharper." : "Most of the width of the estimates is the light's own noise. The reading goes only a little with the atoms, so it moves the state a little and narrows it a little.";
   if (f.moves && f.pulse) return `Between the pulses the atoms ${spinOf(p) === "Jx" ? "repel" : "tunnel"}, so each reading finds another ${spinOf(p)}. The state follows: it moves on by itself, and each reading corrects it. A straight line through all readings would mean nothing here.`;
-  if (f.start < 1 - 1e-9 && last.spread >= 0.06) return `The atoms started as a mixture. Each reading makes some splits unlikely, and what is left is purer: Tr ρ² was ${f.start.toFixed(2)} and is ${f.here.is.purity.toFixed(2)}.`;
+  if (f.start < 1 - 1e-9 && last.spread >= 0.06) return `The atoms started as a mixture. Each reading makes some splits unlikely, and what is left is purer: $\\mathrm{Tr} \\rho^2$ was ${f.start.toFixed(2)} and is ${f.here.is.purity.toFixed(2)}.`;
   if (last.spread < 0.06) return "The atoms are down to one split, a Fock state, and stay there, whatever further pulses read.";
   if (last.spread < 0.75 * before.spread) return "The reading has picked out the part of the ball that agrees with it. The spin along the axis is sharper than before, and its phase round the equator less so.";
   if (f.resolves < 1) return "The atoms were already about as sharp as one pulse can tell, so this reading mostly confirms what was known.";
@@ -28296,7 +28297,7 @@ const nm = (v) => (1e-9 * v) / BOHR;
 const pairs = Object.freeze({
   "he3-he4": {
     first: "he3", second: "he4", between: nm(29), error: nm(3), own: nm(7.512),
-    states: "metastable atoms, spins stretched along the field: F = 3/2, m = 3/2 with J = 1, m = 1", field: "any field",
+    states: "metastable atoms, spins stretched along the field: $F = 3/2$, $m = 3/2$ with $J = 1$, $m = 1$", field: "any field",
     from: "Measured by Kannan and others (arXiv:2408.04279, 2024); helium-4 by Moal and others (Physical Review Letters 96, 023203, 2006)",
   },
   "li6-li7": {
@@ -28336,7 +28337,7 @@ const pairs = Object.freeze({
   },
   "k40-k40": {
     first: "k40", second: "k40", between: 174, tuned: { at: 202.1, width: 7.8, far: 174 },
-    states: "F = 9/2 with m = −9/2 and −7/2", field: "far from the resonance at 202 G",
+    states: "$F = 9/2$ with $m = -9/2$ and −7/2", field: "far from the resonance at 202 G",
     from: "Regal, Greiner and Jin (Physical Review Letters 92, 083201, 2004)",
   },
   "yb173-yb173": {
@@ -28770,10 +28771,10 @@ const TOLD = {
 function rowsOf(frame, p) {
   if (frame.mode === "levels") {
     return [
-      ["Temperature", `${frame.T.toFixed(frame.T < 1 ? 2 : 1)} ħω/k`],
+      ["Temperature", `$${frame.T.toFixed(frame.T < 1 ? 2 : 1)}\\,\\hbar\\omega/k$`],
       ["Bosons in the lowest level", `${frame.below} of ${frame.n}`],
-      ["Bosons' energy", `${frame.bosons.reduce((a, b) => a + b, 0)} ħω, ${frame.heat.toFixed(1)} on average`],
-      ["Fermions' energy", `${frame.fermions.reduce((a, b) => a + b, 0)} ħω, ${(frame.heat + frame.sea).toFixed(1)} on average`],
+      ["Bosons' energy", `$${frame.bosons.reduce((a, b) => a + b, 0)}\\,\\hbar\\omega$, ${frame.heat.toFixed(1)} on average`],
+      ["Fermions' energy", `$${frame.fermions.reduce((a, b) => a + b, 0)}\\,\\hbar\\omega$, ${(frame.heat + frame.sea).toFixed(1)} on average`],
     ];
   }
   const [one, two] = frame.kinds;
@@ -28795,7 +28796,7 @@ function rowsOf(frame, p) {
     ["Between the two, as published", `${error ? bohrs(measured).replace(" a₀", ` ± ${error.toFixed(error < 10 ? 1 : 0)} a₀`) : bohrs(measured)}, ${field}`],
     ["For", states],
     ...(own ? [[`Between two atoms of ${two.name}`, bohrs(p.own)]] : []),
-    ...(close ? [["This scattering length at about", `${at.toFixed(1)} G`]] : []),
+    ...(close ? [["This scattering length at about", `$${at.toFixed(1)}\\,G$`]] : []),
     ["Fermi wave number × scattering length", `${frame.strength.toFixed(2)}, ${trust(frame.strength)}`],
     ...(first === other && p.between < 0 && frame.strength > 0 ? [["Pairs would form below", p.fermions === p.partners ? pairing(frame.strength) : "only known here for as many atoms of each spin"]] : []),
     ["Densest", `${ofTen(Math.max(...frame.now.first) * frame.density * 1e-6)} and ${ofTen(Math.max(...frame.now.second) * frame.density * 1e-6)} per cm³`],
@@ -28855,7 +28856,7 @@ const it_ = define({
   words: [STORY, "Two colours tell the two kinds of atom apart here. They are not phases, as they are in other labs."],
   tell: (frame, p) => ({
     story: TOLD[frame.mode](frame, p),
-    figure: frame.mode === "levels" ? [`${frame.sea} ħω`, "more in the fermions than in the bosons, at every temperature"]
+    figure: frame.mode === "levels" ? [`$${frame.sea}\\,\\hbar\\omega$`, "more in the fermions than in the bosons, at every temperature"]
       : frame.mode === "clouds" ? [frame.kinds[0].energy.toFixed(2), "of the Fermi energy in each fermion. It never falls below 0.75"]
         : frame.gone ? ["–", "no gas at rest exists with this force"] : [percent(frame.share), `of the ${frame.kinds[0].name} is where the ${second(frame)} is`],
     key: frame.mode === "levels" ? "How full each level is on average, worked out exactly for this many atoms."
@@ -28865,7 +28866,7 @@ const it_ = define({
   }),
   notes: [
     ["Two kinds of particle", "Swap two bosons and their wave stays as it is. Swap two fermions and it changes sign, so two of them can never be in the same state. An atom is a fermion if its protons, neutrons and electrons add up to an odd number. That is why two isotopes of one element can differ so much: helium-3 is a fermion and helium-4 a boson. Strontium and ytterbium have isotopes of both kinds."],
-    ["A few atoms", "The trap is a line with levels ħω apart, and the number of atoms is fixed, as it is in a real trap. Fermions on such levels have the same excitations as bosons, one for one: take away the staircase 0, 1, 2 … that they cannot get below, and what is left is a filling that bosons have, with the same odds. So one draw of luck serves both pictures, and the fermions hold n(n − 1)/2 quanta more at every temperature. That is special to a harmonic trap along a line."],
+    ["A few atoms", "The trap is a line with levels $\\hbar\\omega$ apart, and the number of atoms is fixed, as it is in a real trap. Fermions on such levels have the same excitations as bosons, one for one: take away the staircase 0, 1, 2 … that they cannot get below, and what is left is a filling that bosons have, with the same odds. So one draw of luck serves both pictures, and the fermions hold $n(n - 1)/2$ quanta more at every temperature. That is special to a harmonic trap along a line."],
     ["Two clouds", "Both kinds have the same temperature and feel the same potential. The fermions are an ideal gas, which cold fermions of one spin state very nearly are. The bosons are the gas of the lab Bose–Einstein condensation: an ideal thermal cloud, and a condensate held open by its own repulsion. What the two do to each other is left out in this picture. Each image is lit to its own brightest place, and the dashed line is what an ordinary gas of as many atoms would look like."],
     ["Two gases that touch", "This is at absolute zero, where each place is taken as a gas of its own, with the energy of a Fermi sea, the repulsion within the condensate and a mean field between the two (Mølmer, Physical Review Letters 80, 1804, 1998). Both densities follow from the least energy. The theory knows when two gases part or collapse, and the formulas for that are those of Viverit, Pethick and Smith (Physical Review A 61, 053605, 2000)."],
     ["Where it stops being right", "It needs the scattering length to be short against the distance between atoms: the Fermi wave number times the scattering length has to be well below 1. For two spin states the next term is about half that product times the one that is kept. Near a resonance, where the gas is one of the most strongly interacting that there are, it says nothing true, so nothing is drawn there. Pairs of opposite spin, the wave nature of the condensate's edge, a wall between separated gases that costs energy, and any temperature are left out too."],
@@ -29612,14 +29613,14 @@ const it_ = define({
   words:["Paint amplitude or phase on the preparation or momentum plane, with a pointer or with the keys 1 and 2, the arrows and the space bar. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
   tell:f=>({
     figure:[f.score===null?"Near field":percent(f.score),f.score===null?"flight still on the fixed grid":"far-field density agreement"],
-    story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum (m = ħ = 1).",
+    story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum ($m = \\hbar = 1$).",
     rows:[["Flight time",f.t.toFixed(2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
   }),
   notes:[
-    ["Free flight, not circuit QFT","The free operator acts by exp(−i ħ|k|²t/(2m)) on the spatial Fourier transform. At late time |ψ(x,t)|² ≈ (m/(ħt))² |φ(mx/(ħt))|² in two dimensions. Both far-field densities are compared with the d²k measure; agreement is 1 minus their total variation distance."],
+    ["Free flight, not circuit QFT","The free operator acts by $\\exp(-i\\hbar|k|^2t/(2m))$ on the spatial Fourier transform. At late time $|\\psi(x,t)|^2 \\approx (m/(\\hbar t))^2 |\\phi(mx/(\\hbar t))|^2$ in two dimensions. Both far-field densities are compared with the $d^2k$ measure; agreement is 1 minus their total variation distance."],
     ["A portrait hidden in a wave","The 1933 photograph is the chosen momentum probability density. Its square-root amplitude with constant spectral phase is inverse transformed and normalized. The resulting localized central feature has structured complex tails; it is not an ordinary Gaussian. Free evolution reveals the encoded image, not an image-overlay animation."],
     ["Two sampled representations","Before the detector's spacing reaches the source grid spacing, periodic spectral propagation has no time-discretization error. Later the sampled open-space Fresnel integral (source chirp, Fourier transform and output chirp) evaluates the expanding detector directly: no repeated steps or output wrap. Initial boundary/truncation and Nyquist content can spoil accuracy, especially after extreme brush edits; the two edge readouts are diagnostics, not error bounds."],
-    ["Read the images","Independent peak exposure, magnification and the display exponent only change the picture. Phase colour preserves brightness dependence on density, and on the expanded detector it leaves out the factor exp(i m x²/(2ħt)), which turns too fast to draw. Units: m = ħ = 1, p = ħk; each axis gives physical extent, not an identical spatial scale. Portrait: unknown photographer, Polish National Digital Archive 1-E-939, 1933, public domain; see docs/fourier-flight.md."],
+    ["Read the images","Independent peak exposure, magnification and the display exponent only change the picture. Phase colour preserves brightness dependence on density, and on the expanded detector it leaves out the factor $\\exp(imx^2/(2\\hbar t))$, which turns too fast to draw. Units: $m = \\hbar = 1$, $p = \\hbar k$; each axis gives physical extent, not an identical spatial scale. Portrait: unknown photographer, Polish National Digital Archive 1-E-939, 1933, public domain; see docs/fourier-flight.md."],
   ],
 });
 return { default: it_, FLIGHT, prepare, FlightRun };
@@ -29979,7 +29980,7 @@ const it_ = define({
     };
   },
   notes: [
-    ["What is computed", "The wave between the pegs, exactly: two amplitudes for each peg, for a ball coming from either side. A peg lets a wave straight on with amplitude 1/√2 and turns it back with i/√2, unless you change the share that goes straight on. This is called a quantum walk, and labs have built it with light and with atoms."],
+    ["What is computed", "The wave between the pegs, exactly: two amplitudes for each peg, for a ball coming from either side. A peg lets a wave straight on with amplitude $1/\\sqrt{2}$ and turns it back with $i/\\sqrt{2}$, unless you change the share that goes straight on. This is called a quantum walk, and labs have built it with light and with atoms."],
     ["Watching", "At each row, with the chance you set, something records which way the ball went. The code works that out for all balls at once with a density matrix, so nothing about it is a rough average. Whether anybody reads the record makes no difference."],
     ["Colour", "Colour is the phase of the part of the wave that has never been recorded on its way. The rest is grey. The beams are drawn with a width and a wavelength that suit the eye. Only their strength and phase at each peg are computed."],
     ["Spread", "The bell curve spreads as the square root of the number of rows. The quantum walk spreads in step with the number itself, so with more rows it gets ever further ahead."],
@@ -31398,7 +31399,7 @@ const it_ = define({
     side: choice("You are", [["crosses", "Crosses"], ["noughts", "Noughts"]], "crosses", { when: ({ rival }) => rival === "computer" }),
     starts: choice("Who starts", [["turns", "In turns"], ["crosses", "Crosses"], ["noughts", "Noughts"]], "turns"),
     preview: choice("Show what a gate would do", [["on", "Yes"], ["off", "No"]], "on", { look: true, advanced: true, note: "A dashed arrow in the box under the pointer, and in every other that would change." }),
-    names: choice("Names on the balls", [["off", "None"], ["own", "Where the arrow points"], ["all", "Every direction"]], "off", { look: true, note: "|↑z⟩ is up along z and |↓z⟩ down, and so for x and y." }),
+    names: choice("Names on the balls", [["off", "None"], ["own", "Where the arrow points"], ["all", "Every direction"]], "off", { look: true, note: "$|\\uparrow z\\rangle$ is up along $z$ and $|\\downarrow z\\rangle$ down, and so for $x$ and $y$." }),
     straight: choice("Play straight back on the same box", [["no", "Not allowed"], ["yes", "Allowed"]], "no", {
       advanced: true, when: ({ rules }) => rules === "free", note: "Allowed, two players can undo each other for as long as they like, until they agree on a tie.",
     }),
@@ -31464,11 +31465,11 @@ const it_ = define({
     };
   },
   notes: [
-    ["What is quantum mechanics", "All of the state, exactly. These gates take arrows along an axis to arrows along an axis, or entangle them, so nine products of X, Y and Z describe all nine spins (a stabiliser state). A measurement finds up or down by Born's rule, and what is entangled with the box changes at once. For such states a single box is found up with the chance 0, ½ or 1. Boards of several boxes come with smaller ones, such as ¼ for each way that two level boxes can turn out."],
+    ["What is quantum mechanics", "All of the state, exactly. These gates take arrows along an axis to arrows along an axis, or entangle them, so nine products of $X$, $Y$ and $Z$ describe all nine spins (a stabiliser state). A measurement finds up or down by Born's rule, and what is entangled with the box changes at once. For such states a single box is found up with the chance 0, $\\tfrac12$ or 1. Boards of several boxes come with smaller ones, such as $\\tfrac14$ for each way that two level boxes can turn out."],
     ["What is the game's", "That a box is locked once it is measured, that you cannot play straight back, and that a second gate measures by itself. In a laboratory the gates would also slip now and then."],
-    ["Which way an arrow points", "You look at the balls from the front, a little from above. +x (pink) comes towards you and −x (green) goes away, so both look short. +y (gold) points to the right and −y (blue) to the left. The colour is the phase between up and down: none for +x, half a turn for −x, a quarter turn for ±y. Up and down have no phase, and so no colour. An arrow up is written |↑z⟩ and one down |↓z⟩, and along x and y in the same way. You can have those names on the balls."],
+    ["Which way an arrow points", "You look at the balls from the front, a little from above. +x (pink) comes towards you and −x (green) goes away, so both look short. +y (gold) points to the right and −y (blue) to the left. The colour is the phase between up and down: none for +x, half a turn for −x, a quarter turn for ±y. Up and down have no phase, and so no colour. An arrow up is written $|\\uparrow z\\rangle$ and one down $|\\downarrow z\\rangle$, and along $x$ and $y$ in the same way. You can have those names on the balls."],
     ["An arrow that is gone", "An entangled box has no arrow of its own: whichever way you measure it alone, both answers are as likely. The threads show what it shares. With an = the two are sure to be found alike, with a ≠ opposite. A dashed thread means that they are linked in another way, which measuring up or down does not show."],
-    ["Take it back", "Every gate has another that undoes it, for the state never forgets. H undoes H, a quarter turn is undone by the one the other way, and a second CNOT between the same boxes undoes the first. Only a measurement is for good."],
+    ["Take it back", "Every gate has another that undoes it, for the state never forgets. $H$ undoes $H$, a quarter turn is undone by the one the other way, and a second CNOT between the same boxes undoes the first. Only a measurement is for good."],
     ["Quantum or not?", "Set the computer to play as if nothing were quantum: it turns a box to its own mark, locks it with the next move and plays the ordinary game. On the free level that does well. On the level of two gates it loses about four games in five to a player who looks two moves ahead, because a box with one gate on it can be turned over and closed by the other side. An entangled box cannot, for it has no arrow to turn."],
     ["How the computer plays", "With care it goes through every gate that it has and every answer to it, with each collapse weighed by its chance. It goes by the chances if all were measured then, and a little by what is locked. That is good play, not perfect play. It takes a tie if it is not ahead, and measures everything if it is not behind."],
     ["Others like it", "Allan Goff's game puts each mark in two squares, and has a lab here too. Qubit Tic Tac Toe, made at a Qiskit hackathon in Singapore in 2019, already had gates and measurements on nine qubits, which start at zero. The level start, the lock after two gates and the rule against playing straight back were chosen for this lab by letting computers play thousands of games."],
@@ -31552,7 +31553,7 @@ const it_ = define({
     rows: [
       ["Blur of the image", blur ? `${blur.toFixed(2)} mm` : "no image"],
       ["Kept photons that carry the image", `${(100 * genuine).toFixed(genuine > 0 && genuine < 0.1 ? 1 : 0)}%`],
-      ["Δ(x₁ − x₂) · Δ(k₁ + k₂)", product.toFixed(2)],
+      ["$\\Delta(x_1 - x_2) \\cdot \\Delta(k_1 + k_2)$", product.toFixed(2)],
       ["These pairs are", product < 0.995 ? "below 1, so entangled" : product < 1.005 ? "at the limit of 1" : "above 1"],
     ],
   }),
@@ -32769,7 +32770,7 @@ const it_ = define({
   words: [
     STORY,
     "Each mass is in two places at once, so the pair can be in four ways, one for each line in the small picture, and gravity is stronger in the ways where the two are closer. Energy turns the phase of a wave, so the four ways turn at four rates. Once they no longer agree, neither mass has a state of its own: the two are entangled, though they never touched.",
-    "Nobody has done this. The heaviest grain yet sent along two paths at once, of sodium, had 3 × 10⁻²² kg, and the smallest whose pull has been measured is a gold ball of 90 mg. The masses here lie in between, a long way from both.",
+    "Nobody has done this. The heaviest grain yet sent along two paths at once, of sodium, had $3 \\times 10^{-22}$ kg, and the smallest whose pull has been measured is a gold ball of 90 mg. The masses here lie in between, a long way from both.",
   ],
   tell: (f, p) => {
     const by = share(f);
@@ -32810,7 +32811,7 @@ const it_ = define({
         ["Witness", `${signed(f.seen, 2)} ± ${f.error.toFixed(2)}`],
         ["Below 0 by", sigma < -50 ? "over 50 σ" : sigma < -0.05 ? `${(-sigma).toFixed(1)} σ` : "nothing"],
         ["Runs for 5 σ", Number.isFinite(f.needs) && f.needs < 1e12 ? (f.needs < 30 ? "under 30" : f.needs < 1e6 ? count(Number(f.needs.toPrecision(2))) : times(f.needs)) : "never"],
-        ["Best Bell S", f.S.toFixed(2)],
+        ["Best Bell $S$", f.S.toFixed(2)],
         ["Loss", `${short(f.lost)} /s`],
         ["Its limit", `${short(abs(f.rate) / 2)} /s`],
         ["Casimir adds", p.gravity === "none" ? "alone" : by < 0.001 ? "under 0.1%" : by < 1 ? `${(100 * by).toFixed(by < 0.0995 ? 1 : 0)}%` : `${short(by)} times`],
@@ -32818,15 +32819,15 @@ const it_ = define({
     };
   },
   notes: [
-    ["The proposal", "Bose and others, and Marletto and Vedral, put it forward in 2017 (Physical Review Letters 119, 240401 and 240402), after a thought of Feynman's from 1957. A way in which the masses are r apart turns at Gm²/ħr. What entangles is only the sum Φ = φ(near) + φ(far) − 2φ(between), because the rest is a phase of one mass alone. With no loss the concurrence is |sin(Φ/2)|."],
-    ["The numbers", "“The 2017 proposal” has two diamonds of 10⁻¹⁴ kg, 250 µm between a mass's places and 200 µm between the masses, for 2.5 s, in helium of 10⁻¹⁵ Pa and 0.15 K. By gravity alone that gives Φ = 0.31 and 0.16 of the most entanglement. With the rate of hits worked out here the gas just takes it all, but that rate is only good to a factor of a few, so this says that the vacuum is close to the limit and not that the experiment cannot work. “2017 in a better vacuum” has a hundredth of the gas, and there it shows. “There and back” takes four times that mass a little further apart, so that it all happens within seconds. The masses and dials in the small picture are drawn far too large."],
-    ["Losing it", "Every helium atom that hits a mass tells where it is. If each mass keeps a share e^(−γt) of its coherence, the pair is entangled as long as |sin(Φ/2)| > sinh(γt), so γ must be below half the rate of Φ. The rate of hits is worked out for a hard ball, good to a factor of a few. By it, the 10⁻¹⁵ Pa and 0.15 K named in 2017 come out right at that limit, so a real experiment wants better. Heat radiation is not in it."],
-    ["Too close", "Any two bits of matter also attract by the Casimir–Polder force, which falls as 1/r⁷ and entangles as well. For diamonds of any size gravity is ten times stronger only from 157 µm on, and weaker below 107 µm. The formula holds for small balls far apart. A metal plate between the masses can block this force and lets them come closer (van de Kamp and others, Physical Review A 102, 062807)."],
-    ["The map", "Each mass ends in an interferometer with two exits. The map has the chance that both take the upper one, ¼(1 + gc(cos α + cos β) + g² cos α cos β), for a phase α set at A and β at B, up to one and a half turns either way. Here c = cos(Φ/2), and g = e^(−γt) is the coherence that is left. Each dot is a pair whose two phases were set at random and that did take both. Colour is the phase of the amplitude, and it fades with the coherence. One could also think of two screens on which the masses land, but for grains this heavy the fringes there would be some 10⁻¹⁷ m apart after a second."],
+    ["The proposal", "Bose and others, and Marletto and Vedral, put it forward in 2017 (Physical Review Letters 119, 240401 and 240402), after a thought of Feynman's from 1957. A way in which the masses are $r$ apart turns at $Gm^2/\\hbar r$. What entangles is only the sum $\\Phi = \\phi(\\mathrm{near}) + \\phi(\\mathrm{far}) - 2\\phi(\\mathrm{between})$, because the rest is a phase of one mass alone. With no loss the concurrence is $|\\sin(\\Phi/2)|$."],
+    ["The numbers", "“The 2017 proposal” has two diamonds of $10^{-14}$ kg, 250 µm between a mass's places and 200 µm between the masses, for 2.5 s, in helium of $10^{-15}$ Pa and 0.15 K. By gravity alone that gives $\\Phi = 0.31$ and 0.16 of the most entanglement. With the rate of hits worked out here the gas just takes it all, but that rate is only good to a factor of a few, so this says that the vacuum is close to the limit and not that the experiment cannot work. “2017 in a better vacuum” has a hundredth of the gas, and there it shows. “There and back” takes four times that mass a little further apart, so that it all happens within seconds. The masses and dials in the small picture are drawn far too large."],
+    ["Losing it", "Every helium atom that hits a mass tells where it is. If each mass keeps a share $e^{-\\gamma t}$ of its coherence, the pair is entangled as long as $|\\sin(\\Phi/2)| > \\sinh(\\gamma t)$, so γ must be below half the rate of Φ. The rate of hits is worked out for a hard ball, good to a factor of a few. By it, the $10^{-15}$ Pa and 0.15 K named in 2017 come out right at that limit, so a real experiment wants better. Heat radiation is not in it."],
+    ["Too close", "Any two bits of matter also attract by the Casimir–Polder force, which falls as $1/r^7$ and entangles as well. For diamonds of any size gravity is ten times stronger only from 157 µm on, and weaker below 107 µm. The formula holds for small balls far apart. A metal plate between the masses can block this force and lets them come closer (van de Kamp and others, Physical Review A 102, 062807)."],
+    ["The map", "Each mass ends in an interferometer with two exits. The map has the chance that both take the upper one, $\\tfrac14(1 + gc(\\cos \\alpha + \\cos \\beta) + g^2 \\cos \\alpha \\cos \\beta)$, for a phase α set at A and β at B, up to one and a half turns either way. Here $c = \\cos(\\Phi/2)$, and $g = e^{-\\gamma t}$ is the coherence that is left. Each dot is a pair whose two phases were set at random and that did take both. Colour is the phase of the amplitude, and it fades with the coherence. One could also think of two screens on which the masses land, but for grains this heavy the fringes there would be some $10^{-17}$ m apart after a second."],
     ["The arrows", "A's state is a point on a ball, and all that happens here is on its equator, drawn from above, with the phase running anticlockwise. The two thin arrows are A's state if B was found left or right, and the thick one is A with nothing known about B, which is halfway between their tips. Its length is the contrast of A's fringes."],
     ["How it is seen", "Each mass's spin remembers its place. The two spins are measured in three pairs of directions, and 1 − XX − YZ − ZY adds up to less than 0 only for an entangled pair (Chevalier, Paige and Kim, Physical Review A 102, 022428). The map shows XX, and the arrows YZ. Neither proves anything by itself, since the measuring gravity has some of both. It takes them together. The signs are for the masses in line at first. They turn for side by side, and each time the entanglement comes back."],
     ["Where it could work", "The second picture keeps your vacuum, your split and your way of placing the masses, and asks for each mass and distance whether a quantum gravity could be seen: entanglement has to come faster than the gas takes it, and the Casimir attraction must add less than a tenth. Dotted lines give the lossless time, in which gravity alone would entangle them fully if nothing were lost, and the words at the point say how far they get with what is lost. The open ring is where the 2017 proposal has its masses, with a split of its own."],
-    ["What it would show", "The claim: two systems that only touch something classical between them cannot become entangled, so if gravity is what passes between the masses, gravity is not classical. That would rule out both classical gravities offered here. It would not catch a graviton, and all of it is worked out with Newton's 1/r."],
+    ["What it would show", "The claim: two systems that only touch something classical between them cannot become entangled, so if gravity is what passes between the masses, gravity is not classical. That would rule out both classical gravities offered here. It would not catch a graviton, and all of it is worked out with Newton's $1/r$."],
     ["What is disputed", "The argument takes for granted that gravity is a separate go-between, with states of its own, that meets one mass at a time. Hall and Reginatto (2018) have a classical model that breaks the rule. Fragkos, Kopp and Pikovski (2022) say that relativity does not force a go-between on us, and Di Biagio (2025) that quantum field theory itself does not have one in that sense. Trillo and Navascués (2025) find entanglement in the model of Diósi and Penrose, whose gravity is classical. Aziz and Howl (Nature 646, 813, 2025) find some with any classical gravity, once matter is a quantum field. Diósi, and Marletto, Oppenheim, Vedral and Wilson, answered that it is not there or that gravity did not carry it. Even so, Fragkos and colleagues say, it would be the first test of the gravity of something in two places at once."],
     ["The two classical gravities", "“The average pull” is Newton's law with the mean place of the other mass, the simplest form of what is called semiclassical gravity. “It measures and answers” is the model of Kafri, Taylor and Milburn (New Journal of Physics 16, 065020, 2014) with the least noise that it can have. They are two examples and do not stand for every classical theory."],
     ["What is left out", "The masses are balls that stand still in their places, held there from one moment to the next. Splitting them, bringing them together and their fall take no time here. Clocks run alike everywhere, so nothing here is about how gravity acts on time."],
@@ -33032,9 +33033,9 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some (π/4)√N steps for one right place among N, and (π/4)√(N/M) for M of them. No quantum method can do it in far fewer."],
+    ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some $(\\pi/4)\\sqrt{N}$ steps for one right place among $N$, and $(\\pi/4)\\sqrt{N/M}$ for $M$ of them. No quantum method can do it in far fewer."],
     ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns, and in the second half so does everything that differs from the even start, by half a turn each unless the advanced settings say otherwise. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a phase changes no chance, so the curve rests in the first half and moves in the second."],
-    ["Never missing", "With half turns the arrow seldom stops exactly on the right answer. Turned less, by an angle that depends on N and M, it does after a whole number of steps, one more than Grover's at most. For one place of 16 that is 125.7° and 3 steps (Long, Physical Review A 64, 022307, 2001)."],
+    ["Never missing", "With half turns the arrow seldom stops exactly on the right answer. Turned less, by an angle that depends on $N$ and $M$, it does after a whole number of steps, one more than Grover's at most. For one place of 16 that is 125.7° and 3 steps (Long, Physical Review A 64, 022307, 2001)."],
     ["The arrow", "All the right places together make one direction and all the wrong ones the other, so the state is an arrow in a plane. Two mirrors make a turn: each step takes the arrow round by twice the angle it started at. While a mirror is at work the arrow is seen turning about it, from the side."],
   ],
 });
@@ -33533,8 +33534,8 @@ const it_ = define({
     };
   },
   notes: [
-    ["How a shot is made", "The atoms are an ideal gas, and each shot is one draw from its full many-atom state. For helium-3 every plane wave holds one atom or none, and the places follow from the Slater determinant of the full ones. For helium-4 every plane wave has a random amplitude, and atoms fall by the brightness of the sum. The curves are 1 ± exp(−d²/l²), and nothing in the draws knows about them."],
-    ["The length", "Two atoms know of each other over l = ħt/ms, with t the time they fall, m the mass and s the size of the source. Helium-3 is lighter, so its length is 4/3 of that of helium-4. The settings start near those of Jeltes and others, who compared the two isotopes in 2007 (Nature 445, 402): a source 12 µm across that falls 63 cm. Schellekens and others saw the helium-4 bunch, and a condensate not, in 2005 (Science 310, 648)."],
+    ["How a shot is made", "The atoms are an ideal gas, and each shot is one draw from its full many-atom state. For helium-3 every plane wave holds one atom or none, and the places follow from the Slater determinant of the full ones. For helium-4 every plane wave has a random amplitude, and atoms fall by the brightness of the sum. The curves are $1 \\pm \\exp(-d^2/l^2)$, and nothing in the draws knows about them."],
+    ["The length", "Two atoms know of each other over $l = \\hbar t/(ms)$, with $t$ the time they fall, $m$ the mass and $s$ the size of the source. Helium-3 is lighter, so its length is $4/3$ of that of helium-4. The settings start near those of Jeltes and others, who compared the two isotopes in 2007 (Nature 445, 402): a source 12 µm across that falls 63 cm. Schellekens and others saw the helium-4 bunch, and a condensate not, in 2005 (Science 310, 648)."],
     ["What is left out", "The squares show one thin slice in time from the middle of the cloud, as if the cloud were even there, and their edges wrap round. All the helium-3 has its spin the same way. Real clouds are far less crowded, so there are fewer pairs to count, but the curves are the same. The crowding of the helium-4 is set to give as many atoms as the helium-3."],
   ],
 });
@@ -34442,7 +34443,7 @@ const it_ = define({
     "Circles in the bulk": { flux: 0.04, packet: "bulk", lattice: "clean", width: 2.5 },
     "Strong field in the bulk": { flux: 0.25, packet: "bulk", lattice: "clean", width: 2.5 },
   },
-  clock: { unit: "ħ/J", step: 0.6, most: 1.2, pace: () => 4 },
+  clock: { unit: "$\\hbar/J$", step: 0.6, most: 1.2, pace: () => 4 },
   simulate: (params) => new Hofstadter(params),
   readings: ({ norm, energy, edge, past, chern, speed, cut }) => ({ norm, energy, edge, past, chern, speed, cut }),
   again: { act: "restart", play: true },
@@ -34478,22 +34479,22 @@ const it_ = define({
       story,
       figure: [percent(f.edge), `of the particle is within ${NEAR} sites of an edge`],
       rows: [
-        ["Time", `${f.t.toFixed(1)} ħ/J`],
-        ...(p.packet === "edge" ? [["Chern number of the gap", f.chern ? signed(f.chern, 0, "+") : "no wave of one gap here"], ["Speed along the edge", f.chern ? `${signed(f.speed, 2, "+")} aJ/ħ` : "—"]] : []),
-        ["Mean energy", `${signed(f.energy, 2)} J`],
+        ["Time", `$${f.t.toFixed(1)}\\,\\hbar/J$`],
+        ...(p.packet === "edge" ? [["Chern number of the gap", f.chern ? signed(f.chern, 0, "+") : "no wave of one gap here"], ["Speed along the edge", f.chern ? `${signed(f.speed, 2, "+")} $aJ/\\hbar$` : "—"]] : []),
+        ["Mean energy", `${signed(f.energy, 2)} $J$`],
         ...(notched ? [[`${f.way > 0 ? "Right" : "Left"} of the notch`, percent(f.past)]] : []),
         ["Sites cut out", String(f.cut)],
       ],
     };
   },
   notes: [
-    ["What is computed", "One particle on 32 × 24 sites with hard edges, which hops to its four neighbours: the model of Harper and Hofstadter. The field gives each hop to the right at height y the phase 2παy, so that a way round one square gathers 2πα, where α is the flux through it in units of h/e. The Schrödinger equation is solved for the whole lattice in steps of 0.15 ħ/J, and nothing about edges is put in after the start. The slider goes in hundredths, but 0.33 and 0.17 count as 1/3 and 1/6."],
-    ["The butterfly", `Its energies are those of a lattice without edges, at every fraction with a denominator of up to 40. At a flux of p/q there are q bands. Between neighbouring fractions the edges of the gaps are joined by straight lines, and gaps with Chern numbers above 16 are left out, so the finest parts of the wings look fuller than they are. The colours are no phases: they tell the two signs of the Chern number apart.`],
-    ["The Chern number", "Fill all states below a gap, and count them for each site. As the flux changes, that number changes in proportion for as long as the gap stays open, and the slope is a whole number: the gap's Chern number. The lower large gap has α states to a site below it, so its number is +1 for a positive flux. It is open for every flux between 0 and 1/2. The upper one is its mirror image and has −1. Turn the field over, and both change sign."],
-    ["The start", "On the edge, the wave is put together from the states of an endless strip that run along its top edge, and only from those with energies in the gap. That works for fluxes from 0.04 to 0.48. Outside that the gap is narrower than the energies such a short wave needs, and it starts as a plain wave along the top row. In the bulk it is a round Gaussian that starts to the right with a momentum of 1 ħ/a, and in a weak field it goes round once in about ħ/(2αJ)."],
+    ["What is computed", "One particle on 32 × 24 sites with hard edges, which hops to its four neighbours: the model of Harper and Hofstadter. The field gives each hop to the right at height $y$ the phase $2\\pi\\alpha y$, so that a way round one square gathers $2\\pi\\alpha$, where α is the flux through it in units of $h/e$. The Schrödinger equation is solved for the whole lattice in steps of $0.15\\,\\hbar/J$, and nothing about edges is put in after the start. The slider goes in hundredths, but 0.33 and 0.17 count as $1/3$ and $1/6$."],
+    ["The butterfly", `Its energies are those of a lattice without edges, at every fraction with a denominator of up to 40. At a flux of $p/q$ there are $q$ bands. Between neighbouring fractions the edges of the gaps are joined by straight lines, and gaps with Chern numbers above 16 are left out, so the finest parts of the wings look fuller than they are. The colours are no phases: they tell the two signs of the Chern number apart.`],
+    ["The Chern number", "Fill all states below a gap, and count them for each site. As the flux changes, that number changes in proportion for as long as the gap stays open, and the slope is a whole number: the gap's Chern number. The lower large gap has α states to a site below it, so its number is +1 for a positive flux. It is open for every flux between 0 and $1/2$. The upper one is its mirror image and has −1. Turn the field over, and both change sign."],
+    ["The start", "On the edge, the wave is put together from the states of an endless strip that run along its top edge, and only from those with energies in the gap. That works for fluxes from 0.04 to 0.48. Outside that the gap is narrower than the energies such a short wave needs, and it starts as a plain wave along the top row. In the bulk it is a round Gaussian that starts to the right with a momentum of $1\\,\\hbar/a$, and in a weak field it goes round once in about $\\hbar/(2\\alpha J)$."],
     ["Cutting sites out", "A site that is cut out is gone, with the part of the wave that was on it, and what is left is scaled back to 1. Cuts stay when the flux changes or the wave starts again, until you mend the lattice or pick another."],
-    ["Checks", "The bands and the Chern numbers agree with a separate calculation, which integrates the Berry curvature over the Brillouin zone. At small flux the lowest energies are Landau levels. The wave agrees to 14 digits with one worked out from all 768 states of the lattice, and the current adds up to how fast its middle moves. With the notch, and for fluxes from 0.06 to 0.47 either way, at least 91% of the wave is within three sites of the edge after 24 ħ/J, and at least 81% past the notch."],
-    ["Where it stops", "There is one particle with no spin, no disorder, no hops beyond the nearest neighbour and no other particle to push. In an ordinary crystal a flux of 1/4 through one cell would take a field of ten thousand tesla or more. It has been reached with larger cells, in graphene on boron nitride, and with cold atoms in lattices of light."],
+    ["Checks", "The bands and the Chern numbers agree with a separate calculation, which integrates the Berry curvature over the Brillouin zone. At small flux the lowest energies are Landau levels. The wave agrees to 14 digits with one worked out from all 768 states of the lattice, and the current adds up to how fast its middle moves. With the notch, and for fluxes from 0.06 to 0.47 either way, at least 91% of the wave is within three sites of the edge after $24\\,\\hbar/J$, and at least 81% past the notch."],
+    ["Where it stops", "There is one particle with no spin, no disorder, no hops beyond the nearest neighbour and no other particle to push. In an ordinary crystal a flux of $1/4$ through one cell would take a field of ten thousand tesla or more. It has been reached with larger cells, in graphene on boron nitride, and with cold atoms in lattices of light."],
     ["Where to read more", "P. G. Harper, Proceedings of the Physical Society A 68, 874 (1955). D. R. Hofstadter, Physical Review B 14, 2239 (1976), has the butterfly. D. J. Thouless, M. Kohmoto, M. P. Nightingale and M. den Nijs, Physical Review Letters 49, 405 (1982), have its whole numbers, and P. Středa, Journal of Physics C 15, L717 (1982), the slope. Y. Hatsugai, Physical Review Letters 71, 3697 (1993), ties them to the edge. The butterfly in colour is after D. Osadchy and J. E. Avron, Journal of Mathematical Physics 42, 5665 (2001)."],
   ],
 });
@@ -34691,7 +34692,7 @@ const it_ = define({
   },
   notes: [
     ["The model", "Two packets of one colour, Gaussian unless the advanced settings say otherwise and each lasting some 100 fs, meet at a mirror without losses. The detectors are perfect and much slower than the packets, as in every experiment of this kind. Each pair's outcome is drawn from the quantum probabilities. Hong, Ou and Mandel did this in 1987 (Physical Review Letters 59, 2044)."],
-    ["Alike", "How alike two photons are is the overlap of their states, Tr ρ₁ρ₂. It sets the depth of the dip, times 2RT/(R² + T²) for a mirror that reflects a share R and passes T. Delay, colour, polarisation and purity all count, and it does not matter whether anyone checks."],
+    ["Alike", "How alike two photons are is the overlap of their states, $\\mathrm{Tr} \\rho_1\\rho_2$. It sets the depth of the dip, times $2RT/(R^2 + T^2)$ for a mirror that reflects a share $R$ and passes $T$. Delay, colour, polarisation and purity all count, and it does not matter whether anyone checks."],
     ["The laser pulses", "Only events with two clicks are counted, in the limit of faint pulses with equal mean energy. Far from zero delay half of them fall on opposite sides. The dashed line is half of that level."],
   ],
 });
@@ -34833,8 +34834,8 @@ const it_ = define({
     share: range("Share of the second", [5, 95, 5], 50, { text: (v, p) => (single(p) ? "" : `${Math.round(v)}%`), off: single }),
     gain: range("How soon the cloud turns solid", [2, 80, 1], GAIN, { advanced: true, log: true, look: true, note: "Low values let you see through it, and high ones bring out its faint parts." }),
     cut: range("Leave out what is thin", [0, 60, 1], 0, { advanced: true, look: true, text: (v) => (v ? `below ${v}%` : "nothing") }),
-    field: range("Magnetic field along z", [0, 100, 1], 0, {
-      advanced: true, text: (v) => (v ? `${Math.round(v)} T` : "none"), note: "It shifts each state by m × 58 µeV for every tesla. Two states of one level then beat after all, and the cloud turns about the field: try 2p₀ with 2p₁. The strongest steady magnets reach 45 T. Spin is left out.",
+    field: range("Magnetic field along $z$", [0, 100, 1], 0, {
+      advanced: true, text: (v) => (v ? `${Math.round(v)} $T$` : "none"), note: "It shifts each state by $m$ × 58 µeV for every tesla. Two states of one level then beat after all, and the cloud turns about the field: try $2p_0$ with $2p_1$. The strongest steady magnets reach 45 T. Spin is left out.",
     }),
   },
   // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
@@ -34868,7 +34869,7 @@ const it_ = define({
             ? "Two energies at once, and the cloud swings from side to side. The moving charge is a tiny aerial, and it swings at exactly the frequency of the light the atom gives off when it drops from one level to the other."
             : "The cloud changes shape as the two states slip past each other, but its middle never moves. With no swinging charge, this jump gives off almost no light: it is a forbidden one.",
       figure: fs ? fs < 1e3 ? [fs.toFixed(fs < 1 ? 3 : 2), "femtoseconds for one full beat"] : [(fs / 1e3).toPrecision(3), "picoseconds for one full beat"] : ["still", alone ? "one energy, so nothing beats" : "the two energies are equal"],
-      key: "The electron's mean position over one beat. Line: along z. Dashed: along x.",
+      key: "The electron's mean position over one beat. Line: along $z$. Dashed: along $x$.",
       rows: [
         ["Energies", [...new Set(atom.energies.map((e) => `−${Math.abs(e * units.energy).toFixed(2)} eV`))].join(" and ")],
         ["Light of the same frequency", !fs ? "none" : nm < 1e5 ? `${nm.toFixed(nm < 200 ? 1 : 0)} nm` : `${(nm / 1e6).toPrecision(3)} mm`],
@@ -34878,8 +34879,8 @@ const it_ = define({
     };
   },
   notes: [
-    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. A magnetic field, if there is one, adds only the energy of the orbit in it, which is linear in the field. The small numbers are m, the turns of phase round z."],
-    ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an s state is cut short. The phase that both states share is taken out."],
+    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. A magnetic field, if there is one, adds only the energy of the orbit in it, which is linear in the field. The small numbers are $m$, the turns of phase round $z$."],
+    ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an $s$ state is cut short. The phase that both states share is taken out."],
     ["Time", "One beat is slowed down to 4.5 seconds, whatever its real length."],
   ],
 });
@@ -36053,10 +36054,10 @@ const it_ = define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation of one atom in one dimension. A pulse is a matrix between momentum states, integrated through its Gaussian envelope for each velocity in the cloud, with every order of diffraction kept that could matter. So pulses that are too long for the cloud, or short enough to leak, do what they would. Between pulses each state only turns its phase. The fringe is what is left after the cloud's velocities are averaged over."],
-    ["The numbers", "Metastable helium-4 and first-order Bragg pulses from two beams at 1083 nm that cross at 90°. One kick is 2ħk, or 130 mm/s, so clouds that differ by one move 130 µm apart in a millisecond. The strength of each pulse is set for an atom at rest in its lattice: a mirror for as many atoms as possible, a beam splitter for half."],
+    ["The numbers", "Metastable helium-4 and first-order Bragg pulses from two beams at 1083 nm that cross at 90°. One kick is $2\\hbar k$, or 130 mm/s, so clouds that differ by one move 130 µm apart in a millisecond. The strength of each pulse is set for an atom at rest in its lattice: a mirror for as many atoms as possible, a beam splitter for half."],
     ["The picture", "It falls with the cloud, and rises with half of the first kick. Colour is the phase of the wave's envelope and brightness follows its size. The cloud starts as small as its spread of velocities allows. A real one is larger, which would blur the picture and leave the fringe as it is, because the outputs are told apart by momentum. Fringes between clouds that cross are 0.8 µm apart or less and are not drawn."],
-    ["Gravity", "The beams' frequencies follow the fall, as in a gravimeter, so every pulse stays on resonance. The phase given is what falling along the lattice would add if they did not: k g T² for one loop, where ħk is the momentum that a pulse hands over. The fringe scan leaves it out, because a phase that is the same for every atom only shifts the fringe."],
-    ["Pairs", "The two atoms leave one place with opposite momenta, in both ways at once, and each has a velocity spread of its own. They are helium-4 both, and the same pulses act on both. The last pulse's phase is turned for one of them only. The picture shows that atom, given that the other came out going up. S is worked out from all four correlations of a CHSH test, with two phases a quarter turn apart for each atom, at the best of them. An atom that ends up in neither main output counts as 0, so no pair is left out and the bound of 2 holds as it is. That is for detectors that miss nothing. In a lab, pairs are lost, and either the lost ones are counted or fair sampling has to be assumed."],
+    ["Gravity", "The beams' frequencies follow the fall, as in a gravimeter, so every pulse stays on resonance. The phase given is what falling along the lattice would add if they did not: $kgT^2$ for one loop, where $\\hbar k$ is the momentum that a pulse hands over. The fringe scan leaves it out, because a phase that is the same for every atom only shifts the fringe."],
+    ["Pairs", "The two atoms leave one place with opposite momenta, in both ways at once, and each has a velocity spread of its own. They are helium-4 both, and the same pulses act on both. The last pulse's phase is turned for one of them only. The picture shows that atom, given that the other came out going up. $S$ is worked out from all four correlations of a CHSH test, with two phases a quarter turn apart for each atom, at the best of them. An atom that ends up in neither main output counts as 0, so no pair is left out and the bound of 2 holds as it is. That is for detectors that miss nothing. In a lab, pairs are lost, and either the lost ones are counted or fair sampling has to be assumed."],
     ["What is left out", "Interactions between atoms, uneven light, noise of the laser apart from what the advanced settings give the last pulse, and losses of any kind. Pulses stay three durations apart, so that they hardly overlap. Real loops do worse than these."],
   ],
 });
@@ -36686,7 +36687,7 @@ const it_ = define({
     figure: [count(hits), `${hits === 1 ? "dot" : "dots"}, the same in all four`],
     key: "Bars count the dots along the screen. The line is |ψ|², the chance that they are drawn from.",
     rows: [
-      ["Fringe spacing, λL/d", open === "both" ? fringe.toFixed(1) : "one slit, no fringes"],
+      ["Fringe spacing, $\\lambda L/d$", open === "both" ? fringe.toFixed(1) : "one slit, no fringes"],
       ["Pilot wave: paths that end on their dot", `${count(met)} of ${count(checked)}`],
       ...(open === "both" ? [["Pilot wave: paths that cross the middle", crossed ? String(crossed) : "none"]] : []),
       ...(show === "many-worlds" ? weighed(branch(weigh(sums, n), tally.subarray(from(n), from(n + 1)))) : []),
@@ -36694,15 +36695,15 @@ const it_ = define({
     ],
   }),
   notes: [
-    ["Why the dots are the same", "Each particle gets one random number u from 0 to 1. Its dot is the place on the screen with a share u of |ψ|² below it, which is Born's rule. That one list of dots is in all four pictures. In three of them u stands for nothing that was there before. In the pilot wave it is the start: the place at the slits with a share u of |ψ|² below it. The path from there comes from the guiding equation alone, and it ends on the dot, to three decimals or better."],
+    ["Why the dots are the same", "Each particle gets one random number $u$ from 0 to 1. Its dot is the place on the screen with a share $u$ of |ψ|² below it, which is Born's rule. That one list of dots is in all four pictures. In three of them $u$ stands for nothing that was there before. In the pilot wave it is the start: the place at the slits with a share $u$ of |ψ|² below it. The path from there comes from the guiding equation alone, and it ends on the dot, to three decimals or better."],
     ["Copenhagen", "This is a family of views and not one doctrine. Bohr took the wave as a symbol, so for him there was no real wave to collapse. Heisenberg did speak of a collapse, and von Neumann wrote it down as a rule. So the wave that goes out in the picture can be read as an event or as the end of a calculation. What the views share is that the experiment as a whole gives one result, and chances are all that can be said ahead of it."],
     ["Many worlds", "After Everett. Branches come from decoherence: the screen and all around it take up a record of where the particle is, and the records no longer interfere. That happens gradually and has no sharp grain, so nobody can count the worlds. The picture cuts the screen into as many parts as you like, and only the weight of each part means something. Why weights should act as chances for whoever lives in a branch is argued over: there are derivations of Born's rule, by Deutsch and Wallace among others, and there are critics. The tree follows the last dots, along the branch that has them on its screen."],
-    ["Born's rule, branch by branch", "Show many worlds alone. The weight of a branch is the product of the |ψ|² of the places where its dots are, so it shrinks with every dot, for every branch. What tells is all of them together. The marked stretches of the screen have more than their even share of |ψ|². After N dots, the branches with k dots there weigh C(N, k) pᵏ(1 − p)ᴺ⁻ᵏ together, where p is the |ψ|² of the marked stretches. That piles up at k/N = p, which is Born's rule, and gets narrower as 1/√N. The branches where the rule looks wrong are all still there, and their weight goes to 0. Now count the branches, one each. They pile up at the share of stretches that are marked, whatever |ψ|² is, and move when the screen is cut in another way. No experiment finds that. So the picture shows what the weights do, but not why a weight should be a chance: |ψ|² was put in at the start. One answer is about not knowing where you are. The dot has landed and you haven't looked, so you are in one of the branches and can't say which. The numbers at the ends are then your chances of each, if weight is what counts, and a look leaves one of them. Whether that if can be derived is what the argument is about."],
-    ["Pilot wave", "After de Broglie and Bohm. The velocity is v = (ħ/m) Im(ψ′/ψ), with the ψ of the other pictures. Paths of one particle never meet, because each place has one velocity. The two halves of this experiment mirror each other, so no path crosses the middle, and a dot in the upper half came through the upper slit. The dots match if the starts are spread as |ψ|², which the theory takes as its equilibrium. The wave is not used up. For several entangled particles the velocity of each depends at once on where the others are, so the theory is openly nonlocal, as Bell's theorem demands of any theory of its kind."],
+    ["Born's rule, branch by branch", "Show many worlds alone. The weight of a branch is the product of the |ψ|² of the places where its dots are, so it shrinks with every dot, for every branch. What tells is all of them together. The marked stretches of the screen have more than their even share of |ψ|². After $N$ dots, the branches with $k$ dots there weigh $C(N, k) p^k(1 - p)^{N-k}$ together, where $p$ is the |ψ|² of the marked stretches. That piles up at $k/N = p$, which is Born's rule, and gets narrower as $1/\\sqrt{N}$. The branches where the rule looks wrong are all still there, and their weight goes to 0. Now count the branches, one each. They pile up at the share of stretches that are marked, whatever |ψ|² is, and move when the screen is cut in another way. No experiment finds that. So the picture shows what the weights do, but not why a weight should be a chance: |ψ|² was put in at the start. One answer is about not knowing where you are. The dot has landed and you haven't looked, so you are in one of the branches and can't say which. The numbers at the ends are then your chances of each, if weight is what counts, and a look leaves one of them. Whether that if can be derived is what the argument is about."],
+    ["Pilot wave", "After de Broglie and Bohm. The velocity is $v = (\\hbar/m) \\mathrm{Im}(\\psi'/\\psi)$, with the ψ of the other pictures. Paths of one particle never meet, because each place has one velocity. The two halves of this experiment mirror each other, so no path crosses the middle, and a dot in the upper half came through the upper slit. The dots match if the starts are spread as |ψ|², which the theory takes as its equilibrium. The wave is not used up. For several entangled particles the velocity of each depends at once on where the others are, so the theory is openly nonlocal, as Bell's theorem demands of any theory of its kind."],
     ["QBism", "After Fuchs, Mermin and Schack. A quantum state belongs to the agent who uses it and holds what that agent expects from their own actions. So the wave is in what the agents bet, and none is drawn between slits and screen. Born's rule is advice on how bets have to fit together. A friend who has not looked yet rightly keeps the old bets, and neither of the two is wrong."],
-    ["Alice's bets and Bob's", "Both know the slits, and neither is certain of the phase φ between the waves from the two. Alice gives every phase the same weight. Bob's weights go as exp(κ cos(φ − π)), which expects a dark middle. A dot at y multiplies the weight of each phase by the chance that this phase gives to y. That is Bayes's rule, and it is the same for both. So the dots draw the bets together, because neither of the two had ruled a phase out: whoever gives a phase no weight at all never comes round to it. Someone sure of φ = 0 bets |ψ|² from the first dot on and has nothing to learn. In many worlds or with a pilot wave, all this would be ignorance of a wave that is there. For a QBist the bets are all there is to the state, and no better one stands behind them. With one slit open there is no phase to be unsure of, and both bet alike."],
+    ["Alice's bets and Bob's", "Both know the slits, and neither is certain of the phase φ between the waves from the two. Alice gives every phase the same weight. Bob's weights go as $\\exp(\\kappa \\cos(\\phi - \\pi))$, which expects a dark middle. A dot at $y$ multiplies the weight of each phase by the chance that this phase gives to $y$. That is Bayes's rule, and it is the same for both. So the dots draw the bets together, because neither of the two had ruled a phase out: whoever gives a phase no weight at all never comes round to it. Someone sure of $\\phi = 0$ bets |ψ|² from the first dot on and has nothing to learn. In many worlds or with a pilot wave, all this would be ignorance of a wave that is there. For a QBist the bets are all there is to the state, and no better one stands behind them. With one slit open there is no phase to be unsure of, and both bet alike."],
     ["Can an experiment decide?", "Not this one. The four agree on every number here, as long as the starts in the pilot wave are spread as |ψ|². Average paths like these were measured with single photons in 2011 (Kocsis and others, Science 332, 1170). All four views predict that result too, so it is no evidence for one of them. Theories in which the wave really collapses, by a law of its own, are something else: they change the numbers, and experiments look for that."],
-    ["What it assumes", "One particle without spin, in natural units with ħ = m = 1. It flies to the screen at a steady speed, so the distance from the slits stands for the time, and only the spread along the screen is worked out, exactly. The slits have soft edges: 95% of what one lets through is within its width. Particles that miss the screen are left out. The wave comes past as a train, so that it can be seen to move, and each distance has its brightest place equally bright. Hue is phase. How far across the screen a dot stands means nothing."],
+    ["What it assumes", "One particle without spin, in natural units with $\\hbar = m = 1$. It flies to the screen at a steady speed, so the distance from the slits stands for the time, and only the spread along the screen is worked out, exactly. The slits have soft edges: 95% of what one lets through is within its width. Particles that miss the screen are left out. The wave comes past as a train, so that it can be seen to move, and each distance has its brightest place equally bright. Hue is phase. How far across the screen a dot stands means nothing."],
   ],
 });
 
@@ -37621,13 +37622,13 @@ const STORIES = {
           : `One result is left: ${Math.round(n / 2 + found)} atoms up and ${Math.round(n / 2 - found)} down, though not which. The state is a ring round the ball, called a Dicke state. It has no arrow to turn, and yet it is among the most sensitive states there are.`,
 };
 const BEST = { twist: "Best that twisting reaches", twoaxis: "Best that two axes reach", turn: "Best on the way", measure: "Where it stops gaining" };
-const clockText = (way, t) => (way === "measure" ? (t > 0 ? `J_z to ±${(1 / t).toFixed(t < 1 ? 1 : 2)}` : "nothing read") : `χt = ${t.toFixed(3)}`);
+const clockText = (way, t) => (way === "measure" ? (t > 0 ? `J_z to ±${(1 / t).toFixed(t < 1 ? 1 : 2)}` : "nothing read") : `$\\chi t = ${t.toFixed(3)}$`);
 const power = (v) => {
   if (v < 1000) return v.toFixed(v < 10 ? 1 : 0);
   const e = Math.floor(Math.log10(v));
   return `${(v / 10 ** e).toFixed(0)} × 10${String(e).replace(/\d/g, (q) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[q])}`;
 };
-const ordering = (s) => (s === 0 ? "0, Wigner" : s === -1 ? "−1, Husimi" : s === 1 ? "1, P" : signed(s, 2));
+const ordering = (s) => (s === 0 ? "0, Wigner" : s === -1 ? "−1, Husimi" : s === 1 ? "1, $P$" : signed(s, 2));
 
 const it_ = define({
   name: "squeezing",
@@ -37638,8 +37639,8 @@ const it_ = define({
     way: choice("Squeeze by", [["twist", "One twist"], ["twoaxis", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist"),
     reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze", { when: (p) => p.way === "twist" }),
     atoms: range("Atoms", [6, 60, 2], 40, { whole: true }),
-    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to P"]], "wigner"),
-    s: range("From Husimi to P, s", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering }),
+    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to $P$"]], "wigner"),
+    s: range("From Husimi to $P$, $s$", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering }),
     along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
     miss: range("The count of atoms is out by", [0, 10, 0.25], 0, {
       advanced: true, exact: true, text: (v) => (v ? `± ${+v.toFixed(2)}` : "nothing"), note: "The error of the detector, rms, in the number up less the number down. It hides the thinnest ellipses first. The ball still shows the state itself.",
@@ -37693,12 +37694,12 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "Atoms of spin one half that only act together. One twist is H = ħχJ_z², which interactions between atoms do in a condensate, and light in a cavity does for cold atoms. Two twists at right angles are H = ħχ(J_yJ_z + J_zJ_y). Kitagawa and Ueda worked out both in 1993 (Physical Review A 47, 5138). Twist and turn is H = ħχJ_z² + ħΩJ_x with nχ/Ω = 2, the ratio that Sorelli and others found to be the fastest (Physical Review A 99, 022329, 2019). Nothing is lost here, and the state is exact at every moment."],
-    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: ξ² = n·(ΔJ)²/⟨J⟩², after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error √(ξ²/n). For many atoms the best that one twist can do falls as n to the power −2/3, and with two twists as 1/n, which is as fast as quantum mechanics allows."],
-    ["Measuring", "The quiet direction is now J_z itself, whichever result came out, and the arrow counts by its length along the equator: ξ² = n·(ΔJ_z)²/⟨J_x⟩². Each run is one random record and the state that goes with it; averaged over all records nothing would be squeezed. At first the variance is 1/(1 + κ²) of what it was, with κ² = (n/4)/error². The light is taken to be perfect. Then ξ² comes down to about e/n, once the reading is good to half of what one atom's flip changes (Thomsen, Mancini and Wiseman, Physical Review A 65, 061801, 2002). After that the noise and the arrow vanish together and ξ² stays at a few over n, so no number is given once the arrow is shorter than a hundredth. In a laboratory, scattered light stops the gain much sooner."],
-    ["The cleverest measurement", "The quantum Fisher information says how well an angle could be read if any measurement were allowed. For a pure state it is four times the largest variance that a direction has, so a state can lose its squeezing and still be good for more. A cat of n atoms, or a ring, is worth n² or about n²/2 independent ones."],
+    ["The model", "Atoms of spin one half that only act together. One twist is $H = \\hbar\\chi J_z^2$, which interactions between atoms do in a condensate, and light in a cavity does for cold atoms. Two twists at right angles are $H = \\hbar\\chi(J_yJ_z + J_zJ_y)$. Kitagawa and Ueda worked out both in 1993 (Physical Review A 47, 5138). Twist and turn is $H = \\hbar\\chi J_z^2 + \\hbar\\Omega J_x$ with $n\\chi/\\Omega = 2$, the ratio that Sorelli and others found to be the fastest (Physical Review A 99, 022329, 2019). Nothing is lost here, and the state is exact at every moment."],
+    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: $\\xi^2 = n\\cdot(\\Delta J)^2/\\langle J\\rangle^2$, after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error $\\sqrt{\\xi^2/n}$. For many atoms the best that one twist can do falls as $n$ to the power −2/3, and with two twists as $1/n$, which is as fast as quantum mechanics allows."],
+    ["Measuring", "The quiet direction is now J_z itself, whichever result came out, and the arrow counts by its length along the equator: $\\xi^2 = n\\cdot(\\Delta J_z)^2/\\langle J_x\\rangle^2$. Each run is one random record and the state that goes with it; averaged over all records nothing would be squeezed. At first the variance is $1/(1 + \\kappa^2)$ of what it was, with $\\kappa^2 = (n/4)/\\mathrm{error}^2$. The light is taken to be perfect. Then $\\xi^2$ comes down to about $e/n$, once the reading is good to half of what one atom's flip changes (Thomsen, Mancini and Wiseman, Physical Review A 65, 061801, 2002). After that the noise and the arrow vanish together and $\\xi^2$ stays at a few over $n$, so no number is given once the arrow is shorter than a hundredth. In a laboratory, scattered light stops the gain much sooner."],
+    ["The cleverest measurement", "The quantum Fisher information says how well an angle could be read if any measurement were allowed. For a pure state it is four times the largest variance that a direction has, so a state can lose its squeezing and still be good for more. A cat of $n$ atoms, or a ring, is worth $n^2$ or about $n^2/2$ independent ones."],
     ["The ball", "The Wigner function of a spin: averaged over the rings round any axis, it gives the chances along that axis. Its colour is that of its sign, one hue above zero and the opposite one below. The Husimi function is the chance to find every atom pointing the same given way. It is never negative, and so it hides the interference."],
-    ["From Husimi to P", "Both are members of one family with a number s: −1 is Husimi, 0 is Wigner, and 1 is the P function of Glauber and Sudarshan, which writes the state as a mixture of sharp arrows with weights that may be negative. Raising s sharpens the picture. A spot whose quiet variance is v, against independent atoms, sharpens to a line near s = v. Past that there is no smooth picture. For light the function stops existing there. For n atoms it still exists, because their state has no detail finer than n waves round the ball, but it is made of that finest detail: stripes all over, thousands to trillions high. That is a true picture of the state, and one that no experiment could draw, since any error in the state is magnified as much. Finer detail than n waves is no part of the state, and is left at zero."],
+    ["From Husimi to $P$", "Both are members of one family with a number $s$: −1 is Husimi, 0 is Wigner, and 1 is the $P$ function of Glauber and Sudarshan, which writes the state as a mixture of sharp arrows with weights that may be negative. Raising $s$ sharpens the picture. A spot whose quiet variance is $v$, against independent atoms, sharpens to a line near $s = v$. Past that there is no smooth picture. For light the function stops existing there. For $n$ atoms it still exists, because their state has no detail finer than $n$ waves round the ball, but it is made of that finest detail: stripes all over, thousands to trillions high. That is a true picture of the state, and one that no experiment could draw, since any error in the state is magnified as much. Finer detail than $n$ waves is no part of the state, and is left at zero."],
     ["The bars", "How likely each result is when the atoms are measured along the dashed line on the ball. The outline is what independent atoms would give."],
   ],
 });
@@ -37926,8 +37927,8 @@ const it_ = define({
     decay: choice("What disturbs them", [["phase", "Dephasing"], ["relax", "Relaxation"], ["turns", "Depolarising"], ["mix", "Several at once"]], "phase"),
     dephase: range("Rate of dephasing, γ", [0, 1, 0.005], 0.02, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("dephase") }),
     relax: range("Rate of relaxation, Γ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("relax") }),
-    warmth: range("Quanta in the surroundings, n̄", [0, 2, 0.1], 0, { text: (v) => v.toFixed(1), when: acts("warmth") }),
-    shake: range("Rate of random turns, Γᵣ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("shake") }),
+    warmth: range("Quanta in the surroundings, $\\bar n$", [0, 2, 0.1], 0, { text: (v) => v.toFixed(1), when: acts("warmth") }),
+    shake: range("Rate of random turns, $\\Gamma_r$", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("shake") }),
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Turning along"]], "still"),
     span: range("Length of the run", [1, 60, 1], TURNS, { advanced: true, text: (v) => `${v} turns`, note: "One turn is how long a qubit takes to go round once." }),
   },
@@ -37963,13 +37964,13 @@ const it_ = define({
     const half = decay !== "phase" || !own || params.axis !== "poles" ? null : dephase > 0 ? (2 * Math.LN2) / (n * n * dephase) : Infinity;
     return {
       story: `${STATES[params.state](params)} ${FADES[decay](params)}`,
-      figure: own ? [percent(coherence), "of the superposition remaining"] : [percent(pureness), "pure, as Tr ρ²"],
-      key: `How many qubits would be found ${n === 1 ? "in 1, none or one," : `in 1, from 0 to ${n},`} if each were measured along x. 0 is then the state that points along +x.`,
+      figure: own ? [percent(coherence), "of the superposition remaining"] : [percent(pureness), "pure, as $\\mathrm{Tr} \\rho^2$"],
+      key: `How many qubits would be found ${n === 1 ? "in 1, none or one," : `in 1, from 0 to ${n},`} if each were measured along $x$. 0 is then the state that points along +x.`,
       rows: [
         ["Relaxation time, T₁", times && turns(times.t1)],
         ["Coherence time, T₂", times && turns(times.t2)],
         ["Half the superposition is gone in", half === null ? null : turns(half)],
-        ["Purity, Tr ρ²", own ? percent(pureness) : null],
+        ["Purity, $\\mathrm{Tr} \\rho^2$", own ? percent(pureness) : null],
         ["Length of the average arrow", percent(Math.hypot(...arrow))],
         ["Lowest point", lowestOf(lowest)],
         ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
@@ -37977,11 +37978,11 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "Qubits with H = −ħωJ_z, so that the state 0, at the top, is the ground state, and the Lindblad equation dρ/dt = iω[J_z, ρ] + Σ (LρL† − ½{L†L, ρ}). A turn is one period of ω. Dephasing has L = √γ J_z, so ρ between kets with k and k′ ones falls as exp(−γ(k−k′)²t/2). Relaxation takes 1 to 0 with √(Γ(n̄+1)) J₊, and warm surroundings add √(Γn̄) J₋. Depolarising has √Γᵣ times each of J_x, J_y and J_z, and makes the part of W with angular momentum l fall as e^{−l(l+1)Γᵣt/2}."],
-    ["One qubit", "Then these are the usual times: 1/T₁ = Γ(2n̄+1) + Γᵣ and 1/T₂ = γ/2 + Γ(2n̄+1)/2 + Γᵣ, so T₂ is at most 2T₁. For one qubit the average arrow is its Bloch vector."],
-    ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin n/2, which is what one ball can show. A cat from pole to pole then loses its stripes n² times as fast as one qubit loses its phase. If each qubit had noise of its own it would be n times, but the state would leave this one spin, so that is not here."],
-    ["The superposition remaining", "How large the coherence between the cat's two places is, ⟨a|ρ|b⟩, against the start. The diagonal of ρ is left out, because it only says how likely each number of ones is. So it begins at 100% and goes to 0 when the qubits all end in 0, or when nothing but those chances is left."],
-    ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is 1/(n+1). One hue is above zero and the opposite one below. The white arrow is the average direction."],
+    ["The model", "Qubits with $H = -\\hbar\\omega J_z$, so that the state 0, at the top, is the ground state, and the Lindblad equation $d\\rho/dt = i\\omega[J_z, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. A turn is one period of ω. Dephasing has $L = \\sqrt{\\gamma}\\,J_z$, so ρ between kets with $k$ and $k'$ ones falls as $\\exp(-\\gamma(k-k')^2t/2)$. Relaxation takes 1 to 0 with $\\sqrt{\\Gamma(\\bar n+1)} J_+$, and warm surroundings add $\\sqrt{\\Gamma\\bar n} J_-$. Depolarising has $\\sqrt{\\Gamma_r}$ times each of J_x, J_y and J_z, and makes the part of $W$ with angular momentum $l$ fall as $e^{-l(l+1)\\Gamma_rt/2}$."],
+    ["One qubit", "Then these are the usual times: $1/T_1 = \\Gamma(2\\bar n+1) + \\Gamma_r$ and $1/T_2 = \\gamma/2 + \\Gamma(2\\bar n+1)/2 + \\Gamma_r$, so T₂ is at most $2T_1$. For one qubit the average arrow is its Bloch vector."],
+    ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin $n/2$, which is what one ball can show. A cat from pole to pole then loses its stripes $n^2$ times as fast as one qubit loses its phase. If each qubit had noise of its own it would be $n$ times, but the state would leave this one spin, so that is not here."],
+    ["The superposition remaining", "How large the coherence between the cat's two places is, $\\langle a|\\rho|b\\rangle$, against the start. The diagonal of ρ is left out, because it only says how likely each number of ones is. So it begins at 100% and goes to 0 when the qubits all end in 0, or when nothing but those chances is left."],
+    ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is $1/(n+1)$. One hue is above zero and the opposite one below. The white arrow is the average direction."],
     ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as for the cat state."],
   ],
 });
@@ -38291,7 +38292,7 @@ const along = ({ light, atom, turn, detuning, photons }) => light === "coherent"
 const atomTells = (params) => (params.atom !== "both" || along(params) || (params.light === "fock" && params.quanta > 0) ? ""
   : ["fock", "thermal"].includes(params.light) ? " The atom starts in both its states at once, but the light has no phase to compare that with." : " The atom starts in both its states at once, so the phase between them counts too.");
 const lossTells = ({ leak, decay }) => (leak > 0 || decay > 0 ? ` ${leak > 0 && decay > 0 ? "Photons leak out of the box, and the atom sends some elsewhere" : leak > 0 ? "Photons leak out of the box" : "The atom sends some of its light out sideways"}. That takes the ripples of the light's map first, and in the end the atom is at rest and the box is dark.` : "");
-const rate = { text: (v) => `${v.toFixed(3)} g` };
+const rate = { text: (v) => `${v.toFixed(3)} $g$` };
 
 const it_ = define({
   name: "jaynes-cummings",
@@ -38302,17 +38303,17 @@ const it_ = define({
   shape: "tall",
   params: {
     light: choice("The light starts as", [["fock", "Fock state"], ["coherent", "Coherent"], ["thermal", "Thermal"], ["squeezed", "Squeezed vacuum"], ["bright", "Squeezed and bright"], ["cat", "Cat state"]], "coherent"),
-    quanta: range("Photons, n", [0, 20, 1], 0, { when: (p) => p.light === "fock" }),
-    photons: range((p) => (p.light === "cat" ? "Photons in each of its two states, |α|²" : p.light === "bright" ? "Photons before the squeezing, |α|²" : "Photons on average, |α|²"), [0, 16, 0.5], 9, { text: (v) => v.toFixed(1), when: (p) => BRIGHT.includes(p.light) }),
-    warmth: range("Photons on average, n̄", [0, 4, 0.1], 2, { text: (v) => v.toFixed(1), when: (p) => p.light === "thermal" }),
+    quanta: range("Photons, $n$", [0, 20, 1], 0, { when: (p) => p.light === "fock" }),
+    photons: range((p) => (p.light === "cat" ? "Photons in each of its two states, |α|²" : p.light === "bright" ? "Photons before the squeezing, |α|²" : "Photons on average, $|\\alpha|^2$"), [0, 16, 0.5], 9, { text: (v) => v.toFixed(1), when: (p) => BRIGHT.includes(p.light) }),
+    warmth: range("Photons on average, $\\bar n$", [0, 4, 0.1], 2, { text: (v) => v.toFixed(1), when: (p) => p.light === "thermal" }),
     squeeze: range("Squeezed by", [0, 10, 0.5], 6, { text: (v) => `${v.toFixed(1)} dB`, when: (p) => ["squeezed", "bright"].includes(p.light) }),
     phase: choice("Phase between them", [[0, "0°, even"], [90, "90°"], [180, "180°, odd"]], 0, { when: (p) => p.light === "cat" }),
     atom: choice("The atom starts", [["excited", "Excited"], ["ground", "At rest (ground)"], ["both", "In both at once"]], "excited"),
     turn: range("Phase of the atom against the light", [0, 360, 15], 0, { text: (v) => `${v}°`, when: (p) => p.atom === "both" }),
-    detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} g` }),
+    detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} $g$` }),
     leak: range("Light leaks out, κ", [0, 0.5, 0.005], 0, rate),
     decay: range("The atom loses light sideways, γ", [0, 0.5, 0.005], 0, rate),
-    span: range("Length of the run, against the usual one", [0.5, 2, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Usually it ends a little after the first revival, or at 20/g where there is none." }),
+    span: range("Length of the run, against the usual one", [0.5, 2, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Usually it ends a little after the first revival, or at $20/g$ where there is none." }),
     detail: choice("Points across the light's map", [73, 145, 289].map((n) => [n, String(n)]), POINTS, { advanced: true, whole: true, note: "Fine stripes, as in a cat with many photons, need the most." }),
   },
   presets: {
@@ -38320,7 +38321,7 @@ const it_ = define({
     "Collapse and revival": { light: "coherent", photons: 9, atom: "excited", detuning: 0, leak: 0, decay: 0 },
     "An atom that hardly swings": { light: "coherent", photons: 16, atom: "both", turn: 0, detuning: 0, leak: 0, decay: 0 },
   },
-  clock: { unit: "1/g", rest: 1.5, step: 0.1, pace: () => 1, most: 2 },
+  clock: { unit: "$1/g$", rest: 1.5, step: 0.1, pace: () => 1, most: 2 },
   still: (p) => { // half way to a revival, or a quarter of a swing in
     const back = revival(p);
     return back ? back / 2 : Math.PI / 2 / rabiOf(p.detuning)(p.light === "fock" ? p.quanta : 1);
@@ -38362,22 +38363,22 @@ const it_ = define({
     key: "How likely each number of photons is, from none up. Outlined: at the start.",
     rows: [
       ["One swing takes", params.light !== "fock" ? null : [params.atom !== "ground" && 0, params.atom !== "excited" && params.quanta > 0 && 1].filter((fewer) => fewer !== false)
-        .map((fewer) => `${((2 * Math.PI) / rabiOf(params.detuning)(params.quanta - fewer)).toFixed(2)} / g`).join(" and ") || null],
-      ["Back in step after about", back ? `${back.toFixed(1)} / g` : null],
+        .map((fewer) => `$${((2 * Math.PI) / rabiOf(params.detuning)(params.quanta - fewer)).toFixed(2)} / g$`).join(" and ") || null],
+      ["Back in step after about", back ? `$${back.toFixed(1)} / g$` : null],
       ["Photons on average", photons.toFixed(2)],
       ["Entanglement of the two", shared === null ? null : `${Math.max(shared, 0).toFixed(3)} of 1 bit`],
-      ["Purity of the atom alone, Tr ρ²", percent(atomPurity)],
+      ["Purity of the atom alone, $\\mathrm{Tr} \\rho^2$", percent(atomPurity)],
       ["Purity of the light alone", percent(lightPurity)],
       ["Lowest point of the light’s map", lowestOf(lowest)],
       ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
     ],
   }),
   notes: [
-    ["The model", "H = ħg(a†σ₋ + aσ₊) − ħΔσ₊σ₋, seen in the frame that turns with the light, with Δ the light's frequency less the atom's. It leaves out what turns the opposite way, so g has to be small against both frequencies. An excited atom with n photons then swings with one at rest and n + 1 photons at the rate √(4g²(n+1) + Δ²). Time is counted in 1/g."],
-    ["Each by itself", "Each map belongs to one of the two alone, with the other summed over: ρ of the atom is Tr ρ over the light, and the other way round. Neither map shows what the two share. With nothing lost and a pure start, that is what makes both of them blur by the same amount, and the entropy of either one counts it."],
-    ["Collapse and revival", "Coherent light has numbers of photons spread by about √n̄ round n̄, so the swings die after about √2/g, however bright it is. Neighbouring numbers are a whole turn apart, and all in step again, after about 2π√n̄/g."],
-    ["Loss", "With light leaking out at the rate κ and the atom losing its own at γ, dρ/dt = −(i/ħ)[H, ρ] + Σ (LρL† − ½{L†L, ρ}) with L = √κ a and √γ σ₋, for the pair as a whole. The faint curve is the same start with nothing lost."],
-    ["The pictures", "The ball has the atom at rest at the top and excited at the bottom, and the white arrow is its Bloch vector. The light's map is πħW, with x to the right and p up, so coherent light starts at the right. In both, one hue is above zero and the opposite one below."],
+    ["The model", "$H = \\hbar g(a^{\\dagger}\\sigma_- + a\\sigma_+) - \\hbar\\Delta\\sigma_+\\sigma_-$, seen in the frame that turns with the light, with Δ the light's frequency less the atom's. It leaves out what turns the opposite way, so $g$ has to be small against both frequencies. An excited atom with $n$ photons then swings with one at rest and $n + 1$ photons at the rate $\\sqrt{4g^2(n+1) + \\Delta^2}$. Time is counted in $1/g$."],
+    ["Each by itself", "Each map belongs to one of the two alone, with the other summed over: ρ of the atom is $\\mathrm{Tr} \\rho$ over the light, and the other way round. Neither map shows what the two share. With nothing lost and a pure start, that is what makes both of them blur by the same amount, and the entropy of either one counts it."],
+    ["Collapse and revival", "Coherent light has numbers of photons spread by about $\\sqrt{\\bar n}$ round $\\bar n$, so the swings die after about $\\sqrt{2}/g$, however bright it is. Neighbouring numbers are a whole turn apart, and all in step again, after about $2\\pi\\sqrt{\\bar n}/g$."],
+    ["Loss", "With light leaking out at the rate κ and the atom losing its own at γ, $d\\rho/dt = -(i/\\hbar)[H, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$ with $L = \\sqrt{\\kappa}\\,a$ and $\\sqrt{\\gamma}\\,\\sigma_-$, for the pair as a whole. The faint curve is the same start with nothing lost."],
+    ["The pictures", "The ball has the atom at rest at the top and excited at the bottom, and the white arrow is its Bloch vector. The light's map is $\\pi\\hbar W$, with $x$ to the right and $p$ up, so coherent light starts at the right. In both, one hue is above zero and the opposite one below."],
     ["How it is worked out", "With nothing lost, from the formula for each pair of states, at any time at once. With loss, by the library's Lindblad solver on up to 96 number states. What is left out of the light at the start is less than one part in a million."],
   ],
 });
@@ -41444,7 +41445,7 @@ const it_ = define({
     pulse: choice("Pulses", [["none", "None"], ["gate", "Q-switch"], ["locker", "Mode locker"]], "none", { group: "pulse", when: crystals, brings: (v) => ({ graph: v === "none" ? "trace" : "pulse" }) }),
     current: range("Current", [0, 600, 0.1], DIODE.current, { ...typed, unit: "mA", group: "tune", text: (v) => `${digits(v, 4)} mA`, when: chips, limits: (p) => (isChip(p.gain) ? [0, 1000 * CHIPS[p.gain].most] : [0, 600]) }),
     temp: range("Temperature", [5, 50, 0.01], DIODE.temp, { ...typed, unit: "°C", group: "tune", text: (v) => `${v.toFixed(2)} °C`, when: chips }),
-    pump: range("Pump light taken up", [0, 20, 0.05], 5, { ...typed, unit: "W", group: "tune", text: (v) => `${digits(v)} W`, when: crystals }),
+    pump: range("Pump light taken up", [0, 20, 0.05], 5, { ...typed, unit: "W", group: "tune", text: (v) => `${digits(v)} $W$`, when: crystals }),
     tune: range("Grating or filter set for", [700, 1150, 0.001], DIODE.tune, { ...typed, unit: "nm", group: "tune", text: (v) => `${v.toFixed(3)} nm`, when: picking, limits: (p) => VIEW[p.gain] }),
     piezo: range("Piezo", [-2, 2, 0.001], 0, { ...typed, unit: "µm", group: "tune", text: (v) => `${signed(v, 3)} µm`, when: cavity }),
     tilt: range("Far mirror turned by", [-3, 3, 0.005], 0, { ...typed, unit: "mrad", group: "tune", text: (v) => `${signed(v, 3)} mrad`, when: cavity }),
@@ -41459,7 +41460,7 @@ const it_ = define({
     gdd: range("Dispersion of a round trip", [-20000, 20000, 1], -1000, { ...typed, unit: "fs²", group: "pulse", text: (v) => `${signed(v, 0)} fs²`, when: locks, limits: (p) => (p.gain === "tisa" ? [-2000, 2000] : [-20000, 20000]) }),
     glass: range("Glass wedge pushed in by", [0, 0.1, 0.0005], 0, { ...typed, unit: "mm", group: "pulse", text: (v) => `${digits(1000 * v)} µm`, when: locks }),
     drive: range("Current of the tapered chip", [0, 2, 0.01], 1.2, { ...typed, unit: "A", group: "amp", text: (v) => `${v} A`, when: (p) => p.amp === "taper" }),
-    feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} W`, when: (p) => p.amp === "fibre" }),
+    feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} $W$`, when: (p) => p.amp === "fibre" }),
     fibre: range("Length of the fibre", [0.5, 20, 0.1], 3, { ...typed, unit: "m", group: "amp", text: (v) => `${digits(v)} m`, when: (p) => p.amp === "fibre" }),
     oven: range("Temperature of the doubling crystal", [20, 150, 0.05], 40, { ...typed, unit: "°C", group: "amp", text: (v) => `${v.toFixed(2)} °C`, when: doubles }),
     focus: range("The light is focused to a radius of", [10, 500, 1], 30, { ...typed, log: true, unit: "µm", group: "amp", text: (v) => `${digits(v)} µm`, when: doubles }),
@@ -41477,7 +41478,7 @@ const it_ = define({
     pass: range("Width of the filter", [0.05, 3, 0.01], 0.3, { ...typed, unit: "nm", advanced: true, text: (v) => `${digits(v)} nm`, when: (p) => p.gain !== "dfb" && p.filter === "on", note: "The full width at half its height. At its best it lets 90% through." }),
     track: range("Grating turns with the piezo", [0, 100, 1], 0, { advanced: true, text: (v) => `${v}%`, when: picking, note: "With the pivot in the right place, 100%, the grating keeps up with the mode, and the laser tunes much further without a jump." }),
     feed: range("Current goes with the piezo", [-50, 50, 0.5], 0, { ...typed, unit: "mA/µm", advanced: true, text: (v) => `${signed(v, 1)} mA/µm`, when: (p) => chips(p) && cavity(p), note: "It moves the chip's own modes along with those of the cavity. It works while the piezo is swept." }),
-    alpha: range("Henry's factor", [0, 8, 0.1], 4, { advanced: true, text: String, when: chips, note: "How much the chip's index changes along with its gain. 2 to 5 is usual, and it widens the line by 1 + α²." }),
+    alpha: range("Henry's factor", [0, 8, 0.1], 4, { advanced: true, text: String, when: chips, note: "How much the chip's index changes along with its gain. 2 to 5 is usual, and it widens the line by $1 + \\alpha^2$." }),
     facet: range("The back of the gain chip reflects", [1, 99, 1], 10, { advanced: true, text: (v) => `${v}%`, when: (p) => p.gain === "chip", note: "The useful beam leaves there." }),
     spot: range("Radius of the pumped spot", [10, 1000, 1], 200, { ...typed, log: true, unit: "µm", advanced: true, text: (v) => `${digits(v)} µm`, when: crystals }),
     depth: range("What the locker spares a pulse", [0.1, 10, 0.1], 2, { ...typed, unit: "%", advanced: true, text: (v) => `${v}%`, when: locks, note: "How much less the top of a pulse loses in a round trip than weak light does. A Kerr lens or a mirror that bleaches gives some per cent at best." }),
@@ -41580,8 +41581,8 @@ const it_ = define({
     ["The chip and the space outside", "In an ECDL light goes round in the chip and also out to the grating and back. The front of the chip and the grating act together as one mirror whose reflectivity goes up and down with the frequency. That is why it jumps: at some point another mode needs less gain. A chip with a coated front jumps less."],
     ["Temperature and current", "A warmer chip is longer for the light, so each mode slides to the red, by 30 GHz a kelvin at 780 nm. The top of the gain moves four times as fast, so now and then the next mode takes over. More current warms the chip too, and that moves a bare diode by 3 GHz a milliampere. With a grating it moves only a twentieth of that."],
     ["Lining up", "A mirror that is turned by an angle sends the light back at twice that angle. For a beam 1 mm in radius a tenth of a milliradian is much. In a cat's eye the light is focused onto the mirror and the spot is 10 µm small, so the mirror may be turned a hundred times as far. Between two mirrors the light runs through both centres of curvature, and turning a mirror moves that line off the pumped spot."],
-    ["How narrow is the line?", "Now and then an atom adds a photon with a phase of its own. That sets a floor, found by Schawlow and Townes, and on a chip 1 + α² times as high, after Henry. Light that spends most of its time outside the chip has a floor hundreds of times lower. What people measure is mostly something else: noise in the current, sound and vibration. Both are among the figures, and the second is only as good as the noise under Advanced."],
-    ["Open cavities", "Two mirrors keep a beam only if 0 < (1 − L/R₁)(1 − L/R₂) < 1. The beam drawn there is worked out, but much wider than it is. For Nd:YAG the lower level is empty, so any pump light helps. Yb:YAG takes some of its own light even at rest, so a good part of the pump goes into making it clear first."],
+    ["How narrow is the line?", "Now and then an atom adds a photon with a phase of its own. That sets a floor, found by Schawlow and Townes, and on a chip $1 + \\alpha^2$ times as high, after Henry. Light that spends most of its time outside the chip has a floor hundreds of times lower. What people measure is mostly something else: noise in the current, sound and vibration. Both are among the figures, and the second is only as good as the noise under Advanced."],
+    ["Open cavities", "Two mirrors keep a beam only if $0 < (1 - L/R_1)(1 - L/R_2) < 1$. The beam drawn there is worked out, but much wider than it is. For Nd:YAG the lower level is empty, so any pump light helps. Yb:YAG takes some of its own light even at rest, so a good part of the pump goes into making it clear first."],
     ["Amplifiers", "The tapered chip follows a curve through published measurements at 780 nm. In the ytterbium fibre every photon is accounted for: pump and seed in, both out, and what the fibre gives by itself. Seed it too weakly and that last part takes over. Light of one pure frequency has another limit, sound waves in the glass that throw it back. The figure for that is a rule of thumb."],
     ["Where the numbers come from", "The 780 nm diode is the one of Saliba and others (Applied Optics 48, 6692), with the threshold and slope of common data sheets. The gain chip is the one of Shin and others (arXiv:1610.05877), who measured 50 mA, −67 MHz a milliampere and −5.4 GHz a kelvin. The lab gives 51, −68 and −5.5. The guide has the source of every number, and which ones are only usual values."],
     ["What is left out", "Two modes at once in a chip, and that a mode which runs already holds on a little: real ECDLs often tune twice as far before they jump. Heat makes a lens of a strongly pumped crystal, which is not here either. The amplified line keeps its width, and noise that an amplifier adds to it is left out."],
@@ -42196,7 +42197,7 @@ const it_ = define({
     ["One becomes two", "A photon that passes a lifted atom can make it fall. The atom then gives a photon like the first: the same colour, the same direction, in step. Now two go on, and each can do the same. So the light grows by the same factor for each stretch of the way."],
     ["Running dry", "Each photon that is gained costs a lifted atom. A weak pulse hardly touches the store. A strong one empties it, and then it grows no more than by what was there. Between pulses the pump fills it again."],
     ["Why it has to be noisy", "A lifted atom also falls by itself, into the same beam as readily as if one more photon were there. Those photons grow along with the rest. If an amplifier had no such noise, it could copy a single photon exactly, which quantum mechanics rules out. An amplifier like this one, which treats all phases of the light alike, makes the signal to noise of a laser beam worse. Where the gain is strong that is a factor of two, or 3 dB, even at its best. One that amplifies only one phase and shrinks the other can do without, and pays with the phase it shrinks."],
-    ["What is real and what is not", "The rules are those of one mode of light and of atoms with two levels that count. The numbers are a toy's: 144 atoms with a chance of 3.5% each, where a real rod has some 10¹⁸ atoms and a far smaller chance. A real pulse is through in nanoseconds, while the pump takes a fraction of a millisecond. So the pump stands still here as long as a pulse is inside."],
+    ["What is real and what is not", "The rules are those of one mode of light and of atoms with two levels that count. The numbers are a toy's: 144 atoms with a chance of 3.5% each, where a real rod has some $10^{18}$ atoms and a far smaller chance. A real pulse is through in nanoseconds, while the pump takes a fraction of a millisecond. So the pump stands still here as long as a pulse is inside."],
   ],
 });
 return { default: it_, Lab, layout, advice };
@@ -44966,7 +44967,7 @@ const STEPS = {
     tell: ({ seen, quantity, R }) => ({
       story: PAIR[seen.way][seen.kept[seen.way].is ? 0 : 1],
       key: `${KEY} Grey arrows: the momentum of each. The thick one: both together, at their middle.`,
-      rows: [["Total momentum", `(${quantity.shift.map((v) => signed(v, 3)).join(", ")}) kg m/s`], ["Angular momentum", `${signed(quantity.turn, 3)} J s`], ["Energy", `${quantity.wait.toFixed(3)} J`], ["Middle of the two", `(${R.map((v) => signed(v, 2)).join(", ")}) m`]],
+      rows: [["Total momentum", `(${quantity.shift.map((v) => signed(v, 3)).join(", ")}) kg m/s`], ["Angular momentum", `${signed(quantity.turn, 3)} $J$ s`], ["Energy", `${quantity.wait.toFixed(3)} $J$`], ["Middle of the two", `(${R.map((v) => signed(v, 2)).join(", ")}) m`]],
     }),
     readings: ({ quantity, rate, seen }) => ({ momentum: quantity.shift[0], turning: quantity.turn, energy: quantity.wait, turningRate: rate.turn, energyRate: rate.wait, kept: Number(seen.kept[seen.way].is) }),
   },
@@ -44977,7 +44978,7 @@ const STEPS = {
     tell: ({ seen, quantity, e }) => ({
       story: PLANET[seen.way][seen.kept[seen.way].is ? 0 : 1],
       key: `${KEY} ${{ turn: "Bright wedges: the same stretch of time each.", wait: "Arrow: the planet's speed.", hidden: "Thick arrow: e, from the star towards the nearest point of the orbit. In the corner, the planet's speed from one fixed point." }[seen.way]}`,
-      rows: [["Angular momentum", `${signed(quantity.turn, 4)} J s`], ["Energy", `${signed(quantity.wait, 4)} J`], ["Length of e, how long the orbit is", hypot(...e).toFixed(4)]],
+      rows: [["Angular momentum", `${signed(quantity.turn, 4)} $J$ s`], ["Energy", `${signed(quantity.wait, 4)} $J$`], ["Length of e, how long the orbit is", hypot(...e).toFixed(4)]],
     }),
     readings: ({ quantity, rate, seen }) => ({ turning: quantity.turn, energy: quantity.wait, points: quantity.hidden[0], turningRate: rate.turn, energyRate: rate.wait, kept: Number(seen.kept[seen.way].is) }),
   },
@@ -45031,7 +45032,7 @@ const it_ = define({
     second: range("The second body's mass", [1, 4, 0.5], 2, { advanced: true, when: pair, text: (v) => `${v.toFixed(1)} kg`, note: "The first one weighs 1 kg. It starts anew with this." }),
     start: range("How fast they go round", [0.4, 1.6, 0.1], 1, { advanced: true, when: pair, text: (v) => `${v.toFixed(1)}×`, note: "It starts anew with this." }),
     long: range("How long the orbit is", [0, 0.7, 0.05], 0.5, { advanced: true, when: planet, text: places, note: "The eccentricity, 0 for a circle. It starts anew with this." }),
-    steep: range("How steep the walls are", [0.6, 1.6, 0.05], 1, { advanced: true, when: rolls, text: places, note: "The k of the Lagrangian, in J/m². The ball weighs 1 kg." }),
+    steep: range("How steep the walls are", [0.6, 1.6, 0.05], 1, { advanced: true, when: rolls, text: places, note: "The $k$ of the Lagrangian, in $\\mathrm{J/m^2}$. The ball weighs 1 kg." }),
     rate: range("Breathing rate", [0.2, 2.5, 0.05], 1.4, { advanced: true, when: rolls, off: ({ pulse }) => !pulse, text: (v) => `${places(v)} rad/s`, note: "Near twice the ball's own rate, 2 rad/s to begin with, the breathing drives it higher and higher until it leaves the floor." }),
     wave: range("From bump to bump", [0.8, 4, 0.1], 2, { advanced: true, when: inValley, off: ({ bumps }) => !bumps, text: (v) => `${v.toFixed(1)} m` }),
     throw: range("Speed at the start", [0, 1.2, 0.05], 1, { advanced: true, when: only("ball", "phase"), text: (v) => `${places(v)}×`, note: "It starts anew with this." }),
@@ -45055,11 +45056,11 @@ const it_ = define({
     ["Where the equations come from", "Nothing on the sheet is a stored picture. For the ball and for the electron the lab has the Lagrangian as symbols, works out what changes in each term, and adds it up. The words for the two bodies and the planet are written by hand, and the lab's tests compare each of them with how the quantity really changes in the motion."],
     ["Newton's third law", "It is the first law of the pair. The spring's energy depends only on how far apart the two are, so a shift changes nothing, and the two pulls have to cancel. For forces that travel, such as light, the field between carries momentum too and has to be counted."],
     ["An evenly moving train", "The extra speed changes the motion term, but only by a total time derivative, which moves into the quantity. What follows is that the middle goes evenly. With Einstein's relativity it is the same with other formulas, and mass is counted as energy."],
-    ["The hidden symmetry", "The arrow e is the Laplace–Runge–Lenz vector divided by k. For each bound orbit the symmetry is that of a sphere in four dimensions, SO(4). It is also why, in the simplest account of hydrogen, levels with the same n have the same energy: Pauli found them this way in 1926, before Schrödinger's equation. What is mixed is places and speeds, so the first two terms change by long expressions that add up to a total time derivative, and the sheet leaves these out."],
-    ["Mercury", "The extra pull here goes as 1/r² in the energy, and turns the orbit hundreds of thousands of times more in each round than Einstein's gravity, which adds a term in 1/r³, does for Mercury. Both turn an orbit in the same way. Most of Mercury's turning comes from the other planets, and 43 arcseconds in a century are left for Einstein."],
+    ["The hidden symmetry", "The arrow $e$ is the Laplace–Runge–Lenz vector divided by $k$. For each bound orbit the symmetry is that of a sphere in four dimensions, SO(4). It is also why, in the simplest account of hydrogen, levels with the same $n$ have the same energy: Pauli found them this way in 1926, before Schrödinger's equation. What is mixed is places and speeds, so the first two terms change by long expressions that add up to a total time derivative, and the sheet leaves these out."],
+    ["Mercury", "The extra pull here goes as $1/r^2$ in the energy, and turns the orbit hundreds of thousands of times more in each round than Einstein's gravity, which adds a term in $1/r^3$, does for Mercury. Both turn an orbit in the same way. Most of Mercury's turning comes from the other planets, and 43 arcseconds in a century are left for Einstein."],
     ["Electrons in pairs", "The term that breaks the phase is put in by hand. An electron can come into being only with a positron, whose charge is the opposite. What comes closest is a superconductor, where electrons come and go in pairs out of a condensate that this picture would not show. The wave is treated as an ordinary field, so the step shows the bookkeeping and no real material."],
     ["Any step, not just some", "A squashed bowl looks the same after half a turn, and bumps after a shift by one bump. Such steps are symmetries too, but not continuous ones, and the theorem gives no kept quantity for them."],
-    ["How exact it is", "The ball, the two bodies and the planet move in steps of 1/120, 1/240 and 1/400 s by Yoshida's fourth-order method, and keep what they should to about one part in 10⁸. The electron lives on 60 by 60 points, with ħ = m = q = 1, and its amount stays the same to rounding. While a setting changes, over 0.8 s, the grey band shows in the chart."],
+    ["How exact it is", "The ball, the two bodies and the planet move in steps of $1/120$, $1/240$ and $1/400$ s by Yoshida's fourth-order method, and keep what they should to about one part in 10⁸. The electron lives on 60 by 60 points, with $\\hbar = m = q = 1$, and its amount stays the same to rounding. While a setting changes, over 0.8 s, the grey band shows in the chart."],
   ],
 });
 return { default: it_ };
@@ -45689,9 +45690,9 @@ const it_ = define({
   },
   notes: [
     ["Whose game it is", "Allan Goff invented it to show superposition without mathematics, and described it in the American Journal of Physics 74, 962 (2006). The rules here are his, down to the half point. The sum of boards, the figures and the computer's play were worked out for this page."],
-    ["What is quantum mechanics", "A mark in squares a and b is the state (|a⟩ + |b⟩)/√2. The boards beside the game are the terms of the whole state, all with the same amplitude, and the entanglement is computed from that. Two marks in the same two squares are a Bell pair. A longer loop is a GHZ state: two boards are left, each mark holds one bit of entanglement, and to see one mark is to know them all."],
+    ["What is quantum mechanics", "A mark in squares a and $b$ is the state $(|a\\rangle + |b\\rangle)/\\sqrt{2}$. The boards beside the game are the terms of the whole state, all with the same amplitude, and the entanglement is computed from that. Two marks in the same two squares are a Bell pair. A longer loop is a GHZ state: two boards are left, each mark holds one bit of entanglement, and to see one mark is to know them all."],
     ["What is only the game's: the measurement", "In nature nothing makes a loop settle. It could stay in both ways for as long as nobody looks. And whoever looks cannot choose what to find: each way comes up half the time. In Goff's game the player who did not close the loop chooses. Set the loop to be settled by chance for the rule that nature has."],
-    ["What is only the game's: no two in a square", "Marks that go to either of their squares at random would often meet. The game drops those terms and shares out what is left evenly. In a laboratory that means throwing runs away: a loop of n marks survives in 2 of 2ⁿ. You can see that something was thrown away. A cross alone has odds of 1/2 for each square, but once a nought shares one of them, 2/3 for the other. No operation that only asks where the cross is, and moves the nought accordingly, can change the odds of the cross."],
+    ["What is only the game's: no two in a square", "Marks that go to either of their squares at random would often meet. The game drops those terms and shares out what is left evenly. In a laboratory that means throwing runs away: a loop of $n$ marks survives in 2 of $2^n$. You can see that something was thrown away. A cross alone has odds of $1/2$ for each square, but once a nought shares one of them, $2/3$ for the other. No operation that only asks where the cross is, and moves the nought accordingly, can change the odds of the cross."],
     ["What the game cannot show", "Suppose that each mark sat in just one of its squares all along and nobody knew which. With the same runs thrown away, and loops settled by chance, the games would come out just the same. What tells the two apart is interference between the boards, or a Bell test, and no move in the game does either. So the state here is a true one, but the game never puts it to the proof."],
     ["Perfect play", "The computer goes through every way that a game can go on. By Goff's rule crosses can always get one point to a half, but only if they start in two opposite corners. After any other start best play ends level. If chance settles the loops, the best start is two corners on the same side, worth a lead of half a point on average."],
   ],
@@ -46107,7 +46108,7 @@ const it_ = define({
     ask: choice("Who asks the atoms", [["steady", "Steady stream"], ["best", "Best questions"], ["you", "You ask"]], "steady"),
     light: choice("The light in the box", [["laser", "Laser light"], ["lamp", "Lamp light"], ["even", "0 to 15, all alike"], ["exact", "An exact number"]], "laser"),
     bright: range("Photons on average", [0.5, 12, 0.5], 5, { text: one, when: (p) => p.light === "laser" }),
-    warm: range("Photons on average, n̄", [0.5, 5, 0.5], 3, { text: one, when: (p) => p.light === "lamp" }),
+    warm: range("Photons on average, $\\bar n$", [0.5, 5, 0.5], 3, { text: one, when: (p) => p.light === "lamp" }),
     exact: range("Photons", [0, 15, 1], 4, { whole: true, when: (p) => p.light === "exact" }),
     period: choice("Yes for every", COMBS.map((n) => [n, `${ordinal(n)} number`]), 16, { when: (p) => p.ask !== "best" }),
     shift: range("Counted from", [0, 31.5, 0.5], 0, { text: (v, p) => String(p ? wrapped(v, p.period) : v), when: mine }),
@@ -46186,10 +46187,10 @@ const it_ = define({
   },
   notes: [
     ["Try this", "Take Guess the number and see how few atoms you need: with sixteen numbers all alike, four are enough if you choose well. First ask for every 2nd number, which tells even from odd. Then take a photon out of lamp light, out of laser light and out of an exact number, and compare what is left."],
-    ["How an atom asks", "The atom is in two states at once while it crosses the box, and each photon in there shifts the phase between the two by φ = 2π/k, without being absorbed. What comes out is yes with the chance cos²(φ(n − n₀)/2): the comb, with a tooth at every k-th number from n₀. Laboratories choose k by the time that an atom takes, and n₀ by the phase of a microwave pulse. Two numbers that lie k apart look the same to such an atom, so 16 is enough for up to 15 photons, and lamp light with its long tail takes 32 or, among the best questions, more."],
+    ["How an atom asks", "The atom is in two states at once while it crosses the box, and each photon in there shifts the phase between the two by $\\phi = 2\\pi/k$, without being absorbed. What comes out is yes with the chance $\\cos^2(\\phi(n - n_0)/2)$: the comb, with a tooth at every $k$-th number from n₀. Laboratories choose $k$ by the time that an atom takes, and n₀ by the phase of a microwave pulse. Two numbers that lie $k$ apart look the same to such an atom, so 16 is enough for up to 15 photons, and lamp light with its long tail takes 32 or, among the best questions, more."],
     ["What an answer does", "The chance of each number is multiplied by the chance of that answer for this number, and all are scaled to add up to 1 again. While you ask, the bright part of each bar is what a yes leaves, and the dim part what a no leaves. Christine Guerlin and others in the group of Serge Haroche counted photons this way in 2007 (Nature 448, 889)."],
-    ["One photon in, one photon out", "Adding one is the operator a†, which makes the chance of n + 1 out of (n + 1) times that of n, and taking one is a, which makes the chance of n out of n + 1 times that of n + 1. Both are scaled again. In a laboratory each works only now and then and a detector tells when, and it is that case which is shown. Valentina Parigi and others did both, in either order, in 2007 (Science 317, 1890)."],
-    ["Spread", "The variance of the number over its mean: 1 for laser light, 0 for an exact number, and 1 + n̄ for lamp light."],
+    ["One photon in, one photon out", "Adding one is the operator $a^{\\dagger}$, which makes the chance of $n + 1$ out of $n + 1$ times that of $n$, and taking one is a, which makes the chance of $n$ out of $n + 1$ times that of $n + 1$. Both are scaled again. In a laboratory each works only now and then and a detector tells when, and it is that case which is shown. Valentina Parigi and others did both, in either order, in 2007 (Science 317, 1890)."],
+    ["Spread", "The variance of the number over its mean: 1 for laser light, 0 for an exact number, and $1 + \\bar n$ for lamp light."],
     ["Leaks", "Every photon by itself leaves after a while, at any moment as likely as at any other. Nobody sees it go. So a single bar slowly shares its height with its neighbour below, and the next atoms decide between the two. In all of this the phase of the light plays no part, so the chances of the numbers are the whole story."],
     ["Fewest that would do", "What is not known at the start, in bits. A yes or a no tells at most one bit, so no way of asking gets by with fewer atoms on average."],
   ],
@@ -46721,7 +46722,7 @@ const params = {
   width: range("Slit width", [0.1, 0.8, 0.05], 0.3, { text: two, when: (p) => p.wall !== "none" }),
   rate: choice("Paths each second", [[10, "10"], [200, "200"], [3000, "3,000"]], 200, { when: (p) => p.sum === "many" }),
   lines: range("Paths drawn as lines, at most", [10, 400, 10], LINES, { advanced: true, whole: true, when: (p) => p.sum === "many" || p.sum === "one", note: "Every path counts in the sum, drawn or not." }),
-  spread: range("Extra action of the random paths", [0.1, 3, 0.1], 1, { advanced: true, when: (p) => random(p) && !weighed(p), text: (v) => `${v.toFixed(1)} ħ for each two kinks`, note: "The wilder the paths, the more of their arrows cancel." }),
+  spread: range("Extra action of the random paths", [0.1, 3, 0.1], 1, { advanced: true, when: (p) => random(p) && !weighed(p), text: (v) => `$${v.toFixed(1)}\\,\\hbar$ for each two kinks`, note: "The wilder the paths, the more of their arrows cancel." }),
   force: range("Steady force", [-3, 3, 0.1], 0, { advanced: true, when: (p) => !sliced(p) && !weighed(p), text: (v) => (v ? two(v) : "none"), note: "The path of least action is then a parabola, the way a ball flies, and the arrows line up round that one. Behind slits it moves the whole pattern to one side." }),
 };
 
@@ -46757,13 +46758,13 @@ const it_ = define({
   tell: (f, p) => (sliced(p) ? tellSlices(f) : !random(p) ? tellKink(f, p) : weighed(p) ? tellWeights(f, p) : p.sum === "infinite" ? tellInfinite(f) : tellMany(f, p)),
   notes: [
     ["Why the integral settles and a random sum hardly does", "For any number of kinks the sum over all paths is a definite number, and with more kinks it tends to the exact answer. Exact slices show that. But this number is what little is left where nearly everything cancels. Paths picked at random have to find it under the scatter of chance, which shrinks only as one over the root of their number, while the part that is left shrinks by a constant factor with every kink. So a random sum does settle for any number of kinks, only ever later, and in the limit never."],
-    ["Many kinks", `Paths are drawn at random with probability falling as e to the minus extra action over ħ, and each still adds an arrow of length 1. With K kinks and the usual spread the mean arrow has length 2 to the power −K/4, so the number of paths you need doubles with every 2 kinks more. The lab starts with ${params.kinks.value}: enough for a jagged path, and few enough for the arrow to show within a second or two.`],
-    ["Infinite kinks", `The limit is a path that is jagged however closely you look, the path of a Brownian particle. The lab cuts such paths off at ${count(CUT)} kinks, which is as fine as a screen can show, and the magnifier goes on putting in kinks where a random walk would have them. This is a picture of the limit and not a calculation of it. In real time there is no rule for picking paths with infinitely many kinks and arrows of length 1 whose mean is the propagator. The integral is therefore worked out for K kinks first, and only the result is taken to the limit.`],
-    ["Exact slices", "Time is cut into equal slices, with a kink between each two. The integrals over the places of all the kinks are Gaussian, so they are done exactly and no path is drawn. For a free particle this gives the exact propagator with any number of slices, and there is nothing to settle. So a trap pulls the particle towards the middle here, with the potential ½ω²x². Within a slice its action is only roughly right, and the error falls as one over the square of the number of slices. The colours show, at each kink, the sum of all paths that pass there. Where neighbouring places cancel, they fade."],
-    ["Imaginary time", "Put −iτ for the time, and the arrow e to the i action over ħ becomes a positive weight, e to the minus action over ħ. Paths are now drawn as often as their weight says. Nothing cancels, and the mean converges as fast with infinitely many kinks as with one. But it converges to the answer to another question: how a cloud spreads by diffusion. Through two slits it is a plain sum of two hills, without fringes. Getting from there back to real time is hard, because small errors grow without bound on the way. A steady force is left out here."],
+    ["Many kinks", `Paths are drawn at random with probability falling as $e$ to the minus extra action over ħ, and each still adds an arrow of length 1. With $K$ kinks and the usual spread the mean arrow has length 2 to the power $-K/4$, so the number of paths you need doubles with every 2 kinks more. The lab starts with ${params.kinks.value}: enough for a jagged path, and few enough for the arrow to show within a second or two.`],
+    ["Infinite kinks", `The limit is a path that is jagged however closely you look, the path of a Brownian particle. The lab cuts such paths off at ${count(CUT)} kinks, which is as fine as a screen can show, and the magnifier goes on putting in kinks where a random walk would have them. This is a picture of the limit and not a calculation of it. In real time there is no rule for picking paths with infinitely many kinks and arrows of length 1 whose mean is the propagator. The integral is therefore worked out for $K$ kinks first, and only the result is taken to the limit.`],
+    ["Exact slices", "Time is cut into equal slices, with a kink between each two. The integrals over the places of all the kinks are Gaussian, so they are done exactly and no path is drawn. For a free particle this gives the exact propagator with any number of slices, and there is nothing to settle. So a trap pulls the particle towards the middle here, with the potential $\\tfrac12\\omega^2x^2$. Within a slice its action is only roughly right, and the error falls as one over the square of the number of slices. The colours show, at each kink, the sum of all paths that pass there. Where neighbouring places cancel, they fade."],
+    ["Imaginary time", "Put $-i\\tau$ for the time, and the arrow $e$ to the $i$ action over ħ becomes a positive weight, $e$ to the minus action over ħ. Paths are now drawn as often as their weight says. Nothing cancels, and the mean converges as fast with infinitely many kinks as with one. But it converges to the answer to another question: how a cloud spreads by diffusion. Through two slits it is a plain sum of two hills, without fringes. Getting from there back to real time is hard, because small errors grow without bound on the way. A steady force is left out here."],
     ["What is added up with one kink", "Source and detector are points, 2 units of time apart, for a particle with mass 1. A path runs straight to its kink at half time and straight on. For a free particle the kinks at one moment already give the exact propagator, once all of them are counted. Here they stop 4 units out, and the sum circles the exact value ever closer, with an error that falls as one over the reach."],
     ["The slits", "Motion towards the wall is taken as steady, so all paths cross it at half time. The wall stops every path that misses a slit, and nothing else about it matters. A random path has one of its kinks at the wall, at a place drawn evenly over the slits, and zigzags before and after it. The zigzags shorten the mean arrow by a factor that is known, the same for the whole screen, and the pattern is told with that factor taken out. Each path also counts for every other place on the screen, by turning its second half there. Feynman set the method out in Reviews of Modern Physics 20, 367 (1948)."],
-    ["A force", "A steady force F can be set among the advanced settings. For it too the kinks at one moment give the exact propagator, if each piece between them is the parabola that a particle takes there. Its size at the detector is that of a free particle: a force moves the pattern and does not blur it."],
+    ["A force", "A steady force $F$ can be set among the advanced settings. For it too the kinks at one moment give the exact propagator, if each piece between them is the parabola that a particle takes there. Its size at the detector is that of a free particle: a force moves the pattern and does not blur it."],
   ],
 });
 
@@ -48426,7 +48427,7 @@ const it_ = define({
   words: [
     "Each electron needs a state of its own. Press the lowest level that has room, and the atom becomes the next element. A full level turns the electron away. Let go anywhere higher, also between levels, it falls, and gives off light: the further it falls, the stronger.",
     STORY,
-    "The rows and blocks of the table are the levels filling up: 2 states in s, 6 in p, 10 in d and 14 in f. With the buttons along the top you can switch off what makes it so, and see what is left.",
+    "The rows and blocks of the table are the levels filling up: 2 states in $s$, 6 in $p$, 10 in $d$ and 14 in $f$. With the buttons along the top you can switch off what makes it so, and see what is left.",
   ],
   tell: (frame, params) => {
     const { z, config, best, size: across } = frame;
@@ -48445,15 +48446,15 @@ const it_ = define({
     };
   },
   notes: [
-    ["What comes from quantum mechanics alone", "An electron in an atom has a shape and a spin. There is 1 shape of kind s, 3 of p, 5 of d and 7 of f, and each comes with 2 spins: 2, 6, 10 and 14 states. No two electrons can be in the same one. That is Pauli's exclusion principle, and the widths of the table's blocks follow from it."],
-    ["What needs the other electrons", "In hydrogen 2s and 2p have the same energy, and so have 3s, 3p and 3d. With no repulsion between electrons every atom would be like that, and rows would be 2, 8, 18 and 32 long: try it, and fill the levels of a row in any order you like. In a real atom the inner electrons hide part of the nucleus. An s electron spends some time inside them, close to the nucleus, so it is held more tightly. That is why 4s fills before 3d, and why the real rows are 2, 8, 8, 18, 18, 32 and 32 long."],
+    ["What comes from quantum mechanics alone", "An electron in an atom has a shape and a spin. There is 1 shape of kind $s$, 3 of $p$, 5 of $d$ and 7 of $f$, and each comes with 2 spins: 2, 6, 10 and 14 states. No two electrons can be in the same one. That is Pauli's exclusion principle, and the widths of the table's blocks follow from it."],
+    ["What needs the other electrons", "In hydrogen 2s and 2p have the same energy, and so have 3s, 3p and 3d. With no repulsion between electrons every atom would be like that, and rows would be 2, 8, 18 and 32 long: try it, and fill the levels of a row in any order you like. In a real atom the inner electrons hide part of the nucleus. An $s$ electron spends some time inside them, close to the nucleus, so it is held more tightly. That is why 4s fills before 3d, and why the real rows are 2, 8, 8, 18, 18, 32 and 32 long."],
     ["How the levels are worked out", "For each new element, the electrons that are already there are worked out together with the field that they make, and the picture shows how tightly that field would hold one more. Exchange is taken as in an even gas of electrons. No number is fitted, and relativity is left out. The lowest level with room is then the right one for 109 of the 118 elements. It is wrong for Mn, Tc, La, Gd, Ra, Ac, Th, Cm and Lr."],
     ["What is measured", "Which levels the atoms really fill is taken from the list of ground states of the National Institute of Standards and Technology (doi:10.18434/T42P4C), and the table always goes by that. Where the sums say otherwise, the game lets you go by either. A dot marks the 20 elements that do not follow the regular order, such as chromium and copper, where a 4s electron moves over to 3d. For the heaviest atoms the list rests on calculation, and it ends at hassium. The ten elements after that are given the regular order here."],
-    ["What the picture shows", "Heights are energies, on a scale that is squeezed more and more towards the bottom. Without repulsion they are divided by Z². The two round pictures have the same scale, which is squeezed too: twice as far from the middle is four times the distance, and the edge is at 4.8 Å. On the left is the whole atom, and on the right the shape of the newest electron, with one colour for each sign of its wave. A level takes spins that point up first, one for each shape. Real atoms do that too (Hund's rule), but the sums here cannot tell."],
+    ["What the picture shows", "Heights are energies, on a scale that is squeezed more and more towards the bottom. Without repulsion they are divided by $Z^2$. The two round pictures have the same scale, which is squeezed too: twice as far from the middle is four times the distance, and the edge is at 4.8 Å. On the left is the whole atom, and on the right the shape of the newest electron, with one colour for each sign of its wave. A level takes spins that point up first, one for each shape. Real atoms do that too (Hund's rule), but the sums here cannot tell."],
     ["What light it gives off", "An electron let go between two levels is in neither of them. It has the energy of that height, but no state to stay in, so it ends in the lowest one with room, and what is left over leaves as light. The number beside the flash is that energy. The sums here hold an electron too tightly, so they only say how much of the way down it falls. The whole way, from outside, is the measured energy that pulls it off again. So helium's fall from 2p to 1s gives 21.6 eV, and 21.2 eV is measured. After hassium nothing is measured, and the sums stand alone. The wave is brighter, reaches further and has its crests closer together the larger the energy is, though not to scale: real light of 2 eV is 620 nm from crest to crest, thousands of times the width of an atom. It is coloured where the eye would see it, from 1.65 to 3.26 eV. A real atom often gets there in several steps, with a photon for each. Here they are drawn as one."],
     ["The record", "Outlines in the table show the elements that have been reached before, and the record is the furthest. There is one for each kind of electron, with the clock and without. On this site your browser remembers them. They are not sent anywhere."],
     ["If electrons could share a state", "Then every electron would drop to 1s, as helium-4 atoms can all drop to the lowest state of a trap. There would be no rows and no columns, and no chemistry like ours. Heavier atoms would even be smaller: watch the atom shrink. The room that matter takes up is owed to the exclusion principle."],
-    ["Where things go in the table", "This is the long form, which has the f block in its place. Lutetium stands under yttrium, as some tables have it, because it is the 1st of its row's d block by count. By the same count helium would stand over beryllium. It is put at the other end, with the elements whose row is full."],
+    ["Where things go in the table", "This is the long form, which has the $f$ block in its place. Lutetium stands under yttrium, as some tables have it, because it is the 1st of its row's $d$ block by count. By the same count helium would stand over beryllium. It is put at the other end, with the elements whose row is full."],
   ],
 });
 return { default: it_, TIME, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, given, lightName, strength, message };
@@ -51358,7 +51359,7 @@ const it_ = define({
     size: range("Rows of the matrix", [2, 4, 1], 3, { group: "system", whole: true, when: is("matrix") }),
     ...Object.fromEntries(Object.entries(LEVELS).map(([name, v], i) => [name, entry(`Level ${i + 1}`, v, { group: "system", when: (p) => p.system === "matrix" && i < p.size })])),
     stretch: range("Longer one way by", [1, 1.5, 0.01], PLAIN.stretch, { group: "system", when: is("square"), text: (v) => (v === 1 ? "nothing: a square" : `${round(100 * (v - 1))}%`) }),
-    change: choice("The change", [["tilt", "Tilt"], ["bump", "Bump"], ["dip", "Dip"], ["quartic", "x⁴"], ["drawn", "Drawn by hand"]], PLAIN.change, { group: "change", when: ({ system }) => WELLS.includes(system) }),
+    change: choice("The change", [["tilt", "Tilt"], ["bump", "Bump"], ["dip", "Dip"], ["quartic", "$x^4$"], ["drawn", "Drawn by hand"]], PLAIN.change, { group: "change", when: ({ system }) => WELLS.includes(system) }),
     change2: choice("The change of the square", [["bump", "Bump"], ["dip", "Dip"], ["tilt", "Tilt"], ["saddle", "Saddle"]], PLAIN.change2, { group: "change", when: is("square") }),
     place: range("Where, across", [-1, 1, 0.02], PLAIN.place, { group: "change", when: hilly, text: (v) => signed(v, 2, "+") || "0" }),
     placeY: range("Where, up", [-1, 1, 0.02], PLAIN.placeY, { group: "change", when: (p) => p.system === "square" && hilly(p), text: (v) => signed(v, 2, "+") || "0" }),
@@ -51444,8 +51445,8 @@ const it_ = define({
     ["What is computed", `The system without the change has known states. Some 40 of them make a table: their energies, and an integral of the change between each two. Everything is worked out in that table: the exact levels by diagonalising it at each strength, and the series by a recursion that gives any order, here up to ${MOST}. Levels that are equal are taken together from the start.`],
     ["How exact is \"exact\"", "To better than a line's width. A second method is run beside it, and the figures show how far the two are apart in the level that is followed, at the greatest strength. For the box and the oscillator it uses a grid and no table, and the two mostly agree to a millionth, or to a ten-thousandth for a change drawn by hand, which has corners. For the square it is a table two and a half times as large, and the difference is mostly some thousandths. It grows for a narrow bump, a high level and a strong change. Two levels and your own matrix have no such error."],
     ["Why it stops", "As a function of a complex strength, a level goes smoothly until it meets another. The nearest such meeting, though it is hardly ever at a real strength, sets how far the series reaches. Levels taken together may meet each other, but none from outside. The way their states are kept at right angles can also stop them, and sooner. For two levels the place is known exactly. For the others it is read off from how fast 40 orders of the series grow, which is an estimate, good to about a thousandth where the pattern is clear."],
-    ["The one that never settles", "For x⁴ on an oscillator a negative strength, however small, turns the well over far out and nothing is bound. A series that worked for small strengths would have to work there too, so it works for none: its terms grow like factorials (Bender and Wu, 1969). It is still useful, if one stops in time."],
-    ["What is left out", "x³ on an oscillator and hydrogen in a field: there the change leaves nothing bound, and an exact level to compare with does not exist. Changes that come and go in time, and the golden rule, are another theory and not in here."],
+    ["The one that never settles", "For $x^4$ on an oscillator a negative strength, however small, turns the well over far out and nothing is bound. A series that worked for small strengths would have to work there too, so it works for none: its terms grow like factorials (Bender and Wu, 1969). It is still useful, if one stops in time."],
+    ["What is left out", "$x^3$ on an oscillator and hydrogen in a field: there the change leaves nothing bound, and an exact level to compare with does not exist. Changes that come and go in time, and the golden rule, are another theory and not in here."],
     ["The colours", "The hues of the orders are no phases. In the maps of the square box they are: one hue where the wave is positive and the opposite one where it is negative."],
   ],
 });
@@ -51737,7 +51738,7 @@ function storyOfRow(p, { share: out, states }) {
     }
     if (photons) return `Every filter stands ${each} on from the one before, so a photon gets through each after the first with the chance cos² ${each}, and comes out turned by as much. ${p.steps > 3 ? "Many easy questions lead it round to where one hard question would have stopped it." : "More filters in between make each step easier."}`;
     const most = p.source === "plain" ? ". In the limit half of the light gets through, all that the first one leaves" : ". In the limit nothing is lost after the first one";
-    return `Every filter stands ${each} on from the one before, and turns the light by that much for the small price of a factor cos² ${each}. ${p.steps > 3 ? `The more filters there are, the less is lost${most}.` : "More filters in between lose less."}`;
+    return `Every filter stands ${each} on from the one before, and turns the light by that much for the small price of a factor $\\cos^2$ ${each}. ${p.steps > 3 ? `The more filters there are, the less is lost${most}.` : "More filters in between lose less."}`;
   }
   if (!row.length) return photons ? "With nothing in the way every photon arrives." : "With nothing in the way all the light arrives.";
   if (areFilters(p, row, [0, 90])) {
@@ -51748,7 +51749,7 @@ function storyOfRow(p, { share: out, states }) {
   if (areFilters(p, row, [0, 45, 90])) {
     return photons
       ? "Each filter asks a photon a yes-or-no question, and a yes leaves it polarised along that filter. Here every chance is a half, so ½ · ½ · ½ = ⅛ of the photons arrive, each of them whole."
-      : "A filter keeps the part of the field along its own axis. The middle one makes light at 45°, and that has a part along the last filter. So ½ · ½ · ½ = ⅛ of the power gets through, where without the middle filter there was none.";
+      : "A filter keeps the part of the field along its own axis. The middle one makes light at 45°, and that has a part along the last filter. So $\\tfrac12 \\cdot \\tfrac12 \\cdot \\tfrac12 = \\tfrac18$ of the power gets through, where without the middle filter there was none.";
   }
   if (none(out)) return `By the time the light gets to the last filter it is polarised across that filter's axis, so ${photons ? "no photon gets" : "nothing is let"} through.`;
   if (!row.some(isFilter)) return `Wave plates turn the polarisation and take nothing away, so all the ${photons ? "photons arrive" : "light arrives"}. ${two(p) ? "The two buckets show what they did." : "It takes a filter behind them, or a beam splitter, to see that they did anything."}`;
@@ -51973,16 +51974,16 @@ const it_ = define({
     };
   },
   notes: [
-    ["What Maxwell explains", "Every share in this lab. A filter lets the part of the electric field along its axis through and absorbs the part across it. At an angle θ the part along it is cos θ of the field, and the power goes as its square: cos² θ, Malus's law of 1809. Unpolarised light has every direction equally, and the mean of cos² θ is a half. Nothing in the row of three filters is a surprise for a wave."],
-    ["What needs photons", "That light comes in portions that no filter divides. Send one photon, and it is found behind the filter whole or not at all, with cos² θ as the chance. Even a click alone is not proof, since a detector made of atoms would click in a classical wave too. The proof came in 1986, when Grangier, Roger and Aspect sent single photons on a half-silvered mirror: the detectors behind its two sides almost never clicked together, as a wave that divides would make them do. The photons here are ideal ones of that kind."],
+    ["What Maxwell explains", "Every share in this lab. A filter lets the part of the electric field along its axis through and absorbs the part across it. At an angle θ the part along it is $\\cos \\theta$ of the field, and the power goes as its square: $\\cos^2\\theta$, Malus's law of 1809. Unpolarised light has every direction equally, and the mean of $\\cos^2\\theta$ is a half. Nothing in the row of three filters is a surprise for a wave."],
+    ["What needs photons", "That light comes in portions that no filter divides. Send one photon, and it is found behind the filter whole or not at all, with $\\cos^2\\theta$ as the chance. Even a click alone is not proof, since a detector made of atoms would click in a classical wave too. The proof came in 1986, when Grangier, Roger and Aspect sent single photons on a half-silvered mirror: the detectors behind its two sides almost never clicked together, as a wave that divides would make them do. The photons here are ideal ones of that kind."],
     ["What the middle filter shows in any case", "That a filter is no sieve. A sieve picks out what was there before, and one more sieve never lets more through. The middle filter changes the light: what comes out is polarised along it, whatever went in. In the photon picture that is a measurement that leaves its answer behind as the new state. The lab “Stern–Gerlach” shows the same with spins, where “Scramble it” is the middle filter. An angle between magnets there counts half as much: 90° does what 45° does here."],
     ["What no wave can explain", "Two photons that share one state, each with a filter of its own far from the other. How often they agree is more than Maxwell's waves, or any answers fixed in advance, can give. The lab “Bell test” counts such pairs."],
-    ["The wave plates", "A wave plate is a slice of crystal in which light that swings along one axis, the slow one, is held back against light along the other, the fast one. A half-wave plate holds it back by half a wave and mirrors the direction at the fast axis: light at φ comes out at 2θ − φ. A quarter-wave plate at 45° to the light makes the field go round in a circle, and then a filter lets half through at any angle. A plate changes the state and asks nothing, so it stops no photon, and what it did can be undone: try “Round, and back again”."],
+    ["The wave plates", "A wave plate is a slice of crystal in which light that swings along one axis, the slow one, is held back against light along the other, the fast one. A half-wave plate holds it back by half a wave and mirrors the direction at the fast axis: light at φ comes out at $2\\theta - \\phi$. A quarter-wave plate at 45° to the light makes the field go round in a circle, and then a filter lets half through at any angle. A plate changes the state and asks nothing, so it stops no photon, and what it did can be undone: try “Round, and back again”."],
     ["The two buckets", "A bucket detector takes in all the light and says how much, or that a photon came. It is blind to polarisation. A polarising beam splitter, two prisms with a thin coating between them, sorts the light for it: what is polarised one way goes ahead, and what is polarised across that goes aside. A filter says yes or loses the photon; here each answer has a bucket of its own, and no photon is lost. The two never click for the same photon. This is how laboratories measure polarisation, though most leave the splitter alone and turn the light instead, with a half-wave plate at half the angle."],
     ["The ball", "Every state of polarisation is a point on the Poincaré sphere. Round its equator are the directions, at its poles the two circular states, and unpolarised light is in the middle. For one photon the same ball is the Bloch sphere of its state. An angle there is twice the angle on the bench: 0° and 90°, which exclude each other, stand at opposite ends, and after 180° a filter is back where it was. A filter takes the state to the point of its own axis, dashed here. A plate turns the ball about its fast axis, along a full line."],
-    ["Which way round", "↺ means that the field goes anticlockwise for someone who faces the light, and it is at the top of the ball. Such a photon carries the spin +ħ along its flight, so particle physics calls it right-handed. Most books on optics call the same light left-handed. That is why this lab uses arrows and neither word."],
+    ["Which way round", "↺ means that the field goes anticlockwise for someone who faces the light, and it is at the top of the ball. Such a photon carries the spin $+\\hbar$ along its flight, so particle physics calls it right-handed. Most books on optics call the same light left-handed. That is why this lab uses arrows and neither word."],
     ["Angles and lines", "Angles go anticlockwise from the horizontal for someone who faces the light, as this view does. The lines on a filter are the direction that it lets through. In a wire grid or a plastic sheet the wires or molecules run across that."],
-    ["Colour", "Hue is the direction of the polarisation. Light at φ is made of the two circular states with a phase of 2φ between them, and hue is that phase, as everywhere here. Circular light has no direction, so it is white, or black on a light page."],
+    ["Colour", "Hue is the direction of the polarisation. Light at φ is made of the two circular states with a phase of $2\\phi$ between them, and hue is that phase, as everywhere here. Circular light has no direction, so it is white, or black on a light page."],
     ["What is only drawn", "The wave is far too long, and its height is the field, so a quarter of the power is half the height. Unpolarised light has no fixed direction, and stands here as four faint waves at once. A photon is drawn as a short piece of wave of full height, however small its chance was to get so far. The dot in it says that it is one photon, not that anyone knows where it is. At each filter the lab draws by lot whether it goes on."],
   ],
 });
@@ -53770,7 +53771,7 @@ const it_ = define({
   params: {
     mode: choice("The table", [["quantum", "Quantum"], ["classical", "Classical"]], "quantum"),
     rack: choice("Balls", Object.entries(RACKS).map(([name, { words }]) => [name, words]), "three"),
-    hbar: range("How quantum", [0.003, 0.1, 0.001], 0.015, { log: true, text: (v) => `ħ = ${v.toFixed(3)}`, off: ({ mode }) => mode === "classical" }),
+    hbar: range("How quantum", [0.003, 0.1, 0.001], 0.015, { log: true, text: (v) => `$\\hbar = ${v.toFixed(3)}$`, off: ({ mode }) => mode === "classical" }),
     grip: range("The strike: sharp in angle, or in place", [0.4, 2.5, 0.1], 1, {
       off: ({ mode }) => mode === "classical",
       text: (v, p) => `place ±${((100 * sharpness({ ...p, grip: v })) / TOUCH).toFixed(0)}% of a ball, angle ±${angle({ ...p, grip: v }).toFixed(1)}°`,
@@ -53842,10 +53843,10 @@ const it_ = define({
   },
   notes: [
     ["What is computed", "At the strike every ball becomes a Gaussian wave. The cue ball's has the width you chose, and Heisenberg then sets how sure its angle and speed can be. Such a wave moves and widens by an exact formula. Before a hit the two waves are cut into 400 pairs of thin beams, and later ones into 10 for each beam. Each pair hits or misses as balls do, and both recoil, so in every branch momentum and energy are kept exactly. A branch says where all the balls are, so to find one of them tells of the others."],
-    ["Balls at rest", "A ball with no speed at all would be spread over the whole table. A sharp place would make it fly apart. So each resting ball gets the width √(ħT/2), T being the length of a shot: of all waves it is the narrowest at the end. At ħ = 0.015 that is a tenth of a ball, and it grows by less than half during the shot. So a resting ball has a small speed spread and still looks like a ball."],
+    ["Balls at rest", "A ball with no speed at all would be spread over the whole table. A sharp place would make it fly apart. So each resting ball gets the width $\\sqrt{\\hbar T/2}$, $T$ being the length of a shot: of all waves it is the narrowest at the end. At $\\hbar = 0.015$ that is a tenth of a ball, and it grows by less than half during the shot. So a resting ball has a small speed spread and still looks like a ball."],
     ["Limit: branches do not interfere", "They are added as chances, not as waves. After a hit that is nearly right, since the other ball's recoil tells the branches apart. What is lost is the fringes and the bending of waves round a ball. So with no fringes the odds here are the same as for ordinary pool with an unsure strike: 60,000 such shots gave the same odds to within 3 or 4 points. What is quantum here is the limit on how sure a strike can be."],
     ["Limit: what is left of entanglement", "Two waves that hit each other end up entangled, as each recoils from the other. The branches keep the link between the balls' places, which is what you see when you point. They do not keep the phases between branches, and without those a mixture of ordinary balls has the same links. So the table shows what entanglement does to places, but nothing on it could prove that the balls are entangled, as a Bell test does."],
-    ["Limit: how good a hit is", "Two balls that meet were also worked out with the Schrödinger equation on a grid, at ħ = 0.1 and 0.3. The angles agree to 94–97% for square and half-ball hits, and to 84% for a graze, where the real wave bends round the edge by up to 30°. In the exact answer half of all scattering is the shadow, a narrow cone straight ahead. The beams have a sharp shadow without that cone."],
+    ["Limit: how good a hit is", "Two balls that meet were also worked out with the Schrödinger equation on a grid, at $\\hbar = 0.1$ and 0.3. The angles agree to 94–97% for square and half-ball hits, and to 84% for a graze, where the real wave bends round the edge by up to 30°. In the exact answer half of all scattering is the shadow, a narrow cone straight ahead. The beams have a sharp shadow without that cone."],
     ["Limit: how many branches", "A break of six balls has about 40 million branches. At most 1,200 are kept. The rest are not dropped but drawn by lot, and those drawn carry the weight of the others. So no chance is lost, but rare outcomes are rough: a chance shown is usually off by up to 2 points, and by 4 at worst."],
     ["Limit: racks, cushions and pockets", "Waves of balls that lie close together would overlap. Beams that start inside another ball are moved out. Cushions reflect each beam, with no fringes in front of them. A pocket holds a ball without telling anybody, so a ball can be both in it and on the table until the look."],
     ["How a shot ends", "Friction is put in by hand: the film slows down evenly and stops after 6 seconds, for the waves and for ordinary balls alike. Nothing in quantum mechanics brings a wave to rest like that. If you look while they roll, they go on from there as ordinary balls."],
@@ -53854,7 +53855,7 @@ const it_ = define({
     ["The collapse all the time", "A random noise then reads every ball's place, weakly and all the time, as in the theory of continuous spontaneous localisation. It favours the branches that agree with what it read, so the odds stay the same, and one branch wins. Two places a ball apart lose their coherence at the rate shown. Left out is the theory's length r_C, beyond which its rate stops growing. The noise also warms the balls: at rate 5 a resting one drifts by a quarter of a ball in a shot. After the film has stopped, the collapse speeds up so that you need not wait."],
     ["A strong collapse is not the classical table", "It makes the balls be in one place, but it does not make your strike surer. You get one ordinary shot out of many. In 30 tries with three balls it was the shot that the classical switch gives only once, at any rate. So both are here."],
     ["Colours", "Here a colour tells a ball, and not a phase as in the other labs. Small chances are drawn brighter than they are."],
-    ["Real balls", "A real pool ball is about 10²⁹ times too heavy for any of this. Here ħ is turned up by that much."],
+    ["Real balls", "A real pool ball is about $10^{29}$ times too heavy for any of this. Here ħ is turned up by that much."],
   ],
 });
 return { default: it_, RACKS, film, sharpness, Pool, struck };
@@ -56364,36 +56365,36 @@ const it_ = define({
     trap: choice("Walls", [["box", "Square box"], ["disc", "Round box"], ["ring", "Ring"]], "box", { group: "fluid" }),
     flow: range("Flow round the ring", [0, 24, 1], 12, { group: "fluid", whole: true, when: (p) => p.trap === "ring", text: (v) => (v ? `${v} turn${v === 1 ? "" : "s"} of the phase` : "none") }),
     barrier: choice("In the way", [["none", "Nothing"], ["wall", "A wall with two gates"], ["pins", "Pins"]], "none", { group: "fluid", when: (p) => p.trap === "box" }),
-    healing: range("Healing length ξ", [0.25, 0.8, 0.001], 0.327, {
+    healing: range("Healing length $\\xi$", [0.25, 0.8, 0.001], 0.327, {
       group: "fluid", text: (v, p) => `${v.toFixed(2)} µm, ${densityFor(p).toFixed(0)} atoms/µm²`,
-      note: "The size of a vortex's core, ξ = 1/√(g̃n). The density n follows from it and from the squeeze: a longer ξ is a thinner gas.",
+      note: "The size of a vortex's core, $\\xi = 1/\\sqrt{\\tilde g n}$. The density $n$ follows from it and from the squeeze: a longer $\\xi$ is a thinner gas.",
     }),
     squeeze: range("Squeezed flat by a trap of", [1, 8, 0.1], 4, { group: "fluid", text: (v) => `${v.toFixed(1)} kHz` }),
     box: range("Side of the box", [30, 150, 1], 74, {
-      group: "fluid", text: (v, p) => `${Math.round(v)} µm, ${Math.round(v / p.healing)} ξ`, note: "Above about 265 ξ it takes four times as many points and runs slowly.",
+      group: "fluid", text: (v, p) => `${Math.round(v)} µm, ${Math.round(v / p.healing)} $\\xi$`, note: "Above about 265 $\\xi$ it takes four times as many points and runs slowly.",
       limits: ({ healing }) => [30, Math.max(Math.min(150, WIDEST * healing), 30)],
     }),
 
     stir: choice("Put energy in with", [["none", "Nothing"], ["spoon", "One beam in a circle"], ["comb", "A comb of beams"], ["paddles", "Many small paddles"], ["lattice", "A shaken lattice"], ["random", "Random light"], ["tilt", "A box that is shaken"]], "none", { group: "stir" }),
-    speed: range("Speed of the beams, against sound", [0.1, 1.4, 0.05], 0.55, { group: "stir", text: (v) => `${v.toFixed(2)} c`, when: beams }),
+    speed: range("Speed of the beams, against sound", [0.1, 1.4, 0.05], 0.55, { group: "stir", text: (v) => `${v.toFixed(2)} $c$`, when: beams }),
     paddles: range("Paddles along each side", [2, 8, 2], 4, { group: "stir", whole: true, when: (p) => p.stir === "paddles", text: String }),
     long: range("Wavelength of the light", [2, 74, 0.1], 9, { group: "stir", log: true, text: micro, when: (p) => p.stir === "lattice" || p.stir === "random", note: "Energy goes in as sound of this length." }),
     swing: range("How far the light swings", [0.01, 1, 0.01], 0.1, { group: "stir", log: true, text: depths, when: lit }),
     beat: range("How fast, against sound of that length", [0.2, 2, 0.05], 1, { group: "stir", text: (v) => `${v.toFixed(2)}×`, when: lit, note: "At 1 it is in step with that sound and drives it hardest. For the box it is the sound that fits in once." }),
-    beam: range("Width of a beam", [0.8, 5, 0.1], 1.6, { group: "stir", text: micro, note: "Its radius, where the light is down to 1/e². Also for the one in your hand." }),
+    beam: range("Width of a beam", [0.8, 5, 0.1], 1.6, { group: "stir", text: micro, note: "Its radius, where the light is down to $1/e^2$. Also for the one in your hand." }),
     height: range("How hard a beam pushes", [0.3, 10, 0.1], 4, { group: "stir", log: true, text: (v) => `${v.toFixed(1)} μ`, note: "Against the chemical potential μ. Above 1 it makes a hole in the fluid." }),
-    follow: range("Your beam goes at most", [0.1, 2, 0.05], 1.3, { group: "stir", text: (v) => `${v.toFixed(2)} c`, note: "Drag on the fluid. The beam comes after the pointer no faster than this, and says how fast it is. Below about half of c no vortices come off." }),
+    follow: range("Your beam goes at most", [0.1, 2, 0.05], 1.3, { group: "stir", text: (v) => `${v.toFixed(2)} $c$`, note: "Drag on the fluid. The beam comes after the pointer no faster than this, and says how fast it is. Below about half of $c$ no vortices come off." }),
     feed: range("Let the loop feed waves", [0, 800, 10], 0, { group: "stir", text: (v) => (v ? `${v} a second` : "no") }),
     feedAt: range("Length of the waves it feeds", [1.5, 30, 0.1], 8, { group: "stir", log: true, text: micro, when: (p) => p.feed > 0 }),
 
     loop: choice("Take the sound out by", [["off", "Nothing"], ["all", "A loop that sees all"], ["camera", "A loop with a camera"], ["warm", "A warm cloud"]], "all", { group: "loop" }),
-    form: choice("How its potential damps", [["even", "Band-selective, V ∝ ∂n/∂t / k²"], ["scatter", "Like thermal atoms, V ∝ ∂n/∂t / k"], ["local", "Each place by itself, V ∝ ∂n/∂t"], ["lattice", "A lattice of one length"], ["switch", "Light on or off"]], "even", {
+    form: choice("How its potential damps", [["even", "Band-selective, $V \\propto \\partial n/\\partial t / k^2$"], ["scatter", "Like thermal atoms, $V \\propto \\partial n/\\partial t / k$"], ["local", "Each place by itself, $V \\propto \\partial n/\\partial t$"], ["lattice", "A lattice of one length"], ["switch", "Light on or off"]], "even", {
       group: "loop", when: cooling, brings: (form) => ({ depth: form === "switch" ? 0.02 : 0.5 }),
     }),
     rate: range(({ form, loop }) => (loop !== "warm" && ["scatter", "local"].includes(form) ? "How fast the shortest of them fade" : "How fast sound fades"), [10, 600, 10], 120, { group: "loop", log: true, text: (v) => `to a third in ${(1000 / v).toFixed(v > 200 ? 1 : 0)} ms`, when: (p) => p.loop !== "off" }),
     finest: range("It acts on waves from", [1.5, 30, 0.1], 2.8, { group: "loop", log: true, text: micro, when: (p) => cooling(p) && p.form !== "lattice" }),
     coarsest: range("up to", [2, ANY, 0.1], ANY, { group: "loop", log: true, text: (v) => (v < ANY ? micro(v) : "any length"), when: (p) => cooling(p) && p.form !== "lattice", note: "You can also drag the two ends of the band in the spectrum." }),
-    grating: range("Wavelength of the lattice", [2, 74, 0.1], 9, { group: "loop", log: true, text: micro, when: (p) => cooling(p) && p.form === "lattice", note: "Its depth and its place follow the sound of that one length along x and y, and no other. It holds down what a shaken lattice of the same length drives." }),
+    grating: range("Wavelength of the lattice", [2, 74, 0.1], 9, { group: "loop", log: true, text: micro, when: (p) => cooling(p) && p.form === "lattice", note: "Its depth and its place follow the sound of that one length along $x$ and $y$, and no other. It holds down what a shaken lattice of the same length drives." }),
     depth: range("The strongest potential it can make", [0.005, 2, 0.005], 0.5, { group: "loop", log: true, text: depths, when: (p) => cooling(p) || p.feed > 0 }),
     delay: range("Delay of the loop", [0, 2, 0.05], 0, { group: "loop", text: (v) => (v ? `${v.toFixed(2)} ms` : "none"), when: (p) => cooling(p) || p.feed > 0, note: "Waves that turn by a quarter to three quarters in this time are fed and not cooled." }),
     wait: range("Before the loop starts", [0, 20, 0.5], 3, { group: "loop", text: (v) => (v ? `${v.toFixed(1)} ms` : "no wait"), when: (p) => p.loop !== "off" || p.feed > 0 }),
@@ -56401,7 +56402,7 @@ const it_ = define({
     light: range("Light from the camera", [0.1, 100, 0.1], 3, { group: "camera", log: true, off: (p) => p.loop !== "camera", text: (v, p) => `heats by ${(v * p.kick < 1 ? (v * p.kick).toFixed(1) : Math.round(v * p.kick))} nK a second`, note: "For the loop with a camera. More light shows more and kicks the atoms harder." }),
     kick: range("Kicks, against the least there must be", [0, 10, 0.1], 1, { group: "camera", off: (p) => p.loop !== "camera", text: (v) => `${v.toFixed(1)}×`, note: "The back-action of the light. Below 1 no camera can do it." }),
     efficiency: range("Light that reaches the camera", [2, 100, 1], 60, { group: "camera", off: (p) => p.loop !== "camera", text: (v) => `${Math.round(v)}%` }),
-    blur: range("Blur of its pictures", [0.5, 6, 0.1], 1, { group: "camera", off: (p) => p.loop !== "camera", text: micro, note: "The width σ of the blur e^(−r²/2σ²). A finer picture shows shorter waves and kicks each atom harder." }),
+    blur: range("Blur of its pictures", [0.5, 6, 0.1], 1, { group: "camera", off: (p) => p.loop !== "camera", text: micro, note: "The width σ of the blur $e^{-r^2/2\\sigma^2}$. A finer picture shows shorter waves and kicks each atom harder." }),
     trust: range("The filter's trust in a picture", [0.1, 10, 0.1], 1, { group: "camera", log: true, off: (p) => p.loop !== "camera", text: (v) => `${v < 0.95 ? v.toFixed(1) : +v.toFixed(1)}× the best`, note: "The Kalman filter weighs each picture against what it expects. At 1 it weighs them as the noise asks for." }),
     memory: range("It averages over at most", [1, 200, 1], 200, { group: "camera", log: true, off: (p) => p.loop !== "camera", text: (v) => (v < 200 ? `${Math.round(v)} ms` : "any time") }),
     still: range("It takes for a hole what stays for", [1, 50, 1], 6, { group: "camera", log: true, off: (p) => p.loop !== "camera", text: (v) => `${Math.round(v)} ms`, note: "Vortices hardly move, and the loop leaves alone what does not." }),
@@ -56413,7 +56414,7 @@ const it_ = define({
     curves: several("Energy of", [["vortical", "Vortices (incompressible)"], ["sound", "Sound (compressible)"], ["pressure", "Quantum pressure"], ["squeezed", "Squeezing"], ["kinetic", "All kinetic"]], "vortical+sound+pressure", {
       group: "view", look: true, note: "A press on a name above a chart does the same. Squeezing has no spectrum here, and all kinetic only one with the phase.",
     }),
-    spectrum: choice("Spectrum", [["power", "Of the flow"], ["phase", "With the atoms' phase"]], "power", { group: "view", note: "Both after Bradley and others, Phys. Rev. A 106, 043322. With the phase the parts belong to the kinetic energy at each k, and it is worked out less often." }),
+    spectrum: choice("Spectrum", [["power", "Of the flow"], ["phase", "With the atoms' phase"]], "power", { group: "view", note: "Both after Bradley and others, Phys. Rev. A 106, 043322. With the phase the parts belong to the kinetic energy at each $k$, and it is worked out less often." }),
     average: range("Mean of the spectrum over", [0, 50, 0.5], 5, { group: "view", text: (v) => (v ? `${v.toFixed(1)} ms` : "no time") }),
     evenly: range("Mean of the number of vortices over", [0, 50, 0.5], 3, { group: "view", text: (v) => (v ? `${v.toFixed(1)} ms` : "no time") }),
     span: choice("Time axis", [[20, "20 ms"], [50, "50 ms"], [100, "100 ms"], [200, "200 ms"], [500, "500 ms"]], 20, { group: "view", look: true, whole: true }),
@@ -56470,11 +56471,11 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "Rubidium-87 squeezed so flat that it moves in a plane only, in a box with steep walls, by the Gross–Pitaevskii equation: one wave ψ for all atoms. Its interaction strength is g̃ = √(8π)a/ℓ, with the scattering length a = 5.3 nm and the thickness ℓ of the squeeze. The healing length ξ = 1/√(g̃n) is the size of a vortex's core. Every number here follows from ξ, the squeeze and the size of the box, all three under Fluid."],
-    ["The loop", "It watches how fast the density changes and answers with a potential, wave by wave: V = 2Γ/k² times the rate of change, in units of the fluid. That takes energy out at the rate Σ(2Γ/k²)|∂n/∂t|², so a sound wave fades as e^{−Γt} at any length that you choose, and is fed where Γ is below zero. Potentials act on the density. A vortex's flow does not change the density, so the loop cannot touch it, apart from the small hole at its core that moves along. While a sound wave fades to a third, a pair of vortices 12ξ apart comes closer by about a hundredth of that, and a wider pair by still less."],
+    ["The model", "Rubidium-87 squeezed so flat that it moves in a plane only, in a box with steep walls, by the Gross–Pitaevskii equation: one wave ψ for all atoms. Its interaction strength is $\\tilde g = \\sqrt{8\\pi}\\,a/\\ell$, with the scattering length $a = 5.3\\,\\mathrm{nm}$ and the thickness $\\ell$ of the squeeze. The healing length $\\xi = 1/\\sqrt{\\tilde g n}$ is the size of a vortex's core. Every number here follows from $\\xi$, the squeeze and the size of the box, all three under Fluid."],
+    ["The loop", "It watches how fast the density changes and answers with a potential, wave by wave: $V = 2\\Gamma/k^2$ times the rate of change, in units of the fluid. That takes energy out at the rate $\\sum(2\\Gamma/k^2)|\\partial n/\\partial t|^2$, so a sound wave fades as $e^{-\\Gamma t}$ at any length that you choose, and is fed where Γ is below zero. Potentials act on the density. A vortex's flow does not change the density, so the loop cannot touch it, apart from the small hole at its core that moves along. While a sound wave fades to a third, a pair of vortices $12\\xi$ apart comes closer by about a hundredth of that, and a wider pair by still less."],
     ["With a camera", "The loop then knows only blurred, noisy pictures. It takes each wave for an oscillator and follows it with a Kalman filter, as in Calming a condensate. The light shakes the phase of the atoms at random, as it must. At this density a long wave comes down to about one quantum of sound, while the light heats the shorter ones, which the camera cannot see. This is one wave with noise put in by hand and no full quantum treatment."],
-    ["Ways to damp", "Every potential of the loop goes by how fast the density changes, and what differs is how strongly each wave is weighed. With 1/k² sound of all lengths in the band fades alike. With 1/k short waves fade faster, which is what thermal atoms do that scatter off the fluid without joining it. With no weight each place answers to its own density alone. A lattice acts on waves of one length only, and light that is on or off cools as long as it is weak. The potential that the loop makes at this moment, in space and in k-space, is under View."],
-    ["The spectrum", "The flow is weighed by the square root of the density and split into a part without divergence, which is that of vortices (incompressible), and one without curl, which is that of sound (compressible). Each is worked out at 100 wave numbers at once from how the flow at one place goes with the flow at another, after Bradley and others, with no sorting into rings. The curves are a mean over the last few milliseconds, as long as you set it. With the atoms' phase the parts are those of the kinetic energy, and what two parts make together is left out of the picture. The guide lines are slopes to compare with: k^{−5/3} for a cascade and k^{−3} for the cores of vortices, which are there in any fluid with vortices. A slope alone proves no cascade."],
+    ["Ways to damp", "Every potential of the loop goes by how fast the density changes, and what differs is how strongly each wave is weighed. With $1/k^2$ sound of all lengths in the band fades alike. With $1/k$ short waves fade faster, which is what thermal atoms do that scatter off the fluid without joining it. With no weight each place answers to its own density alone. A lattice acts on waves of one length only, and light that is on or off cools as long as it is weak. The potential that the loop makes at this moment, in space and in k-space, is under View."],
+    ["The spectrum", "The flow is weighed by the square root of the density and split into a part without divergence, which is that of vortices (incompressible), and one without curl, which is that of sound (compressible). Each is worked out at 100 wave numbers at once from how the flow at one place goes with the flow at another, after Bradley and others, with no sorting into rings. The curves are a mean over the last few milliseconds, as long as you set it. With the atoms' phase the parts are those of the kinetic energy, and what two parts make together is left out of the picture. The guide lines are slopes to compare with: $k^{-5/3}$ for a cascade and $k^{-3}$ for the cores of vortices, which are there in any fluid with vortices. A slope alone proves no cascade."],
     ["Does energy climb to larger scales?", "The chart of the energy between scales, under View, measures it. The flow is smoothed over each length, and the stresses that the smoothing hides show how much energy the smaller whirls hand up. Vortices that start in groups of one sign do hand energy up, for tens of milliseconds, as the groups merge. Vortices strewn at random pass it up at one moment and down at another. Under steady stirring a little climbs past the distance between the paddles, about a hundredth of what the beams put in, and the beams feed the large scales directly about as strongly. Worked out ahead in boxes up to 300 µm wide, until the large scales no longer grew, it climbs to about three times the distance between the paddles and hardly further, however wide the box. The paddles shed vortices of both signs side by side, and these do not gather into larger whirls. So this is no inverse cascade, which would hand on the same energy over a wide range of scales. The guide in the documentation has the numbers."],
     ["A warm cloud instead", "A gas of warm atoms around the fluid also damps sound, at all lengths alike, in the usual simple model of a damped Gross–Pitaevskii equation. It rubs on vortices too: for the same damping of sound, a pair closes in at least six times as fast as with the loop."],
     ["How it is worked out", "Split steps on 256 × 256 points about a healing length apart, or fewer for a small box and 512 × 512 for a large one, by JavaScript, Rust or a graphics card, whichever turns out fastest. Vortices are places that the phase winds around once. One is followed from look to look, and counts as made or lost only if it lasts. Without colour the picture is what a camera would see, with its contrast raised."],
@@ -57775,7 +57776,7 @@ const STORIES = {
   race(f, p) {
     const { speed, light, place } = f.race;
     const who = p.state === "particle" ? "The particle" : "The ripple";
-    if (f.mass === 0) return `${who} has no mass, so it keeps level with light all the way. Every wave in it travels at exactly c, short or long, so it also keeps its shape.`;
+    if (f.mass === 0) return `${who} has no mass, so it keeps level with light all the way. Every wave in it travels at exactly $c$, short or long, so it also keeps its shape.`;
     if (speed > 0.995) return `Nearly level with light: after ${RACE.end} fm it will be ${(RACE.end * (1 - speed)).toPrecision(2)} fm behind. Take the last of the mass away and there is nothing left between them.`;
     return `${who} is ${light - place < 0.05 ? "about to fall" : "falling"} behind the flash of light. Slide the mass down to zero and watch its trail swing over onto light's.`;
   },
@@ -57786,7 +57787,7 @@ const STORIES = {
     const many = p.quanta === 1 ? "one particle" : p.quanta ? `${p.quanta} particles` : "no particles";
     if (f.wave.omega === 0) return "Without a mass nothing pulls the whole line back. This wave is no oscillator: it has no rungs, so no particles, and no lowest state either. Light has none at rest.";
     if (p.quanta === 0) return "No particles, on the lowest rung. The wave still has half a rung of energy, and the haze shows where each ball might be found: never quite at rest.";
-    const cost = n === 0 ? `Each rung is a particle at rest and costs its mc², ${mev(energy)}.`
+    const cost = n === 0 ? `Each rung is a particle at rest and costs its $mc^2$, ${mev(energy)}.`
       : `Each rung is one more particle with a momentum of ${round(momentum)} MeV/c, and costs ${mev(energy)}.`;
     return p.state === "ripple" ? `A ripple: the line swings, and holds ${many} on average but no exact number. ${cost}` : `Exactly ${many}. The balls stay put on average, and only the haze of where they might be has changed. ${cost}`;
   },
@@ -57811,7 +57812,7 @@ const it_ = define({
     balls: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
     sheet: choice("Balls along each side of the sheet", [[37, "37"], [SHEET.lines, String(SHEET.lines)], [145, "145"], [289, "289"]], SHEET.lines, { whole: true, advanced: true, when: on("poke"), note: "Every one is worked out for every picture. More than 73 are for Rust or a graphics card. Without one to draw them, every second, fourth or eighth is shown." }),
     packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
-    size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by (1 − r²/a²)³ within this radius a, and not at all outside." }),
+    size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by $(1 - r^2/a^2)^3$ within this radius a, and not at all outside." }),
   },
   presets: {
     "Take the mass away": { show: "race", mass: 0 },
@@ -57879,9 +57880,9 @@ const it_ = define({
       const { speed, light, place, energy0 } = f.race;
       return {
         story,
-        figure: [f.mass === 0 ? "c" : `${share(speed)} c`, "speed of the ripple"],
-        key: `Speed against mass, at a momentum of ${p.momentum} MeV/c. It reaches c at no mass, and only there.`,
-        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "c" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} c`]],
+        figure: [f.mass === 0 ? "c" : `${share(speed)} $c$`, "speed of the ripple"],
+        key: `Speed against mass, at a momentum of ${p.momentum} MeV/c. It reaches $c$ at no mass, and only there.`,
+        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "c" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
       };
     }
     if (f.show === "poke") return { story, figure: [f.fronts.length ? `${f.fronts.at(-1).r.toFixed(1)} fm` : "none", "where light has got to since the last poke"], key: "The ripple along a line from the middle of the last poke, drawn to its own height. Dashed: light." };
@@ -57891,7 +57892,7 @@ const it_ = define({
         story,
         figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [mev(energy), "for each particle in this wave"],
         key: "Energy of one particle against its momentum, with a dot for every wave that fits. The dashed line is light's.",
-        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "c" : `${share(speed)} c`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
+        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "c" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
       };
     }
     return {
@@ -57902,14 +57903,14 @@ const it_ = define({
     };
   },
   notes: [
-    ["The field", "A real field φ without interactions: ∂²φ/∂t² = c²∇²φ − (mc²/ħ)²φ. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at ω² = c²k² + (mc²/ħ)², which times ħ² is Einstein's E² = p²c² + m²c⁴."],
-    ["Why no mass means c", "A packet travels at the slope of ω against k, v = c²k/ω = pc²/E. With a mass that is always less than c. Without one ω is ck, a straight line, so the slope is c for every wave. That is also why the packet keeps its shape. With a mass long waves are slower than short ones, and it spreads."],
-    ["The crests are faster than light", "The coloured stripes in the trail run at ω/k, which is c²/v and so above c. They carry nothing. What can be noticed is the packet, and its front."],
+    ["The field", "A real field φ without interactions: $\\partial^2\\phi/\\partial t^2 = c^2\\nabla^2\\phi - (mc^2/\\hbar)^2\\phi$. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at $\\omega^2 = c^2k^2 + (mc^2/\\hbar)^2$, which times $\\hbar^2$ is Einstein's $E^2 = p^2c^2 + m^2c^4$."],
+    ["Why no mass means $c$", "A packet travels at the slope of ω against $k$, $v = c^2k/\\omega = pc^2/E$. With a mass that is always less than $c$. Without one ω is $ck$, a straight line, so the slope is $c$ for every wave. That is also why the packet keeps its shape. With a mass long waves are slower than short ones, and it spreads."],
+    ["The crests are faster than light", "The coloured stripes in the trail run at $\\omega/k$, which is $c^2/v$ and so above $c$. They carry nothing. What can be noticed is the packet, and its front."],
     ["A ripple or a particle", "A ripple in which the balls really move has no exact number of particles. It is what a laser makes of light. With exactly one particle the mean of every ball is zero, all the time, and what travels is energy, drawn as bars. Both have the same wavefunction, so both have the same trail. Colour is its phase."],
     ["Nothing outruns the ring", "A poke spreads no further than light, whatever the mass. On the sheet, unlike on the line, it leaves some of itself behind even without a mass, because a flat world has echoes."],
-    ["A wave is an oscillator", "Every wave of the line swings by itself, like one ball on one spring. So its energy goes in equal steps of ħω, and a step is a particle. The haze is where the balls might be found, and the heights are in units of the lowest state's own spread."],
+    ["A wave is an oscillator", "Every wave of the line swings by itself, like one ball on one spring. So its energy goes in equal steps of $\\hbar\\omega$, and a step is a particle. The haze is where the balls might be found, and the heights are in units of the lowest state's own spread."],
     ["Empty space", "The sheet shows one result of measuring the field at every ball in its lowest state. It is not a film: the lowest state does not change with time, and nothing in it carries a message. Finer balls let in shorter waves, so the jitter and the energy at rest grow without end. In a square fm the energy goes up eightfold for balls half as far apart. How empty space really keeps this from mattering is not settled by this model."],
-    ["The numbers", "Lengths are in fm, 10⁻¹⁵ m, and light crosses one in 3.3 × 10⁻²⁴ s. The neutral pion, 135 MeV/c², is a particle of just this kind of field, as long as one does not look closely enough to see its quarks. The flash of light has the same waves as the packet and no mass. That light also has a polarisation makes no difference to its speed."],
+    ["The numbers", "Lengths are in fm, $10^{-15}$ m, and light crosses one in $3.3 \\times 10^{-24}$ s. The neutral pion, 135 MeV/c², is a particle of just this kind of field, as long as one does not look closely enough to see its quarks. The flash of light has the same waves as the packet and no mass. That light also has a polarisation makes no difference to its speed."],
     ["How it is worked out", "Every wave turns at its true ω, so nothing here is slower than it should be because of the grid. A chain of real balls would be: its short waves lag even without a mass. The balls are only where the smooth field is looked at. Empty space is the exception. There the balls set the shortest wave. JavaScript, Rust or the graphics card can add the waves up, as the advanced settings say."],
     ["Next to the other labs", "Nothing meets anything here. How particles of several fields meet is in the Standard Model lab. One wave of light by itself is in Count the photons, and with an atom in An atom and light trading a quantum."],
   ],
@@ -58809,13 +58810,13 @@ const it_ = define({
     };
   },
   notes: [
-    ["The jump", "From the lab to A, the state ψ(x_A, x_B) becomes ψ(−q_lab, q_B − q_lab), where q is a position as A gives it. This is the transformation of Giacomini, Castro-Ruiz and Brukner, Nature Communications 10, 494 (2019), and it keeps every probability. Three jumps lead back to the start. The slide in between is only there for the eye to follow."],
+    ["The jump", "From the lab to A, the state $\\psi(x_A, x_B)$ becomes $\\psi(-q_\\mathrm{lab}, q_B - q_\\mathrm{lab})$, where $q$ is a position as A gives it. This is the transformation of Giacomini, Castro-Ruiz and Brukner, Nature Communications 10, 494 (2019), and it keeps every probability. Three jumps lead back to the start. The slide in between is only there for the eye to follow."],
     ["What the jump assumes", "Only distances matter, along one line and at one moment. Each body can carry a frame without taking up space, and only position is handed over: no velocity, no turning, no clocks. The lab is treated as a quantum body like the others."],
     ["Entangled terms", "This is one over the purity of either body, which counts the products needed to write the state. Entanglement is a statement about a split into two parts, and the lab splits the world into A and B, while A splits it into B and the lab. A frame that is itself a little spread out passes its spread on to all it sees, so the counts are not whole numbers."],
-    ["One clock, two times", "A clock that is higher by Δh runs faster by the share g Δh/c², about 10⁻¹⁵ for ten metres. If one clock lives through two amounts of time at once, its hand shows two readings, and that tells its paths apart. So the fringe fades, by |cos(π × lead in turns)| for a clock of two levels. The six schemes are published ones, by Zych and others (2011 and 2012), Roura (2020), Loriani and others (2019), Covey, Pikovski and Borregaard (2025) and Sorci and others (2026). The guide has their formulas, and the settings start near their numbers."],
-    ["How it is painted", "Upwards is place, and time runs to the right. The colours in the back are what clocks at rest there would show, and each pink line joins equal readings. Real hands turn some 10¹⁴ times a second, so far fewer turns are drawn, but how far one hand is ahead is to scale unless the picture says how much larger it is drawn. With three places, the turns that go evenly with height are left out, so that only the bend shows. For the ion, the fast turning that both clouds share is left out."],
+    ["One clock, two times", "A clock that is higher by $\\Delta h$ runs faster by the share $g\\,\\Delta h/c^2$, about $10^{-15}$ for ten metres. If one clock lives through two amounts of time at once, its hand shows two readings, and that tells its paths apart. So the fringe fades, by $|\\cos(\\pi \\times \\text{lead in turns})|$ for a clock of two levels. The six schemes are published ones, by Zych and others (2011 and 2012), Roura (2020), Loriani and others (2019), Covey, Pikovski and Borregaard (2025) and Sorci and others (2026). The guide has their formulas, and the settings start near their numbers."],
+    ["How it is painted", "Upwards is place, and time runs to the right. The colours in the back are what clocks at rest there would show, and each pink line joins equal readings. Real hands turn some $10^{14}$ times a second, so far fewer turns are drawn, but how far one hand is ahead is to scale unless the picture says how much larger it is drawn. With three places, the turns that go evenly with height are left out, so that only the bend shows. For the ion, the fast turning that both clouds share is left out."],
     ["Is this quantum gravity?", "No, though it comes close. Gravity here is a fixed, weak field from general relativity, and only the clock is quantum. A lab in a rocket that pushes as hard would find the same, except with three places, where the weakening of gravity with height counts. The twins and the ion need no gravity at all. What such a fringe would show is that one clock can live through two amounts of time at once. Whether gravity itself can be in two states at once is a further question."],
-    ["Two phases, one fringe", "The whole atom's phase turns some 10¹⁰ times faster than the hand's lead, because it goes by all of the atom's mass. That only moves the fringe, and a potential without any slowing of time would do the same. The fading comes from the small difference in mass between the two levels, E/c². Each level by itself keeps a whole fringe, and the two slide out of step."],
+    ["Two phases, one fringe", "The whole atom's phase turns some $10^{10}$ times faster than the hand's lead, because it goes by all of the atom's mass. That only moves the fringe, and a potential without any slowing of time would do the same. The fading comes from the small difference in mass between the two levels, $E/c^2$. Each level by itself keeps a whole fringe, and the two slide out of step."],
     ["The clock as a frame", "In the jump, A calls its own place zero. A clock can do the same with time: by its own account it shows one time, and the lab's clock shows two. As with the jump, that is another description of the same state. The fringe is something the lab measures, so it has to be the same in both. The picture goes by the readings of an ideal clock, and does not work out the state of a whole lab."],
     ["Has anyone done it?", "Not with gravity itself. In 2015 Margalit and others imitated the fading on an atom chip, with magnetic fields in place of gravity (Science 349, 1205). Atoms have been in two places 54 cm apart for about a second, and strontium held at two heights needs height times time to reach 10.7 m × s. The photon would need far more fibre than light gets through today. The ion needs only one trap, and strong squeezing."],
   ],
@@ -59515,8 +59516,8 @@ const it_ = define({
     ["Where scars fall", "A wave that comes back along a path in step with itself can build up there. Half way round the bow-tie it is in the middle again, and goes the mirror image of the way it set out. A state is its own mirror image or the opposite, so the wave must be too. The walls and the caps also shift it on its way: each bounce turns it over, and each focus after a cap sets it back by a quarter of a wave. All that together says that a scar on the bow-tie has a whole number of waves round the path, odd for states that are even left to right, and even for odd ones. For the path across it is a whole number and a half. Of either symmetry they come at regular steps in wavenumber, 0.40 /nm for the bow-tie, which is 31.2 nm round. In step is not enough by itself: most levels near a mark have no scar."],
     ["Bouncing balls", "Between the straight walls a ball can go up and down wherever it starts, and one a hair off drifts away slowly instead of fast. States that gather there are strong and plain to see, but they belong to a whole family of paths, none of them unstable. They are not scars."],
     ["The blurred picture", `A state is a standing wave, so it is all peaks and gaps, half a wavelength apart. Blurring its density over ${BLUR} of a wavelength takes those out and leaves where the state is. Nothing else is done to it. Hide the dashed path to judge for yourself.`],
-    ["The circle", "A circle has the same round wall and no chaos: the turning of a ball about the middle never changes. A state then has a definite amount of turning too, |L|, though not a direction: the ones here are standing waves, made of equal parts that go round each way. One with little turning reaches the middle, and lies along every diameter. So its chart has high dots too, for a plain reason."],
-    ["Size and time", "The box is 12 nm long, about the size of a quantum dot, and the clock counts femtoseconds. Real walls are not infinitely high, so real levels lie a little lower. The ball has the speed that goes with the wavelength, ħk/m."],
+    ["The circle", "A circle has the same round wall and no chaos: the turning of a ball about the middle never changes. A state then has a definite amount of turning too, $|L|$, though not a direction: the ones here are standing waves, made of equal parts that go round each way. One with little turning reaches the middle, and lies along every diameter. So its chart has high dots too, for a plain reason."],
+    ["Size and time", "The box is 12 nm long, about the size of a quantum dot, and the clock counts femtoseconds. Real walls are not infinitely high, so real levels lie a little lower. The ball has the speed that goes with the wavelength, $\\hbar k/m$."],
     ["Checks", "In the circle the levels are the zeros of Bessel functions, with none missing and none twice. In the stadium there are as many as Weyl's law says, all the way up, and the lowest agree to about a hundredth with those found on a grid. Every state that was tried vanishes at the walls to within 3% of its usual size. The strongest scars do lie where a wave comes back in step."],
     ["Where it stops being right", "One electron, with no second one to push on it, between walls that are smooth and infinitely hard. A real quantum dot has soft and uneven edges, which shift its levels and can move a scar from one to another. The levels named here belong to this shape and size, and are not those of a device."],
     ["Where to read more", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for scars. E. Vergini and M. Saraceno, Physical Review E 52, 2204 (1995), for the method. Leonid Bunimovich proved in the 1970s that the stadium is chaotic."],
@@ -60274,22 +60275,24 @@ const GREEK = {
   alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ϵ", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ",
   sigma: "σ", tau: "τ", phi: "ϕ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
 };
-const LETTERS = { ...GREEK, hbar: "ℏ", ell: "ℓ", partial: "∂", nabla: "∇", infty: "∞" };
+const LETTERS = { ...GREEK, hbar: "ℏ", ell: "ℓ", partial: "∂", nabla: "∇", infty: "∞", dagger: "†", ldots: "…", uparrow: "↑", downarrow: "↓" };
 /** Between two things, with room on both sides, and the first ones say how the two compare. */
 const RELATIONS = { approx: "≈", le: "≤", ge: "≥", ne: "≠", ll: "≪", gg: "≫", sim: "∼", propto: "∝", to: "→", equiv: "≡", in: "∈" };
-const OPERATORS = { times: "×", cdot: "⋅", pm: "±", otimes: "⊗", oplus: "⊕" };
+const OPERATORS = { times: "×", cdot: "⋅", pm: "±", mp: "∓", otimes: "⊗", oplus: "⊕" };
 const LARGE = { sum: "∑", int: "∫", prod: "∏" };
 const NAMES = ["sin", "cos", "tan", "sinh", "cosh", "tanh", "exp", "ln", "log", "arg", "max", "min"];
 const SPACES = { ",": 0.1667, ":": 0.2222, ";": 0.2778, "!": -0.1667, " ": 0.25, quad: 1, qquad: 2 };
-const BRACKETS = { "(": "(", ")": ")", "[": "[", "]": "]", "|": "|", ".": "", langle: "⟨", rangle: "⟩" };
-const ACCENTS = { hat: "^", bar: "¯", tilde: "~", dot: "˙", vec: "→" };
+/** Script letters, some of which had a place of their own before the rest got theirs. */
+const SCRIPT = { D: "𝒟", J: "𝒥", L: "ℒ", M: "ℳ", N: "𝒩", O: "𝒪" };
+const BRACKETS = { "(": "(", ")": ")", "[": "[", "]": "]", "|": "|", "{": "{", "}": "}", ".": "", langle: "⟨", rangle: "⟩" };
+const ACCENTS = { hat: "^", bar: "¯", tilde: "~", dot: "˙", ddot: "¨", vec: "→" };
 /** The same as signs that stand over the letter before them, in a line of text. */
-const OVER = { "^": "\u0302", "¯": "\u0304", "~": "\u0303", "˙": "\u0307", "→": "\u20d7" };
+const OVER = { "^": "\u0302", "¯": "\u0304", "~": "\u0303", "˙": "\u0307", "¨": "\u0308", "→": "\u20d7" };
 
 const UP = Object.fromEntries([..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻"].map((c, i) => [c, "0123456789+−"[i]]));
 const DOWN = Object.fromEntries([..."₀₁₂₃₄₅₆₇₈₉"].map((c, i) => [c, String(i)]));
 const reversed = (it) => Object.fromEntries(Object.entries(it).map(([a, b]) => [b, a]));
-const [RAISED, LOWERED] = [reversed(UP), reversed(DOWN)];
+const [RAISED, LOWERED] = [{ ...reversed(UP), "†": "†", "*": "*" }, reversed(DOWN)];
 
 // --- a small tree, of elements { tag, own, kids } and words, which can be put on a page or written as HTML
 const el = (tag, own, ...kids) => ({ tag, own, kids });
@@ -60336,7 +60339,7 @@ function formula(tex) {
     if (/^[A-Za-z]$/.test(token)) return mi(token);
     if (/^\p{Script=Greek}$|^[ħℏ]$/u.test(token)) return mi(token === "ħ" ? "ℏ" : token, /\p{Lu}/u.test(token));
     if (token === "-" || token === "−" || token === "+") return mo(token === "+" ? "+" : "−", first ? { form: "prefix" } : {});
-    if (token === "|") return mi("|", true);
+    if (token === "|" || token === "*") return mi(token, true);
     if ("([".includes(token)) return mo(token, { stretchy: "false" });
     if (")]".includes(token)) return mo(token, { stretchy: "false", shut: true });
     if (token === "/") return mo("/", { lspace: "0", rspace: "0" });
@@ -60345,18 +60348,21 @@ function formula(tex) {
     if (token === "." || token === ";") return mo(token, { lspace: "0", rspace: "0" }); // the end of the sentence that a formula stands in
     if (token[0] !== "\\") throw wrong(`"${token}" has no meaning`);
     const name = token.slice(1);
-    if (Object.hasOwn(LETTERS, name)) return mi(LETTERS[name], /^[A-Z]|nabla|infty/.test(name));
+    if (Object.hasOwn(LETTERS, name)) return mi(LETTERS[name], /^[A-Z]|nabla|infty|dagger|ldots|arrow/.test(name));
     if (Object.hasOwn(RELATIONS, name)) return mo(RELATIONS[name]);
     if (Object.hasOwn(OPERATORS, name)) return mo(OPERATORS[name], first ? { form: "prefix" } : {});
     if (Object.hasOwn(LARGE, name)) return mo(LARGE[name], { large: true });
     if (Object.hasOwn(SPACES, name)) return el("mspace", { width: `${SPACES[name]}em` });
     if (NAMES.includes(name)) return el("mi", { name: true }, name);
+    if (name === "{") return mo("{", { stretchy: "false" });
+    if (name === "}") return mo("}", { stretchy: "false", shut: true });
     if (name === "langle") return mo("⟨", { stretchy: "false" });
     if (name === "rangle") return mo("⟩", { stretchy: "false", shut: true });
     if (name === "text") return el("mtext", {}, words().replace(/^\s+|\s+$/g, "\u00a0"));
     if (name === "mathrm") return mi(words(), true);
     // Browsers no longer make a letter bold by itself, but there is a sign for each.
     if (name === "mathbf") return mi([...words()].map((c) => (/[A-Za-z]/.test(c) ? String.fromCodePoint(0x1d400 + c.charCodeAt(0) - (c < "a" ? 65 : 71)) : c)).join(""), true);
+    if (name === "mathcal") return mi([...words()].map((c) => SCRIPT[c] ?? c).join(""), true);
     if (name === "frac") return el("mfrac", {}, argument(), argument());
     if (name === "tfrac") return el("mstyle", { displaystyle: "false", scriptlevel: "0" }, el("mfrac", {}, argument(), argument()));
     if (name === "sqrt") return el("msqrt", {}, argument());
@@ -60414,11 +60420,11 @@ function formula(tex) {
 }
 
 // --- numbers and symbols that stand among words
-const NUMBER = "[−+±-]?(?:\\d+\\/\\d+|\\d+(?:,\\d{3})*(?:\\.\\d+)?)(?: ?× ?10[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+)?";
+const NUMBER = "[−+±-]?(?:\\d+\\/\\d+|\\d+(?:,\\d{3})*(?:\\.\\d+)?)(?: ?[×·] ?10[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+)?";
 const PER = "[²³]|⁻[¹²³]";
 const MEASURE = `(?:[zafpnµmcdkMGT]?(?:eV|Hz|Wb|Pa|bar|m|s|J|K|T|W|g|V|A|C|N|F|G|Ω)|dB|rad|mrad|min|px)(?:${PER})?`;
-const UNIT = `°C?|%| ${MEASURE}(?:[/·]${MEASURE})*`;
-const SYMBOL = "\\|[ψφϕΨΦ]\\|²?|[ψφϕχΨΦαβγδεθκλμνπρστωΔΩΓΛħℏ][₀₁₂₃₄₅₆₇₈₉]*[²³]?|[A-Za-z][₀₁₂₃₄₅₆₇₈₉]+|[A-Za-z]_[A-Za-z]";
+const UNIT = `°C?|%|π| ${MEASURE}(?:[/·]${MEASURE})*(?:/c²?)?`;
+const SYMBOL = "[ħℏ]ω|\\|[ψφϕΨΦ]\\|²?|[ψφϕχΨΦαβγδεθκλμνπρστωΔΩΓΛħℏ][₀₁₂₃₄₅₆₇₈₉]*[²³]?|[A-Za-z][₀₁₂₃₄₅₆₇₈₉]+|[A-Za-z]_[A-Za-z]";
 const WORDS = /^ (as|am|A|G|C|min)$/; // words too, so they count as units only where no other word follows
 const found = () => new RegExp(`(${NUMBER})(${UNIT})?|${SYMBOL}`, "gu");
 const math = (tex, own = {}) => el("math", own, ...formula(tex));
@@ -63930,7 +63936,7 @@ function tellLoops(f, p) {
     else story = "Seven diagrams. What each gives depends on the gauge, one of the ways to write light down. What they give together does not. Move the gauge and watch: the grey lines swing about, and the sum stands still.";
     const [crossed, ladder, corner, , self, , pair] = f.each;
     return {
-      story, figure: [fixed(sum, 6), every ? "times (α/π)², in every gauge" : `times (α/π)², in the gauge ξ = ${+p.gauge.toFixed(2)}`],
+      story, figure: [fixed(sum, 6), every ? "times $(\\alpha/\\pi)^2$, in every gauge" : `times (α/π)², in the gauge ξ = ${+p.gauge.toFixed(2)}`],
       key: "Press a diagram to leave it out, and again to put it back. The bar under each is what it gives. The small chart puts the seven end to end.",
       rows: [["Crossed", fixed(crossed, 5)], ["Ladder", fixed(ladder, 5)], ["Corner, twice", fixed(corner, 5)], ["On the line, twice", fixed(self, 5)], ["With a pair", fixed(pair, 5)], ["The sum as known since 1957", fixed(TWO, 5)]],
     };
@@ -64001,13 +64007,13 @@ function tellMagnet(it, { gauge, soft }) {
   if (part) return { story: `The loops here do not go round the magnet, or not all of them. A part that hangs on a line outside by a single line belongs to that line: it is in the mass and the charge that are measured, or in the photon itself. So this is not one of the ${all === 1 ? "diagrams" : `${many(all)} diagrams`} of the magnetism.`, figure: null, rows: [] };
   const name = `the ${who}'s magnetism`;
   if (loops === 1) return { story: `One loop round the magnet: this is Schwinger's diagram of 1948, and the only one. It makes the ${who} a stronger magnet by a little over one part in a thousand.`, figure: ["α/2π", `= ${(ALPHA / (2 * PI)).toFixed(8)}, what it adds to ${name}`], rows: [] };
-  if (loops > 2) return { story: `This is number ${many(index + 1)} of the ${many(all)} diagrams with ${loops} loops for ${name}. The lab has no number for it alone, only for all of them together.`, figure: [`${many(index + 1)}`, `of ${many(all)} diagrams with ${loops} loops`], rows: who === "electron" ? [["All of them together", `${fixed(MOMENT[loops - 1][0], 3)} (α/π)${raised(loops)}`]] : [] };
+  if (loops > 2) return { story: `This is number ${many(index + 1)} of the ${many(all)} diagrams with ${loops} loops for ${name}. The lab has no number for it alone, only for all of them together.`, figure: [`${many(index + 1)}`, `of ${many(all)} diagrams with ${loops} loops`], rows: who === "electron" ? [["All of them together", `${fixed(MOMENT[loops - 1][0], 3)} $(\\alpha/\\pi)${raised(loops)}$`]] : [] };
   const value = KINDS[kind].value(gauge, -Math.log(soft));
   const twice = kind === "corner" || kind === "self";
   return {
     story: `One of the seven with two loops for ${name}: ${SAID[kind]}. ${kind === "pair" ? "It is the only one of them whose number is the same in every gauge." : `By itself its number depends on the gauge${twice ? " and on the tiny mass lent to the photon" : ""}.`} Only all seven together can be measured. See them side by side in the view called Loops.`,
-    figure: [fixed(value), kind === "pair" ? "times (α/π)², in every gauge" : `times (α/π)², in the gauge ξ = ${gaugeText(gauge)}`],
-    rows: [["In units of 1", power(value * (ALPHA / PI) ** 2)], ["Mass lent to the photon", twice ? softText(soft).replace("electron", who) : null], ["Its mirror image gives", twice ? "the same" : null], ["All seven together", `${fixed(TWO)} (α/π)²`]],
+    figure: [fixed(value), kind === "pair" ? "times $(\\alpha/\\pi)^2$, in every gauge" : `times (α/π)², in the gauge ξ = ${gaugeText(gauge)}`],
+    rows: [["In units of 1", power(value * (ALPHA / PI) ** 2)], ["Mass lent to the photon", twice ? softText(soft).replace("electron", who) : null], ["Its mirror image gives", twice ? "the same" : null], ["All seven together", `${fixed(TWO)} $(\\alpha/\\pi)^2$`]],
   };
 }
 
@@ -64762,7 +64768,7 @@ function tellNucleon(f, p) {
       story: p.target === "p" ? "The photon can go to any of the three quarks, and nature adds the three arrows: ⅔ + ⅔ − ⅓ = 1, the charge of the proton. That holds from far away. The harder the hit, the less often all three stay together, and the curve falls below that of a point. In 1955 Hofstadter saw by this that a proton has a size."
         : "⅔ − ⅓ − ⅓ = 0: from outside, a neutron has no charge. The electron meets it all the same, because the quarks in it go round and make it a magnet. A thing without parts and without charge could not be one.",
       figure: [`${three(f.grain)} fm`, "is how fine this photon can see"], key: "Press a quark to send the photon there. The small chart adds the charges of the three. The faint curve is the other of the two nucleons.",
-      rows: [["dσ/dΩ", amount(f.rate * 1e12)], [`Against a point`, percent(f.rate / f.point)], ["Radius of the proton, measured", `${RADIUS} fm`], [`Magnet of the ${who}, measured`, `${signed(MOMENTS[p.target], 2, "+")} eħ/2m`], ["Energy that the electron keeps", percent(f.keeps)]],
+      rows: [["$d\\sigma/d\\Omega$", amount(f.rate * 1e12)], [`Against a point`, percent(f.rate / f.point)], ["Radius of the proton, measured", `${RADIUS} fm`], [`Magnet of the ${who}, measured`, `${signed(MOMENTS[p.target], 2, "+")} eħ/2m`], ["Energy that the electron keeps", percent(f.keeps)]],
     };
   }
   return {
@@ -64905,7 +64911,7 @@ const article = (code, start = false) => {
   const word = code.startsWith("W") ? "a W" : { A: "a photon", Z: "a Z", g: "a gluon", H: "a Higgs" }[code] ?? `${/^[aeiou]/.test(NAMES[kindOf(code).id]) ? "an" : "a"} ${NAMES[kindOf(code).id]}`;
   return start ? `A${word.slice(1)}` : word;
 };
-const angles = (it) => (it.cut < 1 ? `, for |cos θ| below ${it.cut}` : "");
+const angles = (it) => (it.cut < 1 ? `, for $|\\cos \\theta|$ below ${it.cut}` : "");
 const told = (it, on) => (it.width ? { value: total(it.width, on), text: (v) => (v ? `lasts ${lasting(HBAR / v)}` : "never happens") } : { value: total(it.sigma, on), text: amount });
 
 function tellSandbox(f, p) {
@@ -65142,7 +65148,7 @@ function tellProcess(f, p) {
   if (id === "moment") {
     return {
       story, figure: [f.value.toFixed(14), `a, with ${p.loops} ${p.loops === 1 ? "loop" : "loops"}`], key: "Press a card for so many loops. Under each is how many diagrams there are with that many. Only one of them is drawn.",
-      rows: [["Measured in 2023", `${MEASURED[0].toFixed(14)}`], ["Theory is off by", `${three(abs(f.gap) * 1e12)} × 10⁻¹²`], ["Diagrams so far", MOMENT.slice(0, p.loops).reduce((s, [, n]) => s + n, 0).toLocaleString("en-AU")]],
+      rows: [["Measured in 2023", `${MEASURED[0].toFixed(14)}`], ["Theory is off by", `$${three(abs(f.gap) * 1e12)} \\times 10^{-12}$`], ["Diagrams so far", MOMENT.slice(0, p.loops).reduce((s, [, n]) => s + n, 0).toLocaleString("en-AU")]],
     };
   }
   if (id === "photons") {
@@ -65165,7 +65171,7 @@ function tellVertex(f, p) {
   const mass = ["WWH", "ZZH", "HHH"].includes(v.id);
   return {
     story: `${v.words}${takes ? "" : ` ${capital(asked.name)} is none of those${asked.kind === "neutrino" ? `, having no ${v.id === "ffA" ? "electric charge" : v.id === "ffg" ? "colour" : "mass"}` : ", having no colour"}, so the picture shows another.`}`,
-    figure: [mass ? `${three(it)} GeV` : it < 1e-3 ? `${(it * 1e6).toPrecision(2)} × 10⁻⁶` : three(it), "how strong it is"],
+    figure: [mass ? `${three(it)} GeV` : it < 1e-3 ? `$${(it * 1e6).toPrecision(2)} \\times 10^{-6}$` : three(it), "how strong it is"],
     key: "Press a vertex. An arrow that leaves counts as its antiparticle coming in, so everything in a column has to add up to 0.",
     rows: [["Can be made of", matter ? `${v.lines.length} choices of matter` : null]],
   };
@@ -65193,7 +65199,7 @@ function handTold({ particle: id, hand, side }) {
 function tellMirror(f, p) {
   const both = p.swap === "both";
   const triangle = `${(jarlskog() * 1e5).toFixed(1)} × 10⁻⁵`;
-  const rest = both ? ["What the two still differ by, J", triangle] : ["", null];
+  const rest = both ? ["What the two still differ by, $J$", triangle] : ["", null];
   if (f.scene === "one") {
     const at = (rows, i) => rows.find(([id]) => id === "W")[i];
     const [here, there] = [at(f.here.rows, 2), at(f.image.rows, 2)];
@@ -65232,7 +65238,7 @@ function tellMirror(f, p) {
   return {
     story, figure: [part(f.here.rows[i][2]), `of the ${out} here leave ${ways[0]} the spin`],
     key: "The shape behind is how nature does it for a spin like that, longer where more go. The lines are what the mirror shows.",
-    rows: [["The mirror shows", part(f.image.rows[i][1])], ["Nature, for the same spin", part(f.image.rows[i][2])], ["Lean, a in 1 + a cos θ", signed(a, 2, "+")], [`Most energy of ${matter ? "an electron" : "a positron"}`, cobalt ? `${three(COBALT * 1e3)} keV` : "52.8 MeV"], rest],
+    rows: [["The mirror shows", part(f.image.rows[i][1])], ["Nature, for the same spin", part(f.image.rows[i][2])], ["Lean, a in $1 + a \\cos \\theta$", signed(a, 2, "+")], [`Most energy of ${matter ? "an electron" : "a positron"}`, cobalt ? `${three(COBALT * 1e3)} keV` : "52.8 MeV"], rest],
   };
 }
 const ABOUT = {
@@ -65303,9 +65309,9 @@ const it_ = define({
     spins: letters("Spins along the flight", [["L", "against it"], ["0", "none along it"], ["R", "along it"]], "auto", { when: (p) => p.view === "sandbox", places: spinPlaces }),
     carries: range("Momentum that the photon carries", [0.0005, 1000, 0.0001], MZ, { log: true, text: energy, when: has("charge") }),
     loops: range("Loops", [1, 5, 1], 1, { whole: true, when: (p) => p.view === "loops" || has("moment")(p) }),
-    gauge: range("Gauge ξ, how light is written down", [-1, 4, 0.01], 1, { when: twoLoops, text: gaugeText }),
+    gauge: range("Gauge $\\xi$, how light is written down", [-1, 4, 0.01], 1, { when: twoLoops, text: gaugeText }),
     soft: range("Mass lent to the photon", [1e-6, 1e-2, 1e-7], 1e-2, { log: true, advanced: true, when: twoLoops, text: softText, note: "Softer and softer photons make some of the diagrams infinite, each by itself. A tiny mass for the photon stops that, and it drops out of the sum." }),
-    strength: range("How weak electricity is, 1/α", [0.5, 200, 0.001], 137.036, { log: true, exact: true, when: (p) => p.view === "loops" && p.loops !== 2, text: (v) => String(+v.toPrecision(6)) }),
+    strength: range("How weak electricity is, $1/\\alpha$", [0.5, 200, 0.001], 137.036, { log: true, exact: true, when: (p) => p.view === "loops" && p.loops !== 2, text: (v) => String(+v.toPrecision(6)) }),
     higgs: range("Mass of the Higgs", [100, 200, 0.01], MH, { exact: true, unit: "GeV", text: (v) => `${three(v)} GeV`, when: has("photons", "decays") }),
     diagrams: several("Diagrams that count", [1, 2, 3, 4, 5, 6, 7].map((n) => [String(n), String(n)]), every, {
       advanced: true, when: (p) => twoLoops(p) || has("muons", "hadrons", "bhabha", "compton", "pairs", "bosons", "charge", "photons", "decays")(p), note: "In the order of the cards. Pressing a card does the same.",
@@ -65317,7 +65323,7 @@ const it_ = define({
     beam: range("Energy of the electron", [0.02, 5, 0.001], 0.55, { log: true, text: energy, when: during("hit") }),
     struck: range("Quark that the photon goes to", [1, 3, 1], 1, { whole: true, look: true, when: during("hit"), advanced: true, note: "From the top. Pressing a quark does the same." }),
     carrier: range("Mass of what is passed across", [1, 1000, 0.01], PION, { log: true, exact: true, unit: "MeV", text: (v) => energy(v * 1e-3), when: during("pion") }),
-    axial: range("How much the spins of the quarks count, g_A", [1, 1.667, 0.0001], AXIAL, { advanced: true, when: during("beta", "catch"), text: (v) => v.toFixed(3), note: "1 for a quark by itself, 5/3 for three quarks at rest, and 1.275 as measured." }),
+    axial: range("How much the spins of the quarks count, g_A", [1, 1.667, 0.0001], AXIAL, { advanced: true, when: during("beta", "catch"), text: (v) => v.toFixed(3), note: "1 for a quark by itself, $5/3$ for three quarks at rest, and 1.275 as measured." }),
     vertex: choice("Vertex", VERTICES.map((v) => [v.id, v.name]), "ffW", { when: (p) => p.view === "vertices" }),
     scene: choice("What stands before the mirror", SCENES, "one", { when: (p) => p.view === "mirror", brings: (id) => ({ speed: id === "cobalt" ? 0.6 : 0.99, lined: id === "cobalt" ? 0.6 : 1, share: 0.9 }) }),
     matter: choice("Matter in it", FERMIONS.map((f) => [f, NAMES[f]]), "e", { when: (p) => (p.view === "vertices" && vertexOf(p.vertex).legs[0] === "in") || before("one")(p) }),
@@ -65398,32 +65404,32 @@ const it_ = define({
   tell: (f, p) => ({ sandbox: tellSandbox, levels: f.book ? tellSandbox : tellLevel, processes: tellProcess, nucleons: tellNucleon, loops: tellLoops, mirror: tellMirror, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
-    ["One amplitude as a number", "In the sandbox you pick the energy, the angle and the spins, and the lab says what each diagram gives. The angle is that of the first that comes out, about the common middle, or for a decay from the axis of the spin. More than two that come out share the momentum evenly. Spins are told along each particle's own flight. The phase that all diagrams have in common means nothing, so they are turned together until the first is real. What each diagram gives, the angle between two of them and with it their interference can depend on how light, W and Z are written down, here in unitary gauge. Only the sum is the same in every way of writing them, so only the sum can be measured. Interference is how much its square is above or below the sum of the squares. If the two that come out are alike, dσ/dΩ counts either of them. With quarks or gluons outside, the numbers are for one choice of colours, which is told, and |ℳ|² over all spins has all of them."],
-    ["The equation beside the diagram", "It is written as you draw. An outer line gives a spinor or a polarisation, a vertex its rule, a line inside a propagator, and matter is written against its arrow. A loose end has no factor yet, so its index stays open. Two diagrams in which two alike have changed places differ in sign, and that stands in front. A loop is an integral over its momentum: the lab writes it with its signs and with how often it counts, 1/2 for two gluons that can change places, but does not work it out from there. This equation is of the one diagram on the board, and the rate needs the sum of all of them. Tests read these equations sign by sign, and all come to the lab's numbers to 13 digits."],
-    ["The Lagrangian", "All 25 terms of it, once the Higgs field has settled: six say how each kind of particle travels, and nineteen what may meet what. Those that the diagram needs are bright, those that you have used before are paler. It stands in every view: point at a term to see what has it, and press one to see its vertex. All 12,672 diagrams with five loops come from three of the terms. i times a term, with a wave put in for each field, is the rule of its vertex. A W, Z or F with two indices is made of slopes, as the electric and magnetic field are of A. For light and gluons the last part of the first term is a choice of gauge, and no rate depends on it. Neutrinos have no mass here, and the ghosts that gluon loops need are left out, as are terms that only count in empty space."],
+    ["One amplitude as a number", "In the sandbox you pick the energy, the angle and the spins, and the lab says what each diagram gives. The angle is that of the first that comes out, about the common middle, or for a decay from the axis of the spin. More than two that come out share the momentum evenly. Spins are told along each particle's own flight. The phase that all diagrams have in common means nothing, so they are turned together until the first is real. What each diagram gives, the angle between two of them and with it their interference can depend on how light, W and Z are written down, here in unitary gauge. Only the sum is the same in every way of writing them, so only the sum can be measured. Interference is how much its square is above or below the sum of the squares. If the two that come out are alike, $d\\sigma/d\\Omega$ counts either of them. With quarks or gluons outside, the numbers are for one choice of colours, which is told, and $|\\mathcal{M}|^2$ over all spins has all of them."],
+    ["The equation beside the diagram", "It is written as you draw. An outer line gives a spinor or a polarisation, a vertex its rule, a line inside a propagator, and matter is written against its arrow. A loose end has no factor yet, so its index stays open. Two diagrams in which two alike have changed places differ in sign, and that stands in front. A loop is an integral over its momentum: the lab writes it with its signs and with how often it counts, $1/2$ for two gluons that can change places, but does not work it out from there. This equation is of the one diagram on the board, and the rate needs the sum of all of them. Tests read these equations sign by sign, and all come to the lab's numbers to 13 digits."],
+    ["The Lagrangian", "All 25 terms of it, once the Higgs field has settled: six say how each kind of particle travels, and nineteen what may meet what. Those that the diagram needs are bright, those that you have used before are paler. It stands in every view: point at a term to see what has it, and press one to see its vertex. All 12,672 diagrams with five loops come from three of the terms. $i$ times a term, with a wave put in for each field, is the rule of its vertex. A W, Z or $F$ with two indices is made of slopes, as the electric and magnetic field are of A. For light and gluons the last part of the first term is a choice of gauge, and no rate depends on it. Neutrinos have no mass here, and the ghosts that gluon loops need are left out, as are terms that only count in empty space."],
     ["The colours", "Lines, vertices and what belongs to them in the equation and the Lagrangian can have a colour: one for each kind of particle, for the force that acts, for the size of the electric charge, or for the generation. The key is at the bottom of the picture. Where a scheme says nothing about something, it stays as it was, like matter by force, or a vertex by particle. At a vertex with a Higgs line the Higgs counts as what acts, and W, photon and Z together count as the weak force. These colours are no phases. Only the arrows that add up have a colour that means one, with every scheme."],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
     ["What may meet what", "The tray has every vertex of the Standard Model, nineteen if one counts by kind. Lines join if they are the same particle, with the arrows of matter in line. Nothing else needs checking, because every vertex by itself keeps electric charge, colour, and the numbers of quarks and of leptons. In the sandbox quarks mix as they do in nature, so a W can turn u into d, s or b."],
-    ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other. Levels 11 to 20 are reactions out of the textbooks. There the stars are for the diagrams that you find yourself: one for the first, two for half of them and three for all."],
-    ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about α/π, or α_s/π for gluons. The sandbox says when there is a loop. For an electron, a muon or a tau and one photon it also knows which diagram of its magnetism that is, and with one loop or two what it gives: pick Anything you like and draw one. Four processes have loops: there the lab uses the known results, and says from whom they are. The view called Loops goes further with one of them."],
-    ["Two loops, one by one", "The lab has a formula for each of the seven, worked out from the rules by its own tests, for any gauge. The gauge says how light is written down: ξ = 1 is Feynman's, 0 Landau's. Mass and charge are taken as measured, and what the loops would change of them is taken off where it arises. Four of the seven are infinite by themselves, because of ever softer photons, so the photon is lent a tiny mass. Gauge and mass drop out of the sum, and only the sum was ever measured."],
+    ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with $|\\cos \\theta|$ below 0.9 count. A decay is told as the time within which it would happen once if there were no other. Levels 11 to 20 are reactions out of the textbooks. There the stars are for the diagrams that you find yourself: one for the first, two for half of them and three for all."],
+    ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about $\\alpha/\\pi$, or $\\alpha_s/\\pi$ for gluons. The sandbox says when there is a loop. For an electron, a muon or a tau and one photon it also knows which diagram of its magnetism that is, and with one loop or two what it gives: pick Anything you like and draw one. Four processes have loops: there the lab uses the known results, and says from whom they are. The view called Loops goes further with one of them."],
+    ["Two loops, one by one", "The lab has a formula for each of the seven, worked out from the rules by its own tests, for any gauge. The gauge says how light is written down: $\\xi = 1$ is Feynman's, 0 Landau's. Mass and charge are taken as measured, and what the loops would change of them is taken off where it arises. Four of the seven are infinite by themselves, because of ever softer photons, so the photon is lent a tiny mass. Gauge and mass drop out of the sum, and only the sum was ever measured."],
     ["All the diagrams", "The lab pairs the ends of the photons in every way, leaves out what falls in two when one line is cut, and keeps each diagram once. Closed electron loops with an odd number of photons are left out, because going round the other way they cancel. That gives 1, 7, 72, 891 and 12,672, the numbers in the literature. Beyond five loops they are only counted (Cvitanović, Lautrup and Pearson, Physical Review D 18, 1939, 1978)."],
-    ["Why the sum has to stop somewhere", "From n loops to one more, the number of diagrams grows by a factor of about 2n. A factor α/π for a loop cannot make up for that for ever. If all diagrams counted alike, the terms would grow again from about 214 loops on. In truth they cancel each other for the most part, so where it happens is not known. Freeman Dyson argued in 1952 that it must happen. Long before that, the sum is as good as anyone could wish."],
-    ["Numbers that go in", `Measured values are from the Particle Data Group, 2026: 1/α = 137.036, G_F = 1.16638 × 10⁻⁵ GeV⁻², α_s = 0.118 and the masses ${MW} GeV for W, ${MZ} for Z and ${MH} for the Higgs. Where W, Z or Higgs bosons come in or go out, all strengths follow from G_F and the masses, with sin²θ = 1 − m_W²/m_Z² = 0.223, because the diagrams cancel only if they fit exactly. For matter that meets through a photon or a Z the lab takes the measured sin²θ = 0.2315 and the charge that runs. For light on electrons it takes the charge at rest.`],
-    ["Protons and neutrons", "Each is drawn as three lines, one for each of its quarks, and a bracket says that they belong together. In truth there is a crowd of gluons and of pairs that come and go between them; the few pale coils only stand for that. No diagram gives how it all holds together, so what it does to a number is measured: how much the spins count (g_A), how strong a magnet each is, and how the charge is spread. The rest is worked out from the W and the photon as everywhere in this lab."],
-    ["A neutron's life", `The rate is G_F²|V_ud|²(1 + 3g_A²) times the room that electron and neutrino have, with the pull of the proton on the electron and 3.9% for light that is sent out and taken back (Czarnecki, Marciano and Sirlin, Physical Review D 100, 073008, 2019). It comes to ${Math.round(1 / betaRate())} s, against ${LIFE[0]} ± ${LIFE[1]} s as measured. Where the slider makes the neutron heavier or lighter, g_A and the rest stay as they are. The antineutrino that a proton catches has the same strengths, with the recoil to first order (Vogel and Beacom, Physical Review D 60, 053003, 1999). A reactor is taken as uranium-235 alone (Huber and Schwetz, Physical Review D 70, 053011, 2004).`],
-    ["What an electron sees in a proton", "The curves are Rosenbluth's formula. How much of the charge and of the magnet answers falls as (1 + Q²/0.71 GeV²)⁻², as Hofstadter found, which is good to some percent up to a few GeV. The charge inside a neutron follows Galster's fit. The three small arrows are the charges of the quarks, which add up like this only for a photon that is too coarse to tell them apart."],
-    ["Two of them hold on", "Yukawa's thought of 1935: what is passed across lives on borrowed energy mc², and gets no further than about ħ/mc. The pull then falls as exp(−r/λ) on top of what light would do, and only that factor is drawn. The pion is the lightest thing that can cross, so it reaches furthest. The part of the pull that holds most of a nucleus together is shorter, and takes two pions or heavier things."],
-    ["What was checked", "The amplitudes were held against the formulas in textbooks for muon pairs, Compton scattering, Bhabha scattering, a quark pair into two gluons and gluons on gluons, and agree to many digits. The Z peak is 1,983 pb, as its measured widths say. The muon lasts 2.19 µs, measured 2.197. A Z falls apart into e⁻e⁺ at a rate of 83.4 MeV, measured 84.0. With all diagrams, W pairs fall with energy, and photon or gluon by gluon the symmetry holds to 15 digits. MadGraph, a program that others use for this, has the same |ℳ|² in 47 reactions for every choice of spins, and FeynCalc has it as a formula in 13. Under the settings of the sandbox the lab writes a file for either."],
+    ["Why the sum has to stop somewhere", "From $n$ loops to one more, the number of diagrams grows by a factor of about 2n. A factor $\\alpha/\\pi$ for a loop cannot make up for that for ever. If all diagrams counted alike, the terms would grow again from about 214 loops on. In truth they cancel each other for the most part, so where it happens is not known. Freeman Dyson argued in 1952 that it must happen. Long before that, the sum is as good as anyone could wish."],
+    ["Numbers that go in", `Measured values are from the Particle Data Group, 2026: $1/\\alpha = 137.036$, $G_F = 1.16638 \\times 10^{-5}\\,\\mathrm{GeV}^{-2}$, $\\alpha_s = 0.118$ and the masses ${MW} GeV for W, ${MZ} for Z and ${MH} for the Higgs. Where W, Z or Higgs bosons come in or go out, all strengths follow from G_F and the masses, with $\\sin^2\\theta = 1 - m_W^2/m_Z^2 = 0.223$, because the diagrams cancel only if they fit exactly. For matter that meets through a photon or a Z the lab takes the measured $\\sin^2\\theta = 0.2315$ and the charge that runs. For light on electrons it takes the charge at rest.`],
+    ["Protons and neutrons", "Each is drawn as three lines, one for each of its quarks, and a bracket says that they belong together. In truth there is a crowd of gluons and of pairs that come and go between them; the few pale coils only stand for that. No diagram gives how it all holds together, so what it does to a number is measured: how much the spins count $(g_A)$, how strong a magnet each is, and how the charge is spread. The rest is worked out from the W and the photon as everywhere in this lab."],
+    ["A neutron's life", `The rate is $G_F^2|V_{ud}|^2(1 + 3g_A^2)$ times the room that electron and neutrino have, with the pull of the proton on the electron and 3.9% for light that is sent out and taken back (Czarnecki, Marciano and Sirlin, Physical Review D 100, 073008, 2019). It comes to ${Math.round(1 / betaRate())} s, against ${LIFE[0]} ± ${LIFE[1]} s as measured. Where the slider makes the neutron heavier or lighter, g_A and the rest stay as they are. The antineutrino that a proton catches has the same strengths, with the recoil to first order (Vogel and Beacom, Physical Review D 60, 053003, 1999). A reactor is taken as uranium-235 alone (Huber and Schwetz, Physical Review D 70, 053011, 2004).`],
+    ["What an electron sees in a proton", "The curves are Rosenbluth's formula. How much of the charge and of the magnet answers falls as $(1 + Q^2/0.71\\,\\mathrm{GeV}^2)^{-2}$, as Hofstadter found, which is good to some percent up to a few GeV. The charge inside a neutron follows Galster's fit. The three small arrows are the charges of the quarks, which add up like this only for a photon that is too coarse to tell them apart."],
+    ["Two of them hold on", "Yukawa's thought of 1935: what is passed across lives on borrowed energy $mc^2$, and gets no further than about $\\hbar/mc$. The pull then falls as $\\exp(-r/\\lambda)$ on top of what light would do, and only that factor is drawn. The pion is the lightest thing that can cross, so it reaches furthest. The part of the pull that holds most of a nucleus together is shorter, and takes two pions or heavier things."],
+    ["What was checked", "The amplitudes were held against the formulas in textbooks for muon pairs, Compton scattering, Bhabha scattering, a quark pair into two gluons and gluons on gluons, and agree to many digits. The Z peak is 1,983 pb, as its measured widths say. The muon lasts 2.19 µs, measured 2.197. A Z falls apart into e⁻e⁺ at a rate of 83.4 MeV, measured 84.0. With all diagrams, W pairs fall with energy, and photon or gluon by gluon the symmetry holds to 15 digits. MadGraph, a program that others use for this, has the same $|\\mathcal{M}|^2$ in 47 reactions for every choice of spins, and FeynCalc has it as a formula in 13. Under the settings of the sandbox the lab writes a file for either."],
     ["W pairs and the measurement", "The points are those of OPAL, one of the four experiments at LEP (European Physical Journal C 52, 767, 2007). The lab's curve is above them by 10 to 25%, more so near the start. That is mostly light sent out by the electrons before they meet, which takes away energy, and at the very start the W's short life, which lets a pair be made slightly early. Calculations with both agree with the points."],
     ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The small chart has one Z in every direction, so each event is in it twice, once for each Z, while the rate counts it once. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],
-    ["The charge that runs", "Loops of electrons, muons and taus are worked out at one loop. What quarks add is taken from measured rates of e⁻e⁺ into hadrons (Burkhardt and Pietrzyk, Physical Review D 84, 037502, 2011), each stretch of energy put at one place, which is good to some 5% of it at 1 GeV and better above. The curve is for a photon that is passed across, whose momentum squared is negative. At the mass of the Z the sum is 1/α = 128.96."],
+    ["The charge that runs", "Loops of electrons, muons and taus are worked out at one loop. What quarks add is taken from measured rates of e⁻e⁺ into hadrons (Burkhardt and Pietrzyk, Physical Review D 84, 037502, 2011), each stretch of energy put at one place, which is good to some 5% of it at 1 GeV and better above. The curve is for a photon that is passed across, whose momentum squared is negative. At the mass of the Z the sum is $1/\\alpha = 128.96$."],
     ["The electron as a magnet", "a is by how much the electron's magnetism exceeds what Dirac's equation says. The numbers for each loop are those of Schwinger, Petermann and Sommerfield, Laporta and Remiddi, and Laporta. The fifth is Volkov's of 2024: an older value was 14% too large, and its authors have since corrected it. The measurement is by Fan and others (Physical Review Letters 130, 071801, 2023). The value of α used here leans partly on that same measurement. Measured with rubidium and with caesium atoms instead, which disagree slightly with each other, α gives agreement to about one part in a billion."],
-    ["Hadrons", "R is worked out with massless quarks, each from the energy where the lightest hadrons with it can be made, and with what gluons add up to third order in α_s. Real data have towers of narrow peaks just below each step, at the ψ and the Υ, which this leaves out."],
+    ["Hadrons", "$R$ is worked out with massless quarks, each from the energy where the lightest hadrons with it can be made, and with what gluons add up to third order in $\\alpha_s$. Real data have towers of narrow peaks just below each step, at the ψ and the Υ, which this leaves out."],
     ["What a Higgs becomes", "Rates to matter use quark masses that run up to the Higgs' mass, with the strong force to third order. Those to W and Z let both be off their mass. Gluons and light come by way of loops. All shares agree with the tables of the LHC Higgs working group to 3% of their value. Z with a photon, 0.15%, and muons, 0.02%, are left out. Points are measured shares."],
     ["Where it stops being right", "Every number in the sandbox is of the lowest order, so it is off by some percent, and for gluons by half or more. Light sent out by the beams is left out, which at the top of the Z takes away about a quarter. Quarks and gluons come out as if they were free, but a detector sees sprays of hadrons. Neutrinos have no mass here. The phase in the mixing of quarks is there, but at the lowest order nothing here shows how it tells matter from antimatter."],
-    ["Left, right and the mirror", `A mirror turns over whatever goes round but leaves alone what flies past it, so a particle that spins against its flight has an image that spins along it. In the mirror "left-handed" is that spin against the flight, its helicity, which is what a detector sees. In the table of particles it is the half of the field that a force meets, its chirality. Without mass they are the same. With mass a left-handed electron of speed v has (1 + v/c)/2 of itself in the left half, and a right-handed one (1 − v/c)/2. The bars are the squares of the strengths, each against the half that the force likes better. Cobalt's electrons leave as 1 − P (v/c) cos θ, with P for how well the nuclei are lined up. Wu and others (Physical Review 105, 1413, 1957) had about 60% for both, and found at least 70% of the greatest lean there can be, where the Standard Model says all of it. A muon's leave as 3 − 2x − P (2x − 1) cos θ, with x for the share of the energy. With both swaps the mirror is right for everything that this lab can show. What is left over comes with J = ${(jarlskog() * 1e5).toFixed(1)} × 10⁻⁵ from the phase in the mixing of quarks. It was first seen in kaons in 1964.`],
-    ["Where to read more", "Peskin and Schroeder, An Introduction to Quantum Field Theory, has all of the rules and most of the reactions. The signs here differ from theirs in one place: the electron's charge is −e with e above 0. Djouadi, Physics Reports 457, 1 (2008), has the decays of the Higgs."],
+    ["Left, right and the mirror", `A mirror turns over whatever goes round but leaves alone what flies past it, so a particle that spins against its flight has an image that spins along it. In the mirror "left-handed" is that spin against the flight, its helicity, which is what a detector sees. In the table of particles it is the half of the field that a force meets, its chirality. Without mass they are the same. With mass a left-handed electron of speed $v$ has $(1 + v/c)/2$ of itself in the left half, and a right-handed one $(1 - v/c)/2$. The bars are the squares of the strengths, each against the half that the force likes better. Cobalt's electrons leave as $1 - P (v/c) \\cos \\theta$, with $P$ for how well the nuclei are lined up. Wu and others (Physical Review 105, 1413, 1957) had about 60% for both, and found at least 70% of the greatest lean there can be, where the Standard Model says all of it. A muon's leave as $3 - 2x - P (2x - 1) \\cos \\theta$, with $x$ for the share of the energy. With both swaps the mirror is right for everything that this lab can show. What is left over comes with $J = ${(jarlskog() * 1e5).toFixed(1)} \\times 10^{-5}$ from the phase in the mixing of quarks. It was first seen in kaons in 1964.`],
+    ["Where to read more", "Peskin and Schroeder, An Introduction to Quantum Field Theory, has all of the rules and most of the reactions. The signs here differ from theirs in one place: the electron's charge is $-e$ with $e$ above 0. Djouadi, Physics Reports 457, 1 (2008), has the decays of the Higgs."],
   ],
 });
 return { default: it_, amount, energy, worth, gauge, Model };
@@ -65647,21 +65653,21 @@ const it_ = define({
           ? used === 1 ? "One state alone stands still. Only its phase turns, all of it together, and that is taken out here." : "All of these states have the same energy, so the shape you made stands still. This is how atoms bend their clouds to make bonds."
           : "States of different energy turn their phases at different rates. Where they agree keeps shifting, and so the cloud moves.",
       figure: beat ? [beat.toFixed(2), "femtoseconds for the slowest beat"] : ["still", used ? "one energy, so nothing beats" : "nothing here yet"],
-      key: "The electron's mean position, with now in the middle. Line: along z. Dashed: along x.",
+      key: "The electron's mean position, with now in the middle. Line: along $z$. Dashed: along $x$.",
       rows: [
         ["Mean energy", used ? `−${abs(levels.reduce((s, l) => s + l.share * l.energy, 0)).toFixed(2)} eV` : "–"],
-        ["Levels in the mixture", used ? levels.map((l) => `n = ${l.n}: ${round(100 * l.share)}%`).join(", ") : "–"],
-        ["Turning about z", used ? `${signed(abs(turn) < 5e-3 ? 0 : turn, 2)} ħ on average` : "–"],
+        ["Levels in the mixture", used ? levels.map((l) => `$n = ${l.n}$: ${round(100 * l.share)}%`).join(", ") : "–"],
+        ["Turning about $z$", used ? `$${signed(abs(turn) < 5e-3 ? 0 : turn, 2)}\\,\\hbar$ on average` : "–"],
         ["Mean distance off centre", used ? `${off.toFixed(2)} a₀` : "–"],
         ["Width of the cloud shown", `${2 * reach} a₀, or ${(2 * reach * units.length).toFixed(1)} nm`],
       ],
     };
   },
   notes: [
-    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number m the turns of phase round z. Together the shares always make 100%."],
+    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number $m$ the turns of phase round $z$. Together the shares always make 100%."],
     ["The picture", "Colour is the phase of ψ, and opposite colours have opposite sign. Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
     ["Time", "The slowest beat between two neighbouring levels is slowed down to seven seconds. The phase of the lowest level is taken out, so what you see turn is only what turns against it."],
-    ["The planet", "The states 2p₊₁, 3d₊₂ and 4f₊₃ are the ones closest to a circular orbit. Added up, they make a lump that goes round the nucleus, which is as near as quantum mechanics comes to Bohr's picture with so few states."],
+    ["The planet", "The states $2p_{+1}$, $3d_{+2}$ and $4f_{+3}$ are the ones closest to a circular orbit. Added up, they make a lump that goes round the nucleus, which is as near as quantum mechanics comes to Bohr's picture with so few states."],
   ],
 });
 return { default: it_, CLAY, N, amplitudes, Sculpture };
@@ -65801,7 +65807,7 @@ const it_ = define({
     chart: canvas(chart, { label: "A bar for each base: the chance that one run with it splits the number" }),
   },
   words: [
-    "Raise a to the power x and keep only the remainder after dividing by N. The remainders repeat, and whoever knows their period can split N. The register holds every x at once. Finding one remainder leaves only the places that have it: a comb, whose teeth stand one period apart.",
+    "Raise a to the power $x$ and keep only the remainder after dividing by $N$. The remainders repeat, and whoever knows their period can split $N$. The register holds every $x$ at once. Finding one remainder leaves only the places that have it: a comb, whose teeth stand one period apart.",
     STORY,
   ],
   tell: (f) => {
@@ -65818,7 +65824,7 @@ const it_ = define({
     };
     return {
       story: at < PARTS.value
-        ? `The powers of ${base} modulo ${N}. One remainder is found at random, and every x without it is gone.`
+        ? `The powers of ${base} modulo ${N}. One remainder is found at random, and every $x$ without it is gone.`
         : at < PARTS.read
           ? `Now the quantum Fourier transform. The comb acts like a grating with ${count(teeth)} slits: the more teeth add their waves, the narrower the lines where all of them agree.`
           : why[verdict(f)],
@@ -67683,7 +67689,7 @@ const it_ = define({
       const each = told.each;
       row.push([pulsed(p) ? "Pairs in each pulse" : "Pairs in each nanosecond", `${each < 1e-3 ? each.toExponential(1).replace("e-", " · 10⁻").replace(/⁻(\d+)$/, (_, d) => `⁻${[...d].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")}`) : each.toFixed(3)}${each > 0.1 ? ", so often two at once" : ""}`]);
     }
-    if (twins) row.push(["Bell value S, at best", `${bellOf(twins.alike).toFixed(2)}, 2 without entanglement`]);
+    if (twins) row.push(["Bell value $S$, at best", `${bellOf(twins.alike).toFixed(2)}, 2 without entanglement`]);
     const wavelengths = [p.pump, 2 * p.pump, ...(told.matched ? [told.signal, told.idler] : [])].map((v) => v / 1000);
     row.unshift(...crystalStatus(SOURCES[p.source].crystal, wavelengths, poled(p) ? p.temperature : null));
     row.push(["Pairs shown", count(n)]);
@@ -67691,14 +67697,14 @@ const it_ = define({
       story: tale(frame, p),
       figure: joint?.pure ? [percent(joint.pure), "is how pure one photon is when the other has been found"]
         : twins ? [percent(twins.alike), "of the entanglement is left between the two polarisations"]
-          : [percent(told.share), `of the best, for pairs of equal colour straight ahead. They are out of step by ${signed(told.lag / PI, abs(told.lag) < 31 ? 2 : 0)} π`],
+          : [percent(told.share), `of the best, for pairs of equal colour straight ahead. They are out of step by $${signed(told.lag / PI, abs(told.lag) < 31 ? 2 : 0)}\\,\\pi$`],
       key: { rings: p.paint === "polarisation" && typeOf(p) === "II" ? `Colours: ${poles(p)[0]} and ${poles(p)[1]} polarisation.` : "Colours stand for wavelengths, as the bar says. Most of this light is infrared.", tuning: "Colours stand for wavelengths. Most of this light is infrared.",
         joint: "Here hue is the phase of the amplitude: one hue where it is positive, the other where it is negative.", twins: "Shaded: the two ways round. Dashed below: complete entanglement." }[p.show],
       rows: row,
     };
   },
   notes: [
-    ["Keeping in step", "All through the crystal the laser makes a little light of two new colours. What is made early and what is made late only add up if the new waves travel in step with the laser's. How far they are out of step at the end is Δk·L, and the brightness goes as sin²x/x² of half of that. A longer crystal is brighter and pickier."],
+    ["Keeping in step", "All through the crystal the laser makes a little light of two new colours. What is made early and what is made late only add up if the new waves travel in step with the laser's. How far they are out of step at the end is $\\Delta k\\cdot L$, and the brightness goes as $\\sin^2x/x^2$ of half of that. A longer crystal is brighter and pickier."],
     ["Turn it, heat it, flip it", "In BBO and KDP the laser has the polarisation whose speed depends on the angle to the optic axis, so turning the crystal sets it. In KTP and lithium niobate the sign of the crystal's response is flipped every few micrometres, just when the light has got out of step. Warmth then does the fine tuning."],
     ["Types", "In type 0 all three waves have the same polarisation. In type I the pair has the other one than the laser. In type II the two photons have one each."],
     ["The rings", "Each point adds up all colours that reach it, with plane waves for the laser. For type II the ring of the extraordinary light leans towards the optic axis, which here lies in the horizontal plane. In “Photon by photon” each dot is drawn from the same odds, and its partner a moment later on the other side, blurred by the spread of directions in the laser's beam."],
@@ -68645,7 +68651,7 @@ const it_ = define({
   thumb: { from: 20, to: 6000, log: true, hold: 1, width: 620 },
   line: "A magnet splits a beam of atoms in two, and a second one makes them forget it.",
   params: {
-    atoms: choice("Atoms", [["half", "Silver, spin ½"], ["one", "Metastable helium, spin 1"], ["classical", "Little classical magnets"]], "half"),
+    atoms: choice("Atoms", [["half", "Silver, spin $\\tfrac12$"], ["one", "Metastable helium, spin 1"], ["classical", "Little classical magnets"]], "half"),
     chain: choice("Magnets", [[1, "One"], [2, "Two"], [3, "Three"]], 3),
     first: range("Angle of the first", [-180, 180, STEP], 0, { text: degrees }),
     second: range("Angle of the second", [-180, 180, STEP], 90, { text: degrees, off: (p) => p.chain < 2 }),
@@ -68716,8 +68722,8 @@ const it_ = define({
     };
   },
   notes: [
-    ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin ½ that is cos²(θ/2) for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
-    ["The atoms", "A silver atom has one outer electron, and its spin ½ is all that the magnet feels. Metastable helium, the 2³S₁ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full, however that magnet is turned."],
+    ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin $\\tfrac12$ that is $\\cos^2(\\theta/2)$ for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
+    ["The atoms", "A silver atom has one outer electron, and its spin $\\tfrac12$ is all that the magnet feels. Metastable helium, the $2^3S_1$ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full, however that magnet is turned."],
     ["Turning the magnets", "Drag a magnet in the picture, or use the sliders. Angles are from upright, clockwise as an atom flying along sees them, in steps of 5°. A magnet's upper beam is the one towards its pointed pole, also when the magnet is upside down. Only the angles between magnets matter to the shares, so turning them all together turns the spots and nothing else. Every turn starts the count again: atoms from two settings are never added up."],
     ["The picture", "The beams are drawn far wider apart than they are: Stern and Gerlach's were 0.2 mm apart. The magnets are ideal, and the way between them turns no spin. The classical magnets are imagined to keep their direction in flight; real ones would also turn round the field."],
   ],
@@ -69136,12 +69142,12 @@ const it_ = define({
   params: {
     mission: choice("Contract", MISSIONS.map((m, i) => [i, m.name]), 0),
     duration: range("Transfer time", [20, 125, 1], 75, { text: v => fmt(v) + " τ" }),
-    amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { text: v => v.toFixed(2) + " /τ" }),
+    amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { text: v => v.toFixed(2) + " $/\\tau$" }),
     delay: range("Pump after Stokes", [-0.35, 0.35, 0.01], -0.18, { text: v => signed(v * 100, 0) + "% of time" }),
     width: range("Pulse width σ", [0.065, 0.22, 0.005], 0.12, { text: v => (v * 100).toFixed(1) + "% of time" }),
-    extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { advanced: true, exact: true, unit: "/τ", text: v => signed(v, 2) + " /τ", note: "How far both lasers are off the relay's own frequency." }),
-    offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { advanced: true, exact: true, unit: "/τ", text: v => signed(v, 3) + " /τ", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
-    loss: range("The relay loses its load at a rate Γ", [0, 5, 0.05], 0, { advanced: true, exact: true, unit: "/τ", text: v => v ? v.toFixed(2) + " /τ" : "never", note: "A real relay state decays, and what decays there is gone. With Stokes first little is ever in it, and the less the stronger and longer the pulses are. The other way round nearly everything goes that way. Deliveries do not count while this is not zero." }),
+    extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 2) + " $/\\tau$", note: "How far both lasers are off the relay's own frequency." }),
+    offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 3) + " $/\\tau$", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
+    loss: range("The relay loses its load at a rate Γ", [0, 5, 0.05], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => v ? v.toFixed(2) + " $/\\tau$" : "never", note: "A real relay state decays, and what decays there is gone. With Stokes first little is ever in it, and the less the stronger and longer the pulses are. The other way round nearly everything goes that way. Deliveries do not count while this is not zero." }),
   },
   presets: {
     "Start from scratch": { duration: 75, amplitude: 1, delay: -0.18, width: 0.12 },
@@ -69173,8 +69179,8 @@ const it_ = define({
       rows: [
         ["Target at finish", percent(m.fidelity) + " or more"],
         ["Peak relay limit", percent(m.middle) + " or less"],
-        ["Time / coupling cap", m.duration + " τ / " + m.power + " /τ"],
-        ["Relay detunings Δ, δ", +detuning.toFixed(3) + ", " + +twoPhoton.toFixed(3) + " /τ"],
+        ["Time / coupling cap", m.duration + " τ / " + m.power + " $/\\tau$"],
+        ["Relay detunings Δ, δ", +detuning.toFixed(3) + ", " + +twoPhoton.toFixed(3) + " $/\\tau$"],
         ["Peak relay so far", percent(f.peak)],
         ["Lost from the relay", p.loss ? f.finished ? percent(f.lost) : "after dispatch" : null],
         ["Final destination", f.finished ? percent(f.fidelity) : "after dispatch"],
@@ -69186,7 +69192,7 @@ const it_ = define({
     };
   },
   notes: [
-    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian H/ħ = [[0, P/2, 0], [P/2, Δ − iΓ/2, S/2], [0, S/2, δ]], where Γ is 0 unless the advanced settings say otherwise. P and S are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on δ=0 is proportional to S|1⟩ − P|3⟩. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation. The three colours tell the states apart. They are not phases, as colours are in the other labs."],
+    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian $H/\\hbar = [[0, P/2, 0], [P/2, \\Delta - i\\Gamma/2, S/2], [0, S/2, \\delta]]$, where Γ is 0 unless the advanced settings say otherwise. $P$ and $S$ are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on $\\delta = 0$ is proportional to $S|1\\rangle - P|3\\rangle$. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation. The three colours tell the states apart. They are not phases, as colours are in the other labs."],
     ["Rules and limits", "Your contract succeeds only if numerical final fidelity, peak intermediate population, time and peak coupling meet its specified limits. The score is a game metric, not a measured physical observable. The relay is an internal atomic state; no spatial flight, real hardware, or photon-counting model is included. The dimensionless time τ sets the reciprocal frequency unit; translate to an experiment only with calibrated Rabi frequencies."],
   ],
 });
@@ -69779,7 +69785,7 @@ function waveform(p, { samples = 0 } = {}) {
 
 // --- on the page ---------------------------------------------------------------------------------------------------------------------
 const near3 = (v) => String(least(v, 3));
-const turns = (v) => `${signed(v, 2)}π`; // a phase given in π
+const turns = (v) => `$${signed(v, 2)}\\pi$`; // a phase given in π
 const typed = { exact: true };
 const long = { exact: true, log: true };
 
@@ -69796,9 +69802,9 @@ const it_ = define({
     angle: range("Angle between the beams", [10, 180, 1], 90, { text: (v) => `${near3(v)}°`, unit: "°", ...typed }),
     duration: range((p) => (whole(p.shape) ? "Duration, from start to end" : "Duration, full width at half maximum of the envelope"), [5, 2000, 0.1], 44.3, { text: (v) => `${near3(v)} µs`, unit: "µs", ...long }),
     zeros: range("Zeros of the sinc on each side", [1, 8, 0.01], 3, { text: near3, when: (p) => p.shape === "sinc", ...typed }),
-    rabi: range("Peak of Ω/2π, both resonances together", [0.05, STRONGEST, 0.01], 21.1, { text: (v) => `${near3(v)} kHz`, unit: "kHz", ...long }),
-    separation: range("Modulation frequency ω_m/2π", [0, 100, 0.1], 21, { text: (v) => `${near3(v)} kHz`, unit: "kHz", ...typed }),
-    modulation: range("Modulation phase φ_m", [-1, 1, 0.01], 0.25, { text: turns, unit: "π", ...typed }),
+    rabi: range("Peak of $\\Omega/2\\pi$, both resonances together", [0.05, STRONGEST, 0.01], 21.1, { text: (v) => `${near3(v)} kHz`, unit: "kHz", ...long }),
+    separation: range("Modulation frequency $\\omega_m/2\\pi$", [0, 100, 0.1], 21, { text: (v) => `${near3(v)} kHz`, unit: "kHz", ...typed }),
+    modulation: range("Modulation phase $\\phi_m$", [-1, 1, 0.01], 0.25, { text: turns, unit: "π", ...typed }),
     phase: range("Laser phase φ₀", [-1, 1, 0.01], 0, { text: turns, unit: "π", ...typed }),
     balance: range("Share of the light for A", [0, 1, 0.01], 0.5, { text: (v) => `${Math.round(100 * v)}%` }),
     window: range("Velocities counted around each resonance, full width", [0, 20, 0.1], 10, { text: (v) => `${near3(v)} mm/s`, unit: "mm/s", ...typed }),
@@ -69852,9 +69858,9 @@ const it_ = define({
   },
 
   words: [
-    "One pulse, made of two that differ in frequency by 2ω_m. Atoms move, so each frequency finds its own velocity along the lattice: A on one side of the middle and B as far on the other. For equal shares that is one pulse whose strength follows cos(ω_m t + φ_m).",
+    "One pulse, made of two that differ in frequency by $2\\omega_m$. Atoms move, so each frequency finds its own velocity along the lattice: A on one side of the middle and B as far on the other. For equal shares that is one pulse whose strength follows $\\cos(\\omega_m t + \\phi_m)$.",
     STORY,
-    "Moving φ_m turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the weakest light that does it, for the atoms that a pulse this long can reach. Press on the map for another ω_m, or on the phases for another φ_m.",
+    "Moving $\\phi_m$ turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the weakest light that does it, for the atoms that a pulse this long can reach. Press on the map for another $\\omega_m$, or on the phases for another $\\phi_m$.",
   ],
   tell: (f, p) => {
     const [a, b] = f.sides;
@@ -69895,18 +69901,18 @@ const it_ = define({
         ["Resonances meant for", `±${f.shift.toFixed(1)} mm/s`],
         ["Found at", f.peaks.map(({ place }) => signed(place, 1, "+")).join(" and ") + " mm/s"],
         ["Width of each at half height", f.peaks.every(({ width }) => width !== null) ? `${near3((f.peaks[0].width + f.peaks[1].width) / 2)} mm/s` : null],
-        ["Area ∫Ω dt of A and of B", f.area.map((v) => `${v.toFixed(2)}π`).join(", ")],
-        ["φ_m if the cosine starts with the pulse", f.first === null || p.separation === 0 ? null : turns(f.first - 2 * Math.round(f.first / 2))],
+        ["Area $\\int\\Omega\\,dt$ of A and of B", f.area.map((v) => `$${v.toFixed(2)}\\pi$`).join(", ")],
+        ["$\\phi_m$ if the cosine starts with the pulse", f.first === null || p.separation === 0 ? null : turns(f.first - 2 * Math.round(f.first / 2))],
         ["Change of velocity", `${(2 * f.recoil).toFixed(1)} mm/s`],
-        ["Recoil frequency ω_r/2π", `${f.unit.toFixed(2)} kHz`],
+        ["Recoil frequency $\\omega_r/2\\pi$", `${f.unit.toFixed(2)} kHz`],
       ],
     };
   },
   notes: [
-    ["The model", "One atom in one dimension, with every momentum state that could matter. The light is Ω(t)·[s·exp(−i(ω_m t + φ₀ + φ_m)) + (1 − s)·exp(−i(−ω_m t + φ₀ − φ_m))]: two lattices that move apart, where s is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
-    ["Conventions", "Ω is the two-photon Rabi frequency Ω₁Ω₂/2Δ. As in both papers its peak is that of the whole pulse, so each of two equal resonances gets half, and a mirror needs an area ∫Ω dt of 2π. A is at ω₀ + ω_m, on the side the atoms are kicked to, with the phase φ₀ + φ_m of a lattice cos(2kz − ωt − φ). Velocities are along the lattice, from the one that ω₀ alone would address. Phases count from the middle of the pulse. The peak of a reburp is 6.24 times the Ω_M of its formula."],
-    ["The phase given", "Half of the phase between the two ways across, up and down. It does not depend on where the phases of free flight are counted from. A pulse whose light reads the same backwards gives every velocity the same phase; a cosine with φ_m = 0 does, and with another φ_m only when the resonances are far enough apart."],
-    ["Bell fringes", "For a pair in |p, p′⟩ + |q, q′⟩ the correlation is E = −V cos(φ_A + φ_B). This is the V that would be left if all else were perfect: each pair is followed through this pulse as the beam splitter, one atom in A and the other as far on the opposite side in B, and averaged over the velocities counted. V is half of the swing of E as φ₀ goes round. Losses to other pairs, the mirror pulse and the paths of the atoms come on top."],
+    ["The model", "One atom in one dimension, with every momentum state that could matter. The light is $\\Omega(t)\\cdot[s\\cdot\\exp(-i(\\omega_m t + \\phi_0 + \\phi_m)) + (1 - s)\\cdot\\exp(-i(-\\omega_m t + \\phi_0 - \\phi_m))]$: two lattices that move apart, where $s$ is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
+    ["Conventions", "Ω is the two-photon Rabi frequency $\\Omega_1\\Omega_2/2\\Delta$. As in both papers its peak is that of the whole pulse, so each of two equal resonances gets half, and a mirror needs an area $\\int\\Omega\\,dt$ of $2\\pi$. A is at $\\omega_0 + \\omega_m$, on the side the atoms are kicked to, with the phase $\\phi_0 + \\phi_m$ of a lattice $\\cos(2kz - \\omega t - \\phi)$. Velocities are along the lattice, from the one that ω₀ alone would address. Phases count from the middle of the pulse. The peak of a reburp is 6.24 times the $\\Omega_M$ of its formula."],
+    ["The phase given", "Half of the phase between the two ways across, up and down. It does not depend on where the phases of free flight are counted from. A pulse whose light reads the same backwards gives every velocity the same phase; a cosine with $\\phi_m = 0$ does, and with another $\\phi_m$ only when the resonances are far enough apart."],
+    ["Bell fringes", "For a pair in $|p, p'\\rangle + |q, q'\\rangle$ the correlation is $E = -V \\cos(\\phi_A + \\phi_B)$. This is the $V$ that would be left if all else were perfect: each pair is followed through this pulse as the beam splitter, one atom in A and the other as far on the opposite side in B, and averaged over the velocities counted. $V$ is half of the swing of $E$ as φ₀ goes round. Losses to other pairs, the mirror pulse and the paths of the atoms come on top."],
     ["Shapes", "A sinc in time is close to a square in velocity, best for a beam splitter. For a mirror the reburp of nuclear magnetic resonance is flatter. Both change sign, which takes a step of π in the phase of the light besides its strength. The saved waveform has both."],
     ["Where it stops being right", "Interactions between atoms, gravity during the pulse, uneven beams, a servo's limited bandwidth and laser noise are left out. So a real pulse does worse. The page on Bragg pulses turns a laser's power into Ω, and has higher orders."],
     ["Checks", "Against the calculated curves in figures 2 and 3 of Leprince and others, arXiv:2411.09284, for square, sinc and reburp pulses; against the resonances and the phases measured there and in arXiv:2609.02009; and against a separate integration of the same equations."],
@@ -71618,7 +71624,7 @@ const STEPS = {
             ? { colour: "Colour turns the three columns into each other. Neither leptons nor the Higgs take part, so gluons stay without mass.", weak: "The Higgs field turns along with the left-handed ones, so the equation is whole. In the cold it has picked a direction, and W and Z are heavy for it.", phase: "In the cold only one mixture of the weak turns and the phase still shows: the one that turns each at the rate of its electric charge. Its field is the photon." }[turn]
             : { colour: "Three colours, turned into each other: quarks take part, leptons do not. For this there are eight gluons.", weak: "The weak force turns the upper row into the lower, but only on the left. Nature tells left from right. For this there are three fields W.", phase: "The third turn is a phase, but each particle's hand goes at a rate of its own, called Y. For this there is one field B." }[turn],
       key: "Filled hue: colour charge, grey for none. Ring: purple for the upper kind, yellow for the lower. Hand: the phase. The other hues are no phases. What takes no part is faint.",
-      rows: ids.map((id) => particle(id)).map((it) => [it.name, `Y ${it.YL < 0 ? "−" : ""}${it.YL % 1 ? "1/3" : 1} left, ${it.YR === null ? "none" : `${it.YR < 0 ? "−" : ""}${it.YR % 1 ? `${Math.round(3 * Math.abs(it.YR))}/3` : Math.abs(it.YR)}`} right`]),
+      rows: ids.map((id) => particle(id)).map((it) => [it.name, `Y ${it.YL < 0 ? "−" : ""}${it.YL % 1 ? "$1/3$" : 1} left, ${it.YR === null ? "none" : `${it.YR < 0 ? "−" : ""}${it.YR % 1 ? `${Math.round(3 * Math.abs(it.YR))}/3` : Math.abs(it.YR)}`} right`]),
     }),
     readings: ({ seen, without }) => {
       const all = everything.sums();
@@ -71643,7 +71649,7 @@ const it_ = define({
   params: {
     chapter: choice("The step", [["view", "Gravity"], ["local", "Light"], ["weak", "Weak"], ["colour", "Strong"], ["hidden", "Higgs"], ["eightfold", "Eightfold way"], ["model", "Everything"]], "local"),
     moves: choice("The lift", [["shaken", "Shaken"], ["faster", "Faster and faster"], ["hand", "Only by hand"]], "shaken", { when: view }),
-    gravity: choice("The field g", [["off", "Left out"], ["on", "Let in"]], "off", { when: view }),
+    gravity: choice("The field $g$", [["off", "Left out"], ["on", "Let in"]], "off", { when: view }),
     amount: range("How hard", [0.2, 1.2, 0.05], 1, { when: view, off: ({ moves }) => moves === "hand", text: (v) => `${places(v)}×` }),
     photon: choice("The field A", [["off", "Left out"], ["on", "Let in"]], "off", { when: local }),
     swirl: range("A swirl of its own", [-1.4, 1.4, 0.05], 0, { when: local, off: ({ photon }) => photon === "off", text: (v) => signed(v, 2) }),
@@ -71703,16 +71709,16 @@ const it_ = define({
   words: [STORY, "If a symmetry is to hold at each place by itself, and not only for everything at once, there has to be something between the places that keeps track. That something is a force."],
   notes: [
     ["Global and local", "Turning everything alike keeps something: that is Noether's theorem, and the Noether lab is about it. Turning each place by itself is a much stronger demand. The derivative in the equation compares neighbours, so it notices, and only a field that keeps track of the turns can make up for it. H. Weyl found this for the phase in 1929, C. N. Yang and R. Mills for turns that mix things in 1954."],
-    ["What pops out is the field, not the particle", "The electron and the quark are there from the start. What has to be added is what goes between: A, whose ripples are photons, three fields W, eight fields G. Here the fields are given by how the copy is turned. Such a field can be turned away again, and its strength F is nought everywhere: it shows that the bookkeeping works, and pushes nothing. Only the magnet in the step of light has a strength. For fields that ripple, and for W and gluons that pull on each other, the equation needs a term of its own, −¼F², which the first steps leave out."],
-    ["Gravity from a lift", "A shift by h(t) is the same everywhere in the lift but another at each moment. The field g = ḧ makes up for it, apart from a total time derivative, which changes no motion. Letting the shift differ from place to place as well leads to general relativity. A field that a lift can take away is no gravity of a planet: that one differs from place to place, as a magnet's swirl does in the next step."],
+    ["What pops out is the field, not the particle", "The electron and the quark are there from the start. What has to be added is what goes between: A, whose ripples are photons, three fields W, eight fields G. Here the fields are given by how the copy is turned. Such a field can be turned away again, and its strength $F$ is nought everywhere: it shows that the bookkeeping works, and pushes nothing. Only the magnet in the step of light has a strength. For fields that ripple, and for W and gluons that pull on each other, the equation needs a term of its own, $-\\tfrac14F^2$, which the first steps leave out."],
+    ["Gravity from a lift", "A shift by $h(t)$ is the same everywhere in the lift but another at each moment. The field $g = \\ddot h$ makes up for it, apart from a total time derivative, which changes no motion. Letting the shift differ from place to place as well leads to general relativity. A field that a lift can take away is no gravity of a planet: that one differs from place to place, as a magnet's swirl does in the next step."],
     ["The weak force, simplified", "The wave here is slow and has no spin. In nature only left-handed particles take part in the weak turns, and the last step shows that. The masses are a stand-in too: here Φ is a matrix that turns along, while the real Higgs field is a pair of numbers that ties the left-handed electron to the right-handed one. What the step shows holds for both: a fixed difference spoils the symmetry, a field in its place does not."],
     ["Colour charge", "Red, green and blue are names for three states of a quark. Turns of three things into each other, leaving out a common phase, are SU(3) and have eight directions, so there are eight gluons. Each double stroke is the field on the links at a place, and shows the two colours that it exchanges most. That gluons pull on each other and that no quark gets out alone comes from the field's own term, and this picture shows neither."],
     ["A symmetry that hides", "The map shows one complex number at each place, with neighbours that pull on each other, some shaking by the heat, and friction. The real Higgs field is two complex numbers. Because its symmetry is local, the direction in the hat is no observable there, and the whirls could be combed away; what remains are the masses. In the simplest estimate the field appears below about 160 GeV. In the Standard Model the change is smooth, at about that temperature. A tipped hat stands for a term that breaks the symmetry openly. The Standard Model has none."],
-    ["What a race shows", "A particle with mass m and energy E runs at √(1 − m²/E²) of the speed of light. All masses here go as the size of the Higgs field at the lowest point of its hat, which holds for W, Z, the quarks and the charged leptons. In a real hot gas particles also get heavier by what they keep bumping into, and the race leaves that out. Most of a proton's mass is something else: the energy of its gluons and quarks."],
-    ["The eightfold way", "Up, down and strange can be turned into each other only everywhere alike, and only nearly, because strange is heavier. So this symmetry makes no force, but it makes families: M. Gell-Mann and Y. Ne'eman, 1961. It is a different SU(3) from that of colour, which is exact and local. In 1964 Gell-Mann and G. Zweig explained the families by quarks, and the Ω⁻ was found at Brookhaven. Charm is so much heavier that the solids show how to count, and hardly a symmetry of the masses."],
-    ["Where the masses are from", "Masses are rounded values of the Particle Data Group, for the doubly charmed ones of LHCb: Ξcc⁺⁺ in 2017, Ξcc⁺ and Ωcc⁺ in 2026. A year is that of the first convincing report, and for a few that is a matter of taste. π⁰, η and η′ are mixtures of uū, dd̄ and ss̄, and so are ρ⁰ and ω, so the quarks shown for them are only places in the pattern. The slider for the strange quark's weight draws a straight line between the real masses and those of the family without strangeness."],
-    ["All on one map", "Matter comes three times over with the same numbers, so one generation is enough. Q = T₃ + Y/2 gives the electric charge. Whether a term minds a turn is worked out from these numbers. No right-handed neutrino is on the map because none has been seen. That neutrinos do weigh a little shows that the map is not complete. The Standard Model lab draws what all of this does, as Feynman diagrams, and in Build your own universe you can change it."],
-    ["How exact it is", "Electron, quark and their copies live on 60 by 60 or 40 by 40 points with the fields on the links between them, as K. Wilson put gauge theory on a lattice in 1974, with ħ = m = q = 1. With its field a copy stays the same as the turned particle to about one part in 10¹², for turns of any size. Particle and copy are worked out apart from each other."],
+    ["What a race shows", "A particle with mass $m$ and energy $E$ runs at $\\sqrt{1 - m^2/E^2}$ of the speed of light. All masses here go as the size of the Higgs field at the lowest point of its hat, which holds for W, Z, the quarks and the charged leptons. In a real hot gas particles also get heavier by what they keep bumping into, and the race leaves that out. Most of a proton's mass is something else: the energy of its gluons and quarks."],
+    ["The eightfold way", "Up, down and strange can be turned into each other only everywhere alike, and only nearly, because strange is heavier. So this symmetry makes no force, but it makes families: M. Gell-Mann and Y. Ne'eman, 1961. It is a different SU(3) from that of colour, which is exact and local. In 1964 Gell-Mann and G. Zweig explained the families by quarks, and the $\\Omega^-$ was found at Brookhaven. Charm is so much heavier that the solids show how to count, and hardly a symmetry of the masses."],
+    ["Where the masses are from", "Masses are rounded values of the Particle Data Group, for the doubly charmed ones of LHCb: $\\Xi_{cc}^{++}$ in 2017, $\\Xi_{cc}^+$ and $\\Omega_{cc}^+$ in 2026. A year is that of the first convincing report, and for a few that is a matter of taste. $\\pi^0$, $\\eta$ and $\\eta'$ are mixtures of uū, $d\\bar d$ and $s\\bar s$, and so are $\\rho^0$ and ω, so the quarks shown for them are only places in the pattern. The slider for the strange quark's weight draws a straight line between the real masses and those of the family without strangeness."],
+    ["All on one map", "Matter comes three times over with the same numbers, so one generation is enough. $Q = T_3 + Y/2$ gives the electric charge. Whether a term minds a turn is worked out from these numbers. No right-handed neutrino is on the map because none has been seen. That neutrinos do weigh a little shows that the map is not complete. The Standard Model lab draws what all of this does, as Feynman diagrams, and in Build your own universe you can change it."],
+    ["How exact it is", "Electron, quark and their copies live on 60 by 60 or 40 by 40 points with the fields on the links between them, as K. Wilson put gauge theory on a lattice in 1974, with $\\hbar = m = q = 1$. With its field a copy stays the same as the turned particle to about one part in $10^{12}$, for turns of any size. Particle and copy are worked out apart from each other."],
   ],
 });
 return { default: it_ };
@@ -71951,7 +71957,7 @@ function tellSwap(frame, params) {
     key: `Line: expected. Dots: runs so far, for each quality that was tried. Dashed: 1, the most without entanglement.`,
     rows: [
       ["Expected", of(want)],
-      [half ? "Along x, y, z, expected" : "Along x, y, z, all runs in one heap", heaps.at(-1).expected.map((v) => of(v + 0)).join(", ")],
+      [half ? "Along x, y, z, expected" : "Along $x$, $y$, $z$, all runs in one heap", heaps.at(-1).expected.map((v) => of(v + 0)).join(", ")],
       ["Entangled at the end", want > 1 + 1e-9 ? "yes" : half && params.bits === "ignore" && bound(quality) ? "not without the bits" : half || params.middle === "together" ? "no" : "no, whatever the pairs"],
       [half ? "What is left of a perfect pair" : "What is left after two worn pairs", `${Math.round(100 * (half ? quality : quality ** 2))}%`],
       ["Runs", count(all)],
@@ -73125,20 +73131,20 @@ const it_ = define({
   ],
   tell: (frame, p) => KINDS[p.send].tell(frame, p),
   notes: [
-    ["The steps, for one qubit", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
-    ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches 2/3 on average over all states, so a pair helps only above a quality of 1/3."],
-    ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect, unless you put Bob's half turns out in the advanced settings: by an angle δ, his arrow keeps on average (1 + cos δ)/2 of what it had along Alice's."],
-    ["The cat as a state", "It has 64 × 64 = 4,096 pixels, and 12 qubits have 2¹² = 4,096 amplitudes: six qubits count the rows in binary, and six the columns. The size of each amplitude squared is the brightness of its pixel, and its phase is the colour. So the picture is not a cat, but it is one quantum state. The 12 qubits go one by one, each with a pair and two bits of its own, and that sends the whole, with everything between them. While some have gone and some have not, neither side has the picture. Each square then shows the chances of the qubits on that side. In colour is one part of them, the one in which the qubits that have gone would all be found in |0⟩ + |1⟩, and the rest is grey. That is only a way to draw it: grey does not measure entanglement, and a state with none can look grey too."],
-    ["What a scramble does", "Each answer leaves Bob's qubit as it was, or flips it, or changes the sign of its |1⟩, or both. A flip swaps neighbouring stripes of the picture, half of it wide for the first qubit and one pixel for the last. A sign turns every other stripe over to the opposite colour. Before the bits arrive the picture runs through a few of the 4¹² ways, at random, because nobody on Bob's side can say which it is. The mean over all of them is an even grey."],
+    ["The steps, for one qubit", "The pair starts as $(|00\\rangle + |11\\rangle)/\\sqrt{2}$. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about $z$, $x$ or $y$. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
+    ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches $2/3$ on average over all states, so a pair helps only above a quality of $1/3$."],
+    ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect, unless you put Bob's half turns out in the advanced settings: by an angle δ, his arrow keeps on average $(1 + \\cos \\delta)/2$ of what it had along Alice's."],
+    ["The cat as a state", "It has 64 × 64 = 4,096 pixels, and 12 qubits have $2^{12} = 4,096$ amplitudes: six qubits count the rows in binary, and six the columns. The size of each amplitude squared is the brightness of its pixel, and its phase is the colour. So the picture is not a cat, but it is one quantum state. The 12 qubits go one by one, each with a pair and two bits of its own, and that sends the whole, with everything between them. While some have gone and some have not, neither side has the picture. Each square then shows the chances of the qubits on that side. In colour is one part of them, the one in which the qubits that have gone would all be found in $|0\\rangle + |1\\rangle$, and the rest is grey. That is only a way to draw it: grey does not measure entanglement, and a state with none can look grey too."],
+    ["What a scramble does", "Each answer leaves Bob's qubit as it was, or flips it, or changes the sign of its $|1\\rangle$, or both. A flip swaps neighbouring stripes of the picture, half of it wide for the first qubit and one pixel for the last. A sign turns every other stripe over to the opposite colour. Before the bits arrive the picture runs through a few of the $4^{12}$ ways, at random, because nobody on Bob's side can say which it is. The mean over all of them is an even grey."],
     ["What Bob can see", "Never the picture itself. Whoever looks at the 12 qubits finds one pixel, and the state is gone. The still picture is worked out here from all amplitudes, which only a computer that follows the qubits has. With 50 runs a second or more, Alice sends a new cat each time and Bob's looks are drawn as dots."],
     ["Worn pairs", "Each pair does what a perfect one would with the chance (1 + 3 × quality)/4, and all 12 do with that to the power 12. At a quality of 99% that is 91%, and at 90% it is 39%. A look then finds each digit of a pixel's address flipped with the chance (1 − quality)/2."],
     ["One by one, or in one batch", "In a batch, Alice measures all qubits, then all bits travel, and then Bob puts all of them right. One by one, each qubit goes through all three before the next one starts. The cat that arrives is the same, and so are the chances of all results, because what is done to one qubit does not disturb the others. What differs is the cost. One by one, Bob waits for bits 12 times and not once, but the two need to keep only one pair at a time. Halfway, some of the qubits are at each end and still belong to one state."],
-    ["Lost pairs", "Light in a good fibre loses 0.2 dB each kilometre, so 5% of the photons are gone after 1 km, half after 15 km and 90% after 50 km. If Bob's half of a pair is lost and Alice measures all the same, that qubit of the cat is destroyed and Bob has nothing for it. He takes a coin instead: a qubit that is 0 or 1 with even odds. The cat is then mixed with itself, moved by what that digit is worth. If nobody notes which pairs were lost, this is exactly a pair of the quality (1 − loss) × quality. If they note it, there is something better to do: wait until all pairs have arrived, and measure the cat only then. That takes 12/(1 − loss) pairs on average, and the cat takes no harm. The cat itself never travels the lossy road, only halves of pairs do, and those can be sent again."],
-    ["The circuit and the log", "Each row is one qubit of the cat, named by the digit that it stands for: 'row 4' is worth 4 in the number of the row. From the left come the cat's qubit and the two halves of a pair. A CNOT from the cat's qubit onto Alice's half, a Hadamard gate H on the cat's qubit and a reading of both are what measuring the two together means. A full dot is a qubit with the state that is sent, and an open one half of a pair, which has no state of its own. A gate grows for a moment when it acts, and a measurement flashes. No dot goes from Alice to Bob, because only the bits do. Of the two bits, the first says whether Bob has to flip his qubit, X, and the second whether to change the sign of its |1⟩, Z. For 11 he does both, which is half a turn about y. Where rows are low, one box stands for all of Alice's gates. A cross is a lost pair, and ×3 after a name says that it took three pairs until one arrived. The log keeps the two bits of every qubit and the pixel that a look at Bob's qubits found at the end. Read down a column: 00, 01, 10 and 11 come equally often, whatever the picture is."],
+    ["Lost pairs", "Light in a good fibre loses 0.2 dB each kilometre, so 5% of the photons are gone after 1 km, half after 15 km and 90% after 50 km. If Bob's half of a pair is lost and Alice measures all the same, that qubit of the cat is destroyed and Bob has nothing for it. He takes a coin instead: a qubit that is 0 or 1 with even odds. The cat is then mixed with itself, moved by what that digit is worth. If nobody notes which pairs were lost, this is exactly a pair of the quality (1 − loss) × quality. If they note it, there is something better to do: wait until all pairs have arrived, and measure the cat only then. That takes $12/(1 - \\mathrm{loss})$ pairs on average, and the cat takes no harm. The cat itself never travels the lossy road, only halves of pairs do, and those can be sent again."],
+    ["The circuit and the $\\log$", "Each row is one qubit of the cat, named by the digit that it stands for: 'row 4' is worth 4 in the number of the row. From the left come the cat's qubit and the two halves of a pair. A CNOT from the cat's qubit onto Alice's half, a Hadamard gate $H$ on the cat's qubit and a reading of both are what measuring the two together means. A full dot is a qubit with the state that is sent, and an open one half of a pair, which has no state of its own. A gate grows for a moment when it acts, and a measurement flashes. No dot goes from Alice to Bob, because only the bits do. Of the two bits, the first says whether Bob has to flip his qubit, $X$, and the second whether to change the sign of its $|1\\rangle$, Z. For 11 he does both, which is half a turn about $y$. Where rows are low, one box stands for all of Alice's gates. A cross is a lost pair, and ×3 after a name says that it took three pairs until one arrived. The $\\log$ keeps the two bits of every qubit and the pixel that a look at Bob's qubits found at the end. Read down a column: 00, 01, 10 and 11 come equally often, whatever the picture is."],
     ["Half a pair, and swapping", "They are the same act. Alice's measurement joins her half of one pair to her half of another, and that leaves the two far ends in one of four entangled states. Told from Bob's end, half of a pair was teleported to him. Told from the middle, the entanglement of two pairs was swapped. Żukowski and others proposed it in 1993, and Pan and others did it with photons in 1998 (Physical Review Letters 80, 3891)."],
-    ["The heaps", "In each run both ends measure along x, y or z, the same for both. A bar shows how often they came out alike less how often opposite. For any two qubits that are not entangled, the sizes of the three bars add up to 1 at most, and here they can reach 3. In one heap the four kinds of runs cancel out, so there is nothing to see until the middle's answers come."],
+    ["The heaps", "In each run both ends measure along $x$, $y$ or $z$, the same for both. A bar shows how often they came out alike less how often opposite. For any two qubits that are not entangled, the sizes of the three bars add up to 1 at most, and here they can reach 3. In one heap the four kinds of runs cancel out, so there is nothing to see until the middle's answers come."],
     ["If the middle measures last", "The numbers do not change, since the quantum probabilities do not ask who measured first. It has been done, with four photons: Ma and others, Nature Physics 8, 480 (2012). Nothing in the past is altered. The lists at the ends stay as they are, and the late answer only sorts them. If the middle looks at its qubits one by one instead, there is a way to sort too, but none that shows entanglement."],
-    ["How far experiments are", "Among the largest: the state of two photons at once (Zhang and others, Nature Physics 2, 678 (2006)), one logical qubit spread over seven ions (Ryan-Anderson and others, arXiv:2404.16728), and the common swing of the spins of 10¹¹ to 10¹² caesium atoms, half a metre away (Krauter and others, arXiv:1212.6746). The furthest here is a photon's polarisation, up to 1,400 km to a satellite (Ren and others, arXiv:1707.00934). A real cat has some 10²⁶ atoms, each with a place and a motion entangled with the rest and with the air. Nobody knows how to do that, and Bob would need as many atoms at his end."],
+    ["How far experiments are", "Among the largest: the state of two photons at once (Zhang and others, Nature Physics 2, 678 (2006)), one logical qubit spread over seven ions (Ryan-Anderson and others, arXiv:2404.16728), and the common swing of the spins of $10^{11}$ to $10^{12}$ caesium atoms, half a metre away (Krauter and others, arXiv:1212.6746). The furthest here is a photon's polarisation, up to 1,400 km to a satellite (Ren and others, arXiv:1707.00934). A real cat has some $10^{26}$ atoms, each with a place and a motion entangled with the rest and with the air. Nobody knows how to do that, and Bob would need as many atoms at his end."],
   ],
 });
 
@@ -73605,21 +73611,21 @@ const it_ = define({
   thumb: { params: { contrast: 0.55, stagger: 1, duration: 16 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
   params: {
     mission: choice("Assignment", MISSIONS.map((m, i) => [i, `${i + 1}  ${m.name}`]), 0, { whole: true, brings: (i) => MISSIONS[i].initial }),
-    contrast: slider("contrast", "Bond contrast δ", 0.01, { text: (v) => `${two(v)} J` }),
-    stagger: slider("stagger", "Onsite staggering Δ", 0.01, { text: (v) => `${two(v)} J` }),
-    bias: slider("bias", "Static offset b", 0.01, { text: (v) => `${signed(v, 2)} J`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
-    duration: slider("duration", "Time for a cycle", 0.5, { text: (v) => `${v.toFixed(1)} ħ/J` }),
+    contrast: slider("contrast", "Bond contrast δ", 0.01, { text: (v) => `${two(v)} $J$` }),
+    stagger: slider("stagger", "Onsite staggering Δ", 0.01, { text: (v) => `${two(v)} $J$` }),
+    bias: slider("bias", "Static offset $b$", 0.01, { text: (v) => `${signed(v, 2)} $J$`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
+    duration: slider("duration", "Time for a cycle", 0.5, { text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
     direction: choice("Way round the loop", [["forward", "Forward"], ["reverse", "Reverse"]], "forward"),
     limits: choice("Limits of the assignment", [["on", "Keep to them"], ["off", "Leave them"]], "on", { advanced: true, note: "Without them the settings have wider ranges and there is no deadline, but nothing is scored." }),
     cycles: range("Cycles", [1, 6, 1], 1, { advanced: true, whole: true, when: free, note: "How many times it goes round the loop." }),
     momenta: choice("Momenta in the band", [20, 40, 80, 160, 320].map((n) => [n, String(n)]), USUAL.momenta, { advanced: true, whole: true, note: "Fewer are quicker and less exact. A delivery counts with 80 or more." }),
-    dt: choice("Time step, in ħ/J", [0.1, 0.05, 0.025, 0.0125].map((v) => [v, String(v)]), USUAL.dt, { advanced: true, whole: true, note: "A delivery counts with 0.025 or less." }),
+    dt: choice("Time step, in $\\hbar/J$", [0.1, 0.05, 0.025, 0.0125].map((v) => [v, String(v)]), USUAL.dt, { advanced: true, whole: true, note: "A delivery counts with 0.025 or less." }),
   },
   shape: "tall",
-  clock: { unit: "ħ/J", step: 0.25, most: 5, rest: null, pace: (p, { end }) => end / (cyclesOf(p) === 1 ? 4.2 : 6.5) },
+  clock: { unit: "$\\hbar/J$", step: 0.25, most: 5, rest: null, pace: (p, { end }) => end / (cyclesOf(p) === 1 ? 4.2 : 6.5) },
   still: (p) => 0.6 * p.duration * cyclesOf(p),
   print: (p) => p.duration * cyclesOf(p),
-  scrub: { label: "Look back at", step: 0.05, text: (t) => `${two(t)} ħ/J` },
+  scrub: { label: "Look back at", step: 0.05, text: (t) => `$${two(t)}\\,\\hbar/J$` },
   backends: ["js"], // its matrices are its own
   simulate: (p) => new Conveyor(p),
   again: { label: "Start again", act: "restart", play: true },
@@ -73644,11 +73650,11 @@ const it_ = define({
         ["To deliver", `${signed(m.target, 0, "+")}, within ${two(m.tolerance)}`],
         ["In the upper band", share(f.excitation)],
         ["Allowed there at the end", free(p) ? "no limit" : share(m.maxLoss)],
-        ["Time in all", free(p) ? `${f.end.toFixed(1)} ħ/J` : `${f.end.toFixed(1)} of ${m.deadline} ħ/J`],
+        ["Time in all", free(p) ? `$${f.end.toFixed(1)}\\,\\hbar/J$` : `${f.end.toFixed(1)} of $${m.deadline}\\,\\hbar/J$`],
         ["Band index", f.index === null ? "none, as the gap closes" : whole(f.index)],
-        ["Smallest gap", `${f.gap.toFixed(3)} J`],
+        ["Smallest gap", `${f.gap.toFixed(3)} $J$`],
         ["On the A sites", share(f.subA)],
-        ["Current", `${signed(f.current, 3, "+")} J/ħ`],
+        ["Current", `${signed(f.current, 3, "+")} $J/\\hbar$`],
         ["Best score", record === undefined ? "not delivered yet" : String(record)],
         ["Assignments done", `${Object.keys(f.records).length} of ${MISSIONS.length}`],
         ["Attempts", String(f.attempts)],
@@ -73656,7 +73662,7 @@ const it_ = define({
     };
   },
   notes: [
-    ["What is computed", "The Rice–Mele model: two sites in each cell, hops v = J + δ cos θ inside a cell and w = J − δ cos θ between cells, and energies ±(Δ sin θ + b) on the sites, while θ goes once round in each cycle. For each momentum the state that starts in the lower band is followed through time. What is carried is the current added up over time, and not the band index."],
+    ["What is computed", "The Rice–Mele model: two sites in each cell, hops $v = J + \\delta \\cos \\theta$ inside a cell and $w = J - \\delta \\cos \\theta$ between cells, and energies $\\pm(\\Delta \\sin \\theta + b)$ on the sites, while θ goes once round in each cycle. For each momentum the state that starts in the lower band is followed through time. What is carried is the current added up over time, and not the band index."],
     ["The band index", "It is worked out separately, from how the states of the lower band turn over all momenta and one whole loop. It is a whole number as long as the gap stays open, and an infinitely slow cycle would carry just that many particles. A fast one, or one past a narrow gap, does not keep to it."],
     ["What is only drawn", "The row of sites stands for a lattice without ends. It shows averages over the filled band and no single particle on its way."],
     ["What is left out", "Edges, disorder, losses, a band that is only partly filled, and forces between the particles."],
@@ -78237,15 +78243,15 @@ const it_ = define({
     stars: range("Weight of the stars", [0.1, 1, 0.05], USUAL.stars, { advanced: true, when: turning, text: (v) => `${v} suns for the light of one`, note: "In infrared light. 0.5 is what the colours of stars tell, and nobody knows it better than to a quarter or so." }),
     weight: range("Mass of the halo", [7.95, 13, 0.05], 7.95, { advanced: true, when: (p) => turning(p) && p.dark !== "none", text: (v) => (v < 8 ? "what fits best" : `${scientific(10 ** v)} suns`), note: "At the left end the lab takes the one that comes closest to the measured speeds." }),
     spread: range("How dense its middle is", [-0.3, 0.3, 0.01], USUAL.spread, { advanced: true, when: (p) => turning(p) && p.dark !== "none", text: (v) => `${(10 ** v).toFixed(2)}×`, note: "How much smaller its core is than usual for a halo of this mass. Simulations scatter by about 1.3 times either way." }),
-    light: range("Mass of the axion", [-22.5, -3, 0.1], -5.2, { advanced: true, when: (p) => turning(p) && p.dark === "axion", text: (v) => `${scientific(10 ** v)} eV`, note: "About 6 × 10⁻⁶ eV also explains a riddle of the strong force. Below 10⁻²⁰ eV its waves get as long as the middle of a galaxy." }),
+    light: range("Mass of the axion", [-22.5, -3, 0.1], -5.2, { advanced: true, when: (p) => turning(p) && p.dark === "axion", text: (v) => `${scientific(10 ** v)} eV`, note: "About $6 \\times 10^{-6}$ eV also explains a riddle of the strong force. Below $10^{-20}$ eV its waves get as long as the middle of a galaxy." }),
     scatter: range("How much it scatters", [0.1, 10, 0.1], USUAL.scatter, { advanced: true, log: true, when: (p) => turning(p) && p.dark === "hidden", text: (v) => `${v} cm²/g`, note: "The area that a gram of it has for its own kind. Clusters of galaxies allow 0.13." }),
-    range: range("Gravity reaches about", [10, 5000, 10], USUAL.range, { advanced: true, log: true, when: (p) => turning(p) && p.gravity === "massive", text: far, note: "The heavier a graviton, the shorter: ħ/mc." }),
-    extra: range("The scalar's pull, against gravity", [0, 1, 0.01], 0.33, { advanced: true, when: (p) => turning(p) && p.gravity === "scalar", text: (v) => `${Math.round(100 * v)}%`, note: "One third is what theories have that change the curvature in Einstein's equation, f(R)." }),
+    range: range("Gravity reaches about", [10, 5000, 10], USUAL.range, { advanced: true, log: true, when: (p) => turning(p) && p.gravity === "massive", text: far, note: "The heavier a graviton, the shorter: $\\hbar/mc$." }),
+    extra: range("The scalar's pull, against gravity", [0, 1, 0.01], 0.33, { advanced: true, when: (p) => turning(p) && p.gravity === "scalar", text: (v) => `${Math.round(100 * v)}%`, note: "One third is what theories have that change the curvature in Einstein's equation, $f(R)$." }),
     screen: range("It hides inside", [0, 40, 0.5], USUAL.screen, { advanced: true, when: (p) => turning(p) && p.gravity === "scalar", text: (v) => `${v} kpc`, note: "In dense places such a field can hide. It must do so near the sun." }),
-    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about 10^19 GeV gravity is as strong as can be, and nobody knows what holds beyond. The chart always reaches past the energy where the forces start." }),
+    top: range("The chart goes up to", [4, 45, 1], 19, { advanced: true, whole: true, text: (v) => `10^${v} GeV`, note: "At about $10^{19}$ GeV gravity is as strong as can be, and nobody knows what holds beyond. The chart always reaches past the energy where the forces start." }),
     dimensions: range("Extra dimensions", [2, 6, 1], 2, { advanced: true, whole: true, when: (p) => p.gravity === "extra" && !turning(p), note: `They are small circles that only gravity feels. The line is drawn for the lowest scale that the LHC leaves, ${Object.entries(LARGE).map(([n, v]) => `${v / 1000} TeV for ${n}`).join(", ")}.` }),
     charges: choice("Strength of a U(1)", [["unified", "As in one bigger force"], ["written", "As the charges are written"]], "unified", {
-      look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes 1/α three fifths as large. It counts only where the matter could be part of such a force.",
+      look: true, advanced: true, note: "All charges could be twice as large with half the coupling. Inside a bigger force their size is fixed, and for hypercharge that makes $1/\\alpha$ three fifths as large. It counts only where the matter could be part of such a force.",
     }),
   },
   presets: {
@@ -78315,7 +78321,7 @@ const it_ = define({
       const { a, age, rough } = f.clumps;
       return {
         story: story(), figure: [aged(age), "since the Big Bang"], bar: { value: Math.min(1, age / 13.8), mark: null },
-        key: "1/α of each force against energy: this belongs to the other pictures.",
+        key: "$1/\\alpha$ of each force against energy: this belongs to the other pictures.",
         rows: [["Size of the universe", a > 0.995 ? "as today" : `${1 / a > 10 ? Math.round(1 / a).toLocaleString("en-AU") : (1 / a).toFixed(1)} times smaller than today`],
           ...[["dark", "Dark matter"], ["gas", "Gas with dark matter"], ["bare", "Gas without it"]].map(([key, words]) => [`${words}, lumpiness`, rough[key] ? String(Number(rough[key].toPrecision(2))) : "0"])],
       };
@@ -78325,18 +78331,18 @@ const it_ = define({
       const fit = Number.isFinite(off);
       return {
         story: story(), figure: gone ? ["None", "of the stars stays"] : !fit ? ["Unavailable", "no valid circular-speed fit"] : [`${rounded(off)} km/s`, "off the measured speeds, on average"], bar: { value: gone || !fit ? 0 : max(0, 1 - off / max(...points.map(([, v]) => v))), mark: null },
-        key: "1/α of each force against energy: this belongs to the other pictures.", rows: figures(f.galaxy),
+        key: "$1/\\alpha$ of each force against energy: this belongs to the other pictures.", rows: figures(f.galaxy),
       };
     }
     return {
       story: story(),
       figure: [f.conditions.length ? `${f.conditions.length - tipped.length} of ${f.conditions.length}` : "None", f.conditions.length ? `scale${f.conditions.length === 1 ? "" : "s"} level` : "scales, so none can tip"],
       bar: { value: f.conditions.length ? 1 - tipped.length / f.conditions.length : 1, mark: null },
-      key: `1/α of each force against energy, from 10^${floor(f.at - 4 < 0 ? max(f.at - 4, -2) : f.at - 4)} to 10^${f.top} GeV. The lower a line, the stronger the force.`,
+      key: `$1/\\alpha$ of each force against energy, from 10^${floor(f.at - 4 < 0 ? max(f.at - 4, -2) : f.at - 4)} to 10^${f.top} GeV. The lower a line, the stronger the force.`,
       rows: [
         ["States of matter", String(f.states)],
         ["Could be dark matter", could.length ? listed(could) : "nothing here"],
-        ...f.forces.map((it) => [`${capital(it.short)}, ${it.kind}`, `b = ${it.b}, ${it.later ? `and ${it.later.b} above ${it.later.from}, ` : ""}${fate(it)}`]),
+        ...f.forces.map((it) => [`${capital(it.short)}, ${it.kind}`, `$b = ${it.b}$, ${it.later ? `and ${it.later.b} above ${it.later.from}, ` : ""}${fate(it)}`]),
         ["Gravity", f.gravity.end !== null ? `as strong as can be at ${scaleOf(f.gravity.end)}` : f.gravity.which === "none" ? "none" : "no line in the chart"],
       ],
     };
@@ -78344,17 +78350,17 @@ const it_ = define({
   notes: [
     ["What the scales weigh", "A force acts on a quantum field through its bosons. Draw a triangle of matter with a boson at each corner: if the sum over all kinds of matter is not 0, the symmetry that the force rests on is broken by quantum physics, and chances no longer add up to 100%. This is called an anomaly. Each pair of scales is one such sum, with what counts as plus on one side and as minus on the other. The scales with gravity have two gravitons at the corners."],
     ["Dark matter", "More than four fifths of all matter in our universe is dark: it pulls, and no light comes from it. Nobody knows what it is. A moon marks what could be it by the list alone: it has a state without electric charge and doesn't feel the strong force. “Dark matter” puts in one of six ideas and says how it stands with experiments. Whether a particle lasts long enough, and whether there would be the right amount of it, isn't worked out here."],
-    ["Gravity among the forces", "Gravity pulls at energy itself, so it grows with the square of the energy, while the other forces hardly change. That is why its line falls like a cliff near 10^19 GeV. Gravitons carry it, as photons carry light, and at low energies that is a sound quantum theory. Beyond the cliff nobody knows. “Gravity” has other ideas. MOND, which does without dark matter, has no quantum theory, so it has no line."],
+    ["Gravity among the forces", "Gravity pulls at energy itself, so it grows with the square of the energy, while the other forces hardly change. That is why its line falls like a cliff near $10^{19}$ GeV. Gravitons carry it, as photons carry light, and at low energies that is a sound quantum theory. Beyond the cliff nobody knows. “Gravity” has other ideas. MOND, which does without dark matter, has no quantum theory, so it has no line."],
     ["All the symmetries", "Wilhelm Killing and Élie Cartan found around 1890 that there are no others. The little pictures are Dynkin diagrams, a complete description of each group. SU(3) is our strong force and SU(2) our weak one. The families go on for ever, and the chart stops at eight charges. Some small groups are the same as others, and say so."],
     ["How matter clumps", "A flat piece of space 330 million light years wide, which grows with the universe, with 16 384 points for each kind of matter. Each pulls at all others. The first ripples are those that the afterglow of the Big Bang shows, the same in both universes. Real gas also has pressure, cools and makes stars, and that isn't in here. The two squares of gas are compared when their universes have the same size."],
     ["How a galaxy turns", "Five galaxies as they were measured, from the SPARC catalogue (Lelli, McGaugh and Schombert, 2016). On the left the stars go round as fast as the gas there does. On the right are the same stars, as fast as the gravity and the dark matter that you choose would have them, and rings show where the marked ones really are. From the light the lab knows how much the stars and the gas weigh. Dots are drawn where the light is, with fainter ones for gas, and shade is dark matter, which nobody can see."],
     ["What the galaxy can't tell", "The mass of a dark halo is fitted to the speeds, and its shape comes from simulations, so a good fit shows that a halo could be there and not that it is. All heavy and slow kinds of dark matter give the same curve. With MOND nothing is fitted. An error in the distance or the tilt of a galaxy moves the whole curve, and isn't in the bars. A disc is weighed as it is with Einstein's gravity, and as if it were a ball in the other theories. In the massive-graviton model an outward net pull means no inward circular orbit in that shell approximation. The plot and the theoretical disc omit those points, and the fit is unavailable if a measured radius has no predicted circular speed."],
     ["Doublets in pairs", "The one marked “pairs” is of another kind. A universe whose weak force acts on an odd number of doublets has no meaning at all, though every triangle is fine. Edward Witten found it in 1982. Four colours show it: they need an even number of families."],
     ["Dots and rings", "A particle has one dot for each of its states. Three side by side are the three colours of a quark, and two below each other the two partners that the weak force turns into one another. Rings are a mirror-image representation, such as the anticolours of an antiquark. Squares in a dashed frame are scalars, such as the Higgs field, which no scale weighs."],
-    ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is T₃ + Y, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has. In the galaxy, stars and gas have one colour and dark matter another: the quarks stand for the protons and neutrons that stars consist of, and stars shine because they have charges inside."],
+    ["The colours", "A scheme colours each state by what it is, each force, or each state by the size of its electric charge. They are the hues of the Standard Model lab, and no phases. One particle can hold several kinds: ℓ is a neutrino above an electron, and in SU(5) three antiquarks, an electron and a neutrino are one. By force, a particle has a mark on its edge for each force that it feels. The electric charge is $T_3 + Y$, if forces break as ours do. What a scheme can't tell stays grey, like a lepton that you have pulled to a charge that none of ours has. In the galaxy, stars and gas have one colour and dark matter another: the quarks stand for the protons and neutrons that stars consist of, and stars shine because they have charges inside."],
     ["Everything left-handed", "All matter is written as left-handed fields. A right-handed electron appears as its antiparticle, eᶜ, which is left-handed and has the opposite charge. This is only a way of writing, but it makes one list of everything."],
     ["Why these charges?", "Take away the leptons and try to level the scales again. With the quarks fixed there is hardly any choice: one pair with the charge −1/2 and one lone particle with +1. That is why an atom of hydrogen is neutral. The quarks know nothing of the electron, but the scales tie the two together."],
-    ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order 1/α is a straight line against the logarithm of energy, and b in the figures is its slope, times 2π and turned over. In our universe the three lines come close to each other and miss."],
+    ["The three lines", "The strength of a force depends on the energy at which you look. Matter screens a charge, and bosons that feel their own force do the opposite. To first order $1/\\alpha$ is a straight line against the logarithm of energy, and $b$ in the figures is its slope, times $2\\pi$ and turned over. In our universe the three lines come close to each other and miss."],
     ["What is made up", "The strengths of our three forces are measured, at the mass of the Z boson. Those of a new force are a guess, and so are the starting points of the theories at high energies, which are what our own forces would have there. Pull at them."],
     ["Physics or story", "“Can't exist” means: not as a quantum theory with just these fields and forces. A very heavy particle that is missing from the list could still save it, and people who find such a list look for one. “Holds together” means that every scale shown here is level, not that a full theory has been proved to exist. Whether such a universe has atoms, stars or anybody in it is not worked out here."],
     ["What is left out", "Most masses, and what matter and scalars do to each other. The Lagrangian names those terms and doesn't list them. Forces that break, as our weak force does at 246 GeV, run on here as if they didn't. Lines are to first order (one loop), so where they cross is good to a factor of ten or so. Where a line nears 0 the force is strong, and nothing here holds any more."],
@@ -78523,8 +78529,8 @@ const it_ = define({
   params: {
     kind: choice("The atoms", [["driven", "Driven from one state to another"], ["decay", "Left to decay"]], "driven"),
     looks: range("Looks in each round", [1, MOST, 1], 8, { whole: true }),
-    width: range("Width of the band it decays into", [0.2, 20, 0.2], 2, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
-    detuning: range("How far off its centre", [0, 10, 0.2], 0, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
+    width: range("Width of the band it decays into", [0.2, 20, 0.2], 2, { text: (v) => `$${v.toFixed(1)}\\,\\Gamma$`, off: (p) => !decays(p) }),
+    detuning: range("How far off its centre", [0, 10, 0.2], 0, { text: (v) => `$${v.toFixed(1)}\\,\\Gamma$`, off: (p) => !decays(p) }),
     atoms: choice("Atoms in each round", [100, 400, 1600, 6400].map((n) => [n, count(n)]), ATOMS, { advanced: true, whole: true, note: "Four times as many halve the scatter of each round's result." }),
     miss: range("Looks that see nothing", [0, 100, 1], 0, {
       advanced: true, text: (v) => `${Math.round(v)}%`, note: "A detector that sees nothing at a look leaves the atom alone, so what holds it is only the looks that work. The last look in a round always does.",
@@ -78585,8 +78591,8 @@ const it_ = define({
     };
   },
   notes: [
-    ["Driven atoms", "A steady resonant drive turns the atom over once in a round, so the chance to be in place falls as cos² of the elapsed angle. With N equal looks, it is found in place every time with probability cos²ᴺ(π/2N). Itano and others measured the populations at the end, which also count atoms that left and came back (Physical Review A 41, 2295, 1990)."],
-    ["Decaying atoms", "The atom is coupled to a band with a Lorentz profile, for which the decay is known exactly. Γ is the rate for a wide band at its centre, and a round lasts 2/Γ. The width of the band is one over its memory. An atom found decayed stays so."],
+    ["Driven atoms", "A steady resonant drive turns the atom over once in a round, so the chance to be in place falls as $\\cos^2$ of the elapsed angle. With $N$ equal looks, it is found in place every time with probability $\\cos^{2N}(\\pi/2N)$. Itano and others measured the populations at the end, which also count atoms that left and came back (Physical Review A 41, 2295, 1990)."],
+    ["Decaying atoms", "The atom is coupled to a band with a Lorentz profile, for which the decay is known exactly. Γ is the rate for a wide band at its centre, and a round lasts $2/\\Gamma$. The width of the band is one over its memory. An atom found decayed stays so."],
     ["What a look is", "An ideal, instant yes or no. Each answer is drawn at random with the quantum probability. Nothing disturbs the atom beyond the answer itself, and the answers need not be read by anyone. In the advanced settings some looks can fail. The lines are then the mean over which ones do. Whether looking slows a decay or speeds it up is worked out by Kofman and Kurizki, Nature 405, 546 (2000)."],
   ],
 });

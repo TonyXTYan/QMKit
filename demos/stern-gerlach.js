@@ -312,7 +312,7 @@ export default define({
   thumb: { from: 20, to: 6000, log: true, hold: 1, width: 620 },
   line: "A magnet splits a beam of atoms in two, and a second one makes them forget it.",
   params: {
-    atoms: choice("Atoms", [["half", "Silver, spin ½"], ["one", "Metastable helium, spin 1"], ["classical", "Little classical magnets"]], "half"),
+    atoms: choice("Atoms", [["half", "Silver, spin $\\tfrac12$"], ["one", "Metastable helium, spin 1"], ["classical", "Little classical magnets"]], "half"),
     chain: choice("Magnets", [[1, "One"], [2, "Two"], [3, "Three"]], 3),
     first: range("Angle of the first", [-180, 180, STEP], 0, { text: degrees }),
     second: range("Angle of the second", [-180, 180, STEP], 90, { text: degrees, off: (p) => p.chain < 2 }),
@@ -383,8 +383,8 @@ export default define({
     };
   },
   notes: [
-    ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin ½ that is cos²(θ/2) for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
-    ["The atoms", "A silver atom has one outer electron, and its spin ½ is all that the magnet feels. Metastable helium, the 2³S₁ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full, however that magnet is turned."],
+    ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin $\\tfrac12$ that is $\\cos^2(\\theta/2)$ for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
+    ["The atoms", "A silver atom has one outer electron, and its spin $\\tfrac12$ is all that the magnet feels. Metastable helium, the $2^3S_1$ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full, however that magnet is turned."],
     ["Turning the magnets", "Drag a magnet in the picture, or use the sliders. Angles are from upright, clockwise as an atom flying along sees them, in steps of 5°. A magnet's upper beam is the one towards its pointed pole, also when the magnet is upside down. Only the angles between magnets matter to the shares, so turning them all together turns the spots and nothing else. Every turn starts the count again: atoms from two settings are never added up."],
     ["The picture", "The beams are drawn far wider apart than they are: Stern and Gerlach's were 0.2 mm apart. The magnets are ideal, and the way between them turns no spin. The classical magnets are imagined to keep their direction in flight; real ones would also turn round the field."],
   ],

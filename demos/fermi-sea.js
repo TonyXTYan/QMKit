@@ -204,10 +204,10 @@ const TOLD = {
 function rowsOf(frame, p) {
   if (frame.mode === "levels") {
     return [
-      ["Temperature", `${frame.T.toFixed(frame.T < 1 ? 2 : 1)} ħω/k`],
+      ["Temperature", `$${frame.T.toFixed(frame.T < 1 ? 2 : 1)}\\,\\hbar\\omega/k$`],
       ["Bosons in the lowest level", `${frame.below} of ${frame.n}`],
-      ["Bosons' energy", `${frame.bosons.reduce((a, b) => a + b, 0)} ħω, ${frame.heat.toFixed(1)} on average`],
-      ["Fermions' energy", `${frame.fermions.reduce((a, b) => a + b, 0)} ħω, ${(frame.heat + frame.sea).toFixed(1)} on average`],
+      ["Bosons' energy", `$${frame.bosons.reduce((a, b) => a + b, 0)}\\,\\hbar\\omega$, ${frame.heat.toFixed(1)} on average`],
+      ["Fermions' energy", `$${frame.fermions.reduce((a, b) => a + b, 0)}\\,\\hbar\\omega$, ${(frame.heat + frame.sea).toFixed(1)} on average`],
     ];
   }
   const [one, two] = frame.kinds;
@@ -229,7 +229,7 @@ function rowsOf(frame, p) {
     ["Between the two, as published", `${error ? bohrs(measured).replace(" a₀", ` ± ${error.toFixed(error < 10 ? 1 : 0)} a₀`) : bohrs(measured)}, ${field}`],
     ["For", states],
     ...(own ? [[`Between two atoms of ${two.name}`, bohrs(p.own)]] : []),
-    ...(close ? [["This scattering length at about", `${at.toFixed(1)} G`]] : []),
+    ...(close ? [["This scattering length at about", `$${at.toFixed(1)}\\,G$`]] : []),
     ["Fermi wave number × scattering length", `${frame.strength.toFixed(2)}, ${trust(frame.strength)}`],
     ...(first === other && p.between < 0 && frame.strength > 0 ? [["Pairs would form below", p.fermions === p.partners ? pairing(frame.strength) : "only known here for as many atoms of each spin"]] : []),
     ["Densest", `${ofTen(Math.max(...frame.now.first) * frame.density * 1e-6)} and ${ofTen(Math.max(...frame.now.second) * frame.density * 1e-6)} per cm³`],
@@ -289,7 +289,7 @@ export default define({
   words: [STORY, "Two colours tell the two kinds of atom apart here. They are not phases, as they are in other labs."],
   tell: (frame, p) => ({
     story: TOLD[frame.mode](frame, p),
-    figure: frame.mode === "levels" ? [`${frame.sea} ħω`, "more in the fermions than in the bosons, at every temperature"]
+    figure: frame.mode === "levels" ? [`$${frame.sea}\\,\\hbar\\omega$`, "more in the fermions than in the bosons, at every temperature"]
       : frame.mode === "clouds" ? [frame.kinds[0].energy.toFixed(2), "of the Fermi energy in each fermion. It never falls below 0.75"]
         : frame.gone ? ["–", "no gas at rest exists with this force"] : [percent(frame.share), `of the ${frame.kinds[0].name} is where the ${second(frame)} is`],
     key: frame.mode === "levels" ? "How full each level is on average, worked out exactly for this many atoms."
@@ -299,7 +299,7 @@ export default define({
   }),
   notes: [
     ["Two kinds of particle", "Swap two bosons and their wave stays as it is. Swap two fermions and it changes sign, so two of them can never be in the same state. An atom is a fermion if its protons, neutrons and electrons add up to an odd number. That is why two isotopes of one element can differ so much: helium-3 is a fermion and helium-4 a boson. Strontium and ytterbium have isotopes of both kinds."],
-    ["A few atoms", "The trap is a line with levels ħω apart, and the number of atoms is fixed, as it is in a real trap. Fermions on such levels have the same excitations as bosons, one for one: take away the staircase 0, 1, 2 … that they cannot get below, and what is left is a filling that bosons have, with the same odds. So one draw of luck serves both pictures, and the fermions hold n(n − 1)/2 quanta more at every temperature. That is special to a harmonic trap along a line."],
+    ["A few atoms", "The trap is a line with levels $\\hbar\\omega$ apart, and the number of atoms is fixed, as it is in a real trap. Fermions on such levels have the same excitations as bosons, one for one: take away the staircase 0, 1, 2 … that they cannot get below, and what is left is a filling that bosons have, with the same odds. So one draw of luck serves both pictures, and the fermions hold $n(n - 1)/2$ quanta more at every temperature. That is special to a harmonic trap along a line."],
     ["Two clouds", "Both kinds have the same temperature and feel the same potential. The fermions are an ideal gas, which cold fermions of one spin state very nearly are. The bosons are the gas of the lab Bose–Einstein condensation: an ideal thermal cloud, and a condensate held open by its own repulsion. What the two do to each other is left out in this picture. Each image is lit to its own brightest place, and the dashed line is what an ordinary gas of as many atoms would look like."],
     ["Two gases that touch", "This is at absolute zero, where each place is taken as a gas of its own, with the energy of a Fermi sea, the repulsion within the condensate and a mean field between the two (Mølmer, Physical Review Letters 80, 1804, 1998). Both densities follow from the least energy. The theory knows when two gases part or collapse, and the formulas for that are those of Viverit, Pethick and Smith (Physical Review A 61, 053605, 2000)."],
     ["Where it stops being right", "It needs the scattering length to be short against the distance between atoms: the Fermi wave number times the scattering length has to be well below 1. For two spin states the next term is about half that product times the one that is kept. Near a resonance, where the gas is one of the most strongly interacting that there are, it says nothing true, so nothing is drawn there. Pairs of opposite spin, the wave nature of the condensate's edge, a wall between separated gases that costs energy, and any temperature are left out too."],

@@ -156,8 +156,8 @@ export default define({
     decay: choice("What disturbs them", [["phase", "Dephasing"], ["relax", "Relaxation"], ["turns", "Depolarising"], ["mix", "Several at once"]], "phase"),
     dephase: range("Rate of dephasing, γ", [0, 1, 0.005], 0.02, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("dephase") }),
     relax: range("Rate of relaxation, Γ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("relax") }),
-    warmth: range("Quanta in the surroundings, n̄", [0, 2, 0.1], 0, { text: (v) => v.toFixed(1), when: acts("warmth") }),
-    shake: range("Rate of random turns, Γᵣ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("shake") }),
+    warmth: range("Quanta in the surroundings, $\\bar n$", [0, 2, 0.1], 0, { text: (v) => v.toFixed(1), when: acts("warmth") }),
+    shake: range("Rate of random turns, $\\Gamma_r$", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("shake") }),
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Turning along"]], "still"),
     span: range("Length of the run", [1, 60, 1], TURNS, { advanced: true, text: (v) => `${v} turns`, note: "One turn is how long a qubit takes to go round once." }),
   },
@@ -193,13 +193,13 @@ export default define({
     const half = decay !== "phase" || !own || params.axis !== "poles" ? null : dephase > 0 ? (2 * Math.LN2) / (n * n * dephase) : Infinity;
     return {
       story: `${STATES[params.state](params)} ${FADES[decay](params)}`,
-      figure: own ? [percent(coherence), "of the superposition remaining"] : [percent(pureness), "pure, as Tr ρ²"],
-      key: `How many qubits would be found ${n === 1 ? "in 1, none or one," : `in 1, from 0 to ${n},`} if each were measured along x. 0 is then the state that points along +x.`,
+      figure: own ? [percent(coherence), "of the superposition remaining"] : [percent(pureness), "pure, as $\\mathrm{Tr} \\rho^2$"],
+      key: `How many qubits would be found ${n === 1 ? "in 1, none or one," : `in 1, from 0 to ${n},`} if each were measured along $x$. 0 is then the state that points along +x.`,
       rows: [
         ["Relaxation time, T₁", times && turns(times.t1)],
         ["Coherence time, T₂", times && turns(times.t2)],
         ["Half the superposition is gone in", half === null ? null : turns(half)],
-        ["Purity, Tr ρ²", own ? percent(pureness) : null],
+        ["Purity, $\\mathrm{Tr} \\rho^2$", own ? percent(pureness) : null],
         ["Length of the average arrow", percent(Math.hypot(...arrow))],
         ["Lowest point", lowestOf(lowest)],
         ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
@@ -207,11 +207,11 @@ export default define({
     };
   },
   notes: [
-    ["The model", "Qubits with H = −ħωJ_z, so that the state 0, at the top, is the ground state, and the Lindblad equation dρ/dt = iω[J_z, ρ] + Σ (LρL† − ½{L†L, ρ}). A turn is one period of ω. Dephasing has L = √γ J_z, so ρ between kets with k and k′ ones falls as exp(−γ(k−k′)²t/2). Relaxation takes 1 to 0 with √(Γ(n̄+1)) J₊, and warm surroundings add √(Γn̄) J₋. Depolarising has √Γᵣ times each of J_x, J_y and J_z, and makes the part of W with angular momentum l fall as e^{−l(l+1)Γᵣt/2}."],
-    ["One qubit", "Then these are the usual times: 1/T₁ = Γ(2n̄+1) + Γᵣ and 1/T₂ = γ/2 + Γ(2n̄+1)/2 + Γᵣ, so T₂ is at most 2T₁. For one qubit the average arrow is its Bloch vector."],
-    ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin n/2, which is what one ball can show. A cat from pole to pole then loses its stripes n² times as fast as one qubit loses its phase. If each qubit had noise of its own it would be n times, but the state would leave this one spin, so that is not here."],
-    ["The superposition remaining", "How large the coherence between the cat's two places is, ⟨a|ρ|b⟩, against the start. The diagonal of ρ is left out, because it only says how likely each number of ones is. So it begins at 100% and goes to 0 when the qubits all end in 0, or when nothing but those chances is left."],
-    ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is 1/(n+1). One hue is above zero and the opposite one below. The white arrow is the average direction."],
+    ["The model", "Qubits with $H = -\\hbar\\omega J_z$, so that the state 0, at the top, is the ground state, and the Lindblad equation $d\\rho/dt = i\\omega[J_z, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. A turn is one period of ω. Dephasing has $L = \\sqrt{\\gamma}\\,J_z$, so ρ between kets with $k$ and $k'$ ones falls as $\\exp(-\\gamma(k-k')^2t/2)$. Relaxation takes 1 to 0 with $\\sqrt{\\Gamma(\\bar n+1)} J_+$, and warm surroundings add $\\sqrt{\\Gamma\\bar n} J_-$. Depolarising has $\\sqrt{\\Gamma_r}$ times each of J_x, J_y and J_z, and makes the part of $W$ with angular momentum $l$ fall as $e^{-l(l+1)\\Gamma_rt/2}$."],
+    ["One qubit", "Then these are the usual times: $1/T_1 = \\Gamma(2\\bar n+1) + \\Gamma_r$ and $1/T_2 = \\gamma/2 + \\Gamma(2\\bar n+1)/2 + \\Gamma_r$, so T₂ is at most $2T_1$. For one qubit the average arrow is its Bloch vector."],
+    ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin $n/2$, which is what one ball can show. A cat from pole to pole then loses its stripes $n^2$ times as fast as one qubit loses its phase. If each qubit had noise of its own it would be $n$ times, but the state would leave this one spin, so that is not here."],
+    ["The superposition remaining", "How large the coherence between the cat's two places is, $\\langle a|\\rho|b\\rangle$, against the start. The diagonal of ρ is left out, because it only says how likely each number of ones is. So it begins at 100% and goes to 0 when the qubits all end in 0, or when nothing but those chances is left."],
+    ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is $1/(n+1)$. One hue is above zero and the opposite one below. The white arrow is the average direction."],
     ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as for the cat state."],
   ],
 });

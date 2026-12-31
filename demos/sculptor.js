@@ -214,20 +214,20 @@ export default define({
           ? used === 1 ? "One state alone stands still. Only its phase turns, all of it together, and that is taken out here." : "All of these states have the same energy, so the shape you made stands still. This is how atoms bend their clouds to make bonds."
           : "States of different energy turn their phases at different rates. Where they agree keeps shifting, and so the cloud moves.",
       figure: beat ? [beat.toFixed(2), "femtoseconds for the slowest beat"] : ["still", used ? "one energy, so nothing beats" : "nothing here yet"],
-      key: "The electron's mean position, with now in the middle. Line: along z. Dashed: along x.",
+      key: "The electron's mean position, with now in the middle. Line: along $z$. Dashed: along $x$.",
       rows: [
         ["Mean energy", used ? `−${abs(levels.reduce((s, l) => s + l.share * l.energy, 0)).toFixed(2)} eV` : "–"],
-        ["Levels in the mixture", used ? levels.map((l) => `n = ${l.n}: ${round(100 * l.share)}%`).join(", ") : "–"],
-        ["Turning about z", used ? `${signed(abs(turn) < 5e-3 ? 0 : turn, 2)} ħ on average` : "–"],
+        ["Levels in the mixture", used ? levels.map((l) => `$n = ${l.n}$: ${round(100 * l.share)}%`).join(", ") : "–"],
+        ["Turning about $z$", used ? `$${signed(abs(turn) < 5e-3 ? 0 : turn, 2)}\\,\\hbar$ on average` : "–"],
         ["Mean distance off centre", used ? `${off.toFixed(2)} a₀` : "–"],
         ["Width of the cloud shown", `${2 * reach} a₀, or ${(2 * reach * units.length).toFixed(1)} nm`],
       ],
     };
   },
   notes: [
-    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number m the turns of phase round z. Together the shares always make 100%."],
+    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number $m$ the turns of phase round $z$. Together the shares always make 100%."],
     ["The picture", "Colour is the phase of ψ, and opposite colours have opposite sign. Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
     ["Time", "The slowest beat between two neighbouring levels is slowed down to seven seconds. The phase of the lowest level is taken out, so what you see turn is only what turns against it."],
-    ["The planet", "The states 2p₊₁, 3d₊₂ and 4f₊₃ are the ones closest to a circular orbit. Added up, they make a lump that goes round the nucleus, which is as near as quantum mechanics comes to Bohr's picture with so few states."],
+    ["The planet", "The states $2p_{+1}$, $3d_{+2}$ and $4f_{+3}$ are the ones closest to a circular orbit. Added up, they make a lump that goes round the nucleus, which is as near as quantum mechanics comes to Bohr's picture with so few states."],
   ],
 });
