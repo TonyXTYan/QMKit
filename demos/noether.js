@@ -59,7 +59,7 @@ const STEPS = {
     tell: ({ seen, quantity, R }) => ({
       story: PAIR[seen.way][seen.kept[seen.way].is ? 0 : 1],
       key: `${KEY} Grey arrows: the momentum of each. The thick one: both together, at their middle.`,
-      rows: [["Total momentum", `(${quantity.shift.map((v) => signed(v, 3)).join(", ")}) kg m/s`], ["Angular momentum", `${signed(quantity.turn, 3)} $J$ s`], ["Energy", `${quantity.wait.toFixed(3)} $J$`], ["Middle of the two", `(${R.map((v) => signed(v, 2)).join(", ")}) m`]],
+      rows: [["Total momentum", `(${quantity.shift.map((v) => signed(v, 3)).join(", ")}) kg m/s`], ["Angular momentum", `${signed(quantity.turn, 3)} J s`], ["Energy", `${quantity.wait.toFixed(3)} J`], ["Middle of the two", `(${R.map((v) => signed(v, 2)).join(", ")}) m`]],
     }),
     readings: ({ quantity, rate, seen }) => ({ momentum: quantity.shift[0], turning: quantity.turn, energy: quantity.wait, turningRate: rate.turn, energyRate: rate.wait, kept: Number(seen.kept[seen.way].is) }),
   },
@@ -70,7 +70,7 @@ const STEPS = {
     tell: ({ seen, quantity, e }) => ({
       story: PLANET[seen.way][seen.kept[seen.way].is ? 0 : 1],
       key: `${KEY} ${{ turn: "Bright wedges: the same stretch of time each.", wait: "Arrow: the planet's speed.", hidden: "Thick arrow: e, from the star towards the nearest point of the orbit. In the corner, the planet's speed from one fixed point." }[seen.way]}`,
-      rows: [["Angular momentum", `${signed(quantity.turn, 4)} $J$ s`], ["Energy", `${signed(quantity.wait, 4)} $J$`], ["Length of e, how long the orbit is", hypot(...e).toFixed(4)]],
+      rows: [["Angular momentum", `${signed(quantity.turn, 4)} J s`], ["Energy", `${signed(quantity.wait, 4)} J`], ["Length of e, how long the orbit is", hypot(...e).toFixed(4)]],
     }),
     readings: ({ quantity, rate, seen }) => ({ turning: quantity.turn, energy: quantity.wait, points: quantity.hidden[0], turningRate: rate.turn, energyRate: rate.wait, kept: Number(seen.kept[seen.way].is) }),
   },

@@ -120,7 +120,7 @@ const unitOf = (v, list) => {
 };
 const long = (v) => unitOf(v, [[1, "m"], [1e-2, "cm"], [1e-3, "mm"], [1e-6, "µm"], [1e-9, "nm"]]);
 const lasts = (v) => unitOf(v, [[1, "s"], [1e-3, "ms"]]);
-const heavy = (v) => (v < 1e4 ? `${digits(v, 3)} $u$` : `${sci(v, 3)} $u$`);
+const heavy = (v) => (v < 1e4 ? `${digits(v, 3)} u` : `${sci(v, 3)} u`);
 const often = (hz) => unitOf(hz, [[1e18, "EHz"], [1e15, "PHz"], [1e12, "THz"], [1e9, "GHz"]]);
 const THINGS = [
   [1, "a hydrogen atom"], [4, "a helium atom"], [87, "a rubidium atom"], [720, "a molecule of C₆₀"], [64500, "a haemoglobin molecule"], [2.5e6, "a bacterium's ribosome"], [3.9e7, "a tobacco mosaic virus"],
@@ -223,7 +223,7 @@ export default define({
     return {
       story: story(f, p),
       figure: [percent(collapse), `contrast with collapse, ${percent(quantum)} without`],
-      key: "What is left of the fringes for particles from 1 to $10^{12}\\,u$, on the same flight. Solid: quantum mechanics. Coloured: with collapse.",
+      key: "What is left of the fringes for particles from 1 to $10^{12}\\,\\mathrm{u}$, on the same flight. Solid: quantum mechanics. Coloured: with collapse.",
       rows: [
         ["Ruled out by", f.out.filter((id) => p.noise === "white" || id !== "xray").map(nameOf).join(", ") || "none of these"],
         ...(p.noise !== "white" ? [["X-ray sensitivity estimate", f.out.includes("xray") ? "curve exceeded; not a confidence exclusion" : "curve not exceeded"]] : []),
@@ -238,7 +238,7 @@ export default define({
     };
   },
   notes: [
-    ["The model", "CSL with a coupling to mass. A body of mass $m$, in $u$, that is in two places Δ apart loses its coherence at the rate $\\lambda m^2[1 - \\exp(-\\Delta^2/4r_C^2)]$ while it is small against r_C. The paths move apart evenly and come back, so for a flight of time $T$ the contrast is left at $\\exp(-\\lambda m^2T[1 - \\sqrt{\\pi}\\,\\mathrm{erf}(x)/2x])$ with $x = \\Delta/2r_C$. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
+    ["The model", "CSL with a coupling to mass. A body of mass $m$, in u, that is in two places Δ apart loses its coherence at the rate $\\lambda m^2[1 - \\exp(-\\Delta^2/4r_C^2)]$ while it is small against r_C. The paths move apart evenly and come back, so for a flight of time $T$ the contrast is left at $\\exp(-\\lambda m^2T[1 - \\sqrt{\\pi}\\,\\mathrm{erf}(x)/2x])$ with $x = \\Delta/2r_C$. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
     ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as $m^2$. Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as $m$. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
     ["Collapse or ordinary decoherence?", "Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass for a body much smaller than r_C and saturating at separations well beyond r_C for that body. Larger bodies follow the size-dependent scaling above. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out."],
     ["What each line rules out", "Most are at 95% confidence. LISA Pathfinder's put all the noise that it measured down to collapse, and those from heat and rubidium are what their authors allow at most. Fringes test the collapse itself: 7,000-atom sodium clusters (Nature 649, 866, 2026) and rubidium atoms 3 mm apart (arXiv:2605.26860, a preprint). The others look for its side effect, a random push on everything: LISA Pathfinder's cubes in free fall (New Journal of Physics 20, 083022, and arXiv:2501.08971 for their rotation), a layered weight on a cold cantilever (Physical Review Letters 125, 100404), a cloud of atoms at 50 pK (Physica A 462, 764), metals near absolute zero that do not warm up (Physical Review A 97, 052119), and X-rays that pushed charges would give off (XENONnT, arXiv:2506.05507). Read on 25 December 2026. LIGO's and other pendulums' limits lie above LISA Pathfinder's all over this map."],

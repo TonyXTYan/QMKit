@@ -15812,7 +15812,7 @@ const it_ = define({
     slosh: range("How far off the middle it starts", [0, 4, 0.1], 2.8, { advanced: true, text: (v) => `${v.toFixed(1)} x₀` }),
     breath: range("How swollen it starts", [-40, 40, 5], -25, { advanced: true, text: (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}%` }),
     atoms: range("Atoms", [200, 100000, 100], 2000, { advanced: true, whole: true, log: true, text: count, note: "More atoms make a clearer picture for the same light on each." }),
-    push: range("How hard the atoms push each other, gN", [0, 80, 2], 40, { advanced: true, text: (v) => `$${v}\\,\\hbar\\omega\\cdot x_0$` }),
+    push: range("How hard the atoms push each other, $gN$", [0, 80, 2], 40, { advanced: true, text: (v) => `$${v}\\,\\hbar\\omega\\cdot x_0$` }),
     blur: range("The finest detail in the light", [0.25, 0.8, 0.05], 0.35, { advanced: true, text: (v) => `${v.toFixed(2)} x₀`, note: "Finer pictures kick each atom harder." }),
     shake: range("The trap shakes", [0, 0.3, 0.01], 0.05, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "no") }),
     wait: range("Turns before the steering starts", [0, 10, 1], 3, { advanced: true, whole: true, when: (p) => p.steer !== "off" }),
@@ -18323,7 +18323,7 @@ const unitOf = (v, list) => {
 };
 const long = (v) => unitOf(v, [[1, "m"], [1e-2, "cm"], [1e-3, "mm"], [1e-6, "µm"], [1e-9, "nm"]]);
 const lasts = (v) => unitOf(v, [[1, "s"], [1e-3, "ms"]]);
-const heavy = (v) => (v < 1e4 ? `${digits(v, 3)} $u$` : `${sci(v, 3)} $u$`);
+const heavy = (v) => (v < 1e4 ? `${digits(v, 3)} u` : `${sci(v, 3)} u`);
 const often = (hz) => unitOf(hz, [[1e18, "EHz"], [1e15, "PHz"], [1e12, "THz"], [1e9, "GHz"]]);
 const THINGS = [
   [1, "a hydrogen atom"], [4, "a helium atom"], [87, "a rubidium atom"], [720, "a molecule of C₆₀"], [64500, "a haemoglobin molecule"], [2.5e6, "a bacterium's ribosome"], [3.9e7, "a tobacco mosaic virus"],
@@ -18426,7 +18426,7 @@ const it_ = define({
     return {
       story: story(f, p),
       figure: [percent(collapse), `contrast with collapse, ${percent(quantum)} without`],
-      key: "What is left of the fringes for particles from 1 to $10^{12}\\,u$, on the same flight. Solid: quantum mechanics. Coloured: with collapse.",
+      key: "What is left of the fringes for particles from 1 to $10^{12}\\,\\mathrm{u}$, on the same flight. Solid: quantum mechanics. Coloured: with collapse.",
       rows: [
         ["Ruled out by", f.out.filter((id) => p.noise === "white" || id !== "xray").map(nameOf).join(", ") || "none of these"],
         ...(p.noise !== "white" ? [["X-ray sensitivity estimate", f.out.includes("xray") ? "curve exceeded; not a confidence exclusion" : "curve not exceeded"]] : []),
@@ -18441,7 +18441,7 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "CSL with a coupling to mass. A body of mass $m$, in $u$, that is in two places Δ apart loses its coherence at the rate $\\lambda m^2[1 - \\exp(-\\Delta^2/4r_C^2)]$ while it is small against r_C. The paths move apart evenly and come back, so for a flight of time $T$ the contrast is left at $\\exp(-\\lambda m^2T[1 - \\sqrt{\\pi}\\,\\mathrm{erf}(x)/2x])$ with $x = \\Delta/2r_C$. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
+    ["The model", "CSL with a coupling to mass. A body of mass $m$, in u, that is in two places Δ apart loses its coherence at the rate $\\lambda m^2[1 - \\exp(-\\Delta^2/4r_C^2)]$ while it is small against r_C. The paths move apart evenly and come back, so for a flight of time $T$ the contrast is left at $\\exp(-\\lambda m^2T[1 - \\sqrt{\\pi}\\,\\mathrm{erf}(x)/2x])$ with $x = \\Delta/2r_C$. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
     ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as $m^2$. Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as $m$. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
     ["Collapse or ordinary decoherence?", "Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass for a body much smaller than r_C and saturating at separations well beyond r_C for that body. Larger bodies follow the size-dependent scaling above. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out."],
     ["What each line rules out", "Most are at 95% confidence. LISA Pathfinder's put all the noise that it measured down to collapse, and those from heat and rubidium are what their authors allow at most. Fringes test the collapse itself: 7,000-atom sodium clusters (Nature 649, 866, 2026) and rubidium atoms 3 mm apart (arXiv:2605.26860, a preprint). The others look for its side effect, a random push on everything: LISA Pathfinder's cubes in free fall (New Journal of Physics 20, 083022, and arXiv:2501.08971 for their rotation), a layered weight on a cold cantilever (Physical Review Letters 125, 100404), a cloud of atoms at 50 pK (Physica A 462, 764), metals near absolute zero that do not warm up (Physical Review A 97, 052119), and X-rays that pushed charges would give off (XENONnT, arXiv:2506.05507). Read on 25 December 2026. LIGO's and other pendulums' limits lie above LISA Pathfinder's all over this map."],
@@ -27918,8 +27918,8 @@ const it_ = define({
     squeeze: range("Squeezing $r$", [-1.2, 1.2, 0.05], PLAIN.squeeze, { group: "light", when: (p) => p.probe === "squeezed", text: (v) => `${signed(v, 2)}, ${Math.abs(v) < 0.02 ? "none" : v > 0 ? "$x$ sharper" : "$y$ sharper"}` }),
     sign: choice("Its two halves", [["even", "$|\\alpha\\rangle + |-\\alpha\\rangle$"], ["odd", "$|\\alpha\\rangle - |-\\alpha\\rangle$"], ["split", "$|\\alpha\\rangle + i|-\\alpha\\rangle$"]], PLAIN.sign, { group: "light", when: (p) => p.probe === "cat" }),
 
-    coupling: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by Jx"], ["swap", "$H = \\lambda (J_+b + J_-b^{\\dagger})$, exchange"]], PLAIN.coupling, { group: "meet", when: pulsed }),
-    interaction: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by Jx"]], PLAIN.interaction, { group: "meet", when: flowing }),
+    coupling: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by $J_x$"], ["swap", "$H = \\lambda (J_+b + J_-b^{\\dagger})$, exchange"]], PLAIN.coupling, { group: "meet", when: pulsed }),
+    interaction: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by $J_x$"]], PLAIN.interaction, { group: "meet", when: flowing }),
     shift: choice("Mean light shift of the atoms", [["cancel", "Taken out"], ["keep", "Left in"]], PLAIN.shift, { group: "meet" }),
 
     detector: choice("Read", [["quadrature", "A quadrature"], ["count", "The photon number"]], PLAIN.detector, { group: "read", when: pulsed }),
@@ -28796,7 +28796,7 @@ function rowsOf(frame, p) {
     ["Between the two, as published", `${error ? bohrs(measured).replace(" a₀", ` ± ${error.toFixed(error < 10 ? 1 : 0)} a₀`) : bohrs(measured)}, ${field}`],
     ["For", states],
     ...(own ? [[`Between two atoms of ${two.name}`, bohrs(p.own)]] : []),
-    ...(close ? [["This scattering length at about", `$${at.toFixed(1)}\\,G$`]] : []),
+    ...(close ? [["This scattering length at about", `${at.toFixed(1)} G`]] : []),
     ["Fermi wave number × scattering length", `${frame.strength.toFixed(2)}, ${trust(frame.strength)}`],
     ...(first === other && p.between < 0 && frame.strength > 0 ? [["Pairs would form below", p.fermions === p.partners ? pairing(frame.strength) : "only known here for as many atoms of each spin"]] : []),
     ["Densest", `${ofTen(Math.max(...frame.now.first) * frame.density * 1e-6)} and ${ofTen(Math.max(...frame.now.second) * frame.density * 1e-6)} per cm³`],
@@ -34835,7 +34835,7 @@ const it_ = define({
     gain: range("How soon the cloud turns solid", [2, 80, 1], GAIN, { advanced: true, log: true, look: true, note: "Low values let you see through it, and high ones bring out its faint parts." }),
     cut: range("Leave out what is thin", [0, 60, 1], 0, { advanced: true, look: true, text: (v) => (v ? `below ${v}%` : "nothing") }),
     field: range("Magnetic field along $z$", [0, 100, 1], 0, {
-      advanced: true, text: (v) => (v ? `${Math.round(v)} $T$` : "none"), note: "It shifts each state by $m$ × 58 µeV for every tesla. Two states of one level then beat after all, and the cloud turns about the field: try $2p_0$ with $2p_1$. The strongest steady magnets reach 45 T. Spin is left out.",
+      advanced: true, text: (v) => (v ? `${Math.round(v)} T` : "none"), note: "It shifts each state by $m$ × 58 µeV for every tesla. Two states of one level then beat after all, and the cloud turns about the field: try $2p_0$ with $2p_1$. The strongest steady magnets reach 45 T. Spin is left out.",
     }),
   },
   // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
@@ -41445,7 +41445,7 @@ const it_ = define({
     pulse: choice("Pulses", [["none", "None"], ["gate", "Q-switch"], ["locker", "Mode locker"]], "none", { group: "pulse", when: crystals, brings: (v) => ({ graph: v === "none" ? "trace" : "pulse" }) }),
     current: range("Current", [0, 600, 0.1], DIODE.current, { ...typed, unit: "mA", group: "tune", text: (v) => `${digits(v, 4)} mA`, when: chips, limits: (p) => (isChip(p.gain) ? [0, 1000 * CHIPS[p.gain].most] : [0, 600]) }),
     temp: range("Temperature", [5, 50, 0.01], DIODE.temp, { ...typed, unit: "°C", group: "tune", text: (v) => `${v.toFixed(2)} °C`, when: chips }),
-    pump: range("Pump light taken up", [0, 20, 0.05], 5, { ...typed, unit: "W", group: "tune", text: (v) => `${digits(v)} $W$`, when: crystals }),
+    pump: range("Pump light taken up", [0, 20, 0.05], 5, { ...typed, unit: "W", group: "tune", text: (v) => `${digits(v)} W`, when: crystals }),
     tune: range("Grating or filter set for", [700, 1150, 0.001], DIODE.tune, { ...typed, unit: "nm", group: "tune", text: (v) => `${v.toFixed(3)} nm`, when: picking, limits: (p) => VIEW[p.gain] }),
     piezo: range("Piezo", [-2, 2, 0.001], 0, { ...typed, unit: "µm", group: "tune", text: (v) => `${signed(v, 3)} µm`, when: cavity }),
     tilt: range("Far mirror turned by", [-3, 3, 0.005], 0, { ...typed, unit: "mrad", group: "tune", text: (v) => `${signed(v, 3)} mrad`, when: cavity }),
@@ -41460,7 +41460,7 @@ const it_ = define({
     gdd: range("Dispersion of a round trip", [-20000, 20000, 1], -1000, { ...typed, unit: "fs²", group: "pulse", text: (v) => `${signed(v, 0)} fs²`, when: locks, limits: (p) => (p.gain === "tisa" ? [-2000, 2000] : [-20000, 20000]) }),
     glass: range("Glass wedge pushed in by", [0, 0.1, 0.0005], 0, { ...typed, unit: "mm", group: "pulse", text: (v) => `${digits(1000 * v)} µm`, when: locks }),
     drive: range("Current of the tapered chip", [0, 2, 0.01], 1.2, { ...typed, unit: "A", group: "amp", text: (v) => `${v} A`, when: (p) => p.amp === "taper" }),
-    feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} $W$`, when: (p) => p.amp === "fibre" }),
+    feedin: range("Pump light into the fibre", [0, 20, 0.1], 6, { ...typed, unit: "W", group: "amp", text: (v) => `${digits(v)} W`, when: (p) => p.amp === "fibre" }),
     fibre: range("Length of the fibre", [0.5, 20, 0.1], 3, { ...typed, unit: "m", group: "amp", text: (v) => `${digits(v)} m`, when: (p) => p.amp === "fibre" }),
     oven: range("Temperature of the doubling crystal", [20, 150, 0.05], 40, { ...typed, unit: "°C", group: "amp", text: (v) => `${v.toFixed(2)} °C`, when: doubles }),
     focus: range("The light is focused to a radius of", [10, 500, 1], 30, { ...typed, log: true, unit: "µm", group: "amp", text: (v) => `${digits(v)} µm`, when: doubles }),
@@ -44967,7 +44967,7 @@ const STEPS = {
     tell: ({ seen, quantity, R }) => ({
       story: PAIR[seen.way][seen.kept[seen.way].is ? 0 : 1],
       key: `${KEY} Grey arrows: the momentum of each. The thick one: both together, at their middle.`,
-      rows: [["Total momentum", `(${quantity.shift.map((v) => signed(v, 3)).join(", ")}) kg m/s`], ["Angular momentum", `${signed(quantity.turn, 3)} $J$ s`], ["Energy", `${quantity.wait.toFixed(3)} $J$`], ["Middle of the two", `(${R.map((v) => signed(v, 2)).join(", ")}) m`]],
+      rows: [["Total momentum", `(${quantity.shift.map((v) => signed(v, 3)).join(", ")}) kg m/s`], ["Angular momentum", `${signed(quantity.turn, 3)} J s`], ["Energy", `${quantity.wait.toFixed(3)} J`], ["Middle of the two", `(${R.map((v) => signed(v, 2)).join(", ")}) m`]],
     }),
     readings: ({ quantity, rate, seen }) => ({ momentum: quantity.shift[0], turning: quantity.turn, energy: quantity.wait, turningRate: rate.turn, energyRate: rate.wait, kept: Number(seen.kept[seen.way].is) }),
   },
@@ -44978,7 +44978,7 @@ const STEPS = {
     tell: ({ seen, quantity, e }) => ({
       story: PLANET[seen.way][seen.kept[seen.way].is ? 0 : 1],
       key: `${KEY} ${{ turn: "Bright wedges: the same stretch of time each.", wait: "Arrow: the planet's speed.", hidden: "Thick arrow: e, from the star towards the nearest point of the orbit. In the corner, the planet's speed from one fixed point." }[seen.way]}`,
-      rows: [["Angular momentum", `${signed(quantity.turn, 4)} $J$ s`], ["Energy", `${signed(quantity.wait, 4)} $J$`], ["Length of e, how long the orbit is", hypot(...e).toFixed(4)]],
+      rows: [["Angular momentum", `${signed(quantity.turn, 4)} J s`], ["Energy", `${signed(quantity.wait, 4)} J`], ["Length of e, how long the orbit is", hypot(...e).toFixed(4)]],
     }),
     readings: ({ quantity, rate, seen }) => ({ turning: quantity.turn, energy: quantity.wait, points: quantity.hidden[0], turningRate: rate.turn, energyRate: rate.wait, kept: Number(seen.kept[seen.way].is) }),
   },
@@ -60362,7 +60362,11 @@ function formula(tex) {
     if (name === "mathrm") return mi(words(), true);
     // Browsers no longer make a letter bold by itself, but there is a sign for each.
     if (name === "mathbf") return mi([...words()].map((c) => (/[A-Za-z]/.test(c) ? String.fromCodePoint(0x1d400 + c.charCodeAt(0) - (c < "a" ? 65 : 71)) : c)).join(""), true);
-    if (name === "mathcal") return mi([...words()].map((c) => SCRIPT[c] ?? c).join(""), true);
+    if (name === "mathcal") {
+      const script = [...words()].map((c) => SCRIPT[c]);
+      if (!script.length || script.includes(undefined)) throw wrong(`\\mathcal has only ${Object.keys(SCRIPT).join(", ")}, which the typeface holds,`);
+      return mi(script.join(""), true);
+    }
     if (name === "frac") return el("mfrac", {}, argument(), argument());
     if (name === "tfrac") return el("mstyle", { displaystyle: "false", scriptlevel: "0" }, el("mfrac", {}, argument(), argument()));
     if (name === "sqrt") return el("msqrt", {}, argument());
@@ -79510,6 +79514,7 @@ const { connect } = m_demos_kit_line_js;
 const { mp4 } = m_demos_kit_mp4_js;
 const { LARGEST, Turntable, letter } = m_demos_kit_pictures_js;
 const { Zip } = m_demos_kit_zip_js;
+const { plain } = m_demos_kit_tex_js;
 
 const MOST = 20000; // frames
 const LONGEST = 600; // seconds of a recording, which would otherwise go on in a page that was left alone
@@ -79656,7 +79661,7 @@ async function film(demo, options = {}) {
       progress(done);
     }
     const about = { frames: rows.length, seconds: rows.length / fps };
-    const numbers = csv(rows, demo.clock.unit);
+    const numbers = csv(rows, plain(demo.clock.unit));
     const name = (end) => `qmkit-${demo.name}${easel ? `-${width}x${height}` : ""}.${end}`;
     if (as === "numbers") return { blob: new Blob([numbers], { type: "text/csv" }), name: name("csv"), type: "text/csv", ...about };
     if (as === "frames") {

@@ -75,8 +75,8 @@ export default define({
     squeeze: range("Squeezing $r$", [-1.2, 1.2, 0.05], PLAIN.squeeze, { group: "light", when: (p) => p.probe === "squeezed", text: (v) => `${signed(v, 2)}, ${Math.abs(v) < 0.02 ? "none" : v > 0 ? "$x$ sharper" : "$y$ sharper"}` }),
     sign: choice("Its two halves", [["even", "$|\\alpha\\rangle + |-\\alpha\\rangle$"], ["odd", "$|\\alpha\\rangle - |-\\alpha\\rangle$"], ["split", "$|\\alpha\\rangle + i|-\\alpha\\rangle$"]], PLAIN.sign, { group: "light", when: (p) => p.probe === "cat" }),
 
-    coupling: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by Jx"], ["swap", "$H = \\lambda (J_+b + J_-b^{\\dagger})$, exchange"]], PLAIN.coupling, { group: "meet", when: pulsed }),
-    interaction: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by Jx"]], PLAIN.interaction, { group: "meet", when: flowing }),
+    coupling: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by $J_x$"], ["swap", "$H = \\lambda (J_+b + J_-b^{\\dagger})$, exchange"]], PLAIN.coupling, { group: "meet", when: pulsed }),
+    interaction: choice("Entangle by", [["phase", "$H = -\\lambda J_z b^{\\dagger}b$, phase shift"], ["push", "$H = -\\lambda J_z x$, push"], ["across", "$H = -\\lambda J_x b^{\\dagger}b$, phase shift by $J_x$"]], PLAIN.interaction, { group: "meet", when: flowing }),
     shift: choice("Mean light shift of the atoms", [["cancel", "Taken out"], ["keep", "Left in"]], PLAIN.shift, { group: "meet" }),
 
     detector: choice("Read", [["quadrature", "A quadrature"], ["count", "The photon number"]], PLAIN.detector, { group: "read", when: pulsed }),

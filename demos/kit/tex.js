@@ -99,7 +99,11 @@ function formula(tex) {
     if (name === "mathrm") return mi(words(), true);
     // Browsers no longer make a letter bold by itself, but there is a sign for each.
     if (name === "mathbf") return mi([...words()].map((c) => (/[A-Za-z]/.test(c) ? String.fromCodePoint(0x1d400 + c.charCodeAt(0) - (c < "a" ? 65 : 71)) : c)).join(""), true);
-    if (name === "mathcal") return mi([...words()].map((c) => SCRIPT[c] ?? c).join(""), true);
+    if (name === "mathcal") {
+      const script = [...words()].map((c) => SCRIPT[c]);
+      if (!script.length || script.includes(undefined)) throw wrong(`\\mathcal has only ${Object.keys(SCRIPT).join(", ")}, which the typeface holds,`);
+      return mi(script.join(""), true);
+    }
     if (name === "frac") return el("mfrac", {}, argument(), argument());
     if (name === "tfrac") return el("mstyle", { displaystyle: "false", scriptlevel: "0" }, el("mfrac", {}, argument(), argument()));
     if (name === "sqrt") return el("msqrt", {}, argument());

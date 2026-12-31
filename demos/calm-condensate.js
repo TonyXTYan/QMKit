@@ -302,7 +302,7 @@ export default define({
     slosh: range("How far off the middle it starts", [0, 4, 0.1], 2.8, { advanced: true, text: (v) => `${v.toFixed(1)} x₀` }),
     breath: range("How swollen it starts", [-40, 40, 5], -25, { advanced: true, text: (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}%` }),
     atoms: range("Atoms", [200, 100000, 100], 2000, { advanced: true, whole: true, log: true, text: count, note: "More atoms make a clearer picture for the same light on each." }),
-    push: range("How hard the atoms push each other, gN", [0, 80, 2], 40, { advanced: true, text: (v) => `$${v}\\,\\hbar\\omega\\cdot x_0$` }),
+    push: range("How hard the atoms push each other, $gN$", [0, 80, 2], 40, { advanced: true, text: (v) => `$${v}\\,\\hbar\\omega\\cdot x_0$` }),
     blur: range("The finest detail in the light", [0.25, 0.8, 0.05], 0.35, { advanced: true, text: (v) => `${v.toFixed(2)} x₀`, note: "Finer pictures kick each atom harder." }),
     shake: range("The trap shakes", [0, 0.3, 0.01], 0.05, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "no") }),
     wait: range("Turns before the steering starts", [0, 10, 1], 3, { advanced: true, whole: true, when: (p) => p.steer !== "off" }),

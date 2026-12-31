@@ -30,7 +30,7 @@ test("numbers and their units are picked out of the words, and names with a numb
     ["dρ/dt = −(i/ħ)[H, ρ] and x = 1, 1/α", "dρ/dt = −(i/ħ)[H, ρ] and x = 1, 1/α"],
     ["at 1/3 of the way, (12 nm)", "at [1/3] of the way, ([12 nm])"],
     ["0.25π, a rest of 135 MeV/c² and 1.6·10⁻²⁰ a second", "[0.25π], a rest of [135 MeV/c^2] and [1.6·10^−20] a second"],
-    ["2 ħω", "[2] {ℏω}"],
+    ["5 T, 12.5 W and 160 G", "[5 T], [12.5 W] and [160 G]"], ["2 ħω", "[2] {ℏω}"],
     ["nothing here", "nothing here"],
     ["$50", "$50"], ["$12 eV", "$12 eV"], ["$$x", "$$x"], ["$50 and $E$", "$50 and {E}"], ["$5 to $6", "$5 to $6"], ["for $E$ or $5", "for {E} or $5"],
     ["", ""],
@@ -51,7 +51,7 @@ test("a formula becomes MathML, and a line of text where only letters can stand"
     ["\\sqrt{2(V - E)}", "√(2(V − E))"], ["\\mathbf{A} \\cdot \\hat{x}", "A·x\u0302"], ["\\sin 2x \\le \\langle n \\rangle", "sin 2x ≤ ⟨n⟩"], ["e^{-x}", "e^(−x)"], ["\\sum_{n}^{3} n", "∑_n³n"],
     ["\\{L^{\\dagger}L, \\rho\\}", "{L†L, ρ}"], ["\\mathcal{D}[J]", "𝒟[J]"], ["|\\uparrow z\\rangle", "|↑z⟩"], ["x \\mp \\ddot h", "x ∓ h\u0308"], ["\\psi_n^*", "ψ_n*"], ["1, \\ldots, n", "1, …, n"],
   ]) assert.equal(plain(`$${tex}$`), want);
-  for (const wrong of ["\\nosuch", "\\frac{a}", "{a", "a}", "\\left(a", "#", "\\mathrm x"]) assert.throws(() => html(`$${wrong}$`), RangeError, wrong);
+  for (const wrong of ["\\nosuch", "\\frac{a}", "{a", "a}", "\\left(a", "#", "\\mathrm x", "\\mathcal{A}"]) assert.throws(() => html(`$${wrong}$`), RangeError, wrong);
 });
 
 test("a list that opens has letters alone, so that a screen reader finds them", async () => {
@@ -105,6 +105,12 @@ test("formulas in what the labs say are LaTeX, and none is half set", () => {
       assert.doesNotMatch(rest, /[√∂∇∫∑∝†⟨⟩ħℏ⁻]|[a-zA-Z)][²³]|(?:^|[\s(])[b-z] ?[=<>+−] ?|▪ ?[=+] ?|[=+] ?▪/, `${demo.name}: ${text}`);
     }
   }
+});
+
+test("a unit of a setting stays upright where it is one, and is a symbol where it stands for a quantity of the lab", () => {
+  const at = (name, param, value) => { const demo = find(name); return html(demo.params[param].text(value, defaults(demo))); };
+  for (const [name, param, value, want] of [["hydrogen", "field", 50, "50 T"], ["laser", "pump", 5, "5"], ["collapse", "mass", 5000, "u"]]) assert.doesNotMatch(at(name, param, value), /<math/, `${name}: ${want}`);
+  assert.match(at("topological-conveyor", "contrast", 0.25), /<mi>J<\/mi>/, "the hopping, which the lab's energies are counted in");
 });
 
 test("the typeface has every sign that the labs' formulas ask for", () => {

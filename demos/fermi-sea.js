@@ -229,7 +229,7 @@ function rowsOf(frame, p) {
     ["Between the two, as published", `${error ? bohrs(measured).replace(" a₀", ` ± ${error.toFixed(error < 10 ? 1 : 0)} a₀`) : bohrs(measured)}, ${field}`],
     ["For", states],
     ...(own ? [[`Between two atoms of ${two.name}`, bohrs(p.own)]] : []),
-    ...(close ? [["This scattering length at about", `$${at.toFixed(1)}\\,G$`]] : []),
+    ...(close ? [["This scattering length at about", `${at.toFixed(1)} G`]] : []),
     ["Fermi wave number × scattering length", `${frame.strength.toFixed(2)}, ${trust(frame.strength)}`],
     ...(first === other && p.between < 0 && frame.strength > 0 ? [["Pairs would form below", p.fermions === p.partners ? pairing(frame.strength) : "only known here for as many atoms of each spin"]] : []),
     ["Densest", `${ofTen(Math.max(...frame.now.first) * frame.density * 1e-6)} and ${ofTen(Math.max(...frame.now.second) * frame.density * 1e-6)} per cm³`],

@@ -26,7 +26,7 @@ export default define({
     gain: range("How soon the cloud turns solid", [2, 80, 1], GAIN, { advanced: true, log: true, look: true, note: "Low values let you see through it, and high ones bring out its faint parts." }),
     cut: range("Leave out what is thin", [0, 60, 1], 0, { advanced: true, look: true, text: (v) => (v ? `below ${v}%` : "nothing") }),
     field: range("Magnetic field along $z$", [0, 100, 1], 0, {
-      advanced: true, text: (v) => (v ? `${Math.round(v)} $T$` : "none"), note: "It shifts each state by $m$ × 58 µeV for every tesla. Two states of one level then beat after all, and the cloud turns about the field: try $2p_0$ with $2p_1$. The strongest steady magnets reach 45 T. Spin is left out.",
+      advanced: true, text: (v) => (v ? `${Math.round(v)} T` : "none"), note: "It shifts each state by $m$ × 58 µeV for every tesla. Two states of one level then beat after all, and the cloud turns about the field: try $2p_0$ with $2p_1$. The strongest steady magnets reach 45 T. Spin is left out.",
     }),
   },
   // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
