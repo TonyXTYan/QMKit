@@ -6,7 +6,7 @@
 {
   const ROWS = [["colours", "Colours", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]], ["look", "Style", [["modern", "Modern"], ["academic", "Academic"]]]];
   const root = document.documentElement;
-  const SAYS = "View: colours and style";
+  const says = () => (window.labGraphics ? "View: colours, style and graphics" : "View: colours and style");
   let menu = null, button = null;
   const GRAPHICS = { auto: "Automatic", lowest: "Lowest", low: "Low", medium: "Medium", high: "High" };
   const now = (name) => name === "graphics" ? window.labGraphics.get() : window.viewChoices?.get(name) ?? (name === "look" ? root.dataset.look : root.dataset.colours);
@@ -22,8 +22,9 @@
   const graphics = () => {
     const lab = window.labGraphics;
     if (!lab || menu.querySelector(".level")) return;
-    menu.insertAdjacentHTML("beforeend", `${row(["graphics", "Graphics", lab.levels.map((it) => [it, GRAPHICS[it] ?? it])])}<p class="level" role="status"></p>`);
+    menu.insertAdjacentHTML("beforeend", `${row(["graphics", "Graphics", lab.levels.map((it) => [it, GRAPHICS[it] ?? it])])}<p class="level" id="view-level" role="status"></p>`);
     const its = menu.querySelector('[data-row="graphics"]');
+    its.setAttribute("aria-describedby", "view-level");
     let why = "";
     // Whether there are levels is settled when the menu opens. While it is open nothing in it comes, goes or moves, or a press could land beside what it was meant for.
     const tell = (opens) => {
@@ -75,11 +76,16 @@
   document.addEventListener("focusin", ({ target }) => { if (menu && !menu.hidden && target !== button && !menu.contains(target)) show(false); });
   const name = () => {
     for (const it of document.querySelectorAll(".look")) {
-      it.title = SAYS;
-      it.setAttribute("aria-label", SAYS);
+      it.title = says();
+      it.setAttribute("aria-label", says());
       if (!it.hasAttribute("aria-expanded")) it.setAttribute("aria-expanded", "false");
     }
   };
+  // The lab may come only now, also into a menu that is open.
+  addEventListener("lab-ready", () => {
+    name();
+    if (menu && !menu.hidden) show(true);
+  });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", name);
   else name();
 }

@@ -186,7 +186,7 @@ A film is an MP4 file. Which format is in it depends on what the browser can mak
 | Firefox on Android, and older browsers | recorded in real time by `MediaRecorder`: MP4 in Safari, WebM elsewhere |
 | none of these | no film, but its frames |
 
-A recording has the size of the picture on the screen and leaves out buttons, the pointer and sound. A film from the settings leaves out what
+A recording has the size of the picture on the screen, as it is on medium, and leaves out buttons, the pointer and sound. A film from the settings leaves out what
 was done by hand, which `view.worked` tells.
 
 ## Without a page
