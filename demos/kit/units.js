@@ -122,6 +122,13 @@ export function chosenUnits({ units }) {
   const { system, scales } = read();
   return { system, scale: units && scales[units.id] };
 }
+const lent = new WeakSet();
+/** Shows `view` in the units that a setup from a file names, as a link does: they are nobody's choice for the other labs, and are not kept. */
+export function lendUnits(view, choice) {
+  lent.add(view);
+  view.units = choice;
+  lent.delete(view);
+}
 /** Keeps what is chosen in `view` for every lab, and follows a choice on another page. */
 export function keepUnits(view) {
   const { units } = view.demo;
@@ -133,6 +140,7 @@ export function keepUnits(view) {
     const { asked } = view.units;
     const [now, was] = [read(), last];
     last = asked;
+    if (lent.has(view)) return;
     if (asked.system !== was.system) now.system = asked.system;
     if (asked.scale !== was.scale) now.scales = { ...now.scales, [units.id]: asked.scale };
     try {

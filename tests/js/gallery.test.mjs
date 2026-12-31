@@ -590,7 +590,9 @@ test("what Lean has proved about a lab is linked from its page, at a theorem tha
     const { lean } = reading(demo, "../../docs/");
     assert.equal(lean.length, proofs[demo.name]?.length ?? 0, demo.name);
     for (const { to } of lean) assert.match(to, /^https:\/\/github\.com\/TonyXTYan\/QMKit\/blob\/main\/lean\/QMKitChecks\/\w+\.lean#L\d+$/);
-    assert.equal(/\bLean\b/.test(/<div class="head labbar">.*?<\/div>/s.exec(page(demo))[0]), lean.length > 0, demo.name);
+    const html = page(demo, "../", "../../docs/");
+    assert.doesNotMatch(/<div class="head labbar">.*?<\/div>/s.exec(html)[0], /\bLean\b/, "it is told once, under the lab");
+    assert.equal(html.includes('<dt>Supported by Lean</dt>') && html.includes('href="../../docs/proofs/"'), lean.length > 0, demo.name);
   }
 });
 

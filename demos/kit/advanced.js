@@ -4,6 +4,7 @@
 import { controls, make, put, typing } from "./controls.js";
 import { choice, usual } from "./define.js";
 import { DEFAULT, themes } from "./style.js";
+import { letters } from "./tex.js";
 
 const DEGREE = Math.PI / 180;
 const tidy = (v) => (typeof v === "number" ? +v.toPrecision(6) : v);
@@ -38,10 +39,10 @@ const styled = ({ theme: { name } }) => (name !== DEFAULT && Object.hasOwn(theme
 /** The units that it is shown in, and what a 1 stands for in them, where there is a choice. */
 const measured = ({ demo, units: { own, system, scale } }) => (!system ? [] : [["units", system], ...(own || demo.units.scales.length < 2 ? [] : [["scale", scale.id]])]);
 /** The same for a place that starts with the demo's own units, whatever its reader has chosen on the site. */
-const others = (view) => (view.units.own ? [] : measured(view));
+export const others = (view) => (view.units.own ? [] : measured(view));
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
-const pairs = (view) => [
+export const pairs = (view) => [
   ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];
@@ -154,7 +155,7 @@ export function advanced(view, parent) {
         field.value = all();
       } catch (e) {
         wrong = true;
-        put(said, e.message);
+        letters(said, e.message);
       }
     });
     const copies = make("div", "buttons inline", text);
@@ -162,7 +163,7 @@ export function advanced(view, parent) {
     code.hidden = true;
     const copy = (what) => async () => {
       const line = what(view);
-      put(code, line);
+      letters(code, line);
       code.hidden = false;
       try {
         await (code.ownerDocument?.defaultView ?? globalThis).navigator.clipboard.writeText(line); // of the window that it is in

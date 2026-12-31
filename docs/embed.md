@@ -185,7 +185,7 @@ For LaTeX, turn the file into a PDF with `rsvg-convert -f pdf -o bowling.pdf bow
 
 In a page, `view.still({ width: 880, height: 550 })` gives the same for what shows at that moment.
 
-**As a PNG or a film.** Every lab's own page has a part called **Save a picture or a film**, for a picture, an MP4 film, its frames or a table of its numbers. All of it is made in the browser, and nothing is sent anywhere. In a page of yours, `view.picture()` and `view.film()` give the same as files: see [Pictures and films](demos.md#pictures-and-films).
+**As a PNG or a film.** Every lab's own page has a part called **Share and save**: a button for the picture as it is, and under **Films, sizes and numbers** other sizes, an MP4 film, its frames or a table of its numbers. All of it is made in the browser, and nothing is sent anywhere. In a page of yours, `view.picture()` and `view.film()` give the same as files: see [Pictures and films](demos.md#pictures-and-films).
 
 ## If nothing shows
 
