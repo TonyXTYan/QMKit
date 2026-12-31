@@ -295,6 +295,7 @@ class Shown {
  *              pixel and words keep their size
  *   system     the units that its numbers are shown in, for a demo that has a choice: "natural", "usual", "si" or "atomic", which units.js explains
  *   scale      what a 1 of the demo stands for in them, one of `demo.units.scales` by its id
+ *   as         { width: "fwhm" }: which convention its numbers are in, where books differ, which conventions.js explains
  *   yaw, pitch, above   where a picture that can be turned is seen from, in radians, and from straight above
  *   hands      false to leave pointers and keys alone
  *   buttons    true for the demo's own buttons on the picture
@@ -351,12 +352,12 @@ export class View {
   #news = null; // when the last frame of a run that plays came
   #busiest = 0; // milliseconds since the last frame with something new in it
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
-  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, system, scale, ...look } = {}) {
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, system, scale, as, ...look } = {}) {
     this.demo = demo;
     const { hear, needed, setting } = demo.sound ?? {};
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
     this.theme_ = themeOf(theme);
-    this.#units = new Units(demo, { system, scale });
+    this.#units = new Units(demo, { system, scale, as });
     this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
     this.shown = null;
     this.t = 0;
@@ -568,14 +569,14 @@ export class View {
     this.resize();
     this.#tell("theme");
   }
-  /** The units that its numbers are shown in: a Units of units.js. It takes `{ system, scale }`, by their ids. */
+  /** The units that its numbers are shown in: a Units of units.js. It takes `{ system, scale, as }`, by their ids. */
   get units() {
     return this.#units;
   }
   set units(choice) {
     const next = new Units(this.demo, choice);
     const { asked } = this.#units;
-    if (next.asked.system === asked.system && next.asked.scale === asked.scale) return;
+    if (JSON.stringify(next.asked) === JSON.stringify(asked)) return;
     this.#units = next;
     this.#tell("units");
   }

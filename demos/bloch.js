@@ -32,7 +32,7 @@ export default define({
   thumb: { from: 0, to: (p) => sequence(p.mode, p).total, width: 440 },
   params: {
     mode: choice("Pulses", [["rabi", "Rabi"], ["ramsey", "Ramsey"], ["hand", "By hand"]], "rabi"),
-    rabi: range("Strength of the drive", [0.25, 2, 0.05], 1, { text: (v) => `${v.toFixed(2)} MHz` }),
+    rabi: range("Rabi frequency $\\Omega/2\\pi$", [0.25, 2, 0.05], 1, { as: "rabi", text: (v) => `${v.toFixed(2)} MHz` }),
     detuning: range("Detuning", [-1.5, 1.5, 0.05], 0.4, { text: (v) => `${signed(v, 2)} MHz` }),
     wait: range("Wait between the pulses", [0.5, 4, 0.1], 2, { text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode !== "ramsey" }),
     window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),

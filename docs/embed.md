@@ -35,6 +35,7 @@ Paste this where the lab should be, in any page that takes HTML:
 | `advanced=on` | under the picture, the settings that the lab sets apart and a part that saves a picture, frames or a film. Both start out closed |
 | `time=0.4&stay=on` | stay at this time while a reader changes settings. Without `stay`, Play lets it go on from there. The games have no such time |
 | `units=si` | the lab's numbers in SI units, or in `atomic`, `natural` or the field's `usual` ones, in a lab with a choice of units. Add `scale=helium`, say, for what a 1 of the lab stands for. Settings in the address stay in the lab's own units |
+| `conventions=width-fwhm` | widths of packets as their full width at half height, or as `sigma`, `waist` or `amplitude`, and `rabi-half` or `rabi-full` for a Rabi frequency, in a lab that has such a number. With both, put a + between them. Settings in the address stay in the lab's own |
 | `caption=on` | a sentence under the picture that says what is going on |
 | `buttons=off` | no buttons on the picture |
 | `sound=on` | sound from the reader's first press, in a lab that has any. Without it a frame is silent until they press its loudspeaker, and `sound=off` leaves the loudspeaker out |

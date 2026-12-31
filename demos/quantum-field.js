@@ -159,7 +159,7 @@ export default define({
     quanta: range("Particles", [0, MOST, 1], 3, { whole: true, when: on("modes"), text: (v, p) => (p?.state === "ripple" ? `${v} on average` : String(v)) }),
     balls: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
     sheet: choice("Balls along each side of the sheet", [[37, "37"], [SHEET.lines, String(SHEET.lines)], [145, "145"], [289, "289"]], SHEET.lines, { whole: true, advanced: true, when: on("poke"), note: "Every one is worked out for every picture. More than 73 are for Rust or a graphics card. Without one to draw them, every second, fourth or eighth is shown." }),
-    packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { of: "length", advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
+    packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { of: "length", as: "width", advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
     size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { of: "length", advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by $(1 - r^2/a^2)^3$ within this radius a, and not at all outside." }),
   },
   presets: {

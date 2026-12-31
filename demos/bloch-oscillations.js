@@ -115,7 +115,7 @@ export default define({
   params: {
     depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { of: "energy", text: (v) => `$${v.toFixed(2)} E_R$` }),
     force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { of: "force", text: (v) => `$${v.toFixed(2)} E_R/d$` }),
-    width: range("Width of the packet", [0.2, 6, 0.1], 2, { of: "length", text: (v) => `${v.toFixed(1)} $d$` }),
+    width: range("Width of the packet", [0.2, 6, 0.1], 2, { of: "length", as: "width", text: (v) => `${v.toFixed(1)} $d$` }),
     crowd: range("Atoms push each other apart", [0, 3, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} Fd at the peak` : "not at all"), note: "A condensate is one wave of many atoms. Where it is denser its phase turns faster, so its parts fall out of step and the swing dies away. For a clean swing experiments switch this off." }),
     ...onGrid(4),
   },
