@@ -114,6 +114,7 @@ export default define({
   clock: { unit: "ms", step: 0.5, most: 0.5, pace: (p, run) => (run?.fluid.n > 256 ? (run.card ? 2 : 0.9) : 3.4) },
   still: 12,
   heavy: true,
+  limit: 1000,
   backends: ["js", "rust", "webgpu"],
   simulate: (params, more) => new Stirred(params, more),
   readings: ({ energies, plus, minus, alike, number, changes, flows, deep }) => ({
