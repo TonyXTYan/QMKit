@@ -231,7 +231,12 @@ export function write(e, text) {
   const all = pieces(String(text));
   if (all.length === 1 && typeof all[0] === "string") e.textContent = all[0];
   else if (!all.length) e.textContent = "";
-  else e.replaceChildren(...all.map((it) => node(it)));
+  else if (all.length === 1) e.replaceChildren(node(all[0]));
+  else { // held together, for the words of a button are laid out as one thing
+    const whole = document.createElement("bdi");
+    whole.append(...all.map((it) => node(it)));
+    e.replaceChildren(whole);
+  }
 }
 
 /** A formula in one line of text. */
