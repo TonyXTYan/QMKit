@@ -26,29 +26,37 @@ const here = (url) => url.startsWith(SCOPE) && !LEFT_OUT.test(url.slice(SCOPE.le
 const open = () => caches.open(NAME);
 const kept = async (url) => (await open()).match(plain(url), { ignoreVary: true });
 
-/** What a file asks for, as whole addresses: the styles, scripts and pictures of a page, what a script imports or runs beside itself, and what a style names. A page says itself what
- *  can't be seen in that: a script whose name is put together in <link rel="modulepreload">, and other files in <meta name="offline" content="a.wasm b.json">. */
+const ONLINE = /<meta name="offline" content="none">/; // a lab that says so fetches too much as it runs, and is never kept
+/** The tags of a page, without what is inside its scripts, whose words may look like tags. */
+const tagsOf = (text) => text.replace(/(<script\b[^>]*>)[\s\S]*?(?=<\/script>)/g, "$1");
+
+/** What a file asks for, as [whole address, whether nothing works without it]: the styles, scripts and pictures of a page, what a script imports or runs beside itself, and what a
+ *  style names. A page says itself what can't be seen in that: a script whose name is put together in <link rel="modulepreload">, and other files that its lab
+ *  can't do without in <meta name="offline" content="a.wasm b.json">, each with its mark if the script asks for it with one. */
 function parts(url, type, text) {
   const found = [];
-  const add = (it) => { try { found.push(plain(new URL(it.replaceAll("&amp;", "&"), url))); } catch { /* no address after all */ } };
-  if (type.includes("html")) for (const [tag] of text.matchAll(/<(?:link|script|img|video|source|meta)\b[^>]*>/g)) {
+  const add = (it, must = false) => {
+    try { it = plain(new URL(it.replaceAll("&amp;", "&"), url)); } catch { return; /* no address after all */ }
+    found.push([it, must || (/\.(?:js|mjs|css)(?:\?|$)/.test(it) && !FONTS.test(it))]);
+  };
+  if (type.includes("html")) for (const [tag] of tagsOf(text).matchAll(/<(?:link|script|img|video|source|meta)\b[^>]*>/g)) {
     if (/^<meta/.test(tag)) {
-      if (/\bname="offline"/.test(tag)) /\bcontent="([^"]*)"/.exec(tag)?.[1].split(/\s+/).filter(Boolean).forEach(add);
+      if (/\bname="offline"/.test(tag)) /\bcontent="([^"]*)"/.exec(tag)?.[1].split(/\s+/).filter(Boolean).forEach((it) => add(it, true));
       continue;
     }
     if (/^<link/.test(tag) && !/\brel="(?:stylesheet|modulepreload|preload|icon|manifest)"/.test(tag)) continue;
     for (const [, it] of tag.matchAll(/\b(?:href|src|poster)="([^"#]+)"/g)) add(it);
   }
   const script = type.includes("html") ? [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(([, it]) => it).join("\n") : type.includes("javascript") ? text : "";
-  for (const [, it] of script.matchAll(/["'`](\.\.?\/[\w./-]+\.(?:js|mjs|wasm|json|webp|png|jpg|svg|bin|woff2)(?:\?v=[0-9a-f]{10})?)(?:["'`]|\$\{)/g)) add(it);
+  for (const [, it] of script.matchAll(/["'](\.\.?\/[\w./-]+\.(?:js|mjs|wasm|json|webp|png|jpg|svg|bin|woff2)(?:\?v=[0-9a-f]{10})?)["']/g)) add(it);
   if (type.includes("css")) for (const [, it] of text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) if (!it.startsWith("data:")) add(it);
-  return found.filter((it) => (here(it) && !isPage(it) && !/\.(?:mp4|webm|pdf)$/.test(it)) || FONTS.test(it));
+  return found.filter(([it]) => (here(it) && !isPage(it) && !/\.(?:mp4|webm|pdf)$/.test(it)) || FONTS.test(it));
 }
 const TEXT = /html|javascript|css/;
 /** A copy that a page may be answered with. One that came by way of another address can't be. */
 const copy = async (answer) => new Response(await answer.blob(), { status: 200, headers: { "content-type": answer.headers.get("content-type") ?? "" } });
 
-/** Fetches a page with all that it needs and keeps it, or changes nothing. A picture or a font may be missing. A script or a style may not. Does nothing where the page is as it was. */
+/** Fetches a page with all that it needs and keeps it, or changes nothing. A picture or a font may be missing. A script, a style or what the page says it needs may not. Does nothing where the page is as it was. */
 async function keep(page) {
   const store = await open(), arrived = new Map(), asked = new Set();
   const had = await (await store.match(page, { ignoreVary: true }))?.text();
@@ -67,8 +75,11 @@ async function keep(page) {
     const type = answer.headers.get("content-type") ?? "";
     if (!TEXT.test(type)) return;
     const text = await answer.clone().text();
+    if (url === page && ONLINE.test(tagsOf(text))) { await store.delete({ url }); throw new Error(`${url} needs the network`); }
     if (url === page && text === had) return;
-    await Promise.all(parts(url, type, text).map((it) => get(it, /\.(?:js|mjs|css)(?:\?|$)/.test(it) && !FONTS.test(it))));
+    const its = new Map();
+    for (const [it, must] of parts(url, type, text)) its.set(it, must || its.get(it));
+    await Promise.all([...its].map(([it, must]) => get(it, must)));
   };
   await get(page, true);
   const first = arrived.get(page);
@@ -77,16 +88,19 @@ async function keep(page) {
   await store.put(page, first); // the last of them, so a page that is there has everything
 }
 const pagesKept = async () => (await (await open()).keys()).map(({ url }) => url).filter(isPage);
-const marksOf = async (page) => [...new Set([...(await (await kept(page)).text()).matchAll(/[?&]v=([0-9a-f]{10})\b/g)].map(([, it]) => it))];
+const marksIn = (text) => [...new Set([...text.matchAll(/[?&]v=([0-9a-f]{10})\b/g)].map(([, it]) => it))];
+const marksOf = async (page) => marksIn(await (await kept(page)).text());
 
-/** Brings what is kept to the version that `page` has, and then drops the files that no kept page asks for any more. */
-async function renew(page) {
-  const [now] = await marksOf(page);
+/** Brings what is kept to the version that `page` has, and then drops the files that no kept page asks for any more, once no other tab is open. One that was opened with the old
+ *  version may ask for the rest of that only later. `open` are the marks of the page that asks for this, which may be older too. */
+async function renew(page, { open: own = [], alone }) {
+  const [now] = marksIn((await (await kept(page)).text()).replace(/<meta name="offline"[^>]*>/g, "")); // that of the site: another file may have one of its own
   if (!now) return;
   const all = await pagesKept(), old = [];
   for (const it of all) if (!(await marksOf(it)).includes(now)) old.push(it);
   for (const it of old) await keep(it).catch(() => {}); // it stays as it was, and works
-  const used = new Set((await Promise.all(all.map(marksOf))).flat()), store = await open();
+  if (!(await alone())) return;
+  const used = new Set([...(await Promise.all(all.map(marksOf))).flat(), ...own]), store = await open();
   await Promise.all((await store.keys()).filter(({ url }) => mark(url) && !used.has(mark(url))).map((it) => store.delete(it)));
 }
 
@@ -97,7 +111,7 @@ const inLine = (work) => (line = line.then(work, work));
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-// A page sends { keep: [addresses] } for itself, or for all labs, and hears { kept, of, failed } as they come, and at the end the names of all pages that are kept.
+// A page sends { keep: [addresses], marks: [its own] } for itself, or for all labs, and hears { kept, of, failed } as they come, and at the end the names of all pages that are kept.
 self.addEventListener("message", (event) => {
   const { data, ports: [port] } = event;
   const tell = (it) => port?.postMessage(it);
@@ -110,7 +124,9 @@ self.addEventListener("message", (event) => {
       await keep(page).then(() => done++, () => failed++);
       tell({ kept: done, of: wanted.length, failed });
     }
-    if (done) await renew(wanted.at(-1)).catch(() => {});
+    const alone = async () => (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).every(({ id, url }) => id === event.source?.id || !url.startsWith(SCOPE));
+    const last = (await pagesKept()).filter((it) => wanted.includes(it)).at(-1);
+    if (done && last) await renew(last, { open: Array.isArray(data.marks) ? data.marks : [], alone }).catch(() => {});
     tell({ pages: await pagesKept() });
   }));
 });
@@ -128,8 +144,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || request.headers.has("range")) return;
   if (request.mode === "navigate") { if (here(url)) event.respondWith(page(request)); return; }
   if (!url.startsWith(SCOPE) && !FONTS.test(url)) return;
-  // A script may add the mark to the name of a file only as it asks for it, a .wasm say. That is kept without one, and is there where nothing else is.
-  const last = async (error) => { const it = await kept(url.replace(/\?.*$/, "")) ?? await kept(url); if (it) return it; throw error; };
-  if (mark(url)) event.respondWith(kept(url).then((it) => it ?? fetch(request).catch(last)));
+  // A marked file is there with that mark or not at all: one without it may be of another version.
+  const last = async (error) => { const it = await kept(url); if (it) return it; throw error; };
+  if (mark(url)) event.respondWith(kept(url).then((it) => it ?? fetch(request)));
   else event.respondWith(fetch(request).catch(last));
 });

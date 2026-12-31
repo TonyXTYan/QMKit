@@ -18,6 +18,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { changes } from "./dates.mjs";
+import { fresh } from "./fresh.mjs";
 import { about, abstract, bar, barScript, base, checks, css, dress, dressed, finder, fonts, foot, intro, introScript, kits, known, list, listScript, offline, worker, look, proved, readMore, related } from "./parts.mjs";
 
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -118,5 +119,6 @@ ${offline("../../")}
 </html>
 `);
   }
+  fresh(out, [], (file) => /^(?:index\.html|pages\.css|(?:js|lab)\/.*)$/.test(file)); // worker.js counts on it
   return names;
 }
