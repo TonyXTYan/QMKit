@@ -14123,15 +14123,15 @@ function particle(id, says, usual, { m, length, energy = "eV" }) {
   };
 }
 const own = { id: "natural", words: "Natural", says: "$\\hbar$ and the particle's mass are 1, so these numbers hold for any particle." };
-const electron = (id, says, length) => particle(id, says, "nm, eV", { m: ELECTRON, length });
+const electron = (id, says, length) => particle(id, says, "$\\text{nm}$, $\\text{eV}$", { m: ELECTRON, length });
 
 /** For any particle. */
 const ANY = {
   id: "any", own, label: "A length of 1 is",
   scales: [
     electron("electron", "1 nm, for an electron", 1e-9),
-    particle("helium", "1 µm, for a helium-4 atom", "µm, µK", { m: 4.002602 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
-    particle("rubidium", "1 µm, for a rubidium-87 atom", "µm, nK", { m: 86.90918 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
+    particle("helium", "1 µm, for a helium-4 atom", "$\\text{µm}$, $\\text{µK}$", { m: 4.002602 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
+    particle("rubidium", "1 µm, for a rubidium-87 atom", "$\\text{µm}$, $\\text{nK}$", { m: 86.90918 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
   ],
 };
 /** For a lab that only an electron makes sense in. */
@@ -60390,6 +60390,7 @@ function formula(tex) {
       }
       if (token === undefined || token === "}" || token === "\\right") throw wrong("the brackets do not match");
       const base = one(out);
+      if (base.own.name && out.length && out.at(-1).tag !== "mo") out.push(el("mspace", { width: "0.1667em" })); // 2 sin x
       out.push(scripts(base));
       if (base.own.name && peek() !== undefined && !/^[)(,}]$|^\\(left|right|[,;:! ])$/.test(peek())) out.push(el("mspace", { width: "0.1667em" })); // sin x, but sin(x)
     }
@@ -60516,12 +60517,15 @@ const { plain, write } = m_demos_kit_tex_js;
 const make = (tag, name, parent, text) => {
   const e = document.createElement(tag);
   if (name) e.className = name;
-  if (text !== undefined) put(e, tag === "option" ? plain(text) : text); // a list that opens can only have letters
+  if (text !== undefined && tag === "option") e.textContent = plain(text); // a list that opens can only have letters
+  else if (text !== undefined) put(e, text);
   parent?.append(e);
   return e;
 };
 /** Sets a text where it changed, with its numbers and formulas as tex.js sets them. */
 const put = write;
+/** A unit that stands without its number, set as one. */
+const alone = (unit) => (/^[\p{L}µ]{1,3}$/u.test(unit) ? `$\\text{${unit}}$` : unit);
 /** Whether somebody is typing in a field, which then keeps what they have so far. It may have been moved to another window. */
 const typing = (field) => (field.ownerDocument ?? document).activeElement === field;
 
@@ -60536,7 +60540,7 @@ function box(parent, p) {
   const wrap = make("span", "exact", parent);
   const field = make("input", "", wrap);
   Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
-  if (p.unit) field.unit = make("span", "", wrap, p.unit);
+  if (p.unit) field.unit = make("span", "", wrap, alone(p.unit));
   return field;
 }
 /** How large the small picture of a choice is, in points of a page. */
@@ -60868,7 +60872,7 @@ function staying(view, form) {
   const row = make("div", "stay", form);
   const label = make("label", "", row);
   const on = Object.assign(make("input", "", label), { type: "checkbox" });
-  make("span", "", label, "Stay at t =");
+  make("span", "", label, "Stay at $t =$");
   const field = box(row, { min: 0, unit: clock.real?.unit ?? clock.unit });
   field.setAttribute("aria-label", "The time to stay at");
   const note = make("small", "", row);
@@ -60886,7 +60890,7 @@ function staying(view, form) {
     const held = view.probing !== null;
     if (on.checked !== held) on.checked = held;
     if (!typing(field)) field.value = tidy(held ? by() * now() : Number((by() * now()).toPrecision(3)));
-    if (field.unit) put(field.unit, unit()?.unit ?? clock.real?.unit ?? clock.unit);
+    if (field.unit) put(field.unit, alone(unit()?.unit ?? clock.real?.unit ?? clock.unit));
     const short = held && now() > view.end * view.real * (1 + 1e-9);
     put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
       : short ? `With these settings the run ends at ${tidy(by() * view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
