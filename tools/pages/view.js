@@ -18,7 +18,7 @@
   };
   const row = ([name, words, all]) => `<div class="row" data-row="${name}" role="radiogroup" aria-label="${words}"><span class="which">${words}</span><div class="its">${
     all.map(([value, its]) => `<label><input type="radio" name="${name}" value="${value}"><span>${its}</span></label>`).join("")}</div></div>`;
-  // The lab comes after the page, so its row is made when the menu first opens with the lab there.
+  // The lab comes after the page, so its row is made when the menu first opens with the lab there, never in an open one.
   const graphics = () => {
     const lab = window.labGraphics;
     if (!lab || menu.querySelector(".level")) return;
@@ -81,11 +81,8 @@
       if (!it.hasAttribute("aria-expanded")) it.setAttribute("aria-expanded", "false");
     }
   };
-  // The lab may come only now, also into a menu that is open.
-  addEventListener("lab-ready", () => {
-    name();
-    if (menu && !menu.hidden) show(true);
-  });
+  // The lab may come only now, and a menu that is open then stays as it is: its row comes when the menu next opens.
+  addEventListener("lab-ready", name);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", name);
   else name();
 }
