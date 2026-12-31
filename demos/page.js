@@ -57,7 +57,8 @@ export function place(demo, section) {
   // A link to a lab as somebody set it up wins over what this tab has kept. The style stays the reader's own.
   const { theme, sound, params, ...linked } = read(demo, globalThis.location?.search ?? "").options;
   // An address that names units alone is no setup, and leaves the settings of this tab as they are.
-  const given = [...Object.keys(params), ...Object.keys(linked)].some((it) => it !== "system" && it !== "scale");
+  // Only of the view's own options: "system" is also a setting of the density matrix and of perturbation theory.
+  const given = Object.keys(params).length > 0 || Object.keys(linked).some((it) => it !== "system" && it !== "scale");
   try {
     // The units that a link names stand by themselves: what this browser keeps would give them another particle.
     view = mount(stage, demo, { ...options, ...(linked.system ? {} : chosenUnits(demo)), ...linked, params: given ? params : before });
