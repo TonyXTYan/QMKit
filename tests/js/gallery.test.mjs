@@ -555,6 +555,12 @@ test("a link to a lab opens it as it was, and gives way once something is change
   await run(20, () => its.drawn() > had);
   assert.ok(its.drawn() > had);
   assert.equal(its.how(), "js", "and the test of all labs says what worked it out");
+  view.play();
+  const { t } = view;
+  assert.ok(its.playing());
+  view.t = view.end;
+  assert.ok(!its.playing(), "at its end it rests before it starts over");
+  view.t = t;
   view.set({ separation: 5 });
   settle([document.querySelector(".demo")]);
   await run(20, () => !location.search);
