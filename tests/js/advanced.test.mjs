@@ -600,6 +600,22 @@ test("a view saves its own picture and film, waits meanwhile, and records what a
   bloch.destroy();
 });
 
+test("a recording is as large on the lowest level as on medium", async () => {
+  encoders((codec) => codec.startsWith("avc1"));
+  const sizes = [];
+  for (const quality of ["medium", "lowest"]) {
+    const view = mount($("a"), "tunnelling", { quality });
+    await shown();
+    const tape = await view.record();
+    await pass(2);
+    await tape.stop();
+    sizes.push([...asked.frames.at(-1).size, view.main.canvas.width]);
+    view.destroy();
+  }
+  const [medium, lowest] = sizes;
+  assert.deepEqual(lowest.slice(0, 2), medium.slice(0, 2));
+  assert.ok(lowest[2] < medium[2], "though it is drawn on fewer pixels");
+});
 test("a recording that was left alone ends once, at its longest, also where the picture stands still", async () => {
   encoders((codec) => codec.startsWith("avc1"));
   let flushed = 0;
