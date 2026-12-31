@@ -20,7 +20,7 @@ import { ahead } from "./ahead.mjs";
 import { labels } from "./courses.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
-import { asked, button, dressed, fonts, sheet } from "./look.mjs";
+import { asked, button, circle, dressed, fonts, sheet } from "./look.mjs";
 import { media } from "./media.mjs";
 import { changes, version } from "./pages/dates.mjs";
 import { abstract, bar, barScript, checks, cited, css as shared, dress, finder, foot, intro, introScript, list, listScript, offline, proved, readMore, related, worker } from "./pages/parts.mjs";
@@ -99,8 +99,6 @@ ${offline(home)}
 </html>
 `;
 
-// The circle of a frame, which demos/kit/switches.js shows and gives its menu.
-const circle = button.replace("<button ", "<button hidden ").replaceAll("View: colours, contrast and style", "View: colours, contrast and animation");
 /** A demo by itself, for a frame on another page: docs/embed.md. demos/embed.js starts it as the address says. `at` is the way to the
  *  demos. It asks nothing of any other site, and search engines pass over it, because the demo's own page says the same and more. */
 export const embed = (demo, at) => `<!DOCTYPE html>
