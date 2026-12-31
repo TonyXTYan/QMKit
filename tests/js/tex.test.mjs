@@ -13,7 +13,7 @@ import { Units } from "../../demos/kit/units.js";
 import { qm } from "../../demos/kit/qm.js";
 
 /** The words with [brackets] round each number, and with {braces} round each formula. */
-const marked = (text) => html(text).replace(/<sup>(.*?)<\/sup>/g, "^$1").replace(/<bdi class="tex">(.*?)<\/bdi>/g, "[$1]").replace(/<math[^>]*>(.*?)<\/math>/g, (_, it) => `{${it.replace(/<[^>]*>/g, "")}}`);
+const marked = (text) => html(text).replace(/<bdi class="held">(.*?)<\/bdi>/g, "$1").replace(/<sup>(.*?)<\/sup>/g, "^$1").replace(/<bdi class="tex">(.*?)<\/bdi>/g, "[$1]").replace(/<math[^>]*>(.*?)<\/math>/g, (_, it) => `{${it.replace(/<[^>]*>/g, "")}}`);
 
 test("numbers and their units are picked out of the words, and names with a number in them are not", () => {
   for (const [text, want] of [
@@ -52,6 +52,18 @@ test("a formula becomes MathML, and a line of text where only letters can stand"
     ["\\{L^{\\dagger}L, \\rho\\}", "{L†L, ρ}"], ["\\mathcal{D}[J]", "𝒟[J]"], ["|\\uparrow z\\rangle", "|↑z⟩"], ["x \\mp \\ddot h", "x ∓ h\u0308"], ["\\psi_n^*", "ψ_n*"], ["1, \\ldots, n", "1, …, n"],
   ]) assert.equal(plain(`$${tex}$`), want);
   for (const wrong of ["\\nosuch", "\\frac{a}", "{a", "a}", "\\left(a", "#", "\\mathrm x", "\\mathcal{A}"]) assert.throws(() => html(`$${wrong}$`), RangeError, wrong);
+});
+
+test("a long formula can go on in the next line where LaTeX would break it, and keeps its full stop", () => {
+  const long = "d\\rho/dt = -(i/\\hbar)[H, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})";
+  const parts = marked(`It is $${long}$. Next`).split("\u200b");
+  assert.deepEqual(parts, ["It is {dρ/dt=}", "{−(i/ℏ)[H,ρ]+}", "{∑(LρL†−12{L†L,ρ})}. Next"]);
+  assert.equal(plain(`$${long}$`), "dρ/dt = −(i/ħ)[H, ρ] + ∑(LρL† − 1/2{L†L, ρ})");
+  assert.match(html("so $a = b$, and"), /^so <bdi class="held"><math>.*<\/math>,<\/bdi> and$/);
+  assert.match(html(`$$${long}$$`), /^<math display="block">(?:(?!<math).)*$/, "on a line of its own it stays whole, and can be scrolled");
+  const width = (it) => it.replace(/<m(sup|sub|subsup)>.*?<\/m\1>/g, "xx").replace(/<[^>]*>/g, "").length;
+  const widest = demos.flatMap(({ notes, words }) => [words, notes].flat(2)).flatMap((text) => (typeof text === "string" ? [...html(text).matchAll(/<math>.*?<\/math>/g)].map(([it]) => it) : [])).sort((a, b) => width(b) - width(a))[0];
+  assert.ok(width(widest) < 34, `${width(widest)}: ${widest.replace(/<[^>]*>/g, "")}`);
 });
 
 test("a list that opens has letters alone, so that a screen reader finds them", async () => {

@@ -207,12 +207,47 @@ function among(text) {
   return out;
 }
 
+const COMPARES = new Set([...Object.values(RELATIONS), "=", "<", ">"]);
+const ADDS = new Set(["+", "−", "±", "∓"]);
+/** A long formula in parts, for a line can only end between two of them: after a sign that compares or adds, as LaTeX does it, and within brackets where there is no other place. */
+function parted(it) {
+  if (it.kids.length <= 16) return [it];
+  const parts = [];
+  let part = [];
+  let deep = 0;
+  it.kids.forEach((kid, i) => {
+    part.push(kid);
+    const sign = kid.tag === "mo" ? kid : kid.kids[0]?.tag === "mo" ? kid.kids[0] : null; // a bracket can carry a power
+    const text = sign?.kids[0];
+    if ("([{⟨".includes(text ?? " ")) deep++;
+    else if (")]}⟩".includes(text ?? " ")) deep--;
+    const between = kid.tag === "mo" && ((part.length > 1 && COMPARES.has(text)) || (part.length > 1 && ADDS.has(text) && !kid.own.form) || (text === "," && deep > 0));
+    if (!between || it.kids.length - i < 4 || (deep > 0 && part.length < (text === "," ? 14 : 10))) return;
+    if (text !== ",") kid.own = { ...kid.own, form: "infix" }; // it keeps its room on both sides at the end of a part
+    parts.push(part);
+    part = [];
+  });
+  return [...parts, part].flatMap((kids, i) => [...(i ? ["\u200b"] : []), el("math", it.own, ...kids)]);
+}
+/** The same with what belongs to a formula held to it: the bracket that opens before it, and the stop or the comma after it, which no line starts with. */
+function held(parts) {
+  for (let i = 1; i < parts.length; i++) {
+    const [math, after] = [parts[i - 1], parts[i]];
+    if (math.tag !== "math" || math.own.display || typeof after !== "string") continue;
+    const end = /^[.,;:?!)\]”]+/.exec(after)?.[0];
+    if (!end) continue;
+    parts[i - 1] = el("bdi", { class: "held" }, math, end);
+    parts[i] = after.slice(end.length);
+  }
+  return parts.filter((it) => it !== "");
+}
+
 const PAIR = /(\$\$[^$]+\$\$|\$[^\s$](?:[^$]*[^\s$])?\$(?!\d))/; // no space inside it at either end, so $5 and $6 are dollars
 /** What a text is made of: words, and elements of the tree above. */
 function pieces(text) {
   if (!/[$\d₀-₉ħℏ_\u0370-\u03ff]/.test(text)) return [text];
   // Every second part is a formula, whose dollar signs come in pairs. One that stands by itself is a dollar.
-  return text.split(PAIR).flatMap((part, i) => (i % 2 ? [part.startsWith("$$") ? math(part.slice(2, -2), { display: "block" }) : math(part.slice(1, -1))] : part ? among(part) : []));
+  return held(text.split(PAIR).flatMap((part, i) => (i % 2 ? (part.startsWith("$$") ? [math(part.slice(2, -2), { display: "block" })] : parted(math(part.slice(1, -1)))) : part ? among(part) : [])));
 }
 
 const escape = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

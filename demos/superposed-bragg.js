@@ -551,7 +551,7 @@ export default define({
     zeros: range("Zeros of the sinc on each side", [1, 8, 0.01], 3, { text: near3, when: (p) => p.shape === "sinc", ...typed }),
     rabi: range("Peak of $\\Omega/2\\pi$, both resonances together", [0.05, STRONGEST, 0.01], 21.1, { text: (v) => `${near3(v)} kHz`, unit: "kHz", ...long }),
     separation: range("Modulation frequency $\\omega_m/2\\pi$", [0, 100, 0.1], 21, { text: (v) => `${near3(v)} kHz`, unit: "kHz", ...typed }),
-    modulation: range("Modulation phase $\\phi_m$", [-1, 1, 0.01], 0.25, { text: turns, unit: "π", ...typed }),
+    modulation: range("Modulation phase $\\varphi_m$", [-1, 1, 0.01], 0.25, { text: turns, unit: "π", ...typed }),
     phase: range("Laser phase φ₀", [-1, 1, 0.01], 0, { text: turns, unit: "π", ...typed }),
     balance: range("Share of the light for A", [0, 1, 0.01], 0.5, { text: (v) => `${Math.round(100 * v)}%` }),
     window: range("Velocities counted around each resonance, full width", [0, 20, 0.1], 10, { text: (v) => `${near3(v)} mm/s`, unit: "mm/s", ...typed }),
@@ -605,9 +605,9 @@ export default define({
   },
 
   words: [
-    "One pulse, made of two that differ in frequency by $2\\omega_m$. Atoms move, so each frequency finds its own velocity along the lattice: A on one side of the middle and B as far on the other. For equal shares that is one pulse whose strength follows $\\cos(\\omega_m t + \\phi_m)$.",
+    "One pulse, made of two that differ in frequency by $2\\omega_m$. Atoms move, so each frequency finds its own velocity along the lattice: A on one side of the middle and B as far on the other. For equal shares that is one pulse whose strength follows $\\cos(\\omega_m t + \\varphi_m)$.",
     STORY,
-    "Moving $\\phi_m$ turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the weakest light that does it, for the atoms that a pulse this long can reach. Press on the map for another $\\omega_m$, or on the phases for another $\\phi_m$.",
+    "Moving $\\varphi_m$ turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the weakest light that does it, for the atoms that a pulse this long can reach. Press on the map for another $\\omega_m$, or on the phases for another $\\varphi_m$.",
   ],
   tell: (f, p) => {
     const [a, b] = f.sides;
@@ -649,17 +649,17 @@ export default define({
         ["Found at", f.peaks.map(({ place }) => signed(place, 1, "+")).join(" and ") + " mm/s"],
         ["Width of each at half height", f.peaks.every(({ width }) => width !== null) ? `${near3((f.peaks[0].width + f.peaks[1].width) / 2)} mm/s` : null],
         ["Area $\\int\\Omega\\,dt$ of A and of B", f.area.map((v) => `$${v.toFixed(2)}\\pi$`).join(", ")],
-        ["$\\phi_m$ if the cosine starts with the pulse", f.first === null || p.separation === 0 ? null : turns(f.first - 2 * Math.round(f.first / 2))],
+        ["$\\varphi_m$ if the cosine starts with the pulse", f.first === null || p.separation === 0 ? null : turns(f.first - 2 * Math.round(f.first / 2))],
         ["Change of velocity", `${(2 * f.recoil).toFixed(1)} mm/s`],
         ["Recoil frequency $\\omega_r/2\\pi$", `${f.unit.toFixed(2)} kHz`],
       ],
     };
   },
   notes: [
-    ["The model", "One atom in one dimension, with every momentum state that could matter. The light is $\\Omega(t)\\cdot[s\\cdot\\exp(-i(\\omega_m t + \\phi_0 + \\phi_m)) + (1 - s)\\cdot\\exp(-i(-\\omega_m t + \\phi_0 - \\phi_m))]$: two lattices that move apart, where $s$ is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
-    ["Conventions", "Ω is the two-photon Rabi frequency $\\Omega_1\\Omega_2/2\\Delta$. As in both papers its peak is that of the whole pulse, so each of two equal resonances gets half, and a mirror needs an area $\\int\\Omega\\,dt$ of $2\\pi$. A is at $\\omega_0 + \\omega_m$, on the side the atoms are kicked to, with the phase $\\phi_0 + \\phi_m$ of a lattice $\\cos(2kz - \\omega t - \\phi)$. Velocities are along the lattice, from the one that ω₀ alone would address. Phases count from the middle of the pulse. The peak of a reburp is 6.24 times the $\\Omega_M$ of its formula."],
-    ["The phase given", "Half of the phase between the two ways across, up and down. It does not depend on where the phases of free flight are counted from. A pulse whose light reads the same backwards gives every velocity the same phase; a cosine with $\\phi_m = 0$ does, and with another $\\phi_m$ only when the resonances are far enough apart."],
-    ["Bell fringes", "For a pair in $|p, p'\\rangle + |q, q'\\rangle$ the correlation is $E = -V \\cos(\\phi_A + \\phi_B)$. This is the $V$ that would be left if all else were perfect: each pair is followed through this pulse as the beam splitter, one atom in A and the other as far on the opposite side in B, and averaged over the velocities counted. $V$ is half of the swing of $E$ as φ₀ goes round. Losses to other pairs, the mirror pulse and the paths of the atoms come on top."],
+    ["The model", "One atom in one dimension, with every momentum state that could matter. The light is $\\Omega(t)\\cdot[s\\cdot\\exp(-i(\\omega_m t + \\varphi_0 + \\varphi_m)) + (1 - s)\\cdot\\exp(-i(-\\omega_m t + \\varphi_0 - \\varphi_m))]$: two lattices that move apart, where $s$ is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
+    ["Conventions", "Ω is the two-photon Rabi frequency $\\Omega_1\\Omega_2/2\\Delta$. As in both papers its peak is that of the whole pulse, so each of two equal resonances gets half, and a mirror needs an area $\\int\\Omega\\,dt$ of $2\\pi$. A is at $\\omega_0 + \\omega_m$, on the side the atoms are kicked to, with the phase $\\varphi_0 + \\varphi_m$ of a lattice $\\cos(2kz - \\omega t - \\varphi)$. Velocities are along the lattice, from the one that ω₀ alone would address. Phases count from the middle of the pulse. The peak of a reburp is 6.24 times the $\\Omega_M$ of its formula."],
+    ["The phase given", "Half of the phase between the two ways across, up and down. It does not depend on where the phases of free flight are counted from. A pulse whose light reads the same backwards gives every velocity the same phase; a cosine with $\\varphi_m = 0$ does, and with another $\\varphi_m$ only when the resonances are far enough apart."],
+    ["Bell fringes", "For a pair in $|p, p'\\rangle + |q, q'\\rangle$ the correlation is $E = -V \\cos(\\varphi_A + \\varphi_B)$. This is the $V$ that would be left if all else were perfect: each pair is followed through this pulse as the beam splitter, one atom in A and the other as far on the opposite side in B, and averaged over the velocities counted. $V$ is half of the swing of $E$ as φ₀ goes round. Losses to other pairs, the mirror pulse and the paths of the atoms come on top."],
     ["Shapes", "A sinc in time is close to a square in velocity, best for a beam splitter. For a mirror the reburp of nuclear magnetic resonance is flatter. Both change sign, which takes a step of π in the phase of the light besides its strength. The saved waveform has both."],
     ["Where it stops being right", "Interactions between atoms, gravity during the pulse, uneven beams, a servo's limited bandwidth and laser noise are left out. So a real pulse does worse. The page on Bragg pulses turns a laser's power into Ω, and has higher orders."],
     ["Checks", "Against the calculated curves in figures 2 and 3 of Leprince and others, arXiv:2411.09284, for square, sinc and reburp pulses; against the resonances and the phases measured there and in arXiv:2609.02009; and against a separate integration of the same equations."],

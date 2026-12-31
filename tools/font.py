@@ -29,6 +29,9 @@ line.descent = windows.sTypoDescender = -290
 windows.usWinDescent = 290
 line.lineGap = windows.sTypoLineGap = 0
 
+# LaTeX hangs an index from the foot of what is before it only where that is no single letter. Browsers do so always, which put the index of φ far below that of ω.
+font["MATH"].table.MathConstants.SubscriptBaselineDropMin.Value = 40
+
 for it in font["name"].names:
     if it.nameID in (1, 4, 16):
         it.string = NAME

@@ -250,7 +250,7 @@ export default define({
     };
   },
   notes: [
-    ["The field", "A real field φ without interactions: $\\partial^2\\phi/\\partial t^2 = c^2\\nabla^2\\phi - (mc^2/\\hbar)^2\\phi$. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at $\\omega^2 = c^2k^2 + (mc^2/\\hbar)^2$, which times $\\hbar^2$ is Einstein's $E^2 = p^2c^2 + m^2c^4$."],
+    ["The field", "A real field φ without interactions: $\\partial^2\\varphi/\\partial t^2 = c^2\\nabla^2\\varphi - (mc^2/\\hbar)^2\\varphi$. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at $\\omega^2 = c^2k^2 + (mc^2/\\hbar)^2$, which times $\\hbar^2$ is Einstein's $E^2 = p^2c^2 + m^2c^4$."],
     ["Why no mass means $c$", "A packet travels at the slope of ω against $k$, $v = c^2k/\\omega = pc^2/E$. With a mass that is always less than $c$. Without one ω is $ck$, a straight line, so the slope is $c$ for every wave. That is also why the packet keeps its shape. With a mass long waves are slower than short ones, and it spreads."],
     ["The crests are faster than light", "The coloured stripes in the trail run at $\\omega/k$, which is $c^2/v$ and so above $c$. They carry nothing. What can be noticed is the packet, and its front."],
     ["A ripple or a particle", "A ripple in which the balls really move has no exact number of particles. It is what a laser makes of light. With exactly one particle the mean of every ball is zero, all the time, and what travels is energy, drawn as bars. Both have the same wavefunction, so both have the same trail. Colour is its phase."],
