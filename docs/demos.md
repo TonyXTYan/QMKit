@@ -71,10 +71,15 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 
-`panel(view, element)` adds the words, controls and figures the site shows, as plain elements with class names, and under them two parts
-that start out closed: "Advanced", and "Save a picture or a film". `{ heading: "h1" }` after them makes the title the page's own, and
-`{ more: false }` leaves the two out. With `{ column: true }` the title and the controls come first, one under the other, and the words
-after them, for a narrow place beside the picture: that is how the site has it. `words`, `controls`, `numbers`, `advanced` and `saving` each make one of these alone.
+`panel(view, element)` adds the words, controls and figures the site shows, as plain elements with class names. Under them come "Share and
+save", with four buttons and the films under them, and "Advanced", which starts out closed. `{ heading: "h1" }` after them makes the title
+the page's own, and `{ more: false }` leaves the two out. With `{ column: true }` the title and the controls come first, one under the other, and the words
+after them, for a narrow place beside the picture: that is how the site has it. `words`, `controls`, `numbers`, `sharing`, `advanced` and `saving` each make one of these alone.
+
+"Share and save" (`demos/kit/share.js`) is the same in every lab: **Copy the link**, **Save the picture**, **Save the setup** and **Open a
+setup**. A setup is a small JSON file with all of the lab's settings, the seed, the time if it stands still, the units and where it is seen
+from. It says which kit and lab it is for, and goes through the same checks as an address when it is opened, with a button or by dropping it
+on the picture. "Go back" takes the opening back.
 
 ## Advanced settings
 

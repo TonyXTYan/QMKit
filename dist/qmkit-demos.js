@@ -7481,6 +7481,13 @@ function chosenUnits({ units }) {
   const { system, scales } = read();
   return { system, scale: units && scales[units.id] };
 }
+const lent = new WeakSet();
+/** Shows `view` in the units that a setup from a file names, as a link does: they are nobody's choice for the other labs, and are not kept. */
+function lendUnits(view, choice) {
+  lent.add(view);
+  view.units = choice;
+  lent.delete(view);
+}
 /** Keeps what is chosen in `view` for every lab, and follows a choice on another page. */
 function keepUnits(view) {
   const { units } = view.demo;
@@ -7492,6 +7499,7 @@ function keepUnits(view) {
     const { asked } = view.units;
     const [now, was] = [read(), last];
     last = asked;
+    if (lent.has(view)) return;
     if (asked.system !== was.system) now.system = asked.system;
     if (asked.scale !== was.scale) now.scales = { ...now.scales, [units.id]: asked.scale };
     try {
@@ -7510,7 +7518,7 @@ function keepUnits(view) {
   addEventListener("storage", ({ key }) => key === KEY && follow());
   addEventListener("pageshow", ({ persisted }) => persisted && follow());
 }
-return { SYSTEMS, suited, written, systemsOf, Units, plainly, checked, chosenUnits, keepUnits };
+return { SYSTEMS, suited, written, systemsOf, Units, plainly, checked, chosenUnits, lendUnits, keepUnits };
 })();
 
 // demos/kit/define.js
@@ -81702,6 +81710,7 @@ const { make, put } = m_demos_kit_controls_js;
 const { defaults } = m_demos_kit_define_js;
 const { read } = m_demos_kit_given_js;
 const { saving } = m_demos_kit_saving_js;
+const { lendUnits } = m_demos_kit_units_js;
 
 const KIT = "QMKit";
 const FORMAT = "physics-kits-setup";
@@ -81723,7 +81732,7 @@ async function give(name, blob) {
 function asFile(view) {
   const { demo, params } = view;
   const all = Object.fromEntries([...pairs(view), ...others(view)]);
-  const rest = Object.fromEntries(Object.entries(all).filter(([name]) => !Object.hasOwn(params, name)));
+  const rest = Object.fromEntries(Object.entries(all).filter(([name, value]) => !Object.hasOwn(params, name) && value !== null)); // no seed before the first frame
   const settings = Object.fromEntries(Object.entries(params).map(([name, value]) => [name, all[name] ?? value]));
   return `${JSON.stringify({ format: FORMAT, version: 1, kit: KIT, lab: demo.name, settings, ...rest }, null, 2)}\n`;
 }
@@ -81740,8 +81749,9 @@ function fromFile(view, text) {
   const { format, version, kit, lab, settings, ...rest } = it;
   const { options, wrong } = read(demo, new URLSearchParams(Object.entries({ ...settings, ...rest }).map(([name, value]) => [name, String(value)])));
   const { params, time, seed, system, scale, yaw = null, pitch = null, above = 0 } = options;
-  view.set({ ...defaults(demo), ...params });
-  if (demo.units) view.units = { system: system ?? demo.units.own.id, scale };
+  const { [demo.sound?.setting]: heard } = view.params; // a file that says nothing of its sound turns none on
+  view.set({ ...defaults(demo), ...(heard !== undefined && { [demo.sound.setting]: heard }), ...params });
+  if (demo.units) lendUnits(view, { system: system ?? demo.units.own.id, scale });
   view.reset({ seed: seed ?? null });
   view.look({ yaw, pitch, above });
   if (time === undefined) view.play();
@@ -81945,7 +81955,7 @@ function numbers(view, parent) {
 }
 
 /**
- * All three side by side, and under them two parts that start out closed: more to set and to read, and pictures and films to save. `heading`
+ * All three side by side, and under them two parts: what leaves the lab and comes back, and, closed at first, more to set and to read. `heading`
  * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out. With `column: true`, as a demo of the shape
  * "desk" has it by itself, they stand one above the other for a column beside the picture, the settings first: the title, for a
  * game how it is played, the settings and the figures. The words and the two parts go in a box of their own under that.

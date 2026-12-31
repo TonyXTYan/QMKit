@@ -3,10 +3,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { $, parse, settle } from "./page.mjs";
-import { find } from "../../demos/all.js";
+import { demos, find } from "../../demos/all.js";
 import { asLink } from "../../demos/kit/advanced.js";
 import { mount } from "../../demos/kit/mount.js";
+import { panel } from "../../demos/kit/panel.js";
+globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
 import { asFile, fromFile, sharing } from "../../demos/kit/share.js";
+import { keepUnits } from "../../demos/kit/units.js";
 
 const opened = async (name = "double-slit", options = {}) => {
   parse('<body><div id="s"></div><div id="controls"></div></body>');
@@ -69,4 +72,39 @@ test("the four buttons save a setup, open it and take the opening back", async (
   box.querySelector(".news").querySelector("button").onclick();
   assert.equal(view.params.separation, 9);
   view.destroy();
+});
+
+test("the units of a setup are shown, and are no choice for the other labs", async () => {
+  const KEY = "physics-kits-units";
+  localStorage.kept[KEY] = JSON.stringify({ system: "atomic", scales: {} });
+  const view = await opened("double-slit", { system: "atomic" });
+  keepUnits(view);
+  const text = JSON.stringify({ ...JSON.parse(asFile(view)), units: "si" });
+  fromFile(view, text);
+  assert.equal(view.units.system, "si");
+  assert.equal(JSON.parse(localStorage.kept[KEY]).system, "atomic");
+  view.units = { ...view.units.asked, system: "natural" };
+  assert.equal(JSON.parse(localStorage.kept[KEY]).system, "natural", "what the reader picks afterwards is kept");
+  view.destroy();
+  delete localStorage.kept[KEY];
+});
+
+test("every lab has the area in its panel, and opens each of its presets from a file", { timeout: 120000 }, () => {
+  for (const demo of demos) {
+    parse('<body><div id="s"></div><div id="controls"></div></body>');
+    const view = mount($("s"), demo, { seed: 3, time: 0, worker: false });
+    panel(view, $("controls"));
+    assert.equal($("controls").querySelectorAll(".share .ways button").length, 4, demo.name);
+    const linked = () => asLink(view).replace(/&?seed=[^&]*/, ""); // it has none before its first frame
+    const start = linked();
+    for (const params of [{}, ...Object.values(demo.presets ?? {})]) {
+      view.set({ ...view.params, ...params });
+      const [text, link] = [asFile(view), linked()];
+      fromFile(view, asFile(view).replace(/"settings": \{[^}]*\}/, '"settings": {}'));
+      assert.equal(linked(), start, `${demo.name}: no settings are those it starts with`);
+      assert.deepEqual(fromFile(view, text), [], demo.name);
+      assert.equal(linked(), link, demo.name);
+    }
+    view.destroy();
+  }
 });

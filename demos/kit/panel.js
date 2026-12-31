@@ -103,7 +103,7 @@ export function numbers(view, parent) {
 }
 
 /**
- * All three side by side, and under them two parts that start out closed: more to set and to read, and pictures and films to save. `heading`
+ * All three side by side, and under them two parts: what leaves the lab and comes back, and, closed at first, more to set and to read. `heading`
  * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out. With `column: true`, as a demo of the shape
  * "desk" has it by itself, they stand one above the other for a column beside the picture, the settings first: the title, for a
  * game how it is played, the settings and the figures. The words and the two parts go in a box of their own under that.

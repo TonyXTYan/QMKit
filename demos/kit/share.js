@@ -9,6 +9,7 @@ import { make, put } from "./controls.js";
 import { defaults } from "./define.js";
 import { read } from "./given.js";
 import { saving } from "./saving.js";
+import { lendUnits } from "./units.js";
 
 const KIT = "QMKit";
 const FORMAT = "physics-kits-setup";
@@ -30,7 +31,7 @@ async function give(name, blob) {
 export function asFile(view) {
   const { demo, params } = view;
   const all = Object.fromEntries([...pairs(view), ...others(view)]);
-  const rest = Object.fromEntries(Object.entries(all).filter(([name]) => !Object.hasOwn(params, name)));
+  const rest = Object.fromEntries(Object.entries(all).filter(([name, value]) => !Object.hasOwn(params, name) && value !== null)); // no seed before the first frame
   const settings = Object.fromEntries(Object.entries(params).map(([name, value]) => [name, all[name] ?? value]));
   return `${JSON.stringify({ format: FORMAT, version: 1, kit: KIT, lab: demo.name, settings, ...rest }, null, 2)}\n`;
 }
@@ -47,8 +48,9 @@ export function fromFile(view, text) {
   const { format, version, kit, lab, settings, ...rest } = it;
   const { options, wrong } = read(demo, new URLSearchParams(Object.entries({ ...settings, ...rest }).map(([name, value]) => [name, String(value)])));
   const { params, time, seed, system, scale, yaw = null, pitch = null, above = 0 } = options;
-  view.set({ ...defaults(demo), ...params });
-  if (demo.units) view.units = { system: system ?? demo.units.own.id, scale };
+  const { [demo.sound?.setting]: heard } = view.params; // a file that says nothing of its sound turns none on
+  view.set({ ...defaults(demo), ...(heard !== undefined && { [demo.sound.setting]: heard }), ...params });
+  if (demo.units) lendUnits(view, { system: system ?? demo.units.own.id, scale });
   view.reset({ seed: seed ?? null });
   view.look({ yaw, pitch, above });
   if (time === undefined) view.play();
