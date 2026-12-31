@@ -4,7 +4,7 @@
 // the one that it is drawn on, set(level), and on(f), which calls f when any of this changes. The lab keeps the choice. why(), if it has that, says in a sentence why no level would help
 // just now, or gives "". It is asked when the menu opens, which then has that sentence in place of the levels.
 // A lab whose colours are phases sets `window.labWheel` to true, and the menu has a row for the wheel that the colour-blind can read. The lab draws itself again when it hears of a choice, by the event
-// "physics-kits-wheel". In the same way one whose light is brighter than white, on a screen that can show it, sets `window.labHdr`, for a row that switches that off and on, and hears "physics-kits-hdr".
+// "physics-kits-wheel". In the same way one whose light is brighter than white, on a screen that can show it, sets `window.labHdr` for as long as that is so, for a row that switches that off and on, and hears "physics-kits-hdr".
 {
   const ROWS = [["colours", "Colours", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]], ["contrast", "Contrast", [["system", "System"], ["usual", "Usual"], ["more", "More"]]], ["look", "Style", [["modern", "Modern"], ["academic", "Academic"]]]];
   const root = document.documentElement;
@@ -42,7 +42,9 @@
   };
   const own = () => {
     for (const [has, ...its] of [[window.labWheel, "wheel", "Phase", [["usual", "Usual"], ["safe", "Colour-blind safe"]]], [window.labHdr, "hdr", "HDR", [["on", "On"], ["off", "Off"]]]]) {
-      if (has && !menu.querySelector(`[data-row="${its[0]}"]`)) menu.querySelector('[data-row="look"]').insertAdjacentHTML("beforebegin", row(its));
+      const there = menu.querySelector(`[data-row="${its[0]}"]`);
+      if (there) there.hidden = !has; // a window may have gone to another screen since
+      else if (has) menu.querySelector('[data-row="look"]').insertAdjacentHTML("beforebegin", row(its));
     }
   };
   const check = () => { for (const it of menu.querySelectorAll("input")) it.checked = it.value === now(it.name); };

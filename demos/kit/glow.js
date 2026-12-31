@@ -20,20 +20,21 @@ const SHADER = `
   return vec4f(textureLoad(picture, vec2i(at.xy), 0).rgb * (1.0 + ${MORE.toFixed(2)} * g), 1.0);
 }`;
 
-/** Why there is no such light here, in a few words, or "" where there may be. */
-export function lacking({ gpu = globalThis.navigator?.gpu, media = globalThis.matchMedia } = {}) {
-  if (!gpu) return "this browser has no WebGPU";
-  if (!media?.("(dynamic-range: high)").matches) return "this screen shows nothing brighter than white";
-  return "";
-}
-
 /**
  * The layer over `element`, a canvas with its place in the page. Until it is ready, and where it can't be, `begin()` gives null and nothing is there. `redraw` is called once it is ready.
  *   begin(state)   the context to draw what glows on, empty, or null
  *   show()         puts the picture as it is now on the layer
  */
 export function glowing(element, redraw = () => {}, { gpu = globalThis.navigator?.gpu, media = globalThis.matchMedia, root = globalThis.document?.documentElement } = {}) {
-  let layer = null, gone = false, drawn = false;
+  let layer = null, gone = false, drawn = false, asked = false, had = false;
+  const wide = gpu && media?.("(dynamic-range: high)"); // a window can move to another screen, and a screen can be switched over
+  /** Tells the menu, tools/pages/view.js, whether there is anything to switch, and has the picture drawn once more if that has changed, also one that stands still. */
+  const tell = () => {
+    const now = Boolean(layer && wide.matches);
+    if (had === now) return;
+    had = globalThis.labHdr = now;
+    if (!gone) redraw();
+  };
   const clear = () => {
     if (layer && drawn) layer.canvas.style.visibility = "hidden";
     drawn = false;
@@ -59,16 +60,28 @@ export function glowing(element, redraw = () => {}, { gpu = globalThis.navigator
     const mask = document.createElement("canvas");
     layer = { device, canvas, context, pipeline, mask, on: mask.getContext("2d"), textures: null };
     device.lost.then(() => { // the picture under it is still there
+      if (gone) return;
       canvas.remove();
       layer = null;
+      tell();
     });
-    if (root) globalThis.labHdr = true; // for the menu: tools/pages/view.js
-    redraw();
+    tell();
   };
-  if (element.parentElement && !lacking({ gpu, media })) start().catch(() => {});
+  /** Asks for the layer the first time that there is a screen for it. */
+  const see = () => {
+    if (!asked && !gone && wide.matches && element.parentElement) {
+      asked = true;
+      start().catch(() => {});
+    }
+    tell();
+  };
+  if (wide) {
+    see();
+    wide.addEventListener?.("change", see);
+  }
   return {
     begin({ theme, still, w, h }) {
-      if (!layer || still || theme.light || root?.dataset.hdr === "off" || !media("(dynamic-range: high)").matches) return clear(), null; // a window can move to another screen
+      if (!layer || still || theme.light || root?.dataset.hdr === "off" || !wide.matches) return clear(), null;
       const { mask, on } = layer;
       if (mask.width !== element.width || mask.height !== element.height) Object.assign(mask, { width: element.width, height: element.height });
       on.setTransform(1, 0, 0, 1, 0, 0);
@@ -100,9 +113,11 @@ export function glowing(element, redraw = () => {}, { gpu = globalThis.navigator
     },
     destroy() {
       gone = true;
+      wide?.removeEventListener?.("change", see);
       layer?.canvas.remove();
       layer?.device.destroy();
       layer = null;
+      if (wide) tell();
     },
   };
 }

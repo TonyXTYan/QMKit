@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { $, parse } from "./page.mjs";
 import { defaults } from "../../demos/kit/define.js";
-import { glowing, lacking } from "../../demos/kit/glow.js";
+import { glowing } from "../../demos/kit/glow.js";
 import { themes } from "../../demos/kit/style.js";
 import { find } from "../../demos/all.js";
 
@@ -31,9 +31,12 @@ function made({ mode = "extended", bright = true, adapter = true } = {}) {
     return it;
   };
   const gpu = { requestAdapter: async () => (adapter ? { requestDevice: async () => device } : null) };
-  const media = (query) => ({ matches: query.includes("dynamic-range") && did.bright });
+  const hears = new Set();
+  const media = (query) => ({ get matches() { return query.includes("dynamic-range") && did.bright; }, addEventListener: (_, f) => hears.add(f), removeEventListener: (_, f) => hears.delete(f) });
+  /** The window goes to another screen. */
+  const move = (to) => { did.bright = to; for (const f of [...hears]) f(); };
   did.bright = bright;
-  return { gpu, media, did, lose, over: () => (document.createElement = make) };
+  return { gpu, media, did, lose, move, hears, over: () => (document.createElement = make) };
 }
 const soon = () => new Promise((go) => setTimeout(go, 5));
 const state = { theme: { light: false }, still: false, w: 400, h: 200 };
@@ -66,7 +69,7 @@ test("where a browser and a screen can show it, a layer lies over the picture an
   it.glow.show();
   assert.equal(it.did.textures, 2, "none new as long as the size is the same");
   it.glow.destroy();
-  assert.deepEqual([it.layer(), it.did.destroyed, it.glow.begin(state)], [null, 1, null]);
+  assert.deepEqual([it.layer(), it.did.destroyed, it.glow.begin(state), globalThis.labHdr, it.hears.size, it.told()], [null, 1, null, false, 0, 1]);
   it.over();
 });
 
@@ -87,26 +90,37 @@ test("it goes on a light page, for a still, when it is switched off, and on a sc
   it.root.dataset.hdr = "off";
   assert.equal(it.glow.begin(state), null);
   it.root.dataset.hdr = "on";
-  it.did.bright = false;
-  assert.equal(it.glow.begin(state), null);
-  it.did.bright = true;
+  it.move(false);
+  assert.deepEqual([it.told(), globalThis.labHdr, it.glow.begin(state)], [2, false, null], "a picture that stands still is drawn again too, and the menu has no switch");
+  it.move(true);
+  assert.deepEqual([it.told(), globalThis.labHdr, Boolean(it.glow.begin(state))], [3, true, true]);
   it.lose();
   await soon();
-  assert.deepEqual([it.layer(), it.glow.begin(state)], [null, null], "a device that is lost leaves the usual picture");
+  assert.deepEqual([it.layer(), it.glow.begin(state), globalThis.labHdr, it.told()], [null, null, false, 4], "a device that is lost leaves the usual picture");
   it.over();
 });
 
 test("a browser that has no WebGPU, no brighter tones or no such screen shows the usual picture and no switch", async () => {
   for (const how of [{ mode: null }, { mode: "standard" }, { adapter: false }, { bright: false }]) {
-    delete globalThis.labHdr;
+    globalThis.labHdr = false;
     const it = await layered(how);
-    assert.deepEqual([it.layer(), it.told(), it.glow.begin(state), globalThis.labHdr], [null, 0, null, undefined], JSON.stringify(how));
+    assert.deepEqual([it.layer(), it.told(), it.glow.begin(state), globalThis.labHdr], [null, 0, null, false], JSON.stringify(how));
     it.glow.show();
     it.over();
   }
-  assert.match(lacking({ gpu: undefined, media: () => ({ matches: true }) }), /WebGPU/);
-  assert.match(lacking({ gpu: {}, media: () => ({ matches: false }) }), /screen/);
-  assert.equal(lacking({ gpu: {}, media: () => ({ matches: true }) }), "");
+});
+
+test("a window that goes from a usual screen to a bright one gets the layer then, and only one", async () => {
+  const it = await layered({ bright: false });
+  let asked = 0;
+  const { requestAdapter } = it.gpu;
+  it.gpu.requestAdapter = () => (asked++, requestAdapter());
+  assert.deepEqual([it.layer(), globalThis.labHdr], [null, false]);
+  for (const to of [true, false, true]) it.move(to);
+  await soon();
+  assert.deepEqual([asked, it.told(), globalThis.labHdr, Boolean(it.layer()), Boolean(it.glow.begin(state))], [1, 1, true, true, true]);
+  it.glow.destroy();
+  it.over();
 });
 
 test("in the laser lab the light glows once there is some, in the same places as in the picture, and nothing else does", async () => {
