@@ -7367,13 +7367,14 @@ const m_demos_kit_units_js = (() => {
 //             what stands behind it
 //   label     what stands before the list of scales, where there are several
 //   also      quantities that only the figures in tell() have, if any: ["energy"]
-// and for each setting, and each figure in tell(), `of` which quantity it is.
+// and for each setting, and each figure in tell(), `of` which quantity it is. A slider that moves something else, as one that sets half a distance and shows all of it, says in `is(value, params)`
+// how much it comes to in the lab's own unit. `params` is not there yet when a prefix is picked for all of a kind.
 
 /** The systems in the order of their buttons. "usual" is what the field itself uses. Its button is named by the scale, as in "nm, eV". */
 const SYSTEMS = { natural: "Natural", usual: "Usual", si: "SI", atomic: "Atomic" };
 const KEY = "physics-kits-units";
 
-const PREFIXES = [["z", -21], ["a", -18], ["f", -15], ["p", -12], ["n", -9], ["µ", -6], ["m", -3], ["", 0], ["k", 3], ["M", 6], ["G", 9], ["T", 12]];
+const PREFIXES = [["y", -24], ["z", -21], ["a", -18], ["f", -15], ["p", -12], ["n", -9], ["µ", -6], ["m", -3], ["", 0], ["k", 3], ["M", 6], ["G", 9], ["T", 12]];
 const raised = (n) => [...String(n)].map((d) => ({ "-": "⁻" }[d] ?? "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])).join("");
 const write = (v, digits) => Math.abs(v).toLocaleString("en-AU", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const sign = (v, text) => (v < 0 && /[1-9]/.test(text) ? `−${text}` : text);
@@ -7403,7 +7404,7 @@ const systemsOf = ({ units }) => (units ? Object.keys(SYSTEMS).filter((id) => id
 /** Every quantity that a lab has a setting or a clock for, with what it belongs to. */
 const measures = ({ params, clock, units }) => [...Object.entries(params).map(([name, p]) => [name, p.of]), ["its clock", clock.real?.of], ...(units?.also ?? []).map((of) => ["a figure", of])].filter(([, of]) => of);
 /** Whether the usual units of a field are SI's in this lab, as for one that shows lengths and times alone. Then a button for them would do nothing. */
-const alike = (demo) => demo.units.scales.every(({ in: { usual, si } }) => usual && si && measures(demo).every(([, of]) => usual[of] === si[of]));
+const alike = (demo) => demo.units.scales.every(({ in: { usual, si } }) => usual && si && measures(demo).every(([, of]) => ["by", "unit", "after"].every((key) => usual[of]?.[key] === si[of]?.[key])));
 
 /** What a lab is shown in: a view has one as `units`. A `system` or `scale` that the lab does not have, or none, is its own, and its first. */
 class Units {
@@ -7423,7 +7424,7 @@ class Units {
     this.own = this.system === units?.own.id;
     // One prefix for all of a kind, so that a wall and what comes at it can be compared: the one that suits the largest value that a slider has.
     this.largest = {};
-    for (const p of Object.values(demo.params)) if (p.of && !p.log) this.largest[p.of] = Math.max(this.largest[p.of] ?? 0, Math.abs(p.min), Math.abs(p.max));
+    for (const p of Object.values(demo.params)) if (p.of && !p.log) this.largest[p.of] = Math.max(this.largest[p.of] ?? 0, ...[p.min, p.max].map((v) => Math.abs(p.is?.(v) ?? v)));
     this.say = units && this.say.bind(this); // tell() gets it by itself, and nothing in a lab without units, which may have a use of its own for a third argument
   }
   /** What the button of a system says. */
@@ -7438,17 +7439,18 @@ class Units {
   /** What a setting reads at `v`. A word that stands for a value, such as "none", stays. */
   text(p, v, params) {
     const its = p.text(v, params);
-    const unit = p.kind === "range" && /\d/.test(its) ? this.of(p.of, v) : null;
-    return unit ? written(v, unit, p.step) : its;
+    const is = (value) => p.is?.(value, params) ?? value;
+    const unit = p.kind === "range" && /\d/.test(its) ? this.of(p.of, is(v)) : null;
+    return unit ? written(is(v), unit, is(v + p.step) - is(v)) : its;
   }
-  /** A figure of a run, for tell(). With so many `digits` after the point in the lab's own unit, and to three digits in any other. */
-  say(value, quantity, digits = 1) {
+  /** A figure of a run, for tell(), and the time of a scrubber. In the lab's own unit it is `its`: a text, or how many digits stand after the point. In any other it has three digits. */
+  say(value, quantity, its = 1) {
     const unit = this.of(quantity, value);
-    return unit ? written(value, unit) : value.toFixed(digits);
+    return unit ? written(value, unit) : plainly(value, quantity, its);
   }
 }
 /** What stands for `say` where nobody has a choice of units, as in a test. */
-const plainly = (value, quantity, digits = 1) => value.toFixed(digits);
+const plainly = (value, quantity, its = 1) => (typeof its === "string" ? its : value.toFixed(its));
 
 /** Checks `units` of a lab, and that every quantity it names can be shown in each of them. */
 function checked(demo) {
@@ -7536,7 +7538,7 @@ const { checked, plainly } = m_demos_kit_units_js;
  *   look: true            it changes only what is drawn, never the simulation
  *   limits(params)        [least, most] for now, where another setting leaves only a part of the range
  *   exact: true           its value can be typed too, any number in range; `unit` is what stands after it
- *   of: "length"          what kind of quantity it is, for a demo with `units`: its value then reads in the units that somebody picks
+ *   of: "length"          what kind of quantity it is, for a demo with `units`: its value then reads in the units that somebody picks. `is(value, params)` is how much of it that comes to, where the slider moves something else
  *   log: true             the slider goes by ratios. Its least value must be above 0
  *   advanced: true        it is for those who want more: a control for it is only in the advanced part of a panel. For everything else
  *                         it is a setting like any other. `note` is a sentence on what it does
@@ -13080,6 +13082,161 @@ function draw(c, { frame, params, t, theme, w, h, still, room }) {
 return { default: it_ };
 })();
 
+// demos/parts/units.js
+const m_demos_parts_units_js = (() => {
+// What the numbers of a lab that counts in units of its own stand for once somebody says what it is about, such as which particle and what a length of 1 is: `units` for such a lab, which
+// kit/units.js explains. All factors come from the library's own units.convert.
+
+const { qm } = m_demos_kit_qm_js;
+
+const { convert, scaled, ATOMIC, SI, relativistic } = qm.units;
+const [ELECTRON, ATOMIC_MASS] = ["m_e", "u"].map((unit) => convert(1, "mass", unit, "kg"));
+const HBAR = convert(1, "action", "hbar", "J s");
+const [HELIUM, CALCIUM, RUBIDIUM, STRONTIUM, CAESIUM] = [4.002602, 39.962591, 86.90918, 87.905612, 132.905452].map((mass) => mass * ATOMIC_MASS);
+
+/** What stands behind an energy that is read as a temperature or a frequency, and behind an angle in a time that is read as turns. */
+const [TIMES_KB, TIMES_H, TIMES_TURN] = ["k_\\mathrm{B}", "h", "2\\pi"].map((it) => ` $\\times\\,${it}$`);
+/** Makes `{ by, unit }` for the quantities of a lab whose units `own` are. */
+const from = (own) => (quantity, unit, name = unit, more = {}) => ({ by: convert(1, quantity, own, unit), unit: name, prefixes: true, ...more });
+/** An energy as the fields write it. */
+const energies = (to) => ({ eV: to("energy", "eV"), K: to("temperature", "K", "K", { after: TIMES_KB }), Hz: to("energy", "Hz h", "Hz", { after: TIMES_H }) });
+const inSI = (to) => ({ length: to("length", "m"), time: to("time", "s"), energy: to("energy", "J"), force: to("force", "N"), velocity: to("velocity", "m/s") });
+
+/** A particle of mass `m` in kg, with `length` in metres as 1. Energies are "eV", or "K" for atoms, whose energies are read as temperatures. */
+function particle(id, says, usual, { m, length, energy = "eV" }) {
+  const to = from(scaled({ m, length }));
+  const si = inSI(to);
+  const its = energies(to)[energy];
+  const [unit, per] = energy === "K" ? ["K/µm", "um"] : ["eV/nm", "nm"];
+  const atomic = (quantity, name) => to(quantity, ATOMIC, name, { prefixes: false });
+  return {
+    id, words: { says, usual },
+    in: {
+      usual: { ...si, energy: its, force: { ...its, by: its.by / convert(length, "length", "m", per), unit } },
+      si,
+      atomic: {
+        length: atomic("length", "$a_0$"), time: atomic("time", "$\\hbar/E_\\mathrm{h}$"), energy: atomic("energy", "$E_\\mathrm{h}$"),
+        force: atomic("force", "$E_\\mathrm{h}/a_0$"), velocity: atomic("velocity", "$a_0 E_\\mathrm{h}/\\hbar$"),
+      },
+    },
+  };
+}
+const own = { id: "natural", words: "Natural", says: "$\\hbar$ and the particle's mass are 1, so these numbers hold for any particle." };
+const electron = (id, says, length) => particle(id, says, "$\\text{nm}$, $\\text{eV}$", { m: ELECTRON, length });
+
+/** For any particle. */
+const ANY = {
+  id: "any", own, label: "A length of 1 is",
+  scales: [
+    electron("electron", "1 nm, for an electron", 1e-9),
+    particle("helium", "1 µm, for a helium-4 atom", "$\\text{µm}$, $\\text{µK}$", { m: HELIUM, length: 1e-6, energy: "K" }),
+    particle("rubidium", "1 µm, for a rubidium-87 atom", "$\\text{µm}$, $\\text{nK}$", { m: RUBIDIUM, length: 1e-6, energy: "K" }),
+  ],
+};
+/** For a lab that only an electron makes sense in. */
+const ELECTRONS = { id: "electrons", own: { ...own, says: "$\\hbar$ and the electron's mass are 1." }, label: "A length of 1 is", scales: [electron("electron", "1 nm", 1e-9), electron("electron-10", "10 nm", 1e-8)] };
+
+/** Adds quantities that are so many times another: `{ turn: ["time", 2π] }`. */
+const times = (scale, more) => ({
+  ...scale, in: Object.fromEntries(Object.entries(scale.in).map(([system, has]) => [system, { ...has, ...Object.fromEntries(Object.entries(more).map(([name, [of, by]]) => [name, { ...has[of], by: by * has[of].by }])) }])),
+});
+/** A box as wide as a length of 1, with its revival period and a push of one step in momentum, πħ/L, as the speed that goes with it. */
+const box = (scale) => times(scale, { revival: ["time", 4 / Math.PI], push: ["velocity", Math.PI] });
+const BOX = {
+  id: "box", own: { ...own, says: "Lengths are shares of the box's width $L$ and times are shares of the revival period $T$, so these numbers hold for any particle in any box." }, label: "The box is",
+  scales: [
+    box(electron("electron", "10 nm wide, for an electron", 1e-8)),
+    box(particle("rubidium", "10 µm wide, for a rubidium-87 atom", "$\\text{µm}$, $\\text{nK}$", { m: RUBIDIUM, length: 1e-5, energy: "K" })),
+  ],
+};
+
+/** Units in which ħ, an energy in joules and a length in metres are 1. The length says nothing where a lab counts in sites. */
+const counted = (energy, length = 1) => from(scaled({ m: (HBAR / length) ** 2 / energy, length }));
+
+/** An atom of mass `m` in a lattice whose wells are `d` metres apart, with its recoil energy as 1. A force is read against the atom's weight, since it may well hang in there. */
+function lattice(id, says, { m, d }) {
+  const to = counted(((Math.PI * HBAR) / d) ** 2 / (2 * m), d);
+  const si = inSI(to);
+  return { id, words: { says, usual: "$\\text{µm}$, $\\text{kHz}$" }, in: { usual: { ...si, energy: energies(to).Hz, force: { by: si.force.by / (m * 9.80665), unit: "times its weight" } }, si } };
+}
+const LATTICE = {
+  id: "lattice", label: "The lattice holds",
+  own: { id: "natural", words: "Natural", says: "The period $d$ of the lattice and the recoil energy $E_R$ are 1, so these numbers hold for any atom." },
+  scales: [
+    lattice("strontium", "strontium-88, its wells 266 nm apart", { m: STRONTIUM, d: 266e-9 }),
+    lattice("caesium", "caesium-133, its wells 426 nm apart", { m: CAESIUM, d: 426e-9 }),
+  ],
+};
+
+/** What hops from site to site, by how much energy goes with that, in joules. */
+function hopping(id, says, usual, energy, its) {
+  const to = counted(energy);
+  const by = energy / HBAR;
+  const si = { time: to("time", "s"), energy: to("energy", "J"), rate: { by, unit: "per second" }, speed: { by, unit: "sites per second" } };
+  return { id, words: { says, usual }, in: { usual: { ...si, energy: energies(to)[its] }, si } };
+}
+const HOPPING = {
+  id: "hopping", label: "The hopping $J$ is",
+  own: { id: "natural", words: "Natural", says: "The hopping $J$ and $\\hbar$ are 1, so these numbers hold for anything that hops." },
+  scales: [
+    hopping("atoms", "$h$ × 100 Hz, as for cold atoms", "$\\text{Hz}$", convert(100, "energy", "Hz h", "J"), "Hz"),
+    hopping("qubits", "$h$ × 10 MHz, as between qubits on a chip", "$\\text{MHz}$", convert(10, "energy", "MHz h", "J"), "Hz"),
+    hopping("electrons", "1 eV, as for electrons in a crystal", "$\\text{eV}$", convert(1, "energy", "eV", "J"), "eV"),
+  ],
+};
+
+/** Something of mass `m` that goes to and fro in a trap `f` times a second. A turn is one such round. */
+function trap(id, says, usual, { m, f }) {
+  const to = counted(convert(f, "energy", "Hz h", "J"), Math.sqrt(HBAR / (m * 2 * Math.PI * f)));
+  const si = inSI(to);
+  return times({ id, words: { says, usual }, in: { usual: { ...si, energy: energies(to).K }, si } }, { turn: ["time", 2 * Math.PI] });
+}
+const RUBIDIUM_TRAP = trap("rubidium", "a rubidium-87 atom, 100 turns a second", "$\\text{µm}$, $\\text{nK}$", { m: RUBIDIUM, f: 100 });
+const TRAP = {
+  id: "trap", label: "The trap holds",
+  own: { id: "natural", words: "Natural", says: "The size $x_0$ of the ground state and the quantum $\\hbar\\omega$ are 1, so these numbers hold for anything in such a trap." },
+  scales: [RUBIDIUM_TRAP, trap("calcium", "a calcium-40 ion, a million turns a second", "$\\text{nm}$, $\\text{µK}$", { m: CALCIUM, f: 1e6 })],
+};
+/** The same for a cloud of atoms. */
+const CLOUD = { ...TRAP, id: "cloud", scales: [RUBIDIUM_TRAP, trap("helium", "a helium-4 atom, 500 turns a second", "$\\text{µm}$, $\\text{nK}$", { m: HELIUM, f: 500 })] };
+
+/** An atom and light that pass a quantum to and fro, by g/2π in hertz. A loss is a rate too, but far slower than the others, so it has a prefix of its own. */
+function coupling(id, says, usual, f) {
+  const time = counted(convert(f, "energy", "Hz h", "J"))("time", "s");
+  const rate = { by: f, unit: "Hz", prefixes: true, after: TIMES_TURN };
+  const inSeconds = { by: 2 * Math.PI * f, unit: "per second" };
+  return { id, words: { says, usual }, in: { usual: { time, rate, loss: rate }, si: { time, rate: inSeconds, loss: inSeconds } } };
+}
+const COUPLING = {
+  id: "coupling", label: "The coupling $g$ is",
+  own: { id: "natural", words: "Natural", says: "The coupling $g$ is 1, so these numbers hold for any atom in any box." },
+  scales: [
+    coupling("rydberg", "$2\\pi$ × 25 kHz, as for a Rydberg atom and microwaves", "$\\text{kHz}$", 25e3),
+    coupling("optical", "$2\\pi$ × 10 MHz, as for an atom between two mirrors", "$\\text{MHz}$", 1e7),
+    coupling("circuit", "$2\\pi$ × 100 MHz, as for a qubit on a chip", "$\\text{MHz}$", 1e8),
+  ],
+};
+
+const YS = 1e-24; // s
+/** For fields and particles, whose labs count in MeV and fm, and a time in yoctoseconds. */
+const nuclear = () => {
+  const [mev, gev] = ["MeV", "GeV"].map(relativistic);
+  const metres = convert(1, "length", "fm", "m");
+  const inverse = { by: convert(1, "length", "fm", gev), unit: "$\\text{GeV}^{-1}$" }; // a time in fm/c is as many of these as a length in fm
+  const MeV = { by: 1, unit: "MeV" };
+  const of = (quantity, unit, prefixes = false) => ({ by: convert(1, quantity, mev, unit), unit, prefixes });
+  return {
+    natural: { length: inverse, time: { ...inverse, by: (inverse.by * YS * SI.c) / metres }, mass: MeV, momentum: MeV, energy: MeV },
+    si: { length: { by: metres, unit: "m", prefixes: true }, time: { by: YS, unit: "s", prefixes: true }, mass: of("mass", "kg"), momentum: of("momentum", "kg m/s"), energy: of("energy", "J", true) },
+  };
+};
+const NUCLEAR = {
+  id: "nuclear", own: { id: "usual", words: "$\\text{MeV}$, $\\text{fm}$", says: "Masses are in MeV/c², momenta in MeV/c and lengths in femtometres, as in nuclear physics." },
+  scales: [{ id: "nuclear", words: { says: "Particles", usual: "$\\text{MeV}$, $\\text{fm}$" }, in: nuclear() }],
+};
+return { particle, ANY, ELECTRONS, BOX, LATTICE, HOPPING, TRAP, CLOUD, COUPLING, NUCLEAR };
+})();
+
 // demos/bloch-oscillations.js
 const m_demos_bloch_oscillations_js = (() => {
 // A particle in a lattice with a steady force along it: it swings instead of falling, unless it tunnels out of its band. The full
@@ -13090,6 +13247,7 @@ const { css, phaseColour } = m_demos_kit_colour_js;
 const { FINENESS, STORY, define, onGrid, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
+const { LATTICE } = m_demos_parts_units_js;
 
 const N = 2048;
 const SITES = 128; // lattice periods on the grid, with ħ = m = d = 1
@@ -13196,14 +13354,15 @@ const it_ = define({
   line: "A steady push on a wave in a lattice only makes it swing to and fro.",
   thumb: { from: 0, to: 3, seconds: 7 },
   params: {
-    depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `$${v.toFixed(2)} E_R$` }),
-    force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `$${v.toFixed(2)} E_R/d$` }),
-    width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} $d$` }),
+    depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { of: "energy", text: (v) => `$${v.toFixed(2)} E_R$` }),
+    force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { of: "force", text: (v) => `$${v.toFixed(2)} E_R/d$` }),
+    width: range("Width of the packet", [0.2, 6, 0.1], 2, { of: "length", text: (v) => `${v.toFixed(1)} $d$` }),
     crowd: range("Atoms push each other apart", [0, 3, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} Fd at the peak` : "not at all"), note: "A condensate is one wave of many atoms. Where it is denser its phase turns faster, so its parts fall out of step and the swing dies away. For a clean swing experiments switch this off." }),
     ...onGrid(4),
   },
+  units: LATTICE,
   presets: { "Swings": { depth: 2.5, force: 0.06, width: 2 }, "Breathes in place": { depth: 2.5, force: 0.06, width: 0.2 }, "Tunnels out": { depth: 1, force: 0.2, width: 2 } },
-  clock: { unit: "Bloch periods", real: { unit: "$\\hbar/E_R$", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
+  clock: { unit: "Bloch periods", real: { unit: "$\\hbar/E_R$", of: "time", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
   still: 2.5,
   print: PERIODS,
   heavy: true,
@@ -13216,16 +13375,16 @@ const it_ = define({
   },
 
   words: [STORY, "The force pushes the crystal momentum along at a steady rate. At the edge of the zone the wave is as long as two wells, the lattice reflects it, and the momentum comes back in at the other edge. After each round the packet is where it started."],
-  tell: ({ place, left, swing, zener, crossed, bands, k }, p) => ({
+  tell: ({ place, left, swing, zener, crossed, bands, k }, p, say) => ({
     story: zener > 0.12
       ? "The force is strong against the gap between the bands. At each pass of the zone's edge part of the packet jumps the gap instead of turning back, and that part falls away down the slope. This is Zener tunnelling."
       : p.width < 0.5
         ? "A packet that starts in a single well holds every momentum at once. Its parts swing in opposite directions, so it breathes in place."
         : "The force pushes to the right all the time, and yet the packet swings out and comes back. In free space it would simply fall.",
-    figure: [`${signed(place, 1)} $d$`, "from the start, on average"],
+    figure: [say(place, "length", `${signed(place, 1)} $d$`), "from the start, on average"],
     key: "The lowest three bands, and the edges of the zone at the sides. Dots: the packet's share in each band.",
     rows: [
-      ["Width of the swing, by the band", `${swing.toFixed(1)} $d$`],
+      ["Width of the swing, by the band", say(swing, "length", `${swing.toFixed(1)} $d$`)],
       ["Still in the lowest band", percent(left)],
       ["Crossed the gap in the first round", crossed === null ? "after one round" : percent(crossed)],
       ["Landau–Zener formula", percent(zener)],
@@ -14104,51 +14263,6 @@ class Table {
 /** A clock of whole steps: `count(t)` is how many steps of `dt` fit in t, the same however the time was cut into frames. */
 const count = (t, dt) => Math.floor(t / dt + 1e-6);
 return { soft, toSegment, normal, Table, count };
-})();
-
-// demos/parts/units.js
-const m_demos_parts_units_js = (() => {
-// What the numbers of a lab with ħ = m = 1 stand for once somebody says which particle it is and what a length of 1 is: `units` for such a lab, which kit/units.js explains.
-// All factors come from the library's own units.convert.
-
-const { qm } = m_demos_kit_qm_js;
-
-const { convert, scaled, ATOMIC } = qm.units;
-const [ELECTRON, ATOMIC_MASS] = ["m_e", "u"].map((unit) => convert(1, "mass", unit, "kg"));
-
-/** A particle of mass `m` in kg, with `length` in metres as 1. Energies are "eV", or "K" for atoms, whose energies are read as temperatures. */
-function particle(id, says, usual, { m, length, energy = "eV" }) {
-  const own = scaled({ m, length });
-  const to = (quantity, unit, name = unit, more = {}) => ({ by: convert(1, quantity, own, unit), unit: name, ...more });
-  const si = {
-    length: to("length", "m", "m", { prefixes: true }),
-    time: to("time", "s", "s", { prefixes: true }),
-    energy: to("energy", "J", "J", { prefixes: true }),
-  };
-  return {
-    id, words: { says, usual },
-    in: {
-      usual: { ...si, energy: energy === "K" ? to("temperature", "K", "K", { prefixes: true, after: " $\\times\\,k_\\mathrm{B}$" }) : to("energy", "eV", "eV", { prefixes: true }) },
-      si,
-      atomic: { length: to("length", ATOMIC, "$a_0$"), time: to("time", ATOMIC, "$\\hbar/E_\\mathrm{h}$"), energy: to("energy", ATOMIC, "$E_\\mathrm{h}$") },
-    },
-  };
-}
-const own = { id: "natural", words: "Natural", says: "$\\hbar$ and the particle's mass are 1, so these numbers hold for any particle." };
-const electron = (id, says, length) => particle(id, says, "$\\text{nm}$, $\\text{eV}$", { m: ELECTRON, length });
-
-/** For any particle. */
-const ANY = {
-  id: "any", own, label: "A length of 1 is",
-  scales: [
-    electron("electron", "1 nm, for an electron", 1e-9),
-    particle("helium", "1 µm, for a helium-4 atom", "$\\text{µm}$, $\\text{µK}$", { m: 4.002602 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
-    particle("rubidium", "1 µm, for a rubidium-87 atom", "$\\text{µm}$, $\\text{nK}$", { m: 86.90918 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
-  ],
-};
-/** For a lab that only an electron makes sense in. */
-const ELECTRONS = { id: "electrons", own: { ...own, says: "$\\hbar$ and the electron's mass are 1." }, label: "A length of 1 is", scales: [electron("electron", "1 nm", 1e-9), electron("electron-10", "10 nm", 1e-8)] };
-return { particle, ANY, ELECTRONS };
 })();
 
 // demos/tunnelling.js
@@ -15515,6 +15629,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { count, polyline } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
 const { qm } = m_demos_kit_qm_js;
+const { CLOUD } = m_demos_parts_units_js;
 
 /** Pictures to a turn of the trap, and steps of the wave to a picture. Everything here has ħ = m = ω = 1. */
 const STEPS = 48;
@@ -15809,11 +15924,11 @@ const it_ = define({
     efficiency: range("Light that reaches the camera", [2, 100, 1], 60, { text: (v) => `${Math.round(v)}%` }),
     gain: range("How hard it is steered", [0.05, 1.5, 0.05], 0.35, { text: (v) => `$${v.toFixed(2)}\\,\\omega$`, off: (p) => p.steer === "off" }),
     show: choice("Show", [["all", "Wave, camera and estimate"], ["wave", "The wave alone"]], "all"),
-    slosh: range("How far off the middle it starts", [0, 4, 0.1], 2.8, { advanced: true, text: (v) => `${v.toFixed(1)} x₀` }),
+    slosh: range("How far off the middle it starts", [0, 4, 0.1], 2.8, { of: "length", advanced: true, text: (v) => `${v.toFixed(1)} x₀` }),
     breath: range("How swollen it starts", [-40, 40, 5], -25, { advanced: true, text: (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}%` }),
     atoms: range("Atoms", [200, 100000, 100], 2000, { advanced: true, whole: true, log: true, text: count, note: "More atoms make a clearer picture for the same light on each." }),
     push: range("How hard the atoms push each other, $gN$", [0, 80, 2], 40, { advanced: true, text: (v) => `$${v}\\,\\hbar\\omega\\cdot x_0$` }),
-    blur: range("The finest detail in the light", [0.25, 0.8, 0.05], 0.35, { advanced: true, text: (v) => `${v.toFixed(2)} x₀`, note: "Finer pictures kick each atom harder." }),
+    blur: range("The finest detail in the light", [0.25, 0.8, 0.05], 0.35, { of: "length", advanced: true, text: (v) => `${v.toFixed(2)} x₀`, note: "Finer pictures kick each atom harder." }),
     shake: range("The trap shakes", [0, 0.3, 0.01], 0.05, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "no") }),
     wait: range("Turns before the steering starts", [0, 10, 1], 3, { advanced: true, whole: true, when: (p) => p.steer !== "off" }),
   },
@@ -15822,7 +15937,8 @@ const it_ = define({
     "Too much light": { steer: "both", light: 1 },
     "Tilting only": { steer: "tilt", light: 0.01 },
   },
-  clock: { unit: "turns of the trap", end: 20, rest: 2, step: 0.25, pace: () => 1 / 3.4 },
+  units: { ...CLOUD, also: ["energy", "force"] },
+  clock: { unit: "turns of the trap", real: { unit: "turns of the trap", of: "turn", per: () => 1 }, end: 20, rest: 2, step: 0.25, pace: () => 1 / 3.4 },
   still: 4.6,
   simulate: (params, more) => new Calming(params, more),
   readings: ({ over, slosh, breath, ripples, X, guess, count: n, tilt, squeeze }) => ({ energy: over, slosh, breath, ripples, X, guess: guess.X, tilt, squeeze, pictures: n }),
@@ -15854,20 +15970,22 @@ const it_ = define({
     STORY,
     "The river is the condensate's wave: its place in the trap goes across, and earlier times lie farther back. Colour is phase. Where the condensate moves, the stripes slant, and once it is calm they lie straight across.",
   ],
-  tell: (frame, params) => {
+  tell: (frame, params, say) => {
+    const energyOf = (v) => say(v, "energy", `$${quanta(v)}\\,\\hbar\\omega$`);
+    const placeOf = (v) => say(v, "length", `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)} x₀`);
     const { over, slosh, breath, ripples, guess, X, steering, grain, known } = frame;
     return {
       story: story(frame, params),
-      figure: [quanta(over), "$\\hbar\\omega$ above rest, for each atom"],
+      figure: [energyOf(over), "above rest, for each atom"],
       key: "Energy above rest over time, in layers. Strongest: the slosh. Middle: the breathing. Faintest: ripples, which this loop does not steer.",
       rows: [
-        ["In the slosh", `$${quanta(slosh)}\\,\\hbar\\omega$`],
-        ["In the breathing", `$${quanta(breath)}\\,\\hbar\\omega$`],
-        ["In ripples", `$${quanta(ripples)}\\,\\hbar\\omega$`],
-        ["Where the middle of it is", `${X < 0 ? "−" : ""}${Math.abs(X).toFixed(2)} x₀`],
-        ["Where the loop thinks it is", `${guess.X < 0 ? "−" : ""}${Math.abs(guess.X).toFixed(2)} ± ${known.toFixed(2)} x₀`],
+        ["In the slosh", energyOf(slosh)],
+        ["In the breathing", energyOf(breath)],
+        ["In ripples", energyOf(ripples)],
+        ["Where the middle of it is", placeOf(X)],
+        ["Where the loop thinks it is", `${placeOf(guess.X)}, give or take ${placeOf(known)}`],
         ["The camera's noise in one pixel", `${Math.round(100 * grain)}% of the peak`],
-        ["The trap now", steering ? `tilted by $${Math.abs(frame.tilt).toFixed(2)}\\,\\hbar\\omega/x_0$, ${frame.squeeze < 0 ? "loosened" : "squeezed"} by ${Math.round(100 * Math.abs(frame.squeeze))}%` : "left alone"],
+        ["The trap now", steering ? `tilted by ${say(Math.abs(frame.tilt), "force", `$${Math.abs(frame.tilt).toFixed(2)}\\,\\hbar\\omega/x_0$`)}, ${frame.squeeze < 0 ? "loosened" : "squeezed"} by ${Math.round(100 * Math.abs(frame.squeeze))}%` : "left alone"],
       ],
     };
   },
@@ -15923,7 +16041,7 @@ const { SERIF, percent, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { paint } = m_demos_kit_plain_js;
 const { CARPET, CarpetRun } = m_demos_parts_sim_js;
-const { UNITS } = m_demos_tunnelling_js;
+const { BOX } = m_demos_parts_units_js;
 
 const GAIN = 0.38;
 const FINE = 512; // pixels across the box; ψ is worked out at half as many places and is smooth between them
@@ -15941,17 +16059,18 @@ const it_ = define({
     start: choice("Start as", [["packet", "A packet"], ["flat", "A flat wave"]], "packet"),
     window: choice("Show", [[1, "All of $T$"], [0.5, "Half"], [0.125, "An eighth"]], 1),
     colour: choice("Colour by", [["phase", "Phase"], ["density", "Density only"]], "phase", { look: true }),
-    place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { text: (v) => v.toFixed(2), off: flat }),
-    width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { text: (v) => v.toFixed(3), off: flat }),
-    push: range("Push", [0, 20, 1], 0, { text: (v) => `$${Math.round(v)}\\,\\pi\\hbar/L$`, off: flat }),
+    place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { of: "length", text: (v) => v.toFixed(2), off: flat }),
+    width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { of: "length", text: (v) => v.toFixed(3), off: flat }),
+    push: range("Push", [0, 20, 1], 0, { of: "push", text: (v) => `$${Math.round(v)}\\,\\pi\\hbar/L$`, off: flat }),
     terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, whole: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
     bend: range("Bend of the energies away from $n^2$", [0, 100, 0.5], 0, {
       advanced: true, text: (v) => (v ? `${v.toFixed(1)} millionths` : "none"), note: "Energies then go as $n^2$ × (1 − this × $n^2$), as they do in a crystal, or for a particle fast enough to feel relativity. The levels fall out of step, and the packet never comes back whole at $T$.",
     }),
   },
-  clock: { unit: "T, the revival period", real: { unit: "T", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
+  units: BOX,
+  clock: { unit: "T, the revival period", real: { unit: "$T$", of: "revival", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
   still: (p) => p.window / 4,
-  scrub: { step: 0.0005, text: (t) => `${t.toFixed(3)} $T$` },
+  scrub: { step: 0.0005, text: (t, _, say) => say(t, "revival", `${t.toFixed(3)} $T$`) },
   simulate: (params) => new CarpetRun(params),
   readings: ({ back, levels }) => ({ back, levels }),
   pictures: { stage: canvas(draw, {
@@ -15968,7 +16087,7 @@ const it_ = define({
   ],
   tell: ({ back, levels }) => ({ figure: [percent(back), "overlap with the start"], rows: [["Energy levels in the sum", String(levels)]] }),
   notes: [
-    UNITS,
+    ["Units", "Lengths are shares of the box's width $L$, and times are shares of the revival period $T = 4mL^2/\\pi\\hbar$. The picture shows it for any particle in any box."],
     ["Method", "A sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded."],
   ],
 });
@@ -16647,12 +16766,15 @@ const { lowestOf, percent, polyline, signed } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
 const { MOST, PlaneMap, levelsAt, oscillator, superpose } = m_demos_parts_phase_space_js;
 const { CAT, CatState } = m_demos_parts_sim_js;
+const { TRAP } = m_demos_parts_units_js;
 const { ring } = m_demos_tunnelling_js;
 
 const RELIEF = 4.2;
-const turns = (v) => (v === Infinity ? "never" : `${v < 10 ? v.toFixed(2) : Math.round(v)} turns`);
+const turns = (v) => `${v < 10 ? v.toFixed(2) : Math.round(v)} turns`;
 const spread = ["cat", "coherent", "compass"]; // the states that are made of coherent ones
 const counted = ["fock", "star"];
+/** How far apart the places are, or the one from the middle, in x₀. */
+const apart = (v, p) => (p?.state === "coherent" ? 1 : 2) * Math.SQRT2 * v;
 /** Which settings of a rate count for each choice of what disturbs it. */
 const ACTIVE = { one: ["loss"], warm: ["loss", "warmth"], two: ["pairs"], three: ["triples"], phase: ["jitter"], mix: ["loss", "warmth", "pairs", "triples", "jitter"] };
 const acts = (name) => (p) => ACTIVE[p.decay].includes(name);
@@ -16800,7 +16922,7 @@ const it_ = define({
   params: {
     state: choice("Start as", [["cat", "Cat state"], ["coherent", "Coherent"], ["squeezed", "Squeezed vacuum"], ["fock", "Fock state"], ["star", "$|0\\rangle + |n\\rangle$"], ["compass", "Compass state"]], "cat"),
     alpha: range((p) => (p.state === "coherent" ? "Distance from the middle" : "Distance between the two places"), [0.8, 3, 0.1], 2.4, {
-      text: (v, p) => `${((p?.state === "coherent" ? 1 : 2) * Math.SQRT2 * v).toFixed(1)} x₀`, when: (p) => spread.includes(p.state),
+      of: "length", is: apart, text: (v, p) => `${apart(v, p).toFixed(1)} x₀`, when: (p) => spread.includes(p.state),
     }),
     squeeze: range("Squeezed by", [0, 10, 0.5], 6, { text: (v) => `${v.toFixed(1)} dB`, when: (p) => p.state === "squeezed" }),
     quanta: range("Quanta, $n$", [0, 12, 1], 3, { text: (v, p) => String(p?.state === "star" ? Math.max(v, 1) : v), when: (p) => counted.includes(p.state) }),
@@ -16814,9 +16936,10 @@ const it_ = define({
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
     detail: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, whole: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
   },
-  clock: { unit: "turns", end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
+  units: TRAP,
+  clock: { unit: "turns", real: { unit: "turns", of: "turn", per: () => 1 }, end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
   still: 0.12,
-  scrub: { step: 0.005, text: (t) => `${t.toFixed(2)} turns` },
+  scrub: { step: 0.005, text: (t, _, say) => say(t, "turn", `${t.toFixed(2)} turns`) },
   simulate: (params) => new Fading(params),
   readings: ({ coherence, energy, lowest, purity, quanta = null, parity = null, below = null }) => ({ coherence, energy, lowest, purity, quanta, parity, below }),
   pictures: {
@@ -16855,19 +16978,20 @@ const it_ = define({
     "The Wigner function is the nearest thing to a map of position and momentum together. It can dip below zero, which no ordinary probability can do, and where it does the state is a quantum one without doubt.",
     STORY,
   ],
-  tell: (frame, params) => {
+  tell: (frame, params, say) => {
     const { coherence, energy, lowest, halves, purity: pureness, quanta, parity, below } = frame;
     const lowestRow = ["Lowest point, where −1 is the limit", lowestOf(lowest)];
     const story = `${STATES[params.state]} ${FADES[params.decay](params)}`;
     if (coherence !== null) {
+      const last = (v) => (v === Infinity ? "never" : say(v, "turn", turns(v)));
       return {
         story,
         figure: [percent(coherence), "of the interference left"],
         key: "Where the oscillator would be found now: the map added up along $p$. It shows fringes each time the two hills line up.",
         rows: [
           ["Energy above the ground state left", percent(energy)],
-          ["Half the interference is gone in", halves ? turns(halves.interference) : "never, with no loss"],
-          ["Half the energy is gone in", halves ? turns(halves.energy) : "never, with no loss"],
+          ["Half the interference is gone in", halves ? last(halves.interference) : "never, with no loss"],
+          ["Half the energy is gone in", halves ? last(halves.energy) : "never, with no loss"],
           lowestRow,
         ],
       };
@@ -17021,6 +17145,7 @@ const { inTurn } = m_demos_kit_effects_js;
 const { lay, table: drawTable } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { Table, count, soft, toSegment } = m_demos_parts_table_js;
+const { ANY } = m_demos_parts_units_js;
 
 const SANDBOX = { n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, fastest: 5, pull: 0.45, still: 0.6, look: 1.3, blur: 0.6, undo: 40 };
 const HARD = 40; // walls nothing here gets over
@@ -17304,14 +17429,15 @@ const it_ = define({
   params: {
     tool: choice("What a press on the table does", TOOLS, "throw", { look: true }),
     scene: choice("Start from", Object.entries(SCENES).map(([name, { words }]) => [name, words]), "pinball"),
-    strength: range("Height of a hill, depth of a hollow", [1, 40, 0.5], 12, { text: one }),
-    brush: range("Brush", [0.6, 5, 0.1], 1.4, { text: one }),
-    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { text: one }),
+    strength: range("Height of a hill, depth of a hollow", [1, 40, 0.5], 12, { of: "energy", text: one }),
+    brush: range("Brush", [0.6, 5, 0.1], 1.4, { of: "length", text: one }),
+    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { of: "length", text: one }),
     join: choice("Another throw", [["add", "Joins the wave"], ["replace", "Starts over"]], "add"),
-    edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
-    slope: range("Slope of the table", [-1, 1, 0.05], 0, { advanced: true, text: (v) => (v ? `${Math.abs(v).toFixed(2)} down to the ${v > 0 ? "right" : "left"}` : "level"), note: "A steady push along the table, as gravity gives on a tilted one. A wave thrown up the slope comes back down. It doesn't show in the picture." }),
+    edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { of: "length", advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
+    slope: range("Slope of the table", [-1, 1, 0.05], 0, { of: "force", advanced: true, text: (v) => (v ? `${Math.abs(v).toFixed(2)} down to the ${v > 0 ? "right" : "left"}` : "level"), note: "A steady push along the table, as gravity gives on a tilted one. A wave thrown up the slope comes back down. Above zero it goes down to the right. It doesn't show in the picture." }),
   },
-  clock: { unit: "$\\hbar/E$", step: 0.25, most: 0.12, pace: () => 2.6 },
+  units: ANY,
+  clock: { unit: "$\\hbar/E$", real: { unit: "$\\hbar/E$", of: "time", per: () => 1 }, step: 0.25, most: 0.12, pace: () => 2.6 },
   still: 5,
   heavy: true,
   simulate: (params, { random }) => new SandboxRun(params, { random }),
@@ -17346,7 +17472,7 @@ const it_ = define({
     "Drag on the table to throw a wave: press where it starts, pull the way it should go, and let go. The longer the pull, the faster. Pick Hill or Hollow to paint what stands in its way, even while it moves.",
     STORY,
   ],
-  tell: ({ on, waves, event, energy }, { strength, tool }) => ({
+  tell: ({ on, waves, event, energy }, { strength, tool }, say) => ({
     story: {
       start: "There is one particle on this table, and the wave is all the places where it might be.",
       thrown: "One particle, thrown once. It goes round both sides of whatever you put in its way.",
@@ -17360,8 +17486,8 @@ const it_ = define({
     figure: [waves ? percent(on) : "–", "chance that it is still on the table"],
     bar: { value: on, mark: null },
     rows: [
-      ["Energy of the last throw", one(energy)],
-      ["Hills you paint", tool === "erase" ? "flattened" : `${one(strength)}, ${energy < strength ? "higher than it can climb" : "low enough to climb"}`],
+      ["Energy of the last throw", say(energy, "energy")],
+      ["Hills you paint", tool === "erase" ? "flattened" : `${say(strength, "energy")}, ${energy < strength ? "higher than it can climb" : "low enough to climb"}`],
       ["Left over the edges", waves ? percent(1 - on) : "–"],
     ],
   }),
@@ -23747,6 +23873,7 @@ const { disc, polyline, signed } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
 const { qm } = m_demos_kit_qm_js;
 const { PlaneMap, oscillator, superpose } = m_demos_parts_phase_space_js;
+const { TRAP } = m_demos_parts_units_js;
 const { ring } = m_demos_tunnelling_js;
 
 /** Steps to a turn, in each of which the detector gives one number and the push stays as it is. */
@@ -23992,6 +24119,8 @@ function hill({ x, p, xx, pp, xp }, half, points) {
   return { grid: { x: at, y: at, dx: step, dy: step, nx: points, ny: points }, data };
 }
 
+/** The distance between two coherent states at ±α, in x₀. */
+const apart = (v) => 2 * Math.SQRT2 * v;
 const quanta = (v) => (v < 0.0995 ? v.toFixed(3) : v < 9.95 ? v.toFixed(2) : v.toFixed(1));
 const beginning = {
   warm: "At first all that is known is how warm it was, so the state is one low, wide hill.",
@@ -24028,7 +24157,7 @@ const it_ = define({
     below: choice("Under the picture", [["record", "The record"], ["best", "The best strength"]], "record", { look: true }),
     view: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
     warmth: range("Quanta at the start", [1, 20, 1], 7, { advanced: true, whole: true, when: (p) => p.start === "warm" }),
-    alpha: range("Distance between the two places", [1, 2.4, 0.1], 2.2, { advanced: true, text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀`, when: (p) => p.start === "cat" }),
+    alpha: range("Distance between the two places", [1, 2.4, 0.1], 2.2, { advanced: true, of: "length", is: apart, text: (v) => `${apart(v).toFixed(1)} x₀`, when: (p) => p.start === "cat" }),
     quanta: range("Quanta, $n$", [1, 10, 1], 5, { advanced: true, whole: true, when: (p) => p.start === "fock" }),
     wait: range("Turns before the steering starts", [0, 12, 1], 4, { advanced: true, whole: true, when: (p) => p.steer === "loop", note: "It has to be found before it can be steered." }),
     detail: choice("Points across the map", [80, 160, 240].map((n) => [n, String(n)]), 160, { advanced: true, whole: true, note: "Only the picture depends on it." }),
@@ -24042,7 +24171,8 @@ const it_ = define({
     { label: "Hold: push left", hold: ["push", -1], release: ["push", 0], when: (p) => p.steer === "hand" },
     { label: "Hold: push right", hold: ["push", 1], release: ["push", 0], when: (p) => p.steer === "hand" },
   ],
-  clock: { unit: "turns", step: 0.125, pace: () => 1 / 3.2, most: 0.25, hold: true },
+  units: { ...TRAP, also: ["energy"] },
+  clock: { unit: "turns", real: { unit: "turns", of: "turn", per: () => 1 }, step: 0.125, pace: () => 1 / 3.2, most: 0.25, hold: true },
   still: 5.4,
   simulate: (params, more) => new Watching(params, more),
   readings: ({ energy, settles, floor, best, where, pure, lowest, force, count }) => ({ energy, settles, floor, best, where, purity: pure, lowest, force, count }),
@@ -24078,20 +24208,21 @@ const it_ = define({
     STORY,
     "Nobody can look for free. More light says more about where the atom is, and kicks it more. Too little loses it, too much heats it, so there is a best strength. Turn the first slider to find it.",
   ],
-  tell: (frame, params) => {
+  tell: (frame, params, say) => {
+    const energyOf = (v, digits = 2) => say(v, "energy", `$${v.toFixed(digits)}\\,\\hbar\\omega$`);
     const { energy, settles, best: at, floor, where, pure, lowest, count, noise } = frame;
     const near = Math.abs(Math.log(params.strength / at)) < 0.2;
     return {
       story: story(frame, params, count < 0.6 * STEPS),
-      figure: [energy.toFixed(energy < 9.95 ? 2 : 1), "$\\hbar\\omega$ of energy. The least there is is $\\tfrac12$"],
+      figure: [energyOf(energy, energy < 9.95 ? 2 : 1), `of energy. The least there is is ${say(0.5, "energy", "$\\tfrac12\\,\\hbar\\omega$")}`],
       key: params.below === "best"
         ? "Energy that steering settles at, against how hard the atom is watched, both on log scales. The dot is where you are. Dashed: if the push were as hard as it takes."
-        : `Dots: what the detector said, one number each 1/${STEPS} of a turn, off by ${noise.toFixed(1)} x₀. Line: where the atom is by all of them so far, with the band it is known to.`,
+        : `Dots: what the detector said, one number each 1/${STEPS} of a turn, off by ${say(noise, "length", `${noise.toFixed(1)} x₀`)}. Line: where the atom is by all of them so far, with the band it is known to.`,
       rows: [
-        ["Steered, it settles on average at", `$${settles.toFixed(2)}\\,\\hbar\\omega$`],
-        ["The best strength for that", near ? "about this one" : `${quanta(at)} quanta a turn, for $${settled(params, at).toFixed(2)}\\,\\hbar\\omega$`],
-        ["The least a harder push could reach", `$${floor.toFixed(2)}\\,\\hbar\\omega$`],
-        ["Its place is known to", `±${where.toFixed(2)} x₀`],
+        ["Steered, it settles on average at", energyOf(settles)],
+        ["The best strength for that", near ? "about this one" : `${quanta(at)} quanta a turn, for ${energyOf(settled(params, at))}`],
+        ["The least a harder push could reach", energyOf(floor)],
+        ["Its place is known to", `±${say(where, "length", `${where.toFixed(2)} x₀`)}`],
         ["Purity, $\\mathrm{Tr} \\rho^2$", pure.toFixed(2)],
         ["Lowest point of the map", lowest < -5e-3 ? signed(lowest, 2) : "nowhere negative"],
       ],
@@ -33864,6 +33995,7 @@ const { SANS, disc, percent, polyline, signed } = m_demos_kit_draw_js;
 const { axes } = m_demos_kit_axes_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { butterfly, edges, fraction } = m_demos_parts_harper_js;
+const { HOPPING } = m_demos_parts_units_js;
 
 const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math;
 
@@ -34443,7 +34575,8 @@ const it_ = define({
     "Circles in the bulk": { flux: 0.04, packet: "bulk", lattice: "clean", width: 2.5 },
     "Strong field in the bulk": { flux: 0.25, packet: "bulk", lattice: "clean", width: 2.5 },
   },
-  clock: { unit: "$\\hbar/J$", step: 0.6, most: 1.2, pace: () => 4 },
+  units: { ...HOPPING, also: ["energy", "speed"] },
+  clock: { unit: "$\\hbar/J$", real: { unit: "$\\hbar/J$", of: "time", per: () => 1 }, step: 0.6, most: 1.2, pace: () => 4 },
   simulate: (params) => new Hofstadter(params),
   readings: ({ norm, energy, edge, past, chern, speed, cut }) => ({ norm, energy, edge, past, chern, speed, cut }),
   again: { act: "restart", play: true },
@@ -34460,7 +34593,7 @@ const it_ = define({
     "The butterfly shows which energies a particle on the lattice can have at each flux. What is coloured is a gap: no state in the bulk has such an energy. The number in a gap is its Chern number. Its size says how many kinds of wave an edge can carry at such an energy, and its sign, shown by the colour, says which way they run.",
     "Press the butterfly to pick a flux and a gap. Press or drag on the lattice to cut sites out, or to put them back.",
   ],
-  tell: (f, p) => {
+  tell: (f, p, say) => {
     const size = abs(f.alpha);
     let story;
     if (p.packet === "bulk") {
@@ -34479,9 +34612,9 @@ const it_ = define({
       story,
       figure: [percent(f.edge), `of the particle is within ${NEAR} sites of an edge`],
       rows: [
-        ["Time", `$${f.t.toFixed(1)}\\,\\hbar/J$`],
-        ...(p.packet === "edge" ? [["Chern number of the gap", f.chern ? signed(f.chern, 0, "+") : "no wave of one gap here"], ["Speed along the edge", f.chern ? `${signed(f.speed, 2, "+")} $aJ/\\hbar$` : "—"]] : []),
-        ["Mean energy", `${signed(f.energy, 2)} $J$`],
+        ["Time", say(f.t, "time", `$${f.t.toFixed(1)}\\,\\hbar/J$`)],
+        ...(p.packet === "edge" ? [["Chern number of the gap", f.chern ? signed(f.chern, 0, "+") : "no wave of one gap here"], ["Speed along the edge", f.chern ? say(f.speed, "speed", `${signed(f.speed, 2, "+")} $aJ/\\hbar$`) : "—"]] : []),
+        ["Mean energy", say(f.energy, "energy", `${signed(f.energy, 2)} $J$`)],
         ...(notched ? [[`${f.way > 0 ? "Right" : "Left"} of the notch`, percent(f.past)]] : []),
         ["Sites cut out", String(f.cut)],
       ],
@@ -36349,6 +36482,7 @@ const { canvas } = m_demos_kit_pictures_js;
 const { Phases, prior } = m_demos_parts_bets_js;
 const { branch, pile, stretch, weigh, within } = m_demos_parts_branches_js;
 const { SlitWave } = m_demos_parts_slit_paths_js;
+const { ANY } = m_demos_parts_units_js;
 
 /** Half of the screen, how far the picture goes in front of the slits, and for how many dots there is room on it. */
 const SCREEN = { reach: 12, before: 2.6, room: 2500, bins: 48 };
@@ -36624,13 +36758,14 @@ const it_ = define({
     show: choice("Show", [["all", "All four"], ...VIEWS], "all", { look: true }),
     rate: choice("Particles in each pass", [["more", "One, then more and more"], ["1", "1"], ["10", "10"], ["100", "100"], ["1000", "1,000"]], "more"),
     open: choice("Slits open", [["both", "Both"], ["upper", "Upper"], ["lower", "Lower"]], "both"),
-    separation: range("Slit separation", [4, 10, 0.25], 7, { text: (v) => v.toFixed(2) }),
-    width: range("Slit width", [1, 3, 0.1], 1.4, { text: (v) => v.toFixed(1) }),
-    wave: range("Wavelength", [0.6, 1.6, 0.05], 1.1, { text: (v) => v.toFixed(2) }),
+    separation: range("Slit separation", [4, 10, 0.25], 7, { of: "length", text: (v) => v.toFixed(2) }),
+    width: range("Slit width", [1, 3, 0.1], 1.4, { of: "length", text: (v) => v.toFixed(1) }),
+    wave: range("Wavelength", [0.6, 1.6, 0.05], 1.1, { of: "length", text: (v) => v.toFixed(2) }),
     paths: range("Paths kept in the pilot wave", [0, 400, 10], 120, { advanced: true, whole: true, text: String, note: "Those of the first particles since the start. Each is worked out from the wave when its particle lands." }),
     branches: range("Branches drawn in many worlds", [CUTS.least, CUTS.most, 1], 9, { advanced: true, whole: true, look: true, text: String, note: "Into how many parts the picture cuts the screen. That is a choice for the eye: the theory gives every part its weight, but no number of worlds. See what it does to the branches counted one each." }),
     sure: range("How sure Bob is at first, in QBism", [0, 12, 0.5], 6, { advanced: true, text: (v) => v.toFixed(1), note: "That the middle is dark. At 0 Bob would have no more of an idea than Alice, and at 12 it takes some 40 dots until the two agree." }),
   },
+  units: ANY,
   clock: { unit: "passes", step: 0.05, pace: () => 0.22 },
   still: 9.45,
   simulate: (p, { random }) => new Stories(p, { random }),
@@ -36682,12 +36817,12 @@ const it_ = define({
     chart: canvas(chart, { label: "The dots counted along the screen, with the chance they are drawn from as a line" }),
   },
   words: [STORY, "Nothing measured here can tell the four apart. Each has |ψ|² for the dots, and gets there by its own road."],
-  tell: ({ hits, fringe, met, crossed, checked, bets, sums, tally }, { show, open, branches: n }) => ({
+  tell: ({ hits, fringe, met, crossed, checked, bets, sums, tally }, { show, open, branches: n }, say) => ({
     story: show === "qbism" && open !== "both" ? ALIKE : STORIES[show],
     figure: [count(hits), `${hits === 1 ? "dot" : "dots"}, the same in all four`],
     key: "Bars count the dots along the screen. The line is |ψ|², the chance that they are drawn from.",
     rows: [
-      ["Fringe spacing, $\\lambda L/d$", open === "both" ? fringe.toFixed(1) : "one slit, no fringes"],
+      ["Fringe spacing, $\\lambda L/d$", open === "both" ? say(fringe, "length") : "one slit, no fringes"],
       ["Pilot wave: paths that end on their dot", `${count(met)} of ${count(checked)}`],
       ...(open === "both" ? [["Pilot wave: paths that cross the middle", crossed ? String(crossed) : "none"]] : []),
       ...(show === "many-worlds" ? weighed(branch(weigh(sums, n), tally.subarray(from(n), from(n + 1)))) : []),
@@ -38028,6 +38163,7 @@ const { finer } = m_demos_kit_field_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { MOST, PlaneMap, SpinMap, oscillator, paint, spinState, superpose } = m_demos_parts_phase_space_js;
+const { COUPLING } = m_demos_parts_units_js;
 const { arrowOf } = m_demos_qubit_decoherence_js;
 
 const POINTS = 145; // across the light's map
@@ -38292,7 +38428,7 @@ const along = ({ light, atom, turn, detuning, photons }) => light === "coherent"
 const atomTells = (params) => (params.atom !== "both" || along(params) || (params.light === "fock" && params.quanta > 0) ? ""
   : ["fock", "thermal"].includes(params.light) ? " The atom starts in both its states at once, but the light has no phase to compare that with." : " The atom starts in both its states at once, so the phase between them counts too.");
 const lossTells = ({ leak, decay }) => (leak > 0 || decay > 0 ? ` ${leak > 0 && decay > 0 ? "Photons leak out of the box, and the atom sends some elsewhere" : leak > 0 ? "Photons leak out of the box" : "The atom sends some of its light out sideways"}. That takes the ripples of the light's map first, and in the end the atom is at rest and the box is dark.` : "");
-const rate = { text: (v) => `${v.toFixed(3)} $g$` };
+const rate = { of: "loss", text: (v) => `${v.toFixed(3)} $g$` };
 
 const it_ = define({
   name: "jaynes-cummings",
@@ -38310,7 +38446,7 @@ const it_ = define({
     phase: choice("Phase between them", [[0, "0°, even"], [90, "90°"], [180, "180°, odd"]], 0, { when: (p) => p.light === "cat" }),
     atom: choice("The atom starts", [["excited", "Excited"], ["ground", "At rest (ground)"], ["both", "In both at once"]], "excited"),
     turn: range("Phase of the atom against the light", [0, 360, 15], 0, { text: (v) => `${v}°`, when: (p) => p.atom === "both" }),
-    detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} $g$` }),
+    detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { of: "rate", text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} $g$` }),
     leak: range("Light leaks out, κ", [0, 0.5, 0.005], 0, rate),
     decay: range("The atom loses light sideways, γ", [0, 0.5, 0.005], 0, rate),
     span: range("Length of the run, against the usual one", [0.5, 2, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Usually it ends a little after the first revival, or at $20/g$ where there is none." }),
@@ -38321,12 +38457,13 @@ const it_ = define({
     "Collapse and revival": { light: "coherent", photons: 9, atom: "excited", detuning: 0, leak: 0, decay: 0 },
     "An atom that hardly swings": { light: "coherent", photons: 16, atom: "both", turn: 0, detuning: 0, leak: 0, decay: 0 },
   },
-  clock: { unit: "$1/g$", rest: 1.5, step: 0.1, pace: () => 1, most: 2 },
+  units: COUPLING,
+  clock: { unit: "$1/g$", real: { unit: "$1/g$", of: "time", per: () => 1 }, rest: 1.5, step: 0.1, pace: () => 1, most: 2 },
   still: (p) => { // half way to a revival, or a quarter of a swing in
     const back = revival(p);
     return back ? back / 2 : Math.PI / 2 / rabiOf(p.detuning)(p.light === "fock" ? p.quanta : 1);
   },
-  scrub: { step: 0.01, text: (t) => `gt = ${t.toFixed(2)}` },
+  scrub: { step: 0.01, text: (t, _, say) => say(t, "time", `$gt = ${t.toFixed(2)}$`) },
   simulate: (params) => new AtomAndLight(params),
   readings: ({ excited, photons, atomPurity, lightPurity, shared, lowest, below, arrow, back }) => ({
     excited, photons, atomPurity, lightPurity, entanglement: shared, lowest, below, x: arrow[0], y: arrow[1], z: arrow[2], revival: back,
@@ -38357,14 +38494,14 @@ const it_ = define({
     "A box of mirrors holds one atom and one colour of light. The two can only pass a quantum back and forth, and the more photons there are, the faster they do it.",
     STORY,
   ],
-  tell: ({ excited, photons, atomPurity, lightPurity, shared, lowest, below, back }, params) => ({
+  tell: ({ excited, photons, atomPurity, lightPurity, shared, lowest, below, back }, params, say) => ({
     story: LIGHTS[params.light](params) + atomTells(params) + lossTells(params),
     figure: [percent(excited), "chance that the atom is excited"],
     key: "How likely each number of photons is, from none up. Outlined: at the start.",
     rows: [
       ["One swing takes", params.light !== "fock" ? null : [params.atom !== "ground" && 0, params.atom !== "excited" && params.quanta > 0 && 1].filter((fewer) => fewer !== false)
-        .map((fewer) => `$${((2 * Math.PI) / rabiOf(params.detuning)(params.quanta - fewer)).toFixed(2)} / g$`).join(" and ") || null],
-      ["Back in step after about", back ? `$${back.toFixed(1)} / g$` : null],
+        .map((fewer) => (2 * Math.PI) / rabiOf(params.detuning)(params.quanta - fewer)).map((it) => say(it, "time", `$${it.toFixed(2)} / g$`)).join(" and ") || null],
+      ["Back in step after about", back ? say(back, "time", `$${back.toFixed(1)} / g$`) : null],
       ["Photons on average", photons.toFixed(2)],
       ["Entanglement of the two", shared === null ? null : `${Math.max(shared, 0).toFixed(3)} of 1 bit`],
       ["Purity of the atom alone, $\\mathrm{Tr} \\rho^2$", percent(atomPurity)],
@@ -57660,6 +57797,7 @@ const { canvas } = m_demos_kit_pictures_js;
 const { ETA, FINEST, HBARC, MOST, NEUTRAL_PION, PATCH, Pokes, RACE, Race, SHEET, expected, seenIn, speedOf, throwVacuum, vacuumOf, waveOf } = m_demos_parts_quantum_field_js;
 const { chart, draw, forget, lookAt } = m_demos_parts_field_view_js;
 const { IN_JS, InRust, OnCard, RADII } = m_demos_parts_field_work_js;
+const { NUCLEAR } = m_demos_parts_units_js;
 
 const { PI, abs, cos, exp, ceil, hypot, log10, max, min, round } = Math;
 const POKED = 24; // fm/c that a poke is watched, until a hand has made one
@@ -57773,26 +57911,26 @@ const massText = (v) => (v === 0 ? "none" : `${v} MeV/c²${NAMED.filter(([m]) =>
 const on = (...shows) => (p) => shows.includes(p.show);
 
 const STORIES = {
-  race(f, p) {
+  race(f, p, say) {
     const { speed, light, place } = f.race;
     const who = p.state === "particle" ? "The particle" : "The ripple";
     if (f.mass === 0) return `${who} has no mass, so it keeps level with light all the way. Every wave in it travels at exactly $c$, short or long, so it also keeps its shape.`;
-    if (speed > 0.995) return `Nearly level with light: after ${RACE.end} fm it will be ${(RACE.end * (1 - speed)).toPrecision(2)} fm behind. Take the last of the mass away and there is nothing left between them.`;
+    if (speed > 0.995) return `Nearly level with light: after ${say(RACE.end, "length", `${RACE.end} fm`)} it will be ${say(RACE.end * (1 - speed), "length", `${(RACE.end * (1 - speed)).toPrecision(2)} fm`)} behind. Take the last of the mass away and there is nothing left between them.`;
     return `${who} is ${light - place < 0.05 ? "about to fall" : "falling"} behind the flash of light. Slide the mass down to zero and watch its trail swing over onto light's.`;
   },
   poke: (f) => (f.mass === 0 ? "Without a mass the front of the ripple runs with the ring, which is light. Press anywhere on the sheet to poke it."
     : `The front still runs with the ring, which is light, but it is faint: with a mass most of the ripple lags behind and goes on swinging where you poked. Press anywhere on the sheet to poke it.`),
-  modes(f, p) {
+  modes(f, p, say) {
     const { n, energy, momentum } = f.wave;
     const many = p.quanta === 1 ? "one particle" : p.quanta ? `${p.quanta} particles` : "no particles";
     if (f.wave.omega === 0) return "Without a mass nothing pulls the whole line back. This wave is no oscillator: it has no rungs, so no particles, and no lowest state either. Light has none at rest.";
     if (p.quanta === 0) return "No particles, on the lowest rung. The wave still has half a rung of energy, and the haze shows where each ball might be found: never quite at rest.";
-    const cost = n === 0 ? `Each rung is a particle at rest and costs its $mc^2$, ${mev(energy)}.`
-      : `Each rung is one more particle with a momentum of ${round(momentum)} MeV/c, and costs ${mev(energy)}.`;
+    const cost = n === 0 ? `Each rung is a particle at rest and costs its $mc^2$, ${say(energy, "energy", mev(energy))}.`
+      : `Each rung is one more particle with a momentum of ${say(momentum, "momentum", `${round(momentum)} MeV/c`)}, and costs ${say(energy, "energy", mev(energy))}.`;
     return p.state === "ripple" ? `A ripple: the line swings, and holds ${many} on average but no exact number. ${cost}` : `Exactly ${many}. The balls stay put on average, and only the haze of where they might be has changed. ${cost}`;
   },
-  vacuum: (f) => (f.mass === 0 ? "There is no particle here, and the field is not zero all the same. Without a mass even places far apart jitter partly together."
-    : `There is no particle here, and the field is not zero all the same. Places closer than about ${(HBARC / f.mass).toPrecision(2)} fm jitter together. More mass makes that shorter.`),
+  vacuum: (f, p, say) => (f.mass === 0 ? "There is no particle here, and the field is not zero all the same. Without a mass even places far apart jitter partly together."
+    : `There is no particle here, and the field is not zero all the same. Places closer than about ${say(HBARC / f.mass, "length", `${(HBARC / f.mass).toPrecision(2)} fm`)} jitter together. More mass makes that shorter.`),
 };
 
 const it_ = define({
@@ -57804,15 +57942,15 @@ const it_ = define({
   thumb: { from: 0, to: RACE.end, params: { mass: 180 }, seconds: 7, hold: 0.8, width: 620 },
   params: {
     show: choice("Show", [["race", "Race light"], ["poke", "Poke it"], ["modes", "Particles"], ["vacuum", "Empty space"]], "race"),
-    mass: range("Mass", [0, 600, 1], 250, { text: massText }),
+    mass: range("Mass", [0, 600, 1], 250, { of: "mass", text: massText }),
     state: choice("The field holds", [["ripple", "a ripple"], ["particle", "an exact number of particles"]], "ripple", { when: on("race", "modes") }),
-    momentum: range("Momentum", [150, 600, 10], 250, { text: (v) => `${v} MeV/c`, when: on("race") }),
+    momentum: range("Momentum", [150, 600, 10], 250, { of: "momentum", text: (v) => `${v} MeV/c`, when: on("race") }),
     number: range("Waves along the line", [0, 8, 1], 2, { whole: true, when: on("modes") }),
     quanta: range("Particles", [0, MOST, 1], 3, { whole: true, when: on("modes"), text: (v, p) => (p?.state === "ripple" ? `${v} on average` : String(v)) }),
     balls: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
     sheet: choice("Balls along each side of the sheet", [[37, "37"], [SHEET.lines, String(SHEET.lines)], [145, "145"], [289, "289"]], SHEET.lines, { whole: true, advanced: true, when: on("poke"), note: "Every one is worked out for every picture. More than 73 are for Rust or a graphics card. Without one to draw them, every second, fourth or eighth is shown." }),
-    packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
-    size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by $(1 - r^2/a^2)^3$ within this radius a, and not at all outside." }),
+    packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { of: "length", advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
+    size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { of: "length", advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by $(1 - r^2/a^2)^3$ within this radius a, and not at all outside." }),
   },
   presets: {
     "Take the mass away": { show: "race", mass: 0 },
@@ -57823,7 +57961,8 @@ const it_ = define({
   buttons: [
     { label: "Measure again", act: "again", main: true, when: (p) => p.show === "vacuum" },
   ],
-  clock: { unit: "fm/c", rest: 2, step: 1, pace: (p) => (p.show === "modes" ? 1.6 : p.show === "poke" ? 3.4 : 7.5), real: { unit: "ys", per: () => 3.33564 } },
+  units: { ...NUCLEAR, also: ["energy"] },
+  clock: { unit: "fm/c", rest: 2, step: 1, pace: (p) => (p.show === "modes" ? 1.6 : p.show === "poke" ? 3.4 : 7.5), real: { unit: "ys", of: "time", per: () => 3.33564 } },
   still: 40,
   backends: ["js", "rust", "webgpu"],
   easy: true,
@@ -57874,32 +58013,33 @@ const it_ = define({
     "A field has a value at every place. Picture a ball at each, joined to its neighbours by springs. The mass of the field's particles is a second spring, which ties every ball to its own place.",
     STORY,
   ],
-  tell(f, p) {
-    const story = STORIES[f.show](f, p);
+  tell(f, p, say) {
+    const fm = (v, digits) => say(v, "length", `${digits ? v.toPrecision(digits) : v.toFixed(1)} fm`);
+    const story = STORIES[f.show](f, p, say);
     if (f.show === "race") {
       const { speed, light, place, energy0 } = f.race;
       return {
         story,
         figure: [f.mass === 0 ? "$c$" : `${share(speed)} $c$`, "speed of the ripple"],
-        key: `Speed against mass, at a momentum of ${p.momentum} MeV/c. It reaches $c$ at no mass, and only there.`,
-        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "$c$" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
+        key: `Speed against mass, at a momentum of ${say(p.momentum, "momentum", `${p.momentum} MeV/c`)}. It reaches $c$ at no mass, and only there.`,
+        rows: [["Behind light now", f.mass === 0 ? "0" : fm(light - place, 3)], ["Energy of one particle", say(energy0, "energy", mev(energy0))], ["The crests run at", f.mass === 0 ? "$c$" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
       };
     }
-    if (f.show === "poke") return { story, figure: [f.fronts.length ? `${f.fronts.at(-1).r.toFixed(1)} fm` : "none", "where light has got to since the last poke"], key: "The ripple along a line from the middle of the last poke, drawn to its own height. Dashed: light." };
+    if (f.show === "poke") return { story, figure: [f.fronts.length ? fm(f.fronts.at(-1).r) : "none", "where light has got to since the last poke"], key: "The ripple along a line from the middle of the last poke, drawn to its own height. Dashed: light." };
     if (f.show === "modes") {
       const { n, energy, momentum, speed } = f.wave;
       return {
         story,
-        figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [mev(energy), "for each particle in this wave"],
+        figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [say(energy, "energy", mev(energy)), "for each particle in this wave"],
         key: "Energy of one particle against its momentum, with a dot for every wave that fits. The dashed line is light's.",
-        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "$c$" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
+        rows: [["Momentum", say(momentum, "momentum", `${round(momentum)} MeV/c`)], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "$c$" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
       };
     }
     return {
       story,
-      figure: [mev(f.energy), "of energy at rest in each square fm, with balls this far apart"],
+      figure: [say(f.energy, "energy", mev(f.energy)), "of energy at rest in each square fm, with balls this far apart"],
       key: "How much the field at two places has in common, against their distance. Line: the average over many measurements. Dots: this one.",
-      rows: [["Balls are apart by", `${f.step.toFixed(2)} fm`], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : `${(HBARC / f.mass).toPrecision(3)} fm`]],
+      rows: [["Balls are apart by", say(f.step, "length", `${f.step.toFixed(2)} fm`)], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : fm(HBARC / f.mass, 3)]],
     };
   },
   notes: [
@@ -73412,6 +73552,7 @@ const { Pump, berryIndex, minimumGap } = m_js_rice_mele_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
+const { HOPPING } = m_demos_parts_units_js;
 
 const { PI, abs, ceil, cos, floor, max, min, sin, sqrt } = Math;
 
@@ -73650,10 +73791,10 @@ const it_ = define({
   thumb: { params: { contrast: 0.55, stagger: 1, duration: 16 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
   params: {
     mission: choice("Assignment", MISSIONS.map((m, i) => [i, `${i + 1}  ${m.name}`]), 0, { whole: true, brings: (i) => MISSIONS[i].initial }),
-    contrast: slider("contrast", "Bond contrast δ", 0.01, { text: (v) => `${two(v)} $J$` }),
-    stagger: slider("stagger", "Onsite staggering Δ", 0.01, { text: (v) => `${two(v)} $J$` }),
-    bias: slider("bias", "Static offset $b$", 0.01, { text: (v) => `${signed(v, 2)} $J$`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
-    duration: slider("duration", "Time for a cycle", 0.5, { text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
+    contrast: slider("contrast", "Bond contrast δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
+    stagger: slider("stagger", "Onsite staggering Δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
+    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
+    duration: slider("duration", "Time for a cycle", 0.5, { of: "time", text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
     direction: choice("Way round the loop", [["forward", "Forward"], ["reverse", "Reverse"]], "forward"),
     limits: choice("Limits of the assignment", [["on", "Keep to them"], ["off", "Leave them"]], "on", { advanced: true, note: "Without them the settings have wider ranges and there is no deadline, but nothing is scored." }),
     cycles: range("Cycles", [1, 6, 1], 1, { advanced: true, whole: true, when: free, note: "How many times it goes round the loop." }),
@@ -73661,10 +73802,11 @@ const it_ = define({
     dt: choice("Time step, in $\\hbar/J$", [0.1, 0.05, 0.025, 0.0125].map((v) => [v, String(v)]), USUAL.dt, { advanced: true, whole: true, note: "A delivery counts with 0.025 or less." }),
   },
   shape: "tall",
-  clock: { unit: "$\\hbar/J$", step: 0.25, most: 5, rest: null, pace: (p, { end }) => end / (cyclesOf(p) === 1 ? 4.2 : 6.5) },
+  units: { ...HOPPING, also: ["rate"] },
+  clock: { unit: "$\\hbar/J$", real: { unit: "$\\hbar/J$", of: "time", per: () => 1 }, step: 0.25, most: 5, rest: null, pace: (p, { end }) => end / (cyclesOf(p) === 1 ? 4.2 : 6.5) },
   still: (p) => 0.6 * p.duration * cyclesOf(p),
   print: (p) => p.duration * cyclesOf(p),
-  scrub: { label: "Look back at", step: 0.05, text: (t) => `$${two(t)}\\,\\hbar/J$` },
+  scrub: { label: "Look back at", step: 0.05, text: (t, _, say) => say(t, "time", `$${two(t)}\\,\\hbar/J$`) },
   backends: ["js"], // its matrices are its own
   simulate: (p) => new Conveyor(p),
   again: { label: "Start again", act: "restart", play: true },
@@ -73679,7 +73821,7 @@ const it_ = define({
     STORY,
     "Each disc shows how much of the band is on that site. A thick line is an easy hop, and a higher site costs more energy.",
   ],
-  tell: (f, p) => {
+  tell: (f, p, say) => {
     const m = missionOf(p);
     const record = f.records[p.mission];
     return {
@@ -73689,11 +73831,11 @@ const it_ = define({
         ["To deliver", `${signed(m.target, 0, "+")}, within ${two(m.tolerance)}`],
         ["In the upper band", share(f.excitation)],
         ["Allowed there at the end", free(p) ? "no limit" : share(m.maxLoss)],
-        ["Time in all", free(p) ? `$${f.end.toFixed(1)}\\,\\hbar/J$` : `${f.end.toFixed(1)} of $${m.deadline}\\,\\hbar/J$`],
+        ["Time in all", `${say(f.end, "time", `$${f.end.toFixed(1)}\\,\\hbar/J$`)}${free(p) ? "" : `, at most ${say(m.deadline, "time", `$${m.deadline}\\,\\hbar/J$`)}`}`],
         ["Band index", f.index === null ? "none, as the gap closes" : whole(f.index)],
-        ["Smallest gap", `${f.gap.toFixed(3)} $J$`],
+        ["Smallest gap", say(f.gap, "energy", `${f.gap.toFixed(3)} $J$`)],
         ["On the A sites", share(f.subA)],
-        ["Current", `${signed(f.current, 3, "+")} $J/\\hbar$`],
+        ["Current", say(f.current, "rate", `${signed(f.current, 3, "+")} $J/\\hbar$`)],
         ["Best score", record === undefined ? "not delivered yet" : String(record)],
         ["Assignments done", `${Object.keys(f.records).length} of ${MISSIONS.length}`],
         ["Attempts", String(f.attempts)],
@@ -81965,7 +82107,7 @@ function numbers(view, parent) {
     input.addEventListener("pointerdown", () => view.hold(true));
     for (const end of ["pointerup", "pointercancel", "change"]) input.addEventListener(end, () => view.hold(false));
     time = () => {
-      const text = demo.scrub.text(view.t, view.params);
+      const text = demo.scrub.text(view.t, view.params, view.units.say);
       put(output, text);
       input.max = view.end;
       input.value = view.t;

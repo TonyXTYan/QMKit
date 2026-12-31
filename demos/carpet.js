@@ -6,7 +6,7 @@ import { SERIF, percent, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { paint } from "./kit/plain.js";
 import { CARPET, CarpetRun } from "./parts/sim.js";
-import { UNITS } from "./tunnelling.js";
+import { BOX } from "./parts/units.js";
 
 const GAIN = 0.38;
 const FINE = 512; // pixels across the box; ψ is worked out at half as many places and is smooth between them
@@ -24,17 +24,18 @@ export default define({
     start: choice("Start as", [["packet", "A packet"], ["flat", "A flat wave"]], "packet"),
     window: choice("Show", [[1, "All of $T$"], [0.5, "Half"], [0.125, "An eighth"]], 1),
     colour: choice("Colour by", [["phase", "Phase"], ["density", "Density only"]], "phase", { look: true }),
-    place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { text: (v) => v.toFixed(2), off: flat }),
-    width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { text: (v) => v.toFixed(3), off: flat }),
-    push: range("Push", [0, 20, 1], 0, { text: (v) => `$${Math.round(v)}\\,\\pi\\hbar/L$`, off: flat }),
+    place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { of: "length", text: (v) => v.toFixed(2), off: flat }),
+    width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { of: "length", text: (v) => v.toFixed(3), off: flat }),
+    push: range("Push", [0, 20, 1], 0, { of: "push", text: (v) => `$${Math.round(v)}\\,\\pi\\hbar/L$`, off: flat }),
     terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, whole: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
     bend: range("Bend of the energies away from $n^2$", [0, 100, 0.5], 0, {
       advanced: true, text: (v) => (v ? `${v.toFixed(1)} millionths` : "none"), note: "Energies then go as $n^2$ × (1 − this × $n^2$), as they do in a crystal, or for a particle fast enough to feel relativity. The levels fall out of step, and the packet never comes back whole at $T$.",
     }),
   },
-  clock: { unit: "T, the revival period", real: { unit: "T", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
+  units: BOX,
+  clock: { unit: "T, the revival period", real: { unit: "$T$", of: "revival", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
   still: (p) => p.window / 4,
-  scrub: { step: 0.0005, text: (t) => `${t.toFixed(3)} $T$` },
+  scrub: { step: 0.0005, text: (t, _, say) => say(t, "revival", `${t.toFixed(3)} $T$`) },
   simulate: (params) => new CarpetRun(params),
   readings: ({ back, levels }) => ({ back, levels }),
   pictures: { stage: canvas(draw, {
@@ -51,7 +52,7 @@ export default define({
   ],
   tell: ({ back, levels }) => ({ figure: [percent(back), "overlap with the start"], rows: [["Energy levels in the sum", String(levels)]] }),
   notes: [
-    UNITS,
+    ["Units", "Lengths are shares of the box's width $L$, and times are shares of the revival period $T = 4mL^2/\\pi\\hbar$. The picture shows it for any particle in any box."],
     ["Method", "A sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded."],
   ],
 });

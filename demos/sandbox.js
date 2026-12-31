@@ -6,6 +6,7 @@ import { inTurn } from "./kit/effects.js";
 import { lay, table as drawTable } from "./kit/field.js";
 import { canvas } from "./kit/pictures.js";
 import { Table, count, soft, toSegment } from "./parts/table.js";
+import { ANY } from "./parts/units.js";
 
 export const SANDBOX = { n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, fastest: 5, pull: 0.45, still: 0.6, look: 1.3, blur: 0.6, undo: 40 };
 const HARD = 40; // walls nothing here gets over
@@ -289,14 +290,15 @@ export default define({
   params: {
     tool: choice("What a press on the table does", TOOLS, "throw", { look: true }),
     scene: choice("Start from", Object.entries(SCENES).map(([name, { words }]) => [name, words]), "pinball"),
-    strength: range("Height of a hill, depth of a hollow", [1, 40, 0.5], 12, { text: one }),
-    brush: range("Brush", [0.6, 5, 0.1], 1.4, { text: one }),
-    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { text: one }),
+    strength: range("Height of a hill, depth of a hollow", [1, 40, 0.5], 12, { of: "energy", text: one }),
+    brush: range("Brush", [0.6, 5, 0.1], 1.4, { of: "length", text: one }),
+    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { of: "length", text: one }),
     join: choice("Another throw", [["add", "Joins the wave"], ["replace", "Starts over"]], "add"),
-    edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
-    slope: range("Slope of the table", [-1, 1, 0.05], 0, { advanced: true, text: (v) => (v ? `${Math.abs(v).toFixed(2)} down to the ${v > 0 ? "right" : "left"}` : "level"), note: "A steady push along the table, as gravity gives on a tilted one. A wave thrown up the slope comes back down. It doesn't show in the picture." }),
+    edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { of: "length", advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
+    slope: range("Slope of the table", [-1, 1, 0.05], 0, { of: "force", advanced: true, text: (v) => (v ? `${Math.abs(v).toFixed(2)} down to the ${v > 0 ? "right" : "left"}` : "level"), note: "A steady push along the table, as gravity gives on a tilted one. A wave thrown up the slope comes back down. Above zero it goes down to the right. It doesn't show in the picture." }),
   },
-  clock: { unit: "$\\hbar/E$", step: 0.25, most: 0.12, pace: () => 2.6 },
+  units: ANY,
+  clock: { unit: "$\\hbar/E$", real: { unit: "$\\hbar/E$", of: "time", per: () => 1 }, step: 0.25, most: 0.12, pace: () => 2.6 },
   still: 5,
   heavy: true,
   simulate: (params, { random }) => new SandboxRun(params, { random }),
@@ -331,7 +333,7 @@ export default define({
     "Drag on the table to throw a wave: press where it starts, pull the way it should go, and let go. The longer the pull, the faster. Pick Hill or Hollow to paint what stands in its way, even while it moves.",
     STORY,
   ],
-  tell: ({ on, waves, event, energy }, { strength, tool }) => ({
+  tell: ({ on, waves, event, energy }, { strength, tool }, say) => ({
     story: {
       start: "There is one particle on this table, and the wave is all the places where it might be.",
       thrown: "One particle, thrown once. It goes round both sides of whatever you put in its way.",
@@ -345,8 +347,8 @@ export default define({
     figure: [waves ? percent(on) : "–", "chance that it is still on the table"],
     bar: { value: on, mark: null },
     rows: [
-      ["Energy of the last throw", one(energy)],
-      ["Hills you paint", tool === "erase" ? "flattened" : `${one(strength)}, ${energy < strength ? "higher than it can climb" : "low enough to climb"}`],
+      ["Energy of the last throw", say(energy, "energy")],
+      ["Hills you paint", tool === "erase" ? "flattened" : `${say(strength, "energy")}, ${energy < strength ? "higher than it can climb" : "low enough to climb"}`],
       ["Left over the edges", waves ? percent(1 - on) : "–"],
     ],
   }),

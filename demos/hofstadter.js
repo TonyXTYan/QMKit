@@ -8,6 +8,7 @@ import { SANS, disc, percent, polyline, signed } from "./kit/draw.js";
 import { axes } from "./kit/axes.js";
 import { canvas } from "./kit/pictures.js";
 import { butterfly, edges, fraction } from "./parts/harper.js";
+import { HOPPING } from "./parts/units.js";
 
 const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math;
 
@@ -587,7 +588,8 @@ export default define({
     "Circles in the bulk": { flux: 0.04, packet: "bulk", lattice: "clean", width: 2.5 },
     "Strong field in the bulk": { flux: 0.25, packet: "bulk", lattice: "clean", width: 2.5 },
   },
-  clock: { unit: "$\\hbar/J$", step: 0.6, most: 1.2, pace: () => 4 },
+  units: { ...HOPPING, also: ["energy", "speed"] },
+  clock: { unit: "$\\hbar/J$", real: { unit: "$\\hbar/J$", of: "time", per: () => 1 }, step: 0.6, most: 1.2, pace: () => 4 },
   simulate: (params) => new Hofstadter(params),
   readings: ({ norm, energy, edge, past, chern, speed, cut }) => ({ norm, energy, edge, past, chern, speed, cut }),
   again: { act: "restart", play: true },
@@ -604,7 +606,7 @@ export default define({
     "The butterfly shows which energies a particle on the lattice can have at each flux. What is coloured is a gap: no state in the bulk has such an energy. The number in a gap is its Chern number. Its size says how many kinds of wave an edge can carry at such an energy, and its sign, shown by the colour, says which way they run.",
     "Press the butterfly to pick a flux and a gap. Press or drag on the lattice to cut sites out, or to put them back.",
   ],
-  tell: (f, p) => {
+  tell: (f, p, say) => {
     const size = abs(f.alpha);
     let story;
     if (p.packet === "bulk") {
@@ -623,9 +625,9 @@ export default define({
       story,
       figure: [percent(f.edge), `of the particle is within ${NEAR} sites of an edge`],
       rows: [
-        ["Time", `$${f.t.toFixed(1)}\\,\\hbar/J$`],
-        ...(p.packet === "edge" ? [["Chern number of the gap", f.chern ? signed(f.chern, 0, "+") : "no wave of one gap here"], ["Speed along the edge", f.chern ? `${signed(f.speed, 2, "+")} $aJ/\\hbar$` : "—"]] : []),
-        ["Mean energy", `${signed(f.energy, 2)} $J$`],
+        ["Time", say(f.t, "time", `$${f.t.toFixed(1)}\\,\\hbar/J$`)],
+        ...(p.packet === "edge" ? [["Chern number of the gap", f.chern ? signed(f.chern, 0, "+") : "no wave of one gap here"], ["Speed along the edge", f.chern ? say(f.speed, "speed", `${signed(f.speed, 2, "+")} $aJ/\\hbar$`) : "—"]] : []),
+        ["Mean energy", say(f.energy, "energy", `${signed(f.energy, 2)} $J$`)],
         ...(notched ? [[`${f.way > 0 ? "Right" : "Left"} of the notch`, percent(f.past)]] : []),
         ["Sites cut out", String(f.cut)],
       ],

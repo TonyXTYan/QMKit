@@ -8,6 +8,7 @@ import { canvas } from "./kit/pictures.js";
 import { Phases, prior } from "./parts/bets.js";
 import { branch, pile, stretch, weigh, within } from "./parts/branches.js";
 import { SlitWave } from "./parts/slit-paths.js";
+import { ANY } from "./parts/units.js";
 
 /** Half of the screen, how far the picture goes in front of the slits, and for how many dots there is room on it. */
 export const SCREEN = { reach: 12, before: 2.6, room: 2500, bins: 48 };
@@ -283,13 +284,14 @@ export default define({
     show: choice("Show", [["all", "All four"], ...VIEWS], "all", { look: true }),
     rate: choice("Particles in each pass", [["more", "One, then more and more"], ["1", "1"], ["10", "10"], ["100", "100"], ["1000", "1,000"]], "more"),
     open: choice("Slits open", [["both", "Both"], ["upper", "Upper"], ["lower", "Lower"]], "both"),
-    separation: range("Slit separation", [4, 10, 0.25], 7, { text: (v) => v.toFixed(2) }),
-    width: range("Slit width", [1, 3, 0.1], 1.4, { text: (v) => v.toFixed(1) }),
-    wave: range("Wavelength", [0.6, 1.6, 0.05], 1.1, { text: (v) => v.toFixed(2) }),
+    separation: range("Slit separation", [4, 10, 0.25], 7, { of: "length", text: (v) => v.toFixed(2) }),
+    width: range("Slit width", [1, 3, 0.1], 1.4, { of: "length", text: (v) => v.toFixed(1) }),
+    wave: range("Wavelength", [0.6, 1.6, 0.05], 1.1, { of: "length", text: (v) => v.toFixed(2) }),
     paths: range("Paths kept in the pilot wave", [0, 400, 10], 120, { advanced: true, whole: true, text: String, note: "Those of the first particles since the start. Each is worked out from the wave when its particle lands." }),
     branches: range("Branches drawn in many worlds", [CUTS.least, CUTS.most, 1], 9, { advanced: true, whole: true, look: true, text: String, note: "Into how many parts the picture cuts the screen. That is a choice for the eye: the theory gives every part its weight, but no number of worlds. See what it does to the branches counted one each." }),
     sure: range("How sure Bob is at first, in QBism", [0, 12, 0.5], 6, { advanced: true, text: (v) => v.toFixed(1), note: "That the middle is dark. At 0 Bob would have no more of an idea than Alice, and at 12 it takes some 40 dots until the two agree." }),
   },
+  units: ANY,
   clock: { unit: "passes", step: 0.05, pace: () => 0.22 },
   still: 9.45,
   simulate: (p, { random }) => new Stories(p, { random }),
@@ -341,12 +343,12 @@ export default define({
     chart: canvas(chart, { label: "The dots counted along the screen, with the chance they are drawn from as a line" }),
   },
   words: [STORY, "Nothing measured here can tell the four apart. Each has |ψ|² for the dots, and gets there by its own road."],
-  tell: ({ hits, fringe, met, crossed, checked, bets, sums, tally }, { show, open, branches: n }) => ({
+  tell: ({ hits, fringe, met, crossed, checked, bets, sums, tally }, { show, open, branches: n }, say) => ({
     story: show === "qbism" && open !== "both" ? ALIKE : STORIES[show],
     figure: [count(hits), `${hits === 1 ? "dot" : "dots"}, the same in all four`],
     key: "Bars count the dots along the screen. The line is |ψ|², the chance that they are drawn from.",
     rows: [
-      ["Fringe spacing, $\\lambda L/d$", open === "both" ? fringe.toFixed(1) : "one slit, no fringes"],
+      ["Fringe spacing, $\\lambda L/d$", open === "both" ? say(fringe, "length") : "one slit, no fringes"],
       ["Pilot wave: paths that end on their dot", `${count(met)} of ${count(checked)}`],
       ...(open === "both" ? [["Pilot wave: paths that cross the middle", crossed ? String(crossed) : "none"]] : []),
       ...(show === "many-worlds" ? weighed(branch(weigh(sums, n), tally.subarray(from(n), from(n + 1)))) : []),
