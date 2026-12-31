@@ -172,7 +172,7 @@ for every lab. The conventions are in `demos/kit/conventions.js`, with the facto
 | `rabi` | $\Omega$ in $H = \tfrac12\hbar\Omega\sigma_x$; $\Omega$ in $H = \hbar\Omega\sigma_x$ |
 
 A lab may count another way itself: `as: ["width", Math.SQRT1_2]` says that 1 of its own is $1/\sqrt2$ of the first choice. A figure in `tell(frame, params, say)` is `say.as("rabi", value)`, in a lab that names it in `conventions: ["rabi"]`. As with the units, only words
-change. A link names what it was made with, `conventions=width-fwhm`.
+change. A link names what it was made with, `conventions=width-fwhm`. `signature`, the sign that time has in the interval between two events, is for SRKit's labs, which take these files.
 
 One prefix serves all lengths of a lab, and one all energies, so that a wall and the wave that comes at it can be compared.
 
@@ -367,11 +367,12 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 | `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs, with `"page/#heading"` in the documentation as a third where that says more |
 | `units` | the units that its numbers can be shown in: one of those in `demos/parts/units.js`, such as `ANY` for a lab with $\hbar = m = 1$, `LATTICE` or `TRAP`, or as `demos/kit/units.js` explains. Each `range` that has a unit then says `of` which quantity it is, `"length"`, `"time"`, `"energy"` or another that its units have, `clock.real` too, and `tell(frame, params, say)` writes a figure as `say(value, "length", digits)`, or as `say(value, "length", text)` with a text for the lab's own units. A slider that moves something else, such as half of a distance, has `is(value, params)` for what it comes to. The `text` of a `range` stays the one in the lab's own units |
-| `calculation` | `[[words, settings, says], …]` for a lab whose exactness is a matter of work: a row of buttons, each of which stands for a few of its advanced settings. `says` is a sentence on what that costs and how far off it is, or a function of `view.using` for one that the device decides. `demos/parts/slits.js` has it |
+| `calculation` | `[[words, settings, says], …]` for a lab whose exactness is a matter of work: a row of buttons, each of which stands for a few of its advanced settings. `says` is a sentence on what that costs and how far off it is, or a function of `view.using` for one that the device decides. `demos/parts/slits.js` and `demos/tunnelling.js` have it |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. `chapters` puts some of the presets under a heading, as for a choice. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `byHand` | what a hand has made in the lab, such as a drawing, for "Save the setup": `of(frame, params)` gives it as plain data or null, `fits(data)` says whether data from a file is one, and `act` is what the simulation is told with it. `unlinked(params)` says in words why a link cannot hold it |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top. With many of them, `shelves`, `{ words: [value, …] }`, puts them in a few groups, of which one is open. Names and addresses stay as they are |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params, say)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for one that takes as much of a phone as it can, or `"desk"` for one with several pictures and its settings in `groups`. On the site they differ only in how much of a narrow screen the picture keeps while the settings scroll under it; run it in a worker |
+| `limit` | for the few labs that an old computer may be too weak for: how many milliseconds there may be between two new frames. Where they take longer, the lab stops, says so and offers to go on anyway |
 | `sound` | what is heard, and what it stands for: see below |
 | `tools(view, element)` | for a lab that is worked in: puts controls of its own, which settings and buttons cannot be, into an element under its settings. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
 

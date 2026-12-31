@@ -7447,13 +7447,14 @@ return { know, knows };
 
 // demos/kit/conventions.js
 const m_demos_kit_conventions_js = (() => {
-// What books write differently for one and the same thing: whether the width of a packet is its standard deviation or its full width at half height, and where the 2 of a Rabi frequency stands.
+// What books write differently for one and the same thing: whether the width of a packet is its standard deviation or its full width at half height, where the 2 of a Rabi frequency stands, and
+// which sign time has in the interval between two events.
 // Like units these change words alone. A setting that says `as: "width"` counts in the first convention of that name, or in another multiple of it: `as: ["width", Math.SQRT1_2]`, where 1 of the
 // lab's is 0.71 standard deviations. A figure in tell() asks `say.as("rabi", value)`, and `say.called("rabi")` for the
 // words that go with it. Every lab with such a number has a list to pick from, and what is picked holds for all of them.
 // The numbers are those of `conventions.convert` in the library, docs/units.md, and tests/js/conventions.test.mjs compares them.
 
-/** By name: `words` before the list, `convert`, the library's name of the quantity, and `options` as { words in the list, short behind a label, by: how many of it go into 1 of the first }. */
+/** By name: `words` before the list, `convert`, the library's name of the quantity if it has one, and `options` as { words in the list, short behind a label, by: how many of it go into 1 of the first }. */
 const CONVENTIONS = {
   width: {
     words: "A packet's width is", convert: "gaussian_width",
@@ -7469,6 +7470,13 @@ const CONVENTIONS = {
     options: {
       full: { words: "Full: the chance is sin²(Ωt/2)", short: "$H = \\frac{1}{2}\\hbar\\Omega\\sigma_x$", by: 1 },
       half: { words: "Half: the chance is sin²(Ωt)", short: "$H = \\hbar\\Omega\\sigma_x$", by: 0.5 },
+    },
+  },
+  signature: {
+    words: "In the interval", // for SRKit and GRKit
+    options: {
+      time: { words: "time has the plus: (+ − − −)", short: "$(c\\Delta t)^2 - (\\Delta x)^2$", by: 1 },
+      space: { words: "space has the plus: (− + + +)", short: "$-(c\\Delta t)^2 + (\\Delta x)^2$", by: -1 },
     },
   },
 };
@@ -7496,7 +7504,7 @@ const fromText = (text) => Object.fromEntries(String(text).split(/[+\s]+/).filte
 function checkedConventions(demo) {
   for (const name of [...(demo.conventions ?? []), ...Object.values(demo.params).map(nameOf).filter(Boolean)]) {
     if (Object.values(demo.params).some((p) => p.as && p.exact)) throw new TypeError(`lab ${demo.name}: a number that is typed stays in the lab's own convention`);
-    if (!Object.hasOwn(CONVENTIONS, name)) throw new TypeError(`lab ${demo.name}: there is no convention called "${name}". There are ${Object.keys(CONVENTIONS).join(" and ")}`);
+    if (!Object.hasOwn(CONVENTIONS, name)) throw new TypeError(`lab ${demo.name}: there is no convention called "${name}". There are ${Object.keys(CONVENTIONS).join(", ")}`);
   }
 }
 
@@ -14609,6 +14617,14 @@ const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y
 /** The outline of something round. */
 const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((2 * Math.PI * i) / n), y + r * Math.sin((2 * Math.PI * i) / n)]);
 
+/** What each way to work it out costs, and how far it is off in the share that gets through: against the closed form, for walls and dips at both ends of the settings. tests/js/demos/sim.test.mjs has some of them. */
+const calculation = [
+  ["Automatic", { grid: "auto", steps: 1 }, (using) => ({ fine: "In our tests the share that gets through is right to 1% of the wave, and mostly to a third of that.", finest: "This graphics card has time for the finest grid." }[using?.grid] ?? "In our tests the share that gets through is right to 1.6% of the wave with the hardest, which are thin high walls and deep dips, and to 0.5% with others.")],
+  ["Fastest", { grid: "coarse", steps: 1 }, "A sixteenth of the usual work. In our tests the share that gets through is off by up to 8% of the wave with thin high walls, and by 2% with others."],
+  ["Faster", { grid: "usual", steps: 2 }, "Half the usual work: the wave moves in longer steps. In our tests the share that gets through is off by up to 3% of the wave."],
+  ["Finer", { grid: "fine", steps: 2 }, "The share that gets through is right to 1% of the wave, and mostly to a third of that, for eight times the usual work. Without a graphics card the wave then moves slowly."],
+];
+
 const it_ = define({
   name: "tunnelling",
   title: "Tunnelling",
@@ -14630,6 +14646,7 @@ const it_ = define({
   units: ANY,
   still: 0.38,
   heavy: true,
+  calculation,
   simulate: (params, { gpu }) => new Pass(new Tunnelling({ ...params, gpu })),
   backends: ["js", "rust", "webgpu"],
   readings: ({ shares, expected }) => ({ ...shares, expected }),
@@ -14684,7 +14701,7 @@ const it_ = define({
     };
   },
   words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
-  notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", String.raw`It averages the exact transmission of a straight wall over the packet's spread of momentum. For one energy $E$ towards a wall of height $V > E$ and thickness $a$ that is $$T = \left(1 + \frac{V^2\sinh^2\kappa a}{4E(V - E)}\right)^{-1}, \quad \kappa = \sqrt{2(V - E)}.$$ The simulation agrees to about half a percentage point.`]],
+  notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", String.raw`It averages the exact transmission of a straight wall over the packet's spread of momentum. For one energy $E$ towards a wall of height $V > E$ and thickness $a$ that is $$T = \left(1 + \frac{V^2\sinh^2\kappa a}{4E(V - E)}\right)^{-1}, \quad \kappa = \sqrt{2(V - E)}.$$ The simulation agrees to half a percentage point, and to 1.6 with thin high walls and deep dips. A finer calculation halves that.`]],
 });
 return { default: it_, UNITS, METHOD, HEIGHT, box, slab, ring };
 })();
@@ -56769,6 +56786,7 @@ const it_ = define({
   clock: { unit: "ms", step: 0.5, most: 0.5, pace: (p, run) => (run?.fluid.n > 256 ? (run.card ? 2 : 0.9) : 3.4) },
   still: 12,
   heavy: true,
+  limit: 1000,
   backends: ["js", "rust", "webgpu"],
   simulate: (params, more) => new Stirred(params, more),
   readings: ({ energies, plus, minus, alike, number, changes, flows, deep }) => ({
@@ -80617,6 +80635,8 @@ class Load {
   #sum = 0;
   #votes = 0;
   sums = false;
+  gap = 0; // ms from one new frame to the next, as the last judgement found it
+  judged = 0; // how many there have been
   /** What came before says nothing about what comes now. */
   clear() {
     this.#votes = 0;
@@ -80636,6 +80656,8 @@ class Load {
     this.#sum += ms;
     if (this.#gaps.length < 3 || this.#sum < 800) return false;
     const [gap, share, turn] = [middle(this.#gaps), middle(this.#works) / middle(this.#gaps), middle(this.#turns.length ? this.#turns : [Infinity])];
+    this.gap = gap;
+    this.judged++;
     this.#begin();
     // On the page's own thread the sums hold up the drawing too. In a worker they don't, so frames that come in time there say that the drawing is quick.
     const now = gap > SLOW && (apart ? share > 0.5 && turn <= SLOW : share > 0.75);
@@ -80687,6 +80709,9 @@ const STYLE = `
 :where(.qmkit-sound svg) { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 :where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 ${PLAIN}; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
 :where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 ${PLAIN}; }
+:where(.qmkit-slow) { position: absolute; inset: 0; margin: auto; height: fit-content; width: min(340px, calc(100% - 24px)); box-sizing: border-box; padding: 14px 16px; font: 15px/1.45 ${PLAIN}; text-align: center; text-wrap: balance; color: var(--qmkit-ink); background: var(--qmkit-paper); border: 1px solid var(--qmkit-ink); border-radius: 6px; }
+:where(.qmkit-slow p) { margin: 0 0 10px; }
+:where(.qmkit-slow button) { min-height: 44px; padding: 0 16px; font: inherit; color: inherit; background: none; border: 1px solid; border-radius: 6px; cursor: pointer; }
 :where(.qmkit-picture, .qmkit-buttons, .qmkit-caption) [hidden], :where(.qmkit-notice)[hidden] { display: none; }`;
 
 const make = (tag, name, parent, text) => {
@@ -81002,6 +81027,8 @@ class View {
   #units;
   #load = new Load(); // whether the sums are what takes the time
   #news = null; // when the last frame of a run that plays came
+  #slow = 0; // judgements in a row in which a new frame took longer than the demo can do with, or Infinity once the reader has said to go on
+  #judged = 0; // the last judgement that #slow has counted
   #busiest = 0; // milliseconds since the last frame with something new in it
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
   constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, system, scale, as, ...look } = {}) {
@@ -81290,7 +81317,9 @@ class View {
     const [was, now] = [this.#news, performance.now()];
     this.#news = plays ? now : null;
     if (!plays || was === null || this.main.seen) return this.#load.clear(); // a film keeps the size that it began with
-    if (!this.#load.news(now - was, took, Boolean(this.#post.apart?.()))) return;
+    const changed = this.#load.news(now - was, took, Boolean(this.#post.apart?.()));
+    this.#tooSlow();
+    if (!changed) return;
     if (this.#load.sums && this.#pace && this.level !== START) { // no level helps, so it gets neither the plainest picture nor the dearest
       this.#known = { level: START };
       this.level = START;
@@ -81298,6 +81327,28 @@ class View {
       this.resize();
     }
     this.#tell("quality");
+  }
+  /** Stops a demo that this computer is too weak for, says so and offers to go on anyway. Only one that has a `limit`, and only with its buttons. */
+  #tooSlow() {
+    const { gap, judged } = this.#load, { limit } = this.demo;
+    if (!limit || !this.main.row || judged === this.#judged) return;
+    this.#judged = judged;
+    this.#slow = gap > limit ? this.#slow + 1 : Math.max(0, this.#slow - 1);
+    if (this.#slow !== 2) return;
+    this.#slow = Infinity; // it asks once
+    this.pause();
+    const { main } = this;
+    const box = make("div", "qmkit-slow", main.box);
+    box.setAttribute("role", "status");
+    make("p", "", box, `This computer is slow for this lab: a new moment of it takes about ${gap < 1950 ? (gap / 1000).toFixed(1) : Math.round(gap / 1000)} seconds. What it shows is still right.`);
+    const go = make("button", "", box, "Go on anyway");
+    go.type = "button";
+    go.addEventListener("click", () => this.play(), { signal: this.#gone.signal });
+    const off = this.on("play", () => {
+      if (!this.playing) return;
+      off();
+      box.remove();
+    });
   }
   /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
   get sound() {

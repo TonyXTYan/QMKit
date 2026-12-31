@@ -275,6 +275,38 @@ test("where the sums are the slow part, automatic leaves the picture alone, and 
   devicePixelRatio = 2;
 });
 
+test("a lab that a computer is too weak for stops, says so once, and goes on if the reader wants", async () => {
+  delete localStorage.kept["physics-kits-graphics"];
+  let work = 2400;
+  const demo = { ...deep(), limit: 1000 }, { simulate } = demo;
+  demo.simulate = (...its) => {
+    const sim = simulate.call(demo, ...its), { advance } = sim;
+    sim.advance = (by) => ((clock.now += work), advance.call(sim, by));
+    return sim;
+  };
+  const words = () => $("a").textContent;
+  const view = begin(demo);
+  await pass(20, 10);
+  assert.equal(view.playing, false);
+  assert.match(words(), /slow for this lab: a new moment of it takes about 2 seconds\. What it shows is still right\.Go on anyway/);
+  const t = view.t;
+  await pass(20, 10);
+  assert.equal(view.t, t, "it stands still until somebody says something");
+  $("a").querySelector(".qmkit-slow button").click();
+  await pass(30, 10);
+  assert.ok(view.playing && view.t > t);
+  assert.doesNotMatch(words(), /slow for this lab/, "and asks no second time");
+  view.destroy();
+  for (const [ms, more, options] of [[600, {}, {}], [2400, { limit: undefined }, {}], [2400, {}, { buttons: false }]]) {
+    work = ms;
+    const other = begin({ ...demo, ...more }, options);
+    await pass(30, 10);
+    assert.ok(other.playing, JSON.stringify([ms, more, options]));
+    assert.doesNotMatch(words(), /slow for this lab/);
+    other.destroy();
+  }
+});
+
 test("a page that was hidden says nothing by it, and a visible one with a frame every 1.2 seconds does", async () => {
   delete localStorage.kept["physics-kits-graphics"];
   const view = begin();

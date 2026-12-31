@@ -27,7 +27,9 @@ const open = (demo, options = {}) => { parse('<body><div id="lab"></div><div id=
 
 test("each factor is the library's own", () => {
   const names = { rabi: { full: "full", half: "half" }, width: { sigma: "sigma", fwhm: "fwhm", waist: "waist", amplitude: "amplitude" } };
-  for (const [name, { convert, options }] of Object.entries(CONVENTIONS)) {
+  const { signature, ...known } = CONVENTIONS; // the library has no spacetime: it is for SRKit's labs, which take this file
+  assert.deepEqual([signature.convert, ...Object.values(signature.options).map(({ by }) => by)], [undefined, 1, -1]);
+  for (const [name, { convert, options }] of Object.entries(known)) {
     assert.deepEqual(Object.keys(options), Object.keys(names[name]));
     for (const [id, { by }] of Object.entries(options)) near(by, qm.conventions.convert(1, convert, names[name][first(name)], id));
   }

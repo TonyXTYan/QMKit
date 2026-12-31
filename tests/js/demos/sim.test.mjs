@@ -26,6 +26,15 @@ for (const params of [{}, { height: 9, angle: 25 }, { energy: 9, height: 6, size
   });
 }
 
+test("each way to work the wall out is as far off as the lab says, with the wall that is hardest for it", { concurrency: true }, () => {
+  const off = (params) => { const s = finish(new Tunnelling(params)); return Math.abs(s.shares().beyond - s.expected); };
+  const [thin, twice] = [{ size: 0.2, height: 16, energy: 7, sigma: 3 }, { shape: "double", height: 12, size: 0.3 }];
+  for (const [how, most, params] of [[{ grid: "coarse", steps: 1 }, 0.08, twice], [{ grid: "coarse", steps: 1 }, 0.02, {}], [{ grid: "usual", steps: 2 }, 0.03, thin], [{ grid: "usual", steps: 1 }, 0.016, thin]]) {
+    const found = off({ ...params, ...how });
+    assert.ok(found < most && found > most / 3, `${JSON.stringify({ ...params, ...how })}: ${found} of the wave, and the lab says ${most}`);
+  }
+});
+
 test("the closed form for two walls finds resonances far narrower than its steps", () => {
   // The exact shares, from a sum over a million wave numbers. 1200 of them, evenly spaced, gave 0.0076 for the first.
   for (const [params, share] of [[{ energy: 9, height: 16, size: 1, gap: 5, sigma: 1 }, 0.0026154], [{ energy: 2.92, height: 9, size: 0.8, gap: 3, sigma: 1.5 }, 0.0081839]]) assert.ok(Math.abs(new Tunnelling({ shape: "double", ...params }).expected - share) < 3e-5, JSON.stringify(params));
