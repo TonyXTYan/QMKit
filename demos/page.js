@@ -3,7 +3,7 @@
 
 import { movable, style } from "./apart.js";
 import { asLink } from "./kit/advanced.js";
-import { WHEEL } from "./kit/colour.js";
+import { turnTo } from "./kit/colour.js";
 import { read } from "./kit/given.js";
 import { keep, remembered } from "./kit/graphics.js";
 import { mount } from "./kit/mount.js";
@@ -68,14 +68,10 @@ export function place(demo, section) {
     view = mount(stage, demo, { ...options, ...chosenUnits(demo) });
   }
   for (const its of ["qmkit-theme", "physics-kits-contrast"]) addEventListener(its, () => (view.theme = style())); // the menu in the row of demos: tools/look.mjs
-  // The colours of a phase are settled when the page loads, so another wheel loads it again, with the lab as it is now. What no address can hold stays, and the wheel turns at the next visit.
-  const why = () => (demo.unlinked?.(view.params) ? "What you made here would be lost, so the colours change when you next open a lab." : "");
-  globalThis.labWheel = { why };
+  globalThis.labWheel = true; // the menu then has a choice of two wheels of phases
   addEventListener("physics-kits-wheel", ({ detail }) => {
-    if (detail === WHEEL || why()) return;
-    const link = asLink(view);
-    history.replaceState(history.state, "", `${location.pathname}${link && `?${link}`}${location.hash}`);
-    location.reload();
+    turnTo(detail);
+    view.theme = style(); // which draws every picture once more
   });
   keep("QMKit", view);
   keepUnits(view);

@@ -74,8 +74,8 @@ event `physics-kits-contrast`, whose `detail` is true or false.
 
 ## Phases that the colour-blind can read
 
-A lab whose colours are phases gives the page `window.labWheel`, and the menu then has a row Phase: Usual, or Colour-blind safe. `dressed()` keeps the choice for every page of every kit as `data-wheel` on `<html>`,
-"usual" or "safe", and sends `physics-kits-wheel` when it changes. The lab reads the one and hears the other.
+A lab whose colours are phases sets `window.labWheel` to true, and the menu then has a row Phase: Usual, or Colour-blind safe. `dressed()` keeps the choice for every page of every kit as `data-wheel` on `<html>`,
+"usual" or "safe", and sends `physics-kits-wheel` when it changes. The lab reads the one when it starts, and draws itself again when it hears the other.
 
 ## Modern or Academic
 

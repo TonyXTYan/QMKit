@@ -6866,6 +6866,81 @@ const version = "0.1.0";
 return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, fermi, teleport, bragg, matrix, density, lindblad, feedback, fluid, field, fock, cavity, cooling, levels, perturb, hubbard, uncertainty, conventions, version };
 })();
 
+// demos/kit/colour.js
+const m_demos_kit_colour_js = (() => {
+// One colour rule for the whole gallery: hue is the phase of ψ, brightness its size. The hues share one OKLCH lightness and
+// chroma, so no phase looks brighter than another. The GLSL and JavaScript versions are the same function. There is a second wheel for the colour-blind.
+
+const LIGHTNESS = 0.76;
+const CHROMA = 0.125;
+// To the colour-blind some phases of that wheel a quarter turn apart are the same colour. The safe one runs from light at 0 over orange to dark at π and back over blue: light and dark are there
+// for everyone, and orange and blue for all but a few, who still have the red in the one and the green in the other. So brightness has a part in the phase, and the size of ψ is a little harder to read.
+const SAFE = { lightness: 0.72, swing: 0.13, a: 0.05, b: 0.11 };
+let safe = globalThis.document?.documentElement?.dataset?.wheel === "safe"; // a page has it from its reader, or a frame from its address
+const tables = [];
+/** Which wheel there is now: "usual" or "safe". What keeps a picture has to keep this with it: `pixels`, `layer` and `stamps` in draw.js do. */
+const wheel = () => (safe ? "safe" : "usual");
+/** Takes another wheel, for every picture on the page that is drawn from now on. */
+function turnTo(name) {
+  if (safe === (name === "safe")) return;
+  safe = !safe;
+  for (const fill of tables) fill();
+}
+/** Runs `fill` now, and again whenever there is another wheel: for a table of phase colours that is worked out once. */
+function tabled(fill) {
+  fill();
+  tables.push(fill);
+}
+
+/** A program that draws phases gives `safeWheel` 1 for the safe wheel. Left alone it is 0, for the usual one. */
+const GLSL_COLOUR = `
+uniform float safeWheel;
+vec3 phaseColour(vec2 z) {
+  float r = max(length(z), 1e-9);
+  float light = mix(${LIGHTNESS}, ${SAFE.lightness} + ${SAFE.swing} * z.x / r, safeWheel);
+  float a = mix(${CHROMA} * z.x, ${SAFE.a} * z.y, safeWheel) / r, b = mix(${CHROMA}, ${SAFE.b}, safeWheel) * z.y / r;
+  float l = light + 0.3963377774 * a + 0.2158037573 * b;
+  float m = light - 0.1055613458 * a - 0.0638541728 * b;
+  float s = light - 0.0894841775 * a - 1.2914855480 * b;
+  l = l * l * l; m = m * m * m; s = s * s * s;
+  return max(vec3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                  -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                  -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s), 0.0);
+}
+vec3 encode(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}`;
+
+/** Linear-light RGB of the phase of re + i·im. */
+function phaseColour(re, im) {
+  const r = Math.max(Math.hypot(re, im), 1e-9);
+  const a = safe ? (SAFE.a * im) / r : (CHROMA * re) / r;
+  const b = ((safe ? SAFE.b : CHROMA) * im) / r;
+  const light = safe ? SAFE.lightness + (SAFE.swing * re) / r : LIGHTNESS;
+  const l = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (light - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((v) => Math.max(v, 0));
+}
+
+function css(linear, gain = 1) {
+  const f = (v) => {
+    const c = Math.min(Math.max(v * gain, 0), 1);
+    return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+  };
+  return `rgb(${f(linear[0])} ${f(linear[1])} ${f(linear[2])})`;
+}
+
+/** For the notes of a lab that draws a wave this way. */
+const COLOUR = ["Colour", "Colour is the phase of $\\psi$, and brightness its size. The colours run once round the wheel as the phase turns by $2\\pi$, so stripes that lie closer together mean a shorter wavelength. The view menu has a second wheel, whose phases the colour-blind can tell apart. On that one brightness has a part in the phase too: it is light at $0$, orange at $\\pi/2$, dark at $\\pi$ and blue at $3\\pi/2$."];
+return { wheel, turnTo, tabled, GLSL_COLOUR, phaseColour, css, COLOUR };
+})();
+
 // demos/kit/style.js
 const m_demos_kit_style_js = (() => {
 // The look of everything here, in one place: the colours of each style and the fonts, for the pictures, the pages and the documentation.
@@ -7006,6 +7081,7 @@ const m_demos_kit_draw_js = (() => {
 // the code that draws a demo on the screen also draws its still.
 
 
+const { wheel } = m_demos_kit_colour_js;
 const { SANS } = m_demos_kit_style_js;
 
 const percent = (p) => `${(100 * Math.min(Math.max(p, 0), 1)).toFixed(1)}%`;
@@ -7076,8 +7152,9 @@ function pixels(c, { width, height, fill, at: [x, y, w, h], smooth = true, keep 
     keep.image = keep.context.createImageData(width, height);
     keep.key = null;
   }
-  if (key === null || key !== keep.key) {
-    keep.key = key;
+  const now = key === null ? null : `${key} ${wheel()}`;
+  if (now === null || now !== keep.key) {
+    keep.key = now;
     fill(keep.image.data);
     keep.context.putImageData(keep.image, 0, 0);
   }
@@ -7118,6 +7195,7 @@ function stamps(c, places, { half: [across, down], keep, key, theme }, paint) {
   for (const [x, y] of places) c.drawImage(keep.canvas, x - across, y - down, width / a, height / d);
 }
 function prepared(c, keep, theme, key, width, height, how, paint) {
+  key += wheel();
   if (keep.key === key && keep.theme === theme) return;
   const canvas = (keep.canvas ??= document.createElement("canvas"));
   if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
@@ -7714,72 +7792,6 @@ const usual = (demo, params) => settle(demo, Object.fromEntries(Object.entries(d
 return { range, choice, several, letters, chosen, onGrid, FINENESS, KINDS, holds, STORY, define, defaults, renamed, settle, usual };
 })();
 
-// demos/kit/colour.js
-const m_demos_kit_colour_js = (() => {
-// One colour rule for the whole gallery: hue is the phase of ψ, brightness its size. The hues share one OKLCH lightness and
-// chroma, so no phase looks brighter than another. The GLSL and JavaScript versions are the same function. There is a second wheel for the colour-blind.
-
-const LIGHTNESS = 0.76;
-const CHROMA = 0.125;
-// To the colour-blind some phases of that wheel a quarter turn apart are the same colour. The safe one runs from light at 0 over orange to dark at π and back over blue: light and dark are there
-// for everyone, and orange and blue for all but a few, who still have the red in the one and the green in the other. So brightness has a part in the phase, and the size of ψ is a little harder to read.
-const SAFE = { lightness: 0.72, swing: 0.13, a: 0.05, b: 0.11 };
-/** Which of the two this page has: "usual", or "safe" where its reader asked for that. It is settled when the page loads, since shaders and tables are made with it. */
-const WHEEL = globalThis.document?.documentElement?.dataset?.wheel === "safe" ? "safe" : "usual";
-const safe = WHEEL === "safe";
-/** Lightness and the two hues of OKLab for the phase whose cosine and sine are these, as formulas that GLSL reads too. */
-const PLACE = safe
-  ? { l: (cos) => `${SAFE.lightness} + ${SAFE.swing} * ${cos}`, a: (_, sin) => `${SAFE.a} * ${sin}`, b: (_, sin) => `${SAFE.b} * ${sin}` }
-  : { l: () => `${LIGHTNESS}`, a: (cos) => `${CHROMA} * ${cos}`, b: (_, sin) => `${CHROMA} * ${sin}` };
-
-const GLSL_COLOUR = `
-vec3 phaseColour(vec2 z) {
-  float r = max(length(z), 1e-9);
-  float a = ${PLACE.a("z.x", "z.y")} / r, b = ${PLACE.b("z.x", "z.y")} / r, light = ${PLACE.l("z.x / r")};
-  float l = light + 0.3963377774 * a + 0.2158037573 * b;
-  float m = light - 0.1055613458 * a - 0.0638541728 * b;
-  float s = light - 0.0894841775 * a - 1.2914855480 * b;
-  l = l * l * l; m = m * m * m; s = s * s * s;
-  return max(vec3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-                  -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-                  -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s), 0.0);
-}
-vec3 encode(vec3 c) {
-  c = clamp(c, 0.0, 1.0);
-  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-}`;
-
-/** Linear-light RGB of the phase of re + i·im. */
-function phaseColour(re, im) {
-  const r = Math.max(Math.hypot(re, im), 1e-9);
-  const a = safe ? (SAFE.a * im) / r : (CHROMA * re) / r;
-  const b = ((safe ? SAFE.b : CHROMA) * im) / r;
-  const light = safe ? SAFE.lightness + (SAFE.swing * re) / r : LIGHTNESS;
-  const l = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (light - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ].map((v) => Math.max(v, 0));
-}
-
-function css(linear, gain = 1) {
-  const f = (v) => {
-    const c = Math.min(Math.max(v * gain, 0), 1);
-    return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
-  };
-  return `rgb(${f(linear[0])} ${f(linear[1])} ${f(linear[2])})`;
-}
-
-/** For the notes of a lab that draws a wave this way. */
-const COLOUR = ["Colour", safe
-  ? "Colour is the phase of $\\psi$, and brightness its size and a little of the phase too, so that the colour-blind can read it: light at $0$, orange at $\\pi/2$, dark at $\\pi$ and blue at $3\\pi/2$. Stripes that lie closer together mean a shorter wavelength."
-  : "Colour is the phase of $\\psi$, and brightness its size. The colours run once round the wheel as the phase turns by $2\\pi$, so stripes that lie closer together mean a shorter wavelength."];
-return { WHEEL, GLSL_COLOUR, phaseColour, css, COLOUR };
-})();
-
 // demos/kit/gathered.js
 const m_demos_kit_gathered_js = (() => {
 // Dots that gather on a screen, as x, y, z triples: which of them are on it already.
@@ -7810,7 +7822,7 @@ const m_demos_kit_surface_js = (() => {
 // Draws a complex field with WebGL2: as a lit surface with the obstacles standing in it, or as a flat map.
 // Takes a context and sizes, and knows nothing about the page.
 
-const { GLSL_COLOUR } = m_demos_kit_colour_js;
+const { GLSL_COLOUR, wheel } = m_demos_kit_colour_js;
 const { Gathered } = m_demos_kit_gathered_js;
 const { themes } = m_demos_kit_style_js;
 
@@ -8174,6 +8186,7 @@ class Surface {
     gl.uniform2f(surface.at("hue"), Math.cos(hue), Math.sin(hue));
     gl.uniform1f(surface.at("lines"), this.lines);
     gl.uniform3fv(surface.at("paper"), look.paper);
+    gl.uniform1f(surface.at("safeWheel"), wheel() === "safe" ? 1 : 0);
     gl.uniform3f(surface.at("on"), look.light ? 1 : 0, look.strength, look.shadow);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -8211,7 +8224,7 @@ const m_demos_kit_plain_js = (() => {
 // A scene without WebGL 2, on an ordinary 2D canvas: straight from above. PlainSurface takes the same calls as Surface in
 // surface.js, so what uses them need not care which it has.
 
-const { phaseColour } = m_demos_kit_colour_js;
+const { phaseColour, tabled, wheel } = m_demos_kit_colour_js;
 const { Gathered } = m_demos_kit_gathered_js;
 const { themes } = m_demos_kit_style_js;
 const { GREY } = m_demos_kit_surface_js;
@@ -8219,10 +8232,12 @@ const { GREY } = m_demos_kit_surface_js;
 // Hue and brightness are looked up rather than computed: a frame has 65,000 points and this runs on the page's own thread.
 const HUES = 1024;
 const hues = new Float32Array(3 * HUES);
-for (let i = 0; i < HUES; i++) {
-  const a = (2 * Math.PI * i) / HUES;
-  hues.set(phaseColour(Math.cos(a), Math.sin(a)), 3 * i);
-}
+tabled(() => {
+  for (let i = 0; i < HUES; i++) {
+    const a = (2 * Math.PI * i) / HUES;
+    hues.set(phaseColour(Math.cos(a), Math.sin(a)), 3 * i);
+  }
+});
 const LEVELS = 4096;
 const encoded = new Uint8ClampedArray(LEVELS + 1);
 for (let i = 0; i <= LEVELS; i++) {
@@ -8329,8 +8344,9 @@ class PlainSurface {
     c.fillStyle = look.sheet;
     c.fillRect(0, 0, width, height);
     if (!grid) return;
-    if (this.stale || this.look !== look || this.hue !== hue) {
+    if (this.stale || this.look !== look || this.hue !== hue || this.wheel !== wheel()) {
       this.stale = false;
+      this.wheel = wheel();
       this.look = look;
       this.hue = hue;
       // The field's rows are x and its columns y, so the sheet has y across and x down.
@@ -8418,7 +8434,7 @@ const m_demos_kit_volume_js = (() => {
 // state, or two superposed, from two small tables, one along r and one along cos θ. Fog reads any ψ from a block of values.
 // Both take a context, data and sizes, and know nothing about the page.
 
-const { GLSL_COLOUR } = m_demos_kit_colour_js;
+const { GLSL_COLOUR, wheel } = m_demos_kit_colour_js;
 const { themes } = m_demos_kit_style_js;
 const { buffer, program } = m_demos_kit_surface_js;
 
@@ -8549,6 +8565,7 @@ class Volume {
     gl.uniform1f(at("cut"), cut);
     gl.uniform1i(at("steps"), coarse ? COARSE : STEPS);
     gl.uniform3fv(at("paper"), look.paper);
+    gl.uniform1f(at("safeWheel"), wheel() === "safe" ? 1 : 0);
     gl.uniform2f(at("on"), look.light ? 1 : 0, look.strength);
     gl.enableVertexAttribArray(0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
@@ -20654,7 +20671,7 @@ const m_demos_parts_ball_image_js = (() => {
 // The picture of a ball that a linear map has squeezed and moved, r → m·r + b, inside the ball that it was: for a `Globe` of kit/globe.js.
 // It is drawn from the map alone, so one that is flat, or has shrunk to a line or a point, is no trouble.
 
-const { phaseColour } = m_demos_kit_colour_js;
+const { phaseColour, tabled } = m_demos_kit_colour_js;
 const { pixels, polyline } = m_demos_kit_draw_js;
 const { moved } = m_demos_parts_qubit_noise_js;
 
@@ -20668,7 +20685,8 @@ const BYTES = Uint8ClampedArray.from({ length: SHADES + 1 }, (_, i) => {
   return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 });
 const HUES = 720;
-const WHEEL = Float64Array.from({ length: 3 * HUES }, (_, i) => phaseColour(cos((2 * PI * floor(i / 3)) / HUES), sin((2 * PI * floor(i / 3)) / HUES))[i % 3]);
+const WHEEL = new Float64Array(3 * HUES);
+tabled(() => { for (let i = 0; i < HUES; i++) WHEEL.set(phaseColour(cos((2 * PI * i) / HUES), sin((2 * PI * i) / HUES)), 3 * i); });
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
@@ -20993,7 +21011,7 @@ const m_demos_decoherence_js = (() => {
 // Three kinds of noise on one qubit, side by side, and what each does to all states at once: the Bloch ball is squeezed to a needle, shrinks to
 // its middle, or is drawn up to a pole. Or many single qubits that each stay pure, and whose average is the arrow that gets shorter.
 
-const { WHEEL, css, phaseColour } = m_demos_kit_colour_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, polyline } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
@@ -21224,7 +21242,7 @@ const it_ = define({
     ["T₁ and T₂", "Damping alone has $T_1 = 1/\\Gamma$ and $T_2 = 2T_1$, since the phase fades half as fast as the energy. Dephasing shortens T₂ and leaves T₁ alone: $1/T_2 = 1/2T_1 + 1/T_{\\varphi}$. So T₂ can't be longer than $2T_1$. In the ball: damping can't draw it up without squeezing it at least that much, or some states would come out of the ball."],
     ["The single qubits", "Each dot is one qubit with its own luck, and stays pure all along. The average over all of them, ρ, is what the arrow shows, and it is all that a measurement can tell of a qubit whose luck nobody knows. Other stories have the same average. Dephasing could also be a rare sudden flip of the phase, and damping looks different if the light that comes out is measured in another way. So the dots are one way to tell it, and the arrow is what they have in common."],
     ["Why this isn't always random", "The dots make decoherence look like ignorance. It can also come from entanglement: the surroundings take a record of the qubit, and nothing random happens to the two together. The qubit by itself then has the same ρ, and the same arrow."],
-    ["Colours and names", "The colour is the phase between 0 and 1: " + (WHEEL === "safe" ? "light along +x, orange along +y, dark along −x and blue along −y" : "pink along +x, gold along +y, green along −x and blue along −y") + ". It pales towards the axis, where there is no phase left. $x$ comes towards you and $y$ goes to the right at first. $|0\\rangle$ is $|\\uparrow z\\rangle$ and $|1\\rangle$ is $|\\downarrow z\\rangle$."],
+    ["Colours and names", "The colour is the phase between 0 and 1: pink along +x, gold along +y, green along −x and blue along −y, or light, orange, dark and blue on the wheel for the colour-blind. It pales towards the axis, where there is no phase left. $x$ comes towards you and $y$ goes to the right at first. $|0\\rangle$ is $|\\uparrow z\\rangle$ and $|1\\rangle$ is $|\\downarrow z\\rangle$."],
     ["Next to the other labs", "Qubits decohering follows one state of up to 40 qubits, as a Wigner function on the ball. Bloch sphere has a single qubit driven by pulses. Here all states of one qubit are in the picture at once."],
     ["How it is worked out", "The library solves the master equation for four matrices, $\\sigma_x$, $\\sigma_y$, $\\sigma_z$ and 1. As noise is linear, they fix what becomes of every state. The dots take 240 steps in a run. For each kind of noise by itself their average is right at every time, but for the luck of so few. Where kinds act together that disturb each other, the steps add an error of less than 0.01."],
   ],
@@ -53223,7 +53241,7 @@ const { inTurn } = m_demos_kit_effects_js;
 const { lay } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { level } = m_demos_kit_plain_js;
-const { css, phaseColour } = m_demos_kit_colour_js;
+const { css, phaseColour, tabled } = m_demos_kit_colour_js;
 const { Branches, POOL, TOUCH, apart, fold, knock, later, meets, roll, fitting } = m_demos_parts_pool_js;
 
 const { PI, atan2, cos, exp, floor, hypot, max, min, sin, sqrt } = Math;
@@ -53747,7 +53765,8 @@ const hand = {
 // --- the picture -------------------------------------------------------------------------------------------------------------------------------
 /** The balls' colours tell them apart and are no phases, which the notes say. The cue ball has none. */
 const TURNS = [0, 0.62, 0.3, 0.12, 0.8, 0.45, 0];
-const tint = TURNS.map((u) => phaseColour(cos(2 * PI * u), sin(2 * PI * u)));
+const tint = [];
+tabled(() => TURNS.forEach((u, i) => (tint[i] = phaseColour(cos(2 * PI * u), sin(2 * PI * u)))));
 const colour = (i, theme) => (i ? css(tint[i]) : theme.strong);
 
 function ball(c, on, theme, i, x, y, veil = 1) {
@@ -58502,14 +58521,15 @@ const m_demos_parts_clock_picture_js = (() => {
 // below it how strong that is at any time.
 
 const { axes, even } = m_demos_kit_axes_js;
-const { phaseColour } = m_demos_kit_colour_js;
+const { phaseColour, tabled } = m_demos_kit_colour_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { chance, ofThree } = m_demos_parts_clock_schemes_js;
 
 const TURN = 2 * Math.PI;
 const TICKS = 9; // turns of colour across the picture, for a clock at the bottom
 const [LOW, TALL] = [-0.13, 1.26]; // the heights in the picture, where 0 and 1 are the lowest path and the highest
-const HUES = Array.from({ length: 512 }, (_, i) => phaseColour(Math.cos((TURN * i) / 512), Math.sin((TURN * i) / 512)));
+const HUES = Array(512);
+tabled(() => { for (let i = 0; i < 512; i++) HUES[i] = phaseColour(Math.cos((TURN * i) / 512), Math.sin((TURN * i) / 512)); });
 const hue = (turns) => HUES[Math.floor((turns - Math.floor(turns)) * 512) & 511];
 const ENCODED = Uint8ClampedArray.from({ length: 1025 }, (_, i) => 255 * (i / 1024 <= 0.0031308 ? (12.92 * i) / 1024 : 1.055 * (i / 1024) ** (1 / 2.4) - 0.055));
 const encode = (v) => ENCODED[Math.round(1024 * Math.min(Math.max(v, 0), 1))];

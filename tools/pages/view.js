@@ -3,8 +3,8 @@
 // A lab whose graphics can be set gives `window.labGraphics`, and the menu then has a row for that too: `levels`, of which "auto" is one, get() for the one that was chosen, now() for
 // the one that it is drawn on, set(level), and on(f), which calls f when any of this changes. The lab keeps the choice. why(), if it has that, says in a sentence why no level would help
 // just now, or gives "". It is asked when the menu opens, which then has that sentence in place of the levels.
-// A lab whose colours are phases gives `window.labWheel`, and the menu has a row for the wheel that the colour-blind can read. The lab draws itself again when it hears of a choice, by the event
-// "physics-kits-wheel". Where it can't, why() says so in a sentence, and otherwise gives "".
+// A lab whose colours are phases sets `window.labWheel` to true, and the menu has a row for the wheel that the colour-blind can read. The lab draws itself again when it hears of a choice, by the event
+// "physics-kits-wheel".
 {
   const ROWS = [["colours", "Colours", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]], ["contrast", "Contrast", [["system", "System"], ["usual", "Usual"], ["more", "More"]]], ["look", "Style", [["modern", "Modern"], ["academic", "Academic"]]]];
   const root = document.documentElement;
@@ -41,17 +41,13 @@
     menu.tell = tell;
   };
   const wheel = () => {
-    if (!window.labWheel || menu.querySelector(".phase")) return;
-    menu.querySelector('[data-row="look"]').insertAdjacentHTML("beforebegin", `${row(["wheel", "Phase", [["usual", "Usual"], ["safe", "Colour-blind safe"]]])}<p class="phase" id="view-phase" role="status" hidden></p>`);
-    menu.querySelector('[data-row="wheel"]').setAttribute("aria-describedby", "view-phase");
+    if (window.labWheel && !menu.querySelector('[data-row="wheel"]')) menu.querySelector('[data-row="look"]').insertAdjacentHTML("beforebegin", row(["wheel", "Phase", [["usual", "Usual"], ["safe", "Colour-blind safe"]]]));
   };
   const check = () => { for (const it of menu.querySelectorAll("input")) it.checked = it.value === now(it.name); };
   const show = (on) => {
     if (on) {
       graphics();
       wheel();
-      const its = menu.querySelector(".phase");
-      if (its) its.hidden = true;
     }
     menu.hidden = !on;
     button.setAttribute("aria-expanded", String(on));
@@ -68,8 +64,6 @@
     menu.addEventListener("change", ({ target: { name, value } }) => {
       if (name === "graphics") window.labGraphics.set(value);
       else if (name !== "wheel") window.viewChoices?.set(name, value);
-      const its = name === "wheel" && menu.querySelector(".phase");
-      if (its) its.hidden = !(its.textContent = window.labWheel?.why?.() ?? "");
     });
     document.body.append(menu);
     for (const type of ["scroll", "resize"]) addEventListener(type, () => { if (!menu.hidden) place(); }, { passive: true });

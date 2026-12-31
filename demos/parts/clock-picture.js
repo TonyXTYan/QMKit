@@ -4,14 +4,15 @@
 // below it how strong that is at any time.
 
 import { axes, even } from "../kit/axes.js";
-import { phaseColour } from "../kit/colour.js";
+import { phaseColour, tabled } from "../kit/colour.js";
 import { SANS, disc, pixels, polyline } from "../kit/draw.js";
 import { chance, ofThree } from "./clock-schemes.js";
 
 const TURN = 2 * Math.PI;
 const TICKS = 9; // turns of colour across the picture, for a clock at the bottom
 const [LOW, TALL] = [-0.13, 1.26]; // the heights in the picture, where 0 and 1 are the lowest path and the highest
-const HUES = Array.from({ length: 512 }, (_, i) => phaseColour(Math.cos((TURN * i) / 512), Math.sin((TURN * i) / 512)));
+const HUES = Array(512);
+tabled(() => { for (let i = 0; i < 512; i++) HUES[i] = phaseColour(Math.cos((TURN * i) / 512), Math.sin((TURN * i) / 512)); });
 const hue = (turns) => HUES[Math.floor((turns - Math.floor(turns)) * 512) & 511];
 const ENCODED = Uint8ClampedArray.from({ length: 1025 }, (_, i) => 255 * (i / 1024 <= 0.0031308 ? (12.92 * i) / 1024 : 1.055 * (i / 1024) ** (1 / 2.4) - 0.055));
 const encode = (v) => ENCODED[Math.round(1024 * Math.min(Math.max(v, 0), 1))];

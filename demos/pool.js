@@ -7,7 +7,7 @@ import { inTurn } from "./kit/effects.js";
 import { lay } from "./kit/field.js";
 import { canvas } from "./kit/pictures.js";
 import { level } from "./kit/plain.js";
-import { css, phaseColour } from "./kit/colour.js";
+import { css, phaseColour, tabled } from "./kit/colour.js";
 import { Branches, POOL, TOUCH, apart, fold, knock, later, meets, roll, fitting } from "./parts/pool.js";
 
 const { PI, atan2, cos, exp, floor, hypot, max, min, sin, sqrt } = Math;
@@ -531,7 +531,8 @@ const hand = {
 // --- the picture -------------------------------------------------------------------------------------------------------------------------------
 /** The balls' colours tell them apart and are no phases, which the notes say. The cue ball has none. */
 const TURNS = [0, 0.62, 0.3, 0.12, 0.8, 0.45, 0];
-const tint = TURNS.map((u) => phaseColour(cos(2 * PI * u), sin(2 * PI * u)));
+const tint = [];
+tabled(() => TURNS.forEach((u, i) => (tint[i] = phaseColour(cos(2 * PI * u), sin(2 * PI * u)))));
 const colour = (i, theme) => (i ? css(tint[i]) : theme.strong);
 
 function ball(c, on, theme, i, x, y, veil = 1) {

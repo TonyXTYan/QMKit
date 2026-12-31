@@ -1,7 +1,7 @@
 // The picture of a ball that a linear map has squeezed and moved, r → m·r + b, inside the ball that it was: for a `Globe` of kit/globe.js.
 // It is drawn from the map alone, so one that is flat, or has shrunk to a line or a point, is no trouble.
 
-import { phaseColour } from "../kit/colour.js";
+import { phaseColour, tabled } from "../kit/colour.js";
 import { pixels, polyline } from "../kit/draw.js";
 import { moved } from "./qubit-noise.js";
 
@@ -15,7 +15,8 @@ const BYTES = Uint8ClampedArray.from({ length: SHADES + 1 }, (_, i) => {
   return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 });
 const HUES = 720;
-const WHEEL = Float64Array.from({ length: 3 * HUES }, (_, i) => phaseColour(cos((2 * PI * floor(i / 3)) / HUES), sin((2 * PI * floor(i / 3)) / HUES))[i % 3]);
+const WHEEL = new Float64Array(3 * HUES);
+tabled(() => { for (let i = 0; i < HUES; i++) WHEEL.set(phaseColour(cos((2 * PI * i) / HUES), sin((2 * PI * i) / HUES)), 3 * i); });
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
