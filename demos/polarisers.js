@@ -208,7 +208,6 @@ function draggedBall({ keep }, p) {
 
 /** A press on a piece takes hold of it, one on its name changes what it is, and one on an empty place puts a filter there. On the ball a drag turns the ball, and anywhere else the view. */
 const hand = {
-  scroll: "free",
   down(p, { params, keep }, view) {
     const { scene } = keep;
     if (!scene) return false;

@@ -6,6 +6,7 @@ import { qm } from "./kit/qm.js";
 import { atoms, lattice, light } from "./parts/helium.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
+import { gentle, touching } from "./kit/gentle.js";
 import { canvas } from "./kit/pictures.js";
 
 const TAU = 2 * Math.PI;
@@ -423,8 +424,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       label: "On the left, the share of the cloud in each momentum state through the pulse. On the right, the share transferred for every duration and Rabi frequency, with a cross at the pulse in use.",
-      hand: {
-        scroll: true,
+      hand: gentle({
         down: (at, state, view) => pick(at, state, view),
         move: (at, state, view) => pick(at, state, view, true),
         key: (name, { params: p }, view) => {
@@ -432,7 +432,7 @@ export default define({
           if (!by) return false;
           view.set({ duration: least(p.duration * by[0]), ...(byLaser(p) ? { power: least(p.power * by[1]) } : { rabi: least(p.rabi * by[1]) }) });
         },
-      },
+      }, { takes: onMap, near: (at, state) => touching(at, crossOf(state)) }),
     }),
     chart: canvas(chart, { label: "Share transferred against an atom's velocity along the lattice, over the spread of velocities in the cloud" }),
   },
@@ -502,6 +502,15 @@ function plan(w, h, buttons) {
   const left = { x0: gutter + 40, x1: stacked ? w - gutter - 74 : gutter + across * 0.54 - 84, y0: top, y1: mid };
   const right = { x0: stacked ? gutter + 40 : gutter + across * 0.54 + 48, x1: w - gutter - 8, y0: stacked ? mid + 62 : top, y1: bottom };
   return { left, right };
+}
+function onMap({ x, y }, { w, h, room }) {
+  const { right: m } = plan(w, h, room);
+  return x >= m.x0 && x <= m.x1 && y >= m.y0 && y <= m.y1;
+}
+/** Where the pulse in use is on the map. */
+function crossOf({ frame, params: p, w, h, room }) {
+  const { right: m } = plan(w, h, room);
+  return { x: m.x0 + (p.duration / frame.map.long) * (m.x1 - m.x0), y: m.y1 - (frame.kHz / frame.map.strong) * (m.y1 - m.y0) };
 }
 /** A press on the map: the pulse of that duration and strength. */
 function pick({ x, y }, { frame, params: p, w, h, room }, view, held = false) {

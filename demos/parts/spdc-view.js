@@ -3,6 +3,7 @@
 import { axes, even } from "../kit/axes.js";
 import { phaseColour } from "../kit/colour.js";
 import { NIGHT, SANS, disc, percent, pixels, polyline, signed } from "../kit/draw.js";
+import { gentle } from "../kit/gentle.js";
 import { light } from "./spectra.js";
 import { ANGLES, DEGREE, NONE, SOURCES, bandOf, bothPass, limitsOf, poled, pulsed, typeOf } from "./spdc.js";
 
@@ -545,7 +546,7 @@ const done = (_, { keep }) => {
   keep.tuning = false;
   return had;
 };
-export const hand = {
+export const hand = gentle({
   down(q, state, view) {
     const at = layout(state);
     const p = state.params;
@@ -568,4 +569,4 @@ export const hand = {
   },
   up: done,
   cancel: done,
-};
+}, { takes: (q, state) => state.params.show === "tuning" && inside(rows(layout(state).main).map, q, 6) });

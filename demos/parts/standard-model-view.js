@@ -788,8 +788,15 @@ const press = {
     return Boolean(cell || stamp);
   },
 };
+/** Whether there is something under a finger to drag in a view with a board: a particle beside it, or a piece on it. */
+export const holds = (p, state) => {
+  const { frame, keep } = state;
+  const it = sandboxPlaces(state);
+  if (it.paper && (inside(p, it.paper) || (keep.covered && inside(p, it.board)))) return false;
+  if (cellAt(p, it)) return true;
+  return Boolean(frame.mine && inside(p, it.board) && under(geometry(frame.shown ?? frame.board, it.field), p.x, p.y, 26));
+};
 export const hand = {
-  scroll: "free",
   cursor: "pointer",
   down: (p, state, view) => press[state.params.view](p, state, view),
   /** A mouse that only passes over: what it points at lights up with all that belongs to it. */

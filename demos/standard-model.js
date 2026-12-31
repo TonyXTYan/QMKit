@@ -4,6 +4,7 @@
 
 import { STORY, choice, chosen, define, letters, range, several } from "./kit/define.js";
 import { signed } from "./kit/draw.js";
+import { gentle } from "./kit/gentle.js";
 import { canvas } from "./kit/pictures.js";
 import { FERMIONS, MH, MW, MZ, PARTICLES, VERTICES, VEV, kindOf, nameOf, particle, reaction as written, strengthOf, strengths, vertexOf } from "./parts/standard-model.js";
 import { CUT, crossSection, endless, fitting, peaked, reactionOf, squared, collide, threshold, total, width } from "./parts/feynman.js";
@@ -28,7 +29,7 @@ import { gaugeText, loopsFrame, magnetOn, softText, tellLoops, tellMagnet } from
 import { loopsSmall, loopsView, pressLoops } from "./parts/loops-view.js";
 import { COBALT, COBALT_FASTEST, SCENES, calling, chosenHand, exists, jarlskog, mirrored } from "./parts/handedness.js";
 import { handSwatch, mirror, mirrorSmall, percent as part } from "./parts/mirror-view.js";
-import { NAMES, chain, chart, climb, coloured, draw, hand, pointed, masses, massOf, ofParticle, smooth, words } from "./parts/standard-model-view.js";
+import { NAMES, chain, chart, climb, coloured, draw, hand, holds, pointed, masses, massOf, ofParticle, smooth, words } from "./parts/standard-model-view.js";
 
 const { PI, abs, hypot, max, min } = Math;
 const HBAR = 6.582119569e-25; // GeV s
@@ -1139,7 +1140,11 @@ export default define({
       else withTerms(c, whole, { nucleons, loops: loopsView, mirror }[view] ?? draw);
     }), {
       label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up, and in the other views the Lagrangian with the terms that count there. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, something that spins beside its image in a mirror, all vertices of the Standard Model, and its seventeen particles.",
-      hand: { ...hand, down: (p, state, view) => (DRAWN.includes(state.params.view) ? hand : beside).down(p, state, view), over: (p, state) => (DRAWN.includes(state.params.view) ? hand : beside).over(p, state) },
+      hand: gentle({
+        ...hand,
+        down: (p, state, view) => (DRAWN.includes(state.params.view) ? hand : beside).down(p, state, view),
+        over: (p, state) => (DRAWN.includes(state.params.view) ? hand : beside).over(p, state),
+      }, { takes: (p, state) => !(DRAWN.includes(state.params.view) && holds(p, state)) }),
     }),
     chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the mirror, how much of a particle the W meets at each speed, or how many electrons leave at each angle. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },

@@ -7,6 +7,7 @@ import { lattice } from "./parts/helium.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
+import { gentle } from "./kit/gentle.js";
 import { canvas } from "./kit/pictures.js";
 
 const { PI } = Math;
@@ -590,8 +591,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       label: "On the left, the light through the pulse, and the phases of A and B for every modulation phase. On the right, the share transferred against velocity, over the same for every modulation frequency.",
-      hand: {
-        scroll: true,
+      hand: gentle({
         down: (point, state, view) => pick(point, state, view),
         move: (point, state, view) => pick(point, state, view, true),
         key: (name, { params: p }, view) => {
@@ -599,7 +599,7 @@ export default define({
           if (!by) return false;
           view.set(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +v.toFixed(3)])));
         },
-      },
+      }, { takes: (at, state) => partAt(at, state) !== null, near: nearMark }),
     }),
     chart: canvas(chart, { label: "Phase given to A and to B across the velocities counted, less the phase asked for" }),
   },
@@ -688,13 +688,25 @@ function plan(w, h, buttons) {
     line: { x0: middle + 64, x1: x3, y0: top, y1: z1 }, map: { x0: middle + 64, x1: x3, y0: z2, y1: bottom },
   };
 }
+/** Which of the two that a press can set is at a point. A narrower window has no dial. */
+function partAt({ x, y }, { w, h, room }) {
+  const { map, dial } = plan(w, h, room);
+  const inside = (r) => r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+  return inside(map) ? "map" : inside(dial) ? "dial" : null;
+}
+/** The level of ω_m is a line across the map, and φ_m a place across the phases. */
+function nearMark(at, state) {
+  const { frame, params: p, w, h, room } = state, { map, dial } = plan(w, h, room);
+  const part = partAt(at, state);
+  if (part === "map") return Math.abs(at.y - (map.y1 - (p.separation / frame.map.most) * (map.y1 - map.y0))) < 20;
+  return part === "dial" && Math.abs(at.x - (dial.x0 + ((p.modulation + 1) / 2) * (dial.x1 - dial.x0))) < 26;
+}
 /** A press on the map sets ω_m, and one on the phases φ_m. */
 function pick({ x, y }, state, view, held = false) {
   const { frame, w, h, room, keep } = state;
   const { map, dial } = plan(w, h, room);
-  const inside = (r) => r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
-  const on = held ? keep.held : inside(map) ? "map" : inside(dial) ? "dial" : null;
-  if (!on || (on === "dial" && !dial)) return false; // a narrower window has no dial
+  const on = held ? keep.held : partAt({ x, y }, state);
+  if (!on || (on === "dial" && !dial)) return false;
   keep.held = on;
   const share = (v) => Math.min(Math.max(v, 0), 1);
   if (on === "map") view.set({ separation: least(share((map.y1 - y) / (map.y1 - map.y0)) * frame.map.most, 3) });

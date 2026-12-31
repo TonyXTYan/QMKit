@@ -128,7 +128,6 @@ export function course(c, [x, y, w, h], theme, frame, symmetry) {
 
 export const hand = {
   cursor: "grab",
-  scroll: "free",
   down(p, state) {
     const { floor } = lay(state);
     const [x, y, w, h] = floor;

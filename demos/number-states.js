@@ -4,6 +4,7 @@
 import { qm } from "./kit/qm.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, polyline } from "./kit/draw.js";
+import { gentle } from "./kit/gentle.js";
 import { inTurn } from "./kit/effects.js";
 import { canvas } from "./kit/pictures.js";
 
@@ -202,8 +203,7 @@ function combsAt(on) {
   return COMBS.map((period, k) => ({ period, x: from + k * (wide + 8), y: on.chips.y, w: wide, h: on.chips.h }));
 }
 const aim = (p, on, { period }, view) => view.set({ shift: wrapped(round(2 * ((p.x - on.left) / on.cell - 0.5)) / 2, period) });
-const hand = {
-  scroll: "free",
+const hand = gentle({
   cursor: "default",
   down(p, state, view) {
     const { params } = state;
@@ -238,7 +238,7 @@ const hand = {
     } else return false;
     return true;
   },
-};
+}, { takes: (_, state) => mine(state.params) });
 
 function draw(c, state) {
   const { frame, params, theme, t, still, hands } = state;

@@ -151,7 +151,6 @@ const paint=(view,state,b,from,to)=>view.act("paint",b.plane,state.params.tool,f
 const timeBar=({w,head=0})=>({left:Math.max(18,w*.15),right:Math.min(w-18,w*.85),y:head+32});
 const seekHere=(p,state,view)=>{const r=timeBar(state);view.seek(state.frame.end*box((p.x-r.left)/(r.right-r.left),0,1));};
 const hand={
-  scroll:"free",
   down(p,state,view){
     const r=timeBar(state);
     if(p.x>=r.left-10&&p.x<=r.right+10&&Math.abs(p.y-r.y)<14){

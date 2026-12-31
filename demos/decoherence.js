@@ -173,9 +173,7 @@ export default define({
       low: -1.2,
       high: 1.2,
       label: "Bloch balls, one for each kind of noise, each with an arrow for the state it started from. What the noise has done to each is told in the words beside it. The ring at the start can be dragged. Arrow keys turn the view.",
-      scroll: "free",
       hand: {
-        scroll: "free",
         down(p, { keep }) {
           const near = p.touch ? 30 : 18;
           const i = keep.starts?.findIndex(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < near) ?? -1;

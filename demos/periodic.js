@@ -356,7 +356,6 @@ function follow(p, state) {
 }
 const hand = {
   cursor: "pointer",
-  scroll: "free",
   /** Takes an electron in hand over the levels. Before a game, and after one, any press starts one, unless the finger goes on to scroll. */
   down(p, state) {
     const { keep, frame: { show, over } } = state;

@@ -1,6 +1,7 @@
 // The eightfold way as a thing to play with: a family of particles as a solid shape that turns, the quarks to put one together, what it weighs, and which of them were known in a year.
 
 import { disc, polyline } from "../kit/draw.js";
+import { gentle } from "../kit/gentle.js";
 import { CALLED, FAMILIES, QUARKS, beside, foretold, madeOf, massOf, members } from "./families.js";
 import { fitting, words } from "./glide.js";
 import { drawSheet, say } from "./law-sheet.js";
@@ -260,7 +261,7 @@ export function draw(c, state) {
 }
 
 // --- a hand ----------------------------------------------------------------------------------------------------------------------
-export const hand = {
+export const hand = gentle({
   down(p, state) {
     const its = lay(state);
     if (within(its.solid, p)) state.keep.hold = { from: p, last: p, view: { ...view(state) }, far: 0 };
@@ -311,7 +312,7 @@ export const hand = {
     keep.hold = null;
     return true;
   },
-};
+}, { takes: (p, state) => [lay(state).solid, lay(state).card].some((it) => within(it, p)) });
 /** The settings that put a particle together. */
 export const pickOf = (it) => Object.fromEntries(it.parts.map(([q], i) => [PICKS[i], q]));
 export const named = (p) => picksOf(p).slice(0, FAMILIES[p.family].of).map((q) => CALLED[q]);

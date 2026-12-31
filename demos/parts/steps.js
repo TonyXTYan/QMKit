@@ -10,7 +10,7 @@ import { canvas } from "../kit/pictures.js";
  */
 export function steps(all, { label, chart }) {
   const of = (state) => all[state.frame.chapter];
-  const hand = { cursor: "grab", scroll: "free" };
+  const hand = { cursor: "grab" };
   for (const name of ["down", "move", "up", "cancel", "over", "leave", "lift", "key"]) hand[name] = (what, state, own) => of(state).hand?.[name]?.(what, state, own) ?? false;
   return {
     simulate: (params, tools) => all[params.chapter].simulate(params, tools),

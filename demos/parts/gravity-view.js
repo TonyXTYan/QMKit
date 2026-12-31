@@ -4,6 +4,7 @@
 import { axes, legend } from "../kit/axes.js";
 import { css, phaseColour } from "../kit/colour.js";
 import { NIGHT, SANS, disc, pixels, polyline } from "../kit/draw.js";
+import { gentle, touching } from "../kit/gentle.js";
 import { WAYS, amplitude, both, most, radius, verdict } from "./gravity.js";
 
 const { PI, abs, cos, floor, hypot, log10, max, min, sin, sqrt } = Math;
@@ -115,13 +116,19 @@ function point(p, state, view) {
   const at = scales(frameOf(state));
   view.set({ mass: Number(at.mass(p.x).toPrecision(3)), gap: Math.round(at.gap(p.y)) });
 }
-export const hand = {
+const onMap = (p, state) => {
+  const [x, y, w, h] = frameOf(state);
+  return state.params.show === "where" && p.x >= x && p.y >= y && p.x <= x + w && p.y <= y + h;
+};
+const crossOf = (state) => {
+  const at = scales(frameOf(state));
+  return { x: at.px(state.params.mass), y: at.py(state.params.gap) };
+};
+export const hand = gentle({
   cursor: "default",
-  scroll: "free",
   down(p, state, view) {
     if (state.params.show === "where") {
-      const [x, y, w, h] = frameOf(state);
-      if (p.x < x || p.y < y || p.x > x + w || p.y > y + h) return false;
+      if (!onMap(p, state)) return false;
       state.keep.held = { point: true };
       return point(p, state, view);
     }
@@ -146,7 +153,7 @@ export const hand = {
   cancel: (p, state) => (state.keep.held = null),
   over: (p, state) => (state.keep.over = state.params.show === "map" ? found(p, state)?.k ?? null : null),
   leave: (p, state) => (state.keep.over = null),
-};
+}, { takes: onMap, near: (p, state) => touching(p, crossOf(state)) });
 
 // --- drawing ------------------------------------------------------------------------------------------------------------------------------
 export function draw(c, state) {

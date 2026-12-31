@@ -10,6 +10,7 @@ import { HUES, hues, level } from "./kit/plain.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, disc, lowestOf, percent, pixels, polyline } from "./kit/draw.js";
 import { finer } from "./kit/field.js";
+import { gentle } from "./kit/gentle.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
 import { MOST, PlaneMap, SpinMap, oscillator, paint, spinState, superpose } from "./parts/phase-space.js";
@@ -323,19 +324,18 @@ export default define({
       home: () => ({ yaw: Math.PI / 2 - 0.45, pitch: 0.3 }),
       low: -1.2,
       high: 1.2,
-      hand: {
-        scroll: "free",
+      hand: gentle({
         down(p, state, view) {
           const t = timeAt(p, state);
           if (t === null) return false;
           view.hold(true);
           view.seek(t);
-          return p.touch ? "loose" : true;
+          return true;
         },
         move: (p, state, view) => void view.seek(timeAt(p, state, true)),
         up: (_, state, view) => view.hold(false),
         cancel: (_, state, view) => view.hold(false),
-      },
+      }, { takes: (p, state) => timeAt(p, state) !== null, near: (p, state) => Math.abs(p.x - markOf(state)) < 20 }),
       label: "On the left a ball with the Wigner function of the atom, on the right the Wigner function of the light over position and momentum, and below them the chance that the atom is excited, which swings. Press the curve to go to that time. Arrow keys turn the ball.",
     }),
     chart: canvas(chart, { label: "How likely each number of photons is now, with that at the start behind it" }),
@@ -389,6 +389,12 @@ function timeAt({ x, y }, state, always = false) {
   if (!always && (x < x0 - 8 || x > x1 + 8 || y < y0 - 8 || y > y1 + 20)) return null;
   return Math.min(Math.max((x - x0) / (x1 - x0), 0), 1) * state.frame.end;
 }
+
+/** How far across the strip the time that shows is. */
+const markOf = (state) => {
+  const { x0, x1 } = layout(state).strip;
+  return x0 + ((x1 - x0) * state.t) / state.frame.end;
+};
 
 function draw(c, state) {
   const { frame, params, t, angle, theme, keep } = state;

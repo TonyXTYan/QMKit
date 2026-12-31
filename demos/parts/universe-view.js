@@ -3,6 +3,7 @@
 
 import { axes, power } from "../kit/axes.js";
 import { SANS, SERIF, disc, polyline } from "../kit/draw.js";
+import { gentle } from "../kit/gentle.js";
 import { lagrangian, said, verdict } from "./universe.js";
 import { drawKey, huesOf, keyHigh, single, stripes } from "./universe-colours.js";
 import { drawClumping } from "./clumping.js";
@@ -623,8 +624,9 @@ const pointAt = (state, p) => {
 const rough = { font: "", measureText(text) { return { width: 0.5 * parseFloat(/([\d.]+)px/.exec(this.font)[1]) * [...text].length }; }, fillText() {} };
 const lineAt = (state, p) => (state.keep?.lines ?? written(rough, state).lines).find((l) => inside(l.box, p));
 
-export const hand = {
-  scroll: "free",
+/** What a finger has hold of at once: a strength on the chart, a particle, or one in the tray. */
+const holds = (state, p) => (state.params.show === "forces" ? pointAt(state, p) : state.params.show === "balance" && (chipAt(state, p) || trayed(state).some((it) => inside(it.box, p))));
+export const hand = gentle({
   cursor: "default",
   down(p, state, view) {
     const { frame, keep, params } = state;
@@ -640,7 +642,7 @@ export const hand = {
       return "loose";
     }
     if (params.show === "clumping") return false;
-    if (params.show === "galaxy") { keep.at = distanceAt({ ...state, room: under(state) }, p); return "loose"; }
+    if (params.show === "galaxy") { keep.at = distanceAt({ ...state, room: under(state) }, [p.x, p.y]); return "loose"; }
     if (params.show === "groups") {
       const it = groupAt({ ...state, room: under(state) }, p);
       if (it?.add) tell(view, "force", "add", forceFor(frame.group));
@@ -714,7 +716,7 @@ export const hand = {
   over(p, state) {
     const { keep, params } = state;
     const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group, keep.at]);
-    keep.at = params.show === "galaxy" ? distanceAt({ ...state, room: under(state) }, p) : null;
+    keep.at = params.show === "galaxy" ? distanceAt({ ...state, room: under(state) }, [p.x, p.y]) : null;
     const group = params.show === "groups" ? groupAt({ ...state, room: under(state) }, p) : null;
     keep.group = group?.add ? "add" : group?.name;
     keep.near = params.show === "balance" ? trayed(state).findIndex((it) => inside(it.box, p)) : -1;
@@ -757,4 +759,4 @@ export const hand = {
     if (key === "Delete" || key === "Backspace") return tell(view, "drop", field.id), true;
     return false;
   },
-};
+}, { takes: (p, state) => !holds(state, p) });

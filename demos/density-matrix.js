@@ -332,7 +332,6 @@ const pointOf = (on, [i, j], [x, y]) => (i === j
   : { x: on.x + (j + 0.5 + x * LONG) * on.cell, y: on.y + (i + 0.5 - y * LONG) * on.cell });
 
 const hand = {
-  scroll: "free",
   cursor: "default",
   down(p, state, view) {
     const { frame, keep } = state;

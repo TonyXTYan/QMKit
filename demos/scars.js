@@ -510,7 +510,7 @@ export default define({
     }),
     chart: canvas(chart, {
       label: "Every level as a dot: its wavenumber across, and upwards how much of it lies along the path against an even spread. Most are near once. The level that shows has a ring. A press on a dot shows that level.",
-      hand: { down: pick, scroll: "free" },
+      hand: { down: pick },
     }),
   },
   words: [

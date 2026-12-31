@@ -253,7 +253,7 @@ test("a press on the curve goes to that time, and one on the ball turns it", asy
   await settled();
   assert.equal(seen(), "light quanta atom turn detuning leak decay");
   const { hand } = demo.pictures.stage;
-  const state = { w: 800, h: 500, room: 0, frame: view.shown.frame };
+  const state = { w: 800, h: 500, room: 0, t: 0, frame: view.shown.frame, keep: {} };
   const told = [];
   const pretend = { hold: (on) => told.push(on), seek: (t) => told.push(t) };
   assert.equal(hand.down({ x: 200, y: 200 }, state, pretend), false);

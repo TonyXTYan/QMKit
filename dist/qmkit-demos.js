@@ -8911,9 +8911,9 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *              called with a point { x, y, touch } in the picture, `key` with a key's name, and
  *              `lift` with it when it comes up, or with null once the picture has lost sight of the keys. Then come the state, with
  *              `floor(x, y)` for the place on the floor of a 3D picture and the `angle` it is seen from, and the view, to `act` on or `set`. What they return false for goes on to
- *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page, and
- *              `scroll: "free"` does so too, but not for a stroke that `down` took hold with, unless `down` returns "loose": a
- *              press that may still become a scroll. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
+ *              turn the view as usual. A finger's up and down strokes scroll the
+ *              page, but not one that `down` took hold with, unless `down` returns "loose": a press that may still become a scroll, for which gentle.js has a hand. `move` takes hold with such a finger by returning "held".
+ *              With `scroll: true` they scroll it whatever `down` took hold of. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
  *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
  *   dense      the most pixels it is drawn with for each point, 2 by default, on the level medium of quality.js. High has half as many again, and the levels below have fewer
  *   words      true where words are drawn into the picture itself, as in every `canvas`: it is then never coarser than a pixel to a point
@@ -13905,6 +13905,69 @@ const inTurn = (pitches, { gap = 0.09, ...note } = {}) => pitches.map((pitch, i)
 return { samples, pan, mix, play, scale, inTurn };
 })();
 
+// demos/kit/gentle.js
+const m_demos_kit_gentle_js = (() => {
+// A finger on a picture where a press sets something: a map, a lattice to cut, a lane to aim down. The same stroke may be meant to scroll the page, and until it is
+// plain which, nothing is set. A mouse is as it was.
+
+const STILL = 10; // points that a tap may wander
+
+/**
+ * `hand` as in pictures.js, for a finger that has to be told from one that scrolls:
+ *
+ *     hand: gentle({ down, move, up }, { takes: (p, state) => …, near: (p, state) => … })
+ *
+ * `takes` says whether a press there would do anything. Near the mark, where `near` is true, the finger has hold of it at once. Elsewhere a tap does what a press does, a stroke
+ * sideways goes on from where it began, and one up or down is the page's.
+ */
+const gentle = (hand, { takes, near = () => false }) => {
+  const far = (p, from) => [Math.abs(p.x - from.x), Math.abs(p.y - from.y)];
+  return {
+    ...hand,
+    down(p, state, view) {
+      if (state.keep) state.keep.finger = null;
+      if (!p.touch || near(p, state) || !takes(p, state)) return hand.down(p, state, view);
+      state.keep.finger = { from: p, scrolls: false };
+      return "loose";
+    },
+    move(p, state, view) {
+      const finger = state.keep?.finger;
+      if (!finger) return hand.move ? hand.move(p, state, view) : false;
+      const [x, y] = far(p, finger.from);
+      if (finger.scrolls || Math.max(x, y) < STILL) return true;
+      // What it means is settled once: a stroke that began up or down stays the page's, wherever it goes from there.
+      const took = x > y && hand.down(finger.from, state, view);
+      if (took === false) {
+        finger.scrolls = true;
+        return true;
+      }
+      state.keep.finger = null;
+      hand.move?.(p, state, view);
+      return took === "loose" ? took : "held";
+    },
+    up(p, state, view) {
+      const finger = state.keep?.finger;
+      if (!finger) return hand.up ? hand.up(p, state, view) : false;
+      state.keep.finger = null;
+      if (finger.scrolls || Math.max(...far(p, finger.from)) >= STILL) return true;
+      hand.down(finger.from, state, view);
+      hand.up?.(p, state, view);
+      return true;
+    },
+    cancel(p, state, view) {
+      if (state.keep?.finger) {
+        state.keep.finger = null;
+        return true;
+      }
+      return hand.cancel ? hand.cancel(p, state, view) : false;
+    },
+  };
+};
+/** Whether two points of a picture are within a fingertip of each other. */
+const touching = (a, b, by = 26) => Math.hypot(a.x - b.x, a.y - b.y) <= by;
+return { gentle, touching };
+})();
+
 // demos/parts/pins.js
 const m_demos_parts_pins_js = (() => {
 // Ten pins and a ball after the first touch: discs that slide and knock one another over, and the score of a game. All of it is
@@ -14377,6 +14440,7 @@ const { COLOUR } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { percent, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
 const { BODIES, PINS, freshRack, marks, score, topple } = m_demos_parts_pins_js;
 const { count, soft } = m_demos_parts_table_js;
@@ -14700,12 +14764,12 @@ function aimAt({ stand, speed, spin }, [x, y]) {
   const drift = path({ stand: 0, aim: 0, speed }, side, ahead);
   return Math.round(((atan2(y - drift - stand, ahead) * 180) / PI) * 4) / 4;
 }
-const hand = {
+const onLane = (at) => Boolean(at) && abs(at[1]) <= LANE.half + 0.8 && at[0] >= LANE.start - 6 && at[0] <= LANE.pit;
+const hand = gentle({
   cursor: "pointer",
-  scroll: true,
   down(p, state, view) {
     const at = state.floor(p.x, p.y);
-    if (!at || abs(at[1]) > LANE.half + 0.8 || at[0] < LANE.start - 6 || at[0] > LANE.pit) return false;
+    if (!onLane(at)) return false;
     state.keep.moves = abs(at[0] - LANE.start) < 4 ? "stand" : "aim";
     return this.move(p, state, view);
   },
@@ -14726,7 +14790,7 @@ const hand = {
     } else return false;
     return true;
   },
-};
+}, { takes: (p, state) => onLane(state.floor(p.x, p.y)) });
 
 /** Marks on the lane along the way the middle of the packet will go. */
 function trail(params) {
@@ -14995,6 +15059,7 @@ const { qm } = m_demos_kit_qm_js;
 const { atoms, lattice, light } = m_demos_parts_helium_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { gentle, touching } = m_demos_kit_gentle_js;
 const { canvas } = m_demos_kit_pictures_js;
 
 const TAU = 2 * Math.PI;
@@ -15412,8 +15477,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       label: "On the left, the share of the cloud in each momentum state through the pulse. On the right, the share transferred for every duration and Rabi frequency, with a cross at the pulse in use.",
-      hand: {
-        scroll: true,
+      hand: gentle({
         down: (at, state, view) => pick(at, state, view),
         move: (at, state, view) => pick(at, state, view, true),
         key: (name, { params: p }, view) => {
@@ -15421,7 +15485,7 @@ const it_ = define({
           if (!by) return false;
           view.set({ duration: least(p.duration * by[0]), ...(byLaser(p) ? { power: least(p.power * by[1]) } : { rabi: least(p.rabi * by[1]) }) });
         },
-      },
+      }, { takes: onMap, near: (at, state) => touching(at, crossOf(state)) }),
     }),
     chart: canvas(chart, { label: "Share transferred against an atom's velocity along the lattice, over the spread of velocities in the cloud" }),
   },
@@ -15491,6 +15555,15 @@ function plan(w, h, buttons) {
   const left = { x0: gutter + 40, x1: stacked ? w - gutter - 74 : gutter + across * 0.54 - 84, y0: top, y1: mid };
   const right = { x0: stacked ? gutter + 40 : gutter + across * 0.54 + 48, x1: w - gutter - 8, y0: stacked ? mid + 62 : top, y1: bottom };
   return { left, right };
+}
+function onMap({ x, y }, { w, h, room }) {
+  const { right: m } = plan(w, h, room);
+  return x >= m.x0 && x <= m.x1 && y >= m.y0 && y <= m.y1;
+}
+/** Where the pulse in use is on the map. */
+function crossOf({ frame, params: p, w, h, room }) {
+  const { right: m } = plan(w, h, room);
+  return { x: m.x0 + (p.duration / frame.map.long) * (m.x1 - m.x0), y: m.y1 - (frame.kHz / frame.map.strong) * (m.y1 - m.y0) };
 }
 /** A press on the map: the pulse of that duration and strength. */
 function pick({ x, y }, { frame, params: p, w, h, room }, view, held = false) {
@@ -18333,6 +18406,7 @@ const m_demos_collapse_js = (() => {
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, count, disc, percent, polyline } = m_demos_kit_draw_js;
 const { axes, decades, power } = m_demos_kit_axes_js;
+const { gentle, touching } = m_demos_kit_gentle_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { LIMITS, PROPOSED, RUBIDIUM, SODIUM, collisions, landing, needed, perRate, radiusOf, ruledOut, seen, weakest } = m_demos_parts_collapse_js;
 
@@ -18525,8 +18599,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with experimental limits and illustrative estimates. A cross on the map marks the collapse in use. The arrow keys move it.",
-      hand: {
-        scroll: true,
+      hand: gentle({
         down: (at, state, view) => pick(at, state, view),
         move: (at, state, view) => pick(at, state, view, true),
         key: (name, { params: p }, view) => {
@@ -18534,7 +18607,7 @@ const it_ = define({
           if (!by) return false;
           view.set({ rate: near(p.rate * 10 ** (by[0] / 5)), rc: near(p.rc * 10 ** (by[1] / 10)) });
         },
-      },
+      }, { takes: onMap, near: (at, state) => touching(at, crossOf(state)) }),
     }),
     chart: canvas(chart, { label: "What is left of the fringes against the mass of the particles, by quantum mechanics and with collapse" }),
   },
@@ -18600,6 +18673,15 @@ const ups = ({ x, y, w, h }) => [
   (v) => x + ((v - MAP.x[0]) / (MAP.x[1] - MAP.x[0])) * w,
   (v) => y + h - ((v - MAP.y[0]) / (MAP.y[1] - MAP.y[0])) * h,
 ];
+function onMap({ x, y }, { w, h, room }) {
+  const { map: m } = plan(w, h, room);
+  return x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h;
+}
+/** Where the collapse in use is on the map. */
+function crossOf({ params: p, w, h, room }) {
+  const [X, Y] = ups(plan(w, h, room).map);
+  return { x: X(log10(p.rc) - 9), y: Y(log10(p.rate)) };
+}
 function pick({ x, y }, { w, h, room }, view, held = false) {
   const { map: m } = plan(w, h, room);
   const [u, v] = [(x - m.x) / m.w, (m.y + m.h - y) / m.h];
@@ -20155,6 +20237,7 @@ const m_demos_cooling_arcade_js = (() => {
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { inTurn } = m_demos_kit_effects_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { ATOMS, balance } = m_demos_parts_mot_js;
 const { ROUNDS, Rounds } = m_demos_parts_mot_rounds_js;
@@ -20180,7 +20263,12 @@ const start = ({ frame }, view) => {
   view.play();
   return true;
 };
-const hand = {
+/** Whether a slider or the picture of the speeds is under a finger. Elsewhere a stroke sideways turns the trap. */
+const holds = (p, state) => {
+  const at = under(p, state);
+  return Boolean(at?.bar || at?.speeds);
+};
+const hand = gentle({
   down(p, state, view) {
     const at = under(p, state);
     if (!at) return start(state, view);
@@ -20212,7 +20300,7 @@ const hand = {
     view.set({ [name]: name === "detuning" ? Number((params.detuning + step).toFixed(2)) : Number(valueAt(name, shareOf(name, params[name]) + step).toPrecision(3)) });
     return true;
   },
-};
+}, { takes: (p, state) => state.frame.phase === "over" || (state.frame.show && state.frame.game !== "free") || !holds(p, state) });
 
 /** On the site, under the settings: the most points of each round, kept in this browser. */
 function keeper(view, parent) {
@@ -21053,9 +21141,7 @@ const it_ = define({
       low: -1.2,
       high: 1.2,
       label: "Bloch balls, one for each kind of noise, each with an arrow for the state it started from. What the noise has done to each is told in the words beside it. The ring at the start can be dragged. Arrow keys turn the view.",
-      scroll: "free",
       hand: {
-        scroll: "free",
         down(p, { keep }) {
           const near = p.touch ? 30 : 18;
           const i = keep.starts?.findIndex(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < near) ?? -1;
@@ -21635,7 +21721,6 @@ const pointOf = (on, [i, j], [x, y]) => (i === j
   : { x: on.x + (j + 0.5 + x * LONG) * on.cell, y: on.y + (i + 0.5 - y * LONG) * on.cell });
 
 const hand = {
-  scroll: "free",
   cursor: "default",
   down(p, state, view) {
     const { frame, keep } = state;
@@ -29611,7 +29696,6 @@ const paint=(view,state,b,from,to)=>view.act("paint",b.plane,state.params.tool,f
 const timeBar=({w,head=0})=>({left:Math.max(18,w*.15),right:Math.min(w-18,w*.85),y:head+32});
 const seekHere=(p,state,view)=>{const r=timeBar(state);view.seek(state.frame.end*box((p.x-r.left)/(r.right-r.left),0,1));};
 const hand={
-  scroll:"free",
   down(p,state,view){
     const r=timeBar(state);
     if(p.x>=r.left-10&&p.x<=r.right+10&&Math.abs(p.y-r.y)<14){
@@ -32322,6 +32406,7 @@ const m_demos_parts_gravity_view_js = (() => {
 const { axes, legend } = m_demos_kit_axes_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { NIGHT, SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { gentle, touching } = m_demos_kit_gentle_js;
 const { WAYS, amplitude, both, most, radius, verdict } = m_demos_parts_gravity_js;
 
 const { PI, abs, cos, floor, hypot, log10, max, min, sin, sqrt } = Math;
@@ -32433,13 +32518,19 @@ function point(p, state, view) {
   const at = scales(frameOf(state));
   view.set({ mass: Number(at.mass(p.x).toPrecision(3)), gap: Math.round(at.gap(p.y)) });
 }
-const hand = {
+const onMap = (p, state) => {
+  const [x, y, w, h] = frameOf(state);
+  return state.params.show === "where" && p.x >= x && p.y >= y && p.x <= x + w && p.y <= y + h;
+};
+const crossOf = (state) => {
+  const at = scales(frameOf(state));
+  return { x: at.px(state.params.mass), y: at.py(state.params.gap) };
+};
+const hand = gentle({
   cursor: "default",
-  scroll: "free",
   down(p, state, view) {
     if (state.params.show === "where") {
-      const [x, y, w, h] = frameOf(state);
-      if (p.x < x || p.y < y || p.x > x + w || p.y > y + h) return false;
+      if (!onMap(p, state)) return false;
       state.keep.held = { point: true };
       return point(p, state, view);
     }
@@ -32464,7 +32555,7 @@ const hand = {
   cancel: (p, state) => (state.keep.held = null),
   over: (p, state) => (state.keep.over = state.params.show === "map" ? found(p, state)?.k ?? null : null),
   leave: (p, state) => (state.keep.over = null),
-};
+}, { takes: onMap, near: (p, state) => touching(p, crossOf(state)) });
 
 // --- drawing ------------------------------------------------------------------------------------------------------------------------------
 function draw(c, state) {
@@ -33993,6 +34084,7 @@ const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, polyline, signed } = m_demos_kit_draw_js;
 const { axes } = m_demos_kit_axes_js;
+const { gentle, touching } = m_demos_kit_gentle_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { butterfly, edges, fraction } = m_demos_parts_harper_js;
 const { HOPPING } = m_demos_parts_units_js;
@@ -34500,13 +34592,18 @@ function pickAt(box, { x, y }) {
   return { flux: flux || 0, gap: y < at.y + at.h / 2 ? "upper" : "lower" };
 }
 const inside = ({ x, y, w, h }, p) => p.x >= x - 4 && p.x <= x + w + 4 && p.y >= y && p.y <= y + h;
+/** Where the flux and the energy in use are on the butterfly. */
+const dotOf = (state) => {
+  const at = wings(layout(state).fly);
+  return { x: at.x + (state.frame.alpha + 0.5) * at.w, y: at.y + (0.5 - state.frame.energy / (2 * HIGH)) * at.h };
+};
 const done = (_, { keep }) => {
   const had = Boolean(keep.cutting || keep.sweeping);
   keep.cutting = null;
   keep.sweeping = false;
   return had;
 };
-const hand = {
+const hand = gentle({
   down(p, state, view) {
     const { lattice, fly } = layout(state);
     const site = siteAt(lattice, p);
@@ -34537,7 +34634,10 @@ const hand = {
   },
   up: done,
   cancel: done,
-};
+}, {
+  takes: (p, state) => Boolean(siteAt(layout(state).lattice, p)) || inside(wings(layout(state).fly), p),
+  near: (p, state) => touching(p, dotOf(state)),
+});
 
 const fluxWords = (v) => {
   const [p, q] = fraction(v);
@@ -36786,7 +36886,6 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       label: "The same double slit in four pictures: Copenhagen, many worlds, pilot wave and QBism. The dots on the four screens are the same dots. A press on a picture shows it alone. In many worlds alone, the arrows up and down follow the next branch at the newest dot.",
-      scroll: "free",
       hand: {
         down: (p, { keep }) => {
           keep.press = [p.x, p.y];
@@ -38160,6 +38259,7 @@ const { HUES, hues, level } = m_demos_kit_plain_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, SERIF, disc, lowestOf, percent, pixels, polyline } = m_demos_kit_draw_js;
 const { finer } = m_demos_kit_field_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { MOST, PlaneMap, SpinMap, oscillator, paint, spinState, superpose } = m_demos_parts_phase_space_js;
@@ -38473,19 +38573,18 @@ const it_ = define({
       home: () => ({ yaw: Math.PI / 2 - 0.45, pitch: 0.3 }),
       low: -1.2,
       high: 1.2,
-      hand: {
-        scroll: "free",
+      hand: gentle({
         down(p, state, view) {
           const t = timeAt(p, state);
           if (t === null) return false;
           view.hold(true);
           view.seek(t);
-          return p.touch ? "loose" : true;
+          return true;
         },
         move: (p, state, view) => void view.seek(timeAt(p, state, true)),
         up: (_, state, view) => view.hold(false),
         cancel: (_, state, view) => view.hold(false),
-      },
+      }, { takes: (p, state) => timeAt(p, state) !== null, near: (p, state) => Math.abs(p.x - markOf(state)) < 20 }),
       label: "On the left a ball with the Wigner function of the atom, on the right the Wigner function of the light over position and momentum, and below them the chance that the atom is excited, which swings. Press the curve to go to that time. Arrow keys turn the ball.",
     }),
     chart: canvas(chart, { label: "How likely each number of photons is now, with that at the start behind it" }),
@@ -38539,6 +38638,12 @@ function timeAt({ x, y }, state, always = false) {
   if (!always && (x < x0 - 8 || x > x1 + 8 || y < y0 - 8 || y > y1 + 20)) return null;
   return Math.min(Math.max((x - x0) / (x1 - x0), 0), 1) * state.frame.end;
 }
+
+/** How far across the strip the time that shows is. */
+const markOf = (state) => {
+  const { x0, x1 } = layout(state).strip;
+  return x0 + ((x1 - x0) * state.t) / state.frame.end;
+};
 
 function draw(c, state) {
   const { frame, params, t, angle, theme, keep } = state;
@@ -41164,7 +41269,6 @@ function under(state, at) {
 const settle = (v, digits) => +v.toFixed(digits);
 
 const hand = {
-  scroll: "free",
   cursor: "default",
   down(at, state) {
     const it = under(state, at);
@@ -42003,6 +42107,7 @@ const m_demos_laser_amplifier_js = (() => {
 const { axes, even, round: upTo } = m_demos_kit_axes_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, layer, polyline, polylines, stamps } = m_demos_kit_draw_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { Amplifier, FIELD, TOP, figure, gain, mean, odds, poisson, shoot, spill } = m_demos_parts_amplify_js;
 const { box, cut, label, packet, pane, shape } = m_demos_parts_laser_view_js;
@@ -42263,6 +42368,11 @@ function advice(f, p) {
   return `Each photon makes about ${digits(f.whole)}. The dots scatter about the line, because every atom falls by chance.`;
 }
 
+const onStrip = (at, state) => {
+  const { strip: [x, y, w, h] } = layout(state);
+  return at.x >= x && at.x <= x + w && at.y >= y && at.y <= y + h;
+};
+
 const it_ = define({
   name: "laser-amplifier",
   title: "Amplify light",
@@ -42297,11 +42407,10 @@ const it_ = define({
   readings: (f) => ({ gain: f.whole, expected: f.expects, average: f.seen.average, shots: f.seen.shots, averageRested: f.rested.average, shotsRested: f.rested.shots, lifted: f.lifted, noiseFigure: f.noise }),
   pictures: {
     stage: canvas(draw, {
-      hand: {
+      hand: gentle({
         cursor: "pointer",
         down(at, state, view) {
-          const { strip: [x, y, w, h] } = layout(state);
-          if (at.x < x || at.x > x + w || at.y < y || at.y > y + h) return false;
+          if (!onStrip(at, state)) return false;
           view.act("send");
           return true;
         },
@@ -42310,7 +42419,7 @@ const it_ = define({
           view.act("send");
           return true;
         },
-      },
+      }, { takes: onStrip }),
       label: "Pumped atoms in a row, with pulses of photons that run through them from the left and grow. Below, how many photons came out against how many went in, and how often each number came out. The Enter key sends a pulse.",
     }),
   },
@@ -43651,7 +43760,6 @@ function course(c, [x, y, w, h], theme, frame, symmetry) {
 
 const hand = {
   cursor: "grab",
-  scroll: "free",
   down(p, state) {
     const { floor } = lay(state);
     const [x, y, w, h] = floor;
@@ -44444,7 +44552,7 @@ const { canvas } = m_demos_kit_pictures_js;
  */
 function steps(all, { label, chart }) {
   const of = (state) => all[state.frame.chapter];
-  const hand = { cursor: "grab", scroll: "free" };
+  const hand = { cursor: "grab" };
   for (const name of ["down", "move", "up", "cancel", "over", "leave", "lift", "key"]) hand[name] = (what, state, own) => of(state).hand?.[name]?.(what, state, own) ?? false;
   return {
     simulate: (params, tools) => all[params.chapter].simulate(params, tools),
@@ -45845,6 +45953,7 @@ const m_demos_number_states_js = (() => {
 const { qm } = m_demos_kit_qm_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, polyline } = m_demos_kit_draw_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { inTurn } = m_demos_kit_effects_js;
 const { canvas } = m_demos_kit_pictures_js;
 
@@ -46043,8 +46152,7 @@ function combsAt(on) {
   return COMBS.map((period, k) => ({ period, x: from + k * (wide + 8), y: on.chips.y, w: wide, h: on.chips.h }));
 }
 const aim = (p, on, { period }, view) => view.set({ shift: wrapped(round(2 * ((p.x - on.left) / on.cell - 0.5)) / 2, period) });
-const hand = {
-  scroll: "free",
+const hand = gentle({
   cursor: "default",
   down(p, state, view) {
     const { params } = state;
@@ -46079,7 +46187,7 @@ const hand = {
     } else return false;
     return true;
   },
-};
+}, { takes: (_, state) => mine(state.params) });
 
 function draw(c, state) {
   const { frame, params, theme, t, still, hands } = state;
@@ -47896,7 +48004,6 @@ function follow(p, state) {
 }
 const hand = {
   cursor: "pointer",
-  scroll: "free",
   /** Takes an electron in hand over the levels. Before a game, and after one, any press starts one, unless the finger goes on to scroll. */
   down(p, state) {
     const { keep, frame: { show, over } } = state;
@@ -51021,6 +51128,7 @@ const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { axes, decades, even, legend } = m_demos_kit_axes_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { drawSheet, drawStrip, fitting, stripHeight } = m_demos_parts_perturbed_equations_js;
 const { MOST, Perturbed, WELLS, cells, levelsOf, strongest } = m_demos_parts_perturbed_js;
@@ -51445,7 +51553,8 @@ const done = (_, { keep }, view) => {
   keep.doing = keep.last = null;
   return Boolean(had);
 };
-const hand = {
+// The bump of a square is held at once: it is what there is to drag. A finger on the change or on the chart may be on its way down the page.
+const hand = gentle({
   down(p, state, view) {
     const doing = under(p, state);
     if (!doing) return false;
@@ -51465,7 +51574,7 @@ const hand = {
   },
   up: done,
   cancel: done,
-};
+}, { takes: (p, state) => ["draw", "seek"].includes(under(p, state)) });
 
 // --- the lab ----------------------------------------------------------------------------------------------------------------------------
 const is = (...systems) => ({ system }) => systems.includes(system);
@@ -51930,7 +52039,6 @@ function draggedBall({ keep }, p) {
 
 /** A press on a piece takes hold of it, one on its name changes what it is, and one on an empty place puts a filter there. On the ball a drag turns the ball, and anywhere else the view. */
 const hand = {
-  scroll: "free",
   down(p, { params, keep }, view) {
     const { scene } = keep;
     if (!scene) return false;
@@ -56579,7 +56687,7 @@ const it_ = define({
   }),
   pictures: {
     stage: canvas(draw, {
-      hand, scroll: "free",
+      hand,
       label: "A square of fluid from above. Colour is its phase and brightness its density. Vortices are marked: a full disc turns anticlockwise, a ring clockwise. Beside it, the energy at each length scale, and over time with the number of vortices. Drag on the fluid to push a beam through it, or use the arrow keys, and Escape to let go.",
     }),
     chart: canvas(chart, { label: "What gives energy to the motion at large scales, for each scale: smaller whirls as a line, and beams, walls and loop as a dashed one" }),
@@ -57982,7 +58090,6 @@ const it_ = define({
       forget,
       label: "A flash of light and a ripple on a line of balls on springs, let go together, with their trails under them. With a mass the ripple falls behind, and without one it keeps level. Other views show a sheet of balls that can be poked, one wave beside its ladder of particles, and the jitter of empty space.",
       hand: {
-        scroll: "free",
         down(p, state) {
           if (state.params.show !== "poke" || !state.angle) return false;
           const [x, y] = lookAt(state, SHEET.size, 2.2).under(p.x, p.y);
@@ -59615,7 +59722,7 @@ const it_ = define({
     }),
     chart: canvas(chart, {
       label: "Every level as a dot: its wavenumber across, and upwards how much of it lies along the path against an even spread. Most are near once. The level that shows has a ring. A press on a dot shows that level.",
-      hand: { down: pick, scroll: "free" },
+      hand: { down: pick },
     }),
   },
   words: [
@@ -63195,8 +63302,15 @@ const press = {
     return Boolean(cell || stamp);
   },
 };
+/** Whether there is something under a finger to drag in a view with a board: a particle beside it, or a piece on it. */
+const holds = (p, state) => {
+  const { frame, keep } = state;
+  const it = sandboxPlaces(state);
+  if (it.paper && (inside(p, it.paper) || (keep.covered && inside(p, it.board)))) return false;
+  if (cellAt(p, it)) return true;
+  return Boolean(frame.mine && inside(p, it.board) && under(geometry(frame.shown ?? frame.board, it.field), p.x, p.y, 26));
+};
 const hand = {
-  scroll: "free",
   cursor: "pointer",
   down: (p, state, view) => press[state.params.view](p, state, view),
   /** A mouse that only passes over: what it points at lights up with all that belongs to it. */
@@ -63271,7 +63385,7 @@ const hand = {
     return true;
   },
 };
-return { inside, words, keyOf, room, coloured, sandboxPlaces, beamPlaces, mapPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, pointed, hand };
+return { inside, words, keyOf, room, coloured, sandboxPlaces, beamPlaces, mapPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, pointed, holds, hand };
 })();
 
 // demos/parts/lagrangian-view.js
@@ -64436,6 +64550,7 @@ const m_demos_standard_model_js = (() => {
 
 const { STORY, choice, chosen, define, letters, range, several } = m_demos_kit_define_js;
 const { signed } = m_demos_kit_draw_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { FERMIONS, MH, MW, MZ, PARTICLES, VERTICES, VEV, kindOf, nameOf, particle, reaction: written, strengthOf, strengths, vertexOf } = m_demos_parts_standard_model_js;
 const { CUT, crossSection, endless, fitting, peaked, reactionOf, squared, collide, threshold, total, width } = m_demos_parts_feynman_js;
@@ -64456,7 +64571,7 @@ const { gaugeText, loopsFrame, magnetOn, softText, tellLoops, tellMagnet } = m_d
 const { loopsSmall, loopsView, pressLoops } = m_demos_parts_loops_view_js;
 const { COBALT, COBALT_FASTEST, SCENES, calling, chosenHand, exists, jarlskog, mirrored } = m_demos_parts_handedness_js;
 const { handSwatch, mirror, mirrorSmall, percent: part } = m_demos_parts_mirror_view_js;
-const { NAMES, chain, chart, climb, coloured, draw, hand, pointed, masses, massOf, ofParticle, smooth, words } = m_demos_parts_standard_model_view_js;
+const { NAMES, chain, chart, climb, coloured, draw, hand, holds, pointed, masses, massOf, ofParticle, smooth, words } = m_demos_parts_standard_model_view_js;
 
 const { PI, abs, hypot, max, min } = Math;
 const HBAR = 6.582119569e-25; // GeV s
@@ -65567,7 +65682,11 @@ const it_ = define({
       else withTerms(c, whole, { nucleons, loops: loopsView, mirror }[view] ?? draw);
     }), {
       label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up, and in the other views the Lagrangian with the terms that count there. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, something that spins beside its image in a mirror, all vertices of the Standard Model, and its seventeen particles.",
-      hand: { ...hand, down: (p, state, view) => (DRAWN.includes(state.params.view) ? hand : beside).down(p, state, view), over: (p, state) => (DRAWN.includes(state.params.view) ? hand : beside).over(p, state) },
+      hand: gentle({
+        ...hand,
+        down: (p, state, view) => (DRAWN.includes(state.params.view) ? hand : beside).down(p, state, view),
+        over: (p, state) => (DRAWN.includes(state.params.view) ? hand : beside).over(p, state),
+      }, { takes: (p, state) => !(DRAWN.includes(state.params.view) && holds(p, state)) }),
     }),
     chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the mirror, how much of a particle the W meets at each speed, or how many electrons leave at each angle. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },
@@ -67168,6 +67287,7 @@ const m_demos_parts_spdc_view_js = (() => {
 const { axes, even } = m_demos_kit_axes_js;
 const { phaseColour } = m_demos_kit_colour_js;
 const { NIGHT, SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { light } = m_demos_parts_spectra_js;
 const { ANGLES, DEGREE, NONE, SOURCES, bandOf, bothPass, limitsOf, poled, pulsed, typeOf } = m_demos_parts_spdc_js;
 
@@ -67710,7 +67830,7 @@ const done = (_, { keep }) => {
   keep.tuning = false;
   return had;
 };
-const hand = {
+const hand = gentle({
   down(q, state, view) {
     const at = layout(state);
     const p = state.params;
@@ -67733,7 +67853,7 @@ const hand = {
   },
   up: done,
   cancel: done,
-};
+}, { takes: (q, state) => state.params.show === "tuning" && inside(rows(layout(state).main).map, q, 6) });
 return { time, hue, nm, layout, poles, KNOBS, draw, hand };
 })();
 
@@ -68763,7 +68883,6 @@ const onward = (angle, steps) => within(STEP * Math.round(angle / STEP + steps))
 
 /** A press on a magnet takes hold of it, and it follows the hand round. Anywhere else, a drag turns the view. */
 const hand = {
-  scroll: "free",
   down(p, { params, keep }) {
     if (!keep.scene) return false;
     const i = magnetAt(keep.scene, p);
@@ -69439,6 +69558,7 @@ const { lattice } = m_demos_parts_helium_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { canvas } = m_demos_kit_pictures_js;
 
 const { PI } = Math;
@@ -70022,8 +70142,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       label: "On the left, the light through the pulse, and the phases of A and B for every modulation phase. On the right, the share transferred against velocity, over the same for every modulation frequency.",
-      hand: {
-        scroll: true,
+      hand: gentle({
         down: (point, state, view) => pick(point, state, view),
         move: (point, state, view) => pick(point, state, view, true),
         key: (name, { params: p }, view) => {
@@ -70031,7 +70150,7 @@ const it_ = define({
           if (!by) return false;
           view.set(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +v.toFixed(3)])));
         },
-      },
+      }, { takes: (at, state) => partAt(at, state) !== null, near: nearMark }),
     }),
     chart: canvas(chart, { label: "Phase given to A and to B across the velocities counted, less the phase asked for" }),
   },
@@ -70120,13 +70239,25 @@ function plan(w, h, buttons) {
     line: { x0: middle + 64, x1: x3, y0: top, y1: z1 }, map: { x0: middle + 64, x1: x3, y0: z2, y1: bottom },
   };
 }
+/** Which of the two that a press can set is at a point. A narrower window has no dial. */
+function partAt({ x, y }, { w, h, room }) {
+  const { map, dial } = plan(w, h, room);
+  const inside = (r) => r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+  return inside(map) ? "map" : inside(dial) ? "dial" : null;
+}
+/** The level of ω_m is a line across the map, and φ_m a place across the phases. */
+function nearMark(at, state) {
+  const { frame, params: p, w, h, room } = state, { map, dial } = plan(w, h, room);
+  const part = partAt(at, state);
+  if (part === "map") return Math.abs(at.y - (map.y1 - (p.separation / frame.map.most) * (map.y1 - map.y0))) < 20;
+  return part === "dial" && Math.abs(at.x - (dial.x0 + ((p.modulation + 1) / 2) * (dial.x1 - dial.x0))) < 26;
+}
 /** A press on the map sets ω_m, and one on the phases φ_m. */
 function pick({ x, y }, state, view, held = false) {
   const { frame, w, h, room, keep } = state;
   const { map, dial } = plan(w, h, room);
-  const inside = (r) => r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
-  const on = held ? keep.held : inside(map) ? "map" : inside(dial) ? "dial" : null;
-  if (!on || (on === "dial" && !dial)) return false; // a narrower window has no dial
+  const on = held ? keep.held : partAt({ x, y }, state);
+  if (!on || (on === "dial" && !dial)) return false;
   keep.held = on;
   const share = (v) => Math.min(Math.max(v, 0), 1);
   if (on === "map") view.set({ separation: least(share((map.y1 - y) / (map.y1 - map.y0)) * frame.map.most, 3) });
@@ -70378,6 +70509,7 @@ const m_demos_parts_eightfold_js = (() => {
 // The eightfold way as a thing to play with: a family of particles as a solid shape that turns, the quarks to put one together, what it weighs, and which of them were known in a year.
 
 const { disc, polyline } = m_demos_kit_draw_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { CALLED, FAMILIES, QUARKS, beside, foretold, madeOf, massOf, members } = m_demos_parts_families_js;
 const { fitting, words } = m_demos_parts_glide_js;
 const { drawSheet, say } = m_demos_parts_law_sheet_js;
@@ -70637,7 +70769,7 @@ function draw(c, state) {
 }
 
 // --- a hand ----------------------------------------------------------------------------------------------------------------------
-const hand = {
+const hand = gentle({
   down(p, state) {
     const its = lay(state);
     if (within(its.solid, p)) state.keep.hold = { from: p, last: p, view: { ...view(state) }, far: 0 };
@@ -70688,7 +70820,7 @@ const hand = {
     keep.hold = null;
     return true;
   },
-};
+}, { takes: (p, state) => [lay(state).solid, lay(state).card].some((it) => within(it, p)) });
 /** The settings that put a particle together. */
 const pickOf = (it) => Object.fromEntries(it.parts.map(([q], i) => [PICKS[i], q]));
 const named = (p) => picksOf(p).slice(0, FAMILIES[p.family].of).map((q) => CALLED[q]);
@@ -76972,6 +77104,7 @@ const m_demos_parts_universe_view_js = (() => {
 
 const { axes, power } = m_demos_kit_axes_js;
 const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { lagrangian, said, verdict } = m_demos_parts_universe_js;
 const { drawKey, huesOf, keyHigh, single, stripes } = m_demos_parts_universe_colours_js;
 const { drawClumping } = m_demos_parts_clumping_js;
@@ -77592,8 +77725,9 @@ const pointAt = (state, p) => {
 const rough = { font: "", measureText(text) { return { width: 0.5 * parseFloat(/([\d.]+)px/.exec(this.font)[1]) * [...text].length }; }, fillText() {} };
 const lineAt = (state, p) => (state.keep?.lines ?? written(rough, state).lines).find((l) => inside(l.box, p));
 
-const hand = {
-  scroll: "free",
+/** What a finger has hold of at once: a strength on the chart, a particle, or one in the tray. */
+const holds = (state, p) => (state.params.show === "forces" ? pointAt(state, p) : state.params.show === "balance" && (chipAt(state, p) || trayed(state).some((it) => inside(it.box, p))));
+const hand = gentle({
   cursor: "default",
   down(p, state, view) {
     const { frame, keep, params } = state;
@@ -77609,7 +77743,7 @@ const hand = {
       return "loose";
     }
     if (params.show === "clumping") return false;
-    if (params.show === "galaxy") { keep.at = distanceAt({ ...state, room: under(state) }, p); return "loose"; }
+    if (params.show === "galaxy") { keep.at = distanceAt({ ...state, room: under(state) }, [p.x, p.y]); return "loose"; }
     if (params.show === "groups") {
       const it = groupAt({ ...state, room: under(state) }, p);
       if (it?.add) tell(view, "force", "add", forceFor(frame.group));
@@ -77683,7 +77817,7 @@ const hand = {
   over(p, state) {
     const { keep, params } = state;
     const was = JSON.stringify([keep.near, keep.over, keep.line, keep.group, keep.at]);
-    keep.at = params.show === "galaxy" ? distanceAt({ ...state, room: under(state) }, p) : null;
+    keep.at = params.show === "galaxy" ? distanceAt({ ...state, room: under(state) }, [p.x, p.y]) : null;
     const group = params.show === "groups" ? groupAt({ ...state, room: under(state) }, p) : null;
     keep.group = group?.add ? "add" : group?.name;
     keep.near = params.show === "balance" ? trayed(state).findIndex((it) => inside(it.box, p)) : -1;
@@ -77726,7 +77860,7 @@ const hand = {
     if (key === "Delete" || key === "Backspace") return tell(view, "drop", field.id), true;
     return false;
   },
-};
+}, { takes: (p, state) => !holds(state, p) });
 return { layout, places, scaled, charted, written, draw, chart, hand };
 })();
 
@@ -80373,13 +80507,13 @@ class Shown {
     const { canvas, view } = this;
     canvas.tabIndex = 0;
     canvas.style.cursor = hand.cursor ?? "crosshair";
-    canvas.style.touchAction = hand.scroll ? "pan-y" : "none";
+    canvas.style.touchAction = "pan-y";
     const tell = (name, what) => {
       if (!hand[name] || !view.shown) return false;
       const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
       const took = hand[name](what, state, view);
       if (took !== false) this.dirty = true;
-      return took === "loose" ? took : took !== false;
+      return ["loose", "held"].includes(took) ? took : took !== false;
     };
     const spot = (e) => {
       const r = canvas.getBoundingClientRect();
@@ -80393,7 +80527,9 @@ class Shown {
       this.finger = e.pointerId;
     });
     on("pointermove", (e) => {
-      if (this.busy ? e.pointerId === this.finger : e.pointerType !== "touch") tell(this.busy ? "move" : "over", spot(e));
+      if (this.busy ? e.pointerId !== this.finger : e.pointerType === "touch") return;
+      const took = tell(this.busy ? "move" : "over", spot(e));
+      if (this.busy && took === "held") this.busy = true; // a loose finger that has turned out to mean the picture
     });
     const end = (name) => (e) => {
       if (!this.busy || e.pointerId !== this.finger) return;
@@ -80406,7 +80542,7 @@ class Shown {
     on("blur", () => (tell("leave", null), tell("lift", null)));
     on("keyup", (e) => tell("lift", e.key));
     // A finger that has taken hold of something must not scroll the page too. pointerdown comes first, so that is known by now.
-    if (hand.scroll === "free") {
+    if (hand.scroll !== true) {
       for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy === true && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
     }
     let pressed = null;
