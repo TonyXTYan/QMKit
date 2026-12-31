@@ -10,6 +10,7 @@ import { defaults, define, range } from "../../demos/kit/define.js";
 import { read } from "../../demos/kit/given.js";
 import { mount } from "../../demos/kit/mount.js";
 import { panel } from "../../demos/kit/panel.js";
+import { Run } from "../../demos/kit/run.js";
 import { place } from "../../demos/page.js";
 import { Units, chosenUnits, keepUnits, suited, written } from "../../demos/kit/units.js";
 import { demos, find } from "../../demos/all.js";
@@ -19,19 +20,114 @@ const measured = demos.filter(({ units }) => units);
 const near = (a, b, within = 1e-6) => assert.ok(Math.abs(a / b - 1) < within, `${a} is not ${b}`);
 const HBAR = 1.054571817e-34, EV = 1.602176634e-19, KB = 1.380649e-23, U = 1.66053906892e-27, BOHR = 5.29177210544e-11, HARTREE = 4.3597447222e-18;
 
+const ELECTRON = 9.1093837139e-31, H = 2 * Math.PI * HBAR, G = 9.80665;
+const scalesOf = (id) => measured.find(({ units }) => units.id === id).units.scales;
+
 test("what a 1 of a lab stands for follows from the mass and the length", () => {
-  const masses = { electron: [9.1093837139e-31, 1e-9], "electron-10": [9.1093837139e-31, 1e-8], helium: [4.002602 * U, 1e-6], rubidium: [86.90918 * U, 1e-6] };
-  for (const { units: { scales } } of measured) {
-    for (const { id, in: { usual, si, atomic } } of scales) {
-      const [m, length] = masses[id];
+  const masses = { any: { electron: [ELECTRON, 1e-9], helium: [4.002602 * U, 1e-6], rubidium: [86.90918 * U, 1e-6] }, electrons: { electron: [ELECTRON, 1e-9], "electron-10": [ELECTRON, 1e-8] },
+    box: { electron: [ELECTRON, 1e-8], rubidium: [86.90918 * U, 1e-5] } };
+  for (const [lab, known] of Object.entries(masses)) {
+    assert.deepEqual(scalesOf(lab).map(({ id }) => id), Object.keys(known));
+    for (const { id, in: { usual, si, atomic } } of scalesOf(lab)) {
+      const [m, length] = known[id];
       const energy = HBAR ** 2 / (m * length ** 2), time = (m * length ** 2) / HBAR;
+      const [warm, near_] = usual.energy.unit === "K" ? [KB, 1e-6] : [EV, 1e-9];
       near(si.length.by, length);
       near(si.energy.by, energy);
       near(si.time.by, time);
-      near(usual.energy.by, energy / (usual.energy.unit === "K" ? KB : EV));
+      near(si.force.by, energy / length);
+      near(si.velocity.by, length / time);
+      near(usual.energy.by, energy / warm);
+      near(usual.force.by, (energy / warm / length) * near_);
+      assert.equal(usual.force.unit, near_ === 1e-6 ? "K/µm" : "eV/nm");
       near(atomic.length.by, length / BOHR);
       near(atomic.energy.by, energy / HARTREE);
       near(atomic.time.by, (time * HARTREE) / HBAR);
+      near(atomic.force.by, (energy / length / HARTREE) * BOHR);
+      near(atomic.velocity.by, (length / time / BOHR) * (HBAR / HARTREE));
+      if (lab !== "box") continue;
+      near(si.revival.by, H / ((Math.PI * HBAR) ** 2 / (2 * m * length ** 2)), 1e-6); // h over the lowest energy
+      near(si.push.by, (Math.PI * HBAR) / (m * length));
+    }
+  }
+});
+
+test("a lattice, a trap, hops, light in a box and particles have the sizes that their own formulas give", () => {
+  for (const { id, in: { usual, si } } of scalesOf("lattice")) {
+    const [m, d] = { strontium: [87.905612 * U, 266e-9], caesium: [132.905452 * U, 426e-9] }[id];
+    const recoil = H ** 2 / (8 * m * d ** 2);
+    near(si.length.by, d);
+    near(si.energy.by, recoil);
+    near(si.time.by, HBAR / recoil);
+    near(si.force.by, recoil / d);
+    near(usual.energy.by, recoil / H);
+    near(usual.force.by, recoil / d / (m * G));
+  }
+  // The lab's notes say that gravity gives strontium 575 Hz from well to well.
+  const [{ in: { usual: hanging } }] = scalesOf("lattice");
+  near((575 / hanging.energy.by) * hanging.force.by, 1, 2e-3);
+  for (const lab of ["trap", "cloud"]) {
+    for (const { id, in: { usual, si } } of scalesOf(lab)) {
+      const [m, f] = { rubidium: [86.90918 * U, 100], calcium: [39.962591 * U, 1e6], helium: [4.002602 * U, 500] }[id];
+      near(si.length.by, Math.sqrt(HBAR / (m * 2 * Math.PI * f)));
+      near(si.turn.by, 1 / f);
+      near(si.energy.by, H * f);
+      near(si.force.by, (H * f) / si.length.by);
+      near(usual.energy.by, (H * f) / KB);
+    }
+  }
+  for (const { id, in: { usual, si } } of scalesOf("hopping")) {
+    const [J, unit] = { atoms: [H * 100, H], qubits: [H * 1e7, H], electrons: [EV, EV] }[id];
+    near(si.energy.by, J);
+    near(usual.energy.by, J / unit);
+    near(si.time.by, HBAR / J);
+    near(si.rate.by, J / HBAR);
+    near(si.speed.by, J / HBAR);
+  }
+  for (const { id, in: { usual, si } } of scalesOf("coupling")) {
+    const f = { rydberg: 25e3, optical: 1e7, circuit: 1e8 }[id];
+    near(usual.rate.by, f);
+    near(si.loss.by, 2 * Math.PI * f);
+    near(si.time.by, 1 / (2 * Math.PI * f));
+  }
+  const C = 299792458, [{ in: { natural, si } }] = scalesOf("nuclear");
+  near(natural.length.by, 1 / 0.1973269804); // ħc is 0.197 GeV fm
+  near(natural.time.by, (1e-24 * C * 1e15) / 0.1973269804);
+  assert.deepEqual([natural.mass.by, natural.momentum.by, natural.energy.by], [1, 1, 1]);
+  near(si.mass.by, (1e6 * EV) / C ** 2);
+  near(si.momentum.by, (1e6 * EV) / C);
+  near(si.energy.by, 1e6 * EV);
+  near(si.density.by, (1e6 * EV) / 1e-30);
+  near(natural.density.by, 1e-3 * 0.1973269804 ** 2);
+});
+
+test("a slider that shows something else than its value does so in every unit, and a figure and a time in the lab's own have its words", () => {
+  const cat = find("cat"), { alpha } = cat.params, si = new Units(cat, { system: "si" });
+  assert.equal(si.text(alpha, 1, { state: "cat" }), `${(2 * Math.SQRT2 * 1.0785).toFixed(1)} µm`);
+  assert.equal(si.text(alpha, 1, { state: "coherent" }), `${(Math.SQRT2 * 1.0785).toFixed(2)} µm`);
+  assert.equal(new Units(cat).say(1.25, "turn", "1.25 turns"), "1.25 turns");
+  assert.deepEqual([cat.scrub.text(1.25, {}, si.say), cat.scrub.text(1.25, {}, new Units(cat).say)], ["12.5 ms", "1.25 turns"]);
+  assert.deepEqual(si.systems, ["natural", "si"], "it shows lengths and times alone");
+  const field = new Units(find("quantum-field"));
+  assert.deepEqual([field.system, field.systems.map((id) => field.name(id))], ["usual", ["Natural", "$\\text{MeV}$, $\\text{fm}$", "SI"]]);
+});
+
+test("every figure that a lab has with a unit of its own changes with the units, but for what is a share or a count", () => {
+  const modes = { "quantum-field": ["race", "poke", "modes", "vacuum"].map((show) => ({ show })), "jaynes-cummings": [{}, { light: "fock" }], cat: [{}, { state: "fock" }] };
+  for (const [demo, params] of measured.flatMap((it) => (modes[it.name] ?? [{}]).map((params) => [it, params]))) {
+    const run = new Run(demo, params, { seed: 1 });
+    run.seek(typeof demo.still === "function" ? demo.still(run.params) : demo.still);
+    for (const { id: scale } of demo.units.scales) {
+      for (const system of new Units(demo).systems) {
+        const units = new Units(demo, { system, scale });
+        const { figure = [], key = "", rows = [] } = demo.tell(run.frame, run.params, units.say);
+        const told = [figure.join(" "), key, ...rows.filter(([, text]) => text).map((row) => row.join(" ")), demo.scrub?.text(run.t, run.params, units.say) ?? ""];
+        for (const text of told) {
+          assert.doesNotMatch(text, /undefined|NaN|null|\[object/, `${demo.name}, ${system}`);
+          if (!units.own) assert.doesNotMatch(text, /\d(?:\$?[\s\\,]*\$?)(x₀|d\$|J\$|J\/|E_R|\\hbar\s*\\omega|\/ g\$)/, `${demo.name} in ${system}: ${text}`);
+          if (system === "natural") assert.doesNotMatch(text, /\d fm\b|\dMeV\/c/, `${demo.name}: ${text}`);
+        }
+      }
     }
   }
 });
@@ -56,7 +152,7 @@ test("a number keeps one unit along its slider, tells one step from the next, an
 });
 
 test("every lab with units says each value in each of them, and its own words stay as they are", () => {
-  assert.ok(measured.length >= 3);
+  assert.ok(measured.length >= 14);
   for (const demo of measured) {
     const params = defaults(demo);
     const natural = new Units(demo);

@@ -7,6 +7,7 @@ import { disc, polyline, signed } from "./kit/draw.js";
 import { canvas, surface } from "./kit/pictures.js";
 import { qm } from "./kit/qm.js";
 import { PlaneMap, oscillator, superpose } from "./parts/phase-space.js";
+import { TRAP } from "./parts/units.js";
 import { ring } from "./tunnelling.js";
 
 /** Steps to a turn, in each of which the detector gives one number and the push stays as it is. */
@@ -252,6 +253,8 @@ function hill({ x, p, xx, pp, xp }, half, points) {
   return { grid: { x: at, y: at, dx: step, dy: step, nx: points, ny: points }, data };
 }
 
+/** The distance between two coherent states at ±α, in x₀. */
+const apart = (v) => 2 * Math.SQRT2 * v;
 const quanta = (v) => (v < 0.0995 ? v.toFixed(3) : v < 9.95 ? v.toFixed(2) : v.toFixed(1));
 const beginning = {
   warm: "At first all that is known is how warm it was, so the state is one low, wide hill.",
@@ -288,7 +291,7 @@ export default define({
     below: choice("Under the picture", [["record", "The record"], ["best", "The best strength"]], "record", { look: true }),
     view: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
     warmth: range("Quanta at the start", [1, 20, 1], 7, { advanced: true, whole: true, when: (p) => p.start === "warm" }),
-    alpha: range("Distance between the two places", [1, 2.4, 0.1], 2.2, { advanced: true, text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀`, when: (p) => p.start === "cat" }),
+    alpha: range("Distance between the two places", [1, 2.4, 0.1], 2.2, { advanced: true, of: "length", is: apart, text: (v) => `${apart(v).toFixed(1)} x₀`, when: (p) => p.start === "cat" }),
     quanta: range("Quanta, $n$", [1, 10, 1], 5, { advanced: true, whole: true, when: (p) => p.start === "fock" }),
     wait: range("Turns before the steering starts", [0, 12, 1], 4, { advanced: true, whole: true, when: (p) => p.steer === "loop", note: "It has to be found before it can be steered." }),
     detail: choice("Points across the map", [80, 160, 240].map((n) => [n, String(n)]), 160, { advanced: true, whole: true, note: "Only the picture depends on it." }),
@@ -302,7 +305,8 @@ export default define({
     { label: "Hold: push left", hold: ["push", -1], release: ["push", 0], when: (p) => p.steer === "hand" },
     { label: "Hold: push right", hold: ["push", 1], release: ["push", 0], when: (p) => p.steer === "hand" },
   ],
-  clock: { unit: "turns", step: 0.125, pace: () => 1 / 3.2, most: 0.25, hold: true },
+  units: { ...TRAP, also: ["energy"] },
+  clock: { unit: "turns", real: { unit: "turns", of: "turn", per: () => 1 }, step: 0.125, pace: () => 1 / 3.2, most: 0.25, hold: true },
   still: 5.4,
   simulate: (params, more) => new Watching(params, more),
   readings: ({ energy, settles, floor, best, where, pure, lowest, force, count }) => ({ energy, settles, floor, best, where, purity: pure, lowest, force, count }),
@@ -338,20 +342,21 @@ export default define({
     STORY,
     "Nobody can look for free. More light says more about where the atom is, and kicks it more. Too little loses it, too much heats it, so there is a best strength. Turn the first slider to find it.",
   ],
-  tell: (frame, params) => {
+  tell: (frame, params, say) => {
+    const energyOf = (v, digits = 2) => say(v, "energy", `$${v.toFixed(digits)}\\,\\hbar\\omega$`);
     const { energy, settles, best: at, floor, where, pure, lowest, count, noise } = frame;
     const near = Math.abs(Math.log(params.strength / at)) < 0.2;
     return {
       story: story(frame, params, count < 0.6 * STEPS),
-      figure: [energy.toFixed(energy < 9.95 ? 2 : 1), "$\\hbar\\omega$ of energy. The least there is is $\\tfrac12$"],
+      figure: [energyOf(energy, energy < 9.95 ? 2 : 1), `of energy. The least there is is ${say(0.5, "energy", "$\\tfrac12\\,\\hbar\\omega$")}`],
       key: params.below === "best"
         ? "Energy that steering settles at, against how hard the atom is watched, both on log scales. The dot is where you are. Dashed: if the push were as hard as it takes."
-        : `Dots: what the detector said, one number each 1/${STEPS} of a turn, off by ${noise.toFixed(1)} x₀. Line: where the atom is by all of them so far, with the band it is known to.`,
+        : `Dots: what the detector said, one number each 1/${STEPS} of a turn, off by ${say(noise, "length", `${noise.toFixed(1)} x₀`)}. Line: where the atom is by all of them so far, with the band it is known to.`,
       rows: [
-        ["Steered, it settles on average at", `$${settles.toFixed(2)}\\,\\hbar\\omega$`],
-        ["The best strength for that", near ? "about this one" : `${quanta(at)} quanta a turn, for $${settled(params, at).toFixed(2)}\\,\\hbar\\omega$`],
-        ["The least a harder push could reach", `$${floor.toFixed(2)}\\,\\hbar\\omega$`],
-        ["Its place is known to", `±${where.toFixed(2)} x₀`],
+        ["Steered, it settles on average at", energyOf(settles)],
+        ["The best strength for that", near ? "about this one" : `${quanta(at)} quanta a turn, for ${energyOf(settled(params, at))}`],
+        ["The least a harder push could reach", energyOf(floor)],
+        ["Its place is known to", `±${say(where, "length", `${where.toFixed(2)} x₀`)}`],
         ["Purity, $\\mathrm{Tr} \\rho^2$", pure.toFixed(2)],
         ["Lowest point of the map", lowest < -5e-3 ? signed(lowest, 2) : "nowhere negative"],
       ],

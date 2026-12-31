@@ -6,6 +6,7 @@ import { css, phaseColour } from "./kit/colour.js";
 import { FINENESS, STORY, define, onGrid, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
+import { LATTICE } from "./parts/units.js";
 
 const N = 2048;
 const SITES = 128; // lattice periods on the grid, with ħ = m = d = 1
@@ -112,14 +113,15 @@ export default define({
   line: "A steady push on a wave in a lattice only makes it swing to and fro.",
   thumb: { from: 0, to: 3, seconds: 7 },
   params: {
-    depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `$${v.toFixed(2)} E_R$` }),
-    force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `$${v.toFixed(2)} E_R/d$` }),
-    width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} $d$` }),
+    depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { of: "energy", text: (v) => `$${v.toFixed(2)} E_R$` }),
+    force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { of: "force", text: (v) => `$${v.toFixed(2)} E_R/d$` }),
+    width: range("Width of the packet", [0.2, 6, 0.1], 2, { of: "length", text: (v) => `${v.toFixed(1)} $d$` }),
     crowd: range("Atoms push each other apart", [0, 3, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} Fd at the peak` : "not at all"), note: "A condensate is one wave of many atoms. Where it is denser its phase turns faster, so its parts fall out of step and the swing dies away. For a clean swing experiments switch this off." }),
     ...onGrid(4),
   },
+  units: LATTICE,
   presets: { "Swings": { depth: 2.5, force: 0.06, width: 2 }, "Breathes in place": { depth: 2.5, force: 0.06, width: 0.2 }, "Tunnels out": { depth: 1, force: 0.2, width: 2 } },
-  clock: { unit: "Bloch periods", real: { unit: "$\\hbar/E_R$", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
+  clock: { unit: "Bloch periods", real: { unit: "$\\hbar/E_R$", of: "time", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
   still: 2.5,
   print: PERIODS,
   heavy: true,
@@ -132,16 +134,16 @@ export default define({
   },
 
   words: [STORY, "The force pushes the crystal momentum along at a steady rate. At the edge of the zone the wave is as long as two wells, the lattice reflects it, and the momentum comes back in at the other edge. After each round the packet is where it started."],
-  tell: ({ place, left, swing, zener, crossed, bands, k }, p) => ({
+  tell: ({ place, left, swing, zener, crossed, bands, k }, p, say) => ({
     story: zener > 0.12
       ? "The force is strong against the gap between the bands. At each pass of the zone's edge part of the packet jumps the gap instead of turning back, and that part falls away down the slope. This is Zener tunnelling."
       : p.width < 0.5
         ? "A packet that starts in a single well holds every momentum at once. Its parts swing in opposite directions, so it breathes in place."
         : "The force pushes to the right all the time, and yet the packet swings out and comes back. In free space it would simply fall.",
-    figure: [`${signed(place, 1)} $d$`, "from the start, on average"],
+    figure: [say(place, "length", `${signed(place, 1)} $d$`), "from the start, on average"],
     key: "The lowest three bands, and the edges of the zone at the sides. Dots: the packet's share in each band.",
     rows: [
-      ["Width of the swing, by the band", `${swing.toFixed(1)} $d$`],
+      ["Width of the swing, by the band", say(swing, "length", `${swing.toFixed(1)} $d$`)],
       ["Still in the lowest band", percent(left)],
       ["Crossed the gap in the first round", crossed === null ? "after one round" : percent(crossed)],
       ["Landau–Zener formula", percent(zener)],

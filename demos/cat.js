@@ -8,12 +8,15 @@ import { lowestOf, percent, polyline, signed } from "./kit/draw.js";
 import { canvas, surface } from "./kit/pictures.js";
 import { MOST, PlaneMap, levelsAt, oscillator, superpose } from "./parts/phase-space.js";
 import { CAT, CatState } from "./parts/sim.js";
+import { TRAP } from "./parts/units.js";
 import { ring } from "./tunnelling.js";
 
 const RELIEF = 4.2;
-const turns = (v) => (v === Infinity ? "never" : `${v < 10 ? v.toFixed(2) : Math.round(v)} turns`);
+const turns = (v) => `${v < 10 ? v.toFixed(2) : Math.round(v)} turns`;
 const spread = ["cat", "coherent", "compass"]; // the states that are made of coherent ones
 const counted = ["fock", "star"];
+/** How far apart the places are, or the one from the middle, in x₀. */
+const apart = (v, p) => (p?.state === "coherent" ? 1 : 2) * Math.SQRT2 * v;
 /** Which settings of a rate count for each choice of what disturbs it. */
 const ACTIVE = { one: ["loss"], warm: ["loss", "warmth"], two: ["pairs"], three: ["triples"], phase: ["jitter"], mix: ["loss", "warmth", "pairs", "triples", "jitter"] };
 const acts = (name) => (p) => ACTIVE[p.decay].includes(name);
@@ -161,7 +164,7 @@ export default define({
   params: {
     state: choice("Start as", [["cat", "Cat state"], ["coherent", "Coherent"], ["squeezed", "Squeezed vacuum"], ["fock", "Fock state"], ["star", "$|0\\rangle + |n\\rangle$"], ["compass", "Compass state"]], "cat"),
     alpha: range((p) => (p.state === "coherent" ? "Distance from the middle" : "Distance between the two places"), [0.8, 3, 0.1], 2.4, {
-      text: (v, p) => `${((p?.state === "coherent" ? 1 : 2) * Math.SQRT2 * v).toFixed(1)} x₀`, when: (p) => spread.includes(p.state),
+      of: "length", is: apart, text: (v, p) => `${apart(v, p).toFixed(1)} x₀`, when: (p) => spread.includes(p.state),
     }),
     squeeze: range("Squeezed by", [0, 10, 0.5], 6, { text: (v) => `${v.toFixed(1)} dB`, when: (p) => p.state === "squeezed" }),
     quanta: range("Quanta, $n$", [0, 12, 1], 3, { text: (v, p) => String(p?.state === "star" ? Math.max(v, 1) : v), when: (p) => counted.includes(p.state) }),
@@ -175,9 +178,10 @@ export default define({
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
     detail: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, whole: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
   },
-  clock: { unit: "turns", end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
+  units: TRAP,
+  clock: { unit: "turns", real: { unit: "turns", of: "turn", per: () => 1 }, end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
   still: 0.12,
-  scrub: { step: 0.005, text: (t) => `${t.toFixed(2)} turns` },
+  scrub: { step: 0.005, text: (t, _, say) => say(t, "turn", `${t.toFixed(2)} turns`) },
   simulate: (params) => new Fading(params),
   readings: ({ coherence, energy, lowest, purity, quanta = null, parity = null, below = null }) => ({ coherence, energy, lowest, purity, quanta, parity, below }),
   pictures: {
@@ -216,19 +220,20 @@ export default define({
     "The Wigner function is the nearest thing to a map of position and momentum together. It can dip below zero, which no ordinary probability can do, and where it does the state is a quantum one without doubt.",
     STORY,
   ],
-  tell: (frame, params) => {
+  tell: (frame, params, say) => {
     const { coherence, energy, lowest, halves, purity: pureness, quanta, parity, below } = frame;
     const lowestRow = ["Lowest point, where −1 is the limit", lowestOf(lowest)];
     const story = `${STATES[params.state]} ${FADES[params.decay](params)}`;
     if (coherence !== null) {
+      const last = (v) => (v === Infinity ? "never" : say(v, "turn", turns(v)));
       return {
         story,
         figure: [percent(coherence), "of the interference left"],
         key: "Where the oscillator would be found now: the map added up along $p$. It shows fringes each time the two hills line up.",
         rows: [
           ["Energy above the ground state left", percent(energy)],
-          ["Half the interference is gone in", halves ? turns(halves.interference) : "never, with no loss"],
-          ["Half the energy is gone in", halves ? turns(halves.energy) : "never, with no loss"],
+          ["Half the interference is gone in", halves ? last(halves.interference) : "never, with no loss"],
+          ["Half the energy is gone in", halves ? last(halves.energy) : "never, with no loss"],
           lowestRow,
         ],
       };

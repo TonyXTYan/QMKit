@@ -143,9 +143,19 @@ a step is, as `demos/parts/sim.js` sees to. The mask of `absorbing_mask` by itse
 
 ## Which units it shows
 
-Most labs on waves work with $\hbar = m = 1$, where a number stands for any particle at once. Such a lab has a row **Units** under its settings: natural, SI and atomic ones, and those that its field uses where they are not SI's.
-Outside natural units it also asks what a length of 1 is, such as 1 nm for an electron or 1 µm for a helium atom, and every other size follows from that, by [`units.scaled` and `units.convert`](units.md#units).
-Tunnelling, the double slit and Aharonov–Bohm have it so far.
+Many labs count in units of their own, such as $\hbar = m = 1$, where a number stands for any particle at once. Such a lab has a row **Units** under its settings: natural units, SI, atomic ones where they make sense, and
+those that its field uses where they are not SI's. Outside natural units it also asks what it is about, and every size follows from that, by [`units.scaled` and `units.convert`](units.md#units):
+
+| Labs | What is 1 in natural units | What it asks |
+|---|---|---|
+| Tunnelling, the double slit, Interpretations, the wavefunction sandbox | $\hbar$, the mass and a length | what a length of 1 is, such as 1 nm for an electron or 1 µm for a helium atom |
+| Aharonov–Bohm | $\hbar$, the electron's mass and a length | 1 nm or 10 nm |
+| Quantum carpet | the width $L$ of the box and the revival period $T$ | which particle, in how wide a box |
+| Bloch oscillations | the period $d$ of the lattice and the recoil energy $E_R$ | which atom, in which lattice. A force is then compared with the atom's weight |
+| Hofstadter butterfly, topological conveyor | the hopping $J$ and $\hbar$ | how strong the hopping is |
+| A cat state fading, feedback cooling, calming a condensate | the size $x_0$ of the ground state and $\hbar\omega$ | which atom or ion, in which trap |
+| An atom and light trading a quantum | the coupling $g$ | how strong it is |
+| A quantum field | $\hbar$ and $c$, with MeV and fm as its own units | nothing: what it shows has a size |
 
 It changes the words beside the sliders, the figures and the time in "Stay at". The run, `view.params`, `view.readings`, the names and values in links and slides, and saved numbers stay in the lab's own units, and so does
 what is drawn into a picture. On the site a choice holds for every lab of all the kits, until somebody makes another, and the scale for every lab that has the same ones. A link that the page copies names the units and the scale, `units=si&scale=helium`, so whoever opens it sees the same, and
@@ -343,12 +353,12 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 | `readings(frame, params)` | the same as numbers, for other code |
 | `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs, with `"page/#heading"` in the documentation as a third where that says more |
-| `units` | the units that its numbers can be shown in: `ANY` or `ELECTRONS` of `demos/parts/units.js` for a lab with $\hbar = m = 1$, or as `demos/kit/units.js` explains. Each `range` that has a unit then says `of` which quantity it is, `"length"`, `"time"` or `"energy"`, `clock.real` too, and `tell(frame, params, say)` writes a figure as `say(value, "length", digits)`. The `text` of a `range` stays the one in the lab's own units |
+| `units` | the units that its numbers can be shown in: one of those in `demos/parts/units.js`, such as `ANY` for a lab with $\hbar = m = 1$, `LATTICE` or `TRAP`, or as `demos/kit/units.js` explains. Each `range` that has a unit then says `of` which quantity it is, `"length"`, `"time"`, `"energy"` or another that its units have, `clock.real` too, and `tell(frame, params, say)` writes a figure as `say(value, "length", digits)`, or as `say(value, "length", text)` with a text for the lab's own units. A slider that moves something else, such as half of a distance, has `is(value, params)` for what it comes to. The `text` of a `range` stays the one in the lab's own units |
 | `calculation` | `[[words, settings, says], …]` for a lab whose exactness is a matter of work: a row of buttons, each of which stands for a few of its advanced settings. `says` is a sentence on what that costs and how far off it is, or a function of `view.using` for one that the device decides. `demos/parts/slits.js` has it |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. `chapters` puts some of the presets under a heading, as for a choice. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `byHand` | what a hand has made in the lab, such as a drawing, for "Save the setup": `of(frame, params)` gives it as plain data or null, `fits(data)` says whether data from a file is one, and `act` is what the simulation is told with it. `unlinked(params)` says in words why a link cannot hold it |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top. With many of them, `shelves`, `{ words: [value, …] }`, puts them in a few groups, of which one is open. Names and addresses stay as they are |
-| `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for one that takes as much of a phone as it can, or `"desk"` for one with several pictures and its settings in `groups`. On the site they differ only in how much of a narrow screen the picture keeps while the settings scroll under it; run it in a worker |
+| `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params, say)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for one that takes as much of a phone as it can, or `"desk"` for one with several pictures and its settings in `groups`. On the site they differ only in how much of a narrow screen the picture keeps while the settings scroll under it; run it in a worker |
 | `sound` | what is heard, and what it stands for: see below |
 | `tools(view, element)` | for a lab that is worked in: puts controls of its own, which settings and buttons cannot be, into an element under its settings. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
 

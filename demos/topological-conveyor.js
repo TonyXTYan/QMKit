@@ -5,6 +5,7 @@ import { Pump, berryIndex, minimumGap } from "../js/rice-mele.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
+import { HOPPING } from "./parts/units.js";
 
 const { PI, abs, ceil, cos, floor, max, min, sin, sqrt } = Math;
 
@@ -243,10 +244,10 @@ export default define({
   thumb: { params: { contrast: 0.55, stagger: 1, duration: 16 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
   params: {
     mission: choice("Assignment", MISSIONS.map((m, i) => [i, `${i + 1}  ${m.name}`]), 0, { whole: true, brings: (i) => MISSIONS[i].initial }),
-    contrast: slider("contrast", "Bond contrast δ", 0.01, { text: (v) => `${two(v)} $J$` }),
-    stagger: slider("stagger", "Onsite staggering Δ", 0.01, { text: (v) => `${two(v)} $J$` }),
-    bias: slider("bias", "Static offset $b$", 0.01, { text: (v) => `${signed(v, 2)} $J$`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
-    duration: slider("duration", "Time for a cycle", 0.5, { text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
+    contrast: slider("contrast", "Bond contrast δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
+    stagger: slider("stagger", "Onsite staggering Δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
+    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
+    duration: slider("duration", "Time for a cycle", 0.5, { of: "time", text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
     direction: choice("Way round the loop", [["forward", "Forward"], ["reverse", "Reverse"]], "forward"),
     limits: choice("Limits of the assignment", [["on", "Keep to them"], ["off", "Leave them"]], "on", { advanced: true, note: "Without them the settings have wider ranges and there is no deadline, but nothing is scored." }),
     cycles: range("Cycles", [1, 6, 1], 1, { advanced: true, whole: true, when: free, note: "How many times it goes round the loop." }),
@@ -254,10 +255,11 @@ export default define({
     dt: choice("Time step, in $\\hbar/J$", [0.1, 0.05, 0.025, 0.0125].map((v) => [v, String(v)]), USUAL.dt, { advanced: true, whole: true, note: "A delivery counts with 0.025 or less." }),
   },
   shape: "tall",
-  clock: { unit: "$\\hbar/J$", step: 0.25, most: 5, rest: null, pace: (p, { end }) => end / (cyclesOf(p) === 1 ? 4.2 : 6.5) },
+  units: { ...HOPPING, also: ["rate"] },
+  clock: { unit: "$\\hbar/J$", real: { unit: "$\\hbar/J$", of: "time", per: () => 1 }, step: 0.25, most: 5, rest: null, pace: (p, { end }) => end / (cyclesOf(p) === 1 ? 4.2 : 6.5) },
   still: (p) => 0.6 * p.duration * cyclesOf(p),
   print: (p) => p.duration * cyclesOf(p),
-  scrub: { label: "Look back at", step: 0.05, text: (t) => `$${two(t)}\\,\\hbar/J$` },
+  scrub: { label: "Look back at", step: 0.05, text: (t, _, say) => say(t, "time", `$${two(t)}\\,\\hbar/J$`) },
   backends: ["js"], // its matrices are its own
   simulate: (p) => new Conveyor(p),
   again: { label: "Start again", act: "restart", play: true },
@@ -272,7 +274,7 @@ export default define({
     STORY,
     "Each disc shows how much of the band is on that site. A thick line is an easy hop, and a higher site costs more energy.",
   ],
-  tell: (f, p) => {
+  tell: (f, p, say) => {
     const m = missionOf(p);
     const record = f.records[p.mission];
     return {
@@ -282,11 +284,11 @@ export default define({
         ["To deliver", `${signed(m.target, 0, "+")}, within ${two(m.tolerance)}`],
         ["In the upper band", share(f.excitation)],
         ["Allowed there at the end", free(p) ? "no limit" : share(m.maxLoss)],
-        ["Time in all", free(p) ? `$${f.end.toFixed(1)}\\,\\hbar/J$` : `${f.end.toFixed(1)} of $${m.deadline}\\,\\hbar/J$`],
+        ["Time in all", `${say(f.end, "time", `$${f.end.toFixed(1)}\\,\\hbar/J$`)}${free(p) ? "" : `, at most ${say(m.deadline, "time", `$${m.deadline}\\,\\hbar/J$`)}`}`],
         ["Band index", f.index === null ? "none, as the gap closes" : whole(f.index)],
-        ["Smallest gap", `${f.gap.toFixed(3)} $J$`],
+        ["Smallest gap", say(f.gap, "energy", `${f.gap.toFixed(3)} $J$`)],
         ["On the A sites", share(f.subA)],
-        ["Current", `${signed(f.current, 3, "+")} $J/\\hbar$`],
+        ["Current", say(f.current, "rate", `${signed(f.current, 3, "+")} $J/\\hbar$`)],
         ["Best score", record === undefined ? "not delivered yet" : String(record)],
         ["Assignments done", `${Object.keys(f.records).length} of ${MISSIONS.length}`],
         ["Attempts", String(f.attempts)],

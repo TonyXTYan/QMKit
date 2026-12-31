@@ -5,6 +5,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { count, polyline } from "./kit/draw.js";
 import { canvas, surface } from "./kit/pictures.js";
 import { qm } from "./kit/qm.js";
+import { CLOUD } from "./parts/units.js";
 
 /** Pictures to a turn of the trap, and steps of the wave to a picture. Everything here has ħ = m = ω = 1. */
 export const STEPS = 48;
@@ -299,11 +300,11 @@ export default define({
     efficiency: range("Light that reaches the camera", [2, 100, 1], 60, { text: (v) => `${Math.round(v)}%` }),
     gain: range("How hard it is steered", [0.05, 1.5, 0.05], 0.35, { text: (v) => `$${v.toFixed(2)}\\,\\omega$`, off: (p) => p.steer === "off" }),
     show: choice("Show", [["all", "Wave, camera and estimate"], ["wave", "The wave alone"]], "all"),
-    slosh: range("How far off the middle it starts", [0, 4, 0.1], 2.8, { advanced: true, text: (v) => `${v.toFixed(1)} x₀` }),
+    slosh: range("How far off the middle it starts", [0, 4, 0.1], 2.8, { of: "length", advanced: true, text: (v) => `${v.toFixed(1)} x₀` }),
     breath: range("How swollen it starts", [-40, 40, 5], -25, { advanced: true, text: (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}%` }),
     atoms: range("Atoms", [200, 100000, 100], 2000, { advanced: true, whole: true, log: true, text: count, note: "More atoms make a clearer picture for the same light on each." }),
     push: range("How hard the atoms push each other, $gN$", [0, 80, 2], 40, { advanced: true, text: (v) => `$${v}\\,\\hbar\\omega\\cdot x_0$` }),
-    blur: range("The finest detail in the light", [0.25, 0.8, 0.05], 0.35, { advanced: true, text: (v) => `${v.toFixed(2)} x₀`, note: "Finer pictures kick each atom harder." }),
+    blur: range("The finest detail in the light", [0.25, 0.8, 0.05], 0.35, { of: "length", advanced: true, text: (v) => `${v.toFixed(2)} x₀`, note: "Finer pictures kick each atom harder." }),
     shake: range("The trap shakes", [0, 0.3, 0.01], 0.05, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "no") }),
     wait: range("Turns before the steering starts", [0, 10, 1], 3, { advanced: true, whole: true, when: (p) => p.steer !== "off" }),
   },
@@ -312,7 +313,8 @@ export default define({
     "Too much light": { steer: "both", light: 1 },
     "Tilting only": { steer: "tilt", light: 0.01 },
   },
-  clock: { unit: "turns of the trap", end: 20, rest: 2, step: 0.25, pace: () => 1 / 3.4 },
+  units: { ...CLOUD, also: ["energy", "force"] },
+  clock: { unit: "turns of the trap", real: { unit: "turns of the trap", of: "turn", per: () => 1 }, end: 20, rest: 2, step: 0.25, pace: () => 1 / 3.4 },
   still: 4.6,
   simulate: (params, more) => new Calming(params, more),
   readings: ({ over, slosh, breath, ripples, X, guess, count: n, tilt, squeeze }) => ({ energy: over, slosh, breath, ripples, X, guess: guess.X, tilt, squeeze, pictures: n }),
@@ -344,20 +346,22 @@ export default define({
     STORY,
     "The river is the condensate's wave: its place in the trap goes across, and earlier times lie farther back. Colour is phase. Where the condensate moves, the stripes slant, and once it is calm they lie straight across.",
   ],
-  tell: (frame, params) => {
+  tell: (frame, params, say) => {
+    const energyOf = (v) => say(v, "energy", `$${quanta(v)}\\,\\hbar\\omega$`);
+    const placeOf = (v) => say(v, "length", `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)} x₀`);
     const { over, slosh, breath, ripples, guess, X, steering, grain, known } = frame;
     return {
       story: story(frame, params),
-      figure: [quanta(over), "$\\hbar\\omega$ above rest, for each atom"],
+      figure: [energyOf(over), "above rest, for each atom"],
       key: "Energy above rest over time, in layers. Strongest: the slosh. Middle: the breathing. Faintest: ripples, which this loop does not steer.",
       rows: [
-        ["In the slosh", `$${quanta(slosh)}\\,\\hbar\\omega$`],
-        ["In the breathing", `$${quanta(breath)}\\,\\hbar\\omega$`],
-        ["In ripples", `$${quanta(ripples)}\\,\\hbar\\omega$`],
-        ["Where the middle of it is", `${X < 0 ? "−" : ""}${Math.abs(X).toFixed(2)} x₀`],
-        ["Where the loop thinks it is", `${guess.X < 0 ? "−" : ""}${Math.abs(guess.X).toFixed(2)} ± ${known.toFixed(2)} x₀`],
+        ["In the slosh", energyOf(slosh)],
+        ["In the breathing", energyOf(breath)],
+        ["In ripples", energyOf(ripples)],
+        ["Where the middle of it is", placeOf(X)],
+        ["Where the loop thinks it is", `${placeOf(guess.X)}, give or take ${placeOf(known)}`],
         ["The camera's noise in one pixel", `${Math.round(100 * grain)}% of the peak`],
-        ["The trap now", steering ? `tilted by $${Math.abs(frame.tilt).toFixed(2)}\\,\\hbar\\omega/x_0$, ${frame.squeeze < 0 ? "loosened" : "squeezed"} by ${Math.round(100 * Math.abs(frame.squeeze))}%` : "left alone"],
+        ["The trap now", steering ? `tilted by ${say(Math.abs(frame.tilt), "force", `$${Math.abs(frame.tilt).toFixed(2)}\\,\\hbar\\omega/x_0$`)}, ${frame.squeeze < 0 ? "loosened" : "squeezed"} by ${Math.round(100 * Math.abs(frame.squeeze))}%` : "left alone"],
       ],
     };
   },

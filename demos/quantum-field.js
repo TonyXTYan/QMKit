@@ -7,6 +7,7 @@ import { canvas } from "./kit/pictures.js";
 import { ETA, FINEST, HBARC, MOST, NEUTRAL_PION, PATCH, Pokes, RACE, Race, SHEET, expected, seenIn, speedOf, throwVacuum, vacuumOf, waveOf } from "./parts/quantum-field.js";
 import { chart, draw, forget, lookAt } from "./parts/field-view.js";
 import { IN_JS, InRust, OnCard, RADII } from "./parts/field-work.js";
+import { NUCLEAR } from "./parts/units.js";
 
 const { PI, abs, cos, exp, ceil, hypot, log10, max, min, round } = Math;
 const POKED = 24; // fm/c that a poke is watched, until a hand has made one
@@ -120,26 +121,26 @@ const massText = (v) => (v === 0 ? "none" : `${v} MeV/c²${NAMED.filter(([m]) =>
 const on = (...shows) => (p) => shows.includes(p.show);
 
 const STORIES = {
-  race(f, p) {
+  race(f, p, say) {
     const { speed, light, place } = f.race;
     const who = p.state === "particle" ? "The particle" : "The ripple";
     if (f.mass === 0) return `${who} has no mass, so it keeps level with light all the way. Every wave in it travels at exactly $c$, short or long, so it also keeps its shape.`;
-    if (speed > 0.995) return `Nearly level with light: after ${RACE.end} fm it will be ${(RACE.end * (1 - speed)).toPrecision(2)} fm behind. Take the last of the mass away and there is nothing left between them.`;
+    if (speed > 0.995) return `Nearly level with light: after ${say(RACE.end, "length", `${RACE.end} fm`)} it will be ${say(RACE.end * (1 - speed), "length", `${(RACE.end * (1 - speed)).toPrecision(2)} fm`)} behind. Take the last of the mass away and there is nothing left between them.`;
     return `${who} is ${light - place < 0.05 ? "about to fall" : "falling"} behind the flash of light. Slide the mass down to zero and watch its trail swing over onto light's.`;
   },
   poke: (f) => (f.mass === 0 ? "Without a mass the front of the ripple runs with the ring, which is light. Press anywhere on the sheet to poke it."
     : `The front still runs with the ring, which is light, but it is faint: with a mass most of the ripple lags behind and goes on swinging where you poked. Press anywhere on the sheet to poke it.`),
-  modes(f, p) {
+  modes(f, p, say) {
     const { n, energy, momentum } = f.wave;
     const many = p.quanta === 1 ? "one particle" : p.quanta ? `${p.quanta} particles` : "no particles";
     if (f.wave.omega === 0) return "Without a mass nothing pulls the whole line back. This wave is no oscillator: it has no rungs, so no particles, and no lowest state either. Light has none at rest.";
     if (p.quanta === 0) return "No particles, on the lowest rung. The wave still has half a rung of energy, and the haze shows where each ball might be found: never quite at rest.";
-    const cost = n === 0 ? `Each rung is a particle at rest and costs its $mc^2$, ${mev(energy)}.`
-      : `Each rung is one more particle with a momentum of ${round(momentum)} MeV/c, and costs ${mev(energy)}.`;
+    const cost = n === 0 ? `Each rung is a particle at rest and costs its $mc^2$, ${say(energy, "energy", mev(energy))}.`
+      : `Each rung is one more particle with a momentum of ${say(momentum, "momentum", `${round(momentum)} MeV/c`)}, and costs ${say(energy, "energy", mev(energy))}.`;
     return p.state === "ripple" ? `A ripple: the line swings, and holds ${many} on average but no exact number. ${cost}` : `Exactly ${many}. The balls stay put on average, and only the haze of where they might be has changed. ${cost}`;
   },
-  vacuum: (f) => (f.mass === 0 ? "There is no particle here, and the field is not zero all the same. Without a mass even places far apart jitter partly together."
-    : `There is no particle here, and the field is not zero all the same. Places closer than about ${(HBARC / f.mass).toPrecision(2)} fm jitter together. More mass makes that shorter.`),
+  vacuum: (f, p, say) => (f.mass === 0 ? "There is no particle here, and the field is not zero all the same. Without a mass even places far apart jitter partly together."
+    : `There is no particle here, and the field is not zero all the same. Places closer than about ${say(HBARC / f.mass, "length", `${(HBARC / f.mass).toPrecision(2)} fm`)} jitter together. More mass makes that shorter.`),
 };
 
 export default define({
@@ -151,15 +152,15 @@ export default define({
   thumb: { from: 0, to: RACE.end, params: { mass: 180 }, seconds: 7, hold: 0.8, width: 620 },
   params: {
     show: choice("Show", [["race", "Race light"], ["poke", "Poke it"], ["modes", "Particles"], ["vacuum", "Empty space"]], "race"),
-    mass: range("Mass", [0, 600, 1], 250, { text: massText }),
+    mass: range("Mass", [0, 600, 1], 250, { of: "mass", text: massText }),
     state: choice("The field holds", [["ripple", "a ripple"], ["particle", "an exact number of particles"]], "ripple", { when: on("race", "modes") }),
-    momentum: range("Momentum", [150, 600, 10], 250, { text: (v) => `${v} MeV/c`, when: on("race") }),
+    momentum: range("Momentum", [150, 600, 10], 250, { of: "momentum", text: (v) => `${v} MeV/c`, when: on("race") }),
     number: range("Waves along the line", [0, 8, 1], 2, { whole: true, when: on("modes") }),
     quanta: range("Particles", [0, MOST, 1], 3, { whole: true, when: on("modes"), text: (v, p) => (p?.state === "ripple" ? `${v} on average` : String(v)) }),
     balls: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
     sheet: choice("Balls along each side of the sheet", [[37, "37"], [SHEET.lines, String(SHEET.lines)], [145, "145"], [289, "289"]], SHEET.lines, { whole: true, advanced: true, when: on("poke"), note: "Every one is worked out for every picture. More than 73 are for Rust or a graphics card. Without one to draw them, every second, fourth or eighth is shown." }),
-    packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
-    size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by $(1 - r^2/a^2)^3$ within this radius a, and not at all outside." }),
+    packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { of: "length", advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
+    size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { of: "length", advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by $(1 - r^2/a^2)^3$ within this radius a, and not at all outside." }),
   },
   presets: {
     "Take the mass away": { show: "race", mass: 0 },
@@ -170,7 +171,8 @@ export default define({
   buttons: [
     { label: "Measure again", act: "again", main: true, when: (p) => p.show === "vacuum" },
   ],
-  clock: { unit: "fm/c", rest: 2, step: 1, pace: (p) => (p.show === "modes" ? 1.6 : p.show === "poke" ? 3.4 : 7.5), real: { unit: "ys", per: () => 3.33564 } },
+  units: { ...NUCLEAR, also: ["energy", "density"] },
+  clock: { unit: "fm/c", rest: 2, step: 1, pace: (p) => (p.show === "modes" ? 1.6 : p.show === "poke" ? 3.4 : 7.5), real: { unit: "ys", of: "time", per: () => 3.33564 } },
   still: 40,
   backends: ["js", "rust", "webgpu"],
   easy: true,
@@ -221,32 +223,33 @@ export default define({
     "A field has a value at every place. Picture a ball at each, joined to its neighbours by springs. The mass of the field's particles is a second spring, which ties every ball to its own place.",
     STORY,
   ],
-  tell(f, p) {
-    const story = STORIES[f.show](f, p);
+  tell(f, p, say) {
+    const fm = (v, digits) => say(v, "length", `${digits ? v.toPrecision(digits) : v.toFixed(1)} fm`);
+    const story = STORIES[f.show](f, p, say);
     if (f.show === "race") {
       const { speed, light, place, energy0 } = f.race;
       return {
         story,
         figure: [f.mass === 0 ? "$c$" : `${share(speed)} $c$`, "speed of the ripple"],
-        key: `Speed against mass, at a momentum of ${p.momentum} MeV/c. It reaches $c$ at no mass, and only there.`,
-        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "$c$" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
+        key: `Speed against mass, at a momentum of ${say(p.momentum, "momentum", `${p.momentum} MeV/c`)}. It reaches $c$ at no mass, and only there.`,
+        rows: [["Behind light now", f.mass === 0 ? "0" : fm(light - place, 3)], ["Energy of one particle", say(energy0, "energy", mev(energy0))], ["The crests run at", f.mass === 0 ? "$c$" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
       };
     }
-    if (f.show === "poke") return { story, figure: [f.fronts.length ? `${f.fronts.at(-1).r.toFixed(1)} fm` : "none", "where light has got to since the last poke"], key: "The ripple along a line from the middle of the last poke, drawn to its own height. Dashed: light." };
+    if (f.show === "poke") return { story, figure: [f.fronts.length ? fm(f.fronts.at(-1).r) : "none", "where light has got to since the last poke"], key: "The ripple along a line from the middle of the last poke, drawn to its own height. Dashed: light." };
     if (f.show === "modes") {
       const { n, energy, momentum, speed } = f.wave;
       return {
         story,
-        figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [mev(energy), "for each particle in this wave"],
+        figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [say(energy, "energy", mev(energy)), "for each particle in this wave"],
         key: "Energy of one particle against its momentum, with a dot for every wave that fits. The dashed line is light's.",
-        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "$c$" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
+        rows: [["Momentum", say(momentum, "momentum", `${round(momentum)} MeV/c`)], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "$c$" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
       };
     }
     return {
       story,
-      figure: [mev(f.energy), "of energy at rest in each square fm, with balls this far apart"],
+      figure: [say(f.energy, "density", `${mev(f.energy)}/fm²`), "of energy at rest for the area, with balls this far apart"],
       key: "How much the field at two places has in common, against their distance. Line: the average over many measurements. Dots: this one.",
-      rows: [["Balls are apart by", `${f.step.toFixed(2)} fm`], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : `${(HBARC / f.mass).toPrecision(3)} fm`]],
+      rows: [["Balls are apart by", say(f.step, "length", `${f.step.toFixed(2)} fm`)], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : fm(HBARC / f.mass, 3)]],
     };
   },
   notes: [

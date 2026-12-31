@@ -13,6 +13,7 @@ import { finer } from "./kit/field.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
 import { MOST, PlaneMap, SpinMap, oscillator, paint, spinState, superpose } from "./parts/phase-space.js";
+import { COUPLING } from "./parts/units.js";
 import { arrowOf } from "./qubit-decoherence.js";
 
 const POINTS = 145; // across the light's map
@@ -277,7 +278,7 @@ const along = ({ light, atom, turn, detuning, photons }) => light === "coherent"
 const atomTells = (params) => (params.atom !== "both" || along(params) || (params.light === "fock" && params.quanta > 0) ? ""
   : ["fock", "thermal"].includes(params.light) ? " The atom starts in both its states at once, but the light has no phase to compare that with." : " The atom starts in both its states at once, so the phase between them counts too.");
 const lossTells = ({ leak, decay }) => (leak > 0 || decay > 0 ? ` ${leak > 0 && decay > 0 ? "Photons leak out of the box, and the atom sends some elsewhere" : leak > 0 ? "Photons leak out of the box" : "The atom sends some of its light out sideways"}. That takes the ripples of the light's map first, and in the end the atom is at rest and the box is dark.` : "");
-const rate = { text: (v) => `${v.toFixed(3)} $g$` };
+const rate = { of: "loss", text: (v) => `${v.toFixed(3)} $g$` };
 
 export default define({
   name: "jaynes-cummings",
@@ -295,7 +296,7 @@ export default define({
     phase: choice("Phase between them", [[0, "0°, even"], [90, "90°"], [180, "180°, odd"]], 0, { when: (p) => p.light === "cat" }),
     atom: choice("The atom starts", [["excited", "Excited"], ["ground", "At rest (ground)"], ["both", "In both at once"]], "excited"),
     turn: range("Phase of the atom against the light", [0, 360, 15], 0, { text: (v) => `${v}°`, when: (p) => p.atom === "both" }),
-    detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} $g$` }),
+    detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { of: "rate", text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} $g$` }),
     leak: range("Light leaks out, κ", [0, 0.5, 0.005], 0, rate),
     decay: range("The atom loses light sideways, γ", [0, 0.5, 0.005], 0, rate),
     span: range("Length of the run, against the usual one", [0.5, 2, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Usually it ends a little after the first revival, or at $20/g$ where there is none." }),
@@ -306,12 +307,13 @@ export default define({
     "Collapse and revival": { light: "coherent", photons: 9, atom: "excited", detuning: 0, leak: 0, decay: 0 },
     "An atom that hardly swings": { light: "coherent", photons: 16, atom: "both", turn: 0, detuning: 0, leak: 0, decay: 0 },
   },
-  clock: { unit: "$1/g$", rest: 1.5, step: 0.1, pace: () => 1, most: 2 },
+  units: COUPLING,
+  clock: { unit: "$1/g$", real: { unit: "$1/g$", of: "time", per: () => 1 }, rest: 1.5, step: 0.1, pace: () => 1, most: 2 },
   still: (p) => { // half way to a revival, or a quarter of a swing in
     const back = revival(p);
     return back ? back / 2 : Math.PI / 2 / rabiOf(p.detuning)(p.light === "fock" ? p.quanta : 1);
   },
-  scrub: { step: 0.01, text: (t) => `gt = ${t.toFixed(2)}` },
+  scrub: { step: 0.01, text: (t, _, say) => say(t, "time", `$gt = ${t.toFixed(2)}$`) },
   simulate: (params) => new AtomAndLight(params),
   readings: ({ excited, photons, atomPurity, lightPurity, shared, lowest, below, arrow, back }) => ({
     excited, photons, atomPurity, lightPurity, entanglement: shared, lowest, below, x: arrow[0], y: arrow[1], z: arrow[2], revival: back,
@@ -342,14 +344,14 @@ export default define({
     "A box of mirrors holds one atom and one colour of light. The two can only pass a quantum back and forth, and the more photons there are, the faster they do it.",
     STORY,
   ],
-  tell: ({ excited, photons, atomPurity, lightPurity, shared, lowest, below, back }, params) => ({
+  tell: ({ excited, photons, atomPurity, lightPurity, shared, lowest, below, back }, params, say) => ({
     story: LIGHTS[params.light](params) + atomTells(params) + lossTells(params),
     figure: [percent(excited), "chance that the atom is excited"],
     key: "How likely each number of photons is, from none up. Outlined: at the start.",
     rows: [
       ["One swing takes", params.light !== "fock" ? null : [params.atom !== "ground" && 0, params.atom !== "excited" && params.quanta > 0 && 1].filter((fewer) => fewer !== false)
-        .map((fewer) => `$${((2 * Math.PI) / rabiOf(params.detuning)(params.quanta - fewer)).toFixed(2)} / g$`).join(" and ") || null],
-      ["Back in step after about", back ? `$${back.toFixed(1)} / g$` : null],
+        .map((fewer) => (2 * Math.PI) / rabiOf(params.detuning)(params.quanta - fewer)).map((it) => say(it, "time", `$${it.toFixed(2)} / g$`)).join(" and ") || null],
+      ["Back in step after about", back ? say(back, "time", `$${back.toFixed(1)} / g$`) : null],
       ["Photons on average", photons.toFixed(2)],
       ["Entanglement of the two", shared === null ? null : `${Math.max(shared, 0).toFixed(3)} of 1 bit`],
       ["Purity of the atom alone, $\\mathrm{Tr} \\rho^2$", percent(atomPurity)],
