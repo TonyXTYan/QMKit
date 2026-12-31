@@ -571,7 +571,8 @@ export class View {
   }
   set units(choice) {
     const next = new Units(this.demo, choice);
-    if (next.system === this.#units.system && next.scale === this.#units.scale) return;
+    const { asked } = this.#units;
+    if (next.asked.system === asked.system && next.asked.scale === asked.scale) return;
     this.#units = next;
     this.#tell("units");
   }

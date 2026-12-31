@@ -7359,6 +7359,7 @@ const m_demos_kit_units_js = (() => {
 // The units that a lab's numbers are shown in. They change words alone: the settings, the run, the readings for code and whatever is saved stay in the lab's own units.
 //
 // A lab says in `units` which it can be shown in:
+//   id        a name for its scales. What somebody picks among them holds for every lab with that name
 //   own       { id, words, says }: the system that it computes in, under the name that it has in SYSTEMS, and a sentence on it
 //   scales    what the lab's own 1 can stand for, the first of them unless somebody picks another: { id, words, in: { usual, si, atomic } }. Each system there has by its name every
 //             quantity that the lab shows, as { by, unit }: how many of that unit go into 1 of the lab's. With `prefixes` the unit takes them, so that 6e-9 m reads "6 nm", and `after` is
@@ -7409,11 +7410,13 @@ class Units {
     const { units } = demo;
     this.demo = demo;
     this.systems = systemsOf(demo);
-    this.asked = system && Object.hasOwn(SYSTEMS, system) ? system : units?.own.id; // which another lab may have, even if this one shows something else for it
+    const asked = system;
     if (units && units.own.id !== "usual" && alike(demo)) {
       this.systems = this.systems.filter((id) => id !== "usual");
       if (system === "usual") system = "si";
     }
+    // What was asked for, which another lab may have even if this one shows something else for it.
+    this.asked = { system: asked, scale };
     this.system = this.systems.includes(system) ? system : units?.own.id;
     this.scale = units?.scales.find(({ id }) => id === scale) ?? units?.scales[0];
     this.own = this.system === units?.own.id;
@@ -7466,28 +7469,38 @@ function checked(demo) {
 
 function read() {
   try {
-    const { system, scale } = JSON.parse(localStorage.getItem(KEY)) ?? {};
-    return { ...(typeof system === "string" && { system }), ...(typeof scale === "string" && { scale }) };
+    const { system, scales } = JSON.parse(localStorage.getItem(KEY)) ?? {};
+    return { system: typeof system === "string" ? system : undefined, scales: scales && typeof scales === "object" ? scales : {} };
   } catch {
-    return {}; // no storage here, or something else in it
+    return { scales: {} }; // no storage here, or something else in it
   }
 }
-/** What somebody chose in any lab of any kit in this browser, as options for mount(). */
-const chosenUnits = () => read();
+/** What somebody chose in any lab of any kit in this browser, as options for mount(): the system for all labs, and the scale for those that have the same ones, which go by `units.id`. */
+function chosenUnits({ units }) {
+  const { system, scales } = read();
+  return { system, scale: units && scales[units.id] };
+}
 /** Keeps what is chosen in `view` for every lab, and follows a choice on another page. */
 function keepUnits(view) {
+  const { units } = view.demo;
+  if (!units) return;
+  let last = view.units.asked;
+  // Only what somebody changed here is kept, and not what a link brought or the lab fell back to.
   view.on("units", () => {
-    const { asked, scale } = view.units;
-    const now = read();
-    // A lab with one scale says nothing about which of several somebody wants elsewhere.
-    const next = { ...now, system: asked, ...(view.demo.units.scales.length > 1 && { scale: scale.id }) };
-    if (next.system === now.system && next.scale === now.scale) return;
+    const { asked } = view.units;
+    const [now, was] = [read(), last];
+    last = asked;
+    if (asked.system !== was.system) now.system = asked.system;
+    if (asked.scale !== was.scale) now.scales = { ...now.scales, [units.id]: asked.scale };
     try {
-      localStorage.setItem(KEY, JSON.stringify(next));
+      localStorage.setItem(KEY, JSON.stringify(now));
     } catch { /* no storage here */ }
   });
   const follow = () => {
-    if (!view.gone && view.demo.units) view.units = { system: view.units.asked, scale: view.units.scale.id, ...read() };
+    if (view.gone) return;
+    const { system = view.units.asked.system, scale = view.units.asked.scale } = chosenUnits(view.demo);
+    last = { system, scale }; // it is kept already
+    view.units = last;
   };
   addEventListener("storage", ({ key }) => key === KEY && follow());
   addEventListener("pageshow", ({ persisted }) => persisted && follow());
@@ -14113,7 +14126,7 @@ const electron = (id, says, length) => particle(id, says, "nm, eV", { m: ELECTRO
 
 /** For any particle. */
 const ANY = {
-  own, label: "A length of 1 is",
+  id: "any", own, label: "A length of 1 is",
   scales: [
     electron("electron", "1 nm, for an electron", 1e-9),
     particle("helium", "1 µm, for a helium-4 atom", "µm, µK", { m: 4.002602 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
@@ -14121,7 +14134,7 @@ const ANY = {
   ],
 };
 /** For a lab that only an electron makes sense in. */
-const ELECTRONS = { own: { ...own, says: "ħ and the electron's mass are 1." }, label: "A length of 1 is", scales: [electron("electron", "1 nm", 1e-9), electron("electron-10", "10 nm", 1e-8)] };
+const ELECTRONS = { id: "electrons", own: { ...own, says: "ħ and the electron's mass are 1." }, label: "A length of 1 is", scales: [electron("electron", "1 nm", 1e-9), electron("electron-10", "10 nm", 1e-8)] };
 return { particle, ANY, ELECTRONS };
 })();
 
@@ -60528,7 +60541,7 @@ function measured(view, form, name) {
     const l = make("label", "", set);
     const input = Object.assign(make("input", "", l), { type: "radio", name });
     const words = make("span", "", l);
-    input.addEventListener("input", () => (view.units = { system, scale: view.units.scale.id }));
+    input.addEventListener("input", () => (view.units = { ...view.units.asked, system }));
     return { system, input, words };
   });
   const note = make("small", "", set, units.own.says);
@@ -60536,7 +60549,7 @@ function measured(view, form, name) {
   make("span", "", row, units.label ?? "Shown for");
   const pick = make("select", "", row);
   listed(pick, units.scales.map(({ id, words }) => [id, words.says, id]));
-  pick.addEventListener("change", () => (view.units = { system: view.units.asked, scale: pick.value }));
+  pick.addEventListener("change", () => (view.units = { ...view.units.asked, scale: pick.value }));
   return () => {
     const now = view.units;
     for (const { system, input, words } of all) {
@@ -80303,7 +80316,8 @@ class View {
   }
   set units(choice) {
     const next = new Units(this.demo, choice);
-    if (next.system === this.#units.system && next.scale === this.#units.scale) return;
+    const { asked } = this.#units;
+    if (next.asked.system === asked.system && next.asked.scale === asked.scale) return;
     this.#units = next;
     this.#tell("units");
   }
@@ -81051,19 +81065,23 @@ function seen({ main: { table }, shown }) {
 const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter((name) => demo.pictures[name] === main.picture).map((name) => ["picture", name]);
 /** Its style, if that has a name and is not the usual one. */
 const styled = ({ theme: { name } }) => (name !== DEFAULT && Object.hasOwn(themes, name) ? [["theme", name]] : []);
-/** The units that it is shown in, if not its own, and what a 1 stands for in them, if not the first. */
-const measured = ({ demo, units: { own, system, scale } }) => (own || !system ? [] : [["units", system], ...(scale === demo.units.scales[0] ? [] : [["scale", scale.id]])]);
+/** The units that it is shown in, and what a 1 stands for in them, where there is a choice. */
+const measured = ({ demo, units: { own, system, scale } }) => (!system ? [] : [["units", system], ...(own || demo.units.scales.length < 2 ? [] : [["scale", scale.id]])]);
+/** The same for a place that starts with the demo's own units, whatever its reader has chosen on the site. */
+const others = (view) => (view.units.own ? [] : measured(view));
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
-  ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view), ...measured(view),
+  ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];
-/** What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. */
-const asLink = (view) => pairs(view).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+/**
+ * What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. It names the units in any case, or whoever opens it would see their own choice.
+ */
+const asLink = (view) => [...pairs(view), ...measured(view)].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
 function asFrame(view) {
-  const all = [...pairs(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
+  const all = [...pairs(view), ...others(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
   const title = view.demo.title.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
   return `<iframe src="${SITE}${view.demo.name}/?${all.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}" title="${title}"\n  style="width: 100%; height: 480px; border: 0" loading="lazy"></iframe>`;
 }
@@ -81077,7 +81095,7 @@ function asPage(view) {
     ...(view.speed === 1 ? [] : [`speed: ${view.speed}`]),
     ...pictured(view).map(([k, v]) => `${k}: "${v}"`),
     ...styled(view).map(([k, v]) => `${k}: "${v}"`),
-    ...measured(view).map(([k, v]) => `${{ units: "system" }[k] ?? k}: "${v}"`),
+    ...others(view).map(([k, v]) => `${{ units: "system" }[k] ?? k}: "${v}"`),
     ...seen(view).map(([k, v]) => `${k}: ${+v.toFixed(3)}`),
   ];
   return `mount(element, "${view.demo.name}", { ${more.join(", ")} });`;

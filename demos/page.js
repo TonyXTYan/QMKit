@@ -51,17 +51,18 @@ export function place(demo, section) {
   const stage = box(section, ["stage", demo.shape].filter(Boolean).join(" "));
   // A demo that needs its sound starts with it and says so. All others are silent until the reader presses the loudspeaker.
   const loud = Boolean(demo.sound?.needed) && !muted.now;
-  const options = { theme: document.documentElement?.dataset.theme, buttons: !demo.bare, watch: section, hint: loud, ...remembered("QMKit", demo), ...chosenUnits(), ...(loud && { sound: true }) };
+  const options = { theme: document.documentElement?.dataset.theme, buttons: !demo.bare, watch: section, hint: loud, ...remembered("QMKit", demo), ...(loud && { sound: true }) };
   let view;
   const { [demo.sound?.setting]: was, ...before } = store.read(name); // a sound of the demo's own goes by the tab too
   // A link to a lab as somebody set it up wins over what this tab has kept. The style stays the reader's own.
   const { theme, sound, params, ...linked } = read(demo, globalThis.location?.search ?? "").options;
   const given = Object.keys(params).length > 0 || Object.keys(linked).length > 0;
   try {
-    view = mount(stage, demo, { ...options, ...linked, params: given ? params : before });
+    // The units that a link names stand by themselves: what this browser keeps would give them another particle.
+    view = mount(stage, demo, { ...options, ...(linked.system || linked.scale ? {} : chosenUnits(demo)), ...linked, params: given ? params : before });
   } catch {
     stage.replaceChildren(); // settings kept from another version of the page
-    view = mount(stage, demo, options);
+    view = mount(stage, demo, { ...options, ...chosenUnits(demo) });
   }
   addEventListener("qmkit-theme", (e) => (view.theme = e.detail)); // the button in the row of demos: tools/look.mjs
   keep("QMKit", view);

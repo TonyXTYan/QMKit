@@ -29,7 +29,7 @@ const electron = (id, says, length) => particle(id, says, "nm, eV", { m: ELECTRO
 
 /** For any particle. */
 export const ANY = {
-  own, label: "A length of 1 is",
+  id: "any", own, label: "A length of 1 is",
   scales: [
     electron("electron", "1 nm, for an electron", 1e-9),
     particle("helium", "1 µm, for a helium-4 atom", "µm, µK", { m: 4.002602 * ATOMIC_MASS, length: 1e-6, energy: "K" }),
@@ -37,4 +37,4 @@ export const ANY = {
   ],
 };
 /** For a lab that only an electron makes sense in. */
-export const ELECTRONS = { own: { ...own, says: "ħ and the electron's mass are 1." }, label: "A length of 1 is", scales: [electron("electron", "1 nm", 1e-9), electron("electron-10", "10 nm", 1e-8)] };
+export const ELECTRONS = { id: "electrons", own: { ...own, says: "ħ and the electron's mass are 1." }, label: "A length of 1 is", scales: [electron("electron", "1 nm", 1e-9), electron("electron-10", "10 nm", 1e-8)] };

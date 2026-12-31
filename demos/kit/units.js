@@ -1,6 +1,7 @@
 // The units that a lab's numbers are shown in. They change words alone: the settings, the run, the readings for code and whatever is saved stay in the lab's own units.
 //
 // A lab says in `units` which it can be shown in:
+//   id        a name for its scales. What somebody picks among them holds for every lab with that name
 //   own       { id, words, says }: the system that it computes in, under the name that it has in SYSTEMS, and a sentence on it
 //   scales    what the lab's own 1 can stand for, the first of them unless somebody picks another: { id, words, in: { usual, si, atomic } }. Each system there has by its name every
 //             quantity that the lab shows, as { by, unit }: how many of that unit go into 1 of the lab's. With `prefixes` the unit takes them, so that 6e-9 m reads "6 nm", and `after` is
@@ -51,11 +52,13 @@ export class Units {
     const { units } = demo;
     this.demo = demo;
     this.systems = systemsOf(demo);
-    this.asked = system && Object.hasOwn(SYSTEMS, system) ? system : units?.own.id; // which another lab may have, even if this one shows something else for it
+    const asked = system;
     if (units && units.own.id !== "usual" && alike(demo)) {
       this.systems = this.systems.filter((id) => id !== "usual");
       if (system === "usual") system = "si";
     }
+    // What was asked for, which another lab may have even if this one shows something else for it.
+    this.asked = { system: asked, scale };
     this.system = this.systems.includes(system) ? system : units?.own.id;
     this.scale = units?.scales.find(({ id }) => id === scale) ?? units?.scales[0];
     this.own = this.system === units?.own.id;
@@ -108,28 +111,38 @@ export function checked(demo) {
 
 function read() {
   try {
-    const { system, scale } = JSON.parse(localStorage.getItem(KEY)) ?? {};
-    return { ...(typeof system === "string" && { system }), ...(typeof scale === "string" && { scale }) };
+    const { system, scales } = JSON.parse(localStorage.getItem(KEY)) ?? {};
+    return { system: typeof system === "string" ? system : undefined, scales: scales && typeof scales === "object" ? scales : {} };
   } catch {
-    return {}; // no storage here, or something else in it
+    return { scales: {} }; // no storage here, or something else in it
   }
 }
-/** What somebody chose in any lab of any kit in this browser, as options for mount(). */
-export const chosenUnits = () => read();
+/** What somebody chose in any lab of any kit in this browser, as options for mount(): the system for all labs, and the scale for those that have the same ones, which go by `units.id`. */
+export function chosenUnits({ units }) {
+  const { system, scales } = read();
+  return { system, scale: units && scales[units.id] };
+}
 /** Keeps what is chosen in `view` for every lab, and follows a choice on another page. */
 export function keepUnits(view) {
+  const { units } = view.demo;
+  if (!units) return;
+  let last = view.units.asked;
+  // Only what somebody changed here is kept, and not what a link brought or the lab fell back to.
   view.on("units", () => {
-    const { asked, scale } = view.units;
-    const now = read();
-    // A lab with one scale says nothing about which of several somebody wants elsewhere.
-    const next = { ...now, system: asked, ...(view.demo.units.scales.length > 1 && { scale: scale.id }) };
-    if (next.system === now.system && next.scale === now.scale) return;
+    const { asked } = view.units;
+    const [now, was] = [read(), last];
+    last = asked;
+    if (asked.system !== was.system) now.system = asked.system;
+    if (asked.scale !== was.scale) now.scales = { ...now.scales, [units.id]: asked.scale };
     try {
-      localStorage.setItem(KEY, JSON.stringify(next));
+      localStorage.setItem(KEY, JSON.stringify(now));
     } catch { /* no storage here */ }
   });
   const follow = () => {
-    if (!view.gone && view.demo.units) view.units = { system: view.units.asked, scale: view.units.scale.id, ...read() };
+    if (view.gone) return;
+    const { system = view.units.asked.system, scale = view.units.asked.scale } = chosenUnits(view.demo);
+    last = { system, scale }; // it is kept already
+    view.units = last;
   };
   addEventListener("storage", ({ key }) => key === KEY && follow());
   addEventListener("pageshow", ({ persisted }) => persisted && follow());

@@ -4,11 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { $, parse, settle } from "./page.mjs";
-import { asFrame, asLink, asPage } from "../../demos/kit/advanced.js";
+import { asFrame, asLink, asPage, asSlide } from "../../demos/kit/advanced.js";
 import { defaults, define, range } from "../../demos/kit/define.js";
 import { read } from "../../demos/kit/given.js";
 import { mount } from "../../demos/kit/mount.js";
 import { panel } from "../../demos/kit/panel.js";
+import { place } from "../../demos/page.js";
 import { Units, chosenUnits, keepUnits, suited, written } from "../../demos/kit/units.js";
 import { demos, find } from "../../demos/all.js";
 
@@ -151,10 +152,10 @@ test("a link, a frame and a line of code carry the units, and a frame without th
   const { options, wrong } = read(view.demo, `?${asLink(view)}`);
   assert.deepEqual([options.system, options.scale, wrong], ["si", "rubidium", []]);
   view.units = { system: "atomic" };
-  assert.match(asLink(view), /units=atomic(&|$)/);
-  assert.doesNotMatch(asLink(view), /scale/);
+  for (const text of [asLink(view), asFrame(view)]) assert.match(text, /units=atomic&scale=electron/, "the first scale is named too");
   view.units = {};
-  assert.doesNotMatch(asLink(view), /units|scale/);
+  assert.match(asLink(view), /units=natural$/, "or whoever opens it would see their own choice");
+  for (const text of [asFrame(view), asPage(view), asSlide(view)]) assert.doesNotMatch(text, /units|scale|system/);
   view.destroy();
   assert.equal(read(find("double-slit"), "?units=usual").options.system, "usual");
   assert.match(read(find("double-slit"), "?units=stones").wrong[0], /units can be natural or usual or si or atomic, not "stones"/);
@@ -163,23 +164,68 @@ test("a link, a frame and a line of code carry the units, and a frame without th
 });
 
 test("a choice holds for every lab, in other tabs too, and nothing strange in the store stops a page", async () => {
-  delete localStorage.kept["physics-kits-units"];
-  assert.deepEqual(chosenUnits(), {});
+  const KEY = "physics-kits-units", [any, tube] = [find("double-slit"), find("aharonov-bohm")];
+  delete localStorage.kept[KEY];
+  assert.deepEqual(chosenUnits(any), { system: undefined, scale: undefined });
   const { view } = await panelled();
   keepUnits(view);
   view.units = { system: "si", scale: "helium" };
-  assert.deepEqual(chosenUnits(), { system: "si", scale: "helium" });
-  localStorage.kept["physics-kits-units"] = JSON.stringify({ system: "usual", scale: "rubidium" });
-  dispatchEvent({ type: "storage", key: "physics-kits-units" });
+  assert.deepEqual(chosenUnits(any), { system: "si", scale: "helium" });
+  assert.deepEqual(chosenUnits(tube), { system: "si", scale: undefined }, "scales are for the labs that have them");
+  const elsewhere = (kept) => {
+    localStorage.kept[KEY] = JSON.stringify(kept);
+    dispatchEvent({ type: "storage", key: KEY });
+  };
+  elsewhere({ system: "usual", scales: { any: "rubidium", electrons: "electron-10" } });
   assert.deepEqual([view.units.system, view.units.scale.id], ["si", "rubidium"]);
-  assert.equal(chosenUnits().system, "usual", "what this lab shows as SI is still the choice that was made");
+  assert.equal(chosenUnits(any).system, "usual", "what this lab shows as SI is still the choice that was made");
+  elsewhere({ system: "si", scales: { any: "rubidium", electrons: "electron-10" } });
+  const pick = $("controls").querySelector(".pick").querySelector("select");
+  pick.value = "helium";
+  pick.fire("change");
+  assert.deepEqual(chosenUnits(any), { system: "si", scale: "helium" }, "a choice that changed nothing here is followed too, and not undone by the next one");
+  assert.equal(chosenUnits(tube).scale, "electron-10", "and that of other labs is left alone");
   view.destroy();
-  for (const strange of ["{", "null", "[]", '{"system":7,"scale":{}}', '{"system":"stones","scale":"moon"}']) {
-    localStorage.kept["physics-kits-units"] = strange;
-    const units = new Units(find("tunnelling"), chosenUnits());
+  const { view: other, inputs } = await panelled(chosenUnits(tube), "aharonov-bohm");
+  keepUnits(other);
+  assert.equal(other.units.scale.id, "electron-10");
+  inputs[2].fire("input");
+  assert.deepEqual([chosenUnits(any), chosenUnits(tube)], [{ system: "atomic", scale: "helium" }, { system: "atomic", scale: "electron-10" }]);
+  other.destroy();
+  for (const strange of ["{", "null", "[]", '{"system":7,"scales":3}', '{"system":"stones","scales":{"any":"moon"}}']) {
+    localStorage.kept[KEY] = strange;
+    const units = new Units(find("tunnelling"), chosenUnits(find("tunnelling")));
     assert.deepEqual([units.system, units.scale.id], ["natural", "electron"], strange);
   }
+  delete localStorage.kept[KEY];
+});
+
+test("a shared link shows the units and the particle that it was made with, whatever the reader has chosen, and leaves their choice alone", async () => {
+  const kept = JSON.stringify({ system: "usual", scales: { any: "helium" } });
+  const opened = async (search, touch = false) => {
+    localStorage.kept["physics-kits-units"] = kept;
+    parse('<body><div id="s"></div></body>');
+    Object.assign(location, { pathname: "/demo/tunnelling/", search });
+    const view = place(find("tunnelling"), $("s"));
+    const { system, scale } = view.units;
+    if (touch) view.units = { ...view.units.asked, system: "atomic" };
+    view.destroy();
+    return [system, scale.id];
+  };
+  assert.deepEqual(await opened(""), ["usual", "helium"]);
+  const { view } = await panelled({}, "tunnelling");
+  const link = (units) => ((view.units = units), `?${asLink(view)}`);
+  assert.deepEqual(await opened(link({ system: "si" })), ["si", "electron"]);
+  assert.deepEqual(await opened(link({ system: "atomic", scale: "rubidium" })), ["atomic", "rubidium"]);
+  assert.equal((await opened(link({})))[0], "natural");
+  assert.deepEqual(await opened("?units=si"), ["si", "electron"], "written by hand, it means the lab's first scale");
+  assert.deepEqual(await opened("?height=8"), ["usual", "helium"], "one from before there was a choice says nothing about units");
+  assert.equal(localStorage.kept["physics-kits-units"], kept);
+  await opened("?units=si&scale=rubidium", true);
+  assert.deepEqual(chosenUnits(find("tunnelling")), { system: "atomic", scale: "helium" }, "the particle came with the link, and nobody chose it here");
+  view.destroy();
   delete localStorage.kept["physics-kits-units"];
+  location.search = "";
 });
 
 test("a lab with a quantity that its units do not have is refused when it is written", () => {

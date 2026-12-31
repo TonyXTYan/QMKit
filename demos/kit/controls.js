@@ -292,7 +292,7 @@ function measured(view, form, name) {
     const l = make("label", "", set);
     const input = Object.assign(make("input", "", l), { type: "radio", name });
     const words = make("span", "", l);
-    input.addEventListener("input", () => (view.units = { system, scale: view.units.scale.id }));
+    input.addEventListener("input", () => (view.units = { ...view.units.asked, system }));
     return { system, input, words };
   });
   const note = make("small", "", set, units.own.says);
@@ -300,7 +300,7 @@ function measured(view, form, name) {
   make("span", "", row, units.label ?? "Shown for");
   const pick = make("select", "", row);
   listed(pick, units.scales.map(({ id, words }) => [id, words.says, id]));
-  pick.addEventListener("change", () => (view.units = { system: view.units.asked, scale: pick.value }));
+  pick.addEventListener("change", () => (view.units = { ...view.units.asked, scale: pick.value }));
   return () => {
     const now = view.units;
     for (const { system, input, words } of all) {

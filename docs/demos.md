@@ -143,7 +143,8 @@ Outside natural units it also asks what a length of 1 is, such as 1 nm for an el
 Tunnelling, the double slit and Aharonov–Bohm have it so far.
 
 It changes the words beside the sliders, the figures and the time in "Stay at". The run, `view.params`, `view.readings`, the names and values in links and slides, and saved numbers stay in the lab's own units, and so does
-what is drawn into a picture. On the site a choice holds for every lab of all the kits, until somebody makes another. A link and a frame name it as `units=si&scale=helium`, and without that a frame shows the lab's own.
+what is drawn into a picture. On the site a choice holds for every lab of all the kits, until somebody makes another, and the scale for every lab that has the same ones. A link that the page copies names the units and the scale, `units=si&scale=helium`, so whoever opens it sees the same, and
+their own choice stays. A frame without them shows the lab's own.
 
 One prefix serves all lengths of a lab, and one all energies, so that a wall and the wave that comes at it can be compared.
 
