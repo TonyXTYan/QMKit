@@ -138,8 +138,12 @@ ${others.length ? `<ul class="elsewhere">\n${others.join("\n")}\n</ul>` : ""}
 </section>`;
 }
 
-/** The row of kits at the bottom of every page. `links` are the kit's own: [address, words]. */
-export const foot = ({ kit, links = [] }) => `<footer class="kits">
+/** Goes at the end of a lab's page and of a front page: keeps it for a time without a network. `up` leads from the page to the top of the kit's site, where the kit's builder writes worker() as sw.js. */
+export const offline = (up = "") => `<script data-up="${up}">\n${file("offline.js").trim()}\n</script>`;
+export const worker = () => file("worker.js");
+
+/** The row of kits at the bottom of every page. `links` are the kit's own: [address, words]. With `keep`, on a front page, a button keeps all labs on the device. */
+export const foot = ({ kit, links = [], keep = false }) => `<footer class="kits">
 <nav aria-label="Physics Kits">
 <a class="hub" href="${HUB}">Physics Kits</a>
 <ul>
@@ -147,7 +151,8 @@ ${kits.map((k) => `<li>${k.name === kit ? `<b aria-current="true">${k.name}</b>`
 </ul>
 </nav>
 ${links.length ? `<p>${links.map(([to, words]) => `<a href="${to}">${safe(words)}</a>`).join("\n")}</p>` : ""}
-</footer>`;
+${keep ? `<p><button class="keep" type="button" hidden>Keep all labs on this device</button> <span class="kept" role="status"></span></p>` : ""}
+</footer>`.replace("\n\n", "\n");
 
 /** The bottom of a lab's page that has a style sheet of its own: related labs and the row of kits. belowCss() is its sheet, with that of the bar, and nothing else of css() is needed there. */
 export const below = ({ kit, name, card, links, read }) => `<div class="below" ${dress(kit)}>\n${read ? `${readMore(read)}\n` : ""}${related({ kit, name, card })}\n${foot({ kit, links })}\n</div>`;

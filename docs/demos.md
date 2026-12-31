@@ -527,6 +527,14 @@ What stays as it is in every style:
 The site remembers what a reader picks, in that browser, and is dark until then. `tools/look.mjs` has that, and puts the colours in
 front of the pages' style sheets.
 
+## Without a network
+
+A lab that was opened once on the site works again without a network, and a button at the bottom of the front page keeps all of them on the device, in about 10 MB. The site's service worker does it, `sw.js`, which `tools/pages.mjs` writes from
+`tools/pages/worker.js`. A page is kept only once every style and script that it needs has arrived. With a network a page always comes from there, and a new version of the site replaces a kept lab whole or not at all.
+
+The worker finds what a lab needs in its page and in its scripts. So write the address of a script or of another file in one piece, as in `new URL("./worker.js", import.meta.url)`, and not put together from parts. `tests/js/offline.test.mjs`
+builds the site and fails where something is missing. The scenes for a headset, the recordings in the grid and frames on other pages are left out.
+
 ## In a headset
 
 The scenes under "WebXR Experience" are apart from the labs, in `xr/`, because a room to stand in needs other pictures than a page does.
