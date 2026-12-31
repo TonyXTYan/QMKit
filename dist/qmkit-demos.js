@@ -6945,7 +6945,7 @@ return { wheel, turnTo, tabled, GLSL_COLOUR, phaseColour, css, COLOUR };
 const m_demos_kit_style_js = (() => {
 // The look of everything here, in one place: the colours of each style and the fonts, for the pictures, the pages and the documentation.
 // A new style is one more entry in `styles`, and docs/demos.md says what else to look at. No other file names a colour, but for the hues
-// of a phase in colour.js and of real light in spectra.js, which mean something. tests/js/style.test.mjs sees to that.
+// of a phase in colour.js and of real light in light.js, which mean something. tests/js/style.test.mjs sees to that.
 
 // A canvas and an SVG take the first two. The pages have longer lists, and what mount() writes on a page that is not ours has a short one.
 const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
