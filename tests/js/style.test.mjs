@@ -170,35 +170,43 @@ test("a demo that changes its style looks as one that had it from the start", as
 
 test("a lab that runs takes another wheel of phases at once, and looks as one that had it from the start", async () => {
   parse('<body><div id="a"></div><div id="b"></div></body>');
+  // Every picture that was last put on the lab's canvas, not only the one on top.
   const data = (id) => {
     const { images, put } = $(id).querySelectorAll("canvas")[0].context;
-    return (images.at(-1)?.context?.put ?? put)?.data;
+    const all = [...new Set(images.map((it) => it?.context).filter((it) => it?.put))].map((it) => it.put.data);
+    return Buffer.concat([...all, ...(put ? [put.data] : [])].map((it) => Buffer.from(it)));
   };
-  let turned = 0;
-  for (const demo of demos.filter((d) => !d.heavy)) {
-    const more = { seed: 3, time: Math.min(Number.isFinite(demo.clock.end) ? demo.clock.end / 3 : 2, 40), worker: false };
-    const one = mount($("a"), demo, more);
-    settle([$("a")]);
-    await pass(3);
-    const was = data("a") && Buffer.from(data("a"));
-    const { t } = one;
-    turnTo("safe");
-    try {
-      one.theme = "dark";
-      const two = mount($("b"), demo, more);
-      settle([$("a"), $("b")]);
+  const turned = new Set();
+  // Early, late and at the end: some labs draw a picture only then, and some add to one as they go.
+  for (const share of [1 / 3, 0.62, 0.97]) {
+    const cases = [...demos.filter((d) => !d.heavy).map((demo) => [demo, {}]), [demos.find((d) => d.name === "reference-frames"), { part: "clock" }]];
+    for (const [demo, params] of cases) {
+      const { end } = demo.clock;
+      const more = { seed: 3, params, time: Math.min(Number.isFinite(end) ? end * share : 6 * share, 120 * share), worker: false };
+      const one = mount($("a"), demo, more);
+      settle([$("a")]);
       await pass(3);
-      const [now, fresh] = ["a", "b"].map((id) => data(id) && Buffer.from(data(id)));
-      assert.equal(one.t, t);
-      if (now || fresh) assert.ok(Buffer.compare(now, fresh) === 0, demo.name);
-      if (was && now && Buffer.compare(was, now)) turned += 1;
-      two.destroy();
-    } finally {
-      turnTo("usual");
+      const was = data("a");
+      const { t } = one;
+      turnTo("safe");
+      try {
+        one.theme = "dark";
+        const two = mount($("b"), demo, more);
+        settle([$("a"), $("b")]);
+        await pass(3);
+        const [now, fresh] = ["a", "b"].map(data);
+        assert.equal(one.t, t);
+        assert.ok(now.equals(fresh), `${demo.name} ${JSON.stringify(params)} at ${more.time}`);
+        if (!was.equals(now)) turned.add(demo.name);
+        two.destroy();
+      } finally {
+        turnTo("usual");
+      }
+      one.destroy();
     }
-    one.destroy();
   }
-  assert.ok(turned > 12, `${turned} labs changed`);
+  assert.ok(turned.has("shor"), "the fringes of Shor's lab are looked at");
+  assert.ok(turned.size > 14, `${turned.size} labs changed`);
 });
 
 /** The page's own part of the look, with just enough of a browser round it. */

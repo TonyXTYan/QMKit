@@ -2,7 +2,7 @@
 // up is a grating: tooth by tooth its interference sharpens into peaks, and where the reading falls gives the period and the factors.
 
 import { qm } from "./kit/qm.js";
-import { phaseColour } from "./kit/colour.js";
+import { phaseColour, wheel } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, count, disc, percent, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
@@ -254,7 +254,7 @@ function draw(c, state) {
   const shown = part(PARTS.value, PARTS.peaks);
   if (shown > 0) {
     // Row by row as they come into view, so that no single frame has to work out all of them.
-    const key = [N, base, offset, cells, theme.name].join();
+    const key = [N, base, offset, cells, theme.name, wheel()].join();
     if (keep.waves?.key !== key) keep.waves = { key, rows: 0, row: fringes(frame, cells, theme), data: new Uint8ClampedArray(4 * cells * ROWS) };
     const { waves } = keep;
     for (const need = Math.min(Math.ceil(shown * ROWS) + 1, ROWS); waves.rows < need; waves.rows++) waves.row(waves.rows, waves.data);

@@ -4,7 +4,7 @@
 // below it how strong that is at any time.
 
 import { axes, even } from "../kit/axes.js";
-import { phaseColour, tabled } from "../kit/colour.js";
+import { phaseColour, tabled, wheel } from "../kit/colour.js";
 import { SANS, disc, pixels, polyline } from "../kit/draw.js";
 import { chance, ofThree } from "./clock-schemes.js";
 
@@ -163,7 +163,7 @@ export function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   const light = scheme === "photon";
 
   const cells = [Math.min(Math.round(box[2] * (still ? 1.4 : 1)), 720), Math.min(Math.round(box[3] * (still ? 1.4 : 1)), 420)];
-  const key = [scheme, params.seen, params.route, theme.name, ...cells, frame.turns, frame.start, frame.end].join();
+  const key = [scheme, params.seen, params.route, theme.name, wheel(), ...cells, frame.turns, frame.start, frame.end].join();
   if (keep.key !== key) {
     keep.key = key;
     keep.painted = paint(it, { width: cells[0], height: cells[1], theme, bare: light });

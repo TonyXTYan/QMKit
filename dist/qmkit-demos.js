@@ -58521,7 +58521,7 @@ const m_demos_parts_clock_picture_js = (() => {
 // below it how strong that is at any time.
 
 const { axes, even } = m_demos_kit_axes_js;
-const { phaseColour, tabled } = m_demos_kit_colour_js;
+const { phaseColour, tabled, wheel } = m_demos_kit_colour_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { chance, ofThree } = m_demos_parts_clock_schemes_js;
 
@@ -58680,7 +58680,7 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   const light = scheme === "photon";
 
   const cells = [Math.min(Math.round(box[2] * (still ? 1.4 : 1)), 720), Math.min(Math.round(box[3] * (still ? 1.4 : 1)), 420)];
-  const key = [scheme, params.seen, params.route, theme.name, ...cells, frame.turns, frame.start, frame.end].join();
+  const key = [scheme, params.seen, params.route, theme.name, wheel(), ...cells, frame.turns, frame.start, frame.end].join();
   if (keep.key !== key) {
     keep.key = key;
     keep.painted = paint(it, { width: cells[0], height: cells[1], theme, bare: light });
@@ -66021,7 +66021,7 @@ const m_demos_shor_js = (() => {
 // up is a grating: tooth by tooth its interference sharpens into peaks, and where the reading falls gives the period and the factors.
 
 const { qm } = m_demos_kit_qm_js;
-const { phaseColour } = m_demos_kit_colour_js;
+const { phaseColour, wheel } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, SERIF, count, disc, percent, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
@@ -66273,7 +66273,7 @@ function draw(c, state) {
   const shown = part(PARTS.value, PARTS.peaks);
   if (shown > 0) {
     // Row by row as they come into view, so that no single frame has to work out all of them.
-    const key = [N, base, offset, cells, theme.name].join();
+    const key = [N, base, offset, cells, theme.name, wheel()].join();
     if (keep.waves?.key !== key) keep.waves = { key, rows: 0, row: fringes(frame, cells, theme), data: new Uint8ClampedArray(4 * cells * ROWS) };
     const { waves } = keep;
     for (const need = Math.min(Math.ceil(shown * ROWS) + 1, ROWS); waves.rows < need; waves.rows++) waves.row(waves.rows, waves.data);
