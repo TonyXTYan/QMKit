@@ -9,7 +9,7 @@ import { SANS, disc, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { BOHR, POINTS, RULES, pictures, roomOf, size, step } from "./parts/atoms.js";
 import { ELEMENTS, IONISATION, LETTERS, LISTED, SHELLS, irregular } from "./parts/elements.js";
-import { light } from "./parts/spectra.js";
+import { light } from "./kit/light.js";
 
 const { PI, abs, ceil, floor, log10, max, min, sin, sqrt } = Math;
 const clamp = (v) => min(max(v, 0), 1);

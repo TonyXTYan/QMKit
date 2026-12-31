@@ -500,6 +500,21 @@ const cream = { ...draw.themes.light, paper: "#f6efe0" };
 const warm = mount(element, "double-slit", { theme: cream });
 ```
 
+Where a colour stands for something in the physics, a lab takes it from one of these, so that the same thing looks the same in all of them:
+
+| What it stands for | Where it is |
+|---|---|
+| the phase of a wave | `phaseColour` in `kit/colour.js`, with two wheels |
+| two or three things that have to be told apart | `apart` in a style |
+| kinds of particles, and forces | `matter` and `carriers` in a style |
+| the three charges of the strong force | `colours` in a style |
+| how much there is of something, in three steps | `steps` in a style |
+| how much, at every place of a map | `mapOf` in `kit/maps.js`: grey, Lipari or Heat |
+| light of one wavelength, and what glows at a temperature | `light` and `glowing` in `kit/light.js` |
+
+The hues of `apart`, of `colours`, and of `matter` with `carriers` are different colours to the colour-blind too, which `tests/js/style.test.mjs` works out for the three
+common kinds. Change one and it says which two have come too close. The first wheel of phases is the only one here that they can't read all the way round.
+
 What stays as it is in every style:
 
 - **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. A reader can choose a second wheel there, whose phases the colour-blind can tell apart: `turnTo("safe")` takes it, or `data-wheel="safe"` on `<html>` when the page loads. A table of phase colours goes through `tabled`, which fills it again for another wheel. Quantum Courier and the Fermi sea have hues that are none, `apart` in a style, and say so. The Standard Model lab and Build your own universe have colour schemes from `matter`, `carriers` and `steps`, which are off to begin with, and say so too. The orders in the perturbation theory lab have the three of `apart`, and it says so. So do the curves in the charts of the quantum measurement lab.

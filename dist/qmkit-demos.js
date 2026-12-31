@@ -6945,7 +6945,7 @@ return { wheel, turnTo, tabled, GLSL_COLOUR, phaseColour, css, COLOUR };
 const m_demos_kit_style_js = (() => {
 // The look of everything here, in one place: the colours of each style and the fonts, for the pictures, the pages and the documentation.
 // A new style is one more entry in `styles`, and docs/demos.md says what else to look at. No other file names a colour, but for the hues
-// of a phase in colour.js and of real light in spectra.js, which mean something. tests/js/style.test.mjs sees to that.
+// of a phase in colour.js and of real light in light.js, which mean something. tests/js/style.test.mjs sees to that.
 
 // A canvas and an SVG take the first two. The pages have longer lists, and what mount() writes on a page that is not ours has a short one.
 const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
@@ -7001,15 +7001,16 @@ const DEFAULT = "dark";
  *   apart   three hues for a picture that has to tell three things apart and says that they are no phases
  *   matter, carriers   three hues and four more, for a picture that needs seven, those of one group further apart than the two groups are
  *   colours the three charges of the strong force, which physicists call red, green and blue
+ *           The hues of each of these are as far apart as their number allows for the colour-blind too, mostly by being lighter or darker.
  *   steps   three steps of one hue, for how much there is of something, the most of it furthest from the paper
  */
 const usual = (light, { paper, ink, soft, bar, rule, line, well }) => ({
   text: ink, panel: well, code: line, mid: bar, trough: line, cover: light ? 0.7 : 0.55,
   grain: light ? rule : ink, plate: light ? soft : line, opening: light ? paper : soft,
-  apart: light ? ["#166b9b", "#ae531b", "#187943"] : ["#67c5ed", "#ed9c65", "#71d9a1"],
-  matter: light ? ["#1d3c92", "#9c0c00", "#008576"] : ["#0696e3", "#d57809", "#2bd1b5"],
-  carriers: light ? ["#976b00", "#c04b79", "#7765c8", "#2c530e"] : ["#d0c415", "#e84f9a", "#c29bfe", "#499f25"],
-  colours: light ? ["#c62f36", "#1d7d38", "#2f55c9"] : ["#ff655f", "#55d46b", "#6c90ff"],
+  apart: light ? ["#0370a1", "#b06415", "#1d4f3b"] : ["#65b4dc", "#e89450", "#90efbb"],
+  matter: light ? ["#23368c", "#75000e", "#007a66"] : ["#2a7cd6", "#af6500", "#34d6b2"],
+  carriers: light ? ["#9a7819", "#d04399", "#8266d7", "#4c6200"] : ["#e3d428", "#eb4589", "#cb94f7", "#76b520"],
+  colours: light ? ["#a80d0e", "#1f9d69", "#364dc0"] : ["#e55353", "#75ed7c", "#6c8bf9"],
   steps: light ? ["#3a7fd6", "#1a50ac", "#0a2a80"] : ["#2b6fd0", "#5ba3f6", "#a4dcff"],
 });
 /** Linear light of what a 3D picture has besides its wave, and how strong colours, shadows and brightness are on its paper. */
@@ -19641,188 +19642,11 @@ class Rounds {
 return { ROUNDS, worth, starsOf, Rounds };
 })();
 
-// demos/parts/spectra.js
-const m_demos_parts_spectra_js = (() => {
-// The lines that atoms draw in light: where they are, and how strongly a star of a given temperature shows them. No drawing.
-//
-// Wavelengths (in air), oscillator strengths and energies are those of the NIST Atomic Spectra Database, read in December 2026
-// (Kramida, Ralchenko, Reader and the NIST ASD Team, https://physics.nist.gov/asd), and so are the ionisation energies. The lines of
-// hydrogen, and of helium with one electron left, are worked out from QMKit's own hydrogen atom instead.
-//
-// A star here is a glowing surface behind one layer of gas, the "reversing layer" of the 1920s. Boltzmann's law says how many atoms wait
-// on the level that a line starts from, and Saha's how many have lost an electron. This is how Cecilia Payne explained the spectra of
-// the stars in her book Stellar Atmospheres (1925): much the same mixture everywhere, at different temperatures.
+// demos/kit/light.js
+const m_demos_kit_light_js = (() => {
+// The colours of light itself, for a picture that shows light and not a phase or a kind of thing: of one wavelength, and of what glows at a temperature.
 
-const { hydrogen } = m_js_qmkit_js;
-const { atomicUnits } = m_demos_parts_sim_js;
-
-const { exp, log10, max, min } = Math;
-const K = 8.617333262e-5; // Boltzmann's constant, eV per kelvin
-const CM = 1.239841984e-4; // eV per cm⁻¹
-
-/** What the game shows of the spectrum, in nm. */
-const RANGE = [378, 712];
-
-/**
- * The elements: atoms for every 10¹² of hydrogen, as a logarithm; the energies in eV that take away the first electron and the second;
- * and how many states the lowest term of the atom has, then of the ion, then of what is left after that.
- * Atoms: Asplund, Amarsi and Grevesse, A&A 653, A141 (2021), for the Sun's surface; mercury from meteorites.
- */
-const ELEMENTS = {
-  H: { name: "Hydrogen", atoms: 12, ions: [13.5984], states: [2, 1] },
-  He: { name: "Helium", atoms: 10.914, ions: [24.5874, 54.4178], states: [1, 2, 1] },
-  Li: { name: "Lithium", atoms: 0.96, ions: [5.3917, 75.6401], states: [2, 1, 2] },
-  Ne: { name: "Neon", atoms: 8.06, ions: [21.5645, 40.963], states: [1, 6, 9] },
-  Na: { name: "Sodium", atoms: 6.22, ions: [5.1391, 47.2864], states: [2, 1, 6] },
-  Mg: { name: "Magnesium", atoms: 7.55, ions: [7.6462, 15.0353], states: [1, 2, 1] },
-  Ca: { name: "Calcium", atoms: 6.3, ions: [6.1132, 11.8717], states: [1, 2, 1] },
-  Fe: { name: "Iron", atoms: 7.46, ions: [7.9025, 16.1992], states: [25, 30, 25] },
-  Hg: { name: "Mercury", atoms: 1.17, ions: [10.4375, 18.7569], states: [1, 2, 1] },
-};
-
-/** NIST: wavelength in air (nm), log gf, and the energy of the lower level (cm⁻¹). Parts of one line that come from close levels are all listed. */
-const NIST = {
-  He: [[388.865, -1.191, 159856], [388.865, -0.969, 159856], [402.619, -0.705, 169087], [402.619, -0.976, 169087], [447.148, -1.036, 169087],
-    [447.148, -0.287, 169087], [447.148, -1.036, 169087], [447.148, -0.558, 169087], [492.193, -0.443, 171135], [501.568, -0.82, 166277],
-    [587.562, -0.34, 169087], [587.562, 0.409, 169087], [587.562, -0.339, 169087], [587.562, 0.138, 169087], [667.815, 0.329, 171135],
-    [706.519, -0.459, 169087], [706.519, -0.681, 169087]],
-  Li: [[460.283, -0.609, 14904], [460.289, -0.354, 14904], [610.354, 0.106, 14904], [610.365, -0.593, 14904], [670.776, -0.002, 0], [670.791, -0.303, 0]],
-  Ne: [[585.249, -0.5, 135889], [588.189, -0.75, 134042], [594.483, -0.52, 134042], [607.434, -0.48, 134459], [609.616, -0.3, 134459],
-    [614.306, -0.1, 134042], [616.359, -0.6, 134819], [626.65, -0.36, 134819], [633.443, -0.31, 134042], [638.299, -0.23, 134459],
-    [640.225, 0.346, 134042], [650.653, -0.02, 134459], [659.895, -0.34, 135889], [667.828, -0.11, 135889], [692.947, -0.2, 135889], [703.241, -0.228, 134042]],
-  Na: [[588.995, 0.108, 0], [589.592, -0.194, 0]],
-  Mg: [[382.935, -0.227, 21850], [383.23, -0.353, 21870], [383.23, 0.125, 21870], [383.829, 0.397, 21911], [383.829, -0.351, 21911],
-    [516.732, -0.87, 21850], [517.268, -0.393, 21870], [518.36, -0.167, 21911]],
-  Ca: [[422.673, 0.244, 0], [442.544, -0.358, 15158], [443.496, -0.01, 15210], [443.569, -0.519, 15210], [445.478, 0.26, 15316], [445.589, -0.53, 15316],
-    [558.876, 0.21, 20371], [559.447, -0.05, 20349], [559.849, -0.22, 20335], [612.222, -0.315, 15210], [616.217, -0.089, 15316],
-    [643.907, 0.47, 20371], [646.257, 0.31, 20349], [649.378, 0.14, 20335]],
-  "Ca+": [[393.366, 0.135, 0], [396.847, -0.18, 0]],
-  Fe: [[382.042, 0.119, 6928], [385.991, -0.71, 0], [404.581, 0.28, 11976], [406.359, 0.062, 12561], [407.174, -0.022, 12969], [427.176, -0.164, 11976],
-    [430.79, -0.072, 12561], [432.576, 0.006, 12969], [438.354, 0.2, 11976], [440.475, -0.142, 12561], [516.749, -1.118, 11976],
-    [526.954, -1.321, 6928], [527.036, -1.339, 12969], [532.804, -1.466, 7377]],
-  Hg: [[404.656, -0.82, 37645], [435.834, -0.32, 39412], [546.075, -0.19, 44043], [576.961, -0.23, 54069], [579.067, -0.11, 54069]],
-};
-/** Hydrogen's lines as NIST has them, in air, to compare: levels 3 to 9 down to 2, and helium's from 4 to 3 with one electron left. */
-const MEASURED = { H: { 3: 656.279, 4: 486.135, 5: 434.0462, 6: 410.174, 7: 397.0072, 8: 388.9049, 9: 383.5384 }, "He+": { 4: 468.57 } };
-
-/** A wavelength in air from the one in empty space, both in nm: Peck and Reeder, J. Opt. Soc. Am. 62, 958 (1972), as NIST does it. */
-function inAir(nm) {
-  const s = (1000 / nm) ** 2;
-  return nm / (1 + 1e-8 * (8060.51 + 2480990 / (132.274 - s) + 17455.7 / (39.32957 - s)));
-}
-
-/** An atom with one electron: a nucleus of charge Z and `heavy` times the electron's mass. Energies in eV. */
-function oneElectron(Z, heavy) {
-  const { energy, hc } = atomicUnits();
-  const atom = hydrogen({ Z, m: 1 / (1 + 1 / heavy) });
-  const level = (n) => atom.energy(n) * energy;
-  return {
-    level,
-    /** The line between two levels, for all the states of each together. */
-    line(n, up) {
-      const gap = level(up) - level(n);
-      let gf = 0;
-      for (let l = 0; l < n; l++) for (const k of [l - 1, l + 1]) if (k >= 0) gf += (4 / 3) * (gap / energy) * max(l, k) * atom.rMatrix(n, l, up, k) ** 2;
-      return { nm: inAir(hc / gap), gf, low: level(n) - level(1) };
-    },
-  };
-}
-const HYDROGEN = oneElectron(1, 1836.152673);
-const HELIUM = oneElectron(2, 7294.299541);
-const hydrogenLine = (up) => HYDROGEN.line(2, up);
-const hydrogenLevel = HYDROGEN.level;
-
-/** Parts of a line closer together than this, in nm, are one line. */
-const CLOSE = 0.3;
-function merge(parts) {
-  const lines = [];
-  for (const [nm, lg, low] of parts) {
-    const gf = 10 ** lg;
-    const last = lines.at(-1);
-    if (last && nm - last.nm < CLOSE) {
-      last.nm = (last.nm * last.gf + nm * gf) / (last.gf + gf);
-      last.gf += gf;
-    } else lines.push({ nm, gf, low: low * CM });
-  }
-  return lines;
-}
-const nist = (key) => merge(NIST[key]);
-const kind = (key, lines, more = []) => {
-  const element = key.replace("+", "");
-  const ion = key.endsWith("+") ? 1 : 0;
-  return { key, element, ion, name: ELEMENTS[element].name + (ion ? "⁺" : ""), symbol: element + (ion ? "⁺" : ""), lines, more };
-};
-/**
- * Whose lines there are. `lines` is the fingerprint: the ones that show together. `more` are hydrogen's next ones, which only strong lines
- * bring with them. A "+" has lost an electron, and with it goes one pattern and comes another.
- */
-const KINDS = Object.fromEntries([
-  kind("H", [6, 5, 4, 3].map(hydrogenLine), [9, 8, 7].map(hydrogenLine)),
-  kind("He", nist("He")),
-  kind("He+", [[4, 9], [3, 4], [4, 7], [4, 6]].map(([n, up]) => HELIUM.line(n, up))),
-  ...["Li", "Ne", "Na", "Mg", "Ca", "Ca+", "Fe", "Hg"].map((key) => kind(key, nist(key))),
-].map((it) => [it.key, it]));
-
-// --- a star -------------------------------------------------------------------------------------------------------------------------
-/** The layer: the pressure of its free electrons in pascals, its hydrogen in atoms per square metre, and the speed of its gas in m/s. */
-const LAYER = { pressure: 10, column: 1e28, speed: 2000 };
-
-/** Which share of an element's atoms has lost no electron, one, or two, by Saha's equation. */
-function ionised(element, kelvin, pressure = LAYER.pressure) {
-  const { ions, states } = ELEMENTS[element];
-  // (2πm/h²)^{3/2} (kT)^{5/2} in pascals is 0.0333 T^{5/2}, and a free electron has two states of spin.
-  const shares = [1];
-  ions.forEach((eV, i) => shares.push(shares[i] * ((0.03333 * kelvin ** 2.5 * 2 * states[i + 1]) / (states[i] * pressure)) * exp(-eV / (K * kelvin))));
-  const all = shares.reduce((a, b) => a + b);
-  return shares.map((s) => s / all);
-}
-/** The share of the hydrogen atoms, those that have lost their electron included, that is on level 2, where the visible lines start. */
-const ready = (kelvin) => ionised("H", kelvin)[0] * 4 * exp(-(hydrogenLevel(2) - hydrogenLevel(1)) / (K * kelvin));
-
-/** How thick the layer is for the middle of a line, as a power of ten: at 0 it lets a share 1/e through. */
-function thickness({ element, ion }, { nm, gf, low }, kelvin) {
-  const { atoms, states } = ELEMENTS[element];
-  const waiting = (ionised(element, kelvin)[ion] * gf * exp(-low / (K * kelvin))) / states[ion];
-  return log10(max((1.497e-6 * LAYER.column * 10 ** (atoms - 12) * waiting * nm * 1e-9) / LAYER.speed, 1e-99));
-}
-/** Lines thinner than this take less than about 0.01 nm out of the light, and are left out. */
-const FAINT = 2;
-/** How dark a line is drawn, from its thickness: 0 if it is left out, and otherwise from 0.4 to 1, so that every line there is can be seen. */
-const darkness = (thick) => (thick < FAINT ? 0 : 0.4 + 0.6 * min((thick - FAINT) / 3, 1));
-
-/** The dark lines of a star, and for each kind whether its fingerprint is there: "all" of it, "some", or "none". */
-function star(kelvin) {
-  const lines = [];
-  const shows = {};
-  for (const kind of Object.values(KINDS)) {
-    const seen = (line) => {
-      const dark = darkness(thickness(kind, line, kelvin));
-      if (dark) lines.push({ nm: line.nm, dark, key: kind.key });
-      return dark > 0;
-    };
-    const n = kind.lines.filter(seen).length;
-    kind.more.forEach(seen);
-    shows[kind.key] = n === kind.lines.length ? "all" : n ? "some" : "none";
-  }
-  return { lines: lines.sort((a, b) => a.nm - b.nm), shows };
-}
-/** How far, in nm, the loneliest line of a kind's fingerprint is from every line of a spectrum. */
-const apart = (key, lines) => max(...KINDS[key].lines.map(({ nm }) => min(...lines.map((it) => Math.abs(it.nm - nm)))));
-
-/**
- * The classes of stars, hottest first: temperatures to draw from (K), a middle one, and well-known members, from Fraknoi, Morrison and
- * Wolff, Astronomy 2e, section 17.3 (OpenStax). Class M is not here, because its light is full of the bands of molecules.
- */
-const CLASSES = {
-  O: { range: [33000, 40000], round: 500, stars: ["10 Lacertae"] },
-  B: { range: [13500, 22000], round: 500, stars: ["Rigel", "Spica"] },
-  A: { range: [8000, 9900], round: 100, stars: ["Sirius", "Vega"] },
-  F: { range: [6100, 7300], round: 100, stars: ["Canopus", "Procyon"] },
-  G: { range: [5500, 5900], round: 100, stars: ["the Sun", "Capella"] },
-  K: { range: [4200, 5100], round: 100, stars: ["Arcturus", "Aldebaran"] },
-};
-
-// --- colours ------------------------------------------------------------------------------------------------------------------------
+const { exp, max, min } = Math;
 const bell = (v, at, left, right) => exp(-0.5 * ((v - at) / (v < at ? left : right)) ** 2);
 /** What the eye makes of one wavelength: the fit of Wyman, Sloan and Shirley to the CIE curves, JCGT 2 (2), 1 (2013). */
 const eye = (nm) => [
@@ -19857,7 +19681,7 @@ function glowing(kelvin) {
   const c = screen(sum).map((v) => max(v, 0));
   return c.map((v) => v / max(...c));
 }
-return { RANGE, ELEMENTS, MEASURED, inAir, oneElectron, hydrogenLine, hydrogenLevel, KINDS, ionised, ready, thickness, FAINT, darkness, star, apart, CLASSES, light, glowing };
+return { light, glowing };
 })();
 
 // demos/parts/mot-view.js
@@ -19868,7 +19692,7 @@ const m_demos_parts_mot_view_js = (() => {
 const { css } = m_demos_kit_colour_js;
 const { disc, polyline } = m_demos_kit_draw_js;
 const { EDGE } = m_demos_parts_mot_js;
-const { light } = m_demos_parts_spectra_js;
+const { light } = m_demos_kit_light_js;
 
 const { PI, abs, cos, floor, hypot, log, max, min, sin, sqrt } = Math;
 const [ACROSS, UP] = [2 * EDGE + 1, 30.5]; // mm of the scene that show
@@ -31724,7 +31548,7 @@ const it_ = define({
   notes: [
     ["What is quantum mechanics", "All of the state, exactly. These gates take arrows along an axis to arrows along an axis, or entangle them, so nine products of $X$, $Y$ and $Z$ describe all nine spins (a stabiliser state). A measurement finds up or down by Born's rule, and what is entangled with the box changes at once. For such states a single box is found up with the chance 0, $\\tfrac12$ or 1. Boards of several boxes come with smaller ones, such as $\\tfrac14$ for each way that two level boxes can turn out."],
     ["What is the game's", "That a box is locked once it is measured, that you cannot play straight back, and that a second gate measures by itself. In a laboratory the gates would also slip now and then."],
-    ["Which way an arrow points", "You look at the balls from the front, a little from above. +x (pink) comes towards you and −x (green) goes away, so both look short. +y (gold) points to the right and −y (blue) to the left. The colour is the phase between up and down: none for +x, half a turn for −x, a quarter turn for ±y. Up and down have no phase, and so no colour. An arrow up is written $|\\uparrow z\\rangle$ and one down $|\\downarrow z\\rangle$, and along $x$ and $y$ in the same way. You can have those names on the balls."],
+    ["Which way an arrow points", "You look at the balls from the front, a little from above. +x (pink) comes towards you and −x (green) goes away, so both look short. +y (gold) points to the right and −y (blue) to the left. The colour is the phase between up and down: none for +x, half a turn for −x, a quarter turn for ±y. On the wheel for the colour-blind +x is light, −x dark, +y orange and −y blue. Up and down have no phase, and so no colour. An arrow up is written $|\\uparrow z\\rangle$ and one down $|\\downarrow z\\rangle$, and along $x$ and $y$ in the same way. You can have those names on the balls."],
     ["An arrow that is gone", "An entangled box has no arrow of its own: whichever way you measure it alone, both answers are as likely. The threads show what it shares. With an = the two are sure to be found alike, with a ≠ opposite. A dashed thread means that they are linked in another way, which measuring up or down does not show."],
     ["Take it back", "Every gate has another that undoes it, for the state never forgets. $H$ undoes $H$, a quarter turn is undone by the one the other way, and a second CNOT between the same boxes undoes the first. Only a measurement is for good."],
     ["Quantum or not?", "Set the computer to play as if nothing were quantum: it turns a box to its own mark, locks it with the next move and plays the ordinary game. On the free level that does well. On the level of two gates it loses about four games in five to a player who looks two moves ahead, because a box with one gate on it can be turned over and closed by the other side. An entangled box cannot, for it has no arrow to turn."],
@@ -47699,7 +47523,7 @@ const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { BOHR, POINTS, RULES, pictures, roomOf, size, step } = m_demos_parts_atoms_js;
 const { ELEMENTS, IONISATION, LETTERS, LISTED, SHELLS, irregular } = m_demos_parts_elements_js;
-const { light } = m_demos_parts_spectra_js;
+const { light } = m_demos_kit_light_js;
 
 const { PI, abs, ceil, floor, log10, max, min, sin, sqrt } = Math;
 const clamp = (v) => min(max(v, 0), 1);
@@ -58516,7 +58340,7 @@ return { CLOCKS, rates, overlap, chance, ofThree, SCHEMES, ClockRun, readings, t
 // demos/parts/clock-picture.js
 const m_demos_parts_clock_picture_js = (() => {
 // The picture of parts/clock-schemes.js: space upwards and time to the right, painted with what clocks read. Colour is the phase of a clock, as
-// everywhere here, and each pink line across is a tick. Higher up the ticks come faster, so they fan out. The one clock's paths run
+// everywhere here, and each thin line across is a tick. Higher up the ticks come faster, so they fan out. The one clock's paths run
 // through that, bright, with a dial at the present moment. Beside it stands the fringe that comes out if the paths are joined now, and
 // below it how strong that is at any time.
 
@@ -59105,7 +58929,7 @@ const it_ = define({
     ["What the jump assumes", "Only distances matter, along one line and at one moment. Each body can carry a frame without taking up space, and only position is handed over: no velocity, no turning, no clocks. The lab is treated as a quantum body like the others."],
     ["Entangled terms", "This is one over the purity of either body, which counts the products needed to write the state. Entanglement is a statement about a split into two parts, and the lab splits the world into A and B, while A splits it into B and the lab. A frame that is itself a little spread out passes its spread on to all it sees, so the counts are not whole numbers."],
     ["One clock, two times", "A clock that is higher by $\\Delta h$ runs faster by the share $g\\,\\Delta h/c^2$, about $10^{-15}$ for ten metres. If one clock lives through two amounts of time at once, its hand shows two readings, and that tells its paths apart. So the fringe fades, by $|\\cos(\\pi \\times \\text{lead in turns})|$ for a clock of two levels. The six schemes are published ones, by Zych and others (2011 and 2012), Roura (2020), Loriani and others (2019), Covey, Pikovski and Borregaard (2025) and Sorci and others (2026). The guide has their formulas, and the settings start near their numbers."],
-    ["How it is painted", "Upwards is place, and time runs to the right. The colours in the back are what clocks at rest there would show, and each pink line joins equal readings. Real hands turn some $10^{14}$ times a second, so far fewer turns are drawn, but how far one hand is ahead is to scale unless the picture says how much larger it is drawn. With three places, the turns that go evenly with height are left out, so that only the bend shows. For the ion, the fast turning that both clouds share is left out."],
+    ["How it is painted", "Upwards is place, and time runs to the right. The colours in the back are what clocks at rest there would show, and each thin line joins equal readings. Real hands turn some $10^{14}$ times a second, so far fewer turns are drawn, but how far one hand is ahead is to scale unless the picture says how much larger it is drawn. With three places, the turns that go evenly with height are left out, so that only the bend shows. For the ion, the fast turning that both clouds share is left out."],
     ["Is this quantum gravity?", "No, though it comes close. Gravity here is a fixed, weak field from general relativity, and only the clock is quantum. A lab in a rocket that pushes as hard would find the same, except with three places, where the weakening of gravity with height counts. The twins and the ion need no gravity at all. What such a fringe would show is that one clock can live through two amounts of time at once. Whether gravity itself can be in two states at once is a further question."],
     ["Two phases, one fringe", "The whole atom's phase turns some $10^{10}$ times faster than the hand's lead, because it goes by all of the atom's mass. That only moves the fringe, and a potential without any slowing of time would do the same. The fading comes from the small difference in mass between the two levels, $E/c^2$. Each level by itself keeps a whole fringe, and the two slide out of step."],
     ["The clock as a frame", "In the jump, A calls its own place zero. A clock can do the same with time: by its own account it shows one time, and the lab's clock shows two. As with the jump, that is another description of the same state. The fringe is something the lab measures, so it has to be the same in both. The picture goes by the readings of an ideal clock, and does not work out the state of a whole lab."],
@@ -67332,7 +67156,7 @@ const { axes, even } = m_demos_kit_axes_js;
 const { phaseColour } = m_demos_kit_colour_js;
 const { NIGHT, SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { gentle } = m_demos_kit_gentle_js;
-const { light } = m_demos_parts_spectra_js;
+const { light } = m_demos_kit_light_js;
 const { ANGLES, DEGREE, NONE, SOURCES, bandOf, bothPass, limitsOf, poled, pulsed, typeOf } = m_demos_parts_spdc_js;
 
 const { PI, abs, cos, exp, floor, max, min, round, sin, sqrt } = Math;
@@ -68061,6 +67885,189 @@ const it_ = define({
 return { default: it_ };
 })();
 
+// demos/parts/spectra.js
+const m_demos_parts_spectra_js = (() => {
+// The lines that atoms draw in light: where they are, and how strongly a star of a given temperature shows them. No drawing.
+//
+// Wavelengths (in air), oscillator strengths and energies are those of the NIST Atomic Spectra Database, read in December 2026
+// (Kramida, Ralchenko, Reader and the NIST ASD Team, https://physics.nist.gov/asd), and so are the ionisation energies. The lines of
+// hydrogen, and of helium with one electron left, are worked out from QMKit's own hydrogen atom instead.
+//
+// A star here is a glowing surface behind one layer of gas, the "reversing layer" of the 1920s. Boltzmann's law says how many atoms wait
+// on the level that a line starts from, and Saha's how many have lost an electron. This is how Cecilia Payne explained the spectra of
+// the stars in her book Stellar Atmospheres (1925): much the same mixture everywhere, at different temperatures.
+
+const { hydrogen } = m_js_qmkit_js;
+const { atomicUnits } = m_demos_parts_sim_js;
+
+const { exp, log10, max, min } = Math;
+const K = 8.617333262e-5; // Boltzmann's constant, eV per kelvin
+const CM = 1.239841984e-4; // eV per cm⁻¹
+
+/** What the game shows of the spectrum, in nm. */
+const RANGE = [378, 712];
+
+/**
+ * The elements: atoms for every 10¹² of hydrogen, as a logarithm; the energies in eV that take away the first electron and the second;
+ * and how many states the lowest term of the atom has, then of the ion, then of what is left after that.
+ * Atoms: Asplund, Amarsi and Grevesse, A&A 653, A141 (2021), for the Sun's surface; mercury from meteorites.
+ */
+const ELEMENTS = {
+  H: { name: "Hydrogen", atoms: 12, ions: [13.5984], states: [2, 1] },
+  He: { name: "Helium", atoms: 10.914, ions: [24.5874, 54.4178], states: [1, 2, 1] },
+  Li: { name: "Lithium", atoms: 0.96, ions: [5.3917, 75.6401], states: [2, 1, 2] },
+  Ne: { name: "Neon", atoms: 8.06, ions: [21.5645, 40.963], states: [1, 6, 9] },
+  Na: { name: "Sodium", atoms: 6.22, ions: [5.1391, 47.2864], states: [2, 1, 6] },
+  Mg: { name: "Magnesium", atoms: 7.55, ions: [7.6462, 15.0353], states: [1, 2, 1] },
+  Ca: { name: "Calcium", atoms: 6.3, ions: [6.1132, 11.8717], states: [1, 2, 1] },
+  Fe: { name: "Iron", atoms: 7.46, ions: [7.9025, 16.1992], states: [25, 30, 25] },
+  Hg: { name: "Mercury", atoms: 1.17, ions: [10.4375, 18.7569], states: [1, 2, 1] },
+};
+
+/** NIST: wavelength in air (nm), log gf, and the energy of the lower level (cm⁻¹). Parts of one line that come from close levels are all listed. */
+const NIST = {
+  He: [[388.865, -1.191, 159856], [388.865, -0.969, 159856], [402.619, -0.705, 169087], [402.619, -0.976, 169087], [447.148, -1.036, 169087],
+    [447.148, -0.287, 169087], [447.148, -1.036, 169087], [447.148, -0.558, 169087], [492.193, -0.443, 171135], [501.568, -0.82, 166277],
+    [587.562, -0.34, 169087], [587.562, 0.409, 169087], [587.562, -0.339, 169087], [587.562, 0.138, 169087], [667.815, 0.329, 171135],
+    [706.519, -0.459, 169087], [706.519, -0.681, 169087]],
+  Li: [[460.283, -0.609, 14904], [460.289, -0.354, 14904], [610.354, 0.106, 14904], [610.365, -0.593, 14904], [670.776, -0.002, 0], [670.791, -0.303, 0]],
+  Ne: [[585.249, -0.5, 135889], [588.189, -0.75, 134042], [594.483, -0.52, 134042], [607.434, -0.48, 134459], [609.616, -0.3, 134459],
+    [614.306, -0.1, 134042], [616.359, -0.6, 134819], [626.65, -0.36, 134819], [633.443, -0.31, 134042], [638.299, -0.23, 134459],
+    [640.225, 0.346, 134042], [650.653, -0.02, 134459], [659.895, -0.34, 135889], [667.828, -0.11, 135889], [692.947, -0.2, 135889], [703.241, -0.228, 134042]],
+  Na: [[588.995, 0.108, 0], [589.592, -0.194, 0]],
+  Mg: [[382.935, -0.227, 21850], [383.23, -0.353, 21870], [383.23, 0.125, 21870], [383.829, 0.397, 21911], [383.829, -0.351, 21911],
+    [516.732, -0.87, 21850], [517.268, -0.393, 21870], [518.36, -0.167, 21911]],
+  Ca: [[422.673, 0.244, 0], [442.544, -0.358, 15158], [443.496, -0.01, 15210], [443.569, -0.519, 15210], [445.478, 0.26, 15316], [445.589, -0.53, 15316],
+    [558.876, 0.21, 20371], [559.447, -0.05, 20349], [559.849, -0.22, 20335], [612.222, -0.315, 15210], [616.217, -0.089, 15316],
+    [643.907, 0.47, 20371], [646.257, 0.31, 20349], [649.378, 0.14, 20335]],
+  "Ca+": [[393.366, 0.135, 0], [396.847, -0.18, 0]],
+  Fe: [[382.042, 0.119, 6928], [385.991, -0.71, 0], [404.581, 0.28, 11976], [406.359, 0.062, 12561], [407.174, -0.022, 12969], [427.176, -0.164, 11976],
+    [430.79, -0.072, 12561], [432.576, 0.006, 12969], [438.354, 0.2, 11976], [440.475, -0.142, 12561], [516.749, -1.118, 11976],
+    [526.954, -1.321, 6928], [527.036, -1.339, 12969], [532.804, -1.466, 7377]],
+  Hg: [[404.656, -0.82, 37645], [435.834, -0.32, 39412], [546.075, -0.19, 44043], [576.961, -0.23, 54069], [579.067, -0.11, 54069]],
+};
+/** Hydrogen's lines as NIST has them, in air, to compare: levels 3 to 9 down to 2, and helium's from 4 to 3 with one electron left. */
+const MEASURED = { H: { 3: 656.279, 4: 486.135, 5: 434.0462, 6: 410.174, 7: 397.0072, 8: 388.9049, 9: 383.5384 }, "He+": { 4: 468.57 } };
+
+/** A wavelength in air from the one in empty space, both in nm: Peck and Reeder, J. Opt. Soc. Am. 62, 958 (1972), as NIST does it. */
+function inAir(nm) {
+  const s = (1000 / nm) ** 2;
+  return nm / (1 + 1e-8 * (8060.51 + 2480990 / (132.274 - s) + 17455.7 / (39.32957 - s)));
+}
+
+/** An atom with one electron: a nucleus of charge Z and `heavy` times the electron's mass. Energies in eV. */
+function oneElectron(Z, heavy) {
+  const { energy, hc } = atomicUnits();
+  const atom = hydrogen({ Z, m: 1 / (1 + 1 / heavy) });
+  const level = (n) => atom.energy(n) * energy;
+  return {
+    level,
+    /** The line between two levels, for all the states of each together. */
+    line(n, up) {
+      const gap = level(up) - level(n);
+      let gf = 0;
+      for (let l = 0; l < n; l++) for (const k of [l - 1, l + 1]) if (k >= 0) gf += (4 / 3) * (gap / energy) * max(l, k) * atom.rMatrix(n, l, up, k) ** 2;
+      return { nm: inAir(hc / gap), gf, low: level(n) - level(1) };
+    },
+  };
+}
+const HYDROGEN = oneElectron(1, 1836.152673);
+const HELIUM = oneElectron(2, 7294.299541);
+const hydrogenLine = (up) => HYDROGEN.line(2, up);
+const hydrogenLevel = HYDROGEN.level;
+
+/** Parts of a line closer together than this, in nm, are one line. */
+const CLOSE = 0.3;
+function merge(parts) {
+  const lines = [];
+  for (const [nm, lg, low] of parts) {
+    const gf = 10 ** lg;
+    const last = lines.at(-1);
+    if (last && nm - last.nm < CLOSE) {
+      last.nm = (last.nm * last.gf + nm * gf) / (last.gf + gf);
+      last.gf += gf;
+    } else lines.push({ nm, gf, low: low * CM });
+  }
+  return lines;
+}
+const nist = (key) => merge(NIST[key]);
+const kind = (key, lines, more = []) => {
+  const element = key.replace("+", "");
+  const ion = key.endsWith("+") ? 1 : 0;
+  return { key, element, ion, name: ELEMENTS[element].name + (ion ? "⁺" : ""), symbol: element + (ion ? "⁺" : ""), lines, more };
+};
+/**
+ * Whose lines there are. `lines` is the fingerprint: the ones that show together. `more` are hydrogen's next ones, which only strong lines
+ * bring with them. A "+" has lost an electron, and with it goes one pattern and comes another.
+ */
+const KINDS = Object.fromEntries([
+  kind("H", [6, 5, 4, 3].map(hydrogenLine), [9, 8, 7].map(hydrogenLine)),
+  kind("He", nist("He")),
+  kind("He+", [[4, 9], [3, 4], [4, 7], [4, 6]].map(([n, up]) => HELIUM.line(n, up))),
+  ...["Li", "Ne", "Na", "Mg", "Ca", "Ca+", "Fe", "Hg"].map((key) => kind(key, nist(key))),
+].map((it) => [it.key, it]));
+
+// --- a star -------------------------------------------------------------------------------------------------------------------------
+/** The layer: the pressure of its free electrons in pascals, its hydrogen in atoms per square metre, and the speed of its gas in m/s. */
+const LAYER = { pressure: 10, column: 1e28, speed: 2000 };
+
+/** Which share of an element's atoms has lost no electron, one, or two, by Saha's equation. */
+function ionised(element, kelvin, pressure = LAYER.pressure) {
+  const { ions, states } = ELEMENTS[element];
+  // (2πm/h²)^{3/2} (kT)^{5/2} in pascals is 0.0333 T^{5/2}, and a free electron has two states of spin.
+  const shares = [1];
+  ions.forEach((eV, i) => shares.push(shares[i] * ((0.03333 * kelvin ** 2.5 * 2 * states[i + 1]) / (states[i] * pressure)) * exp(-eV / (K * kelvin))));
+  const all = shares.reduce((a, b) => a + b);
+  return shares.map((s) => s / all);
+}
+/** The share of the hydrogen atoms, those that have lost their electron included, that is on level 2, where the visible lines start. */
+const ready = (kelvin) => ionised("H", kelvin)[0] * 4 * exp(-(hydrogenLevel(2) - hydrogenLevel(1)) / (K * kelvin));
+
+/** How thick the layer is for the middle of a line, as a power of ten: at 0 it lets a share 1/e through. */
+function thickness({ element, ion }, { nm, gf, low }, kelvin) {
+  const { atoms, states } = ELEMENTS[element];
+  const waiting = (ionised(element, kelvin)[ion] * gf * exp(-low / (K * kelvin))) / states[ion];
+  return log10(max((1.497e-6 * LAYER.column * 10 ** (atoms - 12) * waiting * nm * 1e-9) / LAYER.speed, 1e-99));
+}
+/** Lines thinner than this take less than about 0.01 nm out of the light, and are left out. */
+const FAINT = 2;
+/** How dark a line is drawn, from its thickness: 0 if it is left out, and otherwise from 0.4 to 1, so that every line there is can be seen. */
+const darkness = (thick) => (thick < FAINT ? 0 : 0.4 + 0.6 * min((thick - FAINT) / 3, 1));
+
+/** The dark lines of a star, and for each kind whether its fingerprint is there: "all" of it, "some", or "none". */
+function star(kelvin) {
+  const lines = [];
+  const shows = {};
+  for (const kind of Object.values(KINDS)) {
+    const seen = (line) => {
+      const dark = darkness(thickness(kind, line, kelvin));
+      if (dark) lines.push({ nm: line.nm, dark, key: kind.key });
+      return dark > 0;
+    };
+    const n = kind.lines.filter(seen).length;
+    kind.more.forEach(seen);
+    shows[kind.key] = n === kind.lines.length ? "all" : n ? "some" : "none";
+  }
+  return { lines: lines.sort((a, b) => a.nm - b.nm), shows };
+}
+/** How far, in nm, the loneliest line of a kind's fingerprint is from every line of a spectrum. */
+const apart = (key, lines) => max(...KINDS[key].lines.map(({ nm }) => min(...lines.map((it) => Math.abs(it.nm - nm)))));
+
+/**
+ * The classes of stars, hottest first: temperatures to draw from (K), a middle one, and well-known members, from Fraknoi, Morrison and
+ * Wolff, Astronomy 2e, section 17.3 (OpenStax). Class M is not here, because its light is full of the bands of molecules.
+ */
+const CLASSES = {
+  O: { range: [33000, 40000], round: 500, stars: ["10 Lacertae"] },
+  B: { range: [13500, 22000], round: 500, stars: ["Rigel", "Spica"] },
+  A: { range: [8000, 9900], round: 100, stars: ["Sirius", "Vega"] },
+  F: { range: [6100, 7300], round: 100, stars: ["Canopus", "Procyon"] },
+  G: { range: [5500, 5900], round: 100, stars: ["the Sun", "Capella"] },
+  K: { range: [4200, 5100], round: 100, stars: ["Arcturus", "Aldebaran"] },
+};
+return { RANGE, ELEMENTS, MEASURED, inAir, oneElectron, hydrogenLine, hydrogenLevel, KINDS, ionised, ready, thickness, FAINT, darkness, star, apart, CLASSES };
+})();
+
 // demos/starlight.js
 const m_demos_starlight_js = (() => {
 // Name that star: the light of a star with its dark lines, the bright lines of a few elements under it, and a clock. Whose lines are in
@@ -68071,7 +68078,8 @@ const { css } = m_demos_kit_colour_js;
 const { NIGHT, SANS, SERIF, count, disc, glow, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { CLASSES, KINDS, MEASURED, RANGE, apart, glowing, hydrogenLevel, hydrogenLine, light, ready, star } = m_demos_parts_spectra_js;
+const { CLASSES, KINDS, MEASURED, RANGE, apart, hydrogenLevel, hydrogenLine, ready, star } = m_demos_parts_spectra_js;
+const { glowing, light } = m_demos_kit_light_js;
 
 const { abs, ceil, floor, max, min, round, sqrt } = Math;
 const clamp = (v, lo = 0, hi = 1) => min(max(v, lo), hi);

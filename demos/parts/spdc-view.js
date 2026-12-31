@@ -4,7 +4,7 @@ import { axes, even } from "../kit/axes.js";
 import { phaseColour } from "../kit/colour.js";
 import { NIGHT, SANS, disc, percent, pixels, polyline, signed } from "../kit/draw.js";
 import { gentle } from "../kit/gentle.js";
-import { light } from "./spectra.js";
+import { light } from "../kit/light.js";
 import { ANGLES, DEGREE, NONE, SOURCES, bandOf, bothPass, limitsOf, poled, pulsed, typeOf } from "./spdc.js";
 
 const { PI, abs, cos, exp, floor, max, min, round, sin, sqrt } = Math;

@@ -79,6 +79,20 @@ const oklab = (rgb) => {
   const lms = by([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]], rgb.map((v) => Math.max(v, 0))).map(Math.cbrt);
   return by([[0.2104542553, 0.793617785, -0.0040720468], [1.9779984951, -2.428592205, 0.4505937099], [0.0259040371, 0.7827717662, -0.808675766]], lms);
 };
+test("hues that a picture tells things apart by are different colours to everyone", () => {
+  for (const [name, it] of Object.entries(themes)) {
+    for (const [what, hues, least] of [["apart", it.apart, 0.145], ["colours", it.colours, 0.145], ["the seven", [...it.matter, ...it.carriers], 0.098]]) {
+      for (const eye of Object.values(SEEN)) {
+        const all = hues.map((hex) => oklab(eye.map((row) => row.reduce((n, x, k) => n + x * linear(hex)[k], 0))));
+        all.forEach((a, i) => all.slice(i + 1).forEach((b, j) => {
+          const far = Math.hypot(...a.map((v, k) => v - b[k]));
+          assert.ok(far > least, `${name}, ${what}: ${hues[i]} and ${hues[i + 1 + j]} are ${far.toFixed(3)} apart`);
+        }));
+      }
+    }
+  }
+});
+
 test("phases a quarter turn or more apart are different colours to everyone on the safe wheel, and the usual one is as it was", () => {
   assert.equal(wheel(), "usual");
   assert.equal(css(phaseColour(1, 0)), "rgb(241 142 174)");

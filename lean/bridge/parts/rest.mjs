@@ -3,7 +3,8 @@ import { Directions, rubidium, soundAt } from "../../../js/fluid.js";
 import { densityFor, gridFor } from "../../../demos/parts/fluid-run.js";
 import { KinkSum, kernels } from "../../../demos/parts/path-sums.js";
 import { SpinMap, levelsAt, meanOver, oscillator, spinState, superpose } from "../../../demos/parts/phase-space.js";
-import { apart, darkness, light } from "../../../demos/parts/spectra.js";
+import { apart, darkness } from "../../../demos/parts/spectra.js";
+import { light } from "../../../demos/kit/light.js";
 
 /** Numbers, and pairs { re, im } of one or of many. */
 const flat = (...all) => {

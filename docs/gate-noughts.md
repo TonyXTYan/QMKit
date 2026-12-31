@@ -29,7 +29,7 @@ You look at the balls from the front, a little from above, so that no two of the
 | $+y$ | $`\lvert\uparrow_y\rangle = (\lvert\uparrow_z\rangle + i\lvert\downarrow_z\rangle)/\sqrt2`$ | long, to the right | gold |
 | $-y$ | $`\lvert\downarrow_y\rangle = (\lvert\uparrow_z\rangle - i\lvert\downarrow_z\rangle)/\sqrt2`$ | long, to the left | blue |
 
-The colour is the phase between up and down, as in all labs. "Names on the balls" writes the states beside the arrows. Where there is room, a large ball beside the board shows the box under the pointer with all six names. The balls are drawn by [`demos/parts/spin-ball.js`](../demos/parts/spin-ball.js).
+The colour is the phase between up and down, as in all labs. On the wheel for the colour-blind $+x$ is light, $-x$ dark, $+y$ orange and $-y$ blue. "Names on the balls" writes the states beside the arrows. Where there is room, a large ball beside the board shows the box under the pointer with all six names. The balls are drawn by [`demos/parts/spin-ball.js`](../demos/parts/spin-ball.js).
 
 ## The gates
 

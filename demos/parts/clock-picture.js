@@ -1,5 +1,5 @@
 // The picture of parts/clock-schemes.js: space upwards and time to the right, painted with what clocks read. Colour is the phase of a clock, as
-// everywhere here, and each pink line across is a tick. Higher up the ticks come faster, so they fan out. The one clock's paths run
+// everywhere here, and each thin line across is a tick. Higher up the ticks come faster, so they fan out. The one clock's paths run
 // through that, bright, with a dial at the present moment. Beside it stands the fringe that comes out if the paths are joined now, and
 // below it how strong that is at any time.
 
