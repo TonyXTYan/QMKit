@@ -67,6 +67,8 @@ IFrame("https://tonyxtyan.github.io/QMKit/embed/tunnelling/?height=8", width="10
 
 **What it asks of the reader's browser.** The frame loads from `tonyxtyan.github.io` and from nowhere else. It sets no cookies and keeps nothing.
 
+**How finely it is drawn.** A frame goes by automatic, which begins on medium and follows how fast the pictures come. The graphics level that a reader chose on the site is not used in a frame, and there is no word for it in the address. In a page of your own code `quality` sets it: [Using and writing labs](demos.md#how-finely-it-is-drawn).
+
 ## In a page run by your code
 
 This is a whole page. Save it as `page.html`, put [`qmkit-demos.js`](../dist/qmkit-demos.js) beside it, and open it. It needs no server and no network.
