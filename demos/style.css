@@ -295,7 +295,7 @@ small:empty, small[hidden] { display: none; }
 .share h3 { margin: 0; }
 .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .ways button { padding-inline: 8px; line-height: 1.25; }
-.share .news { min-height: 1.55em; margin: 6px 0 0; font-size: 15px; color: var(--ink); }
+.share .news { min-height: 1.55em; margin: 8px 0 10px; font-size: 15px; color: var(--ink); }
 .share .news button { min-height: 32px; margin-left: 10px; padding: 0 12px; }
 .share details { border-top: 1px solid var(--line); }
 .stage.over::after { content: ""; position: absolute; inset: 6px; border: 3px dashed var(--strong); pointer-events: none; }
