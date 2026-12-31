@@ -1,6 +1,14 @@
 // While a lab is on its way: a bar that goes by what has really arrived, a word on what is happening, and a line to smile at, from lines.json. It comes only where
 // the lab takes longer than a moment, and goes with the first picture. A lab that sends `drawn()` in "lab-ready", how many pictures it has had so far, keeps the
 // bar until there is one. Without that the bar goes when the lab is ready.
+// It also keeps what "lab-ready" had, as window.labReady, and in a frame the errors of the page, as window.labErrors: speed.js, which has the lab in a frame, may look a moment too late
+// to hear either. This script stands before the lab's own, which waits for the whole page.
+if (globalThis.top !== globalThis.self) {
+  const errors = (globalThis.labErrors = []), { error } = console;
+  addEventListener("error", (e) => errors.push(String(e.message ?? `${e.target?.src ?? e.target?.href} did not load`)), true);
+  addEventListener("unhandledrejection", (e) => errors.push(String(e.reason?.message ?? e.reason)));
+  console.error = (...words) => (errors.push(words.map(String).join(" ")), error.apply(console, words));
+}
 {
   const { all, [document.documentElement.dataset.kit]: own = [] } = JSON.parse(document.currentScript.dataset.lines);
   const LINES = [...own, ...all];
@@ -48,6 +56,7 @@
   }, 100);
   addEventListener("lab-ready", ({ detail }) => {
     ready = true;
+    globalThis.labReady = detail ?? {};
     drawn = detail?.drawn;
     if (!drawn || drawn()) end();
   });
