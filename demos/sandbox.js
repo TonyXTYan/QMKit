@@ -292,7 +292,7 @@ export default define({
     scene: choice("Start from", Object.entries(SCENES).map(([name, { words }]) => [name, words]), "pinball"),
     strength: range("Height of a hill, depth of a hollow", [1, 40, 0.5], 12, { of: "energy", text: one }),
     brush: range("Brush", [0.6, 5, 0.1], 1.4, { of: "length", text: one }),
-    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { of: "length", text: one }),
+    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { of: "length", as: "width", text: one }),
     join: choice("Another throw", [["add", "Joins the wave"], ["replace", "Starts over"]], "add"),
     edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { of: "length", advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
     slope: range("Slope of the table", [-1, 1, 0.05], 0, { of: "force", advanced: true, text: (v) => (v ? `${Math.abs(v).toFixed(2)} down to the ${v > 0 ? "right" : "left"}` : "level"), note: "A steady push along the table, as gravity gives on a tilted one. A wave thrown up the slope comes back down. Above zero it goes down to the right. It doesn't show in the picture." }),

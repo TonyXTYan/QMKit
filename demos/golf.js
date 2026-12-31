@@ -308,7 +308,7 @@ export default define({
   thumb: { from: 0, to: 6.4, seconds: 6, width: 520, params: { hole: 5 } },
   params: {
     hole: choice("Hole", HOLES.map(({ name }, i) => [i + 1, name]), 1),
-    width: range("Width of the ball", [0.8, 3, 0.1], 1.8, { text: (v) => v.toFixed(1) }),
+    width: range("Width of the ball", [0.8, 3, 0.1], 1.8, { as: "width", text: (v) => v.toFixed(1) }),
     cup: range("Radius of the cup", [0.8, 3, 0.1], GREEN.cup, { advanced: true, text: (v) => v.toFixed(1), note: "With another cup the hole starts over." }),
   },
   clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },

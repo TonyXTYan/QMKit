@@ -59,7 +59,7 @@ export function place(demo, section) {
   const { theme, sound, params, ...linked } = read(demo, globalThis.location?.search ?? "").options;
   // An address that names units alone is no setup, and leaves the settings of this tab as they are.
   // Only of the view's own options: "system" is also a setting of the density matrix and of perturbation theory.
-  const given = Object.keys(params).length > 0 || Object.keys(linked).some((it) => it !== "system" && it !== "scale");
+  const given = Object.keys(params).length > 0 || Object.keys(linked).some((it) => !["system", "scale", "as"].includes(it));
   try {
     // The units that a link names stand by themselves: what this browser keeps would give them another particle.
     view = mount(stage, demo, { ...options, ...(linked.system ? {} : chosenUnits(demo)), ...linked, params: given ? params : before });
@@ -90,7 +90,7 @@ export function place(demo, section) {
   more.addEventListener("toggle", () => store.write("/advanced", { open: more.open }));
   // Whatever changed them: a control, a preset, or something of the demo's own.
   let kept = view.params;
-  let link = given || Boolean(linked.system || linked.scale);
+  let link = given || Boolean(linked.system || linked.scale || linked.as);
   const unlink = () => {
     if (link) history.replaceState(history.state, "", location.pathname); // or a reload would bring back what the link had
     link = false;

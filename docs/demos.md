@@ -161,6 +161,19 @@ It changes the words beside the sliders, the figures and the time in "Stay at". 
 what is drawn into a picture. On the site a choice holds for every lab of all the kits, until somebody makes another, and the scale for every lab that has the same ones. A link that the page copies names the units and the scale, `units=si&scale=helium`, so whoever opens it sees the same, and
 their own choice stays. A frame without them shows the lab's own.
 
+### Which convention
+
+Books differ in what they call the width of a packet, and in where the 2 of a Rabi frequency stands. A setting that says `as: "width"` or `as: "rabi"` has the convention behind its label, and the lab has a list under its settings to pick another, which then holds
+for every lab. The conventions are in `demos/kit/conventions.js`, with the factors of [`conventions.convert`](units.md#conventions):
+
+| Name | Choices, the first of them unless somebody picks another |
+|---|---|
+| `width` of a Gaussian $\lvert\psi\rvert^2$ | $\sigma$, its standard deviation; its full width at half height; its radius at $1/e^2$; its radius at $1/e$ |
+| `rabi` | $\Omega$ in $H = \tfrac12\hbar\Omega\sigma_x$; $\Omega$ in $H = \hbar\Omega\sigma_x$ |
+
+A lab may count another way itself: `as: ["width", Math.SQRT1_2]` says that 1 of its own is $1/\sqrt2$ of the first choice. A figure in `tell(frame, params, say)` is `say.as("rabi", value)`, in a lab that names it in `conventions: ["rabi"]`. As with the units, only words
+change. A link names what it was made with, `conventions=width-fwhm`.
+
 One prefix serves all lengths of a lab, and one all energies, so that a wall and the wave that comes at it can be compared.
 
 ## Numbers and formulas

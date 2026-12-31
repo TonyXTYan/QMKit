@@ -760,6 +760,7 @@ export default define({
   line: "Place pulses of light so that the halves of an atom cloud meet and interfere.",
   thumb: { from: 0, to: 6, seconds: 8, width: 560, fade: 0 },
   modes: "tool",
+  conventions: ["rabi"],
   params: {
     tool: choice("What a press puts in", [["mirror", "Mirror"], ["splitter", "Beam splitter"], ["remove", "Remove"]], "mirror", { look: true }),
     level: choice("Level", LEVELS.map(({ name }, i) => [i + 1, `${i + 1}. ${name}`]), 1),
@@ -802,7 +803,7 @@ export default define({
     STORY,
     "The phase of the last pulse turns all the time. Once the halves meet on it, the outputs blink in turn. The height of that fringe, as a share of all atoms, is what counts.",
   ],
-  tell: (f, params) => {
+  tell: (f, params, say) => {
     const level = levelOf(params);
     const names = f.fringe.map(([name]) => name);
     return {
@@ -820,8 +821,8 @@ export default define({
         ["Phase that gravity writes", level.pairs ? null : f.fall === null ? "–" : `${round(abs(f.fall))} rad`],
         ["Atoms in other momentum states", percent(1 - f.outs.reduce((s, { share }) => s + share, 0))],
         ["Duration of a pulse", `${f.duration} µs`],
-        ["Peak Rabi frequency, mirror", `${f.rabi.mirror.toFixed(1)} kHz`],
-        ["Peak Rabi frequency, splitter", `${f.rabi.splitter.toFixed(1)} kHz`],
+        [`Peak Rabi frequency $\\Omega/2\\pi$, mirror, ${say.called("rabi")}`, `${say.as("rabi", f.rabi.mirror).toFixed(1)} kHz`],
+        [`Peak Rabi frequency $\\Omega/2\\pi$, splitter, ${say.called("rabi")}`, `${say.as("rabi", f.rabi.splitter).toFixed(1)} kHz`],
         ["Velocity spread of the cloud", `${level.spread ?? params.spread} mm/s`],
         ["Times of the pulses", f.pulses.length ? f.pulses.map(({ t }) => ms(t)).join(", ") + " ms" : "–"],
       ],

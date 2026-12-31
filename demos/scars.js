@@ -478,7 +478,7 @@ export default define({
     view: choice("Picture", [["density", "How likely it is there"], ["blurred", "The same, blurred"], ["wave", "The wave, hue for phase"]], "density"),
     path: choice("The path and a ball on it", [["on", "Shown"], ["off", "Hidden"]], "on", { look: true }),
     width: range("Packet width", [0.4, 1, 0.05], 0.6, {
-      advanced: true, off: ({ mode }) => mode !== "packet", text: (v) => `${v.toFixed(2)} nm`, note: "How wide the packet is when it is let go. A narrow one spreads sooner.",
+      as: "width", advanced: true, off: ({ mode }) => mode !== "packet", text: (v) => `${v.toFixed(2)} nm`, note: "How wide the packet is when it is let go. A narrow one spreads sooner.",
     }),
     push: range("Push", [1.5, 6, 0.1], 4, {
       advanced: true, off: ({ mode }) => mode !== "packet", text: (v) => `${v.toFixed(1)} /nm`, note: "The wavenumber it is let go with. More of it makes shorter waves and a faster packet.",

@@ -7445,6 +7445,79 @@ const knows = (demo) => own.has(demo);
 return { know, knows };
 })();
 
+// demos/kit/conventions.js
+const m_demos_kit_conventions_js = (() => {
+// What books write differently for one and the same thing: whether the width of a packet is its standard deviation or its full width at half height, and where the 2 of a Rabi frequency stands.
+// Like units these change words alone. A setting that says `as: "width"` counts in the first convention of that name, or in another multiple of it: `as: ["width", Math.SQRT1_2]`, where 1 of the
+// lab's is 0.71 standard deviations. A figure in tell() asks `say.as("rabi", value)`, and `say.called("rabi")` for the
+// words that go with it. Every lab with such a number has a list to pick from, and what is picked holds for all of them.
+// The numbers are those of `conventions.convert` in the library, docs/units.md, and tests/js/conventions.test.mjs compares them.
+
+/** By name: `words` before the list, `convert`, the library's name of the quantity, and `options` as { words in the list, short behind a label, by: how many of it go into 1 of the first }. */
+const CONVENTIONS = {
+  width: {
+    words: "A packet's width is", convert: "gaussian_width",
+    options: {
+      sigma: { words: "σ, the standard deviation", short: "$\\sigma$", by: 1 },
+      fwhm: { words: "FWHM, the full width at half height", short: "FWHM", by: 2 * Math.sqrt(2 * Math.LN2) },
+      waist: { words: "The radius at 1/e² of the height", short: "radius at $1/e^2$", by: 2 },
+      amplitude: { words: "The radius at 1/e of the height", short: "radius at $1/e$", by: Math.SQRT2 },
+    },
+  },
+  rabi: {
+    words: "The Rabi frequency Ω is", convert: "rabi",
+    options: {
+      full: { words: "Full: the chance is sin²(Ωt/2)", short: "$H = \\frac{1}{2}\\hbar\\Omega\\sigma_x$", by: 1 },
+      half: { words: "Half: the chance is sin²(Ωt)", short: "$H = \\hbar\\Omega\\sigma_x$", by: 0.5 },
+    },
+  },
+};
+const KEY = "physics-kits-conventions";
+
+const nameOf = ({ as }) => (Array.isArray(as) ? as[0] : as);
+/** The conventions that a lab has a number for: those of its settings, and `demo.conventions` for its figures. */
+const conventionsOf = (demo) => Object.keys(CONVENTIONS).filter((name) => demo.conventions?.includes(name) || Object.values(demo.params).some((p) => nameOf(p) === name));
+
+/** What was picked, by name, as far as there is such a thing. The first of each is what a lab counts in, and goes without saying. */
+const valid = (picked) => Object.fromEntries(Object.entries(picked ?? {}).filter(([name, id]) => Object.hasOwn(CONVENTIONS, name) && Object.hasOwn(CONVENTIONS[name].options, id) && id !== first(name)));
+const first = (name) => Object.keys(CONVENTIONS[name].options)[0];
+/** The one that holds for `name` among what was picked, as { words, short, by }. */
+const now = (name, picked) => CONVENTIONS[name].options[picked?.[name] ?? first(name)];
+/** How much a setting's number has to be multiplied by to be read in what was picked. */
+const times = (p, picked) => (p.as ? now(nameOf(p), picked).by * (Array.isArray(p.as) ? p.as[1] : 1) : 1);
+/** A label with the convention that its number is in, as somebody reads it who has never seen the list. */
+const labelled = (label, p, picked) => (p.as ? `${label}, ${now(nameOf(p), picked).short}` : label);
+
+/** "width-fwhm+rabi-half", as an address has it, and back. */
+const asText = (picked, demo) => conventionsOf(demo).map((name) => `${name}-${picked[name] ?? first(name)}`).join("+");
+const fromText = (text) => Object.fromEntries(String(text).split(/[+\s]+/).filter(Boolean).map((it) => it.split("-")));
+
+/** Checks what a lab says of its conventions. */
+function checkedConventions(demo) {
+  for (const name of [...(demo.conventions ?? []), ...Object.values(demo.params).map(nameOf).filter(Boolean)]) {
+    if (Object.values(demo.params).some((p) => p.as && p.exact)) throw new TypeError(`lab ${demo.name}: a number that is typed stays in the lab's own convention`);
+    if (!Object.hasOwn(CONVENTIONS, name)) throw new TypeError(`lab ${demo.name}: there is no convention called "${name}". There are ${Object.keys(CONVENTIONS).join(" and ")}`);
+  }
+}
+
+/** What somebody picked in any lab of any kit in this browser. */
+function chosenConventions() {
+  try {
+    return valid(JSON.parse(localStorage.getItem(KEY)));
+  } catch {
+    return {}; // no storage here, or something else in it
+  }
+}
+/** Keeps a pick for all labs, those included that this one has nothing of. */
+function keepConventions(picked, demo) {
+  try {
+    const rest = Object.entries(chosenConventions()).filter(([name]) => !conventionsOf(demo).includes(name));
+    localStorage.setItem(KEY, JSON.stringify(valid({ ...Object.fromEntries(rest), ...picked })));
+  } catch { /* no storage here */ }
+}
+return { CONVENTIONS, KEY, conventionsOf, valid, first, now, times, labelled, asText, fromText, checkedConventions, chosenConventions, keepConventions };
+})();
+
 // demos/kit/units.js
 const m_demos_kit_units_js = (() => {
 // The units that a lab's numbers are shown in. They change words alone: the settings, the run, the readings for code and whatever is saved stay in the lab's own units.
@@ -7459,6 +7532,8 @@ const m_demos_kit_units_js = (() => {
 //   also      quantities that only the figures in tell() have, if any: ["energy"]
 // and for each setting, and each figure in tell(), `of` which quantity it is. A slider that moves something else, as one that sets half a distance and shows all of it, says in `is(value, params)`
 // how much it comes to in the lab's own unit. `params` is not there yet when a prefix is picked for all of a kind.
+
+const { KEY: CONVENTIONS_KEY, chosenConventions, conventionsOf, keepConventions, now, times, valid } = m_demos_kit_conventions_js;
 
 /** The systems in the order of their buttons. "usual" is what the field itself uses. Its button is named by the scale, as in "nm, eV". */
 const SYSTEMS = { natural: "Natural", usual: "Usual", si: "SI", atomic: "Atomic" };
@@ -7498,7 +7573,7 @@ const alike = (demo) => demo.units.scales.every(({ in: { usual, si } }) => usual
 
 /** What a lab is shown in: a view has one as `units`. A `system` or `scale` that the lab does not have, or none, is its own, and its first. */
 class Units {
-  constructor(demo, { system, scale } = {}) {
+  constructor(demo, { system, scale, as } = {}) {
     const { units } = demo;
     this.demo = demo;
     this.systems = systemsOf(demo);
@@ -7508,14 +7583,16 @@ class Units {
       if (system === "usual") system = "si";
     }
     // What was asked for, which another lab may have even if this one shows something else for it.
-    this.asked = { system: asked, scale };
+    this.as = valid(as); // and in which conventions: conventions.js
+    this.asked = { system: asked, scale, ...(Object.keys(this.as).length && { as: this.as }) };
     this.system = this.systems.includes(system) ? system : units?.own.id;
     this.scale = units?.scales.find(({ id }) => id === scale) ?? units?.scales[0];
     this.own = this.system === units?.own.id;
     // One prefix for all of a kind, so that a wall and what comes at it can be compared: the one that suits the largest value that a slider has.
     this.largest = {};
     for (const p of Object.values(demo.params)) if (p.of && !p.log) this.largest[p.of] = Math.max(this.largest[p.of] ?? 0, ...[p.min, p.max].map((v) => Math.abs(p.is?.(v) ?? v)));
-    this.say = units && this.say.bind(this); // tell() gets it by itself, and nothing in a lab without units, which may have a use of its own for a third argument
+    // tell() gets it by itself, and nothing in a lab without units or conventions, which may have a use of its own for a third argument
+    this.say = units || conventionsOf(demo).length ? Object.assign(this.say.bind(this), { as: (name, value) => value * now(name, this.as).by, called: (name) => now(name, this.as).short }) : undefined;
   }
   /** What the button of a system says. */
   name(system) {
@@ -7528,8 +7605,9 @@ class Units {
   }
   /** What a setting reads at `v`. A word that stands for a value, such as "none", stays. */
   text(p, v, params) {
-    const its = p.text(v, params);
-    const is = (value) => p.is?.(value, params) ?? value;
+    const by = times(p, this.as);
+    const its = p.text(p.as ? v * by : v, params);
+    const is = (value) => (p.is?.(value, params) ?? value) * by;
     const unit = p.kind === "range" && /\d/.test(its) ? this.of(p.of, is(v)) : null;
     return unit ? written(is(v), unit, is(v + p.step) - is(v)) : its;
   }
@@ -7540,7 +7618,7 @@ class Units {
   }
 }
 /** What stands for `say` where nobody has a choice of units, as in a test. */
-const plainly = (value, quantity, its = 1) => (typeof its === "string" ? its : value.toFixed(its));
+const plainly = Object.assign((value, quantity, its = 1) => (typeof its === "string" ? its : value.toFixed(its)), { as: (name, value) => value, called: (name) => now(name).short });
 
 /** Checks `units` of a lab, and that every quantity it names can be shown in each of them. */
 function checked(demo) {
@@ -7568,10 +7646,11 @@ function read() {
     return { scales: {} }; // no storage here, or something else in it
   }
 }
-/** What somebody chose in any lab of any kit in this browser, as options for mount(): the system for all labs, and the scale for those that have the same ones, which go by `units.id`. */
+/** What somebody chose in any lab of any kit in this browser, as options for mount(): the system and the conventions for all labs, and the scale for those that have the same ones, which go by `units.id`. */
 function chosenUnits({ units }) {
   const { system, scales } = read();
-  return { system, scale: units && scales[units.id] };
+  const as = chosenConventions();
+  return { system, scale: units && scales[units.id], ...(Object.keys(as).length && { as }) };
 }
 const lent = new WeakSet();
 /** Shows `view` in the units that a setup from a file names, as a link does: they are nobody's choice for the other labs, and are not kept. */
@@ -7583,7 +7662,8 @@ function lendUnits(view, choice) {
 /** Keeps what is chosen in `view` for every lab, and follows a choice on another page. */
 function keepUnits(view) {
   const { units } = view.demo;
-  if (!units) return;
+  const has = conventionsOf(view.demo);
+  if (!units && !has.length) return;
   let last = view.units.asked;
   let known = JSON.stringify(chosenUnits(view.demo)); // what is kept, as this page last saw it
   // Only what somebody changed here is kept, and not what a link brought or the lab fell back to.
@@ -7593,7 +7673,8 @@ function keepUnits(view) {
     last = asked;
     if (lent.has(view)) return;
     if (asked.system !== was.system) now.system = asked.system;
-    if (asked.scale !== was.scale) now.scales = { ...now.scales, [units.id]: asked.scale };
+    if (units && asked.scale !== was.scale) now.scales = { ...now.scales, [units.id]: asked.scale };
+    if (has.some((name) => asked.as?.[name] !== was.as?.[name])) keepConventions(asked.as ?? {}, view.demo);
     try {
       localStorage.setItem(KEY, JSON.stringify(now));
     } catch { /* no storage here */ }
@@ -7603,11 +7684,11 @@ function keepUnits(view) {
     const now = JSON.stringify(chosenUnits(view.demo));
     if (view.gone || now === known) return; // nobody has chosen anything since, so the units of a link stay
     known = now;
-    const { system = view.units.asked.system, scale = view.units.asked.scale } = chosenUnits(view.demo);
-    last = { system, scale }; // it is kept already
+    const { system = view.units.asked.system, scale = view.units.asked.scale, as } = chosenUnits(view.demo);
+    last = { system, scale, as }; // it is kept already
     view.units = last;
   };
-  addEventListener("storage", ({ key }) => key === KEY && follow());
+  addEventListener("storage", ({ key }) => (key === KEY || key === CONVENTIONS_KEY) && follow());
   addEventListener("pageshow", ({ persisted }) => persisted && follow());
 }
 return { SYSTEMS, suited, written, systemsOf, Units, plainly, checked, chosenUnits, lendUnits, keepUnits };
@@ -7618,6 +7699,7 @@ const m_demos_kit_define_js = (() => {
 // What a demo is: settings, a simulation and pictures of it, written down as plain data and functions. docs/demos.md is the guide.
 // Nothing in here touches a page, so a demo can be loaded, run and checked anywhere JavaScript runs.
 
+const { checkedConventions, conventionsOf } = m_demos_kit_conventions_js;
 const { checked, plainly } = m_demos_kit_units_js;
 
 /**
@@ -7629,6 +7711,7 @@ const { checked, plainly } = m_demos_kit_units_js;
  *   limits(params)        [least, most] for now, where another setting leaves only a part of the range
  *   exact: true           its value can be typed too, any number in range; `unit` is what stands after it
  *   of: "length"          what kind of quantity it is, for a demo with `units`: its value then reads in the units that somebody picks. `is(value, params)` is how much of it that comes to, where the slider moves something else
+ *   as: "width"           which convention its number is in, where books differ: conventions.js. It then reads in the one that somebody picks, and its label says which
  *   log: true             the slider goes by ratios. Its least value must be above 0
  *   advanced: true        it is for those who want more: a control for it is only in the advanced part of a panel. For everything else
  *                         it is a setting like any other. `note` is a sentence on what it does
@@ -7716,10 +7799,11 @@ function define(demo) {
     throw new TypeError(`lab ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
   }
   checked(demo);
+  checkedConventions(demo);
   if (demo.params.backend) throw new TypeError(`lab ${demo.name}: what works it out is a setting that every lab has, so none of its own can be called backend`);
   return Object.freeze({
     kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo, backends,
-    ...(demo.units && { tell: (frame, params, say = plainly) => demo.tell(frame, params, say) }),
+    ...(demo.tell && (demo.units || conventionsOf(demo).length) && { tell: (frame, params, say = plainly) => demo.tell(frame, params, say) }),
     params: backends.length > 1 ? { ...demo.params, backend: workers(Object.keys(WORKERS).filter((id) => backends.includes(id))) } : demo.params,
     notes: sound?.says ? [...notes, ["What you hear", sound.says]] : notes,
   });
@@ -13398,7 +13482,7 @@ const it_ = define({
   params: {
     depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { of: "energy", text: (v) => `$${v.toFixed(2)} E_R$` }),
     force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { of: "force", text: (v) => `$${v.toFixed(2)} E_R/d$` }),
-    width: range("Width of the packet", [0.2, 6, 0.1], 2, { of: "length", text: (v) => `${v.toFixed(1)} $d$` }),
+    width: range("Width of the packet", [0.2, 6, 0.1], 2, { of: "length", as: "width", text: (v) => `${v.toFixed(1)} $d$` }),
     crowd: range("Atoms push each other apart", [0, 3, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} Fd at the peak` : "not at all"), note: "A condensate is one wave of many atoms. Where it is denser its phase turns faster, so its parts fall out of step and the swing dies away. For a clean swing experiments switch this off." }),
     ...onGrid(4),
   },
@@ -13680,7 +13764,7 @@ const it_ = define({
   thumb: { from: 0, to: (p) => sequence(p.mode, p).total, width: 440 },
   params: {
     mode: choice("Pulses", [["rabi", "Rabi"], ["ramsey", "Ramsey"], ["hand", "By hand"]], "rabi"),
-    rabi: range("Strength of the drive", [0.25, 2, 0.05], 1, { text: (v) => `${v.toFixed(2)} MHz` }),
+    rabi: range("Rabi frequency $\\Omega/2\\pi$", [0.25, 2, 0.05], 1, { as: "rabi", text: (v) => `${v.toFixed(2)} MHz` }),
     detuning: range("Detuning", [-1.5, 1.5, 0.05], 0.4, { text: (v) => `${signed(v, 2)} MHz` }),
     wait: range("Wait between the pulses", [0.5, 4, 0.1], 2, { text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode !== "ramsey" }),
     window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
@@ -14943,7 +15027,7 @@ const bowling = define({
     play: choice("Play", [["game", "A game"], ["split", "7–10 split"]], "game"),
     aim: range("Aim", [-12, 12, 0.25], 0, { text: (v) => place(v, ["left", "right"], "°") }),
     stand: range("Where you stand", [-4, 4, 0.1], 0, { text: (v) => place(v, ["left", "right"], "") }),
-    waist: range("Width of the wave at the pins", [0.4, 2.2, 0.1], 0.9, { text: (v) => v.toFixed(1) }),
+    waist: range("Width of the wave at the pins", [0.4, 2.2, 0.1], 0.9, { as: "width", text: (v) => v.toFixed(1) }),
     speed: range("Speed", [5, 8, 0.1], 6.5, { text: (v) => v.toFixed(1) }),
     spin: choice("Spin", [["none", "None"], ["left", "Hooks left"], ["right", "Hooks right"], ["both", "Both at once"]], "none"),
     bounce: range("Bounce between the pins", [0, 1, 0.05], BODIES.bounce, { advanced: true, text: (v) => v.toFixed(2), note: "After the touch the pins are ordinary bodies. At 0 they stop dead against each other, and at 1 no speed is lost." }),
@@ -14991,7 +15075,7 @@ const bowling = define({
     "The wave goes round and between the pins, and the number over each one is the chance that it was touched first. When the wave has passed, one touch is drawn from those chances. From there on the pins fall like ordinary pins.",
     "Press on the lane to aim, or on the ball to move it. A wave that is narrow at the pins has to start out wide, and then the gutters take their share.",
   ],
-  tell: (frame, params) => {
+  tell: (frame, params, say) => {
     const { warm, phase, balls, result, touched, width, tries, made } = frame;
     const split = params.play === "split";
     const { score: total, frame: at, ball, over } = score(balls);
@@ -15008,7 +15092,7 @@ const bowling = define({
         ["Chance that it touched a pin", phase === "aim" ? "–" : percent(any)],
         ["Pins to expect", result ? result.odds.reduce((s, p, n) => s + p * n, 0).toFixed(1) : null],
         ["This ball", result ? words(result.n) : "–"],
-        ["Width when thrown", width.toFixed(1)],
+        [`Width when thrown, ${say.called("width")}`, say.as("width", width).toFixed(1)],
       ],
     };
   },
@@ -16175,7 +16259,7 @@ const it_ = define({
     window: choice("Show", [[1, "All of $T$"], [0.5, "Half"], [0.125, "An eighth"]], 1),
     colour: choice("Colour by", [["phase", "Phase"], ["density", "Density only"]], "phase", { look: true }),
     place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { of: "length", text: (v) => v.toFixed(2), off: flat }),
-    width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { of: "length", text: (v) => v.toFixed(3), off: flat }),
+    width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { of: "length", as: "width", text: (v) => v.toFixed(3), off: flat }),
     push: range("Push", [0, 20, 1], 0, { of: "push", text: (v) => `$${Math.round(v)}\\,\\pi\\hbar/L$`, off: flat }),
     terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, whole: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
     bend: range("Bend of the energies away from $n^2$", [0, 100, 0.5], 0, {
@@ -17546,7 +17630,7 @@ const it_ = define({
     scene: choice("Start from", Object.entries(SCENES).map(([name, { words }]) => [name, words]), "pinball"),
     strength: range("Height of a hill, depth of a hollow", [1, 40, 0.5], 12, { of: "energy", text: one }),
     brush: range("Brush", [0.6, 5, 0.1], 1.4, { of: "length", text: one }),
-    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { of: "length", text: one }),
+    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { of: "length", as: "width", text: one }),
     join: choice("Another throw", [["add", "Joins the wave"], ["replace", "Starts over"]], "add"),
     edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { of: "length", advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
     slope: range("Slope of the table", [-1, 1, 0.05], 0, { of: "force", advanced: true, text: (v) => (v ? `${Math.abs(v).toFixed(2)} down to the ${v > 0 ? "right" : "left"}` : "level"), note: "A steady push along the table, as gravity gives on a tilted one. A wave thrown up the slope comes back down. Above zero it goes down to the right. It doesn't show in the picture." }),
@@ -17865,7 +17949,7 @@ const it_ = define({
   params: {
     depth: range("Depth of the trap", [1.5, 10, 0.5], 5, { text: one }),
     seconds: range("Seconds in a round", [6, 20, 1], CHASE.time / CHASE.pace, { advanced: true, note: "More time to lead the trap gently, and more for the wave to spread before you get to it." }),
-    sigma: range("Width of the electron at the start", [0.8, 2.5, 0.1], CHASE.sigma, { advanced: true, text: one, note: "Counts from the next electron on. The narrower it starts, the faster it spreads." }),
+    sigma: range("Width of the electron at the start", [0.8, 2.5, 0.1], CHASE.sigma, { as: "width", advanced: true, text: one, note: "Counts from the next electron on. The narrower it starts, the faster it spreads." }),
   },
   clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
   still: 4.4,
@@ -32061,7 +32145,7 @@ const it_ = define({
   thumb: { from: 0, to: 6.4, seconds: 6, width: 520, params: { hole: 5 } },
   params: {
     hole: choice("Hole", HOLES.map(({ name }, i) => [i + 1, name]), 1),
-    width: range("Width of the ball", [0.8, 3, 0.1], 1.8, { text: (v) => v.toFixed(1) }),
+    width: range("Width of the ball", [0.8, 3, 0.1], 1.8, { as: "width", text: (v) => v.toFixed(1) }),
     cup: range("Radius of the cup", [0.8, 3, 0.1], GREEN.cup, { advanced: true, text: (v) => v.toFixed(1), note: "With another cup the hole starts over." }),
   },
   clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
@@ -34530,7 +34614,7 @@ const it_ = define({
     lattice: choice("Lattice", [["notch", "With a notch"], ["corner", "Notch and corner cut"], ["clean", "Whole"]], "notch"),
     view: choice("Picture", [["phase", "Phase"], ["current", "Current"], ["density", "Density"]], "phase", { look: true }),
     width: range("Width of the wave", [1.5, 4, 0.1], 2.5, {
-      advanced: true, text: (v) => `${v.toFixed(1)} sites`, note: "How wide it is at the start. A narrow wave needs a wider range of momenta. On the edge only those are used whose energies lie in the gap.",
+      as: ["width", Math.SQRT1_2], advanced: true, text: (v) => `${v.toFixed(2)} sites`, note: "How wide it is at the start. A narrow wave needs a wider range of momenta. On the edge only those are used whose energies lie in the gap.",
     }),
   },
   presets: {
@@ -36084,6 +36168,7 @@ const it_ = define({
   line: "Place pulses of light so that the halves of an atom cloud meet and interfere.",
   thumb: { from: 0, to: 6, seconds: 8, width: 560, fade: 0 },
   modes: "tool",
+  conventions: ["rabi"],
   params: {
     tool: choice("What a press puts in", [["mirror", "Mirror"], ["splitter", "Beam splitter"], ["remove", "Remove"]], "mirror", { look: true }),
     level: choice("Level", LEVELS.map(({ name }, i) => [i + 1, `${i + 1}. ${name}`]), 1),
@@ -36126,7 +36211,7 @@ const it_ = define({
     STORY,
     "The phase of the last pulse turns all the time. Once the halves meet on it, the outputs blink in turn. The height of that fringe, as a share of all atoms, is what counts.",
   ],
-  tell: (f, params) => {
+  tell: (f, params, say) => {
     const level = levelOf(params);
     const names = f.fringe.map(([name]) => name);
     return {
@@ -36144,8 +36229,8 @@ const it_ = define({
         ["Phase that gravity writes", level.pairs ? null : f.fall === null ? "–" : `${round(abs(f.fall))} rad`],
         ["Atoms in other momentum states", percent(1 - f.outs.reduce((s, { share }) => s + share, 0))],
         ["Duration of a pulse", `${f.duration} µs`],
-        ["Peak Rabi frequency, mirror", `${f.rabi.mirror.toFixed(1)} kHz`],
-        ["Peak Rabi frequency, splitter", `${f.rabi.splitter.toFixed(1)} kHz`],
+        [`Peak Rabi frequency $\\Omega/2\\pi$, mirror, ${say.called("rabi")}`, `${say.as("rabi", f.rabi.mirror).toFixed(1)} kHz`],
+        [`Peak Rabi frequency $\\Omega/2\\pi$, splitter, ${say.called("rabi")}`, `${say.as("rabi", f.rabi.splitter).toFixed(1)} kHz`],
         ["Velocity spread of the cloud", `${level.spread ?? params.spread} mm/s`],
         ["Times of the pulses", f.pulses.length ? f.pulses.map(({ t }) => ms(t)).join(", ") + " ms" : "–"],
       ],
@@ -57924,7 +58009,7 @@ const it_ = define({
     quanta: range("Particles", [0, MOST, 1], 3, { whole: true, when: on("modes"), text: (v, p) => (p?.state === "ripple" ? `${v} on average` : String(v)) }),
     balls: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
     sheet: choice("Balls along each side of the sheet", [[37, "37"], [SHEET.lines, String(SHEET.lines)], [145, "145"], [289, "289"]], SHEET.lines, { whole: true, advanced: true, when: on("poke"), note: "Every one is worked out for every picture. More than 73 are for Rust or a graphics card. Without one to draw them, every second, fourth or eighth is shown." }),
-    packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { of: "length", advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
+    packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { of: "length", as: "width", advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
     size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { of: "length", advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by $(1 - r^2/a^2)^3$ within this radius a, and not at all outside." }),
   },
   presets: {
@@ -59558,7 +59643,7 @@ const it_ = define({
     view: choice("Picture", [["density", "How likely it is there"], ["blurred", "The same, blurred"], ["wave", "The wave, hue for phase"]], "density"),
     path: choice("The path and a ball on it", [["on", "Shown"], ["off", "Hidden"]], "on", { look: true }),
     width: range("Packet width", [0.4, 1, 0.05], 0.6, {
-      advanced: true, off: ({ mode }) => mode !== "packet", text: (v) => `${v.toFixed(2)} nm`, note: "How wide the packet is when it is let go. A narrow one spreads sooner.",
+      as: "width", advanced: true, off: ({ mode }) => mode !== "packet", text: (v) => `${v.toFixed(2)} nm`, note: "How wide the packet is when it is let go. A narrow one spreads sooner.",
     }),
     push: range("Push", [1.5, 6, 0.1], 4, {
       advanced: true, off: ({ mode }) => mode !== "packet", text: (v) => `${v.toFixed(1)} /nm`, note: "The wavenumber it is let go with. More of it makes shorter waves and a faster packet.",
@@ -60698,6 +60783,7 @@ return { html, write, letters, plain };
 const m_demos_kit_controls_js = (() => {
 // A demo's settings as a form, and the small things that it shares with the rest of a panel.
 
+const { CONVENTIONS, conventionsOf, first, labelled } = m_demos_kit_conventions_js;
 const { chosen, holds } = m_demos_kit_define_js;
 const { plain, write } = m_demos_kit_tex_js;
 
@@ -60769,7 +60855,7 @@ function controls(view, parent, { advanced = false } = {}) {
   const close = Boolean(pages) || Boolean(demo.compact);
   const rows = Object.entries(demo.params).filter(([name, p]) => !(demo.compact && name === demo.modes) && (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
     const place = p.group ? pages[p.group] : form;
-    const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
+    const label = () => labelled(typeof p.label === "function" ? p.label(view.params) : p.label, p, view.units?.as);
     const off = () => Boolean(p.off?.(view.params));
     const gone = () => Boolean(p.when && !p.when(view.params));
     const note = (parent) => p.note && make("small", "", parent, p.note);
@@ -60956,10 +61042,11 @@ function controls(view, parent, { advanced = false } = {}) {
   }
   if (demo.calculation && !advanced) rows.push(calculation(view, form, `${id}-calculation`, change));
   if (demo.units && !advanced && view.units) rows.push(measured(view, form, `${id}-units`));
+  if (!advanced && view.units) rows.push(...conventionsOf(demo).map((name) => convention(view, form, name)));
   if (advanced === Boolean(demo.compact) && demo.clock && holds(demo)) rows.push(staying(view, form));
   show();
   view.on("frame", show);
-  if (demo.units) view.on("units", show);
+  if (demo.units || conventionsOf(demo).length) view.on("units", show);
   return form;
 }
 
@@ -61012,6 +61099,21 @@ function measured(view, form, name) {
     note.hidden = !now.own;
     row.hidden = now.own || units.scales.length < 2;
     if (pick.value !== now.scale.id) pick.value = now.scale.id;
+  };
+}
+
+/** One convention that numbers of a demo are in, as a list: conventions.js. */
+function convention(view, form, name) {
+  const { words, options } = CONVENTIONS[name];
+  const row = make("label", "field pick", form);
+  make("span", "", row, words);
+  const pick = make("select", "", row);
+  pick.dataset.convention = name;
+  listed(pick, Object.entries(options).map(([id, it]) => [id, it.words, id]));
+  pick.addEventListener("change", () => (view.units = { ...view.units.asked, as: { ...view.units.as, [name]: pick.value } }));
+  return () => {
+    const id = view.units.as[name] ?? first(name);
+    if (pick.value !== id) pick.value = id;
   };
 }
 
@@ -80707,6 +80809,7 @@ class Shown {
  *              pixel and words keep their size
  *   system     the units that its numbers are shown in, for a demo that has a choice: "natural", "usual", "si" or "atomic", which units.js explains
  *   scale      what a 1 of the demo stands for in them, one of `demo.units.scales` by its id
+ *   as         { width: "fwhm" }: which convention its numbers are in, where books differ, which conventions.js explains
  *   yaw, pitch, above   where a picture that can be turned is seen from, in radians, and from straight above
  *   hands      false to leave pointers and keys alone
  *   buttons    true for the demo's own buttons on the picture
@@ -80763,12 +80866,12 @@ class View {
   #news = null; // when the last frame of a run that plays came
   #busiest = 0; // milliseconds since the last frame with something new in it
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
-  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, system, scale, ...look } = {}) {
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, system, scale, as, ...look } = {}) {
     this.demo = demo;
     const { hear, needed, setting } = demo.sound ?? {};
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
     this.theme_ = themeOf(theme);
-    this.#units = new Units(demo, { system, scale });
+    this.#units = new Units(demo, { system, scale, as });
     this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
     this.shown = null;
     this.t = 0;
@@ -80980,14 +81083,14 @@ class View {
     this.resize();
     this.#tell("theme");
   }
-  /** The units that its numbers are shown in: a Units of units.js. It takes `{ system, scale }`, by their ids. */
+  /** The units that its numbers are shown in: a Units of units.js. It takes `{ system, scale, as }`, by their ids. */
   get units() {
     return this.#units;
   }
   set units(choice) {
     const next = new Units(this.demo, choice);
     const { asked } = this.#units;
-    if (next.asked.system === asked.system && next.asked.scale === asked.scale) return;
+    if (JSON.stringify(next.asked) === JSON.stringify(asked)) return;
     this.#units = next;
     this.#tell("units");
   }
@@ -81546,12 +81649,13 @@ const m_demos_kit_given_js = (() => {
 // Settings given as names and text: in the params of a TeXCast slide, or in the address of a page made for a frame. Both use the
 // same names, the demo's own settings and those in OWN.
 
+const { conventionsOf, fromText, valid } = m_demos_kit_conventions_js;
 const { renamed, settle } = m_demos_kit_define_js;
 const { themes } = m_demos_kit_style_js;
 const { systemsOf } = m_demos_kit_units_js;
 
 /** What every demo can be given besides its own settings. */
-const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound", "units", "scale", "wheel"];
+const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound", "units", "scale", "conventions", "wheel"];
 /** What else a page made for a frame can be told: whether each of these shows, and whether the picture stays at its `time`. */
 const PARTS = ["buttons", "caption", "controls", "advanced", "link", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
@@ -81617,6 +81721,9 @@ function read(demo, search) {
   options.system = allowed("units", (v) => systems.includes(v), systems.length ? `can be ${systems.join(" or ")}` : "cannot be chosen in this lab");
   const scales = demo.units?.scales.map(({ id }) => id) ?? [];
   options.scale = allowed("scale", (v) => scales.includes(v), scales.length ? `can be ${scales.join(" or ")}` : "cannot be chosen in this lab");
+  const ways = conventionsOf(demo);
+  const picked = allowed("conventions", (v) => Object.keys(fromText(v)).every((name) => ways.includes(name)), ways.length ? `can be of ${ways.join(" and ")}` : "cannot be chosen in this lab");
+  if (picked !== undefined) options.as = valid(fromText(picked));
   for (const name of ["yaw", "pitch", "above"]) if (numeric(name) !== undefined) options[name] = angles[name];
   return {
     options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
@@ -81707,6 +81814,7 @@ const m_demos_kit_advanced_js = (() => {
 // reads them, and its settings as text, to take elsewhere. It is made from what every demo has, so none has to do anything for it.
 
 const { controls, make, put, typing } = m_demos_kit_controls_js;
+const { asText, conventionsOf, fromText, valid } = m_demos_kit_conventions_js;
 const { choice, usual } = m_demos_kit_define_js;
 const { DEFAULT, themes } = m_demos_kit_style_js;
 const { letters } = m_demos_kit_tex_js;
@@ -81743,8 +81851,10 @@ const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter(
 const styled = ({ theme: { name } }) => (name !== DEFAULT && Object.hasOwn(themes, name) ? [["theme", name]] : []);
 /** The units that it is shown in, and what a 1 stands for in them, where there is a choice. */
 const measured = ({ demo, units: { own, system, scale } }) => (!system ? [] : [["units", system], ...(own || demo.units.scales.length < 2 ? [] : [["scale", scale.id]])]);
+/** The conventions that its numbers are in, where books differ. */
+const written = ({ demo, units: { as } }) => (conventionsOf(demo).length ? [["conventions", asText(as, demo)]] : []);
 /** The same for a place that starts with the demo's own units, whatever its reader has chosen on the site. */
-const others = (view) => (view.units.own ? [] : measured(view));
+const others = (view) => [...(view.units.own ? [] : measured(view)), ...(Object.keys(view.units.as).some((name) => conventionsOf(view.demo).includes(name)) ? written(view) : [])];
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
@@ -81754,7 +81864,7 @@ const pairs = (view) => [
 /**
  * What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. It names the units in any case, or whoever opens it would see their own choice.
  */
-const asLink = (view) => [...pairs(view), ...measured(view)].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+const asLink = (view) => [...pairs(view), ...measured(view), ...written(view)].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
 function asFrame(view) {
   const all = [...pairs(view), ...others(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
@@ -81771,7 +81881,7 @@ function asPage(view) {
     ...(view.speed === 1 ? [] : [`speed: ${view.speed}`]),
     ...pictured(view).map(([k, v]) => `${k}: "${v}"`),
     ...styled(view).map(([k, v]) => `${k}: "${v}"`),
-    ...others(view).map(([k, v]) => `${{ units: "system" }[k] ?? k}: "${v}"`),
+    ...others(view).map(([k, v]) => (k === "conventions" ? `as: ${JSON.stringify(valid(fromText(v)))}` : `${{ units: "system" }[k] ?? k}: "${v}"`)),
     ...seen(view).map(([k, v]) => `${k}: ${+v.toFixed(3)}`),
   ];
   return `mount(element, "${view.demo.name}", { ${more.join(", ")} });`;
@@ -82095,6 +82205,7 @@ const m_demos_kit_share_js = (() => {
 
 const { asLink, others, pairs } = m_demos_kit_advanced_js;
 const { make } = m_demos_kit_controls_js;
+const { conventionsOf } = m_demos_kit_conventions_js;
 const { defaults } = m_demos_kit_define_js;
 const { read } = m_demos_kit_given_js;
 const { saving } = m_demos_kit_saving_js;
@@ -82139,10 +82250,10 @@ function fromFile(view, text) {
   if (it.kit !== KIT || it.lab !== demo.name) throw new Error(`This setup is for another lab, ${String(it.lab).slice(0, 40)} in ${String(it.kit).slice(0, 20)}.`);
   const { format, version, kit, lab, settings, hand, ...rest } = it;
   const { options, wrong } = read(demo, new URLSearchParams(Object.entries({ ...settings, ...rest }).map(([name, value]) => [name, String(value)])));
-  const { params, time, seed, system, scale, yaw = null, pitch = null, above = 0 } = options;
+  const { params, time, seed, system, scale, as, yaw = null, pitch = null, above = 0 } = options;
   const { [demo.sound?.setting]: heard } = view.params; // a file that says nothing of its sound turns none on
   view.set({ ...defaults(demo), ...(heard !== undefined && { [demo.sound.setting]: heard }), ...params });
-  if (demo.units) lendUnits(view, { system: system ?? demo.units.own.id, scale });
+  if (demo.units || conventionsOf(demo).length) lendUnits(view, { system: system ?? demo.units?.own.id, scale, as });
   const plays = time === undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches; // as it would from a link
   view.probe(null); // it no longer stays at a time of its own
   if (!plays) view.pause();

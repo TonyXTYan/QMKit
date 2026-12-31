@@ -586,7 +586,7 @@ export default define({
     lattice: choice("Lattice", [["notch", "With a notch"], ["corner", "Notch and corner cut"], ["clean", "Whole"]], "notch"),
     view: choice("Picture", [["phase", "Phase"], ["current", "Current"], ["density", "Density"]], "phase", { look: true }),
     width: range("Width of the wave", [1.5, 4, 0.1], 2.5, {
-      advanced: true, text: (v) => `${v.toFixed(1)} sites`, note: "How wide it is at the start. A narrow wave needs a wider range of momenta. On the edge only those are used whose energies lie in the gap.",
+      as: ["width", Math.SQRT1_2], advanced: true, text: (v) => `${v.toFixed(2)} sites`, note: "How wide it is at the start. A narrow wave needs a wider range of momenta. On the edge only those are used whose energies lie in the gap.",
     }),
   },
   presets: {

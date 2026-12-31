@@ -466,7 +466,7 @@ const bowling = define({
     play: choice("Play", [["game", "A game"], ["split", "7–10 split"]], "game"),
     aim: range("Aim", [-12, 12, 0.25], 0, { text: (v) => place(v, ["left", "right"], "°") }),
     stand: range("Where you stand", [-4, 4, 0.1], 0, { text: (v) => place(v, ["left", "right"], "") }),
-    waist: range("Width of the wave at the pins", [0.4, 2.2, 0.1], 0.9, { text: (v) => v.toFixed(1) }),
+    waist: range("Width of the wave at the pins", [0.4, 2.2, 0.1], 0.9, { as: "width", text: (v) => v.toFixed(1) }),
     speed: range("Speed", [5, 8, 0.1], 6.5, { text: (v) => v.toFixed(1) }),
     spin: choice("Spin", [["none", "None"], ["left", "Hooks left"], ["right", "Hooks right"], ["both", "Both at once"]], "none"),
     bounce: range("Bounce between the pins", [0, 1, 0.05], BODIES.bounce, { advanced: true, text: (v) => v.toFixed(2), note: "After the touch the pins are ordinary bodies. At 0 they stop dead against each other, and at 1 no speed is lost." }),
@@ -514,7 +514,7 @@ const bowling = define({
     "The wave goes round and between the pins, and the number over each one is the chance that it was touched first. When the wave has passed, one touch is drawn from those chances. From there on the pins fall like ordinary pins.",
     "Press on the lane to aim, or on the ball to move it. A wave that is narrow at the pins has to start out wide, and then the gutters take their share.",
   ],
-  tell: (frame, params) => {
+  tell: (frame, params, say) => {
     const { warm, phase, balls, result, touched, width, tries, made } = frame;
     const split = params.play === "split";
     const { score: total, frame: at, ball, over } = score(balls);
@@ -531,7 +531,7 @@ const bowling = define({
         ["Chance that it touched a pin", phase === "aim" ? "–" : percent(any)],
         ["Pins to expect", result ? result.odds.reduce((s, p, n) => s + p * n, 0).toFixed(1) : null],
         ["This ball", result ? words(result.n) : "–"],
-        ["Width when thrown", width.toFixed(1)],
+        [`Width when thrown, ${say.called("width")}`, say.as("width", width).toFixed(1)],
       ],
     };
   },

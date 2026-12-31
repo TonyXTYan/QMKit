@@ -25,7 +25,7 @@ export default define({
     window: choice("Show", [[1, "All of $T$"], [0.5, "Half"], [0.125, "An eighth"]], 1),
     colour: choice("Colour by", [["phase", "Phase"], ["density", "Density only"]], "phase", { look: true }),
     place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { of: "length", text: (v) => v.toFixed(2), off: flat }),
-    width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { of: "length", text: (v) => v.toFixed(3), off: flat }),
+    width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { of: "length", as: "width", text: (v) => v.toFixed(3), off: flat }),
     push: range("Push", [0, 20, 1], 0, { of: "push", text: (v) => `$${Math.round(v)}\\,\\pi\\hbar/L$`, off: flat }),
     terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, whole: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
     bend: range("Bend of the energies away from $n^2$", [0, 100, 0.5], 0, {

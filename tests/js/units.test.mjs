@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { $, parse, settle } from "./page.mjs";
 import { asFrame, asLink, asPage, asSlide } from "../../demos/kit/advanced.js";
+import { times } from "../../demos/kit/conventions.js";
 import { defaults, define, range } from "../../demos/kit/define.js";
 import { read } from "../../demos/kit/given.js";
 import { mount } from "../../demos/kit/mount.js";
@@ -164,7 +165,8 @@ test("every lab with units says each value in each of them, and its own words st
         for (const [name, p] of Object.entries(demo.params)) {
           for (const v of p.kind === "range" ? [p.min, p.value, p.max] : [p.value]) {
             const text = units.text(p, v, params);
-            if (units.own || !p.of || !/\d/.test(p.text(v, params))) assert.equal(text, p.text(v, params));
+            const its = p.text(p.as ? v * times(p) : v, params); // some count in another convention than the one that they are shown in: conventions.test.mjs
+            if (units.own || !p.of || !/\d/.test(its)) assert.equal(text, its);
             else {
               const [, unit] = /^−?[\d,.]+ (.+)$/.exec(text) ?? assert.fail(`${demo.name}, ${name}: ${text}`);
               assert.equal(unit, (prefix[p.of] ??= unit), `${demo.name}: one unit for every ${p.of}`);

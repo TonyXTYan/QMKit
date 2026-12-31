@@ -245,7 +245,7 @@ export default define({
   params: {
     depth: range("Depth of the trap", [1.5, 10, 0.5], 5, { text: one }),
     seconds: range("Seconds in a round", [6, 20, 1], CHASE.time / CHASE.pace, { advanced: true, note: "More time to lead the trap gently, and more for the wave to spread before you get to it." }),
-    sigma: range("Width of the electron at the start", [0.8, 2.5, 0.1], CHASE.sigma, { advanced: true, text: one, note: "Counts from the next electron on. The narrower it starts, the faster it spreads." }),
+    sigma: range("Width of the electron at the start", [0.8, 2.5, 0.1], CHASE.sigma, { as: "width", advanced: true, text: one, note: "Counts from the next electron on. The narrower it starts, the faster it spreads." }),
   },
   clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
   still: 4.4,
