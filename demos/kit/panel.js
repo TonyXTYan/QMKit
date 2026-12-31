@@ -5,7 +5,7 @@ import { STORY } from "./define.js";
 import { advanced } from "./advanced.js";
 import { controls, make, put } from "./controls.js";
 import { playButton } from "./mount.js";
-import { saving } from "./saving.js";
+import { sharing } from "./share.js";
 import { plain } from "./tex.js";
 
 const follow = (view, show) => {
@@ -118,8 +118,8 @@ export function panel(view, parent, { more = true, column = view.demo.shape === 
   return box;
 }
 function both(view, under) {
+  sharing(view, under);
   advanced(view, under);
-  saving(view, under);
 }
 
 function stacked(view, box, parent, more, { heading = "h2" }) {

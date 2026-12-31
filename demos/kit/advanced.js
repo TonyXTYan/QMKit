@@ -38,10 +38,10 @@ const styled = ({ theme: { name } }) => (name !== DEFAULT && Object.hasOwn(theme
 /** The units that it is shown in, and what a 1 stands for in them, where there is a choice. */
 const measured = ({ demo, units: { own, system, scale } }) => (!system ? [] : [["units", system], ...(own || demo.units.scales.length < 2 ? [] : [["scale", scale.id]])]);
 /** The same for a place that starts with the demo's own units, whatever its reader has chosen on the site. */
-const others = (view) => (view.units.own ? [] : measured(view));
+export const others = (view) => (view.units.own ? [] : measured(view));
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
-const pairs = (view) => [
+export const pairs = (view) => [
   ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];

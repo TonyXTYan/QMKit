@@ -289,6 +289,22 @@ small:empty, small[hidden] { display: none; }
 
 /* --- more to set and to read, and pictures and films to save: two parts that start out closed --- */
 .more { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+/* What leaves the lab and comes back: a link, a picture and a file, and under them the films. A file can be dropped on the picture. */
+.share { padding-top: 14px; }
+.share h3 { margin: 0; }
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.ways button { padding-inline: 8px; line-height: 1.25; }
+.share .news { min-height: 1.55em; margin: 6px 0 0; font-size: 15px; color: var(--ink); }
+.share .news button { min-height: 32px; margin-left: 10px; padding: 0 12px; }
+.share details { border-top: 1px solid var(--line); }
+.stage.over::after { content: ""; position: absolute; inset: 6px; border: 3px dashed var(--strong); pointer-events: none; }
+@media (pointer: fine) {
+  [data-look="academic"] .share h3 { font-size: 15px; }
+  [data-look="academic"] .ways { gap: 4px; margin-top: 6px; }
+  [data-look="academic"] .ways button { min-height: 28px; padding-block: 2px; font-size: 14px; }
+  [data-look="academic"] .share .news { font-size: 14px; }
+  [data-look="academic"] .share .news button { min-height: 28px; font-size: 14px; }
+}
 details { border-bottom: 1px solid var(--line); }
 summary { padding: 14px 0; cursor: pointer; }
 summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
