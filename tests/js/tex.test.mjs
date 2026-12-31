@@ -6,6 +6,8 @@ import test from "node:test";
 import { $, parse } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
 import { defaults } from "../../demos/kit/define.js";
+import { controls } from "../../demos/kit/controls.js";
+import { mount } from "../../demos/kit/mount.js";
 import { html, plain, write } from "../../demos/kit/tex.js";
 import { Units } from "../../demos/kit/units.js";
 import { qm } from "../../demos/kit/qm.js";
@@ -44,6 +46,15 @@ test("a formula becomes MathML, and a line of text where only letters can stand"
     ["\\sqrt{2(V - E)}", "√(2(V − E))"], ["\\mathbf{A} \\cdot \\hat{x}", "A·x"], ["\\sin 2x \\le \\langle n \\rangle", "sin 2x ≤ ⟨n⟩"], ["e^{-x}", "e^(−x)"], ["\\sum_{n}^{3} n", "∑_n³n"],
   ]) assert.equal(plain(`$${tex}$`), want);
   for (const wrong of ["\\nosuch", "\\frac{a}", "{a", "a}", "\\left(a", "#", "\\mathrm x"]) assert.throws(() => html(`$${wrong}$`), RangeError, wrong);
+});
+
+test("a list that opens has letters alone, so that a screen reader finds them", async () => {
+  parse('<body><div id="s"></div><div id="controls"></div></body>');
+  const view = mount($("s"), find("tunnelling"), { seed: 1, time: 0, worker: false, system: "usual" });
+  controls(view, $("controls"));
+  const options = $("controls").querySelector(".pick").querySelectorAll("option");
+  assert.deepEqual(options.map((it) => [it.textContent, it.children.length]), ["1 nm, for an electron", "1 µm, for a helium-4 atom", "1 µm, for a rubidium-87 atom"].map((it) => [it, 0]));
+  view.destroy();
 });
 
 test("the page is changed only where the text is another", () => {

@@ -140,6 +140,7 @@ function formula(tex) {
       }
       if (token === undefined || token === "}" || token === "\\right") throw wrong("the brackets do not match");
       const base = one(out);
+      if (base.own.name && out.length && out.at(-1).tag !== "mo") out.push(el("mspace", { width: "0.1667em" })); // 2 sin x
       out.push(scripts(base));
       if (base.own.name && peek() !== undefined && !/^[)(,}]$|^\\(left|right|[,;:! ])$/.test(peek())) out.push(el("mspace", { width: "0.1667em" })); // sin x, but sin(x)
     }

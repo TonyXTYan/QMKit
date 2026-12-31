@@ -6,12 +6,15 @@ import { plain, write } from "./tex.js";
 export const make = (tag, name, parent, text) => {
   const e = document.createElement(tag);
   if (name) e.className = name;
-  if (text !== undefined) put(e, tag === "option" ? plain(text) : text); // a list that opens can only have letters
+  if (text !== undefined && tag === "option") e.textContent = plain(text); // a list that opens can only have letters
+  else if (text !== undefined) put(e, text);
   parent?.append(e);
   return e;
 };
 /** Sets a text where it changed, with its numbers and formulas as tex.js sets them. */
 export const put = write;
+/** A unit that stands without its number, set as one. */
+const alone = (unit) => (/^[\p{L}µ]{1,3}$/u.test(unit) ? `$\\text{${unit}}$` : unit);
 /** Whether somebody is typing in a field, which then keeps what they have so far. It may have been moved to another window. */
 export const typing = (field) => (field.ownerDocument ?? document).activeElement === field;
 
@@ -26,7 +29,7 @@ function box(parent, p) {
   const wrap = make("span", "exact", parent);
   const field = make("input", "", wrap);
   Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
-  if (p.unit) field.unit = make("span", "", wrap, p.unit);
+  if (p.unit) field.unit = make("span", "", wrap, alone(p.unit));
   return field;
 }
 /** How large the small picture of a choice is, in points of a page. */
@@ -358,7 +361,7 @@ function staying(view, form) {
   const row = make("div", "stay", form);
   const label = make("label", "", row);
   const on = Object.assign(make("input", "", label), { type: "checkbox" });
-  make("span", "", label, "Stay at t =");
+  make("span", "", label, "Stay at $t =$");
   const field = box(row, { min: 0, unit: clock.real?.unit ?? clock.unit });
   field.setAttribute("aria-label", "The time to stay at");
   const note = make("small", "", row);
@@ -376,7 +379,7 @@ function staying(view, form) {
     const held = view.probing !== null;
     if (on.checked !== held) on.checked = held;
     if (!typing(field)) field.value = tidy(held ? by() * now() : Number((by() * now()).toPrecision(3)));
-    if (field.unit) put(field.unit, unit()?.unit ?? clock.real?.unit ?? clock.unit);
+    if (field.unit) put(field.unit, alone(unit()?.unit ?? clock.real?.unit ?? clock.unit));
     const short = held && now() > view.end * view.real * (1 + 1e-9);
     put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
       : short ? `With these settings the run ends at ${tidy(by() * view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");

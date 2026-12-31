@@ -127,6 +127,7 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .column, .under { display: grid; gap: 16px clamp(20px, 4vw, 40px); align-items: start; }
 .panel.column { padding: 0; margin: 0; max-width: none; grid-template-columns: minmax(0, 1fr); }
 .under { margin-top: 18px; font-size: 15px; }
+[data-look="academic"][data-look] .under > .more { padding-inline: 0; } /* the style of the pages has another .more, which is as wide as the window */
 .column .title { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
 .column h1, .column h2 { font-size: 1.5rem; white-space: normal; text-wrap: balance; letter-spacing: 0; }
 .column .figure b { font-size: 2rem; }
