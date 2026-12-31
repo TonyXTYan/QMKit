@@ -232,6 +232,28 @@ test("a shared link shows the units and the particle that it was made with, what
   location.search = "";
 });
 
+test("an address with units alone leaves the settings of the tab, and its units go once others are chosen, and not before", () => {
+  const KEY = "physics-kits-units";
+  localStorage.kept[KEY] = JSON.stringify({ system: "usual", scales: {} });
+  sessionStorage.setItem("qmkit-tunnelling", JSON.stringify({ height: 9 }));
+  parse('<body><div id="s"></div></body>');
+  Object.assign(location, { pathname: "/demo/tunnelling/", search: "?units=si" });
+  const view = place(find("tunnelling"), $("s"));
+  assert.deepEqual([view.params.height, view.units.system], [9, "si"]);
+  dispatchEvent({ type: "pageshow", persisted: true });
+  assert.equal(view.units.system, "si", "coming back to the page is no choice");
+  assert.equal(location.search, "?units=si");
+  view.units = { ...view.units.asked, system: "atomic" };
+  assert.ok(!location.search, "or a reload would bring the old ones back");
+  localStorage.kept[KEY] = JSON.stringify({ system: "natural", scales: {} });
+  dispatchEvent({ type: "pageshow", persisted: true });
+  assert.equal(view.units.system, "natural", "what was chosen on another page meanwhile is followed");
+  view.destroy();
+  delete localStorage.kept[KEY];
+  delete sessionStorage.kept["qmkit-tunnelling"];
+  location.search = "";
+});
+
 test("what the switch hides is out of sight, though the page gives a <small> and a row a display of their own", () => {
   const css = readFileSync(new URL("../../demos/style.css", import.meta.url), "utf8");
   for (const it of ["small[hidden]", ".controls .pick[hidden]"]) assert.match(css, new RegExp(`${it.replace(/[.[\]]/g, "\\$&")}[^{}]*{ display: none; }`));
