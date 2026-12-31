@@ -35,6 +35,45 @@ test("a lab opened from a file shows what it showed when the file was saved", as
   view.destroy();
 });
 
+test("the time of a setup counts in the run that it describes, and not in the one before", async () => {
+  // Bragg pulses take a while to work out, so the lab still knows only the length of the old run when it is told the time of the new one.
+  const view = await opened("bragg", { time: 0, params: { duration: 50 } });
+  await view.seek(20);
+  const text = asFile(view), end = view.end;
+  view.set({ duration: 1 });
+  await view.settled();
+  assert.ok(view.end < 20 && end > 20);
+  view.probe(1);
+  await view.settled();
+  fromFile(view, text);
+  await view.settled();
+  assert.deepEqual([view.params.duration, view.t, view.end, view.playing, view.probing], [50, 20, end, false, null]);
+  view.destroy();
+});
+
+test("a setup without a time starts nothing for somebody who asked for less motion", async () => {
+  const view = await opened();
+  view.play();
+  const text = asFile(view);
+  view.pause();
+  const was = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: true, addEventListener() {} });
+  fromFile(view, text);
+  assert.equal(view.playing, false);
+  globalThis.matchMedia = was;
+  fromFile(view, text);
+  assert.equal(view.playing, true);
+  view.destroy();
+});
+
+test("which picture shows is the page's own and is in no setup", async () => {
+  const view = await opened("double-slit", { picture: "chart" });
+  assert.match(asLink(view), /picture=chart/);
+  assert.doesNotMatch(asFile(view), /picture/);
+  assert.deepEqual(fromFile(view, asFile(view)), []);
+  view.destroy();
+});
+
 test("a file that is no setup of this lab changes nothing", async () => {
   const view = await opened();
   const link = asLink(view), good = JSON.parse(asFile(view));

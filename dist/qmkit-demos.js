@@ -81703,7 +81703,10 @@ const m_demos_kit_share_js = (() => {
 // of the other kits have the same four buttons, in the same order.
 //
 // A setup is the lab with all of its settings, the seed of its chances, the time if it stands still, its units, and where it is seen from. That is what a link holds too, so a lab opened from a file goes on
-// just as one opened from its link does. A file can come from anyone: it goes through the same checks as an address, and nothing in it is run.
+// just as one opened from its link does. Only which of a lab's pictures shows is the page's, and stays as it is. A file can come from anyone: it goes through the same checks as an address, and nothing in it is run.
+//
+// What a hand has made in a lab, a drawing say, fits in no link. A lab that has such a thing gives `byHand`: `of(frame, params)`, which is it as plain data, or null, `fits(data)`, which says whether data from a
+// file is such a thing, and `act`, what its simulation is told with it.
 
 const { asLink, others, pairs } = m_demos_kit_advanced_js;
 const { make, put } = m_demos_kit_controls_js;
@@ -81733,8 +81736,10 @@ function asFile(view) {
   const { demo, params } = view;
   const all = Object.fromEntries([...pairs(view), ...others(view)]);
   const rest = Object.fromEntries(Object.entries(all).filter(([name, value]) => !Object.hasOwn(params, name) && value !== null)); // no seed before the first frame
+  delete rest.picture;
   const settings = Object.fromEntries(Object.entries(params).map(([name, value]) => [name, all[name] ?? value]));
-  return `${JSON.stringify({ format: FORMAT, version: 1, kit: KIT, lab: demo.name, settings, ...rest }, null, 2)}\n`;
+  const hand = view.shown && demo.byHand?.of(view.shown.frame, params);
+  return `${JSON.stringify({ format: FORMAT, version: 1, kit: KIT, lab: demo.name, settings, ...rest }, null, 2).slice(0, -2)}${hand ? `,\n  "hand": ${JSON.stringify(hand)}` : ""}\n}\n`;
 }
 /** Shows what a file holds. It throws an Error in words for the reader, which begin with "This ", and has then changed nothing. */
 function fromFile(view, text) {
@@ -81746,19 +81751,21 @@ function fromFile(view, text) {
   if (it?.format !== FORMAT || typeof it.settings !== "object" || !it.settings) throw new Error("This file is not a setup of a lab.");
   if (it.version !== 1) throw new Error("This setup is from a newer version of the labs.");
   if (it.kit !== KIT || it.lab !== demo.name) throw new Error(`This setup is for another lab, ${String(it.lab).slice(0, 40)} in ${String(it.kit).slice(0, 20)}.`);
-  const { format, version, kit, lab, settings, ...rest } = it;
+  const { format, version, kit, lab, settings, hand, ...rest } = it;
   const { options, wrong } = read(demo, new URLSearchParams(Object.entries({ ...settings, ...rest }).map(([name, value]) => [name, String(value)])));
   const { params, time, seed, system, scale, yaw = null, pitch = null, above = 0 } = options;
   const { [demo.sound?.setting]: heard } = view.params; // a file that says nothing of its sound turns none on
   view.set({ ...defaults(demo), ...(heard !== undefined && { [demo.sound.setting]: heard }), ...params });
   if (demo.units) lendUnits(view, { system: system ?? demo.units.own.id, scale });
+  view.probe(null); // it no longer stays at a time of its own
   view.reset({ seed: seed ?? null });
   view.look({ yaw, pitch, above });
-  if (time === undefined) view.play();
-  else {
+  if (demo.byHand?.fits(hand)) view.act(demo.byHand.act, hand);
+  else if (hand !== undefined) wrong.push("hand");
+  if (time !== undefined) {
     view.pause();
-    view.seek(time);
-  }
+    view.set({}, { time }); // and not seek(), which knows only how long the run was before
+  } else if (!matchMedia("(prefers-reduced-motion: reduce)").matches) view.play();
   return wrong;
 }
 

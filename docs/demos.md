@@ -78,7 +78,7 @@ after them, for a narrow place beside the picture: that is how the site has it. 
 
 "Share and save" (`demos/kit/share.js`) is the same in every lab: **Copy the link**, **Save the picture**, **Save the setup** and **Open a
 setup**. A setup is a small JSON file with all of the lab's settings, the seed, the time if it stands still, the units and where it is seen
-from. It says which kit and lab it is for, and goes through the same checks as an address when it is opened, with a button or by dropping it
+from. What was made by hand is in it where the lab has `byHand`. It says which kit and lab it is for, and goes through the same checks as an address when it is opened, with a button or by dropping it
 on the picture. "Go back" takes the opening back.
 
 ## Advanced settings
@@ -346,6 +346,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 | `units` | the units that its numbers can be shown in: `ANY` or `ELECTRONS` of `demos/parts/units.js` for a lab with $\hbar = m = 1$, or as `demos/kit/units.js` explains. Each `range` that has a unit then says `of` which quantity it is, `"length"`, `"time"` or `"energy"`, `clock.real` too, and `tell(frame, params, say)` writes a figure as `say(value, "length", digits)`. The `text` of a `range` stays the one in the lab's own units |
 | `calculation` | `[[words, settings, says], …]` for a lab whose exactness is a matter of work: a row of buttons, each of which stands for a few of its advanced settings. `says` is a sentence on what that costs and how far off it is, or a function of `view.using` for one that the device decides. `demos/parts/slits.js` has it |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. `chapters` puts some of the presets under a heading, as for a choice. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
+| `byHand` | what a hand has made in the lab, such as a drawing, for "Save the setup": `of(frame, params)` gives it as plain data or null, `fits(data)` says whether data from a file is one, and `act` is what the simulation is told with it. `unlinked(params)` says in words why a link cannot hold it |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top. With many of them, `shelves`, `{ words: [value, …] }`, puts them in a few groups, of which one is open. Names and addresses stay as they are |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for one that takes as much of a phone as it can, or `"desk"` for one with several pictures and its settings in `groups`. On the site they differ only in how much of a narrow screen the picture keeps while the settings scroll under it; run it in a worker |
 | `sound` | what is heard, and what it stands for: see below |
