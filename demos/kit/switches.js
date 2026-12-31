@@ -20,6 +20,13 @@ export function styled({ colours, contrast }) {
   return `${light ? "light" : "dark"}${more ? "-contrast" : ""}`;
 }
 
+/** Puts the style on the page again whenever the device asks for another, for as long as `view` is there. With a style of its own that changes nothing. */
+export function follow(view, look, dress) {
+  const ends = new AbortController();
+  for (const query of Object.values(DEVICE)) matchMedia(query).addEventListener?.("change", () => dress(styled(look)), { signal: ends.signal });
+  view.on("gone", () => ends.abort());
+}
+
 /**
  * Makes `button` open the switches of `view`, over the end of `page`. `look` is what picked() gave, and `dress` puts a style on the page. `units` is
  * false where the page has the rows for units already.
@@ -76,7 +83,6 @@ export function switches(view, page, button, look, dress, { units = true } = {})
     open(false);
     button.focus();
   }, { signal });
-  for (const query of Object.values(DEVICE)) matchMedia(query).addEventListener?.("change", wear, { signal });
   view.on("gone", () => (ends.abort(), menu.remove()));
   open(false);
 }

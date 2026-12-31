@@ -9,7 +9,7 @@ import { read } from "./kit/given.js";
 import { mount, playButton } from "./kit/mount.js";
 import { saving } from "./kit/saving.js";
 import { DEFAULT } from "./kit/style.js";
-import { picked, styled, switches } from "./kit/switches.js";
+import { follow, picked, styled, switches } from "./kit/switches.js";
 import { open } from "./open.js";
 
 /** Starts the demo in `page`, the body, as an address has it. */
@@ -47,13 +47,13 @@ export function start(demo, page, search) {
   const foot = page.querySelector("footer"), button = foot.querySelector(".look");
   foot.querySelector("a").hidden = !link;
   foot.hidden = !link && !circle;
-  if (circle && button) { // a page that a browser has kept from before has none
-    switches(view, page, button, look, (theme) => {
-      wear(theme);
-      page.parentElement.dataset.theme = theme; // whose first script may have given it another
-      view.theme = theme;
-    }, { units: !form });
-  }
+  const dress = (theme) => {
+    wear(theme);
+    page.parentElement.dataset.theme = theme; // whose first script may have given it another
+    view.theme = theme;
+  };
+  follow(view, look, dress);
+  if (circle && button) switches(view, page, button, look, dress, { units: !form }); // a page that a browser has kept from before has no button
   return view;
 }
 

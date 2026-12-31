@@ -198,15 +198,21 @@ test("a frame can go by what the reader's device asks for", async () => {
   const usual = globalThis.matchMedia;
   const told = [];
   let asks = ["light"];
-  const media = (query) => ({ matches: asks.some((it) => query.includes(it)), addEventListener: (_, f) => told.push(f) });
+  const media = (query) => ({ matches: asks.some((it) => query.includes(it)), addEventListener: (_, f, { signal }) => (told.push(f), signal.addEventListener("abort", () => told.splice(told.indexOf(f), 1))) });
   try {
     globalThis.matchMedia = media;
-    const { view, said } = await open("bell", "?theme=device");
-    assert.deepEqual([said, view.theme.name], [[], "light"]);
-    asks = ["contrast"];
-    for (const f of told) f();
-    assert.equal(view.theme.name, "dark-contrast", "and follows it when that changes");
-    view.destroy();
+    for (const bare of ["", "&switches=off", "&link=off"]) {
+      asks = ["light"];
+      const { view, said, body } = await open("bell", `?theme=device${bare}`);
+      assert.deepEqual([said, view.theme.name], [[], "light"]);
+      for (const [now, name] of [[[], "dark"], [["contrast"], "dark-contrast"], [["light", "contrast"], "light-contrast"]]) {
+        asks = now;
+        for (const f of told) f();
+        assert.deepEqual([view.theme.name, body.dataset.theme], [name, name], `and follows it when that changes${bare && `, with ${bare}`}`);
+      }
+      view.destroy();
+      assert.equal(told.length, 0, "until it is gone");
+    }
     assert.equal((await open("bell", "?theme=light")).view.theme.name, "light", "an address that names a style has it on every device");
   } finally {
     globalThis.matchMedia = usual;
