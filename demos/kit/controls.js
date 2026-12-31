@@ -251,10 +251,33 @@ export function controls(view, parent, { advanced = false } = {}) {
       b.addEventListener("click", () => change(params));
     }
   }
+  if (demo.calculation && !advanced) rows.push(calculation(view, form, `${id}-calculation`, change));
   if (advanced === Boolean(demo.compact) && demo.clock && holds(demo)) rows.push(staying(view, form));
   show();
   view.on("frame", show);
   return form;
+}
+
+/**
+ * How exactly a demo is worked out, as a row of buttons that each stand for a few of its advanced settings, `demo.calculation`, with what the one that holds costs and how far off it is.
+ * It has no value of its own: the settings are what a link and a slide carry. Where they are none of these, no button is down.
+ */
+function calculation(view, form, name, change) {
+  const set = make("fieldset", "choice", form);
+  make("legend", "", set, "Calculation");
+  const all = view.demo.calculation.map(([words, settings, says]) => {
+    const l = make("label", "", set);
+    const input = Object.assign(make("input", "", l), { type: "radio", name });
+    make("span", "", l, words);
+    input.addEventListener("input", () => change(settings));
+    return { input, settings, says };
+  });
+  const note = make("small", "", set);
+  return () => {
+    const now = all.find(({ settings }) => Object.entries(settings).every(([k, v]) => view.params[k] === v));
+    for (const it of all) it.input.checked = it === now;
+    put(note, now ? (typeof now.says === "function" ? now.says(view.using) : now.says) : "As set under Advanced.");
+  };
 }
 
 /** A row of tabs and a page for each of a demo's groups, of which one shows. The arrow keys go from tab to tab. */

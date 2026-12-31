@@ -462,6 +462,30 @@ test("laser preset selections preserve the explicit chart through the mounted ru
   view.destroy();
 });
 
+test("the calculation is a row of buttons that stand for advanced settings, and says how far off each is", async () => {
+  parse('<body><div id="s"></div><div id="controls"></div></body>');
+  const view = mount($("s"), "double-slit", { seed: 1, time: 0, worker: false });
+  panel(view, $("controls"), { more: false });
+  settle([$("s")]);
+  await view.settled();
+  const row = [...$("controls").querySelectorAll("fieldset")].find((it) => it.querySelector("legend").textContent === "Calculation");
+  const inputs = [...row.querySelectorAll("input")], words = [...row.querySelectorAll("span")].map((it) => it.textContent);
+  const down = () => words.filter((_, i) => inputs[i].checked), says = () => row.querySelector("small").textContent;
+  assert.deepEqual([words, down()], [["Automatic", "Fastest", "Faster", "Finer"], ["Automatic"]]);
+  const heard = new Set([says()]);
+  for (const [i, settings] of [[1, { grid: "coarse", steps: 1 }], [2, { grid: "usual", steps: 2 }], [0, { grid: "auto", steps: 1 }]]) {
+    inputs[i].fire("input");
+    await view.settled();
+    assert.deepEqual([{ grid: view.params.grid, steps: view.params.steps }, down()], [settings, [words[i]]]);
+    heard.add(says());
+  }
+  assert.equal(heard.size, 3, "each says something of its own");
+  view.set({ steps: 0.5 }); // under Advanced, or from a link
+  await view.settled();
+  assert.deepEqual([down(), says()], [[], "As set under Advanced."]);
+  view.destroy();
+});
+
 test("both crystal labs show the shared model-domain caveat in their mounted panel, on both themes", async () => {
   for (const theme of ["light", "dark"]) {
     for (const [name, preset, expected] of [

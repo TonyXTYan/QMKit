@@ -7446,6 +7446,9 @@ function define(demo) {
   for (const [name, { group }] of Object.entries(demo.params)) {
     if (group && !demo.groups?.some(([id]) => id === group)) throw new TypeError(`lab ${demo.name}: ${name} is in a group called ${group}, which is not one of its groups`);
   }
+  for (const [words, settings] of demo.calculation ?? []) {
+    for (const [name, value] of Object.entries(settings)) if (settleOne(demo, name, value) !== value) throw new TypeError(`lab ${demo.name}: its calculation "${words}" cannot set ${name} to ${value}`);
+  }
   const { sound, notes = [] } = demo;
   if (sound?.hear && (!sound.says || demo.params.sound)) {
     throw new TypeError(`lab ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
@@ -11522,6 +11525,9 @@ const sum = (a, from, to) => {
 /** f(value) now, or once a promise for the value is kept. */
 const after = (value, f) => (value?.then ? value.then(f) : f(value));
 
+/** A mask takes its share once in a step. This is one for steps `by` times as long that takes the same in the same time, so that how fine the steps are does not change the edge, or the screen. */
+const inTime = (mask, by) => (by === 1 ? mask : mask.map((v) => v ** by));
+
 /**
  * One particle on a 2D grid, evolved with an absorbing edge that remembers what it took. With `gpu`, a GPUDevice, the wave stays on the
  * graphics card: `ready` is then a promise of the start, and `fetch()` brings back what a picture needs. `watch` is what a card notes down.
@@ -11682,7 +11688,7 @@ class Tunnelling extends Scene {
     }
     super({
       grid, V, dt, gpu,
-      mask: edge ? qm.evolve2d.absorbingMask({ grid, width: edge }) : null,
+      mask: edge ? inTime(qm.evolve2d.absorbingMask({ grid, width: edge }), dt / TUNNEL.dt) : null,
       psi: grid.normalize(grid.product(px.psi(grid.x), py.psi(grid.y))),
       tEnd: (3.2 * -start) / px.k0,
     });
@@ -11765,7 +11771,7 @@ class DoubleSlit extends Scene {
       }
     }
     const first = grid.x.findIndex((x) => x > screen);
-    super({ grid, dt, V, A, psi, mask: grid.product(mx, my), tEnd: (screen - start + 12) / k, gpu, watch: { first, spot: core } });
+    super({ grid, dt, V, A, psi, mask: inTime(grid.product(mx, my), dt / SLITS.dt), tEnd: (screen - start + 12) / k, gpu, watch: { first, spot: core } });
     this.core = core;
     this.first = first;
     this.rows = null; // the clicks, if the card counts them
@@ -60288,10 +60294,33 @@ function controls(view, parent, { advanced = false } = {}) {
       b.addEventListener("click", () => change(params));
     }
   }
+  if (demo.calculation && !advanced) rows.push(calculation(view, form, `${id}-calculation`, change));
   if (advanced === Boolean(demo.compact) && demo.clock && holds(demo)) rows.push(staying(view, form));
   show();
   view.on("frame", show);
   return form;
+}
+
+/**
+ * How exactly a demo is worked out, as a row of buttons that each stand for a few of its advanced settings, `demo.calculation`, with what the one that holds costs and how far off it is.
+ * It has no value of its own: the settings are what a link and a slide carry. Where they are none of these, no button is down.
+ */
+function calculation(view, form, name, change) {
+  const set = make("fieldset", "choice", form);
+  make("legend", "", set, "Calculation");
+  const all = view.demo.calculation.map(([words, settings, says]) => {
+    const l = make("label", "", set);
+    const input = Object.assign(make("input", "", l), { type: "radio", name });
+    make("span", "", l, words);
+    input.addEventListener("input", () => change(settings));
+    return { input, settings, says };
+  });
+  const note = make("small", "", set);
+  return () => {
+    const now = all.find(({ settings }) => Object.entries(settings).every(([k, v]) => view.params[k] === v));
+    for (const it of all) it.input.checked = it === now;
+    put(note, now ? (typeof now.says === "function" ? now.says(view.using) : now.says) : "As set under Advanced.");
+  };
 }
 
 /** A row of tabs and a page for each of a demo's groups, of which one shows. The arrow keys go from tab to tab. */
@@ -65470,6 +65499,14 @@ const more = {
   beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
   ...onGrid(8),
 };
+// How far off each grid is, as the share of the dots that would land elsewhere than on the finest grid, over the range of the settings: docs/demos.md has the numbers.
+const NEAR = "Up to 4 dots in 100 land where the exact pattern would not have them.";
+const calculation = (tube) => [
+  ["Automatic", { grid: "auto", steps: 1 }, (using) => ({ fine: "Fewer than 1 dot in 100 lands where the exact pattern would not have it.", finest: "This graphics card has time for the finest grid, which the others are measured against." }[using?.grid] ?? NEAR)],
+  ["Fastest", { grid: "coarse", steps: 1 }, `A ninth of the usual work, but up to 15 dots in 100 land in the wrong place, most of them with a short wave.${tube ? "" : " It is no good for slits narrower than 0.9, which let far too few through."}`],
+  ["Faster", { grid: "usual", steps: 2 }, `Half the usual work, and as exact. ${NEAR} The wave moves in longer steps.`],
+  ["Finer", { grid: "fine", steps: 2 }, "Fewer than 1 dot in 100 lands in the wrong place, for five times the usual work. Without a graphics card the wave then moves slowly."],
+];
 /** What both have in common. `tube` says whether the coil is there. */
 const slits = (tube, { settings, ...its }) => define({
   // A pass takes about nine seconds to watch, whatever the wavelength.
@@ -65477,6 +65514,7 @@ const slits = (tube, { settings, ...its }) => define({
   still: 0.35,
   print: 3.4, // by then there are dots
   heavy: true,
+  calculation: calculation(tube),
   backends: ["js", "rust", "webgpu"],
   simulate: (p, { random, gpu }) => {
     const run = new SlitRun({ ...settings(p), gpu }, { rate: p.rate, random });

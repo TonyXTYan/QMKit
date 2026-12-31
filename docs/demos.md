@@ -113,6 +113,23 @@ words on a screen of one pixel to a point. `view.settledBy` tells which: `"sums"
 On the site the menu behind the circle has the setting. A level chosen there holds for every lab, and what `auto` finds is kept for each lab in the browser, where the kits share it. A slide is always drawn on
 medium, since a deck may be filmed frame by frame, and films and stills go by the size that is asked for.
 
+## How exactly it is worked out
+
+A wave on a grid is off by something, and a finer grid costs far more work. The double slit and Aharonov–Bohm have that as a setting among their own, **Calculation**, with how far off each choice is.
+It has no value of its own: each choice stands for `grid` and `steps`, which a link, a frame and a slide carry, and which are also under Advanced. Nothing here goes down by itself: a slow device shows fewer frames,
+and the menu behind the circle then names this setting.
+
+| Calculation | `grid`, `steps` | Work | Dots in 100 that land elsewhere than on the finest grid |
+|---|---|---|---|
+| Automatic | `auto`, 1 | 1 on a processor | 1 to 4, and fewer than 1 where a graphics card has time for a finer grid |
+| Fastest | `coarse`, 1 | 1/9 | 2 to 15, most with a short wave. Behind slits narrower than 0.9 far too few get through |
+| Faster | `usual`, 2 | 1/2 | 1 to 4, as with the usual step |
+| Finer | `fine`, 2 | 5 | fewer than 1 |
+
+They are measured with thirteen settings of the two labs: long and short waves, near and far, narrow and wide slits, one of them and five, and flux in the coil. The error is that of the grid: a step four times as
+short changes no more than 1 dot in 1000. For that the absorbing edge, which also is the screen, has to take the same in the same time however long a step is, as `demos/parts/sim.js` sees to. The mask of
+`absorbing_mask` by itself acts once in a step, so with shorter steps it takes more.
+
 ## What works a lab out
 
 A lab's physics can be done by QMKit in JavaScript, by QMKit in Rust as WebAssembly, and for some by the graphics card through WebGPU. The
@@ -285,6 +302,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 | `readings(frame, params)` | the same as numbers, for other code |
 | `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs, with `"page/#heading"` in the documentation as a third where that says more |
+| `calculation` | `[[words, settings, says], …]` for a lab whose exactness is a matter of work: a row of buttons, each of which stands for a few of its advanced settings. `says` is a sentence on what that costs and how far off it is, or a function of `view.using` for one that the device decides. `demos/parts/slits.js` has it |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. `chapters` puts some of the presets under a heading, as for a choice. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top. With many of them, `shelves`, `{ words: [value, …] }`, puts them in a few groups, of which one is open. Names and addresses stay as they are |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for one that takes as much of a phone as it can, or `"desk"` for one with several pictures and its settings in `groups`. On the site they differ only in how much of a narrow screen the picture keeps while the settings scroll under it; run it in a worker |

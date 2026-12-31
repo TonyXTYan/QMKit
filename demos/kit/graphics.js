@@ -60,7 +60,7 @@ export function keep(kit, view) {
     levels: CHOICES,
     get: () => view.quality,
     now: () => view.level,
-    why: () => WHY[view.settledBy] ?? "",
+    why: () => (WHY[view.settledBy] ?? "") + (view.settledBy === "sums" && view.demo.calculation ? " The lab's own setting Calculation has faster ones." : ""),
     set(choice) {
       view.quality = choice;
       write((it) => (it.choice = choice));

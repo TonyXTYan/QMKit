@@ -53,6 +53,18 @@ test("two slits make fringes at about λD/d, and one slit makes none", () => {
   assert.ok(near(one, both.fringe / 2) > 0.8 * near(one, 0), "which fills in with one slit shut");
 });
 
+test("how fine the steps are changes neither the screen nor the edges", () => {
+  // The mask that absorbs acts once in a step. If each took the same, however short, a grid twice as fine would have a screen twice as strong, and other fringes on it.
+  const share = (p) => p.map((v) => v / total(p));
+  const [usual, ...shorter] = [1, 0.5, 0.25].map((steps) => finish(new DoubleSlit({ grid: "coarse", steps })).clicks());
+  for (const other of shorter) {
+    const [a, b] = [share(other), share(usual)];
+    const elsewhere = total(a.map((v, j) => Math.abs(v - b[j]))) / 2;
+    assert.ok(elsewhere < 0.01, `${(100 * elsewhere).toFixed(2)} dots in 100 land elsewhere`);
+    assert.ok(Math.abs(total(other) / total(usual) - 1) < 0.01, "as many get through");
+  }
+});
+
 test("dots follow the probability they are drawn from", () => {
   const random = seeded(5);
   const weights = [0.1, 0, 0.4, 0.2, 0.3];
