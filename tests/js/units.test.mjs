@@ -3,6 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { $, parse, settle } from "./page.mjs";
 import { asFrame, asLink, asPage, asSlide } from "../../demos/kit/advanced.js";
 import { defaults, define, range } from "../../demos/kit/define.js";
@@ -127,6 +128,8 @@ test("the switch changes the words on sliders and figures at once, also while no
   list.fire("change");
   assert.equal(slide("separation").attributes["aria-valuetext"], "6.00 µm");
   assert.match(stay().textContent, /µs/);
+  const shown = stay().querySelectorAll("input")[1].value;
+  assert.equal(Number(shown), Number(Number(shown).toPrecision(3)), "a time that runs keeps three digits in any unit");
   assert.deepEqual([frames, JSON.stringify(view.readings), view.params], [0, before, params]);
   off();
   view.destroy();
@@ -227,6 +230,11 @@ test("a shared link shows the units and the particle that it was made with, what
   view.destroy();
   delete localStorage.kept["physics-kits-units"];
   location.search = "";
+});
+
+test("what the switch hides is out of sight, though the page gives a <small> and a row a display of their own", () => {
+  const css = readFileSync(new URL("../../demos/style.css", import.meta.url), "utf8");
+  for (const it of ["small[hidden]", ".controls .pick[hidden]"]) assert.match(css, new RegExp(`${it.replace(/[.[\]]/g, "\\$&")}[^{}]*{ display: none; }`));
 });
 
 test("a lab with a quantity that its units do not have is refused when it is written", () => {

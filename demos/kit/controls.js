@@ -374,7 +374,7 @@ function staying(view, form) {
   const show = () => {
     const held = view.probing !== null;
     if (on.checked !== held) on.checked = held;
-    if (!typing(field)) field.value = tidy(by() * (held ? now() : Number(now().toPrecision(3))));
+    if (!typing(field)) field.value = tidy(held ? by() * now() : Number((by() * now()).toPrecision(3)));
     if (field.unit) put(field.unit, unit()?.unit ?? clock.real?.unit ?? clock.unit);
     const short = held && now() > view.end * view.real * (1 + 1e-9);
     put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
