@@ -11,7 +11,7 @@ from fontTools import subset
 NAME = "Physics Kits Math"
 OUT = Path(__file__).resolve().parent.parent / "demos/fonts/physics-kits-math.woff2"
 
-signs = set(range(0x20, 0x7F)) | set(map(ord, "\u00a0°±µ·×÷ıȷ–‖†…′″\u2009\u200aℎℏℓ←↑→↓↔⇒∀∂∃∇∈∏∑−∓√∝∞∫∮∼≈≠≡≤≥≪≫⊕⊗⊥⋅⋯⟨⟩\u0302\u0303\u0304\u0305\u0307\u20d7ˆ˜¯˙ϑϕϵ"))
+signs = set(range(0x20, 0x7F)) | set(map(ord, "\u00a0°±µ·×÷ıȷ–‖†…′″\u2009\u200aℎℏℓ←↑→↓↔⇒∀∂∃∇∈∏∑−∓√∝∞∫∮∼≈≠≡≤≥≪≫⊕⊗⊥⋅⋯⟨⟩\u0302\u0303\u0304\u0305\u0307\u0308\u20d7ˆ˜¯˙¨ϑϕϵℒℳ𝒟𝒥𝒩𝒪"))
 signs |= set(range(0x391, 0x3CA))  # Greek
 signs |= set(range(0x1D400, 0x1D468))  # bold and italic letters
 signs |= set(range(0x1D6E4, 0x1D71C))  # italic Greek

@@ -1,7 +1,7 @@
 // Numbers, units and formulas in the words of the labs: demos/kit/tex.js.
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { $, parse } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
@@ -104,6 +104,15 @@ test("formulas in what the labs say are LaTeX, and none is half set", () => {
       const rest = html(text).replace(/<math.*?<\/math>|<bdi.*?<\/bdi>/gs, "▪").replace(/[eW][⁻⁺]/g, "particle"); // these stay letters, upright as books have them
       assert.doesNotMatch(rest, /[√∂∇∫∑∝†⟨⟩ħℏ⁻]|[a-zA-Z)][²³]|(?:^|[\s(])[b-z] ?[=<>+−] ?|▪ ?[=+] ?|[=+] ?▪/, `${demo.name}: ${text}`);
     }
+  }
+});
+
+test("the typeface has every sign that the labs' formulas ask for", () => {
+  const listed = /map\(ord, "(.*)"\)/.exec(readFileSync(new URL("../../tools/font.py", import.meta.url), "utf8"))[1].replace(/\\u([\da-f]{4})/g, (_, code) => String.fromCharCode(parseInt(code, 16)));
+  const has = (ch) => (ch >= " " && ch <= "~") || (ch >= "Α" && ch <= "ω") || (ch.codePointAt(0) >= 0x1d400 && ch.codePointAt(0) < 0x1d468) || listed.includes(ch);
+  const all = (it) => (typeof it === "string" ? [it] : Array.isArray(it) ? it.flatMap(all) : []);
+  for (const demo of demos) for (const text of all([demo.words, demo.notes, ...Object.values(demo.params).map((p) => [p.note, p.options, typeof p.label === "string" ? p.label : ""])])) {
+    for (const [, inside] of html(text).matchAll(/<math[^>]*>(.*?)<\/math>/gs)) for (const ch of inside.replace(/<[^>]*>|&#\d+;/g, "")) assert.ok(has(ch), `${ch} in ${demo.name}: ${text}`);
   }
 });
 
