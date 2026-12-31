@@ -525,6 +525,7 @@ Where a colour stands for something in the physics, a lab takes it from one of t
 | how much there is of something, in three steps | `steps` in a style |
 | how much, at every place of a map | `mapOf` in `kit/maps.js`: grey, Lipari or Heat |
 | light of one wavelength, and what glows at a temperature | `light` and `glowing` in `kit/light.js` |
+| light whose pitch has gone up or down on its way, and how fast a clock runs against another | `shift` and `rated` in `kit/shift.js`, for SRKit and GRKit |
 
 The hues of `apart`, of `colours`, and of `matter` with `carriers` are different colours to the colour-blind too, which `tests/js/style.test.mjs` works out for the three
 common kinds. Change one and it says which two have come too close. The first wheel of phases is the only one here that they can't read all the way round.

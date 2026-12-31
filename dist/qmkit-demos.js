@@ -14619,10 +14619,10 @@ const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [x + r *
 
 /** What each way to work it out costs, and how far it is off in the share that gets through: against the closed form, for walls and dips at both ends of the settings. tests/js/demos/sim.test.mjs has some of them. */
 const calculation = [
-  ["Automatic", { grid: "auto", steps: 1 }, (using) => ({ fine: "In our tests the share that gets through is right to 1% of the wave, and mostly to a third of that.", finest: "This graphics card has time for the finest grid." }[using?.grid] ?? "In our tests the share that gets through is right to 1.6% of the wave with the hardest, which are thin high walls and deep dips, and to 0.5% with others.")],
-  ["Fastest", { grid: "coarse", steps: 1 }, "A sixteenth of the usual work. In our tests the share that gets through is off by up to 8% of the wave with thin high walls, and by 2% with others."],
-  ["Faster", { grid: "usual", steps: 2 }, "Half the usual work: the wave moves in longer steps. In our tests the share that gets through is off by up to 3% of the wave."],
-  ["Finer", { grid: "fine", steps: 2 }, "The share that gets through is right to 1% of the wave, and mostly to a third of that, for eight times the usual work. Without a graphics card the wave then moves slowly."],
+  ["Automatic", { grid: "auto", steps: 1 }, (using) => ({ fine: "In our tests with walls and dips the share that gets through is right to 1% of the wave, and mostly to a third of that.", finest: "This graphics card has time for the finest grid." }[using?.grid] ?? "In our tests with walls and dips the share that gets through is right to 1.6% of the wave with the hardest, which are thin high walls and deep dips, and to 0.5% with others.")],
+  ["Fastest", { grid: "coarse", steps: 1 }, "A sixteenth of the usual work. In our tests with walls and dips the share that gets through is off by up to 8% of the wave with thin high walls, and by 2% with others."],
+  ["Faster", { grid: "usual", steps: 2 }, "Half the usual work: the wave moves in longer steps. In our tests with walls and dips the share that gets through is off by up to 3% of the wave."],
+  ["Finer", { grid: "fine", steps: 2 }, "In our tests with walls and dips the share that gets through is right to 1% of the wave, and mostly to a third of that, for eight times the usual work. Without a graphics card the wave then moves slowly."],
 ];
 
 const it_ = define({

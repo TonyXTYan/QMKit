@@ -15,6 +15,7 @@ import { demos, mount, still } from "../../demos/index.js";
 import { DEFAULT, linear, photo, themeOf, themes } from "../../demos/kit/style.js";
 import { style } from "../../demos/apart.js";
 import { GLSL_COLOUR, css, phaseColour, turnTo, wheel } from "../../demos/kit/colour.js";
+import { rated, shift } from "../../demos/kit/shift.js";
 import { asked, button, dressed, printed, sheet } from "../../tools/look.mjs";
 import { XR, embed, grid, page } from "../../tools/pages.mjs";
 
@@ -89,6 +90,18 @@ test("hues that a picture tells things apart by are different colours to everyon
           assert.ok(far > least, `${name}, ${what}: ${hues[i]} and ${hues[i + 1 + j]} are ${far.toFixed(3)} apart`);
         }));
       }
+    }
+  }
+});
+
+test("light whose pitch went up fourfold, stayed or fell to a quarter is three colours to everyone, and so are clocks that run fully, half and hardly", () => {
+  const seen = (text, eye) => oklab(eye.map((row) => row.reduce((n, x, k) => n + x * linear(`#${text.match(/\d+/g).slice(0, 3).map((v) => (+v).toString(16).padStart(2, "0")).join("")}`)[k], 0)));
+  for (const [name, theme] of Object.entries(themes)) for (const [who, eye] of Object.entries(SEEN)) {
+    for (const [what, all] of [["pitch", [4, 1, 0.25].map((D) => shift(D, theme))], ["pitch by a little", [1.5, 1, 1 / 1.5].map((D) => shift(D, theme))], ["clock", [1, 0.55, 0.05].map((rate) => rated(theme, rate))]]) {
+      all.forEach((one, i) => all.slice(i + 1).forEach((other) => {
+        const far = Math.hypot(...seen(one, eye).map((v, k) => v - seen(other, eye)[k]));
+        assert.ok(far > (what === "pitch by a little" ? 0.04 : 0.08), `${name}, ${who}, ${what}: ${one} and ${other} are ${far.toFixed(3)} apart`);
+      }));
     }
   }
 });

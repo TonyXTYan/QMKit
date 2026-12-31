@@ -71,11 +71,11 @@ const PAGE = "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"; // a page: a book is wha
 export const reads = ({ docs } = {}) => (docs
   ? `<a class="read" href="${docs.to}" title="${safe(`Documentation${docs.near ? ", the closest part" : ""}: ${docs.words}`)}">${icon(PAGE)}<span>Documentation</span></a>` : "");
 /** How to cite a lab, as one line to copy: who made it, its title, its kit, and the commit that the page was built from, which says everything about the page. `made` is what version()
- *  in dates.mjs gives, and without it there is no line. */
+ *  in dates.mjs gives, and without it there is no line. A page built from files that no commit has says so. */
 export const cited = (kit, title, made) => {
   if (!made) return "";
   const { code } = kits.find((it) => it.name === kit), day = new Date(made.date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Australia/Sydney" });
-  return `${safe(made.by)}, “${safe(title)}”, ${safe(kit)}, version ${made.commit.slice(0, 7)} of ${day}, <a href="${code}/tree/${made.commit}">${code.replace("https://", "")}</a>`;
+  return `${safe(made.by)}, “${safe(title)}”, ${safe(kit)}, version ${made.commit.slice(0, 7)} of ${day}${made.changed ? " with changes of its own" : ""}, <a href="${code}/tree/${made.commit}">${code.replace("https://", "")}</a>`;
 };
 const way = ([to, words]) => `<a href="${to}">${safe(words)}</a>`;
 /** What there is to read, in words, on every lab's page under the lab. `lean` is what proved() gives, and a lab that has no theorem says nothing of Lean. `docs.all` leads to all of the
