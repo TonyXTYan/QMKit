@@ -9,11 +9,17 @@ from sympy import I, Matrix, Rational as R, cos, exp, pi, sin, sqrt
 passed = 0
 
 
+def flat(e):
+    """Written out in cosines and at most one sine of each angle, where what is zero has no terms left. Simplifying long sums of them can take SymPy hours, by the order that its sets happen to have."""
+    square = lambda t: t.is_Pow and t.base.func is sin and t.exp.is_Integer and t.exp > 1
+    return sp.expand(sp.expand(e).replace(square, lambda t: (1 - cos(t.base.args[0])**2)**(t.exp // 2) * t.base**(t.exp % 2)))
+
+
 def check(what, *zero):
     global passed
     for z in zero:
         for e in (z if isinstance(z, sp.MatrixBase) else [z]):
-            got = sp.simplify(sp.expand(sp.expand_trig(sp.expand(e.rewrite(cos) if hasattr(e, "rewrite") else e, complex=True))))
+            got = sp.simplify(flat(sp.expand_trig(sp.expand(e.rewrite(cos) if hasattr(e, "rewrite") else e, complex=True))))
             if got != 0:
                 raise AssertionError(f"{what}: {got} is not 0")
     passed += 1
