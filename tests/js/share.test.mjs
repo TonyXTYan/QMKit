@@ -60,6 +60,10 @@ test("a setup without a time starts nothing for somebody who asked for less moti
   globalThis.matchMedia = () => ({ matches: true, addEventListener() {} });
   fromFile(view, text);
   assert.equal(view.playing, false);
+  view.play();
+  fromFile(view, text);
+  await view.settled();
+  assert.deepEqual([view.playing, view.t], [false, view.demo.still], "nor does what played before go on with it, and it shows the moment that its link does");
   globalThis.matchMedia = was;
   fromFile(view, text);
   assert.equal(view.playing, true);
@@ -110,6 +114,10 @@ test("the four buttons save a setup, open it and take the opening back", async (
   assert.match(box.querySelector(".news").textContent, /^Opened\./);
   box.querySelector(".news").querySelector("button").onclick();
   assert.equal(view.params.separation, 9);
+  input.files = [new Blob([JSON.stringify({ ...JSON.parse(kept[0][1]), lab: "$\\x$ <b>5 nm" })])];
+  input.fire("change");
+  await new Promise((done) => setTimeout(done, 20));
+  assert.equal(box.querySelector(".news").textContent, "This setup is for another lab, $\\x$ <b>5 nm in QMKit.", "what a file says is letters, and no formula");
   view.destroy();
 });
 

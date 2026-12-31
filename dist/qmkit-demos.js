@@ -60501,6 +60501,12 @@ function write(e, text) {
   }
 }
 
+/** The same for words that are not a lab's own, such as those of an error or of a file: letters, in which nothing is looked for. */
+function letters(e, text) {
+  said.delete(e);
+  e.textContent = String(text);
+}
+
 /** A formula in one line of text. */
 function line(it) {
   if (typeof it === "string") return it;
@@ -60525,7 +60531,7 @@ function line(it) {
 }
 /** A text without any LaTeX, for where only letters can stand. */
 const plain = (text) => String(text).split(PAIR).map((part, i) => (i % 2 ? formula(part.replaceAll("$", "")).map(line).join("").replace(/ {2,}/g, " ").trim() : part)).join("");
-return { html, write, plain };
+return { html, write, letters, plain };
 })();
 
 // demos/kit/controls.js
@@ -81326,6 +81332,7 @@ const m_demos_kit_advanced_js = (() => {
 const { controls, make, put, typing } = m_demos_kit_controls_js;
 const { choice, usual } = m_demos_kit_define_js;
 const { DEFAULT, themes } = m_demos_kit_style_js;
+const { letters } = m_demos_kit_tex_js;
 
 const DEGREE = Math.PI / 180;
 const tidy = (v) => (typeof v === "number" ? +v.toPrecision(6) : v);
@@ -81476,7 +81483,7 @@ function advanced(view, parent) {
         field.value = all();
       } catch (e) {
         wrong = true;
-        put(said, e.message);
+        letters(said, e.message);
       }
     });
     const copies = make("div", "buttons inline", text);
@@ -81484,7 +81491,7 @@ function advanced(view, parent) {
     code.hidden = true;
     const copy = (what) => async () => {
       const line = what(view);
-      put(code, line);
+      letters(code, line);
       code.hidden = false;
       try {
         await (code.ownerDocument?.defaultView ?? globalThis).navigator.clipboard.writeText(line); // of the window that it is in
@@ -81534,6 +81541,7 @@ const { controls, make, put } = m_demos_kit_controls_js;
 const { choice, range } = m_demos_kit_define_js;
 const { within } = m_demos_kit_pictures_js;
 const { DEFAULT, themes } = m_demos_kit_style_js;
+const { letters } = m_demos_kit_tex_js;
 
 const SIZES = [["here", "As it shows"], ["1280x720", "1280 × 720"], ["1920x1080", "1920 × 1080"], ["3840x2160", "3840 × 2160"], ["1080x1080", "Square"], ["1080x1920", "Upright"]];
 const WORDS = { film: "Make the film", frames: "Save the frames", picture: "Save the picture", numbers: "Save the numbers" };
@@ -81633,7 +81641,7 @@ function saving(view, parent, title = "Save a picture or a film") {
       try {
         done(await what(cancel.signal));
       } catch (e) {
-        put(said, cancel.signal.aborted ? "Cancelled." : `It did not work: ${e.message}`);
+        letters(said, cancel.signal.aborted ? "Cancelled." : `It did not work: ${e.message}`);
       }
       cancel = doing = null;
       show();
@@ -81650,7 +81658,7 @@ function saving(view, parent, title = "Save a picture or a film") {
         // One that stays at a time goes on doing so: then the film is of what the settings change.
         if (!demo.pictures.stage.hand && !view.playing && view.probing === null) view.play();
       } catch (e) {
-        put(said, `It did not work: ${e.message}`);
+        letters(said, `It did not work: ${e.message}`);
       }
       starting = false;
       show();
@@ -81662,7 +81670,7 @@ function saving(view, parent, title = "Save a picture or a film") {
       try {
         done(await it.stop());
       } catch (e) {
-        put(said, `It did not work: ${e.message}`);
+        letters(said, `It did not work: ${e.message}`);
       }
     };
 
@@ -81709,10 +81717,11 @@ const m_demos_kit_share_js = (() => {
 // file is such a thing, and `act`, what its simulation is told with it.
 
 const { asLink, others, pairs } = m_demos_kit_advanced_js;
-const { make, put } = m_demos_kit_controls_js;
+const { make } = m_demos_kit_controls_js;
 const { defaults } = m_demos_kit_define_js;
 const { read } = m_demos_kit_given_js;
 const { saving } = m_demos_kit_saving_js;
+const { letters } = m_demos_kit_tex_js;
 const { lendUnits } = m_demos_kit_units_js;
 
 const KIT = "QMKit";
@@ -81757,15 +81766,15 @@ function fromFile(view, text) {
   const { [demo.sound?.setting]: heard } = view.params; // a file that says nothing of its sound turns none on
   view.set({ ...defaults(demo), ...(heard !== undefined && { [demo.sound.setting]: heard }), ...params });
   if (demo.units) lendUnits(view, { system: system ?? demo.units.own.id, scale });
+  const plays = time === undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches; // as it would from a link
   view.probe(null); // it no longer stays at a time of its own
+  if (!plays) view.pause();
   view.reset({ seed: seed ?? null });
   view.look({ yaw, pitch, above });
   if (demo.byHand?.fits(hand)) view.act(demo.byHand.act, hand);
   else if (hand !== undefined) wrong.push("hand");
-  if (time !== undefined) {
-    view.pause();
-    view.set({}, { time }); // and not seek(), which knows only how long the run was before
-  } else if (!matchMedia("(prefers-reduced-motion: reduce)").matches) view.play();
+  if (plays) view.play();
+  else view.set({}, { time: time ?? (typeof demo.still === "function" ? demo.still(view.params) : demo.still) }); // and not seek(), which knows only how long the run was before
   return wrong;
 }
 
@@ -81781,11 +81790,11 @@ function sharing(view, parent, { more = true } = {}) {
   let quiet = 0;
   const say = (words, back = null) => {
     clearTimeout(quiet);
-    put(said, words);
+    letters(said, words);
     if (back) {
       undo.onclick = () => (fromFile(view, back), say("Back to what was here."));
       said.append(undo);
-    } else quiet = setTimeout(() => put(said, ""), 5000);
+    } else quiet = setTimeout(() => letters(said, ""), 5000);
   };
   const button = (words, title, press) => {
     const b = Object.assign(make("button", "", row, words), { type: "button", title });
