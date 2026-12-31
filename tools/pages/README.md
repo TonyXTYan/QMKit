@@ -20,6 +20,8 @@ page for each lab, and nothing dresses it up again after it has loaded.
 | `view.js` | The menu behind the circle: colours, contrast and style, and graphics in a lab that can be set |
 | `front.js` | Search, filters, order and size of the pictures, all of it in the address |
 | `lab.js` | The buttons of the bar: a link to the lab as it stands, hiding the settings, full screen |
+| `worker.js` | The labs without a network: a site's service worker, which a builder writes to the top of the site as `sw.js` with `worker()`. It keeps a page only once all of its styles and scripts have arrived, and brings every kept page to a new version whole or not at all |
+| `offline.js` | The page's side of it: `offline(up)` at the end of a lab's page and of a front page. A lab that is opened is kept, and the button that `foot({ keep: true })` has on a front page keeps them all |
 | `kits.json` | The kits: the name of each, its subject, its code, and its `site` once it has one. Until then every page leads to its code |
 | `kit.mjs` | Reads what the kit says about itself, its `kit.json`, and says in words what is wrong with one |
 | `take.mjs` | Takes these files into a kit at one commit, and checks them there |

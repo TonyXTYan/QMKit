@@ -23,7 +23,7 @@ import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
 import { media } from "./media.mjs";
 import { changes, version } from "./pages/dates.mjs";
-import { abstract, bar, barScript, checks, cited, css as shared, dress, finder, foot, intro, introScript, list, listScript, proved, readMore, related } from "./pages/parts.mjs";
+import { abstract, bar, barScript, checks, cited, css as shared, dress, finder, foot, intro, introScript, list, listScript, offline, proved, readMore, related, worker } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
@@ -93,6 +93,7 @@ ${foot({ kit: "QMKit", links: [...(docs ? [[docs, "Documentation"]] : []), CODE]
 <noscript><p class="top">${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
 
 ${barScript()}
+${offline(home)}
 <script type="module" src="../main.js" ${FAILED}></script>
 </body>
 </html>
@@ -223,7 +224,8 @@ ${introScript()}
   button.hidden = !videos.length;
 }
 </script>
-${foot({ kit: "QMKit", links: [...links, CODE] })}
+${foot({ kit: "QMKit", links: [...links, CODE], keep: true })}
+${offline()}
 </body>
 </html>
 `;
@@ -257,6 +259,7 @@ export function write(out, old, front) {
   };
   const home = front ?? out;
   put("style.css", `${sheet(join(dirname(thumbs), "style.css"))}\n${shared()}`);
+  put("sw.js", worker(), home);
   const embeds = front ? join(front, "embed") : null;
   if (front) {
     put("index.html", grid({ at: way(front, out), links: LINKS, xr: XR }), front);
