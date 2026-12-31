@@ -134,7 +134,7 @@ const LEAKS = {
   coherent: "It stays exactly a coherent state and glides down to rest. That is why such states are the ones that survive.",
   squeezed: "Each lost quantum lets in vacuum noise, so the thin direction fills up soon and the ground state is what is left.",
   fock: "The number falls step by step, and the rings wash out into a mixture of fewer and fewer quanta.",
-  star: "One lost quantum turns n into n − 1 and leaves nothing for the empty half to interfere with, so the star goes first.",
+  star: "One lost quantum turns $n$ into $n - 1$ and leaves nothing for the empty half to interfere with, so the star goes first.",
   compass: "Every lost quantum flips its parity, so the chequerboard goes first and the four hills stay.",
 };
 const FADES = {
@@ -159,15 +159,15 @@ export default define({
   line: "In two places at once, until a little lost energy makes it one or the other.",
   thumb: { from: 0, to: 5, seconds: 7 },
   params: {
-    state: choice("Start as", [["cat", "Cat state"], ["coherent", "Coherent"], ["squeezed", "Squeezed vacuum"], ["fock", "Fock state"], ["star", "|0⟩ + |n⟩"], ["compass", "Compass state"]], "cat"),
+    state: choice("Start as", [["cat", "Cat state"], ["coherent", "Coherent"], ["squeezed", "Squeezed vacuum"], ["fock", "Fock state"], ["star", "$|0\\rangle + |n\\rangle$"], ["compass", "Compass state"]], "cat"),
     alpha: range((p) => (p.state === "coherent" ? "Distance from the middle" : "Distance between the two places"), [0.8, 3, 0.1], 2.4, {
       text: (v, p) => `${((p?.state === "coherent" ? 1 : 2) * Math.SQRT2 * v).toFixed(1)} x₀`, when: (p) => spread.includes(p.state),
     }),
     squeeze: range("Squeezed by", [0, 10, 0.5], 6, { text: (v) => `${v.toFixed(1)} dB`, when: (p) => p.state === "squeezed" }),
-    quanta: range("Quanta, n", [0, 12, 1], 3, { text: (v, p) => String(p?.state === "star" ? Math.max(v, 1) : v), when: (p) => counted.includes(p.state) }),
+    quanta: range("Quanta, $n$", [0, 12, 1], 3, { text: (v, p) => String(p?.state === "star" ? Math.max(v, 1) : v), when: (p) => counted.includes(p.state) }),
     decay: choice("What disturbs it", [["one", "One-body loss"], ["warm", "Loss, warm surroundings"], ["two", "Two-body loss"], ["three", "Three-body loss"], ["phase", "Phase diffusion"], ["mix", "Several at once"]], "one"),
     loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%`, when: acts("loss") }),
-    warmth: range("Quanta in the surroundings, n̄", [0, 2, 0.1], 0.5, { text: (v) => v.toFixed(1), when: acts("warmth") }),
+    warmth: range("Quanta in the surroundings, $\\bar n$", [0, 2, 0.1], 0.5, { text: (v) => v.toFixed(1), when: acts("warmth") }),
     pairs: range("Rate of two-body loss, κ₂", [0, 0.1, 0.002], 0.01, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("pairs") }),
     triples: range("Rate of three-body loss, κ₃", [0, 0.02, 0.0005], 0.002, { text: (v) => `${v.toFixed(4)} a turn`, when: acts("triples") }),
     jitter: range("Rate of phase diffusion, γ", [0, 1, 0.01], 0.1, { text: (v) => `${v.toFixed(2)} a turn, ${angle(v)}`, when: acts("jitter") }),
@@ -224,7 +224,7 @@ export default define({
       return {
         story,
         figure: [percent(coherence), "of the interference left"],
-        key: "Where the oscillator would be found now: the map added up along p. It shows fringes each time the two hills line up.",
+        key: "Where the oscillator would be found now: the map added up along $p$. It shows fringes each time the two hills line up.",
         rows: [
           ["Energy above the ground state left", percent(energy)],
           ["Half the interference is gone in", halves ? turns(halves.interference) : "never, with no loss"],
@@ -235,8 +235,8 @@ export default define({
     }
     return {
       story,
-      figure: [percent(pureness), "pure, as Tr ρ²"],
-      key: "Where the oscillator would be found now: the map added up along p.",
+      figure: [percent(pureness), "pure, as $\\mathrm{Tr} \\rho^2$"],
+      key: "Where the oscillator would be found now: the map added up along $p$.",
       rows: [
         ["Quanta on average", quanta.toFixed(2)],
         ["Chance of an even number less an odd one", signed(Math.abs(parity) < 5e-3 ? 0 : parity, 2, "+")],
@@ -246,10 +246,10 @@ export default define({
     };
   },
   notes: [
-    ["The model", "A harmonic oscillator under the Lindblad equation dρ/dt = −iω[a†a, ρ] + Σ (LρL† − ½{L†L, ρ}). One-body loss has L = √κ₁ a, as light leaks from a cavity at zero temperature, and the energy lost in a turn T is 1 − exp(−κ₁T). Warm surroundings with n̄ quanta in such a mode have √(κ₁(n̄+1)) a and √(κ₁n̄) a†. Two-body and three-body loss have √κ₂ a² and √κ₃ a³, as when atoms of one trapped mode meet and leave together. Phase diffusion has √γ a†a, so ρₘₙ falls as e^{−γ(m−n)²t/2}. Rates are for these operators, so check the factor before comparing them with a rate defined by atoms lost."],
-    ["What sets them apart", "One-body loss tells the surroundings the parity, one quantum at a time, and so it is what kills a cat. Two-body loss keeps the parity, and coherent states ±α are the same to it, so a cat shrinks but stays a superposition of an even and an odd part. Three-body loss keeps the number modulo 3. Phase diffusion keeps every chance of a number, and turns any state into rings."],
+    ["The model", "A harmonic oscillator under the Lindblad equation $d\\rho/dt = -i\\omega[a^{\\dagger}a, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. One-body loss has $L = \\sqrt{\\kappa_1}\\,a$, as light leaks from a cavity at zero temperature, and the energy lost in a turn $T$ is $1 - \\exp(-\\kappa_1T)$. Warm surroundings with $\\bar n$ quanta in such a mode have $\\sqrt{\\kappa_1(\\bar n+1)}\\,a$ and $\\sqrt{\\kappa_1\\bar n} a^{\\dagger}$. Two-body and three-body loss have $\\sqrt{\\kappa_2}\\,a^2$ and $\\sqrt{\\kappa_3}\\,a^3$, as when atoms of one trapped mode meet and leave together. Phase diffusion has $\\sqrt{\\gamma}\\,a^{\\dagger}a$, so $\\rho_{mn}$ falls as $e^{-\\gamma(m-n)^2t/2}$. Rates are for these operators, so check the factor before comparing them with a rate defined by atoms lost."],
+    ["What sets them apart", "One-body loss tells the surroundings the parity, one quantum at a time, and so it is what kills a cat. Two-body loss keeps the parity, and coherent states $\\pm\\alpha$ are the same to it, so a cat shrinks but stays a superposition of an even and an odd part. Three-body loss keeps the number modulo 3. Phase diffusion keeps every chance of a number, and turns any state into rings."],
     ["How it is worked out", "The cat with one-body loss is a closed form. The rest is solved in up to 96 number states. Each of these disturbances keeps the diagonals of ρ apart, so each diagonal is a small problem of its own, solved for any time at once and not in steps. Not here: kicks to position or momentum alone, a squeezed bath, and drives that hold a cat alive."],
-    ["The picture", "Height is πħW. W is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. At the very middle it is the parity."],
-    ["Units", "Lengths are in x₀ = √(ħ/mω) and momenta in ħ/x₀, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 log₁₀ of how much smaller the variance is than the ground state's."],
+    ["The picture", "Height is $\\pi\\hbar W$. $W$ is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. At the very middle it is the parity."],
+    ["Units", "Lengths are in $x_0 = \\sqrt{\\hbar/m\\omega}$ and momenta in $\\hbar/x_0$, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 $\\log_{10}$ of how much smaller the variance is than the ground state's."],
   ],
 });

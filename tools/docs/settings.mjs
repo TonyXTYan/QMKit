@@ -23,8 +23,8 @@ export const uses = (demo, params = {}) => {
 
 /** The unit that a slider's own words give a value, if they show the number that is to be written: "°" from "40°, reads the path". */
 const unitAt = (p, v, start) => {
-  const [, number, unit] = /^([−-]?[\d.]+)([^,]*)/.exec(p.text(v, start)) ?? [];
-  return number !== undefined && Math.abs(Number(number.replace("−", "-"))) === Math.abs(v) ? unit.trim() : null;
+  const [, formula, number, unit] = /^(\$?)([−-]?[\d.]+)(?:\\,)?([^,]*)/.exec(p.text(v, start)) ?? [];
+  return number !== undefined && Math.abs(Number(number.replace("−", "-"))) === Math.abs(v) ? `${unit.trim() === "$" ? "" : formula}${unit.trim()}` : null;
 };
 function range(name, p, start) {
   const at = (v) => ({ ...start, [name]: v });

@@ -296,7 +296,7 @@ export default define({
     edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
     slope: range("Slope of the table", [-1, 1, 0.05], 0, { advanced: true, text: (v) => (v ? `${Math.abs(v).toFixed(2)} down to the ${v > 0 ? "right" : "left"}` : "level"), note: "A steady push along the table, as gravity gives on a tilted one. A wave thrown up the slope comes back down. It doesn't show in the picture." }),
   },
-  clock: { unit: "ħ/E", step: 0.25, most: 0.12, pace: () => 2.6 },
+  clock: { unit: "$\\hbar/E$", step: 0.25, most: 0.12, pace: () => 2.6 },
   still: 5,
   heavy: true,
   simulate: (params, { random }) => new SandboxRun(params, { random }),

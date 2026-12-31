@@ -112,14 +112,14 @@ export default define({
   line: "A steady push on a wave in a lattice only makes it swing to and fro.",
   thumb: { from: 0, to: 3, seconds: 7 },
   params: {
-    depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `${v.toFixed(2)} E_R` }),
-    force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `${v.toFixed(2)} E_R/d` }),
-    width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} d` }),
+    depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `$${v.toFixed(2)} E_R$` }),
+    force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `$${v.toFixed(2)} E_R/d$` }),
+    width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} $d$` }),
     crowd: range("Atoms push each other apart", [0, 3, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} Fd at the peak` : "not at all"), note: "A condensate is one wave of many atoms. Where it is denser its phase turns faster, so its parts fall out of step and the swing dies away. For a clean swing experiments switch this off." }),
     ...onGrid(4),
   },
   presets: { "Swings": { depth: 2.5, force: 0.06, width: 2 }, "Breathes in place": { depth: 2.5, force: 0.06, width: 0.2 }, "Tunnels out": { depth: 1, force: 0.2, width: 2 } },
-  clock: { unit: "Bloch periods", real: { unit: "ħ/E_R", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
+  clock: { unit: "Bloch periods", real: { unit: "$\\hbar/E_R$", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
   still: 2.5,
   print: PERIODS,
   heavy: true,
@@ -138,20 +138,20 @@ export default define({
       : p.width < 0.5
         ? "A packet that starts in a single well holds every momentum at once. Its parts swing in opposite directions, so it breathes in place."
         : "The force pushes to the right all the time, and yet the packet swings out and comes back. In free space it would simply fall.",
-    figure: [`${signed(place, 1)} d`, "from the start, on average"],
+    figure: [`${signed(place, 1)} $d$`, "from the start, on average"],
     key: "The lowest three bands, and the edges of the zone at the sides. Dots: the packet's share in each band.",
     rows: [
-      ["Width of the swing, by the band", `${swing.toFixed(1)} d`],
+      ["Width of the swing, by the band", `${swing.toFixed(1)} $d$`],
       ["Still in the lowest band", percent(left)],
       ["Crossed the gap in the first round", crossed === null ? "after one round" : percent(crossed)],
       ["Landau–Zener formula", percent(zener)],
     ],
   }),
   notes: [
-    ["Units", "Lengths are in lattice periods d and energies in recoil energies E_R = π²ħ²/2md². The Bloch period is h/Fd and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, Fd/h is 575 Hz."],
+    ["Units", "Lengths are in lattice periods $d$ and energies in recoil energies $E_R = \\pi^2\\hbar^2/2md^2$. The Bloch period is $h/Fd$ and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, $Fd/h$ is 575 Hz."],
     ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away. Atoms that push each other apart, if there are any, do so in the mean field: each feels the average density."],
     ["Colour", "Colour is the phase of ψ, and brightness its size."],
-    ["The formula", "Landau and Zener give the share that crosses as e to the power −Δ²md/4ħ²F, with Δ the gap. It takes the bands as two straight lines that would cross, which suits weak lattices best. From the second round on, the parts in different bands can meet again and interfere, so later rounds need not repeat the first."],
+    ["The formula", "Landau and Zener give the share that crosses as $e$ to the power $-\\Delta^2md/4\\hbar^2F$, with Δ the gap. It takes the bands as two straight lines that would cross, which suits weak lattices best. From the second round on, the parts in different bands can meet again and interfere, so later rounds need not repeat the first."],
   ],
 });
 

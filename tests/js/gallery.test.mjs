@@ -95,6 +95,13 @@ test("every demo's page runs its own demo and no other, with its title, notes an
   }
 });
 
+test("no page of a lab has a formula left between dollar signs, in a heading either", () => {
+  for (const demo of demos) {
+    const [left] = page(demo).replace(/<(script|style)[^]*?<\/\1>/g, "").match(/.{0,40}\$[^${}]{1,80}\$.{0,20}/) ?? [];
+    assert.equal(left, undefined, demo.name);
+  }
+});
+
 test("the page's own script starts the demo that the page names", async () => {
   for (const view of views.values()) view.destroy();
   views.clear();
@@ -339,14 +346,14 @@ test("the ghost image is there with a click, and says what kind of light made it
   await run(50);
   const clicks = number(figure("ghost"));
   assert.ok(Math.abs(pairs("ghost") - 5000) < 150 && clicks > 700 && clicks < 1300);
-  assert.deepEqual([row("ghost", "Δ(x₁ − x₂) · Δ(k₁ + k₂)"), row("ghost", "Kept photons that carry the image")], ["0.06", "100%"]);
+  assert.deepEqual([row("ghost", "Δ(x1−x2)⋅Δ(k1+k2)"), row("ghost", "Kept photons that carry the image")], ["0.06", "100%"]);
   const bright = drawing("ghost").images.at(-1).context.put.data.filter((v, i) => i % 4 === 0 && v > 100).length;
   assert.ok(bright > 100 && bright < 700, `${bright} bright pixels, the object's own number being about 310`);
   assert.match(paragraphs("ghost"), /shape/);
   change("ghost", "source", "classical");
   change("ghost", "plane", "momentum");
   await run(2);
-  assert.deepEqual(["Blur of the image", "Kept photons that carry the image", "Δ(x₁ − x₂) · Δ(k₁ + k₂)"].map((t) => row("ghost", t)), ["no image", "0%", "1.00"]);
+  assert.deepEqual(["Blur of the image", "Kept photons that carry the image", "Δ(x1−x2)⋅Δ(k1+k2)"].map((t) => row("ghost", t)), ["no image", "0%", "1.00"]);
   change("ghost", "source", "thermal");
   const before = pairs("ghost");
   change("ghost", "show", "less");

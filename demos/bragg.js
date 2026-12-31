@@ -388,12 +388,12 @@ export default define({
     angle: range("Angle between the beams", [10, 180, 1], 90, { text: (v) => `${near3(v)}°`, unit: "°", ...typed }),
     duration: range("Duration, full width at half maximum of Ω", [1, 100, 0.1], 7, { text: (v) => `${near3(v)} µs`, unit: "µs", ...long }),
     drive: choice("Strength of the lattice, from", [["rabi", "Rabi frequency"], ["laser", "Laser power"]], "rabi"),
-    rabi: range("Peak two-photon Rabi frequency Ω/2π", [0.5, STRONGEST, 0.1], 68.8, { text: (v) => `${near3(v)} kHz`, unit: "kHz", when: (p) => !byLaser(p), ...long }),
+    rabi: range("Peak two-photon Rabi frequency $\\Omega/2\\pi$", [0.5, STRONGEST, 0.1], 68.8, { text: (v) => `${near3(v)} kHz`, unit: "kHz", when: (p) => !byLaser(p), ...long }),
     power: range("Power in each beam", [0.01, 1000, 0.01], 10, { text: (v) => `${near3(v)} mW`, unit: "mW", when: byLaser, ...long }),
-    waist: range("Beam radius at 1/e²", [0.05, 20, 0.01], 2, { text: (v) => `${near3(v)} mm`, unit: "mm", when: byLaser, ...long }),
-    laser: range("Laser above the 2³S₁ → 2³P₀ line of helium-4", [-100, 60, 0.1], 2.3, { text: (v) => `${signed(v, 1)} GHz`, unit: "GHz", when: byLaser, ...typed }),
+    waist: range("Beam radius at $1/e^2$", [0.05, 20, 0.01], 2, { text: (v) => `${near3(v)} mm`, unit: "mm", when: byLaser, ...long }),
+    laser: range("Laser above the $2^3S_1 \\to 2^3P_0$ line of helium-4", [-100, 60, 0.1], 2.3, { text: (v) => `${signed(v, 1)} GHz`, unit: "GHz", when: byLaser, ...typed }),
     spin: choice("Spin state and linear polarisation", [
-      ["mean", "Mean of all"], ["zeroAlong", "m = 0, along B"], ["zeroAcross", "m = 0, across B"], ["oneAlong", "m = 1, along B"], ["oneAcross", "m = 1, across B"],
+      ["mean", "Mean of all"], ["zeroAlong", "$m = 0$, along $B$"], ["zeroAcross", "$m = 0$, across $B$"], ["oneAlong", "$m = 1$, along $B$"], ["oneAcross", "$m = 1$, across $B$"],
     ], "mean", { when: (p) => byLaser(p) && p.atom === "he4" }),
     detuning: range("Beams' difference frequency, off resonance", [-200, 200, 0.5], 0, { text: (v) => `${signed(v, 1)} kHz`, unit: "kHz", ...typed }),
     spread: range("Velocity spread of the cloud, rms", [0, 40, 0.1], 2, { text: (v) => `${near3(v)} mm/s`, unit: "mm/s", ...typed }),
@@ -439,7 +439,7 @@ export default define({
 
   words: [
     STORY,
-    "Two beams make a moving lattice of light. An atom takes n photons from one and gives n to the other, so its momentum changes by 2nħk, where k is the lattice's share of the light's wavenumber. Energy has to balance too, and a short pulse is loose about energy: it lets in more of the cloud, and more of the wrong orders.",
+    "Two beams make a moving lattice of light. An atom takes $n$ photons from one and gives $n$ to the other, so its momentum changes by $2n\\hbar k$, where $k$ is the lattice's share of the light's wavenumber. Energy has to balance too, and a short pulse is loose about energy: it lets in more of the cloud, and more of the wrong orders.",
     "Mirror and Beam splitter keep the duration and find the strength. Best mirror finds both for this cloud. Or press on the map.",
   ],
   tell: (f, p) => {
@@ -457,11 +457,11 @@ export default define({
         : wide && go < 0.9
           ? "The cloud holds more velocities than this pulse can turn over. A shorter, stronger pulse accepts a wider range."
         : go > 0.9
-          ? `A mirror: almost every atom has changed its momentum by ${2 * p.order}ħk.`
+          ? `A mirror: almost every atom has changed its momentum by $${2 * p.order}\\hbar k$.`
         : Math.abs(go - stay) < 0.06
           ? "A beam splitter: each atom is left in both states at once, in equal parts."
         : "Neither a mirror nor a beam splitter yet. The atoms swing between the two states as the pulse goes on, and this one stops part of the way.",
-      figure: [percent(go), `transferred by ${2 * p.order}ħk`],
+      figure: [percent(go), `transferred by $${2 * p.order}\\hbar k$`],
       bar: { value: go, mark: null },
       key: "Share transferred against velocity along the lattice. Shaded: the velocities in the cloud.",
       rows: [
@@ -470,21 +470,21 @@ export default define({
         [`With ${p.varies}% less or more light`, `${percent(f.weaker)}, ${percent(f.stronger)}`],
         ["Range of velocities it turns over", accepts === null ? "wider than shown" : `${near3(accepts)} mm/s`],
         ["Phase between the ports, off 90° by", f.skew === null ? null : `${f.skew.toFixed(1)}°`],
-        ["Rabi frequency Ω/2π", byLaser(p) ? `${f.over ? "over " : ""}${near3(f.kHz)} kHz${f.red ? ", red" : ""}` : null],
+        ["Rabi frequency $\\Omega/2\\pi$", byLaser(p) ? `${f.over ? "over " : ""}${near3(f.kHz)} kHz${f.red ? ", red" : ""}` : null],
         ["Photons scattered by an atom", f.photons === null ? null : f.photons < 1e-4 ? "under 0.0001" : near3(f.photons)],
         [`The same light on ${other?.name ?? "the other isotope"}`, !other ? null : other.go === null ? `over ${STRONGEST} kHz, too strong for this page` : `${percent(other.go)}, at ${near3(other.kHz)} kHz`],
         ["Change of velocity", `${f.kick.toFixed(1)} mm/s`],
         ["Beams' difference, for atoms at rest", `${(4 * p.order * f.unit).toFixed(1)} kHz`],
-        ["Recoil frequency ω_r/2π", `${f.unit.toFixed(2)} kHz`],
-        ["Ω in units of ω_r", near3(f.strength)],
+        ["Recoil frequency $\\omega_r/2\\pi$", `${f.unit.toFixed(2)} kHz`],
+        ["Ω in units of $\\omega_r$", near3(f.strength)],
         ["Gaussian σ of Ω", f.sigma === null ? null : `${near3(f.sigma)} µs`],
       ],
     };
   },
   notes: [
-    ["The model", "One atom in a lattice, in one dimension. In units of ħω_r, with ω_r = ħk²/2M, a state of momentum (m + q)ħk has energy (m + q)², and the light couples m to m ± 2 with strength Ω/2. The atom starts at m = −n and is wanted at m = +n. All orders that could matter are kept, and the equations are integrated through the pulse for every velocity in the cloud. For a mirror on ±nħk the two beams have the same frequency; to kick an atom that starts at rest they differ by 4nω_r."],
-    ["Conventions", "Ω is the two-photon Rabi frequency Ω₁Ω₂/2Δ, so the lattice is ħΩ cos 2kz deep to either side, as in Müller, Chiow and Chu, Physical Review A 77, 023609 (2008). For the first order a long pulse is a mirror when ∫Ω dt = π. The duration is the full width at half maximum of Ω, which is also that of the light's intensity when both beams are switched together. k is the light's wavenumber times the sine of half the angle between the beams."],
-    ["From laser to lattice", "The beams have equal power and are Gaussian, and the atom sits at their centre. Ω adds up over the 2³S₁ → 2³P lines of the isotope, each with its own strength and detuning; the frequencies are measured ones (arXiv:1201.1362). Helium-4 can be taken in one spin state, with light polarised along the magnetic field or across it. Helium-3 is in F = 3/2, averaged over its spin states (strengths from arXiv:physics/0203040)."],
+    ["The model", "One atom in a lattice, in one dimension. In units of $\\hbar\\omega_r$, with $\\omega_r = \\hbar k^2/2M$, a state of momentum $(m + q)\\hbar k$ has energy $(m + q)^2$, and the light couples $m$ to $m \\pm 2$ with strength $\\Omega/2$. The atom starts at $m = -n$ and is wanted at $m = +n$. All orders that could matter are kept, and the equations are integrated through the pulse for every velocity in the cloud. For a mirror on $\\pm n\\hbar k$ the two beams have the same frequency; to kick an atom that starts at rest they differ by $4n\\omega_r$."],
+    ["Conventions", "Ω is the two-photon Rabi frequency $\\Omega_1\\Omega_2/2\\Delta$, so the lattice is $\\hbar\\Omega \\cos 2kz$ deep to either side, as in Müller, Chiow and Chu, Physical Review A 77, 023609 (2008). For the first order a long pulse is a mirror when $\\int\\Omega\\,dt = \\pi$. The duration is the full width at half maximum of Ω, which is also that of the light's intensity when both beams are switched together. $k$ is the light's wavenumber times the sine of half the angle between the beams."],
+    ["From laser to lattice", "The beams have equal power and are Gaussian, and the atom sits at their centre. Ω adds up over the $2^3S_1 \\to 2^3P$ lines of the isotope, each with its own strength and detuning; the frequencies are measured ones (arXiv:1201.1362). Helium-4 can be taken in one spin state, with light polarised along the magnetic field or across it. Helium-3 is in $F = 3/2$, averaged over its spin states (strengths from arXiv:physics/0203040)."],
     ["Where it stops being right", "Interactions between atoms, gravity during the pulse, uneven or badly overlapped beams and laser noise are left out. So a real mirror does worse than this number. Close to a line, or for light strong enough to fill the excited state, use something else. Helium-3 in a single spin state will differ from its average."],
     ["Checks", "The integration agrees with a separate calculation to ten digits. The best mirror for a cloud of given width matches the curves for orders 1 to 4 in Szigeti and others, New Journal of Physics 14, 023009 (2012), within what can be read off their figure."],
   ],

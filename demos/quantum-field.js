@@ -123,7 +123,7 @@ const STORIES = {
   race(f, p) {
     const { speed, light, place } = f.race;
     const who = p.state === "particle" ? "The particle" : "The ripple";
-    if (f.mass === 0) return `${who} has no mass, so it keeps level with light all the way. Every wave in it travels at exactly c, short or long, so it also keeps its shape.`;
+    if (f.mass === 0) return `${who} has no mass, so it keeps level with light all the way. Every wave in it travels at exactly $c$, short or long, so it also keeps its shape.`;
     if (speed > 0.995) return `Nearly level with light: after ${RACE.end} fm it will be ${(RACE.end * (1 - speed)).toPrecision(2)} fm behind. Take the last of the mass away and there is nothing left between them.`;
     return `${who} is ${light - place < 0.05 ? "about to fall" : "falling"} behind the flash of light. Slide the mass down to zero and watch its trail swing over onto light's.`;
   },
@@ -134,7 +134,7 @@ const STORIES = {
     const many = p.quanta === 1 ? "one particle" : p.quanta ? `${p.quanta} particles` : "no particles";
     if (f.wave.omega === 0) return "Without a mass nothing pulls the whole line back. This wave is no oscillator: it has no rungs, so no particles, and no lowest state either. Light has none at rest.";
     if (p.quanta === 0) return "No particles, on the lowest rung. The wave still has half a rung of energy, and the haze shows where each ball might be found: never quite at rest.";
-    const cost = n === 0 ? `Each rung is a particle at rest and costs its mc², ${mev(energy)}.`
+    const cost = n === 0 ? `Each rung is a particle at rest and costs its $mc^2$, ${mev(energy)}.`
       : `Each rung is one more particle with a momentum of ${round(momentum)} MeV/c, and costs ${mev(energy)}.`;
     return p.state === "ripple" ? `A ripple: the line swings, and holds ${many} on average but no exact number. ${cost}` : `Exactly ${many}. The balls stay put on average, and only the haze of where they might be has changed. ${cost}`;
   },
@@ -159,7 +159,7 @@ export default define({
     balls: choice("Balls along each side", [[13, "13"], [23, "23"], [35, "35"], [FINEST, String(FINEST)]], 23, { whole: true, when: on("vacuum") }),
     sheet: choice("Balls along each side of the sheet", [[37, "37"], [SHEET.lines, String(SHEET.lines)], [145, "145"], [289, "289"]], SHEET.lines, { whole: true, advanced: true, when: on("poke"), note: "Every one is worked out for every picture. More than 73 are for Rust or a graphics card. Without one to draw them, every second, fourth or eighth is shown." }),
     packet: range("Width of the packet", [2.5, 7, 0.1], 3.5, { advanced: true, when: on("race"), text: (v) => `${v.toFixed(1)} fm`, note: "The standard deviation of the place. A wider packet has a sharper momentum, so with a mass it spreads less on the way." }),
-    size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by (1 − r²/a²)³ within this radius a, and not at all outside." }),
+    size: range("Radius of a poke", [0.9, 2.5, 0.1], 1.4, { advanced: true, when: on("poke"), text: (v) => `${v.toFixed(1)} fm`, note: "The field is pushed up by $(1 - r^2/a^2)^3$ within this radius a, and not at all outside." }),
   },
   presets: {
     "Take the mass away": { show: "race", mass: 0 },
@@ -227,9 +227,9 @@ export default define({
       const { speed, light, place, energy0 } = f.race;
       return {
         story,
-        figure: [f.mass === 0 ? "c" : `${share(speed)} c`, "speed of the ripple"],
-        key: `Speed against mass, at a momentum of ${p.momentum} MeV/c. It reaches c at no mass, and only there.`,
-        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "c" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} c`]],
+        figure: [f.mass === 0 ? "$c$" : `${share(speed)} $c$`, "speed of the ripple"],
+        key: `Speed against mass, at a momentum of ${p.momentum} MeV/c. It reaches $c$ at no mass, and only there.`,
+        rows: [["Behind light now", `${f.mass === 0 ? "0" : (light - place).toPrecision(3)} fm`], ["Energy of one particle", mev(energy0)], ["The crests run at", f.mass === 0 ? "$c$" : `${(1 / speedOf(f.mass, p.momentum)).toFixed(2)} $c$`]],
       };
     }
     if (f.show === "poke") return { story, figure: [f.fronts.length ? `${f.fronts.at(-1).r.toFixed(1)} fm` : "none", "where light has got to since the last poke"], key: "The ripple along a line from the middle of the last poke, drawn to its own height. Dashed: light." };
@@ -239,25 +239,25 @@ export default define({
         story,
         figure: f.wave.omega === 0 ? ["none", "no particles without a mass and a momentum"] : [mev(energy), "for each particle in this wave"],
         key: "Energy of one particle against its momentum, with a dot for every wave that fits. The dashed line is light's.",
-        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "c" : `${share(speed)} c`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
+        rows: [["Momentum", `${round(momentum)} MeV/c`], ["Speed", n === 0 ? (f.mass ? "0" : "none") : f.mass === 0 ? "$c$" : `${share(speed)} $c$`], ["Found with three or more", f.wave.omega === 0 ? "none" : percent(1 - f.chances[0] - f.chances[1] - f.chances[2])]],
       };
     }
     return {
       story,
       figure: [mev(f.energy), "of energy at rest in each square fm, with balls this far apart"],
       key: "How much the field at two places has in common, against their distance. Line: the average over many measurements. Dots: this one.",
-      rows: [["Balls are apart by", `${f.step.toFixed(2)} fm`], ["Range that the mass gives, ħ/mc", f.mass === 0 ? "none" : `${(HBARC / f.mass).toPrecision(3)} fm`]],
+      rows: [["Balls are apart by", `${f.step.toFixed(2)} fm`], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : `${(HBARC / f.mass).toPrecision(3)} fm`]],
     };
   },
   notes: [
-    ["The field", "A real field φ without interactions: ∂²φ/∂t² = c²∇²φ − (mc²/ħ)²φ. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at ω² = c²k² + (mc²/ħ)², which times ħ² is Einstein's E² = p²c² + m²c⁴."],
-    ["Why no mass means c", "A packet travels at the slope of ω against k, v = c²k/ω = pc²/E. With a mass that is always less than c. Without one ω is ck, a straight line, so the slope is c for every wave. That is also why the packet keeps its shape. With a mass long waves are slower than short ones, and it spreads."],
-    ["The crests are faster than light", "The coloured stripes in the trail run at ω/k, which is c²/v and so above c. They carry nothing. What can be noticed is the packet, and its front."],
+    ["The field", "A real field φ without interactions: $\\partial^2\\varphi/\\partial t^2 = c^2\\nabla^2\\varphi - (mc^2/\\hbar)^2\\varphi$. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at $\\omega^2 = c^2k^2 + (mc^2/\\hbar)^2$, which times $\\hbar^2$ is Einstein's $E^2 = p^2c^2 + m^2c^4$."],
+    ["Why no mass means $c$", "A packet travels at the slope of ω against $k$, $v = c^2k/\\omega = pc^2/E$. With a mass that is always less than $c$. Without one ω is $ck$, a straight line, so the slope is $c$ for every wave. That is also why the packet keeps its shape. With a mass long waves are slower than short ones, and it spreads."],
+    ["The crests are faster than light", "The coloured stripes in the trail run at $\\omega/k$, which is $c^2/v$ and so above $c$. They carry nothing. What can be noticed is the packet, and its front."],
     ["A ripple or a particle", "A ripple in which the balls really move has no exact number of particles. It is what a laser makes of light. With exactly one particle the mean of every ball is zero, all the time, and what travels is energy, drawn as bars. Both have the same wavefunction, so both have the same trail. Colour is its phase."],
     ["Nothing outruns the ring", "A poke spreads no further than light, whatever the mass. On the sheet, unlike on the line, it leaves some of itself behind even without a mass, because a flat world has echoes."],
-    ["A wave is an oscillator", "Every wave of the line swings by itself, like one ball on one spring. So its energy goes in equal steps of ħω, and a step is a particle. The haze is where the balls might be found, and the heights are in units of the lowest state's own spread."],
+    ["A wave is an oscillator", "Every wave of the line swings by itself, like one ball on one spring. So its energy goes in equal steps of $\\hbar\\omega$, and a step is a particle. The haze is where the balls might be found, and the heights are in units of the lowest state's own spread."],
     ["Empty space", "The sheet shows one result of measuring the field at every ball in its lowest state. It is not a film: the lowest state does not change with time, and nothing in it carries a message. Finer balls let in shorter waves, so the jitter and the energy at rest grow without end. In a square fm the energy goes up eightfold for balls half as far apart. How empty space really keeps this from mattering is not settled by this model."],
-    ["The numbers", "Lengths are in fm, 10⁻¹⁵ m, and light crosses one in 3.3 × 10⁻²⁴ s. The neutral pion, 135 MeV/c², is a particle of just this kind of field, as long as one does not look closely enough to see its quarks. The flash of light has the same waves as the packet and no mass. That light also has a polarisation makes no difference to its speed."],
+    ["The numbers", "Lengths are in fm, $10^{-15}$ m, and light crosses one in $3.3 \\times 10^{-24}$ s. The neutral pion, 135 MeV/c², is a particle of just this kind of field, as long as one does not look closely enough to see its quarks. The flash of light has the same waves as the packet and no mass. That light also has a polarisation makes no difference to its speed."],
     ["How it is worked out", "Every wave turns at its true ω, so nothing here is slower than it should be because of the grid. A chain of real balls would be: its short waves lag even without a mass. The balls are only where the smooth field is looked at. Empty space is the exception. There the balls set the shortest wave. JavaScript, Rust or the graphics card can add the waves up, as the advanced settings say."],
     ["Next to the other labs", "Nothing meets anything here. How particles of several fields meet is in the Standard Model lab. One wave of light by itself is in Count the photons, and with an atom in An atom and light trading a quantum."],
   ],

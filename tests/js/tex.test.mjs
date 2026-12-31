@@ -1,7 +1,7 @@
 // Numbers, units and formulas in the words of the labs: demos/kit/tex.js.
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { $, parse } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
@@ -13,7 +13,7 @@ import { Units } from "../../demos/kit/units.js";
 import { qm } from "../../demos/kit/qm.js";
 
 /** The words with [brackets] round each number, and with {braces} round each formula. */
-const marked = (text) => html(text).replace(/<sup>(.*?)<\/sup>/g, "^$1").replace(/<bdi class="tex">(.*?)<\/bdi>/g, "[$1]").replace(/<math[^>]*>(.*?)<\/math>/g, (_, it) => `{${it.replace(/<[^>]*>/g, "")}}`);
+const marked = (text) => html(text).replace(/<bdi class="held">(.*?)<\/bdi>/g, "$1").replace(/<sup>(.*?)<\/sup>/g, "^$1").replace(/<bdi class="tex">(.*?)<\/bdi>/g, "[$1]").replace(/<math[^>]*>(.*?)<\/math>/g, (_, it) => `{${it.replace(/<[^>]*>/g, "")}}`);
 
 test("numbers and their units are picked out of the words, and names with a number in them are not", () => {
   for (const [text, want] of [
@@ -29,6 +29,8 @@ test("numbers and their units are picked out of the words, and names with a numb
     ["It costs $5", "It costs $5"],
     ["dρ/dt = −(i/ħ)[H, ρ] and x = 1, 1/α", "dρ/dt = −(i/ħ)[H, ρ] and x = 1, 1/α"],
     ["at 1/3 of the way, (12 nm)", "at [1/3] of the way, ([12 nm])"],
+    ["0.25π, a rest of 135 MeV/c² and 1.6·10⁻²⁰ a second", "[0.25π], a rest of [135 MeV/c^2] and [1.6·10^−20] a second"],
+    ["5 T, 12.5 W and 160 G", "[5 T], [12.5 W] and [160 G]"], ["2 ħω", "[2] {ℏω}"],
     ["nothing here", "nothing here"],
     ["$50", "$50"], ["$12 eV", "$12 eV"], ["$$x", "$$x"], ["$50 and $E$", "$50 and {E}"], ["$5 to $6", "$5 to $6"], ["for $E$ or $5", "for {E} or $5"],
     ["", ""],
@@ -47,8 +49,21 @@ test("a formula becomes MathML, and a line of text where only letters can stand"
   for (const [tex, want] of [
     ["i\\,\\partial_t\\psi = -\\tfrac12\\nabla^2\\psi + V\\psi", "i ∂_tψ = −1/2∇²ψ + Vψ"], ["2d^2/\\lambda", "2d²/λ"], ["\\hbar/E_\\mathrm{h}", "ħ/E_h"], ["\\times\\,k_\\mathrm{B}", "× k_B"],
     ["\\sqrt{2(V - E)}", "√(2(V − E))"], ["\\mathbf{A} \\cdot \\hat{x}", "A·x\u0302"], ["\\sin 2x \\le \\langle n \\rangle", "sin 2x ≤ ⟨n⟩"], ["e^{-x}", "e^(−x)"], ["\\sum_{n}^{3} n", "∑_n³n"],
+    ["\\{L^{\\dagger}L, \\rho\\}", "{L†L, ρ}"], ["\\mathcal{D}[J]", "𝒟[J]"], ["|\\uparrow z\\rangle", "|↑z⟩"], ["x \\mp \\ddot h", "x ∓ h\u0308"], ["\\psi_n^*", "ψ_n*"], ["1, \\ldots, n", "1, …, n"],
   ]) assert.equal(plain(`$${tex}$`), want);
-  for (const wrong of ["\\nosuch", "\\frac{a}", "{a", "a}", "\\left(a", "#", "\\mathrm x"]) assert.throws(() => html(`$${wrong}$`), RangeError, wrong);
+  for (const wrong of ["\\nosuch", "\\frac{a}", "{a", "a}", "\\left(a", "#", "\\mathrm x", "\\mathcal{A}"]) assert.throws(() => html(`$${wrong}$`), RangeError, wrong);
+});
+
+test("a long formula can go on in the next line where LaTeX would break it, and keeps its full stop", () => {
+  const long = "d\\rho/dt = -(i/\\hbar)[H, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})";
+  const parts = marked(`It is $${long}$. Next`).split("\u200b");
+  assert.deepEqual(parts, ["It is {dρ/dt=}", "{−(i/ℏ)[H,ρ]+}", "{∑(LρL†−12{L†L,ρ})}. Next"]);
+  assert.equal(plain(`$${long}$`), "dρ/dt = −(i/ħ)[H, ρ] + ∑(LρL† − 1/2{L†L, ρ})");
+  assert.match(html("so $a = b$, and"), /^so <bdi class="held"><math>.*<\/math>,<\/bdi> and$/);
+  assert.match(html(`$$${long}$$`), /^<math display="block">(?:(?!<math).)*$/, "on a line of its own it stays whole, and can be scrolled");
+  const width = (it) => it.replace(/<m(sup|sub|subsup)>.*?<\/m\1>/g, "xx").replace(/<[^>]*>/g, "").length;
+  const widest = demos.flatMap(({ notes, words }) => [words, notes].flat(2)).flatMap((text) => (typeof text === "string" ? [...html(text).matchAll(/<math>.*?<\/math>/g)].map(([it]) => it) : [])).sort((a, b) => width(b) - width(a))[0];
+  assert.ok(width(widest) < 34, `${width(widest)}: ${widest.replace(/<[^>]*>/g, "")}`);
 });
 
 test("a list that opens has letters alone, so that a screen reader finds them", async () => {
@@ -88,6 +103,34 @@ test("every lab's words can be set, with all of its settings and units", () => {
       assert.doesNotThrow(() => html(text), `${demo.name}: ${text}`);
       assert.doesNotMatch(plain(text), /\$|\\/, `${demo.name}: ${text}`);
     }
+  }
+});
+
+test("formulas in what the labs say are LaTeX, and none is half set", () => {
+  const all = (it) => (typeof it === "string" ? [it] : Array.isArray(it) ? it.flatMap(all) : []);
+  for (const demo of demos) {
+    const params = defaults(demo);
+    const texts = all([demo.words, demo.notes, Object.keys(demo.presets ?? {})]);
+    for (const p of Object.values(demo.params)) texts.push(...all([p.note, typeof p.label === "function" ? p.label(params) : p.label]));
+    for (const text of texts) {
+      const rest = html(text).replace(/<math.*?<\/math>|<bdi.*?<\/bdi>/gs, "▪").replace(/[eW][⁻⁺]/g, "particle"); // these stay letters, upright as books have them
+      assert.doesNotMatch(rest, /[√∂∇∫∑∝†⟨⟩ħℏ⁻]|[a-zA-Z)][²³]|(?:^|[\s(])[b-z] ?[=<>+−] ?|▪ ?[=+] ?|[=+] ?▪/, `${demo.name}: ${text}`);
+    }
+  }
+});
+
+test("a unit of a setting stays upright where it is one, and is a symbol where it stands for a quantity of the lab", () => {
+  const at = (name, param, value) => { const demo = find(name); return html(demo.params[param].text(value, defaults(demo))); };
+  for (const [name, param, value, want] of [["hydrogen", "field", 50, "50 T"], ["laser", "pump", 5, "5"], ["collapse", "mass", 5000, "u"]]) assert.doesNotMatch(at(name, param, value), /<math/, `${name}: ${want}`);
+  assert.match(at("topological-conveyor", "contrast", 0.25), /<mi>J<\/mi>/, "the hopping, which the lab's energies are counted in");
+});
+
+test("the typeface has every sign that the labs' formulas ask for", () => {
+  const listed = /map\(ord, "(.*)"\)/.exec(readFileSync(new URL("../../tools/font.py", import.meta.url), "utf8"))[1].replace(/\\u([\da-f]{4})/g, (_, code) => String.fromCharCode(parseInt(code, 16)));
+  const has = (ch) => (ch >= " " && ch <= "~") || (ch >= "Α" && ch <= "ω") || (ch.codePointAt(0) >= 0x1d400 && ch.codePointAt(0) < 0x1d468) || listed.includes(ch);
+  const all = (it) => (typeof it === "string" ? [it] : Array.isArray(it) ? it.flatMap(all) : []);
+  for (const demo of demos) for (const text of all([demo.words, demo.notes, ...Object.values(demo.params).map((p) => [p.note, p.options, typeof p.label === "string" ? p.label : ""])])) {
+    for (const [, inside] of html(text).matchAll(/<math[^>]*>(.*?)<\/math>/gs)) for (const ch of inside.replace(/<[^>]*>|&#\d+;/g, "")) assert.ok(has(ch), `${ch} in ${demo.name}: ${text}`);
   }
 });
 

@@ -160,7 +160,7 @@ export default define({
               ? `A peak on a hill: two clouds in one place. The peak is a single wave with ${count(Number((share * p.atoms).toPrecision(1)))} atoms or so in it. The hill is the rest, still warm.`
               : "Nearly every atom is in the one wave now. What is left of the hill hardly shows.",
       figure: [percent(share), "of the atoms are condensed"],
-      key: flying ? "Length along the axis over length across. Line: condensate. Dashed: thermal cloud. The faint line is a round cloud." : "Condensed share against temperature. Line: these atoms. Dashed: atoms that ignore each other, 1 − (T/Tc)³.",
+      key: flying ? "Length along the axis over length across. Line: condensate. Dashed: thermal cloud. The faint line is a round cloud." : "Condensed share against temperature. Line: these atoms. Dashed: atoms that ignore each other, $1 - (T/T_c)^3$.",
       rows: [
         ["Temperature", `${(1e6 * kelvin).toFixed(2)} µK, ${Math.round(100 * t)}% of critical`],
         ["Critical temperature", `${(1e6 * critical).toFixed(2)} µK`],

@@ -9,6 +9,7 @@ import { mount, run } from "../../../demos/index.js";
 import { defaults } from "../../../demos/kit/define.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { randomFrom } from "../../../demos/kit/run.js";
+import { plain } from "../../../demos/kit/tex.js";
 import demo, { look, rowOf } from "../../../demos/polarisers.js";
 import { Photons, chance, degree, field, filter, ladder, light, plate, share, split, stages, through } from "../../../demos/parts/polarisers.js";
 
@@ -224,7 +225,7 @@ test("what it says follows the row", () => {
   };
   const start = told({});
   assert.deepEqual(start.figure, ["12.5%", "of the light gets through"]);
-  assert.match(start.story, /⅛ of the power/);
+  assert.match(plain(start.story), /1\/8 of the power/);
   assert.deepEqual(start.rows, [["After filter 1", "50.0%"], ["After filter 2", "25.0%"], ["After filter 3", "12.5%"]]);
   assert.match(told({ light: "photons" }).story, /yes-or-no question.*each of them whole/);
   assert.match(told({ piece2: "none" }).story, /put a third filter between/);
@@ -236,7 +237,7 @@ test("what it says follows the row", () => {
   assert.match(told({ piece1: "none", piece2: "none", piece3: "none" }).story, /all the light arrives/);
   const many = { row: "steps", steps: 8 };
   assert.match(told(many).story, /the less is lost.*half of the light/);
-  assert.match(told({ ...many, light: "photons" }).story, /each after the first with the chance cos²/);
+  assert.match(told({ ...many, light: "photons" }).story, /each after the first with the chance \$\\cos\^2\$/);
   assert.match(told({ ...many, source: "linear", aim: 0 }).story, /nothing is lost after the first one/);
   assert.match(told({ ...many, source: "linear", aim: 90 }).story, /stops all of it/);
   assert.match(told({ row: "steps", steps: 0 }).story, /The last one stands across that.*put a third filter between/);

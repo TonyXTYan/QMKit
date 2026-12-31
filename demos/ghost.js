@@ -71,7 +71,7 @@ export default define({
     rows: [
       ["Blur of the image", blur ? `${blur.toFixed(2)} mm` : "no image"],
       ["Kept photons that carry the image", `${(100 * genuine).toFixed(genuine > 0 && genuine < 0.1 ? 1 : 0)}%`],
-      ["Δ(x₁ − x₂) · Δ(k₁ + k₂)", product.toFixed(2)],
+      ["$\\Delta(x_1 - x_2) \\cdot \\Delta(k_1 + k_2)$", product.toFixed(2)],
       ["These pairs are", product < 0.995 ? "below 1, so entangled" : product < 1.005 ? "at the limit of 1" : "above 1"],
     ],
   }),

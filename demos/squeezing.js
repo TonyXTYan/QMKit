@@ -234,13 +234,13 @@ const STORIES = {
           : `One result is left: ${Math.round(n / 2 + found)} atoms up and ${Math.round(n / 2 - found)} down, though not which. The state is a ring round the ball, called a Dicke state. It has no arrow to turn, and yet it is among the most sensitive states there are.`,
 };
 const BEST = { twist: "Best that twisting reaches", twoaxis: "Best that two axes reach", turn: "Best on the way", measure: "Where it stops gaining" };
-const clockText = (way, t) => (way === "measure" ? (t > 0 ? `J_z to ±${(1 / t).toFixed(t < 1 ? 1 : 2)}` : "nothing read") : `χt = ${t.toFixed(3)}`);
+const clockText = (way, t) => (way === "measure" ? (t > 0 ? `J_z to ±${(1 / t).toFixed(t < 1 ? 1 : 2)}` : "nothing read") : `$\\chi t = ${t.toFixed(3)}$`);
 const power = (v) => {
   if (v < 1000) return v.toFixed(v < 10 ? 1 : 0);
   const e = Math.floor(Math.log10(v));
   return `${(v / 10 ** e).toFixed(0)} × 10${String(e).replace(/\d/g, (q) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[q])}`;
 };
-const ordering = (s) => (s === 0 ? "0, Wigner" : s === -1 ? "−1, Husimi" : s === 1 ? "1, P" : signed(s, 2));
+const ordering = (s) => (s === 0 ? "0, Wigner" : s === -1 ? "−1, Husimi" : s === 1 ? "1, $P$" : signed(s, 2));
 
 export default define({
   name: "squeezing",
@@ -251,8 +251,8 @@ export default define({
     way: choice("Squeeze by", [["twist", "One twist"], ["twoaxis", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist"),
     reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze", { when: (p) => p.way === "twist" }),
     atoms: range("Atoms", [6, 60, 2], 40, { whole: true }),
-    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to P"]], "wigner"),
-    s: range("From Husimi to P, s", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering }),
+    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to $P$"]], "wigner"),
+    s: range("From Husimi to $P$, $s$", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering }),
     along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
     miss: range("The count of atoms is out by", [0, 10, 0.25], 0, {
       advanced: true, exact: true, text: (v) => (v ? `± ${+v.toFixed(2)}` : "nothing"), note: "The error of the detector, rms, in the number up less the number down. It hides the thinnest ellipses first. The ball still shows the state itself.",
@@ -297,21 +297,21 @@ export default define({
         ...(show === "order"
           ? [
               ["Finest detail, against Wigner's", s === 0 ? "the same" : `${s > 0 ? power(magnified(n, s)) : `1/${power(magnified(n, -s))}`} times`],
-              ...(s > 0 ? [["Tallest place on the ball", `${power(height)} (as bright as the tallest at s = 0)`]] : []),
-              ...(quiet < 0.98 ? [["A plain spot up to about", `s = ${quiet.toFixed(2)}`]] : []),
-              ...(s < asked ? [["Drawn at", `s = ${s.toFixed(2)}, because past it rounding would show`]] : []),
+              ...(s > 0 ? [["Tallest place on the ball", `${power(height)} (as bright as the tallest at $s = 0$)`]] : []),
+              ...(quiet < 0.98 ? [["A plain spot up to about", `$s = ${quiet.toFixed(2)}$`]] : []),
+              ...(s < asked ? [["Drawn at", `$s = ${s.toFixed(2)}$, because past it rounding would show`]] : []),
             ]
           : []),
       ],
     };
   },
   notes: [
-    ["The model", "Atoms of spin one half that only act together. One twist is H = ħχJ_z², which interactions between atoms do in a condensate, and light in a cavity does for cold atoms. Two twists at right angles are H = ħχ(J_yJ_z + J_zJ_y). Kitagawa and Ueda worked out both in 1993 (Physical Review A 47, 5138). Twist and turn is H = ħχJ_z² + ħΩJ_x with nχ/Ω = 2, the ratio that Sorelli and others found to be the fastest (Physical Review A 99, 022329, 2019). Nothing is lost here, and the state is exact at every moment."],
-    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: ξ² = n·(ΔJ)²/⟨J⟩², after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error √(ξ²/n). For many atoms the best that one twist can do falls as n to the power −2/3, and with two twists as 1/n, which is as fast as quantum mechanics allows."],
-    ["Measuring", "The quiet direction is now J_z itself, whichever result came out, and the arrow counts by its length along the equator: ξ² = n·(ΔJ_z)²/⟨J_x⟩². Each run is one random record and the state that goes with it; averaged over all records nothing would be squeezed. At first the variance is 1/(1 + κ²) of what it was, with κ² = (n/4)/error². The light is taken to be perfect. Then ξ² comes down to about e/n, once the reading is good to half of what one atom's flip changes (Thomsen, Mancini and Wiseman, Physical Review A 65, 061801, 2002). After that the noise and the arrow vanish together and ξ² stays at a few over n, so no number is given once the arrow is shorter than a hundredth. In a laboratory, scattered light stops the gain much sooner."],
-    ["The cleverest measurement", "The quantum Fisher information says how well an angle could be read if any measurement were allowed. For a pure state it is four times the largest variance that a direction has, so a state can lose its squeezing and still be good for more. A cat of n atoms, or a ring, is worth n² or about n²/2 independent ones."],
+    ["The model", "Atoms of spin one half that only act together. One twist is $H = \\hbar\\chi J_z^2$, which interactions between atoms do in a condensate, and light in a cavity does for cold atoms. Two twists at right angles are $H = \\hbar\\chi(J_yJ_z + J_zJ_y)$. Kitagawa and Ueda worked out both in 1993 (Physical Review A 47, 5138). Twist and turn is $H = \\hbar\\chi J_z^2 + \\hbar\\Omega J_x$ with $n\\chi/\\Omega = 2$, the ratio that Sorelli and others found to be the fastest (Physical Review A 99, 022329, 2019). Nothing is lost here, and the state is exact at every moment."],
+    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: $\\xi^2 = n\\cdot(\\Delta J)^2/\\langle J\\rangle^2$, after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error $\\sqrt{\\xi^2/n}$. For many atoms the best that one twist can do falls as $n$ to the power −2/3, and with two twists as $1/n$, which is as fast as quantum mechanics allows."],
+    ["Measuring", "The quiet direction is now J_z itself, whichever result came out, and the arrow counts by its length along the equator: $\\xi^2 = n\\cdot(\\Delta J_z)^2/\\langle J_x\\rangle^2$. Each run is one random record and the state that goes with it; averaged over all records nothing would be squeezed. At first the variance is $1/(1 + \\kappa^2)$ of what it was, with $\\kappa^2 = (n/4)/\\mathrm{error}^2$. The light is taken to be perfect. Then $\\xi^2$ comes down to about $e/n$, once the reading is good to half of what one atom's flip changes (Thomsen, Mancini and Wiseman, Physical Review A 65, 061801, 2002). After that the noise and the arrow vanish together and $\\xi^2$ stays at a few over $n$, so no number is given once the arrow is shorter than a hundredth. In a laboratory, scattered light stops the gain much sooner."],
+    ["The cleverest measurement", "The quantum Fisher information says how well an angle could be read if any measurement were allowed. For a pure state it is four times the largest variance that a direction has, so a state can lose its squeezing and still be good for more. A cat of $n$ atoms, or a ring, is worth $n^2$ or about $n^2/2$ independent ones."],
     ["The ball", "The Wigner function of a spin: averaged over the rings round any axis, it gives the chances along that axis. Its colour is that of its sign, one hue above zero and the opposite one below. The Husimi function is the chance to find every atom pointing the same given way. It is never negative, and so it hides the interference."],
-    ["From Husimi to P", "Both are members of one family with a number s: −1 is Husimi, 0 is Wigner, and 1 is the P function of Glauber and Sudarshan, which writes the state as a mixture of sharp arrows with weights that may be negative. Raising s sharpens the picture. A spot whose quiet variance is v, against independent atoms, sharpens to a line near s = v. Past that there is no smooth picture. For light the function stops existing there. For n atoms it still exists, because their state has no detail finer than n waves round the ball, but it is made of that finest detail: stripes all over, thousands to trillions high. That is a true picture of the state, and one that no experiment could draw, since any error in the state is magnified as much. Finer detail than n waves is no part of the state, and is left at zero."],
+    ["From Husimi to $P$", "Both are members of one family with a number $s$: −1 is Husimi, 0 is Wigner, and 1 is the $P$ function of Glauber and Sudarshan, which writes the state as a mixture of sharp arrows with weights that may be negative. Raising $s$ sharpens the picture. A spot whose quiet variance is $v$, against independent atoms, sharpens to a line near $s = v$. Past that there is no smooth picture. For light the function stops existing there. For $n$ atoms it still exists, because their state has no detail finer than $n$ waves round the ball, but it is made of that finest detail: stripes all over, thousands to trillions high. That is a true picture of the state, and one that no experiment could draw, since any error in the state is magnified as much. Finer detail than $n$ waves is no part of the state, and is left at zero."],
     ["The bars", "How likely each result is when the atoms are measured along the dashed line on the ball. The outline is what independent atoms would give."],
   ],
 });

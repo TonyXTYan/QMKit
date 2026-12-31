@@ -350,7 +350,7 @@ export default define({
     };
   },
   notes: [
-    ["What is computed", "The wave between the pegs, exactly: two amplitudes for each peg, for a ball coming from either side. A peg lets a wave straight on with amplitude 1/√2 and turns it back with i/√2, unless you change the share that goes straight on. This is called a quantum walk, and labs have built it with light and with atoms."],
+    ["What is computed", "The wave between the pegs, exactly: two amplitudes for each peg, for a ball coming from either side. A peg lets a wave straight on with amplitude $1/\\sqrt{2}$ and turns it back with $i/\\sqrt{2}$, unless you change the share that goes straight on. This is called a quantum walk, and labs have built it with light and with atoms."],
     ["Watching", "At each row, with the chance you set, something records which way the ball went. The code works that out for all balls at once with a density matrix, so nothing about it is a rough average. Whether anybody reads the record makes no difference."],
     ["Colour", "Colour is the phase of the part of the wave that has never been recorded on its way. The rest is grey. The beams are drawn with a width and a wavelength that suit the eye. Only their strength and phase at each peg are computed."],
     ["Spread", "The bell curve spreads as the square root of the number of rows. The quantum walk spreads in step with the number itself, so with more rows it gets ever further ahead."],

@@ -297,12 +297,12 @@ export default define({
     steer: choice("Steer by", [["off", "Nothing"], ["tilt", "Tilting the trap"], ["both", "Tilting and squeezing"]], "both"),
     light: range("Light from the camera", [0.0003, 1, 0.0001], 0.01, { log: true, text: (v) => `heats by ${quanta(v)} quanta a turn` }),
     efficiency: range("Light that reaches the camera", [2, 100, 1], 60, { text: (v) => `${Math.round(v)}%` }),
-    gain: range("How hard it is steered", [0.05, 1.5, 0.05], 0.35, { text: (v) => `${v.toFixed(2)} ω`, off: (p) => p.steer === "off" }),
+    gain: range("How hard it is steered", [0.05, 1.5, 0.05], 0.35, { text: (v) => `$${v.toFixed(2)}\\,\\omega$`, off: (p) => p.steer === "off" }),
     show: choice("Show", [["all", "Wave, camera and estimate"], ["wave", "The wave alone"]], "all"),
     slosh: range("How far off the middle it starts", [0, 4, 0.1], 2.8, { advanced: true, text: (v) => `${v.toFixed(1)} x₀` }),
     breath: range("How swollen it starts", [-40, 40, 5], -25, { advanced: true, text: (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}%` }),
     atoms: range("Atoms", [200, 100000, 100], 2000, { advanced: true, whole: true, log: true, text: count, note: "More atoms make a clearer picture for the same light on each." }),
-    push: range("How hard the atoms push each other, gN", [0, 80, 2], 40, { advanced: true, text: (v) => `${v} ħω·x₀` }),
+    push: range("How hard the atoms push each other, $gN$", [0, 80, 2], 40, { advanced: true, text: (v) => `$${v}\\,\\hbar\\omega\\cdot x_0$` }),
     blur: range("The finest detail in the light", [0.25, 0.8, 0.05], 0.35, { advanced: true, text: (v) => `${v.toFixed(2)} x₀`, note: "Finer pictures kick each atom harder." }),
     shake: range("The trap shakes", [0, 0.3, 0.01], 0.05, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "no") }),
     wait: range("Turns before the steering starts", [0, 10, 1], 3, { advanced: true, whole: true, when: (p) => p.steer !== "off" }),
@@ -348,25 +348,25 @@ export default define({
     const { over, slosh, breath, ripples, guess, X, steering, grain, known } = frame;
     return {
       story: story(frame, params),
-      figure: [quanta(over), "ħω above rest, for each atom"],
+      figure: [quanta(over), "$\\hbar\\omega$ above rest, for each atom"],
       key: "Energy above rest over time, in layers. Strongest: the slosh. Middle: the breathing. Faintest: ripples, which this loop does not steer.",
       rows: [
-        ["In the slosh", `${quanta(slosh)} ħω`],
-        ["In the breathing", `${quanta(breath)} ħω`],
-        ["In ripples", `${quanta(ripples)} ħω`],
+        ["In the slosh", `$${quanta(slosh)}\\,\\hbar\\omega$`],
+        ["In the breathing", `$${quanta(breath)}\\,\\hbar\\omega$`],
+        ["In ripples", `$${quanta(ripples)}\\,\\hbar\\omega$`],
         ["Where the middle of it is", `${X < 0 ? "−" : ""}${Math.abs(X).toFixed(2)} x₀`],
         ["Where the loop thinks it is", `${guess.X < 0 ? "−" : ""}${Math.abs(guess.X).toFixed(2)} ± ${known.toFixed(2)} x₀`],
         ["The camera's noise in one pixel", `${Math.round(100 * grain)}% of the peak`],
-        ["The trap now", steering ? `tilted by ${Math.abs(frame.tilt).toFixed(2)} ħω/x₀, ${frame.squeeze < 0 ? "loosened" : "squeezed"} by ${Math.round(100 * Math.abs(frame.squeeze))}%` : "left alone"],
+        ["The trap now", steering ? `tilted by $${Math.abs(frame.tilt).toFixed(2)}\\,\\hbar\\omega/x_0$, ${frame.squeeze < 0 ? "loosened" : "squeezed"} by ${Math.round(100 * Math.abs(frame.squeeze))}%` : "left alone"],
       ],
     };
   },
   notes: [
-    ["The model", "A condensate along a narrow trap, by the Gross–Pitaevskii equation: iħ∂ψ/∂t = (−ħ²∂²/2m + mω²x²/2 + gN|ψ|²)ψ, with the tilt and the squeeze of the trap added. The camera sees the density, blurred, with white noise of density 1/(4ηκ) in space and time. Light of that strength must also give the atoms a random phase that changes from place to place, with the density κ of its own, or the pair would beat the uncertainty principle. Heating is what one atom takes from those kicks."],
+    ["The model", "A condensate along a narrow trap, by the Gross–Pitaevskii equation: $i\\hbar\\partial\\psi/\\partial t = (-\\hbar^2\\partial^2/2m + m\\omega^2x^2/2 + gN|\\psi|^2)\\psi$, with the tilt and the squeeze of the trap added. The camera sees the density, blurred, with white noise of density $1/(4\\eta\\kappa)$ in space and time. Light of that strength must also give the atoms a random phase that changes from place to place, with the density κ of its own, or the pair would beat the uncertainty principle. Heating is what one atom takes from those kicks."],
     ["What is not in it", "This is one wave with noise put in by hand, so it cannot show atoms leaving the condensate, nor correlations between them. Szigeti, Hush, Carvalho and Hope found that such simple pictures get the heating by the measurement wrong in detail, and that a full many-mode treatment is needed (Physical Review A 80, 013614, 2009, and Hush and others, New Journal of Physics 15, 113060, 2013). Take it as a picture of the idea and not of an experiment."],
-    ["The loop", "It never sees ψ. From each picture it takes two numbers: how far the cloud lies from where it was expected, and how much it has swollen. Each goes to the estimator for a watched oscillator that Feedback cooling uses, with the mass of all the atoms, and at ω for the slosh and close to √3 ω for the breathing. The tilt and the squeeze follow from those estimates. It has no delay."],
+    ["The loop", "It never sees ψ. From each picture it takes two numbers: how far the cloud lies from where it was expected, and how much it has swollen. Each goes to the estimator for a watched oscillator that Feedback cooling uses, with the mass of all the atoms, and at ω for the slosh and close to $\\sqrt{3}$ ω for the breathing. The tilt and the squeeze follow from those estimates. It has no delay."],
     ["The best light", "With little light the pictures are nearly all noise and the loop acts late and clumsily. With much light it knows everything about the slosh, and the kicks fill the cloud with ripples that it does not look for. More atoms move the best light down, since each picture then has more signal for the same kick to each atom."],
-    ["How it is worked out", `${STEPS} pictures to a turn of the trap, ${FINER} steps of the wave to a picture, ${N} points over ${2 * HALF} x₀ with x₀ = √(ħ/mω), and ${PIXELS} pixels. The dots in front are the last picture alone. Height is the density. Dots along the river are where the loop thought the middle was. The colour leaves out most of the phase that the whole condensate goes through together, so that a calm one has ${STRIPES} stripes to a turn.`],
+    ["How it is worked out", `${STEPS} pictures to a turn of the trap, ${FINER} steps of the wave to a picture, ${N} points over ${2 * HALF} x₀ with $x_0 = \\sqrt{\\hbar/m\\omega}$, and ${PIXELS} pixels. The dots in front are the last picture alone. Height is the density. Dots along the river are where the loop thought the middle was. The colour leaves out most of the phase that the whole condensate goes through together, so that a calm one has ${STRIPES} stripes to a turn.`],
   ],
 });
 
