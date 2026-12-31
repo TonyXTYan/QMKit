@@ -16,6 +16,7 @@ import { frames, parse, run, settle } from "../js/page.mjs";
 import { demos, find } from "../../demos/all.js";
 import { component } from "../../demos/texcast.js";
 import { settle as settled } from "../../demos/kit/define.js";
+import { turnTo, wheel } from "../../demos/kit/colour.js";
 import { OWN, PARTS, read } from "../../demos/kit/given.js";
 import { embed } from "../../tools/pages.mjs";
 import { LIST, list } from "../../tools/docs/settings.mjs";
@@ -99,7 +100,7 @@ test("an address sets the demo up, and says what shows around it", async () => {
   still.view.destroy();
   for (const [search, n] of [["?play=off", 1], ["?buttons=off", 0], ["?buttons=on", 2]]) {
     const { view, body } = await open("carpet", search);
-    assert.equal(body.querySelectorAll("button").length, n, `the carpet, which has none on its picture, with ${search}`);
+    assert.equal(body.querySelector("main").querySelectorAll("button").length, n, `the carpet, which has none on its picture, with ${search}`);
     view.destroy();
   }
   assert.equal(read(find("bell"), "?picture=stage;seed=3;quality=80").options.seed, 3, "a ; does as well as an &");
@@ -143,6 +144,73 @@ test("nothing in an address stops a demo: what it does not know is passed over, 
   assert.ok(said.every((text) => text.startsWith("QMKit, tunnelling: ")));
   view.destroy();
   for (const search of ["?__proto__=1", "?constructor=1", "?time=-5", "?time=Infinity", "?picture=toString"]) (await open("bell", search)).view.destroy();
+});
+
+test("a reader can switch colours, contrast, animation and units under the picture", async () => {
+  const names = (body) => body.querySelectorAll(".switches legend").map((e) => e.textContent);
+  const press = (body, words, at) => {
+    const set = body.querySelectorAll(".switches fieldset").find((e) => e.querySelector("legend").textContent === words);
+    const input = set.querySelectorAll("input")[at];
+    for (const it of set.querySelectorAll("input")) it.checked = it === input;
+    input.fire("input");
+  };
+  const { view, body } = await open("tunnelling");
+  const [button, menu] = [body.querySelector("footer .look"), body.querySelector(".switches")];
+  assert.ok(!button.hidden && menu.hidden);
+  button.click();
+  assert.ok(!menu.hidden && button.attributes["aria-expanded"] === "true");
+  assert.deepEqual(names(body), ["Colours", "Contrast", "Animation", "Phase", "Units"]);
+  assert.deepEqual(menu.querySelectorAll("input").filter((it) => it.checked).map((it) => it.value ?? "").slice(0, 4), ["dark", "usual", "on", "usual"], "as the address had it");
+  press(body, "Colours", 1);
+  assert.deepEqual([view.theme.name, body.dataset.theme], ["light", "light"]);
+  press(body, "Contrast", 2);
+  assert.deepEqual([view.theme.name, body.dataset.theme], ["light-contrast", "light-contrast"]);
+  press(body, "Animation", 1);
+  assert.equal(view.playing, false);
+  view.play();
+  assert.equal(menu.querySelectorAll("input").find((it) => it.name === "switches-Animation" && it.checked).value, "on", "Play on the picture is the same switch");
+  press(body, "Units", 2);
+  assert.equal(view.units.system, "si");
+  press(body, "Phase", 1);
+  assert.equal(wheel(), "safe");
+  turnTo("usual");
+  body.fire("keydown", { key: "Escape" });
+  assert.ok(menu.hidden && document.activeElement === button);
+  button.click();
+  body.querySelector("main").fire("pointerdown");
+  assert.ok(menu.hidden, "a press on the picture closes it");
+  view.destroy();
+  assert.equal(body.querySelector(".switches"), null);
+
+  // [address, whether the circle is there, the link, the line under the picture]
+  for (const [search, circle, link, line] of [["?switches=off", false, true, true], ["?link=off", false, false, false], ["?link=off&switches=on", true, false, true]]) {
+    const it = await open("bell", search);
+    const foot = it.body.querySelector("footer");
+    assert.deepEqual([!foot.querySelector(".look").hidden, Boolean(it.body.querySelector(".switches")), !foot.querySelector("a").hidden, !foot.hidden], [circle, circle, link, line], search);
+    it.view.destroy();
+  }
+  const formed = await open("tunnelling", "?controls=on");
+  assert.ok(!names(formed.body).includes("Units"), "the rows for units are among the settings already");
+  formed.view.destroy();
+});
+
+test("a frame can go by what the reader's device asks for", async () => {
+  const usual = globalThis.matchMedia;
+  const told = [];
+  let asks = ["light"];
+  const media = (query) => ({ matches: asks.some((it) => query.includes(it)), addEventListener: (_, f) => told.push(f) });
+  try {
+    globalThis.matchMedia = media;
+    const { view, said } = await open("bell", "?theme=device");
+    assert.deepEqual([said, view.theme.name], [[], "light"]);
+    asks = ["contrast"];
+    for (const f of told) f();
+    assert.equal(view.theme.name, "dark-contrast", "and follows it when that changes");
+    view.destroy();
+    assert.equal((await open("bell", "?theme=light")).view.theme.name, "light", "an address that names a style has it on every device");
+  } finally {
+    globalThis.matchMedia = usual;
+  }
 });
 
 test("where a setting has a name that every demo can be told, as play in bowling, both work", async () => {

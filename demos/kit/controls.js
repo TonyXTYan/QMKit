@@ -290,7 +290,7 @@ function calculation(view, form, name, change) {
 }
 
 /** The units that a demo's numbers are shown in, as a row of buttons, and what a 1 of the demo stands for in them. */
-function measured(view, form, name) {
+export function measured(view, form, name) {
   const { units } = view.demo;
   const set = make("fieldset", "choice", form);
   make("legend", "", set, "Units");
@@ -320,7 +320,7 @@ function measured(view, form, name) {
 }
 
 /** One convention that numbers of a demo are in, as a list: conventions.js. */
-function convention(view, form, name) {
+export function convention(view, form, name) {
   const { words, options } = CONVENTIONS[name];
   const row = make("label", "field pick", form);
   make("span", "", row, words);

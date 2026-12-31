@@ -99,6 +99,8 @@ ${offline(home)}
 </html>
 `;
 
+// The circle of a frame, which demos/kit/switches.js shows and gives its menu.
+const circle = button.replace("<button ", "<button hidden ").replaceAll("View: colours, contrast and style", "View: colours, contrast and animation");
 /** A demo by itself, for a frame on another page: docs/embed.md. demos/embed.js starts it as the address says. `at` is the way to the
  *  demos. It asks nothing of any other site, and search engines pass over it, because the demo's own page says the same and more. */
 export const embed = (demo, at) => `<!DOCTYPE html>
@@ -115,7 +117,7 @@ ${asked}
 <body class="embed" data-demo="${demo.name}">
 ${failed(demo.title)}
 <main></main>
-<footer><a href="${at}${demo.name}/" target="_blank" rel="noopener">${safe(demo.title)}, in QMKit</a></footer>
+<footer><a href="${at}${demo.name}/" target="_blank" rel="noopener">${safe(demo.title)}, in QMKit</a>${circle}</footer>
 <noscript><p>${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
 <script type="module" src="${at}embed.js" ${FAILED}></script>
 </body>
