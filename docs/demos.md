@@ -148,6 +148,22 @@ their own choice stays. A frame without them shows the lab's own.
 
 One prefix serves all lengths of a lab, and one all energies, so that a wall and the wave that comes at it can be compared.
 
+## Numbers and formulas
+
+Whatever a lab says can hold LaTeX between dollar signs: its words, its notes, the names of its settings, and what `tell()` gives. `demos/kit/tex.js` turns that into MathML, on the page and
+when the site is built, so no other script is needed:
+
+```js
+words: ["Every dot is found at a random place with probability $|\\psi|^2$."],
+notes: [["Method", String.raw`This solves $$i\,\partial_t\psi = -\tfrac12\nabla^2\psi + V\psi$$ in two dimensions.`]],
+```
+
+Two dollar signs on each side give a formula a line of its own. What a lab needs of LaTeX is there: letters, scripts, fractions, roots, brackets that grow, the usual functions and signs. Anything
+else is an error, and `tests/js/tex.test.mjs` finds it before a reader does. Numbers with their units, and symbols that stand by themselves, such as |ψ|² or a₀, need no mark. They are left as they are within a formula that is
+typed without dollar signs, so that none is half set. A list that opens and a label for a screen reader can only have letters, and there `$2d^2/\lambda$` reads 2d²/λ.
+
+The typeface is that of LaTeX itself, in `demos/fonts/`. On a page of your own without the site's styles, formulas are in whichever one its browser has for them.
+
 ## What works a lab out
 
 A lab's physics can be done by QMKit in JavaScript, by QMKit in Rust as WebAssembly, and for some by the graphics card through WebGPU. The

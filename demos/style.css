@@ -1,6 +1,12 @@
 /* The demos' pages. The colours, fonts and other variables are in demos/kit/style.js, and tools/look.mjs puts them in front of this file. */
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Numbers, units and formulas, which demos/kit/tex.js picks out of the words, in LaTeX's own typeface: demos/fonts/README.md. */
+@font-face { font-family: "Physics Kits Math"; src: url("fonts/physics-kits-math.woff2") format("woff2"); font-display: swap; }
+.tex { font-family: var(--tex); font-size: 1.08em; white-space: nowrap; word-spacing: -0.08em; }
+.tex sup { font-size: 0.72em; line-height: 0; vertical-align: 0.5em; }
+math { font-family: var(--tex); font-size: 1.08em; }
+math[display="block"] { display: block math; margin: 0.6em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); overflow-x: clip; }
 canvas { display: block; }
 h1, h2, h3, .figure b { font-family: var(--serif); font-weight: 500; line-height: 1.1; margin: 0; }
@@ -260,7 +266,7 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 .slide input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); border: 0; }
 .slide[hidden], .choice[hidden] { display: none; }
 .slide .exact { display: flex; align-items: center; gap: 6px; }
-.slide .exact input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); -webkit-appearance: none; appearance: textfield; cursor: text; }
+.slide .exact input { width: 5.6em; height: 32px; padding: 0 8px; font: 1.08em var(--tex); text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); -webkit-appearance: none; appearance: textfield; cursor: text; }
 .slide .exact input::-webkit-inner-spin-button { display: none; }
 .slide .exact span { min-width: 2.4em; }
 .off { opacity: 0.35; }
@@ -275,7 +281,7 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 .stay label { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
 .stay input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
 .exact { display: flex; align-items: center; gap: 6px; }
-.stay .exact input, .field input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); -webkit-appearance: none; appearance: textfield; }
+.stay .exact input, .field input { width: 5.6em; height: 32px; padding: 0 8px; font: 1.08em var(--tex); text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); -webkit-appearance: none; appearance: textfield; }
 .stay .exact input::-webkit-inner-spin-button, .field input::-webkit-inner-spin-button { display: none; }
 small { display: block; font-size: 14px; line-height: 1.45; color: var(--soft); }
 small:empty, small[hidden] { display: none; }

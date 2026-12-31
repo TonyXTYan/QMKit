@@ -8,9 +8,9 @@ import { ANY } from "./parts/units.js";
 import { Pass, TUNNEL, Tunnelling, electron } from "./parts/sim.js";
 
 const { energy, time } = electron(1);
-export const UNITS = ["Units", `ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is ${energy.toFixed(4)} eV and one unit of time is ${time.toFixed(2)} fs.`];
-export const METHOD = ["Method", "This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points, or up to a million where a graphics card does it. Waves that reach the edge are absorbed and still counted."];
-export const HEIGHT = ["Height and brightness", "Both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart."];
+export const UNITS = ["Units", `$\\hbar$ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is ${energy.toFixed(4)} eV and one unit of time is ${time.toFixed(2)} fs.`];
+export const METHOD = ["Method", String.raw`This solves the time-dependent Schrödinger equation in two dimensions, $$i\,\partial_t\psi = -\tfrac12\nabla^2\psi + V\psi,$$ by split-step Fourier evolution on about 65,000 points, or up to a million where a graphics card does it. Waves that reach the edge are absorbed and still counted.`];
+export const HEIGHT = ["Height and brightness", "Both follow $|\\psi|$, not $|\\psi|^2$, so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart."];
 
 /** The corners of a box, for what must fit in a picture. */
 export const box = (x0, x1, y0, y1, h0, h1 = h0) => [y0, y1].flatMap((y) => [[x0, y, 0], [x0, y, h0], [x1, y, 0], [x1, y, h1]]);
@@ -94,5 +94,5 @@ export default define({
     };
   },
   words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
-  notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
+  notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", String.raw`It averages the exact transmission of a straight wall over the packet's spread of momentum. For one energy $E$ towards a wall of height $V > E$ and thickness $a$ that is $$T = \left(1 + \frac{V^2\sinh^2\kappa a}{4E(V - E)}\right)^{-1}, \quad \kappa = \sqrt{2(V - E)}.$$ The simulation agrees to about half a percentage point.`]],
 });

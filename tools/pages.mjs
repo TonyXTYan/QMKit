@@ -14,6 +14,7 @@ import { demos } from "../demos/all.js";
 import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
 import { DEFAULT } from "../demos/kit/style.js";
+import { html, plain } from "../demos/kit/tex.js";
 import { scenes } from "../xr/all.js";
 import { ahead } from "./ahead.mjs";
 import { labels } from "./courses.mjs";
@@ -33,7 +34,7 @@ export const PAGES = [{ name: "gpu", title: "CPU and GPU benchmark", kind: "util
 const thumbs = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The sentence under a demo's picture in the grid: its own `line`, or how it begins to explain itself. */
-export const lineOf = (demo) => demo.line || /^.*?[.?!](?=\s|$)/.exec(demo.words.find((w) => w !== STORY) ?? "")?.[0] || demo.title;
+export const lineOf = (demo) => plain(demo.line || /^.*?[.?!](?=\s|$)/.exec(demo.words.find((w) => w !== STORY) ?? "")?.[0] || demo.title);
 /** What a page says if its demo does not come or does not start, hidden until then: main.js shows it, and so does `FAILED` on the tag of a
  *  script, because main.js itself may be what is missing. */
 export const failed = (title) => `<p class="use failed" role="alert" hidden>${safe(title)} did not load. Reload the page to try again.</p>`;
@@ -81,7 +82,7 @@ ${readMore(reading(demo, docs))}
 ${demo.notes.length ? `<section class="notes">
 <h2>What is computed, and what is drawn</h2>
 ${demo.model ? `<p>One of the <a href="${home}#${demo.kind}">research labs</a>. ${safe(demo.model)}</p>\n` : ""}<div class="columns">
-${demo.notes.map(([title, text, more]) => `<div><h3>${safe(title)}</h3><p>${safe(text)}${docs && more ? ` <a href="${docs}${more}">More in the documentation</a>` : ""}</p></div>`).join("\n")}
+${demo.notes.map(([title, text, more]) => `<div><h3>${safe(title)}</h3><p>${html(text)}${docs && more ? ` <a href="${docs}${more}">More in the documentation</a>` : ""}</p></div>`).join("\n")}
 </div>
 </section>
 ` : ""}</main>

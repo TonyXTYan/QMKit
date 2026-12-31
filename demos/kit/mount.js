@@ -10,6 +10,7 @@ import { CHOICES, LEVELS, Load, Pace, START, drawn } from "./quality.js";
 import { stepOf } from "./run.js";
 import { device, wake } from "./sound.js";
 import { DEFAULT, PLAIN, SERIF, themeOf } from "./style.js";
+import { plain, write } from "./tex.js";
 import { Units } from "./units.js";
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
@@ -386,7 +387,7 @@ export class View {
       this.main.box.style.flex = "1 1 0";
       const was = element.style.cssText;
       Object.assign(element.style, { display: "flex", flexDirection: "column" });
-      for (const type of ["frame", "units"]) this.on(type, () => p.textContent !== this.caption && (p.textContent = this.caption));
+      for (const type of ["frame", "units"]) this.on(type, () => write(p, this.story));
       this.#gone.signal.addEventListener("abort", () => (p.remove(), (element.style.cssText = was)));
     }
     // A browser lets nothing sound before a press, so until then it only waits for one.
@@ -668,6 +669,10 @@ export class View {
   }
   /** One or two sentences on what is going on. */
   get caption() {
+    return plain(this.story);
+  }
+  /** The same as the lab has it, with LaTeX between dollar signs where it has formulas. */
+  get story() {
     return (this.shown && this.demo.tell(this.shown.frame, this.shown.params, this.#units.say).story) || this.demo.title;
   }
   /** What shows now as SVG text, at any size and on either theme. */

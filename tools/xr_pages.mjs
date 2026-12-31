@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { scenes } from "../xr/all.js";
 import { ahead } from "./ahead.mjs";
 import { fresh } from "./fresh.mjs";
+import { html } from "../demos/kit/tex.js";
 import { button, dressed, fonts, sheet } from "./look.mjs";
 import { FAILED, failed } from "./pages.mjs";
 
@@ -42,7 +43,7 @@ ${failed(scene.title)}
 <section class="notes">
 <h2>What is computed, and what is drawn</h2>
 <div class="columns">
-${scene.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)}</p></div>`).join("\n")}
+${scene.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${html(text)}</p></div>`).join("\n")}
 </div>
 </section>
 </main>

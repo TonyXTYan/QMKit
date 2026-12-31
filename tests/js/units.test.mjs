@@ -46,7 +46,7 @@ test("a number keeps one unit along its slider, tells one step from the next, an
   assert.equal(written(999.999, suited(metre, 1000)), "1.00 µm");
   assert.equal(written(0, suited(metre, 0)), "0 m");
   assert.equal(written(2, suited({ by: 1.6e-31, unit: "J", prefixes: true }, 10), 0.5), "0.32 × 10⁻³⁰ J", "nobody knows the prefixes that far down");
-  assert.equal(written(6, suited({ by: 18897.26, unit: "a₀" }, 10), 0.25), "113,384 a₀");
+  assert.equal(written(6, suited({ by: 18897.26, unit: "$a_0$" }, 10), 0.25), "113,384 $a_0$");
   for (const [by, step, most] of [[0.0762, 0.1, 9], [18.897, 0.25, 10], [121.18, 0.05, 3], [2.5e-14, 0.1, 9]]) {
     const unit = suited({ by, unit: "x" }, most), seen = new Set();
     let n = 0;
@@ -80,8 +80,8 @@ test("every lab with units says each value in each of them, and its own words st
   }
   const { params } = find("tunnelling");
   const text = (name, system, scale, v = params[name].value) => new Units(find("tunnelling"), { system, scale }).text(params[name], v, {});
-  assert.deepEqual([text("energy", "usual"), text("energy", "si"), text("energy", "atomic"), text("energy")], ["0.3429 eV", "54.9 zJ", "0.01260 E_h", "4.5"]);
-  assert.deepEqual([text("energy", "usual", "helium"), text("energy", "usual", "rubidium"), text("height", "usual", "rubidium")], ["0.545 µK × k_B", "25.12 nK × k_B", "33.5 nK × k_B"]); // docs/units.md has 33.49
+  assert.deepEqual([text("energy", "usual"), text("energy", "si"), text("energy", "atomic"), text("energy")], ["0.3429 eV", "54.9 zJ", "0.01260 $E_\\mathrm{h}$", "4.5"]);
+  assert.deepEqual([text("energy", "usual", "helium"), text("energy", "usual", "rubidium"), text("height", "usual", "rubidium")], ["0.545 µK $\\times\\,k_\\mathrm{B}$", "25.12 nK $\\times\\,k_\\mathrm{B}$", "33.5 nK $\\times\\,k_\\mathrm{B}$"]); // docs/units.md has 33.49
   assert.deepEqual([text("edge", "si", "helium", 0), text("angle", "si")], ["none", "0°"]);
 });
 

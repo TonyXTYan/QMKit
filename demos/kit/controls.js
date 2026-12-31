@@ -1,16 +1,17 @@
 // A demo's settings as a form, and the small things that it shares with the rest of a panel.
 
 import { chosen, holds } from "./define.js";
+import { plain, write } from "./tex.js";
 
 export const make = (tag, name, parent, text) => {
   const e = document.createElement(tag);
   if (name) e.className = name;
-  if (text !== undefined) e.textContent = text;
+  if (text !== undefined) put(e, tag === "option" ? plain(text) : text); // a list that opens can only have letters
   parent?.append(e);
   return e;
 };
-/** Sets a text only where it changed, so that a selection in it survives. */
-export const put = (e, text) => e.textContent !== text && (e.textContent = text);
+/** Sets a text where it changed, with its numbers and formulas as tex.js sets them. */
+export const put = write;
 /** Whether somebody is typing in a field, which then keeps what they have so far. It may have been moved to another window. */
 export const typing = (field) => (field.ownerDocument ?? document).activeElement === field;
 
@@ -45,7 +46,7 @@ function listed(pick, all, chapters = {}) {
   all.filter(([value]) => !own.has(value)).forEach((it) => put(pick, it));
   for (const [heading, values] of Object.entries(chapters)) {
     const group = make("optgroup", "", pick);
-    group.label = heading;
+    group.label = plain(heading);
     all.filter(([value]) => values.includes(value)).forEach((it) => put(group, it));
   }
 }
@@ -118,7 +119,7 @@ export function controls(view, parent, { advanced = false } = {}) {
             if (options.length < 2) return [];
             const row = make("div", "", list);
             row.setAttribute("role", "radiogroup");
-            row.setAttribute("aria-label", words);
+            row.setAttribute("aria-label", plain(words));
             make("b", "", row, words);
             return options.map(([value, text]) => {
               const l = make("label", "", row);
@@ -213,12 +214,12 @@ export function controls(view, parent, { advanced = false } = {}) {
       const v = view.params[name];
       put(words, label());
       // The label around them names the first of the two, which is what shows the value, so the slider has to be told its own name.
-      input.setAttribute("aria-label", label());
+      input.setAttribute("aria-label", plain(label()));
       const text = view.units?.text(p, v, view.params) ?? p.text(v, view.params);
-      input.setAttribute("aria-valuetext", text);
+      input.setAttribute("aria-valuetext", plain(text));
       const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
       if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
-      if (output) output.value = text;
+      if (output) put(output, text);
       else if (!typing(field)) field.value = tidy(v);
       if (+input.value !== to(v)) input.value = to(v);
       input.disabled = off();
