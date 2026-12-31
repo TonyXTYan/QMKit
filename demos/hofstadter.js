@@ -6,6 +6,7 @@ import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, polyline, signed } from "./kit/draw.js";
 import { axes } from "./kit/axes.js";
+import { gentle, touching } from "./kit/gentle.js";
 import { canvas } from "./kit/pictures.js";
 import { butterfly, edges, fraction } from "./parts/harper.js";
 import { HOPPING } from "./parts/units.js";
@@ -513,13 +514,18 @@ function pickAt(box, { x, y }) {
   return { flux: flux || 0, gap: y < at.y + at.h / 2 ? "upper" : "lower" };
 }
 const inside = ({ x, y, w, h }, p) => p.x >= x - 4 && p.x <= x + w + 4 && p.y >= y && p.y <= y + h;
+/** Where the flux and the energy in use are on the butterfly. */
+const dotOf = (state) => {
+  const at = wings(layout(state).fly);
+  return { x: at.x + (state.frame.alpha + 0.5) * at.w, y: at.y + (0.5 - state.frame.energy / (2 * HIGH)) * at.h };
+};
 const done = (_, { keep }) => {
   const had = Boolean(keep.cutting || keep.sweeping);
   keep.cutting = null;
   keep.sweeping = false;
   return had;
 };
-const hand = {
+const hand = gentle({
   down(p, state, view) {
     const { lattice, fly } = layout(state);
     const site = siteAt(lattice, p);
@@ -550,7 +556,10 @@ const hand = {
   },
   up: done,
   cancel: done,
-};
+}, {
+  takes: (p, state) => Boolean(siteAt(layout(state).lattice, p)) || inside(wings(layout(state).fly), p),
+  near: (p, state) => touching(p, dotOf(state)),
+});
 
 const fluxWords = (v) => {
   const [p, q] = fraction(v);

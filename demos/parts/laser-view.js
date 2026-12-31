@@ -920,7 +920,6 @@ export function under(state, at) {
 const settle = (v, digits) => +v.toFixed(digits);
 
 export const hand = {
-  scroll: "free",
   cursor: "default",
   down(at, state) {
     const it = under(state, at);

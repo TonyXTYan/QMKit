@@ -3,6 +3,7 @@
 
 import { STORY, choice, define, range } from "./kit/define.js";
 import { inTurn } from "./kit/effects.js";
+import { gentle } from "./kit/gentle.js";
 import { canvas } from "./kit/pictures.js";
 import { ATOMS, balance } from "./parts/mot.js";
 import { ROUNDS, Rounds } from "./parts/mot-rounds.js";
@@ -28,7 +29,12 @@ const start = ({ frame }, view) => {
   view.play();
   return true;
 };
-const hand = {
+/** Whether a slider or the picture of the speeds is under a finger. Elsewhere a stroke sideways turns the trap. */
+const holds = (p, state) => {
+  const at = under(p, state);
+  return Boolean(at?.bar || at?.speeds);
+};
+const hand = gentle({
   down(p, state, view) {
     const at = under(p, state);
     if (!at) return start(state, view);
@@ -60,7 +66,7 @@ const hand = {
     view.set({ [name]: name === "detuning" ? Number((params.detuning + step).toFixed(2)) : Number(valueAt(name, shareOf(name, params[name]) + step).toPrecision(3)) });
     return true;
   },
-};
+}, { takes: (p, state) => state.frame.phase === "over" || (state.frame.show && state.frame.game !== "free") || !holds(p, state) });
 
 /** On the site, under the settings: the most points of each round, kept in this browser. */
 function keeper(view, parent) {

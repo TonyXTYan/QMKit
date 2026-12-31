@@ -122,7 +122,7 @@ export default define({
   }),
   pictures: {
     stage: canvas(draw, {
-      hand, scroll: "free",
+      hand,
       label: "A square of fluid from above. Colour is its phase and brightness its density. Vortices are marked: a full disc turns anticlockwise, a ring clockwise. Beside it, the energy at each length scale, and over time with the number of vortices. Drag on the fluid to push a beam through it, or use the arrow keys, and Escape to let go.",
     }),
     chart: canvas(chart, { label: "What gives energy to the motion at large scales, for each scale: smaller whirls as a line, and beams, walls and loop as a dashed one" }),

@@ -245,7 +245,6 @@ const onward = (angle, steps) => within(STEP * Math.round(angle / STEP + steps))
 
 /** A press on a magnet takes hold of it, and it follows the hand round. Anywhere else, a drag turns the view. */
 const hand = {
-  scroll: "free",
   down(p, { params, keep }) {
     if (!keep.scene) return false;
     const i = magnetAt(keep.scene, p);

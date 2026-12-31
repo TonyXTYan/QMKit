@@ -4,6 +4,7 @@
 import { axes, even, round as upTo } from "./kit/axes.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, layer, polyline, polylines, stamps } from "./kit/draw.js";
+import { gentle } from "./kit/gentle.js";
 import { canvas } from "./kit/pictures.js";
 import { Amplifier, FIELD, TOP, figure, gain, mean, odds, poisson, shoot, spill } from "./parts/amplify.js";
 import { box, cut, label, packet, pane, shape } from "./parts/laser-view.js";
@@ -264,6 +265,11 @@ export function advice(f, p) {
   return `Each photon makes about ${digits(f.whole)}. The dots scatter about the line, because every atom falls by chance.`;
 }
 
+const onStrip = (at, state) => {
+  const { strip: [x, y, w, h] } = layout(state);
+  return at.x >= x && at.x <= x + w && at.y >= y && at.y <= y + h;
+};
+
 export default define({
   name: "laser-amplifier",
   title: "Amplify light",
@@ -298,11 +304,10 @@ export default define({
   readings: (f) => ({ gain: f.whole, expected: f.expects, average: f.seen.average, shots: f.seen.shots, averageRested: f.rested.average, shotsRested: f.rested.shots, lifted: f.lifted, noiseFigure: f.noise }),
   pictures: {
     stage: canvas(draw, {
-      hand: {
+      hand: gentle({
         cursor: "pointer",
         down(at, state, view) {
-          const { strip: [x, y, w, h] } = layout(state);
-          if (at.x < x || at.x > x + w || at.y < y || at.y > y + h) return false;
+          if (!onStrip(at, state)) return false;
           view.act("send");
           return true;
         },
@@ -311,7 +316,7 @@ export default define({
           view.act("send");
           return true;
         },
-      },
+      }, { takes: onStrip }),
       label: "Pumped atoms in a row, with pulses of photons that run through them from the left and grow. Below, how many photons came out against how many went in, and how often each number came out. The Enter key sends a pulse.",
     }),
   },

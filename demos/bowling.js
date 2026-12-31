@@ -5,6 +5,7 @@ import { COLOUR } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { percent, polyline } from "./kit/draw.js";
 import { inTurn } from "./kit/effects.js";
+import { gentle } from "./kit/gentle.js";
 import { canvas, surface } from "./kit/pictures.js";
 import { BODIES, PINS, freshRack, marks, score, topple } from "./parts/pins.js";
 import { count, soft } from "./parts/table.js";
@@ -328,12 +329,12 @@ function aimAt({ stand, speed, spin }, [x, y]) {
   const drift = path({ stand: 0, aim: 0, speed }, side, ahead);
   return Math.round(((atan2(y - drift - stand, ahead) * 180) / PI) * 4) / 4;
 }
-const hand = {
+const onLane = (at) => Boolean(at) && abs(at[1]) <= LANE.half + 0.8 && at[0] >= LANE.start - 6 && at[0] <= LANE.pit;
+const hand = gentle({
   cursor: "pointer",
-  scroll: true,
   down(p, state, view) {
     const at = state.floor(p.x, p.y);
-    if (!at || abs(at[1]) > LANE.half + 0.8 || at[0] < LANE.start - 6 || at[0] > LANE.pit) return false;
+    if (!onLane(at)) return false;
     state.keep.moves = abs(at[0] - LANE.start) < 4 ? "stand" : "aim";
     return this.move(p, state, view);
   },
@@ -354,7 +355,7 @@ const hand = {
     } else return false;
     return true;
   },
-};
+}, { takes: (p, state) => onLane(state.floor(p.x, p.y)) });
 
 /** Marks on the lane along the way the middle of the packet will go. */
 function trail(params) {

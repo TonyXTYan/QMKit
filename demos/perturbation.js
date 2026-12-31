@@ -5,6 +5,7 @@ import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
 import { axes, decades, even, legend } from "./kit/axes.js";
+import { gentle } from "./kit/gentle.js";
 import { canvas } from "./kit/pictures.js";
 import { drawSheet, drawStrip, fitting, stripHeight } from "./parts/perturbed-equations.js";
 import { MOST, Perturbed, WELLS, cells, levelsOf, strongest } from "./parts/perturbed.js";
@@ -429,7 +430,8 @@ const done = (_, { keep }, view) => {
   keep.doing = keep.last = null;
   return Boolean(had);
 };
-const hand = {
+// The bump of a square is held at once: it is what there is to drag. A finger on the change or on the chart may be on its way down the page.
+const hand = gentle({
   down(p, state, view) {
     const doing = under(p, state);
     if (!doing) return false;
@@ -449,7 +451,7 @@ const hand = {
   },
   up: done,
   cancel: done,
-};
+}, { takes: (p, state) => ["draw", "seek"].includes(under(p, state)) });
 
 // --- the lab ----------------------------------------------------------------------------------------------------------------------------
 const is = (...systems) => ({ system }) => systems.includes(system);

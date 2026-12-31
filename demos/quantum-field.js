@@ -192,7 +192,6 @@ export default define({
       forget,
       label: "A flash of light and a ripple on a line of balls on springs, let go together, with their trails under them. With a mass the ripple falls behind, and without one it keeps level. Other views show a sheet of balls that can be poked, one wave beside its ladder of particles, and the jitter of empty space.",
       hand: {
-        scroll: "free",
         down(p, state) {
           if (state.params.show !== "poke" || !state.angle) return false;
           const [x, y] = lookAt(state, SHEET.size, 2.2).under(p.x, p.y);

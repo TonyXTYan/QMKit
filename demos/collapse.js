@@ -4,6 +4,7 @@
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, percent, polyline } from "./kit/draw.js";
 import { axes, decades, power } from "./kit/axes.js";
+import { gentle, touching } from "./kit/gentle.js";
 import { canvas } from "./kit/pictures.js";
 import { LIMITS, PROPOSED, RUBIDIUM, SODIUM, collisions, landing, needed, perRate, radiusOf, ruledOut, seen, weakest } from "./parts/collapse.js";
 
@@ -196,8 +197,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with experimental limits and illustrative estimates. A cross on the map marks the collapse in use. The arrow keys move it.",
-      hand: {
-        scroll: true,
+      hand: gentle({
         down: (at, state, view) => pick(at, state, view),
         move: (at, state, view) => pick(at, state, view, true),
         key: (name, { params: p }, view) => {
@@ -205,7 +205,7 @@ export default define({
           if (!by) return false;
           view.set({ rate: near(p.rate * 10 ** (by[0] / 5)), rc: near(p.rc * 10 ** (by[1] / 10)) });
         },
-      },
+      }, { takes: onMap, near: (at, state) => touching(at, crossOf(state)) }),
     }),
     chart: canvas(chart, { label: "What is left of the fringes against the mass of the particles, by quantum mechanics and with collapse" }),
   },
@@ -271,6 +271,15 @@ const ups = ({ x, y, w, h }) => [
   (v) => x + ((v - MAP.x[0]) / (MAP.x[1] - MAP.x[0])) * w,
   (v) => y + h - ((v - MAP.y[0]) / (MAP.y[1] - MAP.y[0])) * h,
 ];
+function onMap({ x, y }, { w, h, room }) {
+  const { map: m } = plan(w, h, room);
+  return x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h;
+}
+/** Where the collapse in use is on the map. */
+function crossOf({ params: p, w, h, room }) {
+  const [X, Y] = ups(plan(w, h, room).map);
+  return { x: X(log10(p.rc) - 9), y: Y(log10(p.rate)) };
+}
 function pick({ x, y }, { w, h, room }, view, held = false) {
   const { map: m } = plan(w, h, room);
   const [u, v] = [(x - m.x) / m.w, (m.y + m.h - y) / m.h];
