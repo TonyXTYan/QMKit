@@ -63,7 +63,8 @@ ${fonts()}
 export const reading = (demo, docs) => {
   const { to, heading, near } = guideOf(demo.name);
   return {
-    docs: docs && { to: `${docs}${to}`, words: heading, near },
+    docs: docs && { to: `${docs}${to}`, words: heading, near, all: [docs, "All of QMKit's documentation"] },
+    proofs: docs && [`${docs}proofs/`, "What is proved for QMKit, and how it is used"],
     lean: proved(new URL("../lean/QMKitChecks/", import.meta.url), "https://github.com/TonyXTYan/QMKit/blob/main/lean/QMKitChecks/", proofs[demo.name]),
     links: docs ? [[`${docs}settings/#${demo.name}`, "Put this lab in your own page or slides"]] : [],
   };
