@@ -43,7 +43,7 @@ ${failed(scene.title)}
 <section class="notes">
 <h2>What is computed, and what is drawn</h2>
 <div class="columns">
-${scene.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${html(text)}</p></div>`).join("\n")}
+${scene.notes.map(([title, text]) => `<div><h3>${html(title)}</h3><p>${html(text)}</p></div>`).join("\n")}
 </div>
 </section>
 </main>

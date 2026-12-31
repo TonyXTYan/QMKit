@@ -95,6 +95,13 @@ test("every demo's page runs its own demo and no other, with its title, notes an
   }
 });
 
+test("no page of a lab has a formula left between dollar signs, in a heading either", () => {
+  for (const demo of demos) {
+    const [left] = page(demo).replace(/<(script|style)[^]*?<\/\1>/g, "").match(/.{0,40}\$[^${}]{1,80}\$.{0,20}/) ?? [];
+    assert.equal(left, undefined, demo.name);
+  }
+});
+
 test("the page's own script starts the demo that the page names", async () => {
   for (const view of views.values()) view.destroy();
   views.clear();
