@@ -268,6 +268,7 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 .slide input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); border: 0; }
 .slide[hidden], .choice[hidden] { display: none; }
 .slide .exact { display: flex; align-items: center; gap: 6px; }
+.slide .exact[hidden] { display: none; }
 .slide .exact input { width: 5.6em; height: 32px; padding: 0 8px; font: 1.08em var(--tex); text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); -webkit-appearance: none; appearance: textfield; cursor: text; }
 .slide .exact input::-webkit-inner-spin-button { display: none; }
 .slide .exact span { min-width: 2.4em; }
