@@ -153,7 +153,7 @@ class Shown {
       const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
       const took = hand[name](what, state, view);
       if (took !== false) this.dirty = true;
-      return took === "loose" ? took : took !== false;
+      return ["loose", "held"].includes(took) ? took : took !== false;
     };
     const spot = (e) => {
       const r = canvas.getBoundingClientRect();
@@ -167,7 +167,9 @@ class Shown {
       this.finger = e.pointerId;
     });
     on("pointermove", (e) => {
-      if (this.busy ? e.pointerId === this.finger : e.pointerType !== "touch") tell(this.busy ? "move" : "over", spot(e));
+      if (this.busy ? e.pointerId !== this.finger : e.pointerType === "touch") return;
+      const took = tell(this.busy ? "move" : "over", spot(e));
+      if (this.busy && took === "held") this.busy = true; // a loose finger that has turned out to mean the picture
     });
     const end = (name) => (e) => {
       if (!this.busy || e.pointerId !== this.finger) return;

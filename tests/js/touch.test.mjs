@@ -76,6 +76,27 @@ for (const name of ["collapse", "bragg", "superposed-bragg", "hofstadter", "pert
   });
 }
 
+test("a finger that has set out sideways keeps the picture, and does not scroll the page after all", async () => {
+  const { view, did, canvas } = await show(demos.find((it) => it.name === "collapse"));
+  const stopped = () => canvas.fire("touchmove", { cancelable: true }).stopped;
+  const [from] = [...grid(canvas)].filter(([x, y]) => { // and the mark is far from the first of them in the end, at the last
+    did.length = 0;
+    canvas.fire("pointerdown", spot(x, y));
+    const loose = !did.length && !stopped();
+    canvas.fire("pointerup", spot(x, y));
+    return loose && did.length;
+  });
+  canvas.fire("pointerdown", spot(...from));
+  canvas.fire("pointermove", spot(from[0] + 4, from[1]));
+  assert.ok(!stopped());
+  canvas.fire("pointermove", spot(from[0] + 15, from[1] + 2));
+  assert.ok(stopped());
+  canvas.fire("pointermove", spot(from[0] + 15, from[1] + 40));
+  assert.ok(stopped());
+  canvas.fire("pointerup", spot(from[0] + 15, from[1] + 40));
+  assert.ok(!stopped());
+  view.destroy();
+});
 test("a gentle hand holds near its mark at once, waits elsewhere, and is as before for a mouse", () => {
   const heard = [], note = (name) => (p) => (heard.push([name, p?.x]), true);
   const hand = gentle({ down: note("down"), move: note("move"), up: note("up"), cancel: note("cancel") }, { takes: (p) => p.x > 10, near: (p) => p.x > 90 });
@@ -85,7 +106,8 @@ test("a gentle hand holds near its mark at once, waits elsewhere, and is as befo
   assert.deepEqual([go(["down", 50], ["up", 53, 4]), heard], [["loose", true], [["down", 50], ["up", 53]]], "a tap, where it landed");
   assert.deepEqual([go(["down", 50], ["move", 52, 30], ["cancel", 52, 30]), heard], [["loose", true, true], []], "the page's");
   assert.deepEqual([go(["down", 50], ["move", 52, 30], ["up", 52, 30]), heard], [["loose", true, true], []], "and where there is no page to scroll");
-  assert.deepEqual([go(["down", 50], ["move", 55, 0], ["move", 70, 2], ["move", 70, 50], ["cancel", 70, 50]), heard.map(([name]) => name)], [["loose", true, true, true, true], ["down", "move", "move", "cancel"]]);
+  assert.deepEqual([go(["down", 50], ["move", 55, 0], ["move", 70, 2], ["move", 70, 50], ["cancel", 70, 50]), heard.map(([name]) => name)], [["loose", true, "held", true, true], ["down", "move", "move", "cancel"]]);
+  assert.deepEqual([go(["down", 20, 20], ["move", 21, 55], ["move", 60, 56], ["move", 20, 21], ["up", 20, 21]), heard], [["loose", true, true, true, true], []], "down the page and back is no tap, nor a stroke sideways");
 });
 
 test("a tap still presses where a press is all there is to do", async () => {

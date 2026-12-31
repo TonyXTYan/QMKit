@@ -20,7 +20,7 @@ import { Cloud, Fog } from "./volume.js";
  *              `lift` with it when it comes up, or with null once the picture has lost sight of the keys. Then come the state, with
  *              `floor(x, y)` for the place on the floor of a 3D picture and the `angle` it is seen from, and the view, to `act` on or `set`. What they return false for goes on to
  *              turn the view as usual. A finger's up and down strokes scroll the
- *              page, but not one that `down` took hold with, unless `down` returns "loose": a press that may still become a scroll, for which gentle.js has a hand.
+ *              page, but not one that `down` took hold with, unless `down` returns "loose": a press that may still become a scroll, for which gentle.js has a hand. `move` takes hold with such a finger by returning "held".
  *              With `scroll: true` they scroll it whatever `down` took hold of. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
  *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
  *   dense      the most pixels it is drawn with for each point, 2 by default, on the level medium of quality.js. High has half as many again, and the levels below have fewer

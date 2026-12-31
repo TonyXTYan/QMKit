@@ -8912,7 +8912,7 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *              `lift` with it when it comes up, or with null once the picture has lost sight of the keys. Then come the state, with
  *              `floor(x, y)` for the place on the floor of a 3D picture and the `angle` it is seen from, and the view, to `act` on or `set`. What they return false for goes on to
  *              turn the view as usual. A finger's up and down strokes scroll the
- *              page, but not one that `down` took hold with, unless `down` returns "loose": a press that may still become a scroll, for which gentle.js has a hand.
+ *              page, but not one that `down` took hold with, unless `down` returns "loose": a press that may still become a scroll, for which gentle.js has a hand. `move` takes hold with such a finger by returning "held".
  *              With `scroll: true` they scroll it whatever `down` took hold of. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
  *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
  *   dense      the most pixels it is drawn with for each point, 2 by default, on the level medium of quality.js. High has half as many again, and the levels below have fewer
@@ -13925,26 +13925,34 @@ const gentle = (hand, { takes, near = () => false }) => {
   return {
     ...hand,
     down(p, state, view) {
+      if (state.keep) state.keep.finger = null;
       if (!p.touch || near(p, state) || !takes(p, state)) return hand.down(p, state, view);
-      state.keep.finger = p;
+      state.keep.finger = { from: p, scrolls: false };
       return "loose";
     },
     move(p, state, view) {
       const finger = state.keep?.finger;
-      if (finger) {
-        const [x, y] = far(p, finger);
-        if (x < STILL || x <= y) return true;
-        state.keep.finger = null;
-        hand.down(finger, state, view);
+      if (!finger) return hand.move ? hand.move(p, state, view) : false;
+      const [x, y] = far(p, finger.from);
+      if (finger.scrolls || Math.max(x, y) < STILL) return true;
+      // What it means is settled once: a stroke that began up or down stays the page's, wherever it goes from there.
+      const took = x > y && hand.down(finger.from, state, view);
+      if (took === false) {
+        finger.scrolls = true;
+        return true;
       }
-      return hand.move ? hand.move(p, state, view) : false;
+      state.keep.finger = null;
+      hand.move?.(p, state, view);
+      return took === "loose" ? took : "held";
     },
     up(p, state, view) {
       const finger = state.keep?.finger;
-      if (finger) state.keep.finger = null;
-      if (finger && Math.max(...far(p, finger)) >= STILL) return true;
-      if (finger) hand.down(finger, state, view);
-      return hand.up ? hand.up(p, state, view) : Boolean(finger);
+      if (!finger) return hand.up ? hand.up(p, state, view) : false;
+      state.keep.finger = null;
+      if (finger.scrolls || Math.max(...far(p, finger.from)) >= STILL) return true;
+      hand.down(finger.from, state, view);
+      hand.up?.(p, state, view);
+      return true;
     },
     cancel(p, state, view) {
       if (state.keep?.finger) {
@@ -80505,7 +80513,7 @@ class Shown {
       const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
       const took = hand[name](what, state, view);
       if (took !== false) this.dirty = true;
-      return took === "loose" ? took : took !== false;
+      return ["loose", "held"].includes(took) ? took : took !== false;
     };
     const spot = (e) => {
       const r = canvas.getBoundingClientRect();
@@ -80519,7 +80527,9 @@ class Shown {
       this.finger = e.pointerId;
     });
     on("pointermove", (e) => {
-      if (this.busy ? e.pointerId === this.finger : e.pointerType !== "touch") tell(this.busy ? "move" : "over", spot(e));
+      if (this.busy ? e.pointerId !== this.finger : e.pointerType === "touch") return;
+      const took = tell(this.busy ? "move" : "over", spot(e));
+      if (this.busy && took === "held") this.busy = true; // a loose finger that has turned out to mean the picture
     });
     const end = (name) => (e) => {
       if (!this.busy || e.pointerId !== this.finger) return;

@@ -16,26 +16,34 @@ export const gentle = (hand, { takes, near = () => false }) => {
   return {
     ...hand,
     down(p, state, view) {
+      if (state.keep) state.keep.finger = null;
       if (!p.touch || near(p, state) || !takes(p, state)) return hand.down(p, state, view);
-      state.keep.finger = p;
+      state.keep.finger = { from: p, scrolls: false };
       return "loose";
     },
     move(p, state, view) {
       const finger = state.keep?.finger;
-      if (finger) {
-        const [x, y] = far(p, finger);
-        if (x < STILL || x <= y) return true;
-        state.keep.finger = null;
-        hand.down(finger, state, view);
+      if (!finger) return hand.move ? hand.move(p, state, view) : false;
+      const [x, y] = far(p, finger.from);
+      if (finger.scrolls || Math.max(x, y) < STILL) return true;
+      // What it means is settled once: a stroke that began up or down stays the page's, wherever it goes from there.
+      const took = x > y && hand.down(finger.from, state, view);
+      if (took === false) {
+        finger.scrolls = true;
+        return true;
       }
-      return hand.move ? hand.move(p, state, view) : false;
+      state.keep.finger = null;
+      hand.move?.(p, state, view);
+      return took === "loose" ? took : "held";
     },
     up(p, state, view) {
       const finger = state.keep?.finger;
-      if (finger) state.keep.finger = null;
-      if (finger && Math.max(...far(p, finger)) >= STILL) return true;
-      if (finger) hand.down(finger, state, view);
-      return hand.up ? hand.up(p, state, view) : Boolean(finger);
+      if (!finger) return hand.up ? hand.up(p, state, view) : false;
+      state.keep.finger = null;
+      if (finger.scrolls || Math.max(...far(p, finger.from)) >= STILL) return true;
+      hand.down(finger.from, state, view);
+      hand.up?.(p, state, view);
+      return true;
     },
     cancel(p, state, view) {
       if (state.keep?.finger) {
