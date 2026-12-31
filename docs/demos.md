@@ -546,13 +546,13 @@ front of the pages' style sheets.
 Many screens can show more light than the white of a page. On those the beams in [the laser lab](https://tonyxtyan.github.io/QMKit/demo/laser/) are brighter than that, on a dark page, and the menu behind the circle has a row HDR to switch it off. Words and controls never are.
 
 A 2D canvas ends at white. So `demos/kit/glow.js` puts a second canvas over the picture, on WebGPU, which shows the finished picture once more where something glows, up to about four and a half times as bright. A lab asks for it with `glow: true` in
-its picture, and draws what glows a second time on `state.glow`, a 2D context of its own. How opaque that is says how much brighter the picture gets there:
+its picture, and draws what glows a second time on `state.glow`, a 2D context of its own. How opaque that is says how much brighter the picture gets there. For `canvas(glowing, { glow: true })`:
 
 ```js
-const stage = canvas((c, state) => {
+const glowing = (c, state) => {
   beam(c, state);
   if (state.glow) beam(state.glow, state); // null where the screen or the browser can't, on a light page, for a still, or switched off
-}, { glow: true });
+};
 ```
 
 Films, saved pictures and frames in a slide's PDF stay as they are. Only what gives light should glow, or the eye takes it for the most important thing in the picture.
