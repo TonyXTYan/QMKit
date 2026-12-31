@@ -180,6 +180,10 @@ set("document", {
   querySelectorAll: (s) => top.querySelectorAll(s),
   querySelector: (s) => top.querySelector(s),
   get body() { return top.querySelector("body"); },
+  addEventListener(type, f, { signal } = {}) {
+    (heard[type] ??= []).push(f);
+    signal?.addEventListener("abort", () => heard[type].splice(heard[type].indexOf(f), 1));
+  },
 });
 set("devicePixelRatio", 1);
 set("matchMedia", (query) => ({ matches: query.includes("reduced-motion") && process.env.QMKIT_STILL === "1" }));

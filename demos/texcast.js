@@ -30,9 +30,10 @@ export const component = (demo) => ({
   },
   mount(element, values, box) {
     let was = sort(demo, values);
+    // On one level everywhere, since a deck may be filmed frame by frame, and then slow frames say nothing.
     const start = (it) => mount(element, demo, {
       params: it.params, time: it.time, seed: it.seed, theme: it.theme, picture: it.picture, units: box.width * it.points,
-      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, sound: it.own.sound !== undefined && yes(it.own.sound), ...it.angles,
+      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, quality: "medium", sound: it.own.sound !== undefined && yes(it.own.sound), ...it.angles,
     });
     let view = start(was);
     return {
