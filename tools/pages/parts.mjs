@@ -181,7 +181,7 @@ export const viewScript = () => script("view.js");
 /**
  * For the head of every page, before its style sheets. A page is dark or light as the device says, or as the visitor chose on any page of any kit, with the usual contrast or more, and Modern or Academic. The button `look`
  * opens a menu with all three, which view.js has. All of it stands before anything is drawn, so that no page flashes. `keys` are the names that the colours are kept under, "system" for the
- * device's, and the first one counts. Pictures hear of a change by the events qmkit-theme, physics-kits-contrast and physics-kits-look.
+ * device's, and the first one counts. Pictures hear of a change by the events qmkit-theme, physics-kits-contrast, physics-kits-wheel and physics-kits-look.
  */
 export const dressed = (...keys) => `<meta name="theme-color" content="#000000">
 <style>
@@ -225,6 +225,13 @@ ${bare("academic.css")}
     const now = root.dataset.contrast = String(choice === "system" ? Boolean(stark?.matches) : choice === "more");
     if (was && was !== now) dispatchEvent(new CustomEvent("physics-kits-contrast", { detail: now === "true" }));
   };
+  // The colours of a phase: the usual wheel, or one that the colour-blind can read. No browser says who needs it, so it is off until the visitor asks.
+  const WHEEL = "physics-kits-wheel", WHEELS = ["usual", "safe"];
+  const phase = () => {
+    const was = root.dataset.wheel;
+    const now = root.dataset.wheel = first(WHEELS, kept(WHEEL), chosen[WHEEL], "usual");
+    if (was && was !== now) dispatchEvent(new CustomEvent("physics-kits-wheel", { detail: now }));
+  };
   // Modern or Academic. An address may say which, as in ?look=academic, and that is for this page alone.
   const LOOKS = ["modern", "academic"];
   let asked = /[?&]look=([a-z]+)/.exec(globalThis.location?.search)?.[1];
@@ -245,6 +252,7 @@ ${bare("academic.css")}
     style();
   };
   contrast();
+  phase();
   wear();
   style();
   document.addEventListener("change", ({ target }) => {
@@ -255,10 +263,13 @@ ${bare("academic.css")}
     } else if (target.name === "contrast" && CONTRASTS.includes(target.value)) {
       keep([CONTRAST], target.value);
       contrast();
+    } else if (target.name === "wheel" && WHEELS.includes(target.value)) {
+      keep([WHEEL], target.value);
+      phase();
     }
   });
   // Either may change meanwhile: on the device, in another tab, or before the visitor comes back to this page.
-  const see = () => { contrast(); wear(); style(); };
+  const see = () => { contrast(); phase(); wear(); style(); };
   device?.addEventListener?.("change", wear);
   stark?.addEventListener?.("change", contrast);
   addEventListener("storage", see);

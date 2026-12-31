@@ -1,7 +1,7 @@
 // Three kinds of noise on one qubit, side by side, and what each does to all states at once: the Bloch ball is squeezed to a needle, shrinks to
 // its middle, or is drawn up to a pole. Or many single qubits that each stay pure, and whose average is the arrow that gets shorter.
 
-import { css, phaseColour } from "./kit/colour.js";
+import { WHEEL, css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, polyline } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
@@ -232,7 +232,7 @@ export default define({
     ["T₁ and T₂", "Damping alone has $T_1 = 1/\\Gamma$ and $T_2 = 2T_1$, since the phase fades half as fast as the energy. Dephasing shortens T₂ and leaves T₁ alone: $1/T_2 = 1/2T_1 + 1/T_{\\varphi}$. So T₂ can't be longer than $2T_1$. In the ball: damping can't draw it up without squeezing it at least that much, or some states would come out of the ball."],
     ["The single qubits", "Each dot is one qubit with its own luck, and stays pure all along. The average over all of them, ρ, is what the arrow shows, and it is all that a measurement can tell of a qubit whose luck nobody knows. Other stories have the same average. Dephasing could also be a rare sudden flip of the phase, and damping looks different if the light that comes out is measured in another way. So the dots are one way to tell it, and the arrow is what they have in common."],
     ["Why this isn't always random", "The dots make decoherence look like ignorance. It can also come from entanglement: the surroundings take a record of the qubit, and nothing random happens to the two together. The qubit by itself then has the same ρ, and the same arrow."],
-    ["Colours and names", "The colour is the phase between 0 and 1: pink along +x, gold along +y, green along −x and blue along −y. It pales towards the axis, where there is no phase left. $x$ comes towards you and $y$ goes to the right at first. $|0\\rangle$ is $|\\uparrow z\\rangle$ and $|1\\rangle$ is $|\\downarrow z\\rangle$."],
+    ["Colours and names", "The colour is the phase between 0 and 1: " + (WHEEL === "safe" ? "light along +x, orange along +y, dark along −x and blue along −y" : "pink along +x, gold along +y, green along −x and blue along −y") + ". It pales towards the axis, where there is no phase left. $x$ comes towards you and $y$ goes to the right at first. $|0\\rangle$ is $|\\uparrow z\\rangle$ and $|1\\rangle$ is $|\\downarrow z\\rangle$."],
     ["Next to the other labs", "Qubits decohering follows one state of up to 40 qubits, as a Wigner function on the ball. Bloch sphere has a single qubit driven by pulses. Here all states of one qubit are in the picture at once."],
     ["How it is worked out", "The library solves the master equation for four matrices, $\\sigma_x$, $\\sigma_y$, $\\sigma_z$ and 1. As noise is linear, they fix what becomes of every state. The dots take 240 steps in a run. For each kind of noise by itself their average is right at every time, but for the luck of so few. Where kinds act together that disturb each other, the steps add an error of less than 0.01."],
   ],

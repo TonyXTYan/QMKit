@@ -72,6 +72,11 @@ another page goes by its address alone: dark, unless that has `?theme=light`.
 other greys for the page: words at 10 to 1 or more against the paper, lines at 3 to 1. A lab's pictures have colours of their own, so its script reads `data-contrast` when it starts and hears of a change by the
 event `physics-kits-contrast`, whose `detail` is true or false.
 
+## Phases that the colour-blind can read
+
+A lab whose colours are phases gives the page `window.labWheel`, and the menu then has a row Phase: Usual, or Colour-blind safe. `dressed()` keeps the choice for every page of every kit as `data-wheel` on `<html>`,
+"usual" or "safe", and sends `physics-kits-wheel` when it changes. The lab reads the one and hears the other.
+
 ## Modern or Academic
 
 The circle, `look`, opens the same small menu on every page of every kit: colours, as the device has them or light or dark, the contrast, and the style. `view.js` has the menu, and `dressed()` has it with it.

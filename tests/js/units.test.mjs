@@ -361,6 +361,30 @@ test("a lab's own setting called system is a setup, also when it stands alone in
   location.search = "";
 });
 
+test("another wheel of phases loads the page again with the lab as it is, unless something there would be lost", () => {
+  parse('<body><div id="s"></div></body>');
+  Object.assign(location, { pathname: "/demo/tunnelling/", search: "", reload: () => (loads += 1) });
+  let loads = 0;
+  const view = place(find("tunnelling"), $("s"));
+  view.set({ height: 9 });
+  dispatchEvent({ type: "physics-kits-wheel", detail: "usual" });
+  assert.equal(loads, 0, "the page has that one");
+  assert.equal(globalThis.labWheel.why(), "");
+  dispatchEvent({ type: "physics-kits-wheel", detail: "safe" });
+  const all = loads; // the labs of the tests before listen too
+  assert.ok(all >= 1);
+  assert.match(location.search, /height=9/);
+  view.destroy();
+  location.search = "";
+  parse('<body><div id="s"></div></body>');
+  const other = place({ ...find("tunnelling"), unlinked: () => "It was drawn by hand." }, $("s"));
+  dispatchEvent({ type: "physics-kits-wheel", detail: "safe" });
+  assert.match(globalThis.labWheel.why(), /when you next open a lab/);
+  assert.equal(loads, 2 * all, "the same ones as before, and not this one");
+  other.destroy();
+  delete location.reload;
+});
+
 test("what the switch hides is out of sight, though the page gives a <small> and a row a display of their own", () => {
   const css = readFileSync(new URL("../../demos/style.css", import.meta.url), "utf8");
   for (const it of ["small[hidden]", ".controls .pick[hidden]"]) assert.match(css, new RegExp(`${it.replace(/[.[\]]/g, "\\$&")}[^{}]*{ display: none; }`));

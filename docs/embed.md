@@ -28,6 +28,7 @@ Paste this where the lab should be, in any page that takes HTML:
 |---|---|
 | a [setting of the lab](settings.md) | such as `height=8`. What you leave out starts as on the lab's own page |
 | `theme=light` | for a light page. Labs are dark otherwise. `dark-contrast` and `light-contrast` are the same with more contrast |
+| `wheel=safe` | colours of a phase that the colour-blind can tell apart |
 | `time=0.4` | stand still at this time, in the lab's own unit. Without it the lab plays |
 | `play=off` | wait for the reader to press Play |
 | `controls=on` | the lab's sliders and choices, under the picture. Make the frame taller for them |

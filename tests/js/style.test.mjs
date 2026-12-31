@@ -68,6 +68,50 @@ test("a lab's picture takes the contrast of its page", () => {
   }
 });
 
+/** colour.js as a page has it whose reader asked for this wheel. */
+const wheel = async (name) => {
+  const was = globalThis.document;
+  globalThis.document = { documentElement: { dataset: { wheel: name } } };
+  try {
+    return await import(`../../demos/kit/colour.js?${name}`);
+  } finally {
+    globalThis.document = was;
+  }
+};
+// What the three common kinds of colour blindness make of linear light: Machado, Oliveira and Fernandes, IEEE Trans. Vis. Comput. Graph. 15, 1291 (2009).
+const SEEN = {
+  protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]], deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  tritan: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]], anyone: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+};
+const oklab = (rgb) => {
+  const by = (m, v) => m.map((row) => row.reduce((n, x, k) => n + x * v[k], 0));
+  const lms = by([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]], rgb.map((v) => Math.max(v, 0))).map(Math.cbrt);
+  return by([[0.2104542553, 0.793617785, -0.0040720468], [1.9779984951, -2.428592205, 0.4505937099], [0.0259040371, 0.7827717662, -0.808675766]], lms);
+};
+test("phases a quarter turn or more apart are different colours to everyone on the safe wheel, and the usual one is as it was", async () => {
+  const [usual, safe] = [await wheel("usual"), await wheel("safe")];
+  assert.deepEqual([usual.WHEEL, safe.WHEEL, (await wheel("plaid")).WHEEL], ["usual", "safe", "usual"]);
+  assert.equal(usual.css(usual.phaseColour(1, 0)), "rgb(241 142 174)");
+  /** The least that two phases at least a quarter turn apart differ, to somebody. */
+  const least = ({ phaseColour }, who) => {
+    const all = Array.from({ length: 48 }, (_, i) => oklab(SEEN[who].map((row) => row.reduce((n, x, k) => n + x * phaseColour(Math.cos((i * Math.PI) / 24), Math.sin((i * Math.PI) / 24))[k], 0))));
+    return Math.min(...all.flatMap((it, i) => all.filter((_, j) => Math.min(Math.abs(i - j), 48 - Math.abs(i - j)) >= 12).map((other) => Math.hypot(...it.map((v, k) => v - other[k])))));
+  };
+  for (const who of Object.keys(SEEN)) assert.ok(least(safe, who) > 0.12, `${who}: ${least(safe, who)}`);
+  assert.ok(least(usual, "deutan") < 0.02, "which is why there are two");
+  for (const { phaseColour, GLSL_COLOUR } of [usual, safe]) {
+    // The shader's own lines, up to its last step, against the function here.
+    const lines = /vec2 z\) \{([\s\S]*?)return/.exec(GLSL_COLOUR)[1].replaceAll("float ", "let ");
+    const shader = new Function("z", "length", "max", `${lines} return [l, m, s];`);
+    for (let t = 0.1; t < 6.3; t += 0.7) {
+      const [l, m, s] = shader({ x: 3 * Math.cos(t), y: 3 * Math.sin(t) }, (z) => Math.hypot(z.x, z.y), Math.max);
+      const [r, g, b] = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+      phaseColour(Math.cos(t), Math.sin(t)).forEach((v, k) => assert.ok(Math.abs(v - Math.max([r, g, b][k], 0)) < 1e-9));
+      assert.ok([r, g, b].every((v) => v > -0.02 && v < 1.04), "a colour that a screen has");
+    }
+  }
+});
+
 /** The pixels of the pictures inside an SVG, as RGB triples in one number each. */
 const pixels = (svg) => new Set([...svg.matchAll(/base64,([^"]*)/g)].flatMap(([, text]) => {
   const png = Buffer.from(text, "base64");
