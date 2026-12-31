@@ -14,6 +14,7 @@ import { $, parse, run as pass, settle } from "./page.mjs";
 import { demos, mount, still } from "../../demos/index.js";
 import { DEFAULT, linear, photo, themeOf, themes } from "../../demos/kit/style.js";
 import { style } from "../../demos/apart.js";
+import { GLSL_COLOUR, css, phaseColour, turnTo, wheel } from "../../demos/kit/colour.js";
 import { asked, button, dressed, printed, sheet } from "../../tools/look.mjs";
 import { XR, embed, grid, page } from "../../tools/pages.mjs";
 
@@ -66,6 +67,48 @@ test("a lab's picture takes the contrast of its page", () => {
   } finally {
     document.documentElement = was;
   }
+});
+
+// What the three common kinds of colour blindness make of linear light: Machado, Oliveira and Fernandes, IEEE Trans. Vis. Comput. Graph. 15, 1291 (2009).
+const SEEN = {
+  protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]], deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  tritan: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]], anyone: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+};
+const oklab = (rgb) => {
+  const by = (m, v) => m.map((row) => row.reduce((n, x, k) => n + x * v[k], 0));
+  const lms = by([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]], rgb.map((v) => Math.max(v, 0))).map(Math.cbrt);
+  return by([[0.2104542553, 0.793617785, -0.0040720468], [1.9779984951, -2.428592205, 0.4505937099], [0.0259040371, 0.7827717662, -0.808675766]], lms);
+};
+test("phases a quarter turn or more apart are different colours to everyone on the safe wheel, and the usual one is as it was", () => {
+  assert.equal(wheel(), "usual");
+  assert.equal(css(phaseColour(1, 0)), "rgb(241 142 174)");
+  /** The least that two phases at least a quarter turn apart differ, to somebody. */
+  const least = (who) => {
+    const all = Array.from({ length: 48 }, (_, i) => oklab(SEEN[who].map((row) => row.reduce((n, x, k) => n + x * phaseColour(Math.cos((i * Math.PI) / 24), Math.sin((i * Math.PI) / 24))[k], 0))));
+    return Math.min(...all.flatMap((it, i) => all.filter((_, j) => Math.min(Math.abs(i - j), 48 - Math.abs(i - j)) >= 12).map((other) => Math.hypot(...it.map((v, k) => v - other[k])))));
+  };
+  // The shader's own lines, up to its last step, against the function.
+  const lines = /vec2 z\) \{([\s\S]*?)return/.exec(GLSL_COLOUR)[1].replaceAll("float ", "let ");
+  const shader = new Function("safeWheel", "z", "length", "max", "mix", `${lines} return [l, m, s];`);
+  const same = () => {
+    for (let t = 0.1; t < 6.3; t += 0.7) {
+      const [l, m, s] = shader(wheel() === "safe" ? 1 : 0, { x: 3 * Math.cos(t), y: 3 * Math.sin(t) }, (z) => Math.hypot(z.x, z.y), Math.max, (a, b, u) => a * (1 - u) + b * u);
+      const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+      phaseColour(Math.cos(t), Math.sin(t)).forEach((v, k) => assert.ok(Math.abs(v - Math.max(rgb[k], 0)) < 1e-9));
+      assert.ok(rgb.every((v) => v > -0.02 && v < 1.04), "a colour that a screen has");
+    }
+  };
+  assert.ok(least("deutan") < 0.02, "which is why there are two");
+  same();
+  turnTo("safe");
+  try {
+    assert.equal(wheel(), "safe");
+    for (const who of Object.keys(SEEN)) assert.ok(least(who) > 0.12, `${who}: ${least(who)}`);
+    same();
+  } finally {
+    turnTo("usual");
+  }
+  assert.equal(css(phaseColour(1, 0)), "rgb(241 142 174)");
 });
 
 /** The pixels of the pictures inside an SVG, as RGB triples in one number each. */
@@ -123,6 +166,47 @@ test("a demo that changes its style looks as one that had it from the start", as
     one.destroy();
     two.destroy();
   }
+});
+
+test("a lab that runs takes another wheel of phases at once, and looks as one that had it from the start", async () => {
+  parse('<body><div id="a"></div><div id="b"></div></body>');
+  // Every picture that was last put on the lab's canvas, not only the one on top.
+  const data = (id) => {
+    const { images, put } = $(id).querySelectorAll("canvas")[0].context;
+    const all = [...new Set(images.map((it) => it?.context).filter((it) => it?.put))].map((it) => it.put.data);
+    return Buffer.concat([...all, ...(put ? [put.data] : [])].map((it) => Buffer.from(it)));
+  };
+  const turned = new Set();
+  // Early, late and at the end: some labs draw a picture only then, and some add to one as they go.
+  for (const share of [1 / 3, 0.62, 0.97]) {
+    const cases = [...demos.filter((d) => !d.heavy).map((demo) => [demo, {}]), [demos.find((d) => d.name === "reference-frames"), { part: "clock" }]];
+    for (const [demo, params] of cases) {
+      const { end } = demo.clock;
+      const more = { seed: 3, params, time: Math.min(Number.isFinite(end) ? end * share : 6 * share, 120 * share), worker: false };
+      const one = mount($("a"), demo, more);
+      settle([$("a")]);
+      await pass(3);
+      const was = data("a");
+      const { t } = one;
+      turnTo("safe");
+      try {
+        one.theme = "dark";
+        const two = mount($("b"), demo, more);
+        settle([$("a"), $("b")]);
+        await pass(3);
+        const [now, fresh] = ["a", "b"].map(data);
+        assert.equal(one.t, t);
+        assert.ok(now.equals(fresh), `${demo.name} ${JSON.stringify(params)} at ${more.time}`);
+        if (!was.equals(now)) turned.add(demo.name);
+        two.destroy();
+      } finally {
+        turnTo("usual");
+      }
+      one.destroy();
+    }
+  }
+  assert.ok(turned.has("shor"), "the fringes of Shor's lab are looked at");
+  assert.ok(turned.size > 14, `${turned.size} labs changed`);
 });
 
 /** The page's own part of the look, with just enough of a browser round it. */
