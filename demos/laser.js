@@ -416,6 +416,7 @@ export default define({
   }),
   pictures: {
     stage: canvas(draw, {
+      glow: true,
       hand,
       label: "An optical bench seen from the side, with a chip or crystal that gives light, and what stands in its beam. Under it a tray of parts, then the gain against wavelength with what lasing takes, the modes next to the one that lases, and a strip of the frequency in time. The arrow keys move the piezo and turn the far mirror.",
     }),

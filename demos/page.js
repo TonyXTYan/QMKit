@@ -73,6 +73,7 @@ export function place(demo, section) {
     turnTo(detail);
     view.theme = style(); // which draws every picture once more
   });
+  addEventListener("physics-kits-hdr", () => (view.theme = style())); // the menu has a choice of that once kit/glow.js has found that this screen can show it
   keep("QMKit", view);
   keepUnits(view);
   view.on("sound", () => (muted.now = !view.sound));
