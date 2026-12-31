@@ -94,6 +94,14 @@ test("the figures of a lab go along", async () => {
   };
   const value = (its, start) => parseFloat(its.find(([label]) => label.startsWith(start))[1]);
   near(value(await rows("interferometer", { rabi: "half" }), "Peak Rabi") * 2, value(await rows("interferometer", {}), "Peak Rabi"), 0.02);
+  // A number that is copied, or stands in a picture of the page, says itself which one it is in.
+  for (const [lab, name, picked] of [["interferometer", "rabi", "half"], ["bowling", "width", "fwhm"]]) {
+    const { options } = CONVENTIONS[name], such = (its) => its.map(([label]) => label).filter((label) => /Rabi|Width when/.test(label));
+    for (const id of [first(name), picked]) {
+      const labels = such(await rows(lab, { [name]: id }));
+      assert.ok(labels.length && labels.every((label) => label.endsWith(options[id].short)), labels.join());
+    }
+  }
   near(value(await rows("bowling", { width: "waist" }), "Width when"), 2 * value(await rows("bowling", {}), "Width when"), 0.04);
 });
 
