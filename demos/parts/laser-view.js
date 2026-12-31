@@ -253,9 +253,11 @@ function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = fal
   c.restore();
 }
 
+let shine = null; // where the light of the picture that is being drawn goes a second time, to be brighter than white: kit/glow.js
 /** Light: a strip from (x0, y0) to (x1, y1), r0 and r1 wide to either side, with a bright middle. */
 function beam(c, [x0, y0, r0], [x1, y1, r1], colour, alpha) {
   if (alpha <= 0.004) return;
+  if (shine && c !== shine) beam(shine, [x0, y0, r0], [x1, y1, r1], colour, alpha);
   for (const [k, a] of [[1, 0.35], [0.55, 0.45], [0.2, 0.9]]) {
     c.globalAlpha = min(alpha * a, 1);
     shape(c, [[x0, y0 - r0 * k], [x1, y1 - r1 * k], [x1, y1 + r1 * k], [x0, y0 + r0 * k]], colour, null);
@@ -269,6 +271,7 @@ const PULSE_TURN = 2; // s, for a pulse to go there and back
 const gateOpen = (f) => { const u = (f.flash ?? -1) - 0.5; return u < 0 ? 0 : exp(-u / 0.5) * min(u / 0.1, 1); };
 /** A short pulse in the beam. */
 function blob(c, x, y, long, high, colour, alpha) {
+  if (shine && c !== shine) blob(shine, x, y, long, high, colour, alpha);
   for (const [k, a] of [[1, 0.25], [0.65, 0.4], [0.32, 1]]) {
     c.globalAlpha = alpha * a;
     const points = Array.from({ length: 20 }, (_, i) => [x + long * k * cos((i * PI) / 10), y + high * k * sin((i * PI) / 10)]);
@@ -283,8 +286,10 @@ const drop = (age, still) => (still || age > 0.5 ? 0 : -46 * (1 - clamp(age / 0.
 export function draw(c, state) {
   const { params: p, theme, keep } = state;
   const { graphs } = layout(state);
+  shine = state.glow ?? null;
   drawBench(c, state);
   drawInside(c, state);
+  shine = null;
   drawSocket(c, state);
   if (state.hands) {
     const on = TRAY.map(([id]) => (used(id, p) ? 1 : 0)).join("");

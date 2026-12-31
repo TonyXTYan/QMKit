@@ -7877,6 +7877,134 @@ const usual = (demo, params) => settle(demo, Object.fromEntries(Object.entries(d
 return { range, choice, several, letters, chosen, onGrid, FINENESS, KINDS, holds, STORY, define, defaults, renamed, settle, usual };
 })();
 
+// demos/kit/glow.js
+const m_demos_kit_glow_js = (() => {
+// Light that is brighter than white, on a screen that has room for that. A picture that is drawn with a 2D context can only go as far as white. So over it lies a second canvas, on WebGPU, which shows
+// the finished picture once more where something glows, and more brightly there. Everywhere else it is clear, so that words and controls stay as they are.
+//
+// A lab whose picture has `glow: true` draws what glows a second time on `state.glow`, a context of the same size that starts out empty: how opaque that is says how much brighter the picture gets there.
+// `state.glow` is null where nothing would come of it: without WebGPU, on a screen without that room, on a light page, for a still, and where somebody has switched it off in the menu.
+//
+// Whether it works is found by asking for it and reading back what the canvas was given, not by the browser's name. A browser that takes the setting and shows nothing of it shows the usual picture.
+
+/** How much further than the picture itself the light goes, in the numbers of sRGB: at 1, twice as far, which is about four and a half times the light. */
+const MORE = 1;
+const SHADER = `
+@group(0) @binding(0) var picture: texture_2d<f32>;
+@group(0) @binding(1) var glow: texture_2d<f32>;
+@vertex fn corner(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn light(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let g = textureLoad(glow, vec2i(at.xy), 0).a;
+  if (g < 0.004) { return vec4f(0.0); }
+  return vec4f(textureLoad(picture, vec2i(at.xy), 0).rgb * (1.0 + ${MORE.toFixed(2)} * g), 1.0);
+}`;
+
+/**
+ * The layer over `element`, a canvas with its place in the page. Until it is ready, and where it can't be, `begin()` gives null and nothing is there. `redraw` is called once it is ready.
+ *   begin(state)   the context to draw what glows on, empty, or null
+ *   show()         puts the picture as it is now on the layer
+ */
+function glowing(element, redraw = () => {}, { gpu = globalThis.navigator?.gpu, media = globalThis.matchMedia, root = globalThis.document?.documentElement } = {}) {
+  let layer = null, gone = false, drawn = false, asked = false, had = false;
+  const wide = gpu && media?.("(dynamic-range: high)"); // a window can move to another screen, and a screen can be switched over
+  /** Tells the menu, tools/pages/view.js, whether there is anything to switch, and has the picture drawn once more if that has changed, also one that stands still. */
+  const tell = () => {
+    const now = Boolean(layer && wide.matches);
+    if (had === now) return;
+    had = globalThis.labHdr = now;
+    if (!gone) redraw();
+  };
+  const clear = () => {
+    if (layer && drawn) layer.canvas.style.visibility = "hidden";
+    drawn = false;
+  };
+  const start = async () => {
+    const adapter = await gpu.requestAdapter();
+    const device = await adapter?.requestDevice();
+    if (!device || gone) return device?.destroy();
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("webgpu");
+    const format = "rgba16float";
+    context?.configure({ device, format, alphaMode: "premultiplied", toneMapping: { mode: "extended" } });
+    // A browser that does not know the setting leaves it out of what it gives back, or cannot give it back at all.
+    if (context?.getConfiguration?.()?.toneMapping?.mode !== "extended") return device.destroy();
+    const module = device.createShaderModule({ code: SHADER });
+    const pipeline = device.createRenderPipeline({
+      layout: "auto", vertex: { module, entryPoint: "corner" }, fragment: { module, entryPoint: "light", targets: [{ format }] }, primitive: { topology: "triangle-list" },
+    });
+    canvas.className = "qmkit-glow";
+    canvas.setAttribute("aria-hidden", "true");
+    Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", visibility: "hidden" });
+    element.after(canvas);
+    const mask = document.createElement("canvas");
+    layer = { device, canvas, context, pipeline, mask, on: mask.getContext("2d"), textures: null };
+    device.lost.then(() => { // the picture under it is still there
+      if (gone) return;
+      canvas.remove();
+      layer = null;
+      tell();
+    });
+    tell();
+  };
+  /** Asks for the layer the first time that there is a screen for it. */
+  const see = () => {
+    if (!asked && !gone && wide.matches && element.parentElement) {
+      asked = true;
+      start().catch(() => {});
+    }
+    tell();
+  };
+  if (wide) {
+    see();
+    wide.addEventListener?.("change", see);
+  }
+  return {
+    begin({ theme, still, w, h }) {
+      if (!layer || still || theme.light || root?.dataset.hdr === "off" || !wide.matches) return clear(), null;
+      const { mask, on } = layer;
+      if (mask.width !== element.width || mask.height !== element.height) Object.assign(mask, { width: element.width, height: element.height });
+      on.setTransform(1, 0, 0, 1, 0, 0);
+      on.clearRect(0, 0, mask.width, mask.height);
+      on.setTransform(mask.width / w, 0, 0, mask.height / h, 0, 0);
+      drawn = true;
+      return on;
+    },
+    show() {
+      if (!layer || !drawn) return;
+      const { device, canvas, context, pipeline, mask } = layer;
+      const { width, height } = mask;
+      if (canvas.width !== width || canvas.height !== height || !layer.textures) {
+        Object.assign(canvas, { width, height });
+        layer.textures?.forEach((it) => it.destroy());
+        const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT;
+        layer.textures = [0, 1].map(() => device.createTexture({ size: [width, height], format: "rgba8unorm", usage }));
+        layer.group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: layer.textures.map((it, binding) => ({ binding, resource: it.createView() })) });
+      }
+      [element, mask].forEach((source, i) => device.queue.copyExternalImageToTexture({ source }, { texture: layer.textures[i], premultipliedAlpha: true }, [width, height]));
+      const commands = device.createCommandEncoder();
+      const pass = commands.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }] });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, layer.group);
+      pass.draw(3);
+      pass.end();
+      device.queue.submit([commands.finish()]);
+      canvas.style.visibility = "";
+    },
+    destroy() {
+      gone = true;
+      wide?.removeEventListener?.("change", see);
+      layer?.canvas.remove();
+      layer?.device.destroy();
+      layer = null;
+      if (wide) tell();
+    },
+  };
+}
+return { MORE, glowing };
+})();
+
 // demos/kit/gathered.js
 const m_demos_kit_gathered_js = (() => {
 // Dots that gather on a screen, as x, y, z triples: which of them are on it already.
@@ -9021,6 +9149,7 @@ const m_demos_kit_pictures_js = (() => {
 // how much of the height buttons take up at the bottom, `ratio` how many pixels go to a point, and `coarse` is true where a slow computer needs less to draw: see quality.js.
 
 const { Recorder, SANS, SERIF, pixels } = m_demos_kit_draw_js;
+const { glowing } = m_demos_kit_glow_js;
 const { PlainSurface } = m_demos_kit_plain_js;
 const { softCloud, softSurface } = m_demos_kit_soft_js;
 const { Surface, camera, fit, project } = m_demos_kit_surface_js;
@@ -9061,8 +9190,9 @@ const density = (fine, { w, h }) => Math.min(fine, Math.sqrt(2.2e6 / (w * h)));
  */
 const canvas = (draw, more = {}) => ({
   words: true, ...more,
-  live(element) {
+  live(element, redraw) {
     const c = element.getContext("2d");
+    const glow = more.glow ? glowing(element, redraw) : null; // light that is brighter than white: glow.js
     let keep = null;
     return {
       draw(state) {
@@ -9073,9 +9203,11 @@ const canvas = (draw, more = {}) => ({
         c.fillStyle = state.theme.paper;
         c.fillRect(0, 0, state.w, state.h);
         begin(c);
-        draw(c, state);
+        draw(c, glow ? { ...state, glow: glow.begin(state) } : state);
+        glow?.show();
       },
       destroy() {
+        glow?.destroy();
         if (keep) more.forget?.(keep);
       },
     };
@@ -40553,9 +40685,11 @@ function part(c, id, x, y, s, theme, { turn = 0, way = 1, flat = false, on = fal
   c.restore();
 }
 
+let shine = null; // where the light of the picture that is being drawn goes a second time, to be brighter than white: kit/glow.js
 /** Light: a strip from (x0, y0) to (x1, y1), r0 and r1 wide to either side, with a bright middle. */
 function beam(c, [x0, y0, r0], [x1, y1, r1], colour, alpha) {
   if (alpha <= 0.004) return;
+  if (shine && c !== shine) beam(shine, [x0, y0, r0], [x1, y1, r1], colour, alpha);
   for (const [k, a] of [[1, 0.35], [0.55, 0.45], [0.2, 0.9]]) {
     c.globalAlpha = min(alpha * a, 1);
     shape(c, [[x0, y0 - r0 * k], [x1, y1 - r1 * k], [x1, y1 + r1 * k], [x0, y0 + r0 * k]], colour, null);
@@ -40569,6 +40703,7 @@ const PULSE_TURN = 2; // s, for a pulse to go there and back
 const gateOpen = (f) => { const u = (f.flash ?? -1) - 0.5; return u < 0 ? 0 : exp(-u / 0.5) * min(u / 0.1, 1); };
 /** A short pulse in the beam. */
 function blob(c, x, y, long, high, colour, alpha) {
+  if (shine && c !== shine) blob(shine, x, y, long, high, colour, alpha);
   for (const [k, a] of [[1, 0.25], [0.65, 0.4], [0.32, 1]]) {
     c.globalAlpha = alpha * a;
     const points = Array.from({ length: 20 }, (_, i) => [x + long * k * cos((i * PI) / 10), y + high * k * sin((i * PI) / 10)]);
@@ -40583,8 +40718,10 @@ const drop = (age, still) => (still || age > 0.5 ? 0 : -46 * (1 - clamp(age / 0.
 function draw(c, state) {
   const { params: p, theme, keep } = state;
   const { graphs } = layout(state);
+  shine = state.glow ?? null;
   drawBench(c, state);
   drawInside(c, state);
+  shine = null;
   drawSocket(c, state);
   if (state.hands) {
     const on = TRAY.map(([id]) => (used(id, p) ? 1 : 0)).join("");
@@ -41704,6 +41841,7 @@ const it_ = define({
   }),
   pictures: {
     stage: canvas(draw, {
+      glow: true,
       hand,
       label: "An optical bench seen from the side, with a chip or crystal that gives light, and what stands in its beam. Under it a tray of parts, then the gain against wavelength with what lasing takes, the modes next to the one that lases, and a strip of the frequency in time. The arrow keys move the piezo and turn the far mirror.",
     }),
