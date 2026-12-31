@@ -40,6 +40,7 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `theme` | `"dark"` or `"light"`, or [a style of your own](#the-look) |
 | `picture` | `"stage"`, or another that the lab has, such as `"chart"` |
 | `units` | lay the picture out this many points wide, so that its words scale with it. Otherwise they keep their size |
+| `system`, `scale` | the units that its numbers are shown in, `"natural"`, `"usual"`, `"si"` or `"atomic"`, and what a 1 of the lab stands for in them, for a lab that has a choice: [Which units it shows](#which-units-it-shows) |
 | `yaw`, `pitch`, `above` | where a 3D picture is seen from: radians, and 0 to 1 towards straight above |
 | `buttons`, `caption` | `true` for the lab's buttons on the picture, and for a sentence under it |
 | `sound` | `true` starts with the sound on, for a lab that has any. Browsers let nothing sound before a press, so it is heard from the reader's first one. Without it a lab is silent until its loudspeaker button is pressed, and `false` leaves that button out |
@@ -60,12 +61,13 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `seed`, `took`, `worked` | what this run started from; the milliseconds its last frame took; whether something was done to it by hand |
 | `using`, `resolved` | what works it out, `{ backend, grid, why }`; the settings with that in place of every `auto` |
 | `quality = "low"`, `level`, `found` | what was chosen, or `"auto"`; the level that it is drawn on now; and what `auto` has settled on, `{ level }`, or `null` while it hasn't yet |
+| `units = { system: "si", scale: "helium" }` | shows its numbers in other units |
 | `sound = true` | switches the sound on, from a press of the reader's, or off |
 | `theme = "light"`, `look({ yaw, pitch, above })`, `turn(dyaw, dpitch)`, `resize()` | it follows its element's size by itself |
 | `still({ width, height, theme })` | what shows now, as SVG text |
 | `picture()`, `film()`, `record()` | what shows now as PNG, a film of the run, or a recording. See below |
 | `show(element, "chart")` | another picture of the same run, elsewhere |
-| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("theme", f)`, `on("quality", f)`, `on("gone", f)` | returns what stops the calls |
+| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("theme", f)`, `on("quality", f)`, `on("units", f)`, `on("gone", f)` | returns what stops the calls |
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 
@@ -133,6 +135,17 @@ lab says so there. Where a graphics card has time for a finer grid, Automatic ta
 
 Almost all of it is the grid's doing. On the usual one, a step four times as short moves about 1 dot in 1000. For that the absorbing edge, which also is the screen, has to take the same in the same time however long
 a step is, as `demos/parts/sim.js` sees to. The mask of `absorbing_mask` by itself acts once in a step, so with shorter steps it takes more.
+
+## Which units it shows
+
+Most labs on waves work with $\hbar = m = 1$, where a number stands for any particle at once. Such a lab has a row **Units** under its settings: natural, SI and atomic ones, and those that its field uses where they are not SI's.
+Outside natural units it also asks what a length of 1 is, such as 1 nm for an electron or 1 µm for a helium atom, and every other size follows from that, by [`units.scaled` and `units.convert`](units.md#units).
+Tunnelling, the double slit and Aharonov–Bohm have it so far.
+
+It changes the words beside the sliders, the figures and the time in "Stay at". The run, `view.params`, `view.readings`, the names and values in links and slides, and saved numbers stay in the lab's own units, and so does
+what is drawn into a picture. On the site a choice holds for every lab of all the kits, until somebody makes another. A link and a frame name it as `units=si&scale=helium`, and without that a frame shows the lab's own.
+
+One prefix serves all lengths of a lab, and one all energies, so that a wall and the wave that comes at it can be compared.
 
 ## What works a lab out
 
@@ -306,6 +319,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 | `readings(frame, params)` | the same as numbers, for other code |
 | `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs, with `"page/#heading"` in the documentation as a third where that says more |
+| `units` | the units that its numbers can be shown in: `ANY` or `ELECTRONS` of `demos/parts/units.js` for a lab with $\hbar = m = 1$, or as `demos/kit/units.js` explains. Each `range` that has a unit then says `of` which quantity it is, `"length"`, `"time"` or `"energy"`, `clock.real` too, and `tell(frame, params, say)` writes a figure as `say(value, "length", digits)`. The `text` of a `range` stays the one in the lab's own units |
 | `calculation` | `[[words, settings, says], …]` for a lab whose exactness is a matter of work: a row of buttons, each of which stands for a few of its advanced settings. `says` is a sentence on what that costs and how far off it is, or a function of `view.using` for one that the device decides. `demos/parts/slits.js` has it |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. `chapters` puts some of the presets under a heading, as for a choice. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top. With many of them, `shelves`, `{ words: [value, …] }`, puts them in a few groups, of which one is open. Names and addresses stay as they are |

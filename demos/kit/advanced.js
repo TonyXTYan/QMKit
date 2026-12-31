@@ -35,10 +35,12 @@ function seen({ main: { table }, shown }) {
 const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter((name) => demo.pictures[name] === main.picture).map((name) => ["picture", name]);
 /** Its style, if that has a name and is not the usual one. */
 const styled = ({ theme: { name } }) => (name !== DEFAULT && Object.hasOwn(themes, name) ? [["theme", name]] : []);
+/** The units that it is shown in, if not its own, and what a 1 stands for in them, if not the first. */
+const measured = ({ demo, units: { own, system, scale } }) => (own || !system ? [] : [["units", system], ...(scale === demo.units.scales[0] ? [] : [["scale", scale.id]])]);
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
-  ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
+  ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view), ...measured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];
 /** What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. */
@@ -59,6 +61,7 @@ export function asPage(view) {
     ...(view.speed === 1 ? [] : [`speed: ${view.speed}`]),
     ...pictured(view).map(([k, v]) => `${k}: "${v}"`),
     ...styled(view).map(([k, v]) => `${k}: "${v}"`),
+    ...measured(view).map(([k, v]) => `${{ units: "system" }[k] ?? k}: "${v}"`),
     ...seen(view).map(([k, v]) => `${k}: ${+v.toFixed(3)}`),
   ];
   return `mount(element, "${view.demo.name}", { ${more.join(", ")} });`;
