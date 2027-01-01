@@ -217,6 +217,35 @@ test("a slow computer gets a coarser canvas, a word that says so once, and the s
   again.destroy();
 });
 
+test("a lab that is open can forget what was found, and finds its level anew", async () => {
+  const view = begin(deep(), { quality: "auto", known: { level: "medium", vain: 200 } });
+  await pass(60, 200);
+  assert.deepEqual([view.level, view.found], ["medium", { level: "medium", vain: 200 }], "it was no help on the old card, so it isn't tried");
+  view.forget();
+  assert.deepEqual([view.level, view.found], ["medium", null]);
+  await pass(120, slow(view));
+  assert.equal(view.level, "lowest");
+  view.quality = "high";
+  view.forget();
+  assert.deepEqual([view.level, view.quality], ["high", "high"]);
+  view.destroy();
+});
+
+test("what an open lab found on one graphics card isn't written down under another", async () => {
+  const KEY = "physics-kits-graphics", kept = () => JSON.parse(localStorage.kept[KEY]), was = localStorage.kept[KEY];
+  localStorage.kept[KEY] = JSON.stringify({ on: navigator.userAgent, choice: "auto", card: "Small", labs: { "QMKit/deep": { level: "medium", vain: 100 } } });
+  const view = begin(deep(), remembered("QMKit", deep()));
+  keep("QMKit", view);
+  localStorage.kept[KEY] = JSON.stringify({ on: navigator.userAgent, choice: "auto", card: "Large" }); // by another page, whose word hasn't arrived here yet
+  await pass(40, 100);
+  assert.equal(kept().labs?.["QMKit/deep"]?.vain, undefined);
+  assert.equal(kept().card, "Large");
+  await pass(120, slow(view));
+  assert.deepEqual([view.level, kept().labs["QMKit/deep"].level], ["lowest", "lowest"], "and it finds its level anew");
+  view.destroy();
+  if (was === undefined) delete localStorage.kept[KEY]; else localStorage.kept[KEY] = was;
+});
+
 test("a level that somebody chose holds for every lab, and no slow frame changes it", async () => {
   const view = begin(deep(), remembered("QMKit", deep()));
   keep("QMKit", view);
@@ -321,6 +350,46 @@ test("a page that was hidden says nothing by it, and a visible one with a frame 
   assert.notEqual(view.level, "medium");
   view.destroy();
   assert.deepEqual(heard.visibilitychange, [], "and nothing goes on listening");
+});
+
+test("what was found on another graphics card is forgotten, and what somebody chose is not", () => {
+  const KEY = "physics-kits-graphics", kept = () => JSON.parse(localStorage.kept[KEY]);
+  const was = Object.fromEntries(["sessionStorage", "OffscreenCanvas", "requestIdleCallback"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  const put = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  let card = "Small", asked = 0, forgot = 0;
+  /** A page that is opened in a new tab, or in the same one. */
+  const visit = (anew = true) => {
+    if (anew) { const tab = {}; put("sessionStorage", { getItem: (k) => tab[k] ?? null, setItem: (k, v) => (tab[k] = v) }); }
+    keep("QMKit", { on() {}, quality: "low", demo: deep(), forget: () => forgot++ });
+  };
+  put("requestIdleCallback", (f) => f());
+  put("OffscreenCanvas", class { getContext() { asked++; return { RENDERER: 1, getExtension: (name) => (name.startsWith("WEBGL_debug") ? { UNMASKED_RENDERER_WEBGL: 2 } : null), getParameter: (what) => (what === 2 ? card : "masked") }; } });
+  try {
+    localStorage.kept[KEY] = JSON.stringify({ on: navigator.userAgent, choice: "low", labs: { "QMKit/a": { level: "low" } }, last: { deep: "low" } });
+    visit();
+    assert.deepEqual([kept().card, kept().labs, kept().choice], ["Small", { "QMKit/a": { level: "low" } }, "low"], "the first time it is only written down");
+    assert.equal(forgot, 0);
+    card = "Large";
+    visit(false);
+    assert.deepEqual([kept().card, asked], ["Small", 1], "a tab asks once");
+    visit();
+    assert.deepEqual([kept().card, kept().labs, kept().last, kept().choice, forgot], ["Large", {}, {}, "low", 1], "and the lab that is open forgets it too");
+    // Another lab that is open meanwhile hears of it from the page that noticed.
+    const first = forgot;
+    localStorage.kept[KEY] = JSON.stringify({ ...kept(), card: "Third" });
+    dispatchEvent({ type: "storage", key: KEY });
+    assert.ok(forgot > first);
+    const then = forgot;
+    dispatchEvent({ type: "storage", key: KEY });
+    assert.equal(forgot, then, "once");
+    localStorage.kept[KEY] = JSON.stringify({ ...kept(), card: "Large" });
+    put("OffscreenCanvas", undefined);
+    visit();
+    assert.equal(kept().card, "Large", "a browser that says nothing changes nothing");
+  } finally {
+    for (const [name, it] of Object.entries(was)) it ? Object.defineProperty(globalThis, name, it) : delete globalThis[name];
+    delete localStorage.kept[KEY];
+  }
 });
 
 test("with no storage, or something strange in it, a lab opens as before", () => {
