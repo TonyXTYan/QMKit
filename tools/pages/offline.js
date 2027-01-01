@@ -1,8 +1,8 @@
 // Keeps this page for a time without a network, once it has loaded, and on a front page all labs where somebody asks for that. worker.js does the work. Where a
 // browser has no service worker, or a page is in a frame or opened from a file, nothing of this is there and nothing else changes.
-// On every page the worker also holds the files that this page came with, so that the next visit need not fetch them. A site whose labs are not kept whole asks for that alone: data-only="files".
+// The worker also holds the files that this page came with, so that the next visit need not fetch them, as holds.js asks for on a site whose labs are not kept.
 {
-  const { up, only } = document.currentScript.dataset;
+  const up = document.currentScript.dataset.up;
   const button = document.querySelector(".kits .keep"), told = document.querySelector(".kits .kept");
   const pageOf = (card) => card.querySelector("a")?.href.replace(/[?#].*$/, "");
   // The scenes for a headset are not kept, which worker.js sees to, and neither is a lab whose card says data-online, and its page <meta name="offline" content="none">, because it
@@ -15,7 +15,6 @@
     const worker = (await navigator.serviceWorker.ready).active;
     // The worker may be newer than what this page asked for first. It takes those files out of the browser's own store.
     const seen = () => worker.postMessage({ seen: performance.getEntriesByType("resource").map(({ name }) => name).filter((name) => /[?&][cv]=[0-9a-f]{10}\b/.test(name)) });
-    if (only === "files") return seen();
     // which version this page itself was opened with, whose files it may still ask for
     const marks = [...new Set([...document.documentElement.innerHTML.matchAll(/[?&]v=([0-9a-f]{10})\b/g)].map(([, it]) => it))];
     const send = (message, hear = () => {}) => {

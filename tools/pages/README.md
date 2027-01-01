@@ -30,7 +30,8 @@ page for each lab, and nothing dresses it up again after it has loaded.
 | `kept.mjs` | For the tests of a kit: runs that worker on a built site and says what is kept, how much it is, and what a kept page names that is missing |
 | `pace.mjs` | For the tests of a kit: how much work a frame of each lab takes, against a fixed piece of arithmetic timed in the same run, and which labs take more than they may |
 | `reach.mjs` | For the tests that a kit runs in real browsers: what on a page can be pressed and the Tab key never comes to |
-| `offline.js` | The page's side of both: `offline(up)` at the end of a lab's page and of a front page. A lab that is opened is kept, and the button that `foot({ keep: true })` has on a front page keeps them all. `offline(up, { only: "files" })` is for a site whose labs are not kept whole |
+| `holds.js` | The page's side of that on a site whose labs are not kept for a time without a network: `lasting(out, { alone: true })` puts it on the site's pages and writes `sw.js` |
+| `offline.js` | The page's side of both: `offline(up)` at the end of a lab's page and of a front page. A lab that is opened is kept, and the button that `foot({ keep: true })` has on a front page keeps them all. |
 | `old.js` | What a page says in a browser that is too old for the labs. It stands after the line that says that a lab did not come: `failed()` in `parts.mjs` gives both |
 | `kits.json` | The kits: the name of each, its subject, its code, and its `site` once it has one. Until then every page leads to its code |
 | `kit.mjs` | Reads what the kit says about itself, its `kit.json`, and says in words what is wrong with one |
@@ -133,7 +134,7 @@ all pictures and clips again. Now a file with a mark is fetched once:
 - **Someone who saves data** gets nothing beyond what the page asks for, and where a browser has no room or refuses its storage, everything comes from the network as before.
 - **What stays:** a page itself, a few files that no page or style names, and on a first visit the clips that play before the worker is there, which are held at the second.
 
-A kit's builder ends with `lasting(out)` or `node tools/pages/lasting.mjs OUT`, and its pages have `offline()`. On the branch `labs-shared`, `node tools/visits.mjs SITE REBUILT lab/NAME/` counts what three
+A kit's builder ends with `lasting(out)` or `node tools/pages/lasting.mjs OUT`, and its pages have `offline()`, or `holds.js` where the labs are not kept. On the branch `labs-shared`, `node tools/visits.mjs SITE REBUILT lab/NAME/` counts what three
 visits download from two builds of a site.
 
 ## Checks

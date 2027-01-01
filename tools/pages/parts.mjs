@@ -146,7 +146,7 @@ ${others.length ? `<ul class="elsewhere">\n${others.join("\n")}\n</ul>` : ""}
 }
 
 /** Goes at the end of a lab's page and of a front page: keeps it for a time without a network. `up` leads from the page to the top of the kit's site, where the kit's builder writes worker() as sw.js. */
-export const offline = (up = "", { only } = {}) => `<script data-up="${up}"${only ? ` data-only="${only}"` : ""}>\n${file("offline.js").trim()}\n</script>`;
+export const offline = (up = "") => `<script data-up="${up}">\n${file("offline.js").trim()}\n</script>`;
 export const worker = () => file("worker.js");
 
 /** Words to wait by, of no use but to smile at: lines.json has some for every kit and some for one. */

@@ -80,8 +80,8 @@ async function keep(page) {
         } catch (error) { if (needed) throw error; return; }
         if (!answer.ok) { if (needed) throw new Error(`${url}: ${answer.status}`); return; }
         answer = await copy(answer);
-        // Just after an update the site may still have another file there than the one that the mark stands for.
-        if (OWN.test(url) && !(await right(url, await answer.clone().arrayBuffer()))) { if (needed) throw new Error(`${url}: another version`); return; }
+        // Just after an update the site may still have another file there than the one that the mark stands for, or have one already.
+        if (marked(url) && (await right(url, await answer.clone().arrayBuffer())) === false) { if (needed) throw new Error(`${url}: another version`); return; }
       }
       arrived.set(url, answer);
     }
@@ -140,27 +140,31 @@ const frugal = () => self.navigator?.connection?.saveData === true;
 let refused = false; // whether the browser would not hold something: then this worker stops trying
 
 const came = async (url) => { try { return await (await files()).match(plain(url), { ignoreVary: true }); } catch { /* no storage */ } };
-const had = async (url) => { try { return (await kept(url)) ?? (await came(url)); } catch { /* no storage */ } };
+const had = async (url) => { try { return (await kept(url)) ?? (await (await files()).match(plain(url), { ignoreVary: true })); } catch { refused = true; } };
 const sumOf = async (bytes) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 8).map((n) => n.toString(16).padStart(2, "0")).join("");
 
 const lists = new Map();
-/** The sums of the scripts, styles and modules of version `v`, by their way from the top of the site. Nothing where the site is at another version, or has no list. */
-function sums(v) {
-  if (!lists.has(v)) lists.set(v, fetch(`${SCOPE}files.json?v=${v}`).then((it) => (it.ok ? it.json() : null)).then((it) => (it?.marks?.includes(v) ? it.files : null)).catch(() => null));
-  return lists.get(v);
+/** The sums of the scripts, styles and modules of version `v`, by their way from the top of the site: `false` where the site is at another version now, and nothing where it has no list. */
+async function sums(v) {
+  const last = lists.get(v);
+  if (last && (Date.now() - last.at < 30e3 || (await last.its))) return last.its; // another version may be there in a moment
+  const its = fetch(`${SCOPE}files.json?v=${v}`, { cache: "no-cache" }).then((it) => (it.ok ? it.json() : null)).then((it) => it && (it.marks.includes(v) && it.files)).catch(() => null);
+  lists.set(v, { at: Date.now(), its });
+  return its;
 }
-/** Whether these bytes are what the mark in the address stands for. The sum of a script leaves out the version in the addresses that it names. */
+/** Whether these bytes are what the mark in the address stands for, or nothing where that can't be told. The sum of a script leaves out the version in the addresses that it names. */
 async function right(url, bytes) {
   const own = OWN.exec(url)?.[1];
   if (own) return (await sumOf(bytes)).startsWith(own);
-  const v = mark(url), [sum, inner] = (await sums(v))?.[plain(url).slice(SCOPE.length).replace(/\?.*$/, "")]?.split(" ") ?? [];
-  if (!sum || (inner && inner !== v)) return false;
+  const v = mark(url), its = await sums(v), [sum, inner] = (its || {})[plain(url).slice(SCOPE.length).replace(/\?.*$/, "")]?.split(" ") ?? [];
+  if (!sum) return its === false ? false : undefined;
+  if (inner && inner !== v) return false;
   return sum === (await sumOf(inner ? new TextEncoder().encode(new TextDecoder().decode(bytes).replaceAll(`?v=${v}`, "?v=")) : bytes));
 }
 /** A script, style or module of this version, made from one that is here from an earlier version and is the same but for the marks in it. */
 async function again(url) {
   const v = mark(url);
-  if (!v || !url.startsWith(SCOPE)) return;
+  if (!v || !url.startsWith(SCOPE) || frugal()) return; // files.json is not worth a download to someone who saves data
   try {
     for (const store of [await open(), await files()]) for (const { url: it } of await store.keys(url, { ignoreSearch: true })) {
       const old = mark(it);
@@ -184,7 +188,7 @@ async function drop(url) {
 }
 /** Holds a file that has come, if it is the right one. The oldest make room for it, and another version of itself goes first. */
 async function hold(url, blob) {
-  if (refused || blob.size > ROOM / 4 || (frugal() && !OWN.test(url))) return; // files.json is not worth a download to someone who saves data
+  if (refused || blob.size > ROOM / 4 || (frugal() && !OWN.test(url))) return;
   const bytes = await blob.arrayBuffer();
   if (!(await right(url, bytes))) return;
   await inTurn(async () => {
