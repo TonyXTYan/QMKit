@@ -367,6 +367,7 @@ const hand = {
     keep.over = null;
     return true;
   },
+  keys: { " ": "Press the chosen box" },
   /** Arrow keys go to the nearest box or gate that way. Enter or the space bar presses, and Escape lets go of a CNOT's first box. */
   key(name, state, view) {
     const { keep } = state;

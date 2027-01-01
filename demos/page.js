@@ -2,6 +2,7 @@
 // nothing of this page, and this file knows nothing about any one demo. The rest of the page is there already, from tools/pages.mjs.
 
 import { movable, style } from "./apart.js";
+import { keys } from "./keys.js";
 import { asLink } from "./kit/advanced.js";
 import { turnTo } from "./kit/colour.js";
 import { read } from "./kit/given.js";
@@ -115,6 +116,7 @@ export function place(demo, section) {
   const more = side.querySelector("details.advanced");
   if (store.read("/advanced").open) more.open = true;
   more.addEventListener("toggle", () => store.write("/advanced", { open: more.open }));
+  keys(view, section, side);
   // Whatever changed them: a control, a preset, or something of the demo's own.
   let kept = view.params;
   let link = given || Boolean(linked.system || linked.scale || linked.as);

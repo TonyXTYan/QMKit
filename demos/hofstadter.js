@@ -567,6 +567,7 @@ const hand = gentle({
     keep.keys = null;
     return had;
   },
+  keys: { " ": "Cut out the chosen site, or put it back" },
   /** The arrow keys go from site to site, from the notch on. Enter or the space bar cuts one out or puts it back. */
   key(key, { frame, keep }, view) {
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];

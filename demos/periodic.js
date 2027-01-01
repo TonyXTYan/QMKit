@@ -386,6 +386,7 @@ const hand = {
     keep.at = keep.spot = null;
     return true;
   },
+  keys: { " ": "Let the electron go", s: "To the lowest s level with room", p: "To the lowest p level", d: "To the lowest d level", f: "To the lowest f level" },
   /** S, P, D and F let an electron go over the lowest level of that kind with room. Arrow keys choose any level, and Enter or the space bar lets go. */
   key(name, state, view) {
     const { keep, frame: { levels }, params: { rule } } = state;

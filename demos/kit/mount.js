@@ -1294,6 +1294,9 @@ function hintOf(view, signal) {
     way.hidden = !now || !view.main.draws; // with the first picture comes how high the buttons are
     if (now && way.textContent !== now) way.textContent = now;
     way.style.bottom = `${view.main.under + 16}px`; // over the buttons
+    // What `tell` says at the same time stands at the right, or over this where a phone has no room for both.
+    const said = box.querySelector(".qmkit-hint");
+    if (said && !way.hidden && way.offsetWidth + said.offsetWidth + 36 > box.clientWidth) said.style.bottom = `${view.main.under + 24 + way.offsetHeight}px`;
   };
   view.main.placed = show;
   const offs = [view.on("frame", show), view.on("hand", () => {

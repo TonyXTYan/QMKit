@@ -206,5 +206,9 @@ test("the band, the two sliders, the trap itself and the keys answer to a hand",
   await view.settled();
   near(view.params.detuning, detuning - 0.2, 1e-9);
   assert.ok(view.params.power < power);
+  const low = view.params.power;
+  canvas.fire("keydown", { key: "W" });
+  await view.settled();
+  assert.ok(view.params.power > low, "with Caps Lock too");
   view.destroy();
 });

@@ -215,6 +215,7 @@ const hand = {
     keep.draft = null;
     return true;
   },
+  keys: { " ": "Putt" },
   /** Arrow keys move the far end of the line, Enter putts. */
   key(key, { frame, params, keep, ...state }, view) {
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];

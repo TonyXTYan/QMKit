@@ -53,6 +53,7 @@ class Element {
     return this.connected;
   }
   get parentElement() { return this.parent; }
+  get localName() { return this.tag; }
   get lastChild() { return this.children.at(-1) ?? null; }
   get previousElementSibling() { return this.parent.children[this.parent.children.indexOf(this) - 1]; }
   #place(e, at) {
@@ -113,6 +114,7 @@ class Element {
     this.attributes[k] = v;
     if (k === "id") this.id = v;
   }
+  getAttribute(k) { return this.attributes[k] ?? null; }
   addEventListener(type, f, { signal } = {}) {
     (this.listeners[type] ??= new Set()).add(f);
     signal?.addEventListener("abort", () => this.listeners[type].delete(f));
@@ -124,6 +126,7 @@ class Element {
     for (let e = this; e; e = e.parent) for (const f of e.listeners[type] ?? []) f(event);
     return event;
   }
+  dispatchEvent(event) { return !this.fire(event.type, event).stopped; }
   click() { if (!this.disabled && !this.fire("click").stopped && this.tag === "a") go(this.href ?? this.attributes.href); }
   getContext(kind) {
     if (kind !== "2d") return null;

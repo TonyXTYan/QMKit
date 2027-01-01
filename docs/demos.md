@@ -83,6 +83,12 @@ setup**. A setup is a small JSON file with all of the lab's settings, the seed, 
 from. What was made by hand is in it where the lab has `byHand`. It says which kit and lab it is for, and goes through the same checks as an address when it is opened, with a button or by dropping it
 on the picture. "Go back" takes the opening back.
 
+## Keys
+
+On a lab's own page P pauses and plays, R starts again, and the space bar presses the lab's main button, such as "Send a pulse", or pauses where there is none. S hides the settings and F fills the screen. The part "Keyboard
+shortcuts" of the panel, after "Advanced", lists them with what the picture itself hears, and has a switch for those who speak to their computer: with it off, a key counts only while something in the lab has the focus.
+`demos/keys.js` does all of this from the buttons that are there, so a new lab has it by itself.
+
 ## Advanced settings
 
 Every lab has a setting or more for whoever wants to go further: how fine the grid is, how wide the packet, how many answers a detector
@@ -398,7 +404,8 @@ as balls on springs: [their page](quantum-field.md) derives it.
 
 A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave`, `key` and `lift`, each called with a point (or a key's
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
-drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowling.js` on a surface, where `state.floor(x, y)` is the place on
+drawing finds it. Where `key` takes the space bar or one of the letters P, R, S and F, which the page has for every lab, `keys` beside it says in words what they do there, `{ " ": "Putt" }`, for the list of keys
+in the panel. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowling.js` on a surface, where `state.floor(x, y)` is the place on
 the floor under the pointer. In a picture that is also turned by hand, `down` returns false where there is nothing to take hold of, and the drag
 turns the view: `demos/stern-gerlach.js` is the pattern, whose magnets turn, and `demos/parts/start-ring.js` has the ring that turns an arrow in a ball, as in `demos/decoherence.js`. It draws what can be held only if `state.hands` is true, so a slide
 and a still show none of it. A finger scrolls the page unless `down` took hold of something. Where `down` returns `"loose"`, a press counts, but

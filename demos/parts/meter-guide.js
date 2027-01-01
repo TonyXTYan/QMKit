@@ -105,40 +105,39 @@ export const walkthroughs = (PLAIN) => {
 };
 
 const NARROW = "(max-width: 999.98px) and (min-height: 540.02px)";
+// Every name here begins with qm-, since the style of all pages has short ones of its own, such as .step and .more, and gets new ones.
 const STYLE = `
 .qm-now { flex: none; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line, currentcolor); border-radius: 8px; font-size: 14px; line-height: 1.4; }
 .qm-now p { margin: 0; }
 .qm-now h3 { margin: 0; font-size: 15px; }
-.qm-now .ask { font-weight: 600; }
-.qm-now .ask.done { font-weight: 400; color: var(--soft, inherit); }
-.qm-now .step { color: var(--soft, inherit); font-size: 13px; }
-.qm-now .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.qm-now .row button { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.qm-now .qm-ask { font-weight: 600; }
+.qm-now .qm-ask.qm-done { font-weight: 400; color: var(--soft, inherit); }
+.qm-now .qm-step { color: var(--soft, inherit); font-size: 13px; }
+.qm-now .qm-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.qm-now .qm-row button { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .qm-now [hidden], .qm-now[hidden] { display: none; }
+.controls:has(.qm-now.qm-going) .restore { display: none; } /* Leave is the way back out of a walkthrough, to the settings from before */
 .qm-ring { position: absolute; box-sizing: border-box; z-index: 2; border: 3px solid var(--strong, currentcolor); border-radius: 10px; pointer-events: none; }
 .qm-at { outline: 3px solid var(--strong, currentcolor) !important; outline-offset: 3px; border-radius: 6px; }
+.qm-now:not(.qm-going) { order: 1; } /* under all settings, as its words change with every pulse and would push about what stands below */
 @media (min-width: 1000px) {
-  .split:not(.apart) .grouped .controls .qm-now { max-height: 46%; overflow-y: auto; scrollbar-width: thin; }
-  /* While a walkthrough goes on, the panel is as high as it needs to be, and the page scrolls if that is more than the window has. */
-  .split:not(.apart) .grouped:has(.qm-now.going) { height: auto; min-height: max(520px, calc(100svh - var(--head) - 14px)); }
-  .split:not(.apart) .grouped .controls:has(.qm-now.going) { flex: 1 0 auto; }
-  .split:not(.apart) .grouped .controls:has(.qm-now.going) .group { flex: 1 0 124px; height: 124px; }
-  .split:not(.apart) .grouped .controls .qm-now.going { max-height: none; }
-  .grouped .group { scroll-margin: calc(var(--head, 0px) + 12px) 0 12px; } /* not under the bar at the top of the page */
+  /* All settings of a tab show, and the panel gets longer and goes with the page. The strip that other labs have, which scrolls by itself, would be cut off at these words. */
+  .split:not(.apart) .grouped .controls:has(.qm-now) .group { flex: none; min-height: 0; overflow: visible; }
 }
-.qm-now .half { position: absolute; top: 5px; right: 12px; min-height: 30px; padding: 0 10px; font-size: 13px; }
+.qm-now, .controls .qm-at { scroll-margin: calc(var(--head, 0px) + 12px) 0 12px; } /* not under the bar at the top of the page */
+.qm-now .qm-half { position: absolute; top: 5px; right: 12px; min-height: 30px; padding: 0 10px; font-size: 13px; }
 @media ${NARROW} {
   /* The words lie along the bottom, with the setting that a step points at among them, and the picture has all that is left. Only the words scroll. */
-  .qm-now.going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: 40svh; display: flex; flex-direction: column; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
-  .qm-now.going > * { flex: none; }
-  .qm-now.going > .step { padding-right: 116px; }
-  .qm-now.going { gap: 4px; padding: 8px 12px; }
-  .qm-now.going > .words { flex: 0 1 auto; min-height: 2.8em; overflow-y: auto; }
-  .qm-now.going > .words.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 2.4em), transparent); mask-image: linear-gradient(#000 calc(100% - 2.4em), transparent); }
-  .qm-now.going > .row { margin-top: auto; }
-  .qm-now.going > .qm-at { margin: 4px; }
-  .beside:has(.qm-now.going) { padding-bottom: 44svh; }
-  :root:has(.qm-now.going) { --view: calc(60svh - var(--head)); }
+  .qm-now.qm-going { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: 40svh; display: flex; flex-direction: column; border-width: 1px 0 0; border-radius: 0; background: var(--paper, Canvas); }
+  .qm-now.qm-going > * { flex: none; }
+  .qm-now.qm-going > .qm-step { padding-right: 116px; }
+  .qm-now.qm-going { gap: 4px; padding: 8px 12px; }
+  .qm-now.qm-going > .qm-words { flex: 0 1 auto; min-height: 2.8em; overflow-y: auto; }
+  .qm-now.qm-going > .qm-words.qm-more { -webkit-mask-image: linear-gradient(#000 calc(100% - 2.4em), transparent); mask-image: linear-gradient(#000 calc(100% - 2.4em), transparent); }
+  .qm-now.qm-going > .qm-row { margin-top: auto; }
+  .qm-now.qm-going > .qm-at { margin: 4px; }
+  .beside:has(.qm-now.qm-going) { padding-bottom: 44svh; }
+  :root:has(.qm-now.qm-going) { --view: calc(60svh - var(--head)); }
 }`;
 
 /** Puts the words and the list of walkthroughs beside the lab. It looks only at what a page of the lab has: the panel's form, and the picture. */
@@ -152,20 +151,20 @@ export function guide(view, { PLAIN, presets }) {
   };
   make("style", form, STYLE);
   const all = walkthroughs(PLAIN);
-  const pick = make("select", null, "", "walks");
+  const pick = make("select", null, "", "qm-walks");
   pick.setAttribute("aria-label", "Guided walkthroughs");
   make("option", pick, "Guided walkthroughs…").value = "";
   for (const name of Object.keys(all)) make("option", pick, name).value = name;
   const list = form.querySelector("select.presets");
-  list.after(pick);
+  (list.closest(".try") ?? list).after(pick); // in a row of its own, as its names are long
   const box = make("section", null, "", "qm-now");
   box.setAttribute("aria-label", "What is going on");
   [...form.querySelectorAll(".group")].at(-1).after(box);
-  const step = make("p", box, "", "step");
+  const step = make("p", box, "", "qm-step");
   const title = make("h3", box);
-  const words = make("p", box, "", "words");
-  const ask = make("p", box, "", "ask");
-  const row = make("div", box, "", "row");
+  const words = make("p", box, "", "qm-words");
+  const ask = make("p", box, "", "qm-ask");
+  const row = make("div", box, "", "qm-row");
   const button = (text, f) => {
     const b = Object.assign(make("button", row, text), { type: "button" });
     b.addEventListener("click", f);
@@ -175,7 +174,7 @@ export function guide(view, { PLAIN, presets }) {
   const next = button("Next", () => (owed() ? help() : at + 1 < all[walk].length ? go(at + 1) : leave()));
   button("Leave", () => leave());
   const half = button("", () => turn(!balls));
-  half.className = "half";
+  half.className = "qm-half";
   half.hidden = true;
   box.append(half);
   // The sentence on what goes on stands here on this page, and not under everything else.
@@ -186,7 +185,7 @@ export function guide(view, { PLAIN, presets }) {
   ring.hidden = true;
 
   let [from, log, left] = [null, null, []]; // where the run began, what has been done to it since, and both for each step that has been left
-  let [walk, at, was, marked, turns, busy, tight, balls, gap] = ["", 0, null, null, 0, false, false, false, null];
+  let [walk, at, was, marked, turns, busy, tight, balls, gap, came] = ["", 0, null, null, 0, false, false, false, null, ""];
   const now = () => all[walk][at];
   const seen = () => ({ ...view.shown.params, ...view.shown.frame.used });
   const done = () => Boolean(view.shown && now().want?.(view.shown.frame, seen()));
@@ -289,8 +288,11 @@ export function guide(view, { PLAIN, presets }) {
     const page = marked.closest(".group");
     if (page?.hidden) [...form.querySelectorAll(".groups button")].find((b) => page.id === b.id.replace("-tab-", "-"))?.click();
     marked.classList.toggle("qm-at", true);
-    if (page) marked.scrollIntoView?.({ block: "nearest" });
-    page?.scrollIntoView?.({ block: "nearest" });
+  }
+  /** Brings the words of a step into the window, and then the setting that it points at, which stands just over them or under them. */
+  function near() {
+    if (tight) return; // there the words have their own place along the bottom
+    for (const it of [box, marked]) it?.scrollIntoView?.({ block: "nearest" });
   }
   /** Which half of the picture a phone shows. A larger window has room for both. */
   function turn(to) {
@@ -311,7 +313,7 @@ export function guide(view, { PLAIN, presets }) {
   }
   /** Keeps the ring round its part of the picture, whatever size that has. */
   function follow() {
-    words.classList.toggle("more", words.scrollHeight - words.clientHeight - words.scrollTop > 4); // the last line fades while there is more to scroll to
+    words.classList.toggle("qm-more", words.scrollHeight - words.clientHeight - words.scrollTop > 4); // the last line fades while there is more to scroll to
     if (walk && narrow() !== tight) {
       point(true);
       turn(balls);
@@ -330,7 +332,7 @@ export function guide(view, { PLAIN, presets }) {
     if (!view.shown) return;
     const [{ frame }, p] = [view.shown, seen()];
     if (walk && log) note();
-    box.classList.toggle("going", Boolean(walk));
+    box.classList.toggle("qm-going", Boolean(walk));
     row.hidden = !walk;
     if (walk) {
       const { title: name, text, ask: what, make: can } = now();
@@ -339,12 +341,17 @@ export function guide(view, { PLAIN, presets }) {
       say(title, name);
       say(words, typeof text === "function" ? text(frame, p) : text);
       say(ask, what ? (did ? "Done. Go on to the next step." : what) : "");
-      ask.classList.toggle("done", did);
+      ask.classList.toggle("qm-done", did);
       story.hidden = true;
       back.disabled = !at;
       next.textContent = can && !did ? "Do it for me" : at + 1 < all[walk].length ? "Next" : "Finish";
       next.disabled = busy;
+      // At a new step, and once it is done, as it then has more to say. Not with every pulse, or nobody could scroll away from it.
+      const here = [walk, at, did, busy].join();
+      if (here !== came) near();
+      came = here;
     } else {
+      came = "";
       say(step, "");
       say(title, "");
       say(words, ABOUT[list.value] ?? "");

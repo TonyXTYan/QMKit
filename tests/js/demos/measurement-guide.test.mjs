@@ -4,6 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { parse, run, settle } from "../page.mjs";
 import demo from "../../../demos/quantum-measurement.js";
 import { ABOUT, walkthroughs } from "../../../demos/parts/meter-guide.js";
@@ -45,6 +46,8 @@ const pick = async (selector, value) => {
   $(selector).fire("change");
   await calm();
 };
+/** The class names that a style has rules for. */
+const styled = (css) => new Set([...css.replace(/\/\*[^]*?\*\//g, "").matchAll(/([^{}]+)\{/g)].flatMap(([, selector]) => [...selector.matchAll(/\.([a-z][\w-]*)/gi)].map(([, name]) => name)));
 const said = () => $(".qm-now").children.filter((e) => !e.hidden && e.tag !== "div").map((e) => e.textContent);
 const all = walkthroughs({});
 
@@ -71,7 +74,7 @@ for (const [name, steps] of Object.entries(all)) {
   test(`"${name}" can be followed to its end, and each step finds what it points at and gets what it asks for`, async () => {
     await open();
     const before = view.params;
-    await pick("select.walks", name);
+    await pick("select.qm-walks", name);
     const heard = [];
     for (const [i, step] of steps.entries()) {
       assert.equal(said()[0], `${name} ${i + 1} of ${steps.length}`);
@@ -118,7 +121,7 @@ test("Back shows a step as a hand left it, with its settings and its readings", 
     view.set(params);
     await calm();
   };
-  await pick("select.walks", "How strong should a pulse be?");
+  await pick("select.qm-walks", "How strong should a pulse be?");
   await press("Next");
   await set({ phase: 0.0045 });
   await set({ phase: 0.004 });
@@ -156,9 +159,9 @@ test("on a phone the setting that a step points at stands among its words, and g
   const before = order();
   globalThis.matchMedia = (query) => ({ matches: query.includes("max-width: 999.98px") });
   try {
-    assert.equal($(".qm-now").querySelector(".half").hidden, true, "without a walkthrough the whole picture shows");
+    assert.equal($(".qm-now").querySelector(".qm-half").hidden, true, "without a walkthrough the whole picture shows");
     for (const [name, steps] of Object.entries(all)) {
-      await pick("select.walks", name);
+      await pick("select.qm-walks", name);
       for (const [i, step] of steps.entries()) {
         const card = $(".qm-now").querySelectorAll(".qm-at");
         const isSetting = !["send", "map", "chart", "before", "entangled", "measured"].includes(step.at);
@@ -189,4 +192,18 @@ test("a reading that fits several splits says at which of them there are atoms",
   const two = crowds(P);
   assert.equal(two.length, 2);
   assert.ok(abs(two[0].share - 0.7) < 1e-9 && abs(two[0].mean - 4.1 / 0.7) < 1e-9 && abs(two[1].mean + 5) < 1e-9);
+});
+
+test("no style of the pages is meant for a part of the walkthroughs by its name, and their list has a row of its own", async () => {
+  // On 1 January 2027 the pages had a new .step, a small square button, and the line that names a step was squeezed into 26 points.
+  await open();
+  await pick("select.qm-walks", Object.keys(all)[0]);
+  const folder = new URL("../../../", import.meta.url);
+  const sheets = ["demos/style.css", ...readdirSync(new URL("tools/pages/", folder)).filter((it) => it.endsWith(".css")).map((it) => `tools/pages/${it}`)];
+  const taken = styled(sheets.map((it) => readFileSync(new URL(it, folder), "utf8")).join("\n"));
+  assert.ok(taken.has("step") && taken.has("try"));
+  const names = [$(".qm-now"), $("select.qm-walks"), ...$(".qm-now").querySelectorAll("")].flatMap((e) => e.className.split(" ").filter(Boolean));
+  assert.ok(names.includes("qm-step"));
+  assert.deepEqual(names.filter((name) => taken.has(name)), []);
+  assert.equal($("select.qm-walks").closest(".try"), null, "beside the other list both names would be cut off");
 });

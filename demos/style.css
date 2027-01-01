@@ -166,7 +166,9 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 @media (min-width: 1000px) {
   .split:not(.apart) .grouped { display: flex; flex-direction: column; gap: 10px; align-items: stretch; min-height: max(520px, calc(100svh - var(--head) - 14px)); }
   .split:not(.apart) .grouped .controls { display: flex; flex-direction: column; flex: 1 0 auto; }
-  .split:not(.apart) .grouped .group { flex: 1 1 0; min-height: 96px; overflow-y: auto; }
+  .split:not(.apart) .grouped .group { flex: 1 1 0; min-height: 150px; overflow-y: auto; }
+  /* The photon pairs' settings are a little longer than the strip that is left for them. They show whole, and the panel gets longer. */
+  [data-demo="spdc"] .split:not(.apart) .grouped .group { flex: none; min-height: 0; overflow: visible; }
 }
 
 /* Settings a little closer together than elsewhere, so that more of them show at once. */
@@ -312,6 +314,11 @@ small:empty, small[hidden] { display: none; }
   [data-look="academic"] .share .news { font-size: 14px; }
   [data-look="academic"] .share .news button { min-height: 28px; font-size: 14px; }
 }
+/* The keys of a lab, for a device that has some. */
+.shortcuts dl { margin: 0; }
+.shortcuts dd { text-align: right; }
+.shortcuts kbd { display: inline-block; min-width: 1.9em; padding: 1px 7px; font: 13px/1.5 var(--mono); text-align: center; color: var(--ink); border: 1px solid var(--edge); border-radius: 5px; }
+@media (hover: none) and (pointer: coarse) { .shortcuts { display: none; } }
 details { border-bottom: 1px solid var(--line); }
 summary { padding: 14px 0; cursor: pointer; }
 summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
