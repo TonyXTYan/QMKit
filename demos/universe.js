@@ -49,11 +49,17 @@ export class Universe {
   spinning = null;
   #known = null;
   #random;
+  #luck = 0; // how many random numbers this start has used
   #calm = 0; // when all but the film is at rest
   get end() { return this.params.show === "galaxy" ? Infinity : max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
   constructor(params, { random = () => 0.5 } = {}) {
     this.params = params;
-    this.#random = random;
+    const drawn = []; // a start once more has the same luck, as its seed says
+    this.#random = () => (this.#luck < drawn.length ? drawn[this.#luck++] : drawn[this.#luck++] = random());
+    this.#start();
+  }
+  #start() {
+    this.#luck = 0;
     this.full = this.#made();
     this.axis = abelianOf(this.full)[0] ?? null;
     this.grain = grainOf(this.full);
@@ -159,7 +165,12 @@ export class Universe {
     if (this.params.show === "galaxy") this.spinning.advance(by);
   }
   set(params, changed) {
-    if (changed.includes("universe")) return false;
+    if (changed.includes("universe")) {
+      if (!this.touched && !this.past.length) return false;
+      this.params = params;
+      this.afresh();
+      return true;
+    }
     if (changed.includes("families") || changed.includes("dark")) {
       if (this.touched) {
         const was = this.params;
@@ -311,12 +322,23 @@ export class Universe {
     this.#do(() => opened(text));
     this.grain = grainOf(this.full);
   }
+  /** From the start once more. A universe that was built by hand goes into the undo, with the steps that led to it. */
+  afresh() {
+    if (this.touched) {
+      this.#keep();
+      this.past.at(-1).missing = this.missing;
+    }
+    Object.assign(this, { t: 0, touched: false, picked: null, weighed: null, refused: null, gesture: null, group: null, clumps: null, spinning: null, beams: new Map(), born: new Map(), glide: new Map() });
+    this.#calm = 0;
+    this.#start();
+  }
   undo() {
     const was = this.past.pop();
     this.gesture = null;
     this.refused = null;
     if (!was) return;
-    Object.assign(this, { axis: was.axis, grain: was.grain });
+    this.#begin();
+    Object.assign(this, { axis: was.axis, grain: was.grain, ...("missing" in was && { missing: was.missing }) });
     this.#take(was.universe);
   }
   /** Everything at rest at once, for a picture that stands still. */
@@ -443,6 +465,7 @@ export default define({
   readings: ({ free, conditions, forces, states }) => ({
     possible: free ? 1 : 0, scales: conditions.length, tipped: conditions.filter((c) => !c.ok).length, states, ...Object.fromEntries(forces.map((f) => [`b_${f.name}`, f.slope])),
   }),
+  again: { act: "afresh" },
   buttons: [
     { label: "Undo", act: "undo", off: ({ undone }) => !undone, when: ({ show }) => show !== "clumping" && show !== "galaxy" },
     { label: "Line the stars up again", act: "line", when: turning },

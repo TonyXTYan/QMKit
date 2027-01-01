@@ -20,7 +20,7 @@ The views stand on three shelves: **Build** has the sandbox and the levels, **Ex
 
 Time runs from left to right. A line is matter if it has an arrow, a photon if it is a wave, a $W$ or $Z$ if it is a zigzag, a gluon if it is a coil, and a Higgs if it is dashed.
 
-In the sandbox, pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. Two ends join if they are the same particle and its arrow runs on through both. If they do not, the lab says why. As diagrams are found,
+In the sandbox, pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. "Undo" takes back one step, "Restart" too, and each reaction and level is as you left it when you come back. Two ends join if they are the same particle and its arrow runs on through both. If they do not, the lab says why. As diagrams are found,
 the small chart adds their arrows end to end, and the table says what those found so far would give by themselves.
 
 ### The colours

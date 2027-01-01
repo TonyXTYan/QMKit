@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { layoutOf, noiseOf, shownBy, storyOf } from "../../../demos/decoherence.js";
+import { layoutOf, noiseOf, purityText, shownBy, storyOf } from "../../../demos/decoherence.js";
 import { find } from "../../../demos/all.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
 import { ballCloud, thickness } from "../../../demos/parts/ball-image.js";
@@ -13,6 +13,9 @@ import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { draw } from "../../../demos/kit/pictures.js";
 import { AXES, LUCK, Single, arrowOf, imageOf, jumpsOf, meanOf, moved, pathOf, pointAt, shakeOf, throwLuck, turningBy, volumeOf } from "../../../demos/parts/qubit-noise.js";
 import { $, parse, run as pass, settle } from "../page.mjs";
+import { asFile, fromFile } from "../../../demos/kit/share.js";
+import { asLink } from "../../../demos/kit/advanced.js";
+import { read } from "../../../demos/kit/given.js";
 import { mount } from "../../../demos/index.js";
 import { lindblad } from "../../../js/qmkit.js";
 
@@ -226,10 +229,11 @@ test("the lab: one ball for each kind, settings that leave the time alone, and w
   const stage = draw(demo, { frame: back.frame, params: back.params, t: back.t }, { width: 390, height: 420, theme: themes.light });
   assert.match(stage, /Ensemble purity 50.0%/);
   assert.match(stage, /Each qubit 100%/);
+  assert.match(stage, /Expected .*50.0% · .*50.0%/);
   const sample = /Sample: (\d+) in .+? · (\d+) in /.exec(stage);
   assert.ok(sample);
   assert.equal(+sample[1] + +sample[2], back.params.qubits);
-  assert.ok(middle.rows.some(([name, value]) => name === "Qubits that have come to 0" && value.startsWith(sample[1] + " of ")));
+  assert.ok(middle.rows.some(([name, value]) => name === "Sample trajectories near |0⟩" && value.startsWith(sample[1] + " of ")));
 });
 
 test("the balls fit the picture and keep apart, whatever its shape", () => {
@@ -332,4 +336,95 @@ test("the chart seeks to the same time as the slider, including the purity chart
   state.params.show = "states";
   hand.down({ x: 169.5 }, state, view);
   assert.deepEqual(times, [2.5, 0, 5, 1.99, 2.5]);
+});
+
+test("the purity experiment shows finite-time near-pure separately from exact purity", () => {
+  const demo = find("decoherence"), run = new Run(demo, demo.presets["Pure, mixed, pure again"], { seed: 123 });
+  assert.equal(purityText(1), "100.0%");
+  assert.equal(purityText(0.5), "50.0%");
+  assert.equal(purityText(0.9999999), "<100%");
+  assert.equal(purityText(0.0000001), ">0%");
+  assert.equal(purityText(exp(-9.6)), "≈0.007%");
+  run.seek(12);
+  const expected = exp(-9.6) ** 2 + (1 - exp(-9.6)) ** 2;
+  near(run.readings.dampPurity, expected, 1e-12);
+  const told = demo.tell(run.frame, run.params);
+  assert.equal(told.figure[0], "≈99.986%");
+  assert.match(told.story, /ground state.*infinite-time limit/);
+  run.set({ polar: 0 });
+  run.seek(0);
+  const ground = demo.tell(run.frame, run.params);
+  assert.ok(ground.rows.some(([name, value]) => name === "Sample trajectories near |0⟩" && value === "160 of 160"));
+  assert.ok(ground.rows.every(([name]) => !/have come|jumps/i.test(name)));
+});
+
+test("checkpoint buttons pause, seek exactly, and reproduce the same sampled state from a saved setup and link", async () => {
+  parse('<!DOCTYPE html><div id="a"></div>');
+  const view = mount($("a"), "decoherence", { seed: 123, play: false, worker: false, buttons: true });
+  settle([$("a")]);
+  await pass(3);
+  await view.settled();
+  const button = (label) => $("a").querySelectorAll("button").find((b) => b.textContent === label);
+  assert.ok(button("Purity experiment").showing);
+  assert.ok(!button("Equal populations").showing);
+  button("Purity experiment").click();
+  await view.settled();
+  await pass(3);
+  assert.equal(view.t, 0);
+  assert.equal(view.playing, false);
+  assert.equal(view.params.show, "qubits");
+  assert.equal(view.params.span, 12);
+  assert.ok(button("Equal populations").showing);
+  view.play();
+  button("Equal populations").click();
+  await view.settled();
+  await pass(2);
+  near(view.t, Math.LN2 / 0.8, 1e-12);
+  assert.equal(view.playing, false);
+  const saved = asFile(view);
+  const replay = read(view.demo, new URLSearchParams(asLink(view)));
+  assert.equal(replay.wrong.length, 0);
+  near(replay.options.time, Math.LN2 / 0.8, 1e-6);
+  assert.equal(replay.options.params.show, "qubits");
+  const sampled = Array.from(view.shown.frame.balls[0].qubits);
+  button("Near ground |0⟩").click();
+  await view.settled();
+  await pass(2);
+  assert.equal(view.t, 12);
+  assert.equal(view.playing, false);
+  assert.equal(fromFile(view, saved).length, 0);
+  await view.settled();
+  await pass(2);
+  near(view.t, Math.LN2 / 0.8, 1e-6);
+  assert.deepEqual(Array.from(view.shown.frame.balls[0].qubits), sampled);
+  button("Start |1⟩").click();
+  await view.settled();
+  await pass(2);
+  assert.equal(view.t, 0);
+  assert.equal(view.playing, false);
+  view.set({ damp: 0.1, span: 2 });
+  await view.settled();
+  await pass(2);
+  assert.ok(!button("Equal populations").showing);
+  assert.ok(!button("Near ground |0⟩").showing);
+  view.destroy();
+});
+
+test("the chart retains legend and units at narrow and wide sizes", () => {
+  const demo = find("decoherence");
+  for (const show of ["states", "qubits"]) for (const width of [160, 240, 320, 640]) {
+    const run = new Run(demo, { show }, { seed: 1 });
+    const svg = draw(demo, { frame: run.frame, params: run.params, t: run.t }, { picture: "chart", width, height: 140, theme: themes.light });
+    assert.doesNotMatch(svg, /NaN|Infinity/);
+    if (show === "qubits") {
+      assert.match(svg, /each qubit/);
+      assert.match(svg, /5 µs/);
+      assert.match(svg, /50%/);
+    }
+    if (width <= 320 || show === "qubits") {
+      assert.match(svg, /Dephase/);
+      assert.match(svg, /Depolarise/);
+      assert.match(svg, /Damp/);
+    }
+  }
 });

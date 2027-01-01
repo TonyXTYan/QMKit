@@ -14,6 +14,61 @@ const dial = (label, value) => range(label, [0, 180, 5], value, { text: (v) => `
 /** A pair out of every so many is shown in flight, so that at most DRAWN are each second. */
 const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.ceil(rate / DRAWN)) });
 
+const ARMS = [["a", "a2"], ["b", "b2"]]; // the settings of each detector
+/** Where the detectors stand, and how large they are. */
+function plan({ w, h }) {
+  const small = w < 620;
+  const gutter = small ? 16 : Math.min(48, 0.04 * w);
+  const dial = Math.min(h * 0.13, small ? 44 : 62);
+  return { small, gutter, beam: h * (small ? 0.2 : 0.21), dial, ends: [gutter + dial + 6, w - gutter - dial - 6] };
+}
+/** The way an arm points on the picture: up at 0°, and round to the right. */
+const wayOf = (degrees) => [Math.sin((degrees * Math.PI) / 180), -Math.cos((degrees * Math.PI) / 180)];
+/** The arm at a point, as the name of its setting: the nearest one, from a little off the middle of its detector to its letter. */
+function armAt(p, { params, w, h }) {
+  const { beam, dial, ends } = plan({ w, h });
+  const all = ends.flatMap((x, side) => ARMS[side].map((name) => {
+    const [dx, dy] = wayOf(params[name]);
+    const along = Math.min(Math.max((p.x - x) * dx + (p.y - beam) * dy, 0.3 * dial), dial + 18);
+    return { name, side, off: Math.hypot(p.x - x - along * dx, p.y - beam - along * dy) };
+  }));
+  const best = all.reduce((one, it) => (it.off < one.off ? it : one));
+  return best.off < (p.touch ? 24 : 14) ? best : null;
+}
+const release = (_, { keep }) => Boolean(delete keep.held);
+const hand = {
+  down(p, state) {
+    const arm = armAt(p, state);
+    if (!arm) return false;
+    state.keep.held = arm;
+    return true;
+  },
+  move(p, state, view) {
+    const { held } = state.keep;
+    if (!held) return false;
+    const { ends, beam } = plan(state);
+    const [x, y] = [p.x - ends[held.side], p.y - beam];
+    if (Math.hypot(x, y) < 6) return true; // so near the middle it points nowhere
+    // An arm goes from 0° to 180°, so on the other side it stays at the nearer end.
+    const angle = x < 0 ? (y < 0 ? 0 : 180) : (Math.atan2(x, -y) * 180) / Math.PI;
+    view.set({ [held.name]: 5 * Math.round(angle / 5) });
+    return true;
+  },
+  up: release,
+  cancel: release,
+  over(p, state) {
+    const name = p.touch ? null : armAt(p, state)?.name ?? null;
+    if (name === (state.keep.over ?? null)) return false;
+    state.keep.over = name;
+    return true;
+  },
+  leave(_, { keep }) {
+    if (!keep.over) return false;
+    keep.over = null;
+    return true;
+  },
+};
+
 export default define({
   name: "bell",
   title: "Bell test",
@@ -46,7 +101,8 @@ export default define({
   readings: ({ n, S, sigmaS, limit }) => ({ n, S, sigmaS, limit }),
 
   pictures: { stage: canvas(draw, {
-    label: "A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2.",
+    hand,
+    label: "A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2. Each detector has two arms, one for each of its settings, and they can be dragged round.",
   }) },
 
   sound: {
@@ -57,7 +113,7 @@ export default define({
       return [outcome < 2, outcome % 2 === 0].map((plus, side) => ({ pitch: plus ? 660 : 440, seconds: 0.35, side: side ? 0.9 : -0.9, loud: 0.16, t: at }));
     }),
   },
-  words: [STORY, "$S$ adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, $S$ could not pass 2 except by luck. Quantum pairs reach $2\\sqrt{2}$, about 2.83."],
+  words: [STORY, "$S$ adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, $S$ could not pass 2 except by luck. Quantum pairs reach $2\\sqrt{2}$, about 2.83.", "Drag an arm of a detector to turn it. The count then begins again."],
   tell: ({ n, counts, expected, limit, E, S, sigmaS }, p) => {
     const enough = n >= 20;
     const digits = sigmaS < 0.02 ? 3 : 2;
@@ -84,13 +140,9 @@ export default define({
   ],
 });
 
-function draw(c, { frame, params, t, theme, w, h, still, room }) {
+function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
   const { n, history, S, sigmaS, latest } = frame;
-  const small = w < 620;
-  const gutter = small ? 16 : Math.min(48, 0.04 * w);
-  const beam = h * (small ? 0.2 : 0.21);
-  const dial = Math.min(h * 0.13, small ? 44 : 62);
-  const ends = [gutter + dial + 6, w - gutter - dial - 6];
+  const { small, gutter, beam, dial, ends } = plan({ w, h });
   const middle = w / 2;
   c.textBaseline = "middle";
 
@@ -103,10 +155,14 @@ function draw(c, { frame, params, t, theme, w, h, still, room }) {
     disc(c, x, beam, dial, theme.well, theme.rule);
     const mine = arrived && (side === 0 ? arrived.setting >> 1 : arrived.setting & 1);
     [0, 1].forEach((k) => {
-      const angle = (params[["a", "a2", "b", "b2"][2 * side + k]] * Math.PI) / 180;
-      const [dx, dy] = [Math.sin(angle), -Math.cos(angle)];
+      const name = ARMS[side][k];
+      const [dx, dy] = wayOf(params[name]);
       const on = mine === k;
       polyline(c, [[x, beam], [x + dx * dial * 0.8, beam + dy * dial * 0.8]], on ? theme.strong : theme.rule, on ? 3 : 1.5);
+      if (hands) { // a knob to drag it by
+        const held = name === (keep.held?.name ?? keep.over);
+        disc(c, x + dx * dial * 0.8, beam + dy * dial * 0.8, held ? 6 : 4, theme.paper, held || on ? theme.strong : theme.soft, held ? 2.5 : 1.5);
+      }
       c.font = `italic 16px ${SERIF}`;
       c.textAlign = "center";
       c.fillStyle = on ? theme.strong : theme.soft;
