@@ -543,3 +543,34 @@ test("the sampled-pole threshold is a rendered LaTeX formula, not bare superscri
   const rest = rendered.replace(/<math.*?<\/math>|<bdi.*?<\/bdi>/gs, "▪").replace(/[eW][⁻⁺]/g, "particle");
   assert.doesNotMatch(rest, /[√∂∇∫∑∝†⟨⟩ħℏ⁻]|[a-zA-Z)][²³]|(?:^|[\s(])[b-z] ?[=<>+−] ?|▪ ?[=+] ?|[=+] ?▪/);
 });
+
+
+test("phone guidance is integrated above the balls, never over channel names", async () => {
+  const demo = find("decoherence");
+  const picture = demo.pictures.stage;
+  assert.equal(picture.hint, null, "do not mount the floating generic hint over the canvas");
+  assert.match(picture.label, /Drag to turn; two fingers tilt; arrow keys turn/);
+  parse('<!DOCTYPE html><div id="a"></div>');
+  const mounted = mount($("a"), "decoherence", { seed: 1, play: false, worker: false, buttons: true, hints: true });
+  settle([$("a")]);
+  await pass(3);
+  await mounted.settled();
+  assert.ok($("a").querySelector(".qmkit-way")?.hidden, "the generic floating hint is hidden even on first visit");
+  assert.match(mounted.main.canvas.attributes["aria-label"], /arrow keys turn/);
+  mounted.destroy();
+  for (const [w, h, head, room] of [[320, 332, 84, 56], [390, 332, 84, 56], [920, 812, 56, 56]]) {
+    const layout = layoutOf(3, { w, h, head, room, guide: true });
+    assert.ok(layout.guide && !layout.bare);
+    for (const {y, words} of layout.balls) {
+      assert.ok(y - layout.radius * 1.24 > layout.line + 18, "guide is above upper pole labels");
+      assert.ok(words + 32 < h - room, "channel captions remain above buttons");
+    }
+    const run = new Run(demo, {}, { seed: 1 });
+    run.seek(1);
+    const c = new Recorder('guide-');
+    picture.still(c, { frame: run.frame, params: run.params, t: 1, w, h, head, room, theme: themes.dark, ratio: 1, keep: {}, hands: true, angle: { yaw: 2.04, pitch: 0.3, closer: 1 } });
+    const svg = c.svg(w, h, { title: picture.label, paper: themes.dark.paper });
+    assert.match(svg, /Drag to turn · two fingers tilt · arrow keys turn/);
+    for (const name of ["Dephasing", "Depolarising", "Amplitude damping"]) assert.match(svg, new RegExp(name));
+  }
+});

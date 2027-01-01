@@ -21448,7 +21448,9 @@ const it_ = define({
       home: () => ({ yaw: 2.04, pitch: 0.3 }), // x comes towards you and y goes to the right, as on the board of gate-noughts.js,
       low: -1.2,
       high: 1.2,
-      label: "Bloch balls, one for each kind of noise, each with an arrow for the state it started from. What the noise has done to each is told in the words beside it. The ring at the start can be dragged. Arrow keys turn the view.",
+      // The guidance is drawn above the balls, not over their labels on a phone.
+      hint: null,
+      label: "Bloch balls, one for each kind of noise, each with an arrow for the state it started from. What the noise has done to each is told in the words beside it. Drag to turn; two fingers tilt; arrow keys turn the view. The ring at the start can be dragged.",
       hand: startHand((start) => start),
     }),
     chart: canvas(chart, {
@@ -21522,7 +21524,7 @@ const SAYS = {
  * Where the balls go: one row, one column, or two and one, whichever leaves them largest. A picture too low for words as well is `bare`: it has balls and nothing
  * else, between the rows of buttons, or behind them if they leave no room at all.
  */
-function layoutOf(count, { w, h, room = 0, head = 0 }) {
+function layoutOf(count, { w, h, room = 0, head = 0, guide = false }) {
   const line = head + (head ? 22 : 15); // the buttons at the top end a little under `head`
   const lay = (top, high, words) => {
     const [radius, rows] = (count === 1 ? [[1]] : [[3], [2, 1], [1, 1, 1]]).map((rows) => {
@@ -21541,6 +21543,10 @@ function layoutOf(count, { w, h, room = 0, head = 0 }) {
     };
   };
   // Under a line of words, and with some under each ball.
+  if (guide) {
+    const guided = lay(line + 25, h - room - line - 29, w < 520 ? 36 : 42);
+    if (guided.radius >= 12) return { ...guided, guide: true };
+  }
   const full = lay(line + 7, h - room - line - 11, w < 520 ? 36 : 42);
   if (full.radius >= 12) return full;
   const between = lay(head, h - room - head, 0);
@@ -21554,7 +21560,7 @@ function draw(c, state) {
   // The comparison stays beside the ball while the time slider and plot scroll in the settings.
   const compare = balls.length === 1 && params.show === "qubits";
   const meter = compare && w >= 290 && h - room - head >= 270 ? 48 : 0;
-  const { radius, balls: places, line, bare } = layoutOf(balls.length, { w, h, room: room + meter, head });
+  const { radius, balls: places, line, bare, guide } = layoutOf(balls.length, { w, h, room: room + meter, head, guide: !!hands });
   const small = radius < 80;
   keep.skins ??= {};
   const starts = [];
@@ -21587,9 +21593,9 @@ function draw(c, state) {
 
     c.textAlign = "center";
     c.textBaseline = "alphabetic";
-    c.font = `${small ? 13 : 15}px ${SANS}`;
+    c.font = `${small ? (w < 350 && balls.length > 1 ? 11 : 13) : 15}px ${SANS}`;
     c.fillStyle = theme.ink;
-    const most = min(w, radius * 2.6);
+    const most = min(w, radius * 2.6, 2 * min(place.x, w - place.x) - 4);
     // The two poles are an analytic probability distribution, not a forced split of the sampled dots.
     const title = meter && isExperiment(params)
       ? `Expected |0⟩ ${purityText((1 + arrow[2]) / 2)} · |1⟩ ${purityText((1 - arrow[2]) / 2)}`
@@ -21612,6 +21618,10 @@ function draw(c, state) {
   c.font = `${w < 520 ? 11.5 : 13}px ${SANS}`;
   c.fillStyle = theme.soft;
   c.fillText(SAYS[params.show === "qubits" ? "qubits" : params.edge], w / 2, line, w - 16);
+  if (guide) {
+    c.fillStyle = theme.ink;
+    c.fillText("Drag to turn · two fingers tilt · arrow keys turn", w / 2, line + 18, w - 16);
+  }
   if (meter) {
     const length = min(185, (w - 48) / 2), y = h - room - meter + 18;
     c.font = `${w < 420 ? 12 : 14}px ${SANS}`;
