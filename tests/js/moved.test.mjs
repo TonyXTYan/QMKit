@@ -6,31 +6,22 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { demos } from "../../demos/index.js";
 import { PAGES } from "../../tools/pages.mjs";
-import { worker } from "../../tools/pages/parts.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url)), SITE = "https://tonyxtyan.github.io/QMKit/";
-let folder, site, old, older;
+let folder, site, old;
 before(() => {
   folder = mkdtempSync(join(tmpdir(), "qmkit-moved-"));
-  [site, old, older] = ["now", "then", "before"].map((name) => join(folder, name));
+  [site, old] = ["now", "then"].map((name) => join(folder, name));
   execFileSync("bash", [join(root, "tools/build_gallery.sh"), join(site, "lab"), join(site, "demos"), site, join(site, "demo")], { stdio: "ignore" });
-  // The site as it was: the same pages at demo/, and the worker of the shared pages alone. The address is in no mark, so `old` has the marks of today, and `older` has those of another version.
-  for (const to of [old, older]) {
-    cpSync(join(site, "lab"), join(to, "demo"), { recursive: true });
-    writeFileSync(join(to, "index.html"), readFileSync(join(site, "index.html"), "utf8").replaceAll('"lab/', '"demo/'));
-    writeFileSync(join(to, "sw.js"), worker());
-  }
-  for (const file of readdirSync(older, { recursive: true }).filter((it) => /\.(html|js)$/.test(it) && it !== "sw.js")) {
-    const at = join(older, file);
-    writeFileSync(at, readFileSync(at, "utf8").replace(/\?v=[0-9a-f]{10}/g, "?v=0123456789"));
-  }
+  // The site as it was: the same labs at demo/, and the worker of the shared pages alone.
+  execFileSync("bash", [join(root, "tools/build_gallery.sh"), join(old, "demo"), join(old, "demos"), old], { stdio: "ignore" });
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -118,27 +109,42 @@ function visitor() {
   me.text = async (path) => (await its.get(AT + path).clone().text());
   return me;
 }
-const keeper = async (from = old) => {
+const keeper = async () => {
   const me = visitor();
-  me.site = from;
-  me.work(from);
+  me.site = old;
+  me.work(old);
   assert.deepEqual(await me.keep("demo/bell/", "demo/cat/", ""), ["", "demo/bell/", "demo/bell/explained/", "demo/cat/", "demo/cat/explained/"]);
   return me;
 };
 
 test("labs that were kept move to their new addresses, whole, and nothing stays at the old ones", async () => {
-  for (const from of [old, older]) {
-    const me = await keeper(from);
-    me.site = site;
-    me.work(site);
-    assert.deepEqual(await me.keep("lab/bell/"), ["", "lab/bell/", "lab/bell/explained/", "lab/cat/", "lab/cat/explained/"]);
-    assert.ok(me.has([...(await me.text("lab/cat/")).matchAll(/src="\.\.\/(main\.js\?v=\w+)"/g)].map(([, it]) => `lab/${it}`)[0]), "with its scripts");
-    assert.deepEqual(me.names().filter((it) => /^demo\/|v=0123456789/.test(it)), []);
-    me.online = false;
-    const [path, text] = await me.open("demo/cat/?size=3");
-    assert.equal(path, "lab/cat/?size=3", "an old address finds it without a network");
-    assert.match(text, /<body data-demo="cat">/);
+  const me = await keeper();
+  me.site = site;
+  me.work(site);
+  assert.deepEqual(await me.keep("lab/bell/"), ["", "lab/bell/", "lab/bell/explained/", "lab/cat/", "lab/cat/explained/"]);
+  assert.deepEqual(me.names().filter((it) => it.startsWith("demo/")), []);
+  for (const page of ["", "lab/cat/"]) { // the front page too has the styles, scripts and pictures of the new place
+    const needs = [...(await me.text(page)).matchAll(/<(?:link rel="stylesheet"|script|img)[^>]* (?:href|src)="(?!https?:|data:)([^"]+)"/g)].map(([, it]) => new URL(it, AT + page).href.slice(AT.length));
+    assert.ok(needs.length > 2 && needs.every((it) => it.startsWith("lab/") || it.startsWith("xr/")), page);
+    for (const it of needs.filter((it) => it.startsWith("lab/"))) assert.ok(me.has(it), `${page} has ${it}`);
   }
+  me.online = false;
+  const [path, text] = await me.open("demo/cat/?size=3");
+  assert.equal(path, "lab/cat/?size=3", "an old address finds it without a network");
+  assert.match(text, /<body data-demo="cat">/);
+});
+
+test("a front page that could not be fetched anew keeps its style and pictures", async () => {
+  const me = await keeper();
+  me.site = site;
+  me.work(site);
+  me.fault = (path) => (path === "" ? new Response("", { status: 503 }) : null);
+  await me.keep("lab/bell/");
+  const needs = () => [...new Set(me.names().filter((it) => /^demo\/(style\.css|thumbs)/.test(it)))];
+  assert.ok(needs().length > demos.length);
+  me.fault = null;
+  await me.keep("lab/bell/");
+  assert.deepEqual(needs(), []);
 });
 
 test("a visit to the front page alone moves them too", async () => {
@@ -149,14 +155,14 @@ test("a visit to the front page alone moves them too", async () => {
 });
 
 test("the worker from before the move, which is there for one more visit, leaves a kept lab as it is", async () => {
-  const me = await keeper(older);
+  const me = await keeper();
   me.site = site;
   assert.deepEqual(await me.keep("lab/bell/"), ["", "demo/bell/", "demo/bell/explained/", "demo/cat/", "demo/cat/explained/", "lab/bell/", "lab/bell/explained/"]);
   me.online = false;
   const [path, text] = await me.open("demo/cat/");
   assert.equal(path, "demo/cat/");
   assert.match(text, /<body data-demo="cat">/);
-  assert.ok(me.has("demo/main.js?v=0123456789") && me.has("demo/cat.js?v=0123456789"), "with the scripts of its version");
+  for (const file of ["main", "cat"]) assert.ok(me.names().some((it) => it.startsWith(`demo/${file}.js?v=`)), "with its scripts");
   me.work(site);
   assert.match((await me.open("lab/cat/"))[1], /<body data-demo="cat">/, "and the new worker finds it from the new address, before it has moved");
   me.online = true;

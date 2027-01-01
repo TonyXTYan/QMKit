@@ -7,17 +7,17 @@
   const before = (url) => (url.startsWith(is) ? was + url.slice(is.length) : null);
   const [keepIt, renewIt, answer] = [keep, renew, page];
 
+  // renew() above calls this for every page that is kept with another mark than the site has now. The folder is in the mark, tools/fresh.mjs, so that is every page from demo/.
   keep = async (it) => {
     if (!moved(it)) return keepIt(it);
     await keepIt(moved(it));
     await (await open()).delete(it);
   };
-  // This is called whenever a page has been kept, so all of them move by themselves, and not only those of another version: a new address alone changes no mark. What is then left at demo/ has
-  // the mark of this version too, so it goes here, once no other tab is open.
+  // renew() drops the styles and scripts of an older mark. Pictures and fonts have none, so those at demo/ go here, once no kept page is there or asks for any.
   renew = async (it, more) => {
-    for (const page of await pagesKept()) if (moved(page)) await keep(page).catch(() => {}); // it stays as it was, and works
     await renewIt(it, more);
-    if ((await pagesKept()).some(moved) || !(await more.alone())) return;
+    if (!(await more.alone())) return;
+    for (const page of await pagesKept()) if (moved(page) || /="(?:\.\.\/)*demo\//.test(await (await kept(page)).text())) return;
     const store = await open();
     await Promise.all((await store.keys()).filter(({ url }) => moved(url)).map((file) => store.delete(file)));
   };
