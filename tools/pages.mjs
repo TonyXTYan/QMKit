@@ -150,6 +150,14 @@ const card = (d, demosAt, xr) => {
 <h3>${safe(d.title)}${scenes.includes(d) ? ' <span class="for">for a headset</span>' : ""}</h3><p>${safe(lineOf(d))}</p>${d.model ? `<p class="model"><b>Model:</b> ${safe(d.model)}</p>` : ""}</a>`;
 };
 
+/** What a page that is no lab has around it: the same bar as a lab, without a lab's tools, and at the bottom the labs that go with it and the other kits. `key` is its name in kit.json,
+ *  `home`, `demosAt`, `xr` and `docs` are the ways to the grid, the demos, the scenes and the documentation. */
+export const around = ({ key, home, demosAt, xr, docs }) => ({
+  bar: bar({ kit: "QMKit", home, look: button, lab: false }),
+  below: `${related({ kit: "QMKit", name: key, card: (name) => card(everything.find((d) => keyOf(d) === name), demosAt, xr) })}
+${foot({ kit: "QMKit", links: [...(docs ? [[docs, "Documentation"]] : []), CODE] })}`,
+});
+
 /** The short film beside the name, 16 by 9: demos/thumbs/quantum-revolutions.mp4 and .webp, from examples/texcast/revolutions/. */
 const FILM = {
   name: "quantum-revolutions",
@@ -292,7 +300,8 @@ export function write(out, old, front) {
   }
   for (const { name } of PAGES) {
     const text = readFileSync(join(dirname(thumbs), name, "index.html"), "utf8");
-    put(`${name}/index.html`, text.replace("<!-- the look -->", `${dressed}\n${fonts()}`).replace("<!-- its button -->", button).replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
+    const its = around({ key: name, home: `../${way(out, home)}`, demosAt: "../", xr: front ? "../../xr/" : null, docs: front && `../${way(out, front)}docs/` });
+    put(`${name}/index.html`, text.replace("<!-- the look -->", `${dressed}\n${fonts()}`).replace("<!-- the bar -->", () => its.bar).replace("<!-- below it -->", () => its.below));
   }
   if (old) put("index.html", forward(way(old, home), way(old, out)), old);
   fresh(out, front ? [join(front, "index.html"), ...demos.map(({ name }) => join(embeds, name, "index.html"))] : []);

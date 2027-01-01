@@ -296,7 +296,7 @@ test("every page of the site has the button, and a frame goes by its address alo
     assert.equal(html.split(button).length, 2);
     assert.ok(html.indexOf(its) < html.indexOf("</head>") && html.includes(its));
   }
-  assert.match(read("demos/gpu/index.html"), /<!-- the look -->[\s\S]*<!-- its button -->/);
+  assert.match(read("demos/gpu/index.html"), /<!-- the look -->[\s\S]*<!-- the bar -->/);
   const frame = embed(demos[0], "../");
   assert.ok(!frame.includes(button) && !frame.includes("localStorage") && frame.includes(asked));
   const worn = (search) => {

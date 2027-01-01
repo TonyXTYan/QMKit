@@ -898,6 +898,14 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     assert.match(read("docs/settings/index.html"), /id="bell"/);
     assert.doesNotMatch(read("embed/bell/index.html"), /https?:/, "a frame asks nothing of any other site");
     for (const name of ["bell", "gpu"]) assert.match(read(`demo/${name}/index.html`), /<a class="all" href="\.\.\/\.\.\/"[ >]/);
+    // A page that is no lab has the bar of a lab without its tools, and the labs that go with it at the bottom.
+    for (const [file, back, beside] of [["demo/gpu", "../../", ["../quantum-fluid/", "../tunnelling/"]], ["xr/bell", "../../#webxr", ["../../demo/bell/", "../../demo/epr/"]]]) {
+      const text = read(`${file}/index.html`);
+      assert.ok(text.includes(`<a class="all" href="${back}"`) && !/class="t(abs|ool)\b/.test(text), file);
+      assert.deepEqual([...text.matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), beside);
+      for (const to of beside) assert.ok(files.includes(join(file, to, "index.html")), to);
+      assert.ok(text.includes('<footer class="kits">'));
+    }
     assert.equal(sent(read("demo/index.html"), ""), "../");
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
     for (const [to] of LINKS) assert.ok(read("index.html").includes(`<a class="link" href="${to}">`));
