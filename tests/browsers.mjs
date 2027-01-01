@@ -13,8 +13,8 @@ import { extname, join, resolve } from "node:path";
 import { demos } from "../demos/all.js";
 
 const AT = "/QMKit/", LAB = (name) => `demo/${name}/`;
-/** One lab that a hand turns, for what the page does for hands on every lab. */
-const TURNS = "bloch";
+/** One lab that a stroke over its middle changes, one that plays by itself, and one with numbers of its own units in its picture: for what the page does on every lab. */
+const [HAND, PLAYS, KEEPS] = ["bloch", "bloch", "hofstadter"];
 
 const [site, shots, ...some] = process.argv.slice(2);
 if (!shots) throw new Error("usage: node tests/browsers.mjs SITE SHOTS [name …]");
@@ -103,7 +103,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
   }
 
   // What the page does for hands: a hint until one has done something, a way back to how the lab opens, and the way to what explains it.
-  await visit(LAB(TURNS), "hint", async (page) => {
+  await visit(LAB(HAND), "hint", async (page) => {
     await drawn(page);
     const hint = page.locator(".qmkit-way"), back = button(page, "Start over");
     await hint.waitFor();
@@ -125,7 +125,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     assert.equal(await hint.count(), 0, "a hand that knows the lab is not told again");
   });
   // No full screen, as on an iPhone: the picture fills the window, and the buttons over it go and come.
-  await visit(LAB(TURNS), "filled", async (page) => {
+  await visit(LAB(PLAYS), "filled", async (page) => {
     await drawn(page);
     const fills = () => page.evaluate(() => {
       const { left, top, width, height } = document.querySelector(".demo .stage").getBoundingClientRect(), bar = document.querySelector(".labbar");
@@ -147,7 +147,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     assert.ok(now.foot > 0 && await page.locator(".demo .beside").isVisible(), "the settings are back, and the page with them");
   }, { before: () => Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => false }) });
   // The menu behind the circle: less motion, and the lab rests.
-  await visit(LAB(TURNS), "menu", async (page) => {
+  await visit(LAB(PLAYS), "menu", async (page) => {
     await drawn(page);
     await until(() => button(page, "Pause").isVisible(), "it plays by itself");
     await page.locator(".labbar .look").click();
@@ -157,7 +157,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     await until(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor === "rgb(255, 255, 255)"), "light colours");
   });
   // Another system of units, where the picture keeps its own and says so.
-  if (demos.some(({ name }) => name === "hofstadter")) await visit("embed/hofstadter/?units=si", "units", async (page) => {
+  await visit(`embed/${KEEPS}/?units=si`, "units", async (page) => {
     await page.locator("canvas").first().waitFor();
     const tag = page.locator(".qmkit-units");
     await until(() => tag.isVisible(), "the picture says that it keeps its own units");
