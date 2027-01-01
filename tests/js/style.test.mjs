@@ -14,6 +14,7 @@ import { $, parse, run as pass, settle } from "./page.mjs";
 import { demos, mount, still } from "../../demos/index.js";
 import { DEFAULT, linear, photo, themeOf, themes } from "../../demos/kit/style.js";
 import { style } from "../../demos/apart.js";
+import { mapOf } from "../../demos/kit/maps.js";
 import { GLSL_COLOUR, css, phaseColour, turnTo, wheel } from "../../demos/kit/colour.js";
 import { rated, shift } from "../../demos/kit/shift.js";
 import { asked, button, dressed, printed, sheet } from "../../tools/look.mjs";
@@ -103,6 +104,15 @@ test("light whose pitch went up fourfold, stayed or fell to a quarter is three c
         assert.ok(far > (what === "pitch by a little" ? 0.04 : 0.08), `${name}, ${who}, ${what}: ${one} and ${other} are ${far.toFixed(3)} apart`);
       }));
     }
+  }
+});
+
+test("a heat map gets steadily lighter or darker, to everyone, so that more is never taken for less", () => {
+  for (const [look, theme] of Object.entries(themes)) for (const name of ["lipari", "heat", "ink"]) for (const [who, eye] of Object.entries(SEEN)) {
+    const map = mapOf(name, theme), hex = (i) => `#${[0, 1, 2].map((k) => map[3 * i + k].toString(16).padStart(2, "0")).join("")}`;
+    const light = Array.from({ length: 16 }, (_, i) => oklab(eye.map((row) => row.reduce((n, x, k) => n + x * linear(hex(17 * i))[k], 0)))[0]);
+    const up = Math.sign(light.at(-1) - light[0]);
+    light.slice(1).forEach((l, i) => assert.ok(up * (l - light[i]) > 0.008, `${name} on ${look}, ${who}: step ${i + 1} of 15 changes the lightness by ${(up * (l - light[i])).toFixed(3)}`));
   }
 });
 
