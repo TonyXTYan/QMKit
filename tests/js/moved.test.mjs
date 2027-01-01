@@ -46,6 +46,8 @@ test("every old address goes on to a page that is there, with what follows ? and
   }
   const has = readdirSync(join(site, "demo"), { recursive: true }).filter((it) => it.endsWith("index.html")).length;
   assert.equal(has, all.length + 1, "and nothing else is there but the way to the grid");
+  const pictures = (folder) => readdirSync(join(folder, "thumbs")).filter((it) => it.endsWith(".webp"));
+  assert.deepEqual(pictures(join(site, "demo")), pictures(join(site, "lab")), "the still pictures are at both, for a page that is open or on another site");
   for (const from of ["demo/", "demos/"]) {
     assert.equal(sent(from, "#bell"), `${SITE}lab/bell/`);
     assert.equal(sent(from, "?filter=game#labs"), `${SITE}?filter=game#labs`);

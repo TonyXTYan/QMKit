@@ -7,7 +7,7 @@
 //                                              and at FRONT/embed/<name>/ each demo by itself, for a frame on another page
 //     node tools/pages.mjs OUT FORWARD FRONT WAS   and in WAS, where the demos were before, a page for each that goes on to the new one
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { STORY, defaults } from "../demos/kit/define.js";
@@ -328,6 +328,9 @@ export function write(out, old, front, was) {
     const on = (path, title) => put(`${path}/index.html`, moved(title, way(join(was, path), join(out, path))), was);
     for (const { name, title } of [...demos, ...PAGES]) on(name, title);
     for (const { name, title } of demos) on(`${name}/explained`, `${title}, explained`);
+    // The still pictures stay there too, for a front page from before that is open and asks for more of them as somebody scrolls, and for other sites.
+    mkdirSync(join(was, "thumbs"), { recursive: true });
+    for (const file of existsSync(thumbs) ? readdirSync(thumbs) : []) if (file.endsWith(".webp")) copyFileSync(join(thumbs, file), join(was, "thumbs", file));
   }
   fresh(out, front ? [join(front, "index.html"), ...demos.map(({ name }) => join(embeds, name, "index.html"))] : []);
 }
