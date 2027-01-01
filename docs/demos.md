@@ -157,7 +157,7 @@ those that its field uses where they are not SI's. Outside natural units it also
 | Hofstadter butterfly, topological conveyor | the hopping $J$ and $\hbar$ | how strong the hopping is |
 | A cat state fading, feedback cooling, calming a condensate | the size $x_0$ of the ground state and $\hbar\omega$ | which atom or ion, in which trap |
 | An atom and light trading a quantum | the coupling $g$ | how strong it is |
-| The STIRAP courier | a time $\\tau$ | 10 ns or 1 ns |
+| The STIRAP courier | a time $\tau$ | 10 ns or 1 ns |
 | A quantum field | $\hbar$ and $c$, with MeV and fm as its own units | nothing: what it shows has a size |
 
 It changes the words beside the sliders, the figures and the time in "Stay at". The run, `view.params`, `view.readings`, the names and values in links and slides, and saved numbers stay in the lab's own units, and so does
