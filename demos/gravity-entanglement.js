@@ -139,7 +139,7 @@ export default define({
 
   pictures: {
     stage: canvas(draw, {
-      label: "A map of how often both masses leave by their upper exits, against the phase set at each, with each mass's own fringes along two edges. Beside it the masses with their four distances, A's state as arrows, and the entanglement against time. A second picture shows for which masses and distances gravity could entangle them.",
+      label: "A map of how often both masses leave by their upper exits, against the phase set at each, with each mass's own fringes along two edges. Beside it the masses with their four distances, A's state as arrows, and the entanglement against time. A second picture shows for which masses and distances gravity could entangle them. Up and down keys move the masses apart and together, and left and right ones change how far each is split, or in the second picture its mass.",
       hand,
     }),
   },

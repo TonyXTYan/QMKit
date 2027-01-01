@@ -27,7 +27,7 @@ Paste this where the lab should be, in any page that takes HTML:
 | | |
 |---|---|
 | a [setting of the lab](settings.md) | such as `height=8`. What you leave out starts as on the lab's own page |
-| `theme=light` | for a light page. Labs are dark otherwise. `dark-contrast` and `light-contrast` are the same with more contrast |
+| `theme=light` | for a light page. Labs are dark otherwise. `dark-contrast` and `light-contrast` are the same with more contrast. `device` goes by what the reader's device asks for |
 | `wheel=safe` | colours of a phase that the colour-blind can tell apart |
 | `time=0.4` | stand still at this time, in the lab's own unit. Without it the lab plays |
 | `play=off` | wait for the reader to press Play |
@@ -39,7 +39,8 @@ Paste this where the lab should be, in any page that takes HTML:
 | `caption=on` | a sentence under the picture that says what is going on |
 | `buttons=off` | no buttons on the picture |
 | `sound=on` | sound from the reader's first press, in a lab that has any. Without it a frame is silent until they press its loudspeaker, and `sound=off` leaves the loudspeaker out |
-| `link=off` | no link to the lab's page under it |
+| `link=off` | no link to the lab's page under it, and no circle beside it |
+| `switches=off` | no circle under the picture. `switches=on` keeps it where `link=off` |
 | `yaw=40`, `pitch=20`, `above=1` | where a 3D picture is seen from: degrees, and 0 to 1 towards straight above |
 | `picture=chart` | the lab's chart instead of its picture, where it has one |
 | `seed=1` | the same dots every time, in a lab that has chance in it. The lab is then also worked out the same way on every device |
@@ -65,6 +66,8 @@ from IPython.display import IFrame
 
 IFrame("https://tonyxtyan.github.io/QMKit/embed/tunnelling/?height=8", width="100%", height=420)
 ```
+
+**What the reader can switch.** The circle under the picture opens the choices that the lab's own page has too: light or dark, more contrast, animation on or off, the colours of phases, and units and conventions where the lab has them. Each starts as the address says. Animation starts off for a reader whose device asks for less motion. A choice lasts until the reader leaves the page.
 
 **What stays the same.** A frame shows the lab as it is on the site today, so it gains whatever the lab gains, and its look can change a little. Its address, the lab's name and the names of its settings stay. A setting that the lab doesn't know is passed over, never an error, and your browser's console says which. For a lab that must never change, copy the script, as below.
 

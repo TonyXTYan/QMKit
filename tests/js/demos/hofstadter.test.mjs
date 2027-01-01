@@ -310,6 +310,27 @@ test("a hand: a press cuts, a drag goes on cutting, and the butterfly picks a fl
   assert.deepEqual(calls[1].slice(3, 5), calls[0].slice(3, 5), "from where the last one was");
 });
 
+test("keys go from site to site and cut one out, as a press does", () => {
+  const { hand } = lab.pictures.stage;
+  const calls = [];
+  const view = { act: (...a) => calls.push(a) };
+  const run = new Run(lab);
+  const state = { frame: run.frame, params: defaults(lab), keep: {} };
+  assert.equal(hand.key("a", state, view), false);
+  hand.key("ArrowDown", state, view);
+  const [x, y] = state.keep.keys;
+  hand.key("ArrowDown", state, view);
+  hand.key("ArrowLeft", state, view);
+  assert.deepEqual([state.keep.keys, calls.length], [[x - 1, y - 1], 0]);
+  hand.key("Enter", state, view);
+  assert.deepEqual(calls, [["carve", !run.frame.mask[(y - 1) * NX + x - 1], x - 1, y - 1]]);
+  for (let k = 0; k < NX; k++) hand.key("ArrowLeft", state, view);
+  assert.deepEqual(state.keep.keys, [0, y - 1], "and stop at the edge");
+  assert.ok(hand.leave(null, state) && !state.keep.keys);
+  hand.key(" ", state, view);
+  assert.deepEqual(state.keep.keys, [0, y - 1], "where they were before");
+});
+
 test("words and pictures in every state", () => {
   for (const params of [...Object.values(lab.presets), { flux: 0.02 }, { flux: 0.5 }, { flux: -1 / 3, lattice: "corner", view: "current" }, { packet: "bulk", flux: 0, view: "density" }]) {
     const r = new Run(lab, params, { seed: 1 });

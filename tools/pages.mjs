@@ -20,7 +20,7 @@ import { ahead } from "./ahead.mjs";
 import { labels } from "./courses.mjs";
 import { fresh } from "./fresh.mjs";
 import { guideOf } from "./guides.mjs";
-import { asked, button, dressed, fonts, sheet } from "./look.mjs";
+import { asked, button, circle, dressed, fonts, sheet } from "./look.mjs";
 import { media } from "./media.mjs";
 import { changes, version } from "./pages/dates.mjs";
 import { abstract, bar, barScript, checks, cited, css as shared, dress, finder, foot, intro, introScript, list, listScript, offline, proved, readMore, related, worker } from "./pages/parts.mjs";
@@ -115,7 +115,7 @@ ${asked}
 <body class="embed" data-demo="${demo.name}">
 ${failed(demo.title)}
 <main></main>
-<footer><a href="${at}${demo.name}/" target="_blank" rel="noopener">${safe(demo.title)}, in QMKit</a></footer>
+<footer><a href="${at}${demo.name}/" target="_blank" rel="noopener">${safe(demo.title)}, in QMKit</a>${circle}</footer>
 <noscript><p>${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
 <script type="module" src="${at}embed.js" ${FAILED}></script>
 </body>

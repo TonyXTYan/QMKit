@@ -336,7 +336,7 @@ function wings([x, y, w, h]) {
 }
 
 const BRIGHT = 24; // 1 − e^−BRIGHT·|ψ|²: a wave of 12 sites or so is bright, and a hundredth of it spread over the lattice is not
-function drawLattice(c, { frame, params, theme }, box) {
+function drawLattice(c, { frame, params, theme, keep, hands }, box) {
   const at = sites(box);
   const { side } = at;
   const { re, im, mask, jx, jy, trail } = frame;
@@ -362,6 +362,12 @@ function drawLattice(c, { frame, params, theme }, box) {
     }
   }
   outline(c, at, mask, theme.bar);
+  if (hands && keep.keys) {
+    const [i, j] = keep.keys;
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 2;
+    c.strokeRect(at.x + i * side - 1, at.y + (NY - 1 - j) * side - 1, side + 2, side + 2);
+  }
   if (params.view === "current") {
     for (let i = 0; i < SITES; i++) {
       const flow = hypot(jx[i], jy[i]);
@@ -556,6 +562,21 @@ const hand = gentle({
   },
   up: done,
   cancel: done,
+  leave: (_, { keep }) => {
+    const had = Boolean(keep.keys);
+    keep.keys = null;
+    return had;
+  },
+  /** The arrow keys go from site to site, from the notch on. Enter or the space bar cuts one out or puts it back. */
+  key(key, { frame, keep }, view) {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    if (!step && key !== "Enter" && key !== " ") return false;
+    const at = keep.keys ?? keep.last ?? [NX / 2, NY - 1];
+    if (step && keep.keys) keep.last = keep.keys = [min(max(at[0] + step[0], 0), NX - 1), min(max(at[1] + step[1], 0), NY - 1)];
+    else keep.last = keep.keys = at; // the first press only shows where it is
+    if (!step) view.act("carve", !frame.mask[at[1] * NX + at[0]], ...at);
+    return true;
+  },
 }, {
   takes: (p, state) => Boolean(siteAt(layout(state).lattice, p)) || inside(wings(layout(state).fly), p),
   near: (p, state) => touching(p, dotOf(state)),
@@ -606,7 +627,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap.",
+      label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap. With the keyboard, arrow keys go from site to site, and Enter cuts one out or puts it back.",
     }),
     chart: canvas(chart, { label: "The energies of a strip of the lattice against the momentum along it. A thick line crosses each large gap: the states on the top edge. A dot shows where the wave is." }),
   },

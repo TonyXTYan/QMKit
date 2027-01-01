@@ -28288,7 +28288,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       home: () => ({ yaw: 0.6, pitch: 0.32 }), low: -1.4, high: 1.4,
-      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls.",
+      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls, or use the arrow keys.",
     }),
   },
   tools: (view, box) => {
@@ -32654,6 +32654,17 @@ const hand = gentle({
   cancel: (p, state) => (state.keep.held = null),
   over: (p, state) => (state.keep.over = state.params.show === "map" ? found(p, state)?.k ?? null : null),
   leave: (p, state) => (state.keep.over = null),
+  /** The arrow keys do what a pull does: up and right for more, by a twentieth. */
+  key(key, { params }, view) {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    if (!step) return false;
+    const [across, up] = step;
+    const micro = (v, by) => Math.round(fit(v + by * max(1, v / 20)));
+    if (up) view.set({ gap: micro(params.gap, up) });
+    else if (params.show === "where") view.set({ mass: Number((params.mass * 1.05 ** across).toPrecision(3)) });
+    else view.set({ split: micro(params.split, across) });
+    return true;
+  },
 }, { takes: onMap, near: (p, state) => touching(p, crossOf(state)) });
 
 // --- drawing ------------------------------------------------------------------------------------------------------------------------------
@@ -33083,7 +33094,7 @@ const it_ = define({
 
   pictures: {
     stage: canvas(draw, {
-      label: "A map of how often both masses leave by their upper exits, against the phase set at each, with each mass's own fringes along two edges. Beside it the masses with their four distances, A's state as arrows, and the entanglement against time. A second picture shows for which masses and distances gravity could entangle them.",
+      label: "A map of how often both masses leave by their upper exits, against the phase set at each, with each mass's own fringes along two edges. Beside it the masses with their four distances, A's state as arrows, and the entanglement against time. A second picture shows for which masses and distances gravity could entangle them. Up and down keys move the masses apart and together, and left and right ones change how far each is split, or in the second picture its mass.",
       hand,
     }),
   },
@@ -34513,7 +34524,7 @@ function wings([x, y, w, h]) {
 }
 
 const BRIGHT = 24; // 1 − e^−BRIGHT·|ψ|²: a wave of 12 sites or so is bright, and a hundredth of it spread over the lattice is not
-function drawLattice(c, { frame, params, theme }, box) {
+function drawLattice(c, { frame, params, theme, keep, hands }, box) {
   const at = sites(box);
   const { side } = at;
   const { re, im, mask, jx, jy, trail } = frame;
@@ -34539,6 +34550,12 @@ function drawLattice(c, { frame, params, theme }, box) {
     }
   }
   outline(c, at, mask, theme.bar);
+  if (hands && keep.keys) {
+    const [i, j] = keep.keys;
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 2;
+    c.strokeRect(at.x + i * side - 1, at.y + (NY - 1 - j) * side - 1, side + 2, side + 2);
+  }
   if (params.view === "current") {
     for (let i = 0; i < SITES; i++) {
       const flow = hypot(jx[i], jy[i]);
@@ -34733,6 +34750,21 @@ const hand = gentle({
   },
   up: done,
   cancel: done,
+  leave: (_, { keep }) => {
+    const had = Boolean(keep.keys);
+    keep.keys = null;
+    return had;
+  },
+  /** The arrow keys go from site to site, from the notch on. Enter or the space bar cuts one out or puts it back. */
+  key(key, { frame, keep }, view) {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    if (!step && key !== "Enter" && key !== " ") return false;
+    const at = keep.keys ?? keep.last ?? [NX / 2, NY - 1];
+    if (step && keep.keys) keep.last = keep.keys = [min(max(at[0] + step[0], 0), NX - 1), min(max(at[1] + step[1], 0), NY - 1)];
+    else keep.last = keep.keys = at; // the first press only shows where it is
+    if (!step) view.act("carve", !frame.mask[at[1] * NX + at[0]], ...at);
+    return true;
+  },
 }, {
   takes: (p, state) => Boolean(siteAt(layout(state).lattice, p)) || inside(wings(layout(state).fly), p),
   near: (p, state) => touching(p, dotOf(state)),
@@ -34783,7 +34815,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap.",
+      label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap. With the keyboard, arrow keys go from site to site, and Enter cuts one out or puts it back.",
     }),
     chart: canvas(chart, { label: "The energies of a strip of the lattice against the momentum along it. A thick line crosses each large gap: the states on the top edge. A dot shows where the wave is." }),
   },
@@ -61127,7 +61159,7 @@ function controls(view, parent, { advanced = false } = {}) {
     const row = make("label", "slide", place);
     const words = make("span", "", row);
     const field = p.exact ? box(row, p) : null;
-    const output = field ? null : make("output", "", row);
+    const output = field && !p.of ? null : make("output", "", row); // a number is typed in the lab's own unit. In any other the setting is only told
     const input = make("input", "", row);
     const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
     Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
@@ -61162,8 +61194,10 @@ function controls(view, parent, { advanced = false } = {}) {
       input.setAttribute("aria-valuetext", plain(text));
       const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
       if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
-      if (output) put(output, text);
-      else if (!typing(field)) field.value = tidy(v);
+      const other = Boolean(field && output && view.units?.of(p.of, v));
+      if (field && output) [field.parentElement.hidden, output.hidden] = [other, !other];
+      if (output && !output.hidden) put(output, text);
+      if (field && !typing(field)) field.value = tidy(v);
       if (+input.value !== to(v)) input.value = to(v);
       input.disabled = off();
       if (field) field.disabled = off();
@@ -61344,7 +61378,7 @@ function staying(view, form) {
   view.on("play", show);
   return show;
 }
-return { make, put, typing, controls };
+return { make, put, typing, controls, measured, convention };
 })();
 
 // demos/parts/handoff.js
@@ -81845,8 +81879,8 @@ const { systemsOf } = m_demos_kit_units_js;
 
 /** What every demo can be given besides its own settings. */
 const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound", "units", "scale", "conventions", "wheel"];
-/** What else a page made for a frame can be told: whether each of these shows, and whether the picture stays at its `time`. */
-const PARTS = ["buttons", "caption", "controls", "advanced", "link", "stay"];
+/** What else a page made for a frame can be told: whether each of these shows, and whether the picture stays at its `time`. `device` is said by theme=device. */
+const PARTS = ["buttons", "caption", "controls", "advanced", "link", "switches", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
 
 const DEGREE = Math.PI / 180;
@@ -81902,7 +81936,7 @@ function read(demo, search) {
     params: kept, time: numeric("time") && Math.max(number("time"), 0), seed: numeric("seed"),
     play: own.play === undefined || yes(own.play) ? undefined : false, // it plays by itself, but never for a reader who has asked for less motion
     sound: own.sound === undefined ? undefined : yes(own.sound),
-    theme: allowed("theme", (v) => Object.hasOwn(themes, v), `can be ${Object.keys(themes).join(" or ")}`),
+    theme: own.theme === "device" ? undefined : allowed("theme", (v) => Object.hasOwn(themes, v), `can be ${Object.keys(themes).join(" or ")}, or device`),
     picture: allowed("picture", (v) => Object.hasOwn(demo.pictures, v), `can be ${Object.keys(demo.pictures).join(" or ")}`),
   };
   allowed("wheel", (v) => ["usual", "safe"].includes(v), "can be usual or safe"); // which the first script of the page has seen to: `asked` in tools/look.mjs
@@ -81916,7 +81950,7 @@ function read(demo, search) {
   for (const name of ["yaw", "pitch", "above"]) if (numeric(name) !== undefined) options[name] = angles[name];
   return {
     options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
-    parts: Object.fromEntries(PARTS.filter((name) => own[name] !== undefined).map((name) => [name, yes(own[name])])),
+    parts: { ...Object.fromEntries(PARTS.filter((name) => own[name] !== undefined).map((name) => [name, yes(own[name])])), ...(own.theme === "device" && { device: true }) },
     wrong,
   };
 }

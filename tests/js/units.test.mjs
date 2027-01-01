@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { $, parse, settle } from "./page.mjs";
 import { asFrame, asLink, asPage, asSlide } from "../../demos/kit/advanced.js";
+import { controls } from "../../demos/kit/controls.js";
 import { times } from "../../demos/kit/conventions.js";
 import { defaults, define, range } from "../../demos/kit/define.js";
 import { read } from "../../demos/kit/given.js";
@@ -361,6 +362,23 @@ test("a lab's own setting called system is a setup, also when it stands alone in
   view.destroy();
   delete sessionStorage.kept["qmkit-perturbation"];
   location.search = "";
+});
+
+test("a setting that can be typed is typed in the lab's own unit, and told in any other", async () => {
+  parse('<main id="a"></main><aside id="b"></aside>');
+  const { units } = find("tunnelling");
+  const demo = { ...find("tunnelling"), params: { ...find("tunnelling").params, typed: range("Typed", [0, 10, 0.1], 5, { of: "length", exact: true, unit: "a.u." }) }, units };
+  const view = mount($("a"), demo, { worker: false });
+  controls(view, $("b"));
+  const field = $("b").querySelectorAll("input").find((it) => it.dataset.exact === "typed"), row = field.closest(".slide");
+  const told = () => [!field.parentElement.hidden, !row.querySelector("output").hidden];
+  assert.deepEqual([told(), field.value], [[true, false], "5"]);
+  view.units = { system: "si" };
+  assert.deepEqual(told(), [false, true]);
+  assert.match(row.querySelector("output").textContent, /m$/);
+  view.units = { system: "natural" };
+  assert.deepEqual(told(), [true, false]);
+  view.destroy();
 });
 
 test("what the switch hides is out of sight, though the page gives a <small> and a row a display of their own", () => {

@@ -183,3 +183,24 @@ test("numbers read well", () => {
     assert.ok(map.x + map.size <= size.w && curve[0] + curve[2] <= size.w && curve[1] + curve[3] <= size.h - 50);
   }
 });
+
+test("the arrow keys pull the masses, and the point of the second picture", () => {
+  const { hand } = demo.pictures.stage;
+  let params = settle(demo, {});
+  const view = { set: (p) => (params = settle(demo, { ...params, ...p })) };
+  const press = (key) => {
+    const was = params;
+    assert.equal(hand.key(key, { params }, view), true);
+    return Object.fromEntries(["mass", "split", "gap"].map((name) => [name, Math.sign(params[name] - was[name])]));
+  };
+  assert.deepEqual(press("ArrowUp"), { mass: 0, split: 0, gap: 1 });
+  assert.deepEqual(press("ArrowDown"), { mass: 0, split: 0, gap: -1 });
+  assert.deepEqual(press("ArrowRight"), { mass: 0, split: 1, gap: 0 });
+  assert.deepEqual(press("ArrowLeft"), { mass: 0, split: -1, gap: 0 });
+  view.set({ show: "where" });
+  assert.deepEqual([press("ArrowRight"), press("ArrowLeft")], [{ mass: 1, split: 0, gap: 0 }, { mass: -1, split: 0, gap: 0 }]);
+  view.set({ gap: 1000 });
+  press("ArrowUp");
+  assert.equal(params.gap, 1000);
+  assert.equal(hand.key("Enter", { params }, view), false);
+});
