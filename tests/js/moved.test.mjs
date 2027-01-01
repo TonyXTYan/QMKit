@@ -85,10 +85,10 @@ function visitor() {
     const self = { registration: { scope: AT }, clients: { matchAll: async () => [] }, addEventListener: (type, f) => (me.heard[type] = f) };
     vm.runInNewContext(readFileSync(join(from, "sw.js"), "utf8"), { self, caches: { open: async () => store }, fetch, URL, Response, Promise, Set, Map, setTimeout: (f, ms) => setTimeout(f, ms / 100), clearTimeout });
   };
-  /** What offline.js asks for on a page. */
+  /** What offline.js asks for on a page of this site, or of the one that it was opened from. */
   me.keep = async (...pages) => {
-    const all = [], waits = [];
-    me.heard.message({ data: { keep: pages.map((page) => AT + page) }, ports: [{ postMessage: (it) => all.push(it) }], waitUntil: (it) => waits.push(it) });
+    const all = [], waits = [], marks = [...new Set([...readFileSync(join(me.from ?? me.site, "index.html"), "utf8").matchAll(/[?&]v=([0-9a-f]{10})\b/g)].map(([, it]) => it))];
+    me.heard.message({ data: { keep: pages.map((page) => AT + page), marks }, ports: [{ postMessage: (it) => all.push(it) }], waitUntil: (it) => waits.push(it) });
     await Promise.all(waits);
     return all.at(-1).pages.map((url) => url.slice(AT.length)).sort();
   };
@@ -145,6 +145,19 @@ test("a front page that could not be fetched anew keeps its style and pictures",
   me.fault = null;
   await me.keep("lab/bell/");
   assert.deepEqual(needs(), []);
+});
+
+test("a page from before the move that is still open keeps the pictures that it has not asked for yet", async () => {
+  const me = await keeper();
+  me.site = site;
+  me.work(site);
+  me.from = old; // it came from what was kept, and then the network was there again
+  assert.ok((await me.keep("")).includes("lab/bell/"));
+  assert.ok(demos.every(({ name }) => !me.has(`lab/thumbs/${name}.webp`) || me.has(`demo/thumbs/${name}.webp`)));
+  assert.ok(me.names().filter((it) => /^demo\/(style\.css|thumbs)/.test(it)).length > demos.length);
+  me.from = null;
+  await me.keep("");
+  assert.deepEqual(me.names().filter((it) => it.startsWith("demo/")), []);
 });
 
 test("a visit to the front page alone moves them too", async () => {

@@ -14,9 +14,12 @@
     await (await open()).delete(it);
   };
   // renew() drops the styles and scripts of an older mark. Pictures and fonts have none, so those at demo/ go here, once no kept page is there or asks for any.
+  // The page that is open may be older than the kept one, where the network failed as it came, and ask for more of them as somebody scrolls: then they go at a later visit.
   renew = async (it, more) => {
     await renewIt(it, more);
     if (!(await more.alone())) return;
+    const [now] = marksIn((await (await kept(it)).text()).replace(/<meta name="offline"[^>]*>/g, ""));
+    if (!more.open.includes(now)) return;
     for (const page of await pagesKept()) if (moved(page) || /="(?:\.\.\/)*demo\//.test(await (await kept(page)).text())) return;
     const store = await open();
     await Promise.all((await store.keys()).filter(({ url }) => moved(url)).map((file) => store.delete(file)));
