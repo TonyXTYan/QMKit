@@ -28068,16 +28068,12 @@ const STYLE = `
 .controls:has(.qm-now.qm-going) .restore { display: none; } /* Leave is the way back out of a walkthrough, to the settings from before */
 .qm-ring { position: absolute; box-sizing: border-box; z-index: 2; border: 3px solid var(--strong, currentcolor); border-radius: 10px; pointer-events: none; }
 .qm-at { outline: 3px solid var(--strong, currentcolor) !important; outline-offset: 3px; border-radius: 6px; }
+.qm-now:not(.qm-going) { order: 1; } /* under all settings, as its words change with every pulse and would push about what stands below */
 @media (min-width: 1000px) {
-  .split:not(.apart) .grouped .controls:has(.qm-now) .group { min-height: 150px; } /* room for a slider with its two buttons, and for the next setting */
-  .split:not(.apart) .grouped .controls .qm-now { max-height: 46%; overflow-y: auto; scrollbar-width: thin; }
-  /* While a walkthrough goes on, the panel is as high as it needs to be, and the page scrolls if that is more than the window has. */
-  .split:not(.apart) .grouped:has(.qm-now.qm-going) { height: auto; min-height: max(520px, calc(100svh - var(--head) - 14px)); }
-  .split:not(.apart) .grouped .controls:has(.qm-now.qm-going) { flex: 1 0 auto; }
-  .split:not(.apart) .grouped .controls:has(.qm-now.qm-going) .group { flex: 1 0 150px; height: 150px; }
-  .split:not(.apart) .grouped .controls .qm-now.qm-going { max-height: none; }
-  .grouped .group { scroll-margin: calc(var(--head, 0px) + 12px) 0 12px; } /* not under the bar at the top of the page */
+  /* All settings of a tab show, and the panel gets longer and goes with the page. The strip that other labs have, which scrolls by itself, would be cut off at these words. */
+  .split:not(.apart) .grouped .controls:has(.qm-now) .group { flex: none; min-height: 0; overflow: visible; }
 }
+.qm-now, .controls .qm-at { scroll-margin: calc(var(--head, 0px) + 12px) 0 12px; } /* not under the bar at the top of the page */
 .qm-now .qm-half { position: absolute; top: 5px; right: 12px; min-height: 30px; padding: 0 10px; font-size: 13px; }
 @media ${NARROW} {
   /* The words lie along the bottom, with the setting that a step points at among them, and the picture has all that is left. Only the words scroll. */
@@ -28200,6 +28196,7 @@ function guide(view, { PLAIN, presets }) {
     turn(Boolean(now().balls));
     point(true);
     show();
+    near();
   }
   /** Ends it, with the settings from before unless others have been chosen. */
   function leave(settings = was) {
@@ -28241,8 +28238,11 @@ function guide(view, { PLAIN, presets }) {
     const page = marked.closest(".group");
     if (page?.hidden) [...form.querySelectorAll(".groups button")].find((b) => page.id === b.id.replace("-tab-", "-"))?.click();
     marked.classList.toggle("qm-at", true);
-    if (page) marked.scrollIntoView?.({ block: "nearest" });
-    page?.scrollIntoView?.({ block: "nearest" });
+  }
+  /** Brings the words of a step into the window, and then the setting that it points at, which stands just over them or under them. */
+  function near() {
+    if (tight) return; // there the words have their own place along the bottom
+    for (const it of [box, marked]) it?.scrollIntoView?.({ block: "nearest" });
   }
   /** Which half of the picture a phone shows. A larger window has room for both. */
   function turn(to) {
@@ -28319,6 +28319,7 @@ function guide(view, { PLAIN, presets }) {
     turn(Boolean(now().balls));
     point(true);
     show();
+    near();
     if (first) watch();
   });
   list.addEventListener("change", () => {

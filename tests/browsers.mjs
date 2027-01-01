@@ -134,6 +134,11 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     });
     assert.deepEqual(over, [], `${where}words lie over each other: ${over.join("; ")}`);
   };
+  /** The settings of a tab show whole, or in a strip that scrolls and has room for two of them or more. */
+  const whole = async (page, tab) => {
+    const { seen, all } = await page.locator(".group:not([hidden])").evaluate((it) => ({ seen: it.clientHeight, all: it.scrollHeight }));
+    assert.ok(all <= seen + 1 || seen >= 150, `${tab}: only ${seen} of ${all} pixels of its settings show`);
+  };
   const button = (page, name) => page.getByRole("button", { name, exact: true }).first();
   /** The Tab key comes to all that a hand can press. WebKit leaves out links and buttons unless somebody asks for them in its settings, so this is for Chromium. */
   const reached = async (page) => {
@@ -155,6 +160,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
       for (const tab of [null, ...await page.locator(".groups button").all()]) {
         await tab?.click();
         await clear(page, tab ? `${await tab.innerText()}: ` : "");
+        if (tab) await whole(page, await tab.innerText());
       }
     });
     await visit(`${LAB(name)}explained/`, `${name}-explained`, async (page) => {
@@ -209,6 +215,14 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
       const [it, says] = [box.locator(".qm-row button").nth(1), await box.locator(".qm-step").innerText()];
       const [line, title] = [await box.locator(".qm-step").boundingBox(), await box.locator("h3").boundingBox()];
       assert.ok(line.y + line.height <= title.y + 1, `${says}: the title stands under the line over it`);
+      // The button that goes on is in the window, with the setting that the step points at, and nothing of the tab's settings is cut off.
+      const high = page.viewportSize().height;
+      for (const e of [it, ...await page.locator(".qm-at").all()]) {
+        const at = await e.boundingBox();
+        assert.ok(at.y >= 0 && at.y + at.height <= high + 1, `${says}: ${await e.innerText()} is at ${Math.round(at.y)} to ${Math.round(at.y + at.height)} in a window of ${high}`);
+      }
+      const [seen, all] = await page.locator(".group:not([hidden])").evaluate((g) => [g.clientHeight, g.scrollHeight]);
+      assert.ok(all <= seen + 1, `${says}: ${seen} of ${all} pixels of the tab's settings show`);
       if (i === 1 || i === 4) await page.screenshot({ path: join(shots, `walkthrough-${k}-${i}-${screen}.png`) });
       const does = await it.innerText();
       await it.click();
