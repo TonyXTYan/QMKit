@@ -7,6 +7,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, glow, percent, polyline } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
+import { startHand, startRing } from "./parts/start-ring.js";
 import * as Swap from "./parts/swapping.js";
 import * as Cat from "./parts/teleport-cat.js";
 import { bound, bounce, ease, flash, step } from "./parts/teleport-steps.js";
@@ -163,6 +164,9 @@ function tellQubit({ s, answer, runs, share, error, expected, answers, quality }
 }
 
 const one = ({ send }) => send === "qubit";
+/** The ring round Alice's arrow, in the steps of its two sliders. */
+const five = (v) => 5 * Math.round(v / 5);
+const ring = startHand(({ polar, azimuth }) => ({ tilt: five(polar), ...(azimuth === undefined ? {} : { turn: five(azimuth) % 360 }) }));
 const swapping = {
   Run: Swap.Swapping, draw: Swap.drawSwap, chart: Swap.chartSwap, tell: Swap.tellSwap, lasts: () => Swap.LASTS, still: 60.7,
   readings: ({ all, strength, error, expected, quality }) => ({ runs: all, strength, error, expected, quality }),
@@ -222,7 +226,8 @@ export default define({
       home: () => ({ yaw: 2.6, pitch: 0.3 }),
       low: -1.2,
       high: 1.2,
-      label: "Qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both. Cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Between them is the circuit, a row for each qubit, and under them a log of the bits that were measured. Dots run along the rows, a gate grows when it acts, and a measurement flashes. Half a pair, and swap: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
+      hand: { ...ring, down: (p, state, view) => one(state.params) && ring.down(p, state, view), over: (p, state, view) => one(state.params) && ring.over(p, state, view) },
+      label: "Qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. The ring round Alice's arrow can be dragged, and arrow keys turn both balls. Cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Between them is the circuit, a row for each qubit, and under them a log of the bits that were measured. Dots run along the rows, a gate grows when it acts, and a measurement flashes. Half a pair, and swap: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
     }),
     chart: canvas((c, state) => KINDS[state.params.send].chart(c, state), { label: "How well the state arrives, or how much entanglement does, against the quality of the pairs, with the best that works without any" }),
   },
@@ -230,6 +235,7 @@ export default define({
   words: [
     STORY,
     "Four things to keep straight. Nothing is copied: measuring destroys the original. Nothing outruns light: until the ordinary bits arrive, all is noise at the other end. Nobody learns the state: every answer is equally likely, whatever is sent. And no matter travels, only the state it is in, onto matter that is already there.",
+    "With one qubit, drag the ring round Alice's arrow to send another state.",
   ],
   tell: (frame, p) => KINDS[p.send].tell(frame, p),
   leavesOut: "Time. In a real network qubits fade while they wait for the bits, and the more so the further these have to travel. Gates and measurements are perfect, apart from Bob's half turns if you set them out.",
@@ -251,7 +257,8 @@ export default define({
   ],
 });
 
-function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
+function draw(c, state) {
+  const { frame, params, angle, theme, w, h, keep, room, head = 0 } = state;
   const { s, answer, v, arrows, held } = frame;
   const fast = params.rate > 1;
   const small = w < 620;
@@ -288,6 +295,7 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
         if (fade > 0) ball.arrow(c, theme, v, { strength: fade, tip: small ? 7 : 9 });
         disc(c, x, y, 4, theme.soft);
       }
+      if (state.hands) keep.starts = [startRing(c, ball, v, state, small ? 8 : 10)];
     } else if (held) ball.arrow(c, theme, held, { tip: small ? 7 : 9 });
     else if (answer !== null) {
       const come = Math.min(1, (s - STEPS.ask) / 0.05);

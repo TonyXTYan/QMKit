@@ -13,7 +13,12 @@ const units = atomicUnits();
 const { abs, cos, hypot, max, min, round, sin, sqrt, PI } = Math;
 /** What there is to mix, as [n, l, m]. */
 export const CLAY = { s2: [2, 0, 0], p0: [2, 1, 0], pp: [2, 1, 1], pm: [2, 1, -1], d0: [3, 2, 0], d2: [3, 2, 2], f0: [4, 3, 0], f3: [4, 3, 3] };
-const NAMES = { s2: "2s", p0: "2p₀", pp: "2p₊₁", pm: "2p₋₁", d0: "3d₀", d2: "3d₊₂", f0: "4f₀", f3: "4f₊₃" };
+export const NAMES = { s2: "2s", p0: "2p₀", pp: "2p₊₁", pm: "2p₋₁", d0: "3d₀", d2: "3d₊₂", f0: "4f₀", f3: "4f₊₃" };
+/** What each looks like by itself. */
+const SHAPES = {
+  s2: "a ball in a shell", p0: "a lobe up and one down", pp: "a ring that turns left", pm: "a ring that turns right",
+  d0: "two lobes and a belt", d2: "a wider ring, turning left", f0: "two lobes and two belts", f3: "a flat ring, turning left",
+};
 const KEYS = Object.keys(CLAY);
 const REACH = { 2: 14, 3: 26, 4: 41 }; // what of the atom shows, in Bohr radii, by the highest level in use
 export const N = 56; // values along each side of the block, unless the advanced settings say otherwise
@@ -104,7 +109,7 @@ export class Sculpture {
     const block = this.block();
     const steps = 120;
     return {
-      block, n: side, reach, beat, used: used.length, mean: this.mean(t), turn: used.reduce((s, k) => s + c[k] ** 2 * CLAY[k][2], 0),
+      block, n: side, reach, beat, used: used.length, parts: used.map((k) => [NAMES[k], c[k] ** 2]), mean: this.mean(t), turn: used.reduce((s, k) => s + c[k] ** 2 * CLAY[k][2], 0),
       levels: levels.map(({ n, energy, share }) => ({ n, share, energy: energy * units.energy })),
       swing: beat ? Array.from({ length: steps + 1 }, (_, i) => this.mean(t + ((i / steps) - 0.5) * 2 * beat)) : [], spare: [block],
     };
@@ -157,8 +162,9 @@ function chart(c, { frame: { swing, beat, mean }, theme, w, h }) {
   disc(c, w / 2, y(mean[2]), 4.5, theme.strong);
 }
 
-const much = (key) => range(NAMES[key], [-100, 100, 5], { pp: 25, d2: 65, f3: 80 }[key] ?? 0, {
-  text: (v, p) => (v ? `${round((100 * v * v) / whole(p))}%${v < 0 ? ", turned over" : ""}` : "none"),
+const much = (key) => range(`${NAMES[key]}, ${SHAPES[key]}`, [-100, 100, 5], { pp: 25, d2: 65, f3: 80 }[key] ?? 0, {
+  text: (v) => (v ? `${abs(v)}${v < 0 ? ", turned over" : ""}` : "none"),
+  ...(key === KEYS[0] && { note: "The number is the level: the higher, the further out. The letter says how much the electron turns round the nucleus: $s$ not at all, then $p$, $d$ and $f$ by one step more each. The small number is how much of that is round $z$, and its sign which way. Only the amounts against each other count: 50 of each of two is the same as 100 of each." }),
 });
 const mix = (some) => ({ ...Object.fromEntries(KEYS.map((k) => [k, 0])), ...some });
 export default define({
@@ -205,7 +211,7 @@ export default define({
     STORY,
     "Drag the cloud to turn it.",
   ],
-  tell: ({ used, levels, beat, turn, mean, reach }) => {
+  tell: ({ used, parts, levels, beat, turn, mean, reach }) => {
     const off = hypot(...mean);
     return {
       story: !used
@@ -217,6 +223,7 @@ export default define({
       key: "The electron's mean position, with now in the middle. Line: along $z$. Dashed: along $x$.",
       rows: [
         ["Mean energy", used ? `−${abs(levels.reduce((s, l) => s + l.share * l.energy, 0)).toFixed(2)} eV` : "–"],
+        ...(parts ? [["Share of each state", used ? parts.map(([name, share]) => `${name} ${round(100 * share)}%`).join(", ") : "–"]] : []), // in a headset each state has its share beside it
         ["Levels in the mixture", used ? levels.map((l) => `$n = ${l.n}$: ${round(100 * l.share)}%`).join(", ") : "–"],
         ["Turning about $z$", used ? `$${signed(abs(turn) < 5e-3 ? 0 : turn, 2)}\\,\\hbar$ on average` : "–"],
         ["Mean distance off centre", used ? `${off.toFixed(2)} a₀` : "–"],

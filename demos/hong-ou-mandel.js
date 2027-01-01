@@ -131,7 +131,9 @@ export default define({
     kind: choice("What meets", [["bosons", "Two photons"], ["fermions", "Two fermions"], ["laser", "Two laser pulses"]], "bosons"),
     scan: choice("Delay", [["sweep", "Sweeps"], ["hold", "By hand"]], "sweep"),
     rate: choice("Pairs each second", [[2, "2"], [400, "400"], [20000, "20,000"]], 400),
-    delay: range("Delay of the second one", [-REACH, REACH, 15], 0, { text: (v) => `${signed(v, 0)} fs, ${signed(LIGHT * v, 0)} µm`, off: (p) => p.scan === "sweep" }),
+    delay: range("Delay of the second one", [-REACH, REACH, 15], 0, {
+      brings: () => ({ scan: "hold" }), text: (v, p) => (p?.scan === "sweep" ? "sweeps by itself, move it to hold it" : `${signed(v, 0)} fs, ${signed(LIGHT * v, 0)} µm`),
+    }),
     angle: range("Angle between their polarisations", [0, 90, 1], 0, { text: (v) => `${Math.round(v)}°` }),
     purity: range("Purity of each packet", [20, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
     reflectivity: range("Share the mirror reflects", [10, 90, 1], 50, { text: (v) => `${Math.round(v)}%` }),
