@@ -80,8 +80,10 @@ async function keep(page) {
         } catch (error) { if (needed) throw error; return; }
         if (!answer.ok) { if (needed) throw new Error(`${url}: ${answer.status}`); return; }
         answer = await copy(answer);
-        // Just after an update the site may still have another file there than the one that the mark stands for, or have one already.
-        if (marked(url) && (await right(url, await answer.clone().arrayBuffer())) === false) { if (needed) throw new Error(`${url}: another version`); return; }
+        // Just after an update the site may still have another file there than the one that the mark stands for, or have one already. Where the sums can't be had just now, nothing
+        // new is kept either, and the next visit tries again. Only a site that has none, built without lasting.mjs, is kept as it comes.
+        const fits = !marked(url) || (await right(url, await answer.clone().arrayBuffer()));
+        if (!fits && fits !== null) { if (needed) throw new Error(`${url}: ${fits === false ? "another version" : "nothing says whether it is the right one"}`); return; }
       }
       arrived.set(url, answer);
     }
@@ -144,20 +146,27 @@ const had = async (url) => { try { return (await kept(url)) ?? (await (await fil
 const sumOf = async (bytes) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 8).map((n) => n.toString(16).padStart(2, "0")).join("");
 
 const lists = new Map();
-/** The sums of the scripts, styles and modules of version `v`, by their way from the top of the site: `false` where the site is at another version now, and nothing where it has no list. */
+/** The sums of the scripts, styles and modules of version `v`, by their way from the top of the site: `false` where the site is at another version now, `null` where it has no list, and nothing
+ *  where that can't be told just now, as the network or the server failed. */
 async function sums(v) {
   const last = lists.get(v);
-  if (last && (Date.now() - last.at < 30e3 || (await last.its))) return last.its; // another version may be there in a moment
-  const its = fetch(`${SCOPE}files.json?v=${v}`, { cache: "no-cache" }).then((it) => (it.ok ? it.json() : null)).then((it) => it && (it.marks.includes(v) && it.files)).catch(() => null);
+  if (last && (Date.now() - last.at < 30e3 || (await last.its))) return last.its; // another version may be there in a moment, or an answer
+  const its = fetch(`${SCOPE}files.json?v=${v}`, { cache: "no-cache" }).then(async (it) => {
+    if (it.status === 404) return null; // only this says that there is none
+    const { marks, files: its } = await it.json();
+    return it.ok ? marks.includes(v) && its : undefined;
+  }).catch(() => {});
   lists.set(v, { at: Date.now(), its });
   return its;
 }
-/** Whether these bytes are what the mark in the address stands for, or nothing where that can't be told. The sum of a script leaves out the version in the addresses that it names. */
+/** Whether these bytes are what the mark in the address stands for: `null` where the site has no sum for them, and nothing where that can't be told just now. The sum of a script leaves out the version in the addresses that it names. */
 async function right(url, bytes) {
   const own = OWN.exec(url)?.[1];
   if (own) return (await sumOf(bytes)).startsWith(own);
-  const v = mark(url), its = await sums(v), [sum, inner] = (its || {})[plain(url).slice(SCOPE.length).replace(/\?.*$/, "")]?.split(" ") ?? [];
-  if (!sum) return its === false ? false : undefined;
+  const v = mark(url), its = await sums(v);
+  if (!its) return its;
+  const [sum, inner] = its[plain(url).slice(SCOPE.length).replace(/\?.*$/, "")]?.split(" ") ?? [];
+  if (!sum) return null;
   if (inner && inner !== v) return false;
   return sum === (await sumOf(inner ? new TextEncoder().encode(new TextDecoder().decode(bytes).replaceAll(`?v=${v}`, "?v=")) : bytes));
 }
@@ -213,6 +222,13 @@ function part(range, blob) {
   if (from > to) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
   return new Response(blob.slice(from, to + 1, type), { status: 206, headers: { "content-type": type, "content-length": String(to - from + 1), "content-range": `bytes ${from}-${to}/${size}`, "accept-ranges": "bytes" } });
 }
+/** Whether an answer is all of a file. A browser whose own store has a film from a page that asked by its range may answer with
+ *  all of that range, though no range was asked for here. */
+const entire = ({ status, headers }) => {
+  if (status !== 206) return status === 200;
+  const [, last, size] = /^bytes 0-(\d+)\/(\d+)$/.exec(headers.get("content-range") ?? "") ?? [];
+  return !!size && Number(last) + 1 === Number(size);
+};
 const coming = new Map(); // files on their way, so that several ranges of one are one download
 /** A marked file: from what is here, or from the network, and then held. A film is fetched whole, which a browser does with a short one anyway, and plays while it comes. */
 async function lasting(event) {
@@ -230,11 +246,12 @@ async function lasting(event) {
     return blob ? part(range, blob) : fetch(request);
   }
   const asked = range ? fetch(url, { credentials: "same-origin" }) : fetch(request);
-  const whole = asked.then((it) => (it.status === 200 ? it.clone().blob() : null)).catch(() => null);
+  const whole = asked.then((it) => (entire(it) ? it.clone().blob() : null)).catch(() => null);
   if (range) coming.set(url, whole);
   event.waitUntil(whole.then((blob) => blob && tryToHold(plain(url), blob)).finally(() => { if (range) coming.delete(url); }));
   const answer = await asked;
-  if (!range || answer.status !== 200) return answer;
+  if (!range) return answer;
+  if (!entire(answer)) return answer.status === 206 ? fetch(request) : answer;
   const size = Number(answer.headers.get("content-length"));
   if (!/^bytes=0-$/.test(range) || !size || answer.headers.has("content-encoding")) {
     const blob = await whole;
@@ -247,7 +264,7 @@ async function settle(urls) {
   for (const url of new Set(urls.map(String))) {
     if (!url.startsWith(SCOPE) || !marked(url) || (await had(url))) continue;
     const answer = await fetch(url, { cache: "only-if-cached", mode: "same-origin" }).catch(() => null);
-    if (answer?.status === 200) await tryToHold(plain(url), await answer.blob());
+    if (answer && entire(answer)) await tryToHold(plain(url), await answer.blob());
   }
 }
 

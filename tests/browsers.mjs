@@ -143,9 +143,9 @@ async function lasts(engine, browser, options, { lowest, drawn, say }) {
     if (/^\.(?:html|js|css|json)$/.test(extname(file))) all = Buffer.from(later(file, all.toString()));
     const head = { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "accept-ranges": "bytes", "cache-control": "max-age=0", etag: `"${build}-${all.length}"` };
     const part = /^bytes=(\d+)-(\d*)$/.exec(ask.headers.range ?? "");
-    if (!part && ask.headers["if-none-match"]?.includes(head.etag)) return answer.writeHead(304, head).end();
+    if (ask.headers["if-none-match"]?.includes(head.etag)) return answer.writeHead(304, head).end();
     const [a, b] = part ? [+part[1], part[2] ? Math.min(+part[2], all.length - 1) : all.length - 1] : [0, all.length - 1];
-    sent.push([ask.url.slice(AT.length), b - a + 1]);
+    sent.push([ask.url.slice(AT.length), b - a + 1, `${ask.headers.range ?? "all"}${ask.headers["if-none-match"] || ask.headers["if-range"] ? " if changed" : ""}`]);
     answer.writeHead(part ? 206 : 200, { ...head, ...(part && { "content-range": `bytes ${a}-${b}/${all.length}` }), "content-length": b - a + 1 }).end(all.subarray(a, b + 1));
   });
   await new Promise((done) => its.listen(0, "127.0.0.1", done));
@@ -181,7 +181,7 @@ async function lasts(engine, browser, options, { lowest, drawn, say }) {
     await page.close();
     const ends = {};
     for (const [url, n] of sent) { const end = /\.(\w+)(?:\?|$)/.exec(url)?.[1] ?? "html"; ends[end] ??= [0, 0]; ends[end][0] += n / 1e6; ends[end][1]++; }
-    return { all: sent.map(([url]) => url), says: `${sent.reduce((n, [, it]) => n + it / 1e6, 0).toFixed(2)} MB (${Object.entries(ends).map(([end, [n, times]]) => `${end} ${n.toFixed(2)} in ${times}`).join(", ")}), ${films} films play, holds ${held.join(" and ")}` };
+    return { all: sent.map(([url]) => url), films: sent.filter(([url]) => url.includes(".mp4")).map(([url, n, how]) => `${/([^/]+)\?/.exec(url)?.[1] ?? url} ${n} ${how}`), says: `${sent.reduce((n, [, it]) => n + it / 1e6, 0).toFixed(2)} MB (${Object.entries(ends).map(([end, [n, times]]) => `${end} ${n.toFixed(2)} in ${times}`).join(", ")}), ${films} films play, holds ${held.join(" and ")}` };
   };
   try {
     const without = await browser.newContext({ ...options, colorScheme: "dark", serviceWorkers: "block" });
@@ -192,6 +192,7 @@ async function lasts(engine, browser, options, { lowest, drawn, say }) {
     build = 2;
     const third = await visit();
     say(`lasts: without the worker ${bare.says}\n      first ${first.says}\n      second ${second.says}\n      after a build ${third.says}`);
+    for (const [when, { films }] of [["second", second], ["after a build", third]]) if (films.length) say(`      films ${when}: ${films.join(", ")}`);
     const files = third.all.filter((url) => !/(?:^|\/)(?:\?|$)|^(?:files\.json|sw\.js)/.test(url));
     assert.deepEqual(files, [], "after a build only pages are fetched, and the list of sums");
   } catch (e) { wrong.push(e.message); }

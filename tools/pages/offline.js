@@ -13,8 +13,11 @@
   const start = async () => {
     await navigator.serviceWorker.register(new URL(`${up}sw.js`, location.href), { updateViaCache: "none" });
     const worker = (await navigator.serviceWorker.ready).active;
-    // The worker may be newer than what this page asked for first. It takes those files out of the browser's own store.
-    const seen = () => worker.postMessage({ seen: performance.getEntriesByType("resource").map(({ name }) => name).filter((name) => /[?&][cv]=[0-9a-f]{10}\b/.test(name)) });
+    // The worker may be newer than what this page asked for first, of which something may still be on its way. It takes each of those files out of the browser's own store.
+    const seen = () => new PerformanceObserver((list) => {
+      const seen = list.getEntries().filter(({ name, workerStart }) => !workerStart && /[?&][cv]=[0-9a-f]{10}\b/.test(name)).map(({ name }) => name);
+      if (seen.length) worker.postMessage({ seen });
+    }).observe({ type: "resource", buffered: true });
     // which version this page itself was opened with, whose files it may still ask for
     const marks = [...new Set([...document.documentElement.innerHTML.matchAll(/[?&]v=([0-9a-f]{10})\b/g)].map(([, it]) => it))];
     const send = (message, hear = () => {}) => {
