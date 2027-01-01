@@ -34,7 +34,7 @@
     tell();
     dispatchEvent(new Event("resize"));
   };
-  // Where the browser gives no full screen, as on an iPhone, the lab fills the window instead: `data-filled` on the root of the page says so, as it does in full screen.
+  // Where the browser gives no full screen, as on an iPhone, the picture of a lab fills the window instead. A workbench has a layout of its own, and no such button there. The settings have no place in it, so to show them is to leave it: `data-filled` on the root of the page says so, as it does in full screen.
   const root = document.documentElement;
   let before = null; // whether the settings were hidden before the lab filled the window
   const isFull = () => Boolean(document.fullscreenElement);
@@ -58,9 +58,9 @@
     if (before !== null) return window_(false);
     try {
       if (isFull()) await document.exitFullscreen();
-      else if (document.fullscreenEnabled) await root.requestFullscreen();
+      else if (document.fullscreenEnabled || bench) await root.requestFullscreen();
       else window_(true);
-    } catch { window_(true); }
+    } catch { if (bench) say("This browser keeps its bars"); else window_(true); }
   };
   // The few buttons that are left over a picture that has the whole screen go after a while in which nobody touches anything.
   let idle = 0;
@@ -83,7 +83,12 @@
       say("The link is in the address bar");
     }
   });
-  side.addEventListener("click", () => bare(!isBare()));
+  const turnSide = () => {
+    if (before === null) return bare(!isBare());
+    before = false;
+    window_(false);
+  };
+  side.addEventListener("click", turnSide);
   full.addEventListener("click", fill);
   const heard = (key) => Boolean(bench?.keys?.includes(key));
   const filled = () => {
@@ -101,7 +106,7 @@
   addEventListener("keydown", (e) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.("input:not([type=range], [type=checkbox], [type=radio]), textarea, select, dialog, [contenteditable]")) return;
     const here = Boolean(e.target.closest?.(bench ? "main, #lab-bar" : ".demo, .labbar"));
-    if ((e.key === "s" || e.key === "S") && here && !heard("s") && !side.hidden) bare(!isBare());
+    if ((e.key === "s" || e.key === "S") && here && !heard("s") && !side.hidden) turnSide();
     else if ((e.key === "f" || e.key === "F") && here && !heard("f") && !full.hidden) fill();
     else if (e.key === "Escape" && before !== null) window_(false);
     else if (e.key === "Escape" && !bench && isBare() && !isFull()) bare(false);
@@ -130,7 +135,7 @@
     why = detail.why ?? why;
     linked();
     side.hidden = false;
-    full.hidden = false;
+    full.hidden = Boolean(bench) && !document.fullscreenEnabled;
     if (own) fit();
     if (!bench && new URLSearchParams(location.search).get("panel") === "off") bare(true);
   });
