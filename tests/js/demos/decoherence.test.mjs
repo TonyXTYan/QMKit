@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { layoutOf, noiseOf, shownBy, storyOf } from "../../../demos/decoherence.js";
+import { layoutOf, noiseOf, purityText, shownBy, storyOf } from "../../../demos/decoherence.js";
 import { find } from "../../../demos/all.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
 import { ballCloud, thickness } from "../../../demos/parts/ball-image.js";
@@ -13,7 +13,11 @@ import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { draw } from "../../../demos/kit/pictures.js";
 import { AXES, LUCK, Single, arrowOf, imageOf, jumpsOf, meanOf, moved, pathOf, pointAt, shakeOf, throwLuck, turningBy, volumeOf } from "../../../demos/parts/qubit-noise.js";
 import { $, parse, run as pass, settle } from "../page.mjs";
+import { asFile, fromFile } from "../../../demos/kit/share.js";
+import { asLink } from "../../../demos/kit/advanced.js";
+import { read } from "../../../demos/kit/given.js";
 import { mount } from "../../../demos/index.js";
+import { html } from "../../../demos/kit/tex.js";
 import { lindblad } from "../../../js/qmkit.js";
 
 const { PI, abs, cos, exp, hypot, max, sin, sqrt } = Math;
@@ -212,9 +216,25 @@ test("the lab: one ball for each kind, settings that leave the time alone, and w
   run.set({ kind: "together", span: 2 });
   assert.equal(run.end, 2);
   // Pure at the start, mixed on the way, pure again.
-  const back = new Run(demo, { ...demo.presets["Pure, mixed, pure again"], span: 12 }, { seed: 1 });
+  const back = new Run(demo, demo.presets["Pure, mixed, pure again"], { seed: 1 });
+  assert.equal(back.end, 12, "the preset supplies its own full relaxation window");
+  assert.equal(back.params.show, "qubits", "the preset opens the pure-state and ensemble comparison");
   const lengths = [0, Math.LN2 / 0.8, 12].map((t) => (back.seek(t), back.readings.dampLength));
   all(lengths, [1, 0, 1], 2e-4, "the length of the arrow");
+  back.seek(Math.LN2 / 0.8);
+  const middle = demo.tell(back.frame, back.params);
+  assert.deepEqual(middle.figure, ["50.0%", "ensemble purity, $\\mathrm{Tr} \\rho^2$"]);
+  assert.match(middle.key, /dotted line stays at 100% for each qubit/);
+  assert.ok(middle.rows.some(([name, value]) => name === "Ensemble purity: amplitude damping" && value === "50.0%"));
+  assert.ok(middle.rows.some(([name, value]) => name === "Purity of each qubit" && value === "100% (pure)"));
+  const stage = draw(demo, { frame: back.frame, params: back.params, t: back.t }, { width: 390, height: 420, theme: themes.light });
+  assert.match(stage, /Ensemble purity 50.0%/);
+  assert.match(stage, /Each qubit 100%/);
+  assert.match(stage, /Expected .*50.0% · .*50.0%/);
+  const sample = /Sample: (\d+) in .+? · (\d+) in /.exec(stage);
+  assert.ok(sample);
+  assert.equal(+sample[1] + +sample[2], back.params.qubits);
+  assert.ok(middle.rows.some(([name, value]) => name === "Sample trajectories near |0⟩" && value.startsWith(sample[1] + " of ")));
 });
 
 test("the balls fit the picture and keep apart, whatever its shape", () => {
@@ -300,4 +320,257 @@ test("the ring is dragged to another start, and over the rim to the far side", a
   assert.ok(!ball.near(behind));
   assert.deepEqual({ ...view.main.angle }, angle, "the view stayed as it was");
   view.destroy();
+});
+
+test("the chart seeks to the same time as the slider, including the purity chart margins", () => {
+  const { hand } = find("decoherence").pictures.chart;
+  const state = { w: 339, frame: { end: 5, t: 2 }, params: { show: "qubits" }, keep: {} };
+  const times = [];
+  let paused = false;
+  const view = { pause() { paused = true; }, seek(t) { times.push(t); } };
+  hand.down({ x: 184 }, state, view);
+  assert.ok(paused);
+  hand.move({ x: -10 }, state, view);
+  hand.move({ x: 344 }, state, view);
+  assert.equal(hand.key("ArrowLeft", state, view), true);
+  assert.equal(hand.key("Enter", state, view), false);
+  state.params.show = "states";
+  hand.down({ x: 169.5 }, state, view);
+  assert.deepEqual(times, [2.5, 0, 5, 1.99, 2.5]);
+});
+
+test("the purity experiment shows finite-time near-pure separately from exact purity", () => {
+  const demo = find("decoherence"), run = new Run(demo, demo.presets["Pure, mixed, pure again"], { seed: 123 });
+  assert.equal(purityText(1), "100.0%");
+  assert.equal(purityText(0.5), "50.0%");
+  assert.equal(purityText(0.9999999), "<100%");
+  assert.equal(purityText(0.0000001), ">0%");
+  assert.equal(purityText(exp(-9.6)), "≈0.007%");
+  run.seek(12);
+  const expected = exp(-9.6) ** 2 + (1 - exp(-9.6)) ** 2;
+  near(run.readings.dampPurity, expected, 1e-12);
+  const told = demo.tell(run.frame, run.params);
+  assert.equal(told.figure[0], "≈99.986%");
+  assert.match(told.story, /ground state.*infinite-time limit/);
+  run.set({ polar: 0 });
+  run.seek(0);
+  const ground = demo.tell(run.frame, run.params);
+  assert.ok(ground.rows.some(([name, value]) => name === "Sample trajectories near |0⟩" && value === "160 of 160"));
+  assert.ok(ground.rows.every(([name]) => !/have come|jumps/i.test(name)));
+});
+
+test("checkpoint buttons pause, seek exactly, and reproduce the same sampled state from a saved setup and link", async () => {
+  parse('<!DOCTYPE html><div id="a"></div>');
+  const view = mount($("a"), "decoherence", { seed: 123, play: false, worker: false, buttons: true });
+  settle([$("a")]);
+  await pass(3);
+  await view.settled();
+  const button = (label) => $("a").querySelectorAll("button").find((b) => b.textContent === label);
+  assert.ok(button("Purity experiment").showing);
+  assert.ok(!button("Equal populations").showing);
+  button("Purity experiment").click();
+  await view.settled();
+  await pass(3);
+  assert.equal(view.t, 0);
+  assert.equal(view.playing, false);
+  assert.equal(view.params.show, "qubits");
+  assert.equal(view.params.span, 12);
+  assert.ok(button("Equal populations").showing);
+  view.play();
+  button("Equal populations").click();
+  await view.settled();
+  await pass(2);
+  near(view.t, Math.LN2 / 0.8, 1e-12);
+  assert.equal(view.playing, false);
+  const saved = asFile(view);
+  const replay = read(view.demo, new URLSearchParams(asLink(view)));
+  assert.equal(replay.wrong.length, 0);
+  near(replay.options.time, Math.LN2 / 0.8, 1e-6);
+  assert.equal(replay.options.params.show, "qubits");
+  const sampled = Array.from(view.shown.frame.balls[0].qubits);
+  button("Near ground |0⟩").click();
+  await view.settled();
+  await pass(2);
+  assert.equal(view.t, 12);
+  assert.equal(view.playing, false);
+  assert.equal(fromFile(view, saved).length, 0);
+  await view.settled();
+  await pass(2);
+  near(view.t, Math.LN2 / 0.8, 1e-6);
+  assert.deepEqual(Array.from(view.shown.frame.balls[0].qubits), sampled);
+  button("Start |1⟩").click();
+  await view.settled();
+  await pass(2);
+  assert.equal(view.t, 0);
+  assert.equal(view.playing, false);
+  view.set({ damp: 0.1, span: 2 });
+  await view.settled();
+  await pass(2);
+  assert.ok(!button("Equal populations").showing);
+  assert.ok(!button("Near ground |0⟩").showing);
+  view.destroy();
+});
+
+test("the chart retains legend and units at narrow and wide sizes", () => {
+  const demo = find("decoherence");
+  for (const show of ["states", "qubits"]) for (const width of [160, 240, 320, 640]) {
+    const run = new Run(demo, { show }, { seed: 1 });
+    const svg = draw(demo, { frame: run.frame, params: run.params, t: run.t }, { picture: "chart", width, height: 140, theme: themes.light });
+    assert.doesNotMatch(svg, /NaN|Infinity/);
+    if (show === "qubits") {
+      assert.match(svg, /each qubit/);
+      assert.match(svg, /5 µs/);
+      assert.match(svg, /50%/);
+    }
+    if (width <= 320 || show === "qubits") {
+      assert.match(svg, /Dephase/);
+      assert.match(svg, /Depolarise/);
+      assert.match(svg, /Damp/);
+    }
+  }
+});
+
+test("cold damping distinguishes a rounded scrub time from the half-life checkpoint", () => {
+  const demo = find("decoherence"), run = new Run(demo, demo.presets["Pure, mixed, pure again"], { seed: 123 });
+  run.seek(Math.LN2 / 0.8);
+  assert.match(demo.tell(run.frame, run.params).story, /has equal .*purity is 50%/);
+  run.seek(0.87);
+  assert.match(demo.tell(run.frame, run.params).story, /approximately equal .*purity is close to 50%/);
+});
+
+test("wrapped checkpoint buttons reserve actual bottom room and retain their focus", async () => {
+  // Our page stub has no CSS layout. Supply a row-height fixture derived from the native
+  // styles: 44px button height, 8px gap, 12px inset and 16px horizontal button padding.
+  // Then exercise the real mounted draw path, with width and height read back by the view.
+  for (const w of [320, 390]) {
+    parse('<!DOCTYPE html><div id="a"></div>');
+    const view = mount($("a"), "decoherence", { seed: 123, play: false, worker: false, buttons: true });
+    settle([$("a")]);
+    await pass(3);
+    await view.settled();
+    const { canvas, row } = view.main;
+    let height = 560, scale = 1;
+    const button = (label) => row.querySelectorAll("button").find((b) => b.textContent === label);
+    Object.defineProperty(canvas, "clientWidth", { get: () => w });
+    Object.defineProperty(canvas, "clientHeight", { get: () => height });
+    const wrapped = () => {
+      let n = 1, used = 0;
+      for (const b of row.querySelectorAll("button").filter((b) => !b.hidden)) {
+        const size = 34 + 7 * scale * b.textContent.length;
+        if (used && used + 8 + size > w - 24) { n++; used = 0; }
+        used += (used ? 8 : 0) + size;
+      }
+      return n * Math.ceil(44 * scale) + (n - 1) * 8;
+    };
+    Object.defineProperty(row, "offsetHeight", { get: wrapped });
+    // Current main measures the top mode row as well. The two labels fit one row.
+    Object.defineProperty(view.main.bar, "offsetHeight", { get: () => 44 });
+    const action = button("Purity experiment");
+    action.focus();
+    action.click();
+    await view.settled();
+    await pass(3);
+    assert.equal(document.activeElement, action, "entry action stays present and focused");
+    assert.ok(wrapped() > 44, "six visible actions wrap");
+    const equal = button("Equal populations");
+    equal.focus();
+    equal.click();
+    await view.settled();
+    await pass(2);
+    assert.equal(document.activeElement, equal);
+    assert.ok(equal.showing);
+
+    const words = [];
+    const context = canvas.context;
+    const fill = context.fillText.bind(context);
+    context.fillText = (text, x, y, maxWidth) => { words.push({ text, x, y }); fill(text, x, y, maxWidth); };
+    view.resize();
+    await view.settled();
+    await pass(2);
+    assert.equal(view.main.room, wrapped() + 12);
+    const top = height - wrapped() - 12;
+    const meter = words.find(({ text }) => text.startsWith("Ensemble") && text.includes("50.0%"));
+    assert.ok(meter, JSON.stringify({w, height, room:view.main.room, head:view.main.head, words}));
+    assert.ok(meter.y + 14 < top, "bar stays above wrapped controls including stroke");
+
+    // Simulate text reflow at a fixed canvas size. The paused animation loop must
+    // notice the changed row geometry without a physics frame or a canvas resize.
+    const oldRoom = view.main.room;
+    scale = 1.3;
+    await pass(3);
+    assert.ok(!view.playing);
+    assert.ok(view.main.room > oldRoom);
+    assert.equal(view.main.room, wrapped() + 12);
+    scale = 1;
+    await pass(3);
+    assert.equal(view.main.room, oldRoom);
+
+    words.length = 0;
+    height = 360;
+    await pass(3);
+    assert.equal(view.main.room, wrapped() + 12);
+    const compact = words.find(({ text }) => text.startsWith("Purity: ensemble"));
+    if (compact) assert.ok(compact.y < height - wrapped() - 12, "inline purity label stays above controls");
+    else {
+      const layout = layoutOf(1, { w, h: height, room: view.main.room, head: view.main.head });
+      assert.ok(layout.bare, "a very short stage leaves the comparison in its separate readout");
+      const ball = layout.balls[0];
+      assert.ok(ball.y + layout.radius < height - wrapped() - 12, "ball does not overlap controls");
+    }
+    assert.ok(!words.some(({ text }) => /^Ensemble.*50.0%/.test(text)), "meter omitted when insufficient height");
+
+    const chartBox = document.createElement("div");
+    $("a").append(chartBox);
+    const chart = view.show(chartBox, "chart");
+    await pass(3);
+    assert.equal(chart.room, 0, "separate chart has no toolbar");
+
+    view.set({ show: "states" });
+    await view.settled();
+    await pass(2);
+    assert.ok(!equal.showing);
+    assert.equal(view.main.room, wrapped() + 12, "room shrinks when checkpoint controls hide");
+    view.destroy();
+  }
+});
+
+
+test("the sampled-pole threshold is a rendered LaTeX formula, not bare superscripts", () => {
+  const [, note] = find("decoherence").notes.find(([title]) => title === "Mixed on the way, pure in the limit");
+  const rendered = html(note);
+  assert.match(rendered, /<math[^>]*>.*?<\/math>/s);
+  assert.ok(note.includes("$z > 1 - 10^{-6}$"));
+  const rest = rendered.replace(/<math.*?<\/math>|<bdi.*?<\/bdi>/gs, "▪").replace(/[eW][⁻⁺]/g, "particle");
+  assert.doesNotMatch(rest, /[√∂∇∫∑∝†⟨⟩ħℏ⁻]|[a-zA-Z)][²³]|(?:^|[\s(])[b-z] ?[=<>+−] ?|▪ ?[=+] ?|[=+] ?▪/);
+});
+
+
+test("phone guidance is integrated above the balls, never over channel names", async () => {
+  const demo = find("decoherence");
+  const picture = demo.pictures.stage;
+  assert.equal(picture.hint, null, "do not mount the floating generic hint over the canvas");
+  assert.match(picture.label, /Drag to turn; two fingers tilt; arrow keys turn/);
+  parse('<!DOCTYPE html><div id="a"></div>');
+  const mounted = mount($("a"), "decoherence", { seed: 1, play: false, worker: false, buttons: true, hints: true });
+  settle([$("a")]);
+  await pass(3);
+  await mounted.settled();
+  assert.ok($("a").querySelector(".qmkit-way")?.hidden, "the generic floating hint is hidden even on first visit");
+  assert.match(mounted.main.canvas.attributes["aria-label"], /arrow keys turn/);
+  mounted.destroy();
+  for (const [w, h, head, room] of [[320, 332, 84, 56], [390, 332, 84, 56], [920, 812, 56, 56]]) {
+    const layout = layoutOf(3, { w, h, head, room, guide: true });
+    assert.ok(layout.guide && !layout.bare);
+    for (const {y, words} of layout.balls) {
+      assert.ok(y - layout.radius * 1.24 > layout.line + 18, "guide is above upper pole labels");
+      assert.ok(words + 32 < h - room, "channel captions remain above buttons");
+    }
+    const run = new Run(demo, {}, { seed: 1 });
+    run.seek(1);
+    const c = new Recorder('guide-');
+    picture.still(c, { frame: run.frame, params: run.params, t: 1, w, h, head, room, theme: themes.dark, ratio: 1, keep: {}, hands: true, angle: { yaw: 2.04, pitch: 0.3, closer: 1 } });
+    const svg = c.svg(w, h, { title: picture.label, paper: themes.dark.paper });
+    assert.match(svg, /Drag to turn · two fingers tilt · arrow keys turn/);
+    for (const name of ["Dephasing", "Depolarising", "Amplitude damping"]) assert.match(svg, new RegExp(name));
+  }
 });

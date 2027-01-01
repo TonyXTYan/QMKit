@@ -63,7 +63,9 @@ A single state has a soft picture of its own, its Husimi function $`\tfrac{1}{4\
 
 ## Pure, mixed, pure again
 
-Damping ends with a pure state. Start at state 1: the arrow goes straight up the axis, is gone at $`t = \ln2/\Gamma`$, and grows again on the other side. When it is gone, the qubit is as likely to have decayed as not, and nobody has looked. At the end nothing is left to be unsure of.
+Cold damping approaches a pure ground state asymptotically. Start at state 1: the arrow goes straight up the axis, is gone at $`t = \ln2/\Gamma`$, and grows again on the other side. When it is gone, the qubit is as likely to have decayed as not, and nobody has looked. At finite positive time the ensemble remains mixed; only in the infinite-time limit is it pure again.
+
+Choose **Purity experiment** beside the ball to start at the excited state. The **Equal populations** checkpoint pauses at the exact half-life (about 0.866 µs at the preset damping rate), and **Near ground** pauses at the end of the 12 µs demonstration. The analytic purity there is approximately 99.986%, not exactly 100%. The sample counts show trajectories near the ground pole (Bloch $z > 1 - 10^{-6}$), not the number of jumps. In the preset each sample lies at one of the two poles, but the counts need not be exactly equal at the half-life; the analytic probabilities are equal.
 
 So the length of the arrow says how much is known of the state. It doesn't say how far decoherence has come.
 
@@ -71,7 +73,7 @@ So the length of the arrow says how much is known of the state. It doesn't say h
 import numpy as np, qmkit as qm
 none, fall = np.zeros((2, 2)), qm.fock.lower(2)
 purity = lambda jump, start: [round(qm.density.purity(r), 4) for r in qm.lindblad.evolve(none, [jump], start, times=[np.log(2), 10])]
-purity(fall, [0, 1])                                        # [0.5, 0.9999]  mixed on the way, pure in the end
+purity(fall, [0, 1])                                        # [0.5, 0.9999]  mixed on the way, nearly pure at late time
 purity(np.diag([1, -1]) / np.sqrt(2), [1, 1])               # [0.625, 0.5]  dephasing does not come back
 ```
 
@@ -79,7 +81,7 @@ purity(np.diag([1, -1]) / np.sqrt(2), [1, 1])               # [0.625, 0.5]  deph
 import { density, fock, lindblad } from "./qmkit.js";
 const [none, fall] = [[0, 0, 0, 0], fock.lower(2)];
 const purity = (jump, rho) => lindblad.evolve({ H: none, jumps: [jump], rho, times: [Math.LN2, 10] }).map((r) => +density.purity(r).toFixed(4));
-purity(fall, [0, 1]);                                       // [0.5, 0.9999]  mixed on the way, pure in the end
+purity(fall, [0, 1]);                                       // [0.5, 0.9999]  mixed on the way, nearly pure at late time
 purity([Math.SQRT1_2, 0, 0, -Math.SQRT1_2], [1, 1]);        // [0.625, 0.5]  dephasing does not come back
 ```
 
@@ -88,7 +90,7 @@ import QMKit as qm
 using LinearAlgebra
 none, fall = zeros(2, 2), qm.Fock.lower(2)
 purity(jump, start) = [round(qm.Density.purity(r), digits=4) for r in qm.Lindblad.evolve(none, [jump], start, [log(2), 10])]
-purity(fall, [0, 1])                                        # [0.5, 0.9999]  mixed on the way, pure in the end
+purity(fall, [0, 1])                                        # [0.5, 0.9999]  mixed on the way, nearly pure at late time
 purity(Diagonal([1, -1]) / sqrt(2), [1, 1])                 # [0.625, 0.5]  dephasing does not come back
 ```
 
@@ -96,7 +98,7 @@ purity(Diagonal([1, -1]) / sqrt(2), [1, 1])                 # [0.625, 0.5]  deph
 Needs["QMKit`"];
 none = {{0, 0}, {0, 0}}; fall = FockLower[2];
 purity[jump_, start_] := N[DensityPurity /@ LindbladEvolve[none, {N[jump]}, start, {Log[2], 10}]];
-purity[fall, {0, 1}]                                        (* {0.5, 0.9999}  mixed on the way, pure in the end *)
+purity[fall, {0, 1}]                                        (* {0.5, 0.9999}  mixed on the way, nearly pure at late time *)
 purity[DiagonalMatrix[{1, -1}]/Sqrt[2], {1, 1}]             (* {0.625, 0.5}  dephasing does not come back *)
 ```
 
@@ -125,6 +127,13 @@ Under "Single qubits" every dot is one qubit with a pure state of its own. None 
 ```math
 \rho(t) = \text{mean of } |\psi(t)\rangle\langle\psi(t)| \text{ over all runs}.
 ```
+
+Choose **Pure, mixed, pure again**. Drag the time slider or the chart, or focus the chart and use the left and
+right arrows. The solid curve follows the purity of the ensemble. Each simulated qubit stays on the surface,
+at 100% purity. With the preset's damping rate, the excited population falls to one half at
+$`t=\log(2)/0.8\approx0.87`$ µs. The two populations are then equal, the mean arrow vanishes and the ensemble
+purity reaches 50%. The counts below the ball are a finite sample. They can differ by a few qubits even
+when the two populations in the master equation are equal. Keep going to see why the arrow grows again.
 
 - **Dephasing:** each qubit wanders round the axis by a random angle. If its variance is $`2\Gamma t`$, the mean of $`e^{i\varphi}`$ is $`e^{-\Gamma t}`$.
 - **Depolarising:** each makes small random turns about all three axes, with the variance $`\Gamma t`$ about each. The dots spread over the whole surface.
