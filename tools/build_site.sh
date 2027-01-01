@@ -25,3 +25,4 @@ printf '{\n  "schema": 1,\n  "site": "QMKit",\n  "visibility": "public",\n  "pre
   "${sha:+, \"sha\": \"$sha\"}" > "$out/previews.json"
 "$root/tools/build_docs.sh" "$out/docs"
 mv "$out/docs/llms.txt" "$out/llms.txt" # the list of the documentation for AI agents and other programs, at the top of the site
+node "$root/tools/pages/lasting.mjs" "$out" # the last step: every picture, film and font has an address that changes only with it, so a visitor fetches it once

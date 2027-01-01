@@ -122,6 +122,77 @@ async function moved(browser, { lowest, drawn, say }) {
   await context.close();
   its.close();
 }
+/** What a visitor downloads: the whole front page and a lab, then again once the browser's own ten minutes are over, and again after the site was built once more, which changes the version in every
+ *  address of a script and the time of every file, and no picture. It answers as GitHub Pages does. The second and third visits may ask for pages and the list of sums alone. */
+async function lasts(browser, options, { lowest, drawn, say }) {
+  const from = Date.now(), wrong = [], lab = LAB(HAND);
+  let build = 1, sent = [];
+  const back = (mark) => (build === 1 ? mark : [...mark].reverse().join(""));
+  const later = (file, text) => {
+    if (!file.endsWith("files.json")) return text.replace(/(\?v=)([0-9a-f]{10})\b/g, (_, v, mark) => v + back(mark));
+    const { marks, files } = JSON.parse(text);
+    return JSON.stringify({ marks: marks.map(back), files: Object.fromEntries(Object.entries(files).map(([name, it]) => [name, it.replace(/ (.+)/, (_, mark) => ` ${back(mark)}`)])) });
+  };
+  const its = createServer((ask, answer) => {
+    let file = join(site, decodeURIComponent(new URL(ask.url, "http://x").pathname).slice(AT.length));
+    if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+    if (!existsSync(file)) return answer.writeHead(404).end();
+    let all = readFileSync(file);
+    if (/^\.(?:html|js|css|json)$/.test(extname(file))) all = Buffer.from(later(file, all.toString()));
+    const head = { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "accept-ranges": "bytes", "cache-control": "max-age=0", etag: `"${build}-${all.length}"` };
+    const part = /^bytes=(\d+)-(\d*)$/.exec(ask.headers.range ?? "");
+    if (!part && ask.headers["if-none-match"]?.includes(head.etag)) return answer.writeHead(304, head).end();
+    const [a, b] = part ? [+part[1], part[2] ? Math.min(+part[2], all.length - 1) : all.length - 1] : [0, all.length - 1];
+    sent.push([ask.url.slice(AT.length), b - a + 1]);
+    answer.writeHead(part ? 206 : 200, { ...head, ...(part && { "content-range": `bytes ${a}-${b}/${all.length}` }), "content-length": b - a + 1 }).end(all.subarray(a, b + 1));
+  });
+  await new Promise((done) => its.listen(0, "127.0.0.1", done));
+  const home = `http://127.0.0.1:${its.address().port}${AT}`, context = await browser.newContext({ ...options, colorScheme: "dark" });
+  await context.addInitScript(lowest);
+  /** Waits until nothing was sent and nothing was stored for a while. */
+  const quiet = async (page) => {
+    const state = async () => `${sent.length} ${await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).length))).join()).catch(() => "")}`;
+    for (let was = "", same = 0, n = 0; same < 4 && n < 80; n++, await wait(500)) { const now = await state(); same = now === was ? same + 1 : 0; was = now; }
+  };
+  const visit = async () => {
+    sent = [];
+    const page = await context.newPage();
+    page.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
+    await page.goto(home, { waitUntil: "load" });
+    await wait(2500); // by then the worker is there
+    const films = await page.evaluate(async () => {
+      const seen = new Set();
+      for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
+        scrollTo(0, y);
+        await new Promise((done) => setTimeout(done, 150));
+        for (const it of document.querySelectorAll("main video")) if (it.readyState >= 2) seen.add(it.currentSrc);
+      }
+      return seen.size;
+    });
+    await quiet(page);
+    await page.goto(home + lab, { waitUntil: "load" });
+    await drawn(page);
+    await wait(2500);
+    await quiet(page);
+    const held = await page.evaluate(async () => Promise.all((await caches.keys()).map(async (name) => `${name.split(" ")[0].replace("physics-kits-", "")} ${(await (await caches.open(name)).keys()).length}`)));
+    await page.close();
+    const ends = {};
+    for (const [url, n] of sent) { const end = /\.(\w+)(?:\?|$)/.exec(url)?.[1] ?? "html"; ends[end] = (ends[end] ?? 0) + n / 1e6; }
+    return { all: sent.map(([url]) => url), says: `${sent.reduce((n, [, it]) => n + it / 1e6, 0).toFixed(2)} MB (${Object.entries(ends).map(([end, n]) => `${end} ${n.toFixed(2)}`).join(", ")}), ${films} films play, holds ${held.join(" and ")}` };
+  };
+  try {
+    const [first, second] = [await visit(), await visit()];
+    build = 2;
+    const third = await visit();
+    say(`lasts: first ${first.says}\n      second ${second.says}\n      after a build ${third.says}`);
+    const files = third.all.filter((url) => !/(?:^|\/)(?:\?|$)|^(?:files\.json|sw\.js)/.test(url));
+    assert.deepEqual(files, [], "after a build only pages are fetched, and the list of sums");
+  } catch (e) { wrong.push(e.message); }
+  say(`${wrong.length ? "✗" : "✓"} lasts, ${((Date.now() - from) / 1000).toFixed(1)} s${wrong.map((w) => `\n      ${w}`).join("")}`);
+  trouble.push(...wrong);
+  await context.close();
+  its.close();
+}
 const SCREENS = [["chromium", "desktop", { viewport: { width: 1280, height: 860 } }], ["webkit", "phone", { ...playwright.devices["iPhone 13"], defaultBrowserType: undefined }]];
 await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
   const browser = await playwright[engine].launch(), lines = [];
@@ -337,6 +408,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     assert.match(await tag.innerText(), /natural units/);
   });
   if (engine === "chromium") await moved(browser, { lowest, drawn, say });
+  await lasts(browser, options, { lowest, drawn, say });
   await browser.close();
 }));
 server.close();
