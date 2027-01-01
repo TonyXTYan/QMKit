@@ -272,9 +272,11 @@ class Shown {
   }
   /** A hand turns it, or brings it closer. */
   #moved(dx, dy, by = 1) {
+    const { moved } = this.view;
     this.turn(dx, dy);
     if (by !== 1) this.nearer(by);
     this.table.touched = true;
+    if (!moved) this.view.looked();
     this.view.handled();
   }
   turn(dx, dy) {
@@ -693,10 +695,16 @@ export class View {
     if (yaw !== undefined || pitch !== undefined) table.touched = (yaw ?? null) !== null || (pitch ?? null) !== null;
     if (above !== undefined) table.above = table.goal = Math.min(Math.max(+above, 0), 1);
     this.main.dirty = true;
+    this.looked();
   }
   /** Glides to the view from straight above, or back. */
   fromAbove(on) {
     if (this.main.table) this.main.table.goal = on ? 1 : 0;
+    this.looked();
+  }
+  /** It may be seen from elsewhere than it starts with, or from there again, and no frame of the run tells of that while it stands still. */
+  looked() {
+    this.#tell("look");
   }
   get theme() {
     return this.theme_;
@@ -888,7 +896,7 @@ export class View {
   }
   /**
    * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound", "theme", "units" and "quality" when
-   * those are changed, on "hand" once a hand has done something on the picture, and on "gone" when it is destroyed. Returns what stops the calls.
+   * those are changed, on "look" when it is no longer seen from where it starts, or is again, on "hand" once a hand has done something on the picture, and on "gone" when it is destroyed. Returns what stops the calls.
    */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());

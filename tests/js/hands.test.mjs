@@ -243,6 +243,20 @@ test("Start over shows once something is changed, and brings back every setting,
   assert.ok(view.t < 3 && back.hidden);
   view.destroy();
 });
+test("Start over shows at once when a picture that stands still is turned, by key, hand or button", async () => {
+  for (const how of [(it) => it.canvas.fire("keydown", { key: "ArrowRight" }), (it) => it.canvas.fire("wheel", { deltaY: -50, ctrlKey: true }), (it) => it.view.fromAbove(true), (it) => it.view.look({ yaw: 1 }),
+    (it) => { it.canvas.fire("pointerdown", spot(100, 100)); it.canvas.fire("pointermove", spot(140, 100)); it.canvas.fire("pointerup", spot(140, 100)); }]) {
+    const it = await open(ball({ closer: true, above: true }));
+    controls(it.view, $("c"));
+    const back = press(it.view, "Start over");
+    assert.ok(back.hidden);
+    how(it);
+    assert.ok(!back.hidden, String(how));
+    it.view.look({ yaw: null, pitch: null, above: 0, closer: 1 });
+    assert.ok(back.hidden);
+    it.view.destroy();
+  }
+});
 test("the sound stays as it is through Start over", async () => {
   const demo = demos.find((it) => it.sound?.setting);
   const { view } = await open(demo, { sound: true });

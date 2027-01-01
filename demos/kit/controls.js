@@ -293,7 +293,9 @@ export function controls(view, parent, { advanced = false } = {}) {
       view.restore();
       show();
     });
-    rows.push(() => (back.hidden = !view.moved));
+    const offer = () => (back.hidden = !view.moved);
+    rows.push(offer);
+    view.on("look", offer); // the picture can be turned while nothing plays
   }
   show();
   view.on("frame", show);
