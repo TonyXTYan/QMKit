@@ -66,13 +66,42 @@ jobs:
           version: ${{ matrix.version }}
       - run: tools/check_all.sh julia
 
+  # Every lab's page, and what a hand does there, in Chromium and in WebKit, the engine of Safari. The pictures of all pages are kept for a week.
+  browsers:
+    name: browsers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Build the site
+        run: tools/build_site.sh "$RUNNER_TEMP/site" > /dev/null
+      - name: Get the browsers
+        run: |
+          mkdir "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm install --silent --no-audit --no-fund playwright@1.66.1
+          npx playwright install --with-deps chromium webkit > /dev/null
+      - name: Every page in a browser
+        run: PLAYWRIGHT_AT="$RUNNER_TEMP/pw" node tests/browsers.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+          if-no-files-found: ignore
+
   # One name that stands for all of the above.
   tests:
     name: All tests
     if: always()
-    needs: [check, julia]
+    needs: [check, julia, browsers]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - run: '[[ "${{ needs.check.result }} ${{ needs.julia.result }}" == "success success" ]]'
+      - run: '[[ "${{ needs.check.result }} ${{ needs.julia.result }} ${{ needs.browsers.result }}" == "success success success" ]]'
