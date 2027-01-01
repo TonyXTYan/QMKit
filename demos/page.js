@@ -8,6 +8,7 @@ import { read } from "./kit/given.js";
 import { keep, remembered } from "./kit/graphics.js";
 import { mount } from "./kit/mount.js";
 import { panel } from "./kit/panel.js";
+import { calm } from "./kit/style.js";
 import { chosenUnits, keepUnits } from "./kit/units.js";
 
 /** Settings survive a reload, and a look at another demo, in this tab of the browser. */
@@ -88,7 +89,15 @@ export function place(demo, section) {
     turnTo(detail);
     view.theme = style(); // which draws every picture once more
   });
-  addEventListener("physics-kits-motion", ({ detail }) => (detail === "less" ? view.pause() : view.probing === null && view.play())); // the menu's choice of motion
+  // The menu's choice of motion, or the device's. A lab that it stopped goes on with the usual motion again, and one that the reader or a link stopped stays as it is.
+  let rests = !view.playing && calm() && linked.play === undefined && linked.time === undefined;
+  view.on("play", () => (rests = false));
+  addEventListener("physics-kits-motion", ({ detail }) => {
+    if (detail !== "less") return rests && view.play();
+    if (!view.playing) return;
+    view.pause();
+    rests = true;
+  });
   addEventListener("physics-kits-hdr", () => (view.theme = style())); // the menu has a choice of that once kit/glow.js has found that this screen can show it
   keep("QMKit", view);
   keepUnits(view);

@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { $, parse, run as pass, settle } from "./page.mjs";
+import { $, heard, parse, run as pass, settle } from "./page.mjs";
 import { mount } from "../../demos/index.js";
 import { demos } from "../../demos/all.js";
 import { asLink } from "../../demos/kit/advanced.js";
@@ -373,6 +373,53 @@ test("what a finger sets on a picture is written beside the finger, and not for 
   }
 });
 
+test("the usual motion starts again what less of it stopped, and nothing that the reader or a link had stopped", async () => {
+  const { page } = await import("../../tools/pages.mjs");
+  const { place } = await import("../../demos/page.js");
+  const tell = (detail) => dispatchEvent({ type: "physics-kits-motion", detail });
+  const go = async (search = "", motion = "usual") => {
+    parse(page(find("bell")));
+    document.documentElement = { dataset: { motion } };
+    location.search = search;
+    heard["physics-kits-motion"] = [];
+    const view = place(find("bell"), document.querySelector(".demo"));
+    settle([document.querySelector(".demo")]);
+    await pass(2);
+    return view;
+  };
+  try {
+    let view = await go();
+    assert.ok(view.playing);
+    tell("less");
+    assert.ok(!view.playing);
+    tell("usual");
+    assert.ok(view.playing, "it goes on");
+    view.pause();
+    for (const it of ["less", "usual"]) tell(it);
+    assert.ok(!view.playing, "the reader had stopped it");
+    view.play();
+    tell("less");
+    view.play();
+    view.pause();
+    tell("usual");
+    assert.ok(!view.playing, "and here the reader did after it");
+    view.destroy();
+    view = await go("", "less");
+    assert.ok(!view.playing);
+    tell("usual");
+    assert.ok(view.playing, "one that opened at rest for that reason alone");
+    view.destroy();
+    for (const search of ["?play=off", "?time=1"]) for (const motion of ["less", "usual"]) {
+      view = await go(search, motion);
+      for (const it of ["less", "usual"]) tell(it);
+      assert.ok(!view.playing, `${search} with ${motion}`);
+      view.destroy();
+    }
+  } finally {
+    delete document.documentElement;
+    location.search = "";
+  }
+});
 test("a lab rests where the page has less motion, and plays where it has the usual one, whatever the device says", async () => {
   try {
     for (const [motion, plays] of [["less", false], ["usual", true]]) {

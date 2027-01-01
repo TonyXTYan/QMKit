@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { $, parse, run as pass, settle as watch } from "./page.mjs";
 import { demos } from "../../demos/all.js";
 import { mount } from "../../demos/index.js";
+import { advanced } from "../../demos/kit/advanced.js";
 import { controls } from "../../demos/kit/controls.js";
 import { chosen, defaults, holds, settle } from "../../demos/kit/define.js";
 import { draw } from "../../demos/kit/pictures.js";
@@ -282,7 +283,10 @@ for (const demo of all.filter(({ compact }) => compact)) {
     const panel = controls(view, $("b"));
     const names = (it) => it.querySelectorAll("[data-param]").map((e) => e.dataset.param);
     assert.ok(panel.querySelector("select.presets") && !panel.querySelector(".stay"));
-    assert.equal(Boolean(controls(view, $("b"), { advanced: true }).querySelector(".stay")), holds(demo), "staying at a time is among the advanced ones, where a time means something");
+    const more = advanced(view, $("b"));
+    more.open = true;
+    more.fire("toggle");
+    assert.equal(Boolean(more.querySelector(".stay")), holds(demo), "staying at a time is among the advanced ones, where a time means something");
     assert.ok(!names(panel).includes(demo.modes));
     for (const [value, words] of demo.params[demo.modes].options) {
       $("a").querySelectorAll("button").find((b) => b.textContent === words).fire("click");
