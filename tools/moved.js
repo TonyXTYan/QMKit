@@ -21,14 +21,19 @@
     const store = await open();
     await Promise.all((await store.keys()).filter(({ url }) => moved(url)).map((file) => store.delete(file)));
   };
+  const back = new Set(); // kept pages that the next visit to their old address gets as they are, and not the page there that goes on to the new one, which has just failed
   page = async (request) => {
     const { url } = request, to = moved(url), from = before(url);
     if (to && (await kept(to))) return Response.redirect(to);
+    if (to && back.delete(plain(url))) return (await kept(url)) ?? fetch(request);
     if (from && !(await kept(url)) && (await kept(from))) { // it has not moved yet: the old one is there for a network that fails or takes too long, as for every page above
-      const old = () => Response.redirect(from);
       let timer;
-      const network = fetch(request).then((it) => (it.status >= 500 ? old() : it), old);
-      try { return await Promise.race([network, new Promise((go) => { timer = setTimeout(() => go(old()), PATIENCE); })]); } finally { clearTimeout(timer); }
+      const network = fetch(request).then((it) => (it.status >= 500 ? null : it), () => null);
+      const it = await Promise.race([network, new Promise((go) => { timer = setTimeout(() => go(null), PATIENCE); })]);
+      clearTimeout(timer);
+      if (it) return it;
+      back.add(plain(from));
+      return Response.redirect(from);
     }
     return answer(request);
   };

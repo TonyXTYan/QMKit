@@ -81,8 +81,8 @@ function visitor() {
   const me = { site: null, online: true, fault: null, heard: {} };
   const fetch = async (it) => {
     if (!me.online) throw new TypeError("no network");
-    if (me.fault) return me.fault();
-    const url = address(it);
+    const url = address(it), fault = me.fault?.(url.slice(AT.length));
+    if (fault) return fault;
     if (!url.startsWith(AT)) return new Response("", { headers: { "content-type": "text/css" } });
     const file = join(me.site, url.slice(AT.length).replace(/[?#].*$/, "").replace(/(^|\/)$/, "$1index.html"));
     if (!existsSync(file) || !statSync(file).isFile()) return new Response("", { status: 404 });
@@ -160,9 +160,12 @@ test("the worker from before the move, which is there for one more visit, leaves
   me.work(site);
   assert.match((await me.open("lab/cat/"))[1], /<body data-demo="cat">/, "and the new worker finds it from the new address, before it has moved");
   me.online = true;
-  for (const fault of [async () => new Response("", { status: 503 }), () => new Promise(() => {})]) {
-    me.fault = fault;
-    assert.match((await me.open("lab/cat/"))[1], /<body data-demo="cat">/, "nor does it wait for a network that gives nothing");
+  const faults = [async () => new Response("", { status: 503 }), async () => { throw new TypeError("no network"); }, () => new Promise(() => {})];
+  for (const fault of faults) for (const where of [/^/, /^lab\//]) { // all of the site, or the new address alone, while the page at the old one that goes on to it is there
+    me.fault = (path) => (where.test(path) ? fault() : null);
+    const [at, its] = await me.open("lab/cat/?size=3");
+    assert.equal(at, "demo/cat/?size=3");
+    assert.match(its, /<body data-demo="cat">/, "nor does it wait for a network that gives nothing");
   }
   me.fault = null;
   assert.ok((await me.keep("lab/bell/")).includes("lab/cat/"));
