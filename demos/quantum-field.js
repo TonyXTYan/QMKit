@@ -186,6 +186,7 @@ export default define({
   }),
   pictures: {
     stage: canvas(draw, {
+      numbers: true,
       home: (aspect) => ({ yaw: 0.52, pitch: aspect < 0.9 ? 0.82 : 0.66 }),
       low: 0.2,
       high: 1.35,

@@ -150,17 +150,19 @@ those that its field uses where they are not SI's. Outside natural units it also
 
 | Labs | What is 1 in natural units | What it asks |
 |---|---|---|
-| Tunnelling, the double slit, Interpretations, the wavefunction sandbox | $\hbar$, the mass and a length | what a length of 1 is, such as 1 nm for an electron or 1 µm for a helium atom |
+| Tunnelling, the double slit, Interpretations, the wavefunction sandbox, Fourier flight | $\hbar$, the mass and a length | what a length of 1 is, such as 1 nm for an electron or 1 µm for a helium atom |
 | Aharonov–Bohm | $\hbar$, the electron's mass and a length | 1 nm or 10 nm |
 | Quantum carpet | the width $L$ of the box and the revival period $T$ | which particle, in how wide a box |
 | Bloch oscillations | the period $d$ of the lattice and the recoil energy $E_R$ | which atom, in which lattice. A force is then compared with the atom's weight |
 | Hofstadter butterfly, topological conveyor | the hopping $J$ and $\hbar$ | how strong the hopping is |
 | A cat state fading, feedback cooling, calming a condensate | the size $x_0$ of the ground state and $\hbar\omega$ | which atom or ion, in which trap |
 | An atom and light trading a quantum | the coupling $g$ | how strong it is |
+| The STIRAP courier | a time $\tau$ | 10 ns or 1 ns |
 | A quantum field | $\hbar$ and $c$, with MeV and fm as its own units | nothing: what it shows has a size |
 
 It changes the words beside the sliders, the figures and the time in "Stay at". The run, `view.params`, `view.readings`, the names and values in links and slides, and saved numbers stay in the lab's own units, and so does
-what is drawn into a picture. On the site a choice holds for every lab of all the kits, until somebody makes another, and the scale for every lab that has the same ones. A link that the page copies names the units and the scale, `units=si&scale=helium`, so whoever opens it sees the same, and
+what is drawn into a picture. A picture that has such numbers in it says `numbers: true`, and then says itself whose units they are while others are picked. In the lab's own units the
+row says how large they would be, as in "If a length of 1 is 1 nm, for an electron, a time of 1 is 8.64 fs", and a number that can be typed is typed in the unit that shows. On the site a choice holds for every lab of all the kits, until somebody makes another, and the scale for every lab that has the same ones. A link that the page copies names the units and the scale, `units=si&scale=helium`, so whoever opens it sees the same, and
 their own choice stays. A frame without them shows the lab's own.
 
 ### Which convention
@@ -380,7 +382,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
-second while it plays), `dense` (the most pixels to a point on the level medium), `touch(x, y, state)` (the time a press on the picture stands for, along which a finger can also drag sideways), `hint` (what a hand can do on it, in a sentence of at most 80 letters or as a function of the settings, null where the picture says it itself) and, for a `canvas`, `forget(keep)` (gives back
+second while it plays), `dense` (the most pixels to a point on the level medium), `touch(x, y, state)` (the time a press on the picture stands for, along which a finger can also drag sideways), `hint` (what a hand can do on it, in a sentence of at most 80 letters or as a function of the settings, null where the picture says it itself), `numbers` (true where numbers in the lab's own units are written into it: it then says so while somebody has picked others) and, for a `canvas`, `forget(keep)` (gives back
 what the picture has kept in `state.keep` on a graphics card).
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.

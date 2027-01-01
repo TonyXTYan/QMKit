@@ -626,6 +626,7 @@ export default define({
   buttons: [{ label: "Mend the lattice", act: "mend", off: ({ byHand }) => !byHand }],
   pictures: {
     stage: canvas(draw, {
+      numbers: true,
       hand,
       hint: "Press a site to cut it out, or the butterfly for another flux.",
       label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap. With the keyboard, arrow keys go from site to site, and Enter cuts one out or puts it back.",
