@@ -185,6 +185,17 @@ test("perturbation: a stroke can be taken back, and the drawing cleared, kept th
   run.undo();
   assert.deepEqual(run.drawn, one);
 });
+test("perturbation: a start once more is where a new run begins, also for a change that is not drawn", () => {
+  for (const params of [{}, { system: "two" }, { change: "drawn" }]) {
+    const own = settle(find("perturbation"), params);
+    const [run, anew] = [new Perturbed(own), new Perturbed(own)];
+    run.seek(0.6);
+    assert.ok(run.frame().strength > 0);
+    run.afresh();
+    const [is, was] = [run.frame(), anew.frame()];
+    assert.deepEqual([is.t, is.strength, is.energy, is.now], [0, 0, was.energy, was.now], JSON.stringify(params));
+  }
+});
 test("perturbation: on the page its two buttons stand beside a drawing alone", async () => {
   const { view, press } = await open("perturbation");
   assert.ok(press("Undo").hidden && press("Clear the drawing").hidden);
@@ -293,6 +304,25 @@ test("standard-model: a board outlives Restart in the undo, and another process 
     it.back();
     assert.equal(it.board.vertices.length, 1);
   }
+});
+test("standard-model: on a tall board the same lines come in and go out after Restart and back, and after another process and back", () => {
+  const demo = find("standard-model");
+  const own = settle(demo, { view: "sandbox", goal: "free" });
+  const it = new Model(own);
+  const size = [300, 500];
+  it.put("ffA", 0.1, 0.5, size);
+  it.put("ffA", 0.4, 0.1, size);
+  it.cut(0);
+  it.join(["v1", 1], ["v2", 0]);
+  const { ins, outs } = it.frame().is;
+  assert.deepEqual([ins.length, outs.length], [2, 2]);
+  const same = (how) => assert.deepEqual([it.frame().is.ins, it.frame().is.outs], [ins, outs], how);
+  it.restart();
+  it.back();
+  same("Restart");
+  it.set(settle(demo, { view: "sandbox", goal: "glue" }), ["goal"]);
+  it.set(own, ["goal"]);
+  same("another process");
 });
 test("standard-model: what has been found is there again too", () => {
   const demo = find("standard-model");

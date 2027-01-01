@@ -115,8 +115,8 @@ export class Model {
   #standing() {
     if (!this.mine && !this.past.length) return null;
     if (this.done && !this.level) this.nextOne(); // a diagram that is found goes to the others before anything else
-    const { mine, board, found, given, past, next, beam, trace, E } = this;
-    return board.vertices.length || past.length || found.length ? { mine, board, found, given, past, next, ...(this.level && { beam, trace, E }) } : null;
+    const { mine, board, size, found, given, past, next, beam, trace, E } = this; // its size too, because that says which ends come in and which go out
+    return board.vertices.length || past.length || found.length ? { mine, board, size, found, given, past, next, ...(this.level && { beam, trace, E }) } : null;
   }
   /** From the start once more. The board that stood there, and what had been found, go into the undo. */
   restart() {

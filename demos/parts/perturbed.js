@@ -345,8 +345,8 @@ export class Perturbed {
     if (this.own) this.#keep();
     this.own = this.#back = false;
     this.drawn = sketch();
-    this.t = 0;
     this.settle();
+    this.seek(0);
   }
   settle() {
     this.sketching = false;
