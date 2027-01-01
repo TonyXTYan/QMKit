@@ -21338,6 +21338,7 @@ const it_ = define({
   tab: "Decoherence",
   line: "Dephasing, depolarising and damping: what each does to the whole Bloch ball.",
   modes: "show",
+  measureButtons: true,
   thumb: { from: 0, to: 4, seconds: 7, hold: 0.6, width: 560 },
   params: {
     show: choice("Show", [["states", "Every state"], ["qubits", "Single qubits"]], "states"),
@@ -21413,7 +21414,7 @@ const it_ = define({
       story: isExperiment(params) ? (t === 0
         ? "Every qubit starts excited in |1⟩. Predict what happens to ensemble purity when some have decayed." + (halfway(params) <= params.span ? " Choose Equal populations to find out." : " Increase the run length or damping rate to reach equal populations.")
         : Math.abs(t - halfway(params)) < 0.005
-          ? "The analytic ensemble has equal |0⟩ and |1⟩ probabilities: its purity is 50%, while every sampled qubit is still pure. The finite sample need not split exactly in half."
+          ? `The analytic ensemble has ${Math.abs(t * params.damp - Math.LN2) <= 1e-12 ? "equal |0⟩ and |1⟩ probabilities: its purity is 50%" : "approximately equal |0⟩ and |1⟩ probabilities: its purity is close to 50%"} while every sampled qubit is still pure. The finite sample need not split exactly in half.`
           : t * params.damp >= 7
             ? "The ensemble is almost pure again, but now near the ground state |0⟩, not its original excited state. Exact purity is approached only in the infinite-time limit."
             : storyOf(balls, params)) : storyOf(balls, params),
@@ -81330,8 +81331,21 @@ class Shown {
   get usual() {
     return this.#across(this.fineness(START));
   }
+  // Some labs expose a variable number of bottom controls. Reserve their actual wrapped height,
+  // including the 12px bottom inset, in drawing units; keep the legacy geometry of other labs.
+  #measureRoom() {
+    if (!this.view.demo.measureButtons || !this.row) return;
+    const size = this.canvas.clientWidth;
+    if (!size) return;
+    const room = Math.max(50, this.row.offsetHeight + 12) * (this.units ?? size) / size;
+    if (room !== this.room) {
+      this.room = room;
+      this.dirty = true;
+    }
+  }
   tick(seconds) {
     const { canvas, table, picture, view } = this;
+    this.#measureRoom();
     const fine = this.fineness(view.level);
     this.coarse = fine.coarse;
     const [width, height] = this.#across(fine);
@@ -81346,6 +81360,7 @@ class Shown {
     else this.drew = false;
   }
   draw() {
+    this.#measureRoom(); // settled() can draw without waiting for the next animation frame
     const { canvas, view, table, picture } = this;
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due

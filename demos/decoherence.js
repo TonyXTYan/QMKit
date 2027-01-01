@@ -149,6 +149,7 @@ export default define({
   tab: "Decoherence",
   line: "Dephasing, depolarising and damping: what each does to the whole Bloch ball.",
   modes: "show",
+  measureButtons: true,
   thumb: { from: 0, to: 4, seconds: 7, hold: 0.6, width: 560 },
   params: {
     show: choice("Show", [["states", "Every state"], ["qubits", "Single qubits"]], "states"),
@@ -224,7 +225,7 @@ export default define({
       story: isExperiment(params) ? (t === 0
         ? "Every qubit starts excited in |1⟩. Predict what happens to ensemble purity when some have decayed." + (halfway(params) <= params.span ? " Choose Equal populations to find out." : " Increase the run length or damping rate to reach equal populations.")
         : Math.abs(t - halfway(params)) < 0.005
-          ? "The analytic ensemble has equal |0⟩ and |1⟩ probabilities: its purity is 50%, while every sampled qubit is still pure. The finite sample need not split exactly in half."
+          ? `The analytic ensemble has ${Math.abs(t * params.damp - Math.LN2) <= 1e-12 ? "equal |0⟩ and |1⟩ probabilities: its purity is 50%" : "approximately equal |0⟩ and |1⟩ probabilities: its purity is close to 50%"} while every sampled qubit is still pure. The finite sample need not split exactly in half.`
           : t * params.damp >= 7
             ? "The ensemble is almost pure again, but now near the ground state |0⟩, not its original excited state. Exact purity is approached only in the infinite-time limit."
             : storyOf(balls, params)) : storyOf(balls, params),

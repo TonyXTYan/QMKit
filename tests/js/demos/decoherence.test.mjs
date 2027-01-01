@@ -428,3 +428,105 @@ test("the chart retains legend and units at narrow and wide sizes", () => {
     }
   }
 });
+
+test("cold damping distinguishes a rounded scrub time from the half-life checkpoint", () => {
+  const demo = find("decoherence"), run = new Run(demo, demo.presets["Pure, mixed, pure again"], { seed: 123 });
+  run.seek(Math.LN2 / 0.8);
+  assert.match(demo.tell(run.frame, run.params).story, /has equal .*purity is 50%/);
+  run.seek(0.87);
+  assert.match(demo.tell(run.frame, run.params).story, /approximately equal .*purity is close to 50%/);
+});
+
+test("wrapped checkpoint buttons reserve actual bottom room and retain their focus", async () => {
+  // Our page stub has no CSS layout. Supply a row-height fixture derived from the native
+  // styles: 44px button height, 8px gap, 12px inset and 16px horizontal button padding.
+  // Then exercise the real mounted draw path, with width and height read back by the view.
+  for (const w of [320, 390]) {
+    parse('<!DOCTYPE html><div id="a"></div>');
+    const view = mount($("a"), "decoherence", { seed: 123, play: false, worker: false, buttons: true });
+    settle([$("a")]);
+    await pass(3);
+    await view.settled();
+    const { canvas, row } = view.main;
+    let height = 560, scale = 1;
+    const button = (label) => row.querySelectorAll("button").find((b) => b.textContent === label);
+    Object.defineProperty(canvas, "clientWidth", { get: () => w });
+    Object.defineProperty(canvas, "clientHeight", { get: () => height });
+    const wrapped = () => {
+      let n = 1, used = 0;
+      for (const b of row.querySelectorAll("button").filter((b) => !b.hidden)) {
+        const size = 34 + 7 * scale * b.textContent.length;
+        if (used && used + 8 + size > w - 24) { n++; used = 0; }
+        used += (used ? 8 : 0) + size;
+      }
+      return n * Math.ceil(44 * scale) + (n - 1) * 8;
+    };
+    Object.defineProperty(row, "offsetHeight", { get: wrapped });
+    const action = button("Purity experiment");
+    action.focus();
+    action.click();
+    await view.settled();
+    await pass(3);
+    assert.equal(document.activeElement, action, "entry action stays present and focused");
+    assert.ok(wrapped() > 44, "six visible actions wrap");
+    const equal = button("Equal populations");
+    equal.focus();
+    equal.click();
+    await view.settled();
+    await pass(2);
+    assert.equal(document.activeElement, equal);
+    assert.ok(equal.showing);
+
+    const words = [];
+    const context = canvas.context;
+    const fill = context.fillText.bind(context);
+    context.fillText = (text, x, y, maxWidth) => { words.push({ text, x, y }); fill(text, x, y, maxWidth); };
+    view.resize();
+    await view.settled();
+    await pass(2);
+    assert.equal(view.main.room, wrapped() + 12);
+    const top = height - wrapped() - 12;
+    const meter = words.find(({ text }) => text.startsWith("Ensemble") && text.includes("50.0%"));
+    assert.ok(meter, JSON.stringify({w, height, room:view.main.room, head:view.main.head, words}));
+    assert.ok(meter.y + 14 < top, "bar stays above wrapped controls including stroke");
+
+    // Simulate text reflow at a fixed canvas size. The paused animation loop must
+    // notice the changed row geometry without a physics frame or a canvas resize.
+    const oldRoom = view.main.room;
+    scale = 1.3;
+    await pass(3);
+    assert.ok(!view.playing);
+    assert.ok(view.main.room > oldRoom);
+    assert.equal(view.main.room, wrapped() + 12);
+    scale = 1;
+    await pass(3);
+    assert.equal(view.main.room, oldRoom);
+
+    words.length = 0;
+    height = 360;
+    await pass(3);
+    assert.equal(view.main.room, wrapped() + 12);
+    const compact = words.find(({ text }) => text.startsWith("Purity: ensemble"));
+    if (compact) assert.ok(compact.y < height - wrapped() - 12, "inline purity label stays above controls");
+    else {
+      const layout = layoutOf(1, { w, h: height, room: view.main.room, head: view.main.head });
+      assert.ok(layout.bare, "a very short stage leaves the comparison in its separate readout");
+      const ball = layout.balls[0];
+      assert.ok(ball.y + layout.radius < height - wrapped() - 12, "ball does not overlap controls");
+    }
+    assert.ok(!words.some(({ text }) => /^Ensemble.*50.0%/.test(text)), "meter omitted when insufficient height");
+
+    const chartBox = document.createElement("div");
+    $("a").append(chartBox);
+    const chart = view.show(chartBox, "chart");
+    await pass(3);
+    assert.equal(chart.room, 0, "separate chart has no toolbar");
+
+    view.set({ show: "states" });
+    await view.settled();
+    await pass(2);
+    assert.ok(!equal.showing);
+    assert.equal(view.main.room, wrapped() + 12, "room shrinks when checkpoint controls hide");
+    view.destroy();
+  }
+});

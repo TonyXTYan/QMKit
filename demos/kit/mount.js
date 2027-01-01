@@ -224,8 +224,21 @@ class Shown {
   get usual() {
     return this.#across(this.fineness(START));
   }
+  // Some labs expose a variable number of bottom controls. Reserve their actual wrapped height,
+  // including the 12px bottom inset, in drawing units; keep the legacy geometry of other labs.
+  #measureRoom() {
+    if (!this.view.demo.measureButtons || !this.row) return;
+    const size = this.canvas.clientWidth;
+    if (!size) return;
+    const room = Math.max(50, this.row.offsetHeight + 12) * (this.units ?? size) / size;
+    if (room !== this.room) {
+      this.room = room;
+      this.dirty = true;
+    }
+  }
   tick(seconds) {
     const { canvas, table, picture, view } = this;
+    this.#measureRoom();
     const fine = this.fineness(view.level);
     this.coarse = fine.coarse;
     const [width, height] = this.#across(fine);
@@ -240,6 +253,7 @@ class Shown {
     else this.drew = false;
   }
   draw() {
+    this.#measureRoom(); // settled() can draw without waiting for the next animation frame
     const { canvas, view, table, picture } = this;
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
