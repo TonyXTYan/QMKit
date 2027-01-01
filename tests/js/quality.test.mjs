@@ -217,6 +217,20 @@ test("a slow computer gets a coarser canvas, a word that says so once, and the s
   again.destroy();
 });
 
+test("a lab that is open can forget what was found, and finds its level anew", async () => {
+  const view = begin(deep(), { quality: "auto", known: { level: "medium", vain: 200 } });
+  await pass(60, 200);
+  assert.deepEqual([view.level, view.found], ["medium", { level: "medium", vain: 200 }], "it was no help on the old card, so it isn't tried");
+  view.forget();
+  assert.deepEqual([view.level, view.found], ["medium", null]);
+  await pass(120, slow(view));
+  assert.equal(view.level, "lowest");
+  view.quality = "high";
+  view.forget();
+  assert.deepEqual([view.level, view.quality], ["high", "high"]);
+  view.destroy();
+});
+
 test("a level that somebody chose holds for every lab, and no slow frame changes it", async () => {
   const view = begin(deep(), remembered("QMKit", deep()));
   keep("QMKit", view);
@@ -327,11 +341,11 @@ test("what was found on another graphics card is forgotten, and what somebody ch
   const KEY = "physics-kits-graphics", kept = () => JSON.parse(localStorage.kept[KEY]);
   const was = Object.fromEntries(["sessionStorage", "OffscreenCanvas", "requestIdleCallback"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   const put = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-  let card = "Small", asked = 0;
+  let card = "Small", asked = 0, forgot = 0;
   /** A page that is opened in a new tab, or in the same one. */
   const visit = (anew = true) => {
     if (anew) { const tab = {}; put("sessionStorage", { getItem: (k) => tab[k] ?? null, setItem: (k, v) => (tab[k] = v) }); }
-    keep("QMKit", { on() {}, quality: "low", demo: deep() });
+    keep("QMKit", { on() {}, quality: "low", demo: deep(), forget: () => forgot++ });
   };
   put("requestIdleCallback", (f) => f());
   put("OffscreenCanvas", class { getContext() { asked++; return { RENDERER: 1, getExtension: (name) => (name.startsWith("WEBGL_debug") ? { UNMASKED_RENDERER_WEBGL: 2 } : null), getParameter: (what) => (what === 2 ? card : "masked") }; } });
@@ -339,11 +353,12 @@ test("what was found on another graphics card is forgotten, and what somebody ch
     localStorage.kept[KEY] = JSON.stringify({ on: navigator.userAgent, choice: "low", labs: { "QMKit/a": { level: "low" } }, last: { deep: "low" } });
     visit();
     assert.deepEqual([kept().card, kept().labs, kept().choice], ["Small", { "QMKit/a": { level: "low" } }, "low"], "the first time it is only written down");
+    assert.equal(forgot, 0);
     card = "Large";
     visit(false);
     assert.deepEqual([kept().card, asked], ["Small", 1], "a tab asks once");
     visit();
-    assert.deepEqual([kept().card, kept().labs, kept().last, kept().choice], ["Large", {}, {}, "low"]);
+    assert.deepEqual([kept().card, kept().labs, kept().last, kept().choice, forgot], ["Large", {}, {}, "low", 1], "and the lab that is open forgets it too");
     put("OffscreenCanvas", undefined);
     visit();
     assert.equal(kept().card, "Large", "a browser that says nothing changes nothing");
