@@ -197,6 +197,30 @@ test("perturbation: on the page its two buttons stand beside a drawing alone", a
   view.destroy();
 });
 
+test("perturbation: on the page a drawing outlives the end of the show, and so does one that Start again has put into the undo", async () => {
+  const { view, press } = await open("perturbation", { params: { change: "drawn" }, play: true, speed: 10 });
+  const mean = () => view.shown.frame.shape.reduce((s, v) => s + v, 0) / view.shown.frame.shape.length;
+  const rounds = async () => { // twice the run and its rest, at a sixtieth of a second a frame
+    let most = 0;
+    for (let i = 0; i < 400; i++) {
+      await pass(1);
+      most = Math.max(most, view.t);
+    }
+    assert.ok(most > 0.99, `${most}`);
+  };
+  view.act("draw", 0, 1, 1, 1);
+  view.act("settle");
+  await rounds();
+  near(mean(), 1, 1e-9);
+  press("Start again").click();
+  await rounds();
+  assert.ok(mean() < 0.5 && view.playing);
+  press("Undo").click();
+  await pass(3);
+  near(mean(), 1, 1e-9);
+  view.destroy();
+});
+
 test("fourier-flight: the preset once more and another preset both go into the undo", () => {
   const run = new FlightRun({ ...defaults(find("fourier-flight")), scene: "gaussian" });
   run.mark();

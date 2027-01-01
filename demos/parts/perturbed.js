@@ -277,15 +277,19 @@ export class Perturbed {
     const dots = this.group.length > 1 ? LINES * 2 - 1 : DOTS;
     this.curves = this.orders.map((k) => Array.from({ length: dots }, (_, i) => Float64Array.from(this.#upTo(k, (this.most * i) / (dots - 1)))));
   }
+  /** Whether there is a drawing by hand to lose, on the picture or in the undo. */
+  get #held() {
+    return this.own || this.past.length > 0;
+  }
   /** A change that somebody drew is turned up and then down again. Starting anew at the end, as the show does, would lose the drawing. */
   advance(by) {
-    if (!this.own) return void this.seek(this.t + by);
+    if (!this.#held) return void this.seek(this.t + by);
     this.seek(max(this.t + (this.#back ? -by : by), 0));
     if (this.t > 0.999) this.#back = true;
     else if (this.t <= 0) this.#back = false;
   }
   seek(t) {
-    this.t = this.own ? min(t, 1 - 1e-9) : t; // right at the end the show starts anew
+    this.t = this.#held ? min(t, 1 - 1e-9) : t; // right at the end the show starts anew
     this.strength = t * this.most;
   }
   /** The places in order, at one strength, of the lines that began as the group's. */
