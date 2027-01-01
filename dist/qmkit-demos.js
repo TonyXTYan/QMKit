@@ -20539,7 +20539,7 @@ const hand = gentle({
   key(key, state, view) {
     const { params } = view;
     if (key === "Enter" || key === " ") return start(state, view);
-    const by = { ArrowUp: ["detuning", -0.2], ArrowDown: ["detuning", 0.2], ArrowRight: ["gradient", 0.03], ArrowLeft: ["gradient", -0.03], w: ["power", 0.04], s: ["power", -0.04] }[key];
+    const by = { ArrowUp: ["detuning", -0.2], ArrowDown: ["detuning", 0.2], ArrowRight: ["gradient", 0.03], ArrowLeft: ["gradient", -0.03], w: ["power", 0.04], s: ["power", -0.04] }[key.length === 1 ? key.toLowerCase() : key]; // with Caps Lock too
     if (!by) return false;
     const [name, step] = by;
     view.set({ [name]: name === "detuning" ? Number((params.detuning + step).toFixed(2)) : Number(valueAt(name, shareOf(name, params[name]) + step).toPrecision(3)) });

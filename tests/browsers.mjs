@@ -198,10 +198,12 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     });
     assert.deepEqual(over, [], `${where}words lie over each other: ${over.join("; ")}`);
   };
-  /** The settings of a tab show whole, or in a strip that scrolls and has room for two of them or more. */
-  const whole = async (page, tab) => {
+  /** The settings of a tab show whole, or in a strip that scrolls and has room for two of them or more. In these labs, always whole. */
+  const WHOLE = new Set(["quantum-measurement", "spdc"]);
+  const whole = async (page, name, tab) => {
     const { seen, all } = await page.locator(".group:not([hidden])").evaluate((it) => ({ seen: it.clientHeight, all: it.scrollHeight }));
-    assert.ok(all <= seen + 1 || seen >= 150, `${tab}: only ${seen} of ${all} pixels of its settings show`);
+    if (all > seen + 1) console.log(`  ${name}, ${tab}: ${seen} of ${all} pixels of its settings show, and the rest scrolls`);
+    assert.ok(all <= seen + 1 || (seen >= 150 && !WHOLE.has(name)), `${tab}: only ${seen} of ${all} pixels of its settings show`);
   };
   const button = (page, name) => page.getByRole("button", { name, exact: true }).first();
   /** The Tab key comes to all that a hand can press. WebKit leaves out links and buttons unless somebody asks for them in its settings, so this is for Chromium. */
@@ -224,7 +226,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
       for (const tab of [null, ...await page.locator(".groups button").all()]) {
         await tab?.click();
         await clear(page, tab ? `${await tab.innerText()}: ` : "");
-        if (tab) await whole(page, await tab.innerText());
+        if (tab) await whole(page, name, await tab.innerText());
       }
     });
     await visit(`${LAB(name)}explained/`, `${name}-explained`, async (page) => {

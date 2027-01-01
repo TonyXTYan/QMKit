@@ -167,6 +167,8 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
   .split:not(.apart) .grouped { display: flex; flex-direction: column; gap: 10px; align-items: stretch; min-height: max(520px, calc(100svh - var(--head) - 14px)); }
   .split:not(.apart) .grouped .controls { display: flex; flex-direction: column; flex: 1 0 auto; }
   .split:not(.apart) .grouped .group { flex: 1 1 0; min-height: 150px; overflow-y: auto; }
+  /* The photon pairs' settings are a little longer than the strip that is left for them. They show whole, and the panel gets longer. */
+  [data-demo="spdc"] .split:not(.apart) .grouped .group { flex: none; min-height: 0; overflow: visible; }
 }
 
 /* Settings a little closer together than elsewhere, so that more of them show at once. */
