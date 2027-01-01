@@ -185,7 +185,7 @@ export function guide(view, { PLAIN, presets }) {
   ring.hidden = true;
 
   let [from, log, left] = [null, null, []]; // where the run began, what has been done to it since, and both for each step that has been left
-  let [walk, at, was, marked, turns, busy, tight, balls, gap] = ["", 0, null, null, 0, false, false, false, null];
+  let [walk, at, was, marked, turns, busy, tight, balls, gap, came] = ["", 0, null, null, 0, false, false, false, null, ""];
   const now = () => all[walk][at];
   const seen = () => ({ ...view.shown.params, ...view.shown.frame.used });
   const done = () => Boolean(view.shown && now().want?.(view.shown.frame, seen()));
@@ -247,7 +247,6 @@ export function guide(view, { PLAIN, presets }) {
     turn(Boolean(now().balls));
     point(true);
     show();
-    near();
   }
   /** Ends it, with the settings from before unless others have been chosen. */
   function leave(settings = was) {
@@ -347,7 +346,12 @@ export function guide(view, { PLAIN, presets }) {
       back.disabled = !at;
       next.textContent = can && !did ? "Do it for me" : at + 1 < all[walk].length ? "Next" : "Finish";
       next.disabled = busy;
+      // At a new step, and once it is done, as it then has more to say. Not with every pulse, or nobody could scroll away from it.
+      const here = [walk, at, did, busy].join();
+      if (here !== came) near();
+      came = here;
     } else {
+      came = "";
       say(step, "");
       say(title, "");
       say(words, ABOUT[list.value] ?? "");
@@ -370,7 +374,6 @@ export function guide(view, { PLAIN, presets }) {
     turn(Boolean(now().balls));
     point(true);
     show();
-    near();
     if (first) watch();
   });
   list.addEventListener("change", () => {

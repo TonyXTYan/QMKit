@@ -166,7 +166,7 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 @media (min-width: 1000px) {
   .split:not(.apart) .grouped { display: flex; flex-direction: column; gap: 10px; align-items: stretch; min-height: max(520px, calc(100svh - var(--head) - 14px)); }
   .split:not(.apart) .grouped .controls { display: flex; flex-direction: column; flex: 1 0 auto; }
-  .split:not(.apart) .grouped .group { flex: 1 1 0; min-height: 96px; overflow-y: auto; }
+  .split:not(.apart) .grouped .group { flex: 1 1 0; min-height: 150px; overflow-y: auto; }
 }
 
 /* Settings a little closer together than elsewhere, so that more of them show at once. */
