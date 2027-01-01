@@ -211,6 +211,17 @@ test("a hint says what a hand can do until a hand has done it", async () => {
   assert.equal(box.querySelector(".qmkit-way"), null, "only where a page asks for it");
   quiet.destroy();
 });
+test("a hint comes with the first picture, over as many buttons as there are, and not before", async () => {
+  parse('<body><section id="a"></section></body>');
+  const view = mount($("a"), find("collapse"), { seed: 1, play: false, worker: false, buttons: true, hints: true });
+  const way = $("a").querySelector(".qmkit-way");
+  assert.ok(way.hidden && !view.main.draws);
+  settle([$("a")]);
+  await pass(3);
+  assert.deepEqual([way.hidden, way.style.bottom], [false, `${view.main.under + 16}px`]);
+  assert.ok(view.main.under >= 44);
+  view.destroy();
+});
 test("every hint is a sentence or two, for every setting of a lab", () => {
   for (const demo of demos) {
     const { hint } = demo.pictures.stage;
