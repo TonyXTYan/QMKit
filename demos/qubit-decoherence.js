@@ -152,7 +152,7 @@ export default define({
     state: choice("Start as", [["cat", "Cat state (GHZ)"], ["coherent", "All one way"], ["dicke", "Dicke state"], ["squeezed", "Spin-squeezed"]], "cat"),
     axis: choice("The cat lies", [["poles", "Pole to pole"], ["equator", "Across the equator"]], "poles", { when: (p) => p.state === "cat" }),
     polar: range("Angle from the state 0", [0, 180, 5], 90, { text: (v) => `${v}°`, when: (p) => p.state === "coherent" }),
-    ones: range("Qubits in the state 1", [0, 40, 1], 4, { text: (v, p) => (p ? `${Math.min(v, p.qubits)} of ${p.qubits}` : String(v)), when: (p) => p.state === "dicke" }),
+    ones: range("Qubits in the state 1", [0, 40, 1], 4, { limits: (p) => [0, p.qubits], text: (v, p) => (p ? `${v} of ${p.qubits}` : String(v)), when: (p) => p.state === "dicke" }),
     decay: choice("What disturbs them", [["phase", "Dephasing"], ["relax", "Relaxation"], ["turns", "Depolarising"], ["mix", "Several at once"]], "phase"),
     dephase: range("Rate of dephasing, γ", [0, 1, 0.005], 0.02, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("dephase") }),
     relax: range("Rate of relaxation, Γ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("relax") }),

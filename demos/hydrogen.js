@@ -20,7 +20,7 @@ export default define({
   line: "In a mix of two states the electron's cloud swings from side to side.",
   thumb: { from: 0, to: 1, fade: 0 },
   params: {
-    first: choice("One state", NAMES, "2p0"),
+    first: choice("One state", NAMES, "2p0", { note: "The number is the level: the higher, the larger the cloud and the looser the electron. The letter says how much it turns round the nucleus: $s$ not at all, then $p$, $d$ and $f$ by one step more each. The small number is how much of that is round $z$. So $1s$ is a round ball, $2p_0$ has one lobe up and one down, and $2p_1$ is a ring round $z$ whose colours run through once." }),
     second: choice("Plus another", [["none", "None"], ...NAMES], "3d0"),
     share: range("Share of the second", [5, 95, 5], 50, { text: (v, p) => (single(p) ? "" : `${Math.round(v)}%`), off: single }),
     gain: range("How soon the cloud turns solid", [2, 80, 1], GAIN, { advanced: true, log: true, look: true, note: "Low values let you see through it, and high ones bring out its faint parts." }),
@@ -28,6 +28,13 @@ export default define({
     field: range("Magnetic field along $z$", [0, 100, 1], 0, {
       advanced: true, text: (v) => (v ? `${Math.round(v)} T` : "none"), note: "It shifts each state by $m$ × 58 µeV for every tesla. Two states of one level then beat after all, and the cloud turns about the field: try $2p_0$ with $2p_1$. The strongest steady magnets reach 45 T. Spin is left out.",
     }),
+  },
+  presets: {
+    "The ground state": { first: "1s", second: "none", share: 50 },
+    "Swings and shines: 1s and 2p": { first: "1s", second: "2p0", share: 50 },
+    "Goes round: 1s and 2p₁": { first: "1s", second: "2p1", share: 50 },
+    "Breathes and stays dark: 1s and 2s": { first: "1s", second: "2s", share: 50 },
+    "Lopsided and still: 2s and 2p": { first: "2s", second: "2p0", share: 50 },
   },
   // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
   clock: { unit: "beats", real: { unit: "fs", per: (p, run) => femtoseconds(run.atom) }, step: 0.05, pace: (p, run) => (run.atom.period ? 1 / 4.5 : 0) },

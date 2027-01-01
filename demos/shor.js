@@ -18,12 +18,12 @@ const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const numberOf = (p) => NUMBERS.reduce((a, b) => (Math.abs(b - p.modulus) < Math.abs(a - p.modulus) ? b : a));
 /** The bases that a run may draw: from 2 to N − 2, without those that share a factor with N and so give it away at once. */
 export const bases = (N) => Array.from({ length: N - 3 }, (_, i) => i + 2).filter((a) => gcd(a, N) === 1);
-/** The base for a place of the slider: the nearest one from there on. */
-export function baseFor(p) {
-  if (Math.round(p.base) <= 1) return null;
+/** The base for a place of the slider: the first one from there on that shares no factor with N. None if each run draws its own. */
+const nearest = (v, p) => {
   const all = bases(numberOf(p));
-  return all.find((a) => a >= p.base) ?? all.at(-1);
-}
+  return all.find((a) => a >= v) ?? all.at(-1);
+};
+export const baseFor = (p) => (p.draw === "one" ? nearest(p.a, p) : null);
 
 const known = new Map();
 /** The chance that one run splits N, for each base. It depends on the period, and on whether that one splits N at all. */
@@ -111,14 +111,17 @@ export default define({
   name: "shor",
   title: "Shor's algorithm",
   line: "A hidden period turns into sharp lines of interference, and they split a number.",
-  thumb: { params: { base: 2 }, from: 1.02, to: 1.99, seconds: 8, hold: 1, width: 600 },
+  thumb: { params: { draw: "one", a: 2 }, from: 1.02, to: 1.99, seconds: 8, hold: 1, width: 600 },
   shape: "tall",
   params: {
     modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
-    base: range("Base a", [1, 89, 1], 1, { text: (v, p) => (baseFor({ ...p, base: v }) === null ? "drawn for each run" : String(baseFor({ ...p, base: v }))) }),
+    draw: choice("Base a", [["each", "Drawn for each run"], ["one", "Always the same"]], "each"),
+    a: range("The base to take", [2, Math.max(...NUMBERS) - 2, 1], 2, { limits: (p) => [2, numberOf(p) - 2], when: (p) => p.draw === "one", text: (v, p) => String(p ? nearest(v, p) : v) }),
     extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, whole: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
   },
-  presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
+  // One slider had both once, and 1 stood for a base drawn for each run.
+  former: { base: (v) => (Math.round(v) <= 1 ? { draw: "each" } : { draw: "one", a: v }) },
+  presets: { "Sharpest peaks": { modulus: 15, draw: "one", a: 7 }, "A base that never works": { modulus: 21, draw: "one", a: 4 }, "The largest": { modulus: 91, draw: "one", a: 2 } },
   clock: { unit: "runs", step: 1, most: 100, pace: () => PACE },
   still: 1.98,
   simulate: (p, more) => new Runs(p, more),

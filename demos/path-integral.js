@@ -30,6 +30,55 @@ const params = {
   force: range("Steady force", [-3, 3, 0.1], 0, { advanced: true, when: (p) => !sliced(p) && !weighed(p), text: (v) => (v ? two(v) : "none"), note: "The path of least action is then a parabola, the way a ball flies, and the arrows line up round that one. Behind slits it moves the whole pattern to one side." }),
 };
 
+/** Where the paths and the arrows go, and where a place and a time stand among the paths: space upwards, time to the right. */
+function plan({ frame: { kind }, w, h, room = 0 }) {
+  const small = w < 620;
+  const stacked = w < 1.2 * h;
+  const bottom = h - 24 - room;
+  const gutter = small ? 14 : Math.min(44, 0.04 * w);
+  const space = stacked ? { x: gutter, y: 22, w: w - 2 * gutter, h: (bottom - 22) * 0.44 } : { x: gutter, y: 26, w: w * 0.5 - gutter, h: bottom - 26 };
+  const plane = stacked ? { x: gutter, y: space.y + space.h + 46, w: w - 2 * gutter, h: bottom - space.y - space.h - 34 } : { x: w * 0.54, y: 26, w: w * 0.46 - gutter, h: bottom - 26 };
+  const reach = kind === "random" ? 3.4 : REACH + 0.6;
+  return {
+    small, space, plane, x: (s) => space.x + 10 + s * (space.w - 20), y: (v) => space.y + space.h / 2 - (v / reach) * (space.h / 2),
+    place: (at) => ((space.y + space.h / 2 - at) / (space.h / 2)) * reach,
+  };
+}
+/** The detector can be taken hold of and moved up and down its screen. */
+const onDetector = (p, state) => {
+  const { x, y } = plan(state);
+  return Math.hypot(p.x - x(1), p.y - y(state.params.detector)) < (p.touch ? 30 : 18);
+};
+const release = (_, { keep }) => Boolean(delete keep.held);
+const hand = {
+  down(p, state) {
+    if (!onDetector(p, state)) return false;
+    state.keep.held = { off: p.y - plan(state).y(state.params.detector) };
+    return true;
+  },
+  move(p, state, view) {
+    const { held } = state.keep;
+    if (!held) return false;
+    const { min, max, step } = params.detector;
+    const v = Math.round(plan(state).place(p.y - held.off) / step) * step;
+    view.set({ detector: Number(Math.min(Math.max(v, min), max).toFixed(2)) });
+    return true;
+  },
+  up: release,
+  cancel: release,
+  over(p, state) {
+    const on = !p.touch && onDetector(p, state);
+    if (on === Boolean(state.keep.over)) return false;
+    state.keep.over = on;
+    return true;
+  },
+  leave(_, { keep }) {
+    if (!keep.over) return false;
+    keep.over = false;
+    return true;
+  },
+};
+
 export default define({
   name: "path-integral",
   title: "Path integral",
@@ -54,11 +103,11 @@ export default define({
   readings: ({ n, sum, goal, brightness, mean, limit, off }) => ({ n, re: sum[0], im: sum[1], goal: goal ? Math.hypot(...goal) : null, brightness: brightness ?? null, mean: mean ?? null, limit: limit ?? null, off: off ?? null }),
 
   pictures: {
-    stage: canvas(draw, { label: "Paths from a source to a detector, coloured by phase, and beside them the arrows that they add, laid end to end." }),
+    stage: canvas(draw, { hand, label: "Paths from a source to a detector, coloured by phase, and beside them the arrows that they add, laid end to end. The detector can be dragged up and down." }),
     chart: canvas(chart, { label: "What the sum comes to" }),
   },
 
-  words: [STORY, "Each path adds an arrow of one length. Its direction is the path's action divided by ħ, and its colour shows that direction. The arrow from start to end of the chain is the amplitude, and its square is the chance of arriving."],
+  words: [STORY, "Each path adds an arrow of one length. Its direction is the path's action divided by ħ, and its colour shows that direction. The arrow from start to end of the chain is the amplitude, and its square is the chance of arriving.", "Drag the detector up or down its screen to ask about another place."],
   tell: (f, p) => (sliced(p) ? tellSlices(f) : !random(p) ? tellKink(f, p) : weighed(p) ? tellWeights(f, p) : p.sum === "infinite" ? tellInfinite(f) : tellMany(f, p)),
   leavesOut: "The particle has no spin, is slow against light and moves in one dimension across the way to the wall. Source and detector are points, and the wall only stops paths, all at one moment.",
   notes: [
@@ -164,19 +213,10 @@ const tint = ([x, y]) => css(phaseColour(x, y));
 /** Darker on paper, so that thin coloured lines still show. */
 const ink = (arrow, theme) => (theme.light ? css(phaseColour(...arrow), 0.62) : tint(arrow));
 
-function draw(c, { frame, params: p, w, h, theme, room, keep }) {
-  const small = w < 620;
-  const stacked = w < 1.2 * h;
-  const bottom = h - 24 - room;
-  const gutter = small ? 14 : Math.min(44, 0.04 * w);
-  const space = stacked ? { x: gutter, y: 22, w: w - 2 * gutter, h: (bottom - 22) * 0.44 } : { x: gutter, y: 26, w: w * 0.5 - gutter, h: bottom - 26 };
-  const plane = stacked ? { x: gutter, y: space.y + space.h + 46, w: w - 2 * gutter, h: bottom - space.y - space.h - 34 } : { x: w * 0.54, y: 26, w: w * 0.46 - gutter, h: bottom - 26 };
+function draw(c, state) {
+  const { frame, params: p, theme, keep, hands } = state;
+  const { small, space, plane, x, y } = plan(state);
   const { kind } = frame;
-
-  // Space upwards, time to the right.
-  const reach = kind === "random" ? 3.4 : REACH + 0.6;
-  const y = (v) => space.y + space.h / 2 - (v / reach) * (space.h / 2);
-  const x = (s) => space.x + 10 + s * (space.w - 20);
   const even = (points) => points.map((v, j) => [x(j / (points.length - 1)), y(v)]);
   c.save();
   c.beginPath();
@@ -215,6 +255,10 @@ function draw(c, { frame, params: p, w, h, theme, room, keep }) {
   if (lens) magnify(c, { lens, theme, x, y, space, down: p.detector >= 0 });
   disc(c, x(0), y(0), 6, theme.strong);
   disc(c, x(1), y(p.detector), 6, theme.paper, theme.strong, 2.5);
+  if (hands) { // it can be dragged
+    const held = keep.over || keep.held;
+    for (const way of [-1, 1]) polyline(c, [-5, 0, 5].map((v) => [x(1) + v, y(p.detector) + way * (v ? 11 : 16)]), held ? theme.strong : theme.soft, held ? 2 : 1.5);
+  }
   c.font = `13px ${SANS}`;
   c.fillStyle = theme.soft;
   const under = space.y + space.h + 14;
