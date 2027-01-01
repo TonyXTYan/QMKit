@@ -16,19 +16,21 @@ import { PAGES } from "../../tools/pages.mjs";
 import { worker } from "../../tools/pages/parts.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url)), SITE = "https://tonyxtyan.github.io/QMKit/";
-let folder, site, old;
+let folder, site, old, older;
 before(() => {
   folder = mkdtempSync(join(tmpdir(), "qmkit-moved-"));
-  [site, old] = ["now", "then"].map((name) => join(folder, name));
+  [site, old, older] = ["now", "then", "before"].map((name) => join(folder, name));
   execFileSync("bash", [join(root, "tools/build_gallery.sh"), join(site, "lab"), join(site, "demos"), site, join(site, "demo")], { stdio: "ignore" });
-  // The site as it was: the same pages at demo/, with the mark of another version, and the worker of the shared pages alone.
-  cpSync(join(site, "lab"), join(old, "demo"), { recursive: true });
-  for (const file of readdirSync(old, { recursive: true }).filter((it) => /\.(html|js)$/.test(it))) {
-    const at = join(old, file);
+  // The site as it was: the same pages at demo/, and the worker of the shared pages alone. The address is in no mark, so `old` has the marks of today, and `older` has those of another version.
+  for (const to of [old, older]) {
+    cpSync(join(site, "lab"), join(to, "demo"), { recursive: true });
+    writeFileSync(join(to, "index.html"), readFileSync(join(site, "index.html"), "utf8").replaceAll('"lab/', '"demo/'));
+    writeFileSync(join(to, "sw.js"), worker());
+  }
+  for (const file of readdirSync(older, { recursive: true }).filter((it) => /\.(html|js)$/.test(it) && it !== "sw.js")) {
+    const at = join(older, file);
     writeFileSync(at, readFileSync(at, "utf8").replace(/\?v=[0-9a-f]{10}/g, "?v=0123456789"));
   }
-  writeFileSync(join(old, "index.html"), readFileSync(join(site, "index.html"), "utf8").replace(/\?v=[0-9a-f]{10}/g, "?v=0123456789").replaceAll('"lab/', '"demo/'));
-  writeFileSync(join(old, "sw.js"), worker());
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -76,9 +78,10 @@ function visitor() {
     match: async (it) => its.get(address(it))?.clone(), put: async (it, answer) => void its.set(address(it), answer),
     keys: async () => [...its.keys()].map((url) => ({ url })), delete: async (it) => its.delete(address(it)),
   };
-  const me = { site: null, online: true, heard: {} };
+  const me = { site: null, online: true, fault: null, heard: {} };
   const fetch = async (it) => {
     if (!me.online) throw new TypeError("no network");
+    if (me.fault) return me.fault();
     const url = address(it);
     if (!url.startsWith(AT)) return new Response("", { headers: { "content-type": "text/css" } });
     const file = join(me.site, url.slice(AT.length).replace(/[?#].*$/, "").replace(/(^|\/)$/, "$1index.html"));
@@ -89,7 +92,7 @@ function visitor() {
   me.work = (from) => {
     me.heard = {};
     const self = { registration: { scope: AT }, clients: { matchAll: async () => [] }, addEventListener: (type, f) => (me.heard[type] = f) };
-    vm.runInNewContext(readFileSync(join(from, "sw.js"), "utf8"), { self, caches: { open: async () => store }, fetch, URL, Response, Promise, Set, Map, setTimeout, clearTimeout });
+    vm.runInNewContext(readFileSync(join(from, "sw.js"), "utf8"), { self, caches: { open: async () => store }, fetch, URL, Response, Promise, Set, Map, setTimeout: (f, ms) => setTimeout(f, ms / 100), clearTimeout });
   };
   /** What offline.js asks for on a page. */
   me.keep = async (...pages) => {
@@ -111,32 +114,42 @@ function visitor() {
     assert.fail(`${path} goes round in circles`);
   };
   me.has = (path) => its.has(AT + path);
+  me.names = () => [...its.keys()].map((url) => url.slice(AT.length));
   me.text = async (path) => (await its.get(AT + path).clone().text());
   return me;
 }
-const keeper = async () => {
+const keeper = async (from = old) => {
   const me = visitor();
-  me.site = old;
-  me.work(old);
+  me.site = from;
+  me.work(from);
   assert.deepEqual(await me.keep("demo/bell/", "demo/cat/", ""), ["", "demo/bell/", "demo/bell/explained/", "demo/cat/", "demo/cat/explained/"]);
   return me;
 };
 
-test("a lab that was kept moves to its new address, whole, and the old one goes", async () => {
+test("labs that were kept move to their new addresses, whole, and nothing stays at the old ones", async () => {
+  for (const from of [old, older]) {
+    const me = await keeper(from);
+    me.site = site;
+    me.work(site);
+    assert.deepEqual(await me.keep("lab/bell/"), ["", "lab/bell/", "lab/bell/explained/", "lab/cat/", "lab/cat/explained/"]);
+    assert.ok(me.has([...(await me.text("lab/cat/")).matchAll(/src="\.\.\/(main\.js\?v=\w+)"/g)].map(([, it]) => `lab/${it}`)[0]), "with its scripts");
+    assert.deepEqual(me.names().filter((it) => /^demo\/|v=0123456789/.test(it)), []);
+    me.online = false;
+    const [path, text] = await me.open("demo/cat/?size=3");
+    assert.equal(path, "lab/cat/?size=3", "an old address finds it without a network");
+    assert.match(text, /<body data-demo="cat">/);
+  }
+});
+
+test("a visit to the front page alone moves them too", async () => {
   const me = await keeper();
   me.site = site;
   me.work(site);
-  assert.deepEqual(await me.keep("lab/bell/"), ["", "lab/bell/", "lab/bell/explained/", "lab/cat/", "lab/cat/explained/"]);
-  assert.ok(me.has([...(await me.text("lab/cat/")).matchAll(/src="\.\.\/(main\.js\?v=\w+)"/g)].map(([, it]) => `lab/${it}`)[0]), "with its scripts");
-  assert.ok(!me.has("demo/main.js?v=0123456789"), "and nothing of the old version is left");
-  me.online = false;
-  const [path, text] = await me.open("demo/cat/?size=3");
-  assert.equal(path, "lab/cat/?size=3", "an old address finds it without a network");
-  assert.match(text, /<body data-demo="cat">/);
+  assert.deepEqual(await me.keep(""), ["", "lab/bell/", "lab/bell/explained/", "lab/cat/", "lab/cat/explained/"]);
 });
 
 test("the worker from before the move, which is there for one more visit, leaves a kept lab as it is", async () => {
-  const me = await keeper();
+  const me = await keeper(older);
   me.site = site;
   assert.deepEqual(await me.keep("lab/bell/"), ["", "demo/bell/", "demo/bell/explained/", "demo/cat/", "demo/cat/explained/", "lab/bell/", "lab/bell/explained/"]);
   me.online = false;
@@ -147,6 +160,11 @@ test("the worker from before the move, which is there for one more visit, leaves
   me.work(site);
   assert.match((await me.open("lab/cat/"))[1], /<body data-demo="cat">/, "and the new worker finds it from the new address, before it has moved");
   me.online = true;
+  for (const fault of [async () => new Response("", { status: 503 }), () => new Promise(() => {})]) {
+    me.fault = fault;
+    assert.match((await me.open("lab/cat/"))[1], /<body data-demo="cat">/, "nor does it wait for a network that gives nothing");
+  }
+  me.fault = null;
   assert.ok((await me.keep("lab/bell/")).includes("lab/cat/"));
   assert.ok(!me.has("demo/cat/"));
 });
