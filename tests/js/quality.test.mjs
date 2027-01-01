@@ -24,7 +24,7 @@ test("medium is what the labs have always been drawn with, and words are never c
     }
   }
   assert.deepEqual(drawn("lowest", { screen: 2 }), { pixels: 0.5, coarse: true });
-  assert.equal(drawn("high", { screen: 3 }).pixels, 3);
+  for (const dense of [1.25, 2]) assert.equal(drawn("high", { screen: 3, dense }).pixels, 3, "all that the screen has");
 });
 
 /** Plays a picture for `seconds` on a computer that needs `cost(level)` ms for a frame, on a screen that shows one every `beat` ms. Says which levels it had, in order. */

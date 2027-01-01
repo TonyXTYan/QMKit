@@ -11,8 +11,8 @@ import { ahead } from "./ahead.mjs";
 import { fresh } from "./fresh.mjs";
 import { html } from "../demos/kit/tex.js";
 import { dressed, fonts, sheet } from "./look.mjs";
-import { FAILED, around, failed } from "./pages.mjs";
-import { css as shared } from "./pages/parts.mjs";
+import { around } from "./pages.mjs";
+import { FAILED, css as shared, failed } from "./pages/parts.mjs";
 
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 

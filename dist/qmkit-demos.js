@@ -7926,17 +7926,39 @@ const SHADER = `
   return vec4f(textureLoad(picture, vec2i(at.xy), 0).rgb * (1.0 + ${MORE.toFixed(2)} * g), 1.0);
 }`;
 
+/** Why there is no such light, in the words of the menu. */
+const WHY = {
+  gpu: "this browser has no WebGPU, which it needs",
+  screen: "this screen, as it is set now, shows nothing brighter than white",
+  card: "the graphics card did not start",
+  tones: "this browser shows nothing brighter than white",
+};
+/** A new canvas with a device that draws on it past white, `{ device, canvas, context, format }`, or `{ why }` by a name in WHY. `over` says whether it is clear where nothing is drawn. */
+async function brighter(gpu, { over = false } = {}) {
+  const device = await (await gpu?.requestAdapter())?.requestDevice();
+  if (!device) return { why: gpu ? "card" : "gpu" };
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("webgpu");
+  const format = "rgba16float";
+  context?.configure({ device, format, alphaMode: over ? "premultiplied" : "opaque", toneMapping: { mode: "extended" } });
+  // A browser that does not know the setting leaves it out of what it gives back, or cannot give it back at all.
+  if (context?.getConfiguration?.()?.toneMapping?.mode === "extended") return { device, canvas, context, format };
+  device.destroy();
+  return { why: "tones" };
+}
+
 /**
  * The layer over `element`, a canvas with its place in the page. Until it is ready, and where it can't be, `begin()` gives null and nothing is there. `redraw` is called once it is ready.
  *   begin(state)   the context to draw what glows on, empty, or null
  *   show()         puts the picture as it is now on the layer
  */
 function glowing(element, redraw = () => {}, { gpu = globalThis.navigator?.gpu, media = globalThis.matchMedia, root = globalThis.document?.documentElement } = {}) {
-  let layer = null, gone = false, drawn = false, asked = false, had = false;
+  let layer = null, gone = false, drawn = false, asked = false, had = false, why = null;
   const wide = gpu && media?.("(dynamic-range: high)"); // a window can move to another screen, and a screen can be switched over
   /** Tells the menu, tools/pages/view.js, whether there is anything to switch, and has the picture drawn once more if that has changed, also one that stands still. */
   const tell = () => {
     const now = Boolean(layer && wide.matches);
+    globalThis.labHdrWhy = now || gone ? "" : WHY[!gpu ? "gpu" : !wide?.matches ? "screen" : why] ?? ""; // and why there is not, which is not known while it starts
     if (had === now) return;
     had = globalThis.labHdr = now;
     if (!gone) redraw();
@@ -7946,15 +7968,10 @@ function glowing(element, redraw = () => {}, { gpu = globalThis.navigator?.gpu, 
     drawn = false;
   };
   const start = async () => {
-    const adapter = await gpu.requestAdapter();
-    const device = await adapter?.requestDevice();
-    if (!device || gone) return device?.destroy();
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("webgpu");
-    const format = "rgba16float";
-    context?.configure({ device, format, alphaMode: "premultiplied", toneMapping: { mode: "extended" } });
-    // A browser that does not know the setting leaves it out of what it gives back, or cannot give it back at all.
-    if (context?.getConfiguration?.()?.toneMapping?.mode !== "extended") return device.destroy();
+    const made = await brighter(gpu, { over: true }).catch(() => ({ why: "card" }));
+    if (gone) return made.device?.destroy();
+    if (made.why) return (why = made.why), tell();
+    const { device, canvas, context, format } = made;
     const module = device.createShaderModule({ code: SHADER });
     const pipeline = device.createRenderPipeline({
       layout: "auto", vertex: { module, entryPoint: "corner" }, fragment: { module, entryPoint: "light", targets: [{ format }] }, primitive: { topology: "triangle-list" },
@@ -7969,6 +7986,7 @@ function glowing(element, redraw = () => {}, { gpu = globalThis.navigator?.gpu, 
       if (gone) return;
       canvas.remove();
       layer = null;
+      why = "card";
       tell();
     });
     tell();
@@ -7977,14 +7995,17 @@ function glowing(element, redraw = () => {}, { gpu = globalThis.navigator?.gpu, 
   const see = () => {
     if (!asked && !gone && wide.matches && element.parentElement) {
       asked = true;
-      start().catch(() => {});
+      start().catch(() => {
+        why = "card";
+        tell();
+      });
     }
     tell();
   };
   if (wide) {
     see();
     wide.addEventListener?.("change", see);
-  }
+  } else tell();
   return {
     begin({ theme, still, w, h }) {
       if (!layer || still || theme.light || root?.dataset.hdr === "off" || !wide.matches) return clear(), null;
@@ -8023,11 +8044,11 @@ function glowing(element, redraw = () => {}, { gpu = globalThis.navigator?.gpu, 
       layer?.canvas.remove();
       layer?.device.destroy();
       layer = null;
-      if (wide) tell();
+      tell();
     },
   };
 }
-return { MORE, glowing };
+return { MORE, WHY, brighter, glowing };
 })();
 
 // demos/kit/gathered.js
@@ -9199,7 +9220,7 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *              With `scroll: true` they scroll it whatever `down` took hold of. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
  *   numbers    true where numbers in the lab's own units are written into it, which stay as they are when somebody picks others
  *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
- *   dense      the most pixels it is drawn with for each point, 2 by default, on the level medium of quality.js. High has half as many again, and the levels below have fewer
+ *   dense      the most pixels it is drawn with for each point, 2 by default, on the level medium of quality.js. High has up to 3, and the levels below have fewer
  *   words      true where words are drawn into the picture itself, as in every `canvas`: it is then never coarser than a pixel to a point
  */
 
@@ -80982,10 +81003,10 @@ const START = "medium";
 
 /**
  * What a level means for a picture: `pixels` to a point, and whether it is `coarse`, with fewer corners in a surface and fewer steps through a cloud. `screen` is how many pixels the screen has to a
- * point, and `dense` the most that the picture is drawn with on medium. One with `words` in it keeps a pixel to a point, or nobody could read them.
+ * point, and `dense` the most that the picture is drawn with on medium. High takes all that the screen has, up to 3. One with `words` in it keeps a pixel to a point, or nobody could read them.
  */
 function drawn(level, { screen = 1, dense = 2, words = false }) {
-  const most = { lowest: 0.5, low: Math.min(1, 0.65 * dense), medium: dense, high: 1.5 * dense }[level];
+  const most = { lowest: 0.5, low: Math.min(1, 0.65 * dense), medium: dense, high: Math.max(3, 1.5 * dense) }[level];
   return { pixels: Math.min(screen, words ? Math.max(most, Math.min(1, dense)) : most), coarse: level === "lowest" && !words };
 }
 

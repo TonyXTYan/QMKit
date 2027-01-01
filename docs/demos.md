@@ -550,7 +550,7 @@ front of the pages' style sheets.
 
 ## Light that is brighter than white
 
-Many screens can show more light than the white of a page. On those the beams in [the laser lab](https://tonyxtyan.github.io/QMKit/demo/laser/) are brighter than that, on a dark page, and the menu behind the circle has a row HDR to switch it off. Words and controls never are.
+Many screens can show more light than the white of a page. On those the beams in [the laser lab](https://tonyxtyan.github.io/QMKit/demo/laser/) are brighter than that, on a dark page, and the menu behind the circle has a row HDR to switch it off. Where there is no such light the row says why. Words and controls never are brighter. [The benchmark page](https://tonyxtyan.github.io/QMKit/demo/gpu/#of-light) has a strip from black to eight times white, to see how far a screen goes.
 
 A 2D canvas ends at white. So `demos/kit/glow.js` puts a second canvas over the picture, on WebGPU, which shows the finished picture once more where something glows, up to about four and a half times as bright. A lab asks for it with `glow: true` in
 its picture, and draws what glows a second time on `state.glow`, a 2D context of its own. How opaque that is says how much brighter the picture gets there. For `canvas(glowing, { glow: true })`:
