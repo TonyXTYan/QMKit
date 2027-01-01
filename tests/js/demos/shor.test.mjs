@@ -10,9 +10,11 @@ import * as qm from "../../../js/qmkit.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 
+const taking = (base) => (base === 1 ? { draw: "each" } : { draw: "one", a: base }); // as one slider had it once
+
 test("a run splits its number as often as the exact chances say", () => {
   for (const [modulus, base] of [[15, 7], [21, 2], [21, 4], [35, 1]]) {
-    const run = new Runs({ modulus, base }, { random: randomFrom(4) });
+    const run = new Runs({ modulus, ...taking(base) }, { random: randomFrom(4) });
     const n = 1500;
     run.advance(n);
     const all = chances(modulus);
@@ -24,9 +26,9 @@ test("a run splits its number as often as the exact chances say", () => {
 });
 test("the bases, the factors and the reasons are right", () => {
   assert.deepEqual(bases(15), [2, 4, 7, 8, 11, 13]);
-  assert.deepEqual([1, 2, 3, 6, 89].map((base) => baseFor({ modulus: 21, base })), [null, 2, 4, 8, 19]);
+  assert.deepEqual([1, 2, 3, 6, 89].map((base) => baseFor({ modulus: 21, ...taking(base) })), [null, 2, 4, 8, 19]);
   for (const modulus of [15, 21, 35, 55, 91]) {
-    const run = new Runs({ modulus, base: 1 }, { random: randomFrom(modulus) });
+    const run = new Runs({ modulus, ...taking(1) }, { random: randomFrom(modulus) });
     const seen = new Set();
     for (let i = 0; i < 150; i++) {
       const f = run.frame();
@@ -46,7 +48,7 @@ test("the bases, the factors and the reasons are right", () => {
   assert.deepEqual(order, order.toSorted((a, b) => a - b));
 });
 test("the readings pile up where the closed form has its peaks", () => {
-  const run = new Runs({ modulus: 21, base: 2 }, { random: randomFrom(6) });
+  const run = new Runs({ modulus: 21, ...taking(2) }, { random: randomFrom(6) });
   run.advance(300);
   const p = qm.shor.register({ period: 6, qubits: 9 }).probabilities();
   const close = (c) => Math.min(...[0, 1, 2, 3, 4, 5, 6].map((s) => Math.abs(c - (s * 512) / 6))) < 1;

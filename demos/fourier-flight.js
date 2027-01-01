@@ -44,10 +44,14 @@ export class FlightRun {
   constructor(params) {
     this.params=params; this.end=params.span??FLIGHT.end;
     this.grid=qm.Grid2D.periodic({n:params.detail??FLIGHT.n,length:FLIGHT.length});
-    this.reload();
+    this.prepare();
   }
+  /** The preset as it was. What was painted goes into the undo. */
   reload() {
-    this.past=[];
+    this.mark();
+    this.prepare();
+  }
+  prepare() {
     this.initial=prepare(this.grid,this.params.scene);
     this.rebuild(); this.t=0;
   }
@@ -66,10 +70,11 @@ export class FlightRun {
     }
     this.edge=edge; this.high=high;
   }
-  /** Only how long it flies may change while the wave stays. */
+  /** How long it flies changes nothing about the wave. Another preset takes its place, and the undo brings it back. */
   set(params,changed){
-    if(changed.some(k=>k!=="span"))return false;
+    if(changed.some(k=>k!=="span"&&k!=="scene"))return false;
     this.params=params; this.end=params.span; this.t=min(this.t,this.end);
+    if(changed.includes("scene"))this.reload();
     return true;
   }
   rewind(){ this.t=0; }
@@ -261,15 +266,15 @@ export default define({
   line:"Paint a wave in position or in momentum, let it fly, and see its momentum appear.",
   thumb:{from:0,to:100,seconds:6,width:700,hold:.6},still:100,
   params:{
-    scene:choice("Prepare",scenes,"portrait"),
+    scene:choice("Start from",scenes,"portrait"),
     tool:choice("Brush",fields,"amp",{look:true}),
     brush:range("Brush size",[.02,.22,.01],.06,{look:true,text:v=>`${Math.round(v*100)}%`}),
-    phase:range("Paint phase / π",[-1,1,.05],.5,{look:true,when:p=>p.tool==="phase",text:v=>v.toFixed(2)}),
-    zoom:choice("Preparation magnification",[[1,"1×"],[2,"2×"],[4,"4×"]],4,{look:true}),
-    spread:choice("Momentum magnification",[[1,"1×"],[2,"2×"],[4,"4×"]],1,{look:true}),
-    shade:choice("Display",[["density","Density"],["phase","Phase colour"]],"density",{look:true}),
-    contrast:range("Density display exponent",[.3,1,.05],.8,{look:true,text:v=>v.toFixed(2)}),
-    detail:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost, because the wave starts again from the preset."}),
+    phase:range("Phase to paint",[-1,1,.05],.5,{look:true,when:p=>p.tool==="phase",text:v=>`${v.toFixed(2).replace("-","−")} π`}),
+    shade:choice("Show",[["density","How likely"],["phase","How likely, and the phase as colour"]],"density",{look:true}),
+    zoom:choice("Zoom of the first picture",[[1,"1×"],[2,"2×"],[4,"4×"]],4,{look:true,advanced:true,note:"At 4× you see and paint the middle quarter of its width."}),
+    spread:choice("Zoom of the other two",[[1,"1×"],[2,"2×"],[4,"4×"]],1,{look:true,advanced:true,note:"The momentum and the detector zoom together, so that you can compare them."}),
+    contrast:range("Contrast",[.3,1,.05],.8,{look:true,advanced:true,text:v=>v.toFixed(2),note:"Brightness is the density to this power. At 1 a place that is half as likely is half as bright, and lower values bring out faint parts."}),
+    detail:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost with its undo, because the wave starts again from the preset."}),
     span:range("Length of the flight",[20,400,10],FLIGHT.end,{advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
   },
   clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,rest:null},
@@ -278,7 +283,7 @@ export default define({
   modes:"tool",
   simulate:p=>new FlightRun(p),
   readings:f=>({time:f.t,norm:f.norm,farFieldMatch:f.score,edgeMass:f.edge,highFrequencyMass:f.high}),
-  buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo brush",act:"undo",off:f=>!f.undo,play:false}],
+  buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo",act:"undo",off:f=>!f.undo,play:false}],
   pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
   words:["Paint amplitude or phase on the preparation or momentum plane, with a pointer or with the keys 1 and 2, the arrows and the space bar. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
   tell:f=>({
@@ -290,6 +295,6 @@ export default define({
     ["Free flight, not circuit QFT","The free operator acts by $\\exp(-i\\hbar|k|^2t/(2m))$ on the spatial Fourier transform. At late time $|\\psi(x,t)|^2 \\approx (m/(\\hbar t))^2 |\\varphi(mx/(\\hbar t))|^2$ in two dimensions. Both far-field densities are compared with the $d^2k$ measure; agreement is 1 minus their total variation distance."],
     ["A portrait hidden in a wave","The 1933 photograph is the chosen momentum probability density. Its square-root amplitude with constant spectral phase is inverse transformed and normalized. The resulting localized central feature has structured complex tails; it is not an ordinary Gaussian. Free evolution reveals the encoded image, not an image-overlay animation."],
     ["Two sampled representations","Before the detector's spacing reaches the source grid spacing, periodic spectral propagation has no time-discretization error. Later the sampled open-space Fresnel integral (source chirp, Fourier transform and output chirp) evaluates the expanding detector directly: no repeated steps or output wrap. Initial boundary/truncation and Nyquist content can spoil accuracy, especially after extreme brush edits; the two edge readouts are diagnostics, not error bounds."],
-    ["Read the images","Independent peak exposure, magnification and the display exponent only change the picture. Phase colour preserves brightness dependence on density, and on the expanded detector it leaves out the factor $\\exp(imx^2/(2\\hbar t))$, which turns too fast to draw. Units: $m = \\hbar = 1$, $p = \\hbar k$; each axis gives physical extent, not an identical spatial scale. Portrait: unknown photographer, Polish National Digital Archive 1-E-939, 1933, public domain; see docs/fourier-flight.md."],
+    ["Read the images","Zoom, contrast and exposure, which goes by the brightest place of each picture, only change what you see. Phase colour preserves brightness dependence on density, and on the expanded detector it leaves out the factor $\\exp(imx^2/(2\\hbar t))$, which turns too fast to draw. Units: $m = \\hbar = 1$, $p = \\hbar k$; each axis gives physical extent, not an identical spatial scale. Portrait: unknown photographer, Polish National Digital Archive 1-E-939, 1933, public domain; see docs/fourier-flight.md."],
   ],
 });
