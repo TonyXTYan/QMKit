@@ -182,14 +182,23 @@ test("the choices on a picture have their question before them, once for the eye
   }
 });
 
-test("the choices on a picture stand there alone, and in the panel where the picture has no buttons", async () => {
-  for (const [buttons, there] of [[true, 0], [false, 1]]) {
-    const { view, box } = await open("epr", { buttons });
-    controls(view, $("c"));
-    const { modes } = view.demo;
-    assert.equal(box.querySelectorAll(".qmkit-ask").length, 1 - there);
-    assert.equal($("c").querySelectorAll("fieldset").filter((it) => it.querySelectorAll("input").some((one) => one.dataset.param === modes)).length, there);
-    view.destroy();
+test("the choices on a picture stand there alone, and in the panel where the picture has no buttons or they have a note", async () => {
+  const inPanel = () => ["input", "select"].some((kind) => $("c").querySelectorAll(kind).some((it) => it.dataset.param === modes));
+  let modes;
+  for (const name of ["epr", "quantum-measurement", "standard-model"]) { // the second and the third are compact, so that a long choice is a list that opens
+    for (const [buttons, note, there] of [[true, "", false], [true, "A word on it.", true], [false, "", true], [false, "A word on it.", true]]) {
+      const { view } = await open(name, { buttons });
+      ({ modes } = view.demo);
+      const { params } = view.demo;
+      const held = params[modes];
+      try {
+        params[modes] = { ...held, note };
+        controls(view, $("c"));
+        assert.equal(Boolean(view.main.bar), buttons, name);
+        assert.equal(inPanel(), there, `${name}, ${buttons ? "with" : "without"} buttons${note && " and with a note"}`);
+      } finally { params[modes] = held; }
+      view.destroy();
+    }
   }
 });
 
