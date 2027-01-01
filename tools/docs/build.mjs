@@ -203,7 +203,7 @@ ${CONTENTS.map(([group, its]) => `## ${group}\n\n${its.map(([slug]) => {
 
 ## Optional
 
-- [The labs](${SITE}): the gallery itself, one page for each lab at demo/NAME/
+- [The labs](${SITE}): the gallery itself, one page for each lab at lab/NAME/
 - [The code](${REPO}), with [AGENTS.md](${REPO}/blob/main/AGENTS.md) for whoever changes it
 `;
 

@@ -337,7 +337,7 @@ test("a shared link shows the units and the particle that it was made with, what
   const opened = async (search, touch = false) => {
     localStorage.kept["physics-kits-units"] = kept;
     parse('<body><div id="s"></div></body>');
-    Object.assign(location, { pathname: "/demo/tunnelling/", search });
+    Object.assign(location, { pathname: "/lab/tunnelling/", search });
     const view = place(find("tunnelling"), $("s"));
     const { system, scale } = view.units;
     if (touch) view.units = { ...view.units.asked, system: "atomic" };
@@ -366,7 +366,7 @@ test("an address with units alone leaves the settings of the tab, and its units 
   localStorage.kept[KEY] = JSON.stringify({ system: "usual", scales: {} });
   sessionStorage.setItem("qmkit-tunnelling", JSON.stringify({ height: 9 }));
   parse('<body><div id="s"></div></body>');
-  Object.assign(location, { pathname: "/demo/tunnelling/", search: "?units=si" });
+  Object.assign(location, { pathname: "/lab/tunnelling/", search: "?units=si" });
   const view = place(find("tunnelling"), $("s"));
   assert.deepEqual([view.params.height, view.units.system], [9, "si"]);
   dispatchEvent({ type: "pageshow", persisted: true });
@@ -386,7 +386,7 @@ test("an address with units alone leaves the settings of the tab, and its units 
 test("a lab's own setting called system is a setup, also when it stands alone in the address", () => {
   sessionStorage.setItem("qmkit-perturbation", JSON.stringify({ system: "two", order: 2 }));
   parse('<body><div id="s"></div></body>');
-  Object.assign(location, { pathname: "/demo/perturbation/", search: "?system=oscillator" });
+  Object.assign(location, { pathname: "/lab/perturbation/", search: "?system=oscillator" });
   const view = place(find("perturbation"), $("s"));
   assert.deepEqual([view.params.system, view.params.order], ["oscillator", defaults(find("perturbation")).order]);
   view.destroy();

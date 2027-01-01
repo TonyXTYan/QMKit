@@ -1,6 +1,6 @@
 # Noughts and crosses with gates
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/gate-noughts/) each of the nine boxes holds a spin. A move is one quantum gate on a box, a CNOT between two, or a measurement, which locks the box for good. Up is a cross and down is a nought. Three locked in a line win.
+In [the lab](https://tonyxtyan.github.io/QMKit/lab/gate-noughts/) each of the nine boxes holds a spin. A move is one quantum gate on a box, a CNOT between two, or a measurement, which locks the box for good. Up is a cross and down is a nought. Three locked in a line win.
 
 The state is worked out exactly. What is a choice, and not physics, is the rules, and they were picked by letting computers play each other. The code is [`demos/parts/gate-rules.js`](../demos/parts/gate-rules.js) for the state, the rules and the players, and [`demos/gate-noughts.js`](../demos/gate-noughts.js) for the game.
 
@@ -84,4 +84,4 @@ These are computers that look two moves ahead, not perfect players and not peopl
 
 [`tests/js/demos/gate-noughts.test.mjs`](../tests/js/demos/gate-noughts.test.mjs) plays random games in two ways, with the nine products and with all 512 amplitudes and plain matrices, and compares every arrow, every chance, every link between two boxes and the entanglement after every move.
 
-Allan Goff's game, in which a mark sits in two squares at once, is [a lab of its own](https://tonyxtyan.github.io/QMKit/demo/noughts/). [Qubit Tic Tac Toe](https://github.com/honlin96/Qubit-Tic-Tac-Toe), from a Qiskit hackathon in Singapore in 2019, has gates and measurements on nine qubits too, all of which start at zero.
+Allan Goff's game, in which a mark sits in two squares at once, is [a lab of its own](https://tonyxtyan.github.io/QMKit/lab/noughts/). [Qubit Tic Tac Toe](https://github.com/honlin96/Qubit-Tic-Tac-Toe), from a Qiskit hackathon in Singapore in 2019, has gates and measurements on nine qubits too, all of which start at zero.

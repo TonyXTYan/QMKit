@@ -1,6 +1,6 @@
 # Four stories of one double slit
 
-[Interpretations](https://tonyxtyan.github.io/QMKit/demo/interpretations/) shows one double slit in four pictures side by side: as Copenhagen tells it, as many worlds, as a pilot wave and
+[Interpretations](https://tonyxtyan.github.io/QMKit/lab/interpretations/) shows one double slit in four pictures side by side: as Copenhagen tells it, as many worlds, as a pilot wave and
 as QBism. The dots on the four screens are the same dots. This page says how each picture is meant, what it leaves out, how the paths of the pilot wave
 are worked out and checked, and where all of it comes from.
 

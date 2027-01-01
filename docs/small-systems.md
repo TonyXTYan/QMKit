@@ -215,7 +215,7 @@ N[DensityEntropy[half]]                                     (* 0.4690 *)
 DensityConcurrence[psi]                                     (* 3/5 *)
 ```
 
-`partial_trace` does the same for a system that is itself described by a matrix. In the [density matrix lab](https://tonyxtyan.github.io/QMKit/demo/density-matrix/) you can pull at the entries of one and watch the two parts.
+`partial_trace` does the same for a system that is itself described by a matrix. In the [density matrix lab](https://tonyxtyan.github.io/QMKit/lab/density-matrix/) you can pull at the entries of one and watch the two parts.
 
 ## Loss
 
@@ -410,7 +410,7 @@ next = steps["step", hot, 1, loop["force", hot]];
 steps["follow", hot, next["record"]]["xx"]                  (* 6.3597  it was 7.5 *)
 ```
 
-Looking harder says more and heats more, so there is a [best strength](feedback.md#the-best-strength), which [Feedback cooling](https://tonyxtyan.github.io/QMKit/demo/feedback-cooling/) lets you find by hand. [Measurement and feedback](feedback.md) derives these formulas and holds them against a density matrix. Papers write the strength in at least four ways, and `conventions.convert` with the quantity [`measurement`](units.md#one-number-for-another) goes between them.
+Looking harder says more and heats more, so there is a [best strength](feedback.md#the-best-strength), which [Feedback cooling](https://tonyxtyan.github.io/QMKit/lab/feedback-cooling/) lets you find by hand. [Measurement and feedback](feedback.md) derives these formulas and holds them against a density matrix. Papers write the strength in at least four ways, and `conventions.convert` with the quantity [`measurement`](units.md#one-number-for-another) goes between them.
 
 ## How large
 

@@ -1,6 +1,6 @@
 # Build a laser
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/laser/) a laser is put together from parts: a chip or a crystal that gives light, a lens, a filter, mirrors or a grating, and an amplifier. They have to be lined up, and the current, the temperature and a piezo tune the light. This page derives what the lab computes, says where each number comes from, and compares the result with lasers that people have built.
+In [the lab](https://tonyxtyan.github.io/QMKit/lab/laser/) a laser is put together from parts: a chip or a crystal that gives light, a lens, a filter, mirrors or a grating, and an amplifier. They have to be lined up, and the current, the temperature and a piezo tune the light. This page derives what the lab computes, says where each number comes from, and compares the result with lasers that people have built.
 
 The physics is in [`demos/parts/laser.js`](../demos/parts/laser.js) and uses no part of the library. [`demos/laser.js`](../demos/laser.js) is the lab, and its pictures are in [`demos/parts/laser-view.js`](../demos/parts/laser-view.js).
 

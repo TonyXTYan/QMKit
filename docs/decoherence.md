@@ -1,6 +1,6 @@
 # Three ways to decohere
 
-Decoherence is often drawn as an arrow that sinks to the centre of the Bloch ball. That is one kind out of several. [The lab](https://tonyxtyan.github.io/QMKit/demo/decoherence/) puts three side by side, and shows what each does to all states of a qubit at once. This page derives what the pictures show. The code is [`demos/parts/qubit-noise.js`](../demos/parts/qubit-noise.js), on top of [`lindblad`](small-systems.md#loss).
+Decoherence is often drawn as an arrow that sinks to the centre of the Bloch ball. That is one kind out of several. [The lab](https://tonyxtyan.github.io/QMKit/lab/decoherence/) puts three side by side, and shows what each does to all states of a qubit at once. This page derives what the pictures show. The code is [`demos/parts/qubit-noise.js`](../demos/parts/qubit-noise.js), on top of [`lindblad`](small-systems.md#loss).
 
 ## The ball of states
 
@@ -144,9 +144,9 @@ Nor does decoherence need chance. If the surroundings end up in different states
 
 ## Next to the neighbours
 
-- [Qubits decohering](https://tonyxtyan.github.io/QMKit/demo/qubit-decoherence/) takes one state of up to 40 qubits and shows how its Wigner function fades.
-- The [Bloch sphere](https://tonyxtyan.github.io/QMKit/demo/bloch/) has one qubit under pulses, with $T_1$ and $`T_\varphi`$ among its advanced settings.
-- The [cat state](https://tonyxtyan.github.io/QMKit/demo/cat/) loses its fringes to a leak, for light instead of a qubit.
+- [Qubits decohering](https://tonyxtyan.github.io/QMKit/lab/qubit-decoherence/) takes one state of up to 40 qubits and shows how its Wigner function fades.
+- The [Bloch sphere](https://tonyxtyan.github.io/QMKit/lab/bloch/) has one qubit under pulses, with $T_1$ and $`T_\varphi`$ among its advanced settings.
+- The [cat state](https://tonyxtyan.github.io/QMKit/lab/cat/) loses its fringes to a leak, for light instead of a qubit.
 
 ## What is left out
 

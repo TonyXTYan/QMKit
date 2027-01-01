@@ -1,6 +1,6 @@
 # A quantum field
 
-[A quantum field](https://tonyxtyan.github.io/QMKit/demo/quantum-field/) shows the simplest field there is: one number at every place, and no interactions. A ripple in it races a flash of light, and a slider takes its mass away. This page says why it then keeps up, what a particle has to do with a ripple, and why empty space isn't still. The physics is in the library as [`field.scalar`](../spec/api.md#field), and what only the lab needs is in [`demos/parts/quantum-field.js`](../demos/parts/quantum-field.js).
+[A quantum field](https://tonyxtyan.github.io/QMKit/lab/quantum-field/) shows the simplest field there is: one number at every place, and no interactions. A ripple in it races a flash of light, and a slider takes its mass away. This page says why it then keeps up, what a particle has to do with a ripple, and why empty space isn't still. The physics is in the library as [`field.scalar`](../spec/api.md#field), and what only the lab needs is in [`demos/parts/quantum-field.js`](../demos/parts/quantum-field.js).
 
 ```python
 import numpy as np
@@ -169,7 +169,7 @@ On a line that closes to a ring of length $L$ the waves that fit have $k = 2\pi 
 E_N = \hbar\omega\,\big(N + \tfrac12\big), \qquad N = 0, 1, 2, \dots
 ```
 
-**A particle is one rung.** It has the energy $\hbar\omega$ and the momentum $\hbar k$, and those two are tied together by Einstein's formula, because $\omega$ and $k$ are. "Particles" shows one such wave beside its ladder. With no particle in it the wave still has $\tfrac12\hbar\omega$, and its balls are spread over a small range. For light the rungs are photons. [Count the photons](https://tonyxtyan.github.io/QMKit/demo/number-states/) watches them one at a time.
+**A particle is one rung.** It has the energy $\hbar\omega$ and the momentum $\hbar k$, and those two are tied together by Einstein's formula, because $\omega$ and $k$ are. "Particles" shows one such wave beside its ladder. With no particle in it the wave still has $\tfrac12\hbar\omega$, and its balls are spread over a small range. For light the rungs are photons. [Count the photons](https://tonyxtyan.github.io/QMKit/lab/number-states/) watches them one at a time.
 
 ## Empty space
 

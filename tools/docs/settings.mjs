@@ -50,7 +50,7 @@ function section(demo) {
   const end = typeof demo.clock.end === "number" ? `, from 0 to ${demo.clock.end}` : "";
   return `## \`${demo.name}\`
 
-**[${demo.title}](${SITE}demo/${demo.name}/).** ${demo.line}
+**[${demo.title}](${SITE}lab/${demo.name}/).** ${demo.line}
 
 | Setting | What it is | Values | At first |
 |---|---|---|---|

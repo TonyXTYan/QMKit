@@ -129,7 +129,7 @@ again = state["density", x, 2 Pi/box["energy", 1]];
 Max[Abs[again - state["density", x]]] < 10^-12  (* True *)
 ```
 
-`psi_map(x, t)` fills a whole space-time picture at once, which is how the [quantum carpet](https://tonyxtyan.github.io/QMKit/demo/carpet/) is made.
+`psi_map(x, t)` fills a whole space-time picture at once, which is how the [quantum carpet](https://tonyxtyan.github.io/QMKit/lab/carpet/) is made.
 
 ## Any potential
 
@@ -256,7 +256,7 @@ These are the wavenumbers, and the exact ones are the zeros of the Bessel functi
 
 Two states of one energy are both found, and where the walls make separate rooms, each state lives in one of them. Halving $dx$ cuts the error by about four. A corner that points inwards bends the wave sharply, and there the error falls more slowly.
 
-In the [eigenstate sandbox](https://tonyxtyan.github.io/QMKit/demo/eigenstates/) you draw the walls with a finger.
+In the [eigenstate sandbox](https://tonyxtyan.github.io/QMKit/lab/eigenstates/) you draw the walls with a finger.
 
 ## Scattering
 
@@ -361,4 +361,4 @@ Abs[atom["psi", {1, 0, 0}, 0, 0, 0]]^2          (* 1/Pi  at the nucleus *)
 atom["position_matrix", {2, 1, 0}, {1, 0, 0}]   (* {0, 0, (128 Sqrt[2])/243}  <2p0|z|1s> is the last, 0.7449 *)
 ```
 
-The last number is what makes the atom shine: a mix of 1s and 2p has a charge that swings, and `position_matrix` is how far. It and the mean radius are [proved in Lean](proofs.md#hydrogen). The [hydrogen lab](https://tonyxtyan.github.io/QMKit/demo/hydrogen/) shows the swing.
+The last number is what makes the atom shine: a mix of 1s and 2p has a charge that swings, and `position_matrix` is how far. It and the mean radius are [proved in Lean](proofs.md#hydrogen). The [hydrogen lab](https://tonyxtyan.github.io/QMKit/lab/hydrogen/) shows the swing.

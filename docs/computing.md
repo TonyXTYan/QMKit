@@ -20,7 +20,7 @@ Needs["QMKit`"]
 
 ## Searching
 
-`grover` · [lab](https://tonyxtyan.github.io/QMKit/demo/grover/)
+`grover` · [lab](https://tonyxtyan.github.io/QMKit/lab/grover/)
 
 One of $N$ places is right, and a test tells you so when you are there. Start from the even sum $|s\rangle$ of all places. Everything that follows stays in one plane, spanned by the right place $|w\rangle$ and the even sum of the others, and $|s\rangle$ stands at the small angle $\theta = \arcsin(1/\sqrt N)$ from the others.
 
@@ -60,7 +60,7 @@ The gain is a square root because amplitudes grow in step with $k$, and probabil
 
 ## Finding a period
 
-`shor` · [lab](https://tonyxtyan.github.io/QMKit/demo/shor/)
+`shor` · [lab](https://tonyxtyan.github.io/QMKit/lab/shor/)
 
 To split $N$, take a number $a$ and find the period $r$ of $a^x \bmod N$. If $r$ is even, then $a^r - 1 = (a^{r/2} - 1)(a^{r/2} + 1)$ is a multiple of $N$, and unless one bracket is a multiple by itself, each shares a factor with $N$:
 
@@ -125,7 +125,7 @@ So one run gives the factors a third of the time, with no second try and no repa
 
 ## A gate between two ions
 
-`ions` · [lab](https://tonyxtyan.github.io/QMKit/demo/ion-gate/)
+`ions` · [lab](https://tonyxtyan.github.io/QMKit/lab/ion-gate/)
 
 Two ions in a trap share one motion. Light near its frequency pushes them with a force that depends on their spins: the part of the state with $J = m$ is pushed $m$ times as hard. In the frame of the motion the push turns at the rate $\delta$, so that part goes round a circle in phase space, and after $2\pi/\delta$ it is back where it began.
 
@@ -187,7 +187,7 @@ This is the limit in which the ions move much less than a wavelength. In a real 
 
 ## Sending a state
 
-`teleport` · [lab](https://tonyxtyan.github.io/QMKit/demo/teleportation/)
+`teleport` · [lab](https://tonyxtyan.github.io/QMKit/lab/teleportation/)
 
 Alice has a qubit in an unknown state, and one half of the pair $(|00\rangle + |11\rangle)/\sqrt2$. Bob has the other half. Write her two qubits in the basis of the four entangled states, and the whole thing becomes a sum of four terms of equal weight, in each of which Bob's qubit has her state up to a known half turn. She measures which term it is. Two bits tell Bob which half turn to undo.
 
@@ -256,7 +256,7 @@ there = TeleportRegister[psi, {2, 1}]               (* {0, -3/5, 4/5, 0}  Alice 
 TeleportRegister[there, {2, 1}]                     (* {4/5, 0, 0, 3/5} *)
 ```
 
-The [lab](https://tonyxtyan.github.io/QMKit/demo/teleportation/) writes a cat into such a register. Its picture has $64 \times 64 = 2^{12}$ pixels, so 12 qubits have an amplitude for each: $|\psi|^2$ is the brightness of a pixel and the phase of $\psi$ its colour. Six qubits count the rows and six the columns. Then
+The [lab](https://tonyxtyan.github.io/QMKit/lab/teleportation/) writes a cat into such a register. Its picture has $64 \times 64 = 2^{12}$ pixels, so 12 qubits have an amplitude for each: $|\psi|^2$ is the brightness of a pixel and the phase of $\psi$ its colour. Six qubits count the rows and six the columns. Then
 
 - **the original is destroyed.** Each of Alice's measurements takes one qubit out of the picture, and in the end hers hold nothing of it. So the cat is moved and not copied, as it has to be.
 - **she learns nothing.** Every list of 12 answers has the chance $4^{-12}$, whatever the picture is.

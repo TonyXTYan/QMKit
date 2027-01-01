@@ -75,7 +75,7 @@ if part demos; then
 step "Bundles";                         node tools/bundle.mjs --check
 step "Every demo, the kit, the pages"
 # A test file is found by its place, so a new one needs no line here. Each runs in a process of its own, several at a time.
-node --test $(ls tests/js/demos/*.test.mjs | grep -v bragg) tests/js/{kit,quality,units,conventions,glow,tex,share,choices,advanced,sound,style,touch,hands,gallery,offline,xr}.test.mjs
+node --test $(ls tests/js/demos/*.test.mjs | grep -v bragg) tests/js/{kit,quality,units,conventions,glow,tex,share,choices,advanced,sound,style,touch,hands,gallery,offline,moved,xr}.test.mjs
 step "The work of a frame";             node tests/js/pace.test.mjs
 step "Documentation: pages and links";  site="$(mktemp -d)"; tools/build_site.sh "$site"; rm -r "$site"; node tests/docs/pages.test.mjs
 step "Documentation: what others copy"; node tests/docs/embed.test.mjs

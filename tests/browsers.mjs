@@ -13,7 +13,7 @@ import { extname, join, resolve } from "node:path";
 import { demos } from "../demos/all.js";
 import { reach } from "../tools/pages/reach.mjs";
 
-const AT = "/QMKit/", LAB = (name) => `demo/${name}/`;
+const AT = "/QMKit/", LAB = (name) => `lab/${name}/`;
 /** One lab that a stroke over its middle changes, one that plays by itself, and one with numbers of its own units in its picture: for what the page does on every lab. */
 const [HAND, PLAYS, KEEPS] = ["bloch", "bloch", "hofstadter"];
 

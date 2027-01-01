@@ -1,6 +1,6 @@
 # Put a lab in your own page or slides
 
-Every lab on the site can also run in a page or a slide deck of yours. You need no copy of this repository, and nothing has to be built. Labs used to be called demos, and addresses, files and code still say `demo`.
+Every lab on the site can also run in a page or a slide deck of yours. You need no copy of this repository, and nothing has to be built. Labs used to be called demos, and files and code still say `demo`. Links to their old addresses, `demo/…`, still work.
 
 | To have it | You add | It suits |
 |---|---|---|
@@ -9,7 +9,7 @@ Every lab on the site can also run in a page or a slide deck of yours. You need 
 | [on a TeXCast slide](#on-a-texcast-slide) | the same script, and a few lines of LaTeX | a talk whose steps move the lab |
 | [as a still picture](#as-a-still-picture) | nothing | a paper, a poster, a handout |
 
-First find the lab's name. It is the last part of its page's address: `tunnelling` in `tonyxtyan.github.io/QMKit/demo/tunnelling/`. Under every lab a link, "Put this lab in your own page or slides", leads to its place in [Every lab's settings](settings.md), where the three pieces of code below are ready to copy.
+First find the lab's name. It is the last part of its page's address: `tunnelling` in `tonyxtyan.github.io/QMKit/lab/tunnelling/`. Under every lab a link, "Put this lab in your own page or slides", leads to its place in [Every lab's settings](settings.md), where the three pieces of code below are ready to copy.
 
 The settings have the same names in all three.
 
@@ -22,7 +22,7 @@ Paste this where the lab should be, in any page that takes HTML:
   style="width: 100%; height: 420px; border: 0" loading="lazy"></iframe>
 ```
 
-`embed/` in the address gives the lab by itself, where `demo/` gives its whole page. What follows the `?` sets it up. The first setting comes after `?`, each further one after `&`:
+`embed/` in the address gives the lab by itself, where `lab/` gives its whole page. What follows the `?` sets it up. The first setting comes after `?`, each further one after `&`:
 
 | | |
 |---|---|
@@ -170,7 +170,7 @@ On a slide a press steps the deck, so a component has no buttons of its own. A l
 ```latex
 \Embed[in=figure,align=center,title=Quantum bowling,
   url={https://tonyxtyan.github.io/QMKit/embed/bowling/?theme=light;aim=2},
-  link=https://tonyxtyan.github.io/QMKit/demo/bowling/]{%
+  link=https://tonyxtyan.github.io/QMKit/lab/bowling/]{%
   \includegraphics[width=88mm]{bowling}}
 ```
 

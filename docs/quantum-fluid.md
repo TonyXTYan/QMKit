@@ -1,6 +1,6 @@
 # A quantum fluid under control
 
-[A quantum fluid under control](https://tonyxtyan.github.io/QMKit/demo/quantum-fluid/) is a research lab on this site, and `js/fluid.js` the module under it: a flat box
+[A quantum fluid under control](https://tonyxtyan.github.io/QMKit/lab/quantum-fluid/) is a research lab on this site, and `js/fluid.js` the module under it: a flat box
 of rubidium that can be stirred with beams of light, cooled or fed at length scales of your choice by a loop that watches its density, and taken apart
 into vortices and sound while it runs. This page says how each part works, how it was tested, and what came of it.
 
@@ -186,7 +186,7 @@ For the example above, $N=520$ gives an upper bound below $10^{-4}$ at a cost of
 ## A loop that has to look
 
 With `camera` the loop goes by pictures. Light of strength $\kappa$ shows the density with a white noise of density $1/(4\eta\kappa)$, blurred over `blur`, with $\eta$ the share of the light that is caught. It must
-also turn the phase of the atoms at random, with a density $\kappa$ and blurred alike, as in [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/). Each atom gains $\kappa\hbar^2/(8\pi\cdot\texttt{blur}^4\cdot m)$ of energy in a unit of time.
+also turn the phase of the atoms at random, with a density $\kappa$ and blurred alike, as in [Calming a condensate](https://tonyxtyan.github.io/QMKit/lab/calm-condensate/). Each atom gains $\kappa\hbar^2/(8\pi\cdot\texttt{blur}^4\cdot m)$ of energy in a unit of time.
 
 The loop takes every wave for an oscillator with Bogoliubov's frequency $\omega_k = ck\sqrt{1 + (k\xi)^2/4}$ and follows it by the steady Kalman filter for these kicks and this noise. Between two looks,
 a time $\tau$ apart, the filter lets the wave swing on by itself, with the push of the loop's potential, which stands still meanwhile. The filter that looks all the time would put the place and the speed right by $\sqrt{2b}\cdot\tau$ and $b\cdot\tau$, with $b = \sqrt{\omega^4 + g^2} - \omega^2$ and

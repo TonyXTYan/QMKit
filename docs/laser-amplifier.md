@@ -1,6 +1,6 @@
 # Amplify light
 
-The lab [Amplify light](https://tonyxtyan.github.io/QMKit/demo/laser-amplifier/) sends pulses of a few photons through pumped atoms, counts what comes out, and sets it beside the chances worked out for it. The physics is in [`demos/parts/amplify.js`](../demos/parts/amplify.js), which draws nothing. [Build a laser](laser.md) has amplifiers with real numbers.
+The lab [Amplify light](https://tonyxtyan.github.io/QMKit/lab/laser-amplifier/) sends pulses of a few photons through pumped atoms, counts what comes out, and sets it beside the chances worked out for it. The physics is in [`demos/parts/amplify.js`](../demos/parts/amplify.js), which draws nothing. [Build a laser](laser.md) has amplifiers with real numbers.
 
 ## One atom
 

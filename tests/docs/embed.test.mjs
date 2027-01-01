@@ -53,7 +53,7 @@ test("every address for a frame leads to a demo, and every setting in it is one 
 const { start } = await (parse("<body></body>"), import("../../demos/embed.js"));
 /** Opens the page for a frame at an address, and lets it run for a moment. */
 const open = async (name, search = "") => {
-  parse(embed(find(name), "../../demo/"));
+  parse(embed(find(name), "../../lab/"));
   const said = [];
   const { warn } = console;
   console.warn = (text) => said.push(text);
@@ -71,7 +71,7 @@ test("the page for a frame shows every demo, with its buttons and the way to its
     assert.equal(body.querySelectorAll("canvas").length, 1, name);
     assert.equal(body.querySelectorAll(".qmkit-buttons").length > 0, !bare, name);
     assert.equal(body.querySelectorAll("form").length, 0);
-    assert.equal(body.querySelector("footer a").attributes.href, `../../demo/${name}/`);
+    assert.equal(body.querySelector("footer a").attributes.href, `../../lab/${name}/`);
     assert.ok(body.querySelector("footer").textContent.includes(title.split("&")[0]));
     assert.ok(view.playing, name);
     const pause = body.querySelectorAll("button").find((b) => b.textContent === "Pause");

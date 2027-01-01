@@ -16,25 +16,25 @@ import { kept } from "../../tools/pages/kept.mjs";
 let site;
 before(() => {
   site = mkdtempSync(join(tmpdir(), "qmkit-offline-"));
-  execFileSync("bash", [fileURLToPath(new URL("../../tools/build_gallery.sh", import.meta.url)), join(site, "demo"), join(site, "demos"), site], { stdio: "ignore" });
+  execFileSync("bash", [fileURLToPath(new URL("../../tools/build_gallery.sh", import.meta.url)), join(site, "lab"), join(site, "demos"), site], { stdio: "ignore" });
 });
 after(() => rmSync(site, { recursive: true, force: true }));
 
 test("a lab that was opened has all that it needs without a network, and is not large", async () => {
   const its = kept(site);
-  await its.keep(["demo/double-slit/?screen=1"]);
+  await its.keep(["lab/double-slit/?screen=1"]);
   assert.deepEqual(await its.lost(), []);
-  for (const file of ["demo/double-slit/", "demo/double-slit.js", "demo/main.js", "demo/kit/worker.js", "demo/style.css"]) assert.ok(its.names().has(file), file);
-  assert.ok(!its.names().has("demo/hofstadter.js"), "and none of the others");
+  for (const file of ["lab/double-slit/", "lab/double-slit.js", "lab/main.js", "lab/kit/worker.js", "lab/style.css"]) assert.ok(its.names().has(file), file);
+  assert.ok(!its.names().has("lab/hofstadter.js"), "and none of the others");
   assert.ok((await its.weight()) < 3, `${await its.weight()} MB`);
 });
 
 test("all labs can be kept, each with its own script, in about the size of a few photographs", async () => {
   const its = kept(site);
-  const pages = [...demos.map(({ name }) => `demo/${name}/`), ""];
+  const pages = [...demos.map(({ name }) => `lab/${name}/`), ""];
   assert.deepEqual(await its.keep(pages), { kept: pages.length, of: pages.length, failed: 0 });
   assert.deepEqual(await its.lost(), []);
-  for (const { name } of demos) assert.ok(its.names().has(`demo/${name}.js`), name);
+  for (const { name } of demos) assert.ok(its.names().has(`lab/${name}.js`), name);
   assert.ok(![...its.names()].some((it) => it.endsWith(".mp4")));
   assert.ok((await its.weight()) < 25, `${await its.weight()} MB`);
 });
