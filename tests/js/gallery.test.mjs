@@ -532,8 +532,8 @@ test("a course's link finds its labs, and nothing on the page speaks of it", () 
 test("the shared parts of the pages are those of the commit that they were taken from", () => assert.deepEqual(changed(), []));
 
 test("a link to a lab opens it as it was, and gives way once something is changed", async () => {
-  let link = null;
-  addEventListener("lab-ready", (e) => (link = e.detail.link));
+  let link = null, its = null;
+  addEventListener("lab-ready", ({ detail }) => (its = detail) && (link = detail.link));
   parse(page(find("double-slit")));
   Object.assign(location, { pathname: "/demo/double-slit/", search: "?separation=8&time=0.4&seed=7&theme=light&nothing=here" });
   const view = place(find("double-slit"), document.querySelector(".demo"));
@@ -542,6 +542,25 @@ test("a link to a lab opens it as it was, and gives way once something is change
   assert.equal(view.params.separation, 8);
   assert.equal(view.seed, 7);
   assert.match(link(), /^separation=8&.*seed=7/);
+  await run(20, () => its.drawn() > 0);
+  assert.ok(its.drawn() > 0, "the bar that shows while it loads can go");
+  const lab = document.querySelector(".demo"), had = its.drawn();
+  lab.hidden = true;
+  view.set({ separation: 7 });
+  await run(6);
+  assert.deepEqual([view.shown.params?.separation ?? view.params.separation, its.drawn()], [7, had], "nothing is drawn where nothing shows, whatever was worked out");
+  lab.hidden = false;
+  view.set({ separation: 8 });
+  settle([lab]);
+  await run(20, () => its.drawn() > had);
+  assert.ok(its.drawn() > had);
+  assert.equal(its.how(), "js", "and the test of all labs says what worked it out");
+  view.play();
+  const { t } = view;
+  assert.ok(its.playing());
+  view.t = view.end;
+  assert.ok(!its.playing(), "at its end it rests before it starts over");
+  view.t = t;
   view.set({ separation: 5 });
   settle([document.querySelector(".demo")]);
   await run(20, () => !location.search);
