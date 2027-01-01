@@ -6,7 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { $, parse } from "./page.mjs";
 import { defaults } from "../../demos/kit/define.js";
-import { glowing } from "../../demos/kit/glow.js";
+import { WHY, glowing } from "../../demos/kit/glow.js";
+import { STEPS, coded, ramp } from "../../demos/gpu/ramp.js";
 import { themes } from "../../demos/kit/style.js";
 import { find } from "../../demos/all.js";
 
@@ -101,13 +102,19 @@ test("it goes on a light page, for a still, when it is switched off, and on a sc
 });
 
 test("a browser that has no WebGPU, no brighter tones or no such screen shows the usual picture and no switch", async () => {
-  for (const how of [{ mode: null }, { mode: "standard" }, { adapter: false }, { bright: false }]) {
+  for (const [how, why] of [[{ mode: null }, "tones"], [{ mode: "standard" }, "tones"], [{ adapter: false }, "card"], [{ bright: false }, "screen"]]) {
     globalThis.labHdr = false;
     const it = await layered(how);
     assert.deepEqual([it.layer(), it.told(), it.glow.begin(state), globalThis.labHdr], [null, 0, null, false], JSON.stringify(how));
+    assert.equal(globalThis.labHdrWhy, WHY[why], "the menu can say why");
     it.glow.show();
+    it.glow.destroy();
+    assert.equal(globalThis.labHdrWhy, "", "and says nothing once the lab is gone");
     it.over();
   }
+  glowing(document.createElement("canvas"), () => {}, { gpu: undefined });
+  assert.equal(globalThis.labHdrWhy, WHY.gpu);
+  globalThis.labHdrWhy = "";
 });
 
 test("a window that goes from a usual screen to a bright one gets the layer then, and only one", async () => {
@@ -121,6 +128,40 @@ test("a window that goes from a usual screen to a bright one gets the layer then
   assert.deepEqual([asked, it.told(), globalThis.labHdr, Boolean(it.layer()), Boolean(it.glow.begin(state))], [1, 1, true, true, true]);
   it.glow.destroy();
   it.over();
+});
+
+test("the strip on the benchmark page goes from black past white along the curve of sRGB, and says what the browser says", async () => {
+  assert.deepEqual([coded(0), +coded(1).toFixed(9)], [0, 1]);
+  assert.ok(Math.abs(coded(0.25) - 0.5371) < 1e-4 && Math.abs(coded(4) - 1.8248) < 1e-3, "a quarter of white, and four times it");
+  assert.ok(STEPS.every((it, i) => !i || it > STEPS[i - 1]) && STEPS.includes(1));
+  for (const [how, says, shows] of [[{}, /this screen can too/, true], [{ bright: false }, new RegExp(WHY.screen), true], [{ mode: null }, new RegExp(WHY.tones), false], [{ adapter: false }, new RegExp(WHY.card), false]]) {
+    const it = made(how);
+    parse('<body><div id="strip" hidden></div><p id="says"></p></body>');
+    await ramp($("strip"), $("says"), { gpu: it.gpu, media: it.media });
+    assert.match($("says").textContent, says);
+    assert.equal(!$("strip").hidden, shows);
+    assert.equal(it.did.drawn, shows ? 1 : 0);
+    if (shows) {
+      assert.equal($("strip").children[1].children.map(({ textContent }) => textContent).join(" "), "black 1/4 white 1.5× 2× 3× 4× 8×");
+      it.move(!it.did.bright);
+      assert.equal(it.did.drawn, 2, "and again on another screen");
+      it.lose();
+      await soon();
+      assert.deepEqual([$("strip").hidden, $("strip").children.length, it.hears.size], [true, 0, 0], "a strip that the card no longer draws goes");
+      assert.match($("says").textContent, new RegExp(WHY.card));
+    }
+    it.over();
+  }
+  for (const part of ["createShaderModule", "createRenderPipeline", "createCommandEncoder"]) {
+    const it = made(), device = await (await it.gpu.requestAdapter()).requestDevice(), usual = device[part];
+    device[part] = () => { throw new Error(part); };
+    parse('<body><div id="strip" hidden></div><p id="says"></p></body>');
+    await ramp($("strip"), $("says"), { gpu: it.gpu, media: it.media });
+    assert.deepEqual([$("strip").hidden, it.did.destroyed, it.hears.size], [true, 1, 0], part);
+    assert.match($("says").textContent, new RegExp(WHY.card), part);
+    device[part] = usual;
+    it.over();
+  }
 });
 
 test("in the laser lab the light glows once there is some, in the same places as in the picture, and nothing else does", async () => {

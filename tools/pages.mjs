@@ -24,7 +24,7 @@ import { asked, button, circle, dressed, fonts, sheet } from "./look.mjs";
 import { media } from "./media.mjs";
 import { changes, version } from "./pages/dates.mjs";
 import { explained, explainedBar } from "./pages/explained.mjs";
-import { abstract, bar, barScript, checks, cited, css as shared, dress, finder, foot, intro, introScript, list, listScript, offline, proved, readMore, related, worker } from "./pages/parts.mjs";
+import { FAILED, abstract, bar, barScript, checks, cited, css as shared, dress, failed, finder, foot, intro, introScript, list, listScript, offline, proved, readMore, related, worker } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
@@ -36,10 +36,6 @@ const thumbs = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The sentence under a demo's picture in the grid: its own `line`, or how it begins to explain itself. */
 export const lineOf = (demo) => plain(demo.line || /^.*?[.?!](?=\s|$)/.exec(demo.words.find((w) => w !== STORY) ?? "")?.[0] || demo.title);
-/** What a page says if its demo does not come or does not start, hidden until then: main.js shows it, and so does `FAILED` on the tag of a
- *  script, because main.js itself may be what is missing. */
-export const failed = (title) => `<p class="use failed" role="alert" hidden>${safe(title)} did not load. Reload the page to try again.</p>`;
-export const FAILED = `onerror="document.querySelector('.failed').hidden = false"`;
 export const recorded = (demo) => {
   media();
   return ["mp4", "webp"].every((end) => existsSync(join(thumbs, `${demo.name}.${end}`)));
