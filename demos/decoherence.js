@@ -9,8 +9,9 @@ import { canvas } from "./kit/pictures.js";
 import { ballCloud, ballImage, circlesRound } from "./parts/ball-image.js";
 import { SIX, ket, vector } from "./parts/spin-ball.js";
 import { LUCK, Single, imageOf, meanOf, moved, pathOf, pointAt, throwLuck, volumeOf } from "./parts/qubit-noise.js";
+import { startHand, startRing } from "./parts/start-ring.js";
 
-const { PI, acos, atan2, hypot, max, min, round, sqrt } = Math;
+const { PI, hypot, max, min, round } = Math;
 const PATH = 120; // steps in which the way of the arrow is drawn
 const FRESH = 0.12; // microseconds for which a jump leaves a streak
 const RATES = ["dephase", "depolarise", "damp"];
@@ -138,7 +139,7 @@ export default define({
   thumb: { from: 0, to: 4, seconds: 7, hold: 0.6, width: 560 },
   params: {
     show: choice("Show", [["states", "Every state"], ["qubits", "Single qubits"]], "states"),
-    edge: choice("Draw them", [["sharp", "With a sharp edge"], ["soft", "As a soft cloud"]], "sharp", { look: true, when: (p) => p.show === "states" }),
+    edge: choice("Draw them", [["sharp", "With a sharp edge"], ["soft", "As a soft cloud"]], "sharp", { look: true, advanced: true, when: (p) => p.show === "states", note: "The sharp edge holds every state there is. The soft cloud also shows how many lie where." }),
     kind: choice("Kind of noise", [["three", "All three, side by side"], ["dephase", "Dephasing"], ["depolarise", "Depolarising"], ["damp", "Amplitude damping"], ["together", "All at once, on one qubit"]], "three"),
     polar: range("Start: angle from the state 0", [0, 180, 1], START.polar, { text: (v) => `${v}°` }),
     azimuth: range("Start: phase", [0, 359, 1], START.azimuth, { text: (v) => `${v}°` }),
@@ -147,7 +148,7 @@ export default define({
     damp: range("Rate of damping, $1/T_1$", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("damp") }),
     turning: range("The qubit turns", [0, 2, 0.05], 0, { text: (v) => (v ? `${v.toFixed(2)} times a µs` : "not at all") }),
     rest: range("Levels of the rest, for the soft cloud", [2, 20, 1], 6, { advanced: true, whole: true, look: true, when: (p) => p.show === "states" && p.edge === "soft", note: "The cloud has the states of a qubit that is part of a larger system in a random pure state. With 2 levels in the rest, all of the ball is equally likely. With more, the qubit is more entangled and the cloud gathers in the middle." }),
-    names: choice("Names on the balls", [["poles", "0 and 1"], ["all", "Every direction"]], "poles", { look: true, note: "$|\\uparrow z\\rangle$ is up along $z$, the state 0, and $|\\downarrow z\\rangle$ down. So for $x$ and $y$, where the arrow lies level." }),
+    names: choice("Names on the balls", [["poles", "0 and 1"], ["all", "Every direction"]], "poles", { look: true, advanced: true, note: "$|\\uparrow z\\rangle$ is up along $z$, the state 0, and $|\\downarrow z\\rangle$ down. So for $x$ and $y$, where the arrow lies level." }),
     warm: range("Share in 1 once damping is over", [0, 0.5, 0.01], 0, { advanced: true, text: (v) => percent(v), when: at("damp"), note: "Zero for cold surroundings. At one half they are so hot that 0 and 1 are equally likely." }),
     axis: choice("Dephasing is about the axis", [["z", "z"], ["x", "x"], ["y", "y"]], "z", { advanced: true, when: at("dephase"), note: "About $z$ it blurs the phase between 0 and 1. About $x$ it flips one into the other at random times." }),
     qubits: range("Single qubits in each ball", [10, LUCK.qubits, 10], 160, { advanced: true, whole: true, when: (p) => p.show === "qubits", note: "Four times as many bring their average twice as close to the arrow." }),
@@ -173,34 +174,7 @@ export default define({
       low: -1.2,
       high: 1.2,
       label: "Bloch balls, one for each kind of noise, each with an arrow for the state it started from. What the noise has done to each is told in the words beside it. The ring at the start can be dragged. Arrow keys turn the view.",
-      hand: {
-        down(p, { keep }) {
-          const near = p.touch ? 30 : 18;
-          const i = keep.starts?.findIndex(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < near) ?? -1;
-          if (i < 0) return false;
-          keep.held = { i, side: keep.starts[i].side, out: false };
-          return true;
-        },
-        move(p, { keep }, view) {
-          const { held } = keep;
-          if (!held || !keep.starts?.[held.i]) return false;
-          view.set(startUnder(keep.starts[held.i].ball, p, held));
-          return true;
-        },
-        up: (p, { keep }) => Boolean(delete keep.held),
-        cancel: (p, { keep }) => Boolean(delete keep.held),
-        over(p, { keep }) {
-          const on = !p.touch && Boolean(keep.starts?.some(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < 18));
-          if (on === Boolean(keep.over)) return false;
-          keep.over = on;
-          return true;
-        },
-        leave(p, { keep }) {
-          if (!keep.over) return false;
-          keep.over = false;
-          return true;
-        },
-      },
+      hand: startHand((start) => start),
     }),
     chart: canvas(chart, { label: "The length of the arrow against time, for each kind of noise. 1 is a pure state" }),
   },
@@ -237,21 +211,6 @@ export default define({
     ["How it is worked out", "The library solves the master equation for four matrices, $\\sigma_x$, $\\sigma_y$, $\\sigma_z$ and 1. As noise is linear, they fix what becomes of every state. The dots take 240 steps in a run. For each kind of noise by itself their average is right at every time, but for the luck of so few. Where kinds act together that disturb each other, the steps add an error of less than 0.01."],
   ],
 });
-
-/** The start that a pointer means on a ball: under it, on the side that was held. Over the rim it comes round to the other side. */
-function startUnder(ball, p, held) {
-  let [a, b] = [(p.x - ball.x) / ball.radius, (ball.y - p.y) / ball.radius];
-  const far = hypot(a, b);
-  if (far > 1) {
-    [a, b] = [a / far, b / far];
-    if (!held.out) held.side = -held.side;
-  }
-  held.out = far > 1;
-  const d = far > 1 ? 0 : held.side * sqrt(max(1 - a * a - b * b, 0));
-  const v = [0, 1, 2].map((k) => a * ball.right[k] + b * ball.up[k] + d * ball.back[k]);
-  const polar = round((acos(min(max(v[2], -1), 1)) * 180) / PI);
-  return { polar, ...(polar > 0 && polar < 180 ? { azimuth: (round((atan2(v[1], v[0]) * 180) / PI) + 360) % 360 } : {}) };
-}
 
 /** What the shapes are, in one line over them. */
 const SAYS = {
@@ -321,10 +280,7 @@ function draw(c, state) {
     });
     if (qubits) dots(c, ball, theme, it, true);
     ball.arrow(c, theme, arrow, { tip: small ? 6 : 8, width: small ? 2.4 : 3 });
-    const at = ball.put(from);
-    const near = ball.near(from);
-    disc(c, ...at, small ? 7 : 9, null, hands && keep.over ? theme.strong : theme.veil(near ? 0.9 : 0.5), hands && (keep.over || keep.held) ? 2.5 : 1.5);
-    starts.push({ at, ball, side: near ? 1 : -1 });
+    starts.push(startRing(c, ball, from, state, small ? 7 : 9));
     if (bare) return;
 
     c.textAlign = "center";

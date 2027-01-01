@@ -20,6 +20,7 @@ const detuningsOf = (p) => {
   const { detuning, twoPhoton } = missionOf(p);
   return { detuning: detuning + (p.extra ?? 0), twoPhoton: twoPhoton + (p.offset ?? 0) };
 };
+const SCRATCH = { duration: 75, amplitude: 1, delay: -0.18, width: 0.12 }; // the pulses that every contract begins with
 const fmt = (n) => n.toFixed(1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -116,24 +117,23 @@ export default define({
     mission: choice("Contract", MISSIONS.map((m, i) => [i, m.name]), 0),
     duration: range("Transfer time", [20, 125, 1], 75, { of: "time", text: v => fmt(v) + " τ" }),
     amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { of: "rate", text: v => v.toFixed(2) + " $/\\tau$" }),
-    delay: range("Pump after Stokes", [-0.35, 0.35, 0.01], -0.18, { text: v => signed(v * 100, 0) + "% of time" }),
+    delay: range("Which pulse goes first", [-0.35, 0.35, 0.01], -0.18, { text: v => Math.round(100 * v) ? `${v > 0 ? "Stokes" : "Pump"} ${Math.round(100 * Math.abs(v))}% ahead` : "both together" }),
     width: range("Pulse width σ", [0.065, 0.22, 0.005], 0.12, { text: v => (v * 100).toFixed(1) + "% of time" }),
     extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { of: "rate", advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 2) + " $/\\tau$", note: "How far both lasers are off the relay's own frequency." }),
     offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { of: "rate", advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 3) + " $/\\tau$", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
     loss: range("The relay loses its load at a rate Γ", [0, 5, 0.05], 0, { of: "loss", advanced: true, exact: true, unit: "$/\\tau$", text: v => v ? v.toFixed(2) + " $/\\tau$" : "never", note: "A real relay state decays, and what decays there is gone. With Stokes first little is ever in it, and the less the stronger and longer the pulses are. The other way round nearly everything goes that way. Deliveries do not count while this is not zero." }),
   },
-  presets: {
-    "Start from scratch": { duration: 75, amplitude: 1, delay: -0.18, width: 0.12 },
-  },
+  presets: { "Start from scratch": SCRATCH },
   units: PULSES,
   clock: { unit: "τ", real: { unit: "τ", of: "time", per: () => 1 }, step: 1, rest: null, pace: (p) => p.duration / 8, hold: false }, // staying at a time starts the run again, and the scores are in the run
   still: 0,
   backends: ["js"], // none of its work is the library's
   simulate: (p) => new Courier(p),
-  again: { label: "Reset contract", act: "resetContract", play: false },
+  again: { label: "Back to the start", act: "resetContract", play: false },
   buttons: [
     { label: "Dispatch courier", act: "launch", main: true, play: true },
     { label: "Next contract", set: p => ({ mission: Math.min(2, Math.round(p.mission) + 1) }), off: (f,p) => !f.records[Math.round(p.mission)] || Math.round(p.mission) === 2 },
+    { label: "Reset contract", act: "resetContract", set: () => SCRATCH, off: (f, p) => f.t === 0 && Object.entries(SCRATCH).every(([name, value]) => p[name] === value) },
   ],
   readings: f => ({ time: f.t, target: f.now.target, intermediate: f.now.intermediate, peak: f.peak,
     finalFidelity: f.fidelity, maximumIntermediate: f.maximumIntermediate, normError: f.normError, won: Number(f.finished && f.scored && f.outcome.won) }),

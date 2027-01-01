@@ -286,7 +286,7 @@ export default define({
     rate: choice("Shots each second", [[1, "1"], [10, "10"]], 1),
     size: range("Size of the source", [8, 18, 0.5], 12, { text: (v) => `${v.toFixed(1)} µm` }),
     fall: range("Time they fall", [250, 500, 1], 358, { text: (v) => `${Math.round(v)} ms` }),
-    crowd: range("How full the fullest helium-3 state is", [20, 100, 1], 90, { text: (v) => `${Math.round(v)}%` }),
+    crowd: range("How full the fullest helium-3 state is", [20, 100, 1], 90, { text: (v) => `${Math.round(v)}%`, note: "A state holds one fermion at most, so this is the chance to find one in the state that is likeliest to have it. At 45% half as many atoms land in each shot as at 90%. The curves stay where they are, and take longer to show." }),
     blur: range("Blur of the detector", [0, 500, 10], 0, { text: (v) => `${Math.round(v)} µm` }),
     caught: range("Atoms that the detector catches", [10, 100, 1], 100, {
       advanced: true, text: (v) => `${Math.round(v)}%`, note: "Losing atoms leaves the curves where they are. There are fewer pairs to count, so it takes more shots.",
