@@ -81350,7 +81350,7 @@ class View {
       this.main.row = row;
       if (bar) this.main.bar = bar;
     }
-    if (look.buttons && this.main.picture.numbers && demo.units) ownUnits(this);
+    if (this.main.picture.numbers && demo.units) ownUnits(this); // with or without buttons, since it says what the numbers mean
     if (look.hints && look.buttons && look.hands !== false) hintOf(this, this.#gone.signal);
     if (look.caption) {
       const p = make("p", "qmkit-caption", element);

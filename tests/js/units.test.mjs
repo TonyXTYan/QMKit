@@ -239,8 +239,8 @@ test("the switch changes the words on sliders and figures at once, also while no
 });
 
 test("a picture with numbers of its own says in which units they are, and the panel too, as long as others are picked", async () => {
-  for (const [name, system, words] of [["hofstadter", "si", "Picture in natural units"], ["quantum-field", "natural", "Picture in MeV, fm"], ["tunnelling", "si", null]]) {
-    const { view, row } = await panelled({ buttons: true, params: {} }, name);
+  for (const [name, system, words, buttons = true] of [["hofstadter", "si", "Picture in natural units"], ["hofstadter", "si", "Picture in natural units", false], ["quantum-field", "natural", "Picture in MeV, fm"], ["tunnelling", "si", null]]) {
+    const { view, row } = await panelled({ buttons, params: {} }, name);
     const tag = () => $("s").querySelector(".qmkit-units"), note = () => row.querySelector("small");
     if (words) assert.ok(tag().hidden);
     view.units = { system };
