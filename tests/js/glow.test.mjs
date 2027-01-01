@@ -145,7 +145,21 @@ test("the strip on the benchmark page goes from black past white along the curve
       assert.equal($("strip").children[1].children.map(({ textContent }) => textContent).join(" "), "black 1/4 white 1.5× 2× 3× 4× 8×");
       it.move(!it.did.bright);
       assert.equal(it.did.drawn, 2, "and again on another screen");
+      it.lose();
+      await soon();
+      assert.deepEqual([$("strip").hidden, $("strip").children.length, it.hears.size], [true, 0, 0], "a strip that the card no longer draws goes");
+      assert.match($("says").textContent, new RegExp(WHY.card));
     }
+    it.over();
+  }
+  for (const part of ["createShaderModule", "createRenderPipeline", "createCommandEncoder"]) {
+    const it = made(), device = await (await it.gpu.requestAdapter()).requestDevice(), usual = device[part];
+    device[part] = () => { throw new Error(part); };
+    parse('<body><div id="strip" hidden></div><p id="says"></p></body>');
+    await ramp($("strip"), $("says"), { gpu: it.gpu, media: it.media });
+    assert.deepEqual([$("strip").hidden, it.did.destroyed, it.hears.size], [true, 1, 0], part);
+    assert.match($("says").textContent, new RegExp(WHY.card), part);
+    device[part] = usual;
     it.over();
   }
 });

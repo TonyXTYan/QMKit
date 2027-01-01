@@ -18,33 +18,52 @@ const SHADER = `
 }`;
 const PATCH = 100; // pixels
 
-/** Draws the strip into `box` with its names under it, and says in `said` what the browser says of itself. */
+/** Draws the strip into `box` with its names under it, and says in `said` what the browser says of itself. Once the graphics card lets it down the strip goes, and it says so. */
 export async function ramp(box, said, { gpu = globalThis.navigator?.gpu, media = globalThis.matchMedia } = {}) {
   const made = await brighter(gpu).catch(() => ({ why: "card" }));
-  if (made.why) return void (said.textContent = `There is none here: ${WHY[made.why]}.`);
-  const { device, canvas, context, format } = made;
-  Object.assign(canvas, { width: PATCH * STEPS.length, height: PATCH });
-  canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", `Patches side by side: ${STEPS.map(named).join(", ")}`);
-  const module = device.createShaderModule({ code: SHADER.replace("WIDE", PATCH.toFixed(1)) });
-  const pipeline = device.createRenderPipeline({ layout: "auto", vertex: { module, entryPoint: "corner" }, fragment: { module, entryPoint: "patches", targets: [{ format }] }, primitive: { topology: "triangle-list" } });
-  const names = document.createElement("div");
-  for (const light of STEPS) names.append(Object.assign(document.createElement("span"), { textContent: named(light) }));
-  box.replaceChildren(canvas, names);
-  box.hidden = false;
-  const draw = () => {
-    const commands = device.createCommandEncoder();
-    const pass = commands.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
-    pass.setPipeline(pipeline);
-    pass.draw(3);
-    pass.end();
-    device.queue.submit([commands.finish()]);
-  };
   const wide = media?.("(dynamic-range: high)");
-  const tell = () => {
-    draw();
-    said.textContent = wide?.matches ? "This browser says that it can, and that this screen can too." : `This browser says that it can, but that ${WHY.screen}.`;
+  let over = false, tell;
+  const end = (why) => {
+    if (over) return;
+    over = true;
+    wide?.removeEventListener?.("change", tell);
+    made.device?.destroy();
+    box.replaceChildren();
+    box.hidden = true;
+    said.textContent = `There is none here: ${WHY[why]}.`;
   };
-  tell();
-  wide?.addEventListener?.("change", tell); // the window has gone to another screen
+  if (made.why) return end(made.why);
+  const { device, canvas, context, format } = made;
+  device.lost.then(() => end("card"));
+  try {
+    Object.assign(canvas, { width: PATCH * STEPS.length, height: PATCH });
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", `Patches side by side: ${STEPS.map(named).join(", ")}`);
+    const module = device.createShaderModule({ code: SHADER.replace("WIDE", PATCH.toFixed(1)) });
+    const pipeline = device.createRenderPipeline({ layout: "auto", vertex: { module, entryPoint: "corner" }, fragment: { module, entryPoint: "patches", targets: [{ format }] }, primitive: { topology: "triangle-list" } });
+    const draw = () => {
+      const commands = device.createCommandEncoder();
+      const pass = commands.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
+      pass.setPipeline(pipeline);
+      pass.draw(3);
+      pass.end();
+      device.queue.submit([commands.finish()]);
+    };
+    tell = () => {
+      try {
+        draw();
+        said.textContent = wide?.matches ? "This browser says that it can, and that this screen can too." : `This browser says that it can, but that ${WHY.screen}.`;
+      } catch {
+        end("card");
+      }
+    };
+    const names = document.createElement("div");
+    for (const light of STEPS) names.append(Object.assign(document.createElement("span"), { textContent: named(light) }));
+    box.replaceChildren(canvas, names);
+    box.hidden = false;
+    tell();
+    if (!over) wide?.addEventListener?.("change", tell); // the window has gone to another screen
+  } catch {
+    end("card");
+  }
 }
