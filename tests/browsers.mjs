@@ -119,7 +119,11 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
             const b = e.getBoundingClientRect();
             [l, t, x, y] = [Math.max(l, b.left), Math.max(t, b.top), Math.min(x, b.right), Math.min(y, b.bottom)];
           }
-          if (x - l > 2 && y - t > 2) all.push({ words: node.data.trim().slice(0, 40), node, l, t, x, y });
+          if (x - l <= 2 || y - t <= 2) continue;
+          // What has passed under the picture or under a sheet, which can't be seen through, is not there either.
+          const stack = document.elementsFromPoint((l + x) / 2, (t + y) / 2), at = stack.findIndex((e) => e === it || e.contains(it));
+          if (stack.slice(0, Math.max(at, 0)).some((e) => !it.contains(e) && !/^rgba\(.*, 0(\.[0-4]\d*)?\)$|^transparent$/.test(getComputedStyle(e).backgroundColor))) continue;
+          all.push({ words: node.data.trim().slice(0, 40), node, l, t, x, y });
         }
       }
       const out = new Set();
