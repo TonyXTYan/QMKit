@@ -317,6 +317,7 @@ export default define({
           return true;
         },
       }, { takes: onStrip }),
+      hint: "Press the atoms to send a pulse.",
       label: "Pumped atoms in a row, with pulses of photons that run through them from the left and grow. Below, how many photons came out against how many went in, and how often each number came out. The Enter key sends a pulse.",
     }),
   },

@@ -350,6 +350,7 @@ export default define({
       low: -0.3,
       high: 1.2,
       hand,
+      hint: "Drag a filter to turn it, or the ball to see it from another side.",
       label: "A lamp sends light through a row of round filters and wave plates to a detector. The light is drawn as a wave that each filter makes smaller, or as single photons that go on whole or stop. Beside it, a ball on which each state of polarisation is a point. Arrow keys turn the view. Press 1 to 5 to take hold of a piece, or 6 for the beam splitter: the left and right arrow keys then turn it, Enter changes what it is, and Escape lets go.",
     }),
     chart: canvas(chart, { label: "The share of the light that gets through, against the angle of one piece or the number of filters" }),

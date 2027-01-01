@@ -247,7 +247,7 @@ test("hydrogen says what its two states do", async () => {
   await run(2);
   assert.equal(figure("hydrogen"), "still");
   assert.equal(row("hydrogen", "Swing of the mean position"), "none");
-  assert.equal(slider("hydrogen", "share").disabled, true);
+  assert.equal(slider("hydrogen", "share").closest("label").hidden, true, "what doesn't count has no control");
   change("hydrogen", "second", "2s");
   await run(2);
   assert.match(paragraphs("hydrogen"), /same energy/);
@@ -260,7 +260,7 @@ test("the qubit runs its sequences, and turns only while a hand is on the button
   assert.ok(number(figure("bloch")) > 5);
   change("bloch", "mode", "ramsey");
   await run(3);
-  assert.equal(slider("bloch", "wait").disabled, false);
+  assert.equal(slider("bloch", "wait").closest("label").hidden, false);
   assert.equal(button("bloch", "Hold: drive about x").hidden, true);
   change("bloch", "mode", "hand");
   assert.equal(button("bloch", "Hold: drive about x").hidden, false);
@@ -650,13 +650,14 @@ test("a picture plays only while it is on screen, not for someone who asked for 
     });
     let [press, see, change] = [];
     const button = { addEventListener: (what, f) => (press = f) };
-    const less = { matches: reduce, addEventListener: (what, f) => (change = f) };
+    const dataset = { motion: reduce ? "less" : "usual" }; // as the first script of the page has found out
     const script = grid().split("<script>").at(-1).split("</script>")[0];
     vm.runInNewContext(script, {
-      document: { querySelector: () => button, querySelectorAll: () => videos }, matchMedia: () => less,
+      document: { documentElement: { dataset }, querySelector: () => button, querySelectorAll: () => videos },
+      addEventListener: (what, f) => what === "physics-kits-motion" && (change = f),
       IntersectionObserver: class { constructor(f) { see = f; } observe() {} },
     });
-    return { videos, button, calm: () => { less.matches = true; change(); }, press: () => press(), see: (i, isIntersecting) => see([{ target: videos[i], isIntersecting }]), playing: () => videos.filter((v) => !v.paused).map((v) => v.name).join("") };
+    return { videos, button, calm: () => { dataset.motion = "less"; change(); }, press: () => press(), see: (i, isIntersecting) => see([{ target: videos[i], isIntersecting }]), playing: () => videos.filter((v) => !v.paused).map((v) => v.name).join("") };
   };
   const it = play(false);
   assert.equal(it.playing(), "", "nothing before it is seen");

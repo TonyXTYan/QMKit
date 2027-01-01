@@ -41,7 +41,7 @@ Paste this where the lab should be, in any page that takes HTML:
 | `sound=on` | sound from the reader's first press, in a lab that has any. Without it a frame is silent until they press its loudspeaker, and `sound=off` leaves the loudspeaker out |
 | `link=off` | no link to the lab's page under it, and no circle beside it |
 | `switches=off` | no circle under the picture. `switches=on` keeps it where `link=off` |
-| `yaw=40`, `pitch=20`, `above=1` | where a 3D picture is seen from: degrees, and 0 to 1 towards straight above |
+| `yaw=40`, `pitch=20`, `above=1`, `closer=2` | where a 3D picture is seen from: degrees, 0 to 1 towards straight above, and how many times as large, up to 6, in the labs with a landscape or a cloud |
 | `picture=chart` | the lab's chart instead of its picture, where it has one |
 | `seed=1` | the same dots every time, in a lab that has chance in it. The lab is then also worked out the same way on every device |
 | `backend=js` | work the lab out in JavaScript. `rust` and, for the waves on a grid, `webgpu` are the others. Without it the reader's device decides |

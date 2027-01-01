@@ -676,6 +676,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press a gate, then a box.",
       label: "A board of three by three boxes. Each open box holds a ball with an arrow: up is a cross and down is a nought. A level one comes towards you or goes away along x, and points right or left along y, each with a colour of its own. An entangled box has no arrow, and a thread to those it is entangled with. Beside the board are twelve gates and, where there is room, one ball again with every direction named. Press a gate, then the box to play it on. For a CNOT press the box that decides and then the one that it flips, or drag from one to the other. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first box.",
     }),
     chart: canvas(course, { label: "The chances of crosses and of noughts to win if every box had been measured, after each move" }),

@@ -475,6 +475,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: null,
       label: "Six pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. The sixth is a galaxy from above, as it was measured and as the chosen gravity and dark matter have it, over a chart of the speeds. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
     }),
     chart: canvas(chart, { label: "The strength of each force and of gravity against energy, as 1 over α" }),

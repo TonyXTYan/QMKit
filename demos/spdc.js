@@ -105,6 +105,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: null,
       label: "A laser runs through a crystal, whose optic axis or poled domains are drawn in it, and light of two colours comes out. Below, how well the crystal matches. Large, one of four pictures: the rings of light that a camera behind the crystal sees, the colours that come out as the crystal is tuned and at each angle, the colours of both photons of each pair, or the arrival times and coincidences of two polarisations.",
     }),
   },

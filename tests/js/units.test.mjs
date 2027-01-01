@@ -193,7 +193,10 @@ test("a lab that shows lengths and times alone has no button that would do nothi
 const panelled = async (options = {}, name = "double-slit") => {
   parse('<body><div id="s"></div><div id="controls"></div></body>');
   const view = mount($("s"), find(name), { seed: 1, time: 0.5, worker: false, params: { grid: "coarse" }, ...options });
-  panel(view, $("controls"), { more: false });
+  panel(view, $("controls"));
+  const part = $("controls").querySelector("details.advanced");
+  part.open = true;
+  part.fire("toggle");
   settle([$("s")]);
   await view.settled();
   const row = [...$("controls").querySelectorAll("fieldset")].find((it) => it.querySelector("legend").textContent === "Units");

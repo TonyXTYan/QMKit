@@ -423,6 +423,7 @@ export default define({
 
   pictures: {
     stage: canvas(draw, {
+      hint: "Press the map for another pulse.",
       label: "On the left, the share of the cloud in each momentum state through the pulse. On the right, the share transferred for every duration and Rabi frequency, with a cross at the pulse in use.",
       hand: gentle({
         down: (at, state, view) => pick(at, state, view),

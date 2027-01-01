@@ -311,6 +311,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag on the table: that throws a wave, or paints.",
       label: "A table seen from above, with a wave on it. Hills and hollows are shaded in grey. Drag to throw a wave or to paint. With the keyboard, the arrow keys move the pointer and Enter puts it down and lifts it.",
     }),
   },

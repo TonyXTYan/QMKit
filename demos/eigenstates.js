@@ -841,6 +841,7 @@ export default define({
   pictures: {
     stage: heard(canvas(draw, {
       hand,
+      hint: "Drag to draw another box, or press in this one to put the particle there.",
       label: "A box seen from above with a quantum state in it, and beside it a ladder of the energies that fit. Drag on the sheet to draw another box, or press inside the box to put the particle there. Press a rung for its state, or go along the ladder to hear them all. With the keyboard, the up and down arrows go from level to level, the right arrow squeezes the box while it is held and the left one stretches it, and ready boxes are among the settings below.",
     })),
     chart: canvas(chart, { label: "How many states lie below each energy: a staircase, and through it a dashed curve worked out from the area and the length of the walls alone." }),

@@ -562,6 +562,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press an element whose every line meets a dark one.",
       label: "The spectrum of a star with dark lines, and under it, on the same scale, the bright lines of four to six elements. Press an element if every one of its lines meets a dark line. With the keyboard, up and down choose, Enter picks, and a number picks its row.",
     }),
     chart: canvas(ladder, { label: "Hydrogen's energy levels, with the four jumps down to the second one that give visible light, at 656, 486, 434 and 410 nanometres" }),

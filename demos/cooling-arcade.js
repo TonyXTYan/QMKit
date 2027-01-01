@@ -141,6 +141,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag the upper band to tune the laser.",
       label: "Six beams of light cross between two coils, and atoms fly in from the left. Below, every atom's speed against its place, with the two bands in which the light pushes. Drag the upper band to tune the laser, and the two sliders for the power and the field. With the keyboard, up and down arrows tune the laser, left and right change the field, W and S the power, and Enter starts a round.",
     }),
     chart: canvas(chart, { label: "How many atoms are held, over the round" }),

@@ -627,6 +627,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press a site to cut it out, or the butterfly for another flux.",
       label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap. With the keyboard, arrow keys go from site to site, and Enter cuts one out or puts it back.",
     }),
     chart: canvas(chart, { label: "The energies of a strip of the lattice against the momentum along it. A thick line crosses each large gap: the states on the top edge. A dot shows where the wave is." }),

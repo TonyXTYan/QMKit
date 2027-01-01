@@ -597,6 +597,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag an arrow to change the state.",
       label: "A density matrix as a square of cells. On its diagonal a bar shows the chance of each state. In every other cell an arrow shows the entry between two states, long for a strong one and in the colour of its phase. Drag any of them. With the keyboard, the arrow keys go from cell to cell, Enter takes hold, the arrow keys pull, and Enter lets go.",
     }),
     chart: canvas(recipe, { label: "The states that it is a mixture of, with the share of each" }),

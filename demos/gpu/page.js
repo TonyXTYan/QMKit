@@ -3,6 +3,7 @@
 
 import { splitStep } from "../../js/qmkit-webgpu.js";
 import { css, phaseColour } from "../kit/colour.js";
+import { calm } from "../kit/style.js";
 import { backends } from "./backends.js";
 import * as qm from "../../js/qmkit.js";
 import { PER_FRAME, breathe, compare, exact, fluidBox, play, slits, timeGrid, timeKernel } from "./bench.js";
@@ -54,7 +55,7 @@ async function live(device) {
   const s = slits();
   const paint = painter($("wave"), s);
   const g = await splitStep(s.options, { device });
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = calm();
   const draw = async () => paint(await g.interleaved());
   g.load(s.psi);
   if (still) {

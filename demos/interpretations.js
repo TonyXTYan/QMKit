@@ -311,6 +311,7 @@ export default define({
   },
   pictures: {
     stage: canvas(draw, {
+      hint: "Press a picture to see it alone.",
       label: "The same double slit in four pictures: Copenhagen, many worlds, pilot wave and QBism. The dots on the four screens are the same dots. A press on a picture shows it alone. In many worlds alone, the arrows up and down follow the next branch at the newest dot.",
       hand: {
         down: (p, { keep }) => {
