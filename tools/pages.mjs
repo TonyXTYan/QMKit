@@ -5,8 +5,9 @@
 //     node tools/pages.mjs OUT FORWARD           and in FORWARD a page that sends old links, #hydrogen for one, to the new places
 //     node tools/pages.mjs OUT FORWARD FRONT     and the grid at FRONT/index.html instead, where OUT/index.html then leads as well,
 //                                              and at FRONT/embed/<name>/ each demo by itself, for a frame on another page
+//     node tools/pages.mjs OUT FORWARD FRONT WAS   and in WAS, where the demos were before, a page for each that goes on to the new one
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { STORY, defaults } from "../demos/kit/define.js";
@@ -250,11 +251,34 @@ export const forward = (to, at = to) => `<!DOCTYPE html>
 <title>QMKit labs have moved</title>
 <link rel="canonical" href="${to}">
 <script>
-${follow(`\nlocation.replace(names.includes(name) ? \`${at}\${name}/\` : "${to}" + location.hash);`)}
+${follow(`\nlocation.replace(names.includes(name) ? \`${at}\${name}/\` : "${to}" + location.search + location.hash);`)}
 </script>
 <noscript><meta http-equiv="refresh" content="0;url=${to}"></noscript>
 </head>
 <body><p>The labs are now <a href="${to}">in a grid</a>, each on its own page.</p></body>
+</html>
+`;
+
+/** What stays where a page of the site was before: it goes on to `to`, with the settings that the address has after ? and #. location.replace() leaves no entry in the history, so Back leads to
+ *  where the visitor came from. Its line about being kept offline names a file that is not there, on purpose: a worker of the site from before the move, which doesn't know of it, then leaves a
+ *  lab that somebody kept as it is, and doesn't put this page in its place. The worker since then moves it: tools/moved.js. */
+export const moved = (title, to) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safe(title)} · QMKit labs</title>
+<link rel="canonical" href="${to}">
+<link rel="icon" href="data:,">
+<meta name="offline" content="moved.js">
+<script>location.replace("${to}" + location.search + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0;url=${to}"></noscript>
+<style>:root { color-scheme: light dark; } body { max-width: 60ch; margin: 15vh auto; padding: 0 20px; font: 17px/1.5 system-ui; }</style>
+</head>
+<body>
+<h1>${safe(title)}</h1>
+<p>This page has <a href="${to}">a new address</a>.</p>
+</body>
 </html>
 `;
 
@@ -264,14 +288,14 @@ const way = (from, to) => {
   return path && `${path}/`;
 };
 
-export function write(out, old, front) {
+export function write(out, old, front, was) {
   const put = (file, text, folder = out) => {
     mkdirSync(dirname(join(folder, file)), { recursive: true });
     writeFileSync(join(folder, file), text);
   };
   const home = front ?? out;
   put("style.css", `${sheet(join(dirname(thumbs), "style.css"))}\n${shared()}`);
-  put("sw.js", worker(), home);
+  put("sw.js", worker() + (was ? readFileSync(new URL("moved.js", import.meta.url), "utf8") : ""), home);
   const embeds = front ? join(front, "embed") : null;
   if (front) {
     put("index.html", grid({ at: way(front, out), links: LINKS, xr: XR }), front);
@@ -299,11 +323,19 @@ export function write(out, old, front) {
     const its = around({ key: name, home: `../${way(out, home)}`, demosAt: "../", xr: front ? "../../xr/" : null, docs: front && `../${way(out, front)}docs/` });
     put(`${name}/index.html`, text.replace("<!-- the look -->", `${dressed}\n${fonts()}`).replace("<!-- the bar -->", () => its.bar).replace("<!-- below it -->", () => its.below));
   }
-  if (old) put("index.html", forward(way(old, home), way(old, out)), old);
+  for (const folder of [old, was]) if (folder) put("index.html", forward(way(folder, home), way(folder, out)), folder);
+  if (was) {
+    const on = (path, title) => put(`${path}/index.html`, moved(title, way(join(was, path), join(out, path))), was);
+    for (const { name, title } of [...demos, ...PAGES]) on(name, title);
+    for (const { name, title } of demos) on(`${name}/explained`, `${title}, explained`);
+    // The still pictures stay there too, for a front page from before that is open and asks for more of them as somebody scrolls, and for other sites.
+    mkdirSync(join(was, "thumbs"), { recursive: true });
+    for (const file of existsSync(thumbs) ? readdirSync(thumbs) : []) if (file.endsWith(".webp")) copyFileSync(join(thumbs, file), join(was, "thumbs", file));
+  }
   fresh(out, front ? [join(front, "index.html"), ...demos.map(({ name }) => join(embeds, name, "index.html"))] : []);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (!process.argv[2]) throw new Error("usage: node tools/pages.mjs OUT [FORWARD [FRONT]]");
-  write(...process.argv.slice(2, 5));
+  if (!process.argv[2]) throw new Error("usage: node tools/pages.mjs OUT [FORWARD [FRONT [WAS]]]");
+  write(...process.argv.slice(2, 6));
 }

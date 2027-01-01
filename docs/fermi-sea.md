@@ -1,10 +1,10 @@
 # The Fermi sea and Fermi mixtures
 
-`fermi` · [lab](https://tonyxtyan.github.io/QMKit/demo/fermi-sea/)
+`fermi` · [lab](https://tonyxtyan.github.io/QMKit/lab/fermi-sea/)
 
 Any number of bosons can share a state, and no two fermions can. At room temperature that hardly matters. Cold enough, bosons gather in the lowest state, and fermions fill the states from the bottom up, one each. What they fill is called the Fermi sea.
 
-[The lab](https://tonyxtyan.github.io/QMKit/demo/fermi-sea/) cools the two side by side. It has three views: a few atoms on the levels of a trap, two whole clouds, and two gases that push or pull each other. This page has the physics behind each, the atoms with their sources, and what is left out. The code is `fermi` in the library, and [`demos/parts/fillings.js`](../demos/parts/fillings.js), [`demos/parts/mixture.js`](../demos/parts/mixture.js) and [`demos/parts/isotopes.js`](../demos/parts/isotopes.js).
+[The lab](https://tonyxtyan.github.io/QMKit/lab/fermi-sea/) cools the two side by side. It has three views: a few atoms on the levels of a trap, two whole clouds, and two gases that push or pull each other. This page has the physics behind each, the atoms with their sources, and what is left out. The code is `fermi` in the library, and [`demos/parts/fillings.js`](../demos/parts/fillings.js), [`demos/parts/mixture.js`](../demos/parts/mixture.js) and [`demos/parts/isotopes.js`](../demos/parts/isotopes.js).
 
 An atom is a fermion if the number of its protons, neutrons and electrons is odd. It has as many electrons as protons, so the neutrons decide: helium-3 has one and is a fermion, helium-4 has two and is a boson.
 

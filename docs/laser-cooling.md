@@ -1,6 +1,6 @@
 # Laser cooling
 
-Six beams of light stop atoms that fly as fast as a car on a motorway, hold them in the middle of a vacuum chamber, and leave them less than a thousandth of a degree above absolute zero. This is a magneto-optical trap, and most experiments with cold atoms begin with one. In [the lab](https://tonyxtyan.github.io/QMKit/demo/cooling-arcade/) you have its three knobs and too little time. This page derives what the light does, and says how good the model is.
+Six beams of light stop atoms that fly as fast as a car on a motorway, hold them in the middle of a vacuum chamber, and leave them less than a thousandth of a degree above absolute zero. This is a magneto-optical trap, and most experiments with cold atoms begin with one. In [the lab](https://tonyxtyan.github.io/QMKit/lab/cooling-arcade/) you have its three knobs and too little time. This page derives what the light does, and says how good the model is.
 
 `cooling` · [the API](../spec/api.md#cooling)
 

@@ -21,7 +21,8 @@ export function page(deck, thumbs) {
     if (text.split(from).length !== 2) throw new Error(`the live film should have ${from} once: see examples/texcast/revolutions/README.md`);
     return text.replace(from, () => to);
   };
-  return swap(swap(deck, "<title>TeXCast deck</title>", HEAD), `&quot;${NAME}.mp4&quot;`, `&quot;${thumbs}/${NAME}.mp4&quot;`);
+  const now = deck.replaceAll("/QMKit/demo/", "/QMKit/lab/"); // the deck on assets-only may be from before the labs moved
+  return swap(swap(now, "<title>TeXCast deck</title>", HEAD), `&quot;${NAME}.mp4&quot;`, `&quot;${thumbs}/${NAME}.mp4&quot;`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

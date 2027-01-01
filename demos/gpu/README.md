@@ -1,6 +1,6 @@
 # What the graphics card is worth
 
-The page [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times six ways of taking the steps of a 2D wave on your own device, and says how far each is from the right answer. It ends in a report to copy and a file to save, and sends nothing. Without the site, make the WebAssembly, serve the repository at its root, and open `http://localhost:8000/demos/gpu/`:
+The page [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/lab/gpu/) times six ways of taking the steps of a 2D wave on your own device, and says how far each is from the right answer. It ends in a report to copy and a file to save, and sends nothing. Without the site, make the WebAssembly, serve the repository at its root, and open `http://localhost:8000/demos/gpu/`:
 
 ```sh
 tools/build_wasm.sh demos/gpu/wasm && python3 -m http.server

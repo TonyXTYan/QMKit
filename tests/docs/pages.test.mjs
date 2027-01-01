@@ -25,7 +25,7 @@ test("every file in docs/ and spec/ is a page, and so are the READMEs of Julia a
 });
 
 test("links inside the site lead to a page and a heading that exist, or to a demo that does", () => {
-  const known = new Set([...[...demos, ...PAGES].map((d) => `demo/${d.name}/`), ...demos.map((d) => `embed/${d.name}/`)]);
+  const known = new Set([...[...demos, ...PAGES].map((d) => `lab/${d.name}/`), ...demos.map((d) => `embed/${d.name}/`)]);
   for (const [slug, text] of html) {
     for (const [, href] of text.matchAll(/(?:href|src)="([^"]+)"/g)) {
       if (/^https:/.test(href)) continue;
@@ -124,7 +124,7 @@ test("a link between files of the repository leads to one that is there", () => 
 });
 
 test("each demo that has a module is linked from the page that explains it", () => {
-  const linked = new Set([...html.values()].flatMap((text) => [...text.matchAll(/demo\/([\w-]+)\//g)].map((m) => m[1])));
+  const linked = new Set([...html.values()].flatMap((text) => [...text.matchAll(/lab\/([\w-]+)\//g)].map((m) => m[1])));
   for (const name of ["path-integral", "eraser", "bell", "hong-ou-mandel", "ghost", "cat", "reference-frames", "bloch", "zeno", "bloch-oscillations",
     "hanbury-brown-twiss", "stern-gerlach", "squeezing", "condensate", "fermi-sea", "grover", "shor", "ion-gate", "teleportation", "hydrogen", "bragg", "superposed-bragg"]) assert.ok(linked.has(name), name);
 });
@@ -137,7 +137,7 @@ test("every demo's page links to a heading of these pages by its words, and says
     const page = all.find((p) => p.slug === slug.replace("/", ""));
     assert.ok(page, to);
     assert.equal(plain(page.headings.find((h) => (id ? h.id === id : h.depth === 1))?.html ?? ""), heading, to);
-    if (near) assert.ok(!page.body.includes(`demo/${name}/`), `${to} is about ${name}, so it is more than close`);
+    if (near) assert.ok(!page.body.includes(`lab/${name}/`), `${to} is about ${name}, so it is more than close`);
   }
 });
 

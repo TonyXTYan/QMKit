@@ -1,6 +1,6 @@
 # Quantum pool
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/pool/) a pool table is an ordinary one until you strike the cue ball. The strike has the uncertainty that Heisenberg demands, every ball on the table becomes a Gaussian wave, and after a hit the balls' places are linked, as those of entangled balls are. Then something settles where the balls are: the stop, your look, or a collapse that goes on all the time.
+In [the lab](https://tonyxtyan.github.io/QMKit/lab/pool/) a pool table is an ordinary one until you strike the cue ball. The strike has the uncertainty that Heisenberg demands, every ball on the table becomes a Gaussian wave, and after a hit the balls' places are linked, as those of entangled balls are. Then something settles where the balls are: the stop, your look, or a collapse that goes on all the time.
 
 It is a game with a short cut in it, not a solution of the Schrödinger equation for seven balls, which nobody can put on a grid. This page has the model, and the size of what it leaves out. The code is [`demos/parts/pool.js`](../demos/parts/pool.js) for the physics and [`demos/pool.js`](../demos/pool.js) for the game. All balls weigh 1, and a ball's radius is 1.2.
 
@@ -74,7 +74,7 @@ A real pool ball is about $10^{29}$ times too heavy for any of this, so $\hbar$ 
 
 In quantum mechanics two waves that hit each other end up entangled, since each recoils from the other. The state here is less than that: a sum of chances, $`\sum_k w_k\,\rho_k^{(1)}\otimes\rho_k^{(2)}\otimes\dots`$, with a state of its own for every ball in each branch. Such a mixture is called separable, and is not entangled.
 
-It keeps what entanglement does to the places of the balls, which is what pointing shows: if this ball is here, the others are there. Unsure ordinary balls have the same links between their places. To tell the two apart takes a second kind of measurement, as in the [Bell test](https://tonyxtyan.github.io/QMKit/demo/bell/) or in [the EPR argument](epr.md), and the phases between branches, which are not kept.
+It keeps what entanglement does to the places of the balls, which is what pointing shows: if this ball is here, the others are there. Unsure ordinary balls have the same links between their places. To tell the two apart takes a second kind of measurement, as in the [Bell test](https://tonyxtyan.github.io/QMKit/lab/bell/) or in [the EPR argument](epr.md), and the phases between branches, which are not kept.
 
 ## What is proved
 

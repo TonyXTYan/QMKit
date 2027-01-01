@@ -1,6 +1,6 @@
 # Three polarisers
 
-Two polarising filters at right angles stop all light. Put a third one between them, at 45°, and light comes through again. In [the lab](https://tonyxtyan.github.io/QMKit/demo/polarisers/) you turn each filter by hand, add wave plates, and switch between a bright beam and single photons.
+Two polarising filters at right angles stop all light. Put a third one between them, at 45°, and light comes through again. In [the lab](https://tonyxtyan.github.io/QMKit/lab/polarisers/) you turn each filter by hand, add wave plates, and switch between a bright beam and single photons.
 
 The experiment is often told as a proof of quantum mechanics. This page says what each of the two pictures explains, and how the lab works its numbers out. The code is [`demos/parts/polarisers.js`](../demos/parts/polarisers.js).
 
@@ -40,9 +40,9 @@ What this does and does not show:
 - **Filters are no sieves.** This much the experiment shows by itself, in either picture. If each photon came with its answers to all filters and no filter changed any, a third filter could never let through what two had stopped.
 - **It takes photons to explain a click.** A wave of an eighth of the power would be there every time, and an eighth as strong. A photon is there one time in eight.
 - **Clicks alone prove no photons.** A detector is made of atoms, and would click now and then in a classical wave as well. The proof is that one photon never clicks in two places. [Grangier, Roger and Aspect](https://doi.org/10.1209/0295-5075/1/4/004) showed that in 1986 with a half-silvered mirror and a detector behind each side.
-- **Three filters rule out no hidden answers in general.** They rule out answers that filters leave alone. A model in which each filter changes what a photon carries can give all these numbers. For answers fixed in advance to fail in any version that keeps to what is near, it takes two photons that share a state, as in the [Bell test](https://tonyxtyan.github.io/QMKit/demo/bell/).
+- **Three filters rule out no hidden answers in general.** They rule out answers that filters leave alone. A model in which each filter changes what a photon carries can give all these numbers. For answers fixed in advance to fail in any version that keeps to what is near, it takes two photons that share a state, as in the [Bell test](https://tonyxtyan.github.io/QMKit/lab/bell/).
 
-The same experiment with spins is in the lab [Stern–Gerlach](https://tonyxtyan.github.io/QMKit/demo/stern-gerlach/). There $\cos^2(\theta/2)$ stands in place of $\cos^2\theta$, because a spin ½ is turned over by 180° and a polarisation by 90°. What happens when a state is asked over and over in small steps is the subject of [Watched atoms](atoms.md#watched-atoms).
+The same experiment with spins is in the lab [Stern–Gerlach](https://tonyxtyan.github.io/QMKit/lab/stern-gerlach/). There $\cos^2(\theta/2)$ stands in place of $\cos^2\theta$, because a spin ½ is turned over by 180° and a polarisation by 90°. What happens when a state is asked over and over in small steps is the subject of [Watched atoms](atoms.md#watched-atoms).
 
 ## Four numbers for any light
 

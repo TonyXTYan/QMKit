@@ -13,7 +13,7 @@ import { extname, join, resolve } from "node:path";
 import { demos } from "../demos/all.js";
 import { reach } from "../tools/pages/reach.mjs";
 
-const AT = "/QMKit/", LAB = (name) => `demo/${name}/`;
+const AT = "/QMKit/", LAB = (name) => `lab/${name}/`;
 /** One lab that a stroke over its middle changes, one that plays by itself, and one with numbers of its own units in its picture: for what the page does on every lab. */
 const [HAND, PLAYS, KEEPS] = ["bloch", "bloch", "hofstadter"];
 
@@ -24,20 +24,28 @@ const playwright = createRequire(join(resolve(process.env.PLAYWRIGHT_AT ?? "."),
 const names = demos.map(({ name }) => name).filter((name) => !some.length || some.includes(name));
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".woff2": "font/woff2", ".txt": "text/plain", ".md": "text/markdown" };
-const server = createServer((ask, answer) => {
-  const path = decodeURIComponent(new URL(ask.url, "http://x").pathname);
-  let file = path.startsWith(AT) && !path.includes("..") ? join(site, path.slice(AT.length)) : "";
-  if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
-  if (!file || !existsSync(file)) return answer.writeHead(path === "/favicon.ico" ? 204 : 404).end();
-  const all = readFileSync(file);
-  const head = { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "accept-ranges": "bytes" };
-  const part = /^bytes=(\d+)-(\d*)$/.exec(ask.headers.range ?? ""); // WebKit asks for films in parts
-  if (!part) return answer.writeHead(200, { ...head, "content-length": all.length }).end(all);
-  const [from, to] = [+part[1], part[2] ? Math.min(+part[2], all.length - 1) : all.length - 1];
-  answer.writeHead(206, { ...head, "content-range": `bytes ${from}-${to}/${all.length}`, "content-length": to - from + 1 }).end(all.subarray(from, to + 1));
-});
-await new Promise((done) => server.listen(0, "127.0.0.1", done));
-const base = `http://127.0.0.1:${server.address().port}${AT}`;
+/** Serves the site. `as(path)` may send another file for an address, or none for a computer that doesn't answer, and may change the words in it. */
+const serve = async (as = (path) => ({ path })) => {
+  const server = createServer((ask, answer) => {
+    const it = as(decodeURIComponent(new URL(ask.url, "http://x").pathname));
+    if (!it) return ask.socket.destroy();
+    const { path, whole, change } = it;
+    let file = path.startsWith(AT) && !path.includes("..") ? join(site, path.slice(AT.length)) : "";
+    if (whole) return answer.writeHead(200, { "content-type": TYPES[extname(path)] }).end(whole);
+    if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+    if (!file || !existsSync(file)) return answer.writeHead(path === "/favicon.ico" ? 204 : 404).end();
+    let all = readFileSync(file);
+    if (change && /^\.(?:html|js|mjs|css)$/.test(extname(file))) all = Buffer.from(change(all.toString()));
+    const head = { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "accept-ranges": "bytes" };
+    const part = /^bytes=(\d+)-(\d*)$/.exec(ask.headers.range ?? ""); // WebKit asks for films in parts
+    if (!part) return answer.writeHead(200, { ...head, "content-length": all.length }).end(all);
+    const [from, to] = [+part[1], part[2] ? Math.min(+part[2], all.length - 1) : all.length - 1];
+    answer.writeHead(206, { ...head, "content-range": `bytes ${from}-${to}/${all.length}`, "content-length": to - from + 1 }).end(all.subarray(from, to + 1));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return { server, base: `http://127.0.0.1:${server.address().port}${AT}` };
+};
+const { server, base } = await serve();
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 /** Waits until something is so, and fails with these words if it never is. */
@@ -58,6 +66,62 @@ const colours = async (page, shot) => page.evaluate(async (url) => {
 }, `data:image/png;base64,${shot.toString("base64")}`);
 
 const trouble = [];
+/** The labs were at demo/<name>/ until January 2027. Somebody kept one there for a time without a network, and comes back once the site has moved: the lab, the front page and the old
+ *  address all open again, with the network and then without. The site from before is this one with the old addresses, other marks and the worker that it had. */
+async function moved(browser, { lowest, drawn, say }) {
+  const from = Date.now(), old = `demo/${HAND}/`, now = LAB(HAND);
+  const before = (text) => text.replace(/\blab\//g, "demo/").replace(/([?&]v=)([0-9a-f]{10})\b/g, (_, v, mark) => v + [...mark].reverse().join(""));
+  let time = "before"; // then "since", and "away" for no network
+  const { server: its, base: home } = await serve((path) => {
+    if (time === "away") return null;
+    if (time === "since") return { path };
+    if (path === `${AT}sw.js`) return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };
+    return { path: path.replace(`${AT}demo/`, `${AT}lab/`), change: before };
+  });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: "dark" }), page = await context.newPage(), wrong = [], been = [];
+  page.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
+  page.on("framenavigated", (frame) => been.push(frame.url().replace(home, "")));
+  const kept = () => page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => url)))).flat()).then((all) => all.map((url) => url.replace(home, "")));
+  const at = () => page.url().replace(home, "").replace(/[?#].*$/, "");
+  const go = async (path) => { been.length = 0; await page.goto(home + path, { waitUntil: "load" }); };
+  const keeps = (is, words) => until(async () => is(await kept().catch(() => [])), async () => `${words}: ${(await kept()).join(" ")}`, 45000);
+  const front = async () => {
+    await go("");
+    await page.locator("#labs .card").first().waitFor();
+    assert.ok(await page.evaluate(() => [...document.styleSheets].some(({ href }) => href?.startsWith(location.origin))), "the front page has its style");
+  };
+  try {
+    await page.addInitScript(lowest);
+    await go(old);
+    await drawn(page);
+    await keeps((all) => all.includes(old), "the lab is kept at its old address");
+    await front();
+    await keeps((all) => all.includes(""), "and the front page with it");
+    assert.ok((await kept()).every((url) => !/^lab\//.test(url)), "nothing is at the new address yet");
+
+    time = "since";
+    await go(`${old}?from=before`);
+    await until(() => at() === now, () => `the old address goes on to the new one: ${been.join(" ")}`);
+    assert.ok(been.includes(`${now}?from=before`), `with its settings: ${been.join(" ")}`);
+    await drawn(page);
+    await keeps((all) => all.includes(now), "the lab is kept at its new address");
+    await go(now); // the new worker has the page from here on
+    await keeps((all) => all.includes(now) && !all.some((url) => url.startsWith("demo/")), "and nothing is left at the old one");
+
+    time = "away";
+    await go(now);
+    await drawn(page);
+    await go(old);
+    await until(() => at() === now, () => `without a network the old address goes on too: ${been.join(" ")}`);
+    await drawn(page);
+    await front();
+  } catch (e) { wrong.push(e.message); }
+  await page.screenshot({ path: join(shots, "moved-desktop.png") }).catch(() => {});
+  say(`${wrong.length ? "✗" : "✓"} moved, ${((Date.now() - from) / 1000).toFixed(1)} s${wrong.map((w) => `\n      ${w}`).join("")}`);
+  trouble.push(...wrong);
+  await context.close();
+  its.close();
+}
 const SCREENS = [["chromium", "desktop", { viewport: { width: 1280, height: 860 } }], ["webkit", "phone", { ...playwright.devices["iPhone 13"], defaultBrowserType: undefined }]];
 await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
   const browser = await playwright[engine].launch(), lines = [];
@@ -186,6 +250,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     await until(() => tag.isVisible(), "the picture says that it keeps its own units");
     assert.match(await tag.innerText(), /natural units/);
   });
+  if (engine === "chromium") await moved(browser, { lowest, drawn, say });
   await browser.close();
 }));
 server.close();

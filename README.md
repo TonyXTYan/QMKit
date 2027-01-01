@@ -75,7 +75,7 @@ qm.scatter.barrier({ V0: 6, a: 0.5 }).T(4.5);     // 0.4393
 ## Labs
 
 The front page of the site is a grid with a moving thumbnail for every lab, and each has a page of its own. The grid has a part for each `kind`: educational,
-games and sandboxes, research, and utilities. Labs were called demos at first, and the code, the files and the addresses still say `demo`. To build it and look at it (Node 20.19 or later):
+games and sandboxes, research, and utilities. Labs were called demos at first, and the code and the files still say `demo`. To build it and look at it (Node 20.19 or later):
 
 ```sh
 tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site

@@ -1,7 +1,7 @@
 # Using and writing labs
 
 This page is for those who write code with the labs, or new ones. To put one in a page or on a slide, start with [In your own page or slides](embed.md).
-In code, file names and addresses a lab is called a `demo`, its first name, because other pages and slides use those.
+In code and file names a lab is called a `demo`, its first name, because other pages and slides use those.
 
 A lab is one file in `demos/`. It holds three things that can be used apart:
 
@@ -351,7 +351,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 
 | Part | |
 |---|---|
-| `name`, `title` | `name` is its address, `demo/<name>/`, and its TeXCast component, so it stays once it is public. `tab` is a shorter title, for places with little room |
+| `name`, `title` | `name` is its address, `lab/<name>/`, and its TeXCast component, so it stays once it is public. `tab` is a shorter title, for places with little room |
 | `line` | what it shows, in one sentence of at most 90 letters, for its card |
 | `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"`, `"research"` or `"utilities"`. A part shows once it has a lab. `KINDS` in `kit/define.js` has their headings |
 | `model` | for a lab of the kind `"research"`: which model it solves and what that leaves out, in a sentence or two, for its card and its page. Such a lab is on a question from the research literature that has no ready formula, in real units, and among its `notes` are "Checks" and "Where it stops being right" |
@@ -369,7 +369,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 | `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |
 | `readings(frame, params)` | the same as numbers, for other code |
 | `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
-| `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs, with `"page/#heading"` in the documentation as a third where that says more. The notes are on the page that explains the lab, `demo/<name>/explained/`, which is made of what the lab declares: each goes to the physics, the method or the limits by its title, as `tools/pages/explained.mjs` says |
+| `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs, with `"page/#heading"` in the documentation as a third where that says more. The notes are on the page that explains the lab, `lab/<name>/explained/`, which is made of what the lab declares: each goes to the physics, the method or the limits by its title, as `tools/pages/explained.mjs` says |
 | `leavesOut` | what the lab leaves out, in two or three sentences, for the same page. Only a lab with a note on that, such as "Where it stops", needs none |
 | `units` | the units that its numbers can be shown in: one of those in `demos/parts/units.js`, such as `ANY` for a lab with $\hbar = m = 1$, `LATTICE` or `TRAP`, or as `demos/kit/units.js` explains. Each `range` that has a unit then says `of` which quantity it is, `"length"`, `"time"`, `"energy"` or another that its units have, `clock.real` too, and `tell(frame, params, say)` writes a figure as `say(value, "length", digits)`, or as `say(value, "length", text)` with a text for the lab's own units. A slider that moves something else, such as half of a distance, has `is(value, params)` for what it comes to. The `text` of a `range` stays the one in the lab's own units |
 | `calculation` | `[[words, settings, says], …]` for a lab whose exactness is a matter of work: a row of buttons, each of which stands for a few of its advanced settings. `says` is a sentence on what that costs and how far off it is, or a function of `view.using` for one that the device decides. `demos/parts/slits.js` and `demos/tunnelling.js` have it |
@@ -550,7 +550,7 @@ front of the pages' style sheets.
 
 ## Light that is brighter than white
 
-Many screens can show more light than the white of a page. On those the beams in [the laser lab](https://tonyxtyan.github.io/QMKit/demo/laser/) are brighter than that, on a dark page, and the menu behind the circle has a row HDR to switch it off. Where there is no such light the row says why. Words and controls never are brighter. [The benchmark page](https://tonyxtyan.github.io/QMKit/demo/gpu/#of-light) has a strip from black to eight times white, to see how far a screen goes.
+Many screens can show more light than the white of a page. On those the beams in [the laser lab](https://tonyxtyan.github.io/QMKit/lab/laser/) are brighter than that, on a dark page, and the menu behind the circle has a row HDR to switch it off. Where there is no such light the row says why. Words and controls never are brighter. [The benchmark page](https://tonyxtyan.github.io/QMKit/lab/gpu/#of-light) has a strip from black to eight times white, to see how far a screen goes.
 
 A 2D canvas ends at white. So `demos/kit/glow.js` puts a second canvas over the picture, on WebGPU, which shows the finished picture once more where something glows, up to about four and a half times as bright. A lab asks for it with `glow: true` in
 its picture, and draws what glows a second time on `state.glow`, a 2D context of its own. How opaque that is says how much brighter the picture gets there. For `canvas(glowing, { glow: true })`:

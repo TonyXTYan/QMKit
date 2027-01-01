@@ -1,6 +1,6 @@
 # The EPR argument of 1935
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/epr/) pairs of particles fly apart. You measure the position or the momentum of one, and the same quantity of the other can become more predictable when the pair is correlated, although nobody has touched it. This is what [Einstein, Podolsky and Rosen](https://doi.org/10.1103/PhysRev.47.777) wrote about in Physical Review 47, 777 (1935), with position and momentum. The version with two spins, which the [Bell test](https://tonyxtyan.github.io/QMKit/demo/bell/) uses, came from David Bohm in 1951.
+In [the lab](https://tonyxtyan.github.io/QMKit/lab/epr/) pairs of particles fly apart. You measure the position or the momentum of one, and the same quantity of the other can become more predictable when the pair is correlated, although nobody has touched it. This is what [Einstein, Podolsky and Rosen](https://doi.org/10.1103/PhysRev.47.777) wrote about in Physical Review 47, 777 (1935), with position and momentum. The version with two spins, which the [Bell test](https://tonyxtyan.github.io/QMKit/lab/bell/) uses, came from David Bohm in 1951.
 
 This page has their argument, the pairs that the lab puts in place of theirs, and what has been said against it. The code is [`demos/parts/epr.js`](../demos/parts/epr.js). $\hbar$ is 1, and lengths are in any unit.
 

@@ -1,6 +1,6 @@
 # Hofstadter butterfly
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/hofstadter/) a particle hops on a square lattice in a magnetic field. The energies that it can have, drawn against the field, are the Hofstadter butterfly. Between them are gaps, and each gap says which way a wave runs along the edge of the lattice. This page derives what the lab computes. $\hbar = J = a = 1$, so energies are in $J$, times in $\hbar/J$ and lengths in sites.
+In [the lab](https://tonyxtyan.github.io/QMKit/lab/hofstadter/) a particle hops on a square lattice in a magnetic field. The energies that it can have, drawn against the field, are the Hofstadter butterfly. Between them are gaps, and each gap says which way a wave runs along the edge of the lattice. This page derives what the lab computes. $\hbar = J = a = 1$, so energies are in $J$, times in $\hbar/J$ and lengths in sites.
 
 The numbers come from [`demos/parts/harper.js`](../demos/parts/harper.js), and the wave from [`demos/hofstadter.js`](../demos/hofstadter.js). Neither uses the library.
 

@@ -1,6 +1,6 @@
 # Quantum mechanics or collapse
 
-[Quantum mechanics or collapse](https://tonyxtyan.github.io/QMKit/demo/collapse/) sends the same particles through one interferometer twice: once as quantum mechanics has it, and once with
+[Quantum mechanics or collapse](https://tonyxtyan.github.io/QMKit/lab/collapse/) sends the same particles through one interferometer twice: once as quantum mechanics has it, and once with
 continuous spontaneous localisation, CSL, the best known theory in which quantum mechanics breaks down for heavy things. Beside it is a map of the theory's two numbers, with experimental limits and, for finite-cutoff X-rays, an illustrative sensitivity estimate.
 This page has the formulas, where each limit comes from, and how they were checked. The code is `demos/parts/collapse.js`.
 

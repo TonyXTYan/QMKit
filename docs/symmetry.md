@@ -1,6 +1,6 @@
 # Symmetry, taken apart
 
-This page derives what the [Symmetry lab](https://tonyxtyan.github.io/QMKit/demo/symmetry/) shows: what has to be added to an equation so that things can be turned at each place by itself. That a turn of
+This page derives what the [Symmetry lab](https://tonyxtyan.github.io/QMKit/lab/symmetry/) shows: what has to be added to an equation so that things can be turned at each place by itself. That a turn of
 everything alike keeps something is in [Noether's theorem, taken apart](noether.md).
 
 ## A point of view that moves

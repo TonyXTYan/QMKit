@@ -19,7 +19,7 @@ export const SHOWS = {
   separation: { 2: [1, 3.9] }, wavelength: { 2: [1.5, 3.9] }, levels: { 3: [6.3, 7.8] }, clock: { 3: [6.1, 7.8] }, looks: { 4: [10.2, 11] }, pairs: { 5: [12.4, 15] },
   turned: { 5: [12.4, 15] }, quanta: { 6: [15.9, 18.2] }, mass: { 6: [15.6, 18.2] }, twist: { 7: [19.7, 20.9] }, quality: { 8: [25.2, 27.4] }, line: { 8: [25.6, 27.4] },
 };
-const SITE = "https://tonyxtyan.github.io/QMKit/demo/";
+const SITE = "https://tonyxtyan.github.io/QMKit/lab/";
 /**
  * Whether people look at the deck, and need its buttons, or TeXCast films it. `bar` is TeXCast.bar, which stills and a PDF do without. `opened` is the address the page was opened at:
  * TeXCast films a deck at ?controls=none. A page of a site is for people, whatever it says. What does not count is bar.list: a browser keeps someone's choice of TeXCast's own buttons

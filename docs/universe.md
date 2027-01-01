@@ -1,6 +1,6 @@
 # Build your own universe
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/universe/) you choose which forces there are and which particles feel them. That is all it takes to write down a quantum field theory. The lab says at once whether the theory holds together, how its forces change with energy, and what its Lagrangian is. It also has [dark matter](#dark-matter) and [several theories of gravity](#gravity) to put in, [a chart of all symmetry groups](#all-symmetry-groups), [a film of matter as it clumps](#how-matter-clumps), with dark matter and without, and [a galaxy that turns](galaxy.md) as measured beside one that turns as a theory says.
+In [the lab](https://tonyxtyan.github.io/QMKit/lab/universe/) you choose which forces there are and which particles feel them. That is all it takes to write down a quantum field theory. The lab says at once whether the theory holds together, how its forces change with energy, and what its Lagrangian is. It also has [dark matter](#dark-matter) and [several theories of gravity](#gravity) to put in, [a chart of all symmetry groups](#all-symmetry-groups), [a film of matter as it clumps](#how-matter-clumps), with dark matter and without, and [a galaxy that turns](galaxy.md) as measured beside one that turns as a theory says.
 
 It starts with our own universe. The physics comes from [`js/gauge.js`](../js/gauge.js), and [its guide](gauge.md) has the formulas and what they were checked against. This page is about the lab.
 

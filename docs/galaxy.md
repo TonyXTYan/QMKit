@@ -1,6 +1,6 @@
 # How a galaxy turns
 
-In [the universe lab](https://tonyxtyan.github.io/QMKit/demo/universe/), the picture "Galaxy" shows one galaxy twice. On the left its stars go round as fast as was measured. On the right the same stars go as fast as the gravity and the dark matter that you choose would have them, and rings show where the marked ones really are. The chart below has both speeds against the distance from the middle.
+In [the universe lab](https://tonyxtyan.github.io/QMKit/lab/universe/), the picture "Galaxy" shows one galaxy twice. On the left its stars go round as fast as was measured. On the right the same stars go as fast as the gravity and the dark matter that you choose would have them, and rings show where the marked ones really are. The chart below has both speeds against the distance from the middle.
 
 This page says what is put in, what comes out, and where each idea stands. The formulas are in [`demos/parts/galaxy.js`](../demos/parts/galaxy.js), which works by itself, without the lab. For slides, [a frame with the galaxy alone](https://tonyxtyan.github.io/QMKit/embed/universe/?show=galaxy) takes [any of its settings](settings.md) in the address.
 

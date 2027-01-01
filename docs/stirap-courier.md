@@ -1,6 +1,6 @@
 # Quantum Courier: a game of STIRAP
 
-[Quantum Courier](https://tonyxtyan.github.io/QMKit/demo/stirap-courier/) is a lab, and `js/stirap.js` the module under it. The game solves the
+[Quantum Courier](https://tonyxtyan.github.io/QMKit/lab/stirap-courier/) is a lab, and `js/stirap.js` the module under it. The game solves the
 equation below and is not an animation of it.
 `stirap.evolve()` integrates a three-level Lambda system with real
 Gaussian pump and Stokes couplings. Use it without the UI:

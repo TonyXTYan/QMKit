@@ -1,8 +1,8 @@
 # Photon pairs from a crystal
 
-In [the lab](https://tonyxtyan.github.io/QMKit/demo/spdc/) a laser runs through a crystal, and now and then one of its photons becomes two. This is spontaneous parametric down-conversion, seen as pairs first by [Burnham and Weinberg](https://doi.org/10.1103/PhysRevLett.25.84) in 1970. Turn, heat or pole the crystal, and see where the pairs go, which colours they have, and what the two share.
+In [the lab](https://tonyxtyan.github.io/QMKit/lab/spdc/) a laser runs through a crystal, and now and then one of its photons becomes two. This is spontaneous parametric down-conversion, seen as pairs first by [Burnham and Weinberg](https://doi.org/10.1103/PhysRevLett.25.84) in 1970. Turn, heat or pole the crystal, and see where the pairs go, which colours they have, and what the two share.
 
-[Hong, Ou and Mandel's dip](https://tonyxtyan.github.io/QMKit/demo/hong-ou-mandel/), the [quantum eraser](https://tonyxtyan.github.io/QMKit/demo/eraser/), [ghost imaging](https://tonyxtyan.github.io/QMKit/demo/ghost/) and the [Bell test](https://tonyxtyan.github.io/QMKit/demo/bell/) take such pairs as given. Here is where they come from.
+[Hong, Ou and Mandel's dip](https://tonyxtyan.github.io/QMKit/lab/hong-ou-mandel/), the [quantum eraser](https://tonyxtyan.github.io/QMKit/lab/eraser/), [ghost imaging](https://tonyxtyan.github.io/QMKit/lab/ghost/) and the [Bell test](https://tonyxtyan.github.io/QMKit/lab/bell/) take such pairs as given. Here is where they come from.
 
 The physics is a module of its own, [`js/crystals.js`](../js/crystals.js). It works in Node or on a page and needs nothing else. Lengths are in µm, times in fs, angular frequencies in rad/fs and temperatures in °C:
 

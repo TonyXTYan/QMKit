@@ -1,6 +1,6 @@
 # Quantum measurement
 
-[The lab](https://tonyxtyan.github.io/QMKit/demo/quantum-measurement/) reads a double well of atoms with light. A pulse meets the atoms and the two are entangled. Then a detector reads the light, and the atoms jump. This page derives what the plots show. The code is [`demos/parts/meter.js`](../demos/parts/meter.js) for one pulse, [`demos/parts/meter-run.js`](../demos/parts/meter-run.js) for many, and [`demos/parts/two-mode.js`](../demos/parts/two-mode.js) for atoms that move by themselves. For a measurement with a loop that steers, see [Measurement and feedback](feedback.md).
+[The lab](https://tonyxtyan.github.io/QMKit/lab/quantum-measurement/) reads a double well of atoms with light. A pulse meets the atoms and the two are entangled. Then a detector reads the light, and the atoms jump. This page derives what the plots show. The code is [`demos/parts/meter.js`](../demos/parts/meter.js) for one pulse, [`demos/parts/meter-run.js`](../demos/parts/meter-run.js) for many, and [`demos/parts/two-mode.js`](../demos/parts/two-mode.js) for atoms that move by themselves. For a measurement with a loop that steers, see [Measurement and feedback](feedback.md).
 
 The setting is the one in which [Zhu, Mehdi, Hope and Haine](https://arxiv.org/abs/2408.17092) (Physical Review A 111, 013104, 2025) cool atoms by feedback. Here nothing acts on what is read. The atoms can be left as they are between pulses, or tunnel and repel each other as they do in the paper.
 
