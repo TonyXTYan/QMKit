@@ -253,6 +253,7 @@ export default define({
       rows: [["Balls are apart by", say(f.step, "length", `${f.step.toFixed(2)} fm`)], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : fm(HBARC / f.mass, 3)]],
     };
   },
+  leavesOut: "Every meeting of particles: the field is free, so nothing is scattered and nothing is made. It has no spin and lives on a line or a sheet and not in space.",
   notes: [
     ["The field", "A real field φ without interactions: $\\partial^2\\varphi/\\partial t^2 = c^2\\nabla^2\\varphi - (mc^2/\\hbar)^2\\varphi$. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at $\\omega^2 = c^2k^2 + (mc^2/\\hbar)^2$, which times $\\hbar^2$ is Einstein's $E^2 = p^2c^2 + m^2c^4$."],
     ["Why no mass means $c$", "A packet travels at the slope of ω against $k$, $v = c^2k/\\omega = pc^2/E$. With a mass that is always less than $c$. Without one ω is $ck$, a straight line, so the slope is $c$ for every wave. That is also why the packet keeps its shape. With a mass long waves are slower than short ones, and it spreads."],

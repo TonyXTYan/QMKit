@@ -361,6 +361,7 @@ export default define({
       ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
     ],
   }),
+  leavesOut: "The atom stays put and has two levels, and the box holds one colour of light. The surroundings are cold: light leaks out and none comes in. The part of the coupling that turns the opposite way is dropped, as above.",
   notes: [
     ["The model", "$H = \\hbar g(a^{\\dagger}\\sigma_- + a\\sigma_+) - \\hbar\\Delta\\sigma_+\\sigma_-$, seen in the frame that turns with the light, with Δ the light's frequency less the atom's. It leaves out what turns the opposite way, so $g$ has to be small against both frequencies. An excited atom with $n$ photons then swings with one at rest and $n + 1$ photons at the rate $\\sqrt{4g^2(n+1) + \\Delta^2}$. Time is counted in $1/g$."],
     ["Each by itself", "Each map belongs to one of the two alone, with the other summed over: ρ of the atom is $\\mathrm{Tr} \\rho$ over the light, and the other way round. Neither map shows what the two share. With nothing lost and a pure start, that is what makes both of them blur by the same amount, and the entropy of either one counts it."],

@@ -14,13 +14,15 @@ import vm from "node:vm";
 import { gzipSync } from "node:zlib";
 import { $, all, clock, frames, heard, observers, parse, run, settle } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
-import { KINDS, choice, define } from "../../demos/kit/define.js";
+import { KINDS, choice, define, defaults } from "../../demos/kit/define.js";
 import { knows } from "../../demos/kit/known.js";
 import { serve } from "../../demos/kit/worker.js";
 import { open as byName } from "../../demos/open.js";
 import { ahead } from "../../tools/ahead.mjs";
 import { COURSES } from "../../tools/courses.mjs";
-import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, reading, recorded } from "../../tools/pages.mjs";
+import { explanation, embed, forward, grid, lineOf, LINKS, XR, page, PAGES, reading, recorded } from "../../tools/pages.mjs";
+import { bounded, settings } from "../../tools/pages/explained.mjs";
+import { html as written } from "../../demos/kit/tex.js";
 import { proofs } from "../../tools/proofs.mjs";
 import { version } from "../../tools/pages/dates.mjs";
 import { about, known } from "../../tools/pages/parts.mjs";
@@ -82,7 +84,7 @@ test("every demo's page runs its own demo and no other, with its title, notes an
     assert.equal(document.querySelector("title").textContent, `${demo.title} · QMKit labs`);
     assert.deepEqual(section(demo.name).querySelectorAll("h1").map((e) => e.textContent), [demo.title]);
     assert.equal(all().filter((e) => e.tag === "h1").length, 1);
-    assert.equal(document.querySelectorAll(".columns h3").length, demo.notes.length);
+    assert.ok([".labbar a", ".read-more a"].every((its) => document.querySelectorAll(its).some((e) => e.attributes.href === "explained/")), "what explains it is a page of its own");
     const skip = document.querySelector(".skip");
     assert.ok($(skip.attributes.href.slice(1)).querySelectorAll(".demo").length === 1 && skip === document.querySelectorAll("a")[0], "the first key press can pass the links to the other demos");
     assert.deepEqual(document.querySelectorAll(".labbar a").filter((e) => !/\bread\b/.test(e.attributes.class)).map((e) => e.attributes.href), ["../"], "one way back, to all labs");
@@ -590,7 +592,7 @@ test("a research lab names its model, and says what checks it and where it stops
   assert.deepEqual(research.map((d) => d.name), ["quantum-fluid", "scars"]);
   for (const demo of research) {
     for (const title of ["Checks", "Where it stops being right"]) assert.ok(demo.notes.some(([it]) => it === title), `${demo.name}: ${title}`);
-    assert.ok(page(demo).includes(`<a href="../#research">research labs</a>. ${demo.model}</p>`));
+    assert.ok(explanation(demo).includes(`<p>${written(demo.model)}</p>`));
   }
   assert.deepEqual([...grid().matchAll(/<p class="model">/g)].length, research.length);
   assert.throws(() => bare({ kind: "research" }), /`model`/);
@@ -603,11 +605,11 @@ test("where the site has its documentation, every lab's page leads to its part o
     const [, more] = /<section class="read-more"(.*?)<\/section>/s.exec(html);
     const links = [...more.matchAll(/href="(.*?)"/g)].map((m) => m[1]);
     const { to, near } = guideOf(demo.name);
-    assert.equal(links[0], `../../docs/${to}`);
+    assert.deepEqual(links.slice(0, 2), ["explained/", `../../docs/${to}`]);
     assert.ok(links.includes(`../../docs/settings/#${demo.name}`));
     assert.equal(/is the closest part/.test(more), near);
-    assert.ok(html.includes(`<a class="read" href="../../docs/${to}"`), "the bar has it too");
-    assert.doesNotMatch(page(demo), /<dt>(Documentation|Use it)<\/dt>|class="read" /, "and without documentation there is no link to it");
+    assert.ok(html.includes('<a class="read" href="explained/"') && explanation(demo, "../../", "../../../docs/").includes(`<a class="read" href="../../../docs/${to}"`), "the bar leads to what explains it, and from there to the documentation");
+    assert.doesNotMatch(page(demo) + explanation(demo), /<dt>(Documentation|Use it)<\/dt>|class="read" href="[^"]*docs/, "and without documentation there is no link to it");
   }
 });
 
@@ -620,6 +622,19 @@ test("what Lean has proved about a lab is linked from its page, at a theorem tha
     const html = page(demo, "../", "../../docs/");
     assert.doesNotMatch(/<div class="head labbar">.*?<\/div>/s.exec(html)[0], /\bLean\b/, "it is told once, under the lab");
     assert.equal(html.includes('<dt>Supported by Lean</dt>') && html.includes('href="../../docs/proofs/"'), lean.length > 0, demo.name);
+  }
+});
+
+test("every lab has a page that explains it, with each of its notes once, what it leaves out and every setting", () => {
+  for (const demo of demos) {
+    assert.ok(bounded(demo), `${demo.name}: give it \`leavesOut\`, or a note on where it stops`);
+    const made = explanation(demo, "../../", "../../../docs/"), main = /<main[^]*<\/main>/.exec(made)[0];
+    assert.equal(made.split("<h1").length, 2);
+    const heads = [...main.matchAll(/<h3>(.*?)<\/h3>/g)].map(([, it]) => it).filter((it) => it !== "Under Advanced");
+    assert.deepEqual([...heads].sort(), demo.notes.map(([title]) => written(title)).sort(), demo.name);
+    assert.equal(main.split("<dt>").length - 1, settings(demo, defaults(demo)).length + [.../<section class="read-more"[^]*/.exec(main)[0].matchAll(/<dt>/g)].length, demo.name);
+    assert.doesNotMatch(main.replace(/<[^>]+>/g, " "), /undefined|NaN|\[object|\$|Symbol\(/, demo.name);
+    assert.ok(main.includes('<a class="go" href="../">') && !/<script type="module"/.test(made), "it runs nothing and leads back");
   }
 });
 
@@ -823,7 +838,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
   try {
     execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + demos.length + XR.scenes.length + 4); // each demo has a page for a frame too; the grid, the old address, the root and the live film
+    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + 2 * demos.length + XR.scenes.length + 4); // each demo has a page that explains it and one for a frame too; the grid, the old address, the root and the live film
     assert.ok(files.includes("docs/index.html"), "the documentation, which tests/docs looks into");
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {

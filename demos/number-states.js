@@ -492,6 +492,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "Warm surroundings, which would put photons in as well as let them out. Every atom takes the same time through the box, and only two of its levels count.",
   notes: [
     ["Try this", "Take Guess the number and see how few atoms you need: with sixteen numbers all alike, four are enough if you choose well. First ask for every 2nd number, which tells even from odd. Then take a photon out of lamp light, out of laser light and out of an exact number, and compare what is left."],
     ["How an atom asks", "The atom is in two states at once while it crosses the box, and each photon in there shifts the phase between the two by $\\varphi = 2\\pi/k$, without being absorbed. What comes out is yes with the chance $\\cos^2(\\varphi(n - n_0)/2)$: the comb, with a tooth at every $k$-th number from n₀. Laboratories choose $k$ by the time that an atom takes, and n₀ by the phase of a microwave pulse. Two numbers that lie $k$ apart look the same to such an atom, so 16 is enough for up to 15 photons, and lamp light with its long tail takes 32 or, among the best questions, more."],

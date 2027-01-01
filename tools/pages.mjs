@@ -1,7 +1,7 @@
 // Writes the pages of the demos' site from demos/all.js: the grid at OUT/index.html and a page for each demo at OUT/<name>/index.html.
 // No demo is named here, so a new one needs no change. tools/build_gallery.sh runs it after copying the scripts.
 //
-//     node tools/pages.mjs OUT                   the pages
+//     node tools/pages.mjs OUT                   the pages, and at OUT/<name>/explained/ one that explains each demo
 //     node tools/pages.mjs OUT FORWARD           and in FORWARD a page that sends old links, #hydrogen for one, to the new places
 //     node tools/pages.mjs OUT FORWARD FRONT     and the grid at FRONT/index.html instead, where OUT/index.html then leads as well,
 //                                              and at FRONT/embed/<name>/ each demo by itself, for a frame on another page
@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { STORY } from "../demos/kit/define.js";
+import { STORY, defaults } from "../demos/kit/define.js";
 import { demos } from "../demos/all.js";
 import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
@@ -23,6 +23,7 @@ import { guideOf } from "./guides.mjs";
 import { asked, button, circle, dressed, fonts, sheet } from "./look.mjs";
 import { media } from "./media.mjs";
 import { changes, version } from "./pages/dates.mjs";
+import { explained, explainedBar } from "./pages/explained.mjs";
 import { abstract, bar, barScript, checks, cited, css as shared, dress, finder, foot, intro, introScript, list, listScript, offline, proved, readMore, related, worker } from "./pages/parts.mjs";
 import { proofs } from "./proofs.mjs";
 
@@ -75,19 +76,13 @@ export const reading = (demo, docs) => {
 export const page = (demo, home = "../", docs = "") => `${head({ title: `${demo.title} · QMKit labs`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
 <a class="skip" href="#demo">Skip to the lab</a>
-${bar({ kit: "QMKit", read: reading(demo, docs), home, look: button })}
+${bar({ kit: "QMKit", read: { ...reading(demo, docs), explained: true }, home, look: button })}
 
 <main id="demo" tabindex="-1">
 <section class="demo"></section>
 ${failed(demo.title)}
-${readMore(reading(demo, docs))}
-${demo.notes.length ? `<section class="notes">
-<h2>What is computed, and what is drawn</h2>
-${demo.model ? `<p>One of the <a href="${home}#${demo.kind}">research labs</a>. ${safe(demo.model)}</p>\n` : ""}<div class="columns">
-${demo.notes.map(([title, text, more]) => `<div><h3>${html(title)}</h3><p>${html(text)}${docs && more ? ` <a href="${docs}${more}">More in the documentation</a>` : ""}</p></div>`).join("\n")}
-</div>
-</section>
-` : ""}</main>
+${readMore({ ...reading(demo, docs), explained: true })}
+</main>
 ${related({ kit: "QMKit", name: demo.name, card: (name) => card(everything.find((d) => keyOf(d) === name), "../", docs ? "../../xr/" : null) })}
 ${foot({ kit: "QMKit", links: [...(docs ? [[docs, "Documentation"]] : []), CODE] })}
 <noscript><p class="top">${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
@@ -95,6 +90,19 @@ ${foot({ kit: "QMKit", links: [...(docs ? [[docs, "Documentation"]] : []), CODE]
 ${barScript()}
 ${offline(home)}
 <script type="module" src="../main.js" ${FAILED}></script>
+</body>
+</html>
+`;
+
+/** The page that explains a demo, in <name>/explained/: what the demo declares about itself, and no script of its own. `home` and `docs` are the ways from there. */
+export const explanation = (demo, home = "../../", docs = "") => `${head({ title: `${demo.title}, explained · QMKit labs`, description: `What ${demo.title} shows, how it is worked out, and what it leaves out.`, up: "../../" })}<body>
+
+<a class="skip" href="#explained">Skip to the words</a>
+${explainedBar({ title: demo.title, read: reading(demo, docs), look: button })}
+
+${explained({ demo, start: defaults(demo), line: safe(lineOf(demo)), html, docs, read: reading(demo, docs) })}
+${foot({ kit: "QMKit", links: [...(docs ? [[docs, "Documentation"]] : []), CODE] })}
+${offline(home)}
 </body>
 </html>
 `;
@@ -272,6 +280,7 @@ export function write(out, old, front) {
     const own = (at) => [`${demo.name}.js`, ...(demo.backends.includes("webgpu") ? ["qmkit-webgpu.js"] : [])].map((file) => at + file);
     const file = `${demo.name}/index.html`;
     put(file, ahead(page(demo, `../${way(out, home)}`, front && `../${way(out, front)}docs/`), join(out, demo.name), own("../")));
+    put(`${demo.name}/explained/index.html`, explanation(demo, `../../${way(out, home)}`, front && `../../${way(out, front)}docs/`));
     if (embeds) {
       const at = `../${way(embeds, out)}`;
       put(file, ahead(embed(demo, at), join(embeds, demo.name), own(at)), embeds);
