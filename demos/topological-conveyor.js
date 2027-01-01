@@ -246,7 +246,7 @@ export default define({
     mission: choice("Assignment", MISSIONS.map((m, i) => [i, `${i + 1}  ${m.name}`]), 0, { whole: true, brings: (i) => MISSIONS[i].initial }),
     contrast: slider("contrast", "Bond contrast δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
     stagger: slider("stagger", "Onsite staggering Δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
-    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
+    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, fixed: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
     duration: slider("duration", "Time for a cycle", 0.5, { of: "time", text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
     direction: choice("Way round the loop", [["forward", "Forward"], ["reverse", "Reverse"]], "forward"),
     limits: choice("Limits of the assignment", [["on", "Keep to them"], ["off", "Leave them"]], "on", { advanced: true, note: "Without them the settings have wider ranges and there is no deadline, but nothing is scored." }),

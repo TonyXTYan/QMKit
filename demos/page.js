@@ -25,6 +25,21 @@ const store = {
     } catch { /* as above */ }
   },
 };
+/** The labs on whose pictures a hand has done something in this browser, and which therefore need no hint for it any more. */
+const handled = {
+  has(name) {
+    try {
+      return (localStorage.getItem("qmkit-handled") ?? "").split(" ").includes(name);
+    } catch {
+      return false;
+    }
+  },
+  add(name) {
+    try {
+      if (!this.has(name)) localStorage.setItem("qmkit-handled", `${localStorage.getItem("qmkit-handled") ?? ""} ${name}`.trim());
+    } catch { /* as above */ }
+  },
+};
 /** Whether the reader has switched the sound of a demo off in this tab. From then on every demo starts silent, until they switch one on. */
 const muted = {
   get now() {
@@ -52,7 +67,7 @@ export function place(demo, section) {
   const stage = box(section, ["stage", demo.shape].filter(Boolean).join(" "));
   // A demo that needs its sound starts with it and says so. All others are silent until the reader presses the loudspeaker.
   const loud = Boolean(demo.sound?.needed) && !muted.now;
-  const options = { theme: style(), buttons: !demo.bare, watch: section, hint: loud, ...remembered("QMKit", demo), ...(loud && { sound: true }) };
+  const options = { theme: style(), buttons: !demo.bare, watch: section, hint: loud, hints: !handled.has(name), ...remembered("QMKit", demo), ...(loud && { sound: true }) };
   let view;
   const { [demo.sound?.setting]: was, ...before } = store.read(name); // a sound of the demo's own goes by the tab too
   // A link to a lab as somebody set it up wins over what this tab has kept. The style stays the reader's own.
@@ -77,6 +92,7 @@ export function place(demo, section) {
   keep("QMKit", view);
   keepUnits(view);
   view.on("sound", () => (muted.now = !view.sound));
+  view.on("hand", () => handled.add(name));
   const side = box(section, "beside");
   const column = panel(view, side, { heading: "h1", column: true });
   if (demo.tools) {

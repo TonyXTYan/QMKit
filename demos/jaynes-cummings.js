@@ -336,6 +336,7 @@ export default define({
         up: (_, state, view) => view.hold(false),
         cancel: (_, state, view) => view.hold(false),
       }, { takes: (p, state) => timeAt(p, state) !== null, near: (p, state) => Math.abs(p.x - markOf(state)) < 20 }),
+      hint: "Press the curve for another time, or drag the ball to turn it.",
       label: "On the left a ball with the Wigner function of the atom, on the right the Wigner function of the light over position and momentum, and below them the chance that the atom is excited, which swings. Press the curve to go to that time. Arrow keys turn the ball.",
     }),
     chart: canvas(chart, { label: "How likely each number of photons is now, with that at the start behind it" }),

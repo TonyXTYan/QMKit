@@ -506,6 +506,7 @@ export default define({
   ],
   pictures: {
     stage: canvas(draw, {
+      hint: "Press a dot for its level.",
       label: "A box with round ends seen from above, and in it how likely the particle is to be at each place, or its wave with hue for phase. A dashed line is a path that a ball could go round for ever, with a ball on it.",
     }),
     chart: canvas(chart, {

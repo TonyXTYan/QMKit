@@ -41,10 +41,11 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `picture` | `"stage"`, or another that the lab has, such as `"chart"` |
 | `units` | lay the picture out this many points wide, so that its words scale with it. Otherwise they keep their size |
 | `system`, `scale` | the units that its numbers are shown in, `"natural"`, `"usual"`, `"si"` or `"atomic"`, and what a 1 of the lab stands for in them, for a lab that has a choice: [Which units it shows](#which-units-it-shows) |
-| `yaw`, `pitch`, `above` | where a 3D picture is seen from: radians, and 0 to 1 towards straight above |
+| `yaw`, `pitch`, `above`, `closer` | where a 3D picture is seen from: radians, 0 to 1 towards straight above, and how many times as large as at first, from 1 to 6, for a `surface` or a `cloud` |
 | `buttons`, `caption` | `true` for the lab's buttons on the picture, and for a sentence under it |
 | `sound` | `true` starts with the sound on, for a lab that has any. Browsers let nothing sound before a press, so it is heard from the reader's first one. Without it a lab is silent until its loudspeaker button is pressed, and `false` leaves that button out |
 | `hint` | `true` for a few words, soon gone, that a lab which needs its sound is best with the sound on |
+| `hints` | `true` writes on the picture what a hand can do there, until a hand has done something: the lab's own `hint`, or how a 3D picture is turned. It needs `buttons` |
 | `hands` | `false` leaves pointers and keys alone |
 | `watch` | the element whose being on screen keeps it running |
 | `worker` | `false` keeps heavy work on the page's thread |
@@ -55,6 +56,7 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 |---|---|
 | `set(params, { time })` | change settings, and where to stand |
 | `play()`, `pause()`, `step(n)`, `reset({ seed })` | with a `seed`, that sample from now on; `null` goes back to another each time |
+| `restore()`, `moved` | brings back every setting, the view and the start, as the lab opens, but for its sound; whether there is anything to bring back |
 | `seek(t)` | go to a time; its promise is kept once that is on the screen, or once the view has been destroyed |
 | `probe(t)` | stay at a time: whatever is set from now on, the picture goes on showing that time. See below |
 | `params`, `t`, `end`, `playing`, `speed`, `readings`, `caption` | what it is doing; `readings` are numbers by name |
@@ -63,11 +65,11 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `quality = "low"`, `level`, `found` | what was chosen, or `"auto"`; the level that it is drawn on now; and what `auto` has settled on, `{ level }`, or `null` while it hasn't yet |
 | `units = { system: "si", scale: "helium" }` | shows its numbers in other units |
 | `sound = true` | switches the sound on, from a press of the reader's, or off |
-| `theme = "light"`, `look({ yaw, pitch, above })`, `turn(dyaw, dpitch)`, `resize()` | it follows its element's size by itself |
+| `theme = "light"`, `look({ yaw, pitch, above, closer })`, `turn(dyaw, dpitch)`, `resize()` | it follows its element's size by itself |
 | `still({ width, height, theme })` | what shows now, as SVG text |
 | `picture()`, `film()`, `record()` | what shows now as PNG, a film of the run, or a recording. See below |
 | `show(element, "chart")` | another picture of the same run, elsewhere |
-| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("theme", f)`, `on("quality", f)`, `on("units", f)`, `on("gone", f)` | returns what stops the calls |
+| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("theme", f)`, `on("quality", f)`, `on("units", f)`, `on("hand", f)`, `on("gone", f)` | returns what stops the calls |
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 
@@ -304,7 +306,7 @@ Copy or point to `dist/qmkit-demos.js`. Each lab is a component called `qmkit-<n
 | `time` | stand at this time, and move with the steps. Left out, the lab plays by itself, and the PDF shows a typical moment |
 | `play=off` | hold still without a `time` |
 | `theme` | `light` (default), which TeXCast's dark mode turns over with the slide, or `dark` |
-| `yaw`, `pitch`, `above` | in degrees, and 0 to 1. They move between steps too |
+| `yaw`, `pitch`, `above`, `closer` | in degrees, 0 to 1, and 1 to 6. They move between steps too |
 | `picture`, `seed` | as above |
 | `sound` | `on` for a lab with sound. Slides are silent without it |
 | `points` | points to the millimetre, 4.4 by default. Fewer makes the words larger |
@@ -352,9 +354,9 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 | `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"`, `"research"` or `"utilities"`. A part shows once it has a lab. `KINDS` in `kit/define.js` has their headings |
 | `model` | for a lab of the kind `"research"`: which model it solves and what that leaves out, in a sentence or two, for its card and its page. Such a lab is on a question from the research literature that has no ready formula, in real units, and among its `notes` are "Checks" and "Where it stops being right" |
 | `thumb` | what its thumbnail shows, if not the first stretch of the clock: `from`, `to`, `log`, `params`, `seconds`, `hold`, `fade`, `width`, as `tools/thumbs.mjs` has them. One that is put together out of several scenes has a file in `tools/thumbs/`, as `standard-model` does |
-| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; `whole: true` for a count, which is rounded, or for a choice of numbers with nothing between them; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. Where one setting narrows another, `limits(params)` gives the least and most it can be now, and a choice can have `brings(value)`, other settings that start anew with each pick: `demos/topological-conveyor.js` has both, for its assignments. `several(label, [[value, words], …], "a+b", more)` is for any number out of a few, as boxes to tick: its value is their names with `+` between them, or `none`, and `chosen(value)` gives the list. `letters(label, [[letter, words], …], "auto", more)` is one of a few for each of several things whose number a run decides, as the spins of a diagram that somebody draws: `places(params, frame)` says what there is, and `demos/standard-model.js` has it. A choice with `preview(c, w, h, value, theme)` shows each of its options as a small picture that this draws, and one with `chapters`, `{ heading: [value, …] }`, puts those under a heading in a list that opens. `advanced: true` moves a setting to the advanced part, where `note` can say in a sentence what it does; `onGrid(work)` gives the two that a wave on a grid has, how fine it is and how long its steps are. A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
+| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; `whole: true` for a count, which is rounded, or for a choice of numbers with nothing between them; `when(params)`, false while a setting does not apply and has no control; `off(params)`, the same the other way round, for one that is there and means nothing just now; and `fixed(params)`, true while it counts but is given, so that its value stands without a slider. A slider that goes by whole numbers gets a button for one down and one for one up by itself. `demos/bragg.js` is the pattern. Where one setting narrows another, `limits(params)` gives the least and most it can be now, and a choice can have `brings(value)`, other settings that start anew with each pick: `demos/topological-conveyor.js` has both, for its assignments. `several(label, [[value, words], …], "a+b", more)` is for any number out of a few, as boxes to tick: its value is their names with `+` between them, or `none`, and `chosen(value)` gives the list. `letters(label, [[letter, words], …], "auto", more)` is one of a few for each of several things whose number a run decides, as the spins of a diagram that somebody draws: `places(params, frame)` says what there is, and `demos/standard-model.js` has it. A choice with `preview(c, w, h, value, theme)` shows each of its options as a small picture that this draws, and one with `chapters`, `{ heading: [value, …] }`, puts those under a heading in a list that opens. `advanced: true` moves a setting to the advanced part, where `note` can say in a sentence what it does; `onGrid(work)` gives the two that a wave on a grid has, how fine it is and how long its steps are. A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
 | `groups` | `[[name, words], …]` for a lab with many settings. Each setting names its `group`, and the panel shows one group at a time, behind tabs |
-| `compact` | `true` for a short panel: choices with many words and the presets become lists that open, the choice named by `modes` stands only on the picture, the buttons on the picture keep to one row each, also on a phone, and "Stay at" moves to the advanced part. `demos/standard-model.js` and `demos/universe.js` have it |
+| `compact` | `true` for a short panel: choices with many words and the presets become lists that open, the choice named by `modes` stands only on the picture, and the buttons on the picture keep to one row each, also on a phone. `demos/standard-model.js` and `demos/universe.js` have it |
 | `oneRow` | `true` for buttons on the picture that keep to one row each, also on a phone, as those of a `compact` lab do. `demos/symmetry.js` has it, whose choice named by `modes` has seven names |
 | `former` | names that settings no longer go by, for the links that still use them: `{ old: (value, params) => ({ name: value now }) }`, or for a choice `{ old: { value: { name: value now }, … } }`, as in `demos/path-integral.js` |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a lab from offering to stay at a time |
@@ -370,7 +372,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 | `calculation` | `[[words, settings, says], …]` for a lab whose exactness is a matter of work: a row of buttons, each of which stands for a few of its advanced settings. `says` is a sentence on what that costs and how far off it is, or a function of `view.using` for one that the device decides. `demos/parts/slits.js` and `demos/tunnelling.js` have it |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. `chapters` puts some of the presets under a heading, as for a choice. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `byHand` | what a hand has made in the lab, such as a drawing, for "Save the setup": `of(frame, params)` gives it as plain data or null, `fits(data)` says whether data from a file is one, and `act` is what the simulation is told with it. `unlinked(params)` says in words why a link cannot hold it |
-| `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top. With many of them, `shelves`, `{ words: [value, …] }`, puts them in a few groups, of which one is open. Names and addresses stay as they are |
+| `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top, with its label before them as the question that they answer. With many of them, `shelves`, `{ words: [value, …] }`, puts them in a few groups, of which one is open. Names and addresses stay as they are |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params, say)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for one that takes as much of a phone as it can, or `"desk"` for one with several pictures and its settings in `groups`. On the site they differ only in how much of a narrow screen the picture keeps while the settings scroll under it; run it in a worker |
 | `limit` | for the few labs that an old computer may be too weak for: how many milliseconds there may be between two new frames. Where they take longer, the lab stops, says so and offers to go on anyway |
 | `sound` | what is heard, and what it stands for: see below |
@@ -378,7 +380,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
-second while it plays), `dense` (the most pixels to a point on the level medium), `touch(x, y, state)` (the time a press on the picture stands for) and, for a `canvas`, `forget(keep)` (gives back
+second while it plays), `dense` (the most pixels to a point on the level medium), `touch(x, y, state)` (the time a press on the picture stands for, along which a finger can also drag sideways), `hint` (what a hand can do on it, in a sentence of at most 80 letters or as a function of the settings, null where the picture says it itself) and, for a `canvas`, `forget(keep)` (gives back
 what the picture has kept in `state.keep` on a graphics card).
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
@@ -398,7 +400,8 @@ the floor under the pointer. In a picture that is also turned by hand, `down` re
 turns the view: `demos/stern-gerlach.js` is the pattern, whose magnets turn. It draws what can be held only if `state.hands` is true, so a slide
 and a still show none of it. A finger scrolls the page unless `down` took hold of something. Where `down` returns `"loose"`, a press counts, but
 the finger may still go on to scroll, as before a game of `demos/periodic.js`. Where a press anywhere sets something, as on a map, wrap the hand in `gentle` of `demos/kit/gentle.js`:
-then a tap and a stroke sideways do it, and a finger that scrolls past sets nothing. `demos/collapse.js` is the pattern, and `tests/js/touch.test.mjs` tries a finger on every lab. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A lab that waits
+then a tap and a stroke sideways do it, and a finger that scrolls past sets nothing. `demos/collapse.js` is the pattern, and `tests/js/touch.test.mjs` tries a finger on every lab. Two fingers are the kit's own: they turn and tip any picture with a `home`, and bring a `surface` or a `cloud` closer, as Ctrl with the wheel, a trackpad and + and − do. While a finger sets sliders on the picture, their values
+stand beside it. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom, which are as much as the rows really take. A lab that waits
 for a hand should do something by itself until there is one, for its thumbnail, a slide and a still.
 `demos/parts/table.js` is the 2D table they run on: changing ground, waves thrown in, and measurements. `demos/kit/field.js` draws it.
 `demos/parts/shapes.js` turns outlines drawn by hand into boxes, with their states, walls and nodes. `demos/parts/billiard.js` finds the states of a box with two mirror lines far higher up, 500 of

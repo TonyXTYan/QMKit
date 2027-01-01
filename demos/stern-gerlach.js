@@ -332,6 +332,7 @@ export default define({
       low: -0.3,
       high: 1.2,
       hand,
+      hint: null,
       label: "A beam of atoms goes through a row of magnets, each turned to its own angle, and splits at each. The atoms leave separate spots on a screen at the end. Arrow keys turn the view. Press 1, 2 or 3 to take hold of a magnet: the left and right arrow keys then turn it, and Escape lets go.",
     }),
     chart: canvas(chart, { label: "Atoms counted along the direction of the last magnet, in separate peaks" }),

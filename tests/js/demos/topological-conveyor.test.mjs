@@ -171,7 +171,7 @@ test("on its page: a delivery opens the next assignment, which brings its own se
     assert.deepEqual([Number(slider("contrast").max),Number(slider("stagger").max),Number(slider("duration").max)],[.45,.7,12]);
     assert.equal(Object.keys(view.shown.frame.records).length,1);
     view.set({mission:2});await pass(3);
-    assert.ok(slider("bias").disabled&&view.params.bias===.35);
+    assert.ok(slider("bias").hidden&&!slider("bias").closest("label").hidden&&view.params.bias===.35);
     view.pause();
     // An assignment brings settings, so what is copied has to name any that differ from those, also where they are what the demo starts with.
     view.set({mission:1,contrast:.25});await pass(3);

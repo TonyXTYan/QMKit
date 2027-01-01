@@ -247,7 +247,7 @@ test("hydrogen says what its two states do", async () => {
   await run(2);
   assert.equal(figure("hydrogen"), "still");
   assert.equal(row("hydrogen", "Swing of the mean position"), "none");
-  assert.equal(slider("hydrogen", "share").disabled, true);
+  assert.equal(slider("hydrogen", "share").closest("label").hidden, true, "what doesn't count has no control");
   change("hydrogen", "second", "2s");
   await run(2);
   assert.match(paragraphs("hydrogen"), /same energy/);
@@ -260,7 +260,7 @@ test("the qubit runs its sequences, and turns only while a hand is on the button
   assert.ok(number(figure("bloch")) > 5);
   change("bloch", "mode", "ramsey");
   await run(3);
-  assert.equal(slider("bloch", "wait").disabled, false);
+  assert.equal(slider("bloch", "wait").closest("label").hidden, false);
   assert.equal(button("bloch", "Hold: drive about x").hidden, true);
   change("bloch", "mode", "hand");
   assert.equal(button("bloch", "Hold: drive about x").hidden, false);

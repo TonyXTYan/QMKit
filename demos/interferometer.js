@@ -783,6 +783,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: null,
       label: "A cloud of atoms in space and time. Pulses of light cross the picture where they are fired, and split the cloud or turn it around. Press to place a pulse, and drag it along. With the keyboard, Enter places one, the arrow keys move it, square brackets choose another and Delete takes it out.",
     }),
     chart: canvas(chart, { label: "The share of atoms in each output, over a whole turn of the last pulse's phase" }),

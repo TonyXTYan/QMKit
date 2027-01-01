@@ -1003,6 +1003,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press a level to let the electron go there.",
       label: "Above, the periodic table so far. Below, the levels that electrons can be in, higher up where they are held less tightly, with a place for each state. Press a level to let an electron go there, or drag one to any height and let go. With the keyboard, S, P, D and F choose the lowest level of that kind with room, arrow keys choose any level, and Enter lets go.",
     }),
     chart: canvas(bars, { label: "The energy that it takes to pull one electron off each element so far. It peaks where a row of the table ends" }),

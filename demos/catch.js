@@ -272,6 +272,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press to start, and again to squeeze the trap.",
       label: "A table seen from above. A wave, the electron, crosses it, and a round trap follows your pointer. Press to start, and press again to squeeze. With the keyboard, arrow keys lead the trap, the space bar squeezes and Enter sends the next electron.",
     }),
     chart: canvas(chart, { label: "The chance that the electron is in the trap, and the width of the trap, over this round" }),

@@ -54,7 +54,7 @@ export function fromFile(view, text) {
   if (it.kit !== KIT || it.lab !== demo.name) throw new Error(`This setup is for another lab, ${String(it.lab).slice(0, 40)} in ${String(it.kit).slice(0, 20)}.`);
   const { format, version, kit, lab, settings, hand, ...rest } = it;
   const { options, wrong } = read(demo, new URLSearchParams(Object.entries({ ...settings, ...rest }).map(([name, value]) => [name, String(value)])));
-  const { params, time, seed, system, scale, as, yaw = null, pitch = null, above = 0 } = options;
+  const { params, time, seed, system, scale, as, yaw = null, pitch = null, above = 0, closer = 1 } = options;
   const { [demo.sound?.setting]: heard } = view.params; // a file that says nothing of its sound turns none on
   view.set({ ...defaults(demo), ...(heard !== undefined && { [demo.sound.setting]: heard }), ...params });
   if (demo.units || conventionsOf(demo).length) lendUnits(view, { system: system ?? demo.units?.own.id, scale, as });
@@ -62,7 +62,7 @@ export function fromFile(view, text) {
   view.probe(null); // it no longer stays at a time of its own
   if (!plays) view.pause();
   view.reset({ seed: seed ?? null });
-  view.look({ yaw, pitch, above });
+  view.look({ yaw, pitch, above, closer });
   if (demo.byHand?.fits(hand)) view.act(demo.byHand.act, hand);
   else if (hand !== undefined) wrong.push("hand");
   if (plays) view.play();

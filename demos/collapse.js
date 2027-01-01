@@ -196,6 +196,7 @@ export default define({
 
   pictures: {
     stage: canvas(draw, {
+      hint: "Press the map for a collapse of another rate and length.",
       label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with experimental limits and illustrative estimates. A cross on the map marks the collapse in use. The arrow keys move it.",
       hand: gentle({
         down: (at, state, view) => pick(at, state, view),

@@ -1139,6 +1139,7 @@ export default define({
       if (DRAWN.includes(view)) draw(c, whole);
       else withTerms(c, whole, { nucleons, loops: loopsView, mirror }[view] ?? draw);
     }), {
+      hint: null,
       label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up, and in the other views the Lagrangian with the terms that count there. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, something that spins beside its image in a mirror, all vertices of the Standard Model, and its seventeen particles.",
       hand: gentle({
         ...hand,

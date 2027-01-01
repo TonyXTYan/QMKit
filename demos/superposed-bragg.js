@@ -590,6 +590,7 @@ export default define({
 
   pictures: {
     stage: canvas(draw, {
+      hint: "Press the map for another modulation.",
       label: "On the left, the light through the pulse, and the phases of A and B for every modulation phase. On the right, the share transferred against velocity, over the same for every modulation frequency.",
       hand: gentle({
         down: (point, state, view) => pick(point, state, view),

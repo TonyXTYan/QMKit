@@ -431,6 +431,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: ({ ask }) => (ask === "you" ? "Drag the comb under the bars to ask something else." : null),
       label: "Atoms fly through a box of light into one of two detectors, yes or no. Below, a bar for each number of photons, and under the bars a comb that shows which numbers the next atom says yes to. When you ask, drag the comb, or use the arrow keys, and press Enter to send an atom.",
     }),
     chart: canvas(history, { label: "The mean number of photons as time went on" }),

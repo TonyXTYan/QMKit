@@ -324,6 +324,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press and pull towards where the ball should go.",
       label: "A mini golf green from above, with a wave rolling towards the cup. Press and pull: the ball is putted from where it lies towards your pointer. With the keyboard, arrow keys aim and Enter putts.",
     }),
     chart: canvas(sheet, { label: "The score card, and how the chance that the ball is in the cup has grown during this putt" }),

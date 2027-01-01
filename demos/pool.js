@@ -849,6 +849,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press and pull towards where the cue ball should go.",
       label: "A pool table from above. Press and pull: the cue ball is struck towards your pointer. With the keyboard, left and right arrow keys turn the line, up and down change the power, Enter strikes, and Enter again looks. While the balls roll, pointing at the table shows how the balls are linked.",
     }),
     chart: canvas(bars, { label: "For each ball, the chance that it is in a pocket" }),

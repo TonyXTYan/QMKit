@@ -523,6 +523,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: ({ system }) => (WELLS.includes(system) ? "Draw a change of your own." : null),
       label: "On the left the system with its wave before the change, in the exact answer and in two orders of the series, and the change itself, which a hand can draw. On the right the levels against the strength of the change, with a curve for each order. Under them stand the Hamiltonian, the state and the energy as equations with their numbers. Three other charts show these in full, which states mix in, and where the series fails.",
     }),
   },
