@@ -9,7 +9,7 @@ It starts with our own universe. The physics comes from [`js/gauge.js`](../js/ga
 - **Pull a particle up or down** to change its charge. It moves in steps of 1/6, or finer where a universe has finer charges.
 - **Drag one in** from the tray, or tap it there. **Drag one onto the tray** to take it out.
 - **Tap a pair of scales** to see what lies on it, particle by particle.
-- **Under the picture's settings** each force and each particle has a row, with any group, any representation of a list, any charge, and the strength of each force. "Undo" takes back one step at a time.
+- **Under the picture's settings** each force and each particle has a row, with any group, any representation of a list, any charge, and the strength of each force. "Undo" takes back one step at a time. "Start again" and another universe to start from go into it too, so what you built is one step away.
 - **"Dark matter"** and **"Gravity"** put in one of the known ideas and say how it stands with experiments.
 - **In "Symmetries"** tap a group to see what it is, and add it as a force.
 - **With keys:** left and right go from particle to particle, up and down change the charge, plus and minus the number of copies, and Delete takes one out.

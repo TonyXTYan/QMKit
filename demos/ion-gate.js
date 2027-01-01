@@ -63,8 +63,8 @@ export default define({
   line: "Two ions share a wobble, trace a loop with it and come out entangled.",
   thumb: { from: 0, to: (p, end) => end, seconds: 6, hold: 1, width: 560 },
   params: {
-    loops: range("Loops", [1, 5, 1], 1),
-    off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz` }),
+    loops: range("Loops", [1, 5, 1], 1, { note: "How often the motion goes round before the light goes off. More loops are smaller and take longer in all: one takes 100 µs, and four take 200 µs and are half as wide." }),
+    off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz`, note: "How far the light is from the frequency at which the loop closes just in time. With 1 kHz too much one loop stays a little open, and the match at the end falls from 100% to 95%." }),
     warm: range("Motion at the start", [0, 10, 0.5], 0, { text: (v) => (v ? `${v.toFixed(1)} quanta` : "none") }),
     heating: range("Heating by stray fields", [0, 3000, 100], 0, { text: (v) => (v ? `${v} quanta/s` : "none") }),
     strength: range("Strength of the light's push", [1, 20, 0.5], COUPLING, { advanced: true, text: (v) => `${v.toFixed(1)} kHz`, note: "A stronger push makes a faster gate, which minds an error in the detuning less." }),

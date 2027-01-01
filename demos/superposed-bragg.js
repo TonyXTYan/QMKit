@@ -608,7 +608,7 @@ export default define({
   words: [
     "One pulse, made of two that differ in frequency by $2\\omega_m$. Atoms move, so each frequency finds its own velocity along the lattice: A on one side of the middle and B as far on the other. For equal shares that is one pulse whose strength follows $\\cos(\\omega_m t + \\varphi_m)$.",
     STORY,
-    "Moving $\\varphi_m$ turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the weakest light that does it, for the atoms that a pulse this long can reach. Press on the map for another $\\omega_m$, or on the phases for another $\\varphi_m$.",
+    "Moving $\\varphi_m$ turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the weakest light that does it, for the atoms that a pulse this long can reach. Press on the map for another $\\omega_m$. Where the picture is wide enough for a dial of the phases, a press on that sets $\\varphi_m$.",
   ],
   tell: (f, p) => {
     const [a, b] = f.sides;
