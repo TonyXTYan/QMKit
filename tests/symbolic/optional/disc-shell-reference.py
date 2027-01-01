@@ -95,7 +95,7 @@ def selectable_presets():
     code = """import { G,faded,shining,haloOf,speeds,USUAL } from './demos/parts/galaxy.js';
 import { curves } from './demos/parts/galaxy-run.js';
 import { GALAXIES } from './demos/parts/galaxy-data.js';
-const nonpositive=[];let tested=0;
+const negative=[];let tested=0, configurations=0;
 for(const [galaxy,data] of Object.entries(GALAXIES))
 for(const range of [10,20,50,100,640,5000])
 for(const stars of [.1,.5,1])
@@ -106,21 +106,40 @@ for(const halo of [null,1e8,1e11,1e13]){
  const m=r=>r*ls(r)/G+(dark?dark.mass(r):0);
  const radii=Array.from({length:121},(_,k)=>data.rows.at(-1)[0]*Math.max(k,.05)/120);
  const edge=Math.max(dark?.edge??0,data.rows.at(-1)[0]),bad=[];
- for(const r of radii){tested++;const v2=faded(m,r,range,edge);if(v2<=0)bad.push([r,v2]);}
+ const curve=curves(p);
+ configurations++;
+ if(curve.theory.length!==radii.length || curve.radii.length!==radii.length ||
+    curve.v2.length!==radii.length)throw Error('theory sample count disagrees');
+ for(const [k,r] of radii.entries()){
+   tested++;
+   const v2=faded(m,r,range,edge);
+   if(!Number.isFinite(v2))throw Error('nonfinite squared speed in sampled preset');
+   if(v2<0)bad.push([r,v2]);
+   if(curve.radii[k]!==r || curve.v2[k]!==v2 ||
+      (v2<0 ? curve.theory[k]!==null : curve.theory[k]!==Math.sqrt(v2)))
+     throw Error('theory sample disagrees with independently evaluated signed squared speed');
+ }
+ const curveGaps=curve.theory.filter(v=>v===null).length;
+ if(curveGaps!==curve.invalidRadii)throw Error('theory gap count disagrees with invalid radii');
+ if(curveGaps!==bad.length)throw Error('theory gap count disagrees with negative squared speeds');
  if(bad.length){
-   const curve=curves(p);
-   const curveGaps=curve.theory.filter(v=>v===null).length;
-   if(curveGaps!==curve.invalidRadii)throw Error('theory gap count disagrees with invalid radii');
-   nonpositive.push({galaxy,range,stars,halo,bad:bad.length,
+   negative.push({galaxy,range,stars,halo,negative:bad.length,
      example:bad[0],min:Math.min(...bad.map(x=>x[1])),
      compatibilitySpeed:speeds(p,[bad[0][0]],halo)[0],
      curveGaps});
  }
 }
-console.log(JSON.stringify({tested,nonpositive}));"""
+// The zero-gravity mode supplies genuine zeros not encountered in the sweep.
+const zero=curves({...USUAL,gravity:'none',dark:'none'});
+if(zero.theory.length!==121 || zero.v2.length!==121 || zero.invalidRadii!==0 ||
+   zero.v2.some(v=>v!==0) || zero.theory.some(v=>v!==0))
+  throw Error('genuine zero squared speeds must remain valid plotted zeros');
+console.log(JSON.stringify({tested,configurations,zeroSamples:zero.theory.length,negative}));"""
     out=subprocess.check_output(["node","--input-type=module","-e",code],cwd=ROOT,text=True)
     results=json.loads(out)
     assert results["tested"]==43560
+    assert results["configurations"]==360
+    assert results["zeroSamples"]==121
     print("Sampled UI/API domain:",json.dumps(results))
     # Report negative-speed examples without defining them to be desirable;
     # a later model or presentation change can legitimately alter the list.
