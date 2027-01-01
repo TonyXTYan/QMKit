@@ -13216,6 +13216,61 @@ const dial = (label, value) => range(label, [0, 180, 5], value, { text: (v) => `
 /** A pair out of every so many is shown in flight, so that at most DRAWN are each second. */
 const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.ceil(rate / DRAWN)) });
 
+const ARMS = [["a", "a2"], ["b", "b2"]]; // the settings of each detector
+/** Where the detectors stand, and how large they are. */
+function plan({ w, h }) {
+  const small = w < 620;
+  const gutter = small ? 16 : Math.min(48, 0.04 * w);
+  const dial = Math.min(h * 0.13, small ? 44 : 62);
+  return { small, gutter, beam: h * (small ? 0.2 : 0.21), dial, ends: [gutter + dial + 6, w - gutter - dial - 6] };
+}
+/** The way an arm points on the picture: up at 0°, and round to the right. */
+const wayOf = (degrees) => [Math.sin((degrees * Math.PI) / 180), -Math.cos((degrees * Math.PI) / 180)];
+/** The arm at a point, as the name of its setting: the nearest one, from a little off the middle of its detector to its letter. */
+function armAt(p, { params, w, h }) {
+  const { beam, dial, ends } = plan({ w, h });
+  const all = ends.flatMap((x, side) => ARMS[side].map((name) => {
+    const [dx, dy] = wayOf(params[name]);
+    const along = Math.min(Math.max((p.x - x) * dx + (p.y - beam) * dy, 0.3 * dial), dial + 18);
+    return { name, side, off: Math.hypot(p.x - x - along * dx, p.y - beam - along * dy) };
+  }));
+  const best = all.reduce((one, it) => (it.off < one.off ? it : one));
+  return best.off < (p.touch ? 24 : 14) ? best : null;
+}
+const release = (_, { keep }) => Boolean(delete keep.held);
+const hand = {
+  down(p, state) {
+    const arm = armAt(p, state);
+    if (!arm) return false;
+    state.keep.held = arm;
+    return true;
+  },
+  move(p, state, view) {
+    const { held } = state.keep;
+    if (!held) return false;
+    const { ends, beam } = plan(state);
+    const [x, y] = [p.x - ends[held.side], p.y - beam];
+    if (Math.hypot(x, y) < 6) return true; // so near the middle it points nowhere
+    // An arm goes from 0° to 180°, so on the other side it stays at the nearer end.
+    const angle = x < 0 ? (y < 0 ? 0 : 180) : (Math.atan2(x, -y) * 180) / Math.PI;
+    view.set({ [held.name]: 5 * Math.round(angle / 5) });
+    return true;
+  },
+  up: release,
+  cancel: release,
+  over(p, state) {
+    const name = p.touch ? null : armAt(p, state)?.name ?? null;
+    if (name === (state.keep.over ?? null)) return false;
+    state.keep.over = name;
+    return true;
+  },
+  leave(_, { keep }) {
+    if (!keep.over) return false;
+    keep.over = null;
+    return true;
+  },
+};
+
 const it_ = define({
   name: "bell",
   title: "Bell test",
@@ -13248,7 +13303,8 @@ const it_ = define({
   readings: ({ n, S, sigmaS, limit }) => ({ n, S, sigmaS, limit }),
 
   pictures: { stage: canvas(draw, {
-    label: "A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2.",
+    hand,
+    label: "A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2. Each detector has two arms, one for each of its settings, and they can be dragged round.",
   }) },
 
   sound: {
@@ -13259,7 +13315,7 @@ const it_ = define({
       return [outcome < 2, outcome % 2 === 0].map((plus, side) => ({ pitch: plus ? 660 : 440, seconds: 0.35, side: side ? 0.9 : -0.9, loud: 0.16, t: at }));
     }),
   },
-  words: [STORY, "$S$ adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, $S$ could not pass 2 except by luck. Quantum pairs reach $2\\sqrt{2}$, about 2.83."],
+  words: [STORY, "$S$ adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, $S$ could not pass 2 except by luck. Quantum pairs reach $2\\sqrt{2}$, about 2.83.", "Drag an arm of a detector to turn it. The count then begins again."],
   tell: ({ n, counts, expected, limit, E, S, sigmaS }, p) => {
     const enough = n >= 20;
     const digits = sigmaS < 0.02 ? 3 : 2;
@@ -13286,13 +13342,9 @@ const it_ = define({
   ],
 });
 
-function draw(c, { frame, params, t, theme, w, h, still, room }) {
+function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
   const { n, history, S, sigmaS, latest } = frame;
-  const small = w < 620;
-  const gutter = small ? 16 : Math.min(48, 0.04 * w);
-  const beam = h * (small ? 0.2 : 0.21);
-  const dial = Math.min(h * 0.13, small ? 44 : 62);
-  const ends = [gutter + dial + 6, w - gutter - dial - 6];
+  const { small, gutter, beam, dial, ends } = plan({ w, h });
   const middle = w / 2;
   c.textBaseline = "middle";
 
@@ -13305,10 +13357,14 @@ function draw(c, { frame, params, t, theme, w, h, still, room }) {
     disc(c, x, beam, dial, theme.well, theme.rule);
     const mine = arrived && (side === 0 ? arrived.setting >> 1 : arrived.setting & 1);
     [0, 1].forEach((k) => {
-      const angle = (params[["a", "a2", "b", "b2"][2 * side + k]] * Math.PI) / 180;
-      const [dx, dy] = [Math.sin(angle), -Math.cos(angle)];
+      const name = ARMS[side][k];
+      const [dx, dy] = wayOf(params[name]);
       const on = mine === k;
       polyline(c, [[x, beam], [x + dx * dial * 0.8, beam + dy * dial * 0.8]], on ? theme.strong : theme.rule, on ? 3 : 1.5);
+      if (hands) { // a knob to drag it by
+        const held = name === (keep.held?.name ?? keep.over);
+        disc(c, x + dx * dial * 0.8, beam + dy * dial * 0.8, held ? 6 : 4, theme.paper, held || on ? theme.strong : theme.soft, held ? 2.5 : 1.5);
+      }
       c.font = `italic 16px ${SERIF}`;
       c.textAlign = "center";
       c.fillStyle = on ? theme.strong : theme.soft;
@@ -17309,10 +17365,10 @@ const it_ = define({
     quanta: range("Quanta, $n$", [0, 12, 1], 3, { text: (v, p) => String(p?.state === "star" ? Math.max(v, 1) : v), when: (p) => counted.includes(p.state) }),
     decay: choice("What disturbs it", [["one", "One-body loss"], ["warm", "Loss, warm surroundings"], ["two", "Two-body loss"], ["three", "Three-body loss"], ["phase", "Phase diffusion"], ["mix", "Several at once"]], "one"),
     loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%`, when: acts("loss") }),
-    warmth: range("Quanta in the surroundings, $\\bar n$", [0, 2, 0.1], 0.5, { text: (v) => v.toFixed(1), when: acts("warmth") }),
-    pairs: range("Rate of two-body loss, κ₂", [0, 0.1, 0.002], 0.01, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("pairs") }),
-    triples: range("Rate of three-body loss, κ₃", [0, 0.02, 0.0005], 0.002, { text: (v) => `${v.toFixed(4)} a turn`, when: acts("triples") }),
-    jitter: range("Rate of phase diffusion, γ", [0, 1, 0.01], 0.1, { text: (v) => `${v.toFixed(2)} a turn, ${angle(v)}`, when: acts("jitter") }),
+    warmth: range("Quanta in the surroundings, $\\bar n$", [0, 2, 0.1], 0.5, { text: (v) => v.toFixed(1), when: acts("warmth"), note: "How many quanta the surroundings leave in the state on average, once all is over. At 0 they are cold, and energy only leaks out." }),
+    pairs: range("Rate of two-body loss, κ₂", [0, 0.1, 0.002], 0.01, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("pairs"), note: "How readily quanta leave two at a time. With $n$ of them a pair goes $n(n - 1)$ times as often as this, so 5 quanta lose a pair about every 5 turns at 0.01. An even number stays even, which is why the ripples last." }),
+    triples: range("Rate of three-body loss, κ₃", [0, 0.02, 0.0005], 0.002, { text: (v) => `${v.toFixed(4)} a turn`, when: acts("triples"), note: "How readily quanta leave three at a time. With $n$ of them that is $n(n - 1)(n - 2)$ times as often as this, so 5 quanta lose three about every 8 turns at 0.002. An even number becomes odd, and the ripples fade." }),
+    jitter: range("Rate of phase diffusion, γ", [0, 1, 0.01], 0.1, { text: (v) => `${v.toFixed(2)} a turn, ${angle(v)}`, when: acts("jitter"), note: "The state turns by a chance angle that nobody notes, like a clock that runs unevenly. At 0.1 it is out by about 18° after one turn and by twice that after four. No energy is lost." }),
     phase: choice("Phase between them", [[0, "0°"], [90, "90°"], [180, "180°"]], 0, { when: (p) => p.state === "cat" }),
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
     detail: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, whole: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
@@ -21100,6 +21156,70 @@ class SpinBall extends Globe {
 return { VIEW, vector, SIX, ket, SpinBall };
 })();
 
+// demos/parts/start-ring.js
+const m_demos_parts_start_ring_js = (() => {
+// A ring round the tip of an arrow in a Bloch ball, by which a hand turns it. A picture with one puts where it is in `keep.starts` each time it draws:
+// `[{ at, ball, side }, …]`, its place, its Globe and 1 on the near side or −1 on the far one.
+
+const { disc } = m_demos_kit_draw_js;
+
+const { PI, acos, atan2, hypot, max, min, round, sqrt } = Math;
+
+/** The arrow that a pointer means on a ball, in degrees: under it, on the side that was held. Over the rim it comes round to the other side. */
+function startUnder(ball, p, held) {
+  let [a, b] = [(p.x - ball.x) / ball.radius, (ball.y - p.y) / ball.radius];
+  const far = hypot(a, b);
+  if (far > 1) {
+    [a, b] = [a / far, b / far];
+    if (!held.out) held.side = -held.side;
+  }
+  held.out = far > 1;
+  const d = far > 1 ? 0 : held.side * sqrt(max(1 - a * a - b * b, 0));
+  const v = [0, 1, 2].map((k) => a * ball.right[k] + b * ball.up[k] + d * ball.back[k]);
+  const polar = round((acos(min(max(v[2], -1), 1)) * 180) / PI);
+  return { polar, ...(polar > 0 && polar < 180 ? { azimuth: (round((atan2(v[1], v[0]) * 180) / PI) + 360) % 360 } : {}) };
+}
+
+/** Draws the ring round an arrow's tip and gives what `keep.starts` takes. */
+function startRing(c, ball, v, { theme, hands, keep }, radius) {
+  const at = ball.put(v);
+  const near = ball.near(v);
+  disc(c, ...at, radius, null, hands && keep.over ? theme.strong : theme.veil(near ? 0.9 : 0.5), hands && (keep.over || keep.held) ? 2.5 : 1.5);
+  return { at, ball, side: near ? 1 : -1 };
+}
+
+/** The hand for it. `settings({ polar, azimuth })` gives what the lab's own settings become, where the azimuth is left out at a pole. */
+const startHand = (settings) => ({
+  down(p, { keep }) {
+    const near = p.touch ? 30 : 18;
+    const i = keep.starts?.findIndex(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < near) ?? -1;
+    if (i < 0) return false;
+    keep.held = { i, side: keep.starts[i].side, out: false };
+    return true;
+  },
+  move(p, { keep }, view) {
+    const { held } = keep;
+    if (!held || !keep.starts?.[held.i]) return false;
+    view.set(settings(startUnder(keep.starts[held.i].ball, p, held)));
+    return true;
+  },
+  up: (p, { keep }) => Boolean(delete keep.held),
+  cancel: (p, { keep }) => Boolean(delete keep.held),
+  over(p, { keep }) {
+    const on = !p.touch && Boolean(keep.starts?.some(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < 18));
+    if (on === Boolean(keep.over)) return false;
+    keep.over = on;
+    return true;
+  },
+  leave(p, { keep }) {
+    if (!keep.over) return false;
+    keep.over = false;
+    return true;
+  },
+});
+return { startUnder, startRing, startHand };
+})();
+
 // demos/decoherence.js
 const m_demos_decoherence_js = (() => {
 // Three kinds of noise on one qubit, side by side, and what each does to all states at once: the Bloch ball is squeezed to a needle, shrinks to
@@ -21113,8 +21233,9 @@ const { canvas } = m_demos_kit_pictures_js;
 const { ballCloud, ballImage, circlesRound } = m_demos_parts_ball_image_js;
 const { SIX, ket, vector } = m_demos_parts_spin_ball_js;
 const { LUCK, Single, imageOf, meanOf, moved, pathOf, pointAt, throwLuck, volumeOf } = m_demos_parts_qubit_noise_js;
+const { startHand, startRing } = m_demos_parts_start_ring_js;
 
-const { PI, acos, atan2, hypot, max, min, round, sqrt } = Math;
+const { PI, hypot, max, min, round } = Math;
 const PATH = 120; // steps in which the way of the arrow is drawn
 const FRESH = 0.12; // microseconds for which a jump leaves a streak
 const RATES = ["dephase", "depolarise", "damp"];
@@ -21242,7 +21363,7 @@ const it_ = define({
   thumb: { from: 0, to: 4, seconds: 7, hold: 0.6, width: 560 },
   params: {
     show: choice("Show", [["states", "Every state"], ["qubits", "Single qubits"]], "states"),
-    edge: choice("Draw them", [["sharp", "With a sharp edge"], ["soft", "As a soft cloud"]], "sharp", { look: true, when: (p) => p.show === "states" }),
+    edge: choice("Draw them", [["sharp", "With a sharp edge"], ["soft", "As a soft cloud"]], "sharp", { look: true, advanced: true, when: (p) => p.show === "states", note: "The sharp edge holds every state there is. The soft cloud also shows how many lie where." }),
     kind: choice("Kind of noise", [["three", "All three, side by side"], ["dephase", "Dephasing"], ["depolarise", "Depolarising"], ["damp", "Amplitude damping"], ["together", "All at once, on one qubit"]], "three"),
     polar: range("Start: angle from the state 0", [0, 180, 1], START.polar, { text: (v) => `${v}°` }),
     azimuth: range("Start: phase", [0, 359, 1], START.azimuth, { text: (v) => `${v}°` }),
@@ -21251,7 +21372,7 @@ const it_ = define({
     damp: range("Rate of damping, $1/T_1$", [0, 2, 0.05], 0.8, { text: (v) => `${v.toFixed(2)} per µs`, when: at("damp") }),
     turning: range("The qubit turns", [0, 2, 0.05], 0, { text: (v) => (v ? `${v.toFixed(2)} times a µs` : "not at all") }),
     rest: range("Levels of the rest, for the soft cloud", [2, 20, 1], 6, { advanced: true, whole: true, look: true, when: (p) => p.show === "states" && p.edge === "soft", note: "The cloud has the states of a qubit that is part of a larger system in a random pure state. With 2 levels in the rest, all of the ball is equally likely. With more, the qubit is more entangled and the cloud gathers in the middle." }),
-    names: choice("Names on the balls", [["poles", "0 and 1"], ["all", "Every direction"]], "poles", { look: true, note: "$|\\uparrow z\\rangle$ is up along $z$, the state 0, and $|\\downarrow z\\rangle$ down. So for $x$ and $y$, where the arrow lies level." }),
+    names: choice("Names on the balls", [["poles", "0 and 1"], ["all", "Every direction"]], "poles", { look: true, advanced: true, note: "$|\\uparrow z\\rangle$ is up along $z$, the state 0, and $|\\downarrow z\\rangle$ down. So for $x$ and $y$, where the arrow lies level." }),
     warm: range("Share in 1 once damping is over", [0, 0.5, 0.01], 0, { advanced: true, text: (v) => percent(v), when: at("damp"), note: "Zero for cold surroundings. At one half they are so hot that 0 and 1 are equally likely." }),
     axis: choice("Dephasing is about the axis", [["z", "z"], ["x", "x"], ["y", "y"]], "z", { advanced: true, when: at("dephase"), note: "About $z$ it blurs the phase between 0 and 1. About $x$ it flips one into the other at random times." }),
     qubits: range("Single qubits in each ball", [10, LUCK.qubits, 10], 160, { advanced: true, whole: true, when: (p) => p.show === "qubits", note: "Four times as many bring their average twice as close to the arrow." }),
@@ -21277,34 +21398,7 @@ const it_ = define({
       low: -1.2,
       high: 1.2,
       label: "Bloch balls, one for each kind of noise, each with an arrow for the state it started from. What the noise has done to each is told in the words beside it. The ring at the start can be dragged. Arrow keys turn the view.",
-      hand: {
-        down(p, { keep }) {
-          const near = p.touch ? 30 : 18;
-          const i = keep.starts?.findIndex(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < near) ?? -1;
-          if (i < 0) return false;
-          keep.held = { i, side: keep.starts[i].side, out: false };
-          return true;
-        },
-        move(p, { keep }, view) {
-          const { held } = keep;
-          if (!held || !keep.starts?.[held.i]) return false;
-          view.set(startUnder(keep.starts[held.i].ball, p, held));
-          return true;
-        },
-        up: (p, { keep }) => Boolean(delete keep.held),
-        cancel: (p, { keep }) => Boolean(delete keep.held),
-        over(p, { keep }) {
-          const on = !p.touch && Boolean(keep.starts?.some(({ at: [x, y] }) => hypot(p.x - x, p.y - y) < 18));
-          if (on === Boolean(keep.over)) return false;
-          keep.over = on;
-          return true;
-        },
-        leave(p, { keep }) {
-          if (!keep.over) return false;
-          keep.over = false;
-          return true;
-        },
-      },
+      hand: startHand((start) => start),
     }),
     chart: canvas(chart, { label: "The length of the arrow against time, for each kind of noise. 1 is a pure state" }),
   },
@@ -21341,21 +21435,6 @@ const it_ = define({
     ["How it is worked out", "The library solves the master equation for four matrices, $\\sigma_x$, $\\sigma_y$, $\\sigma_z$ and 1. As noise is linear, they fix what becomes of every state. The dots take 240 steps in a run. For each kind of noise by itself their average is right at every time, but for the luck of so few. Where kinds act together that disturb each other, the steps add an error of less than 0.01."],
   ],
 });
-
-/** The start that a pointer means on a ball: under it, on the side that was held. Over the rim it comes round to the other side. */
-function startUnder(ball, p, held) {
-  let [a, b] = [(p.x - ball.x) / ball.radius, (ball.y - p.y) / ball.radius];
-  const far = hypot(a, b);
-  if (far > 1) {
-    [a, b] = [a / far, b / far];
-    if (!held.out) held.side = -held.side;
-  }
-  held.out = far > 1;
-  const d = far > 1 ? 0 : held.side * sqrt(max(1 - a * a - b * b, 0));
-  const v = [0, 1, 2].map((k) => a * ball.right[k] + b * ball.up[k] + d * ball.back[k]);
-  const polar = round((acos(min(max(v[2], -1), 1)) * 180) / PI);
-  return { polar, ...(polar > 0 && polar < 180 ? { azimuth: (round((atan2(v[1], v[0]) * 180) / PI) + 360) % 360 } : {}) };
-}
 
 /** What the shapes are, in one line over them. */
 const SAYS = {
@@ -21425,10 +21504,7 @@ function draw(c, state) {
     });
     if (qubits) dots(c, ball, theme, it, true);
     ball.arrow(c, theme, arrow, { tip: small ? 6 : 8, width: small ? 2.4 : 3 });
-    const at = ball.put(from);
-    const near = ball.near(from);
-    disc(c, ...at, small ? 7 : 9, null, hands && keep.over ? theme.strong : theme.veil(near ? 0.9 : 0.5), hands && (keep.over || keep.held) ? 2.5 : 1.5);
-    starts.push({ at, ball, side: near ? 1 : -1 });
+    starts.push(startRing(c, ball, from, state, small ? 7 : 9));
     if (bare) return;
 
     c.textAlign = "center";
@@ -23847,8 +23923,8 @@ const it_ = define({
     turn: range("Partner's polariser", [0, 90, 1], 45, { text: (v) => `${Math.round(v)}°, ${reads(v) ? "reads the path" : v === 45 ? "erases the path" : "a bit of each"}` }),
     when: choice("Measure the partner", [["now", "At once"], ["later", "Later, when I say"]], "now"),
     rate: choice("Pairs each second", [[3, "3"], [200, "200"], [5000, "5,000"]], 200),
-    phase: range("Phase the partner is asked about", [0, 360, 5], 0, { text: (v) => `${Math.round(v)}°` }),
-    coherence: range("Entanglement of the pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
+    phase: range("Phase the partner is asked about", [0, 360, 5], 0, { text: (v) => `${Math.round(v)}°`, note: "One of the partner's two answers stands for both slits at once with this phase between them, the other for the opposite one. At 180° the two piles have changed places, and the row of all dots looks as before." }),
+    coherence: range("Entanglement of the pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%`, note: "How much of what the pair shares is quantum. At 50% the sorted dots have fringes of half the contrast, and at 0% none, though the partner can still name the slit every time." }),
     separation: range("Slit separation", [0.25, 0.6, 0.01], 0.4, { text: (v) => `${v.toFixed(2)} mm` }),
     slit: range("Width of each slit", [0.05, 0.2, 0.01], ERASER.width, { advanced: true, text: (v) => `${v.toFixed(2)} mm`, note: "Narrower slits spread the light more widely over the screen." }),
     light: range("Wavelength", [400, 1000, 10], 1e6 * ERASER.wavelength, { advanced: true, text: (v) => `${Math.round(v)} nm` }),
@@ -24377,8 +24453,8 @@ const it_ = define({
     efficiency: range("Light that reaches the detector", [2, 100, 1], 60, { text: (v) => `${Math.round(v)}%` }),
     heat: range("Heating from elsewhere", [0, 3, 0.01], 0.3, { text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "none") }),
     gain: range("How hard it is steered", [0.05, 2, 0.05], 0.3, { text: (v) => `$${v.toFixed(2)}\\,\\omega$`, off: (p) => p.steer !== "loop" }),
-    below: choice("Under the picture", [["record", "The record"], ["best", "The best strength"]], "record", { look: true }),
-    view: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
+    below: choice("Under the picture", [["record", "The record"], ["best", "The best strength"]], "record", { look: true, advanced: true, note: "The record is what the detector gave. The best strength is a curve of how cold the atom gets, against how hard it is watched." }),
+    view: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still", { advanced: true, note: "Riding along, the map turns with the trap, so an atom left alone stays in its place and only the pushes show." }),
     warmth: range("Quanta at the start", [1, 20, 1], 7, { advanced: true, whole: true, when: (p) => p.start === "warm" }),
     alpha: range("Distance between the two places", [1, 2.4, 0.1], 2.2, { advanced: true, of: "length", is: apart, text: (v) => `${apart(v).toFixed(1)} x₀`, when: (p) => p.start === "cat" }),
     quanta: range("Quanta, $n$", [1, 10, 1], 5, { advanced: true, whole: true, when: (p) => p.start === "fock" }),
@@ -29193,7 +29269,7 @@ const it_ = define({
     "Too much pull": { mode: "mixture", pair: "k40-rb87", fermions: 2e6, partners: 3e6, across: 1000 },
     "Two spin states": { mode: "mixture", pair: "yb173-yb173", fermions: 1e5, partners: 5e4 },
   },
-  again: "Start again with other atoms",
+  again: { label: "Start again with other atoms" },
   clock: { unit: "of the run", end: 1, rest: 2.5, step: 0.05, pace: (p) => (p.mode === "mixture" ? 1 / 7 : 1 / 12) },
   still: 0.86,
   scrub: { label: "How far along", step: 0.002, text: (t) => `${Math.round(100 * t)}%` },
@@ -29727,10 +29803,14 @@ class FlightRun {
   constructor(params) {
     this.params=params; this.end=params.span??FLIGHT.end;
     this.grid=qm.Grid2D.periodic({n:params.detail??FLIGHT.n,length:FLIGHT.length});
-    this.reload();
+    this.prepare();
   }
+  /** The preset as it was. What was painted goes into the undo. */
   reload() {
-    this.past=[];
+    this.mark();
+    this.prepare();
+  }
+  prepare() {
     this.initial=prepare(this.grid,this.params.scene);
     this.rebuild(); this.t=0;
   }
@@ -29749,10 +29829,11 @@ class FlightRun {
     }
     this.edge=edge; this.high=high;
   }
-  /** Only how long it flies may change while the wave stays. */
+  /** How long it flies changes nothing about the wave. Another preset takes its place, and the undo brings it back. */
   set(params,changed){
-    if(changed.some(k=>k!=="span"))return false;
+    if(changed.some(k=>k!=="span"&&k!=="scene"))return false;
     this.params=params; this.end=params.span; this.t=min(this.t,this.end);
+    if(changed.includes("scene"))this.reload();
     return true;
   }
   rewind(){ this.t=0; }
@@ -29944,15 +30025,15 @@ const it_ = define({
   line:"Paint a wave in position or in momentum, let it fly, and see its momentum appear.",
   thumb:{from:0,to:100,seconds:6,width:700,hold:.6},still:100,
   params:{
-    scene:choice("Prepare",scenes,"portrait"),
+    scene:choice("Start from",scenes,"portrait"),
     tool:choice("Brush",fields,"amp",{look:true}),
     brush:range("Brush size",[.02,.22,.01],.06,{look:true,text:v=>`${Math.round(v*100)}%`}),
-    phase:range("Paint phase / π",[-1,1,.05],.5,{look:true,when:p=>p.tool==="phase",text:v=>v.toFixed(2)}),
-    zoom:choice("Preparation magnification",[[1,"1×"],[2,"2×"],[4,"4×"]],4,{look:true}),
-    spread:choice("Momentum magnification",[[1,"1×"],[2,"2×"],[4,"4×"]],1,{look:true}),
-    shade:choice("Display",[["density","Density"],["phase","Phase colour"]],"density",{look:true}),
-    contrast:range("Density display exponent",[.3,1,.05],.8,{look:true,text:v=>v.toFixed(2)}),
-    detail:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost, because the wave starts again from the preset."}),
+    phase:range("Phase to paint",[-1,1,.05],.5,{look:true,when:p=>p.tool==="phase",text:v=>`${v.toFixed(2).replace("-","−")} π`}),
+    shade:choice("Show",[["density","How likely"],["phase","How likely, and the phase as colour"]],"density",{look:true}),
+    zoom:choice("Zoom of the first picture",[[1,"1×"],[2,"2×"],[4,"4×"]],4,{look:true,advanced:true,note:"At 4× you see and paint the middle quarter of its width."}),
+    spread:choice("Zoom of the other two",[[1,"1×"],[2,"2×"],[4,"4×"]],1,{look:true,advanced:true,note:"The momentum and the detector zoom together, so that you can compare them."}),
+    contrast:range("Contrast",[.3,1,.05],.8,{look:true,advanced:true,text:v=>v.toFixed(2),note:"Brightness is the density to this power. At 1 a place that is half as likely is half as bright, and lower values bring out faint parts."}),
+    detail:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost with its undo, because the wave starts again from the preset."}),
     span:range("Length of the flight",[20,400,10],FLIGHT.end,{advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
   },
   clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,rest:null},
@@ -29961,7 +30042,7 @@ const it_ = define({
   modes:"tool",
   simulate:p=>new FlightRun(p),
   readings:f=>({time:f.t,norm:f.norm,farFieldMatch:f.score,edgeMass:f.edge,highFrequencyMass:f.high}),
-  buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo brush",act:"undo",off:f=>!f.undo,play:false}],
+  buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo",act:"undo",off:f=>!f.undo,play:false}],
   pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
   words:["Paint amplitude or phase on the preparation or momentum plane, with a pointer or with the keys 1 and 2, the arrows and the space bar. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
   tell:f=>({
@@ -29973,7 +30054,7 @@ const it_ = define({
     ["Free flight, not circuit QFT","The free operator acts by $\\exp(-i\\hbar|k|^2t/(2m))$ on the spatial Fourier transform. At late time $|\\psi(x,t)|^2 \\approx (m/(\\hbar t))^2 |\\varphi(mx/(\\hbar t))|^2$ in two dimensions. Both far-field densities are compared with the $d^2k$ measure; agreement is 1 minus their total variation distance."],
     ["A portrait hidden in a wave","The 1933 photograph is the chosen momentum probability density. Its square-root amplitude with constant spectral phase is inverse transformed and normalized. The resulting localized central feature has structured complex tails; it is not an ordinary Gaussian. Free evolution reveals the encoded image, not an image-overlay animation."],
     ["Two sampled representations","Before the detector's spacing reaches the source grid spacing, periodic spectral propagation has no time-discretization error. Later the sampled open-space Fresnel integral (source chirp, Fourier transform and output chirp) evaluates the expanding detector directly: no repeated steps or output wrap. Initial boundary/truncation and Nyquist content can spoil accuracy, especially after extreme brush edits; the two edge readouts are diagnostics, not error bounds."],
-    ["Read the images","Independent peak exposure, magnification and the display exponent only change the picture. Phase colour preserves brightness dependence on density, and on the expanded detector it leaves out the factor $\\exp(imx^2/(2\\hbar t))$, which turns too fast to draw. Units: $m = \\hbar = 1$, $p = \\hbar k$; each axis gives physical extent, not an identical spatial scale. Portrait: unknown photographer, Polish National Digital Archive 1-E-939, 1933, public domain; see docs/fourier-flight.md."],
+    ["Read the images","Zoom, contrast and exposure, which goes by the brightest place of each picture, only change what you see. Phase colour preserves brightness dependence on density, and on the expanded detector it leaves out the factor $\\exp(imx^2/(2\\hbar t))$, which turns too fast to draw. Units: $m = \\hbar = 1$, $p = \\hbar k$; each axis gives physical extent, not an identical spatial scale. Portrait: unknown photographer, Polish National Digital Archive 1-E-939, 1933, public domain; see docs/fourier-flight.md."],
   ],
 });
 return { default: it_, FLIGHT, prepare, FlightRun };
@@ -31871,11 +31952,11 @@ const it_ = define({
   shape: "tall",
   params: {
     source: choice("Light", [["entangled", "Entangled pairs"], ["classical", "Same-place pairs"], ["thermal", "Thermal light"]], "entangled"),
-    plane: choice("Object and camera are in", [["position", "An image of the source"], ["momentum", "The far field"]], "position"),
+    plane: choice("Object and camera are in", [["position", "An image of the source"], ["momentum", "The far field"]], "position", { note: "An image of the source shows where each photon was made, and the far field which way it flew. Entangled pairs agree in both, same-place pairs in the first alone." }),
     object: choice("Object", [["F", "F"], ["psi", "ψ"], ["slits", "Two slits"]], "F"),
-    show: choice("Show with a click", [["all", "Every photon kept"], ["less", "Less those by chance"]], "all", { look: true }),
+    show: choice("Show with a click", [["all", "Every photon kept"], ["less", "Less those by chance"]], "all", { look: true, note: "Some clicks come along with a camera photon by chance. Taking away as many as chance would give leaves the ones that carry the image, about 1 in 100 with thermal light." }),
     rate: choice("Pairs each second", [[10, "10"], [1000, "1,000"], [10000, "10,000"], [200000, "200,000"]], 1000),
-    delta: range("Distance between a pair's two places", [0.05, 0.5, 0.01], 0.12, { text: (v) => `${v.toFixed(2)} mm` }),
+    delta: range("Distance between a pair's two places", [0.05, 0.5, 0.01], 0.12, { text: (v) => `${v.toFixed(2)} mm`, note: "How far apart the two photons of a pair are made, as a rule. No image can be sharper: with 0.12 mm an edge is blurred over about 0.12 mm." }),
     spread: range("Width of the beam", [0.4, 2, 0.1], GHOST.spread, { advanced: true, text: (v) => `${v.toFixed(1)} mm`, note: "A narrow beam misses the ends of the object." }),
     pixels: choice("Pixels of the camera", [32, 64, 128].map((n) => [n, `${n} × ${n}`]), GHOST.pixels, { advanced: true, whole: true, note: "More pixels show more, but each needs its own photons." }),
     dark: range("False clicks behind the object", [0, 50, 1], 0, { advanced: true, text: (v) => `${Math.round(v)}%`, note: "How often, for each pair, that detector clicks though nothing came through. Such a click keeps a photon that says nothing about the object, so the image pales. Taking away those by chance brings it back." }),
@@ -33864,7 +33945,7 @@ const it_ = define({
     rate: choice("Shots each second", [[1, "1"], [10, "10"]], 1),
     size: range("Size of the source", [8, 18, 0.5], 12, { text: (v) => `${v.toFixed(1)} µm` }),
     fall: range("Time they fall", [250, 500, 1], 358, { text: (v) => `${Math.round(v)} ms` }),
-    crowd: range("How full the fullest helium-3 state is", [20, 100, 1], 90, { text: (v) => `${Math.round(v)}%` }),
+    crowd: range("How full the fullest helium-3 state is", [20, 100, 1], 90, { text: (v) => `${Math.round(v)}%`, note: "A state holds one fermion at most, so this is the chance to find one in the state that is likeliest to have it. At 45% half as many atoms land in each shot as at 90%. The curves stay where they are, and take longer to show." }),
     blur: range("Blur of the detector", [0, 500, 10], 0, { text: (v) => `${Math.round(v)} µm` }),
     caught: range("Atoms that the detector catches", [10, 100, 1], 100, {
       advanced: true, text: (v) => `${Math.round(v)}%`, note: "Losing atoms leaves the curves where they are. There are fewer pairs to count, so it takes more shots.",
@@ -35042,7 +35123,9 @@ const it_ = define({
     kind: choice("What meets", [["bosons", "Two photons"], ["fermions", "Two fermions"], ["laser", "Two laser pulses"]], "bosons"),
     scan: choice("Delay", [["sweep", "Sweeps"], ["hold", "By hand"]], "sweep"),
     rate: choice("Pairs each second", [[2, "2"], [400, "400"], [20000, "20,000"]], 400),
-    delay: range("Delay of the second one", [-REACH, REACH, 15], 0, { text: (v) => `${signed(v, 0)} fs, ${signed(LIGHT * v, 0)} µm`, off: (p) => p.scan === "sweep" }),
+    delay: range("Delay of the second one", [-REACH, REACH, 15], 0, {
+      brings: () => ({ scan: "hold" }), text: (v, p) => (p?.scan === "sweep" ? "sweeps by itself, move it to hold it" : `${signed(v, 0)} fs, ${signed(LIGHT * v, 0)} µm`),
+    }),
     angle: range("Angle between their polarisations", [0, 90, 1], 0, { text: (v) => `${Math.round(v)}°` }),
     purity: range("Purity of each packet", [20, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
     reflectivity: range("Share the mirror reflects", [10, 90, 1], 50, { text: (v) => `${Math.round(v)}%` }),
@@ -35235,7 +35318,7 @@ const it_ = define({
   line: "In a mix of two states the electron's cloud swings from side to side.",
   thumb: { from: 0, to: 1, fade: 0 },
   params: {
-    first: choice("One state", NAMES, "2p0"),
+    first: choice("One state", NAMES, "2p0", { note: "The number is the level: the higher, the larger the cloud and the looser the electron. The letter says how much it turns round the nucleus: $s$ not at all, then $p$, $d$ and $f$ by one step more each. The small number is how much of that is round $z$. So $1s$ is a round ball, $2p_0$ has one lobe up and one down, and $2p_1$ is a ring round $z$ whose colours run through once." }),
     second: choice("Plus another", [["none", "None"], ...NAMES], "3d0"),
     share: range("Share of the second", [5, 95, 5], 50, { text: (v, p) => (single(p) ? "" : `${Math.round(v)}%`), off: single }),
     gain: range("How soon the cloud turns solid", [2, 80, 1], GAIN, { advanced: true, log: true, look: true, note: "Low values let you see through it, and high ones bring out its faint parts." }),
@@ -35243,6 +35326,13 @@ const it_ = define({
     field: range("Magnetic field along $z$", [0, 100, 1], 0, {
       advanced: true, text: (v) => (v ? `${Math.round(v)} T` : "none"), note: "It shifts each state by $m$ × 58 µeV for every tesla. Two states of one level then beat after all, and the cloud turns about the field: try $2p_0$ with $2p_1$. The strongest steady magnets reach 45 T. Spin is left out.",
     }),
+  },
+  presets: {
+    "The ground state": { first: "1s", second: "none", share: 50 },
+    "Swings and shines: 1s and 2p": { first: "1s", second: "2p0", share: 50 },
+    "Goes round: 1s and 2p₁": { first: "1s", second: "2p1", share: 50 },
+    "Breathes and stays dark: 1s and 2s": { first: "1s", second: "2s", share: 50 },
+    "Lopsided and still: 2s and 2p": { first: "2s", second: "2p0", share: 50 },
   },
   // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
   clock: { unit: "beats", real: { unit: "fs", per: (p, run) => femtoseconds(run.atom) }, step: 0.05, pace: (p, run) => (run.atom.period ? 1 / 4.5 : 0) },
@@ -37585,8 +37675,8 @@ const it_ = define({
   line: "Two ions share a wobble, trace a loop with it and come out entangled.",
   thumb: { from: 0, to: (p, end) => end, seconds: 6, hold: 1, width: 560 },
   params: {
-    loops: range("Loops", [1, 5, 1], 1),
-    off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz` }),
+    loops: range("Loops", [1, 5, 1], 1, { note: "How often the motion goes round before the light goes off. More loops are smaller and take longer in all: one takes 100 µs, and four take 200 µs and are half as wide." }),
+    off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz`, note: "How far the light is from the frequency at which the loop closes just in time. With 1 kHz too much one loop stays a little open, and the match at the end falls from 100% to 95%." }),
     warm: range("Motion at the start", [0, 10, 0.5], 0, { text: (v) => (v ? `${v.toFixed(1)} quanta` : "none") }),
     heating: range("Heating by stray fields", [0, 3000, 100], 0, { text: (v) => (v ? `${v} quanta/s` : "none") }),
     strength: range("Strength of the light's push", [1, 20, 0.5], COUPLING, { advanced: true, text: (v) => `${v.toFixed(1)} kHz`, note: "A stronger push makes a faster gate, which minds an error in the detuning less." }),
@@ -38046,11 +38136,11 @@ const it_ = define({
   thumb: { from: 0, to: (p, end) => end, seconds: 7, params: { reach: "cat", atoms: 24 }, hold: 1 },
   line: "Twist or measure many atoms until their noise beats the standard quantum limit.",
   params: {
-    way: choice("Squeeze by", [["twist", "One twist"], ["twoaxis", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist"),
+    way: choice("Squeeze by", [["twist", "One twist"], ["twoaxis", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist", { note: "In the first three the atoms act on each other, and in the last they are read with light. With 40 atoms one twist gets 9 dB below the limit at best, two get 11, twist and turn 8, and measuring about 12." }),
     reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze", { when: (p) => p.way === "twist" }),
     atoms: range("Atoms", [6, 60, 2], 40, { whole: true }),
     show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to $P$"]], "wigner"),
-    s: range("From Husimi to $P$, $s$", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering }),
+    s: range("From Husimi to $P$, $s$", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering, note: "How sharp the picture is. At −1 each point is the chance to find all atoms pointing there, smooth and never negative. At 0 it is the Wigner function with its ripples, and towards 1 ever finer detail stands out." }),
     along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
     miss: range("The count of atoms is out by", [0, 10, 0.25], 0, {
       advanced: true, exact: true, text: (v) => (v ? `± ${+v.toFixed(2)}` : "nothing"), note: "The error of the detector, rms, in the number up less the number down. It hides the thinnest ellipses first. The ball still shows the state itself.",
@@ -38333,7 +38423,7 @@ const it_ = define({
     state: choice("Start as", [["cat", "Cat state (GHZ)"], ["coherent", "All one way"], ["dicke", "Dicke state"], ["squeezed", "Spin-squeezed"]], "cat"),
     axis: choice("The cat lies", [["poles", "Pole to pole"], ["equator", "Across the equator"]], "poles", { when: (p) => p.state === "cat" }),
     polar: range("Angle from the state 0", [0, 180, 5], 90, { text: (v) => `${v}°`, when: (p) => p.state === "coherent" }),
-    ones: range("Qubits in the state 1", [0, 40, 1], 4, { text: (v, p) => (p ? `${Math.min(v, p.qubits)} of ${p.qubits}` : String(v)), when: (p) => p.state === "dicke" }),
+    ones: range("Qubits in the state 1", [0, 40, 1], 4, { limits: (p) => [0, p.qubits], text: (v, p) => (p ? `${v} of ${p.qubits}` : String(v)), when: (p) => p.state === "dicke" }),
     decay: choice("What disturbs them", [["phase", "Dephasing"], ["relax", "Relaxation"], ["turns", "Depolarising"], ["mix", "Several at once"]], "phase"),
     dephase: range("Rate of dephasing, γ", [0, 1, 0.005], 0.02, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("dephase") }),
     relax: range("Rate of relaxation, Γ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("relax") }),
@@ -46337,12 +46427,22 @@ function combsAt(on) {
   const from = (on.left + on.right - COMBS.length * wide - 8 * (COMBS.length - 1)) / 2;
   return COMBS.map((period, k) => ({ period, x: from + k * (wide + 8), y: on.chips.y, w: wide, h: on.chips.h }));
 }
+const onComb = (p, state) => {
+  const { left, right, teeth } = layout(state, state.params, true);
+  return p.x >= left && p.x <= right && p.y >= teeth.y - 10 && p.y <= teeth.y + teeth.h + 6;
+};
 const aim = (p, on, { period }, view) => view.set({ shift: wrapped(round(2 * ((p.x - on.left) / on.cell - 0.5)) / 2, period) });
 const hand = gentle({
   cursor: "default",
   down(p, state, view) {
     const { params } = state;
-    if (!mine(params)) return false;
+    if (!mine(params)) {
+      if (!onComb(p, state)) return false;
+      view.set({ ask: "you" }); // whoever takes hold of the comb asks from now on
+      state.keep.aiming = true;
+      aim(p, layout(state, params, true), params, view);
+      return true;
+    }
     const on = layout(state, params, true);
     const chip = combsAt(on).find((it) => p.x >= it.x && p.x <= it.x + it.w && p.y >= it.y - 6 && p.y <= it.y + it.h + 6);
     if (chip) {
@@ -46373,7 +46473,7 @@ const hand = gentle({
     } else return false;
     return true;
   },
-}, { takes: (_, state) => mine(state.params) });
+}, { takes: (p, state) => mine(state.params) || onComb(p, state) });
 
 function draw(c, state) {
   const { frame, params, theme, t, still, hands } = state;
@@ -46541,8 +46641,8 @@ const it_ = define({
     bright: range("Photons on average", [0.5, 12, 0.5], 5, { text: one, when: (p) => p.light === "laser" }),
     warm: range("Photons on average, $\\bar n$", [0.5, 5, 0.5], 3, { text: one, when: (p) => p.light === "lamp" }),
     exact: range("Photons", [0, 15, 1], 4, { whole: true, when: (p) => p.light === "exact" }),
-    period: choice("Yes for every", COMBS.map((n) => [n, `${ordinal(n)} number`]), 16, { when: (p) => p.ask !== "best" }),
-    shift: range("Counted from", [0, 31.5, 0.5], 0, { text: (v, p) => String(p ? wrapped(v, p.period) : v), when: mine }),
+    period: choice("An atom says yes to every", COMBS.map((n) => [n, `${ordinal(n)} number`]), 16, { when: (p) => p.ask !== "best" }),
+    shift: range("The first number it says yes to", [0, 31.5, 0.5], 0, { text: (v, p) => String(p ? wrapped(v, p.period) : v), when: mine }),
     leak: range("Photons leak out", [0, 0.02, 0.0005], 0.0015, { text: (v) => (v ? `each after ${round(1 / (v * PACE))} s or so` : "never") }),
     wrong: range("Answers read wrongly", [0, 40, 1], 0, {
       advanced: true, text: (v) => `${round(v)}%`, note: "How often yes is heard as no, or no as yes. The reckoning knows how often, so it takes more answers to be sure.",
@@ -47158,6 +47258,55 @@ const params = {
   force: range("Steady force", [-3, 3, 0.1], 0, { advanced: true, when: (p) => !sliced(p) && !weighed(p), text: (v) => (v ? two(v) : "none"), note: "The path of least action is then a parabola, the way a ball flies, and the arrows line up round that one. Behind slits it moves the whole pattern to one side." }),
 };
 
+/** Where the paths and the arrows go, and where a place and a time stand among the paths: space upwards, time to the right. */
+function plan({ frame: { kind }, w, h, room = 0 }) {
+  const small = w < 620;
+  const stacked = w < 1.2 * h;
+  const bottom = h - 24 - room;
+  const gutter = small ? 14 : Math.min(44, 0.04 * w);
+  const space = stacked ? { x: gutter, y: 22, w: w - 2 * gutter, h: (bottom - 22) * 0.44 } : { x: gutter, y: 26, w: w * 0.5 - gutter, h: bottom - 26 };
+  const plane = stacked ? { x: gutter, y: space.y + space.h + 46, w: w - 2 * gutter, h: bottom - space.y - space.h - 34 } : { x: w * 0.54, y: 26, w: w * 0.46 - gutter, h: bottom - 26 };
+  const reach = kind === "random" ? 3.4 : REACH + 0.6;
+  return {
+    small, space, plane, x: (s) => space.x + 10 + s * (space.w - 20), y: (v) => space.y + space.h / 2 - (v / reach) * (space.h / 2),
+    place: (at) => ((space.y + space.h / 2 - at) / (space.h / 2)) * reach,
+  };
+}
+/** The detector can be taken hold of and moved up and down its screen. */
+const onDetector = (p, state) => {
+  const { x, y } = plan(state);
+  return Math.hypot(p.x - x(1), p.y - y(state.params.detector)) < (p.touch ? 30 : 18);
+};
+const release = (_, { keep }) => Boolean(delete keep.held);
+const hand = {
+  down(p, state) {
+    if (!onDetector(p, state)) return false;
+    state.keep.held = { off: p.y - plan(state).y(state.params.detector) };
+    return true;
+  },
+  move(p, state, view) {
+    const { held } = state.keep;
+    if (!held) return false;
+    const { min, max, step } = params.detector;
+    const v = Math.round(plan(state).place(p.y - held.off) / step) * step;
+    view.set({ detector: Number(Math.min(Math.max(v, min), max).toFixed(2)) });
+    return true;
+  },
+  up: release,
+  cancel: release,
+  over(p, state) {
+    const on = !p.touch && onDetector(p, state);
+    if (on === Boolean(state.keep.over)) return false;
+    state.keep.over = on;
+    return true;
+  },
+  leave(_, { keep }) {
+    if (!keep.over) return false;
+    keep.over = false;
+    return true;
+  },
+};
+
 const it_ = define({
   name: "path-integral",
   title: "Path integral",
@@ -47182,11 +47331,11 @@ const it_ = define({
   readings: ({ n, sum, goal, brightness, mean, limit, off }) => ({ n, re: sum[0], im: sum[1], goal: goal ? Math.hypot(...goal) : null, brightness: brightness ?? null, mean: mean ?? null, limit: limit ?? null, off: off ?? null }),
 
   pictures: {
-    stage: canvas(draw, { label: "Paths from a source to a detector, coloured by phase, and beside them the arrows that they add, laid end to end." }),
+    stage: canvas(draw, { hand, label: "Paths from a source to a detector, coloured by phase, and beside them the arrows that they add, laid end to end. The detector can be dragged up and down." }),
     chart: canvas(chart, { label: "What the sum comes to" }),
   },
 
-  words: [STORY, "Each path adds an arrow of one length. Its direction is the path's action divided by ħ, and its colour shows that direction. The arrow from start to end of the chain is the amplitude, and its square is the chance of arriving."],
+  words: [STORY, "Each path adds an arrow of one length. Its direction is the path's action divided by ħ, and its colour shows that direction. The arrow from start to end of the chain is the amplitude, and its square is the chance of arriving.", "Drag the detector up or down its screen to ask about another place."],
   tell: (f, p) => (sliced(p) ? tellSlices(f) : !random(p) ? tellKink(f, p) : weighed(p) ? tellWeights(f, p) : p.sum === "infinite" ? tellInfinite(f) : tellMany(f, p)),
   notes: [
     ["Why the integral settles and a random sum hardly does", "For any number of kinks the sum over all paths is a definite number, and with more kinks it tends to the exact answer. Exact slices show that. But this number is what little is left where nearly everything cancels. Paths picked at random have to find it under the scatter of chance, which shrinks only as one over the root of their number, while the part that is left shrinks by a constant factor with every kink. So a random sum does settle for any number of kinks, only ever later, and in the limit never."],
@@ -47291,19 +47440,10 @@ const tint = ([x, y]) => css(phaseColour(x, y));
 /** Darker on paper, so that thin coloured lines still show. */
 const ink = (arrow, theme) => (theme.light ? css(phaseColour(...arrow), 0.62) : tint(arrow));
 
-function draw(c, { frame, params: p, w, h, theme, room, keep }) {
-  const small = w < 620;
-  const stacked = w < 1.2 * h;
-  const bottom = h - 24 - room;
-  const gutter = small ? 14 : Math.min(44, 0.04 * w);
-  const space = stacked ? { x: gutter, y: 22, w: w - 2 * gutter, h: (bottom - 22) * 0.44 } : { x: gutter, y: 26, w: w * 0.5 - gutter, h: bottom - 26 };
-  const plane = stacked ? { x: gutter, y: space.y + space.h + 46, w: w - 2 * gutter, h: bottom - space.y - space.h - 34 } : { x: w * 0.54, y: 26, w: w * 0.46 - gutter, h: bottom - 26 };
+function draw(c, state) {
+  const { frame, params: p, theme, keep, hands } = state;
+  const { small, space, plane, x, y } = plan(state);
   const { kind } = frame;
-
-  // Space upwards, time to the right.
-  const reach = kind === "random" ? 3.4 : REACH + 0.6;
-  const y = (v) => space.y + space.h / 2 - (v / reach) * (space.h / 2);
-  const x = (s) => space.x + 10 + s * (space.w - 20);
   const even = (points) => points.map((v, j) => [x(j / (points.length - 1)), y(v)]);
   c.save();
   c.beginPath();
@@ -47342,6 +47482,10 @@ function draw(c, { frame, params: p, w, h, theme, room, keep }) {
   if (lens) magnify(c, { lens, theme, x, y, space, down: p.detector >= 0 });
   disc(c, x(0), y(0), 6, theme.strong);
   disc(c, x(1), y(p.detector), 6, theme.paper, theme.strong, 2.5);
+  if (hands) { // it can be dragged
+    const held = keep.over || keep.held;
+    for (const way of [-1, 1]) polyline(c, [-5, 0, 5].map((v) => [x(1) + v, y(p.detector) + way * (v ? 11 : 16)]), held ? theme.strong : theme.soft, held ? 2 : 1.5);
+  }
   c.font = `13px ${SANS}`;
   c.fillStyle = theme.soft;
   const under = space.y + space.h + 14;
@@ -51083,6 +51227,9 @@ const levelsOf = ({ system, size }) => (system === "two" ? 2 : system === "matri
 class Perturbed {
   t = 0;
   drawn = sketch();
+  past = []; // the drawings before each stroke
+  own = false; // whether a hand has drawn
+  #back = false; // the strength is on its way down
   constructor(params) {
     this.set(params);
   }
@@ -51205,11 +51352,19 @@ class Perturbed {
     const dots = this.group.length > 1 ? LINES * 2 - 1 : DOTS;
     this.curves = this.orders.map((k) => Array.from({ length: dots }, (_, i) => Float64Array.from(this.#upTo(k, (this.most * i) / (dots - 1)))));
   }
+  /** Whether there is a drawing by hand to lose, on the picture or in the undo. */
+  get #held() {
+    return this.own || this.past.length > 0;
+  }
+  /** A change that somebody drew is turned up and then down again. Starting anew at the end, as the show does, would lose the drawing. */
   advance(by) {
-    this.seek(this.t + by);
+    if (!this.#held) return void this.seek(this.t + by);
+    this.seek(max(this.t + (this.#back ? -by : by), 0));
+    if (this.t > 0.999) this.#back = true;
+    else if (this.t <= 0) this.#back = false;
   }
   seek(t) {
-    this.t = t;
+    this.t = this.#held ? min(t, 1 - 1e-9) : t; // right at the end the show starts anew
     this.strength = t * this.most;
   }
   /** The places in order, at one strength, of the lines that began as the group's. */
@@ -51230,15 +51385,43 @@ class Perturbed {
     const { system } = this.params;
     if (!WELLS.includes(system) || this.params.change === "drawn") return;
     const f = changeOf(this.params, this.drawn);
+    this.own = true;
     this.drawn = Float64Array.from({ length: HANDLES }, (_, i) => {
       const u = i / (HANDLES - 1);
       return min(max(f(system === "box" ? u : REACH * (2 * u - 1)), -1), 1);
     });
   }
   draw(u0, v0, u1 = u0, v1 = v0) {
+    if (!this.sketching) this.#keep();
     const [a, b] = [u0, u1].map((u) => round(min(max(u, 0), 1) * (HANDLES - 1)));
     for (let i = min(a, b); i <= max(a, b); i++) this.drawn[i] = min(max(a === b ? v1 : v0 + ((i - a) / (b - a)) * (v1 - v0), -1), 1);
     this.sketching = true;
+  }
+  #keep() {
+    this.own = true;
+    this.past.push(this.drawn.slice());
+    if (this.past.length > 50) this.past.shift();
+  }
+  /** Takes the last stroke back. */
+  undo() {
+    if (!this.past.length) return;
+    this.drawn = this.past.pop();
+    this.own = true;
+    this.settle();
+  }
+  /** Nothing drawn at all, to begin again from. */
+  clear() {
+    this.#keep();
+    this.drawn = new Float64Array(HANDLES);
+    this.settle();
+  }
+  /** From the start, with the drawing that shows first. One by hand goes into the undo. */
+  afresh() {
+    if (this.own) this.#keep();
+    this.own = this.#back = false;
+    this.drawn = sketch();
+    this.settle();
+    this.seek(0);
   }
   settle() {
     this.sketching = false;
@@ -51273,7 +51456,7 @@ class Perturbed {
       t: this.t, strength, most: this.most, system: params.system, group, mine, at, first: it.first, e: e.slice(0, max(levels, SHOWN)), energy: energies[mine], energies, errors, orders,
       now: orders.map((k) => this.#upTo(k, strength)[mine]), 
       lines: near.map((i) => ({ level: i, own: group.includes(i), values: Float64Array.from(this.exact, (row) => row[i]) })), curves: this.curves,
-      reach: this.reach, next: this.next, checked: this.checked, count: n, sketching: Boolean(this.sketching), strong: lead !== at,
+      reach: this.reach, next: this.next, checked: this.checked, count: n, sketching: Boolean(this.sketching), strokes: this.past.length, blank: !this.drawn.some(Boolean), strong: lead !== at,
       shares: { before: share("before"), first: share("first"), last: share("last"), exact: share("exact") },
       mixing: this.mixing && {
         amplitudes: this.mixing.amplitudes.re.slice(0, SHOWN), parts: this.mixing.parts.slice(0, SHOWN), all: this.mixing.parts.reduce((s, v) => s + v, 0),
@@ -51766,6 +51949,7 @@ const hand = gentle({
 
 // --- the lab ----------------------------------------------------------------------------------------------------------------------------
 const is = (...systems) => ({ system }) => systems.includes(system);
+const byHand = ({ system, change }) => WELLS.includes(system) && change === "drawn";
 const hilly = (p) => (WELLS.includes(p.system) && ["bump", "dip"].includes(p.change)) || (p.system === "square" && ["bump", "dip"].includes(p.change2));
 const entry = (label, value, more) => range(label, [-5, 5, 0.01], value, { text: (v) => signed(v, 2), exact: true, ...more });
 const LEVELS = { e1: 0, e2: 1, e3: 1.2, e4: 3 };
@@ -51823,6 +52007,11 @@ const it_ = define({
     "Two levels": { ...PLAIN, system: "two", order: 6 },
     "Your own matrix": { ...PLAIN, system: "matrix", size: 3, ...LEVELS, ...CHANGE },
   },
+  again: { act: "afresh" },
+  buttons: [
+    { label: "Undo", act: "undo", when: byHand, off: ({ strokes }) => !strokes },
+    { label: "Clear the drawing", act: "clear", when: byHand, off: ({ blank }) => blank },
+  ],
   clock: { unit: "of the greatest strength", end: 1, rest: 1.6, step: 0.02, pace: () => 0.1 },
   scrub: { label: "Strength of the change", step: 0.002, text: (t, p) => strengthOf(t * strongest(p), p.system) },
   still: 0.62,
@@ -64904,11 +65093,39 @@ class Model {
   picked = null; // and the one picked there
   won = {}; // the best of each level: { stars, share, name, E }
   used = { terms: [], matter: [] }; // of the Lagrangian, in all that was put together in the sandbox and the levels
+  #left = new Map(); // what was done for each process and level that somebody has left, to go on with
   constructor(params) {
     this.params = params;
     this.#open();
   }
+  /** What a hand has done on this board, or null. */
+  #standing() {
+    if (!this.mine && !this.past.length) return null;
+    if (this.done && !this.level) this.nextOne(); // a diagram that is found goes to the others before anything else
+    const { mine, board, size, found, given, past, next, beam, trace, E } = this; // its size too, because that says which ends come in and which go out
+    return board.vertices.length || past.length || found.length ? { mine, board, size, found, given, past, next, ...(this.level && { beam, trace, E }) } : null;
+  }
+  /** From the start once more. The board that stood there, and what had been found, go into the undo. */
+  restart() {
+    Object.assign(this, { t: 0, since: 0, picked: null });
+    if (!this.levels && this.params.view !== "sandbox") return;
+    const was = this.#standing();
+    this.#open();
+    if (!was) return;
+    const { past, next, ...kept } = was;
+    Object.assign(this, { past: kept.mine ? [...past, kept] : past, next });
+  }
+  /** Another process or level, as it was left if it has been open before. */
+  #turn() {
+    const was = this.#standing();
+    if (was) this.#left.set(this.place, was);
+    else this.#left.delete(this.place);
+    this.#open();
+    Object.assign(this, this.#left.get(this.place));
+    if (this.level) this.#weigh();
+  }
   #open() {
+    this.place = this.params.view === "levels" ? `level ${this.params.level}` : `find ${this.params.goal}`;
     const level = this.params.view === "levels" ? levelOf(this.params.level) : null;
     this.levels = Boolean(level);
     this.book = level?.goal ? level : null; // a level out of a textbook is a reaction of the sandbox, with stars
@@ -64927,7 +65144,7 @@ class Model {
     this.params = params;
     const { level } = this;
     if (changed.includes("loops") || changed.includes("view")) Object.assign(this, { since: this.t, picked: null });
-    if (this.levels !== (params.view === "levels") ? changed.includes("view") : changed.includes(this.levels ? "level" : "goal")) this.#open();
+    if (this.levels !== (params.view === "levels") ? changed.includes("view") : changed.includes(this.levels ? "level" : "goal")) this.#turn();
     else if (level && changed.includes("tune")) this.#weigh();
     return true;
   }
@@ -65066,7 +65283,8 @@ class Model {
   }
   back() {
     if (!this.past.length) return;
-    Object.assign(this, { board: this.past.pop(), note: "", done: null });
+    const was = this.past.pop(); // a board, or all that stood there before a start once more
+    Object.assign(this, was.board ? was : { board: was }, { note: "", done: null });
     if (this.level) this.#weigh();
   }
   clear() {
@@ -65833,7 +66051,7 @@ const it_ = define({
   modes: "view",
   shelves: { Build: ["sandbox", "levels"], Explore: ["processes", "loops", "nucleons", "mirror"], Reference: ["vertices", "particles"] },
   compact: true,
-  again: { label: "Restart" },
+  again: { label: "Restart", act: "restart" },
   thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
     view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["loops", "Loops"], ["nucleons", "Protons"], ["mirror", "Mirror"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox", { brings: (id) => (id === "loops" ? { loops: 2 } : {}) }),
@@ -66008,6 +66226,11 @@ const { abs, cos, hypot, max, min, round, sin, sqrt, PI } = Math;
 /** What there is to mix, as [n, l, m]. */
 const CLAY = { s2: [2, 0, 0], p0: [2, 1, 0], pp: [2, 1, 1], pm: [2, 1, -1], d0: [3, 2, 0], d2: [3, 2, 2], f0: [4, 3, 0], f3: [4, 3, 3] };
 const NAMES = { s2: "2s", p0: "2p₀", pp: "2p₊₁", pm: "2p₋₁", d0: "3d₀", d2: "3d₊₂", f0: "4f₀", f3: "4f₊₃" };
+/** What each looks like by itself. */
+const SHAPES = {
+  s2: "a ball in a shell", p0: "a lobe up and one down", pp: "a ring that turns left", pm: "a ring that turns right",
+  d0: "two lobes and a belt", d2: "a wider ring, turning left", f0: "two lobes and two belts", f3: "a flat ring, turning left",
+};
 const KEYS = Object.keys(CLAY);
 const REACH = { 2: 14, 3: 26, 4: 41 }; // what of the atom shows, in Bohr radii, by the highest level in use
 const N = 56; // values along each side of the block, unless the advanced settings say otherwise
@@ -66098,7 +66321,7 @@ class Sculpture {
     const block = this.block();
     const steps = 120;
     return {
-      block, n: side, reach, beat, used: used.length, mean: this.mean(t), turn: used.reduce((s, k) => s + c[k] ** 2 * CLAY[k][2], 0),
+      block, n: side, reach, beat, used: used.length, parts: used.map((k) => [NAMES[k], c[k] ** 2]), mean: this.mean(t), turn: used.reduce((s, k) => s + c[k] ** 2 * CLAY[k][2], 0),
       levels: levels.map(({ n, energy, share }) => ({ n, share, energy: energy * units.energy })),
       swing: beat ? Array.from({ length: steps + 1 }, (_, i) => this.mean(t + ((i / steps) - 0.5) * 2 * beat)) : [], spare: [block],
     };
@@ -66151,8 +66374,9 @@ function chart(c, { frame: { swing, beat, mean }, theme, w, h }) {
   disc(c, w / 2, y(mean[2]), 4.5, theme.strong);
 }
 
-const much = (key) => range(NAMES[key], [-100, 100, 5], { pp: 25, d2: 65, f3: 80 }[key] ?? 0, {
-  text: (v, p) => (v ? `${round((100 * v * v) / whole(p))}%${v < 0 ? ", turned over" : ""}` : "none"),
+const much = (key) => range(`${NAMES[key]}, ${SHAPES[key]}`, [-100, 100, 5], { pp: 25, d2: 65, f3: 80 }[key] ?? 0, {
+  text: (v) => (v ? `${abs(v)}${v < 0 ? ", turned over" : ""}` : "none"),
+  ...(key === KEYS[0] && { note: "The number is the level: the higher, the further out. The letter says how much the electron turns round the nucleus: $s$ not at all, then $p$, $d$ and $f$ by one step more each. The small number is how much of that is round $z$, and its sign which way. Only the amounts against each other count: 50 of each of two is the same as 100 of each." }),
 });
 const mix = (some) => ({ ...Object.fromEntries(KEYS.map((k) => [k, 0])), ...some });
 const it_ = define({
@@ -66199,7 +66423,7 @@ const it_ = define({
     STORY,
     "Drag the cloud to turn it.",
   ],
-  tell: ({ used, levels, beat, turn, mean, reach }) => {
+  tell: ({ used, parts, levels, beat, turn, mean, reach }) => {
     const off = hypot(...mean);
     return {
       story: !used
@@ -66211,6 +66435,7 @@ const it_ = define({
       key: "The electron's mean position, with now in the middle. Line: along $z$. Dashed: along $x$.",
       rows: [
         ["Mean energy", used ? `−${abs(levels.reduce((s, l) => s + l.share * l.energy, 0)).toFixed(2)} eV` : "–"],
+        ...(parts ? [["Share of each state", used ? parts.map(([name, share]) => `${name} ${round(100 * share)}%`).join(", ") : "–"]] : []), // in a headset each state has its share beside it
         ["Levels in the mixture", used ? levels.map((l) => `$n = ${l.n}$: ${round(100 * l.share)}%`).join(", ") : "–"],
         ["Turning about $z$", used ? `$${signed(abs(turn) < 5e-3 ? 0 : turn, 2)}\\,\\hbar$ on average` : "–"],
         ["Mean distance off centre", used ? `${off.toFixed(2)} a₀` : "–"],
@@ -66225,7 +66450,7 @@ const it_ = define({
     ["The planet", "The states $2p_{+1}$, $3d_{+2}$ and $4f_{+3}$ are the ones closest to a circular orbit. Added up, they make a lump that goes round the nucleus, which is as near as quantum mechanics comes to Bohr's picture with so few states."],
   ],
 });
-return { default: it_, CLAY, N, amplitudes, Sculpture };
+return { default: it_, CLAY, NAMES, N, amplitudes, Sculpture };
 })();
 
 // demos/shor.js
@@ -66250,12 +66475,12 @@ const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const numberOf = (p) => NUMBERS.reduce((a, b) => (Math.abs(b - p.modulus) < Math.abs(a - p.modulus) ? b : a));
 /** The bases that a run may draw: from 2 to N − 2, without those that share a factor with N and so give it away at once. */
 const bases = (N) => Array.from({ length: N - 3 }, (_, i) => i + 2).filter((a) => gcd(a, N) === 1);
-/** The base for a place of the slider: the nearest one from there on. */
-function baseFor(p) {
-  if (Math.round(p.base) <= 1) return null;
+/** The base for a place of the slider: the first one from there on that shares no factor with N. None if each run draws its own. */
+const nearest = (v, p) => {
   const all = bases(numberOf(p));
-  return all.find((a) => a >= p.base) ?? all.at(-1);
-}
+  return all.find((a) => a >= v) ?? all.at(-1);
+};
+const baseFor = (p) => (p.draw === "one" ? nearest(p.a, p) : null);
 
 const known = new Map();
 /** The chance that one run splits N, for each base. It depends on the period, and on whether that one splits N at all. */
@@ -66343,14 +66568,17 @@ const it_ = define({
   name: "shor",
   title: "Shor's algorithm",
   line: "A hidden period turns into sharp lines of interference, and they split a number.",
-  thumb: { params: { base: 2 }, from: 1.02, to: 1.99, seconds: 8, hold: 1, width: 600 },
+  thumb: { params: { draw: "one", a: 2 }, from: 1.02, to: 1.99, seconds: 8, hold: 1, width: 600 },
   shape: "tall",
   params: {
     modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
-    base: range("Base a", [1, 89, 1], 1, { text: (v, p) => (baseFor({ ...p, base: v }) === null ? "drawn for each run" : String(baseFor({ ...p, base: v }))) }),
+    draw: choice("Base a", [["each", "Drawn for each run"], ["one", "Always the same"]], "each"),
+    a: range("The base to take", [2, Math.max(...NUMBERS) - 2, 1], 2, { limits: (p) => [2, numberOf(p) - 2], when: (p) => p.draw === "one", text: (v, p) => String(p ? nearest(v, p) : v) }),
     extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, whole: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
   },
-  presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
+  // One slider had both once, and 1 stood for a base drawn for each run.
+  former: { base: (v) => (Math.round(v) <= 1 ? { draw: "each" } : { draw: "one", a: v }) },
+  presets: { "Sharpest peaks": { modulus: 15, draw: "one", a: 7 }, "A base that never works": { modulus: 21, draw: "one", a: 4 }, "The largest": { modulus: 91, draw: "one", a: 2 } },
   clock: { unit: "runs", step: 1, most: 100, pace: () => PACE },
   still: 1.98,
   simulate: (p, more) => new Runs(p, more),
@@ -69789,6 +70017,7 @@ const detuningsOf = (p) => {
   const { detuning, twoPhoton } = missionOf(p);
   return { detuning: detuning + (p.extra ?? 0), twoPhoton: twoPhoton + (p.offset ?? 0) };
 };
+const SCRATCH = { duration: 75, amplitude: 1, delay: -0.18, width: 0.12 }; // the pulses that every contract begins with
 const fmt = (n) => n.toFixed(1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -69885,23 +70114,22 @@ const it_ = define({
     mission: choice("Contract", MISSIONS.map((m, i) => [i, m.name]), 0),
     duration: range("Transfer time", [20, 125, 1], 75, { text: v => fmt(v) + " τ" }),
     amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { text: v => v.toFixed(2) + " $/\\tau$" }),
-    delay: range("Pump after Stokes", [-0.35, 0.35, 0.01], -0.18, { text: v => signed(v * 100, 0) + "% of time" }),
+    delay: range("Which pulse goes first", [-0.35, 0.35, 0.01], -0.18, { text: v => Math.round(100 * v) ? `${v > 0 ? "Stokes" : "Pump"} ${Math.round(100 * Math.abs(v))}% ahead` : "both together" }),
     width: range("Pulse width σ", [0.065, 0.22, 0.005], 0.12, { text: v => (v * 100).toFixed(1) + "% of time" }),
     extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 2) + " $/\\tau$", note: "How far both lasers are off the relay's own frequency." }),
     offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 3) + " $/\\tau$", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
     loss: range("The relay loses its load at a rate Γ", [0, 5, 0.05], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => v ? v.toFixed(2) + " $/\\tau$" : "never", note: "A real relay state decays, and what decays there is gone. With Stokes first little is ever in it, and the less the stronger and longer the pulses are. The other way round nearly everything goes that way. Deliveries do not count while this is not zero." }),
   },
-  presets: {
-    "Start from scratch": { duration: 75, amplitude: 1, delay: -0.18, width: 0.12 },
-  },
+  presets: { "Start from scratch": SCRATCH },
   clock: { unit: "τ", step: 1, rest: null, pace: (p) => p.duration / 8, hold: false }, // staying at a time starts the run again, and the scores are in the run
   still: 0,
   backends: ["js"], // none of its work is the library's
   simulate: (p) => new Courier(p),
-  again: { label: "Reset contract", act: "resetContract", play: false },
+  again: { label: "Back to the start", act: "resetContract", play: false },
   buttons: [
     { label: "Dispatch courier", act: "launch", main: true, play: true },
     { label: "Next contract", set: p => ({ mission: Math.min(2, Math.round(p.mission) + 1) }), off: (f,p) => !f.records[Math.round(p.mission)] || Math.round(p.mission) === 2 },
+    { label: "Reset contract", act: "resetContract", set: () => SCRATCH, off: (f, p) => f.t === 0 && Object.entries(SCRATCH).every(([name, value]) => p[name] === value) },
   ],
   readings: f => ({ time: f.t, target: f.now.target, intermediate: f.now.intermediate, peak: f.peak,
     finalFidelity: f.fidelity, maximumIntermediate: f.maximumIntermediate, normError: f.normError, won: Number(f.finished && f.scored && f.outcome.won) }),
@@ -70603,7 +70831,7 @@ const it_ = define({
   words: [
     "One pulse, made of two that differ in frequency by $2\\omega_m$. Atoms move, so each frequency finds its own velocity along the lattice: A on one side of the middle and B as far on the other. For equal shares that is one pulse whose strength follows $\\cos(\\omega_m t + \\varphi_m)$.",
     STORY,
-    "Moving $\\varphi_m$ turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the weakest light that does it, for the atoms that a pulse this long can reach. Press on the map for another $\\omega_m$, or on the phases for another $\\varphi_m$.",
+    "Moving $\\varphi_m$ turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the weakest light that does it, for the atoms that a pulse this long can reach. Press on the map for another $\\omega_m$. Where the picture is wide enough for a dial of the phases, a press on that sets $\\varphi_m$.",
   ],
   tell: (f, p) => {
     const [a, b] = f.sides;
@@ -73661,6 +73889,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, count, disc, glow, percent, polyline } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
+const { startHand, startRing } = m_demos_parts_start_ring_js;
 const Swap = m_demos_parts_swapping_js;
 const Cat = m_demos_parts_teleport_cat_js;
 const { bound, bounce, ease, flash, step } = m_demos_parts_teleport_steps_js;
@@ -73817,6 +74046,9 @@ function tellQubit({ s, answer, runs, share, error, expected, answers, quality }
 }
 
 const one = ({ send }) => send === "qubit";
+/** The ring round Alice's arrow, in the steps of its two sliders. */
+const five = (v) => 5 * Math.round(v / 5);
+const ring = startHand(({ polar, azimuth }) => ({ tilt: five(polar), ...(azimuth === undefined ? {} : { turn: five(azimuth) % 360 }) }));
 const swapping = {
   Run: Swap.Swapping, draw: Swap.drawSwap, chart: Swap.chartSwap, tell: Swap.tellSwap, lasts: () => Swap.LASTS, still: 60.7,
   readings: ({ all, strength, error, expected, quality }) => ({ runs: all, strength, error, expected, quality }),
@@ -73876,7 +74108,8 @@ const it_ = define({
       home: () => ({ yaw: 2.6, pitch: 0.3 }),
       low: -1.2,
       high: 1.2,
-      label: "Qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both. Cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Between them is the circuit, a row for each qubit, and under them a log of the bits that were measured. Dots run along the rows, a gate grows when it acts, and a measurement flashes. Half a pair, and swap: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
+      hand: { ...ring, down: (p, state, view) => one(state.params) && ring.down(p, state, view), over: (p, state, view) => one(state.params) && ring.over(p, state, view) },
+      label: "Qubit: two balls, on the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. The ring round Alice's arrow can be dragged, and arrow keys turn both balls. Cat: the same with two pictures, of which the left one fades as it is measured and the right one is scrambled until the bits arrive. Between them is the circuit, a row for each qubit, and under them a log of the bits that were measured. Dots run along the rows, a gate grows when it acts, and a measurement flashes. Half a pair, and swap: four qubits in a row whose links change, and bars for how alike the results at the two ends are.",
     }),
     chart: canvas((c, state) => KINDS[state.params.send].chart(c, state), { label: "How well the state arrives, or how much entanglement does, against the quality of the pairs, with the best that works without any" }),
   },
@@ -73884,6 +74117,7 @@ const it_ = define({
   words: [
     STORY,
     "Four things to keep straight. Nothing is copied: measuring destroys the original. Nothing outruns light: until the ordinary bits arrive, all is noise at the other end. Nobody learns the state: every answer is equally likely, whatever is sent. And no matter travels, only the state it is in, onto matter that is already there.",
+    "With one qubit, drag the ring round Alice's arrow to send another state.",
   ],
   tell: (frame, p) => KINDS[p.send].tell(frame, p),
   notes: [
@@ -73904,7 +74138,8 @@ const it_ = define({
   ],
 });
 
-function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
+function draw(c, state) {
+  const { frame, params, angle, theme, w, h, keep, room, head = 0 } = state;
   const { s, answer, v, arrows, held } = frame;
   const fast = params.rate > 1;
   const small = w < 620;
@@ -73941,6 +74176,7 @@ function draw(c, { frame, params, angle, theme, w, h, keep, room, head = 0 }) {
         if (fade > 0) ball.arrow(c, theme, v, { strength: fade, tip: small ? 7 : 9 });
         disc(c, x, y, 4, theme.soft);
       }
+      if (state.hands) keep.starts = [startRing(c, ball, v, state, small ? 8 : 10)];
     } else if (held) ball.arrow(c, theme, held, { tip: small ? 7 : 9 });
     else if (answer !== null) {
       const come = Math.min(1, (s - STEPS.ask) / 0.05);
@@ -74343,7 +74579,7 @@ function ending(p, f) {
   if (free(p)) return `${carried} Outside the assignment's limits nothing is scored.`;
   if (!counts(p)) return `${carried} It was worked out more coarsely than usual, so it does not count.`;
   const { won, checks, error, score } = f.result ?? evaluate(p, f);
-  if (won) return f.result ? `Delivered, for ${score} points. ${Object.keys(f.records).length === MISSIONS.length ? "That is all three. Less time earns more points." : p.mission + 1 < MISSIONS.length ? "The next assignment is open." : "Less time earns more points."}` : `${carried} That is good enough. Press Run delivery to make it count.`;
+  if (won) return f.result ? `Delivered, for ${score} points. ${Object.keys(f.records).length === MISSIONS.length ? "That is all three. Less time earns more points." : p.mission + 1 < MISSIONS.length ? "The next assignment is open." : "Less time earns more points."}` : `${carried} That is good enough. Press Deliver to make it count.`;
   const why = [
     checks.charge ? null : `it is ${two(error)} off the target, and ${two(m.tolerance)} is allowed`,
     checks.loss ? null : `${share(f.excitation)} is in the upper band, and ${share(m.maxLoss)} is allowed`,
@@ -74368,9 +74604,9 @@ const it_ = define({
   thumb: { params: { contrast: 0.55, stagger: 1, duration: 16 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
   params: {
     mission: choice("Assignment", MISSIONS.map((m, i) => [i, `${i + 1}  ${m.name}`]), 0, { whole: true, brings: (i) => MISSIONS[i].initial }),
-    contrast: slider("contrast", "Bond contrast δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
-    stagger: slider("stagger", "Onsite staggering Δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
-    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, fixed: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
+    contrast: slider("contrast", "Bond contrast δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$`, note: "How far the hops rise above $J$ and fall below it. At 0.25 the hops inside a cell go between 1.25 and 0.75 times $J$ in each cycle." }),
+    stagger: slider("stagger", "Onsite staggering Δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$`, note: "How far the two sites of a cell go up and down against each other. At 0.45 one is 0.9 $J$ above the other a quarter of the way round, and as far below it at three quarters." }),
+    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, fixed: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1], note: "A difference between the two sites that stays all the time. It moves the whole loop up or down. With Δ at 0.45 and $b$ at 1, say, the loop misses the point where the gap closes, and next to nothing is carried." }),
     duration: slider("duration", "Time for a cycle", 0.5, { of: "time", text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
     direction: choice("Way round the loop", [["forward", "Forward"], ["reverse", "Reverse"]], "forward"),
     limits: choice("Limits of the assignment", [["on", "Keep to them"], ["off", "Leave them"]], "on", { advanced: true, note: "Without them the settings have wider ranges and there is no deadline, but nothing is scored." }),
@@ -74386,9 +74622,9 @@ const it_ = define({
   scrub: { label: "Look back at", step: 0.05, text: (t, _, say) => say(t, "time", `$${two(t)}\\,\\hbar/J$`) },
   backends: ["js"], // its matrices are its own
   simulate: (p) => new Conveyor(p),
-  again: { label: "Start again", act: "restart", play: true },
+  again: { label: "Try it", act: "restart", play: true },
   buttons: [
-    { label: "Run delivery", act: "launch", main: true, play: true },
+    { label: "Deliver", act: "launch", main: true, play: true },
     { label: "Next assignment", set: (p) => ({ mission: min(p.mission + 1, MISSIONS.length - 1) }), off: (f, p) => !(p.mission in f.records) || p.mission === MISSIONS.length - 1 },
   ],
   readings: ({ q, theta, excitation, subA, current, index, gap, normError, result }) => ({ carried: q, excitation, onA: subA, current, theta, index: index === null ? null : Math.round(index), gap, normError, won: Number(Boolean(result?.won)) }),
@@ -78641,11 +78877,17 @@ class Universe {
   spinning = null;
   #known = null;
   #random;
+  #luck = 0; // how many random numbers this start has used
   #calm = 0; // when all but the film is at rest
   get end() { return this.params.show === "galaxy" ? Infinity : max(this.#calm, this.params.show === "clumping" ? this.t + FILM - this.reel : 0); }
   constructor(params, { random = () => 0.5 } = {}) {
     this.params = params;
-    this.#random = random;
+    const drawn = []; // a start once more has the same luck, as its seed says
+    this.#random = () => (this.#luck < drawn.length ? drawn[this.#luck++] : drawn[this.#luck++] = random());
+    this.#start();
+  }
+  #start() {
+    this.#luck = 0;
     this.full = this.#made();
     this.axis = abelianOf(this.full)[0] ?? null;
     this.grain = grainOf(this.full);
@@ -78751,7 +78993,12 @@ class Universe {
     if (this.params.show === "galaxy") this.spinning.advance(by);
   }
   set(params, changed) {
-    if (changed.includes("universe")) return false;
+    if (changed.includes("universe")) {
+      if (!this.touched && !this.past.length) return false;
+      this.params = params;
+      this.afresh();
+      return true;
+    }
     if (changed.includes("families") || changed.includes("dark")) {
       if (this.touched) {
         const was = this.params;
@@ -78903,12 +79150,23 @@ class Universe {
     this.#do(() => opened(text));
     this.grain = grainOf(this.full);
   }
+  /** From the start once more. A universe that was built by hand goes into the undo, with the steps that led to it. */
+  afresh() {
+    if (this.touched) {
+      this.#keep();
+      this.past.at(-1).missing = this.missing;
+    }
+    Object.assign(this, { t: 0, touched: false, picked: null, weighed: null, refused: null, gesture: null, group: null, clumps: null, spinning: null, beams: new Map(), born: new Map(), glide: new Map() });
+    this.#calm = 0;
+    this.#start();
+  }
   undo() {
     const was = this.past.pop();
     this.gesture = null;
     this.refused = null;
     if (!was) return;
-    Object.assign(this, { axis: was.axis, grain: was.grain });
+    this.#begin();
+    Object.assign(this, { axis: was.axis, grain: was.grain, ...("missing" in was && { missing: was.missing }) });
     this.#take(was.universe);
   }
   /** Everything at rest at once, for a picture that stands still. */
@@ -79035,6 +79293,7 @@ const it_ = define({
   readings: ({ free, conditions, forces, states }) => ({
     possible: free ? 1 : 0, scales: conditions.length, tipped: conditions.filter((c) => !c.ok).length, states, ...Object.fromEntries(forces.map((f) => [`b_${f.name}`, f.slope])),
   }),
+  again: { act: "afresh" },
   buttons: [
     { label: "Undo", act: "undo", off: ({ undone }) => !undone, when: ({ show }) => show !== "clumping" && show !== "galaxy" },
     { label: "Line the stars up again", act: "line", when: turning },

@@ -202,12 +202,22 @@ function combsAt(on) {
   const from = (on.left + on.right - COMBS.length * wide - 8 * (COMBS.length - 1)) / 2;
   return COMBS.map((period, k) => ({ period, x: from + k * (wide + 8), y: on.chips.y, w: wide, h: on.chips.h }));
 }
+const onComb = (p, state) => {
+  const { left, right, teeth } = layout(state, state.params, true);
+  return p.x >= left && p.x <= right && p.y >= teeth.y - 10 && p.y <= teeth.y + teeth.h + 6;
+};
 const aim = (p, on, { period }, view) => view.set({ shift: wrapped(round(2 * ((p.x - on.left) / on.cell - 0.5)) / 2, period) });
 const hand = gentle({
   cursor: "default",
   down(p, state, view) {
     const { params } = state;
-    if (!mine(params)) return false;
+    if (!mine(params)) {
+      if (!onComb(p, state)) return false;
+      view.set({ ask: "you" }); // whoever takes hold of the comb asks from now on
+      state.keep.aiming = true;
+      aim(p, layout(state, params, true), params, view);
+      return true;
+    }
     const on = layout(state, params, true);
     const chip = combsAt(on).find((it) => p.x >= it.x && p.x <= it.x + it.w && p.y >= it.y - 6 && p.y <= it.y + it.h + 6);
     if (chip) {
@@ -238,7 +248,7 @@ const hand = gentle({
     } else return false;
     return true;
   },
-}, { takes: (_, state) => mine(state.params) });
+}, { takes: (p, state) => mine(state.params) || onComb(p, state) });
 
 function draw(c, state) {
   const { frame, params, theme, t, still, hands } = state;
@@ -406,8 +416,8 @@ export default define({
     bright: range("Photons on average", [0.5, 12, 0.5], 5, { text: one, when: (p) => p.light === "laser" }),
     warm: range("Photons on average, $\\bar n$", [0.5, 5, 0.5], 3, { text: one, when: (p) => p.light === "lamp" }),
     exact: range("Photons", [0, 15, 1], 4, { whole: true, when: (p) => p.light === "exact" }),
-    period: choice("Yes for every", COMBS.map((n) => [n, `${ordinal(n)} number`]), 16, { when: (p) => p.ask !== "best" }),
-    shift: range("Counted from", [0, 31.5, 0.5], 0, { text: (v, p) => String(p ? wrapped(v, p.period) : v), when: mine }),
+    period: choice("An atom says yes to every", COMBS.map((n) => [n, `${ordinal(n)} number`]), 16, { when: (p) => p.ask !== "best" }),
+    shift: range("The first number it says yes to", [0, 31.5, 0.5], 0, { text: (v, p) => String(p ? wrapped(v, p.period) : v), when: mine }),
     leak: range("Photons leak out", [0, 0.02, 0.0005], 0.0015, { text: (v) => (v ? `each after ${round(1 / (v * PACE))} s or so` : "never") }),
     wrong: range("Answers read wrongly", [0, 40, 1], 0, {
       advanced: true, text: (v) => `${round(v)}%`, note: "How often yes is heard as no, or no as yes. The reckoning knows how often, so it takes more answers to be sure.",

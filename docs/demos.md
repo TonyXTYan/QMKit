@@ -397,7 +397,7 @@ A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `ove
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
 drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowling.js` on a surface, where `state.floor(x, y)` is the place on
 the floor under the pointer. In a picture that is also turned by hand, `down` returns false where there is nothing to take hold of, and the drag
-turns the view: `demos/stern-gerlach.js` is the pattern, whose magnets turn. It draws what can be held only if `state.hands` is true, so a slide
+turns the view: `demos/stern-gerlach.js` is the pattern, whose magnets turn, and `demos/parts/start-ring.js` has the ring that turns an arrow in a ball, as in `demos/decoherence.js`. It draws what can be held only if `state.hands` is true, so a slide
 and a still show none of it. A finger scrolls the page unless `down` took hold of something. Where `down` returns `"loose"`, a press counts, but
 the finger may still go on to scroll, as before a game of `demos/periodic.js`. Where a press anywhere sets something, as on a map, wrap the hand in `gentle` of `demos/kit/gentle.js`:
 then a tap and a stroke sideways do it, and a finger that scrolls past sets nothing. `demos/collapse.js` is the pattern, and `tests/js/touch.test.mjs` tries a finger on every lab. Two fingers are the kit's own: they turn and tip any picture with a `home`, and bring a `surface` or a `cloud` closer, as Ctrl with the wheel, a trackpad and + and − do. While a finger sets sliders on the picture, their values
