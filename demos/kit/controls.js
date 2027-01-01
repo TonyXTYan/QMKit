@@ -333,8 +333,8 @@ function calculation(view, form, name, change) {
   };
 }
 
-/** Whether numbers in the lab's own units are written into its picture, where no choice of units changes them. */
-export const keeps = ({ pictures }) => Boolean(pictures.stage.numbers);
+/** Whether numbers in the lab's own units are written into one of its pictures, where no choice of units changes them. */
+export const keeps = ({ pictures }) => Object.values(pictures).some((it) => it.numbers);
 /** The units that a demo's numbers are shown in, as a row of buttons, and what a 1 of the demo stands for in them. */
 export function measured(view, form, name) {
   const { units } = view.demo;
@@ -360,7 +360,7 @@ export function measured(view, form, name) {
       put(words, now.name(system));
     }
     // In its own units: what they are, and how large that would be. In others: that a picture with numbers in it keeps its own.
-    put(note, now.own ? [units.own.says, now.worth].filter(Boolean).join(" ") : keeps(view.demo) ? "The numbers in the picture stay in the lab's own units." : "");
+    put(note, now.own ? [units.own.says, now.worth].filter(Boolean).join(" ") : keeps(view.demo) ? `The numbers in the ${Object.keys(view.demo.pictures).length > 1 ? "pictures" : "picture"} stay in the lab's own units.` : "");
     note.hidden = !note.textContent;
     row.hidden = now.own || units.scales.length < 2;
     if (pick.value !== now.scale.id) pick.value = now.scale.id;
