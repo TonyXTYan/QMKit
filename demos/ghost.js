@@ -75,6 +75,7 @@ export default define({
       ["These pairs are", product < 0.995 ? "below 1, so entangled" : product < 1.005 ? "at the limit of 1" : "above 1"],
     ],
   }),
+  leavesOut: "Beams are Gaussian, nothing is lost on the way, and the detectors are ideal but for the false clicks that you set. What a real crystal does to the shape of its beams is not here.",
   notes: [
     ["The pairs", "Textbook models with Gaussian beams, 1 mm wide at the source unless you change it, and ideal detectors. Each pair is drawn from the model's joint probability, and the first photon then passes the object or does not. Real pairs from a crystal are close to the entangled model, not equal to it."],
     ["Less those by chance", "Chance would keep the camera's own count times the share of pairs that click. The sum is over the same pairs, so more than chance in one place means a little less than chance in others."],

@@ -143,6 +143,7 @@ export default define({
     { label: "New copy", act: "again", play: true, when: phase },
   ],
   words: [STORY, "Emmy Noether proved in 1918 that each continuous symmetry keeps something. Shifts keep momentum, turns angular momentum, waiting energy, and turning the phase of the electron its charge. Break the symmetry and the equation shows which term is guilty, and how fast the quantity goes."],
+  leavesOut: "Friction and heat, with which none of these quantities would be kept for the moving thing alone. Bodies are points and slow against light. The electron's wave lives in two dimensions and has no spin.",
   notes: [
     ["The theorem", "Every continuous symmetry of an action comes with a quantity that is kept (E. Noether, Nachr. Ges. Wiss. Göttingen, 235, 1918). Her second theorem is about symmetries that can differ from place to place. The Symmetry lab goes on from there: such symmetries need a force."],
     ["Where the equations come from", "Nothing on the sheet is a stored picture. For the ball and for the electron the lab has the Lagrangian as symbols, works out what changes in each term, and adds it up. The words for the two bodies and the planet are written by hand, and the lab's tests compare each of them with how the quantity really changes in the motion."],

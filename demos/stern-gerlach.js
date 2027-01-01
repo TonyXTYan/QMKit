@@ -332,6 +332,7 @@ export default define({
       low: -0.3,
       high: 1.2,
       hand,
+      hint: null,
       label: "A beam of atoms goes through a row of magnets, each turned to its own angle, and splits at each. The atoms leave separate spots on a screen at the end. Arrow keys turn the view. Press 1, 2 or 3 to take hold of a magnet: the left and right arrow keys then turn it, and Escape lets go.",
     }),
     chart: canvas(chart, { label: "Atoms counted along the direction of the last magnet, in separate peaks" }),
@@ -381,6 +382,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "An atom's way through a magnet is not worked out from the magnet's field: it goes to its beam by the chances, and the width of a spot is a setting. That is right where the beams come well apart. Atoms whose spin flips because the field changes too fast are left out.",
   notes: [
     ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin $\\tfrac12$ that is $\\cos^2(\\theta/2)$ for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
     ["The atoms", "A silver atom has one outer electron, and its spin $\\tfrac12$ is all that the magnet feels. Metastable helium, the $2^3S_1$ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full, however that magnet is turned."],

@@ -272,6 +272,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press to start, and again to squeeze the trap.",
       label: "A table seen from above. A wave, the electron, crosses it, and a round trap follows your pointer. Press to start, and press again to squeeze. With the keyboard, arrow keys lead the trap, the space bar squeezes and Enter sends the next electron.",
     }),
     chart: canvas(chart, { label: "The chance that the electron is in the trap, and the width of the trap, over this round" }),
@@ -304,6 +305,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "One electron without its spin, slow against light, in two dimensions. Nothing else in the room meets it, and the trap is steady but for your hand.",
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. The trap is a Gaussian hollow in the potential, and it moves and shrinks while the wave is in it. The edges absorb what reaches them."],
     COLOUR,

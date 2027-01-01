@@ -578,6 +578,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press two squares to make a mark.",
       label: "A board of three by three squares. Each move is a small cross or nought in two squares with a thread between them. Beside it are all the boards that it can still turn into. Press two squares to make a mark. When a loop has closed, press one of the two boards that are left. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first square.",
     }),
     chart: canvas(bars, { label: "How entangled each of the nine marks is with all the others, from 0 to 1 bit" }),

@@ -148,6 +148,7 @@ export const doubleSlit = slits(false, {
       ? [["From the wall to the screen", say(SLITS.screen - SLITS.wall[1], "length")], ["Talbot length, $2d^2/\\lambda$", say((2 * separation ** 2) / wave, "length")]]
       : [["Fringe spacing, $\\lambda D/d$", open === "both" ? say(frame.fringe, "length") : "one slit, no fringes"]],
   }),
+  leavesOut: "One particle without spin, slow against light, in two dimensions. The wall only stops the wave, and nothing on the way, such as gas or stray light, spoils the fringes.",
   notes: [UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS],
 });
 
@@ -183,6 +184,7 @@ export const aharonovBohm = slits(true, {
       ["Chance of being in the field", frame.inTube < 1e-6 ? "less than 1 in a million" : percent(frame.inTube)],
     ],
   }),
+  leavesOut: "One particle without spin, slow against light, in two dimensions, so the coil is as long as you like and no field comes out at its ends. Electrons never meet each other, and a pair counts as one particle with twice the charge.",
   notes: [
     UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS,
     ["The coil", "The coil's vector potential $\\mathbf{A}$ is in the equation, where the charge $q$ turns $-i\\nabla$ into $-i\\nabla - q\\mathbf{A}$. The flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of $h/e$, about 4.14 × 10⁻¹⁵ Wb."],

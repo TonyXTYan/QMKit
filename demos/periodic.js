@@ -1003,6 +1003,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press a level to let the electron go there.",
       label: "Above, the periodic table so far. Below, the levels that electrons can be in, higher up where they are held less tightly, with a place for each state. Press a level to let an electron go there, or drag one to any height and let go. With the keyboard, S, P, D and F choose the lowest level of that kind with room, arrow keys choose any level, and Enter lets go.",
     }),
     chart: canvas(bars, { label: "The energy that it takes to pull one electron off each element so far. It peaks where a row of the table ends" }),
@@ -1041,6 +1042,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "Relativity, which counts most in the heaviest atoms, and the way that electrons avoid each other beyond an average field. So the order comes out wrong for nine elements, and there the table goes by what is measured.",
   notes: [
     ["What comes from quantum mechanics alone", "An electron in an atom has a shape and a spin. There is 1 shape of kind $s$, 3 of $p$, 5 of $d$ and 7 of $f$, and each comes with 2 spins: 2, 6, 10 and 14 states. No two electrons can be in the same one. That is Pauli's exclusion principle, and the widths of the table's blocks follow from it."],
     ["What needs the other electrons", "In hydrogen 2s and 2p have the same energy, and so have 3s, 3p and 3d. With no repulsion between electrons every atom would be like that, and rows would be 2, 8, 18 and 32 long: try it, and fill the levels of a row in any order you like. In a real atom the inner electrons hide part of the nucleus. An $s$ electron spends some time inside them, close to the nucleus, so it is held more tightly. That is why 4s fills before 3d, and why the real rows are 2, 8, 8, 18, 18, 32 and 32 long."],

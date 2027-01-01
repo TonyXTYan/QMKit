@@ -246,7 +246,7 @@ export default define({
     mission: choice("Assignment", MISSIONS.map((m, i) => [i, `${i + 1}  ${m.name}`]), 0, { whole: true, brings: (i) => MISSIONS[i].initial }),
     contrast: slider("contrast", "Bond contrast δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$`, note: "How far the hops rise above $J$ and fall below it. At 0.25 the hops inside a cell go between 1.25 and 0.75 times $J$ in each cycle." }),
     stagger: slider("stagger", "Onsite staggering Δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$`, note: "How far the two sites of a cell go up and down against each other. At 0.45 one is 0.9 $J$ above the other a quarter of the way round, and as far below it at three quarters." }),
-    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1], note: "A difference between the two sites that stays all the time. It moves the whole loop up or down. With Δ at 0.45 and $b$ at 1, say, the loop misses the point where the gap closes, and next to nothing is carried." }),
+    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, fixed: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1], note: "A difference between the two sites that stays all the time. It moves the whole loop up or down. With Δ at 0.45 and $b$ at 1, say, the loop misses the point where the gap closes, and next to nothing is carried." }),
     duration: slider("duration", "Time for a cycle", 0.5, { of: "time", text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
     direction: choice("Way round the loop", [["forward", "Forward"], ["reverse", "Reverse"]], "forward"),
     limits: choice("Limits of the assignment", [["on", "Keep to them"], ["off", "Leave them"]], "on", { advanced: true, note: "Without them the settings have wider ranges and there is no deadline, but nothing is scored." }),
@@ -268,7 +268,7 @@ export default define({
     { label: "Next assignment", set: (p) => ({ mission: min(p.mission + 1, MISSIONS.length - 1) }), off: (f, p) => !(p.mission in f.records) || p.mission === MISSIONS.length - 1 },
   ],
   readings: ({ q, theta, excitation, subA, current, index, gap, normError, result }) => ({ carried: q, excitation, onA: subA, current, theta, index: index === null ? null : Math.round(index), gap, normError, won: Number(Boolean(result?.won)) }),
-  pictures: { stage: canvas(draw, { label: "A row of twelve sites in six cells, with how full each is and how strongly neighbours are linked. Below it the loop that the lattice is driven round, and how much has been carried against time, with the target." }) },
+  pictures: { stage: canvas(draw, { numbers: true, label: "A row of twelve sites in six cells, with how full each is and how strongly neighbours are linked. Below it the loop that the lattice is driven round, and how much has been carried against time, with the target." }) },
   words: [
     "Drive the lattice once round the point where its gap closes, slowly enough, and a filled band moves along by exactly one particle for each cell. Deliver before the deadline, without lifting the band into the one above.",
     STORY,

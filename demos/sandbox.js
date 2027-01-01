@@ -311,6 +311,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag on the table: that throws a wave, or paints.",
       label: "A table seen from above, with a wave on it. Hills and hollows are shaded in grey. Drag to throw a wave or to paint. With the keyboard, the arrow keys move the pointer and Enter puts it down and lifts it.",
     }),
   },
@@ -352,6 +353,7 @@ export default define({
       ["Left over the edges", waves ? percent(1 - on) : "–"],
     ],
   }),
+  leavesOut: "One particle without spin, slow against light, in two dimensions. The hills take no energy from it, and nothing disturbs it but your looks.",
   notes: [
     ["What is computed", "The time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on 32,768 points, with ħ and the mass set to 1. Hills and hollows are its potential, and painting changes that at once. The edges absorb, as if the table went on for ever."],
     ["Look and Find it", "Look asks one question: is the particle in this soft spot? Yes keeps the part of the wave inside it, and no keeps the rest. Find it asks where the particle is, to within 0.6 units, and takes the answer from |ψ|². Both change the wave exactly as the rules of measurement say."],

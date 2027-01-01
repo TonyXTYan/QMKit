@@ -470,10 +470,18 @@ test("every demo stays at a time through a change of every setting, but games in
   }
 });
 
-test("the row under the settings turns it on and off, and says when a run is too short", async () => {
+const opened = (box) => {
+  const part = box.querySelector("details.advanced");
+  part.open = true;
+  part.fire("toggle");
+  return box;
+};
+test("the row among the advanced settings turns it on and off, and says when a run is too short", async () => {
   const view = mount($("a"), "ion-gate", {});
   const box = panel(view, $("b"));
   await shown();
+  assert.equal(box.querySelector(".stay"), null, "not among the main ones");
+  opened(box);
   const [on, field] = box.querySelectorAll(".stay input");
   on.checked = true;
   on.fire("input");
@@ -493,7 +501,7 @@ test("the row under the settings turns it on and off, and says when a run is too
   view.destroy();
   $("b").replaceChildren();
   const game = mount($("a"), "sandbox", { worker: false });
-  assert.equal(panel(game, $("b")).querySelector(".stay"), null);
+  assert.equal(opened(panel(game, $("b"))).querySelector(".stay"), null);
   game.destroy();
   $("b").replaceChildren();
 });

@@ -484,6 +484,7 @@ const bowling = define({
       above: true,
       hand,
       home: (aspect) => (aspect > 1 ? { yaw: -PI / 2 + 0.16, pitch: 0.3, above: 0 } : { yaw: -PI / 2, pitch: 0.55, above: -PI / 2 }),
+      hint: "Press on the lane to aim, or drag the ball.",
       label: "A bowling lane with ten glass pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
       flatLabel: "A bowling lane from above, with ten pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
       flatNotice: "No WebGL 2 in this browser, so this is the view from above.",

@@ -17,6 +17,7 @@ import { asFile, fromFile } from "../../../demos/kit/share.js";
 import { asLink } from "../../../demos/kit/advanced.js";
 import { read } from "../../../demos/kit/given.js";
 import { mount } from "../../../demos/index.js";
+import { html } from "../../../demos/kit/tex.js";
 import { lindblad } from "../../../js/qmkit.js";
 
 const { PI, abs, cos, exp, hypot, max, sin, sqrt } = Math;
@@ -462,6 +463,8 @@ test("wrapped checkpoint buttons reserve actual bottom room and retain their foc
       return n * Math.ceil(44 * scale) + (n - 1) * 8;
     };
     Object.defineProperty(row, "offsetHeight", { get: wrapped });
+    // Current main measures the top mode row as well. The two labels fit one row.
+    Object.defineProperty(view.main.bar, "offsetHeight", { get: () => 44 });
     const action = button("Purity experiment");
     action.focus();
     action.click();
@@ -529,4 +532,14 @@ test("wrapped checkpoint buttons reserve actual bottom room and retain their foc
     assert.equal(view.main.room, wrapped() + 12, "room shrinks when checkpoint controls hide");
     view.destroy();
   }
+});
+
+
+test("the sampled-pole threshold is a rendered LaTeX formula, not bare superscripts", () => {
+  const [, note] = find("decoherence").notes.find(([title]) => title === "Mixed on the way, pure in the limit");
+  const rendered = html(note);
+  assert.match(rendered, /<math[^>]*>.*?<\/math>/s);
+  assert.ok(note.includes("$z > 1 - 10^{-6}$"));
+  const rest = rendered.replace(/<math.*?<\/math>|<bdi.*?<\/bdi>/gs, "▪").replace(/[eW][⁻⁺]/g, "particle");
+  assert.doesNotMatch(rest, /[√∂∇∫∑∝†⟨⟩ħℏ⁻]|[a-zA-Z)][²³]|(?:^|[\s(])[b-z] ?[=<>+−] ?|▪ ?[=+] ?|[=+] ?▪/);
 });

@@ -7048,6 +7048,11 @@ const themes = Object.freeze(Object.fromEntries(Object.entries(styles).map(([nam
 
 const own = new WeakMap();
 let count = 0;
+/** Whether what plays by itself should rest: as the page says, where it has a choice for that, or else as the device does. */
+const calm = () => {
+  const own = globalThis.document?.documentElement?.dataset?.motion;
+  return own ? own === "less" : matchMedia("(prefers-reduced-motion: reduce)").matches;
+};
 /** A style by its name, or one of your own: an object with the colours above, for one `{ ...themes.light, paper: "#f6efe0" }`. */
 const themeOf = (it) => {
   if (it && typeof it === "object") {
@@ -7073,7 +7078,7 @@ const ROOM = Object.freeze({
 
 /** The documentation on real paper. */
 const PRINT = Object.freeze({ paper: "#ffffff", ink: "#000000", text: "#111111", soft: "#444444", line: "#bbbbbb", panel: "#ffffff" });
-return { SANS, SERIF, PLAIN, PAGE_FONTS, DEFAULT, linear, themes, themeOf, photo, NIGHT, ROOM, PRINT };
+return { SANS, SERIF, PLAIN, PAGE_FONTS, DEFAULT, linear, themes, calm, themeOf, photo, NIGHT, ROOM, PRINT };
 })();
 
 // demos/kit/draw.js
@@ -7611,6 +7616,17 @@ class Units {
   of(quantity, typical = 1) {
     return this.own || !quantity ? null : suited(this.scale.in[this.system][quantity], this.largest[quantity] ?? typical);
   }
+  /** What the lab's own numbers come to for the scale that is picked, or the first one, in a sentence for someone who has picked no other system. "" where there is nothing to pick. */
+  get worth() {
+    const { units } = this.demo;
+    if (!units?.label) return "";
+    const has = new Set(measures(this.demo).map(([, of]) => of)), its = this.scale.in.usual ?? this.scale.in.si;
+    const all = Object.entries({ length: "a length", time: "a time", energy: "an energy" }).filter(([of]) => has.has(of) && its[of]).map(([of, words]) => [words, written(1, suited(its[of], 1))])
+      .filter(([words]) => !units.label.toLowerCase().includes(words.split(" ")[1])); // which the scale itself says
+    if (!all.length) return "";
+    const told = all.map(([words, text]) => `${words} of 1 is ${text}`);
+    return `If ${units.label[0].toLowerCase()}${units.label.slice(1)} ${this.scale.words.says}, ${told.slice(0, -1).join(", ")}${told.length > 1 ? " and " : ""}${told.at(-1)}.`;
+  }
   /** What a setting reads at `v`. A word that stands for a value, such as "none", stays. */
   text(p, v, params) {
     const by = times(p, this.as);
@@ -7713,7 +7729,8 @@ const { checked, plainly } = m_demos_kit_units_js;
 /**
  * A setting on a slider: `[least, most, step]`, then its starting value.
  *   text(value, params)   how its value reads, "4.5" by default
- *   off(params)           true while it means nothing, so that a control for it is greyed out
+ *   off(params)           true while it means nothing, so that there is no control for it
+ *   fixed(params)         true while it counts but there is nothing to choose, so that its value stands without a slider
  *   when(params)          false while it does not apply, so that there is no control for it
  *   look: true            it changes only what is drawn, never the simulation
  *   limits(params)        [least, most] for now, where another setting leaves only a part of the range
@@ -7813,7 +7830,7 @@ function define(demo) {
     kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo, backends,
     ...(demo.tell && (demo.units || conventionsOf(demo).length) && { tell: (frame, params, say = plainly) => demo.tell(frame, params, say) }),
     params: backends.length > 1 ? { ...demo.params, backend: workers(Object.keys(WORKERS).filter((id) => backends.includes(id))) } : demo.params,
-    notes: sound?.says ? [...notes, ["What you hear", sound.says]] : notes,
+    notes: [...notes, ...(demo.leavesOut ? [["What is left out", demo.leavesOut]] : []), ...(sound?.says ? [["What you hear", sound.says]] : [])],
   });
 }
 
@@ -8766,7 +8783,7 @@ class Volume {
     this.quad = buffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
   }
   /** `own(at)` sets what is particular to the kind of volume. */
-  render({ width, height, yaw, pitch, gain = GAIN, cut = 0, look = themes.dark.look, coarse = false }, own) {
+  render({ width, height, yaw, pitch, closer = 1, gain = GAIN, cut = 0, look = themes.dark.look, coarse = false }, own) {
     const { gl, program: { p, at } } = this;
     gl.viewport(0, 0, width, height);
     const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
@@ -8781,7 +8798,7 @@ class Volume {
     gl.uniform3fv(at("right"), right);
     gl.uniform3fv(at("up"), up);
     gl.uniform3fv(at("back"), back);
-    gl.uniform2fv(at("lens"), lens);
+    gl.uniform2fv(at("lens"), lens.map((v) => v / closer));
     gl.uniform1f(at("gain"), gain);
     gl.uniform1f(at("cut"), cut);
     gl.uniform1i(at("steps"), coarse ? COARSE : STEPS);
@@ -9099,11 +9116,12 @@ function fromBlock(block, n) {
 }
 
 /** What Cloud.draw or Fog.draw draws, into the RGBA bytes `out`. */
-function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain = GAIN, cut = 0, look = themes.dark.look }) {
+function softCloud(out, { width, height, atom, block, n, yaw, pitch, closer = 1, beat, gain = GAIN, cut = 0, look = themes.dark.look }) {
   const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
   const right = [Math.cos(yaw), Math.sin(yaw), 0];
   const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
-  const { distance, lens } = Cloud.frame(width / height);
+  const { distance, lens: whole } = Cloud.frame(width / height);
+  const lens = whole.map((v) => v / closer);
   const eye = back.map((v) => v * distance);
   const psi = block ? fromBlock(block, n) : fromTables(atom, beat);
   const lampward = unit(up.map((v, k) => 0.55 * v + 0.35 * back[k] - 0.75 * right[k])).map((v) => 0.07 * v);
@@ -9168,6 +9186,8 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *   label      what the picture shows, for someone who cannot see it
  *   home       (aspect, state) => { yaw, pitch }, in radians: it can be turned, and this is how it starts
  *   low, high  how far it tips
+ *   closer     true if it can also be brought closer, as a `surface` and a `cloud` can: `angle.closer` then says how many times
+ *   hint       what a hand can do on it, in a few words or as a function of the settings, for a page to write on it until it has been done once. Null for a picture that says so itself
  *   above      true if it also has a view from straight above; `home` then gives the turn there too, as `above`
  *   touch      (x, y, state) => a time to go to, or null, for a press or a drag at that place
  *   hand       what a hand can do on it: functions `down`, `move`, `up`, `cancel`, `over` (no button pressed) and `leave`, each
@@ -9177,6 +9197,7 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *              turn the view as usual. A finger's up and down strokes scroll the
  *              page, but not one that `down` took hold with, unless `down` returns "loose": a press that may still become a scroll, for which gentle.js has a hand. `move` takes hold with such a finger by returning "held".
  *              With `scroll: true` they scroll it whatever `down` took hold of. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
+ *   numbers    true where numbers in the lab's own units are written into it, which stay as they are when somebody picks others
  *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
  *   dense      the most pixels it is drawn with for each point, 2 by default, on the level medium of quality.js. High has half as many again, and the levels below have fewer
  *   words      true where words are drawn into the picture itself, as in every `canvas`: it is then never coarser than a pixel to a point
@@ -9277,7 +9298,7 @@ function graphics(element, { gpu, plain, again }) {
  * `cut`, `lines`, `signed` and `part` are as in surface.js.
  */
 const surface = (scene, { cut, lines, signed, part, ...more }) => ({
-  high: 1.45, low: 0.12, ...more,
+  high: 1.45, low: 0.12, closer: true, ...more,
   live(element, again) {
     const g = graphics(element, {
       gpu: (gl) => new Surface(gl, { cut, lines, signed, part }),
@@ -9343,8 +9364,13 @@ const surface = (scene, { cut, lines, signed, part, ...more }) => ({
     letter(c, pinned(s.pins, view.matrix, state), state);
   },
 });
-function eye(s, { angle: { yaw, pitch, flat }, w, h }) {
-  return { view: fit(s.corners(1 - flat), { yaw, pitch, aspect: w / h }), relief: s.relief * (1 - flat) };
+function eye(s, { angle: { yaw, pitch, flat, closer }, w, h }) {
+  return { view: closely(fit(s.corners(1 - flat), { yaw, pitch, aspect: w / h }), closer), relief: s.relief * (1 - flat) };
+}
+/** The same camera with its picture `by` times as large, about the middle. */
+function closely(view, by = 1) {
+  if (by !== 1) for (const i of [0, 1, 4, 5, 8, 9, 12, 13]) view.matrix[i] *= by;
+  return view;
 }
 /** Where the line of sight through (u, v), each from −1 to 1, meets the floor. Null where it does not. */
 function onFloor(m, u, v) {
@@ -9380,7 +9406,7 @@ function letter(c, pins, { w, h, theme }) {
  * plane of it where there is no WebGL 2. `cut` hides what is thinner than that, and `gain` is how fast the rest becomes solid.
  */
 const cloud = (scene, slice, more) => ({
-  high: 1.45, low: -1.45, dense: 1.25, ...more, // every pixel is a walk through the atom, so it is drawn a little coarser
+  high: 1.45, low: -1.45, dense: 1.25, closer: true, ...more, // every pixel is a walk through the atom, so it is drawn a little coarser
   live(element, again) {
     const g = graphics(element, { gpu: (gl) => (more.block ? new Fog(gl) : new Cloud(gl)), plain: (c) => c, again });
     let [on, atom] = [];
@@ -9407,8 +9433,8 @@ const cloud = (scene, slice, more) => ({
           atom = s.atom.radial;
           g.made.setAtom(s.atom);
         }
-        const { yaw, pitch } = state.angle;
-        g.made.draw({ width, height, yaw, pitch, beat: s.beat, gain: s.gain, cut: s.cut, look, coarse: state.coarse });
+        const { yaw, pitch, closer } = state.angle;
+        g.made.draw({ width, height, yaw, pitch, closer, beat: s.beat, gain: s.gain, cut: s.cut, look, coarse: state.coarse });
         return pinned(s.pins, across(state));
       },
       destroy: g.destroy,
@@ -9416,15 +9442,15 @@ const cloud = (scene, slice, more) => ({
   },
   still(c, state) {
     const s = scene(state);
-    const { yaw, pitch } = state.angle;
+    const { yaw, pitch, closer } = state.angle;
     const [width, height] = [state.w, state.h].map((v) => Math.round(v * density(1.6, state)));
-    pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, look: state.theme.look }) });
+    pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, closer, look: state.theme.look }) });
     letter(c, pinned(s.pins, across(state)), state);
   },
 });
-function across({ angle: { yaw, pitch }, w, h }) {
+function across({ angle: { yaw, pitch, closer }, w, h }) {
   const { distance, lens } = Cloud.frame(w / h);
-  return camera({ target: [0, 0, 0], yaw, pitch, distance, aspect: lens[0] / lens[1], fov: 2 * Math.atan(lens[1]) }).matrix;
+  return closely(camera({ target: [0, 0, 0], yaw, pitch, distance, aspect: lens[0] / lens[1], fov: 2 * Math.atan(lens[1]) }), closer).matrix;
 }
 
 /** Where a picture is seen from: its own first view, turned by hand or by the page, or straight from above. */
@@ -9433,6 +9459,8 @@ class Turntable {
   pitch = null;
   above = 0; // on the way from 0, the turned view, to 1
   goal = 0;
+  #closer = 1;
+  touched = false; // whether it is turned another way than it starts, by a hand or by what somebody asked for
   constructor({ low = 0.12, high = 1.45 }) {
     Object.assign(this, { low, high });
   }
@@ -9441,6 +9469,19 @@ class Turntable {
     this.yaw += dx;
     this.pitch = Math.min(Math.max(this.pitch + dy, this.low), this.high);
     return true;
+  }
+  /** How many times as large as it is at first, from 1 to 6 whatever it is given: an address can have anything in it. */
+  get closer() {
+    return this.#closer;
+  }
+  set closer(by) {
+    this.#closer = by > 1.001 ? Math.min(by, 6) : 1;
+  }
+  /** Brings it `by` times as close. True if that changed anything. */
+  nearer(by) {
+    const was = this.closer;
+    this.closer = was * by;
+    return this.closer !== was;
   }
   /** Moves on towards the view it is going to. True while it is on the way. */
   advance(seconds) {
@@ -9454,20 +9495,20 @@ class Turntable {
     this.yaw ??= home.yaw;
     this.pitch ??= home.pitch;
     const s = this.above * this.above * (3 - 2 * this.above);
-    return { yaw: this.yaw * (1 - s) + (home.above ?? 0) * s, pitch: this.pitch * (1 - s) + (Math.PI / 2 - 2e-4) * s, flat: s };
+    return { yaw: this.yaw * (1 - s) + (home.above ?? 0) * s, pitch: this.pitch * (1 - s) + (Math.PI / 2 - 2e-4) * s, flat: s, closer: this.closer };
   }
 }
 
 /**
  * One of a demo's pictures as SVG text, drawn from a frame with no page and no graphics card. `width` and `height` are in points.
- * `yaw`, `pitch` and `above` turn it as they do a live one.
+ * `yaw`, `pitch`, `above` and `closer` turn it as they do a live one.
  */
-function draw(demo, { frame, params, t }, { picture = "stage", width = 640, height = 360, theme, yaw = null, pitch = null, above = 0 }) {
+function draw(demo, { frame, params, t }, { picture = "stage", width = 640, height = 360, theme, yaw = null, pitch = null, above = 0, closer = 1 }) {
   const p = demo.pictures[picture];
   const c = new Recorder(`${demo.name}-`);
   const state = { frame, params, t, w: width, h: height, theme, keep: {}, still: true, room: 0, ratio: 1 };
   if (p.home) {
-    const table = Object.assign(new Turntable(p), { yaw, pitch, above });
+    const table = Object.assign(new Turntable(p), { yaw, pitch, above, closer });
     state.home = p.home(width / height, state);
     state.angle = table.angles(state.home);
   }
@@ -13306,6 +13347,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The outcomes are drawn from the quantum rules, so the lab can't test them. Where and when the detectors are set is left out too, and so it says nothing about a signal that might run from one to the other.",
   notes: [
     ["The pairs", "These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities."],
     ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes $S$ down in the same way, whatever the pairs share."],
@@ -13541,6 +13583,16 @@ const COUPLING = {
   ],
 };
 
+/** For pulses of light between a few levels, which count in a time τ that they are free to choose. */
+const PULSES = {
+  id: "pulses", label: "The time $\\tau$ is",
+  own: { id: "natural", words: "Natural", says: "The time $\\tau$ is 1 and a coupling counts in $1/\\tau$, so these numbers hold for pulses of any length." },
+  scales: [
+    coupling("atoms", "10 ns, as for atoms in laser light", "$\\text{MHz}$", 1 / (2 * Math.PI * 1e-8)),
+    coupling("circuit", "1 ns, as for a circuit on a chip", "$\\text{MHz}$", 1 / (2 * Math.PI * 1e-9)),
+  ],
+};
+
 const YS = 1e-24; // s
 /** For fields and particles, whose labs count in MeV and fm, and a time in yoctoseconds. A density is an energy on an area. */
 const nuclear = () => {
@@ -13558,7 +13610,7 @@ const NUCLEAR = {
   id: "nuclear", own: { id: "usual", words: "$\\text{MeV}$, $\\text{fm}$", says: "Masses are in MeV/c², momenta in MeV/c and lengths in femtometres, as in nuclear physics." },
   scales: [{ id: "nuclear", words: { says: "Particles", usual: "$\\text{MeV}$, $\\text{fm}$" }, in: nuclear() }],
 };
-return { particle, ANY, ELECTRONS, BOX, LATTICE, HOPPING, TRAP, CLOUD, COUPLING, NUCLEAR };
+return { particle, ANY, ELECTRONS, BOX, LATTICE, HOPPING, TRAP, CLOUD, COUPLING, PULSES, NUCLEAR };
 })();
 
 // demos/bloch-oscillations.js
@@ -13714,6 +13766,7 @@ const it_ = define({
       ["Landau–Zener formula", percent(zener)],
     ],
   }),
+  leavesOut: "One dimension, and a lattice that is even everywhere, stands still and scatters no light. Atoms feel each other on average only: what single collisions do, which ends the swinging in a laboratory, is not here.",
   notes: [
     ["Units", "Lengths are in lattice periods $d$ and energies in recoil energies $E_R = \\pi^2\\hbar^2/2md^2$. The Bloch period is $h/Fd$ and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, $Fd/h$ is 575 Hz."],
     ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away. Atoms that push each other apart, if there are any, do so in the mean field: each feels the average density."],
@@ -13996,6 +14049,7 @@ const it_ = define({
       ["Length of the arrow", fades({ t1, tphi }) ? Math.hypot(...v).toFixed(2) : null],
     ],
   }),
+  leavesOut: "The atom's other levels, its motion, and noise in the drive itself. The part of the drive that turns the opposite way is dropped, which holds while the Rabi frequency is small against the qubit's own.",
   notes: [
     ["The model", "An ideal qubit in the frame that turns with the drive, and nothing decoheres unless the advanced settings say so. Every step is an exact rotation."],
     ["A qubit that fades", "With T₁ or $T_{\\varphi}$ set, the arrow also shrinks: the state is then a mixture, and lies inside the ball. Turning and fading take turns every 8 ns, and the lines in the chart are worked out in the same way."],
@@ -14759,6 +14813,7 @@ const it_ = define({
     };
   },
   words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
+  leavesOut: "One particle without spin, slow against light, in two dimensions. The wall is a fixed hill in the potential and has no atoms of its own, so it takes no energy from the particle and gives it none.",
   notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", String.raw`It averages the exact transmission of a straight wall over the packet's spread of momentum. For one energy $E$ towards a wall of height $V > E$ and thickness $a$ that is $$T = \left(1 + \frac{V^2\sinh^2\kappa a}{4E(V - E)}\right)^{-1}, \quad \kappa = \sqrt{2(V - E)}.$$ The simulation agrees to half a percentage point, and to 1.6 with thin high walls and deep dips. A finer calculation halves that.`]],
 });
 return { default: it_, UNITS, METHOD, HEIGHT, box, slab, ring };
@@ -15252,6 +15307,7 @@ const bowling = define({
       above: true,
       hand,
       home: (aspect) => (aspect > 1 ? { yaw: -PI / 2 + 0.16, pitch: 0.3, above: 0 } : { yaw: -PI / 2, pitch: 0.55, above: -PI / 2 }),
+      hint: "Press on the lane to aim, or drag the ball.",
       label: "A bowling lane with ten glass pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
       flatLabel: "A bowling lane from above, with ten pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
       flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
@@ -15809,6 +15865,7 @@ const it_ = define({
 
   pictures: {
     stage: canvas(draw, {
+      hint: "Press the map for another pulse.",
       label: "On the left, the share of the cloud in each momentum state through the pulse. On the right, the share transferred for every duration and Rabi frequency, with a cross at the pulse in use.",
       hand: gentle({
         down: (at, state, view) => pick(at, state, view),
@@ -16492,6 +16549,7 @@ const it_ = define({
     "Energies in a box go as $n^2$, so every phase realigns after one revival period T. Halfway there, the packet stands mirrored on the other side.",
   ],
   tell: ({ back, levels }) => ({ figure: [percent(back), "overlap with the start"], rows: [["Energy levels in the sum", String(levels)]] }),
+  leavesOut: "One particle without spin, in one dimension, between walls that nothing gets through. Real walls give way a little. The setting that bends the energies away from $n^2$ is the lab's only step towards a real box.",
   notes: [
     ["Units", "Lengths are shares of the box's width $L$, and times are shares of the revival period $T = 4mL^2/\\pi\\hbar$. The picture shows it for any particle in any box. In other units a push is the speed that it gives the particle."],
     ["Method", "A sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded."],
@@ -17414,10 +17472,11 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Kicks to position or momentum alone, a squeezed bath, and drives that hold a cat alive. The spring never stiffens, and the surroundings forget at once, so each loss goes at a steady rate.",
   notes: [
     ["The model", "A harmonic oscillator under the Lindblad equation $d\\rho/dt = -i\\omega[a^{\\dagger}a, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. One-body loss has $L = \\sqrt{\\kappa_1}\\,a$, as light leaks from a cavity at zero temperature, and the energy lost in a turn $T$ is $1 - \\exp(-\\kappa_1T)$. Warm surroundings with $\\bar n$ quanta in such a mode have $\\sqrt{\\kappa_1(\\bar n+1)}\\,a$ and $\\sqrt{\\kappa_1\\bar n} a^{\\dagger}$. Two-body and three-body loss have $\\sqrt{\\kappa_2}\\,a^2$ and $\\sqrt{\\kappa_3}\\,a^3$, as when atoms of one trapped mode meet and leave together. Phase diffusion has $\\sqrt{\\gamma}\\,a^{\\dagger}a$, so $\\rho_{mn}$ falls as $e^{-\\gamma(m-n)^2t/2}$. Rates are for these operators, so check the factor before comparing them with a rate defined by atoms lost."],
     ["What sets them apart", "One-body loss tells the surroundings the parity, one quantum at a time, and so it is what kills a cat. Two-body loss keeps the parity, and coherent states $\\pm\\alpha$ are the same to it, so a cat shrinks but stays a superposition of an even and an odd part. Three-body loss keeps the number modulo 3. Phase diffusion keeps every chance of a number, and turns any state into rings."],
-    ["How it is worked out", "The cat with one-body loss is a closed form. The rest is solved in up to 96 number states. Each of these disturbances keeps the diagonals of ρ apart, so each diagonal is a small problem of its own, solved for any time at once and not in steps. Not here: kicks to position or momentum alone, a squeezed bath, and drives that hold a cat alive."],
+    ["How it is worked out", "The cat with one-body loss is a closed form. The rest is solved in up to 96 number states. Each of these disturbances keeps the diagonals of ρ apart, so each diagonal is a small problem of its own, solved for any time at once and not in steps."],
     ["The picture", "Height is $\\pi\\hbar W$. $W$ is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. At the very middle it is the parity."],
     ["Units", "Lengths are in $x_0 = \\sqrt{\\hbar/m\\omega}$ and momenta in $\\hbar/x_0$, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 $\\log_{10}$ of how much smaller the variance is than the ground state's."],
   ],
@@ -17856,6 +17915,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag on the table: that throws a wave, or paints.",
       label: "A table seen from above, with a wave on it. Hills and hollows are shaded in grey. Drag to throw a wave or to paint. With the keyboard, the arrow keys move the pointer and Enter puts it down and lifts it.",
     }),
   },
@@ -17897,6 +17957,7 @@ const it_ = define({
       ["Left over the edges", waves ? percent(1 - on) : "–"],
     ],
   }),
+  leavesOut: "One particle without spin, slow against light, in two dimensions. The hills take no energy from it, and nothing disturbs it but your looks.",
   notes: [
     ["What is computed", "The time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on 32,768 points, with ħ and the mass set to 1. Hills and hollows are its potential, and painting changes that at once. The edges absorb, as if the table went on for ever."],
     ["Look and Find it", "Look asks one question: is the particle in this soft spot? Yes keeps the part of the wave inside it, and no keeps the rest. Find it asks where the particle is, to within 0.6 units, and takes the answer from |ψ|². Both change the wave exactly as the rules of measurement say."],
@@ -18183,6 +18244,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press to start, and again to squeeze the trap.",
       label: "A table seen from above. A wave, the electron, crosses it, and a round trap follows your pointer. Press to start, and press again to squeeze. With the keyboard, arrow keys lead the trap, the space bar squeezes and Enter sends the next electron.",
     }),
     chart: canvas(chart, { label: "The chance that the electron is in the trap, and the width of the trap, over this round" }),
@@ -18215,6 +18277,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "One electron without its spin, slow against light, in two dimensions. Nothing else in the room meets it, and the trap is steady but for your hand.",
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. The trap is a Gaussian hollow in the potential, and it moves and shrinks while the wave is in it. The edges absorb what reaches them."],
     COLOUR,
@@ -18931,6 +18994,7 @@ const it_ = define({
 
   pictures: {
     stage: canvas(draw, {
+      hint: "Press the map for a collapse of another rate and length.",
       label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with experimental limits and illustrative estimates. A cross on the map marks the collapse in use. The arrow keys move it.",
       hand: gentle({
         down: (at, state, view) => pick(at, state, view),
@@ -18972,6 +19036,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Heat radiation and vibration are left out of the ordinary decoherence, so a real experiment loses its fringes sooner. Only one model of collapse is drawn, CSL. Others, such as one that goes by gravity, have limits of their own.",
   notes: [
     ["The model", "CSL with a coupling to mass. A body of mass $m$, in u, that is in two places Δ apart loses its coherence at the rate $\\lambda m^2[1 - \\exp(-\\Delta^2/4r_C^2)]$ while it is small against r_C. The paths move apart evenly and come back, so for a flight of time $T$ the contrast is left at $\\exp(-\\lambda m^2T[1 - \\sqrt{\\pi}\\,\\mathrm{erf}(x)/2x])$ with $x = \\Delta/2r_C$. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
     ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as $m^2$. Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as $m$. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
@@ -20531,6 +20596,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag the upper band to tune the laser.",
       label: "Six beams of light cross between two coils, and atoms fly in from the left. Below, every atom's speed against its place, with the two bands in which the light pushes. Drag the upper band to tune the laser, and the two sliders for the power and the field. With the keyboard, up and down arrows tune the laser, left and right change the field, W and S the power, and Enter starts a round.",
     }),
     chart: canvas(chart, { label: "How many atoms are held, over the round" }),
@@ -21435,7 +21501,7 @@ const it_ = define({
     ["The model", "One qubit with the state 0, at the top, as its ground state, and the master equation $d\\rho/dt = -(i/\\hbar)[H, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. Dephasing at the rate Γ has $L = \\sqrt{\\Gamma/2} \\sigma_z$, depolarising $\\sqrt{\\Gamma/4}$ times each of $\\sigma_x$, $\\sigma_y$ and $\\sigma_z$, and damping $L = \\sqrt{\\Gamma} |0\\rangle\\langle1|$. With these factors, a share $1 - e^{-\\Gamma t}$ of what each kind takes is gone after a time $t$."],
     ["Sharp edge or soft cloud", "The sharp shape is exact: every state of the ball has come to some point of it, and no state lies outside. It doesn't say how likely each is, because that depends on how the states were made. The soft cloud takes one answer that is natural. Let the qubit be a part of a larger system, whose other part has $K$ levels, and let that system be in a pure state picked at random. The states of the qubit then have the density $(1 - r^2)^{K-2}$ in the ball. For $K = 2$ that fills the ball evenly. For more it is 0 at the surface, and from $K = 6$ or so it is close to a bell curve. Noise carries it along like the ball itself. The thickest place is always drawn equally bright."],
     ["What happens to the arrow", "Write $p = 1 - e^{-\\Gamma t}$. Dephasing: $(x, y, z) \\to ((1-p)x, (1-p)y, z)$. Depolarising: $(1-p)(x, y, z)$. Damping: $(\\sqrt{1-p}\\,x, \\sqrt{1-p}\\,y, 1 - (1-p)(1-z))$. Each is linear, so the ball turns into an ellipsoid, and damping also moves its middle."],
-    ["Mixed on the way, pure in the limit", "Cold damping starts with the pure state 1 in this experiment and approaches the pure ground state 0 only asymptotically. From the state 1 the arrow goes straight up through the centre: there it is as likely to have decayed as not, and nobody knows which. A finite sample has statistical fluctuations; a sample dot is counted as near 0 if its Bloch z coordinate exceeds 1 − 10⁻⁶, not by counting jump events. So the length of the arrow, or the purity $\\tfrac12(1 + r^2)$, says how much is known of the state, and not how far decoherence has come."],
+    ["Mixed on the way, pure in the limit", "Cold damping starts with the pure state 1 in this experiment and approaches the pure ground state 0 only asymptotically. From the state 1 the arrow goes straight up through the centre: there it is as likely to have decayed as not, and nobody knows which. A finite sample has statistical fluctuations; a sample dot is counted as near 0 if its Bloch coordinate satisfies $z > 1 - 10^{-6}$, not by counting jump events. So the length of the arrow, or the purity $\\tfrac12(1 + r^2)$, says how much is known of the state, and not how far decoherence has come."],
     ["T₁ and T₂", "Damping alone has $T_1 = 1/\\Gamma$ and $T_2 = 2T_1$, since the phase fades half as fast as the energy. Dephasing shortens T₂ and leaves T₁ alone: $1/T_2 = 1/2T_1 + 1/T_{\\varphi}$. So T₂ can't be longer than $2T_1$. In the ball: damping can't draw it up without squeezing it at least that much, or some states would come out of the ball."],
     ["The single qubits", "Each dot is one qubit with its own luck, and stays pure all along. The average over all of them, ρ, is what the arrow shows, and it is all that a measurement can tell of a qubit whose luck nobody knows. Other stories have the same average. Dephasing could also be a rare sudden flip of the phase, and damping looks different if the light that comes out is measured in another way. So the dots are one way to tell it, and the arrow is what they have in common."],
     ["Why this isn't always random", "The dots make decoherence look like ignorance. It can also come from entanglement: the surroundings take a record of the qubit, and nothing random happens to the two together. The qubit by itself then has the same ρ, and the same arrow."],
@@ -22301,6 +22367,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag an arrow to change the state.",
       label: "A density matrix as a square of cells. On its diagonal a bar shows the chance of each state. In every other cell an arrow shows the entry between two states, long for a strong one and in the colour of its phase. Drag any of them. With the keyboard, the arrow keys go from cell to cell, Enter takes hold, the arrow keys pull, and Enter lets go.",
     }),
     chart: canvas(recipe, { label: "The states that it is a mixture of, with the share of each" }),
@@ -22342,6 +22409,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Where a state comes from: a pull is a rule for playing, and no laboratory can move one entry like that. The surroundings forget at once, so fading and leaking go at steady rates.",
   notes: [
     ["Try this", "Hold the rest still and try to move anything in a pure state. Then let it fade for a while and try again. With three levels, pull all three arrows to the left: the third undoes the other two. With two qubits, take the Bell pair, and see each qubit alone while you pull the long arrow in the corner."],
     ["What an entry means", "On the diagonal, $\\rho_{nn}$ is the chance to find the state $n$. The entry $\\rho_{mn}$ between two states is $\\psi_m\\psi_n^*$ for one pure state, and its mean over all the states there may be. The matrix is its own mirror image with every arrow turned upside down, so a pull below the diagonal moves its partner above it. An arrow of $\\tfrac12$ would touch the edge of its cell."],
@@ -23436,6 +23504,7 @@ const it_ = define({
   pictures: {
     stage: heard(canvas(draw, {
       hand,
+      hint: "Drag to draw another box, or press in this one to put the particle there.",
       label: "A box seen from above with a quantum state in it, and beside it a ladder of the energies that fit. Drag on the sheet to draw another box, or press inside the box to put the particle there. Press a rung for its state, or go along the ladder to hear them all. With the keyboard, the up and down arrows go from level to level, the right arrow squeezes the box while it is held and the left one stretches it, and ready boxes are among the settings below.",
     })),
     chart: canvas(chart, { label: "How many states lie below each energy: a staircase, and through it a dashed curve worked out from the area and the length of the walls alone." }),
@@ -23464,6 +23533,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The electron's spin, and any other electrons. The walls are infinitely high, and behind real ones each level lies a little lower. Levels above the 24th are not shown.",
   notes: [
     ["What is computed", `The lowest ${LEVELS} solutions of the Schrödinger equation for one electron between hard walls, on a grid that fits itself to your box with some 4,200 points inside. Against the exact answers for a square, a circle and half a square, the lowest level is right to 0.1% and all of them to 0.8%. A box with sharp inward corners, or a door only a few points wide, comes out less exact.`],
     ["What you hear", `The phase of a state turns $E/h$ times a second, so its pitch goes with its energy. Real turns are far too fast to hear. Here 1 meV is ${HERTZ} Hz, some 15 billion times slower, and for a very small box whole octaves less. Energy is counted from the floor, or from the bottom of the deepest dip. Browsers let nothing sound before you have pressed something.`],
@@ -24082,6 +24152,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The light has a single colour, the detectors miss nothing and no pair is lost. A real experiment has to pick its pairs out from clicks that came together by chance.",
   notes: [
     ["The order of things", "The code draws where each signal lands before it looks at the partner's setting, and the partner's answer afterwards, given that place. The results are exactly those of quantum mechanics, so the fringes need no message to the screen."],
     ["The setting", "Light of 810 nm, slits 0.1 mm wide and a screen 1 m away, with ideal detectors. A dot's height in its row means nothing. All three rows share one scale. When you turn the polariser, pairs already measured are dropped, because a partner can only be measured once."],
@@ -24628,6 +24699,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The delay between looking and pushing, which every laboratory has, and noise in the push itself. The trap is a perfect spring in one dimension.",
   notes: [
     ["The model", "A harmonic oscillator whose position is watched all the time, as light scattered by a trapped atom, ion or glass bead does. The state follows $d\\rho = -(i/\\hbar)[H, \\rho]\\,dt + \\mathcal{D}[L]\\rho\\,dt + \\sqrt{\\eta} (L\\rho + \\rho L^{\\dagger} - \\langle L + L^{\\dagger}\\rangle\\rho)\\,dW$, with $L = \\sqrt{k}\\,x$ and efficiency $\\eta$, and the record is $x$ with white noise of density $1/(4\\eta k)$. The looking kicks the momentum by $\\hbar^2k$ a unit of time, or $\\pi k$ quanta a turn with $k$ in $\\omega/x_0^2$. Heating from elsewhere kicks it in the same way, and leaves no record."],
     ["Whose state it is", "The hill is what the record lets one say about the atom, and not a cloud of atoms. Someone without the record would have to go on with a wide hill. Averaged over many runs the hills add up to that one, as the tests of the library check."],
@@ -29867,6 +29939,7 @@ const { SANS, disc, pixels, polyline, percent } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { photo } = m_demos_kit_style_js;
 const { HUES, hues, level } = m_demos_kit_plain_js;
+const { ANY } = m_demos_parts_units_js;
 
 const { PI, sin, cos, atan2, hypot, sqrt, exp, max, min } = Math;
 const FLIGHT = { n: 128, length: 32, end: 100 };
@@ -30135,22 +30208,24 @@ const it_ = define({
     spread:choice("Zoom of the other two",[[1,"1×"],[2,"2×"],[4,"4×"]],1,{look:true,advanced:true,note:"The momentum and the detector zoom together, so that you can compare them."}),
     contrast:range("Contrast",[.3,1,.05],.8,{look:true,advanced:true,text:v=>v.toFixed(2),note:"Brightness is the density to this power. At 1 a place that is half as likely is half as bright, and lower values bring out faint parts."}),
     detail:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost with its undo, because the wave starts again from the preset."}),
-    span:range("Length of the flight",[20,400,10],FLIGHT.end,{advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
+    span:range("Length of the flight",[20,400,10],FLIGHT.end,{of:"time",advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
   },
-  clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,rest:null},
+  units:ANY,
+  clock:{unit:"mℓ²/ħ",real:{unit:"mℓ²/ħ",of:"time",per:()=>1},step:.25,pace:()=>8,rest:null},
   again:{act:"rewind",play:true}, // what was painted stays: "Reload preset" is what takes it away
   scrub:{label:"Free flight time",step:.1,text:t=>t.toFixed(1)},
   modes:"tool",
   simulate:p=>new FlightRun(p),
   readings:f=>({time:f.t,norm:f.norm,farFieldMatch:f.score,edgeMass:f.edge,highFrequencyMass:f.high}),
   buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo",act:"undo",off:f=>!f.undo,play:false}],
-  pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
+  pictures:{stage:canvas(draw,{numbers:true,hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
   words:["Paint amplitude or phase on the preparation or momentum plane, with a pointer or with the keys 1 and 2, the arrows and the space bar. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
-  tell:f=>({
+  tell:(f,p,say)=>({
     figure:[f.score===null?"Near field":percent(f.score),f.score===null?"flight still on the fixed grid":"far-field density agreement"],
     story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum ($m = \\hbar = 1$).",
-    rows:[["Flight time",f.t.toFixed(2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
+    rows:[["Flight time",say(f.t,"time",2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
   }),
+  leavesOut:"One particle without spin, slow against light, that nothing touches on its way. What you paint past the edge of the grid, or finer than its points, is lost, and the panel warns when that counts.",
   notes:[
     ["Free flight, not circuit QFT","The free operator acts by $\\exp(-i\\hbar|k|^2t/(2m))$ on the spatial Fourier transform. At late time $|\\psi(x,t)|^2 \\approx (m/(\\hbar t))^2 |\\varphi(mx/(\\hbar t))|^2$ in two dimensions. Both far-field densities are compared with the $d^2k$ measure; agreement is 1 minus their total variation distance."],
     ["A portrait hidden in a wave","The 1933 photograph is the chosen momentum probability density. Its square-root amplitude with constant spectral phase is inverse transformed and normalized. The resulting localized central feature has structured complex tails; it is not an ordinary Gaussian. Free evolution reveals the encoded image, not an image-overlay animation."],
@@ -30514,6 +30589,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "How long a ball takes: every way from one row to the next is equally long, and the pegs lose none. Balls never meet each other.",
   notes: [
     ["What is computed", "The wave between the pegs, exactly: two amplitudes for each peg, for a ball coming from either side. A peg lets a wave straight on with amplitude $1/\\sqrt{2}$ and turns it back with $i/\\sqrt{2}$, unless you change the share that goes straight on. This is called a quantum walk, and labs have built it with light and with atoms."],
     ["Watching", "At each row, with the chance you set, something records which way the ball went. The code works that out for all balls at once with a density matrix, so nothing about it is a rough average. Whether anybody reads the record makes no difference."],
@@ -31960,6 +32036,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press a gate, then a box.",
       label: "A board of three by three boxes. Each open box holds a ball with an arrow: up is a cross and down is a nought. A level one comes towards you or goes away along x, and points right or left along y, each with a colour of its own. An entangled box has no arrow, and a thread to those it is entangled with. Beside the board are twelve gates and, where there is room, one ball again with every direction named. Press a gate, then the box to play it on. For a CNOT press the box that decides and then the one that it flips, or drag from one to the other. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first box.",
     }),
     chart: canvas(course, { label: "The chances of crosses and of noughts to win if every box had been measured, after each move" }),
@@ -32092,6 +32169,7 @@ const it_ = define({
       ["These pairs are", product < 0.995 ? "below 1, so entangled" : product < 1.005 ? "at the limit of 1" : "above 1"],
     ],
   }),
+  leavesOut: "Beams are Gaussian, nothing is lost on the way, and the detectors are ideal but for the false clicks that you set. What a real crystal does to the shape of its beams is not here.",
   notes: [
     ["The pairs", "Textbook models with Gaussian beams, 1 mm wide at the source unless you change it, and ideal detectors. Each pair is drawn from the model's joint probability, and the first photon then passes the object or does not. Real pairs from a crystal are close to the entangled model, not equal to it."],
     ["Less those by chance", "Chance would keep the camera's own count times the share of pairs that click. The sum is over the same pairs, so more than chance in one place means a little less than chance in others."],
@@ -32531,6 +32609,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press and pull towards where the ball should go.",
       label: "A mini golf green from above, with a wave rolling towards the cup. Press and pull: the ball is putted from where it lies towards your pointer. With the keyboard, arrow keys aim and Enter putts.",
     }),
     chart: canvas(sheet, { label: "The score card, and how the chance that the ball is in the cup has grown during this putt" }),
@@ -32575,6 +32654,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "One particle without spin, slow against light, on a green without friction. Nothing disturbs it but the cup and the look that finds it between putts.",
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
     COLOUR,
@@ -33585,6 +33665,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Errors, but for the steps that go wrong if you set them. So is the work of marking the right answers: for a real question that takes gates of its own, often more than all the rest.",
   notes: [
     ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some $(\\pi/4)\\sqrt{N}$ steps for one right place among $N$, and $(\\pi/4)\\sqrt{N/M}$ for $M$ of them. No quantum method can do it in far fewer."],
     ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns, and in the second half so does everything that differs from the even start, by half a turn each unless the advanced settings say otherwise. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a phase changes no chance, so the curve rests in the first half and moves in the second."],
@@ -35035,7 +35116,9 @@ const it_ = define({
   buttons: [{ label: "Mend the lattice", act: "mend", off: ({ byHand }) => !byHand }],
   pictures: {
     stage: canvas(draw, {
+      numbers: true,
       hand,
+      hint: "Press a site to cut it out, or the butterfly for another flux.",
       label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap. With the keyboard, arrow keys go from site to site, and Enter cuts one out or puts it back.",
     }),
     chart: canvas(chart, { label: "The energies of a strip of the lattice against the momentum along it. A thick line crosses each large gap: the states on the top edge. A dot shows where the wave is." }),
@@ -35277,6 +35360,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The mirror loses nothing and the detectors miss nothing. A real source of pairs now and then gives two at once, which fills the dip a little.",
   notes: [
     ["The model", "Two packets of one colour, Gaussian unless the advanced settings say otherwise and each lasting some 100 fs, meet at a mirror without losses. The detectors are perfect and much slower than the packets, as in every experiment of this kind. Each pair's outcome is drawn from the quantum probabilities. Hong, Ou and Mandel did this in 1987 (Physical Review Letters 59, 2044)."],
     ["Alike", "How alike two photons are is the overlap of their states, $\\mathrm{Tr} \\rho_1\\rho_2$. It sets the depth of the dip, times $2RT/(R^2 + T^2)$ for a mirror that reflects a share $R$ and passes $T$. Delay, colour, polarisation and purity all count, and it does not matter whether anyone checks."],
@@ -35472,6 +35556,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The electron's spin, relativity and the motion of the nucleus, which together shift the real levels by less than a tenth of a per cent. So is the part of a magnetic field's effect that grows as its square. Nor does the electron give off light here and fall to a lower state.",
   notes: [
     ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. A magnetic field, if there is one, adds only the energy of the orbit in it, which is linear in the field. The small numbers are $m$, the turns of phase round $z$."],
     ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an $s$ state is cut short. The phase that both states share is taken out."],
@@ -36602,6 +36687,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: null,
       label: "A cloud of atoms in space and time. Pulses of light cross the picture where they are fired, and split the cloud or turn it around. Press to place a pulse, and drag it along. With the keyboard, Enter places one, the arrow keys move it, square brackets choose another and Delete takes it out.",
     }),
     chart: canvas(chart, { label: "The share of atoms in each output, over a whole turn of the last pulse's phase" }),
@@ -37247,6 +37333,7 @@ const it_ = define({
   },
   pictures: {
     stage: canvas(draw, {
+      hint: "Press a picture to see it alone.",
       label: "The same double slit in four pictures: Copenhagen, many worlds, pilot wave and QBism. The dots on the four screens are the same dots. A press on a picture shows it alone. In many worlds alone, the arrows up and down follow the next branch at the newest dot.",
       hand: {
         down: (p, { keep }) => {
@@ -37827,6 +37914,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Only one shared motion is here. A real string of ions has several, and the light touches them all. Light that the ions scatter is left out, and so is the small change of the push with the motion itself.",
   notes: [
     ["The model", "The gate of Sørensen and Mølmer (Physical Review Letters 82, 1971, 1999; Physical Review A 62, 022311, 2000), for one shared mode and ions that stay small compared with the light's wavelength, solved in closed form. With the usual coupling of 5 kHz one loop takes 100 µs, and more loops take longer. The light goes off at the time that would be right without the error."],
     ["Warm ions", "The loop is the same wherever the motion starts, so a warm start does no harm to a loop that closes. In a real trap it does some, because the push itself depends a little on the motion. That is left out here. Heating is another matter: kicks during the gate cost about the rate times the time over twice the number of loops."],
@@ -38289,6 +38377,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Whatever loses or disturbs atoms: the only error here is that of the count, if you set one. In a laboratory, atoms that leave, light that scatters and stray fields stop the squeezing well before the best that is shown.",
   notes: [
     ["The model", "Atoms of spin one half that only act together. One twist is $H = \\hbar\\chi J_z^2$, which interactions between atoms do in a condensate, and light in a cavity does for cold atoms. Two twists at right angles are $H = \\hbar\\chi(J_yJ_z + J_zJ_y)$. Kitagawa and Ueda worked out both in 1993 (Physical Review A 47, 5138). Twist and turn is $H = \\hbar\\chi J_z^2 + \\hbar\\Omega J_x$ with $n\\chi/\\Omega = 2$, the ratio that Sorelli and others found to be the fastest (Physical Review A 99, 022329, 2019). Nothing is lost here, and the state is exact at every moment."],
     ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: $\\xi^2 = n\\cdot(\\Delta J)^2/\\langle J\\rangle^2$, after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error $\\sqrt{\\xi^2/n}$. For many atoms the best that one twist can do falls as $n$ to the power −2/3, and with two twists as $1/n$, which is as fast as quantum mechanics allows."],
@@ -38573,6 +38662,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Noise that hits each qubit by itself, which would take the state out of the one spin that a ball can show. The qubits do nothing to each other, and the surroundings forget at once, so every rate is steady.",
   notes: [
     ["The model", "Qubits with $H = -\\hbar\\omega J_z$, so that the state 0, at the top, is the ground state, and the Lindblad equation $d\\rho/dt = i\\omega[J_z, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. A turn is one period of ω. Dephasing has $L = \\sqrt{\\gamma}\\,J_z$, so ρ between kets with $k$ and $k'$ ones falls as $\\exp(-\\gamma(k-k')^2t/2)$. Relaxation takes 1 to 0 with $\\sqrt{\\Gamma(\\bar n+1)} J_+$, and warm surroundings add $\\sqrt{\\Gamma\\bar n} J_-$. Depolarising has $\\sqrt{\\Gamma_r}$ times each of J_x, J_y and J_z, and makes the part of $W$ with angular momentum $l$ fall as $e^{-l(l+1)\\Gamma_rt/2}$."],
     ["One qubit", "Then these are the usual times: $1/T_1 = \\Gamma(2\\bar n+1) + \\Gamma_r$ and $1/T_2 = \\gamma/2 + \\Gamma(2\\bar n+1)/2 + \\Gamma_r$, so T₂ is at most $2T_1$. For one qubit the average arrow is its Bloch vector."],
@@ -38947,6 +39037,7 @@ const it_ = define({
         up: (_, state, view) => view.hold(false),
         cancel: (_, state, view) => view.hold(false),
       }, { takes: (p, state) => timeAt(p, state) !== null, near: (p, state) => Math.abs(p.x - markOf(state)) < 20 }),
+      hint: "Press the curve for another time, or drag the ball to turn it.",
       label: "On the left a ball with the Wigner function of the atom, on the right the Wigner function of the light over position and momentum, and below them the chance that the atom is excited, which swings. Press the curve to go to that time. Arrow keys turn the ball.",
     }),
     chart: canvas(chart, { label: "How likely each number of photons is now, with that at the start behind it" }),
@@ -38971,6 +39062,7 @@ const it_ = define({
       ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
     ],
   }),
+  leavesOut: "The atom stays put and has two levels, and the box holds one colour of light. The surroundings are cold: light leaks out and none comes in. The part of the coupling that turns the opposite way is dropped, as above.",
   notes: [
     ["The model", "$H = \\hbar g(a^{\\dagger}\\sigma_- + a\\sigma_+) - \\hbar\\Delta\\sigma_+\\sigma_-$, seen in the frame that turns with the light, with Δ the light's frequency less the atom's. It leaves out what turns the opposite way, so $g$ has to be small against both frequencies. An excited atom with $n$ photons then swings with one at rest and $n + 1$ photons at the rate $\\sqrt{4g^2(n+1) + \\Delta^2}$. Time is counted in $1/g$."],
     ["Each by itself", "Each map belongs to one of the two alone, with the other summed over: ρ of the atom is $\\mathrm{Tr} \\rho$ over the light, and the other way round. Neither map shows what the two share. With nothing lost and a pure start, that is what makes both of them blur by the same amount, and the entropy of either one counts it."],
@@ -42122,6 +42214,7 @@ const it_ = define({
     stage: canvas(draw, {
       glow: true,
       hand,
+      hint: "Drag a part from the tray into the beam.",
       label: "An optical bench seen from the side, with a chip or crystal that gives light, and what stands in its beam. Under it a tray of parts, then the gain against wavelength with what lasing takes, the modes next to the one that lases, and a strip of the frequency in time. The arrow keys move the piezo and turn the far mirror.",
     }),
     chart: canvas(chart, { label: "Output power against current or pump light" }),
@@ -42788,6 +42881,7 @@ const it_ = define({
           return true;
         },
       }, { takes: onStrip }),
+      hint: "Press the atoms to send a pulse.",
       label: "Pumped atoms in a row, with pulses of photons that run through them from the left and grow. Below, how many photons came out against how many went in, and how often each number came out. The Enter key sends a pulse.",
     }),
   },
@@ -45664,6 +45758,7 @@ const it_ = define({
     { label: "New copy", act: "again", play: true, when: phase },
   ],
   words: [STORY, "Emmy Noether proved in 1918 that each continuous symmetry keeps something. Shifts keep momentum, turns angular momentum, waiting energy, and turning the phase of the electron its charge. Break the symmetry and the equation shows which term is guilty, and how fast the quantity goes."],
+  leavesOut: "Friction and heat, with which none of these quantities would be kept for the moving thing alone. Bodies are points and slow against light. The electron's wave lives in two dimensions and has no spin.",
   notes: [
     ["The theorem", "Every continuous symmetry of an action comes with a quantity that is kept (E. Noether, Nachr. Ges. Wiss. Göttingen, 235, 1918). Her second theorem is about symmetries that can differ from place to place. The Symmetry lab goes on from there: such symmetries need a force."],
     ["Where the equations come from", "Nothing on the sheet is a stored picture. For the ball and for the electron the lab has the Lagrangian as symbols, works out what changes in each term, and adds it up. The words for the two bodies and the planet are written by hand, and the lab's tests compare each of them with how the quantity really changes in the motion."],
@@ -46261,6 +46356,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press two squares to make a mark.",
       label: "A board of three by three squares. Each move is a small cross or nought in two squares with a thread between them. Beside it are all the boards that it can still turn into. Press two squares to make a mark. When a loop has closed, press one of the two boards that are left. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first square.",
     }),
     chart: canvas(bars, { label: "How entangled each of the nine marks is with all the others, from 0 to 1 bit" }),
@@ -46758,6 +46854,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: ({ ask }) => (ask === "you" ? "Drag the comb under the bars to ask something else." : null),
       label: "Atoms fly through a box of light into one of two detectors, yes or no. Below, a bar for each number of photons, and under the bars a comb that shows which numbers the next atom says yes to. When you ask, drag the comb, or use the arrow keys, and press Enter to send an atom.",
     }),
     chart: canvas(history, { label: "The mean number of photons as time went on" }),
@@ -46808,6 +46905,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Warm surroundings, which would put photons in as well as let them out. Every atom takes the same time through the box, and only two of its levels count.",
   notes: [
     ["Try this", "Take Guess the number and see how few atoms you need: with sixteen numbers all alike, four are enough if you choose well. First ask for every 2nd number, which tells even from odd. Then take a photon out of lamp light, out of laser light and out of an exact number, and compare what is left."],
     ["How an atom asks", "The atom is in two states at once while it crosses the box, and each photon in there shifts the phase between the two by $\\varphi = 2\\pi/k$, without being absorbed. What comes out is yes with the chance $\\cos^2(\\varphi(n - n_0)/2)$: the comb, with a tooth at every $k$-th number from n₀. Laboratories choose $k$ by the time that an atom takes, and n₀ by the phase of a microwave pulse. Two numbers that lie $k$ apart look the same to such an atom, so 16 is enough for up to 15 photons, and lamp light with its long tail takes 32 or, among the best questions, more."],
@@ -47428,6 +47526,7 @@ const it_ = define({
 
   words: [STORY, "Each path adds an arrow of one length. Its direction is the path's action divided by ħ, and its colour shows that direction. The arrow from start to end of the chain is the amplitude, and its square is the chance of arriving.", "Drag the detector up or down its screen to ask about another place."],
   tell: (f, p) => (sliced(p) ? tellSlices(f) : !random(p) ? tellKink(f, p) : weighed(p) ? tellWeights(f, p) : p.sum === "infinite" ? tellInfinite(f) : tellMany(f, p)),
+  leavesOut: "The particle has no spin, is slow against light and moves in one dimension across the way to the wall. Source and detector are points, and the wall only stops paths, all at one moment.",
   notes: [
     ["Why the integral settles and a random sum hardly does", "For any number of kinks the sum over all paths is a definite number, and with more kinks it tends to the exact answer. Exact slices show that. But this number is what little is left where nearly everything cancels. Paths picked at random have to find it under the scatter of chance, which shrinks only as one over the root of their number, while the part that is left shrinks by a constant factor with every kink. So a random sum does settle for any number of kinks, only ever later, and in the limit never."],
     ["Many kinks", `Paths are drawn at random with probability falling as $e$ to the minus extra action over ħ, and each still adds an arrow of length 1. With $K$ kinks and the usual spread the mean arrow has length 2 to the power $-K/4$, so the number of paths you need doubles with every 2 kinks more. The lab starts with ${params.kinks.value}: enough for a jagged path, and few enough for the arrow to show within a second or two.`],
@@ -49073,6 +49172,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press a level to let the electron go there.",
       label: "Above, the periodic table so far. Below, the levels that electrons can be in, higher up where they are held less tightly, with a place for each state. Press a level to let an electron go there, or drag one to any height and let go. With the keyboard, S, P, D and F choose the lowest level of that kind with room, arrow keys choose any level, and Enter lets go.",
     }),
     chart: canvas(bars, { label: "The energy that it takes to pull one electron off each element so far. It peaks where a row of the table ends" }),
@@ -49111,6 +49211,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Relativity, which counts most in the heaviest atoms, and the way that electrons avoid each other beyond an average field. So the order comes out wrong for nine elements, and there the table goes by what is measured.",
   notes: [
     ["What comes from quantum mechanics alone", "An electron in an atom has a shape and a spin. There is 1 shape of kind $s$, 3 of $p$, 5 of $d$ and 7 of $f$, and each comes with 2 spins: 2, 6, 10 and 14 states. No two electrons can be in the same one. That is Pauli's exclusion principle, and the widths of the table's blocks follow from it."],
     ["What needs the other electrons", "In hydrogen 2s and 2p have the same energy, and so have 3s, 3p and 3d. With no repulsion between electrons every atom would be like that, and rows would be 2, 8, 18 and 32 long: try it, and fill the levels of a row in any order you like. In a real atom the inner electrons hide part of the nucleus. An $s$ electron spends some time inside them, close to the nucleus, so it is held more tightly. That is why 4s fills before 3d, and why the real rows are 2, 8, 8, 18, 18, 32 and 32 long."],
@@ -52113,6 +52214,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: ({ system }) => (WELLS.includes(system) ? "Draw a change of your own." : null),
       label: "On the left the system with its wave before the change, in the exact answer and in two orders of the series, and the change itself, which a hand can draw. On the right the levels against the strength of the change, with a curve for each order. Under them stand the Hamiltonian, the state and the energy as equations with their numbers. Three other charts show these in full, which states mix in, and where the series fails.",
     }),
   },
@@ -52648,6 +52750,7 @@ const it_ = define({
       low: -0.3,
       high: 1.2,
       hand,
+      hint: "Drag a filter to turn it, or the ball to see it from another side.",
       label: "A lamp sends light through a row of round filters and wave plates to a detector. The light is drawn as a wave that each filter makes smaller, or as single photons that go on whole or stop. Beside it, a ball on which each state of polarisation is a point. Arrow keys turn the view. Press 1 to 5 to take hold of a piece, or 6 for the beam splitter: the left and right arrow keys then turn it, Enter changes what it is, and Escape lets go.",
     }),
     chart: canvas(chart, { label: "The share of the light that gets through, against the angle of one piece or the number of filters" }),
@@ -54508,6 +54611,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press and pull towards where the cue ball should go.",
       label: "A pool table from above. Press and pull: the cue ball is struck towards your pointer. With the keyboard, left and right arrow keys turn the line, up and down change the power, Enter strikes, and Enter again looks. While the balls roll, pointing at the table shows how the balls are linked.",
     }),
     chart: canvas(bars, { label: "For each ball, the chance that it is in a pocket" }),
@@ -57157,6 +57261,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag through the fluid to push a beam through it.",
       label: "A square of fluid from above. Colour is its phase and brightness its density. Vortices are marked: a full disc turns anticlockwise, a ring clockwise. Beside it, the energy at each length scale, and over time with the number of vortices. Drag on the fluid to push a beam through it, or use the arrow keys, and Escape to let go.",
     }),
     chart: canvas(chart, { label: "What gives energy to the motion at large scales, for each scale: smaller whirls as a line, and beams, walls and loop as a dashed one" }),
@@ -58553,10 +58658,12 @@ const it_ = define({
   }),
   pictures: {
     stage: canvas(draw, {
+      numbers: true,
       home: (aspect) => ({ yaw: 0.52, pitch: aspect < 0.9 ? 0.82 : 0.66 }),
       low: 0.2,
       high: 1.35,
       forget,
+      hint: ({ show }) => (show === "poke" ? "Press the sheet to poke it, or drag to turn it." : null),
       label: "A flash of light and a ripple on a line of balls on springs, let go together, with their trails under them. With a mass the ripple falls behind, and without one it keeps level. Other views show a sheet of balls that can be poked, one wave beside its ladder of particles, and the jitter of empty space.",
       hand: {
         down(p, state) {
@@ -58618,6 +58725,7 @@ const it_ = define({
       rows: [["Balls are apart by", say(f.step, "length", `${f.step.toFixed(2)} fm`)], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : fm(HBARC / f.mass, 3)]],
     };
   },
+  leavesOut: "Every meeting of particles: the field is free, so nothing is scattered and nothing is made. It has no spin and lives on a line or a sheet and not in space.",
   notes: [
     ["The field", "A real field φ without interactions: $\\partial^2\\varphi/\\partial t^2 = c^2\\nabla^2\\varphi - (mc^2/\\hbar)^2\\varphi$. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at $\\omega^2 = c^2k^2 + (mc^2/\\hbar)^2$, which times $\\hbar^2$ is Einstein's $E^2 = p^2c^2 + m^2c^4$."],
     ["Why no mass means $c$", "A packet travels at the slope of ω against $k$, $v = c^2k/\\omega = pc^2/E$. With a mass that is always less than $c$. Without one ω is $ck$, a straight line, so the slope is $c$ for every wave. That is also why the packet keeps its shape. With a mass long waves are slower than short ones, and it spreads."],
@@ -60188,6 +60296,7 @@ const it_ = define({
   ],
   pictures: {
     stage: canvas(draw, {
+      hint: "Press a dot for its level.",
       label: "A box with round ends seen from above, and in it how likely the particle is to be at each place, or its wave with hue for phase. A dashed line is a path that a ball could go round for ever, with a ball on it.",
     }),
     chart: canvas(chart, {
@@ -61301,7 +61410,7 @@ const m_demos_kit_controls_js = (() => {
 // A demo's settings as a form, and the small things that it shares with the rest of a panel.
 
 const { CONVENTIONS, conventionsOf, first, labelled } = m_demos_kit_conventions_js;
-const { chosen, holds } = m_demos_kit_define_js;
+const { chosen } = m_demos_kit_define_js;
 const { plain, write } = m_demos_kit_tex_js;
 
 const make = (tag, name, parent, text) => {
@@ -61361,7 +61470,7 @@ let forms = 0;
  * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
  * with `advanced: true` they are the only ones. Where a demo has `groups`, each is a page of the form with a tab for it, and has all of its settings,
  * advanced or not. Where a demo is `compact`, long choices and the presets are lists that open, the choice that already stands on the picture as `modes` is
- * left out, and staying at a time is among the advanced ones. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
+ * left out. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
  */
 function controls(view, parent, { advanced = false } = {}) {
   const { demo } = view;
@@ -61373,8 +61482,7 @@ function controls(view, parent, { advanced = false } = {}) {
   const rows = Object.entries(demo.params).filter(([name, p]) => !(demo.compact && name === demo.modes) && (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
     const place = p.group ? pages[p.group] : form;
     const label = () => labelled(typeof p.label === "function" ? p.label(view.params) : p.label, p, view.units?.as);
-    const off = () => Boolean(p.off?.(view.params));
-    const gone = () => Boolean(p.when && !p.when(view.params));
+    const gone = () => Boolean((p.when && !p.when(view.params)) || p.off?.(view.params)); // what doesn't count just now has no control
     const note = (parent) => p.note && make("small", "", parent, p.note);
     if (p.kind === "several") {
       const set = make("fieldset", "choice several", place);
@@ -61393,7 +61501,6 @@ function controls(view, parent, { advanced = false } = {}) {
       note(set);
       return () => {
         put(legend, label());
-        set.disabled = off();
         set.hidden = gone();
         const now = chosen(view.params[name]);
         for (const [input, value] of inputs) input.checked = now.includes(value);
@@ -61411,7 +61518,6 @@ function controls(view, parent, { advanced = false } = {}) {
       return () => {
         put(legend, label());
         const places = p.places(view.params, view.shown?.frame) ?? [];
-        set.disabled = off();
         set.hidden = gone() || !places.some(([, options]) => options.length > 1);
         auto.setAttribute("aria-pressed", String(view.params[name] === "auto"));
         now = places.map(([, , letter]) => letter);
@@ -61449,7 +61555,6 @@ function controls(view, parent, { advanced = false } = {}) {
       pick.addEventListener("change", () => change({ [name]: p.options[pick.value][0] }));
       return () => {
         put(words, label());
-        pick.disabled = off();
         row.hidden = gone();
         const now = String(p.options.findIndex(([value]) => value === view.params[name]));
         if (pick.value !== now) pick.value = now;
@@ -61480,7 +61585,6 @@ function controls(view, parent, { advanced = false } = {}) {
       note(set);
       return () => {
         put(legend, label());
-        set.disabled = off();
         set.hidden = gone();
         for (const [input, value] of inputs) input.checked = view.params[name] === value;
       };
@@ -61488,8 +61592,12 @@ function controls(view, parent, { advanced = false } = {}) {
     const row = make("label", "slide", place);
     const words = make("span", "", row);
     const field = p.exact ? box(row, p) : null;
-    const output = field && !p.of ? null : make("output", "", row); // a number is typed in the lab's own unit. In any other the setting is only told
-    const input = make("input", "", row);
+    const output = field && (!p.of || !p.is) ? null : make("output", "", row); // a number is typed in the unit that shows, but for a slider that stands for something else than it says
+    const by = counting(p);
+    const line = by ? make("span", "steps", row) : row;
+    const less = by && stepper(line, "−");
+    const input = make("input", "", line);
+    const more = by && stepper(line, "+");
     const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
     Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
     input.dataset.param = name;
@@ -61506,12 +61614,21 @@ function controls(view, parent, { advanced = false } = {}) {
       return p.log ? Math.round((1000 * Math.log(v / min)) / Math.log(max / min)) : v;
     };
     input.addEventListener("input", () => change({ [name]: from(+input.value) }));
+    for (const [b, way] of by ? [[less, -1], [more, 1]] : []) {
+      b.addEventListener("click", (e) => {
+        e.preventDefault(); // or the row, which is a label, would give the press to what it names
+        const [min, max] = span();
+        change({ [name]: Math.min(Math.max(view.params[name] + way * by, min), max) });
+      });
+    }
+    /** What goes into 1 of the lab's own, where the number to type is in another unit. */
+    const typed = () => (field && !output ? view.units?.of(p.of, view.params[name]) : null);
     if (field) {
       field.dataset.exact = name;
       field.addEventListener("change", () => {
-        const v = Number(field.value);
+        const v = Number(field.value) / (typed()?.by ?? 1);
         if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
-        field.value = tidy(view.params[name]);
+        field.value = tidy(view.params[name] * (typed()?.by ?? 1));
       });
     }
     return () => {
@@ -61526,12 +61643,22 @@ function controls(view, parent, { advanced = false } = {}) {
       const other = Boolean(field && output && view.units?.of(p.of, v));
       if (field && output) [field.parentElement.hidden, output.hidden] = [other, !other];
       if (output && !output.hidden) put(output, text);
-      if (field && !typing(field)) field.value = tidy(v);
+      const unit = typed();
+      if (field && !typing(field)) field.value = tidy(unit ? +(v * unit.by).toPrecision(6) : v);
+      if (field && p.of && !output) {
+        field.unit ??= make("span", "", field.parentElement);
+        put(field.unit, unit ? alone(unit.unit) : p.unit ? alone(p.unit) : "");
+        [min, max].forEach((it, i) => (field[["min", "max"][i]] = String(it * (unit?.by ?? 1))));
+      }
       if (+input.value !== to(v)) input.value = to(v);
-      input.disabled = off();
-      if (field) field.disabled = off();
       row.hidden = gone();
-      row.classList.toggle("off", input.disabled);
+      const fixed = Boolean(p.fixed?.(view.params)); // it counts, and there is nothing to choose: its value stands by itself
+      input.hidden = fixed;
+      if (field) field.disabled = fixed;
+      if (!by) return;
+      line.hidden = fixed;
+      [less.disabled, more.disabled] = [v <= min, v >= max];
+      for (const [b, words] of [[less, "One down"], [more, "One up"]]) b.setAttribute("aria-label", `${words}: ${plain(label())}`);
     };
   });
   const show = () => rows.forEach((f) => f());
@@ -61539,30 +61666,54 @@ function controls(view, parent, { advanced = false } = {}) {
     view.set(params);
     show();
   };
+  // The same preset once more is a wish to see it once more, and so starts it again.
+  const play = (params) => {
+    if (Object.entries(params).every(([k, v]) => view.params[k] === v)) again();
+    else change(params);
+  };
+  const again = () => {
+    view.reset();
+    view.play();
+  };
   const presets = advanced ? [] : Object.entries(demo.presets ?? {});
   if (presets.length && close) {
-    const pick = make("select", "presets");
+    const line = make("div", "try");
+    const pick = make("select", "presets", line);
     pick.setAttribute("aria-label", "Something to try");
     make("option", "", pick, "Something to try…").value = "";
     listed(pick, presets.map(([text]) => [text, text, text]), demo.chapters);
     pick.addEventListener("change", () => demo.presets[pick.value] && change(demo.presets[pick.value]));
-    form.prepend(pick);
+    const once = make("button", "", line, "Once more"); // a list doesn't say that what is picked was picked again
+    once.type = "button";
+    once.addEventListener("click", again);
+    form.prepend(line);
     rows.push(() => { // it goes on naming a preset for as long as everything is as that has it
       const now = presets.find(([, params]) => Object.entries(params).every(([k, v]) => view.params[k] === v))?.[0] ?? "";
       if (pick.value !== now) pick.value = now;
+      once.hidden = !now;
     });
   } else if (presets.length) {
     const row = make("div", "buttons inline", form);
     for (const [text, params] of presets) {
       const b = make("button", "", row, text);
       b.type = "button";
-      b.addEventListener("click", () => change(params));
+      b.addEventListener("click", () => play(params));
     }
   }
   if (demo.calculation && !advanced) rows.push(calculation(view, form, `${id}-calculation`, change));
   if (demo.units && !advanced && view.units) rows.push(measured(view, form, `${id}-units`));
   if (!advanced && view.units) rows.push(...conventionsOf(demo).map((name) => convention(view, form, name)));
-  if (advanced === Boolean(demo.compact) && demo.clock && holds(demo)) rows.push(staying(view, form));
+  if (!advanced && view.restore) { // not where something else than a demo has settings
+    const back = make("button", "restore", form, "Start over");
+    Object.assign(back, { type: "button", title: "Every setting and the picture as the lab opens" });
+    back.addEventListener("click", () => {
+      view.restore();
+      show();
+    });
+    const offer = () => (back.hidden = !view.moved);
+    rows.push(offer);
+    for (const type of ["look", "speed"]) view.on(type, offer); // both can change while nothing plays
+  }
   show();
   view.on("frame", show);
   if (demo.units || conventionsOf(demo).length) view.on("units", show);
@@ -61591,6 +61742,8 @@ function calculation(view, form, name, change) {
   };
 }
 
+/** Whether numbers in the lab's own units are written into one of its pictures, where no choice of units changes them. */
+const keeps = ({ pictures }) => Object.values(pictures).some((it) => it.numbers);
 /** The units that a demo's numbers are shown in, as a row of buttons, and what a 1 of the demo stands for in them. */
 function measured(view, form, name) {
   const { units } = view.demo;
@@ -61603,7 +61756,7 @@ function measured(view, form, name) {
     input.addEventListener("input", () => (view.units = { ...view.units.asked, system }));
     return { system, input, words };
   });
-  const note = make("small", "", set, units.own.says);
+  const note = make("small", "", set);
   const row = make("label", "field pick", form); // not among the buttons, whose styles are for theirs
   make("span", "", row, units.label ?? "Shown for");
   const pick = make("select", "", row);
@@ -61615,7 +61768,9 @@ function measured(view, form, name) {
       input.checked = system === now.system;
       put(words, now.name(system));
     }
-    note.hidden = !now.own;
+    // In its own units: what they are, and how large that would be. In others: that a picture with numbers in it keeps its own.
+    put(note, now.own ? [units.own.says, now.worth].filter(Boolean).join(" ") : keeps(view.demo) ? `The numbers in the ${Object.keys(view.demo.pictures).length > 1 ? "pictures" : "picture"} stay in the lab's own units.` : "");
+    note.hidden = !note.textContent;
     row.hidden = now.own || units.scales.length < 2;
     if (pick.value !== now.scale.id) pick.value = now.scale.id;
   };
@@ -61674,6 +61829,13 @@ function tabs({ groups }, form, id) {
   return Object.fromEntries(all.map(({ group, page }) => [group, page]));
 }
 
+/** What one press of a slider's small buttons changes it by, where it counts whole numbers. 0 for any other, which has none. */
+const counting = (p) => (p.whole || (!p.log && Number.isInteger(p.step) && Number.isInteger(p.min)) ? Math.max(1, Math.round(p.step)) : 0);
+function stepper(parent, sign) {
+  const b = make("button", "step", parent, sign);
+  return Object.assign(b, { type: "button", tabIndex: -1 }); // the arrow keys do the same on the slider itself
+}
+
 /** Whether the picture stays at one time whatever is set, and at which. */
 function staying(view, form) {
   const { clock } = view.demo;
@@ -61703,11 +61865,10 @@ function staying(view, form) {
     put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
       : short ? `With these settings the run ends at ${tidy(by() * view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
   };
-  view.on("way", show);
-  view.on("play", show);
-  return show;
+  for (const type of ["frame", "way", "play", "units"]) view.on(type, show);
+  show();
 }
-return { make, put, typing, controls, measured, convention };
+return { make, put, typing, controls, keeps, measured, convention, staying };
 })();
 
 // demos/parts/handoff.js
@@ -66199,6 +66360,7 @@ const it_ = define({
       if (DRAWN.includes(view)) draw(c, whole);
       else withTerms(c, whole, { nucleons, loops: loopsView, mirror }[view] ?? draw);
     }), {
+      hint: null,
       label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up, and in the other views the Lagrangian with the terms that count there. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, something that spins beside its image in a mirror, all vertices of the Standard Model, and its seventeen particles.",
       hand: gentle({
         ...hand,
@@ -66486,6 +66648,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The electron's spin, relativity, and the light that such a cloud gives off. Left alone, a real one falls out of all of these states but $2s$, as a rule within about a tenth of a microsecond.",
   notes: [
     ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number $m$ the turns of phase round $z$. Together the shares always make 100%."],
     ["The picture", "Colour is the phase of ψ, and opposite colours have opposite sign. Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
@@ -66666,6 +66829,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Errors: every gate and every reading is perfect. A real machine would need many physical qubits for each one here to correct its mistakes. The gates that work out the powers of the base, which are most of the work, are taken for granted.",
   notes: [
     ["What this is", "An ordinary computer worked this out, which is only possible because the numbers are small. The largest here, 91, takes a register of 14 qubits and another of 7. The numbers that keep messages secret have hundreds of digits. The reading of each run is drawn with the exact quantum probabilities."],
     ["The picture", "Colour is the phase of the amplitude and brightness its size, on a scale that is set anew for each row. The teeth of the comb are added one after another from the top down, so that you can watch the peaks form. The quantum computer has them all there at once, and takes the transform gate by gate."],
@@ -66996,6 +67160,7 @@ const doubleSlit = slits(false, {
       ? [["From the wall to the screen", say(SLITS.screen - SLITS.wall[1], "length")], ["Talbot length, $2d^2/\\lambda$", say((2 * separation ** 2) / wave, "length")]]
       : [["Fringe spacing, $\\lambda D/d$", open === "both" ? say(frame.fringe, "length") : "one slit, no fringes"]],
   }),
+  leavesOut: "One particle without spin, slow against light, in two dimensions. The wall only stops the wave, and nothing on the way, such as gas or stray light, spoils the fringes.",
   notes: [UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS],
 });
 
@@ -67031,6 +67196,7 @@ const aharonovBohm = slits(true, {
       ["Chance of being in the field", frame.inTube < 1e-6 ? "less than 1 in a million" : percent(frame.inTube)],
     ],
   }),
+  leavesOut: "One particle without spin, slow against light, in two dimensions, so the coil is as long as you like and no field comes out at its ends. Electrons never meet each other, and a pair counts as one particle with twice the charge.",
   notes: [
     UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS,
     ["The coil", "The coil's vector potential $\\mathbf{A}$ is in the equation, where the charge $q$ turns $-i\\nabla$ into $-i\\nabla - q\\mathbf{A}$. The flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of $h/e$, about 4.14 × 10⁻¹⁵ Wb."],
@@ -68494,6 +68660,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: null,
       label: "A laser runs through a crystal, whose optic axis or poled domains are drawn in it, and light of two colours comes out. Below, how well the crystal matches. Large, one of four pictures: the rings of light that a camera behind the crystal sees, the colours that come out as the crystal is tuned and at each angle, the colours of both photons of each pair, or the arrival times and coincidences of two polarisations.",
     }),
   },
@@ -69294,6 +69461,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press an element whose every line meets a dark one.",
       label: "The spectrum of a star with dark lines, and under it, on the same scale, the bright lines of four to six elements. Press an element if every one of its lines meets a dark line. With the keyboard, up and down choose, Enter picks, and a number picks its row.",
     }),
     chart: canvas(ladder, { label: "Hydrogen's energy levels, with the four jumps down to the second one that give visible light, at 656, 486, 434 and 410 nanometres" }),
@@ -69682,6 +69850,7 @@ const it_ = define({
       low: -0.3,
       high: 1.2,
       hand,
+      hint: null,
       label: "A beam of atoms goes through a row of magnets, each turned to its own angle, and splits at each. The atoms leave separate spots on a screen at the end. Arrow keys turn the view. Press 1, 2 or 3 to take hold of a magnet: the left and right arrow keys then turn it, and Escape lets go.",
     }),
     chart: canvas(chart, { label: "Atoms counted along the direction of the last magnet, in separate peaks" }),
@@ -69731,6 +69900,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "An atom's way through a magnet is not worked out from the magnet's field: it goes to its beam by the chances, and the width of a spot is a setting. That is right where the beams come well apart. Atoms whose spin flips because the field changes too fast are left out.",
   notes: [
     ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin $\\tfrac12$ that is $\\cos^2(\\theta/2)$ for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
     ["The atoms", "A silver atom has one outer electron, and its spin $\\tfrac12$ is all that the magnet feels. Metastable helium, the $2^3S_1$ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full, however that magnet is turned."],
@@ -70041,6 +70211,7 @@ const { stirap } = m_js_stirap_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
+const { PULSES } = m_demos_parts_units_js;
 
 const MISSIONS = [
   { name: "01  First delivery", duration: 100, power: 1.5, fidelity: 0.98, middle: 0.08, detuning: 0, twoPhoton: 0,
@@ -70152,16 +70323,17 @@ const it_ = define({
   thumb: { params: { duration: 60, amplitude: 1.25, delay: .19, width: .14 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
   params: {
     mission: choice("Contract", MISSIONS.map((m, i) => [i, m.name]), 0),
-    duration: range("Transfer time", [20, 125, 1], 75, { text: v => fmt(v) + " τ" }),
-    amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { text: v => v.toFixed(2) + " $/\\tau$" }),
+    duration: range("Transfer time", [20, 125, 1], 75, { of: "time", text: v => fmt(v) + " τ" }),
+    amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { of: "rate", text: v => v.toFixed(2) + " $/\\tau$" }),
     delay: range("Which pulse goes first", [-0.35, 0.35, 0.01], -0.18, { text: v => Math.round(100 * v) ? `${v > 0 ? "Stokes" : "Pump"} ${Math.round(100 * Math.abs(v))}% ahead` : "both together" }),
     width: range("Pulse width σ", [0.065, 0.22, 0.005], 0.12, { text: v => (v * 100).toFixed(1) + "% of time" }),
-    extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 2) + " $/\\tau$", note: "How far both lasers are off the relay's own frequency." }),
-    offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 3) + " $/\\tau$", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
-    loss: range("The relay loses its load at a rate Γ", [0, 5, 0.05], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => v ? v.toFixed(2) + " $/\\tau$" : "never", note: "A real relay state decays, and what decays there is gone. With Stokes first little is ever in it, and the less the stronger and longer the pulses are. The other way round nearly everything goes that way. Deliveries do not count while this is not zero." }),
+    extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { of: "rate", advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 2) + " $/\\tau$", note: "How far both lasers are off the relay's own frequency." }),
+    offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { of: "rate", advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 3) + " $/\\tau$", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
+    loss: range("The relay loses its load at a rate Γ", [0, 5, 0.05], 0, { of: "loss", advanced: true, exact: true, unit: "$/\\tau$", text: v => v ? v.toFixed(2) + " $/\\tau$" : "never", note: "A real relay state decays, and what decays there is gone. With Stokes first little is ever in it, and the less the stronger and longer the pulses are. The other way round nearly everything goes that way. Deliveries do not count while this is not zero." }),
   },
   presets: { "Start from scratch": SCRATCH },
-  clock: { unit: "τ", step: 1, rest: null, pace: (p) => p.duration / 8, hold: false }, // staying at a time starts the run again, and the scores are in the run
+  units: PULSES,
+  clock: { unit: "τ", real: { unit: "τ", of: "time", per: () => 1 }, step: 1, rest: null, pace: (p) => p.duration / 8, hold: false }, // staying at a time starts the run again, and the scores are in the run
   still: 0,
   backends: ["js"], // none of its work is the library's
   simulate: (p) => new Courier(p),
@@ -70173,9 +70345,9 @@ const it_ = define({
   ],
   readings: f => ({ time: f.t, target: f.now.target, intermediate: f.now.intermediate, peak: f.peak,
     finalFidelity: f.fidelity, maximumIntermediate: f.maximumIntermediate, normError: f.normError, won: Number(f.finished && f.scored && f.outcome.won) }),
-  pictures: { stage: canvas(draw, { label: "Three quantum state stations, real populations during transfer, pulse plan and delivery goals." }) },
+  pictures: { stage: canvas(draw, { numbers: true, label: "Three quantum state stations, real populations during transfer, pulse plan and delivery goals." }) },
   words: [STORY],
-  tell: (f, p) => {
+  tell: (f, p, say) => {
     const m = missionOf(p);
     const delivered = f.finished && f.scored;
     const { detuning, twoPhoton } = detuningsOf(p);
@@ -70189,8 +70361,8 @@ const it_ = define({
       rows: [
         ["Target at finish", percent(m.fidelity) + " or more"],
         ["Peak relay limit", percent(m.middle) + " or less"],
-        ["Time / coupling cap", m.duration + " τ / " + m.power + " $/\\tau$"],
-        ["Relay detunings Δ, δ", +detuning.toFixed(3) + ", " + +twoPhoton.toFixed(3) + " $/\\tau$"],
+        ["Time / coupling cap", say(m.duration, "time", m.duration + " τ") + " / " + say(m.power, "rate", m.power + " $/\\tau$")],
+        ["Relay detunings Δ, δ", say(detuning, "rate", String(+detuning.toFixed(3))) + ", " + say(twoPhoton, "rate", +twoPhoton.toFixed(3) + " $/\\tau$")],
         ["Peak relay so far", percent(f.peak)],
         ["Lost from the relay", p.loss ? f.finished ? percent(f.lost) : "after dispatch" : null],
         ["Final destination", f.finished ? percent(f.fidelity) : "after dispatch"],
@@ -70853,6 +71025,7 @@ const it_ = define({
 
   pictures: {
     stage: canvas(draw, {
+      hint: "Press the map for another modulation.",
       label: "On the left, the light through the pulse, and the phases of A and B for every modulation phase. On the right, the share transferred against velocity, over the same for every modulation frequency.",
       hand: gentle({
         down: (point, state, view) => pick(point, state, view),
@@ -72730,6 +72903,7 @@ const it_ = define({
     { label: "New copy", act: "again", play: true, when: only("local", "weak", "colour", "view") },
   ],
   words: [STORY, "If a symmetry is to hold at each place by itself, and not only for everything at once, there has to be something between the places that keeps track. That something is a force."],
+  leavesOut: "What the fields do by themselves: here they are given by how the copy is turned, and have no motion of their own. Where there is a wave, it is slow, has no spin and lives in two dimensions.",
   notes: [
     ["Global and local", "Turning everything alike keeps something: that is Noether's theorem, and the Noether lab is about it. Turning each place by itself is a much stronger demand. The derivative in the equation compares neighbours, so it notices, and only a field that keeps track of the turns can make up for it. H. Weyl found this for the phase in 1929, C. N. Yang and R. Mills for turns that mix things in 1954."],
     ["What pops out is the field, not the particle", "The electron and the quark are there from the start. What has to be added is what goes between: A, whose ripples are photons, three fields W, eight fields G. Here the fields are given by how the copy is turned. Such a field can be turned away again, and its strength $F$ is nought everywhere: it shows that the bookkeeping works, and pushes nothing. Only the magnet in the step of light has a strength. For fields that ripple, and for W and gluons that pull on each other, the equation needs a term of its own, $-\\tfrac14F^2$, which the first steps leave out."],
@@ -74159,6 +74333,7 @@ const it_ = define({
     "With one qubit, drag the ring round Alice's arrow to send another state.",
   ],
   tell: (frame, p) => KINDS[p.send].tell(frame, p),
+  leavesOut: "Time. In a real network qubits fade while they wait for the bits, and the more so the further these have to travel. Gates and measurements are perfect, apart from Bob's half turns if you set them out.",
   notes: [
     ["The steps, for one qubit", "The pair starts as $(|00\\rangle + |11\\rangle)/\\sqrt{2}$. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about $z$, $x$ or $y$. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
     ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches $2/3$ on average over all states, so a pair helps only above a quality of $1/3$."],
@@ -74645,7 +74820,7 @@ const it_ = define({
     mission: choice("Assignment", MISSIONS.map((m, i) => [i, `${i + 1}  ${m.name}`]), 0, { whole: true, brings: (i) => MISSIONS[i].initial }),
     contrast: slider("contrast", "Bond contrast δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$`, note: "How far the hops rise above $J$ and fall below it. At 0.25 the hops inside a cell go between 1.25 and 0.75 times $J$ in each cycle." }),
     stagger: slider("stagger", "Onsite staggering Δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$`, note: "How far the two sites of a cell go up and down against each other. At 0.45 one is 0.9 $J$ above the other a quarter of the way round, and as far below it at three quarters." }),
-    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1], note: "A difference between the two sites that stays all the time. It moves the whole loop up or down. With Δ at 0.45 and $b$ at 1, say, the loop misses the point where the gap closes, and next to nothing is carried." }),
+    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, fixed: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1], note: "A difference between the two sites that stays all the time. It moves the whole loop up or down. With Δ at 0.45 and $b$ at 1, say, the loop misses the point where the gap closes, and next to nothing is carried." }),
     duration: slider("duration", "Time for a cycle", 0.5, { of: "time", text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
     direction: choice("Way round the loop", [["forward", "Forward"], ["reverse", "Reverse"]], "forward"),
     limits: choice("Limits of the assignment", [["on", "Keep to them"], ["off", "Leave them"]], "on", { advanced: true, note: "Without them the settings have wider ranges and there is no deadline, but nothing is scored." }),
@@ -74667,7 +74842,7 @@ const it_ = define({
     { label: "Next assignment", set: (p) => ({ mission: min(p.mission + 1, MISSIONS.length - 1) }), off: (f, p) => !(p.mission in f.records) || p.mission === MISSIONS.length - 1 },
   ],
   readings: ({ q, theta, excitation, subA, current, index, gap, normError, result }) => ({ carried: q, excitation, onA: subA, current, theta, index: index === null ? null : Math.round(index), gap, normError, won: Number(Boolean(result?.won)) }),
-  pictures: { stage: canvas(draw, { label: "A row of twelve sites in six cells, with how full each is and how strongly neighbours are linked. Below it the loop that the lattice is driven round, and how much has been carried against time, with the target." }) },
+  pictures: { stage: canvas(draw, { numbers: true, label: "A row of twelve sites in six cells, with how full each is and how strongly neighbours are linked. Below it the loop that the lattice is driven round, and how much has been carried against time, with the target." }) },
   words: [
     "Drive the lattice once round the point where its gap closes, slowly enough, and a filled band moves along by exactly one particle for each cell. Deliver before the deadline, without lifting the band into the one above.",
     STORY,
@@ -79342,6 +79517,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: null,
       label: "Six pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. The sixth is a galaxy from above, as it was measured and as the chosen gravity and dark matter have it, over a chart of the speeds. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
     }),
     chart: canvas(chart, { label: "The strength of each force and of gravity against energy, as 1 over α" }),
@@ -79648,6 +79824,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "A look takes no time here and costs the atom nothing. Real ones last a while, scatter light and can push the atom out of its place. The band that it decays into has one simple shape, and real surroundings have others.",
   notes: [
     ["Driven atoms", "A steady resonant drive turns the atom over once in a round, so the chance to be in place falls as $\\cos^2$ of the elapsed angle. With $N$ equal looks, it is found in place every time with probability $\\cos^{2N}(\\pi/2N)$. Itano and others measured the populations at the end, which also count atoms that left and came back (Physical Review A 41, 2295, 1990)."],
     ["Decaying atoms", "The atom is coupled to a band with a Lorentz profile, for which the decay is known exactly. Γ is the rate for a wide band at its centre, and a round lasts $2/\\Gamma$. The width of the band is one over its memory. An atom found decayed stays so."],
@@ -80588,7 +80765,7 @@ const sized = ({ width = 1920, height = 1080 }) => [width, height].map((v) => {
 
 /** One of a demo's pictures on a canvas of its own, which is on no page, drawn as on the screen but without anything for a hand. */
 class Easel {
-  constructor(demo, { picture = "stage", points, theme = DEFAULT, yaw = null, pitch = null, above = 0, ...size }) {
+  constructor(demo, { picture = "stage", points, theme = DEFAULT, yaw = null, pitch = null, above = 0, closer = 1, ...size }) {
     this.picture = demo.pictures[picture];
     if (!this.picture) throw new RangeError(`lab ${demo.name}: its pictures are ${Object.keys(demo.pictures).join(", ")}, not "${picture}"`);
     const [width, height] = sized(size);
@@ -80601,7 +80778,7 @@ class Easel {
     this.drawn = this.picture.live(this.canvas, () => {});
     this.keep = {};
     if (!this.picture.home) return;
-    this.table = Object.assign(new Turntable(this.picture), { yaw, pitch, above: +above, goal: +above });
+    this.table = Object.assign(new Turntable(this.picture), { yaw, pitch, closer, above: +above, goal: +above });
     this.front = sheet(width, height); // a 3D picture's letters go over it, as they do on a page
   }
   /** Draws `shown`, `seconds` after the one before. */
@@ -80691,7 +80868,7 @@ const csv = (rows, unit) => {
  *   seconds         how long the film lasts, instead of `to`: ten where neither says when to stop
  *   fps, speed      frames a second, 30, and how fast it plays against its usual pace
  *   width, height   in pixels, 1920 by 1080; `points`, how many points wide it is laid out
- *   theme, picture, yaw, pitch, above, worker   as in mount()
+ *   theme, picture, yaw, pitch, above, closer, worker   as in mount()
  *   progress        called with the share that is done, from 0 to 1
  *   signal          an AbortSignal that stops it
  * Gives { blob, name, type, frames, seconds, codec }.
@@ -81116,7 +81293,7 @@ const { Turntable, draw: drawStill, within } = m_demos_kit_pictures_js;
 const { CHOICES, LEVELS, Load, Pace, START, drawn } = m_demos_kit_quality_js;
 const { stepOf } = m_demos_kit_run_js;
 const { device, wake } = m_demos_kit_sound_js;
-const { DEFAULT, PLAIN, SERIF, themeOf } = m_demos_kit_style_js;
+const { DEFAULT, PLAIN, SERIF, calm, themeOf } = m_demos_kit_style_js;
 const { plain, write } = m_demos_kit_tex_js;
 const { Units } = m_demos_kit_units_js;
 
@@ -81134,6 +81311,8 @@ const STYLE = `
 :where(.qmkit-shelves) { flex-wrap: wrap; column-gap: 28px; }
 :where(.qmkit-shelf) { display: flex; gap: 8px; pointer-events: none; max-width: 100%; }
 :where(.qmkit-shelf button) { white-space: nowrap; }
+:where(.qmkit-ask) { align-self: center; margin-right: 4px; font: 15px/1.2 ${PLAIN}; opacity: 0.75; }
+@media (max-width: 560px) { :where(.qmkit-ask) { flex: 1 0 100%; font-size: 13px; } :where(.qmkit-line .qmkit-ask) { display: none; } }
 @media (max-width: 560px) { :where(.qmkit-buttons.qmkit-line) { gap: 3px; } :where(.qmkit-line button) { flex: 1 0 auto; padding: 0 3px; font-size: 13px; } }
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
@@ -81141,6 +81320,9 @@ const STYLE = `
 :where(.qmkit-buttons button.qmkit-sound) { width: 44px; margin-left: auto; padding: 0; display: grid; place-items: center; }
 :where(.qmkit-sound svg) { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 :where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 ${PLAIN}; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
+:where(.qmkit-way) { position: absolute; left: 12px; max-width: min(340px, calc(100% - 24px)); box-sizing: border-box; padding: 5px 10px; font: 14px/1.35 ${PLAIN}; text-wrap: balance; color: var(--qmkit-ink); background: var(--qmkit-paper); border: 1px solid currentcolor; border-radius: 6px; opacity: 0.85; pointer-events: none; transition: opacity 0.4s; }
+:where(.qmkit-held) { position: absolute; padding: 3px 9px; font: 15px/1.3 ${PLAIN}; white-space: nowrap; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; }
+:where(.qmkit-units) { position: absolute; right: 12px; padding: 3px 9px; font: 13px/1.35 ${PLAIN}; color: var(--qmkit-ink); background: var(--qmkit-paper); border: 1px solid currentcolor; border-radius: 6px; opacity: 0.75; pointer-events: none; }
 :where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 ${PLAIN}; }
 :where(.qmkit-slow) { position: absolute; inset: 0; margin: auto; height: fit-content; width: min(340px, calc(100% - 24px)); box-sizing: border-box; padding: 14px 16px; font: 15px/1.45 ${PLAIN}; text-align: center; text-wrap: balance; color: var(--qmkit-ink); background: var(--qmkit-paper); border: 1px solid var(--qmkit-ink); border-radius: 6px; }
 :where(.qmkit-slow p) { margin: 0 0 10px; }
@@ -81160,10 +81342,10 @@ class Shown {
   #gone = new AbortController();
   #pins = [];
   #size = "";
-  constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
+  constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false, closer = 1 }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`lab ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, hands, dirty: true, draws: 0, keep: {}, room: 0, head: 0 });
+    Object.assign(this, { view, picture, units, hands, dirty: true, draws: 0, keep: {}, room: 0, head: 0, under: 0, fingers: new Map() });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -81171,7 +81353,7 @@ class Shown {
     this.canvas.setAttribute("aria-label", picture.label ?? view.demo.title);
     this.drawn = picture.live(this.canvas, () => (this.dirty = true));
     if (picture.home) {
-      this.table = Object.assign(new Turntable(picture), { yaw, pitch, above: +above, goal: +above });
+      this.table = Object.assign(new Turntable(picture), { yaw, pitch, closer, above: +above, goal: +above, touched: yaw !== null || pitch !== null });
     }
     this.turns = Boolean(this.table && !this.drawn.flat);
     this.notice = make("p", "qmkit-notice", this.box);
@@ -81203,9 +81385,14 @@ class Shown {
     this.notice.style.color = theme.soft;
   }
   #hands() {
-    const { canvas, picture, view } = this;
+    const { canvas, picture, view, fingers } = this;
     const { signal } = this.#gone;
     const on = (type, f) => canvas.addEventListener(type, f, { signal });
+    on("pointerdown", (e) => {
+      if (e.pointerType === "touch") fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size === 2 && this.turns && this.busy === "loose") this.letGo?.(e);
+    });
+    for (const end of ["pointerup", "pointercancel"]) on(end, (e) => fingers.delete(e.pointerId));
     if (picture.hand) this.#hand(picture.hand, on);
     if (picture.touch) {
       const go = (e) => {
@@ -81216,41 +81403,92 @@ class Shown {
         return t !== null;
       };
       let held = false;
+      let from = null; // where a finger landed that may mean the time, or to scroll the page
       canvas.style.cursor = picture.cursor ?? "crosshair";
-      on("pointerdown", (e) => {
-        if (e.pointerType === "touch") return; // a finger's drag is a scroll; its tap comes as a click
+      const hold = (e) => {
         held = go(e);
         if (!held) return;
         canvas.setPointerCapture(e.pointerId);
         view.hold(true);
+      };
+      on("pointerdown", (e) => {
+        if (this.busy) return;
+        if (e.pointerType === "touch") from = this.fingers.size > 1 ? null : e; // its tap comes as a click
+        else hold(e);
       });
-      on("pointermove", (e) => held && go(e));
-      on("click", go);
-      for (const end of ["pointerup", "pointercancel"]) on(end, () => (held = false, view.hold(false)));
+      on("pointermove", (e) => {
+        if (held) return go(e);
+        if (!from || e.pointerId !== from.pointerId) return;
+        const [x, y] = [Math.abs(e.clientX - from.clientX), Math.abs(e.clientY - from.clientY)];
+        if (Math.max(x, y) < STILL) return;
+        from = null;
+        if (x > y) hold(e); // sideways is along the time. Up or down is the page's, whatever comes after
+      });
+      on("click", (e) => go(e) && view.handled());
+      for (const end of ["pointerup", "pointercancel"]) on(end, () => {
+        if (held) view.handled();
+        from = null;
+        held = false;
+        view.hold(false);
+      });
+      this.#keeps(() => held);
     }
     if (!this.turns) return;
+    this.#two(on);
     canvas.tabIndex = 0;
     canvas.style.cursor = "grab";
     let from = null;
     on("pointerdown", (e) => {
-      if (this.busy) return; // a hand of the picture's own took it
+      if (this.busy || this.fingers.size > 1) return void (from = null); // a hand of the picture's own took it, or it is one of two
       from = [e.clientX, e.clientY];
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = "grabbing";
     });
     on("pointermove", (e) => {
       if (!from) return;
-      this.turn((from[0] - e.clientX) * 0.006, e.pointerType === "touch" ? 0 : (e.clientY - from[1]) * 0.005);
+      this.#moved((from[0] - e.clientX) * 0.006, e.pointerType === "touch" ? 0 : (e.clientY - from[1]) * 0.005);
       from = [e.clientX, e.clientY];
+    });
+    on("wheel", (e) => { // two fingers on a trackpad that go apart, or the wheel with Ctrl. Without it the wheel is the page's
+      if (!e.ctrlKey || !picture.closer) return;
+      e.preventDefault();
+      this.#moved(0, 0, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.01)));
     });
     for (const end of ["pointerup", "pointercancel"]) on(end, () => (from = null, canvas.style.cursor = "grab"));
     on("keydown", (e) => {
       if (e.defaultPrevented) return;
+      const near = picture.closer && { "+": 1.2, "=": 1.2, "-": 1 / 1.2 }[e.key];
+      if (near && !e.altKey && !e.ctrlKey && !e.metaKey) return e.preventDefault(), this.#moved(0, 0, near);
       const by = { ArrowLeft: [0.1, 0], ArrowRight: [-0.1, 0], ArrowUp: [0, 0.07], ArrowDown: [0, -0.07] }[e.key];
       if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
-      this.turn(...by);
+      this.#moved(...by);
     });
+  }
+  /** While `held()`, a finger on the picture doesn't scroll the page. */
+  #keeps(held) {
+    for (const type of ["touchstart", "touchmove"]) this.canvas.addEventListener(type, (e) => held(e) && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
+  }
+  /** Two fingers on a picture with depth: together they turn and tip it, and apart they bring it closer. What the first of them had begun is let go. */
+  #two(on) {
+    const { fingers, view, picture } = this;
+    const now = () => {
+      const [a, b] = [...fingers.values()];
+      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, apart: Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), 20) };
+    };
+    let was = null;
+    on("pointermove", (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size !== 2 || this.busy) return void (was = null);
+      const is = now();
+      if (was) {
+        this.#moved((was.x - is.x) * 0.006, (is.y - was.y) * 0.006, picture.closer ? is.apart / was.apart : 1);
+      }
+      was = is;
+    });
+    for (const end of ["pointerup", "pointercancel"]) on(end, () => (was = null));
+    this.#keeps((e) => e.touches?.length > 1 && !this.busy);
   }
   /** What a picture lets a hand do on it: draw, throw, aim. See `hand` in pictures.js. */
   #hand(hand, on) {
@@ -81271,36 +81509,43 @@ class Shown {
       return { x: ((e.clientX - r.left) / r.width) * w, y: ((e.clientY - r.top) / r.height) * h, touch: e.pointerType === "touch" };
     };
     on("pointerdown", (e) => {
-      if (this.busy || (e.button ?? 0) > 0) return;
+      if (this.busy || (e.button ?? 0) > 0 || (this.turns && this.fingers.size > 1)) return;
       this.busy = tell("down", spot(e));
+      if (this.busy === true) view.handled();
+      this.grip(this.busy && e);
       if (this.busy) canvas.setPointerCapture(e.pointerId);
       this.finger = e.pointerId;
     });
     on("pointermove", (e) => {
       if (this.busy ? e.pointerId !== this.finger : e.pointerType === "touch") return;
       const took = tell(this.busy ? "move" : "over", spot(e));
-      if (this.busy && took === "held") this.busy = true; // a loose finger that has turned out to mean the picture
+      if (this.busy) this.grip(e);
+      if (!this.busy || took !== "held") return;
+      this.busy = true; // a loose finger that has turned out to mean the picture
+      view.handled();
     });
     const end = (name) => (e) => {
       if (!this.busy || e.pointerId !== this.finger) return;
+      const loose = this.busy === "loose";
       this.busy = false;
-      tell(name, spot(e));
+      this.grip(null);
+      if (tell(name, spot(e)) && loose && name === "up") view.handled();
     };
+    this.letGo = (e) => (this.busy = false, this.grip(null), tell("cancel", spot(e)));
     on("pointerup", end("up"));
     on("pointercancel", end("cancel"));
     on("pointerleave", () => !this.busy && tell("leave", null));
     on("blur", () => (tell("leave", null), tell("lift", null)));
     on("keyup", (e) => tell("lift", e.key));
     // A finger that has taken hold of something must not scroll the page too. pointerdown comes first, so that is known by now.
-    if (hand.scroll !== true) {
-      for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy === true && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
-    }
+    if (hand.scroll !== true) this.#keeps(() => this.busy === true);
     let pressed = null;
     on("keydown", (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       // Held down, an arrow goes on moving. Any other key does its thing once, and must not scroll the page meanwhile.
       const again = e.repeat && !e.key.startsWith("Arrow");
       if (again ? e.key !== pressed : !tell("key", e.key)) return;
+      if (!again) view.handled();
       pressed = e.key;
       e.preventDefault();
     });
@@ -81310,8 +81555,43 @@ class Shown {
     const { w, h } = this.#points();
     return this.drawn.floor?.(x / w, y / h) ?? null;
   }
+  /** A hand turns it, or brings it closer. */
+  #moved(dx, dy, by = 1) {
+    const { moved } = this.view;
+    this.turn(dx, dy);
+    if (by !== 1) this.nearer(by);
+    this.table.touched = true;
+    if (!moved) this.view.looked();
+    this.view.handled();
+  }
   turn(dx, dy) {
     if (this.table?.turn(dx, dy)) this.dirty = true;
+  }
+  /** Where a finger has hold of the picture, or null. What it sets there is written beside it, because it lies over the thing itself. */
+  grip(e) {
+    if (!e || e.pointerType !== "touch") {
+      this.held?.tag?.remove();
+      this.held = null;
+    } else this.held = { had: this.view.params, tag: null, ...this.held, x: e.clientX, y: e.clientY };
+  }
+  #beside() {
+    const { held, view, canvas } = this;
+    const { params, demo, units } = view;
+    const words = Object.entries(demo.params).filter(([name, p]) => p.kind === "range" && params[name] !== held.had[name])
+      .map(([, p], i, all) => plain(units.text(p, params[all[i][0]], params))).filter(Boolean).join(", ");
+    if (!words) return;
+    held.tag ??= make("div", "qmkit-held", this.box);
+    held.tag.textContent = words;
+    const r = canvas.getBoundingClientRect();
+    const [x, y, wide] = [held.x - r.left, held.y - r.top, held.tag.offsetWidth];
+    const over = y > 84; // a fingertip's height above it, or at its side where there is no room for that
+    const left = over ? x - wide / 2 : x > r.width / 2 ? x - wide - 44 : x + 44;
+    held.tag.style.left = `${Math.min(Math.max(left, 4), Math.max(r.width - wide - 4, 4)).toFixed(0)}px`;
+    held.tag.style.top = `${Math.max(over ? y - 80 : y - 14, 4).toFixed(0)}px`;
+  }
+  /** Brings it `by` times as close. */
+  nearer(by) {
+    if (this.table?.nearer(by)) this.dirty = true;
   }
   #points() {
     const [cw, ch] = [this.canvas.clientWidth, this.canvas.clientHeight];
@@ -81370,14 +81650,23 @@ class Shown {
       this.waits = !(this.notice.hidden = true);
       canvas.style.visibility = "";
     }
-    if (this.bar) this.head = Math.min(this.bar.offsetHeight + 6, 0.4 * h); // one row of buttons or two, as they fit
+    // One row of buttons or several, as they fit: the page keeps clear of what they really take.
+    const taken = (row) => (row.offsetHeight || 44) + 6;
+    const kept = (high) => Math.min((high * w) / canvas.clientWidth, 0.4 * h);
+    if (this.bar) this.head = kept(taken(this.bar));
+    if (this.row) {
+      this.under = taken(this.row); // upstream hint placement retains the measured height
+      if (!view.demo.measureButtons) this.room = kept(this.under);
+    }
     const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w, coarse: this.coarse };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = this.angle = table.angles(state.home); // a hand is told the one that it sees
     }
     const pins = this.drawn.draw(state) ?? [];
+    if (this.held) this.#beside();
     if (!this.drawn.lost) this.draws++;
+    this.placed?.(); // what stands over the buttons, now that their height is known
     if (this.drawn.failed && this.notice.hidden) this.#say("This picture's graphics did not start in this browser.");
     const size = `${this.units ? (canvas.clientWidth / this.units).toFixed(4) : 1} ${view.theme.name}`;
     if (size !== this.#size) {
@@ -81438,6 +81727,7 @@ function mount(element, demo, options = {}) {
 }
 
 const NOTES = 24; // that start in one frame at most
+const STILL = 10; // points that a finger may wander before it means anything
 const SOON = 400; // milliseconds that a first frame may take before a word says that it is on its way
 const HINT = 8; // seconds that the words about sound stay, unless a press comes first
 /** Some of a list, evenly picked, if it is longer than `most`. */
@@ -81478,6 +81768,9 @@ class View {
   #slow = 0; // judgements in a row in which a new frame took longer than the demo can do with, or Infinity once the reader has said to go on
   #judged = 0; // the last judgement that #slow has counted
   #busiest = 0; // milliseconds since the last frame with something new in it
+  #first; // the settings that the demo opens with
+  #handled = false; // whether a hand has done something on the picture
+  #speed = 1;
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
   constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, system, scale, as, ...look } = {}) {
     this.demo = demo;
@@ -81485,7 +81778,7 @@ class View {
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
     this.theme_ = themeOf(theme);
     this.#units = new Units(demo, { system, scale, as });
-    this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.playing = time === null && (play ?? !calm());
     this.shown = null;
     this.t = 0;
     this.end = demo.clock.end ?? Infinity;
@@ -81507,10 +81800,10 @@ class View {
     if (look.buttons) {
       const { row, bar } = buttons(this, this.main.box, this.#gone.signal, loud !== false);
       this.main.row = row;
-      if (demo.shelves) this.main.bar = bar;
-      this.main.room = 50;
-      if (demo.modes) this.main.head = 50;
+      if (bar) this.main.bar = bar;
     }
+    if (this.main.picture.numbers && demo.units) ownUnits(this); // with or without buttons, since it says what the numbers mean
+    if (look.hints && look.buttons && look.hands !== false) hintOf(this, this.#gone.signal);
     if (look.caption) {
       const p = make("p", "qmkit-caption", element);
       this.main.box.style.height = "auto";
@@ -81662,6 +81955,38 @@ class View {
     (this.#due.acts ??= []).push([name, ...rest]);
     this.#ask();
   }
+  /** Brings everything back to how the demo opens: its settings, its time, and where it is seen from. Only its sound stays as it is. */
+  restore() {
+    const { sound } = this.demo;
+    const { [sound?.setting]: _, ...first } = settle(this.demo, {});
+    this.probe(null);
+    this.set(first);
+    this.look({ yaw: null, pitch: null, above: 0, closer: 1 });
+    this.speed = 1;
+    this.reset();
+    if (!calm()) this.play();
+  }
+  /** How fast it plays, against its usual pace. */
+  get speed() {
+    return this.#speed;
+  }
+  set speed(v) {
+    if (v === this.#speed) return;
+    this.#speed = v;
+    this.#tell("speed");
+  }
+  /** Whether `restore()` would bring back anything that can be told from here. */
+  get moved() {
+    const { table } = this.main;
+    this.#first ??= Object.entries(settle(this.demo, {})).filter(([name]) => name !== this.demo.sound?.setting);
+    return this.worked || this.speed !== 1 || this.#probe !== null || this.#first.some(([name, value]) => value !== this.params[name]) || Boolean(table && (table.touched || table.goal || table.closer > 1));
+  }
+  /** A hand has done something on the picture: it tells "hand" the first time. */
+  handled() {
+    if (this.#handled) return;
+    this.#handled = true;
+    this.#tell("hand");
+  }
   /** While a hand is on the time, playing waits. */
   hold(on) {
     this.#held = on;
@@ -81675,18 +82000,26 @@ class View {
   turn(yaw, pitch = 0) {
     this.main.turn(yaw, pitch);
   }
-  /** Looks from given angles, in radians, and with `above` from 0 to 1 on the way to straight above. */
-  look({ yaw, pitch, above }) {
+  /** Looks from given angles, in radians, with `above` from 0 to 1 on the way to straight above, and `closer` times as close. */
+  look({ yaw, pitch, above, closer }) {
     const { table } = this.main;
     if (!table) return;
     if (yaw !== undefined) table.yaw = yaw;
     if (pitch !== undefined) table.pitch = pitch;
+    if (closer !== undefined) table.closer = closer;
+    if (yaw !== undefined || pitch !== undefined) table.touched = (yaw ?? null) !== null || (pitch ?? null) !== null;
     if (above !== undefined) table.above = table.goal = Math.min(Math.max(+above, 0), 1);
     this.main.dirty = true;
+    this.looked();
   }
   /** Glides to the view from straight above, or back. */
   fromAbove(on) {
     if (this.main.table) this.main.table.goal = on ? 1 : 0;
+    this.looked();
+  }
+  /** It may be seen from elsewhere than it starts with, or from there again, and no frame of the run tells of that while it stands still. */
+  looked() {
+    this.#tell("look");
   }
   get theme() {
     return this.theme_;
@@ -81831,8 +82164,8 @@ class View {
   }
   /** What shows now as SVG text, at any size and on either theme. */
   still({ theme = this.theme, ...rest } = {}) {
-    const { yaw, pitch, above } = this.main.table ?? {};
-    return drawStill(this.demo, this.shown, { picture: this.#pictured, yaw, pitch, above, ...rest, theme: themeOf(theme) });
+    const { yaw, pitch, above, closer } = this.main.table ?? {};
+    return drawStill(this.demo, this.shown, { picture: this.#pictured, yaw, pitch, above, closer, ...rest, theme: themeOf(theme) });
   }
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
   async picture(options) {
@@ -81874,11 +82207,11 @@ class View {
   }
   #looks({ theme = this.theme, ...rest } = {}) {
     const { main: { table } } = this;
-    return { picture: this.#pictured, ...within(...this.main.usual), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+    return { picture: this.#pictured, ...within(...this.main.usual), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above, closer: table.closer }), ...rest, theme: themeOf(theme) };
   }
   /**
    * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound", "theme", "units" and "quality" when
-   * those are changed, and on "gone" when it is destroyed. Returns what stops the calls.
+   * those are changed, on "look" when it is no longer seen from where it starts, or is again, on "hand" once a hand has done something on the picture, and on "gone" when it is destroyed. Returns what stops the calls.
    */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());
@@ -82095,9 +82428,12 @@ function buttons(view, box, signal, heard) {
   let top = null;
   const bar = () => {
     if (!top) {
+      const { label } = demo.params[demo.modes];
+      const asks = plain(typeof label === "function" ? label(view.params) : label);
       top = make("div", `qmkit-buttons qmkit-tools${demo.shelves ? " qmkit-shelves" : line}`, box);
       top.setAttribute("role", "group");
-      top.setAttribute("aria-label", demo.params[demo.modes].label);
+      top.setAttribute("aria-label", asks);
+      make("span", "qmkit-ask", top, `${asks}:`).setAttribute("aria-hidden", "true"); // the group has the same words
     }
     return top;
   };
@@ -82133,7 +82469,7 @@ function buttons(view, box, signal, heard) {
   // The setting that says what a press on the picture does, as a row of its own along the top. Where there are many they stand on `shelves`, of which one is open.
   const go = (value) => (view.set({ [demo.modes]: value }), show());
   const last = {};
-  const shelves = Object.entries(demo.shelves ?? {}).map(([words, values], i) => [add(words, () => go(last[words] ?? values[0]), i ? top.children[0] : make("div", "qmkit-shelf", bar())), words, values]);
+  const shelves = Object.entries(demo.shelves ?? {}).map(([words, values], i) => [add(words, () => go(last[words] ?? values[0]), i ? top.children[1] : make("div", "qmkit-shelf", bar())), words, values]);
   const place = shelves.length ? make("div", "qmkit-shelf qmkit-inner", top) : null;
   const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => go(value), place ?? bar()), value]) : [];
   const show = () => {
@@ -82231,6 +82567,41 @@ function tellOfLevel(view, signal) {
     tell(view.main, "Drawn more simply, to keep up on this computer. The physics is the same.", signal);
   });
 }
+/** Says on a picture that has numbers in the lab's own units which those are, while everything beside it is in others. */
+function ownUnits(view) {
+  const { main } = view;
+  const tag = make("div", "qmkit-units", main.box, `Picture in ${{ natural: "natural units" }[view.demo.units.own.id] ?? plain(view.demo.units.own.words)}`);
+  const show = () => {
+    tag.hidden = view.units.own;
+    tag.style.top = `${(main.bar ? main.bar.offsetHeight + 12 : 0) + 10}px`; // under the choices along the top
+  };
+  view.on("units", show);
+  view.on("frame", show);
+  show();
+}
+/** What a hand can do on a picture, written on it until a hand has done something: the picture's own `hint`, or what the kit does by itself. */
+function hintOf(view, signal) {
+  const { main: { box, picture, turns } } = view;
+  const finger = matchMedia("(pointer: coarse)").matches;
+  const usual = turns ? (finger ? `Drag sideways to turn it. Two fingers tip it${picture.closer ? " and bring it closer" : ""}.` : "Drag to turn it.") : picture.touch ? "Drag along the picture to pick a time." : null;
+  const words = () => (typeof picture.hint === "function" ? picture.hint(view.params) : picture.hint === undefined ? usual : picture.hint);
+  const way = make("p", "qmkit-way", box);
+  way.style.margin = "0";
+  const show = () => {
+    const now = words();
+    way.hidden = !now || !view.main.draws; // with the first picture comes how high the buttons are
+    if (now && way.textContent !== now) way.textContent = now;
+    way.style.bottom = `${view.main.under + 16}px`; // over the buttons
+  };
+  view.main.placed = show;
+  const offs = [view.on("frame", show), view.on("hand", () => {
+    offs.forEach((off) => off());
+    view.main.placed = null;
+    way.style.opacity = "0";
+    const gone = setTimeout(() => way.remove(), 400);
+    signal.addEventListener("abort", () => clearTimeout(gone));
+  })];
+}
 /** Says for a moment that this demo is best with the sound on. */
 const tellOfSound = (main, signal) => tell(main, "Best with sound on. It starts with your first press.", signal);
 /** A few words over the buttons, soon gone. */
@@ -82274,7 +82645,7 @@ const value = (v, params) => (typeof v === "function" ? v(params) : v);
 /** The time a still shows where nobody names one: `demo.print`, or else `demo.still`. */
 const stillTime = (demo, params) => value(demo.print ?? demo.still, params);
 
-/** `still(demo, { params, time, seed, picture, width, height, theme, yaw, pitch, above })`, all of them optional. */
+/** `still(demo, { params, time, seed, picture, width, height, theme, yaw, pitch, above, closer })`, all of them optional. */
 function still(demo, { params, time, seed = 1, theme = "light", ...rest } = {}) {
   const run = new Run(demo, params, { seed });
   run.seek(time ?? stillTime(demo, run.params));
@@ -82294,7 +82665,7 @@ const { themes } = m_demos_kit_style_js;
 const { systemsOf } = m_demos_kit_units_js;
 
 /** What every demo can be given besides its own settings. */
-const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound", "units", "scale", "conventions", "wheel"];
+const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "closer", "sound", "units", "scale", "conventions", "wheel"];
 /** What else a page made for a frame can be told: whether each of these shows, and whether the picture stays at its `time`. `device` is said by theme=device. */
 const PARTS = ["buttons", "caption", "controls", "advanced", "link", "switches", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
@@ -82319,7 +82690,7 @@ function split(demo, values, names = OWN) {
   const number = (name, by = 1) => (own[name] === undefined ? undefined : +own[name] * by);
   return {
     params, own, number,
-    angles: Object.fromEntries([["yaw", number("yaw", DEGREE)], ["pitch", number("pitch", DEGREE)], ["above", number("above")]].filter(([, v]) => v !== undefined)),
+    angles: Object.fromEntries([["yaw", number("yaw", DEGREE)], ["pitch", number("pitch", DEGREE)], ["above", number("above")], ["closer", number("closer")]].filter(([, v]) => v !== undefined)),
   };
 }
 
@@ -82363,7 +82734,7 @@ function read(demo, search) {
   const ways = conventionsOf(demo);
   const picked = allowed("conventions", (v) => Object.keys(fromText(v)).every((name) => ways.includes(name)), ways.length ? `can be of ${ways.join(" and ")}` : "cannot be chosen in this lab");
   if (picked !== undefined) options.as = valid(fromText(picked));
-  for (const name of ["yaw", "pitch", "above"]) if (numeric(name) !== undefined) options[name] = angles[name];
+  for (const name of ["yaw", "pitch", "above", "closer"]) if (numeric(name) !== undefined) options[name] = angles[name];
   return {
     options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
     parts: { ...Object.fromEntries(PARTS.filter((name) => own[name] !== undefined).map((name) => [name, yes(own[name])])), ...(own.theme === "device" && { device: true }) },
@@ -82452,9 +82823,9 @@ const m_demos_kit_advanced_js = (() => {
 // The part of a panel for those who want more of a demo: the settings that it has set apart, its clock and its chances, the numbers as code
 // reads them, and its settings as text, to take elsewhere. It is made from what every demo has, so none has to do anything for it.
 
-const { controls, make, put, typing } = m_demos_kit_controls_js;
+const { controls, make, put, staying, typing } = m_demos_kit_controls_js;
 const { asText, conventionsOf, fromText, valid } = m_demos_kit_conventions_js;
-const { choice, usual } = m_demos_kit_define_js;
+const { choice, holds, usual } = m_demos_kit_define_js;
 const { DEFAULT, themes } = m_demos_kit_style_js;
 const { letters } = m_demos_kit_tex_js;
 
@@ -82482,7 +82853,7 @@ function how({ using, params, demo }) {
 function seen({ main: { table }, shown }) {
   if (!table || table.yaw === null || !shown) return [];
   const home = table.start ?? {};
-  return [["yaw", table.yaw], ["pitch", table.pitch]].filter(([k, v]) => Math.abs(v - (home[k] ?? v)) > 1e-3).map(([k, v]) => [k, v]).concat(table.goal ? [["above", 1]] : []);
+  return [["yaw", table.yaw], ["pitch", table.pitch]].filter(([k, v]) => Math.abs(v - (home[k] ?? v)) > 1e-3).concat(table.goal ? [["above", 1]] : [], table.closer > 1 ? [["closer", +table.closer.toFixed(2)]] : []);
 }
 /** Which picture it shows, if not the main one. */
 const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter((name) => demo.pictures[name] === main.picture).map((name) => ["picture", name]);
@@ -82498,7 +82869,7 @@ const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
   ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
-  ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
+  ...seen(view).map(([k, v]) => [k, ["yaw", "pitch"].includes(k) ? Math.round(v / DEGREE) : v]),
 ];
 /**
  * What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. It names the units in any case, or whoever opens it would see their own choice.
@@ -82573,6 +82944,7 @@ function advanced(view, parent) {
     make("h3", "", time, "Time and chance");
     const speeds = { speed: choice("Speed", SPEEDS, 1) };
     controls(form(speeds, () => ({ speed: view.speed }), ({ speed }) => (view.speed = speed), (type, f) => view.on(type, f)), time);
+    if (demo.clock && holds(demo)) staying(view, time);
     const steps = make("div", "buttons inline", time);
     button(steps, "One step back", () => view.step(-1));
     button(steps, "One step on", () => view.step(1));
@@ -82848,6 +83220,7 @@ const { conventionsOf } = m_demos_kit_conventions_js;
 const { defaults } = m_demos_kit_define_js;
 const { read } = m_demos_kit_given_js;
 const { saving } = m_demos_kit_saving_js;
+const { calm } = m_demos_kit_style_js;
 const { letters } = m_demos_kit_tex_js;
 const { lendUnits } = m_demos_kit_units_js;
 
@@ -82889,15 +83262,15 @@ function fromFile(view, text) {
   if (it.kit !== KIT || it.lab !== demo.name) throw new Error(`This setup is for another lab, ${String(it.lab).slice(0, 40)} in ${String(it.kit).slice(0, 20)}.`);
   const { format, version, kit, lab, settings, hand, ...rest } = it;
   const { options, wrong } = read(demo, new URLSearchParams(Object.entries({ ...settings, ...rest }).map(([name, value]) => [name, String(value)])));
-  const { params, time, seed, system, scale, as, yaw = null, pitch = null, above = 0 } = options;
+  const { params, time, seed, system, scale, as, yaw = null, pitch = null, above = 0, closer = 1 } = options;
   const { [demo.sound?.setting]: heard } = view.params; // a file that says nothing of its sound turns none on
   view.set({ ...defaults(demo), ...(heard !== undefined && { [demo.sound.setting]: heard }), ...params });
   if (demo.units || conventionsOf(demo).length) lendUnits(view, { system: system ?? demo.units?.own.id, scale, as });
-  const plays = time === undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches; // as it would from a link
+  const plays = time === undefined && !calm(); // as it would from a link
   view.probe(null); // it no longer stays at a time of its own
   if (!plays) view.pause();
   view.reset({ seed: seed ?? null });
-  view.look({ yaw, pitch, above });
+  view.look({ yaw, pitch, above, closer });
   if (demo.byHand?.fits(hand)) view.act(demo.byHand.act, hand);
   else if (hand !== undefined) wrong.push("hand");
   if (plays) view.play();

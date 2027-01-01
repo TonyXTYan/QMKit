@@ -305,6 +305,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "Whatever loses or disturbs atoms: the only error here is that of the count, if you set one. In a laboratory, atoms that leave, light that scatters and stray fields stop the squeezing well before the best that is shown.",
   notes: [
     ["The model", "Atoms of spin one half that only act together. One twist is $H = \\hbar\\chi J_z^2$, which interactions between atoms do in a condensate, and light in a cavity does for cold atoms. Two twists at right angles are $H = \\hbar\\chi(J_yJ_z + J_zJ_y)$. Kitagawa and Ueda worked out both in 1993 (Physical Review A 47, 5138). Twist and turn is $H = \\hbar\\chi J_z^2 + \\hbar\\Omega J_x$ with $n\\chi/\\Omega = 2$, the ratio that Sorelli and others found to be the fastest (Physical Review A 99, 022329, 2019). Nothing is lost here, and the state is exact at every moment."],
     ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: $\\xi^2 = n\\cdot(\\Delta J)^2/\\langle J\\rangle^2$, after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error $\\sqrt{\\xi^2/n}$. For many atoms the best that one twist can do falls as $n$ to the power −2/3, and with two twists as $1/n$, which is as fast as quantum mechanics allows."],

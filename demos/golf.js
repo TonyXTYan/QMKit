@@ -324,6 +324,7 @@ export default define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press and pull towards where the ball should go.",
       label: "A mini golf green from above, with a wave rolling towards the cup. Press and pull: the ball is putted from where it lies towards your pointer. With the keyboard, arrow keys aim and Enter putts.",
     }),
     chart: canvas(sheet, { label: "The score card, and how the chance that the ball is in the cup has grown during this putt" }),
@@ -368,6 +369,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "One particle without spin, slow against light, on a green without friction. Nothing disturbs it but the cup and the look that finds it between putts.",
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
     COLOUR,

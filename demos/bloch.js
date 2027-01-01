@@ -66,6 +66,7 @@ export default define({
       ["Length of the arrow", fades({ t1, tphi }) ? Math.hypot(...v).toFixed(2) : null],
     ],
   }),
+  leavesOut: "The atom's other levels, its motion, and noise in the drive itself. The part of the drive that turns the opposite way is dropped, which holds while the Rabi frequency is small against the qubit's own.",
   notes: [
     ["The model", "An ideal qubit in the frame that turns with the drive, and nothing decoheres unless the advanced settings say so. Every step is an exact rotation."],
     ["A qubit that fades", "With T₁ or $T_{\\varphi}$ set, the arrow also shrinks: the state is then a mixture, and lies inside the ball. Turning and fading take turns every 8 ns, and the lines in the chart are worked out in the same way."],

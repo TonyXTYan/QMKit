@@ -192,6 +192,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "Errors, but for the steps that go wrong if you set them. So is the work of marking the right answers: for a real question that takes gates of its own, often more than all the rest.",
   notes: [
     ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some $(\\pi/4)\\sqrt{N}$ steps for one right place among $N$, and $(\\pi/4)\\sqrt{N/M}$ for $M$ of them. No quantum method can do it in far fewer."],
     ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns, and in the second half so does everything that differs from the even start, by half a turn each unless the advanced settings say otherwise. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a phase changes no chance, so the curve rests in the first half and moves in the second."],
