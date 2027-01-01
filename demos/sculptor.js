@@ -224,7 +224,7 @@ export default define({
       ],
     };
   },
-  leavesOut: "The electron's spin, relativity, and the light that such a cloud gives off. Left alone, a real one falls out of all of these states but $2s$ within about a tenth of a microsecond.",
+  leavesOut: "The electron's spin, relativity, and the light that such a cloud gives off. Left alone, a real one falls out of all of these states but $2s$, as a rule within about a tenth of a microsecond.",
   notes: [
     ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number $m$ the turns of phase round $z$. Together the shares always make 100%."],
     ["The picture", "Colour is the phase of ψ, and opposite colours have opposite sign. Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
