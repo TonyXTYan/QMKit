@@ -268,7 +268,7 @@ export default define({
     { label: "Next assignment", set: (p) => ({ mission: min(p.mission + 1, MISSIONS.length - 1) }), off: (f, p) => !(p.mission in f.records) || p.mission === MISSIONS.length - 1 },
   ],
   readings: ({ q, theta, excitation, subA, current, index, gap, normError, result }) => ({ carried: q, excitation, onA: subA, current, theta, index: index === null ? null : Math.round(index), gap, normError, won: Number(Boolean(result?.won)) }),
-  pictures: { stage: canvas(draw, { label: "A row of twelve sites in six cells, with how full each is and how strongly neighbours are linked. Below it the loop that the lattice is driven round, and how much has been carried against time, with the target." }) },
+  pictures: { stage: canvas(draw, { numbers: true, label: "A row of twelve sites in six cells, with how full each is and how strongly neighbours are linked. Below it the loop that the lattice is driven round, and how much has been carried against time, with the target." }) },
   words: [
     "Drive the lattice once round the point where its gap closes, slowly enough, and a filled band moves along by exactly one particle for each cell. Deliver before the deadline, without lifting the band into the one above.",
     STORY,

@@ -7,6 +7,7 @@ import { SANS, disc, pixels, polyline, percent } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { photo } from "./kit/style.js";
 import { HUES, hues, level } from "./kit/plain.js";
+import { ANY } from "./parts/units.js";
 
 const { PI, sin, cos, atan2, hypot, sqrt, exp, max, min } = Math;
 export const FLIGHT = { n: 128, length: 32, end: 100 };
@@ -270,21 +271,22 @@ export default define({
     shade:choice("Display",[["density","Density"],["phase","Phase colour"]],"density",{look:true}),
     contrast:range("Density display exponent",[.3,1,.05],.8,{look:true,text:v=>v.toFixed(2)}),
     detail:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost, because the wave starts again from the preset."}),
-    span:range("Length of the flight",[20,400,10],FLIGHT.end,{advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
+    span:range("Length of the flight",[20,400,10],FLIGHT.end,{of:"time",advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
   },
-  clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,rest:null},
+  units:ANY,
+  clock:{unit:"mℓ²/ħ",real:{unit:"mℓ²/ħ",of:"time",per:()=>1},step:.25,pace:()=>8,rest:null},
   again:{act:"rewind",play:true}, // what was painted stays: "Reload preset" is what takes it away
   scrub:{label:"Free flight time",step:.1,text:t=>t.toFixed(1)},
   modes:"tool",
   simulate:p=>new FlightRun(p),
   readings:f=>({time:f.t,norm:f.norm,farFieldMatch:f.score,edgeMass:f.edge,highFrequencyMass:f.high}),
   buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo brush",act:"undo",off:f=>!f.undo,play:false}],
-  pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
+  pictures:{stage:canvas(draw,{numbers:true,hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
   words:["Paint amplitude or phase on the preparation or momentum plane, with a pointer or with the keys 1 and 2, the arrows and the space bar. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
-  tell:f=>({
+  tell:(f,p,say)=>({
     figure:[f.score===null?"Near field":percent(f.score),f.score===null?"flight still on the fixed grid":"far-field density agreement"],
     story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum ($m = \\hbar = 1$).",
-    rows:[["Flight time",f.t.toFixed(2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
+    rows:[["Flight time",say(f.t,"time",2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
   }),
   notes:[
     ["Free flight, not circuit QFT","The free operator acts by $\\exp(-i\\hbar|k|^2t/(2m))$ on the spatial Fourier transform. At late time $|\\psi(x,t)|^2 \\approx (m/(\\hbar t))^2 |\\varphi(mx/(\\hbar t))|^2$ in two dimensions. Both far-field densities are compared with the $d^2k$ measure; agreement is 1 minus their total variation distance."],

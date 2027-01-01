@@ -7616,6 +7616,17 @@ class Units {
   of(quantity, typical = 1) {
     return this.own || !quantity ? null : suited(this.scale.in[this.system][quantity], this.largest[quantity] ?? typical);
   }
+  /** What the lab's own numbers come to for the scale that is picked, or the first one, in a sentence for someone who has picked no other system. "" where there is nothing to pick. */
+  get worth() {
+    const { units } = this.demo;
+    if (!units?.label) return "";
+    const has = new Set(measures(this.demo).map(([, of]) => of)), its = this.scale.in.usual ?? this.scale.in.si;
+    const all = Object.entries({ length: "a length", time: "a time", energy: "an energy" }).filter(([of]) => has.has(of) && its[of]).map(([of, words]) => [words, written(1, suited(its[of], 1))])
+      .filter(([words]) => !units.label.toLowerCase().includes(words.split(" ")[1])); // which the scale itself says
+    if (!all.length) return "";
+    const told = all.map(([words, text]) => `${words} of 1 is ${text}`);
+    return `If ${units.label[0].toLowerCase()}${units.label.slice(1)} ${this.scale.words.says}, ${told.slice(0, -1).join(", ")}${told.length > 1 ? " and " : ""}${told.at(-1)}.`;
+  }
   /** What a setting reads at `v`. A word that stands for a value, such as "none", stays. */
   text(p, v, params) {
     const by = times(p, this.as);
@@ -9186,6 +9197,7 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *              turn the view as usual. A finger's up and down strokes scroll the
  *              page, but not one that `down` took hold with, unless `down` returns "loose": a press that may still become a scroll, for which gentle.js has a hand. `move` takes hold with such a finger by returning "held".
  *              With `scroll: true` they scroll it whatever `down` took hold of. What a hand is in the middle of belongs in `state.keep`, where `draw` finds it. `state.hands` is true there and for the hand if hands are allowed at all
+ *   numbers    true where numbers in the lab's own units are written into it, which stay as they are when somebody picks others
  *   forget     (keep) => …, for a `canvas` picture that holds something in `state.keep` to give back
  *   dense      the most pixels it is drawn with for each point, 2 by default, on the level medium of quality.js. High has half as many again, and the levels below have fewer
  *   words      true where words are drawn into the picture itself, as in every `canvas`: it is then never coarser than a pixel to a point
@@ -13514,6 +13526,16 @@ const COUPLING = {
   ],
 };
 
+/** For pulses of light between a few levels, which count in a time τ that they are free to choose. */
+const PULSES = {
+  id: "pulses", label: "The time $\\tau$ is",
+  own: { id: "natural", words: "Natural", says: "The time $\\tau$ is 1 and a coupling counts in $1/\\tau$, so these numbers hold for pulses of any length." },
+  scales: [
+    coupling("atoms", "10 ns, as for atoms in laser light", "$\\text{MHz}$", 1 / (2 * Math.PI * 1e-8)),
+    coupling("circuit", "1 ns, as for a circuit on a chip", "$\\text{MHz}$", 1 / (2 * Math.PI * 1e-9)),
+  ],
+};
+
 const YS = 1e-24; // s
 /** For fields and particles, whose labs count in MeV and fm, and a time in yoctoseconds. A density is an energy on an area. */
 const nuclear = () => {
@@ -13531,7 +13553,7 @@ const NUCLEAR = {
   id: "nuclear", own: { id: "usual", words: "$\\text{MeV}$, $\\text{fm}$", says: "Masses are in MeV/c², momenta in MeV/c and lengths in femtometres, as in nuclear physics." },
   scales: [{ id: "nuclear", words: { says: "Particles", usual: "$\\text{MeV}$, $\\text{fm}$" }, in: nuclear() }],
 };
-return { particle, ANY, ELECTRONS, BOX, LATTICE, HOPPING, TRAP, CLOUD, COUPLING, NUCLEAR };
+return { particle, ANY, ELECTRONS, BOX, LATTICE, HOPPING, TRAP, CLOUD, COUPLING, PULSES, NUCLEAR };
 })();
 
 // demos/bloch-oscillations.js
@@ -29690,6 +29712,7 @@ const { SANS, disc, pixels, polyline, percent } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { photo } = m_demos_kit_style_js;
 const { HUES, hues, level } = m_demos_kit_plain_js;
+const { ANY } = m_demos_parts_units_js;
 
 const { PI, sin, cos, atan2, hypot, sqrt, exp, max, min } = Math;
 const FLIGHT = { n: 128, length: 32, end: 100 };
@@ -29953,21 +29976,22 @@ const it_ = define({
     shade:choice("Display",[["density","Density"],["phase","Phase colour"]],"density",{look:true}),
     contrast:range("Density display exponent",[.3,1,.05],.8,{look:true,text:v=>v.toFixed(2)}),
     detail:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost, because the wave starts again from the preset."}),
-    span:range("Length of the flight",[20,400,10],FLIGHT.end,{advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
+    span:range("Length of the flight",[20,400,10],FLIGHT.end,{of:"time",advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
   },
-  clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,rest:null},
+  units:ANY,
+  clock:{unit:"mℓ²/ħ",real:{unit:"mℓ²/ħ",of:"time",per:()=>1},step:.25,pace:()=>8,rest:null},
   again:{act:"rewind",play:true}, // what was painted stays: "Reload preset" is what takes it away
   scrub:{label:"Free flight time",step:.1,text:t=>t.toFixed(1)},
   modes:"tool",
   simulate:p=>new FlightRun(p),
   readings:f=>({time:f.t,norm:f.norm,farFieldMatch:f.score,edgeMass:f.edge,highFrequencyMass:f.high}),
   buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo brush",act:"undo",off:f=>!f.undo,play:false}],
-  pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
+  pictures:{stage:canvas(draw,{numbers:true,hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
   words:["Paint amplitude or phase on the preparation or momentum plane, with a pointer or with the keys 1 and 2, the arrows and the space bar. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
-  tell:f=>({
+  tell:(f,p,say)=>({
     figure:[f.score===null?"Near field":percent(f.score),f.score===null?"flight still on the fixed grid":"far-field density agreement"],
     story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum ($m = \\hbar = 1$).",
-    rows:[["Flight time",f.t.toFixed(2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
+    rows:[["Flight time",say(f.t,"time",2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
   }),
   notes:[
     ["Free flight, not circuit QFT","The free operator acts by $\\exp(-i\\hbar|k|^2t/(2m))$ on the spatial Fourier transform. At late time $|\\psi(x,t)|^2 \\approx (m/(\\hbar t))^2 |\\varphi(mx/(\\hbar t))|^2$ in two dimensions. Both far-field densities are compared with the $d^2k$ measure; agreement is 1 minus their total variation distance."],
@@ -34855,6 +34879,7 @@ const it_ = define({
   buttons: [{ label: "Mend the lattice", act: "mend", off: ({ byHand }) => !byHand }],
   pictures: {
     stage: canvas(draw, {
+      numbers: true,
       hand,
       hint: "Press a site to cut it out, or the butterfly for another flux.",
       label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap. With the keyboard, arrow keys go from site to site, and Enter cuts one out or puts it back.",
@@ -58278,6 +58303,7 @@ const it_ = define({
   }),
   pictures: {
     stage: canvas(draw, {
+      numbers: true,
       home: (aspect) => ({ yaw: 0.52, pitch: aspect < 0.9 ? 0.82 : 0.66 }),
       low: 0.2,
       high: 1.35,
@@ -61210,7 +61236,7 @@ function controls(view, parent, { advanced = false } = {}) {
     const row = make("label", "slide", place);
     const words = make("span", "", row);
     const field = p.exact ? box(row, p) : null;
-    const output = field && !p.of ? null : make("output", "", row); // a number is typed in the lab's own unit. In any other the setting is only told
+    const output = field && (!p.of || !p.is) ? null : make("output", "", row); // a number is typed in the unit that shows, but for a slider that stands for something else than it says
     const by = counting(p);
     const line = by ? make("span", "steps", row) : row;
     const less = by && stepper(line, "−");
@@ -61239,12 +61265,14 @@ function controls(view, parent, { advanced = false } = {}) {
         change({ [name]: Math.min(Math.max(view.params[name] + way * by, min), max) });
       });
     }
+    /** What goes into 1 of the lab's own, where the number to type is in another unit. */
+    const typed = () => (field && !output ? view.units?.of(p.of, view.params[name]) : null);
     if (field) {
       field.dataset.exact = name;
       field.addEventListener("change", () => {
-        const v = Number(field.value);
+        const v = Number(field.value) / (typed()?.by ?? 1);
         if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
-        field.value = tidy(view.params[name]);
+        field.value = tidy(view.params[name] * (typed()?.by ?? 1));
       });
     }
     return () => {
@@ -61259,7 +61287,13 @@ function controls(view, parent, { advanced = false } = {}) {
       const other = Boolean(field && output && view.units?.of(p.of, v));
       if (field && output) [field.parentElement.hidden, output.hidden] = [other, !other];
       if (output && !output.hidden) put(output, text);
-      if (field && !typing(field)) field.value = tidy(v);
+      const unit = typed();
+      if (field && !typing(field)) field.value = tidy(unit ? +(v * unit.by).toPrecision(6) : v);
+      if (field && p.of && !output) {
+        field.unit ??= make("span", "", field.parentElement);
+        put(field.unit, unit ? alone(unit.unit) : p.unit ? alone(p.unit) : "");
+        [min, max].forEach((it, i) => (field[["min", "max"][i]] = String(it * (unit?.by ?? 1))));
+      }
       if (+input.value !== to(v)) input.value = to(v);
       row.hidden = gone();
       const fixed = Boolean(p.fixed?.(view.params)); // it counts, and there is nothing to choose: its value stands by itself
@@ -61352,6 +61386,8 @@ function calculation(view, form, name, change) {
   };
 }
 
+/** Whether numbers in the lab's own units are written into its picture, where no choice of units changes them. */
+const keeps = ({ pictures }) => Boolean(pictures.stage.numbers);
 /** The units that a demo's numbers are shown in, as a row of buttons, and what a 1 of the demo stands for in them. */
 function measured(view, form, name) {
   const { units } = view.demo;
@@ -61364,7 +61400,7 @@ function measured(view, form, name) {
     input.addEventListener("input", () => (view.units = { ...view.units.asked, system }));
     return { system, input, words };
   });
-  const note = make("small", "", set, units.own.says);
+  const note = make("small", "", set);
   const row = make("label", "field pick", form); // not among the buttons, whose styles are for theirs
   make("span", "", row, units.label ?? "Shown for");
   const pick = make("select", "", row);
@@ -61376,7 +61412,9 @@ function measured(view, form, name) {
       input.checked = system === now.system;
       put(words, now.name(system));
     }
-    note.hidden = !now.own;
+    // In its own units: what they are, and how large that would be. In others: that a picture with numbers in it keeps its own.
+    put(note, now.own ? [units.own.says, now.worth].filter(Boolean).join(" ") : keeps(view.demo) ? "The numbers in the picture stay in the lab's own units." : "");
+    note.hidden = !note.textContent;
     row.hidden = now.own || units.scales.length < 2;
     if (pick.value !== now.scale.id) pick.value = now.scale.id;
   };
@@ -61474,7 +61512,7 @@ function staying(view, form) {
   for (const type of ["frame", "way", "play", "units"]) view.on(type, show);
   show();
 }
-return { make, put, typing, controls, measured, convention, staying };
+return { make, put, typing, controls, keeps, measured, convention, staying };
 })();
 
 // demos/parts/handoff.js
@@ -69773,6 +69811,7 @@ const { stirap } = m_js_stirap_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
+const { PULSES } = m_demos_parts_units_js;
 
 const MISSIONS = [
   { name: "01  First delivery", duration: 100, power: 1.5, fidelity: 0.98, middle: 0.08, detuning: 0, twoPhoton: 0,
@@ -69883,18 +69922,19 @@ const it_ = define({
   thumb: { params: { duration: 60, amplitude: 1.25, delay: .19, width: .14 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
   params: {
     mission: choice("Contract", MISSIONS.map((m, i) => [i, m.name]), 0),
-    duration: range("Transfer time", [20, 125, 1], 75, { text: v => fmt(v) + " τ" }),
-    amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { text: v => v.toFixed(2) + " $/\\tau$" }),
+    duration: range("Transfer time", [20, 125, 1], 75, { of: "time", text: v => fmt(v) + " τ" }),
+    amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { of: "rate", text: v => v.toFixed(2) + " $/\\tau$" }),
     delay: range("Pump after Stokes", [-0.35, 0.35, 0.01], -0.18, { text: v => signed(v * 100, 0) + "% of time" }),
     width: range("Pulse width σ", [0.065, 0.22, 0.005], 0.12, { text: v => (v * 100).toFixed(1) + "% of time" }),
-    extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 2) + " $/\\tau$", note: "How far both lasers are off the relay's own frequency." }),
-    offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 3) + " $/\\tau$", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
-    loss: range("The relay loses its load at a rate Γ", [0, 5, 0.05], 0, { advanced: true, exact: true, unit: "$/\\tau$", text: v => v ? v.toFixed(2) + " $/\\tau$" : "never", note: "A real relay state decays, and what decays there is gone. With Stokes first little is ever in it, and the less the stronger and longer the pulses are. The other way round nearly everything goes that way. Deliveries do not count while this is not zero." }),
+    extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { of: "rate", advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 2) + " $/\\tau$", note: "How far both lasers are off the relay's own frequency." }),
+    offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { of: "rate", advanced: true, exact: true, unit: "$/\\tau$", text: v => signed(v, 3) + " $/\\tau$", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
+    loss: range("The relay loses its load at a rate Γ", [0, 5, 0.05], 0, { of: "loss", advanced: true, exact: true, unit: "$/\\tau$", text: v => v ? v.toFixed(2) + " $/\\tau$" : "never", note: "A real relay state decays, and what decays there is gone. With Stokes first little is ever in it, and the less the stronger and longer the pulses are. The other way round nearly everything goes that way. Deliveries do not count while this is not zero." }),
   },
   presets: {
     "Start from scratch": { duration: 75, amplitude: 1, delay: -0.18, width: 0.12 },
   },
-  clock: { unit: "τ", step: 1, rest: null, pace: (p) => p.duration / 8, hold: false }, // staying at a time starts the run again, and the scores are in the run
+  units: PULSES,
+  clock: { unit: "τ", real: { unit: "τ", of: "time", per: () => 1 }, step: 1, rest: null, pace: (p) => p.duration / 8, hold: false }, // staying at a time starts the run again, and the scores are in the run
   still: 0,
   backends: ["js"], // none of its work is the library's
   simulate: (p) => new Courier(p),
@@ -69905,9 +69945,9 @@ const it_ = define({
   ],
   readings: f => ({ time: f.t, target: f.now.target, intermediate: f.now.intermediate, peak: f.peak,
     finalFidelity: f.fidelity, maximumIntermediate: f.maximumIntermediate, normError: f.normError, won: Number(f.finished && f.scored && f.outcome.won) }),
-  pictures: { stage: canvas(draw, { label: "Three quantum state stations, real populations during transfer, pulse plan and delivery goals." }) },
+  pictures: { stage: canvas(draw, { numbers: true, label: "Three quantum state stations, real populations during transfer, pulse plan and delivery goals." }) },
   words: [STORY],
-  tell: (f, p) => {
+  tell: (f, p, say) => {
     const m = missionOf(p);
     const delivered = f.finished && f.scored;
     const { detuning, twoPhoton } = detuningsOf(p);
@@ -69921,8 +69961,8 @@ const it_ = define({
       rows: [
         ["Target at finish", percent(m.fidelity) + " or more"],
         ["Peak relay limit", percent(m.middle) + " or less"],
-        ["Time / coupling cap", m.duration + " τ / " + m.power + " $/\\tau$"],
-        ["Relay detunings Δ, δ", +detuning.toFixed(3) + ", " + +twoPhoton.toFixed(3) + " $/\\tau$"],
+        ["Time / coupling cap", say(m.duration, "time", m.duration + " τ") + " / " + say(m.power, "rate", m.power + " $/\\tau$")],
+        ["Relay detunings Δ, δ", say(detuning, "rate", String(+detuning.toFixed(3))) + ", " + say(twoPhoton, "rate", +twoPhoton.toFixed(3) + " $/\\tau$")],
         ["Peak relay so far", percent(f.peak)],
         ["Lost from the relay", p.loss ? f.finished ? percent(f.lost) : "after dispatch" : null],
         ["Final destination", f.finished ? percent(f.fidelity) : "after dispatch"],
@@ -74392,7 +74432,7 @@ const it_ = define({
     { label: "Next assignment", set: (p) => ({ mission: min(p.mission + 1, MISSIONS.length - 1) }), off: (f, p) => !(p.mission in f.records) || p.mission === MISSIONS.length - 1 },
   ],
   readings: ({ q, theta, excitation, subA, current, index, gap, normError, result }) => ({ carried: q, excitation, onA: subA, current, theta, index: index === null ? null : Math.round(index), gap, normError, won: Number(Boolean(result?.won)) }),
-  pictures: { stage: canvas(draw, { label: "A row of twelve sites in six cells, with how full each is and how strongly neighbours are linked. Below it the loop that the lattice is driven round, and how much has been carried against time, with the target." }) },
+  pictures: { stage: canvas(draw, { numbers: true, label: "A row of twelve sites in six cells, with how full each is and how strongly neighbours are linked. Below it the loop that the lattice is driven round, and how much has been carried against time, with the target." }) },
   words: [
     "Drive the lattice once round the point where its gap closes, slowly enough, and a filled band moves along by exactly one particle for each cell. Deliver before the deadline, without lifting the band into the one above.",
     STORY,
@@ -80848,6 +80888,7 @@ const STYLE = `
 :where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 ${PLAIN}; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
 :where(.qmkit-way) { position: absolute; left: 12px; max-width: min(340px, calc(100% - 24px)); box-sizing: border-box; padding: 5px 10px; font: 14px/1.35 ${PLAIN}; text-wrap: balance; color: var(--qmkit-ink); background: var(--qmkit-paper); border: 1px solid currentcolor; border-radius: 6px; opacity: 0.85; pointer-events: none; transition: opacity 0.4s; }
 :where(.qmkit-held) { position: absolute; padding: 3px 9px; font: 15px/1.3 ${PLAIN}; white-space: nowrap; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; }
+:where(.qmkit-units) { position: absolute; right: 12px; padding: 3px 9px; font: 13px/1.35 ${PLAIN}; color: var(--qmkit-ink); background: var(--qmkit-paper); border: 1px solid currentcolor; border-radius: 6px; opacity: 0.75; pointer-events: none; }
 :where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 ${PLAIN}; }
 :where(.qmkit-slow) { position: absolute; inset: 0; margin: auto; height: fit-content; width: min(340px, calc(100% - 24px)); box-sizing: border-box; padding: 14px 16px; font: 15px/1.45 ${PLAIN}; text-align: center; text-wrap: balance; color: var(--qmkit-ink); background: var(--qmkit-paper); border: 1px solid var(--qmkit-ink); border-radius: 6px; }
 :where(.qmkit-slow p) { margin: 0 0 10px; }
@@ -81309,6 +81350,7 @@ class View {
       this.main.row = row;
       if (bar) this.main.bar = bar;
     }
+    if (look.buttons && this.main.picture.numbers && demo.units) ownUnits(this);
     if (look.hints && look.buttons && look.hands !== false) hintOf(this, this.#gone.signal);
     if (look.caption) {
       const p = make("p", "qmkit-caption", element);
@@ -82070,6 +82112,18 @@ function tellOfLevel(view, signal) {
     off();
     tell(view.main, "Drawn more simply, to keep up on this computer. The physics is the same.", signal);
   });
+}
+/** Says on a picture that has numbers in the lab's own units which those are, while everything beside it is in others. */
+function ownUnits(view) {
+  const { main } = view;
+  const tag = make("div", "qmkit-units", main.box, `Picture in ${{ natural: "natural units" }[view.demo.units.own.id] ?? plain(view.demo.units.own.words)}`);
+  const show = () => {
+    tag.hidden = view.units.own;
+    tag.style.top = `${(main.bar ? main.bar.offsetHeight + 12 : 0) + 10}px`; // under the choices along the top
+  };
+  view.on("units", show);
+  view.on("frame", show);
+  show();
 }
 /** What a hand can do on a picture, written on it until a hand has done something: the picture's own `hint`, or what the kit does by itself. */
 function hintOf(view, signal) {

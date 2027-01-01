@@ -131,6 +131,16 @@ export const COUPLING = {
   ],
 };
 
+/** For pulses of light between a few levels, which count in a time τ that they are free to choose. */
+export const PULSES = {
+  id: "pulses", label: "The time $\\tau$ is",
+  own: { id: "natural", words: "Natural", says: "The time $\\tau$ is 1 and a coupling counts in $1/\\tau$, so these numbers hold for pulses of any length." },
+  scales: [
+    coupling("atoms", "10 ns, as for atoms in laser light", "$\\text{MHz}$", 1 / (2 * Math.PI * 1e-8)),
+    coupling("circuit", "1 ns, as for a circuit on a chip", "$\\text{MHz}$", 1 / (2 * Math.PI * 1e-9)),
+  ],
+};
+
 const YS = 1e-24; // s
 /** For fields and particles, whose labs count in MeV and fm, and a time in yoctoseconds. A density is an energy on an area. */
 const nuclear = () => {

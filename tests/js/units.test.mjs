@@ -14,6 +14,7 @@ import { mount } from "../../demos/kit/mount.js";
 import { panel } from "../../demos/kit/panel.js";
 import { Run } from "../../demos/kit/run.js";
 import { place } from "../../demos/page.js";
+import { still } from "../../demos/kit/still.js";
 import { Units, chosenUnits, keepUnits, suited, written } from "../../demos/kit/units.js";
 import { demos, find } from "../../demos/all.js";
 
@@ -237,6 +238,32 @@ test("the switch changes the words on sliders and figures at once, also while no
   view.destroy();
 });
 
+test("a picture with numbers of its own says in which units they are, and the panel too, as long as others are picked", async () => {
+  for (const [name, system, words] of [["hofstadter", "si", "Picture in natural units"], ["quantum-field", "natural", "Picture in MeV, fm"], ["tunnelling", "si", null]]) {
+    const { view, row } = await panelled({ buttons: true, params: {} }, name);
+    const tag = () => $("s").querySelector(".qmkit-units"), note = () => row.querySelector("small");
+    if (words) assert.ok(tag().hidden);
+    view.units = { system };
+    if (words) assert.deepEqual([tag().hidden, tag().textContent, note().hidden, /stay in the lab's own units/.test(note().textContent)], [false, words, false, true]);
+    else assert.deepEqual([tag(), note().hidden], [null, true]);
+    view.units = {};
+    assert.ok(!note().hidden && (!words || tag().hidden));
+    view.destroy();
+  }
+});
+test("whoever has picked no units reads how large the lab's own would be", () => {
+  assert.equal(new Units(find("tunnelling")).worth, "If a length of 1 is 1 nm, for an electron, a time of 1 is 8.64 fs and an energy of 1 is 76.2 meV.");
+  for (const demo of demos.filter((it) => it.units)) for (const { id } of demo.units.scales) {
+    const { worth } = new Units(demo, { scale: id });
+    assert.match(worth, /^$|^If [^]+ of 1 is [\d.,]+ .+\.$/, demo.name);
+    assert.doesNotMatch(worth, /NaN|undefined|,,|, \./);
+  }
+});
+test("every picture that writes a number in the lab's own units says that it does", () => {
+  const mine = demos.filter((it) => it.units && !it.heavy && /\d(?:\.\d+)? (?:fm|ħ\/J)</.test(still(it, { seed: 1, width: 900, height: 520 })));
+  assert.ok(mine.length > 1);
+  for (const demo of mine) assert.ok(demo.pictures.stage.numbers, demo.name);
+});
 test("a time to stay at is typed in the unit that it is shown in", async () => {
   const { view, stay } = await panelled({ system: "si", scale: "helium" });
   const field = stay().querySelectorAll("input")[1];
@@ -367,20 +394,37 @@ test("a lab's own setting called system is a setup, also when it stands alone in
   location.search = "";
 });
 
-test("a setting that can be typed is typed in the lab's own unit, and told in any other", async () => {
+test("a setting that can be typed is typed in the unit that shows, and is held to the same range", async () => {
   parse('<main id="a"></main><aside id="b"></aside>');
-  const { units } = find("tunnelling");
-  const demo = { ...find("tunnelling"), params: { ...find("tunnelling").params, typed: range("Typed", [0, 10, 0.1], 5, { of: "length", exact: true, unit: "a.u." }) }, units };
+  const typed = (more) => range("Typed", [0, 10, 0.1], 5, { of: "length", exact: true, unit: "a.u.", ...more });
+  const demo = { ...find("tunnelling"), params: { ...find("tunnelling").params, typed: typed(), half: typed({ is: (v) => 2 * v }), bare: typed({ unit: undefined }) } };
   const view = mount($("a"), demo, { worker: false });
   controls(view, $("b"));
-  const field = $("b").querySelectorAll("input").find((it) => it.dataset.exact === "typed"), row = field.closest(".slide");
-  const told = () => [!field.parentElement.hidden, !row.querySelector("output").hidden];
-  assert.deepEqual([told(), field.value], [[true, false], "5"]);
-  view.units = { system: "si" };
-  assert.deepEqual(told(), [false, true]);
-  assert.match(row.querySelector("output").textContent, /m$/);
+  const at = (name) => $("b").querySelectorAll("input").find((it) => it.dataset.exact === name);
+  const field = at("typed"), unit = () => field.parentElement.querySelector("span").textContent;
+  assert.deepEqual([field.value, unit(), at("bare").parentElement.querySelector("span").textContent], ["5", "a.u.", ""]);
+  for (const system of view.units.systems) {
+    view.units = { system };
+    const it = view.units.of("length", 5), by = it?.by ?? 1;
+    near(Number(field.value), 5 * by, 1e-4);
+    assert.ok(!field.parentElement.hidden && (view.units.own ? unit() === "a.u." : unit() !== "a.u." && unit().length > 0), `${system}: ${unit()}`);
+    for (const [given, comes] of [[3.7, 3.7], [1e3, 10], [-4, 0]]) {
+      field.value = String(given * by);
+      field.fire("change");
+      assert.ok(Math.abs(view.params.typed - comes) < 1e-6, `${given} in ${system}: ${view.params.typed}`);
+      assert.ok(Math.abs(Number(field.value) - comes * by) <= 1e-4 * comes * by, "and it reads what came of it");
+    }
+    field.value = "";
+    field.fire("change");
+    assert.equal(view.params.typed, 0, "nothing typed changes nothing");
+    view.set({ typed: 5 });
+  }
+  // A slider that stands for something else than it says is only told in other units.
+  const half = at("half"), told = () => [!half.parentElement.hidden, !half.closest(".slide").querySelector("output").hidden];
   view.units = { system: "natural" };
   assert.deepEqual(told(), [true, false]);
+  view.units = { system: "si" };
+  assert.deepEqual(told(), [false, true]);
   view.destroy();
 });
 
