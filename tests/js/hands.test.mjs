@@ -257,6 +257,19 @@ test("Start over shows at once when a picture that stands still is turned, by ke
     it.view.destroy();
   }
 });
+test("Start over brings back the usual speed, and shows at once when only that was changed", async () => {
+  const { view } = await open("bloch");
+  controls(view, $("c"));
+  await pass(1);
+  const back = press(view, "Start over");
+  assert.ok(back.hidden);
+  view.speed = 4;
+  assert.ok(!back.hidden && view.moved, "with no frame between");
+  back.click();
+  await pass(2);
+  assert.ok(view.speed === 1 && back.hidden && !view.moved);
+  view.destroy();
+});
 test("the sound stays as it is through Start over", async () => {
   const demo = demos.find((it) => it.sound?.setting);
   const { view } = await open(demo, { sound: true });

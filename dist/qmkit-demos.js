@@ -61322,7 +61322,7 @@ function controls(view, parent, { advanced = false } = {}) {
     });
     const offer = () => (back.hidden = !view.moved);
     rows.push(offer);
-    view.on("look", offer); // the picture can be turned while nothing plays
+    for (const type of ["look", "speed"]) view.on(type, offer); // both can change while nothing plays
   }
   show();
   view.on("frame", show);
@@ -81277,6 +81277,7 @@ class View {
   #busiest = 0; // milliseconds since the last frame with something new in it
   #first; // the settings that the demo opens with
   #handled = false; // whether a hand has done something on the picture
+  #speed = 1;
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
   constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, system, scale, as, ...look } = {}) {
     this.demo = demo;
@@ -81467,14 +81468,24 @@ class View {
     this.probe(null);
     this.set(first);
     this.look({ yaw: null, pitch: null, above: 0, closer: 1 });
+    this.speed = 1;
     this.reset();
     if (!calm()) this.play();
+  }
+  /** How fast it plays, against its usual pace. */
+  get speed() {
+    return this.#speed;
+  }
+  set speed(v) {
+    if (v === this.#speed) return;
+    this.#speed = v;
+    this.#tell("speed");
   }
   /** Whether `restore()` would bring back anything that can be told from here. */
   get moved() {
     const { table } = this.main;
     this.#first ??= Object.entries(settle(this.demo, {})).filter(([name]) => name !== this.demo.sound?.setting);
-    return this.worked || this.#probe !== null || this.#first.some(([name, value]) => value !== this.params[name]) || Boolean(table && (table.touched || table.goal || table.closer > 1));
+    return this.worked || this.speed !== 1 || this.#probe !== null || this.#first.some(([name, value]) => value !== this.params[name]) || Boolean(table && (table.touched || table.goal || table.closer > 1));
   }
   /** A hand has done something on the picture: it tells "hand" the first time. */
   handled() {
