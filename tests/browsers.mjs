@@ -77,6 +77,7 @@ async function moved(browser, { lowest, drawn, say }) {
     if (time === "away") return null;
     if (time === "since") return { path };
     if (path === `${AT}sw.js`) return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };
+    if (path === `${AT}files.json`) return { path: `${AT}not-yet` }; // it had no list of sums
     return { path: path.replace(`${AT}demo/`, `${AT}lab/`), change: before };
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: "dark" }), page = await context.newPage(), wrong = [], been = [];
