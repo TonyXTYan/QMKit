@@ -1,7 +1,7 @@
 // The orbital sculptor to stand before: eight states of hydrogen hang in a ring, and each one pulled inwards joins the cloud in the middle.
 
 import * as qm from "../js/qmkit.js";
-import sculptor from "../demos/sculptor.js";
+import sculptor, { NAMES as SHORT } from "../demos/sculptor.js";
 import { range } from "../demos/kit/define.js";
 import { ROOM } from "../demos/kit/style.js";
 import { Baker, table } from "./kit/fog.js";
@@ -14,7 +14,7 @@ const N = 96; // values along each side of the cloud's block
 const SMALL = 40; // and of the small ones
 const METRES = 0.7 / REACH[4]; // to a Bohr radius
 const RING = { out: 0.54, in: 0.36, front: 0.1, ball: 0.092 };
-const NAMES = KEYS.map((k) => sculptor.params[k].label);
+const NAMES = KEYS.map((k) => SHORT[k]);
 const SPOTS = KEYS.map((_, i) => {
   const a = ((207 - (234 * i) / (KEYS.length - 1)) * Math.PI) / 180;
   return [Math.cos(a), Math.sin(a), 0];

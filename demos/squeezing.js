@@ -248,11 +248,11 @@ export default define({
   thumb: { from: 0, to: (p, end) => end, seconds: 7, params: { reach: "cat", atoms: 24 }, hold: 1 },
   line: "Twist or measure many atoms until their noise beats the standard quantum limit.",
   params: {
-    way: choice("Squeeze by", [["twist", "One twist"], ["twoaxis", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist"),
+    way: choice("Squeeze by", [["twist", "One twist"], ["twoaxis", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist", { note: "In the first three the atoms act on each other, and in the last they are read with light. With 40 atoms one twist gets 9 dB below the limit at best, two get 11, twist and turn 8, and measuring about 12." }),
     reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze", { when: (p) => p.way === "twist" }),
     atoms: range("Atoms", [6, 60, 2], 40, { whole: true }),
     show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to $P$"]], "wigner"),
-    s: range("From Husimi to $P$, $s$", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering }),
+    s: range("From Husimi to $P$, $s$", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering, note: "How sharp the picture is. At −1 each point is the chance to find all atoms pointing there, smooth and never negative. At 0 it is the Wigner function with its ripples, and towards 1 ever finer detail stands out." }),
     along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
     miss: range("The count of atoms is out by", [0, 10, 0.25], 0, {
       advanced: true, exact: true, text: (v) => (v ? `± ${+v.toFixed(2)}` : "nothing"), note: "The error of the detector, rms, in the number up less the number down. It hides the thinnest ellipses first. The ball still shows the state itself.",

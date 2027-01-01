@@ -161,7 +161,7 @@ test("on its page: a delivery opens the next assignment, which brings its own se
     assert.ok(view.playing&&button("Next assignment").disabled);
     for(const k of ["contrast","stagger","duration"]){slider(k).value=String(GOOD[0][k]);slider(k).fire("input");}
     await pass(3);
-    button("Run delivery").click();
+    button("Deliver").click();
     await pass(90,()=>/Delivered, for/.test(said()));
     assert.match(said(),/Delivered, for 1\d\d points\. The next assignment is open\./);
     assert.equal(view.readings.won,1);

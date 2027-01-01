@@ -272,7 +272,7 @@ export default define({
     "Too much pull": { mode: "mixture", pair: "k40-rb87", fermions: 2e6, partners: 3e6, across: 1000 },
     "Two spin states": { mode: "mixture", pair: "yb173-yb173", fermions: 1e5, partners: 5e4 },
   },
-  again: "Start again with other atoms",
+  again: { label: "Start again with other atoms" },
   clock: { unit: "of the run", end: 1, rest: 2.5, step: 0.05, pace: (p) => (p.mode === "mixture" ? 1 / 7 : 1 / 12) },
   still: 0.86,
   scrub: { label: "How far along", step: 0.002, text: (t) => `${Math.round(100 * t)}%` },

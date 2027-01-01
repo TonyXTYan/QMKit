@@ -152,6 +152,9 @@ export const levelsOf = ({ system, size }) => (system === "two" ? 2 : system ===
 export class Perturbed {
   t = 0;
   drawn = sketch();
+  past = []; // the drawings before each stroke
+  own = false; // whether a hand has drawn
+  #back = false; // the strength is on its way down
   constructor(params) {
     this.set(params);
   }
@@ -274,11 +277,15 @@ export class Perturbed {
     const dots = this.group.length > 1 ? LINES * 2 - 1 : DOTS;
     this.curves = this.orders.map((k) => Array.from({ length: dots }, (_, i) => Float64Array.from(this.#upTo(k, (this.most * i) / (dots - 1)))));
   }
+  /** A change that somebody drew is turned up and then down again. Starting anew at the end, as the show does, would lose the drawing. */
   advance(by) {
-    this.seek(this.t + by);
+    if (!this.own) return void this.seek(this.t + by);
+    this.seek(max(this.t + (this.#back ? -by : by), 0));
+    if (this.t > 0.999) this.#back = true;
+    else if (this.t <= 0) this.#back = false;
   }
   seek(t) {
-    this.t = t;
+    this.t = this.own ? min(t, 1 - 1e-9) : t; // right at the end the show starts anew
     this.strength = t * this.most;
   }
   /** The places in order, at one strength, of the lines that began as the group's. */
@@ -299,15 +306,43 @@ export class Perturbed {
     const { system } = this.params;
     if (!WELLS.includes(system) || this.params.change === "drawn") return;
     const f = changeOf(this.params, this.drawn);
+    this.own = true;
     this.drawn = Float64Array.from({ length: HANDLES }, (_, i) => {
       const u = i / (HANDLES - 1);
       return min(max(f(system === "box" ? u : REACH * (2 * u - 1)), -1), 1);
     });
   }
   draw(u0, v0, u1 = u0, v1 = v0) {
+    if (!this.sketching) this.#keep();
     const [a, b] = [u0, u1].map((u) => round(min(max(u, 0), 1) * (HANDLES - 1)));
     for (let i = min(a, b); i <= max(a, b); i++) this.drawn[i] = min(max(a === b ? v1 : v0 + ((i - a) / (b - a)) * (v1 - v0), -1), 1);
     this.sketching = true;
+  }
+  #keep() {
+    this.own = true;
+    this.past.push(this.drawn.slice());
+    if (this.past.length > 50) this.past.shift();
+  }
+  /** Takes the last stroke back. */
+  undo() {
+    if (!this.past.length) return;
+    this.drawn = this.past.pop();
+    this.own = true;
+    this.settle();
+  }
+  /** Nothing drawn at all, to begin again from. */
+  clear() {
+    this.#keep();
+    this.drawn = new Float64Array(HANDLES);
+    this.settle();
+  }
+  /** From the start, with the drawing that shows first. One by hand goes into the undo. */
+  afresh() {
+    if (this.own) this.#keep();
+    this.own = this.#back = false;
+    this.drawn = sketch();
+    this.t = 0;
+    this.settle();
   }
   settle() {
     this.sketching = false;
@@ -342,7 +377,7 @@ export class Perturbed {
       t: this.t, strength, most: this.most, system: params.system, group, mine, at, first: it.first, e: e.slice(0, max(levels, SHOWN)), energy: energies[mine], energies, errors, orders,
       now: orders.map((k) => this.#upTo(k, strength)[mine]), 
       lines: near.map((i) => ({ level: i, own: group.includes(i), values: Float64Array.from(this.exact, (row) => row[i]) })), curves: this.curves,
-      reach: this.reach, next: this.next, checked: this.checked, count: n, sketching: Boolean(this.sketching), strong: lead !== at,
+      reach: this.reach, next: this.next, checked: this.checked, count: n, sketching: Boolean(this.sketching), strokes: this.past.length, blank: !this.drawn.some(Boolean), strong: lead !== at,
       shares: { before: share("before"), first: share("first"), last: share("last"), exact: share("exact") },
       mixing: this.mixing && {
         amplitudes: this.mixing.amplitudes.re.slice(0, SHOWN), parts: this.mixing.parts.slice(0, SHOWN), all: this.mixing.parts.reduce((s, v) => s + v, 0),

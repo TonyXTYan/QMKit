@@ -106,11 +106,39 @@ export class Model {
   picked = null; // and the one picked there
   won = {}; // the best of each level: { stars, share, name, E }
   used = { terms: [], matter: [] }; // of the Lagrangian, in all that was put together in the sandbox and the levels
+  #left = new Map(); // what was done for each process and level that somebody has left, to go on with
   constructor(params) {
     this.params = params;
     this.#open();
   }
+  /** What a hand has done on this board, or null. */
+  #standing() {
+    if (!this.mine && !this.past.length) return null;
+    if (this.done && !this.level) this.nextOne(); // a diagram that is found goes to the others before anything else
+    const { mine, board, found, given, past, next, beam, trace, E } = this;
+    return board.vertices.length || past.length || found.length ? { mine, board, found, given, past, next, ...(this.level && { beam, trace, E }) } : null;
+  }
+  /** From the start once more. The board that stood there, and what had been found, go into the undo. */
+  restart() {
+    Object.assign(this, { t: 0, since: 0, picked: null });
+    if (!this.levels && this.params.view !== "sandbox") return;
+    const was = this.#standing();
+    this.#open();
+    if (!was) return;
+    const { past, next, ...kept } = was;
+    Object.assign(this, { past: kept.mine ? [...past, kept] : past, next });
+  }
+  /** Another process or level, as it was left if it has been open before. */
+  #turn() {
+    const was = this.#standing();
+    if (was) this.#left.set(this.place, was);
+    else this.#left.delete(this.place);
+    this.#open();
+    Object.assign(this, this.#left.get(this.place));
+    if (this.level) this.#weigh();
+  }
   #open() {
+    this.place = this.params.view === "levels" ? `level ${this.params.level}` : `find ${this.params.goal}`;
     const level = this.params.view === "levels" ? levelOf(this.params.level) : null;
     this.levels = Boolean(level);
     this.book = level?.goal ? level : null; // a level out of a textbook is a reaction of the sandbox, with stars
@@ -129,7 +157,7 @@ export class Model {
     this.params = params;
     const { level } = this;
     if (changed.includes("loops") || changed.includes("view")) Object.assign(this, { since: this.t, picked: null });
-    if (this.levels !== (params.view === "levels") ? changed.includes("view") : changed.includes(this.levels ? "level" : "goal")) this.#open();
+    if (this.levels !== (params.view === "levels") ? changed.includes("view") : changed.includes(this.levels ? "level" : "goal")) this.#turn();
     else if (level && changed.includes("tune")) this.#weigh();
     return true;
   }
@@ -268,7 +296,8 @@ export class Model {
   }
   back() {
     if (!this.past.length) return;
-    Object.assign(this, { board: this.past.pop(), note: "", done: null });
+    const was = this.past.pop(); // a board, or all that stood there before a start once more
+    Object.assign(this, was.board ? was : { board: was }, { note: "", done: null });
     if (this.level) this.#weigh();
   }
   clear() {
@@ -1035,7 +1064,7 @@ export default define({
   modes: "view",
   shelves: { Build: ["sandbox", "levels"], Explore: ["processes", "loops", "nucleons", "mirror"], Reference: ["vertices", "particles"] },
   compact: true,
-  again: { label: "Restart" },
+  again: { label: "Restart", act: "restart" },
   thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
     view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["loops", "Loops"], ["nucleons", "Protons"], ["mirror", "Mirror"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox", { brings: (id) => (id === "loops" ? { loops: 2 } : {}) }),

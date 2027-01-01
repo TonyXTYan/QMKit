@@ -455,6 +455,7 @@ const hand = gentle({
 
 // --- the lab ----------------------------------------------------------------------------------------------------------------------------
 const is = (...systems) => ({ system }) => systems.includes(system);
+const byHand = ({ system, change }) => WELLS.includes(system) && change === "drawn";
 const hilly = (p) => (WELLS.includes(p.system) && ["bump", "dip"].includes(p.change)) || (p.system === "square" && ["bump", "dip"].includes(p.change2));
 const entry = (label, value, more) => range(label, [-5, 5, 0.01], value, { text: (v) => signed(v, 2), exact: true, ...more });
 const LEVELS = { e1: 0, e2: 1, e3: 1.2, e4: 3 };
@@ -512,6 +513,11 @@ export default define({
     "Two levels": { ...PLAIN, system: "two", order: 6 },
     "Your own matrix": { ...PLAIN, system: "matrix", size: 3, ...LEVELS, ...CHANGE },
   },
+  again: { act: "afresh" },
+  buttons: [
+    { label: "Undo", act: "undo", when: byHand, off: ({ strokes }) => !strokes },
+    { label: "Clear the drawing", act: "clear", when: byHand, off: ({ blank }) => blank },
+  ],
   clock: { unit: "of the greatest strength", end: 1, rest: 1.6, step: 0.02, pace: () => 0.1 },
   scrub: { label: "Strength of the change", step: 0.002, text: (t, p) => strengthOf(t * strongest(p), p.system) },
   still: 0.62,
