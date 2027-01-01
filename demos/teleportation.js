@@ -232,6 +232,7 @@ export default define({
     "Four things to keep straight. Nothing is copied: measuring destroys the original. Nothing outruns light: until the ordinary bits arrive, all is noise at the other end. Nobody learns the state: every answer is equally likely, whatever is sent. And no matter travels, only the state it is in, onto matter that is already there.",
   ],
   tell: (frame, p) => KINDS[p.send].tell(frame, p),
+  leavesOut: "Time. In a real network qubits fade while they wait for the bits, and the more so the further these have to travel. Gates and measurements are perfect, apart from Bob's half turns if you set them out.",
   notes: [
     ["The steps, for one qubit", "The pair starts as $(|00\\rangle + |11\\rangle)/\\sqrt{2}$. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about $z$, $x$ or $y$. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
     ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches $2/3$ on average over all states, so a pair helps only above a quality of $1/3$."],

@@ -288,6 +288,7 @@ export default define({
     story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum ($m = \\hbar = 1$).",
     rows:[["Flight time",say(f.t,"time",2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
   }),
+  leavesOut:"One particle without spin, slow against light, that nothing touches on its way. What you paint past the edge of the grid, or finer than its points, is lost, and the panel warns when that counts.",
   notes:[
     ["Free flight, not circuit QFT","The free operator acts by $\\exp(-i\\hbar|k|^2t/(2m))$ on the spatial Fourier transform. At late time $|\\psi(x,t)|^2 \\approx (m/(\\hbar t))^2 |\\varphi(mx/(\\hbar t))|^2$ in two dimensions. Both far-field densities are compared with the $d^2k$ measure; agreement is 1 minus their total variation distance."],
     ["A portrait hidden in a wave","The 1933 photograph is the chosen momentum probability density. Its square-root amplitude with constant spectral phase is inverse transformed and normalized. The resulting localized central feature has structured complex tails; it is not an ordinary Gaussian. Free evolution reveals the encoded image, not an image-overlay animation."],

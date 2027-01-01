@@ -163,6 +163,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "Errors: every gate and every reading is perfect. A real machine would need many physical qubits for each one here to correct its mistakes. The gates that work out the powers of the base, which are most of the work, are taken for granted.",
   notes: [
     ["What this is", "An ordinary computer worked this out, which is only possible because the numbers are small. The largest here, 91, takes a register of 14 qubits and another of 7. The numbers that keep messages secret have hundreds of digits. The reading of each run is drawn with the exact quantum probabilities."],
     ["The picture", "Colour is the phase of the amplitude and brightness its size, on a scale that is set anew for each row. The teeth of the comb are added one after another from the top down, so that you can watch the peaks form. The quantum computer has them all there at once, and takes the transform gate by gate."],

@@ -206,6 +206,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "Noise that hits each qubit by itself, which would take the state out of the one spin that a ball can show. The qubits do nothing to each other, and the surroundings forget at once, so every rate is steady.",
   notes: [
     ["The model", "Qubits with $H = -\\hbar\\omega J_z$, so that the state 0, at the top, is the ground state, and the Lindblad equation $d\\rho/dt = i\\omega[J_z, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. A turn is one period of ω. Dephasing has $L = \\sqrt{\\gamma}\\,J_z$, so ρ between kets with $k$ and $k'$ ones falls as $\\exp(-\\gamma(k-k')^2t/2)$. Relaxation takes 1 to 0 with $\\sqrt{\\Gamma(\\bar n+1)} J_+$, and warm surroundings add $\\sqrt{\\Gamma\\bar n} J_-$. Depolarising has $\\sqrt{\\Gamma_r}$ times each of J_x, J_y and J_z, and makes the part of $W$ with angular momentum $l$ fall as $e^{-l(l+1)\\Gamma_rt/2}$."],
     ["One qubit", "Then these are the usual times: $1/T_1 = \\Gamma(2\\bar n+1) + \\Gamma_r$ and $1/T_2 = \\gamma/2 + \\Gamma(2\\bar n+1)/2 + \\Gamma_r$, so T₂ is at most $2T_1$. For one qubit the average arrow is its Bloch vector."],

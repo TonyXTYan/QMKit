@@ -84,6 +84,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "The light has a single colour, the detectors miss nothing and no pair is lost. A real experiment has to pick its pairs out from clicks that came together by chance.",
   notes: [
     ["The order of things", "The code draws where each signal lands before it looks at the partner's setting, and the partner's answer afterwards, given that place. The results are exactly those of quantum mechanics, so the fringes need no message to the screen."],
     ["The setting", "Light of 810 nm, slits 0.1 mm wide and a screen 1 m away, with ideal detectors. A dot's height in its row means nothing. All three rows share one scale. When you turn the polariser, pairs already measured are dropped, because a partner can only be measured once."],

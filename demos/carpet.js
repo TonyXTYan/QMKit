@@ -51,6 +51,7 @@ export default define({
     "Energies in a box go as $n^2$, so every phase realigns after one revival period T. Halfway there, the packet stands mirrored on the other side.",
   ],
   tell: ({ back, levels }) => ({ figure: [percent(back), "overlap with the start"], rows: [["Energy levels in the sum", String(levels)]] }),
+  leavesOut: "One particle without spin, in one dimension, between walls that nothing gets through. Real walls give way a little. The setting that bends the energies away from $n^2$ is the lab's only step towards a real box.",
   notes: [
     ["Units", "Lengths are shares of the box's width $L$, and times are shares of the revival period $T = 4mL^2/\\pi\\hbar$. The picture shows it for any particle in any box. In other units a push is the speed that it gives the particle."],
     ["Method", "A sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded."],

@@ -7830,7 +7830,7 @@ function define(demo) {
     kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo, backends,
     ...(demo.tell && (demo.units || conventionsOf(demo).length) && { tell: (frame, params, say = plainly) => demo.tell(frame, params, say) }),
     params: backends.length > 1 ? { ...demo.params, backend: workers(Object.keys(WORKERS).filter((id) => backends.includes(id))) } : demo.params,
-    notes: sound?.says ? [...notes, ["What you hear", sound.says]] : notes,
+    notes: [...notes, ...(demo.leavesOut ? [["What is left out", demo.leavesOut]] : []), ...(sound?.says ? [["What you hear", sound.says]] : [])],
   });
 }
 
@@ -13291,6 +13291,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The outcomes are drawn from the quantum rules, so the lab can't test them. Where and when the detectors are set is left out too, and so it says nothing about a signal that might run from one to the other.",
   notes: [
     ["The pairs", "These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities."],
     ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes $S$ down in the same way, whatever the pairs share."],
@@ -13709,6 +13710,7 @@ const it_ = define({
       ["Landau–Zener formula", percent(zener)],
     ],
   }),
+  leavesOut: "One dimension, and a lattice that is even everywhere, stands still and scatters no light. Atoms feel each other on average only: what single collisions do, which ends the swinging in a laboratory, is not here.",
   notes: [
     ["Units", "Lengths are in lattice periods $d$ and energies in recoil energies $E_R = \\pi^2\\hbar^2/2md^2$. The Bloch period is $h/Fd$ and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, $Fd/h$ is 575 Hz."],
     ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away. Atoms that push each other apart, if there are any, do so in the mean field: each feels the average density."],
@@ -13991,6 +13993,7 @@ const it_ = define({
       ["Length of the arrow", fades({ t1, tphi }) ? Math.hypot(...v).toFixed(2) : null],
     ],
   }),
+  leavesOut: "The atom's other levels, its motion, and noise in the drive itself. The part of the drive that turns the opposite way is dropped, which holds while the Rabi frequency is small against the qubit's own.",
   notes: [
     ["The model", "An ideal qubit in the frame that turns with the drive, and nothing decoheres unless the advanced settings say so. Every step is an exact rotation."],
     ["A qubit that fades", "With T₁ or $T_{\\varphi}$ set, the arrow also shrinks: the state is then a mixture, and lies inside the ball. Turning and fading take turns every 8 ns, and the lines in the chart are worked out in the same way."],
@@ -14754,6 +14757,7 @@ const it_ = define({
     };
   },
   words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
+  leavesOut: "One particle without spin, slow against light, in two dimensions. The wall is a fixed hill in the potential and has no atoms of its own, so it takes no energy from the particle and gives it none.",
   notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", String.raw`It averages the exact transmission of a straight wall over the packet's spread of momentum. For one energy $E$ towards a wall of height $V > E$ and thickness $a$ that is $$T = \left(1 + \frac{V^2\sinh^2\kappa a}{4E(V - E)}\right)^{-1}, \quad \kappa = \sqrt{2(V - E)}.$$ The simulation agrees to half a percentage point, and to 1.6 with thin high walls and deep dips. A finer calculation halves that.`]],
 });
 return { default: it_, UNITS, METHOD, HEIGHT, box, slab, ring };
@@ -16489,6 +16493,7 @@ const it_ = define({
     "Energies in a box go as $n^2$, so every phase realigns after one revival period T. Halfway there, the packet stands mirrored on the other side.",
   ],
   tell: ({ back, levels }) => ({ figure: [percent(back), "overlap with the start"], rows: [["Energy levels in the sum", String(levels)]] }),
+  leavesOut: "One particle without spin, in one dimension, between walls that nothing gets through. Real walls give way a little. The setting that bends the energies away from $n^2$ is the lab's only step towards a real box.",
   notes: [
     ["Units", "Lengths are shares of the box's width $L$, and times are shares of the revival period $T = 4mL^2/\\pi\\hbar$. The picture shows it for any particle in any box. In other units a push is the speed that it gives the particle."],
     ["Method", "A sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded."],
@@ -17411,10 +17416,11 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Kicks to position or momentum alone, a squeezed bath, and drives that hold a cat alive. The spring never stiffens, and the surroundings forget at once, so each loss goes at a steady rate.",
   notes: [
     ["The model", "A harmonic oscillator under the Lindblad equation $d\\rho/dt = -i\\omega[a^{\\dagger}a, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. One-body loss has $L = \\sqrt{\\kappa_1}\\,a$, as light leaks from a cavity at zero temperature, and the energy lost in a turn $T$ is $1 - \\exp(-\\kappa_1T)$. Warm surroundings with $\\bar n$ quanta in such a mode have $\\sqrt{\\kappa_1(\\bar n+1)}\\,a$ and $\\sqrt{\\kappa_1\\bar n} a^{\\dagger}$. Two-body and three-body loss have $\\sqrt{\\kappa_2}\\,a^2$ and $\\sqrt{\\kappa_3}\\,a^3$, as when atoms of one trapped mode meet and leave together. Phase diffusion has $\\sqrt{\\gamma}\\,a^{\\dagger}a$, so $\\rho_{mn}$ falls as $e^{-\\gamma(m-n)^2t/2}$. Rates are for these operators, so check the factor before comparing them with a rate defined by atoms lost."],
     ["What sets them apart", "One-body loss tells the surroundings the parity, one quantum at a time, and so it is what kills a cat. Two-body loss keeps the parity, and coherent states $\\pm\\alpha$ are the same to it, so a cat shrinks but stays a superposition of an even and an odd part. Three-body loss keeps the number modulo 3. Phase diffusion keeps every chance of a number, and turns any state into rings."],
-    ["How it is worked out", "The cat with one-body loss is a closed form. The rest is solved in up to 96 number states. Each of these disturbances keeps the diagonals of ρ apart, so each diagonal is a small problem of its own, solved for any time at once and not in steps. Not here: kicks to position or momentum alone, a squeezed bath, and drives that hold a cat alive."],
+    ["How it is worked out", "The cat with one-body loss is a closed form. The rest is solved in up to 96 number states. Each of these disturbances keeps the diagonals of ρ apart, so each diagonal is a small problem of its own, solved for any time at once and not in steps."],
     ["The picture", "Height is $\\pi\\hbar W$. $W$ is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. At the very middle it is the parity."],
     ["Units", "Lengths are in $x_0 = \\sqrt{\\hbar/m\\omega}$ and momenta in $\\hbar/x_0$, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 $\\log_{10}$ of how much smaller the variance is than the ground state's."],
   ],
@@ -17895,6 +17901,7 @@ const it_ = define({
       ["Left over the edges", waves ? percent(1 - on) : "–"],
     ],
   }),
+  leavesOut: "One particle without spin, slow against light, in two dimensions. The hills take no energy from it, and nothing disturbs it but your looks.",
   notes: [
     ["What is computed", "The time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on 32,768 points, with ħ and the mass set to 1. Hills and hollows are its potential, and painting changes that at once. The edges absorb, as if the table went on for ever."],
     ["Look and Find it", "Look asks one question: is the particle in this soft spot? Yes keeps the part of the wave inside it, and no keeps the rest. Find it asks where the particle is, to within 0.6 units, and takes the answer from |ψ|². Both change the wave exactly as the rules of measurement say."],
@@ -18214,6 +18221,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "One electron without its spin, slow against light, in two dimensions. Nothing else in the room meets it, and the trap is steady but for your hand.",
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. The trap is a Gaussian hollow in the potential, and it moves and shrinks while the wave is in it. The edges absorb what reaches them."],
     COLOUR,
@@ -18972,6 +18980,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Heat radiation and vibration are left out of the ordinary decoherence, so a real experiment loses its fringes sooner. Only one model of collapse is drawn, CSL. Others, such as one that goes by gravity, have limits of their own.",
   notes: [
     ["The model", "CSL with a coupling to mass. A body of mass $m$, in u, that is in two places Δ apart loses its coherence at the rate $\\lambda m^2[1 - \\exp(-\\Delta^2/4r_C^2)]$ while it is small against r_C. The paths move apart evenly and come back, so for a flight of time $T$ the contrast is left at $\\exp(-\\lambda m^2T[1 - \\sqrt{\\pi}\\,\\mathrm{erf}(x)/2x])$ with $x = \\Delta/2r_C$. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
     ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as $m^2$. Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as $m$. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
@@ -22186,6 +22195,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Where a state comes from: a pull is a rule for playing, and no laboratory can move one entry like that. The surroundings forget at once, so fading and leaking go at steady rates.",
   notes: [
     ["Try this", "Hold the rest still and try to move anything in a pure state. Then let it fade for a while and try again. With three levels, pull all three arrows to the left: the third undoes the other two. With two qubits, take the Bell pair, and see each qubit alone while you pull the long arrow in the corner."],
     ["What an entry means", "On the diagonal, $\\rho_{nn}$ is the chance to find the state $n$. The entry $\\rho_{mn}$ between two states is $\\psi_m\\psi_n^*$ for one pure state, and its mean over all the states there may be. The matrix is its own mirror image with every arrow turned upside down, so a pull below the diagonal moves its partner above it. An arrow of $\\tfrac12$ would touch the edge of its cell."],
@@ -23309,6 +23319,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The electron's spin, and any other electrons. The walls are infinitely high, and behind real ones each level lies a little lower. Levels above the 24th are not shown.",
   notes: [
     ["What is computed", `The lowest ${LEVELS} solutions of the Schrödinger equation for one electron between hard walls, on a grid that fits itself to your box with some 4,200 points inside. Against the exact answers for a square, a circle and half a square, the lowest level is right to 0.1% and all of them to 0.8%. A box with sharp inward corners, or a door only a few points wide, comes out less exact.`],
     ["What you hear", `The phase of a state turns $E/h$ times a second, so its pitch goes with its energy. Real turns are far too fast to hear. Here 1 meV is ${HERTZ} Hz, some 15 billion times slower, and for a very small box whole octaves less. Energy is counted from the floor, or from the bottom of the deepest dip. Browsers let nothing sound before you have pressed something.`],
@@ -23927,6 +23938,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The light has a single colour, the detectors miss nothing and no pair is lost. A real experiment has to pick its pairs out from clicks that came together by chance.",
   notes: [
     ["The order of things", "The code draws where each signal lands before it looks at the partner's setting, and the partner's answer afterwards, given that place. The results are exactly those of quantum mechanics, so the fringes need no message to the screen."],
     ["The setting", "Light of 810 nm, slits 0.1 mm wide and a screen 1 m away, with ideal detectors. A dot's height in its row means nothing. All three rows share one scale. When you turn the polariser, pairs already measured are dropped, because a partner can only be measured once."],
@@ -24473,6 +24485,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The delay between looking and pushing, which every laboratory has, and noise in the push itself. The trap is a perfect spring in one dimension.",
   notes: [
     ["The model", "A harmonic oscillator whose position is watched all the time, as light scattered by a trapped atom, ion or glass bead does. The state follows $d\\rho = -(i/\\hbar)[H, \\rho]\\,dt + \\mathcal{D}[L]\\rho\\,dt + \\sqrt{\\eta} (L\\rho + \\rho L^{\\dagger} - \\langle L + L^{\\dagger}\\rangle\\rho)\\,dW$, with $L = \\sqrt{k}\\,x$ and efficiency $\\eta$, and the record is $x$ with white noise of density $1/(4\\eta k)$. The looking kicks the momentum by $\\hbar^2k$ a unit of time, or $\\pi k$ quanta a turn with $k$ in $\\omega/x_0^2$. Heating from elsewhere kicks it in the same way, and leaves no record."],
     ["Whose state it is", "The hill is what the record lets one say about the atom, and not a cloud of atoms. Someone without the record would have to go on with a wide hill. Averaged over many runs the hills add up to that one, as the tests of the library check."],
@@ -29993,6 +30006,7 @@ const it_ = define({
     story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum ($m = \\hbar = 1$).",
     rows:[["Flight time",say(f.t,"time",2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
   }),
+  leavesOut:"One particle without spin, slow against light, that nothing touches on its way. What you paint past the edge of the grid, or finer than its points, is lost, and the panel warns when that counts.",
   notes:[
     ["Free flight, not circuit QFT","The free operator acts by $\\exp(-i\\hbar|k|^2t/(2m))$ on the spatial Fourier transform. At late time $|\\psi(x,t)|^2 \\approx (m/(\\hbar t))^2 |\\varphi(mx/(\\hbar t))|^2$ in two dimensions. Both far-field densities are compared with the $d^2k$ measure; agreement is 1 minus their total variation distance."],
     ["A portrait hidden in a wave","The 1933 photograph is the chosen momentum probability density. Its square-root amplitude with constant spectral phase is inverse transformed and normalized. The resulting localized central feature has structured complex tails; it is not an ordinary Gaussian. Free evolution reveals the encoded image, not an image-overlay animation."],
@@ -30356,6 +30370,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "How long a ball takes: every way from one row to the next is equally long, and the pegs lose none. Balls never meet each other.",
   notes: [
     ["What is computed", "The wave between the pegs, exactly: two amplitudes for each peg, for a ball coming from either side. A peg lets a wave straight on with amplitude $1/\\sqrt{2}$ and turns it back with $i/\\sqrt{2}$, unless you change the share that goes straight on. This is called a quantum walk, and labs have built it with light and with atoms."],
     ["Watching", "At each row, with the chance you set, something records which way the ball went. The code works that out for all balls at once with a density matrix, so nothing about it is a rough average. Whether anybody reads the record makes no difference."],
@@ -31935,6 +31950,7 @@ const it_ = define({
       ["These pairs are", product < 0.995 ? "below 1, so entangled" : product < 1.005 ? "at the limit of 1" : "above 1"],
     ],
   }),
+  leavesOut: "Beams are Gaussian, nothing is lost on the way, and the detectors are ideal but for the false clicks that you set. What a real crystal does to the shape of its beams is not here.",
   notes: [
     ["The pairs", "Textbook models with Gaussian beams, 1 mm wide at the source unless you change it, and ideal detectors. Each pair is drawn from the model's joint probability, and the first photon then passes the object or does not. Real pairs from a crystal are close to the entangled model, not equal to it."],
     ["Less those by chance", "Chance would keep the camera's own count times the share of pairs that click. The sum is over the same pairs, so more than chance in one place means a little less than chance in others."],
@@ -32419,6 +32435,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "One particle without spin, slow against light, on a green without friction. Nothing disturbs it but the cup and the look that finds it between putts.",
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
     COLOUR,
@@ -33429,6 +33446,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Errors, but for the steps that go wrong if you set them. So is the work of marking the right answers: for a real question that takes gates of its own, often more than all the rest.",
   notes: [
     ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some $(\\pi/4)\\sqrt{N}$ steps for one right place among $N$, and $(\\pi/4)\\sqrt{N/M}$ for $M$ of them. No quantum method can do it in far fewer."],
     ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns, and in the second half so does everything that differs from the even start, by half a turn each unless the advanced settings say otherwise. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a phase changes no chance, so the curve rests in the first half and moves in the second."],
@@ -35121,6 +35139,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The mirror loses nothing and the detectors miss nothing. A real source of pairs now and then gives two at once, which fills the dip a little.",
   notes: [
     ["The model", "Two packets of one colour, Gaussian unless the advanced settings say otherwise and each lasting some 100 fs, meet at a mirror without losses. The detectors are perfect and much slower than the packets, as in every experiment of this kind. Each pair's outcome is drawn from the quantum probabilities. Hong, Ou and Mandel did this in 1987 (Physical Review Letters 59, 2044)."],
     ["Alike", "How alike two photons are is the overlap of their states, $\\mathrm{Tr} \\rho_1\\rho_2$. It sets the depth of the dip, times $2RT/(R^2 + T^2)$ for a mirror that reflects a share $R$ and passes $T$. Delay, colour, polarisation and purity all count, and it does not matter whether anyone checks."],
@@ -35309,6 +35328,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The electron's spin, relativity and the motion of the nucleus, which together shift the real levels by less than a tenth of a per cent. So is the part of a magnetic field's effect that grows as its square. Nor does the electron give off light here and fall to a lower state.",
   notes: [
     ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. A magnetic field, if there is one, adds only the energy of the orbit in it, which is linear in the field. The small numbers are $m$, the turns of phase round $z$."],
     ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an $s$ state is cut short. The phase that both states share is taken out."],
@@ -37666,6 +37686,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Only one shared motion is here. A real string of ions has several, and the light touches them all. Light that the ions scatter is left out, and so is the small change of the push with the motion itself.",
   notes: [
     ["The model", "The gate of Sørensen and Mølmer (Physical Review Letters 82, 1971, 1999; Physical Review A 62, 022311, 2000), for one shared mode and ions that stay small compared with the light's wavelength, solved in closed form. With the usual coupling of 5 kHz one loop takes 100 µs, and more loops take longer. The light goes off at the time that would be right without the error."],
     ["Warm ions", "The loop is the same wherever the motion starts, so a warm start does no harm to a loop that closes. In a real trap it does some, because the push itself depends a little on the motion. That is left out here. Heating is another matter: kicks during the gate cost about the rate times the time over twice the number of loops."],
@@ -38128,6 +38149,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Whatever loses or disturbs atoms: the only error here is that of the count, if you set one. In a laboratory, atoms that leave, light that scatters and stray fields stop the squeezing well before the best that is shown.",
   notes: [
     ["The model", "Atoms of spin one half that only act together. One twist is $H = \\hbar\\chi J_z^2$, which interactions between atoms do in a condensate, and light in a cavity does for cold atoms. Two twists at right angles are $H = \\hbar\\chi(J_yJ_z + J_zJ_y)$. Kitagawa and Ueda worked out both in 1993 (Physical Review A 47, 5138). Twist and turn is $H = \\hbar\\chi J_z^2 + \\hbar\\Omega J_x$ with $n\\chi/\\Omega = 2$, the ratio that Sorelli and others found to be the fastest (Physical Review A 99, 022329, 2019). Nothing is lost here, and the state is exact at every moment."],
     ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: $\\xi^2 = n\\cdot(\\Delta J)^2/\\langle J\\rangle^2$, after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error $\\sqrt{\\xi^2/n}$. For many atoms the best that one twist can do falls as $n$ to the power −2/3, and with two twists as $1/n$, which is as fast as quantum mechanics allows."],
@@ -38412,6 +38434,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Noise that hits each qubit by itself, which would take the state out of the one spin that a ball can show. The qubits do nothing to each other, and the surroundings forget at once, so every rate is steady.",
   notes: [
     ["The model", "Qubits with $H = -\\hbar\\omega J_z$, so that the state 0, at the top, is the ground state, and the Lindblad equation $d\\rho/dt = i\\omega[J_z, \\rho] + \\sum (L\\rho L^{\\dagger} - \\tfrac12\\{L^{\\dagger}L, \\rho\\})$. A turn is one period of ω. Dephasing has $L = \\sqrt{\\gamma}\\,J_z$, so ρ between kets with $k$ and $k'$ ones falls as $\\exp(-\\gamma(k-k')^2t/2)$. Relaxation takes 1 to 0 with $\\sqrt{\\Gamma(\\bar n+1)} J_+$, and warm surroundings add $\\sqrt{\\Gamma\\bar n} J_-$. Depolarising has $\\sqrt{\\Gamma_r}$ times each of J_x, J_y and J_z, and makes the part of $W$ with angular momentum $l$ fall as $e^{-l(l+1)\\Gamma_rt/2}$."],
     ["One qubit", "Then these are the usual times: $1/T_1 = \\Gamma(2\\bar n+1) + \\Gamma_r$ and $1/T_2 = \\gamma/2 + \\Gamma(2\\bar n+1)/2 + \\Gamma_r$, so T₂ is at most $2T_1$. For one qubit the average arrow is its Bloch vector."],
@@ -38811,6 +38834,7 @@ const it_ = define({
       ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
     ],
   }),
+  leavesOut: "The atom stays put and has two levels, and the box holds one colour of light. The surroundings are cold: light leaks out and none comes in. The part of the coupling that turns the opposite way is dropped, as above.",
   notes: [
     ["The model", "$H = \\hbar g(a^{\\dagger}\\sigma_- + a\\sigma_+) - \\hbar\\Delta\\sigma_+\\sigma_-$, seen in the frame that turns with the light, with Δ the light's frequency less the atom's. It leaves out what turns the opposite way, so $g$ has to be small against both frequencies. An excited atom with $n$ photons then swings with one at rest and $n + 1$ photons at the rate $\\sqrt{4g^2(n+1) + \\Delta^2}$. Time is counted in $1/g$."],
     ["Each by itself", "Each map belongs to one of the two alone, with the other summed over: ρ of the atom is $\\mathrm{Tr} \\rho$ over the light, and the other way round. Neither map shows what the two share. With nothing lost and a pure start, that is what makes both of them blur by the same amount, and the entropy of either one counts it."],
@@ -45506,6 +45530,7 @@ const it_ = define({
     { label: "New copy", act: "again", play: true, when: phase },
   ],
   words: [STORY, "Emmy Noether proved in 1918 that each continuous symmetry keeps something. Shifts keep momentum, turns angular momentum, waiting energy, and turning the phase of the electron its charge. Break the symmetry and the equation shows which term is guilty, and how fast the quantity goes."],
+  leavesOut: "Friction and heat, with which none of these quantities would be kept for the moving thing alone. Bodies are points and slow against light. The electron's wave lives in two dimensions and has no spin.",
   notes: [
     ["The theorem", "Every continuous symmetry of an action comes with a quantity that is kept (E. Noether, Nachr. Ges. Wiss. Göttingen, 235, 1918). Her second theorem is about symmetries that can differ from place to place. The Symmetry lab goes on from there: such symmetries need a force."],
     ["Where the equations come from", "Nothing on the sheet is a stored picture. For the ball and for the electron the lab has the Lagrangian as symbols, works out what changes in each term, and adds it up. The words for the two bodies and the planet are written by hand, and the lab's tests compare each of them with how the quantity really changes in the motion."],
@@ -46642,6 +46667,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Warm surroundings, which would put photons in as well as let them out. Every atom takes the same time through the box, and only two of its levels count.",
   notes: [
     ["Try this", "Take Guess the number and see how few atoms you need: with sixteen numbers all alike, four are enough if you choose well. First ask for every 2nd number, which tells even from odd. Then take a photon out of lamp light, out of laser light and out of an exact number, and compare what is left."],
     ["How an atom asks", "The atom is in two states at once while it crosses the box, and each photon in there shifts the phase between the two by $\\varphi = 2\\pi/k$, without being absorbed. What comes out is yes with the chance $\\cos^2(\\varphi(n - n_0)/2)$: the comb, with a tooth at every $k$-th number from n₀. Laboratories choose $k$ by the time that an atom takes, and n₀ by the phase of a microwave pulse. Two numbers that lie $k$ apart look the same to such an atom, so 16 is enough for up to 15 photons, and lamp light with its long tail takes 32 or, among the best questions, more."],
@@ -47213,6 +47239,7 @@ const it_ = define({
 
   words: [STORY, "Each path adds an arrow of one length. Its direction is the path's action divided by ħ, and its colour shows that direction. The arrow from start to end of the chain is the amplitude, and its square is the chance of arriving."],
   tell: (f, p) => (sliced(p) ? tellSlices(f) : !random(p) ? tellKink(f, p) : weighed(p) ? tellWeights(f, p) : p.sum === "infinite" ? tellInfinite(f) : tellMany(f, p)),
+  leavesOut: "The particle has no spin, is slow against light and moves in one dimension across the way to the wall. Source and detector are points, and the wall only stops paths, all at one moment.",
   notes: [
     ["Why the integral settles and a random sum hardly does", "For any number of kinks the sum over all paths is a definite number, and with more kinks it tends to the exact answer. Exact slices show that. But this number is what little is left where nearly everything cancels. Paths picked at random have to find it under the scatter of chance, which shrinks only as one over the root of their number, while the part that is left shrinks by a constant factor with every kink. So a random sum does settle for any number of kinks, only ever later, and in the limit never."],
     ["Many kinks", `Paths are drawn at random with probability falling as $e$ to the minus extra action over ħ, and each still adds an arrow of length 1. With $K$ kinks and the usual spread the mean arrow has length 2 to the power $-K/4$, so the number of paths you need doubles with every 2 kinks more. The lab starts with ${params.kinks.value}: enough for a jagged path, and few enough for the arrow to show within a second or two.`],
@@ -48902,6 +48929,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Relativity, which counts most in the heaviest atoms, and the way that electrons avoid each other beyond an average field. So the order comes out wrong for nine elements, and there the table goes by what is measured.",
   notes: [
     ["What comes from quantum mechanics alone", "An electron in an atom has a shape and a spin. There is 1 shape of kind $s$, 3 of $p$, 5 of $d$ and 7 of $f$, and each comes with 2 spins: 2, 6, 10 and 14 states. No two electrons can be in the same one. That is Pauli's exclusion principle, and the widths of the table's blocks follow from it."],
     ["What needs the other electrons", "In hydrogen 2s and 2p have the same energy, and so have 3s, 3p and 3d. With no repulsion between electrons every atom would be like that, and rows would be 2, 8, 18 and 32 long: try it, and fill the levels of a row in any order you like. In a real atom the inner electrons hide part of the nucleus. An $s$ electron spends some time inside them, close to the nucleus, so it is held more tightly. That is why 4s fills before 3d, and why the real rows are 2, 8, 8, 18, 18, 32 and 32 long."],
@@ -58370,6 +58398,7 @@ const it_ = define({
       rows: [["Balls are apart by", say(f.step, "length", `${f.step.toFixed(2)} fm`)], ["Range that the mass gives, $\\hbar/mc$", f.mass === 0 ? "none" : fm(HBARC / f.mass, 3)]],
     };
   },
+  leavesOut: "Every meeting of particles: the field is free, so nothing is scattered and nothing is made. It has no spin and lives on a line or a sheet and not in space.",
   notes: [
     ["The field", "A real field φ without interactions: $\\partial^2\\varphi/\\partial t^2 = c^2\\nabla^2\\varphi - (mc^2/\\hbar)^2\\varphi$. The springs between neighbours give the first term and the springs to each ball's own place the second. So a wave swings at $\\omega^2 = c^2k^2 + (mc^2/\\hbar)^2$, which times $\\hbar^2$ is Einstein's $E^2 = p^2c^2 + m^2c^4$."],
     ["Why no mass means $c$", "A packet travels at the slope of ω against $k$, $v = c^2k/\\omega = pc^2/E$. With a mass that is always less than $c$. Without one ω is $ck$, a straight line, so the slope is $c$ for every wave. That is also why the packet keeps its shape. With a mass long waves are slower than short ones, and it spreads."],
@@ -66256,6 +66285,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "The electron's spin, relativity, and the light that such a cloud gives off. Left alone, a real one falls out of all of these states but $2s$ within about a tenth of a microsecond.",
   notes: [
     ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number $m$ the turns of phase round $z$. Together the shares always make 100%."],
     ["The picture", "Colour is the phase of ψ, and opposite colours have opposite sign. Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
@@ -66433,6 +66463,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "Errors: every gate and every reading is perfect. A real machine would need many physical qubits for each one here to correct its mistakes. The gates that work out the powers of the base, which are most of the work, are taken for granted.",
   notes: [
     ["What this is", "An ordinary computer worked this out, which is only possible because the numbers are small. The largest here, 91, takes a register of 14 qubits and another of 7. The numbers that keep messages secret have hundreds of digits. The reading of each run is drawn with the exact quantum probabilities."],
     ["The picture", "Colour is the phase of the amplitude and brightness its size, on a scale that is set anew for each row. The teeth of the comb are added one after another from the top down, so that you can watch the peaks form. The quantum computer has them all there at once, and takes the transform gate by gate."],
@@ -66763,6 +66794,7 @@ const doubleSlit = slits(false, {
       ? [["From the wall to the screen", say(SLITS.screen - SLITS.wall[1], "length")], ["Talbot length, $2d^2/\\lambda$", say((2 * separation ** 2) / wave, "length")]]
       : [["Fringe spacing, $\\lambda D/d$", open === "both" ? say(frame.fringe, "length") : "one slit, no fringes"]],
   }),
+  leavesOut: "One particle without spin, slow against light, in two dimensions. The wall only stops the wave, and nothing on the way, such as gas or stray light, spoils the fringes.",
   notes: [UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS],
 });
 
@@ -66798,6 +66830,7 @@ const aharonovBohm = slits(true, {
       ["Chance of being in the field", frame.inTube < 1e-6 ? "less than 1 in a million" : percent(frame.inTube)],
     ],
   }),
+  leavesOut: "One particle without spin, slow against light, in two dimensions, so the coil is as long as you like and no field comes out at its ends. Electrons never meet each other, and a pair counts as one particle with twice the charge.",
   notes: [
     UNITS, METHOD, COLOUR, HEIGHT, DETECTIONS,
     ["The coil", "The coil's vector potential $\\mathbf{A}$ is in the equation, where the charge $q$ turns $-i\\nabla$ into $-i\\nabla - q\\mathbf{A}$. The flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of $h/e$, about 4.14 × 10⁻¹⁵ Wb."],
@@ -69501,6 +69534,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "An atom's way through a magnet is not worked out from the magnet's field: it goes to its beam by the chances, and the width of a spot is a setting. That is right where the beams come well apart. Atoms whose spin flips because the field changes too fast are left out.",
   notes: [
     ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin $\\tfrac12$ that is $\\cos^2(\\theta/2)$ for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
     ["The atoms", "A silver atom has one outer electron, and its spin $\\tfrac12$ is all that the magnet feels. Metastable helium, the $2^3S_1$ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full, however that magnet is turned."],
@@ -72503,6 +72537,7 @@ const it_ = define({
     { label: "New copy", act: "again", play: true, when: only("local", "weak", "colour", "view") },
   ],
   words: [STORY, "If a symmetry is to hold at each place by itself, and not only for everything at once, there has to be something between the places that keeps track. That something is a force."],
+  leavesOut: "What the fields do by themselves: here they are given by how the copy is turned, and have no motion of their own. Where there is a wave, it is slow, has no spin and lives in two dimensions.",
   notes: [
     ["Global and local", "Turning everything alike keeps something: that is Noether's theorem, and the Noether lab is about it. Turning each place by itself is a much stronger demand. The derivative in the equation compares neighbours, so it notices, and only a field that keeps track of the turns can make up for it. H. Weyl found this for the phase in 1929, C. N. Yang and R. Mills for turns that mix things in 1954."],
     ["What pops out is the field, not the particle", "The electron and the quark are there from the start. What has to be added is what goes between: A, whose ripples are photons, three fields W, eight fields G. Here the fields are given by how the copy is turned. Such a field can be turned away again, and its strength $F$ is nought everywhere: it shows that the bookkeeping works, and pushes nothing. Only the magnet in the step of light has a strength. For fields that ripple, and for W and gluons that pull on each other, the equation needs a term of its own, $-\\tfrac14F^2$, which the first steps leave out."],
@@ -73926,6 +73961,7 @@ const it_ = define({
     "Four things to keep straight. Nothing is copied: measuring destroys the original. Nothing outruns light: until the ordinary bits arrive, all is noise at the other end. Nobody learns the state: every answer is equally likely, whatever is sent. And no matter travels, only the state it is in, onto matter that is already there.",
   ],
   tell: (frame, p) => KINDS[p.send].tell(frame, p),
+  leavesOut: "Time. In a real network qubits fade while they wait for the bits, and the more so the further these have to travel. Gates and measurements are perfect, apart from Bob's half turns if you set them out.",
   notes: [
     ["The steps, for one qubit", "The pair starts as $(|00\\rangle + |11\\rangle)/\\sqrt{2}$. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about $z$, $x$ or $y$. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
     ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches $2/3$ on average over all states, so a pair helps only above a quality of $1/3$."],
@@ -79391,6 +79427,7 @@ const it_ = define({
       ],
     };
   },
+  leavesOut: "A look takes no time here and costs the atom nothing. Real ones last a while, scatter light and can push the atom out of its place. The band that it decays into has one simple shape, and real surroundings have others.",
   notes: [
     ["Driven atoms", "A steady resonant drive turns the atom over once in a round, so the chance to be in place falls as $\\cos^2$ of the elapsed angle. With $N$ equal looks, it is found in place every time with probability $\\cos^{2N}(\\pi/2N)$. Itano and others measured the populations at the end, which also count atoms that left and came back (Physical Review A 41, 2295, 1990)."],
     ["Decaying atoms", "The atom is coupled to a band with a Lorentz profile, for which the decay is known exactly. Γ is the rate for a wide band at its centre, and a round lasts $2/\\Gamma$. The width of the band is one over its memory. An atom found decayed stays so."],

@@ -305,6 +305,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "One electron without its spin, slow against light, in two dimensions. Nothing else in the room meets it, and the trap is steady but for your hand.",
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. The trap is a Gaussian hollow in the potential, and it moves and shrinks while the wave is in it. The edges absorb what reaches them."],
     COLOUR,

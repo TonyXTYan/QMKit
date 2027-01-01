@@ -238,6 +238,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "Heat radiation and vibration are left out of the ordinary decoherence, so a real experiment loses its fringes sooner. Only one model of collapse is drawn, CSL. Others, such as one that goes by gravity, have limits of their own.",
   notes: [
     ["The model", "CSL with a coupling to mass. A body of mass $m$, in u, that is in two places Δ apart loses its coherence at the rate $\\lambda m^2[1 - \\exp(-\\Delta^2/4r_C^2)]$ while it is small against r_C. The paths move apart evenly and come back, so for a flight of time $T$ the contrast is left at $\\exp(-\\lambda m^2T[1 - \\sqrt{\\pi}\\,\\mathrm{erf}(x)/2x])$ with $x = \\Delta/2r_C$. That is the formula used for atom interferometers and, with the size of the particle added, for clusters. The particles here are solid balls."],
     ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as $m^2$. Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as $m$. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],

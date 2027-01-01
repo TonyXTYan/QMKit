@@ -119,6 +119,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "Only one shared motion is here. A real string of ions has several, and the light touches them all. Light that the ions scatter is left out, and so is the small change of the push with the motion itself.",
   notes: [
     ["The model", "The gate of Sørensen and Mølmer (Physical Review Letters 82, 1971, 1999; Physical Review A 62, 022311, 2000), for one shared mode and ions that stay small compared with the light's wavelength, solved in closed form. With the usual coupling of 5 kHz one loop takes 100 µs, and more loops take longer. The light goes off at the time that would be right without the error."],
     ["Warm ions", "The loop is the same wherever the motion starts, so a warm start does no harm to a loop that closes. In a real trap it does some, because the push itself depends a little on the motion. That is left out here. Heating is another matter: kicks during the gate cost about the rate times the time over twice the number of loops."],

@@ -639,6 +639,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "Where a state comes from: a pull is a rule for playing, and no laboratory can move one entry like that. The surroundings forget at once, so fading and leaking go at steady rates.",
   notes: [
     ["Try this", "Hold the rest still and try to move anything in a pure state. Then let it fade for a while and try again. With three levels, pull all three arrows to the left: the third undoes the other two. With two qubits, take the Bell pair, and see each qubit alone while you pull the long arrow in the corner."],
     ["What an entry means", "On the diagonal, $\\rho_{nn}$ is the chance to find the state $n$. The entry $\\rho_{mn}$ between two states is $\\psi_m\\psi_n^*$ for one pure state, and its mean over all the states there may be. The matrix is its own mirror image with every arrow turned upside down, so a pull below the diagonal moves its partner above it. An arrow of $\\tfrac12$ would touch the edge of its cell."],

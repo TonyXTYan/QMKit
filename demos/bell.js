@@ -77,6 +77,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "The outcomes are drawn from the quantum rules, so the lab can't test them. Where and when the detectors are set is left out too, and so it says nothing about a signal that might run from one to the other.",
   notes: [
     ["The pairs", "These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities."],
     ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes $S$ down in the same way, whatever the pairs share."],

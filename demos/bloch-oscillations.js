@@ -149,6 +149,7 @@ export default define({
       ["Landau–Zener formula", percent(zener)],
     ],
   }),
+  leavesOut: "One dimension, and a lattice that is even everywhere, stands still and scatters no light. Atoms feel each other on average only: what single collisions do, which ends the swinging in a laboratory, is not here.",
   notes: [
     ["Units", "Lengths are in lattice periods $d$ and energies in recoil energies $E_R = \\pi^2\\hbar^2/2md^2$. The Bloch period is $h/Fd$ and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, $Fd/h$ is 575 Hz."],
     ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away. Atoms that push each other apart, if there are any, do so in the mean field: each feels the average density."],

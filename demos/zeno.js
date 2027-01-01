@@ -216,6 +216,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "A look takes no time here and costs the atom nothing. Real ones last a while, scatter light and can push the atom out of its place. The band that it decays into has one simple shape, and real surroundings have others.",
   notes: [
     ["Driven atoms", "A steady resonant drive turns the atom over once in a round, so the chance to be in place falls as $\\cos^2$ of the elapsed angle. With $N$ equal looks, it is found in place every time with probability $\\cos^{2N}(\\pi/2N)$. Itano and others measured the populations at the end, which also count atoms that left and came back (Physical Review A 41, 2295, 1990)."],
     ["Decaying atoms", "The atom is coupled to a band with a Lorentz profile, for which the decay is known exactly. Γ is the rate for a wide band at its centre, and a round lasts $2/\\Gamma$. The width of the band is one over its memory. An atom found decayed stays so."],

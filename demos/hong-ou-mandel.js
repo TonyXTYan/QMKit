@@ -185,6 +185,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "The mirror loses nothing and the detectors miss nothing. A real source of pairs now and then gives two at once, which fills the dip a little.",
   notes: [
     ["The model", "Two packets of one colour, Gaussian unless the advanced settings say otherwise and each lasting some 100 fs, meet at a mirror without losses. The detectors are perfect and much slower than the packets, as in every experiment of this kind. Each pair's outcome is drawn from the quantum probabilities. Hong, Ou and Mandel did this in 1987 (Physical Review Letters 59, 2044)."],
     ["Alike", "How alike two photons are is the overlap of their states, $\\mathrm{Tr} \\rho_1\\rho_2$. It sets the depth of the dip, times $2RT/(R^2 + T^2)$ for a mirror that reflects a share $R$ and passes $T$. Delay, colour, polarisation and purity all count, and it does not matter whether anyone checks."],

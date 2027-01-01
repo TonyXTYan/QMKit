@@ -69,6 +69,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "The electron's spin, relativity and the motion of the nucleus, which together shift the real levels by less than a tenth of a per cent. So is the part of a magnetic field's effect that grows as its square. Nor does the electron give off light here and fall to a lower state.",
   notes: [
     ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. A magnetic field, if there is one, adds only the energy of the orbit in it, which is linear in the field. The small numbers are $m$, the turns of phase round $z$."],
     ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an $s$ state is cut short. The phase that both states share is taken out."],

@@ -103,5 +103,6 @@ export default define({
     };
   },
   words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
+  leavesOut: "One particle without spin, slow against light, in two dimensions. The wall is a fixed hill in the potential and has no atoms of its own, so it takes no energy from the particle and gives it none.",
   notes: [UNITS, METHOD, COLOUR, HEIGHT, ["The closed-form figure", String.raw`It averages the exact transmission of a straight wall over the packet's spread of momentum. For one energy $E$ towards a wall of height $V > E$ and thickness $a$ that is $$T = \left(1 + \frac{V^2\sinh^2\kappa a}{4E(V - E)}\right)^{-1}, \quad \kappa = \sqrt{2(V - E)}.$$ The simulation agrees to half a percentage point, and to 1.6 with thin high walls and deep dips. A finer calculation halves that.`]],
 });

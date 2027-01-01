@@ -870,6 +870,7 @@ export default define({
       ],
     };
   },
+  leavesOut: "The electron's spin, and any other electrons. The walls are infinitely high, and behind real ones each level lies a little lower. Levels above the 24th are not shown.",
   notes: [
     ["What is computed", `The lowest ${LEVELS} solutions of the Schrödinger equation for one electron between hard walls, on a grid that fits itself to your box with some 4,200 points inside. Against the exact answers for a square, a circle and half a square, the lowest level is right to 0.1% and all of them to 0.8%. A box with sharp inward corners, or a door only a few points wide, comes out less exact.`],
     ["What you hear", `The phase of a state turns $E/h$ times a second, so its pitch goes with its energy. Real turns are far too fast to hear. Here 1 meV is ${HERTZ} Hz, some 15 billion times slower, and for a very small box whole octaves less. Energy is counted from the floor, or from the bottom of the deepest dip. Browsers let nothing sound before you have pressed something.`],
