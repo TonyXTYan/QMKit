@@ -59,8 +59,9 @@
 @media (max-width: 640px) { .read-more dl { grid-template-columns: minmax(0, 1fr); gap: 2px; } .read-more dd { margin-bottom: 12px; } }
 /* The page that explains a lab: explained.mjs. */
 .explained { max-width: calc(76ch + 2 * var(--gutter)); margin: 0 auto; padding: 32px var(--gutter) 24px; outline: 0; }
-.explained h1 { margin: 0; }
-.explained > .line { margin: 6px 0 14px; color: var(--soft); font-size: 18px; }
+.explained h1 { margin: 0; white-space: normal; overflow-wrap: break-word; }
+.explained p { color: var(--ink); }
+.explained > .line { margin: 6px 0 14px; max-width: none; color: var(--soft); font-size: 18px; }
 .explained .go { display: inline-flex; align-items: center; min-height: 44px; }
 .explained h2 { margin: 36px 0 10px; }
 .explained h3 { margin: 22px 0 4px; }
