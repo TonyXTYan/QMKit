@@ -359,6 +359,15 @@ test("what was found on another graphics card is forgotten, and what somebody ch
     assert.deepEqual([kept().card, asked], ["Small", 1], "a tab asks once");
     visit();
     assert.deepEqual([kept().card, kept().labs, kept().last, kept().choice, forgot], ["Large", {}, {}, "low", 1], "and the lab that is open forgets it too");
+    // Another lab that is open meanwhile hears of it from the page that noticed.
+    const first = forgot;
+    localStorage.kept[KEY] = JSON.stringify({ ...kept(), card: "Third" });
+    dispatchEvent({ type: "storage", key: KEY });
+    assert.ok(forgot > first);
+    const then = forgot;
+    dispatchEvent({ type: "storage", key: KEY });
+    assert.equal(forgot, then, "once");
+    localStorage.kept[KEY] = JSON.stringify({ ...kept(), card: "Large" });
     put("OffscreenCanvas", undefined);
     visit();
     assert.equal(kept().card, "Large", "a browser that says nothing changes nothing");
