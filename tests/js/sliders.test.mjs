@@ -186,11 +186,8 @@ for (const demo of all) {
   const whole = new Run(demo, {}, { seed: 1 }).end;
   const short = demo.heavy ? 0.04 : Math.min(400, Number.isFinite(whole) ? whole / 5 : demo.clock.unit === "pairs" ? 400 : 2);
   test(`${demo.name}: every control has its setting, and every setting its control`, () => {
+    // The bench has no picture, so its panel has the views too, which are buttons on a picture that has any: the last test presses those.
     const names = new Set(form(new Bench(demo)).map((e) => e.dataset.param));
-    if (demo.compact) {
-      assert.ok(!names.has(demo.modes), "its views are buttons on the picture, which the last test presses");
-      names.add(demo.modes);
-    }
     assert.deepEqual([...names].sort(), Object.keys(demo.params).sort());
   });
   test(`${demo.name}: every control does something, and nothing breaks at its ends`, () => {
