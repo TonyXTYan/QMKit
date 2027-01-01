@@ -231,6 +231,21 @@ test("a lab that is open can forget what was found, and finds its level anew", a
   view.destroy();
 });
 
+test("what an open lab found on one graphics card isn't written down under another", async () => {
+  const KEY = "physics-kits-graphics", kept = () => JSON.parse(localStorage.kept[KEY]), was = localStorage.kept[KEY];
+  localStorage.kept[KEY] = JSON.stringify({ on: navigator.userAgent, choice: "auto", card: "Small", labs: { "QMKit/deep": { level: "medium", vain: 100 } } });
+  const view = begin(deep(), remembered("QMKit", deep()));
+  keep("QMKit", view);
+  localStorage.kept[KEY] = JSON.stringify({ on: navigator.userAgent, choice: "auto", card: "Large" }); // by another page, whose word hasn't arrived here yet
+  await pass(40, 100);
+  assert.equal(kept().labs?.["QMKit/deep"]?.vain, undefined);
+  assert.equal(kept().card, "Large");
+  await pass(120, slow(view));
+  assert.deepEqual([view.level, kept().labs["QMKit/deep"].level], ["lowest", "lowest"], "and it finds its level anew");
+  view.destroy();
+  if (was === undefined) delete localStorage.kept[KEY]; else localStorage.kept[KEY] = was;
+});
+
 test("a level that somebody chose holds for every lab, and no slow frame changes it", async () => {
   const view = begin(deep(), remembered("QMKit", deep()));
   keep("QMKit", view);
